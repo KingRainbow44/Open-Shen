@@ -60,7 +60,7 @@ Out of scope, owned by other writers and only referenced here:
 - per-instance `OPEN_SHEN__SERVER__ID` in the compose files;
 - node WAN timeouts (`fix/node-wan-timeouts`);
 - the per-region gate address in dispatch;
-- regional NATS leaf nodes (`feat/nats-leaf-nodes`).
+- regional NATS leaf nodes (`feat/nats-leaf-nodes`, plan 096).
 
 The game world itself stays one task per world (001, human). A world is never split across
 processes; scaling the game means more game servers, and knowing how many players one holds
@@ -69,32 +69,52 @@ processes; scaling the game means more game servers, and knowing how many player
 ## 2. Depends on
 
 - 001 section 1: `node` is a registry only; the broker abstraction; the all-in-one on the
-  in-process broker with SQLite. This plan reopens 001's agent decision "There is no Redis" (see
-  open question 2). It does not touch any human decision.
+  in-process broker with SQLite. This plan reopens 001's agent decision "There is no Redis": by the
+  human's answer of 2026-12-12, all node state moves into JetStream KV (3.1). 001 is not edited
+  here. No human decision of 001 changes.
 - 011 (node), 012 (transport), 014 (data), 023 (sdk accounts), 025 (dispatch), 036 (multi), 085
-  (packet replay robot).
+  (packet replay robot), 096 (regional NATS leaf nodes, under review on `feat/nats-leaf-nodes`).
 
 ## 3. Design
 
-### 3.0 The shared piece: leased partitions
+### 3.0 The shared pieces: a KV store and leased partitions
 
-Node, multi and the match pools all need the same thing: a fixed set of partitions, each owned by
-exactly one live instance at a time, that moves to another instance when its owner dies or a new
-instance joins. Today multi has the fixed set (`PartitionMap`,
-`crates/open-shen-transport/src/multi.rs:46` `of_uid`) but ownership is static config plus a refusal (`ensure_alone`, `multi/src/lib.rs:98`,
-`service/mod.rs:278`), and node has no partitions at all.
+Node, multi, the match pools and sdk's limiter need two things the broker does not give today: a
+small key-value store with compare-and-set and TTL, and a fixed set of partitions, each owned by
+exactly one live instance at a time, that moves when its owner dies or a new instance joins.
+Today multi has the fixed set (`PartitionMap`, `crates/open-shen-transport/src/multi.rs:46`
+`of_uid`) but ownership is static config plus a refusal (`ensure_alone`,
+`multi/src/lib.rs:98`, `service/mod.rs:278`), and node has no partitions at all.
 
-Build it once, in `open-shen-transport`:
+Both go in `open-shen-transport`, next to the broker, with one backend per transport (human
+2026-12-12: NATS JetStream KV):
 
 ```rust
-pub struct LeaseTerm(NonZeroU64);            // monotonic per partition, from the lease backend
+pub struct Revision(NonZeroU64);             // per bucket, strictly increasing
+
+pub enum Kv { Nats(NatsKv), Hub(HubKv), Memory(MemoryKv) }
+
+impl Kv {
+    pub async fn open(broker: &Broker, bucket: &str, ttl: Option<Duration>) -> Result<Self, KvError>;
+    pub async fn get(&self, key: &str) -> Result<Option<(Bytes, Revision)>, KvError>;
+    /// Fails with `KvError::Exists` when the key is live.
+    pub async fn create(&self, key: &str, value: Bytes) -> Result<Revision, KvError>;
+    /// Fails with `KvError::Conflict` when `expected` is no longer the key's revision.
+    pub async fn update(&self, key: &str, value: Bytes, expected: Revision) -> Result<Revision, KvError>;
+    pub async fn delete(&self, key: &str, expected: Option<Revision>) -> Result<(), KvError>;
+    pub async fn scan(&self, prefix: &str) -> Result<Vec<(String, Bytes, Revision)>, KvError>;
+    /// Every put and delete under `prefix` from now on, after the current values.
+    pub async fn watch(&self, prefix: &str) -> Result<KvWatch, KvError>;
+}
+
+pub struct LeaseTerm(NonZeroU64);            // the lease key's revision
 
 pub enum LeaseEvent {
     Won { partition: Partition, term: LeaseTerm },
     Lost { partition: Partition },           // renew failed past ttl / 2: stop serving at once
 }
 
-pub struct Leases { /* backend, ttl, wanted share */ }
+pub struct Leases { /* kv, ttl, wanted share */ }
 
 impl Leases {
     /// Claims free partitions up to ceil(count / live instances), renews held ones every ttl / 3.
@@ -102,32 +122,69 @@ impl Leases {
 }
 ```
 
-- **Virtual partitions.** The count is fixed per region (default 64 for split stacks, 1 for the
-  all-in-one) and never changes at runtime. Instances come and go; partitions move. Adding a
-  third multi or node is "start it", with no repartition and no restart of the others.
+- **Backends.**
+  - `Nats`: JetStream KV. A bucket is a stream; per-key TTL needs NATS 2.11 or newer (infra ships
+    2.15).
+  - `Memory`: a `BTreeMap` with revisions and expiry, for the in-process broker. The all-in-one
+    and the tests use it.
+  - `Hub`: the same `MemoryKv` held by the socket hub process and served over the hub protocol,
+    for single-host split deployments without NATS.
+  - An enum, not a trait, matching how `Broker` picks its transport.
+- **Buckets.** `<region>_node`, `<region>_multi` (leases and match state), `global_limits`
+  (sdk). Every value is a protobuf message from transport's internal schema.
+- **Virtual partitions.** 64 per split region by default (human), 1 for the all-in-one. The
+  count is fixed and never changes at runtime. Instances come and go; partitions move. Adding a
+  node or multi instance is "start it", with no repartition and no restart of the others.
 - **Balance.** Each instance wants `ceil(count / live)` partitions, where `live` is the instance
-  count node lists for its kind. An instance over its share releases its newest partitions after
-  a grace period, so a joining instance picks them up.
-- **Fencing.** A new owner waits one full ttl after the old lease expired before serving, and an
-  owner that cannot renew within ttl / 2 stops serving that partition. The `LeaseTerm` travels in
-  replies and in `node.started`-style notices, so a caller drops an answer from an older term.
-- **Backends.** `Local` (in-process and socket hub: always granted, term 1), and one networked
-  backend chosen by open question 1. Recommended: NATS JetStream KV, bucket `leases`, key
-  `<region>.<service>.<partition>`, created with `create` and renewed with `update(revision)`
-  (compare and set), per-key TTL (NATS 2.11 or newer; infra ships 2.15). The KV revision is the
-  term.
+  count of its kind. An instance over its share releases its newest partitions after a grace
+  period, so a joining instance picks them up.
+- **Fencing.**
+  - A lease is a key `lease.<service>.<partition>` with the bucket's TTL, created with `create`
+    and renewed with `update(revision)`. Its revision is the term.
+  - A new owner waits one full ttl after the old lease expired before serving, and an owner that
+    cannot renew within ttl / 2 stops serving that partition.
+  - The term travels in replies and in started notices, so a caller drops an answer from an
+    older term.
+  - State writes are compare-and-set too, so a fenced owner that still writes fails instead of
+    overwriting.
+- **The KV is soft state.** Everything in it can be rebuilt: node's from game re-announces (kept
+  as the disaster path), multi's by re-queueing. Losing a bucket costs one recovery window, never
+  data.
 
-Options for the backend:
+**NATS layouts** (human: one NATS server must stay allowed, and leaf nodes must stay allowed; no
+shipped cluster requirement). KV works in both. Every server names the JetStream domain it uses
+in `[broker.nats] jetstream_domain`, and the KV client always calls `$JS.<domain>.API`, so the
+same code serves both layouts:
 
-| Option | For | Against |
-|---|---|---|
-| JetStream KV (recommended) | No new service; CAS and TTL built in; NATS is already on every path | Turns on JetStream, so NATS needs storage and, for no SPOF, a 3-node cluster (3.11) |
-| Region Postgres row via dbgate (`lease` table, `UPDATE ... WHERE term = $old`) | NATS stays stateless | Region Postgres becomes a hard dependency of node, so a DB blip stops logins; extra dbgate round trips every renew |
-| Bully election over core NATS by lowest server id | Nothing new at all | Unsafe on a network split: two owners at once, and nothing to fence with |
+- **One NATS server.** Infra's `nats` gains `jetstream { domain: hub, store_dir: /data/jetstream }`
+  and a volume. One domain holds every bucket of every region, kept apart by the region in the
+  bucket name, with one replica. Every server sets `jetstream_domain = "hub"`. This is the
+  default layout.
+- **Leaf nodes (096).** The leaf branch enables JetStream with domain `hub` on infra and domain
+  `<region>` on each region's `leaf`, each with its own volume.
+  - Region leases and all node and multi state live in the region's domain (`<region>_node`,
+    `<region>_multi` on the leaf). Region servers set `jetstream_domain = "<region>"`. A region
+    whose link to infra drops still renews its leases and keeps its state, and KV traffic stays
+    in the region like the rest (096's goal).
+  - Global state lives in `hub`: `global_limits` and any later global bucket. sdk and dispatch set
+    `jetstream_domain = "hub"`.
+  - 096 gives each region's leaf its own user with subject permissions that allow
+    `$JS.<region>.API.>`. That is the reason the client calls the domain-prefixed API rather than
+    the bare `$JS.API`. A region server never opens a bucket in another domain.
+- A region moved from one layout to the other starts with empty buckets. Node falls back to
+  re-announce and leases are claimed again; nothing durable is lost.
+- A NATS cluster stays possible. The bucket replica count is `[broker.nats] kv_replicas`,
+  default 1, and the operator raises it on a 3-node cluster.
 
-Size **M**. Tests: unit tests of the lease state machine on a fake clock and a fake backend
-(acquire, renew, lose at ttl / 2, grace before serving, balance on join and leave, term strictly
-increases); one integration test per real backend behind its feature.
+Size **M**. Tests:
+
+- Unit: `MemoryKv` semantics (create on a live key fails, update on a stale revision fails, TTL
+  expiry, watch order, scan by prefix). The same suite runs against the hub backend and, behind
+  the `nats` feature, a JetStream server in CI.
+- Unit: the lease state machine on a fake clock (acquire, renew, lose at ttl / 2, grace before
+  serving, balance on join and leave, term strictly increases).
+- CI: a compose config check that infra's NATS and the leaf both enable JetStream with a store
+  volume.
 
 ### 3.1 node
 
@@ -145,83 +202,103 @@ increases); one integration test per real backend behind its feature.
 - Node is the region's single point of failure: while it is down, nobody logs in, transfers or
   co-ops in the region.
 
-What helps: node's player and home state is a cache of what the games hold, and it is rebuilt
-from re-announces (`store/mod.rs:181`). Only in-flight login arbitration and holds are lost in a
-restart.
+**Target.** N node instances per region, each owning a slice of uids. All node state lives in the
+region's KV bucket, so losing an instance blocks logins for only its slice, for about one lease
+ttl plus grace (about 15 s, accepted by the human), and the survivor that takes the slice reads
+its state from KV instead of waiting for re-announces.
 
-**Target.** N node instances per region, each owning a slice of uids; losing one blocks logins
-for only its slice, for about one lease ttl plus the recovery window, and the slice moves to a
-survivor on its own.
+**Decision (human, 2026-12-12).** All node state in KV, served by uid partitions over leases.
+This reopens 001's agent decision "There is no Redis. `node` holds live cross-server state in
+memory ... Reopen this if several `node` instances ever need to share state": several node
+instances now share state, and JetStream KV is where it lives. 001 is the human's file and is not
+edited here; the orchestrator raises the rewording with the human.
 
-**Options.**
+**Design.**
 
-1. **Partition by uid over leased partitions (recommended).**
-   - Uid-keyed subjects move to `<region>.node.p<k>.<op>` via the existing `route_part`:
-     `login.*`, `player.status`, `locate`, `kick`, `hold`, `nickname`, `home.*`.
-   - The registry stays whole on every instance. `register`, `heartbeat` and `unregister` are
-     answered by the queue group, and every instance also gets a plain (non-queue) copy to apply.
-     The chooser reads load from heartbeats (`store/chooser.rs:6`), so every partition chooses
-     from the same view.
-   - Region-wide reads (`count`, `online` by name prefix, `server.list`, `commands.*`) are
-     scatter-gather over the partitions, or answered from the replicated registry.
-   - On `Won`, the instance publishes `node.started { partition, term }`. Games re-announce only
-     that partition's players, and only that partition sits in recovery.
-   - Trade-offs: the most moving parts. A login burst's optimistic load is counted per partition,
-     so `Load.max` can overshoot by up to one burst per partition between heartbeats. The game
-     must still refuse past its own max.
-2. **One leader with a hot standby.** Standbys subscribe to every notify and heartbeat without a
-   queue group and replay them into their own `NodeStore`; only the lease holder answers requests.
-   - Failover needs no recovery window: the standby has the online map, and only pending logins
-     are lost.
-   - Trade-offs: never scales past one core, one task per region. Requests replayed into a
-     standby (login begin and commit) need the leader to publish its decisions, which doubles
-     node traffic.
-3. **State in JetStream KV, stateless node.** Every instance serves any message, and login
-   arbitration is CAS on `online.<uid>`.
-   - Trade-offs: every login becomes 3-5 KV round trips through RAFT, and the registry plus the
-     chooser's optimistic load become KV hot keys. This rewrites the store rather than moving it.
-     Slowest per message.
+- **Keys** in `<region>_node` (values are transport protobuf messages):
 
-**Pick:** option 1. Option 2's no-recovery-window is a later add on top of option 1 (a standby
-per partition) if the blip in open question 10 is not acceptable.
+  | Key | Value | Written by | TTL |
+  |---|---|---|---|
+  | `server.<kind>.<id>` | `ServerRecordBin`: identity, incarnation, load, state, endpoints, command tree hash | the instance that took the register or heartbeat | server TTL (15 s) |
+  | `commands.<kind>.<id>` | the registered command rows | register | with its server |
+  | `online.<p>.<uid>` | `PlayerEntryBin`: state, game, gate, session, epoch, nickname, pending login | partition owner | none |
+  | `home.<p>.<uid>` | `HomeEntryBin`: game, epoch | partition owner | none |
+  | `hold.<p>.<uid>` | hold end | partition owner | the hold |
+  | `epoch_base` | wall-clock micros at bucket creation | the first node, `create` only | none |
 
-**Epochs and clocks.**
+- **Partitions.**
+  - The uid-keyed subjects move to `<region>.node.p<k>.<op>` via the existing `route_part`:
+    `login.*`, `player.status`, `locate`, `kick`, `hold`, `nickname` and `home.*`.
+  - The owner of partition k is the only writer of `online.<k>.*`, `home.<k>.*` and
+    `hold.<k>.*`. It keeps them in memory as a write-through cache, one task per partition, so
+    every decision for a uid stays serial as today.
+  - On `Won`, it scans its prefixes, rebuilds its cache and publishes
+    `node.started { partition, term }`. No recovery window: pending logins are in the entry with
+    their deadline, so they expire or complete as before.
+  - On `Lost`, it drops the cache and stops answering.
+- **Registry.** `register`, `heartbeat` and `unregister` stay on the queue group. Whichever
+  instance gets one writes `server.*`, compare-and-set on the stored incarnation. Every instance
+  watches `server.>` and keeps the registry in memory for the chooser (`store/chooser.rs:6`).
+- **Server down.** A server whose key expires is down. Each partition owner purges its own
+  entries that point at it, which is today's `mark_down` per partition. The optimistic load stays
+  per partition in memory. A burst can overshoot `Load.max` by up to one burst per partition
+  between heartbeats, so the game must still refuse past its own max.
+- **Region-wide reads.**
+  - `server.list` and `commands.*` are answered by any instance from its registry copy.
+  - `count` and `online` (by name prefix) go to all partition owners and are merged.
+- **Epochs.** `epoch = epoch_base + revision` of the entry's write. Revisions only grow, so no
+  wall clock orders logins any more. `epoch_base` keeps new epochs above the wall-clock ones that
+  games still hold from the in-memory node. A node on a skewed clock can no longer refuse
+  re-announces, and the 71-minute warning in DEPLOYING goes once this ships.
+- **Disaster path.** An owner that finds `epoch_base` missing (bucket lost or a layout change)
+  recreates it and publishes `node.started` with `recover: true`. Games re-announce as today, and
+  that partition sits in the recovery window. `reannounce` and `Mode::Recovering` stay for this
+  case only.
+- **Cost.** A login is about three KV writes (begin, commit, then the online status) plus the
+  existing broker hops. A heartbeat is one write every 5 s per server. Both are far inside one
+  JetStream server's rate at 10 000 players.
 
-- `EpochClock` is seeded from wall-clock microseconds (`store/epoch.rs:46`). A node on a clock
-  more than 2^32 us (about 71 min) behind refuses re-announced epochs (DEPLOYING "Keeping clocks
-  in sync").
-- With leases, seed each partition's clock from `max(wall_micros, (term << 40))`. Terms only grow,
-  so a new owner always issues above anything its partition issued before, whatever its clock.
-- The same fix removes the "superseded on a clock behind" case for node.
+Options considered and set aside (human chose the above): a leader with hot standbys replaying
+the stream (one core per region), partitions with state only in memory (re-announce on every
+failover), and a stateless node over KV with no owner (CAS storms on hot uids, no serial
+decisions).
 
-**All-in-one.** Partition count 1, `Local` lease, so behaviour is today's, with one extra
-`node.started` field.
+**All-in-one.** `MemoryKv`, 1 partition, `Local` lease: the same code path, all in memory, so its
+behaviour is today's. The socket-hub layout uses `HubKv`.
 
 **Migration.**
 
-- A new node build with `partitions = 1` serves the old unpartitioned subjects too, so old games
-  and gates keep working.
+- A new node with `partitions = 1` also serves the old unpartitioned subjects, so old games and
+  gates keep working.
 - Partitioned subjects are used once every game and gate in the region advertises the
   `node-partitions` capability in its registration. The region flips by config
   (`[node] partitions`), never mid-flight.
-- Rolling: update games and gates, then nodes, then raise `partitions`. Raising it needs every
-  node to restart once (a full-region login pause of one recovery window); after that,
-  instances scale freely.
+- Rolling: update games and gates, then nodes, then raise `partitions` to 64. Raising it restarts
+  every node once (one recovery window for the region); after that, instances scale freely.
 
 **Tests.**
 
-- Unit: subject routing per uid (golden partition for fixed uids, matching multi's `of_uid`); the
-  epoch seed from a term; scatter-gather merge of `count` and `online`.
-- Integration on `InProcessBus` with the networked lease faked: two nodes and two games; kill the
-  owner of the partition holding uid U; the survivor wins it, the games re-announce, a login for U
-  succeeds after the window and a login for a uid in another partition never paused.
+- Unit:
+  - subject routing per uid (golden partitions for fixed uids, matching multi's `of_uid`);
+  - `epoch_base + revision` strictly above a re-announced wall-clock epoch;
+  - each store operation over `MemoryKv` (today's `NodeStore` tests, ported);
+  - a write after `Lost` fails on its revision;
+  - the merge of `count` and `online`.
+- Integration on `InProcessBus` and `MemoryKv`, with two nodes and two games: kill the owner of
+  the partition holding uid U; the survivor wins it and serves U from KV with no re-announce. A
+  login for U succeeds within ttl plus grace, and a login for a uid in another partition never
+  paused.
+- Integration: delete the bucket; the disaster path re-announces and logins resume after one
+  window.
 - In-game:
   - two nodes up; kill the one holding your uid's partition; log in within 30 s; the client
-    reaches the world once the window ends;
+    reaches the world within about 15 s;
   - two players in different node partitions, each on a different game; one joins the other's
-    world in co-op; the transfer lands in the host's world.
+    world in co-op; the transfer lands in the host's world;
+  - stay in the world while the node owning your partition is killed; co-op invites and
+    teleports keep working once the partition moves.
 
-**Size L.**
+**Size L** (store over KV), plus **M** (partitions).
 
 ### 3.2 multi: the partition-0 services
 
@@ -250,7 +327,7 @@ partitions move.
 
 **Options.**
 
-1. **Per service, the cheapest shape that scales (recommended).**
+1. **Per service, the cheapest shape that scales (chosen).**
    - activity: a plain queue group on every instance. Each instance caches the calendar and drops
      its cache on the changed notice. Writes are a versioned load-and-save, retried on a version
      conflict, then the notice. No owner needed.
@@ -311,7 +388,8 @@ cache, the mp directory and the match pools behave as today.
 **Limit.**
 
 - `LoginLimiter` counts failed logins per sdk process
-  (`src/open-shen-sdk/src/accounts/limiter.rs:24-29`, which says so). N sdks behind Caddy allow N times the limit per account.
+  (`src/open-shen-sdk/src/accounts/limiter.rs:24-29`, which says so). N sdks behind Caddy allow N
+  times the limit per account.
 - `AddressLimiter` in `crates/open-shen-bootstrap/src/http/limiter.rs:12` is per process too; sdk
   and dispatch both use it as a flood guard per address.
 - Per-instance server ids in compose are the other writer's.
@@ -319,32 +397,38 @@ cache, the mp directory and the match pools behave as today.
 **Target.** The per-account limit holds across any number of sdks. The per-address flood guard is
 close enough.
 
-**Options.**
+**Decision (human, 2026-12-12).** Failed logins are counted in NATS KV.
 
-1. **Login failures in the accounts database; flood guard sticky by address (recommended).**
-   - A `login_failure(key, at)` table, with a count over the window on check and an insert on a
-     kept failure. Failed logins are rare, so this adds no load on success.
-   - For the flood guard, Caddy's `lb_policy client_ip_hash` sends one address to one sdk or
-     dispatch, so the per-process window is exact for that address.
-   - Trade-offs: one more query on a failed login only. The flood guard's limit moves when an
-     instance dies, which is harmless.
-2. **NATS KV counters.** One key per limit key, CAS increment with TTL.
-   - Trade-offs: JetStream for a counter. A CAS loop on a hot attacked key. Needs `Local` for the
-     all-in-one anyway.
-3. **Divide the configured limit by the instance count.**
-   - Trade-offs: S, but wrong whenever the count changes, and a scripted attacker learns which
-     instance is which.
+**Design.**
 
-**Pick:** option 1. The table also survives an sdk restart, which today resets every window.
+- The bucket is `global_limits`, on the hub domain in the leaf layout. Its TTL is
+  `LOGIN_WINDOW` (15 min).
+- The key is `login.<kind>.<hash>`, with `kind` one of `account`, `unknown` or `address` and the
+  hash keyed by the `LimitKey` normalisation the limiter already does.
+- The value is `LoginFailuresBin`, the failure times inside the window, capped at the limit.
+- `check` is a `get`. `Reserved::keep` is a compare-and-set update that appends `now` and drops
+  times past the window, retried on conflict, at most 8 times, and then counted as kept.
+- Successful logins never touch the KV.
+- The KV living in NATS means an sdk restart no longer resets every window.
+- An attacked key is one hot CAS loop. Its rate is bounded by the per-address limit and the
+  HTTP flood guard, so the loop stays short.
+- If the KV does not answer, the limiter fails open and logs, as the game does when sdk does not
+  answer. Turnstile and the flood guard still stand.
+- The flood guard stays per process. Caddy's `lb_policy client_ip_hash` sends one address to one
+  sdk or dispatch, which makes the per-process window exact for that address.
 
-**All-in-one.** The same table in its SQLite file; the HTTP flood guard needs no change.
+**All-in-one.** `MemoryKv`: the same code, in memory, the same behaviour as today.
 
-**Migration.** A migration adds the table. Until every sdk runs the new build, old ones keep their
-in-memory count, which is no worse than today.
+**Migration.** None. Old sdks keep their in-memory count until replaced, which is no worse than
+today. The bucket is created on first use.
 
-**Tests.** Unit: the window count over the table on SQLite (both backends in CI). Integration: two
-sdk instances on one database; `per_account` failures split across them refuse the next login on
-either. No in-game check: HTTP only.
+**Tests.**
+
+- Unit over `MemoryKv`: the window across two limiter instances sharing one KV; a conflicting
+  append retried; TTL expiry frees the key.
+- Integration: two sdk instances on `InProcessBus`; `per_account` failures split across them
+  refuse the next login on either.
+- No in-game check: HTTP only.
 
 **Size S.**
 
@@ -367,7 +451,7 @@ changes.
 
 **Options.**
 
-1. **HA Postgres, documented, no code (recommended for now).** A primary with a synchronous
+1. **HA Postgres, documented, no code (chosen).** A primary with a synchronous
    standby behind one address (Patroni or CloudNativePG self-hosted, or a managed Postgres), and
    pgbouncer in transaction mode when the sdk count times 16 nears `max_connections`.
    - Trade-offs: an operations recipe, not code. Write capacity stays one primary, which is far
@@ -407,7 +491,7 @@ by sharding on uid, which the one-blob-per-player schema (014) already allows.
 
 **Options.**
 
-1. **HA now, uid sharding designed and built only when needed (recommended).**
+1. **HA now, uid sharding designed and built only when needed (chosen).**
    - HA as in 3.4.
    - Uid allocation moves to a `player_uid_seq` sequence (Postgres, MySQL `AUTO_INCREMENT`
      table, SQLite `AUTOINCREMENT`), seeded at the current `MAX(uid) + 1`, keeping the `first`
@@ -451,7 +535,7 @@ duplicates and no `UidAllocationFailed`. No in-game check.
 
 **Options.**
 
-1. **Measure first, then shard the driver with `SO_REUSEPORT` (recommended).** K sockets on one
+1. **Shard the driver with `SO_REUSEPORT` (chosen).** K sockets on one
    port, one driver per socket, `K = cores` by default. The kernel hashes the 4-tuple, so one
    client stays on one socket.
    - The conv id carries the shard number in its top bits. A datagram whose conv belongs to
@@ -467,8 +551,7 @@ duplicates and no `UidAllocationFailed`. No in-game check.
    - Trade-offs: zero code, but one public UDP port per core, and dispatch hands players out one
      gate at a time.
 
-**Pick:** option 1, gated on the load test (3.10) showing a gate core saturated before the game.
-Until then option 3 is the answer, and it works today.
+**Pick:** option 1, built now (human, 2026-12-12), not gated on the load test.
 
 **All-in-one.** K = 1 by default (`[gate] udp_shards = 1`).
 
@@ -481,12 +564,12 @@ In-game: log in through a gate with `udp_shards = 4`; play two minutes; switch n
 ### 3.7 dispatch gate choice
 
 **Limit.** Each dispatch counts its own pending picks on top of node's list
-(`src/open-shen-dispatch/src/gates/mod.rs:25,90,98`). N dispatches between two list refreshes each think the same gate is least loaded, so a login
-burst piles onto one gate.
+(`src/open-shen-dispatch/src/gates/mod.rs:25,90,98`). N dispatches between two list refreshes
+each think the same gate is least loaded, so a login burst piles onto one gate.
 
 **Options.**
 
-1. **Power of two choices (recommended).** Pick two open gates at random and take the less
+1. **Power of two choices (chosen).** Pick two open gates at random and take the less
    loaded. Herding stops whatever the instance count. S.
 2. Gates report their own pending handshakes in their heartbeat. Needs a field and a faster
    heartbeat for little gain.
@@ -500,9 +583,10 @@ under 15 %. No in-game check. **S.**
 into its own volume (`src/open-shen-admin/src/tls.rs`). A second admin instance has a different
 certificate, so a pinned CLI fails over to it with a trust error.
 
-**Option (only one worth doing).** Point both instances at one certificate (`[admin.tls]`
-files from a shared secret), documented in DEPLOYING. A load balancer in front is the operator's
-choice. **S**, docs only.
+**Option (only one worth doing).** Point both instances at one `[admin.tls] dir` on a shared
+volume, documented in DEPLOYING. Two instances starting together on an empty dir would each
+generate a pair, so generation becomes create-only: write to temp files, link them in, and a loser
+loads the winner's pair. A load balancer in front is the operator's choice. **S**.
 
 ### 3.9 sdk account stamps (no change)
 
@@ -554,8 +638,10 @@ open-shen-robot swarm --sdk <url> --dispatch <url> --accounts <file> \
 - **Output.** CSV per run, plus a summary: the client count at which p99 tick time first exceeds
   its 100 ms budget (game) or the driver busy ratio first passes 90 % (gate).
 
+**Target (human, 2026-12-12).** Prove 1 000 concurrent players per region first, then 10 000.
+
 **Result.** A measured `Load.max` default for game and gate, written into the config docs, and
-the answer to whether 3.6 is needed.
+the instance counts each target took.
 
 **Tests.** Unit: the swarm's ramp scheduler and account pool. The harness is itself the check;
 no in-game item (robots are not a client check). **Size M.**
@@ -563,26 +649,65 @@ no in-game item (robots are not a client check). **Size M.**
 ### 3.11 NATS
 
 **Limit.** Infra runs one `nats` container (`resources/compose/infra-deploy.yml:71-75`) with no
-cluster and no JetStream. It is the single point of failure of the whole deployment: every server
-of every region talks through it. Regional leaf nodes (the other writer) cut WAN latency and keep
-a region talking to itself while it is cut off from infra, but they do not remove the central
-server.
+JetStream. It is the single point of failure of the whole deployment.
+
+**Decision (human, 2026-12-12).** A single NATS server stays allowed, and scaling with leaf nodes
+(096, `feat/nats-leaf-nodes`, under review) stays allowed. No 3-node cluster is shipped or
+required.
+
+**Design.**
+
+- Infra's `nats` and 096's regional `leaf` enable JetStream with a store volume, laid out as 3.0
+  says.
+- A cluster stays the operator's choice: three `nats` services with `cluster { routes }`, the
+  servers listing all three URLs (async-nats fails over by itself), `kv_replicas = 3`.
+  DEPLOYING gets a short section for it, with no shipped file.
+- With the leaf layout, a region keeps its own node and multi state through a cut link, since
+  its buckets and leases live in its own domain on its own leaf (3.0). Infra's NATS stays a
+  single point of failure for logins (096's "Link down" list), until an operator clusters it.
+
+**Size S** (compose and docs), after 096 merges.
+
+### 3.12 Account changes lost while a region is cut off
+
+**Limit.** `global.sdk.account.changed` is a plain notice. A ban, delete or permission change
+made while a region's link to infra is down never reaches that region's gates and games. After
+reconnect nothing rechecks the accounts already online, so a banned player stays in the world
+until they log out. 096's "Link down" list names the lost fanouts. The single-NATS layout has the
+same gap for notices sent while a server's own connection is reconnecting.
 
 **Options.**
 
-1. **A 3-node NATS cluster in infra, with JetStream for the lease bucket (recommended).**
-   - `nats-1..3` with `cluster { routes }` and `jetstream { store_dir }`, each with its own
-     volume.
-   - Servers list all three in `OPEN_SHEN__BROKER__NATS__URLS`; async-nats fails over by itself.
-   - The leaf nodes connect to the cluster by its route list.
-   - Trade-offs: three containers, more memory, and a quorum of 2.
-2. **Document a cluster, ship one node.**
-   - Trade-offs: simplest compose, but the default stays a SPOF.
+1. **Recheck online accounts when sdk comes back (chosen).**
+   - The trigger is node seeing an sdk instance register while none was live, which is what
+     happens after a cut link (096: "sdk and dispatch register with node again"). Node then
+     publishes `<region>.node.sdk.back`.
+   - A broker reconnect on the game's own connection triggers the same recheck.
+   - Each game sends `account.get` in batches of 100 online accounts and applies today's refusal
+     check (`game/src/login/account.rs`): banned or deleted sessions are kicked, permission sets
+     replaced. The game also records the newest `updated_at_ms` it saw, as it does at login.
+   - Trade-offs: one account read per online player after each cut, which is fine at 10 000. A
+     change made and undone during the cut is never seen, which is harmless.
+2. **Account changes on a JetStream stream.** A `global_account_changes` stream in the `hub`
+   domain, sourced into each region's domain so the leaf catches up on reconnect, with node or
+   each game as a durable consumer.
+   - Trade-offs: exact replay with no bulk read, but a stream, a cross-domain source and its
+     permissions for one notice. It also needs leaf permissions beyond `$JS.<region>.API.>`.
 
-**Pick:** option 1, as a separate compose change once the leaf-node branch lands, so the two do
-not collide. **S.**
+**All-in-one.** No link exists to cut and the in-process broker never reconnects, so the recheck
+never fires. The code path is the same.
 
-### 3.12 Sweep: what else was checked
+**Tests.**
+
+- Unit: the batch recheck applies each refusal like a login does.
+- Integration on `InProcessBus`: drop sdk's registration, ban an online account, register sdk
+  again; the game kicks the session.
+- In-game (leaf layout): cut the region's link, ban the logged-in account from infra's CLI,
+  restore the link; the client is kicked within a few seconds of the region relinking.
+
+**Size S.**
+
+### 3.13 Sweep: what else was checked
 
 Fine as it is (per-instance state that is correct because a stored version or the owner decides):
 
@@ -613,16 +738,18 @@ Needs a change (covered above):
 
 ## 4. Persistence
 
-- `login_failure (key TEXT, at BIGINT)` in the accounts database, indexed on `(key, at)`, rows
-  older than the window purged on check (3.3).
 - `player_uid_seq` in the region database (3.5).
-- JetStream KV bucket `leases` (3.0); nothing else goes into NATS. Node and multi state stay in
-  memory and in dbgate.
+- JetStream KV buckets (3.0), all soft state that can be rebuilt:
+  - `<region>_node`: the registry, online map, homes, holds and `epoch_base` (3.1);
+  - `<region>_multi`: the leases and the match pools' partition state (3.2);
+  - `global_limits`: sdk's failed-login windows (3.3).
+- Player, mail, social and calendar data stay in dbgate, as today.
 
 ## 5. Events and intents
 
-None in the logic crates. New broker messages: `node.started` gains `partition` and `term`;
-`mp.resync`; `match.reset`; node uid-keyed subjects gain a partition segment.
+None in the logic crates. New broker messages: `node.started` gains `partition`, `term` and
+`recover`; `mp.resync`; `match.reset`; dbgate's `blob.create`; node uid-keyed subjects gain a
+partition segment; `node.sdk.back`.
 
 ## 6. Packets
 
@@ -637,12 +764,15 @@ None.
 Listed per section. All new in-game checks, to add to `docs/CATALOGUE.md` under the features that
 build them, unticked:
 
-- node failover login (3.1);
+- node failover login (3.1, phases 11 and 12);
+- a session that stays up while its node partition moves (3.1, phase 11);
 - cross-partition co-op (3.1);
+- a match re-queued after its multi dies, and the calendar on both multis (3.2, phase 10);
 - mail after multi failover (3.2);
 - blueprint across multis (3.2);
 - co-op directory across multis (3.2);
-- gate shards with a network switch (3.6).
+- gate shards with a network switch, and co-op across shards of one gate (3.6).
+- a ban made during a cut link kicks the player after relink (3.12, phase 16).
 
 ## 9. References
 
@@ -650,85 +780,205 @@ build them, unticked:
 - NATS documentation: JetStream KV `create`, `update` with expected revision, per-key TTL
   (2.11), clustering, leaf nodes.
 
-## 10. Tasks
+## 10. Implementation plan
 
-- [ ] Lease primitive in `open-shen-transport`, `Local` and the chosen networked backend (3.0).
-- [ ] NATS cluster with JetStream in infra compose, after the leaf-node branch merges (3.11).
-- [ ] Uid sequence migration and allocation (3.5).
-- [ ] sdk login failures in the accounts database; Caddy `client_ip_hash` (3.3).
-- [ ] dispatch power-of-two gate choice (3.7).
-- [ ] Load-test `swarm` in `open-shen-robot`, the missing metrics, a first run, and the measured
-  `Load.max` defaults (3.10).
-- [ ] multi: leased ownership, then activity and blueprint as queue groups, the replicated mp
-  directory, match pools by pool key (3.2).
-- [ ] node: uid partitions over leases, the replicated registry, scatter-gather reads, the
-  term-seeded epochs, the capability flag (3.1).
-- [ ] gate `SO_REUSEPORT` shards, only if the load test asks for it (3.6).
-- [ ] Wiki: HA Postgres for both databases, the shared admin certificate, scaling node and multi
-  by adding instances (3.4, 3.5, 3.8). DEPLOYING's sdk clock note reworded by its owner (3.9).
+One branch per phase. Each phase passes the gate of the languages it touches and leaves the
+all-in-one (`src/open-shen`, in-process broker, SQLite, no NATS) working with no config change.
+The **All-in-one** line of each phase says how.
 
-## 11. Open questions
+Order and parallelism:
 
-1. Which backend should hold the leases that give node, multi and match partitions one owner at a
-   time?
-   - (a) NATS JetStream KV with compare-and-set and per-key TTL (recommended): no new service, but
-     NATS needs JetStream storage.
-   - (b) A lease row in the region Postgres through dbgate: NATS stays stateless, but the region
-     database becomes a hard dependency of logins.
-   - (c) Election by lowest server id over plain NATS: nothing new, but two owners at once on a
-     network split.
-2. 001 says "There is no Redis" and asks to reopen it if several node instances share state. May
-   node instances share state through NATS?
-   - (a) Yes, only lease terms (recommended): player and home state stay in node memory, rebuilt
-     from game re-announces as today.
-   - (b) Yes, all node state moves into JetStream KV, so node becomes stateless.
-   - (c) No shared state: node stays one instance per region and remains a single point of failure.
-3. How should node scale out?
-   - (a) Partition by uid over leased virtual partitions, every instance holding the whole server
-     registry (recommended).
-   - (b) One leader with hot standbys replaying its message stream: no failover pause, but one
-     core per region.
-   - (c) State in JetStream KV, any instance serves any message: slowest per login.
-4. How many virtual partitions should a split region have by default (the all-in-one always has
-   one)?
-   - (a) 64 (recommended): room for 64 instances, cheap to track.
-   - (b) 256.
-   - (c) Operator must set it, no default.
-5. How should multi's partition-0 services (activity calendar, blueprint index, co-op directory,
-   match pools) scale?
-   - (a) Each in the cheapest shape that scales (recommended): calendar and blueprint stateless on
-     every instance, the co-op directory replicated on every instance, match pools partitioned by
-     pool key.
-   - (b) Each as one leased partition that moves on failure: highly available but one core each.
-   - (c) Each as its own binary.
-6. Where should sdk count failed logins so the limit holds across sdk instances?
-   - (a) In the accounts database, one row per failure, with the HTTP flood guard made sticky by
-     client address at Caddy (recommended).
-   - (b) NATS KV counters.
-   - (c) Divide the configured limit by the instance count.
-7. How far should the region database scale now?
-   - (a) HA Postgres documented now, uid allocation moved to a sequence, sharding by uid designed
-     but built only once one primary is measured as the limit (recommended).
-   - (b) Build sharding by uid in dbgate now.
-   - (c) Recommend Citus to operators and build nothing.
-8. Should the shipped infra compose run NATS as a 3-node cluster?
-   - (a) Yes, 3 nodes with JetStream, after the leaf-node work merges (recommended).
-   - (b) Document a cluster, keep shipping one node.
-   - (c) Keep one node.
-9. What concurrent player count per region should the load test prove first?
-   - (a) 10 000 (recommended).
-   - (b) 1 000.
-   - (c) 100 000.
-10. When a node or multi instance dies, is a pause of about 15 seconds (lease expiry plus
-    re-announce) acceptable for the players whose partition it owned?
-    - (a) Yes; other partitions are unaffected (recommended).
-    - (b) No; add a hot standby per partition so failover has no pause.
-11. Should the gate's UDP driver be sharded across cores now?
-    - (a) Only after the load test shows a gate core saturating before a game does (recommended).
-    - (b) Build it now.
-    - (c) Never; scale by running one gate per core on separate ports.
+- Phases 1 to 6 and 13 depend on nothing in this plan and can run in parallel.
+- Phase 7 comes before 8 to 12. Phase 9 comes before 10, and 11 before 12.
+- Phase 14 runs after 12 and 13; phase 15 after 14.
+- Phase 16 depends on nothing in this plan; its in-game check needs 096 merged.
+
+### Phase 1: uid sequence (`fix/data-uid-sequence`, S)
+
+- `player_uid_seq` (Postgres sequence, MySQL counter table, SQLite `AUTOINCREMENT`, Mongo
+  counter document), seeded at `MAX(uid) + 1`, keeping the `first` floor and the `u32::MAX` cap.
+  `allocate_uid` uses it instead of `MAX(uid) + 1` (`data/src/backend/sql.rs:213-215`).
+- Tests: two dbgates allocating 1000 uids concurrently, per backend: no duplicate, no
+  `UidAllocationFailed`. The migration on a database with existing rows starts above the max.
+- In-game: none (a fresh account still logs in; covered by every login check).
+- All-in-one: SQLite `AUTOINCREMENT`.
+
+### Phase 2: two random choices in dispatch (`feat/dispatch-two-choices`, S)
+
+- `Gates::choose` takes two open gates at random and returns the less loaded
+  (`dispatch/src/gates/mod.rs:72`).
+- Tests: unit, 4 dispatch instances, 1000 picks over 4 equal gates, max spread under 15 %; one
+  gate open still returns it.
+- In-game: none.
+- All-in-one: one gate, so the same answer.
+
+### Phase 3: admin shared certificate (`fix/admin-shared-certificate`, S)
+
+- Two admins on one certificate volume must not both generate a pair. Write the pair to temp
+  files and link them in with create-only semantics; the loser reads the winner's pair
+  (`admin/src/tls.rs`). DEPLOYING: adding `admin-2` on the same volume.
+- Tests: unit, two `server_tls` calls racing on one empty dir end with one pair, both loaded.
+- In-game: none. CLI check: `open-shen-cli` reaches both instances with one pinned fingerprint.
+- All-in-one: one admin, unchanged.
+
+### Phase 4: database HA guide (`docs/database-ha`, S)
+
+- Wiki section on HA Postgres for the accounts and region databases (Patroni or CloudNativePG,
+  or managed), pgbouncer in transaction mode when the sdk or dbgate count times 16 nears
+  `max_connections`, Citus as an alternative, and the uid sharding design of 3.5 marked as not
+  built.
+- Tests: none (docs).
+- All-in-one: not affected.
+
+### Phase 5: unique blueprint share codes (`fix/multi-blueprint-unique-code`, S)
+
+- dbgate gains a create-only blob save (`blob.create`, refused when the key exists).
+  `BlueprintService::publish_drawing` uses it and redraws on a refusal
+  (`multi/src/blueprint/service.rs:47-66`).
+- Tests: two publishes racing on a forced equal draw: one code each, no overwrite; dbgate refuses
+  a create on an existing key on each backend.
+- In-game: publish a home blueprint and look its code up from a second account (HOM area).
+- All-in-one: the same dbgate op in-process.
+
+### Phase 6: gate UDP shards (`feat/gate-udp-shards`, M)
+
+- `[gate] udp_shards` (default: available cores on Linux and BSD, 1 elsewhere): one
+  `SO_REUSEPORT` socket and one driver per shard.
+- The conv id carries the shard number in its top bits. A datagram reaching the wrong shard
+  (NAT rebinding) is forwarded to the owning driver over a channel.
+- The router splits by session: the tunnel reader hands frames to `router[session % shards]`,
+  and fan-outs are split per router.
+- Tests: unit, conv shard bits round trip; a foreign-shard datagram reaches its owner; fan-out
+  over sessions on several routers delivers each once.
+- In-game: log in through a gate with `udp_shards = 4`; play two minutes; switch networks
+  (Wi-Fi to wired) mid-session; the session survives. Co-op with two players on different
+  shards of one gate sees each other move.
+- All-in-one: `udp_shards = 1` is today's single driver and router.
+
+### Phase 7: KV store and leases (`feat/transport-kv`, M)
+
+- `Kv` (Nats, Hub, Memory) and `Leases` in `open-shen-transport` (3.0).
+- `[broker.nats] jetstream_domain` (required with the `nats` broker kind, `hub` in the shipped
+  single-server files, `<region>` for region servers on a leaf) and `kv_replicas`. The KV client
+  calls `$JS.<domain>.API`, which 096's per-region leaf users allow.
+- JetStream in the compose files: the leaf branch (096) is enabling it with domain `hub` on
+  infra and `<region>` on each leaf. This phase only sets each server's `jetstream_domain` to
+  match, and adds what 096 leaves out of the default single-server file (domain `hub` and the
+  store volume).
+- DEPLOYING: the JetStream volume and both layouts.
+- Tests: the KV suite on every backend, JetStream in CI behind the `nats` feature; the lease
+  state machine on a fake clock; the compose config check. Integration on the leaf layout: cut
+  the leaf's link to infra; a region lease still renews and a region bucket still takes writes.
+- In-game: none (no caller yet).
+- All-in-one: `MemoryKv` and the `Local` lease, nothing to configure.
+
+### Phase 8: sdk login limiter in KV (`feat/sdk-kv-login-limiter`, S)
+
+- `LoginLimiter` over `global_limits` (3.3). Caddy `client_ip_hash` in the infra Caddyfile.
+- Tests: as 3.3.
+- In-game: none (HTTP only).
+- All-in-one: `MemoryKv`.
+
+### Phase 9: multi ownership by lease (`feat/multi-leases`, M)
+
+- Leases replace `serve` plus `ensure_alone` for mail, social, offline and the gcg shards.
+  `serve` stays as an optional pin. Partitions 64 by default in the split stacks.
+- Tests: two multis; kill one; its partitions answer from the other within ttl plus grace;
+  starting a third rebalances.
+- In-game: two multis; kill the one owning your mail partition; send yourself mail from the CLI;
+  it arrives once the partition moves.
+- All-in-one: 1 partition, `Local` lease, served in-process as today.
+
+### Phase 10: multi region-wide services (`feat/multi-region-wide-services`, M)
+
+- The activity calendar and blueprints on every instance: the cache is dropped on
+  `activity.changed`, calendar writes are versioned and retried, blueprints use phase 5's
+  create-only save.
+- The co-op directory is copied on every instance, with `mp.resync` from the games.
+- Match pools are partitioned by pool key over leases, with `match.reset` and a re-queue on
+  takeover.
+- Tests: as 3.2.
+- In-game: co-op join to a host whose listing arrived through the other multi; a match
+  re-queues after its multi is killed; the calendar set through the CLI shows on both multis'
+  games.
+- All-in-one: one instance holds every copy, as today.
+
+### Phase 11: node store over KV (`feat/node-kv-store`, L)
+
+- `NodeStore` over `<region>_node` with one partition, leased. A second node instance waits as a
+  standby and takes over from KV, so node stops being a single point of failure here. Epochs are
+  `epoch_base + revision`; the re-announce path is kept for a lost bucket.
+- Tests: the ported store tests over `MemoryKv`; failover with no re-announce; a lost bucket
+  recovers.
+- In-game: two nodes; kill the active one while logged in and again while logging in; the
+  session stays and the login completes within about 15 s.
+- All-in-one: `MemoryKv`, `Local` lease: today's behaviour in memory.
+
+### Phase 12: node partitions (`feat/node-partitions`, M)
+
+- 64 uid partitions, partitioned subjects, the `node-partitions` capability flag, the region-wide
+  scatter-gather, the registry watched from KV.
+- Tests: as 3.1.
+- In-game: the cross-partition co-op check and the kill-the-owner login check of 3.1.
+- All-in-one: `partitions = 1`, the old subjects.
+
+### Phase 13: load-test swarm (`feat/robot-swarm`, M)
+
+- `open-shen-robot swarm` and the scenarios (3.10). Add the missing server metrics: world tick
+  overrun, gate driver busy ratio, router queue depth, node and multi per-message time.
+- Tests: unit, the ramp scheduler and the account pool.
+- In-game: none (robots are not a client check).
+- All-in-one: the swarm runs against it too, as the smallest layout's number.
+
+### Phase 14: prove 1 000 players (`docs/load-test-1000`, S)
+
+- Run the swarm at 1 000 concurrent players in one region of the split stack, and once against
+  the all-in-one for its own ceiling. Record the results in the wiki and set the measured
+  `Load.max` defaults for game and gate.
+- Any limit it finds that this plan did not foresee becomes a new phase before 15.
+
+### Phase 15: prove 10 000 players (`docs/load-test-10000`, S)
+
+- The same at 10 000, with as many game, gate, node and multi instances as it takes, and the
+  numbers written down.
+
+### Phase 16: recheck accounts after a cut link (`fix/game-account-recheck`, S)
+
+- Node publishes `node.sdk.back` when an sdk registers while none was live. Games recheck their
+  online accounts in batches on it, and on their own broker reconnect (3.12).
+- Tests: as 3.12.
+- In-game: the cut-link ban check of 3.12.
+- All-in-one: the trigger never fires; nothing changes.
+
+## 11. Decisions (human, 2026-12-12)
+
+Every open question of this plan was answered on 2026-12-12; none remain. The designs above
+follow these answers.
+
+1. Leases: NATS JetStream KV (3.0).
+2. Node state: all of it in KV (registry, online map, homes, login arbitration), not only lease
+   terms. This reopens 001's agent decision "There is no Redis" (3.1); 001 itself is not edited.
+3. Node shape: uid partitions over leases. The partition owner works from KV state, so a
+   failover reads KV instead of waiting for re-announces (3.1).
+4. 64 virtual partitions by default (3.0).
+5. multi: the cheapest shape per service. The calendar and blueprints run on every instance with
+   a create-only save, the co-op directory is copied, match pools are partitioned by key, and
+   leases replace `ensure_alone` (3.2).
+6. sdk failed-login limiter: NATS KV, not the accounts database (3.3).
+7. Region database: HA docs and the uid sequence now; sharding designed only (3.5).
+8. NATS: a single NATS server stays allowed, and scaling with leaf nodes stays allowed; no shipped
+   3-node cluster. JetStream KV works in both layouts (3.0, 3.11).
+9. Load test: prove 1 000 concurrent players per region first, then 10 000 (3.10).
+10. A failover pause of about 15 s is acceptable (3.1).
+11. Gate UDP driver sharding: now, not after the load test (3.6).
 
 ## Progress
 
 - [12-12-2026] (15:16:10) Plan written from a code review of node, multi, sdk, dispatch, dbgate,
   gate, admin, data and the compose files; no code changed.
+- [12-12-2026] (15:52:00) The human answered all 11 open questions. They are recorded in section
+  11 as decisions; 3.0, 3.1, 3.3, 3.6, 3.8, 3.10 and 3.11 were reworked to match, and section 10
+  is now the phased implementation plan.
+- [12-12-2026] (16:05:00) From the leaf review: region leases and state live in the region's
+  JetStream domain, global state in `hub`, `jetstream_domain` joins phase 7 (3.0). The lost
+  account changes of a cut link get 3.12 and phase 16.
