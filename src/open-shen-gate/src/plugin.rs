@@ -276,11 +276,16 @@ pub(crate) fn console_line(line: &str) -> Option<Vec<String>> {
     // The gate has no console language of its own.
     let locale = Locale::EnUs;
     let Some(command) = ConsoleCommand::parse(rest) else {
-        return Some(vec![locale.text("operator-plugin-console-usage")]);
+        return Some(vec![console_usage()]);
     };
     let (Ok(lines) | Err(lines)) = run_console(&command, locale);
 
     Some(lines)
+}
+
+/// Also printed after the proto usage, so a gate operator learns the `plugin` lines.
+pub(crate) fn console_usage() -> String {
+    Locale::EnUs.text("operator-plugin-console-usage")
 }
 
 /// The worker a session's calls run on, the same one for the session's whole life.

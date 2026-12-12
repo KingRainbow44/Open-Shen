@@ -313,7 +313,11 @@ pub(crate) fn read_commands(input: impl BufRead) {
 
         match outcome {
             Ok((command, warnings)) => info!("{command:?} applied, warnings: {warnings:?}"),
-            Err(ProtoOpError::Usage) => println!("usage:\n{USAGE}"),
+            Err(ProtoOpError::Usage) => {
+                println!("usage:\n{USAGE}");
+                #[cfg(feature = "plugins")]
+                println!("{}", crate::plugin::console_usage());
+            }
             Err(error) => warn!("`{}` refused: {error}", line.trim()),
         }
     }
