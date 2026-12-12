@@ -465,6 +465,7 @@ fn unsaved_request_id(ordinal: u64, payload: &[u8]) -> u64 {
 /// Retcodes no resend can fix, not `PLAYER_NOT_EXIST`, as the owner here is just unsaved yet.
 fn refuses(retcode: Retcode) -> bool {
     [
+        Retcode::FORBIDDEN,
         Retcode::MAIL_SPACE_OR_REST_NUM_NOT_ENOUGH,
         Retcode::MAIL_ITEM_NUM_EXCEED,
         Retcode::MAIL_TITLE_LEN_EXCEED,
@@ -820,6 +821,21 @@ mod tests {
             "{}",
             park.reason
         );
+        reaches(&harness, (3, OfflineOpSeq(2))).await;
+        harness.shutdown().await;
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_mail_a_plugin_forbids_parks_the_op() {
+        let ops = [row(1, &queued_mail_op()), row(2, &grant_op(3, 0))];
+        let (mut harness, mut multi) = logged_in(&ops).await;
+
+        let send = multi.next_send().await;
+        send.reply(&answered(Retcode::FORBIDDEN)).await.unwrap();
+
+        let park = answer_park(&mut harness, Retcode::SUCC).await;
+        assert_eq!(park.seq, 1);
+        assert!(park.reason.contains("FORBIDDEN"), "{}", park.reason);
         reaches(&harness, (3, OfflineOpSeq(2))).await;
         harness.shutdown().await;
     }
