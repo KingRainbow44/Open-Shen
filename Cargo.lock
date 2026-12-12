@@ -3929,6 +3929,8 @@ dependencies = [
  "hmac",
  "metrics",
  "open-shen-bootstrap",
+ "open-shen-proto",
+ "open-shen-protobuf",
  "open-shen-transport",
  "open-shen-types",
  "rand 0.10.4",

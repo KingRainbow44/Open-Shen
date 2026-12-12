@@ -11,6 +11,7 @@ mod instance;
 mod log;
 mod manifest;
 mod op;
+mod packets;
 mod plugin;
 mod registrations;
 mod sandbox;
@@ -36,8 +37,9 @@ pub use instance::{CallError, Clock, FaultKind, PluginInstance};
 pub use manifest::{
     ApiVersion, COMPONENT_FILE, InstanceMode, MANIFEST_FILE, Manifest, ManifestError, PluginId,
 };
+pub use packets::{Hooked, KindSet, Refused, is_denied, kind_of, name_of};
 pub use plugin::LoadedPlugin;
-pub use registrations::Registrations;
+pub use registrations::{PacketHook, Registrations};
 pub use sandbox::SandboxError;
 pub use service::{ServiceHandle, ServiceStopped};
 pub use state::InstanceState;

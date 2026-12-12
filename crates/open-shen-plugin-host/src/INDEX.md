@@ -18,12 +18,12 @@ the game's glue asks a `LoadedPlugin` for world and thread instances.
 - `engine.rs`: The process's `Engine` (component model, epoch interruption), its 1 ms epoch
   ticker thread, the shared `Linker` and `deadline_ticks`.
 - `game.rs`: `GameImports`, the game's answers to the `game` reads, `run-op`,
-  `send-system-message`, world timers, `storage.player-*` and `script.call`, installed once by
-  `install_game_imports`; their capabilities (`game.read`, `game.write.<op>`, `admin.op` as
-  `Reach`, `script.call.<name>`) checked here.
+  `send-system-message`, world timers, `storage.player-*`, `script.call` and the packets a plugin
+  sends or injects, installed once by `install_game_imports`; their capabilities (`game.read`,
+  `game.write.<op>`, `admin.op` as `Reach`, `script.call.<name>`) checked here.
 - `host.rs`: `PluginHost` (discovery in `[plugins] dir`, the api, sha256 and capability checks,
   priority order, the audit log lines) and `LoadError`.
-- `instance.rs`: `PluginInstance` (`on_event`, `on_check`, `on_message`, `on_timer`,
+- `instance.rs`: `PluginInstance` (`on_event`, `on_check`, `on_packet`, `on_message`, `on_timer`,
   `on_command`, `on_reply`; lazy creation, the call deadline, fault, drop and recreate), `CallError`,
   `FaultKind`, the memory caps per instance kind and the `Limits` limiter.
 - `lib.rs`: Module list and re-exports.
@@ -31,11 +31,16 @@ the game's glue asks a `LoadedPlugin` for world and thread instances.
 - `manifest.rs`: `plugin.toml`: `Manifest`, `PluginId`, `ApiVersion` and its compatibility rule,
   `InstanceMode`, `ManifestError`; sandbox keys refuse the load.
 - `op.rs`: The WIT `admin-op` as the admin catalogue's `AdminOp`, and its `game.write.<op>` node.
+- `packets.rs`: The `packets` imports; snake-case names both ways (`kind_of`, `name_of`), the
+  deny list built from credential field names at any depth (`is_denied`), `KindSet` (one bit per
+  `MessageKind`), and `LoadedPlugin::accept`, which checks a hook's answer against
+  `packet.write.<name>` and decodes a replacement (`Hooked`, `Refused`).
 - `plugin.rs`: `LoadedPlugin`: one plugin's compiled component, grants, registrations, local
   store, world-local stores, tickets, command calls awaiting `commands.reply`, fault window and
   service queue.
-- `registrations.rs`: `Registrations` from the service `init`, and the capability node of every
-  event and check kind (`event_node`, `check_node`).
+- `registrations.rs`: `Registrations` from the service `init` (events, checks, commands and
+  `PacketHook`s), and the capability node of every event and check kind (`event_node`,
+  `check_node`).
 - `sandbox.rs`: `Sandbox`: the WASI context, locked down except for the operator's mounts and
   network allowlist (service instances only) and env vars; stdout and stderr go to the plugin's
   log.

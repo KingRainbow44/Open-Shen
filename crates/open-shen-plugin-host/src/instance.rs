@@ -3,6 +3,7 @@ use std::panic::{self, AssertUnwindSafe};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
+use open_shen_proto::MessageKind;
 use wasmtime::{ResourceLimiter, Store, Trap};
 
 use crate::engine::{deadline_ticks, engine};
@@ -14,6 +15,7 @@ use crate::wit::Plugin;
 use crate::wit::commands::{CommandCall, CommandReply};
 use crate::wit::events::{Check, Event, Verdict};
 use crate::wit::messages::Message;
+use crate::wit::packets::{Direction, PacketAction, PacketTarget};
 use crate::wit::replies::Reply;
 use crate::wit::types::InstanceKind;
 
@@ -171,6 +173,19 @@ impl PluginInstance {
     pub fn on_check(&mut self, check: &Check) -> Verdict {
         self.call(|bindings, store| bindings.call_on_check(store, check))
             .unwrap_or(Verdict::Allow)
+    }
+
+    /// A fault or a disabled plugin passes the packet through unchanged.
+    pub fn on_packet(
+        &mut self,
+        direction: Direction,
+        target: &PacketTarget,
+        kind: MessageKind,
+        body: &[u8],
+    ) -> PacketAction {
+        let kind = kind.to_u16();
+        self.call(|bindings, store| bindings.call_on_packet(store, direction, target, kind, body))
+            .unwrap_or(PacketAction::Pass)
     }
 
     pub fn on_message(&mut self, message: &Message) -> Result<(), CallError> {

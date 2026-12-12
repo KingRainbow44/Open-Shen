@@ -2,6 +2,8 @@
 
 use std::sync::OnceLock;
 
+use bytes::Bytes;
+use open_shen_proto::{MessageKind, Packet};
 use open_shen_transport::admin::AdminOp;
 use open_shen_types::PermissionNode;
 
@@ -11,6 +13,7 @@ use crate::unsupported::unsupported;
 use crate::wit::events::QuestState;
 use crate::wit::game::{self, AdminOp as WitAdminOp, EntityInfo, OpError, OpOutcome, PlayerInfo};
 use crate::wit::host::TimerRepeat;
+use crate::wit::packets::PacketTarget;
 use crate::wit::script::{self, LuaValues};
 use crate::wit::types::{HostError, InstanceKind, Vec3};
 
@@ -49,6 +52,9 @@ pub struct GameImports {
     pub set_player_data: fn(u32, Option<Vec<u8>>) -> Result<(), HostError>,
     /// A `ScriptLib` function by name, its capability already checked.
     pub script_call: fn(&str, LuaValues) -> Result<LuaValues, HostError>,
+    /// Its capability and decode already checked, as for `inject_from_client`.
+    pub send_to_client: fn(PacketTarget, Packet) -> Result<(), HostError>,
+    pub inject_from_client: fn(PacketTarget, MessageKind, Bytes) -> Result<(), HostError>,
 }
 
 static IMPORTS: OnceLock<GameImports> = OnceLock::new();

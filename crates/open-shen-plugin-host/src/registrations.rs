@@ -1,5 +1,8 @@
+use open_shen_proto::MessageKind;
+
 use crate::wit::commands::CommandSpec;
 use crate::wit::events::{CheckKind, EventKind, Mode};
+use crate::wit::packets::Direction;
 
 /// What a plugin's service instance registered in `init`.
 ///
@@ -9,6 +12,14 @@ pub struct Registrations {
     events: Vec<(EventKind, Mode)>,
     checks: Vec<CheckKind>,
     commands: Vec<CommandSpec>,
+    packets: Vec<PacketHook>,
+}
+
+/// One `packets.subscribe`: a base message kind in one direction.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct PacketHook {
+    pub kind: MessageKind,
+    pub direction: Direction,
 }
 
 impl Registrations {
@@ -27,6 +38,10 @@ impl Registrations {
         &self.commands
     }
 
+    pub fn packet_hooks(&self) -> &[PacketHook] {
+        &self.packets
+    }
+
     /// A second subscription to a kind replaces the first's mode.
     pub(crate) fn subscribe(&mut self, kind: EventKind, mode: Mode) {
         self.events.retain(|(subscribed, _)| *subscribed != kind);
@@ -41,6 +56,12 @@ impl Registrations {
 
     pub(crate) fn register_command(&mut self, spec: CommandSpec) {
         self.commands.push(spec);
+    }
+
+    pub(crate) fn subscribe_packet(&mut self, hook: PacketHook) {
+        if !self.packets.contains(&hook) {
+            self.packets.push(hook);
+        }
     }
 }
 
