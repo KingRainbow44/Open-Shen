@@ -2258,3 +2258,26 @@ its permission node).
   on the blanket hold. Later: the post quest loop test (seen failing on the `Cond`-only refusal),
   the retry on `TransferFinished` and an entry whose main finished. Not unit tested: the
   client's view (QST-87, 8010 to 8012 checks).
+- [12-12-2026] (03:05:48) Design, on `fix/player-quest-open-state-execs`: open states set by
+  finish execs that a GM parent finish skipped (the navigator's 1 and 2 from 35311).
+  - `force_finish_parent` pushes each step's `Finish` itself, and once the main ends runs the
+    finish execs of every step it walked that is neither finished nor failed, by `order`,
+    rollback steps still skipped. Execs only: the step keeps its recorded state, gains no items
+    and accepts no post quests. A teleport or cutscene exec runs as in any finish. The flyable
+    pass of `force_finish` is covered by this and no longer runs twice.
+  - `QuestTables::open_state_steps` (resources): the steps with a `SET_OPEN_STATE`, `_V2` or
+    `BATCH_SET_OPEN_STATE` finish exec, built at load. `exec::open_state_writes` reads those
+    execs' pairs, shared with their handlers.
+  - Login (`lifecycle::restore_finished_open_states`, after `unlock_finished_pictures`): for each
+    of those steps whose state is finished, live or recorded, each pair with a non-zero value
+    whose state was never stored (`OpenStates::is_set`) goes through `open_state::set`. Nothing
+    closes and no other exec runs, so a second login changes nothing; the burst's
+    `OpenStateUpdateNotify` carries it.
+  - 30904's `SET_OPEN_STATE 7,0` sent nothing: `store` compared against 0 for an unset state,
+    but the client shows an unset `defaultState` row (7) as open. It now compares against 1 for
+    those, so the close is sent, and it stores every written value, changed or not.
+  - Unit tests: the parent finish of fixture main 981 runs its dropped steps' execs in order;
+    the login opens only the unset state, closes nothing, keeps a closed one closed, leaves the
+    global var alone and does nothing on a second login; player-core closing unset 7 sends 7:0
+    and stores it. In-game (QST-217, ACC-329): a finish-parent account gets the Paimon menu and
+    navigate button, a save missing state 2 gets it at the next login.
