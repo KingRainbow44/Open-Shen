@@ -386,7 +386,10 @@ mod tests {
         }
 
         let shield = filled(&set.body("shield_load_config"));
-        assert_eq!(shield["data"]["thirdparty"], serde_json::json!(["gl", "tw", "fb"]));
+        assert_eq!(
+            shield["data"]["thirdparty"],
+            serde_json::json!(["gl", "tw", "fb"])
+        );
     }
 
     #[test]
