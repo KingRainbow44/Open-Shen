@@ -240,6 +240,7 @@ async fn get_gate_address_answers_the_gate_of_the_region_the_client_names() {
 
     for (query, expected) in [
         ("?region=na", gate("203.0.113.7", 22103)),
+        ("?region=%20NA%20", gate("203.0.113.7", 22103)),
         ("?region=eu", gate("127.0.0.1", 22102)),
         ("", gate("127.0.0.1", 22102)),
     ] {

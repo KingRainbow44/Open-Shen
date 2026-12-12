@@ -72,7 +72,7 @@ pub struct SdkConfig {
     pub pack_path: Option<PathBuf>,
     /// What `getGateAddress` lists for a region missing from `gate_addresses`. Unset, a 404.
     pub gate_address: Option<GateEndpoint>,
-    /// Keyed by the `region` query of `getGateAddress`.
+    /// Keyed by the `region` query of `getGateAddress`, matched trimmed and ignoring case.
     #[serde(default)]
     pub gate_addresses: BTreeMap<String, GateEndpoint>,
     /// The origin `/server.json` names for this sdk. Unset or empty, the request's own.

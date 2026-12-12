@@ -62,9 +62,11 @@ pub(crate) async fn gate_address(
 ) -> Response {
     let region = query.ok().and_then(|Query(query)| query.region);
     let config = &state.config;
-    let regional = region
-        .as_ref()
-        .and_then(|region| config.gate_addresses.get(region));
+    let regional = region.as_deref().and_then(|region| {
+        let region = region.trim();
+        let mut listed = config.gate_addresses.iter();
+        listed.find_map(|(name, gate)| name.trim().eq_ignore_ascii_case(region).then_some(gate))
+    });
     if regional.is_none() && !config.gate_addresses.is_empty() {
         debug!("getGateAddress names region {region:?}, which gate_addresses does not list");
     }
