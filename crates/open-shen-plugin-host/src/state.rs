@@ -8,6 +8,7 @@ use rand_pcg::Pcg64Mcg;
 use wasmtime::component::ResourceTable;
 use wasmtime_wasi::{WasiCtx, WasiCtxView, WasiView};
 
+use crate::game;
 use crate::instance::{Clock, Limits, memory_cap};
 use crate::plugin::LoadedPlugin;
 use crate::registrations::{check_node, event_node};
@@ -73,6 +74,10 @@ impl InstanceState {
         &self.plugin
     }
 
+    pub(crate) fn kind(&self) -> InstanceKind {
+        self.kind
+    }
+
     fn world(&self) -> Option<u64> {
         match self.kind {
             InstanceKind::World(world) => Some(world),
@@ -89,7 +94,7 @@ impl InstanceState {
         }
     }
 
-    fn require(&self, node: &str) -> Result<(), HostError> {
+    pub(crate) fn require(&self, node: &str) -> Result<(), HostError> {
         let parsed = PermissionNode::parse(node)
             .map_err(|error| HostError::InvalidArgument(error.to_string()))?;
         if self.plugin.capabilities().allows(&parsed) {
@@ -168,7 +173,7 @@ impl host::Host for InstanceState {
         self.rng.next_u64()
     }
 
-    // World timers follow the world's clock and land with the game's glue.
+    /// A world or thread instance's timer runs on the world's clock, through the game.
     fn set_timer(
         &mut self,
         delay_ms: u64,
@@ -176,7 +181,7 @@ impl host::Host for InstanceState {
         tag: u64,
     ) -> Result<u64, HostError> {
         if !matches!(self.kind, InstanceKind::Service) {
-            return Err(unsupported("host.set-timer outside the service instance"));
+            return (game::imports(self.kind)?.set_timer)(delay_ms, repeat, tag);
         }
 
         let delay = Duration::from_millis(delay_ms);
@@ -186,7 +191,10 @@ impl host::Host for InstanceState {
     }
 
     fn cancel_timer(&mut self, id: u64) {
-        self.timers.cancel(id);
+        match game::imports(self.kind) {
+            Ok(imports) => (imports.cancel_timer)(id),
+            Err(_) => self.timers.cancel(id),
+        }
     }
 
     fn post_local(

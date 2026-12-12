@@ -8,6 +8,7 @@ use crate::plugin::LoadedPlugin;
 use crate::series::MemoryChange;
 use crate::state::InstanceState;
 use crate::wit::Plugin;
+use crate::wit::commands::{CommandCall, CommandReply};
 use crate::wit::events::{Check, Event, Verdict};
 use crate::wit::messages::Message;
 use crate::wit::types::InstanceKind;
@@ -148,6 +149,10 @@ impl PluginInstance {
 
     pub fn on_timer(&mut self, id: u64, tag: u64) -> Result<(), CallError> {
         self.call(|bindings, store| bindings.call_on_timer(store, id, tag))
+    }
+
+    pub fn on_command(&mut self, call: &CommandCall) -> Result<CommandReply, CallError> {
+        self.call(|bindings, store| bindings.call_on_command(store, call))
     }
 
     /// Creates the instance and runs `init`, so a broken service instance fails its load.

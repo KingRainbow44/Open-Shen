@@ -5,6 +5,7 @@ mod breaker;
 mod cache;
 mod capability;
 mod engine;
+mod game;
 mod host;
 mod instance;
 mod log;
@@ -27,6 +28,7 @@ pub mod wit {
 }
 
 pub use capability::{Capabilities, CapabilityError};
+pub use game::{GameImports, install_game_imports};
 pub use host::{LoadError, PluginHost};
 pub use instance::{CallError, Clock, FaultKind, PluginInstance};
 pub use manifest::{

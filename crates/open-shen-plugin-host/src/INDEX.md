@@ -17,10 +17,14 @@ the game's glue asks a `LoadedPlugin` for world and thread instances.
   grants; `CapabilityError` names a missing required node.
 - `engine.rs`: The process's `Engine` (component model, epoch interruption), its 1 ms epoch
   ticker thread, the shared `Linker` and `deadline_ticks`.
+- `game.rs`: `GameImports`, the game's answers to the `game` reads, `send-system-message` and
+  world timers, installed once by `install_game_imports`; `game.read` and
+  `game.write.system_message` checked here, `run-op` unsupported.
 - `host.rs`: `PluginHost` (discovery in `[plugins] dir`, the api, sha256 and capability checks,
   priority order, the audit log lines) and `LoadError`.
-- `instance.rs`: `PluginInstance` (lazy creation, the call deadline, fault, drop and recreate),
-  `CallError`, `FaultKind`, the memory caps per instance kind and the `Limits` limiter.
+- `instance.rs`: `PluginInstance` (`on_event`, `on_check`, `on_message`, `on_timer`,
+  `on_command`; lazy creation, the call deadline, fault, drop and recreate), `CallError`,
+  `FaultKind`, the memory caps per instance kind and the `Limits` limiter.
 - `lib.rs`: Module list and re-exports.
 - `log.rs`: `PluginLog`: a plugin's lines through tracing in a `plugin{id}` span, 100 a second.
 - `manifest.rs`: `plugin.toml`: `Manifest`, `PluginId`, `ApiVersion` and its compatibility rule,
