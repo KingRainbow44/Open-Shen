@@ -341,6 +341,16 @@ plugins in their own `enabled` list when they open the pack, whatever the plugin
 
 The overlays are read once, so a change needs a restart.
 
+## Other languages
+
+The examples below are written in Rust with the SDK crate `src/open-shen-plugin-sdk`. Plugins may
+also be written in other languages that build WebAssembly components:
+
+- [TypeScript](PLUGINS_TYPESCRIPT.md)
+- [Python](PLUGINS_PYTHON.md)
+- [C#](PLUGINS_CSHARP.md), with a walkthrough of a complete demo plugin
+- [C](PLUGINS_C.md)
+
 ## Example: the greeter
 
 The greeter welcomes each player on login and answers `motd`. Its source is

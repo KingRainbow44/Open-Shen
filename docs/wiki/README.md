@@ -23,6 +23,10 @@ patching the client, administering a server and developing Open Shen itself.
 - [COMMANDS.md](COMMANDS.md): every command the game server accepts, with its usage and the
   permissions it requires. The page is generated from the command tree.
 - [PLUGINS.md](PLUGINS.md): installing, configuring and sandboxing WebAssembly server plugins.
+  - [PLUGINS_C.md](PLUGINS_C.md): writing plugins in C.
+  - [PLUGINS_CSHARP.md](PLUGINS_CSHARP.md): writing plugins in C#, with the demo plugin.
+  - [PLUGINS_PYTHON.md](PLUGINS_PYTHON.md): writing plugins in Python.
+  - [PLUGINS_TYPESCRIPT.md](PLUGINS_TYPESCRIPT.md): writing plugins in TypeScript.
 - [TROUBLESHOOTING.md](TROUBLESHOOTING.md): what to check when the client stops responding,
   organised by the symptom on screen.
 
