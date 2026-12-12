@@ -7,6 +7,7 @@ use std::sync::Arc;
 use axum::Router;
 use axum::body::{self, Body};
 use axum::extract::{ConnectInfo, Path, Request, State};
+use axum::http::header::{CONTENT_SECURITY_POLICY, SET_COOKIE, X_CONTENT_TYPE_OPTIONS};
 use axum::http::{HeaderMap, HeaderName, HeaderValue, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::routing::any;
@@ -15,10 +16,19 @@ use open_shen_data::AccountRow;
 use open_shen_i18n::Locale;
 use open_shen_plugin_host::wit::events::{Account, Check, Event, EventKind, Registration};
 use open_shen_plugin_host::wit::http::{HttpRequest, HttpResponse};
-use open_shen_plugin_host::{HttpError, MAX_REQUEST_BODY, PluginHost};
+use open_shen_plugin_host::{HttpError, MAX_REQUEST_BODY, PluginHost, printable};
 use tracing::{debug, info};
 
+use crate::api::auth::API_KEY_HEADER;
+
 pub(crate) const RAISED: &[EventKind] = &[EventKind::AccountRegistered];
+/// The caller's credentials for sdk itself, which no plugin sees.
+const WITHHELD: [&str; 4] = [
+    "authorization",
+    "proxy-authorization",
+    "cookie",
+    API_KEY_HEADER,
+];
 /// The game client's language, as `en` or `zh-cn`.
 pub(crate) const CLIENT_LANGUAGE: &str = "x-rpc-language";
 /// The register page's browser languages, first choice first.
@@ -36,14 +46,26 @@ pub(crate) async fn login_refused(
     client: IpAddr,
     headers: &HeaderMap,
 ) -> Option<String> {
-    let check = Check::AccountLogin(account_of(account, client));
-    let reason = plugins.as_ref()?.ask(check).await.err()?;
-    info!(
-        account = account.id.0,
-        "a plugin refused the login: {reason}"
-    );
+    let reason = login_denied(plugins, account, client).await?;
 
     Some(refused(locale(headers, CLIENT_LANGUAGE), &reason))
+}
+
+/// The plugin's reason, cut, when a plugin denies the login.
+pub(crate) async fn login_denied(
+    plugins: &Plugins,
+    account: &AccountRow,
+    client: IpAddr,
+) -> Option<String> {
+    let check = Check::AccountLogin(account_of(account, client));
+    let reason = cut(&plugins.as_ref()?.ask(check).await.err()?);
+    let logged = printable(&reason);
+    info!(
+        account = account.id.0,
+        "a plugin refused the login: {logged}"
+    );
+
+    Some(reason)
 }
 
 /// The refusal to show on the register page when a plugin denies the name.
@@ -53,12 +75,24 @@ pub(crate) async fn register_refused(
     client: IpAddr,
     headers: &HeaderMap,
 ) -> Option<String> {
-    let registration = Registration { name: name.to_owned(), address: client.to_string() };
-    let check = Check::AccountRegister(registration);
-    let reason = plugins.as_ref()?.ask(check).await.err()?;
-    info!("a plugin refused registering {name}: {reason}");
+    let reason = register_denied(plugins, name, client).await?;
 
     Some(refused(locale(headers, PAGE_LANGUAGE), &reason))
+}
+
+/// The plugin's reason, cut, when a plugin denies registering `name`.
+pub(crate) async fn register_denied(
+    plugins: &Plugins,
+    name: &str,
+    client: IpAddr,
+) -> Option<String> {
+    let registration = Registration { name: name.to_owned(), address: client.to_string() };
+    let check = Check::AccountRegister(registration);
+    let reason = cut(&plugins.as_ref()?.ask(check).await.err()?);
+    let logged = printable(&reason);
+    info!("a plugin refused registering {name}: {logged}");
+
+    Some(reason)
 }
 
 pub(crate) fn registered(plugins: &Plugins, account: &AccountRow, client: IpAddr) {
@@ -92,6 +126,15 @@ async fn route(
     Path(params): Path<HashMap<String, String>>,
     request: Request,
 ) -> Response {
+    harden(forward(&routes, peer, &params, request).await)
+}
+
+async fn forward(
+    routes: &Routes,
+    peer: SocketAddr,
+    params: &HashMap<String, String>,
+    request: Request,
+) -> Response {
     let (parts, body) = request.into_parts();
     let locale = locale(&parts.headers, PAGE_LANGUAGE);
     let Ok(body) = body::to_bytes(body, MAX_REQUEST_BODY).await else {
@@ -104,15 +147,12 @@ async fn route(
 
     let id = params.get("id").map_or("", String::as_str);
     let rest = params.get("rest").map_or("", String::as_str);
-    let headers = parts.headers.iter().filter_map(|(name, value)| {
-        Some((name.as_str().to_owned(), value.to_str().ok()?.to_owned()))
-    });
     let request = HttpRequest {
         id: 0,
         method: parts.method.as_str().to_owned(),
         path: format!("/{rest}"),
         query: parts.uri.query().unwrap_or_default().to_owned(),
-        headers: headers.collect(),
+        headers: request_headers(&parts.headers),
         body: body.to_vec(),
         address: routes.http.client_ip(peer.ip(), &parts.headers).to_string(),
     };
@@ -134,7 +174,22 @@ async fn route(
     }
 }
 
-/// A header the plugin wrote that HTTP can't carry is left out.
+/// The request's headers but the caller's credentials for sdk itself.
+///
+/// A value that isn't visible ASCII is left out.
+fn request_headers(headers: &HeaderMap) -> Vec<(String, String)> {
+    let forwarded = headers
+        .iter()
+        .filter(|(name, _)| !WITHHELD.contains(&name.as_str()));
+
+    forwarded
+        .filter_map(|(name, value)| {
+            Some((name.as_str().to_owned(), value.to_str().ok()?.to_owned()))
+        })
+        .collect()
+}
+
+/// A header the plugin wrote that HTTP can't carry, or a cookie, is left out.
 fn answer(response: HttpResponse, locale: Locale) -> Response {
     let Ok(status) = StatusCode::from_u16(response.status) else {
         return failed(StatusCode::BAD_GATEWAY, locale, "plugin-http-bad-status");
@@ -143,12 +198,23 @@ fn answer(response: HttpResponse, locale: Locale) -> Response {
     let mut answered = Response::new(Body::from(response.body));
     *answered.status_mut() = status;
     for (name, value) in response.headers {
-        if let (Ok(name), Ok(value)) = (HeaderName::try_from(name), HeaderValue::try_from(value)) {
+        if let (Ok(name), Ok(value)) = (HeaderName::try_from(name), HeaderValue::try_from(value))
+            && name != SET_COOKIE
+        {
             answered.headers_mut().append(name, value);
         }
     }
 
     answered
+}
+
+/// A plugin page shares sdk's origin, so it runs sandboxed and is never sniffed into a script.
+fn harden(mut response: Response) -> Response {
+    let headers = response.headers_mut();
+    headers.insert(X_CONTENT_TYPE_OPTIONS, HeaderValue::from_static("nosniff"));
+    headers.insert(CONTENT_SECURITY_POLICY, HeaderValue::from_static("sandbox"));
+
+    response
 }
 
 fn failed(status: StatusCode, locale: Locale, key: &str) -> Response {
@@ -164,10 +230,12 @@ fn account_of(account: &AccountRow, client: IpAddr) -> Account {
     }
 }
 
-fn refused(locale: Locale, reason: &str) -> String {
-    let reason: String = reason.chars().take(REASON_CHARS).collect();
+fn cut(reason: &str) -> String {
+    reason.chars().take(REASON_CHARS).collect()
+}
 
-    locale.format("plugin-refused", &[("reason", reason.into())])
+fn refused(locale: Locale, reason: &str) -> String {
+    locale.format("plugin-refused", &[("reason", reason.to_owned().into())])
 }
 
 /// `ja-JP`, `ja_jp` or a bare `ja`, the first of a list; en-US for anything else.
@@ -354,5 +422,75 @@ mod tests {
         let not_found = Locale::DeDe.text("plugin-http-not-found");
         assert_eq!(missing, (StatusCode::NOT_FOUND, not_found));
         assert_eq!(too_big.0, StatusCode::PAYLOAD_TOO_LARGE);
+    }
+
+    #[test]
+    fn a_plugin_never_sees_the_callers_credentials() {
+        let mut headers = HeaderMap::new();
+        for name in WITHHELD.into_iter().chain(["accept"]) {
+            headers.insert(name, HeaderValue::from_static("secret"));
+        }
+
+        let seen: Vec<String> = request_headers(&headers)
+            .into_iter()
+            .map(|(name, _)| name)
+            .collect();
+
+        assert_eq!(seen, ["accept"]);
+    }
+
+    #[test]
+    fn a_plugin_answer_sets_no_cookie() {
+        let response = HttpResponse {
+            status: StatusCode::OK.as_u16(),
+            headers: vec![
+                ("set-cookie".into(), "session=1".into()),
+                ("content-type".into(), "text/html".into()),
+            ],
+            body: Vec::new(),
+        };
+
+        let answered = answer(response, Locale::EnUs);
+
+        assert!(answered.headers().get(SET_COOKIE).is_none());
+        assert_eq!(answered.headers()["content-type"], "text/html");
+    }
+
+    #[tokio::test]
+    async fn every_plugin_response_is_sandboxed_and_never_sniffed() {
+        let fixtures =
+            Fixtures::new("sdk-http-hardened").add("hooks", "http_routes", "sdk", &[ROUTE], "");
+        let sdk = Identity::new(Scope::Global, ServiceKind::Sdk, ServerId::new(1).unwrap());
+        let host = Arc::new(fixtures.host(&sdk.unwrap(), RAISED));
+        let peer = SocketAddr::from((CLIENT, 1));
+        let router = router(host, http_config()).layer(MockConnectInfo(peer));
+
+        for path in ["/plugins/hooks/hooks/now", "/plugins/hooks/elsewhere"] {
+            let response = router.clone().oneshot(get(path)).await.unwrap();
+            let headers = response.headers();
+            assert_eq!(headers[X_CONTENT_TYPE_OPTIONS], "nosniff", "{path}");
+            assert_eq!(headers[CONTENT_SECURITY_POLICY], "sandbox", "{path}");
+        }
+    }
+
+    #[test]
+    fn a_plugins_own_security_policy_is_replaced() {
+        let mut response = Response::new(Body::empty());
+        let headers = response.headers_mut();
+        headers.insert(
+            CONTENT_SECURITY_POLICY,
+            HeaderValue::from_static("default-src *"),
+        );
+        headers.insert(X_CONTENT_TYPE_OPTIONS, HeaderValue::from_static("off"));
+
+        let hardened = harden(response);
+
+        let policies: Vec<_> = hardened
+            .headers()
+            .get_all(CONTENT_SECURITY_POLICY)
+            .iter()
+            .collect();
+        assert_eq!(policies, ["sandbox"]);
+        assert_eq!(hardened.headers()[X_CONTENT_TYPE_OPTIONS], "nosniff");
     }
 }

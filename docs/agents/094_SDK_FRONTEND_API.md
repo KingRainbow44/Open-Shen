@@ -248,6 +248,7 @@ the game's `Retcode` where one fits, `details` an object. `rate_limited` also se
 | `identity_taken` | 409 | | That sign-in is linked to another account. | |
 | `identity_not_found` | 404 | | That sign-in is not linked to this account. | |
 | `last_sign_in_method` | 409 | | The account's last way to sign in cannot be removed. | |
+| `plugin_refused` | 403 | | A server plugin refused this. | `reason` |
 
 `From<AccountError> for ApiError` maps every variant: an unknown account and a wrong password
 both become `invalid_credentials` with the same body (no enumeration at sign-in);

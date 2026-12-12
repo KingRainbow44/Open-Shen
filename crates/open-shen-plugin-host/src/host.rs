@@ -18,6 +18,7 @@ use crate::cache::CompileCache;
 use crate::capability::{Capabilities, CapabilityError};
 use crate::engine::{engine, linker};
 use crate::instance::Clock;
+use crate::log::printable;
 use crate::manifest::{
     ApiVersion, COMPONENT_FILE, MANIFEST_FILE, Manifest, ManifestError, PluginId,
 };
@@ -31,6 +32,8 @@ use crate::wit::events::EventKind;
 
 /// Grants under it move data out through packets, so the load log calls them out.
 const PACKET_WRITE: &str = "packet.write";
+/// Grants under it move data out through plugin messages, called out the same way.
+const MESSAGE_SEND: &str = "message.send";
 /// Grants under it change what scene Lua does for every player.
 const SCRIPT_DEFINE: &str = "script.define";
 
@@ -257,7 +260,11 @@ impl<'a> LoadEnv<'a> {
 
         let service =
             ServiceHandle::spawn(plugin.clone(), self.clock.clone()).map_err(|fault| {
-                LoadError::Start(format!("{}: {}", fault.kind.label(), fault.detail))
+                LoadError::Start(format!(
+                    "{}: {}",
+                    fault.kind.label(),
+                    printable(&fault.detail)
+                ))
             })?;
         announce(&plugin);
 
@@ -387,6 +394,10 @@ pub(crate) fn announce(plugin: &LoadedPlugin) {
     let packet_write = PermissionNode::parse(PACKET_WRITE).expect("a valid node");
     if code.capabilities().effective().allows_under(&packet_write) {
         warn!("plugin {} may change, send and inject packets", manifest.id);
+    }
+    let message_send = PermissionNode::parse(MESSAGE_SEND).expect("a valid node");
+    if code.capabilities().effective().allows_under(&message_send) {
+        warn!("plugin {} may send plugin messages", manifest.id);
     }
     let script_define = PermissionNode::parse(SCRIPT_DEFINE).expect("a valid node");
     if code.capabilities().effective().allows_under(&script_define) {

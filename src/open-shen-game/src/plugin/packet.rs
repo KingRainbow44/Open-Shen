@@ -81,14 +81,23 @@ pub(crate) fn outbound(
 }
 
 /// `packets.send-to-client`: onto the world's outbox, after what the world already queued.
+///
+/// Every receiver must be in the calling world, as for `inject-from-client`.
 pub(super) fn send_to_client(target: PacketTarget, packet: Packet) -> Result<(), HostError> {
-    let to = match target {
-        PacketTarget::Player(uid) => Recipient::Player(Uid(uid)),
-        PacketTarget::Players(uids) => Recipient::Players(uids.into_iter().map(Uid).collect()),
+    let (to, uids) = match target {
+        PacketTarget::Player(uid) => (Recipient::Player(Uid(uid)), vec![uid]),
+        PacketTarget::Players(uids) => {
+            let to = Recipient::Players(uids.iter().copied().map(Uid).collect());
+            (to, uids)
+        }
         PacketTarget::Session(_) => return Err(no_sessions()),
     };
 
     with_world(|world, _| {
+        for uid in uids {
+            player_of(world, uid)?;
+        }
+
         world.resource_mut::<Outbox>().send_packet(to, packet);
         Ok(())
     })
@@ -246,9 +255,50 @@ mod tests {
     }
 
     #[test]
+    fn send_to_client_reaches_only_players_in_the_calling_world() {
+        let fixtures = Fixtures::new("packet-send-stranger").add("noop", "noop", &[], 0);
+        let (_plugins, mut world, _) = plugins(&fixtures);
+        spawn_player(&mut world, UID).unwrap();
+        let announce = || Packet::from(ServerAnnounceNotify::default());
+
+        let sent = scoped(&mut world, 0, || {
+            [
+                send_to_client(PacketTarget::Player(10_009), announce()),
+                send_to_client(PacketTarget::Players(vec![UID.0, 10_009]), announce()),
+                send_to_client(PacketTarget::Player(UID.0), announce()),
+            ]
+        });
+
+        let [stranger, one_stranger, player] = sent;
+        assert!(matches!(stranger, Err(HostError::NotFound)), "{stranger:?}");
+        assert!(
+            matches!(one_stranger, Err(HostError::NotFound)),
+            "{one_stranger:?}"
+        );
+        assert!(player.is_ok());
+        assert_eq!(world.resource_mut::<Outbox>().take().len(), 1);
+    }
+
+    #[cfg(feature = "feature-social")]
+    #[test]
+    fn the_host_knows_the_server_contact_by_its_uid() {
+        use open_shen_feature_social::chat::contact::SERVER_CONTACT_UID;
+        use open_shen_proto::game::PrivateChatReq;
+
+        let line = PrivateChatReq {
+            target_uid: SERVER_CONTACT_UID.0,
+            ..PrivateChatReq::default()
+        };
+
+        assert!(open_shen_plugin_host::runs_commands(&line.into()));
+    }
+
+    #[test]
     fn send_to_client_queues_behind_what_the_world_already_sent() {
         let fixtures = Fixtures::new("packet-send").add("noop", "noop", &[], 0);
         let (_plugins, mut world, _) = plugins(&fixtures);
+        spawn_player(&mut world, Uid(10_001)).unwrap();
+        spawn_player(&mut world, Uid(10_002)).unwrap();
         world
             .resource_mut::<Outbox>()
             .send(Recipient::Player(Uid(10_001)), PingReq::default());
@@ -382,6 +432,7 @@ mod tests {
             .add("echo", "packet_rules", &[WRITE_ANNOUNCE, WRITE_PING_RSP], 0)
             .configured("echo", "send server_announce_notify ping_rsp");
         let (_plugins, mut world, _) = plugins(&fixtures);
+        spawn_player(&mut world, UID).unwrap();
         let mut link = Link::new().await;
         let (gate, game_end) = link.gate(2).await;
         let attached = HashMap::from([(UID, gate.session_ref(1, &game_end))]);

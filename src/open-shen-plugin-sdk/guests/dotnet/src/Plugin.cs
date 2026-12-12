@@ -62,37 +62,37 @@ public sealed class Init
 
     public PluginContext Context { get; }
 
-    bool Registers => Context.instance.Tag == Wit.ITypesImports.InstanceKind.Tags.Service;
+    public bool IsService => Context.instance.Tag == Wit.ITypesImports.InstanceKind.Tags.Service;
 
     public void Listen(EventKind kind, Mode mode = Mode.Sync)
     {
-        if (Registers)
+        if (IsService)
             Wit.IHostImports.Subscribe((Wit.IEventsImports.EventKind)kind, (Wit.IEventsImports.Mode)mode);
     }
 
     public void Check(CheckKind kind)
     {
-        if (Registers)
+        if (IsService)
             Wit.IHostImports.SubscribeCheck((Wit.IEventsImports.CheckKind)kind);
     }
 
     public void Command(CommandSpec spec)
     {
-        if (Registers)
+        if (IsService)
             Wit.ICommandsImports.Register(spec.ToWit());
     }
 
     /// <summary>`name` is a base message's snake-case name: `private_chat_notify`.</summary>
     public void Packet(string name, Direction direction)
     {
-        if (Registers)
+        if (IsService)
             Wit.IPacketsImports.Subscribe(name, direction);
     }
 
     /// <summary>Adds `ScriptLib.name` for scene Lua, answered by OnScriptCall.</summary>
     public void Define(string name)
     {
-        if (Registers)
+        if (IsService)
             Wit.IScriptImports.Define(name);
     }
 }

@@ -43,10 +43,11 @@ pub enum ErrorCode {
     IdentityTaken,
     IdentityNotFound,
     LastSignInMethod,
+    PluginRefused,
 }
 
 impl ErrorCode {
-    pub const ALL: [Self; 29] = [
+    pub const ALL: [Self; 30] = [
         Self::BadRequest,
         Self::NotFound,
         Self::MethodNotAllowed,
@@ -76,6 +77,7 @@ impl ErrorCode {
         Self::IdentityTaken,
         Self::IdentityNotFound,
         Self::LastSignInMethod,
+        Self::PluginRefused,
     ];
 
     pub const fn as_str(self) -> &'static str {
@@ -109,6 +111,7 @@ impl ErrorCode {
             Self::IdentityTaken => "identity_taken",
             Self::IdentityNotFound => "identity_not_found",
             Self::LastSignInMethod => "last_sign_in_method",
+            Self::PluginRefused => "plugin_refused",
         }
     }
 
@@ -129,7 +132,8 @@ impl ErrorCode {
             | Self::WrongPassword
             | Self::AccountBanned
             | Self::AccountDeleted
-            | Self::EmailUnverified => StatusCode::FORBIDDEN,
+            | Self::EmailUnverified
+            | Self::PluginRefused => StatusCode::FORBIDDEN,
             Self::NotFound | Self::AccountNotFound | Self::IdentityNotFound => {
                 StatusCode::NOT_FOUND
             }
@@ -192,6 +196,7 @@ impl ErrorCode {
             Self::IdentityTaken => "That sign-in is linked to another account.",
             Self::IdentityNotFound => "That sign-in is not linked to this account.",
             Self::LastSignInMethod => "The account's last way to sign in cannot be removed.",
+            Self::PluginRefused => "A server plugin refused this.",
         }
     }
 }
@@ -219,6 +224,11 @@ impl ApiError {
 
     pub fn rate_limited(retry_after_secs: u64) -> Self {
         Self::new(ErrorCode::RateLimited).with("retry_after_secs", retry_after_secs)
+    }
+
+    /// `reason` is the plugin's own text.
+    pub fn plugin_refused(reason: &str) -> Self {
+        Self::new(ErrorCode::PluginRefused).with("reason", reason)
     }
 
     /// `purge_after_ms` is when reactivation stops working.
@@ -303,6 +313,7 @@ impl From<AccountError> for ApiError {
             AccountError::IdentityTaken => ErrorCode::IdentityTaken,
             AccountError::UnknownIdentity => ErrorCode::IdentityNotFound,
             AccountError::LastSignInMethod => ErrorCode::LastSignInMethod,
+            AccountError::PluginRefused(reason) => return Self::plugin_refused(&reason),
             AccountError::BanEndPassed | AccountError::Hash(_) | AccountError::Store(_) => {
                 error!("/api/v1: {error}");
                 ErrorCode::Internal

@@ -7,6 +7,7 @@ import {
     plain,
     runOp
 } from "@open-shen/plugin";
+import type { PluginExports } from "@open-shen/plugin/exports";
 import type {
     CommandCall,
     CommandReply
@@ -18,6 +19,8 @@ import { log } from "open-shen:plugin/host@0.1.0";
 import { worldGet, worldSet } from "open-shen:plugin/storage@0.1.0";
 
 export * from "@open-shen/plugin/exports";
+
+export type Checked = PluginExports<typeof import("./plugin")>;
 
 /** Mora. */
 const GIFT_ITEM = 202;

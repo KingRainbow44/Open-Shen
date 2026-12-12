@@ -1,9 +1,11 @@
 //! `/api/v1` social routes.
 
+use std::net::{IpAddr, SocketAddr};
+
 use axum::Json;
 use axum::extract::rejection::PathRejection;
-use axum::extract::{Path, State};
-use axum::http::StatusCode;
+use axum::extract::{ConnectInfo, Path, State};
+use axum::http::{HeaderMap, StatusCode};
 use open_shen_data::{AccountRow, IdentityRow};
 use open_shen_types::UnixMillis;
 use serde::{Deserialize, Serialize};
@@ -53,16 +55,31 @@ pub(crate) struct IdentityList {
     identities: Vec<IdentityView>,
 }
 
+/// A new account is asked of server plugins as a registration, and every sign-in as a login.
 pub(crate) async fn sign_in(
     State(state): State<FrontendState>,
+    ConnectInfo(peer): ConnectInfo<SocketAddr>,
+    headers: HeaderMap,
     key: ApiKeyCaller,
     Body(request): Body<SignInRequest>,
 ) -> Result<Json<SocialSignedIn>, ApiError> {
     let now = UnixMillis::now();
+    let client = state.client_ip(peer, &headers);
     let found = state
         .accounts
-        .social_account(&request.provider, &request.subject, now);
+        .social_account(&request.provider, &request.subject, now, |name| {
+            admit(&state, name, client)
+        });
     let (mut account, created) = bounded(found).await?;
+    #[cfg(feature = "plugins")]
+    if created == Created::AutoCreated {
+        crate::plugin::registered(&state.plugins, &account, client);
+    }
+    #[cfg(feature = "plugins")]
+    if let Some(reason) = crate::plugin::login_denied(&state.plugins, &account, client).await {
+        return Err(ApiError::plugin_refused(&reason));
+    }
+
     if account.deleted_at.is_some() {
         account = reactivate(&state, &account, request.reactivate, now).await?;
     }
@@ -134,6 +151,19 @@ pub(crate) async fn unlink(
     info!("{provider} unlinked from account {account}");
 
     Ok(StatusCode::NO_CONTENT)
+}
+
+#[cfg(feature = "plugins")]
+async fn admit(state: &FrontendState, name: String, client: IpAddr) -> Result<(), AccountError> {
+    match crate::plugin::register_denied(&state.plugins, &name, client).await {
+        Some(reason) => Err(AccountError::PluginRefused(reason)),
+        None => Ok(()),
+    }
+}
+
+#[cfg(not(feature = "plugins"))]
+async fn admit(_state: &FrontendState, _name: String, _client: IpAddr) -> Result<(), AccountError> {
+    Ok(())
 }
 
 /// Past the grace the account stays deleted, reactivate or not.

@@ -93,13 +93,21 @@ pub(crate) async fn reactivate(
 ) -> Result<Json<SignedIn>, ApiError> {
     let now = UnixMillis::now();
     let client = state.client_ip(peer, &headers);
-    let (row, session) = bounded(state.accounts.reactivate_web(
+    let checked = bounded(state.accounts.check_web_password(
         &request.identifier,
         &request.password,
         client,
         now,
     ))
     .await?;
+
+    // Asked before the reactivation, so a refused login leaves the delete pending.
+    #[cfg(feature = "plugins")]
+    if let Some(reason) = crate::plugin::login_denied(&state.plugins, &checked, client).await {
+        return Err(ApiError::plugin_refused(&reason));
+    }
+
+    let (row, session) = bounded(state.accounts.reactivate_web(checked, now)).await?;
 
     Ok(Json(SignedIn::new(&row, &session, now)))
 }

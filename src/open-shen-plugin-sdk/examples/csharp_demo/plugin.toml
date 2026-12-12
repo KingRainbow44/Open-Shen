@@ -9,8 +9,9 @@ license = "AGPL-3.0-only"
 
 requires = [
   "event.game.player.logged_in",
+  "event.game.player.leaving",
   "command.register",
-  "game.read",
   "game.write.grant_items",
   "game.write.send_mail",
+  "admin.op",
 ]

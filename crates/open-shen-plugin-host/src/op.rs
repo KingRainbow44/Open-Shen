@@ -1,14 +1,82 @@
 //! The WIT `admin-op` as the admin catalogue's op, and the capability each kind needs.
 
 use open_shen_transport::admin::{
-    AdminOp, AnnounceOp, GodmodeOp, GrantItemsOp, GrantProductOp, HealOp, KickOp, ProductKind,
-    QuestAction, QuestContentList, QuestOp, QuestStepState, SendMailOp, SetPropOp, SpawnKind,
-    SpawnOp, TeleportOp, TeleportToPlayerOp, UnlockMapCategory, UnlockMapOp, admin_op, op_name,
+    AdminError, AdminOp, AdminOutcome, AdminRequest, AnnounceOp, Caller, GodmodeOp, GrantItemsOp,
+    GrantProductOp, HealOp, KickOp, ProductKind, QuestAction, QuestContentList, QuestOp,
+    QuestStepState, SendMailOp, SetPropOp, SpawnKind, SpawnOp, TeleportOp, TeleportToPlayerOp,
+    UnlockMapCategory, UnlockMapOp, admin_op, op_name, required_nodes,
 };
-use open_shen_types::{ItemCount, ItemId};
+use open_shen_types::{ItemCount, ItemId, PermissionSet, Uid};
 
-use crate::wit::game as wit;
+use crate::wit::game::{self as wit, OpError, OpRejection};
 use crate::wit::types::ItemCount as WitItemCount;
+
+/// Item lines one grant or mail may carry.
+pub(crate) const MAX_ITEM_LINES: usize = 256;
+
+/// A kick or mail touches only its player, unlike an announce or a player teleport.
+pub fn stays_with_player(op: &AdminOp) -> bool {
+    matches!(
+        op.op,
+        Some(admin_op::Op::Kick(_) | admin_op::Op::SendMail(_))
+    )
+}
+
+/// The router's request for plugin `plugin`'s `op` on `uid`, granted only the op's own nodes.
+pub fn routed_request(plugin: &str, uid: Uid, op: AdminOp) -> AdminRequest {
+    let caller = Caller::Plugin(plugin.to_owned());
+    let mut grants = PermissionSet::empty();
+    for node in op
+        .op
+        .iter()
+        .flat_map(|kind| required_nodes(&caller, kind, Some(uid)))
+    {
+        let _ = grants.insert(node);
+    }
+
+    AdminRequest {
+        caller,
+        region: None,
+        target: Some(uid),
+        server: None,
+        op,
+        line: None,
+        language: None,
+        grants: Some(grants),
+    }
+}
+
+/// The router's answer as `run-op`'s reply: the reply's plain lines, or the error's kind.
+pub fn op_answer(ran: Result<AdminOutcome, AdminError>) -> Result<Vec<String>, OpError> {
+    let ran = ran.map_err(op_error)?;
+
+    Ok(ran
+        .reply()
+        .lines
+        .iter()
+        .map(|line| line.to_plain())
+        .collect())
+}
+
+/// The admin error as `run-op`'s error, keeping its kind.
+pub fn op_error(error: AdminError) -> OpError {
+    match error {
+        AdminError::PermissionDenied(node) => OpError::Denied(node),
+        AdminError::PlayerOffline(_) => OpError::PlayerOffline,
+        AdminError::NotFound(_) => OpError::NotFound,
+        AdminError::BadArgument(text) | AdminError::UnknownCommand(text) => {
+            OpError::BadArgument(text)
+        }
+        AdminError::Rejected(retcode) => {
+            OpError::Rejected(OpRejection { retcode: retcode.0, message: error.to_string() })
+        }
+        AdminError::Timeout(_) => OpError::Timeout,
+        AdminError::NotHere
+        | AdminError::WrongServer
+        | AdminError::Unavailable(_)
+        | AdminError::Internal(_) => OpError::Unavailable(error.to_string()),
+    }
+}
 
 /// `game.write.` and the op's name in audit rows: `game.write.grant_items`.
 pub(crate) fn write_node(op: &AdminOp) -> String {
@@ -73,6 +141,14 @@ pub(crate) fn admin_op(op: wit::AdminOp) -> AdminOp {
     };
 
     AdminOp { op: Some(op), ..AdminOp::default() }
+}
+
+pub(crate) fn item_lines(op: &wit::AdminOp) -> usize {
+    match op {
+        wit::AdminOp::GrantItems(items) => items.len(),
+        wit::AdminOp::SendMail(mail) => mail.items.len(),
+        _ => 0,
+    }
 }
 
 fn item_line(line: WitItemCount) -> ItemCount {
@@ -179,11 +255,31 @@ fn map_category(category: wit::UnlockMapCategory) -> UnlockMapCategory {
 
 #[cfg(test)]
 mod tests {
+    use open_shen_types::Retcode;
+
     use super::*;
     use crate::wit::types::Vec3;
 
     fn mapped(op: wit::AdminOp) -> admin_op::Op {
         admin_op(op).op.expect("every kind maps to an op")
+    }
+
+    #[test]
+    fn router_errors_keep_their_kind_for_the_plugin() {
+        let denied = op_error(AdminError::PermissionDenied("command.give".into()));
+        let offline = op_error(AdminError::PlayerOffline(Uid(10_001)));
+        let rejected = op_error(AdminError::Rejected(Retcode::FAIL));
+        let timeout = op_error(AdminError::Timeout("command".into()));
+        let not_here = op_error(AdminError::NotHere);
+
+        assert!(matches!(denied, OpError::Denied(node) if node == "command.give"));
+        assert!(matches!(offline, OpError::PlayerOffline));
+        assert!(matches!(
+            rejected,
+            OpError::Rejected(OpRejection { retcode: -1, .. })
+        ));
+        assert!(matches!(timeout, OpError::Timeout));
+        assert!(matches!(not_here, OpError::Unavailable(_)));
     }
 
     #[test]

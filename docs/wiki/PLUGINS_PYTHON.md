@@ -38,8 +38,9 @@ class WitWorld(Plugin):
 - A host call that fails raises `componentize_py_types.Err`, whose `value` is the WIT error.
 - The coroutines of `later` (`run_op`, `request` and the `kv_*` functions) wait on a ticket.
   `Plugin.on_reply` resumes them; an override calls `resolve` first.
-- `request` and the `kv_*` functions work on the service, world and thread instances, `run_op` on
-  world and thread instances. The code after an `await` runs on the instance that awaited.
+- `run_op`, `request` and the `kv_*` functions work on the service, world and thread instances;
+  on the service instance, `run_op` runs only on the game. The code after an `await` runs on the
+  instance that awaited.
 - A check answers at once, so an `async def on_check` fails the build with a `TypeError`.
 - `reply_later(call, work)` answers a command as pending, runs the coroutine `work`, and sends its
   output through `commands.reply`. The host fails a pending command after 8 seconds.

@@ -28,10 +28,10 @@ and the registration page.
   or plain, per `sdk.password_transport`), `PasswordPolicy` (8 to 128 characters).
 - `src/accounts/recovery.rs`: Password change and reset on `Accounts`.
 - `src/accounts/self_service.rs`: `rename` (marks the name chosen, sessions stay), `delete_web`
-  (the current password unless passwordless) and `reactivate_web` (a pending delete cancelled on
-  the right password) on `Accounts`.
+  (the current password unless passwordless), `check_web_password` and `reactivate_web` (a
+  pending delete cancelled once the password checked) on `Accounts`.
 - `src/accounts/social.rs`: `social_account` (the linked account, or a new passwordless one
-  named `<provider>-<10 of [a-z0-9]>`), `link_identity`, `identities` and `unlink_identity`.
+  named `<provider>-<10 of [a-z0-9]>` once `admit` lets it in), `link_identity`, `identities` and `unlink_identity`.
 - `src/accounts/standing.rs`: `BanUntil`, `Standing` and `standing`, the ban and delete check;
   `still_shows`, whether a row still carries a queued change.
 - `src/accounts/sweep.rs`: `Accounts::sweep` (expired tokens, purge, limiter pruning) and the
@@ -151,9 +151,10 @@ and the registration page.
   then `http::unknown` for every route's wrong methods).
 - `src/main.rs`: The binary entry point, bootstrap's `main` over `load_config` and `run`.
 - `src/plugin.rs`: Feature `plugins`: the `account.login` and `account.register` checks, refused
-  with the localized `plugin-refused` line in the client's or the browser's language, and
-  `account.registered`; `router`, the plugins' `http.route` prefixes under `/plugins/<id>/`, with
-  the request body capped and each refusal localized.
+  with the localized `plugin-refused` line in the client's or the browser's language (or, for
+  `/api/v1`, the bare reason, logged escaped), and `account.registered`; `router`, the plugins' `http.route`
+  prefixes under `/plugins/<id>/`, with the request body capped, each refusal localized, the
+  caller's credentials withheld, cookies dropped and every answer sandboxed.
 - `src/settings.rs`: `SettingKey`, `Settings` over the `setting` table (JSON values, 16 KiB).
 - `static/pages/announcement.html`: The Notices board page, calling `getAnnList` and `getAnnContent`
   with its own query; titles as text, content as the operator's HTML.
@@ -173,7 +174,8 @@ and the registration page.
 - `tests/accounts.rs`: `Accounts` on in-memory SQLite, the sweep, and the `0002` and `0007`
   migrations applied to an older database file.
 - `tests/api/`: `/api/v1` through `api::router` on in-memory SQLite: `harness.rs`, the foundation
-  checks, one module per endpoint group.
+  checks, one module per endpoint group, and `plugins.rs` (feature `plugins`: the account checks
+  and event on registration, web login and social sign-in).
 - `tests/audit.rs`: `Audit` retention on in-memory SQLite.
 - `tests/broker.rs`: Every `G.sdk.*` rpc and the change topics on the in-process broker.
 - `tests/fixtures/frontend.keys`: Test-only `[sdk.frontend] key_file` with the `website` key.

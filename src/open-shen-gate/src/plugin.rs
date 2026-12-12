@@ -95,23 +95,30 @@ impl GatePlugins {
     }
 
     fn new(host: PluginHost, clock: &Clock) -> Self {
+        let routing = Routing::new(&host);
         let workers = host
             .plugins()
             .iter()
-            .map(|plugin| {
+            .zip(&routing.registrations)
+            .map(|(plugin, registration)| {
                 let count = plugin.config().workers.unwrap_or_else(default_workers);
                 let worker = |index| {
                     let mut worker = plugin.instance(InstanceKind::Worker(index), clock.clone());
                     // Now, so no session waits out an instantiation under the worker's lock.
-                    let _ = worker.call(|_, _| Ok(()));
+                    if uses_workers(registration) {
+                        worker.warm_up();
+                    }
                     Mutex::new(worker)
                 };
                 (0..count.get()).map(worker).collect()
             })
             .collect();
-        let routing = ArcSwap::from_pointee(Routing::new(&host));
 
-        Self { host, workers, routing }
+        Self {
+            host,
+            workers,
+            routing: ArcSwap::from_pointee(routing),
+        }
     }
 
     /// The current registrations, rebuilt here first when a reload has happened since.
@@ -238,6 +245,13 @@ impl GatePlugins {
 
         call(&mut worker.lock().unwrap_or_else(PoisonError::into_inner))
     }
+}
+
+/// Only packet hooks and the token check run on workers.
+///
+/// Events go to the service instance.
+fn uses_workers(registration: &Registrations) -> bool {
+    !registration.packet_hooks().is_empty() || registration.answers_check(CheckKind::SessionToken)
 }
 
 fn default_workers() -> NonZeroU32 {
@@ -413,6 +427,27 @@ mod tests {
         assert_eq!(pinned, [1, 2, 0, 1, 2, 0]);
         assert_eq!(pin(SESSION, 3), pin(SESSION, 3));
         assert_eq!(pin(SESSION, 1), 0);
+    }
+
+    fn live_workers(plugins: &GatePlugins, plugin: usize) -> usize {
+        let workers = plugins.workers[plugin].iter();
+
+        workers
+            .filter(|worker| worker.lock().unwrap().is_live())
+            .count()
+    }
+
+    #[test]
+    fn only_a_plugin_that_hooks_or_checks_starts_its_workers_at_load() {
+        let fixtures = Fixtures::new("workers")
+            .add("a_quiet", "session_log", SESSION_LOG, "")
+            .add("b_guard", "address_guard", &[TOKEN_CHECK], "10.1.2.3")
+            .add("c_rules", "packet_rules", WRITE_PING, "drop ping_req");
+        let plugins = fixtures.load().unwrap();
+
+        assert_eq!(live_workers(&plugins, 0), 0);
+        assert_eq!(live_workers(&plugins, 1), 2);
+        assert_eq!(live_workers(&plugins, 2), 2);
     }
 
     #[test]

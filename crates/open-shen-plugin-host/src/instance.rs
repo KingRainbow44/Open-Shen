@@ -5,9 +5,12 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use open_shen_proto::MessageKind;
+use tracing::warn;
 use wasmtime::{ResourceLimiter, Store, Trap};
 
 use crate::engine::{deadline_ticks, engine};
+use crate::game::lua_fits;
+use crate::log::printable;
 use crate::messages::ToWorld;
 use crate::plugin::{Code, LoadedPlugin};
 use crate::series::MemoryChange;
@@ -88,6 +91,8 @@ pub struct PluginInstance {
     /// The world of the running call: fixed for a world instance, set per call for a thread one.
     world: Option<u64>,
     live: Option<Live>,
+    /// In exports since the last `take_spent`.
+    spent: Duration,
 }
 
 struct Live {
@@ -111,6 +116,7 @@ impl PluginInstance {
             kind,
             clock,
             live: None,
+            spent: Duration::ZERO,
         }
     }
 
@@ -120,6 +126,11 @@ impl PluginInstance {
 
     pub fn plugin(&self) -> &Arc<LoadedPlugin> {
         &self.plugin
+    }
+
+    /// What one call may take before it traps.
+    pub fn deadline(&self) -> Duration {
+        self.deadline
     }
 
     /// Names `world` as the calling world of a thread instance's next calls.
@@ -254,7 +265,9 @@ impl PluginInstance {
 
         let started = Instant::now();
         let result = call(&live.bindings, &mut live.store);
-        self.plugin.series.call(started.elapsed());
+        let elapsed = started.elapsed();
+        self.plugin.series.call(elapsed);
+        self.spent += elapsed;
         live.report_memory();
 
         match result {
@@ -325,11 +338,38 @@ impl PluginInstance {
         cx: ScriptContext,
         args: &LuaValues,
     ) -> Result<Result<LuaValues, String>, CallError> {
-        self.call(|bindings, store| bindings.call_on_script_call(store, name, cx, args))
+        let answered =
+            self.call(|bindings, store| bindings.call_on_script_call(store, name, cx, args))?;
+
+        Ok(answered.and_then(|values| lua_fits(&values).map(|()| values)))
     }
 
     pub fn on_http(&mut self, request: &HttpRequest) -> Result<HttpReply, CallError> {
         self.call(|bindings, store| bindings.call_on_http(store, request))
+    }
+
+    /// Starts the instance ahead of its first call.
+    ///
+    /// A failure is logged but never counted.
+    pub fn warm_up(&mut self) {
+        if self.live.is_some() || self.plugin.is_disabled() {
+            return;
+        }
+
+        if let Err(fault) = self.start() {
+            let _entered = self.plugin.log.span().enter();
+            warn!(
+                "{:?} instance not started ahead of its first call ({}), no fault counted: {}",
+                self.kind,
+                fault.kind.label(),
+                printable(&fault.detail)
+            );
+        }
+    }
+
+    /// Time spent in exports since the last take, instantiation left out.
+    pub fn take_spent(&mut self) -> Duration {
+        std::mem::take(&mut self.spent)
     }
 
     /// Creates the instance and runs `init`, so a broken service instance fails its load.
@@ -550,8 +590,10 @@ mod tests {
     use std::sync::Barrier;
     use std::thread;
 
+    use open_shen_bootstrap::MountConfig;
+
     use super::*;
-    use crate::testing::{LOGIN, Loaded, clock};
+    use crate::testing::{LOGIN, Loaded, TempDir, clock};
     use crate::wit::commands::{CommandOutput, Host as _};
     use crate::wit::events::{GachaRequest, PlayerLogin, SessionToken};
     use crate::wit::host::Host as _;
@@ -571,6 +613,55 @@ mod tests {
             gacha_type: 301,
             times: 10,
         })
+    }
+
+    #[test]
+    fn warming_up_starts_the_instance_ahead_of_its_first_call() {
+        let loaded = Loaded::new("warm-up", "noop", &[]);
+        let mut worker = loaded.plugin().instance(InstanceKind::Worker(0), clock());
+
+        worker.warm_up();
+
+        assert!(worker.is_live());
+    }
+
+    #[test]
+    fn warming_up_an_instance_that_cannot_start_counts_no_fault() {
+        let dir = TempDir::new("warm-up-mount");
+        let folder = dir.path().join("data");
+        std::fs::create_dir_all(&folder).unwrap();
+        let mount = MountConfig {
+            path: folder.clone(),
+            mount: "/data".into(),
+            write: false,
+        };
+        let loaded = Loaded::with("warm-up-quiet", "noop", &[], |operator| {
+            operator.sandbox.filesystem = vec![mount];
+        });
+        std::fs::remove_dir(&folder).unwrap();
+        let mut warmed = loaded.plugin().instance(InstanceKind::Service, clock());
+        let mut called = loaded.plugin().instance(InstanceKind::Service, clock());
+
+        warmed.warm_up();
+        let faults_after_warming = loaded.plugin().faults_total();
+        let call = called.call(|_, _| Ok(()));
+
+        assert!(!warmed.is_live());
+        assert_eq!(faults_after_warming, 0);
+        assert_eq!(call, Err(CallError::Fault(FaultKind::Create)));
+        assert_eq!(loaded.plugin().faults_total(), 1);
+    }
+
+    #[test]
+    fn export_time_is_handed_over_once() {
+        let loaded = Loaded::new("spent", "noop", &[]);
+        let mut world = loaded.world(1);
+
+        world.call(|_, _| Ok(())).unwrap();
+        let spent = world.take_spent();
+
+        assert!(spent > Duration::ZERO);
+        assert_eq!(world.take_spent(), Duration::ZERO);
     }
 
     #[test]

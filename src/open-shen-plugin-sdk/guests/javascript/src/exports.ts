@@ -19,6 +19,11 @@ import { resolve } from "./tickets";
 
 const HTTP_NOT_FOUND = 404;
 
+/** As `PluginExports<typeof import("./plugin")>`, `tsc` refuses an async `onCheck`. */
+export type PluginExports<
+    T extends Partial<typeof import("open-shen:plugin/plugin@0.1.0")>
+> = T;
+
 export function init(_config: string): void {}
 
 export function onEvent(_event: Event): void {}

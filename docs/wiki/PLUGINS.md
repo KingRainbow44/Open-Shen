@@ -48,7 +48,7 @@ optional = []
 | `id` | Lower case letters, digits and underscores, starting with a letter. The operator's table and the command nodes use it. |
 | `version` | The plugin's own version, in semver. |
 | `api` | The plugin API the component was built against, as `major.minor`. A plugin for an API this server does not run refuses to load. |
-| `services` | The servers that load the plugin. Only `game` and `gate` have any effect in this version. |
+| `services` | The servers that load the plugin: `game`, `gate`, `sdk`, `dispatch`, `node` or `multi`. |
 | `requires` | Capabilities the plugin cannot run without. A required capability the operator does not grant refuses the load. |
 | `optional` | Capabilities the plugin uses when granted and skips otherwise. |
 | `instances` | `world` (the default) gives each world its own instance of the plugin. `thread` gives each worker thread of the game one instance, shared by every world whose calls run on that thread; such a plugin keeps its per-world state in `world-local` rows, which stay apart per world and are dropped with it. A change takes effect at the next restart. |
@@ -82,7 +82,7 @@ Each `[plugins.<id>]` table configures one plugin:
 | `grants` | none | The capabilities the operator grants, comma-separated. The plugin receives the intersection with its `requires` and `optional`. A trailing `*` grants a whole family, such as `event.game.player.*`. |
 | `priority` | `0` | Listeners of higher priority run first. Plugins of equal priority run in id order. |
 | `sha256` | none | The hex hash `plugin.wasm` must have. A file with another hash refuses to load. |
-| `deadline_ms` | per instance kind | How long one call into the plugin may run before it is cut: 2 ms in a world, 1 ms on a gate worker, 50 ms on the service thread. Raise it only for a plugin that needs the time, since a world or a session waits for its plugins. |
+| `deadline_ms` | per instance kind | How long one call into the plugin may run before it is cut: 2 ms in a world, 1 ms on a gate worker, 50 ms on the service thread. Raise it only for a plugin that needs the time, since a world or a session waits for its plugins. In one run of a world, all calls into one plugin share 10 ms, or the world deadline if it is longer; a plugin past that counts a fault, and its events, checks, hooks and timers are skipped until the world runs again. |
 | `memory_mib` | per instance kind | The linear memory cap of every instance of the plugin. The rows the plugin keeps in the server's memory are held to the service instance's cap, 64 MiB by default: once for its process-local rows, and once for the rows of all its worlds together. |
 | `workers` | the number of CPU threads | The gate only: how many instances of the plugin serve the gate's sessions. A session is always served by the same one. |
 | `snapshot` | `true` | Whether a reload carries the plugin's state over. |
@@ -98,6 +98,13 @@ A plugin that refuses to load is logged with the reason, and the server starts w
 | `check.game.<domain>.<name>` | Answering one game check: `check.game.scene.enter`, `check.game.chat.send`, `check.game.gacha.pull` or `check.game.command.run`. |
 | `event.gate.session.<event>` | Listening to one gate event: `opened`, `version_detected`, `logged_in` or `closed`. |
 | `check.gate.session.token` | Answering the gate's token check. |
+| `event.sdk.account.registered` | Hearing of each account sdk creates. |
+| `check.sdk.account.<name>` | Answering one sdk check: `check.sdk.account.login` or `check.sdk.account.register`. |
+| `check.dispatch.region.<name>` | Answering one dispatch check: `check.dispatch.region.list` or `check.dispatch.region.current`. |
+| `event.node.node.<event>` | Listening to one node event: `player_online`, `player_offline` or `server_changed`. |
+| `check.multi.mail.send` | Answering multi's mail check. |
+| `event.multi.<family>.<event>` | Listening to one multi event: `event.multi.social.friend_requested` or `event.multi.match.matched`. |
+| `http.route` | Serving web requests on sdk under `/plugins/<id>/` (see HTTP routes). |
 | `command.register` | Registering GM commands. |
 | `game.read` | Reading the calling world: players, entities, item counts, quest states. |
 | `game.write.system_message` | Sending a chat line to a player from the server contact. |
@@ -115,6 +122,9 @@ A plugin that refuses to load is logged with the reason, and the server starts w
 | `message.receive` | Receiving other plugins' messages and requests. Without it, the plugin counts as not loaded to them. |
 
 Every admin op a plugin runs is written to the admin audit log with the caller `plugin:<id>`.
+A game plugin's service instance has no world of its own, so it needs `admin.op` for every op,
+a mail or a kick included. Its ops always go through the admin router, and their answers arrive
+later.
 
 ## Checks
 
@@ -128,7 +138,7 @@ plugin is asked about. A plugin that fails or runs past its time limit counts as
 | `scene.enter` | Before a transfer within the player's world, or into the player's own world of the other kind, such as their home. |
 | `chat.send` | Before a typed line goes to a friend or to the co-op world chat. |
 | `gacha.pull` | Before a wish is paid, once the player can afford it. |
-| `command.run` | Before a GM command runs, once it parsed and its permissions passed. |
+| `command.run` | Before a GM command runs, once it parsed and its permissions passed. It is asked on the plugin's service thread, so while that thread is busy each answering plugin may delay the command by up to one second. |
 
 ## Packets
 
@@ -140,8 +150,14 @@ encoding of the same message; a replacement reaches every receiver, and is what 
 sees. A plugin that fails or runs past its time limit lets the message pass, as does a plugin with
 only `packet.read` that answers anything else.
 
-The messages that carry login tokens, keys or signatures can never be granted, not even by a
-`packet.read.*` grant, and a message the server does not know is never offered.
+The messages that carry login tokens, keys or signatures, and the messages that carry code for
+the client to run, can never be granted, not even by a `packet.read.*` grant, and a message the
+server does not know is never offered.
+
+A message a plugin sends or injects, or a replacement, never runs a server command: a line to the
+server contact and a GM talk request are refused. A message sent to players reaches at most 256 of
+them, and each must be in the world the plugin was called from; a hook keeps a message from at
+most 256 receivers.
 
 ## The gate
 
@@ -181,9 +197,15 @@ answer within one second counts as allowing.
 - **`account.login`** is asked once a login succeeds, before the client is answered, with the
   account id, the name and the client's IP; the password and the tokens are never shown. A
   refusal fails the login, and the client shows "A server plugin refused this" with the reason, in
-  the client's language.
+  the client's language. The website's password login, reactivation, registration and social
+  sign-in through `/api/v1` ask it as well; a refusal there answers the error code
+  `plugin_refused` with the reason, and no session is kept. A refused reactivation or social
+  sign-in leaves a pending deletion in place.
 - **`account.register`** is asked on the register page once the passwords match. A refusal shows
-  the same line in the browser's language, and no account is made.
+  the same line in the browser's language, and no account is made. A registration through
+  `/api/v1`, and a social sign-in that would create an account, ask it as well, with the name the
+  account would get; a refusal answers `plugin_refused`.
+- **`account.registered`** comes after each of those creates an account.
 - **`region.list`** is asked with the regions offered to the client's version. A plugin may remove,
   add or rename regions; a refusal or an empty list fails the server list.
 - **`region.current`** is asked once a gate is chosen for the client. A plugin may send the client
@@ -209,12 +231,26 @@ env = ["LOGIN_GUARD_API_KEY"]
 | Key | Meaning |
 |---|---|
 | `filesystem` | Folders the plugin sees: `path` relative to the server's working folder, `mount` where the plugin sees it, `write` to allow writes. As with the network, only the plugin's service instance sees them. |
-| `network` | `host:port` addresses the plugin may connect to. A socket reaches only the addresses each entry resolved to at load. An outgoing HTTP request must name an entry in its URL as written (a URL without a port uses 80 or 443), and that name is resolved again when the request is sent. `*` allows any address. Only the plugin's service instance may connect; its world instances never may, as a slow connection would stall the world. |
+| `network` | `host:port` addresses the plugin may connect to. A socket reaches only the addresses each entry resolved to at load. An outgoing HTTP request must name an entry in its URL as written (a URL without a port uses 80 or 443), and that name is resolved again when the request is sent. `*` allows connecting to any address, never listening on one. Only the plugin's service instance may connect; its world instances never may, as a slow connection would stall the world. |
 | `env` | Environment variables passed through from the server's own environment. |
 
 > [!WARNING]
 > A sandbox entry gives the plugin real access to the host. Open only what the plugin's
 > documentation asks for.
+
+## Limits
+
+Besides `deadline_ms` and `memory_mib`, every plugin is held to these limits:
+
+| Limit | Value |
+|---|---|
+| Time in one run of a world | 10 ms over all calls into one plugin, or its world deadline if that is longer. A plugin past it counts a fault, and its events, checks, hooks and timers are skipped until the world runs again. Answers to what it asked earlier still reach it, and a skipped one-shot timer fires on the next run. |
+| Repeating timer | Fires at most every 50 ms; a shorter interval is raised to 50 ms. A one-shot timer may fire after 1 ms. |
+| Item lines | 256 in one grant or mail op. A longer op is refused. |
+| Players per packet | 256 receivers of one sent message, and 256 receivers one hook keeps a message from. |
+| `ScriptLib` values | 1024 values, 1024 tables and 1024 table entries in all, in one call or answer. |
+| Log line | 1 KiB; a longer line is cut, and its control characters are escaped. |
+| Changes in one call | 64 host calls that change something, such as an admin op, a chat line or a message. |
 
 ## Reloading and administration
 
@@ -250,6 +286,11 @@ paths in `init`, at most 16, and sdk sends each request under them to the plugin
 instance. The plugin answers at once or later; a request without an answer within 30 seconds is
 answered 504. A request body above 1 MiB is refused with 413, and an answer above 4 MiB with 502.
 A plugin that lists `http.route` and runs on any server but sdk does not load.
+
+The plugin never sees the caller's `Authorization`, `Proxy-Authorization`, `Cookie` or `X-Api-Key`
+headers, and a `Set-Cookie` header in its answer is dropped. Every answer under `/plugins/<id>/`
+carries `X-Content-Type-Options: nosniff` and `Content-Security-Policy: sandbox`, so a plugin's
+page runs in a sandbox apart from the website's origin.
 
 ## Commands
 

@@ -9,6 +9,8 @@ use crate::wit::host::LogLevel;
 /// Lines a plugin may log per window before the rest are dropped and counted.
 const LINES_PER_WINDOW: u32 = 100;
 const WINDOW: Duration = Duration::from_secs(1);
+const MAX_LINE_BYTES: usize = 1024;
+const TRUNCATED: &str = " (cut)";
 
 /// A plugin's log lines, as target `plugin` inside a `plugin` span naming its id.
 #[derive(Debug)]
@@ -38,6 +40,7 @@ impl PluginLog {
             return;
         }
 
+        let message = printable(message);
         let _entered = self.span.enter();
         match level {
             LogLevel::Trace => trace!(target: "plugin", "{message}"),
@@ -75,6 +78,25 @@ impl PluginLog {
     }
 }
 
+/// At most 1 KiB of `message`, each control character escaped, so a plugin forges no line.
+pub fn printable(message: &str) -> String {
+    let mut printed = String::with_capacity(message.len().min(MAX_LINE_BYTES));
+    for letter in message.chars() {
+        if printed.len() >= MAX_LINE_BYTES {
+            printed.push_str(TRUNCATED);
+            break;
+        }
+
+        if letter.is_control() {
+            printed.extend(letter.escape_default());
+        } else {
+            printed.push(letter);
+        }
+    }
+
+    printed
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -88,5 +110,25 @@ mod tests {
             .count();
         assert_eq!(admitted, LINES_PER_WINDOW as usize);
         assert!(log.admit(start + WINDOW));
+    }
+
+    #[test]
+    fn a_line_keeps_no_control_characters() {
+        let printed = printable("one\ntwo\r\u{1b}[31mred\u{0}");
+
+        assert_eq!(printed, "one\\ntwo\\r\\u{1b}[31mred\\u{0}");
+    }
+
+    #[test]
+    fn a_long_line_is_cut_to_one_kib() {
+        let printed = printable(&"é".repeat(MAX_LINE_BYTES));
+
+        assert!(
+            printed.len() <= MAX_LINE_BYTES + TRUNCATED.len(),
+            "{}",
+            printed.len()
+        );
+        assert!(printed.ends_with(TRUNCATED));
+        assert_eq!(printable("short"), "short");
     }
 }

@@ -13,7 +13,8 @@ The `open-shen:plugin` WIT package, the Rust guest SDK and the guest packages fo
   (refuses the gate's `session.token` check for its config's addresses), `announcer` (a
   `ServerAnnounceNotify` built with `open-shen-plugin-proto`, once a scene loads), `chat_filter` (answers the
   game checks by config rules), `csharp_demo` (C#, with its `plugin.toml`: 160 Primogems on
-  login, `hello-world`, an hourly mail to the world armed once per world), `do_not_disturb`
+  login, `hello-world`, the service instance mailing every online player each hour in
+  batches), `do_not_disturb`
   (excludes its config's uids from `private_chat_notify`), `greeter` (welcome line, `motd`),
   `greeter_c`, `greeter_cs`, `greeter_py` and `greeter_ts` (C, C#, Python and TypeScript: welcome
   line, a `gift` command that awaits a routed grant; TypeScript also counts kills per world),
@@ -41,7 +42,8 @@ The `open-shen:plugin` WIT package, the Rust guest SDK and the guest packages fo
   base and `Init` (`Plugin.cs`), the exports (`Exports.cs`), commands, `Game`, `Host`, `Storage`,
   `AdminOp`, tasks (`Later.cs`), generated `Events.cs` and `Packets.cs`, the template `plugin.toml`.
 - `guests/javascript/`: The TypeScript package `@open-shen/plugin`: `jco guest-types` output in
-  `types/`, default exports (`src/exports.ts`), registration, commands, promises over tickets
+  `types/`, default exports and `PluginExports`, the type that refuses an async `onCheck`
+  (`src/exports.ts`), registration, commands, promises over tickets
   (`src/tickets.ts`, `src/later.ts`), generated `src/packets.ts`, the template `plugin.toml`.
 - `guests/python/`: The Python package `open_shen_plugin`: the `Plugin` base, registration and
   commands (`__init__.py`), the hand-stepped coroutines over tickets (`tickets.py`, `later.py`),

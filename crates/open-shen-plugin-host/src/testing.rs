@@ -28,7 +28,11 @@ const TEST_DEADLINE_MS: u32 = 1_000;
 
 pub(crate) const LOGIN: &str = "event.game.player.logged_in";
 /// What the test role raises: every event a fixture listens to.
-pub(crate) const RAISED: &[EventKind] = &[EventKind::PlayerLoggedIn, EventKind::MonsterDied];
+pub(crate) const RAISED: &[EventKind] = &[
+    EventKind::PlayerLoggedIn,
+    EventKind::PlayerLeaving,
+    EventKind::MonsterDied,
+];
 
 pub(crate) fn fixture(name: &str) -> Vec<u8> {
     fs::read(Path::new(FIXTURES).join(format!("{name}.wasm"))).unwrap()

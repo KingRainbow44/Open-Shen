@@ -9,6 +9,7 @@ global using HttpRequest = PluginWorld.wit.Imports.openShen.plugin.v0_1_0.IHttpI
 global using HttpResponse = PluginWorld.wit.Imports.openShen.plugin.v0_1_0.IHttpImports.HttpResponse;
 global using ItemCount = PluginWorld.wit.Imports.openShen.plugin.v0_1_0.ITypesImports.ItemCount;
 global using KvEntry = PluginWorld.wit.Imports.openShen.plugin.v0_1_0.IStorageImports.KvEntry;
+global using LocalTarget = PluginWorld.wit.Imports.openShen.plugin.v0_1_0.IHostImports.LocalTarget;
 global using LuaValues = PluginWorld.wit.Imports.openShen.plugin.v0_1_0.IScriptImports.LuaValues;
 global using Message = PluginWorld.wit.Imports.openShen.plugin.v0_1_0.IMessagesImports.Message;
 global using MessageTarget = PluginWorld.wit.Imports.openShen.plugin.v0_1_0.IMessagesImports.Target;

@@ -259,7 +259,7 @@ impl GamePlugins {
         self.host.plugins()[plugin].instance(InstanceKind::World(world), self.clock.clone())
     }
 
-    /// None while this thread's instance is already out for a call.
+    /// None while this thread's instance is on this thread's stack, or away answering too long.
     fn thread_instance(&self, plugin: usize, world: u64) -> Option<ThreadInstance> {
         self.host.plugins()[plugin].thread_instance(&self.clock, world)
     }

@@ -124,6 +124,7 @@ impl Routing {
         let uid = found.uid;
         #[cfg(feature = "plugins")]
         if let Some(reason) = self.token_denied(out.handle(), uid) {
+            let reason = open_shen_plugin_host::printable(&reason);
             info!(uid = uid.0, "a plugin refused the token request: {reason}");
             return self.refuse_token(Retcode::ACCOUNT_VEIRFY_ERROR.into(), client_seq, out);
         }

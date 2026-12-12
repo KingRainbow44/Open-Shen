@@ -3,10 +3,10 @@
 use std::net::IpAddr;
 use std::sync::Arc;
 
-use open_shen_plugin_host::PluginHost;
 use open_shen_plugin_host::wit::events::{
     Check, GateAddress as WitGate, RegionCurrentRequest, RegionEntry, RegionListRequest,
 };
+use open_shen_plugin_host::{PluginHost, printable};
 use open_shen_proto::game::{QueryRegionListHttpRsp, RegionSimpleInfo};
 use open_shen_types::Retcode;
 use tracing::info;
@@ -42,6 +42,7 @@ pub(crate) async fn region_list(
         Ok(Check::RegionList(request)) => request.regions,
         Ok(_) => unreachable!("a region.list check stays one"),
         Err(reason) => {
+            let reason = printable(&reason);
             info!("a plugin refused the region list to {client}: {reason}");
             return failure();
         }
@@ -83,6 +84,7 @@ pub(crate) fn cur_region<'a>(
         Ok(_) => unreachable!("a region.current check stays one"),
         // As if no gate were up: the reason has no field the client shows.
         Err(reason) => {
+            let reason = printable(&reason);
             info!(
                 "a plugin refused region {} to {}: {reason}",
                 ask.region, ask.client_ip

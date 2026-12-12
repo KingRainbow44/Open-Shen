@@ -75,7 +75,7 @@
             }
           },
           "403": {
-            "description": "`registration_closed`",
+            "description": "`registration_closed`, `plugin_refused`",
             "content": {
               "application/json": {
                 "schema": {
@@ -130,6 +130,7 @@
           "rate_limited",
           "captcha_failed",
           "registration_closed",
+          "plugin_refused",
           "invalid_username",
           "invalid_email",
           "invalid_password",
@@ -189,7 +190,7 @@
             }
           },
           "403": {
-            "description": "`account_deleted`",
+            "description": "`account_deleted`, `plugin_refused`",
             "content": {
               "application/json": {
                 "schema": {
@@ -234,6 +235,7 @@
           "rate_limited",
           "invalid_credentials",
           "account_deleted",
+          "plugin_refused",
           "internal",
           "unavailable"
         ]
@@ -625,7 +627,7 @@
             }
           },
           "403": {
-            "description": "`account_deleted`",
+            "description": "`account_deleted`, `plugin_refused`",
             "content": {
               "application/json": {
                 "schema": {
@@ -670,6 +672,7 @@
           "rate_limited",
           "invalid_credentials",
           "account_deleted",
+          "plugin_refused",
           "internal",
           "unavailable"
         ]
@@ -1449,7 +1452,7 @@
             }
           },
           "403": {
-            "description": "`account_deleted`",
+            "description": "`account_deleted`, `plugin_refused`",
             "content": {
               "application/json": {
                 "schema": {
@@ -1504,6 +1507,7 @@
           "invalid_api_key",
           "invalid_identity",
           "account_deleted",
+          "plugin_refused",
           "identity_taken",
           "rate_limited",
           "internal",
@@ -1831,7 +1835,8 @@
               "invalid_identity",
               "identity_taken",
               "identity_not_found",
-              "last_sign_in_method"
+              "last_sign_in_method",
+              "plugin_refused"
             ]
           },
           "message": {
@@ -2468,6 +2473,13 @@
       "status": 409,
       "retcode": null,
       "message": "The account's last way to sign in cannot be removed."
+    },
+    {
+      "code": "plugin_refused",
+      "status": 403,
+      "retcode": null,
+      "message": "A server plugin refused this.",
+      "details": "`reason`: the plugin's own text, at most 1000 characters."
     }
   ]
 }

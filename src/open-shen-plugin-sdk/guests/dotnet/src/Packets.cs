@@ -1550,7 +1550,6 @@ public static class Packets
     public static readonly Packet PlayerGetForceQuitBanInfoReq = new("player_get_force_quit_ban_info_req", 1105);
     public static readonly Packet PlayerGetForceQuitBanInfoRsp = new("player_get_force_quit_ban_info_rsp", 1106);
     public static readonly Packet PlayerHomeCompInfoNotify = new("player_home_comp_info_notify", 1107);
-    public static readonly Packet PlayerInjectFixNotify = new("player_inject_fix_notify", 1108);
     public static readonly Packet PlayerInvestigationAllInfoNotify = new("player_investigation_all_info_notify", 1109);
     public static readonly Packet PlayerInvestigationNotify = new("player_investigation_notify", 1110);
     public static readonly Packet PlayerInvestigationTargetNotify = new("player_investigation_target_notify", 1111);
@@ -1559,14 +1558,12 @@ public static class Packets
     public static readonly Packet PlayerLoginRsp = new("player_login_rsp", 1115);
     public static readonly Packet PlayerLogoutNotify = new("player_logout_notify", 1703);
     public static readonly Packet PlayerLogoutReq = new("player_logout_req", 1116);
-    public static readonly Packet PlayerLuaShellNotify = new("player_lua_shell_notify", 1117);
     public static readonly Packet PlayerMatchAgreedResultNotify = new("player_match_agreed_result_notify", 1118);
     public static readonly Packet PlayerMatchInfoNotify = new("player_match_info_notify", 1119);
     public static readonly Packet PlayerMatchStopNotify = new("player_match_stop_notify", 1120);
     public static readonly Packet PlayerMatchSuccNotify = new("player_match_succ_notify", 1121);
     public static readonly Packet PlayerNicknameAuditDataNotify = new("player_nickname_audit_data_notify", 1122);
     public static readonly Packet PlayerNicknameNotify = new("player_nickname_notify", 1123);
-    public static readonly Packet PlayerNormalLuaShellNotify = new("player_normal_lua_shell_notify", 1124);
     public static readonly Packet PlayerOfferingDataNotify = new("player_offering_data_notify", 1125);
     public static readonly Packet PlayerOfferingReq = new("player_offering_req", 1126);
     public static readonly Packet PlayerOfferingRsp = new("player_offering_rsp", 1127);
@@ -1583,7 +1580,6 @@ public static class Packets
     public static readonly Packet PlayerReportReq = new("player_report_req", 1138);
     public static readonly Packet PlayerReportRsp = new("player_report_rsp", 1139);
     public static readonly Packet PlayerRoutineDataNotify = new("player_routine_data_notify", 1140);
-    public static readonly Packet PlayerSecurityLuaShellNotify = new("player_security_lua_shell_notify", 1141);
     public static readonly Packet PlayerSetLanguageReq = new("player_set_language_req", 1142);
     public static readonly Packet PlayerSetLanguageRsp = new("player_set_language_rsp", 1143);
     public static readonly Packet PlayerSetOnlyMPWithPSPlayerReq = new("player_set_only_mp_with_ps_player_req", 1992);
@@ -1592,7 +1588,6 @@ public static class Packets
     public static readonly Packet PlayerSetPauseRsp = new("player_set_pause_rsp", 1145);
     public static readonly Packet PlayerSetStrangerChatSettingReq = new("player_set_stranger_chat_setting_req", 2277);
     public static readonly Packet PlayerSetStrangerChatSettingRsp = new("player_set_stranger_chat_setting_rsp", 2278);
-    public static readonly Packet PlayerShellCodeLuaShellNotify = new("player_shell_code_lua_shell_notify", 1146);
     public static readonly Packet PlayerSignatureAuditDataNotify = new("player_signature_audit_data_notify", 1147);
     public static readonly Packet PlayerSignatureNotify = new("player_signature_notify", 1148);
     public static readonly Packet PlayerStartMatchReq = new("player_start_match_req", 1149);
@@ -2317,7 +2312,6 @@ public static class Packets
     public static readonly Packet WidgetWeatherWizardDataNotify = new("widget_weather_wizard_data_notify", 1630);
     public static readonly Packet WindFieldGalleryChallengeInfoNotify = new("wind_field_gallery_challenge_info_notify", 1631);
     public static readonly Packet WindFieldGalleryInfoNotify = new("wind_field_gallery_info_notify", 1632);
-    public static readonly Packet WindSeedClientNotify = new("wind_seed_client_notify", 1633);
     public static readonly Packet WinterCampAcceptAllGiveItemRsp = new("winter_camp_accept_all_give_item_rsp", 1634);
     public static readonly Packet WinterCampAcceptGiveItemRsp = new("winter_camp_accept_give_item_rsp", 1635);
     public static readonly Packet WinterCampGetCanGiveFriendItemRsp = new("winter_camp_get_can_give_friend_item_rsp", 1636);

@@ -45,16 +45,16 @@ impl Accounts {
         Ok(row)
     }
 
-    /// Signs in by password, first cancelling a pending delete.
+    /// The account `identifier` names once its password checks, pending delete or not.
     ///
     /// Past the grace the account is `UnknownAccount`, like one that never existed.
-    pub async fn reactivate_web(
+    pub async fn check_web_password(
         &self,
         identifier: &str,
         password: &str,
         client: IpAddr,
         now: UnixMillis,
-    ) -> Result<(AccountRow, IssuedToken), AccountError> {
+    ) -> Result<AccountRow, AccountError> {
         let address = self.reserve_address(client, now)?;
         let password = Zeroizing::new(password.to_owned());
         let Some(checked) = self.find(identifier).await? else {
@@ -66,6 +66,15 @@ impl Accounts {
         self.check_password(&checked, password, address, now)
             .await?;
 
+        Ok(checked)
+    }
+
+    /// Signs in an account `check_web_password` passed, first cancelling a pending delete.
+    pub async fn reactivate_web(
+        &self,
+        checked: AccountRow,
+        now: UnixMillis,
+    ) -> Result<(AccountRow, IssuedToken), AccountError> {
         let mut account = checked.clone();
         if account.deleted_at.is_some() {
             account = self.reactivate(account.id, now).await?;

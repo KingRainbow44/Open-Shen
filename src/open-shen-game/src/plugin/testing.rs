@@ -9,6 +9,7 @@ use open_shen_bootstrap::{PluginConfig, PluginsConfig};
 use open_shen_ecs::prelude::{
     PLUGIN_API, Plugin, Registrar, Registry, World, WorldInit, WorldKind,
 };
+use open_shen_plugin_host::ADMIN_OP;
 use open_shen_transport::{Identity, Region, Scope, ServerId, ServiceKind};
 use open_shen_types::{PermissionSet, Uid, UnixMillis};
 use tokio::sync::mpsc::Receiver;
@@ -33,10 +34,11 @@ pub(super) const GREETER: &[&str] = &[LOGIN, COMMANDS, SYSTEM_MESSAGE];
 /// What the C# demo's `plugin.toml` requires.
 pub(super) const DEMO: &[&str] = &[
     LOGIN,
+    "event.game.player.leaving",
     COMMANDS,
-    "game.read",
     "game.write.grant_items",
     "game.write.send_mail",
+    ADMIN_OP,
 ];
 /// Every game check, as the `chat_filter` fixture asks for them.
 pub(super) const CHECKS: &[&str] = &[
@@ -106,6 +108,18 @@ impl Fixtures {
         self
     }
 
+    /// Runs plugin `id` at the default limits, without the test deadline.
+    pub(super) fn at_default_limits(mut self, id: &str) -> Self {
+        let plugin = self
+            .config
+            .plugins
+            .get_mut(id)
+            .expect("added before its limits change");
+        plugin.deadline_ms = None;
+
+        self
+    }
+
     /// Gives plugin `id` one instance per thread rather than per world.
     pub(super) fn threaded(self, id: &str) -> Self {
         let manifest = self.config.dir.join(id).join("plugin.toml");
@@ -144,6 +158,13 @@ pub(super) fn demo(test: &str) -> Fixtures {
     Fixtures::new(test)
         .add("demo", "csharp_demo", DEMO, 0)
         .threaded("demo")
+}
+
+/// `fixture` as a plugin of the same id on thread instances, granted the greeter's nodes.
+pub(super) fn threaded_greeter(test: &str, fixture: &str) -> Fixtures {
+    Fixtures::new(&format!("{test}-{fixture}"))
+        .add(fixture, fixture, GREETER, 0)
+        .threaded(fixture)
 }
 
 pub(super) fn identity() -> Identity {

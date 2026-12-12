@@ -28,7 +28,8 @@ detection, the per-version decode and encode, limits and the operator protocol c
   `Peaks` (peak frames per window, largest body per message kind), and a test-only `Counters`
   recorder.
 - `src/plugin.rs`: `GatePlugins` behind the `plugins` feature: the gate's `PluginHost`, `workers`
-  instances per plugin, started at load, with a session pinned to `session % workers`, the session
+  instances per plugin (started at load through `warm_up` only for a plugin with a packet hook or
+  the token check, else on their first call), with a session pinned to `session % workers`, the session
   events queued for the service instances, the `session.token` check and the packet hook chain
   (`Kept`), each rebuilt as `Routing` after a reload, and `connect`, its broker link for plugin
   messages; a test-only `Fixtures` writing
