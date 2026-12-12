@@ -986,7 +986,7 @@ Benchmarks to add, in the style of the existing ignored-by-default `runtime/inpu
 |---|---|---|---|
 | `open-shen-plugin-host` | `crates/` | wasmtime engine and config, manifest parsing, capability sets, operator sandbox flags, instance lifecycle (service, world, thread), limits and the fault breaker, snapshots, the generated host bindings, the role-independent host functions (host, metrics, storage client, messages), the compile cache | types, transport, data (the key-value rows), wasmtime, wasmtime-wasi, wasmtime-wasi-http |
 | `open-shen-plugin-sdk` | `src/` | The WIT package, the Rust guest crate, the other languages' guest packages, examples | wit-bindgen only; AGPL |
-| `open-shen-plugin-proto` | `src/` | Guest-side base messages, generated from the protocol repository (phase 3) | protobuf runtime; AGPL |
+| `open-shen-plugin-proto` | `crates/` | Guest-side base messages, generated from the protocol repository (phase 3) | protobuf runtime; AGPL |
 
 Role glue lives in each server, as modules rather than crates, since it touches that server's
 internals: `src/open-shen-game/src/plugin/` (the bridge logic plugin, world instances, checks,
@@ -1193,7 +1193,7 @@ Effort is in agent-days for one agent, rough, and includes the tests of that pha
   `inject-from-client`, the generated deny list, packet targets, `exclude`, `kind-of` and
   `name-of`.
 - [x] Gate workers, session events and the `session.token` check, gate hook points.
-- [x] `src/open-shen-plugin-proto` guest crate.
+- [x] `crates/open-shen-plugin-proto` guest crate.
 - [x] `plugin_cost` packet modes and `plugin_instances` bench; tests and in-game checks.
 
 ### Phase 4: plugin messages and shared storage (5 days)

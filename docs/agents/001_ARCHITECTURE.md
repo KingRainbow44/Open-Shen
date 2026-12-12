@@ -275,10 +275,13 @@ no other feature: `open-shen-feature-activity`, `-gacha`, `-shop`, `-mail`, `-so
 | `crates/open-shen-gcg-engine` | Card duel simulation and AI, hosted by `multi` | types, resources |
 | `crates/open-shen-bootstrap` | Config loading, logging, shutdown and the `main` helper every server shares; the HTTP client address and address limiter helpers sdk and dispatch share | transport |
 | `crates/open-shen-admin-api` | gRPC schema and tonic types shared by `admin` and `cli` | none |
+| `crates/open-shen-plugin-host` | WebAssembly plugin host: wasmtime embedding, plugin loading, checks and service instances | bootstrap, data, proto, protobuf, transport, types |
+| `crates/open-shen-plugin-proto` | Generated guest-side protocol types for plugins | proto-base, protobuf |
 | `src/open-shen-game` | World tasks, packet handlers, event and intent routing, seam bridges, login, save, transfer, console | everything above |
 | `src/open-shen-gate`, `-node`, `-dbgate`, `-multi`, `-dispatch`, `-sdk`, `-admin` | One server each | foundation only |
 | `src/open-shen-cli` | Admin command line client | admin-api |
 | `src/open-shen-client` | The client patch DLL | none of the above |
+| `src/open-shen-plugin-sdk` | Rust plugin guest crate, the `open-shen:plugin` WIT package, example plugins | none of the above |
 | `src/open-shen` | Facade, game server builder, the all-in-one `open-shen` binary | everything, behind features |
 
 ## 3. Topology

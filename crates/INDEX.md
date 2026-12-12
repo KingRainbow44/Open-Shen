@@ -73,6 +73,8 @@ in `src/`.
   goal, global watchers with their predicates, push tips and the watcher save part.
 - `open-shen-plugin-host/`: The WebAssembly plugin host: engine, compile cache, manifests,
   capabilities, locked-down WASI, instances, the fault breaker and the host imports.
+- `open-shen-plugin-proto/`: The base-schema messages for guest plugins, re-exported from the
+  generated `open-shen-proto-base`; builds for `wasm32-wasip2`.
 - `open-shen-proto/`: The client protocol submodule: facade, base crate and one crate per client
   version.
 - `open-shen-protobuf-compiler/`: Build-script code generator over protox: base, version, facade
