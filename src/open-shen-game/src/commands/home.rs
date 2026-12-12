@@ -51,7 +51,8 @@ fn level(world: &mut World, player: Entity, args: &Args) -> Result<Reply, Failur
     let uid = world.get::<PlayerUid>(player).map(|uid| uid.0);
     let uid = uid.ok_or_else(|| Failure::not_found("The target is not a player."))?;
     // The seam answers with the proto's `Retcode`, the router's words take the types one.
-    let refused = |retcode: ProtoRetcode| AdminError::Rejected(Retcode(retcode.0)).to_string();
+    let refused =
+        |retcode: ProtoRetcode| AdminError::Rejected(Retcode(retcode.0)).message(args.locale());
     crate::seam::home::set_level_by_gm(world, player, rank)
         .map_err(|retcode| Failure::refused(refused(retcode)))?;
 

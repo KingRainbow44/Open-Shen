@@ -95,7 +95,7 @@ pub enum ExecError {
 impl ExecError {
     fn message(&self, locale: Locale) -> String {
         match self {
-            Self::Rejected(retcode) => AdminError::Rejected(*retcode).to_string(),
+            Self::Rejected(retcode) => AdminError::Rejected(*retcode).message(locale),
             Self::Custom(text) | Self::QuestRefused(text) => text.clone(),
             Self::UnknownCommand(command) => {
                 said(locale, "admin-unknown-command", &[("command", command)])
@@ -956,8 +956,10 @@ fn heal_team(world: &mut World, player: Entity, locale: Locale) -> Result<Vec<Te
             .get::<Life>(avatar)
             .is_some_and(|life| life.state == LifeState::Dead);
         if dead {
-            revive(world, avatar, ReviveHp::Ratio(1.0), HpReason::AddGm)
-                .map_err(|error| ExecError::Custom(error.to_string()))?;
+            revive(world, avatar, ReviveHp::Ratio(1.0), HpReason::AddGm).map_err(|error| {
+                warn!("heal could not revive avatar {avatar:?}: {error}");
+                ExecError::Custom(locale.text("admin-heal-revive-failed"))
+            })?;
         }
         heal(world, avatar, HealAmount::MaxHpRatio(1.0), HpReason::AddGm);
     }

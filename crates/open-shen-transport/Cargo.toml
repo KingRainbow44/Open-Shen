@@ -20,6 +20,7 @@ metrics = { workspace = true }
 open-shen-commands = { workspace = true }
 open-shen-common = { workspace = true }
 open-shen-crypto = { workspace = true }
+open-shen-i18n = { workspace = true }
 open-shen-proto = { workspace = true }
 open-shen-protobuf = { workspace = true }
 open-shen-types = { workspace = true }

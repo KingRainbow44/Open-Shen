@@ -31,6 +31,7 @@ admin-healed = Healed { $avatars ->
         [one] { $avatars } avatar
        *[other] { $avatars } avatars
     }.
+admin-heal-revive-failed = A dead avatar could not be revived, so the heal stopped part way. The server log has the details.
 admin-map-unlocked = Unlocked { $points ->
         [one] { $points } point
        *[other] { $points } points

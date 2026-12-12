@@ -16,7 +16,7 @@ pub(crate) fn reply(ran: &Ran, locale: Locale) -> Reply {
             Reply::new(reply.status, locale.text(said))
         }
         Ok(reply) => reply.clone(),
-        Err(error) => Reply::error(error.to_string()),
+        Err(error) => Reply::error(error.message(locale)),
     }
 }
 

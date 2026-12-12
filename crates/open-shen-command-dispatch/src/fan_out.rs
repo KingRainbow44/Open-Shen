@@ -106,7 +106,7 @@ pub(crate) fn fold(ran: Vec<(Uid, Option<Ran>)>, locale: Locale) -> Executed {
                 out_of_time += 1;
                 failed.push((uid, late(uid, locale)));
             }
-            Some(Err(error)) => failed.push((uid, Text::from(error.to_string()))),
+            Some(Err(error)) => failed.push((uid, Text::from(error.message(locale)))),
             None => {
                 out_of_time += 1;
                 failed.push((uid, unsent(uid, locale)));

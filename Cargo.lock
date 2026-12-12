@@ -4061,6 +4061,7 @@ dependencies = [
  "open-shen-commands",
  "open-shen-common",
  "open-shen-crypto",
+ "open-shen-i18n",
  "open-shen-proto",
  "open-shen-protobuf",
  "open-shen-protobuf-compiler",
