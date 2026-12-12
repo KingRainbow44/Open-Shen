@@ -205,9 +205,14 @@ impl WorldHandle {
         self.try_send(WorldInput::Packet(packet))
     }
 
-    /// Like `run`, but never awaits and never answers.
+    /// Like `run`, but never awaits, never answers, and leaves half the inbox to packets.
     #[cfg(feature = "plugins")]
     pub(crate) fn try_run(&self, call: WorldCall) -> Result<(), InboundError> {
+        // A full inbox kicks the players whose packets it refuses.
+        if self.tx.capacity() <= self.tx.max_capacity() / 2 {
+            return Err(InboundError::Full);
+        }
+
         self.try_send(WorldInput::Run(call))
     }
 
@@ -450,6 +455,18 @@ mod tests {
         assert_eq!(env.directory.len(), 2);
         assert_eq!(env.directory.get(big(1)).unwrap().id(), first.id());
         assert!(env.directory.get(big(3)).is_none());
+    }
+
+    #[cfg(feature = "plugins")]
+    #[test]
+    fn plugin_runs_take_at_most_half_the_inbox() {
+        let (handle, _inbox) = WorldHandle::unserved(big(1), 4);
+        let run = || -> WorldCall { Box::new(|_| {}) };
+
+        let taken = (0..4).filter(|_| handle.try_run(run()).is_ok()).count();
+
+        assert_eq!(taken, 2);
+        assert_eq!(handle.tx.capacity(), 2);
     }
 
     #[tokio::test(start_paused = true)]
