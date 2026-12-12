@@ -6,11 +6,12 @@ use open_shen_protobuf::Message;
 use open_shen_transport::catalogue::{dbgate, node};
 use open_shen_transport::proto::{
     AppendOfflineOpRsp, AppendResult, DeleteMultiBlobRsp, LoadMultiBlobsRsp, LocatePlayersRsp,
-    MultiBlob, PlayerExistsRsp, PlayerLocation, PlayerPresence, SaveMultiBlobRsp, SaveResult,
+    MultiBlob, PlayerExistsRsp, PlayerLocation, PlayerPresence, SaveMultiBlobReq, SaveMultiBlobRsp,
+    SaveResult,
 };
 use open_shen_transport::{
     Broker, BrokerConfig, ClockOffset, Delivery, FailStatus, Identity, InProcessBus, Incarnation,
-    QueueGroup, Region, Request, Scope, Sender, ServerId, ServiceKind,
+    QueueGroup, Region, Request, Scope, Sender, ServerId, Service, ServiceKind,
 };
 use tokio::task::JoinSet;
 
@@ -164,7 +165,7 @@ pub(crate) fn item_body(item: u32, count: u32) -> MailBody {
     MailBody { items: vec![attachment], ..MailBody::default() }
 }
 
-/// Serves `multi.*` with the store's `data_version <=` rule, `offline_op.append`, `player.exists`.
+/// Serves `multi.*` with the store's rules, `offline_op.append` and `player.exists`.
 pub(crate) async fn fake_dbgate(bus: &InProcessBus, db: Db, tasks: &mut JoinSet<()>) {
     let dbgate = broker(bus, ServiceKind::Dbgate, 1);
     let group = || Delivery::Queue(QueueGroup::service(ServiceKind::Dbgate));
@@ -172,8 +173,12 @@ pub(crate) async fn fake_dbgate(bus: &InProcessBus, db: Db, tasks: &mut JoinSet<
         .serve(&dbgate.route(&dbgate::MULTI_LOAD), group())
         .await
         .unwrap();
-    let mut save = dbgate
+    let save = dbgate
         .serve(&dbgate.route(&dbgate::MULTI_SAVE), group())
+        .await
+        .unwrap();
+    let create = dbgate
+        .serve(&dbgate.route(&dbgate::MULTI_CREATE), group())
         .await
         .unwrap();
     let mut delete = dbgate
@@ -229,29 +234,8 @@ pub(crate) async fn fake_dbgate(bus: &InProcessBus, db: Db, tasks: &mut JoinSet<
         }
     });
 
-    let state = Arc::clone(&db);
-    tasks.spawn(async move {
-        while let Some(request) = save.next().await {
-            let Some(request) = admitted(request, MULTI).await else {
-                continue;
-            };
-
-            let blob = request.message.blob.clone().unwrap_or_default();
-            let (reply, dropped) = {
-                let mut db = state.lock().unwrap();
-                let reply = save_row(&mut db, blob);
-                let dropped = reply.is_some() && db.drop_saves > 0;
-                db.drop_saves -= u32::from(dropped);
-                (reply, dropped)
-            };
-
-            match reply {
-                Some(_) if dropped => {}
-                Some(reply) => request.reply(&reply).await.unwrap(),
-                None => request.fail(FailStatus::Internal, "disk").await.unwrap(),
-            }
-        }
-    });
+    tasks.spawn(serve_saves(save, Arc::clone(&db), RowWrite::Save));
+    tasks.spawn(serve_saves(create, Arc::clone(&db), RowWrite::Create));
 
     let state = Arc::clone(&db);
     tasks.spawn(async move {
@@ -307,6 +291,39 @@ pub(crate) async fn fake_dbgate(bus: &InProcessBus, db: Db, tasks: &mut JoinSet<
     });
 }
 
+#[derive(Clone, Copy)]
+enum RowWrite {
+    Save,
+    Create,
+}
+
+async fn serve_saves(
+    mut saves: Service<SaveMultiBlobReq, SaveMultiBlobRsp>,
+    state: Db,
+    write: RowWrite,
+) {
+    while let Some(request) = saves.next().await {
+        let Some(request) = admitted(request, MULTI).await else {
+            continue;
+        };
+
+        let blob = request.message.blob.clone().unwrap_or_default();
+        let (reply, dropped) = {
+            let mut db = state.lock().unwrap();
+            let reply = save_row(&mut db, blob, write);
+            let dropped = reply.is_some() && db.drop_saves > 0;
+            db.drop_saves -= u32::from(dropped);
+            (reply, dropped)
+        };
+
+        match reply {
+            Some(_) if dropped => {}
+            Some(reply) => request.reply(&reply).await.unwrap(),
+            None => request.fail(FailStatus::Internal, "disk").await.unwrap(),
+        }
+    }
+}
+
 /// dbgate refuses a caller kind outside the subject's list with `BadRequest`. So does the fake.
 async fn admitted<Q, R: Message>(
     request: Request<Q, R>,
@@ -325,7 +342,7 @@ async fn admitted<Q, R: Message>(
 }
 
 /// `None` answers the save with a failure.
-fn save_row(db: &mut DbState, blob: MultiBlob) -> Option<SaveMultiBlobRsp> {
+fn save_row(db: &mut DbState, blob: MultiBlob, write: RowWrite) -> Option<SaveMultiBlobRsp> {
     if db.fail_saves > 0 {
         db.fail_saves -= 1;
         return None;
@@ -335,7 +352,11 @@ fn save_row(db: &mut DbState, blob: MultiBlob) -> Option<SaveMultiBlobRsp> {
         .rows
         .entry((blob.kind, blob.owner, blob.key))
         .or_default();
-    if row.0 > blob.data_version {
+    let taken = match write {
+        RowWrite::Save => row.0 > blob.data_version,
+        RowWrite::Create => row.0 != 0,
+    };
+    if taken {
         return Some(SaveMultiBlobRsp {
             result: SaveResult::STALE,
             stored_data_version: row.0,

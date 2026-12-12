@@ -5,7 +5,7 @@ use open_shen_transport::proto::{
     DeleteMultiBlobReq, LoadMultiBlobsReq, MultiBlob, SaveMultiBlobReq, SaveMultiBlobRsp,
     SaveResult,
 };
-use open_shen_transport::{Broker, BrokerError, Context};
+use open_shen_transport::{Broker, BrokerError, Context, Rpc};
 use open_shen_types::Retcode;
 
 use crate::metrics;
@@ -143,6 +143,30 @@ impl BlobStore {
         key: u32,
         versioned: &mut Versioned<M>,
     ) -> Result<(), StoreError> {
+        self.write(&dbgate::MULTI_SAVE, kind, owner, key, versioned)
+            .await
+    }
+
+    /// Like `save`, but a key another writer holds is `Stale` and keeps their record.
+    pub async fn create<M: Message>(
+        &self,
+        kind: BlobKind,
+        owner: u32,
+        key: u32,
+        versioned: &mut Versioned<M>,
+    ) -> Result<(), StoreError> {
+        self.write(&dbgate::MULTI_CREATE, kind, owner, key, versioned)
+            .await
+    }
+
+    async fn write<M: Message>(
+        &self,
+        rpc: &Rpc<SaveMultiBlobReq, SaveMultiBlobRsp>,
+        kind: BlobKind,
+        owner: u32,
+        key: u32,
+        versioned: &mut Versioned<M>,
+    ) -> Result<(), StoreError> {
         let size = versioned.value.encoded_len();
         if size > MAX_BLOB {
             return Err(StoreError::TooLarge { kind, owner, key, size });
@@ -161,7 +185,7 @@ impl BlobStore {
             ..MultiBlob::default()
         };
         let request = SaveMultiBlobReq { blob: Some(blob), ..SaveMultiBlobReq::default() };
-        let route = self.broker.route(&dbgate::MULTI_SAVE);
+        let route = self.broker.route(rpc);
         let reply = self
             .broker
             .request(&route, &request, &Context::default())

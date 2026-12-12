@@ -10,7 +10,7 @@ use tracing::warn;
 
 use super::index::{MAX_LAYOUT, ShareCode};
 use crate::service::Fail;
-use crate::store::blobs::{BlobKind, BlobStore, StoreError};
+use crate::store::blobs::{BlobKind, BlobStore, StoreError, Versioned};
 
 /// Draws before answering `HOME_BLUEPRINT_GEN_SHARE_CODE_FAIL`. One taken key in 2^32 is rare.
 const MAX_DRAWS: usize = 8;
@@ -44,32 +44,30 @@ impl BlueprintService {
             return Ok(publish_answer(Retcode::FAIL, String::new()));
         }
 
+        let value = BlueprintBin {
+            owner_uid: request.uid,
+            module_id: request.module_id,
+            scene_id: request.scene_id,
+            block_id: request.block_id,
+            arrangement: request.arrangement,
+            published_at_ms: self.clock.now().0,
+            ..BlueprintBin::default()
+        };
+        let mut record = Versioned { value, version: DataVersion(0) };
         for _ in 0..MAX_DRAWS {
             let code = ShareCode(draw());
-            let mut record = self.store.load(BlobKind::Blueprint, 0, code.0).await?;
-            if record.version != DataVersion(0) {
-                continue;
-            }
-
-            record.value = BlueprintBin {
-                owner_uid: request.uid,
-                module_id: request.module_id,
-                scene_id: request.scene_id,
-                block_id: request.block_id,
-                arrangement: request.arrangement,
-                published_at_ms: self.clock.now().0,
-                ..BlueprintBin::default()
-            };
-            let saved = self
+            let created = self
                 .store
-                .save(BlobKind::Blueprint, 0, code.0, &mut record)
+                .create(BlobKind::Blueprint, 0, code.0, &mut record)
                 .await;
-            if let Err(error) = saved {
-                self.forget_unsaved(code, &error).await;
-                return Err(error.into());
+            match created {
+                Ok(()) => return Ok(publish_answer(Retcode::SUCC, code.to_text())),
+                Err(StoreError::Stale { .. }) => continue,
+                Err(error) => {
+                    self.forget_unsaved(code).await;
+                    return Err(error.into());
+                }
             }
-
-            return Ok(publish_answer(Retcode::SUCC, code.to_text()));
         }
 
         Ok(publish_answer(
@@ -79,11 +77,7 @@ impl BlueprintService {
     }
 
     /// Best effort: another dbgate may still land the lost save after this delete.
-    async fn forget_unsaved(&self, code: ShareCode, error: &StoreError) {
-        if matches!(error, StoreError::Stale { .. }) {
-            return;
-        }
-
+    async fn forget_unsaved(&self, code: ShareCode) {
         let deleted = self.store.delete(BlobKind::Blueprint, 0, code.0).await;
         if let Err(cleanup) = deleted {
             warn!(
@@ -286,6 +280,30 @@ mod tests {
         assert_eq!(record.arrangement, vec![1; 16]);
         assert!(record.published_at_ms > 0);
         assert_eq!(fixture.db().rows[&row(1_234_567_890)].0, 1);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn two_multis_drawing_the_same_key_hand_out_one_code_each() {
+        let fixture = Fixture::new().await;
+        let (first, second) = (service(&fixture), service(&fixture));
+        let theirs = PublishBlueprintReq { uid: 9, ..layout(16) };
+
+        let (mine, other) = tokio::join!(
+            first.publish_drawing(layout(16), drawing(&[5, 6])),
+            second.publish_drawing(theirs, drawing(&[5, 7])),
+        );
+
+        let mut codes = [mine.unwrap().share_code, other.unwrap().share_code];
+        codes.sort();
+        assert!(codes == ["0000000005", "0000000006"] || codes == ["0000000005", "0000000007"]);
+        let owners: Vec<u32> = fixture
+            .db()
+            .rows
+            .values()
+            .map(|(_, blob)| BlueprintBin::decode(blob.as_slice()).unwrap().owner_uid)
+            .collect();
+        assert_eq!(owners.len(), 2);
+        assert!(owners.contains(&OWNER) && owners.contains(&9));
     }
 
     #[tokio::test(start_paused = true)]
