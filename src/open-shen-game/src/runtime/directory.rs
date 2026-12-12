@@ -202,12 +202,20 @@ impl WorldHandle {
 
     /// Never awaits, so the tunnel reader cannot stall behind one busy world.
     pub fn try_packet(&self, packet: InboundPacket) -> Result<(), InboundError> {
-        self.tx
-            .try_send(WorldInput::Packet(packet))
-            .map_err(|error| match error {
-                TrySendError::Full(_) => InboundError::Full,
-                TrySendError::Closed(_) => InboundError::Gone,
-            })
+        self.try_send(WorldInput::Packet(packet))
+    }
+
+    /// Like `run`, but never awaits and never answers.
+    #[cfg(feature = "plugins")]
+    pub(crate) fn try_run(&self, call: WorldCall) -> Result<(), InboundError> {
+        self.try_send(WorldInput::Run(call))
+    }
+
+    fn try_send(&self, input: WorldInput) -> Result<(), InboundError> {
+        self.tx.try_send(input).map_err(|error| match error {
+            TrySendError::Full(_) => InboundError::Full,
+            TrySendError::Closed(_) => InboundError::Gone,
+        })
     }
 
     /// Runs `f` on the world task, then settles and flushes like any other input.
