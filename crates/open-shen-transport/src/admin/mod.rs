@@ -24,7 +24,7 @@ pub use crate::proto::{
 };
 pub use audit::audit_outcome;
 pub use nodes::{AdminNode, check_grant, flag_node, op_node, required_nodes};
-pub use plugins::{ADMIN_SENDER, ServerPlugins};
+pub use plugins::{ADMIN_SENDER, ServerPlugins, plugin_op_name};
 pub use router::{AdminRouter, RUN_TIMEOUT, op_name, text_mail};
 
 use crate::address::identity::{Region, ServerId};

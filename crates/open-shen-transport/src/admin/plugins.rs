@@ -39,12 +39,7 @@ impl AdminRouter {
     ) -> Result<Vec<ServerPlugins>, AdminError> {
         let scope = self.scope(region.as_ref());
         let asked = self.ask_hosts(&scope, op, plugin).await;
-        let name = match op {
-            PluginAdminOp::LIST => "plugins_list".to_owned(),
-            PluginAdminOp::ENABLE => format!("plugins_enable {plugin}"),
-            PluginAdminOp::DISABLE => format!("plugins_disable {plugin}"),
-            _ => format!("plugins_reload {plugin}"),
-        };
+        let name = plugin_op_name(op, plugin);
         let outcome = match &asked {
             Ok(answers) => outcome(answers),
             Err(error) => error.to_string(),
@@ -151,6 +146,16 @@ impl AdminRouter {
         hosts.dedup();
 
         Ok(hosts)
+    }
+}
+
+/// The call's name in audit rows.
+pub fn plugin_op_name(op: PluginAdminOp, plugin: &str) -> String {
+    match op {
+        PluginAdminOp::LIST => "plugins_list".to_owned(),
+        PluginAdminOp::ENABLE => format!("plugins_enable {plugin}"),
+        PluginAdminOp::DISABLE => format!("plugins_disable {plugin}"),
+        _ => format!("plugins_reload {plugin}"),
     }
 }
 

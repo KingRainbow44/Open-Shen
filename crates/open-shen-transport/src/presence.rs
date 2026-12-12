@@ -111,9 +111,9 @@ impl Presence {
         (Self { task, shutdown, commands }, receiver)
     }
 
-    /// Registers again with `commands`, so node's table lists what this game runs now.
-    pub fn set_commands(&self, commands: Vec<CommandInfo>) {
-        self.commands.send_replace(commands);
+    /// A new list sent here registers again with it, so node's table lists what runs now.
+    pub fn command_list(&self) -> watch::Sender<Vec<CommandInfo>> {
+        self.commands.clone()
     }
 
     /// Waits for the task to publish `UnregisterServerNotify`.
@@ -504,7 +504,7 @@ mod tests {
         let (first, _) = node.accept_register(11).await;
         let motd = CommandInfo { name: "motd".into(), ..CommandInfo::default() };
 
-        started.presence.set_commands(vec![motd]);
+        started.presence.command_list().send_replace(vec![motd]);
         let (again, _) = node.accept_register(11).await;
 
         assert!(first.commands.is_empty());

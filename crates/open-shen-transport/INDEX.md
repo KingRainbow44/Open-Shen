@@ -104,8 +104,8 @@ the `Broker` handle and its NATS, hub and in-process backends.
   command and carrying both lines, `audit_local` (the row of an op a caller on this process ran
   itself) and `audit_outcome` (a reply's row: "ok", or a warning's or error's first line)
   (`audit.rs`); `plugins`, a plugin list, enable, disable or reload asked of every server of the
-  region but admin and dbgate, `send_plugin_message` (sent as `ADMIN_SENDER`) and
-  `ServerPlugins`, one server's answer (`plugins.rs`).
+  region but admin and dbgate, `send_plugin_message` (sent as `ADMIN_SENDER`),
+  `ServerPlugins`, one server's answer, and `plugin_op_name` (`plugins.rs`).
 - `src/broker/in_process.rs`: `InProcessBus` and its client, the router behind the all-in-one
   binary.
 - `src/broker/incoming.rs`: `Subscription`, `Service`, `Request`, `Responder` (`wants_reply`
@@ -152,7 +152,7 @@ the `Broker` handle and its NATS, hub and in-process backends.
   `admin_route`, each server's `plugin.admin` subject.
 - `src/presence.rs`: `Presence`, the registration and heartbeat client every server runs against
   its region's node (a heartbeat node's `server_ttl_ms` cannot cover twice is logged at `error!`;
-  `set_commands` registers again with a new command list),
+  `command_list` takes a new command list to register again with),
   `PresenceEvent`, and the `Load`, `ServerState` and `LoadReport` it reports.
 - `src/proto.rs`: Includes the generated `open_shen.transport.rs`; the `SendMail` op golden test.
 - `src/router/client.rs`: `ClientCore`, the demux of deliveries to subscriptions and pending
