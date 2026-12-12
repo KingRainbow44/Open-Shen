@@ -14,9 +14,9 @@ use open_shen_types::{AccountId, BlockId, ItemId, PermissionSet, Uid, UnixMillis
 use tracing::warn;
 
 use crate::store::{
-    FIRST_PLUGIN_KV_VERSION, INSERT_ATTEMPTS, MAX_PENDING_OFFLINE_OPS, log_command_grants,
-    migrated_grants, random_replay_request, read_u32, read_u64, stored_bits, stored_millis,
-    stored_u64, token_kind, warn_raced_grants,
+    INSERT_ATTEMPTS, MAX_PENDING_OFFLINE_OPS, log_command_grants, migrated_grants,
+    random_replay_request, read_u32, read_u64, stored_bits, stored_millis, stored_u64, token_kind,
+    warn_raced_grants,
 };
 use crate::{
     AccountRow, ApiKeyRow, AuditFilter, AuditRow, Backend, BlockRecord, BlockWrite, DataError,
@@ -1537,12 +1537,13 @@ impl MongoStore {
         plugin: &str,
         key: &str,
         value: &[u8],
+        version: u64,
     ) -> Result<bool, DataError> {
         let row = doc! {
             "plugin": plugin,
             "key": key,
             "value": binary(value),
-            "version": stored_u64(FIRST_PLUGIN_KV_VERSION),
+            "version": stored_u64(version),
         };
         match self.table(PLUGIN_KV).insert_one(row).await {
             Ok(_) => Ok(true),
@@ -1577,10 +1578,13 @@ impl MongoStore {
         plugin: &str,
         key: &str,
         expected: Option<u64>,
-    ) -> Result<bool, DataError> {
+    ) -> Result<Option<u64>, DataError> {
         let filter = plugin_kv_filter(plugin, key, expected);
-        let removed = self.table(PLUGIN_KV).delete_one(filter).await?;
-        Ok(removed.deleted_count > 0)
+        let removed = self.table(PLUGIN_KV).find_one_and_delete(filter).await?;
+        removed
+            .as_ref()
+            .map(|removed| Fields::new(removed, PLUGIN_KV, key).u64("version"))
+            .transpose()
     }
 
     pub async fn find_players_by_nickname(

@@ -575,6 +575,7 @@ suite!(
         a_plugin_kv_delete_removes_the_row_whatever_its_version,
         a_plugin_reads_and_lists_only_its_own_kv_rows,
         a_plugin_at_its_row_quota_may_update_but_not_add_rows,
+        a_plugin_kv_key_written_again_after_a_delete_never_takes_a_stale_cas,
     ],
     file: [
         a_second_connect_keeps_the_stored_rows,
@@ -3930,6 +3931,7 @@ fn kv_write<'a>(
         expected,
         value,
         max_rows: PLUGIN_KV_MAX_ROWS,
+        now: UnixMillis(0),
     }
 }
 
@@ -3982,9 +3984,9 @@ async fn plugin_kv_cas_writes_only_while_the_row_is_as_expected(db: &TestDb) {
     assert_eq!(taken, PluginKvWritten::Lost);
     assert_eq!(behind, PluginKvWritten::Lost);
     assert_eq!(raised, PluginKvWritten::Stored(2));
-    assert_eq!(removed, PluginKvWritten::Removed);
+    assert_eq!(removed, PluginKvWritten::Removed(3));
     assert_eq!(gone, PluginKvWritten::Lost);
-    assert_eq!(still_absent, PluginKvWritten::Removed);
+    assert_eq!(still_absent, PluginKvWritten::Removed(0));
     assert_eq!(store.plugin_kv_get(KV_PLUGIN, "n").await.unwrap(), None);
 }
 
@@ -4000,7 +4002,7 @@ async fn a_plugin_kv_delete_removes_the_row_whatever_its_version(db: &TestDb) {
 
     assert_eq!(
         (deleted, again),
-        (PluginKvWritten::Removed, PluginKvWritten::Removed)
+        (PluginKvWritten::Removed(3), PluginKvWritten::Removed(0))
     );
     assert_eq!(store.plugin_kv_get(KV_PLUGIN, "k").await.unwrap(), None);
 }
@@ -4026,6 +4028,24 @@ async fn a_plugin_reads_and_lists_only_its_own_kv_rows(db: &TestDb) {
             .is_none()
     );
     assert!(store.plugin_kv_list("third", "").await.unwrap().is_empty());
+}
+
+async fn a_plugin_kv_key_written_again_after_a_delete_never_takes_a_stale_cas(db: &TestDb) {
+    let store = db.store().await;
+    let read = store.plugin_kv_write(&kv_put("k", b"x")).await.unwrap();
+    let delete = kv_write("k", PluginKvExpect::Any, None);
+    store.plugin_kv_write(&delete).await.unwrap();
+    let again = PluginKvWrite { now: UnixMillis(1), ..kv_put("k", b"y") };
+    let rewritten = store.plugin_kv_write(&again).await.unwrap();
+
+    let stale = kv_write("k", PluginKvExpect::At(1), Some(b"x+1"));
+    let lost = store.plugin_kv_write(&stale).await.unwrap();
+
+    assert_eq!(read, PluginKvWritten::Stored(1));
+    assert!(matches!(rewritten, PluginKvWritten::Stored(version) if version > 2));
+    assert_eq!(lost, PluginKvWritten::Lost);
+    let kept = store.plugin_kv_get(KV_PLUGIN, "k").await.unwrap();
+    assert_eq!(kept.map(|row| row.value), Some(b"y".to_vec()));
 }
 
 async fn a_plugin_at_its_row_quota_may_update_but_not_add_rows(db: &TestDb) {

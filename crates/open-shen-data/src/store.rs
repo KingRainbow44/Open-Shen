@@ -562,9 +562,10 @@ impl Store {
             return Ok(PluginKvWritten::Full);
         }
 
-        let inserted = forward!(self.plugin_kv_insert(write.plugin, write.key, value))?;
+        let version = first_plugin_kv_version(write.now);
+        let inserted = forward!(self.plugin_kv_insert(write.plugin, write.key, value, version))?;
         if inserted {
-            Ok(PluginKvWritten::Stored(FIRST_PLUGIN_KV_VERSION))
+            Ok(PluginKvWritten::Stored(version))
         } else {
             Ok(PluginKvWritten::Lost)
         }
@@ -576,22 +577,25 @@ impl Store {
         key: &str,
         expected: PluginKvExpect,
     ) -> Result<PluginKvWritten, DataError> {
-        let removed = match expected {
-            PluginKvExpect::Absent => forward!(self.plugin_kv_get(plugin, key))?.is_none(),
-            PluginKvExpect::Any => {
-                forward!(self.plugin_kv_remove(plugin, key, None))?;
-                true
+        let at = match expected {
+            PluginKvExpect::Absent => {
+                let absent = forward!(self.plugin_kv_get(plugin, key))?.is_none();
+                return Ok(if absent {
+                    PluginKvWritten::Removed(0)
+                } else {
+                    PluginKvWritten::Lost
+                });
             }
-            PluginKvExpect::At(version) => {
-                forward!(self.plugin_kv_remove(plugin, key, Some(version)))?
-            }
+            PluginKvExpect::Any => None,
+            PluginKvExpect::At(version) => Some(version),
         };
 
-        if removed {
-            Ok(PluginKvWritten::Removed)
-        } else {
-            Ok(PluginKvWritten::Lost)
-        }
+        let removed = forward!(self.plugin_kv_remove(plugin, key, at))?;
+        Ok(match (removed, at) {
+            (Some(version), _) => PluginKvWritten::Removed(version + 1),
+            (None, None) => PluginKvWritten::Removed(0),
+            (None, Some(_)) => PluginKvWritten::Lost,
+        })
     }
 
     pub async fn find_players_by_nickname(
@@ -748,10 +752,16 @@ fn count_save(table: &'static str, uid: Uid, attempted: DataVersion, outcome: Sa
 }
 
 pub(crate) const INSERT_ATTEMPTS: u32 = 8;
-pub(crate) const FIRST_PLUGIN_KV_VERSION: u64 = 1;
+/// A row's own writes count in these low bits of its version, under the clock that seeded it.
+const PLUGIN_KV_WRITE_BITS: u32 = 16;
 pub(crate) const MAX_PENDING_OFFLINE_OPS: i64 = 1000;
 /// Migration 0012's `pending_data_migration` row.
 pub(crate) const COMMAND_GRANTS_STEP: &str = "command_grants";
+
+/// Clock-seeded, so a key deleted and written again never repeats a version a stale cas holds.
+fn first_plugin_kv_version(now: UnixMillis) -> u64 {
+    (now.0 << PLUGIN_KV_WRITE_BITS).max(1)
+}
 
 /// The permissions the command grant rewrite stores for an account, `None` to leave the row.
 pub(crate) fn migrated_grants(account: i64, stored: &str) -> Option<String> {

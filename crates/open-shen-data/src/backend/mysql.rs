@@ -16,9 +16,9 @@ use crate::backend::sql::{
     plugin_kv_row, token_row, uid_row,
 };
 use crate::store::{
-    COMMAND_GRANTS_STEP, FIRST_PLUGIN_KV_VERSION, INSERT_ATTEMPTS, MAX_PENDING_OFFLINE_OPS,
-    log_command_grants, migrated_grants, random_replay_request, read_u32, read_u64, stored_bits,
-    stored_ids, stored_millis, stored_u64, warn_raced_grants,
+    COMMAND_GRANTS_STEP, INSERT_ATTEMPTS, MAX_PENDING_OFFLINE_OPS, log_command_grants,
+    migrated_grants, random_replay_request, read_u32, read_u64, stored_bits, stored_ids,
+    stored_millis, stored_u64, warn_raced_grants,
 };
 use crate::{
     AccountRow, ApiKeyRow, AuditFilter, AuditRow, Backend, BlockRecord, BlockWrite, DataError,
@@ -1520,12 +1520,13 @@ impl MySqlStore {
         plugin: &str,
         key: &str,
         value: &[u8],
+        version: u64,
     ) -> Result<bool, DataError> {
         let inserted = sqlx::query(PLUGIN_KV_INSERT)
             .bind(plugin)
             .bind(key)
             .bind(value)
-            .bind(stored_u64(FIRST_PLUGIN_KV_VERSION))
+            .bind(stored_u64(version))
             .execute(&self.pool)
             .await;
         match inserted {
@@ -1567,14 +1568,12 @@ impl MySqlStore {
         plugin: &str,
         key: &str,
         expected: Option<u64>,
-    ) -> Result<bool, DataError> {
+    ) -> Result<Option<u64>, DataError> {
         let mut remove = self.pool.begin().await?;
-        if locked_plugin_kv(&mut remove, plugin, key, expected)
-            .await?
-            .is_none()
-        {
-            return Ok(false);
-        }
+        let locked = locked_plugin_kv(&mut remove, plugin, key, expected).await?;
+        let Some(version) = locked else {
+            return Ok(None);
+        };
 
         sqlx::query(PLUGIN_KV_REMOVE)
             .bind(plugin)
@@ -1583,7 +1582,7 @@ impl MySqlStore {
             .await?;
         remove.commit().await?;
 
-        Ok(true)
+        Ok(Some(version))
     }
 
     pub async fn find_players_by_nickname(

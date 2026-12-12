@@ -1154,10 +1154,10 @@ fn plugin_kv(shared: &Shared, req: PluginKvReq) -> Result<Planned<PluginKvRsp>, 
             expected,
             value: value.as_deref(),
             max_rows: PLUGIN_KV_MAX_ROWS,
+            now: UnixMillis::now(),
         };
         let version = match store.plugin_kv_write(&write).await? {
-            PluginKvWritten::Stored(version) => version,
-            PluginKvWritten::Removed => 0,
+            PluginKvWritten::Stored(version) | PluginKvWritten::Removed(version) => version,
             PluginKvWritten::Lost => return Ok(result(PluginKvResult::LOST)),
             PluginKvWritten::Full => return Ok(result(PluginKvResult::FULL)),
         };
@@ -1512,13 +1512,17 @@ mod tests {
         let changed = changes.next().await.unwrap().message;
 
         assert_eq!(put.result, PluginKvResult::OK);
-        assert_eq!(got.entries, [entry("ip/1", b"3", 1)]);
+        let version = got.entries[0].version;
+        assert_eq!(got.entries, [entry("ip/1", b"3", version)]);
         assert_eq!(listed.entries, got.entries);
         assert_eq!(
             (changed.plugin.as_str(), changed.key.as_str()),
             ("login_guard", "ip/1")
         );
-        assert_eq!((changed.value, changed.version), (Some(b"3".to_vec()), 1));
+        assert_eq!(
+            (changed.value, changed.version),
+            (Some(b"3".to_vec()), version)
+        );
         shutdown.cancel();
         served.await.unwrap().unwrap();
     }
@@ -1527,10 +1531,16 @@ mod tests {
     async fn a_plugin_kv_cas_writes_only_at_the_expected_version() {
         let (client, served, shutdown) = serve_plugin_kv().await;
         call(&client, &kv(PluginKvOp::PUT, "n", Some(b"1"), None)).await;
+        let read = call(&client, &kv(PluginKvOp::GET, "n", None, None)).await;
+        let version = read.entries[0].version;
 
         let stale = call(&client, &kv(PluginKvOp::CAS, "n", Some(b"2"), Some(9))).await;
         let absent = call(&client, &kv(PluginKvOp::CAS, "n", Some(b"2"), None)).await;
-        let current = call(&client, &kv(PluginKvOp::CAS, "n", Some(b"2"), Some(1))).await;
+        let current = call(
+            &client,
+            &kv(PluginKvOp::CAS, "n", Some(b"2"), Some(version)),
+        )
+        .await;
         let removed = call(&client, &kv(PluginKvOp::DELETE, "n", None, None)).await;
         let got = call(&client, &kv(PluginKvOp::GET, "n", None, None)).await;
 

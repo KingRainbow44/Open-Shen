@@ -260,7 +260,7 @@ pub const PLUGIN_KV_MAX_ROWS: u64 = 10_000;
 /// Keys and values one list may answer with, well under the broker's 10 MiB payload cap.
 pub const PLUGIN_KV_MAX_LIST_BYTES: usize = 4 * 1024 * 1024;
 
-/// One row of a server plugin's key-value table; `version` is 1 when first written.
+/// One row of a server plugin's key-value table; `version` only grows, across deletes too.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct PluginKvRow {
     pub key: String,
@@ -285,13 +285,16 @@ pub struct PluginKvWrite<'a> {
     pub value: Option<&'a [u8]>,
     /// A new row past this many of the plugin's is refused.
     pub max_rows: u64,
+    /// Seeds a new row's version.
+    pub now: UnixMillis,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PluginKvWritten {
     /// The row's version after the write.
     Stored(u64),
-    Removed,
+    /// One past the removed row's version; 0 when there was no row.
+    Removed(u64),
     /// The row wasn't as expected.
     Lost,
     /// The plugin already holds `max_rows` rows.

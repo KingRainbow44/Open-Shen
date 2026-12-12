@@ -62,5 +62,5 @@ message PluginKvChanged {
   string plugin = 1;
   string key = 2;
   optional bytes value = 3; // unset once the row is removed
-  uint64 version = 4;
+  uint64 version = 4;       // a removal's is one past the row's last, 0 when there was none
 }

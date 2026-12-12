@@ -610,16 +610,13 @@ async fn a_global_plugin_kv_put_is_kept_per_plugin_and_published_as_changed() {
 
     assert_eq!(written.result, PluginKvResult::OK);
     assert_eq!(
-        (
-            changed.plugin.as_str(),
-            changed.key.as_str(),
-            changed.version
-        ),
-        ("region_list", "hidden/os_euro", 1)
+        (changed.plugin.as_str(), changed.key.as_str()),
+        ("region_list", "hidden/os_euro")
     );
     assert_eq!(changed.value.as_deref(), Some(&b"1"[..]));
     assert_eq!(listed.entries.len(), 1);
     assert_eq!(listed.entries[0].value, b"1");
+    assert_eq!(listed.entries[0].version, changed.version);
     assert!(unseen.entries.is_empty());
 }
 

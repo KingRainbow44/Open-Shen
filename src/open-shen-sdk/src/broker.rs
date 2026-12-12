@@ -734,11 +734,11 @@ async fn plugin_kv(shared: Arc<Shared>, request: PluginKvReq) -> Reply<PluginKvR
         expected,
         value: value.as_deref(),
         max_rows: PLUGIN_KV_MAX_ROWS,
+        now: UnixMillis::now(),
     };
     let _writing = shared.plugin_kv_writes.lock().await;
     let version = match store.plugin_kv_write(&write).await.map_err(internal)? {
-        PluginKvWritten::Stored(version) => version,
-        PluginKvWritten::Removed => 0,
+        PluginKvWritten::Stored(version) | PluginKvWritten::Removed(version) => version,
         PluginKvWritten::Lost => return Ok(plugin_kv_result(PluginKvResult::LOST)),
         PluginKvWritten::Full => return Ok(plugin_kv_result(PluginKvResult::FULL)),
     };

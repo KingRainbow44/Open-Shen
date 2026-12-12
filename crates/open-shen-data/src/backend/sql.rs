@@ -13,9 +13,9 @@ use sqlx::{
 use tracing::warn;
 
 use crate::store::{
-    COMMAND_GRANTS_STEP, FIRST_PLUGIN_KV_VERSION, INSERT_ATTEMPTS, MAX_PENDING_OFFLINE_OPS,
-    log_command_grants, migrated_grants, random_replay_request, read_u32, read_u64, stored_bits,
-    stored_ids, stored_millis, stored_u64, token_kind, warn_raced_grants,
+    COMMAND_GRANTS_STEP, INSERT_ATTEMPTS, MAX_PENDING_OFFLINE_OPS, log_command_grants,
+    migrated_grants, random_replay_request, read_u32, read_u64, stored_bits, stored_ids,
+    stored_millis, stored_u64, token_kind, warn_raced_grants,
 };
 use crate::{
     AccountRow, ApiKeyRow, AuditFilter, AuditRow, BlockRecord, BlockWrite, DataError, DataVersion,
@@ -1413,12 +1413,13 @@ where
         plugin: &str,
         key: &str,
         value: &[u8],
+        version: u64,
     ) -> Result<bool, DataError> {
         let inserted = sqlx::query(PLUGIN_KV_INSERT)
             .bind(plugin)
             .bind(key)
             .bind(value)
-            .bind(stored_u64(FIRST_PLUGIN_KV_VERSION))
+            .bind(stored_u64(version))
             .fetch_optional(&self.pool)
             .await?;
         Ok(inserted.is_some())
@@ -1453,14 +1454,16 @@ where
         plugin: &str,
         key: &str,
         expected: Option<u64>,
-    ) -> Result<bool, DataError> {
+    ) -> Result<Option<u64>, DataError> {
         let removed = sqlx::query(PLUGIN_KV_REMOVE)
             .bind(plugin)
             .bind(key)
             .bind(expected.map(stored_u64))
             .fetch_optional(&self.pool)
             .await?;
-        Ok(removed.is_some())
+        removed
+            .map(|removed| Columns::new(&removed, "plugin_kv", key).u64("version"))
+            .transpose()
     }
 
     /// The upsert's `WHERE` failed, so a row exists and holds a newer version.
