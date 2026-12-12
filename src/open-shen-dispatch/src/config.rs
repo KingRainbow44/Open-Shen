@@ -58,6 +58,8 @@ pub struct RegionConfig {
 /// The keys are loaded, so a bad one fails startup.
 pub fn load_config(doc: &ConfigDoc) -> Result<DispatchConfig, ConfigError> {
     let mut config: DispatchConfig = doc.section("dispatch")?;
+    // The infra compose sets it empty without a domain; empty would make every URL relative.
+    config.public_url = config.public_url.filter(|url| !url.is_empty());
     let crypto: CryptoConfig = doc.section_or_default("crypto")?;
     config.keys_dir = crypto.keys_dir;
 
@@ -204,6 +206,12 @@ mod tests {
         assert_eq!(off.cur_region_limit_per_minute, 0);
         assert_eq!(config.cur_region_max_in_flight, 64);
         assert!(config.keys_dir.ends_with("tests/fixtures/keys"));
+    }
+
+    #[test]
+    fn an_empty_public_url_is_unset() {
+        let config = load(DEV, "public_url = \"\"").unwrap();
+        assert_eq!(config.public_url, None);
     }
 
     #[test]
