@@ -1798,3 +1798,18 @@ are marked **(human)** in the sections they affect. The **(agent)** decisions ca
   unchanged. The fixture script needs `WIT_BINDGEN` pointed at a wit-bindgen 0.64.1 binary when
   none is on the build queue's `PATH`. The TypeScript, Python and C# fixtures again rebuild only
   with build noise (the C# ones in a 16-byte build id), so the committed ones stay.
+- [12-12-2026] (14:55:00) Game-client auto-create asks `account.register` (human decision, 12-12),
+  on `fix/sdk-auto-create-register-check`. Design:
+  - `Accounts::login_password_admitted` takes an `admit(name)` future, as `social_account` does,
+    asked with the login's identifier only when `[sdk] auto_create` would create the account, and
+    before the row is made; an `Err` is the login's answer and creates nothing. `login_password`
+    keeps its signature and admits every name, so its test call sites stay.
+  - Passport and shield `login` admit through `account.register` (name and client address),
+    a deny being `AccountError::PluginRefused`. They answer it with the code an `account.login`
+    deny answers there, `-1` (passport) and `-111` (shield), and the same localized "A server
+    plugin refused this" line in `x-rpc-language`. A made account raises `account.registered`
+    before `account.login` is asked, as social sign-in does.
+  - A refused name keeps no address failure: it is no wrong password.
+  - Tests: sdk's `tests/accounts.rs` for the admit order (asked for a new name only, a refusal
+    creates nothing), `tests/http.rs` (feature `plugins`) for both endpoints' codes, the heard
+    registration and no row. PLT-343 gains an unticked in-game check for a refused auto-create.
