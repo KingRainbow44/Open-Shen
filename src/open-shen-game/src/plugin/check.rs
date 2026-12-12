@@ -413,4 +413,22 @@ mod tests {
         assert_eq!(allowed, Ok(Reply::success("done")));
         assert!(allowed_ran);
     }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_verdict_later_than_its_wait_allows_the_command() {
+        let fixtures = Fixtures::new("command-late")
+            .add("filter", "chat_filter", CHECKS, 0)
+            .configured("filter", "deny kill");
+        let plugins = fixtures.load();
+        let (release, held) = std::sync::mpsc::channel::<()>();
+        let id = plugins.host.plugins()[0].id().clone();
+        let service = plugins.host.service(&id).unwrap();
+        service.run(move |_| drop(held.recv())).unwrap();
+
+        let (answer, ran) = admitted(&plugins, "kill all").await;
+        release.send(()).unwrap();
+
+        assert_eq!(answer, Ok(Reply::success("done")));
+        assert!(ran);
+    }
 }
