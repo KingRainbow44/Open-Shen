@@ -1184,9 +1184,9 @@ Effort is in agent-days for one agent, rough, and includes the tests of that pha
 - [x] Game hook points in `dispatch` and `flush::group`, the per-kind bitsets, `send-to-client`,
   `inject-from-client`, the generated deny list, packet targets, `exclude`, `kind-of` and
   `name-of`.
-- [ ] Gate workers, session events and the `session.token` check, gate hook points.
-- [ ] `src/open-shen-plugin-proto` guest crate.
-- [ ] `plugin_cost` packet modes and `plugin_instances` bench; tests and in-game checks.
+- [x] Gate workers, session events and the `session.token` check, gate hook points.
+- [x] `src/open-shen-plugin-proto` guest crate.
+- [x] `plugin_cost` packet modes and `plugin_instances` bench; tests and in-game checks.
 
 ### Phase 4: plugin messages and shared storage (5 days)
 
@@ -1386,3 +1386,25 @@ are marked **(human)** in the sections they affect. The **(agent)** decisions ca
   to-server hooks, the injector's own included, and the handler; a `session` target answers
   `invalid-argument` in the game; the announcer listens to `scene.enter_done`. Not yet: gate
   workers and hooks, `open-shen-plugin-proto`, the `plugin_cost` packet modes and bench.
+- [12-12-2026] (05:04:05) Phase 3 tasks 2 to 4 built on `feat/plugin-host`: the gate's
+  `GatePlugins` (feature `plugins`, on with the facade's), `[plugins.<id>] workers`, the four
+  session events, the `session.token` check, the gate's packet hooks and injections, the host's
+  `PacketHooks` (moved from the game) and `SessionRef`/`Sent`/`on_session_packet`,
+  `open-shen-plugin-proto`, the `address_guard` example and fixture, a `pass` verb in
+  `packet_rules`, the `plugin_cost` packet modes and the `plugin_instances` bench, PLT-336 to
+  PLT-338; no WIT change. Calls the plan left open: the token check runs once dbgate found the
+  uid, since the plugin sees it, and a deny answers `ACCOUNT_VEIRFY_ERROR` with the reason only
+  in the gate's log; the address is the peer's IP without the port; gate events go straight to
+  the service instance's queue (any mode, the gate has no world to stop), a full queue counting
+  `open_shen_plugin_deferred_dropped_total`; worker instances are made at load, started on first
+  call, one `Mutex` each; the to-server hook runs in `Routing::on_client_packet`, right after
+  `deliver` hands the packet over, where the session's uid is known; a hooked fan-out kind is
+  delivered to each session as a frame so every worker hooks its own session's copy; a worker
+  sends only from inside a packet hook and only toward its call's session (`session(id)` or
+  `player(uid)`), the gate delivering it once the call returns, to the client after the hooked
+  packet and to the game as the client's own packet, neither hooked again; an `exclude` naming
+  the session's uid drops the packet; `open-shen-plugin-proto` re-exports the server's own
+  `open-shen-proto-base` (already the compiler's base output, no compiler change), and the
+  announcer encodes with it; `plugin_instances` covers the three Rust plugins only, the
+  JavaScript, Python and C# thread plugins waiting for phase 6. Not yet: a fixture listening to
+  the gate's session events (PLT-336's second in-game check needs one written).

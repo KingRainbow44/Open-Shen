@@ -5,8 +5,8 @@ sandbox. A plugin listens to game events, reads and changes the world it is call
 per player, and registers its own GM commands. This page covers installing and configuring plugins as an operator.
 
 > [!NOTE]
-> In this version only the game server loads plugins. The `[plugins]` section is read by every
-> server, but the other servers ignore it.
+> In this version only the game and gate servers load plugins. The `[plugins]` section is read by
+> every server, but the other servers ignore it.
 
 ## Requirements
 
@@ -47,7 +47,7 @@ optional = []
 | `id` | Lower case letters, digits and underscores, starting with a letter. The operator's table and the command nodes use it. |
 | `version` | The plugin's own version, in semver. |
 | `api` | The plugin API the component was built against, as `major.minor`. A plugin for an API this server does not run refuses to load. |
-| `services` | The servers that load the plugin. Only `game` has any effect in this version. |
+| `services` | The servers that load the plugin. Only `game` and `gate` have any effect in this version. |
 | `requires` | Capabilities the plugin cannot run without. A required capability the operator does not grant refuses the load. |
 | `optional` | Capabilities the plugin uses when granted and skips otherwise. |
 
@@ -80,8 +80,9 @@ Each `[plugins.<id>]` table configures one plugin:
 | `grants` | none | The capabilities the operator grants, comma-separated. The plugin receives the intersection with its `requires` and `optional`. A trailing `*` grants a whole family, such as `event.game.player.*`. |
 | `priority` | `0` | Listeners of higher priority run first. Plugins of equal priority run in id order. |
 | `sha256` | none | The hex hash `plugin.wasm` must have. A file with another hash refuses to load. |
-| `deadline_ms` | per instance kind | How long one call into the plugin may run before it is cut: 2 ms in a world, 50 ms on the service thread. Raise it only for a plugin that needs the time, since a world waits for its plugins. |
+| `deadline_ms` | per instance kind | How long one call into the plugin may run before it is cut: 2 ms in a world, 1 ms on a gate worker, 50 ms on the service thread. Raise it only for a plugin that needs the time, since a world or a session waits for its plugins. |
 | `memory_mib` | per instance kind | The linear memory cap of every instance of the plugin. The rows the plugin keeps in the server's memory are held to the service instance's cap, 64 MiB by default: once for its process-local rows, and once for the rows of all its worlds together. |
+| `workers` | the number of CPU threads | The gate only: how many instances of the plugin serve the gate's sessions. A session is always served by the same one. |
 | `snapshot` | `true` | Whether a reload carries the plugin's state over. |
 | `config` | empty | Text handed to the plugin's `init`. Its format is the plugin's own. |
 
@@ -93,6 +94,8 @@ A plugin that refuses to load is logged with the reason, and the server starts w
 |---|---|
 | `event.game.<family>.<event>` | Listening to one game event, such as `event.game.player.logged_in` or `event.game.monster.died`. |
 | `check.game.<domain>.<name>` | Answering one game check: `check.game.scene.enter`, `check.game.chat.send`, `check.game.gacha.pull` or `check.game.command.run`. |
+| `event.gate.session.<event>` | Listening to one gate event: `opened`, `version_detected`, `logged_in` or `closed`. |
+| `check.gate.session.token` | Answering the gate's token check. |
 | `command.register` | Registering GM commands. |
 | `game.read` | Reading the calling world: players, entities, item counts, quest states. |
 | `game.write.system_message` | Sending a chat line to a player from the server contact. |
@@ -131,6 +134,28 @@ only `packet.read` that answers anything else.
 
 The messages that carry login tokens, keys or signatures can never be granted, not even by a
 `packet.read.*` grant, and a message the server does not know is never offered.
+
+## The gate
+
+A plugin whose `services` lists `gate` runs in the gate as well. Its events go to one instance
+per gate, and its packet hooks and token check run on the gate worker that serves the session;
+the plugin's `workers` sets how many there are.
+
+- **Events.** `session.opened` (the client's IP), `session.version_detected`,
+  `session.logged_in` (the uid) and `session.closed` (the uid once known) reach the plugin after
+  the fact.
+- **The token check.** Once the account service has verified a client's token and the uid is
+  found, `session.token` is asked with the session, the uid, the account id and the client's IP.
+  The token itself is never shown. A refusal fails the login with the client's usual login error;
+  the reason is written to the gate's log only.
+- **Packets.** The gate hooks the same messages, with the same capabilities, as the game: a
+  client's message before the gate routes it, and the server's message before it is encoded for
+  the client's version. Before the token check finds the uid, a hook names the session instead of
+  a player. A hook may send a message to its own session's client, or inject one as if that
+  client sent it.
+
+Packet work belongs in the game unless it has to happen before login or concerns something the
+game never sees, since each hooked client message at the gate costs an extra encoding.
 
 ## Sandbox
 
@@ -239,6 +264,21 @@ config = "Maintenance at 18:00 UTC."
 
 Its `plugin.toml` is written as for the greeter, with `id = "announcer"` and both capabilities in
 `requires`.
+
+## Example: the address guard
+
+The address guard refuses the gate's token check for each client IP its configuration lists, one
+per line. Its source is `src/open-shen-plugin-sdk/examples/address_guard/`, and a built copy is
+`src/open-shen-plugin-sdk/fixtures/address_guard.wasm`.
+
+```toml
+[plugins.address_guard]
+grants = "check.gate.session.token"
+config = "203.0.113.7"
+```
+
+Its `plugin.toml` is written as for the greeter, with `id = "address_guard"`,
+`services = ["gate"]` and the capability in `requires`.
 
 ## Example: the group variable reader
 
