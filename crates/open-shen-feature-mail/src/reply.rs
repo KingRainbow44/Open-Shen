@@ -7,7 +7,7 @@ use open_shen_proto::game::{
     ClientNewMailNotify, DelMailRsp, EquipParam, GetAllMailResultNotify, GetAllMailRsp,
     GetMailItemRsp, MailChangeNotify, MailData,
 };
-use open_shen_types::Retcode;
+use open_shen_types::{ItemCount, Retcode, Uid};
 use tracing::debug;
 
 use crate::cache::{CacheState, CachedMail, Collected, MailboxCache, Waiting, pages};
@@ -22,6 +22,16 @@ pub struct Updated {
     pub ids: Vec<u32>,
     pub mails: Vec<CachedMail>,
 }
+
+/// A claim multi granted, raised only while a server plugin listens.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct MailClaimed {
+    pub uid: Uid,
+    pub mail_ids: Vec<u32>,
+    pub items: Vec<ItemCount>,
+}
+
+impl Event for MailClaimed {}
 
 #[derive(Clone, Debug, Default)]
 pub struct Claimed {
@@ -181,7 +191,17 @@ pub fn on_mails_claimed(
         ..GetMailItemRsp::default()
     };
 
+    let mail_ids = rsp.mail_id_list.clone();
     world.resource_mut::<Outbox>().respond(&ctx, rsp);
+    emit_listened(world, || MailClaimed {
+        uid: ctx.uid,
+        mail_ids,
+        items: claimed
+            .items
+            .iter()
+            .map(|line| ItemCount { item: line.item, count: line.count })
+            .collect(),
+    });
 }
 
 /// `NewMailNotify`: mails multi added or settled for this player, and revoked copies it dropped.

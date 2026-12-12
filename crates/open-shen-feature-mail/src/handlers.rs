@@ -218,7 +218,7 @@ mod tests {
     use super::*;
     use crate::cache::tests::{NOW, cached, expired, mail, with_items};
     use crate::cache::{CacheState, CachedMail};
-    use crate::reply::{self, Claimed, Updated};
+    use crate::reply::{self, Claimed, MailClaimed, Updated};
     use crate::testing::{CAPPED, Harness, ORE, packets};
 
     const OUTPUT_LIMIT: Retcode = Retcode(ProtoRetcode::ITEM_EXCEED_OUTPUT_LIMIT.0);
@@ -652,6 +652,7 @@ mod tests {
             reply::on_mails_claimed(world, player, &[1], ctx, Ok(reply));
         });
 
+        assert!(harness.pushed().claimed.is_empty());
         assert_eq!(
             kinds(&sent),
             [
@@ -675,6 +676,39 @@ mod tests {
         assert_eq!(sent[2].client_seq, Some(ctx.client_seq));
         let cache = harness.world.get::<MailboxCache>(harness.player).unwrap();
         assert!(cache.claiming.is_empty());
+    }
+
+    #[test]
+    fn a_listened_claim_reply_raises_mail_claimed() {
+        let mut harness = Harness::new();
+        harness.ready(vec![unread_with_items(1)]);
+        claim(&mut harness, &[1]);
+        let ctx = harness.pushed().claims[0].ctx;
+        let listened = [std::any::TypeId::of::<MailClaimed>()];
+        harness
+            .world
+            .insert_resource(PluginListeners::new([], listened));
+        let attachment = open_shen_player_core::intent::MailAttachment {
+            item: ORE,
+            count: 2,
+            level: 0,
+            promote_level: 0,
+        };
+        let reply = Claimed {
+            mails: vec![unread_with_items(1).into()],
+            items: vec![attachment],
+        };
+
+        harness.run(|world, player| {
+            reply::on_mails_claimed(world, player, &[1], ctx, Ok(reply));
+        });
+
+        let claimed = MailClaimed {
+            uid: ctx.uid,
+            mail_ids: vec![1],
+            items: vec![ItemCount { item: ORE, count: 2 }],
+        };
+        assert_eq!(harness.pushed().claimed, [claimed]);
     }
 
     #[test]

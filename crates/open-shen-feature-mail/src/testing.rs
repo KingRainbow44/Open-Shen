@@ -15,7 +15,7 @@ use open_shen_types::{ClientSeq, ItemId, ItemLimitType, ItemType, Uid};
 use crate::cache::tests::{NOW, cached};
 use crate::cache::{CachedMail, MailboxCache};
 use crate::intent::{ClaimMails, FetchMailbox, UpdateMails};
-use crate::reply;
+use crate::reply::{self, MailClaimed};
 
 pub(crate) const UID: Uid = Uid(10001);
 /// Stacks up to 10.
@@ -29,6 +29,7 @@ pub(crate) struct Pushed {
     pub updates: Vec<UpdateMails>,
     pub claims: Vec<ClaimMails>,
     pub sends: Vec<SendMail>,
+    pub claimed: Vec<MailClaimed>,
 }
 
 fn pushed(world: &mut World) -> Mut<'_, Pushed> {
@@ -44,6 +45,7 @@ const CAPTURE: Plugin = Plugin {
         r.on_intent::<UpdateMails>(|world, intent| pushed(world).updates.push(intent));
         r.on_intent::<ClaimMails>(|world, intent| pushed(world).claims.push(intent));
         r.on_intent::<SendMail>(|world, intent| pushed(world).sends.push(intent));
+        r.on_event::<MailClaimed>(|world, event| pushed(world).claimed.push(event.clone()));
     },
 };
 
