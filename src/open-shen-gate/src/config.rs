@@ -12,6 +12,11 @@ use open_shen_proto::MessageKind;
 use open_shen_transport::BrokerConfig;
 use serde::{Deserialize, Deserializer};
 
+/// Highest `udp_shards` a gate takes.
+pub(crate) const MAX_UDP_SHARDS: u32 = 64;
+/// Unset `udp_shards` follows the cores, up to this many.
+pub(crate) const DEFAULT_UDP_SHARDS_CAP: u32 = 8;
+
 /// `[gate]`: an empty section is valid and gives every default.
 #[derive(Clone, Debug, Deserialize)]
 #[serde(default, deny_unknown_fields)]
@@ -24,7 +29,9 @@ pub struct GateConfig {
     /// Replaces `advertise_host` in what dispatch hands clients.
     pub advertise_domain: Option<String>,
     pub max_sessions: usize,
-    /// UDP sockets and drivers on the one port. Unset is the core count up to 8 on Linux, else 1.
+    /// UDP sockets and drivers on the one port. Unset is the cores up to 8 on Linux, else 1.
+    ///
+    /// Never past `max_sessions`: each shard holds at least one session.
     pub udp_shards: Option<u32>,
     pub log_packets: bool,
     pub strict_seed_exchange: bool,
@@ -167,9 +174,14 @@ impl KcpSection {
 }
 
 impl GateConfig {
+    /// 1 for a `udp_shards` of 0, which `load_config` refuses.
     pub fn shard_count(&self) -> NonZeroU32 {
-        let shards = self.udp_shards.unwrap_or_else(default_udp_shards);
-        NonZeroU32::new(shards).expect("load_config refuses udp_shards = 0")
+        let max = u32::try_from(self.max_sessions).unwrap_or(u32::MAX);
+        let shards = self
+            .udp_shards
+            .unwrap_or_else(|| default_udp_shards().min(max));
+
+        NonZeroU32::new(shards).unwrap_or(NonZeroU32::MIN)
     }
 
     /// Node's `kcp` endpoint for this gate: `ip:port`, `[v6]:port` or `name:port`.
@@ -193,8 +205,13 @@ pub fn max_inbound_bytes(kcp: &KcpSection) -> usize {
     MAX_FRAGMENTS * kcp.mtu.saturating_sub(MIN_KCP_HEADER).max(1)
 }
 
-const MAX_UDP_SHARDS: u32 = 64;
-const DEFAULT_UDP_SHARDS_CAP: usize = 8;
+/// Shard `index`'s part of `total`: the first `total % shards` shards take one more.
+pub(crate) fn shard_share(total: usize, shards: NonZeroU32, index: u32) -> usize {
+    let shards = shards.get() as usize;
+    let index = index as usize;
+
+    total / shards + usize::from(index < total % shards)
+}
 
 /// The `Checked` header.
 ///
@@ -253,6 +270,12 @@ fn validate(config: &GateConfig) -> Result<(), (&'static str, String)> {
     }
 
     check_udp_shards(config.udp_shards).map_err(|detail| ("udp_shards", detail))?;
+    if config
+        .udp_shards
+        .is_some_and(|shards| shards as usize > config.max_sessions)
+    {
+        return Err(("udp_shards", "at most `max_sessions`".into()));
+    }
 
     if config.kcp.mtu <= MAX_KCP_HEADER {
         return Err(("kcp", format!("mtu must be over {MAX_KCP_HEADER}")));
@@ -319,7 +342,9 @@ fn default_udp_shards() -> u32 {
 
     let cores = thread::available_parallelism().map_or(1, NonZeroUsize::get);
 
-    cores.min(DEFAULT_UDP_SHARDS_CAP) as u32
+    u32::try_from(cores).map_or(DEFAULT_UDP_SHARDS_CAP, |cores| {
+        cores.min(DEFAULT_UDP_SHARDS_CAP)
+    })
 }
 
 fn check_udp_shards(shards: Option<u32>) -> Result<(), String> {
@@ -432,21 +457,58 @@ mod tests {
     }
 
     #[test]
-    fn unset_udp_shards_follow_the_cores_on_linux_up_to_eight() {
+    fn unset_udp_shards_follow_the_cores_on_linux_up_to_the_cap() {
         let shards = load("").unwrap().shard_count().get();
         if cfg!(target_os = "linux") {
             let cores = thread::available_parallelism().unwrap().get();
-            assert_eq!(shards as usize, cores.min(8));
+            assert_eq!(shards as usize, cores.min(DEFAULT_UDP_SHARDS_CAP as usize));
         } else {
             assert_eq!(shards, 1);
         }
     }
 
     #[test]
-    fn udp_shards_of_zero_or_past_64_are_refused() {
+    fn udp_shards_of_zero_or_past_the_max_are_refused() {
         assert!(load("udp_shards = 0").is_err());
-        assert!(load("udp_shards = 65").is_err());
+        assert!(load(&format!("udp_shards = {}", MAX_UDP_SHARDS + 1)).is_err());
         assert_eq!(load("udp_shards = 1").unwrap().shard_count().get(), 1);
+    }
+
+    #[test]
+    fn udp_shards_past_max_sessions_are_refused() {
+        assert!(load("max_sessions = 3\nudp_shards = 4").is_err());
+        assert!(load("max_sessions = 1\nudp_shards = 1").is_ok());
+    }
+
+    #[test]
+    fn unset_udp_shards_stay_within_max_sessions() {
+        assert_eq!(load("max_sessions = 1").unwrap().shard_count().get(), 1);
+    }
+
+    #[test]
+    fn a_zero_udp_shards_that_skipped_load_counts_as_one() {
+        let config = GateConfig { udp_shards: Some(0), ..GateConfig::default() };
+        assert_eq!(config.shard_count().get(), 1);
+    }
+
+    #[test]
+    fn shard_shares_add_up_to_the_total_and_differ_by_one_at_most() {
+        for shards in 1..=9 {
+            let shards = NonZeroU32::new(shards).unwrap();
+            for total in [shards.get() as usize, 10, 10_000, 10_007] {
+                let shares: Vec<_> = (0..shards.get())
+                    .map(|index| shard_share(total, shards, index))
+                    .collect();
+                assert_eq!(shares.iter().sum::<usize>(), total, "{shares:?}");
+                let (low, high) = (shares.iter().min().unwrap(), shares.iter().max().unwrap());
+                assert!(high - low <= 1 && *low >= 1, "{shares:?}");
+            }
+        }
+        let three = NonZeroU32::new(3).unwrap();
+        assert_eq!(
+            [0, 1, 2].map(|index| shard_share(10, three, index)),
+            [4, 3, 3]
+        );
     }
 
     #[test]

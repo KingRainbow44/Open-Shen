@@ -36,6 +36,7 @@ pub use config::{
 };
 pub use session::table::{SessionHandle, SessionTable};
 
+use crate::config::shard_share;
 use crate::metrics::Peaks;
 use crate::routing::router::{Router, spawn_routers};
 use crate::routing::{Routing, RoutingDeps, kick, report, token};
@@ -321,9 +322,9 @@ fn spawn_udp(
     (Drivers::new(senders), udp, stop_udp)
 }
 
-/// The session caps are the gate's, split evenly over the shards.
+/// The session caps are the gate's, split over the shards so they add up to it exactly.
 fn shard_kcp_config(config: &GateConfig, shards: NonZeroU32, link: &ShardLink) -> KcpConfig {
-    let per_shard = |max: usize| max.div_ceil(shards.get() as usize);
+    let per_shard = |max: usize| shard_share(max, shards, link.shard().index());
     let mut kcp = config.kcp.to_kcp_config(per_shard(config.max_sessions));
     kcp.max_pending_sessions = kcp.max_pending_sessions.map(per_shard);
     kcp.conv_shard = link.shard();

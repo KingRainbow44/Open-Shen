@@ -1,13 +1,14 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::io;
 use std::net::SocketAddr;
 use std::num::NonZeroU32;
-use std::sync::Arc;
+use std::sync::{Arc, RwLock};
 use std::time::{Duration, Instant};
 
 use metrics::counter;
 use open_shen_kcp::{
-    Accepting, CloseCause, Conv, ConvShard, KcpEvent, KcpServer, Rejection, datagram_conv,
+    Accepting, CloseCause, Conv, ConvShard, HANDSHAKE_LEN, Handshake, KcpEvent, KcpServer,
+    Rejection, datagram_conv,
 };
 use open_shen_types::CloseReason;
 use tokio::net::UdpSocket;
@@ -18,7 +19,7 @@ use tokio_util::sync::CancellationToken;
 use tracing::{debug, error, warn};
 
 use crate::SESSION_DRAIN;
-use crate::metrics::{self as gate_metrics, KCP_REJECTIONS, SESSION_CLOSES};
+use crate::metrics::{self as gate_metrics, FOREIGN_DROPPED, KCP_REJECTIONS, SESSION_CLOSES};
 use crate::session::table::{SessionHandle, SessionLease, SessionTable};
 use crate::session::{DriverCmd, Flush, SessionInput};
 use crate::throttle::Throttle;
@@ -42,6 +43,8 @@ pub(crate) struct NewSession {
 struct Foreign {
     from: SocketAddr,
     datagram: Vec<u8>,
+    /// Shards that found this connect full; 0 for a segment or disconnect.
+    full_shards: u32,
 }
 
 /// One shard's place among its peers: which convs it owns and how to reach the others.
@@ -49,6 +52,8 @@ pub(crate) struct ShardLink {
     shard: ConvShard,
     peers: Arc<[mpsc::Sender<Foreign>]>,
     foreign: mpsc::Receiver<Foreign>,
+    /// Each shard's live and pending convs, written by that shard alone.
+    live: Arc<[RwLock<HashSet<Conv>>]>,
 }
 
 impl ShardLink {
@@ -56,15 +61,52 @@ impl ShardLink {
         self.shard
     }
 
-    /// Dropped when the owner is behind: KCP resends it.
+    /// A conv the owner doesn't hold is a spoof, dropped here before it costs a copy.
     fn forward(&self, conv: Conv, from: SocketAddr, datagram: &[u8]) {
-        let owner = conv.shard(self.shard.count());
-        let foreign = Foreign { from, datagram: datagram.to_vec() };
-        if self.peers[owner as usize].try_send(foreign).is_err() {
-            static BEHIND: Throttle = Throttle::new();
-            if let Some(count) = BEHIND.hit() {
-                debug!("datagram for udp shard {owner} dropped, it is behind ({count} so far)");
-            }
+        let owner = conv.shard(self.shard.count()) as usize;
+        let live = self.live[owner]
+            .read()
+            .expect("live conv lock is never poisoned");
+        if !live.contains(&conv) {
+            counter!(FOREIGN_DROPPED, "reason" => "unknown_conv").increment(1);
+            return;
+        }
+        drop(live);
+
+        let foreign = Foreign { from, datagram: datagram.to_vec(), full_shards: 0 };
+        self.send(owner, foreign);
+    }
+
+    /// Hands a connect this shard has no room for to the next shard round.
+    fn pass_connect(&self, from: SocketAddr, datagram: &[u8], full_shards: u32) {
+        let next = (self.shard.index() + 1) % self.shard.count().get();
+        let foreign = Foreign { from, datagram: datagram.to_vec(), full_shards };
+        self.send(next as usize, foreign);
+    }
+
+    /// Dropped when the shard is behind or stopped: KCP resends it, the client retries a connect.
+    fn send(&self, shard: usize, foreign: Foreign) {
+        let (reason, state) = match self.peers[shard].try_send(foreign) {
+            Ok(()) => return,
+            Err(TrySendError::Full(_)) => ("behind", "is behind"),
+            Err(TrySendError::Closed(_)) => ("stopped", "has stopped"),
+        };
+
+        counter!(FOREIGN_DROPPED, "reason" => reason).increment(1);
+        static DROPPED: Throttle = Throttle::new();
+        if let Some(count) = DROPPED.hit() {
+            debug!("datagram for udp shard {shard} dropped, it {state} ({count} so far)");
+        }
+    }
+
+    fn set_live(&self, conv: Conv, live: bool) {
+        let mut convs = self.live[self.shard.index() as usize]
+            .write()
+            .expect("live conv lock is never poisoned");
+        if live {
+            convs.insert(conv);
+        } else {
+            convs.remove(&conv);
         }
     }
 }
@@ -75,30 +117,34 @@ pub(crate) fn shard_links(count: NonZeroU32) -> Vec<ShardLink> {
         .map(|_| mpsc::channel(FOREIGN_CAPACITY))
         .unzip();
     let peers: Arc<[_]> = peers.into();
+    let live: Arc<[_]> = (0..count.get()).map(|_| RwLock::default()).collect();
 
     let mut links = Vec::with_capacity(inboxes.len());
     for (index, foreign) in (0..count.get()).zip(inboxes) {
         let shard = ConvShard::new(index, count).expect("every index is below the count");
-        links.push(ShardLink { shard, peers: peers.clone(), foreign });
+        let (peers, live) = (peers.clone(), live.clone());
+        links.push(ShardLink { shard, peers, foreign, live });
     }
 
     links
 }
 
+fn is_connect(datagram: &[u8]) -> bool {
+    let Ok(frame) = <&[u8; HANDSHAKE_LEN]>::try_from(datagram) else {
+        return false;
+    };
+
+    matches!(Handshake::decode(frame), Some(Handshake::Connect { .. }))
+}
+
 /// `count` sockets on one address, Linux spreading clients over them by their address and port.
 ///
-/// Any process of the same user may join the group, so a second gate on the port is not refused.
+/// A port anything holds is refused; a process of our user can still join the group after.
 #[cfg(target_os = "linux")]
 pub(crate) fn bind_shards(listen: SocketAddr, count: NonZeroU32) -> io::Result<Vec<UdpSocket>> {
-    let first = bind_reuse_port(listen)?;
-    let bound = first.local_addr()?;
+    let bound = std::net::UdpSocket::bind(listen)?.local_addr()?;
 
-    let mut sockets = vec![first];
-    for _ in 1..count.get() {
-        sockets.push(bind_reuse_port(bound)?);
-    }
-
-    Ok(sockets)
+    (0..count.get()).map(|_| bind_reuse_port(bound)).collect()
 }
 
 #[cfg(target_os = "linux")]
@@ -241,13 +287,28 @@ impl UdpDriver {
         let datagram = &buffer[..len];
         match datagram_conv(datagram) {
             Some(conv) if !self.link.shard.owns(conv) => self.link.forward(conv, from, datagram),
+            None if is_connect(datagram) => self.take_connect(from, datagram, 0),
             _ => self.kcp.handle_datagram(Instant::now(), from, datagram),
         }
     }
 
     fn receive_foreign(&mut self, foreign: &Foreign) {
+        if foreign.full_shards > 0 {
+            return self.take_connect(foreign.from, &foreign.datagram, foreign.full_shards);
+        }
+
         self.kcp
             .handle_datagram(Instant::now(), foreign.from, &foreign.datagram);
+    }
+
+    /// The gate drops a connect only once every shard found itself full.
+    fn take_connect(&mut self, from: SocketAddr, datagram: &[u8], full_shards: u32) {
+        let full_shards = full_shards + 1;
+        if full_shards < self.link.shard.count().get() && self.kcp.is_full_for(from) {
+            return self.link.pass_connect(from, datagram, full_shards);
+        }
+
+        self.kcp.handle_datagram(Instant::now(), from, datagram);
     }
 
     fn apply(&mut self, command: DriverCmd) {
@@ -334,6 +395,7 @@ impl UdpDriver {
         // A spoofed connect flood lands here; detection logs the real clients at info.
         debug!("session {} connected from {peer}", handle.id.get());
         self.convs.insert(conv, Arc::clone(&handle));
+        self.link.set_live(conv, true);
 
         let session = NewSession { handle, inbox: receiver };
         if self.accepted.send(session).is_err() {
@@ -377,6 +439,7 @@ impl UdpDriver {
 
     fn closed(&mut self, conv: Conv, cause: CloseCause) {
         counter!(SESSION_CLOSES, "reason" => close_label(cause)).increment(1);
+        self.link.set_live(conv, false);
         let Some(handle) = self.convs.remove(&conv) else {
             return;
         };
@@ -448,6 +511,7 @@ mod tests {
 
     use super::*;
     use crate::config::{KcpSection, LimitsConfig, max_inbound_bytes, max_message_bytes};
+    use crate::metrics::testing::Counters;
     use crate::routing::testing::idle_routing;
     use crate::session::frame::write_frame;
     use crate::session::inbound::{InboundAction, process_inbound};
@@ -471,6 +535,10 @@ mod tests {
 
     impl Shards {
         fn start(sockets: Vec<UdpSocket>) -> Self {
+            Self::start_with(sockets, KcpConfig::default())
+        }
+
+        fn start_with(sockets: Vec<UdpSocket>, config: KcpConfig) -> Self {
             let count = NonZeroU32::new(sockets.len() as u32).unwrap();
             let (sender, accepted) = mpsc::unbounded_channel();
             let table = Arc::new(SessionTable::default());
@@ -484,7 +552,7 @@ mod tests {
             };
             for (socket, link) in sockets.into_iter().zip(shard_links(count)) {
                 shards.addresses.push(socket.local_addr().unwrap());
-                let config = KcpConfig { conv_shard: link.shard(), ..KcpConfig::default() };
+                let config = KcpConfig { conv_shard: link.shard(), ..config.clone() };
                 let kcp = KcpServer::new(config, Instant::now(), StdRng::seed_from_u64(1));
                 let (commands, receiver) = mpsc::channel(64);
                 let driver =
@@ -566,9 +634,85 @@ mod tests {
             assert_eq!(received, message(index));
         }
 
-        used.sort_unstable();
-        used.dedup();
-        assert!(used.len() > 1, "every client landed on shard {used:?}");
+        let busiest = (0..4).map(|shard| used.iter().filter(|&&used| used == shard).count());
+        let busiest = busiest.max().unwrap();
+        assert!(
+            busiest <= 32 * 2 / 3,
+            "{busiest} of 32 clients on one shard: {used:?}"
+        );
+        shards.stop().await;
+    }
+
+    #[cfg(target_os = "linux")]
+    #[tokio::test]
+    async fn shards_refuse_a_port_a_stale_reuse_port_socket_holds() {
+        let stale = bind_reuse_port("127.0.0.1:0".parse().unwrap()).unwrap();
+        let taken = stale.local_addr().unwrap();
+        let error = bind_shards(taken, NonZeroU32::new(2).unwrap()).unwrap_err();
+        assert_eq!(error.kind(), io::ErrorKind::AddrInUse);
+    }
+
+    #[test]
+    fn a_forward_goes_to_the_owner_alone_and_only_for_a_conv_it_holds() {
+        let mut links = shard_links(NonZeroU32::new(3).unwrap());
+        let from: SocketAddr = "127.0.0.1:9".parse().unwrap();
+        let conv = Conv::new(4).unwrap();
+        let counters = Counters::default();
+        metrics::with_local_recorder(&counters, || links[0].forward(conv, from, b"spoof"));
+        assert_eq!(
+            counters.get(FOREIGN_DROPPED, &[("reason", "unknown_conv")]),
+            1
+        );
+        assert!(links[1].foreign.try_recv().is_err());
+
+        links[1].set_live(conv, true);
+        links[0].forward(conv, from, b"real");
+        assert_eq!(links[1].foreign.try_recv().unwrap().datagram, b"real");
+        assert!(links[0].foreign.try_recv().is_err());
+        assert!(links[2].foreign.try_recv().is_err());
+    }
+
+    #[test]
+    fn a_forward_to_a_stopped_shard_is_counted_as_stopped() {
+        let mut links = shard_links(NonZeroU32::new(2).unwrap());
+        let conv = Conv::new(3).unwrap();
+        links[1].set_live(conv, true);
+        links.pop();
+        let counters = Counters::default();
+        let from: SocketAddr = "127.0.0.1:9".parse().unwrap();
+        metrics::with_local_recorder(&counters, || links[0].forward(conv, from, b"late"));
+        assert_eq!(counters.get(FOREIGN_DROPPED, &[("reason", "stopped")]), 1);
+    }
+
+    /// Sends a connect to `gate` and says whether an establish came back.
+    async fn connect_answered(gate: SocketAddr) -> bool {
+        let socket = UdpSocket::bind("127.0.0.1:0").await.unwrap();
+        let connect = Handshake::Connect { token: 0, data: CONNECT_DATA };
+        socket.send_to(&connect.encode(), gate).await.unwrap();
+        let mut buffer = [0; RECV_BUFFER];
+        let reply = timeout(Duration::from_millis(300), socket.recv_from(&mut buffer)).await;
+        reply.is_ok()
+    }
+
+    #[tokio::test]
+    async fn a_connect_to_a_full_shard_goes_to_one_with_room_until_the_gate_is_full() {
+        let config = KcpConfig { max_sessions: 1, ..KcpConfig::default() };
+        let mut shards = Shards::start_with(loopback_sockets(2).await, config);
+        let two = NonZeroU32::new(2).unwrap();
+        let _first = Client::connect(shards.addresses[0]).await;
+        assert_eq!(shards.next_session().await.handle.conv.shard(two), 0);
+
+        let mut second = Client::connect(shards.addresses[0]).await;
+        let mut session = shards.next_session().await;
+        assert_eq!(session.handle.conv.shard(two), 1);
+        second.send(b"through shard 0").await;
+        let SessionInput::Client(received) = next_input(&mut session).await else {
+            panic!("not a client message");
+        };
+        assert_eq!(received, b"through shard 0");
+
+        assert!(!connect_answered(shards.addresses[0]).await);
+        assert!(!connect_answered(shards.addresses[1]).await);
         shards.stop().await;
     }
 
