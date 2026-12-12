@@ -8,7 +8,7 @@ use open_shen_proto::game::{QuestTransmitReq, QuestTransmitRsp, Retcode};
 use open_shen_types::{MainQuestId, PointId, QuestId, SceneId};
 use open_shen_world_dungeon::replace_rule;
 use open_shen_world_scene::enter::{
-    Destination, Resolved, ScenePresence, TransferDest, TransferReason, begin_transfer_replacing,
+    Destination, Resolved, ScenePresence, TransferDest, TransferReason, begin_transfer_or_queue,
     resolve,
 };
 use open_shen_world_scene::kind::SceneKind;
@@ -75,10 +75,8 @@ fn transmit(
     entered_scene(&at, current).map_err(Refusal::Fail)?;
 
     let replace = replace_rule(world);
-    begin_transfer_replacing(world, player, dest, TransferReason::ClientTransmit, replace)
-        .map_err(Refusal::Transfer)?;
-
-    Ok(())
+    begin_transfer_or_queue(world, player, dest, TransferReason::ClientTransmit, replace)
+        .map_err(Refusal::Transfer)
 }
 
 /// The parent of a quest with a row, refused unless it is running.
