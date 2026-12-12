@@ -76,7 +76,7 @@ pub fn decide<'a>(
     maintenance: &Maintenance,
     ask: &Ask<'_>,
     now: Now,
-    pick: impl FnOnce(usize) -> usize,
+    pick: impl FnMut(usize) -> usize,
 ) -> Decision<'a> {
     let Some((region, config)) = Region::new(ask.region)
         .ok()

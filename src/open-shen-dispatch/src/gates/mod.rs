@@ -65,28 +65,43 @@ impl GateTable {
         self.regions.remove(region);
     }
 
-    /// Picks one of the least loaded open gates, leaving the tie to `pick`.
+    /// Takes the less loaded of two random open gates, the first on a tie.
     ///
-    /// `pick(n)` returns an index below n.
-    /// Tests pass a fixed one, the server a random one.
-    pub fn choose(&mut self, region: &Region, pick: impl FnOnce(usize) -> usize) -> Option<Chosen> {
+    /// Never the least loaded: every dispatch sharing node's list would herd onto it.
+    /// `pick(n)` returns an index below n; tests pass a fixed one, the server a random one.
+    pub fn choose(
+        &mut self,
+        region: &Region,
+        mut pick: impl FnMut(usize) -> usize,
+    ) -> Option<Chosen> {
         let gates = self.regions.get_mut(region)?;
-        let open = |entry: &GateEntry| {
-            entry.state == ServerState::Live && (entry.max == 0 || entry.online < entry.max)
-        };
-
-        let least = gates
-            .values()
-            .filter(|entry| open(entry))
-            .map(GateEntry::load)
-            .min()?;
-
-        let mut candidates: Vec<_> = gates
+        let mut open: Vec<_> = gates
             .iter_mut()
-            .filter(|(_, entry)| open(entry) && entry.load() == least)
+            .filter(|(_, entry)| {
+                entry.state == ServerState::Live && (entry.max == 0 || entry.online < entry.max)
+            })
             .collect();
-        let index = pick(candidates.len()).min(candidates.len() - 1);
-        let (&server, entry) = candidates.swap_remove(index);
+
+        let count = open.len();
+        let (&server, entry) = match count {
+            0 => return None,
+            1 => open.swap_remove(0),
+            _ => {
+                let first = pick(count).min(count - 1);
+                // Drawn from the other gates, so the two choices always differ.
+                let mut second = pick(count - 1).min(count - 2);
+                if second >= first {
+                    second += 1;
+                }
+
+                let less = if open[second].1.load() < open[first].1.load() {
+                    second
+                } else {
+                    first
+                };
+                open.swap_remove(less)
+            }
+        };
         entry.pending += 1;
 
         Some(Chosen { server, address: entry.address.clone() })
@@ -153,6 +168,8 @@ fn address(endpoint: &str) -> Result<GateAddress, &'static str> {
 #[cfg(test)]
 mod tests {
     use open_shen_transport::proto::{Endpoint, ServerStatus};
+    use rand::rngs::StdRng;
+    use rand::{RngExt, SeedableRng};
 
     use super::*;
 
@@ -286,14 +303,88 @@ mod tests {
         assert_eq!(chosen_server(&mut table), None);
     }
 
+    fn scripted(table: &mut GateTable, script: [usize; 2]) -> u32 {
+        let mut script = script.into_iter();
+        let chosen = table.choose(&dev(), |_| script.next().unwrap());
+        chosen.unwrap().server.get()
+    }
+
+    fn equal_gates(count: u32, online: u32) -> Vec<ServerInfo> {
+        (1..=count)
+            .map(|id| gate(id, &format!("10.0.0.{id}:22101"), online, 0))
+            .collect()
+    }
+
+    /// Spreads `rounds` picks per instance over `instances` tables sharing one stale list.
+    fn picks_per_gate(servers: &[ServerInfo], instances: u64, rounds: usize) -> BTreeMap<u32, u32> {
+        let mut dispatches: Vec<_> = (0..instances)
+            .map(|seed| (table(servers), StdRng::seed_from_u64(seed)))
+            .collect();
+        let mut picks = BTreeMap::new();
+        for _ in 0..rounds {
+            for (table, rng) in &mut dispatches {
+                let chosen = table.choose(&dev(), |n| rng.random_range(0..n)).unwrap();
+                *picks.entry(chosen.server.get()).or_default() += 1;
+            }
+        }
+
+        picks
+    }
+
     #[test]
-    fn choose_takes_the_least_loaded_live_gate() {
+    fn choose_takes_the_less_loaded_of_its_two_choices() {
         let mut table = table(&[
             gate(1, "10.0.0.1:22101", 5, 0),
             gate(2, "10.0.0.2:22101", 2, 0),
             gate(3, "10.0.0.3:22101", 9, 0),
         ]);
-        assert_eq!(chosen_server(&mut table), Some(2));
+        assert_eq!(scripted(&mut table, [0, 1]), 1);
+        assert_eq!(scripted(&mut table, [1, 1]), 2);
+        assert_eq!(scripted(&mut table, [2, 1]), 2);
+    }
+
+    #[test]
+    fn a_tie_between_the_two_choices_goes_to_the_first() {
+        let servers = equal_gates(3, 4);
+        assert_eq!(scripted(&mut table(&servers), [2, 0]), 3);
+        assert_eq!(scripted(&mut table(&servers), [0, 1]), 1);
+    }
+
+    #[test]
+    fn four_dispatches_spread_equal_gates_within_fifteen_percent() {
+        let picks = picks_per_gate(&equal_gates(4, 0), 4, 250);
+        let most = picks.values().max().unwrap();
+        let least = picks.values().min().unwrap();
+        assert_eq!(picks.len(), 4);
+        assert!((most - least) * 100 < 15 * 250, "{picks:?}");
+    }
+
+    #[test]
+    fn dispatches_sharing_a_stale_list_do_not_herd_onto_the_emptiest_gate() {
+        let mut servers = equal_gates(4, 50);
+        servers[0].load = 0;
+        let picks = picks_per_gate(&servers, 4, 50);
+        assert!(picks[&1] * 4 < 200 * 3, "{picks:?}");
+    }
+
+    #[test]
+    fn one_open_gate_is_returned_without_a_second_choice() {
+        let mut draining = gate(1, "10.0.0.1:22101", 0, 0);
+        draining.status = ServerStatus::DRAINING;
+        let mut table = table(&[draining, gate(2, "10.0.0.2:22101", 3, 0)]);
+        for _ in 0..3 {
+            let chosen = table.choose(&dev(), |n| {
+                assert!(n > 1, "pick({n})");
+                0
+            });
+            assert_eq!(chosen.unwrap().server.get(), 2);
+        }
+    }
+
+    #[test]
+    fn a_region_listed_with_no_gates_returns_none() {
+        let mut table = table(&[]);
+        assert_eq!(chosen_server(&mut table), None);
     }
 
     #[test]
