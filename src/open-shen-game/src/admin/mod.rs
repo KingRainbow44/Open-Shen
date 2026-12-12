@@ -9,20 +9,36 @@ pub mod exec;
 mod recheck;
 pub(crate) mod serve;
 
+/// Private-use marks around each `name:style`, so a brace a translation writes stays text.
+const MARK_OPEN: char = '\u{e000}';
+const MARK_CLOSE: char = '\u{e001}';
+
 /// Message `id` in `locale`, each `name:style` argument styled as `text!` styles it.
 ///
-/// Fluent only places `{name:style}` marks, so the values never reach the template parser.
+/// Fluent only places the marks, so the values never reach the template parser.
 pub(crate) fn styled(locale: Locale, id: &str, args: &[(&str, &dyn Display)]) -> Text {
     let marks: Vec<(&str, FluentValue)> = args
         .iter()
-        .map(|(spec, _)| (arg_name(spec), format!("{{{spec}}}").into()))
+        .map(|(spec, _)| {
+            (
+                arg_name(spec),
+                format!("{MARK_OPEN}{spec}{MARK_CLOSE}").into(),
+            )
+        })
         .collect();
     let values: Vec<(&str, &dyn Display)> = args
         .iter()
         .map(|(spec, value)| (arg_name(spec), *value))
         .collect();
 
-    Text::template(&locale.format(id, &marks), &values)
+    let template = locale
+        .format(id, &marks)
+        .replace('{', "{{")
+        .replace('}', "}}")
+        .replace(MARK_OPEN, "{")
+        .replace(MARK_CLOSE, "}");
+
+    Text::template(&template, &values)
 }
 
 fn arg_name(spec: &str) -> &str {
@@ -56,6 +72,13 @@ mod tests {
             scene
         );
         assert_eq!(line, wanted);
+    }
+
+    #[test]
+    fn a_brace_in_the_message_stays_text() {
+        let line = styled(Locale::EnUs, "admin-{missing}", &[("uid:player", &7)]);
+
+        assert_eq!(line.to_plain(), "admin-{missing}");
     }
 
     #[test]
