@@ -583,6 +583,7 @@ suite!(
         a_second_connect_keeps_the_stored_rows,
         parallel_uid_allocations_for_different_accounts_never_collide,
         two_stores_allocating_a_thousand_uids_at_once_never_hand_out_one_twice,
+        a_uid_taken_behind_the_sequence_is_skipped,
         concurrent_appends_stop_at_the_pending_limit,
         purging_a_player_raises_its_trim_mark_past_every_op,
         concurrent_creates_never_give_one_name_two_accounts,
@@ -602,7 +603,6 @@ suite!(
         migration_0012_rewrites_the_exact_grants_of_split_commands,
         migration_0015_marks_only_generated_social_names_unchosen,
         the_uid_sequence_migration_starts_above_the_stored_uids,
-        a_uid_taken_behind_the_sequence_is_skipped,
         the_command_grant_rewrite_runs_once_and_a_rerun_changes_nothing,
     ],
     server_sql: [
@@ -616,6 +616,9 @@ suite!(
         a_mongodb_database_without_a_stamp_rewrites_the_command_grants,
         a_mongodb_connect_waits_out_a_held_command_grant_lease_without_rewriting,
         a_mongodb_connect_takes_over_a_lapsed_command_grant_lease,
+        a_mongodb_database_without_a_uid_counter_allocates_above_the_stored_uids,
+        reserved_uids_below_the_first_never_seed_the_mongodb_uid_counter,
+        a_mongodb_uid_counter_ahead_of_the_stored_uids_is_never_lowered,
     ],
 );
 
@@ -2876,14 +2879,113 @@ async fn a_uid_taken_behind_the_sequence_is_skipped(db: &TestDb) {
         .unwrap();
     assert_eq!(first, FIRST_UID);
 
-    db.run("INSERT INTO player_uid (uid, account_id, created_at) VALUES (100000001, 99, 1)")
-        .await;
+    insert_taken_uid(db).await;
 
     let next = store
         .allocate_uid(AccountId(2), FIRST_UID, UnixMillis(1))
         .await
         .unwrap();
-    assert_eq!(next, Uid(100_000_002));
+    assert_eq!(next, Uid(FIRST_UID.0 + 2));
+}
+
+/// A `player_uid` row written behind the store's back, as an older dbgate would.
+async fn insert_taken_uid(db: &TestDb) {
+    match db.backend {
+        #[cfg(feature = "mongodb")]
+        Backend::MongoDb => insert_mongodb_uid(db, FIRST_UID.0 + 1, 99).await,
+        _ => {
+            db.run(
+                "INSERT INTO player_uid (uid, account_id, created_at) VALUES (100000001, 99, 1)",
+            )
+            .await;
+        }
+    }
+}
+
+#[cfg(feature = "mongodb")]
+async fn insert_mongodb_uid(db: &TestDb, uid: u32, account: u32) {
+    let row = doc! {
+        "_id": i64::from(uid),
+        "account_id": i64::from(account),
+        "banned_until": null,
+        "ban_reason": null,
+        "purge_after": null,
+        "created_at": 1_i64,
+    };
+    let rows = db.mongo().await.collection::<Document>("player_uid");
+    rows.insert_one(row).await.unwrap();
+}
+
+#[cfg(feature = "mongodb")]
+async fn mongodb_uid_counter(db: &TestDb) -> Option<i64> {
+    let counters = db.mongo().await.collection::<Document>("counter");
+    let found = counters
+        .find_one(doc! { "_id": "player_uid" })
+        .await
+        .unwrap();
+    found.map(|found| found.get_i64("seq").unwrap())
+}
+
+/// Players stored before the counter existed: the first allocation lands above them.
+#[cfg(feature = "mongodb")]
+async fn a_mongodb_database_without_a_uid_counter_allocates_above_the_stored_uids(db: &TestDb) {
+    let store = db.store().await;
+    insert_mongodb_uid(db, FIRST_UID.0 + 4, 1).await;
+    insert_mongodb_uid(db, FIRST_UID.0 + 9, 2).await;
+    assert_eq!(mongodb_uid_counter(db).await, None);
+
+    let uid = store
+        .allocate_uid(AccountId(3), FIRST_UID, UnixMillis(2))
+        .await
+        .unwrap();
+    assert_eq!(uid, Uid(FIRST_UID.0 + 10));
+    assert_eq!(
+        mongodb_uid_counter(db).await,
+        Some(i64::from(FIRST_UID.0 + 10))
+    );
+}
+
+#[cfg(feature = "mongodb")]
+async fn reserved_uids_below_the_first_never_seed_the_mongodb_uid_counter(db: &TestDb) {
+    let store = db.store().await;
+    insert_mongodb_uid(db, 5, 1).await;
+
+    let uid = store
+        .allocate_uid(AccountId(2), FIRST_UID, UnixMillis(2))
+        .await
+        .unwrap();
+    assert_eq!(uid, FIRST_UID);
+}
+
+/// A collision raises the counter to the highest stored uid, never down to it.
+#[cfg(feature = "mongodb")]
+async fn a_mongodb_uid_counter_ahead_of_the_stored_uids_is_never_lowered(db: &TestDb) {
+    let store = db.store().await;
+    insert_mongodb_uid(db, FIRST_UID.0 + 9, 1).await;
+    let ahead = doc! { "$set": { "seq": i64::from(FIRST_UID.0 + 50) } };
+    let counters = db.mongo().await.collection::<Document>("counter");
+    counters
+        .update_one(doc! { "_id": "player_uid" }, ahead)
+        .upsert(true)
+        .await
+        .unwrap();
+
+    let uid = store
+        .allocate_uid(AccountId(2), FIRST_UID, UnixMillis(2))
+        .await
+        .unwrap();
+    assert_eq!(uid, Uid(FIRST_UID.0 + 51));
+
+    insert_mongodb_uid(db, FIRST_UID.0 + 52, 99).await;
+    let uid = store
+        .allocate_uid(AccountId(3), FIRST_UID, UnixMillis(2))
+        .await
+        .unwrap();
+    assert_eq!(uid, Uid(FIRST_UID.0 + 53));
+    assert_eq!(
+        mongodb_uid_counter(db).await,
+        Some(i64::from(FIRST_UID.0 + 53))
+    );
 }
 
 const QUEST_MIGRATED: &str =
