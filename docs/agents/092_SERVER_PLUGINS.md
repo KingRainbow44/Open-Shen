@@ -1231,6 +1231,25 @@ Effort is in agent-days for one agent, rough, and includes the tests of that pha
 - [x] Plugin overlay rows and `data.overlay`.
 - [x] `plugin_instances` in thread mode; tests and in-game checks for phase 6.
 
+### Phase 8, part A: drop-in plugins (human, 2026-12-12)
+
+- [x] `open_shen_plugin_host::admit(doc: &mut ConfigDoc, kinds: &[ServiceKind])`, run once per
+  process before any role reads `[plugins]` or the console reads stdin: a lone role through
+  `open_shen_bootstrap::main_with` and its `Prepare` hook (never on `--health`), the all-in-one
+  before `configure`, with the kinds of the server sections it runs.
+- [x] Pending plugins: each manifest in `[plugins] dir` that parses, names one of `kinds` in
+  `services` and whose id `enabled` lacks, once per id, in id order. A missing dir is silent.
+- [x] With stdin and stdout terminals: per pending plugin the enable prompt, then the `requires`
+  list with one y/N for all of it, then one y/N per `optional` node, then the sandbox line. Only
+  `y` or `yes` is a yes; end of input is a no. A no writes nothing and asks again next start.
+- [x] A yes appends the id to `[plugins] enabled` and sets `[plugins.<id>] grants` in the file
+  the config came from with `toml_edit` (the default path when there was none), and the same in
+  the doc, so the roles load it as any enabled plugin.
+- [x] Without terminals: `Plugin '<id>' is present, but not enabled.` at info per pending plugin.
+- [x] Unit tests: pending, the prompt over an in-memory reader and writer, the write-back on
+  text, and `admit` over a temp config file (yes loads, no terminal logs and loads nothing). The
+  prompt in a real terminal is a manual check.
+
 ## 11. Open questions
 
 None open. The human answered every question of the first two drafts on 2026-12-11; their answers
@@ -1798,3 +1817,30 @@ are marked **(human)** in the sections they affect. The **(agent)** decisions ca
   unchanged. The fixture script needs `WIT_BINDGEN` pointed at a wit-bindgen 0.64.1 binary when
   none is on the build queue's `PATH`. The TypeScript, Python and C# fixtures again rebuild only
   with build noise (the C# ones in a 16-byte build id), so the committed ones stay.
+- [12-12-2026] (14:56:00) Phase 8 part A on `feat/plugin-host`: drop-in plugins, `admit` with
+  its enable and grant questions, the config write-back and the no-terminal line (PLT-359). Calls
+  the plan left open:
+  - Only plugins whose `services` name a role of the process are asked about or logged: a lone
+    role its own kind, the all-in-one the kinds of its server sections. dbgate and admin, which
+    load no plugins, never ask. The hook is `open_shen_bootstrap::main_with`'s `Prepare`, run after
+    logging starts and `log_config`, never on `--health`.
+  - The terminal test is std's `IsTerminal` on stdin and stdout, the console's own pair, without
+    its foreground check: a background job with a new plugin stops at the question until `fg`.
+  - The questions follow `[game.console] language` as a BCP 47 tag, else en-US; a text map
+    suffix such as `chs` reads as en-US. `[y/N]` is never translated, and only `y` or `yes`, in
+    any case, is a yes; the end of input is a no.
+  - The `requires` list and the `optional` questions come in node order, as `PermissionSet`
+    keeps them; a plugin without `requires` skips that question. A manifest can never name the
+    sandbox, so after the grant questions one line names filesystem, network and env with
+    `[plugins.<id>.sandbox]` and the config path. A plugin name is shown through `printable`.
+  - The write-back uses `fs::write`, not a temp file and a rename, which fails on a single
+    bind-mounted file. It replaces `grants` in an existing `[plugins.<id>]` table and keeps its
+    other keys; an inline `plugins = { ... }` table fails as not a table. A server that read no
+    file writes `open-shen.toml`; a config held in memory asks nothing and logs as without a
+    terminal. A failed write still enables the plugin for the run, and says so.
+  - A declined plugin leaves no trace, so it is asked again at the next start. While
+    `OPEN_SHEN__PLUGINS__ENABLED` is set it replaces the file's list, so a plugin enabled this way
+    is asked about again at each start. Two folders with one id are asked about once; the load
+    then refuses both as before. A missing plugins dir is silent; the no-terminal line is at
+    info.
+  The WIT is unchanged. PLT-359's terminal check is recorded, not run.
