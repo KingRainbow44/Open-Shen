@@ -383,11 +383,20 @@ player's address on. Two hops need it:
 - **Cloudflare.** Caddy believes `CF-Connecting-IP` only from the ranges in `CLOUDFLARE_RANGES`.
   Copy them from <https://www.cloudflare.com/ips-v4> and <https://www.cloudflare.com/ips-v6>,
   separated by spaces. Without them, every player shares the limit of a Cloudflare edge address.
-- **The website's server.** It calls the API for its players with one `X-Forwarded-For` entry,
-  the player's address. Caddy believes it only from `WEBSITE_IP`. The website must reach Caddy
-  directly, not through Cloudflare: give the website's server a hosts entry that maps the sdk
-  domain to the host's public IP, so that HTTPS still validates. Through Cloudflare, every player
-  would share the limit of the website's server.
+- **The website's server.** It calls the API for its players with exactly one
+  `X-Forwarded-For` value, the player's address, and never passes on a value the browser sent.
+  Caddy believes it only from `WEBSITE_IP`, and reads it from the right, so an entry in front of
+  the player's address is ignored. The website must reach Caddy directly, not through
+  Cloudflare: give the website's server a hosts entry that maps the sdk domain to the host's
+  public IP, so that HTTPS still validates.
+
+> [!WARNING]
+> Without that hosts entry, or with a wrong one, the website's calls go through Cloudflare, which
+> reports the website's server as the client. Every web sign-in then shares one address limit,
+> and a few failed sign-ins lock every player out of the website. Check it from the website's
+> server: `curl -s -o /dev/null -w '%{remote_ip}\n' https://<PUBLIC_DOMAIN>/server.json` must
+> print the host's public IP, and `curl -sI https://<PUBLIC_DOMAIN>/server.json` must show no
+> `cf-ray` header.
 
 Caddy hands the sdk only the resolved address, so the sdk keeps trusting just the
 `OPEN_SHEN_SUBNET` range with `trusted_proxy_count = 1`.
@@ -421,6 +430,9 @@ Caddy hands the sdk only the resolved address, so the sdk keeps trusting just th
    WEBSITE_IP=<the website server's outgoing address>
    ```
 
+   `FRONTEND_URL` is the website's origin, without a path or a quote character, because it also
+   fills `cors_origins`. A trailing `/` is dropped.
+
 4. In Cloudflare, proxy both sdk and dispatch domains and set the SSL mode to Full (strict).
 
 5. Apply it: `docker compose --env-file resources/compose/infra.env up -d`.
@@ -431,7 +443,7 @@ Caddy hands the sdk only the resolved address, so the sdk keeps trusting just th
 The client's "Register now" button then opens `<FRONTEND_URL>/register`, and its Google, X and
 Facebook buttons open `<FRONTEND_URL>/game-login` in the player's browser.
 [CONFIGURATION.md](CONFIGURATION.md#game-sign-in-through-the-website) describes what the
-website must do there.
+website must do there, including the `callback` check the website must make itself.
 
 > [!WARNING]
 > Cloudflare publishes changes to its ranges rarely, but it does change them. A range missing

@@ -362,6 +362,12 @@ ticket and passes it to the client:
 3. The client sends the ticket to `appLoginByThirdParty`, and the sdk signs it in as a password
    login would.
 
+> [!IMPORTANT]
+> The website must check `callback` itself before it sends a ticket there: it must be exactly
+> `http://127.0.0.1:<port>/callback/` with a port from 1 to 65535. The sdk checks it only on its
+> own redirect, and anyone can link a player straight to `<frontend_url>/game-login` with another
+> `callback`, which would hand that player's ticket to someone else.
+
 A ticket is valid for 120 seconds and works once. A used, expired or unknown ticket shows "This
 sign-in has expired or was already used. Please try again." in the client, and counts as a failed
 login from the player's address. While `require_email_verification` is on, the ticket route
