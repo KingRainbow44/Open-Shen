@@ -1,8 +1,8 @@
 # Server plugins
 
 A server plugin is a WebAssembly component that the server loads at startup and runs in a
-sandbox. A plugin listens to game events, reads the world it is called from, and registers its own
-GM commands. This page covers installing and configuring plugins as an operator.
+sandbox. A plugin listens to game events, reads and changes the world it is called from, keeps data
+per player, and registers its own GM commands. This page covers installing and configuring plugins as an operator.
 
 > [!NOTE]
 > In this version only the game server loads plugins. The `[plugins]` section is read by every
@@ -95,6 +95,12 @@ A plugin that refuses to load is logged with the reason, and the server starts w
 | `command.register` | Registering GM commands. |
 | `game.read` | Reading the calling world: players, entities, item counts, quest states. |
 | `game.write.system_message` | Sending a chat line to a player from the server contact. |
+| `game.write.<op>` | Running one admin op on a player, such as `game.write.grant_items` or `game.write.teleport`. The op names are those of the admin audit log. |
+| `admin.op` | Running an admin op on a player outside the calling world. Without it, a plugin reaches only the players in the world it is called from. |
+| `script.call.<name>` | Calling one existing `ScriptLib` function, its name in lower case, such as `script.call.killentitybyconfigid`. `script.call.*` allows all of them. |
+| `storage.player` | Keeping data on each player, saved with the player. |
+
+Every admin op a plugin runs is written to the admin audit log with the caller `plugin:<id>`.
 
 ## Checks
 
@@ -141,8 +147,17 @@ A plugin's command is checked against the permission node `plugin.<id>.<command>
 A command that takes a player target runs in the world of that player. A command without a target
 runs on the plugin's own service thread.
 
+A plugin may answer a command later, for example once an admin op on a player in another world
+has finished. Without an answer within 30 seconds, the command fails.
+
 A plugin command whose first word is already taken, by a stock command or by a plugin of higher
 priority, is left out and an error naming it is logged. The server starts without it.
+
+## Player data
+
+A plugin with `storage.player` keeps up to 64 KiB on each player, and all plugins together keep
+up to 256 KiB. The data is saved with the player under the save part `plugin/data`. The data of a
+plugin that is not loaded is kept as it is, so removing a plugin from `enabled` loses nothing.
 
 ## Example: the greeter
 
@@ -158,3 +173,19 @@ The greeter welcomes each player on login and answers `motd`. Its source is
 4. Start the server. The log names each plugin it loaded.
 5. Log in. "Welcome back." arrives in chat from the server contact. Send `motd` to the server
    contact; it answers "Today: double drops in every domain."
+
+## Example: the item gift
+
+The item gift grants 1000 Mora on every login, and its `gift` command sends the same gift to
+another player, who may be in another world. Its source is
+`src/open-shen-plugin-sdk/examples/item_gift/`, and a built copy is
+`src/open-shen-plugin-sdk/fixtures/item_gift.wasm`.
+
+```toml
+[plugins.item_gift]
+grants = "event.game.player.logged_in,command.register,game.write.grant_items,admin.op"
+```
+
+Its `plugin.toml` is written as for the greeter, with `id = "item_gift"` and the same four
+capabilities in `requires`. Log in to receive the gift. Send `gift @s <uid>` to the server contact to send it to the player
+with that uid; the reply arrives once the grant has finished.

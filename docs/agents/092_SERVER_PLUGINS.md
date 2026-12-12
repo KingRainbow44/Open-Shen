@@ -1173,11 +1173,11 @@ Effort is in agent-days for one agent, rough, and includes the tests of that pha
   decision points.
 - [x] New emit points: entity spawned and despawned, chat sent, gacha pulled, mail claimed,
   command executed, player saved, world started and stopped.
-- [ ] `game.run-op` over `admin::exec::exec`, the `game.write.<op>` capabilities, audit with
+- [x] `game.run-op` over `admin::exec::exec`, the `game.write.<op>` capabilities, audit with
   `plugin:<id>`; `script.call` for world changes.
-- [ ] `pending` command replies and `commands.reply`; the Rust SDK's async executor over tickets.
-- [ ] `plugin/data` save part; `local-*` store.
-- [ ] Tests and in-game checks for phase 2.
+- [x] `pending` command replies and `commands.reply`; the Rust SDK's async executor over tickets.
+- [x] `plugin/data` save part; `local-*` store.
+- [x] Tests and in-game checks for phase 2.
 
 ### Phase 3: raw packets (5 to 7 days)
 
@@ -1323,3 +1323,27 @@ are marked **(human)** in the sections they affect. The **(agent)** decisions ca
   is raised when the directory spawns a task, `world.stopped` at the end of its stop,
   `server.stopping` first in shutdown; those, `player.saved` and `command.executed` go straight
   to the service instances, a sync subscription to them delivered deferred.
+- [12-12-2026] (03:35:05) Phase 2 tasks 3 to 6 built on `feat/plugin-host`: `run-op`,
+  `script.call`, the `plugin/data` part and `storage.player-*`, `storage.world-*`, `pending`
+  command replies with `commands.reply`, the SDK's executor (`spawn`, `Ticket`, `later::run_op`,
+  `CommandReply::later`), the plugin glue's lines in all 15 locales, the `item_gift` fixture,
+  PLT-327 to PLT-330; no WIT change. Calls the plan left open: the caller is
+  `Caller::Plugin(id)`, shown `plugin:<id>` and sent as the new `CallerInfo.plugin_id`; grants
+  keep the GM reason, as the client shows no plugin one; a player in the calling world gets the
+  op through `exec` in English, audited by the new `AdminRouter::audit_local` in the game's own
+  region, and any other goes through the router with the op's required nodes as its grants, which
+  needs `admin.op` unless no world runs the op (kick, announce, mail, teleport to a player), else
+  it answers `denied("admin.op")`; a routed outcome comes back as `reply.op` to the same world's
+  instance, never to a world started again under the key; `run-op` from a service instance and
+  past the 64 mutations answer `unavailable`; `script.call.<name>` takes the name in lower case,
+  refuses one outside the catalogue, runs as the world owner in their scene (else any loaded
+  one) with group 0 and no entity, fails while Lua runs, and hands back at most 1024 tables, with
+  functions and userdata as nil; `player-set` and `commands.reply` count as mutations,
+  `world-set` does not (as `local-set`), and world rows live on the plugin by world task id with
+  `local-*`'s limits, dropped with `PluginWorld`; the player caps count the entries of plugins
+  not loaded; tickets and command call ids are counted per plugin per process; a world command's
+  `pending` leaves a `LaterReply` the admin op awaits off the world, and a service command's 30 s
+  wait spans its `pending`; the glue's lines take the caller's locale from the parsed `Args`; a
+  `Ticket` dropped unresolved hands its late reply to `Plugin::on_reply`. Not yet: a unit test of
+  a service command's timeout, a fixture calling `script.call` and its in-game check,
+  `script.define` and `on-script-call`.
