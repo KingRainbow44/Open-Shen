@@ -31,6 +31,8 @@ configs:
                     expected_underscore_headers x-rpc-device_id
                     # Only these peers' client address headers are believed; empty trusts none.
                     trusted_proxies static {$$CLOUDFLARE_RANGES} {$$WEBSITE_IP}
+                    # Right to left, so an entry a player put ahead of the website's is ignored.
+                    trusted_proxies_strict
                     client_ip_headers CF-Connecting-IP X-Forwarded-For
                 }
             }
