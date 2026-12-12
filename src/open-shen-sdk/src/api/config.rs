@@ -44,7 +44,7 @@ impl Default for FrontendConfig {
     }
 }
 
-/// Normalises `frontend_url` and checks the rest; an error names the key.
+/// Normalises `frontend_url` and the origins, checks the rest; an error names the key.
 pub(crate) fn validate(config: &mut FrontendConfig) -> Result<(), (&'static str, String)> {
     if let Some(url) = config.frontend_url.take().filter(|url| !url.is_empty()) {
         let normal = frontend_url(&url).ok_or_else(|| {
@@ -54,7 +54,10 @@ pub(crate) fn validate(config: &mut FrontendConfig) -> Result<(), (&'static str,
         config.frontend_url = Some(normal);
     }
 
-    for origin in &config.cors_origins {
+    for origin in &mut config.cors_origins {
+        if origin.ends_with('/') {
+            origin.pop();
+        }
         if http_origin(origin).as_deref() != Some(origin.as_str()) {
             let detail = format!("`{origin}` is not a bare origin like https://example.com");
             return Err(("frontend.cors_origins", detail));
@@ -157,6 +160,16 @@ mod tests {
         config.frontend_url = Some("https://example.com/".into());
         validate(&mut config).unwrap();
         assert_eq!(config.frontend_url.as_deref(), Some("https://example.com"));
+    }
+
+    #[test]
+    fn a_cors_origin_loses_its_trailing_slash() {
+        let mut config = FrontendConfig {
+            cors_origins: vec!["https://example.com/".into()],
+            ..FrontendConfig::default()
+        };
+        validate(&mut config).unwrap();
+        assert_eq!(config.cors_origins, ["https://example.com"]);
     }
 
     #[test]

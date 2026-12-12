@@ -325,7 +325,7 @@ email_change_ttl_secs = 3600                     # the default: 1 hour
   [Game sign-in through the website](#game-sign-in-through-the-website)). It must be an http(s)
   URL without a query or fragment; a trailing `/` is dropped.
 - **`cors_origins`.** Each entry is a bare origin such as `https://account.example.com`, with no
-  path.
+  path. A trailing `/` is dropped.
 - **`key_file`.** One `<name> <key>` pair per line, for the website's own server to call the
   privileged endpoints. Keys are 32 to 256 bytes without spaces. Keys can also be created and
   revoked through the admin API and CLI without a restart.
