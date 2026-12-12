@@ -69,13 +69,19 @@ fn transmit(
         return Err(Refusal::Fail("the point is in another world"));
     };
 
-    let current = world
-        .get::<ScenePresence>(player)
-        .map(|presence| presence.scene_id);
-    entered_scene(&at, current).map_err(Refusal::Fail)?;
+    // Checked again when a held move runs: the quest or the scene may have changed by then.
+    let still_wanted = move |world: &World, player| {
+        running_parent(Some(main), parent_state(world, player, main))?;
+        let current = world
+            .get::<ScenePresence>(player)
+            .map(|presence| presence.scene_id);
+        entered_scene(&at, current)
+    };
+    still_wanted(world, player).map_err(Refusal::Fail)?;
 
     let replace = replace_rule(world);
-    begin_transfer_or_queue(world, player, dest, TransferReason::ClientTransmit, replace)
+    let reason = TransferReason::ClientTransmit;
+    begin_transfer_or_queue(world, player, dest, reason, replace, still_wanted)
         .map_err(Refusal::Transfer)
 }
 
