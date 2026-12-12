@@ -1169,9 +1169,9 @@ Effort is in agent-days for one agent, rough, and includes the tests of that pha
 
 ### Phase 2: checks, mutations and storage (6 to 8 days)
 
-- [ ] `open-shen-ecs`: `Checks`, `Check`, `Verdict`; the four game checks of 3.5.3 wired at their
+- [x] `open-shen-ecs`: `Checks`, `Check`, `Verdict`; the four game checks of 3.5.3 wired at their
   decision points.
-- [ ] New emit points: entity spawned and despawned, chat sent, gacha pulled, mail claimed,
+- [x] New emit points: entity spawned and despawned, chat sent, gacha pulled, mail claimed,
   command executed, player saved, world started and stopped.
 - [ ] `game.run-op` over `admin::exec::exec`, the `game.write.<op>` capabilities, audit with
   `plugin:<id>`; `script.call` for world changes.
@@ -1306,3 +1306,20 @@ are marked **(human)** in the sections they affect. The **(agent)** decisions ca
   earlier plugin holds is left out with an error; a faulted world instance loses its timers;
   `instances = "thread"` warns and runs world instances until phase 6. Not yet: the `plugin_cost`
   co-op mix and packet hook cases (the bench times a login through `settle`).
+- [12-12-2026] (02:58:00) Phase 2 tasks 1 and 2 built on `feat/plugin-host`: ecs `checks`
+  (`Checks` with an allow-all default, `ask`), the game's `plugin/check.rs`, the four game checks,
+  the new emit points and the `chat_filter` fixture; no WIT change. Calls the plan left open:
+  `command.run` runs outside any world, so it is a new `Hooks::admit` in command-dispatch around
+  each run's call (a fan-out asks per player), asked of the service instances with a 1 s wait
+  (late allows), and a refused line writes no local audit row; `scene.enter` is asked only for a
+  transfer within the world, after the `may_enter` hooks (a cross-world one is not asked yet);
+  `chat.send` and `chat.sent` cover text lines only, not icons and not lines to the server
+  contact, and a rewritten line is trimmed and checked again; `gacha.pull` is asked after the
+  price, bag and limit checks, so a wish the player can't afford asks no plugin; a replacement
+  on any check but `chat.send` is ignored; a denied world check also tells the player why from
+  the server contact (feature `feature-social`), through the new `plugin-refused` message;
+  `mail.claimed` is raised in feature-mail's claim reply, on a non-empty claim; `gacha.pulled`
+  lists each pull as count 1, pity read from the shared record after the wish; `world.started`
+  is raised when the directory spawns a task, `world.stopped` at the end of its stop,
+  `server.stopping` first in shutdown; those, `player.saved` and `command.executed` go straight
+  to the service instances, a sync subscription to them delivered deferred.
