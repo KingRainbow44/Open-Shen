@@ -63,25 +63,31 @@ NATS 2.15 refuses `permissions` on users of a `leafnodes { authorization }` bloc
 permissions", tested), so the limits are account boundaries instead (human, 2026-12-12: broker
 user and password rather than a second NATS):
 
-- `infra`: sdk, dispatch and every server on infra's NATS. `jetstream: enabled`. Exports the sdk
-  and dispatch calls a region makes as services (from `catalogue::sdk` and `plugin.rs`):
-  `global.sdk.` + `token.verify`, `account.get`, `account.create`, `account.set_permissions`,
-  `account.replace_permissions`, `account.ban`, `account.unban`, `account.delete`,
-  `account.reactivate`, `authkey.issue`, `setting.list`, `setting.put`, `audit.append`,
-  `audit.list`, `api_key.*`; `global.*.plugin.msg`, `global.*.plugin.cast`,
-  `global.*.*.plugin.msg`, `global.*.*.plugin.admin`. Exports `global.sdk.account.changed` and
-  `global.sdk.setting.changed` as streams. Imports from each region `<region>.>` as a service and
+- `infra`: sdk, dispatch and every server on infra's NATS. `jetstream: enabled`. Exports as
+  services the sdk calls in `catalogue::sdk::REGION_RPCS` (`token.verify`, `account.get`,
+  `authkey.issue`, `setting.list`, `setting.put`, `audit.append`, `audit.list`) under
+  `global.sdk.`, and `global.<sdk|dispatch>.plugin.msg`, `.plugin.cast` and `.*.plugin.msg`.
+  Exports `sdk::REGION_TOPICS` (`global.sdk.account.changed`, `global.sdk.setting.changed`) as
+  streams. Imports from each region `<region>.>` as a service and
   a stream, and `$JS.<region>.API.>` as a service.
 - `region_<region>`: the leaf user only. Exports `<region>.>` (service and stream) and
   `$JS.<region>.API.>` to `infra` alone; imports every export of `infra` above. Left out: the
-  `plugin.kv` fanout, `authkey.verify` and `plugin.kv.call`, which only infra uses. No JetStream
+  admin-grade sdk calls (account create, permissions, bans, deletes, API keys), sdk's and
+  dispatch's `plugin.admin`, the `plugin.kv` fanout, `authkey.verify` and `plugin.kv.call`. No JetStream
   at the hub: the region's JetStream is its leaf's, and an enabled account would let the region
   fill infra's disk.
 
 Replies ride the service imports' own reply mapping, so no `_INBOX` import is needed. A region
-therefore cannot send to or read another region, forge a fanout or answer sdk's calls. It can
-still make every sdk call in the list, account bans and `setting.put` included, since sdk
-believes the caller each message names. The admin CLI's `--region` to another region reaches
+therefore cannot send to or read another region, forge a fanout or answer sdk's calls.
+
+sdk checks too, so a hand-edited import list cannot open the rest: NATS stamps a request that
+crosses into `infra` through a service import with `Nats-Request-Info` (`acc`), replacing any
+copy the leaf sent (2.15 `processServiceImport`). sdk refuses a request carrying one unless the
+account is `region_<name>`, the envelope's scope is that region and the rpc is in
+`REGION_RPCS`; its `setting.put` writes only `clock/<name>` and `maintenance/<name>`. Requests
+within one account carry no header, so the single-NATS layout and the all-in-one are unchanged.
+A leaf region's admin and in-game permission commands lose the admin-grade calls; DEPLOYING
+points them at a region on infra's host. The admin CLI's `--region` to another region reaches
 nothing from a leaf region; DEPLOYING says to use the target's own admin or one on infra's host,
 whose `infra` account imports every leaf region.
 
@@ -99,6 +105,7 @@ Enabled for the scale-out plan (095, 3.0 and 3.11); no server uses it yet, and t
 
 - Infra's `nats` (also the default single-NATS layout): `jetstream { domain: hub, store_dir:
   /data }` in volume `nats-js`. Each region's `leaf`: domain `<REGION>` in volume `leaf-js`.
+  Both capped by `NATS_JS_MAX_FILE` (`10G`) and `NATS_JS_MAX_MEMORY` (`512M`).
   Health checks use `/healthz?js-enabled-only=true`.
 - Region buckets (node, multi, leases) live in the region's domain on its leaf; global buckets
   (`global_limits` and later ones) in `hub`, used by sdk and dispatch. A region never opens a
@@ -127,7 +134,10 @@ On reconnect the leaf sends its interest again; sdk and dispatch register with n
 
 - Unit: `nats_max_payload_matches_the_broker_payload_limit` also reads the `leaf` config; transport
   `config` tests for `user` and `password` (parsed together, refused alone or next to another
-  login, never printed).
+  login with the error text, never printed); `request_account` header parsing; sdk's
+  `account_refusal` and `may_put` for region accounts;
+  `every_leaf_region_imports_exactly_what_the_catalogue_says_it_needs` runs the accounts script
+  and compares each region's imports with `REGION_RPCS`, `REGION_TOPICS` and `PluginTarget`.
 - CI: `docker compose config -q` on each base file with its leaf override.
 - In-game: PLT-362 (real client through a leaf region).
 
@@ -162,3 +172,14 @@ On reconnect the leaf sends its interest again; sdk and dispatch register with n
   `/jsz` showed domains `hub` and `lfa`; infra reached `--js-domain lfa` and made a KV bucket
   there, `lfa` reached neither `hub` nor `lfb`. The plain `infra-deploy.yml` NATS took the
   `open_shen` login with domain `hub`. The server login path was not run.
+- [12-12-2026] (21:45:00) Re-review fixes: region accounts import only `REGION_RPCS`,
+  `REGION_TOPICS` and the plugin messages; sdk refuses other-account requests outside them;
+  `NATS_LEAF_PASSWORD` as a Compose secret; the leaf override sets every server's broker URL;
+  JetStream caps. NATS-only run (`-p osfix-infra`, `osfix-lfa`, leaf port 172.17.0.1:17422):
+  the leaf linked; a request from the leaf to `account.get` and to `audit.append` with a forged
+  `Nats-Request-Info: {"acc":"infra"}` reached infra stamped `{"acc":"region_lfa"}`;
+  `account.ban`, `account.set_permissions`, `account.create`, `api_key.create` and
+  `global.sdk.1.plugin.admin` got no responders; `lfb.game.x` and a forged `account.changed`
+  from `lfa` did not reach infra; `leaf_lfb` with a wrong password got "Authorization
+  Violation". The password was in neither `docker compose config` nor the leaf's environment.
+  sdk itself was not run; its refusal is covered by unit tests.

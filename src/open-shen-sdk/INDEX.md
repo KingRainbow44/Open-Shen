@@ -70,7 +70,9 @@ and the registration page.
   verifies and the rest each at most `max_requests_in_flight` (32) at once; a caller kind
   outside the rpc's list is refused with `BadRequest`, as is a game's `setting.put` of any key
   but its own region's
-  `clock/<region>`; multi lists settings for that clock too), the `G.sdk.account.changed` and `G.sdk.setting.changed` publishes (drained
+  `clock/<region>`; multi lists settings for that clock too; a request from another NATS account
+  only from `region_<name>` naming that region, for `sdk::REGION_RPCS`, its `setting.put` held to
+  the region's clock and maintenance keys), the `G.sdk.account.changed` and `G.sdk.setting.changed` publishes (drained
   for up to 5 s at shutdown), `G.sdk.plugin.kv.call` (the global plugin key-value rows, for sdk
   and dispatch plugin hosts) and its `G.sdk.plugin.kv` fan-out, `ListenerEnded`, `retcode` and
   `AccountInfo`.

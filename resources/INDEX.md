@@ -21,19 +21,19 @@ compose files.
   config mounted, SQLite in `data`, `auto_create` off, loopback admin with `ADMIN_TOKEN`.
 - `compose/infra-deploy.yml`: The global stack, project `open-shen`, on the pinned `open-shen`
   network: NATS (user `open_shen` in account `infra`, 10 MiB payload, JetStream domain `hub`
-  in `nats-js`), accounts Postgres, sdk, dispatch, Caddy on 80 and 443 (`PUBLIC_DOMAIN` and
+  in `nats-js`, capped by `NATS_JS_MAX_FILE` and `NATS_JS_MAX_MEMORY`), accounts Postgres, sdk, dispatch, Caddy on 80 and 443 (`PUBLIC_DOMAIN` and
   `DISPATCH_DOMAIN`, the client address from `CLOUDFLARE_RANGES` and `WEBSITE_IP` peers handed on
   as the only `X-Forwarded-For`).
 - `compose/infra-leaf.yml`: Infra override: NATS starts through a script that writes one account
-  and user `leaf_<region>` per `NATS_LEAF_USERS` pair, importing only that region's sdk and
-  dispatch calls, then opens a TLS leaf node listener on `NATS_LEAF_BIND:NATS_LEAF_PORT`
+  and user `leaf_<region>` per `NATS_LEAF_USERS` pair, importing only `sdk::REGION_RPCS`,
+  `sdk::REGION_TOPICS` and the sdk and dispatch plugin messages, then opens a TLS leaf node listener on `NATS_LEAF_BIND:NATS_LEAF_PORT`
   (`cert.pem` and `key.pem` from `NATS_LEAF_TLS`).
 - `compose/region-deploy.yml`: One region, project `open-shen-<REGION>`: its Postgres `db`, node,
   dbgate, `game-1`, `gate-1` on `GATE_1_PORT`, multi, admin on `ADMIN_PORT`, the `tools` `cli`.
 - `compose/region-leaf.yml`: Region override: a `leaf` NATS on the region network only, JetStream
-  domain `REGION` in `leaf-js`, linked over TLS to `NATS_HUB` as `leaf_<REGION>` with
-  `NATS_LEAF_PASSWORD` and checked against `NATS_HUB_CA`; servers use it with
-  `NATS_URL=nats://leaf:4222`, `node` waits for it.
+  domain `REGION` in `leaf-js` (same caps as infra's), linked over TLS to `NATS_HUB` as
+  `leaf_<REGION>` with `NATS_LEAF_PASSWORD` (a Compose secret) and checked against
+  `NATS_HUB_CA`; every server's broker URL is set to `nats://leaf:4222`, `node` waits for it.
 - `compose/website-deploy.yml`: Infra override for an account website: registration open,
   Turnstile, `[sdk.frontend]` with `FRONTEND_URL` and the `FRONTEND_KEY_FILE` key file.
 - `docker-bake.hcl`: Builds every `Dockerfile` target in one bake as

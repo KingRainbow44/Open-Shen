@@ -125,6 +125,8 @@ The file fixes the rest:
 | `CLOUDFLARE_RANGES` | empty | Cloudflare's address ranges, separated by spaces, when Cloudflare proxies the domains |
 | `WEBSITE_IP` | empty | The outgoing address of an account website's server that calls the API for its players |
 | `OPEN_SHEN_SUBNET` | `172.30.0.0/16` | The `open-shen` network's subnet |
+| `NATS_JS_MAX_FILE` | `10G` | The JetStream disk limit of infra's NATS |
+| `NATS_JS_MAX_MEMORY` | `512M` | The JetStream memory limit of infra's NATS |
 | `RUST_LOG` | `info` | Log detail |
 
 Overrides add more: `OPEN_SHEN_KEYS` ([Private keys](#private-keys)),
@@ -156,7 +158,7 @@ never shows up in the client's region list.
 | `OPEN_SHEN_REGISTRY` | `ghcr.io/kingrainbow44` | The registry and owner the images are pulled from |
 | `REGION` | required | The region's name, also in infra's `REGIONS` and `DISPATCH_REGIONS` |
 | `NATS_TOKEN` | required | Infra's `NATS_TOKEN`; with `region-leaf.yml`, the leaf's own password instead |
-| `NATS_URL` | `nats://nats:4222` | Infra's NATS on the same host; `nats://leaf:4222` with `region-leaf.yml` |
+| `NATS_URL` | `nats://nats:4222` | Infra's NATS on the same host; not read with `region-leaf.yml` |
 | `REGION_DB_PASSWORD` | required | The region's own Postgres password. Hex only |
 | `OPEN_SHEN_PACK` | required | Absolute path to the pack folder holding `pack.toml` |
 | `PUBLIC_IP` | required | The IP players reach this host on, which `gate-1` advertises |
@@ -649,8 +651,14 @@ Each region logs in as its own user, `leaf_<region>`, with its own password, int
 of its own. sdk and dispatch sit in a separate account, `infra`. A region's account sees its own
 region's messages, the sdk and dispatch calls a region makes and the account and setting change
 notices, and nothing else. A host that is taken over can therefore not read or send another
-region's traffic, but it can still make every sdk call a region makes, such as account bans and
-setting changes.
+region's traffic.
+
+A region's account reaches only the sdk calls a region needs: token checks, account and setting
+reads, the audit log, gacha history links, and its own region's clock and maintenance settings.
+sdk also refuses anything else from a region's account, and any call that names another region.
+A leaf region's admin and in-game commands therefore cannot create, ban, unban, delete or
+reactivate accounts, change permissions, manage API keys, write other settings or manage sdk's
+plugins. Run those from the admin of a region on infra's host.
 
 Only the two NATS servers speak across the hosts, so the certificate may come from your own CA.
 
@@ -663,7 +671,12 @@ Only the two NATS servers speak across the hosts, so the certificate may come fr
 | `NATS_LEAF_PASSWORD` | region, required | The region's password from `NATS_LEAF_USERS` |
 | `NATS_HUB` | region, required | Infra's listener as `HOST:PORT`, the host named in `cert.pem` |
 | `NATS_HUB_CA` | region, required | The CA file that signed `cert.pem` |
-| `NATS_URL` | region | Set to `nats://leaf:4222` |
+| `NATS_JS_MAX_FILE` | region, `10G` | The JetStream disk limit of the `leaf` |
+| `NATS_JS_MAX_MEMORY` | region, `512M` | The JetStream memory limit of the `leaf` |
+
+`region-leaf.yml` points every server of the region at `nats://leaf:4222` itself, so `NATS_URL`
+is not read. `NATS_LEAF_PASSWORD` reaches the leaf as a Compose secret, so
+`docker compose config` does not print it.
 
 Each password is lowercase hex of 32 characters or more, from `openssl rand -hex 32`. Infra's NATS
 does not start if a pair is malformed, and its log names the pair. The region's `NATS_TOKEN` is
@@ -697,7 +710,6 @@ hosts. Set it to a private or VPN address of infra's host when the regions reach
 
    ```dotenv
    COMPOSE_FILE=resources/compose/region-deploy.yml:resources/compose/region-leaf.yml
-   NATS_URL=nats://leaf:4222
    NATS_TOKEN=<new openssl rand -hex 32>
    NATS_LEAF_PASSWORD=<the eu password from NATS_LEAF_USERS>
    NATS_HUB=infra.example.net:7422
@@ -723,7 +735,8 @@ region off.
 The admin CLI's `--region` sends a call through NATS to another region. A region on its own leaf
 can send only to itself, so its admin answers for its own region alone. For a call to another
 region, use that region's own admin, or the admin of a region on infra's host, which reaches every
-region through infra's NATS.
+region through infra's NATS. The account commands that a leaf region's admin cannot run also go
+through a region on infra's host.
 
 ### When the link is down
 
@@ -827,8 +840,9 @@ still needs the region's NATS over TLS, and its own server id in the region.
 ## Server-to-server security
 
 - **NATS.** The split stacks connect every server through NATS, as user `open_shen` with
-  `NATS_TOKEN` as the password. NATS traffic inside one host's Docker network is not encrypted. This is acceptable on
-  one host, and it is the reason a region on another host needs NATS with TLS.
+  `NATS_TOKEN` as the password. NATS traffic inside one host's Docker network is not encrypted.
+  This is acceptable on one host, and it is the reason a region on another host needs NATS with
+  TLS.
 - **The game tunnel.** The tunnel between a gate and a game server always runs TLS when it crosses
   TCP, with no certificate files to manage.
 - **The admin server.** Each region's admin server speaks gRPC over TLS and is published on the
@@ -854,7 +868,9 @@ Keep every host's clock synchronized with NTP or chrony.
 
 ## Updating
 
-Servers of different builds work together, so you can update one region at a time.
+Servers of different builds work together, so you can update one region at a time. The release
+that moves NATS to the `open_shen` user is the exception:
+[Moving to the NATS user login](#moving-to-the-nats-user-login) covers it.
 
 1. Read the new release's notes. If its compose files changed, unpack its source archive and copy
    your `resources/compose/*.env` and `*.local.yml` files into the new `resources/compose/`. Run
@@ -884,6 +900,19 @@ Releases before the per-server images ran every service from one image named by
 
 Only releases published with per-server images work with the new compose files. A tag from before
 that change has no `open-shen/<server>` images, so `docker compose pull` fails on it.
+
+### Moving to the NATS user login
+
+Earlier releases logged in to NATS with `NATS_TOKEN` as a token. This release logs in as user
+`open_shen`, with `NATS_TOKEN` as the password. Old images refuse the new `user` setting, and old
+NATS configs accept only the token, so old and new stacks cannot run together. Update everything
+at once:
+
+1. Stop every region, then infra, as [Stopping and start order](#stopping-and-start-order)
+   describes.
+2. In every stack, update the compose files and `OPEN_SHEN_TAG` as steps 1 and 2 of
+   [Updating](#updating) describe, then run `docker compose --env-file <env> pull`.
+3. Start infra first, so its NATS is up, then every region.
 
 ### Publishing the images
 
