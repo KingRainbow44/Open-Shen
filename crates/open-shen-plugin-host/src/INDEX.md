@@ -30,11 +30,11 @@ the game's glue asks a `LoadedPlugin` for world and thread instances.
 - `host.rs`: `PluginHost` (discovery in `[plugins] dir`, the api, sha256 and capability checks,
   priority order, the audit log lines, `reloads` and `reloaded` counting reloads), `LoadError`
   and `Reloader`, what a reload loads with again.
-- `instance.rs`: `PluginInstance` (`on_event`, `on_check`, `on_packet`, `on_message`,
-  `on_request`, `deliver`, `on_timer`, `on_command`, `on_reply`, `on_http`; lazy creation, the call deadline, fault, drop and recreate;
-  `is_stale`, `renew` and `adopt`, the move to a reloaded build through `on-snapshot`, `on-unload`
-  and `on-restore`), `CallError`,
-  `FaultKind`, the memory caps per instance kind and the `Limits` limiter.
+- `instance.rs`: `PluginInstance` (`on_event`, `on_check`, `on_packet`, `on_message`, `on_request`,
+  `deliver`, `on_timer`, `on_command`, `on_reply`, `on_http`; lazy creation, the call deadline,
+  fault, drop and recreate; `is_stale`, `renew` and `adopt`, the move to a reloaded build through
+  `on-snapshot`, `on-unload` and `on-restore`), `CallError`, `FaultKind`, the memory caps per
+  instance kind and the `Limits` limiter.
 - `kv.rs`: The `storage.kv-*` imports: `storage.kv`, the 128-byte key and 64 KiB value bounds,
   the stamped plugin id, calls to dbgate (sdk on the global roles) answered through `on-reply`;
   `kv-watch` (service instance, 16 prefixes) copying its rows into the local store and following
@@ -68,8 +68,8 @@ the game's glue asks a `LoadedPlugin` for world and thread instances.
   `http.respond`, fault window and count, `PluginState` (running, disabled by an operator,
   faulted), service queue and message rate bucket.
 - `registrations.rs`: `Registrations` from the service `init` (events, checks, commands,
-  `PacketHook`s and HTTP route prefixes, `serves`), and the capability node of every event and check kind (`event_node`,
-  `check_node`).
+  `PacketHook`s and HTTP route prefixes, `serves`), and the capability node of every event and check
+  kind (`event_node`, `check_node`).
 - `role.rs`: `PluginHost::start` for the roles without worlds (sdk, dispatch, node, multi),
   `raise` and `listens`, `answers`, and `ask_blocking`/`ask`, each answering service instance in
   priority order with 1 s each, the first deny stopping and a replacement passed on.
