@@ -31,7 +31,7 @@ const WORLD_DEADLINE: Duration = Duration::from_millis(2);
 const WORKER_DEADLINE: Duration = Duration::from_millis(1);
 const WORLD_MEMORY_MIB: u32 = 16;
 const SERVICE_MEMORY_MIB: u32 = 64;
-/// Instantiating and `init` run once per instance, so every kind gets the service budget.
+/// Instantiating and `init` run once per instance, so they get at least the service budget.
 const START_DEADLINE: Duration = SERVICE_DEADLINE;
 
 /// Why a call into a plugin gave no answer.
@@ -92,10 +92,10 @@ struct Live {
 impl PluginInstance {
     pub(crate) fn new(plugin: Arc<LoadedPlugin>, kind: InstanceKind, clock: Clock) -> Self {
         Self {
+            deadline: call_deadline(kind, plugin.config().deadline_ms),
             plugin,
             kind,
             clock,
-            deadline: default_deadline(kind),
             live: None,
         }
     }
@@ -193,18 +193,19 @@ impl PluginInstance {
     pub(crate) fn start(&mut self) -> Result<(), Fault> {
         let state = InstanceState::new(self.plugin.clone(), self.kind, self.clock.clone())
             .map_err(|error| Fault { kind: FaultKind::Create, detail: error.to_string() })?;
+        let start_deadline = START_DEADLINE.max(self.deadline);
         let mut store = Store::new(engine(), state);
         store.limiter(|state| &mut state.limits);
-        store.data_mut().call_ends = Instant::now() + START_DEADLINE;
-        store.set_epoch_deadline(deadline_ticks(START_DEADLINE));
+        store.data_mut().call_ends = Instant::now() + start_deadline;
+        store.set_epoch_deadline(deadline_ticks(start_deadline));
 
         let bindings = match self.plugin.pre().instantiate(&mut store) {
             Ok(bindings) => bindings,
             Err(error) => return Err(Fault::from_trap(&error, &store.data().limits)),
         };
 
-        store.data_mut().call_ends = Instant::now() + START_DEADLINE;
-        store.set_epoch_deadline(deadline_ticks(START_DEADLINE));
+        store.data_mut().call_ends = Instant::now() + start_deadline;
+        store.set_epoch_deadline(deadline_ticks(start_deadline));
         store.data_mut().in_init = true;
         let init = bindings.call_init(&mut store, &self.plugin.config().config);
         store.data_mut().in_init = false;
@@ -282,8 +283,12 @@ impl Drop for Live {
     }
 }
 
-/// A world call holds up its whole world, a service call only its own plugin.
-fn default_deadline(kind: InstanceKind) -> Duration {
+/// The operator's `deadline_ms` wins over the default for the kind.
+fn call_deadline(kind: InstanceKind, deadline_ms: Option<u32>) -> Duration {
+    if let Some(deadline_ms) = deadline_ms {
+        return Duration::from_millis(deadline_ms.into());
+    }
+
     match kind {
         InstanceKind::Service => SERVICE_DEADLINE,
         InstanceKind::World(_) | InstanceKind::Thread(_) => WORLD_DEADLINE,
@@ -413,16 +418,11 @@ mod tests {
         })
     }
 
-    /// A debug build on a busy machine can spend the 2 ms world budget before the trap.
-    fn patient_world(loaded: &Loaded) -> PluginInstance {
-        let mut world = loaded.world(1);
-        world.set_deadline(SERVICE_DEADLINE);
-        world
-    }
-
     #[test]
     fn a_call_that_loops_hits_its_deadline() {
-        let loaded = Loaded::new("deadline", "spin", &[LOGIN]);
+        let loaded = Loaded::with("deadline", "spin", &[LOGIN], |operator| {
+            operator.deadline_ms = None;
+        });
         let mut world = loaded.world(1);
         assert_eq!(
             world.on_event(&login()),
@@ -436,7 +436,7 @@ mod tests {
         let loaded = Loaded::with("memory", "memory_hog", &[LOGIN], |operator| {
             operator.memory_mib = Some(4);
         });
-        let mut world = patient_world(&loaded);
+        let mut world = loaded.world(1);
         assert_eq!(
             world.on_event(&login()),
             Err(CallError::Fault(FaultKind::Memory))
@@ -446,7 +446,7 @@ mod tests {
     #[test]
     fn a_panic_faults_and_the_next_call_gets_a_fresh_instance() {
         let loaded = Loaded::new("recreate", "panicker", &[LOGIN]);
-        let mut world = patient_world(&loaded);
+        let mut world = loaded.world(1);
         assert_eq!(
             world.on_event(&login()),
             Err(CallError::Fault(FaultKind::Trap))
@@ -460,7 +460,7 @@ mod tests {
     /// A world call runs on a tokio worker, where blocking on tokio panics.
     fn on_a_tokio_worker(fixture: &str) -> Result<(), CallError> {
         let loaded = Loaded::new(fixture, fixture, &[LOGIN]);
-        let mut world = patient_world(&loaded);
+        let mut world = loaded.world(1);
         let runtime = tokio::runtime::Runtime::new().unwrap();
 
         let call = runtime.spawn(async move { world.on_event(&login()) });
@@ -497,7 +497,7 @@ mod tests {
     #[test]
     fn a_world_call_that_sleeps_faults_at_once() {
         let loaded = Loaded::new("world-sleep", "sleeper", &[LOGIN]);
-        let mut world = patient_world(&loaded);
+        let mut world = loaded.world(1);
         let started = Instant::now();
 
         assert_eq!(
@@ -509,7 +509,9 @@ mod tests {
 
     #[test]
     fn a_service_call_that_sleeps_is_cut_at_its_deadline() {
-        let loaded = Loaded::new("service-sleep", "sleeper", &[LOGIN]);
+        let loaded = Loaded::with("service-sleep", "sleeper", &[LOGIN], |operator| {
+            operator.deadline_ms = None;
+        });
         let mut service = loaded.plugin().instance(InstanceKind::Service, clock());
         let started = Instant::now();
 
@@ -523,7 +525,7 @@ mod tests {
     #[test]
     fn the_sixth_fault_in_a_minute_disables_the_plugin_on_this_process() {
         let loaded = Loaded::new("breaker", "panicker", &[LOGIN]);
-        let mut world = patient_world(&loaded);
+        let mut world = loaded.world(1);
         for _ in 0..5 {
             assert!(world.on_event(&login()).is_err());
         }
@@ -665,6 +667,20 @@ mod tests {
         assert_eq!(memory_cap(InstanceKind::World(1), None), 16 * MIB);
         assert_eq!(memory_cap(InstanceKind::Service, None), 64 * MIB);
         assert_eq!(memory_cap(InstanceKind::World(1), Some(4)), 4 * MIB);
+    }
+
+    #[test]
+    fn a_world_call_gets_2_ms_unless_the_operator_says_otherwise() {
+        assert_eq!(call_deadline(InstanceKind::World(1), None), WORLD_DEADLINE);
+        assert_eq!(call_deadline(InstanceKind::Service, None), SERVICE_DEADLINE);
+        assert_eq!(
+            call_deadline(InstanceKind::Worker(0), None),
+            WORKER_DEADLINE
+        );
+
+        let operator = Duration::from_millis(9);
+        assert_eq!(call_deadline(InstanceKind::World(1), Some(9)), operator);
+        assert_eq!(call_deadline(InstanceKind::Service, Some(9)), operator);
     }
 
     #[test]

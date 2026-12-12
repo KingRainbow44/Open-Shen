@@ -42,6 +42,8 @@ pub struct PluginConfig {
     pub sha256: Option<String>,
     /// Overrides the linear memory cap of every instance of the plugin.
     pub memory_mib: Option<u32>,
+    /// Overrides the call deadline of every instance of the plugin.
+    pub deadline_ms: Option<u32>,
     /// Should hot reload carry instance state over through `on-snapshot`?
     pub snapshot: bool,
     /// Handed to the plugin's `init` as text.
@@ -56,6 +58,7 @@ impl Default for PluginConfig {
             priority: 0,
             sha256: None,
             memory_mib: None,
+            deadline_ms: None,
             snapshot: true,
             config: String::new(),
             sandbox: SandboxConfig::default(),
@@ -123,6 +126,7 @@ mod tests {
             grants = "event.game.player.*,storage.kv"
             priority = 10
             memory_mib = 16
+            deadline_ms = 5
             config = "max_logins_per_minute = 5"
 
             [plugins.login_guard.sandbox]
@@ -139,8 +143,13 @@ mod tests {
             "event.game.player.*,storage.kv"
         );
         assert_eq!(
-            (guard.priority, guard.memory_mib, guard.snapshot),
-            (10, Some(16), true)
+            (
+                guard.priority,
+                guard.memory_mib,
+                guard.deadline_ms,
+                guard.snapshot
+            ),
+            (10, Some(16), Some(5), true)
         );
         assert_eq!(guard.config, "max_logins_per_minute = 5");
         assert_eq!(

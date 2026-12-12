@@ -18,6 +18,8 @@ const FIXTURES: &str = concat!(
     env!("CARGO_MANIFEST_DIR"),
     "/../open-shen-plugin-sdk/fixtures"
 );
+/// A loaded debug build can spend the real 2 ms world budget before the guest does anything.
+const TEST_DEADLINE_MS: u32 = 1_000;
 
 pub(super) const LOGIN: &str = "event.game.player.logged_in";
 pub(super) const MONSTER_DIED: &str = "event.game.monster.died";
@@ -71,6 +73,7 @@ impl Fixtures {
         let operator = PluginConfig {
             grants: PermissionSet::parse(&nodes.join(",")).unwrap(),
             priority,
+            deadline_ms: Some(TEST_DEADLINE_MS),
             ..PluginConfig::default()
         };
         self.config.plugins.insert(id.to_owned(), operator);
