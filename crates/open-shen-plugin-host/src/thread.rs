@@ -11,7 +11,7 @@ use crate::plugin::LoadedPlugin;
 use crate::wit::types::InstanceKind;
 
 static NEXT_THREAD: AtomicU32 = AtomicU32::new(0);
-/// Past any call's deadline, so only a stuck host keeps an answer from its asker this long.
+/// Past any call's deadline, so only a stuck host keeps a thread's instance away this long.
 const ASKER_WAIT: Duration = Duration::from_millis(100);
 
 thread_local! {
@@ -26,21 +26,33 @@ struct Slot {
     thread: u32,
     /// None while it's lent out.
     instance: Option<Box<PluginInstance>>,
+    /// The thread it's lent to while out: its own, or one answering its asker.
+    borrower: u32,
 }
 
 enum Lend {
     Parked(Box<PluginInstance>),
-    Out,
+    /// Out on the asking thread's own stack, so no wait brings it back.
+    OnOurStack,
+    /// Out on another thread.
+    Away,
     Missing,
 }
 
 impl ThreadSlots {
-    fn lend(&mut self, thread: u32) -> Lend {
+    fn lend(&mut self, thread: u32, borrower: u32) -> Lend {
         let Some(slot) = self.0.iter_mut().find(|slot| slot.thread == thread) else {
             return Lend::Missing;
         };
 
-        slot.instance.take().map_or(Lend::Out, Lend::Parked)
+        match slot.instance.take() {
+            Some(instance) => {
+                slot.borrower = borrower;
+                Lend::Parked(instance)
+            }
+            None if slot.borrower == borrower => Lend::OnOurStack,
+            None => Lend::Away,
+        }
     }
 
     /// Drops every parked instance; each holds its plugin alive.
@@ -56,15 +68,17 @@ pub struct ThreadInstance {
 }
 
 impl LoadedPlugin {
-    /// Lends this thread's instance to a call of `world`; None while it is already out.
+    /// Lends this thread's instance to a call of `world`.
+    ///
+    /// None while it's already on this thread's stack, or away past `ASKER_WAIT`.
     pub fn thread_instance(self: &Arc<Self>, clock: &Clock, world: u64) -> Option<ThreadInstance> {
         let thread = this_thread();
-        let lent = self.threads().lend(thread);
-        let instance = match lent {
+        let instance = match self.lend_waiting(thread) {
             Lend::Parked(instance) => instance,
-            Lend::Out => return None,
+            Lend::OnOurStack | Lend::Away => return None,
             Lend::Missing => {
-                self.threads().0.push(Slot { thread, instance: None });
+                let slot = Slot { thread, instance: None, borrower: thread };
+                self.threads().0.push(slot);
                 Box::new(self.instance(InstanceKind::Thread(thread), clock.clone()))
             }
         };
@@ -72,22 +86,24 @@ impl LoadedPlugin {
         Some(ThreadInstance::lent(thread, instance, world))
     }
 
-    /// Lends thread `thread`'s instance to answer its call in `world`, waiting while it's out.
+    /// Lends thread `thread`'s instance to answer its call in `world`, waiting while it's away.
     ///
     /// None once that instance is gone, since whatever awaited the answer went with it.
     pub fn asking_instance(&self, thread: u32, world: u64) -> Option<ThreadInstance> {
-        let here = this_thread() == thread;
+        match self.lend_waiting(thread) {
+            Lend::Parked(instance) => Some(ThreadInstance::lent(thread, instance, world)),
+            Lend::OnOurStack | Lend::Away | Lend::Missing => None,
+        }
+    }
+
+    /// Thread `thread`'s instance for this thread, waiting while another thread has it.
+    fn lend_waiting(&self, thread: u32) -> Lend {
+        let borrower = this_thread();
         let started = Instant::now();
         loop {
-            let lent = self.threads().lend(thread);
-            match lent {
-                Lend::Parked(instance) => {
-                    return Some(ThreadInstance::lent(thread, instance, world));
-                }
-                Lend::Missing => return None,
-                // If it's out on this thread, it's on our own stack and won't come back.
-                Lend::Out if here || started.elapsed() >= ASKER_WAIT => return None,
-                Lend::Out => thread::yield_now(),
+            match self.threads().lend(thread, borrower) {
+                Lend::Away if started.elapsed() < ASKER_WAIT => thread::yield_now(),
+                lent => return lent,
             }
         }
     }
@@ -259,6 +275,31 @@ mod tests {
 
         assert_eq!(answered, asked as usize);
         assert!(live);
+    }
+
+    #[test]
+    fn a_call_waits_while_its_threads_instance_answers_on_another_thread() {
+        let loaded = Loaded::new("thread-lent-away", "noop", &[]);
+        let mut asking = loaded.plugin().thread_instance(&clock(), 1).unwrap();
+        asking.call(|_, _| Ok(())).unwrap();
+        let (asked, thread) = (address(&asking), this_thread());
+        drop(asking);
+
+        let plugin = Arc::clone(loaded.plugin());
+        let (lent, lent_rx) = std::sync::mpsc::channel();
+        let answering = std::thread::spawn(move || {
+            let instance = plugin.asking_instance(thread, 2).unwrap();
+            lent.send(()).unwrap();
+            std::thread::sleep(ASKER_WAIT / 10);
+            drop(instance);
+        });
+        lent_rx.recv().unwrap();
+
+        let called = loaded.plugin().thread_instance(&clock(), 1);
+        answering.join().unwrap();
+
+        let called = called.expect("the call waited for its instance to come back");
+        assert!(ptr::eq(address(&called), asked));
     }
 
     #[test]
