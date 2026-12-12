@@ -73,7 +73,7 @@ impl ConvShard {
     ///
     /// None for 0 and for a word past the last full stride below `u32::MAX`.
     fn place(self, random: u32) -> Option<Conv> {
-        let stride = random - random % self.count.get();
+        let stride = random - random % self.count;
         Conv::new(stride.checked_add(self.index)?)
     }
 }

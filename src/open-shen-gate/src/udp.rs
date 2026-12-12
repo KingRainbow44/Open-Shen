@@ -79,7 +79,7 @@ impl ShardLink {
 
     /// Hands a connect this shard has no room for to the next shard round.
     fn pass_connect(&self, from: SocketAddr, datagram: &[u8], full_shards: u32) {
-        let next = (self.shard.index() + 1) % self.shard.count().get();
+        let next = (self.shard.index() + 1) % self.shard.count();
         let foreign = Foreign { from, datagram: datagram.to_vec(), full_shards };
         self.send(next as usize, foreign);
     }
