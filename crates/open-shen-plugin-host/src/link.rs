@@ -26,6 +26,8 @@ use crate::wit::events::{Event, EventKind, ServerChange};
 use crate::wit::messages::{Message, Sender as WitSender};
 
 const STOPPED: &str = "the plugin's service instance stopped";
+/// An `on-request` error is cut to this, as a refusal reason is.
+const MAX_ERROR_CHARS: usize = 1000;
 
 type Plugins = Arc<[Arc<LoadedPlugin>]>;
 /// What a service instance's `on-request` gave, or why it gave nothing.
@@ -283,7 +285,10 @@ fn reply_of(answered: Answered) -> PluginReply {
             format!("answers are at most {MAX_PAYLOAD_BYTES} bytes"),
         ),
         Ok(Ok(payload)) => PluginReply { payload, ..PluginReply::default() },
-        Ok(Err(error)) => refusal(PluginReplyStatus::FAILED, error),
+        Ok(Err(error)) => {
+            let error = error.chars().take(MAX_ERROR_CHARS).collect();
+            refusal(PluginReplyStatus::FAILED, error)
+        }
         Err(error) => refusal(PluginReplyStatus::UNAVAILABLE, error.to_string()),
     }
 }
