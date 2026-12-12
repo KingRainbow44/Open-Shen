@@ -8,7 +8,7 @@ use open_shen_commands::parse::command_name;
 use open_shen_commands::render::message;
 use open_shen_i18n::Locale;
 use open_shen_transport::admin::{
-    AdminError, AdminNode, AdminOutcome, AdminRequest, AdminRouter, Caller, ProtoOp,
+    AdminError, AdminNode, AdminOutcome, AdminRequest, AdminRouter, Caller, CallerInfo, ProtoOp,
     StandingChange, SuggestCommandReq, op_name, required_nodes,
 };
 use open_shen_transport::proto::{AuditEntry, RevokeGlobalMailReq, RunCommandReq};
@@ -385,7 +385,7 @@ impl AdminService for Admin {
             server,
             op,
             line: None,
-            language: None,
+            language: Some(self.locale.tag().to_owned()),
             grants: Some(call.token.permissions.clone()),
         };
         let ran = self
@@ -425,7 +425,12 @@ impl AdminService for Admin {
         )
         .await?;
 
+        let language = CallerInfo {
+            language: self.locale.tag().to_owned(),
+            ..CallerInfo::default()
+        };
         let run = RunCommandReq {
+            caller: Some(language),
             permissions: call.token.permissions.to_db_string(),
             target_uid,
             line,

@@ -47,7 +47,7 @@ pub struct AdminRequest {
     pub op: AdminOp,
     /// Set when the op came from a command line, which its audit row then carries.
     pub line: Option<CommandLine>,
-    /// The caller's `Lang` suffix such as `EN`, which the target game reads names in.
+    /// The caller's `Lang` suffix such as `EN` or a tag such as `ja-JP`, for names and replies.
     pub language: Option<String>,
     /// The caller's set, which the target game checks the op against again. `None`: not sent.
     pub grants: Option<PermissionSet>,

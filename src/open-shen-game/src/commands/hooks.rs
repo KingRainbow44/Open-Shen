@@ -108,9 +108,24 @@ fn stopped(error: &JoinError) -> AdminError {
     AdminError::Internal("the command stopped before it answered".to_owned())
 }
 
-/// The language a dispatcher line names by its code, `Lang::suffix`.
+/// The language a dispatcher line names by its `Lang::suffix` or BCP 47 tag.
 pub(super) fn lang_of(code: &str) -> Option<Lang> {
-    Lang::ALL
+    let suffix = Lang::ALL
         .into_iter()
-        .find(|lang| lang.suffix().eq_ignore_ascii_case(code))
+        .find(|lang| lang.suffix().eq_ignore_ascii_case(code));
+
+    suffix.or_else(|| Locale::from_tag(code).map(Lang::from))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_line_names_its_language_by_text_map_code_or_bcp_47_tag() {
+        assert_eq!(lang_of("chs"), Some(Lang::Chs));
+        assert_eq!(lang_of("ja-JP"), Some(Lang::Jp));
+        assert_eq!(lang_of("zh_tw"), Some(Lang::Cht));
+        assert_eq!(lang_of("Klingon"), None);
+    }
 }
