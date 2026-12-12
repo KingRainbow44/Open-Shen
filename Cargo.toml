@@ -72,6 +72,7 @@ open-shen-node = { path = "src/open-shen-node" }
 open-shen-player-core = { path = "crates/open-shen-player-core" }
 open-shen-player-quest = { path = "crates/open-shen-player-quest" }
 open-shen-player-watcher = { path = "crates/open-shen-player-watcher" }
+open-shen-plugin-host = { path = "crates/open-shen-plugin-host" }
 open-shen-proto = { path = "crates/open-shen-proto", default-features = false }
 open-shen-protobuf = { path = "crates/open-shen-protobuf" }
 open-shen-protobuf-compiler = { path = "crates/open-shen-protobuf-compiler" }
@@ -132,7 +133,16 @@ tower-http = { version = "0.6.11", default-features = false }
 tracing = "0.1.44"
 tracing-appender = "0.2.5"
 tracing-subscriber = "0.3.23"
+wasmtime = { version = "51.0.1", default-features = false, features = [
+    "component-model",
+    "cranelift",
+    "parallel-compilation",
+    "runtime",
+    "std",
+] }
+wasmtime-wasi = { version = "51.0.1", default-features = false, features = ["p2"] }
 windows-sys = "0.61.2"
+wit-bindgen = { version = "0.64.1", default-features = false, features = ["macros", "realloc", "std"] }
 xxhash-rust = { version = "0.8.21", features = ["xxh3"] }
 ys-kcp = { version = "1.2.2", features = ["byte-check"] }
 zeroize = "1.9.1"

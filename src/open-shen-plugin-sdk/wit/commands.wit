@@ -1,0 +1,97 @@
+/// GM commands under the permission node `plugin.<id>.<command>`.
+interface commands {
+    use types.{command-status, host-error};
+
+    enum arg-kind {
+        int,
+        float,
+        word,
+        /// The rest of the line.
+        rest,
+        item,
+        avatar,
+        quest,
+        player,
+    }
+
+    record arg-spec {
+        name: string,
+        kind: arg-kind,
+        optional: bool,
+    }
+
+    /// One path through the tree; specs sharing leading words share those nodes.
+    record command-spec {
+        /// The literal words, e.g. `["motd", "set"]`.
+        path: list<string>,
+        summary: string,
+        args: list<arg-spec>,
+        /// Takes a player target like the stock commands.
+        targets-player: bool,
+    }
+
+    variant arg-value {
+        int(s64),
+        float(f64),
+        word(string),
+        rest(string),
+        item(u32),
+        avatar(u32),
+        quest(u32),
+        player(u32),
+    }
+
+    record command-arg {
+        name: string,
+        value: arg-value,
+    }
+
+    record command-call {
+        /// For `reply` after a `pending` answer.
+        id: u64,
+        path: list<string>,
+        /// Absent optional arguments are left out.
+        args: list<command-arg>,
+        /// None for the console and the admin service.
+        caller: option<u32>,
+        target: option<u32>,
+    }
+
+    enum text-style {
+        plain,
+        muted,
+        heading,
+        command,
+        argument,
+        value,
+        player,
+        success,
+        warning,
+        error,
+    }
+
+    record styled-span {
+        text: string,
+        style: text-style,
+    }
+
+    record styled-line {
+        spans: list<styled-span>,
+    }
+
+    record command-output {
+        status: command-status,
+        lines: list<styled-line>,
+    }
+
+    variant command-reply {
+        output(command-output),
+        /// The answer follows through `reply`; the host fails the call after 30 s.
+        pending,
+    }
+
+    /// Only from the service instance's `init`.
+    register: func(spec: command-spec) -> result<_, host-error>;
+
+    reply: func(call-id: u64, output: command-output) -> result<_, host-error>;
+}

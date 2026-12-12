@@ -16,7 +16,8 @@ the all-in-one `open-shen` binary.
 - `src/all_in_one/mod.rs`: The all-in-one: `plan_servers` (multi and admin in the `Services` stage),
   the forced in-process broker and `mem` tunnel, the default `sqlite://data/accounts.db` and
   `sqlite://data/region-<name>.db`, start order gated on each server's `server.ping` (60 s for the
-  game's stage, 5 s for the rest), the game from `GameBuilder::stock` with its stdin console (the
+  game's stage, 5 s for the rest), the game from `GameBuilder::stock` with its `[plugins]` and
+  stdin console (the
   gate reads stdin only when that console is off), a `shutdown_timeout_ms` within the game's save
   drain refused, the game's `quest-report` and `watcher-report` subcommands, `--watch-pid`, and
   `[sdk] pack_path` defaulted from `[resources] path`.

@@ -14,6 +14,7 @@ world-dungeon = ["world-gadget"]
 world-play = ["world-dungeon", "dep:open-shen-world-play"]
 world-home = ["world-play", "dep:open-shen-world-home"]
 player-quest = []
+plugins = ["dep:open-shen-plugin-host"]
 feature-achievement = ["dep:open-shen-feature-achievement"]
 feature-activity = ["dep:open-shen-feature-activity"]
 feature-craft = ["dep:open-shen-feature-craft"]
@@ -83,6 +84,7 @@ open-shen-lua = { workspace = true }
 open-shen-player-core = { workspace = true }
 open-shen-player-quest = { workspace = true }
 open-shen-player-watcher = { workspace = true }
+open-shen-plugin-host = { workspace = true, optional = true }
 open-shen-proto = { workspace = true }
 open-shen-protobuf = { workspace = true }
 open-shen-resources = { workspace = true }

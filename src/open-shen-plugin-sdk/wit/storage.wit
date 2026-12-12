@@ -1,0 +1,43 @@
+/// Per-player save data, the key-value table and the in-memory stores, all keyed by plugin.
+interface storage {
+    use types.{host-error};
+
+    record kv-entry {
+        key: string,
+        value: list<u8>,
+        version: u64,
+    }
+
+    /// This plugin's entry in the player's save; world and thread instances only.
+    player-get: func(uid: u32) -> result<option<list<u8>>, host-error>;
+
+    /// None removes the entry.
+    player-set: func(uid: u32, value: option<list<u8>>) -> result<_, host-error>;
+
+    /// The regional table, or the global one on sdk and dispatch; answers through `on-reply`.
+    kv-get: func(key: string) -> result<u64, host-error>;
+
+    kv-put: func(key: string, value: list<u8>) -> result<u64, host-error>;
+
+    kv-delete: func(key: string) -> result<u64, host-error>;
+
+    kv-list: func(prefix: string) -> result<u64, host-error>;
+
+    /// Writes only while the row is at `expected` (none: absent); a none value deletes.
+    kv-cas: func(key: string, expected: option<u64>, value: option<list<u8>>) -> result<u64, host-error>;
+
+    /// Keeps the rows under `prefix` mirrored in the process-local store, for checks.
+    kv-watch: func(prefix: string) -> result<_, host-error>;
+
+    /// Shared by this plugin's instances in the process, gone on restart.
+    local-get: func(key: string) -> result<option<list<u8>>, host-error>;
+
+    local-set: func(key: string, value: option<list<u8>>) -> result<_, host-error>;
+
+    local-cas: func(key: string, expected: option<list<u8>>, value: option<list<u8>>) -> result<bool, host-error>;
+
+    /// Per world, dropped with the world; world and thread instances only.
+    world-get: func(key: string) -> result<option<list<u8>>, host-error>;
+
+    world-set: func(key: string, value: option<list<u8>>) -> result<_, host-error>;
+}

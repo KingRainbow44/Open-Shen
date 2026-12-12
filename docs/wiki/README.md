@@ -22,6 +22,7 @@ patching the client, administering a server and developing Open Shen itself.
 - [ADMINISTRATION.md](ADMINISTRATION.md): accounts, permissions and the admin CLI.
 - [COMMANDS.md](COMMANDS.md): every command the game server accepts, with its usage and the
   permissions it requires. The page is generated from the command tree.
+- [PLUGINS.md](PLUGINS.md): installing, configuring and sandboxing WebAssembly server plugins.
 - [TROUBLESHOOTING.md](TROUBLESHOOTING.md): what to check when the client stops responding,
   organised by the symptom on screen.
 

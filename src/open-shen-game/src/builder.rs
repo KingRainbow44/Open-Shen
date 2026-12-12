@@ -2,13 +2,18 @@
 
 use std::sync::Arc;
 
+use open_shen_bootstrap::PluginsConfig;
 use open_shen_ecs::prelude::{Plugin, Registrar, Registry, RegistryError};
 #[cfg(feature = "feature-activity")]
 use open_shen_feature_activity::{ActivityKind, ActivityKinds};
+use open_shen_transport::Identity;
 
 use crate::GameServer;
 use crate::commands::handler::Handler;
 use crate::commands::{CommandError, CommandRegistry};
+#[cfg(feature = "plugins")]
+use crate::plugin::GamePlugins;
+use crate::runtime::RuntimeClock;
 use crate::save::offline::{self, OfflineOpHandler, OfflineOpKind, OfflineOpTable};
 
 const CORE: [Plugin; 2] = [open_shen_world_scene::PLUGIN, open_shen_player_core::PLUGIN];
@@ -91,6 +96,9 @@ pub struct GameBuilder {
     offline_ops: Vec<(OfflineOpKind, OfflineOpHandler)>,
     #[cfg(feature = "feature-activity")]
     activity_kinds: Vec<ActivityKind>,
+    clock: RuntimeClock,
+    #[cfg(feature = "plugins")]
+    server_plugins: Option<Arc<GamePlugins>>,
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -180,6 +188,25 @@ impl GameBuilder {
         self
     }
 
+    /// Loads the enabled server plugins now.
+    ///
+    /// Their commands join the tree `build` makes.
+    #[cfg(feature = "plugins")]
+    pub fn plugins(mut self, config: &PluginsConfig, identity: &Identity) -> Self {
+        let clock = self.clock.clone();
+        let clock: open_shen_plugin_host::Clock = Arc::new(move || clock.now().0);
+        self.server_plugins = GamePlugins::load(config, identity, clock);
+        self
+    }
+
+    #[cfg(not(feature = "plugins"))]
+    pub fn plugins(self, config: &PluginsConfig, _: &Identity) -> Self {
+        if !config.enabled.is_empty() {
+            tracing::warn!("[plugins] enabled lists plugins, but this build has no plugin support");
+        }
+        self
+    }
+
     pub fn build(self) -> Result<GameServer, BuildError> {
         let built = self.assemble()?;
         Ok(GameServer::new(
@@ -188,6 +215,9 @@ impl GameBuilder {
             Arc::new(built.offline_ops),
             #[cfg(feature = "feature-activity")]
             built.activity_kinds,
+            built.clock,
+            #[cfg(feature = "plugins")]
+            built.plugins,
         ))
     }
 
@@ -207,6 +237,10 @@ impl GameBuilder {
         registrar.add(crate::login::plugin());
         registrar.add(crate::coop::plugin());
         registrar.add(crate::seam::PLUGIN);
+        #[cfg(feature = "plugins")]
+        if self.server_plugins.is_some() {
+            registrar.add(crate::plugin::PLUGIN);
+        }
 
         let registry = registrar.finish()?;
         if let Some(pulled) = self
@@ -227,6 +261,11 @@ impl GameBuilder {
             .contains(&open_shen_feature_gacha::PLUGIN.name)
         {
             commands.push(crate::commands::gacha());
+        }
+        #[cfg(feature = "plugins")]
+        if let Some(plugins) = &self.server_plugins {
+            let present = CommandRegistry::new(commands.clone())?;
+            commands.extend(crate::plugin::command_defs(plugins, &present));
         }
 
         let mut commands = CommandRegistry::new(commands)?;
@@ -249,6 +288,9 @@ impl GameBuilder {
             offline_ops,
             #[cfg(feature = "feature-activity")]
             activity_kinds,
+            clock: self.clock,
+            #[cfg(feature = "plugins")]
+            plugins: self.server_plugins,
         })
     }
 }
@@ -259,6 +301,9 @@ pub(crate) struct Built {
     pub offline_ops: OfflineOpTable,
     #[cfg(feature = "feature-activity")]
     pub activity_kinds: ActivityKinds,
+    pub clock: RuntimeClock,
+    #[cfg(feature = "plugins")]
+    pub plugins: Option<Arc<GamePlugins>>,
 }
 
 #[cfg(test)]

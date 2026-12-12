@@ -1,5 +1,6 @@
 pub(crate) mod doc;
 pub(crate) mod env;
+pub(crate) mod plugins;
 
 use std::num::NonZeroU32;
 use std::path::PathBuf;
@@ -7,7 +8,7 @@ use std::path::PathBuf;
 use open_shen_transport::{BrokerConfig, Identity, Region, Scope, ServerId, ServiceKind};
 use serde::{Deserialize, Deserializer};
 
-use crate::{ConfigDoc, ConfigError, MetricsConfig};
+use crate::{ConfigDoc, ConfigError, MetricsConfig, PluginsConfig};
 
 /// `[server]`: this process.
 #[derive(Clone, Debug, Deserialize)]
@@ -24,13 +25,14 @@ pub struct ServerSection {
     pub shutdown_timeout_ms: u64,
 }
 
-/// The sections every server reads: `[server]`, `[logging]`, `[metrics]` and `[broker]`.
+/// `[server]`, `[logging]`, `[metrics]`, `[broker]` and `[plugins]`, which every server reads.
 #[derive(Clone, Debug)]
 pub struct CommonConfig {
     pub server: ServerSection,
     pub logging: LoggingConfig,
     pub metrics: MetricsConfig,
     pub broker: BrokerConfig,
+    pub plugins: PluginsConfig,
 }
 
 impl CommonConfig {
@@ -41,6 +43,7 @@ impl CommonConfig {
             logging: doc.section_or_default("logging")?,
             metrics: doc.section_or_default("metrics")?,
             broker: doc.section("broker")?,
+            plugins: doc.section_or_default("plugins")?,
         })
     }
 

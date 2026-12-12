@@ -77,6 +77,8 @@ plan does not spell a detail out, and section 6 builds its reference order on th
 - **(human)** `src/open-shen` is the published facade: it re-exports the logic crates behind Cargo
   features and provides a builder. A developer composes their own server by writing a `main` that
   leaves feature plugins out or adds their own. No dynamic loading.
+- **(human)** "No dynamic loading" covers native code: the server never loads `.so` or `.dll` code at
+  runtime. Sandboxed WebAssembly server plugins (092) are allowed, loaded from a folder at startup.
 - **(human)** `src/open-shen` also builds the all-in-one `open-shen` binary: every enabled server
   in one process on the in-process broker, from one TOML file, with SQLite and no Docker.
 - **(human)** Configuration is a TOML file with environment overrides (`OPEN_SHEN__SECTION__KEY`).
@@ -114,7 +116,8 @@ plan does not spell a detail out, and section 6 builds its reference order on th
   single-host deployments, and in-process for tests and an all-in-one development binary. The NATS
   feature is on by default (012).
 - **(human)** `sdk` and `dispatch` register with every region's `node` so the registry lists them,
-  but they are only ever addressed through queue groups, never by instance (011).
+  but they are only ever addressed through queue groups, never by instance (011). Server plugin
+  messages are the exception: they may target one `sdk` or `dispatch` instance, or all of them (092).
 - **(human)** `multi` partitions its player state by uid, and card duels are sharded by duel id
   with rooms snapshotted (036, 037).
 - **(human)** Broker payloads are protobuf with Open Shen's own schema, compiled by
@@ -294,8 +297,8 @@ client --KCP---> gate ==tunnel==> game      base messages, tagged by session
 
 - Subjects are named `<region>.<service>.<operation>` for any instance and
   `<region>.<service>.<server_id>.<operation>` for one instance. `sdk` and `dispatch` use the
-  reserved region `global` and are reached only through queue groups. Queue groups give load
-  balancing.
+  reserved region `global` and are reached only through queue groups, except by server plugin
+  messages (092). Queue groups give load balancing.
 - A server never links another server's code. They share only `open-shen-transport`'s message
   schemas and the config shapes it holds for more than one server (025's `[[dispatch.hotfix]]`,
   read by game too).
@@ -338,6 +341,10 @@ names which one it uses.
    the game seam installs, so it names no type from the other side and keeps no copy. The quest
    crate's `WorldReads` (058, 059) is the first; until the seam installs it, its defaults stand
    in.
+9. **Checks** **(human)**. A logic crate asks whether an action may go ahead, at its decision
+   point, through a `Checks` resource of function pointers the game installs; the default allows
+   everything. Server plugins answer them (092). Unlike a read, it is a veto asked before an
+   action, not a value.
 
 ## 6. Which reference to follow
 

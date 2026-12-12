@@ -19,6 +19,7 @@ pub use crate::convert::{from_vector, to_vector};
 pub use crate::ids::{
     GuidIndex, IdError, ObjectGuid, PlayerIndex, PlayerUid, owner_of, spawn_object, spawn_player,
 };
+pub use crate::listeners::{PluginListeners, emit_listened};
 pub use crate::motion::is_gliding;
 pub use crate::outbox::{Outbound, Outbox, Recipient, send};
 pub use crate::persist::{

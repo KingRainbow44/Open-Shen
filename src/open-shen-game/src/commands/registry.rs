@@ -135,7 +135,12 @@ fn takes_position(tree: &CommandTree<Handler>) -> bool {
 
 /// A plugin's command, which the target's world runs.
 pub(super) fn is_world(tree: &CommandTree<Handler>) -> bool {
-    runs(tree).any(|handler| matches!(handler, Handler::World(_)))
+    runs(tree).any(|handler| match handler {
+        Handler::World(_) => true,
+        #[cfg(feature = "plugins")]
+        Handler::Plugin(command) => command.targeted,
+        _ => false,
+    })
 }
 
 #[cfg(test)]

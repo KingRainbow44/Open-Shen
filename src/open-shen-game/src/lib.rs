@@ -11,6 +11,8 @@ pub mod coop;
 pub(crate) mod gm_talk;
 pub mod login;
 pub(crate) mod multi;
+#[cfg(feature = "plugins")]
+pub mod plugin;
 pub mod preset;
 pub mod proto;
 mod quest_scripts;
@@ -66,6 +68,10 @@ pub struct GameServer {
     #[cfg(feature = "feature-activity")]
     activity_kinds: ActivityKinds,
     console: ConsoleHandle,
+    /// Shared with the plugins, so their clock follows the time offset.
+    clock: RuntimeClock,
+    #[cfg(feature = "plugins")]
+    plugins: Option<Arc<plugin::GamePlugins>>,
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -102,6 +108,8 @@ impl GameServer {
         commands: Arc<CommandRegistry>,
         offline_ops: Arc<OfflineOpTable>,
         #[cfg(feature = "feature-activity")] activity_kinds: ActivityKinds,
+        clock: RuntimeClock,
+        #[cfg(feature = "plugins")] plugins: Option<Arc<plugin::GamePlugins>>,
     ) -> Self {
         Self {
             registry,
@@ -110,6 +118,9 @@ impl GameServer {
             #[cfg(feature = "feature-activity")]
             activity_kinds,
             console: ConsoleHandle::default(),
+            clock,
+            #[cfg(feature = "plugins")]
+            plugins,
         }
     }
 
@@ -184,7 +195,7 @@ impl GameServer {
             offline_ops: self.offline_ops,
             data,
             config: config.game.runtime,
-            clock: RuntimeClock::new(),
+            clock: self.clock,
             directory: Arc::new(WorldDirectory::new()),
             sessions: Arc::new(SessionTable::new()),
             broker: broker.clone(),
@@ -205,6 +216,8 @@ impl GameServer {
             calendar: Default::default(),
             #[cfg(feature = "feature-gacha")]
             gacha,
+            #[cfg(feature = "plugins")]
+            plugins: self.plugins,
         };
 
         // Step 4: Start the background services and the tunnel listener.

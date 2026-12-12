@@ -1,0 +1,42 @@
+//! Runs Open Shen server plugins: WebAssembly components of the `open-shen:plugin` world.
+
+mod bindings;
+mod breaker;
+mod cache;
+mod capability;
+mod engine;
+mod game;
+mod host;
+mod instance;
+mod log;
+mod manifest;
+mod plugin;
+mod registrations;
+mod sandbox;
+mod series;
+mod service;
+mod state;
+mod store;
+#[cfg(test)]
+mod testing;
+mod unsupported;
+mod wasi_io;
+
+/// The `open-shen:plugin` types, as `bindgen!` generates them from the SDK's WIT.
+pub mod wit {
+    pub use crate::bindings::open_shen::plugin::*;
+    pub use crate::bindings::{Plugin, PluginPre};
+}
+
+pub use capability::{Capabilities, CapabilityError};
+pub use game::{GameImports, install_game_imports};
+pub use host::{LoadError, PluginHost};
+pub use instance::{CallError, Clock, FaultKind, PluginInstance};
+pub use manifest::{
+    ApiVersion, COMPONENT_FILE, InstanceMode, MANIFEST_FILE, Manifest, ManifestError, PluginId,
+};
+pub use plugin::LoadedPlugin;
+pub use registrations::Registrations;
+pub use sandbox::SandboxError;
+pub use service::{ServiceHandle, ServiceStopped};
+pub use state::InstanceState;

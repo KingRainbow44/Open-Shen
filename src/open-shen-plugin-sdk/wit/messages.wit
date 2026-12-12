@@ -1,0 +1,36 @@
+/// Plugin messages across services, at most once, payloads up to 64 KiB.
+interface messages {
+    use types.{host-error, server-ref, service-kind};
+
+    variant target {
+        instance(server-ref),
+        /// One instance of the kind, load-balanced.
+        any(service-kind),
+        /// Every instance of the kind in the region; one-way only.
+        every(service-kind),
+    }
+
+    /// Stamped by the sending host; a plugin cannot claim another identity.
+    record sender {
+        /// `admin` for an operator's message.
+        plugin: string,
+        service: service-kind,
+        server-id: u32,
+        region: option<string>,
+        incarnation: u64,
+        /// The posting world, for a `post-local` from a world or thread instance.
+        %world: option<u64>,
+    }
+
+    record message {
+        sender: sender,
+        /// The plugin's own label, at most 64 bytes.
+        channel: string,
+        payload: list<u8>,
+    }
+
+    send: func(to-plugin: string, target: target, channel: string, payload: list<u8>) -> result<_, host-error>;
+
+    /// The answer arrives through `on-reply` with the returned ticket.
+    request: func(to-plugin: string, target: target, channel: string, payload: list<u8>, timeout-ms: u32) -> result<u64, host-error>;
+}

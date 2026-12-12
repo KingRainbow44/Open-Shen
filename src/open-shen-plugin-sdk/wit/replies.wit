@@ -1,0 +1,19 @@
+/// The answers to tickets, delivered through `on-reply` on the instance that asked.
+interface replies {
+    use types.{host-error};
+    use game.{op-error};
+    use storage.{kv-entry};
+
+    variant reply {
+        /// `messages.request`: the target plugin's answer.
+        message(result<list<u8>, host-error>),
+        /// `storage.kv-get`.
+        value(result<option<kv-entry>, host-error>),
+        /// `storage.kv-list`.
+        entries(result<list<kv-entry>, host-error>),
+        /// `kv-put`, `kv-delete` and `kv-cas`; false when a cas lost.
+        written(result<bool, host-error>),
+        /// `game.run-op` on a player elsewhere: the op's output lines.
+        op(result<list<string>, op-error>),
+    }
+}

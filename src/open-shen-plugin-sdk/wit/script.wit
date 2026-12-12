@@ -1,0 +1,37 @@
+/// Calling the scene Lua `ScriptLib` and adding functions to it.
+interface script {
+    use types.{host-error};
+
+    /// `table` indexes `lua-values.tables`: WIT types cannot nest themselves.
+    variant lua-value {
+        nil,
+        boolean(bool),
+        integer(s64),
+        number(f64),
+        text(string),
+        table(u32),
+    }
+
+    record lua-table {
+        entries: list<tuple<lua-value, lua-value>>,
+    }
+
+    record lua-values {
+        values: list<lua-value>,
+        tables: list<lua-table>,
+    }
+
+    /// The Lua `context` of a call from scene Lua.
+    record script-context {
+        scene-id: u32,
+        group-id: u32,
+        /// The entity the call came from, when there is one.
+        entity-id: option<u32>,
+    }
+
+    /// Runs an existing `ScriptLib` function; world and thread instances only, during a call.
+    call: func(name: string, args: lua-values) -> result<lua-values, host-error>;
+
+    /// Only from the service instance's `init`; scene Lua then reaches `on-script-call`.
+    define: func(name: string) -> result<_, host-error>;
+}

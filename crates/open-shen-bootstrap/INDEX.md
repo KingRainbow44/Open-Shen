@@ -16,7 +16,9 @@ generic `main` every server binary calls.
   `remove`), `ConfigSource`, `ConfigError`.
 - `src/config/env.rs`: `OPEN_SHEN__SECTION__KEY` overlay onto the TOML table, `EnvError`.
 - `src/config/mod.rs`: `[server]` (`ServerSection`), `CommonConfig` and the server's `Identity`,
-  `[logging]` (`LoggingConfig`, `LogFormat`) and `[crypto]` (`CryptoConfig`).
+  `[logging]` (`LoggingConfig`, `LogFormat`), `[crypto]` (`CryptoConfig`) and `[plugins]`.
+- `src/config/plugins.rs`: `[plugins]` (`PluginsConfig`): `dir`, `enabled`, `cache_dir` and the
+  operator's table per plugin (`PluginConfig`, `SandboxConfig`, `MountConfig`).
 - `src/entry.rs`: `main`, the generic server entry point, its `Exit` codes, `classify`, which
   fails a server that stops before shutdown, and `log_config`.
 - `src/health.rs`: `ping`, one `server.ping` to a server's own subject, and the `--health` probe

@@ -1,0 +1,1308 @@
+# Human - Server plugins
+
+(Local paths and the brief's local-only rules are elided.)
+
+The human's request, verbatim:
+
+> Open Shen should be an extensible game server through **server plugins**. They should run sandboxed in a WebAssembly VM, with plugins being able to add event listeners to a lot of the game's functionalities. There should also be direct ways to read/write packets from sessions, in case event listeners aren't enough. Plugins should be able to span just about anything, and plugins also need a way to identify which service they are working with, and send dedicated 'plugin messages' across the various services.
+
+The brief the agent was given around it:
+
+Write a v0 design plan for **server plugins** in Open Shen. This is research and planning only: write no code and change no code. The human won't answer questions for this plan, so make reasonable calls, mark them as decisions, and collect real uncertainties in an "Open questions" section. Mistakes are acceptable in a v0.
+
+The plan must cover at least:
+1. **Goals and non-goals for v0**, and what "span just about anything" means in practice: game logic, the account/sdk side, dispatch, gate and storage.
+2. **The WASM runtime:** the runtime choice (wasmtime with the component model/WIT, extism, wasmer, or something else) with the trade-offs; the guest languages it enables; sandbox limits (fuel or epoch interruption, memory caps, no ambient FS or network, deterministic time?); crash isolation and what happens when a plugin traps.
+3. **Plugin identity and lifecycle:** manifest format, versioning, plugin ids; which services a plugin loads into, and how a plugin learns which service and node instance it is running in; load, unload and hot reload; per-plugin config and per-plugin storage.
+4. **Capabilities and permissions:** what a plugin must declare (events, packet access per cmd, messages, storage, commands), and how an operator grants them.
+5. **The event listener API:** an event taxonomy grouped by service and domain, with concrete examples tied to real code points (player login, scene enter, entity spawn and death, quest state change, item add, gacha pull, chat, commands, ...); sync vs async listeners; cancellable vs observe-only events, and their ordering and priority; how events map onto the existing ECS or event code without slowing the hot path when no plugin listens.
+6. **The raw packet API:** read, modify, drop and inject per session at the gate and/or game; packet ids and protobuf handling (does the host decode, or does the plugin get bytes?); the cost on the hot path; safety, e.g. which packets are off-limits.
+7. **Plugin messages across services:** addressing (plugin id + service kind + node id + broadcast), transport over the existing rpc layer, delivery guarantees, payload format, request/response.
+8. **Host API surface beyond events:** querying and mutating game state (players, entities, inventory, quests); scheduling timers; logging and metrics; registering GM commands; calling into the Lua ScriptLib, or exposing ScriptLib-like calls.
+9. **Interplay with what exists:** Lua group scripts, GM commands, the admin service and overlays.
+10. **The SDK for plugin authors:** a Rust guest crate first? WIT so other languages work? An example plugin sketch.
+11. **Licensing:** Open Shen crates are AGPL. Consider what a WASM boundary means for plugin licensing and state a position as a decision with its reasoning. This isn't legal advice; flag it.
+12. **Security:** malicious plugins; resource exhaustion; data exfiltration through messages or storage; packet tampering.
+13. **Performance budget and benchmarks** to run.
+14. **A phased roadmap:** v0 minimal (e.g. game-service events + GM commands + logging), then packets, then cross-service messages, then the rest. Each phase lists the crates to add (named `open-shen-<name>`, in `crates/` or `src/` per `AGENTS.md`), the test strategy per `.claude/rules/testing.md` (unit vs in-game checks), and rough effort.
+15. **Open questions and risks.**
+
+---
+
+# Agent - Server plugins
+
+Status: v0 design, written 2026-12-11 and updated the same day with two rounds of the human's
+answers. Every call the human made is marked **(human)**; every other call is
+marked **(agent)** and can be reopened. Nothing in this plan is built. Line numbers below
+are from `main` at `75124331f`; they drift, the names do not.
+
+Two words are used carefully throughout:
+
+- A **logic plugin** is what exists today: `open_shen_ecs::Plugin { name, api, build }`
+  (`crates/open-shen-ecs/src/plugin.rs:37`), a compiled-in Rust crate registered on the
+  `GameBuilder`. Nothing here changes it.
+- A **server plugin** (or just "plugin" in this file) is the new thing: a WebAssembly component
+  an operator drops into a folder, loaded at runtime into one or more server processes, sandboxed,
+  and allowed to do only what the operator granted.
+
+The plan in one paragraph: a new foundation crate, `open-shen-plugin-host`, embeds wasmtime and
+runs WebAssembly components that implement one WIT world, `open-shen:plugin`. A plugin is a
+directory holding `plugin.toml` and `plugin.wasm`; the operator lists it in `[plugins]` and grants
+it capabilities written as permission nodes, and may separately give it filesystem, network or
+environment access, which a plugin can never request **(human)**. Each server role that loads it
+gets one **service instance** of the plugin. In the game, world events run synchronously on the
+world task, either in a **world instance** per world or, for heavy guest languages such as
+JavaScript, Python and C#, in a **thread instance** per worker thread with its world state kept by
+the host **(human)**. Events reach plugins through one bridge logic plugin registered after
+`game-seam`, gated by a per-kind listener bitset so an event nobody listens to costs one array
+read. Cancellable events are a small fixed set of **checks** asked before the action, seam
+mechanism 9 **(human)**. Raw packets are base-schema protobuf bytes keyed by the stable
+`MessageKind`, hooked in the game's dispatch and flush and later at the gate, with a built-in deny
+list for anything that carries keys or tokens. Plugin messages ride the existing broker on three
+new subjects per service kind (one instance, any instance, every instance), with the sender's
+identity stamped by the host. Player mutations reuse the `AdminOp` catalogue the GM commands
+already run, world mutations call the existing `ScriptLib`, and plugins may add `ScriptLib`
+functions and ship overlay rows **(human)**. The host is synchronous; the guest SDKs give authors
+`async`/`await` on top of its tickets **(human)**. The SDK (WIT plus a Rust guest crate) is AGPL
+like the server, with no plugin exception, and plugins that use it are expected to be AGPL too
+**(human)**. The operator distributes plugins by copying folders to each host **(human)**.
+
+## 1. Scope
+
+### 1.1 Goals for v0
+
+- Operators extend a stock Open Shen build without recompiling it and without trusting the
+  extension with the process.
+- One plugin artifact can serve several server roles at once ("span just about anything"): a
+  plugin that limits logins per address can hook `sdk`'s login, `gate`'s token request and `game`'s
+  login, and talk to itself across them with plugin messages.
+- What "anything" means, concretely, per role:
+
+  | Role | What a plugin can do there (all phases) |
+  |---|---|
+  | `game` | Observe game events, veto a fixed set of actions, read and mutate player and world state through the admin operation catalogue and `ScriptLib`, add `ScriptLib` functions for scene Lua, ship overlay rows, register GM commands, read, rewrite, drop and inject the player's packets, keep per-player data in the save, run timers on the world clock |
+  | `gate` | Observe sessions (open, version, login, close), veto a token request, read, rewrite, drop and inject packets for one session, including before login |
+  | `sdk` | Veto or observe account logins and registrations; serve HTTP routes under `/plugins/<id>/` when granted |
+  | `dispatch` | Rewrite the region list and the current-region answer (hide regions, pick a gate) |
+  | `node` | Observe servers coming up and going down and players coming online |
+  | `multi` | Observe and veto mail sends, observe social and match events |
+  | `dbgate` | No hooks in v0; it hosts the regional plugin key-value table |
+  | `admin` | No plugins load into it; it gains RPCs to list, enable, disable and reload plugins and to send an operator message to one |
+  | storage | Per-player data inside the save, a regional key-value table in dbgate's database, a global one in sdk's |
+
+- A plugin always knows where it is running: service kind, server id, region, incarnation and
+  which instance (service, which world, which gate worker).
+- Plugins written in Rust, C and C++, JavaScript and TypeScript, Python and C#, each with full
+  access to world events **(human)**. Any other language with a component-model toolchain can be
+  added later by whoever wants it.
+
+### 1.2 Non-goals for v0
+
+- **Native plugins** **(human)**. 001's "No dynamic loading" covers native code only: no
+  `dlopen`, no `.so` or `.dll` loaded at runtime, Rust feature plugins stay compile-time. Sandboxed
+  WebAssembly server plugins are a separate runtime extension layer, loaded from a folder at
+  startup, and both stand. A component is data compiled by wasmtime inside the sandbox, never
+  native code the server loads.
+- Changing the ECS: plugins never add components, systems or schedules, and never see `Entity` or
+  `World` directly. Logic plugins remain the way to add real game systems.
+- Changing saves of other crates, or editing the resource pack while the server runs. Plugin
+  overlay rows apply when the pack loads (3.9).
+- Network, filesystem or environment access that a plugin asks for itself. Only the operator can
+  give them (3.4.1) **(human)**; without that, no WASI sockets, no preopened directories and no
+  environment.
+- A plugin registry or signing. Distribution is by the operator copying folders (3.2); node or
+  admin pushing plugin files to hosts is not planned for now **(human)**.
+- Determinism for replay. Plugin effects are not recorded by the packet replay tool
+  (`src/open-shen-robot`).
+- Client-side mods. The client patch (`src/open-shen-client`) is out of scope.
+- Calling other plugins' functions directly (component composition). Plugins talk only through
+  plugin messages.
+
+## 2. Depends on
+
+- `001_ARCHITECTURE` (servers, broker, the seam mechanisms), `011_TRANSPORT_BROKER` (subjects,
+  envelope, typed routes), `020_ECS_CORE` (`Registrar`, `Routes`, `SignalQueue`, timers),
+  `022_SERVER_FACADE` (config, features), `026_GATE_SESSION` and `027_GATE_ROUTING` (the gate's
+  packet path), `030_GAME_RUNTIME` (world task, dispatch, flush), `032_GAME_SEAM`,
+  `034_GAME_COMMANDS` and `088_COMMAND_TREE` (commands), `035_ADMIN` (`AdminOp`, `AdminRouter`),
+  `014_DATA_STORAGE` and `029_DBGATE` (the new table), `023_SDK_ACCOUNTS` (login hooks).
+- New external dependencies: `wasmtime`, `wasmtime-wasi` and `wasmtime-wasi-http` (Apache-2.0
+  WITH LLVM-exception, compatible with AGPL-3.0), host side only. `wit-bindgen` in the guest SDK
+  only. None of them is
+  in `Cargo.lock` today; the only wasm entries there are transitive `wasm-bindgen*` crates.
+- A `wasm32-wasip2` target in `rust-toolchain.toml` for the SDK's examples and the host's test
+  fixtures. The fixture rebuild script also needs `jco`, `componentize-py`, componentize-dotnet and
+  Wizer; nothing else in the build does.
+
+## 3. Design
+
+### 3.1 The WASM runtime
+
+**Decision (agent): wasmtime with the component model and a WIT interface.**
+
+| Option | For | Against |
+|---|---|---|
+| **wasmtime + component model** | Typed interfaces from one WIT file for every guest language; `bindgen!` generates the host side; epoch interruption, fuel, `ResourceLimiter`, pooling allocator, copy-on-write memory images; the reference implementation of WASI 0.2; Bytecode Alliance security process and fuzzing | Large dependency (compile time, binary size); component model tooling is younger than core modules; async component calls (WASI 0.3) still settling |
+| extism | Very quick to embed; PDKs for many languages; manifest and host functions built in | Bytes in, bytes out: every event becomes a hand-written serialization contract per language; its HTTP and config features are things we would turn off; it is wasmtime underneath anyway, with one more layer between us and the limits we need |
+| wasmer | Several backends (Cranelift, LLVM, singlepass), WASIX | Component model support lags wasmtime; WASIX is a non-standard ABI we would be tied to |
+| wasmi (interpreter) | Small, deterministic, fuel built in, no JIT | Roughly an order of magnitude slower; too slow for packet hooks |
+
+Two smaller calls inside that one:
+
+- **A synchronous host, async guests (human).** Engines run with `async_support(false)`: a world
+  call happens inside `settle` with the world borrowed, and cannot pause there. Calls into a
+  plugin are plain synchronous calls: world and thread instances on the world task, service
+  instances on a dedicated OS thread per plugin per process, fed by a channel. Host functions that
+  need I/O (key-value reads, plugin requests, deferred command and HTTP replies, granted network)
+  return a ticket at once and deliver the answer later through `on-reply`, on the instance that
+  asked. Each guest SDK turns tickets into its language's own async type, resolved by `on-reply`:
+  a Rust `Future` on a small executor, a JavaScript `Promise`, a C# `Task` through a
+  `TaskCompletionSource`, a Python awaitable on a small asyncio loop. Authors write
+  `async`/`await`. In a world instance, the code after an `await` runs inside that `on-reply`
+  call, on the world task with the world readable. Checks need their verdict at once, so the SDKs
+  refuse async check handlers. When wasmtime's native component async (WASI 0.3) is stable, it can
+  replace the tickets under the SDKs without changing their API; phase 0 checks its state.
+- **WASI 0.2, locked down (agent).** Rust guests on `wasm32-wasip2` and every other language's
+  toolchain import some WASI. The host links `wasmtime-wasi` with: no preopened directories, no
+  sockets or name lookup (`allow_tcp(false)`, `allow_udp(false)`, `allow_ip_name_lookup(false)`),
+  empty environment and arguments, stdout and stderr captured into the plugin's log, random from
+  the host. Anything else a guest imports fails at load with a named error. The operator can open
+  filesystem, network and environment per plugin (3.4.1).
+
+**Guest languages.** Rust is first-class (`wasm32-wasip2`, `wit-bindgen`). C and C++ work through
+`wit-bindgen c` and wasi-sdk. Go works through TinyGo's `wasip2` target. JavaScript and TypeScript
+(ComponentizeJS, through `jco componentize`), Python (componentize-py) and C# (componentize-dotnet,
+still marked experimental upstream) are supported with full world access **(human)**. Their
+components carry a whole runtime, tens of megabytes for JavaScript and Python, whose start-up
+writes most of its memory, so one instance per world would cost megabytes per world. Their SDKs
+default to thread instances (3.3), and their components are pre-initialised with Wizer, so
+creating an instance is mostly a memory map.
+
+**Sandbox limits (agent).** Per plugin, overridable in its config table:
+
+| Limit | Mechanism | Default |
+|---|---|---|
+| Time per call | Epoch interruption, one epoch ticker thread per process at 1 ms; `set_epoch_deadline` before each call | world and thread instance 2 ms, gate worker 1 ms, service instance 50 ms |
+| Memory | `StoreLimits` (`ResourceLimiter`): linear memory and table elements | world instance 16 MiB, thread instance 64 MiB, gate worker 16 MiB, service instance 64 MiB |
+| Instances | Pooling allocator slot counts; on-demand allocation past them | slots sized from `[game.runtime]` world limits |
+| Host calls with side effects | Counter per call | 64 mutations per call |
+| Timers | Counter per instance | 256 live timers |
+| Log lines | The house power-of-two throttle per plugin | as for server warnings |
+
+Fuel is not used **(agent)**: it costs a measurable share of every instruction and buys
+determinism we do not need, because a plugin never reads real time or real randomness except
+through the host. Time comes from the host: a world instance reads the world's `WallClock`
+(including the admin clock offset), a service instance reads the process's `RuntimeClock`. Random
+comes from a per-instance stream seeded by the host, never from `WorldRng`, so loading a plugin
+never shifts the game's own random sequence.
+
+**Crash isolation.** A trap (panic in the guest, out-of-bounds access, deadline, memory limit) is
+an `Err` from wasmtime, never a Rust panic. On a trap:
+
+1. The call's result is "no opinion": an observe event is lost, a check counts as allow, a packet
+   hook passes the packet through unchanged, a command answers with a failure line. **(human)**
+   A check whose plugin traps or times out always allows, so a broken plugin never locks players
+   out. There is no per-plugin fail-closed option.
+2. The instance is dropped, since a component instance is unusable after a trap, and a fresh one
+   is created on its next call. A world instance loses its in-memory state, and no snapshot is
+   taken of a trapped instance; the plugin keeps anything that matters in storage or `world-local`.
+3. The fault is logged with the plugin id and counted (`open_shen_plugin_faults_total`).
+4. More than 5 faults in 60 s on one process disables the plugin on that process until an
+   operator enables it again; node and admin see it as `faulted`.
+
+### 3.2 Plugin identity, manifest and versioning
+
+A plugin is a directory in `[plugins] dir`:
+
+```
+plugins/
+  login_guard/
+    plugin.toml
+    plugin.wasm
+```
+
+**Decision (agent):** a directory rather than a single file with an embedded manifest, so every
+language's toolchain can produce one without a post-build step. A packed single-file form can come
+later.
+
+```toml
+# plugin.toml
+id = "login_guard"              # a permission word: [a-z][a-z0-9_]{0,31}
+name = "Login guard"
+version = "1.2.0"               # semver
+api = "0.1"                     # the open-shen:plugin WIT package it was built against
+services = ["sdk", "gate", "game"]
+instances = "world"             # game only: "world" or "thread" (3.3); the SDK picks the default
+description = "Limits logins per address and greets returning players."
+license = "AGPL-3.0-only"
+
+# Everything the plugin may ever ask for. The operator grants a subset (3.4).
+requires = [
+  "event.game.player.logged_in",
+  "check.sdk.account.login",
+  "check.gate.session.token",
+  "message.send.login_guard",
+  "storage.kv",
+]
+optional = ["command.register"]
+```
+
+- **Plugin ids** are chosen by the author and must be unique in a deployment; two plugins with one
+  id refuse to load on every process. The id is a permission word, so it slots into capability
+  nodes (`message.send.login_guard`) and command permission nodes (`plugin.login_guard.*`).
+- **Versioning.** `version` is the plugin's own, shown in logs and admin listings. `api` names the
+  WIT package `open-shen:plugin@<api>`. While the API is `0.x`, the host loads a plugin only on an
+  exact minor match; from `1.0`, a host loads any plugin of the same major and a minor at or below
+  its own. The WIT package carries its own `CHANGELOG.md` from its first commit, as `PLUGIN_API`
+  does (022). The `0.x` rule holds until the human says otherwise **(human)**. A change that
+  alters a bridged event's shape bumps the WIT minor and adds its changelog line in the same
+  change **(agent)**.
+- **No sandbox in the manifest (human).** A manifest that names filesystem, network or environment
+  access refuses to load. Only the operator gives them (3.4.1).
+- **Distribution (human).** The operator copies plugin folders. Each host reads the folder named by
+  `[plugins] dir`, which the operator mounts: a shared volume in a Compose deployment, a plain
+  folder otherwise. The all-in-one binary reads its own folder. Nothing pushes plugins between
+  hosts; node and admin do not distribute them and this is not planned for now.
+
+### 3.3 Where a plugin runs, and how it knows
+
+**Which services.** A server role loads a plugin when the plugin is listed in that process's
+`[plugins] enabled` and the manifest's `services` names that role. Every server binary already
+shares `CommonConfig` (`crates/open-shen-bootstrap/src/config/mod.rs:29`); `[plugins]` joins it,
+so every role reads the same section and the env overlay (`OPEN_SHEN__PLUGINS__...`) works with no
+extra code. In the all-in-one binary each role in the process gets its own host, and they share
+one wasmtime `Engine` and one compiled module per plugin.
+
+**Instances (human): per world by default, per thread when the plugin asks.** This is the
+decision with the most consequences.
+
+| Instance | Where | Count | What it receives | Host access |
+|---|---|---|---|---|
+| Service instance | Every role that loads the plugin | 1 per plugin per process, on its own thread | `init`, plugin messages, request replies, service-scoped timers, every event of the non-game roles, deferred game events, commands with no player target | Service-wide API: context, logging, metrics, storage, messages, the role's own read API |
+| World instance | `game` only, `instances = "world"` | 1 per plugin per world task, created on the world's first call into the plugin and dropped when the world unloads | Synchronous world events and checks, the world's packet hooks, world-clock timers, commands targeting a player in the world, scene Lua calls | Everything the service instance has, plus direct reads and writes on that world |
+| Thread instance | `game` only, `instances = "thread"` | 1 per plugin per tokio worker thread, created on the thread's first call into the plugin | What a world instance receives, for every world whose call runs on that thread | What a world instance has, for the world of the running call; per-world state in `world-local` |
+| Gate worker | `gate` only, phase 3 | `workers` per plugin per gate (default: available parallelism); a session is pinned to `session_id % workers` | Packet hooks and the session check for its sessions | Session-scoped API |
+
+Why not one instance per process: world tasks run in parallel on tokio's worker threads, and a
+wasmtime `Store` can be entered by one thread at a time. One shared instance would put a mutex in
+every world's hot path, and one slow plugin call would stall every world behind it. Per-world
+instances follow the "one tokio task per game world" rule of 001 and need no locks. The cost is
+that plugin memory is per world: a plugin that needs a process-wide counter uses `local-kv`
+(3.8), and anything that must survive goes to storage. Envoy's proxy-wasm makes the same trade,
+one VM per worker thread with a host-side shared data store, and it has held up in production.
+
+**Thread instances (human).** A world call is synchronous and nothing else runs on its thread
+until it returns, so the instance that belongs to the current tokio worker thread can be used
+with no lock. A world task moves between threads at its await points, so a thread instance serves
+many worlds and one world is served by several instances: its linear memory is scratch. Anything
+per world goes to `world-local` (3.8), a host-side store per plugin per world that is dropped with
+the world, or to per-player storage; `context()` names the calling world on each call. The count
+is bounded by the runtime's worker threads instead of the number of worlds, which is what makes
+JavaScript, Python and C# affordable. Thread instances need no snapshot on hot reload (4).
+
+World instances are cheap with the pooling allocator and copy-on-write memory images
+(instantiation in the tens of microseconds for a small Rust plugin), but they are not free:
+section 3.13 budgets them. Both kinds are created lazily, on the first call a world (or thread)
+makes into the plugin, so a world nobody's plugin hears from costs nothing.
+
+**How a plugin learns where it is.** `host.context()` returns:
+
+```wit
+record context {
+  plugin: string,            // its own id
+  plugin-version: string,
+  api: string,
+  service: service-kind,     // sdk, dispatch, gate, node, game, dbgate, multi, admin
+  server-id: u32,            // ServerId
+  region: option<string>,    // none for sdk and dispatch (Scope::Global)
+  incarnation: u64,          // Incarnation, changes on every restart
+  instance: instance-kind,   // service | world(u64) | thread(u32) | worker(u32)
+  world: option<u64>,        // the calling world, for world and thread instances
+  sandbox: sandbox-grants,   // what the operator opened (3.4.1)
+}
+```
+
+These are the transport's own `Identity { scope, kind, id, incarnation }`
+(`crates/open-shen-transport/src/address/identity.rs:154`) and `ServiceKind` (`:53`), so a plugin
+uses the same names as the broker. A service instance can also ask for the region's peers
+(`host.peers(kind)`, answered from node's `SERVER_LIST`) and is told when they change (the
+`node.server_changed` event, from node's `SERVER_CHANGED` fan-out topic).
+
+### 3.4 Capabilities and how an operator grants them
+
+**Decision (agent): capabilities are permission nodes.** They reuse `PermissionNode` and
+`PermissionSet` from `crates/open-shen-types/src/permission.rs`: dotted lowercase words, a trailing
+`*` wildcard, a leading `-` negation that always wins, 64 bytes per node, 64 nodes per set. No new
+grammar, and operators already know it from account permissions.
+
+| Family | Form | Grants |
+|---|---|---|
+| Events | `event.<service>.<domain>.<name>` | Subscribing to one observe event, e.g. `event.game.quest.state_changed` |
+| Checks | `check.<service>.<domain>.<name>` | Answering one cancellable check, e.g. `check.game.chat.send` |
+| Packets | `packet.read.<message>`, `packet.write.<message>` | Seeing, or also rewriting, dropping and injecting, one base message by its snake-case name, e.g. `packet.write.private_chat_notify`; `packet.read.*` for all non-denied |
+| Messages | `message.send.<plugin>`, `message.receive` | Sending to one plugin id (its own id included), receiving at all |
+| Storage | `storage.player`, `storage.kv`, `storage.local` | Per-player save data, the regional or global key-value table, the process-local store |
+| Game reads | `game.read` | Player, entity, inventory and quest reads |
+| Game writes | `game.write.<op>` | One `AdminOp` kind, e.g. `game.write.grant_items`, `game.write.teleport` |
+| Commands | `command.register` | Registering GM commands under `plugin.<id>.*` |
+| Admin | `admin.op` | Running an `AdminOp` on a uid anywhere in the region through the `AdminRouter` |
+| Script | `script.call.<name>`, `script.define.<name>` | Calling one existing `ScriptLib` function (`script.call.*` for all); adding one new `ScriptLib` function for scene Lua |
+| Data | `data.overlay` | Shipping overlay rows in the plugin's `overlay/` folder (3.9) |
+| HTTP | `http.route` | Serving routes under `/plugins/<id>/` on sdk |
+
+How grants combine:
+
+1. The manifest's `requires` and `optional` are what the plugin may ever use.
+2. The operator writes `grants` in the plugin's config table.
+3. The effective set is the intersection. A `requires` node the operator did not grant stops the
+   plugin from loading, with an error naming the node; a missing `optional` node only turns that
+   feature off.
+4. Every host function checks the effective set and returns `error.denied` (never a trap) when a
+   capability is missing. Subscriptions are checked once, when the plugin subscribes.
+5. On load, each process logs the plugin's id, version, hash and effective grants at `info`, and
+   admin's `ListPlugins` returns them.
+
+```toml
+[plugins]
+dir = "plugins"
+enabled = ["login_guard"]          # nothing loads unless listed here
+
+[plugins.login_guard]
+grants = "event.game.player.*,check.sdk.account.login,check.gate.session.token,message.send.login_guard,storage.kv"
+priority = 10                      # higher runs first (3.5)
+sha256 = "9f2c..."                 # optional pin; a mismatch refuses to load
+memory_mib = 16
+config = """
+max_logins_per_minute = 5
+"""
+```
+
+`config` is handed to `init` as text; the plugin parses it however it likes. A plugin with
+`grants = "*"` loads with a warning.
+
+#### 3.4.1 Filesystem, network and environment (human)
+
+Three flags outside the capability system, set only by the operator. A plugin cannot request them:
+they have no permission node, `grants = "*"` does not include them, and a manifest that names them
+refuses to load (3.2).
+
+```toml
+[plugins.login_guard.sandbox]
+filesystem = [{ path = "data/login_guard", mount = "/data", write = true }]
+network = ["api.example.com:443"]      # host:port allowlist; "*" for any address
+env = ["LOGIN_GUARD_API_KEY"]          # passed through from the server's own environment
+```
+
+- `filesystem` preopens each directory with `preopened_dir`, read-only unless `write = true`.
+  Paths are relative to the process's working directory.
+- `network` opens WASI sockets through `socket_addr_check` against the allowlist, and outgoing
+  HTTP through `wasmtime-wasi-http`. Name lookups are allowed only for allowlisted host names.
+  Network calls are refused in world and thread instances, since a blocking connect would blow the
+  2 ms deadline; world code reaches the network through its service instance (`post-local`) or
+  awaits a ticket.
+- `env` passes the named variables through with `envs`; nothing else of the environment is
+  visible.
+- `context().sandbox` tells a plugin what it was given, so it can degrade instead of trapping.
+- The load log line names each flag at `warn`, and `ListPlugins` returns them.
+
+### 3.5 Events
+
+#### 3.5.1 How events reach plugins
+
+The game already has a typed event bus: logic crates `emit` events into the `SignalQueue`
+(`crates/open-shen-ecs/src/signal.rs:468`), and `settle` (`:254`) delivers each to the `fn`
+subscribers registered with `Registrar::on_event` (`plugin.rs:264`) in registration order. About
+290 subscriptions live in the game crate and 380 in the logic crates.
+
+**Decision (agent): one bridge logic plugin, `plugin-bridge`, registered after `game-seam`.**
+
+- For each Rust event type that maps to plugin events, it registers
+  `r.on_event(bridge::<E>)`, a generic function that monomorphises to a plain `fn` pointer, which
+  is what `Routes` requires; the registry is frozen after `finish`, so the set of bridged types is
+  fixed at build time.
+- `bridge::<E>` maps the event to its WIT event kind, reads one bit in the `PluginListeners`
+  resource, and returns at once when no plugin listens. Only when one does it convert the payload
+  and call the plugins' world or thread instances in priority order, creating a world's instance
+  on its first call.
+- Registered last, it runs after every Rust subscriber of the same event, so plugins observe the
+  state those subscribers left behind.
+- When `[plugins] enabled` is empty at startup, the bridge is not registered at all, and a server
+  with no plugins runs the exact code it runs today.
+
+Events that do not exist yet (entity spawn and despawn, chat, gacha, mail, logout, commands) get
+new emit points. Each is wrapped in `emit_listened::<E>(world, || event)`, a new helper in
+`open-shen-ecs` that checks the same bitset before building the event, so a hot path like
+`spawn_entities` pays no allocation when nobody listens. Today every `emit` allocates a box and
+counts toward the 4096-signal guard whether or not anything subscribes (`signal.rs:444-452`,
+`:264-274`); `emit_listened` avoids both for plugin-only events, and high-rate ones set
+`COUNTS_TOWARD_CAP = false`.
+
+`PlayerEvent` is one Rust type with forty `PlayerEventKind` variants (`player-core/src/event.rs:33`);
+the bridge maps each variant to its own plugin event kind and checks the bit after matching the
+variant.
+
+#### 3.5.2 Sync, deferred, observe and check
+
+- **Subscribing (agent).** Subscriptions (`host.subscribe(kind, mode)`,
+  `host.subscribe-check(kind)`, `packets.subscribe(name, direction)`), `ScriptLib` definitions
+  and command registration are made in the service instance's `init`, and hold for every instance
+  of the plugin in that process. That is what lets instances be created lazily and keeps the
+  listener bitsets per process. Every instance still runs `init(config)` when it is created; a
+  world, thread or worker instance uses it to set up its own state, and `context().instance` tells
+  them apart. A plugin that cares about only some worlds returns early in its handler.
+- **Observe events** are delivered after the fact and cannot change the outcome. A plugin chooses
+  per subscription:
+  - `sync` (default in a world instance): called on the world task during settle, with the world
+    readable and writable. Mutations go through the host API and raise their own events, which
+    settle delivers in later rounds, never nested inside the current call.
+  - `deferred`: the payload is copied to the plugin's service instance through a bounded channel
+    and the world task moves on. For analytics, logging, or anything slow. A full channel drops the
+    oldest event and counts it.
+- **Checks** are asked synchronously before the action, and answer
+  `verdict = allow | deny(reason) | replace(payload)`. `replace` only exists where a check
+  defines a payload (chat text, a region list). Checks never run deferred and never await: the
+  SDKs refuse an async check handler.
+- **Ordering (agent).** Plugins run in descending `priority`, ties broken by plugin id. For a
+  check, the first `deny` stops the chain; a `replace` passes the replaced payload to the next
+  plugin. Observers of the matching event see the final outcome.
+- **Reentrancy.** The host never calls an instance that is already on the stack. An event raised
+  by a plugin's own host call is queued like any other and delivered after the call returns; this
+  is what `settle` does anyway, and wasmtime would trap on reentry otherwise.
+
+**Where checks live (human).** Logic crates are pure and must not know about plugins. Checks use
+the shape of seam mechanism 8 (Reads): `open-shen-ecs` gains a `Checks` resource holding a
+function pointer, `fn(&mut World, &Check) -> Verdict`, whose default allows everything, and a
+`Check` enum of plain values from `open-shen-types`. A logic crate calls `checks::ask(world,
+Check::ChatSend { .. })` at the decision point; the plugin host installs the real function in the
+game. It is seam mechanism 9 in 001 **(human)**: in code it has the shape of mechanism 8
+(Reads), but it is a veto asked before an action, not a value read.
+
+#### 3.5.3 Taxonomy
+
+Names below are the WIT event kind and its capability suffix. "Exists" names the event or hook
+already in the code; "new" names the function where the emit point would go.
+
+**Game: player and session**
+
+| Event | Kind | Source |
+|---|---|---|
+| `player.logged_in` | observe | exists: `PlayerEventKind::LoggedIn` (`player-core/src/event.rs:55`, emitted in `basic/time.rs:90`); `PlayerPhase::Login` |
+| `player.first_login` | observe | exists: `PlayerPhase::FirstLogin` (`ecs/src/plugin.rs:62`), run from `login/enter.rs:221` |
+| `player.leaving` | observe | exists: `PlayerPhase::Leaving`, run in `Registry::extract_player` (`plugin.rs:491`) |
+| `player.joined_world`, `player.left_world` | observe | exists: `PlayerJoinedWorld`, `PlayerLeftWorld` (`game/src/coop/mod.rs:127`, `:136`) |
+| `player.level_up`, `player.prop_changed`, `player.open_state_changed`, `player.profile_changed` | observe | exists: `PlayerEventKind` variants |
+| `player.saved` | observe, deferred only | new: `save::save_now` (`game/src/save/mod.rs:440`) |
+
+**Game: scene and entities**
+
+| Event | Kind | Source |
+|---|---|---|
+| `scene.enter` | check | new: at the transfer request in world-scene's enter state machine, before any state moves; deny keeps the player where they are |
+| `scene.entered`, `scene.left`, `scene.enter_done`, `scene.transfer_finished` | observe | exists: `EnteredScene`, `LeftScene`, `SceneEnterDone`, `TransferFinished` (`world-scene/src/events.rs:199`, `:210`, `:226`, `:235`) |
+| `entity.spawned`, `entity.despawned` | observe, batched per call | new: `spawn_entities`, `despawn_entities` (`world-scene/src/entity.rs:79`, `:225`), behind `emit_listened` |
+| `entity.died` | observe | exists: `CreatureDied` with `killer` (`world-combat/src/life/kill.rs:101`) |
+| `monster.died`, `gadget.died`, `avatar.died` | observe | exists: `MonsterDied` (`world-gadget/src/monster/death.rs:38`), `GadgetDied` (`gadget/death.rs:24`), `AvatarDied` (`kill.rs:121`) |
+| `entity.damaged` | observe, deferred by default | exists: `CreatureDamaged` (`world-combat/src/hit/mod.rs:126`); high rate, so the bridge refuses `sync` here in v0 |
+| `avatar.hp_changed` | observe | exists: `AvatarHpChanged` (`world-combat/src/events.rs:35`) |
+| `gadget.state_changed` | observe | exists: `GadgetStateChanged` (`world-gadget/src/gadget/state.rs:28`) |
+| `group.trigger_fired` | observe | exists: `GroupTriggerFired` (`world-group/src/event/mod.rs:200`) |
+
+**Game: progression and items**
+
+| Event | Kind | Source |
+|---|---|---|
+| `quest.state_changed` | observe | exists: `QuestStateChanged` (`player-quest/src/event.rs:7`), emitted in `lifecycle::emit_state` (`lifecycle/mod.rs:1064`) |
+| `quest.parent_state_changed` | observe | exists: `ParentQuestStateChanged` (`event.rs:14`) |
+| `item.obtained`, `item.lost`, `item.used` | observe | exists: `ItemsObtained` (with `ActionReasonType`), `ItemsLost`, `ItemUsed`, from `item/grant.rs:74` and `item/pay.rs:174` |
+| `avatar.obtained`, `avatar.level_up`, `avatar.current_changed` | observe | exists: `PlayerEventKind` variants |
+| `team.changed` | observe | exists: `SceneTeamChanged` (`world-scene/src/events.rs:282`) |
+| `dungeon.started`, `dungeon.left`, `dungeon.settled` | observe | exists: `DungeonStarted`, `DungeonLeft` (`world-dungeon/src/events.rs:8`, `:17`), `DungeonSettled` (`settle/mod.rs:64`) |
+| `gacha.pull` | check | new: `on_do_gacha` (`feature-gacha/src/wish/mod.rs:39`), before the cost is paid |
+| `gacha.pulled` | observe | new: same function, after the roll, with banner, items and pity counters |
+| `mail.claimed` | observe | new: the `ClaimMails` intent's executor (`feature-mail/src/intent.rs:40`) |
+
+**Game: chat and commands**
+
+| Event | Kind | Source |
+|---|---|---|
+| `chat.send` | check, with `replace(text)` | new: `on_private_chat` (`feature-social/src/chat/mod.rs:40`) and world chat `on_chat` (`game/src/coop/chat/world.rs:26`), after `trimmed` and before the line is sent |
+| `chat.sent` | observe | new: same two functions, after sending |
+| `command.run` | check | new: in `Console` (`game/src/commands/handle.rs`), after parsing and the permission check, before the route |
+| `command.executed` | observe, deferred by default | new: same place, with the reply status |
+
+**Game: service-scoped (service instance)**
+
+| Event | Kind | Source |
+|---|---|---|
+| `world.started`, `world.stopped` | observe | new: `WorldDirectory::get_or_start` and the world task's stop (`game/src/runtime/directory.rs`, `task.rs`) |
+| `server.stopping` | observe | new: the bootstrap shutdown signal, before the save drain |
+
+**Gate (phase 3)**
+
+| Event | Kind | Source |
+|---|---|---|
+| `session.opened` | observe | `SessionTask::new` (`gate/src/session/mod.rs:162`) |
+| `session.version_detected` | observe | `detect_version` (`session/detect.rs:29`) |
+| `session.token` | check | `on_token_request` (`gate/src/routing/token.rs:38`), after sdk verified the token; the plugin sees uid, account id and address, never the token |
+| `session.logged_in`, `session.closed` | observe | `routing/login.rs`, the session's close path |
+
+**sdk, dispatch, node, multi (phase 4)**
+
+| Event | Kind | Source |
+|---|---|---|
+| `account.login` | check | sdk's `login/granter.rs:47`, `passport.rs:81`, `shield.rs:78`; account id, name and address, never the password |
+| `account.register` | check | sdk's `register/mod.rs` (`submit`), with the name and address |
+| `account.registered` | observe | same, after the row exists |
+| `region.list` | check, with `replace(list)` | dispatch's `region_list` (`dispatch/src/http.rs:52`) |
+| `region.current` | check, with `replace(gate)` | dispatch's `cur_region` (`http.rs:66`) |
+| `node.server_changed` | observe | node's `publish_changes` (`node/src/service.rs:920`) |
+| `node.player_online`, `node.player_offline` | observe | node's online map |
+| `mail.send` | check | multi's mail send handler (036); exact function to be named when phase 4 starts |
+| `social.friend_requested`, `match.matched` | observe | multi's social and match handlers (036, 037); same |
+
+### 3.6 Raw packets
+
+**Decision (agent): plugins see base-schema protobuf bytes keyed by the stable `MessageKind`,
+never a client version's wire format.**
+
+- The gate already turns every client packet into a typed base `Packet` and forwards it to the
+  game as base-encoded bytes tagged with the stable `MessageKind` u16 (generated in
+  `crates/open-shen-protobuf-compiler/src/emit/packet.rs:50`). The game never sees a client
+  version (001). Plugins follow the same rule, so a plugin works for every client version at once
+  and survives a protocol bump unless the message itself changed.
+- The host does not hand plugins decoded structs. A plugin that wants typed messages links a
+  generated guest crate, `open-shen-plugin-proto` (phase 3), built from the protocol repository's
+  base schema by `open-shen-protobuf-compiler`. Bytes keep the host cost to one copy into guest
+  memory and keep the WIT independent of the protocol's hundreds of messages.
+- Host-side validation: rewritten or injected bytes are decoded with `Packet::decode_base` before
+  they go anywhere. Bytes that do not decode are refused with an error, so a plugin cannot push
+  malformed data at a client or a handler.
+- **Names (agent).** Plugins subscribe by the base message's snake-case name
+  (`packets.subscribe("private_chat_notify", to-client)`), and `packets.kind-of(name)` and
+  `packets.name-of(kind)` map between names and `MessageKind` for comparisons in `on-packet`. The
+  guest SDKs also ship name and kind constants generated from the base schema.
+- **Targets (agent).** `on-packet` gets a `packet-target`: `player(uid)` for one player,
+  `players(list<u32>)` for a game outbound entry sent to several (`Recipient::Scene`, `World`),
+  and `session(u64)` for a gate session before login, which has no uid yet.
+
+**Hook points.**
+
+| Where | Direction | Point | Bytes on hand |
+|---|---|---|---|
+| game | client to server | `WorldTask::dispatch` (`game/src/runtime/dispatch.rs:15`), after the player lookup and before `Packet::decode_base` | yes: `input.body` is base bytes already |
+| game | server to client | `flush::group` (`game/src/runtime/flush.rs:54`), after `OutFrame::encode` | yes: one encode per entry already |
+| gate | client to server | `deliver` (`gate/src/session/inbound.rs:192`), before `InboundAction::Forward` | no: one `encode_base`, paid only for subscribed kinds |
+| gate | server to client | `forward::to_client` (`gate/src/routing/forward.rs:44`) and `Router::fanout` (`gate/src/routing/router.rs:96`), before the version encode | yes for frames, no for the typed fan-out path |
+
+- **Read** and **drop**: a hook returns `pass`, `drop`, `exclude(list<u32>)` or `replace(bytes)`.
+  `exclude` removes some receivers from an outbound entry and keeps it for the rest.
+- **Rewrite**: `replace(bytes)`. On the game's outbound side one entry can go to several players
+  (`Recipient::Scene`, `World`); a rewrite applies to all of them. A plugin that wants to change
+  one receiver's copy excludes that receiver and sends it its own copy.
+- **Inject**: `packets.send-to-client(uid, kind, bytes)` pushes onto the world's `Outbox`
+  (`ecs/src/outbox.rs:34`), so it keeps the ordering guarantees of everything else sent in that
+  call. `packets.inject-from-client(uid, kind, bytes)` queues a `WorldInput::Packet` as if the
+  client sent it, and it goes through dispatch (and the other plugins' hooks) normally. At the
+  gate, a worker can inject toward its session's client through `Outbound::send`
+  (`gate/src/session/outbound.rs:31`) or toward the game through `forward::to_game`.
+- **Gate or game (agent).** The game is the default place for packet work, because it has the
+  world and costs nothing extra. The gate is for session-level work that must happen before login
+  or that no game sees.
+
+**Cost.** Each hook site reads one bit in a `[u64; 1024]` bitset indexed by `MessageKind` per
+direction. With no subscriber that is the whole cost. With one, it is a copy into guest memory,
+the call, and on `replace` one `decode_base`. Packets that flow constantly
+(`CombatInvocationsNotify`, `AbilityInvocationsNotify`, `EntityMoveInfo` paths, `UnionCmdNotify`
+contents) are subscribable but called out in the SDK documentation as expensive; section 3.13
+budgets them.
+
+**Off-limits (agent).** A built-in deny list, not grantable in v0, not even by `packet.read.*`:
+
+- `GetPlayerTokenReq` and `GetPlayerTokenRsp` (account token, key seeds), `PlayerLoginReq` (the
+  token again), `GetAuthkeyReq` and `GetAuthkeyRsp` (the wish history authkey), and any message
+  carrying a `client_rand_key`, `server_rand_key`, `secret_key`, `sign` or `token` field. The
+  list is generated from field names at build time and checked by a test, so a new message with
+  such a field is denied by default.
+- Kinds that exist in no base schema (unknown cmd ids) are never exposed.
+- `UnionCmdNotify` is never hooked as a whole; the gate already splits it (`split`,
+  `inbound.rs:229`), and the parts are hooked one by one.
+
+### 3.7 Plugin messages across services
+
+**Addressing.** A message names the target plugin id and one of three targets:
+
+```wit
+variant target {
+  instance(tuple<service-kind, u32>),   // one server: kind + ServerId
+  any(service-kind),                    // one instance of a kind, load-balanced
+  every(service-kind),                  // every instance of a kind in the region
+}
+```
+
+**Transport (agent): three broker subjects per service kind, one subscription each per process,
+not one per plugin.** Using the subject rules in `crates/open-shen-transport/src/address/subject.rs`:
+
+| Target | Subject | Delivery |
+|---|---|---|
+| `instance(kind, id)` | `<scope>.<kind>.<id>.plugin.msg` | direct |
+| `any(kind)` | `<scope>.<kind>.plugin.msg` | `Delivery::Queue(QueueGroup::service(kind))` |
+| `every(kind)` | `<scope>.<kind>.plugin.cast` | `Delivery::Fanout` |
+
+The body is a new internal message in the transport's schema:
+
+```proto
+// package open_shen.plugin
+message PluginMessage {
+  string to_plugin = 1;
+  string from_plugin = 2;   // stamped by the sending host, never by the plugin
+  string channel = 3;       // the plugin's own label, at most 64 bytes
+  bytes payload = 4;        // opaque, at most 64 KiB
+}
+```
+
+The sender's service kind, server id, region and incarnation come from the broker envelope's
+`Sender` (`proto/envelope.proto`), which the sending host fills in; the receiving plugin sees them
+in `message.from`. A plugin cannot claim another plugin's id or another server's identity. The
+receiving host looks `to_plugin` up and hands the message to that plugin's service instance; a
+plugin that is not loaded there makes the host answer a request with `not-loaded` and drop a
+one-way message with a debug line. A world instance reaches its own service instance, and back,
+through a local channel (`host.post-local`), with no broker hop.
+
+`sdk` and `dispatch` are global. Plugin messages may still target one instance of them or all of
+them **(human)**, on the subjects above under the reserved region `global`; 001 records the
+exception.
+
+**Delivery.** At most once, like the broker underneath: NATS core and the socket hub do not
+persist. Messages from one sender process to one subject arrive in send order; nothing is promised
+across subjects or senders. A plugin that needs durability writes to the key-value store and sends
+a hint.
+
+**Request and response.** `messages.request(to, target, channel, payload, timeout-ms)` returns a
+ticket at once; the host issues a broker `request_with_timeout` (`broker/mod.rs:301`), the target
+plugin's `on-request` returns `result<list<u8>, string>`, and the answer comes back through the
+requester's `on-reply(ticket, result)`. Timeouts (default 5 s, at most 30 s) and `not-loaded`
+arrive the same way. `every` cannot be used for a request.
+
+**Limits.** 64 KiB per payload, a token bucket per plugin per process (default 200 messages per
+second, burst 400), drops counted in `open_shen_plugin_messages_dropped_total`.
+
+### 3.8 Host API beyond events
+
+The WIT splits the imports into interfaces, so a language's bindings only pull what a plugin uses:
+
+| Interface | Functions (abridged) | Capability |
+|---|---|---|
+| `host` | `context`, `peers`, `subscribe(kind, mode)`, `subscribe-check(kind)`, `log(level, msg)`, `now-ms`, `random-u64`, `set-timer(delay-ms, repeat, tag) -> id`, `cancel-timer`, `post-local` | per event and check |
+| `metrics` | `counter-add(name, value)`, `gauge-set`, `histogram-record` | none |
+| `game` | `player(uid) -> player-info`, `players-in-world`, `entity(entity-id) -> entity-info`, `entities-near(pos, radius)`, `item-count(uid, item)`, `quest-state(uid, quest)`, `run-op(uid, admin-op) -> result<list<string>, op-error>`, `send-system-message(uid, text)` | `game.read`, `game.write.<op>` |
+| `packets` | `subscribe(name, direction)`, `kind-of(name)`, `name-of(kind)`, `send-to-client`, `inject-from-client` | `packet.read.*`, `packet.write.*` |
+| `messages` | `send`, `request` | `message.send.<id>` |
+| `storage` | `player-get(uid)`, `player-set(uid, bytes)`, `kv-get`, `kv-put`, `kv-delete`, `kv-list(prefix)`, `kv-cas`, `kv-watch(prefix)`, `local-get`, `local-set`, `local-cas`, `world-get`, `world-set` | `storage.*`; `world-*` needs none |
+| `commands` | `register(command-spec)`, `reply(call-id, command-reply)` | `command.register` |
+| `script` | `call(name, args) -> result<list<lua-value>, string>`, `define(name)` | `script.call.<name>`, `script.define.<name>` |
+| `http` | `route(prefix)`, `respond(request-id, response)` | `http.route` |
+
+**Watched keys (agent).** Checks cannot await, so they cannot read the key-value table. A plugin
+calls `kv-watch(prefix)` from its service instance; the host copies the plugin's rows under that
+prefix into its process-local store and keeps them current from a `plugin.kv` fan-out subject that
+dbgate and sdk publish each write on. A check then reads them with `local-get`.
+
+**Reading game state.** World instances read the world directly during a call. The host holds
+the `&mut World` of the running call behind a scoped pointer set for exactly that call's
+duration, which is the same pattern the Lua VM uses to reach the world from a binding
+(`crates/open-shen-lua/src/vm/context.rs`, `HOST_KEY`). Reads return plain records built from
+version-neutral ids (`Uid`, `EntityId` from `open-shen-types`, `ItemId`, quest ids), never
+`Entity`.
+
+**Mutating game state (human): `AdminOp` for players, `ScriptLib` for the world.** The GM tools
+already run every player-level mutation through one catalogue, `AdminOp`
+(`crates/open-shen-transport/proto/admin.proto:169`):
+grant items, teleport, spawn, set prop, quest, heal, kick, announce, send mail, unlock map,
+godmode and more, executed in the world by `admin::exec::exec` (`game/src/admin/exec.rs:101`).
+Plugins reuse it instead of a second mutation layer:
+
+- `game.run-op(uid, op)` on a uid in the calling world runs `exec` directly, synchronously.
+- On a uid elsewhere (needs `admin.op`), the host goes through the `AdminRouter`
+  (`transport/src/admin/router.rs:49`), which locates the player and queues an offline op when
+  they are offline; the answer arrives through `on-reply`.
+- The WIT mirrors the `AdminOp` oneof as a variant, so other languages get typed ops without
+  protobuf. Each op kind is its own capability (`game.write.grant_items`).
+- Grants made this way carry a plugin `ActionReasonType` where the client shows one, and every
+  op is written to `admin_audit` with the caller `plugin:<id>`.
+
+World and entity changes (killing or moving an entity, setting a group variable, refreshing a
+suite, creating a gadget) go through `script.call` (3.9), which runs the existing `ScriptLib`
+bindings. `AdminOp` grows only by ops a GM would want too; there is no third, plugin-only op set.
+
+**Timers.** World instances schedule on the world's `Timers` (`ecs/src/time/timer.rs:47`) with
+one trampoline `TimerFn` and the `payload: u64` carrying the plugin's index and timer id, so a
+world timer follows the world's clock, pause and admin offset like every other timer. Service
+instances get a timer wheel on their own thread.
+
+**Logging and metrics.** `log` goes to `tracing` with target `plugin::<id>` and the server's
+existing format, throttled per plugin. Metrics go to the `metrics` crate already behind
+`/metrics` (`open-shen-bootstrap`), named `open_shen_plugin_<id>__<name>`, at most 32 series per
+plugin. The host adds its own per-plugin series: calls, call time histogram, faults, deadline
+hits, memory in use, deferred events dropped, messages sent and dropped.
+
+**Commands.** `commands.register` takes a small tree mirroring `open-shen-commands`' builder
+(`crates/open-shen-commands/src/tree.rs`: literal, typed argument, optional, `player()` target,
+summary) with argument types limited to the plain ones (int, float, word, rest, item id, avatar
+id, quest id, player). Commands are registered during `init` and added to the game's tree before
+it is built. Every plugin command gets the permission node `plugin.<id>.<command>`, so account
+permission sets grant them like any other. In the game's command `Handler` enum
+(`game/src/commands/handler.rs:26`), a new `Handler::Plugin { plugin, command }` routes the call
+the way `Handler::World` does, as a `CustomOp` to the target's world, where the plugin's world or
+thread instance's `on-command` answers with styled lines. Commands without a player target run on
+the service instance. `on-command` may answer `pending` and send the real reply later with
+`commands.reply(call-id, reply)`; after 30 s the host answers with a timeout failure. In the SDKs
+this is an async command handler. Audit rows are written the same way as for stock commands.
+
+### 3.9 Interplay with what exists
+
+- **Lua group scripts (human).** Plugins observe `group.trigger_fired`, call existing `ScriptLib`
+  functions and add new ones.
+  - `script.call(name, args)` runs the existing binding with a host-built `ScriptCx` on the
+    world's `Vm` through `run_lua_call` (`world-group/src/scripts/vm.rs:114`), so plugins and Lua
+    share one implementation and one set of checks. It works only from a world or thread instance,
+    during a call.
+  - `script.define(name)` adds a `ScriptLib` name; scene Lua calling it reaches the plugin's
+    `on-script-call` synchronously, on the world task. `bind_function` refuses names outside the
+    465-name `CATALOGUE` (`crates/open-shen-script/src/bind/mod.rs:135`); it gains a second,
+    per-process list of plugin names, fixed before the first world starts. A plugin that defines a
+    `CATALOGUE` name refuses to load, and two plugins defining the same name both refuse to load
+    **(agent)**.
+  - Arguments and results are a `lua-value` variant: nil, bool, integer, number, string, and a
+    table as a list of key-value pairs. The Lua `context` arrives as the calling group and entity
+    ids **(agent)**.
+- **GM commands.** Plugin commands join the same tree, so they appear in `help`, in the terminal
+  completer, in chat, in GM talk's `hello`, in node's `CommandInfo` table and in the CLI's
+  `shell`, with no frontend changes. Node's command table refresh (the game's 30 s remote table)
+  picks up a reloaded plugin's commands.
+- **The admin service.** New RPCs in `open_shen.admin.v1`: `ListPlugins` (per server: id,
+  version, hash, grants, state, faults), `EnablePlugin`, `DisablePlugin`, `ReloadPlugin` and
+  `SendPluginMessage` (an operator message to a plugin, delivered like a plugin message with
+  `from_plugin = "admin"`). The CLI gains `plugins list|enable|disable|reload|send`. Each is a new
+  permission node under `admin.plugins.*`.
+- **Overlays (human).** A plugin may ship resource pack overlay rows in an `overlay/` folder beside
+  `plugin.wasm`, in the server overlay format of 018, with `data.overlay`. Every process that
+  loads the pack applies the overlays of the plugins in its `[plugins] enabled`, in plugin
+  priority order and under the operator's own overlay, so the operator always wins **(agent)**.
+  Changing them needs a restart, not a hot reload. The GM UI overlay is unaffected beyond showing
+  plugin commands.
+- **Logic plugins.** A Rust developer who needs real systems still writes a logic plugin and adds
+  it to the `GameBuilder`. Server plugins never replace that path.
+
+### 3.10 The SDK
+
+**Decision (agent): WIT first, Rust guest crate first among languages.**
+
+- `src/open-shen-plugin-sdk/wit/` holds the `open-shen:plugin` package. It is the source of truth;
+  the host's `wasmtime::component::bindgen!` reads it from there.
+- `src/open-shen-plugin-sdk` is the Rust guest crate: `wit-bindgen` output, a `Plugin` trait with
+  default no-op methods, small typed wrappers (`Event`, `Check`, `Verdict`, `AdminOp` builders),
+  and an `export_plugin!` macro.
+- `src/open-shen-plugin-sdk/examples/` holds the example plugins the in-game checks use.
+- `src/open-shen-plugin-sdk/guests/` holds thin packages for JavaScript and TypeScript, Python and
+  C# over their toolchains' generated bindings: the ticket-to-async adapter, generated packet
+  constants, and `instances = "thread"` in their templates. C and C++ use `wit-bindgen c` output
+  directly. The wiki gets a page per language when phase 6 lands.
+- Every SDK gives `async`/`await` over tickets (3.1).
+
+A sketch of the WIT world:
+
+```wit
+package open-shen:plugin@0.1.0;
+
+world plugin {
+  import host;
+  import metrics;
+  import game;
+  import packets;
+  import messages;
+  import storage;
+  import commands;
+  import script;
+  import http;
+
+  export init: func(config: string) -> result<_, string>;
+  export on-event: func(event: event);
+  export on-check: func(check: check) -> verdict;
+  export on-packet: func(direction: direction, target: packet-target, kind: u16, body: list<u8>) -> packet-action;
+  export on-message: func(message: message);
+  export on-request: func(message: message) -> result<list<u8>, string>;
+  export on-reply: func(ticket: u64, reply: result<list<u8>, string>);
+  export on-timer: func(id: u64, tag: u64);
+  export on-command: func(call: command-call) -> command-reply;
+  export on-script-call: func(name: string, cx: script-context, args: list<lua-value>) -> result<list<lua-value>, string>;
+  export on-http: func(request: http-request) -> http-reply;
+  export on-snapshot: func() -> list<u8>;
+  export on-restore: func(state: list<u8>);
+  export on-unload: func();
+}
+```
+
+`event` and `check` are WIT variants with one case per kind in 3.5.3; a subscription is made by
+calling `host.subscribe(event-kind, mode)` from the service instance's `init`, checked against the
+grants. `command-reply` and `http-reply` each have a `pending` case for answers sent later.
+
+A sketch of a Rust plugin:
+
+```rust
+use open_shen_plugin_sdk::prelude::*;
+
+struct Greeter;
+
+impl Plugin for Greeter {
+    fn init(cx: &Init) -> Result<(), String> {
+        cx.listen(EventKind::PlayerLoggedIn, Mode::Sync)?;
+        cx.check(CheckKind::ChatSend)?;
+        cx.command(Command::new("motd").summary("Shows the message of the day"))?;
+        Ok(())
+    }
+
+    fn on_event(event: Event) {
+        if let Event::PlayerLoggedIn(login) = event {
+            game::send_system_message(login.uid, "Welcome back.");
+        }
+    }
+
+    fn on_check(check: Check) -> Verdict {
+        match check {
+            Check::ChatSend(line) if line.text.contains("spoiler") => {
+                Verdict::Replace(line.text.replace("spoiler", "*******"))
+            }
+            _ => Verdict::Allow,
+        }
+    }
+
+    fn on_command(call: CommandCall) -> CommandReply {
+        CommandReply::line("Today: double drops in every domain.")
+    }
+}
+
+export_plugin!(Greeter);
+```
+
+### 3.11 Licensing
+
+**This section is not legal advice. Have someone qualified read it before the first release that
+ships plugin support.**
+
+**Decision (human): everything is AGPL.**
+
+1. The server stays AGPL-3.0-only. No existing crate is relicensed.
+2. The WIT package, `open-shen-plugin-sdk` and `open-shen-plugin-proto` are AGPL-3.0-only like the
+   server.
+3. There is no AGPL section 7 additional permission and no plugin exception. Plugins that use the
+   WIT package or the SDK are expected to be AGPL-3.0 too.
+4. The manifest's `license` field is informational. The host does not read or enforce it.
+
+Reasoning. A WebAssembly component runs in the server's process and calls host functions through
+a typed interface. The FSF reads that kind of plugin as one program with its host, so the
+sandbox does not take a plugin out of the AGPL's reach, and a plugin built from the AGPL SDK
+contains AGPL code regardless. Offering no exception keeps one licence across the whole
+ecosystem and needs no agreement from every copyright holder of the server code. An author who
+wants a different licence for a plugin has to settle that on their own; the project makes no
+promise either way.
+
+The AGPL's network clause (section 13) applies to the server: an operator who modifies the server
+and lets players use it must offer that source. A plugin loaded into the server is expected to
+fall under the same terms.
+
+### 3.12 Security
+
+Plugins are untrusted code with trusted grants: the sandbox stops a plugin from doing what it was
+not granted, and the operator is responsible for what they grant.
+
+- **Malicious plugins.** No filesystem, network, environment or process access (3.1). Every host
+  function checks capabilities. Packets that carry credentials are never exposed (3.6). Login
+  checks see account ids, names and addresses, never passwords or tokens. A plugin cannot read
+  another plugin's storage: every key-value row is keyed by the calling plugin's id, which the host
+  supplies. The optional `sha256` pin stops a swapped file from loading.
+- **Resource exhaustion.** Epoch deadlines on every call, memory caps per instance, a mutation
+  cap per call, timer and series caps, message rate limits, key-value quotas (64 KiB per value,
+  128-byte keys, 10,000 rows per plugin per scope by default), the fault breaker of 3.1, and the
+  existing settle guard (`SettleLimits`, 4096 signals and 16 rounds) bounding event cascades a
+  plugin starts. A plugin that slows a world without tripping its deadline shows up in the
+  per-plugin call time histogram and the world task's existing slow-wake warning.
+- **Data exfiltration.** Plugins without operator sandbox access (3.4.1) have no network, so data
+  only leaves through what they were granted: packets they may inject toward a client, plugin
+  messages to plugin ids they were granted, storage the operator can read, and their log. An
+  operator auditing a plugin reads its grants; `packet.write.*` and `message.send.*` are the ones
+  that move data and are called out in the load log line. Messages stay on the region's broker,
+  which is already a trusted internal network (shared-secret hub, NATS credentials).
+- **Operator sandbox access.** A plugin given filesystem, network or environment access can move
+  data out through them, and the exfiltration points above no longer bound it. Each flag is named
+  at `warn` in the load log and in `ListPlugins`. `data.overlay` and `script.define.*` change what
+  the game does for every player and are called out the same way.
+- **Packet tampering.** Write access is per message kind. Rewritten bytes must decode as the same
+  base message. Packets keep the gate's own sequence numbers and keys; a plugin never sees or sets
+  them. Injected client-to-server packets go through the normal handlers with their normal
+  validation, so a plugin cannot do through injection what the client could not.
+- **Host safety.** wasmtime's own mitigations stay on (guard pages, Spectre mitigations, bounds
+  checks). Compiled plugin code is cached under `[plugins] cache_dir` (default `.cache` in the
+  process's working directory, not in the plugins folder, which a shared volume may mount
+  read-only) keyed by the module hash and the engine configuration; the host only deserialises
+  files it wrote, because wasmtime's `deserialize` is `unsafe` for untrusted input.
+- **Supply chain.** wasmtime is a large dependency with an active security process; the host pins
+  it in `[workspace.dependencies]` and follows its advisories.
+
+### 3.13 Performance budget and benchmarks
+
+Budgets (agent), on the development machine, release build:
+
+| Case | Budget |
+|---|---|
+| No plugins enabled | No measurable change: the bridge is not registered and every hook site's bitset is never read |
+| Plugins loaded, event not listened | One bit read per event; under 1% on the `input_cost` bench |
+| Trivial sync listener (Rust guest) | Under 2 µs per call, payload conversion included |
+| Packet hook, 1 KiB body, `pass` | Under 3 µs |
+| Packet hook with `replace` | Under 3 µs plus one `decode_base` |
+| World instance creation | Under 100 µs and under 2 MiB resident for a small Rust plugin |
+| Thread instance of a JavaScript, Python or C# plugin | Created once per worker thread; resident memory recorded by `plugin_instances`, no budget until measured |
+| Service instance message round trip on the in-process broker | Under 100 µs |
+
+Benchmarks to add, in the style of the existing ignored-by-default `runtime/input_cost.rs`:
+
+1. `plugin_cost`: the `input_cost` co-op mix with no plugin, with a plugin listening to nothing,
+   with a plugin listening to every bridged event, and with a plugin hooking
+   `CombatInvocationsNotify` and `AbilityInvocationsNotify` both ways. Prints cost per input as
+   `input_cost` does.
+2. `plugin_instances`: start 1,000 worlds with 3 Rust plugins in world mode and one JavaScript,
+   one Python and one C# plugin in thread mode, and print instantiation time and resident memory
+   per world and per thread.
+3. `plugin_call`: a host-crate bench of the raw call overhead per export with a no-op guest.
+4. `plugin_messages`: requests per second between two in-process hosts, and between processes on
+   the socket hub.
+
+### 3.14 Crates
+
+| Crate | Folder | Owns | Depends on |
+|---|---|---|---|
+| `open-shen-plugin-host` | `crates/` | wasmtime engine and config, manifest parsing, capability sets, operator sandbox flags, instance lifecycle (service, world, thread), limits and the fault breaker, snapshots, the generated host bindings, the role-independent host functions (host, metrics, storage client, messages), the compile cache | types, transport, data (the key-value rows), wasmtime, wasmtime-wasi, wasmtime-wasi-http |
+| `open-shen-plugin-sdk` | `src/` | The WIT package, the Rust guest crate, the other languages' guest packages, examples | wit-bindgen only; AGPL |
+| `open-shen-plugin-proto` | `src/` | Guest-side base messages, generated from the protocol repository (phase 3) | protobuf runtime; AGPL |
+
+Role glue lives in each server, as modules rather than crates, since it touches that server's
+internals: `src/open-shen-game/src/plugin/` (the bridge logic plugin, world instances, checks,
+commands, packet hooks, `game` host functions), and later `src/open-shen-gate/src/plugin.rs`,
+`src/open-shen-sdk/src/plugin.rs`, `src/open-shen-dispatch/src/plugin.rs`,
+`src/open-shen-node/src/plugin.rs`, `src/open-shen-multi/src/plugin.rs`. Small shared pieces go
+into existing crates: `Checks`, `Check`, `Verdict`, `PluginListeners` and `emit_listened` into
+`open-shen-ecs`; `PluginMessage` and the subjects into `open-shen-transport`; the `plugin_kv`
+table into `open-shen-data`; the admin RPCs into `open-shen-admin-api`.
+
+The facade gets a `plugins` feature, on in `full`, so a build that wants no wasmtime can leave it
+out. 001's crate table gains the host crate in the foundation rows (it sits beside
+`open-shen-transport`) once the human accepts this plan.
+
+## 4. Persistence
+
+- **Per-player data.** One new save part, tag `plugin/data`, scope `PersistScope::Player`,
+  registered with `Registrar::persist` (`ecs/src/plugin.rs:291`). Its bytes are a map of plugin id
+  to bytes. Each plugin reads and writes only its own entry, synchronously, from a world instance.
+  Entries of plugins that are not loaded are kept untouched, the same way unknown parts are kept in
+  `PreservedComponents` (`ecs/src/persist/envelope.rs:23`), so uninstalling a plugin loses nothing.
+  Caps: 64 KiB per plugin per player, 256 KiB per player in total.
+- **Key-value table.** New table `plugin_kv (plugin TEXT, key TEXT, value BLOB, version INTEGER,
+  PRIMARY KEY (plugin, key))`, with migrations for SQLite, Postgres and MySQL and a MongoDB
+  collection, in `open-shen-data`. Two homes: regional rows in dbgate's database, served by new
+  dbgate operations over the broker; global rows in sdk's database, for `sdk` and `dispatch`
+  plugins. `version` backs `kv-cas`. dbgate's per-key lanes (`dbgate/src/service/lanes.rs`)
+  serialise writes per key.
+- **Process-local store.** `local-*` is an in-memory map per plugin per process, shared by its
+  service, world and thread instances, gone on restart.
+- **World-local store.** `world-*` is an in-memory map per plugin per world, kept by the host and
+  dropped when the world unloads. Thread instances keep their per-world state here; it survives
+  a hot reload because it lives in the host.
+- **Snapshots (human).** On hot reload the host calls `on-snapshot` on each old service and world
+  instance and `on-restore` with those bytes on its replacement, before the replacement's first
+  event. An operator turns this off per plugin with `snapshot = false` in its config table, for a
+  plugin that misbehaves across its own upgrade; those instances start empty. A trap in either
+  export counts as a fault and the instance starts empty **(agent)**.
+- Nothing else of the plugin system is persisted. Enabled and disabled states set through admin
+  last until restart; the config file is the durable source.
+
+## 5. Events and intents
+
+- Consumes, through the bridge (seam mechanism 1, events): every event in 3.5.3 marked "exists".
+- Adds new events, each emitted with `emit_listened`: entity spawned and despawned (world-scene),
+  chat sent (feature-social and the game's world chat), gacha pulled (feature-gacha), mail claimed
+  (feature-mail), command executed (game), player saved, world started and stopped (game).
+- Adds checks through the `Checks` resource (seam mechanism 9, 001 **(human)**): `scene.enter`
+  (world-scene), `chat.send` (feature-social, game), `gacha.pull` (feature-gacha), `command.run`
+  (game).
+- Mutations run through `AdminOp` and the existing intents those ops already use; no new intents.
+
+## 6. Packets
+
+No new client messages. The plugin system reads, rewrites, drops and injects base messages through
+the hook points in 3.6, keyed by `MessageKind`. Ordering guarantees are those of the `Outbox` for
+injected server-to-client packets, and those of the world input queue for injected client-to-server
+ones.
+
+## 7. Data
+
+None. Plugins read resource pack data only through the host's reads; they never change the pack.
+
+## 8. Tests
+
+Per `.claude/rules/testing.md`.
+
+**Unit tests** (in-process logic that can break silently):
+
+- Manifest parsing: ids, semver, `api` compatibility rules, unknown services, bad grants.
+- Capability sets: requested intersected with granted, required versus optional, negation,
+  wildcards, the denial error from a host function.
+- The packet deny list: every message with a credential field is denied; a test fails when a new
+  schema message with such a field is not in the generated list.
+- Limits and faults, against small fixture components: a guest that loops hits the deadline, a
+  guest that allocates past its cap traps, five faults in a minute disable the plugin, a check
+  that traps or times out resolves as `allow`.
+- Instance lifecycle: a world instance is created at world start and dropped at unload; a trapped
+  instance is recreated on its next call; events raised during a call are queued by `settle`, and
+  a call into an instance already mid-call is skipped.
+- The bridge: an unlistened event never calls a plugin and never allocates through
+  `emit_listened`; listeners run after Rust subscribers and in priority order; `deny` stops the
+  check chain and `replace` carries forward.
+- Conversions from each bridged Rust event to its WIT record (one golden per event family).
+- `AdminOp` mapping from the WIT variant, and the `game.write.<op>` check per op.
+- Packet hooks: `replace` with undecodable bytes is refused; outbound rewrite applies to every
+  receiver of the entry.
+- Plugin messages: subject building for the three targets, `from_plugin` stamped by the host,
+  request timeout and `not-loaded` answers, the rate limiter.
+- `plugin_kv` operations and `kv-cas` on SQLite, and the `plugin/data` save part round trip,
+  including entries of plugins that are not loaded.
+- Config: the `[plugins]` section and its env overlay.
+- Operator sandbox flags: a manifest naming them refuses to load; `grants = "*"` gives none of
+  them; each flag sets its WASI option; a network call from a world or thread instance is refused.
+- Thread instances: two worlds on one thread share an instance while `world-local` keeps their
+  state apart, and `context()` names the calling world.
+- Guest async: a ticket answered through `on-reply` resumes the awaiting handler in the Rust SDK's
+  executor; an async check handler is refused.
+- Packets: `exclude` removes only the named receivers; `kind-of` and `name-of` round trip; a gate
+  session before login gets a `session` target.
+- Commands: a `pending` reply answered by `commands.reply`, and the 30 s timeout.
+- `kv-watch` copies the rows under its prefix and follows later writes.
+- Script: a plugin-defined name is callable from a Lua fixture; a `CATALOGUE` name, or a name two
+  plugins define, refuses to load; `script.call` checks its capability.
+- Overlays: plugin rows apply under the operator's overlay, in priority order.
+- Snapshots: state survives a reload; `snapshot = false` starts empty; a trap in `on-restore`
+  starts empty and counts as a fault.
+
+Fixture components are tiny guests under `src/open-shen-plugin-sdk/examples/`, mostly Rust built
+for `wasm32-wasip2`, plus one each in TypeScript, Python and C# for the thread instance tests. They
+are committed as `.wasm` beside their source with a `tools/` script that rebuilds them, so the
+host's tests never invoke cargo or another toolchain **(human)**.
+
+**In-game checks** (recorded under the platform area of `docs/CATALOGUE.md` when each phase is
+built, unticked until run against a client):
+
+- Phase 1: log in with the example greeter loaded; the welcome line arrives in chat from the server
+  contact. Run the plugin's `motd` command in chat; the reply arrives styled. Kill a monster with a
+  plugin counting kills; its command reports the count.
+- Phase 2: send a chat line containing the blocked word; it arrives rewritten. Try a wish with a
+  plugin denying pulls; the client shows the refusal and no primogems are spent. A plugin grants an
+  item through `run-op` on login; the bag shows it and the log shows the audit row.
+- Phase 3: a plugin drops a chosen notify; the client behaves as if it never came. A plugin
+  injects a `ServerAnnounceNotify`; the client shows it. A gate plugin refuses a
+  token request for a listed address; the client shows the login failure.
+- Phase 4: a gate plugin sends a plugin message to the game plugin on every login, which greets
+  the player with the gate's server id; the line arrives in chat.
+- Phase 5: a dispatch plugin hides a region; the client's server list no longer shows it. Reload a
+  plugin that counts kills; the count carries over through its snapshot.
+- Phase 6: a TypeScript plugin in thread mode greets each player on login and counts monster kills
+  per world; both lines arrive in chat with the right counts for two players in different worlds.
+  A scene group calls a plugin-defined `ScriptLib` function and the plugin's answer changes the
+  group's behaviour.
+
+## 9. References
+
+- None of the reference servers has a sandboxed plugin system. Grasscutter's JVM plugin API (an
+  in-process event bus with cancellable events, priorities and packet send and receive events) is
+  the nearest precedent for the event and packet shapes, not for the sandbox or the structure.
+- Envoy's proxy-wasm: one VM per worker thread, a host shared-data store, per-plugin
+  configuration as opaque bytes. The instance model in 3.3 follows it.
+- Velocity and BungeeCord plugin messaging channels: opaque payloads on named channels between
+  proxy and backend plugins, the precedent for 3.7's `channel` field.
+- wasmtime documentation for `component::bindgen!`, epoch interruption, `ResourceLimiter`, the
+  pooling allocator and module serialisation; the component model and WIT specifications;
+  `wit-bindgen` for guest bindings.
+- The FSF GPL FAQ entries on plugins (3.11).
+
+## 10. Tasks
+
+Effort is in agent-days for one agent, rough, and includes the tests of that phase.
+
+### Phase 0: groundwork (2 days)
+
+- [ ] 001's crate table gains `open-shen-plugin-host`, by the human or on their word (mechanism 9
+  and the global-services exception are already in).
+- [x] Add `wasmtime`, `wasmtime-wasi` and `wasmtime-wasi-http` to `[workspace.dependencies]`,
+  `wasm32-wasip2` to `rust-toolchain.toml`. Measure the clean build time and binary size increase
+  and record them in this plan, with the state of wasmtime's native component async.
+  - wasmtime 51.0.1 with the three crates linked (sync WASI 0.2 and HTTP): clean release build
+    1m33s, clean debug build 1m03s on the development machine; a release binary grows by
+    29.8 MB, 20.8 MB stripped.
+  - Native component async: `component-model-async` is a default wasmtime feature in 51, but
+    `wasmtime-wasi`'s WASI 0.3 module calls itself experimental and not ready for production.
+    Tickets stay.
+- [x] `src/open-shen-plugin-sdk`: the WIT package (the whole v0.1 surface), the Rust guest crate,
+  `export_plugin!`, `CHANGELOG.md`; examples and committed fixtures (`tools/plugin-fixtures.sh`).
+
+### Phase 1: game events, commands and logging (v0 minimal, 8 to 10 days)
+
+- [x] `crates/open-shen-plugin-host`: engine, manifest, capability sets, limits, fault breaker,
+  service instances on their own threads, `host` and `metrics` functions, compile cache.
+- [x] `[plugins]` in `CommonConfig`.
+- [x] `open-shen-ecs`: `PluginListeners`, `emit_listened`.
+- [x] `src/open-shen-game/src/plugin/`: the `plugin-bridge` logic plugin (registered after
+  `game-seam`, only when plugins are enabled), lazy world instances, subscriptions from the
+  service instance's `init`, sync and deferred observe events for the "exists" rows of 3.5.3,
+  world timers, `game` reads.
+- [x] Plugin commands: `commands.register`, `Handler::Plugin`, `plugin.<id>.*` nodes, audit rows.
+- [ ] Example greeter plugin; fixtures; unit tests of section 8; `plugin_call` and `plugin_cost`
+  benches.
+- [x] Catalogue features and phase 1 in-game checks; `docs/CHECKLIST.md` updated; wiki page
+  `docs/wiki/PLUGINS.md` (operator side).
+
+### Phase 2: checks, mutations and storage (6 to 8 days)
+
+- [ ] `open-shen-ecs`: `Checks`, `Check`, `Verdict`; the four game checks of 3.5.3 wired at their
+  decision points.
+- [ ] New emit points: entity spawned and despawned, chat sent, gacha pulled, mail claimed,
+  command executed, player saved, world started and stopped.
+- [ ] `game.run-op` over `admin::exec::exec`, the `game.write.<op>` capabilities, audit with
+  `plugin:<id>`; `script.call` for world changes.
+- [ ] `pending` command replies and `commands.reply`; the Rust SDK's async executor over tickets.
+- [ ] `plugin/data` save part; `local-*` store.
+- [ ] Tests and in-game checks for phase 2.
+
+### Phase 3: raw packets (5 to 7 days)
+
+- [ ] Game hook points in `dispatch` and `flush::group`, the per-kind bitsets, `send-to-client`,
+  `inject-from-client`, the generated deny list, packet targets, `exclude`, `kind-of` and
+  `name-of`.
+- [ ] Gate workers, session events and the `session.token` check, gate hook points.
+- [ ] `src/open-shen-plugin-proto` guest crate.
+- [ ] `plugin_cost` packet modes and `plugin_instances` bench; tests and in-game checks.
+
+### Phase 4: plugin messages and shared storage (5 days)
+
+- [ ] `PluginMessage`, the three subjects (also under `global` for sdk and dispatch), host send,
+  request and reply, rate limit.
+- [ ] `peers` and `node.server_changed`.
+- [ ] `plugin_kv` table and migrations; dbgate and sdk operations; `kv-*` host functions;
+  `kv-watch` and its fan-out subject.
+- [ ] `plugin_messages` bench; tests and in-game checks.
+
+### Phase 5: the other services and operations (8 to 10 days)
+
+- [ ] sdk, dispatch, node and multi hosts with their events and checks from 3.5.3.
+- [ ] Admin RPCs and CLI `plugins` commands; enable, disable and hot reload (a reload swaps the
+  service instance at once and each world instance at its world's next wake; `on-unload` best
+  effort on the old ones; commands re-registered and the tree hash bumped).
+- [ ] Snapshots on reload, `snapshot = false`.
+- [ ] Operator sandbox flags (3.4.1).
+- [ ] sdk HTTP routes under `/plugins/<id>/`, granted by `http.route` **(human)**.
+- [ ] Tests and in-game checks for phase 5.
+
+### Phase 6: other languages, Lua and overlays (10 to 12 days)
+
+- [ ] Thread instances and `world-local`; Wizer pre-initialisation in the fixture script.
+- [ ] Guest packages for JavaScript and TypeScript, Python and C#, each with its async adapter and
+  packet constants; example plugins and wiki pages for them, C and TinyGo.
+- [ ] Plugin-defined `ScriptLib` functions and `on-script-call` (3.9).
+- [ ] Plugin overlay rows and `data.overlay`.
+- [ ] `plugin_instances` in thread mode; tests and in-game checks for phase 6.
+
+## 11. Open questions
+
+None open. The human answered every question of the first two drafts on 2026-12-11; their answers
+are marked **(human)** in the sections they affect. The **(agent)** decisions can be reopened.
+
+### Risks
+
+- **Build cost.** wasmtime adds minutes to a clean build and megabytes to every binary that links
+  it. The `plugins` facade feature lets builds leave it out; phase 0 measures it.
+- **Memory with many worlds.** A game with a thousand active solo worlds and three world-mode
+  plugins holds three thousand instances. Lazy creation and copy-on-write images keep most of it
+  shared, but a leaky plugin multiplies. The `plugin_instances` bench decides whether a cap is
+  needed.
+- **Thread mode surprises authors.** A JavaScript author who keeps per-world state in a global
+  variable sees it mixed across worlds. The SDK templates and the wiki keep world state in
+  `world-local` from the first example.
+- **Young guest toolchains.** componentize-dotnet is marked experimental upstream, and the
+  JavaScript and Python toolchains change often. Their fixtures pin toolchain versions in the
+  rebuild script.
+- **API churn.** The WIT mirrors game events that are still moving. Every change to a bridged
+  event's shape is a WIT change and a plugin rebuild.
+- **Frozen routes.** `Routes` takes `fn` pointers and is frozen after `finish`, so the bridged
+  event set is fixed per build; a new event kind needs a server release, not just a new plugin.
+- **Packet rewrites can break clients.** A rewrite that decodes but means something the client
+  does not expect can hang a loading screen. The deny list does not protect against that; only
+  testing the plugin does.
+- **Trust in grants.** An operator who grants `*` or `admin.op` to an unknown plugin has given it
+  the region. The load log and `ListPlugins` make grants visible, but cannot make the choice.
+
+## Progress
+
+- [12-11-2026] (13:29:50) Plan written; nothing built. Phase 0 starts after the human answers the open
+  questions or accepts the agent decisions.
+- [12-11-2026] (14:20:00) Human answered open questions 1 to 5: native-only reading of "No dynamic
+  loading", everything AGPL with no plugin exception, per-world instances, checks always allow on
+  a fault, distribution by copying folders. Plan rewritten to match; remaining questions
+  renumbered 1 to 9.
+- [12-11-2026] (18:22:28) Human answered the remaining nine questions and four follow-ups: plugins
+  add `ScriptLib` functions and ship overlay rows; checks are seam mechanism 9; plugin messages may
+  reach every or one sdk and dispatch; sdk HTTP routes when granted; fixtures committed; `0.x` API;
+  snapshot and restore with an opt-out; `AdminOp` for players and `ScriptLib` for the world; async
+  in the guest SDKs over tickets; world and thread instance modes so JavaScript, Python and C# get
+  world access; operator-only filesystem, network and environment flags. The eight gaps found in
+  review are fixed in 3.3 to 3.10. 001 gained mechanism 9 and the global-services exception.
+- [12-11-2026] (18:58:00) Phase 0 built on `feat/plugin-host`, except 001's crate table (the
+  human's). The WIT is the whole v0.1 surface. Calls the plan left open: `lua-value` tables index
+  a side list, since WIT types cannot nest themselves; `on-reply` takes a typed `reply` variant;
+  `game` reads are `count-item` and `quest-state-of`, as WIT refuses a function named like a type;
+  packet injection takes a `packet-target`. Fixtures are in `src/open-shen-plugin-sdk/fixtures/`.
+- [12-11-2026] (19:25:48) Phase 1 tasks 1 and 2 built on `feat/plugin-host`: the host crate and
+  `[plugins]` in `CommonConfig`. Also built ahead of their phases: the `local-*` store and the
+  operator sandbox flags in the WASI context. Calls the plan left open: on-demand allocation
+  instead of the pooling allocator, whose slot counts need the game's world limits; plugin lines
+  log under target `plugin` in a `plugin{id}` span, 100 a second; a network allowlist turns name
+  lookups off and the host resolves its names at load; the WASI wall clock is the role's clock;
+  `memory_mib` sets the cap of every instance kind; instantiation and `init` get 50 ms on every
+  kind; deadline hits count as `faults_total{kind="deadline"}`; a service `init` error fails the
+  load; registering outside the service `init` answers `wrong-instance`; the compile cache tags
+  its files with an HMAC key kept in `cache_dir`. Not yet: wasi-http, world timers and
+  `post-local` to a world (they answer unsupported until the game glue), `context.world` for
+  thread instances, every import of later phases (answers unsupported), snapshots.
+- [12-11-2026] (20:14:07) Phase 1 tasks 3 to 7 built on `feat/plugin-host`, behind the game's and
+  the facade's `plugins` feature (in `full`): `PluginListeners` and `emit_listened`, the
+  `plugin-bridge`, world instances and timers, the `game` reads and `send-system-message`, plugin
+  commands, PLT-323 and PLT-324 with their in-game checks, `docs/wiki/PLUGINS.md`. Calls the plan
+  left open: `PluginListeners` is a 128-bit kind set plus the bridged event types; the host
+  reaches the game through a table of function pointers the game installs once; reads see the
+  calling world through a pointer scoped to one call; `send-system-message` needs
+  `game.write.system_message` and sends at most 1000 characters; `entities-near` answers at most
+  256; a plugin holds at most 256 timers per world, of at least 1 ms; the bridge registers only
+  when a plugin loaded; a command's `player` argument is a uid, its call carries no caller, a
+  `pending` reply answers an error, and a root word shared by targeted and untargeted specs is
+  left out with an error; a creature gone before its death event reports entity id 0; the host
+  loads inside `GameBuilder::plugins`. Not yet: the `plugin_call` and `plugin_cost` benches, a
+  unit test of the deferred queue's drop, `run-op` (answers unavailable).
+- [12-12-2026] (02:05:16) Review fixes on `feat/plugin-host`, with the `plugin_call` and
+  `plugin_cost` benches and the deferred queue's tests. Calls the plan left open: world, thread
+  and worker instances never wait in WASI (a poll still pending after two no-op polls faults as a
+  deadline), service instances wait until their call's deadline; operator folders, like the
+  network, reach service instances only; a host panic during a call faults as a trap; a service
+  start gives up after 10 s and a service command's reply after 30 s; an instance holds at most 64
+  core instances, 4 memories and 16 tables, its memory and 10,000 table elements capped in total;
+  every host call with a side effect counts toward the 64 per call, a refused one too; a plugin
+  registers at most 64 commands; plugin series are `open_shen_plugin_<id>__<name>` and a name may
+  not hold `__`; `dir`, `enabled` and `cache_dir` are no plugin ids; a subscription to an event
+  the role never raises answers `unavailable`; a plugin command whose root a stock command or an
+  earlier plugin holds is left out with an error; a faulted world instance loses its timers;
+  `instances = "thread"` warns and runs world instances until phase 6. Not yet: the `plugin_cost`
+  co-op mix and packet hook cases (the bench times a login through `settle`).

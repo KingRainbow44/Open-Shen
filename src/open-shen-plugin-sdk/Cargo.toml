@@ -1,0 +1,12 @@
+[package]
+name = "open-shen-plugin-sdk"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+wit-bindgen = { workspace = true }
+
+[lints]
+workspace = true

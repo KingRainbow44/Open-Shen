@@ -33,12 +33,19 @@ pub(crate) fn run(
     let parsed = parse(tree, hash, op, uid, &data, lang)
         .map_err(|error| refusal(world, tree, hash, op, &error, locale))?;
 
-    let Handler::World(exec) = *tree.run(parsed.run) else {
-        let name = [("command", tree.name().into())];
-        return Err(locale.format("command-world-not-on-a-world", &name));
-    };
-
-    exec(world, player, &parsed.args).map_err(|failure| failure.text.to_plain())
+    match *tree.run(parsed.run) {
+        Handler::World(exec) => {
+            exec(world, player, &parsed.args).map_err(|failure| failure.text.to_plain())
+        }
+        #[cfg(feature = "plugins")]
+        Handler::Plugin(command) => {
+            crate::plugin::run_world_command(world, player, command, &parsed.args)
+        }
+        _ => {
+            let name = [("command", tree.name().into())];
+            Err(locale.format("command-world-not-on-a-world", &name))
+        }
+    }
 }
 
 /// The parse error, and which game runs another version when another build sent the line.

@@ -17,7 +17,9 @@ fn main() -> ExitCode {
         ServiceKind::Game,
         load_config,
         |config, broker, shutdown| async move {
-            let game = GameBuilder::stock().build()?;
+            let game = GameBuilder::stock()
+                .plugins(&config.plugins, broker.identity())
+                .build()?;
             serve_with_stdin(game, config, broker, shutdown).await
         },
     )

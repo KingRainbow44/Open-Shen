@@ -1,0 +1,145 @@
+# Server plugins
+
+A server plugin is a WebAssembly component that the server loads at startup and runs in a
+sandbox. A plugin listens to game events, reads the world it is called from, and registers its own
+GM commands. This page covers installing and configuring plugins as an operator.
+
+> [!NOTE]
+> In this version only the game server loads plugins. The `[plugins]` section is read by every
+> server, but the other servers ignore it.
+
+## Requirements
+
+- A build with the `plugins` Cargo feature of the `open-shen` crate, which `full` includes. A build
+  without it compiles no WebAssembly runtime; it logs a
+  warning when `[plugins] enabled` lists a plugin and starts without plugins.
+- The plugin's component, `plugin.wasm`, built for the plugin API `0.1`.
+
+## Folder layout
+
+Each plugin has its own folder inside `[plugins] dir`:
+
+```
+plugins/
+└── greeter/
+    ├── plugin.toml
+    └── plugin.wasm
+```
+
+The folder name is free; the server finds a plugin by the `id` in its `plugin.toml`. Two folders
+with the same `id` refuse that plugin.
+
+`plugin.toml` is the plugin's manifest:
+
+```toml
+id = "greeter"
+name = "Greeter"
+version = "1.0.0"
+api = "0.1"
+services = ["game"]
+description = "Welcomes players and answers motd."
+requires = ["event.game.player.logged_in", "command.register", "game.write.system_message"]
+optional = []
+```
+
+| Key | Meaning |
+|---|---|
+| `id` | Lower case letters, digits and underscores, starting with a letter. The operator's table and the command nodes use it. |
+| `version` | The plugin's own version, in semver. |
+| `api` | The plugin API the component was built against, as `major.minor`. A plugin for an API this server does not run refuses to load. |
+| `services` | The servers that load the plugin. Only `game` has any effect in this version. |
+| `requires` | Capabilities the plugin cannot run without. A required capability the operator does not grant refuses the load. |
+| `optional` | Capabilities the plugin uses when granted and skips otherwise. |
+
+A manifest may not open the sandbox itself: a `sandbox`, `filesystem`, `network` or `env` key in
+`plugin.toml` refuses the load. Only the operator opens the sandbox.
+
+## Configuration
+
+```toml
+[plugins]
+dir = "plugins"
+enabled = ["greeter"]
+cache_dir = ".cache"
+
+[plugins.greeter]
+grants = "event.game.player.logged_in,command.register,game.write.system_message"
+priority = 0
+```
+
+| Key | Default | Meaning |
+|---|---|---|
+| `dir` | `plugins` | The folder that holds one folder per plugin. |
+| `enabled` | empty | The plugins to load, by id. Nothing loads unless it is listed here. |
+| `cache_dir` | `.cache` | Where compiled components are cached between starts. Keep it outside `dir`, which may be mounted read-only. |
+
+Each `[plugins.<id>]` table configures one plugin:
+
+| Key | Default | Meaning |
+|---|---|---|
+| `grants` | none | The capabilities the operator grants, comma-separated. The plugin receives the intersection with its `requires` and `optional`. A trailing `*` grants a whole family, such as `event.game.player.*`. |
+| `priority` | `0` | Listeners of higher priority run first. Plugins of equal priority run in id order. |
+| `sha256` | none | The hex hash `plugin.wasm` must have. A file with another hash refuses to load. |
+| `memory_mib` | per instance kind | The linear memory cap of every instance of the plugin. |
+| `snapshot` | `true` | Whether a reload carries the plugin's state over. |
+| `config` | empty | Text handed to the plugin's `init`. Its format is the plugin's own. |
+
+A plugin that refuses to load is logged with the reason, and the server starts without it.
+
+## Capabilities
+
+| Capability | Allows |
+|---|---|
+| `event.game.<family>.<event>` | Listening to one game event, such as `event.game.player.logged_in` or `event.game.monster.died`. |
+| `command.register` | Registering GM commands. |
+| `game.read` | Reading the calling world: players, entities, item counts, quest states. |
+| `game.write.system_message` | Sending a chat line to a player from the server contact. |
+
+## Sandbox
+
+A plugin has no file system, network or environment access unless its
+`[plugins.<id>.sandbox]` table opens one. `grants = "*"` never opens the sandbox.
+
+```toml
+[plugins.login_guard.sandbox]
+filesystem = [{ path = "data/login_guard", mount = "/data", write = true }]
+network = ["api.example.com:443"]
+env = ["LOGIN_GUARD_API_KEY"]
+```
+
+| Key | Meaning |
+|---|---|
+| `filesystem` | Folders the plugin sees: `path` relative to the server's working folder, `mount` where the plugin sees it, `write` to allow writes. As with the network, only the plugin's service instance sees them. |
+| `network` | `host:port` addresses the plugin may connect to, resolved once at load. `*` allows any address. Only the plugin's service instance may connect; its world instances never may, as a slow connection would stall the world. |
+| `env` | Environment variables passed through from the server's own environment. |
+
+> [!WARNING]
+> A sandbox entry gives the plugin real access to the host. Open only what the plugin's
+> documentation asks for.
+
+## Commands
+
+A plugin's command is checked against the permission node `plugin.<id>.<command>`, for example
+`plugin.greeter.motd`. Grant the node to an account as for any stock command; see
+[ADMINISTRATION.md](ADMINISTRATION.md). Plugin commands are audited like the stock ones.
+
+A command that takes a player target runs in the world of that player. A command without a target
+runs on the plugin's own service thread.
+
+A plugin command whose first word is already taken, by a stock command or by a plugin of higher
+priority, is left out and an error naming it is logged. The server starts without it.
+
+## Example: the greeter
+
+The greeter welcomes each player on login and answers `motd`. Its source is
+`src/open-shen-plugin-sdk/examples/greeter/`, and a built copy is
+`src/open-shen-plugin-sdk/fixtures/greeter.wasm`.
+
+1. Create `plugins/greeter/`, copy `greeter.wasm` into it as `plugin.wasm`, and write the
+   `plugin.toml` shown under [Folder layout](#folder-layout).
+2. Add the `[plugins]` and `[plugins.greeter]` tables shown under
+   [Configuration](#configuration) to the configuration file.
+3. Grant `plugin.greeter.motd` to the accounts that may run the command.
+4. Start the server. The log names each plugin it loaded.
+5. Log in. "Welcome back." arrives in chat from the server contact. Send `motd` to the server
+   contact; it answers "Today: double drops in every domain."

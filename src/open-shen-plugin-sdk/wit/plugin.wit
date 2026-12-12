@@ -1,0 +1,53 @@
+package open-shen:plugin@0.1.0;
+
+/// An Open Shen server plugin; every export runs on the instance the host picked for the call.
+world plugin {
+    import host;
+    import metrics;
+    import game;
+    import packets;
+    import messages;
+    import storage;
+    import commands;
+    import script;
+    import http;
+
+    use events.{check, event, verdict};
+    use packets.{direction, packet-action, packet-target};
+    use messages.{message};
+    use replies.{reply};
+    use commands.{command-call, command-reply};
+    use script.{lua-values, script-context};
+    use http.{http-reply, http-request};
+
+    /// Runs on every new instance; `config` is the operator's text, parsed by the plugin.
+    export init: func(config: string) -> result<_, string>;
+
+    export on-event: func(event: event);
+
+    /// Never awaits: the verdict is needed at once.
+    export on-check: func(check: check) -> verdict;
+
+    export on-packet: func(direction: direction, target: packet-target, kind: u16, body: list<u8>) -> packet-action;
+
+    export on-message: func(message: message);
+
+    export on-request: func(message: message) -> result<list<u8>, string>;
+
+    export on-reply: func(ticket: u64, reply: reply);
+
+    export on-timer: func(id: u64, tag: u64);
+
+    export on-command: func(call: command-call) -> command-reply;
+
+    export on-script-call: func(name: string, cx: script-context, args: lua-values) -> result<lua-values, string>;
+
+    export on-http: func(request: http-request) -> http-reply;
+
+    /// Before a hot reload; the bytes go to the replacement's `on-restore`.
+    export on-snapshot: func() -> list<u8>;
+
+    export on-restore: func(state: list<u8>);
+
+    export on-unload: func();
+}

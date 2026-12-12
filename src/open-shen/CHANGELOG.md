@@ -159,6 +159,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   `GcgSettle` offline op (kind 2) applied by the game.
 - `[sdk] max_requests_in_flight` (`OPEN_SHEN__SDK__MAX_REQUESTS_IN_FLIGHT`, 32, refused at 0):
   how many `G.sdk.*` rpcs sdk answers at once, for `token.verify` and for every other rpc.
+- The `plugins` Cargo feature (in `full`) and `GameBuilder::plugins`: the game loads the
+  WebAssembly server plugins `[plugins] enabled` lists, calls them on its events, routes their
+  GM commands under `plugin.<id>.<command>`, and counts events a full deferred queue dropped in
+  `open_shen_plugin_deferred_dropped_total`. Without the feature, an `enabled` list is only
+  warned about.
 
 ### Removed
 

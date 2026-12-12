@@ -5,7 +5,7 @@ use std::ops::RangeInclusive;
 use std::path::PathBuf;
 use std::time::Duration;
 
-use open_shen_bootstrap::{ConfigDoc, ConfigError};
+use open_shen_bootstrap::{ConfigDoc, ConfigError, PluginsConfig};
 use open_shen_common::{MAIL_CONTENT_MAX_BYTES, MAIL_SENDER_MAX_BYTES, MAIL_TITLE_MAX_BYTES};
 use open_shen_feature_mail::system::MAX_ATTACHMENTS;
 use open_shen_i18n::Locale;
@@ -32,6 +32,7 @@ pub struct GameConfig {
     pub heartbeat_interval: Duration,
     /// `[[dispatch.hotfix]]` of the same file, for `PlayerLoginRsp`'s version fields.
     pub hotfix: Vec<HotfixConfig>,
+    pub plugins: PluginsConfig,
 }
 
 /// The `[game]` table.
@@ -801,6 +802,7 @@ pub fn load_config(doc: &ConfigDoc) -> Result<GameConfig, ConfigError> {
         resources,
         heartbeat_interval: Duration::from_millis(broker.heartbeat_interval_ms),
         hotfix: read_hotfix(doc)?,
+        plugins: doc.section_or_default("plugins")?,
     })
 }
 

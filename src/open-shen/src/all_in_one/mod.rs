@@ -678,7 +678,9 @@ async fn run(
         ServerConfig::Multi(config) => open_shen_multi::run(*config, broker, token).await?,
         ServerConfig::Admin(config) => open_shen_admin::run(config, broker, token).await?,
         ServerConfig::Game(config) => {
-            let game = GameBuilder::stock().build()?;
+            let game = GameBuilder::stock()
+                .plugins(&config.plugins, broker.identity())
+                .build()?;
             serve_with_stdin(game, *config, broker, token).await?;
         }
         ServerConfig::Gate(config) => open_shen_gate::run(config, broker, token).await?,

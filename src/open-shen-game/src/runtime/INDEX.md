@@ -14,9 +14,9 @@ packets to it, dispatch, settle and the flush back to the gates.
   `set_offset_ms`, `offset` for `follow_clock`); `instant_at`.
 - `config.rs`: `RuntimeConfig` (`[game.runtime]`) and its defaults; the `panic = "abort"` guard
   test on the root `Cargo.toml`.
-- `directory.rs`: `WorldKey`, `WorldTaskId`, `WorldHandle` (`try_packet`, `run`, `shutdown`,
+- `directory.rs`: `WorldKey`, `WorldTaskId` (`get`), `WorldHandle` (`try_packet`, `run`, `shutdown`,
   `finished`), `WorldDirectory` (`get_or_start`, `handles` with sleeping worlds, `wait` bounded,
-  naming the worlds still running), `RuntimeEnv`, `WorldError`, `InboundError`,
+  naming the worlds still running), `RuntimeEnv` (with feature `plugins`, the loaded plugins), `WorldError`, `InboundError`,
   `PendingHomeCalls` (the latest call per `HomeFact` for an unloaded home, in memory),
   `HomeHosts` (the per-owner home start lock holding the last home world started, and the
   epochs node granted here until each is released, `held` for an owner's).
@@ -45,7 +45,8 @@ packets to it, dispatch, settle and the flush back to the gates.
   `Login` sessions go to the login driver, closed `InWorld` ones to `leave_world`.
 - `stats.rs`: `WorldStats`, the `open_shen_game_*` metrics, `aoi_growth` (the `aoi_*` counters from
   `AoiStats`), their descriptions (player-quest's exec failure counter too) and `throttle`.
-- `task.rs`: `WorldTask`: the world seed (with the world's `ServerCalls`), the select loop,
+- `task.rs`: `WorldTask`: the world seed (with the world's `ServerCalls` and, when plugins
+  loaded, their `PluginWorld`), the select loop,
   running and sleeping, idle unload, tick and timer wakes, a world call, deferred call, tick or
   timer wake slower than `slow_input_ms` warned with its own time, the AOI counter growth after each wake,
   the panic guard and schedule rebuild, deferred calls (at most `max_signals` per drain, the rest

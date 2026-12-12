@@ -1,0 +1,641 @@
+use std::any::Any;
+use std::panic::{self, AssertUnwindSafe};
+use std::sync::Arc;
+use std::time::{Duration, Instant};
+
+use wasmtime::{ResourceLimiter, Store, Trap};
+
+use crate::engine::{deadline_ticks, engine};
+use crate::plugin::LoadedPlugin;
+use crate::series::MemoryChange;
+use crate::state::InstanceState;
+use crate::wasi_io::WaitedTooLong;
+use crate::wit::Plugin;
+use crate::wit::commands::{CommandCall, CommandReply};
+use crate::wit::events::{Check, Event, Verdict};
+use crate::wit::messages::Message;
+use crate::wit::types::InstanceKind;
+
+/// Milliseconds on the role's clock: the world's in a world instance, the process's otherwise.
+pub type Clock = Arc<dyn Fn() -> u64 + Send + Sync>;
+
+const MIB: usize = 1024 * 1024;
+/// Across every table of the instance, as the memory cap is across every memory.
+const MAX_TABLE_ELEMENTS: usize = 10_000;
+const MAX_CORE_INSTANCES: usize = 64;
+const MAX_MEMORIES: usize = 4;
+const MAX_TABLES: usize = 16;
+const SERVICE_DEADLINE: Duration = Duration::from_millis(50);
+const WORLD_DEADLINE: Duration = Duration::from_millis(2);
+const WORKER_DEADLINE: Duration = Duration::from_millis(1);
+const WORLD_MEMORY_MIB: u32 = 16;
+const SERVICE_MEMORY_MIB: u32 = 64;
+/// Instantiating and `init` run once per instance, so every kind gets the service budget.
+const START_DEADLINE: Duration = SERVICE_DEADLINE;
+
+/// Why a call into a plugin gave no answer.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
+pub enum CallError {
+    #[error("the plugin is disabled on this process")]
+    Disabled,
+    #[error("the plugin faulted: {}", .0.label())]
+    Fault(FaultKind),
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum FaultKind {
+    Deadline,
+    Memory,
+    Trap,
+    /// `init` answered an error.
+    Init,
+    /// The instance could not be built: its sandbox or instantiation failed.
+    Create,
+}
+
+impl FaultKind {
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::Deadline => "deadline",
+            Self::Memory => "memory",
+            Self::Trap => "trap",
+            Self::Init => "init",
+            Self::Create => "create",
+        }
+    }
+}
+
+/// A fault and what wasmtime or the plugin said about it, for the log.
+#[derive(Debug)]
+pub(crate) struct Fault {
+    pub(crate) kind: FaultKind,
+    pub(crate) detail: String,
+}
+
+/// One instance of a plugin, created on its first call and again after a fault drops it.
+pub struct PluginInstance {
+    plugin: Arc<LoadedPlugin>,
+    kind: InstanceKind,
+    clock: Clock,
+    deadline: Duration,
+    live: Option<Live>,
+}
+
+struct Live {
+    store: Store<InstanceState>,
+    bindings: Plugin,
+    /// Granted memory already added to the plugin's memory gauge.
+    reported_bytes: usize,
+}
+
+impl PluginInstance {
+    pub(crate) fn new(plugin: Arc<LoadedPlugin>, kind: InstanceKind, clock: Clock) -> Self {
+        Self {
+            plugin,
+            kind,
+            clock,
+            deadline: default_deadline(kind),
+            live: None,
+        }
+    }
+
+    pub fn kind(&self) -> InstanceKind {
+        self.kind
+    }
+
+    pub fn plugin(&self) -> &Arc<LoadedPlugin> {
+        &self.plugin
+    }
+
+    /// False until the first call, and again after a fault.
+    pub fn is_live(&self) -> bool {
+        self.live.is_some()
+    }
+
+    /// Runs one export under the call deadline.
+    ///
+    /// A trap, or a panic in a host function, drops the instance and counts a fault.
+    pub fn call<R>(
+        &mut self,
+        call: impl FnOnce(&Plugin, &mut Store<InstanceState>) -> wasmtime::Result<R>,
+    ) -> Result<R, CallError> {
+        if self.plugin.is_disabled() {
+            return Err(CallError::Disabled);
+        }
+
+        match panic::catch_unwind(AssertUnwindSafe(|| self.run(call))) {
+            Ok(result) => result,
+            Err(panic) => {
+                self.live = None;
+                Err(self.fail(Fault::panicked(&*panic)))
+            }
+        }
+    }
+
+    fn run<R>(
+        &mut self,
+        call: impl FnOnce(&Plugin, &mut Store<InstanceState>) -> wasmtime::Result<R>,
+    ) -> Result<R, CallError> {
+        if self.live.is_none() {
+            self.start().map_err(|fault| self.fail(fault))?;
+        }
+
+        let live = self.live.as_mut().expect("started above");
+        let state = live.store.data_mut();
+        state.limits.forget_refusal();
+        state.call_ends = Instant::now() + self.deadline;
+        state.mutations = 0;
+        live.store.set_epoch_deadline(deadline_ticks(self.deadline));
+
+        let started = Instant::now();
+        let result = call(&live.bindings, &mut live.store);
+        self.plugin.series.call(started.elapsed());
+        live.report_memory();
+
+        match result {
+            Ok(value) => Ok(value),
+            Err(error) => {
+                let fault = Fault::from_trap(&error, &live.store.data().limits);
+                self.live = None;
+                Err(self.fail(fault))
+            }
+        }
+    }
+
+    pub fn on_event(&mut self, event: &Event) -> Result<(), CallError> {
+        self.call(|bindings, store| bindings.call_on_event(store, event))
+    }
+
+    /// A fault or a disabled plugin allows, so a broken plugin never locks players out.
+    pub fn on_check(&mut self, check: &Check) -> Verdict {
+        self.call(|bindings, store| bindings.call_on_check(store, check))
+            .unwrap_or(Verdict::Allow)
+    }
+
+    pub fn on_message(&mut self, message: &Message) -> Result<(), CallError> {
+        self.call(|bindings, store| bindings.call_on_message(store, message))
+    }
+
+    pub fn on_timer(&mut self, id: u64, tag: u64) -> Result<(), CallError> {
+        self.call(|bindings, store| bindings.call_on_timer(store, id, tag))
+    }
+
+    pub fn on_command(&mut self, call: &CommandCall) -> Result<CommandReply, CallError> {
+        self.call(|bindings, store| bindings.call_on_command(store, call))
+    }
+
+    /// Creates the instance and runs `init`, so a broken service instance fails its load.
+    pub(crate) fn start(&mut self) -> Result<(), Fault> {
+        let state = InstanceState::new(self.plugin.clone(), self.kind, self.clock.clone())
+            .map_err(|error| Fault { kind: FaultKind::Create, detail: error.to_string() })?;
+        let mut store = Store::new(engine(), state);
+        store.limiter(|state| &mut state.limits);
+        store.data_mut().call_ends = Instant::now() + START_DEADLINE;
+        store.set_epoch_deadline(deadline_ticks(START_DEADLINE));
+
+        let bindings = match self.plugin.pre().instantiate(&mut store) {
+            Ok(bindings) => bindings,
+            Err(error) => return Err(Fault::from_trap(&error, &store.data().limits)),
+        };
+
+        store.data_mut().call_ends = Instant::now() + START_DEADLINE;
+        store.set_epoch_deadline(deadline_ticks(START_DEADLINE));
+        store.data_mut().in_init = true;
+        let init = bindings.call_init(&mut store, &self.plugin.config().config);
+        store.data_mut().in_init = false;
+
+        let mut live = Live { store, bindings, reported_bytes: 0 };
+        live.report_memory();
+        match init {
+            Ok(Ok(())) => {}
+            Ok(Err(message)) => return Err(Fault { kind: FaultKind::Init, detail: message }),
+            Err(error) => return Err(Fault::from_trap(&error, &live.store.data().limits)),
+        }
+
+        self.live = Some(live);
+
+        Ok(())
+    }
+
+    fn fail(&self, fault: Fault) -> CallError {
+        self.plugin.record_fault(&fault);
+        CallError::Fault(fault.kind)
+    }
+
+    pub(crate) fn state_mut(&mut self) -> Option<&mut InstanceState> {
+        self.live.as_mut().map(|live| live.store.data_mut())
+    }
+
+    #[cfg(test)]
+    pub(crate) fn set_deadline(&mut self, deadline: Duration) {
+        self.deadline = deadline;
+    }
+}
+
+impl Fault {
+    fn from_trap(error: &wasmtime::Error, limits: &Limits) -> Self {
+        Self {
+            kind: classify(error, limits),
+            detail: format!("{error:#}"),
+        }
+    }
+
+    fn panicked(panic: &(dyn Any + Send)) -> Self {
+        let message = panic
+            .downcast_ref::<&str>()
+            .copied()
+            .or_else(|| panic.downcast_ref::<String>().map(String::as_str));
+
+        Self {
+            kind: FaultKind::Trap,
+            detail: format!(
+                "a host function panicked: {}",
+                message.unwrap_or("no message")
+            ),
+        }
+    }
+}
+
+impl Live {
+    /// Wasm memory never shrinks, so only growth is reported.
+    fn report_memory(&mut self) {
+        let granted = self.store.data().limits.granted_bytes;
+        if granted > self.reported_bytes {
+            let grown = MemoryChange::Grew(granted - self.reported_bytes);
+            self.store.data().plugin().series.memory(grown);
+            self.reported_bytes = granted;
+        }
+    }
+}
+
+impl Drop for Live {
+    fn drop(&mut self) {
+        let plugin = self.store.data().plugin().clone();
+        plugin
+            .series
+            .memory(MemoryChange::Freed(self.reported_bytes));
+    }
+}
+
+/// A world call holds up its whole world, a service call only its own plugin.
+fn default_deadline(kind: InstanceKind) -> Duration {
+    match kind {
+        InstanceKind::Service => SERVICE_DEADLINE,
+        InstanceKind::World(_) | InstanceKind::Thread(_) => WORLD_DEADLINE,
+        InstanceKind::Worker(_) => WORKER_DEADLINE,
+    }
+}
+
+/// The operator's `memory_mib` wins over the default for the kind.
+pub(crate) fn memory_cap(kind: InstanceKind, memory_mib: Option<u32>) -> usize {
+    let mib = memory_mib.unwrap_or(match kind {
+        InstanceKind::World(_) | InstanceKind::Worker(_) => WORLD_MEMORY_MIB,
+        InstanceKind::Service | InstanceKind::Thread(_) => SERVICE_MEMORY_MIB,
+    });
+
+    mib as usize * MIB
+}
+
+/// Linear memory and table elements summed over the instance, recording a refused growth.
+#[derive(Debug)]
+pub(crate) struct Limits {
+    memory_bytes: usize,
+    granted_bytes: usize,
+    table_elements: usize,
+    memory_refused: bool,
+}
+
+impl Limits {
+    pub(crate) fn new(memory_bytes: usize) -> Self {
+        Self {
+            memory_bytes,
+            granted_bytes: 0,
+            table_elements: 0,
+            memory_refused: false,
+        }
+    }
+
+    /// A refusal the guest survived must not explain a later, unrelated trap.
+    fn forget_refusal(&mut self) {
+        self.memory_refused = false;
+    }
+}
+
+impl ResourceLimiter for Limits {
+    fn memory_growing(
+        &mut self,
+        current: usize,
+        desired: usize,
+        _maximum: Option<usize>,
+    ) -> wasmtime::Result<bool> {
+        let granted = self.granted_bytes + (desired - current);
+        if granted > self.memory_bytes {
+            self.memory_refused = true;
+            return Ok(false);
+        }
+
+        self.granted_bytes = granted;
+
+        Ok(true)
+    }
+
+    fn table_growing(
+        &mut self,
+        current: usize,
+        desired: usize,
+        _maximum: Option<usize>,
+    ) -> wasmtime::Result<bool> {
+        let elements = self.table_elements + (desired - current);
+        if elements > MAX_TABLE_ELEMENTS {
+            return Ok(false);
+        }
+
+        self.table_elements = elements;
+
+        Ok(true)
+    }
+
+    fn instances(&self) -> usize {
+        MAX_CORE_INSTANCES
+    }
+
+    fn tables(&self) -> usize {
+        MAX_TABLES
+    }
+
+    fn memories(&self) -> usize {
+        MAX_MEMORIES
+    }
+}
+
+/// Names a trap's fault, blaming a refused growth for whatever trap follows it.
+///
+/// Rust guests abort on a failed allocation, so the trap alone says little.
+fn classify(error: &wasmtime::Error, limits: &Limits) -> FaultKind {
+    if limits.memory_refused {
+        FaultKind::Memory
+    } else if error.downcast_ref::<Trap>() == Some(&Trap::Interrupt)
+        || error.downcast_ref::<WaitedTooLong>().is_some()
+    {
+        FaultKind::Deadline
+    } else {
+        FaultKind::Trap
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::testing::{LOGIN, Loaded, clock};
+    use crate::wit::events::{GachaRequest, PlayerLogin};
+    use crate::wit::host::Host as _;
+    use crate::wit::storage::Host as _;
+    use crate::wit::types::{HostError, ServiceKind};
+
+    const STORAGE_LOCAL: &str = "storage.local";
+
+    fn login() -> Event {
+        Event::PlayerLoggedIn(PlayerLogin { uid: 10_001, last_ms: 0, now_ms: 1 })
+    }
+
+    fn gacha() -> Check {
+        Check::GachaPull(GachaRequest {
+            uid: 10_001,
+            schedule_id: 1,
+            gacha_type: 301,
+            times: 10,
+        })
+    }
+
+    /// A debug build on a busy machine can spend the 2 ms world budget before the trap.
+    fn patient_world(loaded: &Loaded) -> PluginInstance {
+        let mut world = loaded.world(1);
+        world.set_deadline(SERVICE_DEADLINE);
+        world
+    }
+
+    #[test]
+    fn a_call_that_loops_hits_its_deadline() {
+        let loaded = Loaded::new("deadline", "spin", &[LOGIN]);
+        let mut world = loaded.world(1);
+        assert_eq!(
+            world.on_event(&login()),
+            Err(CallError::Fault(FaultKind::Deadline))
+        );
+        assert!(!world.is_live());
+    }
+
+    #[test]
+    fn an_allocation_past_the_memory_cap_traps() {
+        let loaded = Loaded::with("memory", "memory_hog", &[LOGIN], |operator| {
+            operator.memory_mib = Some(4);
+        });
+        let mut world = patient_world(&loaded);
+        assert_eq!(
+            world.on_event(&login()),
+            Err(CallError::Fault(FaultKind::Memory))
+        );
+    }
+
+    #[test]
+    fn a_panic_faults_and_the_next_call_gets_a_fresh_instance() {
+        let loaded = Loaded::new("recreate", "panicker", &[LOGIN]);
+        let mut world = patient_world(&loaded);
+        assert_eq!(
+            world.on_event(&login()),
+            Err(CallError::Fault(FaultKind::Trap))
+        );
+        assert!(!world.is_live());
+
+        assert_eq!(world.on_timer(1, 2), Ok(()));
+        assert!(world.is_live());
+    }
+
+    /// A world call runs on a tokio worker, where blocking on tokio panics.
+    fn on_a_tokio_worker(fixture: &str) -> Result<(), CallError> {
+        let loaded = Loaded::new(fixture, fixture, &[LOGIN]);
+        let mut world = patient_world(&loaded);
+        let runtime = tokio::runtime::Runtime::new().unwrap();
+
+        let call = runtime.spawn(async move { world.on_event(&login()) });
+
+        runtime
+            .block_on(call)
+            .expect("the world call returns instead of panicking")
+    }
+
+    #[test]
+    fn a_guest_panic_on_a_tokio_worker_faults_as_a_trap() {
+        assert_eq!(
+            on_a_tokio_worker("panicker"),
+            Err(CallError::Fault(FaultKind::Trap))
+        );
+    }
+
+    #[test]
+    fn a_guest_printing_on_a_tokio_worker_returns() {
+        assert_eq!(on_a_tokio_worker("printer"), Ok(()));
+    }
+
+    #[test]
+    fn a_host_panic_during_a_call_faults_as_a_trap() {
+        let loaded = Loaded::new("host-panic", "noop", &[]);
+        let mut world = loaded.world(1);
+
+        let result = world.call(|_, _| -> wasmtime::Result<()> { panic!("a host bug") });
+
+        assert_eq!(result, Err(CallError::Fault(FaultKind::Trap)));
+        assert!(!world.is_live());
+    }
+
+    #[test]
+    fn a_world_call_that_sleeps_faults_at_once() {
+        let loaded = Loaded::new("world-sleep", "sleeper", &[LOGIN]);
+        let mut world = patient_world(&loaded);
+        let started = Instant::now();
+
+        assert_eq!(
+            world.on_event(&login()),
+            Err(CallError::Fault(FaultKind::Deadline))
+        );
+        assert!(started.elapsed() < SERVICE_DEADLINE * 10);
+    }
+
+    #[test]
+    fn a_service_call_that_sleeps_is_cut_at_its_deadline() {
+        let loaded = Loaded::new("service-sleep", "sleeper", &[LOGIN]);
+        let mut service = loaded.plugin().instance(InstanceKind::Service, clock());
+        let started = Instant::now();
+
+        assert_eq!(
+            service.on_event(&login()),
+            Err(CallError::Fault(FaultKind::Deadline))
+        );
+        assert!(started.elapsed() < SERVICE_DEADLINE * 10);
+    }
+
+    #[test]
+    fn the_sixth_fault_in_a_minute_disables_the_plugin_on_this_process() {
+        let loaded = Loaded::new("breaker", "panicker", &[LOGIN]);
+        let mut world = patient_world(&loaded);
+        for _ in 0..5 {
+            assert!(world.on_event(&login()).is_err());
+        }
+        assert!(!loaded.plugin().is_disabled());
+
+        assert_eq!(
+            world.on_event(&login()),
+            Err(CallError::Fault(FaultKind::Trap))
+        );
+        assert!(loaded.plugin().is_disabled());
+        assert_eq!(world.on_timer(1, 2), Err(CallError::Disabled));
+
+        loaded.plugin().enable();
+        assert_eq!(world.on_timer(1, 2), Ok(()));
+    }
+
+    #[test]
+    fn a_check_whose_call_times_out_allows() {
+        let loaded = Loaded::new("check-allows", "noop", &[]);
+        let mut world = loaded.world(1);
+        assert_eq!(world.on_timer(1, 2), Ok(()));
+
+        world.set_deadline(Duration::ZERO);
+        assert!(matches!(world.on_check(&gacha()), Verdict::Allow));
+        assert!(!world.is_live());
+    }
+
+    #[test]
+    fn local_storage_is_shared_by_the_plugins_instances() {
+        let loaded = Loaded::new("local-shared", "noop", &[STORAGE_LOCAL]);
+        let written = loaded
+            .world(1)
+            .call(|_, store| Ok(store.data_mut().local_set("hits".into(), Some(vec![3]))));
+        assert!(matches!(written, Ok(Ok(()))));
+
+        let read = loaded
+            .world(2)
+            .call(|_, store| Ok(store.data_mut().local_get("hits".into())));
+        assert!(matches!(read, Ok(Ok(Some(value))) if value == [3]));
+    }
+
+    #[test]
+    fn local_storage_without_its_capability_answers_denied() {
+        let loaded = Loaded::new("local-denied", "noop", &[]);
+        let read = loaded
+            .world(1)
+            .call(|_, store| Ok(store.data_mut().local_get("hits".into())));
+        assert!(matches!(read, Ok(Err(HostError::Denied(node))) if node == STORAGE_LOCAL));
+    }
+
+    #[test]
+    fn context_names_the_server_and_the_calling_world() {
+        let loaded = Loaded::new("context", "noop", &[]);
+        let context = loaded
+            .world(7)
+            .call(|_, store| Ok(store.data_mut().context()))
+            .unwrap();
+        assert_eq!(context.plugin, "noop");
+        assert_eq!(context.service, ServiceKind::Game);
+        assert_eq!(context.region.as_deref(), Some("dev"));
+        assert_eq!(context.server_id, 1);
+        assert_eq!(context.world, Some(7));
+        assert!(matches!(context.instance, InstanceKind::World(7)));
+    }
+
+    #[test]
+    fn a_world_instance_gets_16_mib_unless_the_operator_says_otherwise() {
+        assert_eq!(memory_cap(InstanceKind::World(1), None), 16 * MIB);
+        assert_eq!(memory_cap(InstanceKind::Service, None), 64 * MIB);
+        assert_eq!(memory_cap(InstanceKind::World(1), Some(4)), 4 * MIB);
+    }
+
+    #[test]
+    fn two_memories_share_one_cap() {
+        let mut limits = Limits::new(3 * MIB);
+        assert!(limits.memory_growing(0, 2 * MIB, None).unwrap());
+        assert!(!limits.memory_growing(0, 2 * MIB, None).unwrap());
+        assert!(limits.memory_growing(0, MIB, None).unwrap());
+        assert_eq!(limits.granted_bytes, 3 * MIB);
+    }
+
+    #[test]
+    fn two_tables_share_one_element_cap() {
+        let mut limits = Limits::new(MIB);
+        let half = MAX_TABLE_ELEMENTS / 2;
+        assert!(limits.table_growing(0, half, None).unwrap());
+        assert!(limits.table_growing(0, half, None).unwrap());
+        assert!(!limits.table_growing(0, 1, None).unwrap());
+    }
+
+    #[test]
+    fn growth_past_the_cap_is_refused_and_remembered() {
+        let mut limits = Limits::new(2 * MIB);
+        assert!(limits.memory_growing(0, MIB, None).unwrap());
+        assert!(!limits.memory_growing(MIB, 3 * MIB, None).unwrap());
+        assert!(limits.memory_refused);
+        assert_eq!(limits.granted_bytes, MIB);
+    }
+
+    /// Run with `--release --ignored --nocapture`: what one export costs on a no-op world instance.
+    #[test]
+    #[ignore = "a benchmark, run by hand in release"]
+    fn plugin_call() {
+        const CALLS: u32 = 100_000;
+        let loaded = Loaded::new("plugin-call", "noop", &[]);
+        let mut world = loaded.world(1);
+        let event = login();
+        world.on_event(&event).unwrap();
+
+        let started = Instant::now();
+        for _ in 0..CALLS {
+            world.on_event(&event).unwrap();
+        }
+
+        let each = started.elapsed() / CALLS;
+        println!(
+            "plugin_call: {} ns per `on-event` on a no-op guest",
+            each.as_nanos()
+        );
+    }
+}

@@ -34,6 +34,12 @@ pub struct WorldKey {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct WorldTaskId(u64);
 
+impl WorldTaskId {
+    pub fn get(self) -> u64 {
+        self.0
+    }
+}
+
 #[derive(Clone)]
 pub struct WorldHandle {
     key: WorldKey,
@@ -155,6 +161,9 @@ pub struct RuntimeEnv {
     pub calendar: crate::multi::calendar::LatestCalendar,
     #[cfg(feature = "feature-gacha")]
     pub gacha: crate::seam::gacha::GachaReload,
+    /// None when no server plugin loaded.
+    #[cfg(feature = "plugins")]
+    pub plugins: Option<Arc<crate::plugin::GamePlugins>>,
 }
 
 #[derive(Debug, thiserror::Error)]
