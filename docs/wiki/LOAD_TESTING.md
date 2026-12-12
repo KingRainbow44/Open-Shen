@@ -104,6 +104,33 @@ open-shen-robot swarm ... --clients 10000 --ramp 50/s --shard 2/4 --out runs/100
 of the rate. A co-op group always stays within one shard. Each shard writes its own files, with
 `-2of4` before the extension.
 
+### Gate-only runs
+
+A game server in echo mode isolates the cost of the gate. It registers with node and accepts the
+gates' tunnels as any game server does, but it loads no resource pack, runs no world, never calls
+dbgate and saves nothing. A swarm against it measures the gate, sdk, dispatch and node alone. Turn
+it on in the game server's configuration, or in the all-in-one's:
+
+```toml
+[game]
+echo = true
+```
+
+`[resources] path` must still be set, but it is not read. Echo mode answers these client packets:
+
+| Client packet | Answer |
+|---|---|
+| `PlayerLoginReq` | The login commit at node, then `PlayerEnterSceneNotify` in scene 3 at a fixed position, then `PlayerLoginRsp`. |
+| `EnterSceneReadyReq`, `EnterSceneDoneReq`, `PostEnterSceneReq` | The matching response. |
+| `SceneInitFinishReq` | `SceneTeamUpdateNotify` with one avatar, the player's current one, then `SceneInitFinishRsp`. |
+| `PingReq` | `PingRsp` with the request's `seq` and `client_time`. |
+| Any other packet | The same packet, sent back to the same session. |
+
+A closed session is reported offline to node. Nothing else is answered: there is no born screen,
+no player data and no entity, so `fight` robots only walk, and the co-op requests and console
+lines come back as echoes, so `coop4` robots never join. Use `idle` and `walk` only. The game
+exports no tick metrics in echo mode.
+
 ## Reading the report
 
 The `--out` folder receives four files:
