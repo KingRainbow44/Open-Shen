@@ -26,14 +26,19 @@ const CREDENTIAL_FIELDS: &[&str] = &[
     "sign",
     "token",
 ];
-/// Tokens and authkeys under other field names, and `UnionCmdNotify`, hooked by its parts.
+/// Tokens and authkeys under other names, client code, and `UnionCmdNotify`, hooked by its parts.
 const NEVER_HOOKED: &[MessageKind] = &[
     MessageKind::GetAuthkeyReq,
     MessageKind::GetAuthkeyRsp,
     MessageKind::GetPlayerTokenReq,
     MessageKind::GetPlayerTokenRsp,
     MessageKind::PlayerLoginReq,
+    MessageKind::PlayerLuaShellNotify,
+    MessageKind::PlayerNormalLuaShellNotify,
+    MessageKind::PlayerSecurityLuaShellNotify,
+    MessageKind::PlayerShellCodeLuaShellNotify,
     MessageKind::UnionCmdNotify,
+    MessageKind::WindSeedClientNotify,
 ];
 const MAX_KIND: u16 = max_kind(MessageKind::ALL);
 const KIND_WORDS: usize = MAX_KIND as usize / u64::BITS as usize + 1;
@@ -637,6 +642,21 @@ mod tests {
         assert!(matches!(denied, Err(HostError::Denied(node)) if node == WRITE_CHAT));
         assert!(matches!(undecodable, Err(HostError::InvalidArgument(_))));
         assert!(matches!(sent, Err(HostError::Unavailable(_))), "{sent:?}");
+    }
+
+    #[test]
+    fn the_clients_lua_shell_is_never_hooked() {
+        let shell = [
+            MessageKind::PlayerLuaShellNotify,
+            MessageKind::PlayerNormalLuaShellNotify,
+            MessageKind::PlayerSecurityLuaShellNotify,
+            MessageKind::PlayerShellCodeLuaShellNotify,
+            MessageKind::WindSeedClientNotify,
+        ];
+
+        for kind in shell {
+            assert!(is_denied(kind), "{}", kind.name());
+        }
     }
 
     #[test]
