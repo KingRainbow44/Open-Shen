@@ -6,8 +6,12 @@ use std::sync::Arc;
 
 use open_shen_ecs::prelude::*;
 use open_shen_lua::ChunkKey;
+use open_shen_lua::mlua::{self, Function, Lua, Table};
 use open_shen_types::{EntityId, GroupId, Uid};
-use open_shen_world_group::CurrentCall;
+use open_shen_world_group::{CurrentCall, GroupError};
+
+use crate::SCRIPT_LIB;
+use crate::error::ScriptError;
 
 /// What a binding acts on.
 ///
@@ -90,6 +94,33 @@ pub fn current_frame(world: &World) -> Option<CallFrame> {
         chunk: ChunkKey::Group(call.group_id),
         function: call.function.clone(),
         trigger: Some(call.trigger.clone()),
+    })
+}
+
+/// `ScriptLib.<name>` from outside Lua as the world owner in `scene`, called by `run`.
+pub fn call_lib<R>(
+    world: &mut World,
+    scene: Entity,
+    name: &str,
+    run: impl FnOnce(&Lua, Function, Table) -> mlua::Result<R>,
+) -> Result<R, ScriptError> {
+    let frame = CallFrame {
+        scene,
+        group_id: GroupId(0),
+        group: None,
+        source: FrameSource::Nested,
+        uid: None,
+        owner_uid: world.resource::<WorldOwner>().uid,
+        source_entity: None,
+        target_entity: None,
+        chunk: ChunkKey::Group(GroupId(0)),
+        function: name.into(),
+        trigger: None,
+    };
+
+    gadget::with_frame(world, frame, |vm, world, _, function, fields| {
+        let called = vm.call_lib(SCRIPT_LIB, function, world, fields, run);
+        called.map_err(|error| GroupError::Vm(error).into())
     })
 }
 
