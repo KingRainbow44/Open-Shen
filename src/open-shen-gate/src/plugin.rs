@@ -1,7 +1,7 @@
 //! Server plugins at the gate: session events, the token check and per-session packet hooks.
 
 use std::num::NonZeroU32;
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::{Arc, Mutex, PoisonError, RwLock};
 use std::thread;
 
 use open_shen_bootstrap::PluginsConfig;
@@ -31,11 +31,41 @@ const RAISED: &[EventKind] = &[
 /// The plugins loaded for the gate, each with its own gate workers.
 pub(crate) struct GatePlugins {
     host: PluginHost,
-    registrations: Vec<Registrations>,
     /// By plugin, then worker.
     workers: Vec<Vec<Mutex<PluginInstance>>>,
+    routing: RwLock<Arc<Routing>>,
+}
+
+/// What the service instances registered, rebuilt after a reload.
+struct Routing {
+    /// The host's reload count when built.
+    generation: u64,
+    registrations: Vec<Registrations>,
     to_server: PacketHooks,
     to_client: PacketHooks,
+}
+
+impl Routing {
+    fn new(host: &PluginHost) -> Self {
+        // Read before the registrations, so a reload landing between them rebuilds once more.
+        let generation = host.reloaded();
+        let registrations: Vec<Registrations> = host
+            .plugins()
+            .iter()
+            .map(|plugin| plugin.registrations())
+            .collect();
+        let to_server = PacketHooks::new(&registrations, Direction::ToServer);
+        let to_client = PacketHooks::new(&registrations, Direction::ToClient);
+
+        Self { generation, registrations, to_server, to_client }
+    }
+
+    fn hooks(&self, direction: Direction) -> &PacketHooks {
+        match direction {
+            Direction::ToServer => &self.to_server,
+            Direction::ToClient => &self.to_client,
+        }
+    }
 }
 
 impl GatePlugins {
@@ -64,11 +94,6 @@ impl GatePlugins {
     }
 
     fn new(host: PluginHost, clock: &Clock) -> Self {
-        let registrations: Vec<Registrations> = host
-            .plugins()
-            .iter()
-            .map(|plugin| plugin.registrations())
-            .collect();
         let workers = host
             .plugins()
             .iter()
@@ -83,10 +108,22 @@ impl GatePlugins {
                 (0..count.get()).map(worker).collect()
             })
             .collect();
-        let to_server = PacketHooks::new(&registrations, Direction::ToServer);
-        let to_client = PacketHooks::new(&registrations, Direction::ToClient);
+        let routing = RwLock::new(Arc::new(Routing::new(&host)));
 
-        Self { host, registrations, workers, to_server, to_client }
+        Self { host, workers, routing }
+    }
+
+    /// The current registrations, rebuilt here first when a reload has happened since.
+    fn routing(&self) -> Arc<Routing> {
+        let current = Arc::clone(&self.routing.read().unwrap_or_else(PoisonError::into_inner));
+        if current.generation == self.host.reloaded() {
+            return current;
+        }
+
+        let rebuilt = Arc::new(Routing::new(&self.host));
+        *self.routing.write().unwrap_or_else(PoisonError::into_inner) = Arc::clone(&rebuilt);
+
+        rebuilt
     }
 
     pub fn session_opened(&self, session: u64, address: String) {
@@ -113,13 +150,14 @@ impl GatePlugins {
 
     /// Queues the event for every listener's service instance: the gate has no world to stop.
     fn raise(&self, kind: EventKind, build: impl FnOnce() -> Event) {
+        let routing = self.routing();
         let listening = |registration: &Registrations| registration.event_mode(kind).is_some();
-        if !self.registrations.iter().any(listening) {
+        if !routing.registrations.iter().any(listening) {
             return;
         }
 
         let event = build();
-        for (plugin, registration) in self.host.plugins().iter().zip(&self.registrations) {
+        for (plugin, registration) in self.host.plugins().iter().zip(&routing.registrations) {
             if !listening(registration) {
                 continue;
             }
@@ -140,7 +178,8 @@ impl GatePlugins {
 
     /// The first plugin's refusal, asked on the session's worker in priority order.
     pub fn token_denied(&self, token: &SessionToken) -> Option<String> {
-        let answering = self.registrations.iter().enumerate();
+        let routing = self.routing();
+        let answering = routing.registrations.iter().enumerate();
         let checkers = answering
             .filter(|(_, registration)| registration.answers_check(CheckKind::SessionToken))
             .map(|(plugin, _)| plugin);
@@ -158,7 +197,7 @@ impl GatePlugins {
     }
 
     pub fn hears(&self, direction: Direction, kind: MessageKind) -> bool {
-        self.hooks(direction).hears(kind)
+        self.routing().hooks(direction).hears(kind)
     }
 
     /// Runs the hooks on `body`, with what each plugin sent toward the session meanwhile.
@@ -173,7 +212,8 @@ impl GatePlugins {
         injected_by: Option<usize>,
     ) -> (Kept, Vec<(usize, Sent)>) {
         let mut sent = Vec::new();
-        let hooks = self.hooks(direction);
+        let routing = self.routing();
+        let hooks = routing.hooks(direction);
         let kept = hooks.run(kind, body, session.uid, injected_by, |plugin, current| {
             let (action, sent_now) = self.on_worker(plugin, session.session, |instance| {
                 instance.on_session_packet(session, direction, kind, current)
@@ -184,13 +224,6 @@ impl GatePlugins {
         });
 
         (kept, sent)
-    }
-
-    fn hooks(&self, direction: Direction) -> &PacketHooks {
-        match direction {
-            Direction::ToServer => &self.to_server,
-            Direction::ToClient => &self.to_client,
-        }
     }
 
     fn on_worker<R>(
