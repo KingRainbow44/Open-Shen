@@ -40,7 +40,7 @@ The class derives from `Plugin` and overrides the exports it handles:
 
 - `Init(Init cx, string config)` registers through `cx.Listen`, `cx.Check`, `cx.Command`,
   `cx.Packet` and `cx.Define`. Only the service instance's registrations reach the host; the
-  other instances skip them.
+  other instances skip them. `cx.IsService` tells the service instance apart.
 - `OnEvent(Event e)` receives one record per event, such as `Event.PlayerLoggedIn`. A record with
   a player names it as `Uid`, and every record holds the full payload as `Data`.
 - `OnCommand(CommandCall call)` returns `CommandReply.Line`, `CommandReply.Error` or
@@ -49,11 +49,14 @@ The class derives from `Plugin` and overrides the exports it handles:
   8 seconds.
 - `OnTimer(ulong id, ulong tag)` runs for each timer that `Host.SetTimer` armed.
 - `Game`, `Storage` and `Host` hold the host calls. `AdminOp` builds the operations that
-  `Game.RunOp` runs.
+  `Game.RunOp` runs. `Host.PostLocal` hands a message to the plugin's service instance, or to its
+  instance for one world, on the same server; `OnMessage` receives it.
 - `Later.RunOp`, `Later.Request` and the `Later.Kv*` methods return tasks that complete when the
-  answer arrives. `Later.Request` and the `Later.Kv*` methods work on the service, world and
-  thread instances, `Later.RunOp` on world and thread instances. The code after an `await` runs
-  on the instance that awaited. A host call that fails throws a `WitException` whose `Value` is the WIT error.
+  answer arrives. They work on the service, world and thread instances; on the service instance,
+  `Later.RunOp` runs only on the game. The code after an `await` runs on the instance that
+  awaited.
+- A host call that fails throws a `WitException` whose `Value` is the WIT error. An exception that
+  leaves an export stops the instance and counts as a fault, so catch it where a call may fail.
 
 ## Building
 
@@ -78,31 +81,42 @@ once an hour. Its source is `src/open-shen-plugin-sdk/examples/csharp_demo/`, wi
 
 1. Create `plugins/demo/`. Copy `csharp_demo.wasm` into it as `plugin.wasm`, and copy the
    example's `plugin.toml` beside it.
-2. Enable and grant the plugin:
+2. Enable and grant the plugin, and give every new account the permission for its command:
 
    ```toml
    [plugins]
    enabled = ["demo"]
 
    [plugins.demo]
-   grants = "event.game.player.logged_in,command.register,game.read,game.write.grant_items,game.write.send_mail"
+   grants = "event.game.player.logged_in,event.game.player.leaving,command.register,game.write.grant_items,game.write.send_mail"
+
+   [sdk]
+   default_permissions = ["plugin.demo.hello_world"]
    ```
 
-3. Grant `plugin.demo.hello_world` to the accounts that may run the command.
-4. Start the server and log in. 160 Primogems arrive at once.
-5. Send `hello-world` to the server contact; it answers "Hello, player!". The same command from
+   `default_permissions` reaches only accounts created after the change. Grant
+   `plugin.demo.hello_world` to existing accounts as described in
+   [ADMINISTRATION.md](ADMINISTRATION.md#permissions).
+3. Start the server and log in. 160 Primogems arrive at once.
+4. Send `hello-world` to the server contact; it answers "Hello, player!". The same command from
    the console answers "Hello, console!".
-6. An hour after the first login in a world, every player in that world receives the mail
-   "Hourly check-in", and again every hour after.
+5. An hour after the server starts, and every hour after, each player online on that game server
+   receives the mail "Hourly check-in".
 
 How it works:
 
-- `Init` subscribes to `PlayerLoggedIn` and registers `hello-world`.
-- `OnEvent` grants the Primogems through `Game.RunOp` with `AdminOp.GrantItems`, then arms the
-  hourly timer.
-- A thread instance serves every world on its thread, so the demo cannot remember in a field
-  whether a world has its timer. It keeps a `mail-armed` row in world-local storage with
-  `Storage.WorldSet`, and arms the timer only while `Storage.WorldGet` finds none. Each world
-  therefore has one timer.
-- `OnTimer` sends the mail to each player of `Game.PlayersInWorld()` with `AdminOp.SendMail`. Mail
-  belongs to the multi server, so each send is routed there.
+- `Init` subscribes to `PlayerLoggedIn` on the world's thread and to `PlayerLeaving` on the
+  service instance, and registers `hello-world`. On the service instance it also arms the hourly
+  timer, so the server has one timer.
+- On a login, the world's instance grants the Primogems through `Game.RunOp` with
+  `AdminOp.GrantItems`, and tells the service instance the uid through `Host.PostLocal`. The
+  service instance counts the worlds each player is in, and forgets a player whose count drops
+  to zero on `PlayerLeaving`. A co-op visit raises both events, in either order, so a count stays
+  right where a set would lose the player.
+- `OnTimer` queues every player online and mails them with `AdminOp.SendMail`, 50 per call and the
+  rest a second later, so a full server stays under the 64 changes one call may make and the
+  200 messages a second of a plugin. The service instance has no world, so each mail goes through
+  the admin router to the player's game.
+- Every host call sits in a `try`, so an op that fails, such as a grant to a player whose bag is
+  full, is logged and never stops the instance.
+- A login on a co-op visit counts as a login, so it grants the Primogems again.
