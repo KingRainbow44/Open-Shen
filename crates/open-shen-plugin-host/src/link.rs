@@ -311,10 +311,16 @@ fn wit_message(message: PluginMessage, sender: &Sender) -> Message {
 
 #[cfg(test)]
 mod tests {
-    use open_shen_transport::InProcessBus;
+    use std::time::Instant;
+
+    use open_shen_transport::hub::serve_hub;
+    use open_shen_transport::{BackendConfig, BrokerConfig, InProcessBus, ServerId, ServiceKind};
+    use tokio::sync::Semaphore;
+    use tokio_util::sync::CancellationToken;
 
     use super::*;
-    use crate::messages::ToWorld;
+    use crate::messages::{Answer, ToWorld};
+    use crate::testing::game_server;
     use crate::testing::{TestPlugins, broker, clock, eventually, local, plugin, state, worlds};
     use crate::wit::host::{Host as _, LocalTarget};
     use crate::wit::messages::{Host as _, Target};
@@ -460,6 +466,90 @@ mod tests {
         assert_eq!(
             (message.channel.as_str(), &message.payload[..]),
             ("down", &b"d"[..])
+        );
+    }
+
+    /// Requests `pinger` on server 1 has answered by `ponger` on server 2, in a second.
+    ///
+    /// Fed to the outbox directly, so the plugin's 200-a-second bucket stays out of it.
+    async fn requests_per_second(one: Broker, two: Broker, test: &str) -> (f64, u32) {
+        const REQUESTS: u32 = 20_000;
+        const IN_FLIGHT: usize = 256;
+        let mut plugins = TestPlugins::new(&format!("{test}-1"));
+        plugins.add("pinger", "pinger", PINGER, PINGER_GRANTS);
+        let mut others = TestPlugins::new(&format!("{test}-2"));
+        others.add("ponger", "ponger", PONGER, PONGER_GRANTS);
+        let (sending, answering) = (plugins.host_on(1), others.host_on(2));
+        sending.connect(&one, None).await.unwrap();
+        answering.connect(&two, None).await.unwrap();
+
+        let outbox = plugin(&sending, "pinger")
+            .messaging
+            .link()
+            .unwrap()
+            .outbox
+            .clone();
+        let target = PluginTarget::Instance(ServiceKind::Game, ServerId::new(2).unwrap());
+        let in_flight = Arc::new(Semaphore::new(IN_FLIGHT));
+        let (answered, mut answers) = mpsc::unbounded_channel();
+        let started = Instant::now();
+        for _ in 0..REQUESTS {
+            let permit = Arc::clone(&in_flight).acquire_owned().await.unwrap();
+            let answered = answered.clone();
+            let answer: Answer = Box::new(move |answer| {
+                drop(permit);
+                let _ = answered.send(answer.is_ok());
+            });
+            let message = PluginMessage {
+                to_plugin: "ponger".into(),
+                from_plugin: "pinger".into(),
+                channel: "ping".into(),
+                ..PluginMessage::default()
+            };
+            let route = target.request_route(one.scope()).unwrap();
+            let timeout = std::time::Duration::from_secs(5);
+            let request = Outgoing::Request { route, message, timeout, answer };
+            assert!(outbox.send(request).await.is_ok());
+        }
+
+        let mut failed = 0;
+        for _ in 0..REQUESTS {
+            failed += u32::from(!answers.recv().await.unwrap());
+        }
+
+        (
+            f64::from(REQUESTS) / started.elapsed().as_secs_f64(),
+            failed,
+        )
+    }
+
+    /// Run with `--release --ignored --nocapture`: plugin requests in process and over the hub.
+    #[tokio::test(flavor = "multi_thread")]
+    #[ignore = "a benchmark, run by hand in release"]
+    async fn plugin_messages() {
+        let bus = InProcessBus::new();
+        let (one, two) = (broker(&bus, 1), broker(&bus, 2));
+        let (in_process, in_process_failed) = requests_per_second(one, two, "bench-bus").await;
+
+        let socket =
+            std::env::temp_dir().join(format!("open-shen-bench-{}.sock", std::process::id()));
+        let text = format!(
+            "kind = \"hub\"\n[hub]\naddress = \"unix:{}\"\nserve = true",
+            socket.display()
+        );
+        let config: BrokerConfig = toml::from_str(&text).unwrap();
+        let BackendConfig::Hub { hub } = &config.backend else {
+            unreachable!("built as a hub config");
+        };
+        let served = serve_hub(hub, CancellationToken::new()).await.unwrap();
+        let one = Broker::connect(&config, game_server(1)).await.unwrap();
+        let two = Broker::connect(&config, game_server(2)).await.unwrap();
+        let (over_hub, over_hub_failed) = requests_per_second(one, two, "bench-hub").await;
+        served.stop().await;
+
+        println!(
+            "plugin_messages: {in_process:.0} requests/s in process ({in_process_failed} failed), \
+             {over_hub:.0} over the socket hub ({over_hub_failed} failed)"
         );
     }
 

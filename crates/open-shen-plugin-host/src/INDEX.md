@@ -35,7 +35,8 @@ the game's glue asks a `LoadedPlugin` for world and thread instances.
   `plugin.msg`/`plugin.cast` receive loops (a request answered by the service instance's
   `on-request`, not-loaded for a plugin absent or without `message.receive`) and node's server
   list and changes behind `peers` and `node.server_changed`; the `plugin.kv` fan-out once any
-  plugin holds `storage.kv`, and the copies of watches taken before the link.
+  plugin holds `storage.kv`, and the copies of watches taken before the link; the ignored
+  `plugin_messages` bench (requests a second in process and over the socket hub).
 - `log.rs`: `PluginLog`: a plugin's lines through tracing in a `plugin{id}` span, 100 a second.
 - `manifest.rs`: `plugin.toml`: `Manifest`, `PluginId`, `ApiVersion` and its compatibility rule,
   `InstanceMode`, `ManifestError`; sandbox keys refuse the load.

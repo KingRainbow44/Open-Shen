@@ -29,6 +29,7 @@ wasmtime-wasi = { workspace = true }
 
 [dev-dependencies]
 tokio = { workspace = true, features = ["macros"] }
+tokio-util = { workspace = true }
 
 [lints]
 workspace = true
