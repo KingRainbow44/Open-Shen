@@ -199,6 +199,32 @@ async fn a_change_ends_every_sign_in_and_returns_a_working_session() {
 }
 
 #[tokio::test]
+async fn a_change_spends_the_pending_reset_and_email_change_tokens() {
+    let harness = harness().await;
+    let account = harness.account("kaveh", Some("kaveh@sumeru.com")).await;
+    let session = harness.session(account.id).await;
+    let now = UnixMillis::now();
+    let reset_token = issued_token(&harness, "kaveh@sumeru.com").await;
+    let (_, change_token) = harness
+        .accounts
+        .issue_email_change(&account, "thief@sumeru.com", Some(PASSWORD), now)
+        .await
+        .unwrap();
+
+    let body = json!({ "current_password": PASSWORD, "new_password": NEW_PASSWORD });
+    let (status, body) = change(&harness, &session, body).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+
+    let (_, body) = reset(&harness, &reset_token, "thief password").await;
+    error_code(&body, "invalid_token");
+    let redeemed = harness
+        .accounts
+        .change_email(change_token.secret.expose(), now)
+        .await;
+    assert!(matches!(redeemed, Err(AccountError::TokenRejected)));
+}
+
+#[tokio::test]
 async fn a_reset_token_names_the_account_and_its_email() {
     let harness = harness().await;
     let account = harness.account("furina", Some("furina@fontaine.com")).await;

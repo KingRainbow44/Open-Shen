@@ -154,9 +154,9 @@ Request and response bodies are in `src/open-shen-sdk/openapi.json`; `src/api/vi
 | Kind (`TokenKind`) | Number | Lifetime (config key, default) | Bound to | Ends when |
 |---|---|---|---|---|
 | `WebSession` | 5 | `web_session_ttl_secs`, 7 days | account | logout, password change or reset, delete, expiry |
-| `PasswordReset` | 6 | `password_reset_ttl_secs`, 1 hour | account and email (`detail`) | redeemed, replaced, delete, expiry |
+| `PasswordReset` | 6 | `password_reset_ttl_secs`, 1 hour | account and email (`detail`) | redeemed, replaced, password change or reset, delete, expiry |
 | `EmailVerify` | 7 | `email_verification_ttl_secs`, 24 hours | account and email (`detail`) | redeemed, replaced, email change, delete, expiry |
-| `EmailChange` | 8 | `email_change_ttl_secs`, 1 hour | account and new email (`detail`) | redeemed, replaced, delete, expiry |
+| `EmailChange` | 8 | `email_change_ttl_secs`, 1 hour | account and new email (`detail`) | redeemed, replaced, password change or reset, delete, expiry |
 
 - All live in `account_token`, hashed (SHA-256 of the 32-alphanumeric secret); the hourly sweep
   deletes expired rows like the game's tokens.
@@ -380,7 +380,8 @@ Rules for every package:
   password needs `current_password`, checked through the account `LoginLimiter` key
   (`CurrentPasswordWrong` when missing or wrong, `Throttled` past the limit); a passwordless one
   sets its first password without it. Policy check, `hash`, `store.set_account_password`, then
-  end every web session and the `Session` and `Combo` tokens, then issue a new web session.
+  end every web session, the `Session`, `Combo` and `Authkey` tokens and the pending
+  `PasswordReset` and `EmailChange` tokens, then issue a new web session.
   Codes: `bad_request`, `rate_limited`, `invalid_session`, `wrong_password`, `invalid_password`,
   `internal`, `unavailable`.
 - **`POST /password-reset/tokens`** `{email}` -> 201 `OneTimeToken`
@@ -392,8 +393,7 @@ Rules for every package:
 - **`POST /password-reset`** `{token, new_password}` -> 204. Check the policy before redeeming,
   so a bad password doesn't spend the token. `redeem_one_time(PasswordReset)`; the account must
   exist, not be deleted, and still have the email in `detail` (else `invalid_token`); set the
-  password; set `email_verified_at` if it was unset; end every web session and the `Session` and
-  `Combo` tokens. Codes: `bad_request`, `rate_limited`, `invalid_token`, `invalid_password`,
+  password; set `email_verified_at` if it was unset; end the same tokens as a change. Codes: `bad_request`, `rate_limited`, `invalid_token`, `invalid_password`,
   `internal`, `unavailable`.
 - **Tests:** change with the right and a wrong current password; a passwordless account sets
   one without `current_password` and then logs in with it (`accounts.login_password`); a change

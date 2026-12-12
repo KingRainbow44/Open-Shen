@@ -8,9 +8,15 @@ use super::{
     throttled, verify,
 };
 
-/// A new password signs out whoever held one of these.
-const ENDED_BY_A_NEW_PASSWORD: [TokenKind; 3] =
-    [TokenKind::WebSession, TokenKind::Session, TokenKind::Combo];
+/// A new password signs out whoever held one of these and cancels what they queued.
+const ENDED_BY_A_NEW_PASSWORD: [TokenKind; 6] = [
+    TokenKind::WebSession,
+    TokenKind::Session,
+    TokenKind::Combo,
+    TokenKind::Authkey,
+    TokenKind::PasswordReset,
+    TokenKind::EmailChange,
+];
 
 /// A reset token for the website to mail to `email`.
 pub struct PasswordReset {
