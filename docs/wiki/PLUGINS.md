@@ -91,9 +91,24 @@ A plugin that refuses to load is logged with the reason, and the server starts w
 | Capability | Allows |
 |---|---|
 | `event.game.<family>.<event>` | Listening to one game event, such as `event.game.player.logged_in` or `event.game.monster.died`. |
+| `check.game.<domain>.<name>` | Answering one game check: `check.game.scene.enter`, `check.game.chat.send`, `check.game.gacha.pull` or `check.game.command.run`. |
 | `command.register` | Registering GM commands. |
 | `game.read` | Reading the calling world: players, entities, item counts, quest states. |
 | `game.write.system_message` | Sending a chat line to a player from the server contact. |
+
+## Checks
+
+A plugin that answers a check may allow an action, refuse it, or, for a chat line, rewrite it.
+Plugins are asked in priority order, highest first. The first refusal stops the action, and the
+player sees the plugin's reason from the server contact. A rewritten chat line is what the next
+plugin is asked about. A plugin that fails or runs past its time limit counts as allowing.
+
+| Check | Asked |
+|---|---|
+| `scene.enter` | Before a transfer within the player's world. |
+| `chat.send` | Before a typed line goes to a friend or to the co-op world chat. |
+| `gacha.pull` | Before a wish is paid, once the player can afford it. |
+| `command.run` | Before a GM command runs, once it parsed and its permissions passed. |
 
 ## Sandbox
 
