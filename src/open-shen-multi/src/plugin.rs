@@ -22,7 +22,7 @@ mod hosted {
     use open_shen_plugin_host::wit::types::ItemCount;
     use tracing::info;
 
-    use super::*;
+    use super::{Broker, BrokerError, MailBody, Plugins, PluginsConfig, Uid};
 
     pub(super) const RAISED: &[EventKind] =
         &[EventKind::SocialFriendRequested, EventKind::MatchMatched];
