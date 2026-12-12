@@ -1,23 +1,10 @@
 # Appended to infra's COMPOSE_FILE: a TLS listener for the leaf NATS of regions on other hosts.
 configs:
     nats-leaf:
-        # Reached only by `nats-edge` on the infra network.
+        # NATS keeps the last `accounts`, so leaf-accounts.conf replaces the one in nats.conf.
         content: |
             include ./nats.conf
-
-            leafnodes {
-                port: 7422
-                authorization {
-                    user: edge
-                    password: $$NATS_TOKEN
-                }
-            }
-    nats-edge:
-        # NATS refuses permissions on leafnode users, so each region logs in to an account here.
-        content: |
-            http_port: 8222
-            max_payload: 10MB
-            include ./edge-accounts.conf
+            include ./leaf-accounts.conf
 
             leafnodes {
                 port: 7422
@@ -27,24 +14,26 @@ configs:
                     cert_file: /etc/nats/tls/cert.pem
                     key_file: /etc/nats/tls/key.pem
                 }
-                include ./edge-remotes.conf
             }
-    nats-edge-regions:
+    nats-leaf-accounts:
+        # Each leaf logs in to its own account, which imports only the sdk and dispatch calls below.
         content: |
             set -eu
-            case $$NATS_TOKEN in
-                '' | *[!0-9a-f]*) echo "NATS_TOKEN is not lowercase hex" >&2; exit 1 ;;
-            esac
-            accounts=/etc/nats/edge-accounts.conf
-            remotes=/etc/nats/edge-remotes.conf
-            echo 'accounts {' > "$$accounts"
-            echo 'remotes [' > "$$remotes"
+            sdk="token.verify account.get account.create account.set_permissions
+            account.replace_permissions account.ban account.unban account.delete account.reactivate
+            authkey.issue setting.list setting.put audit.append audit.list api_key.*"
+            services="global.*.plugin.msg global.*.plugin.cast global.*.*.plugin.msg global.*.*.plugin.admin"
+            for op in $$sdk; do services="$$services global.sdk.$$op"; done
+            fanouts="global.sdk.account.changed global.sdk.setting.changed"
+
+            infra_imports=
+            regions=
             IFS=,
             for pair in $$NATS_LEAF_USERS; do
                 region=$${pair%%:*}
                 password=$${pair#*:}
                 case $$region in
-                    global | hub | '' | [!a-z]* | *[!a-z0-9_]*)
+                    global | hub | infra | '' | [!a-z]* | *[!a-z0-9_]*)
                         echo "NATS_LEAF_USERS: bad region name '$$region'" >&2
                         exit 1 ;;
                 esac
@@ -57,57 +46,69 @@ configs:
                     echo "NATS_LEAF_USERS: the password of $$region is under 32 characters" >&2
                     exit 1
                 fi
-                cat >> "$$accounts" <<EOF
-            region_$$region: { users: [{ user: leaf_$$region, password: $$password, permissions: {
-                publish: { allow: [
-                    "$$region.>", "_INBOX.>",
-                    "global.sdk.token.verify", "global.sdk.account.get", "global.sdk.account.create",
-                    "global.sdk.account.set_permissions", "global.sdk.account.replace_permissions",
-                    "global.sdk.account.ban", "global.sdk.account.unban",
-                    "global.sdk.account.delete", "global.sdk.account.reactivate",
-                    "global.sdk.authkey.issue", "global.sdk.setting.list", "global.sdk.setting.put",
-                    "global.sdk.audit.append", "global.sdk.audit.list", "global.sdk.api_key.*",
-                    "global.*.plugin.msg", "global.*.plugin.cast",
-                    "global.*.*.plugin.msg", "global.*.*.plugin.admin"
-                ] }
-                subscribe: { allow: [
-                    "$$region.>", "_INBOX.>",
-                    "global.sdk.account.changed", "global.sdk.setting.changed",
-                    "\$$JS.$$region.API.>"
-                ] }
-            } }] }
-            EOF
-                echo "{ url: \"nats://edge:$$NATS_TOKEN@nats:7422\", account: region_$$region }" >> "$$remotes"
+
+                infra_imports="$$infra_imports
+                    { service: { account: region_$$region, subject: \"$$region.>\" } }
+                    { stream: { account: region_$$region, subject: \"$$region.>\" } }
+                    { service: { account: region_$$region, subject: \"\$$JS.$$region.API.>\" } }"
+                imports=
+                unset IFS
+                for subject in $$services; do
+                    imports="$$imports
+                    { service: { account: infra, subject: \"$$subject\" } }"
+                done
+                for subject in $$fanouts; do
+                    imports="$$imports
+                    { stream: { account: infra, subject: \"$$subject\" } }"
+                done
+                IFS=,
+                regions="$$regions
+                region_$$region: {
+                    users: [{ user: leaf_$$region, password: $$password }]
+                    exports: [
+                        { service: \"$$region.>\", accounts: [infra] }
+                        { stream: \"$$region.>\", accounts: [infra] }
+                        { service: \"\$$JS.$$region.API.>\", accounts: [infra] }
+                    ]
+                    imports: [$$imports
+                    ]
+                }"
             done
-            echo '}' >> "$$accounts"
-            echo ']' >> "$$remotes"
-            exec nats-server -c /etc/nats/nats.conf
+            unset IFS
+
+            exports=
+            for subject in $$services; do
+                exports="$$exports
+                    { service: \"$$subject\" }"
+            done
+            for subject in $$fanouts; do
+                exports="$$exports
+                    { stream: \"$$subject\" }"
+            done
+            cat > /etc/nats/leaf-accounts.conf <<EOF
+            accounts {
+                infra: {
+                    jetstream: enabled
+                    users: [{ user: open_shen, password: \$$NATS_TOKEN }]
+                    exports: [$$exports
+                    ]
+                    imports: [$$infra_imports
+                    ]
+                }$$regions
+            }
+            EOF
+            exec nats-server -c /etc/nats/leaf.conf
 
 services:
     nats:
-        command: ["-c", "/etc/nats/leaf.conf"]
-        configs: [{ source: nats-leaf, target: /etc/nats/leaf.conf }]
-
-    # One account per region, each linked to `nats` and holding only what its permissions allow.
-    nats-edge:
-        image: nats:2.15-alpine
-        restart: unless-stopped
-        entrypoint: ["/bin/sh", "/etc/nats/edge-regions.sh"]
+        entrypoint: ["/bin/sh", "/etc/nats/leaf-accounts.sh"]
+        command: []
         environment:
-            NATS_TOKEN: ${NATS_TOKEN:?set NATS_TOKEN}
             NATS_LEAF_USERS: ${NATS_LEAF_USERS:?set NATS_LEAF_USERS to REGION:PASSWORD pairs, comma separated}
         configs:
-            - { source: nats-edge, target: /etc/nats/nats.conf }
-            - { source: nats-edge-regions, target: /etc/nats/edge-regions.sh }
+            - { source: nats-leaf, target: /etc/nats/leaf.conf }
+            - { source: nats-leaf-accounts, target: /etc/nats/leaf-accounts.sh }
         volumes:
             - ${NATS_LEAF_TLS:?set NATS_LEAF_TLS to the folder holding cert.pem and key.pem}:/etc/nats/tls:ro
-        networks: [open-shen]
         # Docker writes its own firewall rules, so ufw and firewalld never filter this port.
         ports: ["${NATS_LEAF_BIND:-0.0.0.0}:${NATS_LEAF_PORT:-7422}:7422"]
-        depends_on: { nats: { condition: service_healthy } }
-        healthcheck:
-            interval: 10s
-            timeout: 5s
-            retries: 3
-            start_period: 30s
-            test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8222/healthz"]

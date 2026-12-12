@@ -13,7 +13,6 @@ use toml::{Table, Value};
 const DEV_COMPOSE: &str = include_str!("../../docker-compose.yml");
 const INFRA_COMPOSE: &str = include_str!("../../../resources/compose/infra-deploy.yml");
 const REGION_COMPOSE: &str = include_str!("../../../resources/compose/region-deploy.yml");
-const INFRA_LEAF_COMPOSE: &str = include_str!("../../../resources/compose/infra-leaf.yml");
 const REGION_LEAF_COMPOSE: &str = include_str!("../../../resources/compose/region-leaf.yml");
 const SOLO_COMPOSE: &str = include_str!("../../../resources/compose/all-deploy.yml");
 const EXAMPLE_CONFIG: &str = include_str!("../../../resources/open-shen.example.toml");
@@ -500,11 +499,7 @@ fn stop_grace_period_exceeds_the_shutdown_bounds() {
 
 #[test]
 fn nats_max_payload_matches_the_broker_payload_limit() {
-    let configs = [
-        (INFRA_COMPOSE, "nats"),
-        (INFRA_LEAF_COMPOSE, "nats-edge"),
-        (REGION_LEAF_COMPOSE, "leaf"),
-    ];
+    let configs = [(INFRA_COMPOSE, "nats"), (REGION_LEAF_COMPOSE, "leaf")];
     for (compose, name) in configs {
         let nats_conf = inline_config(compose, name);
         let max_payload = nats_conf
