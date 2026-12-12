@@ -1045,3 +1045,10 @@ follow these answers.
     dies 14.0 s (2.33 ttl, JetStream's expiry lag included), under the 15 s the human allowed;
   - claims run 16 at a time within the tick's budget; a claim the budget cuts short leaves its
     lease to expire.
+- [12-12-2026] (17:20:00) Phase 7, final fixes: `StateKv::take_over` renews the lease right
+  before bumping the fence and refuses when the renew conflicts or the takeover ran past half a
+  ttl, so an owner whose lease expired can't fence out the one that took it. Each tick the
+  runner lists the fence keys of the current incarnation and drops and reclaims every held
+  partition whose tenure is from an older incarnation or whose fence revision isn't ours.
+  Opening a partition state bucket on a NATS server older than 2.12 fails with
+  `KvConfigError::ServerTooOld`, read from the server's version on connect.

@@ -423,6 +423,9 @@ lease_ttl_ms = 6000        # the default
 - The NATS server must run JetStream under the same domain, for example
   `jetstream { domain: hub, store_dir: /data }`. A server whose domain no JetStream serves stops
   with `no JetStream answers in domain "<domain>"`.
+- The NATS server must be version 2.12 or newer, since partition state is written with JetStream
+  atomic batches. On an older server, a server that opens a partition state bucket stops with
+  `partition state needs NATS 2.12 or newer for atomic batches, the server runs <version>`.
 - `kv_replicas` is the number of copies JetStream keeps of each bucket, from 1 to 5. Leave it at 1
   on a single NATS server, and set it to 3 on a three-server cluster. It must not exceed the number
   of servers. A bucket keeps the count it was created with: a server that opens it with another
