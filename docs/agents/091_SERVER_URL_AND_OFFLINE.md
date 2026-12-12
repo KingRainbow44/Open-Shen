@@ -14,7 +14,7 @@ Server side (outer repo): serve `GET /server.json` next to `/starlight/patchConf
 ## Feature 2: `offline` cargo feature (patch)
 A compile flag; the offline edition lets the patch run the whole server stack. Decided:
 - At startup the patch reads `HKEY_LOCAL_MACHINE\Software\Open Shen` (HKLM ONLY, never HKCU: the game, and so the patch, runs elevated, and HKCU is writable by any unelevated process; that would be a privilege escalation): `ServerPath` (REG_SZ, full path of the server executable), `ServerSha256` (REG_SZ, lowercase hex SHA-256 of that file), `UserDir` (REG_SZ, the server's data folder holding `resources.zip`). The installer (another agent, in parallel) writes these in its elevated step; use exactly these names.
-- If the keys are absent or the file doesn't exist: behave like the regular edition and log it. If the hash doesn't match: message box, exit, never run the file.
+- If a value is absent: behave like the regular edition and log it. If the recorded `ServerPath` or `UserDir` can't be opened: message box (under Wine with the `flatpak override` that shows them), exit. If the hash doesn't match: message box, exit, never run the file.
 - Open the file with a share mode that denies write and delete, hash it through that handle, and start the process from the same path while still holding the handle (no swap between check and launch). Verify on Windows semantics that `CreateProcessW` can still open it.
 - Start the server so it uses `UserDir`; mirror how the YS Compass launcher starts its Local server (search for where it spawns `open-shen`: arguments, config, ports, resources) and the installer layout (the installer's `README.md`). Read only; don't edit those repos.
 - Wait for the server's HTTP to answer (within a deadline, via `deadline.rs`) before the game continues, then route the client to it (localhost, the port the server uses) and fetch its keys from it.
@@ -126,7 +126,8 @@ A missing value is no install (regular edition, a log line). With all three valu
 under Proton it is usually a Flatpak launcher (Twintail) whose sandbox only sees the folders it
 was given, and the installer's Linux defaults (`~/.local/share/...`, `~/.config/...`) are not
 among them. Under Wine the box gives `flatpak override --user --filesystem='<folder>' ...
-<FLATPAK_ID>` for every unseen folder (`flatpak_override`, `Z:\` paths only); without
+<FLATPAK_ID>` for every unseen folder (`flatpak_override` over the `wine_get_unix_file_name`
+paths, which Wine builds for folders it can't see too); without
 `FLATPAK_ID` it names the folders; on Windows it says to run the installer again.
 
 Windows:
@@ -221,19 +222,25 @@ Wine (`wine_get_version` in ntdll):
      non-interactive `sh` starts its background jobs with `SIGINT` ignored, and the server takes
      `SIGTERM` the same way. The Wine pid the patch knows is not a Unix pid, so `--watch-pid`
      cannot serve here;
-   - only a read after a `sleep 1` that worked counts. On 2026-12-12 `sleep` failed at once with
+   - a `sleep 1` that fails waits out the current second on `/proc/uptime` (read with the
+     `read` builtin) and counts as that second, so the idle and kill counts keep real time; it
+     forks nothing then, but spins one core until `sleep` works again or the server is gone. The
+     heartbeat is read with `read` too, so a live game keeps its server while every exec fails. On 2026-12-12 `sleep` failed at once with
      `libc.so.6: cannot open shared object file` 30 times in a row inside the Proton container
-     (game.log, as a second `proton runinprefix` injected a DLL), so the old loop counted 30
+     (game.log, as a second `proton runinprefix` injected a DLL), so the first loop counted 30
      still reads in milliseconds, sent `SIGTERM`, and its killer's failing `sleep` sent
-     `SIGKILL` at once: the server died 13 s after answering, exit 137;
+     `SIGKILL` at once: the server died 13 s after answering, exit 137. Skipping failed reads
+     instead left a wrapper whose `sleep` never worked again spinning forever, never stopping
+     the server;
    - leaves no process behind: the old `(sleep $6; kill -KILL) &` timer was a subshell, and
      killing it left its `sleep` running for the whole `stop_wait`, which kept the
      pressure-vessel container (and Twintail's "running" state) alive ~2 minutes after a quit.
      The loop now exits within a second of the server;
    - appends to `open-shen.log`, so a server still saving from the last session keeps its lines
      (the mutex dies with the game here, so the port probe is the second-instance guard);
-   - writes the server's exit code to `.offline-exit`, which the readiness wait reads to stop
-     early.
+   - writes the server's exit code to `.offline-exit-<run>`, a name new for each start, which
+     the readiness wait reads to stop early. A wrapper left from the last game writes its own
+     name, so it can't fail the new wait; the start removes earlier runs' files.
    Counting unchanged reads instead of comparing clocks keeps a suspended machine from stopping
    a live game's server on resume.
 3. A PE server under Wine takes the Windows path without the token change, `--watch-pid`
@@ -248,13 +255,15 @@ first, then `/healthz`, so ours exiting on a taken port never passes on another 
 Failure: message box naming the log, then exit. A server that exited is named with
 `exit_reason` over the log from the length it had before the start (the Wine log is appended
 to), read as the shell's token when the server got it: its first `ERROR`, else the first line
-tracing didn't write (the dynamic loader's or a panic's), else the last line.
+tracing didn't write (the dynamic loader's or a panic's), else the last line. An `ERROR`
+line shows its message without the tracing target; only the level field counts, not the word.
 
 The Linux server runs inside the launcher's Steam Runtime container (pressure-vessel), not on
 the host, so it must be built against a glibc no newer than the runtime's: 2.41 in `steamrt4`
 (Twintail's Proton-CachyOS SLR), 2.31 in `sniper`. A build on a newer host fails with
-``libm.so.6: version `GLIBC_2.43' not found``, which the box now shows. The release CI builds on
-`ubuntu-latest` (2.39): fine for `steamrt4`, too new for `sniper`.
+``libm.so.6: version `GLIBC_2.43' not found``, which the box now shows. The release CI builds the
+Linux server on `ubuntu-24.04` (2.39), not `ubuntu-latest` (26.04, 2.43), and fails when
+`objdump -T` shows a `GLIBC_` version above 2.41: fine for `steamrt4`, too new for `sniper`.
 
 Known and left as they are (human to decide):
 
@@ -290,8 +299,9 @@ Unit tests: URL normalisation, origin parsing, `--server` argument forms and err
 without its query, `server.json` parsing, routing, registry value parsing and the hash format,
 ELF detection, the config template's quoting and listeners, port and stop-wait reading,
 command-line quoting, the environment block, the Wine wrapper's exit code, its `SIGTERM` on a
-still heartbeat, its own admin token, no process left once the server stops, and no count for a
-`sleep` that fails at once (Linux), `exit_reason`, `flatpak_override`, bootstrap's `--watch-pid` parsing and process watch (Unix), and the
+still heartbeat, its own admin token, no process left once the server stops, `SIGKILL` for a
+server that ignores `SIGTERM`, no `SIGTERM` for a short `sleep` failure or a live heartbeat while
+every `sleep` fails, and `SIGTERM` then `SIGKILL` without a spin when `sleep` never works (Linux), `exit_reason`, `flatpak_override`, bootstrap's `--watch-pid` parsing and process watch (Unix), and the
 sdk's `/server.json` body, route, `public_url`, origin check, forwarded origin and no-store.
 
 In-game (unticked in `docs/CATALOGUE.md`, PLT-320 and PLT-322 in 14.1, PLT-321 in 14.4): `--server` against a server with
@@ -300,4 +310,5 @@ and stopping the local server on Windows and under Proton, the Proton container 
 seconds of the server, a DLL injected right after the start, a killed or crashed game still
 saving (Windows and Proton), the Flatpak box with its `flatpak override`, the glibc box, the hash-mismatch box and a matching hash starting, the absent
 registry keys falling back to the regular edition, an older server's 404, an invalid `--server`,
-the `--server=` form, a port in use, and a second instance.
+the `--server=` form, a port in use, a second instance, and a restart under Proton while the last
+server is still saving.
