@@ -36,6 +36,7 @@ use tokio::task::JoinSet;
 use super::service::Shared;
 use super::{Command, Tasks, start_partition};
 use crate::config::{GcgConfig, MultiConfig};
+use crate::lease::Owned;
 use crate::mail::fake::broker;
 use crate::proto::RoomBin;
 use crate::status::Offline;
@@ -324,6 +325,7 @@ async fn serve(bus: &InProcessBus, clock: &ClockOffset) -> (Tasks, Vec<mpsc::Sen
         partitions: PartitionMap::new(NonZeroU16::MIN),
         seated: Mutex::new(HashMap::new()),
         clock: clock.clone(),
+        owned: Owned::every(PartitionMap::ALL_IN_ONE),
     });
 
     let multi = broker(bus, ServiceKind::Multi, 1);

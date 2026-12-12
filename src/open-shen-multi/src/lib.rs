@@ -5,6 +5,7 @@ mod blueprint;
 mod config;
 mod delivery;
 mod gcg;
+mod lease;
 mod limits;
 mod mail;
 mod matching;
@@ -17,10 +18,9 @@ mod social;
 mod status;
 mod store;
 
-use std::num::NonZeroU16;
-
 use open_shen_resources::{Area, LoadError, ResourcePack};
 use open_shen_transport::catalogue::sdk;
+use open_shen_transport::kv::KvConfigError;
 use open_shen_transport::multi::{Partition, PartitionMap};
 use open_shen_transport::proto::Endpoint;
 use open_shen_transport::{
@@ -37,11 +37,13 @@ pub use crate::config::{
     load_config,
 };
 pub use crate::delivery::push::{Pushed, Pusher};
+pub use crate::lease::FenceError;
+use crate::lease::{Follower, Mode, Owned, PartitionHooks, Serving, Tasks};
 use crate::limits::Limits;
 pub use crate::limits::MissingConst;
 use crate::plugin::Plugins;
 pub use crate::service::MultiService;
-use crate::status::Offline;
+use crate::status::OfflineSinks;
 pub use crate::store::blobs::{BlobKind, BlobStore, StoreError, Versioned};
 pub use crate::store::slots::{Slot, SlotGuard, Slots};
 
@@ -70,12 +72,30 @@ pub enum MultiError {
     Resources(#[from] LoadError),
     #[error("resources: {0}")]
     Limits(#[from] MissingConst),
+    #[error("leases: {0}")]
+    Leases(#[from] KvConfigError),
 }
 
-/// Serves until `shutdown`, a newer multi takes this id, or a service task ends. Refuses a twin.
+/// Serves until `shutdown`, a newer multi takes this id, or a service task ends.
+///
+/// On NATS its partitions move between the region's multis by lease; elsewhere it refuses a twin.
 pub async fn run(
     config: MultiConfig,
     broker: Broker,
+    shutdown: CancellationToken,
+) -> Result<(), MultiError> {
+    let Scope::Region(region) = broker.scope().clone() else {
+        unreachable!("the bootstrap gives multi its region's scope");
+    };
+    let mode = Mode::open(&broker, &region).await?;
+
+    run_with(config, broker, mode, shutdown).await
+}
+
+async fn run_with(
+    config: MultiConfig,
+    broker: Broker,
+    mode: Mode,
     shutdown: CancellationToken,
 ) -> Result<(), MultiError> {
     if config.services.is_empty() {
@@ -84,23 +104,22 @@ pub async fn run(
     #[cfg(feature = "plugins")]
     open_shen_resources::install_plugin_overlays(open_shen_plugin_host::overlays(&config.plugins));
 
-    let count = NonZeroU16::new(config.partitions).expect("multi config validated at startup");
-    let map = PartitionMap::new(count);
+    let map = config.partition_map();
     service::partition::check_count(&broker, map).await?;
 
-    let served = service::partition::served(&config.serve, map);
-    let assignments = service::assignments(&config.services, &served);
-    warn_skipped(&config.services, &assignments);
-    if assignments.is_empty() {
+    let services = runnable(&config.services, &config.serve);
+    if services.is_empty() {
         return Err(MultiError::NoServices);
     }
-
-    service::ensure_alone(&broker, &assignments).await?;
+    if matches!(mode, Mode::Static) {
+        let served = service::partition::served(&config.serve, map);
+        service::ensure_alone(&broker, &service::assignments(&services, &served)).await?;
+    }
     let limits = read_limits(&config).await?;
 
     let stop = shutdown.child_token();
     let ping = broker.serve_ping(stop.clone()).await?;
-    let served = serve(&broker, &config, &limits, map, &served, &assignments, &stop).await;
+    let served = serve(&broker, &config, &limits, &services, &mode, &stop).await;
     stop.cancel();
     if let Err(error) = ping.await {
         error!("multi ping task failed: {error}");
@@ -126,24 +145,34 @@ async fn read_limits(config: &MultiConfig) -> Result<Limits, MultiError> {
     Ok(Limits { banners, pack_calendar, ..limits })
 }
 
-/// Registers with node only once every subject is served.
+/// Registers with node once every static partition is served; leased ones follow as won.
 ///
-/// Drops them after unregistering.
+/// Stops serving, then releases its leases, so the next owner never overlaps it.
 async fn serve(
     broker: &Broker,
     config: &MultiConfig,
     limits: &Limits,
-    map: PartitionMap,
-    served: &[Partition],
-    assignments: &[(MultiService, Partition)],
+    services: &[MultiService],
+    mode: &Mode,
     stop: &CancellationToken,
 ) -> Result<(), MultiError> {
-    let mut tasks = JoinSet::new();
-    start_services(broker, config, limits, assignments, stop, &mut tasks).await?;
+    let map = config.partition_map();
+    let owned = mode.owned(map);
+    let (mut tasks, mut runners) = (Tasks::new(), JoinSet::new());
+    let hooks = start_services(broker, config, limits, services, &owned, stop, &mut tasks).await?;
+    let owner = format!("multi-{}", broker.identity().id.get());
+    let leasing = Leasing { owner: &owner, mode, stop };
+    for (service, hooks) in hooks {
+        let follower = Follower::new(broker, service, &owned, hooks);
+        leasing
+            .follow(config, follower, &mut tasks, &mut runners)
+            .await?;
+    }
 
-    let endpoints = vec![services_endpoint(assignments), map.endpoint(served)];
+    let served = service::partition::served(&config.serve, map);
+    let endpoints = vec![services_endpoint(services), map.endpoint(&served)];
     info!(
-        "multi serving {} on partitions {served:?} of {}",
+        "multi serving {} on {} partitions",
         endpoints[0].address,
         map.count()
     );
@@ -165,70 +194,193 @@ async fn serve(
     let followed = follow_presence(events, &mut tasks, stop).await;
     presence.stop().await;
 
+    stop.cancel();
+    tasks.shutdown().await;
+    while runners.join_next().await.is_some() {}
+
     followed
 }
 
-/// Starts every assigned service.
-///
-/// Each is subscribed before the next starts.
+/// What every service's lease runner shares.
+struct Leasing<'a> {
+    owner: &'a str,
+    mode: &'a Mode,
+    stop: &'a CancellationToken,
+}
+
+impl Leasing<'_> {
+    /// Starts the runner and its follower; a static one serves every partition before returning.
+    async fn follow(
+        &self,
+        config: &MultiConfig,
+        mut follower: Follower,
+        tasks: &mut Tasks,
+        runners: &mut JoinSet<()>,
+    ) -> Result<(), MultiError> {
+        let service = follower.service();
+        let (map, pinned) = if service.is_region_wide() {
+            let pinned = if config.serve.is_empty() {
+                Vec::new()
+            } else {
+                vec![PartitionMap::REGION]
+            };
+            (PartitionMap::ALL_IN_ONE, pinned)
+        } else {
+            (config.partition_map(), config.serve.clone())
+        };
+        let leases = self.mode.leases(service, self.owner, map, &pinned)?;
+        let (won, mut events) = mpsc::unbounded_channel();
+        runners.spawn(leases.run(won, self.stop.clone()));
+
+        if matches!(self.mode, Mode::Static) {
+            let count = if pinned.is_empty() {
+                usize::from(map.count())
+            } else {
+                pinned.len()
+            };
+            for _ in 0..count {
+                let won = events
+                    .recv()
+                    .await
+                    .expect("local leases win every partition at once");
+                follower.apply(won).await?;
+            }
+        }
+        tasks.spawn(follower.run(events));
+
+        Ok(())
+    }
+}
+
+/// Starts what each service runs process-wide, and returns what it runs per partition.
 async fn start_services(
     broker: &Broker,
     config: &MultiConfig,
     limits: &Limits,
-    assignments: &[(MultiService, Partition)],
+    services: &[MultiService],
+    owned: &Owned,
     stop: &CancellationToken,
-    tasks: &mut JoinSet<(MultiService, Partition)>,
-) -> Result<(), MultiError> {
-    for &(service, partition) in assignments {
-        service::serve_alive(broker, service, partition, tasks).await?;
-    }
-
+    tasks: &mut Tasks,
+) -> Result<Vec<(MultiService, PartitionHooks)>, MultiError> {
     let clock = follow_region_clock(broker, stop).await?;
     let plugins = Plugins::start(&config.plugins, broker).await?;
-
-    let mail = served_by(assignments, MultiService::Mail);
-    mail::start(broker, config, limits.mail, &clock, &plugins, &mail, tasks).await?;
-
-    let social = served_by(assignments, MultiService::Social);
-    social::start(
-        broker,
-        config,
-        limits.social,
-        &clock,
-        &plugins,
-        &social,
-        tasks,
-    )
-    .await?;
-
-    let offline = served_by(assignments, MultiService::Offline);
-    delivery::offline::start(broker, config, &offline, tasks).await?;
-
-    if assignments.contains(&(MultiService::Activity, PartitionMap::REGION)) {
-        let banners = limits.banners.clone();
-        let pack = limits.pack_calendar.clone();
-        activity::start(broker, config, banners, pack, tasks).await?;
-    }
-    if assignments.contains(&(MultiService::Blueprint, PartitionMap::REGION)) {
-        blueprint::start(broker, config, &clock, tasks).await?;
+    let sinks = OfflineSinks::default();
+    let players = [MultiService::Gcg, MultiService::Mp, MultiService::Match];
+    if let Some(&first) = services.iter().find(|service| players.contains(service)) {
+        status::follow_offline(broker, first, &sinks, tasks).await?;
     }
 
-    let gcg = served_by(assignments, MultiService::Gcg);
-    let gcg_offline = if gcg.is_empty() {
-        None
-    } else {
-        Some(gcg::start(broker, config, &clock, &gcg, tasks).await?)
+    let mut hooks = Vec::new();
+    for &service in services {
+        let started = match service {
+            MultiService::Mail => {
+                let caps = limits.mail;
+                mail::start(broker, config, caps, &clock, &plugins, owned, tasks).await?
+            }
+            MultiService::Social => {
+                let social = limits.social;
+                social::start(broker, config, social, &clock, &plugins, owned, tasks)
+            }
+            MultiService::Offline => delivery::offline::start(broker, config),
+            MultiService::Activity => activity_hooks(broker, config, limits, owned),
+            MultiService::Blueprint => blueprint_hooks(broker, config, &clock, owned),
+            MultiService::Mp => mp_hooks(broker, config, &sinks),
+            MultiService::Match => match_hooks(broker, config, limits, &clock, &plugins, &sinks),
+            MultiService::Gcg => gcg::start(broker, config, &clock, owned, &sinks).await?,
+        };
+        hooks.push((service, started));
+    }
+
+    Ok(hooks)
+}
+
+fn activity_hooks(
+    broker: &Broker,
+    config: &MultiConfig,
+    limits: &Limits,
+    owned: &Owned,
+) -> PartitionHooks {
+    let (broker, config, owned) = (broker.clone(), config.clone(), owned.clone());
+    let (banners, pack) = (limits.banners.clone(), limits.pack_calendar.clone());
+    let serve = move |_| -> Serving {
+        let (broker, config, owned) = (broker.clone(), config.clone(), owned.clone());
+        let (banners, pack) = (banners.clone(), pack.clone());
+        Box::pin(async move {
+            let mut tasks = Tasks::new();
+            activity::start(&broker, &config, banners, pack, &owned, &mut tasks).await?;
+            Ok(tasks)
+        })
     };
 
-    let matching = if assignments.contains(&(MultiService::Match, PartitionMap::REGION)) {
-        let players = limits.match_sizes.clone();
-        Some(matching::start(broker, config, players, &clock, plugins, tasks).await?)
-    } else {
-        None
-    };
-    start_players_actors(broker, config, assignments, gcg_offline, matching, tasks).await?;
+    PartitionHooks::new(serve, |_| {})
+}
 
-    Ok(())
+fn blueprint_hooks(
+    broker: &Broker,
+    config: &MultiConfig,
+    clock: &ClockOffset,
+    owned: &Owned,
+) -> PartitionHooks {
+    let (broker, config) = (broker.clone(), config.clone());
+    let (clock, owned) = (clock.clone(), owned.clone());
+    let serve = move |_| -> Serving {
+        let (broker, config) = (broker.clone(), config.clone());
+        let (clock, owned) = (clock.clone(), owned.clone());
+        Box::pin(async move {
+            let mut tasks = Tasks::new();
+            blueprint::start(&broker, &config, &clock, &owned, &mut tasks).await?;
+            Ok(tasks)
+        })
+    };
+
+    PartitionHooks::new(serve, |_| {})
+}
+
+/// A fresh directory on every win: listings come back as the games publish them again.
+fn mp_hooks(broker: &Broker, config: &MultiConfig, sinks: &OfflineSinks) -> PartitionHooks {
+    let (broker, config, sinks) = (broker.clone(), config.clone(), sinks.clone());
+    let forgetting = sinks.clone();
+    let serve = move |partition| -> Serving {
+        let (broker, config, sinks) = (broker.clone(), config.clone(), sinks.clone());
+        Box::pin(async move {
+            let mut tasks = Tasks::new();
+            let offline = mp::start(&broker, &config, &mut tasks).await?;
+            sinks.insert(MultiService::Mp, partition, offline);
+            Ok(tasks)
+        })
+    };
+
+    PartitionHooks::new(serve, move |partition| {
+        forgetting.remove(MultiService::Mp, partition)
+    })
+}
+
+/// Fresh pools on every win: units queued with the old owner are gone.
+fn match_hooks(
+    broker: &Broker,
+    config: &MultiConfig,
+    limits: &Limits,
+    clock: &ClockOffset,
+    plugins: &Plugins,
+    sinks: &OfflineSinks,
+) -> PartitionHooks {
+    let (broker, config, sizes) = (broker.clone(), config.clone(), limits.match_sizes.clone());
+    let (clock, plugins, sinks) = (clock.clone(), plugins.clone(), sinks.clone());
+    let forgetting = sinks.clone();
+    let serve = move |partition| -> Serving {
+        let (broker, config, sizes) = (broker.clone(), config.clone(), sizes.clone());
+        let (clock, plugins, sinks) = (clock.clone(), plugins.clone(), sinks.clone());
+        Box::pin(async move {
+            let mut tasks = Tasks::new();
+            let offline = matching::start(&broker, &config, sizes, &clock, plugins, &mut tasks);
+            sinks.insert(MultiService::Match, partition, offline.await?);
+            Ok(tasks)
+        })
+    };
+
+    PartitionHooks::new(serve, move |partition| {
+        forgetting.remove(MultiService::Match, partition)
+    })
 }
 
 /// The game's own clock offset, so the times multi stamps match what the client is told.
@@ -246,13 +398,8 @@ async fn follow_region_clock(
 }
 
 /// `"mail,social"`: the services this process runs, in config order.
-fn services_endpoint(assignments: &[(MultiService, Partition)]) -> Endpoint {
-    let mut labels: Vec<&str> = Vec::new();
-    for &(service, _) in assignments {
-        if !labels.contains(&service.label()) {
-            labels.push(service.label());
-        }
-    }
+fn services_endpoint(services: &[MultiService]) -> Endpoint {
+    let labels: Vec<&str> = services.iter().map(|service| service.label()).collect();
 
     Endpoint {
         name: SERVICES_ENDPOINT.into(),
@@ -261,53 +408,22 @@ fn services_endpoint(assignments: &[(MultiService, Partition)]) -> Endpoint {
     }
 }
 
-/// The directory, the pools and the duel rooms, fed by one subscription to node's offline players.
-async fn start_players_actors(
-    broker: &Broker,
-    config: &MultiConfig,
-    assignments: &[(MultiService, Partition)],
-    gcg_offline: Option<mpsc::Sender<Vec<Offline>>>,
-    matching: Option<mpsc::Sender<Vec<Offline>>>,
-    tasks: &mut JoinSet<(MultiService, Partition)>,
-) -> Result<(), BrokerError> {
-    let mut sinks = Vec::new();
-    let mut first = None;
-    if let Some(gcg) = gcg_offline {
-        sinks.push(gcg);
-        first = Some(MultiService::Gcg);
-    }
-    if assignments.contains(&(MultiService::Mp, PartitionMap::REGION)) {
-        sinks.push(mp::start(broker, config, tasks).await?);
-        first = first.or(Some(MultiService::Mp));
-    }
-    if let Some(matching) = matching {
-        sinks.push(matching);
-        first = first.or(Some(MultiService::Match));
-    }
-
-    match first {
-        Some(service) => status::follow_offline(broker, service, sinks, tasks).await,
-        None => Ok(()),
-    }
-}
-
-fn served_by(assignments: &[(MultiService, Partition)], service: MultiService) -> Vec<Partition> {
-    assignments
-        .iter()
-        .filter(|&&(running, _)| running == service)
-        .map(|&(_, partition)| partition)
-        .collect()
-}
-
-fn warn_skipped(services: &[MultiService], assignments: &[(MultiService, Partition)]) {
+/// `services` without the region-wide ones when `serve` pins partitions other than 0.
+fn runnable(services: &[MultiService], serve: &[Partition]) -> Vec<MultiService> {
+    let has_region = serve.is_empty() || serve.contains(&PartitionMap::REGION);
+    let mut runnable = Vec::new();
     for &service in services {
-        if !assignments.iter().any(|&(running, _)| running == service) {
+        if service.is_region_wide() && !has_region {
             warn!(
                 "{} is region-wide and runs only where partition 0 is served; skipped",
                 service.label()
             );
+            continue;
         }
+        runnable.push(service);
     }
+
+    runnable
 }
 
 /// Ends on `stop`, on `Superseded`, or with an error once any service task finishes.
@@ -352,13 +468,18 @@ async fn follow_presence(
 
 #[cfg(test)]
 mod tests {
+    use open_shen_resources::ResourcesConfig;
     use open_shen_transport::catalogue::{game, multi, node};
+    use open_shen_transport::kv::Kv;
     use open_shen_transport::proto::{
         AddMatchUnitReq, GetMpStatusReq, MatchKindBin, MatchPlayerInfo, MatchRemoveReason,
         MpListingBin, MpSettingKind, PlayerPresence, PlayerStatus, PlayerStatusNotify,
         UpdateMpStatusNotify, match_result_notify,
     };
-    use open_shen_transport::{Context, Delivery, InProcessBus, ServerId, ServiceKind};
+    use open_shen_transport::proto::{GetMailsReq, ListServersRsp};
+    use open_shen_transport::{
+        Context, Delivery, FailStatus, InProcessBus, QueueGroup, ServerId, ServiceKind,
+    };
     use open_shen_types::Retcode;
 
     use super::*;
@@ -387,26 +508,22 @@ mod tests {
         let mut tasks = JoinSet::new();
         let multi_broker = broker(&bus, ServiceKind::Multi, 1);
         let config = MultiConfig::default();
-        let both = [
-            (MultiService::Mp, PartitionMap::REGION),
-            (MultiService::Match, PartitionMap::REGION),
-        ];
         let players = MatchSizes::default();
         let clock = ClockOffset::default();
         let plugins = Plugins::default();
         let matching =
             matching::start(&multi_broker, &config, players, &clock, plugins, &mut tasks);
-        let matching = matching.await.unwrap();
-        start_players_actors(
-            &multi_broker,
-            &config,
-            &both,
-            None,
-            Some(matching),
-            &mut tasks,
-        )
-        .await
-        .unwrap();
+        let sinks = OfflineSinks::default();
+        sinks.insert(
+            MultiService::Match,
+            PartitionMap::REGION,
+            matching.await.unwrap(),
+        );
+        let mp = mp::start(&multi_broker, &config, &mut tasks).await.unwrap();
+        sinks.insert(MultiService::Mp, PartitionMap::REGION, mp);
+        status::follow_offline(&multi_broker, MultiService::Mp, &sinks, &mut tasks)
+            .await
+            .unwrap();
         let game = broker(&bus, ServiceKind::Game, 4);
         let results = game.topic_to(&game::MATCH_RESULT, ServerId::new(4).unwrap());
         let mut results = game.subscribe(&results, Delivery::Fanout).await.unwrap();
@@ -457,5 +574,69 @@ mod tests {
         let request = GetMpStatusReq { uid: 1, ..GetMpStatusReq::default() };
         let got = game.request(&get, &request, &Context::default()).await;
         assert_eq!(Retcode(got.unwrap().retcode), Retcode::PLAYER_NOT_ONLINE);
+    }
+
+    /// Answers `server.list` with no multi, so any partition count passes.
+    async fn empty_server_list(bus: &InProcessBus, tasks: &mut JoinSet<()>) {
+        let node = broker(bus, ServiceKind::Node, 1);
+        let group = Delivery::Queue(QueueGroup::service(ServiceKind::Node));
+        let route = node.route(&node::SERVER_LIST);
+        let mut list = node.serve(&route, group).await.unwrap();
+        tasks.spawn(async move {
+            while let Some(request) = list.next().await {
+                request.reply(&ListServersRsp::default()).await.unwrap();
+            }
+        });
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_multi_on_shared_leases_serves_a_partition_once_won_and_releases_it_on_shutdown() {
+        const TTL: std::time::Duration = std::time::Duration::from_secs(6);
+        let (bus, mut fakes, shutdown) = (
+            InProcessBus::new(),
+            JoinSet::new(),
+            CancellationToken::new(),
+        );
+        empty_server_list(&bus, &mut fakes).await;
+        let store = broker(&bus, ServiceKind::Multi, 99);
+        let mode = Mode::shared_in_process(&store, TTL).await;
+        let pack = concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../crates/open-shen-resources/tests/fixtures/pack-minimal"
+        );
+        let config = MultiConfig {
+            services: vec![MultiService::Mail],
+            partitions: 2,
+            resources: ResourcesConfig { path: pack.into() },
+            ..MultiConfig::default()
+        };
+        let multi = broker(&bus, ServiceKind::Multi, 1);
+        let running = tokio::spawn(run_with(config, multi, mode, shutdown.clone()));
+
+        let game = broker(&bus, ServiceKind::Game, 4);
+        let request = GetMailsReq { uid: 7, ..GetMailsReq::default() };
+        let route = game.route_part(&multi::MAIL_LIST, 1);
+        tokio::time::sleep(TTL).await;
+        let waiting = game.request(&route, &request, &Context::default()).await;
+        assert!(
+            matches!(waiting, Err(BrokerError::NoResponders { .. })),
+            "nothing served before the lease settles: {waiting:?}"
+        );
+        tokio::time::sleep(TTL * 2).await;
+        let served = game.request(&route, &request, &Context::default()).await;
+        assert!(
+            matches!(
+                served,
+                Err(BrokerError::Remote { status: FailStatus::Unavailable, .. })
+            ),
+            "no dbgate, so the won partition answers unavailable: {served:?}"
+        );
+
+        shutdown.cancel();
+        running.await.unwrap().unwrap();
+        let leases = Kv::open(&store, "dev_multi_leases", Some(TTL))
+            .await
+            .unwrap();
+        assert!(leases.scan("lease.mail.").await.unwrap().is_empty());
     }
 }

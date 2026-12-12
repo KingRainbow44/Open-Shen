@@ -3858,6 +3858,7 @@ dependencies = [
 name = "open-shen-multi"
 version = "0.1.0"
 dependencies = [
+ "bytes",
  "metrics",
  "open-shen-bootstrap",
  "open-shen-common",

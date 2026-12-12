@@ -9,6 +9,7 @@ publish.workspace = true
 plugins = ["dep:open-shen-plugin-host"]
 
 [dependencies]
+bytes = { workspace = true }
 metrics = { workspace = true }
 open-shen-bootstrap = { workspace = true }
 open-shen-common = { workspace = true }

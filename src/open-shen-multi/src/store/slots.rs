@@ -94,6 +94,17 @@ impl<K: Copy + Eq + Hash + Ord, T> Slots<K, T> {
         evicted
     }
 
+    /// Drops every slot whose key `moved` picks, held or not.
+    pub fn evict(&self, moved: impl Fn(&K) -> bool) {
+        let mut map = self.map.lock().unwrap_or_else(PoisonError::into_inner);
+        let before = map.len();
+        map.retain(|key, _| !moved(key));
+
+        let evicted = before - map.len();
+        metrics::slots_evicted(self.service, evicted);
+        metrics::slots_cached(self.service, -(evicted as f64));
+    }
+
     fn slot(&self, key: K) -> Arc<AsyncMutex<Slot<T>>> {
         let mut map = self.map.lock().unwrap_or_else(PoisonError::into_inner);
         let slot = map.entry(key).or_insert_with(|| {

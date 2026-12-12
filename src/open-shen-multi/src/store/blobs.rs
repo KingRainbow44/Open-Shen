@@ -1,6 +1,7 @@
 use open_shen_data::DataVersion;
 use open_shen_protobuf::{DecodeError, Message};
 use open_shen_transport::catalogue::dbgate;
+use open_shen_transport::multi::PartitionMap;
 use open_shen_transport::proto::{
     DeleteMultiBlobReq, LoadMultiBlobsReq, MultiBlob, SaveMultiBlobReq, SaveMultiBlobRsp,
     SaveResult,
@@ -8,6 +9,7 @@ use open_shen_transport::proto::{
 use open_shen_transport::{Broker, BrokerError, Context, Rpc};
 use open_shen_types::Retcode;
 
+use crate::lease::{FenceError, Owned};
 use crate::metrics;
 use crate::service::MultiService;
 
@@ -81,6 +83,13 @@ pub enum StoreError {
         owner: u32,
         key: u32,
     },
+    #[error("{kind:?}/{owner}/{key} not written: {source}")]
+    Fence {
+        kind: BlobKind,
+        owner: u32,
+        key: u32,
+        source: FenceError,
+    },
     #[error("{kind:?}/{owner}/{key}: dbgate answered retcode {retcode}, save result {result}")]
     Refused {
         kind: BlobKind,
@@ -97,11 +106,13 @@ pub enum StoreError {
 #[derive(Clone)]
 pub struct BlobStore {
     broker: Broker,
+    owned: Owned,
 }
 
 impl BlobStore {
-    pub fn new(broker: Broker) -> Self {
-        Self { broker }
+    /// Writes only records of partitions `owned` holds.
+    pub(crate) fn new(broker: Broker, owned: Owned) -> Self {
+        Self { broker, owned }
     }
 
     /// An absent record is the default value at version 0.
@@ -176,6 +187,7 @@ impl BlobStore {
         let Some(next) = versioned.version.0.checked_add(1).map(DataVersion) else {
             return Err(StoreError::VersionExhausted { kind, owner, key });
         };
+        self.fence(kind, owner, key).await?;
 
         let blob = MultiBlob {
             kind: u32::from(kind as u16),
@@ -199,6 +211,7 @@ impl BlobStore {
     }
 
     pub async fn delete(&self, kind: BlobKind, owner: u32, key: u32) -> Result<(), StoreError> {
+        self.fence(kind, owner, key).await?;
         let request = DeleteMultiBlobReq {
             kind: u32::from(kind as u16),
             owner,
@@ -215,6 +228,20 @@ impl BlobStore {
         }
 
         Ok(())
+    }
+
+    /// Refuses a write once the record's partition moved to another multi.
+    async fn fence(&self, kind: BlobKind, owner: u32, key: u32) -> Result<(), StoreError> {
+        let service = kind.service();
+        // Region-wide records live on partition 0 whatever their owner field holds.
+        let partition = if service.is_region_wide() {
+            PartitionMap::REGION
+        } else {
+            self.owned.map().of_key(owner)
+        };
+        let checked = self.owned.check(service, partition).await;
+
+        checked.map_err(|source| StoreError::Fence { kind, owner, key, source })
     }
 
     /// `keys` empty asks for every key of the owner.
@@ -302,6 +329,7 @@ mod tests {
     use std::collections::BTreeMap;
     use std::sync::{Arc, Mutex};
 
+    use open_shen_transport::multi::Partition;
     use open_shen_transport::proto::{DeleteMultiBlobRsp, LoadMultiBlobsRsp, SaveMultiBlobRsp};
     use open_shen_transport::{
         BrokerConfig, Delivery, Identity, InProcessBus, QueueGroup, Region, Scope, ServerId,
@@ -414,8 +442,43 @@ mod tests {
         let bus = InProcessBus::new();
         let (rows, mut tasks) = (Rows::default(), JoinSet::new());
         fake_dbgate(&bus, Arc::clone(&rows), &mut tasks).await;
-        let store = BlobStore::new(broker(&bus, ServiceKind::Multi));
+        let store = BlobStore::new(broker(&bus, ServiceKind::Multi), Owned::every(two()));
         (store, rows, tasks)
+    }
+
+    fn two() -> PartitionMap {
+        PartitionMap::new(std::num::NonZeroU16::new(2).unwrap())
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_write_to_a_partition_this_multi_doesnt_hold_never_reaches_dbgate() {
+        let (store, rows, _tasks) = store_with_dbgate().await;
+        let owned = Owned::holding(two(), &[(MultiService::Mail, Partition(1))]);
+        let store = BlobStore::new(store.broker, owned);
+        let mut mailbox = Versioned { value: text(b"mail"), version: DataVersion(0) };
+
+        store
+            .save(BlobKind::Mailbox, 7, 0, &mut mailbox)
+            .await
+            .unwrap();
+        let refused = [
+            store.save(BlobKind::Mailbox, 8, 0, &mut mailbox).await,
+            store.save(BlobKind::Social, 7, 0, &mut mailbox).await,
+            store.save(BlobKind::Calendar, 0, 0, &mut mailbox).await,
+            store.delete(BlobKind::Mailbox, 8, 0).await,
+        ];
+
+        for refused in refused {
+            assert!(
+                matches!(
+                    refused,
+                    Err(StoreError::Fence { source: FenceError::NotHeld, .. })
+                ),
+                "{refused:?}"
+            );
+        }
+        let stored: Vec<_> = rows.lock().unwrap().keys().copied().collect();
+        assert_eq!(stored, [(1, 7, 0)]);
     }
 
     #[tokio::test(start_paused = true)]
@@ -464,7 +527,7 @@ mod tests {
     #[tokio::test(start_paused = true)]
     async fn a_blob_over_one_mebibyte_is_refused_before_sending() {
         let bus = InProcessBus::new();
-        let store = BlobStore::new(broker(&bus, ServiceKind::Multi));
+        let store = BlobStore::new(broker(&bus, ServiceKind::Multi), Owned::every(two()));
         let mut versioned = Versioned {
             value: text(&vec![0; MAX_BLOB]),
             version: DataVersion(0),
@@ -479,7 +542,7 @@ mod tests {
     #[tokio::test(start_paused = true)]
     async fn a_save_at_the_last_version_is_refused_before_sending() {
         let bus = InProcessBus::new();
-        let store = BlobStore::new(broker(&bus, ServiceKind::Multi));
+        let store = BlobStore::new(broker(&bus, ServiceKind::Multi), Owned::every(two()));
         let mut versioned = Versioned {
             value: text(b"full"),
             version: DataVersion(u32::MAX),

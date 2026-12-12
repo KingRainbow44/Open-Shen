@@ -4,6 +4,7 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use open_shen_common::proto::{ItemCount, MailAttachment, MailBody};
 use open_shen_protobuf::Message;
 use open_shen_transport::catalogue::{dbgate, node};
+use open_shen_transport::multi::PartitionMap;
 use open_shen_transport::proto::{
     AppendOfflineOpRsp, AppendResult, DeleteMultiBlobRsp, LoadMultiBlobsRsp, LocatePlayersRsp,
     MultiBlob, PlayerExistsRsp, PlayerLocation, PlayerPresence, SaveMultiBlobReq, SaveMultiBlobRsp,
@@ -18,6 +19,7 @@ use tokio::task::JoinSet;
 use super::mailbox::MailCaps;
 use super::service::MailService;
 use crate::config::MultiConfig;
+use crate::lease::Owned;
 use crate::proto::MailboxBin;
 
 const MULTI: &[ServiceKind] = &[ServiceKind::Multi];
@@ -84,6 +86,7 @@ impl Fixture {
             &MultiConfig::default(),
             MailCaps::OFFICIAL,
             ClockOffset::default(),
+            Owned::every(PartitionMap::ALL_IN_ONE),
         );
 
         Self { bus, service: Arc::new(service), db, _tasks: tasks }

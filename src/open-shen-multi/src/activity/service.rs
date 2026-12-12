@@ -11,6 +11,7 @@ use tokio::sync::{Mutex, MutexGuard};
 use tracing::{error, warn};
 
 use super::calendar;
+use crate::lease::Owned;
 use crate::metrics;
 use crate::proto::CalendarBin;
 use crate::service::Fail;
@@ -30,9 +31,14 @@ pub(crate) struct ActivityService {
 }
 
 impl ActivityService {
-    pub(crate) fn new(broker: Broker, banners: BTreeSet<u32>, pack: Vec<CalendarEntryBin>) -> Self {
+    pub(crate) fn new(
+        broker: Broker,
+        banners: BTreeSet<u32>,
+        pack: Vec<CalendarEntryBin>,
+        owned: Owned,
+    ) -> Self {
         Self {
-            store: BlobStore::new(broker.clone()),
+            store: BlobStore::new(broker.clone(), owned),
             broker,
             calendar: Mutex::new(None),
             banners,
@@ -159,6 +165,7 @@ mod tests {
     use std::time::Duration;
 
     use open_shen_protobuf::Message;
+    use open_shen_transport::multi::PartitionMap;
     use open_shen_transport::proto::CalendarKeyBin;
     use open_shen_transport::{Delivery, FailStatus, ServiceKind};
 
@@ -173,7 +180,8 @@ mod tests {
 
     fn with_pack(fixture: &Fixture, pack: Vec<CalendarEntryBin>) -> ActivityService {
         let banners = BTreeSet::from([5072]);
-        ActivityService::new(broker(&fixture.bus, ServiceKind::Multi, 2), banners, pack)
+        let multi = broker(&fixture.bus, ServiceKind::Multi, 2);
+        ActivityService::new(multi, banners, pack, Owned::every(PartitionMap::ALL_IN_ONE))
     }
 
     fn calendar_entry(kind: u32, id: u32) -> CalendarEntryBin {

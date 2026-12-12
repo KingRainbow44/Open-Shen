@@ -62,6 +62,9 @@ jobs:
                   OPEN_SHEN_TEST_JETSTREAM_URL: nats://127.0.0.1:4222
                   OPEN_SHEN_TEST_JETSTREAM_CONTAINER: kv-nats
               run: cargo test -p open-shen-transport --test kv --test kv_partition -- --ignored
+            - env:
+                  OPEN_SHEN_TEST_JETSTREAM_URL: nats://127.0.0.1:4222
+              run: cargo test -p open-shen-multi --lib --test run -- --ignored
             # Off by default everywhere, so the workspace runs above never build the loader.
             - run: >-
                   cargo clippy -p open-shen-gate -p open-shen-proto -p open-shen-protobuf-compiler

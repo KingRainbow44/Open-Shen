@@ -34,6 +34,7 @@ use super::wire::{self, RoomMeta};
 use crate::config::GcgConfig;
 use crate::delivery::offline::{self, Appended};
 use crate::delivery::push::Pusher;
+use crate::lease::Owned;
 use crate::metrics;
 use crate::proto::RoomBin;
 use crate::service::MultiService;
@@ -59,9 +60,16 @@ pub(super) struct Shared {
     /// A uid in a room that is not finished, across every shard of the process.
     pub(super) seated: Mutex<HashMap<Uid, DuelId>>,
     pub(super) clock: ClockOffset,
+    pub(super) owned: Owned,
 }
 
 impl Shared {
+    /// Frees the seats of `partition`'s rooms, which went with the partition.
+    pub(super) fn unseat_partition(&self, partition: Partition) {
+        let mut seated = self.seated.lock().expect("seated lock poisoned");
+        seated.retain(|_, id| self.partitions.of_key(id.0.get()) != partition);
+    }
+
     fn times_for(&self, setup: &DuelSetup) -> RoomTimes {
         room_times(self.pack.gcg(), &self.catalog, setup.rule, &self.config)
     }
@@ -194,7 +202,7 @@ impl Shard {
     ) -> Self {
         Self {
             ids,
-            store: BlobStore::new(broker.clone()),
+            store: BlobStore::new(broker.clone(), shared.owned.clone()),
             pusher: Pusher::new(broker.clone(), MultiService::Gcg),
             broker,
             shared,

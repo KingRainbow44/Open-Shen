@@ -27,6 +27,7 @@ use super::mailbox::{
 use crate::config::MultiConfig;
 use crate::delivery::offline::{self, Appended};
 use crate::delivery::push::Pusher;
+use crate::lease::Owned;
 use crate::plugin::Plugins;
 use crate::proto::{GlobalMailBin, MailboxBin};
 use crate::service::{Fail, MultiService};
@@ -77,9 +78,10 @@ impl MailService {
         config: &MultiConfig,
         caps: MailCaps,
         clock: ClockOffset,
+        owned: Owned,
     ) -> Self {
         Self {
-            store: BlobStore::new(broker.clone()),
+            store: BlobStore::new(broker.clone(), owned),
             pusher: Pusher::new(broker.clone(), MultiService::Mail),
             broker,
             slots: Slots::new(
@@ -123,6 +125,13 @@ impl MailService {
 
     pub(crate) fn slots(&self) -> &Slots<Uid, Mailbox> {
         &self.slots
+    }
+
+    /// Drops what this process cached of `partition`'s mailboxes, so a win back reloads them.
+    pub(crate) fn forget(&self, partition: Partition) {
+        let moved = |uid: &Uid| self.partitions.of_uid(*uid) == partition;
+        self.slots.evict(moved);
+        self.stuck_set().retain(|uid| !moved(uid));
     }
 
     pub(crate) async fn list(&self, request: GetMailsReq) -> Result<GetMailsRsp, Fail> {
@@ -1234,6 +1243,7 @@ mod tests {
             &MultiConfig::default(),
             MailCaps::OFFICIAL,
             ClockOffset::default(),
+            Owned::every(PartitionMap::ALL_IN_ONE),
         );
         assert!(restarted.list(veteran).await.unwrap().mails.is_empty());
         assert!(fixture.stored_mailbox(7).mails.is_empty());
@@ -1286,6 +1296,7 @@ mod tests {
             &MultiConfig::default(),
             MailCaps::OFFICIAL,
             ClockOffset::default(),
+            Owned::every(PartitionMap::ALL_IN_ONE),
         );
         let now = UnixMillis::now();
         let veteran = GetMailsReq {
@@ -1346,6 +1357,7 @@ mod tests {
             &MultiConfig::default(),
             MailCaps::OFFICIAL,
             ClockOffset::default(),
+            Owned::every(PartitionMap::ALL_IN_ONE),
         );
         let second = restarted.send_global(send).await.unwrap();
         assert!(second.id > first.id);
@@ -1380,6 +1392,7 @@ mod tests {
             &config,
             MailCaps::OFFICIAL,
             ClockOffset::default(),
+            Owned::every(config.partition_map()),
         );
         assert!(service.check_owner(Partition(1), 7).is_ok());
         let refused = service.check_owner(Partition(0), 7);

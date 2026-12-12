@@ -43,8 +43,8 @@ picked by config, the player-keyed ones partitioned by uid over several processe
   `[resources]` as `resources`.
 - `src/delivery/mod.rs`: Delivery module list: pushes to a player's game and offline ops.
 - `src/delivery/offline.rs`: `append`: one offline op to dbgate under a request id, timeouts
-  retried, the answer judged queued, refused or unsettled; `OfflineService` and `start`:
-  `offline_op.add` (a drawn request id for 0, one dbgate try, retcodes for a full queue or a missing
+  retried, the answer judged queued, refused or unsettled; `OfflineService` and `start` (the
+  partition hooks): `offline_op.add` (a drawn request id for 0, one dbgate try, retcodes for a full queue or a missing
   player, the detached `OfflineOpNotify` push).
 - `src/delivery/push.rs`: `Pusher` and `Pushed`: one `R.node.player.locate`, then a publish to the
   game the player is online on; saving and pending players count as offline, a refused locate as a
@@ -68,9 +68,9 @@ picked by config, the player-keyed ones partitioned by uid over several processe
   offline ignored) and `is_abandoned` (both seats offline), and `duel_request`, the picks
   as both seats' fixed decks.
 - `src/gcg/mod.rs`: `start`: loads `Area::Gcg`, the engine catalog and AI trees (each refused
-  tree file logged, its decks on the default), restores each
-  partition's rooms, runs `gcg.shards` actors per partition and serves the `gcg.duel.*` subjects
-  (`gcg.duel.gm` the console's HP and dice change) and `gcg.pick.call`.
+  tree file logged, its decks on the default) once; each partition won restores its rooms, runs
+  `gcg.shards` actors, registers its offline sink and serves the `gcg.duel.*` subjects
+  (`gcg.duel.gm` the console's HP and dice change) and `gcg.pick.call`; a lost one frees its seats.
 - `src/gcg/room.rs`: `Room` around an engine `Duel`: `DuelId`, `VerifyCode`, `Seat`, `Link`,
   init, operate (packs, then the operator's answer), ask (the first ask from a seated player
   starts the duel, pushed to every ready seat but the asker's, as the 7.2 client leaves `START`
@@ -118,11 +118,17 @@ picked by config, the player-keyed ones partitioned by uid over several processe
   `intention_list`; a seat's challenges as the snapshot's `challenge_list`, a round challenge
   at the round (`challenge_progress`), any other at 0; a discover refresh, its count and a
   character order as the 7.2 `GCGMessage` cases the base schema names.
-- `src/lib.rs`: `run` (no services refused, the count check, the `alive` guard, the pack's item,
-  dungeon, gacha and activity areas read into `Limits` on a blocking thread, the mail, social
-  and offline services, the calendar, the blueprint index, the co-op directory and the match
-  pools on partition 0, the duel rooms of each gcg partition, node presence with the `services` and `partitions` endpoints) and
-  `MultiError`; the region's admin clock (`follow_clock`), which mail, social, the blueprint
+- `src/lease.rs`: `Mode` (static on the in-process and hub brokers, else shared leases over
+  `<region>_multi_leases` and `<region>_multi_state`), `Owned` (each held partition's tenure and
+  `check`, the fenced write every blob write passes), `PartitionHooks` and `Follower` (serves a
+  partition from `Won`, aborts and forgets it on `Lost`); tests of the split, the failover
+  budget and a stale owner's fenced writes, in-process and on JetStream.
+- `src/lib.rs`: `run` (the lease `Mode`, no services refused, the count check, the `alive` guard
+  on static partitions, the pack's item, dungeon, gacha and activity areas read into `Limits` on
+  a blocking thread, each service's partition hooks and lease follower: the mail, social and
+  offline services and the duel rooms per partition, the calendar, the blueprint index, the
+  co-op directory and the match pools on partition 0, node presence with the `services` and
+  `partitions` endpoints, the leases released after the subjects on shutdown) and `MultiError`; the region's admin clock (`follow_clock`), which mail, social, the blueprint
   index, the match confirm deadlines and the duel rooms read wall time through.
 - `src/limits.rs`: `Limits`, the pack's banner row ids and calendar entries, the mail cap (`CONST_VALUE_MAIL_MAX_NUM` slot 0) and the friend,
   ask and blacklist caps (`CONST_VALUE_SOCIAL_CONFIG` slots 0 to 2) from the pack, each social
@@ -147,9 +153,9 @@ picked by config, the player-keyed ones partitioned by uid over several processe
   revoked global's copies dropped (`drop_revoked`), updates
   (a delete keeps only a mail being claimed; `strictly_deletable` also keeps unclaimed and
   starred mails), the claim states and `insert_from_op`.
-- `src/mail/mod.rs`: `start`: serves the mail subjects of each served partition (global send and
-  revoke on partition 0) and runs the global-changed follower (`on_global_changed`), the retry task
-  and the slot sweep.
+- `src/mail/mod.rs`: `start`: runs the global-changed follower (`on_global_changed`), the retry
+  task and the slot sweep, and returns the hooks serving the mail subjects of each partition won
+  (global send and revoke on partition 0).
 - `src/mail/retry.rs`: The stuck-claim task: resends each `Claiming` claim's append under its
   stored request id, settles it and pushes `NewMailNotify` and the grant's `OfflineOpNotify`.
 - `src/mail/service.rs`: `MailService`: the partition owner check, list, update, claim (append
@@ -193,7 +199,8 @@ picked by config, the player-keyed ones partitioned by uid over several processe
   `mail.send` check, `social.friend_requested` and `match.matched`.
 - `src/proto.rs`: Includes the generated `open_shen.multi.rs`; lock and golden-byte tests.
 - `src/service/mod.rs`: `MultiService` and its labels, the region-wide set, the `(service,
-  partition)` assignments, the `alive` subjects and the guard that asks them; `Fail`,
+  partition)` assignments, the `alive` subjects and the guard that asks them (static partitions
+  only); a moved partition's `Fence` error is `Unavailable`; `Fail`,
   `serve_rpc` (a partition subject served under the in-flight cap), `serve_topic` (a
   queue-group topic that waits for a permit) and `serve_topic_in_order` (one message at a time,
   in delivery order).
@@ -209,8 +216,8 @@ picked by config, the player-keyed ones partitioned by uid over several processe
 - `src/social/chat.rs`: `ChatKey` (the pair, stored under the lower uid), `ChatSeq`,
   `ChatMessage`, `ChatBody`, `Conversation` (history trim, pages, read marks, unread counts) and
   common's `check_chat_text` again with its retcodes.
-- `src/social/mod.rs`: `start`: serves the social subjects and topics of each served partition
-  and runs the slot sweep.
+- `src/social/mod.rs`: `start`: runs the slot sweep and returns the hooks serving the social
+  subjects and topics of each partition won.
 - `src/social/record.rs`: `SocialRecord`, `SocialLimits`, the per-record `Half` of each pair
   operation and its checks (official 3.4's ask and block order), `apply_resent` for a resent
   half, `Applied`, `SocialError` and its 066 retcodes.
@@ -220,14 +227,16 @@ picked by config, the player-keyed ones partitioned by uid over several processe
   send, pull and read (friends only) and recent with `chat.peek`, a brief older than the stored
   one dropped, write-through saves and `SocialPushNotify` pushes.
 - `src/status.rs`: `follow_offline`, node's `player.status` read once per process as a fanout
-  and its offline players (`Offline`: uid and the login epoch it ended) sent to the directory and
-  the pools.
+  and its offline players (`Offline`: uid and the login epoch it ended) sent to the `OfflineSinks`
+  of the directory, the pools and the duel rooms served right now.
 - `src/store/blobs.rs`: `BlobStore`, the typed client for dbgate's `R.dbgate.multi.*` (load, load
-  all, save at `version + 1`, delete, the 1 MiB cap); `BlobKind`, `Versioned`, `StoreError`.
+  all, save at `version + 1`, delete, the 1 MiB cap, each write refused as `Fence` unless its
+  partition's lease is held); `BlobKind`, `Versioned`, `StoreError`.
 - `src/store/mod.rs`: Storage module list: the dbgate blob client and the per-key cache over it.
 - `src/store/slots.rs`: `Slots`, `Slot` and `SlotGuard`: per-key cache with one async lock per key,
-  load on miss, `lock_pair` in key order, the idle sweep.
+  load on miss, `lock_pair` in key order, the idle sweep, `evict` for a partition that moved.
 - `tests/run.rs`: `run` on the in-process broker against a stub node, over the resources
   crate's `pack-minimal`: a second multi on a served
   partition, another partition count, no services, the mail and social subjects of served
-  partitions only.
+  partitions only; two multis on JetStream splitting the partitions and failing over (ignored
+  without `OPEN_SHEN_TEST_JETSTREAM_URL`).
