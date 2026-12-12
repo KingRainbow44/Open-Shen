@@ -63,9 +63,9 @@ the `Broker` handle and its NATS, hub and in-process backends.
   `PluginAdminReq` (`PluginAdminOp`: list, enable, disable, reload) and `PluginAdminRsp` with
   `PluginAdminResult` and `PluginStatus` (`PluginMount`, `PluginRunState`).
 - `proto/sdk.proto`: Sdk's operations: token verify, account lookup (one, or up to 100 with
-  `GetAccountsReq`), create, permissions, bans,
-  delete and reactivate, `AccountChangedNotify`, authkeys, runtime settings, the admin audit and
-  the `/api/v1` key create, list and revoke.
+  `GetAccountsReq`), create, permissions, bans, delete and reactivate, `AccountChangedNotify`
+  (numbered per sdk incarnation), authkeys, runtime settings, the admin audit and the `/api/v1`
+  key create, list and revoke.
 - `proto/tunnel.proto`: Tunnel negotiation (`TunnelOpenReq`, `TunnelOpenRsp`, `TunnelHello`,
   `TunnelHelloOk`) and session control bodies (`TunnelSessionOpen`; its trace rides the
   frame's `TRACE_ID` flag, field 7 reserved).

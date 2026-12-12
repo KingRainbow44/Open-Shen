@@ -20,7 +20,8 @@ and the registration page.
   per account (or unknown name) and per address (IPv6 per /64) over the 15-minute
   `LOGIN_WINDOW`; `per_host`.
 - `src/accounts/mod.rs`: `Accounts` (password, session and combo logins, auto-create, create,
-  permissions, bans, delete and reactivate, authkeys), `AccountError`, `AccountChange`.
+  one or many reads, permissions, bans, delete and reactivate, authkeys), `AccountError`,
+  `AccountChange`.
 - `src/accounts/name.rs`: `Username` and `Email` parsing, lowercased, `NameError`.
 - `src/accounts/one_time.rs`: `OneTimeKind`, `issue_one_time` (bound to an email, replacing the
   earlier token of its kind) and `redeem_one_time` (spent even when expired).
@@ -66,17 +67,17 @@ and the registration page.
 - `src/audit.rs`: `Audit` over the `admin_audit` table: append, list (newest first, limit clamped
   to 1000) and the `audit_keep_days` retention sweep.
 - `src/broker.rs`: `serve`, every `G.sdk.*` rpc over `Sdk` (accounts, settings, audit, the
-  admin-issued `/api/v1` keys through `ApiKeys`; token
-  verifies and the rest each at most `max_requests_in_flight` (32) at once; a caller kind
-  outside the rpc's list is refused with `BadRequest`, as is a game's `setting.put` of any key
-  but its own region's
-  `clock/<region>`; multi lists settings for that clock too; a game's `account.get_many` takes
-  at most 100 ids and leaves unknown ones out; a request from another NATS account
-  only from `region_<name>` naming that region, for `sdk::REGION_RPCS`, its `setting.put` held to
-  the region's clock and maintenance keys), the `G.sdk.account.changed` and `G.sdk.setting.changed` publishes (drained
-  for up to 5 s at shutdown), `G.sdk.plugin.kv.call` (the global plugin key-value rows, for sdk
-  and dispatch plugin hosts) and its `G.sdk.plugin.kv` fan-out, `ListenerEnded`, `retcode` and
-  `AccountInfo`.
+  admin-issued `/api/v1` keys through `ApiKeys`; token verifies and the rest each at most
+  `max_requests_in_flight` (32) at once, `account.get_many` at most 4 apart from both; a caller
+  kind outside the rpc's list is refused with `BadRequest`, as is a game's `setting.put` of any
+  key but its own region's `clock/<region>`; multi lists settings for that clock too; a game's
+  `account.get_many` takes at most 100 ids, read in one store query, and leaves unknown ones
+  out; a request from another NATS account only from `region_<name>` naming that region, for
+  `sdk::REGION_RPCS`, its `setting.put` held to the region's clock and maintenance keys), the
+  `G.sdk.account.changed` publishes (numbered per sdk incarnation, the last number repeated
+  every 5 s) and `G.sdk.setting.changed` publishes (drained for up to 5 s at shutdown),
+  `G.sdk.plugin.kv.call` (the global plugin key-value rows, for sdk and dispatch plugin hosts)
+  and its `G.sdk.plugin.kv` fan-out, `ListenerEnded`, `retcode` and `AccountInfo`.
 - `src/config.rs`: `[sdk]` (`SdkConfig`, `TurnstileConfig` and its `secret_file`, `[sdk.frontend]`, `[sdk.http]`
   as bootstrap's `HttpConfig`, `country`, `[sdk.geoip]`, `static_dir`, `[sdk.announcements]`,
   `gacha_history_days`, `pack_path`, `gate_address`, `gate_addresses`, `public_url`),

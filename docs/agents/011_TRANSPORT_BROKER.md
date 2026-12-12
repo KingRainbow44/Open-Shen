@@ -747,6 +747,7 @@ the last column. A plan that adds, renames or removes an entry updates this tabl
 subject                        kind   del  caller -> server       message                  plan
 G.sdk.token.verify             rpc    Q    gate -> sdk            VerifyTokenReq           023
 G.sdk.account.get              rpc    Q    game,admin -> sdk      GetAccountReq            023
+G.sdk.account.get_many         rpc    Q    game -> sdk            GetAccountsReq           095
 G.sdk.account.create           rpc    Q    admin -> sdk           CreateAccountReq         035
 G.sdk.account.set_permissions  rpc    Q    game,admin -> sdk      SetPermissionsReq        035
 G.sdk.account.replace_permissions rpc Q    game,admin -> sdk      ReplacePermissionsReq    023
@@ -771,6 +772,7 @@ R.node.server.list             rpc    Q    any -> node            ListServersReq
 R.node.server.unreachable      topic  Q    gate,game -> node      ServerUnreachableNotify  028
 R.node.server.changed          topic  F    node -> any            ServerChangedNotify      028
 R.node.started                 topic  F    node -> any            NodeStartedNotify        028
+R.node.sdk.back                topic  F    node -> game           SdkBackNotify            095
 R.node.login.begin             rpc    Q    gate -> node           LoginBeginReq            028
 R.node.login.commit            rpc    Q    game -> node           LoginCommitReq           028
 R.node.login.abort             topic  Q    gate,game -> node      LoginAbortNotify         028
@@ -897,6 +899,9 @@ Notes on the catalogue:
   (agent).
 - `sdk` and `dispatch` appear in node's server list (see Discovery) but serve only `G.*`
   any-instance subjects.
+- `AccountChangedNotify` carries `sdk_instance` and `sequence`: each sdk numbers its changes
+  from 1 and every 5 s repeats the last number with no account, so a game that sees a gap
+  rechecks its online accounts through `G.sdk.account.get_many` (095 phase 16).
 - `R.multi.{part}.offline_op.add` and `R.dbgate.offline_op.append` are two hops of one path:
   senders ask multi, which appends through dbgate and pushes to the game (015).
 - Pushes to one player (mail, social, match results) are sent by locating the player through
