@@ -1633,7 +1633,7 @@ feature each proves:
   later wins; a transmit over a done in-world entry waits; a newer entry drops the held move.
   In-game (QST-82, unticked): a login whose quests rewind-transmit twice leaves no stuck loading
   screen and one `PlayerEnterSceneNotify` at a time.
-- [12-12-2026 (01:32:21)] On `fix/world-scene-no-teleport-mid-entry`, rework (NAVIGATOR_FIX section 10): uid 75's two
+- [12-12-2026] (01:32:21) On `fix/world-scene-no-teleport-mid-entry`, rework (NAVIGATOR_FIX section 10): uid 75's two
   login transmits come 20 ms apart; the first replaces the login entry, the second replaced the
   first while still `Notified`, so the first flow's `EnterSceneReadyReq` got 521 and the client
   hit `LOGIN_TASK_TIMEOUT` (-1-4308) after 61 s. The hold now keys on the running entry's reason,
@@ -1647,11 +1647,33 @@ feature each proves:
   `a_transmit_still_replaces_an_unfinished_entry_of_another_kind_as_official`,
   `a_resent_transmit_replaces_the_entry_its_client_never_answered`,
   `a_newer_entry_drops_a_held_transmit`.
-- [12-12-2026 (02:31:28)] On `fix/world-scene-no-teleport-mid-entry`: regression on the dev server, uid 75, 07:23Z.
+- [12-12-2026] (02:31:28) On `fix/world-scene-no-teleport-mid-entry`: regression on the dev server, uid 75, 07:23Z.
   A rewind transmit replaced the login entry at `Done`, the login `PostEnterSceneReq` got 521 and
   the client never readied the new entry (white loading screen). Both holds now apply: a move is
   held while any entry is at `Done` (login included), or while an entry of the same reason runs
   at any state, unless it resends that entry's own spot. A transmit over the login entry at
-  `Notified`, `Ready` or `Initialized` still replaces it (q188). Test
+  `Initialized` still replaces it (q188); at `Notified` and `Ready` a fresh login has no
+  `ScenePresence` yet, so the transmit answers `CUR_SCENE_IS_NULL`. Corrected below: the
+  `Initialized` case is now held too. Test
   `a_transmit_over_the_done_login_entry_waits_for_its_post` (seen failing first); the login burst
   test now starts from an initialized login entry.
+- [12-12-2026] (03:04:45) On `fix/world-scene-no-teleport-mid-entry`, review fixes. A transmit
+  over a login entry at `Initialized` replaced it, so the login's `EnterSceneDoneReq` got 521.
+  `begin_transfer_or_queue` now holds a move behind any login entry (a fresh login before init
+  finish still answers `CUR_SCENE_IS_NULL`, no presence yet), any `Done` entry, and any entry of
+  the same reason; a same-spot resend replaces only a `Notified` entry (the 12-07 case). Before
+  holding it runs the request-time checks (`can_transfer_replacing`, the guards, `may_enter`,
+  the scene enter checks, `get_or_spawn_scene`, split out of `begin_transfer` as `vet`) and
+  answers their retcode. The held move carries a `still_wanted` check from the caller (quest
+  transmit: the parent still runs, a dungeon point is in the current scene), run at release;
+  a refusal there warns. A release timer that finds a newer entry running leaves the move held
+  for that entry's post. A move held behind a `Notified` entry replaces it once that entry has
+  not moved for 30 s. Tests (seen failing first):
+  `two_transmits_in_one_login_burst_wait_for_the_login_and_the_later_wins` (both handshakes
+  answer 0), `a_move_held_behind_a_newer_entry_waits_for_that_entry_to_post`,
+  `a_held_move_answers_a_refusing_check_at_once`,
+  `a_held_transmit_replaces_a_transmit_entry_left_unanswered_too_long`,
+  `a_held_move_no_longer_wanted_when_it_runs_is_dropped`,
+  `a_resent_transmit_waits_behind_the_entry_its_client_answered`; passing from the start:
+  `a_transmit_before_the_login_entry_joins_its_scene_is_cur_scene_null`,
+  `a_held_transmit_keeps_waiting_behind_an_entry_its_client_answered`.
