@@ -892,6 +892,58 @@ mod tests {
         assert_eq!(thread_gift("greeter_c").await, ["Sent 10002 the gift."]);
     }
 
+    /// A world of `plugins`, as world task `task`, whose player `uid` killed `kills` monsters.
+    fn hunted(plugins: &Arc<GamePlugins>, uid: Uid, kills: usize, task: u64) -> (World, Entity) {
+        let (mut world, registry) = world(plugins, NOTHING);
+        world.resource_mut::<PluginWorld>().serve_as(task);
+        world.init_resource::<EntityIndex>();
+        let root = SceneRoot {
+            id: SceneId(3),
+            kind: SceneKind::BigWorld,
+            owner: uid,
+        };
+        let scene = world.spawn(root).id();
+        let player = spawn_player(&mut world, uid).unwrap();
+
+        for _ in 0..kills {
+            let death = MonsterDied {
+                killer: Some(uid),
+                owners: vec![uid],
+                ..died(scene)
+            };
+            emit(&mut world, death);
+        }
+
+        let mut react = registry.build_react();
+        settle(
+            &mut world,
+            registry.routes(),
+            &mut react,
+            SettleLimits::default(),
+        );
+
+        (world, player)
+    }
+
+    #[test]
+    fn the_typescript_greeter_counts_kills_per_world_on_its_thread_instance() {
+        let nodes = [LOGIN, MONSTER_DIED, COMMANDS, SYSTEM_MESSAGE];
+        let fixtures = Fixtures::new("thread-kills")
+            .add("greeter_ts", "greeter_ts", &nodes, 0)
+            .threaded("greeter_ts");
+        let plugins = fixtures.load();
+        let kills = plugin_command(&registry(&plugins), "kills");
+
+        // One killer in both, so only world-local rows can tell the counts apart.
+        let (mut first, in_first) = hunted(&plugins, UID, 2, 1);
+        let (mut second, in_second) = hunted(&plugins, UID, 1, 2);
+        let twice = run_world_command(&mut first, in_first, kills, &Args::default());
+        let once = run_world_command(&mut second, in_second, kills, &Args::default());
+
+        assert_eq!(render::plain(&twice.unwrap()), ["10001 killed 2 monsters."]);
+        assert_eq!(render::plain(&once.unwrap()), ["10001 killed 1 monsters."]);
+    }
+
     #[test]
     fn the_csharp_demo_says_hello_to_the_console_and_to_a_player() {
         let fixtures = demo("command-demo-hello");

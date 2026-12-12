@@ -1,7 +1,7 @@
 {
     "name": "greeter_ts",
     "version": "0.1.0",
-    "description": "Welcomes players on login and sends a gift with the async `gift` command.",
+    "description": "Welcomes players on login, counts monster kills per world and sends a gift with the async `gift` command.",
     "license": "AGPL-3.0-only",
     "private": true,
     "type": "module",
