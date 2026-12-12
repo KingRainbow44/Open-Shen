@@ -58,6 +58,7 @@ pub struct Control {
     check_code_mismatches: u64,
     outside_window: u64,
     push_too_long: u64,
+    retransmits: u64,
 }
 
 #[derive(Clone, Copy, Debug, Default)]
@@ -115,6 +116,7 @@ impl Control {
             check_code_mismatches: 0,
             outside_window: 0,
             push_too_long: 0,
+            retransmits: 0,
         }
     }
 
@@ -289,6 +291,9 @@ impl Control {
                 continue;
             }
 
+            if segment.xmit > 0 {
+                self.retransmits += 1;
+            }
             segment.xmit += 1;
             segment.ts = self.current;
             (header.frg, header.ts, header.sn) = (segment.frg, segment.ts, segment.sn);
@@ -342,6 +347,11 @@ impl Control {
 
     pub fn take_push_too_long(&mut self) -> u64 {
         std::mem::take(&mut self.push_too_long)
+    }
+
+    /// Segments sent again after their rto or a fast resend, since the last take.
+    pub fn take_retransmits(&mut self) -> u64 {
+        std::mem::take(&mut self.retransmits)
     }
 
     fn validate(&self, datagram: &[u8], form: HeaderForm) -> Result<(), Rejection> {
@@ -686,6 +696,8 @@ mod tests {
         }
 
         assert_eq!(pushes(&updated(&mut client, 200)), [0]);
+        assert_eq!(client.take_retransmits(), 1);
+        assert_eq!(client.take_retransmits(), 0);
     }
 
     #[test]
@@ -702,6 +714,7 @@ mod tests {
         }
 
         assert_eq!(pushes(&updated(&mut client, 20)), [0]);
+        assert_eq!(client.take_retransmits(), 1);
     }
 
     #[test]
