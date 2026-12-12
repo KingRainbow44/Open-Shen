@@ -20,9 +20,13 @@ compose files.
 - `compose/all-deploy.yml`: The all-in-one in one container, project `open-shen-solo`: example
   config mounted, SQLite in `data`, `auto_create` off, loopback admin with `ADMIN_TOKEN`.
 - `compose/infra-deploy.yml`: The global stack, project `open-shen`, on the pinned `open-shen`
-  network: NATS (token, 10 MiB payload), accounts Postgres, sdk, dispatch, Caddy on 80 and 443.
+  network: NATS (token, 10 MiB payload), accounts Postgres, sdk, dispatch, Caddy on 80 and 443
+  (`PUBLIC_DOMAIN` and `DISPATCH_DOMAIN`, the client address from `CLOUDFLARE_RANGES` and
+  `WEBSITE_IP` peers handed on as the only `X-Forwarded-For`).
 - `compose/region-deploy.yml`: One region, project `open-shen-<REGION>`: its Postgres `db`, node,
   dbgate, `game-1`, `gate-1` on `GATE_1_PORT`, multi, admin on `ADMIN_PORT`, the `tools` `cli`.
+- `compose/website-deploy.yml`: Infra override for an account website: registration open,
+  Turnstile, `[sdk.frontend]` with `FRONTEND_URL` and the `FRONTEND_KEY_FILE` key file.
 - `keys/`: The committed community key set (`server.der`, `password.der`, `client/<id>.der`),
   the default `[crypto] keys_dir`.
 - `open-shen.example.toml`: Every section the all-in-one starts, on the in-process broker with

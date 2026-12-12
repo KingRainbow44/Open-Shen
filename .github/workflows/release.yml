@@ -12,7 +12,8 @@ jobs:
         strategy:
             matrix:
                 include:
-                    - os: ubuntu-latest
+                    # Not `ubuntu-latest`: its glibc is newer than Proton's Steam Runtime 4 (2.41).
+                    - os: ubuntu-24.04
                       archive: open-shen-linux-x86_64.tar.gz
                       package: -p open-shen --bin open-shen
                       files: target/release/open-shen
@@ -54,6 +55,15 @@ jobs:
                   fi
             - run: rustup toolchain install
             - run: cargo build --release --locked ${{ matrix.package }}
+            # The offline edition runs this binary inside Proton's Steam Runtime 4 container.
+            - if: runner.os == 'Linux'
+              run: |
+                  newest=$(objdump -T target/release/open-shen | grep -o 'GLIBC_[0-9.]*' | sort -uV | tail -n 1)
+                  echo "newest glibc symbol: $newest"
+                  if [ "$(printf '%s\n' GLIBC_2.41 "$newest" | sort -V | tail -n 1)" != GLIBC_2.41 ]; then
+                      echo "::error::open-shen needs $newest, newer than the Steam Runtime's GLIBC_2.41"
+                      exit 1
+                  fi
             # The server reads its keys from resources/keys/, so the archive keeps that layout.
             - env:
                   ARCHIVE: ${{ matrix.archive }}

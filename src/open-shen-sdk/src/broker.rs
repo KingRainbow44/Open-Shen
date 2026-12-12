@@ -930,6 +930,7 @@ mod tests {
             password_changed_at: UnixMillis(0),
             country: String::new(),
             email_verified_at: None,
+            username_chosen: true,
         }
     }
 
@@ -987,6 +988,7 @@ mod tests {
             email: None,
             password_hash: "$argon2id$".into(),
             permissions: PermissionSet::empty(),
+            username_chosen: true,
         };
         let id = store.create_account(&new, UnixMillis(5)).await.unwrap().id;
         let changes = accounts.changes().unwrap();

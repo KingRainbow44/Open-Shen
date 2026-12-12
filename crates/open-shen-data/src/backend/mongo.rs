@@ -32,9 +32,10 @@ const MAX_BLOB_BYTES: usize = 16 * 1024 * 1024 - 64 * 1024;
 /// The last migration ledger number mapped here.
 ///
 /// A database stamped higher is refused.
-const SCHEMA_VERSION: i64 = 14;
+const SCHEMA_VERSION: i64 = 15;
 /// The ledger number of the command grant rewrite, run while the stamp is below it.
 const COMMAND_GRANTS_SCHEMA: i64 = 12;
+const USERNAME_CHOSEN_SCHEMA: i64 = 15;
 /// `_id` of the `counter` document holding the stamped version, beside the per-table id counters.
 const SCHEMA: &str = "schema";
 /// `_id` of the `counter` document leasing the command grant rewrite to one connect.
@@ -118,6 +119,7 @@ impl MongoStore {
 
         let store = Self { client, db, topology };
         let lease = store.migrate_command_grants(UnixMillis::now()).await?;
+        store.mark_generated_usernames().await?;
         store.claim_schema().await?;
         if let Some(holder) = lease {
             store.release_grants_lease(holder).await?;
@@ -220,6 +222,30 @@ impl MongoStore {
         Ok(())
     }
 
+    /// Migration 0015: a social sign-in's `<provider>-<10 of [a-z0-9]>` name isn't chosen.
+    ///
+    /// Only accounts without the field are touched, so a rerun after a crash changes nothing.
+    async fn mark_generated_usernames(&self) -> Result<(), DataError> {
+        if self.schema_version().await? >= USERNAME_CHOSEN_SCHEMA {
+            return Ok(());
+        }
+
+        let identities = self.table(ACCOUNT_IDENTITY).find(doc! {}).await?;
+        for identity in collect(identities).await? {
+            let fields = Fields::new(&identity, ACCOUNT_IDENTITY, "?");
+            let generated = format!("^{}-[a-z0-9]{{10}}$", fields.text("provider")?);
+            let filter = doc! {
+                "_id": fields.int("account_id")?,
+                "username": { "$regex": generated },
+                "username_chosen": { "$exists": false },
+            };
+            let unchosen = doc! { "$set": { "username_chosen": false } };
+            self.table(ACCOUNT).update_one(filter, unchosen).await?;
+        }
+
+        Ok(())
+    }
+
     async fn schema_version(&self) -> Result<i64, DataError> {
         let schema = self.table(COUNTER).find_one(doc! { "_id": SCHEMA }).await?;
         match &schema {
@@ -305,6 +331,7 @@ impl MongoStore {
             password_changed_at: UnixMillis(0),
             country: String::new(),
             email_verified_at: None,
+            username_chosen: new.username_chosen,
         };
 
         let mut account = account_fields(&row);
@@ -315,6 +342,7 @@ impl MongoStore {
         account.insert("deleted_at", Bson::Null);
         account.insert("purge_after", Bson::Null);
         account.insert("email_verified_at", Bson::Null);
+        account.insert("username_chosen", row.username_chosen);
 
         match self.table(ACCOUNT).insert_one(account).await {
             Ok(_) => Ok(row),
@@ -573,6 +601,45 @@ impl MongoStore {
             .await?;
 
         Ok(updated.matched_count > 0)
+    }
+
+    /// `names` is rebuilt from the email read first, guarded so a racing email write retries.
+    pub async fn set_account_username(
+        &self,
+        account: AccountId,
+        username: &str,
+        now: UnixMillis,
+    ) -> Result<Option<AccountRow>, DataError> {
+        let username = username.to_lowercase();
+        for _ in 0..INSERT_ATTEMPTS {
+            let Some(row) = self.account_by_id(account).await? else {
+                return Ok(None);
+            };
+
+            let mut names = vec![username.clone()];
+            if let Some(email) = row.email.as_ref().filter(|email| **email != username) {
+                names.push(email.clone());
+            }
+
+            let filter = doc! { "_id": i64::from(account.0), "email": row.email.as_deref() };
+            let set =
+                doc! { "username": username.as_str(), "username_chosen": true, "names": names };
+            match self
+                .table(ACCOUNT)
+                .find_one_and_update(filter, stamped(set, now))
+                .return_document(ReturnDocument::After)
+                .await
+            {
+                Ok(Some(updated)) => return account_row(&updated).map(Some),
+                Ok(None) => {}
+                Err(error) if is_duplicate(&error) => {
+                    return Err(self.taken(Some(account), username, None).await);
+                }
+                Err(error) => return Err(error.into()),
+            }
+        }
+
+        Ok(None)
     }
 
     /// `names` is rebuilt from the username read first, guarded so a racing rename retries.
@@ -1959,6 +2026,14 @@ impl<'d> Fields<'d> {
             .transpose()
     }
 
+    fn opt_bool(&self, field: &'static str) -> Result<Option<bool>, DataError> {
+        match self.found.get(field) {
+            None | Some(Bson::Null) => Ok(None),
+            Some(Bson::Boolean(value)) => Ok(Some(*value)),
+            Some(other) => Err(self.corrupt(field, other)),
+        }
+    }
+
     fn opt_text(&self, field: &'static str) -> Result<Option<String>, DataError> {
         match self.found.get(field) {
             None | Some(Bson::Null) => Ok(None),
@@ -2179,6 +2254,8 @@ fn account_row(found: &Document) -> Result<AccountRow, DataError> {
         password_changed_at: fields.millis("password_changed_at")?,
         country: fields.text("country")?,
         email_verified_at: fields.opt_millis("email_verified_at")?,
+        // Accounts made before the field existed chose their name.
+        username_chosen: fields.opt_bool("username_chosen")?.unwrap_or(true),
     })
 }
 

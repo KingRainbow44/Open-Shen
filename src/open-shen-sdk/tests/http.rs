@@ -25,6 +25,8 @@ const PASSWORD: &str = "hunter2 hunter2";
 const DEVICE: &str = "0123456789abcdef-device";
 const PASSPORT_LOGIN: &str = "/hk4e_global/account/ma-passport/api/appLoginByPassword";
 const VERIFY_STOKEN: &str = "/hk4e_global/account/ma-passport/token/verifySToken";
+const THIRD_PARTY_LOGIN: &str = "/hk4e_global/account/ma-passport/api/appLoginByThirdParty";
+const OAUTH_PAGE: &str = "/single-page/third-party-oauth.html";
 const SHIELD_LOGIN: &str = "/hk4e_global/mdk/shield/api/login";
 const SHIELD_VERIFY: &str = "/hk4e_global/mdk/shield/api/verify";
 const GRANTER_LOGIN: &str = "/hk4e_global/combo/granter/login/v2/login";
@@ -140,6 +142,17 @@ impl Harness {
         self.post(SHIELD_LOGIN, body).await
     }
 
+    async fn ticket(&self, account: AccountId) -> String {
+        let row = self.store.account_by_id(account).await.unwrap().unwrap();
+        let issued = self.accounts.issue_game_login(&row, UnixMillis::now());
+        issued.await.unwrap().secret.expose().to_owned()
+    }
+
+    async fn third_party_login(&self, ticket: &str) -> Value {
+        let body = json!({ "thirdparty_type": "gl", "token": ticket, "login_only": false });
+        self.post(THIRD_PARTY_LOGIN, body).await
+    }
+
     async fn granter_login(&self, uid: &str, token: &str) -> Value {
         let data = json!({ "uid": uid, "token": token, "guest": false }).to_string();
         let body =
@@ -150,6 +163,10 @@ impl Harness {
 
 fn retcode(answer: &Value) -> i64 {
     answer["retcode"].as_i64().unwrap()
+}
+
+fn keys(object: &Value) -> Vec<&String> {
+    object.as_object().unwrap().keys().collect()
 }
 
 #[tokio::test]
@@ -357,6 +374,7 @@ async fn a_body_that_is_not_json_answers_the_groups_parameter_error() {
     for (path, code) in [
         (SHIELD_LOGIN, -103),
         (PASSPORT_LOGIN, -3001),
+        (THIRD_PARTY_LOGIN, -3001),
         (GRANTER_LOGIN, -103),
     ] {
         let (status, body) = harness.post_raw(path, b"not json".to_vec(), true).await;
@@ -855,4 +873,97 @@ async fn the_board_page_is_html_that_calls_the_board_apis() {
     assert!(page.contains("getAnnList"));
     assert!(page.contains("getAnnContent"));
     assert!(page.contains("location.search"));
+}
+
+const FRONTEND: &str = "[sdk.frontend]\nfrontend_url = \"https://account.example.com\"";
+const ENCODED_QUERY: &str = "route=google&client_id=1&scope=email%20profile%20openid\
+                             &callback=http%3A%2F%2F127.0.0.1%3A52417%2Fcallback%2F\
+                             &callback_method=fetch&lang=en-us";
+const PLAIN_QUERY: &str = "route=discord&client_id=1&callback=http://127.0.0.1:52417/callback/\
+                           &callback_method=fetch&lang=en-us";
+
+#[tokio::test]
+async fn the_oauth_page_sends_the_clients_query_on_to_the_website() {
+    let harness = harness(FRONTEND).await;
+    for prefix in ["", "/hk4e_global"] {
+        for query in [ENCODED_QUERY, PLAIN_QUERY] {
+            let uri = format!("{prefix}{OAUTH_PAGE}?{query}");
+            let request = Request::get(&uri).body(Body::empty()).unwrap();
+            let response = harness.router.clone().oneshot(request).await.unwrap();
+            assert_eq!(response.status(), StatusCode::FOUND, "{uri}");
+            let location = &response.headers()[header::LOCATION];
+            let expected = format!("https://account.example.com/game-login?{query}");
+            assert_eq!(location, expected.as_str());
+        }
+    }
+}
+
+#[tokio::test]
+async fn the_oauth_page_refuses_a_callback_off_the_clients_listener() {
+    let harness = harness(FRONTEND).await;
+    for query in [
+        "route=google",
+        "callback=https%3A%2F%2Fevil.example.com%2Fcallback%2F",
+        "callback=http://127.0.0.1:52417/callback/&callback=https://evil.example.com/",
+    ] {
+        let (status, _) = harness.get(&format!("{OAUTH_PAGE}?{query}")).await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{query}");
+    }
+}
+
+#[tokio::test]
+async fn without_a_frontend_the_oauth_page_says_the_sign_in_is_not_offered() {
+    let harness = harness("").await;
+    let (status, page) = harness.get(&format!("{OAUTH_PAGE}?{PLAIN_QUERY}")).await;
+    assert_eq!(status, StatusCode::OK);
+    let page = String::from_utf8(page).unwrap();
+    assert!(page.contains("does not offer sign-in with other accounts"));
+}
+
+#[tokio::test]
+async fn a_third_party_login_with_a_ticket_answers_like_a_password_login() {
+    let harness = harness("").await;
+    let id = harness.create("traveler").await;
+    let by_password = harness.passport_login("traveler", PASSWORD).await;
+
+    let answer = harness.third_party_login(&harness.ticket(id).await).await;
+    assert_eq!(retcode(&answer), 0, "{answer}");
+    let (data, expected) = (&answer["data"], &by_password["data"]);
+    assert_eq!(keys(data), keys(expected));
+    assert_eq!(keys(&data["user_info"]), keys(&expected["user_info"]));
+    assert_eq!(data["user_info"]["aid"], id.0.to_string());
+
+    let stoken = data["token"]["token"].as_str().unwrap();
+    let body = json!({ "mid": id.0.to_string(), "stoken": stoken });
+    assert_eq!(retcode(&harness.post(VERIFY_STOKEN, body).await), 0);
+}
+
+#[tokio::test]
+async fn a_reused_ticket_answers_the_expired_sign_in_text() {
+    let harness = harness("").await;
+    let id = harness.create("traveler").await;
+    let ticket = harness.ticket(id).await;
+    assert_eq!(retcode(&harness.third_party_login(&ticket).await), 0);
+
+    let answer = harness.third_party_login(&ticket).await;
+    assert_eq!(retcode(&answer), -1, "{answer}");
+    assert_eq!(
+        answer["message"],
+        "This sign-in has expired or was already used. Please try again."
+    );
+    assert!(answer["data"].is_null());
+}
+
+#[tokio::test]
+async fn a_third_party_login_without_a_ticket_or_device_answers_parameter_error() {
+    let harness = harness("").await;
+    assert_eq!(retcode(&harness.third_party_login("").await), -3001);
+
+    let id = harness.create("traveler").await;
+    let body = json!({ "thirdparty_type": "gl", "token": harness.ticket(id).await });
+    let (_, body) = harness
+        .post_raw(THIRD_PARTY_LOGIN, body.to_string().into_bytes(), false)
+        .await;
+    let body: Value = serde_json::from_slice(&body).unwrap();
+    assert_eq!(retcode(&body), -3001);
 }

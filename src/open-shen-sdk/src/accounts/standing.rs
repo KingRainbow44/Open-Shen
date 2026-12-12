@@ -78,6 +78,7 @@ mod tests {
             password_changed_at: UnixMillis(0),
             country: String::new(),
             email_verified_at: None,
+            username_chosen: true,
         }
     }
 

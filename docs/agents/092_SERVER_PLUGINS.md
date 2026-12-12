@@ -1281,7 +1281,7 @@ are marked **(human)** in the sections they affect. The **(agent)** decisions ca
 - [12-11-2026] (20:14:07) Phase 1 tasks 3 to 7 built on `feat/plugin-host`, behind the game's and
   the facade's `plugins` feature (in `full`): `PluginListeners` and `emit_listened`, the
   `plugin-bridge`, world instances and timers, the `game` reads and `send-system-message`, plugin
-  commands, PLT-323 and PLT-324 with their in-game checks, `docs/wiki/PLUGINS.md`. Calls the plan
+  commands, PLT-332 and PLT-333 with their in-game checks, `docs/wiki/PLUGINS.md`. Calls the plan
   left open: `PluginListeners` is a 128-bit kind set plus the bridged event types; the host
   reaches the game through a table of function pointers the game installs once; reads see the
   calling world through a pointer scoped to one call; `send-system-message` needs

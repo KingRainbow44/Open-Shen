@@ -13,6 +13,9 @@ and the registration page.
   `security`, every error code in `x-error-codes`; `api::tests` keep it in sync with the routes.
 - `src/accounts/authkey.rs`: `Authkey` (`<region>.<uid>.<32 alphanumerics>`), `AuthkeyOwner`.
 - `src/accounts/email.rs`: Email verification and change on `Accounts`.
+- `src/accounts/game_login.rs`: `GAME_LOGIN_TTL` (120 s), `issue_game_login` (refused for an
+  unverified email under the switch) and `login_ticket` (single use, the address limit, the
+  password login's delete and email checks, a `Session` token).
 - `src/accounts/limiter.rs`: `LoginLimiter`, `LimitKey` and the `Reserved` guard, failed logins
   per account (or unknown name) and per address (IPv6 per /64) over the 15-minute
   `LOGIN_WINDOW`; `per_host`.
@@ -24,8 +27,9 @@ and the registration page.
 - `src/accounts/password.rs`: `ClientPassword`, `reveal` (RSA PKCS#1 v1.5 under the password key
   or plain, per `sdk.password_transport`), `PasswordPolicy` (8 to 128 characters).
 - `src/accounts/recovery.rs`: Password change and reset on `Accounts`.
-- `src/accounts/self_service.rs`: `delete_web` (the current password unless passwordless) and
-  `reactivate_web` (a pending delete cancelled on the right password) on `Accounts`.
+- `src/accounts/self_service.rs`: `rename` (marks the name chosen, sessions stay), `delete_web`
+  (the current password unless passwordless) and `reactivate_web` (a pending delete cancelled on
+  the right password) on `Accounts`.
 - `src/accounts/social.rs`: `social_account` (the linked account, or a new passwordless one
   named `<provider>-<10 of [a-z0-9]>`), `link_identity`, `identities` and `unlink_identity`.
 - `src/accounts/standing.rs`: `BanUntil`, `Standing` and `standing`, the ban and delete check;
@@ -38,7 +42,8 @@ and the registration page.
   auto-creates, a deleted account gets no session.
 - `src/accounts/web_session.rs`: Web sessions (`TokenKind::WebSession`): issue, verify, end one,
   end all.
-- `src/api/account.rs`: `GET /account`, `POST /account/delete` and `/account/reactivate`.
+- `src/api/account.rs`: `GET /account`, `PATCH /account/username`, `POST /account/delete` and
+  `/account/reactivate`.
 - `src/api/auth.rs`: `ApiKeys` (the `key_file` keys and the hashed `api_key` rows, compared in
   constant time; create, list, revoke), `read_key_file`, `ApiKeyCaller`, `WebSession`, the
   per-route `authenticate` layer (a wrong key counts as a failed login from the address).
@@ -48,7 +53,10 @@ and the registration page.
 - `src/api/email.rs`: The email verification and change token and redeem routes.
 - `src/api/error.rs`: `ErrorCode` (code, status, game retcode, message), `ApiError` and its
   JSON body, the `AccountError` mapping.
-- `src/api/limit.rs`: `Limit`, the per-address budgets of the public routes, and their layer.
+- `src/api/game_login.rs`: `POST /game-login/tickets`, a game login ticket for the forwarded
+  web session's account.
+- `src/api/limit.rs`: `Limit`, the per-address budgets of the public routes, and their layer;
+  `Limits::admit_rename`, the per-account rename budget.
 - `src/api/mod.rs`: `FrontendState`, `Caller`, the route table and `router` (`/api/v1`, CORS,
   JSON 404 and 405), the spec sync tests.
 - `src/api/password.rs`: Password change, reset token and reset routes.
@@ -101,7 +109,9 @@ and the registration page.
   token for a combo token.
 - `src/http/login/mod.rs`: Login module list: the combo granter, passport and shield logins.
 - `src/http/login/passport.rs`: `POST {P}/account/ma-passport/api/appLoginByPassword` (both fields
-  RSA) and `POST {P}/account/ma-passport/token/verifySToken` (`token` and `tokens` both sent).
+  RSA), `appLoginByThirdParty` (a game login ticket as `token`, the same answer; a refused ticket
+  is -1 with its own text) and `POST {P}/account/ma-passport/token/verifySToken` (`token` and
+  `tokens` both sent).
 - `src/http/login/shield.rs`: `POST {P}/mdk/shield/api/login` and `verify`, the older logins; the
   account carries both `id` and `uid`.
 - `src/http/luckycat.rs`: `POST {P}/mdk/luckycat/luckycat/createOrder` (a `freetopup<unix ms>` order
@@ -129,6 +139,9 @@ and the registration page.
   `/common/hk4eugc_global/`), `StubSet` with the
   `<static_dir>/<name>.json` overrides; the bodies are `static/stubs/<name>.json`;
   `client_registration` (open whenever `frontend_url` is set, for `disable_regist`).
+- `src/http/third_party.rs`: `GET {P}/single-page/third-party-oauth.html`, 302 to
+  `<frontend_url>/game-login` with the client's query (400 unless `callback` is
+  `http://127.0.0.1:<port>/callback/`), the not-offered page without `frontend_url`.
 - `src/lib.rs`: `SdkError`, `start` (store, broker listeners, the `pack_path` pack loaded once
   for the price tiers and both wish pages, sweep, one node `Presence` per `sdk.regions` entry, the
   registration router, `http::router`, `/api/v1` with `[sdk.frontend]` and the wish history and details pages; a failing task
@@ -149,6 +162,8 @@ and the registration page.
 - `static/pages/register.html`: The registration form in the site's dark theme over its hero scene,
   with `{{message}}` and `{{turnstile_site_key}}` placeholders; Turnstile's widget is its only
   script.
+- `static/pages/third_party_oauth.html`: The page saying the server offers no sign-in with other
+  accounts.
 - `tests/accounts.rs`: `Accounts` on in-memory SQLite, the sweep, and the `0002` and `0007`
   migrations applied to an older database file.
 - `tests/api/`: `/api/v1` through `api::router` on in-memory SQLite: `harness.rs`, the foundation

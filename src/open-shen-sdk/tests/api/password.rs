@@ -58,6 +58,7 @@ async fn passwordless(harness: &Harness, username: &str) -> AccountId {
         email: None,
         password_hash: String::new(),
         permissions: PermissionSet::empty(),
+        username_chosen: true,
     };
     harness
         .store

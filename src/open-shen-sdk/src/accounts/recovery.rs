@@ -10,13 +10,14 @@ use super::{
 };
 
 /// A new password signs out whoever held one of these and cancels what they queued.
-const ENDED_BY_A_NEW_PASSWORD: [TokenKind; 6] = [
+const ENDED_BY_A_NEW_PASSWORD: [TokenKind; 7] = [
     TokenKind::WebSession,
     TokenKind::Session,
     TokenKind::Combo,
     TokenKind::Authkey,
     TokenKind::PasswordReset,
     TokenKind::EmailChange,
+    TokenKind::GameLogin,
 ];
 
 impl Accounts {

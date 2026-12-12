@@ -116,11 +116,16 @@ The file fixes the rest:
 | `DISPATCH_REGIONS` | required | Every region's region list entry, as a TOML table (below) |
 | `GATE_ADDRESS` | required | sdk's `gate_address`: one region's `PUBLIC_IP:GATE_1_PORT` |
 | `PUBLIC_DOMAIN` | empty | A domain pointing here gets HTTPS on 443; empty serves HTTP on 80 |
+| `DISPATCH_DOMAIN` | empty | A second domain for dispatch, served by the same proxy; needs `PUBLIC_DOMAIN` |
+| `CLOUDFLARE_RANGES` | empty | Cloudflare's address ranges, separated by spaces, when Cloudflare proxies the domains |
+| `WEBSITE_IP` | empty | The outgoing address of an account website's server that calls the API for its players |
 | `OPEN_SHEN_SUBNET` | `172.30.0.0/16` | The `open-shen` network's subnet |
 | `RUST_LOG` | `info` | Log detail |
 
-Overrides add three more: `OPEN_SHEN_KEYS` ([Private keys](#private-keys)) and
-`TURNSTILE_SITE_KEY` and `TURNSTILE_SECRET_FILE` ([Opening registration](#opening-registration)).
+Overrides add more: `OPEN_SHEN_KEYS` ([Private keys](#private-keys)),
+`TURNSTILE_SITE_KEY` and `TURNSTILE_SECRET_FILE` ([Opening registration](#opening-registration)),
+and `FRONTEND_URL` and `FRONTEND_KEY_FILE`
+([Cloudflare and an account website](#cloudflare-and-an-account-website)).
 
 `DISPATCH_REGIONS` gives each region a `title` and the client versions it accepts:
 `'{ eu = { title = "Europe", accept_versions = ["7.2"] } }'`. `GATE_ADDRESS` is the gate the
@@ -360,6 +365,89 @@ Without a domain, the split layout's Caddy serves plain HTTP on port 80. To serv
 Caddy stores its certificates in the `caddy-data` volume and renews them automatically.
 
 The all-in-one has no proxy and no HTTPS.
+
+With `DISPATCH_DOMAIN` set as well, Caddy serves both domains, and `/server.json` names
+`https://<PUBLIC_DOMAIN>` as the sdk and `https://<DISPATCH_DOMAIN>` as dispatch. Point both
+domains at the host.
+
+## Cloudflare and an account website
+
+This layout serves the sdk and dispatch on their own domains behind Cloudflare, with a separate
+account website that registers players and signs them in. The public demo runs this way, with
+the sdk on `sdk.openshen.net`, dispatch on `dispatch.openshen.net` and the website on
+`openshen.net`.
+
+The sdk limits sign-in attempts per client address, so every hop in front of it must pass the
+player's address on. Two hops need it:
+
+- **Cloudflare.** Caddy believes `CF-Connecting-IP` only from the ranges in `CLOUDFLARE_RANGES`.
+  Copy them from <https://www.cloudflare.com/ips-v4> and <https://www.cloudflare.com/ips-v6>,
+  separated by spaces. Without them, every player shares the limit of a Cloudflare edge address.
+- **The website's server.** It calls the API for its players with exactly one
+  `X-Forwarded-For` value, the player's address, and never passes on a value the browser sent.
+  Caddy believes it only from `WEBSITE_IP`, and reads it from the right, so an entry in front of
+  the player's address is ignored. The website must reach Caddy directly, not through
+  Cloudflare: give the website's server a hosts entry that maps the sdk domain to the host's
+  public IP, so that HTTPS still validates.
+
+> [!WARNING]
+> Without that hosts entry, or with a wrong one, the website's calls go through Cloudflare, which
+> reports the website's server as the client. Every web sign-in then shares one address limit,
+> and a few failed sign-ins lock every player out of the website. Check it from the website's
+> server: `curl -s -o /dev/null -w '%{remote_ip}\n' https://<PUBLIC_DOMAIN>/server.json` must
+> print the host's public IP, and `curl -sI https://<PUBLIC_DOMAIN>/server.json` must show no
+> `cf-ray` header.
+
+Caddy hands the sdk only the resolved address, so the sdk keeps trusting just the
+`OPEN_SHEN_SUBNET` range with `trusted_proxy_count = 1`.
+
+1. Create the website's API key file, one `<name> <key>` pair per line, with a key of 32 to 256
+   bytes. Make it readable by uid 10001 only, as for the Turnstile secret:
+
+   ```sh
+   printf 'website %s\n' "$(openssl rand -hex 32)" | sudo tee /srv/open-shen/frontend.keys > /dev/null
+   sudo chown 10001 /srv/open-shen/frontend.keys
+   sudo chmod 600 /srv/open-shen/frontend.keys
+   ```
+
+   Give the same key to the website's server, which sends it as `X-Api-Key`.
+
+2. Write the Turnstile secret as in [Opening registration](#opening-registration), step 2. Add the
+   website's domain to the widget's hostnames.
+
+3. In `infra.env`, append `website-deploy.yml`, which opens registration and the `/api/v1`
+   account API, and set the domains and addresses:
+
+   ```dotenv
+   COMPOSE_FILE=resources/compose/infra-deploy.yml:resources/compose/website-deploy.yml
+   PUBLIC_DOMAIN=sdk.openshen.net
+   DISPATCH_DOMAIN=dispatch.openshen.net
+   FRONTEND_URL=https://openshen.net
+   FRONTEND_KEY_FILE=/srv/open-shen/frontend.keys
+   TURNSTILE_SITE_KEY=<site key>
+   TURNSTILE_SECRET_FILE=/srv/open-shen/turnstile-secret
+   CLOUDFLARE_RANGES=173.245.48.0/20 103.21.244.0/22 <...the rest of the list>
+   WEBSITE_IP=<the website server's outgoing address>
+   ```
+
+   `FRONTEND_URL` is the website's origin, without a path or a quote character, because it also
+   fills `cors_origins`. A trailing `/` is dropped.
+
+4. In Cloudflare, proxy both sdk and dispatch domains and set the SSL mode to Full (strict).
+
+5. Apply it: `docker compose --env-file resources/compose/infra.env up -d`.
+
+6. Change each player's `config.toml` to `address = "sdk.openshen.net"`, `port = 443` and
+   `https = true`.
+
+The client's "Register now" button then opens `<FRONTEND_URL>/register`, and its Google, X and
+Facebook buttons open `<FRONTEND_URL>/game-login` in the player's browser.
+[CONFIGURATION.md](CONFIGURATION.md#game-sign-in-through-the-website) describes what the
+website must do there, including the `callback` check the website must make itself.
+
+> [!WARNING]
+> Cloudflare publishes changes to its ranges rarely, but it does change them. A range missing
+> from `CLOUDFLARE_RANGES` collapses the players it carries into one address.
 
 ## Adding a region
 
