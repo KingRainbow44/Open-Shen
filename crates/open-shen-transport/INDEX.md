@@ -114,7 +114,7 @@ the `Broker` handle and its NATS, hub and in-process backends, the key-value sto
   crossed in from), `Responder` (`wants_reply` tells a request from a publish), `Incoming`,
   `FailStatus`; undecodable messages skipped or answered `BAD_REQUEST`.
 - `src/broker/mod.rs`: `Broker` (connect, `in_process`, publish, request, subscribe, serve,
-  `serve_ping`, close, `reconnects`, a count that never moves in-process), the `Backend` enum, `RawSubscription` (a NATS subscriber or a channel);
+  `serve_ping`, close, `reconnects`, a count that never moves in-process, `is_in_process`), the `Backend` enum, `RawSubscription` (a NATS subscriber or a channel);
   broker-level behaviour tests on the in-process backend.
 - `src/broker/nats.rs`: `NatsBackend` behind the `nats` feature (on by default): `async-nats`
   connect, event log, publish and request error mapping, the `Nats-Request-Info` account of a
@@ -151,11 +151,12 @@ the `Broker` handle and its NATS, hub and in-process backends, the key-value sto
   renews the lease, then bumps its fence key (named after the bucket's incarnation); `Tenure`,
   what every `StateKv` write checks; `LeaseTerm` (incarnation and fence revision, `LOCAL` for the all-in-one)
   and `Fence`, which drops an answer from an older term.
-- `src/kv/leases.rs`: `Leases` (`local`, `shared`, `run`) and `LeaseEvent`: claims its share of a
+- `src/kv/leases.rs`: `Leases` (`local`, `shared`, `pin`, `run`) and `LeaseEvent`: claims its share of a
   `PartitionMap` (after a grown member count held for one ttl, at once after a drop, 16 claims
   at a time), renews all leases at once every ttl / 3, gives each up on its own timer at ttl / 2
   after its last renew, serves three ticks after winning, drops and reclaims any partition whose
-  fence moved or belongs to an older bucket incarnation, releases on stop.
+  fence moved or belongs to an older bucket incarnation, releases on stop; a pinned one claims
+  only its pin, outside the member count.
 - `src/kv/memory.rs`: `MemoryKv`, the in-process bucket with revisions, delete markers and
   expiry.
 - `src/kv/mod.rs`: `Kv`, a plain bucket (`open`, `open_leases`, `get`, `create`, `update`,
