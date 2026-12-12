@@ -978,6 +978,21 @@ async fn an_account_without_an_email_is_refused_while_verification_is_on() {
 }
 
 #[tokio::test]
+async fn a_combo_issued_before_the_email_lost_its_verification_is_refused_at_verify_token() {
+    let (accounts, store) = setup(VERIFYING).await;
+    let id = create_with_email(&accounts, &store, Some(NOW)).await;
+    let session = session(&accounts, "lumine").await;
+    let combo = accounts.issue_combo(id, &session, NOW).await.unwrap();
+    store
+        .set_account_email(id, Some("lumine@example.com"), None, NOW)
+        .await
+        .unwrap();
+
+    let verified = accounts.verify_combo(id, combo.secret.expose(), NOW).await;
+    assert!(matches!(verified, Err(AccountError::EmailUnverified)));
+}
+
+#[tokio::test]
 async fn a_verified_email_logs_in_while_verification_is_on() {
     let (accounts, store) = setup(VERIFYING).await;
     let id = create_with_email(&accounts, &store, Some(NOW)).await;

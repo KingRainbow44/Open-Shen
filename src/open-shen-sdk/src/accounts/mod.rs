@@ -356,6 +356,7 @@ impl Accounts {
 
         let row = self.get(AccountKey::Id(account)).await?;
         check_active(&row, now)?;
+        self.check_email_verified(&row)?;
 
         Ok(row)
     }

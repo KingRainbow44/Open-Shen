@@ -518,8 +518,9 @@ Rules for every package:
   registration snippet), `docs/wiki/CONFIGURATION.md` (a `[sdk.frontend]` section).
 - **Game refusal:** with `require_email_verification` on, an account without a verified email
   (no email, or no `email_verified_at`) is refused with `AccountError::EmailUnverified` in
-  `login_password` (after the password and delete checks, so a wrong guess learns nothing) and
-  in `issue_combo` (so a session token from before the switch can't reach the gate). `load_config` refuses `auto_create` with the switch on. `envelope.rs`: shield and granter answer
+  `login_password` (after the password and delete checks, so a wrong guess learns nothing), in
+  `issue_combo` and in `verify_combo` (so a session or combo from before the switch can't reach
+  the gate). `load_config` refuses `auto_create` with the switch on. `envelope.rs`: shield and granter answer
   `ApiRetcode::LoginFailed` (-111), ma-passport `PassportRetcode::InvalidRequest` (-1), both with
   the text "Verify your email address before you log in." through `refusal_text`, the path the
   throttle message already takes in the client.
