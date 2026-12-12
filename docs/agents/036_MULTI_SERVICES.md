@@ -201,13 +201,14 @@ pub async fn run(config: MultiConfig, broker: Broker, shutdown: CancellationToke
    only where partition 0 is served; a process that lists one without serving partition 0 logs
    a `warn!` and skips it (agent). The `alive` subjects are served before `Presence` starts, so
    node lists the process only once a second multi's guard would see it.
-   Since 095 phase 9 each service runs a lease runner (`src/lease.rs`): `Leases::local` on the
-   in-process and hub brokers, every partition won before `Presence` starts; on NATS,
-   `Leases::shared` over `<region>_multi_leases` and `<region>_multi_state`, a partition served
-   from `Won` and dropped (subjects aborted, caches forgotten) on `Lost`. Region-wide services
-   lease one partition each and start fresh on every win. `serve` becomes a pin. Every blob write
-   passes `Owned::check` (the partition held here, then a fenced `StateKv::put` of
-   `write.<service>.<partition>` under its tenure) before it reaches dbgate.
+   Since 095 phase 9 (`src/lease.rs`): on the in-process and hub brokers every partition (or the
+   `serve` pin) is won before `Presence` starts; on NATS one `Leases::shared` runner per process
+   holds every service's leases over `<region>_multi_leases` and `<region>_multi_state`, a
+   partition served from `Won` and dropped (subjects aborted, caches forgotten) on `Lost`, and a
+   non-empty `serve` is `MultiError::PinnedOnLeases`. Region-wide services lease one partition
+   each and start fresh on every win. A blob write passes `Owned::check` (the partition held
+   here), and dbgate stores it only one version past the stored record, so a stalled former
+   owner's save is `Stale`; deletes carry the version they expect.
 6. Wait for `shutdown` or the first task error; cancel the rest; `Presence::stop`. A service
    task that ends on its own (its subscription closed) is `MultiError::ServiceStopped`, so node
    never lists a process a second multi's guard can no longer see (agent).
@@ -344,8 +345,9 @@ impl Store {
     pub async fn load_multi_blobs(&self, kind: u16, owner: u32, keys: &[u32])
         -> Result<Vec<MultiBlobRecord>, DataError>;
     pub async fn save_multi_blob(&self, record: &MultiBlobRecord, now: UnixMillis)
-        -> Result<SaveOutcome, DataError>;        // same data_version <= rule as save_player
-    pub async fn delete_multi_blob(&self, key: MultiBlobKey) -> Result<bool, DataError>;
+        -> Result<SaveOutcome, DataError>;        // only stored + 1; an identical resend is Written
+    pub async fn delete_multi_blob(&self, key: MultiBlobKey, version: DataVersion)
+        -> Result<bool, DataError>;               // only at the stored version
 }
 ```
 
@@ -380,7 +382,7 @@ message SaveMultiBlobReq { MultiBlob blob = 1; }
 message SaveMultiBlobRsp {
   int32 retcode = 1; SaveResult result = 2; uint32 stored_data_version = 3;
 }
-message DeleteMultiBlobReq { uint32 kind = 1; uint32 owner = 2; uint32 key = 3; }
+message DeleteMultiBlobReq { uint32 kind = 1; uint32 owner = 2; uint32 key = 3; uint32 data_version = 4; }
 message DeleteMultiBlobRsp { int32 retcode = 1; bool deleted = 2; }
 ```
 
@@ -408,7 +410,8 @@ impl BlobStore {
     /// Writes `version + 1` and bumps `versioned.version` on success.
     pub async fn save<M: Message>(&self, kind: BlobKind, owner: u32, key: u32,
         versioned: &mut Versioned<M>) -> Result<(), StoreError>;
-    pub async fn delete(&self, kind: BlobKind, owner: u32, key: u32) -> Result<(), StoreError>;
+    pub async fn delete(&self, kind: BlobKind, owner: u32, key: u32, version: DataVersion)
+        -> Result<(), StoreError>;
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -431,7 +434,8 @@ pub enum StoreError {
 ```
 
 `Stale` means a second writer exists, which the per-partition single-instance rule forbids: log
-`error!`, evict the slot, answer `FailStatus::Internal`.
+`error!`, evict the slot, answer `FailStatus::Internal`. Since 095 phase 9 it is also how a
+stalled former owner is refused, and what a save after a lost reply meets when the lost one landed.
 
 ### Slots: the in-memory cache
 
@@ -1668,7 +1672,7 @@ and the offline op subjects (time paused):
 - `chat_to_an_offline_friend_is_stored_and_not_pushed`
 
 Data crate: `multi_blobs_load_all_keys_of_one_owner_in_key_order`,
-`a_multi_blob_save_with_a_lower_version_is_stale`.
+`a_multi_blob_save_writes_only_one_past_the_stored_version`.
 
 In-game checks live in `docs/CATALOGUE.md` (13.7 Region services in multi) under the feature
 each proves: MP-45 (mail to an online player), MP-50 (a claim across a game kill), MP-47 (global

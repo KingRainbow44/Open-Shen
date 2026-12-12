@@ -1132,20 +1132,29 @@ follow these answers.
   partition whose tenure is from an older incarnation or whose fence revision isn't ours.
   Opening a partition state bucket on a NATS server older than 2.12 fails with
   `KvConfigError::ServerTooOld`, read from the server's version on connect.
-- [12-12-2026] (18:05:00) Phase 9 built on `feat/multi-leases` (PLT-365). Each service of a multi
-  runs its own lease runner, so instances may run different service sets; the region-wide services
-  lease one partition each (phase 10 reshapes them) and start fresh on every win. Where it differs
-  from 3.0, 3.2 and the phase:
-  - multi's records stay in dbgate, not in KV. Every blob write first passes a fenced
-    `StateKv::put` of `write.<service>.<partition>` under the partition's tenure, so a stale owner
-    is refused before dbgate; a write already sent to dbgate when the fence moves can still land,
-    inside the 1.5 ttl between a lost lease and the next owner's first request;
-  - the in-process and hub brokers stay static: `Leases::local`, the `alive` guard kept, no state
-    bucket (the hub has no KV yet). `Broker::is_in_process` picks it;
-  - `serve` pins through `Leases::pin`: a pinned instance claims only its pin and joins no member
-    count, so pinning is all or nothing per region;
+- [12-12-2026] (18:05:00) Phase 9 built on `feat/multi-leases` (PLT-365). One lease runner per
+  multi holds every service's leases, counting each service only among the instances that run it,
+  so instances may run different service sets; the region-wide services lease one partition each
+  (phase 10 reshapes them) and start fresh on every win. Where it differs from 3.0, 3.2 and the
+  phase:
+  - multi's records stay in dbgate, not in KV, and leases only decide who serves. dbgate stores a
+    blob save only one version past the stored one (an identical resend counts as written) and
+    deletes only at the stored version, so a stalled former owner's write is `Stale` whenever it
+    lands; no write is fenced through the state bucket;
+  - the in-process and hub brokers stay static: no lease runner, every partition won at once, the
+    `alive` guard kept, no state bucket (the hub has no KV yet). `Broker::is_in_process` picks it;
+  - `serve` pins only the static brokers; on NATS a multi that sets it refuses to start;
   - a lost partition's subjects are aborted and its caches (mail and social slots, the mail retry
     set, gcg seats and offline sinks) dropped, again before a win;
-  - on shutdown the subjects stop first, then the leases are released;
+  - on shutdown the subjects stop first, then the runner's own token releases the leases;
   - `partitions = 64` and `jetstream_domain` (`hub`, or the region on a leaf) are set in the region
     compose files. Measured on nats:2.15 with the 6 s ttl: failover after a killed multi 14.0 s.
+- [12-12-2026] (18:35:00) Phase 9 review fixes. Saves are expected-version writes on every backend
+  (above), so the per-save fenced `StateKv::put` (an atomic batch through one stream leader per
+  save) is gone. A gcg snapshot write whose reply was lost goes out again unchanged before the
+  next one. The runner went from one per service to one per instance: lease renewals stay at one
+  write per lease per ttl / 3, the member key, member scan, fence scan and incarnation read are
+  one each per instance. For the region stack (260 leases, 6 s ttl) with two multis: 138 to 131
+  writes/s, 16 to 2 scans/s, 8 to 1 reads/s. Renewals stay O(leases): an O(1) renewal per
+  instance needs claims that hold while a liveness key does, which this phase doesn't build.
+  Failover on nats:2.15 after the change: 13.9 s.

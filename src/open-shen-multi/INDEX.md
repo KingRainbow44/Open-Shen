@@ -85,9 +85,10 @@ picked by config, the player-keyed ones partitioned by uid over several processe
   indices are client slots, turned into engine positions before `apply`.
 - `src/gcg/service.rs`: `Shard`: rooms of one actor, duel id allocation (`DuelIds`, congruent to
   the partition), the process-wide seated uids, pushes on `R.game.{id}.push.gcg`, coalesced
-  snapshot writes with a retry backoff, restore, settle appends (request id from the duel) with
+  snapshot writes with a retry backoff (a failed one resent unchanged first), restore, settle appends (request id from the duel) with
   their `OfflineOpNotify` once the settles are stored in the snapshot (or its writes stopped or
-  kept failing), the unqueued ones kept there, its delete once all are queued, linger and drop;
+  kept failing), the unqueued ones kept there, its delete at the stored version once all are
+  queued, linger and drop;
   a lone pick player's create answered with `GcgPickStart` and no room, a pick team of two
   drafting under the duel id it takes over at the finish with both seats claimed in `seated`
   (runtime only; a give up, both seats offline or a refused duel frees it, the last with a force
@@ -119,16 +120,18 @@ picked by config, the player-keyed ones partitioned by uid over several processe
   at the round (`challenge_progress`), any other at 0; a discover refresh, its count and a
   character order as the 7.2 `GCGMessage` cases the base schema names.
 - `src/lease.rs`: `Mode` (static on the in-process and hub brokers, else shared leases over
-  `<region>_multi_leases` and `<region>_multi_state`), `Owned` (each held partition's tenure and
-  `check`, the fenced write every blob write passes), `PartitionHooks` and `Follower` (serves a
-  partition from `Won`, aborts and forgets it on `Lost`); tests of the split, the failover
-  budget and a stale owner's fenced writes, in-process and on JetStream.
+  `<region>_multi_leases` and `<region>_multi_state`) and `Mode::follow` (wins every static
+  partition, or starts the one `Runner` holding every service's leases), `Owned` (the held
+  partitions, `check` before every blob write), `PartitionHooks` and `Follower` (serves a
+  partition from `Won`, aborts and forgets it on `Lost`); tests of the split and the failover
+  budget.
 - `src/lib.rs`: `run` (the lease `Mode`, no services refused, the count check, the `alive` guard
   on static partitions, the pack's item, dungeon, gacha and activity areas read into `Limits` on
   a blocking thread, each service's partition hooks and lease follower: the mail, social and
   offline services and the duel rooms per partition, the calendar, the blueprint index, the
   co-op directory and the match pools on partition 0, node presence with the `services` and
-  `partitions` endpoints, the leases released after the subjects on shutdown) and `MultiError`; the region's admin clock (`follow_clock`), which mail, social, the blueprint
+  `partitions` endpoints, the leases released by their own token after the subjects stop, a
+  `serve` pin refused on leases) and `MultiError`; the region's admin clock (`follow_clock`), which mail, social, the blueprint
   index, the match confirm deadlines and the duel rooms read wall time through.
 - `src/limits.rs`: `Limits`, the pack's banner row ids and calendar entries, the mail cap (`CONST_VALUE_MAIL_MAX_NUM` slot 0) and the friend,
   ask and blacklist caps (`CONST_VALUE_SOCIAL_CONFIG` slots 0 to 2) from the pack, each social
@@ -230,8 +233,9 @@ picked by config, the player-keyed ones partitioned by uid over several processe
   and its offline players (`Offline`: uid and the login epoch it ended) sent to the `OfflineSinks`
   of the directory, the pools and the duel rooms served right now.
 - `src/store/blobs.rs`: `BlobStore`, the typed client for dbgate's `R.dbgate.multi.*` (load, load
-  all, save at `version + 1`, delete, the 1 MiB cap, each write refused as `Fence` unless its
-  partition's lease is held); `BlobKind`, `Versioned`, `StoreError`.
+  all, save at `version + 1`, delete at the version it expects, the 1 MiB cap, each write refused
+  as `Fence` unless its partition is held here; dbgate refuses a stalled former owner's write as
+  `Stale`); `BlobKind`, `Versioned`, `StoreError`.
 - `src/store/mod.rs`: Storage module list: the dbgate blob client and the per-key cache over it.
 - `src/store/slots.rs`: `Slots`, `Slot` and `SlotGuard`: per-key cache with one async lock per key,
   load on miss, `lock_pair` in key order, the idle sweep, `evict` for a partition that moved.
