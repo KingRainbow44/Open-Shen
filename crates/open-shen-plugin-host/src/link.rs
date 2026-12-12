@@ -232,7 +232,7 @@ fn raise_server_changed(plugins: &Plugins, change: &ServerChange) {
             continue;
         }
 
-        let event = Event::NodeServerChanged(change.clone());
+        let event = Event::NodeServerChanged(*change);
         let queued = plugin.run_on_service(move |instance| {
             // A fault is logged and counted by the instance.
             let _ = instance.on_event(&event);

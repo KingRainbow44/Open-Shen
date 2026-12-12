@@ -378,7 +378,9 @@ mod tests {
     const KV_GRANTS: &str = "storage.kv,storage.local";
     const WORLD: u64 = 7;
 
-    type Rows = Arc<Mutex<HashMap<(String, String), (Vec<u8>, u64)>>>;
+    type RowKey = (String, String);
+    type RowValue = (Vec<u8>, u64);
+    type Rows = Arc<Mutex<HashMap<RowKey, RowValue>>>;
 
     /// A dbgate stand-in serving `plugin.kv` from a map and fanning out its writes.
     async fn serve_rows(bus: &InProcessBus, rows: &[(&str, &str, &[u8])]) -> Rows {
@@ -416,7 +418,7 @@ mod tests {
     fn answer_call(rows: &Rows, call: PluginKvReq) -> (PluginKvRsp, Option<PluginKvChanged>) {
         let mut rows = rows.lock().unwrap();
         let reply = |result| PluginKvRsp { result, ..PluginKvRsp::default() };
-        let entries = |listed: Vec<(&(String, String), &(Vec<u8>, u64))>| PluginKvRsp {
+        let entries = |listed: Vec<(&RowKey, &RowValue)>| PluginKvRsp {
             entries: listed
                 .into_iter()
                 .map(|((_, key), (value, version))| PluginKvEntry {
