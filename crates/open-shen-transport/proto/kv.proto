@@ -4,5 +4,11 @@ package open_shen.transport;
 // A lease key's value. Its term is the revision of the create, so it isn't stored.
 message LeaseBin { string owner = 1; }
 
-// An sdk login limit key's failures inside the window, oldest first, at most the limit.
-message LoginFailuresBin { repeated uint64 at_ms = 1; }
+// One attempt an sdk counted against a limit key; the id is unique across sdks.
+message LimitAttempt {
+  uint64 at_ms = 1;
+  uint64 id = 2;
+}
+
+// An sdk limit key's attempts inside its window, at most the limit.
+message LimitAttemptsBin { repeated LimitAttempt attempts = 1; }

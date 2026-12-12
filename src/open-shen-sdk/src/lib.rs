@@ -29,6 +29,7 @@ use tracing::{error, info, warn};
 use crate::accounts::{Accounts, LIMITS_BUCKET, LOGIN_WINDOW, run_sweep};
 use crate::api::FrontendState;
 use crate::api::auth::ApiKeys;
+use crate::api::limit::{BUDGETS_BUCKET, BUDGETS_TTL};
 use crate::audit::Audit;
 use crate::broker::{ListenerEnded, Sdk};
 use crate::config::{PasswordTransport, load_password_key};
@@ -86,7 +87,7 @@ pub async fn start(
         .and_then(|frontend| frontend.key_file.as_deref());
     let accounts = Accounts::new(store.clone(), &config, key.clone());
     let services = Sdk {
-        accounts: share_login_limits(accounts, &broker).await,
+        accounts: share_limits(accounts, &broker, config.limits_max_bytes).await,
         settings: Settings::new(store.clone()),
         audit: Audit::new(store.clone(), config.audit_keep_days),
         keys: ApiKeys::load(store.clone(), key_file).map_err(SdkError::ApiKeys)?,
@@ -151,12 +152,17 @@ pub async fn start(
     Ok(HttpService { listen: config.http.listen, router, background })
 }
 
-/// Without the KV, each sdk counts failed logins alone, as before it had one.
-async fn share_login_limits(accounts: Accounts, broker: &Broker) -> Accounts {
-    match Kv::open(broker, LIMITS_BUCKET, Some(LOGIN_WINDOW)).await {
-        Ok(limits) => accounts.with_shared_limits(limits),
+/// Without the KV, each sdk counts failed logins and web budgets alone, as before it had one.
+async fn share_limits(mut accounts: Accounts, broker: &Broker, max_bytes: u64) -> Accounts {
+    match Kv::open_capped(broker, LIMITS_BUCKET, Some(LOGIN_WINDOW), max_bytes).await {
+        Ok(limits) => accounts = accounts.with_shared_limits(limits),
+        Err(error) => warn!("failed logins are counted by this sdk alone: {error}"),
+    }
+
+    match Kv::open_capped(broker, BUDGETS_BUCKET, Some(BUDGETS_TTL), max_bytes).await {
+        Ok(budgets) => accounts.with_shared_budgets(budgets),
         Err(error) => {
-            warn!("failed logins are counted by this sdk alone: {error}");
+            warn!("web budgets are counted by this sdk alone: {error}");
             accounts
         }
     }

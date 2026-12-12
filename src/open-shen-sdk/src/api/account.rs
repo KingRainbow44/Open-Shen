@@ -13,7 +13,7 @@ use crate::api::FrontendState;
 use crate::api::auth::WebSession;
 use crate::api::body::Body;
 use crate::api::error::{ApiError, ErrorCode};
-use crate::api::limit::RENAME_ACCOUNT_WINDOW;
+use crate::api::limit::admit_rename;
 use crate::api::view::{AccountView, SignedIn};
 use crate::http::bounded;
 use crate::http::envelope::Refused;
@@ -49,8 +49,8 @@ pub(crate) async fn rename(
 ) -> Result<Json<AccountView>, ApiError> {
     let username = Username::parse(&request.username).map_err(AccountError::from)?;
     let account = session.account.id;
-    if !state.limits.admit_rename(account) {
-        return Err(ApiError::rate_limited(RENAME_ACCOUNT_WINDOW.as_secs()));
+    if let Err(retry_after_secs) = admit_rename(&state.accounts, account).await {
+        return Err(ApiError::rate_limited(retry_after_secs));
     }
 
     let now = UnixMillis::now();

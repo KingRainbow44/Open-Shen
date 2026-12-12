@@ -36,24 +36,26 @@ impl Accounts {
 
         let current = current.ok_or(AccountError::CurrentPasswordWrong)?;
         let key = LimitKey::Account(account.id);
+        let target = format!("to account {}", account.id);
         let reserved = self
             .limiter
             .reserve(key, now)
-            .await
-            .map_err(|retry_after_secs| {
-                throttled(format_args!("to account {}", account.id), retry_after_secs)
-            })?;
+            .map_err(|retry_after_secs| throttled(&target, retry_after_secs))?;
 
         let current = Zeroizing::new(current.to_owned());
         if !verify(current, account.password_hash.clone()).await? {
-            reserved.keep().await;
+            reserved
+                .keep()
+                .await
+                .map_err(|retry_after_secs| throttled(&target, retry_after_secs))?;
             debug!("wrong current password for account {}", account.id);
             return Err(AccountError::CurrentPasswordWrong);
         }
 
-        reserved.clear().await;
-
-        Ok(())
+        reserved
+            .clear()
+            .await
+            .map_err(|retry_after_secs| throttled(&target, retry_after_secs))
     }
 
     /// Ends every web and game sign-in, then signs this one in again.
@@ -140,7 +142,7 @@ impl Accounts {
                 .await?;
         }
 
-        self.limiter.clear(LimitKey::Account(account.id)).await;
+        self.limiter.clear(LimitKey::Account(account.id));
         info!("account {} reset its password", account.id);
 
         Ok(account.id)

@@ -680,6 +680,11 @@ message KickPlayerRsp
   field 2 outcome KickOutcome implicit
 message LeaseBin
   field 1 owner string implicit
+message LimitAttempt
+  field 1 at_ms uint64 implicit
+  field 2 id uint64 implicit
+message LimitAttemptsBin
+  field 1 attempts LimitAttempt repeated
 message ListApiKeysReq
 message ListApiKeysRsp
   field 1 retcode int32 implicit
@@ -806,8 +811,6 @@ message LoginCommitRsp
   field 1 retcode int32 implicit
   field 2 outcome CommitOutcome implicit
   field 3 current_epoch fixed64 implicit
-message LoginFailuresBin
-  field 1 at_ms uint64 repeated
 message LookupBlueprintReq
   field 1 uid uint32 implicit
   field 2 share_code string implicit

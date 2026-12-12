@@ -4,7 +4,7 @@ use std::num::NonZeroU32;
 use std::process::Command;
 use std::time::Duration;
 
-use open_shen_sdk::accounts::{LOGIN_WINDOW, LimitKey, LoginLimiter};
+use open_shen_sdk::accounts::{LOGIN_WINDOW, LimitKey, LoginLimiter, SHARED_TIMEOUT};
 use open_shen_transport::kv::Kv;
 use open_shen_transport::{Broker, BrokerConfig, Identity, Scope, ServerId, ServiceKind};
 use open_shen_types::{AccountId, UnixMillis};
@@ -56,8 +56,8 @@ fn nats_keys(url: &str) -> String {
     login.unwrap_or_else(|| format!("urls = [\"{url}\"]\n"))
 }
 
-/// sdk `server` on its own NATS connection, counting in the test's bucket.
-async fn sdk(server: u32, rule: &str, per_account: u32) -> LoginLimiter {
+/// sdk `server`'s handle on the test's bucket `rule`, over its own NATS connection.
+async fn bucket(server: u32, rule: &str, max_bytes: u64) -> Kv {
     let server = ServerId::new(server).unwrap();
     let identity = Identity::new(Scope::Global, ServiceKind::Sdk, server).unwrap();
     let keys = nats_keys(&env(JETSTREAM_URL));
@@ -68,12 +68,21 @@ async fn sdk(server: u32, rule: &str, per_account: u32) -> LoginLimiter {
     let config: BrokerConfig = toml::from_str(&text).unwrap();
     let broker = Broker::connect(&config, identity).await.unwrap();
     let bucket = format!("limits_{}_{rule}", std::process::id());
-    let kv = Kv::open(&broker, &bucket, Some(LOGIN_WINDOW))
+
+    Kv::open_capped(&broker, &bucket, Some(LOGIN_WINDOW), max_bytes)
         .await
-        .unwrap();
+        .unwrap()
+}
+
+async fn sdk(server: u32, rule: &str, per_account: u32) -> LoginLimiter {
     let limit = |n| NonZeroU32::new(n).unwrap();
+    let kv = bucket(server, rule, 1 << 20).await;
 
     LoginLimiter::new(limit(per_account), limit(20)).sharing(kv)
+}
+
+async fn fail(limiter: &LoginLimiter, now: UnixMillis) -> Result<(), u64> {
+    limiter.reserve(ACCOUNT, now)?.keep().await
 }
 
 #[tokio::test]
@@ -82,34 +91,84 @@ async fn two_sdks_on_jetstream_enforce_one_combined_limit() {
     let first = sdk(1, "combined", 3).await;
     let second = sdk(2, "combined", 3).await;
     let now = UnixMillis::now();
-    first.fail(ACCOUNT, now).await;
-    let reserved = second.reserve(ACCOUNT, now).await.unwrap();
-    reserved.keep().await;
-    first.fail(ACCOUNT, now).await;
+    fail(&first, now).await.unwrap();
+    fail(&second, now).await.unwrap();
+    fail(&first, now).await.unwrap();
 
-    assert!(second.check(ACCOUNT, now).await.is_err());
-    assert!(first.reserve(ACCOUNT, now).await.is_err());
+    assert!(fail(&second, now).await.is_err());
+    assert!(fail(&first, now).await.is_err());
+}
+
+#[tokio::test]
+#[ignore = "needs OPEN_SHEN_TEST_JETSTREAM_URL; run with --ignored"]
+async fn parallel_guesses_on_two_sdks_share_one_jetstream_budget() {
+    let first = sdk(1, "parallel", 3).await;
+    let second = sdk(2, "parallel", 3).await;
+    let now = UnixMillis::now();
+
+    let mut reserved = Vec::new();
+    for _ in 0..3 {
+        reserved.extend(first.reserve(ACCOUNT, now));
+        reserved.extend(second.reserve(ACCOUNT, now));
+    }
+    let kept: Vec<_> = reserved
+        .into_iter()
+        .map(|reserved| tokio::spawn(reserved.keep()))
+        .collect();
+    let mut admitted = 0;
+    for kept in kept {
+        admitted += usize::from(kept.await.unwrap().is_ok());
+    }
+
+    assert_eq!(admitted, 3);
+}
+
+#[tokio::test]
+#[ignore = "needs OPEN_SHEN_TEST_JETSTREAM_URL; run with --ignored"]
+async fn a_full_bucket_leaves_each_sdk_its_own_count() {
+    let kv = bucket(1, "full", 4096).await;
+    let filled = async {
+        for key in 0.. {
+            let value = vec![0; 256].into();
+            if kv.create(&format!("filler.{key}"), value).await.is_err() {
+                return key;
+            }
+        }
+        unreachable!()
+    };
+    assert!(filled.await < 64);
+
+    let limit = |n| NonZeroU32::new(n).unwrap();
+    let limiter = LoginLimiter::new(limit(2), limit(20)).sharing(kv);
+    let now = UnixMillis::now();
+    fail(&limiter, now).await.unwrap();
+    fail(&limiter, now).await.unwrap();
+
+    assert!(fail(&limiter, now).await.is_err());
 }
 
 #[tokio::test]
 #[ignore = "needs OPEN_SHEN_TEST_JETSTREAM_URL and _CONTAINER; run with --ignored"]
-async fn a_paused_jetstream_leaves_each_sdk_its_own_count_without_stalling_logins() {
+async fn a_paused_jetstream_costs_one_timeout_and_leaves_each_sdk_its_own_count() {
     let first = sdk(1, "paused", 2).await;
     let second = sdk(2, "paused", 2).await;
     let now = UnixMillis::now();
+    fail(&second, now).await.unwrap();
     let paused = Paused::new();
 
     let started = Instant::now();
-    for _ in 0..2 {
-        let reserved = first.reserve(ACCOUNT, now).await.unwrap();
-        reserved.keep().await;
-    }
-    let refused = first.reserve(ACCOUNT, now).await;
-    let admitted = second.reserve(ACCOUNT, now).await;
+    fail(&first, now).await.unwrap();
+    let stalled = started.elapsed();
+    let started = Instant::now();
+    fail(&first, now).await.unwrap();
+    let refused = fail(&first, now).await;
+    let after = started.elapsed();
+    eprintln!("first login {stalled:?}, the next two {after:?}");
 
     assert!(refused.is_err());
-    assert!(admitted.is_ok());
-    assert!(started.elapsed() < Duration::from_secs(10));
-    drop(admitted);
+    assert!(stalled >= SHARED_TIMEOUT && stalled < SHARED_TIMEOUT * 2);
+    assert!(after < Duration::from_millis(50));
+    assert!(fail(&second, now).await.is_ok());
+    assert!(fail(&second, now).await.is_err());
     drop(paused);
 }

@@ -31,8 +31,8 @@ the `Broker` handle and its NATS, hub and in-process backends, the key-value sto
   `HomeOwnerFactsReq/Rsp`.
 - `proto/gate.proto`: The gate's protocol operations: `ProtoRemapReq`, `ProtoClearRemapsReq`,
   `ProtoLoadSchemaReq` and their replies, `FieldRemapEntry`.
-- `proto/kv.proto`: `LeaseBin`, a lease key's value (its owner); `LoginFailuresBin`, an sdk
-  login limit key's failure times.
+- `proto/kv.proto`: `LeaseBin`, a lease key's value (its owner); `LimitAttemptsBin` and
+  `LimitAttempt`, an sdk limit key's attempts (time and id).
 - `proto/multi.proto`: What game and admin send multi: `ServiceAliveReq`, the mailbox calls
   (`GetMailsReq`, `UpdateMailsReq`, `ClaimMailsReq`, `SendMailReq`, global mail) and its pushes
   (`NewMailNotify`, `GlobalMailNotify`), `AddOfflineOpReq`, the calendar set, remove and get

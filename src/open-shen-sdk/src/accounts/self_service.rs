@@ -55,7 +55,7 @@ impl Accounts {
         client: IpAddr,
         now: UnixMillis,
     ) -> Result<AccountRow, AccountError> {
-        let address = self.reserve_address(client, now).await?;
+        let address = self.reserve_address(client, now)?;
         let password = Zeroizing::new(password.to_owned());
         let Some(checked) = self.find(identifier).await? else {
             return Err(self

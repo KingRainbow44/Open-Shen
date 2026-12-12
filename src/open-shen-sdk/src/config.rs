@@ -48,6 +48,9 @@ pub struct SdkConfig {
     pub login_failures_per_account: u32,
     #[serde(default = "defaults::login_failures_per_address")]
     pub login_failures_per_address: u32,
+    /// Each shared limits bucket's cap in JetStream; past it, writes fail and sdks count alone.
+    #[serde(default = "defaults::limits_max_bytes")]
+    pub limits_max_bytes: u64,
     /// 0 keeps audit rows forever.
     #[serde(default = "defaults::audit_keep_days")]
     pub audit_keep_days: u32,
@@ -289,6 +292,7 @@ fn check_nonzero(config: &SdkConfig) -> Result<(), (&'static str, String)> {
             "max_requests_in_flight",
             config.max_requests_in_flight.into(),
         ),
+        ("limits_max_bytes", config.limits_max_bytes),
     ];
     if let Some((key, _)) = nonzero.into_iter().find(|&(_, value)| value == 0) {
         return Err((key, "must be above 0".into()));
@@ -349,6 +353,10 @@ mod defaults {
 
     pub(super) fn login_failures_per_address() -> u32 {
         20
+    }
+
+    pub(super) fn limits_max_bytes() -> u64 {
+        64 * 1024 * 1024
     }
 
     pub(super) fn audit_keep_days() -> u32 {
