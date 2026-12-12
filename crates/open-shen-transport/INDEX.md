@@ -57,7 +57,9 @@ the `Broker` handle and its NATS, hub and in-process backends.
 - `proto/schema.lock`: Field numbers of every message in `proto/`, checked by
   `schema_matches_the_lock_file` in `src/lib.rs`.
 - `proto/plugin.proto`: `PluginMessage` (target and sending plugin ids, channel, payload),
-  `PluginReply` and `PluginReplyStatus` (ok, failed, not loaded, unavailable).
+  `PluginReply` and `PluginReplyStatus` (ok, failed, not loaded, unavailable); the key-value
+  call `PluginKvReq` (`PluginKvOp`: get, put, delete, list, cas), `PluginKvRsp` with
+  `PluginKvResult` and `PluginKvEntry`, and the `PluginKvChanged` fan-out.
 - `proto/sdk.proto`: Sdk's operations: token verify, account lookup, create, permissions, bans,
   delete and reactivate, `AccountChangedNotify`, authkeys, runtime settings, the admin audit and
   the `/api/v1` key create, list and revoke.
@@ -120,7 +122,8 @@ the `Broker` handle and its NATS, hub and in-process backends.
   `game::PUSH_MAIL`, `game::PUSH_OFFLINE_OP`, `game::PUSH_SOCIAL` and `game::TUNNEL_OPEN`, the
   mail, social, `OFFLINE_OP_ADD`, calendar, blueprint, `MP_STATUS_*` and `MATCH_UNIT_*` subjects
   in `multi::*`, every `node::*` subject and `node::DEFAULT_SERVER_TTL_MS`, every `G.sdk.*`
-  subject in `sdk::*`, `server::PING`.
+  subject in `sdk::*`, `server::PING`; `PLUGIN_KV` (`plugin.kv.call`) and its
+  `PLUGIN_KV_CHANGED` fan-out (`plugin.kv`) in both `dbgate` and `sdk`.
 - `src/command_tree.rs`: `CommandInfo::with_tree`, `flat_tree` (an empty tree reads as a
   legacy command, a builtin's row as none), `legacy_tree` (its usage as a missing summary) and
   `row_tree`, the `RowTree` every reader of node's table installs (a tree with no hash, or one

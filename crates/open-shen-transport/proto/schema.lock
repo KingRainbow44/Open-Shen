@@ -1011,6 +1011,24 @@ message PlayerStatus
   field 5 session_id uint32 implicit
 message PlayerStatusNotify
   field 1 players PlayerStatus repeated
+message PluginKvChanged
+  field 1 plugin string implicit
+  field 2 key string implicit
+  field 3 value bytes optional
+  field 4 version uint64 implicit
+message PluginKvEntry
+  field 1 key string implicit
+  field 2 value bytes implicit
+  field 3 version uint64 implicit
+message PluginKvReq
+  field 1 plugin string implicit
+  field 2 op PluginKvOp implicit
+  field 3 key string implicit
+  field 4 value bytes optional
+  field 5 expected uint64 optional
+message PluginKvRsp
+  field 1 result PluginKvResult implicit
+  field 2 entries PluginKvEntry repeated
 message PluginMessage
   field 1 to_plugin string implicit
   field 2 from_plugin string implicit
@@ -1553,6 +1571,17 @@ enum PlayerPresence
   value 2 PLAYER_PRESENCE_SAVE_WAIT
   value 3 PLAYER_PRESENCE_OFFLINE
   value 4 PLAYER_PRESENCE_PENDING
+enum PluginKvOp
+  value 0 PLUGIN_KV_OP_GET
+  value 1 PLUGIN_KV_OP_PUT
+  value 2 PLUGIN_KV_OP_DELETE
+  value 3 PLUGIN_KV_OP_LIST
+  value 4 PLUGIN_KV_OP_CAS
+enum PluginKvResult
+  value 0 PLUGIN_KV_RESULT_OK
+  value 1 PLUGIN_KV_RESULT_LOST
+  value 2 PLUGIN_KV_RESULT_FULL
+  value 3 PLUGIN_KV_RESULT_TOO_LARGE
 enum PluginReplyStatus
   value 0 PLUGIN_REPLY_STATUS_OK
   value 1 PLUGIN_REPLY_STATUS_FAILED
