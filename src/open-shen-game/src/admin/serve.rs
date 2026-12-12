@@ -125,7 +125,7 @@ pub(crate) async fn command(
     lang: Lang,
     request: &AdminCommandReq,
 ) -> Result<Reply, AdminError> {
-    recheck(&env.commands, &env.data, lang, request)?;
+    recheck(&env.commands.get(), &env.data, lang, request)?;
 
     let (uid, locale) = (Uid(request.uid), Locale::from(lang));
     let op = request.op.clone().unwrap_or_default();

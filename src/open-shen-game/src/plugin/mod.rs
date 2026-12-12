@@ -15,7 +15,7 @@ mod world;
 
 use std::collections::VecDeque;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::{Arc, Mutex, PoisonError, RwLock};
 
 use open_shen_bootstrap::PluginsConfig;
 use open_shen_ecs::prelude::{PluginListeners, World};
@@ -36,10 +36,10 @@ use crate::runtime::WorldHandle;
 pub(crate) use bridge::PLUGIN;
 pub(crate) use check::admit;
 pub(crate) use command::{
-    LaterReply, PluginCommand, command_defs, run_service_command, run_world_command,
+    LaterReply, PluginCommand, command_defs, follow_reloads, run_service_command, run_world_command,
 };
 pub(crate) use packet::{inbound, outbound};
-pub(crate) use world::PluginWorld;
+pub(crate) use world::{PluginWorld, wake};
 
 /// Past this many events waiting for one plugin's service instance, the oldest is dropped.
 const DEFERRED_CAP: usize = 1024;
@@ -50,15 +50,22 @@ const KIND_BITS: usize = 128;
 pub struct GamePlugins {
     host: PluginHost,
     clock: Clock,
-    /// Fixed after each service instance's `init`, by plugin index.
+    routing: RwLock<Arc<Routing>>,
+    /// Apart from the host, so a drain job never holds the last handle to its own thread.
+    deferred: Vec<Arc<Deferred>>,
+}
+
+/// What the service instances registered, rebuilt after a reload.
+pub(crate) struct Routing {
+    /// The host's reload count when built.
+    generation: u64,
+    /// By plugin index.
     registrations: Vec<Registrations>,
     /// By event kind: the plugins listening, highest priority first.
     subscribers: Vec<Vec<(usize, Mode)>>,
     listeners: PluginListeners,
     to_server: PacketHooks,
     to_client: PacketHooks,
-    /// Apart from the host, so a drain job never holds the last handle to its own thread.
-    deferred: Vec<Arc<Deferred>>,
 }
 
 /// One plugin's events on their way to its service instance.
@@ -81,7 +88,7 @@ impl GamePlugins {
             return None;
         }
         for plugin in host.plugins() {
-            if plugin.manifest().instances == InstanceMode::Thread {
+            if plugin.code().manifest().instances == InstanceMode::Thread {
                 let id = plugin.id();
                 warn!(plugin = %id, "thread instances aren't built yet, so it runs world instances");
             }
@@ -95,6 +102,39 @@ impl GamePlugins {
     }
 
     fn new(host: PluginHost, clock: Clock) -> Self {
+        let routing = Routing::new(&host);
+        let deferred = routing
+            .registrations
+            .iter()
+            .map(|_| Arc::default())
+            .collect();
+
+        Self {
+            host,
+            clock,
+            routing: RwLock::new(Arc::new(routing)),
+            deferred,
+        }
+    }
+
+    /// The current registrations, rebuilt here first when a reload has happened since.
+    pub(crate) fn routing(&self) -> Arc<Routing> {
+        let current = Arc::clone(&self.routing.read().unwrap_or_else(PoisonError::into_inner));
+        if current.generation == self.host.reloaded() {
+            return current;
+        }
+
+        let rebuilt = Arc::new(Routing::new(&self.host));
+        *self.routing.write().unwrap_or_else(PoisonError::into_inner) = Arc::clone(&rebuilt);
+
+        rebuilt
+    }
+}
+
+impl Routing {
+    fn new(host: &PluginHost) -> Self {
+        // Read before the registrations, so a reload landing between them rebuilds once more.
+        let generation = host.reloaded();
         let registrations: Vec<Registrations> = host
             .plugins()
             .iter()
@@ -108,7 +148,7 @@ impl GamePlugins {
                     continue;
                 };
 
-                subscribers[kind as usize].push((index, delivery(&host, index, kind, mode)));
+                subscribers[kind as usize].push((index, delivery(host, index, kind, mode)));
             }
         }
 
@@ -122,28 +162,32 @@ impl GamePlugins {
             types.map(|(type_id, _)| type_id),
         );
 
-        let deferred = registrations.iter().map(|_| Arc::default()).collect();
         let to_server = PacketHooks::new(&registrations, Direction::ToServer);
         let to_client = PacketHooks::new(&registrations, Direction::ToClient);
 
         Self {
-            host,
-            clock,
+            generation,
             registrations,
             subscribers,
             listeners,
             to_server,
             to_client,
-            deferred,
         }
     }
+}
 
+impl GamePlugins {
     /// Gives `world` its plugin slots and listeners.
     ///
     /// `inputs` is the world task's own handle, for packets a plugin injects.
     pub(crate) fn attach(self: &Arc<Self>, world: &mut World, inputs: WorldHandle) {
-        world.insert_resource(self.listeners.clone());
-        world.insert_resource(PluginWorld::new(Arc::clone(self), inputs));
+        let routing = self.routing();
+        world.insert_resource(routing.listeners.clone());
+        world.insert_resource(PluginWorld::new(
+            Arc::clone(self),
+            inputs,
+            routing.generation,
+        ));
         check::install(world);
     }
 
@@ -154,17 +198,19 @@ impl GamePlugins {
         Some(Arc::clone(plugins.plugins()))
     }
 
-    fn subscribers(&self, kind: EventKind) -> &[(usize, Mode)] {
-        &self.subscribers[kind as usize]
+    fn subscribers(&self, kind: EventKind) -> Vec<(usize, Mode)> {
+        self.routing().subscribers[kind as usize].clone()
     }
 
     /// The plugins that subscribed to `kind`, highest priority first.
-    fn checkers(&self, kind: CheckKind) -> impl Iterator<Item = usize> + '_ {
-        let answering = self.registrations.iter().enumerate();
+    fn checkers(&self, kind: CheckKind) -> Vec<usize> {
+        let routing = self.routing();
+        let answering = routing.registrations.iter().enumerate();
 
         answering
-            .filter(move |(_, registration)| registration.answers_check(kind))
+            .filter(|(_, registration)| registration.answers_check(kind))
             .map(|(plugin, _)| plugin)
+            .collect()
     }
 
     pub(crate) fn world_started(&self, world: u64, owner: Uid) {
@@ -193,13 +239,13 @@ impl GamePlugins {
         }
 
         let event = build();
-        for &(plugin, _) in self.subscribers(kind) {
+        for (plugin, _) in self.subscribers(kind) {
             self.defer(plugin, event.clone());
         }
     }
 
     fn listens(&self, kind: EventKind) -> bool {
-        self.listeners.listens(kind as u8)
+        self.routing().listeners.listens(kind as u8)
     }
 
     fn world_instance(&self, plugin: usize, world: u64) -> PluginInstance {

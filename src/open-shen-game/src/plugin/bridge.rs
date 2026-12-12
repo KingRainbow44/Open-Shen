@@ -259,7 +259,7 @@ fn deliver(world: &mut World, kind: EventKind, convert: impl FnOnce(&World) -> O
         return;
     };
 
-    for &(plugin, mode) in plugins.subscribers(kind) {
+    for (plugin, mode) in plugins.subscribers(kind) {
         match mode {
             Mode::Sync => {
                 // A fault is logged and counted by the instance.

@@ -165,7 +165,7 @@ pub(crate) fn not_serving() -> Executed {
 
 impl Console {
     pub(crate) fn new(env: RuntimeEnv, lang: Lang, reply_timeout: Duration) -> Self {
-        let trees = env.commands.trees().clone();
+        let trees = env.commands.get().trees().clone();
         let hooks = GameHooks::new(env.clone(), lang, reply_timeout);
         let dispatcher = Dispatcher::new(trees, hooks, env.broker.clone());
 

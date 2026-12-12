@@ -21,11 +21,12 @@ imports, world timers, plugin GM commands and packet hooks.
   `plugin.<id>.<word>`, player targets on `TargetRule::Online`, a root another command holds
   left out), `run_world_command` on the target's world instance (a `pending` answer left as a
   `LaterReply` the admin op awaits), `run_service_command` on the service instance, both failing
-  after 30 s without an answer, the styled reply in the caller's locale.
+  after 30 s without an answer, the styled reply in the caller's locale; `follow_reloads`, the
+  commands rebuilt after each reload and handed to the console.
 - `message.rs`: `GamePlugins::connect`, the plugins' broker link, with plugin messages and
   request replies posted to a world instance by task id (`try_run`, never awaiting).
-- `mod.rs`: `GamePlugins` (the process's `PluginHost`, its subscribers per kind highest priority
-  first, `entity.damaged` and the kinds no world raises always deferred, `PluginListeners`),
+- `mod.rs`: `GamePlugins` (the process's `PluginHost`, its `Routing` rebuilt when a reload has
+  happened since: subscribers per kind highest priority first, `entity.damaged` and the kinds no world raises always deferred, `PluginListeners`),
   `attach`, `raise` and its world, save and shutdown events for the service instances, the
   deferred queue of 1024 per plugin dropping its oldest; `of`, a world's `GamePlugins`.
 - `op.rs`: `run-op`: `admin::exec` in the calling world with its audit row as `plugin:<id>`,
@@ -49,4 +50,5 @@ imports, world timers, plugin GM commands and packet hooks.
 - `world.rs`: `PluginWorld` (each plugin's world instance, made on first call and dropped with
   the world, refused while already mid-call, its world-local stores dropped with it, the world
   task's handle), `call` (freeing the slot on a panic, cancelling the timers of a faulted
-  instance), world timers on the world's `Timers` through one trampoline, 256 per plugin.
+  instance or one a reload left on the old build), world timers on the world's `Timers` through one
+  trampoline, 256 per plugin; `wake`, which moves the world's instances to a reloaded build.

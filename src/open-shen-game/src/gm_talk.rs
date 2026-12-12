@@ -764,7 +764,11 @@ async fn run_op(
                 level,
                 profile_icon,
                 permissions: online.permissions.to_db_string(),
-                commands: commands(&env.commands, &online.permissions, locale(env, language)),
+                commands: commands(
+                    &env.commands.get(),
+                    &online.permissions,
+                    locale(env, language),
+                ),
                 tree: env.console.get().map(|console| {
                     let locale = locale(env, language);
                     console

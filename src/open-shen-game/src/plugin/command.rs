@@ -19,12 +19,14 @@ use open_shen_plugin_host::wit::commands::{
 use open_shen_plugin_host::wit::types::CommandStatus;
 use open_shen_plugin_host::{CallError, LoadedPlugin};
 use tokio::sync::oneshot;
-use tracing::error;
+use tokio_util::sync::CancellationToken;
+use tracing::{error, info, warn};
 
 use super::world::call;
 use super::{GamePlugins, PluginWorld};
-use crate::commands::CommandRegistry;
+use crate::commands::handle::Console;
 use crate::commands::handler::Handler;
+use crate::commands::{CommandRegistry, LiveCommands};
 use crate::runtime::RuntimeEnv;
 
 /// Longest `rest` argument a plugin command takes.
@@ -50,11 +52,12 @@ pub(crate) fn command_defs(
     plugins: &GamePlugins,
     present: &CommandRegistry,
 ) -> Vec<CommandDef<Handler>> {
+    let routing = plugins.routing();
     let mut taken = HashSet::new();
     let mut defs = Vec::new();
     for (index, plugin) in plugins.host.plugins().iter().enumerate() {
         let mut roots: BTreeMap<&str, Vec<(usize, &CommandSpec)>> = BTreeMap::new();
-        for (spec, command) in plugins.registrations[index].commands().iter().enumerate() {
+        for (spec, command) in routing.registrations[index].commands().iter().enumerate() {
             match command.path.first() {
                 Some(root) => roots.entry(root).or_default().push((spec, command)),
                 None => error!(plugin = %plugin.id(), "left out a command with no words"),
@@ -72,6 +75,33 @@ pub(crate) fn command_defs(
     }
 
     defs
+}
+
+/// After each reload: the commands rebuilt, then handed to the console; node hears of them too.
+pub(crate) async fn follow_reloads(
+    plugins: Arc<GamePlugins>,
+    commands: Arc<LiveCommands>,
+    console: Arc<Console>,
+    stop: CancellationToken,
+) {
+    let mut reloads = plugins.host.reloads();
+    loop {
+        tokio::select! {
+            () = stop.cancelled() => return,
+            changed = reloads.changed() => if changed.is_err() {
+                return;
+            },
+        }
+
+        if let Err(error) = commands.rebuild(|present| command_defs(&plugins, present)) {
+            warn!("plugin commands not rebuilt after a reload, the old ones stay: {error}");
+            continue;
+        }
+        info!("plugin commands rebuilt after a reload");
+        let dispatcher = console.dispatcher();
+        dispatcher.replace_local(commands.get().trees().clone());
+        dispatcher.refresh().await;
+    }
 }
 
 /// `def` when it builds on its own and takes no name `present` or an earlier plugin holds.
@@ -327,7 +357,8 @@ impl GamePlugins {
         args: &Args,
         target: Option<u32>,
     ) -> Result<CommandCall, String> {
-        let specs = self.registrations[usize::from(command.plugin)].commands();
+        let routing = self.routing();
+        let specs = routing.registrations[usize::from(command.plugin)].commands();
         let spec = specs.get(usize::from(command.spec));
         let spec = spec.ok_or_else(|| args.locale().text("plugin-command-gone"))?;
         let caller = args.caller().uid().map(|uid| uid.0);
