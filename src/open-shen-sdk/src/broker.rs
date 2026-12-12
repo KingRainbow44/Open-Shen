@@ -43,6 +43,8 @@ const SUCC: i32 = Retcode::SUCC.0;
 const FAIL: i32 = Retcode::FAIL.0;
 /// A hub that went away never takes the queued changes, so shutdown stops waiting for it.
 const DRAIN_FOR: Duration = Duration::from_secs(5);
+/// How often sdk repeats its last account change number to the games.
+const SEQUENCE_EVERY: Duration = Duration::from_secs(5);
 /// `account.get_many` reads at once; each is up to 100 rows.
 const RECHECK_IN_FLIGHT: usize = 4;
 /// The store error stays in sdk's log, so a caller never sees a database detail.
@@ -979,10 +981,11 @@ fn account_rsp(result: Result<AccountRow, AccountError>) -> Reply<AccountRsp> {
 async fn supervise(
     mut listeners: JoinSet<()>,
     mut changes: mpsc::UnboundedReceiver<(AccountRow, AccountChange)>,
-    publisher: Publisher,
+    mut publisher: Publisher,
     shutdown: CancellationToken,
 ) -> Result<(), ListenerEnded> {
     let mut ended = Ok(());
+    let mut repeat = tokio::time::interval(SEQUENCE_EVERY);
     loop {
         tokio::select! {
             // Listeners first, so a change queued as the last one ends is left to the drain.
@@ -999,6 +1002,7 @@ async fn supervise(
                 }
             }
             Some(changed) = changes.recv() => publisher.publish(changed).await,
+            _ = repeat.tick() => publisher.repeat_sequence().await,
         }
     }
 
@@ -1016,9 +1020,12 @@ async fn supervise(
     ended
 }
 
+/// Numbers each change it publishes, so a game that misses one sees the gap.
 struct Publisher {
     broker: Broker,
     route: TopicRoute<AccountChangedNotify>,
+    /// Counted even when a publish fails, which is the gap a game rechecks on.
+    sequence: u64,
 }
 
 impl Publisher {
@@ -1026,10 +1033,33 @@ impl Publisher {
         Self {
             broker: broker.clone(),
             route: broker.topic(&sdk::ACCOUNT_CHANGED),
+            sequence: 0,
         }
     }
 
-    async fn publish(&self, (row, change): (AccountRow, AccountChange)) {
+    /// A notify with no account carrying the last sequence, for a game that missed the end.
+    async fn repeat_sequence(&self) {
+        let notify = self.numbered(AccountChangedNotify::default());
+        let context = Context::default();
+        let published = self.broker.publish(&self.route, &notify, &context);
+        if let Err(error) = published.await {
+            debug!(
+                "account change sequence {} not repeated: {error}",
+                self.sequence
+            );
+        }
+    }
+
+    fn numbered(&self, notify: AccountChangedNotify) -> AccountChangedNotify {
+        AccountChangedNotify {
+            sdk_instance: self.broker.identity().incarnation.get(),
+            sequence: self.sequence,
+            ..notify
+        }
+    }
+
+    async fn publish(&mut self, (row, change): (AccountRow, AccountChange)) {
+        self.sequence += 1;
         let notify = AccountChangedNotify {
             account: Some(account_info(&row, UnixMillis::now())),
             change: match change {
@@ -1039,6 +1069,7 @@ impl Publisher {
             },
             ..AccountChangedNotify::default()
         };
+        let notify = self.numbered(notify);
 
         let context = Context::default();
         let published = self.broker.publish(&self.route, &notify, &context);
@@ -1347,6 +1378,45 @@ mod tests {
         let banned = next().await;
         assert_eq!(banned.change, proto::AccountChange::BANNED);
         assert_eq!(banned.account.unwrap().banned_until_ms, u64::MAX);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn each_change_takes_the_next_number_and_the_last_is_repeated_every_5_s() {
+        let bus = InProcessBus::new();
+        let server = broker(&bus, Scope::Global, ServiceKind::Sdk);
+        let instance = server.identity().incarnation.get();
+        let dev = Scope::Region(Region::new("dev").unwrap());
+        let client = broker(&bus, dev, ServiceKind::Game);
+        let route = client.topic(&sdk::ACCOUNT_CHANGED);
+        let mut published = client.subscribe(&route, Delivery::Fanout).await.unwrap();
+        let (sender, changes) = mpsc::unbounded_channel();
+        let mut listeners = JoinSet::new();
+        listeners.spawn(std::future::pending());
+        let publisher = Publisher::new(&server);
+        let shutdown = CancellationToken::new();
+        let supervised = tokio::spawn(supervise(listeners, changes, publisher, shutdown));
+        let mut next = async || {
+            let notify = timeout(WAIT, published.next())
+                .await
+                .unwrap()
+                .unwrap()
+                .message;
+            assert_eq!(notify.sdk_instance, instance);
+            (notify.sequence, notify.account.is_some())
+        };
+
+        assert_eq!(next().await, (0, false));
+        for _ in 0..2 {
+            sender
+                .send((row(None), AccountChange::Permissions))
+                .unwrap();
+        }
+        assert_eq!(next().await, (1, true));
+        assert_eq!(next().await, (2, true));
+        tokio::time::sleep(SEQUENCE_EVERY).await;
+        assert_eq!(next().await, (2, false));
+
+        supervised.abort();
     }
 
     #[tokio::test]
