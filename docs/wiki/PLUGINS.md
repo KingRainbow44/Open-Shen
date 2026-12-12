@@ -322,6 +322,22 @@ kill counter keeps its counts; with `snapshot = false`, the new build starts emp
 commands are registered again, and timers its world instances set are cancelled. A disabled plugin's
 world instances stay on the old build until it is enabled again.
 
+The server console runs the same operations on the plugins of its own process. In the all-in-one
+binary, that is every server it runs:
+
+| Command | Effect |
+|---|---|
+| `plugin list` | Each plugin of this process, by server, with its version, state, fault count and grants. |
+| `plugin disable <id>` | As `plugins disable`, on this process. |
+| `plugin enable <id>` | As `plugins enable`, on this process. A plugin this process did not load stays unloaded; the reply says to list it in `[plugins] enabled` with its grants and restart. |
+| `plugin reload <id>` | As `plugins reload`, on this process. |
+
+The game console and the gate's standard input take these lines. On the game, `plugin` is a game
+command with the node `command.plugin` and one node per subcommand, such as
+`command.plugin.reload`; the console holds every node. An account granted the node may run it
+from chat as well, on the game it plays on. The game answers in `[game.console] language` and the
+gate in English.
+
 > [!NOTE]
 > A reload that fails to compile or to start leaves the old build running on that server. The
 > CLI prints the error for each server where this happened. A service instance that is still busy
