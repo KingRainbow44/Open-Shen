@@ -396,7 +396,8 @@ impl Vm {
     ) -> Result<R, LuaError> {
         let path = format!("{lib}.{name}");
         let globals = self.lua.globals().raw_get::<Table>(lib);
-        let function = globals.and_then(|lib| lib.raw_get::<Value>(name));
+        // Not raw: `seal_globals` moved the lib's functions behind its `__index`.
+        let function = globals.and_then(|lib| lib.get::<Value>(name));
         let Ok(Value::Function(function)) = function else {
             return Err(LuaError::NotFound { path });
         };
@@ -837,6 +838,23 @@ end";
 
         assert_eq!(sum.unwrap(), 10);
         assert!(matches!(gone, Err(LuaError::NotFound { path }) if path == "Lib.Gone"));
+    }
+
+    #[test]
+    fn a_sealed_lib_still_answers_call_lib() {
+        let mut vm = test_vm(&[]);
+        let lua = vm.lua().clone();
+        let lib = lua.create_table().unwrap();
+        let one = lua.create_function(|_, _: Table| Ok(1));
+        lib.raw_set("One", one.unwrap()).unwrap();
+        vm.install_global("Lib", Value::Table(lib)).unwrap();
+        vm.seal_globals().unwrap();
+
+        let called = vm.call_lib("Lib", "One", &mut (), &context(), |_, one, context| {
+            one.call::<i64>(context)
+        });
+
+        assert_eq!(called.unwrap(), 1);
     }
 
     #[test]
