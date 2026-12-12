@@ -1152,9 +1152,9 @@ Effort is in agent-days for one agent, rough, and includes the tests of that pha
 
 ### Phase 1: game events, commands and logging (v0 minimal, 8 to 10 days)
 
-- [ ] `crates/open-shen-plugin-host`: engine, manifest, capability sets, limits, fault breaker,
+- [x] `crates/open-shen-plugin-host`: engine, manifest, capability sets, limits, fault breaker,
   service instances on their own threads, `host` and `metrics` functions, compile cache.
-- [ ] `[plugins]` in `CommonConfig`.
+- [x] `[plugins]` in `CommonConfig`.
 - [ ] `open-shen-ecs`: `PluginListeners`, `emit_listened`.
 - [ ] `src/open-shen-game/src/plugin/`: the `plugin-bridge` logic plugin (registered after
   `game-seam`, only when plugins are enabled), lazy world instances, subscriptions from the
@@ -1265,3 +1265,15 @@ are marked **(human)** in the sections they affect. The **(agent)** decisions ca
   a side list, since WIT types cannot nest themselves; `on-reply` takes a typed `reply` variant;
   `game` reads are `count-item` and `quest-state-of`, as WIT refuses a function named like a type;
   packet injection takes a `packet-target`. Fixtures are in `src/open-shen-plugin-sdk/fixtures/`.
+- [12-11-2026] (19:25:48) Phase 1 tasks 1 and 2 built on `feat/plugin-host`: the host crate and
+  `[plugins]` in `CommonConfig`. Also built ahead of their phases: the `local-*` store and the
+  operator sandbox flags in the WASI context. Calls the plan left open: on-demand allocation
+  instead of the pooling allocator, whose slot counts need the game's world limits; plugin lines
+  log under target `plugin` in a `plugin{id}` span, 100 a second; a network allowlist turns name
+  lookups off and the host resolves its names at load; the WASI wall clock is the role's clock;
+  `memory_mib` sets the cap of every instance kind; instantiation and `init` get 50 ms on every
+  kind; deadline hits count as `faults_total{kind="deadline"}`; a service `init` error fails the
+  load; registering outside the service `init` answers `wrong-instance`; the compile cache tags
+  its files with an HMAC key kept in `cache_dir`. Not yet: wasi-http, world timers and
+  `post-local` to a world (they answer unsupported until the game glue), `context.world` for
+  thread instances, every import of later phases (answers unsupported), snapshots.
