@@ -1,5 +1,5 @@
 use std::sync::Arc;
-use std::time::{Duration, Instant};
+use std::time::Instant;
 
 use open_shen_transport::{Scope, ServiceKind};
 use open_shen_types::PermissionNode;
@@ -16,7 +16,7 @@ use crate::messages::{ToWorld, check_sizes, service_kind};
 use crate::plugin::{Code, LoadedPlugin};
 use crate::registrations::{check_node, event_node};
 use crate::sandbox::{HostIo, OutgoingHttp, SandboxError};
-use crate::service::Timers;
+use crate::service::{Timers, timer_delay};
 use crate::session::SessionCall;
 use crate::store::StoreError;
 use crate::wasi_io::{Io, Wait};
@@ -262,7 +262,7 @@ impl host::Host for InstanceState {
             return (game::imports(self.kind)?.set_timer)(delay_ms, repeat, tag);
         }
 
-        let delay = Duration::from_millis(delay_ms);
+        let delay = timer_delay(delay_ms, repeat);
         self.timers
             .set(Instant::now(), delay, repeat, tag)
             .ok_or_else(|| HostError::LimitReached("timers".into()))
@@ -448,6 +448,7 @@ mod tests {
     use open_shen_bootstrap::{MountConfig, PluginConfig};
 
     use super::*;
+    use crate::service::REPEAT_FLOOR;
     use crate::testing::{Loaded, state};
     use crate::wit::host::Host as _;
 
@@ -498,5 +499,19 @@ mod tests {
             handed.cast_const(),
             &raw const service.outgoing
         ));
+    }
+
+    #[test]
+    fn a_service_instances_repeating_timer_waits_at_least_the_repeat_floor() {
+        let loaded = Loaded::new("state-timer-floor", "noop", &[]);
+        let mut service = state(&loaded.host, "noop", InstanceKind::Service);
+        let armed = Instant::now();
+
+        service.set_timer(1, TimerRepeat::Every, 7).unwrap();
+
+        let due = service.timers.next_due().unwrap();
+        assert!(due >= armed + REPEAT_FLOOR);
+        service.timers.take_due(due);
+        assert_eq!(service.timers.next_due(), Some(due + REPEAT_FLOOR));
     }
 }

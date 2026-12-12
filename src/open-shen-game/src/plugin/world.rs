@@ -11,7 +11,7 @@ use open_shen_ecs::prelude::{
 };
 use open_shen_plugin_host::wit::host::TimerRepeat;
 use open_shen_plugin_host::wit::types::HostError;
-use open_shen_plugin_host::{InstanceMode, PluginInstance, ThreadInstance};
+use open_shen_plugin_host::{InstanceMode, PluginInstance, ThreadInstance, timer_delay};
 use tracing::debug;
 
 use super::GamePlugins;
@@ -20,8 +20,6 @@ use crate::runtime::WorldHandle;
 
 /// Per plugin per world.
 const TIMER_CAP: usize = 256;
-const ONCE_FLOOR: Duration = Duration::from_millis(1);
-const REPEAT_FLOOR: Duration = Duration::from_millis(50);
 /// Per plugin per world wake: five world call deadlines.
 const WAKE_BUDGET: Duration = Duration::from_millis(10);
 
@@ -304,15 +302,6 @@ fn wake_budget(instance: &PluginInstance) -> Duration {
     instance.deadline().max(WAKE_BUDGET)
 }
 
-fn timer_delay(delay_ms: u64, repeat: TimerRepeat) -> Duration {
-    let floor = match repeat {
-        TimerRepeat::Once => ONCE_FLOOR,
-        TimerRepeat::Every => REPEAT_FLOOR,
-    };
-
-    Duration::from_millis(delay_ms).max(floor)
-}
-
 pub(super) fn set_timer(
     world: &mut World,
     plugin: usize,
@@ -532,16 +521,6 @@ mod tests {
         assert!(matches!(set(&mut world), Err(HostError::LimitReached(_))));
         cancel_timer(&mut world, 0, first);
         assert!(set(&mut world).is_ok());
-    }
-
-    #[test]
-    fn a_repeating_timer_waits_at_least_the_repeat_floor() {
-        assert_eq!(timer_delay(0, TimerRepeat::Once), Duration::from_millis(1));
-        assert_eq!(timer_delay(1, TimerRepeat::Every), REPEAT_FLOOR);
-        assert_eq!(
-            timer_delay(80, TimerRepeat::Every),
-            Duration::from_millis(80)
-        );
     }
 
     #[test]

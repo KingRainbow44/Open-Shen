@@ -12,8 +12,9 @@ use crate::wit::types::InstanceKind;
 /// Jobs that may wait for a plugin's service thread before posts are refused.
 pub(crate) const SERVICE_QUEUE: usize = 1024;
 const MAX_TIMERS: usize = 256;
-/// A repeating timer of 0 ms would spin the service thread.
-const MIN_REPEAT: Duration = Duration::from_millis(1);
+const ONCE_FLOOR: Duration = Duration::from_millis(1);
+/// So `MAX_TIMERS` repeating timers can't keep a world or a service thread busy.
+pub(crate) const REPEAT_FLOOR: Duration = Duration::from_millis(50);
 /// Past this, a start stuck in host code fails its load instead of the server's startup.
 const START_TIMEOUT: Duration = Duration::from_secs(10);
 
@@ -182,7 +183,7 @@ impl Timers {
 
         let every = match repeat {
             TimerRepeat::Once => None,
-            TimerRepeat::Every => Some(delay.max(MIN_REPEAT)),
+            TimerRepeat::Every => Some(delay),
         };
         self.last_id += 1;
         self.live
@@ -212,6 +213,16 @@ impl Timers {
 
         due
     }
+}
+
+/// `delay_ms` raised to the floor of its kind of timer, for every instance kind.
+pub fn timer_delay(delay_ms: u64, repeat: TimerRepeat) -> Duration {
+    let floor = match repeat {
+        TimerRepeat::Once => ONCE_FLOOR,
+        TimerRepeat::Every => REPEAT_FLOOR,
+    };
+
+    Duration::from_millis(delay_ms).max(floor)
 }
 
 #[cfg(test)]
@@ -261,5 +272,12 @@ mod tests {
             assert!(timers.set(start, ms(1), TimerRepeat::Once, 0).is_some());
         }
         assert_eq!(timers.set(start, ms(1), TimerRepeat::Once, 0), None);
+    }
+
+    #[test]
+    fn a_timer_waits_at_least_the_floor_of_its_kind() {
+        assert_eq!(timer_delay(0, TimerRepeat::Once), ONCE_FLOOR);
+        assert_eq!(timer_delay(1, TimerRepeat::Every), REPEAT_FLOOR);
+        assert_eq!(timer_delay(80, TimerRepeat::Every), ms(80));
     }
 }

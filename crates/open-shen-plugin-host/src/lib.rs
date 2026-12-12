@@ -64,7 +64,7 @@ pub use registrations::{PacketHook, Registrations};
 pub use routes::{HTTP_TIMEOUT, HttpError, MAX_REQUEST_BODY, MAX_RESPONSE_BODY};
 pub use sandbox::SandboxError;
 pub use series::DEFERRED_DROPPED;
-pub use service::{ServiceHandle, ServiceStopped};
+pub use service::{ServiceHandle, ServiceStopped, timer_delay};
 pub use session::{Sent, SessionRef};
 pub use state::InstanceState;
 pub use thread::ThreadInstance;
