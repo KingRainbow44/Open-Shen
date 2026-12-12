@@ -150,7 +150,7 @@ never shows up in the client's region list.
 | `OPEN_SHEN_TAG` | required | The image tag; the same one as infra |
 | `OPEN_SHEN_REGISTRY` | `ghcr.io/kingrainbow44` | The registry and owner the images are pulled from |
 | `REGION` | required | The region's name, also in infra's `REGIONS` and `DISPATCH_REGIONS` |
-| `NATS_TOKEN` | required | Infra's `NATS_TOKEN`; with `region-leaf.yml`, the leaf's own token instead |
+| `NATS_TOKEN` | required | Infra's `NATS_TOKEN`; with `region-leaf.yml`, the leaf's own password instead |
 | `NATS_URL` | `nats://nats:4222` | Infra's NATS on the same host; `nats://leaf:4222` with `region-leaf.yml` |
 | `REGION_DB_PASSWORD` | required | The region's own Postgres password. Hex only |
 | `OPEN_SHEN_PACK` | required | Absolute path to the pack folder holding `pack.toml` |
@@ -568,9 +568,9 @@ replaces step 3 below with two overrides and a TLS example. Without it, step 3 i
 
 3. Make infra's NATS reachable from the new host **over TLS**, and set the region's `NATS_URL` to
    it. Infra's file does not publish NATS at all, and the shipped files do not set up TLS. The
-   servers' broker config only accepts `urls`, `credentials_file` and `token`. It has no option for
-   your own CA, so NATS needs a certificate the containers already trust, such as one from a
-   public authority.
+   servers' broker config takes `urls` and a login
+   ([CONFIGURATION.md](CONFIGURATION.md#nats-login-brokernats)), but no option for your own CA, so
+   NATS needs a certificate the containers already trust, such as one from a public authority.
 4. Open the new host's gate port (`GATE_1_PORT`, UDP) to players.
 
 > [!WARNING]
@@ -583,8 +583,8 @@ By default every region uses infra's NATS. For a region on another host, this me
 login and heartbeat of the region crosses to infra and back. Two overrides give such a region its
 own NATS instead, a leaf node linked to infra's:
 
-- `infra-leaf.yml` adds `nats-edge` to infra: a leaf node listener over TLS, on
-  `NATS_LEAF_PORT`, with one login per region.
+- `infra-leaf.yml` opens a leaf node listener on infra's NATS, over TLS, on `NATS_LEAF_PORT`,
+  with one login per region.
 - `region-leaf.yml` adds a `leaf` NATS to the region, which connects to that listener over TLS.
 
 The region's servers connect to their own `leaf`. Messages between the region's own servers stay
@@ -594,13 +594,12 @@ setup is recommended for a region on another host, and it is the shipped alterna
 of [A region on another host](#a-region-on-another-host). A region on the same host as infra
 gains nothing from it.
 
-Each region logs in as its own user, `leaf_<region>`, with its own password. That user can send
-only to its own region, to the sdk and dispatch calls a region makes and to replies. It receives
-only its own region's messages, the account and setting change notices and replies. A host that
-is taken over can therefore not read or send another region's traffic, but it can still make
-every sdk call a region makes, such as account bans and setting changes. NATS does not accept such
-limits on a leaf node listener's own users, which is why `nats-edge` holds them and passes the
-traffic on to infra's NATS.
+Each region logs in as its own user, `leaf_<region>`, with its own password, into a NATS account
+of its own. sdk and dispatch sit in a separate account, `infra`. A region's account sees its own
+region's messages, the sdk and dispatch calls a region makes and the account and setting change
+notices, and nothing else. A host that is taken over can therefore not read or send another
+region's traffic, but it can still make every sdk call a region makes, such as account bans and
+setting changes.
 
 Only the two NATS servers speak across the hosts, so the certificate may come from your own CA.
 
@@ -615,10 +614,10 @@ Only the two NATS servers speak across the hosts, so the certificate may come fr
 | `NATS_HUB_CA` | region, required | The CA file that signed `cert.pem` |
 | `NATS_URL` | region | Set to `nats://leaf:4222` |
 
-Each password is lowercase hex of 32 characters or more, from `openssl rand -hex 32`. `nats-edge`
+Each password is lowercase hex of 32 characters or more, from `openssl rand -hex 32`. Infra's NATS
 does not start if a pair is malformed, and its log names the pair. The region's `NATS_TOKEN` is
-now only the token of its own `leaf`. Give it a new value rather than infra's, so the region's
-host never holds infra's token.
+now only the password of its own `leaf`. Give it a new value rather than infra's, so the region's
+host never holds infra's password.
 
 `NATS_LEAF_BIND` defaults to every address, since the regions reach the listener from other
 hosts. Set it to a private or VPN address of infra's host when the regions reach infra that way.
@@ -660,9 +659,9 @@ hosts. Set it to a private or VPN address of infra's host when the regions reach
 For a certificate from a public authority, set `NATS_HUB_CA` to the host's system bundle, such as
 `/etc/ssl/certs/ca-certificates.crt`.
 
-To add a leaf region later, add its pair to `NATS_LEAF_USERS` and apply infra again; this restarts
-`nats-edge`, and the other leaf regions reconnect by themselves. Removing a pair cuts that region
-off.
+To add a leaf region later, add its pair to `NATS_LEAF_USERS` and apply infra again. This restarts
+infra's NATS, and every server and leaf region reconnects by itself. Removing a pair cuts that
+region off.
 
 > [!WARNING]
 > The leaf link carries account data and player saves. The overrides accept only TLS for it. Do
@@ -694,8 +693,8 @@ The link reconnects by itself. sdk and dispatch then register with the region's 
 
 ## Server-to-server security
 
-- **NATS.** The split stacks connect every server through NATS, with `NATS_TOKEN` as the
-  password. NATS traffic inside one host's Docker network is not encrypted. This is acceptable on
+- **NATS.** The split stacks connect every server through NATS, as user `open_shen` with
+  `NATS_TOKEN` as the password. NATS traffic inside one host's Docker network is not encrypted. This is acceptable on
   one host, and it is the reason a region on another host needs NATS with TLS.
 - **The game tunnel.** The tunnel between a gate and a game server always runs TLS when it crosses
   TCP, with no certificate files to manage.

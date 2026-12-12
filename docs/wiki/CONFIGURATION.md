@@ -399,6 +399,25 @@ Cloudflare or another proxy. Otherwise every player the website signs in shares 
 server's limit, or the limit of a Cloudflare edge address. In the split deployment, Caddy
 resolves the address instead ([DEPLOYING.md](DEPLOYING.md#cloudflare-and-an-account-website)).
 
+## NATS login (`[broker.nats]`)
+
+With `[broker] kind = "nats"`, a server logs in to NATS with one of three methods:
+
+```toml
+[broker.nats]
+urls = ["nats://nats:4222"]
+user = "open_shen"
+password = "..."                                # or OPEN_SHEN__BROKER__NATS__PASSWORD
+# token = "..."                                 # a token login instead
+# credentials_file = "/run/secrets/nats.creds"  # a NATS credentials file instead
+```
+
+- `user` and `password` go together; one without the other is an error.
+- Set at most one of `token`, `credentials_file` and `user`. The server refuses to start with
+  two. With none, it connects without logging in.
+- The production composes log in as `open_shen`, with `NATS_TOKEN` as the password
+  ([DEPLOYING.md](DEPLOYING.md#regional-nats-leaf-nodes) covers the regional NATS).
+
 ## Metrics (`[metrics]`)
 
 Every server process serves `GET /metrics` in the Prometheus text format.
