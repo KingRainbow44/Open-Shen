@@ -30,6 +30,14 @@ pub(super) const MONSTER_DIED: &str = "event.game.monster.died";
 pub(super) const COMMANDS: &str = "command.register";
 pub(super) const SYSTEM_MESSAGE: &str = "game.write.system_message";
 pub(super) const GREETER: &[&str] = &[LOGIN, COMMANDS, SYSTEM_MESSAGE];
+/// What the C# demo's `plugin.toml` requires.
+pub(super) const DEMO: &[&str] = &[
+    LOGIN,
+    COMMANDS,
+    "game.read",
+    "game.write.grant_items",
+    "game.write.send_mail",
+];
 /// Every game check, as the `chat_filter` fixture asks for them.
 pub(super) const CHECKS: &[&str] = &[
     "check.game.chat.send",
@@ -98,6 +106,15 @@ impl Fixtures {
         self
     }
 
+    /// Gives plugin `id` one instance per thread rather than per world.
+    pub(super) fn threaded(self, id: &str) -> Self {
+        let manifest = self.config.dir.join(id).join("plugin.toml");
+        let text = fs::read_to_string(&manifest).unwrap() + "instances = \"thread\"\n";
+        fs::write(manifest, text).unwrap();
+
+        self
+    }
+
     /// Puts `fixture`'s component in plugin `id`'s folder, for its next reload.
     pub(super) fn replace(&self, id: &str, fixture: &str) {
         let wasm = Path::new(FIXTURES).join(format!("{fixture}.wasm"));
@@ -120,6 +137,13 @@ impl Drop for Fixtures {
     fn drop(&mut self) {
         let _ = fs::remove_dir_all(&self.dir);
     }
+}
+
+/// The C# demo as plugin `demo`, on thread instances as its manifest asks.
+pub(super) fn demo(test: &str) -> Fixtures {
+    Fixtures::new(test)
+        .add("demo", "csharp_demo", DEMO, 0)
+        .threaded("demo")
 }
 
 pub(super) fn identity() -> Identity {

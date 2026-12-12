@@ -484,6 +484,8 @@ fn style(style: TextStyle) -> Style {
 
 #[cfg(test)]
 mod tests {
+    use std::thread;
+
     use open_shen_command_dispatch::{Call, Hooks, Prepared};
     use open_shen_commands::{Caller, render};
     use open_shen_ecs::prelude::{
@@ -492,6 +494,7 @@ mod tests {
     use open_shen_plugin_host::ADMIN_OP;
     use open_shen_plugin_host::wit::commands::StyledSpan;
     use open_shen_plugin_host::wit::replies::Reply as WitReply;
+    use open_shen_plugin_host::wit::types::InstanceKind;
     use open_shen_resources::Lang;
     use open_shen_transport::admin::{AdminError, RUN_TIMEOUT};
     use open_shen_types::{
@@ -508,8 +511,9 @@ mod tests {
     use crate::commands::testing::{ME, parsed_with_handler};
     use crate::config::ConsoleConfig;
     use crate::plugin::testing::{
-        COMMANDS, Fixtures, GREETER, LOGIN, MONSTER_DIED, SYSTEM_MESSAGE, world,
+        COMMANDS, Fixtures, GREETER, LOGIN, MONSTER_DIED, SYSTEM_MESSAGE, demo, world,
     };
+    use crate::plugin::world::call_on;
 
     const UID: Uid = Uid(10_001);
     const NOTHING: Plugin = Plugin {
@@ -809,9 +813,14 @@ mod tests {
         assert_eq!(render::plain(&reply), ["10001 killed 2 monsters."]);
     }
 
+    const GIFT: &[&str] = &[LOGIN, COMMANDS, "game.write.grant_items", ADMIN_OP];
+
     fn later_gift(test: &str) -> (Fixtures, World, LaterReply) {
-        let nodes = [LOGIN, COMMANDS, "game.write.grant_items", ADMIN_OP];
-        let fixtures = Fixtures::new(test).add("item_gift", "item_gift", &nodes, 0);
+        gift_later(Fixtures::new(test).add("item_gift", "item_gift", GIFT, 0))
+    }
+
+    /// `gift` from player 10001 to 10002, in another world, so the plugin answers it later.
+    fn gift_later(fixtures: Fixtures) -> (Fixtures, World, LaterReply) {
         let plugins = fixtures.load();
         let gift = plugin_command(&registry(&plugins), "gift");
         let (mut world, _) = world(&plugins, NOTHING);
@@ -829,9 +838,9 @@ mod tests {
         )
     }
 
-    fn granted(world: &mut World) {
+    fn granted(world: &mut World, asker: Option<u32>) {
         let granted = WitReply::Op(Ok(vec!["Granted.".into()]));
-        let delivered = call(world, 0, |instance| instance.on_reply(1, &granted));
+        let delivered = call_on(world, 0, asker, |instance| instance.on_reply(1, &granted));
 
         assert!(matches!(delivered, Some(Ok(()))));
     }
@@ -840,10 +849,118 @@ mod tests {
     async fn a_pending_command_answers_once_its_plugin_replies() {
         let (_fixtures, mut world, later) = later_gift("command-later");
 
-        granted(&mut world);
+        granted(&mut world, None);
 
         let reply = later.wait().await.unwrap();
         assert_eq!(render::plain(&reply), ["Sent 10002 the gift."]);
+    }
+
+    /// The answer to `fixture`'s `gift`, its op's reply delivered from another thread.
+    async fn thread_gift(fixture: &str) -> Vec<String> {
+        let fixtures = Fixtures::new(&format!("thread-gift-{fixture}"))
+            .add(fixture, fixture, GIFT, 0)
+            .threaded(fixture);
+        let (_fixtures, mut world, later) = gift_later(fixtures);
+        let asked = call(&mut world, 0, |instance| instance.kind());
+        let Some(InstanceKind::Thread(asker)) = asked else {
+            panic!("{fixture} runs on thread instances");
+        };
+
+        thread::scope(|scope| scope.spawn(|| granted(&mut world, Some(asker))).join())
+            .expect("the reply is delivered");
+
+        render::plain(&later.wait().await.unwrap())
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn the_typescript_greeters_gift_answers_once_its_awaited_op_replies() {
+        assert_eq!(thread_gift("greeter_ts").await, ["Sent 10002 the gift."]);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn the_python_greeters_gift_answers_once_its_awaited_op_replies() {
+        assert_eq!(thread_gift("greeter_py").await, ["Sent 10002 the gift."]);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn the_csharp_greeters_gift_answers_once_its_awaited_op_replies() {
+        assert_eq!(thread_gift("greeter_cs").await, ["Sent 10002 the gift."]);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn the_c_greeters_gift_answers_once_its_op_replies() {
+        assert_eq!(thread_gift("greeter_c").await, ["Sent 10002 the gift."]);
+    }
+
+    /// A world of `plugins`, as world task `task`, whose player `uid` killed `kills` monsters.
+    fn hunted(plugins: &Arc<GamePlugins>, uid: Uid, kills: usize, task: u64) -> (World, Entity) {
+        let (mut world, registry) = world(plugins, NOTHING);
+        world.resource_mut::<PluginWorld>().serve_as(task);
+        world.init_resource::<EntityIndex>();
+        let root = SceneRoot {
+            id: SceneId(3),
+            kind: SceneKind::BigWorld,
+            owner: uid,
+        };
+        let scene = world.spawn(root).id();
+        let player = spawn_player(&mut world, uid).unwrap();
+
+        for _ in 0..kills {
+            let death = MonsterDied {
+                killer: Some(uid),
+                owners: vec![uid],
+                ..died(scene)
+            };
+            emit(&mut world, death);
+        }
+
+        let mut react = registry.build_react();
+        settle(
+            &mut world,
+            registry.routes(),
+            &mut react,
+            SettleLimits::default(),
+        );
+
+        (world, player)
+    }
+
+    #[test]
+    fn the_typescript_greeter_counts_kills_per_world_on_its_thread_instance() {
+        let nodes = [LOGIN, MONSTER_DIED, COMMANDS, SYSTEM_MESSAGE];
+        let fixtures = Fixtures::new("thread-kills")
+            .add("greeter_ts", "greeter_ts", &nodes, 0)
+            .threaded("greeter_ts");
+        let plugins = fixtures.load();
+        let kills = plugin_command(&registry(&plugins), "kills");
+
+        // One killer in both, so only world-local rows can tell the counts apart.
+        let (mut first, in_first) = hunted(&plugins, UID, 2, 1);
+        let (mut second, in_second) = hunted(&plugins, UID, 1, 2);
+        let twice = run_world_command(&mut first, in_first, kills, &Args::default());
+        let once = run_world_command(&mut second, in_second, kills, &Args::default());
+
+        assert_eq!(render::plain(&twice.unwrap()), ["10001 killed 2 monsters."]);
+        assert_eq!(render::plain(&once.unwrap()), ["10001 killed 1 monsters."]);
+    }
+
+    #[test]
+    fn the_csharp_demo_says_hello_to_the_console_and_to_a_player() {
+        let fixtures = demo("command-demo-hello");
+        let plugins = fixtures.load();
+        let stock = CommandRegistry::new(crate::commands::stock_commands()).unwrap();
+        let hello = command_defs(&plugins, &stock).pop().unwrap();
+        let (handler, from_player) = parsed_with_handler(hello, "hello-world").unwrap();
+        let Handler::Plugin(hello) = handler else {
+            panic!("hello-world is not a plugin command");
+        };
+        let from_console = Args::default().with_caller(Caller::Operator);
+
+        let to_player = plugins.on_service(hello, &from_player).unwrap();
+        let to_console = plugins.on_service(hello, &from_console).unwrap();
+
+        assert_eq!(render::plain(&to_player), ["Hello, player!"]);
+        assert_eq!(render::plain(&to_console), ["Hello, console!"]);
     }
 
     #[tokio::test(start_paused = true)]

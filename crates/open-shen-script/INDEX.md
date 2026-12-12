@@ -13,9 +13,11 @@ unbound name.
 - `src/bind/cx.rs`: `ScriptCx`, the lent world and frame, with `context_gadget` and `context_monster`, the group lookups bindings share
   (loaded only, `Scene::findGroup` loading, and `getActiveGroup`) and the scene entity lookups.
 - `src/bind/mod.rs`: `bind`, `Ret` (`()` for a `void` function), `OrZero`, `bind_function`
-  (catalogue and double-binding checks), the call path through `host` and `current_frame`, the
-  binding's failure value for a bad context or argument, and the process-wide per-name failure
-  throttle.
+  (catalogue or plugin name and double-binding checks), the call path through `host` and
+  `current_frame`, the binding's failure value for a bad context or argument, and the
+  process-wide per-name failure throttle.
+- `src/bind/plugin.rs`: Names server plugins define: `allow_plugin_names` (fixed before the first
+  world), `bind_plugin_functions` binding each to one `PluginFunction`, `Ret` for `MultiValue`.
 - `src/call/ability.rs`: The `AbilityLuaCall` executor (official `Scene::handleAbilityLuaCall`):
   `Gadget` and `OwnerGadget` calls on the captured gadget's controller, `FromGroup`,
   `OwnerFromGroup`, `SpecificGroup` and `AbilityGroupSourceGroup` (the call's `source_group`) calls

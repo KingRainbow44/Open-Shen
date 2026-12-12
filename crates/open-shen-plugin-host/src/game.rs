@@ -4,6 +4,7 @@ use std::sync::OnceLock;
 
 use bytes::Bytes;
 use open_shen_proto::{MessageKind, Packet};
+use open_shen_transport::ServiceKind;
 use open_shen_transport::admin::AdminOp;
 use open_shen_types::PermissionNode;
 
@@ -22,6 +23,9 @@ const SYSTEM_MESSAGE: &str = "game.write.system_message";
 /// Runs an op on a player outside the calling world.
 pub const ADMIN_OP: &str = "admin.op";
 const SCRIPT_CALL: &str = "script.call";
+const SCRIPT_DEFINE: &str = "script.define";
+/// `ScriptLib` names one plugin may define.
+const MAX_DEFINITIONS: usize = 64;
 
 /// Where `run-op` may find its player.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -43,8 +47,8 @@ pub struct GameImports {
     pub entities_near: fn(u32, Vec3, f32) -> Result<Vec<EntityInfo>, HostError>,
     pub count_item: fn(u32, u32) -> Result<u32, HostError>,
     pub quest_state_of: fn(u32, u32) -> Result<Option<QuestState>, HostError>,
-    /// Its capability is already checked.
-    pub run_op: fn(u32, AdminOp, Reach) -> Result<OpOutcome, OpError>,
+    /// Its capability is already checked; a pending answer goes back to the asking instance.
+    pub run_op: fn(u32, AdminOp, Reach, InstanceKind) -> Result<OpOutcome, OpError>,
     pub send_system_message: fn(u32, String) -> Result<(), HostError>,
     pub set_timer: fn(u64, TimerRepeat, u64) -> Result<u64, HostError>,
     pub cancel_timer: fn(u64),
@@ -77,9 +81,9 @@ pub(crate) fn imports(kind: InstanceKind) -> Result<&'static GameImports, HostEr
         .ok_or_else(|| unsupported("the game interface outside a game"))
 }
 
-/// `script.call.` and the name in lowercase, since permission words have no capitals.
-fn script_node(name: &str) -> Result<String, HostError> {
-    let node = format!("{SCRIPT_CALL}.{}", name.to_ascii_lowercase());
+/// `<family>.` and the name in lowercase, since permission words have no capitals.
+fn script_node(family: &str, name: &str) -> Result<String, HostError> {
+    let node = format!("{family}.{}", name.to_ascii_lowercase());
     let word = name.bytes().all(|byte| byte.is_ascii_alphanumeric());
     if !word || PermissionNode::parse(&node).is_err() {
         return Err(HostError::InvalidArgument(format!(
@@ -151,7 +155,7 @@ impl game::Host for InstanceState {
             _ => OpError::Unavailable("run-op needs a world or thread instance".into()),
         })?;
 
-        (imports.run_op)(uid, op, reach)
+        (imports.run_op)(uid, op, reach, self.kind())
     }
 
     fn send_system_message(&mut self, uid: u32, text: String) -> Result<(), HostError> {
@@ -163,13 +167,29 @@ impl game::Host for InstanceState {
 
 impl script::Host for InstanceState {
     fn call(&mut self, name: String, args: LuaValues) -> Result<LuaValues, HostError> {
-        self.require(&script_node(&name)?)?;
+        self.require(&script_node(SCRIPT_CALL, &name)?)?;
         self.mutate()?;
         (imports(self.kind())?.script_call)(&name, args)
     }
 
-    fn define(&mut self, _name: String) -> Result<(), HostError> {
-        Err(unsupported("script.define"))
+    fn define(&mut self, name: String) -> Result<(), HostError> {
+        self.registering()?;
+        self.require(&script_node(SCRIPT_DEFINE, &name)?)?;
+        let service = self.plugin().identity().kind;
+        if service != ServiceKind::Game {
+            let service = service.label();
+            return Err(HostError::Unavailable(format!(
+                "{service} runs no scene Lua"
+            )));
+        }
+
+        let mut registrations = self.code().registrations_mut();
+        if registrations.scripts().len() >= MAX_DEFINITIONS {
+            return Err(HostError::LimitReached("script definitions".into()));
+        }
+        registrations.define_script(name);
+
+        Ok(())
     }
 }
 

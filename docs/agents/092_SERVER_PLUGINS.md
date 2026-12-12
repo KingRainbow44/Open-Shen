@@ -1210,12 +1210,16 @@ Effort is in agent-days for one agent, rough, and includes the tests of that pha
 
 ### Phase 6: other languages, Lua and overlays (10 to 12 days)
 
-- [ ] Thread instances and `world-local`; Wizer pre-initialisation in the fixture script.
-- [ ] Guest packages for JavaScript and TypeScript, Python and C#, each with its async adapter and
-  packet constants; example plugins and wiki pages for them, C and TinyGo.
-- [ ] Plugin-defined `ScriptLib` functions and `on-script-call` (3.9).
-- [ ] Plugin overlay rows and `data.overlay`.
-- [ ] `plugin_instances` in thread mode; tests and in-game checks for phase 6.
+- [x] Thread instances and `world-local`; the fixture script's `--wizer` option.
+- [ ] Pre-initialised C# fixtures. Blocked: `wasmtime wizer` refuses them, since the .NET
+  runtime reads the WASI environment while it starts.
+- [x] Guest packages for JavaScript and TypeScript, Python and C#, each with its async adapter and
+  packet constants; example plugins and wiki pages for them and C.
+- [ ] A TinyGo example plugin and wiki page (TinyGo, `wasm-tools` and `wit-bindgen-go` are not
+  installed on the build machine).
+- [x] Plugin-defined `ScriptLib` functions and `on-script-call` (3.9).
+- [x] Plugin overlay rows and `data.overlay`.
+- [x] `plugin_instances` in thread mode; tests and in-game checks for phase 6.
 
 ## 11. Open questions
 
@@ -1573,3 +1577,94 @@ are marked **(human)** in the sections they affect. The **(agent)** decisions ca
   Release `plugin_cost`: per login 5.3 us with no plugins, 5.1 us unlistened, 6.4 us with the
   greeter listening; per packet (to server, to client) 7 ns and 19 ns unhooked, 718 ns and 691
   ns hooked both ways. PLT-345 gains an in-game check, recorded, not run.
+- [12-12-2026] (11:02:19) Phase 6 part A on `feat/plugin-host`: thread instances, plugin-defined
+  `ScriptLib` functions and plugin overlay rows. Calls the plan left open: a thread instance lives
+  in a host thread-local list keyed by the plugin, numbered from a process counter, takes no
+  snapshot when it moves to a new build, and is dropped (made again on the next call) after a
+  panic in the glue; a world keeps its timers when its thread instance faults or moves, since
+  they belong to the world; the game reads each plugin's instance mode at start, so a reload that
+  changes `instances` takes effect at the next restart; requests from thread instances still
+  answer wrong-instance. `script.define` works on the game only (other roles answer unavailable),
+  64 names a plugin, names case-sensitive with a lower-case node; the names are checked once
+  after the hosts load (`PluginHost::refuse_definitions`, a refused plugin unloaded with
+  `ReservedScript` or `SharedScript`), allowed process-wide in the script crate and bound into
+  every world `Vm` after the server's own functions, only while some plugin defined one; a reload
+  keeps the names the game started with; a failed call or a plugin already mid-call answers
+  nothing and logs why. A plugin's `overlay/` mirrors the pack's `Server/` folder, with no
+  common or version split; game, multi and sdk install the overlay folders of their `enabled`
+  plugins granted `data.overlay` (whatever their `services`) into a process global before
+  opening the pack, and `PackDir` reads, lists and checks them under `Server/`: a row table keeps
+  the pack's rows and adds each plugin's rows by the pack tool's keys, highest priority first; an
+  object file is the pack's, else the highest-priority plugin's; a key twice in one plugin's file
+  fails the load. The load log warns for `script.define` grants and for each overlay. The
+  standalone Wizer 10 takes core modules only, so `tools/plugin-fixtures.sh --wizer` runs
+  `wasmtime wizer` (wasmtime-cli 51, `cargo install wasmtime-cli --version 51.0.1 --locked`), which
+  takes components, on each example holding a `wizer.init` file naming its init function; no
+  example holds one yet, and the JavaScript and Python toolchains pre-initialise themselves. The
+  WIT is unchanged. The `plugin_instances` bench in thread mode waits for the JavaScript, Python
+  and C# fixtures of part B. PLT-350 to PLT-352's in-game checks are recorded, not run.
+- [12-12-2026] (11:42:41) Phase 6 part B on `feat/plugin-host`: guest packages for TypeScript,
+  Python and C#, a C example, and their fixtures, tests and wiki pages (PLT-353, PLT-354). Calls
+  the plan left open:
+  - Toolchains, pinned in `tools/plugin-fixtures.sh` and `OpenShen.Plugins.targets`: jco 1.43.0;
+    componentize-py 0.25.0, since 0.26.0 panics with "duplicate items detected" (wit-component
+    0.258.3) on this WIT; componentize-dotnet 0.8.0-preview00011 with NativeAOT-LLVM
+    10.0.0-rc.1.26306.1 from the `dotnet-experimental` feed (`RestoreAdditionalProjectSources`,
+    no `nuget.config`); C on `wit-bindgen` 0.64.1 and wasi-sdk 29. The script picks the
+    language by `Cargo.toml`, `package.json`, `app.py`, `<name>.csproj` or C sources, and takes
+    example names.
+  - The wit-bindgen bundled with componentize-dotnet (0.58.0, and 0.64.1 too) types some
+    flattened export parameters as `nint` and uses them as `int` (CS1503); a target after
+    `WitCompile_InvokeTool` rewrites them to `int` in the export signatures.
+  - The C# entry point: the project names its class in `OpenShenPlugin`, and a generated file
+    implements the partial `Create` that `PluginWorldExportsImpl` dispatches through, so the
+    human's `Demo.cs` builds unchanged. C# events are records nested in `Event`, each holding its
+    WIT payload as `Data` and, when the payload has a `uid`, `Uid`; `EventKind` and `CheckKind`
+    follow the WIT order so a cast converts. The other WIT types are `global using` aliases.
+  - The generated files (packet constants in three languages, the C# events) come from the
+    plugin host's test-only `guest_files` module, which fails when they are stale;
+    `OPEN_SHEN_WRITE_GUEST_FILES=1` rewrites them. Denied kinds get no constant.
+  - Python steps its coroutines by hand from `on_reply` (`Ticket`, `spawn`, `reply_later`),
+    since an `asyncio` loop would block the instance in a WASI poll; a task that raises is
+    logged, not trapped. JavaScript promises and C# `TaskCompletionSource` continuations run
+    inline in the export call, which the gift tests prove.
+  - Each greeter welcomes on login and answers a targeted `gift` awaiting a routed Mora grant, as
+    `item_gift` does. C keeps its own ticket table instead of an adapter.
+  - Fixture sizes: TypeScript 13.7 MB, Python 18.4 MB, C# 3.4 MB (demo 3.0 MB), C 0.27 MB.
+  - TinyGo is not installed (nor `wasm-tools` or `wit-bindgen-go`), so it has no example.
+  - `plugin_instances_on_threads` (release, 1,000 worlds on 4 threads, one login each): Rust
+    greeter 114 us to start each thread's instance, 1.2 us per later login, 44 KiB per thread;
+    TypeScript 1.6 ms, 50 us, 3.1 MiB; Python 1.6 ms, 17 us, 7.4 MiB; C# 14 ms, 4.3 us, 49 MiB.
+    The world-mode `plugin_instances` reads 111 us and 101 KiB per world on the same run.
+  PLT-353 and PLT-354's in-game checks are recorded, not run.
+- [12-12-2026] (12:11:35) Phase 6 review fixes on `feat/plugin-host`. Calls the plan left open:
+  - A ticket a thread instance takes is answered on that instance in the world that asked, so
+    awaited calls resume where their continuation lives. Thread instances moved from a
+    thread-local list into a per-plugin list keyed by thread number, locked only to lend and park
+    (the plan's "no lock" now means no lock held during a call). An answer whose instance is out
+    on another thread waits up to 100 ms; one whose instance is on its own thread's stack, gone or
+    never made is dropped. `PluginHost`'s drop clears the list, which holds its plugins.
+  - With that, `request` and `kv-*` work from thread instances as 3.3 asks (`Asker::Thread`,
+    `WorldPost` takes the asking thread); `run-op` hands the game its asking instance kind.
+  - Overlays skip a plugin whose `api` the host does not run or whose `plugin.wasm` misses the
+    operator's `sha256` pin (`checked_wasm`, shared with the load). Compile, link, `init` and
+    `ScriptLib` refusals still ship rows, since multi and sdk apply overlays without loading the
+    plugin. A row without its table's key field, pack or plugin, fails the load like the pack
+    tool. A second install of the same overlay set (the all-in-one roles) is silent.
+  - `greeter_ts` counts kills per world in `world-local` rows when granted
+    `event.game.monster.died` (optional, so the gift checks run without it); PLT-350's in-game
+    check uses it in place of the Rust kill counter, whose guest-memory counts thread mode breaks.
+  - The Python package refuses an `async def on_check` in `Plugin.__init_subclass__`, so
+    componentize-py fails the build with a `TypeError`. C# cannot declare one (the return type is
+    `Verdict`).
+  - C# fixtures cannot be pre-initialised: `wasmtime wizer` traps on `wasi:cli/environment`,
+    which the .NET runtime's `_initialize` calls; recorded in `PLUGINS_CSHARP.md`. The phase 6
+    tasks list it and TinyGo as open.
+  - `tools/plugin-fixtures.sh` checks `wit-bindgen --version` and wasi-sdk's `VERSION` before a
+    C build.
+- [12-12-2026] (12:28:36) Phase 6 verification on `feat/plugin-host`, after merging `main`: the
+  review fixes' per-plugin thread slots make each plugin hold instances that hold the plugin, so
+  the `Send` checks on game and all-in-one futures passed rustc's default depth of 128
+  (`recursion_depth_exceeding_limit`, a future-incompatible warning); both crates now set
+  `recursion_limit = "256"`. The TypeScript, Python and C# fixtures don't rebuild byte for byte
+  (C# differs in a 16-byte build id), so the committed ones stay.

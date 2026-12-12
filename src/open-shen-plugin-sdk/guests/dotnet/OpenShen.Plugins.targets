@@ -1,0 +1,41 @@
+<Project>
+  <!-- Import from a plugin project and name its Plugin class in OpenShenPlugin. -->
+  <PropertyGroup>
+    <OutputType>Library</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <LangVersion>latest</LangVersion>
+    <RuntimeIdentifier>wasi-wasm</RuntimeIdentifier>
+    <UseAppHost>false</UseAppHost>
+    <PublishTrimmed>true</PublishTrimmed>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <SelfContained>true</SelfContained>
+    <WitGeneratedFilesRoot>$(BaseIntermediateOutputPath)wit/</WitGeneratedFilesRoot>
+    <RestoreAdditionalProjectSources>https://pkgs.dev.azure.com/dnceng/public/_packaging/dotnet-experimental/nuget/v3/index.json</RestoreAdditionalProjectSources>
+    <OpenShenEntry>$(BaseIntermediateOutputPath)OpenShenEntry.g.cs</OpenShenEntry>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="BytecodeAlliance.Componentize.DotNet.Wasm.SDK" Version="0.8.0-preview00011" />
+    <PackageReference Include="runtime.linux-x64.microsoft.dotnet.ilcompiler.llvm" Version="10.0.0-rc.1.26306.1" />
+    <Wit Remove="**\*.wit" />
+    <Wit Include="$(MSBuildThisFileDirectory)../../wit" World="plugin" />
+    <Compile Include="$(MSBuildThisFileDirectory)src/*.cs" />
+    <Compile Include="$(OpenShenEntry)" />
+  </ItemGroup>
+
+  <!-- The bundled wit-bindgen types some export params as nint, then uses them as int. -->
+  <Target Name="OpenShenPatchExports" AfterTargets="WitCompile_InvokeTool">
+    <Exec Command="sed -i -E '/public static unsafe [a-z]+ wasmExport/ s/\bnint (p[0-9]+)/int \1/g' $(WitGeneratedFilesRoot)Plugin.cs" />
+  </Target>
+
+  <Target Name="OpenShenEntry" BeforeTargets="BeforeBuild;CoreCompile">
+    <Error Condition="'$(OpenShenPlugin)' == ''" Text="Set OpenShenPlugin to the plugin class, such as Demo.DemoPlugin." />
+    <WriteLinesToFile
+      File="$(OpenShenEntry)"
+      Lines="namespace PluginWorld%3B;public partial class PluginWorldExportsImpl { private static partial OpenShen.Plugins.Plugin Create() => new $(OpenShenPlugin)()%3B }"
+      Overwrite="true"
+      WriteOnlyWhenDifferent="true" />
+  </Target>
+</Project>

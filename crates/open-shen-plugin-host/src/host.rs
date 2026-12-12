@@ -31,12 +31,14 @@ use crate::wit::events::EventKind;
 
 /// Grants under it move data out through packets, so the load log calls them out.
 const PACKET_WRITE: &str = "packet.write";
+/// Grants under it change what scene Lua does for every player.
+const SCRIPT_DEFINE: &str = "script.define";
 
 /// The plugins one server role loaded, highest priority first, with their service threads.
 pub struct PluginHost {
     pub(crate) plugins: Vec<Arc<LoadedPlugin>>,
-    services: Vec<ServiceHandle>,
-    failed: Vec<(String, LoadError)>,
+    pub(crate) services: Vec<ServiceHandle>,
+    pub(crate) failed: Vec<(String, LoadError)>,
     pub(crate) messaging: Arc<Messaging>,
     /// The broker link's tasks, stopped with the host.
     pub(crate) tasks: Mutex<JoinSet<()>>,
@@ -86,6 +88,10 @@ pub enum LoadError {
     Link(String),
     #[error("service instance: {0}")]
     Start(String),
+    #[error("defines `ScriptLib.{0}`, which the server binds itself")]
+    ReservedScript(String),
+    #[error("defines `ScriptLib.{name}`, which plugin {other} defines too")]
+    SharedScript { name: String, other: String },
 }
 
 /// What every plugin load on this process shares.
@@ -194,6 +200,15 @@ impl Reloader {
     }
 }
 
+impl Drop for PluginHost {
+    fn drop(&mut self) {
+        // A parked thread instance holds its plugin, so it would keep both alive for good.
+        for plugin in &self.plugins {
+            plugin.threads().clear();
+        }
+    }
+}
+
 impl<'a> LoadEnv<'a> {
     pub(crate) fn new(
         config: &'a PluginsConfig,
@@ -259,20 +274,9 @@ impl<'a> LoadEnv<'a> {
         if !manifest.runs_in(self.identity.kind) {
             return Ok(None);
         }
-        if !manifest.api.runs_on(ApiVersion::HOST) {
-            return Err(LoadError::Api { plugin: manifest.api, host: ApiVersion::HOST });
-        }
 
-        let path = folder.join(COMPONENT_FILE);
-        let wasm = fs::read(&path).map_err(|source| LoadError::Io { path, source })?;
-        let sha256: [u8; 32] = Sha256::digest(&wasm).into();
+        let (wasm, sha256) = checked_wasm(&folder, &manifest, operator)?;
         let actual = hex(&sha256);
-        if let Some(pinned) = &operator.sha256
-            && !pinned.eq_ignore_ascii_case(&actual)
-        {
-            return Err(LoadError::Sha256 { pinned: pinned.clone(), actual });
-        }
-
         let capabilities = Capabilities::resolve(&manifest, &operator.grants)?;
         let pre = self.prepare(&wasm, &sha256)?;
 
@@ -319,10 +323,32 @@ impl<'a> LoadEnv<'a> {
     }
 }
 
+/// The folder's `plugin.wasm` and its digest, once the `api` and the operator's pin allow it.
+pub(crate) fn checked_wasm(
+    folder: &Path,
+    manifest: &Manifest,
+    operator: &PluginConfig,
+) -> Result<(Vec<u8>, [u8; 32]), LoadError> {
+    if !manifest.api.runs_on(ApiVersion::HOST) {
+        return Err(LoadError::Api { plugin: manifest.api, host: ApiVersion::HOST });
+    }
+
+    let path = folder.join(COMPONENT_FILE);
+    let wasm = fs::read(&path).map_err(|source| LoadError::Io { path, source })?;
+    let sha256: [u8; 32] = Sha256::digest(&wasm).into();
+    if let Some(pinned) = &operator.sha256
+        && !pinned.eq_ignore_ascii_case(&hex(&sha256))
+    {
+        return Err(LoadError::Sha256 { pinned: pinned.clone(), actual: hex(&sha256) });
+    }
+
+    Ok((wasm, sha256))
+}
+
 /// Every folder of `dir` holding a manifest that parses.
 ///
 /// The others can't be enabled anyway.
-fn discover(dir: &Path) -> Vec<(PathBuf, Manifest)> {
+pub(crate) fn discover(dir: &Path) -> Vec<(PathBuf, Manifest)> {
     let entries = match fs::read_dir(dir) {
         Ok(entries) => entries,
         Err(error) => {
@@ -361,6 +387,10 @@ pub(crate) fn announce(plugin: &LoadedPlugin) {
     let packet_write = PermissionNode::parse(PACKET_WRITE).expect("a valid node");
     if code.capabilities().effective().allows_under(&packet_write) {
         warn!("plugin {} may change, send and inject packets", manifest.id);
+    }
+    let script_define = PermissionNode::parse(SCRIPT_DEFINE).expect("a valid node");
+    if code.capabilities().effective().allows_under(&script_define) {
+        warn!("plugin {} may add ScriptLib functions", manifest.id);
     }
 
     let operator = plugin.config();

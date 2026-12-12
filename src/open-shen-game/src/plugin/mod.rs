@@ -13,7 +13,7 @@ mod storage;
 mod testing;
 mod world;
 
-use std::collections::VecDeque;
+use std::collections::{BTreeMap, VecDeque};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 
@@ -27,6 +27,7 @@ use open_shen_plugin_host::wit::packets::Direction;
 use open_shen_plugin_host::wit::types::InstanceKind;
 use open_shen_plugin_host::{
     Clock, DEFERRED_DROPPED, InstanceMode, PacketHooks, PluginHost, PluginInstance, Registrations,
+    ThreadInstance,
 };
 use open_shen_transport::Identity;
 use open_shen_types::Uid;
@@ -51,6 +52,10 @@ const KIND_BITS: usize = 128;
 pub struct GamePlugins {
     host: PluginHost,
     clock: Clock,
+    /// By plugin index, as each loaded: a reload keeps it until a restart.
+    modes: Vec<InstanceMode>,
+    /// The plugin answering each `ScriptLib` name, fixed at load like the `Vm`s that bind them.
+    scripts: BTreeMap<&'static str, usize>,
     routing: ArcSwap<Routing>,
     /// Apart from the host, so a drain job never holds the last handle to its own thread.
     deferred: Vec<Arc<Deferred>>,
@@ -83,16 +88,11 @@ impl GamePlugins {
             return None;
         }
 
-        let host = PluginHost::new(config, identity, clock.clone(), bridge::KINDS);
+        let mut host = PluginHost::new(config, identity, clock.clone(), bridge::KINDS);
+        host.refuse_definitions(|name| open_shen_script::catalogue::entry(name).is_some());
         if host.is_empty() {
             warn!("no enabled plugin loaded, so the game runs without plugins");
             return None;
-        }
-        for plugin in host.plugins() {
-            if plugin.code().manifest().instances == InstanceMode::Thread {
-                let id = plugin.id();
-                warn!(plugin = %id, "thread instances aren't built yet, so it runs world instances");
-            }
         }
 
         reads::install();
@@ -109,10 +109,19 @@ impl GamePlugins {
             .iter()
             .map(|_| Arc::default())
             .collect();
+        let modes = host
+            .plugins()
+            .iter()
+            .map(|plugin| plugin.code().manifest().instances)
+            .collect();
+        let scripts = script::defined(&routing.registrations);
+        open_shen_script::allow_plugin_names(scripts.keys().copied());
 
         Self {
             host,
             clock,
+            modes,
+            scripts,
             routing: ArcSwap::from_pointee(routing),
             deferred,
         }
@@ -248,6 +257,11 @@ impl GamePlugins {
 
     fn world_instance(&self, plugin: usize, world: u64) -> PluginInstance {
         self.host.plugins()[plugin].instance(InstanceKind::World(world), self.clock.clone())
+    }
+
+    /// None while this thread's instance is already out for a call.
+    fn thread_instance(&self, plugin: usize, world: u64) -> Option<ThreadInstance> {
+        self.host.plugins()[plugin].thread_instance(&self.clock, world)
     }
 
     /// Queues `event` for the plugin's service instance and posts one drain if none runs.

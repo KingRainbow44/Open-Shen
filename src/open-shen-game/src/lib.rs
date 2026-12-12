@@ -1,4 +1,6 @@
 //! The game server: world tasks, session routing, offline operations.
+// Plugin instances hold their plugin, so `Send` checks on server futures pass 128 deep.
+#![recursion_limit = "256"]
 
 pub mod admin;
 pub mod builder;
@@ -159,6 +161,10 @@ impl GameServer {
         stop: CancellationToken,
     ) -> Result<(), GameError> {
         // Step 1: Load the pack and log the quest gate.
+        #[cfg(feature = "plugins")]
+        open_shen_resources::install_plugin_overlays(open_shen_plugin_host::overlays(
+            &config.plugins,
+        ));
         #[cfg(feature = "feature-gacha")]
         let gacha = seam::gacha::GachaReload::new(config.resources.path.clone());
         let (data, layouts, vision, scripts) = load_pack(config.resources, &config.game).await?;

@@ -26,15 +26,19 @@ the game's glue asks a `LoadedPlugin` for world and thread instances.
 - `game.rs`: `GameImports`, the game's answers to the `game` reads, `run-op`,
   `send-system-message`, world timers, `storage.player-*`, `script.call` and the packets a plugin
   sends or injects, installed once by `install_game_imports`; their capabilities (`game.read`,
-  `game.write.<op>`, `admin.op` as `Reach`, `script.call.<name>`) checked here.
+  `game.write.<op>`, `admin.op` as `Reach`, `script.call.<name>`) checked here; `script.define`
+  (`script.define.<name>`, game only, 64 names).
+- `guest_files.rs`: Test only: renders the guest packages' generated files (packet constants for
+  TypeScript, Python and C#, the C# event kinds and records from `events.wit`) and checks them;
+  `OPEN_SHEN_WRITE_GUEST_FILES=1` rewrites them.
 - `host.rs`: `PluginHost` (discovery in `[plugins] dir`, the api, sha256 and capability checks,
   priority order, the audit log lines, `reloads` and `reloaded` counting reloads), `LoadError`
   and `Reloader`, what a reload loads with again.
 - `instance.rs`: `PluginInstance` (`on_event`, `on_check`, `on_packet`, `on_message`, `on_request`,
-  `deliver`, `on_timer`, `on_command`, `on_reply`, `on_http`; lazy creation, the call deadline,
-  fault, drop and recreate; `is_stale`, `renew` and `adopt`, the move to a reloaded build through
-  `on-snapshot`, `on-unload` and `on-restore`), `CallError`, `FaultKind`, the memory caps per
-  instance kind and the `Limits` limiter.
+  `deliver`, `on_timer`, `on_command`, `on_reply`, `on_script_call`, `on_http`; lazy creation,
+  the call deadline, fault, drop and recreate; `is_stale`, `renew` and `adopt`, the move to a
+  reloaded build through `on-snapshot`, `on-unload` and `on-restore`), `CallError`, `FaultKind`,
+  the memory caps per instance kind and the `Limits` limiter.
 - `kv.rs`: The `storage.kv-*` imports: `storage.kv`, the 128-byte key and 64 KiB value bounds,
   the stamped plugin id, calls to dbgate (sdk on the global roles) answered through `on-reply`;
   `kv-watch` (service instance, 16 prefixes) copying its rows into the local store and following
@@ -55,6 +59,8 @@ the game's glue asks a `LoadedPlugin` for world and thread instances.
   30 s at most), `TokenBucket` (200 a second, burst 400, drops counted), `Messaging` and its
   `Link`, `ToWorld` and the game's `WorldPost`, request answers mapped to `host-error`; key-value
   calls share the outbox and the bucket.
+- `overlay.rs`: `overlays`, the `overlay/` folders (`OVERLAY_DIR`) of the enabled plugins granted
+  `data.overlay` whose `api` and `sha256` pin pass, highest priority first, for the resource pack.
 - `op.rs`: The WIT `admin-op` as the admin catalogue's `AdminOp`, and its `game.write.<op>` node.
 - `packets.rs`: The `packets` imports; snake-case names both ways (`kind_of`, `name_of`), the
   deny list built from credential field names at any depth (`is_denied`), `KindSet` (one bit per
@@ -68,8 +74,8 @@ the game's glue asks a `LoadedPlugin` for world and thread instances.
   `http.respond`, fault window and count, `PluginState` (running, disabled by an operator,
   faulted), service queue and message rate bucket.
 - `registrations.rs`: `Registrations` from the service `init` (events, checks, commands,
-  `PacketHook`s and HTTP route prefixes, `serves`), and the capability node of every event and check
-  kind (`event_node`, `check_node`).
+  `PacketHook`s, HTTP route prefixes and `ScriptLib` names, `serves`), and the capability node of
+  every event and check kind (`event_node`, `check_node`).
 - `role.rs`: `PluginHost::start` for the roles without worlds (sdk, dispatch, node, multi),
   `raise` and `listens`, `answers`, and `ask_blocking`/`ask`, each answering service instance in
   priority order with 1 s each, the first deny stopping and a replacement passed on.
@@ -79,6 +85,9 @@ the game's glue asks a `LoadedPlugin` for world and thread instances.
 - `sandbox.rs`: `Sandbox`: the WASI context, locked down except for the operator's mounts and
   network allowlist (service instances only) and env vars; stdout and stderr go to the plugin's
   log; `OutgoingHttp`, the `wasi:http` hooks that send only to a listed `host:port`.
+- `scripts.rs`: `PluginHost::refuse_definitions`: a plugin defining a `ScriptLib` name the server
+  binds, or one another plugin defines too, is unloaded with `LoadError::ReservedScript` or
+  `SharedScript`.
 - `series.rs`: `PluginSeries`: `open_shen_plugin_<id>__<name>` series capped at 32, and the
   host's per-plugin calls, faults, memory and dropped messages series.
 - `service.rs`: `ServiceHandle`: the service instance's own thread and job queue, `Timers`.
@@ -90,6 +99,9 @@ the game's glue asks a `LoadedPlugin` for world and thread instances.
 - `store.rs`: `LocalStore`, the key-value rows behind `storage.local-*` and `storage.world-*`.
 - `testing.rs`: Test helpers: fixture components, a temp plugins dir, loaded plugins, a game
   broker on the in-process bus, `eventually` and a `WorldPost` that collects deliveries.
+- `thread.rs`: `ThreadInstance`, a plugin's instance on this worker thread, made on the thread's
+  first call, lent to one world's call at a time and parked again on drop (`discard` drops it);
+  `asking_instance` lends one to an answer for the ticket it took, from any thread.
 - `unsupported.rs`: Every other import, linked so it answers unavailable instead of trapping.
 - `wasi_io.rs`: The `wasi:io` poll and streams that replace wasmtime's blocking ones: a world
   call never waits, a service call waits until its deadline (`Wait`, `WaitedTooLong`).

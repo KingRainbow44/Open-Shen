@@ -457,12 +457,33 @@ mod tests {
         let asked = pinger.request("ponger".into(), game(2), "ping".into(), Vec::new(), 0);
         let ticket = asked.unwrap();
 
-        let (plugin, world, delivery) = eventually(|| delivered.try_recv().ok()).await;
+        let (plugin, world, _, delivery) = eventually(|| delivered.try_recv().ok()).await;
         assert_eq!((plugin.as_str(), world), ("pinger", WORLD));
         assert!(matches!(
             delivery,
             ToWorld::Reply(answered, Reply::Message(Err(HostError::NotLoaded))) if answered == ticket
         ));
+    }
+
+    #[tokio::test]
+    async fn a_thread_instances_answer_goes_to_its_world_and_thread() {
+        let bus = InProcessBus::new();
+        let mut sending = TestPlugins::new("link-thread-1");
+        sending.add("pinger", "pinger", PINGER, PINGER_GRANTS);
+        let receiving = TestPlugins::new("link-thread-2");
+        let (one, two) = (sending.host_on(1), receiving.host_on(2));
+        let (post, delivered) = worlds();
+        one.connect(&broker(&bus, 1), Some(post)).await.unwrap();
+        two.connect(&broker(&bus, 2), None).await.unwrap();
+
+        let mut pinger = state(&one, "pinger", InstanceKind::Thread(3));
+        pinger.world = Some(WORLD);
+        let asked = pinger.request("ponger".into(), game(2), "ping".into(), Vec::new(), 0);
+        let ticket = asked.unwrap();
+
+        let (_, world, thread, delivery) = eventually(|| delivered.try_recv().ok()).await;
+        assert_eq!((world, thread), (WORLD, Some(3)));
+        assert!(matches!(delivery, ToWorld::Reply(answered, _) if answered == ticket));
     }
 
     #[tokio::test]
@@ -479,7 +500,7 @@ mod tests {
             .request("ponger".into(), game(9), "ping".into(), Vec::new(), 0)
             .unwrap();
 
-        let (_, _, delivery) = eventually(|| delivered.try_recv().ok()).await;
+        let (_, _, _, delivery) = eventually(|| delivered.try_recv().ok()).await;
         assert!(matches!(
             delivery,
             ToWorld::Reply(_, Reply::Message(Err(HostError::NotLoaded)))
@@ -510,7 +531,7 @@ mod tests {
         pinger
             .request("ponger".into(), game(2), "ping".into(), Vec::new(), 50)
             .unwrap();
-        let (_, _, delivery) = eventually(|| delivered.try_recv().ok()).await;
+        let (_, _, _, delivery) = eventually(|| delivered.try_recv().ok()).await;
 
         assert!(matches!(
             delivery,
@@ -604,7 +625,7 @@ mod tests {
 
         let last = eventually(|| local(&host, "ponger", "last")).await;
         assert_eq!(last, "ponger ServiceKind::Game 1 up");
-        let (plugin, world, delivery) = delivered.try_recv().unwrap();
+        let (plugin, world, _, delivery) = delivered.try_recv().unwrap();
         assert_eq!((plugin.as_str(), world), ("ponger", WORLD));
         let ToWorld::Message(message) = delivery else {
             panic!("{delivery:?}");

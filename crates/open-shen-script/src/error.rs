@@ -35,6 +35,9 @@ pub enum ScriptError {
     NoController(Arc<str>),
     #[error("nested call: {0}")]
     Nested(String),
+    /// A server plugin's function gave no answer, or answered an error.
+    #[error("plugin: {0}")]
+    Plugin(String),
     #[error(transparent)]
     Group(#[from] GroupError),
 }

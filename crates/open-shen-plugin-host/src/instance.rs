@@ -20,6 +20,7 @@ use crate::wit::http::{HttpReply, HttpRequest};
 use crate::wit::messages::Message;
 use crate::wit::packets::{Direction, PacketAction, PacketTarget};
 use crate::wit::replies::Reply;
+use crate::wit::script::{LuaValues, ScriptContext};
 use crate::wit::types::InstanceKind;
 
 /// Milliseconds on the role's clock: the world's in a world instance, the process's otherwise.
@@ -84,6 +85,8 @@ pub struct PluginInstance {
     kind: InstanceKind,
     clock: Clock,
     deadline: Duration,
+    /// The world of the running call: fixed for a world instance, set per call for a thread one.
+    world: Option<u64>,
     live: Option<Live>,
 }
 
@@ -100,6 +103,10 @@ impl PluginInstance {
     pub(crate) fn new(plugin: Arc<LoadedPlugin>, kind: InstanceKind, clock: Clock) -> Self {
         Self {
             deadline: call_deadline(kind, plugin.config().deadline_ms),
+            world: match kind {
+                InstanceKind::World(world) => Some(world),
+                _ => None,
+            },
             plugin,
             kind,
             clock,
@@ -113,6 +120,11 @@ impl PluginInstance {
 
     pub fn plugin(&self) -> &Arc<LoadedPlugin> {
         &self.plugin
+    }
+
+    /// Names `world` as the calling world of a thread instance's next calls.
+    pub(crate) fn serve(&mut self, world: u64) {
+        self.world = Some(world);
     }
 
     /// False until the first call, and again after a fault.
@@ -194,7 +206,9 @@ impl PluginInstance {
 
     /// Snapshots and unloads the live instance, best effort, then drops it.
     fn leave(&mut self) -> Option<Vec<u8>> {
-        let state = if self.plugin.config().snapshot {
+        // A thread instance keeps its per-world state in the host, so it has none of its own.
+        let thread = matches!(self.kind, InstanceKind::Thread(_));
+        let state = if self.plugin.config().snapshot && !thread {
             self.guarded(|bindings, store| bindings.call_on_snapshot(store))
                 .ok()
         } else {
@@ -232,6 +246,7 @@ impl PluginInstance {
     ) -> Result<R, CallError> {
         let live = self.live.as_mut().expect("checked by `guarded`");
         let state = live.store.data_mut();
+        state.world = self.world;
         state.limits.forget_refusal();
         state.call_ends = Instant::now() + self.deadline;
         state.mutations = 0;
@@ -303,6 +318,16 @@ impl PluginInstance {
         self.call(|bindings, store| bindings.call_on_reply(store, ticket, reply))
     }
 
+    /// Scene Lua calling `ScriptLib.<name>`, a name the plugin defined.
+    pub fn on_script_call(
+        &mut self,
+        name: &str,
+        cx: ScriptContext,
+        args: &LuaValues,
+    ) -> Result<Result<LuaValues, String>, CallError> {
+        self.call(|bindings, store| bindings.call_on_script_call(store, name, cx, args))
+    }
+
     pub fn on_http(&mut self, request: &HttpRequest) -> Result<HttpReply, CallError> {
         self.call(|bindings, store| bindings.call_on_http(store, request))
     }
@@ -316,13 +341,14 @@ impl PluginInstance {
 
     /// An instance of `code` that has run `init`.
     fn create(&self, code: Arc<Code>) -> Result<Live, Fault> {
-        let state = InstanceState::new(
+        let mut state = InstanceState::new(
             self.plugin.clone(),
             Arc::clone(&code),
             self.kind,
             self.clock.clone(),
         )
         .map_err(|error| Fault { kind: FaultKind::Create, detail: error.to_string() })?;
+        state.world = self.world;
         let start_deadline = START_DEADLINE.max(self.deadline);
         let mut store = Store::new(engine(), state);
         store.limiter(|state| &mut state.limits);
@@ -521,6 +547,9 @@ fn classify(error: &wasmtime::Error, limits: &Limits) -> FaultKind {
 
 #[cfg(test)]
 mod tests {
+    use std::sync::Barrier;
+    use std::thread;
+
     use super::*;
     use crate::testing::{LOGIN, Loaded, clock};
     use crate::wit::commands::{CommandOutput, Host as _};
@@ -922,6 +951,62 @@ mod tests {
             grown / WORLDS
         );
         drop(worlds);
+    }
+
+    /// Run with `--release --ignored --nocapture`: 1,000 worlds sharing 4 threads' instances.
+    #[test]
+    #[ignore = "a benchmark, run by hand in release"]
+    fn plugin_instances_on_threads() {
+        const WORLDS: u64 = 1_000;
+        const THREADS: u64 = 4;
+        const NODES: &[&str] = &[LOGIN, "command.register", "game.write.system_message"];
+
+        for fixture in ["greeter", "greeter_ts", "greeter_py", "greeter_cs"] {
+            let loaded = Loaded::new(&format!("threads-{fixture}"), fixture, NODES);
+            let resident = resident_kib();
+            let done = Barrier::new(usize::try_from(THREADS).unwrap() + 1);
+
+            let (first, rest, grown) = thread::scope(|scope| {
+                let (loaded, done) = (&loaded, &done);
+                let workers: Vec<_> = (0..THREADS)
+                    .map(|thread| scope.spawn(move || logins(loaded, thread, done)))
+                    .collect();
+                done.wait();
+                let grown = resident_kib().saturating_sub(resident);
+                done.wait();
+                let timings = workers.into_iter().map(|worker| worker.join().unwrap());
+                let (first, rest) = timings.fold((Duration::ZERO, Duration::ZERO), |sum, add| {
+                    (sum.0 + add.0, sum.1 + add.1)
+                });
+
+                (first, rest, grown)
+            });
+
+            let threads = u32::try_from(THREADS).unwrap();
+            let calls = u32::try_from(WORLDS - THREADS).unwrap();
+            println!(
+                "plugin_instances_on_threads: {fixture}, {WORLDS} worlds on {THREADS} threads: \
+                 {:?} to start each thread's instance, {:?} per later login, {} KiB resident per thread",
+                first / threads,
+                rest / calls,
+                grown / THREADS
+            );
+        }
+
+        /// One login per world of `thread`'s share; the first call's time, then the rest's.
+        fn logins(loaded: &Loaded, thread: u64, done: &Barrier) -> (Duration, Duration) {
+            let mut times = Vec::new();
+            for world in (thread..WORLDS).step_by(usize::try_from(THREADS).unwrap()) {
+                let started = Instant::now();
+                let mut instance = loaded.plugin().thread_instance(&clock(), world).unwrap();
+                instance.on_event(&login()).unwrap();
+                times.push(started.elapsed());
+            }
+            done.wait();
+            done.wait();
+
+            (times[0], times[1..].iter().sum())
+        }
     }
 
     /// The process's resident set from `/proc`, 0 where there is none.

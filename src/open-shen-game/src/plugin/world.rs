@@ -1,6 +1,7 @@
 //! A world's plugin instances, created on first call and dropped with the world, and its timers.
 
 use std::collections::BTreeMap;
+use std::ops::{Deref, DerefMut};
 use std::panic::{self, AssertUnwindSafe};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
@@ -8,9 +9,9 @@ use std::time::Duration;
 use open_shen_ecs::prelude::{
     Clock, Entity, Fired, Repeat, Resource, TimerId, TimerSpec, World, cancel, schedule,
 };
-use open_shen_plugin_host::PluginInstance;
 use open_shen_plugin_host::wit::host::TimerRepeat;
 use open_shen_plugin_host::wit::types::HostError;
+use open_shen_plugin_host::{InstanceMode, PluginInstance, ThreadInstance};
 use tracing::debug;
 
 use super::GamePlugins;
@@ -40,6 +41,32 @@ enum Slot {
     Idle(Option<Box<PluginInstance>>),
     /// Out for a call, so a call that reaches the plugin again is refused.
     Busy,
+}
+
+/// The instance a call runs on: the world's own, or the one of the thread the call runs on.
+enum Lent {
+    World(Box<PluginInstance>),
+    Thread(ThreadInstance),
+}
+
+impl Deref for Lent {
+    type Target = PluginInstance;
+
+    fn deref(&self) -> &PluginInstance {
+        match self {
+            Self::World(instance) => instance,
+            Self::Thread(instance) => instance,
+        }
+    }
+}
+
+impl DerefMut for Lent {
+    fn deref_mut(&mut self) -> &mut PluginInstance {
+        match self {
+            Self::World(instance) => instance,
+            Self::Thread(instance) => instance,
+        }
+    }
 }
 
 struct Armed {
@@ -72,6 +99,12 @@ impl PluginWorld {
         &self.inputs
     }
 
+    /// Names the world task `id`, since unserved test handles all share one.
+    #[cfg(test)]
+    pub(super) fn serve_as(&mut self, id: u64) {
+        self.id = id;
+    }
+
     #[cfg(test)]
     pub(super) fn is_created(&mut self, plugin: usize) -> bool {
         matches!(self.slot(plugin), Some(Slot::Idle(Some(_))))
@@ -87,10 +120,35 @@ impl PluginWorld {
         Some(slot.get_mut().unwrap_or_else(PoisonError::into_inner))
     }
 
-    fn take(&mut self, plugin: usize) -> Option<Box<PluginInstance>> {
+    /// The thread instance `asker` when one asked for what the call answers.
+    fn take(&mut self, plugin: usize, asker: Option<u32>) -> Option<Lent> {
+        if self.plugins.modes.get(plugin) == Some(&InstanceMode::Thread) {
+            if let Some(thread) = asker {
+                let lent = self.plugins.host.plugins()[plugin].asking_instance(thread, self.id);
+                if lent.is_none() {
+                    debug!(
+                        plugin,
+                        thread, "dropped an answer its thread instance can't take"
+                    );
+                }
+
+                return lent.map(Lent::Thread);
+            }
+
+            let lent = self.plugins.thread_instance(plugin, self.id);
+            if lent.is_none() {
+                debug!(plugin, "skipped a call into a plugin already on the stack");
+            }
+
+            return lent.map(Lent::Thread);
+        }
+
         match std::mem::replace(self.slot(plugin)?, Slot::Busy) {
-            Slot::Idle(Some(instance)) => Some(instance),
-            Slot::Idle(None) => Some(Box::new(self.plugins.world_instance(plugin, self.id))),
+            Slot::Idle(Some(instance)) => Some(Lent::World(instance)),
+            Slot::Idle(None) => {
+                let instance = self.plugins.world_instance(plugin, self.id);
+                Some(Lent::World(Box::new(instance)))
+            }
             Slot::Busy => {
                 debug!(plugin, "skipped a call into a plugin already on the stack");
                 None
@@ -136,7 +194,7 @@ pub(super) fn plugin_id(world: &World, plugin: usize) -> String {
     plugins.plugins.host.plugins()[plugin].id().to_string()
 }
 
-/// Runs `run` on the plugin's instance for this world, with the world readable through imports.
+/// Runs `run` on the plugin's world or thread instance, with the world readable through imports.
 ///
 /// None when the world has no plugins or the plugin is already mid-call.
 pub(super) fn call<R>(
@@ -144,32 +202,57 @@ pub(super) fn call<R>(
     plugin: usize,
     run: impl FnOnce(&mut PluginInstance) -> R,
 ) -> Option<R> {
-    let mut instance = world.get_resource_mut::<PluginWorld>()?.take(plugin)?;
+    call_on(world, plugin, None, run)
+}
+
+/// As `call`, on thread instance `asker` when it asked for the answer `run` hands over.
+pub(super) fn call_on<R>(
+    world: &mut World,
+    plugin: usize,
+    asker: Option<u32>,
+    run: impl FnOnce(&mut PluginInstance) -> R,
+) -> Option<R> {
+    let mut lent = world
+        .get_resource_mut::<PluginWorld>()?
+        .take(plugin, asker)?;
+    // A thread instance's timers belong to the world, like its world-local rows.
+    let owns_timers = matches!(lent, Lent::World(_));
     // The new build never set those timers, so their ids would mean nothing to it.
-    if instance.is_stale() {
+    if owns_timers && lent.is_stale() {
         cancel_all_timers(world, plugin);
     }
     let result = panic::catch_unwind(AssertUnwindSafe(|| {
-        scoped(world, plugin, || run(&mut instance))
+        scoped(world, plugin, || run(&mut lent))
     }));
 
     // A faulted instance starts over, so the timers it set would wake a stranger.
-    let fresh = result.is_err() || !instance.is_live() || instance.plugin().is_disabled();
-    if fresh {
+    let fresh = result.is_err() || !lent.is_live() || lent.plugin().is_disabled();
+    if owns_timers && fresh {
         cancel_all_timers(world, plugin);
     }
-    if let Some(mut plugins) = world.get_resource_mut::<PluginWorld>()
-        && let Some(slot) = plugins.slot(plugin)
-    {
-        *slot = match &result {
-            Ok(_) => Slot::Idle(Some(instance)),
-            Err(_) => Slot::Idle(None),
-        };
-    }
+    give_back(world, plugin, lent, result.is_ok());
 
     match result {
         Ok(result) => Some(result),
         Err(panic) => panic::resume_unwind(panic),
+    }
+}
+
+/// Puts the instance back for the next call, or drops it after a panic in the glue.
+fn give_back(world: &mut World, plugin: usize, lent: Lent, returned: bool) {
+    match lent {
+        Lent::Thread(instance) => {
+            if !returned {
+                instance.discard();
+            }
+        }
+        Lent::World(instance) => {
+            if let Some(mut plugins) = world.get_resource_mut::<PluginWorld>()
+                && let Some(slot) = plugins.slot(plugin)
+            {
+                *slot = Slot::Idle(returned.then_some(instance));
+            }
+        }
     }
 }
 
@@ -268,17 +351,25 @@ fn fire(world: &mut World, fired: Fired) {
 
 #[cfg(test)]
 mod tests {
-    use open_shen_ecs::prelude::{PLUGIN_API, Plugin};
+    use open_shen_ecs::prelude::{PLUGIN_API, Plugin, spawn_player};
+    use std::ptr;
+
+    use open_shen_player_core::item::{self, BagLimits};
     use open_shen_plugin_host::wit::events::{Event, PlayerLogin};
+    use open_shen_plugin_host::wit::storage::Host as _;
+    use open_shen_types::{ItemId, Uid};
 
     use super::*;
-    use crate::plugin::testing::{COMMANDS, Fixtures, LOGIN, SYSTEM_MESSAGE, world};
+    use crate::plugin::testing::{COMMANDS, Fixtures, LOGIN, SYSTEM_MESSAGE, demo, world};
 
     const NOTHING: Plugin = Plugin {
         name: "test-nothing",
         api: PLUGIN_API,
         build: |_| {},
     };
+    const FIRST: Uid = Uid(10_001);
+    const SECOND: Uid = Uid(10_002);
+    const PRIMOGEM: ItemId = ItemId(201);
 
     fn greeter(test: &str) -> Fixtures {
         Fixtures::new(test).add("greeter", "greeter", &[LOGIN, COMMANDS, SYSTEM_MESSAGE], 0)
@@ -293,10 +384,57 @@ mod tests {
         let fixtures = greeter("reentry");
         let (mut world, _) = world(&fixtures.load(), NOTHING);
 
-        let outer = world.resource_mut::<PluginWorld>().take(0);
+        let outer = world.resource_mut::<PluginWorld>().take(0, None);
 
         assert!(outer.is_some());
         assert!(call(&mut world, 0, |_| ()).is_none());
+    }
+
+    #[test]
+    fn two_worlds_on_one_thread_share_its_instance_and_world_local_keeps_them_apart() {
+        let fixtures = Fixtures::new("thread-worlds")
+            .add("noop", "noop", &[], 0)
+            .threaded("noop");
+        let plugins = fixtures.load();
+        let (mut first, _) = world(&plugins, NOTHING);
+        let (mut second, _) = world(&plugins, NOTHING);
+        second.resource_mut::<PluginWorld>().serve_as(2);
+        let set = |world: &mut World, value: u8| {
+            let row = Some(vec![value]);
+            call(world, 0, |instance| {
+                let set =
+                    instance.call(|_, store| Ok(store.data_mut().world_set("hits".into(), row)));
+                assert!(matches!(set, Ok(Ok(()))));
+                ptr::from_ref::<PluginInstance>(instance)
+            })
+        };
+        let get = |world: &mut World| {
+            call(world, 0, |instance| {
+                instance.call(|_, store| Ok(store.data_mut().world_get("hits".into())))
+            })
+        };
+
+        let in_first = set(&mut first, 3).unwrap();
+        let in_second = set(&mut second, 4).unwrap();
+
+        assert!(ptr::eq(in_first, in_second));
+        assert!(matches!(get(&mut first), Some(Ok(Ok(Some(row)))) if row == [3]));
+        assert!(matches!(get(&mut second), Some(Ok(Ok(Some(row)))) if row == [4]));
+    }
+
+    #[test]
+    fn a_thread_instance_keeps_the_world_timers_when_it_faults() {
+        let fixtures = Fixtures::new("thread-timers")
+            .add("panicker", "panicker", &[LOGIN], 0)
+            .threaded("panicker");
+        let (mut world, _) = world(&fixtures.load(), NOTHING);
+        set_timer(&mut world, 0, 1_000, TimerRepeat::Every, 7).unwrap();
+        let login = Event::PlayerLoggedIn(PlayerLogin { uid: 10_001, last_ms: 0, now_ms: 1 });
+
+        let faulted = call(&mut world, 0, |instance| instance.on_event(&login));
+
+        assert!(matches!(faulted, Some(Err(_))));
+        assert_eq!(timers(&world), 1);
     }
 
     #[test]
@@ -356,6 +494,69 @@ mod tests {
         assert_eq!(timers(&world), 0);
         assert!(!world.resource_mut::<PluginWorld>().is_stale(0));
         assert!(world.resource_mut::<PluginWorld>().is_created(0));
+    }
+
+    /// `uid` logs in to the C# demo's world, its call running on the demo's thread instance.
+    fn demo_login(world: &mut World, uid: Uid) {
+        let login = Event::PlayerLoggedIn(PlayerLogin { uid: uid.0, last_ms: 0, now_ms: 1 });
+        let called = call(world, 0, |instance| instance.on_event(&login));
+
+        assert!(matches!(called, Some(Ok(()))));
+    }
+
+    #[test]
+    fn the_csharp_demo_grants_160_primogems_on_login() {
+        let fixtures = demo("demo-login");
+        let (mut world, _) = world(&fixtures.load(), NOTHING);
+        world.insert_resource(BagLimits::default());
+        let player = spawn_player(&mut world, FIRST).unwrap();
+
+        demo_login(&mut world, FIRST);
+
+        assert_eq!(item::count(&world, player, PRIMOGEM), 160);
+    }
+
+    #[test]
+    fn the_csharp_demo_arms_one_repeating_mail_timer_per_world() {
+        let fixtures = demo("demo-armed");
+        let (mut world, _) = world(&fixtures.load(), NOTHING);
+        world.insert_resource(BagLimits::default());
+        spawn_player(&mut world, FIRST).unwrap();
+        spawn_player(&mut world, SECOND).unwrap();
+
+        demo_login(&mut world, FIRST);
+        demo_login(&mut world, SECOND);
+
+        let armed = &world.resource::<PluginWorld>().timers[0];
+        assert_eq!(armed.len(), 1);
+        assert!(armed.values().all(|timer| !timer.once));
+    }
+
+    #[test]
+    fn the_csharp_demos_timer_mails_every_player_in_the_world() {
+        let fixtures = demo("demo-mail");
+        let plugins = fixtures.load();
+        let (mut world, _) = world(&plugins, NOTHING);
+        world.insert_resource(BagLimits::default());
+        spawn_player(&mut world, FIRST).unwrap();
+        spawn_player(&mut world, SECOND).unwrap();
+        demo_login(&mut world, FIRST);
+        let (&id, armed) = world.resource::<PluginWorld>().timers[0]
+            .iter()
+            .next()
+            .unwrap();
+        let fired = Fired {
+            id: armed.timer,
+            owner: Entity::PLACEHOLDER,
+            payload: payload(0, id),
+            late: Duration::ZERO,
+        };
+
+        fire(&mut world, fired);
+
+        // A mail is multi's, so each routes through the router on a ticket of its own.
+        let routed = plugins.host.plugins()[0].next_ticket() - 1;
+        assert_eq!(routed, 2);
     }
 
     #[test]

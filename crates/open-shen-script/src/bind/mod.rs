@@ -1,4 +1,5 @@
 pub(crate) mod cx;
+pub(crate) mod plugin;
 
 use std::collections::BTreeMap;
 use std::sync::{Mutex, PoisonError};
@@ -131,9 +132,9 @@ pub(crate) fn hosted<R: Ret>(
     })
 }
 
-/// Two crates claiming one name, or a name the catalogue lacks, is a wiring bug.
+/// Two crates claiming one name, or a name neither the catalogue nor a plugin holds, is a bug.
 pub fn bind_function(lib: &Table, name: &'static str, function: Function) -> mlua::Result<()> {
-    if catalogue::entry(name).is_none() {
+    if catalogue::entry(name).is_none() && !plugin::is_plugin_name(name) {
         let message = format!("ScriptLib.{name} is not in the catalogue");
         return Err(mlua::Error::runtime(message));
     }

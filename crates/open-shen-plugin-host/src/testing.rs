@@ -215,15 +215,18 @@ pub(crate) fn state(host: &PluginHost, id: &str, kind: InstanceKind) -> Instance
     InstanceState::new(Arc::clone(plugin), plugin.code(), kind, clock()).unwrap()
 }
 
+/// A world delivery: plugin id, world, asking thread and what was posted.
+pub(crate) type Delivery = (String, u64, Option<u32>, ToWorld);
+
 /// Hands every world delivery to the returned receiver.
-pub(crate) fn worlds() -> (WorldPost, mpsc::Receiver<(String, u64, ToWorld)>) {
+pub(crate) fn worlds() -> (WorldPost, mpsc::Receiver<Delivery>) {
     let (deliveries, delivered) = mpsc::channel();
     let deliveries = Mutex::new(deliveries);
-    let post: WorldPost = Box::new(move |plugin, world, delivery| {
+    let post: WorldPost = Box::new(move |plugin, world, thread, delivery| {
         let sent = deliveries
             .lock()
             .unwrap()
-            .send((plugin.to_string(), world, delivery));
+            .send((plugin.to_string(), world, thread, delivery));
         sent.map_err(|_| HostError::NotLoaded)
     });
 

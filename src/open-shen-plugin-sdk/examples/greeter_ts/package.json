@@ -1,0 +1,18 @@
+{
+    "name": "greeter_ts",
+    "version": "0.1.0",
+    "description": "Welcomes players on login, counts monster kills per world and sends a gift with the async `gift` command.",
+    "license": "AGPL-3.0-only",
+    "private": true,
+    "type": "module",
+    "scripts": {
+        "check": "prettier --check . && tsc --noEmit"
+    },
+    "dependencies": {
+        "@open-shen/plugin": "file:../../guests/javascript"
+    },
+    "devDependencies": {
+        "prettier": "3.10.2",
+        "typescript": "7.0.2"
+    }
+}

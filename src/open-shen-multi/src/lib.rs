@@ -81,6 +81,8 @@ pub async fn run(
     if config.services.is_empty() {
         return Err(MultiError::NoServices);
     }
+    #[cfg(feature = "plugins")]
+    open_shen_resources::install_plugin_overlays(open_shen_plugin_host::overlays(&config.plugins));
 
     let count = NonZeroU16::new(config.partitions).expect("multi config validated at startup");
     let map = PartitionMap::new(count);

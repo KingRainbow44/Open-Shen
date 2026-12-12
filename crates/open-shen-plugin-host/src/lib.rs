@@ -9,6 +9,8 @@ mod engine;
 #[cfg(any(test, feature = "fixtures"))]
 pub mod fixtures;
 mod game;
+#[cfg(test)]
+mod guest_files;
 mod host;
 mod instance;
 mod kv;
@@ -17,6 +19,7 @@ mod log;
 mod manifest;
 mod messages;
 mod op;
+mod overlay;
 mod packets;
 mod peers;
 mod plugin;
@@ -24,6 +27,7 @@ mod registrations;
 mod role;
 mod routes;
 mod sandbox;
+mod scripts;
 mod series;
 mod service;
 mod session;
@@ -31,6 +35,7 @@ mod state;
 mod store;
 #[cfg(test)]
 mod testing;
+mod thread;
 mod unsupported;
 mod wasi_io;
 
@@ -49,6 +54,7 @@ pub use manifest::{
     ApiVersion, COMPONENT_FILE, InstanceMode, MANIFEST_FILE, Manifest, ManifestError, PluginId,
 };
 pub use messages::{ToWorld, WorldPost};
+pub use overlay::{OVERLAY_DIR, overlays};
 pub use packets::{Hooked, Kept, KindSet, PacketHooks, Refused, is_denied, kind_of, name_of};
 pub use plugin::{Code, LoadedPlugin, PluginState};
 pub use registrations::{PacketHook, Registrations};
@@ -58,3 +64,4 @@ pub use series::DEFERRED_DROPPED;
 pub use service::{ServiceHandle, ServiceStopped};
 pub use session::{Sent, SessionRef};
 pub use state::InstanceState;
+pub use thread::ThreadInstance;

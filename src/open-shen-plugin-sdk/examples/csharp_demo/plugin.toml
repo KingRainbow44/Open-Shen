@@ -1,0 +1,16 @@
+id = "demo"
+name = "Demo"
+version = "0.1.0"
+api = "0.1"
+services = ["game"]
+instances = "thread"
+description = "Says hello, gives 160 primogems on every login and mails online players every hour."
+license = "AGPL-3.0-only"
+
+requires = [
+  "event.game.player.logged_in",
+  "command.register",
+  "game.read",
+  "game.write.grant_items",
+  "game.write.send_mail",
+]

@@ -1,0 +1,11 @@
+# Copy this beside your built `plugin.wasm` and fill it in.
+id = "my_plugin"
+name = "My plugin"
+version = "0.1.0"
+api = "0.1"
+services = ["game"]
+# A Python component carries its own interpreter; one instance per thread keeps that affordable.
+instances = "thread"
+license = "AGPL-3.0-only"
+requires = []
+optional = []

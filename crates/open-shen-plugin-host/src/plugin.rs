@@ -23,6 +23,7 @@ use crate::series::PluginSeries;
 use crate::service::{PostError, ServiceJob, post};
 use crate::state::InstanceState;
 use crate::store::{LocalStore, WorldStores};
+use crate::thread::ThreadSlots;
 use crate::unsupported::unsupported;
 use crate::wit::PluginPre;
 use crate::wit::commands::CommandOutput;
@@ -47,6 +48,7 @@ pub struct LoadedPlugin {
     local: Mutex<LocalStore>,
     /// By world task id, dropped with the world.
     worlds: Mutex<WorldStores>,
+    threads: Mutex<ThreadSlots>,
     watches: Mutex<Watches>,
     /// Bytes the local store may hold, and every world's rows together.
     store_cap: usize,
@@ -173,6 +175,7 @@ impl LoadedPlugin {
             sandbox: parts.sandbox,
             local: Mutex::new(LocalStore::default()),
             worlds: Mutex::new(WorldStores::default()),
+            threads: Mutex::default(),
             watches: Mutex::new(Watches::default()),
             store_cap,
             last_ticket: AtomicU64::new(0),
@@ -301,6 +304,10 @@ impl LoadedPlugin {
 
     pub(crate) fn worlds(&self) -> MutexGuard<'_, WorldStores> {
         self.worlds.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    pub(crate) fn threads(&self) -> MutexGuard<'_, ThreadSlots> {
+        self.threads.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
     pub(crate) fn watches(&self) -> MutexGuard<'_, Watches> {
