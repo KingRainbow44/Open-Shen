@@ -97,7 +97,8 @@ the folders whose manifest parses, whose `services` name a server the process ru
 `[plugins] enabled` does not list. The all-in-one binary does this once for all its servers. A
 folder whose manifest does not parse is logged at debug level and skipped, as before.
 
-When the server's standard input and output are both a terminal, it asks about each such plugin
+When the server's standard input and output are both a terminal, the server runs in the
+terminal's foreground and `[game.console] stdin` is not `false`, it asks about each such plugin
 before the console starts:
 
 ```
@@ -117,12 +118,14 @@ Enabled plugin 'greeter' in open-shen.toml.
 - The filesystem, network and environment of `[plugins.<id>.sandbox]` are never offered. Only an
   edit of the config file grants them.
 - A yes adds the id to `[plugins] enabled` and sets `[plugins.<id>] grants` in the config file
-  the server read, keeping its comments and other keys. Without a config file, the server writes
-  `open-shen.toml`. The plugin then loads in this run like any enabled plugin.
+  the server read, keeping its comments and other keys. The server writes a sibling file and
+  renames it over the config, or writes the config in place where a rename fails, as on a single
+  bind-mounted file. Without a config file, the server writes `open-shen.toml`. The plugin then
+  loads in this run like any enabled plugin.
 - A no writes nothing, and the server asks again at its next start.
 
-Without a terminal, as in a container, the server asks nothing, loads none of these plugins and
-logs one line for each:
+Otherwise, as in a container or a shell's background job, the server asks nothing, loads none of
+these plugins and logs one line for each:
 
 ```
 Plugin 'greeter' is present, but not enabled.
@@ -333,9 +336,11 @@ binary, that is every server it runs:
 | `plugin reload <id>` | As `plugins reload`, on this process. |
 
 The game console and the gate's standard input take these lines. On the game, `plugin` is a game
-command with the node `command.plugin` and one node per subcommand, such as
-`command.plugin.reload`; the console holds every node. An account granted the node may run it
-from chat as well, on the game it plays on. The game answers in `[game.console] language` and the
+command with the nodes of the admin operations, such as `admin.plugins.reload`; the console holds
+every node, and `command.*` grants none of them. An account granted a node may run that
+subcommand from chat as well, on the game it plays on. No plugin's `command.run` check is asked
+about a `plugin` line, so a plugin cannot refuse its own `disable`. A line that fails on one
+server of the process answers as an error, with a line for each server. The game answers in `[game.console] language` and the
 gate in English.
 
 > [!NOTE]
