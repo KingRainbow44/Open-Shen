@@ -395,7 +395,7 @@ pub(crate) fn text(summary: &Summary) -> String {
     );
 
     let lag = summary.histograms.swarm_lag.percentiles();
-    let lagged = lag.is_some_and(|lag| lag.max > SWARM_LAG_LIMIT_MS);
+    let lagged = lag.is_some_and(|lag| lag.p99 > SWARM_LAG_LIMIT_MS);
     let _ = writeln!(
         out,
         "swarm       cpu {:.2} cores, {:.3} ms CPU per robot-second; lag ms {}{}",
@@ -572,7 +572,7 @@ pub(crate) fn clients_csv(reports: &[ClientReport]) -> String {
 pub(crate) fn timeline_csv(timeline: &[Sample]) -> String {
     let mut out = String::from(
         "at_unix_ms,online,attempts,failed,swarm_failed,sent,received,swarm_cpu_s,swarm_lag_ms,\
-         region_online,tick_p99_ms,tick_late_p99_ms,tick_period_ms,tick_overruns,gate_busy,\
+         swarm_lagged,region_online,tick_p99_ms,tick_late_p99_ms,tick_period_ms,tick_overruns,gate_busy,\
          retransmits\n",
     );
     let optional = |value: Option<f64>| value.map(|value| value.to_string()).unwrap_or_default();
@@ -581,7 +581,7 @@ pub(crate) fn timeline_csv(timeline: &[Sample]) -> String {
     for sample in timeline {
         let _ = writeln!(
             out,
-            "{},{},{},{},{},{},{},{:.3},{:.1},{},{},{},{},{},{},{}",
+            "{},{},{},{},{},{},{},{:.3},{:.1},{:.4},{},{},{},{},{},{},{}",
             sample.at_unix_ms,
             sample.online,
             sample.attempts,
@@ -591,6 +591,7 @@ pub(crate) fn timeline_csv(timeline: &[Sample]) -> String {
             sample.received,
             sample.swarm_cpu_s,
             sample.swarm_lag_ms,
+            sample.swarm_lagged,
             optional(sample.region_online),
             ms(sample.tick_p99_s),
             ms(sample.tick_late_p99_s),

@@ -28,7 +28,7 @@ use tokio::time::{Duration, Instant, MissedTickBehavior, interval, sleep_until, 
 use crate::swarm::plan::{Mix, PlanError, Ramp, Shard, check_prefix, parse_duration, plan};
 use crate::swarm::report::{RunConfig, ServerTrack, Summary, keys};
 use crate::swarm::robot::{ClientReport, Live, Outcome, Shared};
-use crate::swarm::stats::{Histogram, Sample};
+use crate::swarm::stats::{Histogram, SWARM_LAG_LIMIT_MS, Sample};
 
 pub(crate) const PASSWORD_VARIABLE: &str = "SWARM_PASSWORD";
 const SCRAPE_WAIT: Duration = Duration::from_secs(5);
@@ -296,7 +296,12 @@ async fn probe_lag(shared: Arc<Shared>, mut stop: oneshot::Receiver<()>) -> Hist
 
         let late = u64::try_from(due.elapsed().as_micros()).unwrap_or(u64::MAX);
         lag.record(late);
-        shared.live.lag_max_us.fetch_max(late, Ordering::Relaxed);
+        let live = &shared.live;
+        live.lag_max_us.fetch_max(late, Ordering::Relaxed);
+        live.lag_wakes.fetch_add(1, Ordering::Relaxed);
+        if late as f64 > SWARM_LAG_LIMIT_MS * 1000.0 {
+            live.lag_late.fetch_add(1, Ordering::Relaxed);
+        }
         if due.elapsed() > LAG_PROBE {
             due = Instant::now();
         }
@@ -316,6 +321,10 @@ async fn sample(shared: &Shared, servers: &mut [ServerTrack]) -> Sample {
         received: load(&live.received),
         swarm_cpu_s: cpu_seconds(),
         swarm_lag_ms: live.lag_max_us.swap(0, Ordering::Relaxed) as f64 / 1000.0,
+        swarm_lagged: {
+            let late = live.lag_late.swap(0, Ordering::Relaxed) as f64;
+            late / live.lag_wakes.swap(0, Ordering::Relaxed).max(1) as f64
+        },
         ..Sample::default()
     };
 
@@ -394,6 +403,7 @@ pub(crate) fn merge_run(dirs: &[PathBuf], out: Option<&Path>) -> Result<(), Swar
     }
 
     let out = out.unwrap_or(&dirs[0]);
+    fs::create_dir_all(out).map_err(|source| file_error(out, source))?;
     eprintln!("merging {} shard summaries", summaries.len());
     write_summary(out, "-merged", &merge::merge_summaries(summaries))
 }

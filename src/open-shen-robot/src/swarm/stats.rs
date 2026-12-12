@@ -128,6 +128,9 @@ pub(crate) struct Sample {
     pub swarm_cpu_s: f64,
     /// The swarm runtime's worst timer lateness since the previous sample.
     pub swarm_lag_ms: f64,
+    /// Share of the lag probe's wakes since the previous sample later than `SWARM_LAG_LIMIT_MS`.
+    #[serde(default)]
+    pub swarm_lagged: f64,
     /// Players online by the servers' own count: the games', else the gates' sessions.
     pub region_online: Option<f64>,
     /// Highest over every game.
@@ -174,6 +177,8 @@ const FAILURE_BUDGET: f64 = 0.01;
 const GATE_BUSY_LIMIT: f64 = 0.9;
 /// Swarm timers later than this make a window's latencies the swarm's, not the servers'.
 pub(crate) const SWARM_LAG_LIMIT_MS: f64 = 50.0;
+/// One host hiccup is not a lagging swarm; this share of late wakes in a window is.
+const SWARM_LAGGED_SHARE: f64 = 0.01;
 /// Kept below the measured ceiling, so a burst of logins has room.
 const HEADROOM: f64 = 0.8;
 
@@ -185,17 +190,19 @@ pub(crate) fn suggest_load_max(timeline: &[Sample], games: u64, gates: u64) -> O
         return None;
     }
 
-    let region_wide = timeline.iter().all(|sample| sample.region_online.is_some());
+    // One failed scrape, likeliest under load, mustn't swap the servers' count for the robots'.
+    let region_wide = timeline.iter().any(|sample| sample.region_online.is_some());
     let online = |sample: &Sample| match sample.region_online {
-        Some(players) if region_wide => players as u64,
-        _ => sample.online,
+        Some(players) => players as u64,
+        None if region_wide => 0,
+        None => sample.online,
     };
 
     let mut healthy_online = 0;
     let mut verdict = Verdict::NotReached;
     for pair in timeline.windows(2) {
         let (before, now) = (&pair[0], &pair[1]);
-        if now.swarm_lag_ms > SWARM_LAG_LIMIT_MS {
+        if now.swarm_lagged > SWARM_LAGGED_SHARE {
             verdict = Verdict::SwarmLimited { lag_ms: now.swarm_lag_ms };
             break;
         }
@@ -383,10 +390,28 @@ mod tests {
     fn a_lagging_swarm_stops_the_judgement_without_a_suggestion() {
         let mut lagging = window(300, 300, 0);
         lagging.swarm_lag_ms = 120.0;
+        lagging.swarm_lagged = 0.2;
         let load = suggest_load_max(&[window(0, 0, 0), window(100, 100, 0), lagging], 1, 1);
         let load = load.unwrap();
         assert_eq!(load.verdict, Verdict::SwarmLimited { lag_ms: 120.0 });
         assert_eq!((load.healthy_online, load.game), (200, None));
+    }
+
+    #[test]
+    fn one_lag_spike_does_not_stop_the_judgement() {
+        let mut spike = window(300, 300, 0);
+        spike.swarm_lag_ms = 120.0;
+        spike.swarm_lagged = 0.002;
+        let load = suggest_load_max(&[window(0, 0, 0), spike], 1, 1).unwrap();
+        assert_eq!(load.verdict, Verdict::NotReached);
+    }
+
+    #[test]
+    fn a_scrape_missing_from_one_sample_keeps_the_server_count() {
+        let mut missed = window(500, 500, 0);
+        missed.region_online = None;
+        let load = suggest_load_max(&[window(0, 0, 0), window(300, 300, 0), missed], 1, 1).unwrap();
+        assert_eq!((load.healthy_online, load.region_wide), (600, true));
     }
 
     #[test]

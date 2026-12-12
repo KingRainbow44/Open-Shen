@@ -53,8 +53,10 @@ pub(crate) struct Live {
     pub swarm_failed: AtomicU64,
     pub sent: AtomicU64,
     pub received: AtomicU64,
-    /// The worst swarm timer lateness since the timeline last took it.
+    /// The lag probe's worst lateness, wakes and wakes past the limit since the last sample.
     pub lag_max_us: AtomicU64,
+    pub lag_wakes: AtomicU64,
+    pub lag_late: AtomicU64,
 }
 
 /// Counts the robot online while it lives.

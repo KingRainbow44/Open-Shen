@@ -73,6 +73,10 @@ pub(crate) fn merge_timelines(shards: &[Vec<Sample>], bin_ms: u64) -> Vec<Sample
                 .iter()
                 .map(|sample| sample.swarm_lag_ms)
                 .fold(0.0, f64::max);
+            sample.swarm_lagged = latest
+                .iter()
+                .map(|sample| sample.swarm_lagged)
+                .fold(0.0, f64::max);
             merged.push(sample);
         }
 
