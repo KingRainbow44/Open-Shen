@@ -1554,3 +1554,22 @@ are marked **(human)** in the sections they affect. The **(agent)** decisions ca
   instances reach nothing. Thread instances still run as world instances until phase 6. The WIT
   is unchanged. The host tests were written after the code, not before. PLT-346's and PLT-347's
   in-game checks are recorded, not run.
+- [12-12-2026] (10:14:52) Phase 5 review fixes on `feat/plugin-host`. Calls the plan left open: a
+  reload whose service instance misses the admin wait answers `FAILED` with text saying it is
+  pending, and the job still swaps, clears faults and counts the reload on the service thread once
+  it runs; a disabled plugin's stale instances stay on the old build until it is enabled, though
+  an explicit reload still moves its service instance; an admin op this host does not know fails,
+  and a panicked admin call answers `FAILED`; the plugin id `admin` is reserved for the operator.
+  multi answers a plugin's mail deny `FORBIDDEN` (a new park reason for the game, where `FAIL` was
+  retried forever) and only after the offline op duplicate check. Node, which never registers
+  with itself, lists itself when asked for node servers, so admin plugin calls reach it; the
+  router asks every host at once. node diffs its plugin presence only after a message that may
+  move a player. A plugin's current build and the game's and gate's routing sit behind
+  `arc-swap` (new workspace dependency), so the hot path takes no lock and clones no list; a
+  plugin command carries its routing generation and is refused as gone after a reload. The admin
+  service refuses an oversized plugin message in the caller's language and shows a server's
+  failure in it. The sandbox's env, fs and HTTP gating is covered by a host-level test of the
+  instance state, not by a guest probe fixture, which would need `wasi:http` guest bindings.
+  Release `plugin_cost`: per login 5.3 us with no plugins, 5.1 us unlistened, 6.4 us with the
+  greeter listening; per packet (to server, to client) 7 ns and 19 ns unhooked, 718 ns and 691
+  ns hooked both ways. PLT-345 gains an in-game check, recorded, not run.
