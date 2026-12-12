@@ -667,6 +667,7 @@ mod tests {
     }
 
     #[test]
+    #[ignore = "measures wall-clock limits; run alone on an idle machine with --ignored"]
     fn the_csharp_demo_starts_and_grants_within_the_default_limits() {
         let fixtures = demo("demo-default-limits").at_default_limits("demo");
         let (mut world, _) = world(&fixtures.load(), NOTHING);

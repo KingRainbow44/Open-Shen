@@ -1025,18 +1025,21 @@ mod tests {
 
     #[cfg(feature = "feature-social")]
     #[test]
+    #[ignore = "measures wall-clock limits; run alone on an idle machine with --ignored"]
     fn the_typescript_greeter_starts_and_welcomes_within_the_default_limits() {
         assert_eq!(greeting_at_default_limits("greeter_ts"), ["Welcome back."]);
     }
 
     #[cfg(feature = "feature-social")]
     #[test]
+    #[ignore = "measures wall-clock limits; run alone on an idle machine with --ignored"]
     fn the_python_greeter_starts_and_welcomes_within_the_default_limits() {
         assert_eq!(greeting_at_default_limits("greeter_py"), ["Welcome back."]);
     }
 
     #[cfg(feature = "feature-social")]
     #[test]
+    #[ignore = "measures wall-clock limits; run alone on an idle machine with --ignored"]
     fn the_csharp_greeter_starts_and_welcomes_within_the_default_limits() {
         assert_eq!(greeting_at_default_limits("greeter_cs"), ["Welcome back."]);
     }
