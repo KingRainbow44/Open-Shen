@@ -6,10 +6,11 @@ license.workspace = true
 publish.workspace = true
 
 [features]
-plugins = ["dep:open-shen-plugin-host"]
+plugins = ["dep:arc-swap", "dep:open-shen-plugin-host"]
 runtime-schema = ["open-shen-proto/runtime-schema"]
 
 [dependencies]
+arc-swap = { workspace = true, optional = true }
 bytes = { workspace = true }
 metrics = { workspace = true }
 open-shen-bootstrap = { workspace = true }

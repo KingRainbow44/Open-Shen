@@ -1,9 +1,10 @@
 //! Server plugins at the gate: session events, the token check and per-session packet hooks.
 
 use std::num::NonZeroU32;
-use std::sync::{Arc, Mutex, PoisonError, RwLock};
+use std::sync::{Arc, Mutex, PoisonError};
 use std::thread;
 
+use arc_swap::{ArcSwap, Guard};
 use open_shen_bootstrap::PluginsConfig;
 use open_shen_plugin_host::wit::events::{
     Check, CheckKind, Event, EventKind, SessionClose, SessionLogin, SessionOpen, SessionToken,
@@ -33,7 +34,7 @@ pub(crate) struct GatePlugins {
     host: PluginHost,
     /// By plugin, then worker.
     workers: Vec<Vec<Mutex<PluginInstance>>>,
-    routing: RwLock<Arc<Routing>>,
+    routing: ArcSwap<Routing>,
 }
 
 /// What the service instances registered, rebuilt after a reload.
@@ -108,22 +109,22 @@ impl GatePlugins {
                 (0..count.get()).map(worker).collect()
             })
             .collect();
-        let routing = RwLock::new(Arc::new(Routing::new(&host)));
+        let routing = ArcSwap::from_pointee(Routing::new(&host));
 
         Self { host, workers, routing }
     }
 
     /// The current registrations, rebuilt here first when a reload has happened since.
-    fn routing(&self) -> Arc<Routing> {
-        let current = Arc::clone(&self.routing.read().unwrap_or_else(PoisonError::into_inner));
+    fn routing(&self) -> Guard<Arc<Routing>> {
+        let current = self.routing.load();
         if current.generation == self.host.reloaded() {
             return current;
         }
 
         let rebuilt = Arc::new(Routing::new(&self.host));
-        *self.routing.write().unwrap_or_else(PoisonError::into_inner) = Arc::clone(&rebuilt);
+        self.routing.store(Arc::clone(&rebuilt));
 
-        rebuilt
+        Guard::from_inner(rebuilt)
     }
 
     pub fn session_opened(&self, session: u64, address: String) {
