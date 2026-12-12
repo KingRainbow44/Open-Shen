@@ -1,6 +1,7 @@
 pub(super) mod dest;
 pub mod guard;
 
+use open_shen_ecs::checks::{self, Check, SceneEnter, Verdict};
 use open_shen_ecs::prelude::*;
 use open_shen_proto::game::EnterType;
 use open_shen_types::{Retcode, SceneId, Vec3};
@@ -207,6 +208,11 @@ pub fn begin_transfer(
         return Err(Retcode::FAIL);
     }
 
+    if checks_refuse(world, player, &dest, reason) {
+        debug!("{player} was refused {} by a check", dest.scene_id);
+        return Err(Retcode::FAIL);
+    }
+
     if guard_refuses_entry(world, player, dest.scene_id, reason) {
         return Err(Retcode::CUR_PLAY_CANNOT_TRANSFER);
     }
@@ -232,6 +238,32 @@ pub fn begin_transfer(
     }
 
     Ok(TransferStart::Started(token))
+}
+
+fn checks_refuse(
+    world: &mut World,
+    player: Entity,
+    dest: &Destination,
+    reason: TransferReason,
+) -> bool {
+    let (Some(&PlayerUid(uid)), Some(presence)) = (
+        world.get::<PlayerUid>(player),
+        world.get::<ScenePresence>(player),
+    ) else {
+        return false;
+    };
+    let enter = SceneEnter {
+        uid,
+        from: presence.scene_id,
+        to: dest.scene_id,
+        pos: dest.pos,
+        reason: reason.code(),
+    };
+
+    matches!(
+        checks::ask(world, &Check::SceneEnter(enter)),
+        Verdict::Deny(_)
+    )
 }
 
 fn point_jump(world: &World, player: Entity, dest: &TransferDest) -> Option<PointJumpStarted> {
@@ -456,6 +488,7 @@ fn other_world(world: &mut World, player: Entity, dest: CrossWorldDest, reason: 
 
 #[cfg(test)]
 mod tests {
+    use open_shen_ecs::checks::Checks;
     use open_shen_proto::game::{EnterSceneReadyReq, PlayerEnterSceneNotify, SceneInitFinishReq};
     use open_shen_types::{PointId, Uid, UnixMillis};
 
@@ -647,6 +680,62 @@ mod tests {
         let started = begin_transfer(&mut harness.world, owner, waypoint(), reason);
 
         assert!(matches!(started, Ok(TransferStart::Started(_))));
+    }
+
+    #[derive(Resource)]
+    struct Asked(SceneEnter);
+
+    fn refuse_the_room(world: &mut World, check: &Check) -> Verdict {
+        let Check::SceneEnter(enter) = check else {
+            return Verdict::Allow;
+        };
+        world.insert_resource(Asked(*enter));
+
+        match enter.to {
+            testing::ROOM => Verdict::Deny("no rooms".into()),
+            _ => Verdict::Allow,
+        }
+    }
+
+    #[test]
+    fn a_denied_scene_enter_check_keeps_the_player_where_they_are() {
+        let mut harness = testing::harness();
+        let owner = harness.entered_owner();
+        harness
+            .world
+            .insert_resource(Checks { ask: refuse_the_room });
+        let at = Vec3::new(1.0, 2.0, 3.0);
+        let room = TransferDest::Pos { scene_id: testing::ROOM, pos: at, rot: None };
+
+        let refused = begin_transfer(&mut harness.world, owner, room, TransferReason::Gm);
+
+        assert_eq!(refused, Err(Retcode::FAIL));
+        assert!(!is_entering(&harness.world, owner));
+        let presence = harness.world.get::<ScenePresence>(owner).unwrap();
+        assert_eq!(presence.scene_id, SceneId(3));
+        let asked = harness.world.resource::<Asked>().0;
+        let expected = SceneEnter {
+            uid: harness.owner,
+            from: SceneId(3),
+            to: testing::ROOM,
+            pos: at,
+            reason: TransferReason::Gm.code(),
+        };
+        assert_eq!(asked, expected);
+    }
+
+    #[test]
+    fn an_allowed_scene_enter_check_lets_the_transfer_start() {
+        let mut harness = testing::harness();
+        let owner = harness.entered_owner();
+        harness
+            .world
+            .insert_resource(Checks { ask: refuse_the_room });
+
+        let started = begin_transfer(&mut harness.world, owner, waypoint(), TransferReason::Gm);
+
+        assert!(matches!(started, Ok(TransferStart::Started(_))));
+        assert_eq!(harness.world.resource::<Asked>().0.to, SceneId(3));
     }
 
     #[test]

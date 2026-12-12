@@ -132,7 +132,8 @@ and its speed check, areas, weather, scene and level tags, game time and the two
   `begin_transfer`) and `guard_unlists` (the co-op listing's 1251).
 - `src/enter/transfer/mod.rs`: `Entering`, `LeavingWorld`, `begin_transfer` (`FAIL` once an
   `InfoHooks::may_enter` hook refuses the destination scene; a started `TransferDest::Point`
-  transfer emits `PointJumpStarted`; never same-scene out of a retired scene),
+  transfer emits `PointJumpStarted`; never same-scene out of a retired scene; a denied
+  `scene.enter` check is `FAIL` after the hooks, before anything moves),
   `can_transfer_replacing` and
   `begin_transfer_replacing` (by `Replace`: any unfinished entry as official, or only one whose
   notify the client never answered; a player out of any scene is `CUR_SCENE_IS_NULL`; a refusal
