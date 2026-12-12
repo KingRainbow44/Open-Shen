@@ -272,8 +272,9 @@ Decided by the human (12-11):
 - `--server <bare host>`, no scheme and no port (`openshen.net`, `openshen.net/eu.json`), tries
   `https://host`, `http://host`, then `http://host:8080`, each with the typed path (an empty path
   or `/` is `/server.json`). The first to answer 200 with a valid `server.json` wins and is logged.
-  An explicit scheme or port is tried alone, as typed. When none answers, the box lists every URL
-  tried with its cause; a single URL keeps today's headline.
+  An explicit scheme or port is tried alone, as typed. When none answers, the box says none of
+  the addresses served a valid `server.json` and lists every URL tried with its cause (with a
+  hint when every cause was a 404); a single URL keeps today's headline.
 - The login panel's Google, X and Facebook buttons open the player's browser through the native
   SDK's `ShellExecuteW` on `<web_host>/single-page/third-party-oauth.html?...`. A detour on
   `shell32!ShellExecuteW` moves only that path, on a redirected domain, onto `sdkServer` with
@@ -286,8 +287,10 @@ Types and signatures:
 - `redirect.rs`: `THIRD_PARTY_OAUTH_PATH`, `is_third_party_oauth_page(&str, &[Domain]) -> bool`.
 - `win/mod.rs`: `first_server_json(&[ServerUrl], &Path) -> (Origins, PatchKeys)`, each try within
   the existing 3 s fetch deadline, so a bare host waits 9 s at most.
-- `win/shell.rs`: the `ShellExecuteW` detour, one more required hook (`patched: 10 hooks` with
-  `BrowserLoadUrl` found).
+- `win/shell.rs`: the `ShellExecuteW` detour, one more optional hook, logged and counted only
+  when installed (`patched: 10 hooks` with `BrowserLoadUrl` found and `ShellExecuteW` installed).
+  A login page on a host that is not a redirected domain passes through and logs that host once.
+  A bare host that wins over plain http after a failed https warns.
 
 Unit tests: the candidate list (bare host, bare host with a path, explicit scheme, explicit
 port, IPv6), the third-party page decision (path, redirected host, port and case, other paths and
