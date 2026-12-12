@@ -152,6 +152,7 @@ enables them is set:
 | Variable | Example | Runs |
 |---|---|---|
 | `OPEN_SHEN_TEST_NATS_URL` | `nats://127.0.0.1:4222` | The transport tests against a real NATS server |
+| `OPEN_SHEN_TEST_JETSTREAM_URL` | `nats://127.0.0.1:4222` | The key-value and lease tests against a NATS server running JetStream in domain `hub` |
 | `OPEN_SHEN_TEST_POSTGRES_URL` | `postgres://user:password@127.0.0.1/open_shen_test` | The storage tests against Postgres, as well as SQLite |
 | `OPEN_SHEN_TEST_MYSQL_URL` | `mysql://user:password@127.0.0.1` | The storage tests against MySQL or MariaDB |
 | `OPEN_SHEN_TEST_MONGODB_URL` | `mongodb://127.0.0.1/?replicaSet=rs0` | The storage tests against MongoDB |

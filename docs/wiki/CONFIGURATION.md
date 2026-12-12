@@ -399,6 +399,38 @@ Cloudflare or another proxy. Otherwise every player the website signs in shares 
 server's limit, or the limit of a Cloudflare edge address. In the split deployment, Caddy
 resolves the address instead ([DEPLOYING.md](DEPLOYING.md#cloudflare-and-an-account-website)).
 
+## The shared key-value store (`[broker.nats]`)
+
+Servers that run as several instances keep their shared state, and the leases that decide which
+instance serves what, in a JetStream key-value store on the NATS broker. Two keys of
+`[broker.nats]` configure it:
+
+```toml
+[broker.nats]
+urls = ["nats://nats:4222"]
+jetstream_domain = "hub"
+kv_replicas = 1            # the default
+```
+
+- `jetstream_domain` names the JetStream domain that holds the buckets. Every key-value call goes
+  to `$JS.<domain>.API`, never to the bare `$JS.API`. The name takes letters, digits, `_` and `-`.
+  - With one NATS server, every server sets `hub`.
+  - With regional leaf nodes, the servers of a region set the region's domain, and sdk and dispatch
+    set `hub`.
+- The key is optional at load. A server that opens a bucket without it stops with
+  `broker.nats.jetstream_domain is not set`. A server that does not use the store starts without it.
+- The NATS server must run JetStream under the same domain, for example
+  `jetstream { domain: hub, store_dir: /data }`.
+- `kv_replicas` is the number of copies JetStream keeps of each bucket. Leave it at 1 on a single
+  NATS server, and set it to 3 on a three-server cluster. It must not exceed the number of servers.
+  A bucket takes the value each time a server opens it.
+
+As with any key, the environment can set it, for example
+`OPEN_SHEN__BROKER__NATS__JETSTREAM_DOMAIN=eu`.
+
+The all-in-one's in-process broker keeps the store in memory and needs neither key. The hub broker
+has no key-value store.
+
 ## Metrics (`[metrics]`)
 
 Every server process serves `GET /metrics` in the Prometheus text format.
