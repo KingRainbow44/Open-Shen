@@ -85,7 +85,12 @@ pub(crate) fn merge(
     };
 
     let fields = key_fields(relative);
-    let mut held: HashSet<String> = rows.iter().map(|row| key(row, fields)).collect();
+    let mut held = HashSet::new();
+    for (row, entry) in rows.iter().enumerate() {
+        let key = key(entry, fields).map_err(|field| keyless(relative, row, field))?;
+        held.insert(key);
+    }
+
     for file in &files {
         let layer = read_layer(file)?;
         let Value::Array(layer_rows) = layer else {
@@ -95,11 +100,11 @@ pub(crate) fn merge(
             continue;
         };
 
+        let path = file.display().to_string();
         let mut own = HashSet::new();
         for (row, entry) in layer_rows.into_iter().enumerate() {
-            let key = key(&entry, fields);
+            let key = key(&entry, fields).map_err(|field| keyless(&path, row, field))?;
             if !own.insert(key.clone()) {
-                let path = file.display().to_string();
                 return Err(PackError::DuplicateKey { path, row: row + 1, key });
             }
             if held.insert(key) {
@@ -123,13 +128,23 @@ fn read_layer(file: &Path) -> Result<Value, PackError> {
     })
 }
 
-fn key(row: &Value, fields: &[&str]) -> String {
-    let parts: Vec<&Value> = fields
-        .iter()
-        .map(|field| row.get(field).unwrap_or(&Value::Null))
-        .collect();
+/// The row's key fields as JSON, or the first field it lacks.
+fn key(row: &Value, fields: &'static [&'static str]) -> Result<String, &'static str> {
+    let mut parts = Vec::with_capacity(fields.len());
+    for &field in fields {
+        parts.push(row.get(field).ok_or(field)?);
+    }
 
-    serde_json::to_string(&parts).expect("JSON values")
+    Ok(serde_json::to_string(&parts).expect("JSON values"))
+}
+
+/// Row `index` of `path` lacks key field `field`; the pack tool refuses it too.
+fn keyless(path: &str, index: usize, field: &str) -> PackError {
+    PackError::Invalid {
+        path: path.to_owned(),
+        row: index + 1,
+        message: format!("no key field `{field}`"),
+    }
 }
 
 /// Keep in sync with the pack tool's overlay keys.
@@ -303,6 +318,23 @@ mod tests {
             matches!(error, PackError::DuplicateKey { row: 2, .. }),
             "{error}"
         );
+    }
+
+    #[test]
+    fn a_row_without_its_key_field_fails_naming_it() {
+        let layered = Layered::new(
+            "keyless",
+            &[("high/Thing.json", r#"[{"id": 4}, {"woodId": 5}]"#)],
+        );
+
+        let error = layered.pack.read("Server/Thing.json").unwrap_err();
+
+        let PackError::Invalid { row, message, .. } = &error else {
+            panic!("{error}");
+        };
+
+        assert_eq!(*row, 2);
+        assert!(message.contains("`id`"), "{message}");
     }
 
     #[test]
