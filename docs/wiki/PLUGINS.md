@@ -105,6 +105,8 @@ A plugin that refuses to load is logged with the reason, and the server starts w
 | `admin.op` | Running an admin op on a player outside the calling world, and any announcement or teleport to another player, since both reach past that world. Without it, a plugin reaches only the players in the world it is called from; a kick or a mail to one of them still goes through the admin router. |
 | `script.call.<name>` | Calling one existing `ScriptLib` function, its name in lower case, such as `script.call.killentitybyconfigid`. `script.call.*` allows all of them. |
 | `storage.player` | Keeping data on each player, saved with the player. |
+| `storage.kv` | Keeping shared rows in the key-value table: the region's, or the global one on sdk and dispatch. |
+| `storage.local` | Keeping rows in memory on one server, shared by the plugin's instances there and lost on restart. |
 | `message.send.<plugin>` | Sending messages and requests to the plugin with that id, on any server of the region. |
 | `message.receive` | Receiving other plugins' messages and requests. Without it, the plugin counts as not loaded to them. |
 
@@ -219,6 +221,22 @@ A plugin with `storage.player` keeps up to 64 KiB on each player, and all plugin
 up to 256 KiB. The data is saved with the player under the save part `plugin/data`. The data of a
 plugin that is not loaded is kept as it is, so removing a plugin from `enabled` loses nothing.
 
+## Shared rows
+
+A plugin with `storage.kv` keeps rows in a key-value table: the region's table in dbgate's
+database on the gate, game, node and multi, and a global table in sdk's database on sdk and
+dispatch. Each row has a key of up to 128 bytes, a value of up to 64 KiB, and a version that
+starts at 1 and grows with every write. A plugin reads, writes, deletes and lists its rows by key
+prefix, and may write a row only while it is at a given version, so two servers counting at once
+never lose a count. Each answer arrives later, like a request's. The server names the plugin on
+every row, so a plugin never sees another plugin's rows. A plugin keeps at most 10,000 rows in
+each table.
+
+Checks must answer at once, so they cannot wait for the table. A plugin that also holds
+`storage.local` watches a key prefix from its service instance; the server copies the plugin's
+rows under that prefix into its in-memory rows, keeps them current as any server writes them, and
+the checks read them there. A plugin watches at most 16 prefixes.
+
 ## Example: the greeter
 
 The greeter welcomes each player on login and answers `motd`. Its source is
@@ -332,6 +350,21 @@ grants = "event.gate.session.logged_in,event.game.world.started,event.game.world
 Its `plugin.toml` is written as for the greeter, with `id = "login_relay"`,
 `services = ["gate", "game"]` and the six capabilities in `requires`. Log in; "Logged in through
 gate 1." arrives in chat from the server contact, naming the gate the client connected through.
+
+## Example: the login counter
+
+The login counter counts each player's logins in the region's key-value table and tells the
+player the count on each login. Its source is `src/open-shen-plugin-sdk/examples/kv_counter/`, and
+a built copy is `src/open-shen-plugin-sdk/fixtures/kv_counter.wasm`.
+
+```toml
+[plugins.kv_counter]
+grants = "event.game.player.logged_in,storage.kv,storage.local,game.write.system_message"
+```
+
+Its `plugin.toml` is written as for the greeter, with `id = "kv_counter"` and the four
+capabilities in `requires`. Log in; "Login number 1." arrives in chat from the server contact, and
+each later login counts on, across server restarts.
 
 ## Example: the group variable reader
 

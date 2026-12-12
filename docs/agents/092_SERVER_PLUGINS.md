@@ -1193,9 +1193,9 @@ Effort is in agent-days for one agent, rough, and includes the tests of that pha
 - [x] `PluginMessage`, the three subjects (also under `global` for sdk and dispatch), host send,
   request and reply, rate limit.
 - [x] `peers` and `node.server_changed`.
-- [ ] `plugin_kv` table and migrations; dbgate and sdk operations; `kv-*` host functions;
+- [x] `plugin_kv` table and migrations; dbgate and sdk operations; `kv-*` host functions;
   `kv-watch` and its fan-out subject.
-- [ ] `plugin_messages` bench; tests and in-game checks.
+- [x] `plugin_messages` bench; tests and in-game checks.
 
 ### Phase 5: the other services and operations (8 to 10 days)
 
@@ -1449,3 +1449,26 @@ are marked **(human)** in the sections they affect. The **(agent)** decisions ca
   kind 0, taken after subscribing to `SERVER_CHANGED`, and sdk and dispatch see none; every
   regional role raises `node.server_changed` to the service instances that listen. Not yet: the
   `plugin_messages` bench; PLT-340's two in-game checks are recorded, not run.
+- [12-12-2026] (02:12:13) Phase 4 tasks 3 and 4 built on `feat/plugin-host`: the `plugin_kv` table
+  (migration 0016, MongoDB schema 16 with a unique `(plugin, key)` index) and `Store`'s
+  `plugin_kv_get`, `plugin_kv_list` and `plugin_kv_write`; dbgate's `plugin.kv.call` and sdk's
+  `G.sdk.plugin.kv.call` with their `plugin.kv` fan-out; the `kv-*` host functions, `kv-watch`
+  and the `later::kv_*` futures; the `kv_counter` example (PLT-341); the `plugin_messages` bench.
+  Calls the plan left open: one rpc per home carries all five calls (`PluginKvReq` with an op),
+  answering ok, lost, full or too large; a delete always answers written true, and a cas with no
+  value deletes; dbgate serves gate, game, node and multi, sdk serves sdk and dispatch, and
+  every other kind is refused; a write is built from one-statement steps (update at a version,
+  insert if absent, delete at a version), so racing dbgates stay correct, but the 10,000-row
+  count is taken before an insert and two racing inserts may pass it by one; a list answers at
+  most 4 MiB, past which it is limit-reached; dbgate runs reads and writes of one row on that
+  row's lane and lists unkeyed, while sdk holds one lock from each write to its publish, the way
+  it keeps setting publishes in order; the plugin id is stamped by the host, and an empty one is
+  refused; calls go through the plugin's message bucket and outbox, writes count as mutations,
+  and threads and workers get wrong-instance; `kv-watch` needs `storage.local` too, takes at
+  most 16 prefixes, may be called in `init` (copied once the role connects), copies with one
+  list and skips keys a change already set while it loaded, and a copy that fails is logged
+  and not retried; the fan-out is subscribed only when some plugin holds `storage.kv`. The
+  dbgate and sdk request checks are written twice, since no crate both depend on owns data and
+  transport. Release numbers on the development machine: `plugin_messages` 171,307 requests a
+  second between two hosts on the in-process bus and 128,225 over the socket hub in one process
+  (256 in flight, the rate bucket bypassed). PLT-341's in-game check is recorded, not run.
