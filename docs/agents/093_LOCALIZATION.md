@@ -92,12 +92,10 @@ Crowdin's `%locale%` is the same BCP 47 tag as the folder names for all 15 langu
 reads `en-US` from `main`, and translations come back as a pull request touching only
 non-`en-US` folders. A locale folder may be missing or lag behind; its gaps fall back.
 
-Nine folders (de-DE, es-ES, fr-FR, id-ID, it-IT, pt-PT, ru-RU, tr-TR, vi-VN) hold machine drafts
-written by agents, each file opening with `### Machine draft. Review it in Crowdin before
-trusting it.` They ship as they are. Before the first `crowdin download`, a maintainer seeds them
-with `crowdin upload translations` (the same `crowdin.yml`), so the download returns them
-reviewed instead of empty. ja-JP, ko-KR, th-TH, zh-CN and zh-TW have no draft and answer in
-English until Crowdin delivers them.
+Every folder but en-US holds machine drafts written by agents, each file opening with
+`### Machine draft. Review it in Crowdin before trusting it.` They ship as they are. Before the
+first `crowdin download`, a maintainer seeds them with `crowdin upload translations` (the same
+`crowdin.yml`), so the download returns them reviewed instead of empty.
 
 ## Fallback
 

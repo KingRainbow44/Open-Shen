@@ -1586,7 +1586,7 @@ Crates: game (`commands/`, `console.rs`, `chat.rs`, `gm_talk.rs`), commands, com
   - crates: i18n, commands, command-dispatch, resources, game (`commands/`, `config.rs`, `gm_talk.rs`), admin. Plans: 093.
   - unit-tested: i18n `en_us_formats_arguments_and_picks_the_plural`, `every_locale_answers_every_en_us_message`, `every_translated_message_exists_in_en_us_with_the_same_variables`, `every_locale_file_parses_and_defines_each_id_once`; commands `a_summary_naming_a_message_is_read_in_the_callers_locale`, `the_args_carry_the_locale_of_the_line`; resources `every_text_map_language_is_one_locale_and_back`; game `the_reload_reply_and_summary_come_from_the_locale_files`, `the_console_language_is_an_en_us_tag_by_default_and_reads_any_client_language_tag`
   - [ ] **In-game:** with a ja-JP translation of `command-gacha.ftl` in the build, set the client's text language to Japanese, then send the server contact `help gacha` and `gacha reload`; the summary and the reply come back in Japanese.
-    - waiting: build (a ja-JP translation of `command-gacha.ftl` from Crowdin)
+    - ready: the ja-JP machine draft of `command-gacha.ftl` is in the build, so the check can run.
 
 ### 1.40 Item, prop and character commands
 Crates: game (`commands/`). Plans: 034, 035, 064. Milestones: M2, M4, M8.
