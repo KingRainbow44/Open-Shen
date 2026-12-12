@@ -26,6 +26,7 @@ use super::chat::{self, ChatBody, ChatError, ChatKey, ChatSeq, Conversation};
 use super::record::{Applied, Half, SocialError, SocialLimits, SocialRecord};
 use crate::config::MultiConfig;
 use crate::delivery::push::Pusher;
+use crate::plugin::Plugins;
 use crate::proto::{BriefBin, ChatBin, SocialBin};
 use crate::service::{Fail, MultiService};
 use crate::store::blobs::{BlobKind, BlobStore, StoreError, Versioned};
@@ -118,6 +119,7 @@ pub(crate) struct SocialService {
     chat_history: usize,
     partitions: PartitionMap,
     clock: ClockOffset,
+    plugins: Plugins,
 }
 
 impl SocialService {
@@ -141,7 +143,12 @@ impl SocialService {
                 NonZeroU16::new(config.partitions).expect("multi config validated at startup"),
             ),
             clock,
+            plugins: Plugins::default(),
         }
+    }
+
+    pub(crate) fn with_plugins(self, plugins: Plugins) -> Self {
+        Self { plugins, ..self }
     }
 
     pub(crate) fn broker(&self) -> &Broker {
@@ -233,6 +240,7 @@ impl SocialService {
             });
         }
 
+        self.plugins.friend_requested(from, to);
         let push = FriendAsked {
             from: from.0,
             brief: self.brief_of(partition, from).await,

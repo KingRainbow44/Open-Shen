@@ -2,7 +2,7 @@ use std::collections::BTreeSet;
 use std::path::PathBuf;
 use std::time::Duration;
 
-use open_shen_bootstrap::{ConfigDoc, ConfigError};
+use open_shen_bootstrap::{ConfigDoc, ConfigError, PluginsConfig};
 use open_shen_resources::ResourcesConfig;
 use open_shen_transport::BrokerConfig;
 use open_shen_transport::multi::Partition;
@@ -30,6 +30,9 @@ pub struct MultiConfig {
     /// `[resources]`, the game's pack, set by `load_config`. `run` reads its const table.
     #[serde(skip)]
     pub resources: ResourcesConfig,
+    /// `[plugins]`, set by `load_config`.
+    #[serde(skip)]
+    pub plugins: PluginsConfig,
 }
 
 impl Default for MultiConfig {
@@ -46,6 +49,7 @@ impl Default for MultiConfig {
             gcg: GcgConfig::default(),
             heartbeat_interval: Duration::from_secs(5),
             resources: ResourcesConfig { path: PathBuf::new() },
+            plugins: PluginsConfig::default(),
         }
     }
 }
@@ -210,6 +214,7 @@ pub fn load_config(doc: &ConfigDoc) -> Result<MultiConfig, ConfigError> {
 
     config.heartbeat_interval = Duration::from_millis(broker.heartbeat_interval_ms);
     config.resources = doc.section("resources")?;
+    config.plugins = doc.section_or_default("plugins")?;
 
     Ok(config)
 }

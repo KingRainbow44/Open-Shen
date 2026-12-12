@@ -10,6 +10,7 @@ mod mail;
 mod matching;
 mod metrics;
 mod mp;
+mod plugin;
 pub mod proto;
 mod service;
 mod social;
@@ -36,8 +37,9 @@ pub use crate::config::{
     load_config,
 };
 pub use crate::delivery::push::{Pushed, Pusher};
+use crate::limits::Limits;
 pub use crate::limits::MissingConst;
-use crate::limits::{Limits, MatchSizes};
+use crate::plugin::Plugins;
 pub use crate::service::MultiService;
 use crate::status::Offline;
 pub use crate::store::blobs::{BlobKind, BlobStore, StoreError, Versioned};
@@ -180,12 +182,22 @@ async fn start_services(
     }
 
     let clock = follow_region_clock(broker, stop).await?;
+    let plugins = Plugins::start(&config.plugins, broker).await?;
 
     let mail = served_by(assignments, MultiService::Mail);
-    mail::start(broker, config, limits.mail, &clock, &mail, tasks).await?;
+    mail::start(broker, config, limits.mail, &clock, &plugins, &mail, tasks).await?;
 
     let social = served_by(assignments, MultiService::Social);
-    social::start(broker, config, limits.social, &clock, &social, tasks).await?;
+    social::start(
+        broker,
+        config,
+        limits.social,
+        &clock,
+        &plugins,
+        &social,
+        tasks,
+    )
+    .await?;
 
     let offline = served_by(assignments, MultiService::Offline);
     delivery::offline::start(broker, config, &offline, tasks).await?;
@@ -206,17 +218,13 @@ async fn start_services(
         Some(gcg::start(broker, config, &clock, &gcg, tasks).await?)
     };
 
-    let match_sizes = &limits.match_sizes;
-    start_players_actors(
-        broker,
-        config,
-        match_sizes,
-        &clock,
-        assignments,
-        gcg_offline,
-        tasks,
-    )
-    .await?;
+    let matching = if assignments.contains(&(MultiService::Match, PartitionMap::REGION)) {
+        let players = limits.match_sizes.clone();
+        Some(matching::start(broker, config, players, &clock, plugins, tasks).await?)
+    } else {
+        None
+    };
+    start_players_actors(broker, config, assignments, gcg_offline, matching, tasks).await?;
 
     Ok(())
 }
@@ -255,10 +263,9 @@ fn services_endpoint(assignments: &[(MultiService, Partition)]) -> Endpoint {
 async fn start_players_actors(
     broker: &Broker,
     config: &MultiConfig,
-    match_sizes: &MatchSizes,
-    clock: &ClockOffset,
     assignments: &[(MultiService, Partition)],
     gcg_offline: Option<mpsc::Sender<Vec<Offline>>>,
+    matching: Option<mpsc::Sender<Vec<Offline>>>,
     tasks: &mut JoinSet<(MultiService, Partition)>,
 ) -> Result<(), BrokerError> {
     let mut sinks = Vec::new();
@@ -271,9 +278,8 @@ async fn start_players_actors(
         sinks.push(mp::start(broker, config, tasks).await?);
         first = first.or(Some(MultiService::Mp));
     }
-    if assignments.contains(&(MultiService::Match, PartitionMap::REGION)) {
-        let players = match_sizes.clone();
-        sinks.push(matching::start(broker, config, players, clock, tasks).await?);
+    if let Some(matching) = matching {
+        sinks.push(matching);
         first = first.or(Some(MultiService::Match));
     }
 
@@ -354,6 +360,7 @@ mod tests {
     use open_shen_types::Retcode;
 
     use super::*;
+    use crate::limits::MatchSizes;
     use crate::mail::fake::broker;
 
     #[tokio::test(start_paused = true)]
@@ -384,13 +391,16 @@ mod tests {
         ];
         let players = MatchSizes::default();
         let clock = ClockOffset::default();
+        let plugins = Plugins::default();
+        let matching =
+            matching::start(&multi_broker, &config, players, &clock, plugins, &mut tasks);
+        let matching = matching.await.unwrap();
         start_players_actors(
             &multi_broker,
             &config,
-            &players,
-            &clock,
             &both,
             None,
+            Some(matching),
             &mut tasks,
         )
         .await

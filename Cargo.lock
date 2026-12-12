@@ -3840,6 +3840,7 @@ dependencies = [
  "open-shen-common",
  "open-shen-data",
  "open-shen-gcg-engine",
+ "open-shen-plugin-host",
  "open-shen-proto",
  "open-shen-protobuf",
  "open-shen-protobuf-compiler",

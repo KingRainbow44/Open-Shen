@@ -27,6 +27,7 @@ use super::mailbox::{
 use crate::config::MultiConfig;
 use crate::delivery::offline::{self, Appended};
 use crate::delivery::push::Pusher;
+use crate::plugin::Plugins;
 use crate::proto::{GlobalMailBin, MailboxBin};
 use crate::service::{Fail, MultiService};
 use crate::store::blobs::{BlobKind, BlobStore, StoreError, Versioned};
@@ -58,6 +59,7 @@ pub(crate) struct MailService {
     strict_delete: bool,
     partitions: PartitionMap,
     clock: ClockOffset,
+    plugins: Plugins,
 }
 
 /// What appending a batch of claims did to a mailbox.
@@ -93,7 +95,12 @@ impl MailService {
                 NonZeroU16::new(config.partitions).expect("multi config validated at startup"),
             ),
             clock,
+            plugins: Plugins::default(),
         }
+    }
+
+    pub(crate) fn with_plugins(self, plugins: Plugins) -> Self {
+        Self { plugins, ..self }
     }
 
     /// Refuses a uid another partition owns, so one mailbox never has two writers.
@@ -234,12 +241,15 @@ impl MailService {
             ServiceKind::Admin => MailSource::Admin,
             _ => MailSource::Game,
         };
+        let uid = Uid(request.to_uid);
         let body = request.mail.unwrap_or_default();
+        if self.plugins.mail_refused(&body, &[uid]).await.is_some() {
+            return Ok(retcode(Retcode::FAIL));
+        }
         let mail = match NewMail::from_body(body, source, self.default_expire_days) {
             Ok(mail) => mail,
             Err(error) => return Ok(retcode(mail_retcode(&error))),
         };
-        let uid = Uid(request.to_uid);
 
         let mut guard = self.lock(uid).await?;
         let stored = guard.state.as_ref().expect("a locked slot is loaded");
@@ -285,6 +295,12 @@ impl MailService {
 
         if request.end_at_ms <= request.begin_at_ms {
             return Err(Fail::bad_request("the window ends before it begins"));
+        }
+        if self.plugins.mail_refused(&body, &[]).await.is_some() {
+            return Ok(SendGlobalMailRsp {
+                retcode: Retcode::FAIL.0,
+                ..SendGlobalMailRsp::default()
+            });
         }
 
         let now = self.clock.now();

@@ -25,6 +25,7 @@ use super::pool::{MatchEffect, MatchError, Pool, RemoveReason};
 use super::unit::{GcgUnit, MatchKind, MatchPlayer, MatchUnit, PoolRules};
 use crate::config::MatchConfig;
 use crate::limits::MatchSizes;
+use crate::plugin::Plugins;
 use crate::service::Fail;
 
 /// A card game team is two players.
@@ -42,6 +43,7 @@ pub(super) struct MatchService {
     gcg_decks: HashMap<Uid, GcgUnit>,
     rng: StdRng,
     clock: ClockOffset,
+    plugins: Plugins,
 }
 
 impl MatchService {
@@ -62,7 +64,12 @@ impl MatchService {
             gcg_decks: HashMap::new(),
             rng: StdRng::seed_from_u64(rand::random()),
             clock,
+            plugins: Plugins::default(),
         }
+    }
+
+    pub(super) fn with_plugins(self, plugins: Plugins) -> Self {
+        Self { plugins, ..self }
     }
 
     pub(super) fn add(
@@ -278,6 +285,15 @@ impl MatchService {
         let clock = Clock { now, unix: self.clock.now() };
 
         for (kind, effect) in effects {
+            match &effect {
+                MatchEffect::TeamFormed { members, .. } => {
+                    self.plugins.matched(kind.target(), members);
+                }
+                MatchEffect::GuestAgreed { guest, host } => {
+                    self.plugins.matched(kind.target(), &[*host, *guest]);
+                }
+                _ => {}
+            }
             let mut addressed = notifies(&effect, kind, clock);
             if let (MatchKind::Gcg(match_id), MatchEffect::TeamFormed { members, .. }) =
                 (kind, &effect)

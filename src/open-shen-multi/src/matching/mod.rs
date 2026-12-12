@@ -20,6 +20,7 @@ use tracing::debug;
 
 use crate::config::MultiConfig;
 use crate::limits::MatchSizes;
+use crate::plugin::Plugins;
 use crate::service::{Fail, MultiService, serve_rpc, serve_topic_in_order};
 use crate::status::Offline;
 use service::MatchService;
@@ -61,6 +62,7 @@ pub(crate) async fn start(
     config: &MultiConfig,
     match_sizes: MatchSizes,
     clock: &ClockOffset,
+    plugins: Plugins,
     tasks: &mut Tasks,
 ) -> Result<mpsc::Sender<Vec<Offline>>, BrokerError> {
     let (commands, inbox) = mpsc::channel(QUEUE);
@@ -143,7 +145,8 @@ pub(crate) async fn start(
         match_sizes,
         partitions,
         clock.clone(),
-    );
+    )
+    .with_plugins(plugins);
     tasks.spawn(async move {
         serve(service, inbox, offline_inbox).await;
         tag
@@ -235,6 +238,7 @@ mod tests {
             &MultiConfig::default(),
             MatchSizes::default(),
             &ClockOffset::default(),
+            Plugins::default(),
             &mut tasks,
         )
         .await
