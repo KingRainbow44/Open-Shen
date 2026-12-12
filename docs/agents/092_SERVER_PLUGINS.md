@@ -1662,3 +1662,9 @@ are marked **(human)** in the sections they affect. The **(agent)** decisions ca
     tasks list it and TinyGo as open.
   - `tools/plugin-fixtures.sh` checks `wit-bindgen --version` and wasi-sdk's `VERSION` before a
     C build.
+- [12-12-2026] (12:28:36) Phase 6 verification on `feat/plugin-host`, after merging `main`: the
+  review fixes' per-plugin thread slots make each plugin hold instances that hold the plugin, so
+  the `Send` checks on game and all-in-one futures passed rustc's default depth of 128
+  (`recursion_depth_exceeding_limit`, a future-incompatible warning); both crates now set
+  `recursion_limit = "256"`. The TypeScript, Python and C# fixtures don't rebuild byte for byte
+  (C# differs in a 16-byte build id), so the committed ones stay.
