@@ -16,9 +16,9 @@ and the registration page.
 - `src/accounts/game_login.rs`: `GAME_LOGIN_TTL` (120 s), `issue_game_login` (refused for an
   unverified email under the switch) and `login_ticket` (single use, the address limit, the
   password login's delete and email checks, a `Session` token).
-- `src/accounts/limiter.rs`: `LoginLimiter`, `LimitKey` and the `Reserved` guard, failed logins
-  per account (or unknown name) and per address (IPv6 per /64) over the 15-minute
-  `LOGIN_WINDOW`; `per_host`.
+- `src/accounts/limiter.rs`: `LoginLimiter` and `LimitKey`, failed logins per account (or
+  unknown name) and per address (IPv6 per /64) over the 15-minute `LOGIN_WINDOW`, in the
+  `LIMITS_BUCKET` KV every sdk shares.
 - `src/accounts/mod.rs`: `Accounts` (password, session and combo logins, auto-create, create,
   one or many reads, permissions, bans, delete and reactivate, authkeys), `AccountError`,
   `AccountChange`.
@@ -28,6 +28,9 @@ and the registration page.
 - `src/accounts/password.rs`: `ClientPassword`, `reveal` (RSA PKCS#1 v1.5 under the password key
   or plain, per `sdk.password_transport`), `PasswordPolicy` (8 to 128 characters).
 - `src/accounts/recovery.rs`: Password change and reset on `Accounts`.
+- `src/accounts/shared.rs`: `Windows` and its `Reserved` guard, sliding windows counted in a
+  shared KV bucket (reserved up front or once kept) with this sdk's own count as fallback, the
+  `SHARED_TIMEOUT` bound and the `BREAKER_COOLDOWN` after a KV failure; `address_key`.
 - `src/accounts/self_service.rs`: `rename` (marks the name chosen, sessions stay), `delete_web`
   (the current password unless passwordless), `check_web_password` and `reactivate_web` (a
   pending delete cancelled once the password checked) on `Accounts`.
@@ -56,8 +59,9 @@ and the registration page.
   JSON body, the `AccountError` mapping.
 - `src/api/game_login.rs`: `POST /game-login/tickets`, a game login ticket for the forwarded
   web session's account.
-- `src/api/limit.rs`: `Limit`, the per-address budgets of the public routes, and their layer;
-  `Limits::admit_rename`, the per-account rename budget.
+- `src/api/limit.rs`: `Limit`, the per-address budgets of the public routes, and their layer,
+  counted in the `BUDGETS_BUCKET` KV (`BUDGETS_TTL`) but the per-copy flood guard;
+  `admit_rename`, the per-account rename budget.
 - `src/api/mod.rs`: `FrontendState`, `Caller`, the route table and `router` (`/api/v1`, CORS,
   JSON 404 and 405), the spec sync tests.
 - `src/api/password.rs`: Password change, reset token and reset routes.
@@ -138,8 +142,8 @@ and the registration page.
   (listPriceTier's `tiers`, each `t_price` a one-element array), `pack_tiers` (the mcoin, card and
   battle pass products' tiers from the `sdk.pack_path` pack, the discounts included).
 - `src/http/register/mod.rs`: `GET` and `POST /account/register` (`Register`) and the client's
-  register link `/login-platform/index.html`, 5 attempts per address (IPv6 per /64) per hour through
-  bootstrap's `AddressLimiter`; with `frontend_url` all three redirect to `<frontend_url>/register`.
+  register link `/login-platform/index.html`, 5 attempts per address (IPv6 per /64) per hour in
+  the shared web budgets; with `frontend_url` all three redirect to `<frontend_url>/register`.
 - `src/http/register/turnstile.rs`: `Turnstile` siteverify client, `TurnstileError`,
   `read_siteverify`.
 - `src/http/stubs.rs`: `STUBS` (each canned body, its methods and paths; `getAlertAnn` also under
@@ -189,6 +193,9 @@ and the registration page.
 - `tests/fixtures/turnstile.secret`: Test-only Turnstile secret file, with its trailing newline.
 - `tests/http.rs`: The client routes through `router` on in-memory SQLite: logins, refusals,
   stubs, body limit, patch config, `/server.json`, board and its page, the free top-up pay chain.
+- `tests/login_limits.rs`: `LoginLimiter`s sharing a JetStream bucket: a combined limit, parallel
+  guesses, a full bucket, and one paused through `OPEN_SHEN_TEST_JETSTREAM_CONTAINER`; run with
+  `--ignored` and `OPEN_SHEN_TEST_JETSTREAM_URL`.
 - `tests/register.rs`: The registration routes against a local siteverify stand-in.
 - `tests/settings.rs`: `Settings` put, list by prefix and delete.
 - `tests/start.rs`: `start` registering with each region's node, a superseded presence stopping

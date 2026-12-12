@@ -1132,3 +1132,40 @@ follow these answers.
   partition whose tenure is from an older incarnation or whose fence revision isn't ours.
   Opening a partition state bucket on a NATS server older than 2.12 fails with
   `KvConfigError::ServerTooOld`, read from the server's version on connect.
+- [12-12-2026] (22:45:00) Phase 8 built on `feat/sdk-kv-login-limiter`, reworked after two
+  reviews. Sign-in attempts are counted in `global_limits` (ttl `LOGIN_WINDOW`), keys
+  `login.account.<id>`, `login.unknown.<hash>` and `login.address.<hex>`. Where it differs from
+  3.3:
+  - each attempt is written to the KV up front, by compare-and-set, as an entry with its own id
+    (`LimitAttemptsBin`), so parallel guesses on every sdk share one limit and two failures in one
+    millisecond both count. The write runs while the password is checked, and the KV's verdict is
+    read only then, so a refused guess learns nothing and a success waits only when the KV is
+    slower than argon2. A failure costs no further write; a success removes its address entry
+    and deletes the account key in the background;
+  - API-key and game ticket checks reserve the address locally and write only a failure, in the
+    background, so a valid key or ticket never touches the KV;
+  - every KV call is bounded at 500 ms. A failed or timed-out call opens a breaker: for 5 s every
+    key is counted by this sdk alone, from the attempts it remembers, those it wrote to the KV
+    included. Measured with the JetStream container paused: the first sign-in took 503 ms, the
+    next two 25 us together. So at most 500 ms is added to sign-ins in flight when JetStream
+    stops answering, and none for the following 5 s;
+  - a refusal from the KV is trusted for 2 s; a success or reset on another sdk frees the key
+    within that, and at once on an sdk that holds no fresh refusal;
+  - the web budgets (register, sign-in, redeem, rename per address, rename per account, the
+    registration page) moved to a second bucket, `global_budgets`, ttl 24 h for the longest
+    window, through the same code. The 120 per minute flood guard stays per copy, since counting
+    it in the KV would turn a flood into JetStream writes;
+  - both buckets are created with `[sdk] limits_max_bytes` (64 MiB) and `DiscardPolicy::New`;
+    a full bucket fails writes, which opens the breaker like an outage;
+  - `MemoryKv` drops every expired key on each 1024th write, so the all-in-one's store stays
+    bounded without a sweep;
+  - a failed `Kv::open` (hub broker, no `jetstream_domain`, no JetStream) logs a warning and the
+    sdk counts alone instead of refusing to start;
+  - Caddy `client_ip_hash` is not added: with the one `sdk:8080` upstream Caddy has nothing to
+    balance (Docker's DNS spreads the copies), and dynamic upstreams would change failover.
+  The infra sdk sets `jetstream_domain = hub`. Transport gains `LimitAttemptsBin`,
+  `Kv::open_capped` and a `fixtures` feature with `Kv::set_delay`. Unit tests (two sdks, parallel
+  guesses, same-millisecond failures, window and bucket expiry, release, a success freeing the
+  other sdk, the breaker's timing, an outage with a non-empty bucket), the two-sdk `Accounts`
+  tests (sequential, 40 parallel guesses, a shared budget) and the four JetStream tests (combined
+  limit, parallel guesses, a full bucket, a paused container) pass. No in-game check.

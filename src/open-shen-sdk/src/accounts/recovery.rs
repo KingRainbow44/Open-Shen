@@ -36,20 +36,26 @@ impl Accounts {
 
         let current = current.ok_or(AccountError::CurrentPasswordWrong)?;
         let key = LimitKey::Account(account.id);
-        let reserved = self.limiter.reserve(key, now).map_err(|retry_after_secs| {
-            throttled(format_args!("to account {}", account.id), retry_after_secs)
-        })?;
+        let target = format!("to account {}", account.id);
+        let reserved = self
+            .limiter
+            .reserve(key, now)
+            .map_err(|retry_after_secs| throttled(&target, retry_after_secs))?;
 
         let current = Zeroizing::new(current.to_owned());
         if !verify(current, account.password_hash.clone()).await? {
-            reserved.keep();
+            reserved
+                .keep()
+                .await
+                .map_err(|retry_after_secs| throttled(&target, retry_after_secs))?;
             debug!("wrong current password for account {}", account.id);
             return Err(AccountError::CurrentPasswordWrong);
         }
 
-        self.limiter.clear(key);
-
-        Ok(())
+        reserved
+            .clear()
+            .await
+            .map_err(|retry_after_secs| throttled(&target, retry_after_secs))
     }
 
     /// Ends every web and game sign-in, then signs this one in again.

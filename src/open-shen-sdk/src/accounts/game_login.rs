@@ -6,7 +6,8 @@ use open_shen_types::{AccountId, UnixMillis};
 use tracing::debug;
 
 use super::{
-    AccountError, AccountKey, Accounts, Created, IssuedToken, Login, TokenSecret, check_not_deleted,
+    AccountError, AccountKey, Accounts, Created, IssuedToken, Login, TokenSecret,
+    check_not_deleted, keep_address,
 };
 
 pub const GAME_LOGIN_TTL: Duration = Duration::from_secs(120);
@@ -35,10 +36,10 @@ impl Accounts {
         client: IpAddr,
         now: UnixMillis,
     ) -> Result<Login, AccountError> {
-        let address = self.reserve_address(client, now)?;
+        let address = self.reserve_address_deferred(client, now)?;
 
         let Some(owner) = self.take_game_login(ticket, now).await? else {
-            address.keep();
+            keep_address(address, client).await?;
             debug!("refused a game login ticket");
             return Err(AccountError::TokenRejected);
         };

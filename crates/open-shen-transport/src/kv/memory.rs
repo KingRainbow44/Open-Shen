@@ -7,6 +7,9 @@ use tokio::time::Instant;
 
 use crate::kv::{BucketKind, Expect, KvEntry, KvError, Revision};
 
+/// Every this many writes, one drops every expired key, so keys nobody touches again don't pile up.
+const EXPIRE_EVERY: u64 = 1024;
+
 /// The all-in-one's bucket, held by its `InProcessBus`.
 #[derive(Clone)]
 pub struct MemoryKv {
@@ -18,7 +21,7 @@ pub struct MemoryKv {
 struct Bucket {
     entries: BTreeMap<String, Stored>,
     last: u64,
-    #[cfg(test)]
+    #[cfg(any(test, feature = "fixtures"))]
     delay: Duration,
 }
 
@@ -47,13 +50,13 @@ impl MemoryKv {
     }
 
     /// Holds every later call for `delay`, standing in for a slow or cut-off JetStream.
-    #[cfg(test)]
+    #[cfg(any(test, feature = "fixtures"))]
     pub(crate) fn set_delay(&self, delay: Duration) {
         self.bucket().delay = delay;
     }
 
     async fn settle(&self) {
-        #[cfg(test)]
+        #[cfg(any(test, feature = "fixtures"))]
         {
             let delay = self.bucket().delay;
             if !delay.is_zero() {
@@ -172,8 +175,13 @@ impl Bucket {
 
     fn write(&mut self, key: &str, value: Option<Bytes>, ttl: Option<Duration>) -> Revision {
         self.last += 1;
+        let now = Instant::now();
+        if self.last.is_multiple_of(EXPIRE_EVERY) {
+            self.entries.retain(|_, stored| !stored.expired(now));
+        }
+
         let revision = Revision::from_sequence(self.last);
-        let expires = ttl.map(|ttl| Instant::now() + ttl);
+        let expires = ttl.map(|ttl| now + ttl);
         self.entries
             .insert(key.to_owned(), Stored { value, revision, expires });
 
@@ -194,5 +202,30 @@ impl Stored {
             value,
             revision: self.revision,
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test(start_paused = true)]
+    async fn expired_keys_nobody_touches_again_are_dropped() {
+        let ttl = Duration::from_secs(60);
+        let kv = MemoryKv::new(BucketKind::Plain(Some(ttl)));
+        for key in 0..EXPIRE_EVERY {
+            kv.create(&format!("old.{key}"), Bytes::new())
+                .await
+                .unwrap();
+        }
+
+        tokio::time::advance(ttl).await;
+        for key in 0..EXPIRE_EVERY {
+            kv.create(&format!("new.{key}"), Bytes::new())
+                .await
+                .unwrap();
+        }
+
+        assert_eq!(kv.bucket().entries.len() as u64, EXPIRE_EVERY);
     }
 }

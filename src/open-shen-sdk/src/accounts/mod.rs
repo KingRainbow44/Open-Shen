@@ -7,6 +7,7 @@ mod one_time;
 mod password;
 mod recovery;
 mod self_service;
+mod shared;
 mod social;
 mod standing;
 mod sweep;
@@ -25,6 +26,7 @@ use std::time::Duration;
 use open_shen_crypto::{CryptoError, PasswordKey, hash_password, verify_password};
 use open_shen_data::{AccountRow, DataError, NewAccount, Store, TokenKind, TokenRow};
 use open_shen_transport::Region;
+use open_shen_transport::kv::Kv;
 use open_shen_types::{AccountId, PermissionSet, Uid, UnixMillis};
 use tokio::sync::{OnceCell, mpsc};
 use tokio::task;
@@ -33,16 +35,19 @@ use zeroize::Zeroizing;
 
 pub use authkey::{Authkey, AuthkeyOwner};
 pub use game_login::GAME_LOGIN_TTL;
-pub use limiter::{LOGIN_WINDOW, LimitKey, LoginLimiter, Reserved};
+pub use limiter::{LIMITS_BUCKET, LOGIN_WINDOW, LimitKey, LoginLimiter};
 pub use name::{Email, NameError, Username};
 pub use one_time::OneTimeKind;
 pub use password::{ClientPassword, PasswordError, PasswordPolicy};
+pub(crate) use shared::address_key;
+pub use shared::{Reserved, SHARED_TIMEOUT};
 pub(crate) use standing::standing;
 pub use standing::{BanUntil, Standing};
 pub use sweep::{SWEEP_EVERY, run_sweep};
 pub(crate) use token::sha256_hex;
 pub use token::{IssuedToken, TokenHash, TokenSecret, TokenTtl};
 
+use crate::accounts::shared::Windows;
 use crate::config::{PasswordTransport, Registration, SdkConfig};
 
 static THROTTLED: AtomicU32 = AtomicU32::new(0);
@@ -83,6 +88,7 @@ pub struct Accounts {
     require_email_verification: bool,
     delete_grace: Duration,
     limiter: Arc<LoginLimiter>,
+    budgets: Windows,
     changed: Arc<Mutex<Option<ChangeSender>>>,
     /// Held from an account write to its queued change, so the queue keeps this sdk's commit order.
     writes: Arc<tokio::sync::Mutex<()>>,
@@ -225,9 +231,37 @@ impl Accounts {
                 NonZeroU32::new(config.login_failures_per_address)
                     .expect("sdk.login_failures_per_address checked by load_config"),
             )),
+            budgets: Windows::new(None),
             changed: Arc::default(),
             writes: Arc::default(),
         }
+    }
+
+    /// Counts failed logins in `limits` as well, so every sdk sharing it enforces one limit.
+    pub fn with_shared_limits(mut self, limits: Kv) -> Self {
+        self.limiter = Arc::new(self.limiter.sharing(limits));
+        self
+    }
+
+    /// Counts the web budgets in `budgets` as well, so every sdk sharing it enforces one budget.
+    pub fn with_shared_budgets(mut self, budgets: Kv) -> Self {
+        self.budgets = Windows::new(Some(budgets));
+        self
+    }
+
+    /// Counts an attempt against `key`'s budget, refused with `Err(retry_after_secs)` once spent.
+    pub async fn spend_budget(
+        &self,
+        key: String,
+        attempts: NonZeroU32,
+        window: Duration,
+    ) -> Result<(), u64> {
+        let limit = attempts.get() as usize;
+        let reserved = self
+            .budgets
+            .reserve(key, limit, window, UnixMillis::now())?;
+
+        reserved.keep().await
     }
 
     pub(crate) fn registration_open(&self) -> bool {
@@ -292,7 +326,7 @@ impl Accounts {
                 Username::parse(identifier)?;
                 self.policy.check(&password)?;
                 if let Err(refused) = admit(identifier.to_owned()).await {
-                    address.keep();
+                    keep_address(address, client).await?;
                     return Err(refused);
                 }
                 self.auto_create(identifier, &password, now).await?
@@ -675,24 +709,33 @@ impl Accounts {
         &self,
         account: &AccountRow,
         password: Zeroizing<String>,
-        address: Reserved<'_>,
+        address: Reserved,
         now: UnixMillis,
     ) -> Result<(), AccountError> {
+        let target = format!("to account {}", account.id);
         let key = LimitKey::Account(account.id);
-        let reserved = self.limiter.reserve(key, now).map_err(|retry_after_secs| {
-            throttled(format_args!("to account {}", account.id), retry_after_secs)
-        })?;
+        let reserved = self
+            .limiter
+            .reserve(key, now)
+            .map_err(|retry_after_secs| throttled(&target, retry_after_secs))?;
 
         // An empty hash is a passwordless account, which no password opens.
         let hash = account.password_hash.clone();
-        if hash.is_empty() || !verify(password, hash).await? {
-            reserved.keep();
-            address.keep();
+        let right = !hash.is_empty() && verify(password, hash).await?;
+
+        // The KV's verdicts come in only now, so a refused guess learns nothing of the password.
+        let (account_settled, address_settled) = if right {
+            tokio::join!(reserved.clear(), address.release())
+        } else {
+            tokio::join!(reserved.keep(), address.keep())
+        };
+        account_settled.map_err(|retry_after_secs| throttled(&target, retry_after_secs))?;
+        address_settled
+            .map_err(|retry_after_secs| throttled("from its address", retry_after_secs))?;
+        if !right {
             debug!("wrong password for account {}", account.id);
             return Err(AccountError::WrongPassword);
         }
-
-        self.limiter.clear(key);
 
         Ok(())
     }
@@ -702,9 +745,20 @@ impl Accounts {
         &self,
         client: IpAddr,
         now: UnixMillis,
-    ) -> Result<Reserved<'_>, AccountError> {
+    ) -> Result<Reserved, AccountError> {
         self.limiter
             .reserve(LimitKey::Address(client), now)
+            .map_err(|retry_after_secs| throttled(format_args!("from {client}"), retry_after_secs))
+    }
+
+    /// `reserve_address` for a token no one guesses, so a valid one never waits on the KV.
+    pub(crate) fn reserve_address_deferred(
+        &self,
+        client: IpAddr,
+        now: UnixMillis,
+    ) -> Result<Reserved, AccountError> {
+        self.limiter
+            .reserve_deferred(LimitKey::Address(client), now)
             .map_err(|retry_after_secs| throttled(format_args!("from {client}"), retry_after_secs))
     }
 
@@ -713,7 +767,7 @@ impl Accounts {
         &self,
         identifier: &str,
         password: Zeroizing<String>,
-        address: Reserved<'_>,
+        address: Reserved,
         now: UnixMillis,
     ) -> AccountError {
         let mut hasher = DefaultHasher::new();
@@ -735,8 +789,10 @@ impl Accounts {
             return error.into();
         }
 
-        reserved.keep();
-        address.keep();
+        let (unknown_settled, address_settled) = tokio::join!(reserved.keep(), address.keep());
+        if let Err(retry_after_secs) = unknown_settled.and(address_settled) {
+            return throttled("to an unknown account", retry_after_secs);
+        }
         debug!("login to an unknown account");
 
         AccountError::UnknownAccount
@@ -859,6 +915,14 @@ impl Accounts {
             let _ = sender.send((row.clone(), change));
         }
     }
+}
+
+/// A failure from the address, or the refusal the KV gave it instead.
+pub(crate) async fn keep_address(address: Reserved, client: IpAddr) -> Result<(), AccountError> {
+    address
+        .keep()
+        .await
+        .map_err(|retry_after_secs| throttled(format_args!("from {client}"), retry_after_secs))
 }
 
 fn throttled(target: impl Display, retry_after_secs: u64) -> AccountError {

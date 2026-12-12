@@ -35,6 +35,7 @@ zeroize = { workspace = true }
 
 [dev-dependencies]
 open-shen-plugin-host = { workspace = true, features = ["fixtures"] }
+open-shen-transport = { workspace = true, features = ["fixtures"] }
 reqwest = { workspace = true, features = ["json"] }
 sqlx = { workspace = true, features = ["sqlite", "runtime-tokio", "migrate"] }
 toml = { workspace = true }
