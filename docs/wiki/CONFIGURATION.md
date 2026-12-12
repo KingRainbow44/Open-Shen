@@ -399,6 +399,32 @@ Cloudflare or another proxy. Otherwise every player the website signs in shares 
 server's limit, or the limit of a Cloudflare edge address. In the split deployment, Caddy
 resolves the address instead ([DEPLOYING.md](DEPLOYING.md#cloudflare-and-an-account-website)).
 
+## Liveness probes (`[node]`)
+
+When a gate or game server cannot reach a peer, the node pings that peer before it takes the peer
+down and removes its players. A slow link, such as a game server on another host, can miss one
+ping without being dead, so the node retries.
+
+```toml
+[node]
+probe_timeout_ms = 2000          # the default: one ping waits 2 seconds
+probe_attempts = 3               # the default: three failed pings in a row take the server down
+another_node_timeout_ms = 5000   # the default: startup waits 5 seconds for another node
+```
+
+- Any answer to a ping ends the probe and leaves the server up.
+- Each attempt takes at least `probe_timeout_ms`, even when the ping fails at once. A server that
+  is gone goes down after about 4 seconds, and one that hangs after about 6.
+- `probe_attempts = 0` is refused at startup.
+- `probe_attempts` times `probe_timeout_ms` must stay under `server_ttl_ms` (15000 by default).
+  A product that reaches it is refused at startup, because the heartbeat expiry would decide
+  first.
+- `probe_attempts = 1` with `probe_timeout_ms = 1000` restores the single 1 second ping of
+  earlier versions.
+- `another_node_timeout_ms` is how long a starting node waits for an answer from another node of
+  its region. A region with no node answers at once, so the wait only costs time when another
+  node is slow.
+
 ## Metrics (`[metrics]`)
 
 Every server process serves `GET /metrics` in the Prometheus text format.
