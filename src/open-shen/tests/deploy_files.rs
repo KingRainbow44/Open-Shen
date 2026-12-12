@@ -506,7 +506,11 @@ fn nats_max_payload_matches_the_broker_payload_limit() {
             .lines()
             .find_map(|line| line.trim().strip_prefix("max_payload:"))
             .unwrap_or_else(|| panic!("`{name}` sets no max_payload"));
-        assert_eq!(nats_size(max_payload.trim()), broker_max_payload(), "`{name}`");
+        assert_eq!(
+            nats_size(max_payload.trim()),
+            broker_max_payload(),
+            "`{name}`"
+        );
     }
 }
 
