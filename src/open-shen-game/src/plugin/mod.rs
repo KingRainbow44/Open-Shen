@@ -15,8 +15,9 @@ mod world;
 
 use std::collections::VecDeque;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex, PoisonError, RwLock};
+use std::sync::{Arc, Mutex, PoisonError};
 
+use arc_swap::{ArcSwap, Guard};
 use open_shen_bootstrap::PluginsConfig;
 use open_shen_ecs::prelude::{PluginListeners, World};
 use open_shen_plugin_host::wit::events::{
@@ -50,7 +51,7 @@ const KIND_BITS: usize = 128;
 pub struct GamePlugins {
     host: PluginHost,
     clock: Clock,
-    routing: RwLock<Arc<Routing>>,
+    routing: ArcSwap<Routing>,
     /// Apart from the host, so a drain job never holds the last handle to its own thread.
     deferred: Vec<Arc<Deferred>>,
 }
@@ -112,22 +113,22 @@ impl GamePlugins {
         Self {
             host,
             clock,
-            routing: RwLock::new(Arc::new(routing)),
+            routing: ArcSwap::from_pointee(routing),
             deferred,
         }
     }
 
     /// The current registrations, rebuilt here first when a reload has happened since.
-    pub(crate) fn routing(&self) -> Arc<Routing> {
-        let current = Arc::clone(&self.routing.read().unwrap_or_else(PoisonError::into_inner));
+    pub(crate) fn routing(&self) -> Guard<Arc<Routing>> {
+        let current = self.routing.load();
         if current.generation == self.host.reloaded() {
             return current;
         }
 
         let rebuilt = Arc::new(Routing::new(&self.host));
-        *self.routing.write().unwrap_or_else(PoisonError::into_inner) = Arc::clone(&rebuilt);
+        self.routing.store(Arc::clone(&rebuilt));
 
-        rebuilt
+        Guard::from_inner(rebuilt)
     }
 }
 
@@ -198,10 +199,6 @@ impl GamePlugins {
         Some(Arc::clone(plugins.plugins()))
     }
 
-    fn subscribers(&self, kind: EventKind) -> Vec<(usize, Mode)> {
-        self.routing().subscribers[kind as usize].clone()
-    }
-
     /// The plugins that subscribed to `kind`, highest priority first.
     fn checkers(&self, kind: CheckKind) -> Vec<usize> {
         let routing = self.routing();
@@ -239,7 +236,8 @@ impl GamePlugins {
         }
 
         let event = build();
-        for (plugin, _) in self.subscribers(kind) {
+        let routing = self.routing();
+        for &(plugin, _) in &routing.subscribers[kind as usize] {
             self.defer(plugin, event.clone());
         }
     }

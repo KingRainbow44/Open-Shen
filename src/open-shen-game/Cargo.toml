@@ -14,7 +14,7 @@ world-dungeon = ["world-gadget"]
 world-play = ["world-dungeon", "dep:open-shen-world-play"]
 world-home = ["world-play", "dep:open-shen-world-home"]
 player-quest = []
-plugins = ["dep:open-shen-plugin-host"]
+plugins = ["dep:arc-swap", "dep:open-shen-plugin-host"]
 feature-achievement = ["dep:open-shen-feature-achievement"]
 feature-activity = ["dep:open-shen-feature-activity"]
 feature-craft = ["dep:open-shen-feature-craft"]
@@ -53,6 +53,7 @@ script-world-home = ["world-group", "world-home", "dep:open-shen-script-world-ho
 script-world-play = ["world-group", "world-play", "dep:open-shen-script-world-play"]
 
 [dependencies]
+arc-swap = { workspace = true, optional = true }
 bevy_ecs = { workspace = true }
 bytes = { workspace = true }
 jiff = { workspace = true }

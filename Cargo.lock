@@ -3696,6 +3696,7 @@ dependencies = [
 name = "open-shen-game"
 version = "0.1.0"
 dependencies = [
+ "arc-swap",
  "bevy_ecs",
  "bytes",
  "jiff",
