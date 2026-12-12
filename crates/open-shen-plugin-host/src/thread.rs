@@ -1,5 +1,6 @@
 //! Thread instances: one per plugin per thread, lent to whichever world calls on that thread.
 
+use std::num::NonZeroU32;
 use std::ops::{Deref, DerefMut};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU32, Ordering};
@@ -11,7 +12,7 @@ use crate::plugin::LoadedPlugin;
 use crate::wit::types::InstanceKind;
 
 static NEXT_THREAD: AtomicU32 = AtomicU32::new(0);
-/// Past any call's deadline, so only a stuck host keeps a thread's instance away this long.
+/// Past the default call and start deadlines, so only a stuck host outlasts it.
 const ASKER_WAIT: Duration = Duration::from_millis(100);
 
 thread_local! {
@@ -70,7 +71,7 @@ pub struct ThreadInstance {
 impl LoadedPlugin {
     /// Lends this thread's instance to a call of `world`.
     ///
-    /// None while it's already on this thread's stack, or away past `ASKER_WAIT`.
+    /// None while it's already on this thread's stack, or away past `asker_wait`.
     pub fn thread_instance(self: &Arc<Self>, clock: &Clock, world: u64) -> Option<ThreadInstance> {
         let thread = this_thread();
         let instance = match self.lend_waiting(thread) {
@@ -99,13 +100,19 @@ impl LoadedPlugin {
     /// Thread `thread`'s instance for this thread, waiting while another thread has it.
     fn lend_waiting(&self, thread: u32) -> Lend {
         let borrower = this_thread();
-        let started = Instant::now();
+        let (started, wait) = (Instant::now(), self.asker_wait());
         loop {
             match self.threads().lend(thread, borrower) {
-                Lend::Away if started.elapsed() < ASKER_WAIT => thread::yield_now(),
+                Lend::Away if started.elapsed() < wait => thread::yield_now(),
                 lent => return lent,
             }
         }
+    }
+
+    /// The operator's longer deadline stretches the wait, since a call may run that long.
+    fn asker_wait(&self) -> Duration {
+        let deadline_ms = self.config().deadline_ms.map_or(0, NonZeroU32::get);
+        ASKER_WAIT.max(Duration::from_millis(deadline_ms.into()))
     }
 }
 
@@ -231,6 +238,19 @@ mod tests {
         assert!(loaded.plugin().thread_instance(&clock(), 2).is_none());
         drop(outer);
         assert!(loaded.plugin().thread_instance(&clock(), 2).is_some());
+    }
+
+    #[test]
+    fn an_instance_away_is_waited_for_as_long_as_the_operators_longer_deadline() {
+        let at_default = Loaded::with("thread-wait-default", "noop", &[], |operator| {
+            operator.deadline_ms = None;
+        });
+        let slow = Loaded::with("thread-wait-slow", "noop", &[], |operator| {
+            operator.deadline_ms = NonZeroU32::new(500);
+        });
+
+        assert_eq!(at_default.plugin().asker_wait(), ASKER_WAIT);
+        assert_eq!(slow.plugin().asker_wait(), Duration::from_millis(500));
     }
 
     #[test]
