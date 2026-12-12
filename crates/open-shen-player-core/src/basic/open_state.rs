@@ -61,6 +61,15 @@ pub fn set(world: &mut World, player: Entity, id: OpenStateId, value: u32) {
     emit_changed(world, player, changed);
 }
 
+/// For a `Login` hook: stored only, no notify or event; the login burst sends it.
+pub fn set_on_login(
+    world: &mut World,
+    player: Entity,
+    states: impl IntoIterator<Item = (OpenStateId, u32)>,
+) {
+    store(world, player, states);
+}
+
 /// GM `OPENSTATE all`: stored silently, then always one `OpenStateUpdateNotify` of all.
 pub fn set_many(
     world: &mut World,

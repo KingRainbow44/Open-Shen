@@ -32,7 +32,7 @@ daily reset, registration time, guids, born data, the login burst and the save e
   official `isFirstLoginToday` from the login times.
 - `open_state.rs`: `OpenStateId`, `OpenStates` (`is_set` at any value), `OpenStateRules`, `set`
   (one-entry change notify, an unset `defaultState` row read as open, so closing it is sent),
-  `set_many` (stored silently, one update notify of every stored state, as official GM), `recheck`, `recheck_all`, the cond kind mapping and `SetOpenStateReq`.
+  `set_on_login` (stored only, no notify or event), `set_many` (stored silently, one update notify of every stored state, as official GM), `reset` (closed states stored at 0), `recheck`, `recheck_all`, the cond kind mapping and `SetOpenStateReq`.
 - `persist.rs`: `BASIC`, the `player-core/basic` entry; an empty blob gives first-login defaults
   (co-op setting `ENTER_AFTER_APPLY` among them); a save with no `IsTransferable` loads it as 1.
 - `profile/audit.rs`: Nickname and signature audit: `AuditKind`, `AuditState`, `ContentAudits`,
