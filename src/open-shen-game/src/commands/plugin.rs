@@ -12,7 +12,7 @@ use crate::runtime::RuntimeEnv;
 pub(super) fn plugin() -> CommandDef<Handler> {
     let id = || arg("id", ArgType::word("<id>"));
 
-    command("plugin", "command.plugin")
+    command("plugin", "admin.plugins")
         .summary("operator-plugin-console-summary")
         .then(
             literal("list")
@@ -73,7 +73,7 @@ fn ran(command: &ConsoleCommand, locale: Locale) -> Reply {
 mod tests {
     use super::*;
     use crate::commands::registry::CommandRegistry;
-    use crate::commands::testing::{Ran, refused, run};
+    use crate::commands::testing::{Ran, line_required, refused, run};
 
     fn id_of(line: &str) -> Option<String> {
         let Ran::Local(args) = run(plugin(), line) else {
@@ -102,6 +102,20 @@ mod tests {
             "plugin unload greeter",
         ] {
             assert!(refused(plugin(), line).starts_with("Error: "), "{line}");
+        }
+    }
+
+    #[test]
+    fn each_subcommand_needs_the_node_of_its_admin_op() {
+        let lines = [
+            ("plugin list", "admin.plugins.list"),
+            ("plugin enable greeter", "admin.plugins.enable"),
+            ("plugin disable greeter", "admin.plugins.disable"),
+            ("plugin reload greeter", "admin.plugins.reload"),
+        ];
+
+        for (line, node) in lines {
+            assert_eq!(line_required(plugin(), line), [node], "{line}");
         }
     }
 

@@ -17,6 +17,7 @@ pub struct SplitCommand {
 /// Editing subcommands is harmless; a new command or extra node after release needs a data step.
 pub const SPLIT_COMMANDS: &[SplitCommand] = &[
     server_wide("admin.account.permissions", &["replace", "set"]),
+    server_wide("admin.plugins", &["disable", "enable", "list", "reload"]),
     split("command.abysswar", &["start"]),
     split(
         "command.actdungeon",
@@ -62,7 +63,6 @@ pub const SPLIT_COMMANDS: &[SplitCommand] = &[
     split("command.home", &["level", "unlock_module"]),
     split("command.irodori", &["flowerfinish"]),
     split("command.mpplay", &["clear", "close", "match", "open"]),
-    server_wide("command.plugin", &["disable", "enable", "list", "reload"]),
     SplitCommand {
         node: "command.quest",
         subcommands: &[
