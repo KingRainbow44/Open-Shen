@@ -1,4 +1,4 @@
-//! Answers packet hooks both ways by config lines: `pass|drop <name>`, `replace <name> <hex>`.
+//! Answers packet hooks both ways by the rules in its config, one per line.
 
 use std::sync::OnceLock;
 
@@ -8,7 +8,15 @@ static RULES: OnceLock<Vec<Rule>> = OnceLock::new();
 
 struct Rule {
     name: String,
-    action: PacketAction,
+    /// Only bodies equal to it match; any body when None.
+    when: Option<Vec<u8>>,
+    verb: Verb,
+}
+
+enum Verb {
+    Answer(PacketAction),
+    /// Also sends this message and body, toward the client or as the client's own.
+    Send(Direction, String, Vec<u8>),
 }
 
 struct PacketRules;
@@ -27,28 +35,70 @@ impl Plugin for PacketRules {
 
     fn on_packet(
         _direction: Direction,
-        _target: PacketTarget,
+        target: PacketTarget,
         kind: u16,
-        _body: Vec<u8>,
+        body: Vec<u8>,
     ) -> PacketAction {
-        let hooked = |rule: &&Rule| packets::kind_of(&rule.name) == Some(kind);
-        let rule = RULES.get().into_iter().flatten().find(hooked);
+        let matching = |rule: &&Rule| {
+            packets::kind_of(&rule.name) == Some(kind)
+                && rule.when.as_ref().is_none_or(|when| *when == body)
+        };
 
-        rule.map_or(PacketAction::Pass, |rule| rule.action.clone())
+        let mut answer = None;
+        for rule in RULES.get().into_iter().flatten().filter(matching) {
+            match &rule.verb {
+                Verb::Answer(action) => {
+                    answer.get_or_insert_with(|| action.clone());
+                }
+                Verb::Send(toward, sent, sent_body) => send(&target, *toward, sent, sent_body),
+            }
+        }
+
+        answer.unwrap_or(PacketAction::Pass)
     }
 }
 
+fn send(target: &PacketTarget, toward: Direction, name: &str, body: &[u8]) {
+    let Some(kind) = packets::kind_of(name) else {
+        return;
+    };
+
+    let sent = match toward {
+        Direction::ToClient => packets::send_to_client(target, kind, body),
+        Direction::ToServer => packets::inject_from_client(target, kind, body),
+    };
+    if let Err(error) = sent {
+        host::log(LogLevel::Warn, &format!("{name} not sent: {error:?}"));
+    }
+}
+
+/// `pass|drop <name> [<when>]`, `replace <name> <hex>`, `send|inject <name> <sent> [<hex>]`.
 fn rule(line: &str) -> Option<Rule> {
-    let mut words = line.split_whitespace();
-    let (verb, name) = (words.next()?, words.next()?.to_owned());
-    let action = match verb {
-        "pass" => PacketAction::Pass,
-        "drop" => PacketAction::Drop,
-        "replace" => PacketAction::Replace(hex(words.next().unwrap_or_default())?),
+    let words: Vec<&str> = line.split_whitespace().collect();
+    let (&verb, &name) = (words.first()?, words.get(1)?);
+    let third = words.get(2).copied();
+    let when = match third {
+        Some(text) if matches!(verb, "pass" | "drop") => Some(hex(text)?),
+        _ => None,
+    };
+
+    let sent = || Some((third?.to_owned(), hex(words.get(3).unwrap_or(&""))?));
+    let verb = match verb {
+        "pass" => Verb::Answer(PacketAction::Pass),
+        "drop" => Verb::Answer(PacketAction::Drop),
+        "replace" => Verb::Answer(PacketAction::Replace(hex(third?)?)),
+        "send" => {
+            let (name, body) = sent()?;
+            Verb::Send(Direction::ToClient, name, body)
+        }
+        "inject" => {
+            let (name, body) = sent()?;
+            Verb::Send(Direction::ToServer, name, body)
+        }
         _ => return None,
     };
 
-    Some(Rule { name, action })
+    Some(Rule { name: name.to_owned(), when, verb })
 }
 
 fn hex(text: &str) -> Option<Vec<u8>> {
