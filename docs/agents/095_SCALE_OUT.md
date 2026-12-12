@@ -990,3 +990,11 @@ follow these answers.
   the 4-tuple only changes on a NAT rebinding. One dispatcher task splits the tunnel events over
   the routers. Default shards are the cores up to 8 on Linux only: the BSDs give all unicast to
   one socket of a reuseport group. In-game checks not run.
+- [12-12-2026] (16:45:00) Phase 5 built on `fix/multi-blueprint-unique-code`. dbgate's create-only
+  save is `R.dbgate.multi.create`, next to `multi.save` rather than `blob.create`, with the save's
+  messages: an insert that answers `STALE` with the stored version when the key is taken. An
+  equal-version `multi.save` does overwrite (029), so the old load-then-save let two multis hand
+  out one code; the racing test failed on it before the change. Tested on all four backends:
+  Postgres and SQLite `ON CONFLICT DO NOTHING`, MySQL and MongoDB a plain insert caught on its
+  duplicate key. `publish_drawing` now creates and redraws on `STALE` without loading first. The
+  publish checks of HOM-72 and HOM-73 are unticked for a rerun; not run.

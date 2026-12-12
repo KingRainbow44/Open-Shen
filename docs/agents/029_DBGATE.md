@@ -163,6 +163,7 @@ in-memory SQLite `Store` without a broker. `service.rs` only decodes, enqueues a
 | `R.dbgate.offline_op.dead.delete` | `DeleteDeadOfflineOpReq` | admin | player | `delete_dead_offline_op` |
 | `R.dbgate.multi.load` | `LoadMultiBlobsReq` | multi | multi | `load_multi_blobs` |
 | `R.dbgate.multi.save` | `SaveMultiBlobReq` | multi | multi | `save_multi_blob` |
+| `R.dbgate.multi.create` | `SaveMultiBlobReq` | multi | multi | `create_multi_blob` (insert only, a taken key is `STALE`) |
 | `R.dbgate.multi.delete` | `DeleteMultiBlobReq` | multi | multi | `delete_multi_blob` |
 | `R.dbgate.player.find` | `FindPlayerReq` | admin | none | `load_player`, `uid_for_account`, `find_players_by_nickname` |
 | `R.dbgate.player.exists` | `UidReq` | multi (036's first mail to a never-stored mailbox) | none | `player_uid_exists` |
