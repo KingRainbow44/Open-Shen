@@ -56,6 +56,8 @@ the game's glue asks a `LoadedPlugin` for world and thread instances.
   30 s at most), `TokenBucket` (200 a second, burst 400, drops counted), `Messaging` and its
   `Link`, `ToWorld` and the game's `WorldPost`, request answers mapped to `host-error`; key-value
   calls share the outbox and the bucket.
+- `overlay.rs`: `overlays`, the `overlay/` folders (`OVERLAY_DIR`) of the enabled plugins granted
+  `data.overlay`, highest priority first, for the resource pack.
 - `op.rs`: The WIT `admin-op` as the admin catalogue's `AdminOp`, and its `game.write.<op>` node.
 - `packets.rs`: The `packets` imports; snake-case names both ways (`kind_of`, `name_of`), the
   deny list built from credential field names at any depth (`is_denied`), `KindSet` (one bit per
