@@ -85,9 +85,11 @@ fn answer(
         group_id: cx.frame.group_id.0,
         entity_id: cx.frame.source_entity.map(|id| id.raw()),
     };
+
     let answered = world::call(cx.world, plugin, |instance| {
         instance.on_script_call(name, context, &args)
     });
+
     let answered = answered
         .ok_or_else(|| ScriptError::Plugin(format!("the plugin defining {name} is mid-call")))?
         .map_err(|error| ScriptError::Plugin(error.to_string()))?
