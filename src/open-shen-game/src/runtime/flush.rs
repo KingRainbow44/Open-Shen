@@ -1,6 +1,8 @@
 use std::collections::HashMap;
 use std::sync::atomic::AtomicU32;
 
+#[cfg(feature = "plugins")]
+use open_shen_ecs::prelude::Outbox;
 use open_shen_ecs::prelude::{Outbound, Recipient, World};
 use open_shen_transport::ServerId;
 use open_shen_transport::tunnel::{ClientSeq, OutFrame, OutboundBatch, SessionId, TunnelTx};
@@ -11,6 +13,10 @@ use tracing::{debug, trace, warn};
 use super::SessionRef;
 use super::sessions::ReaderId;
 use super::stats::{self, throttle};
+
+/// A hook sending what another hook answers by sending can't hold a flush forever.
+#[cfg(feature = "plugins")]
+const HOOK_SEND_ROUNDS: u32 = 4;
 
 /// One tunnel's share of a flush: each entry once, with the sessions on that tunnel it reaches.
 pub(crate) struct GateBatch {
@@ -51,6 +57,8 @@ pub(crate) fn resolve(
 }
 
 /// One batch per tunnel, entries in outbox order, and the uids an oversize frame left out.
+///
+/// What to-client hooks send meanwhile joins the batches, up to `HOOK_SEND_ROUNDS` rounds deep.
 pub(crate) fn group(
     world: &mut World,
     attached: &HashMap<Uid, SessionRef>,
@@ -58,44 +66,58 @@ pub(crate) fn group(
 ) -> (Vec<GateBatch>, Vec<Uid>) {
     #[cfg(feature = "plugins")]
     let plugins = crate::plugin::GamePlugins::of(world);
+    #[cfg(feature = "plugins")]
+    let mut rounds = 0;
     let mut oversize: Vec<Uid> = Vec::new();
     let mut batches: Vec<GateBatch> = Vec::new();
-    for entry in entries {
-        let mut receivers = resolve(world, attached, &entry.to);
-        receivers.retain(|uid| !oversize.contains(uid));
-        if receivers.is_empty() {
-            continue;
-        }
-
-        let client_seq = entry.client_seq.unwrap_or(ClientSeq::NONE);
-        #[cfg_attr(not(feature = "plugins"), expect(unused_mut))]
-        let mut frame = OutFrame::encode(&entry.packet, client_seq);
-        #[cfg(feature = "plugins")]
-        if let Some(plugins) = &plugins {
-            crate::plugin::outbound(world, plugins, &mut frame, &mut receivers);
+    let mut entries = entries;
+    loop {
+        for entry in std::mem::take(&mut entries) {
+            let mut receivers = resolve(world, attached, &entry.to);
+            receivers.retain(|uid| !oversize.contains(uid));
             if receivers.is_empty() {
                 continue;
             }
-        }
 
-        let mut touched: Vec<(usize, Vec<Uid>)> = Vec::new();
-        for uid in receivers {
-            let index = batch_for(&mut batches, &attached[&uid]);
-            match touched.iter_mut().find(|(batch, _)| *batch == index) {
-                Some((_, uids)) => uids.push(uid),
-                None => touched.push((index, vec![uid])),
+            let client_seq = entry.client_seq.unwrap_or(ClientSeq::NONE);
+            #[cfg_attr(not(feature = "plugins"), expect(unused_mut))]
+            let mut frame = OutFrame::encode(&entry.packet, client_seq);
+            #[cfg(feature = "plugins")]
+            if let Some(plugins) = &plugins {
+                crate::plugin::outbound(world, plugins, &mut frame, &mut receivers);
+                if receivers.is_empty() {
+                    continue;
+                }
+            }
+
+            let mut touched: Vec<(usize, Vec<Uid>)> = Vec::new();
+            for uid in receivers {
+                let index = batch_for(&mut batches, &attached[&uid]);
+                match touched.iter_mut().find(|(batch, _)| *batch == index) {
+                    Some((_, uids)) => uids.push(uid),
+                    None => touched.push((index, vec![uid])),
+                }
+            }
+
+            for (index, uids) in touched {
+                if !frame.fits(uids.len()) {
+                    count_oversize(&frame, uids.len());
+                    oversize.extend(uids);
+                    continue;
+                }
+
+                let sessions = uids.iter().map(|uid| attached[uid].key.session).collect();
+                batches[index].entries.push((frame.clone(), sessions));
             }
         }
 
-        for (index, uids) in touched {
-            if !frame.fits(uids.len()) {
-                count_oversize(&frame, uids.len());
-                oversize.extend(uids);
-                continue;
-            }
-
-            let sessions = uids.iter().map(|uid| attached[uid].key.session).collect();
-            batches[index].entries.push((frame.clone(), sessions));
+        #[cfg(feature = "plugins")]
+        if plugins.is_some() && rounds < HOOK_SEND_ROUNDS {
+            rounds += 1;
+            entries = world.resource_mut::<Outbox>().take();
+        }
+        if entries.is_empty() {
+            break;
         }
     }
 

@@ -133,20 +133,24 @@ fn no_sessions() -> HostError {
 
 #[cfg(test)]
 mod tests {
+    use std::collections::HashMap;
     use std::sync::Arc;
 
-    use open_shen_ecs::prelude::{Registry, spawn_player};
+    use open_shen_ecs::prelude::{Outbound, Registry, spawn_player};
     use open_shen_proto::game::{PingReq, PrivateChatNotify, ServerAnnounceNotify};
 
     use super::*;
     use crate::plugin::reads::scoped;
     use crate::plugin::testing::{Fixtures, NOTHING, world, world_with_inputs};
-    use crate::runtime::WorldInput;
+    use crate::runtime::testing::Link;
+    use crate::runtime::{WorldInput, flush_group};
 
     const READ_CHAT: &str = "packet.read.private_chat_notify";
     const WRITE_CHAT: &str = "packet.write.private_chat_notify";
     const WRITE_ANNOUNCE: &str = "packet.write.server_announce_notify";
     const WRITE_PING: &str = "packet.write.ping_req";
+    const WRITE_PING_RSP: &str = "packet.write.ping_rsp";
+    const UID: Uid = Uid(10_001);
 
     fn uids(uids: &[u32]) -> Vec<Uid> {
         uids.iter().copied().map(Uid).collect()
@@ -294,6 +298,31 @@ mod tests {
         assert_eq!(
             (packet.uid, packet.kind, packet.body),
             (Uid(10_001), kind, body)
+        );
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn what_a_to_client_hook_sends_leaves_in_the_same_flush() {
+        let fixtures = Fixtures::new("packet-flush-send")
+            .add("echo", "packet_rules", &[WRITE_ANNOUNCE, WRITE_PING_RSP], 0)
+            .configured("echo", "send server_announce_notify ping_rsp");
+        let (_plugins, mut world, _) = plugins(&fixtures);
+        let mut link = Link::new().await;
+        let (gate, game_end) = link.gate(2).await;
+        let attached = HashMap::from([(UID, gate.session_ref(1, &game_end))]);
+        let announce = Outbound {
+            to: Recipient::Player(UID),
+            packet: ServerAnnounceNotify::default().into(),
+            client_seq: None,
+        };
+
+        let (batches, _) = flush_group(&mut world, &attached, vec![announce]);
+
+        let entries = batches.iter().flat_map(|batch| &batch.entries);
+        let kinds: Vec<MessageKind> = entries.map(|(frame, _)| frame.kind).collect();
+        assert_eq!(
+            kinds,
+            [MessageKind::ServerAnnounceNotify, MessageKind::PingRsp]
         );
     }
 }
