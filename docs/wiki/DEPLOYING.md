@@ -598,10 +598,11 @@ Then append it to `COMPOSE_FILE` in `infra.env` and run `up -d`. Docker's DNS an
   Repeat each override's `sdk` and `dispatch` lines under `sdk-2` and `dispatch-2`: private keys
   (`sdk-2: *keys` and `dispatch-2: *keys` in the keys override), registration and the account
   website. Otherwise the copies answer players differently.
-- Limits are counted by each copy on its own. sdk's sign-in failure limits
-  (`login_failures_per_account` and `login_failures_per_address`) allow twice the attempts across
-  two copies, and the same holds for dispatch's `cur_region_limit_per_minute` and
-  `cur_region_max_in_flight`. Lower them if the total matters.
+- sdk's sign-in failure limits (`login_failures_per_account` and `login_failures_per_address`)
+  are counted in the `global_limits` bucket of infra's JetStream, so they hold across both copies.
+  While JetStream does not answer, each copy counts on its own again. Dispatch's
+  `cur_region_limit_per_minute` and `cur_region_max_in_flight` are always counted by each copy on
+  its own, so two copies allow twice the total. Lower them if the total matters.
 - Each sdk copy orders its own account and setting changes before it announces them, and does not
   order them against the other copy's. Two copies changing the same account or setting at once
   can reach the servers in either order.

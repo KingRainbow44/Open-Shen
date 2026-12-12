@@ -1132,3 +1132,23 @@ follow these answers.
   partition whose tenure is from an older incarnation or whose fence revision isn't ours.
   Opening a partition state bucket on a NATS server older than 2.12 fails with
   `KvConfigError::ServerTooOld`, read from the server's version on connect.
+- [12-12-2026] (22:45:00) Phase 8 built on `feat/sdk-kv-login-limiter`. `LoginLimiter` counts kept
+  failures in `global_limits` (ttl `LOGIN_WINDOW`) beside its own count, which still holds the
+  in-flight reservations; a check merges both per instant (the larger count, since this sdk's kept
+  failures are in both). Keys are `login.account.<id>`, `login.unknown.<hash>` and
+  `login.address.<hex>` (fixed-width numbers, no hash needed). Where it differs from 3.3:
+  - every KV step is bounded at 1 s, under the broker's 5 s request timeout, so an outage costs a
+    login at most about 2 s. Then this sdk's own count decides alone (the old per-instance limit,
+    never weaker than before phase 8) and a throttled warning is logged;
+  - a failed `Kv::open` (hub broker, no `jetstream_domain`, no JetStream) logs a warning and the
+    sdk counts alone instead of refusing to start;
+  - a success still clears the account's failures, but touches the KV only when its check saw
+    some; a password reset always clears the key;
+  - Caddy `client_ip_hash` is not added: with the one `sdk:8080` upstream Caddy has nothing to
+    balance (Docker's DNS spreads the copies), and dynamic upstreams would change failover. The
+    flood guard stays per process;
+  - API-key requests reserve the address too, so each costs one KV get.
+  The infra sdk sets `jetstream_domain = hub`. Transport gains `LoginFailuresBin` and a
+  `fixtures` feature with `Kv::set_delay` for the outage and contention tests. Unit tests (two
+  sdks, window and bucket expiry, racing appends, outage, clear), the two-sdk `Accounts` test
+  and both JetStream tests (one with the container paused) pass. No in-game check.

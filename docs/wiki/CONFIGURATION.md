@@ -450,6 +450,13 @@ As with any key, the environment can set it, for example
 The all-in-one's in-process broker keeps the store in memory and needs neither key. The hub broker
 has no key-value store.
 
+sdk counts failed sign-ins in the `global_limits` bucket, which expires each key 15 minutes after
+its last failure. `login_failures_per_account` and `login_failures_per_address` then hold across
+every sdk that uses the same domain. An sdk that cannot open the bucket, an sdk on the hub broker
+among them, logs `failed logins are counted by this sdk alone` and counts on its own. A bucket that
+does not answer within a second is skipped for that sign-in in the same way, and the sdk logs
+`login limits fell back to this sdk's own count`.
+
 ## Gate UDP shards (`[gate] udp_shards`)
 
 The gate can spread its clients over several UDP sockets on its one port, each with its own
