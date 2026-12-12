@@ -635,6 +635,8 @@ suite!(
         migration_0015_marks_only_generated_social_names_unchosen,
         the_uid_sequence_migration_starts_above_the_stored_uids,
         the_command_grant_rewrite_runs_once_and_a_rerun_changes_nothing,
+        a_changed_migration_checksum_refuses_to_connect,
+        a_dirty_migration_row_refuses_to_connect,
     ],
     server_sql: [
         a_connect_with_nothing_pending_takes_no_migration_lock,
@@ -843,12 +845,7 @@ async fn concurrent_connects_to_a_fresh_database_all_migrate_it(db: &TestDb) {
 async fn a_connect_with_nothing_pending_takes_no_migration_lock(db: &TestDb) {
     db.store().await.close().await;
 
-    let holder = db.hold_migration_lock().await;
-    let connect = tokio::time::timeout(Duration::from_secs(15), db.store()).await;
-    drop(holder);
-
-    let store = connect.expect("connect waited on the migration lock");
-    store.close().await;
+    connects_while_the_migration_lock_is_held(db).await;
 }
 
 #[cfg(any(feature = "postgres", feature = "mysql"))]
@@ -863,6 +860,53 @@ async fn two_connects_racing_for_one_pending_migration_apply_it_once(db: &TestDb
 
     let sql = "SELECT COUNT(*) FROM _sqlx_migrations";
     assert_eq!(db.scalar(sql).await, files.len() as i64);
+    connects_while_the_migration_lock_is_held(db).await;
+}
+
+/// Fails on a `connect` that locks even when nothing is pending.
+#[cfg(any(feature = "postgres", feature = "mysql"))]
+async fn connects_while_the_migration_lock_is_held(db: &TestDb) {
+    let holder = db.hold_migration_lock().await;
+    let connect = tokio::time::timeout(Duration::from_secs(15), db.store()).await;
+    drop(holder);
+
+    let store = connect.expect("connect waited on the migration lock");
+    store.close().await;
+}
+
+async fn a_changed_migration_checksum_refuses_to_connect(db: &TestDb) {
+    db.store().await.close().await;
+    db.run(
+        "UPDATE _sqlx_migrations SET checksum = (SELECT checksum FROM \
+         (SELECT checksum FROM _sqlx_migrations WHERE version = 2) AS other) WHERE version = 1",
+    )
+    .await;
+
+    let refused = Store::connect(&config(&db.url)).await.err();
+    assert!(
+        matches!(
+            refused,
+            Some(DataError::Migrate(
+                sqlx::migrate::MigrateError::VersionMismatch(1)
+            ))
+        ),
+        "{refused:?}"
+    );
+}
+
+async fn a_dirty_migration_row_refuses_to_connect(db: &TestDb) {
+    db.store().await.close().await;
+    db.run("UPDATE _sqlx_migrations SET success = FALSE WHERE version = 1")
+        .await;
+
+    let refused = Store::connect(&config(&db.url)).await.err();
+    assert!(
+        matches!(
+            refused,
+            Some(DataError::Migrate(sqlx::migrate::MigrateError::Dirty(1)))
+        ),
+        "{refused:?}"
+    );
 }
 
 async fn creating_an_account_with_a_taken_username_returns_username_taken(db: &TestDb) {

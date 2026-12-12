@@ -328,6 +328,7 @@ impl MySqlStore {
 
         let mut connection = pool.acquire().await?;
         let mut applied = 0;
+        // `migrate` reads the ledger again under the lock, so a racing dbgate's work isn't redone.
         if !is_current(&MIGRATOR, &mut *connection).await {
             let locked = sqlx::query_scalar::<_, Option<i64>>(MIGRATION_LOCK)
                 .fetch_one(&mut *connection)

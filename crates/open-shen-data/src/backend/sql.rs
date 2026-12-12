@@ -7,11 +7,11 @@ use std::num::NonZeroU64;
 
 use futures_util::TryStreamExt;
 use open_shen_types::{AccountId, BlockId, ItemId, PermissionSet, Uid, UnixMillis};
-use sqlx::migrate::{Migrate, Migrator};
+use sqlx::migrate::{Migrate, MigrateError, Migrator};
 use sqlx::{
     AssertSqlSafe, ColumnIndex, Database, Decode, Encode, Executor, IntoArguments, Pool, Row, Type,
 };
-use tracing::warn;
+use tracing::{debug, warn};
 
 use crate::store::{
     COMMAND_GRANTS_STEP, INSERT_ATTEMPTS, ListBudget, MAX_PENDING_OFFLINE_OPS, log_command_grants,
@@ -2181,18 +2181,20 @@ pub(crate) async fn migrate(
     Ok(pending)
 }
 
-/// Does the ledger hold exactly the embedded migrations, clean and unchanged?
-///
-/// Read without the lock, so an error (a missing ledger) answers no.
+/// Does the ledger hold exactly the embedded migrations, clean? An error answers no.
 pub(crate) async fn is_current(migrator: &Migrator, connection: &mut impl Migrate) -> bool {
-    let Ok(None) = connection.dirty_version(&migrator.table_name).await else {
-        return false;
+    let table = &migrator.table_name;
+    let ledger = async {
+        let dirty = connection.dirty_version(table).await?;
+        Ok::<_, MigrateError>((dirty, connection.list_applied_migrations(table).await?))
     };
-    let Ok(applied) = connection
-        .list_applied_migrations(&migrator.table_name)
-        .await
-    else {
-        return false;
+    let applied = match ledger.await {
+        Ok((None, applied)) => applied,
+        Ok((Some(_), _)) => return false,
+        Err(error) => {
+            debug!("ledger read failed, taking the locked path: {error}");
+            return false;
+        }
     };
 
     let mut embedded = migrator
