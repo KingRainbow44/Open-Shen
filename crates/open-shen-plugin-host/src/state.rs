@@ -24,7 +24,7 @@ use crate::wit::commands::{self, CommandOutput, CommandSpec};
 use crate::wit::events::{CheckKind, EventKind, Mode};
 use crate::wit::host::{self, LocalTarget, LogLevel, PluginContext, TimerRepeat};
 use crate::wit::messages::{Message, Sender};
-use crate::wit::types::{self, HostError, InstanceKind, Peer};
+use crate::wit::types::{self, HostError, InstanceKind, Peer, SandboxGrants};
 use crate::wit::{metrics, storage};
 
 /// Host calls with side effects one call into a plugin may make.
@@ -151,6 +151,20 @@ impl InstanceState {
         Ok(())
     }
 
+    /// The operator's folders and network reach the service instance only, the environment all.
+    fn sandbox_grants(&self) -> SandboxGrants {
+        let grants = self.plugin.sandbox.grants();
+        if matches!(self.kind, InstanceKind::Service) {
+            return grants;
+        }
+
+        SandboxGrants {
+            filesystem: Vec::new(),
+            network: Vec::new(),
+            env: grants.env,
+        }
+    }
+
     fn sender(&self) -> Sender {
         let identity = self.plugin.identity();
         Sender {
@@ -194,7 +208,7 @@ impl host::Host for InstanceState {
             incarnation: identity.incarnation.get(),
             instance: self.kind,
             world: self.world,
-            sandbox: self.plugin.sandbox.grants(),
+            sandbox: self.sandbox_grants(),
         }
     }
 
@@ -431,13 +445,42 @@ pub(crate) fn wit_service(kind: ServiceKind) -> types::ServiceKind {
 
 #[cfg(test)]
 mod tests {
-    use open_shen_bootstrap::PluginConfig;
+    use open_shen_bootstrap::{MountConfig, PluginConfig};
 
     use super::*;
     use crate::testing::{Loaded, state};
+    use crate::wit::host::Host as _;
 
     fn open_network(operator: &mut PluginConfig) {
         operator.sandbox.network = vec!["*".into()];
+    }
+
+    #[test]
+    fn only_the_service_instance_is_told_of_the_operators_folders_and_network() {
+        let loaded = Loaded::with("state-context-sandbox", "noop", &[], |operator| {
+            open_network(operator);
+            operator.sandbox.env = vec!["OPEN_SHEN_UNSET".into()];
+            operator.sandbox.filesystem = vec![MountConfig {
+                path: std::env::temp_dir(),
+                mount: "/tmp".into(),
+                write: false,
+            }];
+        });
+        let told = |kind| state(&loaded.host, "noop", kind).context().sandbox;
+
+        for kind in [
+            InstanceKind::World(1),
+            InstanceKind::Thread(1),
+            InstanceKind::Worker(0),
+        ] {
+            let sandbox = told(kind);
+            assert!(sandbox.filesystem.is_empty(), "{kind:?}");
+            assert!(sandbox.network.is_empty(), "{kind:?}");
+            assert_eq!(sandbox.env, ["OPEN_SHEN_UNSET"], "{kind:?}");
+        }
+        let service = told(InstanceKind::Service);
+        assert_eq!(service.filesystem.len(), 1);
+        assert_eq!(service.network, ["*"]);
     }
 
     #[test]
