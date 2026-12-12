@@ -14,6 +14,7 @@ use open_shen_lua::{LuaError, Vm};
 use open_shen_world_group::VmInstallers;
 
 pub use bind::cx::ScriptCx;
+pub use bind::plugin::{PluginFunction, allow_plugin_names, bind_plugin_functions};
 pub use bind::{OrZero, Ret, bind, bind_function};
 pub use call::gadget::{GadgetCall, MonsterCall, call_gadget, call_gadget_in_call, call_monster};
 pub use call::{CallFrame, CallStack, FrameSource, call_lib, current_frame};
