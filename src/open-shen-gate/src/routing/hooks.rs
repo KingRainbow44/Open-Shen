@@ -214,3 +214,228 @@ fn address(handle: &SessionHandle) -> String {
     handle.peer().ip().to_string()
 }
 
+#[cfg(test)]
+mod tests {
+    use open_shen_proto::game::{PingReq, PingRsp, PlayerLoginRsp};
+    use open_shen_transport::InProcessBus;
+    use open_shen_transport::proto::TunnelSessionOpen;
+    use open_shen_transport::tunnel::{OutboundBatch, Tunnel, TunnelEvent, TunnelListener};
+
+    use super::*;
+    use crate::plugin::testing::Fixtures;
+    use crate::routing::testing::{GAME, Harness, deps, game_listener, next_event};
+    use crate::routing::{Phase, TunnelInput};
+
+    const WRITE_PING: &[&str] = &["packet.write.ping_req", "packet.write.ping_rsp"];
+
+    /// A routed session with `fixtures` loaded, the game's end of its tunnel and its listener.
+    struct Routed {
+        harness: Harness,
+        game: Tunnel,
+        _listener: TunnelListener,
+        _fixtures: Fixtures,
+    }
+
+    async fn routed(fixtures: Fixtures) -> Routed {
+        let bus = InProcessBus::new();
+        let (deps, _events) = deps(&bus);
+        let deps = Arc::into_inner(deps).unwrap().with_plugins(fixtures.load());
+        let deps = Arc::new(deps);
+        let mut listener = game_listener(&bus, GAME).await;
+        let tunnel = deps.tunnel(GAME).await.unwrap();
+        let game = listener.accept().await.unwrap();
+        let mut harness = Harness::new(&deps);
+        harness.handle().uid.set(Uid(10_001)).unwrap();
+        // The game drops frames for a session it never saw open.
+        let mut open = OutboundBatch::default();
+        let session = TunnelSessionOpen { uid: 10_001, ..TunnelSessionOpen::default() };
+        open.session_open(harness.handle().id, &session, None);
+        tunnel.send(open).unwrap();
+        harness.routing.phase = Phase::Routed { tunnel };
+
+        Routed {
+            harness,
+            game,
+            _listener: listener,
+            _fixtures: fixtures,
+        }
+    }
+
+    fn encoded(packet: impl Into<Packet>) -> Vec<u8> {
+        let mut body = Vec::new();
+        packet.into().encode_base(&mut body);
+        body
+    }
+
+    fn hex(bytes: &[u8]) -> String {
+        bytes.iter().map(|byte| format!("{byte:02x}")).collect()
+    }
+
+    fn ping(seq: u32) -> Packet {
+        PingReq { seq, ..PingReq::default() }.into()
+    }
+
+    fn pong(retcode: i32) -> PingRsp {
+        PingRsp { retcode, ..PingRsp::default() }
+    }
+
+    fn frame(packet: impl Into<Packet>) -> TunnelInput {
+        let packet = packet.into();
+        let kind = packet.kind();
+        let body = Bytes::from(encoded(packet));
+
+        TunnelInput::Frame {
+            kind,
+            client_seq: ClientSeq::NONE,
+            body,
+            flags: FrameFlags::BATCH_END,
+        }
+    }
+
+    /// The packets the game received, until the unhooked `PingRsp` sent after them.
+    async fn reached_game(game: &mut Tunnel) -> Vec<Packet> {
+        let mut reached = Vec::new();
+        loop {
+            let TunnelEvent::Frame { kind, body, .. } = next_event(game).await else {
+                continue;
+            };
+            let packet = Packet::decode_base(kind, &body).unwrap();
+            if kind == MessageKind::PingRsp {
+                return reached;
+            }
+
+            reached.push(packet);
+        }
+    }
+
+    fn seqs(packets: &[Packet]) -> Vec<u32> {
+        let seq = |packet: &Packet| match packet {
+            Packet::PingReq(ping) => ping.seq,
+            other => panic!("{other:?}"),
+        };
+
+        packets.iter().map(seq).collect()
+    }
+
+    fn client(routed: &mut Routed, packet: Packet) {
+        assert_eq!(routed.harness.client(packet, ClientSeq(1)), None);
+    }
+
+    #[tokio::test]
+    async fn a_hooked_client_packet_is_dropped_or_replaced_before_it_routes() {
+        let rules = format!(
+            "drop ping_req {}\nreplace ping_req {}",
+            hex(&encoded(ping(1))),
+            hex(&encoded(ping(3)))
+        );
+        let fixtures =
+            Fixtures::new("route-client").add("rules", "packet_rules", WRITE_PING, &rules);
+        let mut routed = routed(fixtures).await;
+
+        client(&mut routed, ping(1));
+        client(&mut routed, ping(2));
+        client(&mut routed, pong(0).into());
+
+        assert_eq!(seqs(&reached_game(&mut routed.game).await), [3]);
+    }
+
+    #[tokio::test]
+    async fn a_hooked_game_frame_is_dropped_or_replaced_and_what_its_hook_sends_follows() {
+        let rules = format!(
+            "drop ping_rsp {}\nreplace ping_rsp {}\nsend ping_rsp ping_rsp {}",
+            hex(&encoded(pong(1))),
+            hex(&encoded(pong(2))),
+            hex(&encoded(pong(3)))
+        );
+        let fixtures =
+            Fixtures::new("route-frame").add("rules", "packet_rules", WRITE_PING, &rules);
+        let mut routed = routed(fixtures).await;
+
+        assert_eq!(routed.harness.tunnel(frame(pong(1))), None);
+        assert_eq!(routed.harness.tunnel(frame(pong(0))), None);
+
+        let retcodes: Vec<i32> = routed
+            .harness
+            .packets()
+            .await
+            .into_iter()
+            .map(|(packet, _)| match packet {
+                Packet::PingRsp(rsp) => rsp.retcode,
+                other => panic!("{other:?}"),
+            })
+            .collect();
+        assert_eq!(retcodes, [3, 2, 3]);
+    }
+
+    #[tokio::test]
+    async fn an_injection_skips_its_own_plugins_hooks() {
+        let injected = hex(&encoded(ping(7)));
+        let rules = format!("inject ping_req ping_req {injected}");
+        let fixtures =
+            Fixtures::new("inject-own").add("injector", "packet_rules", WRITE_PING, &rules);
+        let mut routed = routed(fixtures).await;
+
+        client(&mut routed, ping(1));
+        client(&mut routed, pong(0).into());
+
+        assert_eq!(seqs(&reached_game(&mut routed.game).await), [1, 7]);
+    }
+
+    #[tokio::test]
+    async fn an_injection_goes_through_the_other_plugins_hooks() {
+        let injected = hex(&encoded(ping(7)));
+        let fixtures = Fixtures::new("inject-other")
+            .add(
+                "a_injector",
+                "packet_rules",
+                WRITE_PING,
+                &format!("inject ping_req ping_req {injected}"),
+            )
+            .add(
+                "b_dropper",
+                "packet_rules",
+                WRITE_PING,
+                &format!("drop ping_req {injected}"),
+            );
+        let mut routed = routed(fixtures).await;
+
+        client(&mut routed, ping(1));
+        client(&mut routed, pong(0).into());
+
+        assert_eq!(seqs(&reached_game(&mut routed.game).await), [1]);
+    }
+
+    async fn logged_after_login_rsp(retcodes: &[Retcode]) -> Vec<String> {
+        use crate::plugin::testing::{SESSION_LOG, logged};
+
+        let fixtures = Fixtures::new(&format!("logged-in-{}", retcodes[0].0)).add(
+            "session_log",
+            "session_log",
+            SESSION_LOG,
+            "",
+        );
+        let mut routed = routed(fixtures).await;
+        routed.harness.routing.login_unanswered = true;
+        for &retcode in retcodes {
+            let rsp = PlayerLoginRsp { retcode: retcode.0, ..PlayerLoginRsp::default() };
+            assert_eq!(routed.harness.tunnel(frame(rsp)), None);
+        }
+
+        logged(routed.harness.routing.deps.plugins.as_ref().unwrap())
+    }
+
+    #[tokio::test]
+    async fn a_login_the_game_refuses_raises_no_logged_in() {
+        let logged = logged_after_login_rsp(&[Retcode::BLACK_UID, Retcode::SUCC]).await;
+
+        assert!(logged.is_empty(), "{logged:?}");
+    }
+
+    #[tokio::test]
+    async fn a_login_the_game_accepts_raises_logged_in_once() {
+        let logged = logged_after_login_rsp(&[Retcode::SUCC, Retcode::SUCC]).await;
+
+        assert_eq!(logged.len(), 1, "{logged:?}");
+        assert!(logged[0].ends_with("logged in as 10001"), "{logged:?}");
+    }
+}

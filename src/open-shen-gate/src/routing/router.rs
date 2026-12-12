@@ -440,6 +440,41 @@ mod tests {
         ));
     }
 
+    #[cfg(feature = "plugins")]
+    #[tokio::test]
+    async fn a_hooked_fanout_kind_reaches_each_session_as_its_own_frame() {
+        use crate::plugin::testing::Fixtures;
+
+        let read = ["packet.read.combat_invocations_notify"];
+        let fixtures = Fixtures::new("fanout").add(
+            "rules",
+            "packet_rules",
+            &read,
+            "pass combat_invocations_notify",
+        );
+        let bus = InProcessBus::new();
+        let (deps, _events) = deps(&bus);
+        let deps = Arc::into_inner(deps).unwrap().with_plugins(fixtures.load());
+        let table = Arc::new(SessionTable::default());
+        let (driver, _commands) = mpsc::channel(8);
+        let mut router = Router::new(Arc::new(deps), table.clone(), driver);
+        let (first, mut first_inbox) = session(&table, Some(GAME), 4);
+        let (second, mut second_inbox) = session(&table, Some(GAME), 4);
+
+        router.handle(GAME, combat_fanout(&[first.id, second.id]));
+
+        for inbox in [&mut first_inbox, &mut second_inbox] {
+            let input = tunnel_input(inbox);
+            assert!(
+                matches!(
+                    input,
+                    Some(TunnelInput::Frame { kind: MessageKind::CombatInvocationsNotify, .. })
+                ),
+                "{input:?}"
+            );
+        }
+    }
+
     #[tokio::test]
     async fn fanout_counts_left_out_raw_entries_once_per_version() {
         let bus = InProcessBus::new();
