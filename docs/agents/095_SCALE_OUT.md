@@ -990,3 +990,8 @@ follow these answers.
   the 4-tuple only changes on a NAT rebinding. One dispatcher task splits the tunnel events over
   the routers. Default shards are the cores up to 8 on Linux only: the BSDs give all unicast to
   one socket of a reuseport group. In-game checks not run.
+- [12-12-2026] (16:30:00) Phase 4 written on `docs/database-ha` as `docs/wiki/DATABASE_HA.md`,
+  linked from DEPLOYING and the wiki README. sqlx 0.9 takes one host and has no
+  `target_session_attrs`, so the guide gives the servers one address that follows the primary.
+  pgbouncer in transaction mode is untested with Open Shen; the migration advisory lock needs a
+  direct first start. Sharding is marked not built.
