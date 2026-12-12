@@ -17,6 +17,7 @@ mod registrations;
 mod sandbox;
 mod series;
 mod service;
+mod session;
 mod state;
 mod store;
 #[cfg(test)]
@@ -37,9 +38,10 @@ pub use instance::{CallError, Clock, FaultKind, PluginInstance};
 pub use manifest::{
     ApiVersion, COMPONENT_FILE, InstanceMode, MANIFEST_FILE, Manifest, ManifestError, PluginId,
 };
-pub use packets::{Hooked, KindSet, Refused, is_denied, kind_of, name_of};
+pub use packets::{Hooked, KindSet, PacketHooks, Refused, is_denied, kind_of, name_of};
 pub use plugin::LoadedPlugin;
 pub use registrations::{PacketHook, Registrations};
 pub use sandbox::SandboxError;
 pub use service::{ServiceHandle, ServiceStopped};
+pub use session::{Sent, SessionRef};
 pub use state::InstanceState;

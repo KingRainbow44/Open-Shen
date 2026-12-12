@@ -10,10 +10,11 @@ use open_shen_types::PermissionNode;
 
 use crate::game;
 use crate::plugin::LoadedPlugin;
-use crate::registrations::PacketHook;
+use crate::registrations::{PacketHook, Registrations};
+use crate::session::Sent;
 use crate::state::InstanceState;
 use crate::wit::packets::{self, Direction, PacketAction, PacketTarget};
-use crate::wit::types::HostError;
+use crate::wit::types::{HostError, InstanceKind};
 
 /// A message holding one of these, at any depth, is never shown to a plugin.
 const CREDENTIAL_FIELDS: &[&str] = &[
@@ -41,6 +42,13 @@ static DENIED: LazyLock<KindSet> = LazyLock::new(|| denied(&DESCRIPTORS));
 /// One bit per base message kind.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct KindSet([u64; KIND_WORDS]);
+
+/// The plugins hooking one direction: every kind one of them hears, then who, by priority.
+#[derive(Debug, Default)]
+pub struct PacketHooks {
+    heard: KindSet,
+    plugins: HashMap<MessageKind, Vec<usize>>,
+}
 
 /// Snake-case base message names both ways, as plugins name messages.
 struct Names {
@@ -89,6 +97,31 @@ impl KindSet {
     pub fn contains(&self, kind: MessageKind) -> bool {
         let (word, bit) = position(kind);
         self.0[word] & bit != 0
+    }
+}
+
+impl PacketHooks {
+    /// `registrations` by plugin index, highest priority first.
+    pub fn new(registrations: &[Registrations], direction: Direction) -> Self {
+        let mut hooks = Self::default();
+        for (plugin, registration) in registrations.iter().enumerate() {
+            let hooked = registration.packet_hooks().iter();
+            for hook in hooked.filter(|hook| hook.direction == direction) {
+                hooks.heard.insert(hook.kind);
+                hooks.plugins.entry(hook.kind).or_default().push(plugin);
+            }
+        }
+
+        hooks
+    }
+
+    pub fn hears(&self, kind: MessageKind) -> bool {
+        self.heard.contains(kind)
+    }
+
+    /// By plugin index, highest priority first.
+    pub fn plugins(&self, kind: MessageKind) -> &[usize] {
+        self.plugins.get(&kind).map_or(&[], Vec::as_slice)
     }
 }
 
@@ -314,6 +347,9 @@ impl packets::Host for InstanceState {
         body: Vec<u8>,
     ) -> Result<(), HostError> {
         let (_, packet) = self.writable(kind, &body)?;
+        if matches!(self.kind(), InstanceKind::Worker(_)) {
+            return self.send_in_session(&target, Sent::ToClient(packet));
+        }
 
         (game::imports(self.kind())?.send_to_client)(target, packet)
     }
@@ -324,7 +360,10 @@ impl packets::Host for InstanceState {
         kind: u16,
         body: Vec<u8>,
     ) -> Result<(), HostError> {
-        let (kind, _) = self.writable(kind, &body)?;
+        let (kind, packet) = self.writable(kind, &body)?;
+        if matches!(self.kind(), InstanceKind::Worker(_)) {
+            return self.send_in_session(&target, Sent::ToServer(packet));
+        }
 
         (game::imports(self.kind())?.inject_from_client)(target, kind, body.into())
     }
@@ -340,7 +379,6 @@ mod tests {
     use super::*;
     use crate::instance::PluginInstance;
     use crate::testing::{Loaded, clock};
-    use crate::wit::types::InstanceKind;
 
     const READ_CHAT: &str = "packet.read.private_chat_notify";
     const WRITE_CHAT: &str = "packet.write.private_chat_notify";

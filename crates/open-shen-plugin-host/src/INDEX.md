@@ -33,7 +33,8 @@ the game's glue asks a `LoadedPlugin` for world and thread instances.
 - `op.rs`: The WIT `admin-op` as the admin catalogue's `AdminOp`, and its `game.write.<op>` node.
 - `packets.rs`: The `packets` imports; snake-case names both ways (`kind_of`, `name_of`), the
   deny list built from credential field names at any depth (`is_denied`), `KindSet` (one bit per
-  `MessageKind`), and `LoadedPlugin::accept`, which checks a hook's answer against
+  `MessageKind`), `PacketHooks` (the hooking plugins per kind for one direction), and
+  `LoadedPlugin::accept`, which checks a hook's answer against
   `packet.write.<name>` and decodes a replacement (`Hooked`, `Refused`).
 - `plugin.rs`: `LoadedPlugin`: one plugin's compiled component, grants, registrations, local
   store, world-local stores, tickets, command calls awaiting `commands.reply`, fault window and
@@ -47,6 +48,9 @@ the game's glue asks a `LoadedPlugin` for world and thread instances.
 - `series.rs`: `PluginSeries`: `open_shen_plugin_<id>__<name>` series capped at 32, and the
   host's per-plugin calls, faults and memory series.
 - `service.rs`: `ServiceHandle`: the service instance's own thread and job queue, `Timers`.
+- `session.rs`: A gate worker's call for one session: `SessionRef` (its `session` or `player`
+  target), `Sent` (what the plugin sent toward the session, kept for the gate) and
+  `PluginInstance::on_session_packet`.
 - `state.rs`: `InstanceState`, the store data, and the `host`, `metrics`, `storage` and
   `commands` imports.
 - `store.rs`: `LocalStore`, the key-value rows behind `storage.local-*` and `storage.world-*`.

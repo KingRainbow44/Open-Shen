@@ -14,6 +14,7 @@ use crate::plugin::LoadedPlugin;
 use crate::registrations::{check_node, event_node};
 use crate::sandbox::{HostIo, SandboxError};
 use crate::service::Timers;
+use crate::session::SessionCall;
 use crate::store::StoreError;
 use crate::unsupported::unsupported;
 use crate::wasi_io::{Io, Wait};
@@ -48,6 +49,8 @@ pub struct InstanceState {
     pub(crate) call_ends: Instant,
     /// Host calls with side effects made in the running call.
     pub(crate) mutations: u32,
+    /// The gate session of the running worker call.
+    pub(crate) session: Option<SessionCall>,
     wasi: WasiCtx,
     table: ResourceTable,
 }
@@ -75,6 +78,7 @@ impl InstanceState {
             in_init: false,
             call_ends: Instant::now(),
             mutations: 0,
+            session: None,
             wasi,
             table: ResourceTable::new(),
         })
