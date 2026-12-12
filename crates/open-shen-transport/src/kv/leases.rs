@@ -30,7 +30,7 @@ pub struct Leases {
 }
 
 enum Kind {
-    Local(PartitionMap),
+    Local(Vec<Partition>),
     Shared(Box<Shared>),
 }
 
@@ -42,6 +42,8 @@ struct Shared {
     lease_prefix: String,
     member_prefix: String,
     map: PartitionMap,
+    /// Claims only these, all of them, and stays out of the member count.
+    pinned: Option<BTreeSet<Partition>>,
 }
 
 struct State {
@@ -92,7 +94,7 @@ struct Serving {
 impl Leases {
     /// Every partition, won at once and never lost: nothing else can serve them.
     pub fn local(map: PartitionMap) -> Self {
-        Self { kind: Kind::Local(map) }
+        Self { kind: Kind::Local(map.all().collect()) }
     }
 
     /// Contends for `map`'s partitions with every other `owner` of `service` on `leases`.
@@ -119,15 +121,30 @@ impl Leases {
                 lease_prefix: format!("lease.{service}."),
                 member_prefix: format!("member.{service}."),
                 map,
+                pinned: None,
             })),
         })
+    }
+
+    /// Only ever serves `pinned`, outside every unpinned instance's share; empty pins nothing.
+    pub fn pin(mut self, pinned: &[Partition]) -> Self {
+        if pinned.is_empty() {
+            return self;
+        }
+
+        match &mut self.kind {
+            Kind::Local(partitions) => partitions.retain(|partition| pinned.contains(partition)),
+            Kind::Shared(shared) => shared.pinned = Some(pinned.iter().copied().collect()),
+        }
+
+        self
     }
 
     /// Claims its share, renews it every ttl / 3 until `stop`, then releases what it holds.
     pub async fn run(self, events: mpsc::UnboundedSender<LeaseEvent>, stop: CancellationToken) {
         match self.kind {
-            Kind::Local(map) => {
-                for partition in map.all() {
+            Kind::Local(partitions) => {
+                for partition in partitions {
                     let won = LeaseEvent::Won { partition, tenure: Tenure::LOCAL };
                     if events.send(won).is_err() {
                         return;
@@ -180,6 +197,10 @@ impl Shared {
         let budget = self.ttl / 6;
         let rest = async {
             self.drop_fenced_out(&mut state.held, serving).await?;
+            if let Some(pinned) = &self.pinned {
+                self.claim(&mut state.held, pinned.len(), state.tick).await;
+                return Ok(());
+            }
             self.keep_member(&mut state.member).await;
             self.balance(state, serving).await
         };
@@ -388,7 +409,11 @@ impl Shared {
         };
 
         let free = self.map.all().filter(|partition| {
-            !held.contains_key(partition) && !taken.contains(&self.lease_key(*partition))
+            let allowed = self
+                .pinned
+                .as_ref()
+                .is_none_or(|pinned| pinned.contains(partition));
+            allowed && !held.contains_key(partition) && !taken.contains(&self.lease_key(*partition))
         });
         let wanted: Vec<Partition> = free.take(share.saturating_sub(held.len())).collect();
         let claims = futures_util::stream::iter(wanted)
@@ -662,6 +687,33 @@ mod tests {
         let second: BTreeSet<_> = second.serving().keys().copied().collect();
         assert_eq!((first.len(), second.len()), (2, 2));
         assert!(first.is_disjoint(&second));
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_pinned_instance_serves_only_its_pin_and_leaves_the_rest_to_the_others() {
+        let buckets = Buckets::new();
+        let pinned = Leases::shared(buckets.leases(), buckets.state(), "mail", "multi-1", map(4));
+        let mut pinned = Instance::start(pinned.unwrap().pin(&[Partition(2)]));
+        let mut rest = Instance::shared(&buckets, "multi-2", 4);
+
+        tokio::time::sleep(TTL * 4).await;
+
+        let pinned: Vec<_> = pinned.serving().keys().copied().collect();
+        let rest: Vec<_> = rest.serving().keys().copied().collect();
+        assert_eq!(pinned, [Partition(2)]);
+        assert_eq!(rest, [Partition(0), Partition(1), Partition(3)]);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn pinned_local_leases_win_only_the_pin_and_an_empty_pin_wins_everything() {
+        let mut pinned = Instance::start(Leases::local(map(4)).pin(&[Partition(1), Partition(3)]));
+        let mut every = Instance::start(Leases::local(map(2)).pin(&[]));
+
+        tokio::time::sleep(Duration::from_millis(1)).await;
+
+        let pinned: Vec<_> = pinned.serving().keys().copied().collect();
+        assert_eq!(pinned, [Partition(1), Partition(3)]);
+        assert_eq!(every.serving().len(), 2);
     }
 
     /// How many lease keys each owner holds right now, served or still in its grace.
