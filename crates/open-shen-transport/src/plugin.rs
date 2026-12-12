@@ -5,6 +5,8 @@ use crate::address::subject::{Delivery, QueueGroup, Subject, SubjectError};
 use crate::address::typed::{Route, TopicRoute};
 use crate::proto::{PluginAdminReq, PluginAdminRsp, PluginMessage, PluginReply};
 
+pub const MAX_CHANNEL_BYTES: usize = 64;
+pub const MAX_PAYLOAD_BYTES: usize = 64 * 1024;
 const MESSAGE_OPERATION: &str = "plugin.msg";
 const CAST_OPERATION: &str = "plugin.cast";
 const ADMIN_OPERATION: &str = "plugin.admin";

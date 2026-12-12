@@ -5,7 +5,7 @@ use std::time::Duration;
 use super::router::broker_error;
 use super::{AdminError, AdminRouter, Caller};
 use crate::address::identity::{Region, Scope, ServerId, ServiceKind};
-use crate::plugin::{PluginTarget, admin_route};
+use crate::plugin::{MAX_CHANNEL_BYTES, MAX_PAYLOAD_BYTES, PluginTarget, admin_route};
 use crate::proto::{PluginAdminOp, PluginAdminReq, PluginAdminRsp, PluginMessage};
 use crate::wire::envelope::Context;
 
@@ -13,9 +13,6 @@ use crate::wire::envelope::Context;
 const PLUGIN_CALL_TIMEOUT: Duration = Duration::from_secs(30);
 /// What an operator's message carries as `from_plugin`.
 pub const ADMIN_SENDER: &str = "admin";
-/// As a plugin's own message is held to them.
-const MAX_CHANNEL_BYTES: usize = 64;
-const MAX_PAYLOAD_BYTES: usize = 64 * 1024;
 /// Neither ever loads a plugin.
 const HOSTLESS: [ServiceKind; 2] = [ServiceKind::Dbgate, ServiceKind::Admin];
 

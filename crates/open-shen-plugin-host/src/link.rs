@@ -4,7 +4,7 @@ use std::sync::{Arc, MutexGuard, PoisonError};
 use std::time::Duration;
 
 use open_shen_transport::catalogue::node;
-use open_shen_transport::plugin::{PluginTarget, admin_route};
+use open_shen_transport::plugin::{MAX_PAYLOAD_BYTES, PluginTarget, admin_route};
 use open_shen_transport::proto::{
     ListServersReq, PluginAdminReq, PluginAdminResult, PluginAdminRsp, PluginMessage, PluginReply,
     PluginReplyStatus, ServerChangedNotify,
@@ -21,7 +21,7 @@ use crate::admin;
 use crate::host::{PluginHost, Reloader};
 use crate::instance::CallError;
 use crate::kv::{self, STORAGE_KV, kv_answer, kv_changes, kv_route};
-use crate::messages::{Link, MAX_PAYLOAD_BYTES, Messaging, OUTBOX, Outgoing, WorldPost, answer_of};
+use crate::messages::{Link, Messaging, OUTBOX, Outgoing, WorldPost, answer_of};
 use crate::plugin::LoadedPlugin;
 use crate::role;
 use crate::state::{region, wit_service};

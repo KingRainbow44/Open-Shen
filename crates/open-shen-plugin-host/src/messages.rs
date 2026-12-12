@@ -3,7 +3,7 @@
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
 use std::time::{Duration, Instant};
 
-use open_shen_transport::plugin::PluginTarget;
+use open_shen_transport::plugin::{MAX_CHANNEL_BYTES, MAX_PAYLOAD_BYTES, PluginTarget};
 use open_shen_transport::proto::{PluginKvReq, PluginMessage, PluginReply, PluginReplyStatus};
 use open_shen_transport::{BrokerError, Route, ServerId, ServiceKind, TopicRoute};
 use tokio::sync::mpsc;
@@ -17,8 +17,6 @@ use crate::wit::messages::{self, Message, Target};
 use crate::wit::replies::Reply;
 use crate::wit::types::{self, HostError, InstanceKind};
 
-pub(crate) const MAX_CHANNEL_BYTES: usize = 64;
-pub(crate) const MAX_PAYLOAD_BYTES: usize = 64 * 1024;
 /// Per plugin per process.
 const MESSAGES_PER_SECOND: f64 = 200.0;
 const BURST: f64 = 400.0;
