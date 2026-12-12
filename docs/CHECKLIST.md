@@ -410,6 +410,8 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
 
 - [ ] **QST 9.25** Watcher kinds reported by other features (M8): QST-181 (every owner on main reports as official, the mp play settles of WLD-352, the fleur fair dungeon mission count with FEA-281's section watchers and the miracle ring kinds of FEA-372 and the roguelike team size, spring and shikigami kinds of FEA-283 included; the kinds left wait on 073's custom dungeons, a play that adds activity score (the GM add of ACC-300 already moves `ACTIVITY_SCORE_EXCEED_VALUE`) and the 062 plays, or the parts of them main lacks, of the other 19 battle pass kinds)
 
+- [ ] **PLT 14.23** Server plugins: PLT-326 (while a plugin listens, `entity.spawned` and `entity.despawned` build each entity's whole scene info only to read its type id)
+
 ## 3. Test batches
 
 Setup batches first, then the rest by sub-area.
@@ -610,7 +612,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **PLT 14.20** Server bootstrap: config, logging, metrics and shutdown (3 tests): PLT-217, PLT-218, PLT-220
 - [ ] **PLT 14.21** The all-in-one binary and the plugin facade (4 tests): PLT-225, PLT-226, PLT-227
 - [ ] **PLT 14.22** Containers, deployment and CI (15 tests): PLT-228, PLT-229, PLT-230, PLT-231, PLT-232, PLT-307, PLT-233, PLT-234, PLT-236, PLT-237, PLT-315
-- [ ] **PLT 14.23** Server plugins (10 tests): PLT-323, PLT-324, PLT-325, PLT-326, PLT-327, PLT-328
+- [ ] **PLT 14.23** Server plugins (11 tests): PLT-323, PLT-324, PLT-325, PLT-326, PLT-327, PLT-328, PLT-330
 - [ ] **PRO 15.1** Codec crate and generator (3 tests): PRO-8, PRO-15
 - [ ] **PRO 15.2** Session and login (1 test): PRO-18
 - [ ] **PRO 15.3** Scene entry and transfer (1 test): PRO-26

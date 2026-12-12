@@ -80,7 +80,7 @@ Each `[plugins.<id>]` table configures one plugin:
 | `grants` | none | The capabilities the operator grants, comma-separated. The plugin receives the intersection with its `requires` and `optional`. A trailing `*` grants a whole family, such as `event.game.player.*`. |
 | `priority` | `0` | Listeners of higher priority run first. Plugins of equal priority run in id order. |
 | `sha256` | none | The hex hash `plugin.wasm` must have. A file with another hash refuses to load. |
-| `memory_mib` | per instance kind | The linear memory cap of every instance of the plugin. |
+| `memory_mib` | per instance kind | The linear memory cap of every instance of the plugin. The rows the plugin keeps in the server's memory are held to the service instance's cap, 64 MiB by default: once for its process-local rows, and once for the rows of all its worlds together. |
 | `snapshot` | `true` | Whether a reload carries the plugin's state over. |
 | `config` | empty | Text handed to the plugin's `init`. Its format is the plugin's own. |
 
@@ -96,7 +96,7 @@ A plugin that refuses to load is logged with the reason, and the server starts w
 | `game.read` | Reading the calling world: players, entities, item counts, quest states. |
 | `game.write.system_message` | Sending a chat line to a player from the server contact. |
 | `game.write.<op>` | Running one admin op on a player, such as `game.write.grant_items` or `game.write.teleport`. The op names are those of the admin audit log. |
-| `admin.op` | Running an admin op on a player outside the calling world. Without it, a plugin reaches only the players in the world it is called from. |
+| `admin.op` | Running an admin op on a player outside the calling world, and any announcement or teleport to another player, since both reach past that world. Without it, a plugin reaches only the players in the world it is called from; a kick or a mail to one of them still goes through the admin router. |
 | `script.call.<name>` | Calling one existing `ScriptLib` function, its name in lower case, such as `script.call.killentitybyconfigid`. `script.call.*` allows all of them. |
 | `storage.player` | Keeping data on each player, saved with the player. |
 
@@ -111,7 +111,7 @@ plugin is asked about. A plugin that fails or runs past its time limit counts as
 
 | Check | Asked |
 |---|---|
-| `scene.enter` | Before a transfer within the player's world. |
+| `scene.enter` | Before a transfer within the player's world, or into the player's own world of the other kind, such as their home. |
 | `chat.send` | Before a typed line goes to a friend or to the co-op world chat. |
 | `gacha.pull` | Before a wish is paid, once the player can afford it. |
 | `command.run` | Before a GM command runs, once it parsed and its permissions passed. |
@@ -148,7 +148,9 @@ A command that takes a player target runs in the world of that player. A command
 runs on the plugin's own service thread.
 
 A plugin may answer a command later, for example once an admin op on a player in another world
-has finished. Without an answer within 30 seconds, the command fails.
+has finished. Without an answer within 8 seconds, the command fails. Keep `[game.console]
+reply_timeout_ms` above 10000, or the console stops waiting first and answers with its own
+timeout.
 
 A plugin command whose first word is already taken, by a stock command or by a plugin of higher
 priority, is left out and an error naming it is logged. The server starts without it.
@@ -186,6 +188,23 @@ another player, who may be in another world. Its source is
 grants = "event.game.player.logged_in,command.register,game.write.grant_items,admin.op"
 ```
 
-Its `plugin.toml` is written as for the greeter, with `id = "item_gift"` and the same four
-capabilities in `requires`. Log in to receive the gift. Send `gift @s <uid>` to the server contact to send it to the player
-with that uid; the reply arrives once the grant has finished.
+Its `plugin.toml` is written as for the greeter, with `id = "item_gift"`, the first three
+capabilities in `requires` and `admin.op` in `optional`. Without `admin.op`, the gift still
+arrives on login, and `gift` reaches only players in the sender's world. Log in to receive the
+gift. Send `gift @s <uid>` to the server contact to send it to the player with that uid; the reply
+arrives once the grant has finished.
+
+## Example: the group variable reader
+
+The group variable reader answers `groupvar @s <group> <name>` with the value of a variable of a
+scene group, read through the `ScriptLib` function `GetGroupVariableValueByGroup`. Its source is
+`src/open-shen-plugin-sdk/examples/group_vars/`, and a built copy is
+`src/open-shen-plugin-sdk/fixtures/group_vars.wasm`.
+
+```toml
+[plugins.group_vars]
+grants = "command.register,script.call.getgroupvariablevaluebygroup"
+```
+
+Its `plugin.toml` is written as for the greeter, with `id = "group_vars"` and both capabilities
+in `requires`. The group must be loaded in the scene of the world's owner.

@@ -755,7 +755,7 @@ permission sets grant them like any other. In the game's command `Handler` enum
 the way `Handler::World` does, as a `CustomOp` to the target's world, where the plugin's world or
 thread instance's `on-command` answers with styled lines. Commands without a player target run on
 the service instance. `on-command` may answer `pending` and send the real reply later with
-`commands.reply(call-id, reply)`; after 30 s the host answers with a timeout failure. In the SDKs
+`commands.reply(call-id, reply)`; after 8 s the host answers with a timeout failure. In the SDKs
 this is an async command handler. Audit rows are written the same way as for stock commands.
 
 ### 3.9 Interplay with what exists
@@ -1083,7 +1083,7 @@ Per `.claude/rules/testing.md`.
   executor; an async check handler is refused.
 - Packets: `exclude` removes only the named receivers; `kind-of` and `name-of` round trip; a gate
   session before login gets a `session` target.
-- Commands: a `pending` reply answered by `commands.reply`, and the 30 s timeout.
+- Commands: a `pending` reply answered by `commands.reply`, and the 8 s timeout.
 - `kv-watch` copies the rows under its prefix and follows later writes.
 - Script: a plugin-defined name is callable from a Lua fixture; a `CATALOGUE` name, or a name two
   plugins define, refuses to load; `script.call` checks its capability.
@@ -1347,3 +1347,20 @@ are marked **(human)** in the sections they affect. The **(agent)** decisions ca
   `Ticket` dropped unresolved hands its late reply to `Plugin::on_reply`. Not yet: a unit test of
   a service command's timeout, a fixture calling `script.call` and its in-game check,
   `script.define` and `on-script-call`.
+- [12-12-2026] (04:05:00) Phase 2 review fixes on `feat/plugin-host`. Calls the plan left open:
+  a `pending` command reply waits 8 s, under the console's default 10 s `reply_timeout_ms` with
+  2 s for routing and under the router's 30 s, so the plugin's own "no answer" line is what the
+  operator sees (a console set under about 10 s answers with its own timeout first); `scene.enter`
+  is also asked before an entry into the player's own world of the other kind, such as their
+  home, with the position only when the request names one; a refusal reason is cut at 1000
+  characters, as a system message is; a plugin's local rows, and the rows of all its worlds
+  together, are each held to its service instance's memory cap, and `world-set` still counts no
+  mutation; an announcement or a teleport to a player needs `admin.op` even when its player is in
+  the calling world, while a kick or a mail still routes without it; a chat line a check refuses
+  counts toward the chat pace, a line refused for its text does not; `player.saved` is raised for
+  the logout save too. `Vm::call_lib` now reads through a sealed lib table, so `script.call` finds
+  its function in a world's VM. Added the `group_vars` example and fixture with PLT-330's in-game
+  check, a unit test of a service command's timeout and of a late `command.run` verdict; a refused
+  command never runs its call, which writes its audit row, so it leaves none. Not yet: reading an
+  entity's type id for the entity events without building its whole scene info (CHECKLIST
+  section 2).
