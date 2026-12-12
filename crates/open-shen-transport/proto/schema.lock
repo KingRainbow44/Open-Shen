@@ -344,6 +344,7 @@ message DeleteMultiBlobReq
   field 1 kind uint32 implicit
   field 2 owner uint32 implicit
   field 3 key uint32 implicit
+  field 4 data_version uint32 implicit
 message DeleteMultiBlobRsp
   field 1 retcode int32 implicit
   field 2 deleted bool implicit
