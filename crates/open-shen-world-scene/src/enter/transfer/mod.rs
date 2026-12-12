@@ -194,6 +194,13 @@ pub fn begin_transfer(
     let dest = match resolve(world, player, &dest)? {
         Resolved::Here(dest) => dest,
         Resolved::OtherWorld(cross) => {
+            if let Some((scene_id, pos)) = cross_target(&cross.dest)
+                && checks_refuse(world, player, scene_id, pos, reason)
+            {
+                debug!("{player} was refused {scene_id} in another world by a check");
+                return Err(Retcode::FAIL);
+            }
+
             other_world(world, player, cross, reason);
             return Ok(TransferStart::OtherWorld);
         }
@@ -208,7 +215,7 @@ pub fn begin_transfer(
         return Err(Retcode::FAIL);
     }
 
-    if checks_refuse(world, player, &dest, reason) {
+    if checks_refuse(world, player, dest.scene_id, dest.pos, reason) {
         debug!("{player} was refused {} by a check", dest.scene_id);
         return Err(Retcode::FAIL);
     }
@@ -243,7 +250,8 @@ pub fn begin_transfer(
 fn checks_refuse(
     world: &mut World,
     player: Entity,
-    dest: &Destination,
+    to: SceneId,
+    pos: Vec3,
     reason: TransferReason,
 ) -> bool {
     let (Some(&PlayerUid(uid)), Some(presence)) = (
@@ -255,8 +263,8 @@ fn checks_refuse(
     let enter = SceneEnter {
         uid,
         from: presence.scene_id,
-        to: dest.scene_id,
-        pos: dest.pos,
+        to,
+        pos,
         reason: reason.code(),
     };
 
@@ -264,6 +272,22 @@ fn checks_refuse(
         checks::ask(world, &Check::SceneEnter(enter)),
         Verdict::Deny(_)
     )
+}
+
+/// The scene another world resolves, at the position only when the request names one.
+///
+/// `Resume` never resolves to another world, so it has none.
+fn cross_target(dest: &TransferDest) -> Option<(SceneId, Vec3)> {
+    match *dest {
+        TransferDest::Pos { scene_id, pos, .. } => Some((scene_id, pos)),
+        TransferDest::Dungeon { scene_id, at, .. } => {
+            Some((scene_id, at.map_or(Vec3::ZERO, |(pos, _)| pos)))
+        }
+        TransferDest::Point { scene_id, .. }
+        | TransferDest::Born { scene_id }
+        | TransferDest::DummyPoint { scene_id, .. } => Some((scene_id, Vec3::ZERO)),
+        TransferDest::Resume => None,
+    }
 }
 
 fn point_jump(world: &World, player: Entity, dest: &TransferDest) -> Option<PointJumpStarted> {
@@ -692,9 +716,27 @@ mod tests {
         world.insert_resource(Asked(*enter));
 
         match enter.to {
-            testing::ROOM => Verdict::Deny("no rooms".into()),
+            testing::ROOM | testing::HOME => Verdict::Deny("no rooms".into()),
             _ => Verdict::Allow,
         }
+    }
+
+    #[test]
+    fn a_denied_cross_world_transfer_keeps_the_player_in_this_world() {
+        let mut harness = testing::harness();
+        let owner = harness.entered_owner();
+        harness
+            .world
+            .insert_resource(Checks { ask: refuse_the_room });
+        let home = TransferDest::Born { scene_id: testing::HOME };
+
+        let refused = begin_transfer(&mut harness.world, owner, home, TransferReason::EnterHome);
+
+        assert_eq!(refused, Err(Retcode::FAIL));
+        assert!(harness.world.get::<LeavingWorld>(owner).is_none());
+        harness.settle();
+        assert!(harness.events::<CrossWorldTransfer>().is_empty());
+        assert_eq!(harness.world.resource::<Asked>().0.to, testing::HOME);
     }
 
     #[test]
