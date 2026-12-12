@@ -109,7 +109,7 @@ env = ["LOGIN_GUARD_API_KEY"]
 
 | Key | Meaning |
 |---|---|
-| `filesystem` | Folders the plugin sees: `path` relative to the server's working folder, `mount` where the plugin sees it, `write` to allow writes. |
+| `filesystem` | Folders the plugin sees: `path` relative to the server's working folder, `mount` where the plugin sees it, `write` to allow writes. As with the network, only the plugin's service instance sees them. |
 | `network` | `host:port` addresses the plugin may connect to, resolved once at load. `*` allows any address. Only the plugin's service instance may connect; its world instances never may, as a slow connection would stall the world. |
 | `env` | Environment variables passed through from the server's own environment. |
 
@@ -125,6 +125,9 @@ A plugin's command is checked against the permission node `plugin.<id>.<command>
 
 A command that takes a player target runs in the world of that player. A command without a target
 runs on the plugin's own service thread.
+
+A plugin command whose first word is already taken, by a stock command or by a plugin of higher
+priority, is left out and an error naming it is logged. The server starts without it.
 
 ## Example: the greeter
 

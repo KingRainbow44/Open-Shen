@@ -741,7 +741,7 @@ instances get a timer wheel on their own thread.
 
 **Logging and metrics.** `log` goes to `tracing` with target `plugin::<id>` and the server's
 existing format, throttled per plugin. Metrics go to the `metrics` crate already behind
-`/metrics` (`open-shen-bootstrap`), named `open_shen_plugin_<id>_<name>`, at most 32 series per
+`/metrics` (`open-shen-bootstrap`), named `open_shen_plugin_<id>__<name>`, at most 32 series per
 plugin. The host adds its own per-plugin series: calls, call time histogram, faults, deadline
 hits, memory in use, deferred events dropped, messages sent and dropped.
 
@@ -1061,7 +1061,8 @@ Per `.claude/rules/testing.md`.
   guest that allocates past its cap traps, five faults in a minute disable the plugin, a check
   that traps or times out resolves as `allow`.
 - Instance lifecycle: a world instance is created at world start and dropped at unload; a trapped
-  instance is recreated on its next call; reentry is queued, not nested.
+  instance is recreated on its next call; events raised during a call are queued by `settle`, and
+  a call into an instance already mid-call is skipped.
 - The bridge: an unlistened event never calls a plugin and never allocates through
   `emit_listened`; listeners run after Rust subscribers and in priority order; `deny` stops the
   check chain and `replace` carries forward.
@@ -1289,5 +1290,19 @@ are marked **(human)** in the sections they affect. The **(agent)** decisions ca
   when a plugin loaded; a command's `player` argument is a uid, its call carries no caller, a
   `pending` reply answers an error, and a root word shared by targeted and untargeted specs is
   left out with an error; a creature gone before its death event reports entity id 0; the host
-  loads inside `GameBuilder::build`. Not yet: the `plugin_call` and `plugin_cost` benches, a
+  loads inside `GameBuilder::plugins`. Not yet: the `plugin_call` and `plugin_cost` benches, a
   unit test of the deferred queue's drop, `run-op` (answers unavailable).
+- [12-12-2026] (02:05:16) Review fixes on `feat/plugin-host`, with the `plugin_call` and
+  `plugin_cost` benches and the deferred queue's tests. Calls the plan left open: world, thread
+  and worker instances never wait in WASI (a poll still pending after two no-op polls faults as a
+  deadline), service instances wait until their call's deadline; operator folders, like the
+  network, reach service instances only; a host panic during a call faults as a trap; a service
+  start gives up after 10 s and a service command's reply after 30 s; an instance holds at most 64
+  core instances, 4 memories and 16 tables, its memory and 10,000 table elements capped in total;
+  every host call with a side effect counts toward the 64 per call, a refused one too; a plugin
+  registers at most 64 commands; plugin series are `open_shen_plugin_<id>__<name>` and a name may
+  not hold `__`; `dir`, `enabled` and `cache_dir` are no plugin ids; a subscription to an event
+  the role never raises answers `unavailable`; a plugin command whose root a stock command or an
+  earlier plugin holds is left out with an error; a faulted world instance loses its timers;
+  `instances = "thread"` warns and runs world instances until phase 6. Not yet: the `plugin_cost`
+  co-op mix and packet hook cases (the bench times a login through `settle`).
