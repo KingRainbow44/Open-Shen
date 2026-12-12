@@ -10,7 +10,7 @@ use tracing::{error, warn};
 
 use crate::breaker::FaultWindow;
 use crate::capability::Capabilities;
-use crate::instance::{Clock, Fault, PluginInstance};
+use crate::instance::{Clock, Fault, PluginInstance, memory_cap};
 use crate::log::PluginLog;
 use crate::manifest::{Manifest, PluginId};
 use crate::registrations::Registrations;
@@ -18,7 +18,7 @@ use crate::sandbox::Sandbox;
 use crate::series::PluginSeries;
 use crate::service::{PostError, ServiceJob, post};
 use crate::state::InstanceState;
-use crate::store::LocalStore;
+use crate::store::{LocalStore, WorldStores};
 use crate::unsupported::unsupported;
 use crate::wit::PluginPre;
 use crate::wit::commands::CommandOutput;
@@ -41,7 +41,9 @@ pub struct LoadedPlugin {
     registrations: Mutex<Registrations>,
     local: Mutex<LocalStore>,
     /// By world task id, dropped with the world.
-    worlds: Mutex<HashMap<u64, LocalStore>>,
+    worlds: Mutex<WorldStores>,
+    /// Bytes the local store may hold, and every world's rows together.
+    store_cap: usize,
     last_ticket: AtomicU64,
     replies: Mutex<Replies>,
     faults: Mutex<FaultWindow>,
@@ -74,6 +76,7 @@ pub(crate) struct Parts {
 impl LoadedPlugin {
     pub(crate) fn new(parts: Parts) -> Self {
         let id = &parts.manifest.id;
+        let store_cap = memory_cap(InstanceKind::Service, parts.config.memory_mib);
         Self {
             log: Arc::new(PluginLog::new(id)),
             series: PluginSeries::new(id),
@@ -87,7 +90,8 @@ impl LoadedPlugin {
             sandbox: parts.sandbox,
             registrations: Mutex::new(Registrations::default()),
             local: Mutex::new(LocalStore::default()),
-            worlds: Mutex::new(HashMap::new()),
+            worlds: Mutex::new(WorldStores::default()),
+            store_cap,
             last_ticket: AtomicU64::new(0),
             replies: Mutex::new(Replies::default()),
             faults: Mutex::new(FaultWindow::default()),
@@ -172,21 +176,17 @@ impl LoadedPlugin {
         self.local.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    /// Runs `use_store` on the world's store, made empty on first use.
-    pub(crate) fn world_store<R>(
-        &self,
-        world: u64,
-        use_store: impl FnOnce(&mut LocalStore) -> R,
-    ) -> R {
-        let mut worlds = self.worlds.lock().unwrap_or_else(PoisonError::into_inner);
+    pub(crate) fn worlds(&self) -> MutexGuard<'_, WorldStores> {
+        self.worlds.lock().unwrap_or_else(PoisonError::into_inner)
+    }
 
-        use_store(worlds.entry(world).or_default())
+    pub(crate) fn store_cap(&self) -> usize {
+        self.store_cap
     }
 
     /// Drops the world's store, as the world unloads.
     pub fn forget_world(&self, world: u64) {
-        let mut worlds = self.worlds.lock().unwrap_or_else(PoisonError::into_inner);
-        worlds.remove(&world);
+        self.worlds().forget(world);
     }
 
     /// A ticket no other call of this plugin in this process holds, for its `on-reply`.

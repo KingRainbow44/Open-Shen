@@ -322,7 +322,11 @@ impl storage::Host for InstanceState {
 
     fn local_set(&mut self, key: String, value: Option<Vec<u8>>) -> Result<(), HostError> {
         self.require(STORAGE_LOCAL)?;
-        self.plugin.local().set(key, value).map_err(store_error)
+        let cap = self.plugin.store_cap();
+        self.plugin
+            .local()
+            .set(key, value, cap)
+            .map_err(store_error)
     }
 
     fn local_cas(
@@ -332,23 +336,26 @@ impl storage::Host for InstanceState {
         value: Option<Vec<u8>>,
     ) -> Result<bool, HostError> {
         self.require(STORAGE_LOCAL)?;
+        let cap = self.plugin.store_cap();
         self.plugin
             .local()
-            .cas(key, expected.as_deref(), value)
+            .cas(key, expected.as_deref(), value, cap)
             .map_err(store_error)
     }
 
     fn world_get(&mut self, key: String) -> Result<Option<Vec<u8>>, HostError> {
         let world = self.world().ok_or(HostError::WrongInstance)?;
 
-        Ok(self.plugin.world_store(world, |store| store.get(&key)))
+        Ok(self.plugin.worlds().get(world, &key))
     }
 
     fn world_set(&mut self, key: String, value: Option<Vec<u8>>) -> Result<(), HostError> {
         let world = self.world().ok_or(HostError::WrongInstance)?;
 
+        let cap = self.plugin.store_cap();
         self.plugin
-            .world_store(world, |store| store.set(key, value))
+            .worlds()
+            .set(world, key, value, cap)
             .map_err(store_error)
     }
 }
@@ -374,7 +381,7 @@ impl commands::Host for InstanceState {
 
 fn store_error(error: StoreError) -> HostError {
     match error {
-        StoreError::Full => HostError::LimitReached(error.to_string()),
+        StoreError::Full | StoreError::OutOfBytes => HostError::LimitReached(error.to_string()),
         StoreError::KeyTooLong | StoreError::ValueTooLong => {
             HostError::InvalidArgument(error.to_string())
         }
