@@ -3658,6 +3658,7 @@ dependencies = [
  "open-shen-player-core",
  "open-shen-player-quest",
  "open-shen-player-watcher",
+ "open-shen-plugin-host",
  "open-shen-proto",
  "open-shen-protobuf",
  "open-shen-protobuf-compiler",

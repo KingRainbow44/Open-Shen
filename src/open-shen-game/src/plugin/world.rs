@@ -1,0 +1,255 @@
+//! A world's plugin instances, created on first call and dropped with the world, and its timers.
+
+use std::collections::BTreeMap;
+use std::sync::{Arc, Mutex, PoisonError};
+use std::time::Duration;
+
+use open_shen_ecs::prelude::{
+    Clock, Entity, Fired, Repeat, Resource, TimerId, TimerSpec, World, cancel, schedule,
+};
+use open_shen_plugin_host::PluginInstance;
+use open_shen_plugin_host::wit::host::TimerRepeat;
+use open_shen_plugin_host::wit::types::HostError;
+use tracing::debug;
+
+use super::GamePlugins;
+use super::reads::scoped;
+
+/// Per plugin per world.
+const TIMER_CAP: usize = 256;
+
+#[derive(Resource)]
+pub(crate) struct PluginWorld {
+    plugins: Arc<GamePlugins>,
+    id: u64,
+    /// Locked never, only reached through `&mut`; the `Mutex` makes the resource `Sync`.
+    slots: Vec<Mutex<Slot>>,
+    /// By plugin index, then the id the plugin was given.
+    timers: Vec<BTreeMap<u64, Armed>>,
+    next_timer: u64,
+    /// Owns every plugin timer, so none is skipped as ownerless.
+    anchor: Option<Entity>,
+}
+
+enum Slot {
+    Idle(Option<PluginInstance>),
+    /// Out for a call, so a call that reaches the plugin again is refused.
+    Busy,
+}
+
+struct Armed {
+    timer: TimerId,
+    tag: u64,
+    once: bool,
+}
+
+impl PluginWorld {
+    pub(super) fn new(plugins: Arc<GamePlugins>, id: u64) -> Self {
+        let count = plugins.host.plugins().len();
+
+        Self {
+            plugins,
+            id,
+            slots: (0..count).map(|_| Mutex::new(Slot::Idle(None))).collect(),
+            timers: (0..count).map(|_| BTreeMap::new()).collect(),
+            next_timer: 1,
+            anchor: None,
+        }
+    }
+
+    pub(super) fn plugins(&self) -> &Arc<GamePlugins> {
+        &self.plugins
+    }
+
+    #[cfg(test)]
+    pub(super) fn is_created(&mut self, plugin: usize) -> bool {
+        matches!(self.slot(plugin), Some(Slot::Idle(Some(_))))
+    }
+
+    fn slot(&mut self, plugin: usize) -> Option<&mut Slot> {
+        let slot = self.slots.get_mut(plugin)?;
+
+        Some(slot.get_mut().unwrap_or_else(PoisonError::into_inner))
+    }
+
+    fn take(&mut self, plugin: usize) -> Option<PluginInstance> {
+        match std::mem::replace(self.slot(plugin)?, Slot::Busy) {
+            Slot::Idle(Some(instance)) => Some(instance),
+            Slot::Idle(None) => Some(self.plugins.world_instance(plugin, self.id)),
+            Slot::Busy => {
+                debug!(plugin, "skipped a call into a plugin already on the stack");
+                None
+            }
+        }
+    }
+}
+
+/// Runs `run` on the plugin's instance for this world, with the world readable through imports.
+///
+/// None when the world has no plugins or the plugin is already mid-call.
+pub(super) fn call<R>(
+    world: &mut World,
+    plugin: usize,
+    run: impl FnOnce(&mut PluginInstance) -> R,
+) -> Option<R> {
+    let mut instance = world.get_resource_mut::<PluginWorld>()?.take(plugin)?;
+    let result = scoped(world, plugin, || run(&mut instance));
+    if let Some(mut plugins) = world.get_resource_mut::<PluginWorld>() {
+        if let Some(slot) = plugins.slot(plugin) {
+            *slot = Slot::Idle(Some(instance));
+        }
+    }
+
+    Some(result)
+}
+
+pub(super) fn set_timer(
+    world: &mut World,
+    plugin: usize,
+    delay_ms: u64,
+    repeat: TimerRepeat,
+    tag: u64,
+) -> Result<u64, HostError> {
+    let owner = anchor(world);
+    let mut plugins = world.resource_mut::<PluginWorld>();
+    if plugins.timers[plugin].len() >= TIMER_CAP {
+        return Err(HostError::LimitReached("timers".into()));
+    }
+    let id = plugins.next_timer;
+    plugins.next_timer += 1;
+
+    let delay = Duration::from_millis(delay_ms.max(1));
+    let once = matches!(repeat, TimerRepeat::Once);
+    let spec = TimerSpec {
+        clock: Clock::Wall,
+        delay,
+        repeat: if once {
+            Repeat::Once
+        } else {
+            Repeat::Every(delay)
+        },
+        owner,
+        callback: fire,
+        payload: payload(plugin, id),
+    };
+    let timer =
+        schedule(world, spec).map_err(|error| HostError::InvalidArgument(error.to_string()))?;
+
+    let mut plugins = world.resource_mut::<PluginWorld>();
+    plugins.timers[plugin].insert(id, Armed { timer, tag, once });
+
+    Ok(id)
+}
+
+pub(super) fn cancel_timer(world: &mut World, plugin: usize, id: u64) {
+    let armed = world.resource_mut::<PluginWorld>().timers[plugin].remove(&id);
+    if let Some(armed) = armed {
+        cancel(world, armed.timer);
+    }
+}
+
+fn anchor(world: &mut World) -> Entity {
+    if let Some(anchor) = world.resource::<PluginWorld>().anchor {
+        return anchor;
+    }
+
+    let anchor = world.spawn_empty().id();
+    world.resource_mut::<PluginWorld>().anchor = Some(anchor);
+
+    anchor
+}
+
+/// The plugin index above bit 32, the plugin's timer id below.
+fn payload(plugin: usize, id: u64) -> u64 {
+    ((plugin as u64) << 32) | (id & u64::from(u32::MAX))
+}
+
+fn fire(world: &mut World, fired: Fired) {
+    let plugin = (fired.payload >> 32) as usize;
+    let id = fired.payload & u64::from(u32::MAX);
+    let Some(mut plugins) = world.get_resource_mut::<PluginWorld>() else {
+        return;
+    };
+    let Some(armed) = plugins
+        .timers
+        .get(plugin)
+        .and_then(|timers| timers.get(&id))
+    else {
+        return;
+    };
+    let (tag, once) = (armed.tag, armed.once);
+    if once {
+        plugins.timers[plugin].remove(&id);
+    }
+
+    call(world, plugin, |instance| instance.on_timer(id, tag));
+}
+
+#[cfg(test)]
+mod tests {
+    use open_shen_ecs::prelude::{PLUGIN_API, Plugin};
+
+    use super::*;
+    use crate::plugin::testing::{COMMANDS, Fixtures, LOGIN, SYSTEM_MESSAGE, world};
+
+    const NOTHING: Plugin = Plugin {
+        name: "test-nothing",
+        api: PLUGIN_API,
+        build: |_| {},
+    };
+
+    fn greeter(test: &str) -> Fixtures {
+        Fixtures::new(test).add("greeter", "greeter", &[LOGIN, COMMANDS, SYSTEM_MESSAGE], 0)
+    }
+
+    fn timers(world: &World) -> usize {
+        world.resource::<PluginWorld>().timers[0].len()
+    }
+
+    #[test]
+    fn a_plugin_mid_call_is_not_called_again() {
+        let fixtures = greeter("reentry");
+        let (mut world, _) = world(&fixtures.load(), NOTHING);
+
+        let outer = world.resource_mut::<PluginWorld>().take(0);
+
+        assert!(outer.is_some());
+        assert!(call(&mut world, 0, |_| ()).is_none());
+    }
+
+    #[test]
+    fn timers_past_the_cap_are_refused_until_one_is_cancelled() {
+        let fixtures = greeter("timer-cap");
+        let (mut world, _) = world(&fixtures.load(), NOTHING);
+        let set = |world: &mut World| set_timer(world, 0, 1_000, TimerRepeat::Once, 7);
+        let first = set(&mut world).unwrap();
+        for _ in 1..TIMER_CAP {
+            set(&mut world).unwrap();
+        }
+
+        assert!(matches!(set(&mut world), Err(HostError::LimitReached(_))));
+        cancel_timer(&mut world, 0, first);
+        assert!(set(&mut world).is_ok());
+    }
+
+    #[test]
+    fn a_fired_one_shot_timer_is_forgotten_and_a_repeating_one_kept() {
+        let fixtures = greeter("timer-fire");
+        let (mut world, _) = world(&fixtures.load(), NOTHING);
+        let once = set_timer(&mut world, 0, 1_000, TimerRepeat::Once, 7).unwrap();
+        let every = set_timer(&mut world, 0, 1_000, TimerRepeat::Every, 8).unwrap();
+        let fired = |world: &World, id| Fired {
+            id: world.resource::<PluginWorld>().timers[0][&id].timer,
+            owner: Entity::PLACEHOLDER,
+            payload: payload(0, id),
+            late: Duration::ZERO,
+        };
+
+        let (once, every) = (fired(&world, once), fired(&world, every));
+        fire(&mut world, once);
+        fire(&mut world, every);
+
+        assert_eq!(timers(&world), 1);
+        assert!(world.resource_mut::<PluginWorld>().is_created(0));
+    }
+}

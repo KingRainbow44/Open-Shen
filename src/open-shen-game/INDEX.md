@@ -49,7 +49,8 @@ The game server: world tasks, login and save, offline operations.
   `R.game.{id}.admin.suggest`, `R.game.server.announce` and the 30 s command table refresh;
   `announce_notify`; `origin_of`, where a player on this process stands, or why it can't be read.
 - `src/builder.rs`: `GameBuilder` (`new`, `stock`, `add`, `without`, `offline_op`,
-  `activity_kind`, `build`), `stock_plugins`, the core pair, `BuildError`; the game's own plugins
+  `activity_kind`, `plugins`, `build`; `plugins` loads the server plugins and adds `plugin-bridge`
+  after `game-seam` and their commands after the stock ones), `stock_plugins`, the core pair, `BuildError`; the game's own plugins
   and `game-seam` register last, the stock offline op handlers are `GrantItems`, `AuditResult`,
   `ChargeBack`, `AvatarRenameAuditResult` and `ResetAvatarRename` (with `feature-gcg`, `GcgSettle`
   too; with `feature-activity`, `ExpeditionAssist`), the stock commands before the plugins' world
@@ -67,7 +68,7 @@ The game server: world tasks, login and save, offline operations.
   dispatcher's hooks and `Console`, which every frontend awaits,
   a routed world command's run, indexed in `src/commands/INDEX.md`.
 - `src/config.rs`: `GameConfig` (`[game]` as `GameSections` plus `[resources]`, the presence
-  heartbeat and the shared file's `[[dispatch.hotfix]]` entries), the `[game.*]` section structs
+  heartbeat, the shared file's `[[dispatch.hotfix]]` entries and `[plugins]`), the `[game.*]` section structs
   with their owners' defaults, `LoginSaveConfig` (with `transfer_timeout_ms` and
   `home_save_interval_ms`), `load_config` (which also refuses a zero `home_save_interval_ms`, a zero
   `[game.lua]` limit, a `[game.audit]` url that is not http or https, a zero `timeout_ms`, a
@@ -126,7 +127,7 @@ The game server: world tasks, login and save, offline operations.
 - `src/login/`: Player login, online directory, node bookkeeping, ping, indexed in
   `src/login/INDEX.md`.
 - `src/main.rs`: The stock binary through the bootstrap's `main`, `/metrics` included, on
-  `GameBuilder::stock`, with the stdin console through `serve_with_stdin`; a first argument
+  `GameBuilder::stock` with the `[plugins]` it enables, with the stdin console through `serve_with_stdin`; a first argument
   `quest-report` or `watcher-report` runs that subcommand instead.
 - `src/multi/`: The game's side of multi: `ServerCalls`, each world's multi calls with the partition
   lookup, the region partition and node topics (`mod.rs`), with feature-home 075's `BlueprintCall`
@@ -181,6 +182,8 @@ The game server: world tasks, login and save, offline operations.
   draft only, the invite duel's two-seat `PVP` create (each seat hears the reply), and 071's
   `CardGameCheck` so a refused card game start is answered with its punishment end, and 074's
   `QueuedMatch`, naming the card game match a player's 071 state targets).
+- `src/plugin/`: Server plugins (feature `plugins`): the event bridge, world instances, the `game`
+  imports, world timers and plugin GM commands, indexed in `src/plugin/INDEX.md`.
 - `src/preset.rs`: `WorldPreset` (`[game.world]` with its gather, drop and interact log sections,
   `[game.groups]`, `[game.ability]`, `[game.audit]`, `[game.daily]`, `[game.combat]`,
   `[game.dungeon]` as world-dungeon's `DungeonConfig`, `[game.quest]` as player-quest's

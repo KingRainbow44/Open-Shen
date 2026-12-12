@@ -32,18 +32,36 @@ pub enum Handler {
     Local(LocalBuilder),
     /// A plugin's command: its typed and canonical words travel as a `CustomOp` to the target.
     World(WorldExec),
+    /// A server plugin's command: routed like `World` when targeted, else run on its service.
+    #[cfg(feature = "plugins")]
+    Plugin(crate::plugin::PluginCommand),
 }
 
 /// A local command with what it runs on, run on this process by the console.
 pub struct LocalRun {
-    exec: LocalBuilder,
+    exec: LocalExec,
     args: Args,
+}
+
+#[derive(Clone, Copy)]
+enum LocalExec {
+    Builder(LocalBuilder),
+    #[cfg(feature = "plugins")]
+    Plugin(crate::plugin::PluginCommand),
 }
 
 impl LocalRun {
     /// The reply, or the failure's text.
     pub fn run(self, env: &RuntimeEnv) -> Result<Reply, String> {
-        (self.exec)(env, self.args).map_err(|failure| failure.text.to_plain())
+        match self.exec {
+            LocalExec::Builder(exec) => {
+                exec(env, self.args).map_err(|failure| failure.text.to_plain())
+            }
+            #[cfg(feature = "plugins")]
+            LocalExec::Plugin(command) => {
+                crate::plugin::run_service_command(env, command, &self.args)
+            }
+        }
     }
 }
 
@@ -59,8 +77,18 @@ pub fn prepare(call: &Call<'_, Handler>, tree_hash: u64) -> Result<Prepared<Loca
         Handler::Proto(build) => build(call.args)
             .map(Prepared::Proto)
             .map_err(|failure| failure.reply()),
-        Handler::Local(exec) => Ok(Prepared::Local(LocalRun { exec, args: call.args.clone() })),
+        Handler::Local(exec) => Ok(Prepared::Local(LocalRun {
+            exec: LocalExec::Builder(exec),
+            args: call.args.clone(),
+        })),
         Handler::World(_) => Ok(Prepared::Route(typed(call, tree_hash))),
+        #[cfg(feature = "plugins")]
+        Handler::Plugin(command) if command.targeted => Ok(Prepared::Route(typed(call, tree_hash))),
+        #[cfg(feature = "plugins")]
+        Handler::Plugin(command) => Ok(Prepared::Local(LocalRun {
+            exec: LocalExec::Plugin(command),
+            args: call.args.clone(),
+        })),
         Handler::Remote(Some(sent)) => Ok(Prepared::Route(typed(call, sent))),
         Handler::Remote(None) => {
             let op = custom(call.command, raw_words(call), Vec::new(), 0);

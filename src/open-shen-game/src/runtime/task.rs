@@ -87,6 +87,10 @@ impl WorldTask {
             world.insert_resource(env.calendar.clone());
             #[cfg(feature = "feature-gacha")]
             world.insert_resource(env.gacha.clone());
+            #[cfg(feature = "plugins")]
+            if let Some(plugins) = &env.plugins {
+                plugins.attach(world, id.get());
+            }
         });
 
         let config = &env.config;

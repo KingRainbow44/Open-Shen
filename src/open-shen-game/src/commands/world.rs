@@ -31,14 +31,19 @@ pub(crate) fn run(
     let parsed = parse(tree, hash, op, uid, &data, lang)
         .map_err(|error| refusal(world, tree, hash, op, &error))?;
 
-    let Handler::World(exec) = *tree.run(parsed.run) else {
-        return Err(format!(
+    match *tree.run(parsed.run) {
+        Handler::World(exec) => {
+            exec(world, player, &parsed.args).map_err(|failure| failure.text.to_plain())
+        }
+        #[cfg(feature = "plugins")]
+        Handler::Plugin(command) => {
+            crate::plugin::run_world_command(world, player, command, &parsed.args)
+        }
+        _ => Err(format!(
             "The {} command does not run on a world.",
             tree.name()
-        ));
-    };
-
-    exec(world, player, &parsed.args).map_err(|failure| failure.text.to_plain())
+        )),
+    }
 }
 
 /// The parse error, and which game runs another version when another build sent the line.
