@@ -65,7 +65,7 @@ fn chat(world: &mut World, ctx: &HandlerCtx, req: PlayerChatReq) -> Result<(), R
         return Err(Retcode::FAIL);
     };
 
-    let WorldChatPace(mut pace) = world
+    let WorldChatPace(pace) = world
         .get::<WorldChatPace>(ctx.player)
         .copied()
         .unwrap_or_default();
@@ -73,7 +73,17 @@ fn chat(world: &mut World, ctx: &HandlerCtx, req: PlayerChatReq) -> Result<(), R
     pace.admits(now)?;
 
     let content = match content {
-        Content::Text(text) => Content::Text(filtered_text(world, ctx, &text)?),
+        Content::Text(text) => {
+            let text = checked_text(&text)?;
+            match filtered_text(world, ctx, text) {
+                Ok(text) => Content::Text(text),
+                Err(retcode) => {
+                    // A refused line counts, so refusals can't be sent at full rate.
+                    count_line(world, ctx, pace, now);
+                    return Err(retcode);
+                }
+            }
+        }
         icon => icon,
     };
 
@@ -102,14 +112,19 @@ fn chat(world: &mut World, ctx: &HandlerCtx, req: PlayerChatReq) -> Result<(), R
         }
     }
 
+    count_line(world, ctx, pace, now);
+
+    Ok(())
+}
+
+fn count_line(world: &mut World, ctx: &HandlerCtx, mut pace: ChatPace, now: u32) {
     let cooldown_end = pace.record(now);
     world.entity_mut(ctx.player).insert(WorldChatPace(pace));
+
     if let Some(over_time) = cooldown_end {
         let notify = PlayerChatCDNotify { over_time, ..PlayerChatCDNotify::default() };
         send(world, Recipient::Player(ctx.uid), notify);
     }
-
-    Ok(())
 }
 
 fn check_can_chat(world: &World, ctx: &HandlerCtx) -> Result<(), Retcode> {
@@ -142,7 +157,6 @@ fn on_clock_rewound(world: &mut World, rewound: &WallClockRewound) {
 
 /// The checked line as the checks leave it, a rewritten one checked again.
 fn filtered_text(world: &mut World, ctx: &HandlerCtx, text: &str) -> Result<String, Retcode> {
-    let text = checked_text(text)?;
     let line = ChatLine {
         uid: ctx.uid,
         channel: ChatChannel::World,
@@ -398,18 +412,32 @@ mod tests {
     fn a_denied_chat_send_check_refuses_the_line_and_a_replace_rewrites_it() {
         let mut world = host_and_guest(WorldMode::Multi);
         world.insert_resource(Checks { ask: filter_spoilers });
+        at_secs(&mut world, 1000);
 
         let (retcode, sent) = chat_as(&mut world, GUEST, text(" rude "));
         assert_eq!(retcode, Retcode::FAIL);
         assert!(sent.is_empty());
 
+        at_secs(&mut world, 1001);
         let (retcode, sent) = chat_as(&mut world, GUEST, text("spoiler"));
         assert_eq!(retcode, Retcode::SUCC);
-        let now = u32::try_from(NOW.as_secs()).unwrap();
         assert_eq!(
             sent,
-            [world_line(GUEST, now, Content::Text("***".to_owned()))]
+            [world_line(GUEST, 1001, Content::Text("***".to_owned()))]
         );
+    }
+
+    #[test]
+    fn a_line_the_checks_refuse_counts_toward_the_pace() {
+        let mut world = host_and_guest(WorldMode::Multi);
+        world.insert_resource(Checks { ask: filter_spoilers });
+        at_secs(&mut world, 1000);
+
+        assert_eq!(chat_as(&mut world, GUEST, text("rude")).0, Retcode::FAIL);
+        let (retcode, sent) = chat_as(&mut world, GUEST, text("hi"));
+
+        assert_eq!(retcode, Retcode::CHAT_FREQUENTLY);
+        assert!(sent.is_empty());
     }
 
     #[test]

@@ -81,10 +81,20 @@ pub(crate) fn on_private_chat(world: &mut World, ctx: &HandlerCtx, req: PrivateC
     }
 
     let body = match content {
-        Content::Text(text) => match checked_line(world, ctx.uid, to, &text) {
-            Ok(text) => ChatBody::Text(text),
-            Err(retcode) => return respond(world, ctx, retcode),
-        },
+        Content::Text(text) => {
+            let text = match trimmed(&text) {
+                Ok(text) => text,
+                Err(retcode) => return respond(world, ctx, retcode),
+            };
+            match checked_line(world, ctx.uid, to, text) {
+                Ok(text) => ChatBody::Text(text),
+                Err(retcode) => {
+                    // A refused line counts, so refusals can't be sent at full rate.
+                    count_line(world, ctx, pace, now);
+                    return respond(world, ctx, retcode);
+                }
+            }
+        }
         Content::Icon(icon) => ChatBody::Icon(icon),
     };
 
@@ -108,7 +118,6 @@ pub(crate) fn on_private_chat(world: &mut World, ctx: &HandlerCtx, req: PrivateC
 
 /// The trimmed line as the checks leave it, a rewritten one trimmed and checked again.
 fn checked_line(world: &mut World, uid: Uid, to: Uid, text: &str) -> Result<String, Retcode> {
-    let text = trimmed(text)?;
     let line = ChatLine {
         uid,
         channel: ChatChannel::Private(to),
@@ -724,6 +733,7 @@ mod tests {
             &ctx(player),
             say(FRIEND, Content::Text("rude".to_owned())),
         );
+        at_secs(&mut world, 1_795_003_210);
         let spoiler = say(FRIEND, Content::Text(" spoiler ".to_owned()));
         on_private_chat(&mut world, &ctx(player), spoiler);
 
@@ -731,6 +741,26 @@ mod tests {
         let [call] = calls(&mut world).try_into().unwrap();
         let body = ChatBody::Text("***".to_owned());
         assert_eq!(call.request, SocialRequest::SendChat { to: FRIEND, body });
+    }
+
+    #[test]
+    fn a_line_the_checks_refuse_counts_toward_the_pace() {
+        let (mut world, player) = world_with_player();
+        ready(&mut world, player, &[FRIEND.0], &[]);
+        world.insert_resource(Checks { ask: filter_spoilers });
+        at_secs(&mut world, 1_795_003_200);
+
+        let rude = say(FRIEND, Content::Text("rude".to_owned()));
+        on_private_chat(&mut world, &ctx(player), rude);
+        on_private_chat(
+            &mut world,
+            &ctx(player),
+            say(FRIEND, Content::Text("hi".to_owned())),
+        );
+
+        let refused = [rsp(Retcode::FAIL), rsp(Retcode::CHAT_FREQUENTLY)];
+        assert_eq!(sent(&mut world), refused);
+        assert!(calls(&mut world).is_empty());
     }
 
     #[derive(Resource, Default)]
