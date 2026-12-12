@@ -1,0 +1,417 @@
+use std::cmp::Reverse;
+use std::fs;
+use std::io;
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+
+use open_shen_bootstrap::PluginsConfig;
+use open_shen_transport::Identity;
+use open_shen_types::PermissionSet;
+use sha2::{Digest, Sha256};
+use tracing::{debug, error, info, warn};
+use wasmtime::component::Component;
+
+use crate::cache::CompileCache;
+use crate::capability::{Capabilities, CapabilityError};
+use crate::engine::{engine, linker};
+use crate::instance::Clock;
+use crate::manifest::{
+    ApiVersion, COMPONENT_FILE, MANIFEST_FILE, Manifest, ManifestError, PluginId,
+};
+use crate::plugin::{LoadedPlugin, Parts};
+use crate::sandbox::{Sandbox, SandboxError};
+use crate::service::ServiceHandle;
+use crate::state::InstanceState;
+use crate::wit::PluginPre;
+
+/// The plugins one server role loaded, highest priority first, with their service threads.
+pub struct PluginHost {
+    plugins: Vec<Arc<LoadedPlugin>>,
+    services: Vec<ServiceHandle>,
+    failed: Vec<(String, LoadError)>,
+}
+
+#[derive(Debug, thiserror::Error)]
+pub enum LoadError {
+    #[error("{0}")]
+    Manifest(#[from] ManifestError),
+    #[error("no folder in the plugins dir holds a manifest with this id")]
+    NotFound,
+    #[error("{0} folders hold a manifest with this id")]
+    Duplicate(usize),
+    #[error("{}: {source}", path.display())]
+    Io {
+        path: PathBuf,
+        #[source]
+        source: io::Error,
+    },
+    #[error("built against api {plugin}, this server runs {host}")]
+    Api {
+        plugin: ApiVersion,
+        host: ApiVersion,
+    },
+    #[error("`plugin.wasm` hashes to {actual}, the config pins {pinned}")]
+    Sha256 { pinned: String, actual: String },
+    #[error("{0}")]
+    Capability(#[from] CapabilityError),
+    #[error("{0}")]
+    Sandbox(#[from] SandboxError),
+    #[error("compiling: {0}")]
+    Compile(String),
+    #[error("linking: {0}")]
+    Link(String),
+    #[error("service instance: {0}")]
+    Start(String),
+}
+
+/// What every plugin load on this process shares.
+struct LoadEnv<'a> {
+    config: &'a PluginsConfig,
+    identity: &'a Identity,
+    clock: &'a Clock,
+    cache: Option<CompileCache>,
+    found: Vec<(PathBuf, Manifest)>,
+}
+
+impl PluginHost {
+    /// Loads every enabled plugin whose manifest names this role; one that fails is logged and skipped.
+    pub fn new(config: &PluginsConfig, identity: &Identity, clock: Clock) -> Self {
+        let mut host = Self {
+            plugins: Vec::new(),
+            services: Vec::new(),
+            failed: Vec::new(),
+        };
+        if config.enabled.is_empty() {
+            return host;
+        }
+
+        let env = LoadEnv::new(config, identity, &clock);
+        let mut loaded = Vec::new();
+        for name in &config.enabled {
+            if loaded
+                .iter()
+                .any(|(plugin, _): &(Arc<LoadedPlugin>, _)| plugin.id().as_str() == name)
+            {
+                continue;
+            }
+
+            match env.load(name) {
+                Ok(Some(pair)) => loaded.push(pair),
+                Ok(None) => debug!("plugin {name} does not run in {}", identity.kind.label()),
+                Err(error) => {
+                    error!("plugin {name} refused to load: {error}");
+                    host.failed.push((name.clone(), error));
+                }
+            }
+        }
+
+        loaded.sort_by_key(|(plugin, _)| (Reverse(plugin.priority()), plugin.id().clone()));
+        (host.plugins, host.services) = loaded.into_iter().unzip();
+
+        host
+    }
+
+    pub fn plugins(&self) -> &[Arc<LoadedPlugin>] {
+        &self.plugins
+    }
+
+    pub fn service(&self, id: &PluginId) -> Option<&ServiceHandle> {
+        let index = self.plugins.iter().position(|plugin| plugin.id() == id)?;
+        self.services.get(index)
+    }
+
+    /// The enabled plugins that refused to load, by the name `enabled` gave them.
+    pub fn failed(&self) -> &[(String, LoadError)] {
+        &self.failed
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.plugins.is_empty()
+    }
+}
+
+impl<'a> LoadEnv<'a> {
+    fn new(config: &'a PluginsConfig, identity: &'a Identity, clock: &'a Clock) -> Self {
+        let cache = match CompileCache::open(&config.cache_dir) {
+            Ok(cache) => Some(cache),
+            Err(error) => {
+                let dir = config.cache_dir.display();
+                warn!("plugin cache {dir} is unusable, compiling on every start: {error}");
+                None
+            }
+        };
+
+        Self {
+            config,
+            identity,
+            clock,
+            cache,
+            found: discover(&config.dir),
+        }
+    }
+
+    /// None when the plugin's manifest doesn't name this role.
+    fn load(&self, name: &str) -> Result<Option<(Arc<LoadedPlugin>, ServiceHandle)>, LoadError> {
+        let id = PluginId::parse(name)?;
+        let (folder, manifest) = self.pick(&id)?;
+        if !manifest.runs_in(self.identity.kind) {
+            return Ok(None);
+        }
+        if !manifest.api.runs_on(ApiVersion::HOST) {
+            return Err(LoadError::Api { plugin: manifest.api, host: ApiVersion::HOST });
+        }
+
+        let operator = self.config.plugins.get(name).cloned().unwrap_or_default();
+        let path = folder.join(COMPONENT_FILE);
+        let wasm = fs::read(&path).map_err(|source| LoadError::Io { path, source })?;
+        let sha256: [u8; 32] = Sha256::digest(&wasm).into();
+        let actual = hex(&sha256);
+        if let Some(pinned) = &operator.sha256
+            && !pinned.eq_ignore_ascii_case(&actual)
+        {
+            return Err(LoadError::Sha256 { pinned: pinned.clone(), actual });
+        }
+
+        let capabilities = Capabilities::resolve(&manifest, &operator.grants)?;
+        let sandbox = Sandbox::resolve(&operator.sandbox)?;
+        let pre = self.prepare(&wasm, &sha256)?;
+        let plugin = Arc::new(LoadedPlugin::new(Parts {
+            manifest,
+            sha256: actual,
+            config: operator,
+            capabilities,
+            sandbox,
+            identity: self.identity.clone(),
+            pre,
+        }));
+
+        let service =
+            ServiceHandle::spawn(plugin.clone(), self.clock.clone()).map_err(|fault| {
+                LoadError::Start(format!("{}: {}", fault.kind.label(), fault.detail))
+            })?;
+        announce(&plugin);
+
+        Ok(Some((plugin, service)))
+    }
+
+    fn pick(&self, id: &PluginId) -> Result<(PathBuf, Manifest), LoadError> {
+        let matching: Vec<_> = self
+            .found
+            .iter()
+            .filter(|(_, manifest)| manifest.id == *id)
+            .collect();
+        match matching.as_slice() {
+            [(folder, manifest)] => Ok((folder.clone(), manifest.clone())),
+            [] => Err(self.why_missing(id)),
+            many => Err(LoadError::Duplicate(many.len())),
+        }
+    }
+
+    /// A folder named for the id with a broken manifest says more than "not found".
+    fn why_missing(&self, id: &PluginId) -> LoadError {
+        let path = self.config.dir.join(id.as_str()).join(MANIFEST_FILE);
+        match fs::read_to_string(path).map(|text| Manifest::parse(&text)) {
+            Ok(Err(error)) => LoadError::Manifest(error),
+            Ok(Ok(_)) | Err(_) => LoadError::NotFound,
+        }
+    }
+
+    fn prepare(
+        &self,
+        wasm: &[u8],
+        sha256: &[u8; 32],
+    ) -> Result<PluginPre<InstanceState>, LoadError> {
+        let component = match &self.cache {
+            Some(cache) => cache.component(engine(), wasm, sha256),
+            None => Component::new(engine(), wasm),
+        }
+        .map_err(|error| LoadError::Compile(format!("{error:#}")))?;
+
+        let pre = linker()
+            .instantiate_pre(&component)
+            .map_err(|error| LoadError::Link(format!("{error:#}")))?;
+        PluginPre::new(pre).map_err(|error| LoadError::Link(format!("{error:#}")))
+    }
+}
+
+/// Every folder of `dir` holding a manifest that parses; the others can't be enabled anyway.
+fn discover(dir: &Path) -> Vec<(PathBuf, Manifest)> {
+    let entries = match fs::read_dir(dir) {
+        Ok(entries) => entries,
+        Err(error) => {
+            warn!("plugins dir {}: {error}", dir.display());
+            return Vec::new();
+        }
+    };
+
+    let mut found = Vec::new();
+    for folder in entries.flatten().map(|entry| entry.path()) {
+        let Ok(text) = fs::read_to_string(folder.join(MANIFEST_FILE)) else {
+            continue;
+        };
+        match Manifest::parse(&text) {
+            Ok(manifest) => found.push((folder, manifest)),
+            Err(error) => debug!("plugin folder {}: {error}", folder.display()),
+        }
+    }
+
+    found
+}
+
+/// The load line an operator audits: what runs, from which bytes, with which grants.
+fn announce(plugin: &LoadedPlugin) {
+    let _entered = plugin.log.span().enter();
+    let manifest = plugin.manifest();
+    let grants = plugin.capabilities().effective().to_db_string();
+    info!(
+        "plugin {} {} loaded, sha256 {}, grants `{grants}`",
+        manifest.id,
+        manifest.version,
+        plugin.sha256()
+    );
+
+    let operator = plugin.config();
+    if operator.grants == PermissionSet::all() {
+        warn!(
+            "plugin {} is granted everything it asks for (`*`)",
+            manifest.id
+        );
+    }
+    if !operator.sandbox.is_empty() {
+        let mounts: Vec<String> = operator
+            .sandbox
+            .filesystem
+            .iter()
+            .map(|mount| {
+                let access = if mount.write { "writable" } else { "read-only" };
+                format!("{} at {} ({access})", mount.path.display(), mount.mount)
+            })
+            .collect();
+        warn!(
+            "plugin {} sandbox access: filesystem {mounts:?}, network {:?}, env {:?}",
+            manifest.id, operator.sandbox.network, operator.sandbox.env
+        );
+    }
+}
+
+pub(crate) fn hex(bytes: &[u8]) -> String {
+    bytes.iter().map(|byte| format!("{byte:02x}")).collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::testing::{LOGIN, Loaded, TestPlugins, manifest_text};
+    use crate::wit::events::{EventKind, Mode};
+
+    const COMMAND_REGISTER: &str = "command.register";
+
+    #[test]
+    fn the_service_init_records_subscriptions_and_commands() {
+        let loaded = Loaded::new("registrations", "greeter", &[LOGIN, COMMAND_REGISTER]);
+        let registrations = loaded.plugin().registrations();
+        assert!(matches!(
+            registrations.event_mode(EventKind::PlayerLoggedIn),
+            Some(Mode::Sync)
+        ));
+        assert_eq!(registrations.commands()[0].path, ["motd"]);
+    }
+
+    #[test]
+    fn a_subscription_without_its_capability_is_denied_not_trapped() {
+        let mut plugins = TestPlugins::new("subscribe-denied");
+        plugins.add("spin", "spin", "", "");
+        let host = plugins.host();
+        assert!(host.is_empty());
+        assert!(
+            matches!(&host.failed()[0].1, LoadError::Start(detail) if detail.contains(LOGIN)),
+            "{:?}",
+            host.failed()
+        );
+    }
+
+    #[test]
+    fn a_missing_required_grant_refuses_to_load() {
+        let mut plugins = TestPlugins::new("required-missing");
+        plugins.add("noop", "noop", "requires = [\"storage.local\"]", "");
+        let host = plugins.host();
+        assert!(matches!(
+            &host.failed()[0].1,
+            LoadError::Capability(CapabilityError::MissingRequired(node)) if node.as_str() == "storage.local"
+        ));
+    }
+
+    #[test]
+    fn a_plugin_for_another_role_is_skipped_without_an_error() {
+        let mut plugins = TestPlugins::new("other-role");
+        let manifest = manifest_text("noop", "").replace("[\"game\"]", "[\"gate\"]");
+        plugins.add_with("noop", "noop", &manifest, "");
+        let host = plugins.host();
+        assert!(host.is_empty());
+        assert!(host.failed().is_empty());
+    }
+
+    #[test]
+    fn a_manifest_naming_sandbox_access_refuses_to_load() {
+        let mut plugins = TestPlugins::new("sandbox-manifest");
+        plugins.add("noop", "noop", "network = [\"*\"]", "*");
+        let host = plugins.host();
+        assert!(matches!(
+            &host.failed()[0].1,
+            LoadError::Manifest(ManifestError::SandboxRequested(key)) if key == "network"
+        ));
+    }
+
+    #[test]
+    fn granting_everything_opens_no_sandbox() {
+        let loaded = Loaded::with("grant-all", "noop", &[], |operator| {
+            operator.grants = PermissionSet::all();
+        });
+        let grants = loaded.plugin().sandbox_grants();
+        assert!(grants.filesystem.is_empty() && grants.network.is_empty() && grants.env.is_empty());
+    }
+
+    #[test]
+    fn a_pinned_hash_that_differs_refuses_to_load() {
+        let mut plugins = TestPlugins::new("sha-pin");
+        plugins.add("noop", "noop", "", "");
+        plugins.operator("noop").sha256 = Some("00".repeat(32));
+        let host = plugins.host();
+        assert!(matches!(&host.failed()[0].1, LoadError::Sha256 { .. }));
+    }
+
+    #[test]
+    fn an_api_of_another_minor_refuses_to_load() {
+        let mut plugins = TestPlugins::new("api-minor");
+        let manifest = manifest_text("noop", "").replace("api = \"0.1\"", "api = \"0.2\"");
+        plugins.add_with("noop", "noop", &manifest, "");
+        let host = plugins.host();
+        assert!(matches!(&host.failed()[0].1, LoadError::Api { .. }));
+    }
+
+    #[test]
+    fn two_folders_holding_one_id_both_refuse() {
+        let mut plugins = TestPlugins::new("duplicate-id");
+        plugins.add("noop", "noop", "", "");
+        plugins.add_with("noop_copy", "noop", &manifest_text("noop", ""), "");
+        plugins.config.enabled.retain(|name| name == "noop");
+        let host = plugins.host();
+        assert!(matches!(&host.failed()[0].1, LoadError::Duplicate(2)));
+    }
+
+    #[test]
+    fn plugins_run_highest_priority_first_then_by_id() {
+        let mut plugins = TestPlugins::new("priority");
+        for (id, priority) in [("alpha", 0), ("beta", 5), ("gamma", 0)] {
+            plugins.add_with(id, "noop", &manifest_text(id, ""), "");
+            plugins.operator(id).priority = priority;
+        }
+        let host = plugins.host();
+        let order: Vec<_> = host
+            .plugins()
+            .iter()
+            .map(|plugin| plugin.id().as_str())
+            .collect();
+        assert_eq!(order, ["beta", "alpha", "gamma"]);
+    }
+}

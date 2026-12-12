@@ -1,0 +1,41 @@
+# Index of `src/`
+
+Sources of `open-shen-plugin-host`. `PluginHost::new` discovers, checks and loads the plugins;
+the game's glue asks a `LoadedPlugin` for world and thread instances.
+
+## Notes
+
+<!-- Human-written. Agents read this section and never edit it. -->
+
+---
+
+- `bindings.rs`: `bindgen!` over the SDK's `wit/` folder, re-exported as `wit`.
+- `breaker.rs`: `FaultWindow`: more than 5 faults inside 60 s trips the breaker.
+- `cache.rs`: `CompileCache` under `[plugins] cache_dir`, keyed by module hash and engine config;
+  HMAC-tagged so only files this host wrote are deserialised.
+- `capability.rs`: `Capabilities::resolve`, the manifest's asks intersected with the operator's
+  grants; `CapabilityError` names a missing required node.
+- `engine.rs`: The process's `Engine` (component model, epoch interruption), its 1 ms epoch
+  ticker thread, the shared `Linker` and `deadline_ticks`.
+- `host.rs`: `PluginHost` (discovery in `[plugins] dir`, the api, sha256 and capability checks,
+  priority order, the audit log lines) and `LoadError`.
+- `instance.rs`: `PluginInstance` (lazy creation, the call deadline, fault, drop and recreate),
+  `CallError`, `FaultKind`, the memory caps per instance kind and the `Limits` limiter.
+- `lib.rs`: Module list and re-exports.
+- `log.rs`: `PluginLog`: a plugin's lines through tracing in a `plugin{id}` span, 100 a second.
+- `manifest.rs`: `plugin.toml`: `Manifest`, `PluginId`, `ApiVersion` and its compatibility rule,
+  `InstanceMode`, `ManifestError`; sandbox keys refuse the load.
+- `plugin.rs`: `LoadedPlugin`: one plugin's compiled component, grants, registrations, local
+  store, fault window and service queue.
+- `registrations.rs`: `Registrations` from the service `init`, and the capability node of every
+  event and check kind (`event_node`, `check_node`).
+- `sandbox.rs`: `Sandbox`: the WASI context, locked down except for the operator's mounts,
+  network allowlist and env vars; stdout and stderr go to the plugin's log.
+- `series.rs`: `PluginSeries`: `open_shen_plugin_<id>_<name>` series capped at 32, and the host's
+  per-plugin calls, faults and memory series.
+- `service.rs`: `ServiceHandle`: the service instance's own thread and job queue, `Timers`.
+- `state.rs`: `InstanceState`, the store data, and the `host`, `metrics`, `storage` and
+  `commands` imports.
+- `store.rs`: `LocalStore`, the process-local key-value rows behind `storage.local-*`.
+- `testing.rs`: Test helpers: fixture components, a temp plugins dir and loaded plugins.
+- `unsupported.rs`: Every other import, linked so it answers unavailable instead of trapping.

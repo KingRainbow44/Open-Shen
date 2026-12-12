@@ -1,0 +1,175 @@
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::mpsc::SyncSender;
+use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
+use std::time::Instant;
+
+use open_shen_bootstrap::PluginConfig;
+use open_shen_transport::Identity;
+use tracing::{error, warn};
+
+use crate::breaker::FaultWindow;
+use crate::capability::Capabilities;
+use crate::instance::{Clock, Fault, PluginInstance};
+use crate::log::PluginLog;
+use crate::manifest::{Manifest, PluginId};
+use crate::registrations::Registrations;
+use crate::sandbox::Sandbox;
+use crate::series::PluginSeries;
+use crate::service::{PostError, ServiceJob, post};
+use crate::state::InstanceState;
+use crate::store::LocalStore;
+use crate::unsupported::unsupported;
+use crate::wit::PluginPre;
+use crate::wit::messages::Message;
+use crate::wit::types::{HostError, InstanceKind, SandboxGrants};
+
+/// A plugin loaded into this process: what every one of its instances shares.
+pub struct LoadedPlugin {
+    manifest: Manifest,
+    sha256: String,
+    config: PluginConfig,
+    capabilities: Capabilities,
+    identity: Identity,
+    pre: PluginPre<InstanceState>,
+    pub(crate) sandbox: Sandbox,
+    pub(crate) log: Arc<PluginLog>,
+    pub(crate) series: PluginSeries,
+    registrations: Mutex<Registrations>,
+    local: Mutex<LocalStore>,
+    faults: Mutex<FaultWindow>,
+    disabled: AtomicBool,
+    service: OnceLock<SyncSender<ServiceJob>>,
+}
+
+/// Everything `LoadedPlugin::new` takes, checked by the loader.
+pub(crate) struct Parts {
+    pub(crate) manifest: Manifest,
+    pub(crate) sha256: String,
+    pub(crate) config: PluginConfig,
+    pub(crate) capabilities: Capabilities,
+    pub(crate) sandbox: Sandbox,
+    pub(crate) identity: Identity,
+    pub(crate) pre: PluginPre<InstanceState>,
+}
+
+impl LoadedPlugin {
+    pub(crate) fn new(parts: Parts) -> Self {
+        let id = &parts.manifest.id;
+        Self {
+            log: Arc::new(PluginLog::new(id)),
+            series: PluginSeries::new(id),
+            manifest: parts.manifest,
+            sha256: parts.sha256,
+            config: parts.config,
+            capabilities: parts.capabilities,
+            identity: parts.identity,
+            pre: parts.pre,
+            sandbox: parts.sandbox,
+            registrations: Mutex::new(Registrations::default()),
+            local: Mutex::new(LocalStore::default()),
+            faults: Mutex::new(FaultWindow::default()),
+            disabled: AtomicBool::new(false),
+            service: OnceLock::new(),
+        }
+    }
+
+    pub fn id(&self) -> &PluginId {
+        &self.manifest.id
+    }
+
+    pub fn manifest(&self) -> &Manifest {
+        &self.manifest
+    }
+
+    /// Hex, of `plugin.wasm`.
+    pub fn sha256(&self) -> &str {
+        &self.sha256
+    }
+
+    pub fn config(&self) -> &PluginConfig {
+        &self.config
+    }
+
+    pub fn priority(&self) -> i32 {
+        self.config.priority
+    }
+
+    pub fn capabilities(&self) -> &Capabilities {
+        &self.capabilities
+    }
+
+    pub fn identity(&self) -> &Identity {
+        &self.identity
+    }
+
+    pub fn sandbox_grants(&self) -> SandboxGrants {
+        self.sandbox.grants()
+    }
+
+    /// A copy, fixed once the service instance's `init` returns.
+    pub fn registrations(&self) -> Registrations {
+        self.registrations_mut().clone()
+    }
+
+    /// A world or thread instance for the game's glue; nothing runs until its first call.
+    pub fn instance(self: &Arc<Self>, kind: InstanceKind, clock: Clock) -> PluginInstance {
+        PluginInstance::new(self.clone(), kind, clock)
+    }
+
+    pub fn is_disabled(&self) -> bool {
+        self.disabled.load(Ordering::Relaxed)
+    }
+
+    /// Lifts the fault breaker; the next call creates a fresh instance.
+    pub fn enable(&self) {
+        self.faults().clear();
+        self.disabled.store(false, Ordering::Relaxed);
+    }
+
+    pub(crate) fn pre(&self) -> &PluginPre<InstanceState> {
+        &self.pre
+    }
+
+    pub(crate) fn registrations_mut(&self) -> MutexGuard<'_, Registrations> {
+        self.registrations
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+    }
+
+    pub(crate) fn local(&self) -> MutexGuard<'_, LocalStore> {
+        self.local.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    pub(crate) fn set_service(&self, jobs: SyncSender<ServiceJob>) {
+        let _ = self.service.set(jobs);
+    }
+
+    pub(crate) fn post_to_service(&self, message: Message) -> Result<(), HostError> {
+        let Some(jobs) = self.service.get() else {
+            return Err(unsupported(
+                "host.post-local before the service instance starts",
+            ));
+        };
+
+        match post(jobs, message) {
+            Ok(()) => Ok(()),
+            Err(PostError::Full) => Err(HostError::LimitReached("service queue".into())),
+            Err(PostError::Stopped) => Err(HostError::NotLoaded),
+        }
+    }
+
+    /// Logs and counts the fault; past the breaker's limit the plugin stops on this process.
+    pub(crate) fn record_fault(&self, fault: &Fault) {
+        let _entered = self.log.span().enter();
+        warn!("plugin faulted ({}): {}", fault.kind.label(), fault.detail);
+        self.series.fault(fault.kind);
+
+        if self.faults().record(Instant::now()) && !self.disabled.swap(true, Ordering::Relaxed) {
+            error!("plugin disabled on this process: too many faults in a minute");
+        }
+    }
+
+    fn faults(&self) -> MutexGuard<'_, FaultWindow> {
+        self.faults.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+}
