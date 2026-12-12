@@ -1,4 +1,4 @@
-//! Host calls that answer with a ticket, as futures of their reply.
+//! Host calls that answer with a ticket, as futures of their reply; service and world instances.
 
 use crate::game::{self, AdminOp, OpError, OpOutcome};
 use crate::messages::{self, Target};
@@ -22,7 +22,7 @@ pub async fn run_op(uid: u32, op: &AdminOp) -> Result<Vec<String>, OpError> {
     }
 }
 
-/// Waits for `to_plugin`'s `on-request` answer; a `timeout_ms` of 0 waits the host's default.
+/// Waits for `to_plugin`'s `on-request` answer; `timeout_ms` 0 waits 5 s, and 30 s at most.
 pub async fn request(
     to_plugin: &str,
     target: Target,
@@ -50,9 +50,11 @@ pub async fn kv_get(key: &str) -> Result<Option<KvEntry>, HostError> {
 
 /// Fails when racing writers kept beating the put to the row.
 pub async fn kv_put(key: &str, value: &[u8]) -> Result<(), HostError> {
-    written("kv-put", storage::kv_put(key, value)?)
-        .await
-        .map(drop)
+    if written("kv-put", storage::kv_put(key, value)?).await? {
+        Ok(())
+    } else {
+        Err(HostError::Failed("kv-put lost to racing writers".into()))
+    }
 }
 
 pub async fn kv_delete(key: &str) -> Result<(), HostError> {
