@@ -169,7 +169,12 @@ impl BucketKind {
 }
 
 impl KvBackend {
-    async fn open(broker: &Broker, bucket: &str, kind: BucketKind) -> Result<Self, KvConfigError> {
+    async fn open(
+        broker: &Broker,
+        bucket: &str,
+        kind: BucketKind,
+        max_bytes: Option<u64>,
+    ) -> Result<Self, KvConfigError> {
         if !is_bucket_name(bucket) {
             return Err(KvConfigError::InvalidBucket(bucket.to_owned()));
         }
@@ -177,7 +182,7 @@ impl KvBackend {
         match broker.backend() {
             #[cfg(feature = "nats")]
             Backend::Nats(nats) => Ok(Self::Nats(Box::new(
-                NatsKv::open(nats, bucket, kind).await?,
+                NatsKv::open(nats, bucket, kind, max_bytes).await?,
             ))),
             Backend::Hub(_) => Err(KvConfigError::HubBackend),
             Backend::InProcess(client) => Ok(Self::Memory(client.bus().bucket(bucket, kind)?)),
@@ -267,7 +272,22 @@ impl Kv {
         bucket: &str,
         ttl: Option<Duration>,
     ) -> Result<Self, KvConfigError> {
-        let backend = KvBackend::open(broker, bucket, BucketKind::Plain(ttl)).await?;
+        let backend = KvBackend::open(broker, bucket, BucketKind::Plain(ttl), None).await?;
+
+        Ok(Self { backend })
+    }
+
+    /// `open`, with JetStream refusing writes once the bucket holds `max_bytes`.
+    ///
+    /// The cap applies only when the bucket is created; the in-process store has none.
+    pub async fn open_capped(
+        broker: &Broker,
+        bucket: &str,
+        ttl: Option<Duration>,
+        max_bytes: u64,
+    ) -> Result<Self, KvConfigError> {
+        let kind = BucketKind::Plain(ttl);
+        let backend = KvBackend::open(broker, bucket, kind, Some(max_bytes)).await?;
 
         Ok(Self { backend })
     }
@@ -338,7 +358,7 @@ impl Kv {
 impl StateKv {
     /// Opens `bucket`, creating it on first use; it never expires keys.
     pub async fn open(broker: &Broker, bucket: &str) -> Result<Self, KvConfigError> {
-        let backend = KvBackend::open(broker, bucket, BucketKind::State).await?;
+        let backend = KvBackend::open(broker, bucket, BucketKind::State, None).await?;
 
         Ok(Self { backend })
     }

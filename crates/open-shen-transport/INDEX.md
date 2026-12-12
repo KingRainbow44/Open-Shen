@@ -159,10 +159,10 @@ the `Broker` handle and its NATS, hub and in-process backends, the key-value sto
   fence moved or belongs to an older bucket incarnation, releases on stop.
 - `src/kv/memory.rs`: `MemoryKv`, the in-process bucket with revisions, delete markers and
   expiry (every 1024th write drops all expired keys).
-- `src/kv/mod.rs`: `Kv`, a plain bucket (`open`, `open_leases`, `get`, `create`, `update`,
-  `delete`, `scan`), and `StateKv`, a partition state bucket whose `put`, `update` and `delete`
-  take a `Tenure` and refuse `fence.` keys; `Revision`, `KvEntry`, `KvConfigError`, `KvError` and
-  the key rule both backends share; `Kv::set_delay` under the `fixtures` feature.
+- `src/kv/mod.rs`: `Kv`, a plain bucket (`open`, `open_capped`, `open_leases`, `get`, `create`,
+  `update`, `delete`, `scan`), and `StateKv`, a partition state bucket whose `put`, `update` and
+  `delete` take a `Tenure` and refuse `fence.` keys; `Revision`, `KvEntry`, `KvConfigError`,
+  `KvError` and the key rule both backends share; `Kv::set_delay` under the `fixtures` feature.
 - `src/kv/nats.rs`: `NatsKv`, a JetStream KV bucket in the broker's `jetstream_domain`, every
   call bounded by a timeout under the bucket's ttl; fenced writes go out as a two-message atomic
   batch, the fence check then the write.
