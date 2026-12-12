@@ -17,6 +17,8 @@ the game's glue asks a `LoadedPlugin` for world and thread instances.
   grants; `CapabilityError` names a missing required node.
 - `engine.rs`: The process's `Engine` (component model, epoch interruption), its 1 ms epoch
   ticker thread, the shared `Linker` and `deadline_ticks`.
+- `fixtures.rs`: Test-only (feature `fixtures`): `Fixtures`, a plugins dir of SDK fixture
+  components with their grants and config, the host over it, and `command` to read a plugin's reply.
 - `game.rs`: `GameImports`, the game's answers to the `game` reads, `run-op`,
   `send-system-message`, world timers, `storage.player-*`, `script.call` and the packets a plugin
   sends or injects, installed once by `install_game_imports`; their capabilities (`game.read`,
@@ -58,6 +60,9 @@ the game's glue asks a `LoadedPlugin` for world and thread instances.
 - `registrations.rs`: `Registrations` from the service `init` (events, checks, commands and
   `PacketHook`s), and the capability node of every event and check kind (`event_node`,
   `check_node`).
+- `role.rs`: `PluginHost::start` for the roles without worlds (sdk, dispatch, node, multi),
+  `raise` and `listens`, `answers`, and `ask_blocking`/`ask`, each answering service instance in
+  priority order with 1 s each, the first deny stopping and a replacement passed on.
 - `sandbox.rs`: `Sandbox`: the WASI context, locked down except for the operator's mounts and
   network allowlist (service instances only) and env vars; stdout and stderr go to the plugin's
   log.

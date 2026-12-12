@@ -5,6 +5,8 @@ mod breaker;
 mod cache;
 mod capability;
 mod engine;
+#[cfg(any(test, feature = "fixtures"))]
+pub mod fixtures;
 mod game;
 mod host;
 mod instance;
@@ -18,6 +20,7 @@ mod packets;
 mod peers;
 mod plugin;
 mod registrations;
+mod role;
 mod sandbox;
 mod series;
 mod service;

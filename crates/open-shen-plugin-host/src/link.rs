@@ -21,7 +21,7 @@ use crate::instance::CallError;
 use crate::kv::{self, STORAGE_KV, kv_answer, kv_changes, kv_route};
 use crate::messages::{Link, MAX_PAYLOAD_BYTES, Messaging, OUTBOX, Outgoing, WorldPost, answer_of};
 use crate::plugin::LoadedPlugin;
-use crate::series::DEFERRED_DROPPED;
+use crate::role;
 use crate::state::{region, wit_service};
 use crate::wit::events::{Event, EventKind, ServerChange};
 use crate::wit::messages::{Message, Sender as WitSender};
@@ -227,21 +227,7 @@ async fn list_servers(broker: &Broker, messaging: &Messaging) {
 
 fn raise_server_changed(plugins: &Plugins, change: &ServerChange) {
     let kind = EventKind::NodeServerChanged;
-    for plugin in plugins.iter() {
-        if plugin.registrations_mut().event_mode(kind).is_none() {
-            continue;
-        }
-
-        let event = Event::NodeServerChanged(*change);
-        let queued = plugin.run_on_service(move |instance| {
-            // A fault is logged and counted by the instance.
-            let _ = instance.on_event(&event);
-        });
-        if queued.is_err() {
-            let id = plugin.id().to_string();
-            metrics::counter!(DEFERRED_DROPPED, "plugin" => id).increment(1);
-        }
-    }
+    role::raise(plugins, kind, || Event::NodeServerChanged(*change));
 }
 
 fn plugins_use_kv(plugins: &[Arc<LoadedPlugin>]) -> bool {
