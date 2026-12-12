@@ -1112,6 +1112,27 @@ impl Sdk {
         within(self.batches.next()).await.unwrap()
     }
 
+    /// The next `account.get_many` asked within `wait`, unanswered.
+    pub(crate) async fn batch_within(
+        &mut self,
+        wait: Duration,
+    ) -> Option<Request<GetAccountsReq, GetAccountsRsp>> {
+        timeout(wait, self.batches.next()).await.ok().flatten()
+    }
+
+    /// Answers the next `account.get_many` with `FAIL`, returning the requested ids.
+    pub(crate) async fn fail_batch(&mut self) -> Vec<u32> {
+        let request = self.next_batch().await;
+        let asked = request.message.account_ids.clone();
+        let reply = GetAccountsRsp {
+            retcode: Retcode::FAIL.0,
+            ..GetAccountsRsp::default()
+        };
+        request.reply(&reply).await.unwrap();
+
+        asked
+    }
+
     /// Answers the next `account.get_many` with `accounts`, returning the requested ids.
     pub(crate) async fn answer_batch(&mut self, accounts: Vec<AccountInfo>) -> Vec<u32> {
         let request = self.next_batch().await;

@@ -12,6 +12,10 @@ use open_shen_transport::proto::{
     AccountChange, AccountChangedNotify, AccountInfo, GetAccountReq, GetAccountRsp, GetAccountsReq,
 };
 use open_shen_types::{AccountId, CloseReason, PermissionSet, Retcode, Uid, UnixMillis};
+use rand::RngExt;
+use rand::rngs::StdRng;
+use tokio::sync::watch;
+use tokio::time::Instant;
 use tracing::{Instrument, debug, warn};
 
 use super::Grants;
@@ -22,48 +26,124 @@ pub(super) const ACCOUNT_TIMEOUT: Duration = Duration::from_secs(5);
 
 /// The longest wait before a recheck, which spreads a region's games over sdk.
 const RECHECK_JITTER_MS: u64 = 5_000;
+/// Waits before asking again for a batch sdk didn't answer, doubling up to the cap.
+const RETRY_FIRST_MS: u64 = 500;
+const RETRY_CAP_MS: u64 = 30_000;
+/// An sdk instance unheard for this long is forgotten; sdk repeats its sequence every 5 s.
+const FORGET_SDK_AFTER: Duration = Duration::from_secs(600);
 
 /// What sdk's `account.get` answers, with no account, for an account it refuses.
 const SDK_REFUSALS: [Retcode; 2] = [Retcode::ACCOUNT_NOT_EXIST, Retcode::ACCOUNT_FREEZE];
 
-/// Rechecks every account here after a random wait, so a region's games spread their reads.
-pub(super) async fn recheck_after_jitter(env: RuntimeEnv) {
-    let wait = Duration::from_millis(rand::random_range(0..RECHECK_JITTER_MS));
-    tokio::time::sleep(wait).await;
-
-    let accounts = env.login.accounts();
-    debug!("rechecking {} accounts with sdk", accounts.len());
-    recheck(&env, accounts).await;
-}
-
-/// Reads `accounts` from sdk in batches and applies each newer row as if its notify had arrived.
-///
-/// An account sdk leaves out no longer exists and is kicked.
-pub(super) async fn recheck(env: &RuntimeEnv, accounts: Vec<(AccountId, u64)>) {
-    let route = env.broker.route(&sdk::ACCOUNT_GET_MANY);
-    for batch in accounts.chunks(sdk::ACCOUNT_GET_MANY_MAX) {
-        let request = GetAccountsReq {
-            account_ids: batch.iter().map(|(account, _)| account.0).collect(),
-            ..GetAccountsReq::default()
-        };
-
-        let context = Context::new_trace();
-        let reply = env
-            .broker
-            .request_with_timeout(&route, &request, &context, ACCOUNT_TIMEOUT);
-
-        match reply.await {
-            Ok(rsp) if rsp.retcode == Retcode::SUCC.0 => apply_recheck(env, batch, rsp.accounts),
-            Ok(rsp) => warn!(
-                "sdk answered {} to a recheck, {} accounts left unchecked",
-                rsp.retcode,
-                batch.len()
-            ),
-            Err(error) => warn!("{} accounts not rechecked with sdk: {error}", batch.len()),
+/// Runs one recheck per bump of `triggers`; a bump during a run queues one more.
+pub(super) async fn run_rechecks(
+    env: RuntimeEnv,
+    mut triggers: watch::Receiver<u64>,
+    mut rng: StdRng,
+) {
+    let mut superseded = false;
+    loop {
+        if !superseded && triggers.changed().await.is_err() {
+            return;
         }
+
+        let wait = rng.random_range(0..RECHECK_JITTER_MS);
+        tokio::time::sleep(Duration::from_millis(wait)).await;
+        // The accounts read below cover every trigger up to here.
+        triggers.borrow_and_update();
+
+        let accounts = env.login.accounts();
+        debug!("rechecking {} accounts with sdk", accounts.len());
+        superseded = recheck(&env, accounts, &mut triggers, &mut rng).await;
     }
 }
 
+/// Applies sdk's newer rows in batches, retrying a failed one; true if a newer trigger cut it.
+pub(super) async fn recheck(
+    env: &RuntimeEnv,
+    accounts: Vec<(AccountId, u64)>,
+    triggers: &mut watch::Receiver<u64>,
+    rng: &mut StdRng,
+) -> bool {
+    for batch in accounts.chunks(sdk::ACCOUNT_GET_MANY_MAX) {
+        let mut ceiling = RETRY_FIRST_MS;
+        while !recheck_batch(env, batch).await {
+            let wait = Duration::from_millis(rng.random_range(ceiling / 2..=ceiling));
+            tokio::select! {
+                () = tokio::time::sleep(wait) => {}
+                changed = triggers.changed() => return changed.is_ok(),
+            }
+            ceiling = (ceiling * 2).min(RETRY_CAP_MS);
+        }
+    }
+
+    false
+}
+
+/// False when sdk didn't answer the batch.
+async fn recheck_batch(env: &RuntimeEnv, batch: &[(AccountId, u64)]) -> bool {
+    let request = GetAccountsReq {
+        account_ids: batch.iter().map(|(account, _)| account.0).collect(),
+        ..GetAccountsReq::default()
+    };
+
+    let route = env.broker.route(&sdk::ACCOUNT_GET_MANY);
+    let context = Context::new_trace();
+    let reply = env
+        .broker
+        .request_with_timeout(&route, &request, &context, ACCOUNT_TIMEOUT);
+
+    match reply.await {
+        Ok(rsp) if rsp.retcode == Retcode::SUCC.0 => {
+            apply_recheck(env, batch, rsp.accounts);
+            return true;
+        }
+        Ok(rsp) => warn!(
+            "sdk answered {} to a recheck of {} accounts, retrying",
+            rsp.retcode,
+            batch.len()
+        ),
+        Err(error) => warn!(
+            "{} accounts not rechecked with sdk, retrying: {error}",
+            batch.len()
+        ),
+    }
+
+    false
+}
+
+/// The last change sequence heard from each sdk instance, to spot a notify that never arrived.
+#[derive(Default)]
+pub(super) struct SdkSequences(HashMap<u64, (u64, Instant)>);
+
+impl SdkSequences {
+    /// True when `notify` shows its sdk sent a change this game never received.
+    pub(super) fn missed(&mut self, notify: &AccountChangedNotify, now: Instant) -> bool {
+        // An sdk older than the sequence sends no instance.
+        if notify.sdk_instance == 0 {
+            return false;
+        }
+
+        if !self.0.contains_key(&notify.sdk_instance) {
+            self.0
+                .retain(|_, (_, heard)| now.duration_since(*heard) < FORGET_SDK_AFTER);
+        }
+
+        // A change is numbered itself; a bare repeat carries the last number sent.
+        let sent_before = match notify.account {
+            Some(_) => notify.sequence.saturating_sub(1),
+            None => notify.sequence,
+        };
+        let (last, heard) = self.0.entry(notify.sdk_instance).or_insert((0, now));
+        let missed = sent_before > *last;
+        *last = (*last).max(notify.sequence);
+        *heard = now;
+
+        missed
+    }
+}
+
+/// An account sdk leaves out no longer exists and is kicked.
 fn apply_recheck(env: &RuntimeEnv, batch: &[(AccountId, u64)], answered: Vec<AccountInfo>) {
     let mut answered: HashMap<u32, AccountInfo> = answered
         .into_iter()
@@ -234,13 +314,17 @@ fn closed_account(change: &AccountChangedNotify, now: UnixMillis) -> Option<Acco
 mod tests {
     use std::collections::BTreeMap;
 
-    use open_shen_transport::proto::{CommitOutcome, LoadPlayerRsp, LoginCommitRsp};
+    use open_shen_transport::proto::{
+        CommitOutcome, GetAccountsRsp, LoadPlayerRsp, LoginCommitRsp,
+    };
+    use rand::SeedableRng;
     use tokio_util::sync::CancellationToken;
 
     use super::*;
     use crate::config::LoginSaveConfig;
+    use crate::login::node::start_presence_with;
     use crate::login::start_presence;
-    use crate::runtime::testing::{Harness, Sdk, Sent, login_registry, until};
+    use crate::runtime::testing::{Harness, Sdk, Sent, login_registry, until, within};
 
     const NOW: UnixMillis = UnixMillis(1_000_000);
 
@@ -543,7 +627,8 @@ mod tests {
         };
 
         let env = harness.env.clone();
-        let rechecking = tokio::spawn(async move { recheck(&env, env.login.accounts()).await });
+        let rechecking =
+            tokio::spawn(async move { recheck_once(&env, env.login.accounts()).await });
         sdk.answer_batch(vec![same_stamp]).await;
         rechecking.await.unwrap();
 
@@ -560,12 +645,220 @@ mod tests {
         log_in_read_at(&mut harness, &mut sdk, 500, 20).await;
 
         let env = harness.env.clone();
-        let rechecking = tokio::spawn(async move { recheck(&env, env.login.accounts()).await });
+        let rechecking =
+            tokio::spawn(async move { recheck_once(&env, env.login.accounts()).await });
         sdk.answer_batch(Vec::new()).await;
         rechecking.await.unwrap();
 
         assert_eq!(harness.gate.closed(7).await, CloseReason::ServerKick);
         harness.shutdown().await;
+    }
+
+    fn seeded() -> StdRng {
+        StdRng::seed_from_u64(7)
+    }
+
+    /// One recheck with no newer trigger to cut its retries short.
+    async fn recheck_once(env: &RuntimeEnv, accounts: Vec<(AccountId, u64)>) -> bool {
+        let (_bumps, mut triggers) = watch::channel(0);
+        recheck(env, accounts, &mut triggers, &mut seeded()).await
+    }
+
+    fn banned(account_id: u32, updated_at_ms: u64) -> AccountInfo {
+        AccountInfo {
+            banned_until_ms: u64::MAX,
+            updated_at_ms,
+            ..good_standing(account_id)
+        }
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_recheck_gives_a_newer_permission_set_to_the_online_player() {
+        let mut harness = harness().await;
+        let mut sdk = harness.sdk().await;
+        log_in_read_at(&mut harness, &mut sdk, 500, 5).await;
+        let granted = AccountInfo {
+            permissions: "command.give".to_owned(),
+            updated_at_ms: 10,
+            ..good_standing(500)
+        };
+
+        let env = harness.env.clone();
+        let rechecking =
+            tokio::spawn(async move { recheck_once(&env, env.login.accounts()).await });
+        sdk.answer_batch(vec![granted]).await;
+        rechecking.await.unwrap();
+
+        let give = PermissionSet::parse("command.give").unwrap();
+        assert_eq!(held(&harness, 10001), give);
+        harness.shutdown().await;
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_failed_recheck_batch_is_asked_again_until_sdk_answers() {
+        let mut harness = harness().await;
+        let mut sdk = harness.sdk().await;
+        log_in_read_at(&mut harness, &mut sdk, 500, 5).await;
+
+        let env = harness.env.clone();
+        let rechecking =
+            tokio::spawn(async move { recheck_once(&env, env.login.accounts()).await });
+        assert_eq!(sdk.fail_batch().await, [500]);
+        assert_eq!(sdk.fail_batch().await, [500]);
+        assert_eq!(sdk.answer_batch(vec![banned(500, 10)]).await, [500]);
+
+        assert!(!rechecking.await.unwrap());
+        assert_eq!(harness.gate.closed(7).await, CloseReason::ServerKick);
+        harness.shutdown().await;
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_newer_trigger_ends_the_retries_of_a_failed_batch() {
+        let mut harness = harness().await;
+        let mut sdk = harness.sdk().await;
+        log_in_read_at(&mut harness, &mut sdk, 500, 5).await;
+        let (bumps, mut triggers) = watch::channel(0);
+
+        let env = harness.env.clone();
+        let accounts = env.login.accounts();
+        let rechecking =
+            tokio::spawn(
+                async move { recheck(&env, accounts, &mut triggers, &mut seeded()).await },
+            );
+        sdk.fail_batch().await;
+        bumps.send_modify(|bumps| *bumps += 1);
+
+        assert!(within(rechecking).await.unwrap());
+        harness.shutdown().await;
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_trigger_during_a_recheck_runs_one_more_after_it_rather_than_a_restart() {
+        let mut harness = harness().await;
+        let mut sdk = harness.sdk().await;
+        log_in_read_at(&mut harness, &mut sdk, 500, 5).await;
+        let (bumps, triggers) = watch::channel(0);
+        let running = tokio::spawn(run_rechecks(harness.env.clone(), triggers, seeded()));
+        let bump = || bumps.send_modify(|bumps| *bumps += 1);
+
+        bump();
+        let first = sdk.next_batch().await;
+        bump();
+        bump();
+        let granted = AccountInfo {
+            permissions: "command.give".to_owned(),
+            updated_at_ms: 10,
+            ..good_standing(500)
+        };
+        let granted_again = granted.clone();
+        let reply = GetAccountsRsp {
+            retcode: Retcode::SUCC.0,
+            accounts: vec![granted],
+            ..GetAccountsRsp::default()
+        };
+        first.reply(&reply).await.unwrap();
+
+        assert_eq!(sdk.answer_batch(vec![granted_again]).await, [500]);
+        let give = PermissionSet::parse("command.give").unwrap();
+        assert_eq!(held(&harness, 10001), give);
+        assert!(sdk.batch_within(Duration::from_secs(60)).await.is_none());
+        running.abort();
+        harness.shutdown().await;
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_lost_account_change_sets_off_a_recheck() {
+        let mut harness = harness().await;
+        let mut sdk = harness.sdk().await;
+        let endpoint = "mem".to_owned();
+        let heartbeat = Duration::from_secs(1);
+        let presence = start_presence(&harness.env, endpoint, heartbeat, CancellationToken::new());
+        let presence = presence.await.unwrap();
+        log_in_read_at(&mut harness, &mut sdk, 500, 5).await;
+        let change_of = |account_id, sequence| AccountChangedNotify {
+            sdk_instance: 9,
+            sequence,
+            ..stamped(account_id, AccountChange::PERMISSIONS, 1)
+        };
+
+        sdk.publish(change_of(600, 1)).await;
+        assert!(sdk.batch_within(Duration::from_secs(60)).await.is_none());
+        sdk.publish(change_of(600, 3)).await;
+
+        assert_eq!(sdk.answer_batch(vec![banned(500, 10)]).await, [500]);
+        assert_eq!(harness.gate.closed(7).await, CloseReason::ServerKick);
+        presence.stop().await;
+        harness.shutdown().await;
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_broker_reconnect_sets_off_a_recheck() {
+        let mut harness = harness().await;
+        let mut sdk = harness.sdk().await;
+        let (reconnected, reconnects) = watch::channel(0);
+        let endpoint = "mem".to_owned();
+        let heartbeat = Duration::from_secs(1);
+        let stop = CancellationToken::new();
+        let presence = start_presence_with(&harness.env, endpoint, heartbeat, stop, reconnects);
+        let presence = presence.await.unwrap();
+        log_in_read_at(&mut harness, &mut sdk, 500, 5).await;
+
+        reconnected.send_replace(1);
+
+        assert_eq!(sdk.answer_batch(vec![banned(500, 10)]).await, [500]);
+        assert_eq!(harness.gate.closed(7).await, CloseReason::ServerKick);
+        presence.stop().await;
+        harness.shutdown().await;
+    }
+
+    fn numbered(instance: u64, sequence: u64, change: bool) -> AccountChangedNotify {
+        AccountChangedNotify {
+            account: change.then(|| good_standing(500)),
+            sdk_instance: instance,
+            sequence,
+            ..AccountChangedNotify::default()
+        }
+    }
+
+    #[test]
+    fn a_gap_in_one_sdk_s_changes_is_missed_and_a_repeat_or_reorder_is_not() {
+        let now = Instant::now();
+        let mut sequences = SdkSequences::default();
+        let mut missed = |instance, sequence, change| {
+            sequences.missed(&numbered(instance, sequence, change), now)
+        };
+
+        assert!(!missed(1, 1, true));
+        assert!(!missed(1, 2, true));
+        assert!(!missed(1, 2, false));
+        assert!(missed(1, 4, true));
+        assert!(!missed(1, 3, true));
+        assert!(missed(1, 5, false));
+        assert!(!missed(1, 5, false));
+        assert!(!missed(2, 1, true));
+        assert!(!missed(0, 90, true));
+    }
+
+    #[test]
+    fn the_first_word_from_an_sdk_is_missed_only_when_it_already_sent_changes() {
+        let now = Instant::now();
+        let mut sequences = SdkSequences::default();
+
+        assert!(!sequences.missed(&numbered(1, 0, false), now));
+        assert!(sequences.missed(&numbered(2, 7, false), now));
+        assert!(sequences.missed(&numbered(3, 2, true), now));
+    }
+
+    #[test]
+    fn an_sdk_unheard_for_ten_minutes_is_forgotten() {
+        let start = Instant::now();
+        let mut sequences = SdkSequences::default();
+        sequences.missed(&numbered(1, 3, false), start);
+
+        let later = start + FORGET_SDK_AFTER;
+        sequences.missed(&numbered(2, 0, false), later);
+
+        assert!(sequences.missed(&numbered(1, 3, false), later));
     }
 
     #[tokio::test(start_paused = true)]
@@ -575,7 +868,7 @@ mod tests {
         let accounts = (1..=150).map(|id| (AccountId(id), 0)).collect();
 
         let env = harness.env.clone();
-        let rechecking = tokio::spawn(async move { recheck(&env, accounts).await });
+        let rechecking = tokio::spawn(async move { recheck_once(&env, accounts).await });
         let mut sizes = Vec::new();
         for _ in 0..2 {
             let ids = sdk.answer_batch(Vec::new()).await;
