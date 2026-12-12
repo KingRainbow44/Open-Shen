@@ -5,7 +5,7 @@ use std::collections::HashMap;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicI64, AtomicU32, Ordering};
 
-use mlua::{HookTriggers, IntoLua, Lua, Table, Value, Variadic, VmState};
+use mlua::{Function, HookTriggers, IntoLua, Lua, Table, Value, Variadic, VmState};
 use open_shen_types::{BlockId, GroupId, MainQuestId, SceneId};
 use serde::Deserialize;
 use tracing::warn;
@@ -383,6 +383,39 @@ impl Vm {
     ) -> Result<i64, LuaError> {
         let value = self.call(key, function, host, context, Args::Values(args))?;
         Ok(integer_return(key, function, value))
+    }
+
+    /// Global `lib.<name>` under a fresh budget, called by `run` with the context table.
+    pub fn call_lib<C: 'static, R>(
+        &mut self,
+        lib: &str,
+        name: &str,
+        host: &mut C,
+        context: &ContextFields,
+        run: impl FnOnce(&Lua, Function, Table) -> mlua::Result<R>,
+    ) -> Result<R, LuaError> {
+        let path = format!("{lib}.{name}");
+        let globals = self.lua.globals().raw_get::<Table>(lib);
+        let function = globals.and_then(|lib| lib.raw_get::<Value>(name));
+        let Ok(Value::Function(function)) = function else {
+            return Err(LuaError::NotFound { path });
+        };
+
+        self.reset_budget();
+        let lua = &self.lua;
+        let result = lua.scope(|scope| {
+            let host = scope.create_any_userdata_ref_mut(host)?;
+            let context = context_table(lua, context, host)?;
+            run(lua, function, context)
+        });
+
+        result.map_err(|error| match classify(&error) {
+            Failure::Budget => LuaError::Runtime { path, message: BudgetExhausted.to_string() },
+            Failure::Memory => LuaError::Memory { limit: self.limits.memory_bytes },
+            Failure::Syntax(message) | Failure::Other(message) => {
+                LuaError::Runtime { path, message }
+            }
+        })
     }
 
     fn call<C: 'static>(
@@ -784,6 +817,26 @@ end";
             fork.lua().globals().raw_get::<Value>("only_here"),
             Ok(Value::Nil)
         ));
+    }
+
+    #[test]
+    fn a_lib_function_gets_the_context_and_its_args() {
+        let mut vm = test_vm(&[]);
+        let lua = vm.lua().clone();
+        let lib = lua.create_table().unwrap();
+        let add = lua.create_function(|_, (context, a, b): (Table, i64, i64)| {
+            Ok(context.raw_get::<i64>("group_id")? + a + b)
+        });
+        lib.raw_set("Add", add.unwrap()).unwrap();
+        vm.install_global("Lib", Value::Table(lib)).unwrap();
+
+        let sum = vm.call_lib("Lib", "Add", &mut (), &context(), |_, add, context| {
+            add.call::<i64>((context, 1, 2))
+        });
+        let gone = vm.call_lib("Lib", "Gone", &mut (), &context(), |_, _, _| Ok(()));
+
+        assert_eq!(sum.unwrap(), 10);
+        assert!(matches!(gone, Err(LuaError::NotFound { path }) if path == "Lib.Gone"));
     }
 
     #[test]

@@ -38,7 +38,8 @@ reader read, and a `Vm` only loads bytecode from memory.
   cache evicted it), `Vm::load_group_at` and `load_group_chunk_at` (a group's chunk from a script
   outside the scene folders, as pattern groups run), `group_script_in_call` and `Vm::group_script` (the same script read from a
   fresh env nobody keeps) and `run_chunk_in_call` for a binding's `&Lua`, `seal_globals`,
-  `condition`, `action` and positional `call_with_args` calls (`CallArg`: integer or boolean).
+  `condition`, `action` and positional `call_with_args` calls (`CallArg`: integer or boolean),
+  `call_lib` (a global library function under a fresh budget, for a caller outside Lua).
 - `vm/sandbox.rs`: `SandboxSpec`, `ConstTable`, `UNKNOWN_CONSTANT`, the trimmed standard library,
   `math.pow`, `os.time`, `os.clock`, `print`, budget-aware `pcall`/`xpcall`, per-environment
   `_G`, and read-only library, constant and installed tables.
