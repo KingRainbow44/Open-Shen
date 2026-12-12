@@ -100,7 +100,7 @@ mod tests {
     use open_shen_proto::game::ServerAnnounceNotify;
 
     use super::*;
-    use crate::testing::{Loaded, clock};
+    use crate::testing::{LOGIN, Loaded, clock};
     use crate::wit::packets::Host as _;
     use crate::wit::types::InstanceKind;
 
@@ -177,24 +177,41 @@ mod tests {
 
     #[test]
     fn a_hook_answer_comes_back_with_what_the_plugin_sent() {
-        let loaded = Loaded::with(
-            "session-hook",
-            "packet_rules",
-            &["packet.write.ping_req"],
-            |operator| {
-                operator.config = "drop ping_req".into();
-            },
-        );
+        let nodes = ["packet.write.ping_req", "packet.write.ping_rsp"];
+        let rules = "drop ping_req\nsend ping_req ping_rsp\ninject ping_req ping_req";
+        let loaded = Loaded::with("session-hook", "packet_rules", &nodes, |operator| {
+            operator.config = rules.into();
+        });
         let session = SessionRef { session: SESSION, uid: None };
+        let mut worker = worker(&loaded);
 
-        let (action, sent) = worker(&loaded).on_session_packet(
-            session,
-            Direction::ToServer,
-            MessageKind::PingReq,
-            &[],
-        );
+        let (action, sent) =
+            worker.on_session_packet(session, Direction::ToServer, MessageKind::PingReq, &[]);
 
         assert!(matches!(action, PacketAction::Drop));
+        assert!(matches!(
+            sent.as_slice(),
+            [
+                Sent::ToClient(Packet::PingRsp(_)),
+                Sent::ToServer(Packet::PingReq(_))
+            ]
+        ));
+        assert!(worker.state_mut().unwrap().session.is_none());
+    }
+
+    #[test]
+    fn a_worker_hook_past_its_deadline_passes_and_sends_nothing() {
+        let loaded = Loaded::with("session-spin", "spin", &[LOGIN], |operator| {
+            operator.deadline_ms = None;
+        });
+        let session = SessionRef { session: SESSION, uid: Some(UID) };
+        let mut worker = worker(&loaded);
+
+        let (action, sent) =
+            worker.on_session_packet(session, Direction::ToServer, MessageKind::PingReq, &[]);
+
+        assert!(matches!(action, PacketAction::Pass));
         assert!(sent.is_empty());
+        assert!(!worker.is_live());
     }
 }

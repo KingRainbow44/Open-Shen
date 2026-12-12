@@ -414,7 +414,7 @@ mod tests {
     use super::*;
     use crate::testing::{LOGIN, Loaded, clock};
     use crate::wit::commands::{CommandOutput, Host as _};
-    use crate::wit::events::{GachaRequest, PlayerLogin};
+    use crate::wit::events::{GachaRequest, PlayerLogin, SessionToken};
     use crate::wit::host::Host as _;
     use crate::wit::storage::Host as _;
     use crate::wit::types::{CommandStatus, HostError, ServiceKind};
@@ -471,6 +471,26 @@ mod tests {
 
         assert_eq!(world.on_timer(1, 2), Ok(()));
         assert!(world.is_live());
+    }
+
+    #[test]
+    fn a_panicking_packet_hook_passes_and_a_panicking_check_allows() {
+        let loaded = Loaded::new("fault-hooks", "panicker", &[LOGIN]);
+        let mut world = loaded.world(1);
+        let target = PacketTarget::Player(10_001);
+        let token = Check::SessionToken(SessionToken {
+            session: 7,
+            uid: 10_001,
+            account_id: "7".into(),
+            address: "10.1.2.3".into(),
+        });
+
+        let action = world.on_packet(Direction::ToServer, &target, MessageKind::PingReq, &[]);
+        assert!(matches!(action, PacketAction::Pass));
+        assert!(!world.is_live());
+
+        assert!(matches!(world.on_check(&token), Verdict::Allow));
+        assert!(!world.is_live());
     }
 
     /// A world call runs on a tokio worker, where blocking on tokio panics.
