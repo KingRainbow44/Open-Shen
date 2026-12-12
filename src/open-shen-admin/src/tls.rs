@@ -135,7 +135,8 @@ fn finish_pair(dir: &Path, cert_path: &Path, key_path: &Path) -> io::Result<()> 
     }
 
     match fs::hard_link(&key_temp, key_path) {
-        Err(error) if error.kind() != io::ErrorKind::AlreadyExists => return Err(error),
+        // The writer may have placed it and dropped its staged copy since we looked.
+        Err(error) if !key_path.exists() => return Err(error),
         _ => {}
     }
 
@@ -320,6 +321,47 @@ mod tests {
 
         assert_eq!(fs::read(scratch.0.join(KEY_FILE)).unwrap(), key);
         assert!(!key_temp.exists() && !cert_temp.exists());
+    }
+
+    #[test]
+    fn admins_racing_on_an_empty_dir_all_load_one_pair() {
+        const ADMINS: usize = 8;
+        const ROUNDS: usize = 40;
+
+        for round in 0..ROUNDS {
+            let scratch = ScratchDir::new(&format!("race-{round}"));
+            let config = scratch.config();
+            let start = std::sync::Barrier::new(ADMINS);
+
+            std::thread::scope(|scope| {
+                let admins: Vec<_> = (0..ADMINS)
+                    .map(|_| {
+                        scope.spawn(|| {
+                            start.wait();
+                            server_tls(&config).map(|_| ())
+                        })
+                    })
+                    .collect();
+                for admin in admins {
+                    admin.join().unwrap().unwrap();
+                }
+            });
+
+            let mut left: Vec<_> = fs::read_dir(&scratch.0)
+                .unwrap()
+                .map(|entry| entry.unwrap().file_name())
+                .collect();
+            left.sort();
+            assert_eq!(left, [CERT_FILE, KEY_FILE], "round {round}");
+            let cert = pem_body(&fs::read_to_string(scratch.0.join(CERT_FILE)).unwrap());
+            let key = fs::read_to_string(scratch.0.join(KEY_FILE)).unwrap();
+            let public = rcgen::KeyPair::from_pem(&key)
+                .unwrap()
+                .public_key_raw()
+                .to_vec();
+            let paired = cert.windows(public.len()).any(|bytes| bytes == public);
+            assert!(paired, "round {round}: the key does not belong to the cert");
+        }
     }
 
     #[test]
