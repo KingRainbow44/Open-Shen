@@ -36,6 +36,11 @@ The split stacks keep their server config, NATS config and Caddyfile inline, as 
 `configs:` with `content:`. This requires Docker Compose 2.23.1 or newer. The all-in-one mounts
 `resources/open-shen.example.toml` instead.
 
+The split stacks ship NATS 2.15. A NATS server you run yourself must be 2.12 or newer: servers
+that share partition state write it with JetStream atomic batches, which older servers lack. On an
+older server, such a server stops at startup with
+`partition state needs NATS 2.12 or newer for atomic batches`.
+
 > [!IMPORTANT]
 > After editing a `configs:` block by hand, run `up -d --force-recreate <service>`. Compose does
 > not detect a change to a config's content, so a plain `up -d` keeps the old one.

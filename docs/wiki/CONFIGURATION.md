@@ -400,6 +400,56 @@ Cloudflare or another proxy. Otherwise every player the website signs in shares 
 server's limit, or the limit of a Cloudflare edge address. In the split deployment, Caddy
 resolves the address instead ([DEPLOYING.md](DEPLOYING.md#cloudflare-and-an-account-website)).
 
+## The shared key-value store (`[broker.nats]`)
+
+Servers that run as several instances keep their shared state, and the leases that decide which
+instance serves what, in a JetStream key-value store on the NATS broker. Three keys of
+`[broker.nats]` configure it:
+
+```toml
+[broker.nats]
+urls = ["nats://nats:4222"]
+jetstream_domain = "hub"
+kv_replicas = 1            # the default
+lease_ttl_ms = 6000        # the default
+```
+
+- `jetstream_domain` names the JetStream domain that holds the buckets. Every key-value call goes
+  to `$JS.<domain>.API`, never to the bare `$JS.API`. The name takes letters, digits, `_` and `-`.
+  - With one NATS server, every server sets `hub`.
+  - With regional leaf nodes, the servers of a region set the region's domain, and sdk and dispatch
+    set `hub`.
+- The key is optional at load. A server that opens a bucket without it stops with
+  `broker.nats.jetstream_domain is not set`. A server that does not use the store starts without it.
+- The NATS server must run JetStream under the same domain, for example
+  `jetstream { domain: hub, store_dir: /data }`. A server whose domain no JetStream serves stops
+  with `no JetStream answers in domain "<domain>"`.
+- The NATS server must be version 2.12 or newer, since partition state is written with JetStream
+  atomic batches. On an older server, a server that opens a partition state bucket stops with
+  `partition state needs NATS 2.12 or newer for atomic batches, the server runs <version>`.
+- `kv_replicas` is the number of copies JetStream keeps of each bucket, from 1 to 5. Leave it at 1
+  on a single NATS server, and set it to 3 on a three-server cluster. It must not exceed the number
+  of servers. A bucket keeps the count it was created with: a server that opens it with another
+  count logs a warning and changes nothing.
+- `lease_ttl_ms` is how long a lease outlives an instance that stopped renewing it, at least 1000.
+  When an instance dies, its partitions are served again after about 2.4 times this value: the
+  lease expires, the survivor sees it on its next renew, and then waits one more ttl before it
+  serves. The default of 6000 gives about 14 seconds. A lower value fails over faster, but an
+  instance then gives up its partitions after a shorter stall, since it stops serving half a ttl
+  after its last renew.
+- Partition state buckets order their owners by the time JetStream created the bucket. Keep the
+  NATS servers' clocks synchronised, and restart the servers after restoring a bucket from a
+  backup. Neither affects which writes JetStream accepts, but a stepped-back clock or a restored
+  bucket can make a server ignore a newer owner's replies until it restarts.
+- A bucket also keeps the expiry it was created with. A server that opens it with another one stops
+  with an error naming both, since a lease bucket without expiry would never free a lease.
+
+As with any key, the environment can set it, for example
+`OPEN_SHEN__BROKER__NATS__JETSTREAM_DOMAIN=eu`.
+
+The all-in-one's in-process broker keeps the store in memory and needs neither key. The hub broker
+has no key-value store.
+
 ## Gate UDP shards (`[gate] udp_shards`)
 
 The gate can spread its clients over several UDP sockets on its one port, each with its own

@@ -1,7 +1,7 @@
 pub(crate) mod in_process;
 pub(crate) mod incoming;
 #[cfg(feature = "nats")]
-mod nats;
+pub(crate) mod nats;
 
 use std::sync::{Arc, OnceLock};
 use std::time::Duration;
@@ -25,7 +25,7 @@ use crate::broker::incoming::{FailStatus, Service, Subscription};
 #[cfg(feature = "nats")]
 use crate::broker::nats::NatsBackend;
 use crate::catalogue::server;
-use crate::config::{BackendConfig, BrokerConfig};
+use crate::config::{BackendConfig, BrokerConfig, DEFAULT_LEASE_TTL_MS};
 use crate::error::{BackendError, BrokerError};
 use crate::hub::HubClient;
 use crate::metrics::{self, FailureReason};
@@ -53,7 +53,7 @@ pub(crate) enum RawSubscription {
     /// The subscriber's own Drop unsubscribes, so NATS needs no guard.
     #[cfg(feature = "nats")]
     Nats(async_nats::Subscriber),
-    Channel(ChannelSubscription),
+    Channel(Box<ChannelSubscription>),
 }
 
 pub(crate) struct ChannelSubscription {
@@ -128,10 +128,10 @@ impl Backend {
         };
         let _guard = UnsubscribeGuard { backend: self.clone(), sid };
 
-        Ok(RawSubscription::Channel(ChannelSubscription {
+        Ok(RawSubscription::Channel(Box::new(ChannelSubscription {
             receiver,
             _guard,
-        }))
+        })))
     }
 
     pub(crate) async fn reply(&self, to: &ReplyTo, payload: Bytes) -> Result<(), BackendError> {
@@ -213,6 +213,19 @@ impl Broker {
 
     pub fn scope(&self) -> &Scope {
         &self.identity.scope
+    }
+
+    pub(crate) fn backend(&self) -> &Backend {
+        &self.backend
+    }
+
+    /// `[broker.nats] lease_ttl_ms`; the in-process store's leases never move, so any value works.
+    pub fn lease_ttl(&self) -> Duration {
+        match &self.backend {
+            #[cfg(feature = "nats")]
+            Backend::Nats(nats) => nats.lease_ttl(),
+            Backend::Hub(_) | Backend::InProcess(_) => Duration::from_millis(DEFAULT_LEASE_TTL_MS),
+        }
     }
 
     /// Counts reconnects after the first connection.

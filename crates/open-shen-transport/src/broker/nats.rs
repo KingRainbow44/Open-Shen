@@ -26,6 +26,9 @@ pub(crate) struct NatsBackend {
     closed: watch::Receiver<bool>,
     reconnects: watch::Receiver<u64>,
     close_limit: Duration,
+    jetstream_domain: Option<String>,
+    kv_replicas: usize,
+    lease_ttl: Duration,
 }
 
 /// What the event callback keeps between events.
@@ -102,7 +105,30 @@ impl NatsBackend {
             closed: closed_rx,
             reconnects: reconnects_rx,
             close_limit: Duration::from_millis(common.request_timeout_ms),
+            jetstream_domain: config.jetstream_domain.clone(),
+            kv_replicas: config.kv_replicas,
+            lease_ttl: Duration::from_millis(config.lease_ttl_ms),
         })
+    }
+
+    pub(crate) fn client(&self) -> &Client {
+        &self.client
+    }
+
+    pub(crate) fn request_timeout(&self) -> Duration {
+        self.close_limit
+    }
+
+    pub(crate) fn jetstream_domain(&self) -> Option<&str> {
+        self.jetstream_domain.as_deref()
+    }
+
+    pub(crate) fn kv_replicas(&self) -> usize {
+        self.kv_replicas
+    }
+
+    pub(crate) fn lease_ttl(&self) -> Duration {
+        self.lease_ttl
     }
 
     pub(crate) async fn publish(

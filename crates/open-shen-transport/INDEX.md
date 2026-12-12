@@ -1,7 +1,7 @@
 # Index of `open-shen-transport/`
 
 The message broker: server identities, the subject grammar, the envelope header, typed routes,
-the `Broker` handle and its NATS, hub and in-process backends.
+the `Broker` handle and its NATS, hub and in-process backends, the key-value store and leases.
 
 ## Notes
 
@@ -31,6 +31,7 @@ the `Broker` handle and its NATS, hub and in-process backends.
   `HomeOwnerFactsReq/Rsp`.
 - `proto/gate.proto`: The gate's protocol operations: `ProtoRemapReq`, `ProtoClearRemapsReq`,
   `ProtoLoadSchemaReq` and their replies, `FieldRemapEntry`.
+- `proto/kv.proto`: `LeaseBin`, a lease key's value (its owner).
 - `proto/multi.proto`: What game and admin send multi: `ServiceAliveReq`, the mailbox calls
   (`GetMailsReq`, `UpdateMailsReq`, `ClaimMailsReq`, `SendMailReq`, global mail) and its pushes
   (`NewMailNotify`, `GlobalMailNotify`), `AddOfflineOpReq`, the calendar set, remove and get
@@ -108,7 +109,7 @@ the `Broker` handle and its NATS, hub and in-process backends.
   region but admin and dbgate, `send_plugin_message` (sent as `ADMIN_SENDER`),
   `ServerPlugins`, one server's answer, and `plugin_op_name` (`plugins.rs`).
 - `src/broker/in_process.rs`: `InProcessBus` and its client, the router behind the all-in-one
-  binary.
+  binary; the in-memory KV buckets its servers share by name.
 - `src/broker/incoming.rs`: `Subscription`, `Service`, `Request` (with the NATS account a request
   crossed in from), `Responder` (`wants_reply` tells a request from a publish), `Incoming`,
   `FailStatus`; undecodable messages skipped or answered `BAD_REQUEST`.
@@ -138,17 +139,37 @@ the `Broker` handle and its NATS, hub and in-process backends.
   type with no kind this build knows reads as `Unknown`), `TargetRule` to `CommandTargetRule`,
   `CommandTreeError`.
 - `src/config.rs`: `BrokerConfig`, `BackendConfig`, `NatsConfig` (a token, a credentials file or
-  `user` with `password`, at most one; token, password and URL credentials redacted from Debug),
-  `HubConfig`, `HubAddress` (`unix:` and `tcp:` forms) and their defaults; the 10 MiB payload cap.
+  `user` with `password`, at most one; token, password and URL credentials redacted from Debug;
+  `jetstream_domain`, `kv_replicas`, `lease_ttl_ms`), `HubConfig`, `HubAddress` (`unix:` and
+  `tcp:` forms) and their defaults; the 10 MiB payload cap.
 - `src/error.rs`: `BrokerError` and `BackendError`, and the mapping between them.
 - `src/hotfix.rs`: `HotfixConfig` and `ResVersionConfigToml` (a `[[dispatch.hotfix]]` entry),
   `hotfix_for`, the entry for the exact client version (no built-in revisions), and
   `check_hotfix`, which refuses an empty or duplicate `version`.
 - `src/hub/`: The socket hub: frames, shared-secret handshake, `serve_hub` and the hub client.
+- `src/kv/lease.rs`: `Lease` and `Kv::acquire`, `renew`, `release`; `StateKv::take_over`, which
+  renews the lease, then bumps its fence key (named after the bucket's incarnation); `Tenure`,
+  what every `StateKv` write checks; `LeaseTerm` (incarnation and fence revision, `LOCAL` for the all-in-one)
+  and `Fence`, which drops an answer from an older term.
+- `src/kv/leases.rs`: `Leases` (`local`, `shared`, `run`) and `LeaseEvent`: claims its share of a
+  `PartitionMap` (after a grown member count held for one ttl, at once after a drop, 16 claims
+  at a time), renews all leases at once every ttl / 3, gives each up on its own timer at ttl / 2
+  after its last renew, serves three ticks after winning, drops and reclaims any partition whose
+  fence moved or belongs to an older bucket incarnation, releases on stop.
+- `src/kv/memory.rs`: `MemoryKv`, the in-process bucket with revisions, delete markers and
+  expiry.
+- `src/kv/mod.rs`: `Kv`, a plain bucket (`open`, `open_leases`, `get`, `create`, `update`,
+  `delete`, `scan`), and `StateKv`, a partition state bucket whose `put`, `update` and `delete`
+  take a `Tenure` and refuse `fence.` keys; `Revision`, `KvEntry`, `KvConfigError`, `KvError` and
+  the key rule both backends share.
+- `src/kv/nats.rs`: `NatsKv`, a JetStream KV bucket in the broker's `jetstream_domain`, every
+  call bounded by a timeout under the bucket's ttl; fenced writes go out as a two-message atomic
+  batch, the fence check then the write.
 - `src/lib.rs`: Re-exports and the lock test.
 - `src/metrics.rs`: Broker and hub metric names and the helpers that record them.
-- `src/multi.rs`: `Partition`, `PartitionMap` (`of_uid`, `of_key`, `REGION`) and the
-  `partitions` endpoint a multi registers, written by `endpoint` and read by `from_servers`.
+- `src/multi.rs`: `Partition`, `PartitionMap` (`of_uid`, `of_key`, `all`, `REGION`,
+  `SPLIT_DEFAULT` of 64, `ALL_IN_ONE` of 1) and the `partitions` endpoint a multi registers,
+  written by `endpoint` and read by `from_servers`.
 - `src/plugin.rs`: `PluginTarget` (instance, any, every), the `plugin.msg` and `plugin.cast`
   subjects it resolves to under the sender's region or `global`, their delivery and routes;
   `admin_route`, each server's `plugin.admin` subject.
@@ -183,5 +204,9 @@ the `Broker` handle and its NATS, hub and in-process backends.
   S10 against NATS when `OPEN_SHEN_TEST_NATS_URL` is set.
 - `tests/fixtures/`: Test-only RSA-2048 keys from `openssl genpkey`, `keys/` and `other-keys/`, each
   a `server.pem` and a `client/2.pem` (`openssl rsa -traditional`).
+- `tests/kv.rs`: KV and lease rules against the in-process backend, and JetStream with
+  `--ignored` and `OPEN_SHEN_TEST_JETSTREAM_URL`.
+- `tests/kv_partition.rs`: A lease owner and KV calls against a JetStream server paused through
+  `OPEN_SHEN_TEST_JETSTREAM_CONTAINER`, run with `--ignored`.
 - `tests/tunnel_end_to_end.rs`: Session messages over memory, TCP with TLS (by IP and by an
   advertised host name) and Unix tunnels; a gate pinned to another certificate.

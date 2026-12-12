@@ -1,0 +1,198 @@
+use std::collections::BTreeMap;
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::time::Duration;
+
+use bytes::Bytes;
+use tokio::time::Instant;
+
+use crate::kv::{BucketKind, Expect, KvEntry, KvError, Revision};
+
+/// The all-in-one's bucket, held by its `InProcessBus`.
+#[derive(Clone)]
+pub struct MemoryKv {
+    bucket: Arc<Mutex<Bucket>>,
+    kind: BucketKind,
+}
+
+#[derive(Default)]
+struct Bucket {
+    entries: BTreeMap<String, Stored>,
+    last: u64,
+    #[cfg(test)]
+    delay: Duration,
+}
+
+/// A `None` value is a delete marker, kept until it expires as JetStream keeps it.
+struct Stored {
+    value: Option<Bytes>,
+    revision: Revision,
+    expires: Option<Instant>,
+}
+
+impl MemoryKv {
+    pub(crate) fn new(kind: BucketKind) -> Self {
+        Self { bucket: Arc::default(), kind }
+    }
+
+    pub(crate) fn kind(&self) -> BucketKind {
+        self.kind
+    }
+
+    fn bucket(&self) -> MutexGuard<'_, Bucket> {
+        self.bucket.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    pub(crate) fn ttl(&self) -> Option<Duration> {
+        self.kind.ttl()
+    }
+
+    /// Holds every later call for `delay`, standing in for a slow or cut-off JetStream.
+    #[cfg(test)]
+    pub(crate) fn set_delay(&self, delay: Duration) {
+        self.bucket().delay = delay;
+    }
+
+    async fn settle(&self) {
+        #[cfg(test)]
+        {
+            let delay = self.bucket().delay;
+            if !delay.is_zero() {
+                tokio::time::sleep(delay).await;
+            }
+        }
+    }
+
+    pub(crate) async fn get(&self, key: &str) -> Result<Option<KvEntry>, KvError> {
+        self.settle().await;
+        let mut bucket = self.bucket();
+
+        Ok(bucket.last_write(key).and_then(|stored| stored.entry(key)))
+    }
+
+    pub(crate) async fn create(&self, key: &str, value: Bytes) -> Result<Revision, KvError> {
+        self.settle().await;
+        let mut bucket = self.bucket();
+        if bucket
+            .last_write(key)
+            .is_some_and(|stored| stored.value.is_some())
+        {
+            return Err(KvError::Exists);
+        }
+
+        Ok(bucket.write(key, Some(value), self.ttl()))
+    }
+
+    pub(crate) async fn update(
+        &self,
+        key: &str,
+        value: Bytes,
+        expected: Revision,
+    ) -> Result<Revision, KvError> {
+        self.settle().await;
+        let mut bucket = self.bucket();
+        if bucket.revision(key) != Some(expected) {
+            return Err(KvError::Conflict);
+        }
+
+        Ok(bucket.write(key, Some(value), self.ttl()))
+    }
+
+    pub(crate) async fn delete(
+        &self,
+        key: &str,
+        expected: Option<Revision>,
+    ) -> Result<Revision, KvError> {
+        self.settle().await;
+        let mut bucket = self.bucket();
+        if expected.is_some_and(|expected| bucket.revision(key) != Some(expected)) {
+            return Err(KvError::Conflict);
+        }
+
+        Ok(bucket.write(key, None, self.ttl()))
+    }
+
+    /// An unfenced write only comes from the all-in-one's local tenure.
+    pub(crate) async fn write_fenced(
+        &self,
+        key: &str,
+        value: Option<Bytes>,
+        expect: Expect,
+        fence: Option<(&str, Revision)>,
+    ) -> Result<Revision, KvError> {
+        self.settle().await;
+        let mut bucket = self.bucket();
+        if let Some((fence_key, held)) = fence
+            && bucket.revision(fence_key) != Some(held)
+        {
+            return Err(KvError::Fenced);
+        }
+        if let Expect::Revision(expected) = expect
+            && bucket.revision(key) != Some(expected)
+        {
+            return Err(KvError::Conflict);
+        }
+
+        Ok(bucket.write(key, value, self.ttl()))
+    }
+
+    pub(crate) async fn scan(&self, prefix: &str) -> Result<Vec<KvEntry>, KvError> {
+        self.settle().await;
+        let mut bucket = self.bucket();
+        let now = Instant::now();
+        bucket.entries.retain(|_, stored| !stored.expired(now));
+
+        let under = bucket.entries.range(prefix.to_owned()..);
+        let entries = under
+            .take_while(|(key, _)| key.starts_with(prefix))
+            .filter_map(|(key, stored)| stored.entry(key))
+            .collect();
+
+        Ok(entries)
+    }
+}
+
+impl Bucket {
+    /// The key's newest write, a delete marker included; drops it first once expired.
+    fn last_write(&mut self, key: &str) -> Option<&Stored> {
+        let now = Instant::now();
+        if self
+            .entries
+            .get(key)
+            .is_some_and(|stored| stored.expired(now))
+        {
+            self.entries.remove(key);
+        }
+
+        self.entries.get(key)
+    }
+
+    fn revision(&mut self, key: &str) -> Option<Revision> {
+        self.last_write(key).map(|stored| stored.revision)
+    }
+
+    fn write(&mut self, key: &str, value: Option<Bytes>, ttl: Option<Duration>) -> Revision {
+        self.last += 1;
+        let revision = Revision::from_sequence(self.last);
+        let expires = ttl.map(|ttl| Instant::now() + ttl);
+        self.entries
+            .insert(key.to_owned(), Stored { value, revision, expires });
+
+        revision
+    }
+}
+
+impl Stored {
+    fn expired(&self, now: Instant) -> bool {
+        self.expires.is_some_and(|expires| expires <= now)
+    }
+
+    fn entry(&self, key: &str) -> Option<KvEntry> {
+        let value = self.value.clone()?;
+
+        Some(KvEntry {
+            key: key.to_owned(),
+            value,
+            revision: self.revision,
+        })
+    }
+}
