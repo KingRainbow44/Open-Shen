@@ -17,6 +17,8 @@ use crate::manifest::{Manifest, PluginId};
 
 /// The game console's language, which these lines follow.
 const CONSOLE_LANGUAGE: &str = "game.console.language";
+/// Off keeps every role off stdin, these questions included.
+const CONSOLE_STDIN: &str = "game.console.stdin";
 
 /// The terminal the operator answers on.
 type Terminal<'a> = (&'a mut dyn BufRead, &'a mut dyn Write);
@@ -35,9 +37,10 @@ enum WriteError {
 
 /// Asks about each plugin in `[plugins] dir` that runs in `kinds` but is not enabled.
 ///
-/// Runs before anything reads stdin; without a terminal it only logs them.
+/// Runs before anything reads stdin; off a foreground terminal, or stdin off, it only logs them.
 pub fn admit(doc: &mut ConfigDoc, kinds: &[ServiceKind]) {
-    if !(io::stdin().is_terminal() && io::stdout().is_terminal()) {
+    let stdin = doc.section::<bool>(CONSOLE_STDIN).unwrap_or(true);
+    if !(stdin && io::stdin().is_terminal() && io::stdout().is_terminal() && foreground()) {
         return admit_with(doc, kinds, None);
     }
 
@@ -205,6 +208,22 @@ fn confirm(question: &str, input: &mut dyn BufRead, output: &mut dyn Write) -> i
 
 fn arg<'a>(name: &'a str, text: &'a str) -> (&'a str, FluentValue<'a>) {
     (name, FluentValue::from(text))
+}
+
+/// A shell's background job would stop on SIGTTIN at the first question.
+#[cfg(unix)]
+fn foreground() -> bool {
+    // SAFETY: `tcgetpgrp` only reads the terminal's foreground process group.
+    let terminal = unsafe { libc::tcgetpgrp(libc::STDIN_FILENO) };
+    // SAFETY: `getpgrp` only reads our own process group.
+    let own = unsafe { libc::getpgrp() };
+
+    terminal == own
+}
+
+#[cfg(not(unix))]
+fn foreground() -> bool {
+    true
 }
 
 /// The config file with the plugin enabled, made when the server read none.

@@ -3947,6 +3947,7 @@ dependencies = [
  "bytes",
  "hmac",
  "http",
+ "libc",
  "metrics",
  "open-shen-bootstrap",
  "open-shen-data",
