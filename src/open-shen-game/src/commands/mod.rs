@@ -24,7 +24,7 @@ mod permission;
 mod play;
 mod player_ops;
 #[cfg(feature = "plugins")]
-mod plugin;
+pub(crate) mod plugin;
 mod proto;
 mod quest;
 mod quest_report;

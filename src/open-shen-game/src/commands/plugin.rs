@@ -9,10 +9,13 @@ use open_shen_plugin_host::{ConsoleCommand, run_console};
 use super::handler::Handler;
 use crate::runtime::RuntimeEnv;
 
+/// Never asked about by a `command.run` checker, so a plugin can't keep itself running.
+pub(crate) const NAME: &str = "plugin";
+
 pub(super) fn plugin() -> CommandDef<Handler> {
     let id = || arg("id", ArgType::word("<id>"));
 
-    command("plugin", "admin.plugins")
+    command(NAME, "admin.plugins")
         .summary("operator-plugin-console-summary")
         .then(
             literal("list")
