@@ -188,9 +188,10 @@ struct QueuedTransfer {
     reason: TransferReason,
 }
 
-/// Holds the move while an entry of the same reason runs, else `begin_transfer_replacing`.
+/// Holds the move while an entry is done or one of the same reason runs.
 ///
-/// Replacing it makes the client run two enter flows and time its login out.
+/// Else `begin_transfer_replacing`.
+/// A notify between done and post, or a second enter flow, leaves the client loading forever.
 /// A resend to the running entry's spot still replaces it: the client dropped that notify.
 /// A later move replaces the held one, and any new entry drops it.
 pub fn begin_transfer_or_queue(
@@ -200,14 +201,12 @@ pub fn begin_transfer_or_queue(
     reason: TransferReason,
     replace: Replace,
 ) -> Result<(), Retcode> {
-    let running = world
-        .get::<Entering>(player)
-        .filter(|entering| entering.reason == reason)
-        .map(|entering| entering.dest);
-    let resent = running.is_some_and(
-        |running| matches!(resolve(world, player, &dest), Ok(Resolved::Here(at)) if at == running),
-    );
-    if running.is_none() || resent {
+    let running = world.get::<Entering>(player).copied();
+    let held = running.is_some_and(|running| {
+        running.state == EnterState::Done
+            || (running.reason == reason && !resends(world, player, &dest, running.dest))
+    });
+    if !held {
         return begin_transfer_replacing(world, player, dest, reason, replace).map(|_| ());
     }
 
@@ -217,6 +216,10 @@ pub fn begin_transfer_or_queue(
         .insert(QueuedTransfer { dest, reason });
 
     Ok(())
+}
+
+fn resends(world: &World, player: Entity, dest: &TransferDest, running: Destination) -> bool {
+    matches!(resolve(world, player, dest), Ok(Resolved::Here(at)) if at == running)
 }
 
 /// Runs the held move on the next timer pass, after the `PostEnterSceneRsp` is out.
@@ -791,7 +794,6 @@ mod tests {
     fn two_transmits_in_one_login_burst_run_one_entry_at_a_time_and_the_later_wins() {
         let mut harness = testing::harness();
         let owner = harness.initialized_owner();
-        done(&mut harness, owner);
         let login = token(&harness, owner);
         harness.clear_sent();
 
@@ -820,6 +822,25 @@ mod tests {
     }
 
     #[test]
+    fn a_transmit_over_the_done_login_entry_waits_for_its_post() {
+        let mut harness = testing::harness();
+        let owner = harness.initialized_owner();
+        done(&mut harness, owner);
+        let login = token(&harness, owner);
+        harness.clear_sent();
+
+        assert_eq!(transmit(&mut harness, owner, 10.0), Ok(()));
+        assert_eq!(token(&harness, owner), login);
+        assert!(harness.sent::<PlayerEnterSceneNotify>().is_empty());
+
+        post(&mut harness, owner);
+        fire_due(&mut harness.world, &mut |_| {});
+        let entering = harness.world.get::<Entering>(owner).copied().unwrap();
+        assert_eq!(entering.dest.pos.x, 10.0);
+        assert_eq!(harness.sent::<PlayerEnterSceneNotify>().len(), 1);
+    }
+
+    #[test]
     fn a_transmit_over_a_done_transmit_entry_waits_for_its_post() {
         let mut harness = testing::harness();
         let owner = harness.entered_owner();
@@ -843,7 +864,6 @@ mod tests {
         let reason = TransferReason::TransPoint;
         begin_transfer(&mut harness.world, owner, waypoint(), reason).unwrap();
         harness.ready_and_init(testing::OWNER);
-        done(&mut harness, owner);
         let jumped = token(&harness, owner);
 
         assert_eq!(transmit(&mut harness, owner, 10.0), Ok(()));
