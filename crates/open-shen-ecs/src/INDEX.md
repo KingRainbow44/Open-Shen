@@ -9,6 +9,8 @@ are for the tick and react schedules only.
 
 ---
 
+- `checks.rs`: `Check` (scene entry, chat line, wish), `Verdict` (allow, deny, replace), the
+  `Checks` resource the game installs, and `ask`, which allows when none is installed.
 - `convert.rs`: `to_vector` and `from_vector`, `Vec3` to and from the protocol `Vector`.
 - `ids.rs`: `PlayerUid` and `ObjectGuid` immutable components, `PlayerIndex` and `GuidIndex` kept
   by hooks, `spawn_player`, `spawn_object`, `owner_of`, `IdError`.
