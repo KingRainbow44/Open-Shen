@@ -614,4 +614,26 @@ mod tests {
         assert!(limits.memory_refused);
         assert_eq!(limits.granted_bytes, MIB);
     }
+
+    /// Run with `--release --ignored --nocapture`: what one export costs on a no-op world instance.
+    #[test]
+    #[ignore = "a benchmark, run by hand in release"]
+    fn plugin_call() {
+        const CALLS: u32 = 100_000;
+        let loaded = Loaded::new("plugin-call", "noop", &[]);
+        let mut world = loaded.world(1);
+        let event = login();
+        world.on_event(&event).unwrap();
+
+        let started = Instant::now();
+        for _ in 0..CALLS {
+            world.on_event(&event).unwrap();
+        }
+
+        let each = started.elapsed() / CALLS;
+        println!(
+            "plugin_call: {} ns per `on-event` on a no-op guest",
+            each.as_nanos()
+        );
+    }
 }

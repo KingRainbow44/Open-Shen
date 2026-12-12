@@ -565,8 +565,14 @@ mod tests {
 
     use open_shen_bootstrap::PluginsConfig;
 
+    use std::time::{Duration, Instant};
+
+    use open_shen_ecs::prelude::Registrar;
+
     use super::*;
-    use crate::plugin::testing::{COMMANDS, Fixtures, LOGIN, SYSTEM_MESSAGE, identity, world};
+    use crate::plugin::testing::{
+        COMMANDS, Fixtures, LOGIN, SYSTEM_MESSAGE, identity, init, world,
+    };
 
     const UID: Uid = Uid(10_001);
     const GREETER: &[&str] = &[LOGIN, COMMANDS, SYSTEM_MESSAGE];
@@ -596,6 +602,42 @@ mod tests {
             player,
             kind: PlayerEventKind::LoggedIn { last: UnixMillis(0), now: UnixMillis(5) },
         }
+    }
+
+    /// What one login costs through emit and settle, averaged over many.
+    fn login_cost(world: &mut World, registry: &Registry) -> Duration {
+        const LOGINS: u32 = 10_000;
+        let player = spawn_player(world, UID).unwrap();
+        let started = Instant::now();
+        for _ in 0..LOGINS {
+            emit(world, login(player));
+            settled(world, registry);
+            world.resource_mut::<Outbox>().take();
+        }
+
+        started.elapsed() / LOGINS
+    }
+
+    /// Run with `--release --ignored --nocapture`: a login's cost as plugins join the path.
+    #[test]
+    #[ignore = "a benchmark, run by hand in release"]
+    fn plugin_cost() {
+        let mut registrar = Registrar::new();
+        registrar.add(NOTHING);
+        let bare = Arc::new(registrar.finish().unwrap());
+        let mut plain = bare.new_world(&init(), &|_| {}).world;
+        let none = login_cost(&mut plain, &bare);
+
+        let fixtures = Fixtures::new("cost-noop").add("noop", "noop", &[], 0);
+        let (mut quiet, registry) = world(&fixtures.load(), NOTHING);
+        let unlistened = login_cost(&mut quiet, &registry);
+
+        let fixtures = Fixtures::new("cost-greeter").add("greeter", "greeter", GREETER, 0);
+        let (mut greeted, registry) = world(&fixtures.load(), NOTHING);
+        let listened = login_cost(&mut greeted, &registry);
+
+        println!("plugin_cost per login: no plugins {none:?}, unlistened {unlistened:?}");
+        println!("plugin_cost per login: greeter listening {listened:?}");
     }
 
     fn settled(world: &mut World, registry: &Registry) {

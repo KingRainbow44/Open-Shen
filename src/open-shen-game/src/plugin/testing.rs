@@ -99,16 +99,19 @@ pub(super) fn world(plugins: &Arc<GamePlugins>, before: Plugin) -> (World, Arc<R
     registrar.add(super::PLUGIN);
     let registry = Arc::new(registrar.finish().unwrap());
 
-    let init = WorldInit {
+    let world = registry
+        .new_world(&init(), &|world| plugins.attach(world, 1))
+        .world;
+
+    (world, registry)
+}
+
+pub(super) fn init() -> WorldInit {
+    WorldInit {
         owner: Uid(10_001),
         kind: WorldKind::Big,
         seed: 1,
         data: Arc::new(test_pack()),
         now: UnixMillis(1_000_000),
-    };
-    let world = registry
-        .new_world(&init, &|world| plugins.attach(world, 1))
-        .world;
-
-    (world, registry)
+    }
 }
