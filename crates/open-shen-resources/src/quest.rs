@@ -142,6 +142,7 @@ pub struct QuestTables {
     res_collection_mains: BTreeMap<u32, Vec<MainQuestId>>,
     locked_points: BTreeSet<(SceneId, PointId)>,
     entered_dungeons: BTreeSet<DungeonId>,
+    open_state_steps: Vec<QuestId>,
     exclusive_npc_quests: BTreeMap<NpcId, BTreeSet<QuestId>>,
     shared_npc_quests: BTreeMap<NpcId, BTreeSet<QuestId>>,
     exclusive_place_quests: BTreeMap<u32, BTreeSet<QuestId>>,
@@ -171,6 +172,7 @@ impl QuestTables {
         tables.index_res_collections();
         tables.index_doors();
         tables.index_occupancy();
+        tables.index_open_state_steps();
 
         tables
     }
@@ -255,6 +257,11 @@ impl QuestTables {
     /// Some step's begin, finish or fail exec is a `QUEST_EXEC_LOCK_POINT` naming the point.
     pub fn locks_point(&self, scene: SceneId, point: PointId) -> bool {
         self.locked_points.contains(&(scene, point))
+    }
+
+    /// The steps with a `SET_OPEN_STATE`, `_V2` or `BATCH_SET_OPEN_STATE` finish exec, by id.
+    pub fn open_state_steps(&self) -> &[QuestId] {
+        &self.open_state_steps
     }
 
     /// Some step finishes on a `QUEST_CONTENT_ENTER_DUNGEON` of the dungeon.
@@ -440,6 +447,26 @@ impl QuestTables {
                 }
             }
         }
+    }
+
+    fn index_open_state_steps(&mut self) {
+        let sets_open_state = |exec: &QuestExec| {
+            matches!(
+                exec.kind.known(),
+                Some(
+                    QuestExecType::SetOpenState
+                        | QuestExecType::SetOpenStateV2
+                        | QuestExecType::BatchSetOpenState
+                )
+            )
+        };
+
+        self.open_state_steps = self
+            .subs
+            .iter()
+            .filter(|sub| sub.finish_exec.iter().any(sets_open_state))
+            .map(|sub| sub.id)
+            .collect();
     }
 
     fn index_res_collections(&mut self) {
