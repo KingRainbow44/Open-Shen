@@ -621,6 +621,88 @@ putting NATS behind TLS.
 > Do not publish NATS without TLS. The servers communicate with each other through it, including
 > the NATS token and player saves. In plain NATS, anyone on the path can read all of it.
 
+## A game or gate on another host
+
+A region's game servers and gates can be spread over several hosts. A server on another host
+still needs the region's NATS over TLS, and its own server id in the region.
+
+1. On the new host, follow steps 1 to 3 of [A region on another host](#a-region-on-another-host),
+   with a copy of the region's env file in which `PUBLIC_IP` and `NATS_URL` change.
+2. On the new host, save the servers it runs as `resources/compose/remote.local.yml`, and append
+   it to `COMPOSE_FILE` in that env file. The `main-host` profile keeps every shipped service off
+   this host, so `up -d` starts only the copies:
+
+   ```yaml
+   x-main-host: &main-host
+       profiles: [main-host]
+
+   services:
+       db: *main-host
+       node: *main-host
+       dbgate: *main-host
+       game-1: *main-host
+       gate-1: *main-host
+       multi: *main-host
+       admin: *main-host
+
+       game-2:
+           extends: { file: region-deploy.yml, service: game-1 }
+           ports: ["22302:22301/tcp"]
+           environment:
+               OPEN_SHEN__SERVER__ID: "2"
+               OPEN_SHEN__GAME__TUNNEL__ADVERTISE: tcp:${PUBLIC_IP}:22302
+           networks:
+               open-shen: {}
+               region: { aliases: !override ["${REGION}-game-2"] }
+           depends_on: !reset {}
+
+       gate-2:
+           extends: { file: region-deploy.yml, service: gate-1 }
+           ports: !override ["22103:22102/udp"]
+           environment:
+               OPEN_SHEN__SERVER__ID: "2"
+               OPEN_SHEN__GATE__ADVERTISE_PORT: 22103
+           depends_on: !reset {}
+   ```
+
+   Keep only the copies this host runs. `!reset` and `!override` require Compose 2.24.4 or newer.
+3. A gate reaches a game at the address the game advertises, and a gate on another host cannot
+   resolve the `<region>-game-1` names of the main host's network. Every game that a gate on
+   another host must reach therefore advertises an address of its own host and publishes its
+   tunnel port there, as `game-2` does above. For `game-1`, add an override on the main host:
+
+   ```yaml
+   services:
+       game-1:
+           ports: ["22301:22301/tcp"]
+           environment:
+               OPEN_SHEN__GAME__TUNNEL__ADVERTISE: tcp:${PUBLIC_IP}:22301
+   ```
+
+   With this override, `gate-1` on the main host also reaches `game-1` through `PUBLIC_IP`. That
+   fails on a host that cannot reach its own public address, as behind a cloud NAT. A game
+   advertises one address, so there is no second one to add. Use one of these instead:
+
+   - Advertise a host name, `tcp:game-1.example.com:22301`, and give `gate-1` on the main host
+     `extra_hosts: ["game-1.example.com:host-gateway"]`. It then reaches the published port
+     through the host, and the other hosts resolve the name to the public address.
+   - Keep `game-1` on its internal alias, and run on the main host only gates whose games sit on
+     the main host too. Gates on other hosts then reach `game-2` and later copies only.
+
+4. Open each published tunnel port (TCP) to the hosts that run the region's gates, and each gate
+   port (UDP) to players.
+5. Start the copies: `docker compose --env-file resources/compose/eu.env up -d`.
+
+- `tcp:` also takes a host name instead of an IP. Gates resolve it again at every dial, so a DNS
+  name follows a changed address.
+- The tunnel runs TLS, and a game accepts a tunnel only with a single-use ticket that the gate
+  obtained through NATS. Keep the port closed to everyone else regardless.
+- When a gate cannot reach a game, node pings the game through NATS before it takes the game down
+  and removes its players. It sends up to `[node] probe_attempts` pings (3 by default), each
+  waiting `probe_timeout_ms` (2000 by default). On a slower link between hosts, raise the timeout
+  on node with an override, such as `OPEN_SHEN__NODE__PROBE_TIMEOUT_MS: 3000`. The attempts times
+  the timeout must stay under `server_ttl_ms` (15000 by default), or node refuses to start.
+
 ## Server-to-server security
 
 - **NATS.** The split stacks connect every server through NATS, with `NATS_TOKEN` as the
