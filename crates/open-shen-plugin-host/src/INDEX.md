@@ -26,7 +26,8 @@ the game's glue asks a `LoadedPlugin` for world and thread instances.
 - `game.rs`: `GameImports`, the game's answers to the `game` reads, `run-op`,
   `send-system-message`, world timers, `storage.player-*`, `script.call` and the packets a plugin
   sends or injects, installed once by `install_game_imports`; their capabilities (`game.read`,
-  `game.write.<op>`, `admin.op` as `Reach`, `script.call.<name>`) checked here; `script.define`
+  `game.write.<op>`, `admin.op` as `Reach`, `script.call.<name>`) checked here; a service
+  instance's `run-op` (game only) goes to the router and answers by ticket; `script.define`
   (`script.define.<name>`, game only, 64 names).
 - `guest_files.rs`: Test only: renders the guest packages' generated files (packet constants for
   TypeScript, Python and C#, the C# event kinds and records from `events.wit`) and checks them;
@@ -58,7 +59,7 @@ the game's glue asks a `LoadedPlugin` for world and thread instances.
 - `messages.rs`: The `messages` imports (`message.send.<plugin>`, request timeout 5 s default,
   30 s at most), `TokenBucket` (200 a second, burst 400, drops counted), `Messaging` and its
   `Link`, `ToWorld` and the game's `WorldPost`, request answers mapped to `host-error`; key-value
-  calls share the outbox and the bucket.
+  calls and a service instance's routed `run-op` share the outbox and the bucket.
 - `overlay.rs`: `overlays`, the `overlay/` folders (`OVERLAY_DIR`) of the enabled plugins granted
   `data.overlay` whose `api` and `sha256` pin pass, highest priority first, for the resource pack.
 - `op.rs`: The WIT `admin-op` as the admin catalogue's `AdminOp`, and its `game.write.<op>` node;

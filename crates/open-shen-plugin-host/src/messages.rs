@@ -3,6 +3,7 @@
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
 use std::time::{Duration, Instant};
 
+use open_shen_transport::admin::AdminRequest;
 use open_shen_transport::plugin::{MAX_CHANNEL_BYTES, MAX_PAYLOAD_BYTES, PluginTarget};
 use open_shen_transport::proto::{PluginKvReq, PluginMessage, PluginReply, PluginReplyStatus};
 use open_shen_transport::{BrokerError, Route, ServerId, ServiceKind, TopicRoute};
@@ -13,6 +14,7 @@ use crate::manifest::PluginId;
 use crate::peers::Peers;
 use crate::plugin::LoadedPlugin;
 use crate::state::InstanceState;
+use crate::wit::game::OpError;
 use crate::wit::messages::{self, Message, Target};
 use crate::wit::replies::Reply;
 use crate::wit::types::{self, HostError, InstanceKind};
@@ -40,6 +42,9 @@ pub type WorldPost =
 /// Takes a request's answer, or why there is none.
 pub(crate) type Answer = Box<dyn FnOnce(Result<Vec<u8>, HostError>) + Send>;
 
+/// Takes a routed op's output lines, or its error.
+pub(crate) type OpAnswer = Box<dyn FnOnce(Result<Vec<String>, OpError>) + Send>;
+
 pub(crate) enum Outgoing {
     Send {
         route: TopicRoute<PluginMessage>,
@@ -55,6 +60,11 @@ pub(crate) enum Outgoing {
     Kv {
         request: PluginKvReq,
         answer: KvAnswer,
+    },
+    /// A service instance's `run-op`, for the admin router.
+    Admin {
+        request: Box<AdminRequest>,
+        answer: OpAnswer,
     },
 }
 

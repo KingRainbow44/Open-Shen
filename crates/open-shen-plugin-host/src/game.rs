@@ -1,20 +1,24 @@
 //! The `game` and `script` imports, answered by the game's glue for the running world call.
 
-use std::sync::OnceLock;
+use std::sync::{Arc, OnceLock};
 
 use bytes::Bytes;
 use open_shen_proto::{MessageKind, Packet};
 use open_shen_transport::ServiceKind;
 use open_shen_transport::admin::AdminOp;
-use open_shen_types::PermissionNode;
+use open_shen_types::{PermissionNode, Uid};
 
-use crate::op::{MAX_ITEM_LINES, admin_op, item_lines, write_node};
+use crate::messages::{Asker, OpAnswer, Outgoing};
+use crate::op::{
+    MAX_ITEM_LINES, admin_op, item_lines, routed_request, stays_with_player, write_node,
+};
 use crate::state::InstanceState;
 use crate::unsupported::unsupported;
 use crate::wit::events::QuestState;
 use crate::wit::game::{self, AdminOp as WitAdminOp, EntityInfo, OpError, OpOutcome, PlayerInfo};
 use crate::wit::host::TimerRepeat;
 use crate::wit::packets::PacketTarget;
+use crate::wit::replies::Reply;
 use crate::wit::script::{self, LuaValues};
 use crate::wit::types::{HostError, InstanceKind, Vec3};
 
@@ -112,6 +116,32 @@ pub(crate) fn lua_fits(values: &LuaValues) -> Result<(), String> {
 }
 
 impl InstanceState {
+    /// A service instance has no world, so its ops go to the router and answer on a ticket.
+    fn route_op(&mut self, uid: u32, op: AdminOp, reach: Reach) -> Result<OpOutcome, OpError> {
+        let service = self.plugin().identity().kind;
+        if service != ServiceKind::Game {
+            let service = service.label();
+            return Err(OpError::Unavailable(format!(
+                "{service} runs no player ops"
+            )));
+        }
+        if reach == Reach::World && !stays_with_player(&op) {
+            return Err(OpError::Denied(ADMIN_OP.to_owned()));
+        }
+
+        let request = routed_request(self.plugin().id().as_str(), Uid(uid), op);
+        let ticket = self.plugin().next_ticket();
+        let plugin = Arc::clone(self.plugin());
+        let answer: OpAnswer =
+            Box::new(move |answer| plugin.reply_to(Asker::Service, ticket, Reply::Op(answer)));
+        let outgoing = Outgoing::Admin { request: Box::new(request), answer };
+        self.plugin()
+            .send(outgoing)
+            .map_err(|error| OpError::Unavailable(format!("{error:?}")))?;
+
+        Ok(OpOutcome::Pending(ticket))
+    }
+
     fn game_read(&self) -> Result<&'static GameImports, HostError> {
         self.require(GAME_READ)?;
         imports(self.kind())
@@ -172,6 +202,9 @@ impl game::Host for InstanceState {
 
     fn run_op(&mut self, uid: u32, op: WitAdminOp) -> Result<OpOutcome, OpError> {
         let (op, reach) = self.checked_op(op)?;
+        if matches!(self.kind(), InstanceKind::Service) {
+            return self.route_op(uid, op, reach);
+        }
         let imports = imports(self.kind()).map_err(|error| match error {
             HostError::Unavailable(why) => OpError::Unavailable(why),
             _ => OpError::Unavailable("run-op needs a world or thread instance".into()),
@@ -218,14 +251,55 @@ impl script::Host for InstanceState {
 
 #[cfg(test)]
 mod tests {
+    use open_shen_transport::admin::{AdminRequest, Caller, admin_op};
+    use tokio::sync::mpsc;
+
     use super::*;
-    use crate::testing::Loaded;
+    use crate::messages::{Link, OUTBOX};
+    use crate::plugin::LoadedPlugin;
+    use crate::testing::{Loaded, state};
     use crate::wit::game::{Host as _, SendMailOp};
     use crate::wit::script::{Host as _, LuaTable, LuaValue};
     use crate::wit::types::ItemCount;
 
     const GRANT: &str = "game.write.grant_items";
     const MAIL: &str = "game.write.send_mail";
+
+    fn mail() -> WitAdminOp {
+        WitAdminOp::SendMail(SendMailOp {
+            title: "t".into(),
+            content: "c".into(),
+            sender: "s".into(),
+            items: Vec::new(),
+            expire_days: 1,
+            item_limit_type: 0,
+        })
+    }
+
+    /// Links `plugin` to the returned outbox in place of a broker.
+    fn outbox(plugin: &LoadedPlugin) -> mpsc::Receiver<Outgoing> {
+        let (outbox, sent) = mpsc::channel(OUTBOX);
+        plugin.messaging.set_link(Link { outbox, worlds: None });
+
+        sent
+    }
+
+    /// The router requests in `sent`.
+    fn routed(sent: &mut mpsc::Receiver<Outgoing>) -> Vec<AdminRequest> {
+        let mut routed = Vec::new();
+        while let Ok(outgoing) = sent.try_recv() {
+            let Outgoing::Admin { request, .. } = outgoing else {
+                panic!("only routed ops are sent");
+            };
+            routed.push(*request);
+        }
+
+        routed
+    }
+
+    fn is_mail(request: &AdminRequest) -> bool {
+        matches!(request.op.op, Some(admin_op::Op::SendMail(_)))
+    }
 
     fn grant() -> WitAdminOp {
         WitAdminOp::GrantItems(vec![ItemCount { item: 202, count: 1 }])
@@ -390,5 +464,34 @@ mod tests {
             .call(|_, store| Ok(store.data_mut().call("Get.Var".into(), no_values())));
 
         assert!(matches!(called, Ok(Err(HostError::InvalidArgument(_)))));
+    }
+
+    #[test]
+    fn a_service_instance_routes_a_mail_and_answers_on_a_ticket() {
+        let loaded = Loaded::new("service-op-mail", "noop", &[MAIL]);
+        let mut sent = outbox(loaded.plugin());
+        let mut service = state(&loaded.host, "noop", InstanceKind::Service);
+
+        let ran = service.run_op(10_001, mail());
+
+        assert!(matches!(ran, Ok(OpOutcome::Pending(_))), "{ran:?}");
+        let [request] = &routed(&mut sent)[..] else {
+            panic!("one op routed");
+        };
+        assert!(is_mail(request));
+        assert_eq!(request.target, Some(Uid(10_001)));
+        assert_eq!(request.caller, Caller::Plugin("noop".into()));
+    }
+
+    #[test]
+    fn a_service_instance_needs_admin_op_for_an_op_past_its_player() {
+        let loaded = Loaded::new("service-op-grant", "noop", &[GRANT]);
+        let mut sent = outbox(loaded.plugin());
+        let mut service = state(&loaded.host, "noop", InstanceKind::Service);
+
+        let ran = service.run_op(10_001, grant());
+
+        assert!(matches!(ran, Err(OpError::Denied(node)) if node == ADMIN_OP));
+        assert!(routed(&mut sent).is_empty());
     }
 }
