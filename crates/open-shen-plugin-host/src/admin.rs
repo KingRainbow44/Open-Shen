@@ -282,7 +282,7 @@ mod tests {
 
         loaded.host.reload(plugin.id()).unwrap();
 
-        assert_eq!(on_service(plugin, |instance| instance.is_stale()), false);
+        assert!(!on_service(plugin, |instance| instance.is_stale()));
         assert_eq!(on_service(plugin, kills), "7 killed 1 monsters.");
     }
 
