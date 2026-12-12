@@ -1155,15 +1155,15 @@ Effort is in agent-days for one agent, rough, and includes the tests of that pha
 - [x] `crates/open-shen-plugin-host`: engine, manifest, capability sets, limits, fault breaker,
   service instances on their own threads, `host` and `metrics` functions, compile cache.
 - [x] `[plugins]` in `CommonConfig`.
-- [ ] `open-shen-ecs`: `PluginListeners`, `emit_listened`.
-- [ ] `src/open-shen-game/src/plugin/`: the `plugin-bridge` logic plugin (registered after
+- [x] `open-shen-ecs`: `PluginListeners`, `emit_listened`.
+- [x] `src/open-shen-game/src/plugin/`: the `plugin-bridge` logic plugin (registered after
   `game-seam`, only when plugins are enabled), lazy world instances, subscriptions from the
   service instance's `init`, sync and deferred observe events for the "exists" rows of 3.5.3,
   world timers, `game` reads.
-- [ ] Plugin commands: `commands.register`, `Handler::Plugin`, `plugin.<id>.*` nodes, audit rows.
+- [x] Plugin commands: `commands.register`, `Handler::Plugin`, `plugin.<id>.*` nodes, audit rows.
 - [ ] Example greeter plugin; fixtures; unit tests of section 8; `plugin_call` and `plugin_cost`
   benches.
-- [ ] Catalogue features and phase 1 in-game checks; `docs/CHECKLIST.md` updated; wiki page
+- [x] Catalogue features and phase 1 in-game checks; `docs/CHECKLIST.md` updated; wiki page
   `docs/wiki/PLUGINS.md` (operator side).
 
 ### Phase 2: checks, mutations and storage (6 to 8 days)
@@ -1277,3 +1277,17 @@ are marked **(human)** in the sections they affect. The **(agent)** decisions ca
   its files with an HMAC key kept in `cache_dir`. Not yet: wasi-http, world timers and
   `post-local` to a world (they answer unsupported until the game glue), `context.world` for
   thread instances, every import of later phases (answers unsupported), snapshots.
+- [12-11-2026] (20:14:07) Phase 1 tasks 3 to 7 built on `feat/plugin-host`, behind the game's and
+  the facade's `plugins` feature (in `full`): `PluginListeners` and `emit_listened`, the
+  `plugin-bridge`, world instances and timers, the `game` reads and `send-system-message`, plugin
+  commands, PLT-323 and PLT-324 with their in-game checks, `docs/wiki/PLUGINS.md`. Calls the plan
+  left open: `PluginListeners` is a 128-bit kind set plus the bridged event types; the host
+  reaches the game through a table of function pointers the game installs once; reads see the
+  calling world through a pointer scoped to one call; `send-system-message` needs
+  `game.write.system_message` and sends at most 1000 characters; `entities-near` answers at most
+  256; a plugin holds at most 256 timers per world, of at least 1 ms; the bridge registers only
+  when a plugin loaded; a command's `player` argument is a uid, its call carries no caller, a
+  `pending` reply answers an error, and a root word shared by targeted and untargeted specs is
+  left out with an error; a creature gone before its death event reports entity id 0; the host
+  loads inside `GameBuilder::build`. Not yet: the `plugin_call` and `plugin_cost` benches, a
+  unit test of the deferred queue's drop, `run-op` (answers unavailable).
