@@ -484,6 +484,8 @@ fn style(style: TextStyle) -> Style {
 
 #[cfg(test)]
 mod tests {
+    use std::thread;
+
     use open_shen_command_dispatch::{Call, Hooks, Prepared};
     use open_shen_commands::{Caller, render};
     use open_shen_ecs::prelude::{
@@ -492,6 +494,7 @@ mod tests {
     use open_shen_plugin_host::ADMIN_OP;
     use open_shen_plugin_host::wit::commands::StyledSpan;
     use open_shen_plugin_host::wit::replies::Reply as WitReply;
+    use open_shen_plugin_host::wit::types::InstanceKind;
     use open_shen_resources::Lang;
     use open_shen_transport::admin::{AdminError, RUN_TIMEOUT};
     use open_shen_types::{
@@ -510,6 +513,7 @@ mod tests {
     use crate::plugin::testing::{
         COMMANDS, Fixtures, GREETER, LOGIN, MONSTER_DIED, SYSTEM_MESSAGE, demo, world,
     };
+    use crate::plugin::world::call_on;
 
     const UID: Uid = Uid(10_001);
     const NOTHING: Plugin = Plugin {
@@ -834,9 +838,9 @@ mod tests {
         )
     }
 
-    fn granted(world: &mut World) {
+    fn granted(world: &mut World, asker: Option<u32>) {
         let granted = WitReply::Op(Ok(vec!["Granted.".into()]));
-        let delivered = call(world, 0, |instance| instance.on_reply(1, &granted));
+        let delivered = call_on(world, 0, asker, |instance| instance.on_reply(1, &granted));
 
         assert!(matches!(delivered, Some(Ok(()))));
     }
@@ -845,20 +849,25 @@ mod tests {
     async fn a_pending_command_answers_once_its_plugin_replies() {
         let (_fixtures, mut world, later) = later_gift("command-later");
 
-        granted(&mut world);
+        granted(&mut world, None);
 
         let reply = later.wait().await.unwrap();
         assert_eq!(render::plain(&reply), ["Sent 10002 the gift."]);
     }
 
-    /// The answer to `fixture`'s `gift`, sent from its thread instance once the op replied.
+    /// The answer to `fixture`'s `gift`, its op's reply delivered from another thread.
     async fn thread_gift(fixture: &str) -> Vec<String> {
         let fixtures = Fixtures::new(&format!("thread-gift-{fixture}"))
             .add(fixture, fixture, GIFT, 0)
             .threaded(fixture);
         let (_fixtures, mut world, later) = gift_later(fixtures);
+        let asked = call(&mut world, 0, |instance| instance.kind());
+        let Some(InstanceKind::Thread(asker)) = asked else {
+            panic!("{fixture} runs on thread instances");
+        };
 
-        granted(&mut world);
+        thread::scope(|scope| scope.spawn(|| granted(&mut world, Some(asker))).join())
+            .expect("the reply is delivered");
 
         render::plain(&later.wait().await.unwrap())
     }

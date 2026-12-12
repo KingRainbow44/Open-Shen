@@ -485,9 +485,9 @@ mod tests {
         let mut world = state(&host, "guard", InstanceKind::World(WORLD));
 
         let put = world.kv_put("ip/1".into(), b"3".to_vec()).unwrap();
-        let (_, _, put_reply) = eventually(|| delivered.try_recv().ok()).await;
+        let (_, _, _, put_reply) = eventually(|| delivered.try_recv().ok()).await;
         let get = world.kv_get("ip/1".into()).unwrap();
-        let (plugin, at, get_reply) = eventually(|| delivered.try_recv().ok()).await;
+        let (plugin, at, _, get_reply) = eventually(|| delivered.try_recv().ok()).await;
 
         assert!(
             matches!(put_reply, ToWorld::Reply(ticket, Reply::Written(Ok(true))) if ticket == put)
@@ -515,9 +515,9 @@ mod tests {
 
         let mut other = state(&host, "other", InstanceKind::World(WORLD));
         other.kv_get("secret".into()).unwrap();
-        let (_, _, got) = eventually(|| delivered.try_recv().ok()).await;
+        let (_, _, _, got) = eventually(|| delivered.try_recv().ok()).await;
         other.kv_list(String::new()).unwrap();
-        let (_, _, listed) = eventually(|| delivered.try_recv().ok()).await;
+        let (_, _, _, listed) = eventually(|| delivered.try_recv().ok()).await;
         other.kv_put("secret".into(), b"theirs".to_vec()).unwrap();
         eventually(|| delivered.try_recv().ok()).await;
 
@@ -540,11 +540,11 @@ mod tests {
         world
             .kv_cas("n".into(), Some(9), Some(b"2".to_vec()))
             .unwrap();
-        let (_, _, stale) = eventually(|| delivered.try_recv().ok()).await;
+        let (_, _, _, stale) = eventually(|| delivered.try_recv().ok()).await;
         world
             .kv_cas("n".into(), Some(1), Some(b"2".to_vec()))
             .unwrap();
-        let (_, _, current) = eventually(|| delivered.try_recv().ok()).await;
+        let (_, _, _, current) = eventually(|| delivered.try_recv().ok()).await;
 
         assert!(matches!(
             stale,

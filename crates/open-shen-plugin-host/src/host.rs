@@ -200,6 +200,15 @@ impl Reloader {
     }
 }
 
+impl Drop for PluginHost {
+    fn drop(&mut self) {
+        // A parked thread instance holds its plugin, so it would keep both alive for good.
+        for plugin in &self.plugins {
+            plugin.threads().clear();
+        }
+    }
+}
+
 impl<'a> LoadEnv<'a> {
     pub(crate) fn new(
         config: &'a PluginsConfig,

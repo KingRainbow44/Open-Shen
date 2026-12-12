@@ -274,7 +274,8 @@ impl host::Host for InstanceState {
         match to {
             LocalTarget::Service => self.plugin.post_to_service(message),
             LocalTarget::World(world) => {
-                self.plugin.post_to_world(world, ToWorld::Message(message))
+                self.plugin
+                    .post_to_world(world, None, ToWorld::Message(message))
             }
         }
     }

@@ -33,8 +33,9 @@ pub enum ToWorld {
     Reply(u64, Reply),
 }
 
-/// Hands `ToWorld` to the plugin's instance in world task `world`; the game installs one.
-pub type WorldPost = Box<dyn Fn(&PluginId, u64, ToWorld) -> Result<(), HostError> + Send + Sync>;
+/// Hands `ToWorld` to the plugin in world task `world`, on thread instance `thread` if it asked.
+pub type WorldPost =
+    Box<dyn Fn(&PluginId, u64, Option<u32>, ToWorld) -> Result<(), HostError> + Send + Sync>;
 
 /// Takes a request's answer, or why there is none.
 pub(crate) type Answer = Box<dyn FnOnce(Result<Vec<u8>, HostError>) + Send>;
@@ -74,6 +75,11 @@ pub(crate) struct Link {
 pub(crate) enum Asker {
     Service,
     World(u64),
+    /// Answered in the world its call came from, since the awaiting code lives in its memory.
+    Thread {
+        world: u64,
+        thread: u32,
+    },
 }
 
 impl Messaging {
@@ -213,7 +219,11 @@ impl InstanceState {
         match self.kind() {
             InstanceKind::Service => Ok(Asker::Service),
             InstanceKind::World(world) => Ok(Asker::World(world)),
-            InstanceKind::Thread(_) | InstanceKind::Worker(_) => Err(HostError::WrongInstance),
+            InstanceKind::Thread(thread) => {
+                let world = self.world.ok_or(HostError::WrongInstance)?;
+                Ok(Asker::Thread { world, thread })
+            }
+            InstanceKind::Worker(_) => Err(HostError::WrongInstance),
         }
     }
 }
@@ -301,7 +311,10 @@ impl LoadedPlugin {
                 // A fault is logged and counted by the instance.
                 let _ = instance.on_reply(ticket, &reply);
             }),
-            Asker::World(world) => self.post_to_world(world, ToWorld::Reply(ticket, reply)),
+            Asker::World(world) => self.post_to_world(world, None, ToWorld::Reply(ticket, reply)),
+            Asker::Thread { world, thread } => {
+                self.post_to_world(world, Some(thread), ToWorld::Reply(ticket, reply))
+            }
         };
 
         let error = match delivered {
@@ -319,13 +332,18 @@ impl LoadedPlugin {
         }
     }
 
-    pub(crate) fn post_to_world(&self, world: u64, delivery: ToWorld) -> Result<(), HostError> {
+    pub(crate) fn post_to_world(
+        &self,
+        world: u64,
+        thread: Option<u32>,
+        delivery: ToWorld,
+    ) -> Result<(), HostError> {
         let link = self.messaging.link();
         let Some(post) = link.and_then(|link| link.worlds.as_ref()) else {
             return Err(HostError::Unavailable("this server runs no worlds".into()));
         };
 
-        post(self.id(), world, delivery)
+        post(self.id(), world, thread, delivery)
     }
 }
 

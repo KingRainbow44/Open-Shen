@@ -47,8 +47,8 @@ pub struct GameImports {
     pub entities_near: fn(u32, Vec3, f32) -> Result<Vec<EntityInfo>, HostError>,
     pub count_item: fn(u32, u32) -> Result<u32, HostError>,
     pub quest_state_of: fn(u32, u32) -> Result<Option<QuestState>, HostError>,
-    /// Its capability is already checked.
-    pub run_op: fn(u32, AdminOp, Reach) -> Result<OpOutcome, OpError>,
+    /// Its capability is already checked; a pending answer goes back to the asking instance.
+    pub run_op: fn(u32, AdminOp, Reach, InstanceKind) -> Result<OpOutcome, OpError>,
     pub send_system_message: fn(u32, String) -> Result<(), HostError>,
     pub set_timer: fn(u64, TimerRepeat, u64) -> Result<u64, HostError>,
     pub cancel_timer: fn(u64),
@@ -155,7 +155,7 @@ impl game::Host for InstanceState {
             _ => OpError::Unavailable("run-op needs a world or thread instance".into()),
         })?;
 
-        (imports.run_op)(uid, op, reach)
+        (imports.run_op)(uid, op, reach, self.kind())
     }
 
     fn send_system_message(&mut self, uid: u32, text: String) -> Result<(), HostError> {

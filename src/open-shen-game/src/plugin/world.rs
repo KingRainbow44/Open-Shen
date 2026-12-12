@@ -99,6 +99,12 @@ impl PluginWorld {
         &self.inputs
     }
 
+    /// Names the world task `id`, since unserved test handles all share one.
+    #[cfg(test)]
+    pub(super) fn serve_as(&mut self, id: u64) {
+        self.id = id;
+    }
+
     #[cfg(test)]
     pub(super) fn is_created(&mut self, plugin: usize) -> bool {
         matches!(self.slot(plugin), Some(Slot::Idle(Some(_))))
@@ -114,8 +120,21 @@ impl PluginWorld {
         Some(slot.get_mut().unwrap_or_else(PoisonError::into_inner))
     }
 
-    fn take(&mut self, plugin: usize) -> Option<Lent> {
+    /// The thread instance `asker` when one asked for what the call answers.
+    fn take(&mut self, plugin: usize, asker: Option<u32>) -> Option<Lent> {
         if self.plugins.modes.get(plugin) == Some(&InstanceMode::Thread) {
+            if let Some(thread) = asker {
+                let lent = self.plugins.host.plugins()[plugin].asking_instance(thread, self.id);
+                if lent.is_none() {
+                    debug!(
+                        plugin,
+                        thread, "dropped an answer its thread instance can't take"
+                    );
+                }
+
+                return lent.map(Lent::Thread);
+            }
+
             let lent = self.plugins.thread_instance(plugin, self.id);
             if lent.is_none() {
                 debug!(plugin, "skipped a call into a plugin already on the stack");
@@ -183,7 +202,19 @@ pub(super) fn call<R>(
     plugin: usize,
     run: impl FnOnce(&mut PluginInstance) -> R,
 ) -> Option<R> {
-    let mut lent = world.get_resource_mut::<PluginWorld>()?.take(plugin)?;
+    call_on(world, plugin, None, run)
+}
+
+/// As `call`, on thread instance `asker` when it asked for the answer `run` hands over.
+pub(super) fn call_on<R>(
+    world: &mut World,
+    plugin: usize,
+    asker: Option<u32>,
+    run: impl FnOnce(&mut PluginInstance) -> R,
+) -> Option<R> {
+    let mut lent = world
+        .get_resource_mut::<PluginWorld>()?
+        .take(plugin, asker)?;
     // A thread instance's timers belong to the world, like its world-local rows.
     let owns_timers = matches!(lent, Lent::World(_));
     // The new build never set those timers, so their ids would mean nothing to it.
@@ -353,7 +384,7 @@ mod tests {
         let fixtures = greeter("reentry");
         let (mut world, _) = world(&fixtures.load(), NOTHING);
 
-        let outer = world.resource_mut::<PluginWorld>().take(0);
+        let outer = world.resource_mut::<PluginWorld>().take(0, None);
 
         assert!(outer.is_some());
         assert!(call(&mut world, 0, |_| ()).is_none());
@@ -367,8 +398,7 @@ mod tests {
         let plugins = fixtures.load();
         let (mut first, _) = world(&plugins, NOTHING);
         let (mut second, _) = world(&plugins, NOTHING);
-        // Unserved handles all share one task id.
-        second.resource_mut::<PluginWorld>().id = 2;
+        second.resource_mut::<PluginWorld>().serve_as(2);
         let set = |world: &mut World, value: u8| {
             let row = Some(vec![value]);
             call(world, 0, |instance| {

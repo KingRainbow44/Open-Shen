@@ -5,6 +5,7 @@ use open_shen_ecs::prelude::{PlayerIndex, World};
 use open_shen_i18n::Locale;
 use open_shen_plugin_host::wit::game::{OpError, OpOutcome, OpRejection};
 use open_shen_plugin_host::wit::replies::Reply as WitReply;
+use open_shen_plugin_host::wit::types::InstanceKind;
 use open_shen_plugin_host::{ADMIN_OP, Reach};
 use open_shen_resources::Lang;
 use open_shen_transport::admin::{
@@ -28,8 +29,18 @@ struct Row {
     outcome: String,
 }
 
-pub(super) fn run_op(uid: u32, op: AdminOp, reach: Reach) -> Result<OpOutcome, OpError> {
-    let ran = with_world(|world, plugin| Ok(run(world, plugin, Uid(uid), op, reach)));
+pub(super) fn run_op(
+    uid: u32,
+    op: AdminOp,
+    reach: Reach,
+    asking: InstanceKind,
+) -> Result<OpOutcome, OpError> {
+    let asker = match asking {
+        InstanceKind::Thread(thread) => Some(thread),
+        _ => None,
+    };
+
+    let ran = with_world(|world, plugin| Ok(run(world, plugin, Uid(uid), op, reach, asker)));
 
     ran.unwrap_or_else(|_| Err(OpError::Unavailable("run-op outside a world call".into())))
 }
@@ -40,6 +51,7 @@ fn run(
     uid: Uid,
     op: AdminOp,
     reach: Reach,
+    asker: Option<u32>,
 ) -> Result<OpOutcome, OpError> {
     let id = plugin_id(world, plugin);
     let player = world.resource::<PlayerIndex>().get(uid);
@@ -48,7 +60,7 @@ fn run(
 
     match ran {
         Some(Err(ExecError::WrongServer)) if reach == Reach::Region || stays_with_player(&op) => {
-            Ok(route(world, plugin, id, uid, op))
+            Ok(route(world, plugin, asker, id, uid, op))
         }
         Some(Err(ExecError::WrongServer)) => Err(OpError::Denied(ADMIN_OP.to_owned())),
         Some(ran) => {
@@ -65,7 +77,7 @@ fn run(
             ran.map(|reply| OpOutcome::Done(plain(&reply)))
                 .map_err(|error| op_error(error.into_admin(Locale::default())))
         }
-        None if reach == Reach::Region => Ok(route(world, plugin, id, uid, op)),
+        None if reach == Reach::Region => Ok(route(world, plugin, asker, id, uid, op)),
         None => Err(OpError::Denied(ADMIN_OP.to_owned())),
     }
 }
@@ -93,7 +105,14 @@ fn row(plugin: &str, op: &AdminOp, target: Uid, ran: &Result<Reply, ExecError>) 
 }
 
 /// Sends `op` to the router, which audits it, and answers the plugin's `on-reply` with a ticket.
-fn route(world: &mut World, plugin: usize, id: String, uid: Uid, op: AdminOp) -> OpOutcome {
+fn route(
+    world: &mut World,
+    plugin: usize,
+    asker: Option<u32>,
+    id: String,
+    uid: Uid,
+    op: AdminOp,
+) -> OpOutcome {
     let ticket = world.resource::<PluginWorld>().plugins().host.plugins()[plugin].next_ticket();
     let caller = Caller::Plugin(id);
     let mut grants = PermissionSet::empty();
@@ -116,7 +135,7 @@ fn route(world: &mut World, plugin: usize, id: String, uid: Uid, op: AdminOp) ->
     };
 
     defer(world, move |cx| {
-        let (key, asker) = (cx.key(), cx.id());
+        let (key, task) = (cx.key(), cx.id());
         let router = AdminRouter::new(cx.env().broker.clone());
         let directory = cx.env().directory.clone();
         cx.env().audits.spawn(async move {
@@ -129,9 +148,9 @@ fn route(world: &mut World, plugin: usize, id: String, uid: Uid, op: AdminOp) ->
             // A world started again under the same key never asked.
             let _ = handle
                 .run(move |cx| {
-                    if cx.id() == asker {
+                    if cx.id() == task {
                         let reply = WitReply::Op(answer);
-                        world::call(cx.world, plugin, |instance| {
+                        world::call_on(cx.world, plugin, asker, |instance| {
                             instance.on_reply(ticket, &reply)
                         });
                     }
@@ -177,6 +196,7 @@ mod tests {
     use crate::plugin::testing::{Fixtures, NOTHING, world};
 
     const UID: Uid = Uid(10_001);
+    const ASKING: InstanceKind = InstanceKind::World(1);
 
     fn grant() -> AdminOp {
         AdminOp {
@@ -231,9 +251,15 @@ mod tests {
         let fixtures = Fixtures::new("op-reach").add("item_gift", "noop", &[], 0);
         let (mut world, _) = world(&fixtures.load(), NOTHING);
 
-        let here = scoped(&mut world, 0, || run_op(UID.0, grant(), Reach::World));
-        let routed = scoped(&mut world, 0, || run_op(UID.0, grant(), Reach::Region));
-        let again = scoped(&mut world, 0, || run_op(UID.0, grant(), Reach::Region));
+        let here = scoped(&mut world, 0, || {
+            run_op(UID.0, grant(), Reach::World, ASKING)
+        });
+        let routed = scoped(&mut world, 0, || {
+            run_op(UID.0, grant(), Reach::Region, ASKING)
+        });
+        let again = scoped(&mut world, 0, || {
+            run_op(UID.0, grant(), Reach::Region, ASKING)
+        });
 
         assert!(matches!(here, Err(OpError::Denied(node)) if node == ADMIN_OP));
         assert!(matches!(routed, Ok(OpOutcome::Pending(1))));
@@ -252,7 +278,7 @@ mod tests {
             ..AdminOp::default()
         };
 
-        let ran = scoped(&mut world, 0, || run_op(UID.0, kick, Reach::World));
+        let ran = scoped(&mut world, 0, || run_op(UID.0, kick, Reach::World, ASKING));
 
         assert!(matches!(ran, Ok(OpOutcome::Pending(_))));
     }
@@ -269,10 +295,14 @@ mod tests {
         let teleport = op(admin_op::Op::TeleportToPlayer(TeleportToPlayerOp::default()));
 
         let here = scoped(&mut world, 0, || {
-            run_op(UID.0, announce.clone(), Reach::World)
+            run_op(UID.0, announce.clone(), Reach::World, ASKING)
         });
-        let moved = scoped(&mut world, 0, || run_op(UID.0, teleport, Reach::World));
-        let granted = scoped(&mut world, 0, || run_op(UID.0, announce, Reach::Region));
+        let moved = scoped(&mut world, 0, || {
+            run_op(UID.0, teleport, Reach::World, ASKING)
+        });
+        let granted = scoped(&mut world, 0, || {
+            run_op(UID.0, announce, Reach::Region, ASKING)
+        });
 
         assert!(matches!(here, Err(OpError::Denied(node)) if node == ADMIN_OP));
         assert!(matches!(moved, Err(OpError::Denied(node)) if node == ADMIN_OP));
