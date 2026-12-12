@@ -48,17 +48,17 @@ The game server: world tasks, login and save, offline operations.
   with the reply's status, its plain `output` and its styled lines when any span is styled;
   `R.game.{id}.admin.suggest`, `R.game.server.announce` and the 30 s command table refresh;
   `announce_notify`; `origin_of`, where a player on this process stands, or why it can't be read.
-- `src/builder.rs`: `GameBuilder` (`new`, `stock`, `add`, `without`, `offline_op`,
-  `activity_kind`, `plugins`, `build`; `plugins` loads the server plugins and adds `plugin-bridge`
-  after `game-seam` and their commands after the stock ones), `stock_plugins`, the core pair, `BuildError`; the game's own plugins
-  and `game-seam` register last, the stock offline op handlers are `GrantItems`, `AuditResult`,
-  `ChargeBack`, `AvatarRenameAuditResult` and `ResetAvatarRename` (with `feature-gcg`, `GcgSettle`
-  too; with `feature-activity`, `ExpeditionAssist`), the stock commands before the plugins' world
-  commands, then `gacha` when its plugin is
-  registered; `game-coop` registers between login and the seam; the test that a left-out plugin
-  takes exactly its commands with it; the test that keeps `docs/wiki/COMMANDS.md` current, which
-  runs only with the root crate's `full` features (`OPEN_SHEN_BLESS_COMMANDS=1 cargo test -p
-  open-shen -p open-shen-game command_reference` rewrites it).
+- `src/builder.rs`: `GameBuilder` (`new`, `stock`, `add`, `without`, `offline_op`, `activity_kind`,
+  `plugins`, `build`; `plugins` loads the server plugins and adds `plugin-bridge` after `game-seam`
+  and their commands after the stock ones), `stock_plugins`, the core pair, `BuildError`; the game's
+  own plugins and `game-seam` register last, the stock offline op handlers are `GrantItems`,
+  `AuditResult`, `ChargeBack`, `AvatarRenameAuditResult` and `ResetAvatarRename` (with
+  `feature-gcg`, `GcgSettle` too; with `feature-activity`, `ExpeditionAssist`), the stock commands
+  before the plugins' world commands, then `gacha` when its plugin is registered; `game-coop`
+  registers between login and the seam; the test that a left-out plugin takes exactly its commands
+  with it; the test that keeps `docs/wiki/COMMANDS.md` current, which runs only with the root
+  crate's `full` features (`OPEN_SHEN_BLESS_COMMANDS=1 cargo test -p open-shen -p open-shen-game
+  command_reference` rewrites it).
 - `src/chat.rs`: The chat frontend (feature `feature-social`): `ContactMessage`'s executor, one
   ordered worker per player and login with its `TargetMemory` (a line or answer from an ended
   login is dropped, a `Login` hook ends the old worker), the player's own permissions and text map, answers sent as Unity rich-text
@@ -68,21 +68,20 @@ The game server: world tasks, login and save, offline operations.
   dispatcher's hooks and `Console`, which every frontend awaits,
   a routed world command's run, indexed in `src/commands/INDEX.md`.
 - `src/config.rs`: `GameConfig` (`[game]` as `GameSections` plus `[resources]`, the presence
-  heartbeat, the shared file's `[[dispatch.hotfix]]` entries and `[plugins]`), the `[game.*]` section structs
-  with their owners' defaults, `LoginSaveConfig` (with `transfer_timeout_ms` and
+  heartbeat, the shared file's `[[dispatch.hotfix]]` entries and `[plugins]`), the `[game.*]`
+  section structs with their owners' defaults, `LoginSaveConfig` (with `transfer_timeout_ms` and
   `home_save_interval_ms`), `load_config` (which also refuses a zero `home_save_interval_ms`, a zero
   `[game.lua]` limit, a `[game.audit]` url that is not http or https, a zero `timeout_ms`, a
-  `[game.combat] max_hit_damage` that is not a positive number, a `[game.mail]` reason that is
-  no `ActionReasonType` name, mail text over multi's byte limits or a first-login mail without
-  exactly one of text and template or with more than 50 items, a `[game.player.teams]` with a
-  `default_teams` other than 4 or a `max_teams` below it, an empty or duplicate hotfix
-  `version`, and a `[game.shop] rotate_anchor` that is not RFC 3339 or is before 1970),
-  `ConsoleConfig` (`[game.console]`, which refuses an unknown `language` and a zero
-  `reply_timeout_ms`; `ConsoleColor` turns the terminal console's colors off with `never`),
-  `SegmentCrcSection` (`[game.segment_crc] dir`, unset is off),
-  `DebugSection` (`[game.debug] auto_born`), `DailySection` (`[game.daily]
-  timezone`, the host's zone when unset), `ShopSection` (`[game.shop] rotate_anchor` and
-  `free_recharge`, on by default).
+  `[game.combat] max_hit_damage` that is not a positive number, a `[game.mail]` reason that is no
+  `ActionReasonType` name, mail text over multi's byte limits or a first-login mail without exactly
+  one of text and template or with more than 50 items, a `[game.player.teams]` with a
+  `default_teams` other than 4 or a `max_teams` below it, an empty or duplicate hotfix `version`,
+  and a `[game.shop] rotate_anchor` that is not RFC 3339 or is before 1970), `ConsoleConfig`
+  (`[game.console]`, which refuses an unknown `language` and a zero `reply_timeout_ms`;
+  `ConsoleColor` turns the terminal console's colors off with `never`), `SegmentCrcSection`
+  (`[game.segment_crc] dir`, unset is off), `DebugSection` (`[game.debug] auto_born`),
+  `DailySection` (`[game.daily] timezone`, the host's zone when unset), `ShopSection` (`[game.shop]
+  rotate_anchor` and `free_recharge`, on by default).
 - `src/console.rs`: `run_stdin` (lines read on a plain thread) and `serve_with_stdin`, which the
   game binary and the all-in-one run; SIGTTIN is ignored, so a background read ends the reader.
   A foreground Unix terminal or a Windows console gets the line editor instead: ANSI-colored
@@ -127,8 +126,9 @@ The game server: world tasks, login and save, offline operations.
 - `src/login/`: Player login, online directory, node bookkeeping, ping, indexed in
   `src/login/INDEX.md`.
 - `src/main.rs`: The stock binary through the bootstrap's `main`, `/metrics` included, on
-  `GameBuilder::stock` with the `[plugins]` it enables, with the stdin console through `serve_with_stdin`; a first argument
-  `quest-report` or `watcher-report` runs that subcommand instead.
+  `GameBuilder::stock` with the `[plugins]` it enables, with the stdin console through
+  `serve_with_stdin`; a first argument `quest-report` or `watcher-report` runs that subcommand
+  instead.
 - `src/multi/`: The game's side of multi: `ServerCalls`, each world's multi calls with the partition
   lookup, the region partition and node topics (`mod.rs`), with feature-home 075's `BlueprintCall`
   on the region's `blueprint.*` subjects (`blueprint.rs`), with feature-activity, feature-gacha or
