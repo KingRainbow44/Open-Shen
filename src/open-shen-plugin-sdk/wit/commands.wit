@@ -86,7 +86,7 @@ interface commands {
 
     variant command-reply {
         output(command-output),
-        /// The answer follows through `reply`; the host fails the call after 30 s.
+        /// The answer follows through `reply`; the host fails the call after 8 s.
         pending,
     }
 

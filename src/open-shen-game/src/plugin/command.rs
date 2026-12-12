@@ -255,7 +255,7 @@ struct Later {
 }
 
 impl LaterReply {
-    /// The plugin's answer, or a failure once it's had 30 seconds.
+    /// The plugin's answer, or a failure once it's had `REPLY_TIMEOUT`.
     pub(crate) async fn wait(self) -> Result<Reply, String> {
         let later = self.0.into_inner().unwrap_or_else(PoisonError::into_inner);
 
@@ -291,7 +291,7 @@ pub(crate) fn run_service_command(
 }
 
 impl GamePlugins {
-    /// Waits 30 s in all, through a `pending` answer too.
+    /// Waits `REPLY_TIMEOUT` in all, through a `pending` answer too.
     fn on_service(&self, command: PluginCommand, args: &Args) -> Result<Reply, String> {
         let locale = args.locale();
         let mut call = self.call_of(command, args, None)?;
