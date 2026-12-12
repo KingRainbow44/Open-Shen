@@ -1,0 +1,236 @@
+//! The bodies a robot sends, as the gate log writes them.
+
+use std::f32::consts::TAU;
+
+use base64::Engine;
+use base64::engine::general_purpose::STANDARD;
+use serde_json::{Value as Json, json};
+use tokio::time::Duration;
+
+use crate::codec::{CodecError, encode_client};
+use crate::replay::client::{CLIENT_VERSION, Login};
+
+/// Aether, the avatar the born screen's default pick gives.
+const BORN_AVATAR: u32 = 10000005;
+const BORN_NICKNAME: &str = "Robot";
+/// The Server friend that runs chat commands.
+const CONSOLE_UID: u32 = 99;
+/// `OPEN_STATE_MULTIPLAYER`, which a fresh account lacks and co-op needs.
+const OPEN_STATE_MULTIPLAYER: u32 = 49;
+const WALK_RADIUS: f32 = 4.0;
+/// A slow walk's speed, well under any speed check.
+const WALK_SPEED: f32 = 2.0;
+const HIT_DAMAGE: f32 = 10.0;
+
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub(crate) struct Position {
+    pub x: f32,
+    pub y: f32,
+    pub z: f32,
+}
+
+impl Position {
+    pub fn from_json(vector: &Json) -> Self {
+        let axis = |name: &str| vector[name].as_f64().unwrap_or_default() as f32;
+        Self { x: axis("x"), y: axis("y"), z: axis("z") }
+    }
+
+    fn to_json(self) -> Json {
+        json!({ "x": self.x, "y": self.y, "z": self.z })
+    }
+}
+
+/// A body ready for `GateSession::send`.
+pub(crate) type Encoded = (open_shen_proto::CmdId, Vec<u8>);
+
+pub(crate) fn token_req(login: &Login, ticket: &str) -> Result<Encoded, CodecError> {
+    let body = json!({
+        "account_type": 1,
+        "account_uid": login.account_id,
+        "account_token": login.combo_token,
+        "channel_id": 1,
+        "lang": 1,
+        "platform_type": 3,
+        "ticket": ticket,
+    });
+    encode_client("GetPlayerTokenReq", &body)
+}
+
+pub(crate) fn login_req(login: &Login) -> Result<Encoded, CodecError> {
+    let body = json!({
+        "account_type": 1,
+        "checksum_client_version": CLIENT_VERSION,
+        "language_type": 1,
+        "platform_type": 3,
+        "token": login.combo_token,
+    });
+    encode_client("PlayerLoginReq", &body)
+}
+
+pub(crate) fn born_req() -> Result<Encoded, CodecError> {
+    let body = json!({ "avatar_id": BORN_AVATAR, "nick_name": BORN_NICKNAME });
+    encode_client("SetPlayerBornDataReq", &body)
+}
+
+/// One step of scene entry, `EnterSceneReadyReq` through `PostEnterSceneReq`.
+pub(crate) fn scene_step(kind: &str, token: u64) -> Result<Encoded, CodecError> {
+    encode_client(kind, &json!({ "enter_scene_token": token }))
+}
+
+pub(crate) fn ping_req(seq: u32, client_time: u64) -> Result<Encoded, CodecError> {
+    let body = json!({ "seq": seq, "client_time": client_time, "fps": 60 });
+    encode_client("PingReq", &body)
+}
+
+/// Where a walk round `origin` is after `walked`, wrapped in a union as the client sends it.
+pub(crate) fn walk_union(
+    entity_id: u32,
+    origin: Position,
+    walked: Duration,
+    seq: u32,
+) -> Result<Encoded, CodecError> {
+    let angle = walked.as_secs_f32() * WALK_SPEED / WALK_RADIUS % TAU;
+    let pos = Position {
+        x: origin.x + WALK_RADIUS * angle.cos(),
+        z: origin.z + WALK_RADIUS * angle.sin(),
+        ..origin
+    };
+    let speed = Position {
+        x: -WALK_SPEED * angle.sin(),
+        y: 0.0,
+        z: WALK_SPEED * angle.cos(),
+    };
+    let entry = json!({
+        "combat_data": {
+            "argument": "ENTITY_MOVE",
+            "message": {
+                "entity_id": entity_id,
+                "motion_info": {
+                    "pos": pos.to_json(),
+                    "rot": { "y": (90.0 - angle.to_degrees()).rem_euclid(360.0) },
+                    "speed": speed.to_json(),
+                    "state": "WALK",
+                },
+                "scene_time": walked.as_millis() as u64,
+                "reliable_seq": seq,
+            },
+        },
+        "forward_type": "TO_ALL_EXCEPT_CUR",
+    });
+    union(
+        "CombatInvocationsNotify",
+        &json!({ "invoke_list": [entry] }),
+    )
+}
+
+pub(crate) fn hit_union(attacker_id: u32, defense_id: u32) -> Result<Encoded, CodecError> {
+    let entry = json!({
+        "combat_data": {
+            "argument": "EVT_BEING_HIT",
+            "message": {
+                "attack_result": {
+                    "attacker_id": attacker_id,
+                    "defense_id": defense_id,
+                    "damage": HIT_DAMAGE,
+                },
+            },
+        },
+        "forward_type": "TO_ALL",
+    });
+    union(
+        "CombatInvocationsNotify",
+        &json!({ "invoke_list": [entry] }),
+    )
+}
+
+pub(crate) fn open_coop_req() -> Result<Encoded, CodecError> {
+    let text = format!("openstate @s {OPEN_STATE_MULTIPLAYER} 1");
+    encode_client(
+        "PrivateChatReq",
+        &json!({ "target_uid": CONSOLE_UID, "text": text }),
+    )
+}
+
+pub(crate) fn apply_req(host_uid: u32) -> Result<Encoded, CodecError> {
+    encode_client("PlayerApplyEnterMpReq", &json!({ "target_uid": host_uid }))
+}
+
+pub(crate) fn agree_req(guest_uid: u64) -> Result<Encoded, CodecError> {
+    let body = json!({ "apply_uid": guest_uid, "is_agreed": true });
+    encode_client("PlayerApplyEnterMpResultReq", &body)
+}
+
+pub(crate) fn join_req(host_uid: u64) -> Result<Encoded, CodecError> {
+    encode_client("JoinPlayerSceneReq", &json!({ "target_uid": host_uid }))
+}
+
+fn union(kind: &str, body: &Json) -> Result<Encoded, CodecError> {
+    let (cmd_id, inner) = encode_client(kind, body)?;
+    let entry = json!({ "message_id": cmd_id.0, "body": STANDARD.encode(inner) });
+    encode_client("UnionCmdNotify", &json!({ "cmd_list": [entry] }))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::codec::{VERSION, decode_server};
+
+    fn kind_of((cmd_id, body): Encoded) -> String {
+        VERSION
+            .decode(cmd_id, &body)
+            .unwrap()
+            .kind()
+            .name()
+            .to_owned()
+    }
+
+    #[test]
+    fn every_body_the_robot_sends_encodes_as_the_72_client_would() {
+        let login = Login {
+            account_id: "7".into(),
+            combo_token: "combo".into(),
+        };
+        let origin = Position { x: 100.0, y: 200.0, z: -50.0 };
+        let sent = [
+            (token_req(&login, "ticket").unwrap(), "GetPlayerTokenReq"),
+            (login_req(&login).unwrap(), "PlayerLoginReq"),
+            (born_req().unwrap(), "SetPlayerBornDataReq"),
+            (
+                scene_step("SceneInitFinishReq", 9).unwrap(),
+                "SceneInitFinishReq",
+            ),
+            (ping_req(3, 1_800_000_000).unwrap(), "PingReq"),
+            (
+                walk_union(16777217, origin, Duration::from_secs(4), 5).unwrap(),
+                "UnionCmdNotify",
+            ),
+            (hit_union(16777217, 33554433).unwrap(), "UnionCmdNotify"),
+            (open_coop_req().unwrap(), "PrivateChatReq"),
+            (apply_req(100000002).unwrap(), "PlayerApplyEnterMpReq"),
+            (agree_req(100000003).unwrap(), "PlayerApplyEnterMpResultReq"),
+            (join_req(100000002).unwrap(), "JoinPlayerSceneReq"),
+        ];
+        for (encoded, kind) in sent {
+            assert_eq!(kind_of(encoded), kind);
+        }
+    }
+
+    #[test]
+    fn a_walk_moves_the_entity_round_its_origin_inside_the_radius() {
+        let origin = Position { x: 10.0, y: 5.0, z: 10.0 };
+        let (cmd_id, body) = walk_union(42, origin, Duration::from_millis(700), 7).unwrap();
+        let (_, union) = decode_server(cmd_id, &body).unwrap();
+        let entry = &union["cmd_list"][0];
+        let inner = STANDARD.decode(entry["body"].as_str().unwrap()).unwrap();
+        let message_id = u16::try_from(entry["message_id"].as_u64().unwrap()).unwrap();
+        let (kind, moves) = decode_server(open_shen_proto::CmdId(message_id), &inner).unwrap();
+        assert_eq!(kind, "CombatInvocationsNotify");
+
+        let moved = &moves["invoke_list"][0]["combat_data"]["message"];
+        assert_eq!(moved["entity_id"], 42);
+        let pos = Position::from_json(&moved["motion_info"]["pos"]);
+        let distance = ((pos.x - origin.x).powi(2) + (pos.z - origin.z).powi(2)).sqrt();
+        assert!((distance - WALK_RADIUS).abs() < 0.01, "{distance}");
+        assert_eq!(pos.y, origin.y);
+    }
+}
