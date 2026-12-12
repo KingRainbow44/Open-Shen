@@ -27,9 +27,8 @@ use super::{op, script, storage, world};
 
 /// What `entities-near` answers at most.
 const NEAR_CAP: usize = 256;
-/// Longer system messages are cut here.
-#[cfg(feature = "feature-social")]
-const MESSAGE_CHARS: usize = 1000;
+/// Longer system messages, and refusal reasons, are cut here.
+pub(super) const MESSAGE_CHARS: usize = 1000;
 
 const IMPORTS: GameImports = GameImports {
     player,

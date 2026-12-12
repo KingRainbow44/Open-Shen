@@ -19,6 +19,7 @@ use open_shen_types::Uid;
 use tokio::sync::oneshot;
 
 use super::bridge::wit_vec;
+use super::reads::MESSAGE_CHARS;
 use super::world::call;
 use super::{GamePlugins, PluginWorld};
 
@@ -132,7 +133,9 @@ fn tell_refused(world: &mut World, uid: Uid, reason: &str) {
 fn tell_refused(_: &mut World, _: Uid, _: &str) {}
 
 fn refused(locale: Locale, reason: &str) -> String {
-    locale.format("plugin-refused", &[("reason", reason.to_owned().into())])
+    let reason: String = reason.chars().take(MESSAGE_CHARS).collect();
+
+    locale.format("plugin-refused", &[("reason", reason.into())])
 }
 
 /// Asks the `command.run` checkers before `call`, then raises `command.executed` after it.
@@ -359,6 +362,16 @@ mod tests {
             told,
             ["A server plugin refused this: spoiler is not allowed"]
         );
+    }
+
+    #[test]
+    fn a_long_reason_is_cut_like_a_system_message() {
+        let reason = "x".repeat(MESSAGE_CHARS + 1);
+
+        let told = refused(Locale::EnUs, &reason);
+
+        assert!(told.contains(&reason[..MESSAGE_CHARS]));
+        assert!(!told.contains(&reason));
     }
 
     fn attempt(line: &str) -> Attempt {
