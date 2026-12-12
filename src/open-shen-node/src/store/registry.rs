@@ -1,5 +1,5 @@
 use std::cmp::Ordering as CmpOrdering;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::Duration;
 
@@ -56,18 +56,38 @@ pub struct RegisteredCommand<'a> {
     pub differs: bool,
 }
 
+type ServerKey = (ServiceKind, ServerId);
+
 #[derive(Default)]
 pub struct ServerRegistry {
-    records: HashMap<(ServiceKind, ServerId), ServerRecord>,
+    records: HashMap<ServerKey, ServerRecord>,
+    /// Records to persist; load and liveness changes are left out.
+    changed: HashSet<ServerKey>,
 }
 
 impl ServerRegistry {
+    pub(crate) fn restored(records: impl IntoIterator<Item = ServerRecord>) -> Self {
+        let records = records
+            .into_iter()
+            .map(|record| ((record.identity.kind, record.identity.id), record))
+            .collect();
+
+        Self { records, changed: HashSet::new() }
+    }
+
+    pub(crate) fn take_changed(&mut self) -> HashSet<ServerKey> {
+        std::mem::take(&mut self.changed)
+    }
+
     pub(crate) fn get(&self, kind: ServiceKind, id: ServerId) -> Option<&ServerRecord> {
         self.records.get(&(kind, id))
     }
 
     pub(crate) fn remove(&mut self, kind: ServiceKind, id: ServerId) -> Option<ServerRecord> {
-        self.records.remove(&(kind, id))
+        let removed = self.records.remove(&(kind, id))?;
+        self.changed.insert((kind, id));
+
+        Some(removed)
     }
 
     pub(crate) fn is_game(&self, id: ServerId) -> bool {
@@ -161,6 +181,7 @@ impl NodeStore {
                     record.commands = commands;
                     record.last_seen = now;
                     record.forgiven = Duration::ZERO;
+                    self.servers.changed.insert(key);
                     return changes;
                 }
                 CmpOrdering::Greater => {}
@@ -188,6 +209,7 @@ impl NodeStore {
         };
 
         self.servers.records.insert(key, record);
+        self.servers.changed.insert(key);
         changes.push(StoreChange::ServerUp(identity));
 
         changes
@@ -211,6 +233,9 @@ impl NodeStore {
             CmpOrdering::Equal => {}
         }
 
+        if record.state != state {
+            self.servers.changed.insert((sender.kind, sender.id));
+        }
         record.load = load;
         record.state = state;
         record.optimistic = 0;

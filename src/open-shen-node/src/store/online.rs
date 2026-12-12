@@ -267,8 +267,8 @@ impl NodeStore {
         }
 
         let until = now + hold.min(MAX_HOLD);
-        let held = self.holds.entry(uid).or_insert(until);
-        *held = (*held).max(until);
+        let held = self.holds.get(&uid).map_or(until, |held| until.max(*held));
+        self.holds.insert(uid, held);
 
         Ok(())
     }
