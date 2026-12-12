@@ -110,7 +110,10 @@ impl Accounts {
 }
 
 /// The account a redeemed token belongs to; gone or deleted spends it for nothing.
-async fn token_owner(accounts: &Accounts, account: AccountId) -> Result<AccountRow, AccountError> {
+pub(super) async fn token_owner(
+    accounts: &Accounts,
+    account: AccountId,
+) -> Result<AccountRow, AccountError> {
     match accounts.get(AccountKey::Id(account)).await {
         Ok(row) if row.deleted_at.is_none() => Ok(row),
         Ok(_) | Err(AccountError::UnknownAccount) => Err(AccountError::TokenRejected),

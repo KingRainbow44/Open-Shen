@@ -3,9 +3,10 @@ use open_shen_types::{AccountId, UnixMillis};
 use tracing::{debug, info};
 use zeroize::Zeroizing;
 
+use super::email::token_owner;
 use super::{
     AccountError, Accounts, Email, IssuedToken, LimitKey, OneTimeKind, check_not_deleted, hash,
-    throttled, verify,
+    stamp, throttled, verify,
 };
 
 /// A new password signs out whoever held one of these and cancels what they queued.
@@ -67,7 +68,9 @@ impl Accounts {
     ) -> Result<IssuedToken, AccountError> {
         self.check_current_password(account, current, now).await?;
         self.policy.check(new)?;
-        self.replace_password(account.id, new, now).await?;
+        let password_hash = hash(Zeroizing::new(new.to_owned())).await?;
+        self.replace_password(account.id, &password_hash, now)
+            .await?;
         info!("account {} changed its password", account.id);
 
         self.issue_web_session(account.id, now).await
@@ -95,7 +98,7 @@ impl Accounts {
         Ok(PasswordReset { account: account.id, email, token })
     }
 
-    /// Checks the policy first, so a refused password leaves the token unspent.
+    /// Checks the policy and hashes first, so a refused password or a timeout leaves the token.
     ///
     /// A token mailed to an address the account no longer holds is refused.
     pub async fn reset_password(
@@ -105,23 +108,23 @@ impl Accounts {
         now: UnixMillis,
     ) -> Result<AccountId, AccountError> {
         self.policy.check(new)?;
+        self.live_token(TokenKind::PasswordReset, token, now)
+            .await?;
+        let password_hash = hash(Zeroizing::new(new.to_owned())).await?;
         let token = self
             .redeem_one_time(OneTimeKind::PasswordReset, token, now)
             .await?;
 
-        let account = self
-            .store
-            .account_by_id(token.account_id)
-            .await?
-            .filter(|account| account.deleted_at.is_none())
-            .ok_or(AccountError::TokenRejected)?;
+        // Held so a concurrent email change can't be overwritten with the old address.
+        let _writing = self.writes.lock().await;
+        let account = token_owner(self, token.account_id).await?;
         let email = token
             .detail
             .as_deref()
             .filter(|&bound| account.email.as_deref() == Some(bound))
             .ok_or(AccountError::TokenRejected)?;
 
-        self.replace_password(account.id, new, now)
+        self.replace_password(account.id, &password_hash, now)
             .await
             .map_err(|error| match error {
                 AccountError::UnknownAccount => AccountError::TokenRejected,
@@ -131,7 +134,7 @@ impl Accounts {
         // The mail reached the player, so the address is proven too.
         if account.email_verified_at.is_none() {
             self.store
-                .set_account_email(account.id, Some(email), Some(now), now)
+                .set_account_email(account.id, Some(email), Some(now), stamp(now))
                 .await?;
         }
 
@@ -144,13 +147,12 @@ impl Accounts {
     async fn replace_password(
         &self,
         account: AccountId,
-        new: &str,
+        password_hash: &str,
         now: UnixMillis,
     ) -> Result<(), AccountError> {
-        let password_hash = hash(Zeroizing::new(new.to_owned())).await?;
         if !self
             .store
-            .set_account_password(account, &password_hash, now)
+            .set_account_password(account, password_hash, now)
             .await?
         {
             return Err(AccountError::UnknownAccount);
