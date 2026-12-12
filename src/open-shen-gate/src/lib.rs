@@ -117,6 +117,10 @@ async fn listen_and_serve(
     let (connector, tunnel_events) =
         TunnelConnector::new(broker.clone(), TunnelDialConfig::default());
     let deps = routing_deps(&config, broker.clone(), connector, keys);
+    #[cfg(feature = "plugins")]
+    if let Some(plugins) = &deps.plugins {
+        plugins.connect(&broker).await?;
+    }
 
     let changes = broker
         .subscribe(&broker.topic(&node::SERVER_CHANGED), Delivery::Fanout)
