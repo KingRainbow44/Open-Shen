@@ -14,7 +14,8 @@ and the registration page.
 - `src/accounts/authkey.rs`: `Authkey` (`<region>.<uid>.<32 alphanumerics>`), `AuthkeyOwner`.
 - `src/accounts/email.rs`: Email verification and change on `Accounts`.
 - `src/accounts/limiter.rs`: `LoginLimiter`, `LimitKey` and the `Reserved` guard, failed logins
-  per account and per address (IPv6 per /64) over the 15-minute `LOGIN_WINDOW`; `per_host`.
+  per account (or unknown name) and per address (IPv6 per /64) over the 15-minute
+  `LOGIN_WINDOW`; `per_host`.
 - `src/accounts/mod.rs`: `Accounts` (password, session and combo logins, auto-create, create,
   permissions, bans, delete and reactivate, authkeys), `AccountError`, `AccountChange`.
 - `src/accounts/name.rs`: `Username` and `Email` parsing, lowercased, `NameError`.
@@ -40,7 +41,7 @@ and the registration page.
 - `src/api/account.rs`: `GET /account`, `POST /account/delete` and `/account/reactivate`.
 - `src/api/auth.rs`: `ApiKeys` (the `key_file` keys and the hashed `api_key` rows, compared in
   constant time; create, list, revoke), `read_key_file`, `ApiKeyCaller`, `WebSession`, the
-  per-route `authenticate` layer.
+  per-route `authenticate` layer (a wrong key counts as a failed login from the address).
 - `src/api/body.rs`: `Body<T>`, the JSON body extractor answering `bad_request`.
 - `src/api/config.rs`: `[sdk.frontend]` (`FrontendConfig`: `frontend_url`, `cors_origins`,
   `key_file`, `require_email_verification`, token TTLs) and its checks.
