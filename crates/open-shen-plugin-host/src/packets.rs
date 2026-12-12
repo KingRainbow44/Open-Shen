@@ -42,6 +42,8 @@ const NEVER_HOOKED: &[MessageKind] = &[
 ];
 /// feature-social's `SERVER_CONTACT_UID`, which the game pins in a test.
 const SERVER_CONTACT: u32 = 99;
+/// Receivers one `exclude` or `send-to-client` may name.
+pub(crate) const MAX_PLAYERS: usize = 256;
 const MAX_KIND: u16 = max_kind(MessageKind::ALL);
 const KIND_WORDS: usize = MAX_KIND as usize / u64::BITS as usize + 1;
 
@@ -99,6 +101,8 @@ pub enum Refused {
     },
     #[error("the replacement would run a server command as the player")]
     RunsCommands,
+    #[error("an exclude names at most {MAX_PLAYERS} players")]
+    TooManyPlayers,
 }
 
 impl Default for KindSet {
@@ -349,6 +353,7 @@ impl LoadedPlugin {
         match action {
             PacketAction::Pass => Ok(Hooked::Pass),
             PacketAction::Drop => Ok(Hooked::Drop),
+            PacketAction::Exclude(uids) if uids.len() > MAX_PLAYERS => Err(Refused::TooManyPlayers),
             PacketAction::Exclude(uids) => Ok(Hooked::Exclude(uids)),
             PacketAction::Replace(body) => match Packet::decode_base(kind, &body) {
                 Ok(packet) if runs_commands(&packet) => Err(Refused::RunsCommands),
@@ -427,6 +432,10 @@ impl packets::Host for InstanceState {
         kind: u16,
         body: Vec<u8>,
     ) -> Result<(), HostError> {
+        if matches!(&target, PacketTarget::Players(uids) if uids.len() > MAX_PLAYERS) {
+            let why = format!("a packet goes to at most {MAX_PLAYERS} players");
+            return Err(HostError::InvalidArgument(why));
+        }
         let (_, packet) = self.writable(kind, &body)?;
         if matches!(self.kind(), InstanceKind::Worker(_)) {
             return self.send_in_session(&target, Sent::ToClient(packet));
@@ -750,6 +759,44 @@ mod tests {
 
         assert!(matches!(refused, Err(Refused::RunsCommands)), "{refused:?}");
         assert!(matches!(chat, Ok(Hooked::Replace { .. })));
+    }
+
+    #[test]
+    fn an_exclude_past_the_player_cap_is_refused() {
+        let loaded = Loaded::new("packet-exclude-cap", "noop", &[WRITE_CHAT]);
+        let kind = MessageKind::PrivateChatNotify;
+        let uids = |count: u32| PacketAction::Exclude((0..count).collect());
+
+        let capped = loaded.plugin().accept(kind, uids(MAX_PLAYERS as u32));
+        let refused = loaded.plugin().accept(kind, uids(MAX_PLAYERS as u32 + 1));
+
+        assert!(matches!(capped, Ok(Hooked::Exclude(_))));
+        assert!(
+            matches!(refused, Err(Refused::TooManyPlayers)),
+            "{refused:?}"
+        );
+    }
+
+    #[test]
+    fn send_to_client_refuses_more_players_than_the_cap() {
+        let loaded = Loaded::new("packet-send-cap", "noop", &[WRITE_ANNOUNCE]);
+        let kind = MessageKind::ServerAnnounceNotify.to_u16();
+        let players = PacketTarget::Players((0..=MAX_PLAYERS as u32).collect());
+
+        let sent = loaded.world(1).call(|_, store| {
+            let state = store.data_mut();
+            Ok(packets::Host::send_to_client(
+                state,
+                players,
+                kind,
+                announce_body(),
+            ))
+        });
+
+        assert!(
+            matches!(sent, Ok(Err(HostError::InvalidArgument(_)))),
+            "{sent:?}"
+        );
     }
 
     #[test]

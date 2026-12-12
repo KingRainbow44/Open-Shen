@@ -8,6 +8,7 @@ use open_shen_proto::MessageKind;
 use wasmtime::{ResourceLimiter, Store, Trap};
 
 use crate::engine::{deadline_ticks, engine};
+use crate::game::lua_fits;
 use crate::messages::ToWorld;
 use crate::plugin::{Code, LoadedPlugin};
 use crate::series::MemoryChange;
@@ -325,7 +326,10 @@ impl PluginInstance {
         cx: ScriptContext,
         args: &LuaValues,
     ) -> Result<Result<LuaValues, String>, CallError> {
-        self.call(|bindings, store| bindings.call_on_script_call(store, name, cx, args))
+        let answered =
+            self.call(|bindings, store| bindings.call_on_script_call(store, name, cx, args))?;
+
+        Ok(answered.and_then(|values| lua_fits(&values).map(|()| values)))
     }
 
     pub fn on_http(&mut self, request: &HttpRequest) -> Result<HttpReply, CallError> {

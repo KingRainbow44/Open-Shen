@@ -8,7 +8,7 @@ use open_shen_transport::ServiceKind;
 use open_shen_transport::admin::AdminOp;
 use open_shen_types::PermissionNode;
 
-use crate::op::{admin_op, write_node};
+use crate::op::{MAX_ITEM_LINES, admin_op, item_lines, write_node};
 use crate::state::InstanceState;
 use crate::unsupported::unsupported;
 use crate::wit::events::QuestState;
@@ -26,6 +26,8 @@ const SCRIPT_CALL: &str = "script.call";
 const SCRIPT_DEFINE: &str = "script.define";
 /// `ScriptLib` names one plugin may define.
 const MAX_DEFINITIONS: usize = 64;
+/// Values, tables, and entries over all tables, that one hand-over of `lua-values` may hold.
+pub(crate) const MAX_LUA_ITEMS: usize = 1024;
 
 /// Where `run-op` may find its player.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -94,6 +96,21 @@ fn script_node(family: &str, name: &str) -> Result<String, HostError> {
     Ok(node)
 }
 
+/// Refuses `values` past `MAX_LUA_ITEMS`, which the game would turn into Lua tables on its task.
+pub(crate) fn lua_fits(values: &LuaValues) -> Result<(), String> {
+    let entries: usize = values.tables.iter().map(|table| table.entries.len()).sum();
+    let counts = [
+        ("values", values.values.len()),
+        ("tables", values.tables.len()),
+        ("table entries", entries),
+    ];
+
+    match counts.into_iter().find(|&(_, count)| count > MAX_LUA_ITEMS) {
+        Some((what, count)) => Err(format!("{count} {what}, past the {MAX_LUA_ITEMS} allowed")),
+        None => Ok(()),
+    }
+}
+
 impl InstanceState {
     fn game_read(&self) -> Result<&'static GameImports, HostError> {
         self.require(GAME_READ)?;
@@ -101,10 +118,15 @@ impl InstanceState {
     }
 
     fn checked_op(&mut self, op: WitAdminOp) -> Result<(AdminOp, Reach), OpError> {
+        let lines = item_lines(&op);
         let op = admin_op(op);
         let node = write_node(&op);
         if self.require(&node).is_err() {
             return Err(OpError::Denied(node));
+        }
+        if lines > MAX_ITEM_LINES {
+            let why = format!("an op carries at most {MAX_ITEM_LINES} item lines");
+            return Err(OpError::BadArgument(why));
         }
         self.mutate()
             .map_err(|_| OpError::Unavailable("the mutations of this call are used up".into()))?;
@@ -168,6 +190,7 @@ impl game::Host for InstanceState {
 impl script::Host for InstanceState {
     fn call(&mut self, name: String, args: LuaValues) -> Result<LuaValues, HostError> {
         self.require(&script_node(SCRIPT_CALL, &name)?)?;
+        lua_fits(&args).map_err(HostError::InvalidArgument)?;
         self.mutate()?;
         (imports(self.kind())?.script_call)(&name, args)
     }
@@ -197,11 +220,12 @@ impl script::Host for InstanceState {
 mod tests {
     use super::*;
     use crate::testing::Loaded;
-    use crate::wit::game::Host as _;
-    use crate::wit::script::Host as _;
+    use crate::wit::game::{Host as _, SendMailOp};
+    use crate::wit::script::{Host as _, LuaTable, LuaValue};
     use crate::wit::types::ItemCount;
 
     const GRANT: &str = "game.write.grant_items";
+    const MAIL: &str = "game.write.send_mail";
 
     fn grant() -> WitAdminOp {
         WitAdminOp::GrantItems(vec![ItemCount { item: 202, count: 1 }])
@@ -292,6 +316,70 @@ mod tests {
         let denied = "script.call.setgroupvariablevalue";
         assert!(matches!(set, Err(HostError::Denied(node)) if node == denied));
         assert!(matches!(get, Err(HostError::Unavailable(_))), "{get:?}");
+    }
+
+    fn items(lines: usize) -> Vec<ItemCount> {
+        vec![ItemCount { item: 202, count: 1 }; lines]
+    }
+
+    #[test]
+    fn an_op_with_more_item_lines_than_the_cap_is_a_bad_argument() {
+        let loaded = Loaded::new("op-item-cap", "noop", &[GRANT, MAIL]);
+        let mail = |lines| {
+            WitAdminOp::SendMail(SendMailOp {
+                title: "t".into(),
+                content: "c".into(),
+                sender: "s".into(),
+                items: items(lines),
+                expire_days: 1,
+                item_limit_type: 0,
+            })
+        };
+        let ran = loaded.world(1).call(|_, store| {
+            let state = store.data_mut();
+            Ok([
+                state.run_op(10_001, WitAdminOp::GrantItems(items(MAX_ITEM_LINES + 1))),
+                state.run_op(10_001, mail(MAX_ITEM_LINES + 1)),
+                state.run_op(10_001, WitAdminOp::GrantItems(items(MAX_ITEM_LINES))),
+            ])
+        });
+
+        let [grant, mail, capped] = ran.unwrap();
+        assert!(matches!(grant, Err(OpError::BadArgument(_))), "{grant:?}");
+        assert!(matches!(mail, Err(OpError::BadArgument(_))), "{mail:?}");
+        assert!(matches!(capped, Err(OpError::Unavailable(_))), "{capped:?}");
+    }
+
+    #[test]
+    fn lua_values_fit_only_under_each_cap() {
+        let integers = |count| vec![LuaValue::Integer(1); count];
+        let table = |entries| LuaTable {
+            entries: vec![(LuaValue::Integer(1), LuaValue::Nil); entries],
+        };
+        let values = |values, tables| LuaValues { values, tables };
+
+        assert!(lua_fits(&values(integers(MAX_LUA_ITEMS), vec![table(MAX_LUA_ITEMS)])).is_ok());
+        assert!(lua_fits(&values(integers(MAX_LUA_ITEMS + 1), Vec::new())).is_err());
+        assert!(lua_fits(&values(Vec::new(), vec![table(0); MAX_LUA_ITEMS + 1])).is_err());
+        let split = vec![table(MAX_LUA_ITEMS / 2), table(MAX_LUA_ITEMS / 2 + 1)];
+        assert!(lua_fits(&values(Vec::new(), split)).is_err());
+    }
+
+    #[test]
+    fn script_call_refuses_arguments_past_the_lua_caps() {
+        let loaded = Loaded::new("script-call-cap", "noop", &["script.call.*"]);
+        let args = LuaValues {
+            values: vec![LuaValue::Nil; MAX_LUA_ITEMS + 1],
+            tables: Vec::new(),
+        };
+        let called = loaded
+            .world(1)
+            .call(|_, store| Ok(store.data_mut().call("GetGroupVariableValue".into(), args)));
+
+        assert!(
+            matches!(called, Ok(Err(HostError::InvalidArgument(_)))),
+            "{called:?}"
+        );
     }
 
     #[test]

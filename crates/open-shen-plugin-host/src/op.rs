@@ -10,6 +10,9 @@ use open_shen_types::{ItemCount, ItemId};
 use crate::wit::game as wit;
 use crate::wit::types::ItemCount as WitItemCount;
 
+/// Item lines one grant or mail may carry.
+pub(crate) const MAX_ITEM_LINES: usize = 256;
+
 /// `game.write.` and the op's name in audit rows: `game.write.grant_items`.
 pub(crate) fn write_node(op: &AdminOp) -> String {
     format!("game.write.{}", op_name(op.op.as_ref()))
@@ -73,6 +76,14 @@ pub(crate) fn admin_op(op: wit::AdminOp) -> AdminOp {
     };
 
     AdminOp { op: Some(op), ..AdminOp::default() }
+}
+
+pub(crate) fn item_lines(op: &wit::AdminOp) -> usize {
+    match op {
+        wit::AdminOp::GrantItems(items) => items.len(),
+        wit::AdminOp::SendMail(mail) => mail.items.len(),
+        _ => 0,
+    }
 }
 
 fn item_line(line: WitItemCount) -> ItemCount {
