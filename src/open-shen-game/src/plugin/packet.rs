@@ -1,13 +1,12 @@
 //! Packet hooks at dispatch and flush, and the packets a plugin sends or injects.
 
-use std::collections::HashMap;
 use std::sync::atomic::AtomicU32;
 
 use bytes::Bytes;
 use open_shen_ecs::prelude::{Outbox, Recipient, World};
+use open_shen_plugin_host::Hooked;
 use open_shen_plugin_host::wit::packets::{Direction, PacketAction, PacketTarget};
 use open_shen_plugin_host::wit::types::HostError;
-use open_shen_plugin_host::{Hooked, KindSet, Registrations};
 use open_shen_proto::{MessageKind, Packet};
 use open_shen_transport::tunnel::{ClientSeq, OutFrame};
 use open_shen_types::Uid;
@@ -19,38 +18,11 @@ use super::reads::{player_of, with_world};
 use super::world::{self, PluginWorld};
 use crate::runtime::{InboundError, InboundPacket, throttle};
 
-/// The plugins hooking one direction: every kind one of them hears, then who, by priority.
-#[derive(Default)]
-pub(super) struct Hooks {
-    heard: KindSet,
-    plugins: HashMap<MessageKind, Vec<usize>>,
-}
-
 /// What the to-server hooks left of a client packet.
 pub(crate) enum Inbound {
     Passed,
     Dropped,
     Replaced(Packet),
-}
-
-impl Hooks {
-    /// `registrations` by plugin index, highest priority first.
-    pub(super) fn new(registrations: &[Registrations], direction: Direction) -> Self {
-        let mut hooks = Self::default();
-        for (plugin, registration) in registrations.iter().enumerate() {
-            let hooked = registration.packet_hooks().iter();
-            for hook in hooked.filter(|hook| hook.direction == direction) {
-                hooks.heard.insert(hook.kind);
-                hooks.plugins.entry(hook.kind).or_default().push(plugin);
-            }
-        }
-
-        hooks
-    }
-
-    fn plugins(&self, kind: MessageKind) -> &[usize] {
-        self.plugins.get(&kind).map_or(&[], Vec::as_slice)
-    }
 }
 
 /// Runs the to-server hooks on a packet from `uid`, each seeing the last one's rewrite.
@@ -61,7 +33,7 @@ pub(crate) fn inbound(
     kind: MessageKind,
     body: &[u8],
 ) -> Inbound {
-    if !plugins.to_server.heard.contains(kind) {
+    if !plugins.to_server.hears(kind) {
         return Inbound::Passed;
     }
 
@@ -101,7 +73,7 @@ pub(crate) fn outbound(
     receivers: &mut Vec<Uid>,
 ) {
     let kind = frame.kind;
-    if !plugins.to_client.heard.contains(kind) {
+    if !plugins.to_client.hears(kind) {
         return;
     }
 

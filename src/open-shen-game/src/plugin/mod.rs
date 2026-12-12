@@ -23,7 +23,9 @@ use open_shen_plugin_host::wit::events::{
 };
 use open_shen_plugin_host::wit::packets::Direction;
 use open_shen_plugin_host::wit::types::InstanceKind;
-use open_shen_plugin_host::{Clock, InstanceMode, PluginHost, PluginInstance, Registrations};
+use open_shen_plugin_host::{
+    Clock, InstanceMode, PacketHooks, PluginHost, PluginInstance, Registrations,
+};
 use open_shen_transport::Identity;
 use open_shen_types::Uid;
 use tracing::{info, warn};
@@ -52,8 +54,8 @@ pub struct GamePlugins {
     /// By event kind: the plugins listening, highest priority first.
     subscribers: Vec<Vec<(usize, Mode)>>,
     listeners: PluginListeners,
-    to_server: packet::Hooks,
-    to_client: packet::Hooks,
+    to_server: PacketHooks,
+    to_client: PacketHooks,
     /// Apart from the host, so a drain job never holds the last handle to its own thread.
     deferred: Vec<Arc<Deferred>>,
 }
@@ -120,8 +122,8 @@ impl GamePlugins {
         );
 
         let deferred = registrations.iter().map(|_| Arc::default()).collect();
-        let to_server = packet::Hooks::new(&registrations, Direction::ToServer);
-        let to_client = packet::Hooks::new(&registrations, Direction::ToClient);
+        let to_server = PacketHooks::new(&registrations, Direction::ToServer);
+        let to_client = PacketHooks::new(&registrations, Direction::ToClient);
 
         Self {
             host,
