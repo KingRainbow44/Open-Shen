@@ -53,7 +53,7 @@ pub(crate) enum RawSubscription {
     /// The subscriber's own Drop unsubscribes, so NATS needs no guard.
     #[cfg(feature = "nats")]
     Nats(async_nats::Subscriber),
-    Channel(ChannelSubscription),
+    Channel(Box<ChannelSubscription>),
 }
 
 pub(crate) struct ChannelSubscription {
@@ -128,10 +128,10 @@ impl Backend {
         };
         let _guard = UnsubscribeGuard { backend: self.clone(), sid };
 
-        Ok(RawSubscription::Channel(ChannelSubscription {
+        Ok(RawSubscription::Channel(Box::new(ChannelSubscription {
             receiver,
             _guard,
-        }))
+        })))
     }
 
     pub(crate) async fn reply(&self, to: &ReplyTo, payload: Bytes) -> Result<(), BackendError> {

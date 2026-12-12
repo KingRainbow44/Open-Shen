@@ -116,7 +116,7 @@ pub struct StateKv {
 #[derive(Clone)]
 enum KvBackend {
     #[cfg(feature = "nats")]
-    Nats(NatsKv),
+    Nats(Box<NatsKv>),
     Memory(MemoryKv),
 }
 
@@ -176,7 +176,7 @@ impl KvBackend {
 
         match broker.backend() {
             #[cfg(feature = "nats")]
-            Backend::Nats(nats) => Ok(Self::Nats(NatsKv::open(nats, bucket, kind).await?)),
+            Backend::Nats(nats) => Ok(Self::Nats(Box::new(NatsKv::open(nats, bucket, kind).await?))),
             Backend::Hub(_) => Err(KvConfigError::HubBackend),
             Backend::InProcess(client) => Ok(Self::Memory(client.bus().bucket(bucket, kind)?)),
         }

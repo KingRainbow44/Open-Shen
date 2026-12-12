@@ -31,7 +31,7 @@ pub struct Leases {
 
 enum Kind {
     Local(PartitionMap),
-    Shared(Shared),
+    Shared(Box<Shared>),
 }
 
 struct Shared {
@@ -111,7 +111,7 @@ impl Leases {
         }
 
         Ok(Self {
-            kind: Kind::Shared(Shared {
+            kind: Kind::Shared(Box::new(Shared {
                 leases,
                 state,
                 ttl,
@@ -119,7 +119,7 @@ impl Leases {
                 lease_prefix: format!("lease.{service}."),
                 member_prefix: format!("member.{service}."),
                 map,
-            }),
+            })),
         })
     }
 
@@ -136,7 +136,7 @@ impl Leases {
 
                 stop.cancelled().await;
             }
-            Kind::Shared(shared) => shared.run(events, stop).await,
+            Kind::Shared(shared) => (*shared).run(events, stop).await,
         }
     }
 }
