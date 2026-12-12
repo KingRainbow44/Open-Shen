@@ -4,9 +4,8 @@ use crate::state::InstanceState;
 use crate::wit::http::HttpResponse;
 use crate::wit::messages::Target;
 use crate::wit::packets::{Direction, PacketTarget};
-use crate::wit::script::LuaValues;
 use crate::wit::types::HostError;
-use crate::wit::{events, http, messages, packets, replies, script, types};
+use crate::wit::{events, http, messages, packets, replies, types};
 
 pub(crate) fn unsupported(name: &str) -> HostError {
     HostError::Unavailable(format!("{name} is not supported on this server yet"))
@@ -70,16 +69,6 @@ impl messages::Host for InstanceState {
         _timeout_ms: u32,
     ) -> Result<u64, HostError> {
         Err(unsupported("messages.request"))
-    }
-}
-
-impl script::Host for InstanceState {
-    fn call(&mut self, _name: String, _args: LuaValues) -> Result<LuaValues, HostError> {
-        Err(unsupported("script.call"))
-    }
-
-    fn define(&mut self, _name: String) -> Result<(), HostError> {
-        Err(unsupported("script.define"))
     }
 }
 

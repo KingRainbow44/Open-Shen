@@ -1,4 +1,5 @@
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::collections::HashMap;
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::mpsc::SyncSender;
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
 use std::time::Instant;
@@ -20,6 +21,7 @@ use crate::state::InstanceState;
 use crate::store::LocalStore;
 use crate::unsupported::unsupported;
 use crate::wit::PluginPre;
+use crate::wit::commands::CommandOutput;
 use crate::wit::events::EventKind;
 use crate::wit::messages::Message;
 use crate::wit::types::{HostError, InstanceKind, SandboxGrants};
@@ -38,9 +40,23 @@ pub struct LoadedPlugin {
     pub(crate) series: PluginSeries,
     registrations: Mutex<Registrations>,
     local: Mutex<LocalStore>,
+    /// By world task id, dropped with the world.
+    worlds: Mutex<HashMap<u64, LocalStore>>,
+    last_ticket: AtomicU64,
+    replies: Mutex<Replies>,
     faults: Mutex<FaultWindow>,
     disabled: AtomicBool,
     service: OnceLock<SyncSender<ServiceJob>>,
+}
+
+/// Takes a command's answer, given later through `commands.reply`.
+type Answer = Box<dyn FnOnce(CommandOutput) + Send>;
+
+/// The command calls still waiting for their answer, by call id.
+#[derive(Default)]
+struct Replies {
+    last_call: u64,
+    waiting: HashMap<u64, Answer>,
 }
 
 /// Everything `LoadedPlugin::new` takes, checked by the loader.
@@ -71,6 +87,9 @@ impl LoadedPlugin {
             sandbox: parts.sandbox,
             registrations: Mutex::new(Registrations::default()),
             local: Mutex::new(LocalStore::default()),
+            worlds: Mutex::new(HashMap::new()),
+            last_ticket: AtomicU64::new(0),
+            replies: Mutex::new(Replies::default()),
             faults: Mutex::new(FaultWindow::default()),
             disabled: AtomicBool::new(false),
             service: OnceLock::new(),
@@ -151,6 +170,56 @@ impl LoadedPlugin {
 
     pub(crate) fn local(&self) -> MutexGuard<'_, LocalStore> {
         self.local.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// Runs `use_store` on the world's store, made empty on first use.
+    pub(crate) fn world_store<R>(
+        &self,
+        world: u64,
+        use_store: impl FnOnce(&mut LocalStore) -> R,
+    ) -> R {
+        let mut worlds = self.worlds.lock().unwrap_or_else(PoisonError::into_inner);
+
+        use_store(worlds.entry(world).or_default())
+    }
+
+    /// Drops the world's store, as the world unloads.
+    pub fn forget_world(&self, world: u64) {
+        let mut worlds = self.worlds.lock().unwrap_or_else(PoisonError::into_inner);
+        worlds.remove(&world);
+    }
+
+    /// A ticket no other call of this plugin in this process holds, for its `on-reply`.
+    pub fn next_ticket(&self) -> u64 {
+        self.last_ticket.fetch_add(1, Ordering::Relaxed) + 1
+    }
+
+    /// The id of a command call whose answer `answer` takes, if it comes later.
+    pub fn await_reply(&self, answer: impl FnOnce(CommandOutput) + Send + 'static) -> u64 {
+        let mut replies = self.replies();
+        replies.last_call += 1;
+        let call = replies.last_call;
+        replies.waiting.insert(call, Box::new(answer));
+
+        call
+    }
+
+    /// Stops waiting for the call's answer: it came at once, or it came too late.
+    pub fn forget_reply(&self, call: u64) {
+        self.replies().waiting.remove(&call);
+    }
+
+    /// Hands `output` to the call waiting for it.
+    pub(crate) fn answer(&self, call: u64, output: CommandOutput) -> Result<(), HostError> {
+        let answer = self.replies().waiting.remove(&call);
+        let answer = answer.ok_or(HostError::NotFound)?;
+        answer(output);
+
+        Ok(())
+    }
+
+    fn replies(&self) -> MutexGuard<'_, Replies> {
+        self.replies.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
     pub(crate) fn set_service(&self, jobs: SyncSender<ServiceJob>) {

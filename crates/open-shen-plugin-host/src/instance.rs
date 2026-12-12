@@ -14,6 +14,7 @@ use crate::wit::Plugin;
 use crate::wit::commands::{CommandCall, CommandReply};
 use crate::wit::events::{Check, Event, Verdict};
 use crate::wit::messages::Message;
+use crate::wit::replies::Reply;
 use crate::wit::types::InstanceKind;
 
 /// Milliseconds on the role's clock: the world's in a world instance, the process's otherwise.
@@ -182,6 +183,10 @@ impl PluginInstance {
 
     pub fn on_command(&mut self, call: &CommandCall) -> Result<CommandReply, CallError> {
         self.call(|bindings, store| bindings.call_on_command(store, call))
+    }
+
+    pub fn on_reply(&mut self, ticket: u64, reply: &Reply) -> Result<(), CallError> {
+        self.call(|bindings, store| bindings.call_on_reply(store, ticket, reply))
     }
 
     /// Creates the instance and runs `init`, so a broken service instance fails its load.
@@ -387,10 +392,11 @@ fn classify(error: &wasmtime::Error, limits: &Limits) -> FaultKind {
 mod tests {
     use super::*;
     use crate::testing::{LOGIN, Loaded, clock};
+    use crate::wit::commands::{CommandOutput, Host as _};
     use crate::wit::events::{GachaRequest, PlayerLogin};
     use crate::wit::host::Host as _;
     use crate::wit::storage::Host as _;
-    use crate::wit::types::{HostError, ServiceKind};
+    use crate::wit::types::{CommandStatus, HostError, ServiceKind};
 
     const STORAGE_LOCAL: &str = "storage.local";
 
@@ -566,6 +572,77 @@ mod tests {
             .world(1)
             .call(|_, store| Ok(store.data_mut().local_get("hits".into())));
         assert!(matches!(read, Ok(Err(HostError::Denied(node))) if node == STORAGE_LOCAL));
+    }
+
+    #[test]
+    fn world_local_rows_stay_with_their_world_and_go_with_it() {
+        let loaded = Loaded::new("world-local", "noop", &[]);
+        let set = |world: u64, value: u8| {
+            loaded
+                .world(world)
+                .call(|_, store| Ok(store.data_mut().world_set("hits".into(), Some(vec![value]))))
+        };
+        let get = |world: u64| {
+            let read = loaded
+                .world(world)
+                .call(|_, store| Ok(store.data_mut().world_get("hits".into())));
+            read.unwrap().unwrap()
+        };
+
+        assert!(matches!(set(1, 3), Ok(Ok(()))));
+        assert!(matches!(set(2, 4), Ok(Ok(()))));
+        assert_eq!(get(1), Some(vec![3]));
+        assert_eq!(get(2), Some(vec![4]));
+
+        loaded.plugin().forget_world(1);
+        assert_eq!(get(1), None);
+        assert_eq!(get(2), Some(vec![4]));
+    }
+
+    #[test]
+    fn a_service_instance_has_no_world_local_rows() {
+        let loaded = Loaded::new("world-local-service", "noop", &[]);
+        let mut service = loaded.plugin().instance(InstanceKind::Service, clock());
+
+        let read = service.call(|_, store| Ok(store.data_mut().world_get("hits".into())));
+
+        assert!(matches!(read, Ok(Err(HostError::WrongInstance))));
+    }
+
+    #[test]
+    fn a_later_reply_reaches_the_call_waiting_for_it_once() {
+        let loaded = Loaded::new("later-reply", "noop", &[]);
+        let (answered, answer) = std::sync::mpsc::channel();
+        let call = loaded.plugin().await_reply(move |output| {
+            let _ = answered.send(output.status);
+        });
+        let output = || CommandOutput { status: CommandStatus::Warning, lines: Vec::new() };
+
+        let replied = loaded.world(1).call(|_, store| {
+            let state = store.data_mut();
+            Ok([state.reply(call, output()), state.reply(call, output())])
+        });
+
+        let [first, again] = replied.unwrap();
+        assert!(first.is_ok());
+        assert!(matches!(again, Err(HostError::NotFound)));
+        assert_eq!(answer.try_recv(), Ok(CommandStatus::Warning));
+    }
+
+    #[test]
+    fn a_forgotten_call_takes_no_reply() {
+        let loaded = Loaded::new("forgotten-reply", "noop", &[]);
+        let call = loaded
+            .plugin()
+            .await_reply(|_| panic!("answered a forgotten call"));
+        loaded.plugin().forget_reply(call);
+
+        let replied = loaded.world(1).call(|_, store| {
+            let output = CommandOutput { status: CommandStatus::Success, lines: Vec::new() };
+            Ok(store.data_mut().reply(call, output))
+        });
+
+        assert!(matches!(replied, Ok(Err(HostError::NotFound))));
     }
 
     #[test]

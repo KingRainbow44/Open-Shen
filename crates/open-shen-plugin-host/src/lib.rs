@@ -10,6 +10,7 @@ mod host;
 mod instance;
 mod log;
 mod manifest;
+mod op;
 mod plugin;
 mod registrations;
 mod sandbox;
@@ -29,7 +30,7 @@ pub mod wit {
 }
 
 pub use capability::{Capabilities, CapabilityError};
-pub use game::{GameImports, install_game_imports};
+pub use game::{ADMIN_OP, GameImports, Reach, install_game_imports};
 pub use host::{LoadError, PluginHost};
 pub use instance::{CallError, Clock, FaultKind, PluginInstance};
 pub use manifest::{
