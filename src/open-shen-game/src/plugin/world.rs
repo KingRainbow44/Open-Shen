@@ -133,17 +133,14 @@ impl PluginWorld {
         Some(slot.get_mut().unwrap_or_else(PoisonError::into_inner))
     }
 
-    /// The thread instance `asker` when one asked for what the call answers.
-    fn take(&mut self, plugin: usize, asker: Option<u32>) -> Option<Lent> {
-        if self
-            .budgets
+    fn overran(&self, plugin: usize) -> bool {
+        self.budgets
             .get(plugin)
             .is_some_and(|budget| budget.overran)
-        {
-            debug!(plugin, "skipped a call into a plugin past its wake budget");
-            return None;
-        }
+    }
 
+    /// The thread instance `asker` when one asked for what the call answers.
+    fn take(&mut self, plugin: usize, asker: Option<u32>) -> Option<Lent> {
         if self.plugins.modes.get(plugin) == Some(&InstanceMode::Thread) {
             if let Some(thread) = asker {
                 let lent = self.plugins.host.plugins()[plugin].asking_instance(thread, self.id);
@@ -232,16 +229,23 @@ pub(super) fn plugin_id(world: &World, plugin: usize) -> String {
 
 /// Runs `run` on the plugin's world or thread instance, with the world readable through imports.
 ///
-/// None when the world has no plugins or the plugin is already mid-call.
+/// None without plugins, or with the plugin mid-call or past its wake budget.
 pub(super) fn call<R>(
     world: &mut World,
     plugin: usize,
     run: impl FnOnce(&mut PluginInstance) -> R,
 ) -> Option<R> {
+    if world.get_resource::<PluginWorld>()?.overran(plugin) {
+        debug!(plugin, "skipped a call into a plugin past its wake budget");
+        return None;
+    }
+
     call_on(world, plugin, None, run)
 }
 
 /// As `call`, on thread instance `asker` when it asked for the answer `run` hands over.
+///
+/// Runs past the wake budget too, since a skipped answer would be lost.
 pub(super) fn call_on<R>(
     world: &mut World,
     plugin: usize,
@@ -318,7 +322,30 @@ pub(super) fn set_timer(
     plugins.next_timer += 1;
 
     let once = matches!(repeat, TimerRepeat::Once);
-    let delay = timer_delay(delay_ms, repeat);
+    let timer = arm(
+        world,
+        owner,
+        plugin,
+        id,
+        timer_delay(delay_ms, repeat),
+        once,
+    )?;
+
+    let mut plugins = world.resource_mut::<PluginWorld>();
+    plugins.timers[plugin].insert(id, Armed { timer, tag, once });
+
+    Ok(id)
+}
+
+/// Schedules plugin timer `id` on the world's `Timers`, through the `fire` trampoline.
+fn arm(
+    world: &mut World,
+    owner: Entity,
+    plugin: usize,
+    id: u64,
+    delay: Duration,
+    once: bool,
+) -> Result<TimerId, HostError> {
     let spec = TimerSpec {
         clock: Clock::Wall,
         delay,
@@ -331,13 +358,8 @@ pub(super) fn set_timer(
         callback: fire,
         payload: payload(plugin, id),
     };
-    let timer =
-        schedule(world, spec).map_err(|error| HostError::InvalidArgument(error.to_string()))?;
 
-    let mut plugins = world.resource_mut::<PluginWorld>();
-    plugins.timers[plugin].insert(id, Armed { timer, tag, once });
-
-    Ok(id)
+    schedule(world, spec).map_err(|error| HostError::InvalidArgument(error.to_string()))
 }
 
 pub(super) fn cancel_timer(world: &mut World, plugin: usize, id: u64) {
@@ -388,11 +410,32 @@ fn fire(world: &mut World, fired: Fired) {
         return;
     };
     let (tag, once) = (armed.tag, armed.once);
+    if plugins.overran(plugin) {
+        // A repeating timer comes back anyway; a one-shot one would be lost.
+        if once {
+            rearm(world, plugin, id);
+        }
+        return;
+    }
+
     if once {
         plugins.timers[plugin].remove(&id);
     }
 
     call(world, plugin, |instance| instance.on_timer(id, tag));
+}
+
+/// Fires one-shot timer `id` on the world's next pass, under a fresh wake budget.
+fn rearm(world: &mut World, plugin: usize, id: u64) {
+    let owner = anchor(world);
+    let delay = timer_delay(0, TimerRepeat::Once);
+    let timer = arm(world, owner, plugin, id, delay, true)
+        .expect("a one-shot timer on the wall clock always schedules");
+
+    let mut plugins = world.resource_mut::<PluginWorld>();
+    if let Some(armed) = plugins.timers[plugin].get_mut(&id) {
+        armed.timer = timer;
+    }
 }
 
 #[cfg(test)]
@@ -521,6 +564,48 @@ mod tests {
         assert!(matches!(set(&mut world), Err(HostError::LimitReached(_))));
         cancel_timer(&mut world, 0, first);
         assert!(set(&mut world).is_ok());
+    }
+
+    /// Plugin 0 past its budget for the rest of this wake.
+    fn overrun(world: &mut World) {
+        world.resource_mut::<PluginWorld>().budgets[0].overran = true;
+    }
+
+    fn fired(world: &World, id: u64) -> Fired {
+        Fired {
+            id: world.resource::<PluginWorld>().timers[0][&id].timer,
+            owner: Entity::PLACEHOLDER,
+            payload: payload(0, id),
+            late: Duration::ZERO,
+        }
+    }
+
+    #[test]
+    fn an_answer_still_reaches_a_plugin_past_its_wake_budget() {
+        let fixtures = greeter("budget-answer");
+        let (mut world, _) = world(&fixtures.load(), NOTHING);
+        overrun(&mut world);
+
+        assert_eq!(call(&mut world, 0, |_| ()), None);
+        assert_eq!(call_on(&mut world, 0, None, |_| ()), Some(()));
+    }
+
+    #[test]
+    fn a_one_shot_timer_skipped_past_the_wake_budget_fires_after_the_next_wake() {
+        let fixtures = greeter("budget-timer");
+        let (mut world, _) = world(&fixtures.load(), NOTHING);
+        let id = set_timer(&mut world, 0, 1_000, TimerRepeat::Once, 7).unwrap();
+        overrun(&mut world);
+
+        let skipped = fired(&world, id);
+        fire(&mut world, skipped);
+        let kept = timers(&world);
+        wake(&mut world);
+        let rearmed = fired(&world, id);
+        fire(&mut world, rearmed);
+
+        assert_eq!(kept, 1);
+        assert_eq!(timers(&world), 0);
     }
 
     #[test]
