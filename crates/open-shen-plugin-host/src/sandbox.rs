@@ -23,6 +23,8 @@ use crate::wit::host::LogLevel;
 use crate::wit::types::{Mount, SandboxGrants};
 
 const ANY_ADDRESS: &str = "*";
+const HTTP_PORT: u16 = 80;
+const HTTPS_PORT: u16 = 443;
 /// Bytes a guest may write to stdout or stderr per write call.
 const PIPE_PERMIT: usize = 4096;
 
@@ -260,8 +262,8 @@ fn authority(uri: &http::Uri) -> Option<String> {
     let host = uri.host()?.to_ascii_lowercase();
     let port = match (uri.port_u16(), uri.scheme_str()) {
         (Some(port), _) => port,
-        (None, Some("http")) => 80,
-        (None, Some("https") | None) => 443,
+        (None, Some("http")) => HTTP_PORT,
+        (None, Some("https") | None) => HTTPS_PORT,
         (None, Some(_)) => return None,
     };
 
