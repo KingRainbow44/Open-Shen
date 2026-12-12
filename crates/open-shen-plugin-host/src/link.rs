@@ -1,6 +1,7 @@
 //! A host's broker link: plugin messages in and out, and node's servers kept for `peers`.
 
 use std::sync::{Arc, MutexGuard, PoisonError};
+use std::time::Duration;
 
 use open_shen_transport::catalogue::node;
 use open_shen_transport::plugin::PluginTarget;
@@ -28,6 +29,8 @@ use crate::wit::messages::{Message, Sender as WitSender};
 const STOPPED: &str = "the plugin's service instance stopped";
 /// An `on-request` error is cut to this, as a refusal reason is.
 const MAX_ERROR_CHARS: usize = 1000;
+const LIST_RETRY_FIRST: Duration = Duration::from_secs(1);
+const LIST_RETRY_MAX: Duration = Duration::from_secs(30);
 
 type Plugins = Arc<[Arc<LoadedPlugin>]>;
 /// What a service instance's `on-request` gave, or why it gave nothing.
@@ -188,23 +191,37 @@ async fn follow_servers(
     messaging: Arc<Messaging>,
     mut changes: Subscription<ServerChangedNotify>,
 ) {
-    let route = broker.route(&node::SERVER_LIST);
-    let listed = broker
-        .request(&route, &ListServersReq::default(), &Context::default())
-        .await;
-    match listed {
-        Ok(listed) if listed.retcode == Retcode::SUCC.0 => {
-            messaging.peers().listed(&listed.servers);
+    let follow = async {
+        while let Some(incoming) = changes.next().await {
+            let change = messaging.peers().changed(&incoming.message);
+            if let Some(change) = change {
+                raise_server_changed(&plugins, &change);
+            }
         }
-        Ok(listed) => debug!("node refused the server list: retcode {}", listed.retcode),
-        Err(error) => debug!("node did not list the servers: {error}"),
-    }
+    };
 
-    while let Some(incoming) = changes.next().await {
-        let change = messaging.peers().changed(&incoming.message);
-        if let Some(change) = change {
-            raise_server_changed(&plugins, &change);
+    tokio::join!(list_servers(&broker, &messaging), follow);
+}
+
+/// Asks node until it answers, waiting longer after each miss.
+async fn list_servers(broker: &Broker, messaging: &Messaging) {
+    let route = broker.route(&node::SERVER_LIST);
+    let mut wait = LIST_RETRY_FIRST;
+    loop {
+        let listed = broker
+            .request(&route, &ListServersReq::default(), &Context::default())
+            .await;
+        match listed {
+            Ok(listed) if listed.retcode == Retcode::SUCC.0 => {
+                messaging.peers().listed(&listed.servers);
+                return;
+            }
+            Ok(listed) => debug!("node refused the server list: retcode {}", listed.retcode),
+            Err(error) => debug!("node did not list the servers: {error}"),
         }
+
+        tokio::time::sleep(wait).await;
+        wait = (wait * 2).min(LIST_RETRY_MAX);
     }
 }
 
