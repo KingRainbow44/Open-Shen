@@ -593,19 +593,24 @@ mod tests {
         );
     }
 
-    /// Requests `pinger` on server 1 has answered by `ponger` on server 2, in a second.
-    ///
+    /// `pinger` on server 1 asking `ponger` on server 2, `in_flight` requests at a time.
+    struct Measured {
+        per_second: f64,
+        median: Duration,
+        p99: Duration,
+        failed: usize,
+    }
+
     /// Fed to the outbox directly, so the plugin's 200-a-second bucket stays out of it.
-    async fn requests_per_second(one: Broker, two: Broker, test: &str) -> (f64, u32) {
-        const REQUESTS: u32 = 20_000;
-        const IN_FLIGHT: usize = 256;
+    async fn measure(one: &Broker, two: &Broker, test: &str, in_flight: usize) -> Measured {
+        const REQUESTS: usize = 20_000;
         let mut plugins = TestPlugins::new(&format!("{test}-1"));
         plugins.add("pinger", "pinger", PINGER, PINGER_GRANTS);
         let mut others = TestPlugins::new(&format!("{test}-2"));
         others.add("ponger", "ponger", PONGER, PONGER_GRANTS);
         let (sending, answering) = (plugins.host_on(1), others.host_on(2));
-        sending.connect(&one, None).await.unwrap();
-        answering.connect(&two, None).await.unwrap();
+        sending.connect(one, None).await.unwrap();
+        answering.connect(two, None).await.unwrap();
 
         let outbox = plugin(&sending, "pinger")
             .messaging
@@ -614,15 +619,16 @@ mod tests {
             .outbox
             .clone();
         let target = PluginTarget::Instance(ServiceKind::Game, ServerId::new(2).unwrap());
-        let in_flight = Arc::new(Semaphore::new(IN_FLIGHT));
+        let permits = Arc::new(Semaphore::new(in_flight));
         let (answered, mut answers) = mpsc::unbounded_channel();
         let started = Instant::now();
         for _ in 0..REQUESTS {
-            let permit = Arc::clone(&in_flight).acquire_owned().await.unwrap();
+            let permit = Arc::clone(&permits).acquire_owned().await.unwrap();
             let answered = answered.clone();
+            let asked = Instant::now();
             let answer: Answer = Box::new(move |answer| {
                 drop(permit);
-                let _ = answered.send(answer.is_ok());
+                let _ = answered.send((answer.is_ok(), asked.elapsed()));
             });
             let message = PluginMessage {
                 to_plugin: "ponger".into(),
@@ -631,29 +637,50 @@ mod tests {
                 ..PluginMessage::default()
             };
             let route = target.request_route(one.scope()).unwrap();
-            let timeout = std::time::Duration::from_secs(5);
+            let timeout = Duration::from_secs(5);
             let request = Outgoing::Request { route, message, timeout, answer };
             assert!(outbox.send(request).await.is_ok());
         }
 
+        let mut taken = Vec::with_capacity(REQUESTS);
         let mut failed = 0;
         for _ in 0..REQUESTS {
-            failed += u32::from(!answers.recv().await.unwrap());
+            let (ok, took) = answers.recv().await.unwrap();
+            failed += usize::from(!ok);
+            taken.push(took);
         }
+        let per_second = REQUESTS as f64 / started.elapsed().as_secs_f64();
+        taken.sort();
 
-        (
-            f64::from(REQUESTS) / started.elapsed().as_secs_f64(),
+        Measured {
+            per_second,
+            median: taken[REQUESTS / 2],
+            p99: taken[REQUESTS * 99 / 100],
             failed,
-        )
+        }
     }
 
-    /// Run with `--release --ignored --nocapture`: plugin requests in process and over the hub.
+    fn report(path: &str, throughput: &Measured, round_trip: &Measured) {
+        println!(
+            "plugin_messages {path}: {:.0} requests/s with 256 in flight ({} failed); \
+             one at a time, round trip median {:?}, p99 {:?} ({} failed)",
+            throughput.per_second,
+            throughput.failed,
+            round_trip.median,
+            round_trip.p99,
+            round_trip.failed
+        );
+    }
+
+    /// Run with `--release --ignored --nocapture`: both hosts share this process, the hub too.
     #[tokio::test(flavor = "multi_thread")]
     #[ignore = "a benchmark, run by hand in release"]
     async fn plugin_messages() {
         let bus = InProcessBus::new();
-        let (one, two) = (broker(&bus, 1), broker(&bus, 2));
-        let (in_process, in_process_failed) = requests_per_second(one, two, "bench-bus").await;
+        let throughput = measure(&broker(&bus, 1), &broker(&bus, 2), "bench-bus", 256).await;
+        let bus = InProcessBus::new();
+        let round_trip = measure(&broker(&bus, 1), &broker(&bus, 2), "bench-bus-one", 1).await;
+        report("in process", &throughput, &round_trip);
 
         let socket =
             std::env::temp_dir().join(format!("open-shen-bench-{}.sock", std::process::id()));
@@ -666,15 +693,11 @@ mod tests {
             unreachable!("built as a hub config");
         };
         let served = serve_hub(hub, CancellationToken::new()).await.unwrap();
-        let one = Broker::connect(&config, game_server(1)).await.unwrap();
-        let two = Broker::connect(&config, game_server(2)).await.unwrap();
-        let (over_hub, over_hub_failed) = requests_per_second(one, two, "bench-hub").await;
+        let connect = async |server| Broker::connect(&config, game_server(server)).await.unwrap();
+        let throughput = measure(&connect(1).await, &connect(2).await, "bench-hub", 256).await;
+        let round_trip = measure(&connect(1).await, &connect(2).await, "bench-hub-one", 1).await;
         served.stop().await;
-
-        println!(
-            "plugin_messages: {in_process:.0} requests/s in process ({in_process_failed} failed), \
-             {over_hub:.0} over the socket hub ({over_hub_failed} failed)"
-        );
+        report("over the socket hub", &throughput, &round_trip);
     }
 
     #[test]
