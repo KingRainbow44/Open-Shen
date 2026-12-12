@@ -2,11 +2,13 @@
 
 use std::collections::HashMap;
 use std::sync::LazyLock;
+use std::sync::atomic::{AtomicU64, Ordering};
 
 use bytes::Bytes;
 use open_shen_proto::{DESCRIPTORS, DecodeError, MessageKind, Packet};
 use open_shen_protobuf::reflect::{DescriptorSet, FieldDescriptor, FieldKind};
 use open_shen_types::PermissionNode;
+use tracing::warn;
 
 use crate::game;
 use crate::plugin::LoadedPlugin;
@@ -70,6 +72,14 @@ pub enum Hooked {
     },
 }
 
+/// What the hooks left of a packet.
+#[derive(Debug)]
+pub enum Kept {
+    Passed,
+    Dropped,
+    Replaced(Packet),
+}
+
 /// Why a hook's answer was ignored and the packet passed unchanged.
 #[derive(Debug, thiserror::Error)]
 pub enum Refused {
@@ -122,6 +132,38 @@ impl PacketHooks {
     /// By plugin index, highest priority first.
     pub fn plugins(&self, kind: MessageKind) -> &[usize] {
         self.plugins.get(&kind).map_or(&[], Vec::as_slice)
+    }
+
+    /// Runs the hooks on `body` in priority order, each seeing the last one's rewrite.
+    ///
+    /// An `exclude` naming `uid`, the player the packet is from or for, drops it.
+    /// `call` hooks one plugin by index, None when it gave no answer.
+    pub fn run(
+        &self,
+        kind: MessageKind,
+        body: &[u8],
+        uid: Option<u32>,
+        mut call: impl FnMut(usize, &[u8]) -> Option<Hooked>,
+    ) -> Kept {
+        let mut replaced: Option<(Packet, Bytes)> = None;
+        for &plugin in self.plugins(kind) {
+            let current = replaced.as_ref().map_or(body, |(_, body)| body);
+            let Some(hooked) = call(plugin, current) else {
+                continue;
+            };
+
+            match hooked {
+                Hooked::Pass => {}
+                Hooked::Drop => return Kept::Dropped,
+                Hooked::Exclude(uids) if uid.is_some_and(|uid| uids.contains(&uid)) => {
+                    return Kept::Dropped;
+                }
+                Hooked::Exclude(_) => {}
+                Hooked::Replace { packet, body } => replaced = Some((packet, body)),
+            }
+        }
+
+        replaced.map_or(Kept::Passed, |(packet, _)| Kept::Replaced(packet))
     }
 }
 
@@ -290,6 +332,21 @@ impl LoadedPlugin {
                 Err(error) => Err(Refused::Undecodable { name: name_of(kind), error }),
             },
         }
+    }
+
+    /// `accept`, or a pass logged as refused when the plugin may not give that answer.
+    pub fn accepted(&self, kind: MessageKind, action: PacketAction) -> Hooked {
+        static REFUSED: AtomicU64 = AtomicU64::new(0);
+
+        self.accept(kind, action).unwrap_or_else(|refused| {
+            let count = REFUSED.fetch_add(1, Ordering::Relaxed) + 1;
+            if count.is_power_of_two() {
+                let id = self.id();
+                warn!(plugin = %id, "passed {} unchanged ({count} so far): {refused}", kind.name());
+            }
+
+            Hooked::Pass
+        })
     }
 }
 

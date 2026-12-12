@@ -3,14 +3,14 @@ use std::sync::atomic::AtomicU32;
 use open_shen_ecs::prelude::{
     Handler, HandlerCtx, LastPing, Outbox, PlayerIndex, PlayerRtt, WallClock,
 };
+#[cfg(feature = "plugins")]
+use open_shen_plugin_host::Kept;
 use open_shen_proto::Packet;
 use tracing::{debug, warn};
 
 use super::InboundPacket;
 use super::stats::{DropReason, count_dropped, throttle};
 use super::task::WorldTask;
-#[cfg(feature = "plugins")]
-use crate::plugin::Inbound;
 
 impl WorldTask {
     /// Runs the handler and settles, so a request's response lands after everything it caused.
@@ -32,9 +32,9 @@ impl WorldTask {
 
         #[cfg(feature = "plugins")]
         let replaced = match self.hook_inbound(&input) {
-            Inbound::Dropped => return,
-            Inbound::Passed => None,
-            Inbound::Replaced(packet) => Some(packet),
+            Kept::Dropped => return,
+            Kept::Passed => None,
+            Kept::Replaced(packet) => Some(packet),
         };
         #[cfg(not(feature = "plugins"))]
         let replaced = None;
@@ -89,9 +89,9 @@ impl WorldTask {
     }
 
     #[cfg(feature = "plugins")]
-    fn hook_inbound(&mut self, input: &InboundPacket) -> Inbound {
+    fn hook_inbound(&mut self, input: &InboundPacket) -> Kept {
         let Some(plugins) = &self.env.plugins else {
-            return Inbound::Passed;
+            return Kept::Passed;
         };
 
         let world = &mut self.parts.world;

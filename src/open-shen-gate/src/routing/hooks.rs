@@ -5,12 +5,12 @@ use std::sync::Arc;
 use bytes::Bytes;
 use open_shen_plugin_host::wit::events::SessionToken;
 use open_shen_plugin_host::wit::packets::Direction;
-use open_shen_plugin_host::{Sent, SessionRef};
+use open_shen_plugin_host::{Kept, Sent, SessionRef};
 use open_shen_proto::{MessageKind, Packet, Version};
 use open_shen_transport::tunnel::FrameFlags;
 use open_shen_types::{ClientSeq, CloseReason, Uid};
 
-use crate::plugin::{GatePlugins, Kept};
+use crate::plugin::GatePlugins;
 use crate::routing::{Routing, RoutingDeps, forward};
 use crate::session::Flush;
 use crate::session::inbound::ClientHead;

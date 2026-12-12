@@ -4,23 +4,21 @@ use std::num::NonZeroU32;
 use std::sync::{Arc, Mutex, PoisonError};
 use std::thread;
 
-use bytes::Bytes;
 use open_shen_bootstrap::PluginsConfig;
 use open_shen_plugin_host::wit::events::{
     Check, CheckKind, Event, EventKind, SessionClose, SessionLogin, SessionOpen, SessionToken,
     SessionVersion, Verdict,
 };
-use open_shen_plugin_host::wit::packets::{Direction, PacketAction};
+use open_shen_plugin_host::wit::packets::Direction;
 use open_shen_plugin_host::wit::types::InstanceKind;
 use open_shen_plugin_host::{
-    Clock, Hooked, PacketHooks, PluginHost, PluginInstance, Registrations, Sent, SessionRef,
+    Clock, DEFERRED_DROPPED, Kept, PacketHooks, PluginHost, PluginInstance, Registrations, Sent,
+    SessionRef,
 };
-use open_shen_proto::{MessageKind, Packet};
+use open_shen_proto::MessageKind;
 use open_shen_transport::Identity;
 use open_shen_types::UnixMillis;
 use tracing::{info, warn};
-
-use crate::throttle::Throttle;
 
 /// Every event the gate raises; a plugin subscribing to another fails its `init`.
 const RAISED: &[EventKind] = &[
@@ -29,8 +27,6 @@ const RAISED: &[EventKind] = &[
     EventKind::SessionLoggedIn,
     EventKind::SessionClosed,
 ];
-/// Shared with the game, which counts the same drop.
-const EVENTS_DROPPED: &str = "open_shen_plugin_deferred_dropped_total";
 
 /// The plugins loaded for the gate, each with its own gate workers.
 pub(crate) struct GatePlugins {
@@ -40,14 +36,6 @@ pub(crate) struct GatePlugins {
     workers: Vec<Vec<Mutex<PluginInstance>>>,
     to_server: PacketHooks,
     to_client: PacketHooks,
-}
-
-/// What the hooks left of a packet.
-#[derive(Debug)]
-pub(crate) enum Kept {
-    Passed,
-    Dropped,
-    Replaced(Packet),
 }
 
 impl GatePlugins {
@@ -137,7 +125,7 @@ impl GatePlugins {
             });
             if !matches!(posted, Some(Ok(()))) {
                 let id = plugin.id().to_string();
-                metrics::counter!(EVENTS_DROPPED, "plugin" => id).increment(1);
+                metrics::counter!(DEFERRED_DROPPED, "plugin" => id).increment(1);
             }
         }
     }
@@ -165,9 +153,7 @@ impl GatePlugins {
         self.hooks(direction).hears(kind)
     }
 
-    /// Runs the hooks on `body` in priority order, each seeing the last one's rewrite.
-    ///
-    /// Also hands back what the plugins sent toward the session meanwhile.
+    /// Runs the hooks on `body`, with what the plugins sent toward the session meanwhile.
     pub fn hook(
         &self,
         direction: Direction,
@@ -175,27 +161,17 @@ impl GatePlugins {
         kind: MessageKind,
         body: &[u8],
     ) -> (Kept, Vec<Sent>) {
-        let mut replaced: Option<(Packet, Bytes)> = None;
         let mut sent = Vec::new();
-        for &plugin in self.hooks(direction).plugins(kind) {
-            let current = replaced.as_ref().map_or(body, |(_, body)| &body[..]);
-            let (action, sent_now) = self.on_worker(plugin, session.session, |instance| {
-                instance.on_session_packet(session, direction, kind, current)
+        let kept = self
+            .hooks(direction)
+            .run(kind, body, session.uid, |plugin, current| {
+                let (action, sent_now) = self.on_worker(plugin, session.session, |instance| {
+                    instance.on_session_packet(session, direction, kind, current)
+                });
+                sent.extend(sent_now);
+
+                Some(self.host.plugins()[plugin].accepted(kind, action))
             });
-            sent.extend(sent_now);
-
-            match self.accepted(plugin, kind, action) {
-                Hooked::Pass => {}
-                Hooked::Drop => return (Kept::Dropped, sent),
-                Hooked::Exclude(uids) if session.uid.is_some_and(|uid| uids.contains(&uid)) => {
-                    return (Kept::Dropped, sent);
-                }
-                Hooked::Exclude(_) => {}
-                Hooked::Replace { packet, body } => replaced = Some((packet, body)),
-            }
-        }
-
-        let kept = replaced.map_or(Kept::Passed, |(packet, _)| Kept::Replaced(packet));
 
         (kept, sent)
     }
@@ -217,21 +193,6 @@ impl GatePlugins {
         let worker = &workers[pin(session, workers.len())];
 
         call(&mut worker.lock().unwrap_or_else(PoisonError::into_inner))
-    }
-
-    /// The hook's answer, or a pass when its plugin may not give that answer.
-    fn accepted(&self, plugin: usize, kind: MessageKind, action: PacketAction) -> Hooked {
-        static REFUSED: Throttle = Throttle::new();
-        let loaded = &self.host.plugins()[plugin];
-
-        loaded.accept(kind, action).unwrap_or_else(|refused| {
-            if let Some(count) = REFUSED.hit() {
-                let id = loaded.id();
-                warn!(plugin = %id, "passed {} unchanged ({count} so far): {refused}", kind.name());
-            }
-
-            Hooked::Pass
-        })
     }
 }
 
@@ -336,6 +297,8 @@ pub(crate) mod testing {
 
 #[cfg(test)]
 mod tests {
+    use open_shen_proto::Packet;
+
     use super::testing::{Fixtures, TOKEN_CHECK};
     use super::*;
 

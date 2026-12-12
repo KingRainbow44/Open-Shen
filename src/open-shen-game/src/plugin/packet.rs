@@ -1,66 +1,42 @@
 //! Packet hooks at dispatch and flush, and the packets a plugin sends or injects.
 
-use std::sync::atomic::AtomicU32;
-
 use bytes::Bytes;
 use open_shen_ecs::prelude::{Outbox, Recipient, World};
-use open_shen_plugin_host::Hooked;
-use open_shen_plugin_host::wit::packets::{Direction, PacketAction, PacketTarget};
+use open_shen_plugin_host::wit::packets::{Direction, PacketTarget};
 use open_shen_plugin_host::wit::types::HostError;
+use open_shen_plugin_host::{Hooked, Kept};
 use open_shen_proto::{MessageKind, Packet};
 use open_shen_transport::tunnel::{ClientSeq, OutFrame};
 use open_shen_types::Uid;
 use tokio::time::Instant;
-use tracing::warn;
 
 use super::GamePlugins;
 use super::reads::{player_of, with_world};
 use super::world::{self, PluginWorld};
-use crate::runtime::{InboundError, InboundPacket, throttle};
+use crate::runtime::{InboundError, InboundPacket};
 
-/// What the to-server hooks left of a client packet.
-pub(crate) enum Inbound {
-    Passed,
-    Dropped,
-    Replaced(Packet),
-}
-
-/// Runs the to-server hooks on a packet from `uid`, each seeing the last one's rewrite.
+/// Runs the to-server hooks on a packet from `uid`.
 pub(crate) fn inbound(
     world: &mut World,
     plugins: &GamePlugins,
     uid: Uid,
     kind: MessageKind,
     body: &[u8],
-) -> Inbound {
+) -> Kept {
     if !plugins.to_server.hears(kind) {
-        return Inbound::Passed;
+        return Kept::Passed;
     }
 
     let target = PacketTarget::Player(uid.0);
-    let mut replaced: Option<(Packet, Bytes)> = None;
-    for &plugin in plugins.to_server.plugins(kind) {
-        let current = replaced.as_ref().map_or(body, |(_, body)| body);
-        let called = world::call(world, plugin, |instance| {
-            instance.on_packet(Direction::ToServer, &target, kind, current)
-        });
-        let Some(action) = called else {
-            continue;
-        };
+    plugins
+        .to_server
+        .run(kind, body, Some(uid.0), |plugin, current| {
+            let action = world::call(world, plugin, |instance| {
+                instance.on_packet(Direction::ToServer, &target, kind, current)
+            })?;
 
-        match accepted(plugins, plugin, kind, action) {
-            Hooked::Pass => {}
-            Hooked::Drop => return Inbound::Dropped,
-            Hooked::Exclude(uids) if uids.contains(&uid.0) => return Inbound::Dropped,
-            Hooked::Exclude(_) => {}
-            Hooked::Replace { packet, body } => replaced = Some((packet, body)),
-        }
-    }
-
-    match replaced {
-        Some((packet, _)) => Inbound::Replaced(packet),
-        None => Inbound::Passed,
-    }
+            Some(plugins.host.plugins()[plugin].accepted(kind, action))
+        })
 }
 
 /// Runs the to-client hooks on one encoded entry.
@@ -93,33 +69,13 @@ pub(crate) fn outbound(
             continue;
         };
 
-        match accepted(plugins, plugin, kind, action) {
+        match plugins.host.plugins()[plugin].accepted(kind, action) {
             Hooked::Pass => {}
             Hooked::Drop => receivers.clear(),
             Hooked::Exclude(uids) => receivers.retain(|uid| !uids.contains(&uid.0)),
             Hooked::Replace { body, .. } => frame.body = body,
         }
     }
-}
-
-/// The hook's answer, or a pass when its plugin may not give that answer.
-fn accepted(
-    plugins: &GamePlugins,
-    plugin: usize,
-    kind: MessageKind,
-    action: PacketAction,
-) -> Hooked {
-    static REFUSED: AtomicU32 = AtomicU32::new(0);
-    let loaded = &plugins.host.plugins()[plugin];
-
-    loaded.accept(kind, action).unwrap_or_else(|refused| {
-        if let Some(count) = throttle(&REFUSED) {
-            let id = loaded.id();
-            warn!(plugin = %id, "passed {} unchanged ({count} so far): {refused}", kind.name());
-        }
-
-        Hooked::Pass
-    })
 }
 
 /// `packets.send-to-client`: onto the world's outbox, after what the world already queued.
@@ -284,8 +240,8 @@ mod tests {
         );
         let passed = inbound(&mut world, &plugins, Uid(10_001), MessageKind::PingRsp, &[]);
 
-        assert!(matches!(dropped, Inbound::Dropped));
-        assert!(matches!(passed, Inbound::Passed));
+        assert!(matches!(dropped, Kept::Dropped));
+        assert!(matches!(passed, Kept::Passed));
     }
 
     #[test]

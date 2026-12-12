@@ -24,7 +24,7 @@ use open_shen_plugin_host::wit::events::{
 use open_shen_plugin_host::wit::packets::Direction;
 use open_shen_plugin_host::wit::types::InstanceKind;
 use open_shen_plugin_host::{
-    Clock, InstanceMode, PacketHooks, PluginHost, PluginInstance, Registrations,
+    Clock, DEFERRED_DROPPED, InstanceMode, PacketHooks, PluginHost, PluginInstance, Registrations,
 };
 use open_shen_transport::Identity;
 use open_shen_types::Uid;
@@ -37,7 +37,7 @@ pub(crate) use check::admit;
 pub(crate) use command::{
     LaterReply, PluginCommand, command_defs, run_service_command, run_world_command,
 };
-pub(crate) use packet::{Inbound, inbound, outbound};
+pub(crate) use packet::{inbound, outbound};
 pub(crate) use world::PluginWorld;
 
 /// Past this many events waiting for one plugin's service instance, the oldest is dropped.
@@ -210,8 +210,7 @@ impl GamePlugins {
         let deferred = &self.deferred[plugin];
         if deferred.push(event) == Pushed::DroppedOldest {
             let id = self.host.plugins()[plugin].id().to_string();
-            metrics::counter!("open_shen_plugin_deferred_dropped_total", "plugin" => id)
-                .increment(1);
+            metrics::counter!(DEFERRED_DROPPED, "plugin" => id).increment(1);
         }
 
         if deferred.draining.swap(true, Ordering::AcqRel) {
