@@ -8,7 +8,8 @@ use open_shen_plugin_host::wit::replies::Reply as WitReply;
 use open_shen_plugin_host::{ADMIN_OP, Reach};
 use open_shen_resources::Lang;
 use open_shen_transport::admin::{
-    AdminError, AdminOp, AdminRequest, AdminRouter, Caller, audit_outcome, op_name, required_nodes,
+    AdminError, AdminOp, AdminRequest, AdminRouter, Caller, admin_op, audit_outcome, op_name,
+    required_nodes,
 };
 use open_shen_types::{PermissionSet, Uid};
 
@@ -45,7 +46,10 @@ fn run(
     let ran = player.map(|player| exec(world, player, &op, Lang::En));
 
     match ran {
-        Some(Err(ExecError::WrongServer)) => Ok(route(world, plugin, id, uid, op)),
+        Some(Err(ExecError::WrongServer)) if reach == Reach::Region || stays_with_player(&op) => {
+            Ok(route(world, plugin, id, uid, op))
+        }
+        Some(Err(ExecError::WrongServer)) => Err(OpError::Denied(ADMIN_OP.to_owned())),
         Some(ran) => {
             let row = row(&id, &op, uid, &ran);
             defer(world, move |cx| {
@@ -63,6 +67,14 @@ fn run(
         None if reach == Reach::Region => Ok(route(world, plugin, id, uid, op)),
         None => Err(OpError::Denied(ADMIN_OP.to_owned())),
     }
+}
+
+/// A routed kick or mail touches only its player; an announce or a player teleport reach further.
+fn stays_with_player(op: &AdminOp) -> bool {
+    matches!(
+        op.op,
+        Some(admin_op::Op::Kick(_) | admin_op::Op::SendMail(_))
+    )
 }
 
 fn row(plugin: &str, op: &AdminOp, target: Uid, ran: &Result<Reply, ExecError>) -> Row {
@@ -156,7 +168,7 @@ fn op_error(error: AdminError) -> OpError {
 #[cfg(test)]
 mod tests {
     use open_shen_commands::{Status, Text};
-    use open_shen_transport::admin::{GrantItemsOp, KickOp, admin_op};
+    use open_shen_transport::admin::{AnnounceOp, GrantItemsOp, KickOp, TeleportToPlayerOp};
     use open_shen_types::Retcode;
 
     use super::*;
@@ -242,5 +254,27 @@ mod tests {
         let ran = scoped(&mut world, 0, || run_op(UID.0, kick, Reach::World));
 
         assert!(matches!(ran, Ok(OpOutcome::Pending(_))));
+    }
+
+    #[test]
+    fn an_announce_or_a_teleport_to_a_player_needs_admin_op() {
+        use open_shen_ecs::prelude::spawn_player;
+
+        let fixtures = Fixtures::new("op-far").add("item_gift", "noop", &[], 0);
+        let (mut world, _) = world(&fixtures.load(), NOTHING);
+        spawn_player(&mut world, UID).unwrap();
+        let op = |op| AdminOp { op: Some(op), ..AdminOp::default() };
+        let announce = op(admin_op::Op::Announce(AnnounceOp::default()));
+        let teleport = op(admin_op::Op::TeleportToPlayer(TeleportToPlayerOp::default()));
+
+        let here = scoped(&mut world, 0, || {
+            run_op(UID.0, announce.clone(), Reach::World)
+        });
+        let moved = scoped(&mut world, 0, || run_op(UID.0, teleport, Reach::World));
+        let granted = scoped(&mut world, 0, || run_op(UID.0, announce, Reach::Region));
+
+        assert!(matches!(here, Err(OpError::Denied(node)) if node == ADMIN_OP));
+        assert!(matches!(moved, Err(OpError::Denied(node)) if node == ADMIN_OP));
+        assert!(matches!(granted, Ok(OpOutcome::Pending(_))));
     }
 }
