@@ -2,6 +2,8 @@
 
 use std::time::Duration;
 
+use tokio::task::JoinSet;
+
 use super::router::broker_error;
 use super::{AdminError, AdminRouter, Caller};
 use crate::address::identity::{Region, Scope, ServerId, ServiceKind};
@@ -75,18 +77,24 @@ impl AdminRouter {
             plugin: plugin.to_owned(),
             ..PluginAdminReq::default()
         };
-        let mut answers = Vec::new();
+        // All at once, so one slow compile or silent host holds up only its own answer.
+        let mut asking = JoinSet::new();
         for (kind, server_id) in self.hosts(scope, None).await? {
             let route = admin_route(scope, kind, server_id)
                 .map_err(|error| AdminError::Internal(error.to_string()))?;
-            let context = Context::new_trace();
-            let asked = self
-                .broker
-                .request_with_timeout(&route, &request, &context, PLUGIN_CALL_TIMEOUT)
-                .await;
-            let answer = asked.map_err(|error| broker_error(kind.label(), error));
-            answers.push(ServerPlugins { kind, server_id, answer });
+            let (broker, request) = (self.broker.clone(), request.clone());
+            asking.spawn(async move {
+                let context = Context::new_trace();
+                let asked = broker
+                    .request_with_timeout(&route, &request, &context, PLUGIN_CALL_TIMEOUT)
+                    .await;
+                let answer = asked.map_err(|error| broker_error(kind.label(), error));
+                ServerPlugins { kind, server_id, answer }
+            });
         }
+
+        let mut answers = asking.join_all().await;
+        answers.sort_by_key(|answer| (answer.kind as u8, answer.server_id));
 
         Ok(answers)
     }
