@@ -21,7 +21,9 @@ use crate::codec::{Chunks, CodecError, Frame, parse_frame, write_frame};
 
 pub(crate) const CLIENT_VERSION: &str = "OSRELWin7.2.0";
 const DEVICE_ID: &str = "open-shen-robot";
-const HANDSHAKE_WAIT: Duration = Duration::from_secs(5);
+/// Per connect attempt: a lost connect or establish datagram is resent, as the client does.
+const HANDSHAKE_WAIT: Duration = Duration::from_secs(2);
+const CONNECT_ATTEMPTS: u32 = 3;
 const KCP_TICK: Duration = Duration::from_millis(10);
 const RECV_BUFFER: usize = 2048;
 
@@ -189,6 +191,8 @@ pub(crate) struct GateSession {
     tick: Duration,
     /// The reason of the gate's disconnect, once one arrived.
     closed: Option<u32>,
+    /// Connects sent again before the gate's establish arrived.
+    pub retries: u32,
 }
 
 impl GateSession {
@@ -198,18 +202,26 @@ impl GateSession {
             SocketAddr::V6(_) => SocketAddr::from((Ipv6Addr::UNSPECIFIED, 0)),
         };
         let socket = UdpSocket::bind(any).await?;
-        let connect = Handshake::Connect { token: 0, data: CONNECT_DATA };
-        socket.send_to(&connect.encode(), gate).await?;
-
+        let connect = Handshake::Connect { token: 0, data: CONNECT_DATA }.encode();
         let mut buffer = [0; RECV_BUFFER];
-        let (len, _) = timeout(HANDSHAKE_WAIT, socket.recv_from(&mut buffer))
-            .await
-            .map_err(|_| ClientError::NoEstablish)??;
-        let frame: &[u8; HANDSHAKE_LEN] = buffer[..len]
-            .try_into()
-            .map_err(|_| ClientError::NoEstablish)?;
-        let Some(Handshake::Establish { conv, token, .. }) = Handshake::decode(frame) else {
-            return Err(ClientError::NoEstablish);
+        let mut retries = 0;
+        let (conv, token) = loop {
+            socket.send_to(&connect, gate).await?;
+            if let Ok(received) = timeout(HANDSHAKE_WAIT, socket.recv_from(&mut buffer)).await {
+                let frame: &[u8; HANDSHAKE_LEN] = buffer[..received?.0]
+                    .try_into()
+                    .map_err(|_| ClientError::NoEstablish)?;
+                let Some(Handshake::Establish { conv, token, .. }) = Handshake::decode(frame)
+                else {
+                    return Err(ClientError::NoEstablish);
+                };
+                break (conv, token);
+            }
+
+            retries += 1;
+            if retries == CONNECT_ATTEMPTS {
+                return Err(ClientError::NoEstablish);
+            }
         };
 
         // The server's own control: other KCP libraries ack with a 28-byte header the gate rejects.
@@ -229,6 +241,7 @@ impl GateSession {
             next_seq: 1,
             tick: KCP_TICK,
             closed: None,
+            retries,
         })
     }
 
@@ -289,6 +302,11 @@ impl GateSession {
                         Err(error) => return Err(error.into()),
                     }
                 }
+
+                // Acks leave now, not on the next update, or the gate resends what we already have.
+                let outbox = &mut self.outbox;
+                self.kcp
+                    .flush(&mut |datagram| outbox.push(datagram.to_vec()));
             }
 
             let now_ms = u32::try_from(self.started.elapsed().as_millis()).unwrap_or(u32::MAX);
