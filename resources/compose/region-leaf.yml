@@ -7,7 +7,7 @@ configs:
             http_port: 8222
             max_payload: 10MB
             authorization {
-                token: $$NATS_TOKEN
+                users: [{ user: open_shen, password: $$NATS_TOKEN }]
             }
             jetstream {
                 domain: ${REGION:?set REGION}

@@ -15,13 +15,16 @@ configs:
             [dispatch.http]
             listen = "0.0.0.0:8081"
     nats:
-        # `$$` leaves the token for NATS to read from its env; max_payload is the broker's 10 MiB.
+        # `$$` leaves the password for NATS to read from its env; max_payload is the broker's 10 MiB.
         content: |
             port: 4222
             http_port: 8222
             max_payload: 10MB
-            authorization {
-                token: $$NATS_TOKEN
+            accounts {
+                infra: {
+                    jetstream: enabled
+                    users: [{ user: open_shen, password: $$NATS_TOKEN }]
+                }
             }
             jetstream {
                 domain: hub
@@ -60,7 +63,8 @@ x-server: &server
     environment: &env
         OPEN_SHEN__BROKER__KIND: nats
         OPEN_SHEN__BROKER__NATS__URLS: '["nats://nats:4222"]'
-        OPEN_SHEN__BROKER__NATS__TOKEN: ${NATS_TOKEN:?set NATS_TOKEN}
+        OPEN_SHEN__BROKER__NATS__USER: open_shen
+        OPEN_SHEN__BROKER__NATS__PASSWORD: ${NATS_TOKEN:?set NATS_TOKEN}
         OPEN_SHEN__SERVER__ID: "1"
         RUST_LOG: ${RUST_LOG:-info}
 

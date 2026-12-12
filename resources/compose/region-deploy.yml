@@ -26,7 +26,8 @@ x-server: &server
     environment: &env
         OPEN_SHEN__BROKER__KIND: nats
         OPEN_SHEN__BROKER__NATS__URLS: '["${NATS_URL:-nats://nats:4222}"]'
-        OPEN_SHEN__BROKER__NATS__TOKEN: ${NATS_TOKEN:?set NATS_TOKEN}
+        OPEN_SHEN__BROKER__NATS__USER: open_shen
+        OPEN_SHEN__BROKER__NATS__PASSWORD: ${NATS_TOKEN:?set NATS_TOKEN}
         OPEN_SHEN__SERVER__REGION: ${REGION:?set REGION}
         OPEN_SHEN__SERVER__ID: "1"
         OPEN_SHEN__DBGATE__DATABASE__URL: postgres://open_shen:${REGION_DB_PASSWORD:?set REGION_DB_PASSWORD}@db/region

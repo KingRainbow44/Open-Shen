@@ -20,9 +20,10 @@ compose files.
 - `compose/all-deploy.yml`: The all-in-one in one container, project `open-shen-solo`: example
   config mounted, SQLite in `data`, `auto_create` off, loopback admin with `ADMIN_TOKEN`.
 - `compose/infra-deploy.yml`: The global stack, project `open-shen`, on the pinned `open-shen`
-  network: NATS (token, 10 MiB payload, JetStream domain `hub` in `nats-js`), accounts Postgres,
-  sdk, dispatch, Caddy on 80 and 443 (`PUBLIC_DOMAIN` and `DISPATCH_DOMAIN`, the client address
-  from `CLOUDFLARE_RANGES` and `WEBSITE_IP` peers handed on as the only `X-Forwarded-For`).
+  network: NATS (user `open_shen` in account `infra`, 10 MiB payload, JetStream domain `hub`
+  in `nats-js`), accounts Postgres, sdk, dispatch, Caddy on 80 and 443 (`PUBLIC_DOMAIN` and
+  `DISPATCH_DOMAIN`, the client address from `CLOUDFLARE_RANGES` and `WEBSITE_IP` peers handed on
+  as the only `X-Forwarded-For`).
 - `compose/infra-leaf.yml`: Infra override: `nats-edge` on `NATS_LEAF_BIND:NATS_LEAF_PORT` with
   TLS (`cert.pem` and `key.pem` from `NATS_LEAF_TLS`), one account and user `leaf_<region>` per
   `NATS_LEAF_USERS` pair, held to that region's subjects and linked to NATS's internal leaf
