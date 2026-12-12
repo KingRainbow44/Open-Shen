@@ -1158,7 +1158,9 @@ Effort is in agent-days for one agent, rough, and includes the tests of that pha
 ### Phase 1: game events, commands and logging (v0 minimal, 8 to 10 days)
 
 - [x] `crates/open-shen-plugin-host`: engine, manifest, capability sets, limits, fault breaker,
-  service instances on their own threads, `host` and `metrics` functions, compile cache.
+  service instances on their own threads, `host` and `metrics` functions, compile cache. Instances
+  allocate on demand, not through the pooling allocator of 3.3: its slot counts need the game's
+  world limits.
 - [x] `[plugins]` in `CommonConfig`.
 - [x] `open-shen-ecs`: `PluginListeners`, `emit_listened`.
 - [x] `src/open-shen-game/src/plugin/`: the `plugin-bridge` logic plugin (registered after
@@ -1166,8 +1168,10 @@ Effort is in agent-days for one agent, rough, and includes the tests of that pha
   service instance's `init`, sync and deferred observe events for the "exists" rows of 3.5.3,
   world timers, `game` reads.
 - [x] Plugin commands: `commands.register`, `Handler::Plugin`, `plugin.<id>.*` nodes, audit rows.
-- [ ] Example greeter plugin; fixtures; unit tests of section 8; `plugin_call` and `plugin_cost`
+- [x] Example greeter plugin; fixtures; unit tests of section 8; `plugin_call` and `plugin_cost`
   benches.
+- [ ] `plugin_cost` over the `input_cost` co-op mix (3.13 benchmark 1); the per-hook modes stand
+  in for it until the bench has the real pack and the co-op harness.
 - [x] Catalogue features and phase 1 in-game checks; `docs/CHECKLIST.md` updated; wiki page
   `docs/wiki/PLUGINS.md` (operator side).
 
@@ -1200,6 +1204,8 @@ Effort is in agent-days for one agent, rough, and includes the tests of that pha
 - [x] `plugin_kv` table and migrations; dbgate and sdk operations; `kv-*` host functions;
   `kv-watch` and its fan-out subject.
 - [x] `plugin_messages` bench; tests and in-game checks.
+- [ ] `plugin_messages` between two processes on the socket hub (3.13 benchmark 4); the bench
+  runs both hosts in one process.
 
 ### Phase 5: the other services and operations (8 to 10 days)
 
@@ -1709,3 +1715,47 @@ are marked **(human)** in the sections they affect. The **(agent)** decisions ca
   - The timer floor and caps are documented in the wiki and the catalogue only; `host.wit` is
     unchanged, so the fixtures stay.
   PLT-355's in-game check is recorded, not run.
+- [12-12-2026] (13:42:47) Security hardening, part B (sdk, guests, the C# demo, tests and docs), on
+  `feat/plugin-host`. Calls the plan left open:
+  - sdk's `/api/v1` asks the account checks in its handlers, as the register page does.
+    `POST /register` asks `account.register` after the captcha; `POST /login` asks
+    `account.login` after the password check and ends the web session it just issued on a deny.
+    Social sign-in asks `account.register` with the generated `<provider>-<10>` name before it
+    creates an account (again on a name retry) and `account.login` before it issues the session.
+    The address is the frontend's forwarded client address. A deny answers the new code
+    `plugin_refused` (403) with the plugin's reason in `details.reason`, since the API's messages
+    are fixed English; `openapi.json` and 094's table list it.
+  - The game client's password auto-create (`[sdk] auto_create`) still skips `account.register`
+    and `account.registered`; asking there changes `Accounts::login_password`, which 38 call
+    sites share (most of them tests), so it stays open.
+  - Plugin routes never see `Authorization`, `Proxy-Authorization`, `Cookie` or `X-Api-Key`; a
+    `Set-Cookie` in the answer is dropped; every answer under `/plugins/<id>/`, sdk's own
+    refusals included, carries `nosniff` and `Content-Security-Policy: sandbox`, replacing the
+    plugin's own.
+  - A game plugin's service instance may `run-op`. Every op goes through the admin router as
+    `Outgoing::Admin` on the plugin's message bucket and answers pending on the service instance;
+    without `admin.op` only a mail or a kick goes, as from a world; any other role answers
+    unavailable. The routed request, the ops that stay with their player and the router's answer
+    moved from the game into the host's `op.rs`. `game.wit`'s `run-op` comment is unchanged, so
+    the fixtures stay.
+  - The C# demo counts the worlds each online player is in on its service instance: a sync
+    `player.logged_in` grants the Primogems and posts the uid with `post-local`, a deferred
+    `player.leaving` takes it off, so a co-op move counts right in either order. The hourly timer
+    is armed in the service `init`, an hour from the server's start, not on the hour. Mail goes
+    out 50 per call (under the 64 changes of a call) with a one-shot timer a second apart for the
+    rest. Every host call is wrapped in `try`; `game.read` left its grants. A co-op visit still
+    grants the Primogems again, as before. The C# package gained `Host.PostLocal`, a
+    `LocalTarget` alias and `Init.IsService`. A C# `init` that throws a host error traps with an
+    invalid cast rather than failing cleanly; found while testing, not changed.
+  - The heavy fixtures start well inside the 50 ms start deadline in a debug build (instantiation
+    and `init` of a thread instance: `greeter_ts` 1.6 ms, `greeter_cs` 5.4 ms, `csharp_demo`
+    5.6 ms, `greeter_py` 7.6 ms), so thread instances keep `START_DEADLINE`. Each has a game test
+    at the default limits.
+  - The JavaScript bundler turns `async` functions into plain ones, so no runtime check can tell
+    an async `onCheck`. The package's `PluginExports<typeof import("./plugin")>` type makes `tsc`
+    refuse one, and `tools/plugin-fixtures.sh` runs `tsc --noEmit` before `jco`; a plugin that
+    leaves the type out is not checked.
+  - `PLUGINS.md` gained a Limits section; the plugin cost and cross-process message benches stay
+    open in Phases 1 and 4.
+  PLT-356 to PLT-358 are unit-tested and carry no in-game check; PLT-354's in-game check is
+  reworded, not run.
