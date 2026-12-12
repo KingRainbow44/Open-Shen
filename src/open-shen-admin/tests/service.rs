@@ -8,8 +8,9 @@ use open_shen_admin_api::v1::admin_service_client::AdminServiceClient;
 use open_shen_commands::{ArgType, CommandRegistry, LookupKey, TargetRule, arg, command, player};
 use open_shen_transport::catalogue::{game, node, sdk};
 use open_shen_transport::proto::{
-    AdminCommandReq, AdminCommandRsp, AppendAuditRsp, AuditEntry, CallerInfo, CommandInfo,
-    ListCommandsRsp, LocatePlayersRsp, PlayerLocation, PlayerPresence, RegisteredCommand,
+    AdminCommandReq, AdminCommandRsp, ApiKeyInfo, AppendAuditRsp, AuditEntry, CallerInfo,
+    CommandInfo, CreateApiKeyReq, CreateApiKeyRsp, ListApiKeysRsp, ListCommandsRsp,
+    LocatePlayersRsp, PlayerLocation, PlayerPresence, RegisteredCommand, RevokeApiKeyRsp,
 };
 use open_shen_transport::{
     Broker, BrokerConfig, Delivery, Identity, InProcessBus, Region, Scope, ServerId, ServiceKind,
@@ -154,6 +155,61 @@ async fn audit_rows(bus: &InProcessBus) -> UnboundedReceiver<AuditEntry> {
     received
 }
 
+const API_KEY: &str = "osk_0123456789abcdefghij0123456789ABCDEFGHIJ";
+
+/// A fake sdk holding one `site` key, which a create of `site` makes and a revoke removes.
+///
+/// Hands out each create it was sent.
+async fn api_keys(bus: &InProcessBus) -> UnboundedReceiver<CreateApiKeyReq> {
+    let sdk = broker(bus, ServiceKind::Sdk, 1);
+    let mut creates = sdk
+        .serve(&sdk.route(&sdk::API_KEY_CREATE), Delivery::Fanout)
+        .await
+        .unwrap();
+    let mut lists = sdk
+        .serve(&sdk.route(&sdk::API_KEY_LIST), Delivery::Fanout)
+        .await
+        .unwrap();
+    let mut revokes = sdk
+        .serve(&sdk.route(&sdk::API_KEY_REVOKE), Delivery::Fanout)
+        .await
+        .unwrap();
+    let info = || ApiKeyInfo {
+        name: "site".to_owned(),
+        created_at_ms: 5,
+        created_by: "ops".to_owned(),
+        ..ApiKeyInfo::default()
+    };
+
+    let (seen, received) = unbounded_channel();
+    tokio::spawn(async move {
+        while let Some(request) = creates.next().await {
+            let _ = seen.send(request.message.clone());
+            let created = CreateApiKeyRsp {
+                info: Some(info()),
+                key: API_KEY.to_owned(),
+                ..CreateApiKeyRsp::default()
+            };
+            request.reply(&created).await.unwrap();
+        }
+    });
+    tokio::spawn(async move {
+        while let Some(request) = lists.next().await {
+            let listed = ListApiKeysRsp { keys: vec![info()], ..ListApiKeysRsp::default() };
+            request.reply(&listed).await.unwrap();
+        }
+    });
+    tokio::spawn(async move {
+        while let Some(request) = revokes.next().await {
+            let revoked = request.message.name == "site";
+            let reply = RevokeApiKeyRsp { revoked, ..RevokeApiKeyRsp::default() };
+            request.reply(&reply).await.unwrap();
+        }
+    });
+
+    received
+}
+
 struct Running {
     shutdown: CancellationToken,
     task: JoinHandle<Result<(), AdminServerError>>,
@@ -273,6 +329,90 @@ async fn a_frontend_refusal_is_recorded_through_audit() {
         "You do not have the permission command.give, which this request needs."
     );
     assert!(rows.try_recv().is_err(), "one row per refusal");
+    running.stop().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn an_api_key_is_created_listed_and_revoked_with_the_key_shown_once() {
+    let bus = InProcessBus::new();
+    let mut creates = api_keys(&bus).await;
+    let mut rows = audit_rows(&bus).await;
+    let (running, listen) = start(&bus, None).await;
+    let endpoint = Endpoint::from_shared(format!("http://{listen}")).unwrap();
+    let mut client = AdminServiceClient::new(endpoint.connect().await.unwrap());
+    let create = v1::CreateApiKeyRequest { name: "site".to_owned() };
+    let revoke = |name: &str| v1::RevokeApiKeyRequest { name: name.to_owned() };
+
+    let created = client.create_api_key(bearer(OPS, create)).await.unwrap();
+    let listed = client
+        .list_api_keys(bearer(OPS, v1::ListApiKeysRequest {}))
+        .await
+        .unwrap();
+    let revoked = client.revoke_api_key(bearer(OPS, revoke("site"))).await;
+    let missing = client.revoke_api_key(bearer(OPS, revoke("other"))).await;
+
+    let key = v1::ApiKey {
+        name: "site".to_owned(),
+        created_at_ms: 5,
+        created_by: "ops".to_owned(),
+    };
+    let created = created.into_inner();
+    assert_eq!(
+        (created.api_key, created.key.as_str()),
+        (Some(key.clone()), API_KEY)
+    );
+    assert_eq!(creates.recv().await.unwrap().created_by, "ops");
+    assert_eq!(listed.into_inner().api_keys, [key]);
+    assert_eq!(code(revoked), Code::Ok);
+    assert_eq!(code(missing), Code::NotFound);
+
+    let ops: Vec<String> = (0..4).map(|_| rows.try_recv().unwrap().op).collect();
+    assert_eq!(
+        ops,
+        [
+            "create_api_key site",
+            "list_api_keys",
+            "revoke_api_key site",
+            "revoke_api_key other"
+        ]
+    );
+    running.stop().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_token_without_an_api_key_node_is_denied_and_audited() {
+    let bus = InProcessBus::new();
+    let mut creates = api_keys(&bus).await;
+    let mut rows = audit_rows(&bus).await;
+    let (running, listen) = start(&bus, None).await;
+    let endpoint = Endpoint::from_shared(format!("http://{listen}")).unwrap();
+    let mut client = AdminServiceClient::new(endpoint.connect().await.unwrap());
+    let create = v1::CreateApiKeyRequest { name: "site".to_owned() };
+    let revoke = v1::RevokeApiKeyRequest { name: "site".to_owned() };
+
+    let created = client.create_api_key(bearer(READER, create)).await;
+    let listed = client
+        .list_api_keys(bearer(READER, v1::ListApiKeysRequest {}))
+        .await;
+    let revoked = client.revoke_api_key(bearer(READER, revoke)).await;
+
+    assert_eq!(code(created), Code::PermissionDenied);
+    assert_eq!(code(listed), Code::PermissionDenied);
+    assert_eq!(code(revoked), Code::PermissionDenied);
+    assert!(creates.try_recv().is_err());
+    let refusals = [
+        ("create_api_key site", "admin.api_key.create"),
+        ("list_api_keys", "admin.api_key.read"),
+        ("revoke_api_key site", "admin.api_key.revoke"),
+    ];
+    for (op, node) in refusals {
+        let row = rows.try_recv().unwrap();
+        assert_eq!((row.caller.as_str(), row.op.as_str()), ("token reader", op));
+        assert_eq!(
+            row.outcome,
+            format!("You do not have the permission {node}, which this request needs.")
+        );
+    }
     running.stop().await;
 }
 
