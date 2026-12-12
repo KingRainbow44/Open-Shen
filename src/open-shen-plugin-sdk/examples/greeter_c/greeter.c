@@ -142,8 +142,12 @@ static void answer_gift(plugin_command_call_t *call, plugin_command_reply_t *ret
         }
     }
     ret->tag = OPEN_SHEN_PLUGIN_COMMANDS_COMMAND_REPLY_OUTPUT;
-    if (to == NULL || pending_len == PENDING_CAP) {
+    if (to == NULL) {
         ret->val.output = output(OPEN_SHEN_PLUGIN_TYPES_COMMAND_STATUS_ERROR, "Name who gets the gift.");
+        return;
+    }
+    if (pending_len == PENDING_CAP) {
+        ret->val.output = output(OPEN_SHEN_PLUGIN_TYPES_COMMAND_STATUS_ERROR, "Too many gifts pending.");
         return;
     }
 
@@ -153,6 +157,7 @@ static void answer_gift(plugin_command_call_t *call, plugin_command_reply_t *ret
     open_shen_plugin_game_op_outcome_t outcome;
     open_shen_plugin_game_op_error_t error;
     if (!open_shen_plugin_game_run_op(to->val.player, &op, &outcome, &error)) {
+        open_shen_plugin_game_op_error_free(&error);
         ret->val.output = output(OPEN_SHEN_PLUGIN_TYPES_COMMAND_STATUS_ERROR, "The gift could not be sent.");
         return;
     }
