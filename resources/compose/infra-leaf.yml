@@ -16,13 +16,14 @@ configs:
                 }
             }
     nats-leaf-accounts:
-        # Each leaf logs in to its own account, which imports only the sdk and dispatch calls below.
+        # Each leaf logs in to its own account, which imports only these; deploy_files checks them.
         content: |
             set -eu
-            sdk="token.verify account.get account.create account.set_permissions
-            account.replace_permissions account.ban account.unban account.delete account.reactivate
-            authkey.issue setting.list setting.put audit.append audit.list api_key.*"
-            services="global.*.plugin.msg global.*.plugin.cast global.*.*.plugin.msg global.*.*.plugin.admin"
+            sdk="token.verify account.get authkey.issue setting.list setting.put audit.append audit.list"
+            services=
+            for kind in sdk dispatch; do
+                services="$$services global.$$kind.plugin.msg global.$$kind.plugin.cast global.$$kind.*.plugin.msg"
+            done
             for op in $$sdk; do services="$$services global.sdk.$$op"; done
             fanouts="global.sdk.account.changed global.sdk.setting.changed"
 
