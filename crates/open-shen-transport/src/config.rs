@@ -299,6 +299,9 @@ mod tests {
     }
 
     #[cfg(feature = "nats")]
+    const ONE_LOGIN: &str = "broker.nats takes one of `token`, `credentials_file` or `user`";
+
+    #[cfg(feature = "nats")]
     #[test]
     fn nats_token_and_credentials_file_together_are_refused_at_load() {
         let text = r#"
@@ -311,9 +314,9 @@ mod tests {
             credentials_file = "/run/secrets/nats.creds"
             "#;
 
-        let refused = toml::from_str::<Root>(text);
+        let refused = toml::from_str::<Root>(text).err().unwrap().to_string();
 
-        assert!(refused.is_err());
+        assert!(refused.contains(ONE_LOGIN), "{refused}");
     }
 
     #[cfg(feature = "nats")]
@@ -347,7 +350,9 @@ mod tests {
                 "[broker]\nkind = \"nats\"\n[broker.nats]\nurls = [\"nats://nats:4222\"]\n{login}\n"
             );
 
-            assert!(toml::from_str::<Root>(&text).is_err(), "{login}");
+            let refused = toml::from_str::<Root>(&text).err().unwrap().to_string();
+            let together = "broker.nats takes `user` and `password` together";
+            assert!(refused.contains(together), "{login}: {refused}");
         }
     }
 
@@ -364,7 +369,8 @@ mod tests {
                  user = \"open_shen\"\npassword = \"s3cret\"\n{other}\n"
             );
 
-            assert!(toml::from_str::<Root>(&text).is_err(), "{other}");
+            let refused = toml::from_str::<Root>(&text).err().unwrap().to_string();
+            assert!(refused.contains(ONE_LOGIN), "{other}: {refused}");
         }
     }
 
