@@ -1,6 +1,7 @@
 //! Plugin GM commands: the specs each service `init` registered, as trees under `plugin.<id>`.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashSet};
+use std::iter;
 use std::sync::Arc;
 use std::sync::mpsc::{self, RecvTimeoutError};
 use std::time::Duration;
@@ -20,6 +21,7 @@ use tracing::error;
 
 use super::world::call;
 use super::{GamePlugins, PluginWorld};
+use crate::commands::CommandRegistry;
 use crate::commands::handler::Handler;
 use crate::runtime::RuntimeEnv;
 
@@ -37,8 +39,12 @@ pub struct PluginCommand {
     pub(crate) targeted: bool,
 }
 
-/// One tree per plugin and first word; a root whose specs disagree on a target is left out.
-pub(crate) fn command_defs(plugins: &GamePlugins) -> Vec<CommandDef<Handler>> {
+/// One tree per plugin and first word; a tree that can't join `present` is left out.
+pub(crate) fn command_defs(
+    plugins: &GamePlugins,
+    present: &CommandRegistry,
+) -> Vec<CommandDef<Handler>> {
+    let mut taken = HashSet::new();
     let mut defs = Vec::new();
     for (index, plugin) in plugins.host.plugins().iter().enumerate() {
         let mut roots: BTreeMap<&str, Vec<(usize, &CommandSpec)>> = BTreeMap::new();
@@ -50,17 +56,38 @@ pub(crate) fn command_defs(plugins: &GamePlugins) -> Vec<CommandDef<Handler>> {
         }
 
         for (root, specs) in roots {
-            match tree(plugin.id().as_str(), index, root, &specs) {
-                Some(def) => defs.push(def),
-                None => error!(
-                    plugin = %plugin.id(),
-                    "left out {root}: some of its commands take a player target, some don't"
-                ),
+            let def = tree(plugin.id().as_str(), index, root, &specs)
+                .ok_or_else(|| "some of its commands take a player target, some don't".to_owned());
+            match def.and_then(|def| admit(def, present, &mut taken)) {
+                Ok(def) => defs.push(def),
+                Err(reason) => error!(plugin = %plugin.id(), "left out {root}: {reason}"),
             }
         }
     }
 
     defs
+}
+
+/// `def` when it builds on its own and takes no name `present` or an earlier plugin holds.
+fn admit(
+    def: CommandDef<Handler>,
+    present: &CommandRegistry,
+    taken: &mut HashSet<String>,
+) -> Result<CommandDef<Handler>, String> {
+    let alone = CommandRegistry::new(vec![def.clone()]).map_err(|error| error.to_string())?;
+    let tree = &alone.trees().commands()[0];
+    let names: Vec<String> = iter::once(tree.name())
+        .chain(tree.aliases().iter().map(AsRef::as_ref))
+        .map(str::to_owned)
+        .collect();
+
+    let held = |name: &&String| present.trees().find(name).is_some() || taken.contains(*name);
+    if let Some(name) = names.iter().find(held) {
+        return Err(format!("{name} is already a command"));
+    }
+    taken.extend(names);
+
+    Ok(def)
 }
 
 fn tree(
@@ -329,7 +356,6 @@ mod tests {
     use open_shen_world_scene::scene::SceneRoot;
 
     use super::*;
-    use crate::commands::CommandRegistry;
     use crate::commands::handler::prepare;
     use crate::plugin::testing::{COMMANDS, Fixtures, LOGIN, MONSTER_DIED, SYSTEM_MESSAGE, world};
 
@@ -348,9 +374,19 @@ mod tests {
 
     fn registry(plugins: &GamePlugins) -> CommandRegistry {
         let mut commands = crate::commands::stock_commands();
-        commands.extend(command_defs(plugins));
+        let stock = CommandRegistry::new(commands.clone()).unwrap();
+        commands.extend(command_defs(plugins, &stock));
 
         CommandRegistry::new(commands).unwrap()
+    }
+
+    fn names(defs: &[CommandDef<Handler>]) -> Vec<String> {
+        let registry = CommandRegistry::new(defs.to_vec()).unwrap();
+        let trees = registry.trees().commands().iter();
+
+        trees
+            .map(|tree| tree.permission().unwrap().as_str().to_owned())
+            .collect()
     }
 
     /// The plugin command the first runnable node of `name` holds.
@@ -414,6 +450,40 @@ mod tests {
         assert_eq!(kills.target(), TargetRule::Online);
         assert!(registry.world_command("motd").is_none());
         assert!(registry.world_command("kills").is_some());
+    }
+
+    #[test]
+    fn of_two_plugins_sharing_a_root_the_higher_priority_keeps_it() {
+        let fixtures = Fixtures::new("command-shared-root")
+            .add(
+                "greeter_low",
+                "greeter",
+                &[LOGIN, COMMANDS, SYSTEM_MESSAGE],
+                1,
+            )
+            .add(
+                "greeter_high",
+                "greeter",
+                &[LOGIN, COMMANDS, SYSTEM_MESSAGE],
+                5,
+            );
+        let plugins = fixtures.load();
+        let stock = CommandRegistry::new(crate::commands::stock_commands()).unwrap();
+
+        let defs = command_defs(&plugins, &stock);
+
+        assert_eq!(names(&defs), ["plugin.greeter_high.motd"]);
+    }
+
+    #[test]
+    fn a_plugin_command_named_like_a_present_one_is_left_out() {
+        let fixtures = fixtures("command-clash");
+        let plugins = fixtures.load();
+        let present = registry(&plugins);
+
+        let defs = command_defs(&plugins, &present);
+
+        assert!(defs.is_empty());
     }
 
     #[test]

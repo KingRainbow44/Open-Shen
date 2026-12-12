@@ -262,7 +262,8 @@ impl GameBuilder {
         }
         #[cfg(feature = "plugins")]
         if let Some(plugins) = &self.server_plugins {
-            commands.extend(crate::plugin::command_defs(plugins));
+            let present = CommandRegistry::new(commands.clone())?;
+            commands.extend(crate::plugin::command_defs(plugins, &present));
         }
 
         let mut commands = CommandRegistry::new(commands)?;
