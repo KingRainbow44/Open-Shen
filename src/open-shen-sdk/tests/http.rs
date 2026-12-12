@@ -233,6 +233,41 @@ async fn get_gate_address_lists_the_configured_gate() {
 }
 
 #[tokio::test]
+async fn get_gate_address_answers_the_gate_of_the_region_the_client_names() {
+    let sdk = "gate_address = \"127.0.0.1:22102\"\ngate_addresses = { na = \"203.0.113.7:22103\" }";
+    let harness = harness(sdk).await;
+    let gate = |ip, port| json!({ "address_list": [{ "ip": ip, "port": port }] });
+
+    for (query, expected) in [
+        ("?region=na", gate("203.0.113.7", 22103)),
+        ("?region=eu", gate("127.0.0.1", 22102)),
+        ("", gate("127.0.0.1", 22102)),
+    ] {
+        let path = format!("/dispatch/dispatch/getGateAddress{query}");
+        let (status, body) = harness.get(&path).await;
+
+        assert_eq!(status, StatusCode::OK, "{query}");
+        let answer: Value = serde_json::from_slice(&body).unwrap();
+        assert_eq!(answer["data"], expected, "{query}");
+    }
+}
+
+#[tokio::test]
+async fn get_gate_address_for_an_unlisted_region_without_a_fallback_answers_404() {
+    let harness = harness("gate_addresses = { na = \"203.0.113.7:22103\" }").await;
+
+    let (listed, _) = harness
+        .get("/dispatch/dispatch/getGateAddress?region=na")
+        .await;
+    let (unlisted, body) = harness
+        .get("/dispatch/dispatch/getGateAddress?region=eu")
+        .await;
+
+    assert_eq!(listed, StatusCode::OK);
+    assert_eq!((unlisted, body.len()), (StatusCode::NOT_FOUND, 0));
+}
+
+#[tokio::test]
 async fn get_gate_address_without_a_configured_gate_answers_404() {
     let harness = harness("").await;
     let (status, body) = harness.get("/dispatch/dispatch/getGateAddress").await;

@@ -1,7 +1,9 @@
-use axum::extract::State;
+use axum::extract::rejection::QueryRejection;
+use axum::extract::{Query, State};
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use serde::{Deserialize, Serialize};
+use tracing::debug;
 
 use crate::http::SdkState;
 use crate::http::envelope::Api;
@@ -37,6 +39,11 @@ impl TryFrom<String> for GateEndpoint {
     }
 }
 
+#[derive(Deserialize)]
+pub(crate) struct GateQuery {
+    region: Option<String>,
+}
+
 #[derive(Serialize)]
 struct GateList<'a> {
     address_list: [GateEntry<'a>; 1],
@@ -49,8 +56,20 @@ struct GateEntry<'a> {
 }
 
 /// The 7.2 client asks before its security tunnel and dials its built-in addresses on a failure.
-pub(crate) async fn gate_address(State(state): State<SdkState>) -> Response {
-    let Some(gate) = &state.config.gate_address else {
+pub(crate) async fn gate_address(
+    State(state): State<SdkState>,
+    query: Result<Query<GateQuery>, QueryRejection>,
+) -> Response {
+    let region = query.ok().and_then(|Query(query)| query.region);
+    let config = &state.config;
+    let regional = region
+        .as_ref()
+        .and_then(|region| config.gate_addresses.get(region));
+    if regional.is_none() && !config.gate_addresses.is_empty() {
+        debug!("getGateAddress names region {region:?}, which gate_addresses does not list");
+    }
+
+    let Some(gate) = regional.or(config.gate_address.as_ref()) else {
         return StatusCode::NOT_FOUND.into_response();
     };
     let list = GateList {

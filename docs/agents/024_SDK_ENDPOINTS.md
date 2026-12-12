@@ -1231,3 +1231,12 @@ proves:
 - [12-06-2026] (13:10:00) A-44: `ma-passport/api/logout` (40) answers as hk4e-api does instead
   of 404 (PLT-316); the 7.2 password login never asks the risk check (23), so PLT-247's check is
   reworded.
+- [12-12-2026] (15:40:00) Per-region `getGateAddress` on `feat/sdk-region-gate-address`. One sdk
+  serves every region, so a fixed `gate_address` sent every region's client to one gate. Design:
+  `[sdk] gate_addresses`, a table of region to `GateEndpoint` (`{ na = "203.0.113.7:22103" }`),
+  read at load like `gate_address`. The handler reads the optional `region` query: a listed
+  region gets its own gate, anything else (unlisted, absent, unreadable query) gets
+  `gate_address`, and 404 when that is unset too. Keys are free strings, since the value the 7.2
+  client sends has not been seen. Tests in `tests/http.rs`: a listed region, an unlisted one with
+  and without the fallback. Infra's sdk takes `GATE_ADDRESSES` (default `{}`). No new in-game
+  check: PLT-49 already covers the answer reaching a client.
