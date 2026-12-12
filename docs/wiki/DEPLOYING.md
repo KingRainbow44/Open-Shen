@@ -544,6 +544,45 @@ If your Compose is older than 2.24.4, copy the `game-1` or `gate-1` block inside
 
 An edit to `region-deploy.yml` must be carried across by hand on every update.
 
+## A second sdk or dispatch
+
+Infra runs one sdk and one dispatch. Both register with every region's node under their server
+id, and `infra-deploy.yml` gives both the id `"1"`. A second copy with the same id is told that
+it has been superseded, and it shuts down. Each copy therefore needs its own
+`OPEN_SHEN__SERVER__ID`. Save this as `resources/compose/infra-scale.local.yml`:
+
+```yaml
+services:
+    sdk-2:
+        extends: { file: infra-deploy.yml, service: sdk }
+        environment:
+            OPEN_SHEN__SERVER__ID: "2"
+        networks:
+            # Caddy proxies to `sdk`, so the copy answers to that name as well.
+            open-shen: { aliases: [sdk] }
+
+    dispatch-2:
+        extends: { file: infra-deploy.yml, service: dispatch }
+        environment:
+            OPEN_SHEN__SERVER__ID: "2"
+        networks:
+            open-shen: { aliases: [dispatch] }
+```
+
+Then append it to `COMPOSE_FILE` in `infra.env` and run `up -d`. Docker's DNS answers `sdk` and
+`dispatch` with both containers, so Caddy spreads its connections over the two copies.
+
+- `extends` copies the service as `infra-deploy.yml` defines it, without your other overrides.
+  Repeat each override's `sdk` and `dispatch` lines under `sdk-2` and `dispatch-2`: private keys
+  (`sdk-2: *keys` and `dispatch-2: *keys` in the keys override), registration and the account
+  website. Otherwise the copies answer players differently.
+- Limits are counted by each copy on its own. sdk's sign-in failure limits
+  (`login_failures_per_account` and `login_failures_per_address`) allow twice the attempts across
+  two copies, and the same holds for dispatch's `cur_region_limit_per_minute` and
+  `cur_region_max_in_flight`. Lower them if the total matters.
+- Keep the hosts' clocks in sync, as [Keeping clocks in sync](#keeping-clocks-in-sync) describes
+  for more than one sdk.
+
 ## A region on another host
 
 This setup is advanced, and the shipped files do not cover it. A region can run on a different
