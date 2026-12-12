@@ -1,6 +1,7 @@
 //! A world's plugin instances, created on first call and dropped with the world, and its timers.
 
 use std::collections::BTreeMap;
+use std::panic::{self, AssertUnwindSafe};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
@@ -93,14 +94,28 @@ pub(super) fn call<R>(
     run: impl FnOnce(&mut PluginInstance) -> R,
 ) -> Option<R> {
     let mut instance = world.get_resource_mut::<PluginWorld>()?.take(plugin)?;
-    let result = scoped(world, plugin, || run(&mut instance));
-    if let Some(mut plugins) = world.get_resource_mut::<PluginWorld>() {
-        if let Some(slot) = plugins.slot(plugin) {
-            *slot = Slot::Idle(Some(instance));
-        }
+    let result = panic::catch_unwind(AssertUnwindSafe(|| {
+        scoped(world, plugin, || run(&mut instance))
+    }));
+
+    // A faulted instance starts over, so the timers it set would wake a stranger.
+    let fresh = result.is_err() || !instance.is_live() || instance.plugin().is_disabled();
+    if fresh {
+        cancel_all_timers(world, plugin);
+    }
+    if let Some(mut plugins) = world.get_resource_mut::<PluginWorld>()
+        && let Some(slot) = plugins.slot(plugin)
+    {
+        *slot = match &result {
+            Ok(_) => Slot::Idle(Some(instance)),
+            Err(_) => Slot::Idle(None),
+        };
     }
 
-    Some(result)
+    match result {
+        Ok(result) => Some(result),
+        Err(panic) => panic::resume_unwind(panic),
+    }
 }
 
 pub(super) fn set_timer(
@@ -148,6 +163,17 @@ pub(super) fn cancel_timer(world: &mut World, plugin: usize, id: u64) {
     }
 }
 
+fn cancel_all_timers(world: &mut World, plugin: usize) {
+    let armed = match world.get_resource_mut::<PluginWorld>() {
+        Some(mut plugins) => plugins.timers.get_mut(plugin).map(std::mem::take),
+        None => None,
+    };
+
+    for armed in armed.unwrap_or_default().into_values() {
+        cancel(world, armed.timer);
+    }
+}
+
 fn anchor(world: &mut World) -> Entity {
     if let Some(anchor) = world.resource::<PluginWorld>().anchor {
         return anchor;
@@ -188,6 +214,7 @@ fn fire(world: &mut World, fired: Fired) {
 #[cfg(test)]
 mod tests {
     use open_shen_ecs::prelude::{PLUGIN_API, Plugin};
+    use open_shen_plugin_host::wit::events::{Event, PlayerLogin};
 
     use super::*;
     use crate::plugin::testing::{COMMANDS, Fixtures, LOGIN, SYSTEM_MESSAGE, world};
@@ -215,6 +242,32 @@ mod tests {
 
         assert!(outer.is_some());
         assert!(call(&mut world, 0, |_| ()).is_none());
+    }
+
+    #[test]
+    fn a_panic_mid_call_frees_the_plugin_for_the_next_call() {
+        let fixtures = greeter("panic-slot");
+        let (mut world, _) = world(&fixtures.load(), NOTHING);
+
+        let panicked = panic::catch_unwind(AssertUnwindSafe(|| {
+            call(&mut world, 0, |_| panic!("a bug in the glue"))
+        }));
+
+        assert!(panicked.is_err());
+        assert_eq!(call(&mut world, 0, |_| 7), Some(7));
+    }
+
+    #[test]
+    fn a_faulted_instance_loses_the_timers_it_set() {
+        let fixtures = Fixtures::new("fault-timers").add("panicker", "panicker", &[LOGIN], 0);
+        let (mut world, _) = world(&fixtures.load(), NOTHING);
+        set_timer(&mut world, 0, 1_000, TimerRepeat::Every, 7).unwrap();
+        let login = Event::PlayerLoggedIn(PlayerLogin { uid: 10_001, last_ms: 0, now_ms: 1 });
+
+        let faulted = call(&mut world, 0, |instance| instance.on_event(&login));
+
+        assert!(matches!(faulted, Some(Err(_))));
+        assert_eq!(timers(&world), 0);
     }
 
     #[test]
