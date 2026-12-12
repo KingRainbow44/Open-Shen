@@ -20,10 +20,11 @@ players. For individual users, see [Quick Start](QUICK_START.md) instead.
   it. The compose files mount it as a folder, so use the unpacked folder that holds `pack.toml`,
   not the `.zip`.
 - **The image tag.** Each release publishes one image per server,
-  `ghcr.io/kingrainbow44/open-shen/<server>:<version>`, and the all-in-one as
-  `ghcr.io/kingrainbow44/open-shen/bin:<version>`. The compose files pick the right image for each
-  service, so you only set the tag. To pull from a fork, set `OPEN_SHEN_REGISTRY` to
-  `ghcr.io/<owner>/open-shen`, with `<owner>` in lower case.
+  `$OPEN_SHEN_REGISTRY/open-shen/<server>:<version>`, and the all-in-one as
+  `$OPEN_SHEN_REGISTRY/open-shen/bin:<version>`. The compose files pick the right image for each
+  service, so you only set the tag. `OPEN_SHEN_REGISTRY` holds the registry and owner and
+  defaults to `ghcr.io/kingrainbow44`. To pull from a fork, set it to `ghcr.io/<owner>`, with
+  `<owner>` in lower case.
 
 Every image has three kinds of tag:
 

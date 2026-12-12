@@ -22,8 +22,8 @@ Infra also creates the `open-shen` network every region joins. A region runs its
 > `src/docker-compose.yml` is a different file: the development stack, for contributors
 > ([DEV_SETUP.md](DEV_SETUP.md)). Do not run it for players.
 
-Each server runs from its own image, `<OPEN_SHEN_REGISTRY>/<server>:<OPEN_SHEN_TAG>`, which
-starts that server's binary: `sdk`, `dispatch`, `node`, `dbgate`, `game`, `gate`, `multi`,
+Each server runs from its own image, `<OPEN_SHEN_REGISTRY>/open-shen/<server>:<OPEN_SHEN_TAG>`,
+which starts that server's binary: `sdk`, `dispatch`, `node`, `dbgate`, `game`, `gate`, `multi`,
 `admin` and `cli`. The all-in-one runs from `bin`, which holds every binary and has no default
 command. Every image:
 
@@ -92,7 +92,7 @@ this issue.
 |---|---|---|
 | `COMPOSE_FILE` | required | `resources/compose/all-deploy.yml`, plus your overrides |
 | `OPEN_SHEN_TAG` | required | The image tag, such as `0.1.0` |
-| `OPEN_SHEN_REGISTRY` | `ghcr.io/kingrainbow44/open-shen` | Where the images are pulled from |
+| `OPEN_SHEN_REGISTRY` | `ghcr.io/kingrainbow44` | The registry and owner the images are pulled from |
 | `OPEN_SHEN_PACK` | required | Absolute path to the pack folder holding `pack.toml` |
 | `PUBLIC_IP` | required | The IP players reach the host on, also sdk's `PUBLIC_IP:22102` |
 | `ADMIN_TOKEN` | required | The admin token `ops`, holding every permission: 32 bytes or more |
@@ -113,7 +113,7 @@ The file fixes the rest:
 |---|---|---|
 | `COMPOSE_FILE` | required | `resources/compose/infra-deploy.yml`, plus your overrides |
 | `OPEN_SHEN_TAG` | required | The image tag; use the same one as the regions |
-| `OPEN_SHEN_REGISTRY` | `ghcr.io/kingrainbow44/open-shen` | Where the images are pulled from |
+| `OPEN_SHEN_REGISTRY` | `ghcr.io/kingrainbow44` | The registry and owner the images are pulled from |
 | `NATS_TOKEN` | required | The NATS password, repeated in every region. Hex only |
 | `ACCOUNTS_DB_PASSWORD` | required | The accounts Postgres password. Hex only |
 | `REGIONS` | required | Every region, as a TOML list: `'["eu", "na"]'` |
@@ -146,7 +146,7 @@ never shows up in the client's region list.
 |---|---|---|
 | `COMPOSE_FILE` | required | `resources/compose/region-deploy.yml`, plus your overrides |
 | `OPEN_SHEN_TAG` | required | The image tag; the same one as infra |
-| `OPEN_SHEN_REGISTRY` | `ghcr.io/kingrainbow44/open-shen` | Where the images are pulled from |
+| `OPEN_SHEN_REGISTRY` | `ghcr.io/kingrainbow44` | The registry and owner the images are pulled from |
 | `REGION` | required | The region's name, also in infra's `REGIONS` and `DISPATCH_REGIONS` |
 | `NATS_TOKEN` | required | Infra's `NATS_TOKEN` |
 | `NATS_URL` | `nats://nats:4222` | Infra's NATS; leave it on the same host |

@@ -59,14 +59,14 @@ services:
 
     node:
         <<: *server
-        image: ${OPEN_SHEN_REGISTRY:-ghcr.io/kingrainbow44/open-shen}/node:${OPEN_SHEN_TAG:?set OPEN_SHEN_TAG, e.g. 0.1.0}
+        image: ${OPEN_SHEN_REGISTRY:-ghcr.io/kingrainbow44}/open-shen/node:${OPEN_SHEN_TAG:?set OPEN_SHEN_TAG, e.g. 0.1.0}
         healthcheck:
             <<: *health
             test: ["CMD", "open-shen-node", "--health"]
 
     dbgate:
         <<: *server
-        image: ${OPEN_SHEN_REGISTRY:-ghcr.io/kingrainbow44/open-shen}/dbgate:${OPEN_SHEN_TAG:?set OPEN_SHEN_TAG, e.g. 0.1.0}
+        image: ${OPEN_SHEN_REGISTRY:-ghcr.io/kingrainbow44}/open-shen/dbgate:${OPEN_SHEN_TAG:?set OPEN_SHEN_TAG, e.g. 0.1.0}
         depends_on:
             <<: *after-node
             db: { condition: service_healthy }
@@ -76,7 +76,7 @@ services:
 
     game-1:
         <<: *server
-        image: ${OPEN_SHEN_REGISTRY:-ghcr.io/kingrainbow44/open-shen}/game:${OPEN_SHEN_TAG:?set OPEN_SHEN_TAG, e.g. 0.1.0}
+        image: ${OPEN_SHEN_REGISTRY:-ghcr.io/kingrainbow44}/open-shen/game:${OPEN_SHEN_TAG:?set OPEN_SHEN_TAG, e.g. 0.1.0}
         volumes:
             - ${OPEN_SHEN_PACK:?set OPEN_SHEN_PACK to the absolute path of the pack folder holding pack.toml}:/pack:ro
         environment:
@@ -98,7 +98,7 @@ services:
 
     gate-1:
         <<: *server
-        image: ${OPEN_SHEN_REGISTRY:-ghcr.io/kingrainbow44/open-shen}/gate:${OPEN_SHEN_TAG:?set OPEN_SHEN_TAG, e.g. 0.1.0}
+        image: ${OPEN_SHEN_REGISTRY:-ghcr.io/kingrainbow44}/open-shen/gate:${OPEN_SHEN_TAG:?set OPEN_SHEN_TAG, e.g. 0.1.0}
         ports: ["${GATE_1_PORT:-22102}:22102/udp"]
         environment:
             <<: *env
@@ -113,7 +113,7 @@ services:
 
     multi:
         <<: *server
-        image: ${OPEN_SHEN_REGISTRY:-ghcr.io/kingrainbow44/open-shen}/multi:${OPEN_SHEN_TAG:?set OPEN_SHEN_TAG, e.g. 0.1.0}
+        image: ${OPEN_SHEN_REGISTRY:-ghcr.io/kingrainbow44}/open-shen/multi:${OPEN_SHEN_TAG:?set OPEN_SHEN_TAG, e.g. 0.1.0}
         # Multi reads its mail and social caps from the pack's const table.
         volumes:
             - ${OPEN_SHEN_PACK:?set OPEN_SHEN_PACK to the absolute path of the pack folder holding pack.toml}:/pack:ro
@@ -126,7 +126,7 @@ services:
 
     admin:
         <<: *server
-        image: ${OPEN_SHEN_REGISTRY:-ghcr.io/kingrainbow44/open-shen}/admin:${OPEN_SHEN_TAG:?set OPEN_SHEN_TAG, e.g. 0.1.0}
+        image: ${OPEN_SHEN_REGISTRY:-ghcr.io/kingrainbow44}/open-shen/admin:${OPEN_SHEN_TAG:?set OPEN_SHEN_TAG, e.g. 0.1.0}
         ports: ["127.0.0.1:${ADMIN_PORT:-22400}:22400"]
         volumes:
             - admin-tls:/admin-tls
@@ -143,7 +143,7 @@ services:
 
     # On this project's network only, so `admin` is always this region's admin server.
     cli:
-        image: ${OPEN_SHEN_REGISTRY:-ghcr.io/kingrainbow44/open-shen}/cli:${OPEN_SHEN_TAG:?set OPEN_SHEN_TAG, e.g. 0.1.0}
+        image: ${OPEN_SHEN_REGISTRY:-ghcr.io/kingrainbow44}/open-shen/cli:${OPEN_SHEN_TAG:?set OPEN_SHEN_TAG, e.g. 0.1.0}
         profiles: ["tools"]
         networks: [region]
         volumes: ["admin-tls:/admin-tls:ro"]

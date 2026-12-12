@@ -94,7 +94,7 @@ services:
 
     sdk:
         <<: *server
-        image: ${OPEN_SHEN_REGISTRY:-ghcr.io/kingrainbow44/open-shen}/sdk:${OPEN_SHEN_TAG:?set OPEN_SHEN_TAG, e.g. 0.1.0}
+        image: ${OPEN_SHEN_REGISTRY:-ghcr.io/kingrainbow44}/open-shen/sdk:${OPEN_SHEN_TAG:?set OPEN_SHEN_TAG, e.g. 0.1.0}
         environment:
             <<: *env
             OPEN_SHEN__SDK__REGIONS: ${REGIONS:?set REGIONS to a TOML list of region names}
@@ -114,7 +114,7 @@ services:
 
     dispatch:
         <<: *server
-        image: ${OPEN_SHEN_REGISTRY:-ghcr.io/kingrainbow44/open-shen}/dispatch:${OPEN_SHEN_TAG:?set OPEN_SHEN_TAG, e.g. 0.1.0}
+        image: ${OPEN_SHEN_REGISTRY:-ghcr.io/kingrainbow44}/open-shen/dispatch:${OPEN_SHEN_TAG:?set OPEN_SHEN_TAG, e.g. 0.1.0}
         environment:
             <<: *env
             OPEN_SHEN__DISPATCH__REGIONS: ${DISPATCH_REGIONS:?set DISPATCH_REGIONS to a TOML table of regions}
