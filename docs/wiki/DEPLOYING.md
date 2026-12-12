@@ -748,6 +748,9 @@ Servers of different builds work together, so you can update one region at a tim
    docker compose --env-file resources/compose/infra.env up -d
    ```
 
+MongoDB deployments: a release that adds a migration stamps the database, and a dbgate older than
+the stamp refuses to start. Upgrade every dbgate before restarting any of them.
+
 The all-in-one uses the same two commands with `solo.env`. Volumes survive both, so databases,
 the admin certificate and Caddy's certificates are preserved.
 
