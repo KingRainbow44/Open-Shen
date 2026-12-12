@@ -598,11 +598,22 @@ Then append it to `COMPOSE_FILE` in `infra.env` and run `up -d`. Docker's DNS an
   Repeat each override's `sdk` and `dispatch` lines under `sdk-2` and `dispatch-2`: private keys
   (`sdk-2: *keys` and `dispatch-2: *keys` in the keys override), registration and the account
   website. Otherwise the copies answer players differently.
-- sdk's sign-in failure limits (`login_failures_per_account` and `login_failures_per_address`)
-  are counted in the `global_limits` bucket of infra's JetStream, so they hold across both copies.
-  While JetStream does not answer, each copy counts on its own again. Dispatch's
-  `cur_region_limit_per_minute` and `cur_region_max_in_flight` are always counted by each copy on
-  its own, so two copies allow twice the total. Lower them if the total matters.
+- These limits are counted in infra's JetStream, so they hold across both copies:
+  - sdk's sign-in failure limits, `login_failures_per_account` and `login_failures_per_address`,
+    in the `global_limits` bucket. An attempt is counted before its password is checked, so
+    parallel guesses on both copies share one limit. API-key and game login ticket failures count
+    against the address too, but a copy reads them back only after its own failures.
+  - The website's register, sign-in, redeem and rename budgets per address, the rename budget per
+    account and the registration page's 5 attempts per hour, in the `global_budgets` bucket.
+- These are counted by each copy on its own, so two copies allow twice the total. Lower them if
+  the total matters:
+  - The website's flood guard of 120 requests per address per minute.
+  - Dispatch's `cur_region_limit_per_minute` and `cur_region_max_in_flight`.
+- While JetStream does not answer within 500 ms, or a bucket is full (`limits_max_bytes`), each
+  copy counts the shared limits on its own for the next 5 seconds and logs `limits fell back to
+  this sdk's own count`. Its own count includes the attempts it wrote to JetStream before the
+  outage, but not the other copy's. A sign-in made on one copy can take up to 2 seconds to free an
+  account the other copy refused.
 - Each sdk copy orders its own account and setting changes before it announces them, and does not
   order them against the other copy's. Two copies changing the same account or setting at once
   can reach the servers in either order.
