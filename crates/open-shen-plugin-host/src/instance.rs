@@ -746,4 +746,53 @@ mod tests {
             each.as_nanos()
         );
     }
+
+    /// Run with `--release --ignored --nocapture`: starting 1,000 worlds with 3 Rust plugins each.
+    #[test]
+    #[ignore = "a benchmark, run by hand in release"]
+    fn plugin_instances() {
+        const WORLDS: u64 = 1_000;
+        const MONSTER_DIED: &str = "event.game.monster.died";
+        const COMMANDS: &str = "command.register";
+        const SYSTEM_MESSAGE: &str = "game.write.system_message";
+        let plugins = [
+            Loaded::new("instances-noop", "noop", &[]),
+            Loaded::new(
+                "instances-greeter",
+                "greeter",
+                &[LOGIN, COMMANDS, SYSTEM_MESSAGE],
+            ),
+            Loaded::new("instances-kills", "kill_counter", &[MONSTER_DIED, COMMANDS]),
+        ];
+        let resident = resident_kib();
+
+        let started = Instant::now();
+        let mut worlds = Vec::new();
+        for world in 1..=WORLDS {
+            for plugin in &plugins {
+                let mut instance = plugin.world(world);
+                instance.start().unwrap();
+                worlds.push(instance);
+            }
+        }
+        let elapsed = started.elapsed();
+        let grown = resident_kib().saturating_sub(resident);
+
+        println!(
+            "plugin_instances: {WORLDS} worlds x {} plugins, {:?} and {} KiB resident per world",
+            plugins.len(),
+            elapsed / u32::try_from(WORLDS).unwrap(),
+            grown / WORLDS
+        );
+        drop(worlds);
+    }
+
+    /// The process's resident set from `/proc`, 0 where there is none.
+    fn resident_kib() -> u64 {
+        let status = std::fs::read_to_string("/proc/self/status").unwrap_or_default();
+        let line = status.lines().find(|line| line.starts_with("VmRSS:"));
+        let kib = line.and_then(|line| line.split_whitespace().nth(1));
+
+        kib.and_then(|kib| kib.parse().ok()).unwrap_or(0)
+    }
 }
