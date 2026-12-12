@@ -247,6 +247,9 @@ pub(crate) struct Routing {
     context: Context,
     /// Cancelled by `on_closed`, so a transfer stops asking node between retries.
     closing: CancellationToken,
+    /// A fresh login went to the game, which has not answered it yet.
+    #[cfg(feature = "plugins")]
+    login_unanswered: bool,
 }
 
 impl Routing {
@@ -261,6 +264,8 @@ impl Routing {
             parked: Vec::new(),
             context: Context::new_trace(),
             closing: CancellationToken::new(),
+            #[cfg(feature = "plugins")]
+            login_unanswered: false,
         }
     }
 

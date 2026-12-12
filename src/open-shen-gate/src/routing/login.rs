@@ -164,7 +164,7 @@ impl Routing {
 
         #[cfg(feature = "plugins")]
         if transfer.is_none() {
-            self.raise_logged_in(handle);
+            self.login_unanswered = true;
         }
 
         self.phase = Phase::Routed { tunnel };

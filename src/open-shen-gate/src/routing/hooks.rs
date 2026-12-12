@@ -8,7 +8,7 @@ use open_shen_plugin_host::wit::packets::Direction;
 use open_shen_plugin_host::{Kept, Sent, SessionRef};
 use open_shen_proto::{MessageKind, Packet, Version};
 use open_shen_transport::tunnel::FrameFlags;
-use open_shen_types::{ClientSeq, CloseReason, Uid};
+use open_shen_types::{ClientSeq, CloseReason, Retcode, Uid};
 
 use crate::plugin::GatePlugins;
 use crate::routing::{Routing, RoutingDeps, forward};
@@ -39,8 +39,18 @@ impl Routing {
         }
     }
 
-    pub(super) fn raise_logged_in(&self, handle: &SessionHandle) {
-        if let (Some(plugins), Some(uid)) = (&self.deps.plugins, handle.uid.get()) {
+    /// Raised once the game accepts a fresh login, not when the gate forwards it.
+    fn raise_logged_in(&mut self, handle: &SessionHandle, kind: MessageKind, body: &[u8]) {
+        if !self.login_unanswered || kind != MessageKind::PlayerLoginRsp {
+            return;
+        }
+
+        self.login_unanswered = false;
+        let accepted = matches!(
+            Packet::decode_base(kind, body),
+            Ok(Packet::PlayerLoginRsp(rsp)) if rsp.retcode == Retcode::SUCC.0
+        );
+        if let (true, Some(plugins), Some(uid)) = (accepted, &self.deps.plugins, handle.uid.get()) {
             plugins.logged_in(session_id(handle), uid.0);
         }
     }
@@ -93,6 +103,7 @@ impl Routing {
         flags: FrameFlags,
         out: &mut Outbound<'_>,
     ) -> Option<CloseReason> {
+        self.raise_logged_in(out.handle(), kind, body);
         if !plugins.hears(Direction::ToClient, kind) {
             forward::to_client(out, kind, client_seq, body, flags);
             return None;
