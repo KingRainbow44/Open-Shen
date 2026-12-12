@@ -1913,3 +1913,9 @@ are marked **(human)** in the sections they affect. The **(agent)** decisions ca
   - Open, for the human: `plugin enable <id>` still does not load a plugin this process did not
     load at start, and a plugin dropped in while the server runs is not noticed until a restart.
   The WIT is unchanged. No in-game check was run.
+- [12-12-2026] (16:21:06) Phase 8 verification on `feat/plugin-host`, after merging `main` (its
+  `account.register` auto-create entry and PLT-343's new check kept, the 14.23 batch now 35
+  tests): format, the tests of every crate touched since phase 7 (the binaries with and without
+  `plugins`, the game with `plugins,feature-social` and with its defaults, `open-shen`) and
+  `open-shen` with all features pass unchanged. The fixtures rebuild as committed; the
+  TypeScript, Python and C# ones again differ only by build noise, so the committed ones stay.
