@@ -1,12 +1,17 @@
 use std::net::{Ipv4Addr, SocketAddr};
 
+use metrics::{Unit, describe_gauge, gauge};
 use metrics_exporter_prometheus::{BuildError, ExporterFuture, PrometheusBuilder};
 use open_shen_transport::ServiceKind;
 use serde::Deserialize;
+use tokio::time::{Duration, MissedTickBehavior, interval};
 
 use crate::ServerSection;
 
 const DEFAULT_PORT: u16 = 9464;
+const PROCESS_REFRESH: Duration = Duration::from_secs(5);
+const CPU_SECONDS: &str = "open_shen_process_cpu_seconds";
+const RESIDENT_BYTES: &str = "open_shen_process_resident_bytes";
 
 #[derive(Clone, Debug, Deserialize)]
 #[serde(default, deny_unknown_fields)]
@@ -58,7 +63,65 @@ pub fn install_metrics(
         .map_err(|source| MetricsError::Build { addr: config.listen, source })?;
     metrics::set_global_recorder(recorder).map_err(|_| MetricsError::AlreadySet)?;
 
-    Ok(Some(exporter))
+    Ok(Some(Box::pin(with_process_metrics(exporter))))
+}
+
+/// Serves the exporter and refreshes the process gauges until it stops.
+///
+/// Generic since the exporter crate doesn't export its error type.
+async fn with_process_metrics<Exporter: Future + Unpin>(
+    mut exporter: Exporter,
+) -> Exporter::Output {
+    describe_gauge!(
+        CPU_SECONDS,
+        Unit::Seconds,
+        "CPU time used by the process, user and system."
+    );
+    describe_gauge!(
+        RESIDENT_BYTES,
+        Unit::Bytes,
+        "Resident memory of the process."
+    );
+
+    let mut tick = interval(PROCESS_REFRESH);
+    tick.set_missed_tick_behavior(MissedTickBehavior::Skip);
+
+    loop {
+        tokio::select! {
+            served = &mut exporter => return served,
+            _ = tick.tick() => record_process(),
+        }
+    }
+}
+
+#[cfg(unix)]
+fn record_process() {
+    let mut usage = std::mem::MaybeUninit::<libc::rusage>::zeroed();
+    // SAFETY: `usage` is a valid out pointer, and `RUSAGE_SELF` asks for this process.
+    if unsafe { libc::getrusage(libc::RUSAGE_SELF, usage.as_mut_ptr()) } == 0 {
+        // SAFETY: a zero return means `getrusage` filled `usage`.
+        let usage = unsafe { usage.assume_init() };
+        let seconds = |time: libc::timeval| time.tv_sec as f64 + time.tv_usec as f64 / 1e6;
+        gauge!(CPU_SECONDS).set(seconds(usage.ru_utime) + seconds(usage.ru_stime));
+    }
+
+    if let Some(bytes) = resident_bytes() {
+        gauge!(RESIDENT_BYTES).set(bytes as f64);
+    }
+}
+
+#[cfg(not(unix))]
+fn record_process() {}
+
+/// The second field of `/proc/self/statm`, in pages. None off Linux.
+#[cfg(unix)]
+fn resident_bytes() -> Option<u64> {
+    let statm = std::fs::read_to_string("/proc/self/statm").ok()?;
+    let pages: u64 = statm.split_whitespace().nth(1)?.parse().ok()?;
+    // SAFETY: `sysconf` reads a constant and touches no memory of ours.
+    let page_size = u64::try_from(unsafe { libc::sysconf(libc::_SC_PAGESIZE) }).ok()?;
+
+    Some(pages * page_size)
 }
 
 /// `process` is a service kind label or `all-in-one`.
@@ -80,6 +143,13 @@ fn global_labels(process: &str, server: &ServerSection) -> Vec<(&'static str, St
 mod tests {
     use super::*;
     use crate::ConfigDoc;
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn the_resident_size_is_read_from_proc() {
+        let bytes = resident_bytes().unwrap();
+        assert!(bytes > 1024 * 1024, "{bytes}");
+    }
 
     #[test]
     fn an_absent_metrics_section_is_enabled_on_the_default_port() {
