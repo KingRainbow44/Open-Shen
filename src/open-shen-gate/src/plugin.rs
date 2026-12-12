@@ -69,10 +69,13 @@ impl GatePlugins {
             .iter()
             .map(|plugin| {
                 let count = plugin.config().workers.unwrap_or_else(default_workers);
-                let worker = |index| plugin.instance(InstanceKind::Worker(index), clock.clone());
-                (0..count.get())
-                    .map(|index| Mutex::new(worker(index)))
-                    .collect()
+                let worker = |index| {
+                    let mut worker = plugin.instance(InstanceKind::Worker(index), clock.clone());
+                    // Now, so no session waits out an instantiation under the worker's lock.
+                    let _ = worker.call(|_, _| Ok(()));
+                    Mutex::new(worker)
+                };
+                (0..count.get()).map(worker).collect()
             })
             .collect();
         let to_server = PacketHooks::new(&registrations, Direction::ToServer);
