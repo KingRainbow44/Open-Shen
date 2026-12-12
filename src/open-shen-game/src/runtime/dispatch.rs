@@ -99,7 +99,8 @@ impl WorldTask {
         };
 
         let world = &mut self.parts.world;
-        crate::plugin::inbound(world, plugins, input.uid, input.kind, &input.body)
+        let (uid, kind, body) = (input.uid, input.kind, &input.body);
+        crate::plugin::inbound(world, plugins, uid, kind, body, input.injected_by)
     }
 }
 
@@ -173,6 +174,8 @@ mod tests {
             kind,
             body: Bytes::from(body),
             received: Instant::now(),
+            #[cfg(feature = "plugins")]
+            injected_by: None,
         }
     }
 

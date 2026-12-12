@@ -137,16 +137,19 @@ impl PacketHooks {
     /// Runs the hooks on `body` in priority order, each seeing the last one's rewrite.
     ///
     /// An `exclude` naming `uid`, the player the packet is from or for, drops it.
+    /// `injected_by`, the plugin that injected the packet, never sees it.
     /// `call` hooks one plugin by index, None when it gave no answer.
     pub fn run(
         &self,
         kind: MessageKind,
         body: &[u8],
         uid: Option<u32>,
+        injected_by: Option<usize>,
         mut call: impl FnMut(usize, &[u8]) -> Option<Hooked>,
     ) -> Kept {
         let mut replaced: Option<(Packet, Bytes)> = None;
-        for &plugin in self.plugins(kind) {
+        let hooking = self.plugins(kind).iter().copied();
+        for plugin in hooking.filter(|&plugin| Some(plugin) != injected_by) {
             let current = replaced.as_ref().map_or(body, |(_, body)| body);
             let Some(hooked) = call(plugin, current) else {
                 continue;

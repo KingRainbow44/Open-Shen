@@ -328,6 +328,8 @@ impl Reader {
             kind,
             body,
             received: Instant::now(),
+            #[cfg(feature = "plugins")]
+            injected_by: None,
         };
 
         match world.try_packet(packet) {

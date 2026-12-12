@@ -153,25 +153,27 @@ impl GatePlugins {
         self.hooks(direction).hears(kind)
     }
 
-    /// Runs the hooks on `body`, with what the plugins sent toward the session meanwhile.
+    /// Runs the hooks on `body`, with what each plugin sent toward the session meanwhile.
+    ///
+    /// The plugin that injected the packet, `injected_by`, never sees it.
     pub fn hook(
         &self,
         direction: Direction,
         session: SessionRef,
         kind: MessageKind,
         body: &[u8],
-    ) -> (Kept, Vec<Sent>) {
+        injected_by: Option<usize>,
+    ) -> (Kept, Vec<(usize, Sent)>) {
         let mut sent = Vec::new();
-        let kept = self
-            .hooks(direction)
-            .run(kind, body, session.uid, |plugin, current| {
-                let (action, sent_now) = self.on_worker(plugin, session.session, |instance| {
-                    instance.on_session_packet(session, direction, kind, current)
-                });
-                sent.extend(sent_now);
-
-                Some(self.host.plugins()[plugin].accepted(kind, action))
+        let hooks = self.hooks(direction);
+        let kept = hooks.run(kind, body, session.uid, injected_by, |plugin, current| {
+            let (action, sent_now) = self.on_worker(plugin, session.session, |instance| {
+                instance.on_session_packet(session, direction, kind, current)
             });
+            sent.extend(sent_now.into_iter().map(|one| (plugin, one)));
+
+            Some(self.host.plugins()[plugin].accepted(kind, action))
+        });
 
         (kept, sent)
     }
@@ -352,7 +354,7 @@ mod tests {
         let kind = MessageKind::PrivateChatNotify;
         let hook = |uid| {
             let session = SessionRef { session: SESSION, uid };
-            plugins.hook(Direction::ToClient, session, kind, &[]).0
+            plugins.hook(Direction::ToClient, session, kind, &[], None).0
         };
 
         assert!(matches!(hook(None), Kept::Passed));
@@ -402,8 +404,10 @@ mod tests {
         let plugins = fixtures.load().unwrap();
         let session = SessionRef { session: SESSION, uid: Some(UID) };
 
-        let (dropped, _) = plugins.hook(Direction::ToServer, session, MessageKind::PingReq, &ping);
-        let (rewritten, _) = plugins.hook(Direction::ToClient, session, MessageKind::PingRsp, &[]);
+        let (dropped, _) =
+            plugins.hook(Direction::ToServer, session, MessageKind::PingReq, &ping, None);
+        let (rewritten, _) =
+            plugins.hook(Direction::ToClient, session, MessageKind::PingRsp, &[], None);
 
         assert!(matches!(dropped, Kept::Dropped));
         let Kept::Replaced(Packet::PingRsp(rsp)) = rewritten else {

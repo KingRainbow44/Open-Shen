@@ -74,23 +74,14 @@ impl Routing {
         head: ClientHead,
         out: &mut Outbound<'_>,
     ) -> Option<CloseReason> {
-        let kind = packet.kind();
-        if !plugins.hears(Direction::ToServer, kind) {
+        if !plugins.hears(Direction::ToServer, packet.kind()) {
             return self.route_client_packet(packet, head, out);
         }
 
-        let mut body = Vec::new();
-        packet.encode_base(&mut body);
-        let session = session_ref(out.handle());
-        let (kept, sent) = plugins.hook(Direction::ToServer, session, kind, &body);
-        let kept = match kept {
-            Kept::Passed => Some(packet),
-            Kept::Replaced(replaced) => Some(replaced),
-            Kept::Dropped => None,
-        };
-
+        let (kept, sent) = to_server_hooks(plugins, packet, None, out.handle());
         let closed = kept.and_then(|packet| self.route_client_packet(packet, head, out));
-        closed.or_else(|| self.deliver_sent(sent, out))
+
+        closed.or_else(|| self.deliver_sent(Some(plugins), sent, out))
     }
 
     pub(super) fn hook_frame(
@@ -108,7 +99,7 @@ impl Routing {
         }
 
         let session = session_ref(out.handle());
-        let (kept, sent) = plugins.hook(Direction::ToClient, session, kind, body);
+        let (kept, sent) = plugins.hook(Direction::ToClient, session, kind, body, None);
         match kept {
             Kept::Passed => forward::to_client(out, kind, client_seq, body, flags),
             Kept::Replaced(packet) => {
@@ -117,26 +108,76 @@ impl Routing {
             Kept::Dropped => {}
         }
 
-        self.deliver_sent(sent, out)
+        self.deliver_sent(Some(plugins), sent, out)
     }
 
-    /// Injected packets skip the gate's hooks: they come from one already.
-    fn deliver_sent(&mut self, sent: Vec<Sent>, out: &mut Outbound<'_>) -> Option<CloseReason> {
-        for sent in sent {
-            match sent {
-                Sent::ToClient(packet) => {
+    /// Sends what hooks sent, an injection through the other plugins' to-server hooks first.
+    ///
+    /// With no `plugins`, injections skip the hooks.
+    fn deliver_sent(
+        &mut self,
+        plugins: Option<&GatePlugins>,
+        sent: Vec<(usize, Sent)>,
+        out: &mut Outbound<'_>,
+    ) -> Option<CloseReason> {
+        for (sender, sent) in sent {
+            let closed = match (sent, plugins) {
+                (Sent::ToClient(packet), _) => {
                     forward::packet_to_client(out, &packet, ClientSeq::NONE, Flush::Now);
+                    None
                 }
-                Sent::ToServer(packet) => {
-                    if let Some(reason) = self.route_client_packet(packet, INJECTED, out) {
-                        return Some(reason);
-                    }
+                (Sent::ToServer(packet), Some(plugins)) => {
+                    self.hook_injected(plugins, sender, packet, out)
                 }
+                (Sent::ToServer(packet), None) => self.route_client_packet(packet, INJECTED, out),
+            };
+            if closed.is_some() {
+                return closed;
             }
         }
 
         None
     }
+
+    fn hook_injected(
+        &mut self,
+        plugins: &GatePlugins,
+        sender: usize,
+        packet: Packet,
+        out: &mut Outbound<'_>,
+    ) -> Option<CloseReason> {
+        if !plugins.hears(Direction::ToServer, packet.kind()) {
+            return self.route_client_packet(packet, INJECTED, out);
+        }
+
+        let (kept, sent) = to_server_hooks(plugins, packet, Some(sender), out.handle());
+        let closed = kept.and_then(|packet| self.route_client_packet(packet, INJECTED, out));
+
+        // Unhooked, so two plugins can't inject at each other forever.
+        closed.or_else(|| self.deliver_sent(None, sent, out))
+    }
+}
+
+/// The packet the to-server hooks kept, if any, and what they sent.
+fn to_server_hooks(
+    plugins: &GatePlugins,
+    packet: Packet,
+    injected_by: Option<usize>,
+    handle: &SessionHandle,
+) -> (Option<Packet>, Vec<(usize, Sent)>) {
+    let kind = packet.kind();
+    let mut body = Vec::new();
+    packet.encode_base(&mut body);
+
+    let session = session_ref(handle);
+    let (kept, sent) = plugins.hook(Direction::ToServer, session, kind, &body, injected_by);
+    let kept = match kept {
+        Kept::Passed => Some(packet),
+        Kept::Replaced(replaced) => Some(replaced),
+        Kept::Dropped => None,
+    };
+
+    (kept, sent)
 }
 
 fn session_id(handle: &SessionHandle) -> u64 {
@@ -155,3 +196,4 @@ fn session_ref(handle: &SessionHandle) -> SessionRef {
 fn address(handle: &SessionHandle) -> String {
     handle.peer().ip().to_string()
 }
+

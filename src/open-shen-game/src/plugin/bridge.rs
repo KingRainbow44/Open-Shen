@@ -828,7 +828,7 @@ mod tests {
         let started = Instant::now();
         for _ in 0..ROUNDS {
             for frame in &frames {
-                packet::inbound(world, plugins, UID, frame.kind, &frame.body);
+                packet::inbound(world, plugins, UID, frame.kind, &frame.body, None);
             }
         }
         let to_server = started.elapsed() / sent;

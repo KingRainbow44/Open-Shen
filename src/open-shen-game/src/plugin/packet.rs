@@ -15,28 +15,28 @@ use super::reads::{player_of, with_world};
 use super::world::{self, PluginWorld};
 use crate::runtime::{InboundError, InboundPacket};
 
-/// Runs the to-server hooks on a packet from `uid`.
+/// Runs the to-server hooks on a packet from `uid`, but not those of the plugin injecting it.
 pub(crate) fn inbound(
     world: &mut World,
     plugins: &GamePlugins,
     uid: Uid,
     kind: MessageKind,
     body: &[u8],
+    injected_by: Option<usize>,
 ) -> Kept {
     if !plugins.to_server.hears(kind) {
         return Kept::Passed;
     }
 
     let target = PacketTarget::Player(uid.0);
-    plugins
-        .to_server
-        .run(kind, body, Some(uid.0), |plugin, current| {
-            let action = world::call(world, plugin, |instance| {
-                instance.on_packet(Direction::ToServer, &target, kind, current)
-            })?;
+    let hooks = &plugins.to_server;
+    hooks.run(kind, body, Some(uid.0), injected_by, |plugin, current| {
+        let action = world::call(world, plugin, |instance| {
+            instance.on_packet(Direction::ToServer, &target, kind, current)
+        })?;
 
-            Some(plugins.host.plugins()[plugin].accepted(kind, action))
-        })
+        Some(plugins.host.plugins()[plugin].accepted(kind, action))
+    })
 }
 
 /// Runs the to-client hooks on one encoded entry.
@@ -92,7 +92,7 @@ pub(super) fn send_to_client(target: PacketTarget, packet: Packet) -> Result<(),
     })
 }
 
-/// `packets.inject-from-client`: queued as the player's own input, hooks and handler included.
+/// `packets.inject-from-client`: queued as the player's own input, the other plugins' hooks too.
 pub(super) fn inject_from_client(
     target: PacketTarget,
     kind: MessageKind,
@@ -107,7 +107,7 @@ pub(super) fn inject_from_client(
         PacketTarget::Session(_) => return Err(no_sessions()),
     };
 
-    with_world(|world, _| {
+    with_world(|world, plugin| {
         player_of(world, uid)?;
         let packet = InboundPacket {
             uid: Uid(uid),
@@ -117,6 +117,7 @@ pub(super) fn inject_from_client(
             kind,
             body,
             received: Instant::now(),
+            injected_by: Some(plugin),
         };
 
         let inputs = world.resource::<PluginWorld>().inputs();
@@ -235,14 +236,8 @@ mod tests {
         let (plugins, mut world, _) = plugins(&fixtures);
         let body = encoded(PingReq::default());
 
-        let dropped = inbound(
-            &mut world,
-            &plugins,
-            Uid(10_001),
-            MessageKind::PingReq,
-            &body,
-        );
-        let passed = inbound(&mut world, &plugins, Uid(10_001), MessageKind::PingRsp, &[]);
+        let dropped = inbound(&mut world, &plugins, UID, MessageKind::PingReq, &body, None);
+        let passed = inbound(&mut world, &plugins, UID, MessageKind::PingRsp, &[], None);
 
         assert!(matches!(dropped, Kept::Dropped));
         assert!(matches!(passed, Kept::Passed));
@@ -296,8 +291,56 @@ mod tests {
             panic!("the injected packet is queued");
         };
         assert_eq!(
-            (packet.uid, packet.kind, packet.body),
-            (Uid(10_001), kind, body)
+            (packet.uid, packet.kind, packet.body, packet.injected_by),
+            (Uid(10_001), kind, body, Some(0))
+        );
+    }
+
+    #[test]
+    fn an_injection_skips_its_injectors_hooks_and_meets_the_others() {
+        let injected = encoded(PingReq { seq: 7, ..PingReq::default() });
+        let fixtures = Fixtures::new("packet-inject-hooks")
+            .add("injector", "packet_rules", &[WRITE_PING], 10)
+            .configured(
+                "injector",
+                &format!("inject ping_req ping_req {}", hex(&injected)),
+            )
+            .add("dropper", "packet_rules", &[WRITE_PING], 0)
+            .configured("dropper", &format!("drop ping_req {}", hex(&injected)));
+        let plugins = fixtures.load();
+        let (mut world, _registry, mut inputs) = world_with_inputs(&plugins);
+        spawn_player(&mut world, UID).unwrap();
+        let kind = MessageKind::PingReq;
+
+        let passed = inbound(
+            &mut world,
+            &plugins,
+            UID,
+            kind,
+            &encoded(PingReq::default()),
+            None,
+        );
+        let Ok(WorldInput::Packet(packet)) = inputs.try_recv() else {
+            panic!("the injector's hook injected a packet");
+        };
+        let dropped = inbound(
+            &mut world,
+            &plugins,
+            UID,
+            kind,
+            &packet.body,
+            packet.injected_by,
+        );
+
+        assert!(matches!(passed, Kept::Passed));
+        assert_eq!(
+            (packet.injected_by, &packet.body[..]),
+            (Some(0), &injected[..])
+        );
+        assert!(matches!(dropped, Kept::Dropped));
+        assert!(
+            inputs.try_recv().is_err(),
+            "the injector never hooked its own packet"
         );
     }
 
