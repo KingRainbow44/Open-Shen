@@ -15,20 +15,10 @@ impl Accounts {
         &self,
         account: &AccountRow,
         current_password: Option<&str>,
-        client: IpAddr,
         now: UnixMillis,
     ) -> Result<AccountRow, AccountError> {
-        if !account.password_hash.is_empty() {
-            let current = current_password.ok_or(AccountError::CurrentPasswordWrong)?;
-            let address = self.reserve_address(client, now)?;
-            let current = Zeroizing::new(current.to_owned());
-            self.check_password(account, current, address, now)
-                .await
-                .map_err(|error| match error {
-                    AccountError::WrongPassword => AccountError::CurrentPasswordWrong,
-                    other => other,
-                })?;
-        }
+        self.check_current_password(account, current_password, now)
+            .await?;
 
         let row = self.delete(account.id, now).await?;
         info!("account {} asked for its deletion", row.id);

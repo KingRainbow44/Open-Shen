@@ -34,20 +34,12 @@ pub(crate) async fn status(session: WebSession) -> Json<AccountView> {
 
 pub(crate) async fn delete(
     State(state): State<FrontendState>,
-    ConnectInfo(peer): ConnectInfo<SocketAddr>,
-    headers: HeaderMap,
     session: WebSession,
     Body(request): Body<DeleteRequest>,
 ) -> Result<(StatusCode, Json<AccountView>), ApiError> {
     let now = UnixMillis::now();
-    let client = state.client_ip(peer, &headers);
     let current = request.current_password.as_deref();
-    let row = bounded(
-        state
-            .accounts
-            .delete_web(&session.account, current, client, now),
-    )
-    .await?;
+    let row = bounded(state.accounts.delete_web(&session.account, current, now)).await?;
 
     Ok((StatusCode::ACCEPTED, Json(AccountView::new(&row, now))))
 }

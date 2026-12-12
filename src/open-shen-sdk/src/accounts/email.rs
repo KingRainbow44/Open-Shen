@@ -3,12 +3,8 @@
 use open_shen_data::{AccountRow, TokenKind};
 use open_shen_types::{AccountId, UnixMillis};
 use tracing::debug;
-use zeroize::Zeroizing;
 
-use super::{
-    AccountError, AccountKey, Accounts, Email, IssuedToken, LimitKey, OneTimeKind, stamp,
-    throttled, verify,
-};
+use super::{AccountError, AccountKey, Accounts, Email, IssuedToken, OneTimeKind, stamp};
 
 impl Accounts {
     /// A token for the account's current address, which the frontend mails there.
@@ -64,7 +60,8 @@ impl Accounts {
         current_password: Option<&str>,
         now: UnixMillis,
     ) -> Result<(String, IssuedToken), AccountError> {
-        confirm_password(self, account, current_password, now).await?;
+        self.check_current_password(account, current_password, now)
+            .await?;
 
         let email = Email::parse(new_email)?;
         refuse_if_taken(self, account.id, email.as_str()).await?;
@@ -119,37 +116,6 @@ pub(super) async fn token_owner(
         Ok(_) | Err(AccountError::UnknownAccount) => Err(AccountError::TokenRejected),
         Err(error) => Err(error),
     }
-}
-
-/// A passwordless account has nothing to confirm: its session is the proof.
-async fn confirm_password(
-    accounts: &Accounts,
-    account: &AccountRow,
-    current: Option<&str>,
-    now: UnixMillis,
-) -> Result<(), AccountError> {
-    if account.password_hash.is_empty() {
-        return Ok(());
-    }
-
-    let current = current.ok_or(AccountError::CurrentPasswordWrong)?;
-    let key = LimitKey::Account(account.id);
-    let reserved = accounts
-        .limiter
-        .reserve(key, now)
-        .map_err(|retry_after_secs| {
-            throttled(format_args!("to account {}", account.id), retry_after_secs)
-        })?;
-
-    let current = Zeroizing::new(current.to_owned());
-    if !verify(current, account.password_hash.clone()).await? {
-        reserved.keep();
-        return Err(AccountError::CurrentPasswordWrong);
-    }
-
-    accounts.limiter.clear(key);
-
-    Ok(())
 }
 
 /// `find` reads an `@` name from either column, so another account's username counts too.
