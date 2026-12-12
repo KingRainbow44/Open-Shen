@@ -10,13 +10,14 @@ use wasmtime_wasi::{WasiCtx, WasiCtxView, WasiView};
 
 use crate::game;
 use crate::instance::{Clock, Limits, memory_cap};
+use crate::kv;
+use crate::messages::{ToWorld, check_sizes, service_kind};
 use crate::plugin::LoadedPlugin;
 use crate::registrations::{check_node, event_node};
 use crate::sandbox::{HostIo, SandboxError};
 use crate::service::Timers;
 use crate::session::SessionCall;
 use crate::store::StoreError;
-use crate::unsupported::unsupported;
 use crate::wasi_io::{Io, Wait};
 use crate::wit::commands::{self, CommandOutput, CommandSpec};
 use crate::wit::events::{CheckKind, EventKind, Mode};
@@ -25,8 +26,6 @@ use crate::wit::messages::{Message, Sender};
 use crate::wit::types::{self, HostError, InstanceKind, Peer};
 use crate::wit::{metrics, storage};
 
-const MAX_CHANNEL_BYTES: usize = 64;
-const MAX_PAYLOAD_BYTES: usize = 64 * 1024;
 /// Host calls with side effects one call into a plugin may make.
 const MAX_MUTATIONS: u32 = 64;
 /// Commands one plugin may register.
@@ -176,8 +175,8 @@ impl host::Host for InstanceState {
         }
     }
 
-    fn peers(&mut self, _kind: types::ServiceKind) -> Vec<Peer> {
-        Vec::new()
+    fn peers(&mut self, kind: types::ServiceKind) -> Vec<Peer> {
+        self.plugin.messaging.peers().of(service_kind(kind))
     }
 
     fn subscribe(&mut self, kind: EventKind, mode: Mode) -> Result<(), HostError> {
@@ -245,21 +244,15 @@ impl host::Host for InstanceState {
         channel: String,
         payload: Vec<u8>,
     ) -> Result<(), HostError> {
-        if channel.len() > MAX_CHANNEL_BYTES {
-            return Err(HostError::InvalidArgument(format!(
-                "channels are at most {MAX_CHANNEL_BYTES} bytes"
-            )));
-        }
-        if payload.len() > MAX_PAYLOAD_BYTES {
-            return Err(HostError::InvalidArgument(format!(
-                "payloads are at most {MAX_PAYLOAD_BYTES} bytes"
-            )));
-        }
+        check_sizes(&channel, &payload)?;
+        self.mutate()?;
 
         let message = Message { sender: self.sender(), channel, payload };
         match to {
             LocalTarget::Service => self.plugin.post_to_service(message),
-            LocalTarget::World(_) => Err(unsupported("host.post-local to a world")),
+            LocalTarget::World(world) => {
+                self.plugin.post_to_world(world, ToWorld::Message(message))
+            }
         }
     }
 }
@@ -290,33 +283,33 @@ impl storage::Host for InstanceState {
         (game::imports(self.kind)?.set_player_data)(uid, value)
     }
 
-    fn kv_get(&mut self, _key: String) -> Result<u64, HostError> {
-        Err(unsupported("storage.kv-get"))
+    fn kv_get(&mut self, key: String) -> Result<u64, HostError> {
+        kv::get(self, key)
     }
 
-    fn kv_put(&mut self, _key: String, _value: Vec<u8>) -> Result<u64, HostError> {
-        Err(unsupported("storage.kv-put"))
+    fn kv_put(&mut self, key: String, value: Vec<u8>) -> Result<u64, HostError> {
+        kv::put(self, key, value)
     }
 
-    fn kv_delete(&mut self, _key: String) -> Result<u64, HostError> {
-        Err(unsupported("storage.kv-delete"))
+    fn kv_delete(&mut self, key: String) -> Result<u64, HostError> {
+        kv::delete(self, key)
     }
 
-    fn kv_list(&mut self, _prefix: String) -> Result<u64, HostError> {
-        Err(unsupported("storage.kv-list"))
+    fn kv_list(&mut self, prefix: String) -> Result<u64, HostError> {
+        kv::list(self, prefix)
     }
 
     fn kv_cas(
         &mut self,
-        _key: String,
-        _expected: Option<u64>,
-        _value: Option<Vec<u8>>,
+        key: String,
+        expected: Option<u64>,
+        value: Option<Vec<u8>>,
     ) -> Result<u64, HostError> {
-        Err(unsupported("storage.kv-cas"))
+        kv::cas(self, key, expected, value)
     }
 
-    fn kv_watch(&mut self, _prefix: String) -> Result<(), HostError> {
-        Err(unsupported("storage.kv-watch"))
+    fn kv_watch(&mut self, prefix: String) -> Result<(), HostError> {
+        kv::watch(self, prefix)
     }
 
     fn local_get(&mut self, key: String) -> Result<Option<Vec<u8>>, HostError> {
@@ -392,14 +385,14 @@ fn store_error(error: StoreError) -> HostError {
     }
 }
 
-fn region(scope: &Scope) -> Option<String> {
+pub(crate) fn region(scope: &Scope) -> Option<String> {
     match scope {
         Scope::Global => None,
         Scope::Region(region) => Some(region.as_str().to_owned()),
     }
 }
 
-fn wit_service(kind: ServiceKind) -> types::ServiceKind {
+pub(crate) fn wit_service(kind: ServiceKind) -> types::ServiceKind {
     match kind {
         ServiceKind::Sdk => types::ServiceKind::Sdk,
         ServiceKind::Dispatch => types::ServiceKind::Dispatch,

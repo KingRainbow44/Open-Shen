@@ -14,7 +14,7 @@ use open_shen_types::{AccountId, BlockId, ItemId, PermissionSet, Uid, UnixMillis
 use tracing::warn;
 
 use crate::store::{
-    INSERT_ATTEMPTS, MAX_PENDING_OFFLINE_OPS, log_command_grants, migrated_grants,
+    INSERT_ATTEMPTS, ListBudget, MAX_PENDING_OFFLINE_OPS, log_command_grants, migrated_grants,
     random_replay_request, read_u32, read_u64, stored_bits, stored_millis, stored_u64, token_kind,
     warn_raced_grants,
 };
@@ -22,8 +22,8 @@ use crate::{
     AccountRow, ApiKeyRow, AuditFilter, AuditRow, Backend, BlockRecord, BlockWrite, DataError,
     DataVersion, DatabaseConfig, DeadOfflineOpRow, GachaRecordRow, GachaRecordWrite, HomeRecord,
     HomeWrite, IdentityRow, MultiBlobKey, MultiBlobRecord, NewAccount, OfflineOpRequestId,
-    OfflineOpRow, OfflineOpSeq, PlayerRecord, PlayerSummary, PlayerWrite, SaveOutcome, SealedBlob,
-    SettingRow, TokenKind, TokenRow, UidRow,
+    OfflineOpRow, OfflineOpSeq, PlayerRecord, PlayerSummary, PlayerWrite, PluginKvRow, SaveOutcome,
+    SealedBlob, SettingRow, TokenKind, TokenRow, UidRow,
 };
 
 const DUPLICATE_KEY: i32 = 11000;
@@ -32,7 +32,7 @@ const MAX_BLOB_BYTES: usize = 16 * 1024 * 1024 - 64 * 1024;
 /// The last migration ledger number mapped here.
 ///
 /// A database stamped higher is refused.
-const SCHEMA_VERSION: i64 = 15;
+const SCHEMA_VERSION: i64 = 16;
 /// The ledger number of the command grant rewrite, run while the stamp is below it.
 const COMMAND_GRANTS_SCHEMA: i64 = 12;
 const USERNAME_CHOSEN_SCHEMA: i64 = 15;
@@ -61,6 +61,7 @@ const OFFLINE_OP_TRIMMED: &str = "offline_op_trimmed";
 const OFFLINE_OP_TRIMMED_REQUEST: &str = "offline_op_trimmed_request";
 const PLAYER: &str = "player";
 const PLAYER_UID: &str = "player_uid";
+const PLUGIN_KV: &str = "plugin_kv";
 const SETTING: &str = "setting";
 
 /// Steps run inside `and_run`: `Err` is the driver's to retry, `Ok(Err)` rolled back already.
@@ -1489,6 +1490,107 @@ impl MongoStore {
         Ok(deleted.deleted_count > 0)
     }
 
+    pub async fn plugin_kv_get(
+        &self,
+        plugin: &str,
+        key: &str,
+    ) -> Result<Option<PluginKvRow>, DataError> {
+        let filter = plugin_kv_filter(plugin, key, None);
+        let found = self.table(PLUGIN_KV).find_one(filter).await?;
+        found
+            .as_ref()
+            .map(|found| plugin_kv_row(found, plugin))
+            .transpose()
+    }
+
+    /// Strings sort by their bytes, so the prefix's keys follow the first key at or past it.
+    pub async fn plugin_kv_list(
+        &self,
+        plugin: &str,
+        prefix: &str,
+        max_bytes: usize,
+    ) -> Result<Option<Vec<PluginKvRow>>, DataError> {
+        let mut cursor = self
+            .table(PLUGIN_KV)
+            .find(doc! { "plugin": plugin, "key": { "$gte": prefix } })
+            .sort(doc! { "key": 1 })
+            .await?;
+
+        let mut rows = ListBudget::new(max_bytes);
+        while cursor.advance().await? {
+            let row = plugin_kv_row(&cursor.deserialize_current()?, plugin)?;
+            if !row.key.starts_with(prefix) {
+                break;
+            }
+            if !rows.push(row) {
+                return Ok(None);
+            }
+        }
+
+        Ok(Some(rows.into_rows()))
+    }
+
+    pub async fn plugin_kv_rows(&self, plugin: &str) -> Result<u64, DataError> {
+        let filter = doc! { "plugin": plugin };
+        Ok(self.table(PLUGIN_KV).count_documents(filter).await?)
+    }
+
+    /// False when the row already exists.
+    pub async fn plugin_kv_insert(
+        &self,
+        plugin: &str,
+        key: &str,
+        value: &[u8],
+        version: u64,
+    ) -> Result<bool, DataError> {
+        let row = doc! {
+            "plugin": plugin,
+            "key": key,
+            "value": binary(value),
+            "version": stored_u64(version),
+        };
+        match self.table(PLUGIN_KV).insert_one(row).await {
+            Ok(_) => Ok(true),
+            Err(error) if is_duplicate(&error) => Ok(false),
+            Err(error) => Err(error.into()),
+        }
+    }
+
+    /// The new version, or `None` when no row is at `expected` (any version when `None`).
+    pub async fn plugin_kv_update(
+        &self,
+        plugin: &str,
+        key: &str,
+        value: &[u8],
+        expected: Option<u64>,
+    ) -> Result<Option<u64>, DataError> {
+        let update = doc! { "$set": { "value": binary(value) }, "$inc": { "version": 1_i64 } };
+        let updated = self
+            .table(PLUGIN_KV)
+            .find_one_and_update(plugin_kv_filter(plugin, key, expected), update)
+            .return_document(ReturnDocument::After)
+            .await?;
+
+        updated
+            .as_ref()
+            .map(|updated| Fields::new(updated, PLUGIN_KV, key).u64("version"))
+            .transpose()
+    }
+
+    pub async fn plugin_kv_remove(
+        &self,
+        plugin: &str,
+        key: &str,
+        expected: Option<u64>,
+    ) -> Result<Option<u64>, DataError> {
+        let filter = plugin_kv_filter(plugin, key, expected);
+        let removed = self.table(PLUGIN_KV).find_one_and_delete(filter).await?;
+        removed
+            .as_ref()
+            .map(|removed| Fields::new(removed, PLUGIN_KV, key).u64("version"))
+            .transpose()
+    }
+
     pub async fn find_players_by_nickname(
         &self,
         nickname: &str,
@@ -2076,7 +2178,7 @@ impl<'d> Fields<'d> {
     }
 }
 
-fn indexes() -> [(&'static str, IndexModel); 18] {
+fn indexes() -> [(&'static str, IndexModel); 19] {
     let request = IndexOptions::builder()
         .unique(true)
         .partial_filter_expression(doc! { "request_id": { "$exists": true } })
@@ -2123,6 +2225,7 @@ fn indexes() -> [(&'static str, IndexModel); 18] {
             GACHA_RECORD,
             index(doc! { "uid": 1, "gacha_type": 1, "at": 1 }, false),
         ),
+        (PLUGIN_KV, index(doc! { "plugin": 1, "key": 1 }, true)),
     ]
 }
 
@@ -2325,6 +2428,27 @@ fn multi_blob_key(key: MultiBlobKey) -> Document {
         "owner": i64::from(key.owner),
         "key": i64::from(key.key),
     }
+}
+
+/// One plugin's row, at `expected` when given.
+fn plugin_kv_filter(plugin: &str, key: &str, expected: Option<u64>) -> Document {
+    let mut filter = doc! { "plugin": plugin, "key": key };
+    if let Some(version) = expected {
+        filter.insert("version", stored_u64(version));
+    }
+
+    filter
+}
+
+fn plugin_kv_row(found: &Document, plugin: &str) -> Result<PluginKvRow, DataError> {
+    let key = Fields::new(found, PLUGIN_KV, plugin).text("key")?;
+    let fields = Fields::new(found, PLUGIN_KV, format!("{plugin}/{key}"));
+
+    Ok(PluginKvRow {
+        value: fields.bytes("value")?,
+        version: fields.u64("version")?,
+        key,
+    })
 }
 
 fn multi_blob_label(key: MultiBlobKey) -> String {

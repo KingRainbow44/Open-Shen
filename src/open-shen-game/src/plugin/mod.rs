@@ -3,6 +3,7 @@
 mod bridge;
 mod check;
 mod command;
+mod message;
 mod op;
 mod packet;
 mod reads;

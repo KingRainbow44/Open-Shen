@@ -208,6 +208,11 @@ impl<Q, R: Message> Request<Q, R> {
 }
 
 impl<R: Message> Responder<R> {
+    /// False for a message published, not requested, onto a served subject.
+    pub fn wants_reply(&self) -> bool {
+        self.to.is_some()
+    }
+
     pub async fn reply(mut self, response: &R) -> Result<(), BrokerError> {
         let Some(to) = self.to.take() else {
             debug!(

@@ -252,3 +252,81 @@ pub enum SaveOutcome {
         stored: DataVersion,
     },
 }
+
+pub const PLUGIN_KV_MAX_KEY_BYTES: usize = 128;
+pub const PLUGIN_KV_MAX_VALUE_BYTES: usize = 64 * 1024;
+/// Rows one plugin may hold in one database: the region's, or sdk's global one.
+pub const PLUGIN_KV_MAX_ROWS: u64 = 10_000;
+/// Keys and values one list may answer with, well under the broker's 10 MiB payload cap.
+pub const PLUGIN_KV_MAX_LIST_BYTES: usize = 4 * 1024 * 1024;
+
+/// Why a plugin key-value call is refused before it reaches the table.
+#[derive(Debug, PartialEq, Eq, thiserror::Error)]
+pub enum PluginKvRefused {
+    #[error("plugin key-value call without a plugin id")]
+    NoPlugin,
+    #[error("plugin key of {0} bytes is over {PLUGIN_KV_MAX_KEY_BYTES}")]
+    KeyTooLong(usize),
+    #[error("plugin value of {0} bytes is over {PLUGIN_KV_MAX_VALUE_BYTES}")]
+    ValueTooLarge(usize),
+}
+
+/// The bounds a plugin host, dbgate and sdk all hold a call's fields to.
+pub fn check_plugin_kv(
+    plugin: &str,
+    key: &str,
+    value: Option<&[u8]>,
+) -> Result<(), PluginKvRefused> {
+    if plugin.is_empty() {
+        return Err(PluginKvRefused::NoPlugin);
+    }
+    if key.len() > PLUGIN_KV_MAX_KEY_BYTES {
+        return Err(PluginKvRefused::KeyTooLong(key.len()));
+    }
+    if let Some(value) = value.filter(|value| value.len() > PLUGIN_KV_MAX_VALUE_BYTES) {
+        return Err(PluginKvRefused::ValueTooLarge(value.len()));
+    }
+
+    Ok(())
+}
+
+/// One row of a server plugin's key-value table; `version` only grows, across deletes too.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PluginKvRow {
+    pub key: String,
+    pub value: Vec<u8>,
+    pub version: u64,
+}
+
+/// What a plugin row must be for a write to go ahead.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PluginKvExpect {
+    Any,
+    Absent,
+    At(u64),
+}
+
+/// One write to a plugin's row; a `None` value removes it.
+#[derive(Clone, Copy, Debug)]
+pub struct PluginKvWrite<'a> {
+    pub plugin: &'a str,
+    pub key: &'a str,
+    pub expected: PluginKvExpect,
+    pub value: Option<&'a [u8]>,
+    /// A new row past this many of the plugin's is refused.
+    pub max_rows: u64,
+    /// Seeds a new row's version.
+    pub now: UnixMillis,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PluginKvWritten {
+    /// The row's version after the write.
+    Stored(u64),
+    /// One past the removed row's version; 0 when there was no row.
+    Removed(u64),
+    /// The row wasn't as expected.
+    Lost,
+    /// The plugin already holds `max_rows` rows.
+    Full,
+}

@@ -63,13 +63,13 @@ pub struct TopicRoute<M> {
 }
 
 impl<Q, R> Route<Q, R> {
-    fn new(subject: Subject) -> Self {
+    pub(crate) fn new(subject: Subject) -> Self {
         Self { subject, _types: PhantomData }
     }
 }
 
 impl<M> TopicRoute<M> {
-    fn new(subject: Subject) -> Self {
+    pub(crate) fn new(subject: Subject) -> Self {
         Self { subject, _types: PhantomData }
     }
 }

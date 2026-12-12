@@ -3350,6 +3350,7 @@ dependencies = [
 name = "open-shen-data"
 version = "0.1.0"
 dependencies = [
+ "futures-util",
  "metrics",
  "metrics-util",
  "mongodb",
@@ -3930,6 +3931,7 @@ dependencies = [
  "hmac",
  "metrics",
  "open-shen-bootstrap",
+ "open-shen-data",
  "open-shen-proto",
  "open-shen-protobuf",
  "open-shen-transport",
@@ -3941,6 +3943,7 @@ dependencies = [
  "sha2 0.11.1",
  "thiserror",
  "tokio",
+ "tokio-util",
  "toml",
  "tracing",
  "wasmtime",

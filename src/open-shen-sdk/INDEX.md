@@ -71,7 +71,9 @@ and the registration page.
   outside the rpc's list is refused with `BadRequest`, as is a game's `setting.put` of any key
   but its own region's
   `clock/<region>`; multi lists settings for that clock too), the `G.sdk.account.changed` and `G.sdk.setting.changed` publishes (drained
-  for up to 5 s at shutdown), `ListenerEnded`, `retcode` and `AccountInfo`.
+  for up to 5 s at shutdown), `G.sdk.plugin.kv.call` (the global plugin key-value rows, for sdk
+  and dispatch plugin hosts) and its `G.sdk.plugin.kv` fan-out, `ListenerEnded`, `retcode` and
+  `AccountInfo`.
 - `src/config.rs`: `[sdk]` (`SdkConfig`, `TurnstileConfig` and its `secret_file`, `[sdk.frontend]`, `[sdk.http]`
   as bootstrap's `HttpConfig`, `country`, `[sdk.geoip]`, `static_dir`, `[sdk.announcements]`,
   `gacha_history_days`, `pack_path`, `gate_address`, `public_url`),
@@ -169,7 +171,7 @@ and the registration page.
 - `tests/api/`: `/api/v1` through `api::router` on in-memory SQLite: `harness.rs`, the foundation
   checks, one module per endpoint group.
 - `tests/audit.rs`: `Audit` retention on in-memory SQLite.
-- `tests/broker.rs`: Every `G.sdk.*` rpc and both change topics on the in-process broker.
+- `tests/broker.rs`: Every `G.sdk.*` rpc and the change topics on the in-process broker.
 - `tests/fixtures/frontend.keys`: Test-only `[sdk.frontend] key_file` with the `website` key.
 - `tests/fixtures/keys/password.der`: Test-only 2048-bit key from `openssl genpkey` (PKCS#8 DER).
 - `tests/fixtures/turnstile.secret`: Test-only Turnstile secret file, with its trailing newline.

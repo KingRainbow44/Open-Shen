@@ -56,6 +56,10 @@ the `Broker` handle and its NATS, hub and in-process backends.
 - `proto/payload.proto`: `GamePayload`, a client command's stable kind and base-numbered body.
 - `proto/schema.lock`: Field numbers of every message in `proto/`, checked by
   `schema_matches_the_lock_file` in `src/lib.rs`.
+- `proto/plugin.proto`: `PluginMessage` (target and sending plugin ids, channel, payload),
+  `PluginReply` and `PluginReplyStatus` (ok, failed, not loaded, unavailable); the key-value
+  call `PluginKvReq` (`PluginKvOp`: get, put, delete, list, cas), `PluginKvRsp` with
+  `PluginKvResult` and `PluginKvEntry`, and the `PluginKvChanged` fan-out.
 - `proto/sdk.proto`: Sdk's operations: token verify, account lookup, create, permissions, bans,
   delete and reactivate, `AccountChangedNotify`, authkeys, runtime settings, the admin audit and
   the `/api/v1` key create, list and revoke.
@@ -66,8 +70,9 @@ the `Broker` handle and its NATS, hub and in-process backends.
   `ServerId`, `Incarnation` (start milliseconds above 20 random bits), `Identity` and
   `IdentityError`.
 - `src/address/mod.rs`: Address module list: identities, the subject grammar and typed routes.
-- `src/address/subject.rs`: `Subject` grammar (any, instance and partition forms, `parse`, `parts`),
-  `SubjectError`, `QueueGroup`, `Delivery`, `ReplyTo`.
+- `src/address/subject.rs`: `Subject` grammar (any, instance and partition forms, `parse`, `parts`;
+  a global kind's instance form only for `plugin.msg`), `SubjectError`, `QueueGroup`, `Delivery`,
+  `ReplyTo`.
 - `src/address/typed.rs`: `Rpc`, `InstanceRpc`, `KindRpc`, `PartitionRpc`, `Topic`, `InstanceTopic`,
   `PartitionTopic` (subject constants bound to message types) and the `Route` and `TopicRoute`
   they resolve to.
@@ -99,8 +104,9 @@ the `Broker` handle and its NATS, hub and in-process backends.
   (`audit.rs`).
 - `src/broker/in_process.rs`: `InProcessBus` and its client, the router behind the all-in-one
   binary.
-- `src/broker/incoming.rs`: `Subscription`, `Service`, `Request`, `Responder`, `Incoming`,
-  `FailStatus`; undecodable messages skipped or answered `BAD_REQUEST`.
+- `src/broker/incoming.rs`: `Subscription`, `Service`, `Request`, `Responder` (`wants_reply`
+  tells a request from a publish), `Incoming`, `FailStatus`; undecodable messages skipped or
+  answered `BAD_REQUEST`.
 - `src/broker/mod.rs`: `Broker` (connect, `in_process`, publish, request, subscribe, serve,
   `serve_ping`, close), the `Backend` enum, `RawSubscription` (a NATS subscriber or a channel);
   broker-level behaviour tests on the in-process backend.
@@ -116,7 +122,8 @@ the `Broker` handle and its NATS, hub and in-process backends.
   `game::PUSH_MAIL`, `game::PUSH_OFFLINE_OP`, `game::PUSH_SOCIAL` and `game::TUNNEL_OPEN`, the
   mail, social, `OFFLINE_OP_ADD`, calendar, blueprint, `MP_STATUS_*` and `MATCH_UNIT_*` subjects
   in `multi::*`, every `node::*` subject and `node::DEFAULT_SERVER_TTL_MS`, every `G.sdk.*`
-  subject in `sdk::*`, `server::PING`.
+  subject in `sdk::*`, `server::PING`; `PLUGIN_KV` (`plugin.kv.call`) and its
+  `PLUGIN_KV_CHANGED` fan-out (`plugin.kv`) in both `dbgate` and `sdk`.
 - `src/command_tree.rs`: `CommandInfo::with_tree`, `flat_tree` (an empty tree reads as a
   legacy command, a builtin's row as none), `legacy_tree` (its usage as a missing summary) and
   `row_tree`, the `RowTree` every reader of node's table installs (a tree with no hash, or one
@@ -136,6 +143,8 @@ the `Broker` handle and its NATS, hub and in-process backends.
 - `src/metrics.rs`: Broker and hub metric names and the helpers that record them.
 - `src/multi.rs`: `Partition`, `PartitionMap` (`of_uid`, `of_key`, `REGION`) and the
   `partitions` endpoint a multi registers, written by `endpoint` and read by `from_servers`.
+- `src/plugin.rs`: `PluginTarget` (instance, any, every), the `plugin.msg` and `plugin.cast`
+  subjects it resolves to under the sender's region or `global`, their delivery and routes.
 - `src/presence.rs`: `Presence`, the registration and heartbeat client every server runs against
   its region's node (a heartbeat node's `server_ttl_ms` cannot cover twice is logged at `error!`),
   `PresenceEvent`, and the `Load`, `ServerState` and `LoadReport` it reports.

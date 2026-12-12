@@ -14,8 +14,9 @@ use open_shen_data::{
     AccountRow, ApiKeyRow, AuditFilter, AuditRow, BAN_PERMANENT, Backend, BlobKind, BlockWrite,
     DataError, DataVersion, DatabaseConfig, DeadOfflineOpRow, GachaRecordWrite, HomeWrite,
     IdentityRow, MultiBlobKey, MultiBlobRecord, NewAccount, OfflineOpRequestId, OfflineOpRow,
-    OfflineOpSeq, PlayerSummary, PlayerWrite, SaveOutcome, SealedBlob, SettingRow, Store,
-    TokenKind, TokenRow,
+    OfflineOpSeq, PLUGIN_KV_MAX_ROWS, PlayerSummary, PlayerWrite, PluginKvExpect, PluginKvRow,
+    PluginKvWrite, PluginKvWritten, SaveOutcome, SealedBlob, SettingRow, Store, TokenKind,
+    TokenRow,
 };
 use open_shen_types::{AccountId, BlockId, ItemId, PermissionSet, Uid, UnixMillis};
 
@@ -569,6 +570,14 @@ suite!(
         api_keys_are_listed_by_name_found_by_hash_and_deleted,
         identities_link_once_list_per_account_and_unlink_only_from_their_own,
         purging_an_account_removes_its_identities,
+        a_plugin_kv_put_raises_the_version_and_lists_by_prefix,
+        plugin_kv_cas_writes_only_while_the_row_is_as_expected,
+        a_plugin_kv_delete_removes_the_row_whatever_its_version,
+        a_plugin_reads_and_lists_only_its_own_kv_rows,
+        a_plugin_at_its_row_quota_may_update_but_not_add_rows,
+        a_plugin_kv_key_written_again_after_a_delete_never_takes_a_stale_cas,
+        a_plugin_kv_list_past_its_byte_budget_answers_none,
+        plugin_kv_keys_apart_only_by_trailing_spaces_are_two_rows,
     ],
     file: [
         a_second_connect_keeps_the_stored_rows,
@@ -3909,6 +3918,195 @@ async fn a_deleted_multi_blob_loads_as_absent(db: &TestDb) {
     assert!(!store.delete_multi_blob(row.key).await.unwrap());
     assert_eq!(store.load_multi_blob(row.key).await.unwrap(), None);
     assert!(store.load_multi_blobs(8, 0, &[]).await.unwrap().is_empty());
+}
+
+const KV_PLUGIN: &str = "login_guard";
+const KV_BUDGET: usize = 1024;
+
+fn kv_write<'a>(
+    key: &'a str,
+    expected: PluginKvExpect,
+    value: Option<&'a [u8]>,
+) -> PluginKvWrite<'a> {
+    PluginKvWrite {
+        plugin: KV_PLUGIN,
+        key,
+        expected,
+        value,
+        max_rows: PLUGIN_KV_MAX_ROWS,
+        now: UnixMillis(0),
+    }
+}
+
+fn kv_put<'a>(key: &'a str, value: &'a [u8]) -> PluginKvWrite<'a> {
+    kv_write(key, PluginKvExpect::Any, Some(value))
+}
+
+fn kv_row(key: &str, value: &[u8], version: u64) -> PluginKvRow {
+    PluginKvRow { key: key.into(), value: value.to_vec(), version }
+}
+
+async fn a_plugin_kv_put_raises_the_version_and_lists_by_prefix(db: &TestDb) {
+    let store = db.store().await;
+    let first = store.plugin_kv_write(&kv_put("ip/1", b"a")).await.unwrap();
+    let second = store.plugin_kv_write(&kv_put("ip/1", b"b")).await.unwrap();
+    store.plugin_kv_write(&kv_put("ip/0", b"c")).await.unwrap();
+    store.plugin_kv_write(&kv_put("uid/7", b"d")).await.unwrap();
+
+    assert_eq!(
+        (first, second),
+        (PluginKvWritten::Stored(1), PluginKvWritten::Stored(2))
+    );
+    assert_eq!(
+        store.plugin_kv_get(KV_PLUGIN, "ip/1").await.unwrap(),
+        Some(kv_row("ip/1", b"b", 2))
+    );
+    assert_eq!(
+        store
+            .plugin_kv_list(KV_PLUGIN, "ip/", KV_BUDGET)
+            .await
+            .unwrap(),
+        Some(vec![kv_row("ip/0", b"c", 1), kv_row("ip/1", b"b", 2)])
+    );
+    let every = store
+        .plugin_kv_list(KV_PLUGIN, "", KV_BUDGET)
+        .await
+        .unwrap();
+    assert_eq!(every.map(|rows| rows.len()), Some(3));
+}
+
+async fn plugin_kv_cas_writes_only_while_the_row_is_as_expected(db: &TestDb) {
+    let store = db.store().await;
+    let cas = async |expected, value: Option<&[u8]>| {
+        let write = kv_write("n", expected, value);
+        store.plugin_kv_write(&write).await.unwrap()
+    };
+
+    let created = cas(PluginKvExpect::Absent, Some(b"1")).await;
+    let taken = cas(PluginKvExpect::Absent, Some(b"2")).await;
+    let behind = cas(PluginKvExpect::At(9), Some(b"2")).await;
+    let raised = cas(PluginKvExpect::At(1), Some(b"2")).await;
+    let removed = cas(PluginKvExpect::At(2), None).await;
+    let gone = cas(PluginKvExpect::At(2), None).await;
+    let still_absent = cas(PluginKvExpect::Absent, None).await;
+
+    assert_eq!(created, PluginKvWritten::Stored(1));
+    assert_eq!(taken, PluginKvWritten::Lost);
+    assert_eq!(behind, PluginKvWritten::Lost);
+    assert_eq!(raised, PluginKvWritten::Stored(2));
+    assert_eq!(removed, PluginKvWritten::Removed(3));
+    assert_eq!(gone, PluginKvWritten::Lost);
+    assert_eq!(still_absent, PluginKvWritten::Removed(0));
+    assert_eq!(store.plugin_kv_get(KV_PLUGIN, "n").await.unwrap(), None);
+}
+
+async fn a_plugin_kv_delete_removes_the_row_whatever_its_version(db: &TestDb) {
+    let store = db.store().await;
+    let put = kv_write("k", PluginKvExpect::Any, Some(b"v"));
+    store.plugin_kv_write(&put).await.unwrap();
+    store.plugin_kv_write(&put).await.unwrap();
+
+    let delete = kv_write("k", PluginKvExpect::Any, None);
+    let deleted = store.plugin_kv_write(&delete).await.unwrap();
+    let again = store.plugin_kv_write(&delete).await.unwrap();
+
+    assert_eq!(
+        (deleted, again),
+        (PluginKvWritten::Removed(3), PluginKvWritten::Removed(0))
+    );
+    assert_eq!(store.plugin_kv_get(KV_PLUGIN, "k").await.unwrap(), None);
+}
+
+async fn a_plugin_reads_and_lists_only_its_own_kv_rows(db: &TestDb) {
+    let store = db.store().await;
+    let put = kv_write("secret", PluginKvExpect::Any, Some(b"mine"));
+    store.plugin_kv_write(&put).await.unwrap();
+
+    let other = PluginKvWrite { plugin: "other", ..put };
+    let stored = store.plugin_kv_write(&other).await.unwrap();
+
+    assert_eq!(stored, PluginKvWritten::Stored(1));
+    assert_eq!(
+        store.plugin_kv_get(KV_PLUGIN, "secret").await.unwrap(),
+        Some(kv_row("secret", b"mine", 1))
+    );
+    assert!(
+        store
+            .plugin_kv_get("third", "secret")
+            .await
+            .unwrap()
+            .is_none()
+    );
+    let listed = store.plugin_kv_list("third", "", KV_BUDGET).await.unwrap();
+    assert_eq!(listed, Some(Vec::new()));
+}
+
+async fn a_plugin_kv_key_written_again_after_a_delete_never_takes_a_stale_cas(db: &TestDb) {
+    let store = db.store().await;
+    let read = store.plugin_kv_write(&kv_put("k", b"x")).await.unwrap();
+    let delete = kv_write("k", PluginKvExpect::Any, None);
+    store.plugin_kv_write(&delete).await.unwrap();
+    let again = PluginKvWrite { now: UnixMillis(1), ..kv_put("k", b"y") };
+    let rewritten = store.plugin_kv_write(&again).await.unwrap();
+
+    let stale = kv_write("k", PluginKvExpect::At(1), Some(b"x+1"));
+    let lost = store.plugin_kv_write(&stale).await.unwrap();
+
+    assert_eq!(read, PluginKvWritten::Stored(1));
+    assert!(matches!(rewritten, PluginKvWritten::Stored(version) if version > 2));
+    assert_eq!(lost, PluginKvWritten::Lost);
+    let kept = store.plugin_kv_get(KV_PLUGIN, "k").await.unwrap();
+    assert_eq!(kept.map(|row| row.value), Some(b"y".to_vec()));
+}
+
+async fn a_plugin_kv_list_past_its_byte_budget_answers_none(db: &TestDb) {
+    let store = db.store().await;
+    store.plugin_kv_write(&kv_put("a", b"1234")).await.unwrap();
+    store.plugin_kv_write(&kv_put("b", b"1234")).await.unwrap();
+
+    let fits = store.plugin_kv_list(KV_PLUGIN, "", 10).await.unwrap();
+    let over = store.plugin_kv_list(KV_PLUGIN, "", 9).await.unwrap();
+
+    assert_eq!(fits.map(|rows| rows.len()), Some(2));
+    assert_eq!(over, None);
+}
+
+async fn plugin_kv_keys_apart_only_by_trailing_spaces_are_two_rows(db: &TestDb) {
+    let store = db.store().await;
+    store.plugin_kv_write(&kv_put("k", b"bare")).await.unwrap();
+    let padded = store
+        .plugin_kv_write(&kv_put("k ", b"padded"))
+        .await
+        .unwrap();
+
+    let bare = store.plugin_kv_get(KV_PLUGIN, "k").await.unwrap();
+    let listed = store
+        .plugin_kv_list(KV_PLUGIN, "k ", KV_BUDGET)
+        .await
+        .unwrap();
+
+    assert_eq!(padded, PluginKvWritten::Stored(1));
+    assert_eq!(bare.map(|row| row.value), Some(b"bare".to_vec()));
+    assert_eq!(listed, Some(vec![kv_row("k ", b"padded", 1)]));
+}
+
+async fn a_plugin_at_its_row_quota_may_update_but_not_add_rows(db: &TestDb) {
+    let store = db.store().await;
+    let put = |key| PluginKvWrite { max_rows: 2, ..kv_put(key, b"v") };
+    store.plugin_kv_write(&put("a")).await.unwrap();
+    store.plugin_kv_write(&put("b")).await.unwrap();
+
+    let added = store.plugin_kv_write(&put("c")).await.unwrap();
+    let created = PluginKvWrite { expected: PluginKvExpect::Absent, ..put("c") };
+    let cas_added = store.plugin_kv_write(&created).await.unwrap();
+    let updated = store.plugin_kv_write(&put("a")).await.unwrap();
+    let elsewhere = PluginKvWrite { plugin: "other", ..put("c") };
+    let other_plugin = store.plugin_kv_write(&elsewhere).await.unwrap();
+
+    assert_eq!(added, PluginKvWritten::Full);
+    assert_eq!(cas_added, PluginKvWritten::Full);
+    assert_eq!(updated, PluginKvWritten::Stored(2));
+    assert_eq!(other_plugin, PluginKvWritten::Stored(1));
 }
 
 async fn a_database_migrated_through_0009_without_0003_gains_multi_blob(db: &TestDb) {

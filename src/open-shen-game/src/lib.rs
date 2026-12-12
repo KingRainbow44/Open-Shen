@@ -222,6 +222,10 @@ impl GameServer {
 
         // Step 4: Start the background services and the tunnel listener.
         let save_events = tokio::spawn(login::run_save_events(env.clone(), save_events));
+        #[cfg(feature = "plugins")]
+        if let Some(plugins) = &env.plugins {
+            plugins.connect(broker, Arc::clone(&env.directory)).await?;
+        }
 
         let clock = start_clock(&env, broker, stop.clone()).await?;
 

@@ -1,0 +1,22 @@
+[package]
+name = "kv_counter"
+version = "0.1.0"
+edition = "2024"
+license = "AGPL-3.0-only"
+publish = false
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+open-shen-plugin-sdk = { path = "../.." }
+
+[profile.release]
+opt-level = "s"
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true
+
+# Standalone: the server's workspace never builds it.
+[workspace]

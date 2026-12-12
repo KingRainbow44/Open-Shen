@@ -19,6 +19,8 @@ pub(crate) enum LaneKey {
         kind: u32,
         owner: u32,
     },
+    /// A plugin row's hashed `(plugin, key)`, or a counter for a list; on the plugin lanes.
+    PluginKv(u64),
     /// Admin finds and the dead-letter list of every uid, spread by a counter.
     Unkeyed(u64),
 }
@@ -34,7 +36,7 @@ impl LaneKey {
     pub(crate) fn uid(self) -> Option<Uid> {
         match self {
             Self::Player(uid) | Self::Home(uid) => Some(uid),
-            Self::Account(_) | Self::Multi { .. } | Self::Unkeyed(_) => None,
+            Self::Account(_) | Self::Multi { .. } | Self::PluginKv(_) | Self::Unkeyed(_) => None,
         }
     }
 }

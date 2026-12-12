@@ -3,6 +3,7 @@ use std::str::FromStr;
 use std::sync::Arc;
 
 use crate::address::identity::{Region, Scope, ServerId, ServiceKind};
+use crate::plugin::MESSAGE_OPERATION;
 
 pub(crate) const MAX_SUBJECT_LEN: usize = 128;
 const MAX_OPERATION_WORDS: usize = 4;
@@ -25,7 +26,7 @@ impl Subject {
         server: ServerId,
         operation: &str,
     ) -> Result<Self, SubjectError> {
-        if kind.is_global() {
+        if kind.is_global() && operation != MESSAGE_OPERATION {
             return Err(SubjectError::InstanceOfGlobal(kind));
         }
 
@@ -250,7 +251,8 @@ fn split(text: &str) -> Result<SubjectParts<'_>, SubjectError> {
     };
 
     if is_digits(third) {
-        if kind.is_global() {
+        let operation = after_third.unwrap_or_default();
+        if kind.is_global() && operation != MESSAGE_OPERATION {
             return Err(SubjectError::InstanceOfGlobal(kind));
         }
 

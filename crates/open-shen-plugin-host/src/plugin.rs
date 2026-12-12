@@ -5,14 +5,17 @@ use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
 use std::time::Instant;
 
 use open_shen_bootstrap::PluginConfig;
-use open_shen_transport::Identity;
+use open_shen_transport::{Identity, Scope};
+use open_shen_types::PermissionNode;
 use tracing::{error, warn};
 
 use crate::breaker::FaultWindow;
 use crate::capability::Capabilities;
 use crate::instance::{Clock, Fault, PluginInstance, memory_cap};
+use crate::kv::Watches;
 use crate::log::PluginLog;
 use crate::manifest::{Manifest, PluginId};
+use crate::messages::{Messaging, TokenBucket};
 use crate::registrations::Registrations;
 use crate::sandbox::Sandbox;
 use crate::series::PluginSeries;
@@ -25,6 +28,8 @@ use crate::wit::commands::CommandOutput;
 use crate::wit::events::EventKind;
 use crate::wit::messages::Message;
 use crate::wit::types::{HostError, InstanceKind, SandboxGrants};
+
+const MESSAGE_RECEIVE: &str = "message.receive";
 
 /// A plugin loaded into this process: what every one of its instances shares.
 pub struct LoadedPlugin {
@@ -42,6 +47,7 @@ pub struct LoadedPlugin {
     local: Mutex<LocalStore>,
     /// By world task id, dropped with the world.
     worlds: Mutex<WorldStores>,
+    watches: Mutex<Watches>,
     /// Bytes the local store may hold, and every world's rows together.
     store_cap: usize,
     last_ticket: AtomicU64,
@@ -49,6 +55,8 @@ pub struct LoadedPlugin {
     faults: Mutex<FaultWindow>,
     disabled: AtomicBool,
     service: OnceLock<SyncSender<ServiceJob>>,
+    pub(crate) messaging: Arc<Messaging>,
+    bucket: Mutex<TokenBucket>,
 }
 
 /// Takes a command's answer, given later through `commands.reply`.
@@ -71,6 +79,7 @@ pub(crate) struct Parts {
     pub(crate) identity: Identity,
     pub(crate) raised: &'static [EventKind],
     pub(crate) pre: PluginPre<InstanceState>,
+    pub(crate) messaging: Arc<Messaging>,
 }
 
 impl LoadedPlugin {
@@ -91,12 +100,15 @@ impl LoadedPlugin {
             registrations: Mutex::new(Registrations::default()),
             local: Mutex::new(LocalStore::default()),
             worlds: Mutex::new(WorldStores::default()),
+            watches: Mutex::new(Watches::default()),
             store_cap,
             last_ticket: AtomicU64::new(0),
             replies: Mutex::new(Replies::default()),
             faults: Mutex::new(FaultWindow::default()),
             disabled: AtomicBool::new(false),
             service: OnceLock::new(),
+            messaging: parts.messaging,
+            bucket: Mutex::new(TokenBucket::new(Instant::now())),
         }
     }
 
@@ -157,9 +169,18 @@ impl LoadedPlugin {
         self.disabled.store(false, Ordering::Relaxed);
     }
 
-    /// Does the role this plugin loaded into ever raise `kind`?
+    /// Does the role this plugin loaded into ever raise `kind`? Every regional one hears node's.
     pub(crate) fn raises(&self, kind: EventKind) -> bool {
-        self.raised.contains(&kind)
+        let regional = matches!(self.identity.scope, Scope::Region(_));
+
+        self.raised.contains(&kind) || (kind == EventKind::NodeServerChanged && regional)
+    }
+
+    /// May other plugins' messages reach it?
+    pub(crate) fn receives(&self) -> bool {
+        let node = PermissionNode::parse(MESSAGE_RECEIVE).expect("a valid node");
+
+        !self.is_disabled() && self.capabilities.allows(&node)
     }
 
     pub(crate) fn pre(&self) -> &PluginPre<InstanceState> {
@@ -178,6 +199,10 @@ impl LoadedPlugin {
 
     pub(crate) fn worlds(&self) -> MutexGuard<'_, WorldStores> {
         self.worlds.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    pub(crate) fn watches(&self) -> MutexGuard<'_, Watches> {
+        self.watches.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
     pub(crate) fn store_cap(&self) -> usize {
@@ -233,11 +258,23 @@ impl LoadedPlugin {
             ));
         };
 
-        match post(jobs, message) {
-            Ok(()) => Ok(()),
-            Err(PostError::Full) => Err(HostError::LimitReached("service queue".into())),
-            Err(PostError::Stopped) => Err(HostError::NotLoaded),
-        }
+        posted(post(jobs, ServiceJob::Message(message)))
+    }
+
+    /// Runs `job` on the service thread, after the jobs already queued.
+    pub(crate) fn run_on_service(
+        &self,
+        job: impl FnOnce(&mut PluginInstance) + Send + 'static,
+    ) -> Result<(), HostError> {
+        let Some(jobs) = self.service.get() else {
+            return Err(HostError::NotLoaded);
+        };
+
+        posted(post(jobs, ServiceJob::Run(Box::new(job))))
+    }
+
+    pub(crate) fn bucket(&self) -> MutexGuard<'_, TokenBucket> {
+        self.bucket.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
     /// Logs and counts the fault.
@@ -255,5 +292,13 @@ impl LoadedPlugin {
 
     fn faults(&self) -> MutexGuard<'_, FaultWindow> {
         self.faults.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+}
+
+fn posted(result: Result<(), PostError>) -> Result<(), HostError> {
+    match result {
+        Ok(()) => Ok(()),
+        Err(PostError::Full) => Err(HostError::LimitReached("service queue".into())),
+        Err(PostError::Stopped) => Err(HostError::NotLoaded),
     }
 }

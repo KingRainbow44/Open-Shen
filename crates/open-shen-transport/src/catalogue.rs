@@ -2,7 +2,7 @@
 
 pub mod dbgate {
     use crate::address::identity::ServiceKind;
-    use crate::address::typed::Rpc;
+    use crate::address::typed::{Rpc, Topic};
     use crate::proto::{
         AppendGachaRecordsReq, AppendGachaRecordsRsp, AppendOfflineOpReq, AppendOfflineOpRsp,
         BanUidReq, DeleteDeadOfflineOpReq, DeleteDeadOfflineOpRsp, DeleteMultiBlobReq,
@@ -11,9 +11,9 @@ pub mod dbgate {
         ListDeadOfflineOpsRsp, ListGachaRecordsReq, ListGachaRecordsRsp, ListOfflineOpsReq,
         ListOfflineOpsRsp, LoadBlocksReq, LoadBlocksRsp, LoadHomeReq, LoadHomeRsp,
         LoadMultiBlobsReq, LoadMultiBlobsRsp, LoadPlayerReq, LoadPlayerRsp, ParkOfflineOpReq,
-        ParkOfflineOpRsp, PlayerExistsRsp, SaveBlocksReq, SaveBlocksRsp, SaveHomeReq, SaveHomeRsp,
-        SaveMultiBlobReq, SaveMultiBlobRsp, SavePlayerReq, SavePlayerRsp, TrimOfflineOpsReq,
-        TrimOfflineOpsRsp, UidReq, UidStandingRsp,
+        ParkOfflineOpRsp, PlayerExistsRsp, PluginKvChanged, PluginKvReq, PluginKvRsp,
+        SaveBlocksReq, SaveBlocksRsp, SaveHomeReq, SaveHomeRsp, SaveMultiBlobReq, SaveMultiBlobRsp,
+        SavePlayerReq, SavePlayerRsp, TrimOfflineOpsReq, TrimOfflineOpsRsp, UidReq, UidStandingRsp,
     };
 
     pub const PLAYER_UID: Rpc<GetPlayerUidReq, GetPlayerUidRsp> =
@@ -68,6 +68,11 @@ pub mod dbgate {
         Rpc::new(ServiceKind::Dbgate, "gacha.append");
     pub const GACHA_LIST: Rpc<ListGachaRecordsReq, ListGachaRecordsRsp> =
         Rpc::new(ServiceKind::Dbgate, "gacha.list");
+    pub const PLUGIN_KV: Rpc<PluginKvReq, PluginKvRsp> =
+        Rpc::new(ServiceKind::Dbgate, "plugin.kv.call");
+    /// Fan-out to the region's plugin hosts with a plugin that holds `storage.kv`.
+    pub const PLUGIN_KV_CHANGED: Topic<PluginKvChanged> =
+        Topic::new(ServiceKind::Dbgate, "plugin.kv");
 }
 
 pub mod game {
@@ -386,9 +391,10 @@ pub mod sdk {
         BanAccountReq, CreateAccountReq, CreateAccountRsp, CreateApiKeyReq, CreateApiKeyRsp,
         GetAccountReq, GetAccountRsp, IssueAuthkeyReq, IssueAuthkeyRsp, ListApiKeysReq,
         ListApiKeysRsp, ListAuditReq, ListAuditRsp, ListSettingsReq, ListSettingsRsp,
-        PutSettingReq, PutSettingRsp, ReplacePermissionsReq, ReplacePermissionsRsp,
-        RevokeApiKeyReq, RevokeApiKeyRsp, SetPermissionsReq, SetPermissionsRsp,
-        SettingChangedNotify, VerifyAuthkeyReq, VerifyAuthkeyRsp, VerifyTokenReq, VerifyTokenRsp,
+        PluginKvChanged, PluginKvReq, PluginKvRsp, PutSettingReq, PutSettingRsp,
+        ReplacePermissionsReq, ReplacePermissionsRsp, RevokeApiKeyReq, RevokeApiKeyRsp,
+        SetPermissionsReq, SetPermissionsRsp, SettingChangedNotify, VerifyAuthkeyReq,
+        VerifyAuthkeyRsp, VerifyTokenReq, VerifyTokenRsp,
     };
 
     const SDK: ServiceKind = ServiceKind::Sdk;
@@ -422,6 +428,9 @@ pub mod sdk {
     pub const API_KEY_LIST: Rpc<ListApiKeysReq, ListApiKeysRsp> = Rpc::new(SDK, "api_key.list");
     pub const API_KEY_REVOKE: Rpc<RevokeApiKeyReq, RevokeApiKeyRsp> =
         Rpc::new(SDK, "api_key.revoke");
+    pub const PLUGIN_KV: Rpc<PluginKvReq, PluginKvRsp> = Rpc::new(SDK, "plugin.kv.call");
+    /// Fan-out to the sdk and dispatch plugin hosts with a plugin that holds `storage.kv`.
+    pub const PLUGIN_KV_CHANGED: Topic<PluginKvChanged> = Topic::new(SDK, "plugin.kv");
 }
 
 pub mod server {
@@ -599,6 +608,8 @@ mod tests {
             dbgate::MULTI_LOAD.to(&dev).unwrap().subject,
             dbgate::MULTI_SAVE.to(&dev).unwrap().subject,
             dbgate::MULTI_DELETE.to(&dev).unwrap().subject,
+            dbgate::PLUGIN_KV.to(&dev).unwrap().subject,
+            dbgate::PLUGIN_KV_CHANGED.to(&dev).unwrap().subject,
         ]
     }
 
@@ -627,6 +638,8 @@ mod tests {
             API_KEY_CREATE.to(&dev).unwrap().subject,
             API_KEY_LIST.to(&dev).unwrap().subject,
             API_KEY_REVOKE.to(&dev).unwrap().subject,
+            PLUGIN_KV.to(&dev).unwrap().subject,
+            PLUGIN_KV_CHANGED.to(&dev).unwrap().subject,
         ]
     }
 
@@ -773,6 +786,8 @@ mod tests {
             "global.sdk.api_key.create",
             "global.sdk.api_key.list",
             "global.sdk.api_key.revoke",
+            "global.sdk.plugin.kv.call",
+            "global.sdk.plugin.kv",
         ];
         assert_eq!(subjects, table);
     }

@@ -8,10 +8,14 @@ mod engine;
 mod game;
 mod host;
 mod instance;
+mod kv;
+mod link;
 mod log;
 mod manifest;
+mod messages;
 mod op;
 mod packets;
+mod peers;
 mod plugin;
 mod registrations;
 mod sandbox;
@@ -38,6 +42,7 @@ pub use instance::{CallError, Clock, FaultKind, PluginInstance};
 pub use manifest::{
     ApiVersion, COMPONENT_FILE, InstanceMode, MANIFEST_FILE, Manifest, ManifestError, PluginId,
 };
+pub use messages::{ToWorld, WorldPost};
 pub use packets::{Hooked, Kept, KindSet, PacketHooks, Refused, is_denied, kind_of, name_of};
 pub use plugin::LoadedPlugin;
 pub use registrations::{PacketHook, Registrations};

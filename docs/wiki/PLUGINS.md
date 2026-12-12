@@ -105,6 +105,10 @@ A plugin that refuses to load is logged with the reason, and the server starts w
 | `admin.op` | Running an admin op on a player outside the calling world, and any announcement or teleport to another player, since both reach past that world. Without it, a plugin reaches only the players in the world it is called from; a kick or a mail to one of them still goes through the admin router. |
 | `script.call.<name>` | Calling one existing `ScriptLib` function, its name in lower case, such as `script.call.killentitybyconfigid`. `script.call.*` allows all of them. |
 | `storage.player` | Keeping data on each player, saved with the player. |
+| `storage.kv` | Keeping shared rows in the key-value table: the region's, or the global one on sdk and dispatch. |
+| `storage.local` | Keeping rows in memory on one server, shared by the plugin's instances there and lost on restart. |
+| `message.send.<plugin>` | Sending messages and requests to the plugin with that id, on any server of the region. |
+| `message.receive` | Receiving other plugins' messages and requests. Without it, the plugin counts as not loaded to them. |
 
 Every admin op a plugin runs is written to the admin audit log with the caller `plugin:<id>`.
 
@@ -198,11 +202,48 @@ timeout.
 A plugin command whose first word is already taken, by a stock command or by a plugin of higher
 priority, is left out and an error naming it is logged. The server starts without it.
 
+## Messages
+
+A plugin with `message.send.<plugin>` sends that plugin a message on one server, on any one
+server of a kind, or on every server of a kind. A request goes to one server or to any one, and
+its answer, or the reason there is none, arrives later. Only service and world instances send
+requests. A request waits 5 seconds unless the plugin asks for another time, and never more than
+30 seconds; a wait of 0 asks for the 5 seconds. A request to a plugin that is not
+loaded on the target server, or that lacks `message.receive`, is answered "not loaded"; a message
+to it is dropped. The receiver learns the sending plugin and its server from the server, never
+from the sender.
+
+Each plugin sends at most 200 messages a second on each server, in bursts of up to 400. Sent
+messages are counted in `open_shen_plugin_messages_sent_total`; a message past that rate is
+refused and counted in `open_shen_plugin_messages_dropped_total`. A plugin's messages and answers
+to a world use at most half of the world's queue, so they never crowd out its players' packets.
+An answer that finds the queue full is dropped and counted in
+`open_shen_plugin_replies_dropped_total`, and the plugin waits for it in vain.
+
 ## Player data
 
 A plugin with `storage.player` keeps up to 64 KiB on each player, and all plugins together keep
 up to 256 KiB. The data is saved with the player under the save part `plugin/data`. The data of a
 plugin that is not loaded is kept as it is, so removing a plugin from `enabled` loses nothing.
+
+## Shared rows
+
+A plugin with `storage.kv` keeps rows in a key-value table: the region's table in dbgate's
+database on the gate, game, node and multi, and a global table in sdk's database on sdk and
+dispatch. Each row has a key of up to 128 bytes, a value of up to 64 KiB, and a version that
+grows with every write and is never used again, even by a row deleted and written anew. A plugin
+reads, writes, deletes and lists its rows by key prefix, and may write a row only while it is at
+a given version, so two servers counting at once never lose a count. Each answer arrives later,
+like a request's, and only service and world instances use the table. A list answers at most
+4 MiB of keys and values. The server names the plugin on
+every row, so a plugin never sees another plugin's rows. A plugin keeps at most 10,000 rows in
+each table.
+
+Checks must answer at once, so they cannot wait for the table. A plugin that also holds
+`storage.local` watches a key prefix from its service instance; the server copies the plugin's
+rows under that prefix into its in-memory rows, keeps them current as any server writes them, and
+the checks read them there. A plugin watches at most 16 prefixes. When the first copy fails, the
+server logs a warning, and watching the prefix again copies it again.
 
 ## Example: the greeter
 
@@ -281,6 +322,57 @@ config = "203.0.113.7"
 
 Its `plugin.toml` is written as for the greeter, with `id = "address_guard"`,
 `services = ["gate"]` and the capability in `requires`.
+
+## Example: the pinger and the ponger
+
+The pinger asks the ponger on any game server for an answer, and the ponger answers each request
+with "pong" and the request's bytes. Their sources are
+`src/open-shen-plugin-sdk/examples/pinger/` and `src/open-shen-plugin-sdk/examples/ponger/`, and
+built copies are in `src/open-shen-plugin-sdk/fixtures/`.
+
+```toml
+[plugins.pinger]
+grants = "message.send.ponger,command.register,storage.local"
+
+[plugins.ponger]
+grants = "message.receive,storage.local"
+```
+
+Each `plugin.toml` is written as for the greeter, with the plugin's id and its capabilities in
+`requires`. Grant `plugin.pinger.ping` to the accounts that may run the command, then send `ping`
+to the server contact; the reply reads "pong". A `config` text on the pinger names another plugin
+to ask in place of the ponger.
+
+## Example: the login relay
+
+The login relay runs on the gate and on the game. On each login, the gate's copy tells every game
+server, and the game holding the player's world greets the player with the gate's server id. Its
+source is `src/open-shen-plugin-sdk/examples/login_relay/`, and a built copy is
+`src/open-shen-plugin-sdk/fixtures/login_relay.wasm`.
+
+```toml
+[plugins.login_relay]
+grants = "event.gate.session.logged_in,event.game.world.started,event.game.world.stopped,message.send.login_relay,message.receive,game.write.system_message"
+```
+
+Its `plugin.toml` is written as for the greeter, with `id = "login_relay"`,
+`services = ["gate", "game"]` and the six capabilities in `requires`. Log in; "Logged in through
+gate 1." arrives in chat from the server contact, naming the gate the client connected through.
+
+## Example: the login counter
+
+The login counter counts each player's logins in the region's key-value table and tells the
+player the count on each login. Its source is `src/open-shen-plugin-sdk/examples/kv_counter/`, and
+a built copy is `src/open-shen-plugin-sdk/fixtures/kv_counter.wasm`.
+
+```toml
+[plugins.kv_counter]
+grants = "event.game.player.logged_in,storage.kv,storage.local,game.write.system_message"
+```
+
+Its `plugin.toml` is written as for the greeter, with `id = "kv_counter"` and the four
+capabilities in `requires`. Log in; "Login number 1." arrives in chat from the server contact, and
+each later login counts on, across server restarts.
 
 ## Example: the group variable reader
 

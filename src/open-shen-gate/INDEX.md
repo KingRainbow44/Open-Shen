@@ -30,7 +30,8 @@ detection, the per-version decode and encode, limits and the operator protocol c
 - `src/plugin.rs`: `GatePlugins` behind the `plugins` feature: the gate's `PluginHost`, `workers`
   instances per plugin, started at load, with a session pinned to `session % workers`, the session
   events queued for the service instances, the `session.token` check and the packet hook chain
-  (`Kept`); a test-only `Fixtures` writing `services = ["gate"]` manifests.
+  (`Kept`), and `connect`, its broker link for plugin messages; a test-only `Fixtures` writing
+  `services = ["gate"]` manifests.
 - `src/proto_ops.rs`: `ProtoCommand`, `run_proto_command` (live remap and clear; runtime schema
   loading behind the off-by-default `runtime-schema` feature, else refused as `NotBuilt`),
   `ProtoService` answering `R.gate.{id}.proto.remap`, `.clear_remaps` and `.load_schema`, the

@@ -1190,12 +1190,12 @@ Effort is in agent-days for one agent, rough, and includes the tests of that pha
 
 ### Phase 4: plugin messages and shared storage (5 days)
 
-- [ ] `PluginMessage`, the three subjects (also under `global` for sdk and dispatch), host send,
+- [x] `PluginMessage`, the three subjects (also under `global` for sdk and dispatch), host send,
   request and reply, rate limit.
-- [ ] `peers` and `node.server_changed`.
-- [ ] `plugin_kv` table and migrations; dbgate and sdk operations; `kv-*` host functions;
+- [x] `peers` and `node.server_changed`.
+- [x] `plugin_kv` table and migrations; dbgate and sdk operations; `kv-*` host functions;
   `kv-watch` and its fan-out subject.
-- [ ] `plugin_messages` bench; tests and in-game checks.
+- [x] `plugin_messages` bench; tests and in-game checks.
 
 ### Phase 5: the other services and operations (8 to 10 days)
 
@@ -1428,3 +1428,74 @@ are marked **(human)** in the sections they affect. The **(agent)** decisions ca
   resident per world (1,000 worlds, 3 Rust plugins); `plugin_cost` per login 5.9 us with no
   plugins, 5.7 us unlistened, 7.1 us with the greeter listening, and per packet (to server, to
   client) 2 ns and 13 ns unhooked, 797 ns and 853 ns hooked both ways.
+- [12-12-2026] (01:34:00) Phase 4 tasks 1 and 2 built on `feat/plugin-host`: `PluginMessage`
+  and `PluginReply` in the transport schema, `PluginTarget` and its three subjects,
+  `PluginHost::connect` (the game's with its world directory, the gate's without), `messages.send`
+  and `request`, the per-plugin token bucket, `post-local` both ways, `peers` and
+  `node.server_changed`, `later::request` in the SDK, and the `pinger`, `ponger` and
+  `login_relay` examples (PLT-340). Calls the plan left open: a request's answer travels as a
+  `PluginReply` (status ok, failed, not loaded or unavailable, payload, error) rather than a bare
+  payload; the instance and any subjects are served once each and carry both one-way messages and
+  requests, told apart by the reply inbox (`Responder::wants_reply`), while every is a fanout
+  subscription; a global kind's instance subject is allowed for `plugin.msg` only, and a sender
+  under `global` naming a regional kind is refused as invalid-argument; a request needs a service
+  or world instance (wrong-instance from a thread or worker); sends are refused unavailable until
+  the role connects, which the game does once its world directory exists and the gate after its
+  routing deps; the outbox is one queue of 4096 per process, a full one refused as
+  limit-reached and counted as a drop; a request is served on the target's service instance as a
+  `Run` job, a fault answering unavailable and an answer past 64 KiB failed; replies go back to
+  the asking instance (service job, or the world by task id through a `try_run` that never
+  awaits); `post-local` is not rate limited; `peers` covers regional roles from node's list with
+  kind 0, taken after subscribing to `SERVER_CHANGED`, and sdk and dispatch see none; every
+  regional role raises `node.server_changed` to the service instances that listen. Not yet: the
+  `plugin_messages` bench; PLT-340's two in-game checks are recorded, not run.
+- [12-12-2026] (02:12:13) Phase 4 tasks 3 and 4 built on `feat/plugin-host`: the `plugin_kv` table
+  (migration 0016, MongoDB schema 16 with a unique `(plugin, key)` index) and `Store`'s
+  `plugin_kv_get`, `plugin_kv_list` and `plugin_kv_write`; dbgate's `plugin.kv.call` and sdk's
+  `G.sdk.plugin.kv.call` with their `plugin.kv` fan-out; the `kv-*` host functions, `kv-watch`
+  and the `later::kv_*` futures; the `kv_counter` example (PLT-341); the `plugin_messages` bench.
+  Calls the plan left open: one rpc per home carries all five calls (`PluginKvReq` with an op),
+  answering ok, lost, full or too large; a delete always answers written true, and a cas with no
+  value deletes; dbgate serves gate, game, node and multi, sdk serves sdk and dispatch, and
+  every other kind is refused; a write is built from one-statement steps (update at a version,
+  insert if absent, delete at a version), so racing dbgates stay correct, but the 10,000-row
+  count is taken before an insert and two racing inserts may pass it by one; a list answers at
+  most 4 MiB, past which it is limit-reached; dbgate runs reads and writes of one row on that
+  row's lane and lists unkeyed, while sdk holds one lock from each write to its publish, the way
+  it keeps setting publishes in order; the plugin id is stamped by the host, and an empty one is
+  refused; calls go through the plugin's message bucket and outbox, writes count as mutations,
+  and threads and workers get wrong-instance; `kv-watch` needs `storage.local` too, takes at
+  most 16 prefixes, may be called in `init` (copied once the role connects), copies with one
+  list and skips keys a change already set while it loaded, and a copy that fails is logged
+  and not retried; the fan-out is subscribed only when some plugin holds `storage.kv`. The
+  dbgate and sdk request checks are written twice, since no crate both depend on owns data and
+  transport. Release numbers on the development machine: `plugin_messages` 171,307 requests a
+  second between two hosts on the in-process bus and 128,225 over the socket hub in one process
+  (256 in flight, the rate bucket bypassed). PLT-341's in-game check is recorded, not run.
+- [12-12-2026] (02:40:35) Phase 4 review fixes on `feat/plugin-host`; this replaces some calls of
+  the two entries above. A `plugin_kv` row's first version is seeded from dbgate's clock (unix
+  milliseconds shifted 16 bits up, at least 1) and each write adds one, so a key deleted and
+  written again never repeats a version a stale cas or change holds; a removal answers and fans
+  out one past the removed version, 0 when there was no row. The ceiling: dbgate clocks more
+  apart than a delete and rewrite, or 65,536 writes to one row per elapsed millisecond. A list
+  reads its rows under the 4 MiB budget and stops past it (MongoDB reads from the prefix
+  onward), and runs on the plugin lanes. dbgate serves plugin key-value calls on lanes of their
+  own, as many as the player lanes, so no plugin holds up a save. MySQL stores the key as
+  `VARBINARY(128)`, since `utf8mb4_bin` pads. The field checks live in
+  `open_shen_data::check_plugin_kv`, shared by dbgate, sdk and the host. `kv-watch` keeps each
+  key's newest version, deleted keys included and unbounded, and applies a copy or change only
+  when newer; a failed first copy warns and copies again when the watch is called again.
+  `post-local` counts toward the call's 64 mutations, and plugin runs take at most half of a
+  world's inbox, since a full one kicks players. A reply its instance cannot take is counted
+  (`open_shen_plugin_replies_dropped_total`) and warned on the first and each power of two, not
+  for a world that stopped; its future still never resolves. `open_shen_plugin_messages_sent_total`
+  counts every send, request and key-value call queued. An `on-request` error is cut to 1,000
+  characters. The host asks node for the server list from 1 s, doubling to 30 s, until it
+  answers. `later::kv_put` fails when racing writers keep winning. `login_relay` greets in each
+  world the player owns. The WIT is unchanged; which instances may call and the request timeout
+  are in the SDK's `later` docs and the wiki. The `plugin_messages` bench now runs each case on
+  fresh brokers and adds one-at-a-time round trips; its hub case runs in one process, not across
+  processes as 3.13 asks. Release numbers on the loaded development machine: 106,789 requests a
+  second in process (256 in flight), one at a time a median of 16.9 us and p99 65.2 us, inside
+  the 100 us budget; over the socket hub 105,685 a second with 29 of 20,000 failed, one at a
+  time a median of 52.2 us and p99 426.2 us. Only SQLite ran the store tests here.

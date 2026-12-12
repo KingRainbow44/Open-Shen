@@ -1,0 +1,66 @@
+syntax = "proto3";
+package open_shen.transport;
+
+// One server plugin's message to another, on a `plugin.msg` or `plugin.cast` subject.
+message PluginMessage {
+  string to_plugin = 1;
+  string from_plugin = 2; // stamped by the sending host, never by the plugin
+  string channel = 3;     // the plugin's own label, at most 64 bytes
+  bytes payload = 4;      // at most 64 KiB
+}
+
+enum PluginReplyStatus {
+  PLUGIN_REPLY_STATUS_OK = 0;
+  PLUGIN_REPLY_STATUS_FAILED = 1;      // the plugin's `on-request` answered an error
+  PLUGIN_REPLY_STATUS_NOT_LOADED = 2;  // no plugin of that id takes messages there
+  PLUGIN_REPLY_STATUS_UNAVAILABLE = 3; // its service instance faulted or is full
+}
+
+message PluginReply {
+  PluginReplyStatus status = 1;
+  bytes payload = 2;
+  string error = 3;
+}
+
+enum PluginKvOp {
+  PLUGIN_KV_OP_GET = 0;
+  PLUGIN_KV_OP_PUT = 1;
+  PLUGIN_KV_OP_DELETE = 2;
+  PLUGIN_KV_OP_LIST = 3;
+  PLUGIN_KV_OP_CAS = 4;
+}
+
+// One plugin's key-value call: dbgate serves the region's table, sdk the global one.
+message PluginKvReq {
+  string plugin = 1;            // stamped by the calling host, never by the plugin
+  PluginKvOp op = 2;
+  string key = 3;               // the prefix for LIST
+  optional bytes value = 4;     // PUT's value; CAS deletes without one
+  optional uint64 expected = 5; // CAS: the row's version, unset while it is absent
+}
+
+enum PluginKvResult {
+  PLUGIN_KV_RESULT_OK = 0;
+  PLUGIN_KV_RESULT_LOST = 1;      // CAS: the row wasn't as expected
+  PLUGIN_KV_RESULT_FULL = 2;      // the plugin holds all the rows it may
+  PLUGIN_KV_RESULT_TOO_LARGE = 3; // LIST: the rows pass the reply's byte cap
+}
+
+message PluginKvEntry {
+  string key = 1;
+  bytes value = 2;
+  uint64 version = 3;
+}
+
+message PluginKvRsp {
+  PluginKvResult result = 1;
+  repeated PluginKvEntry entries = 2; // GET: none or one; LIST: in key order
+}
+
+// Fanned out by dbgate or sdk after each write, for the hosts' `kv-watch` copies.
+message PluginKvChanged {
+  string plugin = 1;
+  string key = 2;
+  optional bytes value = 3; // unset once the row is removed
+  uint64 version = 4;       // a removal's is one past the row's last, 0 when there was none
+}

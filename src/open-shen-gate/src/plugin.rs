@@ -16,7 +16,7 @@ use open_shen_plugin_host::{
     SessionRef,
 };
 use open_shen_proto::MessageKind;
-use open_shen_transport::Identity;
+use open_shen_transport::{Broker, BrokerError, Identity};
 use open_shen_types::UnixMillis;
 use tracing::{info, warn};
 
@@ -56,6 +56,11 @@ impl GatePlugins {
         info!(count = plugins.host.plugins().len(), "plugins loaded");
 
         Some(Arc::new(plugins))
+    }
+
+    /// Links the plugins to the broker; the gate runs no worlds to post to.
+    pub(crate) async fn connect(&self, broker: &Broker) -> Result<(), BrokerError> {
+        self.host.connect(broker, None).await
     }
 
     fn new(host: PluginHost, clock: &Clock) -> Self {

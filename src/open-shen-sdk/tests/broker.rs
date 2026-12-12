@@ -17,8 +17,8 @@ use open_shen_transport::proto::get_account_req::Key;
 use open_shen_transport::proto::{
     AccountChange, AccountIdReq, ApiKeyInfo, AppendAuditReq, AuditEntry, BanAccountReq,
     CreateAccountReq, CreateApiKeyReq, GetAccountReq, IssueAuthkeyReq, ListApiKeysReq,
-    ListAuditReq, ListSettingsReq, PutSettingReq, ReplacePermissionsReq, RevokeApiKeyReq,
-    SetPermissionsReq, VerifyAuthkeyReq, VerifyTokenReq,
+    ListAuditReq, ListSettingsReq, PluginKvOp, PluginKvReq, PluginKvResult, PutSettingReq,
+    ReplacePermissionsReq, RevokeApiKeyReq, SetPermissionsReq, VerifyAuthkeyReq, VerifyTokenReq,
 };
 use open_shen_transport::{
     Broker, BrokerConfig, BrokerError, Context, Delivery, FailStatus, Identity, InProcessBus,
@@ -77,6 +77,7 @@ async fn harness_with_keys(key_file: Option<&Path>) -> Harness {
         settings: Settings::new(store.clone()),
         audit: Audit::new(store.clone(), 0),
         keys: keys.clone(),
+        store: store.clone(),
     };
     let bus = InProcessBus::new();
     let server = broker(&bus, Scope::Global, ServiceKind::Sdk);
@@ -582,6 +583,54 @@ async fn a_setting_change_carries_the_row_s_stamp_past_a_later_stamped_write() {
     assert!(put_stamp > later.0);
     assert_eq!(listed.settings[0].updated_at_ms, put_stamp);
     assert!(delete_stamp > put_stamp);
+}
+
+fn plugin_kv(plugin: &str, op: PluginKvOp, key: &str, value: Option<&[u8]>) -> PluginKvReq {
+    PluginKvReq {
+        plugin: plugin.into(),
+        op,
+        key: key.into(),
+        value: value.map(<[u8]>::to_vec),
+        ..PluginKvReq::default()
+    }
+}
+
+#[tokio::test]
+async fn a_global_plugin_kv_put_is_kept_per_plugin_and_published_as_changed() {
+    let sdk = harness().await;
+    let mut changes = sdk.watch(&sdk::PLUGIN_KV_CHANGED).await;
+
+    let put = plugin_kv("region_list", PluginKvOp::PUT, "hidden/os_euro", Some(b"1"));
+    let written = sdk.ask(DISPATCH, &sdk::PLUGIN_KV, &put).await;
+    let changed = next(&mut changes).await;
+    let list = plugin_kv("region_list", PluginKvOp::LIST, "hidden/", None);
+    let listed = sdk.ask(ServiceKind::Sdk, &sdk::PLUGIN_KV, &list).await;
+    let other = plugin_kv("other", PluginKvOp::GET, "hidden/os_euro", None);
+    let unseen = sdk.ask(DISPATCH, &sdk::PLUGIN_KV, &other).await;
+
+    assert_eq!(written.result, PluginKvResult::OK);
+    assert_eq!(
+        (changed.plugin.as_str(), changed.key.as_str()),
+        ("region_list", "hidden/os_euro")
+    );
+    assert_eq!(changed.value.as_deref(), Some(&b"1"[..]));
+    assert_eq!(listed.entries.len(), 1);
+    assert_eq!(listed.entries[0].value, b"1");
+    assert_eq!(listed.entries[0].version, changed.version);
+    assert!(unseen.entries.is_empty());
+}
+
+#[tokio::test]
+async fn a_regional_role_may_not_call_the_global_plugin_kv() {
+    let sdk = harness().await;
+
+    let get = plugin_kv("region_list", PluginKvOp::GET, "k", None);
+    let refused = sdk.try_ask(GAME, &sdk::PLUGIN_KV, &get).await;
+
+    assert!(matches!(
+        refused,
+        Err(BrokerError::Remote { status: FailStatus::BadRequest, .. })
+    ));
 }
 
 #[tokio::test]

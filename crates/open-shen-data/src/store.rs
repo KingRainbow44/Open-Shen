@@ -18,8 +18,9 @@ use crate::{
     AccountRow, ApiKeyRow, AuditFilter, AuditRow, Backend, BlockRecord, BlockWrite, DataError,
     DataVersion, DatabaseConfig, DeadOfflineOpRow, GachaRecordRow, GachaRecordWrite, HomeRecord,
     HomeWrite, IdentityRow, MultiBlobKey, MultiBlobRecord, NewAccount, OfflineOpRequestId,
-    OfflineOpRow, OfflineOpSeq, PlayerRecord, PlayerSummary, PlayerWrite, SaveOutcome, SettingRow,
-    TokenKind, TokenRow, UidRow,
+    OfflineOpRow, OfflineOpSeq, PlayerRecord, PlayerSummary, PlayerWrite, PluginKvExpect,
+    PluginKvRow, PluginKvWrite, PluginKvWritten, SaveOutcome, SettingRow, TokenKind, TokenRow,
+    UidRow,
 };
 
 pub enum Store {
@@ -493,6 +494,111 @@ impl Store {
         forward!(self.delete_multi_blob(key))
     }
 
+    pub async fn plugin_kv_get(
+        &self,
+        plugin: &str,
+        key: &str,
+    ) -> Result<Option<PluginKvRow>, DataError> {
+        forward!(self.plugin_kv_get(plugin, key))
+    }
+
+    /// In key order, `None` once the keys and values read pass `max_bytes`.
+    pub async fn plugin_kv_list(
+        &self,
+        plugin: &str,
+        prefix: &str,
+        max_bytes: usize,
+    ) -> Result<Option<Vec<PluginKvRow>>, DataError> {
+        forward!(self.plugin_kv_list(plugin, prefix, max_bytes))
+    }
+
+    /// Every step is one statement, so racing writers through other dbgates stay correct.
+    pub async fn plugin_kv_write(
+        &self,
+        write: &PluginKvWrite<'_>,
+    ) -> Result<PluginKvWritten, DataError> {
+        let (plugin, key) = (write.plugin, write.key);
+        let Some(value) = write.value else {
+            return self.remove_plugin_kv(plugin, key, write.expected).await;
+        };
+
+        match write.expected {
+            PluginKvExpect::At(version) => {
+                let updated = forward!(self.plugin_kv_update(plugin, key, value, Some(version)))?;
+                Ok(updated.map_or(PluginKvWritten::Lost, PluginKvWritten::Stored))
+            }
+            PluginKvExpect::Absent => self.insert_plugin_kv(write, value).await,
+            PluginKvExpect::Any => self.put_plugin_kv(write, value).await,
+        }
+    }
+
+    /// An insert racing ours may win, so we update its row instead.
+    async fn put_plugin_kv(
+        &self,
+        write: &PluginKvWrite<'_>,
+        value: &[u8],
+    ) -> Result<PluginKvWritten, DataError> {
+        let (plugin, key) = (write.plugin, write.key);
+        for _ in 0..INSERT_ATTEMPTS {
+            if let Some(version) = forward!(self.plugin_kv_update(plugin, key, value, None))? {
+                return Ok(PluginKvWritten::Stored(version));
+            }
+            match self.insert_plugin_kv(write, value).await? {
+                PluginKvWritten::Lost => continue,
+                written => return Ok(written),
+            }
+        }
+
+        Ok(PluginKvWritten::Lost)
+    }
+
+    /// Counted before the insert, so inserts racing through several dbgates may pass the quota.
+    async fn insert_plugin_kv(
+        &self,
+        write: &PluginKvWrite<'_>,
+        value: &[u8],
+    ) -> Result<PluginKvWritten, DataError> {
+        let rows = forward!(self.plugin_kv_rows(write.plugin))?;
+        if rows >= write.max_rows {
+            return Ok(PluginKvWritten::Full);
+        }
+
+        let version = first_plugin_kv_version(write.now);
+        let inserted = forward!(self.plugin_kv_insert(write.plugin, write.key, value, version))?;
+        if inserted {
+            Ok(PluginKvWritten::Stored(version))
+        } else {
+            Ok(PluginKvWritten::Lost)
+        }
+    }
+
+    async fn remove_plugin_kv(
+        &self,
+        plugin: &str,
+        key: &str,
+        expected: PluginKvExpect,
+    ) -> Result<PluginKvWritten, DataError> {
+        let at = match expected {
+            PluginKvExpect::Absent => {
+                let absent = forward!(self.plugin_kv_get(plugin, key))?.is_none();
+                return Ok(if absent {
+                    PluginKvWritten::Removed(0)
+                } else {
+                    PluginKvWritten::Lost
+                });
+            }
+            PluginKvExpect::Any => None,
+            PluginKvExpect::At(version) => Some(version),
+        };
+
+        let removed = forward!(self.plugin_kv_remove(plugin, key, at))?;
+        Ok(match (removed, at) {
+            (Some(version), _) => PluginKvWritten::Removed(version + 1),
+            (None, None) => PluginKvWritten::Removed(0),
+            (None, Some(_)) => PluginKvWritten::Lost,
+        })
+    }
+
     pub async fn find_players_by_nickname(
         &self,
         nickname: &str,
@@ -647,9 +753,44 @@ fn count_save(table: &'static str, uid: Uid, attempted: DataVersion, outcome: Sa
 }
 
 pub(crate) const INSERT_ATTEMPTS: u32 = 8;
+/// A row's own writes count in these low bits of its version, under the clock that seeded it.
+const PLUGIN_KV_WRITE_BITS: u32 = 16;
 pub(crate) const MAX_PENDING_OFFLINE_OPS: i64 = 1000;
 /// Migration 0012's `pending_data_migration` row.
 pub(crate) const COMMAND_GRANTS_STEP: &str = "command_grants";
+
+/// A list's rows, held to a byte budget while they are read.
+pub(crate) struct ListBudget {
+    rows: Vec<PluginKvRow>,
+    left: usize,
+}
+
+impl ListBudget {
+    pub(crate) fn new(max_bytes: usize) -> Self {
+        Self { rows: Vec::new(), left: max_bytes }
+    }
+
+    /// False once the keys and values pass the budget.
+    pub(crate) fn push(&mut self, row: PluginKvRow) -> bool {
+        let Some(left) = self.left.checked_sub(row.key.len() + row.value.len()) else {
+            return false;
+        };
+
+        self.left = left;
+        self.rows.push(row);
+
+        true
+    }
+
+    pub(crate) fn into_rows(self) -> Vec<PluginKvRow> {
+        self.rows
+    }
+}
+
+/// Clock-seeded, so a key deleted and written again never repeats a version a stale cas holds.
+fn first_plugin_kv_version(now: UnixMillis) -> u64 {
+    (now.0 << PLUGIN_KV_WRITE_BITS).max(1)
+}
 
 /// The permissions the command grant rewrite stores for an account, `None` to leave the row.
 pub(crate) fn migrated_grants(account: i64, stored: &str) -> Option<String> {

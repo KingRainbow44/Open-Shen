@@ -22,6 +22,8 @@ imports, world timers, plugin GM commands and packet hooks.
   left out), `run_world_command` on the target's world instance (a `pending` answer left as a
   `LaterReply` the admin op awaits), `run_service_command` on the service instance, both failing
   after 30 s without an answer, the styled reply in the caller's locale.
+- `message.rs`: `GamePlugins::connect`, the plugins' broker link, with plugin messages and
+  request replies posted to a world instance by task id (`try_run`, never awaiting).
 - `mod.rs`: `GamePlugins` (the process's `PluginHost`, its subscribers per kind highest priority
   first, `entity.damaged` and the kinds no world raises always deferred, `PluginListeners`),
   `attach`, `raise` and its world, save and shutdown events for the service instances, the
