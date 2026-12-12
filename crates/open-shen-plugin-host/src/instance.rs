@@ -124,7 +124,7 @@ impl PluginInstance {
     pub fn is_stale(&self) -> bool {
         self.live
             .as_ref()
-            .is_some_and(|live| !Arc::ptr_eq(&live.code, &self.plugin.code()))
+            .is_some_and(|live| !self.plugin.runs(&live.code))
     }
 
     /// Runs one export under the call deadline, moving a stale instance to the current build first.

@@ -1,9 +1,10 @@
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::mpsc::SyncSender;
-use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError, RwLock};
+use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
 use std::time::Instant;
 
+use arc_swap::ArcSwap;
 use open_shen_bootstrap::PluginConfig;
 use open_shen_transport::{Identity, Scope};
 use open_shen_types::PermissionNode;
@@ -36,7 +37,7 @@ const MESSAGE_RECEIVE: &str = "message.receive";
 pub struct LoadedPlugin {
     id: PluginId,
     /// Swapped whole by a reload; an instance keeps the build it started from.
-    code: RwLock<Arc<Code>>,
+    code: ArcSwap<Code>,
     config: PluginConfig,
     identity: Identity,
     raised: &'static [EventKind],
@@ -165,7 +166,7 @@ impl LoadedPlugin {
             log: Arc::new(PluginLog::new(&id)),
             series: PluginSeries::new(&id),
             id,
-            code: RwLock::new(Arc::new(parts.code)),
+            code: ArcSwap::from_pointee(parts.code),
             config: parts.config,
             identity: parts.identity,
             raised: parts.raised,
@@ -193,12 +194,17 @@ impl LoadedPlugin {
 
     /// The build new instances start from.
     pub fn code(&self) -> Arc<Code> {
-        Arc::clone(&self.code.read().unwrap_or_else(PoisonError::into_inner))
+        self.code.load_full()
+    }
+
+    /// Is `code` the build new instances start from?
+    pub(crate) fn runs(&self, code: &Arc<Code>) -> bool {
+        Arc::ptr_eq(&self.code.load(), code)
     }
 
     /// Later instances start from `code`; live ones move over at their next call.
     pub(crate) fn set_code(&self, code: Arc<Code>) {
-        *self.code.write().unwrap_or_else(PoisonError::into_inner) = code;
+        self.code.store(code);
     }
 
     pub fn config(&self) -> &PluginConfig {
@@ -224,7 +230,7 @@ impl LoadedPlugin {
 
     /// Reads the current build's registrations without copying them.
     pub fn with_registrations<R>(&self, read: impl FnOnce(&Registrations) -> R) -> R {
-        read(&self.code().registrations_mut())
+        read(&self.code.load().registrations_mut())
     }
 
     /// A world or thread instance for the game's glue.

@@ -9,6 +9,7 @@ license = "AGPL-3.0-only"
 publish = false
 
 [workspace.dependencies]
+arc-swap = "1.9.5"
 argon2 = "0.6.0"
 async-nats = { version = "0.52.0", default-features = false, features = ["ring", "nuid", "nkeys"] }
 axum = "0.8.9"

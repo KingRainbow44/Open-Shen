@@ -10,6 +10,7 @@ publish.workspace = true
 fixtures = []
 
 [dependencies]
+arc-swap = { workspace = true }
 bytes = { workspace = true }
 hmac = { workspace = true }
 http = { workspace = true }
