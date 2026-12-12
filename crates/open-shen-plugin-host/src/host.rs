@@ -274,20 +274,9 @@ impl<'a> LoadEnv<'a> {
         if !manifest.runs_in(self.identity.kind) {
             return Ok(None);
         }
-        if !manifest.api.runs_on(ApiVersion::HOST) {
-            return Err(LoadError::Api { plugin: manifest.api, host: ApiVersion::HOST });
-        }
 
-        let path = folder.join(COMPONENT_FILE);
-        let wasm = fs::read(&path).map_err(|source| LoadError::Io { path, source })?;
-        let sha256: [u8; 32] = Sha256::digest(&wasm).into();
+        let (wasm, sha256) = checked_wasm(&folder, &manifest, operator)?;
         let actual = hex(&sha256);
-        if let Some(pinned) = &operator.sha256
-            && !pinned.eq_ignore_ascii_case(&actual)
-        {
-            return Err(LoadError::Sha256 { pinned: pinned.clone(), actual });
-        }
-
         let capabilities = Capabilities::resolve(&manifest, &operator.grants)?;
         let pre = self.prepare(&wasm, &sha256)?;
 
@@ -332,6 +321,28 @@ impl<'a> LoadEnv<'a> {
             .map_err(|error| LoadError::Link(format!("{error:#}")))?;
         PluginPre::new(pre).map_err(|error| LoadError::Link(format!("{error:#}")))
     }
+}
+
+/// The folder's `plugin.wasm` and its digest, once the `api` and the operator's pin allow it.
+pub(crate) fn checked_wasm(
+    folder: &Path,
+    manifest: &Manifest,
+    operator: &PluginConfig,
+) -> Result<(Vec<u8>, [u8; 32]), LoadError> {
+    if !manifest.api.runs_on(ApiVersion::HOST) {
+        return Err(LoadError::Api { plugin: manifest.api, host: ApiVersion::HOST });
+    }
+
+    let path = folder.join(COMPONENT_FILE);
+    let wasm = fs::read(&path).map_err(|source| LoadError::Io { path, source })?;
+    let sha256: [u8; 32] = Sha256::digest(&wasm).into();
+    if let Some(pinned) = &operator.sha256
+        && !pinned.eq_ignore_ascii_case(&hex(&sha256))
+    {
+        return Err(LoadError::Sha256 { pinned: pinned.clone(), actual: hex(&sha256) });
+    }
+
+    Ok((wasm, sha256))
 }
 
 /// Every folder of `dir` holding a manifest that parses.

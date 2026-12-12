@@ -8,13 +8,15 @@ use open_shen_types::PermissionNode;
 use tracing::warn;
 
 use crate::capability::Capabilities;
-use crate::host::discover;
+use crate::host::{checked_wasm, discover};
 
 /// Beside `plugin.wasm`, laid out like the pack's `Server/` folder.
 pub const OVERLAY_DIR: &str = "overlay";
 const DATA_OVERLAY: &str = "data.overlay";
 
-/// Enabled plugins' overlay folders, highest priority first; one its grants refuse ships none.
+/// Enabled plugins' overlay folders, highest priority first.
+///
+/// A plugin its grants, `api` or `sha256` pin refuses ships none.
 pub fn overlays(config: &PluginsConfig) -> Vec<PathBuf> {
     if config.enabled.is_empty() {
         return Vec::new();
@@ -35,10 +37,17 @@ pub fn overlays(config: &PluginsConfig) -> Vec<PathBuf> {
         let granted = Capabilities::resolve(manifest, &operator.grants)
             .is_ok_and(|capabilities| capabilities.allows(&node));
         let dir = folder.join(OVERLAY_DIR);
-        if granted && dir.is_dir() {
-            warn!("plugin {id} adds resource rows under the pack's own");
-            layers.push((operator.priority, manifest.id.clone(), dir));
+        if !granted || !dir.is_dir() {
+            continue;
         }
+
+        if let Err(error) = checked_wasm(folder, manifest, &operator) {
+            warn!("plugin {id} adds no resource rows, since it refuses to load: {error}");
+            continue;
+        }
+
+        warn!("plugin {id} adds resource rows under the pack's own");
+        layers.push((operator.priority, manifest.id.clone(), dir));
     }
 
     layers.sort_by_key(|(priority, id, _)| (Reverse(*priority), id.clone()));
@@ -91,5 +100,19 @@ mod tests {
         plugins.config.enabled.retain(|id| id != "disabled");
 
         assert_eq!(named(&overlays(&plugins.config)), ["granted"]);
+    }
+
+    #[test]
+    fn a_plugin_its_pin_or_api_refuses_ships_no_overlay() {
+        let mut plugins = TestPlugins::new("overlay-refused");
+        shipping(&mut plugins, "kept", DATA_OVERLAY, 0);
+        shipping(&mut plugins, "pinned", DATA_OVERLAY, 0);
+        plugins.operator("pinned").sha256 = Some("00".repeat(32));
+        shipping(&mut plugins, "newer", DATA_OVERLAY, 0);
+        let manifest = plugins.config.dir.join("newer").join("plugin.toml");
+        let text = fs::read_to_string(&manifest).unwrap();
+        fs::write(&manifest, text.replace("api = \"0.1\"", "api = \"0.99\"")).unwrap();
+
+        assert_eq!(named(&overlays(&plugins.config)), ["kept"]);
     }
 }
