@@ -297,6 +297,36 @@ mod tests {
     }
 
     #[test]
+    fn each_hook_sees_the_rewrite_before_it_and_the_last_rewrite_wins() {
+        let ping = |seq| encoded(PingReq { seq, ..PingReq::default() });
+        let (first, second) = (hex(&ping(1)), hex(&ping(2)));
+        let chain = |test: &str, second_rule: String| {
+            Fixtures::new(test)
+                .add("first", "packet_rules", &[WRITE_PING], 10)
+                .configured("first", &format!("replace ping_req {first}"))
+                .add("second", "packet_rules", &[WRITE_PING], 0)
+                .configured("second", &second_rule)
+        };
+        let rewrites = chain(
+            "packet-chain-rewrites",
+            format!("replace ping_req {second}"),
+        );
+        let drops = chain("packet-chain-drops", format!("drop ping_req {first}"));
+        let (rewrites, mut rewritten_world, _) = plugins(&rewrites);
+        let (drops, mut dropped_world, _) = plugins(&drops);
+        let kind = MessageKind::PingReq;
+
+        let rewritten = inbound(&mut rewritten_world, &rewrites, UID, kind, &ping(0), None);
+        let dropped = inbound(&mut dropped_world, &drops, UID, kind, &ping(0), None);
+
+        let Kept::Replaced(Packet::PingReq(rewritten)) = rewritten else {
+            panic!("{rewritten:?}");
+        };
+        assert_eq!(rewritten.seq, 2);
+        assert!(matches!(dropped, Kept::Dropped));
+    }
+
+    #[test]
     fn an_injection_skips_its_injectors_hooks_and_meets_the_others() {
         let injected = encoded(PingReq { seq: 7, ..PingReq::default() });
         let fixtures = Fixtures::new("packet-inject-hooks")
