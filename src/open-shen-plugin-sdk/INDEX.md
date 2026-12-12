@@ -14,8 +14,13 @@ The `open-shen:plugin` WIT package and the Rust guest SDK server plugins are wri
   game checks by config rules), `do_not_disturb` (excludes its config's uids from
   `private_chat_notify`), `greeter` (welcome line, `motd`), `group_vars` (the `groupvar` command
   over `script.call`), `item_gift` (Mora on login through `run-op`, the async `gift` command),
-  `kill_counter` (monster kills, `kills`, snapshot), `noop`, `packet_rules` (passes, drops,
-  replaces, sends or injects by its config's rules, both ways), `printer` (stdout, stderr and a
+  `kill_counter` (monster kills, `kills`, snapshot), `login_relay` (the gate tells every game of
+  a login, and the game greets the player from its world instance with the gate's server id),
+  `noop`, `packet_rules` (passes, drops,
+  replaces, sends or injects by its config's rules, both ways), `pinger` (asks the plugin its
+  config names, `ponger` by default, on any game for a pong, on `ping` or a posted message),
+  `ponger` (answers requests with `pong` and their payload, keeps who sent the last message),
+  `printer` (stdout, stderr and a
   chat line on login), `session_log` (logs the gate's session events, lists them with
   `sessions`), and the fault fixtures `spin`, `memory_hog`, `panicker`, `sleeper`.
 - `fixtures/`: The examples built as components by `tools/plugin-fixtures.sh`, committed for
@@ -23,7 +28,7 @@ The `open-shen:plugin` WIT package and the Rust guest SDK server plugins are wri
 - `src/builders.rs`: Helpers on generated types: `CommandSpec` builder, `CommandReply::line`,
   `CommandReply::later` (an async answer through `commands.reply`), `Verdict::deny`,
   `AdminOp::grant_item`, `teleport_to`, `announce`.
-- `src/later.rs`: Ticket-answering host calls as futures: `run_op`.
+- `src/later.rs`: Ticket-answering host calls as futures: `run_op`, `request`.
 - `src/lib.rs`: The `wit_bindgen::generate!` bindings, interface re-exports, `export_plugin!`.
 - `src/plugin.rs`: The `Plugin` trait with default answers, `Init` (`listen`, `check`,
   `command`, `packet`), the blanket `Guest` impl.
