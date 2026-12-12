@@ -62,6 +62,7 @@ pub const SPLIT_COMMANDS: &[SplitCommand] = &[
     split("command.home", &["level", "unlock_module"]),
     split("command.irodori", &["flowerfinish"]),
     split("command.mpplay", &["clear", "close", "match", "open"]),
+    server_wide("command.plugin", &["disable", "enable", "list", "reload"]),
     SplitCommand {
         node: "command.quest",
         subcommands: &[

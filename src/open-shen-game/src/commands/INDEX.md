@@ -105,6 +105,9 @@ lookup their arguments resolve through, the dispatcher every frontend awaits (`C
   born point), `prop <player> <prop> <value>`,
   `unlockmap <player> [waypoints|statues|regions|domains|world]`, `godmode <player> on|off`,
   `heal <player>`, `kick <player>`.
+- `plugin.rs`: With feature `plugins`, `plugin list | enable|disable|reload <id>` (node
+  `command.plugin`), local commands running the plugin host's `run_console` on the plugins of this
+  process, every role's.
 - `proto.rs`: `proto remap <version> <Message>.<field>=<number>... | clear <version> | load
   <version> <dir>`, gate changes through the router's `proto_op`, each subcommand needing only
   the admin API's node of its request.
