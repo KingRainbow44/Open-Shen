@@ -563,8 +563,10 @@ mod tests {
     use open_shen_world_scene::kind::SceneKind;
     use open_shen_world_scene::scene::SceneRoot;
 
+    use open_shen_bootstrap::PluginsConfig;
+
     use super::*;
-    use crate::plugin::testing::{COMMANDS, Fixtures, LOGIN, SYSTEM_MESSAGE, world};
+    use crate::plugin::testing::{COMMANDS, Fixtures, LOGIN, SYSTEM_MESSAGE, identity, world};
 
     const UID: Uid = Uid(10_001);
     const GREETER: &[&str] = &[LOGIN, COMMANDS, SYSTEM_MESSAGE];
@@ -648,10 +650,18 @@ mod tests {
         let fixtures = Fixtures::new("unlistened").add("greeter", "greeter", GREETER, 0);
         let plugins = fixtures.load();
         let (mut world, registry) = world(&plugins, NOTHING);
-        let player = spawn_player(&mut world, UID).unwrap();
+        spawn_player(&mut world, UID).unwrap();
 
-        let level_up = PlayerEventKind::LevelUp { old: 1, new: 2 };
-        emit(&mut world, PlayerEvent { uid: UID, player, kind: level_up });
+        let mut converted = false;
+        deliver(&mut world, EventKind::PlayerLevelUp, |_| {
+            converted = true;
+            None
+        });
+        let mut heard = false;
+        deliver(&mut world, EventKind::PlayerLoggedIn, |_| {
+            heard = true;
+            None
+        });
         let mut built = false;
         emit_listened(&mut world, || {
             built = true;
@@ -663,6 +673,8 @@ mod tests {
         });
         settled(&mut world, &registry);
 
+        assert!(!converted);
+        assert!(heard);
         assert!(!built);
         assert!(
             !world
@@ -689,17 +701,31 @@ mod tests {
     #[test]
     fn listeners_are_called_highest_priority_first() {
         let fixtures = Fixtures::new("priority")
-            .add("greeter_low", "greeter", GREETER, 1)
-            .add("greeter_high", "greeter", GREETER, 5);
+            .add("greeter", "greeter", GREETER, 1)
+            .add("printer", "printer", &[LOGIN, SYSTEM_MESSAGE], 5);
         let plugins = fixtures.load();
+        let (mut world, registry) = world(&plugins, NOTHING);
+        let player = spawn_player(&mut world, UID).unwrap();
 
-        let order: Vec<String> = plugins
-            .subscribers(EventKind::PlayerLoggedIn)
-            .iter()
-            .map(|&(plugin, _)| plugins.host.plugins()[plugin].id().to_string())
-            .collect();
+        emit(&mut world, login(player));
+        settled(&mut world, &registry);
 
-        assert_eq!(order, ["greeter_high", "greeter_low"]);
+        assert_eq!(chat_lines(&mut world), ["Printed.", "Welcome back."]);
+    }
+
+    #[test]
+    fn the_builder_adds_the_bridge_after_game_seam_once_a_plugin_loaded() {
+        let fixtures = Fixtures::new("builder-order").add("greeter", "greeter", GREETER, 0);
+        let plugins = |config| {
+            let builder = crate::GameBuilder::stock().plugins(config, &identity());
+            builder.assemble().unwrap().registry.plugins().to_vec()
+        };
+        let loaded = plugins(fixtures.config());
+        let at = |name| loaded.iter().position(|plugin| *plugin == name);
+
+        assert!(at(crate::seam::PLUGIN.name) < at(PLUGIN.name));
+        assert!(at(PLUGIN.name).is_some());
+        assert!(!plugins(&PluginsConfig::default()).contains(&PLUGIN.name));
     }
 
     #[test]

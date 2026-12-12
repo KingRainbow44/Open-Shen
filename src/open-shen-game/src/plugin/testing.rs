@@ -69,6 +69,10 @@ impl Fixtures {
         self
     }
 
+    pub(super) fn config(&self) -> &PluginsConfig {
+        &self.config
+    }
+
     pub(super) fn load(&self) -> Arc<GamePlugins> {
         let clock = Arc::new(|| 1_000);
 
@@ -82,7 +86,7 @@ impl Drop for Fixtures {
     }
 }
 
-fn identity() -> Identity {
+pub(super) fn identity() -> Identity {
     let scope = Scope::Region(Region::new("dev").unwrap());
 
     Identity::new(scope, ServiceKind::Game, ServerId::new(1).unwrap()).unwrap()
