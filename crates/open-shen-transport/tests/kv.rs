@@ -127,6 +127,7 @@ suite!(
     a_stale_owners_fenced_writes_fail_after_a_takeover,
     a_fenced_update_or_delete_with_a_stale_revision_conflicts,
     a_fence_key_is_never_written_through_the_state_bucket,
+    a_takeover_by_an_owner_whose_lease_expired_is_refused,
     a_released_lease_is_acquired_again_at_once,
 );
 
@@ -268,20 +269,20 @@ async fn renewing_keeps_a_lease_past_its_ttl(Buckets { kv, rival, .. }: Buckets)
 
 async fn an_expired_lease_is_taken_over_with_a_higher_term(buckets: Buckets) {
     let Buckets { kv, rival, state } = buckets;
-    let old = kv
+    let mut old = kv
         .acquire("lease.mail.0", "multi-1")
         .await
         .unwrap()
         .unwrap();
-    let old = state.take_over(&old).await.unwrap();
+    let old = state.take_over(&kv, &mut old).await.unwrap();
 
     tokio::time::sleep(TTL + MARGIN).await;
-    let new = rival
+    let mut new = rival
         .acquire("lease.mail.0", "multi-2")
         .await
         .unwrap()
         .unwrap();
-    let new = state.take_over(&new).await.unwrap();
+    let new = state.take_over(&rival, &mut new).await.unwrap();
 
     assert!(new.term() > old.term());
 }
@@ -310,21 +311,21 @@ async fn a_stale_owner_cannot_renew_after_a_takeover(Buckets { kv, rival, .. }: 
 
 async fn a_stale_owners_fenced_writes_fail_after_a_takeover(buckets: Buckets) {
     let Buckets { kv, rival, state } = buckets;
-    let old = kv
+    let mut old = kv
         .acquire("lease.mail.0", "multi-1")
         .await
         .unwrap()
         .unwrap();
-    let old = state.take_over(&old).await.unwrap();
+    let old = state.take_over(&kv, &mut old).await.unwrap();
     let first = state.put("online.0.1", value("old"), &old).await.unwrap();
 
     tokio::time::sleep(TTL + MARGIN).await;
-    let new = rival
+    let mut new = rival
         .acquire("lease.mail.0", "multi-2")
         .await
         .unwrap()
         .unwrap();
-    let new = state.take_over(&new).await.unwrap();
+    let new = state.take_over(&rival, &mut new).await.unwrap();
     let put = state.put("online.0.1", value("stale"), &old).await;
     let updated = state
         .update("online.0.1", value("stale"), first, &old)
@@ -344,12 +345,12 @@ async fn a_stale_owners_fenced_writes_fail_after_a_takeover(buckets: Buckets) {
 
 async fn a_fenced_update_or_delete_with_a_stale_revision_conflicts(buckets: Buckets) {
     let Buckets { kv, state, .. } = buckets;
-    let lease = kv
+    let mut lease = kv
         .acquire("lease.mail.0", "multi-1")
         .await
         .unwrap()
         .unwrap();
-    let tenure = state.take_over(&lease).await.unwrap();
+    let tenure = state.take_over(&kv, &mut lease).await.unwrap();
     let first = state
         .put("online.0.1", value("one"), &tenure)
         .await
@@ -376,12 +377,12 @@ async fn a_fenced_update_or_delete_with_a_stale_revision_conflicts(buckets: Buck
 
 async fn a_fence_key_is_never_written_through_the_state_bucket(buckets: Buckets) {
     let Buckets { kv, state, .. } = buckets;
-    let lease = kv
+    let mut lease = kv
         .acquire("lease.mail.0", "multi-1")
         .await
         .unwrap()
         .unwrap();
-    let tenure = state.take_over(&lease).await.unwrap();
+    let tenure = state.take_over(&kv, &mut lease).await.unwrap();
     let fences = state.scan("fence.").await.unwrap();
     let fence = fences[0].key.clone();
 
@@ -391,6 +392,29 @@ async fn a_fence_key_is_never_written_through_the_state_bucket(buckets: Buckets)
     for refused in [put, deleted] {
         assert!(matches!(refused, Err(KvError::Reserved(_))), "{refused:?}");
     }
+    state.put("online.0.1", value("x"), &tenure).await.unwrap();
+}
+
+/// The stalled owner wakes after its lease moved and retries its takeover, as a slow claim would.
+async fn a_takeover_by_an_owner_whose_lease_expired_is_refused(buckets: Buckets) {
+    let Buckets { kv, rival, state } = buckets;
+    let mut stale = kv
+        .acquire("lease.mail.0", "multi-1")
+        .await
+        .unwrap()
+        .unwrap();
+    state.take_over(&kv, &mut stale).await.unwrap();
+    tokio::time::sleep(TTL + MARGIN).await;
+    let mut owner = rival
+        .acquire("lease.mail.0", "multi-2")
+        .await
+        .unwrap()
+        .unwrap();
+    let tenure = state.take_over(&rival, &mut owner).await.unwrap();
+
+    let refused = state.take_over(&kv, &mut stale).await;
+
+    assert!(matches!(refused, Err(KvError::Conflict)), "{refused:?}");
     state.put("online.0.1", value("x"), &tenure).await.unwrap();
 }
 
@@ -518,16 +542,16 @@ async fn a_recreated_state_bucket_fences_old_tenures_at_the_same_revision() {
     let leases = Kv::open(&broker, &bucket, Some(TTL)).await.unwrap();
     let state_bucket = format!("{bucket}_state");
     let state = StateKv::open(&broker, &state_bucket).await.unwrap();
-    let lease = leases
+    let mut lease = leases
         .acquire("lease.mail.0", "multi-1")
         .await
         .unwrap()
         .unwrap();
-    let old = state.take_over(&lease).await.unwrap();
+    let old = state.take_over(&leases, &mut lease).await.unwrap();
 
     delete_bucket(&state_bucket).await;
     let state = StateKv::open(&broker, &state_bucket).await.unwrap();
-    let new = state.take_over(&lease).await.unwrap();
+    let new = state.take_over(&leases, &mut lease).await.unwrap();
     let stale = state.put("online.0.1", value("stale"), &old).await;
 
     assert!(matches!(stale, Err(KvError::Fenced)), "{stale:?}");

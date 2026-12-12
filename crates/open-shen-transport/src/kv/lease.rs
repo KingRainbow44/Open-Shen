@@ -1,7 +1,9 @@
+use std::collections::BTreeMap;
 use std::num::NonZeroU64;
 
 use bytes::Bytes;
 use open_shen_protobuf::Message;
+use tokio::time::Instant;
 
 use crate::kv::{Kv, KvError, Revision, StateKv};
 use crate::proto::LeaseBin;
@@ -47,8 +49,13 @@ impl Tenure {
         self.term
     }
 
-    pub(crate) fn incarnation(&self) -> u64 {
-        self.term.incarnation
+    /// False once the bucket was recreated or another takeover moved our fence key.
+    pub(crate) fn is_current(&self, incarnation: u64, fences: &BTreeMap<String, Revision>) -> bool {
+        let Some((key, revision)) = self.fence() else {
+            return true;
+        };
+
+        self.term.incarnation == incarnation && fences.get(key) == Some(&revision)
     }
 
     pub(crate) fn fence(&self) -> Option<(&str, Revision)> {
@@ -110,11 +117,15 @@ impl Kv {
 }
 
 impl StateKv {
-    /// Bumps `lease`'s fence key, fencing off every earlier owner's writes.
-    pub async fn take_over(&self, lease: &Lease) -> Result<Tenure, KvError> {
+    /// Bumps `lease`'s fence key, fencing off every earlier owner's writes; `leases` holds `lease`.
+    pub async fn take_over(&self, leases: &Kv, lease: &mut Lease) -> Result<Tenure, KvError> {
         // The key names the bucket's incarnation, so a tenure never outlives a recreated bucket.
         let incarnation = self.backend.incarnation().await?;
         let fence_key = format!("fence.{incarnation}.{}", lease.key);
+        // Renewed first, so an owner whose lease expired can't fence out the one that took it.
+        let renewed = Instant::now();
+        leases.renew(lease).await?;
+
         let value = lease_value(&lease.owner);
         let revision = match self.backend.get(&fence_key).await? {
             Some(entry) => {
@@ -124,7 +135,8 @@ impl StateKv {
             }
             None => self.backend.create(&fence_key, value).await?,
         };
-        if self.backend.incarnation().await? != incarnation {
+        let late = leases.ttl().is_some_and(|ttl| renewed.elapsed() >= ttl / 2);
+        if late || self.backend.incarnation().await? != incarnation {
             return Err(KvError::Fenced);
         }
 
@@ -165,6 +177,26 @@ mod tests {
         assert!(!fence.admit(term(0, 4)));
         assert!(fence.admit(term(0, 9)));
         assert!(!fence.admit(term(0, 5)));
+    }
+
+    fn tenure(incarnation: u64, revision: u64) -> Tenure {
+        let fence_key = Some(format!("fence.{incarnation}.lease.mail.0"));
+
+        Tenure { fence_key, term: term(incarnation, revision) }
+    }
+
+    #[test]
+    fn a_tenure_is_current_only_while_its_incarnation_and_fence_revision_hold() {
+        let fences = |revision: u64| {
+            let key = "fence.2.lease.mail.0".to_owned();
+            BTreeMap::from([(key, Revision::from_sequence(revision))])
+        };
+
+        assert!(tenure(2, 5).is_current(2, &fences(5)));
+        assert!(!tenure(1, 5).is_current(2, &fences(5)));
+        assert!(!tenure(2, 5).is_current(2, &fences(7)));
+        assert!(!tenure(2, 5).is_current(2, &BTreeMap::new()));
+        assert!(Tenure::LOCAL.is_current(2, &BTreeMap::new()));
     }
 
     #[test]

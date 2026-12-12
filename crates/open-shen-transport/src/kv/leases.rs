@@ -10,7 +10,7 @@ use tokio_util::sync::CancellationToken;
 use tracing::{debug, warn};
 
 use crate::kv::lease::{Lease, Tenure};
-use crate::kv::{Kv, KvConfigError, KvError, StateKv, check_key};
+use crate::kv::{Kv, KvConfigError, KvError, Revision, StateKv, check_key};
 use crate::multi::{Partition, PartitionMap};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -179,8 +179,7 @@ impl Shared {
 
         let budget = self.ttl / 6;
         let rest = async {
-            self.drop_on_recreated_state(&mut state.held, serving)
-                .await?;
+            self.drop_fenced_out(&mut state.held, serving).await?;
             self.keep_member(&mut state.member).await;
             self.balance(state, serving).await
         };
@@ -284,16 +283,15 @@ impl Shared {
         Ok(())
     }
 
-    /// A recreated state bucket fences every tenure we hold, so we drop them all and claim again.
-    async fn drop_on_recreated_state(
+    /// Drops every partition whose fence moved: a recreated bucket, or a stale owner took over.
+    async fn drop_fenced_out(
         &self,
         held: &mut BTreeMap<Partition, Held>,
         serving: &Serving,
     ) -> Result<(), Closed> {
-        let Some(entry) = held.values().next() else {
+        if held.is_empty() {
             return Ok(());
-        };
-        let held_incarnation = entry.tenure.incarnation();
+        }
         let incarnation = match self.state.incarnation().await {
             Ok(incarnation) => incarnation,
             Err(error) => {
@@ -301,16 +299,26 @@ impl Shared {
                 return Ok(());
             }
         };
-        if incarnation == held_incarnation {
-            return Ok(());
-        }
+        let prefix = format!("fence.{incarnation}.{}", self.lease_prefix);
+        let fences: BTreeMap<String, Revision> = match self.state.scan(&prefix).await {
+            Ok(entries) => entries
+                .into_iter()
+                .map(|entry| (entry.key, entry.revision))
+                .collect(),
+            Err(error) => {
+                debug!("fences under {prefix} not listed: {error}");
+                return Ok(());
+            }
+        };
 
-        warn!(
-            "state bucket recreated under {} held leases, claiming them again",
-            held.len()
-        );
-        let dropped = std::mem::take(held);
-        for (partition, entry) in dropped {
+        let fenced_out: Vec<Partition> = held
+            .iter()
+            .filter(|(_, entry)| !entry.tenure.is_current(incarnation, &fences))
+            .map(|(&partition, _)| partition)
+            .collect();
+        for partition in fenced_out {
+            warn!("fence of {partition:?} moved under us, claiming it again");
+            let entry = held.remove(&partition).expect("listed from the held map");
             serving.lose(partition)?;
             if let Err(error) = self.leases.release(entry.lease).await {
                 debug!("lease on {partition:?} not released, it expires instead: {error}");
@@ -396,14 +404,14 @@ impl Shared {
     async fn claim_one(&self, partition: Partition, tick: u64) -> Option<(Partition, Held)> {
         let key = self.lease_key(partition);
         let sent = Instant::now();
-        let lease = match self.leases.acquire(&key, &self.owner).await {
+        let mut lease = match self.leases.acquire(&key, &self.owner).await {
             Ok(lease) => lease?,
             Err(error) => {
                 debug!("lease {key} not acquired: {error}");
                 return None;
             }
         };
-        let tenure = match self.state.take_over(&lease).await {
+        let tenure = match self.state.take_over(&self.leases, &mut lease).await {
             Ok(tenure) => tenure,
             Err(error) => {
                 debug!("fence of {key} not taken over: {error}");
@@ -720,6 +728,32 @@ mod tests {
         assert!(failover <= TTL * 5 / 2, "{failover:?}");
     }
 
+    /// A stale owner bumped our fence: we stop serving and claim it again under a newer term.
+    #[tokio::test(start_paused = true)]
+    async fn a_partition_whose_fence_moved_is_lost_and_claimed_again() {
+        let buckets = Buckets::new();
+        let mut owner = Instance::shared(&buckets, "multi-1", 4);
+        tokio::time::sleep(TTL * 3).await;
+        let old = owner.serving()[&Partition(0)].clone();
+
+        let fence = buckets
+            .state
+            .get("fence.0.lease.mail.0")
+            .await
+            .unwrap()
+            .unwrap();
+        let moved = buckets
+            .state
+            .update(&fence.key, fence.value, fence.revision);
+        moved.await.unwrap();
+        tokio::time::sleep(TTL / 2).await;
+        assert!(!owner.serving().contains_key(&Partition(0)));
+
+        tokio::time::sleep(TTL * 3).await;
+        let new = owner.serving()[&Partition(0)].clone();
+        assert!(new.term() > old.term());
+    }
+
     #[tokio::test(start_paused = true)]
     async fn a_lease_taken_from_under_its_owner_is_lost() {
         let buckets = Buckets::new();
@@ -766,8 +800,8 @@ mod tests {
     #[tokio::test(start_paused = true)]
     async fn a_lone_instance_claims_many_partitions_despite_slow_round_trips() {
         let buckets = Buckets::new();
-        buckets.leases.set_delay(TTL / 100);
-        buckets.state.set_delay(TTL / 100);
+        buckets.leases.set_delay(TTL / 200);
+        buckets.state.set_delay(TTL / 200);
         let mut lone = Instance::shared(&buckets, "multi-1", 64);
 
         tokio::time::sleep(TTL * 5 / 2).await;

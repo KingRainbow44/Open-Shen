@@ -67,6 +67,8 @@ pub enum KvConfigError {
         wanted: Option<Duration>,
         found: Option<Duration>,
     },
+    #[error("partition state needs NATS 2.12 or newer for atomic batches, the server runs {found}")]
+    ServerTooOld { found: String },
     #[error("no JetStream answers in domain {domain:?}: check broker.nats.jetstream_domain")]
     NoJetStream { domain: String },
     #[error("JetStream in domain {domain:?} did not answer within {after:?}")]

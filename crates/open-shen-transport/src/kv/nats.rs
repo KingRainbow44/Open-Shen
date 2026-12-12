@@ -58,6 +58,10 @@ impl NatsKv {
     ) -> Result<Self, KvConfigError> {
         let ttl = kind.ttl();
         let domain = nats.jetstream_domain().ok_or(KvConfigError::NoDomain)?;
+        let version = nats.client().server_info().version;
+        if kind == BucketKind::State && !has_atomic_batches(&version) {
+            return Err(KvConfigError::ServerTooOld { found: version });
+        }
         let request_timeout = nats.request_timeout();
         let mut context = jetstream::with_domain(nats.client().clone(), domain);
         context.set_timeout(request_timeout);
@@ -355,6 +359,30 @@ async fn open_store(
     Ok(store)
 }
 
+/// Atomic batches came with NATS 2.12; an unparsable version is let through to fail on use.
+fn has_atomic_batches(version: &str) -> bool {
+    let mut parts = version.split('.').map(|part| part.parse::<u32>());
+    match (parts.next(), parts.next()) {
+        (Some(Ok(major)), Some(Ok(minor))) => (major, minor) >= (2, 12),
+        _ => true,
+    }
+}
+
 fn nats_error(error: impl Into<BoxError>) -> KvError {
     KvError::Nats(error.into())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn atomic_batches_need_nats_2_12_or_newer() {
+        for older in ["2.11.9", "2.10.0", "1.4.1"] {
+            assert!(!has_atomic_batches(older), "{older}");
+        }
+        for newer in ["2.12.0", "2.15.1", "3.0.0", "2.12.0-beta.1"] {
+            assert!(has_atomic_batches(newer), "{newer}");
+        }
+    }
 }
