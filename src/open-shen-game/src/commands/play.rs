@@ -146,7 +146,9 @@ fn mp_match(world: &mut World, player: Entity, args: &Args) -> Result<Reply, Fai
     let play_id = args.id("play")?;
     let retcode = force_match_by_gm(world, player, play_id);
     if !retcode.is_success() {
-        return Err(Failure::refused(AdminError::Rejected(retcode).to_string()));
+        return Err(Failure::refused(
+            AdminError::Rejected(retcode).message(args.locale()),
+        ));
     }
 
     Ok(Reply::success(text!(

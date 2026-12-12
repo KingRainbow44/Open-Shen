@@ -207,7 +207,7 @@ every permission. With `chat = true`, players can also send commands to the serv
 [game.console]
 stdin = true                   # the default
 color = "auto"                 # the default
-language = "EN"                # the default
+language = "en-US"             # the default
 reply_timeout_ms = 10000       # the default
 chat = false                   # the default
 contact_name = "Server"        # the default
@@ -219,11 +219,14 @@ contact_name_card_id = 210001  # the default
   terminal then goes to the gate, which reads only its own `proto remap|clear|load` lines from it.
 - **`color`.** `"auto"` or `"never"`. With `"never"`, the terminal console prints replies and
   hints without color.
-- **`language`.** The text map in which the console reads and prints names, such as those of
-  items and quests: `CHS`, `CHT`, `DE`, `EN`, `ES`, `FR`, `ID`, `IT`, `JP`, `KR`, `PT`, `RU`,
-  `TH`, `TR` or `VI`, in any case. Any other value stops the server at startup. A command sent in
-  chat uses the language of the player's client instead, when the resource pack holds names in
-  that language.
+- **`language`.** The language in which the console reads and prints names, such as those of
+  items and quests, and in which translated command replies are written: `de-DE`, `en-US`,
+  `es-ES`, `fr-FR`, `id-ID`, `it-IT`, `ja-JP`, `ko-KR`, `pt-PT`, `ru-RU`, `th-TH`, `tr-TR`,
+  `vi-VN`, `zh-CN` or `zh-TW`. The text map codes `CHS`, `CHT`, `DE`, `EN`, `ES`, `FR`, `ID`,
+  `IT`, `JP`, `KR`, `PT`, `RU`, `TH`, `TR` and `VI` are also accepted. Case does not matter. Any
+  other value stops the server at startup. A command sent in chat uses the language of the
+  player's client instead; names follow it only when the resource pack holds names in that
+  language. Text that has no translation in the chosen language is written in English.
 - **`reply_timeout_ms`.** How long a command may run before it is answered with the error
   `The command did not answer in time. Try again later.` The command may still finish afterwards.
   The value must be at least 1.

@@ -7,10 +7,12 @@ mod shell;
 use std::io;
 use std::path::Path;
 use std::process::ExitCode;
+use std::sync::OnceLock;
 
-use clap::Parser;
+use clap::FromArgMatches;
 use open_shen_admin_api::v1;
 use open_shen_admin_api::v1::admin_service_client::AdminServiceClient;
+use open_shen_i18n::{FluentValue, Locale};
 use prost::Message;
 use time::OffsetDateTime;
 use time::format_description::well_known::Rfc3339;
@@ -35,6 +37,19 @@ const ENABLED_UNTIL: &str = "2031-01-01T00:00:00Z";
 
 type Client = AdminServiceClient<InterceptedService<Channel, Bearer>>;
 
+static LOCALE: OnceLock<Locale> = OnceLock::new();
+
+/// Fetches the operator's `--language`.
+///
+/// Tests never set it, so they read en-US.
+fn locale() -> Locale {
+    LOCALE.get().copied().unwrap_or_default()
+}
+
+fn error_line(message: &str) -> String {
+    locale().format("operator-cli-error", &[("message", message.into())])
+}
+
 /// Adds the token to every call.
 #[derive(Clone)]
 struct Bearer(MetadataValue<tonic::metadata::Ascii>);
@@ -56,9 +71,14 @@ enum Failure {
 }
 
 fn main() -> ExitCode {
-    let cli = Cli::parse();
+    let words: Vec<_> = std::env::args_os().collect();
+    let locale = args::language(&words, std::env::var(args::LANGUAGE_ENV).ok());
+    let _ = LOCALE.set(locale);
+
+    let matches = args::command(locale).get_matches_from(words);
+    let cli = Cli::from_arg_matches(&matches).unwrap_or_else(|error| error.exit());
     if let Err(error) = args::check_endpoint(&cli.endpoint) {
-        eprintln!("Error: {error}");
+        eprintln!("{}", error_line(&error));
         return ExitCode::from(output::USAGE);
     }
 
@@ -68,7 +88,11 @@ fn main() -> ExitCode {
     let runtime = match runtime {
         Ok(runtime) => runtime,
         Err(error) => {
-            eprintln!("Error: The async runtime did not start: {error}.");
+            let failed = message(
+                "operator-cli-runtime-failed",
+                &[("error", error.to_string().into())],
+            );
+            eprintln!("{}", error_line(&failed));
             return ExitCode::FAILURE;
         }
     };
@@ -76,7 +100,10 @@ fn main() -> ExitCode {
     // The shell blocks on each call from inside the editor, so it runs outside `block_on`.
     if let Command::Shell { uid } = cli.command {
         if cli.output == Output::Json {
-            eprintln!("Error: The shell prints text only. Use run for JSON output.");
+            eprintln!(
+                "{}",
+                error_line(&locale.text("operator-cli-shell-text-only"))
+            );
             return ExitCode::from(output::USAGE);
         }
 
@@ -114,15 +141,15 @@ fn refused_line(status: &Status) -> ExitCode {
 fn failed(failure: Failure) -> ExitCode {
     match failure {
         Failure::Usage(error) => {
-            eprintln!("Error: {error}");
+            eprintln!("{}", error_line(&error));
             ExitCode::from(output::USAGE)
         }
         Failure::Connect(error) => {
-            eprintln!("Error: {error}");
+            eprintln!("{}", error_line(&error));
             ExitCode::from(output::exit_code(Code::Unavailable))
         }
         Failure::Status(status) => {
-            eprintln!("Error: {}", status.message());
+            eprintln!("{}", error_line(status.message()));
             ExitCode::from(output::exit_code(status.code()))
         }
     }
@@ -174,34 +201,36 @@ async fn run(cli: &Cli) -> Result<Reply, Failure> {
 /// Connects up front, so a refused connection is exit 4 before any call or prompt.
 async fn connect(cli: &Cli) -> Result<Client, Failure> {
     let token = format!("Bearer {}", cli.token).parse();
-    let token = token.map_err(|_| {
-        Failure::Usage("The token must be printable ASCII. Check it for stray characters.".into())
-    })?;
+    let token = token.map_err(|_| usage("operator-cli-token-not-ascii", &[]))?;
     let endpoint = Endpoint::from_shared(cli.endpoint.clone());
     let mut endpoint = endpoint.map_err(|error| {
-        Failure::Usage(format!(
-            "The endpoint is not a valid URL: {}.",
-            chain(&error)
-        ))
+        usage(
+            "operator-cli-endpoint-invalid",
+            &[("error", chain(&error).into())],
+        )
     })?;
 
     if cli.endpoint.starts_with("https://") {
         let mut tls = ClientTlsConfig::new().with_native_roots();
         if let Some(path) = &cli.ca {
-            let pem = std::fs::read(path).map_err(|error| usage_io("read", path, &error))?;
+            let pem = std::fs::read(path)
+                .map_err(|error| usage_io("operator-cli-read-failed", path, &error))?;
             tls = tls.ca_certificate(Certificate::from_pem(pem));
         }
-        endpoint = endpoint
-            .tls_config(tls)
-            .map_err(|error| Failure::Usage(format!("The TLS setup failed: {}.", chain(&error))))?;
+        endpoint = endpoint.tls_config(tls).map_err(|error| {
+            usage(
+                "operator-cli-tls-failed",
+                &[("error", chain(&error).into())],
+            )
+        })?;
     }
 
     let channel = endpoint.connect().await.map_err(|error| {
-        Failure::Connect(format!(
-            "Could not connect to {}: {}. Check the endpoint and that the server is running.",
-            cli.endpoint,
-            chain(&error)
-        ))
+        let args = [
+            ("endpoint", cli.endpoint.as_str().into()),
+            ("error", chain(&error).into()),
+        ];
+        Failure::Connect(message("operator-cli-connect-failed", &args))
     })?;
     let client = AdminServiceClient::with_interceptor(channel, Bearer(token))
         .max_decoding_message_size(MAX_MESSAGE_BYTES)
@@ -276,13 +305,14 @@ async fn read_password() -> Result<String, Failure> {
     let mut stdin = BufReader::new(tokio::io::stdin());
     let read = stdin.read_line(&mut line).await;
     read.map_err(|error| {
-        Failure::Usage(format!("Could not read the password from stdin: {error}."))
+        usage(
+            "operator-cli-password-unread",
+            &[("error", error.to_string().into())],
+        )
     })?;
     let password = line.trim_end_matches(['\r', '\n']);
     if password.is_empty() {
-        return Err(Failure::Usage(
-            "Standard input held no password. Pipe the password in on one line.".to_owned(),
-        ));
+        return Err(usage("operator-cli-password-missing", &[]));
     }
 
     Ok(password.to_owned())
@@ -445,16 +475,18 @@ async fn player(
             let request = v1::ExportPlayerRequest { region, uid: *uid };
             let export = client.export_player(request).await?.into_inner();
             let written = std::fs::write(file, export.encode_to_vec());
-            written.map_err(|error| usage_io("write", file, &error))?;
+            written.map_err(|error| usage_io("operator-cli-write-failed", file, &error))?;
             return Ok(Reply::Exported(export, file.clone()));
         }
         PlayerCommand::Import { uid, file, expected_version } => {
-            let bytes = std::fs::read(file).map_err(|error| usage_io("read", file, &error))?;
+            let bytes = std::fs::read(file)
+                .map_err(|error| usage_io("operator-cli-read-failed", file, &error))?;
             let export = v1::PlayerExport::decode(bytes.as_slice()).map_err(|error| {
-                Failure::Usage(format!(
-                    "{} is not a player export ({error}). Pass a file that player export wrote.",
-                    file.display()
-                ))
+                let args = [
+                    ("file", file.display().to_string().into()),
+                    ("error", error.to_string().into()),
+                ];
+                usage("operator-cli-import-not-export", &args)
             })?;
             let request = v1::ImportPlayerRequest {
                 region,
@@ -552,7 +584,11 @@ async fn global_mail(
         GlobalMailCommand::Revoke { id } => {
             let request = v1::RevokeGlobalMailRequest { region, id: *id };
             let reply = client.revoke_global_mail(request).await?.into_inner();
-            Reply::Done(reply, format!("Global mail {id} is no longer stored."))
+            let done = message(
+                "operator-cli-global-mail-revoked",
+                &[("id", id.to_string().into())],
+            );
+            Reply::Done(reply, done)
         }
     };
 
@@ -569,22 +605,33 @@ async fn calendar(
             let key = v1::CalendarKey { kind: calendar_kind(*kind) as i32, id: *id };
             let request = v1::RemoveCalendarEntriesRequest { region, keys: vec![key] };
             let reply = client.remove_calendar_entries(request).await?.into_inner();
-            let done = format!("The calendar holds no {} {id}.", calendar_noun(*kind));
+            let args = [
+                ("kind", calendar_selector(*kind).into()),
+                ("id", id.to_string().into()),
+            ];
+            let done = message("operator-cli-calendar-removed", &args);
             return Ok(Reply::Done(reply, done));
         }
         CalendarCommand::Set(set) => (calendar_entry(set)?, calendar_set_line(set)),
         CalendarCommand::DisableBanner { schedule_id, banner_id } => {
             let now = millis(OffsetDateTime::now_utc())?;
-            let done = format!("Disabled banner {banner_id} on banner schedule {schedule_id}.");
+            let args = [
+                ("banner", banner_id.to_string().into()),
+                ("schedule", schedule_id.to_string().into()),
+            ];
+            let done = message("operator-cli-banner-disabled", &args);
             (banner_switch(*schedule_id, *banner_id, 0, now), done)
         }
         CalendarCommand::EnableBanner { schedule_id, banner_id, end } => {
             let now = millis(OffsetDateTime::now_utc())?;
             let until = end.map_or_else(|| ENABLED_UNTIL.to_owned(), rfc3339);
             let end = end.map_or(Ok(ENABLED_UNTIL_MS), millis)?;
-            let done = format!(
-                "Enabled banner {banner_id} on banner schedule {schedule_id} until {until}."
-            );
+            let args = [
+                ("banner", banner_id.to_string().into()),
+                ("schedule", schedule_id.to_string().into()),
+                ("until", until.into()),
+            ];
+            let done = message("operator-cli-banner-enabled", &args);
             (banner_switch(*schedule_id, *banner_id, now, end), done)
         }
     };
@@ -596,36 +643,46 @@ async fn calendar(
 }
 
 fn calendar_set_line(set: &CalendarSet) -> String {
-    let (entry, begin, end) = match set {
+    let (id, (first, first_id), (second, second_id), begin, end) = match set {
         CalendarSet::Activity { schedule_id, activity_id, begin, end, .. } => (
-            format!("activity schedule {schedule_id} for activity {activity_id}"),
+            "operator-cli-calendar-set-activity",
+            ("schedule", schedule_id),
+            ("activity", activity_id),
             begin,
             end,
         ),
         CalendarSet::Banner { schedule_id, banner_id, begin, end, .. } => (
-            format!("banner schedule {schedule_id} for banner {banner_id}"),
+            "operator-cli-calendar-set-banner",
+            ("schedule", schedule_id),
+            ("banner", banner_id),
             begin,
             end,
         ),
         CalendarSet::BattlePass { season_id, schedule_row, begin, end } => (
-            format!("battle pass season {season_id} with schedule {schedule_row}"),
+            "operator-cli-calendar-set-battle-pass",
+            ("season", season_id),
+            ("schedule", schedule_row),
             begin,
             end,
         ),
     };
 
-    format!(
-        "Set {entry} on the calendar, from {} to {}.",
-        rfc3339(*begin),
-        rfc3339(*end)
-    )
+    let args = [
+        (first, first_id.to_string().into()),
+        (second, second_id.to_string().into()),
+        ("begin", rfc3339(*begin).into()),
+        ("end", rfc3339(*end).into()),
+    ];
+
+    message(id, &args)
 }
 
-fn calendar_noun(kind: CalendarKind) -> &'static str {
+/// The `$kind` selector of `operator-cli-calendar-removed`.
+fn calendar_selector(kind: CalendarKind) -> &'static str {
     match kind {
-        CalendarKind::Activity => "activity schedule",
-        CalendarKind::Banner => "banner schedule",
-        CalendarKind::BattlePass => "battle pass season",
+        CalendarKind::Activity => "activity",
+        CalendarKind::Banner => "banner",
+        CalendarKind::BattlePass => "battle-pass",
     }
 }
 
@@ -651,9 +708,8 @@ fn calendar_entry(set: &CalendarSet) -> Result<v1::CalendarEntry, Failure> {
             payload,
         } => {
             let payload = match payload {
-                Some(path) => {
-                    std::fs::read(path).map_err(|error| usage_io("read", path, &error))?
-                }
+                Some(path) => std::fs::read(path)
+                    .map_err(|error| usage_io("operator-cli-read-failed", path, &error))?,
                 None => Vec::new(),
             };
             v1::CalendarEntry {
@@ -744,7 +800,11 @@ async fn dead_op(
         }
         _ => {
             let reply = client.discard_dead_op(request).await?.into_inner();
-            Reply::Done(reply, format!("Discarded dead op {seq} for player {uid}."))
+            let args = [
+                ("seq", seq.to_string().into()),
+                ("uid", uid.to_string().into()),
+            ];
+            Reply::Done(reply, message("operator-cli-dead-op-discarded", &args))
         }
     };
 
@@ -795,17 +855,24 @@ async fn maintenance(client: &mut Client, command: &MaintenanceCommand) -> Resul
                 message: message.clone(),
                 allow_ips: allow_ips.iter().map(ToString::to_string).collect(),
             };
-            let done = format!(
-                "Scheduled maintenance for {} from {} to {}.",
-                region_name(region),
-                rfc3339(*begin),
-                rfc3339(*end)
+            let args = [
+                ("region", region.as_str().into()),
+                ("begin", rfc3339(*begin).into()),
+                ("end", rfc3339(*end).into()),
+            ];
+            let done = crate::message(
+                &region_id(region, "operator-cli-maintenance-scheduled"),
+                &args,
             );
             (client.set_maintenance(request).await?, done)
         }
         MaintenanceCommand::Clear { region } => {
             let request = v1::RegionRequest { region: region.clone() };
-            let done = format!("Cleared the maintenance of {}.", region_name(region));
+            let args = [("region", region.as_str().into())];
+            let done = message(
+                &region_id(region, "operator-cli-maintenance-cleared"),
+                &args,
+            );
             (client.clear_maintenance(request).await?, done)
         }
     };
@@ -819,9 +886,10 @@ async fn maintenance(client: &mut Client, command: &MaintenanceCommand) -> Resul
 fn millis(time: OffsetDateTime) -> Result<u64, Failure> {
     let millis = time.unix_timestamp_nanos() / 1_000_000;
     u64::try_from(millis).map_err(|_| {
-        Failure::Usage(format!(
-            "The time {time} is before 1970. Pass a later time."
-        ))
+        usage(
+            "operator-cli-time-before-1970",
+            &[("time", time.to_string().into())],
+        )
     })
 }
 
@@ -829,11 +897,11 @@ fn rfc3339(time: OffsetDateTime) -> String {
     time.format(&Rfc3339).unwrap_or_else(|_| time.to_string())
 }
 
-/// An empty region is the admin server's own.
-fn region_name(region: &str) -> String {
+/// Picks the `-own` message for an empty region, the admin server's own.
+fn region_id(region: &str, id: &'static str) -> String {
     match region.is_empty() {
-        true => "the admin server's region".to_owned(),
-        false => format!("region {region}"),
+        true => format!("{id}-own"),
+        false => id.to_owned(),
     }
 }
 
@@ -850,8 +918,21 @@ fn player_id(region: String, uid: u32) -> v1::PlayerIdRequest {
     v1::PlayerIdRequest { region, uid }
 }
 
-fn usage_io(doing: &str, path: &Path, error: &std::io::Error) -> Failure {
-    Failure::Usage(format!("Could not {doing} {}: {error}.", path.display()))
+fn usage_io(id: &str, path: &Path, error: &std::io::Error) -> Failure {
+    let args = [
+        ("path", path.display().to_string().into()),
+        ("error", error.to_string().into()),
+    ];
+
+    usage(id, &args)
+}
+
+fn usage(id: &str, args: &[(&str, FluentValue<'_>)]) -> Failure {
+    Failure::Usage(message(id, args))
+}
+
+fn message(id: &str, args: &[(&str, FluentValue<'_>)]) -> String {
+    locale().format(id, args)
 }
 
 /// tonic's own text is only "transport error".
@@ -912,6 +993,44 @@ mod tests {
         for (reason, v1_reason) in reasons {
             assert_eq!(rename_reset_reason(reason), v1_reason);
         }
+    }
+
+    #[test]
+    fn every_message_the_cli_names_is_in_en_us() {
+        let english = include_str!("../../../locales/en-US/operator.ftl");
+        let sources = [
+            include_str!("args.rs"),
+            include_str!("main.rs"),
+            include_str!("output.rs"),
+            include_str!("shell.rs"),
+        ];
+
+        // Split so this test's own needle isn't read as an id.
+        let needle = concat!("\"operator", "-cli-");
+        for source in sources {
+            let ids = source.split(needle).skip(1);
+            for id in ids.map(|rest| &rest[..rest.find('"').unwrap()]) {
+                let defined = format!("\noperator-cli-{id} = ");
+                assert!(english.contains(&defined), "{id}");
+            }
+        }
+    }
+
+    #[test]
+    fn a_failure_reads_its_text_from_the_bundle() {
+        let Failure::Usage(missing) = usage("operator-cli-password-missing", &[]) else {
+            panic!("not a usage failure");
+        };
+
+        assert_eq!(
+            missing,
+            "Standard input held no password. Pipe the password in on one line."
+        );
+        assert_eq!(error_line("Gone."), "Error: Gone.");
+        assert_eq!(
+            message(&region_id("", "operator-cli-maintenance-cleared"), &[]),
+            "Cleared the maintenance of the admin server's region."
+        );
     }
 
     #[test]

@@ -10,8 +10,9 @@ use open_shen_commands::render::{message, plain};
 use open_shen_commands::{
     Args, CommandRegistry, CommandTree, Context, Dispatch, Found, HelpLayout, LineOutcome, Lookup,
     OnlinePlayer, Origin, PlayerSpec, Players, Reply, RunId, Status, Suggestions, TargetSource,
-    Text, Unresolved, text,
+    Text, Unresolved, denied,
 };
+use open_shen_i18n::Locale;
 use open_shen_transport::admin::{
     AdminError, AdminRequest, AdminRouter, Caller, CommandLine, ProtoOp, audit_outcome, flag_node,
 };
@@ -34,13 +35,6 @@ use crate::remote::install;
 
 /// Any player can chat an unknown name, so those fetch node's table at most this often.
 const UNKNOWN_REFRESH_GAP: Duration = Duration::from_secs(5);
-
-const NO_WORLD: &str =
-    "An operator has no world for @w. Remember a player with target, then @w means theirs.";
-
-const NO_WORLD_TYPED: &str = "An operator has no world for @w. Add @<uid> to the line instead.";
-
-const NO_MEMORY: &str = "Nothing here remembers a target. Add @<uid> to each line instead.";
 
 pub struct Dispatcher<K: Hooks> {
     hooks: K,
@@ -168,9 +162,9 @@ impl Executed {
         }
     }
 
-    fn ran(ran: Ran) -> Self {
+    fn ran(ran: Ran, locale: Locale) -> Self {
         Self {
-            reply: reply(&ran),
+            reply: reply(&ran, locale),
             error: ran.err(),
             target: TargetChange::Keep,
             remembered: false,
@@ -182,14 +176,23 @@ impl Executed {
         Self::failed(reply, error)
     }
 
-    fn target(target: Option<PlayerSpec>) -> Self {
+    fn target(target: Option<PlayerSpec>, locale: Locale) -> Self {
+        const PLAYER_MARK: char = '\u{e000}';
+
         let (reply, target) = match target {
-            Some(spec) => (
-                Reply::success(text!("Commands now aim at {spec:player}.", spec = &spec)),
-                TargetChange::Set(spec),
-            ),
+            Some(spec) => {
+                // A private-use mark stands in for the player, so it keeps its color.
+                let player = [("player", PLAYER_MARK.to_string().into())];
+                let template = locale
+                    .format("commands-target-set", &player)
+                    .replace('{', "{{")
+                    .replace('}', "}}")
+                    .replace(PLAYER_MARK, "{player:player}");
+                let set = Text::template(&template, &[("player", &spec)]);
+                (Reply::success(set), TargetChange::Set(spec))
+            }
             None => (
-                Reply::success("Commands no longer aim at a remembered player."),
+                Reply::success(locale.text("commands-target-cleared")),
                 TargetChange::Clear,
             ),
         };
@@ -312,12 +315,12 @@ impl<K: Hooks> Dispatcher<K> {
             }
             Step::Run(run) => {
                 let ran = self.hooks.track(self.call(run, line)).await;
-                (Executed::ran(ran), true)
+                (Executed::ran(ran, self.locale(line)), true)
             }
             Step::Fan(runs) => {
                 let launch = |run| self.hooks.track(self.call(run, line));
                 let ran = fan_out(runs, launch).await;
-                (fold(ran), true)
+                (fold(ran, self.locale(line)), true)
             }
         }
     }
@@ -462,6 +465,7 @@ impl<K: Hooks> Dispatcher<K> {
         let held = self.held(line.permissions);
         let cx = Context {
             permissions: &held,
+            locale: self.hooks.locale(line.language),
             ..context(line, lookup.as_ref(), players)
         };
         let registry = self.registry.read().unwrap_or_else(PoisonError::into_inner);
@@ -480,6 +484,7 @@ impl<K: Hooks> Dispatcher<K> {
         let held = self.held(line.permissions);
         let cx = Context {
             permissions: &held,
+            locale: self.hooks.locale(line.language),
             ..context(line, lookup.as_ref(), players)
         };
 
@@ -497,7 +502,7 @@ impl<K: Hooks> Dispatcher<K> {
             }
             LineOutcome::Reply(reply) => Step::Done(Executed::answered(reply)).into(),
             LineOutcome::SetTarget(target) => {
-                Step::Done(set_target(target, line.remembers, cx.caller)).into()
+                Step::Done(set_target(target, line.remembers, cx.caller, cx.locale)).into()
             }
             LineOutcome::Denied(denied) => {
                 let reply = denied.reply();
@@ -555,7 +560,7 @@ impl<K: Hooks> Dispatcher<K> {
                 target,
                 canonical: &canonical,
             };
-            return row.step(line, node).into();
+            return row.step(line, node, cx.locale).into();
         }
 
         let online = |uid| cx.players.known(uid);
@@ -608,7 +613,7 @@ impl<K: Hooks> Dispatcher<K> {
         match resolved {
             Ok(()) => Ok(args),
             Err(unresolved) => {
-                let reply = Reply::error(unresolved.to_string());
+                let reply = Reply::error(unresolved.message(args.locale()));
                 Err(Box::new(Step::Done(Executed::invalid(reply))))
             }
         }
@@ -628,7 +633,7 @@ impl<K: Hooks> Dispatcher<K> {
                 if let Some(node) = op.op.as_ref().and_then(flag_node)
                     && let Some(node) = denied_flag(node, line.permissions)
                 {
-                    return Err(Box::new(row.step(line, node)));
+                    return Err(Box::new(row.step(line, node, self.locale(line))));
                 }
 
                 RunKind::Route(Box::new(AdminRequest {
@@ -655,11 +660,11 @@ impl<K: Hooks> Dispatcher<K> {
     async fn expand(&self, expand: Expand<K::Handler>, line: &Line<'_>) -> Step<K::Local> {
         let uids = match self.members(expand.many, line).await {
             Ok(uids) if uids.is_empty() => {
-                let nobody = Reply::new(Status::Info, "No player is online.");
-                return Step::Done(Executed::answered(nobody));
+                let nobody = self.locale(line).text("commands-nobody-online");
+                return Step::Done(Executed::answered(Reply::new(Status::Info, nobody)));
             }
             Ok(uids) => uids,
-            Err(error) => return Step::Done(Executed::ran(Err(error))),
+            Err(error) => return Step::Done(Executed::ran(Err(error), self.locale(line))),
         };
 
         let Expand { tree, run, many, args, form, origin } = expand;
@@ -672,7 +677,7 @@ impl<K: Hooks> Dispatcher<K> {
                 target: None,
                 canonical: &canonical,
             };
-            return row.step(line, node);
+            return row.step(line, node, self.locale(line));
         }
 
         // `@a` and `@w` list only online players.
@@ -715,7 +720,8 @@ impl<K: Hooks> Dispatcher<K> {
             }
             Many::World => {
                 let Some(anchor) = anchor(caller_of(&line.caller), line.remembered) else {
-                    return Err(AdminError::BadArgument(no_world(line.remembers).to_owned()));
+                    let refused = self.locale(line).text(no_world(line.remembers));
+                    return Err(AdminError::BadArgument(refused));
                 };
                 self.router.world_members(&line.caller, anchor).await
             }
@@ -745,8 +751,10 @@ impl<K: Hooks> Dispatcher<K> {
             }
             RunKind::Account(account) => {
                 let (caller, held) = (line.caller.clone(), line.permissions.clone());
-                let typed = run.row.line;
-                Box::pin(async move { account_call(router, caller, held, account, typed).await })
+                let (typed, locale) = (run.row.line, self.locale(line));
+                Box::pin(
+                    async move { account_call(router, caller, held, account, typed, locale).await },
+                )
             }
             RunKind::Proto(op) => {
                 let (caller, typed) = (line.caller.clone(), run.row.line);
@@ -760,6 +768,10 @@ impl<K: Hooks> Dispatcher<K> {
 
     fn region(&self) -> &str {
         self.broker.scope().as_str()
+    }
+
+    fn locale(&self, line: &Line<'_>) -> Locale {
+        self.hooks.locale(line.language)
     }
 }
 
@@ -801,11 +813,8 @@ impl LineRow<'_> {
         }
     }
 
-    fn step<L>(&self, line: &Line<'_>, node: PermissionNode) -> Step<L> {
-        let reply = Reply::error(format!(
-            "You do not have the permission {}, which this command needs.",
-            node.as_str()
-        ));
+    fn step<L>(&self, line: &Line<'_>, node: PermissionNode, locale: Locale) -> Step<L> {
+        let reply = denied(&node, locale);
 
         self.refused(line, node.as_str(), reply)
     }
@@ -833,6 +842,7 @@ fn refusal<H, L>(
         lookup: cx.lookup,
         players: cx.players,
         help: cx.help,
+        locale: cx.locale,
     };
     let parsed = tree.parse(line.text, &full).ok();
     let aimed = parsed.and_then(|parsed| aimed(tree, &parsed, line, cx.caller).ok());
@@ -867,7 +877,9 @@ fn invalid<H, L>(
 
     match registry.find(&name) {
         None => {
-            let unknown = format!("No command is called {name}.");
+            let unknown = cx
+                .locale
+                .format("commands-no-command", &[("name", name.as_str().into())]);
             Step::Unknown(Executed::failed(reply, AdminError::UnknownCommand(unknown)))
         }
         // The registry answers a command the caller holds no node of as unknown.
@@ -913,6 +925,7 @@ async fn account_call(
     held: PermissionSet,
     call: AccountCall,
     line: CommandLine,
+    locale: Locale,
 ) -> Ran {
     match call {
         AccountCall::Set(request) => {
@@ -920,16 +933,15 @@ async fn account_call(
                 .set_permissions(&caller, &held, request, Some(line))
                 .await?;
             let (id, set) = (account.account_id, account.permissions);
-            let mut reply =
-                Reply::success(text!("Account {id:value} now holds {set:value}.", id, set));
+            let holds = [("id", id.to_string().into()), ("set", set.as_str().into())];
+            let mut reply = Reply::success(locale.format("commands-account-set", &holds));
             if let Ok(stored) = PermissionSet::parse(&set) {
                 for (node, grant) in stored.exact_command_gaps() {
-                    reply = reply.line(text!(
-                        "The node {node:value} grants none of its subcommands. Add {grant:value} \
-                         to grant them and nothing more.",
-                        node,
-                        grant
-                    ));
+                    let gap = [
+                        ("node", node.to_string().into()),
+                        ("grant", grant.to_string().into()),
+                    ];
+                    reply = reply.line(locale.format("commands-account-gap", &gap));
                 }
             }
 
@@ -939,12 +951,11 @@ async fn account_call(
             let changed = router
                 .replace_permissions(&caller, &held, request, Some(line))
                 .await?;
-            let replaced = Text::new()
-                .plain("Replaced the permission set on ")
-                .counted(changed.into(), "account", "accounts")
-                .plain(".");
+            let changed = [("count", changed.into())];
 
-            Ok(Reply::success(replaced))
+            Ok(Reply::success(
+                locale.format("commands-account-replaced", &changed),
+            ))
         }
     }
 }
@@ -976,6 +987,8 @@ fn context<'a>(
         lookup,
         players,
         help: line.help,
+        // Only the hooks know the process's own, so `plan` and `suggest_with` set it.
+        locale: Locale::default(),
     }
 }
 
@@ -984,20 +997,21 @@ fn set_target(
     target: Option<PlayerSpec>,
     remembers: Remembers,
     caller: open_shen_commands::Caller,
+    locale: Locale,
 ) -> Executed {
+    let refused = |id: &str| Executed::invalid(Reply::error(locale.text(id)));
     match target {
-        _ if remembers == Remembers::Nothing => Executed::invalid(Reply::error(NO_MEMORY)),
-        Some(PlayerSpec::World) if caller.uid().is_none() => {
-            Executed::invalid(Reply::error(NO_WORLD))
-        }
-        target => Executed::target(target),
+        _ if remembers == Remembers::Nothing => refused("commands-no-memory"),
+        Some(PlayerSpec::World) if caller.uid().is_none() => refused(no_world(Remembers::Target)),
+        target => Executed::target(target, locale),
     }
 }
 
+/// The message id refusing `@w` to an operator.
 fn no_world(remembers: Remembers) -> &'static str {
     match remembers {
-        Remembers::Target => NO_WORLD,
-        Remembers::Nothing => NO_WORLD_TYPED,
+        Remembers::Target => "commands-no-world",
+        Remembers::Nothing => "commands-no-world-typed",
     }
 }
 
@@ -1370,7 +1384,7 @@ mod tests {
     #[test]
     fn a_target_line_is_refused_where_the_frontend_remembers_nothing() {
         let operator = open_shen_commands::Caller::Operator;
-        let refused = |target| set_target(target, Remembers::Nothing, operator);
+        let refused = |target| set_target(target, Remembers::Nothing, operator, Locale::EnUs);
 
         for target in [Some(PlayerSpec::Uid(LUMINE)), Some(PlayerSpec::World), None] {
             let refused = refused(target);
@@ -1382,7 +1396,7 @@ mod tests {
             assert_eq!(refused.target, TargetChange::Keep);
         }
         assert_eq!(
-            set_target(None, Remembers::Target, operator).target,
+            set_target(None, Remembers::Target, operator, Locale::EnUs).target,
             TargetChange::Clear
         );
     }
@@ -1390,11 +1404,11 @@ mod tests {
     #[test]
     fn at_w_without_a_world_is_not_told_to_remember_one_where_nothing_does() {
         assert_eq!(
-            no_world(Remembers::Target),
+            Locale::EnUs.text(no_world(Remembers::Target)),
             "An operator has no world for @w. Remember a player with target, then @w means theirs."
         );
         assert_eq!(
-            no_world(Remembers::Nothing),
+            Locale::EnUs.text(no_world(Remembers::Nothing)),
             "An operator has no world for @w. Add @<uid> to the line instead."
         );
     }

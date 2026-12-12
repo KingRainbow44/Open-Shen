@@ -6,6 +6,7 @@ license.workspace = true
 publish.workspace = true
 
 [dependencies]
+open-shen-i18n = { workspace = true }
 open-shen-types = { workspace = true, features = ["serde"] }
 serde = { workspace = true }
 serde_json = { workspace = true }

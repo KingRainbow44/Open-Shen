@@ -1,21 +1,22 @@
 //! A finished call as the reply a frontend prints.
 
 use open_shen_commands::{Reply, Status};
+use open_shen_i18n::Locale;
 
 use crate::hook::Ran;
 
 /// The call's reply, or its error; a call that printed nothing still says how it went.
-pub(crate) fn reply(ran: &Ran) -> Reply {
+pub(crate) fn reply(ran: &Ran, locale: Locale) -> Reply {
     match ran {
         Ok(reply) if reply.lines.is_empty() => {
             let said = match reply.status {
-                Status::Error => "The command failed.",
-                _ => "The command ran.",
+                Status::Error => "commands-failed",
+                _ => "commands-ran",
             };
-            Reply::new(reply.status, said)
+            Reply::new(reply.status, locale.text(said))
         }
         Ok(reply) => reply.clone(),
-        Err(error) => Reply::error(error.to_string()),
+        Err(error) => Reply::error(error.message(locale)),
     }
 }
 
@@ -34,11 +35,14 @@ mod tests {
         let warned = Ok(Reply::warning("It is already raining."));
         let offline = Err(AdminError::PlayerOffline(Uid(100_000_001)));
 
-        assert_eq!(plain(&reply(&gave)), ["gave 5 x 202 to 100000001"]);
-        assert_eq!(reply(&gave).status, Status::Success);
-        assert_eq!(reply(&warned).status, Status::Warning);
         assert_eq!(
-            plain(&reply(&offline)),
+            plain(&reply(&gave, Locale::EnUs)),
+            ["gave 5 x 202 to 100000001"]
+        );
+        assert_eq!(reply(&gave, Locale::EnUs).status, Status::Success);
+        assert_eq!(reply(&warned, Locale::EnUs).status, Status::Warning);
+        assert_eq!(
+            plain(&reply(&offline, Locale::EnUs)),
             ["Error: Player 100000001 is offline. This command needs an online player."]
         );
     }
@@ -53,7 +57,13 @@ mod tests {
 
         let failed = Reply { status: Status::Error, ..silent.clone() };
 
-        assert_eq!(plain(&reply(&Ok(silent))), ["The command ran."]);
-        assert_eq!(plain(&reply(&Ok(failed))), ["Error: The command failed."]);
+        assert_eq!(
+            plain(&reply(&Ok(silent), Locale::EnUs)),
+            ["The command ran."]
+        );
+        assert_eq!(
+            plain(&reply(&Ok(failed), Locale::EnUs)),
+            ["Error: The command failed."]
+        );
     }
 }

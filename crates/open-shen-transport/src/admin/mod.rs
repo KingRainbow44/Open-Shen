@@ -8,6 +8,7 @@ mod router;
 use std::fmt;
 
 use open_shen_commands::{Reply, Status, Style, Text, render};
+use open_shen_i18n::Locale;
 use open_shen_protobuf::Message;
 use open_shen_types::{PermissionError, PermissionNode, PermissionSet, Retcode, Uid};
 
@@ -46,7 +47,7 @@ pub struct AdminRequest {
     pub op: AdminOp,
     /// Set when the op came from a command line, which its audit row then carries.
     pub line: Option<CommandLine>,
-    /// The caller's `Lang` suffix such as `EN`, which the target game reads names in.
+    /// The caller's `Lang` suffix such as `EN` or a tag such as `ja-JP`, for names and replies.
     pub language: Option<String>,
     /// The caller's set, which the target game checks the op against again. `None`: not sent.
     pub grants: Option<PermissionSet>,
@@ -138,35 +139,35 @@ pub enum ProtoOp {
     LoadSchema(ProtoLoadSchemaReq),
 }
 
-#[derive(Debug, thiserror::Error, PartialEq, Eq)]
+#[derive(Debug, PartialEq, Eq)]
 pub enum AdminError {
-    #[error("You do not have the permission {0}, which this request needs.")]
+    /// The node the request needs.
     PermissionDenied(String),
-    #[error("Player {0} is offline. This command needs an online player.")]
     PlayerOffline(Uid),
     /// `player 100000002`, `account 7`.
-    #[error("There is no {0}.")]
     NotFound(String),
-    #[error("{0}")]
+    /// A full sentence, already in the caller's locale where the sender knew it.
     BadArgument(String),
-    #[error("{}", .0.refusal())]
     Rejected(Retcode),
     /// A full sentence, since only the sender knows which game lacked the command.
-    #[error("{0}")]
     UnknownCommand(String),
-    #[error("This game server does not hold the player. Try again.")]
     NotHere,
-    #[error("This request does not run on this server.")]
     WrongServer,
     /// `gate`, `node or dbgate`.
-    #[error("The {0} is unavailable. Try again later.")]
     Unavailable(String),
     /// `node`, `command`.
-    #[error("The {0} did not answer in time. Try again later.")]
     Timeout(String),
-    #[error("The server failed to finish the request: {0}.")]
     Internal(String),
 }
+
+/// The en-US message, as the logs print it.
+impl fmt::Display for AdminError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(&self.message(Locale::EnUs))
+    }
+}
+
+impl std::error::Error for AdminError {}
 
 impl fmt::Display for Caller {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
@@ -278,7 +279,7 @@ impl AdminError {
             retcode: Retcode::FAIL.0,
             error: self.code(),
             game_retcode: self.game_retcode(),
-            message: self.message(),
+            message: self.payload(),
             ..AdminCommandRsp::default()
         }
     }
@@ -287,7 +288,7 @@ impl AdminError {
         RunCommandRsp {
             retcode: Retcode::FAIL.0,
             error: self.code(),
-            message: self.message(),
+            message: self.payload(),
             game_retcode: self.game_retcode(),
             ..RunCommandRsp::default()
         }
@@ -349,8 +350,31 @@ impl AdminError {
         Err(error)
     }
 
+    /// What the caller reads, in `locale`.
+    pub fn message(&self, locale: Locale) -> String {
+        let said = |id, name, value: String| locale.format(id, &[(name, value.into())]);
+        match self {
+            Self::BadArgument(text) | Self::UnknownCommand(text) => text.clone(),
+            Self::PermissionDenied(node) => {
+                said("transport-admin-permission-denied", "node", node.clone())
+            }
+            Self::PlayerOffline(uid) => {
+                said("transport-admin-player-offline", "uid", uid.to_string())
+            }
+            Self::NotFound(what) => said("transport-admin-not-found", "what", what.clone()),
+            Self::Rejected(retcode) => {
+                said("transport-admin-rejected", "retcode", retcode.to_string())
+            }
+            Self::NotHere => locale.text("transport-admin-not-here"),
+            Self::WrongServer => locale.text("transport-admin-wrong-server"),
+            Self::Unavailable(what) => said("transport-admin-unavailable", "what", what.clone()),
+            Self::Timeout(what) => said("transport-admin-timeout", "what", what.clone()),
+            Self::Internal(what) => said("transport-admin-internal", "what", what.clone()),
+        }
+    }
+
     /// The variant's payload where it has one, so the receiver rebuilds the same error.
-    fn message(&self) -> String {
+    fn payload(&self) -> String {
         match self {
             Self::PermissionDenied(text)
             | Self::BadArgument(text)
@@ -371,6 +395,40 @@ mod tests {
     use super::*;
 
     const UID: Uid = Uid(100_000_001);
+
+    #[test]
+    fn every_error_reads_from_the_locale_files_and_displays_in_en_us() {
+        let errors = [
+            AdminError::PermissionDenied("command.give".to_owned()),
+            AdminError::PlayerOffline(UID),
+            AdminError::NotFound("account 7".to_owned()),
+            AdminError::Rejected(Retcode::FAIL),
+            AdminError::NotHere,
+            AdminError::WrongServer,
+            AdminError::Unavailable("gate".to_owned()),
+            AdminError::Timeout("node".to_owned()),
+            AdminError::Internal("no reply".to_owned()),
+        ];
+
+        for error in &errors {
+            assert_eq!(error.to_string(), error.message(Locale::EnUs));
+            for locale in Locale::ALL {
+                let message = error.message(locale);
+                assert!(
+                    !message.starts_with("transport-admin"),
+                    "{locale:?}: {message}"
+                );
+            }
+        }
+        assert_eq!(
+            errors[1].to_string(),
+            "Player 100000001 is offline. This command needs an online player."
+        );
+        assert_eq!(
+            errors[3].to_string(),
+            "The game refused it (retcode -1, RET_FAIL)."
+        );
+    }
 
     #[test]
     fn an_unreadable_typed_set_names_the_bad_node_and_what_to_write() {

@@ -959,7 +959,7 @@ impl AdminRouter {
         &self,
         caller: &Caller,
         scope: &Scope,
-        request: RunCommandReq,
+        mut request: RunCommandReq,
     ) -> Result<RunCommandRsp, AdminError> {
         let Some(name) = request.line.split_whitespace().next() else {
             return Err(AdminError::BadArgument(
@@ -984,7 +984,12 @@ impl AdminRouter {
         let game = registered.or(ServerId::new(lowest));
         let game = game.ok_or_else(|| AdminError::Internal("node listed game 0".to_owned()))?;
 
-        let request = RunCommandReq { caller: Some(CallerInfo::from(caller)), ..request };
+        let language = request.caller.take().map(|sent| sent.language);
+        let caller = CallerInfo {
+            language: language.unwrap_or_default(),
+            ..CallerInfo::from(caller)
+        };
+        let request = RunCommandReq { caller: Some(caller), ..request };
         let route = game::ADMIN_RUN.to(scope, game);
         let route = route.map_err(|error| AdminError::Internal(error.to_string()))?;
         let context = Context::new_trace();
@@ -3361,6 +3366,29 @@ mod tests {
         assert_eq!(ran.unwrap().lines, ["ran on 2"]);
         let row = tokio::time::timeout(Duration::from_secs(1), audits.next()).await;
         assert!(row.is_err(), "no row of its own");
+    }
+
+    #[tokio::test]
+    async fn run_command_keeps_the_language_the_sender_named() {
+        let bus = InProcessBus::new();
+        let _asked = command_servers(&bus, vec![2]).await;
+        let mut runs = runner(&bus, 2).await;
+        let line = RunCommandReq {
+            caller: Some(CallerInfo {
+                language: "ja-JP".to_owned(),
+                ..CallerInfo::default()
+            }),
+            ..run_line("rain 30", Uid(0))
+        };
+
+        let ran = router(&bus).run_command(&token(), None, line).await;
+        let sent = runs.recv().await.unwrap().caller.unwrap();
+
+        assert_eq!(ran.unwrap().lines, ["ran on 2"]);
+        assert_eq!(
+            (sent.language.as_str(), sent.who),
+            ("ja-JP", CallerInfo::from(&token()).who)
+        );
     }
 
     #[tokio::test]

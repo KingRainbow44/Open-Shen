@@ -7,6 +7,7 @@ publish.workspace = true
 
 [dependencies]
 open-shen-commands = { workspace = true }
+open-shen-i18n = { workspace = true }
 open-shen-transport = { workspace = true }
 open-shen-types = { workspace = true }
 tokio = { workspace = true, features = ["rt", "sync", "time"] }

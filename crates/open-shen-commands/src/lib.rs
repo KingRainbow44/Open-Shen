@@ -28,7 +28,7 @@ pub use arg::{ArgType, ArgValue};
 pub use args::Args;
 pub use error::{ErrorKind, Expectation, Failure, FailureKind, ParseError};
 pub use help::HelpLayout;
-pub use line::{Denied, Dispatch, LineOutcome};
+pub use line::{Denied, Dispatch, LineOutcome, denied};
 pub use lookup::{Candidate, Lookup, LookupCx, LookupKey, Resolved};
 pub use parse::{Context, Parsed, TargetSource};
 pub use player::{Caller, OnlinePlayer, PlayerSpec, Players};

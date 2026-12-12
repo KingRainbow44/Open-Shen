@@ -61,6 +61,8 @@ strict_delete = false
 # Plaintext on loopback only, else needs [admin.tls]; token: openssl rand -base64 24.
 # [admin]
 # listen = "127.0.0.1:22400"
+# # A client language as a BCP 47 tag, for the admin server's errors and command replies.
+# language = "en-US"
 # [[admin.tokens]]
 # name = "ops"
 # token_env = "OPEN_SHEN_ADMIN_TOKEN"
@@ -210,7 +212,8 @@ contact_name = "Server"
 contact_avatar_id = 10000005
 contact_name_card_id = 210001
 reply_timeout_ms = 10000
-language = "EN"
+# A client language as a BCP 47 tag (or a text map code such as "EN") for names and replies.
+language = "en-US"
 # "never" keeps the terminal console uncolored. A binary older than this key refuses to start.
 color = "auto"
 

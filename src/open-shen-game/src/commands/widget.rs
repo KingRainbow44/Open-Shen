@@ -110,7 +110,9 @@ fn net_catch(world: &mut World, player: Entity, args: &Args) -> Result<Reply, Fa
             net = material.0,
             monster = monster.0
         ))),
-        retcode => Err(Failure::refused(AdminError::Rejected(retcode).to_string())),
+        retcode => Err(Failure::refused(
+            AdminError::Rejected(retcode).message(args.locale()),
+        )),
     }
 }
 

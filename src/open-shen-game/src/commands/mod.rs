@@ -115,6 +115,7 @@ fn stock_op(op: admin_op::Op) -> AdminOp {
 #[cfg(test)]
 mod tests {
     use open_shen_commands::PlayerSpec;
+    use open_shen_i18n::Locale;
 
     use super::*;
     use crate::commands::testing::{
@@ -274,6 +275,25 @@ mod tests {
             .into_iter()
             .find(|command| command.name() == name);
         found.unwrap_or_else(|| panic!("no plugin registers {name}"))
+    }
+
+    #[test]
+    fn every_summary_written_as_a_message_id_is_in_the_en_us_files() {
+        let commands = crate::builder::GameBuilder::stock()
+            .assemble()
+            .unwrap()
+            .commands;
+
+        for tree in commands.trees().commands() {
+            for node in tree.flatten().nodes {
+                let named = node.named.into_iter().map(|param| param.summary);
+                for summary in std::iter::once(node.summary).chain(named) {
+                    let id = !summary.is_empty() && !summary.contains(' ');
+                    let found = Locale::EnUs.lookup(&summary, &[]).is_some();
+                    assert!(!id || found, "{}: {summary}", tree.name());
+                }
+            }
+        }
     }
 
     #[test]

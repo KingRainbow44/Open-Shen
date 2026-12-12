@@ -1,8 +1,9 @@
+use open_shen_i18n::Locale;
 use open_shen_transport::admin::AdminError;
 use tonic::{Code, Status};
 
-/// The gRPC status of a router error, carrying the error's own text.
-pub fn status(error: &AdminError) -> Status {
+/// The gRPC status of a router error, carrying the error's text in `locale`.
+pub fn status(error: &AdminError, locale: Locale) -> Status {
     let code = match error {
         AdminError::PermissionDenied(_) => Code::PermissionDenied,
         AdminError::PlayerOffline(_) | AdminError::Rejected(_) => Code::FailedPrecondition,
@@ -13,7 +14,7 @@ pub fn status(error: &AdminError) -> Status {
         AdminError::NotHere | AdminError::WrongServer | AdminError::Internal(_) => Code::Internal,
     };
 
-    Status::new(code, error.to_string())
+    Status::new(code, error.message(locale))
 }
 
 #[cfg(test)]
@@ -56,7 +57,7 @@ mod tests {
             (AdminError::Internal("gone".to_owned()), Code::Internal),
         ];
         for (error, code) in cases {
-            let status = status(&error);
+            let status = status(&error, Locale::EnUs);
             assert_eq!(status.code(), code, "{error:?}");
             assert_eq!(status.message(), error.to_string());
         }
@@ -64,7 +65,7 @@ mod tests {
 
     #[test]
     fn a_rejection_names_its_retcode() {
-        let status = status(&AdminError::Rejected(Retcode::MAIL_EXPIRED));
+        let status = status(&AdminError::Rejected(Retcode::MAIL_EXPIRED), Locale::EnUs);
 
         assert!(status.message().contains("628"), "{}", status.message());
     }

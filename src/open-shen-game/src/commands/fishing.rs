@@ -34,8 +34,9 @@ fn cast(world: &mut World, player: Entity, args: &Args) -> Result<Reply, Failure
     };
 
     let has_bait = item::count(world, player, bait) >= 1;
-    let fish = fish_pool::cast_by_gm(world, player, bait, has_bait, target)
-        .map_err(|retcode| Failure::refused(AdminError::Rejected(retcode).to_string()))?;
+    let fish = fish_pool::cast_by_gm(world, player, bait, has_bait, target).map_err(|retcode| {
+        Failure::refused(AdminError::Rejected(retcode).message(args.locale()))
+    })?;
 
     Ok(Reply::success(text!(
         "The pool chose fish {fish:value} for bait {bait:value}.",

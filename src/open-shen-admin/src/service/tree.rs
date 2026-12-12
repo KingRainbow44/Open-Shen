@@ -8,6 +8,7 @@ use open_shen_commands::{
     Lookup, LookupCx, LookupKey, OnlinePlayer, PlayerSpec, Players, Reply, Resolved, TargetSource,
     Text,
 };
+use open_shen_i18n::Locale;
 use open_shen_transport::proto::{CommandInfo, RegisteredCommand};
 use open_shen_types::{PermissionSet, Uid};
 use tracing::debug;
@@ -105,6 +106,7 @@ pub(super) fn check_line(
     line: &str,
     remembered: Option<Uid>,
     held: &PermissionSet,
+    locale: Locale,
 ) -> Result<(), Reply> {
     let target = remembered.map_or(TargetSource::None, |uid| {
         TargetSource::Remembered(PlayerSpec::Uid(uid))
@@ -120,6 +122,7 @@ pub(super) fn check_line(
             lookup: &AnyName,
             players,
             help: HelpLayout::Terminal,
+            locale,
         };
         match registry.run_line(line, &cx) {
             LineOutcome::Invalid(reply) => {
@@ -155,25 +158,26 @@ fn refused_alike(registry: &CommandRegistry<()>, line: &str, held: &PermissionSe
 pub(super) fn listed(
     registry: &CommandRegistry<()>,
     held: &PermissionSet,
+    locale: Locale,
 ) -> Vec<v1::CommandEntry> {
     let mut listed: Vec<v1::CommandEntry> = registry
         .remote()
         .iter()
         .filter(|tree| tree.allows_any(held))
-        .map(|tree| entry(tree, held))
+        .map(|tree| entry(tree, held, locale))
         .collect();
     listed.sort_by(|left, right| left.name.cmp(&right.name));
 
     listed
 }
 
-fn entry(tree: &CommandTree<()>, held: &PermissionSet) -> v1::CommandEntry {
+fn entry(tree: &CommandTree<()>, held: &PermissionSet, locale: Locale) -> v1::CommandEntry {
     let usage = tree.usage_under(CommandTree::<()>::ROOT, held);
 
     v1::CommandEntry {
         name: tree.name().to_owned(),
         aliases: tree.aliases().iter().map(ToString::to_string).collect(),
-        summary: tree.summary().to_owned(),
+        summary: tree.summary_in(locale).into_owned(),
         usage: usage.iter().map(Text::to_plain).collect(),
     }
 }
@@ -251,7 +255,7 @@ mod tests {
     ) -> Result<(), Vec<String>> {
         let registry = node_registry(&table());
 
-        check_line(&registry, line, remembered, held).map_err(|reply| plain(&reply))
+        check_line(&registry, line, remembered, held, Locale::EnUs).map_err(|reply| plain(&reply))
     }
 
     #[test]
@@ -300,7 +304,7 @@ mod tests {
         ];
 
         for line in lines {
-            let checked = check_line(&registry, line, None, &PermissionSet::all());
+            let checked = check_line(&registry, line, None, &PermissionSet::all(), Locale::EnUs);
 
             assert_eq!(checked.map_err(|reply| plain(&reply)), Ok(()), "{line}");
         }
@@ -372,6 +376,7 @@ mod tests {
                 line,
                 None,
                 &PermissionSet::all(),
+                Locale::EnUs,
             )
         };
 
@@ -389,7 +394,7 @@ mod tests {
         let registry = node_registry(&table());
         let held = PermissionSet::parse("command.give,command.rain").unwrap();
 
-        let listed = listed(&registry, &held);
+        let listed = listed(&registry, &held, Locale::EnUs);
 
         let names: Vec<&str> = listed.iter().map(|entry| entry.name.as_str()).collect();
         assert_eq!(names, ["give", "rain"]);
@@ -436,7 +441,7 @@ mod tests {
         };
         let registry = node_registry(&[info(give()), rain]);
 
-        let listed = listed(&registry, &PermissionSet::all());
+        let listed = listed(&registry, &PermissionSet::all(), Locale::EnUs);
 
         let rain = listed.iter().find(|entry| entry.name == "rain").unwrap();
         assert_eq!(rain.summary, "rain <seconds>");

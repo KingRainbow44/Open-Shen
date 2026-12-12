@@ -1,5 +1,8 @@
 //! Positions: a player to go to, or three axes, each absolute or relative to the caller.
 
+use std::fmt;
+
+use open_shen_i18n::Locale;
 use open_shen_types::Uid;
 use serde::{Deserialize, Serialize};
 
@@ -138,30 +141,45 @@ pub struct Origin {
 }
 
 /// Why a relative position could not be made absolute.
-#[derive(Clone, Copy, Debug, PartialEq, thiserror::Error)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Unresolved {
-    #[error(
-        "A position with ~ starts from your own, and the console, the CLI and the admin API have \
-         none. Type the position as X Y Z."
-    )]
     NoPosition,
-    #[error("Your position could not be read for ~. Type the position as X Y Z.")]
     Unread,
-    #[error(
-        "A position with ~ is read in your scene {current}, so it cannot name scene {scene}. \
-         Leave the scene out, or type the position as X Y Z."
-    )]
     OtherScene { scene: u32, current: u32 },
-    #[error("A coordinate with ~ goes past the largest value a coordinate can hold.")]
     TooFar,
-    #[error(
-        "Player {uid} is not in your world, so ~ cannot place them. Use tp @{uid} @s to bring \
-         them to you."
-    )]
     OtherWorld { uid: Uid },
-    #[error("Player {uid} is offline. This command needs an online player.")]
     Offline { uid: Uid },
 }
+
+impl Unresolved {
+    pub fn message(self, locale: Locale) -> String {
+        match self {
+            Self::NoPosition => locale.text("commands-unresolved-no-position"),
+            Self::Unread => locale.text("commands-unresolved-unread"),
+            Self::OtherScene { scene, current } => locale.format(
+                "commands-unresolved-other-scene",
+                &[("current", current.into()), ("scene", scene.into())],
+            ),
+            Self::TooFar => locale.text("commands-unresolved-too-far"),
+            Self::OtherWorld { uid } => locale.format(
+                "commands-unresolved-other-world",
+                &[("uid", uid.to_string().into())],
+            ),
+            Self::Offline { uid } => locale.format(
+                "commands-unresolved-offline",
+                &[("uid", uid.to_string().into())],
+            ),
+        }
+    }
+}
+
+impl fmt::Display for Unresolved {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(&self.message(Locale::EnUs))
+    }
+}
+
+impl std::error::Error for Unresolved {}
 
 impl<H> Walk<'_, H> {
     /// A player or `x y z`; a location may add a scene after `x y z` only.
@@ -278,7 +296,7 @@ impl<H> Walk<'_, H> {
         match self.parse_value(&scene, "scene", word, state)? {
             ArgValue::Id(id) => Ok(id),
             _ => Err(ErrorKind::BadId {
-                noun: LookupKey::Scene.noun(),
+                key: LookupKey::Scene,
                 got: word.text.as_str().into(),
             }),
         }

@@ -15,6 +15,7 @@ use open_shen_ecs::prelude::{
     Avatar, ChildOf, Component, Entity, GameData, HandlerCtx, IntoScheduleConfigs, Outbox, Phase,
     PlayerIndex, PlayerPhase, Registrar, World,
 };
+use open_shen_i18n::Locale;
 use open_shen_player_core::avatar::{self, AvatarCore};
 use open_shen_player_core::basic::{self, profile::Profile};
 use open_shen_player_core::item::{self, Reliquary, Weapon};
@@ -560,7 +561,7 @@ async fn text_rsp(
     language: Option<LanguageType>,
     target: &SharedTarget,
 ) -> GmTalkRsp {
-    let lang = console_lang(env, language);
+    let lang = language.and_then(text_map);
     let executed = run_line(env, uid, &online.permissions, line, lang, Some(target)).await;
 
     GmTalkRsp {
@@ -763,17 +764,18 @@ async fn run_op(
                 level,
                 profile_icon,
                 permissions: online.permissions.to_db_string(),
-                commands: commands(&env.commands, &online.permissions),
+                commands: commands(&env.commands, &online.permissions, locale(env, language)),
                 tree: env.console.get().map(|console| {
+                    let locale = locale(env, language);
                     console
                         .dispatcher()
-                        .registry(|registry| trees(registry, &online.permissions))
+                        .registry(|registry| trees(registry, &online.permissions, locale))
                 }),
                 target: target.lock().await.get(),
             }))
         }
         Op::Run { line, console } => {
-            let lang = console_lang(env, language);
+            let lang = language.and_then(text_map);
             let remembered = console.then_some(target);
             let executed = run_line(env, uid, &online.permissions, &line, lang, remembered).await;
             Ok(Data::Run(RunLines {
@@ -784,7 +786,7 @@ async fn run_op(
             }))
         }
         Op::Names(query) => {
-            let language = console_lang(env, language).map(Lang::suffix);
+            let language = language.and_then(text_map).map(Lang::suffix);
             let names = names(env, online, uid, language, query).await?;
             Ok(Data::Names(NameList { names }))
         }
@@ -1077,12 +1079,12 @@ fn search_failed(search: &str, error: &JoinError) -> Failure {
 }
 
 /// Every command but `help` and `target`, which the panel brings its own of.
-fn trees<H>(registry: &CommandTrees<H>, held: &PermissionSet) -> Vec<TreeEntry> {
+fn trees<H>(registry: &CommandTrees<H>, held: &PermissionSet, locale: Locale) -> Vec<TreeEntry> {
     let commands = registry.commands().iter().chain(registry.remote());
 
     commands
         .map(|tree| TreeEntry {
-            tree: tree.flatten(),
+            tree: tree.flatten().localized(locale),
             allowed: tree.allowed_nodes(held),
         })
         .collect()
@@ -1129,10 +1131,12 @@ fn player_entry(
     NameEntry { unique, candidate }
 }
 
-/// `None` reads names in `[game.console] language`, as chat does.
-fn console_lang(env: &RuntimeEnv, language: Option<LanguageType>) -> Option<Lang> {
-    let names = env.data.names();
-    language.and_then(text_map).filter(|lang| names.has(*lang))
+/// The player's client language, else `[game.console] language`.
+pub(crate) fn locale(env: &RuntimeEnv, language: Option<LanguageType>) -> Locale {
+    let client = language.and_then(text_map);
+    let console = env.console.get().map(|console| console.lang_of(None));
+
+    client.or(console).map_or(Locale::default(), Locale::from)
 }
 
 fn names_lang(names: &NameIndex, language: Option<LanguageType>) -> Lang {
@@ -1148,23 +1152,26 @@ fn localized(names: &NameIndex, kind: NameKind, lang: Lang, id: u32) -> &str {
 }
 
 /// Every command, `allowed` where `help` would list it.
-fn commands(registry: &CommandRegistry, held: &PermissionSet) -> Vec<CommandEntry> {
+fn commands(registry: &CommandRegistry, held: &PermissionSet, locale: Locale) -> Vec<CommandEntry> {
     let trees = registry.trees();
-    let builtins = trees.builtins().iter().map(|tree| entry(tree, true));
+    let builtins = trees
+        .builtins()
+        .iter()
+        .map(|tree| entry(tree, true, locale));
     let typed = trees
         .commands()
         .iter()
-        .map(|tree| entry(tree, tree.allows_any(held)));
+        .map(|tree| entry(tree, tree.allows_any(held), locale));
 
     builtins.chain(typed).collect()
 }
 
-fn entry<H>(tree: &CommandTree<H>, allowed: bool) -> CommandEntry {
+fn entry<H>(tree: &CommandTree<H>, allowed: bool, locale: Locale) -> CommandEntry {
     CommandEntry {
         name: tree.name().to_owned(),
         aliases: tree.aliases().iter().map(ToString::to_string).collect(),
         usage: one_line_usage(tree),
-        summary: tree.summary().to_owned(),
+        summary: tree.summary_in(locale).into_owned(),
         allowed,
     }
 }
@@ -1689,7 +1696,11 @@ mod tests {
 
     #[test]
     fn the_tree_lists_every_command_with_the_nodes_the_player_may_use() {
-        let entries = trees(&quest_and_fly(), &held("command.quest.accept"));
+        let entries = trees(
+            &quest_and_fly(),
+            &held("command.quest.accept"),
+            Locale::EnUs,
+        );
 
         let name = |entry: &TreeEntry| entry.tree.nodes[0].kind.name().to_owned();
         assert_eq!(
@@ -1714,7 +1725,7 @@ mod tests {
     fn the_command_list_names_the_builtins_and_marks_what_the_player_may_run() {
         let registry = CommandRegistry::new(crate::commands::stock_commands()).unwrap();
 
-        let entries = commands(&registry, &held("command.give"));
+        let entries = commands(&registry, &held("command.give"), Locale::EnUs);
 
         let entry = |name: &str| entries.iter().find(|entry| entry.name == name).unwrap();
         assert_eq!(entries[0].name, "help");
@@ -1854,7 +1865,7 @@ mod tests {
             profile_icon: "UI_AvatarIcon_PlayerGirl_Circle".to_owned(),
             permissions: "*".to_owned(),
             commands: Vec::new(),
-            tree: Some(trees(&list, &held("*"))),
+            tree: Some(trees(&list, &held("*"), Locale::EnUs)),
             target: Some(PlayerSpec::Uid(Uid(100_000_002))),
         });
         let hello = json_rsp(Reply::new(json!(10), Ok(hello)));

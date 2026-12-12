@@ -6,6 +6,7 @@ use open_shen_commands::{
 };
 use open_shen_ecs::prelude::{Entity, ObjectGuid, World, target_uid};
 use open_shen_player_core::avatar::by_id;
+use open_shen_transport::admin::AdminError;
 use open_shen_types::{AvatarId, Guid, Retcode, Uid};
 
 use super::handler::Handler;
@@ -24,8 +25,9 @@ fn set(world: &mut World, player: Entity, args: &Args) -> Result<Reply, Failure>
     let ids = args.ids("avatars")?;
     let uid = target_uid(world, player)?;
     let guids = guids(world, player, uid, &ids)?;
-    crate::seam::set_up_current_team(world, player, &guids)
-        .map_err(|retcode| Failure::refused(Retcode(retcode.0).refusal()))?;
+    crate::seam::set_up_current_team(world, player, &guids).map_err(|retcode| {
+        Failure::refused(AdminError::Rejected(Retcode(retcode.0)).message(args.locale()))
+    })?;
 
     let ids: Vec<String> = ids.iter().map(u32::to_string).collect();
 

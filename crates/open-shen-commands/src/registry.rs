@@ -624,7 +624,7 @@ impl<H> CommandTree<H> {
 fn help() -> CommandDef<Builtin> {
     builtin("help")
         .alias("?")
-        .summary("List the commands you may run, or describe one.")
+        .summary("commands-help-summary")
         .runs(Builtin::Help)
         .then(arg("page", ArgType::int(1, MAX_HELP_PAGE)).runs(Builtin::Help))
         .then(
@@ -641,7 +641,7 @@ fn help() -> CommandDef<Builtin> {
 fn target() -> CommandDef<Builtin> {
     builtin("target")
         .alias("t")
-        .summary("Remember a target for the commands that follow, or forget it.")
+        .summary("commands-target-summary")
         .then(player().runs(Builtin::Target))
         .then(literal("off").value().runs(Builtin::Target))
 }
@@ -698,6 +698,7 @@ fn is_valid_alias(alias: &str) -> bool {
 
 #[cfg(test)]
 mod tests {
+    use open_shen_i18n::Locale;
     use open_shen_types::PermissionSet;
 
     use super::*;
@@ -1246,7 +1247,7 @@ mod tests {
             LineOutcome::Run(dispatch) if *dispatch.handler == "routed"
         ));
         assert_eq!(registry.suggest("sa", 2, &cx).items[0].insert, "say");
-        assert!(registry.describe("say", &[], &held).is_ok());
+        assert!(registry.describe("say", &[], &held, Locale::EnUs).is_ok());
     }
 
     #[test]

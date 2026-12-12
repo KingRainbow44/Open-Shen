@@ -1,12 +1,13 @@
 //! Domain arguments: ids and names the frontend resolves through the game's tables.
 
+use open_shen_i18n::Locale;
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
 use crate::args::Args;
 use crate::player::{PlayerSpec, is_decimal};
 
 macro_rules! lookup_keys {
-    ($($key:ident => $name:literal, $noun:literal, $plural:literal;)+) => {
+    ($($key:ident => $name:literal;)+) => {
         /// A table a `Lookup` argument resolves against.
         #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
         pub enum LookupKey {
@@ -25,82 +26,72 @@ macro_rules! lookup_keys {
                     Self::Unknown => "unknown",
                 }
             }
-
-            const fn nouns(self) -> (&'static str, &'static str) {
-                match self {
-                    $(Self::$key => ($noun, $plural),)+
-                    Self::Unknown => ("value", "values"),
-                }
-            }
         }
     };
 }
 
 lookup_keys! {
-    AbyssWarLevel => "abyss_war_level", "abyss war level", "abyss war levels";
-    Activity => "activity", "activity", "activities";
-    AmusementStage => "amusement_stage", "amusement stage", "amusement stages";
-    Avatar => "avatar", "avatar", "avatars";
-    CatchableMonster => "catchable_monster", "monster", "monsters";
-    ChessMap => "chess_map", "chess map", "chess maps";
-    DailyTask => "daily_task", "daily task", "daily tasks";
-    DropTag => "drop_tag", "drop tag", "drop tags";
-    Dungeon => "dungeon", "dungeon", "dungeons";
-    Effigy2Level => "effigy2_level", "effigy level", "effigy levels";
-    EffigyChallenge => "effigy_challenge", "effigy challenge", "effigy challenges";
-    ExpeditionPath => "expedition_path", "expedition path", "expedition paths";
-    ExploreArea => "explore_area", "exploration area", "exploration areas";
-    FishBait => "fish_bait", "fish bait", "fish baits";
-    Fungus => "fungus", "fungus", "fungi";
-    FungusCultivate => "fungus_cultivate", "fungus cultivation", "fungus cultivations";
-    FungusPlotDungeon => "fungus_plot_dungeon", "fungus plot dungeon", "fungus plot dungeons";
-    FungusTrainingDungeon => "fungus_training_dungeon", "fungus training dungeon",
-        "fungus training dungeons";
-    Gadget => "gadget", "gadget", "gadgets";
-    Gallery => "gallery", "gallery", "galleries";
-    GcgCard => "gcg_card", "card", "cards";
-    GcgChar => "gcg_char", "character card", "character cards";
-    GcgGuest => "gcg_guest", "card game guest", "card game guests";
-    GcgLevel => "gcg_level", "card game level", "card game levels";
-    Group => "group", "group", "groups";
-    GroupConfig => "group_config", "group config", "group configs";
-    GroupLink => "group_link", "group link", "group links";
-    GroupVar => "group_var", "group variable", "group variables";
-    HideAndSeekMap => "hide_and_seek_map", "hide and seek map", "hide and seek maps";
-    HomeModule => "home_module", "home module", "home modules";
-    IrodoriLevel => "irodori_level", "Irodori level", "Irodori levels";
-    IrodoriTheme => "irodori_theme", "Irodori theme", "Irodori themes";
-    Item => "item", "item", "items";
-    LevelTag => "level_tag", "level tag", "level tags";
-    MainQuest => "main_quest", "main quest", "main quests";
-    Monster => "monster", "monster", "monsters";
-    MonsterAffix => "monster_affix", "monster affix", "monster affixes";
-    MpPlay => "mp_play", "multiplayer play", "multiplayer plays";
-    OpenState => "open_state", "open state", "open states";
-    Point => "point", "point", "points";
-    ProductCard => "product_card", "card product", "card products";
-    ProductMcoin => "product_mcoin", "Genesis Crystal product", "Genesis Crystal products";
-    Quest => "quest", "quest", "quests";
-    RandTask => "rand_task", "random task", "random tasks";
-    RankedGallery => "ranked_gallery", "ranked match gallery", "ranked match galleries";
-    RunningQuest => "running_quest", "quest", "quests";
-    Scene => "scene", "scene", "scenes";
-    ServerBuff => "server_buff", "server buff", "server buffs";
-    SlabDungeon => "slab_dungeon", "slab dungeon", "slab dungeons";
-    SpawnableGadget => "spawnable_gadget", "gadget", "gadgets";
-    Suite => "suite", "suite", "suites";
-    Talk => "talk", "talk", "talks";
-    VintageHunt => "vintage_hunt", "vintage hunt", "vintage hunts";
+    AbyssWarLevel => "abyss_war_level";
+    Activity => "activity";
+    AmusementStage => "amusement_stage";
+    Avatar => "avatar";
+    CatchableMonster => "catchable_monster";
+    ChessMap => "chess_map";
+    DailyTask => "daily_task";
+    DropTag => "drop_tag";
+    Dungeon => "dungeon";
+    Effigy2Level => "effigy2_level";
+    EffigyChallenge => "effigy_challenge";
+    ExpeditionPath => "expedition_path";
+    ExploreArea => "explore_area";
+    FishBait => "fish_bait";
+    Fungus => "fungus";
+    FungusCultivate => "fungus_cultivate";
+    FungusPlotDungeon => "fungus_plot_dungeon";
+    FungusTrainingDungeon => "fungus_training_dungeon";
+    Gadget => "gadget";
+    Gallery => "gallery";
+    GcgCard => "gcg_card";
+    GcgChar => "gcg_char";
+    GcgGuest => "gcg_guest";
+    GcgLevel => "gcg_level";
+    Group => "group";
+    GroupConfig => "group_config";
+    GroupLink => "group_link";
+    GroupVar => "group_var";
+    HideAndSeekMap => "hide_and_seek_map";
+    HomeModule => "home_module";
+    IrodoriLevel => "irodori_level";
+    IrodoriTheme => "irodori_theme";
+    Item => "item";
+    LevelTag => "level_tag";
+    MainQuest => "main_quest";
+    Monster => "monster";
+    MonsterAffix => "monster_affix";
+    MpPlay => "mp_play";
+    OpenState => "open_state";
+    Point => "point";
+    ProductCard => "product_card";
+    ProductMcoin => "product_mcoin";
+    Quest => "quest";
+    RandTask => "rand_task";
+    RankedGallery => "ranked_gallery";
+    RunningQuest => "running_quest";
+    Scene => "scene";
+    ServerBuff => "server_buff";
+    SlabDungeon => "slab_dungeon";
+    SpawnableGadget => "spawnable_gadget";
+    Suite => "suite";
+    Talk => "talk";
+    VintageHunt => "vintage_hunt";
 }
 
 impl LookupKey {
-    /// The thing one row is, as messages name it: "No item is called ...".
-    pub const fn noun(self) -> &'static str {
-        self.nouns().0
-    }
+    /// What `count` rows are, as messages name them: "No item is called ...".
+    pub fn noun(self, locale: Locale, count: usize) -> String {
+        let id = format!("commands-noun-{}", self.name().replace('_', "-"));
 
-    pub const fn plural(self) -> &'static str {
-        self.nouns().1
+        locale.format(&id, &[("count", count.into())])
     }
 }
 

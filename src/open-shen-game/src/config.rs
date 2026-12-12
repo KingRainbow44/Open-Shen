@@ -8,6 +8,7 @@ use std::time::Duration;
 use open_shen_bootstrap::{ConfigDoc, ConfigError};
 use open_shen_common::{MAIL_CONTENT_MAX_BYTES, MAIL_SENDER_MAX_BYTES, MAIL_TITLE_MAX_BYTES};
 use open_shen_feature_mail::system::MAX_ATTACHMENTS;
+use open_shen_i18n::Locale;
 use open_shen_lua::VmLimits;
 use open_shen_resources::{Lang, ResourcesConfig};
 use open_shen_transport::tunnel::TunnelListenConfig;
@@ -593,7 +594,7 @@ pub struct ConsoleConfig {
     pub contact_avatar_id: u32,
     pub contact_name_card_id: u32,
     pub reply_timeout_ms: u64,
-    /// The text map suffix names are read in when the caller has no client language: `EN`.
+    /// The caller's language when it has no client: `en-US`, or a text map suffix such as `EN`.
     pub language: String,
     pub color: ConsoleColor,
 }
@@ -618,7 +619,7 @@ impl Default for ConsoleConfig {
             // The starting name card every player holds.
             contact_name_card_id: 210001,
             reply_timeout_ms: 10_000,
-            language: "EN".to_owned(),
+            language: "en-US".to_owned(),
             color: ConsoleColor::Auto,
         }
     }
@@ -627,9 +628,11 @@ impl Default for ConsoleConfig {
 impl ConsoleConfig {
     /// `None` for a name that is no 7.2 text map, which the config load refuses.
     pub fn lang(&self) -> Option<Lang> {
-        Lang::ALL
+        let suffix = Lang::ALL
             .into_iter()
-            .find(|lang| lang.suffix().eq_ignore_ascii_case(&self.language))
+            .find(|lang| lang.suffix().eq_ignore_ascii_case(&self.language));
+
+        suffix.or_else(|| Locale::from_tag(&self.language).map(Lang::from))
     }
 
     pub fn reply_timeout(&self) -> Duration {
@@ -937,7 +940,7 @@ fn check_audit(section: &AuditSection) -> Result<(), ConfigError> {
 fn check_console(section: &ConsoleConfig) -> Result<(), ConfigError> {
     let invalid = |key, detail| ConfigError::Invalid { path: "game.console".into(), key, detail };
     if section.lang().is_none() {
-        let detail = format!("{} is not a text map language", section.language);
+        let detail = format!("{} is not a client language", section.language);
         return Err(invalid("language", detail));
     }
 
@@ -1126,6 +1129,18 @@ mod tests {
         assert!(!chinese.game.console.stdin);
         assert_eq!(console.color, ConsoleColor::Auto);
         assert_eq!(chinese.game.console.color, ConsoleColor::Never);
+    }
+
+    #[test]
+    fn the_console_language_is_an_en_us_tag_by_default_and_reads_any_client_language_tag() {
+        let console = load("").unwrap().game.console;
+        let japanese = load("[game.console]\nlanguage = \"ja-JP\"\n").unwrap();
+        let taiwanese = load("[game.console]\nlanguage = \"zh_tw\"\n").unwrap();
+
+        assert_eq!(console.language, "en-US");
+        assert_eq!(japanese.game.console.lang(), Some(Lang::Jp));
+        assert_eq!(taiwanese.game.console.lang(), Some(Lang::Cht));
+        assert!(load("[game.console]\nlanguage = \"pt-BR\"\n").is_err());
     }
 
     #[test]

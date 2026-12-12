@@ -6,6 +6,7 @@ use open_shen_commands::{
     TargetSource,
 };
 use open_shen_ecs::prelude::{Entity, GameData, PlayerUid, World};
+use open_shen_i18n::Locale;
 use open_shen_resources::{Lang, ResourcePack};
 use open_shen_transport::admin::CustomOp;
 use open_shen_types::{PermissionSet, Uid};
@@ -28,14 +29,13 @@ pub(crate) fn run(
 ) -> Result<Reply, String> {
     let uid = uid_of(world, player).map_err(|failure| failure.text.to_plain())?;
     let data = world.resource::<GameData>().0.clone();
+    let locale = Locale::from(lang);
     let parsed = parse(tree, hash, op, uid, &data, lang)
-        .map_err(|error| refusal(world, tree, hash, op, &error))?;
+        .map_err(|error| refusal(world, tree, hash, op, &error, locale))?;
 
     let Handler::World(exec) = *tree.run(parsed.run) else {
-        return Err(format!(
-            "The {} command does not run on a world.",
-            tree.name()
-        ));
+        let name = [("command", tree.name().into())];
+        return Err(locale.format("command-world-not-on-a-world", &name));
     };
 
     exec(world, player, &parsed.args).map_err(|failure| failure.text.to_plain())
@@ -48,22 +48,23 @@ fn refusal(
     hash: u64,
     op: &CustomOp,
     error: &ParseError,
+    locale: Locale,
 ) -> String {
-    let error = error.kind.to_string();
+    let error = error.kind.message(locale);
     if op.tree_hash == 0 || op.tree_hash == hash {
         return error;
     }
 
-    let game = world.get_resource::<ServerCalls>().map_or_else(
-        || "This game".to_owned(),
-        |calls| format!("Game {}", calls.server_id().get()),
-    );
+    let command = ("command", tree.name().into());
+    let version = match world.get_resource::<ServerCalls>() {
+        Some(calls) => {
+            let game = ("game", calls.server_id().get().to_string().into());
+            locale.format("command-world-other-version-on-game", &[game, command])
+        }
+        None => locale.format("command-world-other-version-here", &[command]),
+    };
 
-    format!(
-        "{error} {game} runs another version of the {} command. Try again once every game runs \
-         the same build.",
-        tree.name()
-    )
+    format!("{error} {version}")
 }
 
 /// Parses `op` with `uid` supplied as the target, in `lang`; `hash` is `tree`'s own.
@@ -92,6 +93,7 @@ pub(crate) fn parse(
         lookup: &lookup,
         players: &NoPlayers,
         help: HelpLayout::Unpaged,
+        locale: Locale::from(lang),
     };
 
     let line = std::iter::once(tree.name().to_owned())
@@ -257,6 +259,19 @@ mod tests {
 
         assert_eq!(unhashed, ours);
         assert!(!ours.contains("another version"), "{ours}");
+    }
+
+    #[test]
+    fn a_line_that_does_not_parse_is_refused_in_the_lines_language() {
+        let (mut world, player) = world();
+        let trees = trees();
+        let tree = &trees.commands()[0];
+        let op = snow_op(&["deep"], &[], hash());
+
+        let english = run(&mut world, player, tree, hash(), &op, Lang::En).unwrap_err();
+        let german = run(&mut world, player, tree, hash(), &op, Lang::De).unwrap_err();
+
+        assert_ne!(german, english);
     }
 
     #[test]

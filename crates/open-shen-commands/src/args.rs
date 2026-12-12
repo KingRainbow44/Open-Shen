@@ -1,5 +1,6 @@
 //! `Args`: a parsed line's values by argument name, read with `?` and never a panic.
 
+use open_shen_i18n::Locale;
 use open_shen_types::Uid;
 use serde::{Deserialize, Serialize};
 
@@ -14,9 +15,20 @@ use crate::position::{Origin, Position, Unresolved};
 pub struct Args {
     values: Vec<(Box<str>, ArgValue)>,
     literals: Vec<Box<str>>,
+    /// The caller's locale, which every handler kind writes its reply in.
+    #[serde(skip)]
+    locale: Locale,
 }
 
 impl Args {
+    pub fn locale(&self) -> Locale {
+        self.locale
+    }
+
+    pub fn with_locale(self, locale: Locale) -> Self {
+        Self { locale, ..self }
+    }
+
     pub(crate) fn insert(&mut self, name: &str, value: ArgValue) {
         self.values.push((name.into(), value));
     }
@@ -40,12 +52,12 @@ impl Args {
     pub fn i64(&self, name: &str) -> Result<i64, Failure> {
         match self.value(name)? {
             ArgValue::Int(value) => Ok(*value),
-            _ => Err(mistyped(name, "a whole number")),
+            _ => Err(self.mistyped(name, "commands-argument-as-int")),
         }
     }
 
     pub fn u32(&self, name: &str) -> Result<u32, Failure> {
-        u32::try_from(self.i64(name)?).map_err(|_| mistyped(name, "a whole number from 0"))
+        u32::try_from(self.i64(name)?).map_err(|_| self.mistyped(name, "commands-argument-as-u32"))
     }
 
     /// `default` when the line left the optional `name` out.
@@ -84,14 +96,14 @@ impl Args {
     pub fn f32(&self, name: &str) -> Result<f32, Failure> {
         match self.value(name)? {
             ArgValue::Float(value) => Ok(*value),
-            _ => Err(mistyped(name, "a number")),
+            _ => Err(self.mistyped(name, "commands-argument-as-float")),
         }
     }
 
     pub fn id(&self, name: &str) -> Result<u32, Failure> {
         match self.value(name)? {
             ArgValue::Id(id) => Ok(*id),
-            _ => Err(mistyped(name, "an id")),
+            _ => Err(self.mistyped(name, "commands-argument-as-id")),
         }
     }
 
@@ -101,7 +113,7 @@ impl Args {
             .iter()
             .map(|value| match value {
                 ArgValue::Id(id) => Ok(*id),
-                _ => Err(mistyped(name, "a list of ids")),
+                _ => Err(self.mistyped(name, "commands-argument-as-ids")),
             })
             .collect()
     }
@@ -110,7 +122,7 @@ impl Args {
     pub fn str(&self, name: &str) -> Result<&str, Failure> {
         match self.value(name)? {
             ArgValue::Word(text) | ArgValue::Choice(text) | ArgValue::Text(text) => Ok(text),
-            _ => Err(mistyped(name, "text")),
+            _ => Err(self.mistyped(name, "commands-argument-as-text")),
         }
     }
 
@@ -124,7 +136,7 @@ impl Args {
             .iter()
             .map(|value| match value {
                 ArgValue::Word(text) | ArgValue::Choice(text) => Ok(text.as_ref()),
-                _ => Err(mistyped(name, "a list of words")),
+                _ => Err(self.mistyped(name, "commands-argument-as-words")),
             })
             .collect()
     }
@@ -132,7 +144,7 @@ impl Args {
     pub fn position(&self, name: &str) -> Result<&Position, Failure> {
         match self.value(name)? {
             ArgValue::Position(position) => Ok(position),
-            _ => Err(mistyped(name, "a position")),
+            _ => Err(self.mistyped(name, "commands-argument-as-position")),
         }
     }
 
@@ -180,16 +192,25 @@ impl Args {
     fn list(&self, name: &str) -> Result<&[ArgValue], Failure> {
         match self.value(name)? {
             ArgValue::List(values) => Ok(values),
-            _ => Err(mistyped(name, "a list")),
+            _ => Err(self.mistyped(name, "commands-argument-as-list")),
         }
     }
 
     fn value(&self, name: &str) -> Result<&ArgValue, Failure> {
         self.get(name).ok_or_else(|| {
-            Failure::internal(format!(
-                "The command read the argument {name}, which it never got."
-            ))
+            let args = [("name", name.to_owned().into())];
+            Failure::internal(self.locale.format("commands-argument-missing", &args))
         })
+    }
+
+    /// `wanted` names one of the `commands-argument-as-*` messages.
+    fn mistyped(&self, name: &str, wanted: &str) -> Failure {
+        let args = [
+            ("name", name.to_owned().into()),
+            ("wanted", self.locale.text(wanted).into()),
+        ];
+
+        Failure::internal(self.locale.format("commands-argument-mistyped", &args))
     }
 }
 
@@ -203,12 +224,6 @@ impl<'a> FromIterator<(&'a str, ArgValue)> for Args {
 
         args
     }
-}
-
-fn mistyped(name: &str, wanted: &str) -> Failure {
-    Failure::internal(format!(
-        "The command read the argument {name} as {wanted}, which it is not."
-    ))
 }
 
 #[cfg(test)]

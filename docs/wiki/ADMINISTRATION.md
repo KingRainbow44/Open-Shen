@@ -134,6 +134,12 @@ On `127.0.0.1`, the admin server needs no certificate and the CLI reaches it wit
 
 Any other `listen` address requires `[admin.tls] dir`. Without it, the binary exits with code 2.
 
+`[admin] language` sets the language of the admin server's error messages, command summaries
+and command replies: `de-DE`, `en-US` (the default), `es-ES`, `fr-FR`, `id-ID`, `it-IT`, `ja-JP`,
+`ko-KR`, `pt-PT`, `ru-RU`, `th-TH`, `tr-TR`, `vi-VN`, `zh-CN` or `zh-TW`. Any other value stops
+the server at startup. The game answers a request in this language, and reads names in it when
+its resource pack holds them.
+
 ### Command lines: `run` and `shell`
 
 `run` sends one console command line to the game that registered the command, and prints its
@@ -171,6 +177,10 @@ On a terminal, both commands print the styled words of a reply in color, with th
 the color of its status, such as red for an error. A reply that the game sends without styles
 prints plain. Color is off when the output is not a terminal, when
 `NO_COLOR` is set, or when `TERM` is `dumb`.
+
+`--language` sets the language of the help and of the text the CLI writes itself, as a BCP 47
+tag such as `ja-JP`. Without the flag, `OPEN_SHEN_ADMIN_LANGUAGE` applies, and `en-US` is the
+default. Command replies and refusals come in the admin server's `[admin] language`.
 
 ## Accounts
 

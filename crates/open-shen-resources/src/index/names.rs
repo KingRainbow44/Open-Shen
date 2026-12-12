@@ -1,5 +1,6 @@
 use std::collections::BTreeMap;
 
+use open_shen_i18n::Locale;
 use serde::Deserialize;
 use tracing::warn;
 
@@ -112,6 +113,50 @@ impl Lang {
             Self::Th => "TH",
             Self::Tr => "TR",
             Self::Vi => "VI",
+        }
+    }
+}
+
+impl From<Lang> for Locale {
+    fn from(lang: Lang) -> Self {
+        match lang {
+            Lang::Chs => Self::ZhCn,
+            Lang::Cht => Self::ZhTw,
+            Lang::De => Self::DeDe,
+            Lang::En => Self::EnUs,
+            Lang::Es => Self::EsEs,
+            Lang::Fr => Self::FrFr,
+            Lang::Id => Self::IdId,
+            Lang::It => Self::ItIt,
+            Lang::Jp => Self::JaJp,
+            Lang::Kr => Self::KoKr,
+            Lang::Pt => Self::PtPt,
+            Lang::Ru => Self::RuRu,
+            Lang::Th => Self::ThTh,
+            Lang::Tr => Self::TrTr,
+            Lang::Vi => Self::ViVn,
+        }
+    }
+}
+
+impl From<Locale> for Lang {
+    fn from(locale: Locale) -> Self {
+        match locale {
+            Locale::ZhCn => Self::Chs,
+            Locale::ZhTw => Self::Cht,
+            Locale::DeDe => Self::De,
+            Locale::EnUs => Self::En,
+            Locale::EsEs => Self::Es,
+            Locale::FrFr => Self::Fr,
+            Locale::IdId => Self::Id,
+            Locale::ItIt => Self::It,
+            Locale::JaJp => Self::Jp,
+            Locale::KoKr => Self::Kr,
+            Locale::PtPt => Self::Pt,
+            Locale::RuRu => Self::Ru,
+            Locale::ThTh => Self::Th,
+            Locale::TrTr => Self::Tr,
+            Locale::ViVn => Self::Vi,
         }
     }
 }
@@ -355,6 +400,35 @@ mod tests {
 
     fn english(rows: Vec<NameRow>) -> NameIndex {
         NameIndex::from_rows(BTreeMap::from([(Lang::En, rows)]))
+    }
+
+    #[test]
+    fn every_text_map_language_is_one_locale_and_back() {
+        let tags = Lang::ALL.map(|lang| (lang.suffix(), Locale::from(lang).tag()));
+
+        assert_eq!(
+            tags,
+            [
+                ("CHS", "zh-CN"),
+                ("CHT", "zh-TW"),
+                ("DE", "de-DE"),
+                ("EN", "en-US"),
+                ("ES", "es-ES"),
+                ("FR", "fr-FR"),
+                ("ID", "id-ID"),
+                ("IT", "it-IT"),
+                ("JP", "ja-JP"),
+                ("KR", "ko-KR"),
+                ("PT", "pt-PT"),
+                ("RU", "ru-RU"),
+                ("TH", "th-TH"),
+                ("TR", "tr-TR"),
+                ("VI", "vi-VN"),
+            ]
+        );
+        for locale in Locale::ALL {
+            assert_eq!(Locale::from(Lang::from(locale)), locale);
+        }
     }
 
     #[test]

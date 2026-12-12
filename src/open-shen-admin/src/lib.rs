@@ -69,7 +69,8 @@ pub async fn run_on(
     let listen = listener
         .local_addr()
         .map_err(|source| AdminServerError::Bind { addr: config.listen, source })?;
-    let auth = TokenAuth::from_config(&config.tokens, |name| std::env::var(name).ok())?;
+    let auth = TokenAuth::from_config(&config.tokens, |name| std::env::var(name).ok())?
+        .in_locale(config.locale());
     tls::check_listen(listen, config.tls.as_ref())?;
     let tls = config.tls.as_ref().map(tls::server_tls).transpose()?;
 
@@ -139,7 +140,11 @@ fn start_presence(
 }
 
 fn admin_service(config: &AdminConfig, broker: &Broker) -> AdminServiceServer<Admin> {
-    let admin = Admin::new(AdminRouter::new(broker.clone()), broker.scope().clone());
+    let admin = Admin::new(
+        AdminRouter::new(broker.clone()),
+        broker.scope().clone(),
+        config.locale(),
+    );
     AdminServiceServer::new(admin)
         .max_decoding_message_size(config.max_message_bytes)
         .max_encoding_message_size(config.max_message_bytes)

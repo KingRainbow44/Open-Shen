@@ -1,31 +1,32 @@
+use std::ffi::OsString;
 use std::net::IpAddr;
 use std::path::PathBuf;
 
-use clap::{Args, Parser, Subcommand, ValueEnum};
+use clap::{Arg, Args, CommandFactory, Parser, Subcommand, ValueEnum};
 use open_shen_commands::reader::quote;
+use open_shen_i18n::Locale;
 use time::OffsetDateTime;
 use time::format_description::well_known::Rfc3339;
 use tonic::codegen::http::Uri;
-use tonic::codegen::http::uri::Authority;
+use tonic::codegen::http::uri::{Authority, InvalidUri};
 
-/// Operator commands against a region's admin server.
+use crate::locale;
+
+pub const LANGUAGE_ENV: &str = "OPEN_SHEN_ADMIN_LANGUAGE";
+
 #[derive(Debug, Parser)]
 #[command(name = "open-shen-cli", version)]
 pub struct Cli {
-    /// `https://` uses TLS; plain `http://` only reaches a loopback address.
     #[arg(
         long,
         env = "OPEN_SHEN_ADMIN_ENDPOINT",
         default_value = "http://127.0.0.1:22400"
     )]
     pub endpoint: String,
-    /// Prefer the variable: an argument shows up in process lists.
     #[arg(long, env = "OPEN_SHEN_ADMIN_TOKEN", hide_env_values = true)]
     pub token: String,
-    /// A PEM certificate to trust besides the system roots, such as the server's `cert.pem`.
     #[arg(long, env = "OPEN_SHEN_ADMIN_CA")]
     pub ca: Option<PathBuf>,
-    /// Another region than the admin server's own.
     #[arg(long, default_value = "")]
     pub region: String,
     #[arg(long, value_enum, default_value_t = Output::Text)]
@@ -60,16 +61,13 @@ pub enum Command {
     Maintenance(MaintenanceCommand),
     #[command(subcommand)]
     Audit(AuditCommand),
-    /// Runs a command line on a game that registered it.
     Run {
         #[arg(long)]
         uid: Option<u32>,
         #[arg(last = true, required = true)]
         line: Vec<String>,
     },
-    /// Types command lines with Tab completion until Ctrl-D; text only, so scripts use `run`.
     Shell {
-        /// The player lines aim at until `target` changes it.
         #[arg(long, value_parser = clap::value_parser!(u32).range(1..))]
         uid: Option<u32>,
     },
@@ -77,7 +75,6 @@ pub enum Command {
 
 #[derive(Debug, Subcommand)]
 pub enum AccountCommand {
-    /// The password is one line read from stdin, never an argument.
     Create {
         username: String,
         #[arg(long)]
@@ -95,17 +92,14 @@ pub enum AccountCommand {
         account_id: u32,
         permissions: String,
     },
-    /// Every account holding exactly FROM gets TO.
     PermissionsReplace {
         from: String,
         to: String,
     },
-    /// Permanent without `--until`.
     Ban {
         account_id: u32,
         #[arg(long, value_parser = parse_time)]
         until: Option<OffsetDateTime>,
-        /// The 7.2 client shows only its own codes, such as `FORBID_CHEATING_PLUGINS`.
         #[arg(long, default_value = "")]
         reason: String,
     },
@@ -141,7 +135,6 @@ pub enum PlayerCommand {
         y: f32,
         #[arg(allow_negative_numbers = true)]
         z: f32,
-        /// 0: the current scene.
         #[arg(long, default_value_t = 0)]
         scene: u32,
     },
@@ -164,7 +157,6 @@ pub enum PlayerCommand {
         uid: u32,
         action: QuestAction,
         quest_id: u32,
-        /// Accept past the startability gate; refused on a finish.
         #[arg(long)]
         force: bool,
     },
@@ -184,7 +176,6 @@ pub enum PlayerCommand {
         expire_days: u32,
         #[arg(long, default_value = "")]
         sender: String,
-        /// The item limit type the claim counts under; 0, none, as official muip mails.
         #[arg(long, default_value_t = 0)]
         item_limit_type: u32,
     },
@@ -201,38 +192,32 @@ pub enum PlayerCommand {
     Unlockmap {
         uid: u32,
     },
-    /// A moderation verdict on the nickname or signature the player set.
     AuditResult {
         uid: u32,
         kind: AuditKind,
         content: String,
         verdict: Verdict,
     },
-    /// A moderation verdict on the item rename `rename_id` names, waiting as `name`.
     RenameAuditResult {
         uid: u32,
         rename_id: u32,
         name: String,
         verdict: Verdict,
     },
-    /// Clears the avatar's set name; the reason picks the mail.
     RenameReset {
         uid: u32,
         avatar_id: u32,
         reason: RenameResetReason,
     },
-    /// `currency` is its item id; the balance may go below zero.
     ChargeBack {
         uid: u32,
         currency: u32,
         amount: u32,
     },
-    /// Permanent without `--until`.
     Ban {
         uid: u32,
         #[arg(long, value_parser = parse_time)]
         until: Option<OffsetDateTime>,
-        /// The 7.2 client shows only its own codes, such as `FORBID_CHEATING_PLUGINS`.
         #[arg(long, default_value = "")]
         reason: String,
     },
@@ -245,12 +230,10 @@ pub enum PlayerCommand {
     Reactivate {
         uid: u32,
     },
-    /// The last save; an online player's unsaved changes are not in it.
     Export {
         uid: u32,
         file: PathBuf,
     },
-    /// Replaces the whole stored player; it must be offline.
     Import {
         uid: u32,
         file: PathBuf,
@@ -281,7 +264,6 @@ pub struct FindKey {
 #[derive(Debug, Subcommand)]
 pub enum ServerCommand {
     List {
-        /// A server kind such as `game`; every kind when left out.
         #[arg(long, default_value = "")]
         kind: String,
     },
@@ -290,13 +272,11 @@ pub enum ServerCommand {
         seconds: u32,
         text: String,
     },
-    /// The live quest report of one game, the lowest live one without `--server`.
     QuestReport {
         #[arg(long)]
         server: Option<u32>,
         #[arg(long)]
         json: bool,
-        /// One main quest; every one when left out.
         #[arg(long)]
         main: Option<u32>,
     },
@@ -319,12 +299,10 @@ pub enum GlobalMailCommand {
         sender: String,
         #[arg(long, default_value_t = 0)]
         expire_days: u32,
-        /// The send time when left out.
         #[arg(long, value_parser = parse_time)]
         begin: Option<OffsetDateTime>,
         #[arg(long, value_parser = parse_time)]
         end: OffsetDateTime,
-        /// Accounts created at or after it never get the mail; the send time when left out.
         #[arg(long, value_parser = parse_time)]
         created_before: Option<OffsetDateTime>,
     },
@@ -347,12 +325,10 @@ pub enum CalendarCommand {
         kind: CalendarKind,
         id: u32,
     },
-    /// Sets a banner entry that ended now; `remove banner` brings a permanent one's default back.
     DisableBanner {
         schedule_id: u32,
         banner_id: u32,
     },
-    /// Sets a banner entry from now until `--end`, 2031-01-01 UTC when left out.
     EnableBanner {
         schedule_id: u32,
         banner_id: u32,
@@ -370,7 +346,6 @@ pub enum CalendarSet {
         begin: OffsetDateTime,
         #[arg(value_parser = parse_time)]
         end: OffsetDateTime,
-        /// `KIND:P,...`, a `NewActivityCondType` code and its params; every one must hold.
         #[arg(long = "cond", value_parser = parse_condition)]
         conditions: Vec<ConditionArg>,
     },
@@ -383,7 +358,6 @@ pub enum CalendarSet {
         end: OffsetDateTime,
         #[arg(long = "cond", value_parser = parse_condition)]
         conditions: Vec<ConditionArg>,
-        /// The encoded `BannerOverridesBin`, sent as is; the row's lists without it.
         #[arg(long)]
         payload: Option<PathBuf>,
     },
@@ -408,10 +382,8 @@ pub enum DeadCommand {
     List {
         #[arg(long)]
         uid: Option<u32>,
-        /// dbgate lists at most 100 a page.
         #[arg(long, default_value_t = 100, value_parser = clap::value_parser!(u32).range(1..=100))]
         limit: u32,
-        /// The cursor a full page prints last.
         #[arg(long, requires = "after_seq")]
         after_uid: Option<u32>,
         #[arg(long, requires = "after_uid")]
@@ -433,7 +405,6 @@ pub enum DeadCommand {
 
 #[derive(Debug, Subcommand)]
 pub enum ProtoCommand {
-    /// `<Message>.<field>=<number>`, as in `SceneEntityInfo.entity_id=9`.
     Remap {
         version: String,
         #[arg(required = true, value_parser = parse_remap)]
@@ -442,7 +413,6 @@ pub enum ProtoCommand {
     Clear {
         version: String,
     },
-    /// `dir` is a path on the gate hosts.
     Load {
         version: String,
         dir: String,
@@ -471,13 +441,11 @@ pub enum MaintenanceCommand {
 
 #[derive(Debug, Subcommand)]
 pub enum AuditCommand {
-    /// Newest first.
     List {
         #[arg(long, value_parser = parse_time)]
         since: Option<OffsetDateTime>,
         #[arg(long, value_parser = parse_time)]
         until: Option<OffsetDateTime>,
-        /// The audit form, such as `token ops` or `player 100000001`.
         #[arg(long)]
         caller: Option<String>,
         #[arg(long)]
@@ -557,15 +525,83 @@ pub struct ItemArg {
     pub count: u32,
 }
 
+/// Builds the clap tree with `--language` and every help text read in `locale`.
+///
+/// `Cli` has no `language` field, since `main` reads it ahead of clap for help.
+pub fn command(locale: Locale) -> clap::Command {
+    let language = Arg::new("language")
+        .long("language")
+        .value_name("LANGUAGE")
+        .global(true)
+        .env(LANGUAGE_ENV)
+        .default_value(Locale::default().tag())
+        .value_parser(parse_language);
+    let mut lookup = |id: &str| locale.lookup(id, &[]);
+
+    localized(Cli::command().arg(language), "operator-cli", &mut lookup)
+}
+
+/// Reads `<prefix>-summary` as the about and `<prefix>-param-<arg>` as each help.
+fn localized(
+    command: clap::Command,
+    prefix: &str,
+    lookup: &mut impl FnMut(&str) -> Option<String>,
+) -> clap::Command {
+    let mut command = command.mut_args(|arg| {
+        let id = format!("{prefix}-param-{}", arg.get_id().as_str().replace('_', "-"));
+        match lookup(&id) {
+            Some(help) => arg.help(help),
+            None => arg,
+        }
+    });
+
+    if let Some(about) = lookup(&format!("{prefix}-summary")) {
+        command = command.about(about);
+    }
+
+    command.mut_subcommands(|subcommand| {
+        let prefix = format!("{prefix}-{}", subcommand.get_name());
+        localized(subcommand, &prefix, lookup)
+    })
+}
+
+/// Reads `--language` ahead of clap.
+///
+/// The variable, then en-US, when the words have none.
+/// Words after `--` belong to `run`'s line.
+pub fn language(words: &[OsString], variable: Option<String>) -> Locale {
+    let mut words = words
+        .iter()
+        .skip(1)
+        .map(|word| word.to_string_lossy())
+        .take_while(|word| word != "--");
+    let mut tag = None;
+    while let Some(word) = words.next() {
+        if word == "--language" {
+            tag = words.next().map(|tag| tag.into_owned());
+        } else if let Some(value) = word.strip_prefix("--language=") {
+            tag = Some(value.to_owned());
+        }
+    }
+
+    let tag = tag.or(variable).unwrap_or_default();
+
+    Locale::from_tag(&tag).unwrap_or_default()
+}
+
+fn parse_language(text: &str) -> Result<Locale, String> {
+    let invalid = || locale().format("operator-cli-language-invalid", &[("text", text.into())]);
+
+    Locale::from_tag(text).ok_or_else(invalid)
+}
+
 /// `ID:COUNT`, as in `202:1000`.
 fn parse_item(text: &str) -> Result<ItemArg, String> {
     let parsed = text
         .split_once(':')
         .and_then(|(id, count)| Some((id.parse().ok()?, count.parse().ok()?)));
     let Some((item_id, count)) = parsed else {
-        return Err(format!(
-            "\"{text}\" is not an item stack. Write it as ID:COUNT, as in 202:1000."
-        ));
+        return Err(locale().format("operator-cli-item-invalid", &[("text", text.into())]));
     };
 
     Ok(ItemArg { item_id, count })
@@ -574,10 +610,8 @@ fn parse_item(text: &str) -> Result<ItemArg, String> {
 /// RFC 3339, as in `2026-11-20T18:00:00Z`.
 fn parse_time(text: &str) -> Result<OffsetDateTime, String> {
     OffsetDateTime::parse(text, &Rfc3339).map_err(|error| {
-        format!(
-            "\"{text}\" is not an RFC 3339 time ({error}). Write it as in \
-                 2026-11-20T18:00:00Z."
-        )
+        let args = [("text", text.into()), ("error", error.to_string().into())];
+        locale().format("operator-cli-time-invalid", &args)
     })
 }
 
@@ -585,8 +619,7 @@ fn parse_time(text: &str) -> Result<OffsetDateTime, String> {
 ///
 /// `KIND:` takes no params.
 fn parse_condition(text: &str) -> Result<ConditionArg, String> {
-    let malformed =
-        || format!("\"{text}\" is not a condition. Write it as KIND:P,..., as in 3:20,1.");
+    let malformed = || locale().format("operator-cli-condition-invalid", &[("text", text.into())]);
     let (kind, params) = text.split_once(':').ok_or_else(malformed)?;
     let kind = kind.parse().map_err(|_| malformed())?;
     let params = params
@@ -603,12 +636,7 @@ fn parse_condition(text: &str) -> Result<ConditionArg, String> {
 ///
 /// The message is everything before the last dot.
 fn parse_remap(text: &str) -> Result<RemapArg, String> {
-    let malformed = || {
-        format!(
-            "\"{text}\" is not a remap. Write it as <Message>.<field>=<number>, as in \
-             SceneEntityInfo.entity_id=9."
-        )
-    };
+    let malformed = || locale().format("operator-cli-remap-invalid", &[("text", text.into())]);
     let (path, number) = text.split_once('=').ok_or_else(malformed)?;
     let (message, field) = path.rsplit_once('.').ok_or_else(malformed)?;
     if message.is_empty() || field.is_empty() {
@@ -628,30 +656,25 @@ fn parse_remap(text: &str) -> Result<RemapArg, String> {
 ///
 /// Userinfo would hide the real host.
 pub fn check_endpoint(endpoint: &str) -> Result<(), String> {
-    let uri: Uri = endpoint
-        .parse()
-        .map_err(|error| format!("The endpoint \"{endpoint}\" is not a valid URL ({error})."))?;
+    let refused = |id| locale().format(id, &[("endpoint", endpoint.into())]);
+    let uri: Uri = endpoint.parse().map_err(|error: InvalidUri| {
+        let args = [
+            ("endpoint", endpoint.into()),
+            ("error", error.to_string().into()),
+        ];
+        locale().format("operator-cli-endpoint-unparsed", &args)
+    })?;
     let authority = uri.authority().map(Authority::as_str).unwrap_or_default();
 
     if authority.contains('@') {
-        return Err(
-            "The endpoint carries a user name or password, which hides the real host. Pass the \
-             token with --token instead."
-                .to_owned(),
-        );
+        return Err(locale().text("operator-cli-endpoint-userinfo"));
     }
 
     match uri.scheme_str() {
         Some("https") => Ok(()),
         Some("http") if uri.host().is_some_and(is_loopback) => Ok(()),
-        Some("http") => Err(format!(
-            "The endpoint \"{endpoint}\" would send the token in the clear. Use https:// for \
-             a remote host."
-        )),
-        _ => Err(format!(
-            "The endpoint \"{endpoint}\" starts with neither http:// nor https://. Start it \
-             with https://."
-        )),
+        Some("http") => Err(refused("operator-cli-endpoint-clear")),
+        _ => Err(refused("operator-cli-endpoint-scheme")),
     }
 }
 
@@ -668,8 +691,6 @@ fn is_loopback(host: &str) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use clap::CommandFactory;
-
     use super::*;
 
     fn parse(args: &[&str]) -> Cli {
@@ -682,6 +703,85 @@ mod tests {
     #[test]
     fn the_cli_definition_is_consistent() {
         Cli::command().debug_assert();
+        command(Locale::EnUs).debug_assert();
+    }
+
+    #[test]
+    fn every_help_message_names_a_command_or_argument_of_the_tree() {
+        let source = include_str!("../../../locales/en-US/operator.ftl");
+        let mut asked = Vec::new();
+        localized(Cli::command(), "operator-cli", &mut |id: &str| {
+            asked.push(id.to_owned());
+            None
+        });
+
+        let help = source
+            .lines()
+            .filter_map(|line| line.split_once(" = ").map(|(id, _)| id))
+            .filter(|id| id.ends_with("-summary") || id.contains("-param-"));
+        for id in help.filter(|id| *id != "operator-cli-param-language") {
+            assert!(asked.iter().any(|asked| asked == id), "{id}");
+        }
+    }
+
+    #[test]
+    fn help_reads_its_text_from_the_bundle() {
+        let about = |locale| {
+            let command = command(locale);
+            let ban = command
+                .find_subcommand("account")
+                .unwrap()
+                .find_subcommand("ban");
+            ban.unwrap().get_about().unwrap().to_string()
+        };
+
+        assert_eq!(about(Locale::EnUs), "Permanent without `--until`.");
+        for locale in Locale::ALL {
+            assert_eq!(
+                about(locale),
+                locale.text("operator-cli-account-ban-summary")
+            );
+        }
+    }
+
+    #[test]
+    fn the_language_comes_from_the_flag_then_the_variable_then_en_us() {
+        let language = |words: &[&str], variable: Option<&str>| {
+            let words: Vec<OsString> = words.iter().map(OsString::from).collect();
+            super::language(&words, variable.map(str::to_owned))
+        };
+        let cli = "open-shen-cli";
+
+        assert_eq!(
+            language(&[cli, "--language", "ja-JP", "shell"], None),
+            Locale::JaJp
+        );
+        assert_eq!(
+            language(&[cli, "shell", "--language=ko_kr"], Some("de-DE")),
+            Locale::KoKr
+        );
+        assert_eq!(language(&[cli, "shell"], Some("de-DE")), Locale::DeDe);
+        assert_eq!(
+            language(&[cli, "run", "--", "--language", "ja-JP"], None),
+            Locale::EnUs
+        );
+        assert_eq!(
+            language(&[cli, "--language", "Klingon"], None),
+            Locale::EnUs
+        );
+        assert_eq!(language(&[cli], None), Locale::EnUs);
+    }
+
+    #[test]
+    fn the_language_flag_parses_anywhere_and_refuses_an_unknown_tag() {
+        let parse = |words: &[&str]| {
+            let full = ["open-shen-cli", "--token", "t"].iter().chain(words);
+            command(Locale::EnUs).try_get_matches_from(full)
+        };
+
+        assert!(parse(&["--language", "ja-JP", "server", "count"]).is_ok());
+        assert!(parse(&["server", "count", "--language", "zh_tw"]).is_ok());
+        assert!(parse(&["--language", "pt-BR", "server", "count"]).is_err());
     }
 
     #[test]

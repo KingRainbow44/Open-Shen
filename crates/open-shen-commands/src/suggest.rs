@@ -259,7 +259,7 @@ impl<H> Here<'_, H> {
         }
 
         self.tilde(found);
-        found.hints.push(ty.hint(""));
+        found.hints.push(ty.hint("", self.cx.locale));
     }
 
     /// Only for a player: the console, the CLI and the admin API stand nowhere `~` could read.
@@ -322,7 +322,7 @@ impl<H> Here<'_, H> {
             }
             ArgType::Repeat { element, .. } => self.argument(name, element, state, found),
             ArgType::Position | ArgType::Location => self.destinations(ty, found),
-            _ => found.hints.push(ty.hint(name)),
+            _ => found.hints.push(ty.hint(name, self.cx.locale)),
         }
     }
 
@@ -385,7 +385,7 @@ impl<H> Here<'_, H> {
                 (true, _) => {}
                 (false, true) => self.param_value(param, head, value, state, found),
                 // The bare prefix form takes a digit first, which no name completes.
-                (false, false) => found.hints.push(param.ty.hint(&param.name)),
+                (false, false) => found.hints.push(param.ty.hint(&param.name, self.cx.locale)),
             }
             return;
         }
@@ -422,7 +422,7 @@ impl<H> Here<'_, H> {
                 let candidates = self.cx.lookup.suggest(*key, value, &lookup_cx);
                 self.names(*key, &lookup_cx, &candidates, head, found);
             }
-            ty => found.hints.push(ty.hint(&param.name)),
+            ty => found.hints.push(ty.hint(&param.name, self.cx.locale)),
         }
     }
 
