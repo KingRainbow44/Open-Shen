@@ -164,3 +164,27 @@ operator-plugin-sandbox = L'accesso a file system, rete e ambiente (filesystem, 
 operator-plugin-declined = Il plugin '{ $id }' resta disattivato. Ti verrà chiesto di nuovo al prossimo avvio.
 operator-plugin-enabled = Plugin '{ $id }' attivato in { $path }.
 operator-plugin-write-failed = Impossibile scrivere { $path }: { $error }. Il plugin '{ $id }' funziona finché il server non si ferma, e ti verrà chiesto di nuovo al prossimo avvio.
+
+## The `plugin` console command, on the plugins of this process.
+
+operator-plugin-console-summary = Elenca, abilita, disabilita o ricarica i plugin server di questo processo.
+operator-plugin-console-list-summary = Elenca ogni plugin di questo processo con stato, errori e permessi.
+operator-plugin-console-enable-summary = Riattiva un plugin di questo processo.
+operator-plugin-console-disable-summary = Disattiva un plugin di questo processo finché non viene abilitato o il processo si riavvia.
+operator-plugin-console-reload-summary = Rilegge la cartella del plugin e lo passa alla nuova build.
+operator-plugin-console-entry = { $role }: { $id } { $version }, { $state }, { $faults ->
+        [one] { $faults } errore
+       *[other] { $faults } errori
+    }, permessi: { $grants }
+operator-plugin-console-running = in esecuzione
+operator-plugin-console-off = disabilitato
+operator-plugin-console-faulted = in errore
+operator-plugin-console-no-grants = nessuno
+operator-plugin-console-none = Nessun plugin è caricato in questo processo.
+operator-plugin-console-enabled = Plugin '{ $id }' abilitato su { $role }.
+operator-plugin-console-disabled = Plugin '{ $id }' disabilitato su { $role }.
+operator-plugin-console-reloaded = Plugin '{ $id }' ricaricato su { $role }.
+operator-plugin-console-failed = Il plugin '{ $id }' su { $role } non è stato ricaricato: { $error }
+operator-plugin-console-not-loaded = Il plugin '{ $id }' non è caricato in questo processo. Aggiungilo a [plugins] enabled con i suoi permessi e riavvia; un server avviato in un terminale lo chiede.
+operator-plugin-console-not-running = Nessun plugin '{ $id }' è in esecuzione in questo processo.
+operator-plugin-console-usage = Uso: plugin list | plugin enable <id> | plugin disable <id> | plugin reload <id>

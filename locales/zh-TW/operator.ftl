@@ -157,3 +157,24 @@ operator-plugin-sandbox = 這裡不提供檔案系統、網路和環境變數（
 operator-plugin-declined = 外掛 '{ $id }' 維持關閉。下次啟動時會再次詢問。
 operator-plugin-enabled = 已在 { $path } 中啟用外掛 '{ $id }'。
 operator-plugin-write-failed = 無法寫入 { $path }：{ $error }。外掛 '{ $id }' 會執行到伺服器停止，下次啟動時會再次詢問。
+
+## The `plugin` console command, on the plugins of this process.
+
+operator-plugin-console-summary = 列出、啟用、停用或重新載入此程序的伺服器外掛。
+operator-plugin-console-list-summary = 列出此程序的每個外掛及其狀態、故障次數和權限。
+operator-plugin-console-enable-summary = 重新啟用此程序的外掛。
+operator-plugin-console-disable-summary = 停用此程序的外掛，直到再次啟用或程序重新啟動。
+operator-plugin-console-reload-summary = 重新讀取外掛資料夾並切換到新組建。
+operator-plugin-console-entry = { $role }：{ $id } { $version }，{ $state }，故障 { $faults } 次，權限：{ $grants }
+operator-plugin-console-running = 執行中
+operator-plugin-console-off = 已停用
+operator-plugin-console-faulted = 因故障停止
+operator-plugin-console-no-grants = 無
+operator-plugin-console-none = 此程序未載入任何外掛。
+operator-plugin-console-enabled = 已在 { $role } 上啟用外掛 '{ $id }'。
+operator-plugin-console-disabled = 已在 { $role } 上停用外掛 '{ $id }'。
+operator-plugin-console-reloaded = 已在 { $role } 上重新載入外掛 '{ $id }'。
+operator-plugin-console-failed = { $role } 上的外掛 '{ $id }' 未能重新載入：{ $error }
+operator-plugin-console-not-loaded = 外掛 '{ $id }' 未在此程序中載入。請將其連同權限加入 [plugins] enabled 並重新啟動；在終端機中啟動的伺服器會詢問是否啟用它。
+operator-plugin-console-not-running = 此程序中沒有執行外掛 '{ $id }'。
+operator-plugin-console-usage = 用法：plugin list | plugin enable <id> | plugin disable <id> | plugin reload <id>

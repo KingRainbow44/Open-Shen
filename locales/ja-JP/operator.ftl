@@ -157,3 +157,24 @@ operator-plugin-sandbox = ファイルシステム、ネットワーク、環境
 operator-plugin-declined = プラグイン '{ $id }' は無効のままです。次回の起動時にもう一度確認します。
 operator-plugin-enabled = { $path } でプラグイン '{ $id }' を有効にしました。
 operator-plugin-write-failed = { $path } に書き込めませんでした: { $error }。プラグイン '{ $id }' はサーバーが停止するまで動作し、次回の起動時にもう一度確認します。
+
+## The `plugin` console command, on the plugins of this process.
+
+operator-plugin-console-summary = このプロセスのサーバープラグインを一覧表示、有効化、無効化、または再読み込みします。
+operator-plugin-console-list-summary = このプロセスの各プラグインを状態、障害数、権限とともに一覧表示します。
+operator-plugin-console-enable-summary = このプロセスのプラグインを再び有効にします。
+operator-plugin-console-disable-summary = このプロセスのプラグインを、有効にするかプロセスが再起動するまで無効にします。
+operator-plugin-console-reload-summary = プラグインのフォルダーを読み直し、新しいビルドに切り替えます。
+operator-plugin-console-entry = { $role }: { $id } { $version }、{ $state }、障害 { $faults } 件、権限: { $grants }
+operator-plugin-console-running = 実行中
+operator-plugin-console-off = 無効
+operator-plugin-console-faulted = 障害で停止
+operator-plugin-console-no-grants = なし
+operator-plugin-console-none = このプロセスに読み込まれたプラグインはありません。
+operator-plugin-console-enabled = { $role } でプラグイン '{ $id }' を有効にしました。
+operator-plugin-console-disabled = { $role } でプラグイン '{ $id }' を無効にしました。
+operator-plugin-console-reloaded = { $role } でプラグイン '{ $id }' を再読み込みしました。
+operator-plugin-console-failed = { $role } のプラグイン '{ $id }' を再読み込みできませんでした: { $error }
+operator-plugin-console-not-loaded = プラグイン '{ $id }' はこのプロセスに読み込まれていません。権限とともに [plugins] enabled に追加して再起動してください。ターミナルで起動したサーバーは有効にするか確認します。
+operator-plugin-console-not-running = このプロセスで動作しているプラグイン '{ $id }' はありません。
+operator-plugin-console-usage = 使い方: plugin list | plugin enable <id> | plugin disable <id> | plugin reload <id>

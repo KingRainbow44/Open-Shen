@@ -158,3 +158,24 @@ operator-plugin-sandbox = Akses sistem berkas, jaringan, dan lingkungan (filesys
 operator-plugin-declined = Plugin '{ $id }' tetap nonaktif. Anda akan ditanya lagi pada start berikutnya.
 operator-plugin-enabled = Plugin '{ $id }' diaktifkan di { $path }.
 operator-plugin-write-failed = Tidak dapat menulis { $path }: { $error }. Plugin '{ $id }' berjalan sampai server berhenti, dan Anda akan ditanya lagi pada start berikutnya.
+
+## The `plugin` console command, on the plugins of this process.
+
+operator-plugin-console-summary = Daftar, aktifkan, nonaktifkan, atau muat ulang plugin server pada proses ini.
+operator-plugin-console-list-summary = Daftar setiap plugin pada proses ini beserta status, kegagalan, dan izinnya.
+operator-plugin-console-enable-summary = Aktifkan kembali plugin pada proses ini.
+operator-plugin-console-disable-summary = Nonaktifkan plugin pada proses ini sampai diaktifkan lagi atau proses dimulai ulang.
+operator-plugin-console-reload-summary = Baca ulang folder plugin dan pindahkan ke build baru.
+operator-plugin-console-entry = { $role }: { $id } { $version }, { $state }, { $faults } kegagalan, izin: { $grants }
+operator-plugin-console-running = berjalan
+operator-plugin-console-off = nonaktif
+operator-plugin-console-faulted = gagal
+operator-plugin-console-no-grants = tidak ada
+operator-plugin-console-none = Tidak ada plugin yang dimuat pada proses ini.
+operator-plugin-console-enabled = Plugin '{ $id }' diaktifkan di { $role }.
+operator-plugin-console-disabled = Plugin '{ $id }' dinonaktifkan di { $role }.
+operator-plugin-console-reloaded = Plugin '{ $id }' dimuat ulang di { $role }.
+operator-plugin-console-failed = Plugin '{ $id }' di { $role } tidak dimuat ulang: { $error }
+operator-plugin-console-not-loaded = Plugin '{ $id }' tidak dimuat pada proses ini. Tambahkan ke [plugins] enabled beserta izinnya lalu mulai ulang; server yang dijalankan di terminal akan menanyakannya.
+operator-plugin-console-not-running = Tidak ada plugin '{ $id }' yang berjalan pada proses ini.
+operator-plugin-console-usage = Penggunaan: plugin list | plugin enable <id> | plugin disable <id> | plugin reload <id>

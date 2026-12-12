@@ -22,6 +22,9 @@ the game's glue asks a `LoadedPlugin` for world and thread instances.
   HMAC-tagged so only files this host wrote are deserialised.
 - `capability.rs`: `Capabilities::resolve`, the manifest's asks intersected with the operator's
   grants; `CapabilityError` names a missing required node.
+- `console.rs`: The console's `plugin list|enable|disable|reload`: `ConsoleCommand` and
+  `run_console`, admin's list, enable, disable and reload on every host this process linked (each
+  registered by `connect`, dropped with its host), the lines from `operator.ftl`.
 - `engine.rs`: The process's `Engine` (component model, epoch interruption), its 1 ms epoch
   ticker thread, the shared `Linker` (WASI 0.2 with `wasi:http`) and `deadline_ticks`.
 - `fixtures.rs`: Test-only (feature `fixtures`): `Fixtures`, a plugins dir of SDK fixture

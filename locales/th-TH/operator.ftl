@@ -157,3 +157,24 @@ operator-plugin-sandbox = การเข้าถึงระบบไฟล์
 operator-plugin-declined = ปลั๊กอิน '{ $id }' ยังคงปิดอยู่ จะถามอีกครั้งเมื่อเริ่มครั้งถัดไป
 operator-plugin-enabled = เปิดใช้ปลั๊กอิน '{ $id }' ใน { $path } แล้ว
 operator-plugin-write-failed = เขียน { $path } ไม่ได้: { $error } ปลั๊กอิน '{ $id }' ทำงานจนกว่าเซิร์ฟเวอร์จะหยุด และจะถามอีกครั้งเมื่อเริ่มครั้งถัดไป
+
+## The `plugin` console command, on the plugins of this process.
+
+operator-plugin-console-summary = แสดงรายการ เปิดใช้ ปิดใช้ หรือโหลดปลั๊กอินเซิร์ฟเวอร์ของโปรเซสนี้ใหม่
+operator-plugin-console-list-summary = แสดงปลั๊กอินแต่ละตัวของโปรเซสนี้พร้อมสถานะ จำนวนข้อผิดพลาด และสิทธิ์
+operator-plugin-console-enable-summary = เปิดใช้ปลั๊กอินของโปรเซสนี้อีกครั้ง
+operator-plugin-console-disable-summary = ปิดใช้ปลั๊กอินของโปรเซสนี้จนกว่าจะเปิดใช้อีกครั้งหรือโปรเซสเริ่มใหม่
+operator-plugin-console-reload-summary = อ่านโฟลเดอร์ของปลั๊กอินอีกครั้งและย้ายไปใช้บิลด์ใหม่
+operator-plugin-console-entry = { $role }: { $id } { $version }, { $state }, ข้อผิดพลาด { $faults } ครั้ง, สิทธิ์: { $grants }
+operator-plugin-console-running = กำลังทำงาน
+operator-plugin-console-off = ปิดใช้
+operator-plugin-console-faulted = หยุดเพราะข้อผิดพลาด
+operator-plugin-console-no-grants = ไม่มี
+operator-plugin-console-none = ไม่มีปลั๊กอินที่โหลดอยู่ในโปรเซสนี้
+operator-plugin-console-enabled = เปิดใช้ปลั๊กอิน '{ $id }' บน { $role } แล้ว
+operator-plugin-console-disabled = ปิดใช้ปลั๊กอิน '{ $id }' บน { $role } แล้ว
+operator-plugin-console-reloaded = โหลดปลั๊กอิน '{ $id }' บน { $role } ใหม่แล้ว
+operator-plugin-console-failed = โหลดปลั๊กอิน '{ $id }' บน { $role } ใหม่ไม่สำเร็จ: { $error }
+operator-plugin-console-not-loaded = ปลั๊กอิน '{ $id }' ไม่ได้โหลดอยู่ในโปรเซสนี้ ให้เพิ่มลงใน [plugins] enabled พร้อมสิทธิ์แล้วเริ่มใหม่ เซิร์ฟเวอร์ที่เริ่มในเทอร์มินัลจะถามถึงปลั๊กอินนี้
+operator-plugin-console-not-running = ไม่มีปลั๊กอิน '{ $id }' ทำงานอยู่ในโปรเซสนี้
+operator-plugin-console-usage = วิธีใช้: plugin list | plugin enable <id> | plugin disable <id> | plugin reload <id>

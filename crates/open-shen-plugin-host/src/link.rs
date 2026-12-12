@@ -19,6 +19,7 @@ use tokio::task::JoinSet;
 use tracing::{debug, warn};
 
 use crate::admin;
+use crate::console::{self, Linked};
 use crate::host::{PluginHost, Reloader};
 use crate::instance::CallError;
 use crate::kv::{self, STORAGE_KV, kv_answer, kv_changes, kv_route};
@@ -86,6 +87,8 @@ impl PluginHost {
         self.messaging.set_link(Link { outbox, worlds });
 
         let plugins: Plugins = self.plugins.clone().into();
+        let reloader = Arc::clone(&self.reloader);
+        console::link(Linked { plugins: Arc::clone(&plugins), reloader });
         let mut tasks = self.tasks();
         tasks.spawn(publish(broker.clone(), outgoing));
         tasks.spawn(serve(Arc::clone(&plugins), instance));

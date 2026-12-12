@@ -159,3 +159,24 @@ operator-plugin-sandbox = Dosya sistemi, ağ ve ortam (filesystem, network, env)
 operator-plugin-declined = '{ $id }' eklentisi kapalı kalıyor. Bir sonraki başlatmada yeniden sorulacak.
 operator-plugin-enabled = '{ $id }' eklentisi { $path } içinde etkinleştirildi.
 operator-plugin-write-failed = { $path } yazılamadı: { $error }. '{ $id }' eklentisi sunucu durana kadar çalışır ve bir sonraki başlatmada yeniden sorulur.
+
+## The `plugin` console command, on the plugins of this process.
+
+operator-plugin-console-summary = Bu sürecin sunucu eklentilerini listeler, etkinleştirir, devre dışı bırakır veya yeniden yükler.
+operator-plugin-console-list-summary = Bu sürecin her eklentisini durumu, hataları ve izinleriyle listeler.
+operator-plugin-console-enable-summary = Bu sürecin bir eklentisini yeniden açar.
+operator-plugin-console-disable-summary = Bu sürecin bir eklentisini, etkinleştirilene veya süreç yeniden başlayana kadar kapatır.
+operator-plugin-console-reload-summary = Eklentinin klasörünü yeniden okur ve onu yeni derlemeye geçirir.
+operator-plugin-console-entry = { $role }: { $id } { $version }, { $state }, { $faults } hata, izinler: { $grants }
+operator-plugin-console-running = çalışıyor
+operator-plugin-console-off = devre dışı
+operator-plugin-console-faulted = hatalı
+operator-plugin-console-no-grants = yok
+operator-plugin-console-none = Bu süreçte yüklü eklenti yok.
+operator-plugin-console-enabled = '{ $id }' eklentisi { $role } üzerinde etkinleştirildi.
+operator-plugin-console-disabled = '{ $id }' eklentisi { $role } üzerinde devre dışı bırakıldı.
+operator-plugin-console-reloaded = '{ $id }' eklentisi { $role } üzerinde yeniden yüklendi.
+operator-plugin-console-failed = { $role } üzerindeki '{ $id }' eklentisi yeniden yüklenmedi: { $error }
+operator-plugin-console-not-loaded = '{ $id }' eklentisi bu süreçte yüklü değil. İzinleriyle birlikte [plugins] enabled listesine ekleyip yeniden başlatın; terminalde başlatılan bir sunucu bunu sorar.
+operator-plugin-console-not-running = Bu süreçte '{ $id }' adlı bir eklenti çalışmıyor.
+operator-plugin-console-usage = Kullanım: plugin list | plugin enable <id> | plugin disable <id> | plugin reload <id>

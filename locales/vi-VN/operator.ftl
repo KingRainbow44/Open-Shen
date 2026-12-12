@@ -158,3 +158,24 @@ operator-plugin-sandbox = Quyền truy cập hệ thống tệp, mạng và môi
 operator-plugin-declined = Plugin '{ $id }' vẫn tắt. Bạn sẽ được hỏi lại ở lần khởi động tiếp theo.
 operator-plugin-enabled = Đã bật plugin '{ $id }' trong { $path }.
 operator-plugin-write-failed = Không thể ghi { $path }: { $error }. Plugin '{ $id }' chạy đến khi máy chủ dừng, và bạn sẽ được hỏi lại ở lần khởi động tiếp theo.
+
+## The `plugin` console command, on the plugins of this process.
+
+operator-plugin-console-summary = Liệt kê, bật, tắt hoặc tải lại các plugin máy chủ của tiến trình này.
+operator-plugin-console-list-summary = Liệt kê từng plugin của tiến trình này cùng trạng thái, số lỗi và quyền.
+operator-plugin-console-enable-summary = Bật lại một plugin của tiến trình này.
+operator-plugin-console-disable-summary = Tắt một plugin của tiến trình này cho đến khi được bật lại hoặc tiến trình khởi động lại.
+operator-plugin-console-reload-summary = Đọc lại thư mục của plugin và chuyển nó sang bản dựng mới.
+operator-plugin-console-entry = { $role }: { $id } { $version }, { $state }, { $faults } lỗi, quyền: { $grants }
+operator-plugin-console-running = đang chạy
+operator-plugin-console-off = đã tắt
+operator-plugin-console-faulted = dừng do lỗi
+operator-plugin-console-no-grants = không có
+operator-plugin-console-none = Không có plugin nào được tải trong tiến trình này.
+operator-plugin-console-enabled = Đã bật plugin '{ $id }' trên { $role }.
+operator-plugin-console-disabled = Đã tắt plugin '{ $id }' trên { $role }.
+operator-plugin-console-reloaded = Đã tải lại plugin '{ $id }' trên { $role }.
+operator-plugin-console-failed = Plugin '{ $id }' trên { $role } không tải lại được: { $error }
+operator-plugin-console-not-loaded = Plugin '{ $id }' chưa được tải trong tiến trình này. Thêm nó vào [plugins] enabled cùng các quyền rồi khởi động lại; máy chủ khởi động trong terminal sẽ hỏi về nó.
+operator-plugin-console-not-running = Không có plugin '{ $id }' nào chạy trong tiến trình này.
+operator-plugin-console-usage = Cách dùng: plugin list | plugin enable <id> | plugin disable <id> | plugin reload <id>
