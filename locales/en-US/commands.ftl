@@ -16,6 +16,8 @@ commands-usage = Usage:
 commands-expected-parameter = a named parameter
 commands-and-more = { $shown }, and { $more } more
 commands-none = none
+# Ends a chat reply too long for the client, after its first messages.
+commands-chat-cut = The rest of this reply was cut at { $messages } messages.
 
 ## Parse errors
 

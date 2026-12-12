@@ -1131,8 +1131,8 @@ fn player_entry(
     NameEntry { unique, candidate }
 }
 
-/// The player's client language, else `[game.console] language`, for help and summaries.
-fn locale(env: &RuntimeEnv, language: Option<LanguageType>) -> Locale {
+/// The player's client language, else `[game.console] language`.
+pub(crate) fn locale(env: &RuntimeEnv, language: Option<LanguageType>) -> Locale {
     let client = language.and_then(text_map);
     let console = env.console.get().map(|console| console.lang_of(None));
 

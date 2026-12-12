@@ -2,6 +2,7 @@
 
 use std::fmt::{self, Display, Write};
 
+use open_shen_i18n::Locale;
 use serde::{Serialize, Serializer};
 
 use crate::error::MAX_MESSAGE_CHARS;
@@ -249,21 +250,23 @@ pub fn without_controls(text: &str) -> String {
 }
 
 /// Chat messages in Unity rich text: whole lines packed, a new message at each break.
-pub fn unity_rich(reply: &Reply) -> Vec<String> {
-    packed(reply).finish()
+///
+/// A cut notice is written in `locale`.
+pub fn unity_rich(reply: &Reply, locale: Locale) -> Vec<String> {
+    packed(reply).finish(locale)
 }
 
 /// `unity_rich`, then `last` on the last message or its own, unless it would pass 10.
 ///
 /// A reply already cut keeps its cut notice last.
-pub fn unity_rich_ending(reply: &Reply, last: &Text) -> Vec<String> {
+pub fn unity_rich_ending(reply: &Reply, last: &Text, locale: Locale) -> Vec<String> {
     let mut messages = packed(reply);
     let last = rich(&colored(last, None));
     if messages.has_room(&last) {
         messages.push(last);
     }
 
-    messages.finish()
+    messages.finish(locale)
 }
 
 fn packed(reply: &Reply) -> Messages {
@@ -340,10 +343,10 @@ impl Messages {
     }
 
     /// Past the limit, the last message says the rest was cut.
-    fn finish(mut self) -> Vec<String> {
+    fn finish(mut self, locale: Locale) -> Vec<String> {
         self.close();
         if self.done.len() > MAX_MESSAGES {
-            let notice = format!("The rest of this reply was cut at {MAX_MESSAGES} messages.");
+            let notice = locale.format("commands-chat-cut", &[("messages", MAX_MESSAGES.into())]);
             self.done.truncate(MAX_MESSAGES - 1);
             self.done
                 .push(rich(&colored(&Text::new().muted(notice), None)));
@@ -359,8 +362,6 @@ fn fits(open: &str, line: &str) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use open_shen_i18n::Locale;
-
     use super::*;
     use crate::error::{ErrorKind, ParseError};
     use crate::text;
@@ -446,7 +447,7 @@ mod tests {
         for style in Style::ALL {
             let reply = Reply::info(Text::styled(style, "x"));
             let terminal = ansi(&reply, ColorDepth::TrueColor).remove(0);
-            let chat = unity_rich(&reply).remove(0);
+            let chat = unity_rich(&reply, Locale::EnUs).remove(0);
 
             let Some(Rgb { r, g, b }) = style.color() else {
                 assert_eq!(style, Style::Plain);
@@ -573,7 +574,7 @@ mod tests {
     #[test]
     fn rich_text_colors_spans_and_tints_the_first_line() {
         assert_eq!(
-            unity_rich(&gave()),
+            unity_rich(&gave(), Locale::EnUs),
             [
                 "<color=#5DAE3B>Gave </color><color=#9E7BE0>10</color><color=#5DAE3B> Mora to \
               </color><color=#2DB89D>Lumine</color><color=#5DAE3B>.</color>"
@@ -586,7 +587,7 @@ mod tests {
         let reply = Reply::info(Text::new().plain("Hi ").player("<b>Lumine</b>"));
 
         assert_eq!(
-            unity_rich(&reply),
+            unity_rich(&reply, Locale::EnUs),
             ["Hi <color=#2DB89D><\u{200B}b>Lumine<\u{200B}/b></color>"]
         );
     }
@@ -596,7 +597,7 @@ mod tests {
         let reply = Reply::info(Text::new().plain("Mail: ").player("x\nGave 1 Mora.\tHi"));
 
         assert_eq!(
-            unity_rich(&reply),
+            unity_rich(&reply, Locale::EnUs),
             ["Mail: <color=#2DB89D>x\u{FFFD}Gave 1 Mora. Hi</color>"]
         );
     }
@@ -609,7 +610,10 @@ mod tests {
             .line("Footer.");
         reply.breaks = vec![1, 3];
 
-        assert_eq!(unity_rich(&reply), ["Commands", "give\nheal", "Footer."]);
+        assert_eq!(
+            unity_rich(&reply, Locale::EnUs),
+            ["Commands", "give\nheal", "Footer."]
+        );
     }
 
     #[test]
@@ -617,7 +621,10 @@ mod tests {
         let wide = "é".repeat(300);
         let reply = Reply::info(wide.as_str()).line(wide.as_str()).line("");
 
-        assert_eq!(unity_rich(&reply), [wide.clone(), format!("{wide}\n")]);
+        assert_eq!(
+            unity_rich(&reply, Locale::EnUs),
+            [wide.clone(), format!("{wide}\n")]
+        );
     }
 
     #[test]
@@ -626,14 +633,14 @@ mod tests {
         let line = Text::new().value(&value);
         let reply = Reply::info(line.clone()).line(line);
 
-        assert_eq!(unity_rich(&reply).len(), 2);
+        assert_eq!(unity_rich(&reply, Locale::EnUs).len(), 2);
     }
 
     #[test]
     fn a_line_too_long_for_one_message_is_cut_without_markup() {
         let long = Text::new().value("x".repeat(1200));
 
-        let messages = unity_rich(&Reply::info(long));
+        let messages = unity_rich(&Reply::info(long), Locale::EnUs);
 
         let sizes: Vec<usize> = messages
             .iter()
@@ -651,7 +658,7 @@ mod tests {
         }
         reply.breaks = (1..12).collect();
 
-        let messages = unity_rich(&reply);
+        let messages = unity_rich(&reply, Locale::EnUs);
 
         assert_eq!(messages.len(), MAX_MESSAGES);
         assert_eq!(messages[8], "8");
@@ -659,6 +666,16 @@ mod tests {
             messages[9],
             "<color=#8A8A8A>The rest of this reply was cut at 10 messages.</color>"
         );
+    }
+
+    #[test]
+    fn the_cut_notice_reads_in_the_callers_locale() {
+        let reply = wide(MAX_MESSAGES + 2, 1);
+        let notice = Locale::JaJp.format("commands-chat-cut", &[("messages", 10.into())]);
+
+        let messages = unity_rich(&reply, Locale::JaJp);
+
+        assert_eq!(messages[9], format!("<color=#8A8A8A>{notice}</color>"));
     }
 
     const ENDING: &str = "<color=#8A8A8A>Aimed.</color>";
@@ -682,7 +699,7 @@ mod tests {
     fn an_ending_that_fills_the_last_message_to_500_characters_joins_it() {
         let reply = wide(1, MAX_MESSAGE_CHARS - 1 - ENDING.len());
 
-        let messages = unity_rich_ending(&reply, &ending());
+        let messages = unity_rich_ending(&reply, &ending(), Locale::EnUs);
 
         assert_eq!(messages.len(), 1);
         assert_eq!(messages[0].chars().count(), MAX_MESSAGE_CHARS);
@@ -693,14 +710,17 @@ mod tests {
     fn an_ending_one_character_past_500_gets_a_message_of_its_own() {
         let reply = wide(1, MAX_MESSAGE_CHARS - ENDING.len());
 
-        assert_eq!(unity_rich_ending(&reply, &ending())[1..], [ENDING]);
+        assert_eq!(
+            unity_rich_ending(&reply, &ending(), Locale::EnUs)[1..],
+            [ENDING]
+        );
     }
 
     #[test]
     fn an_ending_joins_the_tenth_message_when_it_has_room() {
         let reply = wide(MAX_MESSAGES, 1);
 
-        let messages = unity_rich_ending(&reply, &ending());
+        let messages = unity_rich_ending(&reply, &ending(), Locale::EnUs);
 
         assert_eq!(messages.len(), MAX_MESSAGES);
         assert_eq!(messages[9], format!("x\n{ENDING}"));
@@ -710,16 +730,19 @@ mod tests {
     fn an_ending_with_no_room_in_ten_full_messages_is_left_out() {
         let reply = wide(MAX_MESSAGES, MAX_MESSAGE_CHARS);
 
-        assert_eq!(unity_rich_ending(&reply, &ending()), unity_rich(&reply));
+        assert_eq!(
+            unity_rich_ending(&reply, &ending(), Locale::EnUs),
+            unity_rich(&reply, Locale::EnUs)
+        );
     }
 
     #[test]
     fn a_cut_reply_ends_on_its_cut_notice_without_the_ending() {
         let reply = wide(MAX_MESSAGES + 2, 1);
 
-        let messages = unity_rich_ending(&reply, &ending());
+        let messages = unity_rich_ending(&reply, &ending(), Locale::EnUs);
 
-        assert_eq!(messages, unity_rich(&reply));
+        assert_eq!(messages, unity_rich(&reply, Locale::EnUs));
         assert!(messages[9].contains("was cut"), "{messages:?}");
     }
 }

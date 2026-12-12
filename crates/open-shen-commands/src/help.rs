@@ -642,7 +642,7 @@ mod tests {
     fn a_chat_page_sends_each_command_as_its_own_message() {
         let reply = page(HelpLayout::Chat, 2).unwrap();
 
-        let messages = unity_rich(&reply);
+        let messages = unity_rich(&reply, Locale::EnUs);
 
         assert_eq!(messages.len(), 10);
         assert!(
@@ -698,7 +698,7 @@ mod tests {
                 "Type help <command> for details.",
             ]
         );
-        let messages = unity_rich(&chat);
+        let messages = unity_rich(&chat, Locale::EnUs);
         assert_eq!(messages.len(), 6);
         assert!(
             messages[4].contains("testing.widget.ignore_cd"),
@@ -758,7 +758,7 @@ mod tests {
             let reply = registry
                 .page(&PermissionSet::all(), HelpLayout::Chat, page, Locale::EnUs)
                 .unwrap();
-            let sent = unity_rich(&reply);
+            let sent = unity_rich(&reply, Locale::EnUs);
             assert!(sent[0].contains(heading), "{sent:?}");
             assert!(sent.last().unwrap().contains("for details."), "{sent:?}");
             messages.extend(sent);
