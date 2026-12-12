@@ -123,7 +123,14 @@ pub(crate) async fn unlink(
     };
 
     let account = session.account.id;
-    bounded(state.accounts.unlink_identity(account, &provider, &subject)).await?;
+    match bounded(state.accounts.unlink_identity(account, &provider, &subject)).await {
+        Ok(()) => {}
+        // Purged since the session was checked.
+        Err(Refused::Account(AccountError::UnknownAccount)) => {
+            return Err(ApiError::new(ErrorCode::InvalidSession));
+        }
+        Err(other) => return Err(other.into()),
+    }
     info!("{provider} unlinked from account {account}");
 
     Ok(StatusCode::NO_CONTENT)

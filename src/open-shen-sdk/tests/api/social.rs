@@ -138,6 +138,24 @@ async fn concurrent_first_sign_ins_of_one_pair_end_with_one_live_account() {
 }
 
 #[tokio::test]
+async fn a_pair_whose_account_is_gone_signs_in_to_a_new_one() {
+    let harness = harness().await;
+    link_at(&harness, AccountId(999), "github", 1).await;
+
+    let pair = json!({ "provider": "github", "subject": "7" });
+    let (status, body) = answer(sign_in(&harness, pair)).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["created"], true);
+    let linked = harness
+        .store
+        .identity("github", "7")
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(linked.account_id, account_id(&body));
+}
+
+#[tokio::test]
 async fn a_deleted_account_signs_in_only_with_reactivate() {
     let harness = harness().await;
     let (id, _) = social_account(&harness, "discord", "1").await;

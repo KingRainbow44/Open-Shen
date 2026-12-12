@@ -26,8 +26,16 @@ impl Accounts {
     ) -> Result<(AccountRow, Created), AccountError> {
         check_identity(provider, subject)?;
         if let Some(linked) = self.store.identity(provider, subject).await? {
-            let account = self.get(AccountKey::Id(linked.account_id)).await?;
-            return Ok((account, Created::Existing));
+            match self.get(AccountKey::Id(linked.account_id)).await {
+                Ok(account) => return Ok((account, Created::Existing)),
+                // Purged without its link: the pair is free again.
+                Err(AccountError::UnknownAccount) => {
+                    self.store
+                        .unlink_identity(linked.account_id, provider, subject)
+                        .await?;
+                }
+                Err(error) => return Err(error),
+            }
         }
 
         let account = self.create_passwordless(provider, now).await?;

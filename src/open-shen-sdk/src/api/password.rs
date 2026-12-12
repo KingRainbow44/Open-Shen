@@ -62,8 +62,8 @@ pub(crate) async fn change(
     );
     let issued = match bounded(changed).await {
         Ok(issued) => issued,
-        // Purged since the session was checked.
-        Err(Refused::Account(AccountError::UnknownAccount)) => {
+        // Deleted or purged since the session was checked.
+        Err(Refused::Account(AccountError::UnknownAccount | AccountError::Deleted)) => {
             return Err(ApiError::new(ErrorCode::InvalidSession));
         }
         Err(other) => return Err(other.into()),

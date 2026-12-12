@@ -8,12 +8,14 @@ use axum::http::{HeaderMap, StatusCode};
 use open_shen_types::UnixMillis;
 use serde::Deserialize;
 
+use crate::accounts::AccountError;
 use crate::api::FrontendState;
 use crate::api::auth::WebSession;
 use crate::api::body::Body;
-use crate::api::error::ApiError;
+use crate::api::error::{ApiError, ErrorCode};
 use crate::api::view::{AccountView, SignedIn};
 use crate::http::bounded;
+use crate::http::envelope::Refused;
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -39,7 +41,14 @@ pub(crate) async fn delete(
 ) -> Result<(StatusCode, Json<AccountView>), ApiError> {
     let now = UnixMillis::now();
     let current = request.current_password.as_deref();
-    let row = bounded(state.accounts.delete_web(&session.account, current, now)).await?;
+    let row = match bounded(state.accounts.delete_web(&session.account, current, now)).await {
+        Ok(row) => row,
+        // Purged since the session was checked.
+        Err(Refused::Account(AccountError::UnknownAccount)) => {
+            return Err(ApiError::new(ErrorCode::InvalidSession));
+        }
+        Err(other) => return Err(other.into()),
+    };
 
     Ok((StatusCode::ACCEPTED, Json(AccountView::new(&row, now))))
 }

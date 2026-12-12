@@ -521,6 +521,16 @@
               }
             }
           },
+          "403": {
+            "description": "`account_deleted`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
           "429": {
             "description": "`rate_limited`",
             "content": {
@@ -556,6 +566,7 @@
           "bad_request",
           "rate_limited",
           "invalid_credentials",
+          "account_deleted",
           "internal",
           "unavailable"
         ]
