@@ -986,7 +986,8 @@ follow these answers.
   `player_uid_seq` (a Postgres sequence, a one-row `last_uid` table on SQLite and MySQL, the
   `player_uid` counter document on MongoDB, stamp 17) from the highest stored uid. `allocate_uid`
   takes its next value; a value below `first`, or a uid an older dbgate took first, raises it and
-  retries. `the_uid_sequence_migration_starts_above_the_stored_uids`,
+  retries. `the_uid_sequence_migration_starts_above_the_stored_uids` (SQL backends),
   `a_uid_taken_behind_the_sequence_is_skipped` and
-  `two_stores_allocating_a_thousand_uids_at_once_never_hand_out_one_twice` pass on all four
-  backends; the last failed before on Postgres, MySQL and MongoDB.
+  `two_stores_allocating_a_thousand_uids_at_once_never_hand_out_one_twice` pass on SQLite and on
+  MongoDB 7 (replica-set container); the MongoDB upgrade-path, reserved-uid and counter-ahead tests
+  pass there too. Postgres and MySQL were not run in the fixer session (no container).
