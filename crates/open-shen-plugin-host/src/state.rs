@@ -428,3 +428,29 @@ pub(crate) fn wit_service(kind: ServiceKind) -> types::ServiceKind {
         ServiceKind::Admin => types::ServiceKind::Admin,
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use open_shen_bootstrap::PluginConfig;
+
+    use super::*;
+    use crate::testing::{Loaded, state};
+
+    fn open_network(operator: &mut PluginConfig) {
+        operator.sandbox.network = vec!["*".into()];
+    }
+
+    #[test]
+    fn only_the_service_instance_reaches_the_operators_network() {
+        let loaded = Loaded::with("state-network", "noop", &[], open_network);
+        let world = state(&loaded.host, "noop", InstanceKind::World(1));
+        let worker = state(&loaded.host, "noop", InstanceKind::Worker(0));
+        let mut service = state(&loaded.host, "noop", InstanceKind::Service);
+
+        assert!(matches!(world.outgoing, OutgoingHttp::Closed));
+        assert!(matches!(worker.outgoing, OutgoingHttp::Closed));
+        assert!(matches!(service.outgoing, OutgoingHttp::Any));
+        let handed = std::ptr::from_mut(service.http().hooks).cast::<OutgoingHttp>();
+        assert!(std::ptr::eq(handed.cast_const(), &raw const service.outgoing));
+    }
+}
