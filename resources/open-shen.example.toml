@@ -48,6 +48,8 @@ accept_versions = ["7.2"]
 [gate]
 listen = "0.0.0.0:22102"
 advertise_host = "127.0.0.1"
+# UDP sockets on the one port, Linux only past 1, at most 64. Unset: the cores up to 8 on Linux.
+# udp_shards = 4
 # true zeroes a fresh login's own transfer and home target fields, stricter than official.
 zero_fresh_transfer_fields = false
 

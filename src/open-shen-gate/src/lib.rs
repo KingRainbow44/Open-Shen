@@ -12,11 +12,12 @@ mod udp;
 
 use std::io;
 use std::net::SocketAddr;
+use std::num::NonZeroU32;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use open_shen_crypto::{CryptoError, Ec2b, RsaKeys, SeedRules, XorPad};
-use open_shen_kcp::KcpServer;
+use open_shen_kcp::{KcpConfig, KcpServer};
 use open_shen_transport::catalogue::{node, sdk};
 use open_shen_transport::proto::Endpoint;
 use open_shen_transport::tunnel::{TunnelConnector, TunnelDialConfig};
@@ -35,11 +36,12 @@ pub use config::{
 };
 pub use session::table::{SessionHandle, SessionTable};
 
+use crate::config::shard_share;
 use crate::metrics::Peaks;
-use crate::routing::router::Router;
+use crate::routing::router::{Router, spawn_routers};
 use crate::routing::{Routing, RoutingDeps, kick, report, token};
-use crate::session::{DriverCmd, GateShared, SessionCore, SessionTask};
-use crate::udp::{NewSession, UdpDriver};
+use crate::session::{Drivers, GateShared, SessionCore, SessionTask};
+use crate::udp::{NewSession, ShardLink, UdpDriver, bind_shards, shard_links};
 
 /// Session tasks wait on it with an awaited send, so a full channel blocks only the sender.
 const DRIVER_CAPACITY: usize = 8192;
@@ -93,16 +95,15 @@ async fn listen_and_serve(
         unreachable!("the bootstrap gives a gate its region's scope");
     };
     let region_pad = Ec2b::for_region(region.as_str()).derive_pad();
-    let (socket, bound) = bind_udp(&config).await?;
+    let shards = config.shard_count();
+    let (sockets, bound) = bind_udp(&config, shards).await?;
 
     let table = Arc::new(SessionTable::default());
-    let (driver, commands) = mpsc::channel(DRIVER_CAPACITY);
     let (accepted_sender, accepted) = mpsc::unbounded_channel();
-    let (udp, stop_udp) = spawn_udp(
+    let (driver, udp, stop_udp) = spawn_udp(
         &config,
-        socket,
+        sockets,
         table.clone(),
-        commands,
         accepted_sender,
         shutdown.clone(),
     );
@@ -134,8 +135,9 @@ async fn listen_and_serve(
     let mut background = JoinSet::new();
     background.spawn(proto_service.run(stop.clone()));
 
-    let router = Router::new(deps.clone(), table.clone(), driver.clone());
-    background.spawn(router.run(tunnel_events, stop.clone()));
+    let routers = shards.get() as usize;
+    let router = |index| Router::new(deps.clone(), table.clone(), driver.clone(), index, routers);
+    spawn_routers(&mut background, router, routers, tunnel_events, &stop);
 
     let node_downs = kick::watch_node_downs(
         changes,
@@ -178,18 +180,24 @@ async fn listen_and_serve(
     served
 }
 
-/// Binds the gate's UDP socket and logs the address clients are told to use.
-async fn bind_udp(config: &GateConfig) -> Result<(UdpSocket, SocketAddr), GateError> {
-    let socket = UdpSocket::bind(config.listen)
-        .await
-        .map_err(|source| GateError::Bind { addr: config.listen, source })?;
-    let bound = socket.local_addr()?;
+/// Binds one UDP socket per shard on the one port and logs the address clients are told to use.
+async fn bind_udp(
+    config: &GateConfig,
+    shards: NonZeroU32,
+) -> Result<(Vec<UdpSocket>, SocketAddr), GateError> {
+    let bind_error = |source| GateError::Bind { addr: config.listen, source };
+    let sockets = match shards.get() {
+        1 => vec![UdpSocket::bind(config.listen).await.map_err(bind_error)?],
+        _ => bind_shards(config.listen, shards).map_err(bind_error)?,
+    };
+
+    let bound = sockets[0].local_addr()?;
     info!(
-        "gate listening on {bound}, advertised as {}",
+        "gate listening on {bound} with {shards} udp shards, advertised as {}",
         config.kcp_endpoint(bound)
     );
 
-    Ok((socket, bound))
+    Ok((sockets, bound))
 }
 
 fn gate_shared(
@@ -197,7 +205,7 @@ fn gate_shared(
     region: Region,
     region_pad: XorPad,
     keys: &RsaKeys,
-    driver: mpsc::Sender<DriverCmd>,
+    driver: Drivers,
 ) -> Arc<GateShared> {
     Arc::new(GateShared {
         max_inbound_bytes: max_inbound_bytes(&config.kcp),
@@ -265,25 +273,63 @@ fn start_presence(
     presence
 }
 
-/// Spawns the UDP driver, which stops on `shutdown` or the returned token.
+/// Spawns a UDP driver per socket, which stop on `shutdown` or the returned token.
+///
+/// The returned task ends once they all have, or panics with the first that panics.
 fn spawn_udp(
     config: &GateConfig,
-    socket: UdpSocket,
+    sockets: Vec<UdpSocket>,
     table: Arc<SessionTable>,
-    commands: mpsc::Receiver<DriverCmd>,
     accepted_sender: mpsc::UnboundedSender<NewSession>,
     shutdown: CancellationToken,
-) -> (JoinHandle<()>, CancellationToken) {
-    let kcp = KcpServer::new(
-        config.kcp.to_kcp_config(config.max_sessions),
-        Instant::now(),
-        rand::make_rng(),
-    );
-    let udp = UdpDriver::new(socket, kcp, table, commands, accepted_sender);
+) -> (Drivers, JoinHandle<()>, CancellationToken) {
+    let shards = u32::try_from(sockets.len())
+        .ok()
+        .and_then(NonZeroU32::new)
+        .expect("one socket per udp shard, at least one");
     let stop_udp = CancellationToken::new();
-    let udp = tokio::spawn(udp.run(shutdown, stop_udp.clone()));
+    let mut drivers = JoinSet::new();
+    let mut senders = Vec::with_capacity(sockets.len());
+    for (socket, link) in sockets.into_iter().zip(shard_links(shards)) {
+        let kcp = KcpServer::new(
+            shard_kcp_config(config, shards, &link),
+            Instant::now(),
+            rand::make_rng(),
+        );
+        let (sender, commands) = mpsc::channel(DRIVER_CAPACITY);
+        let udp = UdpDriver::new(
+            socket,
+            kcp,
+            table.clone(),
+            commands,
+            accepted_sender.clone(),
+            link,
+        );
+        drivers.spawn(udp.run(shutdown.clone(), stop_udp.clone()));
+        senders.push(sender);
+    }
 
-    (udp, stop_udp)
+    let udp = tokio::spawn(async move {
+        while let Some(ended) = drivers.join_next().await {
+            if let Err(error) = ended
+                && error.is_panic()
+            {
+                std::panic::resume_unwind(error.into_panic());
+            }
+        }
+    });
+
+    (Drivers::new(senders), udp, stop_udp)
+}
+
+/// The session caps are the gate's, split over the shards so they add up to it exactly.
+fn shard_kcp_config(config: &GateConfig, shards: NonZeroU32, link: &ShardLink) -> KcpConfig {
+    let per_shard = |max: usize| shard_share(max, shards, link.shard().index());
+    let mut kcp = config.kcp.to_kcp_config(per_shard(config.max_sessions));
+    kcp.max_pending_sessions = kcp.max_pending_sessions.map(per_shard);
+    kcp.conv_shard = link.shard();
+
+    kcp
 }
 
 fn routing_deps(

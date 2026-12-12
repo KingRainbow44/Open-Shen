@@ -13,7 +13,7 @@ use tracing::{debug, debug_span};
 
 use crate::config::{DEAD_LINK_GRACE_MS, KcpConfig};
 use crate::error::{KcpError, Rejection};
-use crate::frame::handshake::Handshake;
+use crate::frame::handshake::{HANDSHAKE_LEN, Handshake};
 use crate::frame::segment::{self, HeaderForm};
 use crate::server::control::{Control, LinkState};
 
@@ -30,6 +30,51 @@ impl Conv {
 
     pub const fn get(self) -> u32 {
         self.0.get()
+    }
+
+    /// Which of `shards` drivers owns this conv.
+    pub const fn shard(self, shards: NonZeroU32) -> u32 {
+        self.get() % shards.get()
+    }
+}
+
+/// The convs one of `count` drivers hands out and owns: those whose `shard` is `index`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ConvShard {
+    index: u32,
+    count: NonZeroU32,
+}
+
+impl ConvShard {
+    pub const SOLE: Self = Self { index: 0, count: NonZeroU32::MIN };
+
+    /// None unless `index < count`.
+    pub const fn new(index: u32, count: NonZeroU32) -> Option<Self> {
+        if index < count.get() {
+            Some(Self { index, count })
+        } else {
+            None
+        }
+    }
+
+    pub const fn index(self) -> u32 {
+        self.index
+    }
+
+    pub const fn count(self) -> NonZeroU32 {
+        self.count
+    }
+
+    pub const fn owns(self, conv: Conv) -> bool {
+        conv.shard(self.count) == self.index
+    }
+
+    /// Moves a random word onto this shard.
+    ///
+    /// None for 0 and for a word past the last full stride below `u32::MAX`.
+    fn place(self, random: u32) -> Option<Conv> {
+        let stride = random - random % self.count;
+        Conv::new(stride.checked_add(self.index)?)
     }
 }
 
@@ -251,6 +296,19 @@ impl KcpServer {
         self.sessions.is_empty()
     }
 
+    /// Would a connect from `from` be dropped for room? A pending peer's retry never is.
+    pub fn is_full_for(&self, from: SocketAddr) -> bool {
+        let sessions_full = self.sessions.len() >= self.config.max_sessions;
+        let pending_full = self
+            .config
+            .max_pending_sessions
+            .is_some_and(|max| self.pending.len() >= max);
+
+        (sessions_full || pending_full)
+            && !self.pending.contains_key(&from)
+            && self.oldest_evictable_pending().is_none()
+    }
+
     fn route(&mut self, now: Instant, from: SocketAddr, datagram: &[u8]) -> Result<(), Rejection> {
         if let Ok(frame) = datagram.try_into() {
             return match Handshake::decode(frame) {
@@ -359,7 +417,7 @@ impl KcpServer {
 
     fn random_conv(&mut self) -> Conv {
         loop {
-            if let Some(conv) = Conv::new(self.rng.random())
+            if let Some(conv) = self.config.conv_shard.place(self.rng.random())
                 && !self.sessions.contains_key(&conv)
             {
                 return conv;
@@ -540,6 +598,22 @@ fn count_segments(
     }
 }
 
+/// The conv a segment or disconnect frame names, for routing it to the driver that owns it.
+///
+/// None for a connect, which any driver may take, and for what `handle_datagram` drops unread.
+pub fn datagram_conv(datagram: &[u8]) -> Option<Conv> {
+    let conv = match <&[u8; HANDSHAKE_LEN]>::try_from(datagram) {
+        Ok(frame) => match Handshake::decode(frame)? {
+            Handshake::Disconnect { conv, .. } => conv,
+            Handshake::Connect { .. } | Handshake::Establish { .. } => return None,
+        },
+        Err(_) if datagram.len() < HeaderForm::Plain.header_len() => return None,
+        Err(_) => segment::conv_of(datagram)?,
+    };
+
+    Conv::new(conv)
+}
+
 fn transmit_to(transmits: &mut VecDeque<Transmit>, to: SocketAddr) -> impl FnMut(&[u8]) + '_ {
     move |payload| {
         transmits.push_back(Transmit { to, payload: payload.to_vec() });
@@ -668,6 +742,67 @@ mod tests {
 
     fn closed(conv: Conv, cause: CloseCause) -> KcpEvent {
         KcpEvent::Closed { conv, cause }
+    }
+
+    #[test]
+    fn a_placed_conv_belongs_to_its_shard_and_no_other() {
+        let mut rng = StdRng::seed_from_u64(3);
+        for count in 1..=8 {
+            let count = NonZeroU32::new(count).unwrap();
+            for index in 0..count.get() {
+                let shard = ConvShard::new(index, count).unwrap();
+                for random in [1, u32::MAX, u32::MAX - 1, rng.random(), rng.random()] {
+                    let Some(conv) = shard.place(random) else {
+                        continue;
+                    };
+                    assert_eq!(conv.shard(count), index);
+                    let owners = (0..count.get())
+                        .filter(|&other| ConvShard::new(other, count).unwrap().owns(conv));
+                    assert_eq!(owners.collect::<Vec<_>>(), [index]);
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn a_shard_index_past_its_count_is_refused() {
+        let four = NonZeroU32::new(4).unwrap();
+        assert!(ConvShard::new(3, four).is_some());
+        assert!(ConvShard::new(4, four).is_none());
+    }
+
+    #[test]
+    fn the_sole_shard_keeps_every_random_conv_as_is() {
+        assert_eq!(ConvShard::SOLE.place(0x1234_5678), Conv::new(0x1234_5678));
+        assert_eq!(ConvShard::SOLE.place(u32::MAX), Conv::new(u32::MAX));
+        assert_eq!(ConvShard::SOLE.place(0), None);
+    }
+
+    #[test]
+    fn a_sharded_server_hands_out_only_convs_its_shard_owns() {
+        let shard = ConvShard::new(2, NonZeroU32::new(5).unwrap()).unwrap();
+        let mut harness = Harness::with(KcpConfig { conv_shard: shard, ..KcpConfig::default() });
+        for port in 0..40 {
+            let peer = SocketAddr::new(A.ip(), 1000 + port);
+            let (conv, _) = harness.connect(peer);
+            assert!(shard.owns(conv), "conv {} is not shard 2's", conv.get());
+        }
+    }
+
+    #[test]
+    fn datagram_conv_reads_segments_and_disconnects_but_not_connects() {
+        let mut harness = Harness::new();
+        let (conv, token) = harness.connect(A);
+        let mut client = client(conv.get(), token.get());
+        for segment in sent(&mut client, b"hello") {
+            assert_eq!(datagram_conv(&segment), Some(conv));
+        }
+
+        let disconnect = Handshake::Disconnect { conv: conv.get(), token: token.get(), code: 1 };
+        assert_eq!(datagram_conv(&disconnect.encode()), Some(conv));
+        let connect = Handshake::Connect { token: 0, data: CONNECT_DATA };
+        assert_eq!(datagram_conv(&connect.encode()), None);
+        assert_eq!(datagram_conv(&[0; 4]), None);
     }
 
     #[test]
@@ -1005,6 +1140,31 @@ mod tests {
         harness.send_connect(0, B, 0, CONNECT_DATA);
         assert!(harness.transmits().is_empty());
         assert_eq!(harness.events().len(), 1);
+    }
+
+    #[test]
+    fn a_full_table_is_full_for_new_peers_but_not_for_a_pending_ones_retry() {
+        let mut harness = pending_capped_at_one();
+        assert!(!harness.server.is_full_for(A));
+        harness.connect(A);
+        assert!(harness.server.is_full_for(B));
+        assert!(!harness.server.is_full_for(A));
+
+        let config = KcpConfig { max_sessions: 1, ..KcpConfig::default() };
+        let mut harness = Harness::with(config);
+        harness.connect(A);
+        assert!(harness.server.is_full_for(B));
+    }
+
+    #[test]
+    fn an_evictable_pending_session_leaves_room() {
+        let mut harness = Harness::with(KcpConfig {
+            max_pending_sessions: Some(1),
+            evict_oldest_pending: true,
+            ..KcpConfig::default()
+        });
+        harness.connect(A);
+        assert!(!harness.server.is_full_for(B));
     }
 
     #[test]

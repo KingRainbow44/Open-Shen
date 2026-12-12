@@ -3789,6 +3789,7 @@ dependencies = [
  "rand 0.10.4",
  "rsa",
  "serde",
+ "socket2",
  "thiserror",
  "tokio",
  "tokio-util",

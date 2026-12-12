@@ -356,6 +356,7 @@ fn configure(doc: &mut ConfigDoc) -> Result<(CommonConfig, Vec<LoadedServer>), C
 
     merge_dispatch_into_sdk(&mut servers);
     leave_stdin_to_the_console(&mut servers);
+    one_udp_shard_unless_set(&mut servers);
     let budget = shutdown_budget(&common, &servers);
     if !budget.world_reserve.is_zero() && budget.total <= budget.world_reserve {
         return Err(ConfigError::Invalid {
@@ -448,6 +449,15 @@ fn leave_stdin_to_the_console(servers: &mut [LoadedServer]) {
     for server in servers {
         if let ServerConfig::Gate(gate) = &mut server.config {
             gate.stdin_commands = !console_reads;
+        }
+    }
+}
+
+/// One player at home needs no more cores than one udp driver; a set `udp_shards` still wins.
+fn one_udp_shard_unless_set(servers: &mut [LoadedServer]) {
+    for server in servers {
+        if let ServerConfig::Gate(gate) = &mut server.config {
+            gate.udp_shards.get_or_insert(1);
         }
     }
 }
@@ -1449,6 +1459,33 @@ mod tests {
                 _ => None,
             })
             .unwrap()
+    }
+
+    fn gate_udp_shards(env: &[(&str, &str)]) -> Option<u32> {
+        let keys = concat!(env!("CARGO_MANIFEST_DIR"), "/../../resources/keys");
+        let mut vars = vec![("OPEN_SHEN__CRYPTO__KEYS_DIR".to_owned(), keys.to_owned())];
+        vars.extend(
+            env.iter()
+                .map(|(key, value)| (key.to_string(), value.to_string())),
+        );
+        let mut example = ConfigDoc::from_parts(EXAMPLE, vars).unwrap();
+        let (_, servers) = configure(&mut example).unwrap();
+        servers
+            .iter()
+            .find_map(|server| match &server.config {
+                ServerConfig::Gate(gate) => Some(gate.udp_shards),
+                _ => None,
+            })
+            .unwrap()
+    }
+
+    #[test]
+    fn the_gate_runs_one_udp_shard_unless_the_config_sets_more() {
+        assert_eq!(gate_udp_shards(&[]), Some(1));
+        if cfg!(target_os = "linux") {
+            let four = [("OPEN_SHEN__GATE__UDP_SHARDS", "4")];
+            assert_eq!(gate_udp_shards(&four), Some(4));
+        }
     }
 
     #[test]

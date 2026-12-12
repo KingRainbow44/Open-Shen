@@ -400,6 +400,30 @@ Cloudflare or another proxy. Otherwise every player the website signs in shares 
 server's limit, or the limit of a Cloudflare edge address. In the split deployment, Caddy
 resolves the address instead ([DEPLOYING.md](DEPLOYING.md#cloudflare-and-an-account-website)).
 
+## Gate UDP shards (`[gate] udp_shards`)
+
+The gate can spread its clients over several UDP sockets on its one port, each with its own
+driver and tunnel router, so that it uses more than one core.
+
+```toml
+[gate]
+udp_shards = 4   # unset: the core count up to 8 on Linux, 1 elsewhere
+```
+
+- **The default.** Unset is the number of cores, up to 8, on Linux, and 1 on every other system.
+  The all-in-one runs 1 shard unless the key is set.
+- **Limits.** The value is between 1 and 64, and at most `max_sessions`. More than 1 needs
+  Linux, because the shards share the port through `SO_REUSEPORT`.
+- **Session caps.** `max_sessions` and `[gate.kcp] max_pending_sessions` are split over the
+  shards. A connect that reaches a full shard is passed to one with room, so the gate refuses
+  connects only once every shard is full.
+- **Connect budget.** Each shard keeps its own `connects_per_second_per_ip` budget, so one
+  address can open up to `udp_shards` times that many connects per second.
+
+At startup, the gate refuses a port that any other socket holds. A process that runs as the same
+user can still join the port's socket group after the gate has started, and would then receive
+part of the gate's traffic, so do not run untrusted programs under the gate's user.
+
 ## Liveness probes (`[node]`)
 
 When a gate or game server cannot reach a peer, the node pings that peer before it takes the peer
