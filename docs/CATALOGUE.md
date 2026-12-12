@@ -4987,9 +4987,15 @@ Crates: world-gadget (`gadget/mod.rs`, `gadget/state.rs`, `gear.rs`, `interact/`
   - [ ] **In-game:** solve a gear puzzle whose script sets `GearAction1` or `GearAction2`; the gear
     animates as in the official game (the recovered state values).
 - [x] **WLD-213** An ability's `ChangeGadgetState` switches a gadget's state for every player.
-  - unit-tested: world-gadget `the_ability_action_sets_a_gadget_target_and_skips_anything_else`
+  - unit-tested: world-gadget `the_ability_action_sets_a_gadget_target_and_skips_anything_else`,
+    on the pack (`OPEN_SHEN_TEST_PACK`)
+    `the_phlogiston_unit_widget_invoke_turns_it_to_201_and_raises_the_group_event_on_the_pack`,
+    `the_fairy_lamp_hook_widget_invoke_turns_it_to_201_and_raises_the_group_event_on_the_pack`
   - [ ] **In-game:** in co-op, trigger an ability whose config has `ChangeGadgetState` on a gadget;
     the gadget switches state for both players.
+  - [ ] **In-game:** on main 5000 step 500013, with at least 50 phlogiston, touch the phlogiston
+    unit (gadget 70331102, config 6001 of group 133504006) as the host; it turns to state 201, the
+    phlogiston drops and 500013 finishes.
 - [x] **WLD-214** A gadget's talk state picks the talk it offers, saved and changed by script
   (`GadgetTalkChangeNotify`).
   - unit-tested: world-gadget `a_group_gadget_spawns_and_appears_with_its_script_talk_state`,
