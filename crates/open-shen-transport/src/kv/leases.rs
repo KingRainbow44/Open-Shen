@@ -24,32 +24,30 @@ pub enum LeaseEvent {
     Lost { partition: Partition },
 }
 
-/// Which partitions of one service this instance serves.
+/// Which partitions of each of its services this instance serves, all held by one runner.
 pub struct Leases {
-    kind: Kind,
-}
-
-enum Kind {
-    Local(Vec<Partition>),
-    Shared(Box<Shared>),
-}
-
-struct Shared {
     leases: Kv,
     state: StateKv,
     ttl: Duration,
     owner: String,
-    lease_prefix: String,
-    member_prefix: String,
-    map: PartitionMap,
-    /// Claims only these, all of them, and stays out of the member count.
-    pinned: Option<BTreeSet<Partition>>,
+    services: Vec<Service>,
+    /// `member.<owner>.<service>...`: one key per instance, counted per service it names.
+    member_key: String,
 }
 
+struct Service {
+    name: String,
+    lease_prefix: String,
+    map: PartitionMap,
+}
+
+/// A service, by its index in `Leases::services`, and one of its partitions.
+type Slot = (usize, Partition);
+
 struct State {
-    held: BTreeMap<Partition, Held>,
+    held: BTreeMap<Slot, Held>,
     member: Option<Lease>,
-    members: Members,
+    members: Vec<Members>,
     tick: u64,
 }
 
@@ -81,90 +79,72 @@ const TICKS_PER_TTL: u32 = 3;
 /// Claims in flight at once, so 64 partitions don't queue behind each other.
 const CLAIM_FAN_OUT: usize = 16;
 
+const LEASE_PREFIX: &str = "lease.";
+const MEMBER_PREFIX: &str = "member.";
+
 /// The receiver hung up, so nobody acts on what we win or lose.
 struct Closed;
 
 /// The served partitions and their deadlines, shared by the renew loop and the deadline guard.
 struct Serving {
-    events: mpsc::UnboundedSender<LeaseEvent>,
-    deadlines: Mutex<BTreeMap<Partition, Instant>>,
+    events: Vec<mpsc::UnboundedSender<LeaseEvent>>,
+    deadlines: Mutex<BTreeMap<Slot, Instant>>,
     added: Notify,
 }
 
 impl Leases {
-    /// Every partition, won at once and never lost: nothing else can serve them.
-    pub fn local(map: PartitionMap) -> Self {
-        Self { kind: Kind::Local(map.all().collect()) }
-    }
-
-    /// Contends for `map`'s partitions with every other `owner` of `service` on `leases`.
+    /// Contends for each service's map with every other `owner` that runs that service.
     pub fn shared(
         leases: Kv,
         state: StateKv,
-        service: &str,
         owner: &str,
-        map: PartitionMap,
+        services: &[(&str, PartitionMap)],
     ) -> Result<Self, KvConfigError> {
         let ttl = leases.ttl().ok_or(KvConfigError::NoTtl)?;
-        for segment in [service, owner] {
+        let names: Vec<&str> = services.iter().map(|&(name, _)| name).collect();
+        for &segment in names.iter().chain([&owner]) {
             if segment.contains('.') || check_key(segment).is_err() {
                 return Err(KvConfigError::InvalidName(segment.to_owned()));
             }
         }
 
-        Ok(Self {
-            kind: Kind::Shared(Box::new(Shared {
-                leases,
-                state,
-                ttl,
-                owner: owner.to_owned(),
-                lease_prefix: format!("lease.{service}."),
-                member_prefix: format!("member.{service}."),
+        let member_key = [&["member", owner][..], &names[..]].concat().join(".");
+        let services = services
+            .iter()
+            .map(|&(name, map)| Service {
+                name: name.to_owned(),
+                lease_prefix: format!("{LEASE_PREFIX}{name}."),
                 map,
-                pinned: None,
-            })),
+            })
+            .collect();
+
+        Ok(Self {
+            leases,
+            state,
+            ttl,
+            owner: owner.to_owned(),
+            services,
+            member_key,
         })
     }
 
-    /// Only ever serves `pinned`, outside every unpinned instance's share; empty pins nothing.
-    pub fn pin(mut self, pinned: &[Partition]) -> Self {
-        if pinned.is_empty() {
-            return self;
-        }
-
-        match &mut self.kind {
-            Kind::Local(partitions) => partitions.retain(|partition| pinned.contains(partition)),
-            Kind::Shared(shared) => shared.pinned = Some(pinned.iter().copied().collect()),
-        }
-
-        self
-    }
-
-    /// Claims its share, renews it every ttl / 3 until `stop`, then releases what it holds.
-    pub async fn run(self, events: mpsc::UnboundedSender<LeaseEvent>, stop: CancellationToken) {
-        match self.kind {
-            Kind::Local(partitions) => {
-                for partition in partitions {
-                    let won = LeaseEvent::Won { partition, tenure: Tenure::LOCAL };
-                    if events.send(won).is_err() {
-                        return;
-                    }
-                }
-
-                stop.cancelled().await;
-            }
-            Kind::Shared(shared) => (*shared).run(events, stop).await,
-        }
-    }
-}
-
-impl Shared {
-    async fn run(self, events: mpsc::UnboundedSender<LeaseEvent>, stop: CancellationToken) {
+    /// Claims each service's share, renews it every ttl / 3 until `stop`, then releases it all.
+    ///
+    /// `events[i]` hears the partitions of the `i`th service given to `shared`.
+    pub async fn run(
+        self,
+        events: Vec<mpsc::UnboundedSender<LeaseEvent>>,
+        stop: CancellationToken,
+    ) {
         let serving = Serving::new(events);
         let mut state = State {
             held: BTreeMap::new(),
             member: None,
-            members: Members { live: 0, since: 0 },
+            members: self
+                .services
+                .iter()
+                .map(|_| Members { live: 0, since: 0 })
+                .collect(),
             tick: 0,
         };
 
@@ -197,10 +177,6 @@ impl Shared {
         let budget = self.ttl / 6;
         let rest = async {
             self.drop_fenced_out(&mut state.held, serving).await?;
-            if let Some(pinned) = &self.pinned {
-                self.claim(&mut state.held, pinned.len(), state.tick).await;
-                return Ok(());
-            }
             self.keep_member(&mut state.member).await;
             self.balance(state, serving).await
         };
@@ -211,34 +187,34 @@ impl Shared {
     /// Renews every held lease at once; one that fails or times out never holds up the rest.
     async fn renew_held(
         &self,
-        held: &mut BTreeMap<Partition, Held>,
+        held: &mut BTreeMap<Slot, Held>,
         serving: &Serving,
     ) -> Result<(), Closed> {
         let budget = self.ttl / 6;
-        let renewals = held.iter_mut().map(|(&partition, entry)| async move {
+        let renewals = held.iter_mut().map(|(&slot, entry)| async move {
             let sent = Instant::now();
             let renewed = tokio::time::timeout(budget, self.leases.renew(&mut entry.lease)).await;
             let renewed = renewed.unwrap_or(Err(KvError::TimedOut(budget)));
-            let verdict = self.judge(partition, entry, sent, renewed, serving);
+            let verdict = self.judge(slot, entry, sent, renewed, serving);
 
-            (partition, verdict)
+            (slot, verdict)
         });
 
         let mut closed = false;
         let mut given_up = Vec::new();
-        for (partition, verdict) in join_all(renewals).await {
+        for (slot, verdict) in join_all(renewals).await {
             match verdict {
                 Ok(Renewed::Kept) => {}
-                Ok(Renewed::Lost) => given_up.push((partition, false)),
-                Ok(Renewed::Late) => given_up.push((partition, true)),
+                Ok(Renewed::Lost) => given_up.push((slot, false)),
+                Ok(Renewed::Late) => given_up.push((slot, true)),
                 Err(Closed) => closed = true,
             }
         }
 
-        for (partition, still_ours) in given_up {
-            let entry = held.remove(&partition).expect("listed from the held map");
+        for (slot, still_ours) in given_up {
+            let entry = held.remove(&slot).expect("listed from the held map");
             if still_ours && let Err(error) = self.leases.release(entry.lease).await {
-                debug!("late lease on {partition:?} not released, it expires instead: {error}");
+                debug!("late lease on {slot:?} not released, it expires instead: {error}");
             }
         }
 
@@ -247,7 +223,7 @@ impl Shared {
 
     fn judge(
         &self,
-        partition: Partition,
+        slot: Slot,
         entry: &mut Held,
         sent: Instant,
         renewed: Result<(), KvError>,
@@ -256,14 +232,14 @@ impl Shared {
         match renewed {
             Ok(()) => {
                 entry.renewed = sent;
-                if entry.serving && !serving.extend(partition, sent + self.ttl / 2) {
+                if entry.serving && !serving.extend(slot, sent + self.ttl / 2) {
                     return Ok(Renewed::Late);
                 }
 
                 Ok(Renewed::Kept)
             }
             Err(KvError::Conflict) => {
-                serving.lose(partition)?;
+                serving.lose(slot)?;
 
                 Ok(Renewed::Lost)
             }
@@ -272,7 +248,7 @@ impl Shared {
                     "lease {} not renewed for half its ttl: {error}",
                     entry.lease.key()
                 );
-                serving.lose(partition)?;
+                serving.lose(slot)?;
 
                 Ok(Renewed::Lost)
             }
@@ -287,17 +263,17 @@ impl Shared {
     /// A new owner waits one ttl, by which time a fenced old one has stopped serving.
     fn serve_after_grace(
         &self,
-        held: &mut BTreeMap<Partition, Held>,
+        held: &mut BTreeMap<Slot, Held>,
         tick: u64,
         serving: &Serving,
     ) -> Result<(), Closed> {
         let now = Instant::now();
-        for (&partition, entry) in held {
+        for (&slot, entry) in held {
             let deadline = entry.renewed + self.ttl / 2;
             let waited = tick - entry.acquired >= u64::from(TICKS_PER_TTL);
             if !entry.serving && waited && deadline > now {
                 entry.serving = true;
-                serving.win(partition, entry.tenure.clone(), deadline)?;
+                serving.win(slot, entry.tenure.clone(), deadline)?;
             }
         }
 
@@ -307,7 +283,7 @@ impl Shared {
     /// Drops every partition whose fence moved: a recreated bucket, or a stale owner took over.
     async fn drop_fenced_out(
         &self,
-        held: &mut BTreeMap<Partition, Held>,
+        held: &mut BTreeMap<Slot, Held>,
         serving: &Serving,
     ) -> Result<(), Closed> {
         if held.is_empty() {
@@ -320,7 +296,7 @@ impl Shared {
                 return Ok(());
             }
         };
-        let prefix = format!("fence.{incarnation}.{}", self.lease_prefix);
+        let prefix = format!("fence.{incarnation}.{LEASE_PREFIX}");
         let fences: BTreeMap<String, Revision> = match self.state.scan(&prefix).await {
             Ok(entries) => entries
                 .into_iter()
@@ -332,17 +308,20 @@ impl Shared {
             }
         };
 
-        let fenced_out: Vec<Partition> = held
+        let fenced_out: Vec<Slot> = held
             .iter()
             .filter(|(_, entry)| !entry.tenure.is_current(incarnation, &fences))
-            .map(|(&partition, _)| partition)
+            .map(|(&slot, _)| slot)
             .collect();
-        for partition in fenced_out {
-            warn!("fence of {partition:?} moved under us, claiming it again");
-            let entry = held.remove(&partition).expect("listed from the held map");
-            serving.lose(partition)?;
+        for slot in fenced_out {
+            let entry = held.remove(&slot).expect("listed from the held map");
+            warn!(
+                "fence of {} moved under us, claiming it again",
+                entry.lease.key()
+            );
+            serving.lose(slot)?;
             if let Err(error) = self.leases.release(entry.lease).await {
-                debug!("lease on {partition:?} not released, it expires instead: {error}");
+                debug!("lease on {slot:?} not released, it expires instead: {error}");
             }
         }
 
@@ -358,8 +337,8 @@ impl Shared {
             }
         }
 
-        let key = format!("{}{}", self.member_prefix, self.owner);
-        *member = match self.leases.acquire(&key, &self.owner).await {
+        let key = &self.member_key;
+        *member = match self.leases.acquire(key, &self.owner).await {
             Ok(lease) => lease,
             Err(error) => {
                 debug!("member key {key} not written: {error}");
@@ -369,65 +348,82 @@ impl Shared {
     }
 
     async fn balance(&self, state: &mut State, serving: &Serving) -> Result<(), Closed> {
-        let live = match self.leases.scan(&self.member_prefix).await {
-            Ok(members) => members.len().max(1),
+        let members = match self.leases.scan(MEMBER_PREFIX).await {
+            Ok(members) => members,
             Err(error) => {
-                debug!("members of {} not listed: {error}", self.member_prefix);
+                debug!("members not listed: {error}");
                 return Ok(());
             }
         };
-        let Some(live) = state.members.settled(live, state.tick) else {
-            return Ok(());
-        };
-        let share = usize::from(self.map.count()).div_ceil(live);
+
+        let mut shares = Vec::new();
+        for (index, service) in self.services.iter().enumerate() {
+            let live = members
+                .iter()
+                .filter(|member| runs(&member.key, &service.name))
+                .count();
+            if let Some(live) = state.members[index].settled(live.max(1), state.tick) {
+                let share = usize::from(service.map.count()).div_ceil(live);
+                shares.push((index, share));
+            }
+        }
 
         let held = &mut state.held;
-        if held.len() < share {
-            self.claim(held, share, state.tick).await;
+        let short = shares
+            .iter()
+            .any(|&(index, share)| held_of(held, index) < share);
+        if short {
+            self.claim(held, &shares, state.tick).await;
         }
-        while held.len() > share {
-            let newest = held.iter().max_by_key(|(_, entry)| entry.acquired);
-            let newest = *newest.expect("over its share, so not empty").0;
-            let entry = held.remove(&newest).expect("found in the held map");
-            serving.lose(newest)?;
-            if let Err(error) = self.leases.release(entry.lease).await {
-                debug!("lease on {newest:?} not released, it expires instead: {error}");
+        for (index, share) in shares {
+            while held_of(held, index) > share {
+                let newest = held
+                    .iter()
+                    .filter(|((service, _), _)| *service == index)
+                    .max_by_key(|(_, entry)| entry.acquired);
+                let newest = *newest.expect("over its share, so not empty").0;
+                let entry = held.remove(&newest).expect("found in the held map");
+                serving.lose(newest)?;
+                if let Err(error) = self.leases.release(entry.lease).await {
+                    debug!("lease on {newest:?} not released, it expires instead: {error}");
+                }
             }
         }
 
         Ok(())
     }
 
-    /// Claims a few at a time; one the budget cuts short leaves its lease to expire.
-    async fn claim(&self, held: &mut BTreeMap<Partition, Held>, share: usize, tick: u64) {
-        let taken: BTreeSet<String> = match self.leases.scan(&self.lease_prefix).await {
+    /// One scan for every service short of its share; a claim the budget cuts short expires.
+    async fn claim(&self, held: &mut BTreeMap<Slot, Held>, shares: &[(usize, usize)], tick: u64) {
+        let taken: BTreeSet<String> = match self.leases.scan(LEASE_PREFIX).await {
             Ok(leases) => leases.into_iter().map(|entry| entry.key).collect(),
             Err(error) => {
-                debug!("leases of {} not listed: {error}", self.lease_prefix);
+                debug!("leases not listed: {error}");
                 return;
             }
         };
 
-        let free = self.map.all().filter(|partition| {
-            let allowed = self
-                .pinned
-                .as_ref()
-                .is_none_or(|pinned| pinned.contains(partition));
-            allowed && !held.contains_key(partition) && !taken.contains(&self.lease_key(*partition))
-        });
-        let wanted: Vec<Partition> = free.take(share.saturating_sub(held.len())).collect();
+        let mut wanted = Vec::new();
+        for &(index, share) in shares {
+            let free = self.services[index]
+                .map
+                .all()
+                .map(|partition| (index, partition))
+                .filter(|slot| !held.contains_key(slot) && !taken.contains(&self.lease_key(*slot)));
+            wanted.extend(free.take(share.saturating_sub(held_of(held, index))));
+        }
         let claims = futures_util::stream::iter(wanted)
-            .map(|partition| self.claim_one(partition, tick))
+            .map(|slot| self.claim_one(slot, tick))
             .buffer_unordered(CLAIM_FAN_OUT);
         let claimed: Vec<_> = claims.collect().await;
 
-        for (partition, entry) in claimed.into_iter().flatten() {
-            held.insert(partition, entry);
+        for (slot, entry) in claimed.into_iter().flatten() {
+            held.insert(slot, entry);
         }
     }
 
-    async fn claim_one(&self, partition: Partition, tick: u64) -> Option<(Partition, Held)> {
-        let key = self.lease_key(partition);
+    async fn claim_one(&self, slot: Slot, tick: u64) -> Option<(Slot, Held)> {
+        let key = self.lease_key(slot);
         let sent = Instant::now();
         let mut lease = match self.leases.acquire(&key, &self.owner).await {
             Ok(lease) => lease?,
@@ -455,11 +451,11 @@ impl Shared {
             serving: false,
         };
 
-        Some((partition, entry))
+        Some((slot, entry))
     }
 
-    fn lease_key(&self, partition: Partition) -> String {
-        format!("{}{}", self.lease_prefix, partition.0)
+    fn lease_key(&self, (index, partition): Slot) -> String {
+        format!("{}{}", self.services[index].lease_prefix, partition.0)
     }
 
     async fn release_all(&self, state: State) {
@@ -475,6 +471,15 @@ impl Shared {
     }
 }
 
+fn held_of(held: &BTreeMap<Slot, Held>, index: usize) -> usize {
+    held.keys().filter(|(service, _)| *service == index).count()
+}
+
+/// Whether a `member.<owner>.<service>...` key names `service`.
+fn runs(member_key: &str, service: &str) -> bool {
+    member_key.split('.').skip(2).any(|name| name == service)
+}
+
 impl Members {
     /// `None` for one ttl after the count grows; a drop acts at once, the leaver expires anyway.
     fn settled(&mut self, live: usize, tick: u64) -> Option<usize> {
@@ -488,7 +493,7 @@ impl Members {
 }
 
 impl Serving {
-    fn new(events: mpsc::UnboundedSender<LeaseEvent>) -> Self {
+    fn new(events: Vec<mpsc::UnboundedSender<LeaseEvent>>) -> Self {
         Self {
             events,
             deadlines: Mutex::default(),
@@ -496,26 +501,28 @@ impl Serving {
         }
     }
 
-    fn deadlines(&self) -> MutexGuard<'_, BTreeMap<Partition, Instant>> {
+    fn deadlines(&self) -> MutexGuard<'_, BTreeMap<Slot, Instant>> {
         self.deadlines
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
     }
 
-    fn win(&self, partition: Partition, tenure: Tenure, deadline: Instant) -> Result<(), Closed> {
+    fn send(&self, (index, _): Slot, event: LeaseEvent) -> Result<(), Closed> {
+        self.events[index].send(event).map_err(|_| Closed)
+    }
+
+    fn win(&self, slot: Slot, tenure: Tenure, deadline: Instant) -> Result<(), Closed> {
         let mut deadlines = self.deadlines();
-        deadlines.insert(partition, deadline);
-        self.events
-            .send(LeaseEvent::Won { partition, tenure })
-            .map_err(|_| Closed)?;
+        deadlines.insert(slot, deadline);
+        self.send(slot, LeaseEvent::Won { partition: slot.1, tenure })?;
         self.added.notify_one();
 
         Ok(())
     }
 
     /// False once the guard has already given the partition up.
-    fn extend(&self, partition: Partition, deadline: Instant) -> bool {
-        match self.deadlines().get_mut(&partition) {
+    fn extend(&self, slot: Slot, deadline: Instant) -> bool {
+        match self.deadlines().get_mut(&slot) {
             Some(current) => {
                 *current = deadline.max(*current);
                 true
@@ -524,14 +531,12 @@ impl Serving {
         }
     }
 
-    fn lose(&self, partition: Partition) -> Result<(), Closed> {
-        if self.deadlines().remove(&partition).is_none() {
+    fn lose(&self, slot: Slot) -> Result<(), Closed> {
+        if self.deadlines().remove(&slot).is_none() {
             return Ok(());
         }
 
-        self.events
-            .send(LeaseEvent::Lost { partition })
-            .map_err(|_| Closed)
+        self.send(slot, LeaseEvent::Lost { partition: slot.1 })
     }
 
     /// Gives up each partition at its deadline, even while every JetStream call hangs.
@@ -554,17 +559,15 @@ impl Serving {
     fn expire(&self) -> Result<Option<Instant>, Closed> {
         let now = Instant::now();
         let mut deadlines = self.deadlines();
-        let overdue: Vec<Partition> = deadlines
+        let overdue: Vec<Slot> = deadlines
             .iter()
             .filter(|(_, deadline)| **deadline <= now)
-            .map(|(&partition, _)| partition)
+            .map(|(&slot, _)| slot)
             .collect();
-        for partition in overdue {
-            deadlines.remove(&partition);
-            warn!("lease on {partition:?} not renewed by its deadline, no longer served");
-            self.events
-                .send(LeaseEvent::Lost { partition })
-                .map_err(|_| Closed)?;
+        for slot in overdue {
+            deadlines.remove(&slot);
+            warn!("lease on {slot:?} not renewed by its deadline, no longer served");
+            self.send(slot, LeaseEvent::Lost { partition: slot.1 })?;
         }
 
         Ok(deadlines.values().min().copied())
@@ -622,14 +625,14 @@ mod tests {
         fn start(leases: Leases) -> Self {
             let (sender, events) = mpsc::unbounded_channel();
             let stop = CancellationToken::new();
-            let task = tokio::spawn(leases.run(sender, stop.clone()));
+            let task = tokio::spawn(leases.run(vec![sender], stop.clone()));
 
             Self { events, serving: BTreeMap::new(), stop, task }
         }
 
         fn shared(buckets: &Buckets, owner: &str, count: u16) -> Self {
-            let leases =
-                Leases::shared(buckets.leases(), buckets.state(), "mail", owner, map(count));
+            let services = [("mail", map(count))];
+            let leases = Leases::shared(buckets.leases(), buckets.state(), owner, &services);
 
             Self::start(leases.unwrap())
         }
@@ -650,16 +653,6 @@ mod tests {
 
             &self.serving
         }
-    }
-
-    #[tokio::test(start_paused = true)]
-    async fn local_leases_win_every_partition_at_once_with_the_local_tenure() {
-        let mut local = Instance::start(Leases::local(map(4)));
-
-        tokio::time::sleep(Duration::from_millis(1)).await;
-
-        let tenures: Vec<_> = local.serving().values().cloned().collect();
-        assert_eq!(tenures, [Tenure::LOCAL; 4]);
     }
 
     #[tokio::test(start_paused = true)]
@@ -689,31 +682,37 @@ mod tests {
         assert!(first.is_disjoint(&second));
     }
 
-    #[tokio::test(start_paused = true)]
-    async fn a_pinned_instance_serves_only_its_pin_and_leaves_the_rest_to_the_others() {
-        let buckets = Buckets::new();
-        let pinned = Leases::shared(buckets.leases(), buckets.state(), "mail", "multi-1", map(4));
-        let mut pinned = Instance::start(pinned.unwrap().pin(&[Partition(2)]));
-        let mut rest = Instance::shared(&buckets, "multi-2", 4);
+    /// Net partitions won so far on one service's channel.
+    fn won(events: &mut mpsc::UnboundedReceiver<LeaseEvent>) -> i32 {
+        let mut won = 0;
+        while let Ok(event) = events.try_recv() {
+            won += match event {
+                LeaseEvent::Won { .. } => 1,
+                LeaseEvent::Lost { .. } => -1,
+            };
+        }
 
-        tokio::time::sleep(TTL * 4).await;
-
-        let pinned: Vec<_> = pinned.serving().keys().copied().collect();
-        let rest: Vec<_> = rest.serving().keys().copied().collect();
-        assert_eq!(pinned, [Partition(2)]);
-        assert_eq!(rest, [Partition(0), Partition(1), Partition(3)]);
+        won
     }
 
     #[tokio::test(start_paused = true)]
-    async fn pinned_local_leases_win_only_the_pin_and_an_empty_pin_wins_everything() {
-        let mut pinned = Instance::start(Leases::local(map(4)).pin(&[Partition(1), Partition(3)]));
-        let mut every = Instance::start(Leases::local(map(2)).pin(&[]));
+    async fn one_runner_shares_each_service_only_among_the_instances_that_run_it() {
+        let buckets = Buckets::new();
+        let services = [("mail", map(4)), ("gcg", map(4))];
+        let both = Leases::shared(buckets.leases(), buckets.state(), "multi-1", &services);
+        let (mail, mut mail_events) = mpsc::unbounded_channel();
+        let (gcg, mut gcg_events) = mpsc::unbounded_channel();
+        let stop = CancellationToken::new();
+        let _both = tokio::spawn(both.unwrap().run(vec![mail, gcg], stop));
+        let mut mail_only = Instance::shared(&buckets, "multi-2", 4);
 
-        tokio::time::sleep(Duration::from_millis(1)).await;
+        tokio::time::sleep(TTL * 6).await;
 
-        let pinned: Vec<_> = pinned.serving().keys().copied().collect();
-        assert_eq!(pinned, [Partition(1), Partition(3)]);
-        assert_eq!(every.serving().len(), 2);
+        assert_eq!((won(&mut mail_events), won(&mut gcg_events)), (2, 4));
+        assert_eq!(mail_only.serving().len(), 2);
+        let members = buckets.leases().scan("member.").await.unwrap();
+        let keys: Vec<_> = members.into_iter().map(|member| member.key).collect();
+        assert_eq!(keys, ["member.multi-1.mail.gcg", "member.multi-2.mail"]);
     }
 
     /// How many lease keys each owner holds right now, served or still in its grace.

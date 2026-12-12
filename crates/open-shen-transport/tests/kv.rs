@@ -629,10 +629,10 @@ async fn a_runner_claims_again_after_its_state_bucket_is_recreated() {
     let leases = Kv::open(&broker, &bucket, Some(TTL)).await.unwrap();
     let state = StateKv::open(&broker, &state_bucket).await.unwrap();
     let map = PartitionMap::new(NonZeroU16::new(2).unwrap());
-    let runner = Leases::shared(leases, state, "mail", "multi-1", map).unwrap();
+    let runner = Leases::shared(leases, state, "multi-1", &[("mail", map)]).unwrap();
     let (sender, mut events) = mpsc::unbounded_channel();
     let stop = CancellationToken::new();
-    let task = tokio::spawn(runner.run(sender, stop.clone()));
+    let task = tokio::spawn(runner.run(vec![sender], stop.clone()));
     let next = async |events: &mut mpsc::UnboundedReceiver<LeaseEvent>| {
         tokio::time::timeout(TTL * 6, events.recv())
             .await
@@ -671,11 +671,11 @@ async fn a_cold_start_serves_within_two_and_a_half_ttls_and_failover_within_thre
         let state = StateKv::open(&broker, &format!("{bucket}_state"))
             .await
             .unwrap();
-        let runner = Leases::shared(leases, state, "mail", owner, map).unwrap();
+        let runner = Leases::shared(leases, state, owner, &[("mail", map)]).unwrap();
         let (sender, events) = mpsc::unbounded_channel();
 
         (
-            tokio::spawn(runner.run(sender, CancellationToken::new())),
+            tokio::spawn(runner.run(vec![sender], CancellationToken::new())),
             events,
         )
     };

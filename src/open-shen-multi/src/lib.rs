@@ -24,7 +24,7 @@ use open_shen_transport::kv::KvConfigError;
 use open_shen_transport::multi::{Partition, PartitionMap};
 use open_shen_transport::proto::Endpoint;
 use open_shen_transport::{
-    Broker, BrokerError, ClockOffset, Delivery, LoadReport, Presence, PresenceEvent, Scope,
+    Broker, BrokerError, ClockOffset, Delivery, LoadReport, Presence, PresenceEvent, Region, Scope,
     follow_clock,
 };
 use tokio::sync::{mpsc, watch};
@@ -56,6 +56,8 @@ pub enum MultiError {
     NoServices,
     #[error("another multi already serves {0:?} partition {1:?} in this region")]
     AnotherInstance(MultiService, Partition),
+    #[error("[multi] serve pins partitions, which leases on NATS replace; leave it empty")]
+    PinnedOnLeases,
     #[error("region runs {region} partitions, this multi is configured for {configured}")]
     PartitionCountMismatch { region: u16, configured: u16 },
     #[error("node answered the server list with retcode {0}")]
@@ -89,17 +91,21 @@ pub async fn run(
     };
     let mode = Mode::open(&broker, &region).await?;
 
-    run_with(config, broker, mode, shutdown).await
+    run_with(config, broker, region, mode, shutdown).await
 }
 
 async fn run_with(
     config: MultiConfig,
     broker: Broker,
+    region: Region,
     mode: Mode,
     shutdown: CancellationToken,
 ) -> Result<(), MultiError> {
     if config.services.is_empty() {
         return Err(MultiError::NoServices);
+    }
+    if !config.serve.is_empty() && matches!(mode, Mode::Shared { .. }) {
+        return Err(MultiError::PinnedOnLeases);
     }
     #[cfg(feature = "plugins")]
     open_shen_resources::install_plugin_overlays(open_shen_plugin_host::overlays(&config.plugins));
@@ -119,7 +125,7 @@ async fn run_with(
 
     let stop = shutdown.child_token();
     let ping = broker.serve_ping(stop.clone()).await?;
-    let served = serve(&broker, &config, &limits, &services, &mode, &stop).await;
+    let served = serve(&broker, region, &config, &limits, &services, &mode, &stop).await;
     stop.cancel();
     if let Err(error) = ping.await {
         error!("multi ping task failed: {error}");
@@ -150,6 +156,7 @@ async fn read_limits(config: &MultiConfig) -> Result<Limits, MultiError> {
 /// Stops serving, then releases its leases, so the next owner never overlaps it.
 async fn serve(
     broker: &Broker,
+    region: Region,
     config: &MultiConfig,
     limits: &Limits,
     services: &[MultiService],
@@ -158,16 +165,25 @@ async fn serve(
 ) -> Result<(), MultiError> {
     let map = config.partition_map();
     let owned = Owned::new(map);
-    let (mut tasks, mut runners) = (Tasks::new(), JoinSet::new());
+    let mut tasks = Tasks::new();
     let hooks = start_services(broker, config, limits, services, &owned, stop, &mut tasks).await?;
+    let followers = hooks
+        .into_iter()
+        .map(|(service, hooks)| {
+            let map = if service.is_region_wide() {
+                PartitionMap::ALL_IN_ONE
+            } else {
+                map
+            };
+            (Follower::new(broker, service, &owned, hooks), map)
+        })
+        .collect();
     let owner = format!("multi-{}", broker.identity().id.get());
-    let leasing = Leasing { owner: &owner, mode, stop };
-    for (service, hooks) in hooks {
-        let follower = Follower::new(broker, service, &owned, hooks);
-        leasing
-            .follow(config, follower, &mut tasks, &mut runners)
-            .await?;
-    }
+    // Not a child of `stop`: the leases have to outlive the subjects they guard.
+    let release = CancellationToken::new();
+    let runner = mode
+        .follow(&owner, &config.serve, followers, &mut tasks, &release)
+        .await?;
 
     let served = service::partition::served(&config.serve, map);
     let endpoints = vec![services_endpoint(services), map.endpoint(&served)];
@@ -176,10 +192,6 @@ async fn serve(
         endpoints[0].address,
         map.count()
     );
-
-    let Scope::Region(region) = broker.scope().clone() else {
-        unreachable!("the bootstrap gives multi its region's scope");
-    };
 
     // Multi reports no load; the receiver keeps the default after the sender drops.
     let (_, load) = watch::channel(LoadReport::default());
@@ -196,60 +208,10 @@ async fn serve(
 
     stop.cancel();
     tasks.shutdown().await;
-    while runners.join_next().await.is_some() {}
+    release.cancel();
+    runner.finish().await;
 
     followed
-}
-
-/// What every service's lease runner shares.
-struct Leasing<'a> {
-    owner: &'a str,
-    mode: &'a Mode,
-    stop: &'a CancellationToken,
-}
-
-impl Leasing<'_> {
-    /// Starts the runner and its follower; a static one serves every partition before returning.
-    async fn follow(
-        &self,
-        config: &MultiConfig,
-        mut follower: Follower,
-        tasks: &mut Tasks,
-        runners: &mut JoinSet<()>,
-    ) -> Result<(), MultiError> {
-        let service = follower.service();
-        let (map, pinned) = if service.is_region_wide() {
-            let pinned = if config.serve.is_empty() {
-                Vec::new()
-            } else {
-                vec![PartitionMap::REGION]
-            };
-            (PartitionMap::ALL_IN_ONE, pinned)
-        } else {
-            (config.partition_map(), config.serve.clone())
-        };
-        let leases = self.mode.leases(service, self.owner, map, &pinned)?;
-        let (won, mut events) = mpsc::unbounded_channel();
-        runners.spawn(leases.run(won, self.stop.clone()));
-
-        if matches!(self.mode, Mode::Static) {
-            let count = if pinned.is_empty() {
-                usize::from(map.count())
-            } else {
-                pinned.len()
-            };
-            for _ in 0..count {
-                let won = events
-                    .recv()
-                    .await
-                    .expect("local leases win every partition at once");
-                follower.apply(won).await?;
-            }
-        }
-        tasks.spawn(follower.run(events));
-
-        Ok(())
-    }
 }
 
 /// Starts what each service runs process-wide, and returns what it runs per partition.
@@ -589,9 +551,10 @@ mod tests {
         });
     }
 
+    const TTL: std::time::Duration = std::time::Duration::from_secs(6);
+
     #[tokio::test(start_paused = true)]
     async fn a_multi_on_shared_leases_serves_a_partition_once_won_and_releases_it_on_shutdown() {
-        const TTL: std::time::Duration = std::time::Duration::from_secs(6);
         let (bus, mut fakes, shutdown) = (
             InProcessBus::new(),
             JoinSet::new(),
@@ -611,7 +574,8 @@ mod tests {
             ..MultiConfig::default()
         };
         let multi = broker(&bus, ServiceKind::Multi, 1);
-        let running = tokio::spawn(run_with(config, multi, mode, shutdown.clone()));
+        let region = Region::new("dev").unwrap();
+        let running = tokio::spawn(run_with(config, multi, region, mode, shutdown.clone()));
 
         let game = broker(&bus, ServiceKind::Game, 4);
         let request = GetMailsReq { uid: 7, ..GetMailsReq::default() };
@@ -638,5 +602,25 @@ mod tests {
             .await
             .unwrap();
         assert!(leases.scan("lease.mail.").await.unwrap().is_empty());
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_multi_pinned_to_partitions_refuses_to_start_on_shared_leases() {
+        let bus = InProcessBus::new();
+        let mode = Mode::shared_in_process(&broker(&bus, ServiceKind::Multi, 99), TTL).await;
+        let config = MultiConfig {
+            services: vec![MultiService::Mail],
+            partitions: 2,
+            serve: vec![Partition(1)],
+            ..MultiConfig::default()
+        };
+        let multi = broker(&bus, ServiceKind::Multi, 1);
+        let region = Region::new("dev").unwrap();
+
+        let refused = run_with(config, multi, region, mode, CancellationToken::new()).await;
+        assert!(
+            matches!(refused, Err(MultiError::PinnedOnLeases)),
+            "{refused:?}"
+        );
     }
 }

@@ -4,11 +4,12 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::pin::Pin;
 use std::sync::{Arc, Mutex, PoisonError};
 
-use open_shen_transport::kv::{Kv, KvConfigError, LeaseEvent, Leases, StateKv};
+use open_shen_transport::kv::{Kv, KvConfigError, LeaseEvent, Leases, StateKv, Tenure};
 use open_shen_transport::multi::{Partition, PartitionMap};
 use open_shen_transport::{Broker, Region};
 use tokio::sync::mpsc;
 use tokio::task::{AbortHandle, Id, JoinError, JoinSet};
+use tokio_util::sync::CancellationToken;
 use tracing::{error, info};
 
 use crate::MultiError;
@@ -41,6 +42,14 @@ pub(crate) enum Mode {
     Shared { leases: Kv, state: StateKv },
 }
 
+/// Keeps every follower fed until shutdown.
+pub(crate) enum Runner {
+    /// Nothing moves, so the channels only have to stay open.
+    Static(Vec<mpsc::UnboundedSender<LeaseEvent>>),
+    /// A set, so dropping it mid-run stops the runner instead of leaving it renewing.
+    Shared(JoinSet<()>),
+}
+
 impl Mode {
     /// The hub has no key-value store yet, so it stays static.
     pub(crate) async fn open(broker: &Broker, region: &Region) -> Result<Self, KvConfigError> {
@@ -67,22 +76,57 @@ impl Mode {
         Self::Shared { leases: leases.unwrap(), state: state.unwrap() }
     }
 
-    /// `pinned` empty contends for all of `map`.
-    pub(crate) fn leases(
+    /// Spawns every follower; a static multi serves `serve` (empty: everything) before returning.
+    ///
+    /// One lease runner holds every service's leases until `release`.
+    pub(crate) async fn follow(
         &self,
-        service: MultiService,
         owner: &str,
-        map: PartitionMap,
-        pinned: &[Partition],
-    ) -> Result<Leases, KvConfigError> {
-        let leases = match self {
-            Self::Static => Leases::local(map),
-            Self::Shared { leases, state } => {
-                Leases::shared(leases.clone(), state.clone(), service.label(), owner, map)?
+        serve: &[Partition],
+        followers: Vec<(Follower, PartitionMap)>,
+        tasks: &mut Tasks,
+        release: &CancellationToken,
+    ) -> Result<Runner, MultiError> {
+        let (mut senders, mut contended) = (Vec::new(), Vec::new());
+        for (mut follower, map) in followers {
+            let (sender, events) = mpsc::unbounded_channel();
+            if matches!(self, Self::Static) {
+                let served = map
+                    .all()
+                    .filter(|partition| serve.is_empty() || serve.contains(partition));
+                for partition in served {
+                    let won = LeaseEvent::Won { partition, tenure: Tenure::LOCAL };
+                    follower.apply(won).await?;
+                }
             }
-        };
 
-        Ok(leases.pin(pinned))
+            contended.push((follower.service().label(), map));
+            senders.push(sender);
+            tasks.spawn(follower.run(events));
+        }
+
+        let Self::Shared { leases, state } = self else {
+            return Ok(Runner::Static(senders));
+        };
+        let leases = Leases::shared(leases.clone(), state.clone(), owner, &contended)?;
+        let mut runner = JoinSet::new();
+        runner.spawn(leases.run(senders, release.clone()));
+
+        Ok(Runner::Shared(runner))
+    }
+}
+
+impl Runner {
+    /// Waits out the release; fire `release` once nothing is served.
+    pub(crate) async fn finish(self) {
+        match self {
+            Self::Static(open) => drop(open),
+            Self::Shared(mut runner) => {
+                if let Some(Err(error)) = runner.join_next().await {
+                    error!("lease runner failed: {error}");
+                }
+            }
+        }
     }
 }
 
@@ -279,14 +323,11 @@ fn partition_of(event: &LeaseEvent) -> Partition {
 
 #[cfg(test)]
 mod tests {
-    use std::collections::BTreeSet;
     use std::num::NonZeroU16;
     use std::time::Duration;
 
     use open_shen_transport::{BrokerConfig, Identity, InProcessBus, Scope, ServerId, ServiceKind};
-    use tokio::task::JoinHandle;
     use tokio::time::Instant;
-    use tokio_util::sync::CancellationToken;
 
     use super::*;
 
@@ -357,28 +398,24 @@ mod tests {
         owned: Owned,
         served: Partitions,
         forgotten: Partitions,
-        runner: JoinHandle<()>,
-        follower: JoinHandle<(MultiService, Partition)>,
+        runner: Runner,
+        follower: Tasks,
     }
 
     impl Instance {
-        fn start(bus: &InProcessBus, id: u32, mode: &Mode, map: PartitionMap) -> Self {
-            Self::on(&broker(bus, id), mode, map)
-        }
-
-        fn on(broker: &Broker, mode: &Mode, map: PartitionMap) -> Self {
-            let id = broker.identity().id.get();
+        async fn start(bus: &InProcessBus, id: u32, mode: &Mode, map: PartitionMap) -> Self {
+            let broker = broker(bus, id);
             let owned = Owned::new(map);
-            let owner = format!("multi-{id}");
-            let leases = mode.leases(MultiService::Mail, &owner, map, &[]).unwrap();
-            let (sender, events) = mpsc::unbounded_channel();
-            let runner = tokio::spawn(leases.run(sender, CancellationToken::new()));
             let (served, forgotten) = (Partitions::default(), Partitions::default());
             let hooks = recording(&served, &forgotten);
-            let follower = Follower::new(broker, MultiService::Mail, &owned, hooks);
-            let follower = tokio::spawn(follower.run(events));
+            let follower = Follower::new(&broker, MultiService::Mail, &owned, hooks);
+            let mut tasks = Tasks::new();
+            let release = CancellationToken::new();
+            let owner = format!("multi-{id}");
+            let followed = mode.follow(&owner, &[], vec![(follower, map)], &mut tasks, &release);
+            let runner = followed.await.unwrap();
 
-            Self { owned, served, forgotten, runner, follower }
+            Self { owned, served, forgotten, runner, follower: tasks }
         }
 
         fn served(&self) -> BTreeSet<Partition> {
@@ -386,9 +423,11 @@ mod tests {
         }
 
         /// Dies without releasing anything, as a killed or frozen process does.
-        fn kill(&self) {
-            self.runner.abort();
-            self.follower.abort();
+        fn kill(&mut self) {
+            if let Runner::Shared(runner) = &mut self.runner {
+                runner.abort_all();
+            }
+            self.follower.abort_all();
         }
     }
 
@@ -398,8 +437,7 @@ mod tests {
         let mode = Mode::open(&broker(&bus, 1), &region()).await.unwrap();
         assert!(matches!(mode, Mode::Static));
 
-        let lone = Instance::start(&bus, 1, &mode, PartitionMap::ALL_IN_ONE);
-        tokio::time::sleep(Duration::from_millis(1)).await;
+        let lone = Instance::start(&bus, 1, &mode, PartitionMap::ALL_IN_ONE).await;
 
         assert_eq!(lone.served(), BTreeSet::from([PartitionMap::REGION]));
         let checked = lone.owned.check(MultiService::Mail, PartitionMap::REGION);
@@ -410,8 +448,8 @@ mod tests {
     async fn two_multis_split_the_partitions_and_a_third_takes_its_share_never_serving_one_twice() {
         let bus = InProcessBus::new();
         let mode = shared(&bus).await;
-        let first = Instance::start(&bus, 1, &mode, map(6));
-        let second = Instance::start(&bus, 2, &mode, map(6));
+        let first = Instance::start(&bus, 1, &mode, map(6)).await;
+        let second = Instance::start(&bus, 2, &mode, map(6)).await;
         let mut third = None;
 
         let start = Instant::now();
@@ -419,7 +457,7 @@ mod tests {
             if third.is_none() && start.elapsed() >= TTL * 5 {
                 let halves = (first.served().len(), second.served().len());
                 assert_eq!(halves, (3, 3), "two multis split six partitions evenly");
-                third = Some(Instance::start(&bus, 3, &mode, map(6)));
+                third = Some(Instance::start(&bus, 3, &mode, map(6)).await);
             }
             let mut seen = BTreeSet::new();
             let all = [Some(&first), Some(&second), third.as_ref()];
@@ -446,8 +484,8 @@ mod tests {
     async fn a_dead_multis_partitions_move_to_the_other_within_the_failover_budget() {
         let bus = InProcessBus::new();
         let mode = shared(&bus).await;
-        let doomed = Instance::start(&bus, 1, &mode, map(4));
-        let survivor = Instance::start(&bus, 2, &mode, map(4));
+        let mut doomed = Instance::start(&bus, 1, &mode, map(4)).await;
+        let survivor = Instance::start(&bus, 2, &mode, map(4)).await;
         tokio::time::sleep(TTL * 5).await;
         assert_eq!((doomed.served().len(), survivor.served().len()), (2, 2));
 
