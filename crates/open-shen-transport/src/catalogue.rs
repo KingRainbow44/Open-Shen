@@ -70,7 +70,7 @@ pub mod dbgate {
         Rpc::new(ServiceKind::Dbgate, "gacha.list");
     pub const PLUGIN_KV: Rpc<PluginKvReq, PluginKvRsp> =
         Rpc::new(ServiceKind::Dbgate, "plugin.kv.call");
-    /// Fan-out: every plugin host of the region subscribes.
+    /// Fan-out to the region's plugin hosts with a plugin that holds `storage.kv`.
     pub const PLUGIN_KV_CHANGED: Topic<PluginKvChanged> =
         Topic::new(ServiceKind::Dbgate, "plugin.kv");
 }
@@ -429,7 +429,7 @@ pub mod sdk {
     pub const API_KEY_REVOKE: Rpc<RevokeApiKeyReq, RevokeApiKeyRsp> =
         Rpc::new(SDK, "api_key.revoke");
     pub const PLUGIN_KV: Rpc<PluginKvReq, PluginKvRsp> = Rpc::new(SDK, "plugin.kv.call");
-    /// Fan-out: every sdk and dispatch plugin host subscribes.
+    /// Fan-out to the sdk and dispatch plugin hosts with a plugin that holds `storage.kv`.
     pub const PLUGIN_KV_CHANGED: Topic<PluginKvChanged> = Topic::new(SDK, "plugin.kv");
 }
 
