@@ -16,7 +16,7 @@ use open_shen_world_group::VmInstallers;
 pub use bind::cx::ScriptCx;
 pub use bind::{OrZero, Ret, bind, bind_function};
 pub use call::gadget::{GadgetCall, MonsterCall, call_gadget, call_gadget_in_call, call_monster};
-pub use call::{CallFrame, CallStack, FrameSource, current_frame};
+pub use call::{CallFrame, CallStack, FrameSource, call_lib, current_frame};
 pub use error::ScriptError;
 pub use fns::refresh_group;
 

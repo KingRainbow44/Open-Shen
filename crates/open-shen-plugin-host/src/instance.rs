@@ -1,8 +1,10 @@
 use std::any::Any;
+use std::num::NonZeroU32;
 use std::panic::{self, AssertUnwindSafe};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
+use open_shen_proto::MessageKind;
 use wasmtime::{ResourceLimiter, Store, Trap};
 
 use crate::engine::{deadline_ticks, engine};
@@ -14,6 +16,8 @@ use crate::wit::Plugin;
 use crate::wit::commands::{CommandCall, CommandReply};
 use crate::wit::events::{Check, Event, Verdict};
 use crate::wit::messages::Message;
+use crate::wit::packets::{Direction, PacketAction, PacketTarget};
+use crate::wit::replies::Reply;
 use crate::wit::types::InstanceKind;
 
 /// Milliseconds on the role's clock: the world's in a world instance, the process's otherwise.
@@ -30,7 +34,7 @@ const WORLD_DEADLINE: Duration = Duration::from_millis(2);
 const WORKER_DEADLINE: Duration = Duration::from_millis(1);
 const WORLD_MEMORY_MIB: u32 = 16;
 const SERVICE_MEMORY_MIB: u32 = 64;
-/// Instantiating and `init` run once per instance, so every kind gets the service budget.
+/// Instantiating and `init` run once per instance, so they get at least the service budget.
 const START_DEADLINE: Duration = SERVICE_DEADLINE;
 
 /// Why a call into a plugin gave no answer.
@@ -91,10 +95,10 @@ struct Live {
 impl PluginInstance {
     pub(crate) fn new(plugin: Arc<LoadedPlugin>, kind: InstanceKind, clock: Clock) -> Self {
         Self {
+            deadline: call_deadline(kind, plugin.config().deadline_ms),
             plugin,
             kind,
             clock,
-            deadline: default_deadline(kind),
             live: None,
         }
     }
@@ -172,6 +176,19 @@ impl PluginInstance {
             .unwrap_or(Verdict::Allow)
     }
 
+    /// A fault or a disabled plugin passes the packet through unchanged.
+    pub fn on_packet(
+        &mut self,
+        direction: Direction,
+        target: &PacketTarget,
+        kind: MessageKind,
+        body: &[u8],
+    ) -> PacketAction {
+        let kind = kind.to_u16();
+        self.call(|bindings, store| bindings.call_on_packet(store, direction, target, kind, body))
+            .unwrap_or(PacketAction::Pass)
+    }
+
     pub fn on_message(&mut self, message: &Message) -> Result<(), CallError> {
         self.call(|bindings, store| bindings.call_on_message(store, message))
     }
@@ -184,22 +201,27 @@ impl PluginInstance {
         self.call(|bindings, store| bindings.call_on_command(store, call))
     }
 
+    pub fn on_reply(&mut self, ticket: u64, reply: &Reply) -> Result<(), CallError> {
+        self.call(|bindings, store| bindings.call_on_reply(store, ticket, reply))
+    }
+
     /// Creates the instance and runs `init`, so a broken service instance fails its load.
     pub(crate) fn start(&mut self) -> Result<(), Fault> {
         let state = InstanceState::new(self.plugin.clone(), self.kind, self.clock.clone())
             .map_err(|error| Fault { kind: FaultKind::Create, detail: error.to_string() })?;
+        let start_deadline = START_DEADLINE.max(self.deadline);
         let mut store = Store::new(engine(), state);
         store.limiter(|state| &mut state.limits);
-        store.data_mut().call_ends = Instant::now() + START_DEADLINE;
-        store.set_epoch_deadline(deadline_ticks(START_DEADLINE));
+        store.data_mut().call_ends = Instant::now() + start_deadline;
+        store.set_epoch_deadline(deadline_ticks(start_deadline));
 
         let bindings = match self.plugin.pre().instantiate(&mut store) {
             Ok(bindings) => bindings,
             Err(error) => return Err(Fault::from_trap(&error, &store.data().limits)),
         };
 
-        store.data_mut().call_ends = Instant::now() + START_DEADLINE;
-        store.set_epoch_deadline(deadline_ticks(START_DEADLINE));
+        store.data_mut().call_ends = Instant::now() + start_deadline;
+        store.set_epoch_deadline(deadline_ticks(start_deadline));
         store.data_mut().in_init = true;
         let init = bindings.call_init(&mut store, &self.plugin.config().config);
         store.data_mut().in_init = false;
@@ -277,8 +299,12 @@ impl Drop for Live {
     }
 }
 
-/// A world call holds up its whole world, a service call only its own plugin.
-fn default_deadline(kind: InstanceKind) -> Duration {
+/// The operator's `deadline_ms` wins over the default for the kind.
+fn call_deadline(kind: InstanceKind, deadline_ms: Option<NonZeroU32>) -> Duration {
+    if let Some(deadline_ms) = deadline_ms {
+        return Duration::from_millis(deadline_ms.get().into());
+    }
+
     match kind {
         InstanceKind::Service => SERVICE_DEADLINE,
         InstanceKind::World(_) | InstanceKind::Thread(_) => WORLD_DEADLINE,
@@ -387,10 +413,11 @@ fn classify(error: &wasmtime::Error, limits: &Limits) -> FaultKind {
 mod tests {
     use super::*;
     use crate::testing::{LOGIN, Loaded, clock};
-    use crate::wit::events::{GachaRequest, PlayerLogin};
+    use crate::wit::commands::{CommandOutput, Host as _};
+    use crate::wit::events::{GachaRequest, PlayerLogin, SessionToken};
     use crate::wit::host::Host as _;
     use crate::wit::storage::Host as _;
-    use crate::wit::types::{HostError, ServiceKind};
+    use crate::wit::types::{CommandStatus, HostError, ServiceKind};
 
     const STORAGE_LOCAL: &str = "storage.local";
 
@@ -407,16 +434,11 @@ mod tests {
         })
     }
 
-    /// A debug build on a busy machine can spend the 2 ms world budget before the trap.
-    fn patient_world(loaded: &Loaded) -> PluginInstance {
-        let mut world = loaded.world(1);
-        world.set_deadline(SERVICE_DEADLINE);
-        world
-    }
-
     #[test]
     fn a_call_that_loops_hits_its_deadline() {
-        let loaded = Loaded::new("deadline", "spin", &[LOGIN]);
+        let loaded = Loaded::with("deadline", "spin", &[LOGIN], |operator| {
+            operator.deadline_ms = None;
+        });
         let mut world = loaded.world(1);
         assert_eq!(
             world.on_event(&login()),
@@ -430,7 +452,7 @@ mod tests {
         let loaded = Loaded::with("memory", "memory_hog", &[LOGIN], |operator| {
             operator.memory_mib = Some(4);
         });
-        let mut world = patient_world(&loaded);
+        let mut world = loaded.world(1);
         assert_eq!(
             world.on_event(&login()),
             Err(CallError::Fault(FaultKind::Memory))
@@ -440,7 +462,7 @@ mod tests {
     #[test]
     fn a_panic_faults_and_the_next_call_gets_a_fresh_instance() {
         let loaded = Loaded::new("recreate", "panicker", &[LOGIN]);
-        let mut world = patient_world(&loaded);
+        let mut world = loaded.world(1);
         assert_eq!(
             world.on_event(&login()),
             Err(CallError::Fault(FaultKind::Trap))
@@ -451,10 +473,30 @@ mod tests {
         assert!(world.is_live());
     }
 
+    #[test]
+    fn a_panicking_packet_hook_passes_and_a_panicking_check_allows() {
+        let loaded = Loaded::new("fault-hooks", "panicker", &[LOGIN]);
+        let mut world = loaded.world(1);
+        let target = PacketTarget::Player(10_001);
+        let token = Check::SessionToken(SessionToken {
+            session: 7,
+            uid: 10_001,
+            account_id: "7".into(),
+            address: "10.1.2.3".into(),
+        });
+
+        let action = world.on_packet(Direction::ToServer, &target, MessageKind::PingReq, &[]);
+        assert!(matches!(action, PacketAction::Pass));
+        assert!(!world.is_live());
+
+        assert!(matches!(world.on_check(&token), Verdict::Allow));
+        assert!(!world.is_live());
+    }
+
     /// A world call runs on a tokio worker, where blocking on tokio panics.
     fn on_a_tokio_worker(fixture: &str) -> Result<(), CallError> {
         let loaded = Loaded::new(fixture, fixture, &[LOGIN]);
-        let mut world = patient_world(&loaded);
+        let mut world = loaded.world(1);
         let runtime = tokio::runtime::Runtime::new().unwrap();
 
         let call = runtime.spawn(async move { world.on_event(&login()) });
@@ -491,7 +533,7 @@ mod tests {
     #[test]
     fn a_world_call_that_sleeps_faults_at_once() {
         let loaded = Loaded::new("world-sleep", "sleeper", &[LOGIN]);
-        let mut world = patient_world(&loaded);
+        let mut world = loaded.world(1);
         let started = Instant::now();
 
         assert_eq!(
@@ -503,7 +545,9 @@ mod tests {
 
     #[test]
     fn a_service_call_that_sleeps_is_cut_at_its_deadline() {
-        let loaded = Loaded::new("service-sleep", "sleeper", &[LOGIN]);
+        let loaded = Loaded::with("service-sleep", "sleeper", &[LOGIN], |operator| {
+            operator.deadline_ms = None;
+        });
         let mut service = loaded.plugin().instance(InstanceKind::Service, clock());
         let started = Instant::now();
 
@@ -517,7 +561,7 @@ mod tests {
     #[test]
     fn the_sixth_fault_in_a_minute_disables_the_plugin_on_this_process() {
         let loaded = Loaded::new("breaker", "panicker", &[LOGIN]);
-        let mut world = patient_world(&loaded);
+        let mut world = loaded.world(1);
         for _ in 0..5 {
             assert!(world.on_event(&login()).is_err());
         }
@@ -569,6 +613,77 @@ mod tests {
     }
 
     #[test]
+    fn world_local_rows_stay_with_their_world_and_go_with_it() {
+        let loaded = Loaded::new("world-local", "noop", &[]);
+        let set = |world: u64, value: u8| {
+            loaded
+                .world(world)
+                .call(|_, store| Ok(store.data_mut().world_set("hits".into(), Some(vec![value]))))
+        };
+        let get = |world: u64| {
+            let read = loaded
+                .world(world)
+                .call(|_, store| Ok(store.data_mut().world_get("hits".into())));
+            read.unwrap().unwrap()
+        };
+
+        assert!(matches!(set(1, 3), Ok(Ok(()))));
+        assert!(matches!(set(2, 4), Ok(Ok(()))));
+        assert_eq!(get(1), Some(vec![3]));
+        assert_eq!(get(2), Some(vec![4]));
+
+        loaded.plugin().forget_world(1);
+        assert_eq!(get(1), None);
+        assert_eq!(get(2), Some(vec![4]));
+    }
+
+    #[test]
+    fn a_service_instance_has_no_world_local_rows() {
+        let loaded = Loaded::new("world-local-service", "noop", &[]);
+        let mut service = loaded.plugin().instance(InstanceKind::Service, clock());
+
+        let read = service.call(|_, store| Ok(store.data_mut().world_get("hits".into())));
+
+        assert!(matches!(read, Ok(Err(HostError::WrongInstance))));
+    }
+
+    #[test]
+    fn a_later_reply_reaches_the_call_waiting_for_it_once() {
+        let loaded = Loaded::new("later-reply", "noop", &[]);
+        let (answered, answer) = std::sync::mpsc::channel();
+        let call = loaded.plugin().await_reply(move |output| {
+            let _ = answered.send(output.status);
+        });
+        let output = || CommandOutput { status: CommandStatus::Warning, lines: Vec::new() };
+
+        let replied = loaded.world(1).call(|_, store| {
+            let state = store.data_mut();
+            Ok([state.reply(call, output()), state.reply(call, output())])
+        });
+
+        let [first, again] = replied.unwrap();
+        assert!(first.is_ok());
+        assert!(matches!(again, Err(HostError::NotFound)));
+        assert_eq!(answer.try_recv(), Ok(CommandStatus::Warning));
+    }
+
+    #[test]
+    fn a_forgotten_call_takes_no_reply() {
+        let loaded = Loaded::new("forgotten-reply", "noop", &[]);
+        let call = loaded
+            .plugin()
+            .await_reply(|_| panic!("answered a forgotten call"));
+        loaded.plugin().forget_reply(call);
+
+        let replied = loaded.world(1).call(|_, store| {
+            let output = CommandOutput { status: CommandStatus::Success, lines: Vec::new() };
+            Ok(store.data_mut().reply(call, output))
+        });
+
+        assert!(matches!(replied, Ok(Err(HostError::NotFound))));
+    }
+
+    #[test]
     fn context_names_the_server_and_the_calling_world() {
         let loaded = Loaded::new("context", "noop", &[]);
         let context = loaded
@@ -588,6 +703,26 @@ mod tests {
         assert_eq!(memory_cap(InstanceKind::World(1), None), 16 * MIB);
         assert_eq!(memory_cap(InstanceKind::Service, None), 64 * MIB);
         assert_eq!(memory_cap(InstanceKind::World(1), Some(4)), 4 * MIB);
+    }
+
+    #[test]
+    fn a_world_call_gets_2_ms_unless_the_operator_says_otherwise() {
+        assert_eq!(call_deadline(InstanceKind::World(1), None), WORLD_DEADLINE);
+        assert_eq!(call_deadline(InstanceKind::Service, None), SERVICE_DEADLINE);
+        assert_eq!(
+            call_deadline(InstanceKind::Worker(0), None),
+            WORKER_DEADLINE
+        );
+
+        let operator = Duration::from_millis(9);
+        assert_eq!(
+            call_deadline(InstanceKind::World(1), NonZeroU32::new(9)),
+            operator
+        );
+        assert_eq!(
+            call_deadline(InstanceKind::Service, NonZeroU32::new(9)),
+            operator
+        );
     }
 
     #[test]
@@ -637,5 +772,54 @@ mod tests {
             "plugin_call: {} ns per `on-event` on a no-op guest",
             each.as_nanos()
         );
+    }
+
+    /// Run with `--release --ignored --nocapture`: starting 1,000 worlds with 3 Rust plugins each.
+    #[test]
+    #[ignore = "a benchmark, run by hand in release"]
+    fn plugin_instances() {
+        const WORLDS: u64 = 1_000;
+        const MONSTER_DIED: &str = "event.game.monster.died";
+        const COMMANDS: &str = "command.register";
+        const SYSTEM_MESSAGE: &str = "game.write.system_message";
+        let plugins = [
+            Loaded::new("instances-noop", "noop", &[]),
+            Loaded::new(
+                "instances-greeter",
+                "greeter",
+                &[LOGIN, COMMANDS, SYSTEM_MESSAGE],
+            ),
+            Loaded::new("instances-kills", "kill_counter", &[MONSTER_DIED, COMMANDS]),
+        ];
+        let resident = resident_kib();
+
+        let started = Instant::now();
+        let mut worlds = Vec::new();
+        for world in 1..=WORLDS {
+            for plugin in &plugins {
+                let mut instance = plugin.world(world);
+                instance.start().unwrap();
+                worlds.push(instance);
+            }
+        }
+        let elapsed = started.elapsed();
+        let grown = resident_kib().saturating_sub(resident);
+
+        println!(
+            "plugin_instances: {WORLDS} worlds x {} plugins, {:?} and {} KiB resident per world",
+            plugins.len(),
+            elapsed / u32::try_from(WORLDS).unwrap(),
+            grown / WORLDS
+        );
+        drop(worlds);
+    }
+
+    /// The process's resident set from `/proc`, 0 where there is none.
+    fn resident_kib() -> u64 {
+        let status = std::fs::read_to_string("/proc/self/status").unwrap_or_default();
+        let line = status.lines().find(|line| line.starts_with("VmRSS:"));
+        let kib = line.and_then(|line| line.split_whitespace().nth(1));
+
+        kib.and_then(|kib| kib.parse().ok()).unwrap_or(0)
     }
 }

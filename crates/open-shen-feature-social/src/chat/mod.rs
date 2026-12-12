@@ -5,6 +5,7 @@ pub(crate) mod stranger;
 
 use open_shen_common::ChatPace;
 use open_shen_common::proto::{ChatMessageBin, chat_message_bin};
+use open_shen_ecs::checks::{self, ChatChannel, ChatLine, Check, Verdict};
 use open_shen_ecs::prelude::*;
 use open_shen_player_core::basic::ChatBlock;
 use open_shen_proto::game::private_chat_req::Content;
@@ -25,6 +26,16 @@ use crate::friends::cache;
 const MAX_PULL: u32 = 100;
 
 const EMOJI_COLLECT_NUM_LIMIT: &str = "CONST_VALUE_EMOJI_COLLECT_NUM_LIMIT";
+
+/// A text line handed to multi, raised only while a server plugin listens.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PrivateChatSent {
+    pub uid: Uid,
+    pub to: Uid,
+    pub text: String,
+}
+
+impl Event for PrivateChatSent {}
 
 /// The social flood check apart from the world channel's, runtime only.
 #[derive(Component, Clone, Copy, Debug, Default)]
@@ -70,10 +81,20 @@ pub(crate) fn on_private_chat(world: &mut World, ctx: &HandlerCtx, req: PrivateC
     }
 
     let body = match content {
-        Content::Text(text) => match trimmed(&text) {
-            Ok(text) => ChatBody::Text(text.to_owned()),
-            Err(retcode) => return respond(world, ctx, retcode),
-        },
+        Content::Text(text) => {
+            let text = match trimmed(&text) {
+                Ok(text) => text,
+                Err(retcode) => return respond(world, ctx, retcode),
+            };
+            match checked_line(world, ctx.uid, to, text) {
+                Ok(text) => ChatBody::Text(text),
+                Err(retcode) => {
+                    // A refused line counts, so refusals can't be sent at full rate.
+                    count_line(world, ctx, pace, now);
+                    return respond(world, ctx, retcode);
+                }
+            }
+        }
         Content::Icon(icon) => ChatBody::Icon(icon),
     };
 
@@ -83,7 +104,31 @@ pub(crate) fn on_private_chat(world: &mut World, ctx: &HandlerCtx, req: PrivateC
         return respond(world, ctx, Retcode::PRIVATE_CHAT_TARGET_IS_NOT_FRIEND);
     }
 
+    let sent = match &body {
+        ChatBody::Text(text) if listened::<PrivateChatSent>(world) => {
+            Some(PrivateChatSent { uid: ctx.uid, to, text: text.clone() })
+        }
+        _ => None,
+    };
     call::call(world, ctx, SocialRequest::SendChat { to, body });
+    if let Some(sent) = sent {
+        emit(world, sent);
+    }
+}
+
+/// The trimmed line as the checks leave it, a rewritten one trimmed and checked again.
+fn checked_line(world: &mut World, uid: Uid, to: Uid, text: &str) -> Result<String, Retcode> {
+    let line = ChatLine {
+        uid,
+        channel: ChatChannel::Private(to),
+        text: text.to_owned(),
+    };
+
+    match checks::ask(world, &Check::ChatSend(line)) {
+        Verdict::Allow => Ok(text.to_owned()),
+        Verdict::Replace(rewritten) => Ok(trimmed(&rewritten)?.to_owned()),
+        Verdict::Deny(_) => Err(Retcode::FAIL),
+    }
 }
 
 /// A line counts before multi answers it, so a refused friendship still counts.
@@ -421,6 +466,8 @@ mod tests {
     use open_shen_resources::{ConstValueRow, ConstValues, ItemTables, ResourcePack};
     use open_shen_types::ClientSeq;
 
+    use open_shen_ecs::checks::Checks;
+
     use super::*;
     use crate::call::{SocialPush, on_social_push, on_social_reply};
     use crate::chat::contact::tests::{UID, text, world_with_player};
@@ -661,6 +708,98 @@ mod tests {
         let [call] = calls(&mut world).try_into().unwrap();
         let body = ChatBody::Text("é".repeat(80));
         assert_eq!(call.request, SocialRequest::SendChat { to: FRIEND, body });
+    }
+
+    fn filter_spoilers(_: &mut World, check: &Check) -> Verdict {
+        let Check::ChatSend(line) = check else {
+            return Verdict::Allow;
+        };
+
+        match line.text.as_str() {
+            "spoiler" => Verdict::Replace(" *** ".to_owned()),
+            "rude" => Verdict::Deny("rude".to_owned()),
+            _ => Verdict::Allow,
+        }
+    }
+
+    #[test]
+    fn a_denied_chat_send_check_refuses_the_line_and_a_replace_rewrites_it() {
+        let (mut world, player) = world_with_player();
+        ready(&mut world, player, &[FRIEND.0], &[]);
+        world.insert_resource(Checks { ask: filter_spoilers });
+
+        on_private_chat(
+            &mut world,
+            &ctx(player),
+            say(FRIEND, Content::Text("rude".to_owned())),
+        );
+        at_secs(&mut world, 1_795_003_210);
+        let spoiler = say(FRIEND, Content::Text(" spoiler ".to_owned()));
+        on_private_chat(&mut world, &ctx(player), spoiler);
+
+        assert_eq!(sent(&mut world), [rsp(Retcode::FAIL)]);
+        let [call] = calls(&mut world).try_into().unwrap();
+        let body = ChatBody::Text("***".to_owned());
+        assert_eq!(call.request, SocialRequest::SendChat { to: FRIEND, body });
+    }
+
+    #[test]
+    fn a_line_the_checks_refuse_counts_toward_the_pace() {
+        let (mut world, player) = world_with_player();
+        ready(&mut world, player, &[FRIEND.0], &[]);
+        world.insert_resource(Checks { ask: filter_spoilers });
+        at_secs(&mut world, 1_795_003_200);
+
+        let rude = say(FRIEND, Content::Text("rude".to_owned()));
+        on_private_chat(&mut world, &ctx(player), rude);
+        on_private_chat(
+            &mut world,
+            &ctx(player),
+            say(FRIEND, Content::Text("hi".to_owned())),
+        );
+
+        let refused = [rsp(Retcode::FAIL), rsp(Retcode::CHAT_FREQUENTLY)];
+        assert_eq!(sent(&mut world), refused);
+        assert!(calls(&mut world).is_empty());
+    }
+
+    #[derive(Resource, Default)]
+    struct Heard(Vec<PrivateChatSent>);
+
+    #[test]
+    fn a_text_line_raises_private_chat_sent_only_while_a_plugin_listens() {
+        let (mut world, player) = world_with_player();
+        ready(&mut world, player, &[FRIEND.0], &[]);
+        let line = || say(FRIEND, Content::Text("hi".to_owned()));
+
+        at_secs(&mut world, 1_795_003_200);
+        on_private_chat(&mut world, &ctx(player), line());
+        assert!(heard(&mut world).is_empty());
+        let listened = [std::any::TypeId::of::<PrivateChatSent>()];
+        world.insert_resource(PluginListeners::new([], listened));
+        at_secs(&mut world, 1_795_003_210);
+        on_private_chat(&mut world, &ctx(player), line());
+
+        let sent = PrivateChatSent { uid: UID, to: FRIEND, text: "hi".to_owned() };
+        assert_eq!(heard(&mut world), [sent]);
+    }
+
+    fn heard(world: &mut World) -> Vec<PrivateChatSent> {
+        let mut registrar = Registrar::new();
+        registrar.add(Plugin {
+            name: "test-heard",
+            api: 1,
+            build: |r| {
+                r.on_event(|world, sent: &PrivateChatSent| {
+                    world.get_resource_or_init::<Heard>().0.push(sent.clone());
+                });
+            },
+        });
+        let registry = registrar.finish().unwrap();
+        let limits = SettleLimits::default();
+        settle(world, registry.routes(), &mut Schedule::default(), limits);
+
+        world.remove_resource::<Heard>().unwrap_or_default().0
     }
 
     fn at_secs(world: &mut World, secs: u64) {

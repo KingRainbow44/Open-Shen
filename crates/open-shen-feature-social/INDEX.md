@@ -26,7 +26,9 @@ game's chat commands talk through.
   contact exempt), `PullPrivateChatReq`, `PullRecentChatReq` (the contact's last
   line first, then each conversation's), `ReadPrivateChatReq`, the chat push, and the emoji
   favourites (`EmojiCollection`, `GetChatEmojiCollectionReq`, `SetChatEmojiCollectionReq` with
-  official 3.4's `CONST_VALUE_EMOJI_COLLECT_NUM_LIMIT` check).
+  official 3.4's `CONST_VALUE_EMOJI_COLLECT_NUM_LIMIT` check); a player's text line passes the
+  `chat.send` check after trimming (a denial is `FAIL`, a rewrite is trimmed and checked again)
+  and raises `PrivateChatSent` once handed to multi, while a plugin listens.
 - `src/chat/stranger.rs`: Miliastra Wonderland stranger chat, not carried: `PullStrangerChatReq`
   answered empty, `StrangerChatReq` and `PlayerSetStrangerChatSettingReq` `FEATURE_CLOSED`.
 - `src/friends/cache.rs`: `SocialCache` (friend, asker and blacklist uids, runtime only, fetched on

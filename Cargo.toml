@@ -74,6 +74,7 @@ open-shen-player-quest = { path = "crates/open-shen-player-quest" }
 open-shen-player-watcher = { path = "crates/open-shen-player-watcher" }
 open-shen-plugin-host = { path = "crates/open-shen-plugin-host" }
 open-shen-proto = { path = "crates/open-shen-proto", default-features = false }
+open-shen-proto-base = { path = "crates/open-shen-proto/base" }
 open-shen-protobuf = { path = "crates/open-shen-protobuf" }
 open-shen-protobuf-compiler = { path = "crates/open-shen-protobuf-compiler" }
 open-shen-protobuf-fixtures-base = { path = "crates/open-shen-protobuf-fixtures/base" }

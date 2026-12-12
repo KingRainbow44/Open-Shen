@@ -33,7 +33,8 @@ unbound name.
   a `FrameSource::Monster` frame with only the scene and owner uid); `GadgetLuaNotifyGroup`.
 - `src/call/mod.rs`: `CallFrame` (with the running trigger), `FrameSource` (a controller call's
   gadget or monster among them), `CallStack`,
-  `current_frame` over 046's `CurrentCall`.
+  `current_frame` over 046's `CurrentCall`, `call_lib` (a `ScriptLib` function called from
+  outside Lua as the world owner).
 - `src/catalogue/mod.rs`: `CATALOGUE`, all 465 names with `FnClass`, provider crate, `Origin`,
   `Milestone` and `Fallback`; `entry`.
 - `src/catalogue/stub.rs`: The `ScriptLib` `__index` stub for unbound names and their fallbacks.

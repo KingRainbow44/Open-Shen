@@ -4,7 +4,7 @@ use crate::events::{Check, CheckKind, Event, EventKind, Mode, Verdict};
 use crate::host;
 use crate::http::{HttpReply, HttpRequest, HttpResponse};
 use crate::messages::Message;
-use crate::packets::{Direction, PacketAction, PacketTarget};
+use crate::packets::{self, Direction, PacketAction, PacketTarget};
 use crate::replies::Reply;
 use crate::script::{LuaValues, ScriptContext};
 use crate::types::{Context, HostError, InstanceKind};
@@ -38,6 +38,7 @@ pub trait Plugin {
         Err("no request handler".to_string())
     }
 
+    /// Only the replies no `Ticket` waits for.
     fn on_reply(_ticket: u64, _reply: Reply) {}
 
     fn on_timer(_id: u64, _tag: u64) {}
@@ -109,6 +110,14 @@ impl Init {
         commands::register(&spec)
     }
 
+    /// `name` is the base message's snake-case name, such as `private_chat_notify`.
+    pub fn packet(&self, name: &str, direction: Direction) -> Result<(), HostError> {
+        if !self.registers() {
+            return Ok(());
+        }
+        packets::subscribe(name, direction)
+    }
+
     fn registers(&self) -> bool {
         matches!(self.context.instance, InstanceKind::Service)
     }
@@ -152,7 +161,9 @@ impl<P: Plugin> Guest for P {
     }
 
     fn on_reply(ticket: u64, reply: Reply) {
-        <P as Plugin>::on_reply(ticket, reply);
+        if let Some(reply) = crate::task::resolve(ticket, reply) {
+            <P as Plugin>::on_reply(ticket, reply);
+        }
     }
 
     fn on_timer(id: u64, tag: u64) {

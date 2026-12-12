@@ -1,17 +1,19 @@
 use std::collections::{HashMap, HashSet};
 
 use open_shen_ecs::prelude::*;
-use open_shen_proto::game::{MotionState, VisionType};
-use open_shen_types::{ConfigId, EntityCategory, EntityId, GroupId, Uid, Vec3};
+use open_shen_proto::game::{MotionState, VisionType, scene_entity_info};
+use open_shen_types::{ConfigId, EntityCategory, EntityId, GroupId, SceneId, Uid, Vec3};
 
 use crate::aoi::{Visibility, place_spawned, remove_despawned, set_visibility};
 use crate::authority::{Authority, AuthorityRule, seat_spawned};
 use crate::error::SceneError;
+use crate::events::{EntitiesDespawned, EntitiesSpawned, PlacedEntity};
 use crate::ids::{EntityIdAlloc, EntityIndex, InScene, unmarked};
 use crate::info::{
-    InfoHooks, run_avatar_entered_hooks, run_avatar_hidden_hooks, run_avatar_left_hooks,
-    run_leaving_hooks,
+    InfoHooks, build_entity_info, run_avatar_entered_hooks, run_avatar_hidden_hooks,
+    run_avatar_left_hooks, run_leaving_hooks,
 };
+use crate::scene::SceneRoot;
 
 #[derive(Component, Clone, Copy, Debug, Default, PartialEq)]
 pub struct Transform {
@@ -137,8 +139,58 @@ fn spawn(
     place_spawned(world, &spawned, vision, except);
     // After placing: a viewer-ruled entity goes to its seed or whoever sees it.
     seat_spawned(world, &spawned);
+    raise_placed(world, spawned.iter().copied(), |scene_id, entities| {
+        EntitiesSpawned { scene_id, entities }
+    });
 
     Ok(spawned)
+}
+
+/// One event per scene the entities stand in, built only while a plugin listens to `E`.
+fn raise_placed<E: Event>(
+    world: &mut World,
+    entities: impl IntoIterator<Item = Entity>,
+    batch: fn(SceneId, Vec<PlacedEntity>) -> E,
+) {
+    if !listened::<E>(world) {
+        return;
+    }
+
+    let mut scenes: Vec<(SceneId, Vec<PlacedEntity>)> = Vec::new();
+    for entity in entities {
+        let Some((scene_id, placed)) = placed_entity(world, entity) else {
+            continue;
+        };
+
+        match scenes.iter_mut().find(|(listed, _)| *listed == scene_id) {
+            Some((_, listed)) => listed.push(placed),
+            None => scenes.push((scene_id, vec![placed])),
+        }
+    }
+
+    for (scene_id, placed) in scenes {
+        emit(world, batch(scene_id, placed));
+    }
+}
+
+fn placed_entity(world: &World, entity: Entity) -> Option<(SceneId, PlacedEntity)> {
+    let in_scene = world.get::<InScene>(entity)?;
+    let scene_id = world.get::<SceneRoot>(in_scene.scene)?.id;
+    let category = world.get::<EntityKind>(entity)?.0;
+    let type_id = match build_entity_info(world, entity).entity {
+        Some(scene_entity_info::Entity::Avatar(avatar)) => avatar.avatar_id,
+        Some(scene_entity_info::Entity::Monster(monster)) => monster.monster_id,
+        Some(scene_entity_info::Entity::Gadget(gadget)) => gadget.gadget_id,
+        _ => 0,
+    };
+    let placed = PlacedEntity {
+        id: in_scene.id,
+        category,
+        type_id,
+        config: world.get::<ConfigRef>(entity).copied(),
+    };
+
+    Some((scene_id, placed))
 }
 
 /// Set for monsters, NPCs and gadgets.
@@ -258,6 +310,10 @@ fn despawn(world: &mut World, entities: &[Entity], vision: VisionContext, except
     }
 
     leaving.retain(|(entity, _)| world.get::<InScene>(*entity).is_some());
+    let leaving_entities = leaving.iter().map(|(entity, _)| *entity);
+    raise_placed(world, leaving_entities, |scene_id, entities| {
+        EntitiesDespawned { scene_id, entities }
+    });
     remove_despawned(world, &leaving, vision, except);
     for (entity, _) in leaving {
         if world.get::<Avatar>(entity).is_some() {
@@ -307,7 +363,11 @@ fn add_companions(world: &World, leaving: &mut Vec<(Entity, InScene)>) {
 
 #[cfg(test)]
 mod tests {
-    use open_shen_proto::game::{SceneEntityAppearNotify, SceneEntityDisappearNotify};
+    use std::any::TypeId;
+
+    use open_shen_proto::game::{
+        SceneEntityAppearNotify, SceneEntityDisappearNotify, SceneEntityInfo, SceneMonsterInfo,
+    };
 
     use super::*;
     use crate::aoi::{VisionLevel, viewers_of};
@@ -809,5 +869,102 @@ mod tests {
         assert_eq!(harness.sent::<SceneEntityDisappearNotify>().len(), 1);
         assert!(harness.world.get_entity(first).is_err());
         assert!(harness.world.get_entity(second).is_err());
+    }
+
+    fn listen_to_batches(world: &mut World) {
+        let batches = [
+            TypeId::of::<EntitiesSpawned>(),
+            TypeId::of::<EntitiesDespawned>(),
+        ];
+        world.insert_resource(PluginListeners::new([], batches));
+    }
+
+    /// Every monster reads as monster 42, as world-gadget's hook would name it.
+    fn monster_42(_: &World, _: Entity, info: &mut SceneEntityInfo) {
+        let monster = SceneMonsterInfo { monster_id: 42, ..SceneMonsterInfo::default() };
+        info.entity = Some(scene_entity_info::Entity::Monster(monster));
+    }
+
+    fn placed(world: &World, entity: Entity) -> PlacedEntity {
+        PlacedEntity {
+            id: world.get::<InScene>(entity).unwrap().id,
+            category: EntityCategory::Monster,
+            type_id: 42,
+            config: world.get::<ConfigRef>(entity).copied(),
+        }
+    }
+
+    #[test]
+    fn a_spawn_no_plugin_listens_to_raises_nothing() {
+        let mut harness = testing::harness();
+        let scene = harness.big_world();
+
+        harness.spawn_in(scene, EntityCategory::Monster, Vec3::ZERO);
+        harness.settle();
+
+        assert!(harness.events::<EntitiesSpawned>().is_empty());
+    }
+
+    #[test]
+    fn a_listened_spawn_raises_one_batch_per_scene() {
+        let mut harness = testing::harness();
+        let scene = harness.big_world();
+        let dungeon = harness.scene(testing::DUNGEON, SceneKind::Dungeon);
+        listen_to_batches(&mut harness.world);
+        harness
+            .world
+            .resource_mut::<InfoHooks>()
+            .entity
+            .push(monster_42);
+        let monster = |scene| {
+            (
+                None,
+                spec(scene, EntityCategory::Monster, SpawnId::Allocate),
+            )
+        };
+
+        let specs = vec![monster(scene), monster(dungeon), monster(scene)];
+        let spawned = spawn_entities(&mut harness.world, specs, meet()).unwrap();
+        harness.settle();
+
+        let world = &harness.world;
+        assert_eq!(
+            harness.events::<EntitiesSpawned>(),
+            [
+                EntitiesSpawned {
+                    scene_id: SceneId(3),
+                    entities: vec![placed(world, spawned[0]), placed(world, spawned[2])],
+                },
+                EntitiesSpawned {
+                    scene_id: testing::DUNGEON,
+                    entities: vec![placed(world, spawned[1])],
+                },
+            ]
+        );
+    }
+
+    #[test]
+    fn a_listened_despawn_names_what_left_as_it_stood() {
+        let mut harness = testing::harness();
+        let scene = harness.big_world();
+        listen_to_batches(&mut harness.world);
+        harness
+            .world
+            .resource_mut::<InfoHooks>()
+            .entity
+            .push(monster_42);
+        let monster = harness.spawn_in(scene, EntityCategory::Monster, Vec3::ZERO);
+        let config = ConfigRef { group: GroupId(133_003_001), config: ConfigId(7) };
+        harness.world.entity_mut(monster).insert(config);
+        let expected = placed(&harness.world, monster);
+
+        despawn_entities(&mut harness.world, &[monster], meet());
+        harness.settle();
+
+        assert_eq!(expected.config, Some(config));
+        assert_eq!(
+            harness.events::<EntitiesDespawned>(),
+            [EntitiesDespawned { scene_id: SceneId(3), entities: vec![expected] }]
+        );
     }
 }

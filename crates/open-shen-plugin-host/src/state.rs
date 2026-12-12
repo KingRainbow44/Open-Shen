@@ -14,6 +14,7 @@ use crate::plugin::LoadedPlugin;
 use crate::registrations::{check_node, event_node};
 use crate::sandbox::{HostIo, SandboxError};
 use crate::service::Timers;
+use crate::session::SessionCall;
 use crate::store::StoreError;
 use crate::unsupported::unsupported;
 use crate::wasi_io::{Io, Wait};
@@ -31,6 +32,7 @@ const MAX_MUTATIONS: u32 = 64;
 /// Commands one plugin may register.
 const MAX_COMMANDS: usize = 64;
 const STORAGE_LOCAL: &str = "storage.local";
+const STORAGE_PLAYER: &str = "storage.player";
 const COMMAND_REGISTER: &str = "command.register";
 
 /// What one instance's store holds: its plugin, its limits, its WASI context and its timers.
@@ -47,6 +49,8 @@ pub struct InstanceState {
     pub(crate) call_ends: Instant,
     /// Host calls with side effects made in the running call.
     pub(crate) mutations: u32,
+    /// The gate session of the running worker call.
+    pub(crate) session: Option<SessionCall>,
     wasi: WasiCtx,
     table: ResourceTable,
 }
@@ -74,6 +78,7 @@ impl InstanceState {
             in_init: false,
             call_ends: Instant::now(),
             mutations: 0,
+            session: None,
             wasi,
             table: ResourceTable::new(),
         })
@@ -105,7 +110,7 @@ impl InstanceState {
     }
 
     /// Refuses registering outside the service `init`, since registrations hold process-wide.
-    fn registering(&self) -> Result<(), HostError> {
+    pub(crate) fn registering(&self) -> Result<(), HostError> {
         if matches!(self.kind, InstanceKind::Service) && self.in_init {
             Ok(())
         } else {
@@ -274,12 +279,15 @@ impl metrics::Host for InstanceState {
 }
 
 impl storage::Host for InstanceState {
-    fn player_get(&mut self, _uid: u32) -> Result<Option<Vec<u8>>, HostError> {
-        Err(unsupported("storage.player-get"))
+    fn player_get(&mut self, uid: u32) -> Result<Option<Vec<u8>>, HostError> {
+        self.require(STORAGE_PLAYER)?;
+        (game::imports(self.kind)?.player_data)(uid)
     }
 
-    fn player_set(&mut self, _uid: u32, _value: Option<Vec<u8>>) -> Result<(), HostError> {
-        Err(unsupported("storage.player-set"))
+    fn player_set(&mut self, uid: u32, value: Option<Vec<u8>>) -> Result<(), HostError> {
+        self.require(STORAGE_PLAYER)?;
+        self.mutate()?;
+        (game::imports(self.kind)?.set_player_data)(uid, value)
     }
 
     fn kv_get(&mut self, _key: String) -> Result<u64, HostError> {
@@ -318,7 +326,11 @@ impl storage::Host for InstanceState {
 
     fn local_set(&mut self, key: String, value: Option<Vec<u8>>) -> Result<(), HostError> {
         self.require(STORAGE_LOCAL)?;
-        self.plugin.local().set(key, value).map_err(store_error)
+        let cap = self.plugin.store_cap();
+        self.plugin
+            .local()
+            .set(key, value, cap)
+            .map_err(store_error)
     }
 
     fn local_cas(
@@ -328,18 +340,27 @@ impl storage::Host for InstanceState {
         value: Option<Vec<u8>>,
     ) -> Result<bool, HostError> {
         self.require(STORAGE_LOCAL)?;
+        let cap = self.plugin.store_cap();
         self.plugin
             .local()
-            .cas(key, expected.as_deref(), value)
+            .cas(key, expected.as_deref(), value, cap)
             .map_err(store_error)
     }
 
-    fn world_get(&mut self, _key: String) -> Result<Option<Vec<u8>>, HostError> {
-        Err(unsupported("storage.world-get"))
+    fn world_get(&mut self, key: String) -> Result<Option<Vec<u8>>, HostError> {
+        let world = self.world().ok_or(HostError::WrongInstance)?;
+
+        Ok(self.plugin.worlds().get(world, &key))
     }
 
-    fn world_set(&mut self, _key: String, _value: Option<Vec<u8>>) -> Result<(), HostError> {
-        Err(unsupported("storage.world-set"))
+    fn world_set(&mut self, key: String, value: Option<Vec<u8>>) -> Result<(), HostError> {
+        let world = self.world().ok_or(HostError::WrongInstance)?;
+
+        let cap = self.plugin.store_cap();
+        self.plugin
+            .worlds()
+            .set(world, key, value, cap)
+            .map_err(store_error)
     }
 }
 
@@ -356,14 +377,15 @@ impl commands::Host for InstanceState {
         Ok(())
     }
 
-    fn reply(&mut self, _call_id: u64, _output: CommandOutput) -> Result<(), HostError> {
-        Err(unsupported("commands.reply"))
+    fn reply(&mut self, call_id: u64, output: CommandOutput) -> Result<(), HostError> {
+        self.mutate()?;
+        self.plugin.answer(call_id, output)
     }
 }
 
 fn store_error(error: StoreError) -> HostError {
     match error {
-        StoreError::Full => HostError::LimitReached(error.to_string()),
+        StoreError::Full | StoreError::OutOfBytes => HostError::LimitReached(error.to_string()),
         StoreError::KeyTooLong | StoreError::ValueTooLong => {
             HostError::InvalidArgument(error.to_string())
         }

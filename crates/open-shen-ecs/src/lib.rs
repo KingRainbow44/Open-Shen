@@ -1,5 +1,6 @@
 //! The ECS every logic crate builds on: the allowed `bevy_ecs` subset, ids, signals and plugins.
 
+pub mod checks;
 pub mod convert;
 pub mod ids;
 pub mod listeners;

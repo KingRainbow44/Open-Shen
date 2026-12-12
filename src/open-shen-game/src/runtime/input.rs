@@ -31,6 +31,9 @@ pub struct InboundPacket {
     pub kind: MessageKind,
     pub body: Bytes,
     pub received: Instant,
+    /// The plugin that injected it, by index, whose own hooks skip it.
+    #[cfg(feature = "plugins")]
+    pub injected_by: Option<usize>,
 }
 
 pub struct WorldCx<'a> {

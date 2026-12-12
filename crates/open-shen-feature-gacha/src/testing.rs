@@ -30,6 +30,7 @@ use crate::banner::{RawBannerEntry, apply_banner_windows};
 use crate::handlers::OPEN_STATE_GACHA;
 use crate::state::GachaState;
 use crate::types::Rarity;
+use crate::wish::GachaPulled;
 use crate::wish::history::{AppendGachaRecords, IssueAuthkey};
 
 pub(crate) const UID: Uid = Uid(10001);
@@ -646,6 +647,7 @@ pub(crate) struct Pushed {
     pub appends: Vec<AppendGachaRecords>,
     pub authkeys: Vec<IssueAuthkey>,
     pub saves: Vec<Uid>,
+    pub pulled: Vec<GachaPulled>,
 }
 
 fn pushed(world: &mut World) -> Mut<'_, Pushed> {
@@ -660,6 +662,7 @@ const CAPTURE: Plugin = Plugin {
         r.on_intent::<AppendGachaRecords>(|world, intent| pushed(world).appends.push(intent));
         r.on_intent::<IssueAuthkey>(|world, intent| pushed(world).authkeys.push(intent));
         r.on_intent::<RequestSave>(|world, intent| pushed(world).saves.push(intent.uid));
+        r.on_event::<GachaPulled>(|world, pulled| pushed(world).pulled.push(pulled.clone()));
     },
 };
 
@@ -783,6 +786,10 @@ impl Harness {
 
     pub(crate) fn authkeys(&mut self) -> Vec<IssueAuthkey> {
         std::mem::take(&mut pushed(&mut self.world).authkeys)
+    }
+
+    pub(crate) fn pulled(&mut self) -> Vec<GachaPulled> {
+        std::mem::take(&mut pushed(&mut self.world).pulled)
     }
 
     pub(crate) fn saves(&mut self) -> Vec<Uid> {

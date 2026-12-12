@@ -2,21 +2,23 @@
 
 use std::collections::{BTreeMap, HashSet};
 use std::iter;
-use std::sync::Arc;
 use std::sync::mpsc::{self, RecvTimeoutError};
-use std::time::Duration;
+use std::sync::{Arc, Mutex, PoisonError};
+use std::time::{Duration, Instant};
 
 use open_shen_commands::{
     ArgType, ArgValue, Args, CommandDef, LookupKey, NodeDef, Reply, Status, Style, TargetRule,
     Text, arg, command, literal, player,
 };
-use open_shen_ecs::prelude::{Entity, PlayerUid, World};
-use open_shen_plugin_host::CallError;
+use open_shen_ecs::prelude::{Entity, PlayerUid, Resource, World};
+use open_shen_i18n::Locale;
 use open_shen_plugin_host::wit::commands::{
-    ArgKind, ArgSpec, ArgValue as WitArgValue, CommandArg, CommandCall, CommandReply, CommandSpec,
-    StyledLine, TextStyle,
+    ArgKind, ArgSpec, ArgValue as WitArgValue, CommandArg, CommandCall, CommandOutput,
+    CommandReply, CommandSpec, StyledLine, TextStyle,
 };
 use open_shen_plugin_host::wit::types::CommandStatus;
+use open_shen_plugin_host::{CallError, LoadedPlugin};
+use tokio::sync::oneshot;
 use tracing::error;
 
 use super::world::call;
@@ -27,8 +29,10 @@ use crate::runtime::RuntimeEnv;
 
 /// Longest `rest` argument a plugin command takes.
 const REST_CHARS: usize = 1000;
-/// Past this a service instance's answer counts as lost, and the line fails.
-const REPLY_TIMEOUT: Duration = Duration::from_secs(30);
+/// Past this a plugin's answer counts as lost, and the line fails.
+///
+/// Under the console's default `reply_timeout_ms`, or the console's own timeout answers first.
+const REPLY_TIMEOUT: Duration = Duration::from_secs(8);
 
 /// Which plugin and which of its registered specs a line runs.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -111,7 +115,9 @@ fn tree(
         .map(|(_, spec)| spec.summary.as_str())
         .find(|summary| !summary.is_empty())
         .unwrap_or_default();
-    let def = command(root, &format!("plugin.{id}.{root}")).summary(summary);
+    // Permission words take no `-`, so `hello-world` needs `plugin.<id>.hello_world`.
+    let node = format!("plugin.{id}.{}", root.replace('-', "_"));
+    let def = command(root, &node).summary(summary);
     let handlers = specs.iter().map(|&(spec, command)| {
         let plugin = PluginCommand { plugin: plugin as u16, spec: spec as u16, targeted };
         (Handler::Plugin(plugin), command)
@@ -193,26 +199,83 @@ fn arg_node(spec: &ArgSpec) -> NodeDef<Handler> {
     arg(&spec.name, ty)
 }
 
-/// `command` on the world of its target, `player`.
+/// `command` on the world of its target, `player`, leaving a `LaterReply` when `pending`.
 pub(crate) fn run_world_command(
     world: &mut World,
     player: Entity,
     command: PluginCommand,
     args: &Args,
 ) -> Result<Reply, String> {
+    let locale = args.locale();
     let uid = world.get::<PlayerUid>(player).map(|uid| uid.0.0);
-    let uid = uid.ok_or_else(|| "The target is not a player.".to_owned())?;
+    let uid = uid.ok_or_else(|| locale.text("plugin-command-not-a-player"))?;
     let plugins = world
         .get_resource::<PluginWorld>()
         .map(|plugins| Arc::clone(plugins.plugins()));
-    let plugins = plugins.ok_or_else(|| "This world runs no plugins.".to_owned())?;
-    let call_args = plugins.call_of(command, args, Some(uid))?;
+    let plugins = plugins.ok_or_else(|| locale.text("plugin-command-no-world-plugins"))?;
+    let mut call_args = plugins.call_of(command, args, Some(uid))?;
+    let plugin = Arc::clone(&plugins.host.plugins()[usize::from(command.plugin)]);
+    let (answered, answer_later) = oneshot::channel();
+    call_args.id = plugin.await_reply(move |output| {
+        let _ = answered.send(output);
+    });
 
     let reply = call(world, usize::from(command.plugin), |instance| {
         instance.on_command(&call_args)
     });
+    if let Some(Ok(CommandReply::Pending)) = reply {
+        let later = Later {
+            plugin,
+            call: call_args.id,
+            answer: answer_later,
+            locale,
+        };
+        world.insert_resource(LaterReply(Mutex::new(later)));
+        return Ok(Reply {
+            status: Status::Info,
+            lines: Vec::new(),
+            breaks: Vec::new(),
+        });
+    }
 
-    answer(reply.ok_or_else(|| "The plugin is busy with another call.".to_owned())?)
+    plugin.forget_reply(call_args.id);
+    answer(
+        reply.ok_or_else(|| locale.text("plugin-command-busy"))?,
+        locale,
+    )
+}
+
+/// A world command's answer that its plugin gives later through `commands.reply`.
+#[derive(Resource)]
+pub(crate) struct LaterReply(Mutex<Later>);
+
+struct Later {
+    plugin: Arc<LoadedPlugin>,
+    call: u64,
+    answer: oneshot::Receiver<CommandOutput>,
+    locale: Locale,
+}
+
+impl LaterReply {
+    /// The plugin's answer, or a failure once it's had `REPLY_TIMEOUT`.
+    pub(crate) async fn wait(self) -> Result<Reply, String> {
+        let later = self.0.into_inner().unwrap_or_else(PoisonError::into_inner);
+
+        match tokio::time::timeout(REPLY_TIMEOUT, later.answer).await {
+            Ok(Ok(output)) => Ok(reply_of(output)),
+            Ok(Err(_)) => Err(later.locale.text("plugin-command-stopped")),
+            Err(_) => {
+                later.plugin.forget_reply(later.call);
+                Err(no_answer(later.locale))
+            }
+        }
+    }
+}
+
+fn no_answer(locale: Locale) -> String {
+    let seconds = [("seconds", REPLY_TIMEOUT.as_secs().into())];
+
+    locale.format("plugin-command-no-answer", &seconds)
 }
 
 /// `command` on its plugin's service instance.
@@ -224,35 +287,38 @@ pub(crate) fn run_service_command(
     args: &Args,
 ) -> Result<Reply, String> {
     let plugins = env.plugins.as_ref();
+    let plugins = plugins.ok_or_else(|| args.locale().text("plugin-command-no-plugins"))?;
 
-    plugins
-        .ok_or_else(|| "This game runs no plugins.".to_owned())?
-        .on_service(command, args)
+    plugins.on_service(command, args)
 }
 
 impl GamePlugins {
+    /// Waits `REPLY_TIMEOUT` in all, through a `pending` answer too.
     fn on_service(&self, command: PluginCommand, args: &Args) -> Result<Reply, String> {
-        let call = self.call_of(command, args, None)?;
-        let id = self.host.plugins()[usize::from(command.plugin)].id();
-        let service = self.host.service(id);
-        let service = service.ok_or_else(|| "The plugin's service instance is gone.".to_owned())?;
+        let locale = args.locale();
+        let mut call = self.call_of(command, args, None)?;
+        let plugin = &self.host.plugins()[usize::from(command.plugin)];
+        let service = self.host.service(plugin.id());
+        let service = service.ok_or_else(|| locale.text("plugin-command-service-gone"))?;
 
         let (reply, answered) = mpsc::channel();
-        service
-            .run(move |instance| {
-                let _ = reply.send(instance.on_command(&call));
-            })
-            .map_err(|error| error.to_string())?;
+        let later = reply.clone();
+        let id = plugin.await_reply(move |output| {
+            let _ = later.send(Ok(CommandReply::Output(output)));
+        });
+        call.id = id;
+        let posted = service.run(move |instance| {
+            let _ = reply.send(instance.on_command(&call));
+        });
 
-        let reply = answered
-            .recv_timeout(REPLY_TIMEOUT)
-            .map_err(|error| match error {
-                RecvTimeoutError::Timeout => "The plugin's service gave no answer in time.",
-                RecvTimeoutError::Disconnected => {
-                    "The plugin's service stopped before it answered."
-                }
-            });
-        answer(reply?)
+        let deadline = Instant::now() + REPLY_TIMEOUT;
+        let reply = match posted {
+            Ok(()) => first_output(&answered, deadline, locale),
+            Err(_) => Err(locale.text("plugin-command-service-gone")),
+        };
+        plugin.forget_reply(id);
+
+        answer(reply?, locale)
     }
 
     fn call_of(
@@ -263,7 +329,8 @@ impl GamePlugins {
     ) -> Result<CommandCall, String> {
         let specs = self.registrations[usize::from(command.plugin)].commands();
         let spec = specs.get(usize::from(command.spec));
-        let spec = spec.ok_or_else(|| "The plugin no longer has this command.".to_owned())?;
+        let spec = spec.ok_or_else(|| args.locale().text("plugin-command-gone"))?;
+        let caller = args.caller().uid().map(|uid| uid.0);
         let args = spec.args.iter().filter_map(|arg| {
             let value = wit_value(arg.kind, args.get(&arg.name)?)?;
             Some(CommandArg { name: arg.name.clone(), value })
@@ -273,9 +340,28 @@ impl GamePlugins {
             id: 0,
             path: spec.path.clone(),
             args: args.collect(),
-            caller: None,
+            caller,
             target,
         })
+    }
+}
+
+/// The first answer that isn't `pending`, from the call itself or later from `commands.reply`.
+fn first_output(
+    answered: &mpsc::Receiver<Result<CommandReply, CallError>>,
+    deadline: Instant,
+    locale: Locale,
+) -> Result<Result<CommandReply, CallError>, String> {
+    loop {
+        let left = deadline.saturating_duration_since(Instant::now());
+        match answered.recv_timeout(left) {
+            Ok(Ok(CommandReply::Pending)) => continue,
+            Ok(reply) => return Ok(reply),
+            Err(RecvTimeoutError::Timeout) => return Err(no_answer(locale)),
+            Err(RecvTimeoutError::Disconnected) => {
+                return Err(locale.text("plugin-command-stopped"));
+            }
+        }
     }
 }
 
@@ -297,20 +383,23 @@ fn wit_value(kind: ArgKind, value: &ArgValue) -> Option<WitArgValue> {
     Some(value)
 }
 
-fn answer(reply: Result<CommandReply, CallError>) -> Result<Reply, String> {
-    let output = match reply {
-        Ok(CommandReply::Output(output)) => output,
-        Ok(CommandReply::Pending) => {
-            return Err("The plugin answered later, which this server doesn't support yet.".into());
+fn answer(reply: Result<CommandReply, CallError>, locale: Locale) -> Result<Reply, String> {
+    match reply {
+        Ok(CommandReply::Output(output)) => Ok(reply_of(output)),
+        Ok(CommandReply::Pending) => Err(locale.text("plugin-command-stopped")),
+        Err(error) => {
+            let error = [("error", error.to_string().into())];
+            Err(locale.format("plugin-command-failed", &error))
         }
-        Err(error) => return Err(format!("The plugin failed: {error}")),
-    };
+    }
+}
 
-    Ok(Reply {
+fn reply_of(output: CommandOutput) -> Reply {
+    Reply {
         status: status(output.status),
         lines: output.lines.into_iter().map(text).collect(),
         breaks: Vec::new(),
-    })
+    }
 }
 
 fn text(line: StyledLine) -> Text {
@@ -347,10 +436,16 @@ fn style(style: TextStyle) -> Style {
 
 #[cfg(test)]
 mod tests {
-    use open_shen_command_dispatch::{Call, Prepared};
-    use open_shen_commands::render;
-    use open_shen_ecs::prelude::{PLUGIN_API, Plugin, SettleLimits, emit, settle, spawn_player};
-    use open_shen_plugin_host::wit::commands::{CommandOutput, StyledSpan};
+    use open_shen_command_dispatch::{Call, Hooks, Prepared};
+    use open_shen_commands::{Caller, render};
+    use open_shen_ecs::prelude::{
+        PLUGIN_API, Plugin, Registrar, SettleLimits, emit, settle, spawn_player,
+    };
+    use open_shen_plugin_host::ADMIN_OP;
+    use open_shen_plugin_host::wit::commands::StyledSpan;
+    use open_shen_plugin_host::wit::replies::Reply as WitReply;
+    use open_shen_resources::Lang;
+    use open_shen_transport::admin::{AdminError, RUN_TIMEOUT};
     use open_shen_types::{
         ConfigId, EntityCategory, EntityId, GroupId, ItemLimitType, MonsterId, SceneId, Uid, Vec3,
     };
@@ -361,7 +456,12 @@ mod tests {
 
     use super::*;
     use crate::commands::handler::prepare;
-    use crate::plugin::testing::{COMMANDS, Fixtures, LOGIN, MONSTER_DIED, SYSTEM_MESSAGE, world};
+    use crate::commands::hooks::GameHooks;
+    use crate::commands::testing::{ME, parsed_with_handler};
+    use crate::config::ConsoleConfig;
+    use crate::plugin::testing::{
+        COMMANDS, Fixtures, GREETER, LOGIN, MONSTER_DIED, SYSTEM_MESSAGE, world,
+    };
 
     const UID: Uid = Uid(10_001);
     const NOTHING: Plugin = Plugin {
@@ -517,6 +617,74 @@ mod tests {
         ));
     }
 
+    /// Greeter alone, with `motd` as its one command tree.
+    fn greeter(test: &str) -> (Fixtures, Arc<GamePlugins>, CommandDef<Handler>) {
+        let fixtures = Fixtures::new(test).add("greeter", "greeter", GREETER, 0);
+        let plugins = fixtures.load();
+        let stock = CommandRegistry::new(crate::commands::stock_commands()).unwrap();
+        let motd = command_defs(&plugins, &stock).pop().unwrap();
+
+        (fixtures, plugins, motd)
+    }
+
+    #[test]
+    fn a_players_line_hands_the_plugin_their_uid_as_the_caller() {
+        let (_fixtures, plugins, motd) = greeter("command-player-caller");
+        let (handler, args) = parsed_with_handler(motd, "motd").unwrap();
+        let Handler::Plugin(motd) = handler else {
+            panic!("motd is not a plugin command");
+        };
+
+        let call = plugins.call_of(motd, &args, None).unwrap();
+
+        assert_eq!(call.caller, Some(ME.0));
+    }
+
+    #[test]
+    fn a_console_line_hands_the_plugin_no_caller() {
+        let (_fixtures, plugins, motd) = greeter("command-console-caller");
+        let registry = CommandRegistry::new(vec![motd]).unwrap();
+        let motd = plugin_command(&registry, "motd");
+        let console = Args::default().with_caller(Caller::Operator);
+
+        let call = plugins.call_of(motd, &console, None).unwrap();
+
+        assert_eq!(call.caller, None);
+    }
+
+    #[test]
+    fn a_hyphenated_root_keeps_its_word_and_underscores_its_permission_node() {
+        let (_fixtures, plugins, _) = greeter("command-hyphen");
+        let spec = CommandSpec {
+            path: vec!["hello-world".to_owned()],
+            summary: String::new(),
+            args: Vec::new(),
+            targets_player: false,
+        };
+        let stock = CommandRegistry::new(crate::commands::stock_commands()).unwrap();
+
+        let def = tree("greeter", 0, "hello-world", &[(0, &spec)]).unwrap();
+        let def = admit(def, &stock, &mut HashSet::new()).unwrap();
+        let registry = CommandRegistry::new(vec![def.clone()]).unwrap();
+        let (handler, args) = parsed_with_handler(def, "hello-world").unwrap();
+        let Handler::Plugin(hello) = handler else {
+            panic!("hello-world is not a plugin command");
+        };
+
+        let reply = plugins.on_service(hello, &args).unwrap();
+
+        let tree = &registry.trees().commands()[0];
+        assert_eq!(tree.name(), "hello-world");
+        assert_eq!(
+            tree.permission().unwrap().as_str(),
+            "plugin.greeter.hello_world"
+        );
+        assert_eq!(
+            render::plain(&reply),
+            ["Today: double drops in every domain."]
+        );
+    }
+
     #[test]
     fn an_untargeted_command_answers_from_the_service_instance() {
         let fixtures = fixtures("command-service");
@@ -560,6 +728,89 @@ mod tests {
         assert_eq!(render::plain(&reply), ["10001 killed 2 monsters."]);
     }
 
+    fn later_gift(test: &str) -> (Fixtures, World, LaterReply) {
+        let nodes = [LOGIN, COMMANDS, "game.write.grant_items", ADMIN_OP];
+        let fixtures = Fixtures::new(test).add("item_gift", "item_gift", &nodes, 0);
+        let plugins = fixtures.load();
+        let gift = plugin_command(&registry(&plugins), "gift");
+        let (mut world, _) = world(&plugins, NOTHING);
+        let player = spawn_player(&mut world, UID).unwrap();
+        let to = Args::from_iter([("to", ArgValue::Int(10_002))]);
+
+        let placeholder = run_world_command(&mut world, player, gift, &to).unwrap();
+        let later = world.remove_resource::<LaterReply>();
+
+        assert!(placeholder.lines.is_empty());
+        (
+            fixtures,
+            world,
+            later.expect("a gift to another world answers later"),
+        )
+    }
+
+    fn granted(world: &mut World) {
+        let granted = WitReply::Op(Ok(vec!["Granted.".into()]));
+        let delivered = call(world, 0, |instance| instance.on_reply(1, &granted));
+
+        assert!(matches!(delivered, Some(Ok(()))));
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_pending_command_answers_once_its_plugin_replies() {
+        let (_fixtures, mut world, later) = later_gift("command-later");
+
+        granted(&mut world);
+
+        let reply = later.wait().await.unwrap();
+        assert_eq!(render::plain(&reply), ["Sent 10002 the gift."]);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_pending_command_fails_once_its_plugin_has_had_8_seconds() {
+        let (_fixtures, _world, later) = later_gift("command-late");
+
+        let reply = later.wait().await;
+
+        let failure = "The plugin gave no answer within 8 seconds.";
+        assert_eq!(reply.unwrap_err(), failure);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn the_console_hears_the_plugins_own_failure_before_its_timeout() {
+        let (_fixtures, _world, later) = later_gift("command-track");
+        let env = crate::runtime::testing::env(Registrar::new().finish().unwrap());
+        let reply_timeout = ConsoleConfig::default().reply_timeout();
+        let hooks = GameHooks::new(env, Lang::En, reply_timeout);
+
+        let waited = async move { later.wait().await.map_err(AdminError::BadArgument) };
+        let ran = hooks.track(Box::pin(waited)).await;
+
+        let failure = no_answer(Locale::default());
+        assert_eq!(ran.unwrap_err(), AdminError::BadArgument(failure));
+    }
+
+    #[test]
+    fn a_service_command_left_pending_fails_at_its_deadline() {
+        let (reply, answered) = mpsc::channel();
+        reply.send(Ok(CommandReply::Pending)).unwrap();
+        let deadline = Instant::now() + Duration::from_millis(10);
+
+        let reply = first_output(&answered, deadline, Locale::default());
+
+        assert_eq!(reply.unwrap_err(), no_answer(Locale::default()));
+    }
+
+    #[test]
+    fn the_reply_window_closes_before_the_console_or_the_router_gives_up() {
+        // Time a routed line may spend before its world starts waiting on the plugin.
+        const ROUTING: Duration = Duration::from_secs(2);
+
+        let console = ConsoleConfig::default().reply_timeout();
+
+        assert!(REPLY_TIMEOUT + ROUTING <= console);
+        assert!(REPLY_TIMEOUT + ROUTING <= RUN_TIMEOUT);
+    }
+
     #[test]
     fn an_output_keeps_its_status_and_styles() {
         let span = |text: &str, style| StyledSpan { text: text.into(), style };
@@ -571,10 +822,10 @@ mod tests {
         };
         let output = CommandOutput { status: CommandStatus::Warning, lines: vec![line] };
 
-        let reply = answer(Ok(CommandReply::Output(output))).unwrap();
+        let reply = answer(Ok(CommandReply::Output(output)), Locale::default()).unwrap();
 
         let expected = Reply::warning(Text::new().plain("Kills: ").value("2"));
         assert_eq!(reply, expected);
-        assert!(answer(Ok(CommandReply::Pending)).is_err());
+        assert!(answer(Ok(CommandReply::Pending), Locale::default()).is_err());
     }
 }

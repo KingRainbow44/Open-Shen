@@ -132,7 +132,8 @@ and its speed check, areas, weather, scene and level tags, game time and the two
   `begin_transfer`) and `guard_unlists` (the co-op listing's 1251).
 - `src/enter/transfer/mod.rs`: `Entering`, `LeavingWorld`, `begin_transfer` (`FAIL` once an
   `InfoHooks::may_enter` hook refuses the destination scene; a started `TransferDest::Point`
-  transfer emits `PointJumpStarted`; never same-scene out of a retired scene),
+  transfer emits `PointJumpStarted`; never same-scene out of a retired scene; a denied
+  `scene.enter` check is `FAIL` after the hooks, before anything moves),
   `can_transfer_replacing` and
   `begin_transfer_replacing` (by `Replace`: any unfinished entry as official, or only one whose
   notify the client never answered; a player out of any scene is `CUR_SCENE_IS_NULL`; a refusal
@@ -148,14 +149,15 @@ and its speed check, areas, weather, scene and level tags, game time and the two
   `InfoHooks::avatar_left` before it loses it; any other entity runs `InfoHooks::leaving` before
   its disappear; what `InfoHooks::leaving_with` names joins the same disappear), and their
   `_except` forms that leave one viewer's notify out; `hide_avatar` (hidden but still in the
-  scene, then `InfoHooks::avatar_hidden`).
+  scene, then `InfoHooks::avatar_hidden`); `EntitiesSpawned` and `EntitiesDespawned`, one per
+  scene of a call, read before removal and built only while a plugin listens.
 - `src/error.rs`: `SceneError` (tag and level tag refusals included) and its retcodes, pinned
   against the protocol's numbers.
 - `src/events.rs`: `GameTimeChanged`, `GameHourPassed`, `WeatherChanged`, `LeftQuestSceneRange`,
   `AvatarOutOfBounds`, `MonsterOutOfBounds`, `SpeedKick`, `WorldFullKick`, `TransferGuardKick`, `WorldAreaEntered`, `SceneTagChanged`, `LevelTagChanged`, `CutSceneEnded`,
   `WorldSceneListSent`, `ClimateChanged`, `ClimateAreaChanged`, `ClimateAreaEntered`, `ClimateMeterFull`,
   `ClimateTypeChanged`, and the enter and team events (`EnteredScene` with its enter type, `TransferFinished`,
-  `PointJumpStarted` and others).
+  `PointJumpStarted` and others), `EntitiesSpawned`, `EntitiesDespawned` and their `PlacedEntity`.
 - `src/ids.rs`: `EntityIdAlloc` (one counter per scene, rewind with skip), `InScene` and its
   `EntityIndex` hooks, `entity_by_id` (the 7.2 client's `SCENE_ENTITY_ID` names the scene root),
   `CLIENT_ID_BIT` (the top bit the 7.2 client sets on its own ids) and `unmarked`, which

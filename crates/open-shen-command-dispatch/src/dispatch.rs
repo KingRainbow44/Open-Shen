@@ -28,7 +28,7 @@ use crate::audit::Row;
 use crate::expand::{Aim, Many, anchor, refused};
 use crate::fan_out::{fan_out, fold};
 use crate::form::{Aimed, Form, aimed};
-use crate::hook::{AccountCall, BoxFuture, Call, Hooks, Prepared, Ran};
+use crate::hook::{AccountCall, Attempt, BoxFuture, Call, Hooks, Prepared, Ran};
 use crate::online::{OnlineTable, Snapshot, Watched};
 use crate::outcome::reply;
 use crate::remote::install;
@@ -728,8 +728,19 @@ impl<K: Hooks> Dispatcher<K> {
         }
     }
 
-    /// The call a run makes, for `Hooks::track` to wait on.
+    /// The call a run makes once `Hooks::admit` lets it, for `Hooks::track` to wait on.
     fn call(&self, run: Run<K::Local>, line: &Line<'_>) -> BoxFuture<Ran> {
+        let attempt = Attempt {
+            caller: line.caller.clone(),
+            target: run.row.target,
+            line: run.row.line.typed.clone(),
+            language: line.language.map(str::to_owned),
+        };
+
+        self.hooks.admit(attempt, self.unadmitted(run, line))
+    }
+
+    fn unadmitted(&self, run: Run<K::Local>, line: &Line<'_>) -> BoxFuture<Ran> {
         let router = self.router.clone();
         match run.kind {
             RunKind::Route(request) => {
@@ -1052,7 +1063,9 @@ fn reads_origin(line: &Line<'_>) -> Option<Uid> {
 fn caller_of(caller: &Caller) -> open_shen_commands::Caller {
     match caller {
         Caller::Player(uid) => open_shen_commands::Caller::Player(*uid),
-        Caller::Console { .. } | Caller::Token(_) => open_shen_commands::Caller::Operator,
+        Caller::Console { .. } | Caller::Token(_) | Caller::Plugin(_) => {
+            open_shen_commands::Caller::Operator
+        }
     }
 }
 

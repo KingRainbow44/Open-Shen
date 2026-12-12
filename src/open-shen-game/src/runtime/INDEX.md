@@ -20,11 +20,12 @@ packets to it, dispatch, settle and the flush back to the gates.
   `PendingHomeCalls` (the latest call per `HomeFact` for an unloaded home, in memory),
   `HomeHosts` (the per-owner home start lock holding the last home world started, and the
   epochs node granted here until each is released, `held` for an owner's).
-- `dispatch.rs`: `WorldTask::dispatch`: player lookup, `LastPing` stamped on every client packet, the frame's rtt kept as `PlayerRtt`, base decode, handler, settle, the response
+- `dispatch.rs`: `WorldTask::dispatch`: player lookup, `LastPing` stamped on every client packet, the plugins' to-server hooks (feature `plugins`), the frame's rtt kept as `PlayerRtt`, base decode, handler, settle, the response
   pushed behind everything the request caused.
 - `flush.rs`: `resolve` (recipient to attached uids, `Scene` through `players_in_scene`), `group`
-  (one `GateBatch` per tunnel, entries in outbox order, one encode per entry, frames past the
-  tunnel cap dropped and their receivers returned for a kick), `send` (frame or fan-out per entry).
+  (one `GateBatch` per tunnel, entries in outbox order, one encode per entry then the plugins'
+  to-client hooks (feature `plugins`) and what they send, frames past the tunnel cap dropped and their receivers
+  returned for a kick), `send` (frame or fan-out per entry).
 - `guard.rs`: `PanicWindow`, `panic_message`, and the scene-entry requests whose panic kicks the
   session.
 - `input.rs`: `WorldInput`, `InboundPacket`, `WorldCx` (`attach`, `detach`, `kick`, `players`,

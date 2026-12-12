@@ -4,11 +4,15 @@ use std::sync::Arc;
 
 use bytes::Bytes;
 use metrics::counter;
+#[cfg(feature = "plugins")]
+use open_shen_plugin_host::wit::packets::Direction;
 use open_shen_proto::{MessageKind, Packet, Version};
 use open_shen_transport::catalogue::node;
 use open_shen_transport::proto::ServerUnreachableNotify;
 use open_shen_transport::tunnel::{FrameFlags, LostReason, SessionId, TunnelEvent};
 use open_shen_transport::{Broker, Context, ServerId, ServiceKind};
+#[cfg(feature = "plugins")]
+use open_shen_types::ClientSeq;
 use open_shen_types::CloseReason;
 use tokio::sync::mpsc;
 use tokio::sync::mpsc::error::TrySendError;
@@ -101,6 +105,26 @@ impl Router {
         flags: FrameFlags,
         body: &Bytes,
     ) {
+        #[cfg(feature = "plugins")]
+        if let Some(plugins) = &self.deps.plugins
+            && plugins.hears(Direction::ToClient, kind)
+        {
+            // Hooked per session, so each worker sees the copy its own session gets.
+            for handle in fanout_groups(&self.table, game, sessions)
+                .into_iter()
+                .flat_map(|(_, handles)| handles)
+            {
+                let input = TunnelInput::Frame {
+                    kind,
+                    client_seq: ClientSeq::NONE,
+                    body: body.clone(),
+                    flags,
+                };
+                self.deliver(&handle, input);
+            }
+            return;
+        }
+
         let packet = match Packet::decode_base(kind, body) {
             Ok(packet) => packet,
             Err(error) => {
@@ -414,6 +438,41 @@ mod tests {
             entry.combat_data,
             CombatData::Raw { origin: 72, .. }
         ));
+    }
+
+    #[cfg(feature = "plugins")]
+    #[tokio::test]
+    async fn a_hooked_fanout_kind_reaches_each_session_as_its_own_frame() {
+        use crate::plugin::testing::Fixtures;
+
+        let read = ["packet.read.combat_invocations_notify"];
+        let fixtures = Fixtures::new("fanout").add(
+            "rules",
+            "packet_rules",
+            &read,
+            "pass combat_invocations_notify",
+        );
+        let bus = InProcessBus::new();
+        let (deps, _events) = deps(&bus);
+        let deps = Arc::into_inner(deps).unwrap().with_plugins(fixtures.load());
+        let table = Arc::new(SessionTable::default());
+        let (driver, _commands) = mpsc::channel(8);
+        let mut router = Router::new(Arc::new(deps), table.clone(), driver);
+        let (first, mut first_inbox) = session(&table, Some(GAME), 4);
+        let (second, mut second_inbox) = session(&table, Some(GAME), 4);
+
+        router.handle(GAME, combat_fanout(&[first.id, second.id]));
+
+        for inbox in [&mut first_inbox, &mut second_inbox] {
+            let input = tunnel_input(inbox);
+            assert!(
+                matches!(
+                    input,
+                    Some(TunnelInput::Frame { kind: MessageKind::CombatInvocationsNotify, .. })
+                ),
+                "{input:?}"
+            );
+        }
     }
 
     #[tokio::test]

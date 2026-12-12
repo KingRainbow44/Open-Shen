@@ -10,13 +10,16 @@ pub mod bindings {
 }
 
 mod builders;
+pub mod later;
 mod plugin;
 pub mod prelude;
+mod task;
 
 pub use bindings::open_shen::plugin::{
     commands, events, game, host, http, messages, metrics, packets, replies, script, storage, types,
 };
 pub use plugin::{Init, Plugin};
+pub use task::{Ticket, spawn};
 
 /// Exports a `Plugin` implementation as the component's `open-shen:plugin` world.
 #[macro_export]

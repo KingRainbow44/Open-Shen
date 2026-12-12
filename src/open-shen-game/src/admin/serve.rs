@@ -135,22 +135,43 @@ pub(crate) async fn command(
 
     let world = env.login.locator.world_of(uid).ok_or(AdminError::NotHere)?;
     let op = with_destination(env, uid, op, locale).await?;
+    let caller = line_caller(request.caller.as_ref());
     let ran = world
         .run(move |cx| {
             let player = cx.world.resource::<PlayerIndex>().get(uid);
             let player = player.ok_or(AdminError::NotHere)?;
-            exec(cx.world, player, &op, lang).map_err(|error| error.into_admin(locale))
+            let ran = exec(cx.world, player, &op, lang, caller);
+            let ran = ran.map_err(|error| error.into_admin(locale));
+            #[cfg(feature = "plugins")]
+            if let Some(later) = cx.world.remove_resource::<crate::plugin::LaterReply>() {
+                return Ok(Ran::Later(later));
+            }
+
+            Ok(Ran::Now(ran))
         })
         .await;
 
-    match ran {
-        Ok(outcome) => outcome,
-        Err(WorldError::Gone(_)) => Err(AdminError::NotHere),
+    let ran = match ran {
+        Ok(ran) => ran?,
+        Err(WorldError::Gone(_)) => return Err(AdminError::NotHere),
         Err(error @ WorldError::Panicked(_)) => {
             warn!(%uid, %error, "admin command failed in the world");
-            Err(AdminError::Internal(locale.text("admin-world-failed")))
+            return Err(AdminError::Internal(locale.text("admin-world-failed")));
         }
+    };
+
+    match ran {
+        Ran::Now(outcome) => outcome,
+        #[cfg(feature = "plugins")]
+        Ran::Later(later) => later.wait().await.map_err(AdminError::BadArgument),
     }
+}
+
+/// An op's reply, or the one a plugin command gives later.
+enum Ran {
+    Now(Result<Reply, AdminError>),
+    #[cfg(feature = "plugins")]
+    Later(crate::plugin::LaterReply),
 }
 
 /// A teleport to a player made one to where they stand, read on this process.
@@ -347,6 +368,14 @@ fn permissions(set: &str) -> Result<PermissionSet, AdminError> {
 
 fn remembered(target_uid: u32) -> Option<PlayerSpec> {
     (target_uid != 0).then_some(PlayerSpec::Uid(Uid(target_uid)))
+}
+
+/// A player as themselves; the console, a token or a plugin as an operator.
+fn line_caller(caller: Option<&CallerInfo>) -> open_shen_commands::Caller {
+    match caller.map(Caller::try_from) {
+        Some(Ok(Caller::Player(uid))) => open_shen_commands::Caller::Player(uid),
+        _ => open_shen_commands::Caller::Operator,
+    }
 }
 
 /// The caller's `Lang` suffix, `None` when it sent none.
@@ -763,5 +792,19 @@ mod tests {
             (data.center_system_frequency, data.count_down_frequency),
             (1, 1)
         );
+    }
+
+    #[test]
+    fn only_a_player_runs_a_routed_line_as_themselves() {
+        let player = CallerInfo::from(&Caller::Player(Uid(7)));
+        let token = CallerInfo::from(&Caller::Token("ops".to_owned()));
+        let operator = open_shen_commands::Caller::Operator;
+
+        assert_eq!(
+            line_caller(Some(&player)),
+            open_shen_commands::Caller::Player(Uid(7))
+        );
+        assert_eq!(line_caller(Some(&token)), operator);
+        assert_eq!(line_caller(None), operator);
     }
 }

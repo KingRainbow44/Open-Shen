@@ -1,4 +1,5 @@
 use std::fs;
+use std::num::NonZeroU32;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -17,6 +18,8 @@ const FIXTURES: &str = concat!(
     "/../../src/open-shen-plugin-sdk/fixtures"
 );
 const TEST_NOW_MS: u64 = 1_000;
+/// A loaded debug build can spend the real 2 ms world budget before the guest does anything.
+const TEST_DEADLINE_MS: u32 = 1_000;
 
 pub(crate) const LOGIN: &str = "event.game.player.logged_in";
 /// What the test role raises: every event a fixture listens to.
@@ -95,6 +98,7 @@ impl TestPlugins {
 
         let operator = PluginConfig {
             grants: PermissionSet::parse(grants).unwrap(),
+            deadline_ms: NonZeroU32::new(TEST_DEADLINE_MS),
             ..PluginConfig::default()
         };
         self.config.plugins.insert(folder.to_owned(), operator);

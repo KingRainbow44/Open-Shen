@@ -11,6 +11,7 @@ message CallerInfo {
     uint32 player_uid = 1;
     uint32 console_server_id = 2;
     string token_name = 3;
+    string plugin_id = 6;
   }
   optional string grants = 4; // PermissionSet::to_db_string; unset: not sent
   string language = 5; // a `Lang` suffix such as "EN" or a BCP 47 tag; empty: not sent

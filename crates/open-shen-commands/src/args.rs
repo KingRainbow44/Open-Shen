@@ -18,6 +18,9 @@ pub struct Args {
     /// The caller's locale, which every handler kind writes its reply in.
     #[serde(skip)]
     locale: Locale,
+    /// Skipped too: a routed line's target game sets it again from the request.
+    #[serde(skip)]
+    caller: Caller,
 }
 
 impl Args {
@@ -27,6 +30,14 @@ impl Args {
 
     pub fn with_locale(self, locale: Locale) -> Self {
         Self { locale, ..self }
+    }
+
+    pub fn caller(&self) -> Caller {
+        self.caller
+    }
+
+    pub fn with_caller(self, caller: Caller) -> Self {
+        Self { caller, ..self }
     }
 
     pub(crate) fn insert(&mut self, name: &str, value: ArgValue) {

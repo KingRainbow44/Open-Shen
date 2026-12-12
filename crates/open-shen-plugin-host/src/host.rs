@@ -6,7 +6,7 @@ use std::sync::Arc;
 
 use open_shen_bootstrap::PluginsConfig;
 use open_shen_transport::Identity;
-use open_shen_types::PermissionSet;
+use open_shen_types::{PermissionNode, PermissionSet};
 use sha2::{Digest, Sha256};
 use tracing::{debug, error, info, warn};
 use wasmtime::component::Component;
@@ -24,6 +24,9 @@ use crate::service::ServiceHandle;
 use crate::state::InstanceState;
 use crate::wit::PluginPre;
 use crate::wit::events::EventKind;
+
+/// Grants under it move data out through packets, so the load log calls them out.
+const PACKET_WRITE: &str = "packet.write";
 
 /// The plugins one server role loaded, highest priority first, with their service threads.
 pub struct PluginHost {
@@ -287,6 +290,15 @@ fn announce(plugin: &LoadedPlugin) {
         manifest.version,
         plugin.sha256()
     );
+
+    let packet_write = PermissionNode::parse(PACKET_WRITE).expect("a valid node");
+    if plugin
+        .capabilities()
+        .effective()
+        .allows_under(&packet_write)
+    {
+        warn!("plugin {} may change, send and inject packets", manifest.id);
+    }
 
     let operator = plugin.config();
     if operator.grants == PermissionSet::all() {

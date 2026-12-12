@@ -157,12 +157,16 @@ fn leave(cx: &mut WorldCx<'_>, uid: Uid, reason: LeaveReason, on_abort: OnAbort)
     laps.lap("settle");
     submit_dirty_blocks(cx, uid, &mut versions);
     match extracted {
-        Ok(envelope) => cx.env().saves.submit(SaveJob {
-            key: AggregateKey::Player(uid),
-            version: DataVersion(versions.player.0 + 1),
-            body: SaveBody::Player { envelope: Arc::new(envelope), summary },
-            after_ack,
-        }),
+        Ok(envelope) => submit_player(
+            cx,
+            uid,
+            SaveJob {
+                key: AggregateKey::Player(uid),
+                version: DataVersion(versions.player.0 + 1),
+                body: SaveBody::Player { envelope: Arc::new(envelope), summary },
+                after_ack,
+            },
+        ),
         Err(error) => {
             if on_abort == OnAbort::RetryOnce || held_again {
                 let key = AggregateKey::Player(uid);
@@ -473,7 +477,16 @@ pub fn save_now(cx: &mut WorldCx<'_>, uid: Uid) {
     cx.world
         .entity_mut(player)
         .insert((versions, LastSave(now)));
+    submit_player(cx, uid, job);
+}
+
+/// Every player save goes through here, so plugins hear of the logout's one too.
+fn submit_player(cx: &WorldCx<'_>, uid: Uid, job: SaveJob) {
     cx.env().saves.submit(job);
+    #[cfg(feature = "plugins")]
+    if let Some(plugins) = &cx.env().plugins {
+        plugins.player_saved(uid);
+    }
 }
 
 /// Saves the finished res collections beside the player for dbgate's token reply.

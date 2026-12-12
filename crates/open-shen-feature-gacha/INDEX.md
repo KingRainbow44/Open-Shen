@@ -61,7 +61,9 @@ entries, pity and the roll, the wish request, Epitomized Path, wish records and 
   the append intent under the banner's own type (a wish-2 pull as 400, as official logs it), the
   `TRIGGER_GACHA_NUM` report (every pull, params unread, as official) and the save request; a
   refusal still carries the moved-on random, a locked wish state a bare 141. With `GachaRules`'
-  `general_restrict`, a wish past its type's daily limit answers 1410.
+  `general_restrict`, a wish past its type's daily limit answers 1410. A `gacha.pull` check denied
+  after the price checks answers `GACHA_INAVAILABLE` unpaid; `GachaPulled` (each pull's item, both
+  pity counters) is built only while a plugin listens.
 - `src/wish/roll.rs`: `roll_one` over `RollTables` and `PityState`, ported from official 3.4: parent
   rows from the client constants, guarantee rules, wish, dynamic up chance, Capturing Radiance,
   item type, item and flash, with the golden and consolidated rate tests.

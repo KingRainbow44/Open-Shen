@@ -3,6 +3,8 @@ use std::sync::atomic::AtomicU32;
 use open_shen_ecs::prelude::{
     Handler, HandlerCtx, LastPing, Outbox, PlayerIndex, PlayerRtt, WallClock,
 };
+#[cfg(feature = "plugins")]
+use open_shen_plugin_host::Kept;
 use open_shen_proto::Packet;
 use tracing::{debug, warn};
 
@@ -28,8 +30,22 @@ impl WorldTask {
         let now = self.parts.world.resource::<WallClock>().now();
         self.parts.world.entity_mut(player).insert(LastPing(now));
 
+        #[cfg(feature = "plugins")]
+        let replaced = match self.hook_inbound(&input) {
+            Kept::Dropped => {
+                // The hooks that dropped it may have raised events.
+                self.settle();
+                return;
+            }
+            Kept::Passed => None,
+            Kept::Replaced(packet) => Some(packet),
+        };
+        #[cfg(not(feature = "plugins"))]
+        let replaced = None;
+
         // The gate encoded these bytes from a `Packet`; a failure means the builds disagree.
-        let packet = match Packet::decode_base(kind, &input.body) {
+        let decoded = replaced.map_or_else(|| Packet::decode_base(kind, &input.body), Ok);
+        let packet = match decoded {
             Ok(packet) => packet,
             Err(error) => {
                 count_dropped(DropReason::Decode);
@@ -74,6 +90,17 @@ impl WorldTask {
             let mut outbox = self.parts.world.resource_mut::<Outbox>();
             outbox.respond_packet(&ctx, response);
         }
+    }
+
+    #[cfg(feature = "plugins")]
+    fn hook_inbound(&mut self, input: &InboundPacket) -> Kept {
+        let Some(plugins) = &self.env.plugins else {
+            return Kept::Passed;
+        };
+
+        let world = &mut self.parts.world;
+        let (uid, kind, body) = (input.uid, input.kind, &input.body);
+        crate::plugin::inbound(world, plugins, uid, kind, body, input.injected_by)
     }
 }
 
@@ -147,6 +174,8 @@ mod tests {
             kind,
             body: Bytes::from(body),
             received: Instant::now(),
+            #[cfg(feature = "plugins")]
+            injected_by: None,
         }
     }
 

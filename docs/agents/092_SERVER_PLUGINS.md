@@ -755,7 +755,7 @@ permission sets grant them like any other. In the game's command `Handler` enum
 the way `Handler::World` does, as a `CustomOp` to the target's world, where the plugin's world or
 thread instance's `on-command` answers with styled lines. Commands without a player target run on
 the service instance. `on-command` may answer `pending` and send the real reply later with
-`commands.reply(call-id, reply)`; after 30 s the host answers with a timeout failure. In the SDKs
+`commands.reply(call-id, reply)`; after 8 s the host answers with a timeout failure. In the SDKs
 this is an async command handler. Audit rows are written the same way as for stock commands.
 
 ### 3.9 Interplay with what exists
@@ -1083,7 +1083,7 @@ Per `.claude/rules/testing.md`.
   executor; an async check handler is refused.
 - Packets: `exclude` removes only the named receivers; `kind-of` and `name-of` round trip; a gate
   session before login gets a `session` target.
-- Commands: a `pending` reply answered by `commands.reply`, and the 30 s timeout.
+- Commands: a `pending` reply answered by `commands.reply`, and the 8 s timeout.
 - `kv-watch` copies the rows under its prefix and follows later writes.
 - Script: a plugin-defined name is callable from a Lua fixture; a `CATALOGUE` name, or a name two
   plugins define, refuses to load; `script.call` checks its capability.
@@ -1169,24 +1169,24 @@ Effort is in agent-days for one agent, rough, and includes the tests of that pha
 
 ### Phase 2: checks, mutations and storage (6 to 8 days)
 
-- [ ] `open-shen-ecs`: `Checks`, `Check`, `Verdict`; the four game checks of 3.5.3 wired at their
+- [x] `open-shen-ecs`: `Checks`, `Check`, `Verdict`; the four game checks of 3.5.3 wired at their
   decision points.
-- [ ] New emit points: entity spawned and despawned, chat sent, gacha pulled, mail claimed,
+- [x] New emit points: entity spawned and despawned, chat sent, gacha pulled, mail claimed,
   command executed, player saved, world started and stopped.
-- [ ] `game.run-op` over `admin::exec::exec`, the `game.write.<op>` capabilities, audit with
+- [x] `game.run-op` over `admin::exec::exec`, the `game.write.<op>` capabilities, audit with
   `plugin:<id>`; `script.call` for world changes.
-- [ ] `pending` command replies and `commands.reply`; the Rust SDK's async executor over tickets.
-- [ ] `plugin/data` save part; `local-*` store.
-- [ ] Tests and in-game checks for phase 2.
+- [x] `pending` command replies and `commands.reply`; the Rust SDK's async executor over tickets.
+- [x] `plugin/data` save part; `local-*` store.
+- [x] Tests and in-game checks for phase 2.
 
 ### Phase 3: raw packets (5 to 7 days)
 
-- [ ] Game hook points in `dispatch` and `flush::group`, the per-kind bitsets, `send-to-client`,
+- [x] Game hook points in `dispatch` and `flush::group`, the per-kind bitsets, `send-to-client`,
   `inject-from-client`, the generated deny list, packet targets, `exclude`, `kind-of` and
   `name-of`.
-- [ ] Gate workers, session events and the `session.token` check, gate hook points.
-- [ ] `src/open-shen-plugin-proto` guest crate.
-- [ ] `plugin_cost` packet modes and `plugin_instances` bench; tests and in-game checks.
+- [x] Gate workers, session events and the `session.token` check, gate hook points.
+- [x] `src/open-shen-plugin-proto` guest crate.
+- [x] `plugin_cost` packet modes and `plugin_instances` bench; tests and in-game checks.
 
 ### Phase 4: plugin messages and shared storage (5 days)
 
@@ -1306,3 +1306,125 @@ are marked **(human)** in the sections they affect. The **(agent)** decisions ca
   earlier plugin holds is left out with an error; a faulted world instance loses its timers;
   `instances = "thread"` warns and runs world instances until phase 6. Not yet: the `plugin_cost`
   co-op mix and packet hook cases (the bench times a login through `settle`).
+- [12-12-2026] (02:58:00) Phase 2 tasks 1 and 2 built on `feat/plugin-host`: ecs `checks`
+  (`Checks` with an allow-all default, `ask`), the game's `plugin/check.rs`, the four game checks,
+  the new emit points and the `chat_filter` fixture; no WIT change. Calls the plan left open:
+  `command.run` runs outside any world, so it is a new `Hooks::admit` in command-dispatch around
+  each run's call (a fan-out asks per player), asked of the service instances with a 1 s wait
+  (late allows), and a refused line writes no local audit row; `scene.enter` is asked only for a
+  transfer within the world, after the `may_enter` hooks (a cross-world one is not asked yet);
+  `chat.send` and `chat.sent` cover text lines only, not icons and not lines to the server
+  contact, and a rewritten line is trimmed and checked again; `gacha.pull` is asked after the
+  price, bag and limit checks, so a wish the player can't afford asks no plugin; a replacement
+  on any check but `chat.send` is ignored; a denied world check also tells the player why from
+  the server contact (feature `feature-social`), through the new `plugin-refused` message;
+  `mail.claimed` is raised in feature-mail's claim reply, on a non-empty claim; `gacha.pulled`
+  lists each pull as count 1, pity read from the shared record after the wish; `world.started`
+  is raised when the directory spawns a task, `world.stopped` at the end of its stop,
+  `server.stopping` first in shutdown; those, `player.saved` and `command.executed` go straight
+  to the service instances, a sync subscription to them delivered deferred.
+- [12-12-2026] (03:35:05) Phase 2 tasks 3 to 6 built on `feat/plugin-host`: `run-op`,
+  `script.call`, the `plugin/data` part and `storage.player-*`, `storage.world-*`, `pending`
+  command replies with `commands.reply`, the SDK's executor (`spawn`, `Ticket`, `later::run_op`,
+  `CommandReply::later`), the plugin glue's lines in all 15 locales, the `item_gift` fixture,
+  PLT-327 to PLT-330; no WIT change. Calls the plan left open: the caller is
+  `Caller::Plugin(id)`, shown `plugin:<id>` and sent as the new `CallerInfo.plugin_id`; grants
+  keep the GM reason, as the client shows no plugin one; a player in the calling world gets the
+  op through `exec` in English, audited by the new `AdminRouter::audit_local` in the game's own
+  region, and any other goes through the router with the op's required nodes as its grants, which
+  needs `admin.op` unless no world runs the op (kick, announce, mail, teleport to a player), else
+  it answers `denied("admin.op")`; a routed outcome comes back as `reply.op` to the same world's
+  instance, never to a world started again under the key; `run-op` from a service instance and
+  past the 64 mutations answer `unavailable`; `script.call.<name>` takes the name in lower case,
+  refuses one outside the catalogue, runs as the world owner in their scene (else any loaded
+  one) with group 0 and no entity, fails while Lua runs, and hands back at most 1024 tables, with
+  functions and userdata as nil; `player-set` and `commands.reply` count as mutations,
+  `world-set` does not (as `local-set`), and world rows live on the plugin by world task id with
+  `local-*`'s limits, dropped with `PluginWorld`; the player caps count the entries of plugins
+  not loaded; tickets and command call ids are counted per plugin per process; a world command's
+  `pending` leaves a `LaterReply` the admin op awaits off the world, and a service command's 30 s
+  wait spans its `pending`; the glue's lines take the caller's locale from the parsed `Args`; a
+  `Ticket` dropped unresolved hands its late reply to `Plugin::on_reply`. Not yet: a unit test of
+  a service command's timeout, a fixture calling `script.call` and its in-game check,
+  `script.define` and `on-script-call`.
+- [12-12-2026] (04:05:00) Phase 2 review fixes on `feat/plugin-host`. Calls the plan left open:
+  a `pending` command reply waits 8 s, under the console's default 10 s `reply_timeout_ms` with
+  2 s for routing and under the router's 30 s, so the plugin's own "no answer" line is what the
+  operator sees (a console set under about 10 s answers with its own timeout first); `scene.enter`
+  is also asked before an entry into the player's own world of the other kind, such as their
+  home, with the position only when the request names one; a refusal reason is cut at 1000
+  characters, as a system message is; a plugin's local rows, and the rows of all its worlds
+  together, are each held to its service instance's memory cap, and `world-set` still counts no
+  mutation; an announcement or a teleport to a player needs `admin.op` even when its player is in
+  the calling world, while a kick or a mail still routes without it; a chat line a check refuses
+  counts toward the chat pace, a line refused for its text does not; `player.saved` is raised for
+  the logout save too. `Vm::call_lib` now reads through a sealed lib table, so `script.call` finds
+  its function in a world's VM. Added the `group_vars` example and fixture with PLT-330's in-game
+  check, a unit test of a service command's timeout and of a late `command.run` verdict; a refused
+  command never runs its call, which writes its audit row, so it leaves none. Not yet: reading an
+  entity's type id for the entity events without building its whole scene info (CHECKLIST
+  section 2).
+- [12-12-2026] (04:37:12) Phase 3 task 1 built on `feat/plugin-host`: `deadline_ms` in
+  `[plugins.<id>]`, the game's packet hooks at dispatch and flush, `packets.*` in the host, the
+  SDK's `Init::packet`, the `do_not_disturb`, `announcer` and `packet_rules` examples and
+  fixtures, PLT-334 and PLT-335; no WIT change. Calls the plan left open: `deadline_ms`
+  overrides the call deadline of every instance kind, and instantiation plus `init` get the
+  larger of 50 ms and it; fixture tests load with 1000 ms, deadline tests keep the defaults; the
+  deny list is computed once from the build-time descriptor table (nested messages and typed
+  payloads included) rather than a generated file, so the protobuf compiler carries no plugin
+  policy, and `UnionCmdNotify` sits in the same set; `kind-of` and `name-of` answer for every
+  known kind, denied ones included; a denied subscription answers `denied(packet.read.<name>)`,
+  an unknown name `invalid-argument`; `packet.write.<name>` also grants reading; a name whose
+  node passes 64 bytes cannot be granted; subscriptions are not checked against role hook
+  points; a refused hook answer (read-only, undecodable replacement) passes the packet and is
+  logged, throttled; the bitset is sized to the highest `MessageKind`; a to-server `exclude`
+  naming the sender drops the packet, a to-server replacement skips the decode and reaches the
+  handler; a to-client hook sees `player` for one receiver and `players` for more, and an entry
+  every hook emptied is skipped; `send-to-client` queues on the outbox behind what the world
+  already queued; `inject-from-client` takes one player in the calling world and queues a
+  `WorldInput::Packet` on the world's own handle with no client seq, so it runs every plugin's
+  to-server hooks, the injector's own included, and the handler; a `session` target answers
+  `invalid-argument` in the game; the announcer listens to `scene.enter_done`. Not yet: gate
+  workers and hooks, `open-shen-plugin-proto`, the `plugin_cost` packet modes and bench.
+- [12-12-2026] (05:04:05) Phase 3 tasks 2 to 4 built on `feat/plugin-host`: the gate's
+  `GatePlugins` (feature `plugins`, on with the facade's), `[plugins.<id>] workers`, the four
+  session events, the `session.token` check, the gate's packet hooks and injections, the host's
+  `PacketHooks` (moved from the game) and `SessionRef`/`Sent`/`on_session_packet`,
+  `open-shen-plugin-proto`, the `address_guard` example and fixture, a `pass` verb in
+  `packet_rules`, the `plugin_cost` packet modes and the `plugin_instances` bench, PLT-336 to
+  PLT-338; no WIT change. Calls the plan left open: the token check runs once dbgate found the
+  uid, since the plugin sees it, and a deny answers `ACCOUNT_VEIRFY_ERROR` with the reason only
+  in the gate's log; the address is the peer's IP without the port; gate events go straight to
+  the service instance's queue (any mode, the gate has no world to stop), a full queue counting
+  `open_shen_plugin_deferred_dropped_total`; worker instances are made at load, started on first
+  call, one `Mutex` each; the to-server hook runs in `Routing::on_client_packet`, right after
+  `deliver` hands the packet over, where the session's uid is known; a hooked fan-out kind is
+  delivered to each session as a frame so every worker hooks its own session's copy; a worker
+  sends only from inside a packet hook and only toward its call's session (`session(id)` or
+  `player(uid)`), the gate delivering it once the call returns, to the client after the hooked
+  packet and to the game as the client's own packet, neither hooked again; an `exclude` naming
+  the session's uid drops the packet; `open-shen-plugin-proto` re-exports the server's own
+  `open-shen-proto-base` (already the compiler's base output, no compiler change), and the
+  announcer encodes with it; `plugin_instances` covers the three Rust plugins only, the
+  JavaScript, Python and C# thread plugins waiting for phase 6. Not yet: a fixture listening to
+  the gate's session events (PLT-336's second in-game check needs one written).
+- [12-12-2026] (00:41:40) Phase 3 review fixes on `feat/plugin-host`; this replaces three calls
+  of the entries above. An injected packet runs every to-server hook but its injector's own, in
+  the game and at the gate, so a plugin injecting what it hooks can't loop; at the gate, what
+  those nested hooks send goes out unhooked. Gate workers are started at load, not on first
+  call, each still behind one blocking `Mutex`, since passing on a busy worker would let a packet
+  past a drop rule. `session.logged_in` is raised once the game answers a fresh login with a
+  `PlayerLoginRsp` of `SUCC`, not when the gate forwards it. Other calls: the hook chain, the
+  refused-answer log and the dropped-events series live once in the host (`PacketHooks::run`,
+  `Kept`, `DEFERRED_DROPPED`); `deadline_ms = 0` is refused at load; the load log warns when a
+  plugin holds `packet.write` grants; what to-client hooks send joins the same flush, up to
+  `HOOK_SEND_ROUNDS` (4) rounds deep, and the events of hooks that drop a client packet settle
+  at once; the gate clones its plugins only for a hooked kind, the game once per flush as
+  before; the `session_log` example covers PLT-336's second in-game check, and `packet_rules`
+  gains a body match and `send`/`inject` verbs. The co-op `input_cost` mix with a plugin
+  stays out: it needs the real pack and the co-op harness, so the narrower per-hook
+  `plugin_cost` modes stand in for it. Release numbers on the development machine, all inside
+  3.13's budgets: `plugin_call` 273 ns per `on-event`; `plugin_instances` 152 us and 101 KiB
+  resident per world (1,000 worlds, 3 Rust plugins); `plugin_cost` per login 5.9 us with no
+  plugins, 5.7 us unlistened, 7.1 us with the greeter listening, and per packet (to server, to
+  client) 2 ns and 13 ns unhooked, 797 ns and 853 ns hooked both ways.

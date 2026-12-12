@@ -3766,6 +3766,7 @@ dependencies = [
  "open-shen-bootstrap",
  "open-shen-crypto",
  "open-shen-kcp",
+ "open-shen-plugin-host",
  "open-shen-proto",
  "open-shen-protobuf",
  "open-shen-transport",
@@ -3929,6 +3930,8 @@ dependencies = [
  "hmac",
  "metrics",
  "open-shen-bootstrap",
+ "open-shen-proto",
+ "open-shen-protobuf",
  "open-shen-transport",
  "open-shen-types",
  "rand 0.10.4",
@@ -3942,6 +3945,14 @@ dependencies = [
  "tracing",
  "wasmtime",
  "wasmtime-wasi",
+]
+
+[[package]]
+name = "open-shen-plugin-proto"
+version = "0.1.0"
+dependencies = [
+ "open-shen-proto-base",
+ "open-shen-protobuf",
 ]
 
 [[package]]

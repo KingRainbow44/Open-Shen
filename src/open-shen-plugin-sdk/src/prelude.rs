@@ -6,5 +6,5 @@ pub use crate::messages::{Message, Target};
 pub use crate::packets::{Direction, PacketAction, PacketTarget};
 pub use crate::replies::Reply;
 pub use crate::types::{CommandStatus, HostError, ItemCount, ServiceKind, Vec3};
-pub use crate::{Init, Plugin, export_plugin};
+pub use crate::{Init, Plugin, Ticket, export_plugin, later, spawn};
 pub use crate::{commands, game, host, messages, metrics, packets, storage};

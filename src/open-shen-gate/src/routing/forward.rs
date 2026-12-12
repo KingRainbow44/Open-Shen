@@ -59,13 +59,16 @@ pub(crate) fn to_client(
         }
     };
 
-    let sent = out.send(
-        &packet,
-        client_seq,
-        Flush::after(flags),
-        OutboundKey::Current,
-    );
-    if let Err(error) = sent {
+    packet_to_client(out, &packet, client_seq, Flush::after(flags));
+}
+
+pub(crate) fn packet_to_client(
+    out: &mut Outbound<'_>,
+    packet: &Packet,
+    client_seq: ClientSeq,
+    flush: Flush,
+) {
+    if let Err(error) = out.send(packet, client_seq, flush, OutboundKey::Current) {
         debug!("game packet not sent: {error}");
     }
 }

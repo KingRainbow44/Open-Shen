@@ -101,7 +101,9 @@ fn aimed(
 ) -> Vec<PermissionNode> {
     let caller = match caller {
         Caller::Player(uid) => open_shen_commands::Caller::Player(*uid),
-        Caller::Console { .. } | Caller::Token(_) => open_shen_commands::Caller::Operator,
+        Caller::Console { .. } | Caller::Token(_) | Caller::Plugin(_) => {
+            open_shen_commands::Caller::Operator
+        }
     };
 
     tree.for_target(PlayerSpec::Uid(uid), &[uid], named, caller)

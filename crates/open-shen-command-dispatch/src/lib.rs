@@ -11,4 +11,4 @@ mod outcome;
 mod remote;
 
 pub use dispatch::{Dispatcher, Executed, Line, Remembers, TargetChange};
-pub use hook::{AccountCall, BoxFuture, Call, Hooks, Prepared, Ran};
+pub use hook::{AccountCall, Attempt, BoxFuture, Call, Hooks, Prepared, Ran};

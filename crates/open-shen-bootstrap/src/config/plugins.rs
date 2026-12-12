@@ -1,4 +1,5 @@
 use std::collections::BTreeMap;
+use std::num::NonZeroU32;
 use std::path::PathBuf;
 
 use open_shen_types::PermissionSet;
@@ -42,6 +43,10 @@ pub struct PluginConfig {
     pub sha256: Option<String>,
     /// Overrides the linear memory cap of every instance of the plugin.
     pub memory_mib: Option<u32>,
+    /// Overrides the call deadline of every instance of the plugin.
+    pub deadline_ms: Option<NonZeroU32>,
+    /// The gate's workers for the plugin; unset is the available parallelism.
+    pub workers: Option<NonZeroU32>,
     /// Should hot reload carry instance state over through `on-snapshot`?
     pub snapshot: bool,
     /// Handed to the plugin's `init` as text.
@@ -56,6 +61,8 @@ impl Default for PluginConfig {
             priority: 0,
             sha256: None,
             memory_mib: None,
+            deadline_ms: None,
+            workers: None,
             snapshot: true,
             config: String::new(),
             sandbox: SandboxConfig::default(),
@@ -123,6 +130,7 @@ mod tests {
             grants = "event.game.player.*,storage.kv"
             priority = 10
             memory_mib = 16
+            deadline_ms = 5
             config = "max_logins_per_minute = 5"
 
             [plugins.login_guard.sandbox]
@@ -139,8 +147,13 @@ mod tests {
             "event.game.player.*,storage.kv"
         );
         assert_eq!(
-            (guard.priority, guard.memory_mib, guard.snapshot),
-            (10, Some(16), true)
+            (
+                guard.priority,
+                guard.memory_mib,
+                guard.deadline_ms,
+                guard.snapshot
+            ),
+            (10, Some(16), NonZeroU32::new(5), true)
         );
         assert_eq!(guard.config, "max_logins_per_minute = 5");
         assert_eq!(
@@ -169,6 +182,20 @@ mod tests {
             "event.game.*"
         );
         assert_eq!(config.plugins["greeter"].priority, 3);
+    }
+
+    #[test]
+    fn a_plugin_reads_its_gate_workers_and_refuses_none() {
+        let config = plugins("[plugins.guard]\nworkers = 3\n", &[]).unwrap();
+        assert_eq!(config.plugins["guard"].workers, NonZeroU32::new(3));
+        assert_eq!(config.plugins["guard"].memory_mib, None);
+
+        assert!(plugins("[plugins.guard]\nworkers = 0\n", &[]).is_err());
+    }
+
+    #[test]
+    fn a_zero_deadline_is_refused() {
+        assert!(plugins("[plugins.guard]\ndeadline_ms = 0\n", &[]).is_err());
     }
 
     #[test]

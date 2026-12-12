@@ -1,4 +1,4 @@
-//! Never returns from `on-event`, for the host's call deadline.
+//! Never returns from an event, a packet hook or a check, for the host's call deadline.
 
 use open_shen_plugin_sdk::prelude::*;
 
@@ -11,9 +11,26 @@ impl Plugin for Spin {
     }
 
     fn on_event(_event: Event) {
-        loop {
-            std::hint::spin_loop();
-        }
+        spin();
+    }
+
+    fn on_packet(
+        _direction: Direction,
+        _target: PacketTarget,
+        _kind: u16,
+        _body: Vec<u8>,
+    ) -> PacketAction {
+        spin();
+    }
+
+    fn on_check(_check: Check) -> Verdict {
+        spin();
+    }
+}
+
+fn spin() -> ! {
+    loop {
+        std::hint::spin_loop();
     }
 }
 

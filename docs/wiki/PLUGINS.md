@@ -1,12 +1,12 @@
 # Server plugins
 
 A server plugin is a WebAssembly component that the server loads at startup and runs in a
-sandbox. A plugin listens to game events, reads the world it is called from, and registers its own
-GM commands. This page covers installing and configuring plugins as an operator.
+sandbox. A plugin listens to game events, reads and changes the world it is called from, keeps data
+per player, and registers its own GM commands. This page covers installing and configuring plugins as an operator.
 
 > [!NOTE]
-> In this version only the game server loads plugins. The `[plugins]` section is read by every
-> server, but the other servers ignore it.
+> In this version only the game and gate servers load plugins. The `[plugins]` section is read by
+> every server, but the other servers ignore it.
 
 ## Requirements
 
@@ -47,7 +47,7 @@ optional = []
 | `id` | Lower case letters, digits and underscores, starting with a letter. The operator's table and the command nodes use it. |
 | `version` | The plugin's own version, in semver. |
 | `api` | The plugin API the component was built against, as `major.minor`. A plugin for an API this server does not run refuses to load. |
-| `services` | The servers that load the plugin. Only `game` has any effect in this version. |
+| `services` | The servers that load the plugin. Only `game` and `gate` have any effect in this version. |
 | `requires` | Capabilities the plugin cannot run without. A required capability the operator does not grant refuses the load. |
 | `optional` | Capabilities the plugin uses when granted and skips otherwise. |
 
@@ -80,7 +80,9 @@ Each `[plugins.<id>]` table configures one plugin:
 | `grants` | none | The capabilities the operator grants, comma-separated. The plugin receives the intersection with its `requires` and `optional`. A trailing `*` grants a whole family, such as `event.game.player.*`. |
 | `priority` | `0` | Listeners of higher priority run first. Plugins of equal priority run in id order. |
 | `sha256` | none | The hex hash `plugin.wasm` must have. A file with another hash refuses to load. |
-| `memory_mib` | per instance kind | The linear memory cap of every instance of the plugin. |
+| `deadline_ms` | per instance kind | How long one call into the plugin may run before it is cut: 2 ms in a world, 1 ms on a gate worker, 50 ms on the service thread. Raise it only for a plugin that needs the time, since a world or a session waits for its plugins. |
+| `memory_mib` | per instance kind | The linear memory cap of every instance of the plugin. The rows the plugin keeps in the server's memory are held to the service instance's cap, 64 MiB by default: once for its process-local rows, and once for the rows of all its worlds together. |
+| `workers` | the number of CPU threads | The gate only: how many instances of the plugin serve the gate's sessions. A session is always served by the same one. |
 | `snapshot` | `true` | Whether a reload carries the plugin's state over. |
 | `config` | empty | Text handed to the plugin's `init`. Its format is the plugin's own. |
 
@@ -91,9 +93,69 @@ A plugin that refuses to load is logged with the reason, and the server starts w
 | Capability | Allows |
 |---|---|
 | `event.game.<family>.<event>` | Listening to one game event, such as `event.game.player.logged_in` or `event.game.monster.died`. |
+| `check.game.<domain>.<name>` | Answering one game check: `check.game.scene.enter`, `check.game.chat.send`, `check.game.gacha.pull` or `check.game.command.run`. |
+| `event.gate.session.<event>` | Listening to one gate event: `opened`, `version_detected`, `logged_in` or `closed`. |
+| `check.gate.session.token` | Answering the gate's token check. |
 | `command.register` | Registering GM commands. |
 | `game.read` | Reading the calling world: players, entities, item counts, quest states. |
 | `game.write.system_message` | Sending a chat line to a player from the server contact. |
+| `packet.read.<message>` | Seeing one message on its way to or from a client, its name in snake case, such as `packet.read.private_chat_notify`. |
+| `packet.write.<message>` | Seeing one message and also dropping it, keeping it from some of its receivers or replacing it, and sending it to a client or injecting it as if a client sent it. |
+| `game.write.<op>` | Running one admin op on a player, such as `game.write.grant_items` or `game.write.teleport`. The op names are those of the admin audit log. |
+| `admin.op` | Running an admin op on a player outside the calling world, and any announcement or teleport to another player, since both reach past that world. Without it, a plugin reaches only the players in the world it is called from; a kick or a mail to one of them still goes through the admin router. |
+| `script.call.<name>` | Calling one existing `ScriptLib` function, its name in lower case, such as `script.call.killentitybyconfigid`. `script.call.*` allows all of them. |
+| `storage.player` | Keeping data on each player, saved with the player. |
+
+Every admin op a plugin runs is written to the admin audit log with the caller `plugin:<id>`.
+
+## Checks
+
+A plugin that answers a check may allow an action, refuse it, or, for a chat line, rewrite it.
+Plugins are asked in priority order, highest first. The first refusal stops the action, and the
+player sees the plugin's reason from the server contact. A rewritten chat line is what the next
+plugin is asked about. A plugin that fails or runs past its time limit counts as allowing.
+
+| Check | Asked |
+|---|---|
+| `scene.enter` | Before a transfer within the player's world, or into the player's own world of the other kind, such as their home. |
+| `chat.send` | Before a typed line goes to a friend or to the co-op world chat. |
+| `gacha.pull` | Before a wish is paid, once the player can afford it. |
+| `command.run` | Before a GM command runs, once it parsed and its permissions passed. |
+
+## Packets
+
+A plugin with a `packet.read.<message>` or `packet.write.<message>` capability may hook that
+message in the game: as a client sends it, before the server handles it, and as the server sends
+it, once it is encoded. Plugins are asked in priority order, highest first. A plugin may let the
+message pass, drop it, keep it from some of its receivers, or replace its bytes with another
+encoding of the same message; a replacement reaches every receiver, and is what the next plugin
+sees. A plugin that fails or runs past its time limit lets the message pass, as does a plugin with
+only `packet.read` that answers anything else.
+
+The messages that carry login tokens, keys or signatures can never be granted, not even by a
+`packet.read.*` grant, and a message the server does not know is never offered.
+
+## The gate
+
+A plugin whose `services` lists `gate` runs in the gate as well. Its events go to one instance
+per gate, and its packet hooks and token check run on the gate worker that serves the session;
+the plugin's `workers` sets how many there are.
+
+- **Events.** `session.opened` (the client's IP), `session.version_detected`,
+  `session.logged_in` (the uid, once the game accepts the login) and `session.closed` (the uid once known) reach the plugin after
+  the fact.
+- **The token check.** Once the account service has verified a client's token and the uid is
+  found, `session.token` is asked with the session, the uid, the account id and the client's IP.
+  The token itself is never shown. A refusal fails the login with the client's usual login error;
+  the reason is written to the gate's log only.
+- **Packets.** The gate hooks the same messages, with the same capabilities, as the game: a
+  client's message before the gate routes it, and the server's message before it is encoded for
+  the client's version. Before the token check finds the uid, a hook names the session instead of
+  a player. A hook may send a message to its own session's client, or inject one as if that
+  client sent it; the other plugins' hooks see an injected message, the injector's own never do.
+
+Packet work belongs in the game unless it has to happen before login or concerns something the
+game never sees, since each hooked client message at the gate costs an extra encoding.
 
 ## Sandbox
 
@@ -120,14 +182,27 @@ env = ["LOGIN_GUARD_API_KEY"]
 ## Commands
 
 A plugin's command is checked against the permission node `plugin.<id>.<command>`, for example
-`plugin.greeter.motd`. Grant the node to an account as for any stock command; see
-[ADMINISTRATION.md](ADMINISTRATION.md). Plugin commands are audited like the stock ones.
+`plugin.greeter.motd`. A hyphen in the command becomes an underscore in the node: players type
+`hello-world`, and the node is `plugin.<id>.hello_world`. Grant the node to an account as for any
+stock command; see [ADMINISTRATION.md](ADMINISTRATION.md). Plugin commands are audited like the
+stock ones.
 
 A command that takes a player target runs in the world of that player. A command without a target
 runs on the plugin's own service thread.
 
+A plugin may answer a command later, for example once an admin op on a player in another world
+has finished. Without an answer within 8 seconds, the command fails. Keep `[game.console]
+reply_timeout_ms` above 10000, or the console stops waiting first and answers with its own
+timeout.
+
 A plugin command whose first word is already taken, by a stock command or by a plugin of higher
 priority, is left out and an error naming it is logged. The server starts without it.
+
+## Player data
+
+A plugin with `storage.player` keeps up to 64 KiB on each player, and all plugins together keep
+up to 256 KiB. The data is saved with the player under the save part `plugin/data`. The data of a
+plugin that is not loaded is kept as it is, so removing a plugin from `enabled` loses nothing.
 
 ## Example: the greeter
 
@@ -143,3 +218,81 @@ The greeter welcomes each player on login and answers `motd`. Its source is
 4. Start the server. The log names each plugin it loaded.
 5. Log in. "Welcome back." arrives in chat from the server contact. Send `motd` to the server
    contact; it answers "Today: double drops in every domain."
+
+## Example: the item gift
+
+The item gift grants 1000 Mora on every login, and its `gift` command sends the same gift to
+another player, who may be in another world. Its source is
+`src/open-shen-plugin-sdk/examples/item_gift/`, and a built copy is
+`src/open-shen-plugin-sdk/fixtures/item_gift.wasm`.
+
+```toml
+[plugins.item_gift]
+grants = "event.game.player.logged_in,command.register,game.write.grant_items,admin.op"
+```
+
+Its `plugin.toml` is written as for the greeter, with `id = "item_gift"`, the first three
+capabilities in `requires` and `admin.op` in `optional`. Without `admin.op`, the gift still
+arrives on login, and `gift` reaches only players in the sender's world. Log in to receive the
+gift. Send `gift @s <uid>` to the server contact to send it to the player with that uid; the reply
+arrives once the grant has finished.
+
+## Example: do not disturb
+
+Do not disturb keeps private chat lines from the players its configuration lists, one uid per
+line. Its source is `src/open-shen-plugin-sdk/examples/do_not_disturb/`, and a built copy is
+`src/open-shen-plugin-sdk/fixtures/do_not_disturb.wasm`.
+
+```toml
+[plugins.do_not_disturb]
+grants = "packet.write.private_chat_notify"
+config = "10002"
+```
+
+Its `plugin.toml` is written as for the greeter, with `id = "do_not_disturb"` and the capability
+in `requires`. A line sent to player 10002 never arrives; a line sent to anyone else does.
+
+## Example: the announcer
+
+The announcer shows its configuration text as a server announcement to each player whose scene
+has finished loading. Its source is `src/open-shen-plugin-sdk/examples/announcer/`, and a built
+copy is `src/open-shen-plugin-sdk/fixtures/announcer.wasm`.
+
+```toml
+[plugins.announcer]
+grants = "event.game.scene.enter_done,packet.write.server_announce_notify"
+config = "Maintenance at 18:00 UTC."
+```
+
+Its `plugin.toml` is written as for the greeter, with `id = "announcer"` and both capabilities in
+`requires`.
+
+## Example: the address guard
+
+The address guard refuses the gate's token check for each client IP its configuration lists, one
+per line. Its source is `src/open-shen-plugin-sdk/examples/address_guard/`, and a built copy is
+`src/open-shen-plugin-sdk/fixtures/address_guard.wasm`.
+
+```toml
+[plugins.address_guard]
+grants = "check.gate.session.token"
+config = "203.0.113.7"
+```
+
+Its `plugin.toml` is written as for the greeter, with `id = "address_guard"`,
+`services = ["gate"]` and the capability in `requires`.
+
+## Example: the group variable reader
+
+The group variable reader answers `groupvar @s <group> <name>` with the value of a variable of a
+scene group, read through the `ScriptLib` function `GetGroupVariableValueByGroup`. Its source is
+`src/open-shen-plugin-sdk/examples/group_vars/`, and a built copy is
+`src/open-shen-plugin-sdk/fixtures/group_vars.wasm`.
+
+```toml
+[plugins.group_vars]
+grants = "command.register,script.call.getgroupvariablevaluebygroup"
+```
+
+Its `plugin.toml` is written as for the greeter, with `id = "group_vars"` and both capabilities
+in `requires`. The group must be loaded in the scene of the world's owner.

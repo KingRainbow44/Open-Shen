@@ -15,6 +15,7 @@ use tracing::debug;
 
 use super::GamePlugins;
 use super::reads::scoped;
+use crate::runtime::WorldHandle;
 
 /// Per plugin per world.
 const TIMER_CAP: usize = 256;
@@ -23,6 +24,7 @@ const TIMER_CAP: usize = 256;
 pub(crate) struct PluginWorld {
     plugins: Arc<GamePlugins>,
     id: u64,
+    inputs: WorldHandle,
     /// Never locked, since only `&mut` reaches it: the `Mutex` only makes the resource `Sync`.
     slots: Vec<Mutex<Slot>>,
     /// By plugin index, then the id the plugin was given.
@@ -45,12 +47,13 @@ struct Armed {
 }
 
 impl PluginWorld {
-    pub(super) fn new(plugins: Arc<GamePlugins>, id: u64) -> Self {
+    pub(super) fn new(plugins: Arc<GamePlugins>, inputs: WorldHandle) -> Self {
         let count = plugins.host.plugins().len();
 
         Self {
             plugins,
-            id,
+            id: inputs.id().get(),
+            inputs,
             slots: (0..count).map(|_| Mutex::new(Slot::Idle(None))).collect(),
             timers: (0..count).map(|_| BTreeMap::new()).collect(),
             next_timer: 1,
@@ -60,6 +63,10 @@ impl PluginWorld {
 
     pub(super) fn plugins(&self) -> &Arc<GamePlugins> {
         &self.plugins
+    }
+
+    pub(super) fn inputs(&self) -> &WorldHandle {
+        &self.inputs
     }
 
     #[cfg(test)]
@@ -83,6 +90,21 @@ impl PluginWorld {
             }
         }
     }
+}
+
+impl Drop for PluginWorld {
+    fn drop(&mut self) {
+        for plugin in self.plugins.host.plugins() {
+            plugin.forget_world(self.id);
+        }
+    }
+}
+
+/// The plugin's id, which its saved bytes and audit rows go by.
+pub(super) fn plugin_id(world: &World, plugin: usize) -> String {
+    let plugins = world.resource::<PluginWorld>();
+
+    plugins.plugins.host.plugins()[plugin].id().to_string()
 }
 
 /// Runs `run` on the plugin's instance for this world, with the world readable through imports.

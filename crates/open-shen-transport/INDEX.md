@@ -10,8 +10,8 @@ the `Broker` handle and its NATS, hub and in-process backends.
 ---
 
 - `build.rs`: `InternalBuild` over `proto/`, package `open_shen.transport`.
-- `proto/admin.proto`: Admin operations: `CallerInfo` (with the caller's grants, unset when not
-  sent, and language), `AdminOp` (grant, teleport, spawn, set prop, quest, quest report, heal,
+- `proto/admin.proto`: Admin operations: `CallerInfo` (a player, console, token or server plugin,
+  with the caller's grants, unset when not sent, and language), `AdminOp` (grant, teleport, spawn, set prop, quest, quest report, heal,
   kick, online count, announce, mail, custom with its tree hash and canonical words, grant
   product, unlock map, godmode, audit result, charge-back, rename verdict, rename reset, world
   members, teleport to a player, which an older game answers `WRONG_SERVER`),
@@ -71,7 +71,7 @@ the `Broker` handle and its NATS, hub and in-process backends.
 - `src/address/typed.rs`: `Rpc`, `InstanceRpc`, `KindRpc`, `PartitionRpc`, `Topic`, `InstanceTopic`,
   `PartitionTopic` (subject constants bound to message types) and the `Route` and `TopicRoute`
   they resolve to.
-- `src/admin/`: `Caller`, `AdminRequest` (with the `CommandLine` it came from and the caller's
+- `src/admin/`: `Caller` (`plugin:<id>` for a server plugin), `AdminRequest` (with the `CommandLine` it came from and the caller's
   grants and language, sent on in `CallerInfo`), `AdminOutcome` (the status, the plain lines
   older readers print and the reply's styled ones, `from_reply`, `texts` and `reply`),
   `styled_lines` (none when all plain or past 1 MiB encoded), `AdminError` and its reply codes
@@ -94,8 +94,9 @@ the `Broker` handle and its NATS, hub and in-process backends.
   key in the reply only, never its row), the region clock op on
   sdk's `clock/<region>`; `next_offset` and `clock_lines`, the clock op's arithmetic and reply
   (`clock.rs`); `audit` and the one row each call ends with, a routed custom op named by its
-  command and carrying both lines, and `audit_outcome` (a reply's row: "ok", or a warning's or
-  error's first line) (`audit.rs`).
+  command and carrying both lines, `audit_local` (the row of an op a caller on this process ran
+  itself) and `audit_outcome` (a reply's row: "ok", or a warning's or error's first line)
+  (`audit.rs`).
 - `src/broker/in_process.rs`: `InProcessBus` and its client, the router behind the all-in-one
   binary.
 - `src/broker/incoming.rs`: `Subscription`, `Service`, `Request`, `Responder`, `Incoming`,

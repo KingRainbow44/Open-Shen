@@ -43,3 +43,13 @@ message OfflineOpCursorBin {
 message MpBlockBin {
   uint32 end_time = 1;
 }
+
+// Tag `plugin/data`, scope Player: each server plugin's bytes, by plugin id.
+message PluginDataBin {
+  repeated PluginEntryBin entries = 1;
+}
+
+message PluginEntryBin {
+  string plugin = 1;
+  bytes data = 2;
+}

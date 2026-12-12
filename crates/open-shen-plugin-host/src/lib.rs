@@ -10,11 +10,14 @@ mod host;
 mod instance;
 mod log;
 mod manifest;
+mod op;
+mod packets;
 mod plugin;
 mod registrations;
 mod sandbox;
 mod series;
 mod service;
+mod session;
 mod state;
 mod store;
 #[cfg(test)]
@@ -29,14 +32,17 @@ pub mod wit {
 }
 
 pub use capability::{Capabilities, CapabilityError};
-pub use game::{GameImports, install_game_imports};
+pub use game::{ADMIN_OP, GameImports, Reach, install_game_imports};
 pub use host::{LoadError, PluginHost};
 pub use instance::{CallError, Clock, FaultKind, PluginInstance};
 pub use manifest::{
     ApiVersion, COMPONENT_FILE, InstanceMode, MANIFEST_FILE, Manifest, ManifestError, PluginId,
 };
+pub use packets::{Hooked, Kept, KindSet, PacketHooks, Refused, is_denied, kind_of, name_of};
 pub use plugin::LoadedPlugin;
-pub use registrations::Registrations;
+pub use registrations::{PacketHook, Registrations};
 pub use sandbox::SandboxError;
+pub use series::DEFERRED_DROPPED;
 pub use service::{ServiceHandle, ServiceStopped};
+pub use session::{Sent, SessionRef};
 pub use state::InstanceState;

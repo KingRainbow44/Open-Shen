@@ -6,6 +6,7 @@ pub mod roll;
 
 use std::collections::BTreeMap;
 
+use open_shen_ecs::checks::{self, Check, GachaPull, Verdict};
 use open_shen_ecs::prelude::*;
 use open_shen_player_core::avatar::{self, AddNotify, ObtainOutcome};
 use open_shen_player_core::intent::RequestSave;
@@ -17,7 +18,7 @@ use open_shen_proto::game::{
     ActionReasonType, DoGachaReq, DoGachaRsp, GachaItem, GachaTransferItem, ItemParam,
 };
 use open_shen_resources::{GachaTables, ResourcePack, TokenOutcome, WatcherTriggerType};
-use open_shen_types::{AvatarId, ItemCount, ItemId, ItemLimitType, Retcode};
+use open_shen_types::{AvatarId, ItemCount, ItemId, ItemLimitType, Retcode, Uid};
 use tracing::error;
 
 use crate::banner::{Banner, BannerSet, BannerWindows};
@@ -26,7 +27,7 @@ use crate::handlers::{
     own_record, record_for, store_own_record, store_record, times_limit,
 };
 use crate::state::{GachaRecord, GachaState};
-use crate::types::{GachaItemType, GachaType};
+use crate::types::{GachaItemType, GachaType, Rarity};
 use crate::wish::card::{AvatarCard, avatar_card, client_item};
 use crate::wish::history::AppendGachaRecords;
 use crate::wish::roll::{PityState, Pulled, RollTables, UpResult, roll_one};
@@ -80,6 +81,15 @@ fn do_gacha(world: &mut World, ctx: &HandlerCtx, req: &DoGachaReq) -> Result<DoG
     let mut own = own_record(world, player, &banner);
     let counted = own.as_ref().unwrap_or(&record);
     let token = check_pulls(world, player, &banner, counted, times)?;
+    let pull = GachaPull {
+        uid: ctx.uid,
+        schedule_id: banner.schedule_id,
+        gacha_type: banner.gacha_type().code(),
+        times,
+    };
+    if let Verdict::Deny(_) = checks::ask(world, &Check::GachaPull(pull)) {
+        return Err(Retcode::GACHA_INAVAILABLE);
+    }
 
     // Step 2: Roll every pull.
     let tables = banner.tables(&rules);
@@ -94,6 +104,15 @@ fn do_gacha(world: &mut World, ctx: &HandlerCtx, req: &DoGachaReq) -> Result<DoG
 
     // Step 4: Answer, then store, log and report the pulls.
     let mut rsp = build_response(&banner, &record, own.as_ref(), &pulls, items, times);
+    let since = |rarity| {
+        record
+            .pity
+            .since_rarity
+            .get(&rarity)
+            .copied()
+            .unwrap_or_default()
+    };
+    let (four_star_pity, five_star_pity) = (since(Rarity::S4), since(Rarity::S5));
     store_record(world, player, &banner, record);
     if let Some(own) = own {
         store_own_record(world, player, &banner, own);
@@ -103,6 +122,14 @@ fn do_gacha(world: &mut World, ctx: &HandlerCtx, req: &DoGachaReq) -> Result<DoG
     (rsp.daily_gacha_times, rsp.new_gacha_random) = count_daily(world, player, counted);
 
     log_pulls(world, ctx, &banner, &pulls);
+    emit_listened(world, || GachaPulled {
+        uid: ctx.uid,
+        schedule_id: banner.schedule_id,
+        gacha_type: banner.gacha_type().code(),
+        items: pulls.iter().map(|pulled| pulled.item).collect(),
+        four_star_pity,
+        five_star_pity,
+    });
     report_with(
         world,
         player,
@@ -114,6 +141,21 @@ fn do_gacha(world: &mut World, ctx: &HandlerCtx, req: &DoGachaReq) -> Result<DoG
 
     Ok(rsp)
 }
+
+/// A finished wish, raised only while a server plugin listens.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct GachaPulled {
+    pub uid: Uid,
+    pub schedule_id: u32,
+    pub gacha_type: u32,
+    /// One entry per pull, in roll order.
+    pub items: Vec<ItemId>,
+    /// Pulls since the last 4-star, counted after this wish.
+    pub four_star_pity: u32,
+    pub five_star_pity: u32,
+}
+
+impl Event for GachaPulled {}
 
 fn checked_times(world: &mut World, player: Entity, req: &DoGachaReq) -> Result<u32, Retcode> {
     if req.gacha_random != next_random(world, player) {
@@ -784,6 +826,62 @@ mod tests {
         assert_eq!(rsp.retcode, Retcode::GACHA_COST_ITEM_NOT_ENOUGH.0);
         assert_eq!(harness.count(FATE), 9);
         assert!(harness.state().records.is_empty());
+    }
+
+    fn close_wishes(_: &mut World, check: &Check) -> Verdict {
+        match check {
+            Check::GachaPull(pull) if pull.times == 10 => Verdict::Deny("closed".to_owned()),
+            _ => Verdict::Allow,
+        }
+    }
+
+    #[test]
+    fn a_denied_gacha_pull_check_refuses_the_wish_before_it_is_paid() {
+        let mut harness = Harness::new(CHARACTER);
+        harness.give(FATE, 10);
+        harness
+            .world
+            .insert_resource(checks::Checks { ask: close_wishes });
+
+        let rsp = wish(&mut harness, 10);
+
+        assert_eq!(rsp.retcode, Retcode::GACHA_INAVAILABLE.0);
+        assert_eq!(harness.count(FATE), 10);
+        assert!(harness.state().records.is_empty());
+        assert!(harness.appends().is_empty());
+    }
+
+    #[test]
+    fn a_wish_raises_gacha_pulled_only_while_a_plugin_listens() {
+        let mut harness = Harness::new(CHARACTER);
+        harness.give(FATE, 2);
+
+        wish(&mut harness, 1);
+        assert!(harness.pulled().is_empty());
+        let listened = [std::any::TypeId::of::<GachaPulled>()];
+        harness
+            .world
+            .insert_resource(PluginListeners::new([], listened));
+        let rsp = wish(&mut harness, 1);
+
+        assert_eq!(rsp.retcode, Retcode::SUCC.0);
+        let [pulled] = harness.pulled().try_into().unwrap();
+        assert_eq!(
+            (
+                pulled.uid,
+                pulled.schedule_id,
+                pulled.gacha_type,
+                pulled.items.len()
+            ),
+            (UID, SCHEDULE, 301, 1)
+        );
+        let record = &harness.state().records[&PityKey(GachaType::ActivityAvatar)];
+        let pity = &record.pity.since_rarity;
+        let since = |rarity| pity.get(&rarity).copied().unwrap_or_default();
+        assert_eq!(
+            (pulled.four_star_pity, pulled.five_star_pity),
+            (since(Rarity::S4), since(Rarity::S5))
+        );
     }
 
     #[test]

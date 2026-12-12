@@ -1,0 +1,13 @@
+[package]
+name = "open-shen-plugin-proto"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+open-shen-proto-base = { workspace = true }
+open-shen-protobuf = { workspace = true }
+
+[lints]
+workspace = true

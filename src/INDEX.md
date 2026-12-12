@@ -30,6 +30,8 @@ User-exposed code: the server binaries and the root `open-shen` crate, one folde
   records, the slot cache and pushes to a player's game.
 - `open-shen-node/`: The region's node server: the server registry and command table, the online
   and home maps, login arbitration, kick routing.
+- `open-shen-plugin-proto/`: The base-schema messages for guest plugins, re-exported from the
+  generated `open-shen-proto-base`; builds for `wasm32-wasip2`.
 - `open-shen-plugin-sdk/`: The server plugin SDK: the `open-shen:plugin` WIT package, the Rust
   guest crate (`Plugin`, `export_plugin!`), example plugins and their committed components.
 - `open-shen-robot/`: The packet replay tool: a recorded client session replayed through sdk,

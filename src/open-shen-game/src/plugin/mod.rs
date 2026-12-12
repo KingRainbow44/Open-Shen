@@ -1,8 +1,13 @@
 //! Server plugins on the game: the event bridge, the `game` imports and plugin commands.
 
 mod bridge;
+mod check;
 mod command;
+mod op;
+mod packet;
 mod reads;
+mod script;
+mod storage;
 #[cfg(test)]
 mod testing;
 mod world;
@@ -13,14 +18,26 @@ use std::sync::{Arc, Mutex, PoisonError};
 
 use open_shen_bootstrap::PluginsConfig;
 use open_shen_ecs::prelude::{PluginListeners, World};
-use open_shen_plugin_host::wit::events::{Event, EventKind, Mode};
+use open_shen_plugin_host::wit::events::{
+    CheckKind, Event, EventKind, Mode, PlayerRef, WorldLifecycle,
+};
+use open_shen_plugin_host::wit::packets::Direction;
 use open_shen_plugin_host::wit::types::InstanceKind;
-use open_shen_plugin_host::{Clock, InstanceMode, PluginHost, PluginInstance, Registrations};
+use open_shen_plugin_host::{
+    Clock, DEFERRED_DROPPED, InstanceMode, PacketHooks, PluginHost, PluginInstance, Registrations,
+};
 use open_shen_transport::Identity;
+use open_shen_types::Uid;
 use tracing::{info, warn};
 
+use crate::runtime::WorldHandle;
+
 pub(crate) use bridge::PLUGIN;
-pub(crate) use command::{PluginCommand, command_defs, run_service_command, run_world_command};
+pub(crate) use check::admit;
+pub(crate) use command::{
+    LaterReply, PluginCommand, command_defs, run_service_command, run_world_command,
+};
+pub(crate) use packet::{inbound, outbound};
 pub(crate) use world::PluginWorld;
 
 /// Past this many events waiting for one plugin's service instance, the oldest is dropped.
@@ -37,6 +54,8 @@ pub struct GamePlugins {
     /// By event kind: the plugins listening, highest priority first.
     subscribers: Vec<Vec<(usize, Mode)>>,
     listeners: PluginListeners,
+    to_server: PacketHooks,
+    to_client: PacketHooks,
     /// Apart from the host, so a drain job never holds the last handle to its own thread.
     deferred: Vec<Arc<Deferred>>,
 }
@@ -103,6 +122,8 @@ impl GamePlugins {
         );
 
         let deferred = registrations.iter().map(|_| Arc::default()).collect();
+        let to_server = PacketHooks::new(&registrations, Direction::ToServer);
+        let to_client = PacketHooks::new(&registrations, Direction::ToClient);
 
         Self {
             host,
@@ -110,20 +131,70 @@ impl GamePlugins {
             registrations,
             subscribers,
             listeners,
+            to_server,
+            to_client,
             deferred,
         }
     }
 
     /// Gives `world` its plugin slots and listeners.
     ///
-    /// `id` is the world task's.
-    pub(crate) fn attach(self: &Arc<Self>, world: &mut World, id: u64) {
+    /// `inputs` is the world task's own handle, for packets a plugin injects.
+    pub(crate) fn attach(self: &Arc<Self>, world: &mut World, inputs: WorldHandle) {
         world.insert_resource(self.listeners.clone());
-        world.insert_resource(PluginWorld::new(Arc::clone(self), id));
+        world.insert_resource(PluginWorld::new(Arc::clone(self), inputs));
+        check::install(world);
+    }
+
+    /// The plugins of the world, read once per flush.
+    pub(crate) fn of(world: &World) -> Option<Arc<Self>> {
+        let plugins = world.get_resource::<PluginWorld>()?;
+
+        Some(Arc::clone(plugins.plugins()))
     }
 
     fn subscribers(&self, kind: EventKind) -> &[(usize, Mode)] {
         &self.subscribers[kind as usize]
+    }
+
+    /// The plugins that subscribed to `kind`, highest priority first.
+    fn checkers(&self, kind: CheckKind) -> impl Iterator<Item = usize> + '_ {
+        let answering = self.registrations.iter().enumerate();
+
+        answering
+            .filter(move |(_, registration)| registration.answers_check(kind))
+            .map(|(plugin, _)| plugin)
+    }
+
+    pub(crate) fn world_started(&self, world: u64, owner: Uid) {
+        let started = WorldLifecycle { world, owner: owner.0 };
+        self.raise(EventKind::WorldStarted, || Event::WorldStarted(started));
+    }
+
+    pub(crate) fn world_stopped(&self, world: u64, owner: Uid) {
+        let stopped = WorldLifecycle { world, owner: owner.0 };
+        self.raise(EventKind::WorldStopped, || Event::WorldStopped(stopped));
+    }
+
+    pub(crate) fn player_saved(&self, uid: Uid) {
+        let saved = PlayerRef { uid: uid.0 };
+        self.raise(EventKind::PlayerSaved, || Event::PlayerSaved(saved));
+    }
+
+    pub(crate) fn server_stopping(&self) {
+        self.raise(EventKind::ServerStopping, || Event::ServerStopping);
+    }
+
+    /// Queues an event no world raises for every listener's service instance.
+    pub(crate) fn raise(&self, kind: EventKind, build: impl FnOnce() -> Event) {
+        if !self.listens(kind) {
+            return;
+        }
+
+        let event = build();
+        for &(plugin, _) in self.subscribers(kind) {
+            self.defer(plugin, event.clone());
+        }
     }
 
     fn listens(&self, kind: EventKind) -> bool {
@@ -139,8 +210,7 @@ impl GamePlugins {
         let deferred = &self.deferred[plugin];
         if deferred.push(event) == Pushed::DroppedOldest {
             let id = self.host.plugins()[plugin].id().to_string();
-            metrics::counter!("open_shen_plugin_deferred_dropped_total", "plugin" => id)
-                .increment(1);
+            metrics::counter!(DEFERRED_DROPPED, "plugin" => id).increment(1);
         }
 
         if deferred.draining.swap(true, Ordering::AcqRel) {
@@ -211,11 +281,11 @@ impl Deferred {
     }
 }
 
-/// `entity.damaged` comes too often to stop the world for a plugin, so it's never sync.
+/// `entity.damaged` comes too often to stop the world, and the rest have no world to stop.
 fn delivery(host: &PluginHost, plugin: usize, kind: EventKind, mode: Mode) -> Mode {
-    if kind == EventKind::EntityDamaged && mode == Mode::Sync {
+    if bridge::DEFERRED_ONLY.contains(&kind) && mode == Mode::Sync {
         let id = host.plugins()[plugin].id();
-        warn!(plugin = %id, "entity.damaged is delivered deferred, never sync");
+        warn!(plugin = %id, ?kind, "this event is delivered deferred, never sync");
         return Mode::Deferred;
     }
 

@@ -41,12 +41,16 @@ impl PluginListeners {
 ///
 /// For events no Rust code subscribes to: without a listener nothing is built or counted.
 pub fn emit_listened<E: Event>(world: &mut World, build: impl FnOnce() -> E) {
-    let heard = world
-        .get_resource::<PluginListeners>()
-        .is_some_and(PluginListeners::hears::<E>);
-    if heard {
+    if listened::<E>(world) {
         emit(world, build());
     }
+}
+
+/// Does a plugin listen to `E`, so building it is worth the cost?
+pub fn listened<E: Event>(world: &World) -> bool {
+    world
+        .get_resource::<PluginListeners>()
+        .is_some_and(PluginListeners::hears::<E>)
 }
 
 fn bit(kind: u8) -> Option<u128> {

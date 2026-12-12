@@ -7,6 +7,8 @@ use metrics::{counter, gauge, histogram};
 use crate::instance::FaultKind;
 use crate::manifest::PluginId;
 
+/// Counted by each role that queues events for a service instance, by plugin.
+pub const DEFERRED_DROPPED: &str = "open_shen_plugin_deferred_dropped_total";
 const MAX_SERIES: usize = 32;
 /// Names never hold it, so no plugin series reads as another plugin's or as the host's.
 const SEPARATOR: &str = "__";

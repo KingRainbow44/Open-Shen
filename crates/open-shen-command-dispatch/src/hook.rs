@@ -5,7 +5,7 @@ use std::pin::Pin;
 
 use open_shen_commands::{Args, Lookup, Origin, Reply};
 use open_shen_i18n::Locale;
-use open_shen_transport::admin::{AdminError, AdminOp, ProtoOp};
+use open_shen_transport::admin::{AdminError, AdminOp, Caller, ProtoOp};
 use open_shen_transport::proto::{ReplacePermissionsReq, SetPermissionsReq};
 use open_shen_types::Uid;
 
@@ -47,6 +47,19 @@ pub trait Hooks: Send + Sync + 'static {
 
     /// Whether both players are in one world on this game, so `~` may move one beside the other.
     fn same_world(&self, uid: Uid, other: Uid) -> bool;
+
+    /// Wraps a parsed, permitted line's call, which may refuse it before it runs.
+    fn admit(&self, attempt: Attempt, call: BoxFuture<Ran>) -> BoxFuture<Ran>;
+}
+
+/// A line that passed parsing and the permission check, about to run once per target.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Attempt {
+    pub caller: Caller,
+    pub target: Option<Uid>,
+    /// As typed.
+    pub line: String,
+    pub language: Option<String>,
 }
 
 /// A parsed line on its way to its handler.
