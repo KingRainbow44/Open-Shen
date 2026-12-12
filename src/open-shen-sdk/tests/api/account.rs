@@ -6,7 +6,9 @@ use open_shen_types::{AccountId, PermissionSet, UnixMillis};
 use reqwest::StatusCode;
 use serde_json::{Value, json};
 
-use crate::harness::{Harness, PASSWORD, answer, assert_documented, error_code, harness};
+use crate::harness::{
+    Harness, LoginPassword, PASSWORD, answer, assert_documented, error_code, harness,
+};
 
 const DAY: Duration = Duration::from_secs(24 * 60 * 60);
 

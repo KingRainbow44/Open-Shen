@@ -95,7 +95,7 @@ pub(crate) async fn register_denied(
     let check = Check::AccountRegister(registration);
     let reason = cut(&plugins.as_ref()?.ask(check).await.err()?);
     let logged = printable(&reason);
-    info!("a plugin refused registering {name}: {logged}");
+    info!("a plugin refused registering {name:?}: {logged}");
 
     Some(reason)
 }

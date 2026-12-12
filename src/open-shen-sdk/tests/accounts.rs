@@ -28,6 +28,30 @@ fn plain(password: &str) -> ClientPassword<'_> {
     ClientPassword::Plain(password)
 }
 
+trait LoginPassword {
+    async fn login_password(
+        &self,
+        identifier: &str,
+        password: ClientPassword<'_>,
+        client: IpAddr,
+        now: UnixMillis,
+    ) -> Result<open_shen_sdk::accounts::Login, AccountError>;
+}
+
+impl LoginPassword for Accounts {
+    async fn login_password(
+        &self,
+        identifier: &str,
+        password: ClientPassword<'_>,
+        client: IpAddr,
+        now: UnixMillis,
+    ) -> Result<open_shen_sdk::accounts::Login, AccountError> {
+        let admit_all = |_: String| std::future::ready(Ok(()));
+        self.login_password_admitted(identifier, password, client, now, admit_all)
+            .await
+    }
+}
+
 async fn setup(sdk: &str) -> (Accounts, Arc<Store>) {
     let text = format!(
         "[sdk]\npassword_transport = \"rsa_or_plain\"\n{sdk}\n\
@@ -187,6 +211,53 @@ async fn an_auto_create_admit_refuses_creates_no_account() {
     assert_eq!(*asked.lock().unwrap(), ["Newcomer"]);
     let row = store.account_by_username("newcomer").await.unwrap();
     assert!(row.is_none());
+}
+
+#[tokio::test]
+async fn refused_auto_creates_are_counted_against_the_address() {
+    let (accounts, _) = setup("auto_create = true").await;
+    let asked = std::sync::atomic::AtomicU32::new(0);
+    let admit = |_: String| {
+        asked.fetch_add(1, Ordering::Relaxed);
+        std::future::ready(Err(AccountError::PluginRefused("no".to_owned())))
+    };
+
+    let mut last = None;
+    for attempt in 0..21 {
+        let name = format!("newcomer{attempt}");
+        last = Some(
+            accounts
+                .login_password_admitted(&name, plain(PASSWORD), client(), NOW, &admit)
+                .await,
+        );
+    }
+
+    assert!(matches!(
+        last,
+        Some(Err(AccountError::Throttled { retry_after_secs: 900 }))
+    ));
+    assert_eq!(asked.load(Ordering::Relaxed), 20);
+}
+
+#[tokio::test]
+async fn names_and_passwords_that_can_never_create_do_not_reach_admit() {
+    let (accounts, _) = setup("auto_create = true").await;
+    let asked = std::sync::atomic::AtomicU32::new(0);
+    let admit = |_: String| {
+        asked.fetch_add(1, Ordering::Relaxed);
+        std::future::ready(Ok(()))
+    };
+
+    let name = accounts
+        .login_password_admitted("a b", plain(PASSWORD), client(), NOW, &admit)
+        .await;
+    let short = accounts
+        .login_password_admitted("newcomer", plain("short"), client(), NOW, &admit)
+        .await;
+
+    assert!(matches!(name, Err(AccountError::Name(_))));
+    assert!(matches!(short, Err(AccountError::Password(_))));
+    assert_eq!(asked.load(Ordering::Relaxed), 0);
 }
 
 #[tokio::test]

@@ -269,19 +269,7 @@ impl Accounts {
         Some(receiver)
     }
 
-    pub async fn login_password(
-        &self,
-        identifier: &str,
-        password: ClientPassword<'_>,
-        client: IpAddr,
-        now: UnixMillis,
-    ) -> Result<Login, AccountError> {
-        let admit_all = |_: String| std::future::ready(Ok(()));
-        self.login_password_admitted(identifier, password, client, now, admit_all)
-            .await
-    }
-
-    /// `admit` is asked with the identifier before auto-create makes an account, never otherwise.
+    /// `admit` gets the raw identifier, as the register page's check does; a refusal is a failure.
     pub async fn login_password_admitted<Admitted: Future<Output = Result<(), AccountError>>>(
         &self,
         identifier: &str,
@@ -301,7 +289,12 @@ impl Accounts {
                     .await);
             }
             None => {
-                admit(identifier.to_owned()).await?;
+                Username::parse(identifier)?;
+                self.policy.check(&password)?;
+                if let Err(refused) = admit(identifier.to_owned()).await {
+                    address.keep();
+                    return Err(refused);
+                }
                 self.auto_create(identifier, &password, now).await?
             }
         };
