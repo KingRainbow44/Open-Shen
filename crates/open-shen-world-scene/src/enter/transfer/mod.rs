@@ -1,6 +1,8 @@
 pub(super) mod dest;
 pub mod guard;
 
+use std::time::Duration;
+
 use open_shen_ecs::checks::{self, Check, SceneEnter, Verdict};
 use open_shen_ecs::prelude::*;
 use open_shen_proto::game::EnterType;
@@ -177,6 +179,70 @@ pub fn begin_transfer_replacing(
     }
 
     started
+}
+
+/// A move held until the done entry posts, runtime only.
+#[derive(Component, Clone, Debug)]
+struct QueuedTransfer {
+    dest: TransferDest,
+    reason: TransferReason,
+}
+
+/// Holds the move while an entry is done but not posted, else `begin_transfer_replacing`.
+///
+/// A notify between done and post leaves the client on the loading screen.
+/// A later move replaces the held one, and any new entry drops it.
+pub fn begin_transfer_or_queue(
+    world: &mut World,
+    player: Entity,
+    dest: TransferDest,
+    reason: TransferReason,
+    replace: Replace,
+) -> Result<(), Retcode> {
+    let done = world
+        .get::<Entering>(player)
+        .is_some_and(|entering| entering.state == EnterState::Done);
+    if !done {
+        return begin_transfer_replacing(world, player, dest, reason, replace).map(|_| ());
+    }
+
+    debug!("{player} holds a {reason:?} move until its done entry posts");
+    world
+        .entity_mut(player)
+        .insert(QueuedTransfer { dest, reason });
+
+    Ok(())
+}
+
+/// Runs the held move on the next timer pass, after the `PostEnterSceneRsp` is out.
+pub(crate) fn release_queued_transfer(world: &mut World, player: Entity) {
+    if world.get::<QueuedTransfer>(player).is_none() {
+        return;
+    }
+
+    let spec = TimerSpec {
+        clock: Clock::Wall,
+        delay: Duration::ZERO,
+        repeat: Repeat::Once,
+        owner: player,
+        callback: run_queued_transfer,
+        payload: 0,
+    };
+    schedule(world, spec).expect("a one-shot wall timer");
+}
+
+fn run_queued_transfer(world: &mut World, fired: Fired) {
+    let Ok(mut player) = world.get_entity_mut(fired.owner) else {
+        return;
+    };
+
+    let Some(queued) = player.take::<QueuedTransfer>() else {
+        return;
+    };
+
+    if let Err(retcode) = begin_transfer(world, fired.owner, queued.dest, queued.reason) {
+        debug!("{} dropped its held move: {retcode:?}", fired.owner);
+    }
 }
 
 pub fn begin_transfer(
@@ -489,7 +555,8 @@ fn start(
     let notify = player_enter_scene_notify(world, player, &entering);
     world
         .entity_mut(player)
-        .insert((entering, LastEnterToken(token)));
+        .insert((entering, LastEnterToken(token)))
+        .remove::<QueuedTransfer>();
     if let Some(uid) = world.get::<PlayerUid>(player).map(|uid| uid.0) {
         send(world, Recipient::Player(uid), notify);
     }
@@ -513,11 +580,16 @@ fn other_world(world: &mut World, player: Entity, dest: CrossWorldDest, reason: 
 #[cfg(test)]
 mod tests {
     use open_shen_ecs::checks::Checks;
-    use open_shen_proto::game::{EnterSceneReadyReq, PlayerEnterSceneNotify, SceneInitFinishReq};
+    use open_shen_proto::game::{
+        EnterSceneDoneReq, EnterSceneReadyReq, PlayerEnterSceneNotify, PostEnterSceneReq,
+        SceneInitFinishReq,
+    };
     use open_shen_types::{PointId, Uid, UnixMillis};
 
     use super::*;
-    use crate::enter::handshake::handlers::{on_enter_scene_ready, on_scene_init_finish};
+    use crate::enter::handshake::handlers::{
+        on_enter_scene_done, on_enter_scene_ready, on_post_enter_scene, on_scene_init_finish,
+    };
     use crate::team::current_avatar;
     use crate::testing::{self, Harness};
 
@@ -657,6 +729,130 @@ mod tests {
         let refused = replace_an_initialized_entry(Replace::Unanswered);
 
         assert_eq!(refused, Err(Retcode::IN_TRANSFER));
+    }
+
+    fn transmit_to(x: f32) -> TransferDest {
+        TransferDest::Pos {
+            scene_id: SceneId(3),
+            pos: Vec3::new(x, 0.0, 0.0),
+            rot: None,
+        }
+    }
+
+    fn done(harness: &mut Harness, player: Entity) {
+        let token = harness.world.get::<Entering>(player).unwrap().token.0;
+        let ctx = harness.ctx(testing::OWNER);
+        let done = EnterSceneDoneReq {
+            enter_scene_token: token,
+            ..EnterSceneDoneReq::default()
+        };
+
+        assert_eq!(
+            on_enter_scene_done(&mut harness.world, &ctx, done).retcode,
+            0
+        );
+        harness.settle();
+    }
+
+    fn post(harness: &mut Harness, player: Entity) {
+        let token = harness.world.get::<Entering>(player).unwrap().token.0;
+        let ctx = harness.ctx(testing::OWNER);
+        let post = PostEnterSceneReq {
+            enter_scene_token: token,
+            ..PostEnterSceneReq::default()
+        };
+
+        assert_eq!(
+            on_post_enter_scene(&mut harness.world, &ctx, post).retcode,
+            0
+        );
+        harness.settle();
+    }
+
+    #[test]
+    fn two_transmits_in_one_login_burst_run_one_entry_at_a_time_and_the_later_wins() {
+        let mut harness = testing::harness();
+        let owner = harness.initialized_owner();
+        done(&mut harness, owner);
+        let login = harness.world.get::<Entering>(owner).unwrap().token;
+        harness.clear_sent();
+
+        let reason = TransferReason::ClientTransmit;
+        for x in [10.0, 20.0] {
+            let world = &mut harness.world;
+            let queued =
+                begin_transfer_or_queue(world, owner, transmit_to(x), reason, Replace::Unfinished);
+            assert_eq!(queued, Ok(()));
+        }
+
+        assert_eq!(harness.world.get::<Entering>(owner).unwrap().token, login);
+        post(&mut harness, owner);
+        assert!(!is_entering(&harness.world, owner));
+        assert!(harness.sent::<PlayerEnterSceneNotify>().is_empty());
+
+        fire_due(&mut harness.world, &mut |_| {});
+        let entering = harness.world.get::<Entering>(owner).copied().unwrap();
+        assert_eq!((entering.dest.pos.x, entering.reason), (20.0, reason));
+        assert_eq!(harness.sent::<PlayerEnterSceneNotify>().len(), 1);
+
+        harness.ready_and_init(testing::OWNER);
+        harness.done_and_post(testing::OWNER);
+        fire_due(&mut harness.world, &mut |_| {});
+        assert!(!is_entering(&harness.world, owner));
+        assert!(harness.sent::<PlayerEnterSceneNotify>().is_empty());
+    }
+
+    #[test]
+    fn a_transmit_over_a_done_entry_waits_for_its_post_instead_of_replacing_it() {
+        let mut harness = testing::harness();
+        let owner = harness.entered_owner();
+        begin_transfer(
+            &mut harness.world,
+            owner,
+            waypoint(),
+            TransferReason::TransPoint,
+        )
+        .unwrap();
+        harness.ready_and_init(testing::OWNER);
+        done(&mut harness, owner);
+        let jumped = harness.world.get::<Entering>(owner).copied();
+
+        let reason = TransferReason::ClientTransmit;
+        let world = &mut harness.world;
+        let queued =
+            begin_transfer_or_queue(world, owner, transmit_to(10.0), reason, Replace::Unfinished);
+
+        assert_eq!(queued, Ok(()));
+        assert_eq!(harness.world.get::<Entering>(owner).copied(), jumped);
+        post(&mut harness, owner);
+        fire_due(&mut harness.world, &mut |_| {});
+        let entering = harness.world.get::<Entering>(owner).copied().unwrap();
+        assert_eq!((entering.dest.pos.x, entering.reason), (10.0, reason));
+    }
+
+    #[test]
+    fn a_newer_entry_drops_a_held_transmit() {
+        let mut harness = testing::harness();
+        let owner = harness.initialized_owner();
+        done(&mut harness, owner);
+        let world = &mut harness.world;
+        let transmit = TransferReason::ClientTransmit;
+        begin_transfer_or_queue(
+            world,
+            owner,
+            transmit_to(10.0),
+            transmit,
+            Replace::Unfinished,
+        )
+        .unwrap();
+
+        let gm = TransferReason::Gm;
+        begin_transfer_replacing(world, owner, transmit_to(30.0), gm, Replace::Unfinished).unwrap();
+        harness.ready_and_init(testing::OWNER);
+        harness.done_and_post(testing::OWNER);
+        fire_due(&mut harness.world, &mut |_| {});
+
+        assert!(!is_entering(&harness.world, owner));
     }
 
     #[test]

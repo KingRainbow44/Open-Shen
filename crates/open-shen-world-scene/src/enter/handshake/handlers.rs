@@ -13,7 +13,7 @@ use crate::enter::ScenePresence;
 use crate::enter::handshake::burst::scene_init_burst;
 use crate::enter::handshake::state::{Advanced, EnterError, EnterState, EnterStep, advance};
 use crate::enter::membership::{join_scene, leave_scene, place_entering};
-use crate::enter::transfer::{Entering, LastEnterToken, SameScene};
+use crate::enter::transfer::{Entering, LastEnterToken, SameScene, release_queued_transfer};
 use crate::entity::{Transform, VisionContext, hide_avatar};
 use crate::events::{EnteredScene, SceneEnterDone, SceneInitFinished, TransferFinished};
 use crate::info::{mark_resonances_shown, run_team_changed, run_team_updated};
@@ -227,6 +227,7 @@ pub(crate) fn on_post_enter_scene(
     };
 
     world.entity_mut(ctx.player).remove::<Entering>();
+    release_queued_transfer(world, ctx.player);
 
     // `sync_scene_team` skipped team changes while the entry ran.
     sync_player_team(world, ctx.player);
