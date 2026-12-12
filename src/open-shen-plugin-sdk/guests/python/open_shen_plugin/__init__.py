@@ -1,5 +1,7 @@
 """Python guest package for Open Shen server plugins, over componentize-py bindings."""
 
+import inspect
+
 import wit_world
 from componentize_py_types import Err
 from wit_world.imports import commands, events, host, http, packets, script, types
@@ -15,6 +17,12 @@ HTTP_NOT_FOUND = 404
 
 class Plugin(wit_world.WitWorld):
     """Exports that do nothing, allow or pass; the app subclasses it as `WitWorld`."""
+
+    def __init_subclass__(cls, **kwargs) -> None:
+        super().__init_subclass__(**kwargs)
+        # The host needs the verdict before the call returns, so a coroutine would only fault.
+        if inspect.iscoroutinefunction(cls.on_check):
+            raise TypeError(f"{cls.__name__}.on_check is async; a check answers at once")
 
     def init(self, config: str) -> None:
         pass
