@@ -12,8 +12,8 @@ use reqwest::header::{
 use serde_json::{Value, json};
 
 use crate::harness::{
-    FILE_KEY, ORIGIN as ALLOWED, PASSWORD, answer, assert_documented, error_code, harness,
-    harness_with, serve, spec,
+    FILE_KEY, LoginPassword, ORIGIN as ALLOWED, PASSWORD, answer, assert_documented, error_code,
+    harness, harness_with, serve, spec,
 };
 
 #[tokio::test]

@@ -113,7 +113,7 @@ impl SdkState {
     }
 
     #[cfg(feature = "plugins")]
-    pub(crate) fn with_plugins(self, plugins: crate::plugin::Plugins) -> Self {
+    pub fn with_plugins(self, plugins: crate::plugin::Plugins) -> Self {
         Self { plugins, ..self }
     }
 
