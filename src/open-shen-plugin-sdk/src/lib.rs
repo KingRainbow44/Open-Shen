@@ -1,5 +1,7 @@
 //! The Rust guest SDK for Open Shen server plugins: `open-shen:plugin` bindings and `Plugin`.
 
+// Generated code: WIT functions with many parameters become Rust functions with as many.
+#[allow(clippy::too_many_arguments)]
 pub mod bindings {
     wit_bindgen::generate!({
         world: "plugin",

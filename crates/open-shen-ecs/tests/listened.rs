@@ -30,7 +30,7 @@ unsafe impl GlobalAlloc for Counting {
 static GLOBAL: Counting = Counting;
 
 #[derive(Debug)]
-struct Spawned(u32);
+struct Spawned;
 impl Event for Spawned {}
 
 fn world(listeners: PluginListeners) -> World {
@@ -53,7 +53,7 @@ fn an_unlistened_event_is_never_built_queued_or_allocated() {
     let before = allocations();
     emit_listened(&mut world, || {
         built = true;
-        Spawned(1)
+        Spawned
     });
     let allocated = allocations() - before;
 
@@ -67,7 +67,7 @@ fn a_world_without_listeners_queues_nothing() {
     let mut world = World::new();
     world.init_resource::<SignalQueue>();
 
-    emit_listened(&mut world, || Spawned(1));
+    emit_listened(&mut world, || Spawned);
 
     assert!(world.resource::<SignalQueue>().is_empty());
 }
@@ -76,7 +76,7 @@ fn a_world_without_listeners_queues_nothing() {
 fn a_listened_event_is_queued() {
     let mut world = world(PluginListeners::new([], [TypeId::of::<Spawned>()]));
 
-    emit_listened(&mut world, || Spawned(1));
+    emit_listened(&mut world, || Spawned);
 
     assert!(!world.resource::<SignalQueue>().is_empty());
 }

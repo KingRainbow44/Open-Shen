@@ -33,7 +33,7 @@ pub(crate) struct PluginWorld {
 }
 
 enum Slot {
-    Idle(Option<PluginInstance>),
+    Idle(Option<Box<PluginInstance>>),
     /// Out for a call, so a call that reaches the plugin again is refused.
     Busy,
 }
@@ -73,10 +73,10 @@ impl PluginWorld {
         Some(slot.get_mut().unwrap_or_else(PoisonError::into_inner))
     }
 
-    fn take(&mut self, plugin: usize) -> Option<PluginInstance> {
+    fn take(&mut self, plugin: usize) -> Option<Box<PluginInstance>> {
         match std::mem::replace(self.slot(plugin)?, Slot::Busy) {
             Slot::Idle(Some(instance)) => Some(instance),
-            Slot::Idle(None) => Some(self.plugins.world_instance(plugin, self.id)),
+            Slot::Idle(None) => Some(Box::new(self.plugins.world_instance(plugin, self.id))),
             Slot::Busy => {
                 debug!(plugin, "skipped a call into a plugin already on the stack");
                 None
