@@ -352,6 +352,7 @@ impl WorldTask {
         });
 
         self.flush();
+        stats::tick_seconds(started.elapsed(), self.env.config.tick_period());
         self.report_slow(&SLOW, "a tick", started.elapsed(), faults);
         self.drain_deferred();
         if self.last_summary.elapsed() >= SUMMARY_EVERY {

@@ -91,6 +91,14 @@ pub(crate) fn input_seconds(elapsed: Duration) {
     histogram!("open_shen_game_input_seconds").record(elapsed.as_secs_f64());
 }
 
+/// A tick longer than its `period` overruns, and the next one starts late.
+pub(crate) fn tick_seconds(elapsed: Duration, period: Duration) {
+    histogram!("open_shen_game_tick_seconds").record(elapsed.as_secs_f64());
+    if elapsed > period {
+        counter!("open_shen_game_tick_overruns_total").increment(1);
+    }
+}
+
 #[derive(Clone, Copy, Debug)]
 pub(crate) enum DropReason {
     Full,
@@ -141,6 +149,15 @@ pub(crate) fn describe() {
         "Client packets run by world tasks."
     );
     describe_counter!("open_shen_game_ticks_total", "Tick schedule runs.");
+    describe_histogram!(
+        "open_shen_game_tick_seconds",
+        Unit::Seconds,
+        "One tick's run and flush."
+    );
+    describe_counter!(
+        "open_shen_game_tick_overruns_total",
+        "Ticks that ran past the tick period."
+    );
     describe_counter!("open_shen_game_timers_fired_total", "World timers fired.");
     describe_counter!(
         "open_shen_game_signals_total",
@@ -284,5 +301,18 @@ mod tests {
         });
 
         assert_eq!(aoi_counters(&counters), [5, 1, 12, 4, 1]);
+    }
+
+    #[test]
+    fn only_a_tick_past_its_period_counts_as_an_overrun() {
+        let counters = Counters::default();
+        let period = Duration::from_millis(100);
+        metrics::with_local_recorder(&counters, || {
+            tick_seconds(Duration::from_millis(40), period);
+            tick_seconds(period, period);
+            tick_seconds(Duration::from_millis(130), period);
+        });
+
+        assert_eq!(counters.get("open_shen_game_tick_overruns_total"), 1);
     }
 }
