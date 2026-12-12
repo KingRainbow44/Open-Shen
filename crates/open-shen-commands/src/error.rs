@@ -3,11 +3,11 @@
 use std::fmt::{self, Display};
 use std::ops::Range;
 
-use open_shen_i18n::{FluentValue, Locale};
+use open_shen_i18n::{FluentValue, Locale, count};
 use open_shen_types::Uid;
 
 use crate::lookup::{Candidate, LookupKey};
-use crate::text::{Reply, Text, thousands};
+use crate::text::{Reply, Text};
 use crate::tree::NodeId;
 
 /// One chat message; an ambiguity lists only the candidates that fit in it.
@@ -263,15 +263,15 @@ impl ErrorKind {
             ),
             Self::DurationTooLong { got, max } => locale.format(
                 "commands-error-duration-too-long",
-                &[("got", arg(got)), ("max", arg(&thousands(*max)))],
+                &[("got", arg(got)), ("max", count(*max))],
             ),
             Self::OutOfRange { name, min, max, got } => locale.format(
                 "commands-error-out-of-range",
                 &[
                     ("name", arg(name)),
-                    ("min", arg(&thousands(*min))),
-                    ("max", arg(&thousands(*max))),
-                    ("got", arg(&thousands(*got))),
+                    ("min", count(*min)),
+                    ("max", count(*max)),
+                    ("got", count(*got)),
                 ],
             ),
             Self::FloatOutOfRange { name, min, max, got } => locale.format(

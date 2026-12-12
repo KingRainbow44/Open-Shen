@@ -1,6 +1,6 @@
 //! Argument types: what one argument parses, and how it reads back as a canonical word.
 
-use open_shen_i18n::Locale;
+use open_shen_i18n::{Locale, count};
 use serde::{Deserialize, Serialize};
 
 use crate::error::{ErrorKind, closest};
@@ -8,7 +8,6 @@ use crate::lookup::{Lookup, LookupCx, LookupKey, Resolved};
 use crate::player::is_decimal;
 use crate::position::Position;
 use crate::reader::{Word, quote};
-use crate::text::thousands;
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "id", rename_all = "snake_case")]
@@ -150,10 +149,7 @@ impl ArgType {
     pub fn hint(&self, name: &str, locale: Locale) -> String {
         let about = |what: String| format!("<{name}> ({what})");
         let range = |id: &str, min: i64, max: i64| {
-            let args = [
-                ("min", thousands(min).into()),
-                ("max", thousands(max).into()),
-            ];
+            let args = [("min", count(min)), ("max", count(max))];
             about(locale.format(id, &args))
         };
 

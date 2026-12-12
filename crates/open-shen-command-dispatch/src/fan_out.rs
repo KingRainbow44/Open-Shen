@@ -4,7 +4,6 @@ use std::collections::HashMap;
 use std::time::Duration;
 
 use open_shen_commands::render::message;
-use open_shen_commands::text::thousands;
 use open_shen_commands::{Reply, Status, Style, Text};
 use open_shen_i18n::{FluentValue, Locale};
 use open_shen_transport::admin::{AdminError, RUN_TIMEOUT};
@@ -230,9 +229,8 @@ fn joined(lines: &[Text]) -> Text {
     joined
 }
 
-/// Grouped as English groups it, so the count reads `1,200` and selects no plural.
 fn count(players: usize) -> FluentValue<'static> {
-    thousands(i64::try_from(players).unwrap_or(i64::MAX)).into()
+    open_shen_i18n::count(i64::try_from(players).unwrap_or(i64::MAX))
 }
 
 #[cfg(test)]

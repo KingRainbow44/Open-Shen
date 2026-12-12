@@ -4,7 +4,6 @@ use std::collections::{HashMap, VecDeque};
 use std::fmt::{self, Display};
 use std::time::Duration;
 
-use open_shen_commands::text::thousands;
 use open_shen_commands::{Origin, Reply, Status, Text};
 use open_shen_ecs::prelude::{
     Clock, Component, Entity, Fired, GameData, PlayerIndex, PlayerUid, Repeat, StaminaValue,
@@ -105,7 +104,7 @@ impl ExecError {
                 let what = locale
                     .lookup(what, &[])
                     .unwrap_or_else(|| (*what).to_owned());
-                let (min, max) = (thousands(*min), thousands(*max));
+                let (min, max) = (locale.number(*min), locale.number(*max));
 
                 said(
                     locale,
@@ -237,7 +236,11 @@ fn gave(items: &[ItemCount], lost: &[ItemCount], uid: Uid, locale: Locale) -> Ve
             cut
         });
         let added = line.count - cut;
-        let (item, added, kept) = (line.item, thousands(added.into()), thousands(cut.into()));
+        let (item, added, kept) = (
+            line.item,
+            locale.number(added.into()),
+            locale.number(cut.into()),
+        );
         let args: [(&str, &dyn Display); 4] = [
             ("count:value", &added),
             ("item:value", &item),
@@ -522,7 +525,7 @@ fn set(
         PropOwner::Stamina => set_stamina(world, player, prop, stored(op.value)),
     }
 
-    let value = thousands(props::prop(world, player, prop));
+    let value = locale.number(props::prop(world, player, prop));
     let uid = world.get::<PlayerUid>(player).map_or(Uid(0), |uid| uid.0);
     let prop = format!("PROP_{}", prop.name());
     let args: [(&str, &dyn Display); 3] = [

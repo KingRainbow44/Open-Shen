@@ -1,3 +1,6 @@
+### Most variables here arrive as text already written out, uids and counts too.
+### Only the ones a message here already selects on (such as $avatars) can pick a plural.
+
 ## Admin op replies and refusals, as a game answers them.
 
 admin-unknown-command = This game has no command called { $command }.
