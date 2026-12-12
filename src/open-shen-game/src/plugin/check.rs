@@ -146,7 +146,7 @@ pub(crate) fn admit(
         let asked = CommandAttempt {
             caller: match attempt.caller {
                 Caller::Player(uid) => Some(uid.0),
-                Caller::Console { .. } | Caller::Token(_) => None,
+                Caller::Console { .. } | Caller::Token(_) | Caller::Plugin(_) => None,
             },
             target: attempt.target.map(|uid| uid.0),
             line: attempt.line,

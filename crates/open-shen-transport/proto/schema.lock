@@ -157,6 +157,7 @@ message CallerInfo
   field 3 token_name string implicit oneof who
   field 4 grants string optional
   field 5 language string implicit
+  field 6 plugin_id string implicit oneof who
 message ChargeBack
   field 1 currency uint32 implicit
   field 2 amount uint32 implicit

@@ -1063,7 +1063,9 @@ fn reads_origin(line: &Line<'_>) -> Option<Uid> {
 fn caller_of(caller: &Caller) -> open_shen_commands::Caller {
     match caller {
         Caller::Player(uid) => open_shen_commands::Caller::Player(*uid),
-        Caller::Console { .. } | Caller::Token(_) => open_shen_commands::Caller::Operator,
+        Caller::Console { .. } | Caller::Token(_) | Caller::Plugin(_) => {
+            open_shen_commands::Caller::Operator
+        }
     }
 }
 

@@ -32,8 +32,12 @@ use crate::proto::{ProtoClearRemapsReq, ProtoLoadSchemaReq, ProtoRemapReq};
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Caller {
     Player(Uid),
-    Console { server: ServerId },
+    Console {
+        server: ServerId,
+    },
     Token(String),
+    /// A server plugin, by its id.
+    Plugin(String),
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -175,6 +179,7 @@ impl fmt::Display for Caller {
             Self::Player(uid) => write!(f, "player {uid}"),
             Self::Console { server } => write!(f, "console {}", server.get()),
             Self::Token(name) => write!(f, "token {name}"),
+            Self::Plugin(id) => write!(f, "plugin:{id}"),
         }
     }
 }
@@ -233,6 +238,7 @@ impl From<&Caller> for CallerInfo {
             Caller::Player(uid) => caller_info::Who::PlayerUid(uid.0),
             Caller::Console { server } => caller_info::Who::ConsoleServerId(server.get()),
             Caller::Token(name) => caller_info::Who::TokenName(name.clone()),
+            Caller::Plugin(id) => caller_info::Who::PluginId(id.clone()),
         };
         Self { who: Some(who), ..Self::default() }
     }
@@ -250,6 +256,7 @@ impl TryFrom<&CallerInfo> for Caller {
                 Ok(Self::Console { server })
             }
             caller_info::Who::TokenName(name) => Ok(Self::Token(name.clone())),
+            caller_info::Who::PluginId(id) => Ok(Self::Plugin(id.clone())),
         }
     }
 }
@@ -474,6 +481,7 @@ mod tests {
             Caller::Player(UID),
             Caller::Console { server: ServerId::new(3).unwrap() },
             Caller::Token("ops".to_owned()),
+            Caller::Plugin("item_gift".to_owned()),
         ];
         for caller in callers {
             assert_eq!(Caller::try_from(&CallerInfo::from(&caller)), Ok(caller));
@@ -502,6 +510,8 @@ mod tests {
         assert_eq!(Caller::Player(UID).to_string(), "player 100000001");
         assert_eq!(console.to_string(), "console 1");
         assert_eq!(Caller::Token("ops".to_owned()).to_string(), "token ops");
+        let plugin = Caller::Plugin("item_gift".to_owned());
+        assert_eq!(plugin.to_string(), "plugin:item_gift");
     }
 
     #[test]

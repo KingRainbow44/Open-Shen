@@ -35,6 +35,13 @@ impl AdminRouter {
         }
     }
 
+    /// The row of an op a caller on this process ran without the router, in its own region.
+    pub async fn audit_local(&self, caller: &Caller, op: &str, target: Uid, outcome: String) {
+        let scope = self.broker.scope().clone();
+        self.write_line(caller, op, &scope, Some(target), None, outcome)
+            .await;
+    }
+
     pub(super) async fn finish<T>(
         &self,
         caller: &Caller,
