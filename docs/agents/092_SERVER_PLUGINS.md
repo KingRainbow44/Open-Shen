@@ -1792,3 +1792,9 @@ are marked **(human)** in the sections they affect. The **(agent)** decisions ca
   - PLT-355's in-game check no longer asks for the refusal log line, which the process-wide
     power-of-two throttle may hold back.
   The WIT is unchanged. No in-game check was run.
+- [12-12-2026] (14:34:35) Phase 7 verification on `feat/plugin-host`, after merging `main`: format,
+  the tests of every crate phase 7 touched (the binaries with and without `plugins`, the game
+  with `plugins,feature-social` and with its defaults) and `open-shen` with all features pass
+  unchanged. The fixture script needs `WIT_BINDGEN` pointed at a wit-bindgen 0.64.1 binary when
+  none is on the build queue's `PATH`. The TypeScript, Python and C# fixtures again rebuild only
+  with build noise (the C# ones in a 16-byte build id), so the committed ones stay.
