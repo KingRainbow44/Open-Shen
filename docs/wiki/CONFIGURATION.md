@@ -320,8 +320,10 @@ email_change_ttl_secs = 3600                     # the default: 1 hour
 
 - **`frontend_url`.** The client's "Register now" button and the built-in registration page
   (`/account/register`) redirect to `<frontend_url>/register`, whether or not
-  `sdk.registration` is open. The button is shown while it is set. It must be an http(s) URL
-  without a query or fragment; a trailing `/` is dropped.
+  `sdk.registration` is open. The button is shown while it is set. The login panel's Google, X
+  and Facebook buttons open the player's browser on `<frontend_url>/game-login` (see
+  [Game sign-in through the website](#game-sign-in-through-the-website)). It must be an http(s)
+  URL without a query or fragment; a trailing `/` is dropped.
 - **`cors_origins`.** Each entry is a bare origin such as `https://account.example.com`, with no
   path.
 - **`key_file`.** One `<name> <key>` pair per line, for the website's own server to call the
@@ -339,6 +341,57 @@ email_change_ttl_secs = 3600                     # the default: 1 hour
 > Turning `require_email_verification` on locks out every existing player whose account has no
 > email address or an unverified one, until that player verifies an address through the website.
 > Accounts an administrator creates start unverified as well.
+
+### Game sign-in through the website
+
+With a patched client, the login panel's Google, X and Facebook buttons open the player's own
+browser on `<sdk>/single-page/third-party-oauth.html`. The sdk redirects it to
+`<frontend_url>/game-login` with the client's query unchanged. That query carries a `callback`
+of the form `http://127.0.0.1:<port>/callback/`, the address the client listens on; any other
+`callback` is refused with status 400. Without `frontend_url`, the page tells the player that
+this sign-in is not offered.
+
+The website signs the player in by any means it chooses, then asks the sdk for a game login
+ticket and passes it to the client:
+
+1. `POST /api/v1/game-login/tickets` from the website's server, with `X-Api-Key: <key>` and
+   `Authorization: Bearer <web session>` and no body. The answer is `201` with
+   `{"ticket": "<32 letters and digits>", "expires_at_ms": <unix ms>}`.
+2. In the player's browser, `GET <callback>?token=<ticket>`, for example with `fetch`. The client
+   answers `OK`.
+3. The client sends the ticket to `appLoginByThirdParty`, and the sdk signs it in as a password
+   login would.
+
+A ticket is valid for 120 seconds and works once. A used, expired or unknown ticket shows "This
+sign-in has expired or was already used. Please try again." in the client, and counts as a failed
+login from the player's address. While `require_email_verification` is on, the ticket route
+answers `email_unverified` for an account without a verified address.
+
+### Client addresses behind a proxy (`[sdk.http]`)
+
+The sdk limits sign-in and registration attempts per client address. Behind a proxy, it reads
+that address from the `X-Forwarded-For` header, but only from the peers it trusts:
+
+```toml
+[sdk.http]
+trusted_proxies = ["172.30.0.0/16", "203.0.113.5"]  # addresses or CIDR ranges
+trusted_proxy_count = 1                             # the default
+trust_cf_connecting_ip = false                      # the default
+```
+
+- **`trusted_proxies`.** The peers whose forwarding headers are believed. A request from any
+  other peer is counted against the peer's own address.
+- **`trusted_proxy_count`.** How many entries at the end of `X-Forwarded-For` the trusted proxies
+  appended. The client address is taken from that position.
+- **`trust_cf_connecting_ip`.** Reads `CF-Connecting-IP` from a trusted peer instead. Enable it
+  only when Cloudflare is the sdk's direct peer, because any other client can set that header.
+
+An account website whose server calls the API for its players sends one `X-Forwarded-For` entry,
+the player's address. List the website server's outgoing address in `trusted_proxies`, keep
+`trusted_proxy_count = 1`, and point the website at the sdk listener directly, not through
+Cloudflare or another proxy. Otherwise every player the website signs in shares the website
+server's limit, or the limit of a Cloudflare edge address. In the split deployment, Caddy
+resolves the address instead ([DEPLOYING.md](DEPLOYING.md#cloudflare-and-an-account-website)).
 
 ## Metrics (`[metrics]`)
 
