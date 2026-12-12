@@ -171,6 +171,49 @@ async fn password_login_with_auto_create_on_creates_the_account_once() {
 }
 
 #[tokio::test]
+async fn an_auto_create_admit_refuses_creates_no_account() {
+    let (accounts, store) = setup("auto_create = true").await;
+    let asked = std::sync::Mutex::new(Vec::new());
+    let admit = |name: String| {
+        asked.lock().unwrap().push(name);
+        std::future::ready(Err(AccountError::PluginRefused("no".to_owned())))
+    };
+
+    let result = accounts
+        .login_password_admitted("Newcomer", plain(PASSWORD), client(), NOW, admit)
+        .await;
+
+    assert!(matches!(result, Err(AccountError::PluginRefused(reason)) if reason == "no"));
+    assert_eq!(*asked.lock().unwrap(), ["Newcomer"]);
+    let row = store.account_by_username("newcomer").await.unwrap();
+    assert!(row.is_none());
+}
+
+#[tokio::test]
+async fn admit_is_asked_only_when_auto_create_makes_an_account() {
+    let (accounts, _) = setup("auto_create = true").await;
+    create(&accounts, "lumine").await;
+    let asked = std::sync::Mutex::new(Vec::new());
+    let admit = |name: String| {
+        asked.lock().unwrap().push(name);
+        std::future::ready(Ok(()))
+    };
+
+    let existing = accounts
+        .login_password_admitted("lumine", plain(PASSWORD), client(), NOW, &admit)
+        .await
+        .unwrap();
+    let made = accounts
+        .login_password_admitted("aether", plain(PASSWORD), client(), NOW, &admit)
+        .await
+        .unwrap();
+
+    assert_eq!(existing.created, Created::Existing);
+    assert_eq!(made.created, Created::AutoCreated);
+    assert_eq!(*asked.lock().unwrap(), ["aether"]);
+}
+
+#[tokio::test]
 async fn auto_create_applies_the_password_policy() {
     let (accounts, store) = setup("auto_create = true").await;
     let result = accounts

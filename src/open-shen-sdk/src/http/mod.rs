@@ -113,7 +113,7 @@ impl SdkState {
     }
 
     #[cfg(feature = "plugins")]
-    pub(crate) fn with_plugins(self, plugins: crate::plugin::Plugins) -> Self {
+    pub fn with_plugins(self, plugins: Option<Arc<open_shen_plugin_host::PluginHost>>) -> Self {
         Self { plugins, ..self }
     }
 

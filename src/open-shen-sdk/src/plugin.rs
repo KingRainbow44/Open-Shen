@@ -51,6 +51,11 @@ pub(crate) async fn login_refused(
     Some(refused(locale(headers, CLIENT_LANGUAGE), &reason))
 }
 
+/// A plugin's reason as the game client shows it, in its language.
+pub(crate) fn client_refusal(reason: &str, headers: &HeaderMap) -> String {
+    refused(locale(headers, CLIENT_LANGUAGE), reason)
+}
+
 /// The plugin's reason, cut, when a plugin denies the login.
 pub(crate) async fn login_denied(
     plugins: &Plugins,

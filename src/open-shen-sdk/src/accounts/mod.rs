@@ -276,6 +276,20 @@ impl Accounts {
         client: IpAddr,
         now: UnixMillis,
     ) -> Result<Login, AccountError> {
+        let admit_all = |_: String| std::future::ready(Ok(()));
+        self.login_password_admitted(identifier, password, client, now, admit_all)
+            .await
+    }
+
+    /// `admit` is asked with the identifier before auto-create makes an account, never otherwise.
+    pub async fn login_password_admitted<Admitted: Future<Output = Result<(), AccountError>>>(
+        &self,
+        identifier: &str,
+        password: ClientPassword<'_>,
+        client: IpAddr,
+        now: UnixMillis,
+        admit: impl FnOnce(String) -> Admitted,
+    ) -> Result<Login, AccountError> {
         let address = self.reserve_address(client, now)?;
 
         let password = password::reveal(password, self.key.as_deref(), self.transport)?;
@@ -286,7 +300,10 @@ impl Accounts {
                     .refuse_unknown(identifier, password, address, now)
                     .await);
             }
-            None => self.auto_create(identifier, &password, now).await?,
+            None => {
+                admit(identifier.to_owned()).await?;
+                self.auto_create(identifier, &password, now).await?
+            }
         };
 
         if created == Created::Existing {
