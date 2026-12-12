@@ -53,6 +53,8 @@ enum AccountChange {
 message AccountChangedNotify {
   AccountInfo account = 1;
   AccountChange change = 2;   // BANNED and DELETED: the game kicks
+  fixed64 sdk_instance = 3;   // the sending sdk's incarnation; 0 from an sdk before this field
+  uint64 sequence = 4;        // its changes counted from 1; with no account, the last one sent
 }
 
 message IssueAuthkeyReq {

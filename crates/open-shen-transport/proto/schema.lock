@@ -2,6 +2,8 @@
 message AccountChangedNotify
   field 1 account AccountInfo implicit
   field 2 change AccountChange implicit
+  field 3 sdk_instance fixed64 implicit
+  field 4 sequence uint64 implicit
 message AccountIdReq
   field 1 account_id uint32 implicit
 message AccountInfo
