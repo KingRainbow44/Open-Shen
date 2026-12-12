@@ -12,7 +12,8 @@ imports, world timers, plugin GM commands and packet hooks.
 - `bridge.rs`: `plugin-bridge`, registered after `game-seam` only when a plugin loaded: `Bridged`
   (kind and conversion per game event, the `PlayerEvent` kinds and the first login and leaving
   player hooks included), `KINDS`, `DEFERRED_ONLY`, the sync calls in priority order and the
-  deferred hand-off, the `plugin/data` save part; one conversion golden per event family.
+  deferred hand-off, the `plugin/data` save part, the `ScriptLib` installer for plugin-defined
+  names; one conversion golden per event family.
 - `check.rs`: The installed `Checks`: each world check asked of the answering world instances
   highest priority first (the first deny stops, a replaced line carries on, a fault allows, a
   denied player told why by the server contact); `admit`, `command.run` asked of the service
@@ -29,7 +30,8 @@ imports, world timers, plugin GM commands and packet hooks.
   happened since: subscribers per kind highest priority first, `entity.damaged` and the kinds no
   world raises always deferred, `PluginListeners`), `attach`, `raise` and its world, save and
   shutdown events for the service instances, the deferred queue of 1024 per plugin dropping its
-  oldest; `of`, a world's `GamePlugins`.
+  oldest, each plugin's instance mode and the plugin answering each defined `ScriptLib` name, both
+  fixed at load; `of`, a world's `GamePlugins`.
 - `op.rs`: `run-op`: `admin::exec` in the calling world with its audit row as `plugin:<id>`,
   else through the `AdminRouter` (with `admin.op`, or for an op no world runs) answered later by
   ticket on `on-reply`.
@@ -42,8 +44,9 @@ imports, world timers, plugin GM commands and packet hooks.
 - `reads.rs`: The `game` imports through a scoped world pointer set for exactly one world call:
   player, players in the world, entity, entities near, item count, quest state, system message
   from the server contact (feature `feature-social`), world timers.
-- `script.rs`: `script.call` on the world's Vm as the world owner in their scene, WIT Lua values
-  converted both ways (tables made first, so a table may hold itself).
+- `script.rs`: `script.call` on the world's Vm as the world owner in their scene, and the
+  plugin-defined `ScriptLib` names answered by their plugin's `on-script-call` on the world task;
+  WIT Lua values converted both ways (tables made first, so a table may hold itself).
 - `storage.rs`: `PluginData`, each player's plugin bytes by plugin id, saved as `plugin/data`
   (entries of plugins not loaded kept), 64 KiB per plugin and 256 KiB per player;
   `storage.player-*`.

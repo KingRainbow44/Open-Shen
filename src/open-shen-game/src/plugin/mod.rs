@@ -13,7 +13,7 @@ mod storage;
 mod testing;
 mod world;
 
-use std::collections::VecDeque;
+use std::collections::{BTreeMap, VecDeque};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 
@@ -54,6 +54,8 @@ pub struct GamePlugins {
     clock: Clock,
     /// By plugin index, as each loaded: a reload keeps it until a restart.
     modes: Vec<InstanceMode>,
+    /// The plugin answering each `ScriptLib` name, fixed at load like the `Vm`s that bind them.
+    scripts: BTreeMap<&'static str, usize>,
     routing: ArcSwap<Routing>,
     /// Apart from the host, so a drain job never holds the last handle to its own thread.
     deferred: Vec<Arc<Deferred>>,
@@ -86,7 +88,8 @@ impl GamePlugins {
             return None;
         }
 
-        let host = PluginHost::new(config, identity, clock.clone(), bridge::KINDS);
+        let mut host = PluginHost::new(config, identity, clock.clone(), bridge::KINDS);
+        host.refuse_definitions(|name| open_shen_script::catalogue::entry(name).is_some());
         if host.is_empty() {
             warn!("no enabled plugin loaded, so the game runs without plugins");
             return None;
@@ -111,11 +114,14 @@ impl GamePlugins {
             .iter()
             .map(|plugin| plugin.code().manifest().instances)
             .collect();
+        let scripts = script::defined(&routing.registrations);
+        open_shen_script::allow_plugin_names(scripts.keys().copied());
 
         Self {
             host,
             clock,
             modes,
+            scripts,
             routing: ArcSwap::from_pointee(routing),
             deferred,
         }

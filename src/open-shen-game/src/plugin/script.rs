@@ -1,15 +1,20 @@
-//! `script.call`: an existing `ScriptLib` function, run on the world's Vm with WIT Lua values.
+//! `ScriptLib` both ways: `script.call` runs the server's functions, `script.define` adds them.
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 
 use open_shen_ecs::prelude::{Entity, PlayerIndex, World, WorldOwner};
 use open_shen_lua::mlua::{self, Lua, MultiValue, Table, Value};
-use open_shen_plugin_host::wit::script::{LuaTable, LuaValue, LuaValues};
+use open_shen_lua::{LuaError, Vm};
+use open_shen_plugin_host::Registrations;
+use open_shen_plugin_host::wit::script::{LuaTable, LuaValue, LuaValues, ScriptContext};
 use open_shen_plugin_host::wit::types::HostError;
+use open_shen_script::{ScriptCx, ScriptError};
 use open_shen_world_scene::enter::ScenePresence;
 use open_shen_world_scene::scene::SceneRoot;
 
-use super::reads::with_world;
+use super::GamePlugins;
+use super::reads::{scene_of, with_world};
+use super::world;
 
 /// Tables a call may hand back, so a binding answering a huge table can't flood the plugin.
 const RETURNED_TABLES: usize = 1024;
@@ -32,6 +37,63 @@ pub(super) fn call(name: &str, args: LuaValues) -> Result<LuaValues, HostError> 
 
         called.map_err(|error| HostError::Failed(error.to_string()))
     })
+}
+
+/// Each `ScriptLib` name a plugin defined, with the plugin answering it.
+pub(super) fn defined(registrations: &[Registrations]) -> BTreeMap<&'static str, usize> {
+    let mut scripts = BTreeMap::new();
+    for (plugin, registration) in registrations.iter().enumerate() {
+        for name in registration.scripts() {
+            // Leaked once per process start, since every `Vm` binds the name for good.
+            let name: &'static str = Box::leak(name.clone().into_boxed_str());
+            scripts.insert(name, plugin);
+        }
+    }
+
+    scripts
+}
+
+/// Binds the names plugins defined into a world's `Vm`, after the server's own functions.
+pub(super) fn install(vm: &mut Vm) -> Result<(), LuaError> {
+    let failed = |error: mlua::Error| LuaError::Runtime {
+        path: "ScriptLib".into(),
+        message: error.to_string(),
+    };
+    let lib = open_shen_script::script_lib(vm.lua()).map_err(failed)?;
+
+    open_shen_script::bind_plugin_functions(vm.lua(), &lib, answer).map_err(failed)
+}
+
+/// Scene Lua calling `name`, answered by the plugin that defined it on this world task.
+fn answer(
+    lua: &Lua,
+    cx: &mut ScriptCx,
+    name: &'static str,
+    args: MultiValue,
+) -> Result<MultiValue, ScriptError> {
+    let failed = |error: mlua::Error| ScriptError::Plugin(error.to_string());
+    let args = from_lua(args).map_err(failed)?;
+    let plugins = GamePlugins::of(cx.world)
+        .ok_or_else(|| ScriptError::Plugin("this world runs no plugins".into()))?;
+    let plugin = *plugins
+        .scripts
+        .get(name)
+        .ok_or_else(|| ScriptError::Plugin(format!("no plugin defines {name}")))?;
+
+    let context = ScriptContext {
+        scene_id: scene_of(cx.world, cx.frame.scene).unwrap_or_default(),
+        group_id: cx.frame.group_id.0,
+        entity_id: cx.frame.source_entity.map(|id| id.raw()),
+    };
+    let answered = world::call(cx.world, plugin, |instance| {
+        instance.on_script_call(name, context, &args)
+    });
+    let answered = answered
+        .ok_or_else(|| ScriptError::Plugin(format!("the plugin defining {name} is mid-call")))?
+        .map_err(|error| ScriptError::Plugin(error.to_string()))?
+        .map_err(ScriptError::Plugin)?;
+
+    to_lua(lua, &answered).map_err(failed)
 }
 
 /// The world owner's scene when it's loaded here, else any loaded one.
@@ -219,6 +281,83 @@ mod tests {
         world.entity_mut(player).insert(presence);
 
         assert_eq!(scene(&mut world), Some(owners));
+    }
+
+    mod defined {
+        use open_shen_ecs::prelude::{PLUGIN_API, Plugin};
+        use open_shen_lua::{ScriptCache, VmLimits};
+        use open_shen_plugin_host::LoadError;
+        use open_shen_types::{SceneId, Uid};
+        use open_shen_world_group::ScriptInputs;
+        use open_shen_world_scene::kind::SceneKind;
+
+        use super::*;
+        use crate::plugin::testing::{Fixtures, world};
+
+        const DEFINE: &str = "script.define.*";
+        const SCRIPTS: Plugin = Plugin {
+            name: "test-scripts",
+            api: PLUGIN_API,
+            build: |r| {
+                r.add(open_shen_script::PLUGIN);
+            },
+        };
+
+        /// Plugin `id` defining each name in the comma list `names`.
+        fn defining(fixtures: Fixtures, id: &str, names: &str) -> Fixtures {
+            fixtures
+                .add(id, "script_define", &[DEFINE], 0)
+                .configured(id, names)
+        }
+
+        #[test]
+        fn scene_lua_calling_a_defined_name_reaches_its_plugin() {
+            let fixtures = defining(Fixtures::new("script-define"), "summer", "PluginSum");
+            let (mut world, _) = world(&fixtures.load(), SCRIPTS);
+            let cache = ScriptCache::preload(Vec::new());
+            world.insert_resource(ScriptInputs { cache, limits: VmLimits::default() });
+            let root = SceneRoot {
+                id: SceneId(3),
+                kind: SceneKind::BigWorld,
+                owner: Uid(10_001),
+            };
+            let scene = world.spawn(root).id();
+
+            let answered =
+                open_shen_script::call_lib(&mut world, scene, "PluginSum", |_, f, cx| {
+                    f.call::<(i64, i64)>((cx, 2, 3))
+                });
+
+            assert_eq!(answered.unwrap(), (5, 0));
+        }
+
+        #[test]
+        fn a_name_the_server_binds_refuses_its_plugin() {
+            let fixtures = Fixtures::new("script-reserved").add("noop", "noop", &[], 0);
+            let fixtures = defining(fixtures, "shadow", "PrintContextLog");
+
+            let plugins = fixtures.load();
+
+            assert_eq!(plugins.host.plugins().len(), 1);
+            assert!(matches!(
+                plugins.host.failed(),
+                [(_, LoadError::ReservedScript(_))]
+            ));
+            assert!(plugins.scripts.is_empty());
+        }
+
+        #[test]
+        fn a_name_two_plugins_define_refuses_both() {
+            let fixtures = Fixtures::new("script-shared").add("noop", "noop", &[], 0);
+            let fixtures = defining(fixtures, "first", "PluginTwice");
+            let fixtures = defining(fixtures, "second", "PluginTwice");
+
+            let plugins = fixtures.load();
+
+            assert_eq!(plugins.host.plugins().len(), 1);
+            assert_eq!(plugins.host.failed().len(), 2);
+            assert!(plugins.scripts.is_empty());
+        }
     }
 
     #[test]

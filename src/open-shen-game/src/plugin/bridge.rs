@@ -4,7 +4,7 @@ use std::any::TypeId;
 use std::sync::Arc;
 
 use open_shen_ecs::prelude::{
-    Entity, Event, PLUGIN_API, PlayerPhase, PlayerUid, Plugin, Registrar, World,
+    Entity, Event, PLUGIN_API, PlayerPhase, PlayerUid, Plugin, Registrar, World, WorldInit,
 };
 #[cfg(feature = "feature-gacha")]
 use open_shen_feature_gacha::wish::GachaPulled;
@@ -31,15 +31,16 @@ use open_shen_world_combat::{AvatarDied, AvatarHpChanged, CreatureDamaged, Creat
 use open_shen_world_dungeon::{DungeonLeft, DungeonOutcome, DungeonSettled, DungeonStarted};
 use open_shen_world_gadget::gadget::state::GadgetStateChanged;
 use open_shen_world_gadget::{GadgetDied, MonsterDied};
+use open_shen_world_group::VmInstallers;
 use open_shen_world_group::event::GroupTriggerFired;
 use open_shen_world_scene::events::{
     EnteredScene, EntitiesDespawned, EntitiesSpawned, LeftScene, PlacedEntity, SceneEnterDone,
     SceneTeamChanged, TransferFinished,
 };
 
-use super::PluginWorld;
 use super::reads::{entity_id_of, scene_of, wit_quest_state};
 use super::world::call;
+use super::{GamePlugins, PluginWorld};
 use crate::coop::{PlayerJoinedWorld, PlayerLeftWorld, WorldChatSent};
 
 /// After game-seam, so plugins hear an event once every Rust subscriber ran.
@@ -222,6 +223,17 @@ fn build(r: &mut Registrar) {
     r.on_event(bridge::<MailClaimed>);
     r.on_player(PlayerPhase::FirstLogin, first_login);
     r.on_player(PlayerPhase::Leaving, leaving);
+    r.init_world(install_scripts);
+}
+
+/// Runs after the script crates' own installers, so `ScriptLib` already holds the server's names.
+fn install_scripts(world: &mut World, _: &WorldInit) {
+    let defined = GamePlugins::of(world).is_some_and(|plugins| !plugins.scripts.is_empty());
+    if let Some(mut installers) = world.get_resource_mut::<VmInstallers>()
+        && defined
+    {
+        installers.0.push(super::script::install);
+    }
 }
 
 fn bridge<E: Bridged>(world: &mut World, event: &E) {
