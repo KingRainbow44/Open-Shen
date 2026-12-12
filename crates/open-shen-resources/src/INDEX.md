@@ -551,12 +551,14 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   dangling references by field and the drop cycle count.
 - `pack/archive.rs`: `ZipPack`, a pack inside a `.zip`: entry name, link and duplicate checks, the
   root or one-folder layout, `MAX_ENTRY_BYTES` capped reads and the `MAX_PACK_BYTES` total.
+- `pack/layers.rs`: Plugin overlays under `Server/`: `install_plugin_overlays` (once per process),
+  the rows merged by the pack tool's keys under the pack's own, a key twice in one overlay failing.
 - `pack/manifest.rs`: `PackManifest` and `PACK_FORMAT`, the `pack.toml` format major pin; parse
   errors carry line and column.
 - `pack/mod.rs`: `PackDir` over `PackSource` (directory or zip): opens and validates the pack,
   `exists`, `read_scripts`, `read_scene_meta_scripts` (only `Scene/<id>/scene<id>.lua`, as
   `SceneMetaScript`; both read a missing folder as none), file reads and listings that refuse
-  paths leaving the pack root.
+  paths leaving the pack root and read the plugin overlays under `Server/`.
 - `quest.rs`: `QuestTables` and its loader: `subs_of`, `accept_candidates`,
   `accept_candidates_of`, `post_quests` (official `findPostQuestSet`), `entrances_of` (official
   `findParentQuestEntrance`), `chapter_begun_by`, `chapter_ended_by`, `locks_point` (a step's

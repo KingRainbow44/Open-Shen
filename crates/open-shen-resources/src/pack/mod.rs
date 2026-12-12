@@ -1,4 +1,5 @@
 mod archive;
+pub(crate) mod layers;
 pub(crate) mod manifest;
 
 use std::fs;
@@ -29,6 +30,8 @@ pub struct PackDir {
     root: PathBuf,
     source: PackSource,
     manifest: PackManifest,
+    /// Plugin `overlay/` folders, highest priority first.
+    layers: Vec<PathBuf>,
 }
 
 enum PackSource {
@@ -43,7 +46,12 @@ pub(crate) enum Depth {
 }
 
 impl PackDir {
+    /// Reads the plugin overlays `install_plugin_overlays` set, if any, under `Server/`.
     pub fn open(config: &ResourcesConfig) -> Result<Self, PackError> {
+        Self::open_layered(config, layers::installed())
+    }
+
+    fn open_layered(config: &ResourcesConfig, layers: Vec<PathBuf>) -> Result<Self, PackError> {
         let root = config.path.clone();
         let root_error = |source| PackError::Io { path: root.display().to_string(), source };
         let source = match fs::metadata(&root) {
@@ -64,7 +72,7 @@ impl PackDir {
 
         let manifest = PackManifest::parse(&text)?;
 
-        Ok(Self { root, source, manifest })
+        Ok(Self { root, source, manifest, layers })
     }
 
     /// `resources.path` as configured: the pack directory or the zip file.
@@ -77,7 +85,11 @@ impl PackDir {
     }
 
     pub fn exists(&self, relative: &str) -> bool {
-        confine(relative).is_ok_and(|relative| self.source.exists(&relative))
+        confine(relative).is_ok_and(|relative| {
+            let layered =
+                layers::inside(&relative).is_some_and(|inner| layers::exists(&self.layers, inner));
+            self.source.exists(&relative) || layered
+        })
     }
 
     /// Every `Scripts/**/*.lua`, keyed by its `/`-separated path under `Scripts/`. None without it.
@@ -123,7 +135,15 @@ impl PackDir {
     }
 
     pub(crate) fn read(&self, relative: &str) -> Result<Vec<u8>, PackError> {
-        self.source.read(&confine(relative)?)
+        let relative = confine(relative)?;
+        let Some(inner) = layers::inside(&relative).filter(|_| !self.layers.is_empty()) else {
+            return self.source.read(&relative);
+        };
+
+        let own = layers::absent(self.source.read(&relative))?;
+        let merged = layers::merge(&relative, own, &self.layers, inner)?;
+
+        merged.ok_or_else(|| PackError::Io { path: relative, source: ErrorKind::NotFound.into() })
     }
 
     /// Files under `directory` ending in `extension`, as paths relative to it, unsorted.
@@ -133,7 +153,20 @@ impl PackDir {
         extension: &str,
         depth: Depth,
     ) -> Result<Vec<String>, PackError> {
-        self.source.list(&confine(directory)?, extension, depth)
+        let directory = confine(directory)?;
+        let listed = self.source.list(&directory, extension, depth);
+        let Some(inner) =
+            layers::inside(&directory).filter(|inner| layers::exists(&self.layers, inner))
+        else {
+            return listed;
+        };
+
+        let own = match listed {
+            Err(PackError::Io { source, .. }) if source.kind() == ErrorKind::NotFound => Vec::new(),
+            listed => listed?,
+        };
+
+        layers::list(&self.layers, inner, extension, depth, own)
     }
 }
 
