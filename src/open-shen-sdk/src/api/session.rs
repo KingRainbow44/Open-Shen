@@ -63,6 +63,12 @@ pub(crate) async fn register(
     #[cfg(feature = "plugins")]
     crate::plugin::registered(&state.plugins, &account, client);
 
+    #[cfg(feature = "plugins")]
+    if let Some(reason) = crate::plugin::login_denied(&state.plugins, &account, client).await {
+        bounded(state.accounts.end_web_session(&session.secret)).await?;
+        return Err(ApiError::plugin_refused(&reason));
+    }
+
     Ok((
         StatusCode::CREATED,
         Json(SignedIn::new(&account, &session, now)),

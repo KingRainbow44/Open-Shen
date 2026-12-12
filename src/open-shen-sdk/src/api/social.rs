@@ -75,13 +75,13 @@ pub(crate) async fn sign_in(
     if created == Created::AutoCreated {
         crate::plugin::registered(&state.plugins, &account, client);
     }
-    if account.deleted_at.is_some() {
-        account = reactivate(&state, &account, request.reactivate, now).await?;
-    }
-
     #[cfg(feature = "plugins")]
     if let Some(reason) = crate::plugin::login_denied(&state.plugins, &account, client).await {
         return Err(ApiError::plugin_refused(&reason));
+    }
+
+    if account.deleted_at.is_some() {
+        account = reactivate(&state, &account, request.reactivate, now).await?;
     }
 
     let session = bounded(state.accounts.issue_web_session(account.id, now)).await?;

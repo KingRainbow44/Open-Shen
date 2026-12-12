@@ -627,7 +627,7 @@
             }
           },
           "403": {
-            "description": "`account_deleted`",
+            "description": "`account_deleted`, `plugin_refused`",
             "content": {
               "application/json": {
                 "schema": {
@@ -672,6 +672,7 @@
           "rate_limited",
           "invalid_credentials",
           "account_deleted",
+          "plugin_refused",
           "internal",
           "unavailable"
         ]
