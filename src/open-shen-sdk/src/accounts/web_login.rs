@@ -2,7 +2,7 @@
 
 use std::net::IpAddr;
 
-use open_shen_data::AccountRow;
+use open_shen_data::{AccountRow, TokenKind};
 use open_shen_types::UnixMillis;
 use tracing::debug;
 use zeroize::Zeroizing;
@@ -59,7 +59,10 @@ impl Accounts {
             return Ok((account, None));
         }
 
-        let session = self.issue_web_session(account.id, now).await?;
+        let ttl = self.ttl.web_session;
+        let session = self
+            .issue_for_password(&account, TokenKind::WebSession, ttl, now)
+            .await?;
         debug!("account {} signed in to the website", account.id);
 
         Ok((account, Some(session)))

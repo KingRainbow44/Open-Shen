@@ -292,7 +292,7 @@ impl Accounts {
         check_not_deleted(&account)?;
         self.check_email_verified(&account)?;
         let session = self
-            .issue(account.id, TokenKind::Session, self.ttl.session, now)
+            .issue_for_password(&account, TokenKind::Session, self.ttl.session, now)
             .await?;
 
         debug!("account {} logged in with a password", account.id);
@@ -698,6 +698,32 @@ impl Accounts {
         token
             .filter(|token| token.expires_at > now)
             .ok_or(AccountError::TokenRejected)
+    }
+
+    /// Issues a sign-in for a password checked against `account`.
+    ///
+    /// A password change that slipped in after the check already ran its revoke, so this one goes.
+    async fn issue_for_password(
+        &self,
+        account: &AccountRow,
+        kind: TokenKind,
+        ttl: Duration,
+        now: UnixMillis,
+    ) -> Result<IssuedToken, AccountError> {
+        let issued = self.issue(account.id, kind, ttl, now).await?;
+        let row = self.get(AccountKey::Id(account.id)).await?;
+        if row.password_hash != account.password_hash {
+            self.store
+                .take_token(kind, issued.secret.hash().as_str())
+                .await?;
+            debug!(
+                "account {} changed its password during a sign-in",
+                account.id
+            );
+            return Err(AccountError::WrongPassword);
+        }
+
+        Ok(issued)
     }
 
     async fn issue(

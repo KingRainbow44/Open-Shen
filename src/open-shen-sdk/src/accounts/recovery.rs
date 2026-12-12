@@ -174,7 +174,7 @@ mod tests {
     use open_shen_data::Store;
 
     use super::*;
-    use crate::accounts::{CreateAccount, NewAccountSource};
+    use crate::accounts::{AccountKey, CreateAccount, NewAccountSource};
 
     const EMAIL: &str = "lumine@teyvat.com";
 
@@ -198,6 +198,21 @@ mod tests {
             .id;
 
         (accounts, id)
+    }
+
+    #[tokio::test]
+    async fn a_sign_in_checked_against_a_replaced_password_gets_no_session() {
+        let (accounts, id) = accounts().await;
+        let now = UnixMillis(1_000_000);
+        let checked = accounts.get(AccountKey::Id(id)).await.unwrap();
+        let changed =
+            accounts.change_password(&checked, Some("correct horse"), "battery staple", now);
+        changed.await.unwrap();
+
+        let ttl = accounts.ttl.web_session;
+        let issued = accounts.issue_for_password(&checked, TokenKind::WebSession, ttl, now);
+        assert!(matches!(issued.await, Err(AccountError::WrongPassword)));
+        assert_eq!(accounts.end_web_sessions(id).await.unwrap(), 1);
     }
 
     #[tokio::test]

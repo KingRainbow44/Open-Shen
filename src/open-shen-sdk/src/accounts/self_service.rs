@@ -2,7 +2,7 @@
 
 use std::net::IpAddr;
 
-use open_shen_data::AccountRow;
+use open_shen_data::{AccountRow, TokenKind};
 use open_shen_types::UnixMillis;
 use tracing::info;
 use zeroize::Zeroizing;
@@ -47,21 +47,25 @@ impl Accounts {
         now: UnixMillis,
     ) -> Result<(AccountRow, IssuedToken), AccountError> {
         let address = reserve_address(self, client, now)?;
-        let Some(mut account) = self.find(identifier).await? else {
+        let Some(checked) = self.find(identifier).await? else {
             address.keep();
             return Err(AccountError::UnknownAccount);
         };
 
         let password = Zeroizing::new(password.to_owned());
-        self.check_password(&account, password, address, now)
+        self.check_password(&checked, password, address, now)
             .await?;
 
+        let mut account = checked.clone();
         if account.deleted_at.is_some() {
             account = self.reactivate(account.id, now).await?;
             info!("account {} reactivated from the website", account.id);
         }
 
-        let session = self.issue_web_session(account.id, now).await?;
+        let ttl = self.ttl.web_session;
+        let session = self
+            .issue_for_password(&checked, TokenKind::WebSession, ttl, now)
+            .await?;
 
         Ok((account, session))
     }
