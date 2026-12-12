@@ -87,7 +87,7 @@ enum ServerConfig {
     Multi(Box<MultiConfig>),
     Admin(AdminConfig),
     Game(Box<GameConfig>),
-    Gate(GateConfig),
+    Gate(Box<GateConfig>),
     Sdk(Box<SdkConfig>),
     Dispatch(Box<DispatchConfig>),
     /// Dispatch served on sdk's listener, under its own identity.
@@ -540,7 +540,7 @@ fn load(doc: &ConfigDoc, kind: ServiceKind) -> Result<ServerConfig, ConfigError>
         ServiceKind::Multi => ServerConfig::Multi(Box::new(load_multi(doc)?)),
         ServiceKind::Admin => ServerConfig::Admin(load_admin(doc)?),
         ServiceKind::Game => ServerConfig::Game(Box::new(open_shen_game::load_config(doc)?)),
-        ServiceKind::Gate => ServerConfig::Gate(open_shen_gate::load_config(doc)?),
+        ServiceKind::Gate => ServerConfig::Gate(Box::new(open_shen_gate::load_config(doc)?)),
         ServiceKind::Sdk => ServerConfig::Sdk(Box::new(open_shen_sdk::load_config(doc)?)),
         ServiceKind::Dispatch => {
             ServerConfig::Dispatch(Box::new(open_shen_dispatch::load_config(doc)?))
@@ -683,7 +683,7 @@ async fn run(
                 .build()?;
             serve_with_stdin(game, *config, broker, token).await?;
         }
-        ServerConfig::Gate(config) => open_shen_gate::run(config, broker, token).await?,
+        ServerConfig::Gate(config) => open_shen_gate::run(*config, broker, token).await?,
         ServerConfig::Sdk(config) => open_shen_sdk::run(*config, broker, token).await?,
         ServerConfig::Dispatch(config) => open_shen_dispatch::run(*config, broker, token).await?,
         ServerConfig::SdkWithDispatch(..) => unreachable!("`starting` serves it"),
