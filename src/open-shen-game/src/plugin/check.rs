@@ -416,7 +416,7 @@ mod tests {
 
     #[tokio::test(start_paused = true)]
     async fn a_verdict_later_than_its_wait_allows_the_command() {
-        let fixtures = Fixtures::new("command-late")
+        let fixtures = Fixtures::new("check-late")
             .add("filter", "chat_filter", CHECKS, 0)
             .configured("filter", "deny kill");
         let plugins = fixtures.load();
