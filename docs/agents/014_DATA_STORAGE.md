@@ -166,7 +166,8 @@ nor `ON CONFLICT`.
 - A deadlock (`40001`) on the uid allocation, the offline op append and the wish append counts
   as a lost race, like a unique violation, and retries; racing account creates and renames
   deadlock on the `account_name` keys and rerun too, so the loser sees the name taken.
-- `connect` migrates under its own `GET_LOCK` with a 600 s wait: MariaDB reads sqlx's
+- `connect` migrates under its own `GET_LOCK` with a 600 s wait, taken only when the lock-free
+  ledger read finds something pending: MariaDB reads sqlx's
   `GET_LOCK(name, -1)` as invalid and locks nothing. The lock name is
   `open_shen_migrate.<SHA1 of the database name>`, since MySQL refuses one over 64 characters,
   and a lock not granted (timeout or error) is `DataError::MySqlMigrationLock`, never a migrate
@@ -436,8 +437,12 @@ official row also promotes `exp`, `vip_point`, `json_data`, `extra_bin_data` and
 never needs to read inside it (agent).
 
 Migrations are embedded with `sqlx::migrate!("migrations/sqlite")` and
-`sqlx::migrate!("migrations/postgres")` and run by `Store::connect` every start. sqlx's migrator
-takes an advisory lock on Postgres, so several dbgates starting at once are safe. A database
+`sqlx::migrate!("migrations/postgres")` and run by `Store::connect` every start. `connect` first
+reads the ledger without a lock and stops there when it holds exactly the embedded migrations,
+clean and with matching checksums, so a start with nothing pending takes no lock (a session
+advisory lock behind pgbouncer in transaction mode can stay on a pooled connection and hang later
+starts). Otherwise it takes sqlx's advisory lock on Postgres, reads the ledger again under it and
+applies what is still missing, so several dbgates starting at once migrate once. A database
 holding a migration this binary does not know makes sqlx fail with a missing-version error, which
 `connect` returns, so an older binary never runs against a newer schema. Files are append-only:
 an applied migration is never edited (sqlx checksums them).
