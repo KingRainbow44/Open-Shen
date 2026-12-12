@@ -1190,9 +1190,9 @@ Effort is in agent-days for one agent, rough, and includes the tests of that pha
 
 ### Phase 4: plugin messages and shared storage (5 days)
 
-- [ ] `PluginMessage`, the three subjects (also under `global` for sdk and dispatch), host send,
+- [x] `PluginMessage`, the three subjects (also under `global` for sdk and dispatch), host send,
   request and reply, rate limit.
-- [ ] `peers` and `node.server_changed`.
+- [x] `peers` and `node.server_changed`.
 - [ ] `plugin_kv` table and migrations; dbgate and sdk operations; `kv-*` host functions;
   `kv-watch` and its fan-out subject.
 - [ ] `plugin_messages` bench; tests and in-game checks.
@@ -1428,3 +1428,24 @@ are marked **(human)** in the sections they affect. The **(agent)** decisions ca
   resident per world (1,000 worlds, 3 Rust plugins); `plugin_cost` per login 5.9 us with no
   plugins, 5.7 us unlistened, 7.1 us with the greeter listening, and per packet (to server, to
   client) 2 ns and 13 ns unhooked, 797 ns and 853 ns hooked both ways.
+- [12-12-2026] (01:34:00) Phase 4 tasks 1 and 2 built on `feat/plugin-host`: `PluginMessage`
+  and `PluginReply` in the transport schema, `PluginTarget` and its three subjects,
+  `PluginHost::connect` (the game's with its world directory, the gate's without), `messages.send`
+  and `request`, the per-plugin token bucket, `post-local` both ways, `peers` and
+  `node.server_changed`, `later::request` in the SDK, and the `pinger`, `ponger` and
+  `login_relay` examples (PLT-340). Calls the plan left open: a request's answer travels as a
+  `PluginReply` (status ok, failed, not loaded or unavailable, payload, error) rather than a bare
+  payload; the instance and any subjects are served once each and carry both one-way messages and
+  requests, told apart by the reply inbox (`Responder::wants_reply`), while every is a fanout
+  subscription; a global kind's instance subject is allowed for `plugin.msg` only, and a sender
+  under `global` naming a regional kind is refused as invalid-argument; a request needs a service
+  or world instance (wrong-instance from a thread or worker); sends are refused unavailable until
+  the role connects, which the game does once its world directory exists and the gate after its
+  routing deps; the outbox is one queue of 4096 per process, a full one refused as
+  limit-reached and counted as a drop; a request is served on the target's service instance as a
+  `Run` job, a fault answering unavailable and an answer past 64 KiB failed; replies go back to
+  the asking instance (service job, or the world by task id through a `try_run` that never
+  awaits); `post-local` is not rate limited; `peers` covers regional roles from node's list with
+  kind 0, taken after subscribing to `SERVER_CHANGED`, and sdk and dispatch see none; every
+  regional role raises `node.server_changed` to the service instances that listen. Not yet: the
+  `plugin_messages` bench; PLT-340's two in-game checks are recorded, not run.

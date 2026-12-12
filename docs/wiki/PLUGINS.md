@@ -105,6 +105,8 @@ A plugin that refuses to load is logged with the reason, and the server starts w
 | `admin.op` | Running an admin op on a player outside the calling world, and any announcement or teleport to another player, since both reach past that world. Without it, a plugin reaches only the players in the world it is called from; a kick or a mail to one of them still goes through the admin router. |
 | `script.call.<name>` | Calling one existing `ScriptLib` function, its name in lower case, such as `script.call.killentitybyconfigid`. `script.call.*` allows all of them. |
 | `storage.player` | Keeping data on each player, saved with the player. |
+| `message.send.<plugin>` | Sending messages and requests to the plugin with that id, on any server of the region. |
+| `message.receive` | Receiving other plugins' messages and requests. Without it, the plugin counts as not loaded to them. |
 
 Every admin op a plugin runs is written to the admin audit log with the caller `plugin:<id>`.
 
@@ -198,6 +200,19 @@ timeout.
 A plugin command whose first word is already taken, by a stock command or by a plugin of higher
 priority, is left out and an error naming it is logged. The server starts without it.
 
+## Messages
+
+A plugin with `message.send.<plugin>` sends that plugin a message on one server, on any one
+server of a kind, or on every server of a kind. A request goes to one server or to any one, and
+its answer, or the reason there is none, arrives later. A request waits 5 seconds unless the
+plugin asks for another time, and never more than 30 seconds. A request to a plugin that is not
+loaded on the target server, or that lacks `message.receive`, is answered "not loaded"; a message
+to it is dropped. The receiver learns the sending plugin and its server from the server, never
+from the sender.
+
+Each plugin sends at most 200 messages a second on each server, in bursts of up to 400. A message
+past that rate is refused and counted in `open_shen_plugin_messages_dropped_total`.
+
 ## Player data
 
 A plugin with `storage.player` keeps up to 64 KiB on each player, and all plugins together keep
@@ -281,6 +296,42 @@ config = "203.0.113.7"
 
 Its `plugin.toml` is written as for the greeter, with `id = "address_guard"`,
 `services = ["gate"]` and the capability in `requires`.
+
+## Example: the pinger and the ponger
+
+The pinger asks the ponger on any game server for an answer, and the ponger answers each request
+with "pong" and the request's bytes. Their sources are
+`src/open-shen-plugin-sdk/examples/pinger/` and `src/open-shen-plugin-sdk/examples/ponger/`, and
+built copies are in `src/open-shen-plugin-sdk/fixtures/`.
+
+```toml
+[plugins.pinger]
+grants = "message.send.ponger,command.register,storage.local"
+
+[plugins.ponger]
+grants = "message.receive,storage.local"
+```
+
+Each `plugin.toml` is written as for the greeter, with the plugin's id and its capabilities in
+`requires`. Grant `plugin.pinger.ping` to the accounts that may run the command, then send `ping`
+to the server contact; the reply reads "pong". A `config` text on the pinger names another plugin
+to ask in place of the ponger.
+
+## Example: the login relay
+
+The login relay runs on the gate and on the game. On each login, the gate's copy tells every game
+server, and the game holding the player's world greets the player with the gate's server id. Its
+source is `src/open-shen-plugin-sdk/examples/login_relay/`, and a built copy is
+`src/open-shen-plugin-sdk/fixtures/login_relay.wasm`.
+
+```toml
+[plugins.login_relay]
+grants = "event.gate.session.logged_in,event.game.world.started,event.game.world.stopped,message.send.login_relay,message.receive,game.write.system_message"
+```
+
+Its `plugin.toml` is written as for the greeter, with `id = "login_relay"`,
+`services = ["gate", "game"]` and the six capabilities in `requires`. Log in; "Logged in through
+gate 1." arrives in chat from the server contact, naming the gate the client connected through.
 
 ## Example: the group variable reader
 
