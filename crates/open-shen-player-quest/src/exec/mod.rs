@@ -27,6 +27,7 @@ use crate::{daily, giving, pages::bargain, story::coop, tables, vars};
 use trial::mirror;
 use world::{deferred, scene, vehicle};
 
+pub(crate) use player::open_state_writes;
 pub(crate) use quest::{change_global_var, restart_parent};
 pub(crate) use records::unlock_events_item_of;
 pub(crate) use trial::{clear_ended_trials, clear_ended_trials_on_login};

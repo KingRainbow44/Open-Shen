@@ -7,7 +7,7 @@ use open_shen_player_core::basic::props::PlayerProp;
 use open_shen_player_core::basic::set_prop;
 use open_shen_player_core::basic::time::{GameTimeLock, set_game_time_locked};
 use open_shen_player_core::scene_progress::{self, ForceState, PointVisibility};
-use open_shen_resources::QuestExec;
+use open_shen_resources::{QuestExec, QuestExecType};
 use open_shen_types::{ElementType, PointId, Retcode, SceneId};
 
 use super::{ExecCx, ExecError, ExecParams};
@@ -176,40 +176,58 @@ pub(super) fn unlock_area(cx: &mut ExecCx, exec: &QuestExec) -> Result<(), ExecE
 }
 
 pub(super) fn set_open_state(cx: &mut ExecCx, exec: &QuestExec) -> Result<(), ExecError> {
-    let params = ExecParams::of(exec);
-    let id = OpenStateId(params.u32(0)?);
-    let value = u32::from(params.flag(1)?);
-
-    open_state::set(cx.world, cx.player, id, value);
+    set_each(cx, &[one_flag(ExecParams::of(exec))?]);
 
     Ok(())
 }
 
 /// Recovered: `SET_OPEN_STATE` with any value, as 6001 takes 2.
 pub(super) fn set_open_state_v2(cx: &mut ExecCx, exec: &QuestExec) -> Result<(), ExecError> {
-    let params = ExecParams::of(exec);
-    let id = OpenStateId(params.u32(0)?);
-    let value = params.u32(1)?;
-
-    open_state::set(cx.world, cx.player, id, value);
+    set_each(cx, &[one_value(ExecParams::of(exec))?]);
 
     Ok(())
 }
 
 /// Recovered: `"6310,6309"` open states and `"1,0"` values, each pair a `SET_OPEN_STATE_V2`.
 pub(super) fn batch_set_open_state(cx: &mut ExecCx, exec: &QuestExec) -> Result<(), ExecError> {
+    set_each(cx, &batch(ExecParams::of(exec))?);
+
+    Ok(())
+}
+
+/// The open states a `SET_OPEN_STATE`, `_V2` or `BATCH_SET_OPEN_STATE` exec writes, in order.
+pub(crate) fn open_state_writes(exec: &QuestExec) -> Result<Vec<(OpenStateId, u32)>, ExecError> {
     let params = ExecParams::of(exec);
+    match exec.kind.known() {
+        Some(QuestExecType::SetOpenState) => Ok(vec![one_flag(params)?]),
+        Some(QuestExecType::SetOpenStateV2) => Ok(vec![one_value(params)?]),
+        Some(QuestExecType::BatchSetOpenState) => batch(params),
+        _ => Ok(Vec::new()),
+    }
+}
+
+fn set_each(cx: &mut ExecCx, writes: &[(OpenStateId, u32)]) {
+    for &(id, value) in writes {
+        open_state::set(cx.world, cx.player, id, value);
+    }
+}
+
+fn one_flag(params: ExecParams) -> Result<(OpenStateId, u32), ExecError> {
+    Ok((OpenStateId(params.u32(0)?), u32::from(params.flag(1)?)))
+}
+
+fn one_value(params: ExecParams) -> Result<(OpenStateId, u32), ExecError> {
+    Ok((OpenStateId(params.u32(0)?), params.u32(1)?))
+}
+
+fn batch(params: ExecParams) -> Result<Vec<(OpenStateId, u32)>, ExecError> {
     let ids = params.list(0, &[','])?;
     let values = params.list(1, &[','])?;
     if ids.len() != values.len() {
         return Err(params.bad(1, "one value per open state"));
     }
 
-    for (id, value) in ids.into_iter().zip(values) {
-        open_state::set(cx.world, cx.player, OpenStateId(id), value);
-    }
-
-    Ok(())
+    Ok(ids.into_iter().map(OpenStateId).zip(values).collect())
 }
 
 /// Recovered: a map layer or a `;` list, then 1 to unlock or 0 to relock.

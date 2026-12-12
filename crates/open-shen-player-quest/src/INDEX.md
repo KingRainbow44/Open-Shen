@@ -226,7 +226,8 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
   `UNLOCK_AREA`, `CHANGE_MAP_AREA_STATE` (player-core's `change_map_area`), `HIDE_SCENE_POINT`
   and `UNHIDE_SCENE_POINT` (player-core's `set_points_hidden`, one notify per list),
   `SET_OPEN_STATE`, the recovered `SET_OPEN_STATE_V2` and `BATCH_SET_OPEN_STATE` (any value, a
-  notify per changed state), the recovered `SET_MAP_LAYER_UNLOCK_STATE` (a layer or `;` list and
+  notify per changed state, their pairs read by `open_state_writes`), the recovered
+  `SET_MAP_LAYER_UNLOCK_STATE` (a layer or `;` list and
   1 or 0, player-core's `set_map_layers`, a refusal `FAIL`), the assumed `SHOW_MAP_LAYER_GROUP`
   (player-core's `unlock_map_layer_group`, an unknown group `FAIL`), `SET_IS_FLYABLE`,
   `SET_IS_TRANSFERABLE`, `SET_IS_WEATHER_LOCKED`, the assumed `SET_IS_DIVEABLE` (the
@@ -365,7 +366,8 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
   post quests and the chapter end, remove (its scene range dropped), parent finish with the
   child states recorded, every config child removed, live or not, and its profile pictures
   unlocked (`unlock_finished_pictures` repairs
-  them at `Login`), parent fail and cancel that drop the parent, rollback of a rewind step
+  them at `Login`, and `restore_finished_open_states` the unset open states finished steps'
+  execs open), parent fail and cancel that drop the parent, rollback of a rewind step
   (a live target removed and accepted again, begin exec or not, and left out when its accept is
   refused),
   `settle` (official `checkAndUpdateState`), every state change as a content event, and the

@@ -6,6 +6,7 @@ use std::collections::BTreeSet;
 
 use open_shen_ecs::prelude::*;
 use open_shen_player_core::basic::cond::CondKind;
+use open_shen_player_core::basic::open_state::{OpenStateId, OpenStates};
 use open_shen_player_core::basic::{open_state, profile};
 use open_shen_player_core::item::{self, ActionReason};
 use open_shen_player_core::team::facts::WorldFacts;
@@ -24,7 +25,7 @@ use crate::content::world::scene::{room_range, scene_range};
 use crate::content::{self, ContentEvent};
 use crate::error::QuestError;
 use crate::event::{ParentQuestStateChanged, QuestStateChanged};
-use crate::exec::{drop_held, run_execs};
+use crate::exec::{drop_held, open_state_writes, run_execs};
 use crate::gate::{Gate, Startabilities, Startability};
 use crate::intent::{RegisterQuestSceneRange, UnregisterQuestSceneRange};
 use crate::notify::{self, Refreshing};
@@ -746,6 +747,43 @@ pub(crate) fn unlock_finished_pictures(world: &mut World, player: Entity) {
     }
 }
 
+/// The open states finished steps' execs open, for a save that never stored them.
+pub(crate) fn restore_finished_open_states(world: &mut World, player: Entity) {
+    let data = tables(world);
+    let quests = data.quest();
+    let (Some(book), Some(states)) = (
+        world.get::<QuestBook>(player),
+        world.get::<OpenStates>(player),
+    ) else {
+        return;
+    };
+
+    let mut missing = Vec::new();
+    for &quest in quests.open_state_steps() {
+        let Some(row) = quests.subs.get(quest) else {
+            continue;
+        };
+
+        if book.state(quest, row.main) != QuestState::Finished {
+            continue;
+        }
+
+        for exec in &row.finish_exec {
+            // A bad exec already warned when its step finished.
+            let Ok(writes) = open_state_writes(exec) else {
+                continue;
+            };
+
+            let unset = |&(id, value): &(OpenStateId, u32)| value != 0 && !states.is_set(id);
+            missing.extend(writes.into_iter().filter(unset));
+        }
+    }
+
+    for (id, value) in missing {
+        open_state::set(world, player, id, value);
+    }
+}
+
 fn unlock_picture(world: &mut World, player: Entity, main: MainQuestId) {
     let by_parent = ProfilePictureUnlockType::ByParentQuest;
     profile::unlock_pictures(world, player, by_parent, main.0);
@@ -1163,7 +1201,7 @@ fn players(world: &World, player: Entity) -> u32 {
 
 #[cfg(test)]
 mod tests {
-    use std::collections::HashMap;
+    use std::collections::{BTreeMap, HashMap};
 
     use open_shen_player_core::basic::profile::Profile;
     use open_shen_player_core::event::{PlayerEvent, PlayerEventKind};
@@ -1185,17 +1223,17 @@ mod tests {
         scripts::rewind::{PendingRewindMove, take_rewind_move},
         scripts::{AvatarScript, ParentQuestScript, QuestScript, ScriptPoint},
         testing::{
-            AFTER_FAIL, BLOCKED_QUEST, BOUNCE_BACK, BOUNCE_STEP, BOUNCE_VAR, CHAPTER,
+            AFTER_FAIL, BLOCKED_QUEST, BOUNCE_BACK, BOUNCE_STEP, BOUNCE_VAR, CHAPTER, CLOSED,
             COMMISSION_END, COMMISSION_MAIN, COMMISSION_SIBLING, COMMISSION_TASK, DEAD_FIGHT,
             DEAD_RETURN, DEAD_VAR, ENTRANCE, FORCED_ENTRANCE, FORCED_NEXT, FORCED_SIDE,
-            FREE_REFRESH_QUEST, GAIN_QUEST, HELD_REFRESH_QUEST, HIGH_CHAPTER, HIGH_LEVEL,
-            HIGH_QUEST, Harness, LEAVE_DOOR, LEAVE_ENTRANCE, LEAVE_ESCAPE, LEAVE_MAIN, LEAVE_ROOM,
-            LEAVE_ROOM_SCENE, LEAVE_SIDE, LEAVE_VAR, MAIN, MAIN_PICTURE, MATERIAL, MIDDLE, NEXT,
-            PARALLEL, PLACED, QUEST, RANGE_QUEST, REFRESH_VAR, REPEAT_MAIN, REWIND, REWIND_MAIN,
-            REWIND_NEXT, ROLLBACK_ENTRANCE, ROLLBACK_FIGHT, ROLLBACK_MAIN, ROLLBACK_VAR,
-            ROOM_QUEST, SEEDED_COMMISSION_MAIN, SINGLE, SINGLE_QUEST, STARTED_COMMISSION_MAIN,
-            STEP, TestHandlers, UID, WATCH_REWIND, WATCH_SINGLE, commission_step, kinds, of,
-            test_tables,
+            FREE_REFRESH_QUEST, GAIN_QUEST, GRANT_MAIN, GRANT_STEP, GRANTED, HELD_REFRESH_QUEST,
+            HIGH_CHAPTER, HIGH_LEVEL, HIGH_QUEST, Harness, LEAVE_DOOR, LEAVE_ENTRANCE,
+            LEAVE_ESCAPE, LEAVE_MAIN, LEAVE_ROOM, LEAVE_ROOM_SCENE, LEAVE_SIDE, LEAVE_VAR, MAIN,
+            MAIN_PICTURE, MATERIAL, MIDDLE, NEXT, PARALLEL, PLACED, QUEST, RANGE_QUEST,
+            REFRESH_VAR, REOPENED, REPEAT_MAIN, REWIND, REWIND_MAIN, REWIND_NEXT,
+            ROLLBACK_ENTRANCE, ROLLBACK_FIGHT, ROLLBACK_MAIN, ROLLBACK_VAR, ROOM_QUEST,
+            SEEDED_COMMISSION_MAIN, SINGLE, SINGLE_QUEST, STARTED_COMMISSION_MAIN, STEP,
+            TestHandlers, UID, WATCH_REWIND, WATCH_SINGLE, commission_step, kinds, of, test_tables,
         },
         trigger::{Entered, QuestTrigger, trigger},
         vars::quest_global_var,
@@ -1482,6 +1520,47 @@ mod tests {
 
         harness.login();
         assert_eq!(pictures(&harness), [MAIN_PICTURE]);
+    }
+
+    fn granted_states(harness: &Harness) -> [u32; 3] {
+        let states = harness.world.get::<OpenStates>(harness.player).unwrap();
+        [GRANTED, CLOSED, REOPENED].map(|id| states.get(OpenStateId(id)))
+    }
+
+    fn open_state_changes(harness: &mut Harness) -> Vec<BTreeMap<u32, u32>> {
+        let notifies = of::<wire::OpenStateChangeNotify>(&harness.sent());
+        notifies
+            .into_iter()
+            .map(|notify| notify.open_state_map.into_iter().collect())
+            .collect()
+    }
+
+    #[test]
+    fn login_opens_only_the_unset_states_a_finished_steps_execs_open() {
+        let mut harness = Harness::new();
+        let player = harness.player;
+        let world = &mut harness.world;
+        open_state::set(world, player, OpenStateId(CLOSED), 1);
+        open_state::set(world, player, OpenStateId(REOPENED), 1);
+        open_state::set(world, player, OpenStateId(REOPENED), 0);
+
+        let mut parent = ParentQuest::new(GRANT_MAIN);
+        parent.state = ParentQuestState::Finished;
+        parent.total_finish_count = 1;
+        parent.children.insert(GRANT_STEP, QuestState::Finished);
+        let mut book = world.get_mut::<QuestBook>(player).unwrap();
+        book.parents.insert(GRANT_MAIN, parent);
+        harness.settle();
+        harness.sent();
+
+        harness.login();
+        let first = open_state_changes(&mut harness);
+        harness.login();
+
+        assert_eq!(granted_states(&harness), [1, 1, 0]);
+        assert_eq!(first, [BTreeMap::from([(GRANTED, 1)])]);
+        assert!(open_state_changes(&mut harness).is_empty());
+        assert_eq!(quest_global_var(&harness.world, player, REFRESH_VAR), 0);
     }
 
     #[test]
