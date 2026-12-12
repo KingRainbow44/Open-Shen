@@ -23,6 +23,10 @@ configs:
             authorization {
                 token: $$NATS_TOKEN
             }
+            jetstream {
+                domain: hub
+                store_dir: /data
+            }
     caddy:
         content: |
             {
@@ -73,10 +77,11 @@ services:
         command: ["-c", "/etc/nats/nats.conf"]
         environment: { NATS_TOKEN: "${NATS_TOKEN:?set NATS_TOKEN}" }
         configs: [{ source: nats, target: /etc/nats/nats.conf }]
+        volumes: ["nats-js:/data"]
         networks: [open-shen]
         healthcheck:
             <<: *health
-            test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8222/healthz"]
+            test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8222/healthz?js-enabled-only=true"]
 
     accounts-db:
         image: postgres:18-alpine
@@ -143,4 +148,5 @@ services:
 
 volumes:
     accounts-pg: {}
+    nats-js: {}
     caddy-data: {}

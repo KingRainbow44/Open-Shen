@@ -9,6 +9,10 @@ configs:
             authorization {
                 token: $$NATS_TOKEN
             }
+            jetstream {
+                domain: ${REGION:?set REGION}
+                store_dir: /data
+            }
 
             leafnodes {
                 remotes [{
@@ -27,13 +31,17 @@ services:
         configs: [{ source: leaf, target: /etc/nats/nats.conf }]
         volumes:
             - ${NATS_HUB_CA:?set NATS_HUB_CA to the CA file that signed infra's leaf certificate}:/etc/nats/hub-ca.pem:ro
+            - leaf-js:/data
         networks: [region]
         healthcheck:
             interval: 10s
             timeout: 5s
             retries: 3
             start_period: 30s
-            test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8222/healthz"]
+            test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8222/healthz?js-enabled-only=true"]
 
     node:
         depends_on: { leaf: { condition: service_healthy } }
+
+volumes:
+    leaf-js: {}
