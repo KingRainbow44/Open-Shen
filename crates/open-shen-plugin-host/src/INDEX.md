@@ -67,12 +67,15 @@ the game's glue asks a `LoadedPlugin` for world and thread instances.
   prefixes, tickets, command calls awaiting `commands.reply`, HTTP requests awaiting
   `http.respond`, fault window and count, `PluginState` (running, disabled by an operator,
   faulted), service queue and message rate bucket.
-- `registrations.rs`: `Registrations` from the service `init` (events, checks, commands and
-  `PacketHook`s), and the capability node of every event and check kind (`event_node`,
+- `registrations.rs`: `Registrations` from the service `init` (events, checks, commands,
+  `PacketHook`s and HTTP route prefixes, `serves`), and the capability node of every event and check kind (`event_node`,
   `check_node`).
 - `role.rs`: `PluginHost::start` for the roles without worlds (sdk, dispatch, node, multi),
   `raise` and `listens`, `answers`, and `ask_blocking`/`ask`, each answering service instance in
   priority order with 1 s each, the first deny stopping and a replacement passed on.
+- `routes.rs`: The `http` imports (`http.route` on sdk with `http.route`, 16 prefixes;
+  `http.respond`), `PluginHost::http` (the service instance's `on-http`, a `pending` answer
+  waited for up to `HTTP_TIMEOUT`), `HttpError` and the body caps.
 - `sandbox.rs`: `Sandbox`: the WASI context, locked down except for the operator's mounts and
   network allowlist (service instances only) and env vars; stdout and stderr go to the plugin's
   log.

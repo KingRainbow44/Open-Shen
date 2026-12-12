@@ -13,6 +13,8 @@ pub struct Registrations {
     checks: Vec<CheckKind>,
     commands: Vec<CommandSpec>,
     packets: Vec<PacketHook>,
+    /// `http.route` prefixes, without their slashes; an empty one takes every path.
+    routes: Vec<String>,
 }
 
 /// One `packets.subscribe`: a base message kind in one direction.
@@ -42,6 +44,21 @@ impl Registrations {
         &self.packets
     }
 
+    pub fn routes(&self) -> &[String] {
+        &self.routes
+    }
+
+    /// Whether a route covers `path`, a request's path below `/plugins/<id>`.
+    pub fn serves(&self, path: &str) -> bool {
+        let path = path.trim_start_matches('/');
+        self.routes.iter().any(|prefix| {
+            prefix.is_empty()
+                || path
+                    .strip_prefix(prefix.as_str())
+                    .is_some_and(|rest| rest.is_empty() || rest.starts_with('/'))
+        })
+    }
+
     /// A second subscription to a kind replaces the first's mode.
     pub(crate) fn subscribe(&mut self, kind: EventKind, mode: Mode) {
         self.events.retain(|(subscribed, _)| *subscribed != kind);
@@ -61,6 +78,12 @@ impl Registrations {
     pub(crate) fn subscribe_packet(&mut self, hook: PacketHook) {
         if !self.packets.contains(&hook) {
             self.packets.push(hook);
+        }
+    }
+
+    pub(crate) fn add_route(&mut self, prefix: String) {
+        if !self.routes.contains(&prefix) {
+            self.routes.push(prefix);
         }
     }
 }
