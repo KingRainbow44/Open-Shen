@@ -9,6 +9,7 @@ publish = false
 crate-type = ["cdylib"]
 
 [dependencies]
+open-shen-plugin-proto = { path = "../../../open-shen-plugin-proto" }
 open-shen-plugin-sdk = { path = "../.." }
 
 [profile.release]

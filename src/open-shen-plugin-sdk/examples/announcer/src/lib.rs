@@ -2,6 +2,8 @@
 
 use std::sync::OnceLock;
 
+use open_shen_plugin_proto::Message as _;
+use open_shen_plugin_proto::game::{AnnounceData, ServerAnnounceNotify};
 use open_shen_plugin_sdk::prelude::*;
 
 const ANNOUNCE: &str = "server_announce_notify";
@@ -9,17 +11,6 @@ const SHOWN_SECS: u32 = 60;
 const ANNOUNCE_CONFIG_ID: u32 = 1;
 const CENTER_SYSTEM_FREQUENCY: u32 = 1;
 const MS_PER_SEC: u64 = 1000;
-
-/// Keep in sync with `ServerAnnounceNotify` and `AnnounceData` in the base schema.
-const ANNOUNCE_DATA_LIST: u32 = 1;
-const CENTER_SYSTEM_TEXT_FIELD: u32 = 2;
-const BEGIN_TIME_FIELD: u32 = 4;
-const CENTER_SYSTEM_FREQUENCY_FIELD: u32 = 6;
-const CONFIG_ID_FIELD: u32 = 8;
-const END_TIME_FIELD: u32 = 9;
-
-const VARINT: u32 = 0;
-const LENGTH_DELIMITED: u32 = 2;
 
 static TEXT: OnceLock<String> = OnceLock::new();
 
@@ -56,39 +47,21 @@ fn announce(uid: u32) {
     }
 }
 
-/// One `AnnounceData` in a `ServerAnnounceNotify`, encoded by hand.
 fn announce_notify(text: &str, begin: u32, end: u32) -> Vec<u8> {
-    let mut data = Vec::new();
-    put_bytes(&mut data, CENTER_SYSTEM_TEXT_FIELD, text.as_bytes());
-    put_varint_field(&mut data, BEGIN_TIME_FIELD, begin);
-    put_varint_field(&mut data, CENTER_SYSTEM_FREQUENCY_FIELD, CENTER_SYSTEM_FREQUENCY);
-    put_varint_field(&mut data, CONFIG_ID_FIELD, ANNOUNCE_CONFIG_ID);
-    put_varint_field(&mut data, END_TIME_FIELD, end);
+    let data = AnnounceData {
+        center_system_text: text.to_owned(),
+        begin_time: begin,
+        center_system_frequency: CENTER_SYSTEM_FREQUENCY,
+        config_id: ANNOUNCE_CONFIG_ID,
+        end_time: end,
+        ..AnnounceData::default()
+    };
+    let notify = ServerAnnounceNotify {
+        announce_data_list: vec![data],
+        ..ServerAnnounceNotify::default()
+    };
 
-    let mut notify = Vec::new();
-    put_bytes(&mut notify, ANNOUNCE_DATA_LIST, &data);
-
-    notify
-}
-
-fn put_varint_field(out: &mut Vec<u8>, field: u32, value: u32) {
-    put_varint(out, u64::from(field << 3 | VARINT));
-    put_varint(out, u64::from(value));
-}
-
-fn put_bytes(out: &mut Vec<u8>, field: u32, bytes: &[u8]) {
-    put_varint(out, u64::from(field << 3 | LENGTH_DELIMITED));
-    put_varint(out, bytes.len() as u64);
-    out.extend_from_slice(bytes);
-}
-
-fn put_varint(out: &mut Vec<u8>, mut value: u64) {
-    while value >= 0x80 {
-        out.push(value as u8 | 0x80);
-        value >>= 7;
-    }
-
-    out.push(value as u8);
+    notify.encode_to_vec()
 }
 
 export_plugin!(Announcer);
