@@ -205,7 +205,7 @@ env = ["LOGIN_GUARD_API_KEY"]
 | Key | Meaning |
 |---|---|
 | `filesystem` | Folders the plugin sees: `path` relative to the server's working folder, `mount` where the plugin sees it, `write` to allow writes. As with the network, only the plugin's service instance sees them. |
-| `network` | `host:port` addresses the plugin may connect to, resolved once at load, which also bounds its outgoing HTTP requests (a URL without a port uses 80 or 443). `*` allows any address. Only the plugin's service instance may connect; its world instances never may, as a slow connection would stall the world. |
+| `network` | `host:port` addresses the plugin may connect to. A socket reaches only the addresses each entry resolved to at load. An outgoing HTTP request must name an entry in its URL as written (a URL without a port uses 80 or 443), and that name is resolved again when the request is sent. `*` allows any address. Only the plugin's service instance may connect; its world instances never may, as a slow connection would stall the world. |
 | `env` | Environment variables passed through from the server's own environment. |
 
 > [!WARNING]
@@ -214,26 +214,30 @@ env = ["LOGIN_GUARD_API_KEY"]
 
 ## Reloading and administration
 
-The admin server answers for the plugins of every server in its region, except dbgate and the
-admin server itself. Each call needs its permission node on the token:
+The admin server answers for the plugins of every server in its region, node included, except
+dbgate and the admin server itself. Each call needs its permission node on the token:
 
 | Command | Node | Effect |
 |---|---|---|
 | `open-shen-cli plugins list` | `admin.plugins.list` | Each server's plugins with their version, sha256, grants, sandbox, state and fault count. |
 | `open-shen-cli plugins disable <id>` | `admin.plugins.disable` | The plugin is not called until it is enabled again or its server restarts. |
-| `open-shen-cli plugins enable <id>` | `admin.plugins.enable` | The plugin is called again, and its fault count starts over. |
+| `open-shen-cli plugins enable <id>` | `admin.plugins.enable` | The plugin is called again, and its fault breaker is reset. The fault count that `list` shows keeps its total. |
 | `open-shen-cli plugins reload <id>` | `admin.plugins.reload` | The plugin's `plugin.toml` and `plugin.wasm` are read again and the new build replaces the old one. The `[plugins.<id>]` table stays as the server read it at start. |
 | `open-shen-cli plugins send <id> <channel> [payload]` | `admin.plugins.send` | A plugin message from `admin` to the plugin on every server, or only those of `--kind`. |
 
-A reload replaces the service instance at once and each world instance the next time its world
-runs. The old instance saves its state through `on-snapshot` and the new one reads it through
-`on-restore`, so a kill counter keeps its counts; with `snapshot = false`, the new build starts
-empty. A plugin that fails in either step starts empty, and the failure counts as a fault. The
-plugin's commands are registered again, and timers its world instances set are cancelled.
+A reload replaces the service instance at once and each world instance the next time its world runs.
+The old service instance saves its state through `on-snapshot`, the new one runs `init`, and only
+then does the old one run `on-unload`. The new one reads the saved state through `on-restore`, so a
+kill counter keeps its counts; with `snapshot = false`, the new build starts empty. A plugin whose
+`on-snapshot` or `on-restore` fails starts empty, and the failure counts as a fault. The plugin's
+commands are registered again, and timers its world instances set are cancelled. A disabled plugin's
+world instances stay on the old build until it is enabled again.
 
 > [!NOTE]
 > A reload that fails to compile or to start leaves the old build running on that server. The
-> CLI prints the error for each server where this happened.
+> CLI prints the error for each server where this happened. A service instance that is still busy
+> when the reload times out moves to the new build once it answers; the CLI reports that server as
+> failed, with a message saying so.
 
 ## HTTP routes
 
@@ -473,7 +477,7 @@ grants = "http.route"
 
 Its `plugin.toml` is written as for the greeter, with `id = "http_routes"`,
 `services = ["sdk"]` and `http.route` in `requires`. `/plugins/http_routes/hooks/now` answers
-"now" at once, `/plugins/http_routes/hooks/later` answers "later" from a timer, and
+"GET /hooks/now" at once, `/plugins/http_routes/hooks/later` answers "later" from a timer, and
 `/plugins/http_routes/hooks/never` is answered 504 after 30 seconds.
 
 ## Example: the group variable reader
