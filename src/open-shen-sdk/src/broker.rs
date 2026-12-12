@@ -43,6 +43,8 @@ const SUCC: i32 = Retcode::SUCC.0;
 const FAIL: i32 = Retcode::FAIL.0;
 /// A hub that went away never takes the queued changes, so shutdown stops waiting for it.
 const DRAIN_FOR: Duration = Duration::from_secs(5);
+/// `account.get_many` reads at once; each is up to 100 rows.
+const RECHECK_IN_FLIGHT: usize = 4;
 /// The store error stays in sdk's log, so a caller never sees a database detail.
 const INTERNAL_TEXT: &str = "sdk internal error";
 
@@ -156,7 +158,7 @@ struct Listeners {
 }
 
 impl Listeners {
-    /// Subscribes the logins first, then the rest under a second in-flight bound.
+    /// Subscribes the logins first, then the rest under a second bound and rechecks under a third.
     async fn subscribe_rpcs(&mut self, max_in_flight: usize) -> Result<(), BrokerError> {
         self.add("token.verify", GATE, &sdk::TOKEN_VERIFY, verify_token)
             .await?;
@@ -164,13 +166,6 @@ impl Listeners {
         self.permits = Arc::new(Semaphore::new(max_in_flight));
         self.add("account.get", GAME_OR_ADMIN, &sdk::ACCOUNT_GET, get_account)
             .await?;
-        self.add(
-            "account.get_many",
-            GAME,
-            &sdk::ACCOUNT_GET_MANY,
-            get_accounts,
-        )
-        .await?;
         self.add(
             "account.create",
             ADMIN,
@@ -254,6 +249,15 @@ impl Listeners {
             ADMIN,
             &sdk::API_KEY_REVOKE,
             revoke_api_key,
+        )
+        .await?;
+        // A region's recheck storm waits here, never on the bound the login checks share.
+        self.permits = Arc::new(Semaphore::new(RECHECK_IN_FLIGHT));
+        self.add(
+            "account.get_many",
+            GAME,
+            &sdk::ACCOUNT_GET_MANY,
+            get_accounts,
         )
         .await?;
 
@@ -509,7 +513,6 @@ async fn get_accounts(shared: Arc<Shared>, request: GetAccountsReq) -> Reply<Get
     let rows = rows.map_err(|error| Failure::Internal(error.to_string()))?;
     let now = UnixMillis::now();
     let accounts = rows.iter().map(|row| account_info(row, now)).collect();
-
 
     Ok(GetAccountsRsp {
         retcode: SUCC,
@@ -1225,6 +1228,71 @@ mod tests {
         let identity = Identity::new(scope, kind, ServerId::new(1).unwrap()).unwrap();
         let config: BrokerConfig = toml::from_str("kind = \"in_process\"").unwrap();
         Broker::in_process(bus, identity, &config)
+    }
+
+    #[tokio::test]
+    async fn a_write_holding_the_shared_bound_leaves_room_for_account_get_many() {
+        let text = "[sdk]\npassword_transport = \"rsa_or_plain\"\n[sdk.http]\n\
+                    listen = \"127.0.0.1:0\"\n[sdk.database]\nurl = \"sqlite::memory:\"\n\
+                    [broker]\nkind = \"in_process\"\n";
+        let config = crate::load_config(&ConfigDoc::from_parts(text, Vec::new()).unwrap()).unwrap();
+        let store = Arc::new(Store::connect(&config.database).await.unwrap());
+        let services = Sdk {
+            accounts: Accounts::new(store.clone(), &config, None),
+            settings: Settings::new(store.clone()),
+            audit: Audit::new(store.clone(), 0),
+            keys: ApiKeys::load(store.clone(), None).unwrap(),
+            store,
+        };
+        let bus = InProcessBus::new();
+        let server = broker(&bus, Scope::Global, ServiceKind::Sdk);
+        let shared = Arc::new(Shared {
+            sdk: services,
+            broker: server,
+            setting_writes: Mutex::new(()),
+            plugin_kv_writes: Mutex::new(()),
+        });
+        let shutdown = CancellationToken::new();
+        let mut listeners = Listeners {
+            shared: shared.clone(),
+            shutdown: shutdown.clone(),
+            tasks: JoinSet::new(),
+            permits: Arc::new(Semaphore::new(1)),
+        };
+        listeners.subscribe_rpcs(1).await.unwrap();
+        let dev = Scope::Region(Region::new("dev").unwrap());
+        let game = broker(&bus, dev, ServiceKind::Game);
+        let writing = shared.setting_writes.lock().await;
+
+        let put = PutSettingReq {
+            key: "clock/dev".into(),
+            ..PutSettingReq::default()
+        };
+        let (put_game, put_route) = (game.clone(), game.route(&sdk::SETTING_PUT));
+        let held = tokio::spawn(async move {
+            let context = Context::new_trace();
+            let _ = put_game
+                .request_with_timeout(&put_route, &put, &context, WAIT)
+                .await;
+        });
+        tokio::time::sleep(Duration::from_millis(50)).await;
+        let context = Context::new_trace();
+        let get = GetAccountReq {
+            key: Some(Key::AccountId(1)),
+            ..GetAccountReq::default()
+        };
+        let get_route = game.route(&sdk::ACCOUNT_GET);
+        let short = Duration::from_millis(100);
+        let get = game.request_with_timeout(&get_route, &get, &context, short);
+        let many = GetAccountsReq { account_ids: vec![1], ..GetAccountsReq::default() };
+        let many_route = game.route(&sdk::ACCOUNT_GET_MANY);
+        let many = game.request_with_timeout(&many_route, &many, &context, WAIT);
+
+        assert!(get.await.is_err(), "the write holds the one shared permit");
+        assert_eq!(many.await.unwrap().retcode, SUCC);
+        drop(writing);
+        held.await.unwrap();
+        shutdown.cancel();
     }
 
     #[tokio::test]
