@@ -388,6 +388,17 @@ pub(crate) const LOOP_FIRST: QuestId = QuestId(99701);
 pub(crate) const LOOP_BACK: QuestId = QuestId(99702);
 pub(crate) const LOOP_LAST: QuestId = QuestId(99703);
 
+/// GM-only steps: the first ends the parent, the two after it set open states.
+pub(crate) const GRANT_MAIN: MainQuestId = MainQuestId(981);
+pub(crate) const GRANT_END: QuestId = QuestId(98101);
+/// Order 3: `SET_OPEN_STATE_V2` of `GRANTED` to 2.
+pub(crate) const GRANT_LAST: QuestId = QuestId(98102);
+/// Order 2: opens `GRANTED` and `REOPENED`, closes `CLOSED`, sets `REFRESH_VAR` to 7.
+pub(crate) const GRANT_STEP: QuestId = QuestId(98103);
+pub(crate) const GRANTED: u32 = 9811;
+pub(crate) const CLOSED: u32 = 9812;
+pub(crate) const REOPENED: u32 = 9813;
+
 /// Accepted while the current avatar stands in `REGION` of `REGION_GROUP`, as 7302301 waits.
 pub(crate) const REGION_QUEST: QuestId = QuestId(95401);
 const REGION_MAIN: MainQuestId = MainQuestId(954);
@@ -977,6 +988,7 @@ pub(crate) fn test_tables() -> QuestTables {
     subs.push(checked);
     subs.extend(glider_subs(&state));
     subs.extend(loop_subs(&state));
+    subs.extend(grant_subs(&state));
     subs.extend(cricket_subs(&state));
     subs.extend(refresh_subs(&state));
     subs.extend(multi_fail_subs(&state));
@@ -1087,6 +1099,7 @@ pub(crate) fn test_tables() -> QuestTables {
             repeatable: true,
             ..main_row(LOOP_MAIN, PlayMode::All)
         },
+        main_row(GRANT_MAIN, PlayMode::All),
         main_row(CRICKET_MAIN, PlayMode::Single),
         main_row(CRICKET_OR_MAIN, PlayMode::Single),
         main_row(HELD_REFRESH_MAIN, PlayMode::Single),
@@ -2462,6 +2475,39 @@ fn loop_subs(state: &dyn Fn(QuestId, QuestState) -> Vec<QuestCond>) -> Vec<SubQu
     last.finish_parent = true;
 
     vec![last, back, sub(LOOP_FIRST, LOOP_MAIN, 1, gm_only())]
+}
+
+fn grant_subs(state: &dyn Fn(QuestId, QuestState) -> Vec<QuestCond>) -> Vec<SubQuestRow> {
+    let gm_only = || state(QuestId(4242), QuestState::Finished);
+    let exec = |kind, params: [&str; 2]| QuestExec {
+        kind: TypeName::Known(kind),
+        params: params.map(Into::into).to_vec(),
+    };
+    let set_open_state = |id: u32, value| {
+        let id = id.to_string();
+        exec(QuestExecType::SetOpenState, [id.as_str(), value])
+    };
+
+    let mut end = sub(GRANT_END, GRANT_MAIN, 1, gm_only());
+    end.finish_parent = true;
+
+    let refresh_var = REFRESH_VAR.to_string();
+    let mut step = sub(GRANT_STEP, GRANT_MAIN, 2, gm_only());
+    step.finish_exec = vec![
+        set_open_state(GRANTED, "1"),
+        set_open_state(CLOSED, "0"),
+        set_open_state(REOPENED, "1"),
+        exec(
+            QuestExecType::SetQuestGlobalVar,
+            [refresh_var.as_str(), "7"],
+        ),
+    ];
+
+    let mut last = sub(GRANT_LAST, GRANT_MAIN, 3, gm_only());
+    let granted = GRANTED.to_string();
+    last.finish_exec = vec![exec(QuestExecType::SetOpenStateV2, [granted.as_str(), "2"])];
+
+    vec![end, last, step]
 }
 
 fn cricket_subs(state: &dyn Fn(QuestId, QuestState) -> Vec<QuestCond>) -> Vec<SubQuestRow> {

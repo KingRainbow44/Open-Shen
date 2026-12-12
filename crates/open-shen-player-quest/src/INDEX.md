@@ -38,7 +38,8 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
   `parent_state`, `is_quest_finished`, `finished_res_collections` (official
   `getAllFinishQuestResCollection`), and the player-core evaluators for `QuestFinished` and
   `MainQuestFinished`. A `force_finish` that ends its main runs the `SET_IS_FLYABLE` finish exec of
-  each step it skipped (35604 of main 356).
+  each step it skipped (35604 of main 356); a `force_finish_parent` runs every finish exec of the
+  steps the end dropped, by order, without finishing them.
 - `chapter/mod.rs`: `set_state` (official `setChapterStateByParentQuestId`, a backward move warns),
   `chapter_of`, `begun_by_main`, `begun_by_quest`, `can_start_parent` (the chapter's level gate),
   `is_pre_open`, `need_level` and `record_pre_open` (official `isChapterPreOpen`, the in-activity
