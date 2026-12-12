@@ -3,9 +3,11 @@ use std::io::{self, Write};
 use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
 
+use rustls_pki_types::pem::PemObject;
+use rustls_pki_types::{CertificateDer, ServerName};
 use sha2::{Digest, Sha256};
 use tonic::transport::{Identity, ServerTlsConfig};
-use tracing::info;
+use tracing::{info, warn};
 
 use crate::AdminServerError;
 use crate::config::AdminTlsConfig;
@@ -13,6 +15,7 @@ use crate::config::AdminTlsConfig;
 const CERT_FILE: &str = "cert.pem";
 const KEY_FILE: &str = "key.pem";
 const GENERATED_VALID_DAYS: i64 = 3653;
+const STALE_STAGING: std::time::Duration = std::time::Duration::from_secs(60);
 
 /// Bearer tokens never cross a network in clear: only a loopback listen may go without TLS.
 pub fn check_listen(
@@ -51,6 +54,8 @@ pub fn server_tls(config: &AdminTlsConfig) -> Result<ServerTlsConfig, AdminServe
         )));
     }
 
+    sweep_stale_staging(dir);
+
     match generated {
         Some(fingerprint) => info!(
             "generated the admin certificate in {}, sha256 {fingerprint}",
@@ -64,7 +69,16 @@ pub fn server_tls(config: &AdminTlsConfig) -> Result<ServerTlsConfig, AdminServe
             AdminServerError::Config(format!("reading {}: {error}", path.display()))
         })
     };
-    let identity = Identity::from_pem(read(&cert_path)?, read(&key_path)?);
+    let cert_pem = read(&cert_path)?;
+    let missing = uncovered_names(&cert_pem, &config.names);
+    if !missing.is_empty() {
+        warn!(
+            "the admin certificate in {} is not valid for {}; regenerate it or add the names",
+            dir.display(),
+            missing.join(", ")
+        );
+    }
+    let identity = Identity::from_pem(cert_pem, read(&key_path)?);
 
     Ok(ServerTlsConfig::new().identity(identity))
 }
@@ -108,7 +122,8 @@ fn write_pair(dir: &Path, key: &[u8], cert: &[u8]) -> io::Result<()> {
     let (key_path, cert_path) = (dir.join(KEY_FILE), dir.join(CERT_FILE));
 
     let placed = write_private(&key_temp, key)
-        .and_then(|()| fs::write(&cert_temp, cert))
+        .and_then(|()| write_synced(&cert_temp, cert))
+        .and_then(|()| sync_dir(dir))
         .and_then(|()| fs::hard_link(&cert_temp, &cert_path))
         .and_then(|()| match fs::hard_link(&key_temp, &key_path) {
             // A loading admin may have finished this pair from our staged key first.
@@ -118,7 +133,8 @@ fn write_pair(dir: &Path, key: &[u8], cert: &[u8]) -> io::Result<()> {
                 Err(error)
             }
             Ok(()) => Ok(()),
-        });
+        })
+        .and_then(|()| sync_dir(dir));
 
     for temp in [&key_temp, &cert_temp] {
         let _ = fs::remove_file(temp);
@@ -135,7 +151,8 @@ fn finish_pair(dir: &Path, cert_path: &Path, key_path: &Path) -> io::Result<()> 
     }
 
     match fs::hard_link(&key_temp, key_path) {
-        Err(error) if error.kind() != io::ErrorKind::AlreadyExists => return Err(error),
+        // The writer may have placed it and dropped its staged copy since we looked.
+        Err(error) if !key_path.exists() => return Err(error),
         _ => {}
     }
 
@@ -144,6 +161,53 @@ fn finish_pair(dir: &Path, cert_path: &Path, key_path: &Path) -> io::Result<()> 
     }
 
     Ok(())
+}
+
+/// The configured names the certificate in `cert_pem` is not valid for.
+fn uncovered_names(cert_pem: &[u8], names: &[String]) -> Vec<String> {
+    // A pair we can't parse fails at the TLS load, with a better error.
+    let Ok(der) = CertificateDer::from_pem_slice(cert_pem) else {
+        return Vec::new();
+    };
+    let Ok(cert) = webpki::EndEntityCert::try_from(&der) else {
+        return Vec::new();
+    };
+
+    names
+        .iter()
+        .filter(|name| {
+            ServerName::try_from(name.as_str()).map_or(true, |name| {
+                cert.verify_is_valid_for_subject_name(&name).is_err()
+            })
+        })
+        .cloned()
+        .collect()
+}
+
+/// Deletes staged key and cert files older than `STALE_STAGING`, left by a run that died.
+fn sweep_stale_staging(dir: &Path) {
+    let Ok(entries) = fs::read_dir(dir) else {
+        return;
+    };
+
+    for entry in entries.flatten() {
+        let name = entry.file_name();
+        let name = name.to_string_lossy();
+        let staged = name.ends_with(".new")
+            && [KEY_FILE, CERT_FILE]
+                .iter()
+                .any(|file| name.starts_with(&format!(".{file}.")));
+        let stale = entry
+            .metadata()
+            .and_then(|meta| meta.modified())
+            .ok()
+            .and_then(|modified| modified.elapsed().ok())
+            .is_some_and(|age| age > STALE_STAGING);
+
+        if staged && stale {
+            let _ = fs::remove_file(entry.path());
+        }
+    }
 }
 
 /// The key and cert temp names, unique to the cert so concurrent runs never share one.
@@ -164,7 +228,26 @@ fn write_private(path: &Path, contents: &[u8]) -> io::Result<()> {
     #[cfg(unix)]
     std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
 
-    options.open(path)?.write_all(contents)
+    let mut file = options.open(path)?;
+    file.write_all(contents)?;
+    file.sync_all()
+}
+
+/// Flushed to disk before it can be linked, so a power cut never leaves an empty file placed.
+fn write_synced(path: &Path, contents: &[u8]) -> io::Result<()> {
+    let mut file = fs::File::create(path)?;
+    file.write_all(contents)?;
+    file.sync_all()
+}
+
+#[cfg(unix)]
+fn sync_dir(dir: &Path) -> io::Result<()> {
+    fs::File::open(dir)?.sync_all()
+}
+
+#[cfg(not(unix))]
+fn sync_dir(_dir: &Path) -> io::Result<()> {
+    Ok(())
 }
 
 #[cfg(test)]
@@ -320,6 +403,84 @@ mod tests {
 
         assert_eq!(fs::read(scratch.0.join(KEY_FILE)).unwrap(), key);
         assert!(!key_temp.exists() && !cert_temp.exists());
+    }
+
+    #[test]
+    fn admins_racing_on_an_empty_dir_all_load_one_pair() {
+        const ADMINS: usize = 8;
+        const ROUNDS: usize = 40;
+
+        for round in 0..ROUNDS {
+            let scratch = ScratchDir::new(&format!("race-{round}"));
+            let config = scratch.config();
+            let start = std::sync::Barrier::new(ADMINS);
+
+            std::thread::scope(|scope| {
+                let admins: Vec<_> = (0..ADMINS)
+                    .map(|_| {
+                        scope.spawn(|| {
+                            start.wait();
+                            server_tls(&config).map(|_| ())
+                        })
+                    })
+                    .collect();
+                for admin in admins {
+                    admin.join().unwrap().unwrap();
+                }
+            });
+
+            let mut left: Vec<_> = fs::read_dir(&scratch.0)
+                .unwrap()
+                .map(|entry| entry.unwrap().file_name())
+                .collect();
+            left.sort();
+            assert_eq!(left, [CERT_FILE, KEY_FILE], "round {round}");
+            let cert = pem_body(&fs::read_to_string(scratch.0.join(CERT_FILE)).unwrap());
+            let key = fs::read_to_string(scratch.0.join(KEY_FILE)).unwrap();
+            let public = rcgen::KeyPair::from_pem(&key)
+                .unwrap()
+                .public_key_raw()
+                .to_vec();
+            let paired = cert.windows(public.len()).any(|bytes| bytes == public);
+            assert!(paired, "round {round}: the key does not belong to the cert");
+        }
+    }
+
+    #[test]
+    fn names_the_certificate_does_not_cover_are_listed() {
+        let scratch = ScratchDir::new("uncovered");
+        server_tls(&scratch.config()).unwrap();
+        let cert = fs::read(scratch.0.join(CERT_FILE)).unwrap();
+        let wanted = ["localhost", "admin", "admin-2", "admin-3"].map(str::to_owned);
+
+        assert_eq!(uncovered_names(&cert, &wanted), ["admin-2", "admin-3"]);
+        assert!(uncovered_names(&cert, &wanted[..2]).is_empty());
+    }
+
+    #[test]
+    fn staged_files_older_than_a_minute_are_swept_at_load() {
+        let scratch = ScratchDir::new("sweep");
+        server_tls(&scratch.config()).unwrap();
+        let old = scratch.0.join(".key.pem.0123456789abcdef.new");
+        let fresh = scratch.0.join(".cert.pem.fedcba9876543210.new");
+        let other = scratch.0.join(".keep");
+        for path in [&old, &fresh, &other] {
+            fs::write(path, "x").unwrap();
+        }
+        let aged = std::time::SystemTime::now() - 2 * STALE_STAGING;
+        for path in [&old, &other] {
+            fs::File::options()
+                .write(true)
+                .open(path)
+                .unwrap()
+                .set_modified(aged)
+                .unwrap();
+        }
+
+        server_tls(&scratch.config()).unwrap();
+
+        assert!(!old.exists());
+        assert!(fresh.exists() && other.exists());
     }
 
     #[test]

@@ -603,6 +603,38 @@ Then append it to `COMPOSE_FILE` in `infra.env` and run `up -d`. Docker's DNS an
 - Keep the hosts' clocks in sync, as [Keeping clocks in sync](#keeping-clocks-in-sync) describes
   for more than one sdk.
 
+## A second admin server
+
+A region runs one admin server. A copy needs its own `OPEN_SHEN__SERVER__ID`, because node
+refuses a second admin with the same id, and its own port on the host. Save this as
+`resources/compose/admin-scale.local.yml`:
+
+```yaml
+services:
+    admin-2:
+        extends: { file: region-deploy.yml, service: admin }
+        ports: !override ["127.0.0.1:22401:22400"]
+        environment:
+            OPEN_SHEN__SERVER__ID: "2"
+```
+
+Then append it to the region's `COMPOSE_FILE` and run `up -d`.
+
+- `extends` keeps the `admin-tls` volume, so both copies serve the same certificate and a CLI
+  that trusts one trusts the other. Do not give the copy its own volume.
+- When both copies start on an empty volume, the first to finish writing generates the pair and
+  the other loads it. Neither replaces a pair that already exists.
+- A generated certificate is valid for `localhost`, `admin` and `admin-2`. A CLI that reaches a copy
+  by its service name (`https://admin-2:22400`) or through the host port (`https://localhost:22401`)
+  verifies against the same `--ca` file. The shipped `cli` service targets `https://admin:22400`.
+- A third copy, or any other hostname, needs its name in the certificate, which is fixed when the
+  pair is generated. Set `OPEN_SHEN__ADMIN__TLS__NAMES: '["localhost", "admin", "admin-2", "admin-3"]'`
+  on every admin copy before the first start. A volume that already holds a pair keeps it: stop the
+  admins, delete `cert.pem` and `key.pem` from the volume and start them again, then give the CLI
+  the new `cert.pem`. A copy whose certificate lacks one of its configured names logs a warning at
+  start.
+- A load balancer in front of the two ports is optional. Put its hostname in `names` as well.
+
 ## A region on another host
 
 A region can run on a different host from infra. Its servers still need infra's NATS, and the

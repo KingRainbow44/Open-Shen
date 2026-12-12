@@ -995,6 +995,18 @@ follow these answers.
   the 4-tuple only changes on a NAT rebinding. One dispatcher task splits the tunnel events over
   the routers. Default shards are the cores up to 8 on Linux only: the BSDs give all unicast to
   one socket of a reuseport group. In-game checks not run.
+- [12-12-2026] (16:27:00) Phase 3 built on `fix/admin-shared-certificate`. Generation was already
+  create-only (hard links, the loser loads the winner's pair); the racing test now proves eight
+  admins on one empty dir all load one matching pair. One window was left: a loader finishing the
+  half-placed pair failed when the writer placed the key first, and now accepts it. DEPLOYING
+  gains "A second admin server" (`admin-2` on the same `admin-tls` volume). The CLI check under
+  PLT-200 is not run.
+- [12-12-2026] (22:10:00) Phase 3 reworked on `fix/admin-shared-certificate` after review. The
+  default certificate names gain `admin-2`, so the CLI reaches a second copy by service name with
+  the same `--ca`; further names go in `OPEN_SHEN__ADMIN__TLS__NAMES` before the first generation
+  (DEPLOYING says how to regenerate). A loaded pair that misses a configured name logs a warning,
+  staged files older than a minute are swept at load, and the staged key and cert are fsynced
+  with the directory before they are linked. Both PLT-200 in-game checks are unticked; not run.
 - [12-12-2026] (16:05:30) Phase 1 built on `fix/data-uid-sequence`: migration 0017 adds
   `player_uid_seq` (a Postgres sequence, a one-row `last_uid` table on SQLite and MySQL, the
   `player_uid` counter document on MongoDB, stamp 17) from the highest stored uid. `allocate_uid`

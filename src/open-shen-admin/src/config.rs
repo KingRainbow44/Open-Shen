@@ -35,7 +35,7 @@ pub struct AdminConfig {
 pub struct AdminTlsConfig {
     /// Holds `cert.pem` and `key.pem`, generated on first start when both are absent.
     pub dir: PathBuf,
-    /// The names a generated certificate is valid for.
+    /// The names a generated certificate is valid for (`admin` and its `admin-2` copy by default).
     #[serde(default = "default_tls_names")]
     pub names: Vec<String>,
 }
@@ -84,7 +84,11 @@ impl fmt::Debug for TokenConfig {
 }
 
 fn default_tls_names() -> Vec<String> {
-    vec!["localhost".to_owned(), "admin".to_owned()]
+    vec![
+        "localhost".to_owned(),
+        "admin".to_owned(),
+        "admin-2".to_owned(),
+    ]
 }
 
 /// Reads `[admin]` and `[broker]`.
@@ -214,10 +218,10 @@ mod tests {
     }
 
     #[test]
-    fn tls_names_default_to_localhost_and_admin() {
+    fn tls_names_default_to_localhost_admin_and_the_second_admin() {
         let config = load("[admin.tls]\ndir = \"/admin-tls\"\n").unwrap();
 
-        assert_eq!(config.tls.unwrap().names, ["localhost", "admin"]);
+        assert_eq!(config.tls.unwrap().names, ["localhost", "admin", "admin-2"]);
     }
 
     #[test]
