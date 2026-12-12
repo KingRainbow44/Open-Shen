@@ -16,19 +16,39 @@ configs:
 
             leafnodes {
                 remotes [{
-                    url: "tls://leaf_${REGION:?set REGION}:${NATS_LEAF_PASSWORD:?set NATS_LEAF_PASSWORD to this region's password in infra's NATS_LEAF_USERS}@${NATS_HUB:?set NATS_HUB to infra's leaf listener as HOST:7422}"
+                    # Built at start from the secret, so `docker compose config` never shows it.
+                    url: $$NATS_LEAF_URL
                     tls { ca_file: /etc/nats/hub-ca.pem }
                 }]
             }
+
+secrets:
+    nats-leaf-password:
+        environment: NATS_LEAF_PASSWORD
 
 services:
     # Region network only: on the shared one, every region's leaf would answer to `leaf`.
     leaf:
         image: nats:2.15-alpine
         restart: unless-stopped
-        command: ["-c", "/etc/nats/nats.conf"]
-        environment: { NATS_TOKEN: "${NATS_TOKEN:?set NATS_TOKEN}" }
+        entrypoint:
+            - /bin/sh
+            - -c
+            - |
+                password=$$(cat /run/secrets/nats-leaf-password)
+                if [ -z "$$password" ]; then
+                    echo "set NATS_LEAF_PASSWORD to this region's password in infra's NATS_LEAF_USERS" >&2
+                    exit 1
+                fi
+                export NATS_LEAF_URL="tls://leaf_$$REGION:$$password@$$NATS_HUB"
+                exec nats-server -c /etc/nats/nats.conf
+        command: []
+        environment:
+            NATS_TOKEN: ${NATS_TOKEN:?set NATS_TOKEN}
+            REGION: ${REGION:?set REGION}
+            NATS_HUB: ${NATS_HUB:?set NATS_HUB to infra's leaf listener as HOST:7422}
         configs: [{ source: leaf, target: /etc/nats/nats.conf }]
+        secrets: [nats-leaf-password]
         volumes:
             - ${NATS_HUB_CA:?set NATS_HUB_CA to the CA file that signed infra's leaf certificate}:/etc/nats/hub-ca.pem:ro
             - leaf-js:/data
