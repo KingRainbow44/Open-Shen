@@ -18,7 +18,12 @@ pub struct NodeConfig {
     pub pending_login_ttl_ms: u64,
     /// At least one `broker.heartbeat_interval_ms`, so every server re-registers inside it.
     pub recovery_window_ms: u64,
+    /// One liveness ping's wait, and the least time each attempt takes.
     pub probe_timeout_ms: u64,
+    /// Failed pings in a row before node takes the server down and purges its players.
+    pub probe_attempts: u32,
+    /// Startup's wait for another node's `server.list` answer; silence counts as no node.
+    pub another_node_timeout_ms: u64,
     /// `[plugins]`, set by `load_config`.
     #[serde(skip)]
     pub plugins: PluginsConfig,
@@ -30,7 +35,9 @@ impl Default for NodeConfig {
             server_ttl_ms: open_shen_transport::catalogue::node::DEFAULT_SERVER_TTL_MS,
             pending_login_ttl_ms: 60_000,
             recovery_window_ms: 10_000,
-            probe_timeout_ms: 1_000,
+            probe_timeout_ms: 2_000,
+            probe_attempts: 3,
+            another_node_timeout_ms: 5_000,
             plugins: PluginsConfig::default(),
         }
     }
@@ -47,6 +54,10 @@ impl NodeConfig {
 
     pub fn probe_timeout(&self) -> Duration {
         Duration::from_millis(self.probe_timeout_ms)
+    }
+
+    pub fn another_node_timeout(&self) -> Duration {
+        Duration::from_millis(self.another_node_timeout_ms)
     }
 }
 
@@ -66,6 +77,10 @@ pub fn load_config(doc: &ConfigDoc) -> Result<NodeConfig, ConfigError> {
     if config.recovery_window_ms < heartbeat {
         let detail = format!("must be at least the {heartbeat} ms heartbeat interval");
         return Err(invalid("recovery_window_ms", detail));
+    }
+
+    if config.probe_attempts == 0 {
+        return Err(invalid("probe_attempts", "must be at least 1".into()));
     }
 
     Ok(config)
@@ -90,6 +105,10 @@ mod tests {
         assert_eq!(store.server_ttl, Duration::from_secs(15));
         assert_eq!(store.pending_login_ttl, Duration::from_secs(60));
         assert_eq!(store.recovery_window, Duration::from_secs(10));
+        let config = NodeConfig::default();
+        assert_eq!(config.probe_timeout(), Duration::from_secs(2));
+        assert_eq!(config.probe_attempts, 3);
+        assert_eq!(config.another_node_timeout(), Duration::from_secs(5));
     }
 
     #[test]
@@ -117,6 +136,18 @@ mod tests {
             short,
             Err(ConfigError::Invalid { key: "recovery_window_ms", .. })
         ));
+    }
+
+    #[test]
+    fn zero_probe_attempts_is_a_config_error() {
+        let none = load("[node]\nprobe_attempts = 0\n");
+        let one = load("[node]\nprobe_attempts = 1\n");
+
+        assert!(matches!(
+            none,
+            Err(ConfigError::Invalid { key: "probe_attempts", .. })
+        ));
+        assert_eq!(one.unwrap().probe_attempts, 1);
     }
 
     #[test]

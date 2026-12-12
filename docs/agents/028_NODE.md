@@ -1138,3 +1138,18 @@ player landing on the other), PLT-107 (an admin kick and the online gauge).
   their heartbeats had stalled with node. The expiry loop now forgives a tick over 3 s late
   (Design, step 5). Test seen failing first:
   `a_stall_of_node_itself_past_the_ttl_takes_no_server_down`.
+- [12-12-2026] (15:17:32) WAN-safe probes on `fix/node-wan-timeouts`. One 1 s ping decided a
+  game's DOWN, so a single slow answer over a WAN link purged its players. Design:
+  - `[node] probe_attempts` (default 3, at least 1): pings in a row that must fail before
+    `mark_down(.., ProbeFailed)`. Any answer ends the probe with no change.
+  - Each attempt takes at least `probe_timeout_ms` (default now 2000), so an instant
+    `NoResponders` (a NATS route or leaf link flapping) is retried after the window, not at once.
+    A dead game goes DOWN after about 4 s, a hung one after about 6 s, both inside the 15 s TTL.
+    `probe_attempts = 1` with `probe_timeout_ms = 1000` is the old behaviour.
+  - `[node] another_node_timeout_ms` (default 5000, was the 1 s constant): startup's wait for
+    another node's `server.list` answer. A region with no node gets `NoResponders` at once, so
+    the longer wait only costs time when a node answers slowly.
+  - Unit tests (paused time): a held first ping and an answered second keep the game up; a probe
+    with no responder takes the game down no sooner than two windows; a node answering
+    `server.list` after 2 s still refuses startup; the config defaults and `probe_attempts = 0`.
+    No in-game check: the client sees none of this.
