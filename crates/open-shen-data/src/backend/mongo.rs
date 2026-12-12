@@ -14,7 +14,7 @@ use open_shen_types::{AccountId, BlockId, ItemId, PermissionSet, Uid, UnixMillis
 use tracing::warn;
 
 use crate::store::{
-    INSERT_ATTEMPTS, MAX_PENDING_OFFLINE_OPS, log_command_grants, migrated_grants,
+    INSERT_ATTEMPTS, ListBudget, MAX_PENDING_OFFLINE_OPS, log_command_grants, migrated_grants,
     random_replay_request, read_u32, read_u64, stored_bits, stored_millis, stored_u64, token_kind,
     warn_raced_grants,
 };
@@ -1503,27 +1503,31 @@ impl MongoStore {
             .transpose()
     }
 
-    /// Filtered here, since a plugin holds at most `PLUGIN_KV_MAX_ROWS` rows.
+    /// Strings sort by their bytes, so the prefix's keys follow the first key at or past it.
     pub async fn plugin_kv_list(
         &self,
         plugin: &str,
         prefix: &str,
-    ) -> Result<Vec<PluginKvRow>, DataError> {
-        let cursor = self
+        max_bytes: usize,
+    ) -> Result<Option<Vec<PluginKvRow>>, DataError> {
+        let mut cursor = self
             .table(PLUGIN_KV)
-            .find(doc! { "plugin": plugin })
+            .find(doc! { "plugin": plugin, "key": { "$gte": prefix } })
             .sort(doc! { "key": 1 })
             .await?;
 
-        let mut rows = Vec::new();
-        for found in collect(cursor).await? {
-            let row = plugin_kv_row(&found, plugin)?;
-            if row.key.starts_with(prefix) {
-                rows.push(row);
+        let mut rows = ListBudget::new(max_bytes);
+        while cursor.advance().await? {
+            let row = plugin_kv_row(&cursor.deserialize_current()?, plugin)?;
+            if !row.key.starts_with(prefix) {
+                break;
+            }
+            if !rows.push(row) {
+                return Ok(None);
             }
         }
 
-        Ok(rows)
+        Ok(Some(rows.into_rows()))
     }
 
     pub async fn plugin_kv_rows(&self, plugin: &str) -> Result<u64, DataError> {

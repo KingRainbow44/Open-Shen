@@ -5,6 +5,7 @@
 use std::fmt::Display;
 use std::num::NonZeroU64;
 
+use futures_util::TryStreamExt;
 use open_shen_types::{AccountId, BlockId, ItemId, PermissionSet, Uid, UnixMillis};
 use sqlx::migrate::{Migrate, Migrator};
 use sqlx::{
@@ -13,7 +14,7 @@ use sqlx::{
 use tracing::warn;
 
 use crate::store::{
-    COMMAND_GRANTS_STEP, INSERT_ATTEMPTS, MAX_PENDING_OFFLINE_OPS, log_command_grants,
+    COMMAND_GRANTS_STEP, INSERT_ATTEMPTS, ListBudget, MAX_PENDING_OFFLINE_OPS, log_command_grants,
     migrated_grants, random_replay_request, read_u32, read_u64, stored_bits, stored_ids,
     stored_millis, stored_u64, token_kind, warn_raced_grants,
 };
@@ -1390,13 +1391,20 @@ where
         &self,
         plugin: &str,
         prefix: &str,
-    ) -> Result<Vec<PluginKvRow>, DataError> {
-        let rows = sqlx::query(PLUGIN_KV_LIST)
+        max_bytes: usize,
+    ) -> Result<Option<Vec<PluginKvRow>>, DataError> {
+        let mut found = sqlx::query(PLUGIN_KV_LIST)
             .bind(plugin)
             .bind(prefix)
-            .fetch_all(&self.pool)
-            .await?;
-        rows.iter().map(|row| plugin_kv_row(row, plugin)).collect()
+            .fetch(&self.pool);
+        let mut rows = ListBudget::new(max_bytes);
+        while let Some(row) = found.try_next().await? {
+            if !rows.push(plugin_kv_row(&row, plugin)?) {
+                return Ok(None);
+            }
+        }
+
+        Ok(Some(rows.into_rows()))
     }
 
     pub async fn plugin_kv_rows(&self, plugin: &str) -> Result<u64, DataError> {

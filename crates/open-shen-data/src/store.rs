@@ -502,13 +502,14 @@ impl Store {
         forward!(self.plugin_kv_get(plugin, key))
     }
 
-    /// In key order; `""` lists every row of the plugin.
+    /// In key order, `None` once the keys and values read pass `max_bytes`.
     pub async fn plugin_kv_list(
         &self,
         plugin: &str,
         prefix: &str,
-    ) -> Result<Vec<PluginKvRow>, DataError> {
-        forward!(self.plugin_kv_list(plugin, prefix))
+        max_bytes: usize,
+    ) -> Result<Option<Vec<PluginKvRow>>, DataError> {
+        forward!(self.plugin_kv_list(plugin, prefix, max_bytes))
     }
 
     /// Every step is one statement, so racing writers through other dbgates stay correct.
@@ -757,6 +758,34 @@ const PLUGIN_KV_WRITE_BITS: u32 = 16;
 pub(crate) const MAX_PENDING_OFFLINE_OPS: i64 = 1000;
 /// Migration 0012's `pending_data_migration` row.
 pub(crate) const COMMAND_GRANTS_STEP: &str = "command_grants";
+
+/// A list's rows, held to a byte budget while they are read.
+pub(crate) struct ListBudget {
+    rows: Vec<PluginKvRow>,
+    left: usize,
+}
+
+impl ListBudget {
+    pub(crate) fn new(max_bytes: usize) -> Self {
+        Self { rows: Vec::new(), left: max_bytes }
+    }
+
+    /// False once the keys and values pass the budget.
+    pub(crate) fn push(&mut self, row: PluginKvRow) -> bool {
+        let Some(left) = self.left.checked_sub(row.key.len() + row.value.len()) else {
+            return false;
+        };
+
+        self.left = left;
+        self.rows.push(row);
+
+        true
+    }
+
+    pub(crate) fn into_rows(self) -> Vec<PluginKvRow> {
+        self.rows
+    }
+}
 
 /// Clock-seeded, so a key deleted and written again never repeats a version a stale cas holds.
 fn first_plugin_kv_version(now: UnixMillis) -> u64 {

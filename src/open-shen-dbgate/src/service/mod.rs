@@ -1136,11 +1136,10 @@ fn plugin_kv(shared: &Shared, req: PluginKvReq) -> Result<Planned<PluginKvRsp>, 
                 return Ok(PluginKvRsp { entries, ..PluginKvRsp::default() });
             }
             PluginKvKind::List => {
-                let rows = store.plugin_kv_list(&plugin, &key).await?;
-                let bytes: usize = rows.iter().map(|row| row.key.len() + row.value.len()).sum();
-                if bytes > PLUGIN_KV_MAX_LIST_BYTES {
+                let listed = store.plugin_kv_list(&plugin, &key, PLUGIN_KV_MAX_LIST_BYTES);
+                let Some(rows) = listed.await? else {
                     return Ok(result(PluginKvResult::TOO_LARGE));
-                }
+                };
 
                 let entries = rows.into_iter().map(convert::plugin_kv_entry).collect();
                 return Ok(PluginKvRsp { entries, ..PluginKvRsp::default() });

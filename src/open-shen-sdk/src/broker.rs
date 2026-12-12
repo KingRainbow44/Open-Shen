@@ -707,11 +707,10 @@ async fn plugin_kv(shared: Arc<Shared>, request: PluginKvReq) -> Reply<PluginKvR
             return Ok(entries(row.into_iter().collect()));
         }
         PluginKvOp::LIST => {
-            let rows = store.plugin_kv_list(plugin, key).await.map_err(internal)?;
-            let bytes: usize = rows.iter().map(|row| row.key.len() + row.value.len()).sum();
-            if bytes > PLUGIN_KV_MAX_LIST_BYTES {
+            let listed = store.plugin_kv_list(plugin, key, PLUGIN_KV_MAX_LIST_BYTES);
+            let Some(rows) = listed.await.map_err(internal)? else {
                 return Ok(plugin_kv_result(PluginKvResult::TOO_LARGE));
-            }
+            };
             return Ok(entries(rows));
         }
         PluginKvOp::PUT if request.value.is_none() => {

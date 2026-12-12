@@ -576,6 +576,7 @@ suite!(
         a_plugin_reads_and_lists_only_its_own_kv_rows,
         a_plugin_at_its_row_quota_may_update_but_not_add_rows,
         a_plugin_kv_key_written_again_after_a_delete_never_takes_a_stale_cas,
+        a_plugin_kv_list_past_its_byte_budget_answers_none,
     ],
     file: [
         a_second_connect_keeps_the_stored_rows,
@@ -3919,6 +3920,7 @@ async fn a_deleted_multi_blob_loads_as_absent(db: &TestDb) {
 }
 
 const KV_PLUGIN: &str = "login_guard";
+const KV_BUDGET: usize = 1024;
 
 fn kv_write<'a>(
     key: &'a str,
@@ -3959,10 +3961,17 @@ async fn a_plugin_kv_put_raises_the_version_and_lists_by_prefix(db: &TestDb) {
         Some(kv_row("ip/1", b"b", 2))
     );
     assert_eq!(
-        store.plugin_kv_list(KV_PLUGIN, "ip/").await.unwrap(),
-        [kv_row("ip/0", b"c", 1), kv_row("ip/1", b"b", 2)]
+        store
+            .plugin_kv_list(KV_PLUGIN, "ip/", KV_BUDGET)
+            .await
+            .unwrap(),
+        Some(vec![kv_row("ip/0", b"c", 1), kv_row("ip/1", b"b", 2)])
     );
-    assert_eq!(store.plugin_kv_list(KV_PLUGIN, "").await.unwrap().len(), 3);
+    let every = store
+        .plugin_kv_list(KV_PLUGIN, "", KV_BUDGET)
+        .await
+        .unwrap();
+    assert_eq!(every.map(|rows| rows.len()), Some(3));
 }
 
 async fn plugin_kv_cas_writes_only_while_the_row_is_as_expected(db: &TestDb) {
@@ -4027,7 +4036,8 @@ async fn a_plugin_reads_and_lists_only_its_own_kv_rows(db: &TestDb) {
             .unwrap()
             .is_none()
     );
-    assert!(store.plugin_kv_list("third", "").await.unwrap().is_empty());
+    let listed = store.plugin_kv_list("third", "", KV_BUDGET).await.unwrap();
+    assert_eq!(listed, Some(Vec::new()));
 }
 
 async fn a_plugin_kv_key_written_again_after_a_delete_never_takes_a_stale_cas(db: &TestDb) {
@@ -4046,6 +4056,18 @@ async fn a_plugin_kv_key_written_again_after_a_delete_never_takes_a_stale_cas(db
     assert_eq!(lost, PluginKvWritten::Lost);
     let kept = store.plugin_kv_get(KV_PLUGIN, "k").await.unwrap();
     assert_eq!(kept.map(|row| row.value), Some(b"y".to_vec()));
+}
+
+async fn a_plugin_kv_list_past_its_byte_budget_answers_none(db: &TestDb) {
+    let store = db.store().await;
+    store.plugin_kv_write(&kv_put("a", b"1234")).await.unwrap();
+    store.plugin_kv_write(&kv_put("b", b"1234")).await.unwrap();
+
+    let fits = store.plugin_kv_list(KV_PLUGIN, "", 10).await.unwrap();
+    let over = store.plugin_kv_list(KV_PLUGIN, "", 9).await.unwrap();
+
+    assert_eq!(fits.map(|rows| rows.len()), Some(2));
+    assert_eq!(over, None);
 }
 
 async fn a_plugin_at_its_row_quota_may_update_but_not_add_rows(db: &TestDb) {

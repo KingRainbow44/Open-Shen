@@ -7,12 +7,13 @@ publish.workspace = true
 
 [features]
 default = ["sqlite", "postgres", "mysql", "mongodb"]
-sqlite = ["sqlx/sqlite-bundled", "dep:metrics", "dep:rand", "dep:serde", "dep:tracing"]
-postgres = ["sqlx/postgres", "dep:metrics", "dep:rand", "dep:serde", "dep:tracing"]
-mysql = ["sqlx/mysql", "dep:metrics", "dep:rand", "dep:serde", "dep:tracing"]
+sqlite = ["dep:futures-util", "sqlx/sqlite-bundled", "dep:metrics", "dep:rand", "dep:serde", "dep:tracing"]
+postgres = ["dep:futures-util", "sqlx/postgres", "dep:metrics", "dep:rand", "dep:serde", "dep:tracing"]
+mysql = ["dep:futures-util", "sqlx/mysql", "dep:metrics", "dep:rand", "dep:serde", "dep:tracing"]
 mongodb = ["dep:mongodb", "dep:metrics", "dep:rand", "dep:serde", "dep:tokio", "dep:tracing"]
 
 [dependencies]
+futures-util = { workspace = true, optional = true }
 metrics = { workspace = true, optional = true }
 mongodb = { workspace = true, optional = true }
 open-shen-types = { workspace = true }

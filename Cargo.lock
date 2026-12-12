@@ -3350,6 +3350,7 @@ dependencies = [
 name = "open-shen-data"
 version = "0.1.0"
 dependencies = [
+ "futures-util",
  "metrics",
  "metrics-util",
  "mongodb",
