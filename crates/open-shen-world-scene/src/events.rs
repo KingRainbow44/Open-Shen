@@ -1,8 +1,9 @@
 use open_shen_ecs::prelude::*;
 use open_shen_proto::game::{EnterType, PlayerWorldSceneInfoListNotify};
-use open_shen_types::{GroupId, Guid, PointId, QuestId, SceneId, Uid};
+use open_shen_types::{EntityCategory, EntityId, GroupId, Guid, PointId, QuestId, SceneId, Uid};
 
 use crate::enter::{CrossWorldDest, TransferReason};
+use crate::entity::ConfigRef;
 use crate::ids::{AreaId, LevelTagId, SceneTagId};
 use crate::kind::SceneKind;
 use crate::scene::cutscene::CutSceneOutcome;
@@ -284,3 +285,35 @@ pub struct SceneTeamChanged {
 }
 
 impl Event for SceneTeamChanged {}
+
+/// What one spawn call placed in one scene, raised only while a server plugin listens.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct EntitiesSpawned {
+    pub scene_id: SceneId,
+    pub entities: Vec<PlacedEntity>,
+}
+
+impl Event for EntitiesSpawned {
+    const COUNTS_TOWARD_CAP: bool = false;
+}
+
+/// What one despawn call took out of one scene, raised only while a server plugin listens.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct EntitiesDespawned {
+    pub scene_id: SceneId,
+    pub entities: Vec<PlacedEntity>,
+}
+
+impl Event for EntitiesDespawned {
+    const COUNTS_TOWARD_CAP: bool = false;
+}
+
+/// An entity as it stood in its scene, read before a despawn takes it away.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct PlacedEntity {
+    pub id: EntityId,
+    pub category: EntityCategory,
+    /// The avatar, monster or gadget id, 0 for the rest.
+    pub type_id: u32,
+    pub config: Option<ConfigRef>,
+}
