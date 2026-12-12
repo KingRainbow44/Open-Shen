@@ -251,19 +251,30 @@ impl script::Host for InstanceState {
 
 #[cfg(test)]
 mod tests {
+    use std::time::{Duration, Instant};
+
     use open_shen_transport::admin::{AdminRequest, Caller, admin_op};
     use tokio::sync::mpsc;
 
     use super::*;
     use crate::messages::{Link, OUTBOX};
     use crate::plugin::LoadedPlugin;
-    use crate::testing::{Loaded, state};
+    use crate::testing::{Loaded, clock, state};
+    use crate::wit::events::{Event, PlayerLogin, PlayerRef};
     use crate::wit::game::{Host as _, SendMailOp};
     use crate::wit::script::{Host as _, LuaTable, LuaValue};
     use crate::wit::types::ItemCount;
 
     const GRANT: &str = "game.write.grant_items";
     const MAIL: &str = "game.write.send_mail";
+    /// What the C# demo's `plugin.toml` requires.
+    const DEMO: &[&str] = &[
+        "event.game.player.logged_in",
+        "event.game.player.leaving",
+        "command.register",
+        GRANT,
+        MAIL,
+    ];
 
     fn mail() -> WitAdminOp {
         WitAdminOp::SendMail(SendMailOp {
@@ -493,5 +504,57 @@ mod tests {
 
         assert!(matches!(ran, Err(OpError::Denied(node)) if node == ADMIN_OP));
         assert!(routed(&mut sent).is_empty());
+    }
+
+    /// Fires every timer of the service instance due an hour and a bit from now, until none is.
+    fn fire_an_hour_on(plugin: &LoadedPlugin) {
+        let (done, fired) = std::sync::mpsc::channel();
+        let later = Instant::now() + Duration::from_secs(3_700);
+        let job = move |service: &mut crate::instance::PluginInstance| {
+            loop {
+                let due = service.state_mut().unwrap().timers.take_due(later);
+                if due.is_empty() {
+                    break;
+                }
+                for timer in due {
+                    service.on_timer(timer.id, timer.tag).unwrap();
+                }
+            }
+            done.send(()).unwrap();
+        };
+
+        plugin.run_on_service(job).unwrap();
+        fired.recv_timeout(Duration::from_secs(30)).unwrap();
+    }
+
+    #[test]
+    fn the_csharp_demo_mails_each_online_player_once_an_hour() {
+        let loaded = Loaded::new("csharp-demo-hourly", "csharp_demo", DEMO);
+        let plugin = loaded.plugin();
+        let mut sent = outbox(plugin);
+        let mut thread = plugin.instance(InstanceKind::Thread(0), clock());
+        thread.serve(1);
+        // More than one batch of mail, so the batches chain.
+        let online: Vec<u32> = (10_001..10_121).collect();
+        for &uid in &online {
+            let login = Event::PlayerLoggedIn(PlayerLogin { uid, last_ms: 0, now_ms: 1 });
+            thread.on_event(&login).unwrap();
+        }
+        let leaving = Event::PlayerLeaving(PlayerRef { uid: 10_120 });
+        plugin
+            .run_on_service(move |service| service.on_event(&leaving).unwrap())
+            .unwrap();
+
+        fire_an_hour_on(plugin);
+
+        let routed = routed(&mut sent);
+        assert!(routed.iter().all(is_mail));
+        let mut mailed: Vec<u32> = routed
+            .iter()
+            .filter_map(|request| request.target)
+            .map(|uid| uid.0)
+            .collect();
+        mailed.sort_unstable();
+        assert_eq!(mailed, online[..online.len() - 1]);
     }
 }

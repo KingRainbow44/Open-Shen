@@ -33,8 +33,8 @@ pub(super) const GREETER: &[&str] = &[LOGIN, COMMANDS, SYSTEM_MESSAGE];
 /// What the C# demo's `plugin.toml` requires.
 pub(super) const DEMO: &[&str] = &[
     LOGIN,
+    "event.game.player.leaving",
     COMMANDS,
-    "game.read",
     "game.write.grant_items",
     "game.write.send_mail",
 ];

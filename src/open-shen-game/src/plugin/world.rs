@@ -425,7 +425,6 @@ mod tests {
         build: |_| {},
     };
     const FIRST: Uid = Uid(10_001);
-    const SECOND: Uid = Uid(10_002);
     const PRIMOGEM: ItemId = ItemId(201);
 
     fn greeter(test: &str) -> Fixtures {
@@ -601,49 +600,6 @@ mod tests {
         demo_login(&mut world, FIRST);
 
         assert_eq!(item::count(&world, player, PRIMOGEM), 160);
-    }
-
-    #[test]
-    fn the_csharp_demo_arms_one_repeating_mail_timer_per_world() {
-        let fixtures = demo("demo-armed");
-        let (mut world, _) = world(&fixtures.load(), NOTHING);
-        world.insert_resource(BagLimits::default());
-        spawn_player(&mut world, FIRST).unwrap();
-        spawn_player(&mut world, SECOND).unwrap();
-
-        demo_login(&mut world, FIRST);
-        demo_login(&mut world, SECOND);
-
-        let armed = &world.resource::<PluginWorld>().timers[0];
-        assert_eq!(armed.len(), 1);
-        assert!(armed.values().all(|timer| !timer.once));
-    }
-
-    #[test]
-    fn the_csharp_demos_timer_mails_every_player_in_the_world() {
-        let fixtures = demo("demo-mail");
-        let plugins = fixtures.load();
-        let (mut world, _) = world(&plugins, NOTHING);
-        world.insert_resource(BagLimits::default());
-        spawn_player(&mut world, FIRST).unwrap();
-        spawn_player(&mut world, SECOND).unwrap();
-        demo_login(&mut world, FIRST);
-        let (&id, armed) = world.resource::<PluginWorld>().timers[0]
-            .iter()
-            .next()
-            .unwrap();
-        let fired = Fired {
-            id: armed.timer,
-            owner: Entity::PLACEHOLDER,
-            payload: payload(0, id),
-            late: Duration::ZERO,
-        };
-
-        fire(&mut world, fired);
-
-        // A mail is multi's, so each routes through the router on a ticket of its own.
-        let routed = plugins.host.plugins()[0].next_ticket() - 1;
-        assert_eq!(routed, 2);
     }
 
     #[test]
