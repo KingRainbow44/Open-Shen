@@ -273,6 +273,7 @@ MongoDB has no files: the same change maps the migration onto `src/mongo.rs` and
 | 0014 | `0014_sdk_frontend.sql` | 094 | `account.email_verified_at`, `account_token.detail`, `api_key`, `account_identity` with index `account_identity_account` |
 | 0015 | `0015_account_username_chosen.sql` | 094 | `account.username_chosen`, 0 for a social sign-in's generated name; MongoDB reads a missing field as chosen and marks the generated names on a connect below 15 |
 | 0016 | `0016_plugin_kv.sql` | 092 | `plugin_kv`, server plugins' rows keyed by `(plugin, key)` with a `version` each; MongoDB's collection gets the unique `(plugin, key)` index |
+| 0017 | `0017_player_uid_seq.sql` | 095 | `player_uid_seq` from the highest stored uid: a sequence on Postgres, a one-row `last_uid` table on SQLite and MySQL; MongoDB's `player_uid` counter document is raised to the highest uid on first use |
 
 ### Schema
 
@@ -734,15 +735,17 @@ Uids are per region, assigned on the first `GetPlayerToken` for an account (offi
 `insertPlayerUidByAccount`). `allocate_uid`:
 
 1. `SELECT uid FROM player_uid WHERE account_id = $1`; found: return it (idempotent).
-2. `INSERT INTO player_uid (uid, account_id, created_at)
-   SELECT MAX(COALESCE(MAX(uid) + 1, $first), $first), $account, $now FROM player_uid`
-   (Postgres uses `GREATEST`).
-3. Unique violation on `account_id`: another dbgate won the race; go to step 1.
-   Unique violation on `uid`: retry from step 2, at most 8 times, then
-   `DataError::UidAllocationFailed`.
+2. Take the next value of `player_uid_seq` (095): a Postgres sequence, a one-row `last_uid`
+   counter table on SQLite and MySQL (`LAST_INSERT_ID(last_uid + 1)`), the `player_uid` counter
+   document on MongoDB. Migration 0017 starts it at the highest stored uid.
+3. Below `first`: raise the sequence to `first - 1`, back to step 1.
+4. `INSERT INTO player_uid (uid, account_id, created_at) VALUES ($next, $account, $now)`.
+5. Unique violation on `account_id` (another dbgate won the race) or on `uid` (an older dbgate
+   still allocating `MAX(uid) + 1`): raise the sequence to the highest stored uid, back to step 1,
+   at most 8 times, then `DataError::UidAllocationFailed`.
 
 The insert never writes a uid past `u32::MAX`, and never back-fills a gap below the highest uid
-from `first` up. Once that highest uid is `u32::MAX` it writes nothing, even with free uids below
+from `first` up. Once the sequence passes `u32::MAX` it writes nothing, even with free uids below
 it, and `allocate_uid` returns `DataError::UidRangeExhausted(first)` (human), so
 `UidAllocationFailed` only ever means lost races.
 

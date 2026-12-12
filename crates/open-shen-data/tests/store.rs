@@ -582,6 +582,7 @@ suite!(
     file: [
         a_second_connect_keeps_the_stored_rows,
         parallel_uid_allocations_for_different_accounts_never_collide,
+        two_stores_allocating_a_thousand_uids_at_once_never_hand_out_one_twice,
         concurrent_appends_stop_at_the_pending_limit,
         purging_a_player_raises_its_trim_mark_past_every_op,
         concurrent_creates_never_give_one_name_two_accounts,
@@ -600,6 +601,8 @@ suite!(
         a_database_migrated_through_0009_without_0003_gains_multi_blob,
         migration_0012_rewrites_the_exact_grants_of_split_commands,
         migration_0015_marks_only_generated_social_names_unchosen,
+        the_uid_sequence_migration_starts_above_the_stored_uids,
+        a_uid_taken_behind_the_sequence_is_skipped,
         the_command_grant_rewrite_runs_once_and_a_rerun_changes_nothing,
     ],
     server_sql: [
@@ -1054,6 +1057,34 @@ async fn parallel_uid_allocations_for_different_accounts_never_collide(db: &Test
     let uids: BTreeSet<Uid> = racers.join_all().await.into_iter().collect();
     let expected: BTreeSet<Uid> = (0..8).map(|offset| Uid(FIRST_UID.0 + offset)).collect();
     assert_eq!(uids, expected);
+}
+
+async fn two_stores_allocating_a_thousand_uids_at_once_never_hand_out_one_twice(db: &TestDb) {
+    // One racer per pooled connection, so a slow server can't time out the pool instead.
+    const RACERS: u32 = 32;
+
+    let stores = [Arc::new(db.store().await), Arc::new(db.store().await)];
+    let mut racers = tokio::task::JoinSet::new();
+    for racer in 1..=RACERS {
+        let store = Arc::clone(&stores[racer as usize % 2]);
+        racers.spawn(async move {
+            let mut uids = Vec::new();
+            for account in (racer..=1000).step_by(RACERS as usize) {
+                let allocated = store.allocate_uid(AccountId(account), FIRST_UID, UnixMillis(1));
+                uids.push(allocated.await.unwrap());
+            }
+
+            uids
+        });
+    }
+
+    let mut uids = BTreeSet::new();
+    for uid in racers.join_all().await.into_iter().flatten() {
+        assert!(uid >= FIRST_UID, "{uid:?}");
+        assert!(uids.insert(uid), "{uid:?} was handed out twice");
+    }
+
+    assert_eq!(uids.len(), 1000);
 }
 
 async fn a_first_save_inserts_the_player_row(db: &TestDb) {
@@ -2815,6 +2846,44 @@ async fn migration_0015_marks_only_generated_social_names_unchosen(db: &TestDb) 
         let row = store.account_by_id(AccountId(id)).await.unwrap().unwrap();
         assert_eq!(row.username_chosen, chosen, "{}", row.username);
     }
+}
+
+async fn the_uid_sequence_migration_starts_above_the_stored_uids(db: &TestDb) {
+    let seed = "INSERT INTO player_uid (uid, account_id, created_at) \
+        VALUES (100000004, 1, 1), (100000009, 2, 1)";
+    db.migrate_up_to("0016_plugin_kv.sql", seed).await;
+
+    let store = db.store().await;
+    let sequence = match db.backend {
+        Backend::Postgres => "SELECT last_value FROM player_uid_seq",
+        _ => "SELECT last_uid FROM player_uid_seq",
+    };
+    assert_eq!(db.scalar(sequence).await, 100_000_009);
+
+    let uid = store
+        .allocate_uid(AccountId(3), FIRST_UID, UnixMillis(2))
+        .await
+        .unwrap();
+    assert_eq!(uid, Uid(100_000_010));
+}
+
+/// An older dbgate still allocating `MAX(uid) + 1` during a rolling update.
+async fn a_uid_taken_behind_the_sequence_is_skipped(db: &TestDb) {
+    let store = db.store().await;
+    let first = store
+        .allocate_uid(AccountId(1), FIRST_UID, UnixMillis(1))
+        .await
+        .unwrap();
+    assert_eq!(first, FIRST_UID);
+
+    db.run("INSERT INTO player_uid (uid, account_id, created_at) VALUES (100000001, 99, 1)")
+        .await;
+
+    let next = store
+        .allocate_uid(AccountId(2), FIRST_UID, UnixMillis(1))
+        .await
+        .unwrap();
+    assert_eq!(next, Uid(100_000_002));
 }
 
 const QUEST_MIGRATED: &str =
