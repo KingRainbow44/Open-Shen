@@ -1,0 +1,23 @@
+syntax = "proto3";
+package open_shen.transport;
+
+// One server plugin's message to another, on a `plugin.msg` or `plugin.cast` subject.
+message PluginMessage {
+  string to_plugin = 1;
+  string from_plugin = 2; // stamped by the sending host, never by the plugin
+  string channel = 3;     // the plugin's own label, at most 64 bytes
+  bytes payload = 4;      // at most 64 KiB
+}
+
+enum PluginReplyStatus {
+  PLUGIN_REPLY_STATUS_OK = 0;
+  PLUGIN_REPLY_STATUS_FAILED = 1;      // the plugin's `on-request` answered an error
+  PLUGIN_REPLY_STATUS_NOT_LOADED = 2;  // no plugin of that id takes messages there
+  PLUGIN_REPLY_STATUS_UNAVAILABLE = 3; // its service instance faulted or is full
+}
+
+message PluginReply {
+  PluginReplyStatus status = 1;
+  bytes payload = 2;
+  string error = 3;
+}

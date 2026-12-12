@@ -1011,6 +1011,15 @@ message PlayerStatus
   field 5 session_id uint32 implicit
 message PlayerStatusNotify
   field 1 players PlayerStatus repeated
+message PluginMessage
+  field 1 to_plugin string implicit
+  field 2 from_plugin string implicit
+  field 3 channel string implicit
+  field 4 payload bytes implicit
+message PluginReply
+  field 1 status PluginReplyStatus implicit
+  field 2 payload bytes implicit
+  field 3 error string implicit
 message ProtoClearRemapsReq
   field 1 version string implicit
 message ProtoClearRemapsRsp
@@ -1544,6 +1553,11 @@ enum PlayerPresence
   value 2 PLAYER_PRESENCE_SAVE_WAIT
   value 3 PLAYER_PRESENCE_OFFLINE
   value 4 PLAYER_PRESENCE_PENDING
+enum PluginReplyStatus
+  value 0 PLUGIN_REPLY_STATUS_OK
+  value 1 PLUGIN_REPLY_STATUS_FAILED
+  value 2 PLUGIN_REPLY_STATUS_NOT_LOADED
+  value 3 PLUGIN_REPLY_STATUS_UNAVAILABLE
 enum ProductKind
   value 0 PRODUCT_KIND_NONE
   value 1 PRODUCT_KIND_MCOIN

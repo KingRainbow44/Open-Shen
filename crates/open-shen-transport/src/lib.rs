@@ -11,6 +11,7 @@ mod hotfix;
 pub mod hub;
 mod metrics;
 pub mod multi;
+pub mod plugin;
 mod presence;
 // The generator boxes a recursive oneof's default as `Box::new(T::default())`.
 #[allow(clippy::box_default)]
