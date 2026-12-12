@@ -504,15 +504,12 @@ async fn get_accounts(shared: Arc<Shared>, request: GetAccountsReq) -> Reply<Get
         return Err(Failure::BadRequest(reason.into()));
     }
 
+    let ids: Vec<AccountId> = request.account_ids.into_iter().map(AccountId).collect();
+    let rows = shared.sdk.accounts.get_many(&ids).await;
+    let rows = rows.map_err(|error| Failure::Internal(error.to_string()))?;
     let now = UnixMillis::now();
-    let mut accounts = Vec::with_capacity(asked);
-    for id in request.account_ids {
-        match shared.sdk.accounts.get(AccountKey::Id(AccountId(id))).await {
-            Ok(row) => accounts.push(account_info(&row, now)),
-            Err(AccountError::UnknownAccount) => {}
-            Err(error) => return Err(Failure::Internal(error.to_string())),
-        }
-    }
+    let accounts = rows.iter().map(|row| account_info(row, now)).collect();
+
 
     Ok(GetAccountsRsp {
         retcode: SUCC,

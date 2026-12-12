@@ -433,6 +433,11 @@ impl Accounts {
         row.ok_or(AccountError::UnknownAccount)
     }
 
+    /// The rows of `ids` that exist, in one read; an unknown id is left out.
+    pub async fn get_many(&self, ids: &[AccountId]) -> Result<Vec<AccountRow>, AccountError> {
+        Ok(self.store.accounts_by_ids(ids).await?)
+    }
+
     pub async fn set_permissions(
         &self,
         account: AccountId,
