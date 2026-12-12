@@ -17,7 +17,8 @@ runs them on this process, and writes the audit rows the router never sees.
   language, the online table fetched again for a line naming a player it may lack, one fetch
   shared by overlapping lines, `online` by nickname prefix (`online_cached` without fetching), `@a` and `@w` asked of node and the
   hosting game, a holder of a node under a raw-words tree's own let through for its game to
-  check, a warning per command on each power-of-two refresh), `TargetChange`, `Remembers` (a
+  check, a warning per command on each power-of-two refresh, `replace_local` for a rebuilt
+  local registry), `TargetChange`, `Remembers` (a
   `target` line is refused where the frontend keeps no target), the refusal row of a line the
   caller may not run, `~` positions made absolute against the caller's `origin` once the grants
   pass and before any op is built (read only for a player's line with a `~` word; refused for a
