@@ -38,6 +38,8 @@ operator-cli-proto-remap-summary = `<Message>.<field>=<number>`, as in `SceneEnt
 operator-cli-proto-load-summary = `dir` is a path on the gate hosts.
 operator-cli-audit-list-summary = Newest first.
 operator-cli-audit-list-param-caller = The audit form, such as `token ops` or `player 100000001`.
+operator-cli-api-key-summary = Keys for the SDK's `/api/v1` routes.
+operator-cli-api-key-create-summary = Prints the key once; the server keeps only its hash.
 operator-cli-run-summary = Runs a command line on a game that registered it.
 operator-cli-shell-summary = Types command lines with Tab completion until Ctrl-D; text only, so scripts use `run`.
 operator-cli-shell-param-uid = The player lines aim at until `target` changes it.
