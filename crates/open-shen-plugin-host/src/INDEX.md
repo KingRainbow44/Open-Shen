@@ -61,7 +61,9 @@ the game's glue asks a `LoadedPlugin` for world and thread instances.
   calls share the outbox and the bucket.
 - `overlay.rs`: `overlays`, the `overlay/` folders (`OVERLAY_DIR`) of the enabled plugins granted
   `data.overlay` whose `api` and `sha256` pin pass, highest priority first, for the resource pack.
-- `op.rs`: The WIT `admin-op` as the admin catalogue's `AdminOp`, and its `game.write.<op>` node.
+- `op.rs`: The WIT `admin-op` as the admin catalogue's `AdminOp`, and its `game.write.<op>` node;
+  a routed op's `AdminRequest`, which ops stay with their player, and the router's answer as
+  `run-op`'s.
 - `packets.rs`: The `packets` imports; snake-case names both ways (`kind_of`, `name_of`), the
   deny list built from credential field names at any depth (`is_denied`), `KindSet` (one bit per
   `MessageKind`), `PacketHooks` (the hooking plugins per kind for one direction), and

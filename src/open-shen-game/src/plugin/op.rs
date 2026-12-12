@@ -3,16 +3,15 @@
 use open_shen_commands::Reply;
 use open_shen_ecs::prelude::{PlayerIndex, World};
 use open_shen_i18n::Locale;
-use open_shen_plugin_host::wit::game::{OpError, OpOutcome, OpRejection};
+use open_shen_plugin_host::wit::game::{OpError, OpOutcome};
 use open_shen_plugin_host::wit::replies::Reply as WitReply;
 use open_shen_plugin_host::wit::types::InstanceKind;
-use open_shen_plugin_host::{ADMIN_OP, Reach};
-use open_shen_resources::Lang;
-use open_shen_transport::admin::{
-    AdminError, AdminOp, AdminRequest, AdminRouter, Caller, admin_op, audit_outcome, op_name,
-    required_nodes,
+use open_shen_plugin_host::{
+    ADMIN_OP, Reach, op_answer, op_error, routed_request, stays_with_player,
 };
-use open_shen_types::{PermissionSet, Uid};
+use open_shen_resources::Lang;
+use open_shen_transport::admin::{AdminOp, AdminRouter, Caller, audit_outcome, op_name};
+use open_shen_types::Uid;
 
 use super::PluginWorld;
 use super::reads::with_world;
@@ -82,14 +81,6 @@ fn run(
     }
 }
 
-/// A routed kick or mail touches only its player; an announce or a player teleport reach further.
-fn stays_with_player(op: &AdminOp) -> bool {
-    matches!(
-        op.op,
-        Some(admin_op::Op::Kick(_) | admin_op::Op::SendMail(_))
-    )
-}
-
 fn row(plugin: &str, op: &AdminOp, target: Uid, ran: &Result<Reply, ExecError>) -> Row {
     let outcome = match ran {
         Ok(reply) => audit_outcome(reply),
@@ -114,33 +105,14 @@ fn route(
     op: AdminOp,
 ) -> OpOutcome {
     let ticket = world.resource::<PluginWorld>().plugins().host.plugins()[plugin].next_ticket();
-    let caller = Caller::Plugin(id);
-    let mut grants = PermissionSet::empty();
-    for node in op
-        .op
-        .iter()
-        .flat_map(|kind| required_nodes(&caller, kind, Some(uid)))
-    {
-        let _ = grants.insert(node);
-    }
-    let request = AdminRequest {
-        caller,
-        region: None,
-        target: Some(uid),
-        server: None,
-        op,
-        line: None,
-        language: None,
-        grants: Some(grants),
-    };
+    let request = routed_request(&id, uid, op);
 
     defer(world, move |cx| {
         let (key, task) = (cx.key(), cx.id());
         let router = AdminRouter::new(cx.env().broker.clone());
         let directory = cx.env().directory.clone();
         cx.env().audits.spawn(async move {
-            let answer = router.run(request).await;
-            let answer = answer.map(|ran| plain(&ran.reply())).map_err(op_error);
+            let answer = op_answer(router.run(request).await);
             let Some(handle) = directory.get(key) else {
                 return;
             };
@@ -166,29 +138,12 @@ fn plain(reply: &Reply) -> Vec<String> {
     reply.lines.iter().map(|line| line.to_plain()).collect()
 }
 
-fn op_error(error: AdminError) -> OpError {
-    match error {
-        AdminError::PermissionDenied(node) => OpError::Denied(node),
-        AdminError::PlayerOffline(_) => OpError::PlayerOffline,
-        AdminError::NotFound(_) => OpError::NotFound,
-        AdminError::BadArgument(text) | AdminError::UnknownCommand(text) => {
-            OpError::BadArgument(text)
-        }
-        AdminError::Rejected(retcode) => {
-            OpError::Rejected(OpRejection { retcode: retcode.0, message: error.to_string() })
-        }
-        AdminError::Timeout(_) => OpError::Timeout,
-        AdminError::NotHere
-        | AdminError::WrongServer
-        | AdminError::Unavailable(_)
-        | AdminError::Internal(_) => OpError::Unavailable(error.to_string()),
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use open_shen_commands::{Status, Text};
-    use open_shen_transport::admin::{AnnounceOp, GrantItemsOp, KickOp, TeleportToPlayerOp};
+    use open_shen_transport::admin::{
+        AnnounceOp, GrantItemsOp, KickOp, TeleportToPlayerOp, admin_op,
+    };
     use open_shen_types::Retcode;
 
     use super::*;
@@ -226,24 +181,6 @@ mod tests {
             refused.outcome,
             ExecError::Rejected(Retcode::FAIL).to_string()
         );
-    }
-
-    #[test]
-    fn router_errors_keep_their_kind_for_the_plugin() {
-        let denied = op_error(AdminError::PermissionDenied("command.give".into()));
-        let offline = op_error(AdminError::PlayerOffline(UID));
-        let rejected = op_error(AdminError::Rejected(Retcode::FAIL));
-        let timeout = op_error(AdminError::Timeout("command".into()));
-        let not_here = op_error(AdminError::NotHere);
-
-        assert!(matches!(denied, OpError::Denied(node) if node == "command.give"));
-        assert!(matches!(offline, OpError::PlayerOffline));
-        assert!(matches!(
-            rejected,
-            OpError::Rejected(OpRejection { retcode: -1, .. })
-        ));
-        assert!(matches!(timeout, OpError::Timeout));
-        assert!(matches!(not_here, OpError::Unavailable(_)));
     }
 
     #[test]
