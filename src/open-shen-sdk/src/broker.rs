@@ -2,7 +2,11 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::Duration;
 
-use open_shen_data::{AccountRow, ApiKeyRow, AuditFilter, AuditRow, BAN_PERMANENT, DataError};
+use open_shen_data::{
+    AccountRow, ApiKeyRow, AuditFilter, AuditRow, BAN_PERMANENT, DataError,
+    PLUGIN_KV_MAX_KEY_BYTES, PLUGIN_KV_MAX_LIST_BYTES, PLUGIN_KV_MAX_ROWS,
+    PLUGIN_KV_MAX_VALUE_BYTES, PluginKvExpect, PluginKvRow, PluginKvWrite, PluginKvWritten, Store,
+};
 use open_shen_protobuf::Message;
 use open_shen_transport::catalogue::sdk;
 use open_shen_transport::proto::get_account_req::Key;
@@ -11,6 +15,7 @@ use open_shen_transport::proto::{
     AppendAuditRsp, AuditEntry, BanAccountReq, CreateAccountReq, CreateAccountRsp, CreateApiKeyReq,
     CreateApiKeyRsp, GetAccountReq, GetAccountRsp, IssueAuthkeyReq, IssueAuthkeyRsp,
     ListApiKeysReq, ListApiKeysRsp, ListAuditReq, ListAuditRsp, ListSettingsReq, ListSettingsRsp,
+    PluginKvChanged, PluginKvEntry, PluginKvOp, PluginKvReq, PluginKvResult, PluginKvRsp,
     PutSettingReq, PutSettingRsp, ReplacePermissionsReq, ReplacePermissionsRsp, RevokeApiKeyReq,
     RevokeApiKeyRsp, SetPermissionsReq, SetPermissionsRsp, Setting, SettingChangedNotify,
     VerifyAuthkeyReq, VerifyAuthkeyRsp, VerifyTokenReq, VerifyTokenRsp,
@@ -51,6 +56,8 @@ const DISPATCH_GAME_MULTI_OR_ADMIN: &[ServiceKind] = &[
     ServiceKind::Multi,
     ServiceKind::Admin,
 ];
+/// The global roles that load server plugins.
+const PLUGIN_HOSTS: &[ServiceKind] = &[ServiceKind::Sdk, ServiceKind::Dispatch];
 
 /// What the `G.sdk.*` handlers serve from.
 #[derive(Clone)]
@@ -60,6 +67,8 @@ pub struct Sdk {
     pub audit: Audit,
     /// The `/api/v1` keys the admin API manages; kept even without `[sdk.frontend]`.
     pub keys: ApiKeys,
+    /// Holds the global plugin key-value rows.
+    pub store: Arc<Store>,
 }
 
 struct Shared {
@@ -67,6 +76,8 @@ struct Shared {
     broker: Broker,
     /// Held from a setting's commit to its publish, so publishes keep the commit order.
     setting_writes: Mutex<()>,
+    /// The same for plugin key-value writes.
+    plugin_kv_writes: Mutex<()>,
 }
 
 enum Failure {
@@ -117,6 +128,7 @@ pub async fn serve(
         sdk: services,
         broker: broker.clone(),
         setting_writes: Mutex::new(()),
+        plugin_kv_writes: Mutex::new(()),
     });
 
     let mut listeners = Listeners {
@@ -222,6 +234,8 @@ impl Listeners {
             create_api_key,
         )
         .await?;
+        self.add("plugin.kv", PLUGIN_HOSTS, &sdk::PLUGIN_KV, plugin_kv)
+            .await?;
         self.add("api_key.list", ADMIN, &sdk::API_KEY_LIST, list_api_keys)
             .await?;
         self.add(
@@ -660,6 +674,105 @@ async fn put_setting(shared: Arc<Shared>, request: PutSettingReq) -> Reply<PutSe
     }
 
     Ok(reply(SUCC))
+}
+
+/// Publishes `G.sdk.plugin.kv` after every write that went ahead.
+async fn plugin_kv(shared: Arc<Shared>, request: PluginKvReq) -> Reply<PluginKvRsp> {
+    let refused = if request.plugin.is_empty() {
+        Some("plugin key-value call without a plugin id")
+    } else if request.key.len() > PLUGIN_KV_MAX_KEY_BYTES {
+        Some("plugin key over 128 bytes")
+    } else if request
+        .value
+        .as_ref()
+        .is_some_and(|value| value.len() > PLUGIN_KV_MAX_VALUE_BYTES)
+    {
+        Some("plugin value over 64 KiB")
+    } else {
+        None
+    };
+    if let Some(refused) = refused {
+        return Err(Failure::BadRequest(refused));
+    }
+
+    let store = &shared.sdk.store;
+    let (plugin, key) = (request.plugin.as_str(), request.key.as_str());
+    let entries = |rows: Vec<PluginKvRow>| PluginKvRsp {
+        entries: rows.into_iter().map(plugin_kv_entry).collect(),
+        ..PluginKvRsp::default()
+    };
+    let expected = match request.op {
+        PluginKvOp::GET => {
+            let row = store.plugin_kv_get(plugin, key).await.map_err(internal)?;
+            return Ok(entries(row.into_iter().collect()));
+        }
+        PluginKvOp::LIST => {
+            let rows = store.plugin_kv_list(plugin, key).await.map_err(internal)?;
+            let bytes: usize = rows.iter().map(|row| row.key.len() + row.value.len()).sum();
+            if bytes > PLUGIN_KV_MAX_LIST_BYTES {
+                return Ok(plugin_kv_result(PluginKvResult::TOO_LARGE));
+            }
+            return Ok(entries(rows));
+        }
+        PluginKvOp::PUT if request.value.is_none() => {
+            return Err(Failure::BadRequest("plugin key-value put without a value"));
+        }
+        PluginKvOp::PUT | PluginKvOp::DELETE => PluginKvExpect::Any,
+        PluginKvOp::CAS => request
+            .expected
+            .map_or(PluginKvExpect::Absent, PluginKvExpect::At),
+        PluginKvOp(_) => return Err(Failure::BadRequest("unknown plugin key-value op")),
+    };
+
+    let value = match request.op {
+        PluginKvOp::DELETE => None,
+        _ => request.value,
+    };
+    let write = PluginKvWrite {
+        plugin,
+        key,
+        expected,
+        value: value.as_deref(),
+        max_rows: PLUGIN_KV_MAX_ROWS,
+    };
+    let _writing = shared.plugin_kv_writes.lock().await;
+    let version = match store.plugin_kv_write(&write).await.map_err(internal)? {
+        PluginKvWritten::Stored(version) => version,
+        PluginKvWritten::Removed => 0,
+        PluginKvWritten::Lost => return Ok(plugin_kv_result(PluginKvResult::LOST)),
+        PluginKvWritten::Full => return Ok(plugin_kv_result(PluginKvResult::FULL)),
+    };
+
+    let changed = PluginKvChanged {
+        plugin: request.plugin,
+        key: request.key,
+        value,
+        version,
+        ..PluginKvChanged::default()
+    };
+    let route = shared.broker.topic(&sdk::PLUGIN_KV_CHANGED);
+    if let Err(error) = shared
+        .broker
+        .publish(&route, &changed, &Context::default())
+        .await
+    {
+        warn!("plugin key-value change not fanned out: {error}");
+    }
+
+    Ok(plugin_kv_result(PluginKvResult::OK))
+}
+
+fn plugin_kv_result(result: PluginKvResult) -> PluginKvRsp {
+    PluginKvRsp { result, ..PluginKvRsp::default() }
+}
+
+fn plugin_kv_entry(row: PluginKvRow) -> PluginKvEntry {
+    PluginKvEntry {
+        key: row.key,
+        value: row.value,
+        version: row.version,
+        ..PluginKvEntry::default()
+    }
 }
 
 /// An `at_ms` of 0 or past sdk's clock is stamped now.

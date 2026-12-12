@@ -86,7 +86,8 @@ pub async fn start(
         accounts: Accounts::new(store.clone(), &config, key.clone()),
         settings: Settings::new(store.clone()),
         audit: Audit::new(store.clone(), config.audit_keep_days),
-        keys: ApiKeys::load(store, key_file).map_err(SdkError::ApiKeys)?,
+        keys: ApiKeys::load(store.clone(), key_file).map_err(SdkError::ApiKeys)?,
+        store,
     };
     let accounts = services.accounts.clone();
     let api = frontend_api(&config, &services, turnstile.clone());
