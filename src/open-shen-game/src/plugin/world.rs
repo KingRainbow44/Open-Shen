@@ -22,6 +22,16 @@ use crate::runtime::WorldHandle;
 const TIMER_CAP: usize = 256;
 const ONCE_FLOOR: Duration = Duration::from_millis(1);
 const REPEAT_FLOOR: Duration = Duration::from_millis(50);
+/// Per plugin per world wake: five world call deadlines.
+const WAKE_BUDGET: Duration = Duration::from_millis(10);
+
+/// A plugin's time in one world wake.
+#[derive(Clone, Copy, Debug, Default)]
+struct WakeBudget {
+    spent: Duration,
+    /// Faulted already this wake, so its calls are skipped until the next one.
+    overran: bool,
+}
 
 #[derive(Resource)]
 pub(crate) struct PluginWorld {
@@ -37,6 +47,8 @@ pub(crate) struct PluginWorld {
     next_timer: u64,
     /// Owns every plugin timer, so none is skipped as ownerless.
     anchor: Option<Entity>,
+    /// By plugin index, reset on every wake.
+    budgets: Vec<WakeBudget>,
 }
 
 enum Slot {
@@ -90,6 +102,7 @@ impl PluginWorld {
             timers: (0..count).map(|_| BTreeMap::new()).collect(),
             next_timer: 1,
             anchor: None,
+            budgets: vec![WakeBudget::default(); count],
         }
     }
 
@@ -124,6 +137,15 @@ impl PluginWorld {
 
     /// The thread instance `asker` when one asked for what the call answers.
     fn take(&mut self, plugin: usize, asker: Option<u32>) -> Option<Lent> {
+        if self
+            .budgets
+            .get(plugin)
+            .is_some_and(|budget| budget.overran)
+        {
+            debug!(plugin, "skipped a call into a plugin past its wake budget");
+            return None;
+        }
+
         if self.plugins.modes.get(plugin) == Some(&InstanceMode::Thread) {
             if let Some(thread) = asker {
                 let lent = self.plugins.host.plugins()[plugin].asking_instance(thread, self.id);
@@ -157,6 +179,19 @@ impl PluginWorld {
             }
         }
     }
+
+    /// Adds a call's time; past `budget` the plugin faults once and sits out the rest of the wake.
+    fn spend(&mut self, plugin: usize, spent: Duration, budget: Duration) {
+        let Some(wake) = self.budgets.get_mut(plugin) else {
+            return;
+        };
+
+        wake.spent += spent;
+        if wake.spent > budget && !wake.overran {
+            wake.overran = true;
+            self.plugins.host.plugins()[plugin].overran(wake.spent, budget);
+        }
+    }
 }
 
 impl Drop for PluginWorld {
@@ -167,11 +202,12 @@ impl Drop for PluginWorld {
     }
 }
 
-/// After a reload: the world's listeners now, and each instance on the old build moved over.
+/// Fresh wake budgets, and after a reload the new listeners with each instance moved over.
 pub(crate) fn wake(world: &mut World) {
-    let Some(plugins) = world.get_resource::<PluginWorld>() else {
+    let Some(mut plugins) = world.get_resource_mut::<PluginWorld>() else {
         return;
     };
+    plugins.budgets.fill(WakeBudget::default());
     let routing = plugins.plugins.routing();
     if routing.generation == plugins.generation {
         return;
@@ -227,6 +263,11 @@ pub(super) fn call_on<R>(
         scoped(world, plugin, || run(&mut lent))
     }));
 
+    let (spent, budget) = (lent.take_spent(), wake_budget(&lent));
+    if let Some(mut plugins) = world.get_resource_mut::<PluginWorld>() {
+        plugins.spend(plugin, spent, budget);
+    }
+
     // A faulted instance starts over, so the timers it set would wake a stranger.
     let fresh = result.is_err() || !lent.is_live() || lent.plugin().is_disabled();
     if owns_timers && fresh {
@@ -256,6 +297,11 @@ fn give_back(world: &mut World, plugin: usize, lent: Lent, returned: bool) {
             }
         }
     }
+}
+
+/// The operator's longer call deadline stretches it, since one call may take that long.
+fn wake_budget(instance: &PluginInstance) -> Duration {
+    instance.deadline().max(WAKE_BUDGET)
 }
 
 fn timer_delay(delay_ms: u64, repeat: TimerRepeat) -> Duration {
@@ -497,6 +543,26 @@ mod tests {
             timer_delay(80, TimerRepeat::Every),
             Duration::from_millis(80)
         );
+    }
+
+    #[test]
+    fn a_plugin_past_its_wake_budget_faults_once_and_sits_out_the_wake() {
+        let fixtures = greeter("wake-budget");
+        let plugins = fixtures.load();
+        let (mut world, _) = world(&plugins, NOTHING);
+        let budget = call(&mut world, 0, |instance| wake_budget(instance)).unwrap();
+        world.resource_mut::<PluginWorld>().budgets[0].spent = budget;
+
+        let over = call(&mut world, 0, |instance| instance.call(|_, _| Ok(())));
+        let skipped = call(&mut world, 0, |_| ());
+        let faults = plugins.host.plugins()[0].faults_total();
+        wake(&mut world);
+        let next_wake = call(&mut world, 0, |_| ());
+
+        assert!(matches!(over, Some(Ok(()))));
+        assert_eq!(skipped, None);
+        assert_eq!(faults, 1);
+        assert_eq!(next_wake, Some(()));
     }
 
     #[test]

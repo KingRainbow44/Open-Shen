@@ -89,6 +89,8 @@ pub struct PluginInstance {
     /// The world of the running call: fixed for a world instance, set per call for a thread one.
     world: Option<u64>,
     live: Option<Live>,
+    /// In exports since the last `take_spent`.
+    spent: Duration,
 }
 
 struct Live {
@@ -112,6 +114,7 @@ impl PluginInstance {
             kind,
             clock,
             live: None,
+            spent: Duration::ZERO,
         }
     }
 
@@ -121,6 +124,11 @@ impl PluginInstance {
 
     pub fn plugin(&self) -> &Arc<LoadedPlugin> {
         &self.plugin
+    }
+
+    /// What one call may take before it traps.
+    pub fn deadline(&self) -> Duration {
+        self.deadline
     }
 
     /// Names `world` as the calling world of a thread instance's next calls.
@@ -255,7 +263,9 @@ impl PluginInstance {
 
         let started = Instant::now();
         let result = call(&live.bindings, &mut live.store);
-        self.plugin.series.call(started.elapsed());
+        let elapsed = started.elapsed();
+        self.plugin.series.call(elapsed);
+        self.spent += elapsed;
         live.report_memory();
 
         match result {
@@ -334,6 +344,11 @@ impl PluginInstance {
 
     pub fn on_http(&mut self, request: &HttpRequest) -> Result<HttpReply, CallError> {
         self.call(|bindings, store| bindings.call_on_http(store, request))
+    }
+
+    /// Time spent in exports since the last take, instantiation left out.
+    pub fn take_spent(&mut self) -> Duration {
+        std::mem::take(&mut self.spent)
     }
 
     /// Creates the instance and runs `init`, so a broken service instance fails its load.
@@ -575,6 +590,18 @@ mod tests {
             gacha_type: 301,
             times: 10,
         })
+    }
+
+    #[test]
+    fn export_time_is_handed_over_once() {
+        let loaded = Loaded::new("spent", "noop", &[]);
+        let mut world = loaded.world(1);
+
+        world.call(|_, _| Ok(())).unwrap();
+        let spent = world.take_spent();
+
+        assert!(spent > Duration::ZERO);
+        assert_eq!(world.take_spent(), Duration::ZERO);
     }
 
     #[test]
