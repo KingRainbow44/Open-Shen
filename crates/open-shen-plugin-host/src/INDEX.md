@@ -23,22 +23,30 @@ the game's glue asks a `LoadedPlugin` for world and thread instances.
   `game.write.<op>`, `admin.op` as `Reach`, `script.call.<name>`) checked here.
 - `host.rs`: `PluginHost` (discovery in `[plugins] dir`, the api, sha256 and capability checks,
   priority order, the audit log lines) and `LoadError`.
-- `instance.rs`: `PluginInstance` (`on_event`, `on_check`, `on_packet`, `on_message`, `on_timer`,
-  `on_command`, `on_reply`; lazy creation, the call deadline, fault, drop and recreate), `CallError`,
+- `instance.rs`: `PluginInstance` (`on_event`, `on_check`, `on_packet`, `on_message`,
+  `on_request`, `deliver`, `on_timer`, `on_command`, `on_reply`; lazy creation, the call deadline, fault, drop and recreate), `CallError`,
   `FaultKind`, the memory caps per instance kind and the `Limits` limiter.
 - `lib.rs`: Module list and re-exports.
+- `link.rs`: `PluginHost::connect`: the broker link's tasks, the publisher, the three
+  `plugin.msg`/`plugin.cast` receive loops (a request answered by the service instance's
+  `on-request`, not-loaded for a plugin absent or without `message.receive`) and node's server
+  list and changes behind `peers` and `node.server_changed`.
 - `log.rs`: `PluginLog`: a plugin's lines through tracing in a `plugin{id}` span, 100 a second.
 - `manifest.rs`: `plugin.toml`: `Manifest`, `PluginId`, `ApiVersion` and its compatibility rule,
   `InstanceMode`, `ManifestError`; sandbox keys refuse the load.
+- `messages.rs`: The `messages` imports (`message.send.<plugin>`, request timeout 5 s default,
+  30 s at most), `TokenBucket` (200 a second, burst 400, drops counted), `Messaging` and its
+  `Link`, `ToWorld` and the game's `WorldPost`, request answers mapped to `host-error`.
 - `op.rs`: The WIT `admin-op` as the admin catalogue's `AdminOp`, and its `game.write.<op>` node.
 - `packets.rs`: The `packets` imports; snake-case names both ways (`kind_of`, `name_of`), the
   deny list built from credential field names at any depth (`is_denied`), `KindSet` (one bit per
   `MessageKind`), `PacketHooks` (the hooking plugins per kind for one direction), and
   `LoadedPlugin::accept`, which checks a hook's answer against
   `packet.write.<name>` and decodes a replacement (`Hooked`, `Refused`).
+- `peers.rs`: `Peers`, the region's servers by kind from node's list and changes.
 - `plugin.rs`: `LoadedPlugin`: one plugin's compiled component, grants, registrations, local
-  store, world-local stores, tickets, command calls awaiting `commands.reply`, fault window and
-  service queue.
+  store, world-local stores, tickets, command calls awaiting `commands.reply`, fault window,
+  service queue and message rate bucket.
 - `registrations.rs`: `Registrations` from the service `init` (events, checks, commands and
   `PacketHook`s), and the capability node of every event and check kind (`event_node`,
   `check_node`).
@@ -46,13 +54,13 @@ the game's glue asks a `LoadedPlugin` for world and thread instances.
   network allowlist (service instances only) and env vars; stdout and stderr go to the plugin's
   log.
 - `series.rs`: `PluginSeries`: `open_shen_plugin_<id>__<name>` series capped at 32, and the
-  host's per-plugin calls, faults and memory series.
+  host's per-plugin calls, faults, memory and dropped messages series.
 - `service.rs`: `ServiceHandle`: the service instance's own thread and job queue, `Timers`.
 - `session.rs`: A gate worker's call for one session: `SessionRef` (its `session` or `player`
   target), `Sent` (what the plugin sent toward the session, kept for the gate) and
   `PluginInstance::on_session_packet`.
-- `state.rs`: `InstanceState`, the store data, and the `host`, `metrics`, `storage` and
-  `commands` imports.
+- `state.rs`: `InstanceState`, the store data, and the `host` (`peers`, `post-local` both ways),
+  `metrics`, `storage` and `commands` imports.
 - `store.rs`: `LocalStore`, the key-value rows behind `storage.local-*` and `storage.world-*`.
 - `testing.rs`: Test helpers: fixture components, a temp plugins dir and loaded plugins.
 - `unsupported.rs`: Every other import, linked so it answers unavailable instead of trapping.

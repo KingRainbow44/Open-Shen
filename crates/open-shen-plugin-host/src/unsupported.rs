@@ -2,9 +2,8 @@
 
 use crate::state::InstanceState;
 use crate::wit::http::HttpResponse;
-use crate::wit::messages::Target;
 use crate::wit::types::HostError;
-use crate::wit::{events, http, messages, replies, types};
+use crate::wit::{events, http, replies, types};
 
 pub(crate) fn unsupported(name: &str) -> HostError {
     HostError::Unavailable(format!("{name} is not supported on this server yet"))
@@ -15,29 +14,6 @@ impl types::Host for InstanceState {}
 impl events::Host for InstanceState {}
 
 impl replies::Host for InstanceState {}
-
-impl messages::Host for InstanceState {
-    fn send(
-        &mut self,
-        _to_plugin: String,
-        _target: Target,
-        _channel: String,
-        _payload: Vec<u8>,
-    ) -> Result<(), HostError> {
-        Err(unsupported("messages.send"))
-    }
-
-    fn request(
-        &mut self,
-        _to_plugin: String,
-        _target: Target,
-        _channel: String,
-        _payload: Vec<u8>,
-        _timeout_ms: u32,
-    ) -> Result<u64, HostError> {
-        Err(unsupported("messages.request"))
-    }
-}
 
 impl http::Host for InstanceState {
     fn route(&mut self, _prefix: String) -> Result<(), HostError> {

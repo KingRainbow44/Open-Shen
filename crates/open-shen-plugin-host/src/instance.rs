@@ -8,6 +8,7 @@ use open_shen_proto::MessageKind;
 use wasmtime::{ResourceLimiter, Store, Trap};
 
 use crate::engine::{deadline_ticks, engine};
+use crate::messages::ToWorld;
 use crate::plugin::LoadedPlugin;
 use crate::series::MemoryChange;
 use crate::state::InstanceState;
@@ -191,6 +192,18 @@ impl PluginInstance {
 
     pub fn on_message(&mut self, message: &Message) -> Result<(), CallError> {
         self.call(|bindings, store| bindings.call_on_message(store, message))
+    }
+
+    pub fn on_request(&mut self, message: &Message) -> Result<Result<Vec<u8>, String>, CallError> {
+        self.call(|bindings, store| bindings.call_on_request(store, message))
+    }
+
+    /// A message or a reply a role posted to this world instance.
+    pub fn deliver(&mut self, delivery: &ToWorld) -> Result<(), CallError> {
+        match delivery {
+            ToWorld::Message(message) => self.on_message(message),
+            ToWorld::Reply(ticket, reply) => self.on_reply(*ticket, reply),
+        }
     }
 
     pub fn on_timer(&mut self, id: u64, tag: u64) -> Result<(), CallError> {

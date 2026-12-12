@@ -96,8 +96,8 @@ impl Drop for ServiceHandle {
 }
 
 /// A full queue and a stopped thread both refuse the post.
-pub(crate) fn post(jobs: &SyncSender<ServiceJob>, message: Message) -> Result<(), PostError> {
-    match jobs.try_send(ServiceJob::Message(message)) {
+pub(crate) fn post(jobs: &SyncSender<ServiceJob>, job: ServiceJob) -> Result<(), PostError> {
+    match jobs.try_send(job) {
         Ok(()) => Ok(()),
         Err(TrySendError::Full(_)) => Err(PostError::Full),
         Err(TrySendError::Disconnected(_)) => Err(PostError::Stopped),

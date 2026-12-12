@@ -60,6 +60,12 @@ impl PluginSeries {
             .increment(1);
     }
 
+    /// A message the plugin sent past its rate or the host's queue.
+    pub(crate) fn message_dropped(&self) {
+        let plugin = self.id.clone();
+        counter!("open_shen_plugin_messages_dropped_total", "plugin" => plugin).increment(1);
+    }
+
     /// Linear memory granted to the plugin's live instances, summed.
     pub(crate) fn memory(&self, change: MemoryChange) {
         let series = gauge!("open_shen_plugin_memory_bytes", "plugin" => self.id.clone());

@@ -110,7 +110,12 @@ impl TestPlugins {
     }
 
     pub(crate) fn host(&self) -> PluginHost {
-        PluginHost::new(&self.config, &identity(), clock(), RAISED)
+        self.host_on(1)
+    }
+
+    /// The host of game server `server` in region `dev`.
+    pub(crate) fn host_on(&self, server: u32) -> PluginHost {
+        PluginHost::new(&self.config, &game_server(server), clock(), RAISED)
     }
 }
 
@@ -120,8 +125,12 @@ pub(crate) fn manifest_text(id: &str, rest: &str) -> String {
 }
 
 pub(crate) fn identity() -> Identity {
+    game_server(1)
+}
+
+pub(crate) fn game_server(id: u32) -> Identity {
     let scope = Scope::Region(Region::new("dev").unwrap());
-    Identity::new(scope, ServiceKind::Game, ServerId::new(1).unwrap()).unwrap()
+    Identity::new(scope, ServiceKind::Game, ServerId::new(id).unwrap()).unwrap()
 }
 
 /// One fixture loaded on its own, asking for and granted `nodes`.

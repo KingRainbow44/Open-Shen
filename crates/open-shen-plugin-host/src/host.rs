@@ -2,12 +2,13 @@ use std::cmp::Reverse;
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 
 use open_shen_bootstrap::PluginsConfig;
 use open_shen_transport::Identity;
 use open_shen_types::{PermissionNode, PermissionSet};
 use sha2::{Digest, Sha256};
+use tokio::task::JoinSet;
 use tracing::{debug, error, info, warn};
 use wasmtime::component::Component;
 
@@ -18,6 +19,7 @@ use crate::instance::Clock;
 use crate::manifest::{
     ApiVersion, COMPONENT_FILE, MANIFEST_FILE, Manifest, ManifestError, PluginId,
 };
+use crate::messages::Messaging;
 use crate::plugin::{LoadedPlugin, Parts};
 use crate::sandbox::{Sandbox, SandboxError};
 use crate::service::ServiceHandle;
@@ -30,9 +32,12 @@ const PACKET_WRITE: &str = "packet.write";
 
 /// The plugins one server role loaded, highest priority first, with their service threads.
 pub struct PluginHost {
-    plugins: Vec<Arc<LoadedPlugin>>,
+    pub(crate) plugins: Vec<Arc<LoadedPlugin>>,
     services: Vec<ServiceHandle>,
     failed: Vec<(String, LoadError)>,
+    pub(crate) messaging: Arc<Messaging>,
+    /// The broker link's tasks, stopped with the host.
+    pub(crate) tasks: Mutex<JoinSet<()>>,
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -76,6 +81,7 @@ struct LoadEnv<'a> {
     raised: &'static [EventKind],
     cache: Option<CompileCache>,
     found: Vec<(PathBuf, Manifest)>,
+    messaging: Arc<Messaging>,
 }
 
 impl PluginHost {
@@ -92,12 +98,14 @@ impl PluginHost {
             plugins: Vec::new(),
             services: Vec::new(),
             failed: Vec::new(),
+            messaging: Arc::default(),
+            tasks: Mutex::default(),
         };
         if config.enabled.is_empty() {
             return host;
         }
 
-        let env = LoadEnv::new(config, identity, &clock, raised);
+        let env = LoadEnv::new(config, identity, &clock, raised, &host.messaging);
         let mut loaded = Vec::new();
         for name in &config.enabled {
             if loaded
@@ -148,6 +156,7 @@ impl<'a> LoadEnv<'a> {
         identity: &'a Identity,
         clock: &'a Clock,
         raised: &'static [EventKind],
+        messaging: &Arc<Messaging>,
     ) -> Self {
         let cache = match CompileCache::open(&config.cache_dir) {
             Ok(cache) => Some(cache),
@@ -165,6 +174,7 @@ impl<'a> LoadEnv<'a> {
             raised,
             cache,
             found: discover(&config.dir),
+            messaging: Arc::clone(messaging),
         }
     }
 
@@ -202,6 +212,7 @@ impl<'a> LoadEnv<'a> {
             identity: self.identity.clone(),
             raised: self.raised,
             pre,
+            messaging: Arc::clone(&self.messaging),
         }));
 
         let service =

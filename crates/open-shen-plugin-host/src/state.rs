@@ -10,6 +10,7 @@ use wasmtime_wasi::{WasiCtx, WasiCtxView, WasiView};
 
 use crate::game;
 use crate::instance::{Clock, Limits, memory_cap};
+use crate::messages::{ToWorld, check_sizes, service_kind};
 use crate::plugin::LoadedPlugin;
 use crate::registrations::{check_node, event_node};
 use crate::sandbox::{HostIo, SandboxError};
@@ -25,8 +26,6 @@ use crate::wit::messages::{Message, Sender};
 use crate::wit::types::{self, HostError, InstanceKind, Peer};
 use crate::wit::{metrics, storage};
 
-const MAX_CHANNEL_BYTES: usize = 64;
-const MAX_PAYLOAD_BYTES: usize = 64 * 1024;
 /// Host calls with side effects one call into a plugin may make.
 const MAX_MUTATIONS: u32 = 64;
 /// Commands one plugin may register.
@@ -176,8 +175,8 @@ impl host::Host for InstanceState {
         }
     }
 
-    fn peers(&mut self, _kind: types::ServiceKind) -> Vec<Peer> {
-        Vec::new()
+    fn peers(&mut self, kind: types::ServiceKind) -> Vec<Peer> {
+        self.plugin.messaging.peers().of(service_kind(kind))
     }
 
     fn subscribe(&mut self, kind: EventKind, mode: Mode) -> Result<(), HostError> {
@@ -245,21 +244,14 @@ impl host::Host for InstanceState {
         channel: String,
         payload: Vec<u8>,
     ) -> Result<(), HostError> {
-        if channel.len() > MAX_CHANNEL_BYTES {
-            return Err(HostError::InvalidArgument(format!(
-                "channels are at most {MAX_CHANNEL_BYTES} bytes"
-            )));
-        }
-        if payload.len() > MAX_PAYLOAD_BYTES {
-            return Err(HostError::InvalidArgument(format!(
-                "payloads are at most {MAX_PAYLOAD_BYTES} bytes"
-            )));
-        }
+        check_sizes(&channel, &payload)?;
 
         let message = Message { sender: self.sender(), channel, payload };
         match to {
             LocalTarget::Service => self.plugin.post_to_service(message),
-            LocalTarget::World(_) => Err(unsupported("host.post-local to a world")),
+            LocalTarget::World(world) => {
+                self.plugin.post_to_world(world, ToWorld::Message(message))
+            }
         }
     }
 }
@@ -392,14 +384,14 @@ fn store_error(error: StoreError) -> HostError {
     }
 }
 
-fn region(scope: &Scope) -> Option<String> {
+pub(crate) fn region(scope: &Scope) -> Option<String> {
     match scope {
         Scope::Global => None,
         Scope::Region(region) => Some(region.as_str().to_owned()),
     }
 }
 
-fn wit_service(kind: ServiceKind) -> types::ServiceKind {
+pub(crate) fn wit_service(kind: ServiceKind) -> types::ServiceKind {
     match kind {
         ServiceKind::Sdk => types::ServiceKind::Sdk,
         ServiceKind::Dispatch => types::ServiceKind::Dispatch,
