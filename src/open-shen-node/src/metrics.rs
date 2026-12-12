@@ -1,4 +1,6 @@
-use metrics::{counter, gauge};
+use std::time::Duration;
+
+use metrics::{counter, gauge, histogram};
 use open_shen_transport::proto::{CommitOutcome, KickOutcome, LoginOutcome};
 use open_shen_transport::{ServerState, ServiceKind};
 
@@ -34,6 +36,11 @@ pub(crate) fn kick(outcome: KickOutcome) {
         _ => "not_online",
     };
     counter!("open_shen_node_kicks_total", "outcome" => outcome).increment(1);
+}
+
+/// One message's handling; node runs them one at a time, so this caps its rate.
+pub(crate) fn handled(elapsed: Duration) {
+    histogram!("open_shen_node_message_seconds").record(elapsed.as_secs_f64());
 }
 
 pub(crate) fn server_down(reason: DownReason) {
