@@ -44,6 +44,7 @@ pub(crate) struct HubClient {
     core: Arc<ClientCore>,
     commands: mpsc::Sender<Frame>,
     state: watch::Receiver<LinkState>,
+    reconnects: watch::Receiver<u64>,
     max_payload: Arc<AtomicUsize>,
     task: Arc<TaskGuard>,
 }
@@ -78,6 +79,7 @@ struct Task {
     link: Link,
     commands: mpsc::Receiver<Frame>,
     state: watch::Sender<LinkState>,
+    reconnects: watch::Sender<u64>,
     max_payload: Arc<AtomicUsize>,
     cancel: CancellationToken,
     /// Live `SUB` frames by sid, resent in sid order on every connect.
@@ -153,6 +155,7 @@ impl HubClient {
         ));
         let (commands, commands_rx) = mpsc::channel(COMMAND_CAPACITY);
         let (state, state_rx) = watch::channel(LinkState::Connecting);
+        let (reconnects, reconnects_rx) = watch::channel(0);
         let max_payload = Arc::new(AtomicUsize::new(link.max_payload));
         let cancel = CancellationToken::new();
         let task = Task {
@@ -160,6 +163,7 @@ impl HubClient {
             link,
             commands: commands_rx,
             state,
+            reconnects,
             max_payload: max_payload.clone(),
             cancel: cancel.clone(),
             subs: BTreeMap::new(),
@@ -171,6 +175,7 @@ impl HubClient {
             core,
             commands,
             state: state_rx,
+            reconnects: reconnects_rx,
             max_payload,
             task: Arc::new(TaskGuard(cancel)),
         }
@@ -261,6 +266,10 @@ impl HubClient {
         self.max_payload.load(Ordering::Relaxed)
     }
 
+    pub(crate) fn reconnects(&self) -> watch::Receiver<u64> {
+        self.reconnects.clone()
+    }
+
     /// Flushes what is queued, closes the connection, then fails pending requests.
     pub(crate) async fn close(&self) {
         self.task.0.cancel();
@@ -305,6 +314,7 @@ impl Task {
                     info!("connected to the hub, incarnation {hub_incarnation}");
                     if connected_before {
                         metrics::reconnected(BackendKind::Hub);
+                        self.reconnects.send_modify(|count| *count += 1);
                     }
 
                     connected_before = true;
@@ -780,6 +790,20 @@ mod tests {
         publish_until_delivered(&restarted, "dev.game.b").await;
         assert_eq!(fanout.recv().await.unwrap().subject, subject("a"));
         assert_eq!(grouped.recv().await.unwrap().subject, subject("b"));
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn the_reconnect_count_rises_on_a_reconnect_and_not_on_the_first_connect() {
+        let test_hub = TestHub::up(Hub::new(LIMIT, None));
+        let client = HubClient::start(test_hub.dialer(), link(None), 16);
+        assert!(client.wait_connected(Duration::from_secs(5)).await);
+        assert_eq!(*client.reconnects().borrow(), 0);
+        let before = *client.state.borrow();
+
+        test_hub.replace(Some(Hub::new(LIMIT, None)));
+        reconnected(&client, before).await;
+
+        assert_eq!(*client.reconnects().borrow(), 1);
     }
 
     #[tokio::test(start_paused = true)]

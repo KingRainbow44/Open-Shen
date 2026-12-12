@@ -46,7 +46,7 @@ the `Broker` handle and its NATS, hub and in-process backends.
   `Endpoint`, `ServerStatus` and `CommandInfo` with its flat tree (`CommandTreeNode`,
   `CommandArgType`, `CommandDurationArg`, `CommandPositionArg` and `CommandLocationArg` among its
   kinds), summary and tree hash;
-  `PlayerNickname`, `NicknameChangedNotify` and `ListOnlineReq/Rsp`.
+  `PlayerNickname`, `NicknameChangedNotify`, `ListOnlineReq/Rsp` and `SdkBackNotify`.
 - `proto/offline_op.proto`: `OfflineOp` (its oneof numbers are the game's `OfflineOpKind`),
   `GrantItems`, `FurnitureMakeHelp` (a friend's craft help, with its time), `SendMail` (an
   item-carrying system mail), `AuditResult`, `AuditKind`, `ChargeBack`,
@@ -62,9 +62,10 @@ the `Broker` handle and its NATS, hub and in-process backends.
   `PluginKvResult` and `PluginKvEntry`, and the `PluginKvChanged` fan-out; admin's per-server
   `PluginAdminReq` (`PluginAdminOp`: list, enable, disable, reload) and `PluginAdminRsp` with
   `PluginAdminResult` and `PluginStatus` (`PluginMount`, `PluginRunState`).
-- `proto/sdk.proto`: Sdk's operations: token verify, account lookup, create, permissions, bans,
-  delete and reactivate, `AccountChangedNotify`, authkeys, runtime settings, the admin audit and
-  the `/api/v1` key create, list and revoke.
+- `proto/sdk.proto`: Sdk's operations: token verify, account lookup (one, or up to 100 with
+  `GetAccountsReq`), create, permissions, bans, delete and reactivate, `AccountChangedNotify`
+  (numbered per sdk incarnation), authkeys, runtime settings, the admin audit and the `/api/v1`
+  key create, list and revoke.
 - `proto/tunnel.proto`: Tunnel negotiation (`TunnelOpenReq`, `TunnelOpenRsp`, `TunnelHello`,
   `TunnelHelloOk`) and session control bodies (`TunnelSessionOpen`; its trace rides the
   frame's `TRACE_ID` flag, field 7 reserved).
@@ -112,7 +113,7 @@ the `Broker` handle and its NATS, hub and in-process backends.
   crossed in from), `Responder` (`wants_reply` tells a request from a publish), `Incoming`,
   `FailStatus`; undecodable messages skipped or answered `BAD_REQUEST`.
 - `src/broker/mod.rs`: `Broker` (connect, `in_process`, publish, request, subscribe, serve,
-  `serve_ping`, close), the `Backend` enum, `RawSubscription` (a NATS subscriber or a channel);
+  `serve_ping`, close, `reconnects`, a count that never moves in-process), the `Backend` enum, `RawSubscription` (a NATS subscriber or a channel);
   broker-level behaviour tests on the in-process backend.
 - `src/broker/nats.rs`: `NatsBackend` behind the `nats` feature (on by default): `async-nats`
   connect, event log, publish and request error mapping, the `Nats-Request-Info` account of a

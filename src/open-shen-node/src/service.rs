@@ -12,9 +12,9 @@ use open_shen_transport::proto::{
     LoginCommitReq, LoginCommitRsp, LoginOutcome, NicknameChangedNotify, NodeStartedNotify,
     OnlineCountReq, OnlineCountRsp, PlayerLocation, PlayerNickname, PlayerPresence, PlayerStatus,
     PlayerStatusNotify, ReannounceReq, ReannounceRsp, RegisterServerReq, RegisterServerRsp,
-    RegisteredCommand as CommandRow, ReleaseHomeNotify, ServerChange, ServerChangedNotify,
-    ServerHeartbeatReq, ServerHeartbeatRsp, ServerInfo, ServerUnreachableNotify,
-    UnregisterServerNotify, login_begin_req, online_count_rsp,
+    RegisteredCommand as CommandRow, ReleaseHomeNotify, SdkBackNotify, ServerChange,
+    ServerChangedNotify, ServerHeartbeatReq, ServerHeartbeatRsp, ServerInfo,
+    ServerUnreachableNotify, UnregisterServerNotify, login_begin_req, online_count_rsp,
 };
 use open_shen_transport::{
     Broker, BrokerError, Context, Delivery, FailStatus, Identity, Incarnation, Incoming, Load,
@@ -997,6 +997,12 @@ impl Node {
     async fn publish_changes(&self, changes: Vec<StoreChange>, context: &Context) {
         let topic = self.broker.topic(&node::SERVER_CHANGED);
         for change in changes {
+            if matches!(&change, StoreChange::ServerUp(up) if up.kind == ServiceKind::Sdk)
+                && self.store.list(Some(ServiceKind::Sdk)).len() == 1
+            {
+                self.publish_sdk_back(context).await;
+            }
+
             let notify = match change {
                 StoreChange::ServerUp(identity) => {
                     info!("{} {} registered", identity.kind.label(), identity.id.get());
@@ -1028,6 +1034,15 @@ impl Node {
             if let Err(error) = self.broker.publish(&topic, &notify, context).await {
                 warn!("server change not published: {error}");
             }
+        }
+    }
+
+    async fn publish_sdk_back(&self, context: &Context) {
+        info!("an sdk is live again, games recheck their accounts");
+        let topic = self.broker.topic(&node::SDK_BACK);
+        let notify = SdkBackNotify::default();
+        if let Err(error) = self.broker.publish(&topic, &notify, context).await {
+            warn!("sdk back not published: {error}");
         }
     }
 }
@@ -1946,6 +1961,41 @@ mod tests {
         let quiet = tokio::time::timeout(Duration::from_millis(10), changed.next()).await;
         assert!(quiet.is_err());
         ping.abort();
+        node.stop().await;
+    }
+
+    async fn unregister(server: &Broker) {
+        let topic = node::SERVER_UNREGISTER.to(&dev()).unwrap();
+        let notify = UnregisterServerNotify::default();
+        server
+            .publish(&topic, &notify, &Context::default())
+            .await
+            .unwrap();
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn sdk_back_is_published_only_when_an_sdk_registers_with_none_live() {
+        let bus = InProcessBus::new();
+        let node = start_node(&bus).await;
+        let game = broker(&bus, ServiceKind::Game, 1);
+        let topic = game.topic(&node::SDK_BACK);
+        let mut back = game.subscribe(&topic, Delivery::Fanout).await.unwrap();
+        let (first, second) = (
+            broker(&bus, ServiceKind::Sdk, 1),
+            broker(&bus, ServiceKind::Sdk, 2),
+        );
+        let quiet = Duration::from_millis(10);
+
+        register(&first).await;
+        assert!(tokio::time::timeout(WAIT, back.next()).await.is_ok());
+        register(&second).await;
+        assert!(tokio::time::timeout(quiet, back.next()).await.is_err());
+
+        unregister(&first).await;
+        unregister(&second).await;
+        register(&second).await;
+        assert!(tokio::time::timeout(WAIT, back.next()).await.is_ok());
         node.stop().await;
     }
 

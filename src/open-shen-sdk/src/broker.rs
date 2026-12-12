@@ -14,12 +14,12 @@ use open_shen_transport::proto::get_account_req::Key;
 use open_shen_transport::proto::{
     self, AccountChangedNotify, AccountIdReq, AccountInfo, AccountRsp, ApiKeyInfo, AppendAuditReq,
     AppendAuditRsp, AuditEntry, BanAccountReq, CreateAccountReq, CreateAccountRsp, CreateApiKeyReq,
-    CreateApiKeyRsp, GetAccountReq, GetAccountRsp, IssueAuthkeyReq, IssueAuthkeyRsp,
-    ListApiKeysReq, ListApiKeysRsp, ListAuditReq, ListAuditRsp, ListSettingsReq, ListSettingsRsp,
-    PluginKvChanged, PluginKvEntry, PluginKvOp, PluginKvReq, PluginKvResult, PluginKvRsp,
-    PutSettingReq, PutSettingRsp, ReplacePermissionsReq, ReplacePermissionsRsp, RevokeApiKeyReq,
-    RevokeApiKeyRsp, SetPermissionsReq, SetPermissionsRsp, Setting, SettingChangedNotify,
-    VerifyAuthkeyReq, VerifyAuthkeyRsp, VerifyTokenReq, VerifyTokenRsp,
+    CreateApiKeyRsp, GetAccountReq, GetAccountRsp, GetAccountsReq, GetAccountsRsp, IssueAuthkeyReq,
+    IssueAuthkeyRsp, ListApiKeysReq, ListApiKeysRsp, ListAuditReq, ListAuditRsp, ListSettingsReq,
+    ListSettingsRsp, PluginKvChanged, PluginKvEntry, PluginKvOp, PluginKvReq, PluginKvResult,
+    PluginKvRsp, PutSettingReq, PutSettingRsp, ReplacePermissionsReq, ReplacePermissionsRsp,
+    RevokeApiKeyReq, RevokeApiKeyRsp, SetPermissionsReq, SetPermissionsRsp, Setting,
+    SettingChangedNotify, VerifyAuthkeyReq, VerifyAuthkeyRsp, VerifyTokenReq, VerifyTokenRsp,
 };
 use open_shen_transport::{
     Broker, BrokerError, Context, Delivery, FailStatus, QueueGroup, Region, Request, Rpc, Scope,
@@ -43,6 +43,10 @@ const SUCC: i32 = Retcode::SUCC.0;
 const FAIL: i32 = Retcode::FAIL.0;
 /// A hub that went away never takes the queued changes, so shutdown stops waiting for it.
 const DRAIN_FOR: Duration = Duration::from_secs(5);
+/// How often sdk repeats its last account change number to the games.
+const SEQUENCE_EVERY: Duration = Duration::from_secs(5);
+/// `account.get_many` reads at once; each is up to 100 rows.
+const RECHECK_IN_FLIGHT: usize = 4;
 /// The store error stays in sdk's log, so a caller never sees a database detail.
 const INTERNAL_TEXT: &str = "sdk internal error";
 
@@ -156,7 +160,7 @@ struct Listeners {
 }
 
 impl Listeners {
-    /// Subscribes the logins first, then the rest under a second in-flight bound.
+    /// Subscribes the logins first, then the rest under a second bound and rechecks under a third.
     async fn subscribe_rpcs(&mut self, max_in_flight: usize) -> Result<(), BrokerError> {
         self.add("token.verify", GATE, &sdk::TOKEN_VERIFY, verify_token)
             .await?;
@@ -247,6 +251,15 @@ impl Listeners {
             ADMIN,
             &sdk::API_KEY_REVOKE,
             revoke_api_key,
+        )
+        .await?;
+        // A region's recheck storm waits here, never on the bound the login checks share.
+        self.permits = Arc::new(Semaphore::new(RECHECK_IN_FLIGHT));
+        self.add(
+            "account.get_many",
+            GAME,
+            &sdk::ACCOUNT_GET_MANY,
+            get_accounts,
         )
         .await?;
 
@@ -488,6 +501,26 @@ async fn get_account(shared: Arc<Shared>, request: GetAccountReq) -> Reply<GetAc
     let (retcode, account) = account_reply(shared.sdk.accounts.get(key).await)?;
 
     Ok(GetAccountRsp { retcode, account, ..GetAccountRsp::default() })
+}
+
+async fn get_accounts(shared: Arc<Shared>, request: GetAccountsReq) -> Reply<GetAccountsRsp> {
+    let asked = request.account_ids.len();
+    if asked > sdk::ACCOUNT_GET_MANY_MAX {
+        let reason = format!("GetAccountsReq carries {asked} ids, over its cap");
+        return Err(Failure::BadRequest(reason.into()));
+    }
+
+    let ids: Vec<AccountId> = request.account_ids.into_iter().map(AccountId).collect();
+    let rows = shared.sdk.accounts.get_many(&ids).await;
+    let rows = rows.map_err(|error| Failure::Internal(error.to_string()))?;
+    let now = UnixMillis::now();
+    let accounts = rows.iter().map(|row| account_info(row, now)).collect();
+
+    Ok(GetAccountsRsp {
+        retcode: SUCC,
+        accounts,
+        ..GetAccountsRsp::default()
+    })
 }
 
 async fn create_account(shared: Arc<Shared>, request: CreateAccountReq) -> Reply<CreateAccountRsp> {
@@ -948,10 +981,11 @@ fn account_rsp(result: Result<AccountRow, AccountError>) -> Reply<AccountRsp> {
 async fn supervise(
     mut listeners: JoinSet<()>,
     mut changes: mpsc::UnboundedReceiver<(AccountRow, AccountChange)>,
-    publisher: Publisher,
+    mut publisher: Publisher,
     shutdown: CancellationToken,
 ) -> Result<(), ListenerEnded> {
     let mut ended = Ok(());
+    let mut repeat = tokio::time::interval(SEQUENCE_EVERY);
     loop {
         tokio::select! {
             // Listeners first, so a change queued as the last one ends is left to the drain.
@@ -968,6 +1002,7 @@ async fn supervise(
                 }
             }
             Some(changed) = changes.recv() => publisher.publish(changed).await,
+            _ = repeat.tick() => publisher.repeat_sequence().await,
         }
     }
 
@@ -985,9 +1020,12 @@ async fn supervise(
     ended
 }
 
+/// Numbers each change it publishes, so a game that misses one sees the gap.
 struct Publisher {
     broker: Broker,
     route: TopicRoute<AccountChangedNotify>,
+    /// Counted even when a publish fails, which is the gap a game rechecks on.
+    sequence: u64,
 }
 
 impl Publisher {
@@ -995,10 +1033,33 @@ impl Publisher {
         Self {
             broker: broker.clone(),
             route: broker.topic(&sdk::ACCOUNT_CHANGED),
+            sequence: 0,
         }
     }
 
-    async fn publish(&self, (row, change): (AccountRow, AccountChange)) {
+    /// A notify with no account carrying the last sequence, for a game that missed the end.
+    async fn repeat_sequence(&self) {
+        let notify = self.numbered(AccountChangedNotify::default());
+        let context = Context::default();
+        let published = self.broker.publish(&self.route, &notify, &context);
+        if let Err(error) = published.await {
+            debug!(
+                "account change sequence {} not repeated: {error}",
+                self.sequence
+            );
+        }
+    }
+
+    fn numbered(&self, notify: AccountChangedNotify) -> AccountChangedNotify {
+        AccountChangedNotify {
+            sdk_instance: self.broker.identity().incarnation.get(),
+            sequence: self.sequence,
+            ..notify
+        }
+    }
+
+    async fn publish(&mut self, (row, change): (AccountRow, AccountChange)) {
+        self.sequence += 1;
         let notify = AccountChangedNotify {
             account: Some(account_info(&row, UnixMillis::now())),
             change: match change {
@@ -1008,6 +1069,7 @@ impl Publisher {
             },
             ..AccountChangedNotify::default()
         };
+        let notify = self.numbered(notify);
 
         let context = Context::default();
         let published = self.broker.publish(&self.route, &notify, &context);
@@ -1200,6 +1262,71 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn a_write_holding_the_shared_bound_leaves_room_for_account_get_many() {
+        let text = "[sdk]\npassword_transport = \"rsa_or_plain\"\n[sdk.http]\n\
+                    listen = \"127.0.0.1:0\"\n[sdk.database]\nurl = \"sqlite::memory:\"\n\
+                    [broker]\nkind = \"in_process\"\n";
+        let config = crate::load_config(&ConfigDoc::from_parts(text, Vec::new()).unwrap()).unwrap();
+        let store = Arc::new(Store::connect(&config.database).await.unwrap());
+        let services = Sdk {
+            accounts: Accounts::new(store.clone(), &config, None),
+            settings: Settings::new(store.clone()),
+            audit: Audit::new(store.clone(), 0),
+            keys: ApiKeys::load(store.clone(), None).unwrap(),
+            store,
+        };
+        let bus = InProcessBus::new();
+        let server = broker(&bus, Scope::Global, ServiceKind::Sdk);
+        let shared = Arc::new(Shared {
+            sdk: services,
+            broker: server,
+            setting_writes: Mutex::new(()),
+            plugin_kv_writes: Mutex::new(()),
+        });
+        let shutdown = CancellationToken::new();
+        let mut listeners = Listeners {
+            shared: shared.clone(),
+            shutdown: shutdown.clone(),
+            tasks: JoinSet::new(),
+            permits: Arc::new(Semaphore::new(1)),
+        };
+        listeners.subscribe_rpcs(1).await.unwrap();
+        let dev = Scope::Region(Region::new("dev").unwrap());
+        let game = broker(&bus, dev, ServiceKind::Game);
+        let writing = shared.setting_writes.lock().await;
+
+        let put = PutSettingReq {
+            key: "clock/dev".into(),
+            ..PutSettingReq::default()
+        };
+        let (put_game, put_route) = (game.clone(), game.route(&sdk::SETTING_PUT));
+        let held = tokio::spawn(async move {
+            let context = Context::new_trace();
+            let _ = put_game
+                .request_with_timeout(&put_route, &put, &context, WAIT)
+                .await;
+        });
+        tokio::time::sleep(Duration::from_millis(50)).await;
+        let context = Context::new_trace();
+        let get = GetAccountReq {
+            key: Some(Key::AccountId(1)),
+            ..GetAccountReq::default()
+        };
+        let get_route = game.route(&sdk::ACCOUNT_GET);
+        let short = Duration::from_millis(100);
+        let get = game.request_with_timeout(&get_route, &get, &context, short);
+        let many = GetAccountsReq { account_ids: vec![1], ..GetAccountsReq::default() };
+        let many_route = game.route(&sdk::ACCOUNT_GET_MANY);
+        let many = game.request_with_timeout(&many_route, &many, &context, WAIT);
+
+        assert!(get.await.is_err(), "the write holds the one shared permit");
+        assert_eq!(many.await.unwrap().retcode, SUCC);
+        drop(writing);
+        held.await.unwrap();
+        shutdown.cancel();
+    }
+
+    #[tokio::test]
     async fn changes_queued_when_the_listeners_end_are_published_with_their_committed_rows() {
         let text = "[sdk]\npassword_transport = \"rsa_or_plain\"\n[sdk.http]\n\
                     listen = \"127.0.0.1:0\"\n[sdk.database]\nurl = \"sqlite::memory:\"\n\
@@ -1251,6 +1378,45 @@ mod tests {
         let banned = next().await;
         assert_eq!(banned.change, proto::AccountChange::BANNED);
         assert_eq!(banned.account.unwrap().banned_until_ms, u64::MAX);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn each_change_takes_the_next_number_and_the_last_is_repeated_every_5_s() {
+        let bus = InProcessBus::new();
+        let server = broker(&bus, Scope::Global, ServiceKind::Sdk);
+        let instance = server.identity().incarnation.get();
+        let dev = Scope::Region(Region::new("dev").unwrap());
+        let client = broker(&bus, dev, ServiceKind::Game);
+        let route = client.topic(&sdk::ACCOUNT_CHANGED);
+        let mut published = client.subscribe(&route, Delivery::Fanout).await.unwrap();
+        let (sender, changes) = mpsc::unbounded_channel();
+        let mut listeners = JoinSet::new();
+        listeners.spawn(std::future::pending());
+        let publisher = Publisher::new(&server);
+        let shutdown = CancellationToken::new();
+        let supervised = tokio::spawn(supervise(listeners, changes, publisher, shutdown));
+        let mut next = async || {
+            let notify = timeout(WAIT, published.next())
+                .await
+                .unwrap()
+                .unwrap()
+                .message;
+            assert_eq!(notify.sdk_instance, instance);
+            (notify.sequence, notify.account.is_some())
+        };
+
+        assert_eq!(next().await, (0, false));
+        for _ in 0..2 {
+            sender
+                .send((row(None), AccountChange::Permissions))
+                .unwrap();
+        }
+        assert_eq!(next().await, (1, true));
+        assert_eq!(next().await, (2, true));
+        tokio::time::sleep(SEQUENCE_EVERY).await;
+        assert_eq!(next().await, (2, false));
+
+        supervised.abort();
     }
 
     #[tokio::test]

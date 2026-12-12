@@ -18,12 +18,15 @@ use open_shen_transport::{
 };
 use open_shen_types::{CloseReason, Uid};
 use open_shen_world_group::persist::{BlockStore, mark_block_dirty};
+use rand::SeedableRng;
+use rand::rngs::StdRng;
 use tokio::sync::{mpsc, watch};
 use tokio::task::JoinHandle;
-use tokio::time::MissedTickBehavior;
+use tokio::time::{Instant, MissedTickBehavior};
 use tokio_util::sync::CancellationToken;
 use tracing::{Instrument, debug, error, info, warn};
 
+use super::account::{SdkSequences, run_rechecks};
 use super::{LoginEpoch, PendingTransfer, nickname};
 use crate::runtime::{RuntimeEnv, SessionRef, SessionTable, WorldCx};
 use crate::save::offline;
@@ -344,18 +347,32 @@ pub async fn start_presence(
     heartbeat: Duration,
     superseded: CancellationToken,
 ) -> Result<PresenceTask, BrokerError> {
+    let reconnects = env.broker.reconnects();
+    start_presence_with(env, tunnel_endpoint, heartbeat, superseded, reconnects).await
+}
+
+/// `start_presence` with the broker's reconnect count handed in, which tests bump themselves.
+pub(super) async fn start_presence_with(
+    env: &RuntimeEnv,
+    tunnel_endpoint: String,
+    heartbeat: Duration,
+    superseded: CancellationToken,
+    mut reconnects: watch::Receiver<u64>,
+) -> Result<PresenceTask, BrokerError> {
     let broker = env.broker.clone();
     let Scope::Region(region) = broker.scope().clone() else {
         unreachable!("the game is a regional server");
     };
 
-    // Step 1: Subscribe to the kick, offline op and account feeds.
+    // Step 1: Subscribe to the kick, offline op, account and recheck feeds.
     let kicks = broker.topic_to(&game::PLAYER_KICK, broker.identity().id);
     let mut kicks = broker.subscribe(&kicks, Delivery::Fanout).await?;
     let pushes = broker.topic_to(&game::PUSH_OFFLINE_OP, broker.identity().id);
     let mut pushes = broker.subscribe(&pushes, Delivery::Fanout).await?;
     let account_changes = broker.topic(&sdk::ACCOUNT_CHANGED);
     let mut account_changes = broker.subscribe(&account_changes, Delivery::Fanout).await?;
+    let sdk_back = broker.topic(&node::SDK_BACK);
+    let mut sdk_back = broker.subscribe(&sdk_back, Delivery::Fanout).await?;
 
     // Step 2: Register with node.
     let endpoints = vec![Endpoint {
@@ -378,6 +395,12 @@ pub async fn start_presence(
         let mut report = tokio::time::interval(heartbeat);
         report.set_missed_tick_behavior(MissedTickBehavior::Delay);
         let mut account_feed = true;
+        let mut reconnect_feed = true;
+        let mut sequences = SdkSequences::default();
+        let (recheck, triggers) = watch::channel(0_u64);
+        let trigger = || recheck.send_modify(|bumps| *bumps += 1);
+        let rechecks = run_rechecks(env.clone(), triggers, jitter_rng());
+        let rechecks = tokio::spawn(rechecks.in_current_span());
         loop {
             tokio::select! {
                 biased;
@@ -399,12 +422,21 @@ pub async fn start_presence(
                 }
                 change = account_changes.next(), if account_feed => match change {
                     Some(change) => change.context.span().in_scope(|| {
+                        if sequences.missed(&change.message, Instant::now()) {
+                            debug!("an account change from sdk was lost, rechecking");
+                            trigger();
+                        }
                         super::account::on_account_changed(&env, change.message);
                     }),
                     None => {
                         warn!("sdk's account change feed ended; banned accounts keep playing here");
                         account_feed = false;
                     }
+                },
+                Some(_) = sdk_back.next() => trigger(),
+                changed = reconnects.changed(), if reconnect_feed => match changed {
+                    Ok(()) => trigger(),
+                    Err(_) => reconnect_feed = false,
                 },
                 _ = report.tick() => {
                     let current = env.login.load();
@@ -413,9 +445,20 @@ pub async fn start_presence(
                 }
             }
         }
+
+        rechecks.abort();
     });
 
     Ok(PresenceTask { presence, load, task, stop })
+}
+
+/// Seeded in tests, so a recheck's waits are the same on every run.
+fn jitter_rng() -> StdRng {
+    if cfg!(test) {
+        StdRng::seed_from_u64(0x5eed)
+    } else {
+        rand::make_rng()
+    }
 }
 
 fn on_kick(env: &RuntimeEnv, notify: KickPlayerNotify) {

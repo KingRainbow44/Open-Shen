@@ -529,6 +529,7 @@ suite!(
     memory: [
         creating_an_account_with_a_taken_username_returns_username_taken,
         usernames_and_emails_are_matched_case_insensitively,
+        accounts_by_ids_reads_every_known_id_in_one_call,
         permissions_round_trip_through_the_account_row,
         updating_an_account_from_a_stale_row_keeps_its_ban_and_delete,
         permission_and_country_writes_touch_only_their_own_column,
@@ -954,6 +955,22 @@ async fn usernames_and_emails_are_matched_case_insensitively(db: &TestDb) {
         Some(created)
     );
     assert!(store.account_by_username("aether").await.unwrap().is_none());
+}
+
+async fn accounts_by_ids_reads_every_known_id_in_one_call(db: &TestDb) {
+    let store = db.store().await;
+    let mut created = Vec::new();
+    for name in ["lumine", "aether", "paimon"] {
+        created.push(account(&store, name).await);
+    }
+    let unknown = AccountId(created.iter().map(|row| row.id.0).max().unwrap() + 100);
+    let asked = [created[2].id, unknown, created[0].id, created[0].id];
+
+    let mut found = store.accounts_by_ids(&asked).await.unwrap();
+    found.sort_by_key(|row| row.id);
+
+    assert_eq!(found, [created[0].clone(), created[2].clone()]);
+    assert!(store.accounts_by_ids(&[]).await.unwrap().is_empty());
 }
 
 async fn permissions_round_trip_through_the_account_row(db: &TestDb) {

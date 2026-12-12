@@ -9,7 +9,7 @@ use std::time::Duration;
 use bytes::Bytes;
 use open_shen_common::proto::PingRsp;
 use open_shen_protobuf::Message;
-use tokio::sync::mpsc;
+use tokio::sync::{mpsc, watch};
 use tokio::task::JoinHandle;
 use tokio::time::Instant;
 use tokio_util::sync::CancellationToken;
@@ -213,6 +213,18 @@ impl Broker {
 
     pub fn scope(&self) -> &Scope {
         &self.identity.scope
+    }
+
+    /// Counts reconnects after the first connection.
+    ///
+    /// In-process never reconnects, so its sender is already gone and `changed` fails at once.
+    pub fn reconnects(&self) -> watch::Receiver<u64> {
+        match &self.backend {
+            #[cfg(feature = "nats")]
+            Backend::Nats(client) => client.reconnects(),
+            Backend::Hub(client) => client.reconnects(),
+            Backend::InProcess(_) => watch::channel(0).1,
+        }
     }
 
     /// The bus behind an in-process broker.

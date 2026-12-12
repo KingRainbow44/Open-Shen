@@ -338,8 +338,8 @@ pub mod node {
         LocatePlayersReq, LocatePlayersRsp, LoginAbortNotify, LoginBeginReq, LoginBeginRsp,
         LoginCommitReq, LoginCommitRsp, NicknameChangedNotify, NodeStartedNotify, OnlineCountReq,
         OnlineCountRsp, PlayerStatusNotify, ReannounceReq, ReannounceRsp, RegisterServerReq,
-        RegisterServerRsp, ReleaseHomeNotify, ServerChangedNotify, ServerHeartbeatReq,
-        ServerHeartbeatRsp, ServerUnreachableNotify, UnregisterServerNotify,
+        RegisterServerRsp, ReleaseHomeNotify, SdkBackNotify, ServerChangedNotify,
+        ServerHeartbeatReq, ServerHeartbeatRsp, ServerUnreachableNotify, UnregisterServerNotify,
     };
 
     const NODE: ServiceKind = ServiceKind::Node;
@@ -364,6 +364,8 @@ pub mod node {
     pub const SERVER_CHANGED: Topic<ServerChangedNotify> = Topic::new(NODE, "server.changed");
     /// Fanned out to every subscriber.
     pub const STARTED: Topic<NodeStartedNotify> = Topic::new(NODE, "started");
+    /// Fanned out when an sdk registers while none was live, as after a cut link.
+    pub const SDK_BACK: Topic<SdkBackNotify> = Topic::new(NODE, "sdk.back");
     pub const LOGIN_BEGIN: Rpc<LoginBeginReq, LoginBeginRsp> = Rpc::new(NODE, "login.begin");
     pub const LOGIN_COMMIT: Rpc<LoginCommitReq, LoginCommitRsp> = Rpc::new(NODE, "login.commit");
     pub const LOGIN_ABORT: Topic<LoginAbortNotify> = Topic::new(NODE, "login.abort");
@@ -392,18 +394,22 @@ pub mod sdk {
     use crate::proto::{
         AccountChangedNotify, AccountIdReq, AccountRsp, AppendAuditReq, AppendAuditRsp,
         BanAccountReq, CreateAccountReq, CreateAccountRsp, CreateApiKeyReq, CreateApiKeyRsp,
-        GetAccountReq, GetAccountRsp, IssueAuthkeyReq, IssueAuthkeyRsp, ListApiKeysReq,
-        ListApiKeysRsp, ListAuditReq, ListAuditRsp, ListSettingsReq, ListSettingsRsp,
-        PluginKvChanged, PluginKvReq, PluginKvRsp, PutSettingReq, PutSettingRsp,
-        ReplacePermissionsReq, ReplacePermissionsRsp, RevokeApiKeyReq, RevokeApiKeyRsp,
-        SetPermissionsReq, SetPermissionsRsp, SettingChangedNotify, VerifyAuthkeyReq,
-        VerifyAuthkeyRsp, VerifyTokenReq, VerifyTokenRsp,
+        GetAccountReq, GetAccountRsp, GetAccountsReq, GetAccountsRsp, IssueAuthkeyReq,
+        IssueAuthkeyRsp, ListApiKeysReq, ListApiKeysRsp, ListAuditReq, ListAuditRsp,
+        ListSettingsReq, ListSettingsRsp, PluginKvChanged, PluginKvReq, PluginKvRsp, PutSettingReq,
+        PutSettingRsp, ReplacePermissionsReq, ReplacePermissionsRsp, RevokeApiKeyReq,
+        RevokeApiKeyRsp, SetPermissionsReq, SetPermissionsRsp, SettingChangedNotify,
+        VerifyAuthkeyReq, VerifyAuthkeyRsp, VerifyTokenReq, VerifyTokenRsp,
     };
 
     const SDK: ServiceKind = ServiceKind::Sdk;
 
     pub const TOKEN_VERIFY: Rpc<VerifyTokenReq, VerifyTokenRsp> = Rpc::new(SDK, "token.verify");
     pub const ACCOUNT_GET: Rpc<GetAccountReq, GetAccountRsp> = Rpc::new(SDK, "account.get");
+    pub const ACCOUNT_GET_MANY: Rpc<GetAccountsReq, GetAccountsRsp> =
+        Rpc::new(SDK, "account.get_many");
+    /// Ids one `account.get_many` may carry; sdk refuses a longer list as a bad request.
+    pub const ACCOUNT_GET_MANY_MAX: usize = 100;
     pub const ACCOUNT_CREATE: Rpc<CreateAccountReq, CreateAccountRsp> =
         Rpc::new(SDK, "account.create");
     pub const ACCOUNT_SET_PERMISSIONS: Rpc<SetPermissionsReq, SetPermissionsRsp> =
@@ -436,9 +442,10 @@ pub mod sdk {
     pub const PLUGIN_KV_CHANGED: Topic<PluginKvChanged> = Topic::new(SDK, "plugin.kv");
 
     /// What a region in its own NATS account may call; sdk refuses it everything else.
-    pub const REGION_RPCS: [&str; 7] = [
+    pub const REGION_RPCS: [&str; 8] = [
         TOKEN_VERIFY.operation(),
         ACCOUNT_GET.operation(),
+        ACCOUNT_GET_MANY.operation(),
         AUTHKEY_ISSUE.operation(),
         SETTING_LIST.operation(),
         SETTING_PUT.operation(),
@@ -575,6 +582,7 @@ mod tests {
             SERVER_UNREACHABLE.to(dev).unwrap().subject,
             SERVER_CHANGED.to(dev).unwrap().subject,
             STARTED.to(dev).unwrap().subject,
+            SDK_BACK.to(dev).unwrap().subject,
             LOGIN_BEGIN.to(dev).unwrap().subject,
             LOGIN_COMMIT.to(dev).unwrap().subject,
             LOGIN_ABORT.to(dev).unwrap().subject,
@@ -637,6 +645,7 @@ mod tests {
         vec![
             TOKEN_VERIFY.to(&dev).unwrap().subject,
             ACCOUNT_GET.to(&dev).unwrap().subject,
+            ACCOUNT_GET_MANY.to(&dev).unwrap().subject,
             ACCOUNT_CREATE.to(&dev).unwrap().subject,
             ACCOUNT_SET_PERMISSIONS.to(&dev).unwrap().subject,
             ACCOUNT_REPLACE_PERMISSIONS.to(&dev).unwrap().subject,
@@ -785,6 +794,7 @@ mod tests {
         let table = [
             "global.sdk.token.verify",
             "global.sdk.account.get",
+            "global.sdk.account.get_many",
             "global.sdk.account.create",
             "global.sdk.account.set_permissions",
             "global.sdk.account.replace_permissions",

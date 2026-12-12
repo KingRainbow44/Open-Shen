@@ -951,7 +951,8 @@ Order and parallelism:
 ### Phase 16: recheck accounts after a cut link (`fix/game-account-recheck`, S)
 
 - Node publishes `node.sdk.back` when an sdk registers while none was live. Games recheck their
-  online accounts in batches on it, and on their own broker reconnect (3.12).
+  online accounts in batches on it, on their own broker reconnect (3.12), and on a gap in an
+  sdk's numbered account changes, which catches a cut shorter than node's server TTL.
 - Tests: as 3.12.
 - In-game: the cut-link ban check of 3.12.
 - All-in-one: the trigger never fires; nothing changes.
@@ -1039,8 +1040,25 @@ follow these answers.
   drawing. Unit tests: 4 seeded dispatches spread 1000 picks over 4 equal gates within 15 %, and 4
   dispatches sharing a stale list (one gate at 0, three at 50) no longer send all 200 picks to the
   empty one. No in-game check; the all-in-one has one gate.
+- [12-12-2026] (16:40:00) Phase 16 built on `fix/game-account-recheck` (ACC-391). Node publishes
+  `node.sdk.back` when an sdk registers with none live (a lone sdk's restart and a node restart
+  fire it too, which costs one read per 100 online accounts). The read is a new
+  `account.get_many` (at most 100 ids, unknown ones left out and kicked) rather than 100 single
+  `account.get` calls. Each game waits a random 0 to 5 s, rechecks, and applies only rows newer
+  than the oldest stamp its uids hold, so an unchanged account is left alone.
+  `Broker::reconnects` counts NATS and hub reconnects; in-process has none, so the all-in-one
+  only fires on sdk's first registration, with nobody online. In-game check not run.
 - [12-12-2026] (21:32:00) Phase 2 reworked on `feat/dispatch-two-choices` after review. Two choices
   degrade to least loaded with two gates, so `GateTable::choose` now draws one open gate with odds
   by its free slots (at least 1), which also weighs different caps fairly. `pick` takes a `u64`.
   The spread test is gone; the herd tests (2 and 4 gates, seeded `Pcg64Mcg`) failed on two
   choices with 800 of 800 and 397 of 800 picks on the empty gate.
+- [12-12-2026] (22:16:00) Phase 16 reworked after review. sdk reads an `account.get_many`
+  batch in one query (`Store::accounts_by_ids`: `IN (...)` on SQL, `$in` on MongoDB) under its
+  own bound of 4, so a recheck storm leaves the login checks their 32. Each sdk numbers its
+  `AccountChangedNotify` per incarnation and repeats the last number every 5 s; a game that sees
+  a gap rechecks. A trigger during a recheck queues one more run instead of a restart, a failed
+  batch backs off (0.5 s doubling to 30 s, jittered) until answered or a newer trigger arrives,
+  and the locator indexes players by account, so a batch touches only its own accounts. Leaf
+  regions import `account.get_many`; `node.sdk.back` stays inside the region. Data tests pass on
+  SQLite, Postgres 17, MySQL 8.4 and MongoDB 7. In-game check not run.
