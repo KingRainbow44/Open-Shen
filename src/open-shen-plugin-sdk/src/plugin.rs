@@ -38,6 +38,7 @@ pub trait Plugin {
         Err("no request handler".to_string())
     }
 
+    /// Only the replies no `Ticket` waits for.
     fn on_reply(_ticket: u64, _reply: Reply) {}
 
     fn on_timer(_id: u64, _tag: u64) {}
@@ -152,7 +153,9 @@ impl<P: Plugin> Guest for P {
     }
 
     fn on_reply(ticket: u64, reply: Reply) {
-        <P as Plugin>::on_reply(ticket, reply);
+        if let Some(reply) = crate::task::resolve(ticket, reply) {
+            <P as Plugin>::on_reply(ticket, reply);
+        }
     }
 
     fn on_timer(id: u64, tag: u64) {

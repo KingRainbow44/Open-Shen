@@ -1,5 +1,6 @@
 use crate::commands::{
-    ArgKind, ArgSpec, CommandOutput, CommandReply, CommandSpec, StyledLine, StyledSpan, TextStyle,
+    self, ArgKind, ArgSpec, CommandCall, CommandOutput, CommandReply, CommandSpec, StyledLine,
+    StyledSpan, TextStyle,
 };
 use crate::events::{Replacement, Verdict};
 use crate::game::{AdminOp, AnnounceOp, TeleportDest, TeleportOp};
@@ -58,6 +59,19 @@ impl CommandReply {
 
     pub fn error(text: &str) -> Self {
         Self::Output(CommandOutput::plain(CommandStatus::Error, text))
+    }
+
+    /// Answers `call` with `output` once it resolves, through `commands::reply`.
+    pub fn later(
+        call: &CommandCall,
+        output: impl Future<Output = CommandOutput> + 'static,
+    ) -> Self {
+        let call = call.id;
+        crate::spawn(async move {
+            let _ = commands::reply(call, &output.await);
+        });
+
+        Self::Pending
     }
 }
 
