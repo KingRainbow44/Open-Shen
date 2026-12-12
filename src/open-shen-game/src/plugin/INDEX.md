@@ -14,8 +14,9 @@ imports, world timers and plugin GM commands.
   player hooks included), `KINDS`, the sync calls in priority order and the deferred hand-off;
   one conversion golden per event family.
 - `command.rs`: `PluginCommand`, `command_defs` (one tree per plugin and first word under
-  `plugin.<id>.<word>`, player targets on `TargetRule::Online`), `run_world_command` on the
-  target's world instance, `run_service_command` on the service instance, the styled reply.
+  `plugin.<id>.<word>`, player targets on `TargetRule::Online`, a root another command holds
+  left out), `run_world_command` on the target's world instance, `run_service_command` on the
+  service instance with a 30 s reply timeout, the styled reply.
 - `mod.rs`: `GamePlugins` (the process's `PluginHost`, its subscribers per kind highest priority
   first, `entity.damaged` always deferred, `PluginListeners`), `attach`, the deferred queue of
   1024 per plugin dropping its oldest.
@@ -24,5 +25,6 @@ imports, world timers and plugin GM commands.
   from the server contact (feature `feature-social`), world timers.
 - `testing.rs`: The SDK fixtures in a temp plugins dir, and a world with the bridge attached.
 - `world.rs`: `PluginWorld` (each plugin's world instance, made on first call and dropped with
-  the world, refused while already mid-call), `call`, world timers on the world's `Timers` through
-  one trampoline, 256 per plugin.
+  the world, refused while already mid-call), `call` (freeing the slot on a panic, cancelling the
+  timers of a faulted instance), world timers on the world's `Timers` through one trampoline, 256
+  per plugin.
