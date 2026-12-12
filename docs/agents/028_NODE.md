@@ -113,7 +113,7 @@ pub async fn run(config: NodeConfig, broker: Broker, shutdown: CancellationToken
 
 1. Refuse to start if another node already serves this region (one node per region; agent,
    accepted): request `R.node.server.list` with
-   a 1 s timeout; any reply means a live node, fail with `NodeError::AnotherNode`. Only
+   an `another_node_timeout_ms` timeout (5 s); any reply means a live node, fail with `NodeError::AnotherNode`. Only
    `NoResponders` or `Timeout` lets startup continue.
 2. Build the store with a fresh `Incarnation`, in `Mode::Recovering`, its epoch clock seeded
    from wall-clock microseconds. A wall clock before 1970 fails with
@@ -541,10 +541,11 @@ gate or game that just failed to reach a peer: a report naming a global identity
 registered for that id (human): a gate whose `tunnel.open` met `NoResponders` never learned it
 (013). Otherwise, if that incarnation is registered and no probe is already running for it, spawn
 a probe that requests `R.<kind>.{id}.server.ping` with
-`probe_timeout` (1 s). `NoResponders` or `Timeout` sends `ProbeFailed` back to the node task,
-which calls `mark_down(.., ProbeFailed)`. A reply ends the probe with no change. This removes a
-dead game from the map within about a second of the first gate noticing, instead of after the
-15 s heartbeat TTL.
+`probe_timeout` (2 s), up to `probe_attempts` times (3). Each attempt takes at least the timeout.
+`NoResponders` or `Timeout` on every attempt sends `ProbeFailed` back to the node task, which
+calls `mark_down(.., ProbeFailed)`. A reply ends the probe with no change. This removes a dead
+game from the map within about 4 to 6 s of the first gate noticing, instead of after the 15 s
+heartbeat TTL.
 
 ### Presence helper (in `open-shen-transport`)
 
@@ -760,7 +761,9 @@ an unknown kind is `BAD_REQUEST` as well.
 server_ttl_ms = 15000
 pending_login_ttl_ms = 60000
 recovery_window_ms = 10000
-probe_timeout_ms = 1000
+probe_timeout_ms = 2000
+probe_attempts = 3
+another_node_timeout_ms = 5000
 ```
 
 ```rust
@@ -771,6 +774,8 @@ pub struct NodeConfig {
     pub pending_login_ttl_ms: u64,
     pub recovery_window_ms: u64,
     pub probe_timeout_ms: u64,
+    pub probe_attempts: u32,
+    pub another_node_timeout_ms: u64,
 }
 
 impl Default for NodeConfig { /* the values in the TOML above */ }
@@ -1138,3 +1143,20 @@ player landing on the other), PLT-107 (an admin kick and the online gauge).
   their heartbeats had stalled with node. The expiry loop now forgives a tick over 3 s late
   (Design, step 5). Test seen failing first:
   `a_stall_of_node_itself_past_the_ttl_takes_no_server_down`.
+- [12-12-2026] (15:17:32) WAN-safe probes on `fix/node-wan-timeouts`. One 1 s ping decided a
+  game's DOWN, so a single slow answer over a WAN link purged its players. Design:
+  - `[node] probe_attempts` (default 3, at least 1): pings in a row that must fail before
+    `mark_down(.., ProbeFailed)`. Any answer ends the probe with no change.
+  - Each attempt takes at least `probe_timeout_ms` (default now 2000), so an instant
+    `NoResponders` (a NATS route or leaf link flapping) is retried after the window, not at once.
+    A dead game goes DOWN after about 4 s, a hung one after about 6 s, both inside the 15 s TTL.
+    `probe_attempts = 1` with `probe_timeout_ms = 1000` is the old behaviour.
+  - `load_config` refuses `probe_attempts * probe_timeout_ms >= server_ttl_ms`: the heartbeat expiry
+    would decide before the probe could.
+  - `[node] another_node_timeout_ms` (default 5000, was the 1 s constant): startup's wait for
+    another node's `server.list` answer. A region with no node gets `NoResponders` at once, so
+    the longer wait only costs time when a node answers slowly.
+  - Unit tests (paused time): a held first ping and an answered second keep the game up; a probe
+    with no responder takes the game down no sooner than two windows; a node answering
+    `server.list` after 2 s still refuses startup; the config defaults and `probe_attempts = 0`.
+    No in-game check: the client sees none of this.
