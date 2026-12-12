@@ -3392,6 +3392,7 @@ dependencies = [
  "base64 0.23.1",
  "open-shen-bootstrap",
  "open-shen-crypto",
+ "open-shen-plugin-host",
  "open-shen-proto",
  "open-shen-transport",
  "open-shen-types",

@@ -58,6 +58,12 @@ async fn region_list(
     let query = query.map(|Query(query)| query).unwrap_or_default();
     let base = base_url(&shared.state.config, peer.ip(), &headers);
     let rsp = build_region_list(&shared.state, query.version.as_deref(), &base);
+    #[cfg(feature = "plugins")]
+    let rsp = {
+        let client = shared.state.config.http.client_ip(peer.ip(), &headers);
+        let version = query.version.as_deref().unwrap_or_default();
+        crate::plugin::region_list(&shared.plugins, rsp, client, version).await
+    };
     let body = STANDARD.encode(rsp.encode_to_vec());
 
     ([(header::CONTENT_TYPE, "text/plain")], body).into_response()
@@ -122,6 +128,8 @@ fn answer_cur_region(
         let pick = |count| rand::random_range(0..count);
         decide(&shared.state, &mut gates, &maintenance, &ask, now, pick)
     };
+    #[cfg(feature = "plugins")]
+    let decision = crate::plugin::cur_region(&shared.plugins, decision, &ask);
 
     let plain = build_cur_region(decision, &shared.state)?;
     let key_id = query.key_id.as_deref();

@@ -5,11 +5,15 @@ edition.workspace = true
 license.workspace = true
 publish.workspace = true
 
+[features]
+plugins = ["dep:open-shen-plugin-host"]
+
 [dependencies]
 axum = { workspace = true }
 base64 = { workspace = true }
 open-shen-bootstrap = { workspace = true, features = ["http"] }
 open-shen-crypto = { workspace = true }
+open-shen-plugin-host = { workspace = true, optional = true }
 open-shen-proto = { workspace = true, features = ["v72"] }
 open-shen-transport = { workspace = true }
 open-shen-types = { workspace = true }
@@ -22,6 +26,7 @@ tokio-util = { workspace = true }
 tracing = { workspace = true }
 
 [dev-dependencies]
+open-shen-plugin-host = { workspace = true, features = ["fixtures"] }
 rsa = { workspace = true }
 toml = { workspace = true }
 tokio = { workspace = true, features = ["macros", "rt", "test-util"] }
