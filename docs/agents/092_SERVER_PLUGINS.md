@@ -1210,11 +1210,11 @@ Effort is in agent-days for one agent, rough, and includes the tests of that pha
 
 ### Phase 6: other languages, Lua and overlays (10 to 12 days)
 
-- [ ] Thread instances and `world-local`; Wizer pre-initialisation in the fixture script.
+- [x] Thread instances and `world-local`; Wizer pre-initialisation in the fixture script.
 - [ ] Guest packages for JavaScript and TypeScript, Python and C#, each with its async adapter and
   packet constants; example plugins and wiki pages for them, C and TinyGo.
-- [ ] Plugin-defined `ScriptLib` functions and `on-script-call` (3.9).
-- [ ] Plugin overlay rows and `data.overlay`.
+- [x] Plugin-defined `ScriptLib` functions and `on-script-call` (3.9).
+- [x] Plugin overlay rows and `data.overlay`.
 - [ ] `plugin_instances` in thread mode; tests and in-game checks for phase 6.
 
 ## 11. Open questions
@@ -1573,3 +1573,29 @@ are marked **(human)** in the sections they affect. The **(agent)** decisions ca
   Release `plugin_cost`: per login 5.3 us with no plugins, 5.1 us unlistened, 6.4 us with the
   greeter listening; per packet (to server, to client) 7 ns and 19 ns unhooked, 718 ns and 691
   ns hooked both ways. PLT-345 gains an in-game check, recorded, not run.
+- [12-12-2026] (11:02:19) Phase 6 part A on `feat/plugin-host`: thread instances, plugin-defined
+  `ScriptLib` functions and plugin overlay rows. Calls the plan left open: a thread instance lives
+  in a host thread-local list keyed by the plugin, numbered from a process counter, takes no
+  snapshot when it moves to a new build, and is dropped (made again on the next call) after a
+  panic in the glue; a world keeps its timers when its thread instance faults or moves, since
+  they belong to the world; the game reads each plugin's instance mode at start, so a reload that
+  changes `instances` takes effect at the next restart; requests from thread instances still
+  answer wrong-instance. `script.define` works on the game only (other roles answer unavailable),
+  64 names a plugin, names case-sensitive with a lower-case node; the names are checked once
+  after the hosts load (`PluginHost::refuse_definitions`, a refused plugin unloaded with
+  `ReservedScript` or `SharedScript`), allowed process-wide in the script crate and bound into
+  every world `Vm` after the server's own functions, only while some plugin defined one; a reload
+  keeps the names the game started with; a failed call or a plugin already mid-call answers
+  nothing and logs why. A plugin's `overlay/` mirrors the pack's `Server/` folder, with no
+  common or version split; game, multi and sdk install the overlay folders of their `enabled`
+  plugins granted `data.overlay` (whatever their `services`) into a process global before
+  opening the pack, and `PackDir` reads, lists and checks them under `Server/`: a row table keeps
+  the pack's rows and adds each plugin's rows by the pack tool's keys, highest priority first; an
+  object file is the pack's, else the highest-priority plugin's; a key twice in one plugin's file
+  fails the load. The load log warns for `script.define` grants and for each overlay. The
+  standalone Wizer 10 takes core modules only, so `tools/plugin-fixtures.sh --wizer` runs
+  `wasmtime wizer` (wasmtime-cli 51, `cargo install wasmtime-cli --version 51.0.1 --locked`), which
+  takes components, on each example holding a `wizer.init` file naming its init function; no
+  example holds one yet, and the JavaScript and Python toolchains pre-initialise themselves. The
+  WIT is unchanged. The `plugin_instances` bench in thread mode waits for the JavaScript, Python
+  and C# fixtures of part B. PLT-350 to PLT-352's in-game checks are recorded, not run.
