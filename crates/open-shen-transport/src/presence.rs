@@ -79,6 +79,7 @@ pub enum PresenceEvent {
 pub struct Presence {
     task: JoinHandle<()>,
     shutdown: CancellationToken,
+    commands: watch::Sender<Vec<CommandInfo>>,
 }
 
 impl Presence {
@@ -92,21 +93,27 @@ impl Presence {
     ) -> (Self, mpsc::Receiver<PresenceEvent>) {
         let (events, receiver) = mpsc::channel(EVENT_CAPACITY);
         let shutdown = CancellationToken::new();
+        let (commands, changed) = watch::channel(commands);
         let client = Client {
             broker,
             scope: Scope::Region(region),
             register: RegisterServerReq {
                 endpoints,
-                commands,
+                commands: changed.borrow().clone(),
                 ..RegisterServerReq::default()
             },
             load,
             interval: heartbeat_interval,
             events,
         };
-        let task = tokio::spawn(client.run(shutdown.clone()));
+        let task = tokio::spawn(client.run(shutdown.clone(), changed));
 
-        (Self { task, shutdown }, receiver)
+        (Self { task, shutdown, commands }, receiver)
+    }
+
+    /// Registers again with `commands`, so node's table lists what this game runs now.
+    pub fn set_commands(&self, commands: Vec<CommandInfo>) {
+        self.commands.send_replace(commands);
     }
 
     /// Waits for the task to publish `UnregisterServerNotify`.
@@ -141,7 +148,11 @@ struct Client {
 }
 
 impl Client {
-    async fn run(self, shutdown: CancellationToken) {
+    async fn run(
+        mut self,
+        shutdown: CancellationToken,
+        mut commands: watch::Receiver<Vec<CommandInfo>>,
+    ) {
         let mut started = self.subscribe_started().await;
         let mut node = loop {
             if let Some(node) = self.register().await {
@@ -179,6 +190,13 @@ impl Client {
                     Some(_) => {}
                     None => started = None,
                 },
+                Ok(()) = commands.changed() => {
+                    self.register.commands = commands.borrow_and_update().clone();
+                    if let Some(answered) = self.register().await {
+                        forgotten |= answered != node;
+                        self.confirm(&mut node, answered, &mut forgotten);
+                    }
+                }
                 _ = ticker.tick() => {
                     let Some(reply) = self.heartbeat().await else {
                         continue;
@@ -476,6 +494,21 @@ mod tests {
         );
 
         Started { presence, events, load }
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn new_commands_register_again_with_them() {
+        let bus = InProcessBus::new();
+        let mut node = FakeNode::new(&bus, "dev").await;
+        let started = start(&game(&bus), "dev");
+        let (first, _) = node.accept_register(11).await;
+        let motd = CommandInfo { name: "motd".into(), ..CommandInfo::default() };
+
+        started.presence.set_commands(vec![motd]);
+        let (again, _) = node.accept_register(11).await;
+
+        assert!(first.commands.is_empty());
+        assert_eq!(again.commands[0].name, "motd");
     }
 
     #[tokio::test(start_paused = true)]

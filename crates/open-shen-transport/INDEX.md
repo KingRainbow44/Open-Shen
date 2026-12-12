@@ -146,7 +146,8 @@ the `Broker` handle and its NATS, hub and in-process backends.
 - `src/plugin.rs`: `PluginTarget` (instance, any, every), the `plugin.msg` and `plugin.cast`
   subjects it resolves to under the sender's region or `global`, their delivery and routes.
 - `src/presence.rs`: `Presence`, the registration and heartbeat client every server runs against
-  its region's node (a heartbeat node's `server_ttl_ms` cannot cover twice is logged at `error!`),
+  its region's node (a heartbeat node's `server_ttl_ms` cannot cover twice is logged at `error!`;
+  `set_commands` registers again with a new command list),
   `PresenceEvent`, and the `Load`, `ServerState` and `LoadReport` it reports.
 - `src/proto.rs`: Includes the generated `open_shen.transport.rs`; the `SendMail` op golden test.
 - `src/router/client.rs`: `ClientCore`, the demux of deliveries to subscriptions and pending
