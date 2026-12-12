@@ -44,6 +44,8 @@ export function onEvent(event: Event): void {
 - A host call that fails throws an `Error` whose `payload` is the WIT error.
 - `runOp`, `request` and the `kv*` functions of the package return promises. The package's
   `onReply` resolves them. A plugin that exports its own `onReply` calls `resolve` first.
+- `request` and the `kv*` functions work on the service, world and thread instances, `runOp` on
+  world and thread instances. The code after an `await` runs on the instance that awaited.
 - `later(call, work)` answers a command as pending, then sends the output of `work` through
   `commands.reply`. The host fails a pending command after 8 seconds.
 - `packets` holds one constant per base message, such as `packets.PrivateChatNotify`, with the
@@ -63,7 +65,8 @@ the host, so the warning is expected.
 ## Example: the TypeScript greeter
 
 The greeter welcomes each player on login and sends another player 1000 Mora with `gift`, which
-awaits the grant before it answers. Its source is `src/open-shen-plugin-sdk/examples/greeter_ts/`,
+awaits the grant before it answers. When it is also granted `event.game.monster.died`, it counts
+each player's monster kills per world in `world-local` rows and reports them with `kills`. Its source is `src/open-shen-plugin-sdk/examples/greeter_ts/`,
 and a built copy is `src/open-shen-plugin-sdk/fixtures/greeter_ts.wasm`. It needs the capabilities
 `event.game.player.logged_in`, `command.register`, `game.write.system_message` and
 `game.write.grant_items`, with `admin.op` optional as for the item gift in

@@ -274,8 +274,8 @@ priority, is left out and an error naming it is logged. The server starts withou
 
 A plugin with `message.send.<plugin>` sends that plugin a message on one server, on any one
 server of a kind, or on every server of a kind. A request goes to one server or to any one, and
-its answer, or the reason there is none, arrives later. Only service and world instances send
-requests. A request waits 5 seconds unless the plugin asks for another time, and never more than
+its answer, or the reason there is none, arrives later. Only service, world and thread instances
+send requests, and the answer reaches the instance that asked, in the world it asked from. A request waits 5 seconds unless the plugin asks for another time, and never more than
 30 seconds; a wait of 0 asks for the 5 seconds. A request to a plugin that is not
 loaded on the target server, or that lacks `message.receive`, is answered "not loaded"; a message
 to it is dropped. The receiver learns the sending plugin and its server from the server, never
@@ -302,7 +302,7 @@ dispatch. Each row has a key of up to 128 bytes, a value of up to 64 KiB, and a 
 grows with every write and is never used again, even by a row deleted and written anew. A plugin
 reads, writes, deletes and lists its rows by key prefix, and may write a row only while it is at
 a given version, so two servers counting at once never lose a count. Each answer arrives later,
-like a request's, and only service and world instances use the table. A list answers at most
+like a request's, and only service, world and thread instances use the table. A list answers at most
 4 MiB of keys and values. The server names the plugin on
 every row, so a plugin never sees another plugin's rows. A plugin keeps at most 10,000 rows in
 each table.
@@ -337,7 +337,12 @@ plugins in their own `enabled` list when they open the pack, whatever the plugin
   most tables.
 - A file holding one object is the pack's when the pack has it, and otherwise the file of the
   plugin with the highest priority.
-- A key listed twice in one plugin's file stops the server from loading the pack.
+- A key listed twice in one plugin's file, or a row without its table's key field, stops the
+  server from loading the pack.
+- A plugin whose `api` the server does not run, or whose `plugin.wasm` does not match the
+  operator's `sha256` pin, ships no rows. A plugin that fails later in its load, for example in
+  `init` or over a refused `ScriptLib` name, still ships them, since multi and sdk apply overlays
+  without loading the plugin.
 
 The overlays are read once, so a change needs a restart.
 

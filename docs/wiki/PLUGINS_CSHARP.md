@@ -11,6 +11,11 @@ for every base message.
 > Each instance carries its own runtime, about 50 MiB of resident memory. Set
 > `instances = "thread"` in `plugin.toml`, as the template `guests/dotnet/plugin.toml` does.
 
+A C# component cannot be pre-initialised with Wizer: the .NET runtime reads the WASI environment
+while it starts, and Wizer refuses every import call during initialisation. Each thread's
+instance therefore starts the runtime on its first call, which takes about 14 ms in a release
+build.
+
 ## Requirements
 
 - The .NET 10 SDK on Linux x64.
@@ -46,7 +51,9 @@ The class derives from `Plugin` and overrides the exports it handles:
 - `Game`, `Storage` and `Host` hold the host calls. `AdminOp` builds the operations that
   `Game.RunOp` runs.
 - `Later.RunOp`, `Later.Request` and the `Later.Kv*` methods return tasks that complete when the
-  answer arrives. A host call that fails throws a `WitException` whose `Value` is the WIT error.
+  answer arrives. `Later.Request` and the `Later.Kv*` methods work on the service, world and
+  thread instances, `Later.RunOp` on world and thread instances. The code after an `await` runs
+  on the instance that awaited. A host call that fails throws a `WitException` whose `Value` is the WIT error.
 
 ## Building
 
