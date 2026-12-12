@@ -1200,13 +1200,13 @@ Effort is in agent-days for one agent, rough, and includes the tests of that pha
 ### Phase 5: the other services and operations (8 to 10 days)
 
 - [x] sdk, dispatch, node and multi hosts with their events and checks from 3.5.3.
-- [ ] Admin RPCs and CLI `plugins` commands; enable, disable and hot reload (a reload swaps the
+- [x] Admin RPCs and CLI `plugins` commands; enable, disable and hot reload (a reload swaps the
   service instance at once and each world instance at its world's next wake; `on-unload` best
   effort on the old ones; commands re-registered and the tree hash bumped).
-- [ ] Snapshots on reload, `snapshot = false`.
-- [ ] Operator sandbox flags (3.4.1).
-- [ ] sdk HTTP routes under `/plugins/<id>/`, granted by `http.route` **(human)**.
-- [ ] Tests and in-game checks for phase 5.
+- [x] Snapshots on reload, `snapshot = false`.
+- [x] Operator sandbox flags (3.4.1).
+- [x] sdk HTTP routes under `/plugins/<id>/`, granted by `http.route` **(human)**.
+- [x] Tests and in-game checks for phase 5.
 
 ### Phase 6: other languages, Lua and overlays (10 to 12 days)
 
@@ -1527,3 +1527,30 @@ are marked **(human)** in the sections they affect. The **(agent)** decisions ca
   since one process may run several roles. `PluginsConfig` and `PluginConfig` derive `PartialEq`
   for node's config. The WIT is unchanged. PLT-343's and PLT-344's in-game checks are recorded,
   not run; the reload check of phase 5 belongs to its reload task.
+- [12-12-2026] (04:30:50) Phase 5 tasks 2 to 6 built on `feat/plugin-host`: reload, enable and
+  disable, snapshots, `wasi:http` behind the network allowlist and sdk's HTTP routes (PLT-346 to
+  PLT-349). A reload swaps the plugin's `Code` (manifest, capabilities, compiled component and
+  registrations) behind its stable `LoadedPlugin`; an instance on an older `Code` is stale and
+  moves over on its next call, the service instance at once from the admin call and each world
+  instance when its world wakes. Calls the plan left open: a reload reads `plugin.toml` and
+  `plugin.wasm` again but keeps the operator config the server started with; a build that fails
+  to load or start leaves the old one running; a successful reload clears the fault breaker and
+  keeps an operator's disable. Disable and the fault breaker are separate states, and enable
+  clears both; neither outlives a restart. A host answers one admin call at a time, from a
+  blocking thread, and waits 10 s for the service instance to move over. The admin router asks
+  every server but dbgate and admin on `<server>.plugin.admin`, 30 s each, and a server with no
+  plugin host is listed empty. `SendPluginMessage` uses the plugin message limits (64-byte
+  channel, 64 KiB payload). A world instance's timers are cancelled when it moves to a new build,
+  since their ids mean nothing to it. The game rebuilds its commands into a `LiveCommands` from
+  the base commands, hands the trees to the console (which lacks the remote commands until its
+  next refresh) and registers again with node, so the tree hash changes; gate, sdk and the game
+  rebuild their routing tables lazily on the host's reload counter. HTTP routes: at most 16
+  prefixes of 128 bytes, none holding `.`, `..`, `?`, `#` or `%`, an empty prefix serving the
+  whole `/plugins/<id>/`; routes are registered in `init` only and only on sdk (a route
+  elsewhere fails the load); `http.respond` works from any instance; a request body over 1 MiB
+  answers 413, an answer over 4 MiB or with an invalid status 502, no route 404, a stopped
+  plugin 503, each in the browser's language. `wasi:http` matches the request's `host:port` (the
+  port from the scheme when absent) against the allowlist text, `*` for any; world and worker
+  instances reach nothing. Thread instances still run as world instances until phase 6. The WIT
+  is unchanged. The host tests were written after the code, not before. PLT-346's and PLT-347's
+  in-game checks are recorded, not run.

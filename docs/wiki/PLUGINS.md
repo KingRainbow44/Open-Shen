@@ -205,12 +205,43 @@ env = ["LOGIN_GUARD_API_KEY"]
 | Key | Meaning |
 |---|---|
 | `filesystem` | Folders the plugin sees: `path` relative to the server's working folder, `mount` where the plugin sees it, `write` to allow writes. As with the network, only the plugin's service instance sees them. |
-| `network` | `host:port` addresses the plugin may connect to, resolved once at load. `*` allows any address. Only the plugin's service instance may connect; its world instances never may, as a slow connection would stall the world. |
+| `network` | `host:port` addresses the plugin may connect to, resolved once at load, which also bounds its outgoing HTTP requests (a URL without a port uses 80 or 443). `*` allows any address. Only the plugin's service instance may connect; its world instances never may, as a slow connection would stall the world. |
 | `env` | Environment variables passed through from the server's own environment. |
 
 > [!WARNING]
 > A sandbox entry gives the plugin real access to the host. Open only what the plugin's
 > documentation asks for.
+
+## Reloading and administration
+
+The admin server answers for the plugins of every server in its region, except dbgate and the
+admin server itself. Each call needs its permission node on the token:
+
+| Command | Node | Effect |
+|---|---|---|
+| `open-shen-cli plugins list` | `admin.plugins.list` | Each server's plugins with their version, sha256, grants, sandbox, state and fault count. |
+| `open-shen-cli plugins disable <id>` | `admin.plugins.disable` | The plugin is not called until it is enabled again or its server restarts. |
+| `open-shen-cli plugins enable <id>` | `admin.plugins.enable` | The plugin is called again, and its fault count starts over. |
+| `open-shen-cli plugins reload <id>` | `admin.plugins.reload` | The plugin's `plugin.toml` and `plugin.wasm` are read again and the new build replaces the old one. The `[plugins.<id>]` table stays as the server read it at start. |
+| `open-shen-cli plugins send <id> <channel> [payload]` | `admin.plugins.send` | A plugin message from `admin` to the plugin on every server, or only those of `--kind`. |
+
+A reload replaces the service instance at once and each world instance the next time its world
+runs. The old instance saves its state through `on-snapshot` and the new one reads it through
+`on-restore`, so a kill counter keeps its counts; with `snapshot = false`, the new build starts
+empty. A plugin that fails in either step starts empty, and the failure counts as a fault. The
+plugin's commands are registered again, and timers its world instances set are cancelled.
+
+> [!NOTE]
+> A reload that fails to compile or to start leaves the old build running on that server. The
+> CLI prints the error for each server where this happened.
+
+## HTTP routes
+
+On sdk, a plugin granted `http.route` may serve web requests under `/plugins/<id>/`. It names its
+paths in `init`, at most 16, and sdk sends each request under them to the plugin's service
+instance. The plugin answers at once or later; a request without an answer within 30 seconds is
+answered 504. A request body above 1 MiB is refused with 413, and an answer above 4 MiB with 502.
+A plugin that lists `http.route` and runs on any server but sdk does not load.
 
 ## Commands
 
@@ -428,6 +459,22 @@ grants = "event.game.player.logged_in,storage.kv,storage.local,game.write.system
 Its `plugin.toml` is written as for the greeter, with `id = "kv_counter"` and the four
 capabilities in `requires`. Log in; "Login number 1." arrives in chat from the server contact, and
 each later login counts on, across server restarts.
+
+## Example: the HTTP routes
+
+The HTTP routes example serves three paths on sdk. Its source is
+`src/open-shen-plugin-sdk/examples/http_routes/`, and a built copy is
+`src/open-shen-plugin-sdk/fixtures/http_routes.wasm`.
+
+```toml
+[plugins.http_routes]
+grants = "http.route"
+```
+
+Its `plugin.toml` is written as for the greeter, with `id = "http_routes"`,
+`services = ["sdk"]` and `http.route` in `requires`. `/plugins/http_routes/hooks/now` answers
+"now" at once, `/plugins/http_routes/hooks/later` answers "later" from a timer, and
+`/plugins/http_routes/hooks/never` is answered 504 after 30 seconds.
 
 ## Example: the group variable reader
 
