@@ -1,4 +1,4 @@
-//! Panics in every event, packet hook and check it gets, which traps the instance.
+//! Panics in every event, packet hook, check and restore it gets, which traps the instance.
 
 use open_shen_plugin_sdk::prelude::*;
 
@@ -27,6 +27,10 @@ impl Plugin for Panicker {
     }
 
     fn on_check(_check: Check) -> Verdict {
+        panic!("panicker always panics");
+    }
+
+    fn on_restore(_state: Vec<u8>) {
         panic!("panicker always panics");
     }
 }

@@ -13,7 +13,8 @@ The `open-shen:plugin` WIT package and the Rust guest SDK server plugins are wri
   `ServerAnnounceNotify` built with `open-shen-plugin-proto`, once a scene loads), `chat_filter` (answers the
   game checks by config rules), `do_not_disturb` (excludes its config's uids from
   `private_chat_notify`), `greeter` (welcome line, `motd`), `group_vars` (the `groupvar` command
-  over `script.call`), `item_gift` (Mora on login through `run-op`, the async `gift` command),
+  over `script.call`), `http_routes` (sdk routes under `hooks`: `now` answers at once, `later` through
+  `http.respond` from a timer, `never` not at all), `item_gift` (Mora on login through `run-op`, the async `gift` command),
   `kill_counter` (monster kills, `kills`, snapshot), `kv_counter` (counts each player's logins
   in the key-value table with `kv-cas`, watches them from `init`, and tells the player the count;
   a posted `count` message counts its payload's key), `login_relay` (the gate tells every game of
@@ -25,7 +26,7 @@ The `open-shen:plugin` WIT package and the Rust guest SDK server plugins are wri
   `printer` (stdout, stderr and a
   chat line on login), `service_rules` (answers the sdk, dispatch and multi checks by its config's
   rules, records their events and node's, lists them with `heard`), `session_log` (logs the gate's
-  session events, lists them with `sessions`), and the fault fixtures `spin`, `memory_hog`, `panicker`, `sleeper`.
+  session events, lists them with `sessions`), and the fault fixtures `spin`, `memory_hog`, `panicker` (also in `on-restore`), `sleeper`.
 - `fixtures/`: The examples built as components by `tools/plugin-fixtures.sh`, committed for
   the host's tests.
 - `src/builders.rs`: Helpers on generated types: `CommandSpec` builder, `CommandReply::line`,
