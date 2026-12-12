@@ -82,7 +82,7 @@ Each `[plugins.<id>]` table configures one plugin:
 | `grants` | none | The capabilities the operator grants, comma-separated. The plugin receives the intersection with its `requires` and `optional`. A trailing `*` grants a whole family, such as `event.game.player.*`. |
 | `priority` | `0` | Listeners of higher priority run first. Plugins of equal priority run in id order. |
 | `sha256` | none | The hex hash `plugin.wasm` must have. A file with another hash refuses to load. |
-| `deadline_ms` | per instance kind | How long one call into the plugin may run before it is cut: 2 ms in a world, 1 ms on a gate worker, 50 ms on the service thread. Raise it only for a plugin that needs the time, since a world or a session waits for its plugins. In one run of a world, all calls into one plugin share 10 ms, or the world deadline if it is longer; a plugin past that counts a fault and is skipped until the world runs again. |
+| `deadline_ms` | per instance kind | How long one call into the plugin may run before it is cut: 2 ms in a world, 1 ms on a gate worker, 50 ms on the service thread. Raise it only for a plugin that needs the time, since a world or a session waits for its plugins. In one run of a world, all calls into one plugin share 10 ms, or the world deadline if it is longer; a plugin past that counts a fault, and its events, checks, hooks and timers are skipped until the world runs again. |
 | `memory_mib` | per instance kind | The linear memory cap of every instance of the plugin. The rows the plugin keeps in the server's memory are held to the service instance's cap, 64 MiB by default: once for its process-local rows, and once for the rows of all its worlds together. |
 | `workers` | the number of CPU threads | The gate only: how many instances of the plugin serve the gate's sessions. A session is always served by the same one. |
 | `snapshot` | `true` | Whether a reload carries the plugin's state over. |
@@ -122,9 +122,9 @@ A plugin that refuses to load is logged with the reason, and the server starts w
 | `message.receive` | Receiving other plugins' messages and requests. Without it, the plugin counts as not loaded to them. |
 
 Every admin op a plugin runs is written to the admin audit log with the caller `plugin:<id>`.
-A game plugin's service instance has no world of its own: it may send a mail or a kick to any
-player without `admin.op`, and needs `admin.op` for every other op. Its ops always go through the
-admin router, and their answers arrive later.
+A game plugin's service instance has no world of its own, so it needs `admin.op` for every op,
+a mail or a kick included. Its ops always go through the admin router, and their answers arrive
+later.
 
 ## Checks
 
@@ -197,9 +197,10 @@ answer within one second counts as allowing.
 - **`account.login`** is asked once a login succeeds, before the client is answered, with the
   account id, the name and the client's IP; the password and the tokens are never shown. A
   refusal fails the login, and the client shows "A server plugin refused this" with the reason, in
-  the client's language. The website's password login and social sign-in through `/api/v1` ask
-  it as well; a refusal there answers the error code `plugin_refused` with the reason, and no
-  session is kept.
+  the client's language. The website's password login, reactivation, registration and social
+  sign-in through `/api/v1` ask it as well; a refusal there answers the error code
+  `plugin_refused` with the reason, and no session is kept. A refused reactivation or social
+  sign-in leaves a pending deletion in place.
 - **`account.register`** is asked on the register page once the passwords match. A refusal shows
   the same line in the browser's language, and no account is made. A registration through
   `/api/v1`, and a social sign-in that would create an account, ask it as well, with the name the
@@ -243,7 +244,7 @@ Besides `deadline_ms` and `memory_mib`, every plugin is held to these limits:
 
 | Limit | Value |
 |---|---|
-| Time in one run of a world | 10 ms over all calls into one plugin, or its world deadline if that is longer. A plugin past it counts a fault and is skipped until the world runs again. |
+| Time in one run of a world | 10 ms over all calls into one plugin, or its world deadline if that is longer. A plugin past it counts a fault, and its events, checks, hooks and timers are skipped until the world runs again. Answers to what it asked earlier still reach it, and a skipped one-shot timer fires on the next run. |
 | Repeating timer | Fires at most every 50 ms; a shorter interval is raised to 50 ms. A one-shot timer may fire after 1 ms. |
 | Item lines | 256 in one grant or mail op. A longer op is refused. |
 | Players per packet | 256 receivers of one sent message, and 256 receivers one hook keeps a message from. |

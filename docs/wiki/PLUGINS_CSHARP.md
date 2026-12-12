@@ -88,7 +88,7 @@ once an hour. Its source is `src/open-shen-plugin-sdk/examples/csharp_demo/`, wi
    enabled = ["demo"]
 
    [plugins.demo]
-   grants = "event.game.player.logged_in,event.game.player.leaving,command.register,game.write.grant_items,game.write.send_mail"
+   grants = "event.game.player.logged_in,event.game.player.leaving,command.register,game.write.grant_items,game.write.send_mail,admin.op"
 
    [sdk]
    default_permissions = ["plugin.demo.hello_world"]
@@ -115,8 +115,8 @@ How it works:
   right where a set would lose the player.
 - `OnTimer` queues every player online and mails them with `AdminOp.SendMail`, 50 per call and the
   rest a second later, so a full server stays under the 64 changes one call may make and the
-  200 messages a second of a plugin. The service instance has no world, so each mail goes through
-  the admin router to the player's game.
+  200 messages a second of a plugin. The service instance has no world, so each mail needs
+  `admin.op` and goes through the admin router to the player's game.
 - Every host call sits in a `try`, so an op that fails, such as a grant to a player whose bag is
   full, is logged and never stops the instance.
 - A login on a co-op visit counts as a login, so it grants the Primogems again.
