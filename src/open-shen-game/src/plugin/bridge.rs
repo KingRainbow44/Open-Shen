@@ -711,10 +711,10 @@ mod tests {
     use open_shen_ecs::prelude::Registrar;
 
     use super::*;
-    use crate::plugin::{GamePlugins, packet};
     use crate::plugin::testing::{Fixtures, GREETER, NOTHING, identity, init, world};
     #[cfg(feature = "feature-social")]
     use crate::plugin::testing::{LOGIN, SYSTEM_MESSAGE};
+    use crate::plugin::{GamePlugins, packet};
 
     const UID: Uid = Uid(10_001);
 
