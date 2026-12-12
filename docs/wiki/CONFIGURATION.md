@@ -423,6 +423,51 @@ At startup, the gate refuses a port that any other socket holds. A process that 
 user can still join the port's socket group after the gate has started, and would then receive
 part of the gate's traffic, so do not run untrusted programs under the gate's user.
 
+## Liveness probes (`[node]`)
+
+When a gate or game server cannot reach a peer, the node pings that peer before it takes the peer
+down and removes its players. A slow link, such as a game server on another host, can miss one
+ping without being dead, so the node retries.
+
+```toml
+[node]
+probe_timeout_ms = 2000          # the default: one ping waits 2 seconds
+probe_attempts = 3               # the default: three failed pings in a row take the server down
+another_node_timeout_ms = 5000   # the default: startup waits 5 seconds for another node
+```
+
+- Any answer to a ping ends the probe and leaves the server up.
+- Each attempt takes at least `probe_timeout_ms`, even when the ping fails at once. A server that
+  is gone goes down after about 4 seconds, and one that hangs after about 6.
+- `probe_attempts = 0` is refused at startup.
+- `probe_attempts` times `probe_timeout_ms` must stay under `server_ttl_ms` (15000 by default).
+  A product that reaches it is refused at startup, because the heartbeat expiry would decide
+  first.
+- `probe_attempts = 1` with `probe_timeout_ms = 1000` restores the single 1 second ping of
+  earlier versions.
+- `another_node_timeout_ms` is how long a starting node waits for an answer from another node of
+  its region. A region with no node answers at once, so the wait only costs time when another
+  node is slow.
+
+## The gate the client is told about (`[sdk] gate_address`)
+
+Before its login, the 7.2 client asks sdk which gate to dial. sdk answers with one address.
+
+```toml
+[sdk]
+gate_address = "203.0.113.7:22102"                      # the answer for any region
+gate_addresses = { na = "203.0.113.8:22103" }           # a gate per region, as "host:port"
+```
+
+- `gate_addresses` is a table of region name to `"host:port"`. The host is an IP, a bracketed IPv6
+  address or a host name.
+- The request's `region` query picks the entry. The name is matched without case and without
+  surrounding spaces.
+- A region the table does not list, or a request without one, gets `gate_address`. sdk logs the
+  unmatched value at `debug`.
+- With neither a matching entry nor `gate_address`, sdk answers 404 and the client tries the
+  official addresses.
+
 ## Metrics (`[metrics]`)
 
 Every server process serves `GET /metrics` in the Prometheus text format.

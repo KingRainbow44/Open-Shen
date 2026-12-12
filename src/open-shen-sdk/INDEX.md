@@ -76,7 +76,7 @@ and the registration page.
   `AccountInfo`.
 - `src/config.rs`: `[sdk]` (`SdkConfig`, `TurnstileConfig` and its `secret_file`, `[sdk.frontend]`, `[sdk.http]`
   as bootstrap's `HttpConfig`, `country`, `[sdk.geoip]`, `static_dir`, `[sdk.announcements]`,
-  `gacha_history_days`, `pack_path`, `gate_address`, `public_url`),
+  `gacha_history_days`, `pack_path`, `gate_address`, `gate_addresses`, `public_url`),
   `load_config` and its checks (it also takes `[crypto] keys_dir`,
   `[broker] heartbeat_interval_ms` and `[dispatch] public_url`, both `public_url`s held to bare
   origins, and loads the stub overrides and announcement files),
@@ -101,8 +101,9 @@ and the registration page.
   `tab_of`, `listed_types`: Character Event Wish lists 301 and 400, a wish-2 or `init_type`
   query opens its tab), the rows (item type, name and rarity, `wish_type_name`, UTC time),
   `history_since`, `page_override` (`<static_dir>/<file>` over a compiled-in page).
-- `src/http/gate.rs`: `GET /dispatch/dispatch/getGateAddress`, `[sdk] gate_address`
-  (`GateEndpoint`) as the one `address_list` entry (`ip`, `port`); 404 while unset.
+- `src/http/gate.rs`: `GET /dispatch/dispatch/getGateAddress`, `[sdk] gate_addresses`
+  (region to `GateEndpoint`, matched trimmed and ignoring case) or else `[sdk] gate_address` as the
+  one `address_list` entry (`ip`, `port`); 404 when neither applies.
 - `src/http/geoip.rs`: `[sdk.geoip]` (`GeoIpConfig`), `GeoIp` (ip-api lookup, per-address cache
   that holds misses too, `X-Rl`/`X-Ttl` pause), `is_local`, `read_reply`.
 - `src/http/headers.rs`: `DeviceId`, the `x-rpc-device_id` header the login handlers require;

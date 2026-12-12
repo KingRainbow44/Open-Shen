@@ -17576,6 +17576,10 @@ Crates: sdk (`http/`), bootstrap (`http/mod.rs`, `http/client_ip.rs`, `http/limi
 - [x] **PLT-49** `GET /dispatch/dispatch/getGateAddress` answers the configured `[sdk] gate_address` as the client's one `address_list` entry (an IP, a bracketed v6 or a host name with its port); 404 while unset.
   - unit-tested: sdk `a_gate_endpoint_reads_an_ip_a_bracketed_v6_or_a_name_with_its_port`, `a_gate_endpoint_without_a_host_or_a_usable_port_is_refused`
   - [x] **In-game:** with `sdk.gate_address` set to the gate's advertised address and port, start the 7.2 client and log in; the sdk debug log shows `GET /dispatch/dispatch/getGateAddress -> 200 OK` and no `unhandled` line for it, and login reaches the world as before.
+- [x] **PLT-361** `getGateAddress` answers the gate `[sdk] gate_addresses` lists for the request's `region` query, and `[sdk] gate_address` for a region it does not list, or 404 without one.
+  - unit-tested: sdk `get_gate_address_answers_the_gate_of_the_region_the_client_names`, `get_gate_address_for_an_unlisted_region_without_a_fallback_answers_404`
+  - see also: PLT-49
+  - [ ] **In-game:** set `sdk.gate_addresses = { <region> = "<the gate's advertised address and port>" }` for the region the client logs into and `sdk.gate_address` to an unused address, then log in with the 7.2 client; the sdk debug log shows no `gate_addresses does not list` line, and login reaches the world.
 - [x] **PLT-50** sdk and dispatch take the client address from `CF-Connecting-IP` (when switched on) or the counted `X-Forwarded-For` hop, only from a trusted proxy, else the peer.
   - unit-tested: bootstrap `proxy_ranges_take_an_address_or_a_cidr_range`, `forwarding_headers_from_an_untrusted_peer_are_ignored`, `cloudflare_connecting_ip_is_ignored_unless_switched_on`, `cloudflare_connecting_ip_wins_from_a_trusted_proxy`, `the_forwarded_hop_is_counted_from_the_right`, `a_forwarded_hop_may_carry_a_port`, `an_ipv4_mapped_peer_reads_as_ipv4`, `the_limiter_admits_its_limit_per_address_per_window`, `ipv6_addresses_in_one_slash_64_share_the_limit`
 - [x] **PLT-51** sdk answers `GET /healthz` under `run`.
