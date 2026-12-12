@@ -90,6 +90,8 @@ the game's glue asks a `LoadedPlugin` for world and thread instances.
 - `store.rs`: `LocalStore`, the key-value rows behind `storage.local-*` and `storage.world-*`.
 - `testing.rs`: Test helpers: fixture components, a temp plugins dir, loaded plugins, a game
   broker on the in-process bus, `eventually` and a `WorldPost` that collects deliveries.
+- `thread.rs`: `ThreadInstance`, a plugin's instance on this worker thread, made on the thread's
+  first call, lent to one world's call at a time and parked again on drop (`discard` drops it).
 - `unsupported.rs`: Every other import, linked so it answers unavailable instead of trapping.
 - `wasi_io.rs`: The `wasi:io` poll and streams that replace wasmtime's blocking ones: a world
   call never waits, a service call waits until its deadline (`Wait`, `WaitedTooLong`).

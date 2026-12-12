@@ -84,6 +84,8 @@ pub struct PluginInstance {
     kind: InstanceKind,
     clock: Clock,
     deadline: Duration,
+    /// The world of the running call: fixed for a world instance, set per call for a thread one.
+    world: Option<u64>,
     live: Option<Live>,
 }
 
@@ -100,6 +102,10 @@ impl PluginInstance {
     pub(crate) fn new(plugin: Arc<LoadedPlugin>, kind: InstanceKind, clock: Clock) -> Self {
         Self {
             deadline: call_deadline(kind, plugin.config().deadline_ms),
+            world: match kind {
+                InstanceKind::World(world) => Some(world),
+                _ => None,
+            },
             plugin,
             kind,
             clock,
@@ -113,6 +119,11 @@ impl PluginInstance {
 
     pub fn plugin(&self) -> &Arc<LoadedPlugin> {
         &self.plugin
+    }
+
+    /// Names `world` as the calling world of a thread instance's next calls.
+    pub(crate) fn serve(&mut self, world: u64) {
+        self.world = Some(world);
     }
 
     /// False until the first call, and again after a fault.
@@ -194,7 +205,9 @@ impl PluginInstance {
 
     /// Snapshots and unloads the live instance, best effort, then drops it.
     fn leave(&mut self) -> Option<Vec<u8>> {
-        let state = if self.plugin.config().snapshot {
+        // A thread instance keeps its per-world state in the host, so it has none of its own.
+        let thread = matches!(self.kind, InstanceKind::Thread(_));
+        let state = if self.plugin.config().snapshot && !thread {
             self.guarded(|bindings, store| bindings.call_on_snapshot(store))
                 .ok()
         } else {
@@ -232,6 +245,7 @@ impl PluginInstance {
     ) -> Result<R, CallError> {
         let live = self.live.as_mut().expect("checked by `guarded`");
         let state = live.store.data_mut();
+        state.world = self.world;
         state.limits.forget_refusal();
         state.call_ends = Instant::now() + self.deadline;
         state.mutations = 0;
@@ -316,13 +330,14 @@ impl PluginInstance {
 
     /// An instance of `code` that has run `init`.
     fn create(&self, code: Arc<Code>) -> Result<Live, Fault> {
-        let state = InstanceState::new(
+        let mut state = InstanceState::new(
             self.plugin.clone(),
             Arc::clone(&code),
             self.kind,
             self.clock.clone(),
         )
         .map_err(|error| Fault { kind: FaultKind::Create, detail: error.to_string() })?;
+        state.world = self.world;
         let start_deadline = START_DEADLINE.max(self.deadline);
         let mut store = Store::new(engine(), state);
         store.limiter(|state| &mut state.limits);

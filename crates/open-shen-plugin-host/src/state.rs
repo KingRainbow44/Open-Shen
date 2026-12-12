@@ -41,6 +41,8 @@ pub struct InstanceState {
     /// Capabilities and registrations are this build's, not the plugin's current one.
     code: Arc<Code>,
     kind: InstanceKind,
+    /// The calling world, which a thread instance changes on every call.
+    pub(crate) world: Option<u64>,
     clock: Clock,
     rng: Pcg64Mcg,
     pub(crate) limits: Limits,
@@ -79,6 +81,10 @@ impl InstanceState {
             plugin,
             code,
             kind,
+            world: match kind {
+                InstanceKind::World(world) => Some(world),
+                _ => None,
+            },
             clock,
             limits,
             timers: Timers::default(),
@@ -113,13 +119,6 @@ impl InstanceState {
         };
 
         Io::new(&mut self.table, wait)
-    }
-
-    fn world(&self) -> Option<u64> {
-        match self.kind {
-            InstanceKind::World(world) => Some(world),
-            _ => None,
-        }
     }
 
     /// Refuses registering outside the service `init`, since registrations hold process-wide.
@@ -160,7 +159,7 @@ impl InstanceState {
             server_id: identity.id.get(),
             region: region(&identity.scope),
             incarnation: identity.incarnation.get(),
-            world: self.world(),
+            world: self.world,
         }
     }
 }
@@ -194,7 +193,7 @@ impl host::Host for InstanceState {
             region: region(&identity.scope),
             incarnation: identity.incarnation.get(),
             instance: self.kind,
-            world: self.world(),
+            world: self.world,
             sandbox: self.plugin.sandbox.grants(),
         }
     }
@@ -365,13 +364,13 @@ impl storage::Host for InstanceState {
     }
 
     fn world_get(&mut self, key: String) -> Result<Option<Vec<u8>>, HostError> {
-        let world = self.world().ok_or(HostError::WrongInstance)?;
+        let world = self.world.ok_or(HostError::WrongInstance)?;
 
         Ok(self.plugin.worlds().get(world, &key))
     }
 
     fn world_set(&mut self, key: String, value: Option<Vec<u8>>) -> Result<(), HostError> {
-        let world = self.world().ok_or(HostError::WrongInstance)?;
+        let world = self.world.ok_or(HostError::WrongInstance)?;
 
         let cap = self.plugin.store_cap();
         self.plugin

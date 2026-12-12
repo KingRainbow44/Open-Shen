@@ -31,6 +31,7 @@ mod state;
 mod store;
 #[cfg(test)]
 mod testing;
+mod thread;
 mod unsupported;
 mod wasi_io;
 
@@ -58,3 +59,4 @@ pub use series::DEFERRED_DROPPED;
 pub use service::{ServiceHandle, ServiceStopped};
 pub use session::{Sent, SessionRef};
 pub use state::InstanceState;
+pub use thread::ThreadInstance;
