@@ -1,6 +1,7 @@
 //! The plugin calls: list, enable, disable, reload and send, each fanned out by the router.
 
 use open_shen_admin_api::v1;
+use open_shen_i18n::Locale;
 use open_shen_transport::admin::{AdminError, AdminNode, ServerPlugins, plugin_op_name};
 use open_shen_transport::proto::{PluginAdminOp, PluginAdminResult, PluginRunState, PluginStatus};
 use open_shen_transport::{Region, ServiceKind};
@@ -26,7 +27,7 @@ impl Admin {
         let servers = answers
             .map_err(|error| bad(error, self.locale))?
             .into_iter()
-            .map(server_plugins);
+            .map(|answer| server_plugins(answer, self.locale));
 
         Ok(Response::new(v1::PluginsReply {
             servers: servers.collect(),
@@ -76,7 +77,7 @@ impl Admin {
 }
 
 /// A server running no plugins serves no host, so its silence reads as nothing loaded.
-fn server_plugins(answer: ServerPlugins) -> v1::ServerPlugins {
+fn server_plugins(answer: ServerPlugins, locale: Locale) -> v1::ServerPlugins {
     let mut server = v1::ServerPlugins {
         kind: answer.kind.label().to_owned(),
         id: answer.server_id.get(),
@@ -89,7 +90,7 @@ fn server_plugins(answer: ServerPlugins) -> v1::ServerPlugins {
             server.plugins = answered.plugins.into_iter().map(plugin_info).collect();
         }
         Err(AdminError::Unavailable(_)) => {}
-        Err(error) => server.error = error.to_string(),
+        Err(error) => server.error = error.message(locale),
     }
 
     server
@@ -117,5 +118,27 @@ fn plugin_info(status: PluginStatus) -> v1::PluginInfo {
         env: status.env,
         state: state.to_owned(),
         faults: status.faults,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use open_shen_transport::ServerId;
+
+    use super::*;
+
+    #[test]
+    fn a_server_that_failed_to_answer_reads_in_the_callers_language() {
+        let silent = ServerPlugins {
+            kind: ServiceKind::Game,
+            server_id: ServerId::new(1).unwrap(),
+            answer: Err(AdminError::Timeout("game".to_owned())),
+        };
+        let german = AdminError::Timeout("game".to_owned()).message(Locale::DeDe);
+
+        let server = server_plugins(silent, Locale::DeDe);
+
+        assert_eq!(server.error, german);
+        assert_ne!(german, AdminError::Timeout("game".to_owned()).to_string());
     }
 }
