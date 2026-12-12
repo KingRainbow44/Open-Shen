@@ -13,6 +13,7 @@ use toml::{Table, Value};
 const DEV_COMPOSE: &str = include_str!("../../docker-compose.yml");
 const INFRA_COMPOSE: &str = include_str!("../../../resources/compose/infra-deploy.yml");
 const REGION_COMPOSE: &str = include_str!("../../../resources/compose/region-deploy.yml");
+const REGION_LEAF_COMPOSE: &str = include_str!("../../../resources/compose/region-leaf.yml");
 const SOLO_COMPOSE: &str = include_str!("../../../resources/compose/all-deploy.yml");
 const EXAMPLE_CONFIG: &str = include_str!("../../../resources/open-shen.example.toml");
 const DOCKERFILE: &str = include_str!("../../../resources/Dockerfile");
@@ -482,12 +483,15 @@ fn stop_grace_period_exceeds_the_shutdown_bounds() {
 
 #[test]
 fn nats_max_payload_matches_the_broker_payload_limit() {
-    let nats_conf = inline_config(INFRA_COMPOSE, "nats");
-    let max_payload = nats_conf
-        .lines()
-        .find_map(|line| line.trim().strip_prefix("max_payload:"))
-        .expect("nats.conf sets max_payload");
-    assert_eq!(nats_size(max_payload.trim()), broker_max_payload());
+    let configs = [(INFRA_COMPOSE, "nats"), (REGION_LEAF_COMPOSE, "leaf")];
+    for (compose, name) in configs {
+        let nats_conf = inline_config(compose, name);
+        let max_payload = nats_conf
+            .lines()
+            .find_map(|line| line.trim().strip_prefix("max_payload:"))
+            .unwrap_or_else(|| panic!("`{name}` sets no max_payload"));
+        assert_eq!(nats_size(max_payload.trim()), broker_max_payload(), "`{name}`");
+    }
 }
 
 #[test]

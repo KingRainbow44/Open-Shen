@@ -1,0 +1,28 @@
+# Appended to infra's COMPOSE_FILE: a TLS listener for the leaf NATS of regions on other hosts.
+configs:
+    nats-leaf:
+        # NATS has no token login for leaf links, so they log in with NATS_TOKEN as a password.
+        content: |
+            include ./nats.conf
+
+            leafnodes {
+                port: 7422
+                # Otherwise leaves are told the container's own address and try it on every reconnect.
+                no_advertise: true
+                tls {
+                    cert_file: /etc/nats/tls/cert.pem
+                    key_file: /etc/nats/tls/key.pem
+                }
+                authorization {
+                    user: open_shen_leaf
+                    password: $$NATS_TOKEN
+                }
+            }
+
+services:
+    nats:
+        command: ["-c", "/etc/nats/leaf.conf"]
+        configs: [{ source: nats-leaf, target: /etc/nats/leaf.conf }]
+        volumes:
+            - ${NATS_LEAF_TLS:?set NATS_LEAF_TLS to the folder holding cert.pem and key.pem}:/etc/nats/tls:ro
+        ports: ["${NATS_LEAF_PORT:-7422}:7422"]

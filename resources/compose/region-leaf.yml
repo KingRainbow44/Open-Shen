@@ -1,0 +1,39 @@
+# Appended to a region's COMPOSE_FILE with NATS_URL=nats://leaf:4222: a local NATS linked to infra.
+configs:
+    leaf:
+        # The hub's TLS listener from infra-leaf.yml; a link that is down leaves this region running.
+        content: |
+            port: 4222
+            http_port: 8222
+            max_payload: 10MB
+            authorization {
+                token: $$NATS_TOKEN
+            }
+
+            leafnodes {
+                remotes [{
+                    url: "tls://open_shen_leaf:${NATS_TOKEN:?set NATS_TOKEN}@${NATS_HUB:?set NATS_HUB to infra's leaf listener as HOST:7422}"
+                    tls { ca_file: /etc/nats/hub-ca.pem }
+                }]
+            }
+
+services:
+    # Region network only: on the shared one, every region's leaf would answer to `leaf`.
+    leaf:
+        image: nats:2.15-alpine
+        restart: unless-stopped
+        command: ["-c", "/etc/nats/nats.conf"]
+        environment: { NATS_TOKEN: "${NATS_TOKEN:?set NATS_TOKEN}" }
+        configs: [{ source: leaf, target: /etc/nats/nats.conf }]
+        volumes:
+            - ${NATS_HUB_CA:?set NATS_HUB_CA to the CA file that signed infra's leaf certificate}:/etc/nats/hub-ca.pem:ro
+        networks: [region]
+        healthcheck:
+            interval: 10s
+            timeout: 5s
+            retries: 3
+            start_period: 30s
+            test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8222/healthz"]
+
+    node:
+        depends_on: { leaf: { condition: service_healthy } }
