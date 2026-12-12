@@ -3,13 +3,17 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use fluent_syntax::ast::{
-    CallArguments, Entry, Expression, InlineExpression, Pattern, PatternElement,
+    CallArguments, Entry, Expression, InlineExpression, Pattern, PatternElement, VariantKey,
 };
 use fluent_syntax::parser;
 use open_shen_i18n::Locale;
 
-/// Message id -> the variables its value and attributes read.
+/// Message id -> the variables its value and attributes read, and its `[key]`s.
+///
+/// Plural keys are left out, since each language has its own.
 type Variables = BTreeMap<String, BTreeSet<String>>;
+
+const PLURAL_KEYS: [&str; 6] = ["zero", "one", "two", "few", "many", "other"];
 
 fn locales_dir() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../../locales")
@@ -84,6 +88,11 @@ fn expression_variables(expression: &Expression<&str>, read: &mut BTreeSet<Strin
         Expression::Select { selector, variants } => {
             inline_variables(selector, read);
             for variant in variants {
+                if let VariantKey::Identifier { name } = &variant.key
+                    && !PLURAL_KEYS.contains(name)
+                {
+                    read.insert(format!("[{name}]"));
+                }
                 pattern_variables(&variant.value, read);
             }
         }
@@ -154,7 +163,7 @@ fn every_locale_file_parses_and_defines_each_id_once() {
 }
 
 #[test]
-fn every_translated_message_exists_in_en_us_with_the_same_variables() {
+fn every_translated_message_exists_in_en_us_with_the_same_variables_and_keys() {
     let locales = locale_files();
     let english = locales
         .iter()
@@ -166,7 +175,11 @@ fn every_translated_message_exists_in_en_us_with_the_same_variables() {
         for (id, read) in locale_variables(files) {
             let source = english.get(&id);
             assert!(source.is_some(), "{name}: {id} is not in en-US");
-            assert_eq!(source, Some(&read), "{name}: {id} reads other variables");
+            assert_eq!(
+                source,
+                Some(&read),
+                "{name}: {id} reads other variables or keys"
+            );
         }
     }
 }
@@ -180,6 +193,10 @@ picked = { $kind ->
         [one] { $first }
        *[other] { -brand($case) }
     }
+removed = { $what ->
+        [battle-pass] season
+       *[activity] schedule
+    }
 "#;
 
     let found = variables(source).unwrap();
@@ -188,6 +205,10 @@ picked = { $kind ->
     assert_eq!(found["greeting"], set(&["count", "digits", "name"]));
     assert_eq!(found["picked"], set(&["case", "first", "kind"]));
     assert_eq!(found["-brand"], set(&[]));
+    assert_eq!(
+        found["removed"],
+        set(&["[activity]", "[battle-pass]", "what"])
+    );
 }
 
 #[test]
