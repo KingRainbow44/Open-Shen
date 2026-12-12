@@ -1,4 +1,4 @@
-# Appended to a region's COMPOSE_FILE with NATS_URL=nats://leaf:4222: a local NATS linked to infra.
+# Appended to a region's COMPOSE_FILE: a local NATS linked to infra, which every server uses.
 configs:
     leaf:
         # The hub's TLS listener from infra-leaf.yml; a link that is down leaves this region running.
@@ -25,6 +25,11 @@ configs:
 secrets:
     nats-leaf-password:
         environment: NATS_LEAF_PASSWORD
+
+# Set here, so a region env file without `NATS_URL` can't fall back to infra's NATS.
+x-leaf-broker: &leaf-broker
+    environment:
+        OPEN_SHEN__BROKER__NATS__URLS: '["nats://leaf:4222"]'
 
 services:
     # Region network only: on the shared one, every region's leaf would answer to `leaf`.
@@ -61,7 +66,13 @@ services:
             test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8222/healthz?js-enabled-only=true"]
 
     node:
+        <<: *leaf-broker
         depends_on: { leaf: { condition: service_healthy } }
+    dbgate: *leaf-broker
+    game-1: *leaf-broker
+    gate-1: *leaf-broker
+    multi: *leaf-broker
+    admin: *leaf-broker
 
 volumes:
     leaf-js: {}
