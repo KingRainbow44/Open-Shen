@@ -1,8 +1,10 @@
 use std::collections::HashMap;
+use std::sync::{Arc, PoisonError, RwLock};
 
 use open_shen_commands::{ArgType, CommandDef, CommandTree, NodeKind, RegistryError, Text};
 use open_shen_ecs::prelude::DeclaredNode;
 use open_shen_types::{PermissionError, PermissionNode};
+use tokio::sync::watch;
 
 use super::handler::{CommandTrees, Handler};
 
@@ -107,6 +109,56 @@ impl CommandRegistry {
     /// The hash a `CustomOp` for `name` carries, so the target can tell another build's tree.
     pub fn tree_hash(&self, name: &str) -> u64 {
         self.world_hashes.get(name).copied().unwrap_or(0)
+    }
+}
+
+/// The registry the game runs now. A server plugin reload swaps in one rebuilt with its commands.
+pub struct LiveCommands {
+    current: RwLock<Arc<CommandRegistry>>,
+    changed: watch::Sender<u64>,
+    /// Every command but the server plugins', which a rebuild starts from.
+    base: Vec<CommandDef<Handler>>,
+    declared: Vec<DeclaredNode>,
+}
+
+impl LiveCommands {
+    pub fn new(
+        registry: CommandRegistry,
+        base: Vec<CommandDef<Handler>>,
+        declared: Vec<DeclaredNode>,
+    ) -> Self {
+        Self {
+            current: RwLock::new(Arc::new(registry)),
+            changed: watch::Sender::new(0),
+            base,
+            declared,
+        }
+    }
+
+    pub fn get(&self) -> Arc<CommandRegistry> {
+        Arc::clone(&self.current.read().unwrap_or_else(PoisonError::into_inner))
+    }
+
+    /// Changes after every rebuild.
+    pub fn changes(&self) -> watch::Receiver<u64> {
+        self.changed.subscribe()
+    }
+
+    /// Swaps in the base commands plus what `extra` adds beside them. An error changes nothing.
+    pub fn rebuild(
+        &self,
+        extra: impl FnOnce(&CommandRegistry) -> Vec<CommandDef<Handler>>,
+    ) -> Result<(), CommandError> {
+        let present = CommandRegistry::new(self.base.clone())?;
+        let mut commands = self.base.clone();
+        commands.extend(extra(&present));
+        let mut registry = CommandRegistry::new(commands)?;
+        registry.declare(&self.declared)?;
+
+        *self.current.write().unwrap_or_else(PoisonError::into_inner) = Arc::new(registry);
+        self.changed.send_modify(|count| *count += 1);
+
+        Ok(())
     }
 }
 

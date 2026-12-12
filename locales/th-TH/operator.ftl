@@ -39,6 +39,11 @@ operator-cli-proto-remap-summary = `<Message>.<field>=<number>` เช่น `Sc
 operator-cli-proto-load-summary = `dir` คือพาธบนโฮสต์ gate
 operator-cli-audit-list-summary = ใหม่สุดก่อน
 operator-cli-audit-list-param-caller = รูปแบบในบันทึกตรวจสอบ เช่น `token ops` หรือ `player 100000001`
+operator-cli-plugins-summary = ปลั๊กอินเซิร์ฟเวอร์ ถามจากทุกเซิร์ฟเวอร์ในภูมิภาค
+operator-cli-plugins-disable-summary = จนกว่าจะเปิดใช้อีกครั้งหรือเซิร์ฟเวอร์ของมันรีสตาร์ต
+operator-cli-plugins-reload-summary = อ่านโฟลเดอร์ของปลั๊กอินใหม่ เซิร์ฟเวอร์ที่บิลด์ใหม่ล้มเหลวจะใช้บิลด์เดิมต่อ
+operator-cli-plugins-send-summary = ส่งถึงปลั๊กอินเป็นข้อความจาก `admin`
+operator-cli-plugins-send-param-kind = ประเภทเซิร์ฟเวอร์ เช่น `game` หากเว้นไว้คือทุกประเภทที่รันปลั๊กอิน
 operator-cli-run-summary = เรียกใช้บรรทัดคำสั่งบนเกมที่ลงทะเบียนคำสั่งนั้นไว้
 operator-cli-shell-summary = พิมพ์บรรทัดคำสั่งพร้อมการเติมด้วย Tab จนกว่าจะกด Ctrl-D แสดงผลเป็นข้อความเท่านั้น สคริปต์จึงควรใช้ `run`
 operator-cli-shell-param-uid = ผู้เล่นที่บรรทัดคำสั่งมุ่งไปจนกว่า `target` จะเปลี่ยน
@@ -111,6 +116,23 @@ operator-cli-dead-op-requeued = นำงานค้าง { $seq } ของ�
 operator-cli-audit-none = ไม่มีแถวบันทึกตรวจสอบที่ตรงกัน
 operator-cli-audit-typed = พิมพ์: { $line }
 operator-cli-audit-ran = เรียกใช้: { $line }
+operator-cli-plugins-server = { $kind } { $id }
+operator-cli-plugins-server-none = { $kind } { $id }  ไม่มีปลั๊กอิน
+operator-cli-plugins-server-error = { $kind } { $id }  { $error }
+operator-cli-plugin = { $id } { $version }  { $state ->
+        [disabled] ปิดใช้
+        [faulted] ขัดข้อง
+       *[running] ทำงานอยู่
+    }  ข้อผิดพลาด { $faults }  sha256 { $sha256 }  สิทธิ์ [{ $grants }]
+operator-cli-plugin-sandbox = ระบบไฟล์ [{ $filesystem }]  เครือข่าย [{ $network }]  ตัวแปรสภาพแวดล้อม [{ $env }]
+operator-cli-plugin-enabled = { $kind } { $id }: เปิดใช้ { $plugin } แล้ว
+operator-cli-plugin-disabled = { $kind } { $id }: ปิดใช้ { $plugin } แล้ว
+operator-cli-plugin-reloaded = { $kind } { $id }: โหลด { $plugin } ใหม่แล้ว
+operator-cli-plugin-failed = { $kind } { $id }: { $plugin } ล้มเหลว: { $error }
+operator-cli-plugin-nowhere = ไม่มีเซิร์ฟเวอร์ในภูมิภาคที่รันปลั๊กอิน { $plugin }
+operator-cli-plugin-sent = ส่งข้อความไปยัง { $servers ->
+       *[other] { $servers } เซิร์ฟเวอร์
+    } แล้ว
 
 ## Shell
 

@@ -17,3 +17,4 @@ admin-server-rename-reason = การรีเซ็ตชื่อต้อง
 admin-server-bad-server-kind = ไม่มีชนิดเซิร์ฟเวอร์ชื่อ { $kind } ชนิดที่มีคือ { $kinds }
 admin-server-export-format = ไฟล์ส่งออกอยู่ในรูปแบบ { $format } แต่เซิร์ฟเวอร์นี้อ่านรูปแบบ { $wanted } ส่งออกผู้เล่นใหม่จากเซิร์ฟเวอร์ที่เขียนรูปแบบ { $wanted }
 admin-server-bad-ip = { $ip } ไม่ใช่ที่อยู่ IP เขียนที่อยู่ IPv4 หรือ IPv6 เช่น 203.0.113.7
+admin-server-plugin-message-size = ข้อความปลั๊กอินมีช่องได้ไม่เกิน { $channel } ไบต์ และเนื้อหาไม่เกิน { $payload } ไบต์ ส่งข้อความที่สั้นกว่านี้

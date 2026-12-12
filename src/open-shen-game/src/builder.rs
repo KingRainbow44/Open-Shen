@@ -3,6 +3,7 @@
 use std::sync::Arc;
 
 use open_shen_bootstrap::PluginsConfig;
+use open_shen_commands::CommandDef;
 use open_shen_ecs::prelude::{Plugin, Registrar, Registry, RegistryError};
 #[cfg(feature = "feature-activity")]
 use open_shen_feature_activity::{ActivityKind, ActivityKinds};
@@ -10,7 +11,7 @@ use open_shen_transport::Identity;
 
 use crate::GameServer;
 use crate::commands::handler::Handler;
-use crate::commands::{CommandError, CommandRegistry};
+use crate::commands::{CommandError, CommandRegistry, LiveCommands};
 #[cfg(feature = "plugins")]
 use crate::plugin::GamePlugins;
 use crate::runtime::RuntimeClock;
@@ -209,9 +210,11 @@ impl GameBuilder {
 
     pub fn build(self) -> Result<GameServer, BuildError> {
         let built = self.assemble()?;
+        let declared = built.registry.permissions().to_vec();
+        let commands = LiveCommands::new(built.commands, built.command_base, declared);
         Ok(GameServer::new(
             Arc::new(built.registry),
-            Arc::new(built.commands),
+            Arc::new(commands),
             Arc::new(built.offline_ops),
             #[cfg(feature = "feature-activity")]
             built.activity_kinds,
@@ -262,6 +265,7 @@ impl GameBuilder {
         {
             commands.push(crate::commands::gacha());
         }
+        let command_base = commands.clone();
         #[cfg(feature = "plugins")]
         if let Some(plugins) = &self.server_plugins {
             let present = CommandRegistry::new(commands.clone())?;
@@ -285,6 +289,7 @@ impl GameBuilder {
         Ok(Built {
             registry,
             commands,
+            command_base,
             offline_ops,
             #[cfg(feature = "feature-activity")]
             activity_kinds,
@@ -298,6 +303,7 @@ impl GameBuilder {
 pub(crate) struct Built {
     pub registry: Registry,
     pub commands: CommandRegistry,
+    pub command_base: Vec<CommandDef<Handler>>,
     pub offline_ops: OfflineOpTable,
     #[cfg(feature = "feature-activity")]
     pub activity_kinds: ActivityKinds,

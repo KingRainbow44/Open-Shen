@@ -3,6 +3,8 @@
 pub mod config;
 pub mod gates;
 mod http;
+#[cfg(feature = "plugins")]
+mod plugin;
 mod presence;
 pub mod region;
 pub mod version;
@@ -88,6 +90,8 @@ pub(crate) struct Shared {
     /// `None` with `cur_region_max_in_flight = 0`.
     sealing: Option<Arc<Semaphore>>,
     started: Instant,
+    #[cfg(feature = "plugins")]
+    plugins: plugin::Plugins,
 }
 
 impl Shared {
@@ -106,6 +110,8 @@ impl Shared {
             gates: Mutex::default(),
             maintenance: Mutex::default(),
             started: Instant::now(),
+            #[cfg(feature = "plugins")]
+            plugins: None,
         }
     }
 
@@ -144,7 +150,16 @@ pub async fn start(
 ) -> Result<HttpService<DispatchError>, DispatchError> {
     let listen = config.http.listen;
     let heartbeat_interval = config.heartbeat_interval;
-    let shared = Arc::new(Shared::new(DispatchState::new(config)?));
+    #[cfg(feature = "plugins")]
+    let plugins = open_shen_plugin_host::PluginHost::start(&config.plugins, &broker, &[]).await?;
+    #[cfg(not(feature = "plugins"))]
+    if !config.plugins.enabled.is_empty() {
+        warn!("[plugins] enabled lists plugins, but this build has no plugin support");
+    }
+    let shared = Shared::new(DispatchState::new(config)?);
+    #[cfg(feature = "plugins")]
+    let shared = Shared { plugins, ..shared };
+    let shared = Arc::new(shared);
 
     let changes = broker.topic(&sdk::SETTING_CHANGED);
     let changes = broker.subscribe(&changes, Delivery::Fanout).await?;

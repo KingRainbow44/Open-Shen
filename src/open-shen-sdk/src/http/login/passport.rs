@@ -124,6 +124,12 @@ pub(crate) async fn login(
         Ok(login) => login,
         Err(refused) => return passport_refusal(&refused, uri.path()).into_response(),
     };
+    #[cfg(feature = "plugins")]
+    if let Some(refusal) =
+        crate::plugin::login_refused(&state.plugins, &login.account, client, &headers).await
+    {
+        return Api::fail(PassportRetcode::InvalidRequest as i32, refusal).into_response();
+    }
 
     let country = state.login_country(&login.account, client).await;
     let token = token(login.session.secret.expose());
@@ -159,6 +165,12 @@ pub(crate) async fn login_third_party(
         }
         Err(refused) => return passport_refusal(&refused, uri.path()).into_response(),
     };
+    #[cfg(feature = "plugins")]
+    if let Some(refusal) =
+        crate::plugin::login_refused(&state.plugins, &login.account, client, &headers).await
+    {
+        return Api::fail(PassportRetcode::InvalidRequest as i32, refusal).into_response();
+    }
 
     let country = state.login_country(&login.account, client).await;
     let token = token(login.session.secret.expose());
@@ -200,6 +212,12 @@ pub(crate) async fn verify_stoken(
     };
 
     let client = state.client_ip(peer, &headers);
+    #[cfg(feature = "plugins")]
+    if let Some(refusal) =
+        crate::plugin::login_refused(&state.plugins, &account, client, &headers).await
+    {
+        return Api::fail(PassportRetcode::InvalidRequest as i32, refusal).into_response();
+    }
     let country = state.login_country(&account, client).await;
     let token = token(&sent.stoken);
     let tokens = Some([token.clone()]);

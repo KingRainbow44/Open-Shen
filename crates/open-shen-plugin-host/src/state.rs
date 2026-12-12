@@ -7,14 +7,15 @@ use rand_core::{Rng, SeedableRng};
 use rand_pcg::Pcg64Mcg;
 use wasmtime::component::ResourceTable;
 use wasmtime_wasi::{WasiCtx, WasiCtxView, WasiView};
+use wasmtime_wasi_http::{WasiHttpCtx, WasiHttpCtxView, WasiHttpView};
 
 use crate::game;
 use crate::instance::{Clock, Limits, memory_cap};
 use crate::kv;
 use crate::messages::{ToWorld, check_sizes, service_kind};
-use crate::plugin::LoadedPlugin;
+use crate::plugin::{Code, LoadedPlugin};
 use crate::registrations::{check_node, event_node};
-use crate::sandbox::{HostIo, SandboxError};
+use crate::sandbox::{HostIo, OutgoingHttp, SandboxError};
 use crate::service::Timers;
 use crate::session::SessionCall;
 use crate::store::StoreError;
@@ -37,6 +38,8 @@ const COMMAND_REGISTER: &str = "command.register";
 /// What one instance's store holds: its plugin, its limits, its WASI context and its timers.
 pub struct InstanceState {
     plugin: Arc<LoadedPlugin>,
+    /// Capabilities and registrations are this build's, not the plugin's current one.
+    code: Arc<Code>,
     kind: InstanceKind,
     clock: Clock,
     rng: Pcg64Mcg,
@@ -51,12 +54,15 @@ pub struct InstanceState {
     /// The gate session of the running worker call.
     pub(crate) session: Option<SessionCall>,
     wasi: WasiCtx,
+    http: WasiHttpCtx,
+    outgoing: OutgoingHttp,
     table: ResourceTable,
 }
 
 impl InstanceState {
     pub(crate) fn new(
         plugin: Arc<LoadedPlugin>,
+        code: Arc<Code>,
         kind: InstanceKind,
         clock: Clock,
     ) -> Result<Self, SandboxError> {
@@ -65,11 +71,13 @@ impl InstanceState {
             _ => HostIo::Refused,
         };
         let wasi = plugin.sandbox.wasi(&plugin.log, &clock, io)?;
+        let outgoing = plugin.sandbox.outgoing_http(io);
         let limits = Limits::new(memory_cap(kind, plugin.config().memory_mib));
 
         Ok(Self {
             rng: Pcg64Mcg::seed_from_u64(rand::random()),
             plugin,
+            code,
             kind,
             clock,
             limits,
@@ -79,12 +87,18 @@ impl InstanceState {
             mutations: 0,
             session: None,
             wasi,
+            http: WasiHttpCtx::new(),
+            outgoing,
             table: ResourceTable::new(),
         })
     }
 
     pub fn plugin(&self) -> &Arc<LoadedPlugin> {
         &self.plugin
+    }
+
+    pub(crate) fn code(&self) -> &Code {
+        &self.code
     }
 
     pub(crate) fn kind(&self) -> InstanceKind {
@@ -120,7 +134,7 @@ impl InstanceState {
     pub(crate) fn require(&self, node: &str) -> Result<(), HostError> {
         let parsed = PermissionNode::parse(node)
             .map_err(|error| HostError::InvalidArgument(error.to_string()))?;
-        if self.plugin.capabilities().allows(&parsed) {
+        if self.code.capabilities().allows(&parsed) {
             Ok(())
         } else {
             Err(HostError::Denied(node.to_owned()))
@@ -157,10 +171,20 @@ impl WasiView for InstanceState {
     }
 }
 
+impl WasiHttpView for InstanceState {
+    fn http(&mut self) -> WasiHttpCtxView<'_> {
+        WasiHttpCtxView {
+            ctx: &mut self.http,
+            table: &mut self.table,
+            hooks: &mut self.outgoing,
+        }
+    }
+}
+
 impl host::Host for InstanceState {
     fn context(&mut self) -> PluginContext {
         let identity = self.plugin.identity();
-        let manifest = self.plugin.manifest();
+        let manifest = self.code.manifest();
         PluginContext {
             plugin: manifest.id.to_string(),
             plugin_version: manifest.version.clone(),
@@ -189,7 +213,7 @@ impl host::Host for InstanceState {
                 "{service} never raises `{node}`"
             )));
         }
-        self.plugin.registrations_mut().subscribe(kind, mode);
+        self.code.registrations_mut().subscribe(kind, mode);
 
         Ok(())
     }
@@ -197,7 +221,7 @@ impl host::Host for InstanceState {
     fn subscribe_check(&mut self, kind: CheckKind) -> Result<(), HostError> {
         self.registering()?;
         self.require(check_node(kind))?;
-        self.plugin.registrations_mut().subscribe_check(kind);
+        self.code.registrations_mut().subscribe_check(kind);
 
         Ok(())
     }
@@ -361,7 +385,7 @@ impl commands::Host for InstanceState {
     fn register(&mut self, spec: CommandSpec) -> Result<(), HostError> {
         self.registering()?;
         self.require(COMMAND_REGISTER)?;
-        let mut registrations = self.plugin.registrations_mut();
+        let mut registrations = self.code.registrations_mut();
         if registrations.commands().len() >= MAX_COMMANDS {
             return Err(HostError::LimitReached("commands".into()));
         }
@@ -402,5 +426,34 @@ pub(crate) fn wit_service(kind: ServiceKind) -> types::ServiceKind {
         ServiceKind::Dbgate => types::ServiceKind::Dbgate,
         ServiceKind::Multi => types::ServiceKind::Multi,
         ServiceKind::Admin => types::ServiceKind::Admin,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use open_shen_bootstrap::PluginConfig;
+
+    use super::*;
+    use crate::testing::{Loaded, state};
+
+    fn open_network(operator: &mut PluginConfig) {
+        operator.sandbox.network = vec!["*".into()];
+    }
+
+    #[test]
+    fn only_the_service_instance_reaches_the_operators_network() {
+        let loaded = Loaded::with("state-network", "noop", &[], open_network);
+        let world = state(&loaded.host, "noop", InstanceKind::World(1));
+        let worker = state(&loaded.host, "noop", InstanceKind::Worker(0));
+        let mut service = state(&loaded.host, "noop", InstanceKind::Service);
+
+        assert!(matches!(world.outgoing, OutgoingHttp::Closed));
+        assert!(matches!(worker.outgoing, OutgoingHttp::Closed));
+        assert!(matches!(service.outgoing, OutgoingHttp::Any));
+        let handed = std::ptr::from_mut(service.http().hooks).cast::<OutgoingHttp>();
+        assert!(std::ptr::eq(
+            handed.cast_const(),
+            &raw const service.outgoing
+        ));
     }
 }

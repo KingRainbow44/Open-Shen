@@ -9,13 +9,14 @@ use wasmtime::{ResourceLimiter, Store, Trap};
 
 use crate::engine::{deadline_ticks, engine};
 use crate::messages::ToWorld;
-use crate::plugin::LoadedPlugin;
+use crate::plugin::{Code, LoadedPlugin};
 use crate::series::MemoryChange;
 use crate::state::InstanceState;
 use crate::wasi_io::WaitedTooLong;
 use crate::wit::Plugin;
 use crate::wit::commands::{CommandCall, CommandReply};
 use crate::wit::events::{Check, Event, Verdict};
+use crate::wit::http::{HttpReply, HttpRequest};
 use crate::wit::messages::Message;
 use crate::wit::packets::{Direction, PacketAction, PacketTarget};
 use crate::wit::replies::Reply;
@@ -87,6 +88,8 @@ pub struct PluginInstance {
 }
 
 struct Live {
+    /// The build it started from; a reload makes it stale.
+    code: Arc<Code>,
     store: Store<InstanceState>,
     bindings: Plugin,
     /// Granted memory already added to the plugin's memory gauge.
@@ -117,7 +120,14 @@ impl PluginInstance {
         self.live.is_some()
     }
 
-    /// Runs one export under the call deadline.
+    /// Live on a build a reload has since replaced.
+    pub fn is_stale(&self) -> bool {
+        self.live
+            .as_ref()
+            .is_some_and(|live| !self.plugin.runs(&live.code))
+    }
+
+    /// Runs one export under the call deadline, moving a stale instance to the current build first.
     ///
     /// A trap, or a panic in a host function, drops the instance and counts a fault.
     pub fn call<R>(
@@ -126,6 +136,85 @@ impl PluginInstance {
     ) -> Result<R, CallError> {
         if self.plugin.is_disabled() {
             return Err(CallError::Disabled);
+        }
+
+        self.renew()?;
+        if self.live.is_none() {
+            self.start().map_err(|fault| self.fail(fault))?;
+        }
+
+        self.guarded(call)
+    }
+
+    /// Replaces a stale instance with one of the current build, handing it the old one's snapshot.
+    ///
+    /// A trap in `on-snapshot` or `on-restore` counts a fault and leaves the new one empty.
+    /// A disabled plugin's instance stays stale until its first call after `enable`.
+    pub fn renew(&mut self) -> Result<(), CallError> {
+        if !self.is_stale() {
+            return Ok(());
+        }
+        if self.plugin.is_disabled() {
+            return Err(CallError::Disabled);
+        }
+
+        let state = self.leave();
+        self.start().map_err(|fault| self.fail(fault))?;
+        if let Some(state) = state {
+            // A trap drops it, so whatever called next starts an empty one.
+            let _ = self.guarded(|bindings, store| bindings.call_on_restore(store, &state));
+        }
+
+        Ok(())
+    }
+
+    /// Starts `code` in place of this service instance, carrying its state over.
+    ///
+    /// The plugin moves to `code` only when its `init` succeeds; the old instance runs on if not.
+    pub(crate) fn adopt(&mut self, code: Arc<Code>) -> Result<(), Fault> {
+        let state = match &self.live {
+            Some(_) if self.plugin.config().snapshot => self
+                .guarded(|bindings, store| bindings.call_on_snapshot(store))
+                .ok(),
+            _ => None,
+        };
+
+        let fresh = self.create(Arc::clone(&code))?;
+        if self.live.is_some() {
+            let _ = self.guarded(|bindings, store| bindings.call_on_unload(store));
+        }
+        self.live = Some(fresh);
+        self.plugin.set_code(code);
+        if let Some(state) = state {
+            let _ = self.guarded(|bindings, store| bindings.call_on_restore(store, &state));
+        }
+
+        Ok(())
+    }
+
+    /// Snapshots and unloads the live instance, best effort, then drops it.
+    fn leave(&mut self) -> Option<Vec<u8>> {
+        let state = if self.plugin.config().snapshot {
+            self.guarded(|bindings, store| bindings.call_on_snapshot(store))
+                .ok()
+        } else {
+            None
+        };
+        if self.live.is_some() {
+            let _ = self.guarded(|bindings, store| bindings.call_on_unload(store));
+        }
+        self.live = None;
+
+        state
+    }
+
+    /// One export on the live instance, catching a host panic; none live answers a trap.
+    fn guarded<R>(
+        &mut self,
+        call: impl FnOnce(&Plugin, &mut Store<InstanceState>) -> wasmtime::Result<R>,
+    ) -> Result<R, CallError> {
+        if self.live.is_none() {
+            return Err(CallError::Fault(FaultKind::Trap));
         }
 
         match panic::catch_unwind(AssertUnwindSafe(|| self.run(call))) {
@@ -141,11 +230,7 @@ impl PluginInstance {
         &mut self,
         call: impl FnOnce(&Plugin, &mut Store<InstanceState>) -> wasmtime::Result<R>,
     ) -> Result<R, CallError> {
-        if self.live.is_none() {
-            self.start().map_err(|fault| self.fail(fault))?;
-        }
-
-        let live = self.live.as_mut().expect("started above");
+        let live = self.live.as_mut().expect("checked by `guarded`");
         let state = live.store.data_mut();
         state.limits.forget_refusal();
         state.call_ends = Instant::now() + self.deadline;
@@ -218,17 +303,33 @@ impl PluginInstance {
         self.call(|bindings, store| bindings.call_on_reply(store, ticket, reply))
     }
 
+    pub fn on_http(&mut self, request: &HttpRequest) -> Result<HttpReply, CallError> {
+        self.call(|bindings, store| bindings.call_on_http(store, request))
+    }
+
     /// Creates the instance and runs `init`, so a broken service instance fails its load.
     pub(crate) fn start(&mut self) -> Result<(), Fault> {
-        let state = InstanceState::new(self.plugin.clone(), self.kind, self.clock.clone())
-            .map_err(|error| Fault { kind: FaultKind::Create, detail: error.to_string() })?;
+        self.live = Some(self.create(self.plugin.code())?);
+
+        Ok(())
+    }
+
+    /// An instance of `code` that has run `init`.
+    fn create(&self, code: Arc<Code>) -> Result<Live, Fault> {
+        let state = InstanceState::new(
+            self.plugin.clone(),
+            Arc::clone(&code),
+            self.kind,
+            self.clock.clone(),
+        )
+        .map_err(|error| Fault { kind: FaultKind::Create, detail: error.to_string() })?;
         let start_deadline = START_DEADLINE.max(self.deadline);
         let mut store = Store::new(engine(), state);
         store.limiter(|state| &mut state.limits);
         store.data_mut().call_ends = Instant::now() + start_deadline;
         store.set_epoch_deadline(deadline_ticks(start_deadline));
 
-        let bindings = match self.plugin.pre().instantiate(&mut store) {
+        let bindings = match code.pre().instantiate(&mut store) {
             Ok(bindings) => bindings,
             Err(error) => return Err(Fault::from_trap(&error, &store.data().limits)),
         };
@@ -239,17 +340,13 @@ impl PluginInstance {
         let init = bindings.call_init(&mut store, &self.plugin.config().config);
         store.data_mut().in_init = false;
 
-        let mut live = Live { store, bindings, reported_bytes: 0 };
+        let mut live = Live { code, store, bindings, reported_bytes: 0 };
         live.report_memory();
         match init {
-            Ok(Ok(())) => {}
-            Ok(Err(message)) => return Err(Fault { kind: FaultKind::Init, detail: message }),
-            Err(error) => return Err(Fault::from_trap(&error, &live.store.data().limits)),
+            Ok(Ok(())) => Ok(live),
+            Ok(Err(message)) => Err(Fault { kind: FaultKind::Init, detail: message }),
+            Err(error) => Err(Fault::from_trap(&error, &live.store.data().limits)),
         }
-
-        self.live = Some(live);
-
-        Ok(())
     }
 
     fn fail(&self, fault: Fault) -> CallError {

@@ -17,3 +17,4 @@ admin-server-rename-reason = Ein Zurücksetzen des Namens braucht als Grund eine
 admin-server-bad-server-kind = Keine Serverart heißt { $kind }. Die Arten sind { $kinds }.
 admin-server-export-format = Der Export hat das Format { $format }, aber dieser Server liest das Format { $wanted }. Exportiere den Spieler erneut von einem Server, der das Format { $wanted } schreibt.
 admin-server-bad-ip = { $ip } ist keine IP-Adresse. Schreibe eine IPv4- oder IPv6-Adresse, etwa 203.0.113.7.
+admin-server-plugin-message-size = Eine Plugin-Nachricht fasst höchstens { $channel } Byte Kanal und { $payload } Byte Nutzlast. Sende eine kürzere.

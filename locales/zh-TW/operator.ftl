@@ -39,6 +39,11 @@ operator-cli-proto-remap-summary = `<Message>.<field>=<number>`，例如 `SceneE
 operator-cli-proto-load-summary = `dir` 是 gate 主機上的路徑。
 operator-cli-audit-list-summary = 最新的在前。
 operator-cli-audit-list-param-caller = 稽核形式，例如 `token ops` 或 `player 100000001`。
+operator-cli-plugins-summary = 伺服器外掛，向區域內每台伺服器查詢。
+operator-cli-plugins-disable-summary = 直到再次啟用或其伺服器重新啟動。
+operator-cli-plugins-reload-summary = 重新讀取外掛資料夾；新建置失敗的伺服器保留舊建置。
+operator-cli-plugins-send-summary = 作為來自 `admin` 的訊息傳送給外掛。
+operator-cli-plugins-send-param-kind = 伺服器類型，例如 `game`；省略時為所有執行外掛的類型。
 operator-cli-run-summary = 在註冊了該指令的遊戲服上執行一行指令。
 operator-cli-shell-summary = 支援 Tab 自動完成地輸入指令列，直到按下 Ctrl-D；僅輸出文字，因此腳本請使用 `run`。
 operator-cli-shell-param-uid = 指令列所指向的玩家，直到 `target` 變更為止。
@@ -111,6 +116,23 @@ operator-cli-dead-op-requeued = 已將玩家 { $uid } 的死信操作 { $seq } �
 operator-cli-audit-none = 沒有符合的稽核紀錄。
 operator-cli-audit-typed = 輸入：{ $line }
 operator-cli-audit-ran = 執行：{ $line }
+operator-cli-plugins-server = { $kind } { $id }
+operator-cli-plugins-server-none = { $kind } { $id }  沒有外掛
+operator-cli-plugins-server-error = { $kind } { $id }  { $error }
+operator-cli-plugin = { $id } { $version }  { $state ->
+        [disabled] 已停用
+        [faulted] 故障
+       *[running] 執行中
+    }  故障次數 { $faults }  sha256 { $sha256 }  權限 [{ $grants }]
+operator-cli-plugin-sandbox = 檔案系統 [{ $filesystem }]  網路 [{ $network }]  環境變數 [{ $env }]
+operator-cli-plugin-enabled = { $kind } { $id }：已啟用 { $plugin }。
+operator-cli-plugin-disabled = { $kind } { $id }：已停用 { $plugin }。
+operator-cli-plugin-reloaded = { $kind } { $id }：已重新載入 { $plugin }。
+operator-cli-plugin-failed = { $kind } { $id }：{ $plugin } 失敗：{ $error }
+operator-cli-plugin-nowhere = 區域內沒有伺服器執行外掛 { $plugin }。
+operator-cli-plugin-sent = 已將訊息傳送到 { $servers ->
+       *[other] { $servers } 台伺服器
+    }。
 
 ## Shell
 

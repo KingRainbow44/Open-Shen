@@ -26,6 +26,8 @@ sets, each call checked and handed to `AdminRouter`.
   call; a refusal before the router (a missing node, a bad export or maintenance window, a `run`
   line that cannot parse, or node failing the check) is audited. `ListCommands` and `SuggestCommand` need `admin.run`.
   `RunOp` sends the token's set as the request's grants, which the target game checks again.
+- `src/service/plugins.rs`: The plugin calls (list, enable, disable, reload, send) and each
+  server's answer as `v1::ServerPlugins`, a server without a plugin host left empty.
 - `src/service/tree.rs`: Node's command trees as a registry, each row read by
   `CommandInfo::row_tree` as a game reads it: the shape check of a `run` line (any
   word a name or a player, a location's scene name read as id 0; a command the token holds no node of, or games list with different

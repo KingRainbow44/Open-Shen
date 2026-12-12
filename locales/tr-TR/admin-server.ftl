@@ -17,3 +17,4 @@ admin-server-rename-reason = Ad sıfırlama bir IP kara listesi, görev denetimi
 admin-server-bad-server-kind = { $kind } adlı bir sunucu türü yok. Türler: { $kinds }.
 admin-server-export-format = Dışa aktarım { $format } biçiminde, ama bu sunucu { $wanted } biçimini okuyor. Oyuncuyu { $wanted } biçiminde yazan bir sunucudan yeniden dışa aktarın.
 admin-server-bad-ip = { $ip } bir IP adresi değil. 203.0.113.7 gibi bir IPv4 veya IPv6 adresi yazın.
+admin-server-plugin-message-size = Bir eklenti mesajı en çok { $channel } bayt kanal ve { $payload } bayt yük taşır. Daha kısa bir mesaj gönderin.

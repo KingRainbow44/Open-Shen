@@ -35,8 +35,19 @@ pub enum Reply {
     Audit(v1::ListAuditReply),
     ApiKeyCreated(v1::CreateApiKeyReply),
     ApiKeys(v1::ListApiKeysReply),
+    /// Every server's answer, what was asked, and the plugin it named.
+    Plugins(v1::PluginsReply, PluginVerb, String),
+    PluginSent(v1::SendPluginMessageReply),
     /// A call that answers nothing, with the sentence saying what it changed.
     Done(v1::Empty, String),
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PluginVerb {
+    Listed,
+    Enabled,
+    Disabled,
+    Reloaded,
 }
 
 /// Usage errors are clap's own exit 2.
@@ -79,6 +90,8 @@ impl Reply {
             Self::Audit(reply) => serde_json::to_string_pretty(reply),
             Self::ApiKeyCreated(reply) => serde_json::to_string_pretty(reply),
             Self::ApiKeys(reply) => serde_json::to_string_pretty(reply),
+            Self::Plugins(reply, ..) => serde_json::to_string_pretty(reply),
+            Self::PluginSent(reply) => serde_json::to_string_pretty(reply),
             Self::Done(reply, _) => serde_json::to_string_pretty(reply),
         };
 
@@ -130,6 +143,14 @@ impl Reply {
             }
             Self::ApiKeys(reply) if reply.api_keys.is_empty() => vec!["No API keys.".to_owned()],
             Self::ApiKeys(reply) => reply.api_keys.iter().map(api_key_line).collect(),
+            Self::Plugins(reply, PluginVerb::Listed, _) => plugin_list(reply),
+            Self::Plugins(reply, verb, plugin) => plugin_changes(reply, *verb, plugin),
+            Self::PluginSent(reply) => {
+                vec![message(
+                    "operator-cli-plugin-sent",
+                    &[("servers", reply.servers.into())],
+                )]
+            }
             Self::Done(_, done) => vec![done.clone()],
         }
     }
@@ -333,6 +354,103 @@ fn server_line(server: &v1::Server) -> String {
     message("operator-cli-server", &args)
 }
 
+/// Each server, then each of its plugins with its sandbox when the operator opened one.
+fn plugin_list(reply: &v1::PluginsReply) -> Vec<String> {
+    let mut lines = Vec::new();
+    for server in &reply.servers {
+        let mut args = vec![
+            ("kind", server.kind.as_str().into()),
+            ("id", as_text(&server.id)),
+        ];
+        if !server.error.is_empty() {
+            args.push(("error", server.error.as_str().into()));
+            lines.push(message("operator-cli-plugins-server-error", &args));
+            continue;
+        }
+        if server.plugins.is_empty() {
+            lines.push(message("operator-cli-plugins-server-none", &args));
+            continue;
+        }
+
+        lines.push(message("operator-cli-plugins-server", &args));
+        for plugin in &server.plugins {
+            lines.push(format!("  {}", plugin_line(plugin)));
+            let opened = !plugin.filesystem.is_empty() || !plugin.network.is_empty();
+            if opened || !plugin.env.is_empty() {
+                lines.push(format!("    {}", sandbox_line(plugin)));
+            }
+        }
+    }
+
+    lines
+}
+
+fn plugin_line(plugin: &v1::PluginInfo) -> String {
+    let args = [
+        ("id", plugin.id.as_str().into()),
+        ("version", plugin.version.as_str().into()),
+        ("state", plugin.state.as_str().into()),
+        ("faults", as_text(&plugin.faults)),
+        ("sha256", plugin.sha256.as_str().into()),
+        ("grants", plugin.grants.as_str().into()),
+    ];
+
+    message("operator-cli-plugin", &args)
+}
+
+fn sandbox_line(plugin: &v1::PluginInfo) -> String {
+    let mounts: Vec<String> = plugin
+        .filesystem
+        .iter()
+        .map(|mount| {
+            let access = if mount.write { "rw" } else { "ro" };
+            format!("{}={}:{access}", mount.path, mount.mount)
+        })
+        .collect();
+    let args = [
+        ("filesystem", mounts.join(", ").into()),
+        ("network", plugin.network.join(", ").into()),
+        ("env", plugin.env.join(", ").into()),
+    ];
+
+    message("operator-cli-plugin-sandbox", &args)
+}
+
+/// One line per server running the plugin; servers without it stay quiet.
+fn plugin_changes(reply: &v1::PluginsReply, verb: PluginVerb, plugin: &str) -> Vec<String> {
+    let done = match verb {
+        PluginVerb::Enabled => "operator-cli-plugin-enabled",
+        PluginVerb::Disabled => "operator-cli-plugin-disabled",
+        PluginVerb::Listed | PluginVerb::Reloaded => "operator-cli-plugin-reloaded",
+    };
+    let lines: Vec<String> = reply
+        .servers
+        .iter()
+        .filter(|server| server.loaded || !server.error.is_empty())
+        .map(|server| {
+            let mut args = vec![
+                ("kind", server.kind.as_str().into()),
+                ("id", as_text(&server.id)),
+                ("plugin", plugin.into()),
+            ];
+            if server.error.is_empty() {
+                return message(done, &args);
+            }
+            args.push(("error", server.error.as_str().into()));
+            message("operator-cli-plugin-failed", &args)
+        })
+        .collect();
+
+    if lines.is_empty() {
+        return vec![message(
+            "operator-cli-plugin-nowhere",
+            &[("plugin", plugin.into())],
+        )];
+    }
+
+    lines
+}
+
 /// Passes ids and times as text, since a Fluent number is an `f64` and rounds them.
 fn as_text(value: &impl ToString) -> FluentValue<'static> {
     value.to_string().into()
@@ -491,6 +609,78 @@ mod tests {
 
         assert_eq!(listed.render(Output::Text, None), "site  5  ops");
         assert_eq!(none.render(Output::Text, None), "No API keys.");
+    }
+
+    fn game(id: u32, plugins: Vec<v1::PluginInfo>) -> v1::ServerPlugins {
+        v1::ServerPlugins {
+            kind: "game".to_owned(),
+            id,
+            loaded: !plugins.is_empty(),
+            plugins,
+            ..v1::ServerPlugins::default()
+        }
+    }
+
+    #[test]
+    fn the_plugin_list_names_each_server_then_its_plugins_and_their_sandbox() {
+        let kills = v1::PluginInfo {
+            id: "kills".to_owned(),
+            version: "1.0.0".to_owned(),
+            sha256: "ab".to_owned(),
+            grants: "command.register".to_owned(),
+            network: vec!["10.0.0.5:443".to_owned()],
+            state: "disabled".to_owned(),
+            faults: 2,
+            ..v1::PluginInfo::default()
+        };
+        let gate = v1::ServerPlugins {
+            kind: "gate".to_owned(),
+            id: 1,
+            error: "game took too long".to_owned(),
+            ..v1::ServerPlugins::default()
+        };
+        let servers = vec![game(1, vec![kills]), game(2, Vec::new()), gate];
+        let listed = Reply::Plugins(
+            v1::PluginsReply { servers },
+            PluginVerb::Listed,
+            String::new(),
+        );
+
+        assert_eq!(
+            listed.render(Output::Text, None),
+            "game 1\n  kills 1.0.0  disabled  faults 2  sha256 ab  grants [command.register]\n    \
+             filesystem []  network [10.0.0.5:443]  env []\ngame 2  no plugins\n\
+             gate 1  game took too long"
+        );
+    }
+
+    #[test]
+    fn a_reload_reports_each_server_running_the_plugin_or_none() {
+        let mut failed = game(2, Vec::new());
+        failed.loaded = true;
+        failed.error = "init: denied".to_owned();
+        let mut reloaded = game(1, Vec::new());
+        reloaded.loaded = true;
+        let servers = vec![reloaded, failed, game(3, Vec::new())];
+        let reply = Reply::Plugins(
+            v1::PluginsReply { servers },
+            PluginVerb::Reloaded,
+            "kills".to_owned(),
+        );
+        let nowhere = Reply::Plugins(
+            v1::PluginsReply::default(),
+            PluginVerb::Enabled,
+            "kills".to_owned(),
+        );
+
+        assert_eq!(
+            reply.render(Output::Text, None),
+            "game 1: reloaded kills.\ngame 2: kills failed: init: denied"
+        );
+        assert_eq!(
+            nowhere.render(Output::Text, None),
+            "No server in the region runs plugin kills."
+        );
     }
 
     #[test]

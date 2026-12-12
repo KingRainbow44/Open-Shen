@@ -10,14 +10,15 @@ use open_shen_transport::admin::{
     QuestOp, QuestReportOp, SendMailOp, SetPropOp, SpawnKind, SpawnOp, StyledLine,
     SuggestCommandRsp, TeleportOp, UnlockMapCategory, UnlockMapOp, admin_op, text_mail,
 };
+use open_shen_transport::plugin::{MAX_CHANNEL_BYTES, MAX_PAYLOAD_BYTES};
 use open_shen_transport::proto::{
     AccountInfo, ApiKeyInfo, AuditEntry, AuditKind, AuditResult, AvatarRenameAuditResult,
     BanAccountReq, BanUidReq, CalendarKeyBin, ChargeBack, CreateAccountReq, DeadOfflineOp,
     FieldRemapEntry, FindPlayerReq, GetAccountReq, ListAuditReq, ListDeadOfflineOpsReq,
-    PlayerLocation, PlayerPresence, PlayerRowSummary, ProtoClearRemapsReq, ProtoLoadSchemaReq,
-    ProtoRemapReq, RemoveCalendarEntriesReq, ReplacePermissionsReq, ResetAvatarRename,
-    ResetAvatarRenameReason, SendGlobalMailReq, ServerInfo, SetCalendarEntriesReq,
-    SetPermissionsReq, UidStandingRsp, find_player_req, get_account_req,
+    PlayerLocation, PlayerPresence, PlayerRowSummary, PluginMessage, ProtoClearRemapsReq,
+    ProtoLoadSchemaReq, ProtoRemapReq, RemoveCalendarEntriesReq, ReplacePermissionsReq,
+    ResetAvatarRename, ResetAvatarRenameReason, SendGlobalMailReq, ServerInfo,
+    SetCalendarEntriesReq, SetPermissionsReq, UidStandingRsp, find_player_req, get_account_req,
 };
 use open_shen_transport::{Region, ServerState, ServiceKind, StopServerWindow};
 
@@ -347,6 +348,27 @@ pub fn server_kind(label: &str, locale: Locale) -> Result<u32, AdminError> {
             ("kinds", labels.join(", ").into()),
         ];
         refused(locale, "admin-server-bad-server-kind", &args)
+    })
+}
+
+/// The operator's message for `asked`'s plugin, refused past the size plugins take.
+pub fn plugin_message(
+    asked: &v1::SendPluginMessageRequest,
+    locale: Locale,
+) -> Result<PluginMessage, AdminError> {
+    if asked.channel.len() > MAX_CHANNEL_BYTES || asked.payload.len() > MAX_PAYLOAD_BYTES {
+        let args = [
+            ("channel", MAX_CHANNEL_BYTES.into()),
+            ("payload", MAX_PAYLOAD_BYTES.into()),
+        ];
+        return Err(refused(locale, "admin-server-plugin-message-size", &args));
+    }
+
+    Ok(PluginMessage {
+        to_plugin: asked.plugin.clone(),
+        channel: asked.channel.clone(),
+        payload: asked.payload.clone(),
+        ..PluginMessage::default()
     })
 }
 
@@ -980,6 +1002,34 @@ mod tests {
             server_kind("cache", Locale::EnUs),
             Err(AdminError::BadArgument(_))
         ));
+    }
+
+    #[test]
+    fn a_plugin_message_past_either_limit_is_refused_in_the_callers_language() {
+        let asked = |channel: usize, payload: usize| v1::SendPluginMessageRequest {
+            plugin: "greeter".to_owned(),
+            channel: "c".repeat(channel),
+            payload: vec![0; payload],
+            ..v1::SendPluginMessageRequest::default()
+        };
+        let refused = |asked| match plugin_message(&asked, Locale::DeDe) {
+            Err(AdminError::BadArgument(text)) => text,
+            other => panic!("not refused: {other:?}"),
+        };
+
+        let fits = plugin_message(&asked(MAX_CHANNEL_BYTES, MAX_PAYLOAD_BYTES), Locale::EnUs);
+
+        assert_eq!(fits.unwrap().to_plugin, "greeter");
+        let german = Locale::DeDe.format(
+            "admin-server-plugin-message-size",
+            &[
+                ("channel", MAX_CHANNEL_BYTES.into()),
+                ("payload", MAX_PAYLOAD_BYTES.into()),
+            ],
+        );
+        assert_ne!(german, "admin-server-plugin-message-size");
+        assert_eq!(refused(asked(MAX_CHANNEL_BYTES + 1, 0)), german);
+        assert_eq!(refused(asked(0, MAX_PAYLOAD_BYTES + 1)), german);
     }
 
     #[test]

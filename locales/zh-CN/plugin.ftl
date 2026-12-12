@@ -22,3 +22,15 @@ plugin-command-no-answer = 插件在 { $seconds } 秒内没有回复。
 
 # $error is the server's own account of the fault, in English.
 plugin-command-failed = 插件出错：{ $error }
+
+plugin-http-not-found = 没有服务器插件提供此地址。
+
+plugin-http-unavailable = 此地址背后的服务器插件已停止。
+
+plugin-http-timeout = 服务器插件没有及时回复。
+
+plugin-http-response-too-large = 服务器插件的回复太大，无法发送。
+
+plugin-http-bad-status = 服务器插件返回了无效的 HTTP 状态。
+
+plugin-http-request-too-large = 请求正文对服务器插件来说太大。

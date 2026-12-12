@@ -1,6 +1,6 @@
 use std::time::Duration;
 
-use open_shen_bootstrap::{ConfigDoc, ConfigError};
+use open_shen_bootstrap::{ConfigDoc, ConfigError, PluginsConfig};
 use open_shen_transport::BrokerConfig;
 use serde::Deserialize;
 
@@ -19,6 +19,9 @@ pub struct NodeConfig {
     /// At least one `broker.heartbeat_interval_ms`, so every server re-registers inside it.
     pub recovery_window_ms: u64,
     pub probe_timeout_ms: u64,
+    /// `[plugins]`, set by `load_config`.
+    #[serde(skip)]
+    pub plugins: PluginsConfig,
 }
 
 impl Default for NodeConfig {
@@ -28,6 +31,7 @@ impl Default for NodeConfig {
             pending_login_ttl_ms: 60_000,
             recovery_window_ms: 10_000,
             probe_timeout_ms: 1_000,
+            plugins: PluginsConfig::default(),
         }
     }
 }
@@ -48,7 +52,8 @@ impl NodeConfig {
 
 /// Reads `[node]` and checks it against `broker.heartbeat_interval_ms`.
 pub fn load_config(doc: &ConfigDoc) -> Result<NodeConfig, ConfigError> {
-    let config: NodeConfig = doc.section_or_default("node")?;
+    let mut config: NodeConfig = doc.section_or_default("node")?;
+    config.plugins = doc.section_or_default("plugins")?;
     let broker: BrokerConfig = doc.section("broker")?;
     let heartbeat = broker.heartbeat_interval_ms;
     let invalid = |key, detail: String| ConfigError::Invalid { path: "node".into(), key, detail };

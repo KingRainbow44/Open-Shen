@@ -6,6 +6,8 @@ pub mod audit;
 pub mod broker;
 pub mod config;
 pub mod http;
+#[cfg(feature = "plugins")]
+mod plugin;
 pub mod settings;
 
 use std::path::PathBuf;
@@ -100,6 +102,15 @@ pub async fn start(
 
     let shared = Arc::new(config.clone());
     let state = SdkState::load(shared, accounts, key.as_deref(), client, &tiers)?;
+    #[cfg(feature = "plugins")]
+    let plugins =
+        open_shen_plugin_host::PluginHost::start(&config.plugins, &broker, plugin::RAISED).await?;
+    #[cfg(feature = "plugins")]
+    let state = state.with_plugins(plugins.clone());
+    #[cfg(not(feature = "plugins"))]
+    if !config.plugins.enabled.is_empty() {
+        warn!("[plugins] enabled lists plugins, but this build has no plugin support");
+    }
 
     let background = spawn_background(&config, &broker, &services, stopping).await?;
 
@@ -113,6 +124,12 @@ pub async fn start(
         config.http.clone(),
         frontend_url,
     );
+    #[cfg(feature = "plugins")]
+    let plugin_routes = plugins
+        .clone()
+        .map(|host| plugin::router(host, config.http.clone()));
+    #[cfg(feature = "plugins")]
+    let register = register.with_plugins(plugins);
     let mut router = register
         .router()
         .merge(http::router(state))
@@ -120,6 +137,10 @@ pub async fn start(
         .merge(details.router());
     if let Some(api) = api {
         router = router.merge(api);
+    }
+    #[cfg(feature = "plugins")]
+    if let Some(routes) = plugin_routes {
+        router = router.merge(routes);
     }
 
     Ok(HttpService { listen: config.http.listen, router, background })

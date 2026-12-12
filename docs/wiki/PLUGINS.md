@@ -5,8 +5,8 @@ sandbox. A plugin listens to game events, reads and changes the world it is call
 per player, and registers its own GM commands. This page covers installing and configuring plugins as an operator.
 
 > [!NOTE]
-> In this version only the game and gate servers load plugins. The `[plugins]` section is read by
-> every server, but the other servers ignore it.
+> The game, gate, sdk, dispatch, node and multi servers load plugins. dbgate and admin read the
+> `[plugins]` section but ignore it.
 
 ## Requirements
 
@@ -161,6 +161,35 @@ the plugin's `workers` sets how many there are.
 Packet work belongs in the game unless it has to happen before login or concerns something the
 game never sees, since each hooked client message at the gate costs an extra encoding.
 
+## The other servers
+
+A plugin whose `services` lists `sdk`, `dispatch`, `node` or `multi` runs there in one instance per
+server. Checks are asked in priority order, as in the game, and a plugin that fails or does not
+answer within one second counts as allowing.
+
+| Server | Checks | Events |
+|---|---|---|
+| sdk | `account.login`, `account.register` | `account.registered` |
+| dispatch | `region.list`, `region.current` | |
+| node | | `node.player_online`, `node.player_offline`, `node.server_changed` |
+| multi | `mail.send` | `social.friend_requested`, `match.matched` |
+
+- **`account.login`** is asked once a login succeeds, before the client is answered, with the
+  account id, the name and the client's IP; the password and the tokens are never shown. A
+  refusal fails the login, and the client shows "A server plugin refused this" with the reason, in
+  the client's language.
+- **`account.register`** is asked on the register page once the passwords match. A refusal shows
+  the same line in the browser's language, and no account is made.
+- **`region.list`** is asked with the regions offered to the client's version. A plugin may remove,
+  add or rename regions; a refusal or an empty list fails the server list.
+- **`region.current`** is asked once a gate is chosen for the client. A plugin may send the client
+  to another gate address; a refusal answers as if no gate were running, and the reason is written
+  to dispatch's log only.
+- **`mail.send`** is asked before a mail, or a mail to every player, is stored. A refusal fails the
+  send, and the reason is written to multi's log.
+- **`node.player_online`** comes when a player logs in or moves to another game server, and
+  **`node.player_offline`** when the player leaves the region.
+
 ## Sandbox
 
 A plugin has no file system, network or environment access unless its
@@ -176,12 +205,47 @@ env = ["LOGIN_GUARD_API_KEY"]
 | Key | Meaning |
 |---|---|
 | `filesystem` | Folders the plugin sees: `path` relative to the server's working folder, `mount` where the plugin sees it, `write` to allow writes. As with the network, only the plugin's service instance sees them. |
-| `network` | `host:port` addresses the plugin may connect to, resolved once at load. `*` allows any address. Only the plugin's service instance may connect; its world instances never may, as a slow connection would stall the world. |
+| `network` | `host:port` addresses the plugin may connect to. A socket reaches only the addresses each entry resolved to at load. An outgoing HTTP request must name an entry in its URL as written (a URL without a port uses 80 or 443), and that name is resolved again when the request is sent. `*` allows any address. Only the plugin's service instance may connect; its world instances never may, as a slow connection would stall the world. |
 | `env` | Environment variables passed through from the server's own environment. |
 
 > [!WARNING]
 > A sandbox entry gives the plugin real access to the host. Open only what the plugin's
 > documentation asks for.
+
+## Reloading and administration
+
+The admin server answers for the plugins of every server in its region, node included, except
+dbgate and the admin server itself. Each call needs its permission node on the token:
+
+| Command | Node | Effect |
+|---|---|---|
+| `open-shen-cli plugins list` | `admin.plugins.list` | Each server's plugins with their version, sha256, grants, sandbox, state and fault count. |
+| `open-shen-cli plugins disable <id>` | `admin.plugins.disable` | The plugin is not called until it is enabled again or its server restarts. |
+| `open-shen-cli plugins enable <id>` | `admin.plugins.enable` | The plugin is called again, and its fault breaker is reset. The fault count that `list` shows keeps its total. |
+| `open-shen-cli plugins reload <id>` | `admin.plugins.reload` | The plugin's `plugin.toml` and `plugin.wasm` are read again and the new build replaces the old one. The `[plugins.<id>]` table stays as the server read it at start. |
+| `open-shen-cli plugins send <id> <channel> [payload]` | `admin.plugins.send` | A plugin message from `admin` to the plugin on every server, or only those of `--kind`. |
+
+A reload replaces the service instance at once and each world instance the next time its world runs.
+The old service instance saves its state through `on-snapshot`, the new one runs `init`, and only
+then does the old one run `on-unload`. The new one reads the saved state through `on-restore`, so a
+kill counter keeps its counts; with `snapshot = false`, the new build starts empty. A plugin whose
+`on-snapshot` or `on-restore` fails starts empty, and the failure counts as a fault. The plugin's
+commands are registered again, and timers its world instances set are cancelled. A disabled plugin's
+world instances stay on the old build until it is enabled again.
+
+> [!NOTE]
+> A reload that fails to compile or to start leaves the old build running on that server. The
+> CLI prints the error for each server where this happened. A service instance that is still busy
+> when the reload times out moves to the new build once it answers; the CLI reports that server as
+> failed, with a message saying so.
+
+## HTTP routes
+
+On sdk, a plugin granted `http.route` may serve web requests under `/plugins/<id>/`. It names its
+paths in `init`, at most 16, and sdk sends each request under them to the plugin's service
+instance. The plugin answers at once or later; a request without an answer within 30 seconds is
+answered 504. A request body above 1 MiB is refused with 413, and an answer above 4 MiB with 502.
+A plugin that lists `http.route` and runs on any server but sdk does not load.
 
 ## Commands
 
@@ -323,6 +387,32 @@ config = "203.0.113.7"
 Its `plugin.toml` is written as for the greeter, with `id = "address_guard"`,
 `services = ["gate"]` and the capability in `requires`.
 
+## Example: the service rules
+
+The service rules plugin answers the checks of sdk, dispatch and multi from rules in its
+configuration, one per line, and records the events of those servers and node. Its source is
+`src/open-shen-plugin-sdk/examples/service_rules/`, and a built copy is
+`src/open-shen-plugin-sdk/fixtures/service_rules.wasm`.
+
+| Rule | Effect |
+|---|---|
+| `deny login <name or IP>` | Refuses `account.login` for that account name or client IP. |
+| `deny register <name or IP>` | Refuses `account.register` for that name or client IP. |
+| `hide region <name>` | Removes the region from `region.list`. |
+| `deny region <name>` | Refuses `region.current` for the region. |
+| `gate <host> <port>` | Sends every client to that gate address in `region.current`. |
+| `deny mail <word>` | Refuses `mail.send` for a title containing the word, or a sender of that name. |
+
+```toml
+[plugins.service_rules]
+grants = "check.dispatch.region.list,command.register"
+config = "hide region eu"
+```
+
+Its `plugin.toml` is written as for the greeter, with `id = "service_rules"`, the servers it runs
+on in `services` and the capabilities in `requires`. Its `heard` command lists the events it has
+recorded.
+
 ## Example: the pinger and the ponger
 
 The pinger asks the ponger on any game server for an answer, and the ponger answers each request
@@ -373,6 +463,22 @@ grants = "event.game.player.logged_in,storage.kv,storage.local,game.write.system
 Its `plugin.toml` is written as for the greeter, with `id = "kv_counter"` and the four
 capabilities in `requires`. Log in; "Login number 1." arrives in chat from the server contact, and
 each later login counts on, across server restarts.
+
+## Example: the HTTP routes
+
+The HTTP routes example serves three paths on sdk. Its source is
+`src/open-shen-plugin-sdk/examples/http_routes/`, and a built copy is
+`src/open-shen-plugin-sdk/fixtures/http_routes.wasm`.
+
+```toml
+[plugins.http_routes]
+grants = "http.route"
+```
+
+Its `plugin.toml` is written as for the greeter, with `id = "http_routes"`,
+`services = ["sdk"]` and `http.route` in `requires`. `/plugins/http_routes/hooks/now` answers
+"GET /hooks/now" at once, `/plugins/http_routes/hooks/later` answers "later" from a timer, and
+`/plugins/http_routes/hooks/never` is answered 504 after 30 seconds.
 
 ## Example: the group variable reader
 

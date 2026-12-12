@@ -39,6 +39,11 @@ operator-cli-proto-remap-summary = `<Message>.<field>=<number>`, 예: `SceneEnti
 operator-cli-proto-load-summary = `dir`은 gate 호스트의 경로입니다.
 operator-cli-audit-list-summary = 최신순.
 operator-cli-audit-list-param-caller = 감사 표기 형식입니다. 예: `token ops` 또는 `player 100000001`.
+operator-cli-plugins-summary = 서버 플러그인. 지역의 모든 서버에 요청합니다.
+operator-cli-plugins-disable-summary = 다시 활성화하거나 해당 서버가 재시작될 때까지 유지됩니다.
+operator-cli-plugins-reload-summary = 플러그인 폴더를 다시 읽습니다. 새 빌드가 실패한 서버는 이전 빌드를 유지합니다.
+operator-cli-plugins-send-summary = `admin`이 보낸 메시지로 플러그인에 전달됩니다.
+operator-cli-plugins-send-param-kind = `game` 같은 서버 종류. 생략하면 플러그인을 실행하는 모든 종류입니다.
 operator-cli-run-summary = 명령어를 등록한 게임에서 명령줄을 실행합니다.
 operator-cli-shell-summary = Ctrl-D를 누를 때까지 Tab 자동 완성으로 명령줄을 입력합니다. 텍스트 전용이므로 스크립트는 `run`을 쓰세요.
 operator-cli-shell-param-uid = `target`으로 바꾸기 전까지 각 줄이 대상으로 하는 플레이어입니다.
@@ -111,6 +116,23 @@ operator-cli-dead-op-requeued = 플레이어 { $uid }의 실패 작업 { $seq }�
 operator-cli-audit-none = 일치하는 감사 행이 없습니다.
 operator-cli-audit-typed = 입력: { $line }
 operator-cli-audit-ran = 실행: { $line }
+operator-cli-plugins-server = { $kind } { $id }
+operator-cli-plugins-server-none = { $kind } { $id }  플러그인 없음
+operator-cli-plugins-server-error = { $kind } { $id }  { $error }
+operator-cli-plugin = { $id } { $version }  { $state ->
+        [disabled] 비활성
+        [faulted] 장애
+       *[running] 실행 중
+    }  장애 { $faults }  sha256 { $sha256 }  권한 [{ $grants }]
+operator-cli-plugin-sandbox = 파일 시스템 [{ $filesystem }]  네트워크 [{ $network }]  환경 변수 [{ $env }]
+operator-cli-plugin-enabled = { $kind } { $id }: { $plugin } 활성화됨.
+operator-cli-plugin-disabled = { $kind } { $id }: { $plugin } 비활성화됨.
+operator-cli-plugin-reloaded = { $kind } { $id }: { $plugin } 다시 불러옴.
+operator-cli-plugin-failed = { $kind } { $id }: { $plugin } 실패: { $error }
+operator-cli-plugin-nowhere = 지역에 플러그인 { $plugin }을(를) 실행하는 서버가 없습니다.
+operator-cli-plugin-sent = 메시지를 { $servers ->
+       *[other] 서버 { $servers }대
+    }에 보냈습니다.
 
 ## Shell
 

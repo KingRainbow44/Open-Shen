@@ -2,7 +2,7 @@ use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use open_shen_bootstrap::{ConfigDoc, ConfigError, CryptoConfig, HttpConfig};
+use open_shen_bootstrap::{ConfigDoc, ConfigError, CryptoConfig, HttpConfig, PluginsConfig};
 use open_shen_crypto::PasswordKey;
 use open_shen_data::DatabaseConfig;
 use open_shen_transport::{BrokerConfig, Region};
@@ -87,6 +87,9 @@ pub struct SdkConfig {
     /// `[dispatch] public_url`, set by `load_config`, for `/server.json`.
     #[serde(skip)]
     pub dispatch_url: Option<String>,
+    /// `[plugins]`, set by `load_config`.
+    #[serde(skip)]
+    pub plugins: PluginsConfig,
 }
 
 /// The one `[dispatch]` key the sdk reads; the rest is dispatch's to check.
@@ -163,6 +166,7 @@ pub fn load_config(doc: &ConfigDoc) -> Result<SdkConfig, ConfigError> {
     }
 
     config.heartbeat_interval = Duration::from_millis(broker.heartbeat_interval_ms);
+    config.plugins = doc.section_or_default("plugins")?;
     if let Some(frontend) = config.frontend.as_mut() {
         frontend::validate(frontend).map_err(|(key, detail)| ConfigError::Invalid {
             path: "sdk".into(),

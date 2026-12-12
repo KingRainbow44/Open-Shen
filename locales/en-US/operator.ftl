@@ -40,6 +40,11 @@ operator-cli-audit-list-summary = Newest first.
 operator-cli-audit-list-param-caller = The audit form, such as `token ops` or `player 100000001`.
 operator-cli-api-key-summary = Keys for the SDK's `/api/v1` routes.
 operator-cli-api-key-create-summary = Prints the key once; the server keeps only its hash.
+operator-cli-plugins-summary = Server plugins, asked of every server of the region.
+operator-cli-plugins-disable-summary = Until it is enabled again or its server restarts.
+operator-cli-plugins-reload-summary = Reads the plugin's folder again; a server whose new build fails keeps the old one.
+operator-cli-plugins-send-summary = Delivered to the plugin as a message from `admin`.
+operator-cli-plugins-send-param-kind = A server kind such as `game`; every kind that runs plugins when left out.
 operator-cli-run-summary = Runs a command line on a game that registered it.
 operator-cli-shell-summary = Types command lines with Tab completion until Ctrl-D; text only, so scripts use `run`.
 operator-cli-shell-param-uid = The player lines aim at until `target` changes it.
@@ -118,6 +123,24 @@ operator-cli-dead-op-requeued = Queued dead op { $seq } again as change { $chang
 operator-cli-audit-none = No audit rows match.
 operator-cli-audit-typed = typed: { $line }
 operator-cli-audit-ran = ran: { $line }
+operator-cli-plugins-server = { $kind } { $id }
+operator-cli-plugins-server-none = { $kind } { $id }  no plugins
+operator-cli-plugins-server-error = { $kind } { $id }  { $error }
+operator-cli-plugin = { $id } { $version }  { $state ->
+        [disabled] disabled
+        [faulted] faulted
+       *[running] running
+    }  faults { $faults }  sha256 { $sha256 }  grants [{ $grants }]
+operator-cli-plugin-sandbox = filesystem [{ $filesystem }]  network [{ $network }]  env [{ $env }]
+operator-cli-plugin-enabled = { $kind } { $id }: enabled { $plugin }.
+operator-cli-plugin-disabled = { $kind } { $id }: disabled { $plugin }.
+operator-cli-plugin-reloaded = { $kind } { $id }: reloaded { $plugin }.
+operator-cli-plugin-failed = { $kind } { $id }: { $plugin } failed: { $error }
+operator-cli-plugin-nowhere = No server in the region runs plugin { $plugin }.
+operator-cli-plugin-sent = Sent the message to { $servers ->
+        [one] { $servers } server
+       *[other] { $servers } servers
+    }.
 
 ## Shell
 

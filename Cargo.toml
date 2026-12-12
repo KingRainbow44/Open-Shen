@@ -9,6 +9,7 @@ license = "AGPL-3.0-only"
 publish = false
 
 [workspace.dependencies]
+arc-swap = "1.9.5"
 argon2 = "0.6.0"
 async-nats = { version = "0.52.0", default-features = false, features = ["ring", "nuid", "nkeys"] }
 axum = "0.8.9"
@@ -21,6 +22,7 @@ fluent-templates = { version = "0.15.1", default-features = false, features = ["
 futures-util = "0.3.34"
 heck = "0.5.0"
 hmac = "0.13.0"
+http = "1.5.0"
 intl-memoizer = "0.5.3"
 ipnet = "2.12.2"
 jiff = { version = "0.2.37", default-features = false, features = ["std", "tzdb-bundle-always"] }
@@ -142,6 +144,10 @@ wasmtime = { version = "51.0.1", default-features = false, features = [
     "std",
 ] }
 wasmtime-wasi = { version = "51.0.1", default-features = false, features = ["p2"] }
+wasmtime-wasi-http = { version = "51.0.1", default-features = false, features = [
+    "default-send-request",
+    "p2",
+] }
 windows-sys = "0.61.2"
 wit-bindgen = { version = "0.64.1", default-features = false, features = ["macros", "realloc", "std"] }
 xxhash-rust = { version = "0.8.21", features = ["xxh3"] }

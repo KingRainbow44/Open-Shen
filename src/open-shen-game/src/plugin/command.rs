@@ -19,12 +19,14 @@ use open_shen_plugin_host::wit::commands::{
 use open_shen_plugin_host::wit::types::CommandStatus;
 use open_shen_plugin_host::{CallError, LoadedPlugin};
 use tokio::sync::oneshot;
-use tracing::error;
+use tokio_util::sync::CancellationToken;
+use tracing::{error, info, warn};
 
 use super::world::call;
 use super::{GamePlugins, PluginWorld};
-use crate::commands::CommandRegistry;
+use crate::commands::handle::Console;
 use crate::commands::handler::Handler;
+use crate::commands::{CommandRegistry, LiveCommands};
 use crate::runtime::RuntimeEnv;
 
 /// Longest `rest` argument a plugin command takes.
@@ -39,6 +41,8 @@ const REPLY_TIMEOUT: Duration = Duration::from_secs(8);
 pub struct PluginCommand {
     plugin: u16,
     spec: u16,
+    /// The routing it was built from, since a reload may reorder or drop specs.
+    generation: u64,
     /// Run on the target's world instance, else on the service instance.
     pub(crate) targeted: bool,
 }
@@ -50,11 +54,12 @@ pub(crate) fn command_defs(
     plugins: &GamePlugins,
     present: &CommandRegistry,
 ) -> Vec<CommandDef<Handler>> {
+    let routing = plugins.routing();
     let mut taken = HashSet::new();
     let mut defs = Vec::new();
     for (index, plugin) in plugins.host.plugins().iter().enumerate() {
         let mut roots: BTreeMap<&str, Vec<(usize, &CommandSpec)>> = BTreeMap::new();
-        for (spec, command) in plugins.registrations[index].commands().iter().enumerate() {
+        for (spec, command) in routing.registrations[index].commands().iter().enumerate() {
             match command.path.first() {
                 Some(root) => roots.entry(root).or_default().push((spec, command)),
                 None => error!(plugin = %plugin.id(), "left out a command with no words"),
@@ -62,8 +67,14 @@ pub(crate) fn command_defs(
         }
 
         for (root, specs) in roots {
-            let def = tree(plugin.id().as_str(), index, root, &specs)
-                .ok_or_else(|| "some of its commands take a player target, some don't".to_owned());
+            let def = tree(
+                plugin.id().as_str(),
+                index,
+                routing.generation,
+                root,
+                &specs,
+            )
+            .ok_or_else(|| "some of its commands take a player target, some don't".to_owned());
             match def.and_then(|def| admit(def, present, &mut taken)) {
                 Ok(def) => defs.push(def),
                 Err(reason) => error!(plugin = %plugin.id(), "left out {root}: {reason}"),
@@ -72,6 +83,33 @@ pub(crate) fn command_defs(
     }
 
     defs
+}
+
+/// Rebuilds the commands after each reload and hands them to the console. Node hears too.
+pub(crate) async fn follow_reloads(
+    plugins: Arc<GamePlugins>,
+    commands: Arc<LiveCommands>,
+    console: Arc<Console>,
+    stop: CancellationToken,
+) {
+    let mut reloads = plugins.host.reloads();
+    loop {
+        tokio::select! {
+            () = stop.cancelled() => return,
+            changed = reloads.changed() => if changed.is_err() {
+                return;
+            },
+        }
+
+        if let Err(error) = commands.rebuild(|present| command_defs(&plugins, present)) {
+            warn!("plugin commands not rebuilt after a reload, the old ones stay: {error}");
+            continue;
+        }
+        info!("plugin commands rebuilt after a reload");
+        let dispatcher = console.dispatcher();
+        dispatcher.replace_local(commands.get().trees().clone());
+        dispatcher.refresh().await;
+    }
 }
 
 /// `def` when it builds on its own and takes no name `present` or an earlier plugin holds.
@@ -99,6 +137,7 @@ fn admit(
 fn tree(
     id: &str,
     plugin: usize,
+    generation: u64,
     root: &str,
     specs: &[(usize, &CommandSpec)],
 ) -> Option<CommandDef<Handler>> {
@@ -119,7 +158,12 @@ fn tree(
     let node = format!("plugin.{id}.{}", root.replace('-', "_"));
     let def = command(root, &node).summary(summary);
     let handlers = specs.iter().map(|&(spec, command)| {
-        let plugin = PluginCommand { plugin: plugin as u16, spec: spec as u16, targeted };
+        let plugin = PluginCommand {
+            plugin: plugin as u16,
+            spec: spec as u16,
+            generation,
+            targeted,
+        };
         (Handler::Plugin(plugin), command)
     });
 
@@ -327,9 +371,13 @@ impl GamePlugins {
         args: &Args,
         target: Option<u32>,
     ) -> Result<CommandCall, String> {
-        let specs = self.registrations[usize::from(command.plugin)].commands();
-        let spec = specs.get(usize::from(command.spec));
-        let spec = spec.ok_or_else(|| args.locale().text("plugin-command-gone"))?;
+        let gone = || args.locale().text("plugin-command-gone");
+        let routing = self.routing();
+        if routing.generation != command.generation {
+            return Err(gone());
+        }
+        let specs = routing.registrations[usize::from(command.plugin)].commands();
+        let spec = specs.get(usize::from(command.spec)).ok_or_else(gone)?;
         let caller = args.caller().uid().map(|uid| uid.0);
         let args = spec.args.iter().filter_map(|arg| {
             let value = wit_value(arg.kind, args.get(&arg.name)?)?;
@@ -663,7 +711,7 @@ mod tests {
         };
         let stock = CommandRegistry::new(crate::commands::stock_commands()).unwrap();
 
-        let def = tree("greeter", 0, "hello-world", &[(0, &spec)]).unwrap();
+        let def = tree("greeter", 0, 0, "hello-world", &[(0, &spec)]).unwrap();
         let def = admit(def, &stock, &mut HashSet::new()).unwrap();
         let registry = CommandRegistry::new(vec![def.clone()]).unwrap();
         let (handler, args) = parsed_with_handler(def, "hello-world").unwrap();
@@ -697,6 +745,39 @@ mod tests {
             render::plain(&reply),
             ["Today: double drops in every domain."]
         );
+    }
+
+    #[test]
+    fn a_command_parsed_before_a_reload_is_refused_as_gone() {
+        let fixtures = fixtures("command-stale");
+        let plugins = fixtures.load();
+        let motd = plugin_command(&registry(&plugins), "motd");
+        let greeter = Arc::clone(&plugins.host.plugins()[0]);
+        plugins.host.reload(greeter.id()).unwrap();
+
+        let refused = plugins.on_service(motd, &Args::default());
+
+        let gone = Args::default().locale().text("plugin-command-gone");
+        assert_eq!(refused.err(), Some(gone));
+    }
+
+    #[test]
+    fn a_reload_rebuilds_the_commands_from_the_new_build() {
+        let fixtures = fixtures("command-reload");
+        let plugins = fixtures.load();
+        let stock = CommandRegistry::new(crate::commands::stock_commands()).unwrap();
+        let before = names(&command_defs(&plugins, &stock));
+        fixtures.replace("greeter", "noop");
+        let greeter = Arc::clone(&plugins.host.plugins()[0]);
+        plugins.host.reload(greeter.id()).unwrap();
+
+        let after = names(&command_defs(&plugins, &stock));
+
+        let greeters =
+            |nodes: &[String]| nodes.iter().any(|node| node.starts_with("plugin.greeter."));
+        assert!(greeters(&before));
+        assert!(!greeters(&after));
+        assert!(after.contains(&"plugin.kill_counter.kills".to_owned()));
     }
 
     #[test]

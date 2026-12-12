@@ -64,3 +64,53 @@ message PluginKvChanged {
   optional bytes value = 3; // unset once the row is removed
   uint64 version = 4;       // a removal's is one past the row's last, 0 when there was none
 }
+
+enum PluginAdminOp {
+  PLUGIN_ADMIN_OP_LIST = 0;
+  PLUGIN_ADMIN_OP_ENABLE = 1;
+  PLUGIN_ADMIN_OP_DISABLE = 2;
+  PLUGIN_ADMIN_OP_RELOAD = 3;
+}
+
+// Admin's call to one server's plugin host, on its `plugin.admin` subject.
+message PluginAdminReq {
+  PluginAdminOp op = 1;
+  string plugin = 2; // unused by LIST
+}
+
+enum PluginRunState {
+  PLUGIN_RUN_STATE_RUNNING = 0;
+  PLUGIN_RUN_STATE_DISABLED = 1; // by an operator
+  PLUGIN_RUN_STATE_FAULTED = 2;  // by the fault breaker
+}
+
+// One `[plugins.<id>.sandbox] filesystem` entry.
+message PluginMount {
+  string path = 1;
+  string mount = 2;
+  bool write = 3;
+}
+
+message PluginStatus {
+  string id = 1;
+  string version = 2;
+  string sha256 = 3;
+  string grants = 4; // the effective set, comma-separated
+  repeated PluginMount filesystem = 5;
+  repeated string network = 6;
+  repeated string env = 7;
+  PluginRunState state = 8;
+  uint64 faults = 9; // since the plugin loaded on this process
+}
+
+enum PluginAdminResult {
+  PLUGIN_ADMIN_RESULT_OK = 0;
+  PLUGIN_ADMIN_RESULT_NOT_LOADED = 1; // no plugin of that id runs on the server
+  PLUGIN_ADMIN_RESULT_FAILED = 2;     // the reload failed; the old build runs on
+}
+
+message PluginAdminRsp {
+  PluginAdminResult result = 1;
+  repeated PluginStatus plugins = 2; // LIST: highest priority first
+  string error = 3;
+}

@@ -39,6 +39,11 @@ operator-cli-proto-remap-summary = `<Message>.<field>=<number>`，例如 `SceneE
 operator-cli-proto-load-summary = `dir` 是 gate 主机上的路径。
 operator-cli-audit-list-summary = 最新的在前。
 operator-cli-audit-list-param-caller = 审计形式，例如 `token ops` 或 `player 100000001`。
+operator-cli-plugins-summary = 服务器插件，向区域内每台服务器查询。
+operator-cli-plugins-disable-summary = 直到再次启用或其服务器重启。
+operator-cli-plugins-reload-summary = 重新读取插件文件夹；新构建失败的服务器保留旧构建。
+operator-cli-plugins-send-summary = 作为来自 `admin` 的消息投递给插件。
+operator-cli-plugins-send-param-kind = 服务器类型，例如 `game`；省略时为所有运行插件的类型。
 operator-cli-run-summary = 在注册了该命令的游戏服上运行一行命令。
 operator-cli-shell-summary = 支持 Tab 补全地输入命令行，直到按下 Ctrl-D；仅输出文本，因此脚本请使用 `run`。
 operator-cli-shell-param-uid = 命令行所指向的玩家，直到 `target` 更改为止。
@@ -111,6 +116,23 @@ operator-cli-dead-op-requeued = 已将玩家 { $uid } 的死信操作 { $seq } �
 operator-cli-audit-none = 没有匹配的审计记录。
 operator-cli-audit-typed = 输入：{ $line }
 operator-cli-audit-ran = 运行：{ $line }
+operator-cli-plugins-server = { $kind } { $id }
+operator-cli-plugins-server-none = { $kind } { $id }  没有插件
+operator-cli-plugins-server-error = { $kind } { $id }  { $error }
+operator-cli-plugin = { $id } { $version }  { $state ->
+        [disabled] 已停用
+        [faulted] 故障
+       *[running] 运行中
+    }  故障次数 { $faults }  sha256 { $sha256 }  权限 [{ $grants }]
+operator-cli-plugin-sandbox = 文件系统 [{ $filesystem }]  网络 [{ $network }]  环境变量 [{ $env }]
+operator-cli-plugin-enabled = { $kind } { $id }：已启用 { $plugin }。
+operator-cli-plugin-disabled = { $kind } { $id }：已停用 { $plugin }。
+operator-cli-plugin-reloaded = { $kind } { $id }：已重新加载 { $plugin }。
+operator-cli-plugin-failed = { $kind } { $id }：{ $plugin } 失败：{ $error }
+operator-cli-plugin-nowhere = 区域内没有服务器运行插件 { $plugin }。
+operator-cli-plugin-sent = 已将消息发送到 { $servers ->
+       *[other] { $servers } 台服务器
+    }。
 
 ## Shell
 

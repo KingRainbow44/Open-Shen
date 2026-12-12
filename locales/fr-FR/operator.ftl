@@ -39,6 +39,11 @@ operator-cli-proto-remap-summary = `<Message>.<field>=<number>`, comme dans `Sce
 operator-cli-proto-load-summary = `dir` est un chemin sur les hôtes gate.
 operator-cli-audit-list-summary = Les plus récents d'abord.
 operator-cli-audit-list-param-caller = La forme d'audit, comme `token ops` ou `player 100000001`.
+operator-cli-plugins-summary = Plugins serveur, interrogés sur chaque serveur de la région.
+operator-cli-plugins-disable-summary = Jusqu’à sa réactivation ou au redémarrage de son serveur.
+operator-cli-plugins-reload-summary = Relit le dossier du plugin ; un serveur dont la nouvelle version échoue garde l’ancienne.
+operator-cli-plugins-send-summary = Remis au plugin comme message de `admin`.
+operator-cli-plugins-send-param-kind = Un type de serveur comme `game` ; tous les types qui exécutent des plugins s’il est omis.
 operator-cli-run-summary = Exécute une ligne de commande sur un jeu qui l'a enregistrée.
 operator-cli-shell-summary = Saisit des lignes de commande avec complétion par Tab jusqu'à Ctrl-D ; texte uniquement, les scripts utilisent donc `run`.
 operator-cli-shell-param-uid = Le joueur que visent les lignes, jusqu'à ce que `target` le change.
@@ -117,6 +122,24 @@ operator-cli-dead-op-requeued = Opération morte { $seq } remise en file comme c
 operator-cli-audit-none = Aucune ligne d'audit ne correspond.
 operator-cli-audit-typed = saisi : { $line }
 operator-cli-audit-ran = exécuté : { $line }
+operator-cli-plugins-server = { $kind } { $id }
+operator-cli-plugins-server-none = { $kind } { $id }  aucun plugin
+operator-cli-plugins-server-error = { $kind } { $id }  { $error }
+operator-cli-plugin = { $id } { $version }  { $state ->
+        [disabled] désactivé
+        [faulted] en défaut
+       *[running] actif
+    }  pannes { $faults }  sha256 { $sha256 }  droits [{ $grants }]
+operator-cli-plugin-sandbox = système de fichiers [{ $filesystem }]  réseau [{ $network }]  environnement [{ $env }]
+operator-cli-plugin-enabled = { $kind } { $id } : { $plugin } activé.
+operator-cli-plugin-disabled = { $kind } { $id } : { $plugin } désactivé.
+operator-cli-plugin-reloaded = { $kind } { $id } : { $plugin } rechargé.
+operator-cli-plugin-failed = { $kind } { $id } : échec de { $plugin } : { $error }
+operator-cli-plugin-nowhere = Aucun serveur de la région n’exécute le plugin { $plugin }.
+operator-cli-plugin-sent = Message envoyé à { $servers ->
+        [one] { $servers } serveur
+       *[other] { $servers } serveurs
+    }.
 
 ## Shell
 

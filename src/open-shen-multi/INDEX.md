@@ -188,6 +188,8 @@ picked by config, the player-keyed ones partitioned by uid over several processe
   older than the last one seen for its uid; an unversioned one from an older game is applied) and
   `start`, the
   `mp.status.*` actor on partition 0.
+- `src/plugin.rs`: `Plugins`, a no-op without feature `plugins` or a loaded plugin: the
+  `mail.send` check, `social.friend_requested` and `match.matched`.
 - `src/proto.rs`: Includes the generated `open_shen.multi.rs`; lock and golden-byte tests.
 - `src/service/mod.rs`: `MultiService` and its labels, the region-wide set, the `(service,
   partition)` assignments, the `alive` subjects and the guard that asks them; `Fail`,

@@ -24,12 +24,13 @@ pub(crate) fn inbound(
     body: &[u8],
     injected_by: Option<usize>,
 ) -> Kept {
-    if !plugins.to_server.hears(kind) {
+    let routing = plugins.routing();
+    let hooks = &routing.to_server;
+    if !hooks.hears(kind) {
         return Kept::Passed;
     }
 
     let target = PacketTarget::Player(uid.0);
-    let hooks = &plugins.to_server;
     hooks.run(kind, body, Some(uid.0), injected_by, |plugin, current| {
         let action = world::call(world, plugin, |instance| {
             instance.on_packet(Direction::ToServer, &target, kind, current)
@@ -49,11 +50,12 @@ pub(crate) fn outbound(
     receivers: &mut Vec<Uid>,
 ) {
     let kind = frame.kind;
-    if !plugins.to_client.hears(kind) {
+    let routing = plugins.routing();
+    if !routing.to_client.hears(kind) {
         return;
     }
 
-    for &plugin in plugins.to_client.plugins(kind) {
+    for &plugin in routing.to_client.plugins(kind) {
         if receivers.is_empty() {
             return;
         }

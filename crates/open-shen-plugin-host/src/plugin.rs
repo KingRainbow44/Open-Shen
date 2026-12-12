@@ -4,6 +4,7 @@ use std::sync::mpsc::SyncSender;
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
 use std::time::Instant;
 
+use arc_swap::ArcSwap;
 use open_shen_bootstrap::PluginConfig;
 use open_shen_transport::{Identity, Scope};
 use open_shen_types::PermissionNode;
@@ -26,6 +27,7 @@ use crate::unsupported::unsupported;
 use crate::wit::PluginPre;
 use crate::wit::commands::CommandOutput;
 use crate::wit::events::EventKind;
+use crate::wit::http::HttpResponse;
 use crate::wit::messages::Message;
 use crate::wit::types::{HostError, InstanceKind, SandboxGrants};
 
@@ -33,17 +35,15 @@ const MESSAGE_RECEIVE: &str = "message.receive";
 
 /// A plugin loaded into this process: what every one of its instances shares.
 pub struct LoadedPlugin {
-    manifest: Manifest,
-    sha256: String,
+    id: PluginId,
+    /// Swapped whole by a reload; an instance keeps the build it started from.
+    code: ArcSwap<Code>,
     config: PluginConfig,
-    capabilities: Capabilities,
     identity: Identity,
     raised: &'static [EventKind],
-    pre: PluginPre<InstanceState>,
     pub(crate) sandbox: Sandbox,
     pub(crate) log: Arc<PluginLog>,
     pub(crate) series: PluginSeries,
-    registrations: Mutex<Registrations>,
     local: Mutex<LocalStore>,
     /// By world task id, dropped with the world.
     worlds: Mutex<WorldStores>,
@@ -53,10 +53,44 @@ pub struct LoadedPlugin {
     last_ticket: AtomicU64,
     replies: Mutex<Replies>,
     faults: Mutex<FaultWindow>,
+    fault_count: AtomicU64,
+    /// Tripped by the fault breaker.
+    faulted: AtomicBool,
+    /// Set by an operator through admin.
     disabled: AtomicBool,
     service: OnceLock<SyncSender<ServiceJob>>,
     pub(crate) messaging: Arc<Messaging>,
     bucket: Mutex<TokenBucket>,
+    http: Mutex<Pending>,
+}
+
+/// One build of a plugin: its manifest, bytes, grants, compiled component and registrations.
+pub struct Code {
+    manifest: Manifest,
+    sha256: String,
+    capabilities: Capabilities,
+    pre: PluginPre<InstanceState>,
+    registrations: Mutex<Registrations>,
+}
+
+/// Whether a plugin's calls run on this process.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PluginState {
+    Running,
+    /// An operator disabled it.
+    Disabled,
+    /// The fault breaker tripped.
+    Faulted,
+}
+
+/// Takes the answer to an HTTP request whose `on-http` answered `pending`.
+pub(crate) type HttpAnswer = tokio::sync::oneshot::Sender<HttpResponse>;
+
+/// HTTP requests waiting for `http.respond`, by request id.
+#[derive(Default)]
+struct Pending {
+    last_request: u64,
+    waiting: HashMap<u64, HttpAnswer>,
 }
 
 /// Takes a command's answer, given later through `commands.reply`.
@@ -71,49 +105,28 @@ struct Replies {
 
 /// Everything `LoadedPlugin::new` takes, checked by the loader.
 pub(crate) struct Parts {
-    pub(crate) manifest: Manifest,
-    pub(crate) sha256: String,
+    pub(crate) code: Code,
     pub(crate) config: PluginConfig,
-    pub(crate) capabilities: Capabilities,
     pub(crate) sandbox: Sandbox,
     pub(crate) identity: Identity,
     pub(crate) raised: &'static [EventKind],
-    pub(crate) pre: PluginPre<InstanceState>,
     pub(crate) messaging: Arc<Messaging>,
 }
 
-impl LoadedPlugin {
-    pub(crate) fn new(parts: Parts) -> Self {
-        let id = &parts.manifest.id;
-        let store_cap = memory_cap(InstanceKind::Service, parts.config.memory_mib);
+impl Code {
+    pub(crate) fn new(
+        manifest: Manifest,
+        sha256: String,
+        capabilities: Capabilities,
+        pre: PluginPre<InstanceState>,
+    ) -> Self {
         Self {
-            log: Arc::new(PluginLog::new(id)),
-            series: PluginSeries::new(id),
-            manifest: parts.manifest,
-            sha256: parts.sha256,
-            config: parts.config,
-            capabilities: parts.capabilities,
-            identity: parts.identity,
-            raised: parts.raised,
-            pre: parts.pre,
-            sandbox: parts.sandbox,
-            registrations: Mutex::new(Registrations::default()),
-            local: Mutex::new(LocalStore::default()),
-            worlds: Mutex::new(WorldStores::default()),
-            watches: Mutex::new(Watches::default()),
-            store_cap,
-            last_ticket: AtomicU64::new(0),
-            replies: Mutex::new(Replies::default()),
-            faults: Mutex::new(FaultWindow::default()),
-            disabled: AtomicBool::new(false),
-            service: OnceLock::new(),
-            messaging: parts.messaging,
-            bucket: Mutex::new(TokenBucket::new(Instant::now())),
+            manifest,
+            sha256,
+            capabilities,
+            pre,
+            registrations: Mutex::default(),
         }
-    }
-
-    pub fn id(&self) -> &PluginId {
-        &self.manifest.id
     }
 
     pub fn manifest(&self) -> &Manifest {
@@ -125,16 +138,81 @@ impl LoadedPlugin {
         &self.sha256
     }
 
+    pub fn capabilities(&self) -> &Capabilities {
+        &self.capabilities
+    }
+
+    /// A copy, fixed once the service instance's `init` returns.
+    pub fn registrations(&self) -> Registrations {
+        self.registrations_mut().clone()
+    }
+
+    pub(crate) fn pre(&self) -> &PluginPre<InstanceState> {
+        &self.pre
+    }
+
+    pub(crate) fn registrations_mut(&self) -> MutexGuard<'_, Registrations> {
+        self.registrations
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+    }
+}
+
+impl LoadedPlugin {
+    pub(crate) fn new(parts: Parts) -> Self {
+        let id = parts.code.manifest.id.clone();
+        let store_cap = memory_cap(InstanceKind::Service, parts.config.memory_mib);
+        Self {
+            log: Arc::new(PluginLog::new(&id)),
+            series: PluginSeries::new(&id),
+            id,
+            code: ArcSwap::from_pointee(parts.code),
+            config: parts.config,
+            identity: parts.identity,
+            raised: parts.raised,
+            sandbox: parts.sandbox,
+            local: Mutex::new(LocalStore::default()),
+            worlds: Mutex::new(WorldStores::default()),
+            watches: Mutex::new(Watches::default()),
+            store_cap,
+            last_ticket: AtomicU64::new(0),
+            replies: Mutex::new(Replies::default()),
+            faults: Mutex::new(FaultWindow::default()),
+            fault_count: AtomicU64::new(0),
+            faulted: AtomicBool::new(false),
+            disabled: AtomicBool::new(false),
+            service: OnceLock::new(),
+            messaging: parts.messaging,
+            bucket: Mutex::new(TokenBucket::new(Instant::now())),
+            http: Mutex::default(),
+        }
+    }
+
+    pub fn id(&self) -> &PluginId {
+        &self.id
+    }
+
+    /// The build new instances start from.
+    pub fn code(&self) -> Arc<Code> {
+        self.code.load_full()
+    }
+
+    /// Is `code` the build new instances start from?
+    pub(crate) fn runs(&self, code: &Arc<Code>) -> bool {
+        Arc::ptr_eq(&self.code.load(), code)
+    }
+
+    /// Later instances start from `code`. Live ones move over at their next call.
+    pub(crate) fn set_code(&self, code: Arc<Code>) {
+        self.code.store(code);
+    }
+
     pub fn config(&self) -> &PluginConfig {
         &self.config
     }
 
     pub fn priority(&self) -> i32 {
         self.config.priority
-    }
-
-    pub fn capabilities(&self) -> &Capabilities {
-        &self.capabilities
     }
 
     pub fn identity(&self) -> &Identity {
@@ -145,9 +223,14 @@ impl LoadedPlugin {
         self.sandbox.grants()
     }
 
-    /// A copy, fixed once the service instance's `init` returns.
+    /// The current build's, fixed once its service instance's `init` returns.
     pub fn registrations(&self) -> Registrations {
-        self.registrations_mut().clone()
+        self.code().registrations()
+    }
+
+    /// Reads the current build's registrations without copying them.
+    pub fn with_registrations<R>(&self, read: impl FnOnce(&Registrations) -> R) -> R {
+        read(&self.code.load().registrations_mut())
     }
 
     /// A world or thread instance for the game's glue.
@@ -157,16 +240,45 @@ impl LoadedPlugin {
         PluginInstance::new(self.clone(), kind, clock)
     }
 
+    /// Disabled by an operator or by the fault breaker.
     pub fn is_disabled(&self) -> bool {
-        self.disabled.load(Ordering::Relaxed)
+        self.state() != PluginState::Running
     }
 
-    /// Lifts the fault breaker.
+    /// An operator's disable wins over the breaker.
+    pub fn state(&self) -> PluginState {
+        if self.disabled.load(Ordering::Relaxed) {
+            PluginState::Disabled
+        } else if self.faulted.load(Ordering::Relaxed) {
+            PluginState::Faulted
+        } else {
+            PluginState::Running
+        }
+    }
+
+    /// Every fault on this process since it loaded.
+    pub fn faults_total(&self) -> u64 {
+        self.fault_count.load(Ordering::Relaxed)
+    }
+
+    /// Lifts an operator's disable and the fault breaker.
     ///
     /// The next call creates a fresh instance.
     pub fn enable(&self) {
         self.faults().clear();
+        self.faulted.store(false, Ordering::Relaxed);
         self.disabled.store(false, Ordering::Relaxed);
+    }
+
+    /// Refuses every call until `enable`; live instances are kept.
+    pub fn disable(&self) {
+        self.disabled.store(true, Ordering::Relaxed);
+    }
+
+    /// Lifts the fault breaker only, as a new build may have fixed what tripped it.
+    pub(crate) fn clear_faults(&self) {
+        self.faults().clear();
+        self.faulted.store(false, Ordering::Relaxed);
     }
 
     /// Does the role this plugin loaded into ever raise `kind`? Every regional one hears node's.
@@ -180,17 +292,7 @@ impl LoadedPlugin {
     pub(crate) fn receives(&self) -> bool {
         let node = PermissionNode::parse(MESSAGE_RECEIVE).expect("a valid node");
 
-        !self.is_disabled() && self.capabilities.allows(&node)
-    }
-
-    pub(crate) fn pre(&self) -> &PluginPre<InstanceState> {
-        &self.pre
-    }
-
-    pub(crate) fn registrations_mut(&self) -> MutexGuard<'_, Registrations> {
-        self.registrations
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
+        !self.is_disabled() && self.code().capabilities().allows(&node)
     }
 
     pub(crate) fn local(&self) -> MutexGuard<'_, LocalStore> {
@@ -247,6 +349,25 @@ impl LoadedPlugin {
         self.replies.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
+    /// The id of an HTTP request whose answer `answer` takes, if it comes later.
+    pub(crate) fn await_http(&self, answer: HttpAnswer) -> u64 {
+        let mut pending = self.pending_http();
+        pending.last_request += 1;
+        let request = pending.last_request;
+        pending.waiting.insert(request, answer);
+
+        request
+    }
+
+    /// Takes the request's answer slot, so only one answer gets through.
+    pub(crate) fn answer_http(&self, request: u64) -> Option<HttpAnswer> {
+        self.pending_http().waiting.remove(&request)
+    }
+
+    fn pending_http(&self) -> MutexGuard<'_, Pending> {
+        self.http.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
     pub(crate) fn set_service(&self, jobs: SyncSender<ServiceJob>) {
         let _ = self.service.set(jobs);
     }
@@ -284,8 +405,9 @@ impl LoadedPlugin {
         let _entered = self.log.span().enter();
         warn!("plugin faulted ({}): {}", fault.kind.label(), fault.detail);
         self.series.fault(fault.kind);
+        self.fault_count.fetch_add(1, Ordering::Relaxed);
 
-        if self.faults().record(Instant::now()) && !self.disabled.swap(true, Ordering::Relaxed) {
+        if self.faults().record(Instant::now()) && !self.faulted.swap(true, Ordering::Relaxed) {
             error!("plugin disabled on this process: too many faults in a minute");
         }
     }

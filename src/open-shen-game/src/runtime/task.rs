@@ -76,7 +76,7 @@ impl WorldTask {
 
         let parts = env.registry.new_world(&init, &|world| {
             env.preset.insert(world);
-            world.insert_resource(Commands(env.commands.clone()));
+            world.insert_resource(Commands(env.commands.get()));
             let calls = ServerCalls::new(env.broker.clone(), handle.clone(), env.login.tasks());
             world.insert_resource(calls);
             #[cfg(any(
@@ -265,6 +265,18 @@ impl WorldTask {
 
         world.resource_mut::<WallClock>().set(now);
         advance_clocks(world);
+
+        #[cfg(feature = "plugins")]
+        if self.env.plugins.is_some() {
+            crate::plugin::wake(world);
+            let commands = self.env.commands.get();
+            let swapped = world
+                .get_resource::<Commands>()
+                .is_some_and(|held| !std::sync::Arc::ptr_eq(&held.0, &commands));
+            if swapped {
+                world.insert_resource(Commands(commands));
+            }
+        }
     }
 
     fn on_packet(&mut self, packet: InboundPacket) {

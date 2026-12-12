@@ -21,21 +21,24 @@ imports, world timers, plugin GM commands and packet hooks.
   `plugin.<id>.<word>`, player targets on `TargetRule::Online`, a root another command holds
   left out), `run_world_command` on the target's world instance (a `pending` answer left as a
   `LaterReply` the admin op awaits), `run_service_command` on the service instance, both failing
-  after 30 s without an answer, the styled reply in the caller's locale.
+  after 30 s without an answer, the styled reply in the caller's locale; `follow_reloads`, the
+  commands rebuilt after each reload and handed to the console.
 - `message.rs`: `GamePlugins::connect`, the plugins' broker link, with plugin messages and
   request replies posted to a world instance by task id (`try_run`, never awaiting).
-- `mod.rs`: `GamePlugins` (the process's `PluginHost`, its subscribers per kind highest priority
-  first, `entity.damaged` and the kinds no world raises always deferred, `PluginListeners`),
-  `attach`, `raise` and its world, save and shutdown events for the service instances, the
-  deferred queue of 1024 per plugin dropping its oldest; `of`, a world's `GamePlugins`.
+- `mod.rs`: `GamePlugins` (the process's `PluginHost`, its `Routing` rebuilt when a reload has
+  happened since: subscribers per kind highest priority first, `entity.damaged` and the kinds no
+  world raises always deferred, `PluginListeners`), `attach`, `raise` and its world, save and
+  shutdown events for the service instances, the deferred queue of 1024 per plugin dropping its
+  oldest; `of`, a world's `GamePlugins`.
 - `op.rs`: `run-op`: `admin::exec` in the calling world with its audit row as `plugin:<id>`,
   else through the `AdminRouter` (with `admin.op`, or for an op no world runs) answered later by
   ticket on `on-reply`.
-- `packet.rs`: Packet hooks over the host's `PacketHooks`: `inbound` at dispatch (a drop, or an exclude naming the sender, stops the packet; a
-  replacement is what the next plugin sees and the handler gets), `outbound` at flush (drop,
-  exclude and replace on one encoded entry for all its receivers), a refused answer passing the
-  packet; `packets.send-to-client` onto the `Outbox` and `packets.inject-from-client` as a
-  `WorldInput::Packet` on the world's own handle, tagged so its injector's hooks skip it.
+- `packet.rs`: Packet hooks over the host's `PacketHooks`: `inbound` at dispatch (a drop, or an
+  exclude naming the sender, stops the packet; a replacement is what the next plugin sees and the
+  handler gets), `outbound` at flush (drop, exclude and replace on one encoded entry for all its
+  receivers), a refused answer passing the packet; `packets.send-to-client` onto the `Outbox` and
+  `packets.inject-from-client` as a `WorldInput::Packet` on the world's own handle, tagged so its
+  injector's hooks skip it.
 - `reads.rs`: The `game` imports through a scoped world pointer set for exactly one world call:
   player, players in the world, entity, entities near, item count, quest state, system message
   from the server contact (feature `feature-social`), world timers.
@@ -49,4 +52,5 @@ imports, world timers, plugin GM commands and packet hooks.
 - `world.rs`: `PluginWorld` (each plugin's world instance, made on first call and dropped with
   the world, refused while already mid-call, its world-local stores dropped with it, the world
   task's handle), `call` (freeing the slot on a panic, cancelling the timers of a faulted
-  instance), world timers on the world's `Timers` through one trampoline, 256 per plugin.
+  instance or one a reload left on the old build), world timers on the world's `Timers` through one
+  trampoline, 256 per plugin; `wake`, which moves the world's instances to a reloaded build.

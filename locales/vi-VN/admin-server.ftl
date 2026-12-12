@@ -17,3 +17,4 @@ admin-server-rename-reason = Việc đặt lại tên cần lý do danh sách đ
 admin-server-bad-server-kind = Không có loại máy chủ nào tên { $kind }. Các loại là { $kinds }.
 admin-server-export-format = Bản xuất có định dạng { $format }, nhưng máy chủ này đọc định dạng { $wanted }. Hãy xuất lại người chơi từ máy chủ ghi định dạng { $wanted }.
 admin-server-bad-ip = { $ip } không phải là địa chỉ IP. Hãy viết địa chỉ IPv4 hoặc IPv6, ví dụ 203.0.113.7.
+admin-server-plugin-message-size = Tin nhắn plugin chứa tối đa { $channel } byte kênh và { $payload } byte nội dung. Hãy gửi tin ngắn hơn.

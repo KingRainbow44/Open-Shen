@@ -39,6 +39,11 @@ operator-cli-proto-remap-summary = `<Message>.<field>=<number>`, wie in `SceneEn
 operator-cli-proto-load-summary = `dir` ist ein Pfad auf den Gate-Hosts.
 operator-cli-audit-list-summary = Neueste zuerst.
 operator-cli-audit-list-param-caller = Die Prüfform, etwa `token ops` oder `player 100000001`.
+operator-cli-plugins-summary = Server-Plugins, abgefragt bei jedem Server der Region.
+operator-cli-plugins-disable-summary = Bis es wieder aktiviert wird oder sein Server neu startet.
+operator-cli-plugins-reload-summary = Liest den Ordner des Plugins neu ein; ein Server, dessen neuer Build fehlschlägt, behält den alten.
+operator-cli-plugins-send-summary = Wird dem Plugin als Nachricht von `admin` zugestellt.
+operator-cli-plugins-send-param-kind = Eine Serverart wie `game`; ohne Angabe jede Art, die Plugins ausführt.
 operator-cli-run-summary = Führt eine Befehlszeile auf einem Spiel aus, das sie registriert hat.
 operator-cli-shell-summary = Gibt Befehlszeilen mit Tab-Vervollständigung ein, bis Strg-D; nur Text, Skripte nutzen daher `run`.
 operator-cli-shell-param-uid = Der Spieler, auf den Zeilen zielen, bis `target` ihn ändert.
@@ -117,6 +122,24 @@ operator-cli-dead-op-requeued = Tote Operation { $seq } erneut als Änderung { $
 operator-cli-audit-none = Keine Prüfzeilen passen.
 operator-cli-audit-typed = eingegeben: { $line }
 operator-cli-audit-ran = ausgeführt: { $line }
+operator-cli-plugins-server = { $kind } { $id }
+operator-cli-plugins-server-none = { $kind } { $id }  keine Plugins
+operator-cli-plugins-server-error = { $kind } { $id }  { $error }
+operator-cli-plugin = { $id } { $version }  { $state ->
+        [disabled] deaktiviert
+        [faulted] gestört
+       *[running] läuft
+    }  Fehler { $faults }  sha256 { $sha256 }  Rechte [{ $grants }]
+operator-cli-plugin-sandbox = Dateisystem [{ $filesystem }]  Netzwerk [{ $network }]  Umgebung [{ $env }]
+operator-cli-plugin-enabled = { $kind } { $id }: { $plugin } aktiviert.
+operator-cli-plugin-disabled = { $kind } { $id }: { $plugin } deaktiviert.
+operator-cli-plugin-reloaded = { $kind } { $id }: { $plugin } neu geladen.
+operator-cli-plugin-failed = { $kind } { $id }: { $plugin } fehlgeschlagen: { $error }
+operator-cli-plugin-nowhere = Kein Server der Region führt das Plugin { $plugin } aus.
+operator-cli-plugin-sent = Nachricht an { $servers ->
+        [one] { $servers } Server
+       *[other] { $servers } Server
+    } gesendet.
 
 ## Shell
 

@@ -25,10 +25,10 @@ use tonic::{Code, Request, Status};
 use crate::args::{
     AccountCommand, ActivityCommand, ApiKeyCommand, AuditCommand, CalendarCommand, CalendarKind,
     CalendarSet, Cli, Command, ConditionArg, DeadCommand, GlobalMailCommand, ItemArg, MailCommand,
-    MaintenanceCommand, OfflineOpCommand, Output, PlayerCommand, ProtoCommand, ServerCommand,
-    Switch, Verdict,
+    MaintenanceCommand, OfflineOpCommand, Output, PlayerCommand, PluginsCommand, ProtoCommand,
+    ServerCommand, Switch, Verdict,
 };
-use crate::output::Reply;
+use crate::output::{PluginVerb, Reply};
 
 const MAX_MESSAGE_BYTES: usize = 64 * 1024 * 1024;
 /// 2031-01-01 UTC, the end `enable-banner` sets without `--end`.
@@ -185,6 +185,7 @@ async fn run(cli: &Cli) -> Result<Reply, Failure> {
             Reply::Audit(client.list_audit(request).await?.into_inner())
         }
         Command::ApiKey(command) => api_key(&mut client, command).await?,
+        Command::Plugins(command) => plugins(&mut client, region, command).await?,
         Command::Run { uid, line } => {
             let request = v1::RunCommandRequest {
                 region,
@@ -879,6 +880,46 @@ async fn maintenance(client: &mut Client, command: &MaintenanceCommand) -> Resul
     };
 
     Ok(Reply::Done(reply.into_inner(), done))
+}
+
+async fn plugins(
+    client: &mut Client,
+    region: String,
+    command: &PluginsCommand,
+) -> Result<Reply, Failure> {
+    let asked =
+        |plugin: &String| v1::PluginRequest { region: region.clone(), plugin: plugin.clone() };
+    let reply = match command {
+        PluginsCommand::List => {
+            let request = v1::ListPluginsRequest { region: region.clone() };
+            let listed = client.list_plugins(request).await?.into_inner();
+            Reply::Plugins(listed, PluginVerb::Listed, String::new())
+        }
+        PluginsCommand::Enable { plugin } => {
+            let done = client.enable_plugin(asked(plugin)).await?.into_inner();
+            Reply::Plugins(done, PluginVerb::Enabled, plugin.clone())
+        }
+        PluginsCommand::Disable { plugin } => {
+            let done = client.disable_plugin(asked(plugin)).await?.into_inner();
+            Reply::Plugins(done, PluginVerb::Disabled, plugin.clone())
+        }
+        PluginsCommand::Reload { plugin } => {
+            let done = client.reload_plugin(asked(plugin)).await?.into_inner();
+            Reply::Plugins(done, PluginVerb::Reloaded, plugin.clone())
+        }
+        PluginsCommand::Send { plugin, channel, payload, kind } => {
+            let request = v1::SendPluginMessageRequest {
+                region: region.clone(),
+                plugin: plugin.clone(),
+                kind: kind.clone(),
+                channel: channel.clone(),
+                payload: payload.as_bytes().to_vec(),
+            };
+            Reply::PluginSent(client.send_plugin_message(request).await?.into_inner())
+        }
+    };
+
+    Ok(reply)
 }
 
 async fn api_key(client: &mut Client, command: &ApiKeyCommand) -> Result<Reply, Failure> {

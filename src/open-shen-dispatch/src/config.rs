@@ -2,12 +2,15 @@ use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::time::Duration;
 
-use open_shen_bootstrap::{ConfigDoc, ConfigError, CryptoConfig, HttpConfig};
+use open_shen_bootstrap::{ConfigDoc, ConfigError, CryptoConfig, HttpConfig, PluginsConfig};
 use open_shen_crypto::RsaKeys;
 use open_shen_transport::{BrokerConfig, HotfixConfig, Region, StopServerWindow, check_hotfix};
 use serde::Deserialize;
 
 use crate::version::{ClientVersion, is_major_minor};
+
+/// `RegionSimpleInfo.type` of a region that names none.
+pub(crate) const DEFAULT_KIND: &str = "DEV_PUBLIC";
 
 #[derive(Clone, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -33,6 +36,9 @@ pub struct DispatchConfig {
     /// `[broker] heartbeat_interval_ms`, the node presence period, set by `load_config`.
     #[serde(skip)]
     pub heartbeat_interval: Duration,
+    /// `[plugins]`, set by `load_config`.
+    #[serde(skip)]
+    pub plugins: PluginsConfig,
 }
 
 #[derive(Clone, Debug, Deserialize)]
@@ -73,6 +79,7 @@ pub fn load_config(doc: &ConfigDoc) -> Result<DispatchConfig, ConfigError> {
     }
 
     config.heartbeat_interval = Duration::from_millis(broker.heartbeat_interval_ms);
+    config.plugins = doc.section_or_default("plugins")?;
     validate(&config).map_err(|(path, key, detail)| ConfigError::Invalid { path, key, detail })?;
 
     Ok(config)
@@ -146,7 +153,7 @@ mod defaults {
     }
 
     pub(super) fn kind() -> String {
-        "DEV_PUBLIC".into()
+        super::DEFAULT_KIND.into()
     }
 
     // The cur-region copy of the custom config keeps fewer cover switches than the region's.

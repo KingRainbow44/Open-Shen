@@ -51,7 +51,7 @@ pub use builder::{BuildError, GameBuilder, stock_plugins};
 pub use config::{GameConfig, GameSections, load_config};
 
 use commands::handle::Console;
-use commands::{CommandRegistry, ConsoleHandle};
+use commands::{CommandRegistry, ConsoleHandle, LiveCommands};
 use config::ConsoleConfig;
 use coop::CoopService;
 use login::segment_crc::{self, SegmentTrees, TreeFileError};
@@ -63,7 +63,7 @@ use save::queue::SaveQueue;
 
 pub struct GameServer {
     registry: Arc<Registry>,
-    commands: Arc<CommandRegistry>,
+    commands: Arc<LiveCommands>,
     offline_ops: Arc<OfflineOpTable>,
     #[cfg(feature = "feature-activity")]
     activity_kinds: ActivityKinds,
@@ -105,7 +105,7 @@ pub enum GameError {
 impl GameServer {
     pub(crate) fn new(
         registry: Arc<Registry>,
-        commands: Arc<CommandRegistry>,
+        commands: Arc<LiveCommands>,
         offline_ops: Arc<OfflineOpTable>,
         #[cfg(feature = "feature-activity")] activity_kinds: ActivityKinds,
         clock: RuntimeClock,
@@ -124,8 +124,8 @@ impl GameServer {
         }
     }
 
-    pub fn commands(&self) -> &CommandRegistry {
-        &self.commands
+    pub fn commands(&self) -> Arc<CommandRegistry> {
+        self.commands.get()
     }
 
     /// The stdin console of this server, which answers once `run` is serving.
@@ -234,6 +234,15 @@ impl GameServer {
         // The handle only holds a weak ref, so keep the console alive until `serve` returns.
         let (_console, console_serve) =
             start_console(&env, &console_config, &self.console, console_stop.clone()).await?;
+        #[cfg(feature = "plugins")]
+        if let Some(plugins) = &env.plugins {
+            tokio::spawn(plugin::follow_reloads(
+                Arc::clone(plugins),
+                Arc::clone(&env.commands),
+                Arc::clone(&_console),
+                console_stop.clone(),
+            ));
+        }
 
         let coop = coop::start(&env).await?;
 

@@ -35,7 +35,7 @@ pub(crate) fn engine() -> &'static Engine {
     })
 }
 
-/// Locked-down WASI 0.2 and the whole `open-shen:plugin` world.
+/// Locked-down WASI 0.2 with `wasi:http` and the whole `open-shen:plugin` world.
 ///
 /// Any other import fails the load.
 pub(crate) fn linker() -> &'static Linker<InstanceState> {
@@ -44,6 +44,8 @@ pub(crate) fn linker() -> &'static Linker<InstanceState> {
         let mut linker = Linker::new(engine());
         wasmtime_wasi::p2::add_to_linker_sync(&mut linker).expect("WASI links once");
         wasi_io::shadow(&mut linker).expect("the plugin `wasi:io` links once");
+        wasmtime_wasi_http::p2::add_only_http_to_linker_sync(&mut linker)
+            .expect("`wasi:http` links once");
         Plugin::add_to_linker::<_, HasSelf<_>>(&mut linker, |state| state)
             .expect("the plugin world links once");
 

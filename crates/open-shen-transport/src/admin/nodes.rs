@@ -32,11 +32,16 @@ pub enum AdminNode {
     ApiKeyCreate,
     ApiKeyRead,
     ApiKeyRevoke,
+    PluginList,
+    PluginEnable,
+    PluginDisable,
+    PluginReload,
+    PluginSend,
     Run,
 }
 
 impl AdminNode {
-    pub const ALL: [Self; 25] = [
+    pub const ALL: [Self; 30] = [
         Self::AccountCreate,
         Self::AccountPermissions,
         Self::AccountRead,
@@ -61,6 +66,11 @@ impl AdminNode {
         Self::ApiKeyCreate,
         Self::ApiKeyRead,
         Self::ApiKeyRevoke,
+        Self::PluginList,
+        Self::PluginEnable,
+        Self::PluginDisable,
+        Self::PluginReload,
+        Self::PluginSend,
         Self::Run,
     ];
 
@@ -90,6 +100,11 @@ impl AdminNode {
             Self::ApiKeyCreate => "admin.api_key.create",
             Self::ApiKeyRead => "admin.api_key.read",
             Self::ApiKeyRevoke => "admin.api_key.revoke",
+            Self::PluginList => "admin.plugins.list",
+            Self::PluginEnable => "admin.plugins.enable",
+            Self::PluginDisable => "admin.plugins.disable",
+            Self::PluginReload => "admin.plugins.reload",
+            Self::PluginSend => "admin.plugins.send",
             Self::Run => "admin.run",
         }
     }

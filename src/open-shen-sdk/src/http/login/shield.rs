@@ -104,6 +104,12 @@ pub(crate) async fn login(
         Ok(login) => login,
         Err(refused) => return api_refusal(&refused, uri.path()).into_response(),
     };
+    #[cfg(feature = "plugins")]
+    if let Some(refusal) =
+        crate::plugin::login_refused(&state.plugins, &login.account, client, &headers).await
+    {
+        return Api::fail(ApiRetcode::LoginFailed as i32, refusal).into_response();
+    }
 
     let country = state.login_country(&login.account, client).await;
     let token = login.session.secret.expose().to_owned();
@@ -139,6 +145,12 @@ pub(crate) async fn verify(
     };
 
     let client = state.client_ip(peer, &headers);
+    #[cfg(feature = "plugins")]
+    if let Some(refusal) =
+        crate::plugin::login_refused(&state.plugins, &account, client, &headers).await
+    {
+        return Api::fail(ApiRetcode::LoginFailed as i32, refusal).into_response();
+    }
     let country = state.login_country(&account, client).await;
 
     Api::ok(login_data(&account, sent.token, country)).into_response()

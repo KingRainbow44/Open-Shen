@@ -1,10 +1,13 @@
 //! Runs Open Shen server plugins: WebAssembly components of the `open-shen:plugin` world.
 
+mod admin;
 mod bindings;
 mod breaker;
 mod cache;
 mod capability;
 mod engine;
+#[cfg(any(test, feature = "fixtures"))]
+pub mod fixtures;
 mod game;
 mod host;
 mod instance;
@@ -18,6 +21,8 @@ mod packets;
 mod peers;
 mod plugin;
 mod registrations;
+mod role;
+mod routes;
 mod sandbox;
 mod series;
 mod service;
@@ -35,6 +40,7 @@ pub mod wit {
     pub use crate::bindings::{Plugin, PluginPre};
 }
 
+pub use admin::ReloadError;
 pub use capability::{Capabilities, CapabilityError};
 pub use game::{ADMIN_OP, GameImports, Reach, install_game_imports};
 pub use host::{LoadError, PluginHost};
@@ -44,8 +50,9 @@ pub use manifest::{
 };
 pub use messages::{ToWorld, WorldPost};
 pub use packets::{Hooked, Kept, KindSet, PacketHooks, Refused, is_denied, kind_of, name_of};
-pub use plugin::LoadedPlugin;
+pub use plugin::{Code, LoadedPlugin, PluginState};
 pub use registrations::{PacketHook, Registrations};
+pub use routes::{HTTP_TIMEOUT, HttpError, MAX_REQUEST_BODY, MAX_RESPONSE_BODY};
 pub use sandbox::SandboxError;
 pub use series::DEFERRED_DROPPED;
 pub use service::{ServiceHandle, ServiceStopped};

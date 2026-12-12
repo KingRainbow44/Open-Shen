@@ -21,6 +21,7 @@ pub(crate) use mailbox::MailCaps;
 use service::MailService;
 
 use crate::config::MultiConfig;
+use crate::plugin::Plugins;
 use crate::service::{MultiService, serve_rpc};
 
 const SWEEP_EVERY: Duration = Duration::from_secs(60);
@@ -33,6 +34,7 @@ pub(crate) async fn start(
     config: &MultiConfig,
     caps: MailCaps,
     clock: &ClockOffset,
+    plugins: &Plugins,
     partitions: &[Partition],
     tasks: &mut Tasks,
 ) -> Result<(), BrokerError> {
@@ -40,12 +42,8 @@ pub(crate) async fn start(
         return Ok(());
     };
 
-    let service = Arc::new(MailService::new(
-        broker.clone(),
-        config,
-        caps,
-        clock.clone(),
-    ));
+    let service = MailService::new(broker.clone(), config, caps, clock.clone());
+    let service = Arc::new(service.with_plugins(plugins.clone()));
     let limit = Arc::new(Semaphore::new(config.max_inflight));
     for &partition in partitions {
         serve_partition(&service, partition, &limit, tasks).await?;

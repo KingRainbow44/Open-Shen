@@ -40,6 +40,11 @@ operator-cli-proto-remap-summary = `<Message>.<field>=<number>`, seperti `SceneE
 operator-cli-proto-load-summary = `dir` adalah path di host gate.
 operator-cli-audit-list-summary = Terbaru lebih dulu.
 operator-cli-audit-list-param-caller = Bentuk audit, seperti `token ops` atau `player 100000001`.
+operator-cli-plugins-summary = Plugin server, ditanyakan ke setiap server di region.
+operator-cli-plugins-disable-summary = Sampai diaktifkan lagi atau servernya dimulai ulang.
+operator-cli-plugins-reload-summary = Membaca ulang folder plugin; server yang build barunya gagal tetap memakai yang lama.
+operator-cli-plugins-send-summary = Dikirim ke plugin sebagai pesan dari `admin`.
+operator-cli-plugins-send-param-kind = Jenis server seperti `game`; semua jenis yang menjalankan plugin bila dikosongkan.
 operator-cli-run-summary = Menjalankan baris perintah di server game yang mendaftarkannya.
 operator-cli-shell-summary = Mengetik baris perintah dengan pelengkapan Tab sampai Ctrl-D; hanya teks, jadi skrip memakai `run`.
 operator-cli-shell-param-uid = Pemain yang dituju baris perintah sampai `target` mengubahnya.
@@ -112,6 +117,23 @@ operator-cli-dead-op-requeued = Memasukkan lagi op mati { $seq } ke antrean seba
 operator-cli-audit-none = Tidak ada baris audit yang cocok.
 operator-cli-audit-typed = diketik: { $line }
 operator-cli-audit-ran = dijalankan: { $line }
+operator-cli-plugins-server = { $kind } { $id }
+operator-cli-plugins-server-none = { $kind } { $id }  tidak ada plugin
+operator-cli-plugins-server-error = { $kind } { $id }  { $error }
+operator-cli-plugin = { $id } { $version }  { $state ->
+        [disabled] nonaktif
+        [faulted] bermasalah
+       *[running] berjalan
+    }  kesalahan { $faults }  sha256 { $sha256 }  izin [{ $grants }]
+operator-cli-plugin-sandbox = sistem berkas [{ $filesystem }]  jaringan [{ $network }]  lingkungan [{ $env }]
+operator-cli-plugin-enabled = { $kind } { $id }: { $plugin } diaktifkan.
+operator-cli-plugin-disabled = { $kind } { $id }: { $plugin } dinonaktifkan.
+operator-cli-plugin-reloaded = { $kind } { $id }: { $plugin } dimuat ulang.
+operator-cli-plugin-failed = { $kind } { $id }: { $plugin } gagal: { $error }
+operator-cli-plugin-nowhere = Tidak ada server di region yang menjalankan plugin { $plugin }.
+operator-cli-plugin-sent = Pesan dikirim ke { $servers ->
+       *[other] { $servers } server
+    }.
 
 ## Shell
 

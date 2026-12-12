@@ -1011,6 +1011,13 @@ message PlayerStatus
   field 5 session_id uint32 implicit
 message PlayerStatusNotify
   field 1 players PlayerStatus repeated
+message PluginAdminReq
+  field 1 op PluginAdminOp implicit
+  field 2 plugin string implicit
+message PluginAdminRsp
+  field 1 result PluginAdminResult implicit
+  field 2 plugins PluginStatus repeated
+  field 3 error string implicit
 message PluginKvChanged
   field 1 plugin string implicit
   field 2 key string implicit
@@ -1034,10 +1041,24 @@ message PluginMessage
   field 2 from_plugin string implicit
   field 3 channel string implicit
   field 4 payload bytes implicit
+message PluginMount
+  field 1 path string implicit
+  field 2 mount string implicit
+  field 3 write bool implicit
 message PluginReply
   field 1 status PluginReplyStatus implicit
   field 2 payload bytes implicit
   field 3 error string implicit
+message PluginStatus
+  field 1 id string implicit
+  field 2 version string implicit
+  field 3 sha256 string implicit
+  field 4 grants string implicit
+  field 5 filesystem PluginMount repeated
+  field 6 network string repeated
+  field 7 env string repeated
+  field 8 state PluginRunState implicit
+  field 9 faults uint64 implicit
 message ProtoClearRemapsReq
   field 1 version string implicit
 message ProtoClearRemapsRsp
@@ -1571,6 +1592,15 @@ enum PlayerPresence
   value 2 PLAYER_PRESENCE_SAVE_WAIT
   value 3 PLAYER_PRESENCE_OFFLINE
   value 4 PLAYER_PRESENCE_PENDING
+enum PluginAdminOp
+  value 0 PLUGIN_ADMIN_OP_LIST
+  value 1 PLUGIN_ADMIN_OP_ENABLE
+  value 2 PLUGIN_ADMIN_OP_DISABLE
+  value 3 PLUGIN_ADMIN_OP_RELOAD
+enum PluginAdminResult
+  value 0 PLUGIN_ADMIN_RESULT_OK
+  value 1 PLUGIN_ADMIN_RESULT_NOT_LOADED
+  value 2 PLUGIN_ADMIN_RESULT_FAILED
 enum PluginKvOp
   value 0 PLUGIN_KV_OP_GET
   value 1 PLUGIN_KV_OP_PUT
@@ -1587,6 +1617,10 @@ enum PluginReplyStatus
   value 1 PLUGIN_REPLY_STATUS_FAILED
   value 2 PLUGIN_REPLY_STATUS_NOT_LOADED
   value 3 PLUGIN_REPLY_STATUS_UNAVAILABLE
+enum PluginRunState
+  value 0 PLUGIN_RUN_STATE_RUNNING
+  value 1 PLUGIN_RUN_STATE_DISABLED
+  value 2 PLUGIN_RUN_STATE_FAULTED
 enum ProductKind
   value 0 PRODUCT_KIND_NONE
   value 1 PRODUCT_KIND_MCOIN

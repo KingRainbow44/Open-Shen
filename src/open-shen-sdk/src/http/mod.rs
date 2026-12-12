@@ -57,6 +57,8 @@ pub struct SdkState {
     pub patch_config: Option<Arc<str>>,
     /// What `/server.json` carries besides the URLs. `None` without a loadable server key.
     pub server_keys: Option<Arc<patch::ServerKeys>>,
+    #[cfg(feature = "plugins")]
+    pub(crate) plugins: crate::plugin::Plugins,
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -105,7 +107,14 @@ impl SdkState {
             geoip: Arc::new(geoip),
             patch_config,
             server_keys,
+            #[cfg(feature = "plugins")]
+            plugins: None,
         })
+    }
+
+    #[cfg(feature = "plugins")]
+    pub(crate) fn with_plugins(self, plugins: crate::plugin::Plugins) -> Self {
+        Self { plugins, ..self }
     }
 
     fn client_ip(&self, peer: SocketAddr, headers: &HeaderMap) -> IpAddr {

@@ -25,6 +25,8 @@ pub(crate) struct PluginWorld {
     plugins: Arc<GamePlugins>,
     id: u64,
     inputs: WorldHandle,
+    /// The routing generation its `PluginListeners` came from.
+    generation: u64,
     /// Never locked, since only `&mut` reaches it: the `Mutex` only makes the resource `Sync`.
     slots: Vec<Mutex<Slot>>,
     /// By plugin index, then the id the plugin was given.
@@ -47,13 +49,14 @@ struct Armed {
 }
 
 impl PluginWorld {
-    pub(super) fn new(plugins: Arc<GamePlugins>, inputs: WorldHandle) -> Self {
+    pub(super) fn new(plugins: Arc<GamePlugins>, inputs: WorldHandle, generation: u64) -> Self {
         let count = plugins.host.plugins().len();
 
         Self {
             plugins,
             id: inputs.id().get(),
             inputs,
+            generation,
             slots: (0..count).map(|_| Mutex::new(Slot::Idle(None))).collect(),
             timers: (0..count).map(|_| BTreeMap::new()).collect(),
             next_timer: 1,
@@ -72,6 +75,10 @@ impl PluginWorld {
     #[cfg(test)]
     pub(super) fn is_created(&mut self, plugin: usize) -> bool {
         matches!(self.slot(plugin), Some(Slot::Idle(Some(_))))
+    }
+
+    fn is_stale(&mut self, plugin: usize) -> bool {
+        matches!(self.slot(plugin), Some(Slot::Idle(Some(instance))) if instance.is_stale())
     }
 
     fn slot(&mut self, plugin: usize) -> Option<&mut Slot> {
@@ -100,6 +107,28 @@ impl Drop for PluginWorld {
     }
 }
 
+/// After a reload: the world's listeners now, and each instance on the old build moved over.
+pub(crate) fn wake(world: &mut World) {
+    let Some(plugins) = world.get_resource::<PluginWorld>() else {
+        return;
+    };
+    let routing = plugins.plugins.routing();
+    if routing.generation == plugins.generation {
+        return;
+    }
+
+    world.insert_resource(routing.listeners.clone());
+    let mut plugins = world.resource_mut::<PluginWorld>();
+    plugins.generation = routing.generation;
+    let stale: Vec<usize> = (0..plugins.slots.len())
+        .filter(|&plugin| plugins.is_stale(plugin))
+        .collect();
+    for plugin in stale {
+        // A fault is logged and counted by the instance.
+        call(world, plugin, PluginInstance::renew);
+    }
+}
+
 /// The plugin's id, which its saved bytes and audit rows go by.
 pub(super) fn plugin_id(world: &World, plugin: usize) -> String {
     let plugins = world.resource::<PluginWorld>();
@@ -116,6 +145,10 @@ pub(super) fn call<R>(
     run: impl FnOnce(&mut PluginInstance) -> R,
 ) -> Option<R> {
     let mut instance = world.get_resource_mut::<PluginWorld>()?.take(plugin)?;
+    // The new build never set those timers, so their ids would mean nothing to it.
+    if instance.is_stale() {
+        cancel_all_timers(world, plugin);
+    }
     let result = panic::catch_unwind(AssertUnwindSafe(|| {
         scoped(world, plugin, || run(&mut instance))
     }));
@@ -305,6 +338,24 @@ mod tests {
         assert!(matches!(set(&mut world), Err(HostError::LimitReached(_))));
         cancel_timer(&mut world, 0, first);
         assert!(set(&mut world).is_ok());
+    }
+
+    #[test]
+    fn a_wake_after_a_reload_moves_the_world_over_and_drops_its_timers() {
+        let fixtures = greeter("reload-wake");
+        let plugins = fixtures.load();
+        let (mut world, _) = world(&plugins, NOTHING);
+        let started = call(&mut world, 0, |instance| instance.call(|_, _| Ok(())));
+        set_timer(&mut world, 0, 1_000, TimerRepeat::Every, 7).unwrap();
+        let id = plugins.host.plugins()[0].id().clone();
+        assert!(matches!(started, Some(Ok(()))));
+
+        plugins.host.reload(&id).unwrap();
+        wake(&mut world);
+
+        assert_eq!(timers(&world), 0);
+        assert!(!world.resource_mut::<PluginWorld>().is_stale(0));
+        assert!(world.resource_mut::<PluginWorld>().is_created(0));
     }
 
     #[test]

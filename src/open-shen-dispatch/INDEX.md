@@ -28,6 +28,9 @@ region answer with its signed gate ticket.
   `G.sdk.setting.changed` subscription and maintenance follow, joined so the first error stops
   the rest) and `run`.
 - `src/main.rs`: The binary entry point through `open_shen_bootstrap::main`.
+- `src/plugin.rs`: Feature `plugins`: `region.list` (the plugins' list, a listed region keeping
+  its type, empty or denied answering `FAIL`) and `region.current` (a replaced gate by IP or
+  name, a deny answered as no gate).
 - `src/presence.rs`: `register_with_node`, dispatch's node `Presence` in one region (no
   endpoints, no load), `DispatchError::Superseded` when node reports a newer process.
 - `src/region/cur.rs`: `CurRegionQuery`, `Ask`, `Now`, `Decision`, `decide` and `build_cur_region`:

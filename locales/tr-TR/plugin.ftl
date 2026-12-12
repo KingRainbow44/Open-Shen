@@ -22,3 +22,15 @@ plugin-command-no-answer = Eklenti { $seconds } saniye içinde yanıt vermedi.
 
 # $error is the server's own account of the fault, in English.
 plugin-command-failed = Eklenti başarısız oldu: { $error }
+
+plugin-http-not-found = Bu adrese hizmet veren bir sunucu eklentisi yok.
+
+plugin-http-unavailable = Bu adresin arkasındaki sunucu eklentisi durdurulmuş.
+
+plugin-http-timeout = Sunucu eklentisi zamanında yanıt vermedi.
+
+plugin-http-response-too-large = Sunucu eklentisinin yanıtı gönderilemeyecek kadar büyük.
+
+plugin-http-bad-status = Sunucu eklentisi geçersiz bir HTTP durumu ile yanıt verdi.
+
+plugin-http-request-too-large = İstek gövdesi bir sunucu eklentisi için çok büyük.

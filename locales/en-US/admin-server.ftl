@@ -15,3 +15,4 @@ admin-server-rename-reason = A rename reset needs an IP black list, quest audit 
 admin-server-bad-server-kind = No server kind is called { $kind }. The kinds are { $kinds }.
 admin-server-export-format = The export is in format { $format }, but this server reads format { $wanted }. Export the player again from a server that writes format { $wanted }.
 admin-server-bad-ip = { $ip } is not an IP address. Write an IPv4 or IPv6 address, such as 203.0.113.7.
+admin-server-plugin-message-size = A plugin message holds at most { $channel } bytes of channel and { $payload } bytes of payload. Send a shorter one.

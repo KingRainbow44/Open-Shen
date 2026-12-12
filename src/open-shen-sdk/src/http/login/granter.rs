@@ -79,6 +79,12 @@ pub(crate) async fn login(
     };
 
     let client = state.client_ip(peer, &headers);
+    #[cfg(feature = "plugins")]
+    if let Some(refusal) =
+        crate::plugin::login_refused(&state.plugins, &row, client, &headers).await
+    {
+        return Api::fail(ApiRetcode::LoginFailed as i32, refusal).into_response();
+    }
     let country = state.login_country(&row, client).await;
     let inner = json!({ "guest": false, "country_code": country, "is_new_register": false });
 

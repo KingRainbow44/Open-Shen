@@ -35,8 +35,9 @@ game = ["dep:open-shen-game", "dep:open-shen-world-scene", "dep:open-shen-player
 dbgate = ["dep:open-shen-dbgate"]
 multi = ["dep:open-shen-multi"]
 admin = ["dep:open-shen-admin"]
-# Server plugins for the game and the gate; off, the build links no wasmtime.
-plugins = ["game", "open-shen-game/plugins", "open-shen-gate?/plugins"]
+# Server plugins for every server that hosts them; off, the build links no wasmtime.
+plugins = ["game", "open-shen-dispatch?/plugins", "open-shen-game/plugins", "open-shen-gate?/plugins",
+           "open-shen-multi?/plugins", "open-shen-node?/plugins", "open-shen-sdk?/plugins"]
 
 world-group = ["game", "open-shen-game/world-group"]
 world-gadget = ["world-group", "open-shen-game/world-gadget"]

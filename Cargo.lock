@@ -102,6 +102,15 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "3bc62ac97cc33321f50863d514c3bc38a453947a8f9e781137e47c7401020aed"
 
 [[package]]
+name = "arc-swap"
+version = "1.9.5"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "84a22b5d51209f6de83d37a0b33d320acb8da88823e42a94c075140708f032a5"
+dependencies = [
+ "rustversion",
+]
+
+[[package]]
 name = "argon2"
 version = "0.6.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3392,6 +3401,7 @@ dependencies = [
  "base64 0.23.1",
  "open-shen-bootstrap",
  "open-shen-crypto",
+ "open-shen-plugin-host",
  "open-shen-proto",
  "open-shen-transport",
  "open-shen-types",
@@ -3686,6 +3696,7 @@ dependencies = [
 name = "open-shen-game"
 version = "0.1.0"
 dependencies = [
+ "arc-swap",
  "bevy_ecs",
  "bytes",
  "jiff",
@@ -3762,6 +3773,7 @@ dependencies = [
 name = "open-shen-gate"
 version = "0.1.0"
 dependencies = [
+ "arc-swap",
  "bytes",
  "metrics",
  "open-shen-bootstrap",
@@ -3839,6 +3851,7 @@ dependencies = [
  "open-shen-common",
  "open-shen-data",
  "open-shen-gcg-engine",
+ "open-shen-plugin-host",
  "open-shen-proto",
  "open-shen-protobuf",
  "open-shen-protobuf-compiler",
@@ -3861,6 +3874,7 @@ dependencies = [
  "metrics",
  "open-shen-bootstrap",
  "open-shen-common",
+ "open-shen-plugin-host",
  "open-shen-transport",
  "open-shen-types",
  "serde",
@@ -3927,8 +3941,10 @@ dependencies = [
 name = "open-shen-plugin-host"
 version = "0.1.0"
 dependencies = [
+ "arc-swap",
  "bytes",
  "hmac",
+ "http",
  "metrics",
  "open-shen-bootstrap",
  "open-shen-data",
@@ -3948,6 +3964,7 @@ dependencies = [
  "tracing",
  "wasmtime",
  "wasmtime-wasi",
+ "wasmtime-wasi-http",
 ]
 
 [[package]]
@@ -4360,6 +4377,8 @@ dependencies = [
  "open-shen-bootstrap",
  "open-shen-crypto",
  "open-shen-data",
+ "open-shen-i18n",
+ "open-shen-plugin-host",
  "open-shen-protobuf",
  "open-shen-resources",
  "open-shen-transport",
@@ -7357,6 +7376,31 @@ dependencies = [
  "wasmtime",
  "wasmtime-wasi-io",
  "windows-sys 0.61.2",
+]
+
+[[package]]
+name = "wasmtime-wasi-http"
+version = "51.0.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "b954664125b88aa1f5f118ad785c22311d17377e1377a50ec628f8bff68bdf2c"
+dependencies = [
+ "async-trait",
+ "bytes",
+ "futures",
+ "http",
+ "http-body",
+ "http-body-util",
+ "hyper",
+ "pin-project-lite",
+ "rustix",
+ "rustls",
+ "tokio",
+ "tokio-rustls",
+ "tracing",
+ "wasmtime",
+ "wasmtime-wasi",
+ "wasmtime-wasi-io",
+ "webpki-roots",
 ]
 
 [[package]]

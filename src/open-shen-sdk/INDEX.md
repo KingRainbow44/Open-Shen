@@ -150,6 +150,10 @@ and the registration page.
   stops only these) and `run` (`start` plus `health()`,
   then `http::unknown` for every route's wrong methods).
 - `src/main.rs`: The binary entry point, bootstrap's `main` over `load_config` and `run`.
+- `src/plugin.rs`: Feature `plugins`: the `account.login` and `account.register` checks, refused
+  with the localized `plugin-refused` line in the client's or the browser's language, and
+  `account.registered`; `router`, the plugins' `http.route` prefixes under `/plugins/<id>/`, with
+  the request body capped and each refusal localized.
 - `src/settings.rs`: `SettingKey`, `Settings` over the `setting` table (JSON values, 16 KiB).
 - `static/pages/announcement.html`: The Notices board page, calling `getAnnList` and `getAnnContent`
   with its own query; titles as text, content as the operator's HTML.

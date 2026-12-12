@@ -6,7 +6,7 @@ use open_shen_types::PermissionSet;
 use serde::Deserialize;
 
 /// `[plugins]`: the server plugins this process loads, and the operator's table for each.
-#[derive(Clone, Debug, Deserialize)]
+#[derive(Clone, Debug, Deserialize, PartialEq, Eq)]
 #[serde(default)]
 pub struct PluginsConfig {
     /// Holds one folder per plugin, each with `plugin.toml` and `plugin.wasm`.
@@ -32,7 +32,7 @@ impl Default for PluginsConfig {
 }
 
 /// `[plugins.<id>]`.
-#[derive(Clone, Debug, Deserialize)]
+#[derive(Clone, Debug, Deserialize, PartialEq, Eq)]
 #[serde(default, deny_unknown_fields)]
 pub struct PluginConfig {
     /// Intersected with the manifest's `requires` and `optional`.

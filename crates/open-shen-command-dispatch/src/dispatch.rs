@@ -241,6 +241,14 @@ impl<K: Hooks> Dispatcher<K> {
         read(&self.registry.read().unwrap_or_else(PoisonError::into_inner))
     }
 
+    /// Swaps in this process's rebuilt commands. The other games' are gone until `refresh`.
+    pub fn replace_local(&self, registry: CommandRegistry<K::Handler>) {
+        *self
+            .registry
+            .write()
+            .unwrap_or_else(PoisonError::into_inner) = registry;
+    }
+
     /// Parses, checks, routes or runs the line, and writes the rows the router does not.
     pub async fn execute(&self, line: Line<'_>) -> Executed {
         self.audited(&line).await.0

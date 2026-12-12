@@ -65,7 +65,7 @@ pub use open_shen_command_dispatch::{AccountCall, Executed, TargetChange};
 #[cfg(feature = "world-play")]
 pub(crate) use play::{mpplay, sceneplay};
 pub(crate) use quest_report::live_report;
-pub use registry::{CommandError, CommandRegistry};
+pub use registry::{CommandError, CommandRegistry, LiveCommands};
 #[cfg(feature = "feature-role-combat")]
 pub(crate) use role_combat::role_combat;
 pub(crate) use scene::{

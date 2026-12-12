@@ -18,6 +18,7 @@ pub(crate) use record::SocialLimits;
 use service::SocialService;
 
 use crate::config::MultiConfig;
+use crate::plugin::Plugins;
 use crate::service::{MultiService, serve_rpc, serve_topic};
 
 const SWEEP_EVERY: Duration = Duration::from_secs(60);
@@ -30,6 +31,7 @@ pub(crate) async fn start(
     config: &MultiConfig,
     limits: SocialLimits,
     clock: &ClockOffset,
+    plugins: &Plugins,
     partitions: &[Partition],
     tasks: &mut Tasks,
 ) -> Result<(), BrokerError> {
@@ -37,12 +39,8 @@ pub(crate) async fn start(
         return Ok(());
     }
 
-    let service = Arc::new(SocialService::new(
-        broker.clone(),
-        config,
-        limits,
-        clock.clone(),
-    ));
+    let service = SocialService::new(broker.clone(), config, limits, clock.clone());
+    let service = Arc::new(service.with_plugins(plugins.clone()));
     let limit = Arc::new(Semaphore::new(config.max_inflight));
     for &partition in partitions {
         serve_partition(&service, partition, &limit, tasks).await?;

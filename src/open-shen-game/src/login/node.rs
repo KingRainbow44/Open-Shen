@@ -364,7 +364,7 @@ pub async fn start_presence(
         ..Endpoint::default()
     }];
 
-    let commands = crate::commands::remote::reported(&env.commands);
+    let commands = crate::commands::remote::reported(&env.commands.get());
     let (load, load_rx) = watch::channel(LoadReport::default());
     let (presence, mut events) =
         Presence::start(broker, region, endpoints, commands, load_rx, heartbeat);
@@ -372,6 +372,8 @@ pub async fn start_presence(
     // Step 3: Serve the feeds and the load report until stopped.
     let stop = CancellationToken::new();
     let (env, task_stop, load_tx) = (env.clone(), stop.clone(), load.clone());
+    let command_list = presence.command_list();
+    let mut command_changes = env.commands.changes();
     let task = tokio::spawn(async move {
         let mut report = tokio::time::interval(heartbeat);
         report.set_missed_tick_behavior(MissedTickBehavior::Delay);
@@ -392,6 +394,9 @@ pub async fn start_presence(
                     kick.context.span().in_scope(|| on_kick(&env, kick.message));
                 }
                 Some(push) = pushes.next() => offline::on_push(&env, push.message),
+                Ok(()) = command_changes.changed() => {
+                    command_list.send_replace(crate::commands::remote::reported(&env.commands.get()));
+                }
                 change = account_changes.next(), if account_feed => match change {
                     Some(change) => change.context.span().in_scope(|| {
                         super::account::on_account_changed(&env, change.message);

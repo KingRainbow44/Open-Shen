@@ -98,6 +98,13 @@ impl Fixtures {
         self
     }
 
+    /// Puts `fixture`'s component in plugin `id`'s folder, for its next reload.
+    pub(super) fn replace(&self, id: &str, fixture: &str) {
+        let wasm = Path::new(FIXTURES).join(format!("{fixture}.wasm"));
+        let folder = self.config.dir.join(id);
+        fs::write(folder.join("plugin.wasm"), fs::read(wasm).unwrap()).unwrap();
+    }
+
     pub(super) fn config(&self) -> &PluginsConfig {
         &self.config
     }

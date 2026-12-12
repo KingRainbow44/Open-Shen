@@ -39,6 +39,11 @@ operator-cli-proto-remap-summary = `<Message>.<field>=<number>`。例：`SceneEn
 operator-cli-proto-load-summary = `dir` は gate ホスト上のパスです。
 operator-cli-audit-list-summary = 新しい順。
 operator-cli-audit-list-param-caller = 監査での表記。`token ops` や `player 100000001` など。
+operator-cli-plugins-summary = サーバープラグイン。リージョンのすべてのサーバーに問い合わせます。
+operator-cli-plugins-disable-summary = 再び有効にするか、そのサーバーが再起動するまで続きます。
+operator-cli-plugins-reload-summary = プラグインのフォルダーを読み直します。新しいビルドが失敗したサーバーは古いものを使い続けます。
+operator-cli-plugins-send-summary = `admin` からのメッセージとしてプラグインに届けます。
+operator-cli-plugins-send-param-kind = `game` などのサーバー種別。省略すると、プラグインを実行するすべての種別です。
 operator-cli-run-summary = コマンドを登録したゲームでコマンドラインを実行します。
 operator-cli-shell-summary = Ctrl-D を押すまで Tab 補完付きでコマンドラインを入力します。テキストのみなので、スクリプトには `run` を使ってください。
 operator-cli-shell-param-uid = `target` で変更するまで、各行がターゲットにするプレイヤー。
@@ -111,6 +116,23 @@ operator-cli-dead-op-requeued = プレイヤー { $uid } のデッド操作 { $s
 operator-cli-audit-none = 該当する監査行はありません。
 operator-cli-audit-typed = 入力：{ $line }
 operator-cli-audit-ran = 実行：{ $line }
+operator-cli-plugins-server = { $kind } { $id }
+operator-cli-plugins-server-none = { $kind } { $id }  プラグインなし
+operator-cli-plugins-server-error = { $kind } { $id }  { $error }
+operator-cli-plugin = { $id } { $version }  { $state ->
+        [disabled] 無効
+        [faulted] 障害
+       *[running] 実行中
+    }  障害数 { $faults }  sha256 { $sha256 }  権限 [{ $grants }]
+operator-cli-plugin-sandbox = ファイルシステム [{ $filesystem }]  ネットワーク [{ $network }]  環境変数 [{ $env }]
+operator-cli-plugin-enabled = { $kind } { $id }: { $plugin } を有効にしました。
+operator-cli-plugin-disabled = { $kind } { $id }: { $plugin } を無効にしました。
+operator-cli-plugin-reloaded = { $kind } { $id }: { $plugin } を再読み込みしました。
+operator-cli-plugin-failed = { $kind } { $id }: { $plugin } が失敗しました: { $error }
+operator-cli-plugin-nowhere = リージョンにプラグイン { $plugin } を実行しているサーバーはありません。
+operator-cli-plugin-sent = メッセージを { $servers ->
+       *[other] { $servers } 台のサーバー
+    } に送信しました。
 
 ## Shell
 

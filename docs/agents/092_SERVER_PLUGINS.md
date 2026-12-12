@@ -1199,14 +1199,14 @@ Effort is in agent-days for one agent, rough, and includes the tests of that pha
 
 ### Phase 5: the other services and operations (8 to 10 days)
 
-- [ ] sdk, dispatch, node and multi hosts with their events and checks from 3.5.3.
-- [ ] Admin RPCs and CLI `plugins` commands; enable, disable and hot reload (a reload swaps the
+- [x] sdk, dispatch, node and multi hosts with their events and checks from 3.5.3.
+- [x] Admin RPCs and CLI `plugins` commands; enable, disable and hot reload (a reload swaps the
   service instance at once and each world instance at its world's next wake; `on-unload` best
   effort on the old ones; commands re-registered and the tree hash bumped).
-- [ ] Snapshots on reload, `snapshot = false`.
-- [ ] Operator sandbox flags (3.4.1).
-- [ ] sdk HTTP routes under `/plugins/<id>/`, granted by `http.route` **(human)**.
-- [ ] Tests and in-game checks for phase 5.
+- [x] Snapshots on reload, `snapshot = false`.
+- [x] Operator sandbox flags (3.4.1).
+- [x] sdk HTTP routes under `/plugins/<id>/`, granted by `http.route` **(human)**.
+- [x] Tests and in-game checks for phase 5.
 
 ### Phase 6: other languages, Lua and overlays (10 to 12 days)
 
@@ -1499,3 +1499,77 @@ are marked **(human)** in the sections they affect. The **(agent)** decisions ca
   second in process (256 in flight), one at a time a median of 16.9 us and p99 65.2 us, inside
   the 100 us budget; over the socket hub 105,685 a second with 29 of 20,000 failed, one at a
   time a median of 52.2 us and p99 426.2 us. Only SQLite ran the store tests here.
+- [12-12-2026] (03:20:34) Phase 5 task 1 built on `feat/plugin-host`: sdk, dispatch, node and
+  multi each build a `PluginHost` from `[plugins]` through `PluginHost::start` (feature
+  `plugins`, on with the facade's), service instances only, and link it like the game; the
+  `service_rules` example answers their checks and records their events (PLT-342 to PLT-345).
+  Calls the plan left open: a role asks each answering plugin in priority order by posting the
+  check to its service thread and waiting up to 1 s on a channel, from `spawn_blocking` in async
+  handlers, so a late verdict, a full queue or a trap allows; a replacement that does not fit the
+  check is ignored, as in the game. `account.login` is asked after every login that succeeds
+  (passport, third party, token verify, shield login and verify, granter), so a client login is
+  asked again for its combo token, and a session already issued is left to expire; a deny answers
+  `-111` (shield, granter) or `-1` (passport) with the existing `plugin-refused` line in the
+  `x-rpc-language` language, the register page 403 in the `Accept-Language` one, and no new
+  strings were needed. `api/session.rs` registration and the web login are not hooked. A plugin's
+  region list keeps a listed region's type and gives an added one `DEV_PUBLIC`; an empty list or a
+  deny answers `FAIL`. A `region.current` deny answers as if no gate were up (`RET_FAIL`), the
+  reason in the log only, since the client shows nothing of it; it is asked in the sealing
+  thread, so the answer is sealed as before. node diffs its online players (a pending relogin
+  counted as the entry it replaces) against those last raised after every message while a plugin
+  listens, O(players) each time; a player moving games is raised online again. `node.server_changed`
+  reaches node's own plugins through the subscription `connect` takes. multi asks `mail.send` before
+  a mail is stored, with the text mail's sender and title (empty for a template) and
+  no receiver for a global mail, a deny answering `FAIL` (which parks an offline op), and uses
+  the wall clock, not the admin clock offset, for plugins. `match.matched` is raised for a formed
+  team (the pool's target id) and a host taking a guest; matching now starts beside the other
+  services, so `start_players_actors` takes its sink. A role with no plugin of its own logs at info,
+  since one process may run several roles. `PluginsConfig` and `PluginConfig` derive `PartialEq`
+  for node's config. The WIT is unchanged. PLT-343's and PLT-344's in-game checks are recorded,
+  not run; the reload check of phase 5 belongs to its reload task.
+- [12-12-2026] (04:30:50) Phase 5 tasks 2 to 6 built on `feat/plugin-host`: reload, enable and
+  disable, snapshots, `wasi:http` behind the network allowlist and sdk's HTTP routes (PLT-346 to
+  PLT-349). A reload swaps the plugin's `Code` (manifest, capabilities, compiled component and
+  registrations) behind its stable `LoadedPlugin`; an instance on an older `Code` is stale and
+  moves over on its next call, the service instance at once from the admin call and each world
+  instance when its world wakes. Calls the plan left open: a reload reads `plugin.toml` and
+  `plugin.wasm` again but keeps the operator config the server started with; a build that fails
+  to load or start leaves the old one running; a successful reload clears the fault breaker and
+  keeps an operator's disable. Disable and the fault breaker are separate states, and enable
+  clears both; neither outlives a restart. A host answers one admin call at a time, from a
+  blocking thread, and waits 10 s for the service instance to move over. The admin router asks
+  every server but dbgate and admin on `<server>.plugin.admin`, 30 s each, and a server with no
+  plugin host is listed empty. `SendPluginMessage` uses the plugin message limits (64-byte
+  channel, 64 KiB payload). A world instance's timers are cancelled when it moves to a new build,
+  since their ids mean nothing to it. The game rebuilds its commands into a `LiveCommands` from
+  the base commands, hands the trees to the console (which lacks the remote commands until its
+  next refresh) and registers again with node, so the tree hash changes; gate, sdk and the game
+  rebuild their routing tables lazily on the host's reload counter. HTTP routes: at most 16
+  prefixes of 128 bytes, none holding `.`, `..`, `?`, `#` or `%`, an empty prefix serving the
+  whole `/plugins/<id>/`; routes are registered in `init` only and only on sdk (a route
+  elsewhere fails the load); `http.respond` works from any instance; a request body over 1 MiB
+  answers 413, an answer over 4 MiB or with an invalid status 502, no route 404, a stopped
+  plugin 503, each in the browser's language. `wasi:http` matches the request's `host:port` (the
+  port from the scheme when absent) against the allowlist text, `*` for any; world and worker
+  instances reach nothing. Thread instances still run as world instances until phase 6. The WIT
+  is unchanged. The host tests were written after the code, not before. PLT-346's and PLT-347's
+  in-game checks are recorded, not run.
+- [12-12-2026] (10:14:52) Phase 5 review fixes on `feat/plugin-host`. Calls the plan left open: a
+  reload whose service instance misses the admin wait answers `FAILED` with text saying it is
+  pending, and the job still swaps, clears faults and counts the reload on the service thread once
+  it runs; a disabled plugin's stale instances stay on the old build until it is enabled, though
+  an explicit reload still moves its service instance; an admin op this host does not know fails,
+  and a panicked admin call answers `FAILED`; the plugin id `admin` is reserved for the operator.
+  multi answers a plugin's mail deny `FORBIDDEN` (a new park reason for the game, where `FAIL` was
+  retried forever) and only after the offline op duplicate check. Node, which never registers
+  with itself, lists itself when asked for node servers, so admin plugin calls reach it; the
+  router asks every host at once. node diffs its plugin presence only after a message that may
+  move a player. A plugin's current build and the game's and gate's routing sit behind
+  `arc-swap` (new workspace dependency), so the hot path takes no lock and clones no list; a
+  plugin command carries its routing generation and is refused as gone after a reload. The admin
+  service refuses an oversized plugin message in the caller's language and shows a server's
+  failure in it. The sandbox's env, fs and HTTP gating is covered by a host-level test of the
+  instance state, not by a guest probe fixture, which would need `wasi:http` guest bindings.
+  Release `plugin_cost`: per login 5.3 us with no plugins, 5.1 us unlistened, 6.4 us with the
+  greeter listening; per packet (to server, to client) 7 ns and 19 ns unhooked, 718 ns and 691
+  ns hooked both ways. PLT-345 gains an in-game check, recorded, not run.

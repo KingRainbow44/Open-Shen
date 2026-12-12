@@ -92,12 +92,22 @@ async fn serve_node(
     );
 
     let mut subjects = Subjects::serve(&broker).await?;
+    #[cfg(feature = "plugins")]
+    let plugins =
+        open_shen_plugin_host::PluginHost::start(&config.plugins, &broker, crate::plugin::RAISED)
+            .await?;
+    #[cfg(not(feature = "plugins"))]
+    if !config.plugins.enabled.is_empty() {
+        warn!("[plugins] enabled lists plugins, but this build has no plugin support");
+    }
     let mut node = Node {
         broker,
         store,
         probe_timeout: config.probe_timeout(),
         probes: JoinSet::new(),
         probing: HashSet::new(),
+        #[cfg(feature = "plugins")]
+        presence: crate::plugin::Presence::new(plugins),
     };
 
     node.announce_start().await?;
@@ -142,6 +152,8 @@ struct Node {
     probe_timeout: Duration,
     probes: JoinSet<Probed>,
     probing: HashSet<ProbeKey>,
+    #[cfg(feature = "plugins")]
+    presence: crate::plugin::Presence,
 }
 
 struct Subjects {
@@ -267,80 +279,114 @@ impl Node {
         ticker.set_missed_tick_behavior(MissedTickBehavior::Delay);
         let mut ticked = Instant::now();
         loop {
-            tokio::select! {
+            let moved_players = tokio::select! {
                 () = shutdown.cancelled() => return Ok(()),
                 _ = ticker.tick() => {
                     self.on_tick(&mut ticked).await;
+                    true
                 }
                 Some(probe) = self.probes.join_next(), if !self.probes.is_empty() => {
                     self.on_probe(probe).await;
+                    true
                 }
                 request = subjects.register.next() => {
                     traced(request, |r| self.on_register(r)).await?;
+                    true
                 }
                 request = subjects.heartbeat.next() => {
                     traced(request, |r| self.on_heartbeat(r)).await?;
+                    true
                 }
                 notify = subjects.unregister.next() => {
                     traced(notify, |n| self.on_unregister(n)).await?;
+                    true
                 }
                 request = subjects.list.next() => {
                     traced(request, |r| self.on_list(r)).await?;
+                    false
                 }
                 notify = subjects.unreachable.next() => {
                     traced(notify, |n| self.on_unreachable(n)).await?;
+                    true
                 }
                 request = subjects.login_begin.next() => {
                     traced(request, |r| self.on_login_begin(r)).await?;
+                    true
                 }
                 request = subjects.login_commit.next() => {
                     traced(request, |r| self.on_login_commit(r)).await?;
+                    true
                 }
                 notify = subjects.login_abort.next() => {
                     traced(notify, |n| self.on_login_abort(n)).await?;
+                    true
                 }
                 notify = subjects.player_status.next() => {
                     traced(notify, |n| self.on_player_status(n)).await?;
+                    true
                 }
                 request = subjects.reannounce.next() => {
                     traced(request, |r| self.on_reannounce(r)).await?;
+                    true
                 }
                 request = subjects.locate.next() => {
                     traced(request, |r| self.on_locate(r)).await?;
+                    false
                 }
                 request = subjects.kick.next() => {
                     traced(request, |r| self.on_kick(r)).await?;
+                    true
                 }
                 request = subjects.count.next() => {
                     traced(request, |r| self.on_count(r)).await?;
+                    false
                 }
                 request = subjects.hold.next() => {
                     traced(request, |r| self.on_hold(r)).await?;
+                    false
                 }
                 notify = subjects.nickname.next() => {
                     traced(notify, |n| self.on_nickname(n)).await?;
+                    false
                 }
                 request = subjects.online.next() => {
                     traced(request, |r| self.on_list_online(r)).await?;
+                    false
                 }
                 request = subjects.home_claim.next() => {
                     traced(request, |r| self.on_home_claim(r)).await?;
+                    false
                 }
                 notify = subjects.home_release.next() => {
                     traced(notify, |n| self.on_home_release(n)).await?;
+                    false
                 }
                 request = subjects.home_locate.next() => {
                     traced(request, |r| self.on_home_locate(r)).await?;
+                    false
                 }
                 request = subjects.commands_list.next() => {
                     traced(request, |r| self.on_commands_list(r)).await?;
+                    false
                 }
                 request = subjects.command_servers.next() => {
                     traced(request, |r| self.on_command_servers(r)).await?;
+                    false
                 }
+            };
+            if moved_players {
+                self.players_moved();
             }
         }
     }
+
+    #[cfg(feature = "plugins")]
+    fn players_moved(&mut self) {
+        self.presence.sync(self.store.online_games());
+    }
+
+    #[cfg(not(feature = "plugins"))]
+    fn players_moved(&mut self) {}
 
     /// Expires silent servers, forgiving a stall of the node itself.
     async fn on_tick(&mut self, ticked: &mut Instant) {
@@ -424,7 +470,11 @@ impl Node {
             },
         };
 
-        let servers = self.store.list(kind).into_iter().map(server_info).collect();
+        // Node never registers with itself, so only it can list itself.
+        let servers = match kind {
+            Some(ServiceKind::Node) => vec![identity_info(self.broker.identity())],
+            _ => self.store.list(kind).into_iter().map(server_info).collect(),
+        };
         let reply = ListServersRsp {
             retcode: Retcode::SUCC.0,
             servers,
@@ -1558,6 +1608,24 @@ mod tests {
             .map(|player| (player.uid, player.presence, player.game_id, player.gate_id))
             .collect();
         assert_eq!(located, [(7, PlayerPresence::PENDING, 1, 1)]);
+        node.stop().await;
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn asked_for_node_servers_node_lists_itself() {
+        let bus = InProcessBus::new();
+        let node = start_node(&bus).await;
+        let admin = broker(&bus, ServiceKind::Admin, 1);
+        let node_kind = u32::from(ServiceKind::Node as u8);
+        let request = ListServersReq { kind: node_kind, ..ListServersReq::default() };
+
+        let route = admin.route(&node::SERVER_LIST);
+        let reply = admin.request(&route, &request, &Context::default()).await;
+
+        let servers = reply.unwrap().servers;
+        let answered: Vec<(u32, u32)> = servers.iter().map(|s| (s.kind, s.server_id)).collect();
+        assert_eq!(answered, [(node_kind, 1)]);
+        assert!(listed(&admin).await.is_empty());
         node.stop().await;
     }
 

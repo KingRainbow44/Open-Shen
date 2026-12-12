@@ -36,14 +36,14 @@ fn ask(world: &mut World, check: &Check) -> Verdict {
         return Verdict::Allow;
     };
     let plugins = Arc::clone(plugins.plugins());
-    let kind = kind_of(check);
-    if plugins.checkers(kind).next().is_none() {
+    let checkers = plugins.checkers(kind_of(check));
+    if checkers.is_empty() {
         return Verdict::Allow;
     }
 
     let mut asked = wit_check(check);
     let mut replaced = false;
-    for plugin in plugins.checkers(kind) {
+    for plugin in checkers {
         // A trap, a timeout or a plugin already mid-call allows.
         let verdict = call(world, plugin, |instance| instance.on_check(&asked));
         match verdict {
@@ -174,7 +174,7 @@ pub(crate) fn admit(
 
 /// The first denial, asking each answering service instance in turn.
 async fn refused_command(plugins: &GamePlugins, attempt: &CommandAttempt) -> Option<String> {
-    let checkers: Vec<usize> = plugins.checkers(CheckKind::CommandRun).collect();
+    let checkers = plugins.checkers(CheckKind::CommandRun);
     for plugin in checkers {
         let id = plugins.host.plugins()[plugin].id();
         let Some(service) = plugins.host.service(id) else {

@@ -60,7 +60,7 @@ pub fn build_region_list(
     }
 }
 
-fn failure() -> QueryRegionListHttpRsp {
+pub(crate) fn failure() -> QueryRegionListHttpRsp {
     QueryRegionListHttpRsp {
         retcode: Retcode::FAIL.0,
         ..QueryRegionListHttpRsp::default()
