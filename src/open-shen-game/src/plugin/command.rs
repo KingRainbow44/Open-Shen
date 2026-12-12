@@ -756,6 +756,24 @@ mod tests {
     }
 
     #[test]
+    fn a_reload_rebuilds_the_commands_from_the_new_build() {
+        let fixtures = fixtures("command-reload");
+        let plugins = fixtures.load();
+        let stock = CommandRegistry::new(crate::commands::stock_commands()).unwrap();
+        let before = names(&command_defs(&plugins, &stock));
+        fixtures.replace("greeter", "noop");
+        let greeter = Arc::clone(&plugins.host.plugins()[0]);
+        plugins.host.reload(greeter.id()).unwrap();
+
+        let after = names(&command_defs(&plugins, &stock));
+
+        let greeters = |nodes: &[String]| nodes.iter().any(|node| node.starts_with("plugin.greeter."));
+        assert!(greeters(&before));
+        assert!(!greeters(&after));
+        assert!(after.contains(&"plugin.kill_counter.kills".to_owned()));
+    }
+
+    #[test]
     fn a_targeted_command_answers_from_the_targets_world() {
         let fixtures = fixtures("command-world");
         let plugins = fixtures.load();
