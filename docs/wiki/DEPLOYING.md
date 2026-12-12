@@ -576,7 +576,7 @@ A region's game servers and gates can be spread over several hosts. A server on 
 still needs the region's NATS over TLS, and its own server id in the region.
 
 1. On the new host, follow steps 1 to 3 of [A region on another host](#a-region-on-another-host),
-   with a copy of the region's env file in which only `PUBLIC_IP` changes.
+   with a copy of the region's env file in which `PUBLIC_IP` and `NATS_URL` change.
 2. On the new host, save the servers it runs as `resources/compose/remote.local.yml`, and append
    it to `COMPOSE_FILE` in that env file. The `main-host` profile keeps every shipped service off
    this host, so `up -d` starts only the copies:
@@ -628,6 +628,16 @@ still needs the region's NATS over TLS, and its own server id in the region.
                OPEN_SHEN__GAME__TUNNEL__ADVERTISE: tcp:${PUBLIC_IP}:22301
    ```
 
+   With this override, `gate-1` on the main host also reaches `game-1` through `PUBLIC_IP`. That
+   fails on a host that cannot reach its own public address, as behind a cloud NAT. A game
+   advertises one address, so there is no second one to add. Use one of these instead:
+
+   - Advertise a host name, `tcp:game-1.example.com:22301`, and give `gate-1` on the main host
+     `extra_hosts: ["game-1.example.com:host-gateway"]`. It then reaches the published port
+     through the host, and the other hosts resolve the name to the public address.
+   - Keep `game-1` on its internal alias, and run on the main host only gates whose games sit on
+     the main host too. Gates on other hosts then reach `game-2` and later copies only.
+
 4. Open each published tunnel port (TCP) to the hosts that run the region's gates, and each gate
    port (UDP) to players.
 5. Start the copies: `docker compose --env-file resources/compose/eu.env up -d`.
@@ -638,8 +648,9 @@ still needs the region's NATS over TLS, and its own server id in the region.
   obtained through NATS. Keep the port closed to everyone else regardless.
 - When a gate cannot reach a game, node pings the game through NATS before it takes the game down
   and removes its players. It sends up to `[node] probe_attempts` pings (3 by default), each
-  waiting `probe_timeout_ms` (2000 by default). On a slower link between hosts, raise them on
-  node with an override, such as `OPEN_SHEN__NODE__PROBE_TIMEOUT_MS: 5000`.
+  waiting `probe_timeout_ms` (2000 by default). On a slower link between hosts, raise the timeout
+  on node with an override, such as `OPEN_SHEN__NODE__PROBE_TIMEOUT_MS: 3000`. The attempts times
+  the timeout must stay under `server_ttl_ms` (15000 by default), or node refuses to start.
 
 ## Server-to-server security
 
