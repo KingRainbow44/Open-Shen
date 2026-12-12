@@ -438,7 +438,11 @@ impl Node {
             },
         };
 
-        let servers = self.store.list(kind).into_iter().map(server_info).collect();
+        // Node never registers with itself, so only it can list itself.
+        let servers = match kind {
+            Some(ServiceKind::Node) => vec![identity_info(self.broker.identity())],
+            _ => self.store.list(kind).into_iter().map(server_info).collect(),
+        };
         let reply = ListServersRsp {
             retcode: Retcode::SUCC.0,
             servers,
@@ -1572,6 +1576,24 @@ mod tests {
             .map(|player| (player.uid, player.presence, player.game_id, player.gate_id))
             .collect();
         assert_eq!(located, [(7, PlayerPresence::PENDING, 1, 1)]);
+        node.stop().await;
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn asked_for_node_servers_node_lists_itself() {
+        let bus = InProcessBus::new();
+        let node = start_node(&bus).await;
+        let admin = broker(&bus, ServiceKind::Admin, 1);
+        let node_kind = u32::from(ServiceKind::Node as u8);
+        let request = ListServersReq { kind: node_kind, ..ListServersReq::default() };
+
+        let route = admin.route(&node::SERVER_LIST);
+        let reply = admin.request(&route, &request, &Context::default()).await;
+
+        let servers = reply.unwrap().servers;
+        let answered: Vec<(u32, u32)> = servers.iter().map(|s| (s.kind, s.server_id)).collect();
+        assert_eq!(answered, [(node_kind, 1)]);
+        assert!(listed(&admin).await.is_empty());
         node.stop().await;
     }
 
