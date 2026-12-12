@@ -6,8 +6,8 @@ use std::time::Duration;
 use open_shen_transport::catalogue::node;
 use open_shen_transport::plugin::{PluginTarget, admin_route};
 use open_shen_transport::proto::{
-    ListServersReq, PluginAdminReq, PluginAdminRsp, PluginMessage, PluginReply, PluginReplyStatus,
-    ServerChangedNotify,
+    ListServersReq, PluginAdminReq, PluginAdminResult, PluginAdminRsp, PluginMessage, PluginReply,
+    PluginReplyStatus, ServerChangedNotify,
 };
 use open_shen_transport::{
     Broker, BrokerError, Context, Delivery, Scope, Sender, Service, Subscription,
@@ -200,10 +200,14 @@ async fn answer_admin(
         let reloader = Arc::clone(&reloader);
         let answered =
             tokio::task::spawn_blocking(move || admin::answer(&plugins, &reloader, &asked)).await;
-        let Ok(answer) = answered else {
+        let answer = answered.unwrap_or_else(|_| {
             warn!("a plugin admin call panicked");
-            continue;
-        };
+            PluginAdminRsp {
+                result: PluginAdminResult::FAILED,
+                error: "the plugin host panicked".to_owned(),
+                ..PluginAdminRsp::default()
+            }
+        });
         if let Err(error) = responder.reply(&answer).await {
             debug!("plugin admin answer not sent: {error}");
         }
