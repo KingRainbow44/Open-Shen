@@ -10,9 +10,11 @@ export CARGO_TARGET_DIR="$root/target/plugin-fixtures"
 jco="@bytecodealliance/jco@1.43.0"
 # 0.26.0 panics on duplicate items while linking this WIT.
 componentize_py="componentize-py@0.25.0"
-# C: wit-bindgen-cli 0.64.1 and wasi-sdk 29, which the .NET build also downloads.
+# C: the wasi-sdk the .NET build also downloads.
 wit_bindgen="${WIT_BINDGEN:-wit-bindgen}"
+wit_bindgen_version="0.64.1"
 wasi_sdk="${WASI_SDK:-$HOME/.wasi-sdk/wasi-sdk-29.0}"
+wasi_sdk_version="29.0"
 
 wizer=false
 names=()
@@ -55,6 +57,11 @@ component() {
         dotnet build -c Release
         cp "bin/Release/net10.0/wasi-wasm/native/$name.wasm" "$out"
     elif compgen -G "*.c" > /dev/null; then
+        if [[ "$("$wit_bindgen" --version)" != "wit-bindgen-cli $wit_bindgen_version" ]] \
+            || [[ "$(head -n 1 "$wasi_sdk/VERSION")" != "$wasi_sdk_version" ]]; then
+            echo "$name: needs wit-bindgen $wit_bindgen_version and wasi-sdk $wasi_sdk_version" >&2
+            exit 1
+        fi
         local bindings="$CARGO_TARGET_DIR/c/$name"
         mkdir -p "$bindings"
         "$wit_bindgen" c "$sdk/wit" --world plugin --out-dir "$bindings"
