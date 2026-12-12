@@ -26,8 +26,8 @@ the saves through dbgate, over NATS.
   the same server. Do not point two instances at two different primaries.
 - **Read replicas are not used.** A replica can lag, and a banned account read from a lagging
   replica would still log in. Standbys exist only to take over.
-- **The uid counter lives in the region database.** A uid is allocated as `MAX(uid) + 1` on the
-  `player_uid` table, retried on a unique violation (`INSERT_NEXT_UID` and `allocate_uid` in
+- **The uid counter lives in the region database.** A uid comes from the sequence
+  `player_uid_seq` (created by migration 0017; `allocate_uid` in
   `crates/open-shen-data/src/backend/sql.rs`). Two primaries would hand out the same uids, so a
   region database must never run split-brain.
 - **A running session survives a dead accounts database.** When sdk does not answer, the game
@@ -161,6 +161,19 @@ For a cluster, add:
   players whose account no longer exists, or the reverse. Restore both to the same moment when you
   can.
 
+### The uid sequence on failover and restore
+
+- **Failover.** The sequence is an ordinary relation, so the standby replicates it. After a
+  promotion its next value is at or above the last one issued; it can skip numbers, never repeat
+  one. Gaps in uids are harmless.
+- **Restore.** A dump or a base backup carries the sequence at its own moment. A restore from a
+  backup older than the newest players hands out a uid that a row already holds, which the unique
+  key refuses. `allocate_uid` then raises the sequence to the highest stored uid and retries, so the
+  allocator recovers by itself. The players created after the backup are lost with the rest of
+  their data, as in any restore.
+- **Other backends.** SQLite and MySQL keep the counter in a one-row `player_uid_seq` table,
+  MongoDB in a `player_uid` counter document; the same rules apply.
+
 ## Splitting a region by uid
 
 > [!IMPORTANT]
@@ -175,9 +188,8 @@ The schema stores one record per player, so players can live on separate databas
 - A player's rows (the player, its blocks and its home) would live on shard `uid % shards`.
 - Rows with no uid would stay on shard 0: blueprints, global mail, the calendar, settings, the uid
   counter and plugin data.
-- Uid allocation would stay on shard 0, so every dbgate draws from one counter. Moving the counter
-  from `MAX(uid) + 1` to a database sequence is the first step, and is useful on its own, since
-  concurrent dbgates stop retrying against each other.
+- Uid allocation would stay on shard 0, so every dbgate draws from one `player_uid_seq`, as it
+  does today.
 - Changing the shard count would need a resharding tool that moves rows. That tool is part of the
   design and does not exist.
 

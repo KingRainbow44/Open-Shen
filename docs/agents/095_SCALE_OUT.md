@@ -990,6 +990,15 @@ follow these answers.
   the 4-tuple only changes on a NAT rebinding. One dispatcher task splits the tunnel events over
   the routers. Default shards are the cores up to 8 on Linux only: the BSDs give all unicast to
   one socket of a reuseport group. In-game checks not run.
+- [12-12-2026] (16:05:30) Phase 1 built on `fix/data-uid-sequence`: migration 0017 adds
+  `player_uid_seq` (a Postgres sequence, a one-row `last_uid` table on SQLite and MySQL, the
+  `player_uid` counter document on MongoDB, stamp 17) from the highest stored uid. `allocate_uid`
+  takes its next value; a value below `first`, or a uid an older dbgate took first, raises it and
+  retries. `the_uid_sequence_migration_starts_above_the_stored_uids` (SQL backends),
+  `a_uid_taken_behind_the_sequence_is_skipped` and
+  `two_stores_allocating_a_thousand_uids_at_once_never_hand_out_one_twice` pass on SQLite and on
+  MongoDB 7 (replica-set container); the MongoDB upgrade-path, reserved-uid and counter-ahead tests
+  pass there too. Postgres and MySQL were not run in the fixer session (no container).
 - [12-12-2026] (16:30:00) Phase 4 written on `docs/database-ha` as `docs/wiki/DATABASE_HA.md`,
   linked from DEPLOYING and the wiki README. sqlx 0.9 takes one host and has no
   `target_session_attrs`, so the guide gives the servers one address that follows the primary.
