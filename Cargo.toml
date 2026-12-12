@@ -156,6 +156,13 @@ zeroize = "1.9.1"
 zip = { version = "9.6.0", default-features = false, features = ["deflate-flate2-zlib-rs"] }
 zstd = "0.14.4"
 
+# Thin, not fat: fat cut 27% more size but took 5x as long per binary.
+# No `panic = "abort"`: tokio tasks and the script runtime recover from panics by unwinding.
+[profile.release]
+codegen-units = 1
+lto = "thin"
+strip = true
+
 [workspace.lints.clippy]
 dbg_macro = "warn"
 excessive_nesting = "warn"

@@ -38,7 +38,8 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
   `parent_state`, `is_quest_finished`, `finished_res_collections` (official
   `getAllFinishQuestResCollection`), and the player-core evaluators for `QuestFinished` and
   `MainQuestFinished`. A `force_finish` that ends its main runs the `SET_IS_FLYABLE` finish exec of
-  each step it skipped (35604 of main 356).
+  each step it skipped (35604 of main 356); a `force_finish_parent` that ends its main opens the
+  lasting open states of each step before the first end that it left unfinished.
 - `chapter/mod.rs`: `set_state` (official `setChapterStateByParentQuestId`, a backward move warns),
   `chapter_of`, `begun_by_main`, `begun_by_quest`, `can_start_parent` (the chapter's level gate),
   `is_pre_open`, `need_level` and `record_pre_open` (official `isChapterPreOpen`, the in-activity
@@ -364,7 +365,8 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
   post quests and the chapter end, remove (its scene range dropped), parent finish with the
   child states recorded, every config child removed, live or not, and its profile pictures
   unlocked (`unlock_finished_pictures` repairs
-  them at `Login`), parent fail and cancel that drop the parent, rollback of a rewind step
+  them at `Login`, and `restore_finished_open_states` stores the unset lasting open states of
+  finished steps), parent fail and cancel that drop the parent, rollback of a rewind step
   (a live target removed and accepted again, begin exec or not, and left out when its accept is
   refused),
   `settle` (official `checkAndUpdateState`), every state change as a content event, and the

@@ -26,6 +26,11 @@ impl OpenStates {
         self.0.get(&id).copied().unwrap_or(0)
     }
 
+    /// Stored at any value, 0 included: a state something closed is set.
+    pub fn is_set(&self, id: OpenStateId) -> bool {
+        self.0.contains_key(&id)
+    }
+
     pub fn iter(&self) -> impl Iterator<Item = (OpenStateId, u32)> + '_ {
         self.0.iter().map(|(id, value)| (*id, *value))
     }
@@ -56,6 +61,15 @@ pub fn set(world: &mut World, player: Entity, id: OpenStateId, value: u32) {
     emit_changed(world, player, changed);
 }
 
+/// For a `Login` hook: stored only, no notify or event; the login burst sends it.
+pub fn set_on_login(
+    world: &mut World,
+    player: Entity,
+    states: impl IntoIterator<Item = (OpenStateId, u32)>,
+) {
+    store(world, player, states);
+}
+
 /// GM `OPENSTATE all`: stored silently, then always one `OpenStateUpdateNotify` of all.
 pub fn set_many(
     world: &mut World,
@@ -75,6 +89,8 @@ pub fn set_many(
 }
 
 /// GM `OPENSTATE reset`: a fresh login's states; client-opened ones stay, the client won't reopen them.
+///
+/// What it closes is stored at 0, so a login repair of unset states leaves it closed.
 pub fn reset(world: &mut World, player: Entity) -> usize {
     let Some(mut states) = world.get_mut::<OpenStates>(player) else {
         return 0;
@@ -112,26 +128,42 @@ pub fn reset(world: &mut World, player: Entity) -> usize {
 
     let open = after.len();
     if let Some(mut states) = world.get_mut::<OpenStates>(player) {
-        states.0 = after;
+        let closed = changed.iter().filter(|&(_, value)| *value == 0);
+        states.0 = after
+            .into_iter()
+            .chain(closed.map(|(id, _)| (*id, 0)))
+            .collect();
     }
 
     emit_changed(world, player, changed);
     open
 }
 
-/// Stores the states whose last given value differs from the stored one and returns them.
+/// Stores each state's last given value, and returns those that differ from what the client shows.
 fn store(
     world: &mut World,
     player: Entity,
     states: impl IntoIterator<Item = (OpenStateId, u32)>,
 ) -> BTreeMap<OpenStateId, u32> {
+    let data = world.resource::<GameData>().0.clone();
     let Some(mut open_states) = world.get_mut::<OpenStates>(player) else {
         return BTreeMap::new();
     };
 
-    let mut changed: BTreeMap<_, _> = states.into_iter().collect();
-    changed.retain(|id, value| open_states.get(*id) != *value);
-    open_states.0.extend(&changed);
+    // The client shows an unset `defaultState` row as open, so a 0 for it is a change.
+    let shown = |id: OpenStateId| match open_states.0.get(&id) {
+        Some(value) => *value,
+        None => data
+            .avatar()
+            .open_states
+            .get(id.0)
+            .map_or(0, |row| u32::from(row.default_state)),
+    };
+
+    let written: BTreeMap<_, _> = states.into_iter().collect();
+    let mut changed = written.clone();
+    changed.retain(|id, value| shown(*id) != *value);
+    open_states.0.extend(written);
 
     changed
 }
@@ -413,6 +445,27 @@ mod tests {
     }
 
     #[test]
+    fn closing_an_unset_default_state_sends_the_close_and_stores_it() {
+        let mut harness = Harness::spawned();
+        harness.login();
+        harness.sent();
+        let player = harness.player;
+        let quest_remind = OpenStateId(7);
+
+        set(&mut harness.world, player, quest_remind, 0);
+        harness.settle();
+        let closed = change_notifies(&mut harness);
+        set(&mut harness.world, player, quest_remind, 0);
+        harness.settle();
+
+        let states = harness.world.get::<OpenStates>(player).unwrap();
+        assert_eq!(closed, [BTreeMap::from([(7, 0)])]);
+        assert!(states.is_set(quest_remind) && !states.is_set(OpenStateId(1)));
+        assert_eq!(states.0.get(&quest_remind), Some(&0));
+        assert!(change_notifies(&mut harness).is_empty());
+    }
+
+    #[test]
     fn set_many_sends_one_update_notify_of_every_stored_state() {
         let mut harness = Harness::spawned();
         let player = harness.player;
@@ -465,7 +518,7 @@ mod tests {
     }
 
     #[test]
-    fn reset_reopens_what_a_fresh_login_opens_keeps_client_opened_ones_and_names_each_closed_one() {
+    fn reset_reopens_a_fresh_login_s_states_keeps_client_opened_ones_and_stores_closes_at_0() {
         let mut harness = Harness::spawned();
         harness.login();
         let player = harness.player;
@@ -482,10 +535,15 @@ mod tests {
         harness.settle();
 
         let mut expected = fresh.0.clone();
-        let client_opened = rows.filter(|row| row.allow_client_open);
+        let client_opened = rows.clone().filter(|row| row.allow_client_open);
         expected.extend(client_opened.map(|row| (OpenStateId(row.id), 1)));
+        let open_count = expected.len();
+        for row in rows {
+            expected.entry(OpenStateId(row.id)).or_insert(0);
+        }
+
         assert_eq!(harness.world.get::<OpenStates>(player).unwrap().0, expected);
-        assert_eq!(open, expected.len());
+        assert_eq!(open, open_count);
         assert!(is_open(&harness, 1));
         assert!(!is_open(&harness, 31));
         let sent = harness.sent();
