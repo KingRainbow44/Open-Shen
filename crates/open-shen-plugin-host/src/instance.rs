@@ -149,9 +149,13 @@ impl PluginInstance {
     /// Replaces a stale instance with one of the current build, handing it the old one's snapshot.
     ///
     /// A trap in `on-snapshot` or `on-restore` counts a fault and leaves the new one empty.
+    /// A disabled plugin's instance stays stale until its first call after `enable`.
     pub fn renew(&mut self) -> Result<(), CallError> {
         if !self.is_stale() {
             return Ok(());
+        }
+        if self.plugin.is_disabled() {
+            return Err(CallError::Disabled);
         }
 
         let state = self.leave();

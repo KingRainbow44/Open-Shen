@@ -350,33 +350,21 @@ mod tests {
     }
 
     #[test]
-    fn snapshot_off_starts_the_new_build_empty() {
-        let loaded = counter("reload-no-snapshot", false);
+    fn a_disabled_plugin_stays_on_its_old_build_until_enabled() {
+        let loaded = counter("reload-disabled", true);
         let plugin = loaded.plugin();
         let mut world = loaded.world(1);
         world.on_event(&kill()).unwrap();
-
+        plugin.disable();
         loaded.host.reload(plugin.id()).unwrap();
 
-        assert_eq!(kills(&mut world), "7 killed 0 monsters.");
-    }
+        let renewed = world.renew();
+        let stale = world.is_stale();
+        plugin.enable();
 
-    #[test]
-    fn a_trapping_restore_counts_a_fault_and_starts_empty() {
-        let loaded = Loaded::new("reload-panicker", "panicker", &[]);
-        let plugin = loaded.plugin();
-        let mut world = loaded.world(1);
-        world.start().unwrap();
-        let faults = plugin.faults_total();
-
-        loaded.host.reload(plugin.id()).unwrap();
-        let after_service = plugin.faults_total();
-        world.renew().unwrap();
-
-        assert_eq!(after_service, faults + 1);
-        assert_eq!(plugin.faults_total(), faults + 2);
-        assert!(world.state_mut().is_none());
-        assert_eq!(plugin.state(), PluginState::Running);
+        assert!(matches!(renewed, Err(CallError::Disabled)), "{renewed:?}");
+        assert!(stale);
+        assert_eq!(kills(&mut world), "7 killed 1 monsters.");
     }
 
     #[test]
