@@ -27,6 +27,7 @@ tracing = { workspace = true }
 
 [dev-dependencies]
 open-shen-plugin-host = { workspace = true, features = ["fixtures"] }
+rand_pcg = { workspace = true }
 rsa = { workspace = true }
 toml = { workspace = true }
 tokio = { workspace = true, features = ["macros", "rt", "test-util"] }

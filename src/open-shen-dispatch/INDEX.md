@@ -17,7 +17,8 @@ region answer with its signed gate ticket.
   (15 s) old, then clears the region; warnings throttled per region and kind.
 - `src/gates/mod.rs`: `GateTable` (`replace`, `clear`, `choose`), `GateEntry`, `GateAddress`,
   `Chosen`: node's gates by their `kcp` endpoint (`ip:port`, `[v6]:port`, bare IPv6 split at the
-  last `:`, or `name:port`), the less loaded of two random open gates, pending picks for load.
+  last `:`, or `name:port`), one open gate drawn with odds by its free slots, pending picks
+  counted against them.
 - `src/http.rs`: The routes (`/query_region_list`, `/query_cur_region/{region}`,
   `/query_security_file`, `/healthz`); the client address through bootstrap's `HttpConfig`;
   `/query_cur_region` limited per client address (`cur_region_limit_per_minute`, 429 past it),

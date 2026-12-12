@@ -76,7 +76,7 @@ pub fn decide<'a>(
     maintenance: &Maintenance,
     ask: &Ask<'_>,
     now: Now,
-    pick: impl FnMut(usize) -> usize,
+    pick: impl FnOnce(u64) -> u64,
 ) -> Decision<'a> {
     let Some((region, config)) = Region::new(ask.region)
         .ok()
@@ -311,7 +311,7 @@ mod tests {
         Ask { region, query, client_ip }
     }
 
-    fn first(_: usize) -> usize {
+    fn first(_: u64) -> u64 {
         0
     }
 
@@ -533,9 +533,8 @@ mod tests {
     #[test]
     fn every_gate_of_a_region_is_served_with_the_same_secret() {
         let state = state("", DEV);
-        let mut table = gates(&["10.0.0.1", "10.0.0.2"]);
-        let one = answer(&state, &mut table, &query("OSRELWin7.2.0"));
-        let two = answer(&state, &mut table, &query("OSRELWin7.2.0"));
+        let one = answer(&state, &mut gates(&["10.0.0.1"]), &query("OSRELWin7.2.0"));
+        let two = answer(&state, &mut gates(&["10.0.0.2"]), &query("OSRELWin7.2.0"));
         let ip =
             |rsp: &QueryCurrRegionHttpRsp| rsp.region_info.as_ref().unwrap().gateserver_ip.clone();
         assert_ne!(ip(&one), ip(&two));
