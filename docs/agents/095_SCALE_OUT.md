@@ -1150,3 +1150,36 @@ follow these answers.
   packets/s sent, 72 received; 348 hits; 8 of 8 co-op robots joined; the server at 0.09 cores,
   622 MiB RSS, tick p99 9.6 ms; `Load.max` lower bound 16. Two shards of 4 split 8 robots with
   both scenarios in each.
+- [12-12-2026] (23:56:32) Phase 13 reworked after two adversarial reviews.
+  - Shards merge: `summary.json` holds log-linear latency histograms (under 1 % off), raw counts
+    and a timeline stamped with wall-clock milliseconds; `open-shen-robot swarm-merge DIR...`
+    adds the shards up, lines the timelines up by clock and judges `Load.max` again.
+  - Pings run on a fixed schedule and are matched to `PingRsp` by seq. A round trip counts from
+    the planned send, a reply after 5 s is late but timed, a ping unanswered after 30 s (5 s at
+    the end) is lost. Walk and hit keep their schedule and skip missed slots.
+  - A 10 ms lag probe reports the swarm runtime's lateness; a window with over 1 % of its wakes
+    50 ms late stops the judgement as swarm-limited. The swarm's CPU per robot-second is reported.
+  - `Load.max` is judged per sample window: over 1 % of the window's active robots failing
+    server-side, tick p99 or tick start lateness p99 past the game's exported tick period, or a
+    gate's udp driver over 90 % busy. The count online is the games' online players (gate
+    sessions without a game), so it is region-wide. Only a degraded region prints numbers;
+    otherwise "not reached". Swarm-side failures (socket, encode) and aborted robots are
+    counted apart; gate connects are resent up to 3 times.
+  - Robots ack on arrival and decode only the kinds they answer, and send the 7.2 login's
+    request burst (33 requests in four bursts around scene entry). `--prefix` must start with
+    `swarm`; `--threads 0` is refused.
+  - New server metrics: `open_shen_process_cpu_milliseconds_total` (replaces the CPU gauge; the
+    exporter's counters hold whole numbers), `open_shen_game_tick_lateness_seconds`,
+    `open_shen_game_tick_period_seconds`, `open_shen_gate_kcp_retransmits_total`,
+    `open_shen_gate_udp_busy_ratio`, `open_shen_gate_router_queue_depth`,
+    `open_shen_node_message_seconds`, `open_shen_multi_request_seconds`. World-task lateness is
+    the tick lateness.
+  - Gate-only mode is `[game] echo = true`, not a `--echo-game` flag: the bootstrap refuses
+    arguments it doesn't know. It logs players in at node and echoes every other packet.
+  - Validated on the throwaway all-in-one, 20 robots (5 idle, 5 walk, 2 fight, 8 co-op), ramp
+    2/s, 2 min: all logged in and finished; login p50 129 ms, p99 1139 ms; rtt p50 1.4 ms, p99
+    22 ms; 470 pings, none late or lost; 8 of 8 joined; swarm 0.67 ms CPU per robot-second; server
+    0.09 cores, 812 MiB, tick p99 18 ms, lateness p99 28 ms, udp busy 0.7 %, 0 to 8 gate
+    retransmits per run (8 with a 110 ms swarm stall from other builds on the host);
+    `Load.max` not reached. Two shards of 10 merged into 20 robots, 350 pings, 0 lost, each shard
+    seeing the region's 20 players. The echo mode ran 5 robots clean.
