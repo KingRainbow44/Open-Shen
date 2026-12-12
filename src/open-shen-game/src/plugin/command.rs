@@ -115,7 +115,9 @@ fn tree(
         .map(|(_, spec)| spec.summary.as_str())
         .find(|summary| !summary.is_empty())
         .unwrap_or_default();
-    let def = command(root, &format!("plugin.{id}.{root}")).summary(summary);
+    // Permission words take no `-`, so `hello-world` needs `plugin.<id>.hello_world`.
+    let node = format!("plugin.{id}.{}", root.replace('-', "_"));
+    let def = command(root, &node).summary(summary);
     let handlers = specs.iter().map(|&(spec, command)| {
         let plugin = PluginCommand { plugin: plugin as u16, spec: spec as u16, targeted };
         (Handler::Plugin(plugin), command)
@@ -648,6 +650,39 @@ mod tests {
         let call = plugins.call_of(motd, &console, None).unwrap();
 
         assert_eq!(call.caller, None);
+    }
+
+    #[test]
+    fn a_hyphenated_root_keeps_its_word_and_underscores_its_permission_node() {
+        let (_fixtures, plugins, _) = greeter("command-hyphen");
+        let spec = CommandSpec {
+            path: vec!["hello-world".to_owned()],
+            summary: String::new(),
+            args: Vec::new(),
+            targets_player: false,
+        };
+        let stock = CommandRegistry::new(crate::commands::stock_commands()).unwrap();
+
+        let def = tree("greeter", 0, "hello-world", &[(0, &spec)]).unwrap();
+        let def = admit(def, &stock, &mut HashSet::new()).unwrap();
+        let registry = CommandRegistry::new(vec![def.clone()]).unwrap();
+        let (handler, args) = parsed_with_handler(def, "hello-world").unwrap();
+        let Handler::Plugin(hello) = handler else {
+            panic!("hello-world is not a plugin command");
+        };
+
+        let reply = plugins.on_service(hello, &args).unwrap();
+
+        let tree = &registry.trees().commands()[0];
+        assert_eq!(tree.name(), "hello-world");
+        assert_eq!(
+            tree.permission().unwrap().as_str(),
+            "plugin.greeter.hello_world"
+        );
+        assert_eq!(
+            render::plain(&reply),
+            ["Today: double drops in every domain."]
+        );
     }
 
     #[test]

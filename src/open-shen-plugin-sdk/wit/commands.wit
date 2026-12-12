@@ -23,6 +23,8 @@ interface commands {
     /// One path through the tree; specs sharing leading words share those nodes.
     record command-spec {
         /// The literal words, e.g. `["motd", "set"]`.
+        ///
+        /// A `-` in the first word is `_` in its node: `hello-world` needs `plugin.<id>.hello_world`.
         path: list<string>,
         summary: string,
         args: list<arg-spec>,
