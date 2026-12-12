@@ -9,5 +9,6 @@ The role-independent WebAssembly plugin host: it loads the `open-shen:plugin` co
 
 ---
 
-- `Cargo.toml`: wasmtime with the component model, wasmtime-wasi p2 (sync), no wasi-http yet.
+- `Cargo.toml`: wasmtime with the component model, wasmtime-wasi p2 (sync), no wasi-http yet;
+  `open-shen-data` for the key-value bounds.
 - `src/`: The crate source, indexed in `src/INDEX.md`.

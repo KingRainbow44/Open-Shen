@@ -10,6 +10,7 @@ use wasmtime_wasi::{WasiCtx, WasiCtxView, WasiView};
 
 use crate::game;
 use crate::instance::{Clock, Limits, memory_cap};
+use crate::kv;
 use crate::messages::{ToWorld, check_sizes, service_kind};
 use crate::plugin::LoadedPlugin;
 use crate::registrations::{check_node, event_node};
@@ -17,7 +18,6 @@ use crate::sandbox::{HostIo, SandboxError};
 use crate::service::Timers;
 use crate::session::SessionCall;
 use crate::store::StoreError;
-use crate::unsupported::unsupported;
 use crate::wasi_io::{Io, Wait};
 use crate::wit::commands::{self, CommandOutput, CommandSpec};
 use crate::wit::events::{CheckKind, EventKind, Mode};
@@ -282,33 +282,33 @@ impl storage::Host for InstanceState {
         (game::imports(self.kind)?.set_player_data)(uid, value)
     }
 
-    fn kv_get(&mut self, _key: String) -> Result<u64, HostError> {
-        Err(unsupported("storage.kv-get"))
+    fn kv_get(&mut self, key: String) -> Result<u64, HostError> {
+        kv::get(self, key)
     }
 
-    fn kv_put(&mut self, _key: String, _value: Vec<u8>) -> Result<u64, HostError> {
-        Err(unsupported("storage.kv-put"))
+    fn kv_put(&mut self, key: String, value: Vec<u8>) -> Result<u64, HostError> {
+        kv::put(self, key, value)
     }
 
-    fn kv_delete(&mut self, _key: String) -> Result<u64, HostError> {
-        Err(unsupported("storage.kv-delete"))
+    fn kv_delete(&mut self, key: String) -> Result<u64, HostError> {
+        kv::delete(self, key)
     }
 
-    fn kv_list(&mut self, _prefix: String) -> Result<u64, HostError> {
-        Err(unsupported("storage.kv-list"))
+    fn kv_list(&mut self, prefix: String) -> Result<u64, HostError> {
+        kv::list(self, prefix)
     }
 
     fn kv_cas(
         &mut self,
-        _key: String,
-        _expected: Option<u64>,
-        _value: Option<Vec<u8>>,
+        key: String,
+        expected: Option<u64>,
+        value: Option<Vec<u8>>,
     ) -> Result<u64, HostError> {
-        Err(unsupported("storage.kv-cas"))
+        kv::cas(self, key, expected, value)
     }
 
-    fn kv_watch(&mut self, _prefix: String) -> Result<(), HostError> {
-        Err(unsupported("storage.kv-watch"))
+    fn kv_watch(&mut self, prefix: String) -> Result<(), HostError> {
+        kv::watch(self, prefix)
     }
 
     fn local_get(&mut self, key: String) -> Result<Option<Vec<u8>>, HostError> {

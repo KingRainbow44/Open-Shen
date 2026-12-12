@@ -4,10 +4,11 @@ use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
 use std::time::{Duration, Instant};
 
 use open_shen_transport::plugin::PluginTarget;
-use open_shen_transport::proto::{PluginMessage, PluginReply, PluginReplyStatus};
+use open_shen_transport::proto::{PluginKvReq, PluginMessage, PluginReply, PluginReplyStatus};
 use open_shen_transport::{BrokerError, Route, ServerId, ServiceKind, TopicRoute};
 use tokio::sync::mpsc;
 
+use crate::kv::KvAnswer;
 use crate::manifest::PluginId;
 use crate::peers::Peers;
 use crate::plugin::LoadedPlugin;
@@ -50,6 +51,11 @@ pub(crate) enum Outgoing {
         message: PluginMessage,
         timeout: Duration,
         answer: Answer,
+    },
+    /// A key-value call, to dbgate or sdk.
+    Kv {
+        request: PluginKvReq,
+        answer: KvAnswer,
     },
 }
 
@@ -205,7 +211,7 @@ impl InstanceState {
         })
     }
 
-    fn asker(&self) -> Result<Asker, HostError> {
+    pub(crate) fn asker(&self) -> Result<Asker, HostError> {
         match self.kind() {
             InstanceKind::Service => Ok(Asker::Service),
             InstanceKind::World(world) => Ok(Asker::World(world)),

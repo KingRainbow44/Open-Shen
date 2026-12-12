@@ -12,6 +12,7 @@ use tracing::{error, warn};
 use crate::breaker::FaultWindow;
 use crate::capability::Capabilities;
 use crate::instance::{Clock, Fault, PluginInstance, memory_cap};
+use crate::kv::Watches;
 use crate::log::PluginLog;
 use crate::manifest::{Manifest, PluginId};
 use crate::messages::{Messaging, TokenBucket};
@@ -46,6 +47,7 @@ pub struct LoadedPlugin {
     local: Mutex<LocalStore>,
     /// By world task id, dropped with the world.
     worlds: Mutex<WorldStores>,
+    watches: Mutex<Watches>,
     /// Bytes the local store may hold, and every world's rows together.
     store_cap: usize,
     last_ticket: AtomicU64,
@@ -98,6 +100,7 @@ impl LoadedPlugin {
             registrations: Mutex::new(Registrations::default()),
             local: Mutex::new(LocalStore::default()),
             worlds: Mutex::new(WorldStores::default()),
+            watches: Mutex::new(Watches::default()),
             store_cap,
             last_ticket: AtomicU64::new(0),
             replies: Mutex::new(Replies::default()),
@@ -196,6 +199,10 @@ impl LoadedPlugin {
 
     pub(crate) fn worlds(&self) -> MutexGuard<'_, WorldStores> {
         self.worlds.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    pub(crate) fn watches(&self) -> MutexGuard<'_, Watches> {
+        self.watches.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
     pub(crate) fn store_cap(&self) -> usize {

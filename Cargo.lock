@@ -3930,6 +3930,7 @@ dependencies = [
  "hmac",
  "metrics",
  "open-shen-bootstrap",
+ "open-shen-data",
  "open-shen-proto",
  "open-shen-protobuf",
  "open-shen-transport",

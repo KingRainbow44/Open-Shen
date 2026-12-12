@@ -8,6 +8,7 @@ mod engine;
 mod game;
 mod host;
 mod instance;
+mod kv;
 mod link;
 mod log;
 mod manifest;

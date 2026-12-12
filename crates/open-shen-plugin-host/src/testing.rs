@@ -1,17 +1,22 @@
 use std::fs;
 use std::num::NonZeroU32;
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, mpsc};
+use std::time::Duration;
 
 use open_shen_bootstrap::{PluginConfig, PluginsConfig};
-use open_shen_transport::{Identity, Region, Scope, ServerId, ServiceKind};
+use open_shen_transport::{
+    Broker, BrokerConfig, Identity, InProcessBus, Region, Scope, ServerId, ServiceKind,
+};
 use open_shen_types::PermissionSet;
 
 use crate::host::PluginHost;
 use crate::instance::{Clock, PluginInstance};
+use crate::messages::{ToWorld, WorldPost};
 use crate::plugin::LoadedPlugin;
+use crate::state::InstanceState;
 use crate::wit::events::EventKind;
-use crate::wit::types::InstanceKind;
+use crate::wit::types::{HostError, InstanceKind};
 
 const FIXTURES: &str = concat!(
     env!("CARGO_MANIFEST_DIR"),
@@ -173,4 +178,52 @@ impl Loaded {
     pub(crate) fn world(&self, world: u64) -> PluginInstance {
         self.plugin().instance(InstanceKind::World(world), clock())
     }
+}
+
+/// A game server's broker on `bus`.
+pub(crate) fn broker(bus: &InProcessBus, server: u32) -> Broker {
+    let config: BrokerConfig = toml::from_str("kind = \"in_process\"").unwrap();
+    Broker::in_process(bus, game_server(server), &config)
+}
+
+/// Polls `found` until it gives something.
+pub(crate) async fn eventually<T>(mut found: impl FnMut() -> Option<T>) -> T {
+    for _ in 0..500 {
+        if let Some(value) = found() {
+            return value;
+        }
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+    panic!("nothing arrived in time");
+}
+
+pub(crate) fn plugin<'a>(host: &'a PluginHost, id: &str) -> &'a Arc<LoadedPlugin> {
+    let mut plugins = host.plugins().iter();
+
+    plugins.find(|plugin| plugin.id().as_str() == id).unwrap()
+}
+
+pub(crate) fn local(host: &PluginHost, id: &str, key: &str) -> Option<String> {
+    let value = plugin(host, id).local().get(key)?;
+
+    Some(String::from_utf8(value).unwrap())
+}
+
+pub(crate) fn state(host: &PluginHost, id: &str, kind: InstanceKind) -> InstanceState {
+    InstanceState::new(Arc::clone(plugin(host, id)), kind, clock()).unwrap()
+}
+
+/// Hands every world delivery to the returned receiver.
+pub(crate) fn worlds() -> (WorldPost, mpsc::Receiver<(String, u64, ToWorld)>) {
+    let (deliveries, delivered) = mpsc::channel();
+    let deliveries = Mutex::new(deliveries);
+    let post: WorldPost = Box::new(move |plugin, world, delivery| {
+        let sent = deliveries
+            .lock()
+            .unwrap()
+            .send((plugin.to_string(), world, delivery));
+        sent.map_err(|_| HostError::NotLoaded)
+    });
+
+    (post, delivered)
 }

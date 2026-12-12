@@ -10,13 +10,14 @@ use open_shen_transport::proto::{
 use open_shen_transport::{
     Broker, BrokerError, Context, Delivery, Scope, Sender, Service, Subscription,
 };
-use open_shen_types::Retcode;
+use open_shen_types::{PermissionNode, Retcode};
 use tokio::sync::{mpsc, oneshot};
 use tokio::task::JoinSet;
 use tracing::debug;
 
 use crate::host::PluginHost;
 use crate::instance::CallError;
+use crate::kv::{self, STORAGE_KV, kv_answer, kv_changes, kv_route};
 use crate::messages::{Link, MAX_PAYLOAD_BYTES, Messaging, OUTBOX, Outgoing, WorldPost, answer_of};
 use crate::plugin::LoadedPlugin;
 use crate::series::DEFERRED_DROPPED;
@@ -59,6 +60,15 @@ impl PluginHost {
             }
             Scope::Global => None,
         };
+        let rows_changed = if plugins_use_kv(&self.plugins) {
+            Some(
+                broker
+                    .subscribe(&kv_changes(broker), Delivery::Fanout)
+                    .await?,
+            )
+        } else {
+            None
+        };
 
         let (outbox, outgoing) = mpsc::channel(OUTBOX);
         self.messaging.set_link(Link { outbox, worlds });
@@ -69,9 +79,25 @@ impl PluginHost {
         tasks.spawn(serve(Arc::clone(&plugins), instance));
         tasks.spawn(serve(Arc::clone(&plugins), any));
         tasks.spawn(cast(Arc::clone(&plugins), every));
+        if let Some(rows_changed) = rows_changed {
+            tasks.spawn(kv::follow(Arc::clone(&plugins), rows_changed));
+        }
         if let Some(changes) = changes {
             let messaging = Arc::clone(&self.messaging);
-            tasks.spawn(follow_servers(broker.clone(), plugins, messaging, changes));
+            tasks.spawn(follow_servers(
+                broker.clone(),
+                Arc::clone(&plugins),
+                messaging,
+                changes,
+            ));
+        }
+
+        for plugin in plugins.iter() {
+            for prefix in plugin.watched() {
+                if let Err(error) = plugin.load_watch(prefix) {
+                    debug!("a kv-watch of plugin {} not copied: {error:?}", plugin.id());
+                }
+            }
         }
 
         Ok(())
@@ -84,6 +110,7 @@ impl PluginHost {
 
 /// Sends in queue order; requests wait for their answer off the queue.
 async fn publish(broker: Broker, mut outgoing: mpsc::Receiver<Outgoing>) {
+    let kv = Arc::new(kv_route(&broker));
     let mut requests = JoinSet::new();
     while let Some(next) = outgoing.recv().await {
         while requests.try_join_next().is_some() {}
@@ -94,6 +121,13 @@ async fn publish(broker: Broker, mut outgoing: mpsc::Receiver<Outgoing>) {
                 if let Err(error) = sent {
                     debug!("plugin message to {} dropped: {error}", message.to_plugin);
                 }
+            }
+            Outgoing::Kv { request, answer } => {
+                let (broker, route) = (broker.clone(), Arc::clone(&kv));
+                requests.spawn(async move {
+                    let replied = broker.request(&route, &request, &Context::default()).await;
+                    answer(kv_answer(replied));
+                });
             }
             Outgoing::Request { route, message, timeout, answer } => {
                 let broker = broker.clone();
@@ -190,6 +224,14 @@ fn raise_server_changed(plugins: &Plugins, change: &ServerChange) {
     }
 }
 
+fn plugins_use_kv(plugins: &[Arc<LoadedPlugin>]) -> bool {
+    let node = PermissionNode::parse(STORAGE_KV).expect("a valid node");
+
+    plugins
+        .iter()
+        .any(|plugin| plugin.capabilities().allows(&node))
+}
+
 /// The plugin a message names, if it takes messages here.
 fn receiver<'a>(plugins: &'a Plugins, to_plugin: &str) -> Option<&'a Arc<LoadedPlugin>> {
     let plugin = plugins
@@ -269,14 +311,11 @@ fn wit_message(message: PluginMessage, sender: &Sender) -> Message {
 
 #[cfg(test)]
 mod tests {
-    use std::time::Duration;
-
-    use open_shen_transport::{BrokerConfig, InProcessBus};
+    use open_shen_transport::InProcessBus;
 
     use super::*;
     use crate::messages::ToWorld;
-    use crate::state::InstanceState;
-    use crate::testing::{TestPlugins, clock, game_server};
+    use crate::testing::{TestPlugins, broker, clock, eventually, local, plugin, state, worlds};
     use crate::wit::host::{Host as _, LocalTarget};
     use crate::wit::messages::{Host as _, Target};
     use crate::wit::replies::Reply;
@@ -288,38 +327,6 @@ mod tests {
     const PONGER: &str = "requires = [\"message.receive\", \"storage.local\"]";
     const PONGER_GRANTS: &str = "message.receive,storage.local";
     const WORLD: u64 = 7;
-
-    fn broker(bus: &InProcessBus, server: u32) -> Broker {
-        let config: BrokerConfig = toml::from_str("kind = \"in_process\"").unwrap();
-        Broker::in_process(bus, game_server(server), &config)
-    }
-
-    /// Polls `found` until it gives something.
-    async fn eventually<T>(mut found: impl FnMut() -> Option<T>) -> T {
-        for _ in 0..500 {
-            if let Some(value) = found() {
-                return value;
-            }
-            tokio::time::sleep(Duration::from_millis(10)).await;
-        }
-        panic!("nothing arrived in time");
-    }
-
-    fn plugin<'a>(host: &'a PluginHost, id: &str) -> &'a Arc<LoadedPlugin> {
-        let mut plugins = host.plugins().iter();
-
-        plugins.find(|plugin| plugin.id().as_str() == id).unwrap()
-    }
-
-    fn local(host: &PluginHost, id: &str, key: &str) -> Option<String> {
-        let value = plugin(host, id).local().get(key)?;
-
-        Some(String::from_utf8(value).unwrap())
-    }
-
-    fn state(host: &PluginHost, id: &str, kind: InstanceKind) -> InstanceState {
-        InstanceState::new(Arc::clone(plugin(host, id)), kind, clock()).unwrap()
-    }
 
     fn ping(channel: &str, payload: &[u8]) -> Message {
         let sender = WitSender {
@@ -336,21 +343,6 @@ mod tests {
             channel: channel.into(),
             payload: payload.to_vec(),
         }
-    }
-
-    /// Hands every world delivery to the returned receiver.
-    fn worlds() -> (WorldPost, std::sync::mpsc::Receiver<(String, u64, ToWorld)>) {
-        let (deliveries, delivered) = std::sync::mpsc::channel();
-        let deliveries = std::sync::Mutex::new(deliveries);
-        let post: WorldPost = Box::new(move |plugin, world, delivery| {
-            let sent = deliveries
-                .lock()
-                .unwrap()
-                .send((plugin.to_string(), world, delivery));
-            sent.map_err(|_| HostError::NotLoaded)
-        });
-
-        (post, delivered)
     }
 
     fn game(server_id: u32) -> Target {
