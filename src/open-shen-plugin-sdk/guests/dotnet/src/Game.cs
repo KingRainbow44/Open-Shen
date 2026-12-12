@@ -31,6 +31,10 @@ public static class Host
         Wit.IHostImports.SetTimer(delayMs, (Wit.IHostImports.TimerRepeat)repeat, tag);
 
     public static void CancelTimer(ulong id) => Wit.IHostImports.CancelTimer(id);
+
+    /// <summary>To this plugin's service instance, or its instance for a world, in this process.</summary>
+    public static void PostLocal(LocalTarget to, string channel, byte[] payload) =>
+        Wit.IHostImports.PostLocal(to, channel, payload);
 }
 
 public static class Game
