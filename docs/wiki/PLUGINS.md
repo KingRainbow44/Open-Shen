@@ -27,7 +27,8 @@ plugins/
 ```
 
 The folder name is free; the server finds a plugin by the `id` in its `plugin.toml`. Two folders
-with the same `id` refuse that plugin.
+with the same `id` refuse that plugin. A plugin may also ship an `overlay/` folder beside
+`plugin.wasm` (see Resource overlays).
 
 `plugin.toml` is the plugin's manifest:
 
@@ -50,6 +51,7 @@ optional = []
 | `services` | The servers that load the plugin. Only `game` and `gate` have any effect in this version. |
 | `requires` | Capabilities the plugin cannot run without. A required capability the operator does not grant refuses the load. |
 | `optional` | Capabilities the plugin uses when granted and skips otherwise. |
+| `instances` | `world` (the default) gives each world its own instance of the plugin. `thread` gives each worker thread of the game one instance, shared by every world whose calls run on that thread; such a plugin keeps its per-world state in `world-local` rows, which stay apart per world and are dropped with it. A change takes effect at the next restart. |
 
 A manifest may not open the sandbox itself: a `sandbox`, `filesystem`, `network` or `env` key in
 `plugin.toml` refuses the load. Only the operator opens the sandbox.
@@ -104,6 +106,8 @@ A plugin that refuses to load is logged with the reason, and the server starts w
 | `game.write.<op>` | Running one admin op on a player, such as `game.write.grant_items` or `game.write.teleport`. The op names are those of the admin audit log. |
 | `admin.op` | Running an admin op on a player outside the calling world, and any announcement or teleport to another player, since both reach past that world. Without it, a plugin reaches only the players in the world it is called from; a kick or a mail to one of them still goes through the admin router. |
 | `script.call.<name>` | Calling one existing `ScriptLib` function, its name in lower case, such as `script.call.killentitybyconfigid`. `script.call.*` allows all of them. |
+| `script.define.<name>` | Adding one `ScriptLib` function that scene Lua may call, its name in lower case. The server logs a warning at load for each plugin granted one, since the function changes what scene scripts do for every player. |
+| `data.overlay` | Adding resource rows from the plugin's `overlay/` folder (see Resource overlays). |
 | `storage.player` | Keeping data on each player, saved with the player. |
 | `storage.kv` | Keeping shared rows in the key-value table: the region's, or the global one on sdk and dispatch. |
 | `storage.local` | Keeping rows in memory on one server, shared by the plugin's instances there and lost on restart. |
@@ -308,6 +312,34 @@ Checks must answer at once, so they cannot wait for the table. A plugin that als
 rows under that prefix into its in-memory rows, keeps them current as any server writes them, and
 the checks read them there. A plugin watches at most 16 prefixes. When the first copy fails, the
 server logs a warning, and watching the prefix again copies it again.
+
+## ScriptLib functions
+
+A game plugin granted `script.define.<name>` may add `ScriptLib.<name>` from its `init`, up to 64
+names. Scene scripts call it like any other `ScriptLib` function; the call runs the plugin at once,
+on the world's own thread, with the scene, the calling group and entity, and the arguments, and
+returns the plugin's answer to the script. A failed call returns nothing and is logged.
+
+The names are fixed when the game starts. A name the server already binds refuses the plugin that
+defines it, and a name two plugins define refuses both. A reload keeps the names the game started
+with. The example `src/open-shen-plugin-sdk/examples/script_define/` defines each name listed in its
+`config` and answers the sum of the integer arguments and the calling group's id.
+
+## Resource overlays
+
+A plugin granted `data.overlay` may add resource rows from an `overlay/` folder beside its
+`plugin.wasm`, laid out like the `Server/` folder of the resource pack: `overlay/QuestAccept.json`
+adds to `Server/QuestAccept.json`. The game, multi and sdk servers apply the overlays of the
+plugins in their own `enabled` list when they open the pack, whatever the plugin's `services`.
+
+- A table of rows keeps every row of the pack, then adds each plugin's rows whose key is not held
+  yet, plugins of higher priority first. The keys are the ones the pack tool merges by: `id` for
+  most tables.
+- A file holding one object is the pack's when the pack has it, and otherwise the file of the
+  plugin with the highest priority.
+- A key listed twice in one plugin's file stops the server from loading the pack.
+
+The overlays are read once, so a change needs a restart.
 
 ## Example: the greeter
 
