@@ -2,7 +2,7 @@
 
 use std::fs;
 use std::io::{self, BufRead, IsTerminal, Write};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use open_shen_bootstrap::{ConfigDoc, PluginsConfig};
 use open_shen_i18n::{FluentValue, Locale};
@@ -234,8 +234,44 @@ fn write_back(path: &Path, id: &PluginId, grants: &PermissionSet) -> Result<(), 
         Err(error) => return Err(error.into()),
     };
 
-    fs::write(path, edited(&text, id, grants)?)?;
+    let edited = edited(&text, id, grants)?;
+
+    let temp = beside(path);
+    if let Err(error) = fs::write(&temp, &edited).and_then(|()| keep_mode(path, &temp)) {
+        discard(&temp);
+        return Err(error.into());
+    }
+    // A single bind-mounted file can't be renamed over, so that one is written in place.
+    if fs::rename(&temp, path).is_err() {
+        discard(&temp);
+        fs::write(path, edited)?;
+    }
+
     Ok(())
+}
+
+fn beside(path: &Path) -> PathBuf {
+    let mut temp = path.as_os_str().to_owned();
+    temp.push(".tmp");
+
+    PathBuf::from(temp)
+}
+
+/// The config may hold secrets, so the new file gets the old one's mode.
+fn keep_mode(path: &Path, temp: &Path) -> io::Result<()> {
+    match fs::metadata(path) {
+        Ok(metadata) => fs::set_permissions(temp, metadata.permissions()),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(()),
+        Err(error) => Err(error),
+    }
+}
+
+fn discard(temp: &Path) {
+    if let Err(error) = fs::remove_file(temp)
+        && error.kind() != io::ErrorKind::NotFound
+    {
+        warn!("{} not removed: {error}", temp.display());
+    }
 }
 
 /// `text` with `id` in `[plugins] enabled` and `[plugins.<id>] grants` set.
@@ -466,6 +502,35 @@ optional = ["storage.local", "game.read"]"#;
 
         let again = edited(&written, &id, &grants).unwrap();
         assert!(again.contains("enabled = [\"alpha\", \"beta\"]"), "{again}");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn the_write_back_replaces_the_file_whole_and_keeps_its_mode() {
+        use std::os::unix::fs::PermissionsExt;
+
+        let dir = TempDir::new("admit-replace");
+        let path = config_file(&dir, "");
+        fs::set_permissions(&path, fs::Permissions::from_mode(0o600)).unwrap();
+        let id = PluginId::parse("greeter").unwrap();
+
+        write_back(&path, &id, &PermissionSet::empty()).unwrap();
+
+        let written = fs::read_to_string(&path).unwrap();
+        assert!(written.contains("enabled = [\"greeter\"]"), "{written}");
+        let mode = fs::metadata(&path).unwrap().permissions().mode();
+        assert_eq!(mode & 0o777, 0o600);
+        let left: Vec<_> = fs::read_dir(dir.path())
+            .unwrap()
+            .flatten()
+            .map(|entry| entry.file_name())
+            .collect();
+        assert!(
+            !left
+                .iter()
+                .any(|name| name.to_string_lossy().ends_with(".tmp")),
+            "{left:?}"
+        );
     }
 
     #[test]
