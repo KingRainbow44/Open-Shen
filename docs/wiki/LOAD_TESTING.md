@@ -174,11 +174,13 @@ The `--out` folder receives four files:
   and lost, gate connect retries and packets.
 
 ```text
-robots      1000 planned, 998 logged in, 997 finished, 2 failed, 1 kicked
+robots      1000 planned, 998 logged in, 996 finished, 2 failed, 1 kicked, 1 aborted, 0 swarm-side failures, 0 not started
 login ms    p50 412.0  p90 820.5  p99 1530.2  max 2210.0  (n 998)
 rtt ms      p50 3.1  p90 6.4  p99 18.0  max 41.2  (n 178000)
+pings       178310 sent, 178000 answered, 12 late, 310 lost (0.17 %); 4 handshake retries
+swarm       cpu 0.60 cores, 0.700 ms CPU per robot-second; lag ms p50 1.0  p90 1.6  p99 2.4  max 31.0  (n 89990)
 server      http://game-1.test.example:9464/metrics (game), cpu 2.10 cores, rss max 2310 MiB, ...
-Load.max    game 640, gate 640 (Measured, 800 online while healthy)
+Load.max    game 640, gate 640 (healthy up to 800 online, then tick start lateness p99 140.2 ms)
 ```
 
 - **login ms** is the time from the sdk login to the end of scene entry. The `sdk`, `dispatch` and
@@ -195,8 +197,8 @@ Load.max    game 640, gate 640 (Measured, 800 online while healthy)
   or a body it could not encode; they never count against the region. The `error` rows name the
   stage and the reason.
 - **swarm** is the swarm process itself: its CPU, its CPU per robot-second in the world, and the
-  lag of its runtime, measured by a timer that wakes every 10 ms. A lag above 50 ms marks the
-  latencies above as including the swarm's own delay.
+  lag of its runtime, measured by a timer that wakes every 10 ms. A 99th percentile lag above
+  50 ms marks the latencies above as including the swarm's own delay.
 - **server** rows come from the scraped metrics: process CPU and resident memory, gate sessions,
   players, game tick time and start lateness, gate udp busy ratio, router queue depth, node and
   multi handling time, tick overruns and KCP retransmits. The metric names are listed below.
@@ -214,16 +216,18 @@ these holds:
 - a gate's udp driver is busy more than 90 percent of the time.
 
 The number online is the servers' own count: the players the games report online, or the gate
-sessions when no game is scraped. Without either, the swarm falls back to its own robots and says
-so; in a sharded run that is only one shard's share.
+sessions when no game is scraped. A sample whose scrape failed adds nothing. Only when no sample
+has a server count does the swarm fall back to its own robots, and it says so; in a sharded run
+that is only one shard's share.
 
 - **game N, gate N**: an interval became unhealthy. The suggestion takes the most players online
   in a healthy interval before it, keeps 20 percent of headroom, and divides it by the number of
   game servers and of gates among the scraped pages. An all-in-one counts as both.
 - **not reached**: the region stayed healthy to the end. No suggestion is printed; run again with
   more robots.
-- **not reached: the swarm lagged**: the swarm's own runtime fell more than 50 ms behind before
-  the region degraded. Later intervals say nothing about the servers; add swarm hosts or threads.
+- **not reached: the swarm lagged**: in one interval, more than 1 percent of the lag timer's wakes
+  came over 50 ms late, before the region degraded. A single stall of the host does not count.
+  Later intervals say nothing about the servers; add swarm hosts or threads.
 
 The gate's value is its `[gate] max_sessions`. The game server does not read a limit from its
 configuration yet; it reports a `Load.max` of 0, which means unlimited.
