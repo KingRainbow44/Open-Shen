@@ -14,12 +14,12 @@ use open_shen_transport::proto::get_account_req::Key;
 use open_shen_transport::proto::{
     self, AccountChangedNotify, AccountIdReq, AccountInfo, AccountRsp, ApiKeyInfo, AppendAuditReq,
     AppendAuditRsp, AuditEntry, BanAccountReq, CreateAccountReq, CreateAccountRsp, CreateApiKeyReq,
-    CreateApiKeyRsp, GetAccountReq, GetAccountRsp, IssueAuthkeyReq, IssueAuthkeyRsp,
-    ListApiKeysReq, ListApiKeysRsp, ListAuditReq, ListAuditRsp, ListSettingsReq, ListSettingsRsp,
-    PluginKvChanged, PluginKvEntry, PluginKvOp, PluginKvReq, PluginKvResult, PluginKvRsp,
-    PutSettingReq, PutSettingRsp, ReplacePermissionsReq, ReplacePermissionsRsp, RevokeApiKeyReq,
-    RevokeApiKeyRsp, SetPermissionsReq, SetPermissionsRsp, Setting, SettingChangedNotify,
-    VerifyAuthkeyReq, VerifyAuthkeyRsp, VerifyTokenReq, VerifyTokenRsp,
+    CreateApiKeyRsp, GetAccountReq, GetAccountRsp, GetAccountsReq, GetAccountsRsp, IssueAuthkeyReq,
+    IssueAuthkeyRsp, ListApiKeysReq, ListApiKeysRsp, ListAuditReq, ListAuditRsp, ListSettingsReq,
+    ListSettingsRsp, PluginKvChanged, PluginKvEntry, PluginKvOp, PluginKvReq, PluginKvResult,
+    PluginKvRsp, PutSettingReq, PutSettingRsp, ReplacePermissionsReq, ReplacePermissionsRsp,
+    RevokeApiKeyReq, RevokeApiKeyRsp, SetPermissionsReq, SetPermissionsRsp, Setting,
+    SettingChangedNotify, VerifyAuthkeyReq, VerifyAuthkeyRsp, VerifyTokenReq, VerifyTokenRsp,
 };
 use open_shen_transport::{
     Broker, BrokerError, Context, Delivery, FailStatus, QueueGroup, Region, Request, Rpc, Scope,
@@ -161,6 +161,13 @@ impl Listeners {
         self.permits = Arc::new(Semaphore::new(max_in_flight));
         self.add("account.get", GAME_OR_ADMIN, &sdk::ACCOUNT_GET, get_account)
             .await?;
+        self.add(
+            "account.get_many",
+            GAME,
+            &sdk::ACCOUNT_GET_MANY,
+            get_accounts,
+        )
+        .await?;
         self.add(
             "account.create",
             ADMIN,
@@ -449,6 +456,30 @@ async fn get_account(shared: Arc<Shared>, request: GetAccountReq) -> Reply<GetAc
     let (retcode, account) = account_reply(shared.sdk.accounts.get(key).await)?;
 
     Ok(GetAccountRsp { retcode, account, ..GetAccountRsp::default() })
+}
+
+async fn get_accounts(shared: Arc<Shared>, request: GetAccountsReq) -> Reply<GetAccountsRsp> {
+    let asked = request.account_ids.len();
+    if asked > sdk::ACCOUNT_GET_MANY_MAX {
+        let reason = format!("GetAccountsReq carries {asked} ids, over its cap");
+        return Err(Failure::BadRequest(reason.into()));
+    }
+
+    let now = UnixMillis::now();
+    let mut accounts = Vec::with_capacity(asked);
+    for id in request.account_ids {
+        match shared.sdk.accounts.get(AccountKey::Id(AccountId(id))).await {
+            Ok(row) => accounts.push(account_info(&row, now)),
+            Err(AccountError::UnknownAccount) => {}
+            Err(error) => return Err(Failure::Internal(error.to_string())),
+        }
+    }
+
+    Ok(GetAccountsRsp {
+        retcode: SUCC,
+        accounts,
+        ..GetAccountsRsp::default()
+    })
 }
 
 async fn create_account(shared: Arc<Shared>, request: CreateAccountReq) -> Reply<CreateAccountRsp> {
