@@ -15,7 +15,7 @@ use crate::api::error::ApiError;
 /// Each public route's per-address budget; IPv6 counts per /64.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Limit {
-    /// The built-in page's own limit.
+    /// The built-in page's budget, counted apart from it.
     Register,
     SignIn,
     Redeem,
