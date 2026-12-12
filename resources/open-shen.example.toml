@@ -61,7 +61,7 @@ strict_delete = false
 # Plaintext on loopback only, else needs [admin.tls]; token: openssl rand -base64 24.
 # [admin]
 # listen = "127.0.0.1:22400"
-# A client language as a BCP 47 tag, for the admin server's own error messages.
+# # A client language as a BCP 47 tag, for the admin server's errors and command replies.
 # language = "en-US"
 # [[admin.tokens]]
 # name = "ops"
