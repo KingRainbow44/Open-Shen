@@ -47,6 +47,15 @@ jobs:
             - run: cargo fmt --all --check
             - run: cargo clippy --workspace --all-targets -- -D warnings
             - run: cargo test --workspace
+            # A plain container, since a service container can't be handed the JetStream config.
+            - run: |
+                  printf 'jetstream { domain: hub, store_dir: /data }\n' > "$RUNNER_TEMP/js.conf"
+                  docker run -d --name kv-nats -p 127.0.0.1:4222:4222 \
+                      -v "$RUNNER_TEMP/js.conf:/js.conf:ro" nats:2.15 -c /js.conf
+            - env:
+                  OPEN_SHEN_TEST_JETSTREAM_URL: nats://127.0.0.1:4222
+                  OPEN_SHEN_TEST_JETSTREAM_CONTAINER: kv-nats
+              run: cargo test -p open-shen-transport --test kv --test kv_partition -- --ignored
             # Off by default everywhere, so the workspace runs above never build the loader.
             - run: >-
                   cargo clippy -p open-shen-gate -p open-shen-proto -p open-shen-protobuf-compiler
