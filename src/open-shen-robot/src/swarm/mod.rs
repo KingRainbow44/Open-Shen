@@ -1,35 +1,41 @@
 //! Thousands of robots logged in at once, for load tests.
 
+mod merge;
 mod packets;
+mod pings;
 mod plan;
 mod prom;
 mod report;
 mod robot;
 mod stats;
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::io;
+use std::num::NonZeroUsize;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use std::sync::atomic::Ordering;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::time::{SystemTime, UNIX_EPOCH};
 
 use clap::Args;
 use time::OffsetDateTime;
 use time::format_description::well_known::Rfc3339;
-use tokio::sync::watch;
+use tokio::sync::{oneshot, watch};
 use tokio::task::JoinSet;
-use tokio::time::{Duration, Instant, MissedTickBehavior, interval, timeout};
+use tokio::time::{Duration, Instant, MissedTickBehavior, interval, sleep_until, timeout};
 
-use crate::swarm::plan::{Mix, PlanError, Ramp, Shard, parse_duration, plan};
-use crate::swarm::report::{RunConfig, ServerTrack, TICK_OVERRUNS, TICK_P99};
-use crate::swarm::robot::{ClientReport, Live, Shared};
-use crate::swarm::stats::Sample;
+use crate::swarm::plan::{Mix, PlanError, Ramp, Shard, check_prefix, parse_duration, plan};
+use crate::swarm::report::{RunConfig, ServerTrack, Summary, keys};
+use crate::swarm::robot::{ClientReport, Live, Outcome, Shared};
+use crate::swarm::stats::{Histogram, Sample};
 
 pub(crate) const PASSWORD_VARIABLE: &str = "SWARM_PASSWORD";
 const SCRAPE_WAIT: Duration = Duration::from_secs(5);
-/// Robots still running this long after the end are counted as they stand.
+/// Robots still running this long after the end are aborted and counted as such.
 const FINISH_GRACE: Duration = Duration::from_secs(30);
+/// How often the lag probe wakes; a busy runtime wakes it late.
+const LAG_PROBE: Duration = Duration::from_millis(10);
 
 #[derive(Args, Debug)]
 pub(crate) struct SwarmArgs {
@@ -50,6 +56,7 @@ pub(crate) struct SwarmArgs {
     /// Scenario weights.
     #[arg(long, default_value = "idle=40,walk=40,fight=10,coop4=10")]
     mix: String,
+    /// Starts with `swarm`, so no real account is ever logged into.
     #[arg(long, default_value = "swarm")]
     prefix: String,
     /// This process's part of the swarm, `i/n` from 1.
@@ -67,7 +74,7 @@ pub(crate) struct SwarmArgs {
     kcp_tick_ms: u64,
     /// Runtime worker threads, the host's cores when absent.
     #[arg(long)]
-    threads: Option<usize>,
+    threads: Option<NonZeroUsize>,
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -78,6 +85,10 @@ pub(crate) enum SwarmError {
     NoPassword(&'static str),
     #[error("{path}: {source}")]
     File { path: PathBuf, source: io::Error },
+    #[error("{0}: {1}")]
+    Json(PathBuf, serde_json::Error),
+    #[error("no `summary*.json` in {0:?}")]
+    NoSummaries(Vec<PathBuf>),
     #[error("runtime: {0}")]
     Runtime(io::Error),
     #[error("http client: {0}")]
@@ -96,6 +107,7 @@ struct Settings {
 }
 
 pub(crate) fn run(args: SwarmArgs) -> Result<(), SwarmError> {
+    check_prefix(&args.prefix)?;
     let password =
         std::env::var(PASSWORD_VARIABLE).map_err(|_| SwarmError::NoPassword(PASSWORD_VARIABLE))?;
     let settings = Settings {
@@ -104,7 +116,7 @@ pub(crate) fn run(args: SwarmArgs) -> Result<(), SwarmError> {
         ramp: args.ramp.parse()?,
         mix: args.mix.parse()?,
         duration: parse_duration(&args.duration)?,
-        sample_every: parse_duration(&args.sample_every)?,
+        sample_every: parse_duration(&args.sample_every)?.max(Duration::from_secs(1)),
         args,
     };
 
@@ -113,7 +125,7 @@ pub(crate) fn run(args: SwarmArgs) -> Result<(), SwarmError> {
 
     let mut builder = tokio::runtime::Builder::new_multi_thread();
     if let Some(threads) = settings.args.threads {
-        builder.worker_threads(threads);
+        builder.worker_threads(threads.get());
     }
     let runtime = builder.enable_all().build().map_err(SwarmError::Runtime)?;
 
@@ -140,6 +152,7 @@ async fn drive(settings: Settings) -> Result<(), SwarmError> {
     let started_at = OffsetDateTime::now_utc()
         .format(&Rfc3339)
         .unwrap_or_default();
+    let cpu_at_start = cpu_seconds();
     let start = Instant::now();
     let shared = Arc::new(Shared {
         http: reqwest::Client::builder()
@@ -156,6 +169,9 @@ async fn drive(settings: Settings) -> Result<(), SwarmError> {
         live: Live::default(),
         hosts,
     });
+
+    let (stop_probe, probe_stopped) = oneshot::channel();
+    let probe = tokio::spawn(probe_lag(shared.clone(), probe_stopped));
 
     let mut robots = JoinSet::new();
     for (position, &slot) in slots.iter().enumerate() {
@@ -179,9 +195,15 @@ async fn drive(settings: Settings) -> Result<(), SwarmError> {
         .collect();
     let (mut reports, timeline) =
         watch_robots(&shared, &mut robots, &mut servers, settings.sample_every).await;
+
+    let reported: HashSet<u32> = reports.iter().map(|report| report.index).collect();
+    let aborted = slots.iter().filter(|slot| !reported.contains(&slot.index));
+    reports.extend(aborted.map(|&slot| ClientReport::new(slot, Outcome::Aborted)));
     reports.sort_by_key(|report| report.index);
 
-    let wall_s = start.elapsed().as_secs_f64();
+    let _ = stop_probe.send(());
+    let lag = probe.await.unwrap_or_default();
+
     let run = RunConfig {
         started_at,
         shard: format!("{}/{}", shard.index, shard.count),
@@ -189,10 +211,22 @@ async fn drive(settings: Settings) -> Result<(), SwarmError> {
         mix: args.mix.clone(),
         ramp: args.ramp.clone(),
         duration_s: duration.as_secs_f64(),
-        wall_s,
+        sample_every_s: settings.sample_every.as_secs_f64(),
+        wall_s: start.elapsed().as_secs_f64(),
+        swarm_cpu_s: cpu_seconds() - cpu_at_start,
     };
 
-    write_outputs(&args.out, *shard, run, &reports, servers, timeline)
+    let summary = report::summarize(run, &reports, servers, timeline, lag);
+    let suffix = match shard.count {
+        1 => String::new(),
+        count => format!("-{}of{count}", shard.index),
+    };
+    write_file(
+        &args.out,
+        &format!("clients{suffix}.csv"),
+        &report::clients_csv(&reports),
+    )?;
+    write_summary(&args.out, &suffix, &summary)
 }
 
 /// Samples the swarm and the servers until every robot reported, stopping early on Ctrl-C.
@@ -204,7 +238,7 @@ async fn watch_robots(
 ) -> (Vec<ClientReport>, Vec<Sample>) {
     let mut reports = Vec::new();
     let mut timeline = Vec::new();
-    let mut tick = interval(sample_every.max(Duration::from_secs(1)));
+    let mut tick = interval(sample_every);
     tick.set_missed_tick_behavior(MissedTickBehavior::Skip);
     let give_up = shared.end + FINISH_GRACE;
 
@@ -218,8 +252,12 @@ async fn watch_robots(
             _ = tick.tick() => {
                 let sample = sample(shared, servers).await;
                 eprintln!(
-                    "[{:>6.0} s] online {}, failed {}, sent {}, received {}",
-                    sample.at_s, sample.online, sample.failed, sample.sent, sample.received
+                    "[{:>6.0} s] online {}, failed {}, swarm failed {}, lag {:.0} ms",
+                    shared.start.elapsed().as_secs_f64(),
+                    sample.online,
+                    sample.failed,
+                    sample.swarm_failed,
+                    sample.swarm_lag_ms
                 );
                 timeline.push(sample);
             }
@@ -227,9 +265,14 @@ async fn watch_robots(
                 eprintln!("stopping: robots log out at their next look");
                 shared.stop.store(true, Ordering::Relaxed);
             }
-            () = tokio::time::sleep_until(give_up) => {
-                eprintln!("{} robots still running past the grace, left out", robots.len());
+            () = sleep_until(give_up) => {
+                eprintln!("{} robots still running past the grace, aborted", robots.len());
                 robots.abort_all();
+                while let Some(joined) = robots.join_next().await {
+                    if let Ok(report) = joined {
+                        reports.push(report);
+                    }
+                }
                 break;
             }
         }
@@ -240,18 +283,44 @@ async fn watch_robots(
     (reports, timeline)
 }
 
+/// Sleeps on a fixed 10 ms schedule and records how late each wake is.
+async fn probe_lag(shared: Arc<Shared>, mut stop: oneshot::Receiver<()>) -> Histogram {
+    let mut lag = Histogram::default();
+    let mut due = Instant::now();
+    loop {
+        due += LAG_PROBE;
+        tokio::select! {
+            _ = &mut stop => return lag,
+            () = sleep_until(due) => {}
+        }
+
+        let late = u64::try_from(due.elapsed().as_micros()).unwrap_or(u64::MAX);
+        lag.record(late);
+        shared.live.lag_max_us.fetch_max(late, Ordering::Relaxed);
+        if due.elapsed() > LAG_PROBE {
+            due = Instant::now();
+        }
+    }
+}
+
 async fn sample(shared: &Shared, servers: &mut [ServerTrack]) -> Sample {
     let live = &shared.live;
-    let at_s = shared.start.elapsed().as_secs_f64();
+    let load = |counter: &AtomicU64| counter.load(Ordering::Relaxed);
     let mut sample = Sample {
-        at_s,
-        online: live.online.load(Ordering::Relaxed),
-        failed: live.failed.load(Ordering::Relaxed),
-        sent: live.sent.load(Ordering::Relaxed),
-        received: live.received.load(Ordering::Relaxed),
+        at_unix_ms: unix_millis(),
+        online: load(&live.online),
+        attempts: load(&live.attempts),
+        failed: load(&live.failed),
+        swarm_failed: load(&live.swarm_failed),
+        sent: load(&live.sent),
+        received: load(&live.received),
+        swarm_cpu_s: cpu_seconds(),
+        swarm_lag_ms: live.lag_max_us.swap(0, Ordering::Relaxed) as f64 / 1000.0,
         ..Sample::default()
     };
 
+    let at_s = shared.start.elapsed().as_secs_f64();
+    let (mut players, mut sessions) = (None, None);
     for server in servers.iter_mut() {
         let Some(page) = scrape(&shared.http, &server.url).await else {
             server.failed_scrapes += 1;
@@ -262,14 +331,33 @@ async fn sample(shared: &Shared, servers: &mut [ServerTrack]) -> Sample {
             server.process = prom::process_label(&page);
         }
         let totals = prom::totals(&page);
-        if let Some(&overruns) = totals.get(TICK_OVERRUNS) {
-            *sample.tick_overruns.get_or_insert(0.0) += overruns;
+        let value = |key: &str| totals.get(key).copied();
+        let add = |into: &mut Option<f64>, value: Option<f64>| {
+            if let Some(value) = value {
+                *into = Some(into.unwrap_or(0.0) + value);
+            }
+        };
+        let peak = |into: &mut Option<f64>, value: Option<f64>| {
+            if let Some(value) = value {
+                *into = Some(into.map_or(value, |seen: f64| seen.max(value)));
+            }
+        };
+
+        if server.is("game") {
+            add(&mut players, value(keys::GAME_ONLINE));
         }
-        if let Some(&p99) = totals.get(TICK_P99) {
-            sample.tick_p99_s = Some(sample.tick_p99_s.map_or(p99, |seen| seen.max(p99)));
+        if server.is("gate") {
+            add(&mut sessions, value(keys::GATE_SESSIONS));
         }
+        peak(&mut sample.tick_p99_s, value(keys::TICK_P99));
+        peak(&mut sample.tick_late_p99_s, value(keys::TICK_LATE_P99));
+        peak(&mut sample.tick_period_s, value(keys::TICK_PERIOD));
+        add(&mut sample.tick_overruns, value(keys::TICK_OVERRUNS));
+        peak(&mut sample.gate_busy, value(keys::GATE_BUSY));
+        add(&mut sample.retransmits, value(keys::RETRANSMITS));
         server.record(at_s, totals);
     }
+    sample.region_online = players.or(sessions);
 
     sample
 }
@@ -282,34 +370,87 @@ async fn scrape(http: &reqwest::Client, url: &str) -> Option<String> {
     timeout(SCRAPE_WAIT, response.text()).await.ok()?.ok()
 }
 
-fn write_outputs(
-    out: &Path,
-    shard: Shard,
-    run: RunConfig,
-    reports: &[ClientReport],
-    servers: Vec<ServerTrack>,
-    timeline: Vec<Sample>,
-) -> Result<(), SwarmError> {
-    let suffix = match shard.count {
-        1 => String::new(),
-        count => format!("-{}of{count}", shard.index),
-    };
-    let write = |name: &str, extension: &str, text: &str| {
-        let path = out.join(format!("{name}{suffix}.{extension}"));
-        fs::write(&path, text).map_err(|source| file_error(&path, source))
-    };
+/// `swarm-merge`: every `summary*.json` in `dirs` folded into `summary-merged.*` in `out`.
+pub(crate) fn merge_run(dirs: &[PathBuf], out: Option<&Path>) -> Result<(), SwarmError> {
+    let mut summaries = Vec::new();
+    for dir in dirs {
+        let entries = fs::read_dir(dir).map_err(|source| file_error(dir, source))?;
+        let mut paths: Vec<PathBuf> = entries
+            .filter_map(|entry| Some(entry.ok()?.path()))
+            .filter(|path| is_shard_summary(path))
+            .collect();
+        paths.sort();
 
-    write("clients", "csv", &report::clients_csv(reports))?;
-    write("timeline", "csv", &report::timeline_csv(&timeline))?;
+        for path in paths {
+            let text = fs::read_to_string(&path).map_err(|source| file_error(&path, source))?;
+            let summary: Summary =
+                serde_json::from_str(&text).map_err(|error| SwarmError::Json(path, error))?;
+            summaries.push(summary);
+        }
+    }
 
-    let summary = report::summarize(run, reports, servers, timeline);
-    let json = serde_json::to_string_pretty(&summary).expect("a summary always serializes");
-    let text = report::text(&summary);
-    write("summary", "json", &json)?;
-    write("summary", "txt", &text)?;
+    if summaries.is_empty() {
+        return Err(SwarmError::NoSummaries(dirs.to_vec()));
+    }
+
+    let out = out.unwrap_or(&dirs[0]);
+    eprintln!("merging {} shard summaries", summaries.len());
+    write_summary(out, "-merged", &merge::merge_summaries(summaries))
+}
+
+fn is_shard_summary(path: &Path) -> bool {
+    let name = path
+        .file_name()
+        .and_then(|name| name.to_str())
+        .unwrap_or_default();
+    name.starts_with("summary") && name.ends_with(".json") && name != "summary-merged.json"
+}
+
+fn write_summary(out: &Path, suffix: &str, summary: &Summary) -> Result<(), SwarmError> {
+    let json = serde_json::to_string_pretty(summary).expect("a summary always serializes");
+    let text = report::text(summary);
+    write_file(
+        out,
+        &format!("timeline{suffix}.csv"),
+        &report::timeline_csv(&summary.timeline),
+    )?;
+    write_file(out, &format!("summary{suffix}.json"), &json)?;
+    write_file(out, &format!("summary{suffix}.txt"), &text)?;
     print!("{text}");
 
     Ok(())
+}
+
+fn write_file(out: &Path, name: &str, text: &str) -> Result<(), SwarmError> {
+    let path = out.join(name);
+    fs::write(&path, text).map_err(|source| file_error(&path, source))
+}
+
+fn unix_millis() -> u64 {
+    let since = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap_or_default();
+    u64::try_from(since.as_millis()).unwrap_or(u64::MAX)
+}
+
+/// User and system CPU time of this process so far.
+#[cfg(unix)]
+fn cpu_seconds() -> f64 {
+    let mut usage = std::mem::MaybeUninit::<libc::rusage>::zeroed();
+    // SAFETY: `usage` is a valid out pointer, and `RUSAGE_SELF` asks for this process.
+    if unsafe { libc::getrusage(libc::RUSAGE_SELF, usage.as_mut_ptr()) } != 0 {
+        return 0.0;
+    }
+    // SAFETY: a zero return means `getrusage` filled `usage`.
+    let usage = unsafe { usage.assume_init() };
+    let seconds = |time: libc::timeval| time.tv_sec as f64 + time.tv_usec as f64 / 1e6;
+
+    seconds(usage.ru_utime) + seconds(usage.ru_stime)
+}
+
+#[cfg(not(unix))]
+fn cpu_seconds() -> f64 {
+    0.0
 }
 
 fn file_error(path: &Path, source: io::Error) -> SwarmError {

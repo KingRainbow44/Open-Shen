@@ -76,6 +76,14 @@ enum Command {
     HashPassword,
     /// Logs in many robots at once and reports login times, round trips and server load.
     Swarm(swarm::SwarmArgs),
+    /// Folds the `summary*.json` of every shard in the folders into one `summary-merged.*`.
+    SwarmMerge {
+        #[arg(required = true)]
+        dirs: Vec<PathBuf>,
+        /// Where the merged files go, the first folder when absent.
+        #[arg(long)]
+        out: Option<PathBuf>,
+    },
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -116,6 +124,9 @@ fn main() -> ExitCode {
         Command::Compare { dir } => compare_folder(&dir),
         Command::HashPassword => hash_password().map(|()| true),
         Command::Swarm(args) => swarm::run(args).map(|()| true).map_err(CliError::from),
+        Command::SwarmMerge { dirs, out } => swarm::merge_run(&dirs, out.as_deref())
+            .map(|()| true)
+            .map_err(CliError::from),
     };
 
     match outcome {

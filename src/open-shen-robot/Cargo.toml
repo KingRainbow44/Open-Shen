@@ -8,6 +8,7 @@ publish.workspace = true
 [dependencies]
 base64 = { workspace = true }
 clap = { workspace = true }
+libc = { workspace = true }
 open-shen-crypto = { workspace = true }
 open-shen-kcp = { workspace = true }
 open-shen-proto = { workspace = true, features = ["v72"] }

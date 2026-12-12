@@ -21,6 +21,19 @@ const WALK_RADIUS: f32 = 4.0;
 /// A slow walk's speed, well under any speed check.
 const WALK_SPEED: f32 = 2.0;
 const HIT_DAMAGE: f32 = 10.0;
+/// The lists a recorded 7.2 login asks about.
+const ACTIVITY_IDS: &[u32] = &[
+    2004, 2005, 2009, 2010, 2012, 2014, 2016, 2017, 2052, 5002, 5006, 5011, 5014, 5017, 5024, 5034,
+    5037, 5049, 5053, 5079, 5091, 5095, 5099, 5107, 5108, 5111, 5114, 5119, 5143, 5148, 5176, 5177,
+    5269, 5294, 5299, 5338, 5350, 5353, 5354, 5356, 5357, 6015,
+];
+const AREA_IDS: &[u32] = &[
+    1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 17, 18, 200, 19, 300, 20, 21, 22, 23, 24, 25,
+    29, 26, 27, 28, 32, 30, 31, 33, 34, 35, 36, 37, 38, 39, 40, 41, 47, 42, 600, 44, 43, 45, 46,
+    48, 49, 53, 51, 800, 52, 70, 71, 72, 73, 74, 75, 77, 1000, 76, 900, 910, 920, 55, 56, 57, 58,
+    59, 60, 61,
+];
+const CITY_IDS: &[u32] = &[1, 2, 3, 100, 99, 4, 101, 102, 5, 103, 104, 6, 7, 8, 9, 105];
 
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub(crate) struct Position {
@@ -164,6 +177,85 @@ pub(crate) fn join_req(host_uid: u64) -> Result<Encoded, CodecError> {
     encode_client("JoinPlayerSceneReq", &json!({ "target_uid": host_uid }))
 }
 
+/// Where in the first scene entry a part of the 7.2 client's request burst goes out.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Burst {
+    AfterLogin,
+    BeforeInitFinish,
+    BeforePostEnter,
+    AfterPostEnter,
+}
+
+/// What a recorded 7.2 login requests around scene entry, so a robot's login costs the same.
+///
+/// Requests tied to where the player stands (`EnterWorldAreaReq`, `QueryPathReq`) are left out.
+pub(crate) fn login_burst(at: Burst, uid: u32, scene_id: u32) -> Result<Vec<Encoded>, CodecError> {
+    let scene = json!({ "belong_uid": uid, "scene_id": scene_id });
+    let bodies = match at {
+        Burst::AfterLogin => vec![
+            ("GetPlayerSocialDetailReq", json!({ "uid": uid })),
+            ("GetShopReq", json!({ "shop_type": 2000 })),
+            ("GetShopReq", json!({ "shop_type": 2003 })),
+            (
+                "GetActivityInfoReq",
+                json!({ "activity_id_list": ACTIVITY_IDS }),
+            ),
+            ("TowerAllDataReq", json!({})),
+            ("QueryCodexMonsterBeKilledNumReq", json!({})),
+            ("GetPlayerFriendListReq", json!({})),
+            ("GetPlayerBlacklistReq", json!({})),
+            ("GetChatEmojiCollectionReq", json!({})),
+            ("GetShopReq", json!({ "shop_type": 900 })),
+            ("PullRecentChatReq", json!({ "pull_num": 20 })),
+        ],
+        Burst::BeforeInitFinish => vec![
+            ("PersonalLineAllDataReq", json!({})),
+            ("ReunionBriefInfoReq", json!({})),
+            ("GetRegionSearchReq", json!({})),
+            ("GetAllActivatedBargainDataReq", json!({})),
+            (
+                "GetBeyondPlayerSocialInfoReq",
+                json!({ "param": u32::MAX - 1, "player_uid_list": [CONSOLE_UID] }),
+            ),
+            ("PathfindingEnterSceneReq", json!({ "scene_id": scene_id })),
+            ("ToTheMoonEnterSceneReq", json!({ "scene_id": scene_id })),
+            ("GetScenePointReq", scene.clone()),
+            ("GetSceneAreaReq", scene.clone()),
+        ],
+        Burst::BeforePostEnter => vec![
+            ("GetWidgetSlotReq", json!({})),
+            ("GetWidgetQuickSlotListReq", json!({})),
+        ],
+        Burst::AfterPostEnter => vec![
+            ("GetMapAreaReq", json!({})),
+            (
+                "GetAreaExplorePointReq",
+                json!({ "area_id_list": AREA_IDS }),
+            ),
+            (
+                "GetScenePointReq",
+                json!({ "belong_uid": uid, "scene_id": scene_id, "is_relogin": true }),
+            ),
+            (
+                "GetInvestigationMonsterReq",
+                json!({ "city_id_list": CITY_IDS }),
+            ),
+            ("GetAllSceneGalleryInfoReq", json!({})),
+            ("GetPlayerHomeCompInfoReq", json!({})),
+            ("GetFurnitureCurModuleArrangeCountReq", json!({})),
+            ("FurnitureMakeReq", json!({})),
+            ("GetHomeExchangeWoodInfoReq", json!({})),
+            ("GetRegionSearchReq", json!({})),
+            ("QueryCodexMonsterBeKilledNumReq", json!({})),
+        ],
+    };
+
+    bodies
+        .iter()
+        .map(|(kind, body)| encode_client(kind, body))
+        .collect()
+}
+
 fn union(kind: &str, body: &Json) -> Result<Encoded, CodecError> {
     let (cmd_id, inner) = encode_client(kind, body)?;
     let entry = json!({ "message_id": cmd_id.0, "body": STANDARD.encode(inner) });
@@ -213,6 +305,22 @@ mod tests {
         for (encoded, kind) in sent {
             assert_eq!(kind_of(encoded), kind);
         }
+    }
+
+    #[test]
+    fn every_login_burst_request_encodes() {
+        let points = [
+            (Burst::AfterLogin, 11),
+            (Burst::BeforeInitFinish, 9),
+            (Burst::BeforePostEnter, 2),
+            (Burst::AfterPostEnter, 11),
+        ];
+        for (at, count) in points {
+            let burst = login_burst(at, 100000002, 3).unwrap();
+            assert_eq!(burst.len(), count, "{at:?}");
+        }
+        let first = login_burst(Burst::AfterLogin, 7, 3).unwrap().remove(0);
+        assert_eq!(kind_of(first), "GetPlayerSocialDetailReq");
     }
 
     #[test]

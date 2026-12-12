@@ -5,15 +5,17 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use open_shen_crypto::{ServerSeed, SessionSeed, session_pad};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use serde_json::Value as Json;
 use tokio::sync::watch;
 use tokio::time::{Duration, Instant, sleep_until};
 
-use crate::codec::{CodecError, decode_server};
+use crate::codec::{CodecError, VERSION, decode_server};
 use crate::replay::client::{self, ClientError, GateSession};
-use crate::swarm::packets::{self, Encoded, Position};
+use crate::swarm::packets::{self, Burst, Encoded, Position};
+use crate::swarm::pings::{PingCounts, Pings};
 use crate::swarm::plan::{Scenario, Slot};
+use crate::swarm::stats::Histogram;
 
 const PING_EVERY: Duration = Duration::from_secs(5);
 const MOVE_EVERY: Duration = Duration::from_millis(100);
@@ -46,9 +48,13 @@ pub(crate) struct Shared {
 #[derive(Default)]
 pub(crate) struct Live {
     pub online: AtomicU64,
+    pub attempts: AtomicU64,
     pub failed: AtomicU64,
+    pub swarm_failed: AtomicU64,
     pub sent: AtomicU64,
     pub received: AtomicU64,
+    /// The worst swarm timer lateness since the timeline last took it.
+    pub lag_max_us: AtomicU64,
 }
 
 /// Counts the robot online while it lives.
@@ -67,7 +73,7 @@ impl Drop for Online<'_> {
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub(crate) enum Stage {
     Sdk,
@@ -87,11 +93,18 @@ pub(crate) enum Outcome {
         stage: Stage,
         error: String,
     },
+    /// The robot's fault, not the region's: a socket it couldn't open, a body it couldn't encode.
+    SwarmFailed {
+        stage: Stage,
+        error: String,
+    },
     /// The gate closed the session, or it went silent.
     Kicked {
         stage: Stage,
         reason: String,
     },
+    /// Still running when the grace after the end ran out.
+    Aborted,
 }
 
 #[derive(Clone, Copy, Debug, Default, Serialize)]
@@ -109,14 +122,15 @@ impl LoginTimes {
     }
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Debug)]
 pub(crate) struct ClientReport {
     pub index: u32,
     pub scenario: Scenario,
     pub outcome: Outcome,
     pub login: Option<LoginTimes>,
-    #[serde(skip)]
-    pub rtt_us: Vec<u32>,
+    pub rtt: Histogram,
+    pub pings: PingCounts,
+    pub handshake_retries: u32,
     pub sent: u64,
     pub received: u64,
     pub online_s: f64,
@@ -124,6 +138,25 @@ pub(crate) struct ClientReport {
     pub hits: u64,
     /// Co-op only: whether the guest reached the host's world, or the host saw its guests arrive.
     pub joined: bool,
+}
+
+impl ClientReport {
+    pub fn new(slot: Slot, outcome: Outcome) -> Self {
+        Self {
+            index: slot.index,
+            scenario: slot.scenario,
+            outcome,
+            login: None,
+            rtt: Histogram::default(),
+            pings: PingCounts::default(),
+            handshake_retries: 0,
+            sent: 0,
+            received: 0,
+            online_s: 0.0,
+            hits: 0,
+            joined: false,
+        }
+    }
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -149,6 +182,9 @@ impl RobotError {
                 Outcome::Kicked { stage, reason: reason.clone() }
             }
             Self::Silent => Outcome::Kicked { stage, reason: self.to_string() },
+            Self::Client(ClientError::Io(_)) | Self::Codec(_) => {
+                Outcome::SwarmFailed { stage, error: self.to_string() }
+            }
             _ => Outcome::Failed { stage, error: self.to_string() },
         }
     }
@@ -158,25 +194,19 @@ impl RobotError {
 pub(crate) async fn run(slot: Slot, starts_at: Instant, shared: &Shared) -> ClientReport {
     sleep_until(starts_at).await;
 
-    let mut report = ClientReport {
-        index: slot.index,
-        scenario: slot.scenario,
-        outcome: Outcome::Finished,
-        login: None,
-        rtt_us: Vec::new(),
-        sent: 0,
-        received: 0,
-        online_s: 0.0,
-        hits: 0,
-        joined: false,
-    };
     if shared.stop.load(Ordering::Relaxed) || Instant::now() >= shared.end {
-        report.outcome = Outcome::NotStarted;
-        return report;
+        return ClientReport::new(slot, Outcome::NotStarted);
     }
 
+    let mut report = ClientReport::new(slot, Outcome::Finished);
+    shared.live.attempts.fetch_add(1, Ordering::Relaxed);
     if let Err(outcome) = login_and_play(slot, shared, &mut report).await {
-        shared.live.failed.fetch_add(1, Ordering::Relaxed);
+        let live = &shared.live;
+        let counter = match outcome {
+            Outcome::SwarmFailed { .. } => &live.swarm_failed,
+            _ => &live.failed,
+        };
+        counter.fetch_add(1, Ordering::Relaxed);
         report.outcome = outcome;
     }
 
@@ -208,12 +238,14 @@ async fn login_and_play(
         .await
         .map_err(|error| RobotError::from(error).outcome(Stage::Gate))?;
     gate.set_tick(shared.kcp_tick);
+    report.handshake_retries = gate.retries;
 
     let mut robot = Robot::new(slot, shared, gate);
     let entered = robot.enter(&login, &region.ticket).await;
-    report.sent = robot.sent;
-    report.received = robot.received;
-    entered.map_err(|error| error.outcome(Stage::Enter))?;
+    if let Err(error) = entered {
+        robot.file(report);
+        return Err(error.outcome(Stage::Enter));
+    }
 
     times.enter_us = micros(started.elapsed());
     report.login = Some(times);
@@ -224,11 +256,7 @@ async fn login_and_play(
     report.online_s = in_world.elapsed().as_secs_f64();
     drop(online);
 
-    report.sent = robot.sent;
-    report.received = robot.received;
-    report.joined = robot.joined;
-    report.hits = robot.hits;
-    report.rtt_us = std::mem::take(&mut robot.rtt_us);
+    robot.file(report);
     played.map_err(|error| error.outcome(Stage::Play))?;
 
     if let Err(error) = robot.gate.disconnect().await {
@@ -262,9 +290,11 @@ struct Robot<'a> {
     origin: Position,
     avatar: Option<u32>,
     monsters: Vec<u32>,
+    scene_id: u32,
+    /// The 7.2 client's request burst still goes out on the first scene entry.
+    burst: bool,
     ping_seq: u32,
-    ping_sent: Option<Instant>,
-    rtt_us: Vec<u32>,
+    pings: Pings,
     move_seq: u32,
     sent: u64,
     received: u64,
@@ -287,9 +317,10 @@ impl<'a> Robot<'a> {
             origin: Position::default(),
             avatar: None,
             monsters: Vec::new(),
+            scene_id: 0,
+            burst: true,
             ping_seq: 0,
-            ping_sent: None,
-            rtt_us: Vec::new(),
+            pings: Pings::default(),
             move_seq: 0,
             sent: 0,
             received: 0,
@@ -298,6 +329,17 @@ impl<'a> Robot<'a> {
             joined: false,
             hits: 0,
         }
+    }
+
+    /// Copies what the robot counted into its report.
+    fn file(&mut self, report: &mut ClientReport) {
+        self.pings.finish(Instant::now());
+        report.rtt = std::mem::take(&mut self.pings.rtt);
+        report.pings = self.pings.counts.clone();
+        report.sent = self.sent;
+        report.received = self.received;
+        report.joined = self.joined;
+        report.hits = self.hits;
     }
 
     async fn send(&mut self, (cmd_id, body): Encoded) -> Result<(), RobotError> {
@@ -329,7 +371,7 @@ impl<'a> Robot<'a> {
         Ok(())
     }
 
-    /// Runs the scenario until the swarm's end.
+    /// Runs the scenario until the swarm's end, each action on a fixed schedule.
     async fn play(&mut self) -> Result<(), RobotError> {
         let now = Instant::now();
         let mut next_ping = now;
@@ -348,19 +390,19 @@ impl<'a> Robot<'a> {
             }
 
             if now >= next_ping {
-                self.ping().await?;
-                next_ping = now + PING_EVERY;
+                self.ping(next_ping).await?;
+                next_ping = next_due(next_ping, PING_EVERY, now);
             }
 
             let walking = matches!(self.slot.scenario, Scenario::Walk | Scenario::Fight);
             if walking && now >= next_move && self.entry == Entry::InScene {
                 self.walk().await?;
-                next_move = now + MOVE_EVERY;
+                next_move = next_due(next_move, MOVE_EVERY, now);
             }
 
             if self.slot.scenario == Scenario::Fight && now >= next_hit {
                 self.hit().await?;
-                next_hit = now + HIT_EVERY;
+                next_hit = next_due(next_hit, HIT_EVERY, now);
             }
 
             if let Some(host) = &host {
@@ -399,7 +441,8 @@ impl<'a> Robot<'a> {
         self.send(packets::apply_req(host_uid)?).await
     }
 
-    async fn ping(&mut self) -> Result<(), RobotError> {
+    /// Timed from `due`, so a robot that got round to it late still counts the wait.
+    async fn ping(&mut self, due: Instant) -> Result<(), RobotError> {
         self.ping_seq += 1;
         let client_time = SystemTime::now()
             .duration_since(UNIX_EPOCH)
@@ -407,7 +450,7 @@ impl<'a> Robot<'a> {
             .as_secs();
         self.send(packets::ping_req(self.ping_seq, client_time)?)
             .await?;
-        self.ping_sent = Some(Instant::now());
+        self.pings.sent(self.ping_seq, due);
 
         Ok(())
     }
@@ -456,6 +499,14 @@ impl<'a> Robot<'a> {
             .fetch_add(frames.len() as u64, Ordering::Relaxed);
 
         for frame in frames {
+            // Most of what the gate sends needs no answer, so it is never decoded.
+            let wanted = VERSION
+                .kind(frame.cmd_id)
+                .is_some_and(|kind| answers(kind.name()));
+            if !wanted {
+                continue;
+            }
+
             // Bodies the 7.2 numbering can't decode carry nothing a robot answers.
             let Ok((kind, body)) = decode_server(frame.cmd_id, &frame.body) else {
                 continue;
@@ -487,9 +538,11 @@ impl<'a> Robot<'a> {
                     .switch_to_session(session_pad(SessionSeed::plain(ServerSeed(seed))));
                 self.uid = entity_id(&body["uid"]).unwrap_or_default();
             }
+            "PlayerLoginRsp" if self.burst => self.send_burst(Burst::AfterLogin).await?,
             "DoSetPlayerBornDataNotify" => self.send(packets::born_req()?).await?,
             "PlayerEnterSceneNotify" => {
                 let token = integer(&body["enter_scene_token"]).unwrap_or_default();
+                self.scene_id = entity_id(&body["scene_id"]).unwrap_or_default();
                 self.origin = Position::from_json(&body["pos"]);
                 self.entry = Entry::Ready { token };
                 self.send(packets::scene_step("EnterSceneReadyReq", token)?)
@@ -499,9 +552,8 @@ impl<'a> Robot<'a> {
             "SceneInitFinishRsp" => self.next_step(kind).await?,
             "EnterSceneDoneRsp" => self.next_step(kind).await?,
             "PingRsp" => {
-                if let Some(sent) = self.ping_sent.take() {
-                    self.rtt_us.push(micros(sent.elapsed()));
-                }
+                let seq = entity_id(&body["seq"]).unwrap_or_default();
+                self.pings.answered(seq, Instant::now());
             }
             "SceneTeamUpdateNotify" => self.learn_avatar(body),
             "SceneEntityAppearNotify" => self.learn_monsters(body),
@@ -551,7 +603,27 @@ impl<'a> Robot<'a> {
             self.entered_at = Instant::now();
         }
 
-        self.send(packets::scene_step(next, token)?).await
+        if self.burst && next == "SceneInitFinishReq" {
+            self.send_burst(Burst::BeforeInitFinish).await?;
+        }
+        if self.burst && next == "PostEnterSceneReq" {
+            self.send_burst(Burst::BeforePostEnter).await?;
+        }
+        self.send(packets::scene_step(next, token)?).await?;
+        if self.burst && next == "PostEnterSceneReq" {
+            self.send_burst(Burst::AfterPostEnter).await?;
+            self.burst = false;
+        }
+
+        Ok(())
+    }
+
+    async fn send_burst(&mut self, at: Burst) -> Result<(), RobotError> {
+        for encoded in packets::login_burst(at, self.uid, self.scene_id)? {
+            self.send(encoded).await?;
+        }
+
+        Ok(())
     }
 
     fn learn_avatar(&mut self, body: &Json) {
@@ -575,6 +647,33 @@ impl<'a> Robot<'a> {
     }
 }
 
+/// The kinds `answer` acts on.
+fn answers(kind: &str) -> bool {
+    matches!(
+        kind,
+        "GetPlayerTokenRsp"
+            | "PlayerLoginRsp"
+            | "DoSetPlayerBornDataNotify"
+            | "PlayerEnterSceneNotify"
+            | "EnterSceneReadyRsp"
+            | "SceneInitFinishRsp"
+            | "EnterSceneDoneRsp"
+            | "PingRsp"
+            | "SceneTeamUpdateNotify"
+            | "SceneEntityAppearNotify"
+            | "SceneEntityDisappearNotify"
+            | "PlayerApplyEnterMpNotify"
+            | "PlayerApplyEnterMpResultNotify"
+            | "PlayerApplyEnterMpRsp"
+    )
+}
+
+/// The next slot of a schedule every `period` from `due`, skipping slots already past at `now`.
+fn next_due(due: Instant, period: Duration, now: Instant) -> Instant {
+    let missed = now.saturating_duration_since(due).as_nanos() / period.as_nanos();
+    due + period * (u32::try_from(missed).unwrap_or(u32::MAX - 1) + 1)
+}
+
 fn integer(json: &Json) -> Option<u64> {
     json.as_u64().or_else(|| json.as_str()?.parse().ok())
 }
@@ -585,4 +684,38 @@ fn entity_id(json: &Json) -> Option<u32> {
 
 fn list(json: &Json) -> impl Iterator<Item = &Json> {
     json.as_array().into_iter().flatten()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_schedule_keeps_its_slots_and_skips_the_ones_already_missed() {
+        let start = Instant::now();
+        let period = Duration::from_millis(100);
+        let at = |ms: u64| start + Duration::from_millis(ms);
+        assert_eq!(next_due(start, period, at(3)), at(100));
+        assert_eq!(next_due(start, period, at(100)), at(200));
+        assert_eq!(next_due(start, period, at(350)), at(400));
+    }
+
+    #[test]
+    fn a_closed_session_is_kicked_and_a_robot_side_fault_is_the_swarm_s() {
+        let closed = RobotError::Client(ClientError::Closed("ServerKick".into()));
+        assert!(matches!(
+            closed.outcome(Stage::Play),
+            Outcome::Kicked { .. }
+        ));
+        let socket = RobotError::Client(ClientError::Io(std::io::ErrorKind::Other.into()));
+        assert!(matches!(
+            socket.outcome(Stage::Gate),
+            Outcome::SwarmFailed { .. }
+        ));
+        let refused = RobotError::Refused { kind: "PlayerLoginRsp".into(), retcode: 1 };
+        assert!(matches!(
+            refused.outcome(Stage::Enter),
+            Outcome::Failed { .. }
+        ));
+    }
 }

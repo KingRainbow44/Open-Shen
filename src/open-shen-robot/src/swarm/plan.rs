@@ -49,6 +49,20 @@ pub(crate) enum PlanError {
     Shard(String),
     #[error("duration `{0}`: expected a number and s, m or h, as in `90s` or `15m`")]
     Duration(String),
+    #[error("prefix `{0}`: must start with `{SWARM_MARKER}` and hold only a-z, 0-9, `-` and `_`")]
+    Prefix(String),
+}
+
+/// Every robot account starts with it, so a swarm can't log into a real player's account.
+pub(crate) const SWARM_MARKER: &str = "swarm";
+
+pub(crate) fn check_prefix(prefix: &str) -> Result<(), PlanError> {
+    let allowed = |c: char| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-' || c == '_';
+    if prefix.starts_with(SWARM_MARKER) && prefix.chars().all(allowed) {
+        return Ok(());
+    }
+
+    Err(PlanError::Prefix(prefix.to_owned()))
 }
 
 /// `90s`, `15m` or `1h`.
@@ -336,6 +350,18 @@ mod tests {
         assert!(parse_duration("15").is_err());
         assert!(parse_duration("m").is_err());
         assert!(parse_duration("").is_err());
+    }
+
+    #[test]
+    fn a_prefix_must_carry_the_swarm_marker() {
+        for good in ["swarm", "swarm-eu", "swarm_2"] {
+            assert_eq!(check_prefix(good), Ok(()), "{good}");
+        }
+        for bad in [
+            "", "bob", "admin", "test", "Swarm", "swar", "xswarm", "swarm eu", "swarm.1",
+        ] {
+            assert!(check_prefix(bad).is_err(), "{bad}");
+        }
     }
 
     #[test]
