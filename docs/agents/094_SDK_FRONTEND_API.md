@@ -110,12 +110,13 @@ The game-client routes, the built-in registration page and every `G.sdk.*` rpc s
   no CSRF surface and CORS stays credential-free. A website that wants a cookie keeps the token in
   an `HttpOnly; Secure; SameSite=Lax` cookie on its own domain and has its server add the header.
 - **CORS.** `tower-http`'s `CorsLayer` over `/api/v1`: the listed origins only, methods `GET`,
-  `POST`, `DELETE`, request headers `authorization` and `content-type` (never `x-api-key`, so a
+  `POST`, `PATCH`, `DELETE`, request headers `authorization` and `content-type` (never `x-api-key`, so a
   browser can't call an api-key route cross-origin), `Retry-After` exposed, preflight cached an
   hour, no credentials. An empty list allows no cross-origin call.
 - **Rate limits.** `api::limit::Limit` per route, one bootstrap `AddressLimiter` per limit
   (client address from `[sdk.http]`'s proxy rules, IPv6 per /64): `Register` 5 per hour, `SignIn`
-  20 per 15 minutes, `Redeem` 10 per 15 minutes, `General` 120 per minute. Every public and
+  20 per 15 minutes, `Redeem` 10 per 15 minutes, `Rename` 10 per hour, `General` 120 per
+  minute. Every public and
   session route has one; api-key routes have none (a test pins that), but a missing or wrong key
   counts as a failed login from the address in the `LoginLimiter`, checked before the key, so a
   guessing address gets `rate_limited` before it reaches the store. Password sign-ins also go
@@ -134,6 +135,7 @@ Paths are under `/api/v1`. "Package" is the builder that owns the handler.
 | `POST /login` | Public | SignIn | A | 200 `SignedIn` |
 | `POST /logout` | Session | General | A | 204 |
 | `GET /account` | Session | General | D | 200 `Account` |
+| `PATCH /account/username` | Session | Rename | game login | 200 `Account` |
 | `POST /account/delete` | Session | General | D | 202 `Account` |
 | `POST /account/reactivate` | Public | SignIn | D | 200 `SignedIn` |
 | `POST /account/password` | Session | General | B | 200 `SessionOnly` |
@@ -590,6 +592,37 @@ fetches for its signed-in player.
   token or device header -3001.
 - **In-game** (PLT, unticked until run): press Google in the client, sign in with Discord on the
   website, the client reaches the door logged in; a reused ticket is refused with the text.
+- **Buttons.** `passport_switch_status.json` enables `google_login`, `twitter_login` and
+  `facebook_login` (`apple_login` stays off) and `shield_load_config.json` lists `thirdparty`
+  `["gl", "tw", "fb"]`. The client draws its Discord button on its own; it opens the same page.
+- **Password changes.** The ticket route and the redeem both issue through
+  `issue_for_password` against the row they read, so a new password racing either ends the
+  ticket or its session (`invalid_session` on the route, -1 at the client).
+
+## Username rename
+
+Social sign-ins name new accounts `<provider>-<10 of [a-z0-9]>`, which nobody types at the
+game's password login.
+
+- **Storage.** Migration 0015 (MongoDB schema 15): `account.username_chosen`, 1 by default, 0 for
+  an account linked to an identity whose name has the generated shape. `NewAccount` and
+  `AccountRow` carry it; the social sign-in creates with `false`. `Store::set_account_username`
+  writes the lowercased name and `username_chosen = 1` and answers the new row (`None` for no
+  account, `UsernameTaken` when another account holds the name as a username or an email).
+- **`PATCH /api/v1/account/username`**, `Session`, `Limit::Rename` (10 per hour per address),
+  body `{username}` -> 200 `Account`. `Username::parse` first (`invalid_username` with
+  `reason`), then 5 renames per account a day (`rate_limited`, `retry_after_secs` the whole
+  day), then `Accounts::rename`. Every web and game session stays; an account purged since the
+  session check is `invalid_session`. Codes: `bad_request`, `rate_limited`, `invalid_session`,
+  `invalid_username`, `username_taken`, `internal`, `unavailable`.
+- **`Account.username_chosen`** in every `Account` body.
+- **Tests:** data: the write marks the name chosen and refuses a taken one, and the migration
+  marks only generated social names (all four backends). api: the rename keeps the session and
+  marks the name, the new name logs into the game and the old one is gone, taken and malformed
+  names are refused, and the sixth rename of a day is `rate_limited` while another account still
+  renames.
+- **In-game** (PLT, unticked until run): rename a Discord account on the website, set a password
+  on the account page, log into the game with the new name and that password.
 
 ## Progress
 
