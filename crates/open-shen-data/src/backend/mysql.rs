@@ -1495,6 +1495,42 @@ impl MySqlStore {
             .await
     }
 
+    pub async fn create_multi_blob(
+        &self,
+        record: &MultiBlobRecord,
+        now: UnixMillis,
+    ) -> Result<SaveOutcome, DataError> {
+        let key = record.key;
+        let inserted = sqlx::query(INSERT_MULTI_BLOB)
+            .bind(i64::from(record.data_version.0))
+            .bind(record.blob.as_slice())
+            .bind(stored_millis(now))
+            .bind(i64::from(key.kind))
+            .bind(i64::from(key.owner))
+            .bind(i64::from(key.key))
+            .execute(&self.pool)
+            .await;
+        let taken = match inserted {
+            Ok(_) => return Ok(SaveOutcome::Written),
+            Err(error) if is_unique_violation(&error) => error,
+            Err(error) => return Err(error.into()),
+        };
+
+        let stored = sqlx::query(MULTI_BLOB_VERSION)
+            .bind(i64::from(key.kind))
+            .bind(i64::from(key.owner))
+            .bind(i64::from(key.key))
+            .fetch_optional(&self.pool)
+            .await?;
+        let Some(stored) = stored else {
+            return Err(taken.into());
+        };
+
+        let stored =
+            Columns::new(&stored, "multi_blob", multi_blob_label(key)).u32("data_version")?;
+        Ok(SaveOutcome::Stale { stored: DataVersion(stored) })
+    }
+
     pub async fn delete_multi_blob(&self, key: MultiBlobKey) -> Result<bool, DataError> {
         let deleted = sqlx::query(DELETE_MULTI_BLOB)
             .bind(i64::from(key.kind))

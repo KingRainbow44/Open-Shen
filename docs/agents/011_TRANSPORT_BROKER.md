@@ -833,6 +833,7 @@ R.dbgate.offline_op.dead.list  rpc    Q    admin -> dbgate        ListDeadOfflin
 R.dbgate.offline_op.dead.delete rpc   Q    admin -> dbgate        DeleteDeadOfflineOpReq   015
 R.dbgate.multi.load            rpc    Q    multi -> dbgate        LoadMultiBlobsReq        036
 R.dbgate.multi.save            rpc    Q    multi -> dbgate        SaveMultiBlobReq         036
+R.dbgate.multi.create          rpc    Q    multi -> dbgate        SaveMultiBlobReq         095
 R.dbgate.multi.delete          rpc    Q    multi -> dbgate        DeleteMultiBlobReq       036
 R.dbgate.gacha.append          rpc    Q    game -> dbgate         AppendGachaRecordsReq    029
 R.dbgate.gacha.list            rpc    Q    sdk -> dbgate          ListGachaRecordsReq      029

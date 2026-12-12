@@ -1500,6 +1500,37 @@ impl MongoStore {
             .await
     }
 
+    pub async fn create_multi_blob(
+        &self,
+        record: &MultiBlobRecord,
+        now: UnixMillis,
+    ) -> Result<SaveOutcome, DataError> {
+        let key = multi_blob_key(record.key);
+        let mut row = key.clone();
+        row.insert("data_version", i64::from(record.data_version.0));
+        row.insert("blob", blob_field(&record.blob)?);
+        row.insert("updated_at", stored_millis(now));
+
+        let taken = match self.table(MULTI_BLOB).insert_one(row).await {
+            Ok(_) => return Ok(SaveOutcome::Written),
+            Err(error) if is_duplicate(&error) => error,
+            Err(error) => return Err(error.into()),
+        };
+
+        let stored = self
+            .table(MULTI_BLOB)
+            .find_one(key)
+            .projection(doc! { "data_version": 1 })
+            .await?;
+        let Some(stored) = stored else {
+            return Err(taken.into());
+        };
+
+        let label = multi_blob_label(record.key);
+        let stored = Fields::new(&stored, MULTI_BLOB, label).u32("data_version")?;
+        Ok(SaveOutcome::Stale { stored: DataVersion(stored) })
+    }
+
     pub async fn delete_multi_blob(&self, key: MultiBlobKey) -> Result<bool, DataError> {
         let deleted = self
             .table(MULTI_BLOB)

@@ -343,6 +343,9 @@ pub(crate) async fn subscribe(
         .add("multi.load", MULTI, &dbgate::MULTI_LOAD, multi_load)
         .await?;
     listeners
+        .add("multi.create", MULTI, &dbgate::MULTI_CREATE, multi_create)
+        .await?;
+    listeners
         .add("multi.save", MULTI, &dbgate::MULTI_SAVE, multi_save)
         .await?;
     listeners
@@ -1091,14 +1094,47 @@ fn multi_save(
     shared: &Shared,
     req: SaveMultiBlobReq,
 ) -> Result<Planned<SaveMultiBlobRsp>, InvalidRequest> {
+    multi_write(shared, req, MultiWrite::Save)
+}
+
+fn multi_create(
+    shared: &Shared,
+    req: SaveMultiBlobReq,
+) -> Result<Planned<SaveMultiBlobRsp>, InvalidRequest> {
+    multi_write(shared, req, MultiWrite::Create)
+}
+
+#[derive(Clone, Copy)]
+enum MultiWrite {
+    Save,
+    Create,
+}
+
+fn multi_write(
+    shared: &Shared,
+    req: SaveMultiBlobReq,
+    write: MultiWrite,
+) -> Result<Planned<SaveMultiBlobRsp>, InvalidRequest> {
     let record = convert::multi_blob_record(req)?;
     let store = Arc::clone(&shared.store);
 
     Ok(Planned::new(multi_lane(record.key), async move {
-        let saved = SaveResult::from(store.save_multi_blob(&record, UnixMillis::now()).await?);
+        let now = UnixMillis::now();
+        let outcome = match write {
+            MultiWrite::Save => store.save_multi_blob(&record, now).await?,
+            MultiWrite::Create => store.create_multi_blob(&record, now).await?,
+        };
+        let saved = SaveResult::from(outcome);
         let MultiBlobKey { kind, owner, key } = record.key;
         let row = format_args!("multi blob {kind}/{owner}/{key}");
-        record_save("multi", &row, record.data_version.0, saved);
+        match (write, saved) {
+            (MultiWrite::Create, SaveResult::Stale { .. }) => {
+                debug!("multi create of {row} found the key taken");
+                counter!("open_shen_dbgate_saves_total", "aggregate" => "multi", "result" => "taken")
+                    .increment(1);
+            }
+            _ => record_save("multi", &row, record.data_version.0, saved),
+        }
         let (result, stored_data_version) = convert::save_result(saved);
 
         Ok(SaveMultiBlobRsp {
@@ -1425,6 +1461,36 @@ mod tests {
             (SUCC, SaveResult::STALE, 4)
         );
         assert_eq!(load_multi(&client, &[0]).await, [(0, 4)]);
+        shutdown.cancel();
+        served.await.unwrap().unwrap();
+    }
+
+    #[tokio::test]
+    async fn a_multi_blob_create_on_a_taken_key_is_stale_and_keeps_the_row() {
+        let (server, shared, client, shutdown) = serve_multi(2).await;
+        let served = start(server, shared, &shutdown);
+        until_multi_served(&client).await;
+
+        let route = client.route(&dbgate::MULTI_CREATE);
+        let context = Context::default();
+        let created = client.request(&route, &multi_save(0, 1), &context).await;
+        assert_eq!(created.unwrap().result, SaveResult::WRITTEN);
+        let mut theirs = multi_save(0, 1);
+        theirs.blob.as_mut().unwrap().blob = b"theirs".to_vec();
+        let taken = client.request(&route, &theirs, &context).await.unwrap();
+        assert_eq!(
+            (taken.retcode, taken.result, taken.stored_data_version),
+            (SUCC, SaveResult::STALE, 1)
+        );
+
+        let load = client.route(&dbgate::MULTI_LOAD);
+        let req = LoadMultiBlobsReq {
+            kind: MAILBOX,
+            owner: OWNER,
+            ..LoadMultiBlobsReq::default()
+        };
+        let reply = client.request(&load, &req, &context).await.unwrap();
+        assert_eq!(reply.blobs, [multi_save(0, 1).blob.unwrap()]);
         shutdown.cancel();
         served.await.unwrap().unwrap();
     }

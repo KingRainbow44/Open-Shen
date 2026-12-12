@@ -288,6 +288,9 @@ const SAVE_MULTI_BLOB: &str = "INSERT INTO multi_blob \
     ON CONFLICT (kind, owner, key) DO UPDATE SET data_version = excluded.data_version, \
     blob = excluded.blob, updated_at = excluded.updated_at \
     WHERE multi_blob.data_version <= excluded.data_version RETURNING kind";
+const CREATE_MULTI_BLOB: &str = "INSERT INTO multi_blob \
+    (kind, owner, key, data_version, blob, updated_at) VALUES ($1, $2, $3, $4, $5, $6) \
+    ON CONFLICT (kind, owner, key) DO NOTHING RETURNING kind";
 const MULTI_BLOB_VERSION: &str =
     "SELECT data_version FROM multi_blob WHERE kind = $1 AND owner = $2 AND key = $3";
 const DELETE_MULTI_BLOB: &str =
@@ -1380,6 +1383,34 @@ where
     ) -> Result<SaveOutcome, DataError> {
         let key = record.key;
         let written = sqlx::query(SAVE_MULTI_BLOB)
+            .bind(i64::from(key.kind))
+            .bind(i64::from(key.owner))
+            .bind(i64::from(key.key))
+            .bind(i64::from(record.data_version.0))
+            .bind(record.blob.as_slice())
+            .bind(stored_millis(now))
+            .fetch_optional(&self.pool)
+            .await?;
+        if written.is_some() {
+            return Ok(SaveOutcome::Written);
+        }
+
+        let stored = sqlx::query(MULTI_BLOB_VERSION)
+            .bind(i64::from(key.kind))
+            .bind(i64::from(key.owner))
+            .bind(i64::from(key.key));
+
+        self.stale(stored, "multi_blob", multi_blob_label(key))
+            .await
+    }
+
+    pub async fn create_multi_blob(
+        &self,
+        record: &MultiBlobRecord,
+        now: UnixMillis,
+    ) -> Result<SaveOutcome, DataError> {
+        let key = record.key;
+        let written = sqlx::query(CREATE_MULTI_BLOB)
             .bind(i64::from(key.kind))
             .bind(i64::from(key.owner))
             .bind(i64::from(key.key))

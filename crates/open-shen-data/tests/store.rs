@@ -592,6 +592,7 @@ suite!(
         purging_a_player_forgets_its_trimmed_request_ids,
         multi_blobs_load_all_keys_of_one_owner_in_key_order,
         a_multi_blob_save_with_a_lower_version_is_stale,
+        a_multi_blob_create_on_a_taken_key_is_stale_and_keeps_the_row,
         a_deleted_multi_blob_loads_as_absent,
         a_taken_token_is_handed_out_once_with_its_detail,
         a_game_login_token_reads_back_as_its_kind,
@@ -4183,6 +4184,39 @@ async fn a_multi_blob_save_with_a_lower_version_is_stale(db: &TestDb) {
 
     let stored = store.load_multi_blob(equal.key).await.unwrap();
     assert_eq!(stored, Some(equal));
+}
+
+async fn a_multi_blob_create_on_a_taken_key_is_stale_and_keeps_the_row(db: &TestDb) {
+    let store = db.store().await;
+    let (mine, theirs) = (
+        multi_blob(8, 0, 5, 1, b"mine"),
+        multi_blob(8, 0, 5, 1, b"theirs"),
+    );
+
+    let (first, second) = tokio::join!(
+        store.create_multi_blob(&mine, UnixMillis(1)),
+        store.create_multi_blob(&theirs, UnixMillis(1)),
+    );
+
+    let mut outcomes = [first.unwrap(), second.unwrap()];
+    outcomes.sort_by_key(|outcome| *outcome != SaveOutcome::Written);
+    assert_eq!(
+        outcomes,
+        [
+            SaveOutcome::Written,
+            SaveOutcome::Stale { stored: DataVersion(1) }
+        ]
+    );
+    let stored = store.load_multi_blob(mine.key).await.unwrap().unwrap();
+    assert!(stored == mine || stored == theirs);
+
+    let later = multi_blob(8, 0, 5, 7, b"later");
+    let refused = store
+        .create_multi_blob(&later, UnixMillis(2))
+        .await
+        .unwrap();
+    assert_eq!(refused, SaveOutcome::Stale { stored: DataVersion(1) });
+    assert_eq!(store.load_multi_blob(mine.key).await.unwrap(), Some(stored));
 }
 
 async fn a_deleted_multi_blob_loads_as_absent(db: &TestDb) {

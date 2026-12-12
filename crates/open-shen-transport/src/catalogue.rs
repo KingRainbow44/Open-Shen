@@ -62,6 +62,9 @@ pub mod dbgate {
         Rpc::new(ServiceKind::Dbgate, "multi.load");
     pub const MULTI_SAVE: Rpc<SaveMultiBlobReq, SaveMultiBlobRsp> =
         Rpc::new(ServiceKind::Dbgate, "multi.save");
+    /// Inserts only: a taken key answers `STALE` and keeps its row.
+    pub const MULTI_CREATE: Rpc<SaveMultiBlobReq, SaveMultiBlobRsp> =
+        Rpc::new(ServiceKind::Dbgate, "multi.create");
     pub const MULTI_DELETE: Rpc<DeleteMultiBlobReq, DeleteMultiBlobRsp> =
         Rpc::new(ServiceKind::Dbgate, "multi.delete");
     pub const GACHA_APPEND: Rpc<AppendGachaRecordsReq, AppendGachaRecordsRsp> =
@@ -620,6 +623,7 @@ mod tests {
             dbgate::GACHA_LIST.to(&dev).unwrap().subject,
             dbgate::MULTI_LOAD.to(&dev).unwrap().subject,
             dbgate::MULTI_SAVE.to(&dev).unwrap().subject,
+            dbgate::MULTI_CREATE.to(&dev).unwrap().subject,
             dbgate::MULTI_DELETE.to(&dev).unwrap().subject,
             dbgate::PLUGIN_KV.to(&dev).unwrap().subject,
             dbgate::PLUGIN_KV_CHANGED.to(&dev).unwrap().subject,

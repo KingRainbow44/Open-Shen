@@ -490,6 +490,15 @@ impl Store {
         forward!(self.save_multi_blob(record, now))
     }
 
+    /// Inserts only: a taken key answers `Stale` with the stored version and is left alone.
+    pub async fn create_multi_blob(
+        &self,
+        record: &MultiBlobRecord,
+        now: UnixMillis,
+    ) -> Result<SaveOutcome, DataError> {
+        forward!(self.create_multi_blob(record, now))
+    }
+
     pub async fn delete_multi_blob(&self, key: MultiBlobKey) -> Result<bool, DataError> {
         forward!(self.delete_multi_blob(key))
     }
