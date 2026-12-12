@@ -20,6 +20,8 @@ use crate::runtime::WorldHandle;
 
 /// Per plugin per world.
 const TIMER_CAP: usize = 256;
+const ONCE_FLOOR: Duration = Duration::from_millis(1);
+const REPEAT_FLOOR: Duration = Duration::from_millis(50);
 
 #[derive(Resource)]
 pub(crate) struct PluginWorld {
@@ -256,6 +258,15 @@ fn give_back(world: &mut World, plugin: usize, lent: Lent, returned: bool) {
     }
 }
 
+fn timer_delay(delay_ms: u64, repeat: TimerRepeat) -> Duration {
+    let floor = match repeat {
+        TimerRepeat::Once => ONCE_FLOOR,
+        TimerRepeat::Every => REPEAT_FLOOR,
+    };
+
+    Duration::from_millis(delay_ms).max(floor)
+}
+
 pub(super) fn set_timer(
     world: &mut World,
     plugin: usize,
@@ -271,8 +282,8 @@ pub(super) fn set_timer(
     let id = plugins.next_timer;
     plugins.next_timer += 1;
 
-    let delay = Duration::from_millis(delay_ms.max(1));
     let once = matches!(repeat, TimerRepeat::Once);
+    let delay = timer_delay(delay_ms, repeat);
     let spec = TimerSpec {
         clock: Clock::Wall,
         delay,
@@ -476,6 +487,16 @@ mod tests {
         assert!(matches!(set(&mut world), Err(HostError::LimitReached(_))));
         cancel_timer(&mut world, 0, first);
         assert!(set(&mut world).is_ok());
+    }
+
+    #[test]
+    fn a_repeating_timer_waits_at_least_the_repeat_floor() {
+        assert_eq!(timer_delay(0, TimerRepeat::Once), Duration::from_millis(1));
+        assert_eq!(timer_delay(1, TimerRepeat::Every), REPEAT_FLOOR);
+        assert_eq!(
+            timer_delay(80, TimerRepeat::Every),
+            Duration::from_millis(80)
+        );
     }
 
     #[test]
