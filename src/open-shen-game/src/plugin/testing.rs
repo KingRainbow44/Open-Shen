@@ -98,6 +98,15 @@ impl Fixtures {
         self
     }
 
+    /// Gives plugin `id` one instance per thread rather than per world.
+    pub(super) fn threaded(self, id: &str) -> Self {
+        let manifest = self.config.dir.join(id).join("plugin.toml");
+        let text = fs::read_to_string(&manifest).unwrap() + "instances = \"thread\"\n";
+        fs::write(manifest, text).unwrap();
+
+        self
+    }
+
     /// Puts `fixture`'s component in plugin `id`'s folder, for its next reload.
     pub(super) fn replace(&self, id: &str, fixture: &str) {
         let wasm = Path::new(FIXTURES).join(format!("{fixture}.wasm"));

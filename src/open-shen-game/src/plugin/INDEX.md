@@ -47,10 +47,12 @@ imports, world timers, plugin GM commands and packet hooks.
 - `storage.rs`: `PluginData`, each player's plugin bytes by plugin id, saved as `plugin/data`
   (entries of plugins not loaded kept), 64 KiB per plugin and 256 KiB per player;
   `storage.player-*`.
-- `testing.rs`: The SDK fixtures in a temp plugins dir with their config (a 1 s call deadline),
+- `testing.rs`: The SDK fixtures in a temp plugins dir with their config (a 1 s call deadline,
+  `threaded` for thread instances),
   and a world with the bridge attached, optionally with the inbox its plugins inject into.
 - `world.rs`: `PluginWorld` (each plugin's world instance, made on first call and dropped with
-  the world, refused while already mid-call, its world-local stores dropped with it, the world
-  task's handle), `call` (freeing the slot on a panic, cancelling the timers of a faulted
-  instance or one a reload left on the old build), world timers on the world's `Timers` through one
-  trampoline, 256 per plugin; `wake`, which moves the world's instances to a reloaded build.
+  the world, or its thread instance, refused while already mid-call, its world-local stores dropped
+  with it, the world task's handle), `call` (freeing the slot on a panic, cancelling the timers of
+  a faulted world instance or one a reload left on the old build), world timers on the world's
+  `Timers` through one trampoline, 256 per plugin; `wake`, which moves the world's instances to a
+  reloaded build.
