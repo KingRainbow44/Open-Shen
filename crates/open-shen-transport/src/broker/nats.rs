@@ -76,6 +76,10 @@ impl NatsBackend {
             options = options.token(token.clone());
         }
 
+        if let (Some(user), Some(password)) = (&config.user, &config.password) {
+            options = options.user_and_password(user.clone(), password.clone());
+        }
+
         let client = options.connect(config.urls.as_slice()).await;
         let client = client.map_err(BackendError::from)?;
         let wait = Duration::from_millis(common.connect_timeout_ms);
