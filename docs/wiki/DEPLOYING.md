@@ -853,6 +853,9 @@ docker run --rm -v open-shen-solo_data:/data -v "$PWD":/backup debian:trixie-sli
 docker compose --env-file resources/compose/solo.env start
 ```
 
+For databases that must survive the loss of a host, and for continuous backups, see
+[DATABASE_HA.md](DATABASE_HA.md).
+
 ## Logs and metrics
 
 ### Health

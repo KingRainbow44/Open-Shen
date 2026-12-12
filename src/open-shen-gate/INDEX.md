@@ -25,7 +25,8 @@ detection, the per-version decode and encode, limits and the operator protocol c
   one session task with its `Routing` per connect, the 5 s drain on shutdown over a live KCP with
   routing's drain hook before the udp stop, an error when the udp task dies, during the drain
   too) and `GateError`.
-- `src/main.rs`: The binary entry point through `open_shen_bootstrap::main`.
+- `src/main.rs`: The binary entry point through `open_shen_bootstrap::main_with`, asking about
+  new plugins first with feature `plugins`.
 - `src/metrics.rs`: The `open_shen_gate_*` metric names and labels, `DropReason`, `Direction` and
   `Peaks` (peak frames per window, largest body per message kind), and a test-only `Counters`
   recorder.
@@ -34,12 +35,13 @@ detection, the per-version decode and encode, limits and the operator protocol c
   the token check, else on their first call), with a session pinned to `session % workers`, the session
   events queued for the service instances, the `session.token` check and the packet hook chain
   (`Kept`), each rebuilt as `Routing` after a reload, and `connect`, its broker link for plugin
-  messages; a test-only `Fixtures` writing
+  messages; `console_line`, a stdin `plugin` line run on this process's plugins in en-US; a
+  test-only `Fixtures` writing
   `services = ["gate"]` manifests.
 - `src/proto_ops.rs`: `ProtoCommand`, `run_proto_command` (live remap and clear; runtime schema
   loading behind the off-by-default `runtime-schema` feature, else refused as `NotBuilt`),
   `ProtoService` answering `R.gate.{id}.proto.remap`, `.clear_remaps` and `.load_schema`, the
-  stdin `proto remap|clear|load` lines.
+  stdin `proto remap|clear|load` lines, and with `plugins` the `plugin` lines.
 - `src/routing/forward.rs`: Client packets to the game's tunnel with their head's `sent_ms` and the
   KCP rtt (`Raw`
   invoke entries counted per argument), game frames and fan-out bodies back to the client in its

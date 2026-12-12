@@ -5,6 +5,7 @@ use std::time::Duration;
 
 use open_shen_command_dispatch::{Attempt, BoxFuture, Ran};
 use open_shen_commands::Status;
+use open_shen_commands::parse::command_name;
 use open_shen_ecs::checks::{ChatChannel, Check, Checks, Verdict};
 use open_shen_ecs::prelude::World;
 use open_shen_i18n::Locale;
@@ -22,6 +23,7 @@ use super::bridge::wit_vec;
 use super::reads::MESSAGE_CHARS;
 use super::world::call;
 use super::{GamePlugins, PluginWorld};
+use crate::commands::plugin::NAME;
 
 /// Past this a service instance's verdict on a command counts as lost, and the line runs.
 const COMMAND_CHECK_WAIT: Duration = Duration::from_secs(1);
@@ -138,7 +140,7 @@ fn refused(locale: Locale, reason: &str) -> String {
     locale.format("plugin-refused", &[("reason", reason.into())])
 }
 
-/// Asks the `command.run` checkers before `call`, then raises `command.executed` after it.
+/// Asks the `command.run` checkers before `call` but for `plugin`, then raises `command.executed`.
 pub(crate) fn admit(
     plugins: Arc<GamePlugins>,
     locale: Locale,
@@ -154,7 +156,9 @@ pub(crate) fn admit(
             target: attempt.target.map(|uid| uid.0),
             line: attempt.line,
         };
-        if let Some(reason) = refused_command(&plugins, &asked).await {
+        let plugin_admin =
+            command_name(&asked.line).is_some_and(|name| name.eq_ignore_ascii_case(NAME));
+        if !plugin_admin && let Some(reason) = refused_command(&plugins, &asked).await {
             return Err(AdminError::BadArgument(refused(locale, &reason)));
         }
 
@@ -412,6 +416,23 @@ mod tests {
         assert!(!refused_ran);
         assert_eq!(allowed, Ok(Reply::success("done")));
         assert!(allowed_ran);
+    }
+
+    #[tokio::test]
+    async fn no_plugin_can_refuse_the_plugin_command() {
+        let fixtures = Fixtures::new("command-run-plugin")
+            .add("filter", "chat_filter", CHECKS, 0)
+            .configured("filter", "deny filter");
+        let plugins = fixtures.load();
+
+        for line in ["plugin disable filter", "/PLUGIN reload filter"] {
+            let (answer, ran) = admitted(&plugins, line).await;
+
+            assert_eq!(answer, Ok(Reply::success("done")), "{line}");
+            assert!(ran, "{line}");
+        }
+        let (_, ran) = admitted(&plugins, "give filter").await;
+        assert!(!ran);
     }
 
     #[tokio::test(start_paused = true)]

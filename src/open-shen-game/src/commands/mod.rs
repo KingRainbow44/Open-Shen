@@ -23,6 +23,8 @@ mod permission;
 #[cfg(feature = "world-play")]
 mod play;
 mod player_ops;
+#[cfg(feature = "plugins")]
+pub(crate) mod plugin;
 mod proto;
 mod quest;
 mod quest_report;
@@ -93,6 +95,8 @@ pub fn stock_commands() -> Vec<CommandDef<Handler>> {
         give::mail(),
         coop::mpblock(),
         permission::permission(),
+        #[cfg(feature = "plugins")]
+        plugin::plugin(),
         player_ops::prop(),
         proto::proto(),
         quest::quest(),

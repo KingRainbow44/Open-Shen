@@ -13,12 +13,18 @@ the game's glue asks a `LoadedPlugin` for world and thread instances.
   compiled again, the service instance moved to the new build on its thread with its snapshot,
   the old build kept when that fails; `ReloadError`), `set_enabled`, `statuses` and the
   `plugin.admin` answer (`PluginStatus` with the sandbox flags, state and fault count).
+- `admit.rs`: `admit`, the start-up pass over plugins in `[plugins] dir` that a process's roles
+  would run but `enabled` lacks: with a terminal, the enable and grant questions and the
+  `toml_edit` write-back of `enabled` and `grants`; without, one log line each.
 - `bindings.rs`: `bindgen!` over the SDK's `wit/` folder, re-exported as `wit`.
 - `breaker.rs`: `FaultWindow`: more than 5 faults inside 60 s trips the breaker.
 - `cache.rs`: `CompileCache` under `[plugins] cache_dir`, keyed by module hash and engine config;
   HMAC-tagged so only files this host wrote are deserialised.
 - `capability.rs`: `Capabilities::resolve`, the manifest's asks intersected with the operator's
   grants; `CapabilityError` names a missing required node.
+- `console.rs`: The console's `plugin list|enable|disable|reload`: `ConsoleCommand` and
+  `run_console`, admin's list, enable, disable and reload on every host this process linked (each
+  registered by `connect`, dropped with its host), the lines from `operator.ftl`.
 - `engine.rs`: The process's `Engine` (component model, epoch interruption), its 1 ms epoch
   ticker thread, the shared `Linker` (WASI 0.2 with `wasi:http`) and `deadline_ticks`.
 - `fixtures.rs`: Test-only (feature `fixtures`): `Fixtures`, a plugins dir of SDK fixture

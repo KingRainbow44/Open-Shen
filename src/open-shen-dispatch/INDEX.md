@@ -17,7 +17,8 @@ region answer with its signed gate ticket.
   (15 s) old, then clears the region; warnings throttled per region and kind.
 - `src/gates/mod.rs`: `GateTable` (`replace`, `clear`, `choose`), `GateEntry`, `GateAddress`,
   `Chosen`: node's gates by their `kcp` endpoint (`ip:port`, `[v6]:port`, bare IPv6 split at the
-  last `:`, or `name:port`), least loaded live gate, pending picks for order.
+  last `:`, or `name:port`), one open gate drawn with odds by its free slots, pending picks
+  counted against them.
 - `src/http.rs`: The routes (`/query_region_list`, `/query_cur_region/{region}`,
   `/query_security_file`, `/healthz`); the client address through bootstrap's `HttpConfig`;
   `/query_cur_region` limited per client address (`cur_region_limit_per_minute`, 429 past it),
@@ -27,7 +28,8 @@ region answer with its signed gate ticket.
   (power-of-two warnings), `start` (per region a gate list poll and a node presence, the
   `G.sdk.setting.changed` subscription and maintenance follow, joined so the first error stops
   the rest) and `run`.
-- `src/main.rs`: The binary entry point through `open_shen_bootstrap::main`.
+- `src/main.rs`: The binary entry point through `open_shen_bootstrap::main_with`, asking about
+  new plugins first with feature `plugins`.
 - `src/plugin.rs`: Feature `plugins`: `region.list` (the plugins' list, a listed region keeping
   its type, empty or denied answering `FAIL`) and `region.current` (a replaced gate by IP or
   name, a deny answered as no gate).
