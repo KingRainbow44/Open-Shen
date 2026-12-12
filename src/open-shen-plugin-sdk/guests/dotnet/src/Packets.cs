@@ -1550,7 +1550,6 @@ public static class Packets
     public static readonly Packet PlayerGetForceQuitBanInfoReq = new("player_get_force_quit_ban_info_req", 1105);
     public static readonly Packet PlayerGetForceQuitBanInfoRsp = new("player_get_force_quit_ban_info_rsp", 1106);
     public static readonly Packet PlayerHomeCompInfoNotify = new("player_home_comp_info_notify", 1107);
-    public static readonly Packet PlayerInjectFixNotify = new("player_inject_fix_notify", 1108);
     public static readonly Packet PlayerInvestigationAllInfoNotify = new("player_investigation_all_info_notify", 1109);
     public static readonly Packet PlayerInvestigationNotify = new("player_investigation_notify", 1110);
     public static readonly Packet PlayerInvestigationTargetNotify = new("player_investigation_target_notify", 1111);

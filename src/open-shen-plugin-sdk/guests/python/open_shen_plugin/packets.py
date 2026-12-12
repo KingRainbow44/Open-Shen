@@ -1553,7 +1553,6 @@ PLAYER_GENERAL_MATCH_DISMISS_NOTIFY = Packet("player_general_match_dismiss_notif
 PLAYER_GET_FORCE_QUIT_BAN_INFO_REQ = Packet("player_get_force_quit_ban_info_req", 1105)
 PLAYER_GET_FORCE_QUIT_BAN_INFO_RSP = Packet("player_get_force_quit_ban_info_rsp", 1106)
 PLAYER_HOME_COMP_INFO_NOTIFY = Packet("player_home_comp_info_notify", 1107)
-PLAYER_INJECT_FIX_NOTIFY = Packet("player_inject_fix_notify", 1108)
 PLAYER_INVESTIGATION_ALL_INFO_NOTIFY = Packet("player_investigation_all_info_notify", 1109)
 PLAYER_INVESTIGATION_NOTIFY = Packet("player_investigation_notify", 1110)
 PLAYER_INVESTIGATION_TARGET_NOTIFY = Packet("player_investigation_target_notify", 1111)

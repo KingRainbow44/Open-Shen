@@ -1549,7 +1549,6 @@ export const PlayerGeneralMatchDismissNotify: Packet = { name: "player_general_m
 export const PlayerGetForceQuitBanInfoReq: Packet = { name: "player_get_force_quit_ban_info_req", kind: 1105 };
 export const PlayerGetForceQuitBanInfoRsp: Packet = { name: "player_get_force_quit_ban_info_rsp", kind: 1106 };
 export const PlayerHomeCompInfoNotify: Packet = { name: "player_home_comp_info_notify", kind: 1107 };
-export const PlayerInjectFixNotify: Packet = { name: "player_inject_fix_notify", kind: 1108 };
 export const PlayerInvestigationAllInfoNotify: Packet = { name: "player_investigation_all_info_notify", kind: 1109 };
 export const PlayerInvestigationNotify: Packet = { name: "player_investigation_notify", kind: 1110 };
 export const PlayerInvestigationTargetNotify: Packet = { name: "player_investigation_target_notify", kind: 1111 };

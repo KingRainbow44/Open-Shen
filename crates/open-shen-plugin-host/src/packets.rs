@@ -32,6 +32,7 @@ const NEVER_HOOKED: &[MessageKind] = &[
     MessageKind::GetAuthkeyRsp,
     MessageKind::GetPlayerTokenReq,
     MessageKind::GetPlayerTokenRsp,
+    MessageKind::PlayerInjectFixNotify,
     MessageKind::PlayerLoginReq,
     MessageKind::PlayerLuaShellNotify,
     MessageKind::PlayerNormalLuaShellNotify,
@@ -676,8 +677,9 @@ mod tests {
     }
 
     #[test]
-    fn the_clients_lua_shell_is_never_hooked() {
+    fn messages_carrying_client_code_are_never_hooked() {
         let shell = [
+            MessageKind::PlayerInjectFixNotify,
             MessageKind::PlayerLuaShellNotify,
             MessageKind::PlayerNormalLuaShellNotify,
             MessageKind::PlayerSecurityLuaShellNotify,
