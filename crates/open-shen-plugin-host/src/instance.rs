@@ -20,7 +20,11 @@ use crate::wit::types::InstanceKind;
 pub type Clock = Arc<dyn Fn() -> u64 + Send + Sync>;
 
 const MIB: usize = 1024 * 1024;
+/// Across every table of the instance, as the memory cap is across every memory.
 const MAX_TABLE_ELEMENTS: usize = 10_000;
+const MAX_CORE_INSTANCES: usize = 64;
+const MAX_MEMORIES: usize = 4;
+const MAX_TABLES: usize = 16;
 const SERVICE_DEADLINE: Duration = Duration::from_millis(50);
 /// Instantiating and `init` run once per instance, so every kind gets the service budget.
 const START_DEADLINE: Duration = SERVICE_DEADLINE;
@@ -287,11 +291,12 @@ pub(crate) fn memory_cap(kind: InstanceKind, memory_mib: Option<u32>) -> usize {
     mib as usize * MIB
 }
 
-/// Linear memory per memory and table elements per table, recording a refused growth.
+/// Linear memory and table elements summed over the instance, recording a refused growth.
 #[derive(Debug)]
 pub(crate) struct Limits {
     memory_bytes: usize,
     granted_bytes: usize,
+    table_elements: usize,
     memory_refused: bool,
 }
 
@@ -300,6 +305,7 @@ impl Limits {
         Self {
             memory_bytes,
             granted_bytes: 0,
+            table_elements: 0,
             memory_refused: false,
         }
     }
@@ -317,23 +323,43 @@ impl ResourceLimiter for Limits {
         desired: usize,
         _maximum: Option<usize>,
     ) -> wasmtime::Result<bool> {
-        if desired > self.memory_bytes {
+        let granted = self.granted_bytes + (desired - current);
+        if granted > self.memory_bytes {
             self.memory_refused = true;
             return Ok(false);
         }
 
-        self.granted_bytes += desired - current;
+        self.granted_bytes = granted;
 
         Ok(true)
     }
 
     fn table_growing(
         &mut self,
-        _current: usize,
+        current: usize,
         desired: usize,
         _maximum: Option<usize>,
     ) -> wasmtime::Result<bool> {
-        Ok(desired <= MAX_TABLE_ELEMENTS)
+        let elements = self.table_elements + (desired - current);
+        if elements > MAX_TABLE_ELEMENTS {
+            return Ok(false);
+        }
+
+        self.table_elements = elements;
+
+        Ok(true)
+    }
+
+    fn instances(&self) -> usize {
+        MAX_CORE_INSTANCES
+    }
+
+    fn tables(&self) -> usize {
+        MAX_TABLES
+    }
+
+    fn memories(&self) -> usize {
+        MAX_MEMORIES
     }
 }
 
@@ -555,6 +581,24 @@ mod tests {
         assert_eq!(memory_cap(InstanceKind::World(1), None), 16 * MIB);
         assert_eq!(memory_cap(InstanceKind::Service, None), 64 * MIB);
         assert_eq!(memory_cap(InstanceKind::World(1), Some(4)), 4 * MIB);
+    }
+
+    #[test]
+    fn two_memories_share_one_cap() {
+        let mut limits = Limits::new(3 * MIB);
+        assert!(limits.memory_growing(0, 2 * MIB, None).unwrap());
+        assert!(!limits.memory_growing(0, 2 * MIB, None).unwrap());
+        assert!(limits.memory_growing(0, MIB, None).unwrap());
+        assert_eq!(limits.granted_bytes, 3 * MIB);
+    }
+
+    #[test]
+    fn two_tables_share_one_element_cap() {
+        let mut limits = Limits::new(MIB);
+        let half = MAX_TABLE_ELEMENTS / 2;
+        assert!(limits.table_growing(0, half, None).unwrap());
+        assert!(limits.table_growing(0, half, None).unwrap());
+        assert!(!limits.table_growing(0, 1, None).unwrap());
     }
 
     #[test]
