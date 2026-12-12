@@ -5,7 +5,7 @@ use std::num::NonZeroU32;
 use std::sync::{Arc, RwLock};
 use std::time::{Duration, Instant};
 
-use metrics::counter;
+use metrics::{counter, gauge};
 use open_shen_kcp::{
     Accepting, CloseCause, Conv, ConvShard, HANDSHAKE_LEN, Handshake, KcpEvent, KcpServer,
     Rejection, datagram_conv,
@@ -19,7 +19,10 @@ use tokio_util::sync::CancellationToken;
 use tracing::{debug, error, warn};
 
 use crate::SESSION_DRAIN;
-use crate::metrics::{self as gate_metrics, FOREIGN_DROPPED, KCP_REJECTIONS, SESSION_CLOSES};
+use crate::metrics::{
+    self as gate_metrics, FOREIGN_DROPPED, KCP_REJECTIONS, KCP_RETRANSMITS, SESSION_CLOSES,
+    UDP_BUSY,
+};
 use crate::session::table::{SessionHandle, SessionLease, SessionTable};
 use crate::session::{DriverCmd, Flush, SessionInput};
 use crate::throttle::Throttle;
@@ -29,9 +32,19 @@ use crate::throttle::Throttle;
 /// The udp task closes it rather than wait.
 pub(crate) const INBOX_CAPACITY: usize = 8192;
 const UPDATE_INTERVAL: Duration = Duration::from_millis(10);
-const REJECTIONS_INTERVAL: Duration = Duration::from_secs(1);
+const REPORT_INTERVAL: Duration = Duration::from_secs(1);
 const RECV_BUFFER: usize = 64 * 1024;
 const FOREIGN_CAPACITY: usize = 1024;
+
+/// What woke the driver's loop, handled after the select so its time counts as busy.
+enum Wake {
+    Draining,
+    Received(io::Result<(usize, SocketAddr)>),
+    Foreign(Foreign),
+    Command(DriverCmd),
+    Update,
+    Report,
+}
 
 /// A connect KCP accepted, handed to whoever spawns its session task.
 pub(crate) struct NewSession {
@@ -179,8 +192,12 @@ pub(crate) struct UdpDriver {
     commands: mpsc::Receiver<DriverCmd>,
     accepted: mpsc::UnboundedSender<NewSession>,
     link: ShardLink,
-    /// What `report_rejections` last added to the counters, which every shard adds to.
+    /// What `report` last added to the counters, which every shard adds to.
     reported: [u64; Rejection::ALL.len()],
+    reported_retransmits: u64,
+    /// Time spent handling since the last report, against the time waited.
+    busy: Duration,
+    reported_at: Instant,
 }
 
 impl UdpDriver {
@@ -202,6 +219,9 @@ impl UdpDriver {
             accepted,
             link,
             reported: [0; Rejection::ALL.len()],
+            reported_retransmits: 0,
+            busy: Duration::ZERO,
+            reported_at: Instant::now(),
         }
     }
 
@@ -212,25 +232,36 @@ impl UdpDriver {
         let mut buffer = vec![0; RECV_BUFFER];
         let mut update = interval(UPDATE_INTERVAL);
         update.set_missed_tick_behavior(MissedTickBehavior::Skip);
-        let mut report = interval(REJECTIONS_INTERVAL);
+        let mut report = interval(REPORT_INTERVAL);
         report.set_missed_tick_behavior(MissedTickBehavior::Skip);
 
         let mut drain_deadline = None;
         loop {
             // Unbiased: a datagram flood must not starve the update tick or the session commands.
-            tokio::select! {
+            let wake = tokio::select! {
                 () = stop.cancelled() => break,
-                () = draining.cancelled(), if drain_deadline.is_none() => {
+                () = draining.cancelled(), if drain_deadline.is_none() => Wake::Draining,
+                received = self.socket.recv_from(&mut buffer) => Wake::Received(received),
+                Some(foreign) = self.link.foreign.recv() => Wake::Foreign(foreign),
+                Some(command) = self.commands.recv() => Wake::Command(command),
+                _ = update.tick() => Wake::Update,
+                _ = report.tick() => Wake::Report,
+            };
+
+            let woke = Instant::now();
+            match wake {
+                Wake::Draining => {
                     self.kcp.set_accepting(Accepting::No);
                     drain_deadline = Some(time::Instant::now() + SESSION_DRAIN);
                 }
-                received = self.socket.recv_from(&mut buffer) => self.receive(received, &buffer),
-                Some(foreign) = self.link.foreign.recv() => self.receive_foreign(&foreign),
-                Some(command) = self.commands.recv() => self.apply(command),
-                _ = update.tick() => self.kcp.update(Instant::now()),
-                _ = report.tick() => self.report_rejections(),
+                Wake::Received(received) => self.receive(received, &buffer),
+                Wake::Foreign(foreign) => self.receive_foreign(&foreign),
+                Wake::Command(command) => self.apply(command),
+                Wake::Update => self.kcp.update(woke),
+                Wake::Report => self.report(),
             }
             self.drain();
+            self.busy += woke.elapsed();
         }
 
         let deadline = match drain_deadline {
@@ -449,13 +480,24 @@ impl UdpDriver {
         handle.gone.cancel();
     }
 
-    fn report_rejections(&mut self) {
+    fn report(&mut self) {
         for (rejection, count) in self.kcp.rejections() {
             let reported = &mut self.reported[rejection as usize];
             let reason = gate_metrics::rejection_label(rejection);
             counter!(KCP_REJECTIONS, "reason" => reason).increment(count - *reported);
             *reported = count;
         }
+
+        let retransmits = self.kcp.retransmits();
+        counter!(KCP_RETRANSMITS).increment(retransmits - self.reported_retransmits);
+        self.reported_retransmits = retransmits;
+
+        let now = Instant::now();
+        let waited = now - self.reported_at;
+        let ratio = self.busy.as_secs_f64() / waited.as_secs_f64().max(f64::EPSILON);
+        let shard = self.link.shard.index().to_string();
+        gauge!(UDP_BUSY, "shard" => shard).set(ratio.min(1.0));
+        (self.busy, self.reported_at) = (Duration::ZERO, now);
     }
 }
 

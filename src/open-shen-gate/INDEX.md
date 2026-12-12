@@ -78,7 +78,8 @@ detection, the per-version decode and encode, limits and the operator protocol c
 - `src/routing/router.rs`: `Router`, one per udp shard (`spawn_routers`, behind a dispatcher
   splitting events by `session % routers` when there are several): frames, closes and
   transfers to the session on that game, fan-out encoded once per version, `Lost` closing that
-  game's sessions with an unreachable report, full inboxes closed with `WaitSndMax`.
+  game's sessions with an unreachable report, full inboxes closed with `WaitSndMax`, its queue
+  depth sampled each second.
 - `src/routing/token.rs`: `GetPlayerTokenReq`: field checks, the claimed account set on the
   session, sdk's `G.sdk.token.verify` (an unreached sdk asked again every second, `FAIL` once
   the retry window ends, before KCP's idle close), dbgate's uid, the seed exchange or plain
@@ -123,5 +124,6 @@ detection, the per-version decode and encode, limits and the operator protocol c
 - `src/udp.rs`: `UdpDriver`: one shard's socket and `KcpServer`, `ShardLink` (a datagram for a
   conv another shard owns forwarded to it), `bind_shards` (`SO_REUSEPORT`, Linux), connects to
   session tasks with their KCP
-  token, peer address moves, full inbox closes, `DriverCmd`s, rejection counters, connects
+  token, peer address moves, full inbox closes, `DriverCmd`s, rejection and retransmit counters,
+  the busy ratio per shard, connects
   refused while draining, the drain run out on stop; loopback tests with a real KCP client.
