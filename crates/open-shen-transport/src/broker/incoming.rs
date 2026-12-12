@@ -40,6 +40,8 @@ pub struct Request<Q, R> {
     pub message: Q,
     pub sender: Sender,
     pub context: Context,
+    /// Set by NATS, not the sender: the account a request crossed in from, if another.
+    pub nats_account: Option<String>,
     responder: Responder<R>,
 }
 
@@ -160,7 +162,8 @@ impl<Q: Message, R: Message> Service<Q, R> {
                     metrics::received(&self.subject);
                     let responder = self.responder(raw.reply, &header.context);
                     let (sender, context) = (header.sender, header.context);
-                    return Some(Request { message, sender, context, responder });
+                    let nats_account = raw.nats_account;
+                    return Some(Request { message, sender, context, nats_account, responder });
                 }
                 Err(error) => {
                     metrics::undecodable(&self.subject);
