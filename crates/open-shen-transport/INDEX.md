@@ -108,15 +108,15 @@ the `Broker` handle and its NATS, hub and in-process backends.
   `ServerPlugins`, one server's answer, and `plugin_op_name` (`plugins.rs`).
 - `src/broker/in_process.rs`: `InProcessBus` and its client, the router behind the all-in-one
   binary.
-- `src/broker/incoming.rs`: `Subscription`, `Service`, `Request`, `Responder` (`wants_reply`
-  tells a request from a publish), `Incoming`, `FailStatus`; undecodable messages skipped or
-  answered `BAD_REQUEST`.
+- `src/broker/incoming.rs`: `Subscription`, `Service`, `Request` (with the NATS account a request
+  crossed in from), `Responder` (`wants_reply` tells a request from a publish), `Incoming`,
+  `FailStatus`; undecodable messages skipped or answered `BAD_REQUEST`.
 - `src/broker/mod.rs`: `Broker` (connect, `in_process`, publish, request, subscribe, serve,
   `serve_ping`, close), the `Backend` enum, `RawSubscription` (a NATS subscriber or a channel);
   broker-level behaviour tests on the in-process backend.
 - `src/broker/nats.rs`: `NatsBackend` behind the `nats` feature (on by default): `async-nats`
-  connect, event log, publish and request error mapping, a `close` that waits for the connection
-  to close; S11 and publish-then-close against a live server via `OPEN_SHEN_TEST_NATS_URL`.
+  connect, event log, publish and request error mapping, the `Nats-Request-Info` account of a
+  request from another account, a `close` that waits for the connection to close; S11 and publish-then-close against a live server via `OPEN_SHEN_TEST_NATS_URL`.
 - `src/catalogue.rs`: Subject constants, one module per serving service; `dbgate::*`,
   `gate::PROTO_REMAP`, `gate::PROTO_CLEAR_REMAPS` and `gate::PROTO_LOAD_SCHEMA`,
   `game::ADMIN_COMMAND`, `game::ADMIN_RUN`, `game::ADMIN_SUGGEST`, `game::SERVER_ANNOUNCE`, `game::HOME_DROP`,
@@ -126,7 +126,8 @@ the `Broker` handle and its NATS, hub and in-process backends.
   `game::PUSH_MAIL`, `game::PUSH_OFFLINE_OP`, `game::PUSH_SOCIAL` and `game::TUNNEL_OPEN`, the
   mail, social, `OFFLINE_OP_ADD`, calendar, blueprint, `MP_STATUS_*` and `MATCH_UNIT_*` subjects
   in `multi::*`, every `node::*` subject and `node::DEFAULT_SERVER_TTL_MS`, every `G.sdk.*`
-  subject in `sdk::*`, `server::PING`; `PLUGIN_KV` (`plugin.kv.call`) and its
+  subject in `sdk::*` with `REGION_RPCS` and `REGION_TOPICS` (what a region's own NATS account
+  reaches), `server::PING`; `PLUGIN_KV` (`plugin.kv.call`) and its
   `PLUGIN_KV_CHANGED` fan-out (`plugin.kv`) in both `dbgate` and `sdk`.
 - `src/command_tree.rs`: `CommandInfo::with_tree`, `flat_tree` (an empty tree reads as a
   legacy command, a builtin's row as none), `legacy_tree` (its usage as a missing summary) and
@@ -135,9 +136,9 @@ the `Broker` handle and its NATS, hub and in-process backends.
   tree-less peers, kept for one release), the `FlatTree` proto conversions (an argument
   type with no kind this build knows reads as `Unknown`), `TargetRule` to `CommandTargetRule`,
   `CommandTreeError`.
-- `src/config.rs`: `BrokerConfig`, `BackendConfig`, `NatsConfig` (token or credentials file, token
-  and URL credentials redacted from Debug), `HubConfig`, `HubAddress` (`unix:` and `tcp:` forms) and their defaults;
-  the 10 MiB payload cap.
+- `src/config.rs`: `BrokerConfig`, `BackendConfig`, `NatsConfig` (a token, a credentials file or
+  `user` with `password`, at most one; token, password and URL credentials redacted from Debug),
+  `HubConfig`, `HubAddress` (`unix:` and `tcp:` forms) and their defaults; the 10 MiB payload cap.
 - `src/error.rs`: `BrokerError` and `BackendError`, and the mapping between them.
 - `src/hotfix.rs`: `HotfixConfig` and `ResVersionConfigToml` (a `[[dispatch.hotfix]]` entry),
   `hotfix_for`, the entry for the exact client version (no built-in revisions), and

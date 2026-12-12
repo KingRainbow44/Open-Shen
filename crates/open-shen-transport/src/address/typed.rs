@@ -88,6 +88,10 @@ impl<Q: Message, R: Message> Rpc<Q, R> {
         Self { kind, operation, _types: PhantomData }
     }
 
+    pub const fn operation(&self) -> &'static str {
+        self.operation
+    }
+
     /// Global kinds ignore the region.
     ///
     /// A regional kind with `Scope::Global` is an error.
@@ -134,6 +138,10 @@ impl<Q: Message, R: Message> PartitionRpc<Q, R> {
 impl<M: Message> Topic<M> {
     pub const fn new(kind: ServiceKind, operation: &'static str) -> Self {
         Self { kind, operation, _types: PhantomData }
+    }
+
+    pub const fn operation(&self) -> &'static str {
+        self.operation
     }
 
     /// Global kinds ignore the region.

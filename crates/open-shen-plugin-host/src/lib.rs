@@ -1,10 +1,12 @@
 //! Runs Open Shen server plugins: WebAssembly components of the `open-shen:plugin` world.
 
 mod admin;
+mod admit;
 mod bindings;
 mod breaker;
 mod cache;
 mod capability;
+mod console;
 mod engine;
 #[cfg(any(test, feature = "fixtures"))]
 pub mod fixtures;
@@ -46,7 +48,9 @@ pub mod wit {
 }
 
 pub use admin::ReloadError;
+pub use admit::admit;
 pub use capability::{Capabilities, CapabilityError};
+pub use console::{ConsoleCommand, run_console};
 pub use game::{ADMIN_OP, GameImports, Reach, install_game_imports};
 pub use host::{LoadError, PluginHost};
 pub use instance::{CallError, Clock, FaultKind, PluginInstance};

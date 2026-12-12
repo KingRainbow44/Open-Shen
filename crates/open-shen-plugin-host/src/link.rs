@@ -19,6 +19,7 @@ use tokio::task::JoinSet;
 use tracing::{debug, warn};
 
 use crate::admin;
+use crate::console::{self, Linked};
 use crate::host::{PluginHost, Reloader};
 use crate::instance::CallError;
 use crate::kv::{self, STORAGE_KV, kv_answer, kv_changes, kv_route};
@@ -85,7 +86,9 @@ impl PluginHost {
         let (outbox, outgoing) = mpsc::channel(OUTBOX);
         self.messaging.set_link(Link { outbox, worlds });
 
-        let plugins: Plugins = self.plugins.clone().into();
+        let linked = Linked::of(self);
+        let plugins: Plugins = Arc::clone(&linked.plugins);
+        console::link(linked);
         let mut tasks = self.tasks();
         tasks.spawn(publish(broker.clone(), outgoing));
         tasks.spawn(serve(Arc::clone(&plugins), instance));
@@ -364,6 +367,7 @@ fn wit_message(message: PluginMessage, sender: &Sender) -> Message {
 mod tests {
     use std::time::Instant;
 
+    use open_shen_i18n::Locale;
     use open_shen_transport::hub::serve_hub;
     use open_shen_transport::proto::{ServerChange, ServerInfo};
     use open_shen_transport::{
@@ -446,6 +450,25 @@ mod tests {
 
         let last = eventually(|| local(&two, "ponger", "last")).await;
         assert_eq!(last, "pinger ServiceKind::Game 1 hello");
+    }
+
+    #[tokio::test]
+    async fn a_connected_host_is_on_the_console_until_it_drops() {
+        let bus = InProcessBus::new();
+        let mut plugins = TestPlugins::new("link-console");
+        plugins.add("console_listed", "noop", "", "");
+        let host = plugins.host_on(3);
+        host.connect(&broker(&bus, 3), None).await.unwrap();
+        let listed = || {
+            let (Ok(lines) | Err(lines)) =
+                console::run_console(&console::ConsoleCommand::List, Locale::EnUs);
+            lines.iter().any(|line| line.contains(" console_listed "))
+        };
+        assert!(listed());
+
+        drop(host);
+
+        assert!(!listed());
     }
 
     #[tokio::test]

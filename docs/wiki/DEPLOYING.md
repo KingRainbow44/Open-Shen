@@ -125,12 +125,16 @@ The file fixes the rest:
 | `CLOUDFLARE_RANGES` | empty | Cloudflare's address ranges, separated by spaces, when Cloudflare proxies the domains |
 | `WEBSITE_IP` | empty | The outgoing address of an account website's server that calls the API for its players |
 | `OPEN_SHEN_SUBNET` | `172.30.0.0/16` | The `open-shen` network's subnet |
+| `NATS_JS_MAX_FILE` | `10G` | The JetStream disk limit of infra's NATS |
+| `NATS_JS_MAX_MEMORY` | `512M` | The JetStream memory limit of infra's NATS |
 | `RUST_LOG` | `info` | Log detail |
 
 Overrides add more: `OPEN_SHEN_KEYS` ([Private keys](#private-keys)),
 `TURNSTILE_SITE_KEY` and `TURNSTILE_SECRET_FILE` ([Opening registration](#opening-registration)),
-and `FRONTEND_URL` and `FRONTEND_KEY_FILE`
-([Cloudflare and an account website](#cloudflare-and-an-account-website)).
+`FRONTEND_URL` and `FRONTEND_KEY_FILE`
+([Cloudflare and an account website](#cloudflare-and-an-account-website)), and `NATS_LEAF_TLS`,
+`NATS_LEAF_USERS`, `NATS_LEAF_BIND` and `NATS_LEAF_PORT`
+([Regional NATS (leaf nodes)](#regional-nats-leaf-nodes)).
 
 `DISPATCH_REGIONS` gives each region a `title` and the client versions it accepts:
 `'{ eu = { title = "Europe", accept_versions = ["7.2"] } }'`. `GATE_ADDRESS` is the gate the
@@ -153,18 +157,22 @@ never shows up in the client's region list.
 | `OPEN_SHEN_TAG` | required | The image tag; the same one as infra |
 | `OPEN_SHEN_REGISTRY` | `ghcr.io/kingrainbow44` | The registry and owner the images are pulled from |
 | `REGION` | required | The region's name, also in infra's `REGIONS` and `DISPATCH_REGIONS` |
-| `NATS_TOKEN` | required | Infra's `NATS_TOKEN` |
-| `NATS_URL` | `nats://nats:4222` | Infra's NATS; leave it on the same host |
+| `NATS_TOKEN` | required | Infra's `NATS_TOKEN`; with `region-leaf.yml`, the leaf's own password instead |
+| `NATS_URL` | `nats://nats:4222` | Infra's NATS on the same host; not read with `region-leaf.yml` |
 | `REGION_DB_PASSWORD` | required | The region's own Postgres password. Hex only |
 | `OPEN_SHEN_PACK` | required | Absolute path to the pack folder holding `pack.toml` |
 | `PUBLIC_IP` | required | The IP players reach this host on, which `gate-1` advertises |
 | `GATE_1_PORT` | `22102` | The UDP port `gate-1` publishes on the host and advertises |
 | `ADMIN_TOKEN` | required | The admin token `ops`, holding every permission: 32 bytes or more |
 | `ADMIN_PORT` | `22400` | Admin's port on the host's `127.0.0.1`, one per region per host |
+| `NATS_LEAF_PASSWORD` | with `region-leaf.yml` | The region's leaf link password, as in infra's `NATS_LEAF_USERS` |
+| `NATS_HUB` | with `region-leaf.yml` | Infra's leaf listener as `HOST:PORT` |
+| `NATS_HUB_CA` | with `region-leaf.yml` | The CA file that signed the listener's certificate |
 | `RUST_LOG` | `info` | Log detail |
 
-The project name is `open-shen-<REGION>`. For `NATS_URL` across hosts, see
-[A region on another host](#a-region-on-another-host).
+The project name is `open-shen-<REGION>`. For a region on another host, see
+[A region on another host](#a-region-on-another-host) and
+[Regional NATS (leaf nodes)](#regional-nats-leaf-nodes).
 
 Region names are lowercase letters and digits. Start the name with a letter: `REGION` is also
 read as a TOML value, so an all-digit name such as `123` is read as a number rather than a name.
@@ -621,9 +629,10 @@ Then append it to the region's `COMPOSE_FILE` and run `up -d`.
 
 ## A region on another host
 
-This setup is advanced, and the shipped files do not cover it. A region can run on a different
-host from infra, but it still needs infra's NATS, and this page has no worked example for
-putting NATS behind TLS.
+A region can run on a different host from infra. Its servers still need infra's NATS, and the
+connection between the hosts must use TLS.
+[Regional NATS (leaf nodes)](#regional-nats-leaf-nodes) is the shipped way to do this: it
+replaces step 3 below with two overrides and a TLS example. Without it, step 3 is left to you.
 
 1. On the new host, unpack the same release's source archive and the pack, and write the region's
    env file as usual, with that host's `PUBLIC_IP`.
@@ -636,14 +645,139 @@ putting NATS behind TLS.
 
 3. Make infra's NATS reachable from the new host **over TLS**, and set the region's `NATS_URL` to
    it. Infra's file does not publish NATS at all, and the shipped files do not set up TLS. The
-   servers' broker config only accepts `urls`, `credentials_file` and `token`. It has no option for
-   your own CA, so NATS needs a certificate the containers already trust, such as one from a
-   public authority.
+   servers' broker config takes `urls` and a login
+   ([CONFIGURATION.md](CONFIGURATION.md#nats-login-brokernats)), but no option for your own CA, so
+   NATS needs a certificate the containers already trust, such as one from a public authority.
 4. Open the new host's gate port (`GATE_1_PORT`, UDP) to players.
 
 > [!WARNING]
 > Do not publish NATS without TLS. The servers communicate with each other through it, including
 > the NATS token and player saves. In plain NATS, anyone on the path can read all of it.
+
+## Regional NATS (leaf nodes)
+
+By default every region uses infra's NATS. For a region on another host, this means every save,
+login and heartbeat of the region crosses to infra and back. Two overrides give such a region its
+own NATS instead, a leaf node linked to infra's:
+
+- `infra-leaf.yml` opens a leaf node listener on infra's NATS, over TLS, on `NATS_LEAF_PORT`,
+  with one login per region.
+- `region-leaf.yml` adds a `leaf` NATS to the region, which connects to that listener over TLS.
+
+The region's servers connect to their own `leaf`. Messages between the region's own servers stay
+on the region's host: saves, node, multi and the game tunnel requests. Only the messages that name
+sdk or dispatch cross the link, along with sdk's and dispatch's own calls to the region. This
+setup is recommended for a region on another host, and it is the shipped alternative to step 3
+of [A region on another host](#a-region-on-another-host). A region on the same host as infra
+gains nothing from it.
+
+Each region logs in as its own user, `leaf_<region>`, with its own password, into a NATS account
+of its own. sdk and dispatch sit in a separate account, `infra`. A region's account sees its own
+region's messages, the sdk and dispatch calls a region makes and the account and setting change
+notices, and nothing else. A host that is taken over can therefore not read or send another
+region's traffic.
+
+A region's account reaches only the sdk calls a region needs: token checks, account and setting
+reads, the audit log, gacha history links, and its own region's clock and maintenance settings.
+sdk also refuses anything else from a region's account, and any call that names another region.
+A leaf region's admin and in-game commands therefore cannot create, ban, unban, delete or
+reactivate accounts, change permissions, manage API keys, write other settings or manage sdk's
+plugins. Run those from the admin of a region on infra's host.
+
+Only the two NATS servers speak across the hosts, so the certificate may come from your own CA.
+
+| Variable | Stack | What it does |
+|---|---|---|
+| `NATS_LEAF_TLS` | infra, required | Folder holding the listener's `cert.pem` and `key.pem` |
+| `NATS_LEAF_USERS` | infra, required | Every leaf region's `REGION:PASSWORD`, separated by commas |
+| `NATS_LEAF_BIND` | infra, `0.0.0.0` | The host address the listener is published on |
+| `NATS_LEAF_PORT` | infra, `7422` | The listener's TCP port on infra's host |
+| `NATS_LEAF_PASSWORD` | region, required | The region's password from `NATS_LEAF_USERS` |
+| `NATS_HUB` | region, required | Infra's listener as `HOST:PORT`, the host named in `cert.pem` |
+| `NATS_HUB_CA` | region, required | The CA file that signed `cert.pem` |
+| `NATS_JS_MAX_FILE` | region, `10G` | The JetStream disk limit of the `leaf` |
+| `NATS_JS_MAX_MEMORY` | region, `512M` | The JetStream memory limit of the `leaf` |
+
+`region-leaf.yml` points every server of the region at `nats://leaf:4222` itself, so `NATS_URL`
+is not read. `NATS_LEAF_PASSWORD` reaches the leaf as a Compose secret, so
+`docker compose config` does not print it.
+
+Each password is lowercase hex of 32 characters or more, from `openssl rand -hex 32`. Infra's NATS
+does not start if a pair is malformed, and its log names the pair. The region's `NATS_TOKEN` is
+now only the password of its own `leaf`. Give it a new value rather than infra's, so the region's
+host never holds infra's password.
+
+`NATS_LEAF_BIND` defaults to every address, since the regions reach the listener from other
+hosts. Set it to a private or VPN address of infra's host when the regions reach infra that way.
+
+> [!WARNING]
+> Docker writes its own firewall rules for published ports, ahead of ufw and firewalld. A rule in
+> either does not close `NATS_LEAF_PORT`. Limit it with `NATS_LEAF_BIND`, or with a firewall in
+> front of the host, such as the provider's.
+
+1. Create a certificate for the host name or IP address the regions use to reach infra. Put
+   `cert.pem` and `key.pem` in one folder on infra's host.
+2. In `infra.env`, append the override, set the folder and give each leaf region a password:
+
+   ```dotenv
+   COMPOSE_FILE=resources/compose/infra-deploy.yml:resources/compose/infra-leaf.yml
+   NATS_LEAF_TLS=/srv/open-shen/nats-tls
+   NATS_LEAF_USERS=eu:<openssl rand -hex 32>,na:<openssl rand -hex 32>
+   ```
+
+3. Apply it: `docker compose --env-file resources/compose/infra.env up -d`. This restarts NATS,
+   and every connected server reconnects by itself.
+4. Open `NATS_LEAF_PORT` (TCP) on infra's host to the region hosts only.
+5. On the region's host, follow steps 1, 2 and 4 of
+   [A region on another host](#a-region-on-another-host), then add these lines to the region's
+   env file:
+
+   ```dotenv
+   COMPOSE_FILE=resources/compose/region-deploy.yml:resources/compose/region-leaf.yml
+   NATS_TOKEN=<new openssl rand -hex 32>
+   NATS_LEAF_PASSWORD=<the eu password from NATS_LEAF_USERS>
+   NATS_HUB=infra.example.net:7422
+   NATS_HUB_CA=/srv/open-shen/nats-ca.pem
+   ```
+
+6. Start the region. `docker compose --env-file resources/compose/<region>.env logs leaf` shows
+   `Leafnode connection created` once the link is up.
+
+For a certificate from a public authority, set `NATS_HUB_CA` to the host's system bundle, such as
+`/etc/ssl/certs/ca-certificates.crt`.
+
+To add a leaf region later, add its pair to `NATS_LEAF_USERS` and apply infra again. This restarts
+infra's NATS, and every server and leaf region reconnects by itself. Removing a pair cuts that
+region off.
+
+> [!WARNING]
+> The leaf link carries account data and player saves. The overrides accept only TLS for it. Do
+> not change the listener or the remote to plain NATS.
+
+### Admin calls to another region
+
+The admin CLI's `--region` sends a call through NATS to another region. A region on its own leaf
+can send only to itself, so its admin answers for its own region alone. For a call to another
+region, use that region's own admin, or the admin of a region on infra's host, which reaches every
+region through infra's NATS. The account commands that a leaf region's admin cannot run also go
+through a region on infra's host.
+
+### When the link is down
+
+The region keeps running on its own NATS. Saves, multi and players already in the game continue.
+Anything that needs infra fails until the link returns:
+
+- **Logins.** Dispatch loses the region's gates within about 15 seconds and answers "No gate
+  available". A gate cannot verify a login token, and a game cannot read the account, without sdk.
+- **Account commands.** `account`, ban, permission and audit commands report that the SDK server
+  is unavailable.
+- **The rest of sdk.** Settings and the shared clock.
+- **Calls into the region.** sdk's gacha history page for the region's players, and admin calls
+  to the region from a region on infra's host.
+- **Changes made meanwhile.** The notice of a ban or setting change made in infra while the link
+  is down is lost, since NATS does not store it. It is not sent again when the link returns.
+
+The link reconnects by itself. sdk and dispatch then register with the region's node again.
 
 ## A game or gate on another host
 
@@ -729,9 +863,10 @@ still needs the region's NATS over TLS, and its own server id in the region.
 
 ## Server-to-server security
 
-- **NATS.** The split stacks connect every server through NATS, with `NATS_TOKEN` as the
-  password. NATS traffic inside one host's Docker network is not encrypted. This is acceptable on
-  one host, and it is the reason a region on another host needs NATS with TLS.
+- **NATS.** The split stacks connect every server through NATS, as user `open_shen` with
+  `NATS_TOKEN` as the password. NATS traffic inside one host's Docker network is not encrypted.
+  This is acceptable on one host, and it is the reason a region on another host needs NATS with
+  TLS.
 - **The game tunnel.** The tunnel between a gate and a game server always runs TLS when it crosses
   TCP, with no certificate files to manage.
 - **The admin server.** Each region's admin server speaks gRPC over TLS and is published on the
@@ -757,7 +892,9 @@ Keep every host's clock synchronized with NTP or chrony.
 
 ## Updating
 
-Servers of different builds work together, so you can update one region at a time.
+Servers of different builds work together, so you can update one region at a time. The release
+that moves NATS to the `open_shen` user is the exception:
+[Moving to the NATS user login](#moving-to-the-nats-user-login) covers it.
 
 1. Read the new release's notes. If its compose files changed, unpack its source archive and copy
    your `resources/compose/*.env` and `*.local.yml` files into the new `resources/compose/`. Run
@@ -771,6 +908,9 @@ Servers of different builds work together, so you can update one region at a tim
    docker compose --env-file resources/compose/infra.env pull
    docker compose --env-file resources/compose/infra.env up -d
    ```
+
+MongoDB deployments: a release that adds a migration stamps the database, and a dbgate older than
+the stamp refuses to start. Upgrade every dbgate before restarting any of them.
 
 The all-in-one uses the same two commands with `solo.env`. Volumes survive both, so databases,
 the admin certificate and Caddy's certificates are preserved.
@@ -787,6 +927,19 @@ Releases before the per-server images ran every service from one image named by
 
 Only releases published with per-server images work with the new compose files. A tag from before
 that change has no `open-shen/<server>` images, so `docker compose pull` fails on it.
+
+### Moving to the NATS user login
+
+Earlier releases logged in to NATS with `NATS_TOKEN` as a token. This release logs in as user
+`open_shen`, with `NATS_TOKEN` as the password. Old images refuse the new `user` setting, and old
+NATS configs accept only the token, so old and new stacks cannot run together. Update everything
+at once:
+
+1. Stop every region, then infra, as [Stopping and start order](#stopping-and-start-order)
+   describes.
+2. In every stack, update the compose files and `OPEN_SHEN_TAG` as steps 1 and 2 of
+   [Updating](#updating) describe, then run `docker compose --env-file <env> pull`.
+3. Start infra first, so its NATS is up, then every region.
 
 ### Publishing the images
 
@@ -811,7 +964,8 @@ kills it. `down` does the same, then removes the containers.
 > Order matters. Stop or `down` every region before infra, and start infra before every region:
 >
 > - A region's game servers save players through NATS. If infra's NATS is already gone, they lose
->   unsaved progress.
+>   unsaved progress. A region on `region-leaf.yml` saves through its own `leaf`, so its saves do
+>   not depend on infra.
 > - Infra's `down` cannot remove the `open-shen` network while a region is still on it.
 
 > [!WARNING]
@@ -873,6 +1027,9 @@ docker run --rm -v open-shen-solo_data:/data -v "$PWD":/backup debian:trixie-sli
     tar -xzf /backup/open-shen-data.tar.gz -C /data
 docker compose --env-file resources/compose/solo.env start
 ```
+
+For databases that must survive the loss of a host, and for continuous backups, see
+[DATABASE_HA.md](DATABASE_HA.md).
 
 ## Logs and metrics
 

@@ -116,6 +116,15 @@ impl ConfigDoc {
         &self.source
     }
 
+    /// The file this config came from, or the default path when that was absent; None in memory.
+    pub fn file(&self) -> Option<&Path> {
+        match &self.source {
+            ConfigSource::File(path) => Some(path),
+            ConfigSource::DefaultFileMissing => Some(Path::new(DEFAULT_PATH)),
+            ConfigSource::Inline => None,
+        }
+    }
+
     /// Dotted keys set from the environment.
     ///
     /// Their values may be secrets, so never log those.

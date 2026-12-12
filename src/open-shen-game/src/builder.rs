@@ -662,6 +662,7 @@ mod tests {
             feature = "script-world-gadget",
             feature = "script-world-home",
             feature = "script-world-play",
+            feature = "plugins",
             not(feature = "feature-reunion")
         ));
 

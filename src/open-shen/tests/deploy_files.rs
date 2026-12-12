@@ -1,5 +1,6 @@
 //! Values the deployment files must share with the code and with each other.
 
+use std::collections::BTreeSet;
 use std::net::SocketAddr;
 use std::time::Duration;
 
@@ -7,12 +8,16 @@ use open_shen_admin::AdminConfig;
 use open_shen_bootstrap::ServerSection;
 use open_shen_game::GameSections;
 use open_shen_gate::GateConfig;
-use open_shen_transport::{BackendConfig, BrokerConfig};
+use open_shen_transport::catalogue::sdk;
+use open_shen_transport::plugin::PluginTarget;
+use open_shen_transport::{BackendConfig, BrokerConfig, Scope, ServerId, ServiceKind};
 use toml::{Table, Value};
 
 const DEV_COMPOSE: &str = include_str!("../../docker-compose.yml");
 const INFRA_COMPOSE: &str = include_str!("../../../resources/compose/infra-deploy.yml");
 const REGION_COMPOSE: &str = include_str!("../../../resources/compose/region-deploy.yml");
+const INFRA_LEAF_COMPOSE: &str = include_str!("../../../resources/compose/infra-leaf.yml");
+const REGION_LEAF_COMPOSE: &str = include_str!("../../../resources/compose/region-leaf.yml");
 const SOLO_COMPOSE: &str = include_str!("../../../resources/compose/all-deploy.yml");
 const EXAMPLE_CONFIG: &str = include_str!("../../../resources/open-shen.example.toml");
 const DOCKERFILE: &str = include_str!("../../../resources/Dockerfile");
@@ -498,12 +503,98 @@ fn stop_grace_period_exceeds_the_shutdown_bounds() {
 
 #[test]
 fn nats_max_payload_matches_the_broker_payload_limit() {
-    let nats_conf = inline_config(INFRA_COMPOSE, "nats");
-    let max_payload = nats_conf
+    let configs = [(INFRA_COMPOSE, "nats"), (REGION_LEAF_COMPOSE, "leaf")];
+    for (compose, name) in configs {
+        let nats_conf = inline_config(compose, name);
+        let max_payload = nats_conf
+            .lines()
+            .find_map(|line| line.trim().strip_prefix("max_payload:"))
+            .unwrap_or_else(|| panic!("`{name}` sets no max_payload"));
+        assert_eq!(
+            nats_size(max_payload.trim()),
+            broker_max_payload(),
+            "`{name}`"
+        );
+    }
+}
+
+/// `(kind, subject)` of every `account: infra` import in the account block opening with `header`.
+fn infra_imports(accounts: &str, header: &str) -> BTreeSet<(String, String)> {
+    let block = accounts
         .lines()
-        .find_map(|line| line.trim().strip_prefix("max_payload:"))
-        .expect("nats.conf sets max_payload");
-    assert_eq!(nats_size(max_payload.trim()), broker_max_payload());
+        .skip_while(|line| line.trim() != header)
+        .skip(1)
+        .take_while(|line| !line.trim().ends_with(": {"));
+    let mut imports = BTreeSet::new();
+    for line in block {
+        let Some((kind, rest)) = line.trim().trim_start_matches("{ ").split_once(": {") else {
+            continue;
+        };
+        let Some(subject) = rest.trim().strip_prefix("account: infra, subject: \"") else {
+            continue;
+        };
+        let subject = subject.split('"').next().unwrap();
+        imports.insert((kind.to_owned(), subject.to_owned()));
+    }
+
+    imports
+}
+
+/// What a leaf region calls in infra and hears from it, from the catalogue.
+fn region_needs() -> BTreeSet<(String, String)> {
+    let global = |op: &str| format!("global.sdk.{op}");
+    let mut needs: BTreeSet<_> = sdk::REGION_RPCS
+        .iter()
+        .map(|op| ("service".to_owned(), global(op)))
+        .collect();
+    needs.extend(
+        sdk::REGION_TOPICS
+            .iter()
+            .map(|op| ("stream".to_owned(), global(op))),
+    );
+
+    let any_id = ServerId::new(1).unwrap();
+    for kind in [ServiceKind::Sdk, ServiceKind::Dispatch] {
+        let targets = [
+            PluginTarget::Any(kind),
+            PluginTarget::Every(kind),
+            PluginTarget::Instance(kind, any_id),
+        ];
+        for target in targets {
+            let subject = target.subject(&Scope::Global).unwrap().to_string();
+            let subject = subject.replace(&format!(".{}.", any_id.get()), ".*.");
+            needs.insert(("service".to_owned(), subject));
+        }
+    }
+
+    needs
+}
+
+#[cfg(unix)]
+#[test]
+fn every_leaf_region_imports_exactly_what_the_catalogue_says_it_needs() {
+    let script = inline_config(INFRA_LEAF_COMPOSE, "nats-leaf-accounts").replace("$$", "$");
+    let script = script.replace("cat > /etc/nats/leaf-accounts.conf <<EOF", "cat <<EOF");
+    let script = script.replace("exec nats-server -c /etc/nats/leaf.conf", "exit 0");
+    let users = format!("eu:{0},na:{0}", "ab".repeat(16));
+
+    let output = std::process::Command::new("sh")
+        .args(["-c", &script])
+        .env("NATS_LEAF_USERS", users)
+        .output()
+        .unwrap();
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let accounts = String::from_utf8(output.stdout).unwrap();
+
+    let needs = region_needs();
+    for region in ["eu", "na"] {
+        let header = format!("region_{region}: {{");
+        assert_eq!(infra_imports(&accounts, &header), needs, "{region}");
+    }
 }
 
 #[test]

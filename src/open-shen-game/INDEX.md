@@ -129,7 +129,8 @@ The game server: world tasks, login and save, offline operations.
   world-gadget's `overlay_groups` into `GroupScripts::overlays`.
 - `src/login/`: Player login, online directory, node bookkeeping, ping, indexed in
   `src/login/INDEX.md`.
-- `src/main.rs`: The stock binary through the bootstrap's `main`, `/metrics` included, on
+- `src/main.rs`: The stock binary through the bootstrap's `main_with` (with feature `plugins`,
+  asking about new plugins before the console), `/metrics` included, on
   `GameBuilder::stock` with the `[plugins]` it enables, with the stdin console through
   `serve_with_stdin`; a first argument `quest-report` or `watcher-report` runs that subcommand
   instead.
