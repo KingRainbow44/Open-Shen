@@ -560,8 +560,9 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
 - `quest.rs`: `QuestTables` and its loader: `subs_of`, `accept_candidates`,
   `accept_candidates_of`, `post_quests` (official `findPostQuestSet`), `entrances_of` (official
   `findParentQuestEntrance`), `chapter_begun_by`, `chapter_ended_by`, `locks_point` (a step's
-  `LOCK_POINT` exec), `enters_dungeon` (a step's `ENTER_DUNGEON` goal), `open_state_steps` (the
-  steps with an open state finish exec) and `content_candidates`
+  `LOCK_POINT` exec), `enters_dungeon` (a step's `ENTER_DUNGEON` goal), `lasting_open_states` (each
+  step's finish exec writes to the states every quest exec gives one non-zero value),
+  `first_end_order` (a main's first `finishParent` step that doesn't roll back) and `content_candidates`
   (official `event_quest_map_`: steps by content kind and first param), the inference tables, and
   the talk, giving, bargain, daily task, rand task, coop, personal line and tribal chapter tables
   and `random_entrances` (official `findEntranceConfigVec`), `random_mains`, `random_subs`,

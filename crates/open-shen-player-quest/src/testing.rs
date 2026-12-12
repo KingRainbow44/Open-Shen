@@ -388,16 +388,18 @@ pub(crate) const LOOP_FIRST: QuestId = QuestId(99701);
 pub(crate) const LOOP_BACK: QuestId = QuestId(99702);
 pub(crate) const LOOP_LAST: QuestId = QuestId(99703);
 
-/// GM-only steps: the first ends the parent, the two after it set open states.
+/// In `HIGH_CHAPTER`, so a GM walk leaves `GRANT_STEP` waiting on the level, as 5034's 503405.
 pub(crate) const GRANT_MAIN: MainQuestId = MainQuestId(981);
-pub(crate) const GRANT_END: QuestId = QuestId(98101);
-/// Order 3: `SET_OPEN_STATE_V2` of `GRANTED` to 2.
-pub(crate) const GRANT_LAST: QuestId = QuestId(98102);
-/// Order 2: opens `GRANTED` and `REOPENED`, closes `CLOSED`, sets `REFRESH_VAR` to 7.
-pub(crate) const GRANT_STEP: QuestId = QuestId(98103);
+/// Order 1: opens `GRANTED`, `REOPENED` and `TOGGLED`, closes `CLOSED`, sets `REFRESH_VAR` to 7.
+pub(crate) const GRANT_STEP: QuestId = QuestId(98101);
+/// Order 2, ends the parent: closes `TOGGLED`.
+pub(crate) const GRANT_END: QuestId = QuestId(98102);
+/// Order 3: sets `REFRESH_VAR` to 9.
+pub(crate) const GRANT_LAST: QuestId = QuestId(98103);
 pub(crate) const GRANTED: u32 = 9811;
 pub(crate) const CLOSED: u32 = 9812;
 pub(crate) const REOPENED: u32 = 9813;
+pub(crate) const TOGGLED: u32 = 9814;
 
 /// Accepted while the current avatar stands in `REGION` of `REGION_GROUP`, as 7302301 waits.
 pub(crate) const REGION_QUEST: QuestId = QuestId(95401);
@@ -619,7 +621,7 @@ fn sub(id: QuestId, main: MainQuestId, order: u32, conds: Vec<QuestCond>) -> Sub
 fn main_row(id: MainQuestId, active_mode: PlayMode) -> MainQuestRow {
     let chapter_id = match id {
         MAIN => Some(CHAPTER),
-        HIGH_MAIN | HIGH_LINE_MAIN => Some(HIGH_CHAPTER),
+        HIGH_MAIN | HIGH_LINE_MAIN | GRANT_MAIN => Some(HIGH_CHAPTER),
         _ => None,
     };
 
@@ -2487,25 +2489,26 @@ fn grant_subs(state: &dyn Fn(QuestId, QuestState) -> Vec<QuestCond>) -> Vec<SubQ
         let id = id.to_string();
         exec(QuestExecType::SetOpenState, [id.as_str(), value])
     };
+    let refresh_var = |value| {
+        let var = REFRESH_VAR.to_string();
+        exec(QuestExecType::SetQuestGlobalVar, [var.as_str(), value])
+    };
 
-    let mut end = sub(GRANT_END, GRANT_MAIN, 1, gm_only());
-    end.finish_parent = true;
-
-    let refresh_var = REFRESH_VAR.to_string();
-    let mut step = sub(GRANT_STEP, GRANT_MAIN, 2, gm_only());
+    let mut step = sub(GRANT_STEP, GRANT_MAIN, 1, gm_only());
     step.finish_exec = vec![
         set_open_state(GRANTED, "1"),
         set_open_state(CLOSED, "0"),
         set_open_state(REOPENED, "1"),
-        exec(
-            QuestExecType::SetQuestGlobalVar,
-            [refresh_var.as_str(), "7"],
-        ),
+        set_open_state(TOGGLED, "1"),
+        refresh_var("7"),
     ];
 
+    let mut end = sub(GRANT_END, GRANT_MAIN, 2, gm_only());
+    end.finish_parent = true;
+    end.finish_exec = vec![set_open_state(TOGGLED, "0")];
+
     let mut last = sub(GRANT_LAST, GRANT_MAIN, 3, gm_only());
-    let granted = GRANTED.to_string();
-    last.finish_exec = vec![exec(QuestExecType::SetOpenStateV2, [granted.as_str(), "2"])];
+    last.finish_exec = vec![refresh_var("9")];
 
     vec![end, last, step]
 }

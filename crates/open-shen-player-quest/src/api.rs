@@ -1,6 +1,7 @@
 //! What other crates call: accepts, GM paths and state reads.
 
 use open_shen_ecs::prelude::*;
+use open_shen_player_core::basic::open_state::{self, OpenStateId};
 use open_shen_resources::{QuestExec, QuestExecType};
 use open_shen_types::{MainQuestId, QuestId, Retcode};
 use tracing::{debug, warn};
@@ -128,14 +129,13 @@ pub fn force_finish_parent(
             continue;
         }
 
-        if live(world, player, step.quest).is_err() {
+        if force_finish(world, player, step.quest).is_err() {
             debug!("GM finish of parent {main}: {} is not live", step.quest);
             continue;
         }
 
-        push(world, player, QuestOp::Finish { quest: step.quest });
         if finish_count(world, player, main) > Some(before) {
-            run_dropped_finish_execs(world, player, main, &steps);
+            open_skipped_lasting_states(world, player, main, &steps);
             return Ok(true);
         }
     }
@@ -143,22 +143,35 @@ pub fn force_finish_parent(
     Ok(false)
 }
 
-/// Runs the finish execs of each step the end dropped, by order, without finishing it.
+/// Opens the lasting states of each step before the first end the walk left unfinished.
 ///
-/// Open states and the glider flag would be lost otherwise.
-fn run_dropped_finish_execs(
+/// Lasting only: a toggled state (6303) replayed after a later step would come out wrong.
+fn open_skipped_lasting_states(
     world: &mut World,
     player: Entity,
     main: MainQuestId,
     steps: &[ParentStep],
 ) {
-    for step in steps {
+    let data = tables(world);
+    let quests = data.quest();
+    let Some(end) = quests.first_end_order(main) else {
+        return;
+    };
+
+    for step in steps
+        .iter()
+        .filter(|step| step.order < end && !step.rolls_back)
+    {
         let ended = matches!(
             state(world, player, step.quest),
             QuestState::Finished | QuestState::Failed
         );
-        if !ended && !step.rolls_back {
-            run_execs(world, player, step.quest, main, &step.finish_exec);
+        if ended {
+            continue;
+        }
+
+        for &(id, value) in quests.lasting_open_states_of(step.quest) {
+            open_state::set(world, player, OpenStateId(id), value);
         }
     }
 }
@@ -172,7 +185,6 @@ struct ParentStep {
     order: u32,
     quest: QuestId,
     rolls_back: bool,
-    finish_exec: Vec<QuestExec>,
 }
 
 /// By order, a random parent's rolled steps if it has them.
@@ -196,12 +208,7 @@ fn parent_steps(
             .finish_exec
             .iter()
             .any(|exec| exec.kind.known() == Some(QuestExecType::RollbackQuest));
-        steps.push(ParentStep {
-            order: row.order,
-            quest,
-            rolls_back,
-            finish_exec: row.finish_exec.clone(),
-        });
+        steps.push(ParentStep { order: row.order, quest, rolls_back });
     }
 
     steps.sort_by_key(|step| step.order);
@@ -622,9 +629,10 @@ mod tests {
     use crate::state::ParentQuest;
     use crate::testing::{
         AFTER_FAIL, CLOSED, FREE_REFRESH_QUEST, GLIDER_FIRST, GLIDER_LAST, GLIDER_MAIN,
-        GLIDER_STEP, GRANT_END, GRANT_MAIN, GRANT_STEP, GRANTED, HIGH_MAIN, Harness, LOOP_BACK,
-        LOOP_FIRST, LOOP_LAST, LOOP_MAIN, MAIN, MAIN_COLLECTION, NEXT, PAIR_COLLECTION, QUEST,
-        REFRESH_VAR, REOPENED, REWIND, ROWLESS_REWIND, ROWLESS_STEP, SINGLE, SINGLE_QUEST, of,
+        GLIDER_STEP, GRANT_END, GRANT_LAST, GRANT_MAIN, GRANT_STEP, GRANTED, HIGH_MAIN, Harness,
+        LOOP_BACK, LOOP_FIRST, LOOP_LAST, LOOP_MAIN, MAIN, MAIN_COLLECTION, NEXT, PAIR_COLLECTION,
+        QUEST, REFRESH_VAR, REOPENED, REWIND, ROWLESS_REWIND, ROWLESS_STEP, SINGLE, SINGLE_QUEST,
+        TOGGLED, of,
     };
     use crate::vars::{quest_global_var, set_global_var};
 
@@ -697,7 +705,7 @@ mod tests {
     }
 
     #[test]
-    fn a_gm_parent_finish_runs_the_finish_execs_of_the_steps_its_end_dropped_by_order() {
+    fn a_gm_parent_finish_opens_only_the_lasting_states_of_the_steps_it_skipped_before_the_end() {
         let mut harness = Harness::new();
         let handlers = Handlers {
             execs: Handlers::BUILT.execs,
@@ -715,11 +723,12 @@ mod tests {
 
         let world = &harness.world;
         let states = world.get::<OpenStates>(player).unwrap();
-        let held = [GRANTED, CLOSED, REOPENED].map(|id| states.get(OpenStateId(id)));
+        let held = [GRANTED, REOPENED, CLOSED, TOGGLED].map(|id| states.get(OpenStateId(id)));
         assert!(ended_now);
-        assert_eq!(held, [2, 0, 1]);
-        assert_eq!(quest_global_var(world, player, REFRESH_VAR), 7);
-        assert_eq!(state(world, player, GRANT_STEP), QuestState::None);
+        assert_eq!(held, [1, 1, 1, 0]);
+        assert_eq!(quest_global_var(world, player, REFRESH_VAR), 0);
+        assert_ne!(state(world, player, GRANT_STEP), QuestState::Finished);
+        assert_eq!(state(world, player, GRANT_LAST), QuestState::None);
     }
 
     #[test]

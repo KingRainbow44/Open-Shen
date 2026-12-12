@@ -38,8 +38,8 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
   `parent_state`, `is_quest_finished`, `finished_res_collections` (official
   `getAllFinishQuestResCollection`), and the player-core evaluators for `QuestFinished` and
   `MainQuestFinished`. A `force_finish` that ends its main runs the `SET_IS_FLYABLE` finish exec of
-  each step it skipped (35604 of main 356); a `force_finish_parent` runs every finish exec of the
-  steps the end dropped, by order, without finishing them.
+  each step it skipped (35604 of main 356); a `force_finish_parent` that ends its main opens the
+  lasting open states of each step before the first end that it left unfinished.
 - `chapter/mod.rs`: `set_state` (official `setChapterStateByParentQuestId`, a backward move warns),
   `chapter_of`, `begun_by_main`, `begun_by_quest`, `can_start_parent` (the chapter's level gate),
   `is_pre_open`, `need_level` and `record_pre_open` (official `isChapterPreOpen`, the in-activity
@@ -226,8 +226,7 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
   `UNLOCK_AREA`, `CHANGE_MAP_AREA_STATE` (player-core's `change_map_area`), `HIDE_SCENE_POINT`
   and `UNHIDE_SCENE_POINT` (player-core's `set_points_hidden`, one notify per list),
   `SET_OPEN_STATE`, the recovered `SET_OPEN_STATE_V2` and `BATCH_SET_OPEN_STATE` (any value, a
-  notify per changed state, their pairs read by `open_state_writes`), the recovered
-  `SET_MAP_LAYER_UNLOCK_STATE` (a layer or `;` list and
+  notify per changed state), the recovered `SET_MAP_LAYER_UNLOCK_STATE` (a layer or `;` list and
   1 or 0, player-core's `set_map_layers`, a refusal `FAIL`), the assumed `SHOW_MAP_LAYER_GROUP`
   (player-core's `unlock_map_layer_group`, an unknown group `FAIL`), `SET_IS_FLYABLE`,
   `SET_IS_TRANSFERABLE`, `SET_IS_WEATHER_LOCKED`, the assumed `SET_IS_DIVEABLE` (the
@@ -366,8 +365,8 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
   post quests and the chapter end, remove (its scene range dropped), parent finish with the
   child states recorded, every config child removed, live or not, and its profile pictures
   unlocked (`unlock_finished_pictures` repairs
-  them at `Login`, and `restore_finished_open_states` the unset open states finished steps'
-  execs open), parent fail and cancel that drop the parent, rollback of a rewind step
+  them at `Login`, and `restore_finished_open_states` stores the unset lasting open states of
+  finished steps), parent fail and cancel that drop the parent, rollback of a rewind step
   (a live target removed and accepted again, begin exec or not, and left out when its accept is
   refused),
   `settle` (official `checkAndUpdateState`), every state change as a content event, and the

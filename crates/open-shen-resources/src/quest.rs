@@ -142,7 +142,8 @@ pub struct QuestTables {
     res_collection_mains: BTreeMap<u32, Vec<MainQuestId>>,
     locked_points: BTreeSet<(SceneId, PointId)>,
     entered_dungeons: BTreeSet<DungeonId>,
-    open_state_steps: Vec<QuestId>,
+    /// Step -> the `(open state, value)` pairs its finish execs write to a lasting state.
+    lasting_open_states: BTreeMap<QuestId, Vec<(u32, u32)>>,
     exclusive_npc_quests: BTreeMap<NpcId, BTreeSet<QuestId>>,
     shared_npc_quests: BTreeMap<NpcId, BTreeSet<QuestId>>,
     exclusive_place_quests: BTreeMap<u32, BTreeSet<QuestId>>,
@@ -172,7 +173,7 @@ impl QuestTables {
         tables.index_res_collections();
         tables.index_doors();
         tables.index_occupancy();
-        tables.index_open_state_steps();
+        tables.index_lasting_open_states();
 
         tables
     }
@@ -259,9 +260,32 @@ impl QuestTables {
         self.locked_points.contains(&(scene, point))
     }
 
-    /// The steps with a `SET_OPEN_STATE`, `_V2` or `BATCH_SET_OPEN_STATE` finish exec, by id.
-    pub fn open_state_steps(&self) -> &[QuestId] {
-        &self.open_state_steps
+    /// By step, its finish execs' writes to the states every quest exec gives one non-zero value.
+    pub fn lasting_open_states(&self) -> impl Iterator<Item = (QuestId, &[(u32, u32)])> {
+        let states = self.lasting_open_states.iter();
+        states.map(|(quest, writes)| (*quest, writes.as_slice()))
+    }
+
+    /// Empty for a step that writes no lasting open state.
+    pub fn lasting_open_states_of(&self, quest: QuestId) -> &[(u32, u32)] {
+        self.lasting_open_states
+            .get(&quest)
+            .map_or(&[], Vec::as_slice)
+    }
+
+    /// The lowest `order` of a `finishParent` step whose finish doesn't `ROLLBACK_QUEST`.
+    pub fn first_end_order(&self, main: MainQuestId) -> Option<u32> {
+        let rolls_back = |row: &SubQuestRow| {
+            let rollback =
+                |exec: &QuestExec| exec.kind.known() == Some(QuestExecType::RollbackQuest);
+            row.finish_exec.iter().any(rollback)
+        };
+
+        self.subs_of(main)
+            .iter()
+            .filter_map(|quest| self.subs.get(*quest))
+            .find(|row| row.finish_parent && !rolls_back(row))
+            .map(|row| row.order)
     }
 
     /// Some step finishes on a `QUEST_CONTENT_ENTER_DUNGEON` of the dungeon.
@@ -449,24 +473,29 @@ impl QuestTables {
         }
     }
 
-    fn index_open_state_steps(&mut self) {
-        let sets_open_state = |exec: &QuestExec| {
-            matches!(
-                exec.kind.known(),
-                Some(
-                    QuestExecType::SetOpenState
-                        | QuestExecType::SetOpenStateV2
-                        | QuestExecType::BatchSetOpenState
-                )
-            )
-        };
+    fn index_lasting_open_states(&mut self) {
+        let mut written: BTreeMap<u32, BTreeSet<u32>> = BTreeMap::new();
+        for sub in self.subs.iter() {
+            let begin = sub.accept.iter().flat_map(|accept| &accept.begin_exec);
+            for exec in sub.finish_exec.iter().chain(&sub.fail_exec).chain(begin) {
+                for (id, value) in open_state_writes(exec) {
+                    written.entry(id).or_default().insert(value);
+                }
+            }
+        }
 
-        self.open_state_steps = self
-            .subs
-            .iter()
-            .filter(|sub| sub.finish_exec.iter().any(sets_open_state))
-            .map(|sub| sub.id)
-            .collect();
+        let lasting = |id: u32| written[&id].len() == 1 && !written[&id].contains(&0);
+        for sub in self.subs.iter() {
+            let writes: Vec<_> = sub
+                .finish_exec
+                .iter()
+                .flat_map(open_state_writes)
+                .filter(|&(id, _)| lasting(id))
+                .collect();
+            if !writes.is_empty() {
+                self.lasting_open_states.insert(sub.id, writes);
+            }
+        }
     }
 
     fn index_res_collections(&mut self) {
@@ -854,6 +883,29 @@ fn fill_npc_lists(sub: &mut SubQuestRow, overlay: &QuestAcceptRow) {
     sub.exclusive_npc_priority = overlay.exclusive_npc_priority;
 }
 
+/// `["2", "1"]` for one state, `["6310,6309", "1,0"]` for a batch; a bad exec writes nothing.
+fn open_state_writes(exec: &QuestExec) -> Vec<(u32, u32)> {
+    let opens = matches!(
+        exec.kind.known(),
+        Some(
+            QuestExecType::SetOpenState
+                | QuestExecType::SetOpenStateV2
+                | QuestExecType::BatchSetOpenState
+        )
+    );
+    let list = |index: usize| -> Option<Vec<u32>> {
+        let raw = exec.params.get(index)?;
+        raw.split(',').map(|piece| piece.parse().ok()).collect()
+    };
+
+    match (opens, list(0), list(1)) {
+        (true, Some(ids), Some(values)) if ids.len() == values.len() => {
+            ids.into_iter().zip(values).collect()
+        }
+        _ => Vec::new(),
+    }
+}
+
 /// After the binout's own, minus any it holds already, so a restated list never runs twice.
 fn append_finish_execs(own: &mut Vec<QuestExec>, overlay: Vec<QuestExec>) {
     let binout = own.len();
@@ -940,6 +992,57 @@ mod tests {
             [QuestId(35104), QuestId(35100), QuestId(35101)]
         );
         assert!(tables.subs_of(MainQuestId(999)).is_empty());
+    }
+
+    fn exec(kind: QuestExecType, params: [&str; 2]) -> QuestExec {
+        QuestExec {
+            kind: TypeName::Known(kind),
+            params: params.map(Into::into).to_vec(),
+        }
+    }
+
+    #[test]
+    fn a_lasting_open_state_is_one_every_quest_exec_writes_with_the_same_non_zero_value() {
+        let mut opens = sub(100, 1, 1, vec![]);
+        opens.finish_exec = vec![
+            exec(QuestExecType::SetOpenState, ["1", "1"]),
+            exec(QuestExecType::BatchSetOpenState, ["2,6303,6001", "1,1,1"]),
+            exec(QuestExecType::SetOpenStateV2, ["7", "0"]),
+        ];
+
+        let mut again = sub(101, 1, 2, vec![]);
+        again.finish_exec = vec![exec(QuestExecType::SetOpenStateV2, ["2", "1"])];
+        again.fail_exec = vec![exec(QuestExecType::SetOpenStateV2, ["6303", "0"])];
+
+        let mut other_value = sub(200, 2, 1, vec![]);
+        other_value.finish_exec = vec![exec(QuestExecType::SetOpenStateV2, ["6001", "2"])];
+
+        let tables = tables(vec![opens, again, other_value], vec![]);
+
+        let lasting: Vec<_> = tables.lasting_open_states().collect();
+        let first: &[(u32, u32)] = &[(1, 1), (2, 1)];
+        assert_eq!(
+            lasting,
+            [(QuestId(100), first), (QuestId(101), &[(2, 1)][..])]
+        );
+        assert!(tables.lasting_open_states_of(QuestId(200)).is_empty());
+    }
+
+    #[test]
+    fn the_first_end_of_a_main_skips_an_end_whose_finish_rolls_back() {
+        let mut rolls_back = sub(100, 1, 1, vec![]);
+        rolls_back.finish_parent = true;
+        rolls_back.finish_exec = vec![exec(QuestExecType::RollbackQuest, ["100", ""])];
+        let mut end = sub(101, 1, 3, vec![]);
+        end.finish_parent = true;
+        let mut later = sub(102, 1, 5, vec![]);
+        later.finish_parent = true;
+
+        let steps = vec![rolls_back, end, later, sub(103, 1, 2, vec![])];
+        let tables = tables(steps, vec![]);
+
+        assert_eq!(tables.first_end_order(MainQuestId(1)), Some(3));
+        assert_eq!(tables.first_end_order(MainQuestId(2)), None);
     }
 
     #[test]

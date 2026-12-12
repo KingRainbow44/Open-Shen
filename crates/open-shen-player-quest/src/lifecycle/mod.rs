@@ -25,7 +25,7 @@ use crate::content::world::scene::{room_range, scene_range};
 use crate::content::{self, ContentEvent};
 use crate::error::QuestError;
 use crate::event::{ParentQuestStateChanged, QuestStateChanged};
-use crate::exec::{drop_held, open_state_writes, run_execs};
+use crate::exec::{drop_held, run_execs};
 use crate::gate::{Gate, Startabilities, Startability};
 use crate::intent::{RegisterQuestSceneRange, UnregisterQuestSceneRange};
 use crate::notify::{self, Refreshing};
@@ -747,7 +747,7 @@ pub(crate) fn unlock_finished_pictures(world: &mut World, player: Entity) {
     }
 }
 
-/// The open states finished steps' execs open, for a save that never stored them.
+/// Stores the lasting open states of finished steps the save never stored; a stored 0 stays.
 pub(crate) fn restore_finished_open_states(world: &mut World, player: Entity) {
     let data = tables(world);
     let quests = data.quest();
@@ -759,29 +759,34 @@ pub(crate) fn restore_finished_open_states(world: &mut World, player: Entity) {
     };
 
     let mut missing = Vec::new();
-    for &quest in quests.open_state_steps() {
-        let Some(row) = quests.subs.get(quest) else {
-            continue;
-        };
-
-        if book.state(quest, row.main) != QuestState::Finished {
+    for (quest, writes) in quests.lasting_open_states() {
+        let counted = quests
+            .subs
+            .get(quest)
+            .is_some_and(|row| counts_finished(quests, book, row));
+        if !counted {
             continue;
         }
 
-        for exec in &row.finish_exec {
-            // A bad exec already warned when its step finished.
-            let Ok(writes) = open_state_writes(exec) else {
-                continue;
-            };
-
-            let unset = |&(id, value): &(OpenStateId, u32)| value != 0 && !states.is_set(id);
-            missing.extend(writes.into_iter().filter(unset));
-        }
+        let unset = writes
+            .iter()
+            .filter(|(id, _)| !states.is_set(OpenStateId(*id)));
+        missing.extend(unset.map(|&(id, value)| (OpenStateId(id), value)));
     }
 
-    for (id, value) in missing {
-        open_state::set(world, player, id, value);
+    open_state::set_on_login(world, player, missing);
+}
+
+/// A finished main counts each step up to its first end, as a GM jump left some unfinished.
+fn counts_finished(quests: &QuestTables, book: &QuestBook, row: &SubQuestRow) -> bool {
+    let parent = book.parent(row.main).map(|parent| parent.state);
+    if parent == Some(ParentQuestState::Finished) {
+        return quests
+            .first_end_order(row.main)
+            .is_some_and(|end| row.order <= end);
     }
+
+    book.state(row.id, row.main) == QuestState::Finished
 }
 
 fn unlock_picture(world: &mut World, player: Entity, main: MainQuestId) {
@@ -1201,7 +1206,7 @@ fn players(world: &World, player: Entity) -> u32 {
 
 #[cfg(test)]
 mod tests {
-    use std::collections::{BTreeMap, HashMap};
+    use std::collections::HashMap;
 
     use open_shen_player_core::basic::profile::Profile;
     use open_shen_player_core::event::{PlayerEvent, PlayerEventKind};
@@ -1232,7 +1237,7 @@ mod tests {
             MAIN_PICTURE, MATERIAL, MIDDLE, NEXT, PARALLEL, PLACED, QUEST, RANGE_QUEST,
             REFRESH_VAR, REOPENED, REPEAT_MAIN, REWIND, REWIND_MAIN, REWIND_NEXT,
             ROLLBACK_ENTRANCE, ROLLBACK_FIGHT, ROLLBACK_MAIN, ROLLBACK_VAR, ROOM_QUEST,
-            SEEDED_COMMISSION_MAIN, SINGLE, SINGLE_QUEST, STARTED_COMMISSION_MAIN, STEP,
+            SEEDED_COMMISSION_MAIN, SINGLE, SINGLE_QUEST, STARTED_COMMISSION_MAIN, STEP, TOGGLED,
             TestHandlers, UID, WATCH_REWIND, WATCH_SINGLE, commission_step, kinds, of, test_tables,
         },
         trigger::{Entered, QuestTrigger, trigger},
@@ -1522,45 +1527,55 @@ mod tests {
         assert_eq!(pictures(&harness), [MAIN_PICTURE]);
     }
 
-    fn granted_states(harness: &Harness) -> [u32; 3] {
+    fn granted_states(harness: &Harness) -> [u32; 4] {
         let states = harness.world.get::<OpenStates>(harness.player).unwrap();
-        [GRANTED, CLOSED, REOPENED].map(|id| states.get(OpenStateId(id)))
+        [GRANTED, REOPENED, CLOSED, TOGGLED].map(|id| states.get(OpenStateId(id)))
     }
 
-    fn open_state_changes(harness: &mut Harness) -> Vec<BTreeMap<u32, u32>> {
-        let notifies = of::<wire::OpenStateChangeNotify>(&harness.sent());
-        notifies
-            .into_iter()
-            .map(|notify| notify.open_state_map.into_iter().collect())
-            .collect()
+    fn change_notifies(harness: &mut Harness) -> usize {
+        of::<wire::OpenStateChangeNotify>(&harness.sent()).len()
+    }
+
+    fn grant_parent(harness: &mut Harness, state: ParentQuestState, finished: &[QuestId]) {
+        let mut parent = ParentQuest::new(GRANT_MAIN);
+        parent.state = state;
+        for &quest in finished {
+            parent.children.insert(quest, QuestState::Finished);
+        }
+
+        let mut book = harness.world.get_mut::<QuestBook>(harness.player).unwrap();
+        book.parents.insert(GRANT_MAIN, parent);
     }
 
     #[test]
-    fn login_opens_only_the_unset_states_a_finished_steps_execs_open() {
+    fn login_stores_the_unset_lasting_states_of_a_finished_main_s_steps_without_a_notify() {
         let mut harness = Harness::new();
         let player = harness.player;
-        let world = &mut harness.world;
-        open_state::set(world, player, OpenStateId(CLOSED), 1);
-        open_state::set(world, player, OpenStateId(REOPENED), 1);
-        open_state::set(world, player, OpenStateId(REOPENED), 0);
-
-        let mut parent = ParentQuest::new(GRANT_MAIN);
-        parent.state = ParentQuestState::Finished;
-        parent.total_finish_count = 1;
-        parent.children.insert(GRANT_STEP, QuestState::Finished);
-        let mut book = world.get_mut::<QuestBook>(player).unwrap();
-        book.parents.insert(GRANT_MAIN, parent);
+        open_state::set(&mut harness.world, player, OpenStateId(REOPENED), 1);
+        open_state::set(&mut harness.world, player, OpenStateId(REOPENED), 0);
+        grant_parent(&mut harness, ParentQuestState::Finished, &[]);
         harness.settle();
         harness.sent();
 
         harness.login();
-        let first = open_state_changes(&mut harness);
+
+        assert_eq!(granted_states(&harness), [1, 0, 0, 0]);
+        assert_eq!(change_notifies(&mut harness), 0);
+        assert_eq!(quest_global_var(&harness.world, player, REFRESH_VAR), 0);
+    }
+
+    #[test]
+    fn login_stores_a_running_main_s_lasting_states_only_for_its_steps_recorded_finished() {
+        let mut harness = Harness::new();
+        grant_parent(&mut harness, ParentQuestState::None, &[]);
+        harness.login();
+        let before = granted_states(&harness);
+
+        grant_parent(&mut harness, ParentQuestState::None, &[GRANT_STEP]);
         harness.login();
 
-        assert_eq!(granted_states(&harness), [1, 1, 0]);
-        assert_eq!(first, [BTreeMap::from([(GRANTED, 1)])]);
-        assert!(open_state_changes(&mut harness).is_empty());
-        assert_eq!(quest_global_var(&harness.world, player, REFRESH_VAR), 0);
+        assert_eq!(before, [0; 4]);
+        assert_eq!(granted_states(&harness), [1, 1, 0, 0]);
     }
 
     #[test]
