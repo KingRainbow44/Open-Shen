@@ -27,7 +27,8 @@ the game's glue asks a `LoadedPlugin` for world and thread instances.
   `send-system-message`, world timers, `storage.player-*`, `script.call` and the packets a plugin
   sends or injects, installed once by `install_game_imports`; their capabilities (`game.read`,
   `game.write.<op>`, `admin.op` as `Reach`, `script.call.<name>`) checked here; a service
-  instance's `run-op` (game only) goes to the router and answers by ticket; `script.define`
+  instance's `run-op` (game only, `admin.op` for every op) goes to the router and answers by
+  ticket; `script.define`
   (`script.define.<name>`, game only, 64 names).
 - `guest_files.rs`: Test only: renders the guest packages' generated files (packet constants for
   TypeScript, Python and C#, the C# event kinds and records from `events.wit`) and checks them;
@@ -37,8 +38,9 @@ the game's glue asks a `LoadedPlugin` for world and thread instances.
   and `Reloader`, what a reload loads with again.
 - `instance.rs`: `PluginInstance` (`on_event`, `on_check`, `on_packet`, `on_message`, `on_request`,
   `deliver`, `on_timer`, `on_command`, `on_reply`, `on_script_call`, `on_http`; lazy creation,
-  the call deadline, fault, drop and recreate; `is_stale`, `renew` and `adopt`, the move to a
-  reloaded build through `on-snapshot`, `on-unload` and `on-restore`), `CallError`, `FaultKind`,
+  the call deadline, fault, drop and recreate; `warm_up`, a start ahead of the first call that
+  counts no fault; `is_stale`, `renew` and `adopt`, the move to a reloaded build through
+  `on-snapshot`, `on-unload` and `on-restore`), `CallError`, `FaultKind`,
   the memory caps per instance kind and the `Limits` limiter.
 - `kv.rs`: The `storage.kv-*` imports: `storage.kv`, the 128-byte key and 64 KiB value bounds,
   the stamped plugin id, calls to dbgate (sdk on the global roles) answered through `on-reply`;
@@ -53,7 +55,9 @@ the game's glue asks a `LoadedPlugin` for world and thread instances.
   plugin holds `storage.kv`, and the copies of watches taken before the link; the ignored
   `plugin_messages` bench (requests a second and one-at-a-time round trips, in process and over
   the socket hub).
-- `log.rs`: `PluginLog`: a plugin's lines through tracing in a `plugin{id}` span, 100 a second.
+- `log.rs`: `PluginLog`: a plugin's lines through tracing in a `plugin{id}` span, 100 a second;
+  `printable`, a line cut at 1 KiB with its control characters escaped, for every plugin string
+  the server logs.
 - `manifest.rs`: `plugin.toml`: `Manifest`, `PluginId`, `ApiVersion` and its compatibility rule,
   `InstanceMode`, `ManifestError`; sandbox keys refuse the load.
 - `messages.rs`: The `messages` imports (`message.send.<plugin>`, request timeout 5 s default,
@@ -67,9 +71,11 @@ the game's glue asks a `LoadedPlugin` for world and thread instances.
   `run-op`'s.
 - `packets.rs`: The `packets` imports; snake-case names both ways (`kind_of`, `name_of`), the
   deny list built from credential field names at any depth (`is_denied`), `KindSet` (one bit per
-  `MessageKind`), `PacketHooks` (the hooking plugins per kind for one direction), and
-  `LoadedPlugin::accept`, which checks a hook's answer against
-  `packet.write.<name>` and decodes a replacement (`Hooked`, `Refused`).
+  `MessageKind`; client code, the Lua shell and `PlayerInjectFixNotify` never hooked),
+  `PacketHooks` (the hooking plugins per kind for one direction), `runs_commands` (a GM talk or a
+  line to the server contact), `MAX_PLAYERS` per send or exclude, and `LoadedPlugin::accept`,
+  which checks a hook's answer against `packet.write.<name>` and decodes a replacement (`Hooked`,
+  `Refused`).
 - `peers.rs`: `Peers`, the region's servers by kind from node's list and changes.
 - `plugin.rs`: `LoadedPlugin`: one plugin's current `Code` (manifest, sha256, grants, compiled
   component and registrations, swapped by a reload), local store, world-local stores, watched
@@ -93,7 +99,8 @@ the game's glue asks a `LoadedPlugin` for world and thread instances.
   `SharedScript`.
 - `series.rs`: `PluginSeries`: `open_shen_plugin_<id>__<name>` series capped at 32, and the
   host's per-plugin calls, faults, memory and dropped messages series.
-- `service.rs`: `ServiceHandle`: the service instance's own thread and job queue, `Timers`.
+- `service.rs`: `ServiceHandle`: the service instance's own thread and job queue, `Timers`, and
+  `timer_delay` (1 ms one-shot, 50 ms repeating floors), shared with the game's world timers.
 - `session.rs`: A gate worker's call for one session: `SessionRef` (its `session` or `player`
   target), `Sent` (what the plugin sent toward the session, kept for the gate) and
   `PluginInstance::on_session_packet`.
@@ -104,7 +111,8 @@ the game's glue asks a `LoadedPlugin` for world and thread instances.
   broker on the in-process bus, `eventually` and a `WorldPost` that collects deliveries.
 - `thread.rs`: `ThreadInstance`, a plugin's instance on this worker thread, made on the thread's
   first call, lent to one world's call at a time and parked again on drop (`discard` drops it);
-  `asking_instance` lends one to an answer for the ticket it took, from any thread.
+  `asking_instance` lends one to an answer for the ticket it took, from any thread, waiting
+  100 ms (or the plugin's longer deadline) while it is out on another thread.
 - `unsupported.rs`: Every other import, linked so it answers unavailable instead of trapping.
 - `wasi_io.rs`: The `wasi:io` poll and streams that replace wasmtime's blocking ones: a world
   call never waits, a service call waits until its deadline (`Wait`, `WaitedTooLong`).

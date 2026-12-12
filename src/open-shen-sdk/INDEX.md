@@ -28,8 +28,8 @@ and the registration page.
   or plain, per `sdk.password_transport`), `PasswordPolicy` (8 to 128 characters).
 - `src/accounts/recovery.rs`: Password change and reset on `Accounts`.
 - `src/accounts/self_service.rs`: `rename` (marks the name chosen, sessions stay), `delete_web`
-  (the current password unless passwordless) and `reactivate_web` (a pending delete cancelled on
-  the right password) on `Accounts`.
+  (the current password unless passwordless), `check_web_password` and `reactivate_web` (a
+  pending delete cancelled once the password checked) on `Accounts`.
 - `src/accounts/social.rs`: `social_account` (the linked account, or a new passwordless one
   named `<provider>-<10 of [a-z0-9]>` once `admit` lets it in), `link_identity`, `identities` and `unlink_identity`.
 - `src/accounts/standing.rs`: `BanUntil`, `Standing` and `standing`, the ban and delete check;
@@ -152,7 +152,7 @@ and the registration page.
 - `src/main.rs`: The binary entry point, bootstrap's `main` over `load_config` and `run`.
 - `src/plugin.rs`: Feature `plugins`: the `account.login` and `account.register` checks, refused
   with the localized `plugin-refused` line in the client's or the browser's language (or, for
-  `/api/v1`, the bare reason), and `account.registered`; `router`, the plugins' `http.route`
+  `/api/v1`, the bare reason, logged escaped), and `account.registered`; `router`, the plugins' `http.route`
   prefixes under `/plugins/<id>/`, with the request body capped, each refusal localized, the
   caller's credentials withheld, cookies dropped and every answer sandboxed.
 - `src/settings.rs`: `SettingKey`, `Settings` over the `setting` table (JSON values, 16 KiB).

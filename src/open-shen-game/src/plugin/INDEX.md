@@ -39,9 +39,9 @@ imports, world timers, plugin GM commands and packet hooks.
 - `packet.rs`: Packet hooks over the host's `PacketHooks`: `inbound` at dispatch (a drop, or an
   exclude naming the sender, stops the packet; a replacement is what the next plugin sees and the
   handler gets), `outbound` at flush (drop, exclude and replace on one encoded entry for all its
-  receivers), a refused answer passing the packet; `packets.send-to-client` onto the `Outbox` and
-  `packets.inject-from-client` as a `WorldInput::Packet` on the world's own handle, tagged so its
-  injector's hooks skip it.
+  receivers), a refused answer passing the packet; `packets.send-to-client` onto the `Outbox`,
+  only to players in the calling world, and `packets.inject-from-client` as a
+  `WorldInput::Packet` on the world's own handle, tagged so its injector's hooks skip it.
 - `reads.rs`: The `game` imports through a scoped world pointer set for exactly one world call:
   player, players in the world, entity, entities near, item count, quest state, system message
   from the server contact (feature `feature-social`), world timers.
@@ -56,7 +56,9 @@ imports, world timers, plugin GM commands and packet hooks.
   and a world with the bridge attached, optionally with the inbox its plugins inject into.
 - `world.rs`: `PluginWorld` (each plugin's world instance, made on first call and dropped with
   the world, or its thread instance, refused while already mid-call, its world-local stores dropped
-  with it, the world task's handle), `call` and `call_on` for an answer (freeing the slot on a
-  panic, cancelling the timers of a faulted world instance or one a reload left on the old
-  build), world timers on the world's `Timers` through one trampoline, 256 per plugin; `wake`,
-  which moves the world's instances to a reloaded build.
+  with it, the world task's handle, each plugin's wake budget), `call` (skipped past the wake
+  budget) and `call_on` for an answer (never skipped; freeing the slot on a panic, cancelling the
+  timers of a faulted world instance or one a reload left on the old build), world timers on the
+  world's `Timers` through one trampoline, 256 per plugin, floored by the host's `timer_delay`, a
+  one-shot one skipped past the budget armed again for the next pass; `wake`, which resets the
+  budgets and moves the world's instances to a reloaded build.
