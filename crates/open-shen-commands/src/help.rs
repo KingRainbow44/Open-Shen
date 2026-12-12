@@ -583,15 +583,15 @@ mod tests {
             .runs("gacha");
         let registry = CommandRegistry::new(vec![gacha]).unwrap();
         let held = PermissionSet::all();
-        let english =
-            "Read the pack's gacha tables again and swap them into every world on this game.";
+        let japanese = Locale::JaJp.text("command-gacha-summary");
 
         let described = registry.describe("gacha", &[], &held, Locale::JaJp);
         let listed = plain(&registry.list(&held, Locale::JaJp));
 
-        assert_eq!(plain(&described.unwrap())[0], format!("gacha: {english}"));
+        assert_ne!(japanese, Locale::EnUs.text("command-gacha-summary"));
+        assert_eq!(plain(&described.unwrap())[0], format!("gacha: {japanese}"));
         assert!(
-            listed.iter().any(|line| line.ends_with(english)),
+            listed.iter().any(|line| line.ends_with(&japanese)),
             "{listed:?}"
         );
     }
