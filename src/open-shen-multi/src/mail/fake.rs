@@ -92,7 +92,10 @@ impl Fixture {
     pub(crate) fn with_plugins(self, plugins: crate::plugin::Plugins) -> Self {
         let service = Arc::into_inner(self.service).expect("no other handle yet");
 
-        Self { service: Arc::new(service.with_plugins(plugins)), ..self }
+        Self {
+            service: Arc::new(service.with_plugins(plugins)),
+            ..self
+        }
     }
 
     pub(crate) fn db(&self) -> MutexGuard<'_, DbState> {

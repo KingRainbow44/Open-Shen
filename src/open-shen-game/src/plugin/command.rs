@@ -67,8 +67,14 @@ pub(crate) fn command_defs(
         }
 
         for (root, specs) in roots {
-            let def = tree(plugin.id().as_str(), index, routing.generation, root, &specs)
-                .ok_or_else(|| "some of its commands take a player target, some don't".to_owned());
+            let def = tree(
+                plugin.id().as_str(),
+                index,
+                routing.generation,
+                root,
+                &specs,
+            )
+            .ok_or_else(|| "some of its commands take a player target, some don't".to_owned());
             match def.and_then(|def| admit(def, present, &mut taken)) {
                 Ok(def) => defs.push(def),
                 Err(reason) => error!(plugin = %plugin.id(), "left out {root}: {reason}"),
@@ -767,7 +773,8 @@ mod tests {
 
         let after = names(&command_defs(&plugins, &stock));
 
-        let greeters = |nodes: &[String]| nodes.iter().any(|node| node.starts_with("plugin.greeter."));
+        let greeters =
+            |nodes: &[String]| nodes.iter().any(|node| node.starts_with("plugin.greeter."));
         assert!(greeters(&before));
         assert!(!greeters(&after));
         assert!(after.contains(&"plugin.kill_counter.kills".to_owned()));

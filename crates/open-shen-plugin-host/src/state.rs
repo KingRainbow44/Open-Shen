@@ -451,6 +451,9 @@ mod tests {
         assert!(matches!(worker.outgoing, OutgoingHttp::Closed));
         assert!(matches!(service.outgoing, OutgoingHttp::Any));
         let handed = std::ptr::from_mut(service.http().hooks).cast::<OutgoingHttp>();
-        assert!(std::ptr::eq(handed.cast_const(), &raw const service.outgoing));
+        assert!(std::ptr::eq(
+            handed.cast_const(),
+            &raw const service.outgoing
+        ));
     }
 }

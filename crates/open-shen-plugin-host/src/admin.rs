@@ -69,7 +69,12 @@ pub(crate) fn answer(
             Err(ReloadError::NotLoaded) => false,
             Err(error) => return failed(error.to_string()),
         },
-        unknown => return failed(format!("this server knows no plugin admin op {}", unknown.0)),
+        unknown => {
+            return failed(format!(
+                "this server knows no plugin admin op {}",
+                unknown.0
+            ));
+        }
     };
 
     done(if found {
