@@ -52,14 +52,26 @@ impl Admin {
             return Ok(Call { token, caller });
         };
 
-        let refused = AdminError::PermissionDenied(missing.as_str().to_owned());
-        self.audit_refusal(&caller, op, region, target, &refused, None)
+        Err(self
+            .refuse_permission(&caller, op, region, target, missing.as_str())
+            .await)
+    }
+
+    async fn refuse_permission(
+        &self,
+        caller: &Caller,
+        op: &str,
+        region: Option<&Region>,
+        target: Option<Uid>,
+        missing: &str,
+    ) -> Status {
+        let refused = AdminError::PermissionDenied(missing.to_owned());
+        self.audit_refusal(caller, op, region, target, &refused, None)
             .await;
 
-        Err(Status::permission_denied(format!(
-            "You do not have the permission {}, which this request needs.",
-            missing.as_str()
-        )))
+        Status::permission_denied(format!(
+            "You do not have the permission {missing}, which this request needs."
+        ))
     }
 
     /// The row of a call refused before the router ran, which would have written it.
@@ -902,6 +914,13 @@ impl AdminService for Admin {
         let op = format!("create_api_key {name}");
         let node = AdminNode::ApiKeyCreate.node();
         let call = self.check(&request, &op, None, None, &[node]).await?;
+        // A key can reset any account's password, admins' included, so it takes every permission.
+        if !call.token.permissions.covers(&PermissionSet::all()) {
+            return Err(self
+                .refuse_permission(&call.caller, &op, None, None, "*")
+                .await);
+        }
+
         let created = self.router.create_api_key(&call.caller, name).await;
 
         let created = created.map_err(bad)?;

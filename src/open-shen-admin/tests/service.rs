@@ -26,6 +26,7 @@ use tonic::{Code, Request, Status};
 const OPS: &str = "ops-token-0123456789abcdef0123456789";
 const READER: &str = "reader-token-0123456789abcdef0123456";
 const GIVER: &str = "giver-token-0123456789abcdef01234567";
+const KEYMAKER: &str = "keymaker-token-0123456789abcdef01234";
 const UID: u32 = 100_000_001;
 
 fn broker(bus: &InProcessBus, kind: ServiceKind, id: u32) -> Broker {
@@ -59,6 +60,7 @@ fn config(listen: SocketAddr, tls: Option<AdminTlsConfig>) -> AdminConfig {
                 GIVER,
                 "command.give,command.give.others,-command.tp",
             ),
+            token("keymaker", KEYMAKER, "admin.api_key.*"),
         ],
         ..AdminConfig::default()
     }
@@ -413,6 +415,29 @@ async fn a_token_without_an_api_key_node_is_denied_and_audited() {
             format!("You do not have the permission {node}, which this request needs.")
         );
     }
+    running.stop().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn only_a_token_with_every_permission_creates_an_api_key() {
+    let bus = InProcessBus::new();
+    let mut creates = api_keys(&bus).await;
+    let mut rows = audit_rows(&bus).await;
+    let (running, listen) = start(&bus, None).await;
+    let endpoint = Endpoint::from_shared(format!("http://{listen}")).unwrap();
+    let mut client = AdminServiceClient::new(endpoint.connect().await.unwrap());
+    let create = v1::CreateApiKeyRequest { name: "site".to_owned() };
+
+    let created = client.create_api_key(bearer(KEYMAKER, create)).await;
+
+    assert_eq!(code(created), Code::PermissionDenied);
+    assert!(creates.try_recv().is_err());
+    let row = rows.try_recv().unwrap();
+    assert_eq!(row.op, "create_api_key site");
+    assert_eq!(
+        row.outcome,
+        "You do not have the permission *, which this request needs."
+    );
     running.stop().await;
 }
 

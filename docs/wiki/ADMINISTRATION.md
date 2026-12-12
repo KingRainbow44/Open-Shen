@@ -486,8 +486,8 @@ the key file. `list` shows the issued keys with their creation time and the admi
 created them, never the keys themselves.
 
 The calls need `admin.api_key.create`, `admin.api_key.read` and `admin.api_key.revoke`. An API key
-can issue password reset tokens and sign in social identities for any account, so grant
-`admin.api_key.create` only to tokens that are trusted with every account.
+can issue password reset tokens and sign in social identities for any account, so creating one
+also requires a token that holds every permission (`*`).
 
 ## Announcements and stub overrides
 
