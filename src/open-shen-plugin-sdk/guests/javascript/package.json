@@ -1,0 +1,21 @@
+{
+    "name": "@open-shen/plugin",
+    "version": "0.1.0",
+    "description": "TypeScript guest package for Open Shen server plugins.",
+    "license": "AGPL-3.0-only",
+    "private": true,
+    "type": "module",
+    "exports": {
+        ".": "./src/index.ts",
+        "./exports": "./src/exports.ts"
+    },
+    "scripts": {
+        "types": "jco guest-types ../../wit --world-name plugin -o types",
+        "check": "prettier --check . && tsc --noEmit"
+    },
+    "devDependencies": {
+        "@bytecodealliance/jco": "1.43.0",
+        "prettier": "3.10.2",
+        "typescript": "7.0.2"
+    }
+}

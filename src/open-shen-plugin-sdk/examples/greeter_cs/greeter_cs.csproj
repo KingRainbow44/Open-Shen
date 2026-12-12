@@ -1,0 +1,6 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OpenShenPlugin>Greeter.GreeterPlugin</OpenShenPlugin>
+  </PropertyGroup>
+  <Import Project="../../guests/dotnet/OpenShen.Plugins.targets" />
+</Project>

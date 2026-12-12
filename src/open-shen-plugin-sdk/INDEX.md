@@ -1,6 +1,6 @@
 # Index of `open-shen-plugin-sdk/`
 
-The `open-shen:plugin` WIT package and the Rust guest SDK server plugins are written against.
+The `open-shen:plugin` WIT package, the Rust guest SDK and the guest packages for other languages.
 
 ## Notes
 
@@ -8,11 +8,15 @@ The `open-shen:plugin` WIT package and the Rust guest SDK server plugins are wri
 
 ---
 
+- `.gitignore`: The build output of the guest-language examples and packages.
 - `examples/`: Standalone `wasm32-wasip2` guest crates, each its own workspace: `address_guard`
   (refuses the gate's `session.token` check for its config's addresses), `announcer` (a
   `ServerAnnounceNotify` built with `open-shen-plugin-proto`, once a scene loads), `chat_filter` (answers the
-  game checks by config rules), `do_not_disturb` (excludes its config's uids from
-  `private_chat_notify`), `greeter` (welcome line, `motd`), `group_vars` (the `groupvar` command
+  game checks by config rules), `csharp_demo` (C#, with its `plugin.toml`: 160 Primogems on
+  login, `hello-world`, an hourly mail to the world armed once per world), `do_not_disturb`
+  (excludes its config's uids from `private_chat_notify`), `greeter` (welcome line, `motd`),
+  `greeter_c`, `greeter_cs`, `greeter_py` and `greeter_ts` (C, C#, Python and TypeScript: welcome
+  line, a `gift` command that awaits a routed grant), `group_vars` (the `groupvar` command
   over `script.call`), `http_routes` (sdk routes under `hooks`: `now` answers at once, `later` through
   `http.respond` from a timer, `never` not at all), `item_gift` (Mora on login through `run-op`, the async `gift` command),
   `kill_counter` (monster kills, `kills`, snapshot), `kv_counter` (counts each player's logins
@@ -31,6 +35,16 @@ The `open-shen:plugin` WIT package and the Rust guest SDK server plugins are wri
   session events, lists them with `sessions`), and the fault fixtures `spin`, `memory_hog`, `panicker` (also in `on-restore`), `sleeper`.
 - `fixtures/`: The examples built as components by `tools/plugin-fixtures.sh`, committed for
   the host's tests.
+- `guests/dotnet/`: The C# package, namespace `OpenShen.Plugins`: `OpenShen.Plugins.targets`
+  (pinned toolchain, the WIT, the export patch, the entry naming `OpenShenPlugin`), the `Plugin`
+  base and `Init` (`Plugin.cs`), the exports (`Exports.cs`), commands, `Game`, `Host`, `Storage`,
+  `AdminOp`, tasks (`Later.cs`), generated `Events.cs` and `Packets.cs`, the template `plugin.toml`.
+- `guests/javascript/`: The TypeScript package `@open-shen/plugin`: `jco guest-types` output in
+  `types/`, default exports (`src/exports.ts`), registration, commands, promises over tickets
+  (`src/tickets.ts`, `src/later.ts`), generated `src/packets.ts`, the template `plugin.toml`.
+- `guests/python/`: The Python package `open_shen_plugin`: the `Plugin` base, registration and
+  commands (`__init__.py`), the hand-stepped coroutines over tickets (`tickets.py`, `later.py`),
+  generated `packets.py`, the template `plugin.toml`.
 - `src/builders.rs`: Helpers on generated types: `CommandSpec` builder, `CommandReply::line`,
   `CommandReply::later` (an async answer through `commands.reply`), `Verdict::deny`,
   `AdminOp::grant_item`, `teleport_to`, `announce`.
