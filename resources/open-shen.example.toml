@@ -50,6 +50,12 @@ advertise_host = "127.0.0.1"
 zero_fresh_transfer_fields = false
 
 [node]
+# How long the node waits for one liveness ping of an unreachable server.
+probe_timeout_ms = 2000
+# Failed pings in a row before a server goes down; times the timeout, under server_ttl_ms.
+probe_attempts = 3
+# How long startup waits for another node's answer before it assumes the region has none.
+another_node_timeout_ms = 5000
 
 [multi]
 services = ["mail", "social", "offline", "activity", "blueprint", "mp", "match", "gcg"]
