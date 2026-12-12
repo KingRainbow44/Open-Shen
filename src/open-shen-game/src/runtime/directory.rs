@@ -327,6 +327,17 @@ impl WorldDirectory {
             .collect()
     }
 
+    /// The listed world of task `id`, sleeping or not, without counting as a hand-out.
+    #[cfg(feature = "plugins")]
+    pub(crate) fn by_task(&self, id: u64) -> Option<WorldHandle> {
+        let worlds = self.worlds();
+        let mut listed = worlds.values();
+
+        listed
+            .find(|listed| listed.handle.id.get() == id)
+            .map(|listed| listed.handle.clone())
+    }
+
     pub fn len(&self) -> usize {
         self.worlds().len()
     }
@@ -467,6 +478,19 @@ mod tests {
 
         assert_eq!(taken, 2);
         assert_eq!(handle.tx.capacity(), 2);
+    }
+
+    #[cfg(feature = "plugins")]
+    #[tokio::test(start_paused = true)]
+    async fn a_world_is_found_by_its_task_id() {
+        let env = env(empty_registry());
+        let first = env.directory.get_or_start(big(1), &env);
+        env.directory.get_or_start(big(2), &env);
+
+        let found = env.directory.by_task(first.id().get());
+
+        assert_eq!(found.map(|handle| handle.id()), Some(first.id()));
+        assert!(env.directory.by_task(u64::MAX).is_none());
     }
 
     #[tokio::test(start_paused = true)]

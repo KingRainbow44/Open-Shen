@@ -14,8 +14,8 @@ packets to it, dispatch, settle and the flush back to the gates.
   `set_offset_ms`, `offset` for `follow_clock`); `instant_at`.
 - `config.rs`: `RuntimeConfig` (`[game.runtime]`) and its defaults; the `panic = "abort"` guard
   test on the root `Cargo.toml`.
-- `directory.rs`: `WorldKey`, `WorldTaskId` (`get`), `WorldHandle` (`try_packet`, `try_run`, `run`, `shutdown`,
-  `finished`), `WorldDirectory` (`get_or_start`, `handles` with sleeping worlds, `wait` bounded,
+- `directory.rs`: `WorldKey`, `WorldTaskId` (`get`), `WorldHandle` (`try_packet`, `try_run` within half the inbox, `run`, `shutdown`,
+  `finished`), `WorldDirectory` (`get_or_start`, `handles` with sleeping worlds, `by_task`, `wait` bounded,
   naming the worlds still running), `RuntimeEnv` (with feature `plugins`, the loaded plugins), `WorldError`, `InboundError`,
   `PendingHomeCalls` (the latest call per `HomeFact` for an unloaded home, in memory),
   `HomeHosts` (the per-owner home start lock holding the last home world started, and the

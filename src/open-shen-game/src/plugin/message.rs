@@ -43,9 +43,7 @@ fn post(
     world: u64,
     delivery: ToWorld,
 ) -> Result<(), HostError> {
-    let mut handles = directory.handles().into_iter();
-    let handle = handles.find(|handle| handle.id().get() == world);
-    let handle = handle.ok_or(HostError::NotFound)?;
+    let handle = directory.by_task(world).ok_or(HostError::NotFound)?;
 
     let call: WorldCall = Box::new(move |cx| deliver(cx.world, plugin, &delivery));
     handle.try_run(call).map_err(|error| match error {
