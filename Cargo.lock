@@ -3947,6 +3947,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "open-shen-plugin-proto"
+version = "0.1.0"
+dependencies = [
+ "open-shen-proto-base",
+ "open-shen-protobuf",
+]
+
+[[package]]
 name = "open-shen-plugin-sdk"
 version = "0.1.0"
 dependencies = [
