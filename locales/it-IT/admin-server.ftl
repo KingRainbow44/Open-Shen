@@ -17,3 +17,4 @@ admin-server-rename-reason = Un ripristino del nome ha bisogno di un motivo: lis
 admin-server-bad-server-kind = Nessun tipo di server si chiama { $kind }. I tipi sono { $kinds }.
 admin-server-export-format = L'esportazione è nel formato { $format }, ma questo server legge il formato { $wanted }. Esporta di nuovo il giocatore da un server che scrive il formato { $wanted }.
 admin-server-bad-ip = { $ip } non è un indirizzo IP. Scrivi un indirizzo IPv4 o IPv6, ad esempio 203.0.113.7.
+admin-server-plugin-message-size = Un messaggio di plugin contiene al massimo { $channel } byte di canale e { $payload } byte di contenuto. Inviane uno più corto.

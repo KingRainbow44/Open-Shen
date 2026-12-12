@@ -2,9 +2,7 @@
 
 use open_shen_admin_api::v1;
 use open_shen_transport::admin::{AdminError, AdminNode, ServerPlugins, plugin_op_name};
-use open_shen_transport::proto::{
-    PluginAdminOp, PluginAdminResult, PluginMessage, PluginRunState, PluginStatus,
-};
+use open_shen_transport::proto::{PluginAdminOp, PluginAdminResult, PluginRunState, PluginStatus};
 use open_shen_transport::{Region, ServiceKind};
 use tonic::{Request, Response, Status};
 
@@ -58,12 +56,8 @@ impl Admin {
         let kind = convert::server_kind(&asked.kind, self.locale)
             .map_err(|error| bad(error, self.locale))?;
         let kind = u8::try_from(kind).ok().and_then(ServiceKind::from_u8);
-        let message = PluginMessage {
-            to_plugin: asked.plugin.clone(),
-            channel: asked.channel.clone(),
-            payload: asked.payload.clone(),
-            ..PluginMessage::default()
-        };
+        let message =
+            convert::plugin_message(asked, self.locale).map_err(|error| bad(error, self.locale))?;
         let op = format!("plugins_send {}", asked.plugin);
         let node = AdminNode::PluginSend.node();
         let call = self

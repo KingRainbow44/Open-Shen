@@ -17,3 +17,4 @@ admin-server-rename-reason = 改名重置需要 IP 黑名单、任务审核或�
 admin-server-bad-server-kind = 没有名为 { $kind } 的服务器种类。可用种类为 { $kinds }。
 admin-server-export-format = 导出文件的格式为 { $format }，但此服务器读取的格式为 { $wanted }。请从写入格式 { $wanted } 的服务器重新导出该玩家。
 admin-server-bad-ip = { $ip } 不是 IP 地址。请写 IPv4 或 IPv6 地址，例如 203.0.113.7。
+admin-server-plugin-message-size = 插件消息的频道最多 { $channel } 字节，内容最多 { $payload } 字节。请发送更短的消息。

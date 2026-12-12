@@ -17,3 +17,4 @@ admin-server-rename-reason = 改名重設需要 IP 黑名單、任務審核或�
 admin-server-bad-server-kind = 沒有名為 { $kind } 的伺服器種類。可用種類為 { $kinds }。
 admin-server-export-format = 匯出檔的格式為 { $format }，但此伺服器讀取的格式為 { $wanted }。請從寫入格式 { $wanted } 的伺服器重新匯出該玩家。
 admin-server-bad-ip = { $ip } 不是 IP 位址。請寫 IPv4 或 IPv6 位址，例如 203.0.113.7。
+admin-server-plugin-message-size = 外掛訊息的頻道最多 { $channel } 位元組，內容最多 { $payload } 位元組。請傳送更短的訊息。

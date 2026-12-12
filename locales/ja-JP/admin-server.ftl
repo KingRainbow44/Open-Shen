@@ -17,3 +17,4 @@ admin-server-rename-reason = 名前のリセットには IP ブラックリス�
 admin-server-bad-server-kind = { $kind } というサーバーの種類はありません。種類は { $kinds } です。
 admin-server-export-format = エクスポートの形式は { $format } ですが、このサーバーが読めるのは形式 { $wanted } です。形式 { $wanted } を書き出すサーバーからプレイヤーをエクスポートし直してください。
 admin-server-bad-ip = { $ip } は IP アドレスではありません。203.0.113.7 のような IPv4 または IPv6 アドレスを書いてください。
+admin-server-plugin-message-size = プラグインメッセージはチャンネル { $channel } バイト、ペイロード { $payload } バイトまでです。短いものを送ってください。

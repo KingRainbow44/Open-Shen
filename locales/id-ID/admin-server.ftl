@@ -17,3 +17,4 @@ admin-server-rename-reason = Reset nama memerlukan alasan daftar hitam IP, audit
 admin-server-bad-server-kind = Tidak ada jenis server bernama { $kind }. Jenisnya adalah { $kinds }.
 admin-server-export-format = Ekspor ini berformat { $format }, tetapi server ini membaca format { $wanted }. Ekspor ulang pemain dari server yang menulis format { $wanted }.
 admin-server-bad-ip = { $ip } bukan alamat IP. Tulis alamat IPv4 atau IPv6, seperti 203.0.113.7.
+admin-server-plugin-message-size = Pesan plugin memuat paling banyak { $channel } byte kanal dan { $payload } byte muatan. Kirim yang lebih pendek.

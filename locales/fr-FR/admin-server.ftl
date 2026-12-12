@@ -17,3 +17,4 @@ admin-server-rename-reason = Une réinitialisation de nom a besoin d'un motif :
 admin-server-bad-server-kind = Aucun type de serveur ne s'appelle { $kind }. Les types sont { $kinds }.
 admin-server-export-format = L'export est au format { $format }, mais ce serveur lit le format { $wanted }. Exportez de nouveau le joueur depuis un serveur qui écrit le format { $wanted }.
 admin-server-bad-ip = { $ip } n'est pas une adresse IP. Écrivez une adresse IPv4 ou IPv6, par exemple 203.0.113.7.
+admin-server-plugin-message-size = Un message de plugin contient au plus { $channel } octets de canal et { $payload } octets de contenu. Envoyez-en un plus court.

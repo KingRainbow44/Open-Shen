@@ -17,3 +17,4 @@ admin-server-rename-reason = Сбросу имени нужна причина: 
 admin-server-bad-server-kind = Нет типа сервера { $kind }. Доступные типы: { $kinds }.
 admin-server-export-format = Экспорт в формате { $format }, а этот сервер читает формат { $wanted }. Экспортируйте игрока заново с сервера, который пишет формат { $wanted }.
 admin-server-bad-ip = { $ip } не является IP-адресом. Укажите адрес IPv4 или IPv6, например 203.0.113.7.
+admin-server-plugin-message-size = Сообщение плагину вмещает не более { $channel } байт канала и { $payload } байт данных. Отправьте сообщение короче.

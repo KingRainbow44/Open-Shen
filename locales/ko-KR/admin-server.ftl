@@ -17,3 +17,4 @@ admin-server-rename-reason = 이름 초기화에는 IP 블랙리스트, 임무 �
 admin-server-bad-server-kind = { $kind }(이)라는 서버 종류가 없습니다. 종류는 { $kinds }입니다.
 admin-server-export-format = 내보낸 파일의 형식은 { $format }이지만 이 서버는 형식 { $wanted }을(를) 읽습니다. 형식 { $wanted }을(를) 쓰는 서버에서 플레이어를 다시 내보내세요.
 admin-server-bad-ip = { $ip }은(는) IP 주소가 아닙니다. 203.0.113.7 같은 IPv4 또는 IPv6 주소를 쓰세요.
+admin-server-plugin-message-size = 플러그인 메시지는 채널 최대 { $channel }바이트, 페이로드 최대 { $payload }바이트입니다. 더 짧게 보내세요.
