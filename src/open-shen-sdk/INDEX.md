@@ -55,7 +55,8 @@ and the registration page.
 - `src/api/view.rs`: `AccountView`, `SessionView`, `SignedIn`, the bodies the routes share.
 - `src/audit.rs`: `Audit` over the `admin_audit` table: append, list (newest first, limit clamped
   to 1000) and the `audit_keep_days` retention sweep.
-- `src/broker.rs`: `serve`, every `G.sdk.*` rpc over `Sdk` (accounts, settings, audit; token
+- `src/broker.rs`: `serve`, every `G.sdk.*` rpc over `Sdk` (accounts, settings, audit, the
+  admin-issued `/api/v1` keys through `ApiKeys`; token
   verifies and the rest each at most `max_requests_in_flight` (32) at once; a caller kind
   outside the rpc's list is refused with `BadRequest`, as is a game's `setting.put` of any key
   but its own region's
