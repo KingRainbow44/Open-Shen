@@ -292,8 +292,8 @@ async fn api_key(
 
 async fn session(state: &FrontendState, headers: &HeaderMap) -> Result<WebSession, ApiError> {
     let refused = || ApiError::new(ErrorCode::InvalidSession);
-    let bearer = header_text(headers, "authorization").strip_prefix("Bearer ");
-    let secret = bearer.and_then(TokenSecret::parse).ok_or_else(refused)?;
+    let presented = bearer(header_text(headers, "authorization"));
+    let secret = presented.and_then(TokenSecret::parse).ok_or_else(refused)?;
 
     let found = bounded(
         state
@@ -308,6 +308,12 @@ async fn session(state: &FrontendState, headers: &HeaderMap) -> Result<WebSessio
         )) => Err(refused()),
         Err(other) => Err(other.into()),
     }
+}
+
+/// The scheme is case-insensitive, as RFC 7235 has it.
+fn bearer(authorization: &str) -> Option<&str> {
+    let (scheme, token) = authorization.split_once(' ')?;
+    scheme.eq_ignore_ascii_case("bearer").then_some(token)
 }
 
 fn header_text<'h>(headers: &'h HeaderMap, name: &str) -> &'h str {
@@ -369,6 +375,20 @@ mod tests {
         assert!(!is_key_name("Website"));
         assert!(!is_key_name("web site"));
         assert!(!is_key_name(&"a".repeat(65)));
+    }
+
+    #[test]
+    fn the_bearer_scheme_is_read_in_any_case() {
+        let token = "0123456789abcdef0123456789abcdef";
+        for scheme in ["Bearer", "bearer", "BEARER"] {
+            assert_eq!(
+                bearer(&format!("{scheme} {token}")),
+                Some(token),
+                "{scheme}"
+            );
+        }
+        assert_eq!(bearer(token), None);
+        assert_eq!(bearer(&format!("Basic {token}")), None);
     }
 
     #[test]
