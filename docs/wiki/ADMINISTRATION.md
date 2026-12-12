@@ -28,7 +28,7 @@ in three ways:
 - **Copied out of the image,** for a CLI on the host:
 
   ```sh
-  docker create --name open-shen-cli-copy ghcr.io/<owner>/open-shen:0.1.0
+  docker create --name open-shen-cli-copy ghcr.io/kingrainbow44/open-shen/cli:0.1.0
   docker cp open-shen-cli-copy:/usr/local/bin/open-shen-cli .
   docker rm open-shen-cli-copy
   ```
