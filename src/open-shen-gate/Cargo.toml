@@ -6,6 +6,7 @@ license.workspace = true
 publish.workspace = true
 
 [features]
+plugins = ["dep:open-shen-plugin-host"]
 runtime-schema = ["open-shen-proto/runtime-schema"]
 
 [dependencies]
@@ -14,6 +15,7 @@ metrics = { workspace = true }
 open-shen-bootstrap = { workspace = true }
 open-shen-crypto = { workspace = true }
 open-shen-kcp = { workspace = true }
+open-shen-plugin-host = { workspace = true, optional = true }
 open-shen-proto = { workspace = true, features = ["v72"] }
 open-shen-protobuf = { workspace = true }
 open-shen-transport = { workspace = true }

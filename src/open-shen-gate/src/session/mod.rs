@@ -167,6 +167,9 @@ pub(crate) struct SessionTask {
 
 impl SessionTask {
     pub fn new(core: SessionCore, inbox: mpsc::Receiver<SessionInput>, routing: Routing) -> Self {
+        #[cfg(feature = "plugins")]
+        routing.raise_opened(&core.handle);
+
         Self { core, inbox, routing }
     }
 
@@ -292,8 +295,11 @@ impl SessionTask {
             }
         }
 
-        if undetected && let Some(version) = self.core.handle.version.get() {
+        if undetected && let Some(&version) = self.core.handle.version.get() {
             Span::current().record("version", field::debug(version));
+            #[cfg(feature = "plugins")]
+            self.routing
+                .raise_version_detected(&self.core.handle, version);
         }
 
         None

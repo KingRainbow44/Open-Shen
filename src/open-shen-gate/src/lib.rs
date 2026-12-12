@@ -2,6 +2,8 @@
 
 mod config;
 mod metrics;
+#[cfg(feature = "plugins")]
+mod plugin;
 mod proto_ops;
 mod routing;
 mod session;
@@ -296,8 +298,14 @@ fn routing_deps(
         Duration::from_millis(config.kcp.idle_timeout_ms),
     );
     let login_deadline = Duration::from_millis(config.limits.login_deadline_ms);
+    #[cfg(feature = "plugins")]
+    let plugins = plugin::GatePlugins::load(&config.plugins, broker.identity());
+    #[cfg(not(feature = "plugins"))]
+    if !config.plugins.enabled.is_empty() {
+        warn!("[plugins] enabled lists plugins, but this build has no plugin support");
+    }
 
-    Arc::new(RoutingDeps::new(
+    let deps = RoutingDeps::new(
         broker,
         connector,
         keys,
@@ -305,7 +313,11 @@ fn routing_deps(
         sdk_retry_window,
         login_deadline,
         config.zero_fresh_transfer_fields,
-    ))
+    );
+    #[cfg(feature = "plugins")]
+    let deps = deps.with_plugins(plugins);
+
+    Arc::new(deps)
 }
 
 /// Spawns a task per accepted session until `shutdown`.

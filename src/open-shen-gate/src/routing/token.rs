@@ -122,6 +122,12 @@ impl Routing {
         };
 
         let uid = found.uid;
+        #[cfg(feature = "plugins")]
+        if let Some(reason) = self.token_denied(out.handle(), uid) {
+            info!(uid = uid.0, "a plugin refused the token request: {reason}");
+            return self.refuse_token(Retcode::ACCOUNT_VEIRFY_ERROR.into(), client_seq, out);
+        }
+
         let (response, seed) = match self.success_response(&request, found) {
             Ok(issued) => issued,
             Err(retcode) => return self.refuse_token(retcode.into(), client_seq, out),
@@ -687,6 +693,34 @@ mod tests {
         assert_eq!(harness.step().await, None);
         let retcode = refusal(&mut harness).await;
         assert_eq!(retcode, Retcode::ACCOUNT_VEIRFY_ERROR);
+    }
+
+    #[cfg(feature = "plugins")]
+    #[tokio::test]
+    async fn a_plugin_refusing_the_address_gets_account_verify_error_and_no_uid() {
+        use std::sync::Arc;
+
+        use crate::plugin::testing::{Fixtures, TOKEN_CHECK};
+
+        let fixtures = Fixtures::new("token-routing").add(
+            "address_guard",
+            "address_guard",
+            &[TOKEN_CHECK],
+            "10.1.2.3",
+        );
+        let bus = InProcessBus::new();
+        let (deps, _events) = deps(&bus);
+        let deps = Arc::into_inner(deps).unwrap().with_plugins(fixtures.load());
+        let _sdk = sdk(&bus, Retcode::SUCC, 7).await;
+        let _dbgate = dbgate(&bus, Retcode::SUCC).await;
+        let mut harness = Harness::new(&Arc::new(deps));
+
+        assert_eq!(harness.client(request("combo"), ClientSeq(4)), None);
+        assert_eq!(harness.step().await, None);
+        assert_eq!(harness.step().await, None);
+
+        assert_eq!(refusal(&mut harness).await, Retcode::ACCOUNT_VEIRFY_ERROR);
+        assert_eq!(harness.handle().uid.get(), None);
     }
 
     #[tokio::test]

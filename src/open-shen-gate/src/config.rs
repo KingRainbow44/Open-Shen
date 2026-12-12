@@ -3,7 +3,7 @@ use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 use std::path::PathBuf;
 use std::time::Duration;
 
-use open_shen_bootstrap::{ConfigDoc, ConfigError, CryptoConfig};
+use open_shen_bootstrap::{ConfigDoc, ConfigError, CryptoConfig, PluginsConfig};
 use open_shen_crypto::RsaKeys;
 use open_shen_kcp::KcpConfig;
 use open_shen_proto::MessageKind;
@@ -37,6 +37,9 @@ pub struct GateConfig {
     /// Should the gate read `proto` commands from stdin? The all-in-one leaves it to the game.
     #[serde(skip)]
     pub stdin_commands: bool,
+    /// `[plugins]`, set by `load_config`.
+    #[serde(skip)]
+    pub plugins: PluginsConfig,
 }
 
 /// `[gate.kcp]`, one field per `KcpConfig` field an operator tunes.
@@ -100,6 +103,7 @@ impl Default for GateConfig {
             keys_dir: PathBuf::new(),
             heartbeat_interval: Duration::from_secs(5),
             stdin_commands: true,
+            plugins: PluginsConfig::default(),
         }
     }
 }
@@ -198,6 +202,7 @@ pub fn load_config(doc: &ConfigDoc) -> Result<GateConfig, ConfigError> {
     config.keys_dir = crypto.keys_dir;
     let broker: BrokerConfig = doc.section("broker")?;
     config.heartbeat_interval = Duration::from_millis(broker.heartbeat_interval_ms);
+    config.plugins = doc.section_or_default("plugins")?;
     validate(&config).map_err(|(key, detail)| ConfigError::Invalid {
         path: "gate".into(),
         key,

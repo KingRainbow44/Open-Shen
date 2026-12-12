@@ -162,6 +162,11 @@ impl Routing {
             counter!(TRANSFERS, "outcome" => "routed").increment(1);
         }
 
+        #[cfg(feature = "plugins")]
+        if transfer.is_none() {
+            self.raise_logged_in(handle);
+        }
+
         self.phase = Phase::Routed { tunnel };
         self.deadline = None;
 

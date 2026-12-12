@@ -15,7 +15,8 @@ detection, the per-version decode and encode, limits and the operator protocol c
   command name, none by default),
   `max_inbound_bytes`, `max_message_bytes`, `kcp_endpoint` (the advertised `kcp` address, port 0 refused) and
   `load_config` with its checks; `heartbeat_interval` from `[broker] heartbeat_interval_ms`;
-  `stdin_commands`, set only in code, off when the all-in-one leaves stdin to the game.
+  `stdin_commands`, set only in code, off when the all-in-one leaves stdin to the game;
+  `plugins` from `[plugins]`.
 - `src/lib.rs`: `run` (keys, region pad, UDP bind, udp task, the tunnel connector, router, node
   down watcher, sdk account change watcher, the proto operations service, the stdin `proto`
   reader when `stdin_commands` is on, load report, encode drop reader and node presence,
@@ -26,6 +27,10 @@ detection, the per-version decode and encode, limits and the operator protocol c
 - `src/metrics.rs`: The `open_shen_gate_*` metric names and labels, `DropReason`, `Direction` and
   `Peaks` (peak frames per window, largest body per message kind), and a test-only `Counters`
   recorder.
+- `src/plugin.rs`: `GatePlugins` behind the `plugins` feature: the gate's `PluginHost`, `workers`
+  instances per plugin with a session pinned to `session % workers`, the session events queued
+  for the service instances, the `session.token` check and the packet hook chain (`Kept`); a
+  test-only `Fixtures` writing `services = ["gate"]` manifests.
 - `src/proto_ops.rs`: `ProtoCommand`, `run_proto_command` (live remap and clear; runtime schema
   loading behind the off-by-default `runtime-schema` feature, else refused as `NotBuilt`),
   `ProtoService` answering `R.gate.{id}.proto.remap`, `.clear_remaps` and `.load_schema`, the
@@ -34,6 +39,9 @@ detection, the per-version decode and encode, limits and the operator protocol c
   KCP rtt (`Raw`
   invoke entries counted per argument), game frames and fan-out bodies back to the client in its
   own version.
+- `src/routing/hooks.rs`: Where a session meets `GatePlugins`: its events, the token check, the
+  to-server hook before routing and the to-client hook before the version encode, then what the
+  plugins sent (`Sent`, injections skipping the gate's hooks).
 - `src/routing/kick.rs`: `game_kick` (`ServerDisconnectClientNotify`, then a 5 s close after
   flush), `close_game_sessions` and `watch_node_downs` for node's `server.changed` DOWN notices,
   `watch_account_changes` and `Routing::on_account_kick` for sdk's `BANNED` and `DELETED`

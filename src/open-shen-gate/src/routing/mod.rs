@@ -1,6 +1,8 @@
 //! What a session does with decoded client packets and with its game's tunnel traffic.
 
 pub(crate) mod forward;
+#[cfg(feature = "plugins")]
+mod hooks;
 pub(crate) mod kick;
 pub(crate) mod login;
 pub(crate) mod refuse;
@@ -29,6 +31,8 @@ use tokio_util::sync::CancellationToken;
 use tokio_util::task::TaskTracker;
 use tracing::debug;
 
+#[cfg(feature = "plugins")]
+use crate::plugin::GatePlugins;
 use crate::routing::refuse::Refusal;
 use crate::routing::token::{FoundUid, Verified};
 use crate::session::inbound::ClientHead;
@@ -47,6 +51,8 @@ pub(crate) struct RoutingDeps {
     pub zero_fresh_transfer_fields: bool,
     /// Closed sessions' waits for a grant node may still return. The drain waits for them last.
     pub late_aborts: TaskTracker,
+    #[cfg(feature = "plugins")]
+    pub plugins: Option<Arc<GatePlugins>>,
     tunnels: Mutex<HashMap<ServerId, Reached>>,
 }
 
@@ -78,6 +84,8 @@ impl RoutingDeps {
             login_deadline,
             zero_fresh_transfer_fields,
             late_aborts: TaskTracker::new(),
+            #[cfg(feature = "plugins")]
+            plugins: None,
             tunnels: Mutex::default(),
         }
     }
@@ -266,6 +274,21 @@ impl Routing {
         head: ClientHead,
         out: &mut Outbound<'_>,
     ) -> Option<CloseReason> {
+        #[cfg(feature = "plugins")]
+        if let Some(plugins) = self.deps.plugins.clone() {
+            return self.hook_client_packet(&plugins, packet, head, out);
+        }
+
+        self.route_client_packet(packet, head, out)
+    }
+
+    /// Past the plugins' hooks: what they kept or injected goes here too.
+    fn route_client_packet(
+        &mut self,
+        packet: Packet,
+        head: ClientHead,
+        out: &mut Outbound<'_>,
+    ) -> Option<CloseReason> {
         match packet {
             Packet::GetPlayerTokenReq(request) => self.on_token_request(request, head.seq, out),
             Packet::PlayerLoginReq(request) => self.on_login_request(request, head.seq, out),
@@ -281,7 +304,12 @@ impl Routing {
 
         match input {
             TunnelInput::Frame { kind, client_seq, body, flags } => {
-                forward::to_client(out, kind, client_seq, &body, flags)
+                #[cfg(feature = "plugins")]
+                if let Some(plugins) = self.deps.plugins.clone() {
+                    return self.hook_frame(&plugins, kind, client_seq, &body, flags, out);
+                }
+
+                forward::to_client(out, kind, client_seq, &body, flags);
             }
             TunnelInput::Encoded { cmd_id, body, flags } => {
                 forward::encoded_to_client(out, cmd_id, &body, flags)
@@ -337,6 +365,8 @@ impl Routing {
     pub async fn on_closed(&mut self, handle: &SessionHandle, reason: CloseReason) {
         let pending = self.pending.take();
         self.closing.cancel();
+        #[cfg(feature = "plugins")]
+        self.raise_closed(handle);
 
         match std::mem::replace(&mut self.phase, Phase::Closed) {
             Phase::Routed { tunnel } => {

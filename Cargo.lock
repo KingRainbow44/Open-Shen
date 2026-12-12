@@ -3766,6 +3766,7 @@ dependencies = [
  "open-shen-bootstrap",
  "open-shen-crypto",
  "open-shen-kcp",
+ "open-shen-plugin-host",
  "open-shen-proto",
  "open-shen-protobuf",
  "open-shen-transport",
