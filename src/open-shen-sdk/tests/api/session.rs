@@ -186,6 +186,19 @@ async fn the_sixth_wrong_password_for_an_account_is_rate_limited() {
 }
 
 #[tokio::test]
+async fn an_unknown_account_is_rate_limited_after_as_many_guesses_as_a_known_one() {
+    let harness = harness().await;
+    for _ in 0..5 {
+        let (status, _) = login(&harness, "nobody", "not the password").await;
+        assert_eq!(status, StatusCode::UNAUTHORIZED);
+    }
+
+    let (status, body) = login(&harness, "nobody", PASSWORD).await;
+    assert_eq!(status, StatusCode::TOO_MANY_REQUESTS);
+    error_code(&body, "rate_limited");
+}
+
+#[tokio::test]
 async fn a_deleted_account_answers_account_deleted_only_after_the_right_password() {
     let harness = harness().await;
     let account = harness.account("nahida", None).await;

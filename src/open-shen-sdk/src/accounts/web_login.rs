@@ -47,12 +47,13 @@ impl Accounts {
                 throttled(format_args!("from {client}"), retry_after_secs)
             })?;
 
+        let password = Zeroizing::new(password.to_owned());
         let Some(account) = self.find(identifier).await? else {
-            address.keep();
-            return Err(AccountError::UnknownAccount);
+            return Err(self
+                .refuse_unknown(identifier, password, address, now)
+                .await);
         };
 
-        let password = Zeroizing::new(password.to_owned());
         self.check_password(&account, password, address, now)
             .await?;
         if account.deleted_at.is_some() {

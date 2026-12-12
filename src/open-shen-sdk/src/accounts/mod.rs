@@ -14,6 +14,7 @@ mod web_login;
 mod web_session;
 
 use std::fmt::Display;
+use std::hash::{DefaultHasher, Hash, Hasher};
 use std::net::IpAddr;
 use std::num::NonZeroU32;
 use std::sync::atomic::{AtomicU32, Ordering};
@@ -24,7 +25,7 @@ use open_shen_crypto::{CryptoError, PasswordKey, hash_password, verify_password}
 use open_shen_data::{AccountRow, DataError, NewAccount, Store, TokenKind, TokenRow};
 use open_shen_transport::Region;
 use open_shen_types::{AccountId, PermissionSet, Uid, UnixMillis};
-use tokio::sync::mpsc;
+use tokio::sync::{OnceCell, mpsc};
 use tokio::task;
 use tracing::{debug, info};
 use zeroize::Zeroizing;
@@ -43,6 +44,8 @@ pub use token::{IssuedToken, TokenHash, TokenSecret, TokenTtl};
 use crate::config::{PasswordTransport, Registration, SdkConfig};
 
 static THROTTLED: AtomicU32 = AtomicU32::new(0);
+/// What an unknown account's password is checked against, so it takes as long as a known one.
+static DECOY_HASH: OnceCell<String> = OnceCell::const_new();
 
 const REVOKED_ON_DELETE: [TokenKind; 7] = [
     TokenKind::Session,
@@ -279,8 +282,9 @@ impl Accounts {
         let (account, created) = match self.find(identifier).await? {
             Some(account) => (account, Created::Existing),
             None if !self.auto_create => {
-                address.keep();
-                return Err(AccountError::UnknownAccount);
+                return Err(self
+                    .refuse_unknown(identifier, password, address, now)
+                    .await);
             }
             None => self.auto_create(identifier, &password, now).await?,
         };
@@ -675,6 +679,40 @@ impl Accounts {
         self.limiter.clear(key);
 
         Ok(())
+    }
+
+    /// Costs what a wrong password for a real account costs: a limit of its own and an argon2 run.
+    async fn refuse_unknown(
+        &self,
+        identifier: &str,
+        password: Zeroizing<String>,
+        address: Reserved<'_>,
+        now: UnixMillis,
+    ) -> AccountError {
+        let mut hasher = DefaultHasher::new();
+        identifier.hash(&mut hasher);
+        let key = LimitKey::Unknown(hasher.finish());
+        let reserved = match self.limiter.reserve(key, now) {
+            Ok(reserved) => reserved,
+            Err(retry_after_secs) => return throttled("to an unknown account", retry_after_secs),
+        };
+
+        let decoy = DECOY_HASH
+            .get_or_try_init(|| hash(Zeroizing::new("decoy".to_owned())))
+            .await;
+        let checked = match decoy {
+            Ok(decoy) => verify(password, decoy.clone()).await,
+            Err(error) => Err(error),
+        };
+        if let Err(error) = checked {
+            return error.into();
+        }
+
+        reserved.keep();
+        address.keep();
+        debug!("login to an unknown account");
+
+        AccountError::UnknownAccount
     }
 
     /// An account without an email has no verified one either, so it is refused too.
