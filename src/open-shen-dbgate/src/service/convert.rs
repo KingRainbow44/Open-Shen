@@ -4,8 +4,8 @@ use std::num::NonZeroU64;
 use open_shen_data::{
     BAN_PERMANENT, BlockRecord, BlockWrite, DataVersion, DeadOfflineOpRow, GachaRecordRow,
     GachaRecordWrite, HomeWrite, MultiBlobKey, MultiBlobRecord, OfflineOpRequestId, OfflineOpRow,
-    OfflineOpSeq, PLUGIN_KV_MAX_KEY_BYTES, PLUGIN_KV_MAX_VALUE_BYTES, PlayerSummary, PlayerWrite,
-    PluginKvExpect, PluginKvRow, SealedBlob, UidRow,
+    OfflineOpSeq, PlayerSummary, PlayerWrite, PluginKvExpect, PluginKvRefused, PluginKvRow,
+    SealedBlob, UidRow, check_plugin_kv,
 };
 use open_shen_transport::proto::{
     self, AppendGachaRecordsReq, AppendOfflineOpReq, BlockData, DeadOfflineOp, FindPlayerReq,
@@ -65,12 +65,8 @@ pub(crate) enum InvalidRequest {
     NoMultiBlob,
     #[error("{0} gacha types in one list, not 1 to 8")]
     GachaTypes(usize),
-    #[error("plugin key-value call without a plugin id")]
-    NoPlugin,
-    #[error("plugin key of {0} bytes is over {PLUGIN_KV_MAX_KEY_BYTES}")]
-    PluginKeyTooLong(usize),
-    #[error("plugin value of {0} bytes is over {PLUGIN_KV_MAX_VALUE_BYTES}")]
-    PluginValueTooLarge(usize),
+    #[error(transparent)]
+    PluginKv(#[from] PluginKvRefused),
     #[error("plugin key-value put without a value")]
     NoPluginValue,
     #[error("unknown plugin key-value op {0}")]
@@ -312,19 +308,7 @@ pub(crate) fn multi_blob_record(req: SaveMultiBlobReq) -> Result<MultiBlobRecord
 }
 
 pub(crate) fn plugin_kv_call(req: PluginKvReq) -> Result<PluginKvCall, InvalidRequest> {
-    if req.plugin.is_empty() {
-        return Err(InvalidRequest::NoPlugin);
-    }
-    if req.key.len() > PLUGIN_KV_MAX_KEY_BYTES {
-        return Err(InvalidRequest::PluginKeyTooLong(req.key.len()));
-    }
-    if let Some(value) = req
-        .value
-        .as_ref()
-        .filter(|value| value.len() > PLUGIN_KV_MAX_VALUE_BYTES)
-    {
-        return Err(InvalidRequest::PluginValueTooLarge(value.len()));
-    }
+    check_plugin_kv(&req.plugin, &req.key, req.value.as_deref())?;
 
     let kind = match req.op {
         PluginKvOp::GET => PluginKvKind::Get,

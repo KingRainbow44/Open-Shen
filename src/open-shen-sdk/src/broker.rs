@@ -1,11 +1,12 @@
+use std::borrow::Cow;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::Duration;
 
 use open_shen_data::{
     AccountRow, ApiKeyRow, AuditFilter, AuditRow, BAN_PERMANENT, DataError,
-    PLUGIN_KV_MAX_KEY_BYTES, PLUGIN_KV_MAX_LIST_BYTES, PLUGIN_KV_MAX_ROWS,
-    PLUGIN_KV_MAX_VALUE_BYTES, PluginKvExpect, PluginKvRow, PluginKvWrite, PluginKvWritten, Store,
+    PLUGIN_KV_MAX_LIST_BYTES, PLUGIN_KV_MAX_ROWS, PluginKvExpect, PluginKvRow, PluginKvWrite,
+    PluginKvWritten, Store, check_plugin_kv,
 };
 use open_shen_protobuf::Message;
 use open_shen_transport::catalogue::sdk;
@@ -83,7 +84,7 @@ struct Shared {
 enum Failure {
     /// Logged, then answered with `INTERNAL_TEXT`.
     Internal(String),
-    BadRequest(&'static str),
+    BadRequest(Cow<'static, str>),
 }
 
 type Reply<R> = Result<R, Failure>;
@@ -381,7 +382,7 @@ async fn answer<Q, R, F, Fut>(
 
     let sent = match handle(shared, message).await {
         Ok(reply) => responder.reply(&reply).await,
-        Err(Failure::BadRequest(refusal)) => responder.fail(FailStatus::BadRequest, refusal).await,
+        Err(Failure::BadRequest(refusal)) => responder.fail(FailStatus::BadRequest, &refusal).await,
         Err(Failure::Internal(detail)) => {
             log_internal(&detail);
             responder.fail(FailStatus::Internal, INTERNAL_TEXT).await
@@ -443,7 +444,7 @@ async fn get_account(shared: Arc<Shared>, request: GetAccountReq) -> Reply<GetAc
     let key = match &request.key {
         Some(Key::AccountId(id)) => AccountKey::Id(AccountId(*id)),
         Some(Key::Username(username)) => AccountKey::Username(username),
-        None => return Err(Failure::BadRequest("GetAccountReq carries no key")),
+        None => return Err(Failure::BadRequest("GetAccountReq carries no key".into())),
     };
     let (retcode, account) = account_reply(shared.sdk.accounts.get(key).await)?;
 
@@ -678,22 +679,8 @@ async fn put_setting(shared: Arc<Shared>, request: PutSettingReq) -> Reply<PutSe
 
 /// Publishes `G.sdk.plugin.kv` after every write that went ahead.
 async fn plugin_kv(shared: Arc<Shared>, request: PluginKvReq) -> Reply<PluginKvRsp> {
-    let refused = if request.plugin.is_empty() {
-        Some("plugin key-value call without a plugin id")
-    } else if request.key.len() > PLUGIN_KV_MAX_KEY_BYTES {
-        Some("plugin key over 128 bytes")
-    } else if request
-        .value
-        .as_ref()
-        .is_some_and(|value| value.len() > PLUGIN_KV_MAX_VALUE_BYTES)
-    {
-        Some("plugin value over 64 KiB")
-    } else {
-        None
-    };
-    if let Some(refused) = refused {
-        return Err(Failure::BadRequest(refused));
-    }
+    check_plugin_kv(&request.plugin, &request.key, request.value.as_deref())
+        .map_err(|refused| Failure::BadRequest(refused.to_string().into()))?;
 
     let store = &shared.sdk.store;
     let (plugin, key) = (request.plugin.as_str(), request.key.as_str());
@@ -714,13 +701,15 @@ async fn plugin_kv(shared: Arc<Shared>, request: PluginKvReq) -> Reply<PluginKvR
             return Ok(entries(rows));
         }
         PluginKvOp::PUT if request.value.is_none() => {
-            return Err(Failure::BadRequest("plugin key-value put without a value"));
+            return Err(Failure::BadRequest(
+                "plugin key-value put without a value".into(),
+            ));
         }
         PluginKvOp::PUT | PluginKvOp::DELETE => PluginKvExpect::Any,
         PluginKvOp::CAS => request
             .expected
             .map_or(PluginKvExpect::Absent, PluginKvExpect::At),
-        PluginKvOp(_) => return Err(Failure::BadRequest("unknown plugin key-value op")),
+        PluginKvOp(_) => return Err(Failure::BadRequest("unknown plugin key-value op".into())),
     };
 
     let value = match request.op {
@@ -779,7 +768,9 @@ fn plugin_kv_entry(row: PluginKvRow) -> PluginKvEntry {
 /// The caller is stored as the router sent it.
 async fn append_audit(shared: Arc<Shared>, request: AppendAuditReq) -> Reply<AppendAuditRsp> {
     let Some(entry) = request.entry else {
-        return Err(Failure::BadRequest("AppendAuditReq carries no entry"));
+        return Err(Failure::BadRequest(
+            "AppendAuditReq carries no entry".into(),
+        ));
     };
 
     let now = UnixMillis::now();

@@ -4,7 +4,7 @@ use std::collections::HashSet;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU32, Ordering};
 
-use open_shen_data::{PLUGIN_KV_MAX_KEY_BYTES, PLUGIN_KV_MAX_VALUE_BYTES};
+use open_shen_data::check_plugin_kv;
 use open_shen_transport::catalogue::{dbgate, sdk};
 use open_shen_transport::proto::{
     PluginKvChanged, PluginKvEntry, PluginKvOp, PluginKvReq, PluginKvResult, PluginKvRsp,
@@ -139,24 +139,9 @@ fn written(answered: Result<PluginKvRsp, HostError>) -> Reply {
     Reply::Written(answered.map(|reply| reply.result == PluginKvResult::OK))
 }
 
-fn check_key(key: &str) -> Result<(), HostError> {
-    if key.len() > PLUGIN_KV_MAX_KEY_BYTES {
-        return Err(HostError::InvalidArgument(format!(
-            "keys are at most {PLUGIN_KV_MAX_KEY_BYTES} bytes"
-        )));
-    }
-
-    Ok(())
-}
-
-fn check_value(value: Option<&[u8]>) -> Result<(), HostError> {
-    if value.is_some_and(|value| value.len() > PLUGIN_KV_MAX_VALUE_BYTES) {
-        return Err(HostError::InvalidArgument(format!(
-            "values are at most {PLUGIN_KV_MAX_VALUE_BYTES} bytes"
-        )));
-    }
-
-    Ok(())
+fn check(state: &InstanceState, key: &str, value: Option<&[u8]>) -> Result<(), HostError> {
+    check_plugin_kv(state.plugin().id().as_str(), key, value)
+        .map_err(|refused| HostError::InvalidArgument(refused.to_string()))
 }
 
 /// One call's request, before the host stamps the plugin id.
@@ -181,8 +166,7 @@ impl InstanceState {
         reply: fn(Result<PluginKvRsp, HostError>) -> Reply,
     ) -> Result<u64, HostError> {
         self.require(STORAGE_KV)?;
-        check_key(&call.key)?;
-        check_value(call.value.as_deref())?;
+        check(self, &call.key, call.value.as_deref())?;
         if !matches!(call.op, PluginKvOp::GET | PluginKvOp::LIST) {
             self.mutate()?;
         }
@@ -251,7 +235,7 @@ pub(crate) fn watch(state: &mut InstanceState, prefix: String) -> Result<(), Hos
     if !matches!(state.kind(), InstanceKind::Service) {
         return Err(HostError::WrongInstance);
     }
-    check_key(&prefix)?;
+    check(state, &prefix, None)?;
     state.mutate()?;
 
     let plugin = state.plugin();
@@ -364,6 +348,8 @@ mod tests {
         BrokerConfig, Context, Delivery, Identity, InProcessBus, QueueGroup, Region, Scope,
         ServerId, ServiceKind, Subject,
     };
+
+    use open_shen_data::{PLUGIN_KV_MAX_KEY_BYTES, PLUGIN_KV_MAX_VALUE_BYTES};
 
     use super::*;
     use crate::messages::ToWorld;
