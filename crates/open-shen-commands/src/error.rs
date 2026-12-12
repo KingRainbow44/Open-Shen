@@ -425,7 +425,10 @@ fn joined<T: Display>(items: &[T], last: &str, locale: Locale) -> String {
         [rest @ .., tail] => {
             let rest: Vec<String> = rest.iter().map(ToString::to_string).collect();
             let args = [
-                ("rest", FluentValue::from(rest.join(", "))),
+                (
+                    "rest",
+                    FluentValue::from(rest.join(&locale.text("commands-list-separator"))),
+                ),
                 ("last", FluentValue::from(tail.to_string())),
             ];
             locale.format(last, &args)

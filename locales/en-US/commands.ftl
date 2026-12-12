@@ -5,9 +5,11 @@ commands-target-summary = Remember a target for the commands that follow, or for
 
 ## Lists and hints joined onto other messages
 
-# $rest is every item but the last, joined with ", ".
+# $rest is every item but the last, joined with commands-list-separator.
 commands-list-or = { $rest } or { $last }
 commands-list-and = { $rest } and { $last }
+# Quoted so its space survives; "、" in Chinese and Japanese.
+commands-list-separator = {", "}
 commands-did-you-mean = Did you mean { $names }?
 commands-type-help = Type help to list the commands.
 commands-usage = Usage:
