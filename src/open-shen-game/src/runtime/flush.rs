@@ -52,10 +52,12 @@ pub(crate) fn resolve(
 
 /// One batch per tunnel, entries in outbox order, and the uids an oversize frame left out.
 pub(crate) fn group(
-    world: &World,
+    world: &mut World,
     attached: &HashMap<Uid, SessionRef>,
     entries: Vec<Outbound>,
 ) -> (Vec<GateBatch>, Vec<Uid>) {
+    #[cfg(feature = "plugins")]
+    let plugins = crate::plugin::GamePlugins::of(world);
     let mut oversize: Vec<Uid> = Vec::new();
     let mut batches: Vec<GateBatch> = Vec::new();
     for entry in entries {
@@ -66,7 +68,16 @@ pub(crate) fn group(
         }
 
         let client_seq = entry.client_seq.unwrap_or(ClientSeq::NONE);
-        let frame = OutFrame::encode(&entry.packet, client_seq);
+        #[cfg_attr(not(feature = "plugins"), expect(unused_mut))]
+        let mut frame = OutFrame::encode(&entry.packet, client_seq);
+        #[cfg(feature = "plugins")]
+        if let Some(plugins) = &plugins {
+            crate::plugin::outbound(world, plugins, &mut frame, &mut receivers);
+            if receivers.is_empty() {
+                continue;
+            }
+        }
+
         let mut touched: Vec<(usize, Vec<Uid>)> = Vec::new();
         for uid in receivers {
             let index = batch_for(&mut batches, &attached[&uid]);
@@ -224,13 +235,13 @@ mod tests {
 
     #[tokio::test(start_paused = true)]
     async fn entries_for_one_receiver_keep_push_order() {
-        let fixture = fixture().await;
+        let mut fixture = fixture().await;
         let entries = vec![
             outbound(Recipient::Player(Uid(1)), time(1)),
             outbound(Recipient::World { except: None }, time(2)),
             outbound(Recipient::Players(vec![Uid(1), Uid(2)]), time(3)),
         ];
-        let (batches, _) = group(&fixture.world, &fixture.attached, entries);
+        let (batches, _) = group(&mut fixture.world, &fixture.attached, entries);
         let gate_two = batches.iter().find(|batch| batch.gate.get() == 2).unwrap();
         let reaching_one: Vec<u64> = gate_two
             .entries
@@ -266,12 +277,12 @@ mod tests {
 
     #[tokio::test(start_paused = true)]
     async fn an_entry_for_a_detached_player_is_dropped() {
-        let fixture = fixture().await;
+        let mut fixture = fixture().await;
         let to = Recipient::Players(vec![Uid(9), Uid(1)]);
         assert_eq!(resolve(&fixture.world, &fixture.attached, &to), [Uid(1)]);
         let entries = vec![outbound(Recipient::Player(Uid(9)), time(1))];
         assert!(
-            group(&fixture.world, &fixture.attached, entries)
+            group(&mut fixture.world, &fixture.attached, entries)
                 .0
                 .is_empty()
         );
@@ -306,9 +317,9 @@ mod tests {
 
     #[tokio::test(start_paused = true)]
     async fn an_entry_is_encoded_once_for_all_receivers() {
-        let fixture = fixture().await;
+        let mut fixture = fixture().await;
         let entries = vec![outbound(Recipient::World { except: None }, time(5))];
-        let (batches, _) = group(&fixture.world, &fixture.attached, entries);
+        let (batches, _) = group(&mut fixture.world, &fixture.attached, entries);
         assert_eq!(batches.len(), 2);
         let bodies: Vec<_> = batches
             .iter()
@@ -319,13 +330,13 @@ mod tests {
 
     #[tokio::test(start_paused = true)]
     async fn receivers_on_two_gates_get_one_batch_per_tunnel() {
-        let fixture = fixture().await;
+        let mut fixture = fixture().await;
         let entries = vec![
             outbound(Recipient::Player(Uid(3)), time(1)),
             outbound(Recipient::Player(Uid(1)), time(2)),
             outbound(Recipient::Player(Uid(3)), time(3)),
         ];
-        let (batches, _) = group(&fixture.world, &fixture.attached, entries);
+        let (batches, _) = group(&mut fixture.world, &fixture.attached, entries);
         let gates: Vec<u32> = batches.iter().map(|batch| batch.gate.get()).collect();
         assert_eq!(gates, [3, 2]);
         assert_eq!(batches[0].entries.len(), 2);
@@ -343,7 +354,7 @@ mod tests {
         attached.insert(Uid(2), new_gate.session_ref(2, &new_end));
 
         let entries = vec![outbound(Recipient::Player(Uid(2)), time(7))];
-        let (batches, _) = group(&World::new(), &attached, entries);
+        let (batches, _) = group(&mut World::new(), &attached, entries);
         assert_eq!(batches.len(), 1);
         send(batches);
         match new_gate.next().await {
@@ -356,7 +367,7 @@ mod tests {
         }
 
         let entries = vec![outbound(Recipient::World { except: None }, time(8))];
-        assert_eq!(group(&World::new(), &attached, entries).0.len(), 2);
+        assert_eq!(group(&mut World::new(), &attached, entries).0.len(), 2);
     }
 
     #[tokio::test(start_paused = true)]
@@ -375,7 +386,7 @@ mod tests {
         let (gate, _) = &mut fixture.gates[0];
         gate.open(1);
         gate.open(2);
-        let (batches, _) = group(&fixture.world, &fixture.attached, entries);
+        let (batches, _) = group(&mut fixture.world, &fixture.attached, entries);
         assert_eq!(send(batches), 2);
 
         match gate.next().await {
@@ -400,12 +411,12 @@ mod tests {
 
     #[tokio::test(start_paused = true)]
     async fn an_entry_over_the_frame_cap_is_dropped_and_names_its_receivers() {
-        let fixture = fixture().await;
+        let mut fixture = fixture().await;
         let entries = vec![
             outbound(Recipient::Players(vec![Uid(1), Uid(3)]), oversize()),
             outbound(Recipient::Player(Uid(2)), time(1)),
         ];
-        let (batches, mut dropped) = group(&fixture.world, &fixture.attached, entries);
+        let (batches, mut dropped) = group(&mut fixture.world, &fixture.attached, entries);
         dropped.sort();
         assert_eq!(dropped, [Uid(1), Uid(3)]);
         assert_eq!(batches.len(), 1);
@@ -420,13 +431,13 @@ mod tests {
 
     #[tokio::test(start_paused = true)]
     async fn a_receiver_of_an_oversize_entry_gets_no_later_entry_of_the_flush() {
-        let fixture = fixture().await;
+        let mut fixture = fixture().await;
         let entries = vec![
             outbound(Recipient::Player(Uid(1)), time(1)),
             outbound(Recipient::Player(Uid(1)), oversize()),
             outbound(Recipient::World { except: None }, time(2)),
         ];
-        let (batches, dropped) = group(&fixture.world, &fixture.attached, entries);
+        let (batches, dropped) = group(&mut fixture.world, &fixture.attached, entries);
         assert_eq!(dropped, [Uid(1)]);
         let gate_two = batches.iter().find(|batch| batch.gate.get() == 2).unwrap();
         let sent: Vec<(u64, Vec<SessionId>)> = gate_two

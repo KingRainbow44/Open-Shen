@@ -4,6 +4,7 @@ mod bridge;
 mod check;
 mod command;
 mod op;
+mod packet;
 mod reads;
 mod script;
 mod storage;
@@ -20,17 +21,21 @@ use open_shen_ecs::prelude::{PluginListeners, World};
 use open_shen_plugin_host::wit::events::{
     CheckKind, Event, EventKind, Mode, PlayerRef, WorldLifecycle,
 };
+use open_shen_plugin_host::wit::packets::Direction;
 use open_shen_plugin_host::wit::types::InstanceKind;
 use open_shen_plugin_host::{Clock, InstanceMode, PluginHost, PluginInstance, Registrations};
 use open_shen_transport::Identity;
 use open_shen_types::Uid;
 use tracing::{info, warn};
 
+use crate::runtime::WorldHandle;
+
 pub(crate) use bridge::PLUGIN;
 pub(crate) use check::admit;
 pub(crate) use command::{
     LaterReply, PluginCommand, command_defs, run_service_command, run_world_command,
 };
+pub(crate) use packet::{Inbound, inbound, outbound};
 pub(crate) use world::PluginWorld;
 
 /// Past this many events waiting for one plugin's service instance, the oldest is dropped.
@@ -47,6 +52,8 @@ pub struct GamePlugins {
     /// By event kind: the plugins listening, highest priority first.
     subscribers: Vec<Vec<(usize, Mode)>>,
     listeners: PluginListeners,
+    to_server: packet::Hooks,
+    to_client: packet::Hooks,
     /// Apart from the host, so a drain job never holds the last handle to its own thread.
     deferred: Vec<Arc<Deferred>>,
 }
@@ -113,6 +120,8 @@ impl GamePlugins {
         );
 
         let deferred = registrations.iter().map(|_| Arc::default()).collect();
+        let to_server = packet::Hooks::new(&registrations, Direction::ToServer);
+        let to_client = packet::Hooks::new(&registrations, Direction::ToClient);
 
         Self {
             host,
@@ -120,17 +129,26 @@ impl GamePlugins {
             registrations,
             subscribers,
             listeners,
+            to_server,
+            to_client,
             deferred,
         }
     }
 
     /// Gives `world` its plugin slots and listeners.
     ///
-    /// `id` is the world task's.
-    pub(crate) fn attach(self: &Arc<Self>, world: &mut World, id: u64) {
+    /// `inputs` is the world task's own handle, for packets a plugin injects.
+    pub(crate) fn attach(self: &Arc<Self>, world: &mut World, inputs: WorldHandle) {
         world.insert_resource(self.listeners.clone());
-        world.insert_resource(PluginWorld::new(Arc::clone(self), id));
+        world.insert_resource(PluginWorld::new(Arc::clone(self), inputs));
         check::install(world);
+    }
+
+    /// The plugins of the world, read once per flush.
+    pub(crate) fn of(world: &World) -> Option<Arc<Self>> {
+        let plugins = world.get_resource::<PluginWorld>()?;
+
+        Some(Arc::clone(plugins.plugins()))
     }
 
     fn subscribers(&self, kind: EventKind) -> &[(usize, Mode)] {

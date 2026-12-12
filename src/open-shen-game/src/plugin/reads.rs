@@ -23,7 +23,7 @@ use open_shen_world_scene::ids::{InScene, entity_by_id};
 use open_shen_world_scene::movement::location::PlayerLocation;
 use open_shen_world_scene::scene::SceneRoot;
 
-use super::{op, script, storage, world};
+use super::{op, packet, script, storage, world};
 
 /// What `entities-near` answers at most.
 const NEAR_CAP: usize = 256;
@@ -44,6 +44,8 @@ const IMPORTS: GameImports = GameImports {
     player_data: storage::player_data,
     set_player_data: storage::set_player_data,
     script_call: script::call,
+    send_to_client: packet::send_to_client,
+    inject_from_client: packet::inject_from_client,
 };
 
 #[derive(Clone, Copy)]

@@ -1,7 +1,7 @@
 # Index of `plugin/`
 
 Server plugins on the game (feature `plugins`): the event bridge, world instances, the `game`
-imports, world timers and plugin GM commands.
+imports, world timers, plugin GM commands and packet hooks.
 
 ## Notes
 
@@ -25,10 +25,16 @@ imports, world timers and plugin GM commands.
 - `mod.rs`: `GamePlugins` (the process's `PluginHost`, its subscribers per kind highest priority
   first, `entity.damaged` and the kinds no world raises always deferred, `PluginListeners`),
   `attach`, `raise` and its world, save and shutdown events for the service instances, the
-  deferred queue of 1024 per plugin dropping its oldest.
+  deferred queue of 1024 per plugin dropping its oldest; `of`, a world's `GamePlugins`.
 - `op.rs`: `run-op`: `admin::exec` in the calling world with its audit row as `plugin:<id>`,
   else through the `AdminRouter` (with `admin.op`, or for an op no world runs) answered later by
   ticket on `on-reply`.
+- `packet.rs`: Packet hooks: `Hooks` (a `KindSet` and the hooking plugins per kind, one per
+  direction), `inbound` at dispatch (a drop, or an exclude naming the sender, stops the packet; a
+  replacement is what the next plugin sees and the handler gets), `outbound` at flush (drop,
+  exclude and replace on one encoded entry for all its receivers), a refused answer passing the
+  packet; `packets.send-to-client` onto the `Outbox` and `packets.inject-from-client` as a
+  `WorldInput::Packet` on the world's own handle.
 - `reads.rs`: The `game` imports through a scoped world pointer set for exactly one world call:
   player, players in the world, entity, entities near, item count, quest state, system message
   from the server contact (feature `feature-social`), world timers.
@@ -37,9 +43,9 @@ imports, world timers and plugin GM commands.
 - `storage.rs`: `PluginData`, each player's plugin bytes by plugin id, saved as `plugin/data`
   (entries of plugins not loaded kept), 64 KiB per plugin and 256 KiB per player;
   `storage.player-*`.
-- `testing.rs`: The SDK fixtures in a temp plugins dir with their config, and a world with the
-  bridge attached.
+- `testing.rs`: The SDK fixtures in a temp plugins dir with their config (a 1 s call deadline),
+  and a world with the bridge attached, optionally with the inbox its plugins inject into.
 - `world.rs`: `PluginWorld` (each plugin's world instance, made on first call and dropped with
-  the world, refused while already mid-call, its world-local stores dropped with it), `call` (freeing the slot on a panic, cancelling the
-  timers of a faulted instance), world timers on the world's `Timers` through one trampoline, 256
-  per plugin.
+  the world, refused while already mid-call, its world-local stores dropped with it, the world
+  task's handle), `call` (freeing the slot on a panic, cancelling the timers of a faulted
+  instance), world timers on the world's `Timers` through one trampoline, 256 per plugin.

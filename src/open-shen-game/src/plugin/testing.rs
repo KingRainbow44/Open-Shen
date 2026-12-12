@@ -10,9 +10,11 @@ use open_shen_ecs::prelude::{
 };
 use open_shen_transport::{Identity, Region, Scope, ServerId, ServiceKind};
 use open_shen_types::{PermissionSet, Uid, UnixMillis};
+use tokio::sync::mpsc::Receiver;
 
 use super::GamePlugins;
 use crate::runtime::testing::test_pack;
+use crate::runtime::{WorldHandle, WorldInput, WorldKey};
 
 const FIXTURES: &str = concat!(
     env!("CARGO_MANIFEST_DIR"),
@@ -20,6 +22,7 @@ const FIXTURES: &str = concat!(
 );
 /// A loaded debug build can spend the real 2 ms world budget before the guest does anything.
 const TEST_DEADLINE_MS: u32 = 1_000;
+const INPUTS: usize = 8;
 
 pub(super) const LOGIN: &str = "event.game.player.logged_in";
 pub(super) const MONSTER_DIED: &str = "event.game.monster.died";
@@ -123,18 +126,42 @@ pub(super) const NOTHING: Plugin = Plugin {
     build: |_| {},
 };
 
-/// A world with `before`'s subscribers, then the bridge, and `plugins` attached as world 1.
+/// A world with `before`'s subscribers, then the bridge, and `plugins` attached.
 pub(super) fn world(plugins: &Arc<GamePlugins>, before: Plugin) -> (World, Arc<Registry>) {
+    let (inputs, _unread) = WorldHandle::unserved(key(), INPUTS);
+
+    world_fed(plugins, before, inputs)
+}
+
+/// A world with only the bridge, and the inbox its plugins inject into.
+pub(super) fn world_with_inputs(
+    plugins: &Arc<GamePlugins>,
+) -> (World, Arc<Registry>, Receiver<WorldInput>) {
+    let (inputs, inbox) = WorldHandle::unserved(key(), INPUTS);
+    let (world, registry) = world_fed(plugins, NOTHING, inputs);
+
+    (world, registry, inbox)
+}
+
+fn world_fed(
+    plugins: &Arc<GamePlugins>,
+    before: Plugin,
+    inputs: WorldHandle,
+) -> (World, Arc<Registry>) {
     let mut registrar = Registrar::new();
     registrar.add(before);
     registrar.add(super::PLUGIN);
     let registry = Arc::new(registrar.finish().unwrap());
 
     let world = registry
-        .new_world(&init(), &|world| plugins.attach(world, 1))
+        .new_world(&init(), &|world| plugins.attach(world, inputs.clone()))
         .world;
 
     (world, registry)
+}
+
+fn key() -> WorldKey {
+    WorldKey { kind: WorldKind::Big, owner: Uid(10_001) }
 }
 
 pub(super) fn init() -> WorldInit {

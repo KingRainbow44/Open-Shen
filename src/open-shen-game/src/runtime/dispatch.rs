@@ -9,6 +9,8 @@ use tracing::{debug, warn};
 use super::InboundPacket;
 use super::stats::{DropReason, count_dropped, throttle};
 use super::task::WorldTask;
+#[cfg(feature = "plugins")]
+use crate::plugin::Inbound;
 
 impl WorldTask {
     /// Runs the handler and settles, so a request's response lands after everything it caused.
@@ -28,8 +30,18 @@ impl WorldTask {
         let now = self.parts.world.resource::<WallClock>().now();
         self.parts.world.entity_mut(player).insert(LastPing(now));
 
+        #[cfg(feature = "plugins")]
+        let replaced = match self.hook_inbound(&input) {
+            Inbound::Dropped => return,
+            Inbound::Passed => None,
+            Inbound::Replaced(packet) => Some(packet),
+        };
+        #[cfg(not(feature = "plugins"))]
+        let replaced = None;
+
         // The gate encoded these bytes from a `Packet`; a failure means the builds disagree.
-        let packet = match Packet::decode_base(kind, &input.body) {
+        let decoded = replaced.map_or_else(|| Packet::decode_base(kind, &input.body), Ok);
+        let packet = match decoded {
             Ok(packet) => packet,
             Err(error) => {
                 count_dropped(DropReason::Decode);
@@ -74,6 +86,16 @@ impl WorldTask {
             let mut outbox = self.parts.world.resource_mut::<Outbox>();
             outbox.respond_packet(&ctx, response);
         }
+    }
+
+    #[cfg(feature = "plugins")]
+    fn hook_inbound(&mut self, input: &InboundPacket) -> Inbound {
+        let Some(plugins) = &self.env.plugins else {
+            return Inbound::Passed;
+        };
+
+        let world = &mut self.parts.world;
+        crate::plugin::inbound(world, plugins, input.uid, input.kind, &input.body)
     }
 }
 
