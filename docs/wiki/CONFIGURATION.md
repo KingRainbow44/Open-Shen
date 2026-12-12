@@ -402,7 +402,7 @@ resolves the address instead ([DEPLOYING.md](DEPLOYING.md#cloudflare-and-an-acco
 ## The shared key-value store (`[broker.nats]`)
 
 Servers that run as several instances keep their shared state, and the leases that decide which
-instance serves what, in a JetStream key-value store on the NATS broker. Two keys of
+instance serves what, in a JetStream key-value store on the NATS broker. Three keys of
 `[broker.nats]` configure it:
 
 ```toml
@@ -410,6 +410,7 @@ instance serves what, in a JetStream key-value store on the NATS broker. Two key
 urls = ["nats://nats:4222"]
 jetstream_domain = "hub"
 kv_replicas = 1            # the default
+lease_ttl_ms = 6000        # the default
 ```
 
 - `jetstream_domain` names the JetStream domain that holds the buckets. Every key-value call goes
@@ -426,6 +427,16 @@ kv_replicas = 1            # the default
   on a single NATS server, and set it to 3 on a three-server cluster. It must not exceed the number
   of servers. A bucket keeps the count it was created with: a server that opens it with another
   count logs a warning and changes nothing.
+- `lease_ttl_ms` is how long a lease outlives an instance that stopped renewing it, at least 1000.
+  When an instance dies, its partitions are served again after about 2.4 times this value: the
+  lease expires, the survivor sees it on its next renew, and then waits one more ttl before it
+  serves. The default of 6000 gives about 14 seconds. A lower value fails over faster, but an
+  instance then gives up its partitions after a shorter stall, since it stops serving half a ttl
+  after its last renew.
+- Partition state buckets order their owners by the time JetStream created the bucket. Keep the
+  NATS servers' clocks synchronised, and restart the servers after restoring a bucket from a
+  backup. Neither affects which writes JetStream accepts, but a stepped-back clock or a restored
+  bucket can make a server ignore a newer owner's replies until it restarts.
 - A bucket also keeps the expiry it was created with. A server that opens it with another one stops
   with an error naming both, since a lease bucket without expiry would never free a lease.
 

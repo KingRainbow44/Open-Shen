@@ -1021,3 +1021,27 @@ follow these answers.
     backends;
   - the JetStream tests are `#[ignore]`d, not skipped, and CI runs them against a `nats:2.15`
     container started in a step, since a service container takes no config.
+- [12-12-2026] (17:02:00) Phase 7, second review round on fencing and failover. Further
+  deviations from 3.0:
+  - partition state has its own type, `StateKv`, opened only on buckets made for it (JetStream
+    atomic batches on, no ttl); `Kv` and `StateKv` refuse each other's buckets. Its `put`,
+    `update` (compare-and-set) and `delete` all take a `Tenure`, and keys under `fence.` are
+    refused, so no caller writes state or a fence unfenced. The local tenure only writes to the
+    in-process store;
+  - a fenced write is a two-message atomic batch (NATS 2.12 and newer): a check message carrying
+    `Nats-Expected-Last-Subject-Sequence-Subject` on the fence key, then the write with its own
+    expected revision. A batch's end-of-batch commit skips header checks, so the check message is
+    stored, under `<fence key>.check`;
+  - the fence key is `fence.<incarnation>.lease.<service>.<partition>`, so a tenure from before a
+    bucket recreation names a key the new bucket lacks and is refused whatever revision the new
+    fence reaches. The runner checks the incarnation every tick and drops and reclaims every
+    partition when it changed;
+  - the incarnation is still the bucket's creation time on the NATS server's clock. It only
+    orders replies (`Fence`); fencing no longer depends on it. CONFIGURATION states the operator
+    requirement: synchronised clocks, and a restart after restoring a bucket;
+  - a shrinking member count is acted on at once, a growing one after one ttl; the grace and the
+    settling are counted in ticks (three per ttl). `[broker.nats] lease_ttl_ms` defaults to 6000.
+    Measured on nats:2.15 with a 6 s ttl: cold start 12.0 s (2 ttl), failover after an owner
+    dies 14.0 s (2.33 ttl, JetStream's expiry lag included), under the 15 s the human allowed;
+  - claims run 16 at a time within the tick's budget; a claim the budget cuts short leaves its
+    lease to expire.

@@ -21,6 +21,7 @@ kind = "in_process"
 # urls = ["nats://127.0.0.1:4222"]
 # jetstream_domain = "hub"
 # kv_replicas = 1
+# lease_ttl_ms = 6000
 
 [resources]
 path = "pack/7.2"
