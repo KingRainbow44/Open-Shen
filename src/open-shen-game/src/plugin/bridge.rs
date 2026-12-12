@@ -548,6 +548,7 @@ mod tests {
         Outbox, PluginListeners, Recipient, Registry, SettleLimits, emit, emit_listened, settle,
         spawn_player,
     };
+    #[cfg(feature = "feature-social")]
     use open_shen_feature_social::chat::contact;
     use open_shen_player_core::basic::open_state::OpenStateId;
     use open_shen_player_quest::state::QuestState;
@@ -578,6 +579,7 @@ mod tests {
     const GREETER: &[&str] = &[LOGIN, COMMANDS, SYSTEM_MESSAGE];
 
     /// Answers every login with its own line first, so the order shows.
+    #[cfg(feature = "feature-social")]
     const RUST_FIRST: Plugin = Plugin {
         name: "test-rust-first",
         api: PLUGIN_API,
@@ -590,6 +592,7 @@ mod tests {
         build: |_| {},
     };
 
+    #[cfg(feature = "feature-social")]
     fn answer_login(world: &mut World, event: &PlayerEvent) {
         if matches!(event.kind, PlayerEventKind::LoggedIn { .. }) {
             contact::reply(world, event.player, "From Rust.");
@@ -727,6 +730,7 @@ mod tests {
         assert!(chat_lines(&mut world).is_empty());
     }
 
+    #[cfg(feature = "feature-social")]
     #[test]
     fn a_listener_runs_after_the_rust_subscribers() {
         let fixtures = Fixtures::new("after-rust").add("greeter", "greeter", GREETER, 0);
@@ -740,6 +744,7 @@ mod tests {
         assert_eq!(chat_lines(&mut world), ["From Rust.", "Welcome back."]);
     }
 
+    #[cfg(feature = "feature-social")]
     #[test]
     fn listeners_are_called_highest_priority_first() {
         let fixtures = Fixtures::new("priority")
