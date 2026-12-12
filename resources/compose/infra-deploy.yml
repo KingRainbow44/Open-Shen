@@ -29,6 +29,8 @@ configs:
             jetstream {
                 domain: hub
                 store_dir: /data
+                max_file_store: ${NATS_JS_MAX_FILE:-10G}
+                max_memory_store: ${NATS_JS_MAX_MEMORY:-512M}
             }
     caddy:
         content: |
