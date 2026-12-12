@@ -19,7 +19,7 @@ configs:
         # Each leaf logs in to its own account, which imports only these; deploy_files checks them.
         content: |
             set -eu
-            sdk="token.verify account.get authkey.issue setting.list setting.put audit.append audit.list"
+            sdk="token.verify account.get account.get_many authkey.issue setting.list setting.put audit.append audit.list"
             services=
             for kind in sdk dispatch; do
                 services="$$services global.$$kind.plugin.msg global.$$kind.plugin.cast global.$$kind.*.plugin.msg"

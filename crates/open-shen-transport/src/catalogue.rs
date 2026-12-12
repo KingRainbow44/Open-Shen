@@ -439,9 +439,10 @@ pub mod sdk {
     pub const PLUGIN_KV_CHANGED: Topic<PluginKvChanged> = Topic::new(SDK, "plugin.kv");
 
     /// What a region in its own NATS account may call; sdk refuses it everything else.
-    pub const REGION_RPCS: [&str; 7] = [
+    pub const REGION_RPCS: [&str; 8] = [
         TOKEN_VERIFY.operation(),
         ACCOUNT_GET.operation(),
+        ACCOUNT_GET_MANY.operation(),
         AUTHKEY_ISSUE.operation(),
         SETTING_LIST.operation(),
         SETTING_PUT.operation(),
