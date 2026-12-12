@@ -202,7 +202,7 @@ impl LoadedPlugin {
         Arc::ptr_eq(&self.code.load(), code)
     }
 
-    /// Later instances start from `code`; live ones move over at their next call.
+    /// Later instances start from `code`. Live ones move over at their next call.
     pub(crate) fn set_code(&self, code: Arc<Code>) {
         self.code.store(code);
     }

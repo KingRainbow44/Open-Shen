@@ -112,7 +112,7 @@ impl CommandRegistry {
     }
 }
 
-/// The registry the game runs now; a server plugin reload swaps in one rebuilt with its commands.
+/// The registry the game runs now. A server plugin reload swaps in one rebuilt with its commands.
 pub struct LiveCommands {
     current: RwLock<Arc<CommandRegistry>>,
     changed: watch::Sender<u64>,
@@ -144,7 +144,7 @@ impl LiveCommands {
         self.changed.subscribe()
     }
 
-    /// Swaps in the base commands plus what `extra` adds beside them; on an error nothing changes.
+    /// Swaps in the base commands plus what `extra` adds beside them. An error changes nothing.
     pub fn rebuild(
         &self,
         extra: impl FnOnce(&CommandRegistry) -> Vec<CommandDef<Handler>>,

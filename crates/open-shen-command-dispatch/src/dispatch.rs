@@ -241,7 +241,7 @@ impl<K: Hooks> Dispatcher<K> {
         read(&self.registry.read().unwrap_or_else(PoisonError::into_inner))
     }
 
-    /// Swaps in this process's rebuilt commands; the other games' are gone until `refresh`.
+    /// Swaps in this process's rebuilt commands. The other games' are gone until `refresh`.
     pub fn replace_local(&self, registry: CommandRegistry<K::Handler>) {
         *self
             .registry

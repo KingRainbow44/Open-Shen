@@ -252,7 +252,7 @@ impl NodeStore {
         online
     }
 
-    /// Each online player and its game; a pending relogin counts as the entry it replaces.
+    /// Each online player and its game. A pending relogin counts as the entry it replaces.
     pub fn online_games(&self) -> impl Iterator<Item = (Uid, ServerId)> + '_ {
         self.players
             .iter()

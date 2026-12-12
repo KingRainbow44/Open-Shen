@@ -85,7 +85,7 @@ pub(crate) fn command_defs(
     defs
 }
 
-/// After each reload: the commands rebuilt, then handed to the console; node hears of them too.
+/// Rebuilds the commands after each reload and hands them to the console. Node hears too.
 pub(crate) async fn follow_reloads(
     plugins: Arc<GamePlugins>,
     commands: Arc<LiveCommands>,
