@@ -187,7 +187,8 @@ pub async fn run(config: MultiConfig, broker: Broker, shutdown: CancellationToke
    in `multi.proto`) with a 1 s timeout. A reply, a failed reply included, means another
    process serves that partition: `MultiError::AnotherInstance(service, part)`. Only
    `NoResponders` or `Timeout` continues. This is node's guard (028) per service and partition
-   (agent).
+   (agent). Since 095 phase 9 the guard runs only where partitions are static (the in-process and
+   hub brokers); on NATS, leases decide ownership (step 5).
 4. Start `Presence` (028) with `Endpoint { name: "services", address: "mail,social,..." }` and
    `Endpoint { name: "partitions", address: "<count>:<served list>" }` (`"2:0,1"`, written by
    `PartitionMap::endpoint`), and an empty `commands`
@@ -200,12 +201,19 @@ pub async fn run(config: MultiConfig, broker: Broker, shutdown: CancellationToke
    only where partition 0 is served; a process that lists one without serving partition 0 logs
    a `warn!` and skips it (agent). The `alive` subjects are served before `Presence` starts, so
    node lists the process only once a second multi's guard would see it.
+   Since 095 phase 9 each service runs a lease runner (`src/lease.rs`): `Leases::local` on the
+   in-process and hub brokers, every partition won before `Presence` starts; on NATS,
+   `Leases::shared` over `<region>_multi_leases` and `<region>_multi_state`, a partition served
+   from `Won` and dropped (subjects aborted, caches forgotten) on `Lost`. Region-wide services
+   lease one partition each and start fresh on every win. `serve` becomes a pin. Every blob write
+   passes `Owned::check` (the partition held here, then a fenced `StateKv::put` of
+   `write.<service>.<partition>` under its tenure) before it reaches dbgate.
 6. Wait for `shutdown` or the first task error; cancel the rest; `Presence::stop`. A service
    task that ends on its own (its subscription closed) is `MultiError::ServiceStopped`, so node
    never lists a process a second multi's guard can no longer see (agent).
 
 One instance per service per partition: every service keeps state in memory, and 011 notes a
-queue group of two would split it. Partitions spread the load of the player-keyed services
+queue group of two would split it (on NATS, enforced by lease since 095 phase 9). Partitions spread the load of the player-keyed services
 (mail, social, offline, and 037's duel rooms) over processes; services may also be split across
 processes by config (mail and social in one, gcg in another).
 

@@ -608,6 +608,40 @@ Then append it to `COMPOSE_FILE` in `infra.env` and run `up -d`. Docker's DNS an
 - Keep the hosts' clocks in sync, as [Keeping clocks in sync](#keeping-clocks-in-sync) describes
   for more than one sdk.
 
+## A second multi server
+
+A region's multi server splits its mail, social, offline and card duel records into 64 partitions
+(`[multi] partitions` in `region-deploy.yml`). Every multi of the region holds a share of them
+through leases in the region's JetStream domain, so a copy needs only its own
+`OPEN_SHEN__SERVER__ID`. Save this as `resources/compose/multi-scale.local.yml`:
+
+```yaml
+services:
+    multi-2:
+        extends: { file: region-deploy.yml, service: multi }
+        environment:
+            OPEN_SHEN__SERVER__ID: "2"
+```
+
+Then append it to the region's `COMPOSE_FILE` and run `up -d`.
+
+- A copy takes its share after about two lease ttls (12 seconds at the default `lease_ttl_ms`).
+  The other copies give up the partitions it takes, and serve the rest.
+- When a copy dies, the others serve its partitions again within about 15 seconds. Requests to
+  those partitions answer as unavailable until then. A copy that stops normally hands its
+  partitions over sooner.
+- The calendar, the blueprint index, the co-op directory and the match pools each run on one copy
+  at a time. When they move, the co-op directory and the match pools start empty: listings return
+  as the games publish them again, and queued players queue again.
+- A copy whose lease has moved cannot save: every record write is checked against the lease first,
+  so a stalled copy that resumes is refused instead of overwriting the new owner's records.
+- `[multi] serve` pins a copy to the listed partitions, outside every other copy's share. Pin
+  every copy of a region or none: an unpinned copy may hold a pinned partition until it is freed.
+- The partition count is fixed for the region. To change it, stop every multi of the region, change
+  `partitions` and start them again. Card duels in progress do not survive the change.
+- The all-in-one and the hub broker have no lease store. There, every partition stays with one
+  multi, and a second multi on the same partitions stops at startup.
+
 ## A second admin server
 
 A region runs one admin server. A copy needs its own `OPEN_SHEN__SERVER__ID`, because node
@@ -928,6 +962,12 @@ the stamp refuses to start. Upgrade every dbgate before restarting any of them.
 A release that adds a broker subject to dbgate needs dbgate updated before the servers that call it.
 The blueprint share code release is one: update dbgate before multi, because an older dbgate does
 not serve `multi.create` and a blueprint publish fails until it is replaced.
+
+The release that moves multi to leases needs every multi of a region stopped before the new image
+starts, because an older multi takes no part in the leases and would serve the same partitions. It
+also raises the region stack to 64 partitions, so card duels in progress end. A multi on a NATS
+server you run yourself needs `[broker.nats] jetstream_domain` set, as
+[CONFIGURATION](CONFIGURATION.md#the-shared-key-value-store-brokernats) describes.
 
 The all-in-one uses the same two commands with `solo.env`. Volumes survive both, so databases,
 the admin certificate and Caddy's certificates are preserved.

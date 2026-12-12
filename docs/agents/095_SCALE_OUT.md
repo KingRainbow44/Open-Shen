@@ -1132,3 +1132,20 @@ follow these answers.
   partition whose tenure is from an older incarnation or whose fence revision isn't ours.
   Opening a partition state bucket on a NATS server older than 2.12 fails with
   `KvConfigError::ServerTooOld`, read from the server's version on connect.
+- [12-12-2026] (18:05:00) Phase 9 built on `feat/multi-leases` (PLT-365). Each service of a multi
+  runs its own lease runner, so instances may run different service sets; the region-wide services
+  lease one partition each (phase 10 reshapes them) and start fresh on every win. Where it differs
+  from 3.0, 3.2 and the phase:
+  - multi's records stay in dbgate, not in KV. Every blob write first passes a fenced
+    `StateKv::put` of `write.<service>.<partition>` under the partition's tenure, so a stale owner
+    is refused before dbgate; a write already sent to dbgate when the fence moves can still land,
+    inside the 1.5 ttl between a lost lease and the next owner's first request;
+  - the in-process and hub brokers stay static: `Leases::local`, the `alive` guard kept, no state
+    bucket (the hub has no KV yet). `Broker::is_in_process` picks it;
+  - `serve` pins through `Leases::pin`: a pinned instance claims only its pin and joins no member
+    count, so pinning is all or nothing per region;
+  - a lost partition's subjects are aborted and its caches (mail and social slots, the mail retry
+    set, gcg seats and offline sinks) dropped, again before a win;
+  - on shutdown the subjects stop first, then the leases are released;
+  - `partitions = 64` and `jetstream_domain` (`hub`, or the region on a leaf) are set in the region
+    compose files. Measured on nats:2.15 with the 6 s ttl: failover after a killed multi 14.0 s.
