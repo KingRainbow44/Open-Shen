@@ -187,6 +187,41 @@ mod tests {
     }
 
     #[test]
+    fn a_name_outside_the_catalogue_is_refused_before_any_world_is_read() {
+        let empty = values(Vec::new(), Vec::new());
+
+        let called = call("GiveEveryoneMora", empty);
+
+        assert!(matches!(called, Err(HostError::InvalidArgument(_))));
+    }
+
+    #[test]
+    fn the_owners_scene_is_chosen_over_any_other_loaded_one() {
+        use open_shen_ecs::prelude::{WorldKind, spawn_player};
+        use open_shen_types::{SceneId, Uid};
+        use open_shen_world_scene::kind::SceneKind;
+
+        let mut world = World::new();
+        let owner = Uid(10_001);
+        world.insert_resource(WorldOwner { uid: owner, kind: WorldKind::Big });
+        world.init_resource::<PlayerIndex>();
+        let root = |id| SceneRoot { id: SceneId(id), kind: SceneKind::BigWorld, owner };
+        let first = world.spawn(root(3)).id();
+        let owners = world.spawn(root(5)).id();
+        assert_eq!(scene(&mut world), Some(first));
+
+        let player = spawn_player(&mut world, owner).unwrap();
+        let presence = ScenePresence {
+            scene: owners,
+            scene_id: SceneId(5),
+            kind: SceneKind::BigWorld,
+        };
+        world.entity_mut(player).insert(presence);
+
+        assert_eq!(scene(&mut world), Some(owners));
+    }
+
+    #[test]
     fn a_table_index_past_the_list_is_refused() {
         let sent = values(vec![LuaValue::Table(3)], Vec::new());
 
