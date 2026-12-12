@@ -99,6 +99,16 @@ pub(crate) fn tick_seconds(elapsed: Duration, period: Duration) {
     }
 }
 
+/// How long after its scheduled instant a tick started: a busy runtime shows here first.
+pub(crate) fn tick_lateness(late: Duration) {
+    histogram!("open_shen_game_tick_lateness_seconds").record(late.as_secs_f64());
+}
+
+/// The configured tick period, so a load test judges ticks by this server's own budget.
+pub(crate) fn record_tick_period(period: Duration) {
+    gauge!("open_shen_game_tick_period_seconds").set(period.as_secs_f64());
+}
+
 #[derive(Clone, Copy, Debug)]
 pub(crate) enum DropReason {
     Full,
@@ -157,6 +167,16 @@ pub(crate) fn describe() {
     describe_counter!(
         "open_shen_game_tick_overruns_total",
         "Ticks that ran past the tick period."
+    );
+    describe_histogram!(
+        "open_shen_game_tick_lateness_seconds",
+        Unit::Seconds,
+        "From a tick's scheduled instant to its start."
+    );
+    describe_gauge!(
+        "open_shen_game_tick_period_seconds",
+        Unit::Seconds,
+        "The configured tick period, 1 / tick_hz."
     );
     describe_counter!("open_shen_game_timers_fired_total", "World timers fired.");
     describe_counter!(

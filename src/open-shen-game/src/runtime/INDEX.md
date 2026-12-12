@@ -44,7 +44,8 @@ packets to it, dispatch, settle and the flush back to the gates.
 - `sessions.rs`: `SessionTable` (`Route` per `SessionKey`, `kick`, `end_transfer`), `SessionRef`,
   `run_tunnel_reader`: `Opened`, `Frame`, `Closed` and `Lost` handling, the full-inbox kick;
   `Login` sessions go to the login driver, closed `InWorld` ones to `leave_world`.
-- `stats.rs`: `WorldStats`, the `open_shen_game_*` metrics (tick time and overruns among them),
+- `stats.rs`: `WorldStats`, the `open_shen_game_*` metrics (tick time, lateness, period and overruns
+  among them),
   `aoi_growth` (the `aoi_*` counters from `AoiStats`), their descriptions (player-quest's exec
   failure counter too) and `throttle`.
 - `task.rs`: `WorldTask`: the world seed (with the world's `ServerCalls` and, when plugins

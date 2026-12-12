@@ -143,6 +143,7 @@ impl GameServer {
         shutdown: CancellationToken,
     ) -> Result<(), GameError> {
         runtime::describe_metrics();
+        runtime::record_tick_period(config.game.runtime.tick_period());
         login::describe_metrics();
         seam::audit::describe_metrics();
         save::offline::describe_metrics();
