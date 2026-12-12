@@ -333,6 +333,13 @@ impl StateKv {
         Ok(Self { backend })
     }
 
+    /// A bucket of this process alone, for a broker with no shared store.
+    pub fn in_memory() -> Self {
+        Self {
+            backend: KvBackend::Memory(MemoryKv::new(BucketKind::State)),
+        }
+    }
+
     #[cfg(test)]
     pub(crate) fn memory(kv: MemoryKv) -> Self {
         Self { backend: KvBackend::Memory(kv) }

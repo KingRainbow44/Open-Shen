@@ -1,5 +1,66 @@
 syntax = "proto3";
 package open_shen.transport;
 
+import "node.proto";
+
 // A lease key's value. Its term is the revision of the create, so it isn't stored.
 message LeaseBin { string owner = 1; }
+
+// Node state in `<region>_node`: times are what was left at the write, never a wall clock.
+
+// Key `meta`. An epoch is `epoch_base` plus a bucket revision, kept at or above `epoch_floor`.
+message NodeMetaBin {
+  fixed64 epoch_base = 1;
+  fixed64 incarnation = 2; // the node incarnation servers see, kept until the bucket is lost
+  fixed64 epoch_floor = 3;
+}
+
+// Key `server.<kind>.<id>`; liveness is not stored, a new owner gives each server a full ttl.
+message NodeServerBin {
+  fixed64 incarnation = 1;
+  repeated Endpoint endpoints = 2;
+  repeated CommandInfo commands = 3;
+  ServerStatus status = 4;
+  uint32 load = 5;
+  uint32 max_load = 6;
+}
+
+enum NodePlayerState {
+  NODE_PLAYER_STATE_NONE = 0;
+  NODE_PLAYER_STATE_PENDING = 1;
+  NODE_PLAYER_STATE_ONLINE = 2;
+  NODE_PLAYER_STATE_SAVE_WAIT = 3;
+}
+
+// Key `online.<uid>`.
+message NodePlayerBin {
+  NodePlayerState state = 1;
+  fixed64 epoch = 2;
+  uint32 game = 3;
+  uint32 gate = 4; // 0 for none
+  uint32 session = 5;
+  string nickname = 6;
+  bool pending = 7;
+  uint64 pending_left_ms = 8;
+  NodePreviousBin previous = 9; // the entry a pending login replaced
+}
+
+message NodePreviousBin {
+  NodePlayerState state = 1;
+  fixed64 epoch = 2;
+  uint32 game = 3;
+  uint32 gate = 4;
+  uint32 session = 5;
+  string nickname = 6;
+}
+
+// Key `home.<owner uid>`.
+message NodeHomeBin {
+  uint32 game = 1;
+  fixed64 epoch = 2;
+}
+
+// Key `hold.<uid>`.
+message NodeHoldBin {
+  uint64 left_ms = 1;
+}

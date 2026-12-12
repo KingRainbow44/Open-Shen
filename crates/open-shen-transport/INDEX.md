@@ -31,7 +31,9 @@ the `Broker` handle and its NATS, hub and in-process backends, the key-value sto
   `HomeOwnerFactsReq/Rsp`.
 - `proto/gate.proto`: The gate's protocol operations: `ProtoRemapReq`, `ProtoClearRemapsReq`,
   `ProtoLoadSchemaReq` and their replies, `FieldRemapEntry`.
-- `proto/kv.proto`: `LeaseBin`, a lease key's value (its owner).
+- `proto/kv.proto`: `LeaseBin`, a lease key's value (its owner); node's state values in
+  `<region>_node` (`NodeMetaBin`, `NodeServerBin`, `NodePlayerBin`, `NodePreviousBin`,
+  `NodeHomeBin`, `NodeHoldBin`).
 - `proto/multi.proto`: What game and admin send multi: `ServiceAliveReq`, the mailbox calls
   (`GetMailsReq`, `UpdateMailsReq`, `ClaimMailsReq`, `SendMailReq`, global mail) and its pushes
   (`NewMailNotify`, `GlobalMailNotify`), `AddOfflineOpReq`, the calendar set, remove and get
@@ -114,7 +116,7 @@ the `Broker` handle and its NATS, hub and in-process backends, the key-value sto
   crossed in from), `Responder` (`wants_reply` tells a request from a publish), `Incoming`,
   `FailStatus`; undecodable messages skipped or answered `BAD_REQUEST`.
 - `src/broker/mod.rs`: `Broker` (connect, `in_process`, publish, request, subscribe, serve,
-  `serve_ping`, close, `reconnects`, a count that never moves in-process), the `Backend` enum, `RawSubscription` (a NATS subscriber or a channel);
+  `serve_ping`, close, `reconnects`, a count that never moves in-process, `is_in_process`), the `Backend` enum, `RawSubscription` (a NATS subscriber or a channel);
   broker-level behaviour tests on the in-process backend.
 - `src/broker/nats.rs`: `NatsBackend` behind the `nats` feature (on by default): `async-nats`
   connect, event log, publish and request error mapping, the `Nats-Request-Info` account of a
@@ -159,8 +161,8 @@ the `Broker` handle and its NATS, hub and in-process backends, the key-value sto
 - `src/kv/memory.rs`: `MemoryKv`, the in-process bucket with revisions, delete markers and
   expiry.
 - `src/kv/mod.rs`: `Kv`, a plain bucket (`open`, `open_leases`, `get`, `create`, `update`,
-  `delete`, `scan`), and `StateKv`, a partition state bucket whose `put`, `update` and `delete`
-  take a `Tenure` and refuse `fence.` keys; `Revision`, `KvEntry`, `KvConfigError`, `KvError` and
+  `delete`, `scan`), and `StateKv`, a partition state bucket (`in_memory` for one of this process
+  alone) whose `put`, `update` and `delete` take a `Tenure` and refuse `fence.` keys; `Revision`, `KvEntry`, `KvConfigError`, `KvError` and
   the key rule both backends share.
 - `src/kv/nats.rs`: `NatsKv`, a JetStream KV bucket in the broker's `jetstream_domain`, every
   call bounded by a timeout under the bucket's ttl; fenced writes go out as a two-message atomic
