@@ -423,7 +423,10 @@ mod tests {
         let (release, held) = std::sync::mpsc::channel::<()>();
         let id = plugins.host.plugins()[0].id().clone();
         let service = plugins.host.service(&id).unwrap();
-        service.run(move |_| drop(held.recv())).unwrap();
+        let blocker = move |_: &mut _| {
+            let _ = held.recv();
+        };
+        service.run(blocker).unwrap();
 
         let (answer, ran) = admitted(&plugins, "kill all").await;
         release.send(()).unwrap();
