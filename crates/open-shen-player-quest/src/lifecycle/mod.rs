@@ -6,6 +6,7 @@ use std::collections::BTreeSet;
 
 use open_shen_ecs::prelude::*;
 use open_shen_player_core::basic::cond::CondKind;
+use open_shen_player_core::basic::open_state::{OpenStateId, OpenStates};
 use open_shen_player_core::basic::{open_state, profile};
 use open_shen_player_core::item::{self, ActionReason};
 use open_shen_player_core::team::facts::WorldFacts;
@@ -746,6 +747,48 @@ pub(crate) fn unlock_finished_pictures(world: &mut World, player: Entity) {
     }
 }
 
+/// Stores the lasting open states of finished steps the save never stored; a stored 0 stays.
+pub(crate) fn restore_finished_open_states(world: &mut World, player: Entity) {
+    let data = tables(world);
+    let quests = data.quest();
+    let (Some(book), Some(states)) = (
+        world.get::<QuestBook>(player),
+        world.get::<OpenStates>(player),
+    ) else {
+        return;
+    };
+
+    let mut missing = Vec::new();
+    for (quest, writes) in quests.lasting_open_states() {
+        let counted = quests
+            .subs
+            .get(quest)
+            .is_some_and(|row| counts_finished(quests, book, row));
+        if !counted {
+            continue;
+        }
+
+        let unset = writes
+            .iter()
+            .filter(|(id, _)| !states.is_set(OpenStateId(*id)));
+        missing.extend(unset.map(|&(id, value)| (OpenStateId(id), value)));
+    }
+
+    open_state::set_on_login(world, player, missing);
+}
+
+/// A finished main counts each step up to its first end, as a GM jump left some unfinished.
+fn counts_finished(quests: &QuestTables, book: &QuestBook, row: &SubQuestRow) -> bool {
+    let parent = book.parent(row.main).map(|parent| parent.state);
+    if parent == Some(ParentQuestState::Finished) {
+        return quests
+            .first_end_order(row.main)
+            .is_some_and(|end| row.order <= end);
+    }
+
+    book.state(row.id, row.main) == QuestState::Finished
+}
+
 fn unlock_picture(world: &mut World, player: Entity, main: MainQuestId) {
     let by_parent = ProfilePictureUnlockType::ByParentQuest;
     profile::unlock_pictures(world, player, by_parent, main.0);
@@ -1185,17 +1228,17 @@ mod tests {
         scripts::rewind::{PendingRewindMove, take_rewind_move},
         scripts::{AvatarScript, ParentQuestScript, QuestScript, ScriptPoint},
         testing::{
-            AFTER_FAIL, BLOCKED_QUEST, BOUNCE_BACK, BOUNCE_STEP, BOUNCE_VAR, CHAPTER,
+            AFTER_FAIL, BLOCKED_QUEST, BOUNCE_BACK, BOUNCE_STEP, BOUNCE_VAR, CHAPTER, CLOSED,
             COMMISSION_END, COMMISSION_MAIN, COMMISSION_SIBLING, COMMISSION_TASK, DEAD_FIGHT,
             DEAD_RETURN, DEAD_VAR, ENTRANCE, FORCED_ENTRANCE, FORCED_NEXT, FORCED_SIDE,
-            FREE_REFRESH_QUEST, GAIN_QUEST, HELD_REFRESH_QUEST, HIGH_CHAPTER, HIGH_LEVEL,
-            HIGH_QUEST, Harness, LEAVE_DOOR, LEAVE_ENTRANCE, LEAVE_ESCAPE, LEAVE_MAIN, LEAVE_ROOM,
-            LEAVE_ROOM_SCENE, LEAVE_SIDE, LEAVE_VAR, MAIN, MAIN_PICTURE, MATERIAL, MIDDLE, NEXT,
-            PARALLEL, PLACED, QUEST, RANGE_QUEST, REFRESH_VAR, REPEAT_MAIN, REWIND, REWIND_MAIN,
-            REWIND_NEXT, ROLLBACK_ENTRANCE, ROLLBACK_FIGHT, ROLLBACK_MAIN, ROLLBACK_VAR,
-            ROOM_QUEST, SEEDED_COMMISSION_MAIN, SINGLE, SINGLE_QUEST, STARTED_COMMISSION_MAIN,
-            STEP, TestHandlers, UID, WATCH_REWIND, WATCH_SINGLE, commission_step, kinds, of,
-            test_tables,
+            FREE_REFRESH_QUEST, GAIN_QUEST, GRANT_MAIN, GRANT_STEP, GRANTED, HELD_REFRESH_QUEST,
+            HIGH_CHAPTER, HIGH_LEVEL, HIGH_QUEST, Harness, LEAVE_DOOR, LEAVE_ENTRANCE,
+            LEAVE_ESCAPE, LEAVE_MAIN, LEAVE_ROOM, LEAVE_ROOM_SCENE, LEAVE_SIDE, LEAVE_VAR, MAIN,
+            MAIN_PICTURE, MATERIAL, MIDDLE, NEXT, PARALLEL, PLACED, QUEST, RANGE_QUEST,
+            REFRESH_VAR, REOPENED, REPEAT_MAIN, REWIND, REWIND_MAIN, REWIND_NEXT,
+            ROLLBACK_ENTRANCE, ROLLBACK_FIGHT, ROLLBACK_MAIN, ROLLBACK_VAR, ROOM_QUEST,
+            SEEDED_COMMISSION_MAIN, SINGLE, SINGLE_QUEST, STARTED_COMMISSION_MAIN, STEP, TOGGLED,
+            TestHandlers, UID, WATCH_REWIND, WATCH_SINGLE, commission_step, kinds, of, test_tables,
         },
         trigger::{Entered, QuestTrigger, trigger},
         vars::quest_global_var,
@@ -1482,6 +1525,57 @@ mod tests {
 
         harness.login();
         assert_eq!(pictures(&harness), [MAIN_PICTURE]);
+    }
+
+    fn granted_states(harness: &Harness) -> [u32; 4] {
+        let states = harness.world.get::<OpenStates>(harness.player).unwrap();
+        [GRANTED, REOPENED, CLOSED, TOGGLED].map(|id| states.get(OpenStateId(id)))
+    }
+
+    fn change_notifies(harness: &mut Harness) -> usize {
+        of::<wire::OpenStateChangeNotify>(&harness.sent()).len()
+    }
+
+    fn grant_parent(harness: &mut Harness, state: ParentQuestState, finished: &[QuestId]) {
+        let mut parent = ParentQuest::new(GRANT_MAIN);
+        parent.state = state;
+        for &quest in finished {
+            parent.children.insert(quest, QuestState::Finished);
+        }
+
+        let mut book = harness.world.get_mut::<QuestBook>(harness.player).unwrap();
+        book.parents.insert(GRANT_MAIN, parent);
+    }
+
+    #[test]
+    fn login_stores_the_unset_lasting_states_of_a_finished_main_s_steps_without_a_notify() {
+        let mut harness = Harness::new();
+        let player = harness.player;
+        open_state::set(&mut harness.world, player, OpenStateId(REOPENED), 1);
+        open_state::set(&mut harness.world, player, OpenStateId(REOPENED), 0);
+        grant_parent(&mut harness, ParentQuestState::Finished, &[]);
+        harness.settle();
+        harness.sent();
+
+        harness.login();
+
+        assert_eq!(granted_states(&harness), [1, 0, 0, 0]);
+        assert_eq!(change_notifies(&mut harness), 0);
+        assert_eq!(quest_global_var(&harness.world, player, REFRESH_VAR), 0);
+    }
+
+    #[test]
+    fn login_stores_a_running_main_s_lasting_states_only_for_its_steps_recorded_finished() {
+        let mut harness = Harness::new();
+        grant_parent(&mut harness, ParentQuestState::None, &[]);
+        harness.login();
+        let before = granted_states(&harness);
+
+        grant_parent(&mut harness, ParentQuestState::None, &[GRANT_STEP]);
+        harness.login();
+
+        assert_eq!(before, [0; 4]);
+        assert_eq!(granted_states(&harness), [1, 1, 0, 0]);
     }
 
     #[test]
