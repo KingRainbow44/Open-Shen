@@ -1,4 +1,5 @@
 use std::any::Any;
+use std::num::NonZeroU32;
 use std::panic::{self, AssertUnwindSafe};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -299,9 +300,9 @@ impl Drop for Live {
 }
 
 /// The operator's `deadline_ms` wins over the default for the kind.
-fn call_deadline(kind: InstanceKind, deadline_ms: Option<u32>) -> Duration {
+fn call_deadline(kind: InstanceKind, deadline_ms: Option<NonZeroU32>) -> Duration {
     if let Some(deadline_ms) = deadline_ms {
-        return Duration::from_millis(deadline_ms.into());
+        return Duration::from_millis(deadline_ms.get().into());
     }
 
     match kind {
@@ -694,8 +695,14 @@ mod tests {
         );
 
         let operator = Duration::from_millis(9);
-        assert_eq!(call_deadline(InstanceKind::World(1), Some(9)), operator);
-        assert_eq!(call_deadline(InstanceKind::Service, Some(9)), operator);
+        assert_eq!(
+            call_deadline(InstanceKind::World(1), NonZeroU32::new(9)),
+            operator
+        );
+        assert_eq!(
+            call_deadline(InstanceKind::Service, NonZeroU32::new(9)),
+            operator
+        );
     }
 
     #[test]

@@ -1,6 +1,7 @@
 //! Fixture plugins from the SDK, loaded for the game into a world of their own.
 
 use std::fs;
+use std::num::NonZeroU32;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -76,7 +77,7 @@ impl Fixtures {
         let operator = PluginConfig {
             grants: PermissionSet::parse(&nodes.join(",")).unwrap(),
             priority,
-            deadline_ms: Some(TEST_DEADLINE_MS),
+            deadline_ms: NonZeroU32::new(TEST_DEADLINE_MS),
             ..PluginConfig::default()
         };
         self.config.plugins.insert(id.to_owned(), operator);

@@ -305,7 +305,7 @@ pub(crate) mod testing {
 
             let operator = PluginConfig {
                 grants: PermissionSet::parse(&nodes.join(",")).unwrap(),
-                deadline_ms: Some(TEST_DEADLINE_MS),
+                deadline_ms: NonZeroU32::new(TEST_DEADLINE_MS),
                 workers: NonZeroU32::new(2),
                 config: config.to_owned(),
                 ..PluginConfig::default()

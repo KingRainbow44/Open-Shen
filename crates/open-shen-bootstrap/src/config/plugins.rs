@@ -44,7 +44,7 @@ pub struct PluginConfig {
     /// Overrides the linear memory cap of every instance of the plugin.
     pub memory_mib: Option<u32>,
     /// Overrides the call deadline of every instance of the plugin.
-    pub deadline_ms: Option<u32>,
+    pub deadline_ms: Option<NonZeroU32>,
     /// The gate's workers for the plugin; unset is the available parallelism.
     pub workers: Option<NonZeroU32>,
     /// Should hot reload carry instance state over through `on-snapshot`?
@@ -153,7 +153,7 @@ mod tests {
                 guard.deadline_ms,
                 guard.snapshot
             ),
-            (10, Some(16), Some(5), true)
+            (10, Some(16), NonZeroU32::new(5), true)
         );
         assert_eq!(guard.config, "max_logins_per_minute = 5");
         assert_eq!(
@@ -191,6 +191,11 @@ mod tests {
         assert_eq!(config.plugins["guard"].memory_mib, None);
 
         assert!(plugins("[plugins.guard]\nworkers = 0\n", &[]).is_err());
+    }
+
+    #[test]
+    fn a_zero_deadline_is_refused() {
+        assert!(plugins("[plugins.guard]\ndeadline_ms = 0\n", &[]).is_err());
     }
 
     #[test]

@@ -1,4 +1,5 @@
 use std::fs;
+use std::num::NonZeroU32;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -97,7 +98,7 @@ impl TestPlugins {
 
         let operator = PluginConfig {
             grants: PermissionSet::parse(grants).unwrap(),
-            deadline_ms: Some(TEST_DEADLINE_MS),
+            deadline_ms: NonZeroU32::new(TEST_DEADLINE_MS),
             ..PluginConfig::default()
         };
         self.config.plugins.insert(folder.to_owned(), operator);
