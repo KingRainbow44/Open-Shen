@@ -14,7 +14,8 @@ are for the tick and react schedules only.
   by hooks, `spawn_player`, `spawn_object`, `owner_of`, `IdError`.
 - `lib.rs`: Module list.
 - `listeners.rs`: `PluginListeners`, the plugin event kinds (a `u128` bitset) and Rust event
-  types some server plugin listens to; `emit_listened`, which builds and queues an event only then.
+  types some server plugin listens to; `emit_listened`, which builds and queues an event only then,
+  and `listened`, its test alone.
 - `motion.rs`: `is_gliding`, official `FLY` plus the 7.2 client's `FLY_IDLE`, `FLY_SLOW` and
   `FLY_FAST`.
 - `outbox.rs`: `Outbox`, `Outbound`, `Recipient`, `send`, `respond`, `truncate`.
