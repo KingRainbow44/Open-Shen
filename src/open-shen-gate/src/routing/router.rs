@@ -1,4 +1,4 @@
-//! The tunnel router: one task hands every game's frames to their sessions, fan-out per version.
+//! The tunnel routers: each hands its sessions' game frames to them, fan-out per version.
 
 use std::sync::Arc;
 
@@ -25,32 +25,140 @@ use crate::routing::token::broker_failed;
 use crate::routing::{RoutingDeps, TunnelInput};
 use crate::session::outbound::count_left_out;
 use crate::session::table::{SessionHandle, SessionTable};
-use crate::session::{DriverCmd, SessionInput};
+use crate::session::{DriverCmd, Drivers, SessionInput};
 use crate::throttle::Throttle;
+
+type GameEvent = (ServerId, TunnelEvent);
+
+const ROUTER_CAPACITY: usize = 4096;
 
 /// Never awaits on the event path, so one slow session cannot stall the tunnels.
 pub(crate) struct Router {
     deps: Arc<RoutingDeps>,
     table: Arc<SessionTable>,
-    driver: mpsc::Sender<DriverCmd>,
+    driver: Drivers,
+    /// Serves the sessions with `router_of(session, routers) == index`.
+    index: usize,
+    routers: usize,
     /// Unreachable reports in flight, published off the event path.
     reports: JoinSet<()>,
+}
+
+/// With one router it reads the tunnels itself, else a dispatcher splits them by session.
+pub(crate) fn spawn_routers(
+    background: &mut JoinSet<()>,
+    router: impl Fn(usize) -> Router,
+    routers: usize,
+    events: mpsc::Receiver<GameEvent>,
+    stop: &CancellationToken,
+) {
+    if routers == 1 {
+        background.spawn(router(0).run(events, stop.clone()));
+        return;
+    }
+
+    let mut senders = Vec::with_capacity(routers);
+    for index in 0..routers {
+        let (sender, receiver) = mpsc::channel(ROUTER_CAPACITY);
+        background.spawn(router(index).run(receiver, stop.clone()));
+        senders.push(sender);
+    }
+
+    background.spawn(dispatch(events, senders, stop.clone()));
+}
+
+/// Hands each event to the router of its session until `stop` or a router is gone.
+async fn dispatch(
+    mut events: mpsc::Receiver<GameEvent>,
+    routers: Vec<mpsc::Sender<GameEvent>>,
+    stop: CancellationToken,
+) {
+    loop {
+        let event = tokio::select! {
+            () = stop.cancelled() => return,
+            event = events.recv() => event,
+        };
+
+        let Some((game, event)) = event else {
+            return;
+        };
+
+        // Awaited: a router that falls behind holds the tunnels back, as the one router did.
+        for (router, event) in split(event, routers.len()) {
+            if routers[router].send((game, event)).await.is_err() {
+                return;
+            }
+        }
+    }
+}
+
+/// `(router, event)` pairs: a fan-out split by session, a lost tunnel to every router.
+fn split(event: TunnelEvent, routers: usize) -> Vec<(usize, TunnelEvent)> {
+    let session = match &event {
+        TunnelEvent::Frame { session, .. }
+        | TunnelEvent::Closed { session, .. }
+        | TunnelEvent::Transfer { session, .. } => *session,
+        TunnelEvent::Fanout { .. } => return split_fanout(event, routers),
+        TunnelEvent::Lost(reason) => {
+            let reason = *reason;
+            return (0..routers)
+                .map(|router| (router, TunnelEvent::Lost(reason)))
+                .collect();
+        }
+        TunnelEvent::GoAway | TunnelEvent::Opened { .. } => return vec![(0, event)],
+    };
+
+    vec![(router_of(session, routers), event)]
+}
+
+/// One fan-out per router that serves any of its sessions, sharing the body.
+fn split_fanout(event: TunnelEvent, routers: usize) -> Vec<(usize, TunnelEvent)> {
+    let TunnelEvent::Fanout { sessions, kind, flags, body } = event else {
+        unreachable!("split hands over fan-outs only");
+    };
+
+    let mut shares = vec![Vec::new(); routers];
+    for &session in sessions.iter() {
+        shares[router_of(session, routers)].push(session);
+    }
+
+    let mut split = Vec::new();
+    for (router, share) in shares.into_iter().enumerate() {
+        if share.is_empty() {
+            continue;
+        }
+
+        let sessions = share.into();
+        let body = body.clone();
+        split.push((router, TunnelEvent::Fanout { sessions, kind, flags, body }));
+    }
+
+    split
+}
+
+fn router_of(session: SessionId, routers: usize) -> usize {
+    session.get() as usize % routers
 }
 
 impl Router {
     pub fn new(
         deps: Arc<RoutingDeps>,
         table: Arc<SessionTable>,
-        driver: mpsc::Sender<DriverCmd>,
+        driver: Drivers,
+        index: usize,
+        routers: usize,
     ) -> Self {
-        Self { deps, table, driver, reports: JoinSet::new() }
+        Self {
+            deps,
+            table,
+            driver,
+            index,
+            routers,
+            reports: JoinSet::new(),
+        }
     }
 
-    pub async fn run(
-        mut self,
-        mut events: mpsc::Receiver<(ServerId, TunnelEvent)>,
-        stop: CancellationToken,
-    ) {
+    pub async fn run(mut self, mut events: mpsc::Receiver<GameEvent>, stop: CancellationToken) {
         loop {
             tokio::select! {
                 () = stop.cancelled() => return,
@@ -155,14 +263,20 @@ impl Router {
         }
     }
 
+    /// Every router hears of a lost tunnel; router 0 alone counts, forgets and reports it.
     fn lost(&mut self, game: ServerId, reason: LostReason) {
-        counter!(TUNNEL_LOST).increment(1);
-        warn!("tunnel to game {} lost: {reason:?}", game.get());
         for handle in self.table.snapshot() {
-            if handle.game() == Some(game) {
+            if handle.game() == Some(game) && router_of(handle.id, self.routers) == self.index {
                 self.deliver(&handle, TunnelInput::Lost);
             }
         }
+
+        if self.index != 0 {
+            return;
+        }
+
+        counter!(TUNNEL_LOST).increment(1);
+        warn!("tunnel to game {} lost: {reason:?}", game.get());
 
         let Some(tunnel) = self.deps.forget_lost(game) else {
             return;
@@ -191,7 +305,7 @@ impl Router {
                 }
 
                 let close = DriverCmd::Close { conv: handle.conv, reason: CloseReason::WaitSndMax };
-                if self.driver.try_send(close).is_err() {
+                if self.driver.for_conv(handle.conv).try_send(close).is_err() {
                     debug!(
                         "udp task busy, session {} closes on its own",
                         handle.id.get()
@@ -284,7 +398,7 @@ mod tests {
         let (deps, _events) = deps(bus);
         let table = Arc::new(SessionTable::default());
         let (driver, commands) = mpsc::channel(8);
-        let router = Router::new(deps, table.clone(), driver);
+        let router = Router::new(deps, table.clone(), driver.into(), 0, 1);
         Setup { router, table, commands }
     }
 
@@ -457,7 +571,7 @@ mod tests {
         let deps = Arc::into_inner(deps).unwrap().with_plugins(fixtures.load());
         let table = Arc::new(SessionTable::default());
         let (driver, _commands) = mpsc::channel(8);
-        let mut router = Router::new(Arc::new(deps), table.clone(), driver);
+        let mut router = Router::new(Arc::new(deps), table.clone(), driver.into(), 0, 1);
         let (first, mut first_inbox) = session(&table, Some(GAME), 4);
         let (second, mut second_inbox) = session(&table, Some(GAME), 4);
 
@@ -669,6 +783,86 @@ mod tests {
             panic!("no close for the full session");
         };
         assert_eq!((conv, reason), (here.conv, CloseReason::WaitSndMax));
+    }
+
+    /// Three routers over one table, handed `event` the way the dispatcher splits it.
+    fn split_across_three(bus: &InProcessBus, table: &Arc<SessionTable>, event: TunnelEvent) {
+        let (deps, _events) = deps(bus);
+        let mut routers: Vec<Router> = (0..3)
+            .map(|index| {
+                let (driver, _commands) = mpsc::channel(8);
+                Router::new(deps.clone(), table.clone(), driver.into(), index, 3)
+            })
+            .collect();
+        for (router, event) in split(event, routers.len()) {
+            routers[router].handle(GAME, event);
+        }
+    }
+
+    #[tokio::test]
+    async fn a_fanout_over_sessions_on_several_routers_reaches_each_once() {
+        let bus = InProcessBus::new();
+        let table = Arc::new(SessionTable::default());
+        let sessions: Vec<_> = (0..7).map(|_| session(&table, Some(GAME), 4)).collect();
+        let targets: Vec<SessionId> = sessions.iter().map(|(lease, _)| lease.id).collect();
+        let owners: Vec<usize> = targets.iter().map(|&id| router_of(id, 3)).collect();
+        assert!((0..3).all(|router| owners.contains(&router)), "{owners:?}");
+
+        split_across_three(&bus, &table, combat_fanout(&targets));
+        for (_lease, mut inbox) in sessions {
+            assert!(matches!(
+                tunnel_input(&mut inbox),
+                Some(TunnelInput::Encoded { .. })
+            ));
+            assert!(tunnel_input(&mut inbox).is_none());
+        }
+    }
+
+    #[tokio::test]
+    async fn a_lost_tunnel_reaches_each_session_once_across_routers() {
+        let bus = InProcessBus::new();
+        let table = Arc::new(SessionTable::default());
+        let sessions: Vec<_> = (0..5).map(|_| session(&table, Some(GAME), 4)).collect();
+        split_across_three(&bus, &table, TunnelEvent::Lost(LostReason::Io));
+        for (_lease, mut inbox) in sessions {
+            assert!(matches!(tunnel_input(&mut inbox), Some(TunnelInput::Lost)));
+            assert!(tunnel_input(&mut inbox).is_none());
+        }
+    }
+
+    #[tokio::test]
+    async fn a_frame_goes_only_to_the_router_of_its_session() {
+        let session = SessionId::new(5).unwrap();
+        let routed = split(frame(session), 3);
+        let [(router, TunnelEvent::Frame { .. })] = &routed[..] else {
+            panic!("expected one frame, got {}", routed.len());
+        };
+        assert_eq!(*router, router_of(session, 3));
+    }
+
+    #[tokio::test]
+    async fn the_dispatcher_hands_frames_to_their_routers_in_order() {
+        let (events, receiver) = mpsc::channel(8);
+        let (senders, mut receivers): (Vec<_>, Vec<_>) = (0..2).map(|_| mpsc::channel(8)).unzip();
+        let stop = CancellationToken::new();
+        let task = tokio::spawn(dispatch(receiver, senders, stop.clone()));
+        for id in [2, 3, 4] {
+            let session = SessionId::new(id).unwrap();
+            events.send((GAME, frame(session))).await.unwrap();
+        }
+        drop(events);
+        task.await.unwrap();
+
+        let ids = |receiver: &mut mpsc::Receiver<GameEvent>| {
+            let mut ids = Vec::new();
+            while let Ok((_, TunnelEvent::Frame { session, .. })) = receiver.try_recv() {
+                ids.push(session.get());
+            }
+            ids
+        };
+        let even = router_of(SessionId::new(2).unwrap(), 2);
+        assert_eq!(ids(&mut receivers[even]), [2, 4]);
+        assert_eq!(ids(&mut receivers[1 - even]), [3]);
     }
 
     #[tokio::test]

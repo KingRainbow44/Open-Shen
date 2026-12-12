@@ -1,11 +1,14 @@
 use std::collections::HashMap;
 use std::io;
 use std::net::SocketAddr;
+use std::num::NonZeroU32;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use metrics::counter;
-use open_shen_kcp::{Accepting, CloseCause, Conv, KcpEvent, KcpServer};
+use open_shen_kcp::{
+    Accepting, CloseCause, Conv, ConvShard, KcpEvent, KcpServer, Rejection, datagram_conv,
+};
 use open_shen_types::CloseReason;
 use tokio::net::UdpSocket;
 use tokio::sync::mpsc;
@@ -27,6 +30,7 @@ pub(crate) const INBOX_CAPACITY: usize = 8192;
 const UPDATE_INTERVAL: Duration = Duration::from_millis(10);
 const REJECTIONS_INTERVAL: Duration = Duration::from_secs(1);
 const RECV_BUFFER: usize = 64 * 1024;
+const FOREIGN_CAPACITY: usize = 1024;
 
 /// A connect KCP accepted, handed to whoever spawns its session task.
 pub(crate) struct NewSession {
@@ -34,9 +38,93 @@ pub(crate) struct NewSession {
     pub inbox: mpsc::Receiver<SessionInput>,
 }
 
+/// A datagram that reached another shard's socket, for the shard that owns its conv.
+struct Foreign {
+    from: SocketAddr,
+    datagram: Vec<u8>,
+}
+
+/// One shard's place among its peers: which convs it owns and how to reach the others.
+pub(crate) struct ShardLink {
+    shard: ConvShard,
+    peers: Arc<[mpsc::Sender<Foreign>]>,
+    foreign: mpsc::Receiver<Foreign>,
+}
+
+impl ShardLink {
+    pub fn shard(&self) -> ConvShard {
+        self.shard
+    }
+
+    /// Dropped when the owner is behind: KCP resends it.
+    fn forward(&self, conv: Conv, from: SocketAddr, datagram: &[u8]) {
+        let owner = conv.shard(self.shard.count());
+        let foreign = Foreign { from, datagram: datagram.to_vec() };
+        if self.peers[owner as usize].try_send(foreign).is_err() {
+            static BEHIND: Throttle = Throttle::new();
+            if let Some(count) = BEHIND.hit() {
+                debug!("datagram for udp shard {owner} dropped, it is behind ({count} so far)");
+            }
+        }
+    }
+}
+
+/// One link per shard, each able to forward to every other.
+pub(crate) fn shard_links(count: NonZeroU32) -> Vec<ShardLink> {
+    let (peers, inboxes): (Vec<_>, Vec<_>) = (0..count.get())
+        .map(|_| mpsc::channel(FOREIGN_CAPACITY))
+        .unzip();
+    let peers: Arc<[_]> = peers.into();
+
+    let mut links = Vec::with_capacity(inboxes.len());
+    for (index, foreign) in (0..count.get()).zip(inboxes) {
+        let shard = ConvShard::new(index, count).expect("every index is below the count");
+        links.push(ShardLink { shard, peers: peers.clone(), foreign });
+    }
+
+    links
+}
+
+/// `count` sockets on one address, Linux spreading clients over them by their address and port.
+///
+/// Any process of the same user may join the group, so a second gate on the port is not refused.
+#[cfg(target_os = "linux")]
+pub(crate) fn bind_shards(listen: SocketAddr, count: NonZeroU32) -> io::Result<Vec<UdpSocket>> {
+    let first = bind_reuse_port(listen)?;
+    let bound = first.local_addr()?;
+
+    let mut sockets = vec![first];
+    for _ in 1..count.get() {
+        sockets.push(bind_reuse_port(bound)?);
+    }
+
+    Ok(sockets)
+}
+
+#[cfg(target_os = "linux")]
+fn bind_reuse_port(address: SocketAddr) -> io::Result<UdpSocket> {
+    use socket2::{Domain, Protocol, Socket, Type};
+
+    let socket = Socket::new(
+        Domain::for_address(address),
+        Type::DGRAM,
+        Some(Protocol::UDP),
+    )?;
+    socket.set_reuse_port(true)?;
+    socket.set_nonblocking(true)?;
+    socket.bind(&address.into())?;
+
+    UdpSocket::from_std(socket.into())
+}
+
+#[cfg(not(target_os = "linux"))]
+pub(crate) fn bind_shards(_listen: SocketAddr, _count: NonZeroU32) -> io::Result<Vec<UdpSocket>> {
+    Err(io::ErrorKind::Unsupported.into())
+}
+
 /// Owns the socket and the `KcpServer`.
 ///
-/// Never awaits anything but the socket and its channel.
+/// Never awaits anything but the socket and its channels.
 pub(crate) struct UdpDriver {
     socket: UdpSocket,
     kcp: KcpServer,
@@ -44,15 +132,20 @@ pub(crate) struct UdpDriver {
     convs: HashMap<Conv, Arc<SessionHandle>>,
     commands: mpsc::Receiver<DriverCmd>,
     accepted: mpsc::UnboundedSender<NewSession>,
+    link: ShardLink,
+    /// What `report_rejections` last added to the counters, which every shard adds to.
+    reported: [u64; Rejection::ALL.len()],
 }
 
 impl UdpDriver {
+    /// `kcp` must hand out convs of `link`'s shard.
     pub fn new(
         socket: UdpSocket,
         kcp: KcpServer,
         table: Arc<SessionTable>,
         commands: mpsc::Receiver<DriverCmd>,
         accepted: mpsc::UnboundedSender<NewSession>,
+        link: ShardLink,
     ) -> Self {
         Self {
             socket,
@@ -61,6 +154,8 @@ impl UdpDriver {
             convs: HashMap::new(),
             commands,
             accepted,
+            link,
+            reported: [0; Rejection::ALL.len()],
         }
     }
 
@@ -84,6 +179,7 @@ impl UdpDriver {
                     drain_deadline = Some(time::Instant::now() + SESSION_DRAIN);
                 }
                 received = self.socket.recv_from(&mut buffer) => self.receive(received, &buffer),
+                Some(foreign) = self.link.foreign.recv() => self.receive_foreign(&foreign),
                 Some(command) = self.commands.recv() => self.apply(command),
                 _ = update.tick() => self.kcp.update(Instant::now()),
                 _ = report.tick() => self.report_rejections(),
@@ -120,6 +216,7 @@ impl UdpDriver {
             tokio::select! {
                 () = sleep_until(deadline) => break,
                 received = self.socket.recv_from(&mut buffer) => self.receive(received, &buffer),
+                Some(foreign) = self.link.foreign.recv() => self.receive_foreign(&foreign),
                 Some(command) = self.commands.recv() => self.apply(command),
                 _ = update.tick() => self.kcp.update(Instant::now()),
             }
@@ -134,13 +231,23 @@ impl UdpDriver {
         self.transmit_until(deadline).await;
     }
 
+    /// A conv another shard owns goes there: the client's NAT moved it onto this socket.
     fn receive(&mut self, received: io::Result<(usize, SocketAddr)>, buffer: &[u8]) {
-        match received {
-            Ok((len, from)) => self
-                .kcp
-                .handle_datagram(Instant::now(), from, &buffer[..len]),
-            Err(error) => receive_failed(&error),
+        let (len, from) = match received {
+            Ok(received) => received,
+            Err(error) => return receive_failed(&error),
+        };
+
+        let datagram = &buffer[..len];
+        match datagram_conv(datagram) {
+            Some(conv) if !self.link.shard.owns(conv) => self.link.forward(conv, from, datagram),
+            _ => self.kcp.handle_datagram(Instant::now(), from, datagram),
         }
+    }
+
+    fn receive_foreign(&mut self, foreign: &Foreign) {
+        self.kcp
+            .handle_datagram(Instant::now(), foreign.from, &foreign.datagram);
     }
 
     fn apply(&mut self, command: DriverCmd) {
@@ -279,10 +386,12 @@ impl UdpDriver {
         handle.gone.cancel();
     }
 
-    fn report_rejections(&self) {
+    fn report_rejections(&mut self) {
         for (rejection, count) in self.kcp.rejections() {
+            let reported = &mut self.reported[rejection as usize];
             let reason = gate_metrics::rejection_label(rejection);
-            counter!(KCP_REJECTIONS, "reason" => reason).absolute(count);
+            counter!(KCP_REJECTIONS, "reason" => reason).increment(count - *reported);
+            *reported = count;
         }
     }
 }
@@ -347,6 +456,122 @@ mod tests {
 
     const WAIT: Duration = Duration::from_secs(5);
 
+    fn sole() -> ShardLink {
+        shard_links(NonZeroU32::MIN).pop().unwrap()
+    }
+
+    /// Drivers on `sockets`, one shard each, sharing a table and an accept channel.
+    struct Shards {
+        addresses: Vec<SocketAddr>,
+        accepted: mpsc::UnboundedReceiver<NewSession>,
+        _commands: Vec<mpsc::Sender<DriverCmd>>,
+        stop: CancellationToken,
+        tasks: Vec<JoinHandle<()>>,
+    }
+
+    impl Shards {
+        fn start(sockets: Vec<UdpSocket>) -> Self {
+            let count = NonZeroU32::new(sockets.len() as u32).unwrap();
+            let (sender, accepted) = mpsc::unbounded_channel();
+            let table = Arc::new(SessionTable::default());
+            let stop = CancellationToken::new();
+            let mut shards = Self {
+                addresses: Vec::new(),
+                accepted,
+                _commands: Vec::new(),
+                stop: stop.clone(),
+                tasks: Vec::new(),
+            };
+            for (socket, link) in sockets.into_iter().zip(shard_links(count)) {
+                shards.addresses.push(socket.local_addr().unwrap());
+                let config = KcpConfig { conv_shard: link.shard(), ..KcpConfig::default() };
+                let kcp = KcpServer::new(config, Instant::now(), StdRng::seed_from_u64(1));
+                let (commands, receiver) = mpsc::channel(64);
+                let driver =
+                    UdpDriver::new(socket, kcp, table.clone(), receiver, sender.clone(), link);
+                shards._commands.push(commands);
+                let task = driver.run(CancellationToken::new(), stop.clone());
+                shards.tasks.push(tokio::spawn(task));
+            }
+            shards
+        }
+
+        async fn next_session(&mut self) -> NewSession {
+            timeout(WAIT, self.accepted.recv()).await.unwrap().unwrap()
+        }
+
+        async fn stop(self) {
+            self.stop.cancel();
+            for task in self.tasks {
+                task.await.unwrap();
+            }
+        }
+    }
+
+    async fn loopback_sockets(count: usize) -> Vec<UdpSocket> {
+        let mut sockets = Vec::new();
+        for _ in 0..count {
+            sockets.push(UdpSocket::bind("127.0.0.1:0").await.unwrap());
+        }
+        sockets
+    }
+
+    #[tokio::test]
+    async fn a_datagram_on_another_shards_socket_reaches_the_shard_that_owns_its_conv() {
+        let mut shards = Shards::start(loopback_sockets(2).await);
+        let mut client = Client::connect(shards.addresses[0]).await;
+        let mut session = shards.next_session().await;
+        let two = NonZeroU32::new(2).unwrap();
+        assert_eq!(session.handle.conv.shard(two), 0);
+
+        client.gate = shards.addresses[1];
+        client.send(b"through shard 1").await;
+        let SessionInput::Client(received) = next_input(&mut session).await else {
+            panic!("not a client message");
+        };
+        assert_eq!(received, b"through shard 1");
+        shards.stop().await;
+    }
+
+    #[tokio::test]
+    async fn a_connect_is_taken_by_the_shard_whose_socket_it_reached() {
+        let mut shards = Shards::start(loopback_sockets(3).await);
+        let three = NonZeroU32::new(3).unwrap();
+        for shard in [2, 0, 1] {
+            let _client = Client::connect(shards.addresses[shard]).await;
+            let session = shards.next_session().await;
+            assert_eq!(session.handle.conv.shard(three), shard as u32);
+        }
+        shards.stop().await;
+    }
+
+    #[cfg(target_os = "linux")]
+    #[tokio::test]
+    async fn clients_on_one_reuse_port_address_spread_over_the_shards() {
+        let four = NonZeroU32::new(4).unwrap();
+        let sockets = bind_shards("127.0.0.1:0".parse().unwrap(), four).unwrap();
+        let mut shards = Shards::start(sockets);
+        let address = shards.addresses[0];
+        assert!(shards.addresses.iter().all(|&shard| shard == address));
+
+        let mut used = Vec::new();
+        for index in 0..32 {
+            let mut client = Client::connect(address).await;
+            let mut session = shards.next_session().await;
+            used.push(session.handle.conv.shard(four));
+            client.send(&message(index)).await;
+            let SessionInput::Client(received) = next_input(&mut session).await else {
+                panic!("not a client message");
+            };
+            assert_eq!(received, message(index));
+        }
+
+        used.sort_unstable();
+        used.dedup();
+        assert!(used.len() > 1, "every client landed on shard {used:?}");
+        shards.stop().await;
+    }
+
     struct Gate {
         address: SocketAddr,
         accepted: mpsc::UnboundedReceiver<NewSession>,
@@ -369,7 +594,7 @@ mod tests {
             let (commands, receiver) = mpsc::channel(64);
             let (sender, accepted) = mpsc::unbounded_channel();
             let table = Arc::new(SessionTable::default());
-            let driver = UdpDriver::new(socket, kcp, table.clone(), receiver, sender);
+            let driver = UdpDriver::new(socket, kcp, table.clone(), receiver, sender, sole());
             let (draining, stop) = (CancellationToken::new(), CancellationToken::new());
             let task = tokio::spawn(driver.run(draining.clone(), stop.clone()));
             Self {
@@ -757,7 +982,7 @@ mod tests {
         let (commands, receiver) = mpsc::channel(64);
         let (sender, accepted) = mpsc::unbounded_channel();
         let table = Arc::new(SessionTable::default());
-        let driver = UdpDriver::new(socket, kcp, table, receiver, sender);
+        let driver = UdpDriver::new(socket, kcp, table, receiver, sender, sole());
         Idle { driver, commands, accepted, address }
     }
 

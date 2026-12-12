@@ -10,6 +10,7 @@ pub(crate) mod limits;
 pub(crate) mod outbound;
 pub(crate) mod table;
 
+use std::num::NonZeroU32;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
@@ -67,6 +68,44 @@ pub(crate) enum DriverCmd {
     },
 }
 
+impl DriverCmd {
+    pub fn conv(&self) -> Conv {
+        match self {
+            Self::Send { conv, .. }
+            | Self::Close { conv, .. }
+            | Self::CloseAfterFlush { conv, .. } => *conv,
+        }
+    }
+}
+
+/// One command channel per udp shard, indexed by the shard that owns the conv.
+#[derive(Clone)]
+pub(crate) struct Drivers {
+    senders: Arc<[mpsc::Sender<DriverCmd>]>,
+    shards: NonZeroU32,
+}
+
+impl Drivers {
+    pub fn new(senders: Vec<mpsc::Sender<DriverCmd>>) -> Self {
+        let shards = u32::try_from(senders.len())
+            .ok()
+            .and_then(NonZeroU32::new)
+            .expect("one sender per udp shard, at least one");
+
+        Self { senders: senders.into(), shards }
+    }
+
+    pub fn for_conv(&self, conv: Conv) -> &mpsc::Sender<DriverCmd> {
+        &self.senders[conv.shard(self.shards) as usize]
+    }
+}
+
+impl From<mpsc::Sender<DriverCmd>> for Drivers {
+    fn from(sender: mpsc::Sender<DriverCmd>) -> Self {
+        Self::new(vec![sender])
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Flush {
     Now,
@@ -103,7 +142,7 @@ pub(crate) struct GateShared {
     pub region: Region,
     pub region_pad: XorPad,
     pub server_public: rsa::PublicKey,
-    pub driver: mpsc::Sender<DriverCmd>,
+    pub driver: Drivers,
     pub peaks: Peaks,
 }
 
@@ -150,6 +189,7 @@ impl SessionCore {
         for command in std::mem::take(&mut self.queued) {
             self.shared
                 .driver
+                .for_conv(command.conv())
                 .send(command)
                 .await
                 .map_err(|_| SessionError::DriverGone)?;
@@ -263,8 +303,17 @@ impl SessionTask {
         }
 
         debug!("closing: {reason:?}");
-        let close = DriverCmd::Close { conv: self.core.handle.conv, reason };
-        if self.core.shared.driver.send(close).await.is_err() {
+        let conv = self.core.handle.conv;
+        let close = DriverCmd::Close { conv, reason };
+        if self
+            .core
+            .shared
+            .driver
+            .for_conv(conv)
+            .send(close)
+            .await
+            .is_err()
+        {
             debug!("udp task is gone, the close goes with it");
         }
     }
@@ -417,7 +466,7 @@ mod tests {
 
         let (id, conv) = (core.handle.id, core.handle.conv);
         let filler = || DriverCmd::Send { conv, message: Vec::new(), flush: Flush::Now };
-        while shared.driver.try_send(filler()).is_ok() {}
+        while shared.driver.for_conv(conv).try_send(filler()).is_ok() {}
         core.queued.push(filler());
 
         let (inbox, receiver) = mpsc::channel(8);
@@ -559,7 +608,7 @@ pub(crate) mod testing {
             region: Region::new(REGION).unwrap(),
             region_pad: region_pad(),
             server_public: keys().server_public(),
-            driver,
+            driver: driver.into(),
             peaks: Peaks::default(),
         };
         (Arc::new(shared), commands)

@@ -1,6 +1,8 @@
 use std::collections::BTreeMap;
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
+use std::num::{NonZeroU32, NonZeroUsize};
 use std::path::PathBuf;
+use std::thread;
 use std::time::Duration;
 
 use open_shen_bootstrap::{ConfigDoc, ConfigError, CryptoConfig, PluginsConfig};
@@ -22,6 +24,8 @@ pub struct GateConfig {
     /// Replaces `advertise_host` in what dispatch hands clients.
     pub advertise_domain: Option<String>,
     pub max_sessions: usize,
+    /// UDP sockets and drivers on the one port. Unset is the core count up to 8 on Linux, else 1.
+    pub udp_shards: Option<u32>,
     pub log_packets: bool,
     pub strict_seed_exchange: bool,
     /// Zeroes a fresh login's own transfer and home target fields.
@@ -95,6 +99,7 @@ impl Default for GateConfig {
             advertise_port: None,
             advertise_domain: None,
             max_sessions: 10_000,
+            udp_shards: None,
             log_packets: false,
             strict_seed_exchange: false,
             zero_fresh_transfer_fields: false,
@@ -162,6 +167,11 @@ impl KcpSection {
 }
 
 impl GateConfig {
+    pub fn shard_count(&self) -> NonZeroU32 {
+        let shards = self.udp_shards.unwrap_or_else(default_udp_shards);
+        NonZeroU32::new(shards).expect("load_config refuses udp_shards = 0")
+    }
+
     /// Node's `kcp` endpoint for this gate: `ip:port`, `[v6]:port` or `name:port`.
     pub fn kcp_endpoint(&self, bound: SocketAddr) -> String {
         let port = self.advertise_port.unwrap_or(bound.port());
@@ -182,6 +192,9 @@ pub fn max_message_bytes(kcp: &KcpSection) -> usize {
 pub fn max_inbound_bytes(kcp: &KcpSection) -> usize {
     MAX_FRAGMENTS * kcp.mtu.saturating_sub(MIN_KCP_HEADER).max(1)
 }
+
+const MAX_UDP_SHARDS: u32 = 64;
+const DEFAULT_UDP_SHARDS_CAP: usize = 8;
 
 /// The `Checked` header.
 ///
@@ -239,6 +252,8 @@ fn validate(config: &GateConfig) -> Result<(), (&'static str, String)> {
         return Err(("max_sessions", "must be at least 1".into()));
     }
 
+    check_udp_shards(config.udp_shards).map_err(|detail| ("udp_shards", detail))?;
+
     if config.kcp.mtu <= MAX_KCP_HEADER {
         return Err(("kcp", format!("mtu must be over {MAX_KCP_HEADER}")));
     }
@@ -295,6 +310,27 @@ fn validate(config: &GateConfig) -> Result<(), (&'static str, String)> {
     }
 
     check_cmd_frequency(&config.limits.cmd_frequency).map_err(|detail| ("limits", detail))
+}
+
+fn default_udp_shards() -> u32 {
+    if !cfg!(target_os = "linux") {
+        return 1;
+    }
+
+    let cores = thread::available_parallelism().map_or(1, NonZeroUsize::get);
+
+    cores.min(DEFAULT_UDP_SHARDS_CAP) as u32
+}
+
+fn check_udp_shards(shards: Option<u32>) -> Result<(), String> {
+    match shards {
+        None | Some(1) => Ok(()),
+        Some(0) => Err("must be at least 1".into()),
+        Some(shards) if shards > MAX_UDP_SHARDS => Err(format!("at most {MAX_UDP_SHARDS}")),
+        // Windows has no SO_REUSEPORT, and the BSDs hand all unicast to one socket of the group.
+        Some(_) if !cfg!(target_os = "linux") => Err("more than 1 needs Linux".into()),
+        Some(_) => Ok(()),
+    }
 }
 
 /// A name no command carries, or a rate that is not a finite non-negative number, is refused.
@@ -393,6 +429,34 @@ mod tests {
         assert_eq!(config.keys_dir, PathBuf::from(KEYS_DIR));
         assert_eq!(config.heartbeat_interval, Duration::from_millis(7000));
         assert!(config.stdin_commands);
+    }
+
+    #[test]
+    fn unset_udp_shards_follow_the_cores_on_linux_up_to_eight() {
+        let shards = load("").unwrap().shard_count().get();
+        if cfg!(target_os = "linux") {
+            let cores = thread::available_parallelism().unwrap().get();
+            assert_eq!(shards as usize, cores.min(8));
+        } else {
+            assert_eq!(shards, 1);
+        }
+    }
+
+    #[test]
+    fn udp_shards_of_zero_or_past_64_are_refused() {
+        assert!(load("udp_shards = 0").is_err());
+        assert!(load("udp_shards = 65").is_err());
+        assert_eq!(load("udp_shards = 1").unwrap().shard_count().get(), 1);
+    }
+
+    #[test]
+    fn several_udp_shards_load_only_on_linux() {
+        let loaded = load("udp_shards = 4");
+        if cfg!(target_os = "linux") {
+            assert_eq!(loaded.unwrap().shard_count().get(), 4);
+        } else {
+            assert!(loaded.is_err());
+        }
     }
 
     #[test]

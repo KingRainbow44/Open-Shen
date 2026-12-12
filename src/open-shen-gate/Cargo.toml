@@ -24,6 +24,7 @@ open-shen-types = { workspace = true }
 rand = { workspace = true }
 rsa = { workspace = true }
 serde = { workspace = true }
+socket2 = { workspace = true, features = ["all"] }
 thiserror = { workspace = true }
 tokio = { workspace = true, features = ["io-std", "io-util", "macros", "net", "rt", "sync", "time"] }
 tokio-util = { workspace = true, features = ["rt"] }

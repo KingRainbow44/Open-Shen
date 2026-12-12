@@ -11,7 +11,6 @@ use open_shen_transport::proto::{
 };
 use open_shen_transport::{ServerId, ServiceKind, Subscription};
 use open_shen_types::{AccountId, ClientSeq, CloseReason, UnixMillis};
-use tokio::sync::mpsc;
 use tokio_util::sync::CancellationToken;
 use tracing::{debug, warn};
 
@@ -19,7 +18,7 @@ use crate::routing::{Phase, Routing, RoutingDeps};
 use crate::session::cipher::OutboundKey;
 use crate::session::outbound::Outbound;
 use crate::session::table::{SessionHandle, SessionTable};
-use crate::session::{DriverCmd, Flush, SessionInput};
+use crate::session::{DriverCmd, Drivers, Flush, SessionInput};
 
 /// How long a game's kick replies get to reach the client before KCP drops it.
 pub(crate) const KICK_GRACE: Duration = Duration::from_secs(5);
@@ -45,11 +44,7 @@ pub(crate) fn game_kick(out: &mut Outbound<'_>, reason: CloseReason) {
 }
 
 /// Closes every session on `game`, even one whose tunnel still looks open.
-pub(crate) fn close_game_sessions(
-    table: &SessionTable,
-    driver: &mpsc::Sender<DriverCmd>,
-    game: ServerId,
-) {
+pub(crate) fn close_game_sessions(table: &SessionTable, driver: &Drivers, game: ServerId) {
     for handle in table.snapshot() {
         if handle.game() == Some(game) {
             let reason = CloseReason::ServerShutdown;
@@ -59,21 +54,16 @@ pub(crate) fn close_game_sessions(
 }
 
 /// Hands the session `input`, or has KCP close it with `reason` when its inbox is full.
-fn kick(
-    handle: &SessionHandle,
-    input: SessionInput,
-    reason: CloseReason,
-    driver: &mpsc::Sender<DriverCmd>,
-) {
+fn kick(handle: &SessionHandle, input: SessionInput, reason: CloseReason, driver: &Drivers) {
     if handle.inbox.try_send(input).is_ok() {
         return;
     }
     close(handle, reason, driver);
 }
 
-fn close(handle: &SessionHandle, reason: CloseReason, driver: &mpsc::Sender<DriverCmd>) {
+fn close(handle: &SessionHandle, reason: CloseReason, driver: &Drivers) {
     let close = DriverCmd::Close { conv: handle.conv, reason };
-    if driver.try_send(close).is_err() {
+    if driver.for_conv(handle.conv).try_send(close).is_err() {
         debug!(
             "session {} not closed, its inbox and the udp task are full",
             handle.id.get()
@@ -97,7 +87,7 @@ impl Routing {
 pub(crate) async fn watch_account_changes(
     mut changes: Subscription<AccountChangedNotify>,
     table: Arc<SessionTable>,
-    driver: mpsc::Sender<DriverCmd>,
+    driver: Drivers,
     stop: CancellationToken,
 ) {
     loop {
@@ -126,12 +116,7 @@ pub(crate) async fn watch_account_changes(
 /// A full inbox gets a KCP close only with no game yet.
 ///
 /// Once pointed at a game it is the game's.
-fn kick_account(
-    table: &SessionTable,
-    account: AccountId,
-    updated_at: u64,
-    driver: &mpsc::Sender<DriverCmd>,
-) {
+fn kick_account(table: &SessionTable, account: AccountId, updated_at: u64, driver: &Drivers) {
     for handle in table.snapshot() {
         if !closes(&handle, account, updated_at) {
             continue;
@@ -176,7 +161,7 @@ pub(crate) async fn watch_node_downs(
     mut changes: Subscription<ServerChangedNotify>,
     deps: Arc<RoutingDeps>,
     table: Arc<SessionTable>,
-    driver: mpsc::Sender<DriverCmd>,
+    driver: Drivers,
     stop: CancellationToken,
 ) {
     loop {
@@ -235,6 +220,7 @@ mod tests {
     use open_shen_transport::proto::{AccountInfo, ServerInfo, TransferTarget};
     use open_shen_transport::tunnel::{TunnelListener, TunnelTx};
     use open_shen_transport::{Broker, Delivery, InProcessBus};
+    use tokio::sync::mpsc;
     use tokio::task::JoinHandle;
 
     use super::*;
@@ -270,7 +256,7 @@ mod tests {
         let (_on_game, mut on_game) = session(&table, Some(GAME));
         let (_elsewhere, mut elsewhere) = session(&table, Some(OTHER_GAME));
         let (_unrouted, mut unrouted) = session(&table, None);
-        close_game_sessions(&table, &driver, GAME);
+        close_game_sessions(&table, &driver.into(), GAME);
         assert_eq!(kicked(&mut on_game), Some(CloseReason::ServerShutdown));
         assert_eq!(kicked(&mut elsewhere), None);
         assert_eq!(kicked(&mut unrouted), None);
@@ -308,7 +294,7 @@ mod tests {
             changes,
             deps.clone(),
             table,
-            driver,
+            driver.into(),
             stop.clone(),
         ));
 
@@ -457,8 +443,12 @@ mod tests {
             let table = Arc::new(SessionTable::default());
             let (driver, _commands) = mpsc::channel(4);
             let stop = CancellationToken::new();
-            let watcher =
-                watch_account_changes(subscribed.unwrap(), table.clone(), driver, stop.clone());
+            let watcher = watch_account_changes(
+                subscribed.unwrap(),
+                table.clone(),
+                driver.into(),
+                stop.clone(),
+            );
             Self {
                 table,
                 sdk: sdk_broker(bus),
@@ -601,7 +591,7 @@ mod tests {
         for lease in [&pointed, &unpointed] {
             while lease.inbox.try_send(SessionInput::AccountKick).is_ok() {}
         }
-        kick_account(&table, AccountId(7), 0, &driver);
+        kick_account(&table, AccountId(7), 0, &driver.into());
         let closes: Vec<_> = std::iter::from_fn(|| commands.try_recv().ok()).collect();
         assert!(
             matches!(
