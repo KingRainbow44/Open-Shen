@@ -30,7 +30,9 @@ use crate::runtime::RuntimeEnv;
 /// Longest `rest` argument a plugin command takes.
 const REST_CHARS: usize = 1000;
 /// Past this a plugin's answer counts as lost, and the line fails.
-const REPLY_TIMEOUT: Duration = Duration::from_secs(30);
+///
+/// Under the console's default `reply_timeout_ms`, or the console's own timeout answers first.
+const REPLY_TIMEOUT: Duration = Duration::from_secs(8);
 
 /// Which plugin and which of its registered specs a line runs.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -431,12 +433,16 @@ fn style(style: TextStyle) -> Style {
 
 #[cfg(test)]
 mod tests {
-    use open_shen_command_dispatch::{Call, Prepared};
+    use open_shen_command_dispatch::{Call, Hooks, Prepared};
     use open_shen_commands::render;
-    use open_shen_ecs::prelude::{PLUGIN_API, Plugin, SettleLimits, emit, settle, spawn_player};
+    use open_shen_ecs::prelude::{
+        PLUGIN_API, Plugin, Registrar, SettleLimits, emit, settle, spawn_player,
+    };
     use open_shen_plugin_host::ADMIN_OP;
     use open_shen_plugin_host::wit::commands::StyledSpan;
     use open_shen_plugin_host::wit::replies::Reply as WitReply;
+    use open_shen_resources::Lang;
+    use open_shen_transport::admin::{AdminError, RUN_TIMEOUT};
     use open_shen_types::{
         ConfigId, EntityCategory, EntityId, GroupId, ItemLimitType, MonsterId, SceneId, Uid, Vec3,
     };
@@ -447,6 +453,8 @@ mod tests {
 
     use super::*;
     use crate::commands::handler::prepare;
+    use crate::commands::hooks::GameHooks;
+    use crate::config::ConsoleConfig;
     use crate::plugin::testing::{COMMANDS, Fixtures, LOGIN, MONSTER_DIED, SYSTEM_MESSAGE, world};
 
     const UID: Uid = Uid(10_001);
@@ -684,14 +692,49 @@ mod tests {
     }
 
     #[tokio::test(start_paused = true)]
-    async fn a_pending_command_fails_after_30_seconds_and_drops_a_late_reply() {
-        let (_fixtures, mut world, later) = later_gift("command-late");
+    async fn a_pending_command_fails_once_its_plugin_has_had_8_seconds() {
+        let (_fixtures, _world, later) = later_gift("command-late");
 
         let reply = later.wait().await;
 
-        let failure = "The plugin gave no answer within 30 seconds.";
+        let failure = "The plugin gave no answer within 8 seconds.";
         assert_eq!(reply.unwrap_err(), failure);
-        granted(&mut world);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn the_console_hears_the_plugins_own_failure_before_its_timeout() {
+        let (_fixtures, _world, later) = later_gift("command-track");
+        let env = crate::runtime::testing::env(Registrar::new().finish().unwrap());
+        let reply_timeout = ConsoleConfig::default().reply_timeout();
+        let hooks = GameHooks::new(env, Lang::En, reply_timeout);
+
+        let waited = async move { later.wait().await.map_err(AdminError::BadArgument) };
+        let ran = hooks.track(Box::pin(waited)).await;
+
+        let failure = no_answer(Locale::default());
+        assert_eq!(ran.unwrap_err(), AdminError::BadArgument(failure));
+    }
+
+    #[test]
+    fn a_service_command_left_pending_fails_at_its_deadline() {
+        let (reply, answered) = mpsc::channel();
+        reply.send(Ok(CommandReply::Pending)).unwrap();
+        let deadline = Instant::now() + Duration::from_millis(10);
+
+        let reply = first_output(&answered, deadline, Locale::default());
+
+        assert_eq!(reply.unwrap_err(), no_answer(Locale::default()));
+    }
+
+    #[test]
+    fn the_reply_window_closes_before_the_console_or_the_router_gives_up() {
+        // Time a routed line may spend before its world starts waiting on the plugin.
+        const ROUTING: Duration = Duration::from_secs(2);
+
+        let console = ConsoleConfig::default().reply_timeout();
+
+        assert!(REPLY_TIMEOUT + ROUTING <= console);
+        assert!(REPLY_TIMEOUT + ROUTING <= RUN_TIMEOUT);
     }
 
     #[test]

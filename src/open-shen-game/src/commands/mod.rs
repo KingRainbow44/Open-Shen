@@ -17,7 +17,7 @@ pub(crate) mod handle;
 pub mod handler;
 #[cfg(feature = "feature-home")]
 mod home;
-mod hooks;
+pub(crate) mod hooks;
 pub mod lookup;
 mod permission;
 #[cfg(feature = "world-play")]
