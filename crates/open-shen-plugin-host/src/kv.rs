@@ -1,6 +1,6 @@
 //! The `storage.kv-*` imports: the key-value rows over the broker, and `kv-watch` copies.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, VecDeque};
 use std::fmt::Display;
 use std::sync::Arc;
 
@@ -23,6 +23,8 @@ pub(crate) const STORAGE_KV: &str = "storage.kv";
 const STORAGE_LOCAL: &str = "storage.local";
 /// Prefixes one plugin may watch.
 const MAX_WATCHES: usize = 16;
+/// Deleted keys whose version is kept, against a stale write arriving after the delete.
+const MAX_DELETES: usize = 1024;
 
 /// Takes a key-value call's answer, or why there is none.
 pub(crate) type KvAnswer = Box<dyn FnOnce(Result<PluginKvRsp, HostError>) + Send>;
@@ -33,6 +35,8 @@ pub(crate) struct Watches {
     watches: Vec<Watch>,
     /// Kept past a delete, so a write that lost the race on another dbgate can't bring it back.
     versions: HashMap<String, u64>,
+    /// The deleted keys and their delete's version, oldest first.
+    deletes: VecDeque<(String, u64)>,
     /// Rows not copied, which throttle the warning.
     failures: u32,
 }
@@ -89,6 +93,21 @@ impl Watches {
         *copied = version;
 
         true
+    }
+
+    /// Remembers a delete applied at `version`, forgetting the oldest one past `MAX_DELETES`.
+    fn deleted(&mut self, key: String, version: u64) {
+        self.deletes.push_back((key, version));
+        if self.deletes.len() <= MAX_DELETES {
+            return;
+        }
+
+        let Some((oldest, at)) = self.deletes.pop_front() else {
+            return;
+        };
+        if self.versions.get(&oldest) == Some(&at) {
+            self.versions.remove(&oldest);
+        }
     }
 
     /// The count so far, on the first failure and each power of two after it.
@@ -323,6 +342,10 @@ impl LoadedPlugin {
         let mut watches = self.watches();
         if !watches.newer(&change.key, change.version) {
             return;
+        }
+
+        if change.value.is_none() {
+            watches.deleted(change.key.clone(), change.version);
         }
 
         let cap = self.store_cap();
@@ -624,6 +647,37 @@ mod tests {
 
         assert_eq!(kept.as_deref(), Some("new"));
         assert_eq!(local(&host, "guard", "ip/1"), None);
+    }
+
+    #[test]
+    fn only_the_newest_deletes_are_remembered_past_the_cap() {
+        let mut watches = Watches::default();
+        watches.add("ip/").unwrap();
+        let key = |index: usize| format!("ip/{index}");
+        for index in 0..=MAX_DELETES {
+            assert!(watches.newer(&key(index), 2));
+            watches.deleted(key(index), 2);
+        }
+
+        assert_eq!(watches.versions.len(), MAX_DELETES);
+        assert!(watches.newer(&key(0), 1), "the oldest delete was forgotten");
+        assert!(!watches.newer(&key(MAX_DELETES), 1));
+    }
+
+    #[test]
+    fn a_key_written_again_after_its_delete_outlives_the_delete() {
+        let mut watches = Watches::default();
+        watches.add("ip/").unwrap();
+        watches.newer("ip/0", 2);
+        watches.deleted("ip/0".into(), 2);
+        watches.newer("ip/0", 3);
+        for index in 1..=MAX_DELETES {
+            let key = format!("ip/{index}");
+            watches.newer(&key, 2);
+            watches.deleted(key, 2);
+        }
+
+        assert!(!watches.newer("ip/0", 3));
     }
 
     #[tokio::test]
