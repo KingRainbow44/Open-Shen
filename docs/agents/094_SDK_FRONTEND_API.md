@@ -472,8 +472,10 @@ Rules for every package:
      `link_identity`. If the link loses a race (`IdentityTaken`), mark the new account deleted
      with `purge_after = now` (`store.mark_account_deleted`) and sign in the winner's account.
   3. `issue_web_session`. Log `info!` with the account id and provider, never the subject.
-  Codes: `bad_request`, `invalid_api_key`, `invalid_identity`, `account_deleted`, `internal`,
-  `unavailable`.
+  A pair whose account was purged without it is unlinked and signs in as an unknown pair.
+  Codes: `bad_request`, `invalid_api_key`, `invalid_identity`, `account_deleted`,
+  `identity_taken` (the winner of a link race unlinked the pair again), `internal`,
+  `unavailable`. Every api-key route may also answer `rate_limited` (see Rate limits).
 - **`POST /social/link`** `{provider, subject}` -> 201 `Identity`. Linked to this account
   already: 201 again; to another: `identity_taken`. Codes: `bad_request`, `invalid_api_key`,
   `invalid_session`, `invalid_identity`, `identity_taken`, `internal`, `unavailable`.
