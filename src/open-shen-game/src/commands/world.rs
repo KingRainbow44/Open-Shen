@@ -26,21 +26,21 @@ pub(crate) fn run(
     hash: u64,
     op: &CustomOp,
     lang: Lang,
+    caller: Caller,
 ) -> Result<Reply, String> {
     let uid = uid_of(world, player).map_err(|failure| failure.text.to_plain())?;
     let data = world.resource::<GameData>().0.clone();
     let locale = Locale::from(lang);
     let parsed = parse(tree, hash, op, uid, &data, lang)
         .map_err(|error| refusal(world, tree, hash, op, &error, locale))?;
+    let args = parsed.args.with_caller(caller);
 
     match *tree.run(parsed.run) {
         Handler::World(exec) => {
-            exec(world, player, &parsed.args).map_err(|failure| failure.text.to_plain())
+            exec(world, player, &args).map_err(|failure| failure.text.to_plain())
         }
         #[cfg(feature = "plugins")]
-        Handler::Plugin(command) => {
-            crate::plugin::run_world_command(world, player, command, &parsed.args)
-        }
+        Handler::Plugin(command) => crate::plugin::run_world_command(world, player, command, &args),
         _ => {
             let name = [("command", tree.name().into())];
             Err(locale.format("command-world-not-on-a-world", &name))
@@ -174,6 +174,7 @@ mod tests {
             hash(),
             op,
             Lang::En,
+            Caller::Operator,
         )?;
 
         Ok(reply.lines.iter().map(Text::to_plain).collect())
@@ -217,8 +218,24 @@ mod tests {
             snow_op(&["30", "wet"], &[], 0),
         );
 
-        let snowed = run(&mut world, player, tree, hash(), &plain, Lang::En);
-        let warned = run(&mut world, player, tree, hash(), &noted, Lang::En);
+        let snowed = run(
+            &mut world,
+            player,
+            tree,
+            hash(),
+            &plain,
+            Lang::En,
+            Caller::Operator,
+        );
+        let warned = run(
+            &mut world,
+            player,
+            tree,
+            hash(),
+            &noted,
+            Lang::En,
+            Caller::Operator,
+        );
 
         let styled = text!("Snowed {n:value} cm.", n = 30);
         assert_eq!(snowed, Ok(Reply::success(styled)));
@@ -275,8 +292,26 @@ mod tests {
         let tree = &trees.commands()[0];
         let op = snow_op(&["deep"], &[], hash());
 
-        let english = run(&mut world, player, tree, hash(), &op, Lang::En).unwrap_err();
-        let german = run(&mut world, player, tree, hash(), &op, Lang::De).unwrap_err();
+        let english = run(
+            &mut world,
+            player,
+            tree,
+            hash(),
+            &op,
+            Lang::En,
+            Caller::Operator,
+        )
+        .unwrap_err();
+        let german = run(
+            &mut world,
+            player,
+            tree,
+            hash(),
+            &op,
+            Lang::De,
+            Caller::Operator,
+        )
+        .unwrap_err();
 
         assert_ne!(german, english);
     }
@@ -291,5 +326,36 @@ mod tests {
             refused,
             format!("{ours} {version} Try again once every game runs the same build.")
         );
+    }
+
+    fn whoami(_: &mut World, _: Entity, args: &Args) -> Result<Reply, Failure> {
+        let caller = match args.caller() {
+            Caller::Player(uid) => uid.to_string(),
+            Caller::Operator => "operator".to_owned(),
+        };
+
+        Ok(Reply::success(caller))
+    }
+
+    #[test]
+    fn a_routed_line_hands_its_handler_the_caller_that_sent_it() {
+        let exec: WorldExec = whoami;
+        let whoami = command("whoami", "command.whoami")
+            .target(TargetRule::Online)
+            .then(player().runs(exec))
+            .map_runs(Handler::World);
+        let trees = CommandRegistry::new(vec![whoami]).unwrap();
+        let tree = &trees.commands()[0];
+        let (mut world, player) = world();
+        let op = CustomOp { name: "whoami".to_owned(), ..CustomOp::default() };
+
+        for (caller, expected) in [
+            (Caller::Player(Uid(7)), "7"),
+            (Caller::Operator, "operator"),
+        ] {
+            let reply = run(&mut world, player, tree, 0, &op, Lang::En, caller).unwrap();
+
+            assert_eq!(reply.lines, [Text::from(expected)]);
+        }
     }
 }

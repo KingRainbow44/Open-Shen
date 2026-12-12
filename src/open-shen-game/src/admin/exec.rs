@@ -4,7 +4,7 @@ use std::collections::{HashMap, VecDeque};
 use std::fmt::{self, Display};
 use std::time::Duration;
 
-use open_shen_commands::{Origin, Reply, Status, Text};
+use open_shen_commands::{Caller, Origin, Reply, Status, Text};
 use open_shen_ecs::prelude::{
     Clock, Component, Entity, Fired, GameData, PlayerIndex, PlayerUid, Repeat, StaminaValue,
     TimerSpec, World, WorldKind, schedule,
@@ -152,6 +152,7 @@ pub fn exec(
     player: Entity,
     op: &AdminOp,
     lang: Lang,
+    caller: Caller,
 ) -> Result<Reply, ExecError> {
     let locale = Locale::from(lang);
     let lines = match &op.op {
@@ -159,7 +160,7 @@ pub fn exec(
         Some(admin_op::Op::Teleport(op)) => teleport(world, player, op, locale),
         Some(admin_op::Op::Spawn(op)) => spawn(world, player, op, locale),
         Some(admin_op::Op::SetProp(op)) => set(world, player, op, locale),
-        Some(admin_op::Op::Custom(op)) => return custom(world, player, op, lang),
+        Some(admin_op::Op::Custom(op)) => return custom(world, player, op, lang, caller),
         Some(admin_op::Op::Godmode(op)) => godmode(world, player, op, locale),
         Some(admin_op::Op::Quest(op)) => quest(world, player, op, locale),
         Some(admin_op::Op::Heal(_)) => heal_team(world, player, locale),
@@ -1113,6 +1114,7 @@ fn custom(
     player: Entity,
     op: &CustomOp,
     lang: Lang,
+    caller: Caller,
 ) -> Result<Reply, ExecError> {
     let unknown = || ExecError::UnknownCommand(op.name.clone());
     let registry = world
@@ -1122,7 +1124,7 @@ fn custom(
     let tree = registry.world_command(&op.name).ok_or_else(unknown)?;
     let hash = registry.tree_hash(&op.name);
 
-    commands::world::run(world, player, tree, hash, op, lang).map_err(ExecError::Custom)
+    commands::world::run(world, player, tree, hash, op, lang, caller).map_err(ExecError::Custom)
 }
 
 #[cfg(test)]
@@ -1235,7 +1237,7 @@ mod tests {
         op: &AdminOp,
         lang: Lang,
     ) -> Result<Vec<String>, ExecError> {
-        super::exec(world, player, op, lang).map(|reply| plain(reply.lines))
+        super::exec(world, player, op, lang, Caller::Operator).map(|reply| plain(reply.lines))
     }
 
     fn custom(name: &str, args: &[&str]) -> AdminOp {
@@ -1386,8 +1388,9 @@ mod tests {
             player,
             &op(admin_op::Op::Heal(HealOp::default())),
             Lang::En,
+            Caller::Operator,
         );
-        let invincible = super::exec(&mut world, player, &godmode, Lang::En);
+        let invincible = super::exec(&mut world, player, &godmode, Lang::En, Caller::Operator);
 
         assert_eq!(healed.unwrap().lines, [Text::from("Healed 0 avatars.")]);
         assert_eq!(

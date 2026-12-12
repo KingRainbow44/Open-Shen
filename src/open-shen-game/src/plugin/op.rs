@@ -43,7 +43,8 @@ fn run(
 ) -> Result<OpOutcome, OpError> {
     let id = plugin_id(world, plugin);
     let player = world.resource::<PlayerIndex>().get(uid);
-    let ran = player.map(|player| exec(world, player, &op, Lang::En));
+    let operator = open_shen_commands::Caller::Operator;
+    let ran = player.map(|player| exec(world, player, &op, Lang::En, operator));
 
     match ran {
         Some(Err(ExecError::WrongServer)) if reach == Reach::Region || stays_with_player(&op) => {
