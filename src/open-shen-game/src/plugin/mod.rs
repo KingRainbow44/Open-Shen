@@ -15,7 +15,7 @@ use open_shen_bootstrap::PluginsConfig;
 use open_shen_ecs::prelude::{PluginListeners, World};
 use open_shen_plugin_host::wit::events::{Event, EventKind, Mode};
 use open_shen_plugin_host::wit::types::InstanceKind;
-use open_shen_plugin_host::{Clock, PluginHost, PluginInstance, Registrations};
+use open_shen_plugin_host::{Clock, InstanceMode, PluginHost, PluginInstance, Registrations};
 use open_shen_transport::Identity;
 use tracing::{info, warn};
 
@@ -59,6 +59,12 @@ impl GamePlugins {
         if host.is_empty() {
             warn!("no enabled plugin loaded, so the game runs without plugins");
             return None;
+        }
+        for plugin in host.plugins() {
+            if plugin.manifest().instances == InstanceMode::Thread {
+                let id = plugin.id();
+                warn!(plugin = %id, "thread instances aren't built yet, so it runs world instances");
+            }
         }
 
         reads::install();
