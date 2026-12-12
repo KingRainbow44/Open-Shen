@@ -435,6 +435,11 @@ impl Mailbox {
         Ok(picked)
     }
 
+    /// Has the offline op `seq` already put its mail here? Never for 0, a send of no op.
+    pub(crate) fn applied(&self, seq: u64) -> bool {
+        seq != 0 && seq <= self.applied_op_seq
+    }
+
     /// Inserts once per `seq`.
     ///
     /// A seq at or below the last applied one is `Ok(None)`.
@@ -445,7 +450,7 @@ impl Mailbox {
         now: UnixMillis,
         caps: MailCaps,
     ) -> Result<Option<MailId>, MailError> {
-        if seq <= self.applied_op_seq {
+        if self.applied(seq) {
             return Ok(None);
         }
 

@@ -243,13 +243,6 @@ impl MailService {
         };
         let uid = Uid(request.to_uid);
         let body = request.mail.unwrap_or_default();
-        if self.plugins.mail_refused(&body, &[uid]).await.is_some() {
-            return Ok(retcode(Retcode::FAIL));
-        }
-        let mail = match NewMail::from_body(body, source, self.default_expire_days) {
-            Ok(mail) => mail,
-            Err(error) => return Ok(retcode(mail_retcode(&error))),
-        };
 
         let mut guard = self.lock(uid).await?;
         let stored = guard.state.as_ref().expect("a locked slot is loaded");
@@ -258,6 +251,20 @@ impl MailService {
         if unchecked && !self.player_exists(uid).await? {
             return Ok(retcode(Retcode::PLAYER_NOT_EXIST));
         }
+
+        if loaded(&guard).applied(request.from_offline_op_seq) {
+            return Ok(SendMailRsp { duplicate: true, ..SendMailRsp::default() });
+        }
+
+        // Not `FAIL`, which the game retries: a forbidden op mail parks.
+        if self.plugins.mail_refused(&body, &[uid]).await.is_some() {
+            return Ok(retcode(Retcode::FORBIDDEN));
+        }
+
+        let mail = match NewMail::from_body(body, source, self.default_expire_days) {
+            Ok(mail) => mail,
+            Err(error) => return Ok(retcode(mail_retcode(&error))),
+        };
 
         let mut mailbox = loaded(&guard).clone();
         let now = self.clock.now();
@@ -298,7 +305,7 @@ impl MailService {
         }
         if self.plugins.mail_refused(&body, &[]).await.is_some() {
             return Ok(SendGlobalMailRsp {
-                retcode: Retcode::FAIL.0,
+                retcode: Retcode::FORBIDDEN.0,
                 ..SendGlobalMailRsp::default()
             });
         }
@@ -711,6 +718,8 @@ fn mail_ids(raw: &[u32]) -> Vec<MailId> {
 #[cfg(test)]
 mod tests {
     use open_shen_common::proto::{MailBody, MailTemplate, MailText, mail_body};
+    #[cfg(feature = "plugins")]
+    use open_shen_plugin_host::fixtures::Fixtures;
     use open_shen_transport::proto::AppendResult;
     use open_shen_transport::{Delivery, ServerId};
 
@@ -953,6 +962,53 @@ mod tests {
             .service
             .list(GetMailsReq { uid: 7, ..GetMailsReq::default() });
         assert_eq!(listed.await.unwrap().mails.len(), 1);
+    }
+
+    #[cfg(feature = "plugins")]
+    fn titled(uid: u32, seq: u64, title: &str) -> SendMailReq {
+        let text = MailText { title: title.into(), ..MailText::default() };
+        let mail = MailBody {
+            content: Some(mail_body::Content::Text(text)),
+            ..item_body(201, 3)
+        };
+
+        SendMailReq { mail: Some(mail), ..send_request(uid, seq) }
+    }
+
+    #[cfg(feature = "plugins")]
+    async fn refusing_free_mails(test: &str) -> (Fixtures, Fixture) {
+        use crate::plugin::tests::{HEARD, MAIL, plugins};
+
+        let (fixtures, plugins) = plugins(test, &[HEARD, MAIL], "deny mail free");
+        let fixture = Fixture::new().await.with_plugins(plugins);
+
+        (fixtures, fixture)
+    }
+
+    #[cfg(feature = "plugins")]
+    #[tokio::test(flavor = "multi_thread")]
+    async fn a_mail_a_plugin_refuses_is_forbidden_and_stored_nowhere() {
+        let (_fixtures, fixture) = refusing_free_mails("mail-refused").await;
+
+        let free = titled(7, 5, "free primogems");
+        let sent = fixture.service.send(free, fixture.game()).await.unwrap();
+
+        assert_eq!(Retcode(sent.retcode), Retcode::FORBIDDEN);
+        assert!(fixture.db().rows.is_empty());
+    }
+
+    #[cfg(feature = "plugins")]
+    #[tokio::test(flavor = "multi_thread")]
+    async fn a_resent_op_mail_stays_a_duplicate_once_a_plugin_refuses_it() {
+        let (_fixtures, fixture) = refusing_free_mails("mail-resent").await;
+        let news = titled(7, 5, "patch notes");
+        let first = fixture.service.send(news, fixture.game()).await.unwrap();
+
+        let free = titled(7, 5, "free primogems");
+        let again = fixture.service.send(free, fixture.game()).await.unwrap();
+
+        assert_eq!((first.retcode, first.duplicate), (0, false));
+        assert_eq!((again.retcode, again.duplicate), (0, true));
     }
 
     #[tokio::test(start_paused = true)]

@@ -103,7 +103,7 @@ impl Plugins {
 }
 
 #[cfg(all(test, feature = "plugins"))]
-mod tests {
+pub(crate) mod tests {
     use std::sync::Arc;
 
     use open_shen_common::proto::{ItemCount as Count, MailAttachment, MailText, mail_body};
@@ -112,12 +112,13 @@ mod tests {
 
     use super::*;
 
-    const HEARD: &str = "command.register";
-    const MAIL: &str = "check.multi.mail.send";
+    pub(crate) const HEARD: &str = "command.register";
+    pub(crate) const MAIL: &str = "check.multi.mail.send";
     const FRIEND: &str = "event.multi.social.friend_requested";
     const MATCHED: &str = "event.multi.match.matched";
 
-    fn plugins(test: &str, nodes: &[&str], config: &str) -> (Fixtures, Plugins) {
+    /// The `service_rules` example as multi's one plugin, answering by `config`'s rules.
+    pub(crate) fn plugins(test: &str, nodes: &[&str], config: &str) -> (Fixtures, Plugins) {
         let fixtures = Fixtures::new(test).add("rules", "service_rules", "multi", nodes, config);
         let scope = Scope::Region(Region::new("dev").unwrap());
         let multi = Identity::new(scope, ServiceKind::Multi, ServerId::new(1).unwrap());
