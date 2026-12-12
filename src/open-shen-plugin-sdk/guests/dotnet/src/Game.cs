@@ -32,7 +32,7 @@ public static class Host
 
     public static void CancelTimer(ulong id) => Wit.IHostImports.CancelTimer(id);
 
-    /// <summary>To this plugin's service instance, or its instance for a world, in this process.</summary>
+    /// <summary>To this plugin's service or world instance in this process.</summary>
     public static void PostLocal(LocalTarget to, string channel, byte[] payload) =>
         Wit.IHostImports.PostLocal(to, channel, payload);
 }

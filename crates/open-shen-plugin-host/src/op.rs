@@ -14,7 +14,7 @@ use crate::wit::types::ItemCount as WitItemCount;
 /// Item lines one grant or mail may carry.
 pub(crate) const MAX_ITEM_LINES: usize = 256;
 
-/// A routed kick or mail touches only its player; an announce or a player teleport reach further.
+/// A kick or mail touches only its player, unlike an announce or a player teleport.
 pub fn stays_with_player(op: &AdminOp) -> bool {
     matches!(
         op.op,

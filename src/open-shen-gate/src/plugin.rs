@@ -247,7 +247,9 @@ impl GatePlugins {
     }
 }
 
-/// Only packet hooks and the token check run on workers; events go to the service instance.
+/// Only packet hooks and the token check run on workers.
+///
+/// Events go to the service instance.
 fn uses_workers(registration: &Registrations) -> bool {
     !registration.packet_hooks().is_empty() || registration.answers_check(CheckKind::SessionToken)
 }

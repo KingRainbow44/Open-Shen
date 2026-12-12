@@ -348,7 +348,9 @@ impl PluginInstance {
         self.call(|bindings, store| bindings.call_on_http(store, request))
     }
 
-    /// Starts the instance ahead of its first call; a failure is logged but never counted.
+    /// Starts the instance ahead of its first call.
+    ///
+    /// A failure is logged but never counted.
     pub fn warm_up(&mut self) {
         if self.live.is_some() || self.plugin.is_disabled() {
             return;

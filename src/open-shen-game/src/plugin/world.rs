@@ -175,7 +175,9 @@ impl PluginWorld {
         }
     }
 
-    /// Adds a call's time; past `budget` the plugin faults once and sits out the rest of the wake.
+    /// Adds a call's time.
+    ///
+    /// Past `budget` the plugin faults once and sits out the rest of the wake.
     fn spend(&mut self, plugin: usize, spent: Duration, budget: Duration) {
         let Some(wake) = self.budgets.get_mut(plugin) else {
             return;
