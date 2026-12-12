@@ -167,7 +167,7 @@ pub(crate) fn parse_words<H>(
 
     Ok(Parsed {
         run,
-        args: done.args.with_locale(cx.locale),
+        args: done.args.with_locale(cx.locale).with_caller(cx.caller),
         target: done.target,
         path: done.path,
         canonical: done.canonical,
@@ -1004,6 +1004,17 @@ mod tests {
         let parsed = tree.parse("give @s mora 10", &cx).unwrap();
 
         assert_eq!(parsed.args.locale(), Locale::JaJp);
+    }
+
+    #[test]
+    fn the_args_carry_the_caller_of_the_line() {
+        let tree = testing::give().compile().unwrap();
+        let held = PermissionSet::all();
+        let cx = testing::context(&held, TargetSource::None);
+
+        let parsed = tree.parse("give @s mora 10", &cx).unwrap();
+
+        assert_eq!(parsed.args.caller(), Caller::Player(ME));
     }
 
     #[test]
