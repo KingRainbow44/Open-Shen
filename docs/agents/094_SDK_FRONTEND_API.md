@@ -273,7 +273,15 @@ user the same either way.
   `[{webSession}]`, `[{apiKey}]` or `[{apiKey, webSession}]` per `Caller`.
 - `every_error_code_is_in_the_spec_with_its_status_retcode_and_message`: `x-error-codes` and the
   `Error.code` enum match `ErrorCode::ALL`, field by field.
+- `every_operations_error_codes_match_its_error_responses`: each code an operation lists sits
+  under the response of its status, and no response names a code the operation leaves out.
 - `only_api_key_routes_skip_the_address_limit`.
+
+Two HTTP tests in `tests/api/foundation.rs` check the bodies: every success body is the schema
+the spec documents for it (`harness::assert_documented`, field by field, nested objects
+included), and a request carrying every field its schema lists is never refused for an unknown
+or missing field. Which codes a handler can reach is not checked; review keeps `x-error-codes`
+honest there.
 
 A builder who changes a request or response body edits that operation's entry in
 `openapi.json` by hand, and only that entry. Adding a route or an error code means editing

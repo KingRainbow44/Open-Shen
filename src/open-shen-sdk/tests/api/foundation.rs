@@ -9,10 +9,11 @@ use reqwest::header::{
     ACCESS_CONTROL_ALLOW_HEADERS, ACCESS_CONTROL_ALLOW_ORIGIN, ACCESS_CONTROL_REQUEST_HEADERS,
     ACCESS_CONTROL_REQUEST_METHOD, ORIGIN, RETRY_AFTER,
 };
-use serde_json::json;
+use serde_json::{Value, json};
 
 use crate::harness::{
-    FILE_KEY, ORIGIN as ALLOWED, PASSWORD, answer, error_code, harness, harness_with, serve,
+    FILE_KEY, ORIGIN as ALLOWED, PASSWORD, answer, assert_documented, error_code, harness,
+    harness_with, serve, spec,
 };
 
 #[tokio::test]
@@ -395,5 +396,124 @@ async fn a_passwordless_account_never_logs_in_with_a_password() {
             matches!(login, Err(AccountError::WrongPassword)),
             "{guess:?}"
         );
+    }
+}
+
+#[tokio::test]
+async fn every_success_body_is_the_one_the_spec_documents() {
+    let harness = harness().await;
+    let keyed = |request: reqwest::RequestBuilder| request.header(API_KEY_HEADER, FILE_KEY);
+    let mut checked = 0;
+    let mut check = |method: &str, path: &str, (status, body): (StatusCode, Value)| {
+        assert!(status.is_success(), "{method} {path}: {status} {body}");
+        assert_documented(method, path, status, &body);
+        checked += 1;
+    };
+
+    let register = json!({ "username": "collei", "email": "collei@sumeru.com",
+                            "password": PASSWORD, "captcha": "pass" });
+    let signed_in = answer(harness.post("/register").json(&register)).await;
+    let session = signed_in.1["session"]["token"].as_str().unwrap().to_owned();
+    check("post", "/register", signed_in);
+
+    let login = json!({ "identifier": "collei", "password": PASSWORD });
+    check(
+        "post",
+        "/login",
+        answer(harness.post("/login").json(&login)).await,
+    );
+    check(
+        "get",
+        "/account",
+        answer(harness.get("/account").bearer_auth(&session)).await,
+    );
+    let token = keyed(harness.post("/email/verification-tokens")).bearer_auth(&session);
+    check("post", "/email/verification-tokens", answer(token).await);
+    let change = json!({ "new_email": "collei@amurta.com", "current_password": PASSWORD });
+    let token = keyed(harness.post("/email/change-tokens")).bearer_auth(&session);
+    check(
+        "post",
+        "/email/change-tokens",
+        answer(token.json(&change)).await,
+    );
+    let reset = json!({ "email": "collei@sumeru.com" });
+    let token = keyed(harness.post("/password-reset/tokens")).json(&reset);
+    check("post", "/password-reset/tokens", answer(token).await);
+
+    let pair = json!({ "provider": "github", "subject": "4242" });
+    let link = keyed(harness.post("/social/link")).bearer_auth(&session);
+    check("post", "/social/link", answer(link.json(&pair)).await);
+    let listed = harness.get("/account/identities").bearer_auth(&session);
+    check("get", "/account/identities", answer(listed).await);
+    let social = keyed(harness.post("/social/sign-in")).json(&pair);
+    check("post", "/social/sign-in", answer(social).await);
+
+    let password = json!({ "current_password": PASSWORD, "new_password": "battery staple" });
+    let changed = harness.post("/account/password").bearer_auth(&session);
+    let changed = answer(changed.json(&password)).await;
+    let session = changed.1["session"]["token"].as_str().unwrap().to_owned();
+    check("post", "/account/password", changed);
+    let delete = json!({ "current_password": "battery staple" });
+    let deleted = harness.post("/account/delete").bearer_auth(&session);
+    check(
+        "post",
+        "/account/delete",
+        answer(deleted.json(&delete)).await,
+    );
+    let reactivate = json!({ "identifier": "collei", "password": "battery staple" });
+    let reactivated = answer(harness.post("/account/reactivate").json(&reactivate)).await;
+    check("post", "/account/reactivate", reactivated);
+
+    assert_eq!(checked, 12);
+}
+
+#[tokio::test]
+async fn every_request_field_in_the_spec_is_one_its_route_takes() {
+    let harness = harness().await;
+    let account = harness.account("dehya", None).await;
+    let session = harness.session(account.id).await;
+    let spec = spec();
+
+    for (path, item) in spec["paths"].as_object().unwrap() {
+        for (method, operation) in item.as_object().unwrap() {
+            let schema = &operation["requestBody"]["content"]["application/json"]["schema"];
+            let Some(reference) = schema["$ref"].as_str() else {
+                continue;
+            };
+            let name = reference.rsplit('/').next().unwrap();
+            let properties = spec["components"]["schemas"][name]["properties"].as_object();
+            let body: serde_json::Map<String, Value> = properties
+                .unwrap()
+                .iter()
+                .map(|(key, field)| (key.clone(), sample(field)))
+                .collect();
+
+            let request = harness
+                .client
+                .request(method.to_uppercase().parse().unwrap(), harness.url(path))
+                .header(API_KEY_HEADER, FILE_KEY)
+                .bearer_auth(&session)
+                .json(&body);
+            let (_, answer) = answer(request).await;
+            let reason = answer["details"]["reason"].as_str().unwrap_or_default();
+            assert!(
+                !reason.contains("unknown field") && !reason.contains("missing field"),
+                "{method} {path}: {reason}"
+            );
+        }
+    }
+}
+
+fn sample(field: &Value) -> Value {
+    let named = |name: &str| {
+        field["type"] == name
+            || field["type"]
+                .as_array()
+                .is_some_and(|types| types.contains(&json!(name)))
+    };
+    match () {
+        () if named("boolean") => json!(false),
+        () if named("integer") => json!(1),
+        _ => json!("x"),
     }
 }

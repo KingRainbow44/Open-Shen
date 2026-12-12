@@ -174,3 +174,76 @@ pub fn error_code(body: &Value, code: &str) -> Value {
     assert_eq!(body["code"], code, "{body}");
     body["details"].clone()
 }
+
+pub fn spec() -> Value {
+    serde_json::from_str(api::SPEC).expect("openapi.json is JSON")
+}
+
+/// Asserts `body` is what the spec documents for this operation and status, field by field.
+pub fn assert_documented(method: &str, path: &str, status: StatusCode, body: &Value) {
+    let spec = spec();
+    let response = &spec["paths"][path][method]["responses"][status.as_str()];
+    let schema = &response["content"]["application/json"]["schema"];
+    assert!(
+        !schema.is_null(),
+        "{method} {path} documents no {status} body"
+    );
+    assert_schema(&spec, schema, body, &format!("{method} {path}"));
+}
+
+fn assert_schema(spec: &Value, schema: &Value, value: &Value, at: &str) {
+    let schema = resolve(spec, schema, value);
+    let types: Vec<&str> = match &schema["type"] {
+        Value::String(name) => vec![name.as_str()],
+        Value::Array(names) => names.iter().filter_map(Value::as_str).collect(),
+        _ => Vec::new(),
+    };
+    let found = match value {
+        Value::Null => "null",
+        Value::Bool(_) => "boolean",
+        Value::Number(number) if number.is_u64() || number.is_i64() => "integer",
+        Value::Number(_) => "number",
+        Value::String(_) => "string",
+        Value::Array(_) => "array",
+        Value::Object(_) => "object",
+    };
+    assert!(types.contains(&found), "{at}: {value} is not {types:?}");
+
+    if let Value::Object(object) = value {
+        let properties = schema["properties"].as_object().unwrap();
+        for (key, field) in object {
+            let documented = properties.get(key);
+            let documented =
+                documented.unwrap_or_else(|| panic!("{at}: `{key}` is not documented"));
+            assert_schema(spec, documented, field, &format!("{at}.{key}"));
+        }
+        for key in schema["required"].as_array().into_iter().flatten() {
+            let key = key.as_str().unwrap();
+            assert!(object.contains_key(key), "{at}: `{key}` is missing");
+        }
+    }
+
+    if let Value::Array(items) = value {
+        for item in items {
+            assert_schema(spec, &schema["items"], item, &format!("{at}[]"));
+        }
+    }
+}
+
+/// Follows a `$ref`, and picks the `oneOf` branch that fits a `null` or not.
+fn resolve<'s>(spec: &'s Value, schema: &'s Value, value: &Value) -> &'s Value {
+    if let Some(reference) = schema["$ref"].as_str() {
+        let name = reference.rsplit('/').next().unwrap();
+        return &spec["components"]["schemas"][name];
+    }
+
+    let Some(branches) = schema["oneOf"].as_array() else {
+        return schema;
+    };
+    let null_branch = |branch: &&Value| branch["type"] == "null";
+    let branch = match value.is_null() {
+        true => branches.iter().find(null_branch),
+        false => branches.iter().find(|branch| !null_branch(branch)),
+    };
+    resolve(spec, branch.expect("a nullable oneOf"), value)
+}

@@ -422,6 +422,37 @@ mod tests {
     }
 
     #[test]
+    fn every_operations_error_codes_match_its_error_responses() {
+        let spec = spec();
+        for (method, path) in spec_operations(&spec) {
+            let operation = &spec["paths"][&path][&method];
+            let listed: BTreeSet<&str> = operation["x-error-codes"]
+                .as_array()
+                .unwrap_or_else(|| panic!("{method} {path} has no x-error-codes"))
+                .iter()
+                .map(|code| code.as_str().unwrap())
+                .collect();
+
+            let mut described = BTreeSet::new();
+            let responses = operation["responses"].as_object().unwrap();
+            for (status, response) in responses {
+                // A description names its codes in backticks, beside other quoted words.
+                let text = response["description"].as_str().unwrap();
+                let quoted = text.split('`').skip(1).step_by(2);
+                for code in ErrorCode::ALL
+                    .iter()
+                    .filter(|code| quoted.clone().any(|word| word == code.as_str()))
+                {
+                    assert_eq!(code.status().as_str(), status, "{method} {path}: {code:?}");
+                    described.insert(code.as_str());
+                }
+            }
+
+            assert_eq!(listed, described, "{method} {path}");
+        }
+    }
+
+    #[test]
     fn only_api_key_routes_skip_the_address_limit() {
         for route in routes() {
             let limited = route.limit.is_some();
