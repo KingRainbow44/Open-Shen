@@ -3,6 +3,7 @@
 mod audit;
 mod clock;
 mod nodes;
+mod plugins;
 mod router;
 
 use std::fmt;
@@ -23,6 +24,7 @@ pub use crate::proto::{
 };
 pub use audit::audit_outcome;
 pub use nodes::{AdminNode, check_grant, flag_node, op_node, required_nodes};
+pub use plugins::{ADMIN_SENDER, ServerPlugins};
 pub use router::{AdminRouter, RUN_TIMEOUT, op_name, text_mail};
 
 use crate::address::identity::{Region, ServerId};

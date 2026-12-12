@@ -3,11 +3,30 @@
 use crate::address::identity::{Identity, Scope, ServerId, ServiceKind};
 use crate::address::subject::{Delivery, QueueGroup, Subject, SubjectError};
 use crate::address::typed::{Route, TopicRoute};
-use crate::proto::{PluginMessage, PluginReply};
+use crate::proto::{PluginAdminReq, PluginAdminRsp, PluginMessage, PluginReply};
 
-/// The one operation sdk and dispatch serve per instance.
-pub(crate) const MESSAGE_OPERATION: &str = "plugin.msg";
+const MESSAGE_OPERATION: &str = "plugin.msg";
 const CAST_OPERATION: &str = "plugin.cast";
+const ADMIN_OPERATION: &str = "plugin.admin";
+/// The only operations sdk and dispatch serve per instance.
+pub(crate) const GLOBAL_INSTANCE_OPERATIONS: [&str; 2] = [MESSAGE_OPERATION, ADMIN_OPERATION];
+
+/// `<scope>.<kind>.<id>.plugin.admin`: admin's calls to one server's plugin host.
+///
+/// `scope` is admin's region; sdk and dispatch always sit under `global`.
+pub fn admin_route(
+    scope: &Scope,
+    kind: ServiceKind,
+    server: ServerId,
+) -> Result<Route<PluginAdminReq, PluginAdminRsp>, SubjectError> {
+    let scope = if kind.is_global() {
+        &Scope::Global
+    } else {
+        scope
+    };
+
+    Subject::instance(scope, kind, server, ADMIN_OPERATION).map(Route::new)
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PluginTarget {
@@ -135,6 +154,16 @@ mod tests {
             Subject::instance(&Scope::Global, ServiceKind::Sdk, id(2), "plugin.other"),
             error
         );
+    }
+
+    #[test]
+    fn every_server_takes_admin_calls_on_its_own_subject() {
+        let game = admin_route(&dev(), ServiceKind::Game, id(3)).unwrap();
+        let sdk = admin_route(&dev(), ServiceKind::Sdk, id(2)).unwrap();
+
+        assert_eq!(game.subject.as_str(), "dev.game.3.plugin.admin");
+        assert_eq!(sdk.subject.as_str(), "global.sdk.2.plugin.admin");
+        assert!(Subject::parse("global.sdk.2.plugin.admin").is_ok());
     }
 
     #[test]

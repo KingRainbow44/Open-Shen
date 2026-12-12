@@ -714,7 +714,7 @@ impl AdminRouter {
         self.finish(caller, &op, &scope, None, revoked).await
     }
 
-    fn scope(&self, region: Option<&Region>) -> Scope {
+    pub(super) fn scope(&self, region: Option<&Region>) -> Scope {
         match region {
             Some(region) => Scope::Region(region.clone()),
             None => self.broker.scope().clone(),
@@ -976,7 +976,11 @@ impl AdminRouter {
         Ok(map.of_uid(uid))
     }
 
-    async fn servers(&self, scope: &Scope, kind: u32) -> Result<Vec<ServerInfo>, AdminError> {
+    pub(super) async fn servers(
+        &self,
+        scope: &Scope,
+        kind: u32,
+    ) -> Result<Vec<ServerInfo>, AdminError> {
         let request = ListServersReq { kind, ..ListServersReq::default() };
         let rsp = self
             .ask(node::SERVER_LIST.to(scope), &request, "node")
@@ -2106,7 +2110,7 @@ fn import_error(error: BrokerError) -> AdminError {
     }
 }
 
-fn broker_error(service: &'static str, error: BrokerError) -> AdminError {
+pub(super) fn broker_error(service: &'static str, error: BrokerError) -> AdminError {
     match error {
         BrokerError::NoResponders { .. } | BrokerError::Closed => {
             AdminError::Unavailable(service.to_owned())
