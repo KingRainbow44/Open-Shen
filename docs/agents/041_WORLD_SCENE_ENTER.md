@@ -1647,3 +1647,11 @@ feature each proves:
   `a_transmit_still_replaces_an_unfinished_entry_of_another_kind_as_official`,
   `a_resent_transmit_replaces_the_entry_its_client_never_answered`,
   `a_newer_entry_drops_a_held_transmit`.
+- [12-12-2026 (02:31:28)] On `fix/world-scene-no-teleport-mid-entry`: regression on the dev server, uid 75, 07:23Z.
+  A rewind transmit replaced the login entry at `Done`, the login `PostEnterSceneReq` got 521 and
+  the client never readied the new entry (white loading screen). Both holds now apply: a move is
+  held while any entry is at `Done` (login included), or while an entry of the same reason runs
+  at any state, unless it resends that entry's own spot. A transmit over the login entry at
+  `Notified`, `Ready` or `Initialized` still replaces it (q188). Test
+  `a_transmit_over_the_done_login_entry_waits_for_its_post` (seen failing first); the login burst
+  test now starts from an initialized login entry.
