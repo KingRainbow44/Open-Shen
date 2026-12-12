@@ -311,6 +311,7 @@ mod tests {
         }
         assert_eq!(locale(&HeaderMap::new(), CLIENT_LANGUAGE), Locale::EnUs);
     }
+
     fn http_config() -> HttpConfig {
         toml::from_str("listen = \"127.0.0.1:0\"").unwrap()
     }
