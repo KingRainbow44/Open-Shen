@@ -1,7 +1,7 @@
 pub(crate) mod in_process;
 pub(crate) mod incoming;
 #[cfg(feature = "nats")]
-mod nats;
+pub(crate) mod nats;
 
 use std::sync::{Arc, OnceLock};
 use std::time::Duration;
@@ -213,6 +213,10 @@ impl Broker {
 
     pub fn scope(&self) -> &Scope {
         &self.identity.scope
+    }
+
+    pub(crate) fn backend(&self) -> &Backend {
+        &self.backend
     }
 
     /// The bus behind an in-process broker.

@@ -7,7 +7,7 @@ publish.workspace = true
 
 [features]
 default = ["nats"]
-nats = ["dep:async-nats", "dep:futures-util"]
+nats = ["dep:async-nats", "dep:futures-util", "async-nats/kv"]
 
 [dependencies]
 async-nats = { workspace = true, optional = true }

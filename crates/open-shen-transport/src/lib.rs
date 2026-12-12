@@ -9,6 +9,7 @@ mod config;
 mod error;
 mod hotfix;
 pub mod hub;
+pub mod kv;
 mod metrics;
 pub mod multi;
 pub mod plugin;

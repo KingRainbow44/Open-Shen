@@ -23,6 +23,8 @@ pub(crate) struct NatsBackend {
     client: Client,
     closed: watch::Receiver<bool>,
     close_limit: Duration,
+    jetstream_domain: Option<String>,
+    kv_replicas: usize,
 }
 
 /// What the event callback keeps between events.
@@ -91,7 +93,21 @@ impl NatsBackend {
             client,
             closed: closed_rx,
             close_limit: Duration::from_millis(common.request_timeout_ms),
+            jetstream_domain: config.jetstream_domain.clone(),
+            kv_replicas: config.kv_replicas,
         })
+    }
+
+    pub(crate) fn client(&self) -> &Client {
+        &self.client
+    }
+
+    pub(crate) fn jetstream_domain(&self) -> Option<&str> {
+        self.jetstream_domain.as_deref()
+    }
+
+    pub(crate) fn kv_replicas(&self) -> usize {
+        self.kv_replicas
     }
 
     pub(crate) async fn publish(

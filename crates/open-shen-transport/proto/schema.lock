@@ -671,6 +671,8 @@ message KickPlayerReq
 message KickPlayerRsp
   field 1 retcode int32 implicit
   field 2 outcome KickOutcome implicit
+message LeaseBin
+  field 1 owner string implicit
 message ListApiKeysReq
 message ListApiKeysRsp
   field 1 retcode int32 implicit

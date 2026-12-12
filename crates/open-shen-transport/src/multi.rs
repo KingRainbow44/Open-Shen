@@ -23,6 +23,11 @@ impl PartitionMap {
     /// Serves the region-wide services and records.
     pub const REGION: Partition = Partition(0);
 
+    /// A split region's virtual partitions; leases move them between instances.
+    pub const SPLIT_DEFAULT: Self = Self::new(NonZeroU16::new(64).unwrap());
+
+    pub const ALL_IN_ONE: Self = Self::new(NonZeroU16::MIN);
+
     pub const fn new(count: NonZeroU16) -> Self {
         Self { count }
     }
@@ -41,6 +46,10 @@ impl PartitionMap {
 
     pub const fn count(self) -> u16 {
         self.count.get()
+    }
+
+    pub fn all(self) -> impl Iterator<Item = Partition> {
+        (0..self.count.get()).map(Partition)
     }
 
     pub fn of_uid(self, uid: Uid) -> Partition {
@@ -102,6 +111,17 @@ mod tests {
         assert_eq!(three.of_key(u32::MAX), Partition(0));
         assert_eq!(map(1).of_uid(Uid(123_456_789)), PartitionMap::REGION);
         assert_eq!(PartitionMap::REGION, Partition(0));
+    }
+
+    #[test]
+    fn a_split_region_has_64_partitions_and_the_all_in_one_one() {
+        assert_eq!(PartitionMap::SPLIT_DEFAULT.all().count(), 64);
+        assert_eq!(
+            PartitionMap::SPLIT_DEFAULT.all().last(),
+            Some(Partition(63))
+        );
+        let single: Vec<_> = PartitionMap::ALL_IN_ONE.all().collect();
+        assert_eq!(single, [PartitionMap::REGION]);
     }
 
     #[test]

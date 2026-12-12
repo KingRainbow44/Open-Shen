@@ -50,6 +50,9 @@ pub struct NatsConfig {
     pub urls: Vec<String>,
     pub credentials_file: Option<PathBuf>,
     pub token: Option<String>,
+    /// Unset until a server opens a KV bucket, which then refuses to start.
+    pub jetstream_domain: Option<String>,
+    pub kv_replicas: usize,
 }
 
 #[cfg(feature = "nats")]
@@ -59,6 +62,9 @@ struct NatsToml {
     urls: Vec<String>,
     credentials_file: Option<PathBuf>,
     token: Option<String>,
+    jetstream_domain: Option<String>,
+    #[serde(default = "defaults::kv_replicas", deserialize_with = "nonzero")]
+    kv_replicas: usize,
 }
 
 #[derive(Clone, Debug, Deserialize)]
@@ -142,11 +148,18 @@ impl TryFrom<NatsToml> for NatsConfig {
         if toml.token.is_some() && toml.credentials_file.is_some() {
             return Err("broker.nats takes `token` or `credentials_file`, not both");
         }
+        if let Some(domain) = &toml.jetstream_domain
+            && !is_domain_name(domain)
+        {
+            return Err("broker.nats.jetstream_domain takes letters, digits, `_` and `-` only");
+        }
 
         Ok(Self {
             urls: toml.urls,
             credentials_file: toml.credentials_file,
             token: toml.token,
+            jetstream_domain: toml.jetstream_domain,
+            kv_replicas: toml.kv_replicas,
         })
     }
 }
@@ -157,6 +170,14 @@ impl NatsConfig {
     pub(crate) fn printable_urls(&self) -> Vec<String> {
         self.urls.iter().map(|url| redact_userinfo(url)).collect()
     }
+}
+
+/// The domain lands in `$JS.<domain>.API`, so a `.` or wildcard would change the subject.
+#[cfg(feature = "nats")]
+fn is_domain_name(domain: &str) -> bool {
+    let allowed = |c: char| c.is_ascii_alphanumeric() || c == '_' || c == '-';
+
+    !domain.is_empty() && domain.chars().all(allowed)
 }
 
 #[cfg(feature = "nats")]
@@ -175,6 +196,8 @@ impl fmt::Debug for NatsConfig {
             .field("urls", &self.printable_urls())
             .field("credentials_file", &self.credentials_file)
             .field("token", &self.token.as_ref().map(|_| "<redacted>"))
+            .field("jetstream_domain", &self.jetstream_domain)
+            .field("kv_replicas", &self.kv_replicas)
             .finish()
     }
 }
@@ -208,6 +231,11 @@ mod defaults {
 
     pub(super) fn max_payload_bytes() -> usize {
         super::DEFAULT_MAX_PAYLOAD
+    }
+
+    #[cfg(feature = "nats")]
+    pub(super) fn kv_replicas() -> usize {
+        1
     }
 }
 
@@ -278,7 +306,57 @@ mod tests {
             assert_eq!(nats.urls, ["nats://nats:4222", "nats://backup:4222"]);
             assert_eq!(nats.token.as_deref(), Some("s3cret"));
             assert_eq!(nats.credentials_file, None);
+            assert_eq!(nats.jetstream_domain, None);
+            assert_eq!(nats.kv_replicas, 1);
         }
+    }
+
+    #[cfg(feature = "nats")]
+    #[test]
+    fn nats_jetstream_domain_and_kv_replicas_parse_from_toml() {
+        let config = parse(
+            r#"
+            [broker]
+            kind = "nats"
+
+            [broker.nats]
+            urls = ["nats://leaf:4222"]
+            jetstream_domain = "eu-1"
+            kv_replicas = 3
+            "#,
+        );
+        let BackendConfig::Nats { nats } = config.backend else {
+            panic!("expected the nats backend");
+        };
+
+        assert_eq!(nats.jetstream_domain.as_deref(), Some("eu-1"));
+        assert_eq!(nats.kv_replicas, 3);
+    }
+
+    #[cfg(feature = "nats")]
+    #[test]
+    fn a_jetstream_domain_that_would_change_the_api_subject_is_refused_at_load() {
+        for domain in ["", "hub.eu", "hub*", "hub>", "a b"] {
+            let text = format!(
+                "[broker]\nkind = \"nats\"\n[broker.nats]\nurls = [\"nats://nats:4222\"]\n\
+                 jetstream_domain = \"{domain}\"\n"
+            );
+
+            let refused = toml::from_str::<Root>(&text);
+
+            assert!(refused.is_err(), "{domain:?}");
+        }
+    }
+
+    #[cfg(feature = "nats")]
+    #[test]
+    fn zero_kv_replicas_are_refused_at_load() {
+        let text = "[broker]\nkind = \"nats\"\n[broker.nats]\nurls = [\"nats://nats:4222\"]\n\
+                    kv_replicas = 0\n";
+
+        let refused = toml::from_str::<Root>(text);
+
+        assert!(refused.is_err());
     }
 
     #[cfg(feature = "nats")]
