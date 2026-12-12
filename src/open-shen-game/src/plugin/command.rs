@@ -508,7 +508,7 @@ mod tests {
     use crate::commands::testing::{ME, parsed_with_handler};
     use crate::config::ConsoleConfig;
     use crate::plugin::testing::{
-        COMMANDS, Fixtures, GREETER, LOGIN, MONSTER_DIED, SYSTEM_MESSAGE, world,
+        COMMANDS, Fixtures, GREETER, LOGIN, MONSTER_DIED, SYSTEM_MESSAGE, demo, world,
     };
 
     const UID: Uid = Uid(10_001);
@@ -809,9 +809,14 @@ mod tests {
         assert_eq!(render::plain(&reply), ["10001 killed 2 monsters."]);
     }
 
+    const GIFT: &[&str] = &[LOGIN, COMMANDS, "game.write.grant_items", ADMIN_OP];
+
     fn later_gift(test: &str) -> (Fixtures, World, LaterReply) {
-        let nodes = [LOGIN, COMMANDS, "game.write.grant_items", ADMIN_OP];
-        let fixtures = Fixtures::new(test).add("item_gift", "item_gift", &nodes, 0);
+        gift_later(Fixtures::new(test).add("item_gift", "item_gift", GIFT, 0))
+    }
+
+    /// `gift` from player 10001 to 10002, in another world, so the plugin answers it later.
+    fn gift_later(fixtures: Fixtures) -> (Fixtures, World, LaterReply) {
         let plugins = fixtures.load();
         let gift = plugin_command(&registry(&plugins), "gift");
         let (mut world, _) = world(&plugins, NOTHING);
@@ -844,6 +849,57 @@ mod tests {
 
         let reply = later.wait().await.unwrap();
         assert_eq!(render::plain(&reply), ["Sent 10002 the gift."]);
+    }
+
+    /// The answer to `fixture`'s `gift`, sent from its thread instance once the op replied.
+    async fn thread_gift(fixture: &str) -> Vec<String> {
+        let fixtures = Fixtures::new(fixture)
+            .add(fixture, fixture, GIFT, 0)
+            .threaded(fixture);
+        let (_fixtures, mut world, later) = gift_later(fixtures);
+
+        granted(&mut world);
+
+        render::plain(&later.wait().await.unwrap())
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn the_typescript_greeters_gift_answers_once_its_awaited_op_replies() {
+        assert_eq!(thread_gift("greeter_ts").await, ["Sent 10002 the gift."]);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn the_python_greeters_gift_answers_once_its_awaited_op_replies() {
+        assert_eq!(thread_gift("greeter_py").await, ["Sent 10002 the gift."]);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn the_csharp_greeters_gift_answers_once_its_awaited_op_replies() {
+        assert_eq!(thread_gift("greeter_cs").await, ["Sent 10002 the gift."]);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn the_c_greeters_gift_answers_once_its_op_replies() {
+        assert_eq!(thread_gift("greeter_c").await, ["Sent 10002 the gift."]);
+    }
+
+    #[test]
+    fn the_csharp_demo_says_hello_to_the_console_and_to_a_player() {
+        let fixtures = demo("command-demo-hello");
+        let plugins = fixtures.load();
+        let stock = CommandRegistry::new(crate::commands::stock_commands()).unwrap();
+        let hello = command_defs(&plugins, &stock).pop().unwrap();
+        let (handler, from_player) = parsed_with_handler(hello, "hello-world").unwrap();
+        let Handler::Plugin(hello) = handler else {
+            panic!("hello-world is not a plugin command");
+        };
+        let from_console = Args::default().with_caller(Caller::Operator);
+
+        let to_player = plugins.on_service(hello, &from_player).unwrap();
+        let to_console = plugins.on_service(hello, &from_console).unwrap();
+
+        assert_eq!(render::plain(&to_player), ["Hello, player!"]);
+        assert_eq!(render::plain(&to_console), ["Hello, console!"]);
     }
 
     #[tokio::test(start_paused = true)]

@@ -320,20 +320,25 @@ fn fire(world: &mut World, fired: Fired) {
 
 #[cfg(test)]
 mod tests {
-    use open_shen_ecs::prelude::{PLUGIN_API, Plugin};
+    use open_shen_ecs::prelude::{PLUGIN_API, Plugin, spawn_player};
     use std::ptr;
 
+    use open_shen_player_core::item::{self, BagLimits};
     use open_shen_plugin_host::wit::events::{Event, PlayerLogin};
     use open_shen_plugin_host::wit::storage::Host as _;
+    use open_shen_types::{ItemId, Uid};
 
     use super::*;
-    use crate::plugin::testing::{COMMANDS, Fixtures, LOGIN, SYSTEM_MESSAGE, world};
+    use crate::plugin::testing::{COMMANDS, Fixtures, LOGIN, SYSTEM_MESSAGE, demo, world};
 
     const NOTHING: Plugin = Plugin {
         name: "test-nothing",
         api: PLUGIN_API,
         build: |_| {},
     };
+    const FIRST: Uid = Uid(10_001);
+    const SECOND: Uid = Uid(10_002);
+    const PRIMOGEM: ItemId = ItemId(201);
 
     fn greeter(test: &str) -> Fixtures {
         Fixtures::new(test).add("greeter", "greeter", &[LOGIN, COMMANDS, SYSTEM_MESSAGE], 0)
@@ -459,6 +464,69 @@ mod tests {
         assert_eq!(timers(&world), 0);
         assert!(!world.resource_mut::<PluginWorld>().is_stale(0));
         assert!(world.resource_mut::<PluginWorld>().is_created(0));
+    }
+
+    /// `uid` logs in to the C# demo's world, its call running on the demo's thread instance.
+    fn demo_login(world: &mut World, uid: Uid) {
+        let login = Event::PlayerLoggedIn(PlayerLogin { uid: uid.0, last_ms: 0, now_ms: 1 });
+        let called = call(world, 0, |instance| instance.on_event(&login));
+
+        assert!(matches!(called, Some(Ok(()))));
+    }
+
+    #[test]
+    fn the_csharp_demo_grants_160_primogems_on_login() {
+        let fixtures = demo("demo-login");
+        let (mut world, _) = world(&fixtures.load(), NOTHING);
+        world.insert_resource(BagLimits::default());
+        let player = spawn_player(&mut world, FIRST).unwrap();
+
+        demo_login(&mut world, FIRST);
+
+        assert_eq!(item::count(&world, player, PRIMOGEM), 160);
+    }
+
+    #[test]
+    fn the_csharp_demo_arms_one_repeating_mail_timer_per_world() {
+        let fixtures = demo("demo-armed");
+        let (mut world, _) = world(&fixtures.load(), NOTHING);
+        world.insert_resource(BagLimits::default());
+        spawn_player(&mut world, FIRST).unwrap();
+        spawn_player(&mut world, SECOND).unwrap();
+
+        demo_login(&mut world, FIRST);
+        demo_login(&mut world, SECOND);
+
+        let armed = &world.resource::<PluginWorld>().timers[0];
+        assert_eq!(armed.len(), 1);
+        assert!(armed.values().all(|timer| !timer.once));
+    }
+
+    #[test]
+    fn the_csharp_demos_timer_mails_every_player_in_the_world() {
+        let fixtures = demo("demo-mail");
+        let plugins = fixtures.load();
+        let (mut world, _) = world(&plugins, NOTHING);
+        world.insert_resource(BagLimits::default());
+        spawn_player(&mut world, FIRST).unwrap();
+        spawn_player(&mut world, SECOND).unwrap();
+        demo_login(&mut world, FIRST);
+        let (&id, armed) = world.resource::<PluginWorld>().timers[0]
+            .iter()
+            .next()
+            .unwrap();
+        let fired = Fired {
+            id: armed.timer,
+            owner: Entity::PLACEHOLDER,
+            payload: payload(0, id),
+            late: Duration::ZERO,
+        };
+
+        fire(&mut world, fired);
+
+        // A mail is multi's, so each routes through the router on a ticket of its own.
+        let routed = plugins.host.plugins()[0].next_ticket() - 1;
+        assert_eq!(routed, 2);
     }
 
     #[test]

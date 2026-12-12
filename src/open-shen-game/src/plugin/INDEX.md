@@ -51,7 +51,7 @@ imports, world timers, plugin GM commands and packet hooks.
   (entries of plugins not loaded kept), 64 KiB per plugin and 256 KiB per player;
   `storage.player-*`.
 - `testing.rs`: The SDK fixtures in a temp plugins dir with their config (a 1 s call deadline,
-  `threaded` for thread instances),
+  `threaded` for thread instances, `demo` for the C# demo on them),
   and a world with the bridge attached, optionally with the inbox its plugins inject into.
 - `world.rs`: `PluginWorld` (each plugin's world instance, made on first call and dropped with
   the world, or its thread instance, refused while already mid-call, its world-local stores dropped

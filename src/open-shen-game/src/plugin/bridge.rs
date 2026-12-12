@@ -975,6 +975,45 @@ mod tests {
         assert_eq!(chat_lines(&mut world), ["Printed.", "Welcome back."]);
     }
 
+    /// The chat lines `fixture` sends a login from its thread instance.
+    #[cfg(feature = "feature-social")]
+    fn thread_greeting(fixture: &str) -> Vec<String> {
+        let fixtures = Fixtures::new(fixture)
+            .add(fixture, fixture, GREETER, 0)
+            .threaded(fixture);
+        let (mut world, registry) = world(&fixtures.load(), NOTHING);
+        let player = spawn_player(&mut world, UID).unwrap();
+
+        emit(&mut world, login(player));
+        settled(&mut world, &registry);
+
+        chat_lines(&mut world)
+    }
+
+    #[cfg(feature = "feature-social")]
+    #[test]
+    fn the_typescript_greeter_welcomes_a_login_from_its_thread_instance() {
+        assert_eq!(thread_greeting("greeter_ts"), ["Welcome back."]);
+    }
+
+    #[cfg(feature = "feature-social")]
+    #[test]
+    fn the_python_greeter_welcomes_a_login_from_its_thread_instance() {
+        assert_eq!(thread_greeting("greeter_py"), ["Welcome back."]);
+    }
+
+    #[cfg(feature = "feature-social")]
+    #[test]
+    fn the_csharp_greeter_welcomes_a_login_from_its_thread_instance() {
+        assert_eq!(thread_greeting("greeter_cs"), ["Welcome back."]);
+    }
+
+    #[cfg(feature = "feature-social")]
+    #[test]
+    fn the_c_greeter_welcomes_a_login_from_its_thread_instance() {
+        assert_eq!(thread_greeting("greeter_c"), ["Welcome back."]);
+    }
+
     #[test]
     fn the_builder_adds_the_bridge_after_game_seam_once_a_plugin_loaded() {
         let fixtures = Fixtures::new("builder-order").add("greeter", "greeter", GREETER, 0);
