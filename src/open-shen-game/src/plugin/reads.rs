@@ -23,7 +23,7 @@ use open_shen_world_scene::ids::{InScene, entity_by_id};
 use open_shen_world_scene::movement::location::PlayerLocation;
 use open_shen_world_scene::scene::SceneRoot;
 
-use super::world;
+use super::{op, script, storage, world};
 
 /// What `entities-near` answers at most.
 const NEAR_CAP: usize = 256;
@@ -38,9 +38,13 @@ const IMPORTS: GameImports = GameImports {
     entities_near,
     count_item,
     quest_state_of,
+    run_op: op::run_op,
     send_system_message,
     set_timer,
     cancel_timer,
+    player_data: storage::player_data,
+    set_player_data: storage::set_player_data,
+    script_call: script::call,
 };
 
 #[derive(Clone, Copy)]
@@ -74,7 +78,7 @@ pub(super) fn scoped<R>(world: &mut World, plugin: usize, run: impl FnOnce() -> 
     run()
 }
 
-fn with_world<R>(
+pub(super) fn with_world<R>(
     read: impl FnOnce(&mut World, usize) -> Result<R, HostError>,
 ) -> Result<R, HostError> {
     let scope = SCOPE.take().ok_or(HostError::WrongInstance)?;
@@ -85,7 +89,7 @@ fn with_world<R>(
     read(world, scope.plugin)
 }
 
-fn player_of(world: &World, uid: u32) -> Result<Entity, HostError> {
+pub(super) fn player_of(world: &World, uid: u32) -> Result<Entity, HostError> {
     world
         .resource::<PlayerIndex>()
         .get(Uid(uid))

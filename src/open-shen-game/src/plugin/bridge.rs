@@ -190,6 +190,7 @@ pub(super) fn types() -> Vec<(TypeId, &'static [EventKind])> {
 }
 
 fn build(r: &mut Registrar) {
+    r.persist(super::storage::PLUGIN_DATA);
     r.on_event(bridge::<PlayerEvent>);
     r.on_event(bridge::<PlayerJoinedWorld>);
     r.on_event(bridge::<PlayerLeftWorld>);

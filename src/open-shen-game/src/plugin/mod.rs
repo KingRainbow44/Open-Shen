@@ -3,7 +3,10 @@
 mod bridge;
 mod check;
 mod command;
+mod op;
 mod reads;
+mod script;
+mod storage;
 #[cfg(test)]
 mod testing;
 mod world;
@@ -25,7 +28,9 @@ use tracing::{info, warn};
 
 pub(crate) use bridge::PLUGIN;
 pub(crate) use check::admit;
-pub(crate) use command::{PluginCommand, command_defs, run_service_command, run_world_command};
+pub(crate) use command::{
+    LaterReply, PluginCommand, command_defs, run_service_command, run_world_command,
+};
 pub(crate) use world::PluginWorld;
 
 /// Past this many events waiting for one plugin's service instance, the oldest is dropped.

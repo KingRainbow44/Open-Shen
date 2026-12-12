@@ -139,18 +139,37 @@ pub(crate) async fn command(
         .run(move |cx| {
             let player = cx.world.resource::<PlayerIndex>().get(uid);
             let player = player.ok_or(AdminError::NotHere)?;
-            exec(cx.world, player, &op, lang).map_err(|error| error.into_admin(locale))
+            let ran = exec(cx.world, player, &op, lang).map_err(|error| error.into_admin(locale));
+            #[cfg(feature = "plugins")]
+            if let Some(later) = cx.world.remove_resource::<crate::plugin::LaterReply>() {
+                return Ok(Ran::Later(later));
+            }
+
+            Ok(Ran::Now(ran))
         })
         .await;
 
-    match ran {
-        Ok(outcome) => outcome,
-        Err(WorldError::Gone(_)) => Err(AdminError::NotHere),
+    let ran = match ran {
+        Ok(ran) => ran?,
+        Err(WorldError::Gone(_)) => return Err(AdminError::NotHere),
         Err(error @ WorldError::Panicked(_)) => {
             warn!(%uid, %error, "admin command failed in the world");
-            Err(AdminError::Internal(locale.text("admin-world-failed")))
+            return Err(AdminError::Internal(locale.text("admin-world-failed")));
         }
+    };
+
+    match ran {
+        Ran::Now(outcome) => outcome,
+        #[cfg(feature = "plugins")]
+        Ran::Later(later) => later.wait().await.map_err(AdminError::BadArgument),
     }
+}
+
+/// An op's reply, or the one a plugin command gives later.
+enum Ran {
+    Now(Result<Reply, AdminError>),
+    #[cfg(feature = "plugins")]
+    Later(crate::plugin::LaterReply),
 }
 
 /// A teleport to a player made one to where they stand, read on this process.

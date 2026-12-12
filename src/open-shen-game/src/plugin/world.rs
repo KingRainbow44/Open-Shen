@@ -85,6 +85,21 @@ impl PluginWorld {
     }
 }
 
+impl Drop for PluginWorld {
+    fn drop(&mut self) {
+        for plugin in self.plugins.host.plugins() {
+            plugin.forget_world(self.id);
+        }
+    }
+}
+
+/// The plugin's id, which its saved bytes and audit rows go by.
+pub(super) fn plugin_id(world: &World, plugin: usize) -> String {
+    let plugins = world.resource::<PluginWorld>();
+
+    plugins.plugins.host.plugins()[plugin].id().to_string()
+}
+
 /// Runs `run` on the plugin's instance for this world, with the world readable through imports.
 ///
 /// None when the world has no plugins or the plugin is already mid-call.

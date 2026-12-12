@@ -19,3 +19,8 @@ message PartData
 message PlayerData
   field 1 format uint32 implicit
   field 2 parts PartData repeated
+message PluginDataBin
+  field 1 entries PluginEntryBin repeated
+message PluginEntryBin
+  field 1 plugin string implicit
+  field 2 data bytes implicit
