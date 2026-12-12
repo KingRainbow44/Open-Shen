@@ -154,10 +154,11 @@ const UID_FOR_ACCOUNT: &str = "SELECT uid, account_id, banned_until, ban_reason,
     purge_after FROM player_uid WHERE account_id = ?";
 const UID_ROW: &str = "SELECT uid, account_id, banned_until, ban_reason, deleted_at, \
     purge_after FROM player_uid WHERE uid = ?";
-// Uids below `first` are reserved, so they never seed the next one.
-const INSERT_NEXT_UID: &str = "INSERT INTO player_uid (uid, account_id, created_at) \
-    SELECT candidate_uid, ?, ? FROM (SELECT COALESCE(MAX(uid) + 1, ?) AS candidate_uid \
-    FROM player_uid WHERE uid >= ?) AS candidate WHERE candidate_uid <= ?";
+/// `LAST_INSERT_ID(expr)` hands the new value back in the statement's own result.
+const NEXT_UID: &str = "UPDATE player_uid_seq SET last_uid = LAST_INSERT_ID(last_uid + 1)";
+const TOP_UID: &str = "SELECT MAX(uid) FROM player_uid";
+const RAISE_UID_SEQ: &str = "UPDATE player_uid_seq SET last_uid = GREATEST(last_uid, ?)";
+const INSERT_UID: &str = "INSERT INTO player_uid (uid, account_id, created_at) VALUES (?, ?, ?)";
 const SET_UID_BAN: &str = "UPDATE player_uid SET banned_until = ?, ban_reason = ? WHERE uid = ?";
 const MARK_PLAYER_DELETED: &str = "UPDATE player_uid SET deleted_at = ?, purge_after = ? \
     WHERE uid = ? AND deleted_at IS NULL";
@@ -1064,30 +1065,50 @@ impl MySqlStore {
                 return Ok(existing.uid);
             }
 
-            let inserted = sqlx::query(INSERT_NEXT_UID)
+            let next = sqlx::query(NEXT_UID)
+                .execute(&self.pool)
+                .await?
+                .last_insert_id();
+            if next < u64::from(first.0) {
+                self.raise_uid_seq(first).await?;
+                continue;
+            }
+
+            let Ok(uid) = u32::try_from(next) else {
+                return Err(DataError::UidRangeExhausted(first));
+            };
+
+            let inserted = sqlx::query(INSERT_UID)
+                .bind(i64::from(uid))
                 .bind(i64::from(account.0))
                 .bind(stored_millis(now))
-                .bind(i64::from(first.0))
-                .bind(i64::from(first.0))
-                .bind(i64::from(u32::MAX))
                 .execute(&self.pool)
                 .await;
             match inserted {
-                Ok(inserted) if inserted.rows_affected() == 0 => {
-                    return Err(DataError::UidRangeExhausted(first));
-                }
-                // No `RETURNING`: the next pass reads the uid back by its unique `account_id`.
-                Ok(_) => {}
-                // Either another dbgate took this uid, or gave this account one; recheck both.
-                Err(error) if is_lost_race(&error) => {}
+                Ok(_) => return Ok(Uid(uid)),
+                // Either another dbgate gave this account a uid, or an older one took this uid.
+                Err(error) if is_lost_race(&error) => self.raise_uid_seq(first).await?,
                 Err(error) => return Err(error.into()),
             }
         }
 
-        match self.uid_for_account(account).await? {
-            Some(existing) => Ok(existing.uid),
-            None => Err(DataError::UidAllocationFailed(account)),
-        }
+        Err(DataError::UidAllocationFailed(account))
+    }
+
+    /// Moves the uid sequence up to the highest stored uid, or to just below `first`.
+    async fn raise_uid_seq(&self, first: Uid) -> Result<(), DataError> {
+        let top: Option<i64> = sqlx::query(TOP_UID)
+            .fetch_one(&self.pool)
+            .await?
+            .try_get(0)?;
+        let target = top.unwrap_or(0).max(i64::from(first.0) - 1);
+
+        sqlx::query(RAISE_UID_SEQ)
+            .bind(target)
+            .execute(&self.pool)
+            .await?;
+
+        Ok(())
     }
 
     pub async fn set_uid_ban(

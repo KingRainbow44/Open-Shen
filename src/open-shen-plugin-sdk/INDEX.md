@@ -9,6 +9,8 @@ The `open-shen:plugin` WIT package, the Rust guest SDK and the guest packages fo
 ---
 
 - `.gitignore`: The build output of the guest-language examples and packages.
+- `README.md`: The quick start for plugin authors: a first Rust plugin, its build, install and
+  reload, and links to the other languages' guides.
 - `examples/`: Standalone `wasm32-wasip2` guest crates, each its own workspace: `address_guard`
   (refuses the gate's `session.token` check for its config's addresses), `announcer` (a
   `ServerAnnounceNotify` built with `open-shen-plugin-proto`, once a scene loads), `chat_filter` (answers the
@@ -34,7 +36,8 @@ The `open-shen:plugin` WIT package, the Rust guest SDK and the guest packages fo
   rules, records their events and node's, lists them with `heard`), `script_define` (defines the
   `ScriptLib` names its config lists, answering the integers' sum and the calling group),
   `session_log` (logs the gate's
-  session events, lists them with `sessions`), and the fault fixtures `spin`, `memory_hog`, `panicker` (also in `on-restore`), `sleeper`.
+  session events, lists them with `sessions`), and the fault fixtures `spin`, `memory_hog`, `panicker` (also in `on-restore`), `sleeper`;
+  `README.md` tables every example with its language and whether it is a test-only fixture.
 - `fixtures/`: The examples built as components by `tools/plugin-fixtures.sh`, committed for
   the host's tests.
 - `guests/dotnet/`: The C# package, namespace `OpenShen.Plugins`: `OpenShen.Plugins.targets`

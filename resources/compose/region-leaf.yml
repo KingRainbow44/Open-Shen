@@ -1,0 +1,80 @@
+# Appended to a region's COMPOSE_FILE: a local NATS linked to infra, which every server uses.
+configs:
+    leaf:
+        # The hub's TLS listener from infra-leaf.yml; a link that is down leaves this region running.
+        content: |
+            port: 4222
+            http_port: 8222
+            max_payload: 10MB
+            authorization {
+                users: [{ user: open_shen, password: $$NATS_TOKEN }]
+            }
+            jetstream {
+                domain: ${REGION:?set REGION}
+                store_dir: /data
+                max_file_store: ${NATS_JS_MAX_FILE:-10G}
+                max_memory_store: ${NATS_JS_MAX_MEMORY:-512M}
+            }
+
+            leafnodes {
+                remotes [{
+                    # Built at start from the secret, so `docker compose config` never shows it.
+                    url: $$NATS_LEAF_URL
+                    tls { ca_file: /etc/nats/hub-ca.pem }
+                }]
+            }
+
+secrets:
+    nats-leaf-password:
+        environment: NATS_LEAF_PASSWORD
+
+# Set here, so a region env file without `NATS_URL` can't fall back to infra's NATS.
+x-leaf-broker: &leaf-broker
+    environment:
+        OPEN_SHEN__BROKER__NATS__URLS: '["nats://leaf:4222"]'
+
+services:
+    # Region network only: on the shared one, every region's leaf would answer to `leaf`.
+    leaf:
+        image: nats:2.15-alpine
+        restart: unless-stopped
+        entrypoint:
+            - /bin/sh
+            - -c
+            - |
+                password=$$(cat /run/secrets/nats-leaf-password)
+                if [ -z "$$password" ]; then
+                    echo "set NATS_LEAF_PASSWORD to this region's password in infra's NATS_LEAF_USERS" >&2
+                    exit 1
+                fi
+                export NATS_LEAF_URL="tls://leaf_$$REGION:$$password@$$NATS_HUB"
+                exec nats-server -c /etc/nats/nats.conf
+        command: []
+        environment:
+            NATS_TOKEN: ${NATS_TOKEN:?set NATS_TOKEN}
+            REGION: ${REGION:?set REGION}
+            NATS_HUB: ${NATS_HUB:?set NATS_HUB to infra's leaf listener as HOST:7422}
+        configs: [{ source: leaf, target: /etc/nats/nats.conf }]
+        secrets: [nats-leaf-password]
+        volumes:
+            - ${NATS_HUB_CA:?set NATS_HUB_CA to the CA file that signed infra's leaf certificate}:/etc/nats/hub-ca.pem:ro
+            - leaf-js:/data
+        networks: [region]
+        healthcheck:
+            interval: 10s
+            timeout: 5s
+            retries: 3
+            start_period: 30s
+            test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8222/healthz?js-enabled-only=true"]
+
+    node:
+        <<: *leaf-broker
+        depends_on: { leaf: { condition: service_healthy } }
+    dbgate: *leaf-broker
+    game-1: *leaf-broker
+    gate-1: *leaf-broker
+    multi: *leaf-broker
+    admin: *leaf-broker
+
+volumes:
+    leaf-js: {}

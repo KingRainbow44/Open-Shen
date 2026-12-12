@@ -434,6 +434,19 @@ pub mod sdk {
     pub const PLUGIN_KV: Rpc<PluginKvReq, PluginKvRsp> = Rpc::new(SDK, "plugin.kv.call");
     /// Fan-out to the sdk and dispatch plugin hosts with a plugin that holds `storage.kv`.
     pub const PLUGIN_KV_CHANGED: Topic<PluginKvChanged> = Topic::new(SDK, "plugin.kv");
+
+    /// What a region in its own NATS account may call; sdk refuses it everything else.
+    pub const REGION_RPCS: [&str; 7] = [
+        TOKEN_VERIFY.operation(),
+        ACCOUNT_GET.operation(),
+        AUTHKEY_ISSUE.operation(),
+        SETTING_LIST.operation(),
+        SETTING_PUT.operation(),
+        AUDIT_APPEND.operation(),
+        AUDIT_LIST.operation(),
+    ];
+    /// The fan-outs a region in its own NATS account receives.
+    pub const REGION_TOPICS: [&str; 2] = [ACCOUNT_CHANGED.operation(), SETTING_CHANGED.operation()];
 }
 
 pub mod server {

@@ -32,7 +32,7 @@ const MAX_BLOB_BYTES: usize = 16 * 1024 * 1024 - 64 * 1024;
 /// The last migration ledger number mapped here.
 ///
 /// A database stamped higher is refused.
-const SCHEMA_VERSION: i64 = 16;
+const SCHEMA_VERSION: i64 = 17;
 /// The ledger number of the command grant rewrite, run while the stamp is below it.
 const COMMAND_GRANTS_SCHEMA: i64 = 12;
 const USERNAME_CHOSEN_SCHEMA: i64 = 15;
@@ -1000,29 +1000,24 @@ impl MongoStore {
         first: Uid,
         now: UnixMillis,
     ) -> Result<Uid, DataError> {
-        let uids = self.table(PLAYER_UID);
         for _ in 0..INSERT_ATTEMPTS {
             if let Some(existing) = self.uid_for_account(account).await? {
                 return Ok(existing.uid);
             }
 
-            // Uids below `first` are reserved, so they never seed the next one.
-            let top = uids
-                .find_one(doc! { "_id": { "$gte": i64::from(first.0) } })
-                .sort(doc! { "_id": -1 })
-                .projection(doc! { "_id": 1 })
-                .await?;
-            let next = match top {
-                Some(top) => Fields::new(&top, PLAYER_UID, "top").int("_id")? + 1,
-                None => i64::from(first.0),
-            };
+            // A database from before the counter starts it at 1, so the raise seeds it.
+            let next = self.next_id(PLAYER_UID).await?;
+            if next < i64::from(first.0) {
+                self.raise_uid_seq(first).await?;
+                continue;
+            }
 
-            let Ok(next) = u32::try_from(next) else {
+            let Ok(uid) = u32::try_from(next) else {
                 return Err(DataError::UidRangeExhausted(first));
             };
 
             let row = doc! {
-                "_id": i64::from(next),
+                "_id": next,
                 "account_id": i64::from(account.0),
                 "banned_until": Bson::Null,
                 "ban_reason": Bson::Null,
@@ -1031,15 +1026,38 @@ impl MongoStore {
                 "created_at": stored_millis(now),
             };
 
-            match uids.insert_one(row).await {
-                Ok(_) => return Ok(Uid(next)),
-                // Either another dbgate took this uid, or gave this account one; recheck both.
-                Err(error) if is_duplicate(&error) => continue,
+            match self.table(PLAYER_UID).insert_one(row).await {
+                Ok(_) => return Ok(Uid(uid)),
+                // Either another dbgate gave this account a uid, or an older one took this uid.
+                Err(error) if is_duplicate(&error) => self.raise_uid_seq(first).await?,
                 Err(error) => return Err(error.into()),
             }
         }
 
         Err(DataError::UidAllocationFailed(account))
+    }
+
+    /// Moves the uid counter up to the highest stored uid, or to just below `first`.
+    async fn raise_uid_seq(&self, first: Uid) -> Result<(), DataError> {
+        let top = self
+            .table(PLAYER_UID)
+            .find_one(doc! {})
+            .sort(doc! { "_id": -1 })
+            .projection(doc! { "_id": 1 })
+            .await?;
+        let top = match top {
+            Some(top) => Fields::new(&top, PLAYER_UID, "top").int("_id")?,
+            None => 0,
+        };
+
+        let target = top.max(i64::from(first.0) - 1);
+        let raise = doc! { "$max": { "seq": target } };
+        self.table(COUNTER)
+            .update_one(doc! { "_id": PLAYER_UID }, raise)
+            .upsert(true)
+            .await?;
+
+        Ok(())
     }
 
     pub async fn set_uid_ban(

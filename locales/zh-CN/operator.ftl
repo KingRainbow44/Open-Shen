@@ -146,3 +146,35 @@ operator-cli-target-invalid = 应为 uid、@<uid> 或 off，但得到“{ $word 
 operator-cli-wait-stopped = 已停止等待服务器。它可能仍会运行这一行。
 operator-cli-no-commands = 此令牌在此区域中不能运行任何命令。
 operator-cli-aliases = 别名：{ $aliases }。
+
+## Plugin prompts at start. Keep `[y/N]` as is: only y or yes answers yes.
+
+operator-plugin-enable = 启用插件 '{ $id }'（{ $name } { $version }）？[y/N]
+operator-plugin-requires = 插件 '{ $id }' 需要以下权限才能运行：
+operator-plugin-grant-required = 全部授予？[y/N]
+operator-plugin-grant-optional = 也授予可选权限 { $node }？[y/N]
+operator-plugin-sandbox = 这里不提供文件系统、网络和环境变量（filesystem、network、env）访问；如需授予，请编辑 { $path } 中的 [plugins.{ $id }.sandbox]。
+operator-plugin-declined = 插件 '{ $id }' 保持关闭。下次启动时会再次询问。
+operator-plugin-enabled = 已在 { $path } 中启用插件 '{ $id }'。
+operator-plugin-write-failed = 无法写入 { $path }：{ $error }。插件 '{ $id }' 会运行到服务器停止，下次启动时会再次询问。
+
+## The `plugin` console command, on the plugins of this process.
+
+operator-plugin-console-summary = 列出、启用、禁用或重新加载此进程的服务器插件。
+operator-plugin-console-list-summary = 列出此进程的每个插件及其状态、故障次数和权限。
+operator-plugin-console-enable-summary = 重新启用此进程的插件。
+operator-plugin-console-disable-summary = 禁用此进程的插件，直到再次启用或进程重启。
+operator-plugin-console-reload-summary = 重新读取插件文件夹并切换到新构建。
+operator-plugin-console-entry = { $role }：{ $id } { $version }，{ $state }，故障 { $faults } 次，权限：{ $grants }
+operator-plugin-console-running = 运行中
+operator-plugin-console-off = 已禁用
+operator-plugin-console-faulted = 因故障停止
+operator-plugin-console-no-grants = 无
+operator-plugin-console-none = 此进程未加载任何插件。
+operator-plugin-console-enabled = 已在 { $role } 上启用插件 '{ $id }'。
+operator-plugin-console-disabled = 已在 { $role } 上禁用插件 '{ $id }'。
+operator-plugin-console-reloaded = 已在 { $role } 上重新加载插件 '{ $id }'。
+operator-plugin-console-failed = { $role } 上的插件 '{ $id }' 未能重新加载：{ $error }
+operator-plugin-console-not-loaded = 插件 '{ $id }' 未在此进程中加载。请将其连同权限加入 [plugins] enabled 并重启；在终端中启动的服务器会询问是否启用它。
+operator-plugin-console-not-running = 此进程中没有运行插件 '{ $id }'。
+operator-plugin-console-usage = 用法：plugin list | plugin enable <id> | plugin disable <id> | plugin reload <id>

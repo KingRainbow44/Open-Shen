@@ -64,7 +64,10 @@ connect_timeout_ms = 60000       # give up and exit; Compose restarts the proces
 [broker.nats]
 urls = ["nats://nats:4222"]
 credentials_file = "/run/secrets/nats.creds"   # optional
-token = "..."                                   # optional, exclusive with credentials_file
+token = "..."                                   # optional
+user = "open_shen"                              # optional, needs password
+password = "..."                                # optional, needs user
+# at most one of credentials_file, token and user
 
 [broker.hub]
 address = "unix:/run/open-shen/hub.sock"       # or "tcp:127.0.0.1:4223"
@@ -101,6 +104,8 @@ pub struct NatsConfig {
     pub urls: Vec<String>,
     pub credentials_file: Option<PathBuf>,
     pub token: Option<String>,
+    pub user: Option<String>,
+    pub password: Option<String>,
 }
 
 #[derive(Clone, Debug, serde::Deserialize)]
@@ -201,8 +206,8 @@ Connection, using only APIs read in the 0.52.0 source:
 - `ConnectOptions::new()` then `.name(label)` with `label = "<scope>-<kind>-<id>"`,
   `.max_reconnects(None)` (unlimited, also the default), `.retry_on_initial_connect()`,
   `.subscription_capacity(common.subscription_capacity)`, `.request_timeout(None)` (each request
-  passes its own), `.event_callback(log_event)`, and `.credentials_file(path).await?` or
-  `.token(token)` when configured. `credentials_file` exists only with the `nkeys` feature
+  passes its own), `.event_callback(log_event)`, and `.credentials_file(path).await?`,
+  `.token(token)` or `.user_and_password(user, password)` when configured. `credentials_file` exists only with the `nkeys` feature
   (`src/options.rs` in 0.52.0).
 - `retry_on_initial_connect` returns before the first connection, so `connect` waits for the
   first `Event::Connected` seen by the callback (a `tokio::sync::watch`) up to
@@ -843,8 +848,9 @@ None.
   - Deviations:
     - `NatsBackend::connect` returns `BrokerError`, like `HubClient::connect`; a credentials file
       that fails to load is `BrokerError::Connect`, since `BackendError` has no io variant.
-    - `NatsConfig` refuses at load an empty `urls`, `token` together with `credentials_file`, and
-      unknown keys; its `Debug` prints `token`, and the user info of each URL, as `<redacted>`.
+    - `NatsConfig` refuses at load an empty `urls`, `user` without `password` or the reverse, more
+      than one of `token`, `credentials_file` and `user`, and unknown keys; its `Debug` prints
+      `token`, `password` and the user info of each URL as `<redacted>`.
     - `RawSubscription` is `Nats(Subscriber)` or `Channel(ChannelSubscription)`. A NATS message
       whose subject does not parse as a `Subject` is skipped with a `warn!`.
     - S11 on NATS is `s11_subscriptions_survive_a_reconnect` in `nats.rs`, which forces a

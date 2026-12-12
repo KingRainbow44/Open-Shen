@@ -21,7 +21,7 @@ pub struct GateEntry {
     pub online: u32,
     pub max: u32, // 0 = no limit
     pub state: ServerState,
-    /// Picks since node's last list: ordering only, so junk requests can't fill a gate.
+    /// Picks since node's last list: odds only, so junk requests can't fill a gate.
     pending: u32,
 }
 
@@ -65,37 +65,42 @@ impl GateTable {
         self.regions.remove(region);
     }
 
-    /// Picks one of the least loaded open gates, leaving the tie to `pick`.
-    ///
-    /// `pick(n)` returns an index below n.
-    /// Tests pass a fixed one, the server a random one.
-    pub fn choose(&mut self, region: &Region, pick: impl FnOnce(usize) -> usize) -> Option<Chosen> {
+    /// Draws an open gate with odds by free slots, so a stale list can't herd; `pick(n)` < n.
+    pub fn choose(&mut self, region: &Region, pick: impl FnOnce(u64) -> u64) -> Option<Chosen> {
         let gates = self.regions.get_mut(region)?;
-        let open = |entry: &GateEntry| {
-            entry.state == ServerState::Live && (entry.max == 0 || entry.online < entry.max)
-        };
-
-        let least = gates
+        let total: u64 = gates
             .values()
-            .filter(|entry| open(entry))
-            .map(GateEntry::load)
-            .min()?;
+            .filter(|entry| entry.is_open())
+            .map(GateEntry::free_slots)
+            .sum();
+        if total == 0 {
+            return None;
+        }
 
-        let mut candidates: Vec<_> = gates
-            .iter_mut()
-            .filter(|(_, entry)| open(entry) && entry.load() == least)
-            .collect();
-        let index = pick(candidates.len()).min(candidates.len() - 1);
-        let (&server, entry) = candidates.swap_remove(index);
-        entry.pending += 1;
+        let mut slot = pick(total).min(total - 1);
+        for (&server, entry) in gates.iter_mut().filter(|(_, entry)| entry.is_open()) {
+            let free = entry.free_slots();
+            if slot < free {
+                entry.pending += 1;
+                return Some(Chosen { server, address: entry.address.clone() });
+            }
+            slot -= free;
+        }
 
-        Some(Chosen { server, address: entry.address.clone() })
+        None
     }
 }
 
 impl GateEntry {
-    fn load(&self) -> u32 {
-        self.online.saturating_add(self.pending)
+    fn is_open(&self) -> bool {
+        self.state == ServerState::Live && (self.max == 0 || self.online < self.max)
+    }
+
+    /// Never 0, so pending picks alone can't shut an open gate out.
+    fn free_slots(&self) -> u64 {
+        let cap = if self.max == 0 { u32::MAX } else { self.max };
+        let load = self.online.saturating_add(self.pending);
+        u64::from(cap.saturating_sub(load).max(1))
     }
 }
 
@@ -153,6 +158,8 @@ fn address(endpoint: &str) -> Result<GateAddress, &'static str> {
 #[cfg(test)]
 mod tests {
     use open_shen_transport::proto::{Endpoint, ServerStatus};
+    use rand::{RngExt, SeedableRng};
+    use rand_pcg::Pcg64Mcg;
 
     use super::*;
 
@@ -180,7 +187,7 @@ mod tests {
         GateAddress::Ip { host: host.into(), port: 22101 }
     }
 
-    fn first(_: usize) -> usize {
+    fn first(_: u64) -> u64 {
         0
     }
 
@@ -257,26 +264,29 @@ mod tests {
         assert_eq!(chosen_server(&mut table), None);
     }
 
+    /// Returns the total `pick` saw and the gate its `slot` landed on.
+    fn drawn(table: &mut GateTable, slot: u64) -> (u64, u32) {
+        let mut total = 0;
+        let chosen = table.choose(&dev(), |n| {
+            total = n;
+            slot
+        });
+        (total, chosen.unwrap().server.get())
+    }
+
     #[test]
     fn a_new_list_replaces_the_region_and_forgets_pending_picks() {
-        let mut table = table(&[
-            gate(1, "10.0.0.1:22101", 0, 0),
-            gate(2, "10.0.0.2:22101", 1, 0),
-        ]);
-        assert_eq!(chosen_server(&mut table), Some(1));
-        assert_eq!(chosen_server(&mut table), Some(1));
+        let servers = [
+            gate(1, "10.0.0.1:22101", 0, 2),
+            gate(2, "10.0.0.2:22101", 0, 2),
+        ];
+        let mut table = table(&servers);
+        assert_eq!(drawn(&mut table, 0), (4, 1));
+        assert_eq!(drawn(&mut table, 0), (3, 1));
+        table.replace(&dev(), &servers[1..]);
         assert_eq!(chosen_server(&mut table), Some(2));
-        table.replace(&dev(), &[gate(2, "10.0.0.2:22101", 1, 0)]);
-        assert_eq!(chosen_server(&mut table), Some(2));
-        table.replace(
-            &dev(),
-            &[
-                gate(1, "10.0.0.1:22101", 1, 0),
-                gate(2, "10.0.0.2:22101", 1, 0),
-            ],
-        );
-        assert_eq!(chosen_server(&mut table), Some(1));
-        assert_eq!(chosen_server(&mut table), Some(2));
+        table.replace(&dev(), &servers);
+        assert_eq!(drawn(&mut table, 0), (4, 1));
     }
 
     #[test]
@@ -286,14 +296,60 @@ mod tests {
         assert_eq!(chosen_server(&mut table), None);
     }
 
+    fn equal_gates(count: u32, online: u32, max: u32) -> Vec<ServerInfo> {
+        (1..=count)
+            .map(|id| gate(id, &format!("10.0.0.{id}:22101"), online, max))
+            .collect()
+    }
+
+    const DISPATCHES: u32 = 16;
+    const ROUNDS: u32 = 50;
+    const CAP: u32 = 100;
+
+    /// Picks gate 1 gets from `DISPATCHES` tables sharing one stale list, `ROUNDS` each.
+    fn picks_on_first(servers: &[ServerInfo]) -> u32 {
+        let mut on_first = 0;
+        for seed in 0..DISPATCHES {
+            let mut table = table(servers);
+            let mut rng = Pcg64Mcg::seed_from_u64(u64::from(seed));
+            for _ in 0..ROUNDS {
+                let chosen = table.choose(&dev(), |n| rng.random_range(0..n)).unwrap();
+                on_first += u32::from(chosen.server.get() == 1);
+            }
+        }
+
+        on_first
+    }
+
+    /// Gate 1 empty and the rest half full, as every dispatch last heard it.
+    fn assert_a_stale_list_splits_by_free_slots(count: u32) {
+        let mut servers = equal_gates(count, CAP / 2, CAP);
+        servers[0].load = 0;
+        let free: u32 = servers.iter().map(|gate| gate.max_load - gate.load).sum();
+
+        let picks = DISPATCHES * ROUNDS;
+        let fair = picks * CAP / free;
+        let on_first = picks_on_first(&servers);
+        assert!(
+            on_first.abs_diff(fair) < picks / 20,
+            "{on_first} of {picks}, fair {fair}"
+        );
+    }
+
     #[test]
-    fn choose_takes_the_least_loaded_live_gate() {
-        let mut table = table(&[
-            gate(1, "10.0.0.1:22101", 5, 0),
-            gate(2, "10.0.0.2:22101", 2, 0),
-            gate(3, "10.0.0.3:22101", 9, 0),
-        ]);
-        assert_eq!(chosen_server(&mut table), Some(2));
+    fn two_gates_on_a_stale_list_split_picks_by_free_slots() {
+        assert_a_stale_list_splits_by_free_slots(2);
+    }
+
+    #[test]
+    fn four_gates_on_a_stale_list_split_picks_by_free_slots() {
+        assert_a_stale_list_splits_by_free_slots(4);
+    }
+
+    #[test]
+    fn a_region_listed_with_no_gates_returns_none() {
+        let mut table = table(&[]);
+        assert_eq!(chosen_server(&mut table), None);
     }
 
     #[test]
@@ -312,15 +368,26 @@ mod tests {
     }
 
     #[test]
-    fn pending_picks_order_gates_but_never_make_one_look_full() {
+    fn a_slot_lands_on_the_gate_holding_it_in_free_slot_order() {
+        let servers = [
+            gate(1, "10.0.0.1:22101", 7, 10),
+            gate(2, "10.0.0.2:22101", 0, 2),
+            gate(3, "10.0.0.3:22101", 4, 5),
+        ];
+        let landed: Vec<_> = (0..6)
+            .map(|slot| drawn(&mut table(&servers), slot))
+            .collect();
+        assert_eq!(landed, [(6, 1), (6, 1), (6, 1), (6, 2), (6, 2), (6, 3)]);
+    }
+
+    #[test]
+    fn pending_picks_shrink_a_gate_but_never_shut_it_out() {
         let mut table = table(&[
-            gate(1, "10.0.0.1:22101", 0, 1),
-            gate(2, "10.0.0.2:22101", 0, 1),
+            gate(1, "10.0.0.1:22101", 0, 2),
+            gate(2, "10.0.0.2:22101", 0, 2),
         ]);
-        let picks: Vec<_> = (0..4).map(|_| chosen_server(&mut table).unwrap()).collect();
-        assert_eq!(picks, [1, 2, 1, 2]);
-        let last = table.choose(&dev(), |n| n - 1).unwrap().server;
-        assert_eq!(last, ServerId::new(2).unwrap());
+        let landed: Vec<_> = (0..3).map(|_| drawn(&mut table, 0)).collect();
+        assert_eq!(landed, [(4, 1), (3, 1), (3, 1)]);
     }
 
     #[test]

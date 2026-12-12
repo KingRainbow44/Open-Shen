@@ -209,10 +209,15 @@ const UID_FOR_ACCOUNT: &str = "SELECT uid, account_id, banned_until, ban_reason,
     purge_after FROM player_uid WHERE account_id = $1";
 const UID_ROW: &str = "SELECT uid, account_id, banned_until, ban_reason, deleted_at, \
     purge_after FROM player_uid WHERE uid = $1";
-// Uids below `first` are reserved, so they never seed the next one.
-const INSERT_NEXT_UID: &str = "INSERT INTO player_uid (uid, account_id, created_at) \
-    SELECT next, $1, $3 FROM (SELECT COALESCE(MAX(uid) + 1, $2) AS next FROM player_uid \
-    WHERE uid >= $2) AS candidate WHERE next <= $4 RETURNING uid";
+const NEXT_UID_POSTGRES: &str = "SELECT nextval('player_uid_seq')";
+const NEXT_UID_SQLITE: &str =
+    "UPDATE player_uid_seq SET last_uid = last_uid + 1 RETURNING last_uid";
+const TOP_UID: &str = "SELECT MAX(uid) FROM player_uid";
+// Can lower it past a concurrent `nextval`; the uid it hands out again just collides once more.
+const RAISE_UID_SEQ_POSTGRES: &str =
+    "SELECT setval('player_uid_seq', $1) FROM player_uid_seq WHERE last_value < $1";
+const RAISE_UID_SEQ_SQLITE: &str = "UPDATE player_uid_seq SET last_uid = MAX(last_uid, $1)";
+const INSERT_UID: &str = "INSERT INTO player_uid (uid, account_id, created_at) VALUES ($1, $2, $3)";
 const SET_UID_BAN: &str = "UPDATE player_uid SET banned_until = $2, ban_reason = $3 WHERE uid = $1";
 const MARK_PLAYER_DELETED: &str = "UPDATE player_uid SET deleted_at = $2, purge_after = $3 \
     WHERE uid = $1 AND deleted_at IS NULL";
@@ -1007,26 +1012,58 @@ where
                 return Ok(existing.uid);
             }
 
-            let inserted = sqlx::query(INSERT_NEXT_UID)
+            let statement = match DB::NAME {
+                "PostgreSQL" => NEXT_UID_POSTGRES,
+                _ => NEXT_UID_SQLITE,
+            };
+            let next: i64 = sqlx::query(statement)
+                .fetch_one(&self.pool)
+                .await?
+                .try_get(0)?;
+            if next < i64::from(first.0) {
+                self.raise_uid_seq(first).await?;
+                continue;
+            }
+
+            let Ok(uid) = u32::try_from(next) else {
+                return Err(DataError::UidRangeExhausted(first));
+            };
+
+            let inserted = sqlx::query(INSERT_UID)
+                .bind(next)
                 .bind(i64::from(account.0))
-                .bind(i64::from(first.0))
                 .bind(stored_millis(now))
-                .bind(i64::from(u32::MAX))
-                .fetch_optional(&self.pool)
+                .execute(&self.pool)
                 .await;
             match inserted {
-                Ok(Some(row)) => {
-                    let uid: i64 = row.try_get(0)?;
-                    return Ok(Uid(read_u32("player_uid", uid, "uid", uid)?));
-                }
-                Ok(None) => return Err(DataError::UidRangeExhausted(first)),
-                // Either another dbgate took this uid, or gave this account one; recheck both.
-                Err(error) if is_unique_violation(&error) => continue,
+                Ok(_) => return Ok(Uid(uid)),
+                // Either another dbgate gave this account a uid, or an older one took this uid.
+                Err(error) if is_unique_violation(&error) => self.raise_uid_seq(first).await?,
                 Err(error) => return Err(error.into()),
             }
         }
 
         Err(DataError::UidAllocationFailed(account))
+    }
+
+    /// Moves the uid sequence up to the highest stored uid, or to just below `first`.
+    async fn raise_uid_seq(&self, first: Uid) -> Result<(), DataError> {
+        let top: Option<i64> = sqlx::query(TOP_UID)
+            .fetch_one(&self.pool)
+            .await?
+            .try_get(0)?;
+        let target = top.unwrap_or(0).max(i64::from(first.0) - 1);
+
+        let statement = match DB::NAME {
+            "PostgreSQL" => RAISE_UID_SEQ_POSTGRES,
+            _ => RAISE_UID_SEQ_SQLITE,
+        };
+        sqlx::query(statement)
+            .bind(target)
+            .execute(&self.pool)
+            .await?;
+
+        Ok(())
     }
 
     pub async fn set_uid_ban(

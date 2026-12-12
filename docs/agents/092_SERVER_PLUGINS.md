@@ -1231,6 +1231,36 @@ Effort is in agent-days for one agent, rough, and includes the tests of that pha
 - [x] Plugin overlay rows and `data.overlay`.
 - [x] `plugin_instances` in thread mode; tests and in-game checks for phase 6.
 
+### Phase 8, part A: drop-in plugins (human, 2026-12-12)
+
+- [x] `open_shen_plugin_host::admit(doc: &mut ConfigDoc, kinds: &[ServiceKind])`, run once per
+  process before any role reads `[plugins]` or the console reads stdin: a lone role through
+  `open_shen_bootstrap::main_with` and its `Prepare` hook (never on `--health`), the all-in-one
+  before `configure`, with the kinds of the server sections it runs.
+- [x] Pending plugins: each manifest in `[plugins] dir` that parses, names one of `kinds` in
+  `services` and whose id `enabled` lacks, once per id, in id order. A missing dir is silent.
+- [x] With stdin and stdout terminals: per pending plugin the enable prompt, then the `requires`
+  list with one y/N for all of it, then one y/N per `optional` node, then the sandbox line. Only
+  `y` or `yes` is a yes; end of input is a no. A no writes nothing and asks again next start.
+- [x] A yes appends the id to `[plugins] enabled` and sets `[plugins.<id>] grants` in the file
+  the config came from with `toml_edit` (the default path when there was none), and the same in
+  the doc, so the roles load it as any enabled plugin.
+- [x] Without terminals: `Plugin '<id>' is present, but not enabled.` at info per pending plugin.
+- [x] Unit tests: pending, the prompt over an in-memory reader and writer, the write-back on
+  text, and `admit` over a temp config file (yes loads, no terminal logs and loads nothing). The
+  prompt in a real terminal is a manual check.
+
+### Phase 8, part B: the console command and the READMEs (human, 2026-12-12)
+
+- [x] A `plugin list | enable <id> | disable <id> | reload <id>` console command acting on the
+  plugins of this process, every role an all-in-one runs, through each host's admin operations;
+  the admin CLI's `plugins` commands keep acting on the region **(human)**.
+- [x] On the game console as a stock command with the admin nodes `admin.plugins.<op>`, never
+  asked about by a `command.run` check; on the gate's stdin lines.
+- [x] The replies and summaries in `operator.ftl`, 15 locales.
+- [x] `README.md` for the SDK (a quick start) and for `examples/` (a table of every example).
+- [x] Unit tests: the parse, each subcommand over a fixture host, the gate's line handling.
+
 ## 11. Open questions
 
 None open. The human answered every question of the first two drafts on 2026-12-11; their answers
@@ -1816,3 +1846,76 @@ are marked **(human)** in the sections they affect. The **(agent)** decisions ca
   - Tests: sdk's `tests/accounts.rs` for the admit order (asked for a new name only, a refusal
     creates nothing), `tests/http.rs` (feature `plugins`) for both endpoints' codes, the heard
     registration and no row. PLT-343 gains an unticked in-game check for a refused auto-create.
+- [12-12-2026] (14:56:00) Phase 8 part A on `feat/plugin-host`: drop-in plugins, `admit` with
+  its enable and grant questions, the config write-back and the no-terminal line (PLT-359). Calls
+  the plan left open:
+  - Only plugins whose `services` name a role of the process are asked about or logged: a lone
+    role its own kind, the all-in-one the kinds of its server sections. dbgate and admin, which
+    load no plugins, never ask. The hook is `open_shen_bootstrap::main_with`'s `Prepare`, run after
+    logging starts and `log_config`, never on `--health`.
+  - The terminal test is std's `IsTerminal` on stdin and stdout, the console's own pair, without
+    its foreground check: a background job with a new plugin stops at the question until `fg`.
+  - The questions follow `[game.console] language` as a BCP 47 tag, else en-US; a text map
+    suffix such as `chs` reads as en-US. `[y/N]` is never translated, and only `y` or `yes`, in
+    any case, is a yes; the end of input is a no.
+  - The `requires` list and the `optional` questions come in node order, as `PermissionSet`
+    keeps them; a plugin without `requires` skips that question. A manifest can never name the
+    sandbox, so after the grant questions one line names filesystem, network and env with
+    `[plugins.<id>.sandbox]` and the config path. A plugin name is shown through `printable`.
+  - The write-back uses `fs::write`, not a temp file and a rename, which fails on a single
+    bind-mounted file. It replaces `grants` in an existing `[plugins.<id>]` table and keeps its
+    other keys; an inline `plugins = { ... }` table fails as not a table. A server that read no
+    file writes `open-shen.toml`; a config held in memory asks nothing and logs as without a
+    terminal. A failed write still enables the plugin for the run, and says so.
+  - A declined plugin leaves no trace, so it is asked again at the next start. While
+    `OPEN_SHEN__PLUGINS__ENABLED` is set it replaces the file's list, so a plugin enabled this way
+    is asked about again at each start. Two folders with one id are asked about once; the load
+    then refuses both as before. A missing plugins dir is silent; the no-terminal line is at
+    info.
+  The WIT is unchanged. PLT-359's terminal check is recorded, not run.
+- [12-12-2026] (15:40:00) Phase 8 part B on `feat/plugin-host`: the `plugin` console command, the
+  SDK's quick start and the examples table (PLT-360). Calls the plan left open:
+  - `plugin enable <id>` for a plugin this process did not load neither asks nor loads it, with
+    or without a terminal; it answers that the plugin needs `[plugins] enabled` with its grants
+    and a restart. Each role fixes its plugin set at start (the game's instance modes, deferred
+    queues and `ScriptLib` names by plugin index, the gate's worker pools), and a role with no
+    enabled plugin runs without a host at all, so a runtime load would rework every role. The
+    start-up question of part A covers a plugin dropped in.
+  - "This process" is a process-wide list of hosts in the plugin host crate, each added by
+    `connect` beside its admin service and removed when the host drops; a host never connected
+    is not listed. `list` orders the servers by role and each server's plugins by priority.
+  - On the game, `plugin` is a stock command behind the `plugins` feature, listed in
+    `SPLIT_COMMANDS` as server-wide with its four subcommands. An account granted the node runs
+    it from chat too, on the game it plays on. The replies follow the line's language.
+  - The gate's stdin takes the same lines in en-US, as the gate has no console language; a
+    malformed `plugin` line prints the usage. sdk, dispatch, multi and node read no stdin.
+  - The summaries sit in `operator.ftl` with the replies, since the gate shares them.
+  - A reload waits admin's 10 s, the console's default reply timeout, so a slow service instance
+    may answer with the console's own timeout first.
+  The WIT is unchanged. PLT-360's terminal check is recorded, not run.
+- [12-12-2026] (16:06:10) Phase 8 review fixes on `feat/plugin-host`. Calls changed from parts A
+  and B:
+  - The `plugin` command's node is `admin.plugins`, so each subcommand needs the node of its admin
+    operation (`admin.plugins.reload`) and `command.*` reaches none; it sits in `SPLIT_COMMANDS`
+    as server-wide. No `command.run` checker is asked about a line naming `plugin`, so a plugin
+    cannot refuse its own `disable`; `command.executed` is still raised.
+  - A `plugin enable|disable|reload` line that fails on any server of the process answers as an
+    error, every server's line kept.
+  - The start-up questions also need the process in the terminal's foreground and
+    `[game.console] stdin` not `false`; otherwise the no-terminal line is logged. The gate's
+    `stdin_commands` is set by the all-in-one, not read from the file, so it is not consulted.
+  - The write-back writes `<config>.tmp` with the config's mode and renames it over the config;
+    only a failed rename (a single bind-mounted file) falls back to the in-place write, and a
+    failed temp write leaves the config untouched. An id already in the file's `enabled` is not
+    added twice.
+  - The command reference counts `plugins` among the root crate's `full` features and lists
+    `plugin`. A malformed gate stdin line prints the `plugin` usage after the proto usage.
+  - Open, for the human: `plugin enable <id>` still does not load a plugin this process did not
+    load at start, and a plugin dropped in while the server runs is not noticed until a restart.
+  The WIT is unchanged. No in-game check was run.
+- [12-12-2026] (16:21:06) Phase 8 verification on `feat/plugin-host`, after merging `main` (its
+  `account.register` auto-create entry and PLT-343's new check kept, the 14.23 batch now 35
+  tests): format, the tests of every crate touched since phase 7 (the binaries with and without
+  `plugins`, the game with `plugins,feature-social` and with its defaults, `open-shen`) and
+  `open-shen` with all features pass unchanged. The fixtures rebuild as committed; the
+  TypeScript, Python and C# ones again differ only by build noise, so the committed ones stay.

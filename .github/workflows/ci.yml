@@ -76,6 +76,11 @@ jobs:
             PUBLIC_IP: 127.0.0.1
             GATE_ADDRESS: 127.0.0.1:22102
             ADMIN_TOKEN: ci
+            NATS_LEAF_TLS: /nonexistent/tls
+            NATS_LEAF_USERS: ci:ci
+            NATS_LEAF_PASSWORD: ci
+            NATS_HUB: infra.example:7422
+            NATS_HUB_CA: /nonexistent/ca.pem
         steps:
             # v7.0.1
             - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -83,3 +88,5 @@ jobs:
             - run: docker compose -f resources/compose/all-deploy.yml config -q
             - run: docker compose -f resources/compose/infra-deploy.yml config -q
             - run: docker compose -f resources/compose/region-deploy.yml config -q
+            - run: docker compose -f resources/compose/infra-deploy.yml -f resources/compose/infra-leaf.yml config -q
+            - run: docker compose -f resources/compose/region-deploy.yml -f resources/compose/region-leaf.yml config -q
