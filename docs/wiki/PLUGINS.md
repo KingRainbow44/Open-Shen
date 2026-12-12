@@ -82,7 +82,7 @@ Each `[plugins.<id>]` table configures one plugin:
 | `grants` | none | The capabilities the operator grants, comma-separated. The plugin receives the intersection with its `requires` and `optional`. A trailing `*` grants a whole family, such as `event.game.player.*`. |
 | `priority` | `0` | Listeners of higher priority run first. Plugins of equal priority run in id order. |
 | `sha256` | none | The hex hash `plugin.wasm` must have. A file with another hash refuses to load. |
-| `deadline_ms` | per instance kind | How long one call into the plugin may run before it is cut: 2 ms in a world, 1 ms on a gate worker, 50 ms on the service thread. Raise it only for a plugin that needs the time, since a world or a session waits for its plugins. |
+| `deadline_ms` | per instance kind | How long one call into the plugin may run before it is cut: 2 ms in a world, 1 ms on a gate worker, 50 ms on the service thread. Raise it only for a plugin that needs the time, since a world or a session waits for its plugins. In one run of a world, all calls into one plugin share 10 ms, or the world deadline if it is longer; a plugin past that counts a fault and is skipped until the world runs again. |
 | `memory_mib` | per instance kind | The linear memory cap of every instance of the plugin. The rows the plugin keeps in the server's memory are held to the service instance's cap, 64 MiB by default: once for its process-local rows, and once for the rows of all its worlds together. |
 | `workers` | the number of CPU threads | The gate only: how many instances of the plugin serve the gate's sessions. A session is always served by the same one. |
 | `snapshot` | `true` | Whether a reload carries the plugin's state over. |
@@ -128,7 +128,7 @@ plugin is asked about. A plugin that fails or runs past its time limit counts as
 | `scene.enter` | Before a transfer within the player's world, or into the player's own world of the other kind, such as their home. |
 | `chat.send` | Before a typed line goes to a friend or to the co-op world chat. |
 | `gacha.pull` | Before a wish is paid, once the player can afford it. |
-| `command.run` | Before a GM command runs, once it parsed and its permissions passed. |
+| `command.run` | Before a GM command runs, once it parsed and its permissions passed. It is asked on the plugin's service thread, so while that thread is busy each answering plugin may delay the command by up to one second. |
 
 ## Packets
 
@@ -140,8 +140,14 @@ encoding of the same message; a replacement reaches every receiver, and is what 
 sees. A plugin that fails or runs past its time limit lets the message pass, as does a plugin with
 only `packet.read` that answers anything else.
 
-The messages that carry login tokens, keys or signatures can never be granted, not even by a
-`packet.read.*` grant, and a message the server does not know is never offered.
+The messages that carry login tokens, keys or signatures, and the messages that carry code for
+the client to run, can never be granted, not even by a `packet.read.*` grant, and a message the
+server does not know is never offered.
+
+A message a plugin sends or injects, or a replacement, never runs a server command: a line to the
+server contact and a GM talk request are refused. A message sent to players reaches at most 256 of
+them, and each must be in the world the plugin was called from; a hook keeps a message from at
+most 256 receivers.
 
 ## The gate
 
@@ -209,8 +215,10 @@ env = ["LOGIN_GUARD_API_KEY"]
 | Key | Meaning |
 |---|---|
 | `filesystem` | Folders the plugin sees: `path` relative to the server's working folder, `mount` where the plugin sees it, `write` to allow writes. As with the network, only the plugin's service instance sees them. |
-| `network` | `host:port` addresses the plugin may connect to. A socket reaches only the addresses each entry resolved to at load. An outgoing HTTP request must name an entry in its URL as written (a URL without a port uses 80 or 443), and that name is resolved again when the request is sent. `*` allows any address. Only the plugin's service instance may connect; its world instances never may, as a slow connection would stall the world. |
+| `network` | `host:port` addresses the plugin may connect to. A socket reaches only the addresses each entry resolved to at load. An outgoing HTTP request must name an entry in its URL as written (a URL without a port uses 80 or 443), and that name is resolved again when the request is sent. `*` allows connecting to any address, never listening on one. Only the plugin's service instance may connect; its world instances never may, as a slow connection would stall the world. |
 | `env` | Environment variables passed through from the server's own environment. |
+
+A plugin's log line is cut at 1 KiB, and the control characters in it are escaped.
 
 > [!WARNING]
 > A sandbox entry gives the plugin real access to the host. Open only what the plugin's
