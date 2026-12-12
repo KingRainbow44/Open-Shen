@@ -1255,7 +1255,8 @@ Effort is in agent-days for one agent, rough, and includes the tests of that pha
 - [x] A `plugin list | enable <id> | disable <id> | reload <id>` console command acting on the
   plugins of this process, every role an all-in-one runs, through each host's admin operations;
   the admin CLI's `plugins` commands keep acting on the region **(human)**.
-- [x] On the game console as a stock command, node `command.plugin`; on the gate's stdin lines.
+- [x] On the game console as a stock command with the admin nodes `admin.plugins.<op>`, never
+  asked about by a `command.run` check; on the gate's stdin lines.
 - [x] The replies and summaries in `operator.ftl`, 15 locales.
 - [x] `README.md` for the SDK (a quick start) and for `examples/` (a table of every example).
 - [x] Unit tests: the parse, each subcommand over a fixture host, the gate's line handling.
@@ -1874,3 +1875,23 @@ are marked **(human)** in the sections they affect. The **(agent)** decisions ca
   - A reload waits admin's 10 s, the console's default reply timeout, so a slow service instance
     may answer with the console's own timeout first.
   The WIT is unchanged. PLT-360's terminal check is recorded, not run.
+- [12-12-2026] (16:06:10) Phase 8 review fixes on `feat/plugin-host`. Calls changed from parts A
+  and B:
+  - The `plugin` command's node is `admin.plugins`, so each subcommand needs the node of its admin
+    operation (`admin.plugins.reload`) and `command.*` reaches none; it sits in `SPLIT_COMMANDS`
+    as server-wide. No `command.run` checker is asked about a line naming `plugin`, so a plugin
+    cannot refuse its own `disable`; `command.executed` is still raised.
+  - A `plugin enable|disable|reload` line that fails on any server of the process answers as an
+    error, every server's line kept.
+  - The start-up questions also need the process in the terminal's foreground and
+    `[game.console] stdin` not `false`; otherwise the no-terminal line is logged. The gate's
+    `stdin_commands` is set by the all-in-one, not read from the file, so it is not consulted.
+  - The write-back writes `<config>.tmp` with the config's mode and renames it over the config;
+    only a failed rename (a single bind-mounted file) falls back to the in-place write, and a
+    failed temp write leaves the config untouched. An id already in the file's `enabled` is not
+    added twice.
+  - The command reference counts `plugins` among the root crate's `full` features and lists
+    `plugin`. A malformed gate stdin line prints the `plugin` usage after the proto usage.
+  - Open, for the human: `plugin enable <id>` still does not load a plugin this process did not
+    load at start, and a plugin dropped in while the server runs is not noticed until a restart.
+  The WIT is unchanged. No in-game check was run.
