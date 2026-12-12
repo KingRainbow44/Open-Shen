@@ -618,6 +618,28 @@ Servers of different builds work together, so you can update one region at a tim
 The all-in-one uses the same two commands with `solo.env`. Volumes survive both, so databases,
 the admin certificate and Caddy's certificates are preserved.
 
+### Moving from the single image
+
+Releases before the per-server images ran every service from one image named by
+`OPEN_SHEN_IMAGE`. The compose files no longer read that variable. In every env file:
+
+1. Delete the `OPEN_SHEN_IMAGE` line.
+2. Set `OPEN_SHEN_TAG` to the release version, such as `0.1.0`.
+3. If you run a fork, set `OPEN_SHEN_REGISTRY` to `ghcr.io/<owner>`, with `<owner>` in lower case.
+   Without it, the compose files pull the upstream images, not your own.
+
+Only releases published with per-server images work with the new compose files. A tag from before
+that change has no `open-shen/<server>` images, so `docker compose pull` fails on it.
+
+### Publishing the images
+
+Maintainers and forks: pushing a `v*.*.*` tag runs `image.yml`, which pushes the ten packages
+(`sdk`, `dispatch`, `node`, `dbgate`, `game`, `gate`, `multi`, `admin`, `cli` and `bin`) to
+`ghcr.io/<owner>/open-shen/<server>`. GitHub creates each new package as private. Until its
+visibility is set to Public, anonymous pulls, including from the default registry, are refused.
+After the first publish, open each package's settings under the owner's Packages page and change
+its visibility to Public. Later tags keep that setting.
+
 ## Stopping and start order
 
 ```sh
