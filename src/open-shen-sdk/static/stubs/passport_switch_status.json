@@ -12,15 +12,15 @@
         "disabled_versions": []
       },
       "google_login": {
-        "enabled": false,
+        "enabled": true,
         "disabled_versions": []
       },
       "twitter_login": {
-        "enabled": false,
+        "enabled": true,
         "disabled_versions": []
       },
       "facebook_login": {
-        "enabled": false,
+        "enabled": true,
         "disabled_versions": []
       },
       "pwd_login_tab": {

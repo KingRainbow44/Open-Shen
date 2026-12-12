@@ -13,7 +13,7 @@
     "name": "Open Shen",
     "disable_regist": {{disable_regist}},
     "enable_email_captcha": false,
-    "thirdparty": [],
+    "thirdparty": ["gl", "tw", "fb"],
     "disable_mmt": false,
     "server_guest": false,
     "thirdparty_ignore": {},

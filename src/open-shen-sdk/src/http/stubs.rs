@@ -372,6 +372,24 @@ mod tests {
     }
 
     #[test]
+    fn the_login_panel_offers_google_x_and_facebook_but_not_apple() {
+        let set = StubSet::load(None, Registration::Closed, &no_tiers()).unwrap();
+        let switches = filled(&set.body("passport_switch_status"));
+        let switches = &switches["data"]["switch_status_map"];
+        for (switch, enabled) in [
+            ("google_login", true),
+            ("twitter_login", true),
+            ("facebook_login", true),
+            ("apple_login", false),
+        ] {
+            assert_eq!(switches[switch]["enabled"], enabled, "{switch}");
+        }
+
+        let shield = filled(&set.body("shield_load_config"));
+        assert_eq!(shield["data"]["thirdparty"], serde_json::json!(["gl", "tw", "fb"]));
+    }
+
+    #[test]
     fn the_price_tier_body_carries_the_tiers_it_is_given() {
         let tiers = serde_json::json!([{ "tier_id": "Tier_5" }]);
         let set = StubSet::load(None, Registration::Closed, &tiers).unwrap();
