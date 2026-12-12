@@ -13,8 +13,9 @@ fn main() -> ExitCode {
         _ => {}
     }
 
-    open_shen_bootstrap::main(
+    open_shen_bootstrap::main_with(
         ServiceKind::Game,
+        PREPARE,
         load_config,
         |config, broker, shutdown| async move {
             let game = GameBuilder::stock()
@@ -24,3 +25,8 @@ fn main() -> ExitCode {
         },
     )
 }
+
+#[cfg(feature = "plugins")]
+const PREPARE: Option<open_shen_bootstrap::Prepare> = Some(open_shen_plugin_host::admit);
+#[cfg(not(feature = "plugins"))]
+const PREPARE: Option<open_shen_bootstrap::Prepare> = None;

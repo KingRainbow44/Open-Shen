@@ -19,8 +19,9 @@ the all-in-one `open-shen` binary.
   game's stage, 5 s for the rest), the game from `GameBuilder::stock` with its `[plugins]` and
   stdin console (the
   gate reads stdin only when that console is off), a `shutdown_timeout_ms` within the game's save
-  drain refused, the game's `quest-report` and `watcher-report` subcommands, `--watch-pid`, and
-  `[sdk] pack_path` defaulted from `[resources] path`.
+  drain refused, the game's `quest-report` and `watcher-report` subcommands, `--watch-pid`,
+  `[sdk] pack_path` defaulted from `[resources] path`, and with feature `plugins` one `admit`
+  pass over new plugins for all its servers before any of them loads its config.
 - `src/all_in_one/stages.rs`: `Stage`, `StageRunner`, `ShutdownBudget` and `RunOutcome`: stages
   stop from `Edge` to `Registry` within one `[server] shutdown_timeout_ms`, the game's save drain
   and a margin kept from the stages before `World`.

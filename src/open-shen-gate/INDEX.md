@@ -23,7 +23,8 @@ detection, the per-version decode and encode, limits and the operator protocol c
   one session task with its `Routing` per connect, the 5 s drain on shutdown over a live KCP with
   routing's drain hook before the udp stop, an error when the udp task dies, during the drain
   too) and `GateError`.
-- `src/main.rs`: The binary entry point through `open_shen_bootstrap::main`.
+- `src/main.rs`: The binary entry point through `open_shen_bootstrap::main_with`, asking about
+  new plugins first with feature `plugins`.
 - `src/metrics.rs`: The `open_shen_gate_*` metric names and labels, `DropReason`, `Direction` and
   `Peaks` (peak frames per window, largest body per message kind), and a test-only `Counters`
   recorder.
