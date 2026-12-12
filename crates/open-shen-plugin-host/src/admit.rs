@@ -219,7 +219,7 @@ fn write_back(path: &Path, id: &PluginId, grants: &PermissionSet) -> Result<(), 
     Ok(())
 }
 
-/// `text` with `id` appended to `[plugins] enabled` and `[plugins.<id>] grants` set.
+/// `text` with `id` in `[plugins] enabled` and `[plugins.<id>] grants` set.
 fn edited(text: &str, id: &PluginId, grants: &PermissionSet) -> Result<String, WriteError> {
     let mut document: DocumentMut = text.parse()?;
     let plugins = document
@@ -228,12 +228,18 @@ fn edited(text: &str, id: &PluginId, grants: &PermissionSet) -> Result<String, W
         .as_table_mut()
         .ok_or_else(|| WriteError::NotATable("plugins".into()))?;
 
-    plugins
+    let enabled = plugins
         .entry("enabled")
         .or_insert(value(Array::new()))
         .as_array_mut()
-        .ok_or(WriteError::NotAnArray)?
-        .push(id.as_str());
+        .ok_or(WriteError::NotAnArray)?;
+    // `OPEN_SHEN__PLUGINS__ENABLED` hides the file's list, so the id may be there already.
+    if !enabled
+        .iter()
+        .any(|listed| listed.as_str() == Some(id.as_str()))
+    {
+        enabled.push(id.as_str());
+    }
 
     let own = plugins
         .entry(id.as_str())
@@ -438,6 +444,9 @@ optional = ["storage.local", "game.read"]"#;
         );
         assert_eq!(config.plugins["beta"].grants.to_db_string(), "game.read");
         assert_eq!(config.plugins["beta"].priority, 3);
+
+        let again = edited(&written, &id, &grants).unwrap();
+        assert!(again.contains("enabled = [\"alpha\", \"beta\"]"), "{again}");
     }
 
     #[test]
