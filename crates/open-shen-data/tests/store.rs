@@ -562,6 +562,7 @@ suite!(
         a_multi_blob_save_with_a_lower_version_is_stale,
         a_deleted_multi_blob_loads_as_absent,
         a_taken_token_is_handed_out_once_with_its_detail,
+        a_game_login_token_reads_back_as_its_kind,
         a_password_write_stamps_password_changed_at,
         an_email_write_sets_the_verified_stamp_and_refuses_a_taken_address,
         api_keys_are_listed_by_name_found_by_hash_and_deleted,
@@ -3885,6 +3886,24 @@ async fn a_taken_token_is_handed_out_once_with_its_detail(db: &TestDb) {
     assert_eq!(taken.unwrap(), Some(token));
     let again = store.take_token(TokenKind::EmailChange, "reset").await;
     assert_eq!(again.unwrap(), None);
+}
+
+async fn a_game_login_token_reads_back_as_its_kind(db: &TestDb) {
+    let store = db.store().await;
+    let token = TokenRow {
+        token_key: "ticket".into(),
+        account_id: account(&store, "kirara").await.id,
+        kind: TokenKind::GameLogin,
+        created_at: UnixMillis(1),
+        expires_at: UnixMillis(10),
+        detail: None,
+    };
+    store.insert_token(&token).await.unwrap();
+
+    let read = store.token(TokenKind::GameLogin, "ticket").await;
+    assert_eq!(read.unwrap(), Some(token.clone()));
+    let taken = store.take_token(TokenKind::GameLogin, "ticket").await;
+    assert_eq!(taken.unwrap(), Some(token));
 }
 
 async fn a_password_write_stamps_password_changed_at(db: &TestDb) {

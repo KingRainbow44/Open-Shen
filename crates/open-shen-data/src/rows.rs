@@ -21,6 +21,7 @@ pub enum TokenKind {
     PasswordReset = 6,
     EmailVerify = 7,
     EmailChange = 8,
+    GameLogin = 9,
 }
 
 /// Stored as `i64::MAX` in `banned_until`.

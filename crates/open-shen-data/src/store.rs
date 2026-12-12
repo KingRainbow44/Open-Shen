@@ -737,6 +737,7 @@ pub(crate) fn token_kind(code: i64) -> Option<TokenKind> {
         6 => Some(TokenKind::PasswordReset),
         7 => Some(TokenKind::EmailVerify),
         8 => Some(TokenKind::EmailChange),
+        9 => Some(TokenKind::GameLogin),
         _ => None,
     }
 }
