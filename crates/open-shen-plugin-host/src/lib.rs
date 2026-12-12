@@ -9,6 +9,8 @@ mod engine;
 #[cfg(any(test, feature = "fixtures"))]
 pub mod fixtures;
 mod game;
+#[cfg(test)]
+mod guest_files;
 mod host;
 mod instance;
 mod kv;

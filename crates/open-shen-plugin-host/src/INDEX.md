@@ -28,6 +28,9 @@ the game's glue asks a `LoadedPlugin` for world and thread instances.
   sends or injects, installed once by `install_game_imports`; their capabilities (`game.read`,
   `game.write.<op>`, `admin.op` as `Reach`, `script.call.<name>`) checked here; `script.define`
   (`script.define.<name>`, game only, 64 names).
+- `guest_files.rs`: Test only: renders the guest packages' generated files (packet constants for
+  TypeScript, Python and C#, the C# event kinds and records from `events.wit`) and checks them;
+  `OPEN_SHEN_WRITE_GUEST_FILES=1` rewrites them.
 - `host.rs`: `PluginHost` (discovery in `[plugins] dir`, the api, sha256 and capability checks,
   priority order, the audit log lines, `reloads` and `reloaded` counting reloads), `LoadError`
   and `Reloader`, what a reload loads with again.
