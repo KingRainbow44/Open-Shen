@@ -1,4 +1,4 @@
-//! Answers packet hooks both ways by `drop <name>` and `replace <name> <hex body>` config lines.
+//! Answers packet hooks both ways by config lines: `pass|drop <name>`, `replace <name> <hex>`.
 
 use std::sync::OnceLock;
 
@@ -42,6 +42,7 @@ fn rule(line: &str) -> Option<Rule> {
     let mut words = line.split_whitespace();
     let (verb, name) = (words.next()?, words.next()?.to_owned());
     let action = match verb {
+        "pass" => PacketAction::Pass,
         "drop" => PacketAction::Drop,
         "replace" => PacketAction::Replace(hex(words.next().unwrap_or_default())?),
         _ => return None,
