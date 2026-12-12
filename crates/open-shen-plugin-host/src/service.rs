@@ -14,6 +14,8 @@ pub(crate) const SERVICE_QUEUE: usize = 1024;
 const MAX_TIMERS: usize = 256;
 /// A repeating timer of 0 ms would spin the service thread.
 const MIN_REPEAT: Duration = Duration::from_millis(1);
+/// Past this, a start stuck in host code fails its load instead of the server's startup.
+const START_TIMEOUT: Duration = Duration::from_secs(10);
 
 pub(crate) enum ServiceJob {
     Message(Message),
@@ -52,12 +54,17 @@ impl ServiceHandle {
             })
             .map_err(|error| Fault { kind: FaultKind::Create, detail: error.to_string() })?;
 
-        let started = started_rx.recv().unwrap_or_else(|_| {
-            Err(Fault {
+        let started = match started_rx.recv_timeout(START_TIMEOUT) {
+            Ok(started) => started,
+            Err(RecvTimeoutError::Timeout) => {
+                let detail = format!("`init` gave no answer in {START_TIMEOUT:?}");
+                return Err(Fault { kind: FaultKind::Deadline, detail });
+            }
+            Err(RecvTimeoutError::Disconnected) => Err(Fault {
                 kind: FaultKind::Trap,
                 detail: "the service thread panicked".into(),
-            })
-        });
+            }),
+        };
         if let Err(fault) = started {
             let _ = thread.join();
             return Err(fault);

@@ -50,9 +50,9 @@ pub enum SandboxError {
     Preopen { path: PathBuf, detail: String },
 }
 
-/// Which instances may use the network: a blocking connect would blow a world call's deadline.
+/// Which instances get the operator's filesystem and network: their calls wait on tokio.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum NetworkUse {
+pub(crate) enum HostIo {
     Allowed,
     Refused,
 }
@@ -75,7 +75,7 @@ impl Sandbox {
         &self,
         log: &Arc<PluginLog>,
         clock: &Clock,
-        network: NetworkUse,
+        io: HostIo,
     ) -> Result<WasiCtx, SandboxError> {
         let mut builder = WasiCtxBuilder::new();
         builder
@@ -86,6 +86,23 @@ impl Sandbox {
             .allow_udp(false)
             .allow_ip_name_lookup(false);
 
+        let vars: Vec<(String, String)> = self
+            .config
+            .env
+            .iter()
+            .filter_map(|name| Some((name.clone(), std::env::var(name).ok()?)))
+            .collect();
+        builder.envs(&vars);
+
+        if io == HostIo::Allowed {
+            self.preopen(&mut builder)?;
+            self.open_network(&mut builder);
+        }
+
+        Ok(builder.build())
+    }
+
+    fn preopen(&self, builder: &mut WasiCtxBuilder) -> Result<(), SandboxError> {
         for mount in &self.config.filesystem {
             let perms = if mount.write {
                 FsPerms::ReadWrite
@@ -100,19 +117,7 @@ impl Sandbox {
                 })?;
         }
 
-        let vars: Vec<(String, String)> = self
-            .config
-            .env
-            .iter()
-            .filter_map(|name| Some((name.clone(), std::env::var(name).ok()?)))
-            .collect();
-        builder.envs(&vars);
-
-        if network == NetworkUse::Allowed {
-            self.open_network(&mut builder);
-        }
-
-        Ok(builder.build())
+        Ok(())
     }
 
     pub(crate) fn grants(&self) -> SandboxGrants {

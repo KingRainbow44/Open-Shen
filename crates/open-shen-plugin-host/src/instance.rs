@@ -1,3 +1,5 @@
+use std::any::Any;
+use std::panic::{self, AssertUnwindSafe};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
@@ -7,6 +9,7 @@ use crate::engine::{deadline_ticks, engine};
 use crate::plugin::LoadedPlugin;
 use crate::series::MemoryChange;
 use crate::state::InstanceState;
+use crate::wasi_io::WaitedTooLong;
 use crate::wit::Plugin;
 use crate::wit::commands::{CommandCall, CommandReply};
 use crate::wit::events::{Check, Event, Verdict};
@@ -66,7 +69,7 @@ pub struct PluginInstance {
     plugin: Arc<LoadedPlugin>,
     kind: InstanceKind,
     clock: Clock,
-    deadline_ticks: u64,
+    deadline: Duration,
     live: Option<Live>,
 }
 
@@ -79,12 +82,11 @@ struct Live {
 
 impl PluginInstance {
     pub(crate) fn new(plugin: Arc<LoadedPlugin>, kind: InstanceKind, clock: Clock) -> Self {
-        let deadline = default_deadline(kind);
         Self {
             plugin,
             kind,
             clock,
-            deadline_ticks: deadline_ticks(deadline),
+            deadline: default_deadline(kind),
             live: None,
         }
     }
@@ -102,7 +104,9 @@ impl PluginInstance {
         self.live.is_some()
     }
 
-    /// Runs one export under the call deadline; a trap drops the instance and counts a fault.
+    /// Runs one export under the call deadline.
+    ///
+    /// A trap, or a panic in a host function, drops the instance and counts a fault.
     pub fn call<R>(
         &mut self,
         call: impl FnOnce(&Plugin, &mut Store<InstanceState>) -> wasmtime::Result<R>,
@@ -110,13 +114,29 @@ impl PluginInstance {
         if self.plugin.is_disabled() {
             return Err(CallError::Disabled);
         }
+
+        match panic::catch_unwind(AssertUnwindSafe(|| self.run(call))) {
+            Ok(result) => result,
+            Err(panic) => {
+                self.live = None;
+                Err(self.fail(Fault::panicked(&*panic)))
+            }
+        }
+    }
+
+    fn run<R>(
+        &mut self,
+        call: impl FnOnce(&Plugin, &mut Store<InstanceState>) -> wasmtime::Result<R>,
+    ) -> Result<R, CallError> {
         if self.live.is_none() {
             self.start().map_err(|fault| self.fail(fault))?;
         }
 
         let live = self.live.as_mut().expect("started above");
-        live.store.data_mut().limits.forget_refusal();
-        live.store.set_epoch_deadline(self.deadline_ticks);
+        let state = live.store.data_mut();
+        state.limits.forget_refusal();
+        state.call_ends = Instant::now() + self.deadline;
+        live.store.set_epoch_deadline(deadline_ticks(self.deadline));
 
         let started = Instant::now();
         let result = call(&live.bindings, &mut live.store);
@@ -161,6 +181,7 @@ impl PluginInstance {
             .map_err(|error| Fault { kind: FaultKind::Create, detail: error.to_string() })?;
         let mut store = Store::new(engine(), state);
         store.limiter(|state| &mut state.limits);
+        store.data_mut().call_ends = Instant::now() + START_DEADLINE;
         store.set_epoch_deadline(deadline_ticks(START_DEADLINE));
 
         let bindings = match self.plugin.pre().instantiate(&mut store) {
@@ -168,6 +189,7 @@ impl PluginInstance {
             Err(error) => return Err(Fault::from_trap(&error, &store.data().limits)),
         };
 
+        store.data_mut().call_ends = Instant::now() + START_DEADLINE;
         store.set_epoch_deadline(deadline_ticks(START_DEADLINE));
         store.data_mut().in_init = true;
         let init = bindings.call_init(&mut store, &self.plugin.config().config);
@@ -197,7 +219,7 @@ impl PluginInstance {
 
     #[cfg(test)]
     pub(crate) fn set_deadline(&mut self, deadline: Duration) {
-        self.deadline_ticks = deadline_ticks(deadline);
+        self.deadline = deadline;
     }
 }
 
@@ -206,6 +228,21 @@ impl Fault {
         Self {
             kind: classify(error, limits),
             detail: format!("{error:#}"),
+        }
+    }
+
+    fn panicked(panic: &(dyn Any + Send)) -> Self {
+        let message = panic
+            .downcast_ref::<&str>()
+            .copied()
+            .or_else(|| panic.downcast_ref::<String>().map(String::as_str));
+
+        Self {
+            kind: FaultKind::Trap,
+            detail: format!(
+                "a host function panicked: {}",
+                message.unwrap_or("no message")
+            ),
         }
     }
 }
@@ -304,7 +341,9 @@ impl ResourceLimiter for Limits {
 fn classify(error: &wasmtime::Error, limits: &Limits) -> FaultKind {
     if limits.memory_refused {
         FaultKind::Memory
-    } else if error.downcast_ref::<Trap>() == Some(&Trap::Interrupt) {
+    } else if error.downcast_ref::<Trap>() == Some(&Trap::Interrupt)
+        || error.downcast_ref::<WaitedTooLong>().is_some()
+    {
         FaultKind::Deadline
     } else {
         FaultKind::Trap
@@ -314,7 +353,7 @@ fn classify(error: &wasmtime::Error, limits: &Limits) -> FaultKind {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::testing::{LOGIN, Loaded};
+    use crate::testing::{LOGIN, Loaded, clock};
     use crate::wit::events::{GachaRequest, PlayerLogin};
     use crate::wit::host::Host as _;
     use crate::wit::storage::Host as _;
@@ -377,6 +416,69 @@ mod tests {
 
         assert_eq!(world.on_timer(1, 2), Ok(()));
         assert!(world.is_live());
+    }
+
+    /// A world call runs on a tokio worker, where blocking on tokio panics.
+    fn on_a_tokio_worker(fixture: &str) -> Result<(), CallError> {
+        let loaded = Loaded::new(fixture, fixture, &[LOGIN]);
+        let mut world = patient_world(&loaded);
+        let runtime = tokio::runtime::Runtime::new().unwrap();
+
+        let call = runtime.spawn(async move { world.on_event(&login()) });
+
+        runtime
+            .block_on(call)
+            .expect("the world call returns instead of panicking")
+    }
+
+    #[test]
+    fn a_guest_panic_on_a_tokio_worker_faults_as_a_trap() {
+        assert_eq!(
+            on_a_tokio_worker("panicker"),
+            Err(CallError::Fault(FaultKind::Trap))
+        );
+    }
+
+    #[test]
+    fn a_guest_printing_on_a_tokio_worker_returns() {
+        assert_eq!(on_a_tokio_worker("printer"), Ok(()));
+    }
+
+    #[test]
+    fn a_host_panic_during_a_call_faults_as_a_trap() {
+        let loaded = Loaded::new("host-panic", "noop", &[]);
+        let mut world = loaded.world(1);
+
+        let result = world.call(|_, _| -> wasmtime::Result<()> { panic!("a host bug") });
+
+        assert_eq!(result, Err(CallError::Fault(FaultKind::Trap)));
+        assert!(!world.is_live());
+    }
+
+    #[test]
+    fn a_world_call_that_sleeps_faults_at_once() {
+        let loaded = Loaded::new("world-sleep", "sleeper", &[LOGIN]);
+        let mut world = patient_world(&loaded);
+        let started = Instant::now();
+
+        assert_eq!(
+            world.on_event(&login()),
+            Err(CallError::Fault(FaultKind::Deadline))
+        );
+        assert!(started.elapsed() < SERVICE_DEADLINE * 10);
+    }
+
+    #[test]
+    fn a_service_call_that_sleeps_is_cut_at_its_deadline() {
+        let loaded = Loaded::new("service-sleep", "sleeper", &[LOGIN]);
+        let mut service = loaded.plugin().instance(InstanceKind::Service, clock());
+        let started = Instant::now();
+
+        assert_eq!(
+            service.on_event(&login()),
+            Err(CallError::Fault(FaultKind::Deadline))
+        );
+        assert!(started.elapsed() < SERVICE_DEADLINE * 10);
     }
 
     #[test]

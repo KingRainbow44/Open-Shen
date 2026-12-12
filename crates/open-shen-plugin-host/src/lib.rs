@@ -20,6 +20,7 @@ mod store;
 #[cfg(test)]
 mod testing;
 mod unsupported;
+mod wasi_io;
 
 /// The `open-shen:plugin` types, as `bindgen!` generates them from the SDK's WIT.
 pub mod wit {

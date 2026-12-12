@@ -6,6 +6,7 @@ use wasmtime::component::{HasSelf, Linker};
 use wasmtime::{Config, Engine};
 
 use crate::state::InstanceState;
+use crate::wasi_io;
 use crate::wit::Plugin;
 
 /// One epoch tick; call deadlines are counted in ticks.
@@ -40,6 +41,7 @@ pub(crate) fn linker() -> &'static Linker<InstanceState> {
     LINKER.get_or_init(|| {
         let mut linker = Linker::new(engine());
         wasmtime_wasi::p2::add_to_linker_sync(&mut linker).expect("WASI links once");
+        wasi_io::shadow(&mut linker).expect("the plugin `wasi:io` links once");
         Plugin::add_to_linker::<_, HasSelf<_>>(&mut linker, |state| state)
             .expect("the plugin world links once");
 

@@ -33,8 +33,9 @@ the game's glue asks a `LoadedPlugin` for world and thread instances.
   store, fault window and service queue.
 - `registrations.rs`: `Registrations` from the service `init`, and the capability node of every
   event and check kind (`event_node`, `check_node`).
-- `sandbox.rs`: `Sandbox`: the WASI context, locked down except for the operator's mounts,
-  network allowlist and env vars; stdout and stderr go to the plugin's log.
+- `sandbox.rs`: `Sandbox`: the WASI context, locked down except for the operator's mounts and
+  network allowlist (service instances only) and env vars; stdout and stderr go to the plugin's
+  log.
 - `series.rs`: `PluginSeries`: `open_shen_plugin_<id>_<name>` series capped at 32, and the host's
   per-plugin calls, faults and memory series.
 - `service.rs`: `ServiceHandle`: the service instance's own thread and job queue, `Timers`.
@@ -43,3 +44,5 @@ the game's glue asks a `LoadedPlugin` for world and thread instances.
 - `store.rs`: `LocalStore`, the process-local key-value rows behind `storage.local-*`.
 - `testing.rs`: Test helpers: fixture components, a temp plugins dir and loaded plugins.
 - `unsupported.rs`: Every other import, linked so it answers unavailable instead of trapping.
+- `wasi_io.rs`: The `wasi:io` poll and streams that replace wasmtime's blocking ones: a world
+  call never waits, a service call waits until its deadline (`Wait`, `WaitedTooLong`).

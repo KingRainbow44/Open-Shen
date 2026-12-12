@@ -12,10 +12,11 @@ use crate::game;
 use crate::instance::{Clock, Limits, memory_cap};
 use crate::plugin::LoadedPlugin;
 use crate::registrations::{check_node, event_node};
-use crate::sandbox::{NetworkUse, SandboxError};
+use crate::sandbox::{HostIo, SandboxError};
 use crate::service::Timers;
 use crate::store::StoreError;
 use crate::unsupported::unsupported;
+use crate::wasi_io::{Io, Wait};
 use crate::wit::commands::{self, CommandOutput, CommandSpec};
 use crate::wit::events::{CheckKind, EventKind, Mode};
 use crate::wit::host::{self, LocalTarget, LogLevel, PluginContext, TimerRepeat};
@@ -40,6 +41,8 @@ pub struct InstanceState {
     pub(crate) timers: Timers,
     /// Registrations are taken only while the service instance runs `init`.
     pub(crate) in_init: bool,
+    /// The running call's deadline, which a WASI call that waits may not pass.
+    pub(crate) call_ends: Instant,
     wasi: WasiCtx,
     table: ResourceTable,
 }
@@ -50,11 +53,11 @@ impl InstanceState {
         kind: InstanceKind,
         clock: Clock,
     ) -> Result<Self, SandboxError> {
-        let network = match kind {
-            InstanceKind::Service => NetworkUse::Allowed,
-            _ => NetworkUse::Refused,
+        let io = match kind {
+            InstanceKind::Service => HostIo::Allowed,
+            _ => HostIo::Refused,
         };
-        let wasi = plugin.sandbox.wasi(&plugin.log, &clock, network)?;
+        let wasi = plugin.sandbox.wasi(&plugin.log, &clock, io)?;
         let limits = Limits::new(memory_cap(kind, plugin.config().memory_mib));
 
         Ok(Self {
@@ -65,6 +68,7 @@ impl InstanceState {
             limits,
             timers: Timers::default(),
             in_init: false,
+            call_ends: Instant::now(),
             wasi,
             table: ResourceTable::new(),
         })
@@ -76,6 +80,16 @@ impl InstanceState {
 
     pub(crate) fn kind(&self) -> InstanceKind {
         self.kind
+    }
+
+    /// A service instance runs on its own thread, so it may wait until its deadline.
+    pub(crate) fn io(&mut self) -> Io<'_> {
+        let wait = match self.kind {
+            InstanceKind::Service => Wait::Until(self.call_ends),
+            _ => Wait::Never,
+        };
+
+        Io::new(&mut self.table, wait)
     }
 
     fn world(&self) -> Option<u64> {
