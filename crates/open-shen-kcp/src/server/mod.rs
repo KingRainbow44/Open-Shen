@@ -296,6 +296,19 @@ impl KcpServer {
         self.sessions.is_empty()
     }
 
+    /// Would a connect from `from` be dropped for room? A pending peer's retry never is.
+    pub fn is_full_for(&self, from: SocketAddr) -> bool {
+        let sessions_full = self.sessions.len() >= self.config.max_sessions;
+        let pending_full = self
+            .config
+            .max_pending_sessions
+            .is_some_and(|max| self.pending.len() >= max);
+
+        (sessions_full || pending_full)
+            && !self.pending.contains_key(&from)
+            && self.oldest_evictable_pending().is_none()
+    }
+
     fn route(&mut self, now: Instant, from: SocketAddr, datagram: &[u8]) -> Result<(), Rejection> {
         if let Ok(frame) = datagram.try_into() {
             return match Handshake::decode(frame) {
@@ -1127,6 +1140,31 @@ mod tests {
         harness.send_connect(0, B, 0, CONNECT_DATA);
         assert!(harness.transmits().is_empty());
         assert_eq!(harness.events().len(), 1);
+    }
+
+    #[test]
+    fn a_full_table_is_full_for_new_peers_but_not_for_a_pending_ones_retry() {
+        let mut harness = pending_capped_at_one();
+        assert!(!harness.server.is_full_for(A));
+        harness.connect(A);
+        assert!(harness.server.is_full_for(B));
+        assert!(!harness.server.is_full_for(A));
+
+        let config = KcpConfig { max_sessions: 1, ..KcpConfig::default() };
+        let mut harness = Harness::with(config);
+        harness.connect(A);
+        assert!(harness.server.is_full_for(B));
+    }
+
+    #[test]
+    fn an_evictable_pending_session_leaves_room() {
+        let mut harness = Harness::with(KcpConfig {
+            max_pending_sessions: Some(1),
+            evict_oldest_pending: true,
+            ..KcpConfig::default()
+        });
+        harness.connect(A);
+        assert!(!harness.server.is_full_for(B));
     }
 
     #[test]
