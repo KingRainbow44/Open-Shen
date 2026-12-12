@@ -116,7 +116,18 @@ Server layout, as YS Compass runs its Local server: working folder `<UserDir>\se
 from `resources/keys` under the working folder, `OPEN_SHEN_ADMIN_TOKEN` set to 32 random
 alphanumerics (Compass's config has an `[admin]` token the server refuses to start without). A
 missing `open-shen.toml` is written from `server_config`; an existing one is used as it is, and
-its `[sdk.http] listen` port is where the client goes.
+its `[sdk.http] listen` port is where the client goes. The config stays byte for byte Compass's,
+`token_env` included, so Compass keeps taking the file as its own: the token travels in the
+environment, never in the file and never on a command line (any local user can read another's
+`/proc/<pid>/cmdline`).
+
+A missing value is no install (regular edition, a log line). With all three values recorded, a
+`ServerPath` or `UserDir` the game can't open (`NotFound`) is a box, never the regular edition:
+under Proton it is usually a Flatpak launcher (Twintail) whose sandbox only sees the folders it
+was given, and the installer's Linux defaults (`~/.local/share/...`, `~/.config/...`) are not
+among them. Under Wine the box gives `flatpak override --user --filesystem='<folder>' ...
+<FLATPAK_ID>` for every unseen folder (`flatpak_override`, `Z:\` paths only); without
+`FLATPAK_ID` it names the folders; on Windows it says to run the installer again.
 
 Windows:
 
@@ -197,13 +208,28 @@ Wine (`wine_get_version` in ntdll):
 2. An ELF starts through `CreateProcessW` on `/bin/sh` (its DOS path from
    `wine_get_dos_file_name`): Wine's `NtCreateUserProcess` forks and execs a non-PE image. It
    hands back no process handle and no pid, so `WINE_WRAPPER` does the watching:
+   - makes the admin token itself (`tr -dc A-Za-z0-9 </dev/urandom | head -c 32`) and sets it
+     on the server's command alone. Proton hands a native child the game's Unix environment and
+     drops the `CreateProcessW` block (seen 2026-12-12 with a probe program: neither
+     `CreateProcessW` with an explicit block nor `start /unix` passed a variable), so the Wine
+     path passes no block at all;
    - runs the server in the background with its output in `open-shen.log`;
    - reads the heartbeat file once a second; the game rewrites it once a second from its own
      thread. `WINE_IDLE_BEATS` (30) reads in a row without a change mean the game is gone, long
      enough for a pack load or a busy wineserver to stall the heartbeat thread: `SIGTERM`, then
-     `SIGKILL` once `stop_wait` passes. Not `SIGINT`: a non-interactive `sh` starts its
-     background jobs with `SIGINT` ignored, and the server takes `SIGTERM` the same way. The
-     Wine pid the patch knows is not a Unix pid, so `--watch-pid` cannot serve here;
+     `SIGKILL` once `stop_wait` more seconds pass, counted in the same loop. Not `SIGINT`: a
+     non-interactive `sh` starts its background jobs with `SIGINT` ignored, and the server takes
+     `SIGTERM` the same way. The Wine pid the patch knows is not a Unix pid, so `--watch-pid`
+     cannot serve here;
+   - only a read after a `sleep 1` that worked counts. On 2026-12-12 `sleep` failed at once with
+     `libc.so.6: cannot open shared object file` 30 times in a row inside the Proton container
+     (game.log, as a second `proton runinprefix` injected a DLL), so the old loop counted 30
+     still reads in milliseconds, sent `SIGTERM`, and its killer's failing `sleep` sent
+     `SIGKILL` at once: the server died 13 s after answering, exit 137;
+   - leaves no process behind: the old `(sleep $6; kill -KILL) &` timer was a subshell, and
+     killing it left its `sleep` running for the whole `stop_wait`, which kept the
+     pressure-vessel container (and Twintail's "running" state) alive ~2 minutes after a quit.
+     The loop now exits within a second of the server;
    - appends to `open-shen.log`, so a server still saving from the last session keeps its lines
      (the mutex dies with the game here, so the port probe is the second-instance guard);
    - writes the server's exit code to `.offline-exit`, which the readiness wait reads to stop
@@ -219,7 +245,16 @@ Wine (`wine_get_version` in ntdll):
 Readiness: `GET /healthz` on `127.0.0.1:<port>` every 500 ms within one 300 s deadline through
 `deadline::run` (Compass waits as long: pack loading). Each round checks the server's exit
 first, then `/healthz`, so ours exiting on a taken port never passes on another server's answer.
-Failure: message box naming the log, then exit.
+Failure: message box naming the log, then exit. A server that exited is named with
+`exit_reason` over the log from the length it had before the start (the Wine log is appended
+to), read as the shell's token when the server got it: its first `ERROR`, else the first line
+tracing didn't write (the dynamic loader's or a panic's), else the last line.
+
+The Linux server runs inside the launcher's Steam Runtime container (pressure-vessel), not on
+the host, so it must be built against a glibc no newer than the runtime's: 2.41 in `steamrt4`
+(Twintail's Proton-CachyOS SLR), 2.31 in `sniper`. A build on a newer host fails with
+``libm.so.6: version `GLIBC_2.43' not found``, which the box now shows. The release CI builds on
+`ubuntu-latest` (2.39): fine for `steamrt4`, too new for `sniper`.
 
 Known and left as they are (human to decide):
 
@@ -254,13 +289,15 @@ Known and left as they are (human to decide):
 Unit tests: URL normalisation, origin parsing, `--server` argument forms and errors, the URL
 without its query, `server.json` parsing, routing, registry value parsing and the hash format,
 ELF detection, the config template's quoting and listeners, port and stop-wait reading,
-command-line quoting, the environment block, the Wine wrapper's exit code and its `SIGTERM` on a
-still heartbeat (Linux), bootstrap's `--watch-pid` parsing and process watch (Unix), and the
+command-line quoting, the environment block, the Wine wrapper's exit code, its `SIGTERM` on a
+still heartbeat, its own admin token, no process left once the server stops, and no count for a
+`sleep` that fails at once (Linux), `exit_reason`, `flatpak_override`, bootstrap's `--watch-pid` parsing and process watch (Unix), and the
 sdk's `/server.json` body, route, `public_url`, origin check, forwarded origin and no-store.
 
 In-game (unticked in `docs/CATALOGUE.md`, PLT-320 and PLT-322 in 14.1, PLT-321 in 14.4): `--server` against a server with
 `/server.json`, split origins, a bad URL's failure box; the offline edition starting, routing to,
-and stopping the local server on Windows and under Proton, a killed or crashed game still
-saving (Windows and Proton), the hash-mismatch box and a matching hash starting, the absent
+and stopping the local server on Windows and under Proton, the Proton container gone within
+seconds of the server, a DLL injected right after the start, a killed or crashed game still
+saving (Windows and Proton), the Flatpak box with its `flatpak override`, the glibc box, the hash-mismatch box and a matching hash starting, the absent
 registry keys falling back to the regular edition, an older server's 404, an invalid `--server`,
 the `--server=` form, a port in use, and a second instance.
