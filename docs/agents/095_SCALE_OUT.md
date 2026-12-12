@@ -990,3 +990,8 @@ follow these answers.
   the 4-tuple only changes on a NAT rebinding. One dispatcher task splits the tunnel events over
   the routers. Default shards are the cores up to 8 on Linux only: the BSDs give all unicast to
   one socket of a reuseport group. In-game checks not run.
+- [12-12-2026] (16:30:00) Phase 2 built on `feat/dispatch-two-choices`. `GateTable::choose` takes
+  the less loaded of two distinct random open gates, the first on a tie, and one open gate without
+  drawing. Unit tests: 4 seeded dispatches spread 1000 picks over 4 equal gates within 15 %, and 4
+  dispatches sharing a stale list (one gate at 0, three at 50) no longer send all 200 picks to the
+  empty one. No in-game check; the all-in-one has one gate.
