@@ -7,10 +7,12 @@ use open_shen_types::UnixMillis;
 use serde::Serialize;
 use tracing::info;
 
+use crate::accounts::AccountError;
 use crate::api::FrontendState;
 use crate::api::auth::{ApiKeyCaller, WebSession};
-use crate::api::error::ApiError;
+use crate::api::error::{ApiError, ErrorCode};
 use crate::http::bounded;
+use crate::http::envelope::Refused;
 
 #[derive(Serialize)]
 pub(crate) struct GameLoginTicket {
@@ -24,7 +26,15 @@ pub(crate) async fn ticket(
     session: WebSession,
 ) -> Result<(StatusCode, Json<GameLoginTicket>), ApiError> {
     let account = &session.account;
-    let issued = bounded(state.accounts.issue_game_login(account, UnixMillis::now())).await?;
+    let issued = bounded(state.accounts.issue_game_login(account, UnixMillis::now()))
+        .await
+        .map_err(|refused| match refused {
+            // A new password ended this web session while the ticket was being made.
+            Refused::Account(AccountError::WrongPassword) => {
+                ApiError::new(ErrorCode::InvalidSession)
+            }
+            other => other.into(),
+        })?;
     info!(
         "game login ticket for account {} by key {}",
         account.id, key.name

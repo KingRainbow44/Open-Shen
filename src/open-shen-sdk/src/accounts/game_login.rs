@@ -13,6 +13,8 @@ pub const GAME_LOGIN_TTL: Duration = Duration::from_secs(120);
 
 impl Accounts {
     /// A single-use ticket the website passes to the client's loopback callback.
+    ///
+    /// `WrongPassword` when the password changed since `account` was read.
     pub async fn issue_game_login(
         &self,
         account: &AccountRow,
@@ -20,7 +22,7 @@ impl Accounts {
     ) -> Result<IssuedToken, AccountError> {
         self.check_email_verified(account)?;
 
-        self.issue(account.id, TokenKind::GameLogin, GAME_LOGIN_TTL, now)
+        self.issue_for_password(account, TokenKind::GameLogin, GAME_LOGIN_TTL, now)
             .await
     }
 
@@ -42,15 +44,27 @@ impl Accounts {
         };
 
         let account = self.get(AccountKey::Id(owner)).await?;
-        check_not_deleted(&account)?;
-        self.check_email_verified(&account)?;
-        let session = self
-            .issue(account.id, TokenKind::Session, self.ttl.session, now)
-            .await?;
-
+        let session = self.ticket_session(&account, now).await?;
         debug!("account {} logged in with a game login ticket", account.id);
 
         Ok(Login { account, session, created: Created::Existing })
+    }
+
+    /// A password changed since `account` was read refuses it like a spent ticket.
+    async fn ticket_session(
+        &self,
+        account: &AccountRow,
+        now: UnixMillis,
+    ) -> Result<IssuedToken, AccountError> {
+        check_not_deleted(account)?;
+        self.check_email_verified(account)?;
+
+        self.issue_for_password(account, TokenKind::Session, self.ttl.session, now)
+            .await
+            .map_err(|error| match error {
+                AccountError::WrongPassword => AccountError::TokenRejected,
+                other => other,
+            })
     }
 
     /// The ticket's account, `None` for one unknown, used or expired.
@@ -72,5 +86,53 @@ impl Accounts {
         Ok(token
             .filter(|token| token.expires_at > now)
             .map(|token| token.account_id))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::Arc;
+
+    use open_shen_bootstrap::ConfigDoc;
+    use open_shen_data::Store;
+
+    use super::*;
+    use crate::accounts::{CreateAccount, NewAccountSource};
+
+    async fn accounts() -> (Accounts, AccountId) {
+        let text = "[sdk]\npassword_transport = \"rsa_or_plain\"\n[sdk.http]\n\
+                    listen = \"127.0.0.1:0\"\n[sdk.database]\nurl = \"sqlite::memory:\"\n\
+                    [broker]\nkind = \"in_process\"\n";
+        let config = crate::load_config(&ConfigDoc::from_parts(text, Vec::new()).unwrap()).unwrap();
+        let store = Arc::new(Store::connect(&config.database).await.unwrap());
+        let accounts = Accounts::new(store, &config, None);
+        let new = CreateAccount {
+            username: "kirara",
+            email: None,
+            password: "correct horse",
+            permissions: None,
+        };
+        let id = accounts
+            .create(new, NewAccountSource::Admin, UnixMillis(1))
+            .await
+            .unwrap()
+            .id;
+
+        (accounts, id)
+    }
+
+    #[tokio::test]
+    async fn a_ticket_redeemed_racing_a_new_password_gets_no_session() {
+        let (accounts, id) = accounts().await;
+        let now = UnixMillis(1_000_000);
+        let taken = accounts.get(AccountKey::Id(id)).await.unwrap();
+        let changed =
+            accounts.change_password(&taken, Some("correct horse"), "battery staple", now);
+        changed.await.unwrap();
+
+        let session = accounts.ticket_session(&taken, now).await;
+        assert!(matches!(session, Err(AccountError::TokenRejected)));
+        let left = accounts.store.delete_tokens(id, TokenKind::Session).await;
+        assert_eq!(left.unwrap(), 0);
     }
 }

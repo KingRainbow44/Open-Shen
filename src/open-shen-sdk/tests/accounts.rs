@@ -1087,3 +1087,29 @@ async fn an_unverified_email_gets_no_game_login_while_verification_is_required()
     let login = accounts.login_ticket(ticket.secret.expose(), client(), NOW);
     assert!(matches!(login.await, Err(AccountError::EmailUnverified)));
 }
+
+#[tokio::test]
+async fn a_new_password_ends_a_live_game_login_ticket() {
+    let (accounts, _) = setup("").await;
+    let id = create(&accounts, "kirara").await;
+    let ticket = ticket(&accounts, id).await;
+    let row = accounts.get(AccountKey::Id(id)).await.unwrap();
+    let changed = accounts.change_password(&row, Some(PASSWORD), "battery staple", NOW);
+    changed.await.unwrap();
+
+    let login = accounts.login_ticket(ticket.secret.expose(), client(), NOW);
+    assert!(matches!(login.await, Err(AccountError::TokenRejected)));
+}
+
+#[tokio::test]
+async fn a_game_login_ticket_minted_racing_a_new_password_is_refused() {
+    let (accounts, store) = setup("").await;
+    let id = create(&accounts, "kirara").await;
+    let minting = accounts.get(AccountKey::Id(id)).await.unwrap();
+    let changed = accounts.change_password(&minting, Some(PASSWORD), "battery staple", NOW);
+    changed.await.unwrap();
+
+    let refused = accounts.issue_game_login(&minting, NOW).await;
+    assert!(matches!(refused, Err(AccountError::WrongPassword)));
+    assert_eq!(token_count(&store).await, 1);
+}
