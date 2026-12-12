@@ -4,7 +4,7 @@ use crate::events::{Check, CheckKind, Event, EventKind, Mode, Verdict};
 use crate::host;
 use crate::http::{HttpReply, HttpRequest, HttpResponse};
 use crate::messages::Message;
-use crate::packets::{Direction, PacketAction, PacketTarget};
+use crate::packets::{self, Direction, PacketAction, PacketTarget};
 use crate::replies::Reply;
 use crate::script::{LuaValues, ScriptContext};
 use crate::types::{Context, HostError, InstanceKind};
@@ -108,6 +108,14 @@ impl Init {
             return Ok(());
         }
         commands::register(&spec)
+    }
+
+    /// `name` is the base message's snake-case name, such as `private_chat_notify`.
+    pub fn packet(&self, name: &str, direction: Direction) -> Result<(), HostError> {
+        if !self.registers() {
+            return Ok(());
+        }
+        packets::subscribe(name, direction)
     }
 
     fn registers(&self) -> bool {
