@@ -23,7 +23,8 @@ and the registration page.
 - `src/accounts/password.rs`: `ClientPassword`, `reveal` (RSA PKCS#1 v1.5 under the password key
   or plain, per `sdk.password_transport`), `PasswordPolicy` (8 to 128 characters).
 - `src/accounts/recovery.rs`: Password change and reset on `Accounts`.
-- `src/accounts/self_service.rs`: Account status, delete and reactivate from the website.
+- `src/accounts/self_service.rs`: `delete_web` (the current password unless passwordless) and
+  `reactivate_web` (a pending delete cancelled on the right password) on `Accounts`.
 - `src/accounts/social.rs`: `social_account` (the linked account, or a new passwordless one
   named `<provider>-<10 of [a-z0-9]>`), `link_identity`, `identities` and `unlink_identity`.
 - `src/accounts/standing.rs`: `BanUntil`, `Standing` and `standing`, the ban and delete check;

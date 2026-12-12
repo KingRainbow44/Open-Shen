@@ -109,7 +109,7 @@ async fn a_session_route_takes_a_live_session_and_refuses_a_missing_or_ended_one
     error_code(&body, "invalid_session");
 
     let (status, _) = answer(harness.get("/account").bearer_auth(&session)).await;
-    assert_eq!(status, StatusCode::NOT_IMPLEMENTED);
+    assert_eq!(status, StatusCode::OK);
 
     let secret = open_shen_sdk::accounts::TokenSecret::parse(&session).unwrap();
     harness.accounts.end_web_session(&secret).await.unwrap();
