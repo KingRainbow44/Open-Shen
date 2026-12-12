@@ -1,6 +1,7 @@
 use std::fmt;
 
 use open_shen_transport::ServiceKind;
+use open_shen_transport::admin::ADMIN_SENDER;
 use open_shen_types::{PermissionError, PermissionNode, PermissionSet};
 use serde::Deserialize;
 use toml::Table;
@@ -10,8 +11,8 @@ pub const COMPONENT_FILE: &str = "plugin.wasm";
 
 /// Keys only the operator's `[plugins.<id>.sandbox]` may set.
 const SANDBOX_KEYS: [&str; 4] = ["sandbox", "filesystem", "network", "env"];
-/// `[plugins]`'s own keys, which a `[plugins.<id>]` table can't share.
-const RESERVED_IDS: [&str; 3] = ["dir", "enabled", "cache_dir"];
+/// `[plugins]`'s own keys, which a `[plugins.<id>]` table can't share, and the operator's sender.
+const RESERVED_IDS: [&str; 4] = ["dir", "enabled", "cache_dir", ADMIN_SENDER];
 
 /// A permission word, so it slots into nodes like `message.send.<id>`.
 #[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -237,7 +238,7 @@ pub enum ManifestError {
     SandboxRequested(String),
     #[error("plugin id {0:?} is not a lowercase word of at most 32 bytes")]
     BadId(String),
-    #[error("plugin id {0:?} is a key of `[plugins]` itself")]
+    #[error("plugin id {0:?} is reserved, by `[plugins]` itself or for the operator")]
     ReservedId(String),
     #[error("version {0:?} is not semver")]
     BadVersion(String),
@@ -311,6 +312,13 @@ mod tests {
                 "{reserved}"
             );
         }
+    }
+
+    #[test]
+    fn no_plugin_may_take_the_operators_sender_id() {
+        let taken = PluginId::parse(ADMIN_SENDER);
+
+        assert!(matches!(taken, Err(ManifestError::ReservedId(_))));
     }
 
     #[test]
