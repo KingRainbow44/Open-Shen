@@ -33,7 +33,8 @@ and the registration page.
   `run_sweep` task (accounts and the audit retention, at start, then hourly).
 - `src/accounts/token.rs`: `TokenSecret` (32 alphanumerics from the OS RNG), `TokenHash` (the
   stored SHA-256), `TokenTtl`, `IssuedToken`.
-- `src/accounts/web_login.rs`: Website password sign-in and registration on `Accounts`.
+- `src/accounts/web_login.rs`: `register_web` and `login_web` on `Accounts`: plain password, never
+  auto-creates, a deleted account gets no session.
 - `src/accounts/web_session.rs`: Web sessions (`TokenKind::WebSession`): issue, verify, end one,
   end all.
 - `src/api/account.rs`: `GET /account`, `POST /account/delete` and `/account/reactivate`.

@@ -14,14 +14,16 @@ use serde_json::json;
 use crate::harness::{FILE_KEY, ORIGIN as ALLOWED, PASSWORD, answer, error_code, harness, serve};
 
 #[tokio::test]
-async fn a_stubbed_route_answers_not_implemented_as_json() {
+async fn a_malformed_body_answers_bad_request_as_json() {
     let harness = harness().await;
     let (status, body) = answer(harness.post("/login").json(&json!({}))).await;
 
-    assert_eq!(status, StatusCode::NOT_IMPLEMENTED);
-    assert_eq!(
-        body,
-        json!({ "code": "not_implemented", "message": "This endpoint is not implemented yet." })
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    assert_eq!(body["message"], "The request is not valid.");
+    let details = error_code(&body, "bad_request");
+    assert!(
+        details["reason"].as_str().unwrap().contains("identifier"),
+        "{details}"
     );
 }
 
@@ -166,7 +168,7 @@ async fn the_sixth_registration_from_one_address_in_an_hour_answers_429() {
     let harness = harness().await;
     for _ in 0..5 {
         let (status, _) = answer(harness.post("/register")).await;
-        assert_eq!(status, StatusCode::NOT_IMPLEMENTED);
+        assert_ne!(status, StatusCode::TOO_MANY_REQUESTS);
     }
 
     let response = harness.post("/register").send().await.unwrap();
