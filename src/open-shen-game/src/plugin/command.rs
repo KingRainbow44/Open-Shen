@@ -853,7 +853,7 @@ mod tests {
 
     /// The answer to `fixture`'s `gift`, sent from its thread instance once the op replied.
     async fn thread_gift(fixture: &str) -> Vec<String> {
-        let fixtures = Fixtures::new(fixture)
+        let fixtures = Fixtures::new(&format!("thread-gift-{fixture}"))
             .add(fixture, fixture, GIFT, 0)
             .threaded(fixture);
         let (_fixtures, mut world, later) = gift_later(fixtures);

@@ -978,7 +978,7 @@ mod tests {
     /// The chat lines `fixture` sends a login from its thread instance.
     #[cfg(feature = "feature-social")]
     fn thread_greeting(fixture: &str) -> Vec<String> {
-        let fixtures = Fixtures::new(fixture)
+        let fixtures = Fixtures::new(&format!("thread-greeting-{fixture}"))
             .add(fixture, fixture, GREETER, 0)
             .threaded(fixture);
         let (mut world, registry) = world(&fixtures.load(), NOTHING);
