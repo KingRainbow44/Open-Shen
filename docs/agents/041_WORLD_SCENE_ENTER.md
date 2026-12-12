@@ -1633,3 +1633,17 @@ feature each proves:
   later wins; a transmit over a done in-world entry waits; a newer entry drops the held move.
   In-game (QST-82, unticked): a login whose quests rewind-transmit twice leaves no stuck loading
   screen and one `PlayerEnterSceneNotify` at a time.
+- [12-12-2026 (01:32:21)] On `fix/world-scene-no-teleport-mid-entry`, rework (NAVIGATOR_FIX section 10): uid 75's two
+  login transmits come 20 ms apart; the first replaces the login entry, the second replaced the
+  first while still `Notified`, so the first flow's `EnterSceneReadyReq` got 521 and the client
+  hit `LOGIN_TASK_TIMEOUT` (-1-4308) after 61 s. The hold now keys on the running entry's reason,
+  not on `Done`: `begin_transfer_or_queue` holds a move while an entry of the same reason runs
+  (any state), so a transmit waits behind a transmit-started entry and runs after it posts, the
+  latest held one winning. A transmit over the login entry or any other kind still follows
+  `replace_rule` (q188, official). A resend to the running entry's own spot still replaces it,
+  keeping `a_second_transmit_replaces_an_entry_the_client_never_answered` and QST-82's ticked
+  200908 check. Tests `two_transmits_in_one_login_burst_run_one_entry_at_a_time_and_the_later_wins`
+  (both handshakes answer 0), `a_transmit_over_a_done_transmit_entry_waits_for_its_post`,
+  `a_transmit_still_replaces_an_unfinished_entry_of_another_kind_as_official`,
+  `a_resent_transmit_replaces_the_entry_its_client_never_answered`,
+  `a_newer_entry_drops_a_held_transmit`.
