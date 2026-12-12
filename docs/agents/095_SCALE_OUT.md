@@ -982,3 +982,11 @@ follow these answers.
 - [12-12-2026] (16:05:00) From the leaf review: region leases and state live in the region's
   JetStream domain, global state in `hub`, `jetstream_domain` joins phase 7 (3.0). The lost
   account changes of a cut link get 3.12 and phase 16.
+- [12-12-2026] (16:05:30) Phase 1 built on `fix/data-uid-sequence`: migration 0017 adds
+  `player_uid_seq` (a Postgres sequence, a one-row `last_uid` table on SQLite and MySQL, the
+  `player_uid` counter document on MongoDB, stamp 17) from the highest stored uid. `allocate_uid`
+  takes its next value; a value below `first`, or a uid an older dbgate took first, raises it and
+  retries. `the_uid_sequence_migration_starts_above_the_stored_uids`,
+  `a_uid_taken_behind_the_sequence_is_skipped` and
+  `two_stores_allocating_a_thousand_uids_at_once_never_hand_out_one_twice` pass on all four
+  backends; the last failed before on Postgres, MySQL and MongoDB.
