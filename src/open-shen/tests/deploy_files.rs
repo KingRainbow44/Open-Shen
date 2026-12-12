@@ -381,10 +381,15 @@ fn the_caddyfile_routes_every_dispatch_path() {
         let dispatch = listen_port(&config, &["dispatch", "http"]);
         let sdk = listen_port(&config, &["sdk", "http"]);
         let upstreams: Vec<&str> = caddyfile.lines().map(str::trim).collect();
-        let to_dispatch = format!("reverse_proxy @dispatch dispatch:{dispatch}");
-        assert!(upstreams.contains(&to_dispatch.as_str()), "{name}");
-        let to_sdk = format!("reverse_proxy sdk:{sdk}");
-        assert!(upstreams.contains(&to_sdk.as_str()), "{name}");
+        let proxied = |upstream: String| {
+            upstreams.contains(&upstream.as_str())
+                || upstreams.contains(&format!("{upstream} {{").as_str())
+        };
+        assert!(
+            proxied(format!("reverse_proxy @dispatch dispatch:{dispatch}")),
+            "{name}"
+        );
+        assert!(proxied(format!("reverse_proxy sdk:{sdk}")), "{name}");
     }
 }
 
