@@ -14,7 +14,9 @@ The `open-shen:plugin` WIT package and the Rust guest SDK server plugins are wri
   game checks by config rules), `do_not_disturb` (excludes its config's uids from
   `private_chat_notify`), `greeter` (welcome line, `motd`), `group_vars` (the `groupvar` command
   over `script.call`), `item_gift` (Mora on login through `run-op`, the async `gift` command),
-  `kill_counter` (monster kills, `kills`, snapshot), `login_relay` (the gate tells every game of
+  `kill_counter` (monster kills, `kills`, snapshot), `kv_counter` (counts each player's logins
+  in the key-value table with `kv-cas`, watches them from `init`, and tells the player the count;
+  a posted `count` message counts its payload's key), `login_relay` (the gate tells every game of
   a login, and the game greets the player from its world instance with the gate's server id),
   `noop`, `packet_rules` (passes, drops,
   replaces, sends or injects by its config's rules, both ways), `pinger` (asks the plugin its
@@ -28,7 +30,8 @@ The `open-shen:plugin` WIT package and the Rust guest SDK server plugins are wri
 - `src/builders.rs`: Helpers on generated types: `CommandSpec` builder, `CommandReply::line`,
   `CommandReply::later` (an async answer through `commands.reply`), `Verdict::deny`,
   `AdminOp::grant_item`, `teleport_to`, `announce`.
-- `src/later.rs`: Ticket-answering host calls as futures: `run_op`, `request`.
+- `src/later.rs`: Ticket-answering host calls as futures: `run_op`, `request`, `kv_get`,
+  `kv_put`, `kv_delete`, `kv_list`, `kv_cas`.
 - `src/lib.rs`: The `wit_bindgen::generate!` bindings, interface re-exports, `export_plugin!`.
 - `src/plugin.rs`: The `Plugin` trait with default answers, `Init` (`listen`, `check`,
   `command`, `packet`), the blanket `Guest` impl.

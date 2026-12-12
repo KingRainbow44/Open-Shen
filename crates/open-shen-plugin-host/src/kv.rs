@@ -367,8 +367,10 @@ mod tests {
 
     use super::*;
     use crate::messages::ToWorld;
-    use crate::testing::{TestPlugins, broker, eventually, local, plugin, state, worlds};
+    use crate::testing::{LOGIN, TestPlugins, broker, eventually, local, plugin, state, worlds};
+    use crate::wit::messages::{Message, Sender};
     use crate::wit::storage::Host as _;
+    use crate::wit::types::ServiceKind as WitKind;
 
     const KV: &str = "requires = [\"storage.kv\", \"storage.local\"]";
     const KV_GRANTS: &str = "storage.kv,storage.local";
@@ -581,6 +583,49 @@ mod tests {
         assert_eq!((copied.as_str(), followed.as_str()), ("a", "d"));
         assert_eq!(local(&host, "guard", "uid/1"), None);
         assert_eq!(local(&host, "guard", "ip/9"), None);
+    }
+
+    #[tokio::test]
+    async fn kv_counter_watches_from_init_and_counts_through_the_sdk_futures() {
+        let bus = InProcessBus::new();
+        let four = 4_u64.to_le_bytes();
+        serve_rows(&bus, &[("kv_counter", "logins/5", &four)]).await;
+        let mut plugins = TestPlugins::new("kv-counter");
+        let requires = format!("requires = [\"{LOGIN}\", \"storage.kv\", \"storage.local\"]");
+        plugins.add(
+            "kv_counter",
+            "kv_counter",
+            &requires,
+            &format!("{LOGIN},{KV_GRANTS}"),
+        );
+        let host = plugins.host();
+        assert!(host.failed().is_empty(), "{:?}", host.failed());
+        let (post, _delivered) = worlds();
+        host.connect(&broker(&bus, 1), Some(post)).await.unwrap();
+        let counter = plugin(&host, "kv_counter");
+        let watched = || counter.local().get("logins/5");
+
+        let copied = eventually(watched).await;
+        let sender = Sender {
+            plugin: "test".into(),
+            service: WitKind::Game,
+            server_id: 1,
+            region: None,
+            incarnation: 0,
+            world: None,
+        };
+        let count = Message {
+            sender,
+            channel: "count".into(),
+            payload: b"logins/5".to_vec(),
+        };
+        counter.post_to_service(count).unwrap();
+        let counted = eventually(|| local(&host, "kv_counter", "count")).await;
+        let five = 5_u64.to_le_bytes();
+        eventually(|| (watched()? == five).then_some(())).await;
+
+        assert_eq!(copied, four);
+        assert_eq!(counted, "5");
     }
 
     #[test]
