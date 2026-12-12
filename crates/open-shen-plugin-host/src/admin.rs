@@ -40,11 +40,6 @@ impl PluginHost {
     pub fn set_enabled(&self, id: &PluginId, enabled: bool) -> bool {
         set_enabled(&self.plugins, id, enabled)
     }
-
-    /// Every plugin loaded here, highest priority first.
-    pub fn statuses(&self) -> Vec<PluginStatus> {
-        self.plugins.iter().map(|plugin| status(plugin)).collect()
-    }
 }
 
 /// Admin's call, answered on a blocking thread: a reload compiles and waits for `init`.
