@@ -14,7 +14,7 @@ Implement: an opt-in override, e.g. resources/compose/region-leaf.yml (region-si
 scope first: `<region>.<kind>...` for every regional kind, `global.<kind>...` for sdk and dispatch
 (`ServiceKind::is_global`, `check_scope` refuses any other pairing). The NATS backend
 (`broker/nats.rs`) publishes, requests and subscribes only on a `Subject`; replies go to the client
-library's own `_INBOX`. There are no wildcard subscriptions, no JetStream and no KV.
+library's own `_INBOX`. There are no wildcard subscriptions, and no server uses JetStream or KV yet.
 
 What crosses the link:
 
@@ -24,7 +24,7 @@ What crosses the link:
   (`<region>.node.server.register` and `.heartbeat`), dispatch's gate poll
   (`<region>.node.server.list`, every 5 s), sdk's gacha history (`<region>.dbgate.gacha.list`), the
   `global.sdk.account.changed` and `global.sdk.setting.changed` fanouts;
-- region to region: admin's `--region` calls, routed through infra's NATS.
+- region to region: admin's `--region` calls, refused for a leaf region by its permissions.
 
 Everything else stays in the region: dbgate, node logins and heartbeats of the region's own servers,
 multi, `game.*`, `tunnel.open`. Infra's own clients subscribe to no regional subject but
@@ -33,16 +33,71 @@ multi, `game.*`, `tunnel.open`. Infra's own clients subscribe to no regional sub
 ## Layout
 
 - `resources/compose/infra-leaf.yml`: infra's `nats` loads `leaf.conf`, which includes `nats.conf`
-  and adds `leafnodes` on 7422 with TLS (`NATS_LEAF_TLS` folder, `cert.pem` and `key.pem`),
-  `no_advertise` and user `open_shen_leaf` with `NATS_TOKEN` as password (leaf authorization has no
-  token field). Published on `NATS_LEAF_PORT`.
+  and adds an internal `leafnodes` listener on 7422 (user `edge`, `NATS_TOKEN` as password), never
+  published. A new `nats-edge` service holds the regions' listener: 7422 with TLS (`NATS_LEAF_TLS`
+  folder, `cert.pem` and `key.pem`), `no_advertise`, published on
+  `NATS_LEAF_BIND:NATS_LEAF_PORT`.
 - `resources/compose/region-leaf.yml`: service `leaf` (NATS, region network only, so no other
-  region's leaf answers to the name), same token and 10 MiB payload as infra, one remote
-  `tls://open_shen_leaf:<NATS_TOKEN>@<NATS_HUB>` verified against `NATS_HUB_CA`. The servers reach it
-  through `NATS_URL=nats://leaf:4222`, which copies made with `extends` inherit too. `node` waits for
-  it to be healthy.
+  region's leaf answers to the name), same 10 MiB payload as infra, its own token for the region's
+  servers, one remote `tls://leaf_<REGION>:<NATS_LEAF_PASSWORD>@<NATS_HUB>` verified against
+  `NATS_HUB_CA`. The servers reach it through `NATS_URL=nats://leaf:4222`, which copies made with
+  `extends` inherit too. `node` waits for it to be healthy.
 - Only NATS speaks TLS across hosts, so a private CA works; the servers' broker config needs no change.
-- One account, no JetStream: no imports, exports or domains.
+
+## Leaf auth
+
+One user per region, `leaf_<region>`, with its own password, set on infra as `NATS_LEAF_USERS`
+(`REGION:PASSWORD,...`) and on the region as `NATS_LEAF_PASSWORD`. Passwords are lowercase hex,
+32 characters or more, since they sit unquoted in the NATS config and in the remote URL.
+`nats-edge`'s start script writes the accounts and remotes from the variable and refuses a bad
+pair (region not a word, `global` or `hub`, password not hex or short).
+
+NATS 2.15 refuses `permissions` on users of a `leafnodes { authorization }` block ("unknown field
+permissions", tested). Users with permissions in an account do hold for leaf connections, but
+infra's servers log in with a token, which lives in `$G`, and `$G` can neither hold users next to
+a token nor export to another account. Moving the servers to user logins needs a broker config
+change. So `nats-edge` holds one account per region (`region_<region>`) with the region's user,
+and links each account to infra's `nats` as its own leaf connection. Permissions are seen from
+the leaf's side: publish is what the region may send, subscribe what it may receive.
+
+- publish: `<region>.>`, `_INBOX.>`, and the sdk and dispatch calls a region makes (from
+  `catalogue::sdk` and `plugin.rs`): `global.sdk.` + `token.verify`, `account.get`,
+  `account.create`, `account.set_permissions`, `account.replace_permissions`, `account.ban`,
+  `account.unban`, `account.delete`, `account.reactivate`, `authkey.issue`, `setting.list`,
+  `setting.put`, `audit.append`, `audit.list`, `api_key.*`; `global.*.plugin.msg`,
+  `global.*.plugin.cast`, `global.*.*.plugin.msg`, `global.*.*.plugin.admin`. Left out: the
+  fanouts (`account.changed`, `setting.changed`, `plugin.kv`), `authkey.verify` and
+  `plugin.kv.call`, which only infra uses.
+- subscribe: `<region>.>`, `_INBOX.>`, `global.sdk.account.changed`,
+  `global.sdk.setting.changed`, `$JS.<region>.API.>`.
+
+A region therefore cannot send to or read another region, forge a fanout or answer sdk's calls.
+It can still make every sdk call in the list, account bans and `setting.put` included, since sdk
+believes the caller each message names.
+The admin CLI's `--region` to another region is refused from a leaf region; DEPLOYING says to use
+the target's own admin or one on infra's host.
+
+## Exposure
+
+`NATS_LEAF_BIND` defaults to `0.0.0.0`: the listener exists for regions on other hosts, so a
+loopback default would make the override do nothing until set, and TLS plus per-region passwords
+guard it. Docker's published ports skip ufw and firewalld; DEPLOYING says so and points to the
+bind address or a provider firewall.
+
+## JetStream
+
+Enabled for the scale-out plan (095, 3.0 and 3.11); no server uses it yet, and the broker's
+`jetstream_domain` option belongs to that work.
+
+- Infra's `nats` (also the default single-NATS layout): `jetstream { domain: hub, store_dir:
+  /data }` in volume `nats-js`. Each region's `leaf`: domain `<REGION>` in volume `leaf-js`.
+  `nats-edge` runs none. Health checks use `/healthz?js-enabled-only=true`.
+- Region buckets (node, multi, leases) live in the region's domain on its leaf; global buckets
+  (`global_limits` and later ones) in `hub`, used by sdk and dispatch. A region never opens a
+  bucket in another domain, so its user has no `$JS.hub.API.>`. Infra reaches a region's domain
+  through `$JS.<region>.API.>`.
+- A single-NATS deployment has one domain, `hub`, for both: every bucket of every region, kept
+  apart by the region in the bucket name.
 
 ## Link down
 
@@ -55,13 +110,15 @@ What fails:
 - every `global.sdk` call: admin account commands, bans, permissions, audit appends, settings and
   the clock setting;
 - sdk's gacha history page, cross-region admin calls;
-- fanouts sent meanwhile (`account.changed`, `setting.changed`) are lost, not replayed.
+- fanouts sent meanwhile (`account.changed`, `setting.changed`) are lost, not replayed: a ban
+  made during the outage never reaches the region's gates and games. 095 tracks the fix (3.12).
 
 On reconnect the leaf sends its interest again; sdk and dispatch register with node again.
 
 ## Tests
 
-- Unit: `nats_max_payload_matches_the_broker_payload_limit` also reads the `leaf` config.
+- Unit: `nats_max_payload_matches_the_broker_payload_limit` also reads the `nats-edge` and `leaf`
+  configs.
 - CI: `docker compose config -q` on each base file with its leaf override.
 - In-game: PLT-360 (real client through a leaf region).
 
@@ -75,3 +132,14 @@ On reconnect the leaf sends its interest again; sdk and dispatch register with n
   (hub up on another port), `server list` and `player status` still answered, `account get` gave
   "The SDK server is unavailable", the robot got "No gate available". On restore the leaf linked
   within a second and sdk and dispatch were listed again.
+- [12-12-2026] (20:50:00) Review fixes: per-region leaf users through `nats-edge`, `NATS_LEAF_BIND`,
+  JetStream on infra and each leaf. NATS-only run on this host (`-p osleaf-infra`, `osleaf-lfa`,
+  `osleaf-lfb`, edge on 172.17.0.1:17422, test CA; no server images built): both leaves linked
+  over TLS as `leaf_lfa` and `leaf_lfb` into accounts `region_lfa` and `region_lfb`; a wrong
+  password got "Authorization Violation". From `lfa`, a publish to `lfb.game.x` reached neither
+  infra nor `lfb`, a forged `global.sdk.account.changed` did not reach infra, and `lfb`'s
+  `token.verify` request never reached `lfa`; `lfa` and `lfb` still got sdk's replies and infra's
+  `account.changed`, and infra's request to `lfa.node.server.list` was answered. `/jsz` showed
+  JetStream in domain `hub` on infra and `lfa` on the leaf; infra reached `--js-domain lfa` and
+  `lfb`, `lfa` reached neither `hub` nor `lfb`. The plain `infra-deploy.yml` NATS came up healthy
+  with domain `hub`. The server login path over the leaf was not run again.

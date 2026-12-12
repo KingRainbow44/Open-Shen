@@ -28,8 +28,7 @@ wiki.
   with `resources/compose/` (all-in-one, or infra plus regions). `DEPLOYING.md`: the production
   composes' variables, env files with `COMPOSE_FILE`, `.local.yml` snippets (private keys,
   registration), Cloudflare with an account website, regions, regional NATS leaf nodes, games,
-  gates, clocks, updates,
-  backups. `ADMINISTRATION.md`: accounts,
+  gates, clocks, updates, backups. `ADMINISTRATION.md`: accounts,
   permissions, the admin CLI, maintenance windows, the audit log. `CONFIGURATION.md`: config file
   resolution, the `OPEN_SHEN__SECTION__KEY` overlay and the documented sections.
   `DEV_SETUP.md`: toolchain, gate, pack, keys, the dev stack `src/docker-compose.yml`, one server
