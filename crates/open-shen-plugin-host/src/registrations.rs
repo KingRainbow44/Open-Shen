@@ -15,6 +15,8 @@ pub struct Registrations {
     packets: Vec<PacketHook>,
     /// `http.route` prefixes, without their slashes; an empty one takes every path.
     routes: Vec<String>,
+    /// `ScriptLib` names from `script.define`.
+    scripts: Vec<String>,
 }
 
 /// One `packets.subscribe`: a base message kind in one direction.
@@ -46,6 +48,10 @@ impl Registrations {
 
     pub fn routes(&self) -> &[String] {
         &self.routes
+    }
+
+    pub fn scripts(&self) -> &[String] {
+        &self.scripts
     }
 
     /// Whether a route covers `path`, a request's path below `/plugins/<id>`.
@@ -84,6 +90,12 @@ impl Registrations {
     pub(crate) fn add_route(&mut self, prefix: String) {
         if !self.routes.contains(&prefix) {
             self.routes.push(prefix);
+        }
+    }
+
+    pub(crate) fn define_script(&mut self, name: String) {
+        if !self.scripts.contains(&name) {
+            self.scripts.push(name);
         }
     }
 }

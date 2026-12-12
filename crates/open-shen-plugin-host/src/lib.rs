@@ -24,6 +24,7 @@ mod registrations;
 mod role;
 mod routes;
 mod sandbox;
+mod scripts;
 mod series;
 mod service;
 mod session;

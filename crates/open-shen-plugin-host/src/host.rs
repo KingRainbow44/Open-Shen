@@ -31,12 +31,14 @@ use crate::wit::events::EventKind;
 
 /// Grants under it move data out through packets, so the load log calls them out.
 const PACKET_WRITE: &str = "packet.write";
+/// Grants under it change what scene Lua does for every player.
+const SCRIPT_DEFINE: &str = "script.define";
 
 /// The plugins one server role loaded, highest priority first, with their service threads.
 pub struct PluginHost {
     pub(crate) plugins: Vec<Arc<LoadedPlugin>>,
-    services: Vec<ServiceHandle>,
-    failed: Vec<(String, LoadError)>,
+    pub(crate) services: Vec<ServiceHandle>,
+    pub(crate) failed: Vec<(String, LoadError)>,
     pub(crate) messaging: Arc<Messaging>,
     /// The broker link's tasks, stopped with the host.
     pub(crate) tasks: Mutex<JoinSet<()>>,
@@ -86,6 +88,10 @@ pub enum LoadError {
     Link(String),
     #[error("service instance: {0}")]
     Start(String),
+    #[error("defines `ScriptLib.{0}`, which the server binds itself")]
+    ReservedScript(String),
+    #[error("defines `ScriptLib.{name}`, which plugin {other} defines too")]
+    SharedScript { name: String, other: String },
 }
 
 /// What every plugin load on this process shares.
@@ -361,6 +367,10 @@ pub(crate) fn announce(plugin: &LoadedPlugin) {
     let packet_write = PermissionNode::parse(PACKET_WRITE).expect("a valid node");
     if code.capabilities().effective().allows_under(&packet_write) {
         warn!("plugin {} may change, send and inject packets", manifest.id);
+    }
+    let script_define = PermissionNode::parse(SCRIPT_DEFINE).expect("a valid node");
+    if code.capabilities().effective().allows_under(&script_define) {
+        warn!("plugin {} may add ScriptLib functions", manifest.id);
     }
 
     let operator = plugin.config();

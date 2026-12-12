@@ -20,6 +20,7 @@ use crate::wit::http::{HttpReply, HttpRequest};
 use crate::wit::messages::Message;
 use crate::wit::packets::{Direction, PacketAction, PacketTarget};
 use crate::wit::replies::Reply;
+use crate::wit::script::{LuaValues, ScriptContext};
 use crate::wit::types::InstanceKind;
 
 /// Milliseconds on the role's clock: the world's in a world instance, the process's otherwise.
@@ -315,6 +316,16 @@ impl PluginInstance {
 
     pub fn on_reply(&mut self, ticket: u64, reply: &Reply) -> Result<(), CallError> {
         self.call(|bindings, store| bindings.call_on_reply(store, ticket, reply))
+    }
+
+    /// Scene Lua calling `ScriptLib.<name>`, a name the plugin defined.
+    pub fn on_script_call(
+        &mut self,
+        name: &str,
+        cx: ScriptContext,
+        args: &LuaValues,
+    ) -> Result<Result<LuaValues, String>, CallError> {
+        self.call(|bindings, store| bindings.call_on_script_call(store, name, cx, args))
     }
 
     pub fn on_http(&mut self, request: &HttpRequest) -> Result<HttpReply, CallError> {
