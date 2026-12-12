@@ -16,7 +16,7 @@ configs:
 
             leafnodes {
                 remotes [{
-                    url: "tls://open_shen_leaf:${NATS_TOKEN:?set NATS_TOKEN}@${NATS_HUB:?set NATS_HUB to infra's leaf listener as HOST:7422}"
+                    url: "tls://leaf_${REGION:?set REGION}:${NATS_LEAF_PASSWORD:?set NATS_LEAF_PASSWORD to this region's password in infra's NATS_LEAF_USERS}@${NATS_HUB:?set NATS_HUB to infra's leaf listener as HOST:7422}"
                     tls { ca_file: /etc/nats/hub-ca.pem }
                 }]
             }

@@ -1,9 +1,23 @@
 # Appended to infra's COMPOSE_FILE: a TLS listener for the leaf NATS of regions on other hosts.
 configs:
     nats-leaf:
-        # NATS has no token login for leaf links, so they log in with NATS_TOKEN as a password.
+        # Reached only by `nats-edge` on the infra network.
         content: |
             include ./nats.conf
+
+            leafnodes {
+                port: 7422
+                authorization {
+                    user: edge
+                    password: $$NATS_TOKEN
+                }
+            }
+    nats-edge:
+        # NATS refuses permissions on leafnode users, so each region logs in to an account here.
+        content: |
+            http_port: 8222
+            max_payload: 10MB
+            include ./edge-accounts.conf
 
             leafnodes {
                 port: 7422
@@ -13,16 +27,86 @@ configs:
                     cert_file: /etc/nats/tls/cert.pem
                     key_file: /etc/nats/tls/key.pem
                 }
-                authorization {
-                    user: open_shen_leaf
-                    password: $$NATS_TOKEN
-                }
+                include ./edge-remotes.conf
             }
+    nats-edge-regions:
+        content: |
+            set -eu
+            case $$NATS_TOKEN in
+                '' | *[!0-9a-f]*) echo "NATS_TOKEN is not lowercase hex" >&2; exit 1 ;;
+            esac
+            accounts=/etc/nats/edge-accounts.conf
+            remotes=/etc/nats/edge-remotes.conf
+            echo 'accounts {' > "$$accounts"
+            echo 'remotes [' > "$$remotes"
+            IFS=,
+            for pair in $$NATS_LEAF_USERS; do
+                region=$${pair%%:*}
+                password=$${pair#*:}
+                case $$region in
+                    global | hub | '' | [!a-z]* | *[!a-z0-9_]*)
+                        echo "NATS_LEAF_USERS: bad region name '$$region'" >&2
+                        exit 1 ;;
+                esac
+                case $$password in
+                    *[!0-9a-f]*)
+                        echo "NATS_LEAF_USERS: the password of $$region is not lowercase hex" >&2
+                        exit 1 ;;
+                esac
+                if [ "$${#password}" -lt 32 ]; then
+                    echo "NATS_LEAF_USERS: the password of $$region is under 32 characters" >&2
+                    exit 1
+                fi
+                cat >> "$$accounts" <<EOF
+            region_$$region: { users: [{ user: leaf_$$region, password: $$password, permissions: {
+                publish: { allow: [
+                    "$$region.>", "_INBOX.>",
+                    "global.sdk.token.verify", "global.sdk.account.get", "global.sdk.account.create",
+                    "global.sdk.account.set_permissions", "global.sdk.account.replace_permissions",
+                    "global.sdk.account.ban", "global.sdk.account.unban",
+                    "global.sdk.account.delete", "global.sdk.account.reactivate",
+                    "global.sdk.authkey.issue", "global.sdk.setting.list", "global.sdk.setting.put",
+                    "global.sdk.audit.append", "global.sdk.audit.list", "global.sdk.api_key.*",
+                    "global.*.plugin.msg", "global.*.plugin.cast",
+                    "global.*.*.plugin.msg", "global.*.*.plugin.admin"
+                ] }
+                subscribe: { allow: [
+                    "$$region.>", "_INBOX.>",
+                    "global.sdk.account.changed", "global.sdk.setting.changed",
+                    "\$$JS.$$region.API.>"
+                ] }
+            } }] }
+            EOF
+                echo "{ url: \"nats://edge:$$NATS_TOKEN@nats:7422\", account: region_$$region }" >> "$$remotes"
+            done
+            echo '}' >> "$$accounts"
+            echo ']' >> "$$remotes"
+            exec nats-server -c /etc/nats/nats.conf
 
 services:
     nats:
         command: ["-c", "/etc/nats/leaf.conf"]
         configs: [{ source: nats-leaf, target: /etc/nats/leaf.conf }]
+
+    # One account per region, each linked to `nats` and holding only what its permissions allow.
+    nats-edge:
+        image: nats:2.15-alpine
+        restart: unless-stopped
+        entrypoint: ["/bin/sh", "/etc/nats/edge-regions.sh"]
+        environment:
+            NATS_TOKEN: ${NATS_TOKEN:?set NATS_TOKEN}
+            NATS_LEAF_USERS: ${NATS_LEAF_USERS:?set NATS_LEAF_USERS to REGION:PASSWORD pairs, comma separated}
+        configs:
+            - { source: nats-edge, target: /etc/nats/nats.conf }
+            - { source: nats-edge-regions, target: /etc/nats/edge-regions.sh }
         volumes:
             - ${NATS_LEAF_TLS:?set NATS_LEAF_TLS to the folder holding cert.pem and key.pem}:/etc/nats/tls:ro
+        networks: [open-shen]
         ports: ["${NATS_LEAF_PORT:-7422}:7422"]
+        depends_on: { nats: { condition: service_healthy } }
+        healthcheck:
+            interval: 10s
+            timeout: 5s
+            retries: 3
+            start_period: 30s
+            test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8222/healthz"]

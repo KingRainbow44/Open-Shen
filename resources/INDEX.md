@@ -23,14 +23,15 @@ compose files.
   network: NATS (token, 10 MiB payload, JetStream domain `hub` in `nats-js`), accounts Postgres,
   sdk, dispatch, Caddy on 80 and 443 (`PUBLIC_DOMAIN` and `DISPATCH_DOMAIN`, the client address
   from `CLOUDFLARE_RANGES` and `WEBSITE_IP` peers handed on as the only `X-Forwarded-For`).
-- `compose/infra-leaf.yml`: Infra override: NATS also loads `leaf.conf`, a TLS leaf node listener
-  on `NATS_LEAF_PORT` (`cert.pem` and `key.pem` from `NATS_LEAF_TLS`), login `open_shen_leaf` with
-  `NATS_TOKEN`.
+- `compose/infra-leaf.yml`: Infra override: `nats-edge` on `NATS_LEAF_PORT` with TLS
+  (`cert.pem` and `key.pem` from `NATS_LEAF_TLS`), one account and user `leaf_<region>` per
+  `NATS_LEAF_USERS` pair, held to that region's subjects and linked to NATS's internal leaf
+  listener.
 - `compose/region-deploy.yml`: One region, project `open-shen-<REGION>`: its Postgres `db`, node,
   dbgate, `game-1`, `gate-1` on `GATE_1_PORT`, multi, admin on `ADMIN_PORT`, the `tools` `cli`.
 - `compose/region-leaf.yml`: Region override: a `leaf` NATS on the region network only, JetStream
-  domain `REGION` in `leaf-js`, linked over TLS to `NATS_HUB` and checked against `NATS_HUB_CA`;
-  servers use it with
+  domain `REGION` in `leaf-js`, linked over TLS to `NATS_HUB` as `leaf_<REGION>` with
+  `NATS_LEAF_PASSWORD` and checked against `NATS_HUB_CA`; servers use it with
   `NATS_URL=nats://leaf:4222`, `node` waits for it.
 - `compose/website-deploy.yml`: Infra override for an account website: registration open,
   Turnstile, `[sdk.frontend]` with `FRONTEND_URL` and the `FRONTEND_KEY_FILE` key file.

@@ -77,6 +77,8 @@ jobs:
             GATE_ADDRESS: 127.0.0.1:22102
             ADMIN_TOKEN: ci
             NATS_LEAF_TLS: /nonexistent/tls
+            NATS_LEAF_USERS: ci:ci
+            NATS_LEAF_PASSWORD: ci
             NATS_HUB: infra.example:7422
             NATS_HUB_CA: /nonexistent/ca.pem
         steps:
