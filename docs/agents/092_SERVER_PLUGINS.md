@@ -921,7 +921,9 @@ not granted, and the operator is responsible for what they grant.
   another plugin's storage: every key-value row is keyed by the calling plugin's id, which the host
   supplies. The optional `sha256` pin stops a swapped file from loading.
 - **Resource exhaustion.** Epoch deadlines on every call, memory caps per instance, a mutation
-  cap per call, timer and series caps, message rate limits, key-value quotas (64 KiB per value,
+  cap per call, timer and series caps, a 10 ms budget per plugin per world wake, caps on the
+  lists a call hands the host (item lines, players, Lua values), message rate limits, key-value
+  quotas (64 KiB per value,
   128-byte keys, 10,000 rows per plugin per scope by default), the fault breaker of 3.1, and the
   existing settle guard (`SettleLimits`, 4096 signals and 16 rounds) bounding event cascades a
   plugin starts. A plugin that slows a world without tripping its deadline shows up in the
@@ -939,7 +941,9 @@ not granted, and the operator is responsible for what they grant.
 - **Packet tampering.** Write access is per message kind. Rewritten bytes must decode as the same
   base message. Packets keep the gate's own sequence numbers and keys; a plugin never sees or sets
   them. Injected client-to-server packets go through the normal handlers with their normal
-  validation, so a plugin cannot do through injection what the client could not.
+  validation, so a plugin cannot do through injection what the client could not. The one
+  exception is a command: it runs with the player's permissions, not the plugin's, so an injected
+  or rewritten `GmTalkReq` or line to the server contact is refused.
 - **Host safety.** wasmtime's own mitigations stay on (guard pages, Spectre mitigations, bounds
   checks). Compiled plugin code is cached under `[plugins] cache_dir` (default `.cache` in the
   process's working directory, not in the plugins folder, which a shared volume may mount
@@ -1668,3 +1672,40 @@ are marked **(human)** in the sections they affect. The **(agent)** decisions ca
   (`recursion_depth_exceeding_limit`, a future-incompatible warning); both crates now set
   `recursion_limit = "256"`. The TypeScript, Python and C# fixtures don't rebuild byte for byte
   (C# differs in a 16-byte build id), so the committed ones stay.
+- [12-12-2026] (13:10:12) Security hardening, part A (host, game and gate), on `feat/plugin-host`.
+  Calls the plan left open:
+  - An injection never runs a command: `inject-from-client` refuses a `GmTalkReq` and a
+    `PrivateChatReq` to the server contact (uid 99, pinned to feature-social's constant by a game
+    test) with invalid-argument, and a hook replacement into either is refused, passing the
+    original. The check sits in the host, as a gate injection reaches the game as a client packet.
+    Nothing injected reaches a command, so no audit row needs a `plugin:<id>` stamp.
+  - The client Lua shell messages and `WindSeedClientNotify` joined the never-hooked list; their
+    guest constants are gone.
+  - A thread instance's slot records which thread borrowed it. A call whose instance is on its own
+    thread's stack is skipped as before; one whose instance answers on another thread waits up to
+    100 ms, for a first call as for an answer.
+  - World wakes give each plugin 10 ms of export time, or its world deadline when the operator set
+    a longer one. The first overrun counts one deadline fault, and the plugin's later calls that
+    wake are skipped. Instantiation time is not counted. A repeating timer's floor is 50 ms; a
+    one-shot timer keeps 1 ms.
+  - Log lines are cut at 1 KiB with " (cut)" appended; control characters are escaped Rust-style.
+  - Gate workers start at load only for a plugin with a packet hook or the token check, through
+    `warm_up`, which logs a failed start without counting a fault. Other workers start on their
+    first call.
+  - Caps: 256 item lines per grant or mail op (bad-argument), 256 players per `send-to-client` or
+    `exclude` (invalid-argument, or the packet passes), 1024 values, tables and total table
+    entries per `lua-values` hand-over, `on-script-call` answers included.
+  - `kv-watch` keeps the version of the last 1024 deleted keys; an older one is forgotten unless
+    the key was written again since.
+  - `send-to-client` answers not-found for a uid outside the calling world.
+  - `context().sandbox` lists no folders or network to world, thread and worker instances; the
+    environment list stays, since every instance gets those variables.
+  - A `network = ["*"]` sandbox uses an address check that allows connects and the wildcard
+    ephemeral bind, never a listening socket. Name lookup stays on for `*` only.
+  - The load log names `message.send.*` grants beside `packet.write.*`.
+  - A `command.run` check asks each answering plugin's service thread in turn and waits up to 1 s
+    for each, so a busy thread delays the command by that much per plugin; documented in the
+    wiki, unchanged.
+  - The timer floor and caps are documented in the wiki and the catalogue only; `host.wit` is
+    unchanged, so the fixtures stay.
+  PLT-355's in-game check is recorded, not run.
