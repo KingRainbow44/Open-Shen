@@ -13,16 +13,16 @@ use sqlx::{
 use tracing::warn;
 
 use crate::store::{
-    COMMAND_GRANTS_STEP, INSERT_ATTEMPTS, MAX_PENDING_OFFLINE_OPS, log_command_grants,
-    migrated_grants, random_replay_request, read_u32, read_u64, stored_bits, stored_ids,
-    stored_millis, stored_u64, token_kind, warn_raced_grants,
+    COMMAND_GRANTS_STEP, FIRST_PLUGIN_KV_VERSION, INSERT_ATTEMPTS, MAX_PENDING_OFFLINE_OPS,
+    log_command_grants, migrated_grants, random_replay_request, read_u32, read_u64, stored_bits,
+    stored_ids, stored_millis, stored_u64, token_kind, warn_raced_grants,
 };
 use crate::{
     AccountRow, ApiKeyRow, AuditFilter, AuditRow, BlockRecord, BlockWrite, DataError, DataVersion,
     DeadOfflineOpRow, GachaRecordRow, GachaRecordWrite, HomeRecord, HomeWrite, IdentityRow,
     MultiBlobKey, MultiBlobRecord, NewAccount, OfflineOpRequestId, OfflineOpRow, OfflineOpSeq,
-    PlayerRecord, PlayerSummary, PlayerWrite, SaveOutcome, SealedBlob, SettingRow, TokenKind,
-    TokenRow, UidRow,
+    PlayerRecord, PlayerSummary, PlayerWrite, PluginKvRow, SaveOutcome, SealedBlob, SettingRow,
+    TokenKind, TokenRow, UidRow,
 };
 
 macro_rules! account_columns {
@@ -181,6 +181,18 @@ const DELETE_SETTING: &str = concat!(
     stamp!("$3"),
     " WHERE key = $1 AND value <> '' RETURNING updated_at"
 );
+
+const PLUGIN_KV_GET: &str =
+    "SELECT key, value, version FROM plugin_kv WHERE plugin = $1 AND key = $2";
+const PLUGIN_KV_LIST: &str = "SELECT key, value, version FROM plugin_kv \
+    WHERE plugin = $1 AND substr(key, 1, length($2)) = $2 ORDER BY key";
+const PLUGIN_KV_ROWS: &str = "SELECT COUNT(*) AS held FROM plugin_kv WHERE plugin = $1";
+const PLUGIN_KV_INSERT: &str = "INSERT INTO plugin_kv (plugin, key, value, version) \
+    VALUES ($1, $2, $3, $4) ON CONFLICT (plugin, key) DO NOTHING RETURNING version";
+const PLUGIN_KV_UPDATE: &str = "UPDATE plugin_kv SET value = $3, version = version + 1 \
+    WHERE plugin = $1 AND key = $2 AND ($4 IS NULL OR version = $4) RETURNING version";
+const PLUGIN_KV_REMOVE: &str = "DELETE FROM plugin_kv \
+    WHERE plugin = $1 AND key = $2 AND ($3 IS NULL OR version = $3) RETURNING version";
 
 const APPEND_AUDIT: &str = "INSERT INTO admin_audit \
     (at, caller, op, region, target_uid, outcome, line, canonical_line) \
@@ -1361,6 +1373,96 @@ where
         Ok(row.is_some())
     }
 
+    pub async fn plugin_kv_get(
+        &self,
+        plugin: &str,
+        key: &str,
+    ) -> Result<Option<PluginKvRow>, DataError> {
+        let row = sqlx::query(PLUGIN_KV_GET)
+            .bind(plugin)
+            .bind(key)
+            .fetch_optional(&self.pool)
+            .await?;
+        row.map(|row| plugin_kv_row(&row, plugin)).transpose()
+    }
+
+    pub async fn plugin_kv_list(
+        &self,
+        plugin: &str,
+        prefix: &str,
+    ) -> Result<Vec<PluginKvRow>, DataError> {
+        let rows = sqlx::query(PLUGIN_KV_LIST)
+            .bind(plugin)
+            .bind(prefix)
+            .fetch_all(&self.pool)
+            .await?;
+        rows.iter().map(|row| plugin_kv_row(row, plugin)).collect()
+    }
+
+    pub async fn plugin_kv_rows(&self, plugin: &str) -> Result<u64, DataError> {
+        let counted = sqlx::query(PLUGIN_KV_ROWS)
+            .bind(plugin)
+            .fetch_one(&self.pool)
+            .await?;
+        Columns::new(&counted, "plugin_kv", plugin).u64("held")
+    }
+
+    /// False when the row already exists.
+    pub async fn plugin_kv_insert(
+        &self,
+        plugin: &str,
+        key: &str,
+        value: &[u8],
+    ) -> Result<bool, DataError> {
+        let inserted = sqlx::query(PLUGIN_KV_INSERT)
+            .bind(plugin)
+            .bind(key)
+            .bind(value)
+            .bind(stored_u64(FIRST_PLUGIN_KV_VERSION))
+            .fetch_optional(&self.pool)
+            .await?;
+        Ok(inserted.is_some())
+    }
+
+    /// The new version, or `None` when no row is at `expected` (any version when `None`).
+    pub async fn plugin_kv_update(
+        &self,
+        plugin: &str,
+        key: &str,
+        value: &[u8],
+        expected: Option<u64>,
+    ) -> Result<Option<u64>, DataError> {
+        let updated = sqlx::query(PLUGIN_KV_UPDATE)
+            .bind(plugin)
+            .bind(key)
+            .bind(value)
+            .bind(expected.map(stored_u64))
+            .fetch_optional(&self.pool)
+            .await?;
+        let Some(updated) = updated else {
+            return Ok(None);
+        };
+
+        Columns::new(&updated, "plugin_kv", key)
+            .u64("version")
+            .map(Some)
+    }
+
+    pub async fn plugin_kv_remove(
+        &self,
+        plugin: &str,
+        key: &str,
+        expected: Option<u64>,
+    ) -> Result<bool, DataError> {
+        let removed = sqlx::query(PLUGIN_KV_REMOVE)
+            .bind(plugin)
+            .bind(key)
+            .bind(expected.map(stored_u64))
+            .fetch_optional(&self.pool)
+            .await?;
+        Ok(removed.is_some())
+    }
+
     /// The upsert's `WHERE` failed, so a row exists and holds a newer version.
     async fn stale<'q>(
         &self,
@@ -1787,6 +1889,24 @@ where
 
         Ok(ids.iter().map(|id| u32::from_le_bytes(*id)).collect())
     }
+}
+
+pub(crate) fn plugin_kv_row<R>(row: &R, plugin: &str) -> Result<PluginKvRow, DataError>
+where
+    R: Row,
+    for<'a> &'a str: ColumnIndex<R>,
+    for<'a> i64: Decode<'a, R::Database> + Type<R::Database>,
+    for<'a> String: Decode<'a, R::Database> + Type<R::Database>,
+    for<'a> Vec<u8>: Decode<'a, R::Database> + Type<R::Database>,
+{
+    let key: String = row.try_get("key")?;
+    let columns = Columns::new(row, "plugin_kv", format!("{plugin}/{key}"));
+
+    Ok(PluginKvRow {
+        value: columns.bytes("value")?,
+        version: columns.u64("version")?,
+        key,
+    })
 }
 
 pub(crate) fn multi_blob_label(key: MultiBlobKey) -> String {

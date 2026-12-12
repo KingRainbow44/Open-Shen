@@ -18,8 +18,9 @@ use crate::{
     AccountRow, ApiKeyRow, AuditFilter, AuditRow, Backend, BlockRecord, BlockWrite, DataError,
     DataVersion, DatabaseConfig, DeadOfflineOpRow, GachaRecordRow, GachaRecordWrite, HomeRecord,
     HomeWrite, IdentityRow, MultiBlobKey, MultiBlobRecord, NewAccount, OfflineOpRequestId,
-    OfflineOpRow, OfflineOpSeq, PlayerRecord, PlayerSummary, PlayerWrite, SaveOutcome, SettingRow,
-    TokenKind, TokenRow, UidRow,
+    OfflineOpRow, OfflineOpSeq, PlayerRecord, PlayerSummary, PlayerWrite, PluginKvExpect,
+    PluginKvRow, PluginKvWrite, PluginKvWritten, SaveOutcome, SettingRow, TokenKind, TokenRow,
+    UidRow,
 };
 
 pub enum Store {
@@ -493,6 +494,106 @@ impl Store {
         forward!(self.delete_multi_blob(key))
     }
 
+    pub async fn plugin_kv_get(
+        &self,
+        plugin: &str,
+        key: &str,
+    ) -> Result<Option<PluginKvRow>, DataError> {
+        forward!(self.plugin_kv_get(plugin, key))
+    }
+
+    /// In key order; `""` lists every row of the plugin.
+    pub async fn plugin_kv_list(
+        &self,
+        plugin: &str,
+        prefix: &str,
+    ) -> Result<Vec<PluginKvRow>, DataError> {
+        forward!(self.plugin_kv_list(plugin, prefix))
+    }
+
+    /// Every step is one statement, so racing writers through other dbgates stay correct.
+    pub async fn plugin_kv_write(
+        &self,
+        write: &PluginKvWrite<'_>,
+    ) -> Result<PluginKvWritten, DataError> {
+        let (plugin, key) = (write.plugin, write.key);
+        let Some(value) = write.value else {
+            return self.remove_plugin_kv(plugin, key, write.expected).await;
+        };
+
+        match write.expected {
+            PluginKvExpect::At(version) => {
+                let updated = forward!(self.plugin_kv_update(plugin, key, value, Some(version)))?;
+                Ok(updated.map_or(PluginKvWritten::Lost, PluginKvWritten::Stored))
+            }
+            PluginKvExpect::Absent => self.insert_plugin_kv(write, value).await,
+            PluginKvExpect::Any => self.put_plugin_kv(write, value).await,
+        }
+    }
+
+    /// An insert racing ours may win, so we update its row instead.
+    async fn put_plugin_kv(
+        &self,
+        write: &PluginKvWrite<'_>,
+        value: &[u8],
+    ) -> Result<PluginKvWritten, DataError> {
+        let (plugin, key) = (write.plugin, write.key);
+        for _ in 0..INSERT_ATTEMPTS {
+            if let Some(version) = forward!(self.plugin_kv_update(plugin, key, value, None))? {
+                return Ok(PluginKvWritten::Stored(version));
+            }
+            match self.insert_plugin_kv(write, value).await? {
+                PluginKvWritten::Lost => continue,
+                written => return Ok(written),
+            }
+        }
+
+        Ok(PluginKvWritten::Lost)
+    }
+
+    /// Counted before the insert, so inserts racing through several dbgates may pass the quota.
+    async fn insert_plugin_kv(
+        &self,
+        write: &PluginKvWrite<'_>,
+        value: &[u8],
+    ) -> Result<PluginKvWritten, DataError> {
+        let rows = forward!(self.plugin_kv_rows(write.plugin))?;
+        if rows >= write.max_rows {
+            return Ok(PluginKvWritten::Full);
+        }
+
+        let inserted = forward!(self.plugin_kv_insert(write.plugin, write.key, value))?;
+        if inserted {
+            Ok(PluginKvWritten::Stored(FIRST_PLUGIN_KV_VERSION))
+        } else {
+            Ok(PluginKvWritten::Lost)
+        }
+    }
+
+    async fn remove_plugin_kv(
+        &self,
+        plugin: &str,
+        key: &str,
+        expected: PluginKvExpect,
+    ) -> Result<PluginKvWritten, DataError> {
+        let removed = match expected {
+            PluginKvExpect::Absent => forward!(self.plugin_kv_get(plugin, key))?.is_none(),
+            PluginKvExpect::Any => {
+                forward!(self.plugin_kv_remove(plugin, key, None))?;
+                true
+            }
+            PluginKvExpect::At(version) => {
+                forward!(self.plugin_kv_remove(plugin, key, Some(version)))?
+            }
+        };
+
+        if removed {
+            Ok(PluginKvWritten::Removed)
+        } else {
+            Ok(PluginKvWritten::Lost)
+        }
+    }
+
     pub async fn find_players_by_nickname(
         &self,
         nickname: &str,
@@ -647,6 +748,7 @@ fn count_save(table: &'static str, uid: Uid, attempted: DataVersion, outcome: Sa
 }
 
 pub(crate) const INSERT_ATTEMPTS: u32 = 8;
+pub(crate) const FIRST_PLUGIN_KV_VERSION: u64 = 1;
 pub(crate) const MAX_PENDING_OFFLINE_OPS: i64 = 1000;
 /// Migration 0012's `pending_data_migration` row.
 pub(crate) const COMMAND_GRANTS_STEP: &str = "command_grants";

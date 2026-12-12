@@ -12,20 +12,20 @@ use tracing::warn;
 
 use crate::backend::sql::{
     Columns, account_row, api_key_row, block_record, block_version, identity_row,
-    is_unique_violation, migrate, multi_blob_label, multi_blob_record, offline_op_row, token_row,
-    uid_row,
+    is_unique_violation, migrate, multi_blob_label, multi_blob_record, offline_op_row,
+    plugin_kv_row, token_row, uid_row,
 };
 use crate::store::{
-    COMMAND_GRANTS_STEP, INSERT_ATTEMPTS, MAX_PENDING_OFFLINE_OPS, log_command_grants,
-    migrated_grants, random_replay_request, read_u32, read_u64, stored_bits, stored_ids,
-    stored_millis, stored_u64, warn_raced_grants,
+    COMMAND_GRANTS_STEP, FIRST_PLUGIN_KV_VERSION, INSERT_ATTEMPTS, MAX_PENDING_OFFLINE_OPS,
+    log_command_grants, migrated_grants, random_replay_request, read_u32, read_u64, stored_bits,
+    stored_ids, stored_millis, stored_u64, warn_raced_grants,
 };
 use crate::{
     AccountRow, ApiKeyRow, AuditFilter, AuditRow, Backend, BlockRecord, BlockWrite, DataError,
     DataVersion, DatabaseConfig, DeadOfflineOpRow, GachaRecordRow, GachaRecordWrite, HomeRecord,
     HomeWrite, IdentityRow, MultiBlobKey, MultiBlobRecord, NewAccount, OfflineOpRequestId,
-    OfflineOpRow, OfflineOpSeq, PlayerRecord, PlayerSummary, PlayerWrite, SaveOutcome, SealedBlob,
-    SettingRow, TokenKind, TokenRow, UidRow,
+    OfflineOpRow, OfflineOpSeq, PlayerRecord, PlayerSummary, PlayerWrite, PluginKvRow, SaveOutcome,
+    SealedBlob, SettingRow, TokenKind, TokenRow, UidRow,
 };
 
 static MIGRATOR: Migrator = sqlx::migrate!("migrations/mysql");
@@ -125,6 +125,19 @@ const PUT_SETTING: &str = "INSERT INTO setting (`key`, value, updated_at, update
 const DELETE_SETTING: &str = "UPDATE setting SET value = '', updated_by = ?, \
     updated_at = GREATEST(updated_at + 1, ?) WHERE `key` = ? AND value <> ''";
 const SETTING_STAMP: &str = "SELECT updated_at FROM setting WHERE `key` = ?";
+
+const PLUGIN_KV_GET: &str =
+    "SELECT `key`, value, version FROM plugin_kv WHERE plugin = ? AND `key` = ?";
+const PLUGIN_KV_LIST: &str = "SELECT `key`, value, version FROM plugin_kv \
+    WHERE plugin = ? AND LEFT(`key`, CHAR_LENGTH(?)) = ? ORDER BY `key`";
+const PLUGIN_KV_ROWS: &str = "SELECT COUNT(*) AS held FROM plugin_kv WHERE plugin = ?";
+const PLUGIN_KV_INSERT: &str =
+    "INSERT INTO plugin_kv (plugin, `key`, value, version) VALUES (?, ?, ?, ?)";
+const PLUGIN_KV_LOCK: &str =
+    "SELECT version FROM plugin_kv WHERE plugin = ? AND `key` = ? FOR UPDATE";
+const PLUGIN_KV_UPDATE: &str =
+    "UPDATE plugin_kv SET value = ?, version = ? WHERE plugin = ? AND `key` = ?";
+const PLUGIN_KV_REMOVE: &str = "DELETE FROM plugin_kv WHERE plugin = ? AND `key` = ?";
 
 const APPEND_AUDIT: &str = "INSERT INTO admin_audit \
     (at, caller, op, region, target_uid, outcome, line, canonical_line) \
@@ -1466,6 +1479,113 @@ impl MySqlStore {
         Ok(deleted.rows_affected() > 0)
     }
 
+    pub async fn plugin_kv_get(
+        &self,
+        plugin: &str,
+        key: &str,
+    ) -> Result<Option<PluginKvRow>, DataError> {
+        let row = sqlx::query(PLUGIN_KV_GET)
+            .bind(plugin)
+            .bind(key)
+            .fetch_optional(&self.pool)
+            .await?;
+        row.map(|row| plugin_kv_row(&row, plugin)).transpose()
+    }
+
+    pub async fn plugin_kv_list(
+        &self,
+        plugin: &str,
+        prefix: &str,
+    ) -> Result<Vec<PluginKvRow>, DataError> {
+        let rows = sqlx::query(PLUGIN_KV_LIST)
+            .bind(plugin)
+            .bind(prefix)
+            .bind(prefix)
+            .fetch_all(&self.pool)
+            .await?;
+        rows.iter().map(|row| plugin_kv_row(row, plugin)).collect()
+    }
+
+    pub async fn plugin_kv_rows(&self, plugin: &str) -> Result<u64, DataError> {
+        let counted = sqlx::query(PLUGIN_KV_ROWS)
+            .bind(plugin)
+            .fetch_one(&self.pool)
+            .await?;
+        Columns::new(&counted, "plugin_kv", plugin).u64("held")
+    }
+
+    /// False when the row already exists.
+    pub async fn plugin_kv_insert(
+        &self,
+        plugin: &str,
+        key: &str,
+        value: &[u8],
+    ) -> Result<bool, DataError> {
+        let inserted = sqlx::query(PLUGIN_KV_INSERT)
+            .bind(plugin)
+            .bind(key)
+            .bind(value)
+            .bind(stored_u64(FIRST_PLUGIN_KV_VERSION))
+            .execute(&self.pool)
+            .await;
+        match inserted {
+            Ok(_) => Ok(true),
+            Err(error) if is_unique_violation(&error) => Ok(false),
+            Err(error) => Err(error.into()),
+        }
+    }
+
+    /// The new version, or `None` when no row is at `expected` (any version when `None`).
+    pub async fn plugin_kv_update(
+        &self,
+        plugin: &str,
+        key: &str,
+        value: &[u8],
+        expected: Option<u64>,
+    ) -> Result<Option<u64>, DataError> {
+        let mut update = self.pool.begin().await?;
+        let locked = locked_plugin_kv(&mut update, plugin, key, expected).await?;
+        let Some(version) = locked else {
+            return Ok(None);
+        };
+
+        let next = version + 1;
+        sqlx::query(PLUGIN_KV_UPDATE)
+            .bind(value)
+            .bind(stored_u64(next))
+            .bind(plugin)
+            .bind(key)
+            .execute(&mut *update)
+            .await?;
+        update.commit().await?;
+
+        Ok(Some(next))
+    }
+
+    pub async fn plugin_kv_remove(
+        &self,
+        plugin: &str,
+        key: &str,
+        expected: Option<u64>,
+    ) -> Result<bool, DataError> {
+        let mut remove = self.pool.begin().await?;
+        if locked_plugin_kv(&mut remove, plugin, key, expected)
+            .await?
+            .is_none()
+        {
+            return Ok(false);
+        }
+
+        sqlx::query(PLUGIN_KV_REMOVE)
+            .bind(plugin)
+            .bind(key)
+            .execute(&mut *remove)
+            .await?;
+        remove.commit().await?;
+
+        Ok(true)
+    }
+
     pub async fn find_players_by_nickname(
         &self,
         nickname: &str,
@@ -1852,6 +1972,28 @@ fn gacha_records_query(types: usize) -> String {
          WHERE uid = ? AND gacha_type IN ({slots}) AND at >= ? ORDER BY at DESC, seq DESC \
          LIMIT ? OFFSET ?"
     )
+}
+
+/// Locks the row and reads its version, `None` when it is absent or not at `expected`.
+async fn locked_plugin_kv(
+    step: &mut Transaction<'_, MySql>,
+    plugin: &str,
+    key: &str,
+    expected: Option<u64>,
+) -> Result<Option<u64>, DataError> {
+    let locked = sqlx::query(PLUGIN_KV_LOCK)
+        .bind(plugin)
+        .bind(key)
+        .fetch_optional(&mut **step)
+        .await?;
+    let Some(locked) = locked else {
+        return Ok(None);
+    };
+
+    let version = Columns::new(&locked, "plugin_kv", key).u64("version")?;
+    Ok(expected
+        .is_none_or(|expected| expected == version)
+        .then_some(version))
 }
 
 /// Ties a binder's input and output lifetimes, which an annotated closure keeps apart.

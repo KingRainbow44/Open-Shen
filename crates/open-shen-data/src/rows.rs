@@ -252,3 +252,46 @@ pub enum SaveOutcome {
         stored: DataVersion,
     },
 }
+
+pub const PLUGIN_KV_MAX_KEY_BYTES: usize = 128;
+pub const PLUGIN_KV_MAX_VALUE_BYTES: usize = 64 * 1024;
+/// Rows one plugin may hold in one database: the region's, or sdk's global one.
+pub const PLUGIN_KV_MAX_ROWS: u64 = 10_000;
+
+/// One row of a server plugin's key-value table; `version` is 1 when first written.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PluginKvRow {
+    pub key: String,
+    pub value: Vec<u8>,
+    pub version: u64,
+}
+
+/// What a plugin row must be for a write to go ahead.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PluginKvExpect {
+    Any,
+    Absent,
+    At(u64),
+}
+
+/// One write to a plugin's row; a `None` value removes it.
+#[derive(Clone, Copy, Debug)]
+pub struct PluginKvWrite<'a> {
+    pub plugin: &'a str,
+    pub key: &'a str,
+    pub expected: PluginKvExpect,
+    pub value: Option<&'a [u8]>,
+    /// A new row past this many of the plugin's is refused.
+    pub max_rows: u64,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PluginKvWritten {
+    /// The row's version after the write.
+    Stored(u64),
+    Removed,
+    /// The row wasn't as expected.
+    Lost,
+    /// The plugin already holds `max_rows` rows.
+    Full,
+}
