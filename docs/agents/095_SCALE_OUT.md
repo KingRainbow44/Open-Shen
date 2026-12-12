@@ -990,3 +990,14 @@ follow these answers.
   the 4-tuple only changes on a NAT rebinding. One dispatcher task splits the tunnel events over
   the routers. Default shards are the cores up to 8 on Linux only: the BSDs give all unicast to
   one socket of a reuseport group. In-game checks not run.
+- [12-12-2026] (16:40:00) Phase 16 built on `fix/game-account-recheck` (ACC-391). Node publishes
+  `node.sdk.back` when an sdk registers with none live (a lone sdk's restart and a node restart
+  fire it too, which costs one read per 100 online accounts). The read is a new
+  `account.get_many` (at most 100 ids, unknown ones left out and kicked) rather than 100 single
+  `account.get` calls; sdk still reads the ids one by one from its store. Each game waits a random
+  0 to 5 s, rechecks, and applies only rows newer than the oldest stamp its uids hold, so an
+  unchanged account is left alone. A newer trigger restarts a running recheck.
+  `Broker::reconnects` counts NATS and hub reconnects; in-process has none, so the all-in-one
+  only fires on sdk's first registration, with nobody online. A cut shorter than node's server
+  TTL expires no sdk and is still missed unless the game's own connection dropped. In-game check
+  not run.
