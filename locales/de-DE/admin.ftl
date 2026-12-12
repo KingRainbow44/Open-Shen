@@ -30,6 +30,7 @@ admin-healed = { $avatars ->
         [one] { $avatars } Figur
        *[other] { $avatars } Figuren
     } geheilt.
+admin-heal-revive-failed = Eine gefallene Figur konnte nicht wiederbelebt werden, daher brach das Heilen auf halbem Weg ab. Details stehen im Serverlog.
 admin-map-unlocked = { $points ->
         [one] { $points } Punkt
        *[other] { $points } Punkte

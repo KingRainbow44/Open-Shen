@@ -7,15 +7,19 @@ commands-target-summary = Ghi nhớ một mục tiêu cho các lệnh tiếp the
 
 ## Lists and hints joined onto other messages
 
-# $rest is every item but the last, joined with ", ".
+# $rest is every item but the last, joined with commands-list-separator.
 commands-list-or = { $rest } hoặc { $last }
 commands-list-and = { $rest } và { $last }
+# Quoted so its space survives; "、" in Chinese and Japanese.
+commands-list-separator = {", "}
 commands-did-you-mean = Có phải ý bạn là { $names }?
 commands-type-help = Gõ help để liệt kê các lệnh.
 commands-usage = Cách dùng:
 commands-expected-parameter = một tham số có tên
 commands-and-more = { $shown }, và { $more } mục khác
 commands-none = không có
+# Ends a chat reply too long for the client, after its first messages.
+commands-chat-cut = Phần còn lại của phản hồi này đã bị cắt sau { $messages } tin nhắn.
 
 ## Parse errors
 

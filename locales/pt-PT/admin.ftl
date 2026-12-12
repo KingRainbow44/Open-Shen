@@ -30,6 +30,7 @@ admin-healed = { $avatars ->
         [one] Curada { $avatars } personagem
        *[other] Curadas { $avatars } personagens
     }.
+admin-heal-revive-failed = Não foi possível reanimar uma personagem caída, por isso a cura parou a meio. O registo do servidor tem os detalhes.
 admin-map-unlocked = Desbloqueado: { $points ->
         [one] { $points } ponto
        *[other] { $points } pontos

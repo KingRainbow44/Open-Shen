@@ -27,6 +27,7 @@ admin-prop-set = Oyuncu { $uid } için { $prop } değeri { $value } olarak ayarl
 admin-godmode-on = Oyuncu { $uid }: karakterler artık hasar almıyor.
 admin-godmode-off = Oyuncu { $uid }: karakterler yeniden hasar alıyor.
 admin-healed = { $avatars } karakter iyileştirildi.
+admin-heal-revive-failed = Düşen bir karakter canlandırılamadı, bu yüzden iyileştirme yarıda kaldı. Ayrıntılar sunucu günlüğünde.
 admin-map-unlocked = { $points } nokta, { $areas } bölge ve { $map-areas } harita bölgesi açıldı.
 admin-map-bad-category = Harita kategorisi all, waypoints, statues, domains veya world olmalıdır.
 admin-product-bad-kind = Ürün türü mcoin, card veya battle-pass olmalıdır.

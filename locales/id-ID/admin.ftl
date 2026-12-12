@@ -27,6 +27,7 @@ admin-prop-set = Mengatur { $prop } pemain { $uid } menjadi { $value }.
 admin-godmode-on = Karakter pemain { $uid } sekarang tidak menerima DMG.
 admin-godmode-off = Karakter pemain { $uid } kembali menerima DMG.
 admin-healed = Memulihkan { $avatars } karakter.
+admin-heal-revive-failed = Karakter yang tumbang tidak bisa dihidupkan kembali, jadi pemulihan berhenti di tengah jalan. Detailnya ada di log server.
 admin-map-unlocked = Membuka { $points } titik, { $areas } area, dan { $map-areas } area peta.
 admin-map-bad-category = Kategori peta harus all, waypoints, statues, domains, atau world.
 admin-product-bad-kind = Jenis produk harus mcoin, card, atau battle-pass.

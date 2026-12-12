@@ -7,15 +7,19 @@ commands-target-summary = Sonraki komutlar için bir hedef hatırlar veya onu un
 
 ## Lists and hints joined onto other messages
 
-# $rest is every item but the last, joined with ", ".
+# $rest is every item but the last, joined with commands-list-separator.
 commands-list-or = { $rest } veya { $last }
 commands-list-and = { $rest } ve { $last }
+# Quoted so its space survives; "、" in Chinese and Japanese.
+commands-list-separator = {", "}
 commands-did-you-mean = Şunu mu demek istediniz: { $names }?
 commands-type-help = Komutları listelemek için help yazın.
 commands-usage = Kullanım:
 commands-expected-parameter = adlandırılmış bir parametre
 commands-and-more = { $shown } ve { $more } tane daha
 commands-none = yok
+# Ends a chat reply too long for the client, after its first messages.
+commands-chat-cut = Bu yanıtın geri kalanı { $messages } mesajdan sonra kesildi.
 
 ## Parse errors
 

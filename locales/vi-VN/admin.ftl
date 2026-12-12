@@ -27,6 +27,7 @@ admin-prop-set = Đã đặt { $prop } của người chơi { $uid } thành { $v
 admin-godmode-on = Nhân vật của người chơi { $uid } giờ không nhận sát thương.
 admin-godmode-off = Nhân vật của người chơi { $uid } nhận sát thương trở lại.
 admin-healed = Đã hồi phục { $avatars } nhân vật.
+admin-heal-revive-failed = Không thể hồi sinh một nhân vật đã gục, nên việc hồi phục dừng giữa chừng. Chi tiết có trong nhật ký máy chủ.
 admin-map-unlocked = Đã mở khóa { $points } điểm, { $areas } khu vực và { $map-areas } khu vực bản đồ.
 admin-map-bad-category = Danh mục bản đồ phải là all, waypoints, statues, domains hoặc world.
 admin-product-bad-kind = Loại sản phẩm phải là mcoin, card hoặc battle-pass.

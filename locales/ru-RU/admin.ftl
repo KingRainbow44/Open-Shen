@@ -32,6 +32,7 @@ admin-healed = { $avatars ->
         [many] Вылечено { $avatars } персонажей
        *[other] Вылечено { $avatars } персонажа
     }.
+admin-heal-revive-failed = Не удалось воскресить павшего персонажа, поэтому лечение остановилось на полпути. Подробности в журнале сервера.
 admin-map-unlocked = Открыто: { $points ->
         [one] { $points } точка
         [few] { $points } точки

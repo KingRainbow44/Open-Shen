@@ -7,15 +7,19 @@ commands-target-summary = Mengingat target untuk perintah berikutnya, atau melup
 
 ## Lists and hints joined onto other messages
 
-# $rest is every item but the last, joined with ", ".
+# $rest is every item but the last, joined with commands-list-separator.
 commands-list-or = { $rest } atau { $last }
 commands-list-and = { $rest } dan { $last }
+# Quoted so its space survives; "、" in Chinese and Japanese.
+commands-list-separator = {", "}
 commands-did-you-mean = Maksud Anda { $names }?
 commands-type-help = Ketik help untuk melihat daftar perintah.
 commands-usage = Penggunaan:
 commands-expected-parameter = parameter bernama
 commands-and-more = { $shown }, dan { $more } lainnya
 commands-none = tidak ada
+# Ends a chat reply too long for the client, after its first messages.
+commands-chat-cut = Sisa balasan ini dipotong setelah { $messages } pesan.
 
 ## Parse errors
 

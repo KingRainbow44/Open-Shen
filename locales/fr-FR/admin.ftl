@@ -30,6 +30,7 @@ admin-healed = { $avatars ->
         [one] { $avatars } personnage soigné
        *[other] { $avatars } personnages soignés
     }.
+admin-heal-revive-failed = Un personnage tombé n'a pas pu être ranimé, le soin s'est donc arrêté en cours de route. Le journal du serveur donne les détails.
 admin-map-unlocked = Débloqué : { $points ->
         [one] { $points } point
        *[other] { $points } points

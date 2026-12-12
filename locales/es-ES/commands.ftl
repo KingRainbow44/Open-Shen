@@ -7,15 +7,22 @@ commands-target-summary = Recuerda un objetivo para los comandos siguientes, o l
 
 ## Lists and hints joined onto other messages
 
-# $rest is every item but the last, joined with ", ".
+# $rest is every item but the last, joined with commands-list-separator.
 commands-list-or = { $rest } o { $last }
 commands-list-and = { $rest } y { $last }
+# Quoted so its space survives; "、" in Chinese and Japanese.
+commands-list-separator = {", "}
 commands-did-you-mean = ¿Querías decir { $names }?
 commands-type-help = Escribe help para ver la lista de comandos.
 commands-usage = Uso:
 commands-expected-parameter = un parámetro con nombre
 commands-and-more = { $shown } y { $more } más
 commands-none = ninguno
+# Ends a chat reply too long for the client, after its first messages.
+commands-chat-cut = El resto de esta respuesta se cortó tras { $messages ->
+        [one] { $messages } mensaje
+       *[other] { $messages } mensajes
+    }.
 
 ## Parse errors
 
