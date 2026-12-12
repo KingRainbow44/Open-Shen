@@ -18433,6 +18433,10 @@ Crates: `resources/` (Dockerfile, `compose/` production files), `src/docker-comp
   - [ ] **In-game:** with `PUBLIC_DOMAIN` set on a host whose DNS points at it, the patched client pointed at `https://<domain>` logs in.
 - [x] **PLT-308** A second region is one more region project added to `REGIONS` and `DISPATCH_REGIONS`; the region list offers both.
   - [ ] **In-game:** with the global stack and one region up, start a second region project with its own env file and add it to `REGIONS` and `DISPATCH_REGIONS`; the client's region list shows both, and a login to each reaches a gate of that region (gate logs).
+- [x] **PLT-360** A region with `region-leaf.yml` runs its own NATS, linked over TLS to the listener `infra-leaf.yml` opens on infra's NATS; the region's own traffic stays on its leaf, and the region keeps running while the link is down.
+  - unit-tested: open-shen `nats_max_payload_matches_the_broker_payload_limit`
+  - headless, no client, 2026-12-12: infra and region `lf` on one host with both overrides and a test CA; the leaf linked over TLS, the replay robot logged in through sdk, dispatch and gate to `logged in (Loaded)`; with the link cut, `server list` still answered, `account get` was refused and dispatch answered "No gate available"; the link came back by itself (096).
+  - [ ] **In-game:** with infra on `infra-leaf.yml` and a region on `region-leaf.yml` as DEPLOYING.md's "Regional NATS (leaf nodes)" says, log in with the patched client; the avatar spawns, and `logs leaf` shows `Leafnode connection created`.
 - [x] **PLT-233** Containers stop within their 100 s grace period after the game saves every player.
   - unit-tested: open-shen `stop_grace_period_exceeds_the_shutdown_bounds`
   - [ ] **In-game:** logged in, `docker compose --env-file resources/compose/eu.env stop game-1`; the container stops within 100 s and the game log shows the players saved before exit.

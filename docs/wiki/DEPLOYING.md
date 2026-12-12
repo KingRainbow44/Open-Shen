@@ -545,6 +545,8 @@ This setup is advanced, and the shipped files do not cover it. A region can run 
 host from infra, but it still needs infra's NATS, and this page has no worked example for
 putting NATS behind TLS.
 
+[Regional NATS (leaf nodes)](#regional-nats-leaf-nodes) replaces step 3 with shipped files.
+
 1. On the new host, unpack the same release's source archive and the pack, and write the region's
    env file as usual, with that host's `PUBLIC_IP`.
 2. The region file joins the `open-shen` network, which only the infra project creates. On a host
@@ -564,6 +566,83 @@ putting NATS behind TLS.
 > [!WARNING]
 > Do not publish NATS without TLS. The servers communicate with each other through it, including
 > the NATS token and player saves. In plain NATS, anyone on the path can read all of it.
+
+## Regional NATS (leaf nodes)
+
+By default every region uses infra's NATS. For a region on another host, this means every save,
+login and heartbeat of the region crosses to infra and back. Two overrides give such a region its
+own NATS instead, a leaf node linked to infra's:
+
+- `infra-leaf.yml` opens a leaf node listener on infra's NATS, over TLS, on `NATS_LEAF_PORT`.
+- `region-leaf.yml` adds a `leaf` NATS to the region, which connects to that listener over TLS.
+
+The region's servers connect to their own `leaf`. Messages between the region's own servers stay
+on the region's host: saves, node, multi and the game tunnel requests. Only the messages that name
+sdk or dispatch cross the link, along with sdk's and dispatch's own calls to the region. This
+setup is recommended for a region on another host, and it is the shipped alternative to step 3
+of [A region on another host](#a-region-on-another-host). A region on the same host as infra
+gains nothing from it.
+
+Only the two NATS servers speak across the hosts, so the certificate may come from your own CA.
+
+| Variable | Stack | What it does |
+|---|---|---|
+| `NATS_LEAF_TLS` | infra, required | Folder holding the listener's `cert.pem` and `key.pem` |
+| `NATS_LEAF_PORT` | infra, `7422` | The listener's TCP port on infra's host |
+| `NATS_HUB` | region, required | Infra's listener as `HOST:PORT`, the host named in `cert.pem` |
+| `NATS_HUB_CA` | region, required | The CA file that signed `cert.pem` |
+| `NATS_URL` | region | Set to `nats://leaf:4222` |
+
+The link logs in with `NATS_TOKEN`, so the region's token must match infra's, as it already does.
+
+1. Create a certificate for the host name or IP address the regions use to reach infra. Put
+   `cert.pem` and `key.pem` in one folder on infra's host.
+2. In `infra.env`, append the override and set the folder:
+
+   ```dotenv
+   COMPOSE_FILE=resources/compose/infra-deploy.yml:resources/compose/infra-leaf.yml
+   NATS_LEAF_TLS=/srv/open-shen/nats-tls
+   ```
+
+3. Apply it: `docker compose --env-file resources/compose/infra.env up -d`. This restarts NATS,
+   and every connected server reconnects by itself.
+4. Open `NATS_LEAF_PORT` (TCP) on infra's host to the region hosts only.
+5. On the region's host, follow steps 1, 2 and 4 of
+   [A region on another host](#a-region-on-another-host), then add these lines to the region's
+   env file:
+
+   ```dotenv
+   COMPOSE_FILE=resources/compose/region-deploy.yml:resources/compose/region-leaf.yml
+   NATS_URL=nats://leaf:4222
+   NATS_HUB=infra.example.net:7422
+   NATS_HUB_CA=/srv/open-shen/nats-ca.pem
+   ```
+
+6. Start the region. `docker compose --env-file resources/compose/<region>.env logs leaf` shows
+   `Leafnode connection created` once the link is up.
+
+For a certificate from a public authority, set `NATS_HUB_CA` to the host's system bundle, such as
+`/etc/ssl/certs/ca-certificates.crt`.
+
+> [!WARNING]
+> The leaf link carries the same traffic as NATS itself: the NATS token, account data and player
+> saves. The overrides accept only TLS for it. Do not change the listener or the remote to plain
+> NATS.
+
+### When the link is down
+
+The region keeps running on its own NATS. Saves, multi and players already in the game continue.
+Anything that needs infra fails until the link returns:
+
+- **Logins.** Dispatch loses the region's gates within about 15 seconds and answers "No gate
+  available". A gate cannot verify a login token, and a game cannot read the account, without sdk.
+- **Account commands.** `account`, ban, permission and audit commands report that the SDK server
+  is unavailable.
+- **The rest of sdk.** Settings, the shared clock and the gacha history page.
+- **Changes made meanwhile.** The notice of a ban or setting change made in infra while the link
+  is down is lost, since NATS does not store it.
+
+The link reconnects by itself. sdk and dispatch then register with the region's node again.
 
 ## Server-to-server security
 
