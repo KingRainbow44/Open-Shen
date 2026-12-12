@@ -125,6 +125,10 @@ pub async fn start(
         frontend_url,
     );
     #[cfg(feature = "plugins")]
+    let plugin_routes = plugins
+        .clone()
+        .map(|host| plugin::router(host, config.http.clone()));
+    #[cfg(feature = "plugins")]
     let register = register.with_plugins(plugins);
     let mut router = register
         .router()
@@ -133,6 +137,10 @@ pub async fn start(
         .merge(details.router());
     if let Some(api) = api {
         router = router.merge(api);
+    }
+    #[cfg(feature = "plugins")]
+    if let Some(routes) = plugin_routes {
+        router = router.merge(routes);
     }
 
     Ok(HttpService { listen: config.http.listen, router, background })

@@ -22,3 +22,15 @@ plugin-command-no-answer = Le plugin n'a pas répondu en { $seconds } secondes.
 
 # $error is the server's own account of the fault, in English.
 plugin-command-failed = Le plugin a échoué : { $error }
+
+plugin-http-not-found = Aucun plugin serveur ne sert cette adresse.
+
+plugin-http-unavailable = Le plugin serveur derrière cette adresse est arrêté.
+
+plugin-http-timeout = Le plugin serveur n’a pas répondu à temps.
+
+plugin-http-response-too-large = La réponse du plugin serveur est trop volumineuse pour être envoyée.
+
+plugin-http-bad-status = Le plugin serveur a répondu avec un statut HTTP invalide.
+
+plugin-http-request-too-large = Le corps de la requête est trop volumineux pour un plugin serveur.

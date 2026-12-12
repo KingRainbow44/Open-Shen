@@ -22,3 +22,15 @@ plugin-command-no-answer = プラグインが { $seconds } 秒以内に応答し
 
 # $error is the server's own account of the fault, in English.
 plugin-command-failed = プラグインが失敗しました: { $error }
+
+plugin-http-not-found = このアドレスを提供するサーバープラグインはありません。
+
+plugin-http-unavailable = このアドレスのサーバープラグインは停止しています。
+
+plugin-http-timeout = サーバープラグインが時間内に応答しませんでした。
+
+plugin-http-response-too-large = サーバープラグインの応答が大きすぎて送信できません。
+
+plugin-http-bad-status = サーバープラグインが無効な HTTP ステータスで応答しました。
+
+plugin-http-request-too-large = リクエスト本文がサーバープラグインには大きすぎます。

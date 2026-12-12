@@ -22,3 +22,15 @@ plugin-command-no-answer = Плагин не ответил за { $seconds } с
 
 # $error is the server's own account of the fault, in English.
 plugin-command-failed = Сбой плагина: { $error }
+
+plugin-http-not-found = Ни один серверный плагин не обслуживает этот адрес.
+
+plugin-http-unavailable = Серверный плагин за этим адресом остановлен.
+
+plugin-http-timeout = Серверный плагин не ответил вовремя.
+
+plugin-http-response-too-large = Ответ серверного плагина слишком велик для отправки.
+
+plugin-http-bad-status = Серверный плагин ответил недопустимым HTTP-статусом.
+
+plugin-http-request-too-large = Тело запроса слишком велико для серверного плагина.

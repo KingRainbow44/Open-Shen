@@ -1,14 +1,22 @@
-//! Server plugins at sdk: the `account.login` and `account.register` checks, `account.registered`.
+//! Server plugins at sdk: the account checks and event, and the plugins' `/plugins/<id>` routes.
 
-use std::net::IpAddr;
+use std::collections::HashMap;
+use std::net::{IpAddr, SocketAddr};
 use std::sync::Arc;
 
-use axum::http::HeaderMap;
+use axum::Router;
+use axum::body::{self, Body};
+use axum::extract::{ConnectInfo, Path, Request, State};
+use axum::http::{HeaderMap, HeaderName, HeaderValue, StatusCode};
+use axum::response::{IntoResponse, Response};
+use axum::routing::any;
+use open_shen_bootstrap::HttpConfig;
 use open_shen_data::AccountRow;
 use open_shen_i18n::Locale;
-use open_shen_plugin_host::PluginHost;
 use open_shen_plugin_host::wit::events::{Account, Check, Event, EventKind, Registration};
-use tracing::info;
+use open_shen_plugin_host::wit::http::{HttpRequest, HttpResponse};
+use open_shen_plugin_host::{HttpError, MAX_REQUEST_BODY, PluginHost};
+use tracing::{debug, info};
 
 pub(crate) const RAISED: &[EventKind] = &[EventKind::AccountRegistered];
 /// The game client's language, as `en` or `zh-cn`.
@@ -60,6 +68,93 @@ pub(crate) fn registered(plugins: &Plugins, account: &AccountRow, client: IpAddr
     }
 }
 
+#[derive(Clone)]
+struct Routes {
+    host: Arc<PluginHost>,
+    http: Arc<HttpConfig>,
+}
+
+/// `/plugins/<id>` and below, each request handed to that plugin's `http.route`.
+///
+/// Needs `ConnectInfo<SocketAddr>` like `serve_http` gives.
+pub(crate) fn router(host: Arc<PluginHost>, http: HttpConfig) -> Router {
+    let routes = Routes { host, http: Arc::new(http) };
+
+    Router::new()
+        .route("/plugins/{id}", any(route))
+        .route("/plugins/{id}/{*rest}", any(route))
+        .with_state(routes)
+}
+
+async fn route(
+    State(routes): State<Routes>,
+    ConnectInfo(peer): ConnectInfo<SocketAddr>,
+    Path(params): Path<HashMap<String, String>>,
+    request: Request,
+) -> Response {
+    let (parts, body) = request.into_parts();
+    let locale = locale(&parts.headers, PAGE_LANGUAGE);
+    let Ok(body) = body::to_bytes(body, MAX_REQUEST_BODY).await else {
+        return failed(
+            StatusCode::PAYLOAD_TOO_LARGE,
+            locale,
+            "plugin-http-request-too-large",
+        );
+    };
+
+    let id = params.get("id").map_or("", String::as_str);
+    let rest = params.get("rest").map_or("", String::as_str);
+    let headers = parts.headers.iter().filter_map(|(name, value)| {
+        Some((name.as_str().to_owned(), value.to_str().ok()?.to_owned()))
+    });
+    let request = HttpRequest {
+        id: 0,
+        method: parts.method.as_str().to_owned(),
+        path: format!("/{rest}"),
+        query: parts.uri.query().unwrap_or_default().to_owned(),
+        headers: headers.collect(),
+        body: body.to_vec(),
+        address: routes.http.client_ip(peer.ip(), &parts.headers).to_string(),
+    };
+
+    match routes.host.http(id, request).await {
+        Ok(response) => answer(response, locale),
+        Err(error) => {
+            debug!("plugin {id} gave no HTTP answer: {error}");
+            let (status, key) = match error {
+                HttpError::NotFound => (StatusCode::NOT_FOUND, "plugin-http-not-found"),
+                HttpError::Unavailable => {
+                    (StatusCode::SERVICE_UNAVAILABLE, "plugin-http-unavailable")
+                }
+                HttpError::Timeout => (StatusCode::GATEWAY_TIMEOUT, "plugin-http-timeout"),
+                HttpError::TooLarge => (StatusCode::BAD_GATEWAY, "plugin-http-response-too-large"),
+            };
+            failed(status, locale, key)
+        }
+    }
+}
+
+/// A header the plugin wrote that HTTP can't carry is left out.
+fn answer(response: HttpResponse, locale: Locale) -> Response {
+    let Ok(status) = StatusCode::from_u16(response.status) else {
+        return failed(StatusCode::BAD_GATEWAY, locale, "plugin-http-bad-status");
+    };
+
+    let mut answered = Response::new(Body::from(response.body));
+    *answered.status_mut() = status;
+    for (name, value) in response.headers {
+        if let (Ok(name), Ok(value)) = (HeaderName::try_from(name), HeaderValue::try_from(value)) {
+            answered.headers_mut().append(name, value);
+        }
+    }
+
+    answered
+}
+
+fn failed(status: StatusCode, locale: Locale, key: &str) -> Response {
+    (status, locale.text(key)).into_response()
+}
+
 /// Never the password or a token.
 fn account_of(account: &AccountRow, client: IpAddr) -> Account {
     Account {
@@ -95,10 +190,11 @@ fn locale(headers: &HeaderMap, header: &str) -> Locale {
 
 #[cfg(test)]
 mod tests {
-    use axum::http::HeaderValue;
+    use axum::extract::connect_info::MockConnectInfo;
     use open_shen_plugin_host::fixtures::{Fixtures, command};
     use open_shen_transport::{Identity, Scope, ServerId, ServiceKind};
     use open_shen_types::{AccountId, PermissionSet, UnixMillis};
+    use tower::ServiceExt;
 
     use super::*;
 
@@ -106,6 +202,7 @@ mod tests {
     const LOGIN: &str = "check.sdk.account.login";
     const REGISTER: &str = "check.sdk.account.register";
     const REGISTERED: &str = "event.sdk.account.registered";
+    const ROUTE: &str = "http.route";
     const CLIENT: IpAddr = IpAddr::V4(std::net::Ipv4Addr::new(10, 1, 2, 3));
 
     fn plugins(test: &str, nodes: &[&str], config: &str) -> (Fixtures, Plugins) {
@@ -213,5 +310,48 @@ mod tests {
             );
         }
         assert_eq!(locale(&HeaderMap::new(), CLIENT_LANGUAGE), Locale::EnUs);
+    }
+    fn http_config() -> HttpConfig {
+        toml::from_str("listen = \"127.0.0.1:0\"").unwrap()
+    }
+
+    async fn ask(router: &Router, request: Request) -> (StatusCode, String) {
+        let response = router.clone().oneshot(request).await.unwrap();
+        let status = response.status();
+        let body = body::to_bytes(response.into_body(), usize::MAX)
+            .await
+            .unwrap();
+
+        (status, String::from_utf8(body.to_vec()).unwrap())
+    }
+
+    fn get(path: &str) -> Request {
+        Request::get(path)
+            .header(PAGE_LANGUAGE, "de-DE")
+            .body(Body::empty())
+            .unwrap()
+    }
+
+    #[tokio::test]
+    async fn a_plugin_route_answers_through_sdk_and_a_refusal_is_localized() {
+        let fixtures = Fixtures::new("sdk-http").add("hooks", "http_routes", "sdk", &[ROUTE], "");
+        let sdk = Identity::new(Scope::Global, ServiceKind::Sdk, ServerId::new(1).unwrap());
+        let host = Arc::new(fixtures.host(&sdk.unwrap(), RAISED));
+        let peer = SocketAddr::from((CLIENT, 1));
+        let router = router(host, http_config()).layer(MockConnectInfo(peer));
+        let big = Request::post("/plugins/hooks/hooks/now")
+            .body(Body::from(vec![0; MAX_REQUEST_BODY + 1]))
+            .unwrap();
+
+        let now = ask(&router, get("/plugins/hooks/hooks/now?x=1")).await;
+        let later = ask(&router, get("/plugins/hooks/hooks/later")).await;
+        let missing = ask(&router, get("/plugins/hooks/elsewhere")).await;
+        let too_big = ask(&router, big).await;
+
+        assert_eq!(now, (StatusCode::OK, "GET /hooks/now".to_owned()));
+        assert_eq!(later, (StatusCode::OK, "later".to_owned()));
+        let not_found = Locale::DeDe.text("plugin-http-not-found");
+        assert_eq!(missing, (StatusCode::NOT_FOUND, not_found));
+        assert_eq!(too_big.0, StatusCode::PAYLOAD_TOO_LARGE);
     }
 }
