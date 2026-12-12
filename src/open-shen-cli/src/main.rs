@@ -21,8 +21,8 @@ use tonic::transport::{Certificate, Channel, ClientTlsConfig, Endpoint};
 use tonic::{Code, Request, Status};
 
 use crate::args::{
-    AccountCommand, ActivityCommand, AuditCommand, CalendarCommand, CalendarKind, CalendarSet, Cli,
-    Command, ConditionArg, DeadCommand, GlobalMailCommand, ItemArg, MailCommand,
+    AccountCommand, ActivityCommand, ApiKeyCommand, AuditCommand, CalendarCommand, CalendarKind,
+    CalendarSet, Cli, Command, ConditionArg, DeadCommand, GlobalMailCommand, ItemArg, MailCommand,
     MaintenanceCommand, OfflineOpCommand, Output, PlayerCommand, ProtoCommand, ServerCommand,
     Switch, Verdict,
 };
@@ -157,6 +157,7 @@ async fn run(cli: &Cli) -> Result<Reply, Failure> {
             };
             Reply::Audit(client.list_audit(request).await?.into_inner())
         }
+        Command::ApiKey(command) => api_key(&mut client, command).await?,
         Command::Run { uid, line } => {
             let request = v1::RunCommandRequest {
                 region,
@@ -811,6 +812,26 @@ async fn maintenance(client: &mut Client, command: &MaintenanceCommand) -> Resul
     };
 
     Ok(Reply::Done(reply.into_inner(), done))
+}
+
+async fn api_key(client: &mut Client, command: &ApiKeyCommand) -> Result<Reply, Failure> {
+    let reply = match command {
+        ApiKeyCommand::Create { name } => {
+            let request = v1::CreateApiKeyRequest { name: name.clone() };
+            Reply::ApiKeyCreated(client.create_api_key(request).await?.into_inner())
+        }
+        ApiKeyCommand::List => {
+            let listed = client.list_api_keys(v1::ListApiKeysRequest {}).await?;
+            Reply::ApiKeys(listed.into_inner())
+        }
+        ApiKeyCommand::Revoke { name } => {
+            let request = v1::RevokeApiKeyRequest { name: name.clone() };
+            let done = format!("Revoked API key {name}.");
+            Reply::Done(client.revoke_api_key(request).await?.into_inner(), done)
+        }
+    };
+
+    Ok(reply)
 }
 
 /// Unix milliseconds.

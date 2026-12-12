@@ -60,6 +60,8 @@ pub enum Command {
     Maintenance(MaintenanceCommand),
     #[command(subcommand)]
     Audit(AuditCommand),
+    #[command(subcommand)]
+    ApiKey(ApiKeyCommand),
     /// Runs a command line on a game that registered it.
     Run {
         #[arg(long)]
@@ -487,6 +489,19 @@ pub enum AuditCommand {
     },
 }
 
+/// Keys for the sdk's `/api/v1` routes.
+#[derive(Debug, Subcommand)]
+pub enum ApiKeyCommand {
+    /// Prints the key once; the server keeps only its hash.
+    Create {
+        name: String,
+    },
+    List,
+    Revoke {
+        name: String,
+    },
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, ValueEnum)]
 pub enum SpawnKind {
     Monster,
@@ -880,6 +895,29 @@ mod tests {
             command_line(&["give".to_owned(), "202".to_owned()]),
             "give 202"
         );
+    }
+
+    #[test]
+    fn api_key_create_list_and_revoke_parse_their_names() {
+        let Command::ApiKey(ApiKeyCommand::Create { name }) =
+            parse(&["api-key", "create", "site"]).command
+        else {
+            panic!("not an api key create");
+        };
+        assert_eq!(name, "site");
+
+        let list = parse(&["api-key", "list"]).command;
+        assert!(matches!(list, Command::ApiKey(ApiKeyCommand::List)));
+
+        let Command::ApiKey(ApiKeyCommand::Revoke { name }) =
+            parse(&["api-key", "revoke", "site"]).command
+        else {
+            panic!("not an api key revoke");
+        };
+        assert_eq!(name, "site");
+
+        let nameless = ["open-shen-cli", "--token", "t", "api-key", "create"];
+        assert!(Cli::try_parse_from(nameless).is_err());
     }
 
     #[test]

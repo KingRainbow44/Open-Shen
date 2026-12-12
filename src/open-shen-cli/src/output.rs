@@ -32,6 +32,8 @@ pub enum Reply {
     /// The reply, then the uid and seq of the dead op it replayed.
     Replayed(v1::ReplayDeadOpReply, u32, u64),
     Audit(v1::ListAuditReply),
+    ApiKeyCreated(v1::CreateApiKeyReply),
+    ApiKeys(v1::ListApiKeysReply),
     /// A call that answers nothing, with the sentence saying what it changed.
     Done(v1::Empty, String),
 }
@@ -74,6 +76,8 @@ impl Reply {
             Self::DeadOp(reply) => serde_json::to_string_pretty(reply),
             Self::Replayed(reply, ..) => serde_json::to_string_pretty(reply),
             Self::Audit(reply) => serde_json::to_string_pretty(reply),
+            Self::ApiKeyCreated(reply) => serde_json::to_string_pretty(reply),
+            Self::ApiKeys(reply) => serde_json::to_string_pretty(reply),
             Self::Done(reply, _) => serde_json::to_string_pretty(reply),
         };
 
@@ -108,6 +112,15 @@ impl Reply {
             Self::Replayed(reply, uid, seq) => vec![replayed_line(reply, *uid, *seq)],
             Self::Audit(reply) if reply.rows.is_empty() => vec!["No audit rows match.".to_owned()],
             Self::Audit(reply) => reply.rows.iter().map(audit_line).collect(),
+            Self::ApiKeyCreated(reply) => {
+                let name = reply.api_key.as_ref().map_or("", |key| key.name.as_str());
+                vec![
+                    format!("Created API key {name}. It is shown only this once:"),
+                    reply.key.clone(),
+                ]
+            }
+            Self::ApiKeys(reply) if reply.api_keys.is_empty() => vec!["No API keys.".to_owned()],
+            Self::ApiKeys(reply) => reply.api_keys.iter().map(api_key_line).collect(),
             Self::Done(_, done) => vec![done.clone()],
         }
     }
@@ -222,6 +235,11 @@ fn audit_line(row: &v1::AuditRow) -> String {
     }
 
     printed
+}
+
+fn api_key_line(key: &v1::ApiKey) -> String {
+    let v1::ApiKey { name, created_at_ms, created_by } = key;
+    format!("{name}  {created_at_ms}  {created_by}")
 }
 
 fn account_line(account: &v1::Account) -> String {
@@ -387,6 +405,33 @@ mod tests {
         assert_eq!(json["players"][0]["uid"], 100_000_001);
         assert_eq!(json["players"][0]["nickname"], "Traveler");
         assert_eq!(json["players"][0]["data_version"], 4);
+    }
+
+    #[test]
+    fn a_created_api_key_prints_its_key_on_a_line_of_its_own() {
+        let created = Reply::ApiKeyCreated(v1::CreateApiKeyReply {
+            api_key: Some(v1::ApiKey { name: "site".to_owned(), ..v1::ApiKey::default() }),
+            key: "osk_secret".to_owned(),
+        });
+
+        assert_eq!(
+            created.render(Output::Text, None),
+            "Created API key site. It is shown only this once:\nosk_secret"
+        );
+    }
+
+    #[test]
+    fn api_keys_list_one_per_line() {
+        let key = v1::ApiKey {
+            name: "site".to_owned(),
+            created_at_ms: 5,
+            created_by: "ops".to_owned(),
+        };
+        let listed = Reply::ApiKeys(v1::ListApiKeysReply { api_keys: vec![key] });
+        let none = Reply::ApiKeys(v1::ListApiKeysReply::default());
+
+        assert_eq!(listed.render(Output::Text, None), "site  5  ops");
+        assert_eq!(none.render(Output::Text, None), "No API keys.");
     }
 
     #[test]
