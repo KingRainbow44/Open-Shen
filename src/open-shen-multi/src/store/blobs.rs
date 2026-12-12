@@ -147,6 +147,8 @@ impl BlobStore {
     }
 
     /// Writes `version + 1` and bumps `versioned.version` only once dbgate wrote it.
+    ///
+    /// dbgate stores it only over `version` itself, so a stalled former owner's save is `Stale`.
     pub async fn save<M: Message>(
         &self,
         kind: BlobKind,
@@ -187,7 +189,7 @@ impl BlobStore {
         let Some(next) = versioned.version.0.checked_add(1).map(DataVersion) else {
             return Err(StoreError::VersionExhausted { kind, owner, key });
         };
-        self.fence(kind, owner, key).await?;
+        self.fence(kind, owner, key)?;
 
         let blob = MultiBlob {
             kind: u32::from(kind as u16),
@@ -210,12 +212,20 @@ impl BlobStore {
         Ok(())
     }
 
-    pub async fn delete(&self, kind: BlobKind, owner: u32, key: u32) -> Result<(), StoreError> {
-        self.fence(kind, owner, key).await?;
+    /// Leaves the record alone unless it's still at `version`.
+    pub async fn delete(
+        &self,
+        kind: BlobKind,
+        owner: u32,
+        key: u32,
+        version: DataVersion,
+    ) -> Result<(), StoreError> {
+        self.fence(kind, owner, key)?;
         let request = DeleteMultiBlobReq {
             kind: u32::from(kind as u16),
             owner,
             key,
+            data_version: version.0,
             ..DeleteMultiBlobReq::default()
         };
         let route = self.broker.route(&dbgate::MULTI_DELETE);
@@ -231,7 +241,7 @@ impl BlobStore {
     }
 
     /// Refuses a write once the record's partition moved to another multi.
-    async fn fence(&self, kind: BlobKind, owner: u32, key: u32) -> Result<(), StoreError> {
+    fn fence(&self, kind: BlobKind, owner: u32, key: u32) -> Result<(), StoreError> {
         let service = kind.service();
         // Region-wide records live on partition 0 whatever their owner field holds.
         let partition = if service.is_region_wide() {
@@ -239,7 +249,7 @@ impl BlobStore {
         } else {
             self.owned.map().of_key(owner)
         };
-        let checked = self.owned.check(service, partition).await;
+        let checked = self.owned.check(service, partition);
 
         checked.map_err(|source| StoreError::Fence { kind, owner, key, source })
     }
@@ -352,7 +362,7 @@ mod tests {
         Delivery::Queue(QueueGroup::service(ServiceKind::Dbgate))
     }
 
-    /// Serves `R.dbgate.multi.*` from `rows` with the store's `data_version <=` rule.
+    /// Serves `R.dbgate.multi.*` from `rows`, writing only one past the stored version.
     async fn fake_dbgate(bus: &InProcessBus, rows: Rows, tasks: &mut JoinSet<()>) {
         let dbgate = broker(bus, ServiceKind::Dbgate);
         let mut load = dbgate
@@ -403,14 +413,15 @@ mod tests {
         tasks.spawn(async move {
             while let Some(request) = delete.next().await {
                 let asked = &request.message;
-                let removed = rows
-                    .lock()
-                    .unwrap()
-                    .remove(&(asked.kind, asked.owner, asked.key));
-                let reply = DeleteMultiBlobRsp {
-                    deleted: removed.is_some(),
-                    ..DeleteMultiBlobRsp::default()
+                let row = (asked.kind, asked.owner, asked.key);
+                let deleted = {
+                    let mut rows = rows.lock().unwrap();
+                    let at_version = rows
+                        .get(&row)
+                        .is_some_and(|(stored, _)| *stored == asked.data_version);
+                    at_version && rows.remove(&row).is_some()
                 };
+                let reply = DeleteMultiBlobRsp { deleted, ..DeleteMultiBlobRsp::default() };
                 request.reply(&reply).await.unwrap();
             }
         });
@@ -419,7 +430,7 @@ mod tests {
     fn save_row(rows: &Rows, blob: MultiBlob) -> SaveMultiBlobRsp {
         let mut rows = rows.lock().unwrap();
         let row = rows.entry((blob.kind, blob.owner, blob.key)).or_default();
-        if row.0 > blob.data_version {
+        if row.0 + 1 != blob.data_version {
             return SaveMultiBlobRsp {
                 result: SaveResult::STALE,
                 stored_data_version: row.0,
@@ -465,7 +476,7 @@ mod tests {
             store.save(BlobKind::Mailbox, 8, 0, &mut mailbox).await,
             store.save(BlobKind::Social, 7, 0, &mut mailbox).await,
             store.save(BlobKind::Calendar, 0, 0, &mut mailbox).await,
-            store.delete(BlobKind::Mailbox, 8, 0).await,
+            store.delete(BlobKind::Mailbox, 8, 0, DataVersion(1)).await,
         ];
 
         for refused in refused {
@@ -525,6 +536,46 @@ mod tests {
     }
 
     #[tokio::test(start_paused = true)]
+    async fn of_two_owners_saving_from_one_loaded_version_only_the_first_lands() {
+        let (stalled, rows, _tasks) = store_with_dbgate().await;
+        let taker = stalled.clone();
+        rows.lock()
+            .unwrap()
+            .insert((1, 7, 0), (4, text(b"loaded").encode_to_vec()));
+        let mut old: Versioned<MultiBlob> = stalled.load(BlobKind::Mailbox, 7, 0).await.unwrap();
+        let mut new: Versioned<MultiBlob> = taker.load(BlobKind::Mailbox, 7, 0).await.unwrap();
+
+        new.value = text(b"new owner");
+        taker.save(BlobKind::Mailbox, 7, 0, &mut new).await.unwrap();
+        old.value = text(b"stalled owner");
+        let late = stalled.save(BlobKind::Mailbox, 7, 0, &mut old).await;
+
+        assert!(
+            matches!(late, Err(StoreError::Stale { stored: 5, .. })),
+            "{late:?}"
+        );
+        assert_eq!(old.version, DataVersion(4));
+        let stored: Versioned<MultiBlob> = taker.load(BlobKind::Mailbox, 7, 0).await.unwrap();
+        assert_eq!(stored, new);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_delete_at_an_older_version_keeps_the_record() {
+        let (store, rows, _tasks) = store_with_dbgate().await;
+        rows.lock()
+            .unwrap()
+            .insert((9, 1, 3), (2, text(b"room").encode_to_vec()));
+
+        store
+            .delete(BlobKind::GcgRoom, 1, 3, DataVersion(1))
+            .await
+            .unwrap();
+
+        let kept: Versioned<MultiBlob> = store.load(BlobKind::GcgRoom, 1, 3).await.unwrap();
+        assert_eq!(kept.version, DataVersion(2));
+    }
+
+    #[tokio::test(start_paused = true)]
     async fn a_blob_over_one_mebibyte_is_refused_before_sending() {
         let bus = InProcessBus::new();
         let store = BlobStore::new(broker(&bus, ServiceKind::Multi), Owned::every(two()));
@@ -580,7 +631,10 @@ mod tests {
         rows.lock()
             .unwrap()
             .insert((4, 7, 0), (2, text(b"x").encode_to_vec()));
-        store.delete(BlobKind::Brief, 7, 0).await.unwrap();
+        store
+            .delete(BlobKind::Brief, 7, 0, DataVersion(2))
+            .await
+            .unwrap();
         let loaded: Versioned<MultiBlob> = store.load(BlobKind::Brief, 7, 0).await.unwrap();
         assert_eq!(loaded, Versioned::default());
     }

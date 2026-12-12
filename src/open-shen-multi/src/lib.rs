@@ -157,7 +157,7 @@ async fn serve(
     stop: &CancellationToken,
 ) -> Result<(), MultiError> {
     let map = config.partition_map();
-    let owned = mode.owned(map);
+    let owned = Owned::new(map);
     let (mut tasks, mut runners) = (Tasks::new(), JoinSet::new());
     let hooks = start_services(broker, config, limits, services, &owned, stop, &mut tasks).await?;
     let owner = format!("multi-{}", broker.identity().id.get());

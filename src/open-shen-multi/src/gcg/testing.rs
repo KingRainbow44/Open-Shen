@@ -338,7 +338,7 @@ async fn serve(bus: &InProcessBus, clock: &ClockOffset) -> (Tasks, Vec<mpsc::Sen
     (tasks, served.shards)
 }
 
-/// `multi.*` blobs with the store's `data_version <=` rule and `offline_op.append` per uid.
+/// `multi.*` blobs written only one past the stored version, and `offline_op.append` per uid.
 async fn fake_dbgate(
     bus: &InProcessBus,
     db: &SharedDb,
@@ -417,11 +417,15 @@ async fn fake_dbgate(
         while let Some(request) = delete.next().await {
             let asked = &request.message;
             let key = (asked.kind, asked.owner, asked.key);
-            let removed = state.lock().unwrap().rows.remove(&key);
-            let reply = DeleteMultiBlobRsp {
-                deleted: removed.is_some(),
-                ..DeleteMultiBlobRsp::default()
+            let deleted = {
+                let mut db = state.lock().unwrap();
+                let rows = &mut db.rows;
+                let at_version = rows
+                    .get(&key)
+                    .is_some_and(|row| row.0 == asked.data_version);
+                at_version && rows.remove(&key).is_some()
             };
+            let reply = DeleteMultiBlobRsp { deleted, ..DeleteMultiBlobRsp::default() };
 
             request.reply(&reply).await.unwrap();
         }
@@ -477,7 +481,8 @@ fn save_row(db: &mut Db, blob: MultiBlob) -> Option<SaveMultiBlobRsp> {
         .rows
         .entry((blob.kind, blob.owner, blob.key))
         .or_default();
-    if row.0 > blob.data_version {
+    let resent = row.0 == blob.data_version && row.1 == blob.blob;
+    if !resent && row.0 + 1 != blob.data_version {
         return Some(SaveMultiBlobRsp {
             result: SaveResult::STALE,
             stored_data_version: row.0,

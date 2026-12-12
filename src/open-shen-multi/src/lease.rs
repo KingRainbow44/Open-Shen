@@ -1,11 +1,10 @@
 //! Which partitions of each service this multi serves, held by lease.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::pin::Pin;
 use std::sync::{Arc, Mutex, PoisonError};
 
-use bytes::Bytes;
-use open_shen_transport::kv::{Kv, KvConfigError, KvError, LeaseEvent, Leases, StateKv, Tenure};
+use open_shen_transport::kv::{Kv, KvConfigError, LeaseEvent, Leases, StateKv};
 use open_shen_transport::multi::{Partition, PartitionMap};
 use open_shen_transport::{Broker, Region};
 use tokio::sync::mpsc;
@@ -68,15 +67,6 @@ impl Mode {
         Self::Shared { leases: leases.unwrap(), state: state.unwrap() }
     }
 
-    pub(crate) fn owned(&self, map: PartitionMap) -> Owned {
-        let state = match self {
-            Self::Static => None,
-            Self::Shared { state, .. } => Some(state.clone()),
-        };
-
-        Owned { map, state, held: Arc::default() }
-    }
-
     /// `pinned` empty contends for all of `map`.
     pub(crate) fn leases(
         &self,
@@ -100,19 +90,20 @@ impl Mode {
 pub enum FenceError {
     #[error("this multi doesn't hold the partition")]
     NotHeld,
-    #[error("lease state: {0}")]
-    State(#[from] KvError),
 }
 
-/// The tenure of every partition served here, which each state write is checked against.
+/// The partitions served here; a record write outside them never leaves the process.
 #[derive(Clone)]
 pub(crate) struct Owned {
     map: PartitionMap,
-    state: Option<StateKv>,
-    held: Arc<Mutex<BTreeMap<(MultiService, Partition), Tenure>>>,
+    held: Arc<Mutex<BTreeSet<(MultiService, Partition)>>>,
 }
 
 impl Owned {
+    pub(crate) fn new(map: PartitionMap) -> Self {
+        Self { map, held: Arc::default() }
+    }
+
     /// Every service on every partition, held for good: the tests' single multi.
     #[cfg(test)]
     pub(crate) fn every(map: PartitionMap) -> Self {
@@ -126,9 +117,9 @@ impl Owned {
 
     #[cfg(test)]
     pub(crate) fn holding(map: PartitionMap, held: &[(MultiService, Partition)]) -> Self {
-        let owned = Mode::Static.owned(map);
+        let owned = Self::new(map);
         for &(service, partition) in held {
-            owned.hold(service, partition, Tenure::LOCAL);
+            owned.hold(service, partition);
         }
 
         owned
@@ -138,35 +129,29 @@ impl Owned {
         self.map
     }
 
-    fn held(&self) -> std::sync::MutexGuard<'_, BTreeMap<(MultiService, Partition), Tenure>> {
+    fn held(&self) -> std::sync::MutexGuard<'_, BTreeSet<(MultiService, Partition)>> {
         self.held.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    fn hold(&self, service: MultiService, partition: Partition, tenure: Tenure) {
-        self.held().insert((service, partition), tenure);
+    fn hold(&self, service: MultiService, partition: Partition) {
+        self.held().insert((service, partition));
     }
 
     fn release(&self, service: MultiService, partition: Partition) {
         self.held().remove(&(service, partition));
     }
 
-    /// Fails once the partition moved, here or, on shared leases, at its fence.
-    pub(crate) async fn check(
+    /// A stalled owner still passes until it hears `Lost`; dbgate's version check stops its save.
+    pub(crate) fn check(
         &self,
         service: MultiService,
         partition: Partition,
     ) -> Result<(), FenceError> {
-        let tenure = self.held().get(&(service, partition)).cloned();
-        let tenure = tenure.ok_or(FenceError::NotHeld)?;
-        let Some(state) = &self.state else {
-            return Ok(());
-        };
-
-        // A fenced put fails once a newer owner took over, so a stale owner never reaches dbgate.
-        let key = format!("write.{}.{}", service.label(), partition.0);
-        state.put(&key, Bytes::new(), &tenure).await?;
-
-        Ok(())
+        if self.held().contains(&(service, partition)) {
+            Ok(())
+        } else {
+            Err(FenceError::NotHeld)
+        }
     }
 }
 
@@ -203,7 +188,7 @@ impl Follower {
 
     pub(crate) async fn apply(&mut self, event: LeaseEvent) -> Result<(), MultiError> {
         match event {
-            LeaseEvent::Won { partition, tenure } => self.win(partition, tenure).await,
+            LeaseEvent::Won { partition, .. } => self.win(partition).await,
             LeaseEvent::Lost { partition } => {
                 self.lose(partition);
                 info!(
@@ -216,9 +201,9 @@ impl Follower {
         }
     }
 
-    async fn win(&mut self, partition: Partition, tenure: Tenure) -> Result<(), MultiError> {
+    async fn win(&mut self, partition: Partition) -> Result<(), MultiError> {
         self.lose(partition);
-        self.owned.hold(self.service, partition, tenure);
+        self.owned.hold(self.service, partition);
 
         let mut tasks = (self.hooks.serve)(partition).await?;
         serve_alive(&self.broker, self.service, partition, &mut tasks).await?;
@@ -383,7 +368,7 @@ mod tests {
 
         fn on(broker: &Broker, mode: &Mode, map: PartitionMap) -> Self {
             let id = broker.identity().id.get();
-            let owned = mode.owned(map);
+            let owned = Owned::new(map);
             let owner = format!("multi-{id}");
             let leases = mode.leases(MultiService::Mail, &owner, map, &[]).unwrap();
             let (sender, events) = mpsc::unbounded_channel();
@@ -418,7 +403,7 @@ mod tests {
 
         assert_eq!(lone.served(), BTreeSet::from([PartitionMap::REGION]));
         let checked = lone.owned.check(MultiService::Mail, PartitionMap::REGION);
-        checked.await.unwrap();
+        checked.unwrap();
     }
 
     #[tokio::test(start_paused = true)]
@@ -476,83 +461,5 @@ mod tests {
             );
             tokio::time::sleep(Duration::from_millis(100)).await;
         }
-    }
-
-    #[tokio::test(start_paused = true)]
-    async fn a_stale_owners_writes_are_fenced_once_another_multi_took_its_partitions() {
-        let bus = InProcessBus::new();
-        let mode = shared(&bus).await;
-        let stale = Instance::start(&bus, 1, &mode, map(2));
-        tokio::time::sleep(TTL * 3).await;
-        assert_eq!(stale.served().len(), 2);
-        stale
-            .owned
-            .check(MultiService::Mail, Partition(1))
-            .await
-            .unwrap();
-
-        stale.kill();
-        let next = Instance::start(&bus, 2, &mode, map(2));
-        tokio::time::sleep(TTL * 4).await;
-        assert_eq!(next.served().len(), 2);
-
-        let refused = stale.owned.check(MultiService::Mail, Partition(1)).await;
-        assert!(
-            matches!(refused, Err(FenceError::State(KvError::Fenced))),
-            "{refused:?}"
-        );
-        next.owned
-            .check(MultiService::Mail, Partition(1))
-            .await
-            .unwrap();
-        let other = next.owned.check(MultiService::Social, Partition(1)).await;
-        assert!(matches!(other, Err(FenceError::NotHeld)), "{other:?}");
-    }
-
-    /// A NATS broker in its own region, with JetStream in domain `hub` as CI starts it.
-    async fn nats_broker(region: &str, id: u32) -> Broker {
-        let url = std::env::var("OPEN_SHEN_TEST_JETSTREAM_URL").expect("JetStream URL set");
-        let scope = Scope::Region(Region::new(region).unwrap());
-        let identity = Identity::new(scope, ServiceKind::Multi, ServerId::new(id).unwrap());
-        let text =
-            format!("kind = \"nats\"\n[nats]\nurls = [\"{url}\"]\njetstream_domain = \"hub\"\n");
-        let config: BrokerConfig = toml::from_str(&text).unwrap();
-
-        Broker::connect(&config, identity.unwrap()).await.unwrap()
-    }
-
-    #[tokio::test]
-    #[ignore = "needs a JetStream server at OPEN_SHEN_TEST_JETSTREAM_URL"]
-    async fn a_stale_owners_writes_are_fenced_on_jetstream() {
-        const SHORT: Duration = Duration::from_secs(2);
-        let region = format!("fence{}", std::process::id());
-        let (first, second) = (nats_broker(&region, 1).await, nats_broker(&region, 2).await);
-        let leases = Kv::open(&first, &format!("{region}_multi_leases"), Some(SHORT)).await;
-        let state = StateKv::open(&first, &format!("{region}_multi_state")).await;
-        let mode = Mode::Shared { leases: leases.unwrap(), state: state.unwrap() };
-
-        let stale = Instance::on(&first, &mode, map(2));
-        tokio::time::sleep(SHORT * 4).await;
-        assert_eq!(stale.served().len(), 2);
-        stale
-            .owned
-            .check(MultiService::Mail, Partition(1))
-            .await
-            .unwrap();
-
-        stale.kill();
-        let next = Instance::on(&second, &mode, map(2));
-        tokio::time::sleep(SHORT * 6).await;
-        assert_eq!(next.served().len(), 2);
-
-        let refused = stale.owned.check(MultiService::Mail, Partition(1)).await;
-        assert!(
-            matches!(refused, Err(FenceError::State(KvError::Fenced))),
-            "{refused:?}"
-        );
-        next.owned
-            .check(MultiService::Mail, Partition(1))
-            .await
-            .unwrap();
     }
 }

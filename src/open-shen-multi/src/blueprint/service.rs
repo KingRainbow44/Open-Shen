@@ -86,7 +86,10 @@ impl BlueprintService {
         let cleaned = match held {
             // The key may belong to another publish by now, so only our own record goes.
             Ok(held) if held.value == *ours => {
-                self.store.delete(BlobKind::Blueprint, 0, code.0).await
+                let delete = self
+                    .store
+                    .delete(BlobKind::Blueprint, 0, code.0, held.version);
+                delete.await
             }
             Ok(_) => return,
             Err(error) => Err(error),
@@ -135,15 +138,21 @@ impl BlueprintService {
             return Ok(Retcode::SUCC);
         };
 
-        let Some(record) = self.find(code).await? else {
+        let record = self
+            .store
+            .load::<BlueprintBin>(BlobKind::Blueprint, 0, code.0)
+            .await?;
+        if record.version == DataVersion(0) {
             return Ok(Retcode::SUCC);
-        };
+        }
 
-        if record.owner_uid != request.uid {
+        if record.value.owner_uid != request.uid {
             return Ok(Retcode::FAIL);
         }
 
-        self.store.delete(BlobKind::Blueprint, 0, code.0).await?;
+        self.store
+            .delete(BlobKind::Blueprint, 0, code.0, record.version)
+            .await?;
 
         Ok(Retcode::SUCC)
     }

@@ -161,6 +161,8 @@ struct Writes {
     pending: Vec<Settle>,
     /// Held until `pending` is stored or saves give up, or a restart could replay a queued seat.
     unsent: Option<Vec<Settle>>,
+    /// A failed write goes out again as is, so a copy that landed anyway reads as written.
+    in_doubt: Option<(RoomBin, WriteKey)>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -171,7 +173,7 @@ pub(super) enum WriteKey {
     Settles(usize),
 }
 
-type WriteDone = (DuelId, Result<DataVersion, StoreError>, WriteKey);
+type WriteDone = (DuelId, Result<DataVersion, StoreError>, WriteKey, RoomBin);
 
 /// The duel's settles that are not queued.
 type SettleDone = (DuelId, Vec<Settle>);
@@ -697,7 +699,7 @@ impl Shard {
     /// A finished write.
     ///
     /// The next goes out if the room moved on, a failed one after a backoff.
-    pub(super) fn written(&mut self, (id, result, key): WriteDone) {
+    pub(super) fn written(&mut self, (id, result, key, value): WriteDone) {
         let Some(writes) = self.writes.get_mut(&id) else {
             return;
         };
@@ -722,6 +724,7 @@ impl Shard {
                 writes.halted = true;
             }
             Err(error) => {
+                writes.in_doubt = Some((value, key));
                 writes.failures += 1;
                 let backoff = retry_backoff(writes.failures);
                 warn!(
@@ -831,9 +834,10 @@ impl Shard {
         }
 
         writes.in_flight = true;
-        let value = match (key, room) {
-            (WriteKey::Room(..), Some(room)) => room_bin(room),
-            _ => pending_bin(id, &writes.pending),
+        let (value, key) = match (writes.in_doubt.take(), room) {
+            (Some(doubt), _) => doubt,
+            (None, Some(room)) if matches!(key, WriteKey::Room(..)) => (room_bin(room), key),
+            (None, _) => (pending_bin(id, &writes.pending), key),
         };
         let mut versioned = Versioned { value, version: writes.version };
         let store = self.store.clone();
@@ -842,7 +846,7 @@ impl Shard {
             let saved = store
                 .save(BlobKind::GcgRoom, owner, id.0.get(), &mut versioned)
                 .await;
-            (id, saved.map(|()| versioned.version), key)
+            (id, saved.map(|()| versioned.version), key, versioned.value)
         });
     }
 
@@ -864,7 +868,11 @@ impl Shard {
     }
 
     fn delete_snapshot(&mut self, id: DuelId) {
-        self.delete(id.0.get());
+        let version = self
+            .writes
+            .get(&id)
+            .map_or(DataVersion(0), |writes| writes.version);
+        self.delete(id.0.get(), version);
         if !self.rooms.contains_key(&id) {
             self.writes.remove(&id);
             self.free(id);
@@ -876,11 +884,11 @@ impl Shard {
         pool.1.remove(&id);
     }
 
-    fn delete(&mut self, key: u32) {
+    fn delete(&mut self, key: u32, version: DataVersion) {
         let store = self.store.clone();
         let owner = u32::from(self.partition.0);
         self.side_tasks.spawn(async move {
-            if let Err(error) = store.delete(BlobKind::GcgRoom, owner, key).await {
+            if let Err(error) = store.delete(BlobKind::GcgRoom, owner, key, version).await {
                 warn!("snapshot of duel {key} not deleted: {error}");
             }
         });
