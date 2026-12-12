@@ -13,6 +13,7 @@ mod shutdown;
 pub use args::{ArgsError, RunMode, ServerArgs, parse_args};
 pub use config::doc::{ConfigDoc, ConfigError, ConfigSource};
 pub use config::env::{ENV_PREFIX, EnvError};
+pub use config::plugins::{MountConfig, PluginConfig, PluginsConfig, SandboxConfig};
 pub use config::{CommonConfig, CryptoConfig, LogFormat, LoggingConfig, ServerSection};
 pub use entry::{Exit, block_on_and_stop, log_config, main};
 pub use health::ping;
