@@ -30,9 +30,10 @@ the saves through dbgate, over NATS.
   `player_uid_seq` (created by migration 0017; `allocate_uid` in
   `crates/open-shen-data/src/backend/sql.rs`). Two primaries would hand out the same uids, so a
   region database must never run split-brain.
-- **A running session survives a dead accounts database.** When sdk does not answer, the game
-  logs the player in unchecked. A new login, a registration or a token check does not work until
-  a primary answers again.
+- **Players still log in during an accounts outage, unchecked.** When sdk does
+  not answer, the game logs the player in unchecked (`login/driver.rs`), so a banned account is
+  not refused until sdk answers again. A new sdk login, a registration or a token check fails
+  until a primary answers.
 - **Failover is a pause, not a repair.** A request that needs the database waits at most
   `acquire_timeout_ms` (default 10 000) for a connection, then fails. Connections to the old
   primary are dropped and the pool opens new ones. Plan for a pause of tens of seconds.
@@ -54,8 +55,10 @@ Settings that matter:
   moments of writes on failover.
 - **One address.** The servers see one host name that always points at the current primary. A
   failover moves the address, not the configuration.
-- **Fencing.** The failover manager must stop the old primary before promoting a standby, which
-  Patroni and CloudNativePG do by default. Check that your setup does the same.
+- **Fencing.** The old primary must stop accepting writes before a standby is promoted.
+  CloudNativePG does this itself. Patroni demotes a primary that cannot renew its leader key, and
+  can add a watchdog that resets the host; enable the watchdog if the primary's host may stay up
+  while cut off from the store. Check what your managed service promises.
 - **`max_connections`.** Size it for the pools in [Connection pooling](#connection-pooling).
 
 ### Connection strings
@@ -107,11 +110,12 @@ Three points about the servers matter in transaction mode:
   pgbouncer 1.21 and newer can carry those in transaction mode when `max_prepared_statements` is
   above 0. On an older pgbouncer, add `?statement-cache-capacity=0` to the URL, which makes sqlx
   stop caching them.
-- **Migrations hold a session lock.** At every start, sdk and dbgate take a Postgres advisory
-  lock on one connection and release it after the migrations (`migrate` in `sql.rs`). In
-  transaction mode that connection can change between statements, so the lock can fail or stay
-  held. When an update adds a migration, start one sdk (or dbgate) against the primary directly
-  first, then switch the URL back to pgbouncer.
+- **Every start takes a session lock.** sdk and dbgate take a Postgres advisory lock at each
+  start, even with no migration pending, and release it afterwards (`migrate` in `sql.rs`). In
+  transaction mode the lock can end on a pooled connection that is never released, and a later
+  start then waits on it. Keep the startup connection off transaction pooling: give the servers a
+  URL that goes to the primary directly, or to a pgbouncer listener in session mode. A change to
+  take the lock only when migrations are pending is planned.
 - **A pooler is a single point of failure too.** Run one pgbouncer per host that runs sdk or
   dbgate, or two behind an address that fails over.
 
@@ -163,14 +167,15 @@ For a cluster, add:
 
 ### The uid sequence on failover and restore
 
-- **Failover.** The sequence is an ordinary relation, so the standby replicates it. After a
-  promotion its next value is at or above the last one issued; it can skip numbers, never repeat
-  one. Gaps in uids are harmless.
-- **Restore.** A dump or a base backup carries the sequence at its own moment. A restore from a
-  backup older than the newest players hands out a uid that a row already holds, which the unique
-  key refuses. `allocate_uid` then raises the sequence to the highest stored uid and retries, so the
-  allocator recovers by itself. The players created after the backup are lost with the rest of
-  their data, as in any restore.
+- **Failover.** The sequence is an ordinary relation, so the standby replicates it. With
+  synchronous replication its next value after a promotion is at or above the last one issued: it
+  can skip numbers but not repeat one, and gaps in uids are harmless. With asynchronous
+  replication, lost WAL can lose a sequence advance, and a uid already given out can be issued
+  again.
+- **Restore.** A dump or a base backup brings back the rows and the sequence together, so
+  allocation carries on without a collision. The players created after the backup are gone, and
+  their uids go to new players. A restore that loads the data without the sequence is the case
+  `allocate_uid` repairs: it raises the sequence to the highest stored uid and retries.
 - **Other backends.** SQLite and MySQL keep the counter in a one-row `player_uid_seq` table,
   MongoDB in a `player_uid` counter document; the same rules apply.
 

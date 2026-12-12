@@ -814,9 +814,6 @@ docker compose --env-file resources/compose/eu.env \
 > [!WARNING]
 > The all-in-one's SQLite files are only safe to copy while the server is stopped.
 
-For databases that must survive the loss of a host, and for continuous backups, see
-[DATABASE_HA.md](DATABASE_HA.md).
-
 The files are stored in the `open-shen-solo_data` volume:
 
 ```sh
@@ -855,6 +852,9 @@ docker run --rm -v open-shen-solo_data:/data -v "$PWD":/backup debian:trixie-sli
     tar -xzf /backup/open-shen-data.tar.gz -C /data
 docker compose --env-file resources/compose/solo.env start
 ```
+
+For databases that must survive the loss of a host, and for continuous backups, see
+[DATABASE_HA.md](DATABASE_HA.md).
 
 ## Logs and metrics
 
