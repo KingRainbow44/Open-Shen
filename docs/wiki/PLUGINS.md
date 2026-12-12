@@ -80,6 +80,7 @@ Each `[plugins.<id>]` table configures one plugin:
 | `grants` | none | The capabilities the operator grants, comma-separated. The plugin receives the intersection with its `requires` and `optional`. A trailing `*` grants a whole family, such as `event.game.player.*`. |
 | `priority` | `0` | Listeners of higher priority run first. Plugins of equal priority run in id order. |
 | `sha256` | none | The hex hash `plugin.wasm` must have. A file with another hash refuses to load. |
+| `deadline_ms` | per instance kind | How long one call into the plugin may run before it is cut: 2 ms in a world, 50 ms on the service thread. Raise it only for a plugin that needs the time, since a world waits for its plugins. |
 | `memory_mib` | per instance kind | The linear memory cap of every instance of the plugin. The rows the plugin keeps in the server's memory are held to the service instance's cap, 64 MiB by default: once for its process-local rows, and once for the rows of all its worlds together. |
 | `snapshot` | `true` | Whether a reload carries the plugin's state over. |
 | `config` | empty | Text handed to the plugin's `init`. Its format is the plugin's own. |
@@ -95,6 +96,8 @@ A plugin that refuses to load is logged with the reason, and the server starts w
 | `command.register` | Registering GM commands. |
 | `game.read` | Reading the calling world: players, entities, item counts, quest states. |
 | `game.write.system_message` | Sending a chat line to a player from the server contact. |
+| `packet.read.<message>` | Seeing one message on its way to or from a client, its name in snake case, such as `packet.read.private_chat_notify`. |
+| `packet.write.<message>` | Seeing one message and also dropping it, keeping it from some of its receivers or replacing it, and sending it to a client or injecting it as if a client sent it. |
 | `game.write.<op>` | Running one admin op on a player, such as `game.write.grant_items` or `game.write.teleport`. The op names are those of the admin audit log. |
 | `admin.op` | Running an admin op on a player outside the calling world, and any announcement or teleport to another player, since both reach past that world. Without it, a plugin reaches only the players in the world it is called from; a kick or a mail to one of them still goes through the admin router. |
 | `script.call.<name>` | Calling one existing `ScriptLib` function, its name in lower case, such as `script.call.killentitybyconfigid`. `script.call.*` allows all of them. |
@@ -115,6 +118,19 @@ plugin is asked about. A plugin that fails or runs past its time limit counts as
 | `chat.send` | Before a typed line goes to a friend or to the co-op world chat. |
 | `gacha.pull` | Before a wish is paid, once the player can afford it. |
 | `command.run` | Before a GM command runs, once it parsed and its permissions passed. |
+
+## Packets
+
+A plugin with a `packet.read.<message>` or `packet.write.<message>` capability may hook that
+message in the game: as a client sends it, before the server handles it, and as the server sends
+it, once it is encoded. Plugins are asked in priority order, highest first. A plugin may let the
+message pass, drop it, keep it from some of its receivers, or replace its bytes with another
+encoding of the same message; a replacement reaches every receiver, and is what the next plugin
+sees. A plugin that fails or runs past its time limit lets the message pass, as does a plugin with
+only `packet.read` that answers anything else.
+
+The messages that carry login tokens, keys or signatures can never be granted, not even by a
+`packet.read.*` grant, and a message the server does not know is never offered.
 
 ## Sandbox
 
@@ -193,6 +209,36 @@ capabilities in `requires` and `admin.op` in `optional`. Without `admin.op`, the
 arrives on login, and `gift` reaches only players in the sender's world. Log in to receive the
 gift. Send `gift @s <uid>` to the server contact to send it to the player with that uid; the reply
 arrives once the grant has finished.
+
+## Example: do not disturb
+
+Do not disturb keeps private chat lines from the players its configuration lists, one uid per
+line. Its source is `src/open-shen-plugin-sdk/examples/do_not_disturb/`, and a built copy is
+`src/open-shen-plugin-sdk/fixtures/do_not_disturb.wasm`.
+
+```toml
+[plugins.do_not_disturb]
+grants = "packet.write.private_chat_notify"
+config = "10002"
+```
+
+Its `plugin.toml` is written as for the greeter, with `id = "do_not_disturb"` and the capability
+in `requires`. A line sent to player 10002 never arrives; a line sent to anyone else does.
+
+## Example: the announcer
+
+The announcer shows its configuration text as a server announcement to each player whose scene
+has finished loading. Its source is `src/open-shen-plugin-sdk/examples/announcer/`, and a built
+copy is `src/open-shen-plugin-sdk/fixtures/announcer.wasm`.
+
+```toml
+[plugins.announcer]
+grants = "event.game.scene.enter_done,packet.write.server_announce_notify"
+config = "Maintenance at 18:00 UTC."
+```
+
+Its `plugin.toml` is written as for the greeter, with `id = "announcer"` and both capabilities in
+`requires`.
 
 ## Example: the group variable reader
 

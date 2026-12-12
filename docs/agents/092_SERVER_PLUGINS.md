@@ -1181,7 +1181,7 @@ Effort is in agent-days for one agent, rough, and includes the tests of that pha
 
 ### Phase 3: raw packets (5 to 7 days)
 
-- [ ] Game hook points in `dispatch` and `flush::group`, the per-kind bitsets, `send-to-client`,
+- [x] Game hook points in `dispatch` and `flush::group`, the per-kind bitsets, `send-to-client`,
   `inject-from-client`, the generated deny list, packet targets, `exclude`, `kind-of` and
   `name-of`.
 - [ ] Gate workers, session events and the `session.token` check, gate hook points.
@@ -1364,3 +1364,25 @@ are marked **(human)** in the sections they affect. The **(agent)** decisions ca
   command never runs its call, which writes its audit row, so it leaves none. Not yet: reading an
   entity's type id for the entity events without building its whole scene info (CHECKLIST
   section 2).
+- [12-12-2026] (04:37:12) Phase 3 task 1 built on `feat/plugin-host`: `deadline_ms` in
+  `[plugins.<id>]`, the game's packet hooks at dispatch and flush, `packets.*` in the host, the
+  SDK's `Init::packet`, the `do_not_disturb`, `announcer` and `packet_rules` examples and
+  fixtures, PLT-334 and PLT-335; no WIT change. Calls the plan left open: `deadline_ms`
+  overrides the call deadline of every instance kind, and instantiation plus `init` get the
+  larger of 50 ms and it; fixture tests load with 1000 ms, deadline tests keep the defaults; the
+  deny list is computed once from the build-time descriptor table (nested messages and typed
+  payloads included) rather than a generated file, so the protobuf compiler carries no plugin
+  policy, and `UnionCmdNotify` sits in the same set; `kind-of` and `name-of` answer for every
+  known kind, denied ones included; a denied subscription answers `denied(packet.read.<name>)`,
+  an unknown name `invalid-argument`; `packet.write.<name>` also grants reading; a name whose
+  node passes 64 bytes cannot be granted; subscriptions are not checked against role hook
+  points; a refused hook answer (read-only, undecodable replacement) passes the packet and is
+  logged, throttled; the bitset is sized to the highest `MessageKind`; a to-server `exclude`
+  naming the sender drops the packet, a to-server replacement skips the decode and reaches the
+  handler; a to-client hook sees `player` for one receiver and `players` for more, and an entry
+  every hook emptied is skipped; `send-to-client` queues on the outbox behind what the world
+  already queued; `inject-from-client` takes one player in the calling world and queues a
+  `WorldInput::Packet` on the world's own handle with no client seq, so it runs every plugin's
+  to-server hooks, the injector's own included, and the handler; a `session` target answers
+  `invalid-argument` in the game; the announcer listens to `scene.enter_done`. Not yet: gate
+  workers and hooks, `open-shen-plugin-proto`, the `plugin_cost` packet modes and bench.
