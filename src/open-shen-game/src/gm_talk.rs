@@ -561,7 +561,7 @@ async fn text_rsp(
     language: Option<LanguageType>,
     target: &SharedTarget,
 ) -> GmTalkRsp {
-    let lang = console_lang(env, language);
+    let lang = language.and_then(text_map);
     let executed = run_line(env, uid, &online.permissions, line, lang, Some(target)).await;
 
     GmTalkRsp {
@@ -775,7 +775,7 @@ async fn run_op(
             }))
         }
         Op::Run { line, console } => {
-            let lang = console_lang(env, language);
+            let lang = language.and_then(text_map);
             let remembered = console.then_some(target);
             let executed = run_line(env, uid, &online.permissions, &line, lang, remembered).await;
             Ok(Data::Run(RunLines {
@@ -786,7 +786,7 @@ async fn run_op(
             }))
         }
         Op::Names(query) => {
-            let language = console_lang(env, language).map(Lang::suffix);
+            let language = language.and_then(text_map).map(Lang::suffix);
             let names = names(env, online, uid, language, query).await?;
             Ok(Data::Names(NameList { names }))
         }
@@ -1129,12 +1129,6 @@ fn player_entry(
     };
 
     NameEntry { unique, candidate }
-}
-
-/// `None` reads names in `[game.console] language`, as chat does.
-fn console_lang(env: &RuntimeEnv, language: Option<LanguageType>) -> Option<Lang> {
-    let names = env.data.names();
-    language.and_then(text_map).filter(|lang| names.has(*lang))
 }
 
 /// The player's client language, else `[game.console] language`, for help and summaries.

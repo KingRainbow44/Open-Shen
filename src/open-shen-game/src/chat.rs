@@ -179,11 +179,7 @@ async fn run_line(
 ) -> Option<Executed> {
     let online = console.env.login.locator.get(uid);
     let online = online.filter(|online| online.epoch == epoch)?;
-    let names = console.env.data.names();
-    let lang = line
-        .language
-        .and_then(text_map)
-        .filter(|lang| names.has(*lang));
+    let lang = line.language.and_then(text_map);
     let line = Line {
         caller: Caller::Player(uid),
         permissions: &online.permissions,
@@ -204,6 +200,7 @@ mod tests {
 
     use open_shen_ecs::prelude::{Outbox, SignalQueue, WallClock, spawn_player};
     use open_shen_feature_social::chat::contact::ContactChat;
+    use open_shen_i18n::Locale;
     use open_shen_proto::Packet;
     use open_shen_proto::game::chat_info::Content;
     use open_shen_types::{PermissionSet, UnixMillis};
@@ -354,6 +351,25 @@ mod tests {
         assert!(!help.iter().any(|line| line.starts_with("kick")));
         assert!(others[0].contains("command.heal.others"), "{others:?}");
         assert!(kick[0].contains("no command called \"kick\""), "{kick:?}");
+    }
+
+    #[tokio::test]
+    async fn a_line_is_answered_in_the_client_language_even_when_the_pack_has_no_names_in_it() {
+        let env = env(empty_registry());
+        online(&env, 1, "");
+        let console = Console::new(env, Lang::En, Duration::from_secs(10));
+        let line = ChatLine {
+            text: "kick @s".to_owned(),
+            language: Some(LanguageType::DE),
+        };
+
+        let kick = run_line(&console, UID, epoch(1), &line, None)
+            .await
+            .unwrap();
+        let german =
+            Locale::DeDe.format("commands-error-unknown-command", &[("name", "kick".into())]);
+
+        assert!(kick.lines()[0].contains(&german), "{:?}", kick.lines());
     }
 
     /// The contact's lines to the player so far, once there are `count`.

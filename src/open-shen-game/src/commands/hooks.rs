@@ -76,8 +76,11 @@ impl Hooks for GameHooks {
         Locale::from(self.lang_of(language))
     }
 
+    /// Names in the console's language when the pack has none in the line's.
     fn lookup(&self, language: Option<&str>) -> Box<dyn Lookup + '_> {
-        let lookup = PackLookup::new(&self.env.data, self.lang_of(language));
+        let names = self.env.data.names();
+        let lang = language.and_then(lang_of).filter(|lang| names.has(*lang));
+        let lookup = PackLookup::new(&self.env.data, lang.unwrap_or(self.lang));
 
         Box::new(lookup.with_groups(self.env.preset.group_index()))
     }
