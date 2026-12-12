@@ -1,5 +1,6 @@
 pub mod turnstile;
 
+use std::borrow::Cow;
 use std::net::{IpAddr, SocketAddr};
 use std::num::NonZeroU32;
 use std::sync::Arc;
@@ -46,6 +47,8 @@ pub struct Register {
     http: Arc<HttpConfig>,
     page: Arc<str>,
     frontend_url: Option<String>,
+    #[cfg(feature = "plugins")]
+    plugins: crate::plugin::Plugins,
 }
 
 impl Register {
@@ -62,7 +65,14 @@ impl Register {
             http: Arc::new(http),
             page: PAGE.into(),
             frontend_url,
+            #[cfg(feature = "plugins")]
+            plugins: None,
         }
+    }
+
+    #[cfg(feature = "plugins")]
+    pub(crate) fn with_plugins(self, plugins: crate::plugin::Plugins) -> Self {
+        Self { plugins, ..self }
     }
 
     /// Needs `into_make_service_with_connect_info::<SocketAddr>` for the peer address.
@@ -145,7 +155,7 @@ async fn submit(
     Form(form): Form<RegisterForm>,
 ) -> (StatusCode, Html<String>) {
     let (status, message) = attempt(&register, peer, &headers, form).await;
-    register.page(status, message)
+    register.page(status, &message)
 }
 
 /// Cheapest check first: the address limit, then Turnstile, then the form and `create`.
@@ -154,22 +164,32 @@ async fn attempt(
     peer: SocketAddr,
     headers: &HeaderMap,
     form: RegisterForm,
-) -> (StatusCode, &'static str) {
+) -> (StatusCode, Cow<'static, str>) {
     let ip = register.http.client_ip(peer.ip(), headers);
     let now = UnixMillis::now();
 
     if !register.limiter.admit(ip, now.0) {
         debug!("registration from {ip} over the hourly limit");
         let message = "Too many attempts. Please try again later.";
-        return (StatusCode::TOO_MANY_REQUESTS, message);
+        return (StatusCode::TOO_MANY_REQUESTS, message.into());
     }
 
-    if let Err(refused) = check_captcha(register, &form.turnstile, ip).await {
-        return refused;
+    if let Err((status, message)) = check_captcha(register, &form.turnstile, ip).await {
+        return (status, message.into());
     }
 
     if form.password != form.password_again {
-        return (StatusCode::BAD_REQUEST, "The passwords do not match.");
+        return (
+            StatusCode::BAD_REQUEST,
+            "The passwords do not match.".into(),
+        );
+    }
+
+    #[cfg(feature = "plugins")]
+    if let Some(refusal) =
+        crate::plugin::register_refused(&register.plugins, &form.username, ip, headers).await
+    {
+        return (StatusCode::FORBIDDEN, refusal.into());
     }
 
     let new = CreateAccount {
@@ -179,17 +199,23 @@ async fn attempt(
         permissions: None,
     };
 
-    match register
+    let created = register
         .accounts
         .create(new, NewAccountSource::Registration, now)
-        .await
-    {
-        Ok(_) => (
-            StatusCode::CREATED,
-            "Account created. You can log in from the game.",
-        ),
-        Err(error) => refusal(&error),
-    }
+        .await;
+    #[cfg_attr(not(feature = "plugins"), expect(unused_variables))]
+    let account = match created {
+        Ok(account) => account,
+        Err(error) => {
+            let (status, message) = refusal(&error);
+            return (status, message.into());
+        }
+    };
+    #[cfg(feature = "plugins")]
+    crate::plugin::registered(&register.plugins, &account, ip);
+
+    let message = "Account created. You can log in from the game.";
+    (StatusCode::CREATED, message.into())
 }
 
 async fn check_captcha(

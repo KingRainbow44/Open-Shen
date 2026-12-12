@@ -4360,6 +4360,8 @@ dependencies = [
  "open-shen-bootstrap",
  "open-shen-crypto",
  "open-shen-data",
+ "open-shen-i18n",
+ "open-shen-plugin-host",
  "open-shen-protobuf",
  "open-shen-resources",
  "open-shen-transport",
