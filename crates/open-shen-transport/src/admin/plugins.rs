@@ -152,7 +152,8 @@ pub fn plugin_op_name(op: PluginAdminOp, plugin: &str) -> String {
         PluginAdminOp::LIST => "plugins_list".to_owned(),
         PluginAdminOp::ENABLE => format!("plugins_enable {plugin}"),
         PluginAdminOp::DISABLE => format!("plugins_disable {plugin}"),
-        _ => format!("plugins_reload {plugin}"),
+        PluginAdminOp::RELOAD => format!("plugins_reload {plugin}"),
+        unknown => format!("plugins_op_{} {plugin}", unknown.0),
     }
 }
 
