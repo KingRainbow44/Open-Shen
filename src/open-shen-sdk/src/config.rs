@@ -1,4 +1,4 @@
-use std::collections::HashSet;
+use std::collections::{BTreeMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
@@ -70,8 +70,11 @@ pub struct SdkConfig {
     pub announcements: AnnouncementsConfig,
     /// A pack directory or a `.zip` of one. Unset, no price tiers and the wish pages show ids.
     pub pack_path: Option<PathBuf>,
-    /// What `getGateAddress` lists. Unset, that path answers 404.
+    /// What `getGateAddress` lists for a region missing from `gate_addresses`. Unset, a 404.
     pub gate_address: Option<GateEndpoint>,
+    /// Keyed by the `region` query of `getGateAddress`, matched trimmed and ignoring case.
+    #[serde(default)]
+    pub gate_addresses: BTreeMap<String, GateEndpoint>,
     /// The origin `/server.json` names for this sdk. Unset or empty, the request's own.
     pub public_url: Option<String>,
     /// Present, the sdk serves the `/api/v1` account API.

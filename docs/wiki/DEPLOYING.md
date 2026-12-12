@@ -119,6 +119,7 @@ The file fixes the rest:
 | `REGIONS` | required | Every region, as a TOML list: `'["eu", "na"]'` |
 | `DISPATCH_REGIONS` | required | Every region's region list entry, as a TOML table (below) |
 | `GATE_ADDRESS` | required | sdk's `gate_address`: one region's `PUBLIC_IP:GATE_1_PORT` |
+| `GATE_ADDRESSES` | `{}` | sdk's `gate_addresses`: a gate per region, as a TOML table (below) |
 | `PUBLIC_DOMAIN` | empty | A domain pointing here gets HTTPS on 443; empty serves HTTP on 80 |
 | `DISPATCH_DOMAIN` | empty | A second domain for dispatch, served by the same proxy; needs `PUBLIC_DOMAIN` |
 | `CLOUDFLARE_RANGES` | empty | Cloudflare's address ranges, separated by spaces, when Cloudflare proxies the domains |
@@ -135,9 +136,13 @@ Overrides add more: `OPEN_SHEN_KEYS` ([Private keys](#private-keys)),
 
 `DISPATCH_REGIONS` gives each region a `title` and the client versions it accepts:
 `'{ eu = { title = "Europe", accept_versions = ["7.2"] } }'`. `GATE_ADDRESS` is the gate the
-7.2 client is told about before it logs in. sdk and dispatch trust proxy
-headers from the whole `OPEN_SHEN_SUBNET` range, Caddy included. Change the subnet only if it
-clashes with a network already on the host.
+7.2 client is told about before it logs in. `GATE_ADDRESSES` gives a region its own gate for that
+request, keyed by the `region` query of the request, matched without case or surrounding spaces:
+`'{ na = "203.0.113.7:22103" }'`. What the 7.2 client sends as `region` is unverified until its
+in-game check runs, so confirm the key against the sdk `debug` log. A region missing from the
+table gets `GATE_ADDRESS`, and sdk logs the value it did not find at `debug`.
+sdk and dispatch trust proxy headers from the whole `OPEN_SHEN_SUBNET` range, Caddy included.
+Change the subnet only if it clashes with a network already on the host.
 
 Dispatch ignores a region it has no `DISPATCH_REGIONS` entry for, so a region missing from it
 never shows up in the client's region list.
@@ -192,7 +197,8 @@ Common pitfalls:
 - Passwords and tokens belong in the environment, never in a TOML file.
 - `[sdk] gate_address` is what sdk answers when the 7.2 client asks for a gate before its login,
   as `ip:port`. Left unset, sdk answers 404 and the client tries official addresses instead. The
-  all-in-one sets it from `PUBLIC_IP`, infra from `GATE_ADDRESS`.
+  all-in-one sets it from `PUBLIC_IP`, infra from `GATE_ADDRESS`. `[sdk] gate_addresses` holds
+  one such address per region and takes precedence for the regions it lists.
 
 ## Private keys
 
@@ -499,7 +505,9 @@ beside `eu` on the same host.
    ```
 
 `GATE_ADDRESS` in `infra.env` stays on one region's gate. It is only the address the client asks
-for before it logs in. After that, dispatch hands out each region's own gate.
+for before it logs in. After that, dispatch hands out each region's own gate. To answer that
+first request with the new region's own gate, add it to `GATE_ADDRESSES` in `infra.env`:
+`GATE_ADDRESSES='{ na = "<PUBLIC_IP>:22103" }'`.
 
 ## Adding a game or gate server
 
@@ -549,6 +557,49 @@ If your Compose is older than 2.24.4, copy the `game-1` or `gate-1` block inside
 `region-deploy.yml` instead, with the same changes.
 
 An edit to `region-deploy.yml` must be carried across by hand on every update.
+
+## A second sdk or dispatch
+
+Infra runs one sdk and one dispatch. Both register with every region's node under their server
+id, and `infra-deploy.yml` gives both the id `"1"`. The node keeps the newer start of an id, so a
+copy started with the same id replaces the original: the original is told that it has been
+superseded, and it shuts down. Each copy therefore needs its own `OPEN_SHEN__SERVER__ID`. Save
+this as `resources/compose/infra-scale.local.yml`:
+
+```yaml
+services:
+    sdk-2:
+        extends: { file: infra-deploy.yml, service: sdk }
+        environment:
+            OPEN_SHEN__SERVER__ID: "2"
+        networks:
+            # Caddy proxies to `sdk`, so the copy answers to that name as well.
+            open-shen: { aliases: [sdk] }
+
+    dispatch-2:
+        extends: { file: infra-deploy.yml, service: dispatch }
+        environment:
+            OPEN_SHEN__SERVER__ID: "2"
+        networks:
+            open-shen: { aliases: [dispatch] }
+```
+
+Then append it to `COMPOSE_FILE` in `infra.env` and run `up -d`. Docker's DNS answers `sdk` and
+`dispatch` with both containers, so Caddy spreads its connections over the two copies.
+
+- `extends` copies the service as `infra-deploy.yml` defines it, without your other overrides.
+  Repeat each override's `sdk` and `dispatch` lines under `sdk-2` and `dispatch-2`: private keys
+  (`sdk-2: *keys` and `dispatch-2: *keys` in the keys override), registration and the account
+  website. Otherwise the copies answer players differently.
+- Limits are counted by each copy on its own. sdk's sign-in failure limits
+  (`login_failures_per_account` and `login_failures_per_address`) allow twice the attempts across
+  two copies, and the same holds for dispatch's `cur_region_limit_per_minute` and
+  `cur_region_max_in_flight`. Lower them if the total matters.
+- Each sdk copy orders its own account and setting changes before it announces them, and does not
+  order them against the other copy's. Two copies changing the same account or setting at once
+  can reach the servers in either order.
+- Keep the hosts' clocks in sync, as [Keeping clocks in sync](#keeping-clocks-in-sync) describes
+  for more than one sdk.
 
 ## A region on another host
 
@@ -690,6 +741,88 @@ Anything that needs infra fails until the link returns:
   is down is lost, since NATS does not store it. It is not sent again when the link returns.
 
 The link reconnects by itself. sdk and dispatch then register with the region's node again.
+
+## A game or gate on another host
+
+A region's game servers and gates can be spread over several hosts. A server on another host
+still needs the region's NATS over TLS, and its own server id in the region.
+
+1. On the new host, follow steps 1 to 3 of [A region on another host](#a-region-on-another-host),
+   with a copy of the region's env file in which `PUBLIC_IP` and `NATS_URL` change.
+2. On the new host, save the servers it runs as `resources/compose/remote.local.yml`, and append
+   it to `COMPOSE_FILE` in that env file. The `main-host` profile keeps every shipped service off
+   this host, so `up -d` starts only the copies:
+
+   ```yaml
+   x-main-host: &main-host
+       profiles: [main-host]
+
+   services:
+       db: *main-host
+       node: *main-host
+       dbgate: *main-host
+       game-1: *main-host
+       gate-1: *main-host
+       multi: *main-host
+       admin: *main-host
+
+       game-2:
+           extends: { file: region-deploy.yml, service: game-1 }
+           ports: ["22302:22301/tcp"]
+           environment:
+               OPEN_SHEN__SERVER__ID: "2"
+               OPEN_SHEN__GAME__TUNNEL__ADVERTISE: tcp:${PUBLIC_IP}:22302
+           networks:
+               open-shen: {}
+               region: { aliases: !override ["${REGION}-game-2"] }
+           depends_on: !reset {}
+
+       gate-2:
+           extends: { file: region-deploy.yml, service: gate-1 }
+           ports: !override ["22103:22102/udp"]
+           environment:
+               OPEN_SHEN__SERVER__ID: "2"
+               OPEN_SHEN__GATE__ADVERTISE_PORT: 22103
+           depends_on: !reset {}
+   ```
+
+   Keep only the copies this host runs. `!reset` and `!override` require Compose 2.24.4 or newer.
+3. A gate reaches a game at the address the game advertises, and a gate on another host cannot
+   resolve the `<region>-game-1` names of the main host's network. Every game that a gate on
+   another host must reach therefore advertises an address of its own host and publishes its
+   tunnel port there, as `game-2` does above. For `game-1`, add an override on the main host:
+
+   ```yaml
+   services:
+       game-1:
+           ports: ["22301:22301/tcp"]
+           environment:
+               OPEN_SHEN__GAME__TUNNEL__ADVERTISE: tcp:${PUBLIC_IP}:22301
+   ```
+
+   With this override, `gate-1` on the main host also reaches `game-1` through `PUBLIC_IP`. That
+   fails on a host that cannot reach its own public address, as behind a cloud NAT. A game
+   advertises one address, so there is no second one to add. Use one of these instead:
+
+   - Advertise a host name, `tcp:game-1.example.com:22301`, and give `gate-1` on the main host
+     `extra_hosts: ["game-1.example.com:host-gateway"]`. It then reaches the published port
+     through the host, and the other hosts resolve the name to the public address.
+   - Keep `game-1` on its internal alias, and run on the main host only gates whose games sit on
+     the main host too. Gates on other hosts then reach `game-2` and later copies only.
+
+4. Open each published tunnel port (TCP) to the hosts that run the region's gates, and each gate
+   port (UDP) to players.
+5. Start the copies: `docker compose --env-file resources/compose/eu.env up -d`.
+
+- `tcp:` also takes a host name instead of an IP. Gates resolve it again at every dial, so a DNS
+  name follows a changed address.
+- The tunnel runs TLS, and a game accepts a tunnel only with a single-use ticket that the gate
+  obtained through NATS. Keep the port closed to everyone else regardless.
+- When a gate cannot reach a game, node pings the game through NATS before it takes the game down
+  and removes its players. It sends up to `[node] probe_attempts` pings (3 by default), each
+  waiting `probe_timeout_ms` (2000 by default). On a slower link between hosts, raise the timeout
+  on node with an override, such as `OPEN_SHEN__NODE__PROBE_TIMEOUT_MS: 3000`. The attempts times
+  the timeout must stay under `server_ttl_ms` (15000 by default), or node refuses to start.
 
 ## Server-to-server security
 
