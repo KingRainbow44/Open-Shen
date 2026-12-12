@@ -34,7 +34,8 @@ connects_per_second_per_ip = 1000
 ```
 
 Accounts are named `<prefix>-<n>`, where `n` is the robot's number across the whole swarm, from
-`000000`. All of them share one password, read from the `SWARM_PASSWORD` environment variable,
+`000000`. The prefix must start with `swarm` and hold only lowercase letters, digits, `-` and `_`,
+so that a swarm can never log into the account of a real player. All of them share one password, read from the `SWARM_PASSWORD` environment variable,
 which must meet the sdk password policy (8 characters by default). A robot whose account already
 exists logs in with it, so a second run reuses the accounts of the first. A new account is born
 as the default avatar the first time it logs in.
@@ -63,13 +64,13 @@ open-shen-robot swarm \
 | `--ramp` | `10/s` | Logins started per second across every shard, as `20/s` or `600/m`. |
 | `--duration` | `5m` | From the first login to the end of the run, ramp included, as `90s`, `15m` or `1h`. |
 | `--mix` | `idle=40,walk=40,fight=10,coop4=10` | Relative weights of the scenarios. |
-| `--prefix` | `swarm` | Account name prefix. |
+| `--prefix` | `swarm` | Account name prefix, starting with `swarm`. |
 | `--shard` | `1/1` | This process's part of the swarm, `i/n` counted from 1. |
 | `--metrics` | none | A server's Prometheus page. Repeat it once per server. |
 | `--out` | | Folder for the report files. |
 | `--sample-every` | `10s` | Interval of the timeline and of the metrics scrapes. |
 | `--kcp-tick-ms` | `50` | How often an idle robot runs its KCP update. |
-| `--threads` | the host's cores | Worker threads of the swarm's runtime. |
+| `--threads` | the host's cores | Worker threads of the swarm's runtime, at least 1. |
 
 Ctrl-C stops a run early: every robot logs out at its next check, and the report is still written.
 The run also ends when the duration is over, or 30 seconds later for robots that are slow to leave.
@@ -85,6 +86,20 @@ The run also ends when the duration is over, or 30 seconds later for robots that
 
 The scenarios are interleaved by weight, so every stage of the ramp carries the whole mix. Robots
 too few to fill a co-op group of four run `idle` instead.
+
+Every robot sends the requests a recorded 7.2 login sends around its first scene entry: the shop,
+activity, friend, chat, scene point, map and home queries, about 33 requests in four bursts. A
+login therefore costs the region what a real login costs. Requests that depend on where the player
+stands, such as `EnterWorldAreaReq` and `QueryPathReq`, are left out.
+
+Pings, steps and hits follow a fixed schedule from the moment the robot enters the world. A robot
+that falls behind skips the slots it missed instead of sending them in a burst, and a ping is timed
+from the moment it was due, not from the moment it was sent. A late swarm therefore shows in the
+round trips instead of hiding from them.
+
+Each robot reads its datagrams as they arrive and acknowledges them at once, so the gate does not
+resend segments the robot already holds. A gate connect that gets no answer is sent again, up to
+three times, two seconds apart.
 
 ### Several swarm hosts
 
@@ -104,15 +119,31 @@ open-shen-robot swarm ... --clients 10000 --ramp 50/s --shard 2/4 --out runs/100
 of the rate. A co-op group always stays within one shard. Each shard writes its own files, with
 `-2of4` before the extension.
 
+Once every shard has finished, copy their output folders to one host and merge them:
+
+```sh
+open-shen-robot swarm-merge runs/10000-host1 runs/10000-host2 --out runs/10000
+```
+
+`swarm-merge` reads every `summary*.json` in the folders and writes `summary-merged.json`,
+`summary-merged.txt` and `timeline-merged.csv`. Robot counts and latency histograms add up over
+the shards. The timelines are lined up by wall clock, one row per sample interval, so the clocks
+of the swarm hosts must be synchronised (NTP is enough). The server rows come from the shard that
+scraped the servers most often, and the `Load.max` suggestion is computed again over the merged
+timeline.
+
 ## Reading the report
 
 The `--out` folder receives four files:
 
 - `summary.txt`: the short table below, also printed at the end of the run.
-- `summary.json`: the same numbers in full, with every server's metrics and the timeline.
-- `timeline.csv`: robots online, failed robots, packets sent and received, and the game tick
-  numbers, once per sample interval.
-- `clients.csv`: one row per robot: scenario, outcome, login time, median round trip and packets.
+- `summary.json`: the same numbers in full: latency histograms, raw counts, every server's
+  metrics and the timeline. Shards are merged from this file.
+- `timeline.csv`: per sample interval, with a wall clock timestamp: robots online, logins begun,
+  failures, packets, the swarm's own CPU time and lag, the players the servers count, and the game
+  tick, gate and retransmit numbers.
+- `clients.csv`: one row per robot: scenario, outcome, login time, median round trip, pings sent
+  and lost, gate connect retries and packets.
 
 ```text
 robots      1000 planned, 998 logged in, 997 finished, 2 failed, 1 kicked
@@ -125,29 +156,68 @@ Load.max    game 640, gate 640 (Measured, 800 online while healthy)
 - **login ms** is the time from the sdk login to the end of scene entry. The `sdk`, `dispatch` and
   `enter` rows below it split it into the sdk logins, the region query, and the gate handshake
   through `EnterSceneDoneRsp`.
-- **rtt ms** is the time from a `PingReq` to its `PingRsp`.
-- **failed** robots could not log in or play. **kicked** robots were closed by the gate, or heard
-  nothing for 30 seconds. The `error` rows name the stage and the reason.
-- **server** rows come from the scraped metrics. The CPU and resident memory come from
-  `open_shen_process_cpu_seconds` and `open_shen_process_resident_bytes`, which every server
-  exports. The tick numbers come from `open_shen_game_tick_seconds` and
-  `open_shen_game_tick_overruns_total`.
+- **rtt ms** is the time from the moment a `PingReq` was due to its `PingRsp`, matched by its
+  sequence number.
+- **pings** counts every ping sent and answered. A ping answered after 5 seconds is **late** and
+  still counts in the round trips. A ping unanswered after 30 seconds, or after 5 seconds when the
+  robot stops, is **lost**.
+- **failed** robots could not log in or play because of the region. **kicked** robots were closed
+  by the gate, or heard nothing for 30 seconds. **aborted** robots were still running when the 30
+  seconds of grace ran out. **swarm-side failures** are the robot's own: a socket it could not open
+  or a body it could not encode; they never count against the region. The `error` rows name the
+  stage and the reason.
+- **swarm** is the swarm process itself: its CPU, its CPU per robot-second in the world, and the
+  lag of its runtime, measured by a timer that wakes every 10 ms. A lag above 50 ms marks the
+  latencies above as including the swarm's own delay.
+- **server** rows come from the scraped metrics: process CPU and resident memory, gate sessions,
+  players, game tick time and start lateness, gate udp busy ratio, router queue depth, node and
+  multi handling time, tick overruns and KCP retransmits. The metric names are listed below.
 
 ### The `Load.max` suggestion
 
-A sample in the timeline is healthy while no robot has failed, the 99th percentile game tick
-stays under its 100 ms budget, and no game tick has overrun since the first sample. The
-suggestion takes the most robots online at a healthy sample, keeps 20 percent of headroom, and
-divides it by the number of game servers and of gates among the scraped pages. An all-in-one
-counts as both.
+The swarm judges the timeline one sample interval at a time. An interval is unhealthy when any of
+these holds:
 
-- **Measured**: the region became unhealthy during the run, so the number is a ceiling.
-- **LowerBound**: the region stayed healthy to the end. Run again with more robots to find the
-  ceiling.
+- more than 1 percent of the robots active in the interval failed because of the region. Robots
+  active in an interval are those online at its start plus the logins begun during it, so the
+  judgement follows the ramp. Swarm-side failures do not count;
+- the 99th percentile game tick time, or the 99th percentile tick start lateness, is longer than
+  the tick period the game exports (100 ms at the default `tick_hz` of 10);
+- a gate's udp driver is busy more than 90 percent of the time.
+
+The number online is the servers' own count: the players the games report online, or the gate
+sessions when no game is scraped. Without either, the swarm falls back to its own robots and says
+so; in a sharded run that is only one shard's share.
+
+- **game N, gate N**: an interval became unhealthy. The suggestion takes the most players online
+  in a healthy interval before it, keeps 20 percent of headroom, and divides it by the number of
+  game servers and of gates among the scraped pages. An all-in-one counts as both.
+- **not reached**: the region stayed healthy to the end. No suggestion is printed; run again with
+  more robots.
+- **not reached: the swarm lagged**: the swarm's own runtime fell more than 50 ms behind before
+  the region degraded. Later intervals say nothing about the servers; add swarm hosts or threads.
 
 The gate's value is its `[gate] max_sessions`. The game server does not read a limit from its
 configuration yet; it reports a `Load.max` of 0, which means unlimited.
 
 > [!NOTE]
-> The swarm host's own CPU limits what it can measure. If the swarm host is busy, round trips and
-> login times grow without the servers being at fault. Run the swarm on a host of its own.
+> The swarm host's own CPU limits what it can measure. The **swarm** row reports it, and a lagging
+> swarm stops the `Load.max` judgement. Run the swarm on a host of its own.
+
+### Server metrics the swarm reads
+
+| Metric | Server | Meaning |
+|---|---|---|
+| `open_shen_process_cpu_milliseconds_total` | every server | CPU time, user and system |
+| `open_shen_process_resident_bytes` | every server, Linux only | resident memory |
+| `open_shen_game_players{state="online"}` | game | players online |
+| `open_shen_game_tick_seconds` | game | one tick's run and flush |
+| `open_shen_game_tick_lateness_seconds` | game | a tick's scheduled instant to its start |
+| `open_shen_game_tick_period_seconds` | game | the configured tick period |
+| `open_shen_game_tick_overruns_total` | game | ticks longer than the tick period |
+| `open_shen_gate_sessions` | gate | live sessions |
+| `open_shen_gate_udp_busy_ratio` | gate | share of the last second each udp driver was busy |
+| `open_shen_gate_router_queue_depth` | gate | tunnel events waiting in each router |
+| `open_shen_gate_kcp_retransmits_total` | gate | KCP segments sent again |
+| `open_shen_node_message_seconds` | node | one message's handling |
+| `open_shen_multi_request_seconds` | multi | one request's handling |
