@@ -1211,6 +1211,89 @@
         ]
       }
     },
+    "/game-login/tickets": {
+      "post": {
+        "operationId": "issueGameLoginTicket",
+        "summary": "Issue a game login ticket",
+        "description": "For the frontend's server, forwarding the player's web session: a single-use ticket, valid for 120 seconds, that the website passes to the game client's loopback callback as `GET <callback>?token=<ticket>`. The client redeems it at `appLoginByThirdParty`.",
+        "security": [
+          {
+            "apiKey": [],
+            "webSession": []
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Issued.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GameLoginTicket"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`invalid_api_key`, `invalid_session`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`email_unverified`: only while `require_email_verification` is on.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "`rate_limited`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "`internal`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "`unavailable`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "x-error-codes": [
+          "invalid_api_key",
+          "invalid_session",
+          "email_unverified",
+          "rate_limited",
+          "internal",
+          "unavailable"
+        ]
+      }
+    },
     "/social/sign-in": {
       "post": {
         "operationId": "socialSignIn",
@@ -1855,6 +1938,24 @@
           "account_id",
           "email",
           "token",
+          "expires_at_ms"
+        ]
+      },
+      "GameLoginTicket": {
+        "type": "object",
+        "properties": {
+          "ticket": {
+            "type": "string",
+            "description": "32 letters and digits, single use."
+          },
+          "expires_at_ms": {
+            "type": "integer",
+            "format": "int64"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "ticket",
           "expires_at_ms"
         ]
       },

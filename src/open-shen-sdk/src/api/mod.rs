@@ -6,6 +6,7 @@ pub mod body;
 pub mod config;
 pub mod email;
 pub mod error;
+pub mod game_login;
 pub mod limit;
 pub mod password;
 pub mod session;
@@ -200,6 +201,13 @@ fn routes() -> Vec<Route> {
             Public,
             Some(Redeem),
             email::change,
+        ),
+        route(
+            Method::POST,
+            "/game-login/tickets",
+            ApiKeyAndSession,
+            None,
+            game_login::ticket,
         ),
         route(
             Method::POST,

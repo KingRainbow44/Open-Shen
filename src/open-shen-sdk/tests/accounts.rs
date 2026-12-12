@@ -7,7 +7,7 @@ use open_shen_bootstrap::ConfigDoc;
 use open_shen_data::{BAN_PERMANENT, DatabaseConfig, Store};
 use open_shen_sdk::accounts::{
     AccountChange, AccountError, AccountKey, Accounts, BanUntil, ClientPassword, CreateAccount,
-    Created, NewAccountSource,
+    Created, GAME_LOGIN_TTL, IssuedToken, NewAccountSource,
 };
 use open_shen_sdk::broker::retcode;
 use open_shen_sdk::load_config;
@@ -998,4 +998,92 @@ async fn a_verified_email_logs_in_while_verification_is_on() {
     let id = create_with_email(&accounts, &store, Some(NOW)).await;
     let session = session(&accounts, "lumine").await;
     assert!(accounts.issue_combo(id, &session, NOW).await.is_ok());
+}
+
+async fn ticket(accounts: &Accounts, account: AccountId) -> IssuedToken {
+    let row = accounts.get(AccountKey::Id(account)).await.unwrap();
+    accounts.issue_game_login(&row, NOW).await.unwrap()
+}
+
+#[tokio::test]
+async fn a_game_login_ticket_signs_its_account_in_once() {
+    let (accounts, _) = setup("").await;
+    let id = create(&accounts, "kirara").await;
+    let ticket = ticket(&accounts, id).await;
+    assert_eq!(ticket.expires_at, NOW.saturating_add(GAME_LOGIN_TTL));
+
+    let login = accounts
+        .login_ticket(ticket.secret.expose(), client(), NOW)
+        .await
+        .unwrap();
+    assert_eq!((login.account.id, login.created), (id, Created::Existing));
+    let session = login.session.secret.expose();
+    accounts.login_session(id, session, NOW).await.unwrap();
+
+    let again = accounts
+        .login_ticket(ticket.secret.expose(), client(), NOW)
+        .await;
+    assert!(matches!(again, Err(AccountError::TokenRejected)));
+}
+
+#[tokio::test]
+async fn a_game_login_ticket_works_until_its_expiry_and_not_at_it() {
+    let (accounts, _) = setup("").await;
+    let id = create(&accounts, "kirara").await;
+
+    let live = ticket(&accounts, id).await;
+    let last_moment = UnixMillis(live.expires_at.0 - 1);
+    let login = accounts.login_ticket(live.secret.expose(), client(), last_moment);
+    assert_eq!(login.await.unwrap().account.id, id);
+
+    let late = ticket(&accounts, id).await;
+    let login = accounts.login_ticket(late.secret.expose(), client(), late.expires_at);
+    assert!(matches!(login.await, Err(AccountError::TokenRejected)));
+}
+
+#[tokio::test]
+async fn refused_game_login_tickets_count_against_the_address_limit() {
+    let (accounts, _) = setup("login_failures_per_address = 2").await;
+    let id = create(&accounts, "kirara").await;
+    let guess = "A".repeat(32);
+    for _ in 0..2 {
+        let login = accounts.login_ticket(&guess, client(), NOW).await;
+        assert!(matches!(login, Err(AccountError::TokenRejected)));
+    }
+
+    let ticket = ticket(&accounts, id).await;
+    let login = accounts.login_ticket(ticket.secret.expose(), client(), NOW);
+    assert!(matches!(login.await, Err(AccountError::Throttled { .. })));
+}
+
+#[tokio::test]
+async fn a_delete_ends_the_accounts_game_login_tickets() {
+    let (accounts, _) = setup("").await;
+    let id = create(&accounts, "kirara").await;
+    let ticket = ticket(&accounts, id).await;
+    accounts.delete(id, NOW).await.unwrap();
+
+    let login = accounts.login_ticket(ticket.secret.expose(), client(), NOW);
+    assert!(matches!(login.await, Err(AccountError::TokenRejected)));
+}
+
+#[tokio::test]
+async fn an_unverified_email_gets_no_game_login_while_verification_is_required() {
+    let verifying = "[sdk.frontend]\nfrontend_url = \"https://account.example.com\"\n\
+                     require_email_verification = true";
+    let (accounts, store) = setup(verifying).await;
+    let id = create(&accounts, "kirara").await;
+    let row = accounts.get(AccountKey::Id(id)).await.unwrap();
+    let refused = accounts.issue_game_login(&row, NOW).await;
+    assert!(matches!(refused, Err(AccountError::EmailUnverified)));
+
+    let email = Some("kirara@inazuma.com");
+    store
+        .set_account_email(id, email, Some(NOW), NOW)
+        .await
+        .unwrap();
+    let ticket = ticket(&accounts, id).await;
+    store.set_account_email(id, email, None, NOW).await.unwrap();
+    let login = accounts.login_ticket(ticket.secret.expose(), client(), NOW);
+    assert!(matches!(login.await, Err(AccountError::EmailUnverified)));
 }

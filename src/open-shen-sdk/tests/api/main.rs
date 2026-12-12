@@ -3,6 +3,7 @@
 mod account;
 mod email;
 mod foundation;
+mod game_login;
 mod harness;
 mod password;
 mod session;

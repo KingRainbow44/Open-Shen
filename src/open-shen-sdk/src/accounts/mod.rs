@@ -1,5 +1,6 @@
 mod authkey;
 mod email;
+mod game_login;
 mod limiter;
 mod name;
 mod one_time;
@@ -31,6 +32,7 @@ use tracing::{debug, info};
 use zeroize::Zeroizing;
 
 pub use authkey::{Authkey, AuthkeyOwner};
+pub use game_login::GAME_LOGIN_TTL;
 pub use limiter::{LOGIN_WINDOW, LimitKey, LoginLimiter, Reserved};
 pub use name::{Email, NameError, Username};
 pub use one_time::OneTimeKind;
@@ -47,7 +49,7 @@ static THROTTLED: AtomicU32 = AtomicU32::new(0);
 /// What an unknown account's password is checked against, so it takes as long as a known one.
 static DECOY_HASH: OnceCell<String> = OnceCell::const_new();
 
-const REVOKED_ON_DELETE: [TokenKind; 7] = [
+const REVOKED_ON_DELETE: [TokenKind; 8] = [
     TokenKind::Session,
     TokenKind::Combo,
     TokenKind::Authkey,
@@ -55,6 +57,7 @@ const REVOKED_ON_DELETE: [TokenKind; 7] = [
     TokenKind::PasswordReset,
     TokenKind::EmailVerify,
     TokenKind::EmailChange,
+    TokenKind::GameLogin,
 ];
 
 /// Read once the write lock is held, so stamps follow commit order.
@@ -806,7 +809,8 @@ impl Accounts {
             | TokenKind::WebSession
             | TokenKind::PasswordReset
             | TokenKind::EmailVerify
-            | TokenKind::EmailChange => check_not_deleted(&row),
+            | TokenKind::EmailChange
+            | TokenKind::GameLogin => check_not_deleted(&row),
         };
 
         if let Err(refused) = admitted {

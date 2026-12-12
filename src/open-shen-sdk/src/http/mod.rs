@@ -11,6 +11,7 @@ pub mod patch;
 pub(crate) mod price_tier;
 pub mod register;
 pub mod stubs;
+pub(crate) mod third_party;
 
 use std::net::{IpAddr, SocketAddr};
 use std::sync::Arc;
@@ -168,9 +169,14 @@ fn login_routes(mut router: Router<SdkState>) -> Router<SdkState> {
             post(login::passport::login),
         ),
         (
+            "/account/ma-passport/api/appLoginByThirdParty",
+            post(login::passport::login_third_party),
+        ),
+        (
             "/account/ma-passport/token/verifySToken",
             post(login::passport::verify_stoken),
         ),
+        (third_party::OAUTH_PATH, get(third_party::oauth_page)),
         ("/mdk/shield/api/login", post(login::shield::login)),
         ("/mdk/shield/api/verify", post(login::shield::verify)),
         ("/combo/granter/login/v2/login", post(login::granter::login)),
