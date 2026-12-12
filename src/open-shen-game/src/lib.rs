@@ -310,6 +310,10 @@ struct Running {
 impl Running {
     /// Stops the listener first, then the services, saves and readers.
     async fn shutdown(self, env: &RuntimeEnv, mut readers: JoinSet<()>) {
+        #[cfg(feature = "plugins")]
+        if let Some(plugins) = &env.plugins {
+            plugins.server_stopping();
+        }
         self.ping_stop.cancel();
         if let Err(error) = self.ping.await {
             error!("game ping task failed: {error}");

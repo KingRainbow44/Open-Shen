@@ -6,32 +6,41 @@ use std::sync::Arc;
 use open_shen_ecs::prelude::{
     Entity, Event, PLUGIN_API, PlayerPhase, PlayerUid, Plugin, Registrar, World,
 };
+#[cfg(feature = "feature-gacha")]
+use open_shen_feature_gacha::wish::GachaPulled;
+use open_shen_feature_mail::reply::MailClaimed;
+#[cfg(feature = "feature-social")]
+use open_shen_feature_social::chat::PrivateChatSent;
 use open_shen_player_core::event::{PlayerEvent, PlayerEventKind, ProfileField};
 use open_shen_player_quest::event::{ParentQuestStateChanged, QuestStateChanged};
 use open_shen_player_quest::state::ParentQuestState;
+#[cfg(feature = "feature-gacha")]
+use open_shen_plugin_host::wit::events::GachaResult;
 use open_shen_plugin_host::wit::events::{
-    AvatarDeath, AvatarGain, AvatarHp, AvatarLevelChange, AvatarSwitch, Damage, DungeonLeave,
-    DungeonSettle, DungeonStart, EntityDeath, Event as WitEvent, EventKind, GadgetDeath,
-    GadgetStateChange, ItemUse, ItemsChange, LevelChange, Mode, MonsterDeath, OpenStateChange,
-    ParentQuestChange, ParentQuestState as WitParentState, PlayerLogin, PlayerRef, ProfileChange,
+    AvatarDeath, AvatarGain, AvatarHp, AvatarLevelChange, AvatarSwitch, ChatChannel, ChatLine,
+    Damage, DungeonLeave, DungeonSettle, DungeonStart, EntityBatch, EntityDeath, EntityKind,
+    EntityRef, Event as WitEvent, EventKind, GadgetDeath, GadgetStateChange, ItemUse, ItemsChange,
+    LevelChange, MailClaim, Mode, MonsterDeath, OpenStateChange, ParentQuestChange,
+    ParentQuestState as WitParentState, PlayerLogin, PlayerRef, ProfileChange,
     ProfileField as WitProfileField, PropChange, QuestChange, SceneEntry, SceneRef, Transfer,
     TriggerFired, WorldMembership,
 };
 use open_shen_plugin_host::wit::types::{ItemCount as WitItemCount, Vec3 as WitVec3};
-use open_shen_types::{ItemCount, Vec3};
+use open_shen_types::{EntityCategory, ItemCount, SceneId, Vec3};
 use open_shen_world_combat::{AvatarDied, AvatarHpChanged, CreatureDamaged, CreatureDied};
 use open_shen_world_dungeon::{DungeonLeft, DungeonOutcome, DungeonSettled, DungeonStarted};
 use open_shen_world_gadget::gadget::state::GadgetStateChanged;
 use open_shen_world_gadget::{GadgetDied, MonsterDied};
 use open_shen_world_group::event::GroupTriggerFired;
 use open_shen_world_scene::events::{
-    EnteredScene, LeftScene, SceneEnterDone, SceneTeamChanged, TransferFinished,
+    EnteredScene, EntitiesDespawned, EntitiesSpawned, LeftScene, PlacedEntity, SceneEnterDone,
+    SceneTeamChanged, TransferFinished,
 };
 
 use super::PluginWorld;
 use super::reads::{entity_id_of, scene_of, wit_quest_state};
 use super::world::call;
-use crate::coop::{PlayerJoinedWorld, PlayerLeftWorld};
+use crate::coop::{PlayerJoinedWorld, PlayerLeftWorld, WorldChatSent};
 
 /// After game-seam, so plugins hear an event once every Rust subscriber ran.
 pub(crate) const PLUGIN: Plugin = Plugin { name: "plugin-bridge", api: PLUGIN_API, build };
@@ -71,6 +80,27 @@ pub(super) const KINDS: &[EventKind] = &[
     EventKind::DungeonStarted,
     EventKind::DungeonLeft,
     EventKind::DungeonSettled,
+    EventKind::EntitySpawned,
+    EventKind::EntityDespawned,
+    EventKind::ChatSent,
+    #[cfg(feature = "feature-gacha")]
+    EventKind::GachaPulled,
+    EventKind::MailClaimed,
+    EventKind::CommandExecuted,
+    EventKind::PlayerSaved,
+    EventKind::WorldStarted,
+    EventKind::WorldStopped,
+    EventKind::ServerStopping,
+];
+
+/// Kinds a sync listener still hears deferred: too frequent, or raised outside any world.
+pub(super) const DEFERRED_ONLY: &[EventKind] = &[
+    EventKind::EntityDamaged,
+    EventKind::CommandExecuted,
+    EventKind::PlayerSaved,
+    EventKind::WorldStarted,
+    EventKind::WorldStopped,
+    EventKind::ServerStopping,
 ];
 
 /// A game event with plugin kinds.
@@ -145,6 +175,17 @@ pub(super) fn types() -> Vec<(TypeId, &'static [EventKind])> {
         (TypeId::of::<DungeonStarted>(), &[EventKind::DungeonStarted]),
         (TypeId::of::<DungeonLeft>(), &[EventKind::DungeonLeft]),
         (TypeId::of::<DungeonSettled>(), &[EventKind::DungeonSettled]),
+        (TypeId::of::<EntitiesSpawned>(), &[EventKind::EntitySpawned]),
+        (
+            TypeId::of::<EntitiesDespawned>(),
+            &[EventKind::EntityDespawned],
+        ),
+        (TypeId::of::<WorldChatSent>(), &[EventKind::ChatSent]),
+        #[cfg(feature = "feature-social")]
+        (TypeId::of::<PrivateChatSent>(), &[EventKind::ChatSent]),
+        #[cfg(feature = "feature-gacha")]
+        (TypeId::of::<GachaPulled>(), &[EventKind::GachaPulled]),
+        (TypeId::of::<MailClaimed>(), &[EventKind::MailClaimed]),
     ]
 }
 
@@ -170,6 +211,14 @@ fn build(r: &mut Registrar) {
     r.on_event(bridge::<DungeonStarted>);
     r.on_event(bridge::<DungeonLeft>);
     r.on_event(bridge::<DungeonSettled>);
+    r.on_event(bridge::<EntitiesSpawned>);
+    r.on_event(bridge::<EntitiesDespawned>);
+    r.on_event(bridge::<WorldChatSent>);
+    #[cfg(feature = "feature-social")]
+    r.on_event(bridge::<PrivateChatSent>);
+    #[cfg(feature = "feature-gacha")]
+    r.on_event(bridge::<GachaPulled>);
+    r.on_event(bridge::<MailClaimed>);
     r.on_player(PlayerPhase::FirstLogin, first_login);
     r.on_player(PlayerPhase::Leaving, leaving);
 }
@@ -220,7 +269,7 @@ fn deliver(world: &mut World, kind: EventKind, convert: impl FnOnce(&World) -> O
     }
 }
 
-fn wit_vec(pos: Vec3) -> WitVec3 {
+pub(super) fn wit_vec(pos: Vec3) -> WitVec3 {
     WitVec3 { x: pos.x, y: pos.y, z: pos.z }
 }
 
@@ -356,6 +405,20 @@ bridged! {
     DungeonStarted => DungeonStarted, dungeon_started;
     DungeonLeft => DungeonLeft, dungeon_left;
     DungeonSettled => DungeonSettled, dungeon_settled;
+    EntitiesSpawned => EntitySpawned, entities_spawned;
+    EntitiesDespawned => EntityDespawned, entities_despawned;
+    WorldChatSent => ChatSent, world_chat_sent;
+    MailClaimed => MailClaimed, mail_claimed;
+}
+
+#[cfg(feature = "feature-social")]
+bridged! {
+    PrivateChatSent => ChatSent, private_chat_sent;
+}
+
+#[cfg(feature = "feature-gacha")]
+bridged! {
+    GachaPulled => GachaPulled, gacha_pulled;
 }
 
 fn joined_world(event: &PlayerJoinedWorld, _: &World) -> Option<WitEvent> {
@@ -542,6 +605,77 @@ fn dungeon_settled(event: &DungeonSettled, _: &World) -> Option<WitEvent> {
     }))
 }
 
+fn entities_spawned(event: &EntitiesSpawned, _: &World) -> Option<WitEvent> {
+    Some(WitEvent::EntitySpawned(entity_batch(
+        event.scene_id,
+        &event.entities,
+    )))
+}
+
+fn entities_despawned(event: &EntitiesDespawned, _: &World) -> Option<WitEvent> {
+    Some(WitEvent::EntityDespawned(entity_batch(
+        event.scene_id,
+        &event.entities,
+    )))
+}
+
+fn entity_batch(scene_id: SceneId, entities: &[PlacedEntity]) -> EntityBatch {
+    let entities = entities.iter().map(|placed| EntityRef {
+        entity_id: placed.id.raw(),
+        kind: match placed.category {
+            EntityCategory::Avatar => EntityKind::Avatar,
+            EntityCategory::Monster => EntityKind::Monster,
+            EntityCategory::Gadget => EntityKind::Gadget,
+            EntityCategory::Npc => EntityKind::Npc,
+            _ => EntityKind::Other,
+        },
+        type_id: placed.type_id,
+        group_id: placed.config.map_or(0, |config| config.group.0),
+        config_id: placed.config.map_or(0, |config| config.config.0),
+    });
+
+    EntityBatch { scene_id: scene_id.0, entities: entities.collect() }
+}
+
+fn world_chat_sent(event: &WorldChatSent, _: &World) -> Option<WitEvent> {
+    Some(WitEvent::ChatSent(ChatLine {
+        uid: event.uid.0,
+        channel: ChatChannel::World,
+        text: event.text.clone(),
+    }))
+}
+
+#[cfg(feature = "feature-social")]
+fn private_chat_sent(event: &PrivateChatSent, _: &World) -> Option<WitEvent> {
+    Some(WitEvent::ChatSent(ChatLine {
+        uid: event.uid.0,
+        channel: ChatChannel::Private(event.to.0),
+        text: event.text.clone(),
+    }))
+}
+
+#[cfg(feature = "feature-gacha")]
+fn gacha_pulled(event: &GachaPulled, _: &World) -> Option<WitEvent> {
+    let items = event.items.iter().map(|&item| ItemCount { item, count: 1 });
+
+    Some(WitEvent::GachaPulled(GachaResult {
+        uid: event.uid.0,
+        schedule_id: event.schedule_id,
+        gacha_type: event.gacha_type,
+        items: wit_items(items),
+        four_star_pity: event.four_star_pity,
+        five_star_pity: event.five_star_pity,
+    }))
+}
+
+fn mail_claimed(event: &MailClaimed, _: &World) -> Option<WitEvent> {
+    Some(WitEvent::MailClaimed(MailClaim {
+        uid: event.uid.0,
+        mail_ids: event.mail_ids.clone(),
+        items: wit_items(event.items.iter().copied()),
+    }))
+}
+
 #[cfg(test)]
 mod tests {
     use open_shen_ecs::prelude::{
@@ -560,6 +694,7 @@ mod tests {
     };
     use open_shen_world_dungeon::{PlayerSettle, SettleResult};
     use open_shen_world_gadget::MonsterKind;
+    use open_shen_world_scene::entity::ConfigRef;
     use open_shen_world_scene::ids::{EntityIndex, InScene};
     use open_shen_world_scene::kind::SceneKind;
     use open_shen_world_scene::scene::SceneRoot;
@@ -571,12 +706,11 @@ mod tests {
     use open_shen_ecs::prelude::Registrar;
 
     use super::*;
-    use crate::plugin::testing::{
-        COMMANDS, Fixtures, LOGIN, SYSTEM_MESSAGE, identity, init, world,
-    };
+    use crate::plugin::testing::{Fixtures, GREETER, NOTHING, identity, init, world};
+    #[cfg(feature = "feature-social")]
+    use crate::plugin::testing::{LOGIN, SYSTEM_MESSAGE};
 
     const UID: Uid = Uid(10_001);
-    const GREETER: &[&str] = &[LOGIN, COMMANDS, SYSTEM_MESSAGE];
 
     /// Answers every login with its own line first, so the order shows.
     #[cfg(feature = "feature-social")]
@@ -584,12 +718,6 @@ mod tests {
         name: "test-rust-first",
         api: PLUGIN_API,
         build: |r| r.on_event(answer_login),
-    };
-
-    const NOTHING: Plugin = Plugin {
-        name: "test-nothing",
-        api: PLUGIN_API,
-        build: |_| {},
     };
 
     #[cfg(feature = "feature-social")]
@@ -979,6 +1107,145 @@ mod tests {
             debug(fired.convert(&world)),
             "Event::GroupTriggerFired(TriggerFired { owner: 10001, uid: None, scene-id: 3, group-id: \
              133003001, trigger-config-id: 1002, trigger-name: \"ENTER_REGION_1\" })"
+        );
+    }
+
+    /// Whether `emit_listened` got as far as building `E`.
+    fn built<E: Event>(world: &mut World, event: impl FnOnce() -> E) -> bool {
+        let mut built = false;
+        emit_listened(world, || {
+            built = true;
+            event()
+        });
+
+        built
+    }
+
+    #[test]
+    fn the_new_events_are_never_built_while_no_plugin_listens() {
+        let fixtures = Fixtures::new("unlistened-new").add("greeter", "greeter", GREETER, 0);
+        let (mut world, _) = world(&fixtures.load(), NOTHING);
+        let batch = || EntitiesSpawned { scene_id: SceneId(3), entities: Vec::new() };
+        let gone = || EntitiesDespawned { scene_id: SceneId(3), entities: Vec::new() };
+        let line = || WorldChatSent { uid: UID, text: "hi".to_owned() };
+        let claim = || MailClaimed { uid: UID, mail_ids: vec![1], items: Vec::new() };
+
+        assert!(!built(&mut world, batch));
+        assert!(!built(&mut world, gone));
+        assert!(!built(&mut world, line));
+        assert!(!built(&mut world, claim));
+        #[cfg(feature = "feature-social")]
+        assert!(!built(&mut world, || PrivateChatSent {
+            uid: UID,
+            to: Uid(2),
+            text: "hi".into()
+        }));
+        #[cfg(feature = "feature-gacha")]
+        assert!(!built(&mut world, || GachaPulled {
+            uid: UID,
+            schedule_id: 1,
+            gacha_type: 301,
+            items: Vec::new(),
+            four_star_pity: 0,
+            five_star_pity: 0,
+        }));
+    }
+
+    #[test]
+    fn an_entity_batch_names_each_entity_by_kind_and_config() {
+        let world = World::new();
+        let monster = PlacedEntity {
+            id: EntityId::new(EntityCategory::Monster, 7).unwrap(),
+            category: EntityCategory::Monster,
+            type_id: 21_010_101,
+            config: Some(ConfigRef {
+                group: GroupId(133_003_001),
+                config: ConfigId(1001),
+            }),
+        };
+        let weather = PlacedEntity {
+            id: EntityId::new(EntityCategory::Weather, 1).unwrap(),
+            category: EntityCategory::Weather,
+            type_id: 0,
+            config: None,
+        };
+        let spawned = EntitiesSpawned {
+            scene_id: SceneId(3),
+            entities: vec![monster, weather],
+        };
+        let despawned = EntitiesDespawned { scene_id: SceneId(3), entities: vec![monster] };
+        let monster_ref = format!(
+            "EntityRef {{ entity-id: {}, kind: EntityKind::Monster, type-id: 21010101, group-id: \
+             133003001, config-id: 1001 }}",
+            monster.id.raw()
+        );
+
+        assert_eq!(
+            debug(spawned.convert(&world)),
+            format!(
+                "Event::EntitySpawned(EntityBatch {{ scene-id: 3, entities: [{monster_ref}, EntityRef \
+                 {{ entity-id: {}, kind: EntityKind::Other, type-id: 0, group-id: 0, config-id: 0 }}] }})",
+                weather.id.raw()
+            )
+        );
+        assert_eq!(
+            debug(despawned.convert(&world)),
+            format!(
+                "Event::EntityDespawned(EntityBatch {{ scene-id: 3, entities: [{monster_ref}] }})"
+            )
+        );
+    }
+
+    #[test]
+    fn a_sent_line_names_its_channel() {
+        let world = World::new();
+        let line = WorldChatSent { uid: UID, text: "hi".to_owned() };
+
+        assert_eq!(
+            debug(line.convert(&world)),
+            "Event::ChatSent(ChatLine { uid: 10001, channel: ChatChannel::World, text: \"hi\" })"
+        );
+        #[cfg(feature = "feature-social")]
+        assert_eq!(
+            debug(PrivateChatSent { uid: UID, to: Uid(10_002), text: "hi".into() }.convert(&world)),
+            "Event::ChatSent(ChatLine { uid: 10001, channel: ChatChannel::Private(10002), text: \"hi\" })"
+        );
+    }
+
+    #[test]
+    fn a_claim_lists_its_mails_and_items() {
+        let world = World::new();
+        let claimed = MailClaimed {
+            uid: UID,
+            mail_ids: vec![4, 5],
+            items: vec![ItemCount { item: ItemId(202), count: 300 }],
+        };
+
+        assert_eq!(
+            debug(claimed.convert(&world)),
+            "Event::MailClaimed(MailClaim { uid: 10001, mail-ids: [4, 5], items: [ItemCount { item: 202, \
+             count: 300 }] })"
+        );
+    }
+
+    #[cfg(feature = "feature-gacha")]
+    #[test]
+    fn a_wish_counts_each_pull_once_with_its_pity() {
+        let world = World::new();
+        let pulled = GachaPulled {
+            uid: UID,
+            schedule_id: 9,
+            gacha_type: 301,
+            items: vec![ItemId(11_101), ItemId(11_101)],
+            four_star_pity: 2,
+            five_star_pity: 40,
+        };
+
+        assert_eq!(
+            debug(pulled.convert(&world)),
+            "Event::GachaPulled(GachaResult { uid: 10001, schedule-id: 9, gacha-type: 301, items: \
+             [ItemCount { item: 11101, count: 1 }, ItemCount { item: 11101, count: 1 }], four-star-pity: 2, \
+             five-star-pity: 40 })"
         );
     }
 }

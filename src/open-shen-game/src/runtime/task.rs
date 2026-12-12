@@ -525,6 +525,10 @@ impl WorldTask {
 
         self.flush();
         self.env.directory.remove(self.key, self.id);
+        #[cfg(feature = "plugins")]
+        if let Some(plugins) = &self.env.plugins {
+            plugins.world_stopped(self.id.get(), self.key.owner);
+        }
     }
 }
 

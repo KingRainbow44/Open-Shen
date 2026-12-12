@@ -2,7 +2,7 @@
 
 use std::time::Duration;
 
-use open_shen_command_dispatch::{BoxFuture, Call, Hooks, Prepared, Ran};
+use open_shen_command_dispatch::{Attempt, BoxFuture, Call, Hooks, Prepared, Ran};
 use open_shen_commands::{Lookup, Origin, Reply};
 use open_shen_i18n::Locale;
 use open_shen_resources::Lang;
@@ -98,6 +98,21 @@ impl Hooks for GameHooks {
         };
 
         world.id() == other.id()
+    }
+
+    #[cfg(feature = "plugins")]
+    fn admit(&self, attempt: Attempt, call: BoxFuture<Ran>) -> BoxFuture<Ran> {
+        let Some(plugins) = self.env.plugins.clone() else {
+            return call;
+        };
+        let locale = self.locale(attempt.language.as_deref());
+
+        crate::plugin::admit(plugins, locale, attempt, call)
+    }
+
+    #[cfg(not(feature = "plugins"))]
+    fn admit(&self, _: Attempt, call: BoxFuture<Ran>) -> BoxFuture<Ran> {
+        call
     }
 }
 

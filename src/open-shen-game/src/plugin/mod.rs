@@ -1,6 +1,7 @@
 //! Server plugins on the game: the event bridge, the `game` imports and plugin commands.
 
 mod bridge;
+mod check;
 mod command;
 mod reads;
 #[cfg(test)]
@@ -13,13 +14,17 @@ use std::sync::{Arc, Mutex, PoisonError};
 
 use open_shen_bootstrap::PluginsConfig;
 use open_shen_ecs::prelude::{PluginListeners, World};
-use open_shen_plugin_host::wit::events::{Event, EventKind, Mode};
+use open_shen_plugin_host::wit::events::{
+    CheckKind, Event, EventKind, Mode, PlayerRef, WorldLifecycle,
+};
 use open_shen_plugin_host::wit::types::InstanceKind;
 use open_shen_plugin_host::{Clock, InstanceMode, PluginHost, PluginInstance, Registrations};
 use open_shen_transport::Identity;
+use open_shen_types::Uid;
 use tracing::{info, warn};
 
 pub(crate) use bridge::PLUGIN;
+pub(crate) use check::admit;
 pub(crate) use command::{PluginCommand, command_defs, run_service_command, run_world_command};
 pub(crate) use world::PluginWorld;
 
@@ -120,10 +125,51 @@ impl GamePlugins {
     pub(crate) fn attach(self: &Arc<Self>, world: &mut World, id: u64) {
         world.insert_resource(self.listeners.clone());
         world.insert_resource(PluginWorld::new(Arc::clone(self), id));
+        check::install(world);
     }
 
     fn subscribers(&self, kind: EventKind) -> &[(usize, Mode)] {
         &self.subscribers[kind as usize]
+    }
+
+    /// The plugins that subscribed to `kind`, highest priority first.
+    fn checkers(&self, kind: CheckKind) -> impl Iterator<Item = usize> + '_ {
+        let answering = self.registrations.iter().enumerate();
+
+        answering
+            .filter(move |(_, registration)| registration.answers_check(kind))
+            .map(|(plugin, _)| plugin)
+    }
+
+    pub(crate) fn world_started(&self, world: u64, owner: Uid) {
+        let started = WorldLifecycle { world, owner: owner.0 };
+        self.raise(EventKind::WorldStarted, || Event::WorldStarted(started));
+    }
+
+    pub(crate) fn world_stopped(&self, world: u64, owner: Uid) {
+        let stopped = WorldLifecycle { world, owner: owner.0 };
+        self.raise(EventKind::WorldStopped, || Event::WorldStopped(stopped));
+    }
+
+    pub(crate) fn player_saved(&self, uid: Uid) {
+        let saved = PlayerRef { uid: uid.0 };
+        self.raise(EventKind::PlayerSaved, || Event::PlayerSaved(saved));
+    }
+
+    pub(crate) fn server_stopping(&self) {
+        self.raise(EventKind::ServerStopping, || Event::ServerStopping);
+    }
+
+    /// Queues an event no world raises for every listener's service instance.
+    pub(crate) fn raise(&self, kind: EventKind, build: impl FnOnce() -> Event) {
+        if !self.listens(kind) {
+            return;
+        }
+
+        let event = build();
+        for &(plugin, _) in self.subscribers(kind) {
+            self.defer(plugin, event.clone());
+        }
     }
 
     fn listens(&self, kind: EventKind) -> bool {
@@ -211,11 +257,11 @@ impl Deferred {
     }
 }
 
-/// `entity.damaged` comes too often to stop the world for a plugin, so it's never sync.
+/// `entity.damaged` comes too often to stop the world, and the rest have no world to stop.
 fn delivery(host: &PluginHost, plugin: usize, kind: EventKind, mode: Mode) -> Mode {
-    if kind == EventKind::EntityDamaged && mode == Mode::Sync {
+    if bridge::DEFERRED_ONLY.contains(&kind) && mode == Mode::Sync {
         let id = host.plugins()[plugin].id();
-        warn!(plugin = %id, "entity.damaged is delivered deferred, never sync");
+        warn!(plugin = %id, ?kind, "this event is delivered deferred, never sync");
         return Mode::Deferred;
     }
 

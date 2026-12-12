@@ -474,6 +474,10 @@ pub fn save_now(cx: &mut WorldCx<'_>, uid: Uid) {
         .entity_mut(player)
         .insert((versions, LastSave(now)));
     cx.env().saves.submit(job);
+    #[cfg(feature = "plugins")]
+    if let Some(plugins) = &cx.env().plugins {
+        plugins.player_saved(uid);
+    }
 }
 
 /// Saves the finished res collections beside the player for dbgate's token reply.

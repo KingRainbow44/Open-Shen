@@ -290,6 +290,10 @@ impl WorldDirectory {
         };
 
         self.tasks.spawn(task.instrument(span));
+        #[cfg(feature = "plugins")]
+        if let Some(plugins) = &env.plugins {
+            plugins.world_started(id.get(), key.owner);
+        }
 
         let listed = Listed { handle: handle.clone(), handed_out: Instant::now() };
         worlds.insert(key, listed);

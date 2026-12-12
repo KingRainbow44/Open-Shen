@@ -5,7 +5,9 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use open_shen_bootstrap::{PluginConfig, PluginsConfig};
-use open_shen_ecs::prelude::{Plugin, Registrar, Registry, World, WorldInit, WorldKind};
+use open_shen_ecs::prelude::{
+    PLUGIN_API, Plugin, Registrar, Registry, World, WorldInit, WorldKind,
+};
 use open_shen_transport::{Identity, Region, Scope, ServerId, ServiceKind};
 use open_shen_types::{PermissionSet, Uid, UnixMillis};
 
@@ -21,6 +23,14 @@ pub(super) const LOGIN: &str = "event.game.player.logged_in";
 pub(super) const MONSTER_DIED: &str = "event.game.monster.died";
 pub(super) const COMMANDS: &str = "command.register";
 pub(super) const SYSTEM_MESSAGE: &str = "game.write.system_message";
+pub(super) const GREETER: &[&str] = &[LOGIN, COMMANDS, SYSTEM_MESSAGE];
+/// Every game check, as the `chat_filter` fixture asks for them.
+pub(super) const CHECKS: &[&str] = &[
+    "check.game.chat.send",
+    "check.game.command.run",
+    "check.game.gacha.pull",
+    "check.game.scene.enter",
+];
 
 /// A plugins dir under the system temp dir, removed on drop.
 pub(super) struct Fixtures {
@@ -69,6 +79,18 @@ impl Fixtures {
         self
     }
 
+    /// Hands plugin `id`'s `init` the text `config`.
+    pub(super) fn configured(mut self, id: &str, config: &str) -> Self {
+        let plugin = self
+            .config
+            .plugins
+            .get_mut(id)
+            .expect("added before it is configured");
+        plugin.config = config.to_owned();
+
+        self
+    }
+
     pub(super) fn config(&self) -> &PluginsConfig {
         &self.config
     }
@@ -91,6 +113,12 @@ pub(super) fn identity() -> Identity {
 
     Identity::new(scope, ServiceKind::Game, ServerId::new(1).unwrap()).unwrap()
 }
+
+pub(super) const NOTHING: Plugin = Plugin {
+    name: "test-nothing",
+    api: PLUGIN_API,
+    build: |_| {},
+};
 
 /// A world with `before`'s subscribers, then the bridge, and `plugins` attached as world 1.
 pub(super) fn world(plugins: &Arc<GamePlugins>, before: Plugin) -> (World, Arc<Registry>) {
