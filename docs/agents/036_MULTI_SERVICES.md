@@ -1512,6 +1512,7 @@ Built in `metrics.rs` on the `metrics` recorder the bootstrap installs (agent pi
 open_shen_multi_requests_total{service,partition}          every request or topic message
 open_shen_multi_request_failures_total{service,partition}  failed statuses, busy refusals included
 open_shen_multi_inflight_requests{service,partition}
+open_shen_multi_request_seconds{service}                   histogram, a request's or message's handling
 open_shen_multi_cached_slots{service}                      slot entries, every cache of the service
 open_shen_multi_slot_loads_total{service}
 open_shen_multi_slot_evictions_total{service}
