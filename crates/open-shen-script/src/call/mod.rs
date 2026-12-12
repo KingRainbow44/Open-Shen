@@ -126,10 +126,12 @@ pub fn call_lib<R>(
 
 #[cfg(test)]
 mod tests {
-    use open_shen_world_group::variable;
+    use open_shen_lua::mlua::Value;
+    use open_shen_lua::{LuaError, Vm, host};
+    use open_shen_world_group::{VmInstallers, variable};
 
     use super::*;
-    use crate::testing::{Harness, group_script};
+    use crate::testing::{Harness, Log, group_script};
 
     fn trigger_call(world: &mut World, group_id: u32) -> CurrentCall {
         CurrentCall {
@@ -197,6 +199,66 @@ mod tests {
         harness.notify(eight);
         assert_eq!(variable(&harness.world, eight, "x"), Some(5));
         assert_eq!(variable(&harness.world, seven, "x"), Some(0));
+    }
+
+    #[test]
+    fn call_lib_runs_a_binding_on_the_group_it_names() {
+        let idle = group_script(&[("x", 0)], &[], "");
+        let mut harness = Harness::new(&[(7, &idle)]);
+        let group = harness.load(7);
+        let scene = harness.scene;
+
+        let set = call_lib(
+            &mut harness.world,
+            scene,
+            "SetGroupVariableValueByGroup",
+            |_, function, context| function.call::<i64>((context, "x", 5, 7)),
+        );
+
+        assert_eq!(set.unwrap(), 0);
+        assert_eq!(variable(&harness.world, group, "x"), Some(5));
+    }
+
+    /// `CallLibInside(context)` logs whether `call_lib` ran from inside a Lua call.
+    fn install_call_inside(vm: &mut Vm) -> Result<(), LuaError> {
+        let inside = vm
+            .lua()
+            .create_function(|_, context: Table| {
+                host(&context, |world: &mut World| {
+                    let scene = world.spawn_empty().id();
+                    let called = call_lib(world, scene, "GetContextGroupId", |_, function, cx| {
+                        function.call::<i64>(cx)
+                    });
+                    let line = match called {
+                        Err(ScriptError::Group(GroupError::LuaRunning)) => "refused",
+                        _ => "ran",
+                    };
+                    world.resource_mut::<Log>().0.push(line.to_owned());
+                })
+            })
+            .map_err(crate::install_error)?;
+
+        vm.install_global("CallLibInside", Value::Function(inside))
+    }
+
+    #[test]
+    fn call_lib_is_refused_while_lua_runs() {
+        let script = group_script(
+            &[],
+            &[("EVENT_LUA_NOTIFY", "action_call")],
+            "function action_call(context, evt) CallLibInside(context) end",
+        );
+        let mut harness = Harness::new(&[(7, &script)]);
+        harness
+            .world
+            .resource_mut::<VmInstallers>()
+            .0
+            .push(install_call_inside);
+        let group = harness.load(7);
+
+        harness.notify(group);
+
+        assert_eq!(harness.log(), ["refused"]);
     }
 
     #[test]
