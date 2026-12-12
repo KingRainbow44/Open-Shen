@@ -279,82 +279,114 @@ impl Node {
         ticker.set_missed_tick_behavior(MissedTickBehavior::Delay);
         let mut ticked = Instant::now();
         loop {
-            tokio::select! {
+            let moved_players = tokio::select! {
                 () = shutdown.cancelled() => return Ok(()),
                 _ = ticker.tick() => {
                     self.on_tick(&mut ticked).await;
+                    true
                 }
                 Some(probe) = self.probes.join_next(), if !self.probes.is_empty() => {
                     self.on_probe(probe).await;
+                    true
                 }
                 request = subjects.register.next() => {
                     traced(request, |r| self.on_register(r)).await?;
+                    true
                 }
                 request = subjects.heartbeat.next() => {
                     traced(request, |r| self.on_heartbeat(r)).await?;
+                    true
                 }
                 notify = subjects.unregister.next() => {
                     traced(notify, |n| self.on_unregister(n)).await?;
+                    true
                 }
                 request = subjects.list.next() => {
                     traced(request, |r| self.on_list(r)).await?;
+                    false
                 }
                 notify = subjects.unreachable.next() => {
                     traced(notify, |n| self.on_unreachable(n)).await?;
+                    true
                 }
                 request = subjects.login_begin.next() => {
                     traced(request, |r| self.on_login_begin(r)).await?;
+                    true
                 }
                 request = subjects.login_commit.next() => {
                     traced(request, |r| self.on_login_commit(r)).await?;
+                    true
                 }
                 notify = subjects.login_abort.next() => {
                     traced(notify, |n| self.on_login_abort(n)).await?;
+                    true
                 }
                 notify = subjects.player_status.next() => {
                     traced(notify, |n| self.on_player_status(n)).await?;
+                    true
                 }
                 request = subjects.reannounce.next() => {
                     traced(request, |r| self.on_reannounce(r)).await?;
+                    true
                 }
                 request = subjects.locate.next() => {
                     traced(request, |r| self.on_locate(r)).await?;
+                    false
                 }
                 request = subjects.kick.next() => {
                     traced(request, |r| self.on_kick(r)).await?;
+                    true
                 }
                 request = subjects.count.next() => {
                     traced(request, |r| self.on_count(r)).await?;
+                    false
                 }
                 request = subjects.hold.next() => {
                     traced(request, |r| self.on_hold(r)).await?;
+                    false
                 }
                 notify = subjects.nickname.next() => {
                     traced(notify, |n| self.on_nickname(n)).await?;
+                    false
                 }
                 request = subjects.online.next() => {
                     traced(request, |r| self.on_list_online(r)).await?;
+                    false
                 }
                 request = subjects.home_claim.next() => {
                     traced(request, |r| self.on_home_claim(r)).await?;
+                    false
                 }
                 notify = subjects.home_release.next() => {
                     traced(notify, |n| self.on_home_release(n)).await?;
+                    false
                 }
                 request = subjects.home_locate.next() => {
                     traced(request, |r| self.on_home_locate(r)).await?;
+                    false
                 }
                 request = subjects.commands_list.next() => {
                     traced(request, |r| self.on_commands_list(r)).await?;
+                    false
                 }
                 request = subjects.command_servers.next() => {
                     traced(request, |r| self.on_command_servers(r)).await?;
+                    false
                 }
+            };
+            if moved_players {
+                self.players_moved();
             }
-            #[cfg(feature = "plugins")]
-            self.presence.sync(self.store.online_games());
         }
     }
+
+    #[cfg(feature = "plugins")]
+    fn players_moved(&mut self) {
+        self.presence.sync(self.store.online_games());
+    }
+
+    #[cfg(not(feature = "plugins"))]
+    fn players_moved(&mut self) {}
 
     /// Expires silent servers, forgiving a stall of the node itself.
     async fn on_tick(&mut self, ticked: &mut Instant) {
