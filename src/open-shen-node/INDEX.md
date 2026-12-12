@@ -19,7 +19,8 @@ arbitration, kick routing and the rebuild after a node restart. In memory only.
   message into `node.player_online` and `node.player_offline`.
 - `src/service.rs`: `run` and `NodeError`: the one-node-per-region check, `node.started`, the select
   loop over every `node.*` subject (`player.nickname` and `player.online` too), liveness probes,
-  kick and `DropHomeNotify` publishing and the replies.
+  kick and `DropHomeNotify` publishing, `node.sdk.back` when an sdk registers with none live, and
+  the replies.
 - `src/store/chooser.rs`: `choose`, the least-loaded live game server under its max, ties to the
   lowest id.
 - `src/store/epoch.rs`: `LoginEpoch`, `HomeEpoch` and `EpochClock`, seeded from wall-clock
