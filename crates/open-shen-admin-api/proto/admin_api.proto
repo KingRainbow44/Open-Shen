@@ -42,6 +42,11 @@ service AdminService {
   rpc CreateApiKey(CreateApiKeyRequest) returns (CreateApiKeyReply);
   rpc ListApiKeys(ListApiKeysRequest) returns (ListApiKeysReply);
   rpc RevokeApiKey(RevokeApiKeyRequest) returns (Empty);
+  rpc ListPlugins(ListPluginsRequest) returns (PluginsReply);
+  rpc EnablePlugin(PluginRequest) returns (PluginsReply);
+  rpc DisablePlugin(PluginRequest) returns (PluginsReply);
+  rpc ReloadPlugin(PluginRequest) returns (PluginsReply);
+  rpc SendPluginMessage(SendPluginMessageRequest) returns (SendPluginMessageReply);
 }
 
 message Empty {}
@@ -638,4 +643,57 @@ message ListApiKeysReply {
 
 message RevokeApiKeyRequest {
   string name = 1;
+}
+
+message ListPluginsRequest {
+  string region = 1;
+}
+
+message PluginRequest {
+  string region = 1;
+  string plugin = 2;
+}
+
+// One `[plugins.<id>.sandbox] filesystem` entry.
+message PluginMount {
+  string path = 1;
+  string mount = 2;
+  bool write = 3;
+}
+
+message PluginInfo {
+  string id = 1;
+  string version = 2;
+  string sha256 = 3;
+  string grants = 4;
+  repeated PluginMount filesystem = 5;
+  repeated string network = 6;
+  repeated string env = 7;
+  string state = 8;            // "running", "disabled" or "faulted"
+  uint64 faults = 9;           // since it loaded on that server
+}
+
+// One server's answer; `error` set means it gave none, or its reload failed.
+message ServerPlugins {
+  string kind = 1;
+  uint32 id = 2;
+  bool loaded = 3;             // the plugin named in the request runs there
+  string error = 4;
+  repeated PluginInfo plugins = 5;   // ListPlugins only
+}
+
+message PluginsReply {
+  repeated ServerPlugins servers = 1;
+}
+
+message SendPluginMessageRequest {
+  string region = 1;
+  string plugin = 2;
+  string kind = 3;             // "" = every kind that runs plugins
+  string channel = 4;
+  bytes payload = 5;
+}
+
+message SendPluginMessageReply {
+  uint32 servers = 1;          // how many servers it went to
 }

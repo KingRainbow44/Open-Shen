@@ -1,4 +1,5 @@
 mod convert;
+mod plugins;
 mod status;
 mod tree;
 
@@ -11,7 +12,7 @@ use open_shen_transport::admin::{
     AdminError, AdminNode, AdminOutcome, AdminRequest, AdminRouter, Caller, CallerInfo, ProtoOp,
     StandingChange, SuggestCommandReq, op_name, required_nodes,
 };
-use open_shen_transport::proto::{AuditEntry, RevokeGlobalMailReq, RunCommandReq};
+use open_shen_transport::proto::{AuditEntry, PluginAdminOp, RevokeGlobalMailReq, RunCommandReq};
 use open_shen_transport::{Region, Scope, ServerId};
 use open_shen_types::{AccountId, PermissionNode, PermissionSet, Uid, UnixMillis};
 use tonic::{Request, Response, Status};
@@ -1030,5 +1031,50 @@ impl AdminService for Admin {
         let revoked = self.router.revoke_api_key(&call.caller, name).await;
 
         empty(revoked, self.locale)
+    }
+
+    async fn list_plugins(
+        &self,
+        request: Request<v1::ListPluginsRequest>,
+    ) -> Result<Response<v1::PluginsReply>, Status> {
+        let region = convert::region(&request.get_ref().region, self.locale)
+            .map_err(|error| bad(error, self.locale))?;
+        let (node, op) = (AdminNode::PluginList, PluginAdminOp::LIST);
+
+        self.plugin_call(&request, region, node, op, "").await
+    }
+
+    async fn enable_plugin(
+        &self,
+        request: Request<v1::PluginRequest>,
+    ) -> Result<Response<v1::PluginsReply>, Status> {
+        let (node, op) = (AdminNode::PluginEnable, PluginAdminOp::ENABLE);
+
+        self.plugin_request(request, node, op).await
+    }
+
+    async fn disable_plugin(
+        &self,
+        request: Request<v1::PluginRequest>,
+    ) -> Result<Response<v1::PluginsReply>, Status> {
+        let (node, op) = (AdminNode::PluginDisable, PluginAdminOp::DISABLE);
+
+        self.plugin_request(request, node, op).await
+    }
+
+    async fn reload_plugin(
+        &self,
+        request: Request<v1::PluginRequest>,
+    ) -> Result<Response<v1::PluginsReply>, Status> {
+        let (node, op) = (AdminNode::PluginReload, PluginAdminOp::RELOAD);
+
+        self.plugin_request(request, node, op).await
+    }
+
+    async fn send_plugin_message(
+        &self,
+        request: Request<v1::SendPluginMessageRequest>,
+    ) -> Result<Response<v1::SendPluginMessageReply>, Status> {
+        self.plugin_message(request).await
     }
 }
