@@ -47,7 +47,7 @@ impl ConsoleCommand {
     }
 }
 
-/// Runs on every host this process linked; Err holds the lines when no host did it.
+/// Runs on every host this process linked; Err holds the lines when a host failed or none had it.
 ///
 /// A reload blocks until the service instance moves over, up to the admin wait.
 pub fn run_console(command: &ConsoleCommand, locale: Locale) -> Result<Vec<String>, Vec<String>> {
@@ -100,7 +100,7 @@ fn run(
         ..PluginAdminReq::default()
     };
 
-    let (mut lines, mut done_anywhere) = (Vec::new(), false);
+    let (mut lines, mut done_anywhere, mut failed) = (Vec::new(), false, false);
     for host in linked {
         let answered = admin::answer(&host.plugins, &host.reloader, &request);
         let role = host.reloader.identity.kind.label();
@@ -112,13 +112,14 @@ fn run(
             }
             PluginAdminResult::NOT_LOADED => {}
             _ => {
+                failed = true;
                 args.push(arg("error", &answered.error));
                 lines.push(locale.format(&message("failed"), &args));
             }
         }
     }
 
-    if done_anywhere {
+    if done_anywhere && !failed {
         return Ok(lines);
     }
     if lines.is_empty() {
@@ -318,6 +319,31 @@ mod tests {
             "{lines:?}"
         );
         assert_eq!(host.reloaded(), 0);
+    }
+
+    #[test]
+    fn a_reload_that_fails_on_one_server_fails_the_line() {
+        let mut working = TestPlugins::new("console-reload-one-ok");
+        working.add("noop", "noop", "", "");
+        let mut broken = TestPlugins::new("console-reload-one-broken");
+        broken.add("noop", "noop", "", "");
+        let hosts = [working.host(), broken.host_on(2)];
+        let wasm = broken.config.dir.join("noop").join("plugin.wasm");
+        fs::write(&wasm, b"not a component").unwrap();
+
+        let reloaded = run(
+            &ConsoleCommand::Reload("noop".into()),
+            &hosts.each_ref().map(Linked::of),
+            Locale::EnUs,
+        );
+
+        let lines = reloaded.unwrap_err();
+        assert_eq!(lines.len(), 2, "{lines:?}");
+        assert_eq!(lines[0], "Reloaded plugin 'noop' on game.");
+        assert!(
+            lines[1].starts_with("Plugin 'noop' on game did not reload: "),
+            "{lines:?}"
+        );
     }
 
     #[test]
