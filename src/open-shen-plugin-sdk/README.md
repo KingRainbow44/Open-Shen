@@ -93,7 +93,7 @@ The component is `target/wasm32-wasip2/release/welcome.wasm`.
 
 ## Installing
 
-1. Create `plugins/welcome/` in the server's `[plugins] dir`.
+1. Create `welcome/` in the server's `[plugins] dir` (`plugins/` by default).
 2. Copy `welcome.wasm` into it as `plugin.wasm`, and `plugin.toml` beside it.
 3. Start the server. On a terminal, it asks whether to enable the plugin and grant its required
    capabilities, then writes the answers into its config file.
