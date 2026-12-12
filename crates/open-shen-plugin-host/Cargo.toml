@@ -12,6 +12,7 @@ fixtures = []
 [dependencies]
 bytes = { workspace = true }
 hmac = { workspace = true }
+http = { workspace = true }
 metrics = { workspace = true }
 open-shen-bootstrap = { workspace = true }
 open-shen-data = { workspace = true }
@@ -30,6 +31,7 @@ toml = { workspace = true }
 tracing = { workspace = true }
 wasmtime = { workspace = true }
 wasmtime-wasi = { workspace = true }
+wasmtime-wasi-http = { workspace = true }
 
 [dev-dependencies]
 tokio = { workspace = true, features = ["macros"] }

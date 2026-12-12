@@ -1,4 +1,5 @@
 use std::collections::HashSet;
+use std::future::Future;
 use std::io;
 use std::net::{SocketAddr, ToSocketAddrs};
 use std::path::PathBuf;
@@ -14,6 +15,7 @@ use wasmtime_wasi::cli::{IsTerminal, StdoutStream};
 use wasmtime_wasi::p2::{OutputStream, Pollable, StreamResult};
 use wasmtime_wasi::sockets::SocketAddrUse;
 use wasmtime_wasi::{FsPerms, HostWallClock, WasiCtx, WasiCtxBuilder, async_trait};
+use wasmtime_wasi_http::{RequestOptions, WasiBody, WasiHttpHooks, default_hooks};
 
 use crate::instance::Clock;
 use crate::log::PluginLog;
@@ -29,6 +31,8 @@ const PIPE_PERMIT: usize = 4096;
 pub(crate) struct Sandbox {
     config: SandboxConfig,
     network: Network,
+    /// The network entries as written, which `wasi:http` requests match by `host:port`.
+    http_hosts: Arc<HashSet<String>>,
 }
 
 #[derive(Debug)]
@@ -67,7 +71,28 @@ impl Sandbox {
             Network::Listed(Arc::new(resolve_all(&config.network)?))
         };
 
-        Ok(Self { config: config.clone(), network })
+        let http_hosts = config
+            .network
+            .iter()
+            .map(|entry| entry.to_ascii_lowercase())
+            .collect();
+
+        Ok(Self {
+            config: config.clone(),
+            network,
+            http_hosts: Arc::new(http_hosts),
+        })
+    }
+
+    /// Where the instance's `wasi:http` requests may go: nowhere for a world or worker.
+    pub(crate) fn outgoing_http(&self, io: HostIo) -> OutgoingHttp {
+        match (&self.network, io) {
+            (_, HostIo::Refused) | (Network::Closed, _) => OutgoingHttp::Closed,
+            (Network::Any, HostIo::Allowed) => OutgoingHttp::Any,
+            (Network::Listed(_), HostIo::Allowed) => {
+                OutgoingHttp::Listed(Arc::clone(&self.http_hosts))
+            }
+        }
     }
 
     /// No preopens, sockets or environment beyond what the operator opened.
@@ -187,6 +212,62 @@ fn permits(allowed: &HashSet<SocketAddr>, addr: SocketAddr, use_: SocketAddrUse)
     }
 }
 
+/// The `wasi:http` hooks of one instance.
+pub(crate) enum OutgoingHttp {
+    Closed,
+    Any,
+    Listed(Arc<HashSet<String>>),
+}
+
+impl OutgoingHttp {
+    fn allows(&self, uri: &http::Uri) -> bool {
+        match self {
+            Self::Closed => false,
+            Self::Any => true,
+            Self::Listed(hosts) => {
+                authority(uri).is_some_and(|authority| hosts.contains(&authority))
+            }
+        }
+    }
+}
+
+type Sent = Box<
+    dyn Future<
+            Output = wasmtime_wasi_http::Result<(
+                http::Response<WasiBody>,
+                Box<dyn Future<Output = wasmtime_wasi_http::Result<()>> + Send>,
+            )>,
+        > + Send,
+>;
+
+impl WasiHttpHooks for OutgoingHttp {
+    fn send_request(
+        &mut self,
+        request: http::Request<WasiBody>,
+        options: Option<RequestOptions>,
+        fut: Box<dyn Future<Output = wasmtime_wasi_http::Result<()>> + Send>,
+    ) -> Sent {
+        if self.allows(request.uri()) {
+            return default_hooks().send_request(request, options, fut);
+        }
+
+        Box::new(async { Err(wasmtime_wasi_http::Error::HttpRequestDenied) })
+    }
+}
+
+/// `host:port` as the request will connect, the port taken from the scheme when not written.
+fn authority(uri: &http::Uri) -> Option<String> {
+    let host = uri.host()?.to_ascii_lowercase();
+    let port = match (uri.port_u16(), uri.scheme_str()) {
+        (Some(port), _) => port,
+        (None, Some("http")) => 80,
+        (None, Some("https") | None) => 443,
+        (None, Some(_)) => return None,
+    };
+
+    Some(format!("{host}:{port}"))
+}
+
 /// `wasi:clocks/wall-clock` from the role's clock, so it agrees with `host.now-ms`.
 struct RoleClock(Clock);
 
@@ -298,6 +379,52 @@ mod tests {
             &allowed,
             addr("10.0.0.6:443"),
             SocketAddrUse::UdpSend
+        ));
+    }
+
+    fn reaches(outgoing: &OutgoingHttp, uri: &str) -> bool {
+        outgoing.allows(&uri.parse().unwrap())
+    }
+
+    #[test]
+    fn an_http_request_reaches_only_a_listed_host_and_port() {
+        let config = SandboxConfig {
+            network: vec!["127.0.0.1:443".into(), "LOCALHOST:8080".into()],
+            ..SandboxConfig::default()
+        };
+        let sandbox = Sandbox::resolve(&config).unwrap();
+        let service = sandbox.outgoing_http(HostIo::Allowed);
+
+        assert!(reaches(&service, "https://127.0.0.1/hook"));
+        assert!(reaches(&service, "http://localhost:8080/"));
+        assert!(!reaches(&service, "http://127.0.0.1/"));
+        assert!(!reaches(&service, "https://localhost/"));
+        assert!(!reaches(
+            &sandbox.outgoing_http(HostIo::Refused),
+            "https://127.0.0.1/"
+        ));
+    }
+
+    #[test]
+    fn a_star_reaches_anything_from_a_service_instance_only() {
+        let config = SandboxConfig {
+            network: vec!["*".into()],
+            ..SandboxConfig::default()
+        };
+        let sandbox = Sandbox::resolve(&config).unwrap();
+
+        assert!(reaches(
+            &sandbox.outgoing_http(HostIo::Allowed),
+            "https://example.com/"
+        ));
+        assert!(!reaches(
+            &sandbox.outgoing_http(HostIo::Refused),
+            "https://example.com/"
+        ));
+        let closed = Sandbox::resolve(&SandboxConfig::default()).unwrap();
+        assert!(!reaches(
+            &closed.outgoing_http(HostIo::Allowed),
+            "https://example.com/"
         ));
     }
 

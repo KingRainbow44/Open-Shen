@@ -7,6 +7,7 @@ use rand_core::{Rng, SeedableRng};
 use rand_pcg::Pcg64Mcg;
 use wasmtime::component::ResourceTable;
 use wasmtime_wasi::{WasiCtx, WasiCtxView, WasiView};
+use wasmtime_wasi_http::{WasiHttpCtx, WasiHttpCtxView, WasiHttpView};
 
 use crate::game;
 use crate::instance::{Clock, Limits, memory_cap};
@@ -14,7 +15,7 @@ use crate::kv;
 use crate::messages::{ToWorld, check_sizes, service_kind};
 use crate::plugin::{Code, LoadedPlugin};
 use crate::registrations::{check_node, event_node};
-use crate::sandbox::{HostIo, SandboxError};
+use crate::sandbox::{HostIo, OutgoingHttp, SandboxError};
 use crate::service::Timers;
 use crate::session::SessionCall;
 use crate::store::StoreError;
@@ -53,6 +54,8 @@ pub struct InstanceState {
     /// The gate session of the running worker call.
     pub(crate) session: Option<SessionCall>,
     wasi: WasiCtx,
+    http: WasiHttpCtx,
+    outgoing: OutgoingHttp,
     table: ResourceTable,
 }
 
@@ -68,6 +71,7 @@ impl InstanceState {
             _ => HostIo::Refused,
         };
         let wasi = plugin.sandbox.wasi(&plugin.log, &clock, io)?;
+        let outgoing = plugin.sandbox.outgoing_http(io);
         let limits = Limits::new(memory_cap(kind, plugin.config().memory_mib));
 
         Ok(Self {
@@ -83,6 +87,8 @@ impl InstanceState {
             mutations: 0,
             session: None,
             wasi,
+            http: WasiHttpCtx::new(),
+            outgoing,
             table: ResourceTable::new(),
         })
     }
@@ -162,6 +168,16 @@ impl InstanceState {
 impl WasiView for InstanceState {
     fn ctx(&mut self) -> WasiCtxView<'_> {
         WasiCtxView { ctx: &mut self.wasi, table: &mut self.table }
+    }
+}
+
+impl WasiHttpView for InstanceState {
+    fn http(&mut self) -> WasiHttpCtxView<'_> {
+        WasiHttpCtxView {
+            ctx: &mut self.http,
+            table: &mut self.table,
+            hooks: &mut self.outgoing,
+        }
     }
 }
 

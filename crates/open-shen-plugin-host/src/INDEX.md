@@ -20,7 +20,7 @@ the game's glue asks a `LoadedPlugin` for world and thread instances.
 - `capability.rs`: `Capabilities::resolve`, the manifest's asks intersected with the operator's
   grants; `CapabilityError` names a missing required node.
 - `engine.rs`: The process's `Engine` (component model, epoch interruption), its 1 ms epoch
-  ticker thread, the shared `Linker` and `deadline_ticks`.
+  ticker thread, the shared `Linker` (WASI 0.2 with `wasi:http`) and `deadline_ticks`.
 - `fixtures.rs`: Test-only (feature `fixtures`): `Fixtures`, a plugins dir of SDK fixture
   components with their grants and config, the host over it, and `command` to read a plugin's reply.
 - `game.rs`: `GameImports`, the game's answers to the `game` reads, `run-op`,
@@ -78,7 +78,7 @@ the game's glue asks a `LoadedPlugin` for world and thread instances.
   waited for up to `HTTP_TIMEOUT`), `HttpError` and the body caps.
 - `sandbox.rs`: `Sandbox`: the WASI context, locked down except for the operator's mounts and
   network allowlist (service instances only) and env vars; stdout and stderr go to the plugin's
-  log.
+  log; `OutgoingHttp`, the `wasi:http` hooks that send only to a listed `host:port`.
 - `series.rs`: `PluginSeries`: `open_shen_plugin_<id>__<name>` series capped at 32, and the
   host's per-plugin calls, faults, memory and dropped messages series.
 - `service.rs`: `ServiceHandle`: the service instance's own thread and job queue, `Timers`.
