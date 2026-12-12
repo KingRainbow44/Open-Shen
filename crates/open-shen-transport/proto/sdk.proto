@@ -161,3 +161,31 @@ message ListAuditRsp {
   int32 retcode = 1;
   repeated AuditEntry entries = 2;
 }
+
+message ApiKeyInfo {
+  string name = 1;
+  uint64 created_at_ms = 2;
+  string created_by = 3;
+}
+message CreateApiKeyReq {
+  string name = 1;
+  string created_by = 2;
+}
+message CreateApiKeyRsp {
+  int32 retcode = 1;          // SUCC, FAIL (a bad name or a taken one)
+  ApiKeyInfo info = 2;        // set on SUCC
+  string key = 3;             // set on SUCC, the only time it is ever sent
+  string reason = 4;          // set with FAIL
+}
+message ListApiKeysReq {}
+message ListApiKeysRsp {
+  int32 retcode = 1;
+  repeated ApiKeyInfo keys = 2; // the admin-issued keys only, never the key file's
+}
+message RevokeApiKeyReq {
+  string name = 1;
+}
+message RevokeApiKeyRsp {
+  int32 retcode = 1;
+  bool revoked = 2;           // false: no key had the name
+}

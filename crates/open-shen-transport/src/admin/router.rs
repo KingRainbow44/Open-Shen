@@ -30,16 +30,16 @@ use crate::multi::{Partition, PartitionMap};
 use crate::presence::ServerState;
 use crate::proto::{
     AccountIdReq, AccountInfo, AccountRsp, AddOfflineOpReq, AddOfflineOpRsp, AdminCommandReq,
-    AuditEntry, BanAccountReq, BanUidReq, BlockData, CommandServersReq, CreateAccountReq,
-    DeadOfflineOp, DeleteDeadOfflineOpReq, FindPlayerReq, GetAccountReq, GrantItems, HoldLoginsReq,
-    ImportBlocksReq, ImportPlayerReq, ImportPlayerRsp, KickOutcome, KickPlayerReq, ListAuditReq,
-    ListCommandsReq, ListDeadOfflineOpsReq, ListOnlineReq, ListServersReq, ListSettingsReq,
-    LoadBlocksReq, LoadPlayerReq, LocatePlayersReq, OfflineOp, OnlineCountReq, PlayerLocation,
-    PlayerNickname, PlayerPresence, PlayerRowSummary, PutSettingReq, RegisteredCommand,
-    RemoveCalendarEntriesReq, ReplacePermissionsReq, RevokeGlobalMailReq, RunCommandReq,
-    RunCommandRsp, SaveResult, SendGlobalMailReq, SendMailReq, ServerAnnounce, ServerInfo,
-    SetCalendarEntriesReq, SetPermissionsReq, UidReq, UidStandingRsp, find_player_req,
-    get_account_req, offline_op,
+    ApiKeyInfo, AuditEntry, BanAccountReq, BanUidReq, BlockData, CommandServersReq,
+    CreateAccountReq, CreateApiKeyReq, CreateApiKeyRsp, DeadOfflineOp, DeleteDeadOfflineOpReq,
+    FindPlayerReq, GetAccountReq, GrantItems, HoldLoginsReq, ImportBlocksReq, ImportPlayerReq,
+    ImportPlayerRsp, KickOutcome, KickPlayerReq, ListApiKeysReq, ListAuditReq, ListCommandsReq,
+    ListDeadOfflineOpsReq, ListOnlineReq, ListServersReq, ListSettingsReq, LoadBlocksReq,
+    LoadPlayerReq, LocatePlayersReq, OfflineOp, OnlineCountReq, PlayerLocation, PlayerNickname,
+    PlayerPresence, PlayerRowSummary, PutSettingReq, RegisteredCommand, RemoveCalendarEntriesReq,
+    ReplacePermissionsReq, RevokeApiKeyReq, RevokeGlobalMailReq, RunCommandReq, RunCommandRsp,
+    SaveResult, SendGlobalMailReq, SendMailReq, ServerAnnounce, ServerInfo, SetCalendarEntriesReq,
+    SetPermissionsReq, UidReq, UidStandingRsp, find_player_req, get_account_req, offline_op,
 };
 use crate::settings::{ClockSetting, StopServerWindow, clock_key, maintenance_key};
 use crate::wire::envelope::Context;
@@ -680,6 +680,38 @@ impl AdminRouter {
 
         self.finish_line(caller, &op, &scope, None, line, replaced)
             .await
+    }
+
+    /// The key is in the reply only, never in the audit row.
+    pub async fn create_api_key(
+        &self,
+        caller: &Caller,
+        name: &str,
+    ) -> Result<CreateApiKeyRsp, AdminError> {
+        let op = format!("create_api_key {name}");
+        let created = self.issue_api_key(caller, name).await;
+        let scope = self.broker.scope().clone();
+
+        self.finish(caller, &op, &scope, None, created).await
+    }
+
+    pub async fn list_api_keys(&self, caller: &Caller) -> Result<Vec<ApiKeyInfo>, AdminError> {
+        let route = sdk::API_KEY_LIST.to(self.broker.scope());
+        let listed = self.ask(route, &ListApiKeysReq::default(), SDK).await;
+        let listed = listed.and_then(|rsp| check(rsp.retcode).map(|()| rsp.keys));
+        let scope = self.broker.scope().clone();
+
+        self.finish(caller, "list_api_keys", &scope, None, listed)
+            .await
+    }
+
+    /// The next `/api/v1` call with the key is refused, with no restart.
+    pub async fn revoke_api_key(&self, caller: &Caller, name: &str) -> Result<(), AdminError> {
+        let op = format!("revoke_api_key {name}");
+        let revoked = self.delete_api_key(name).await;
+        let scope = self.broker.scope().clone();
+
+        self.finish(caller, &op, &scope, None, revoked).await
     }
 
     fn scope(&self, region: Option<&Region>) -> Scope {
@@ -1599,6 +1631,48 @@ impl AdminRouter {
         }
     }
 
+    /// `created_by` is the token's own name, as the key list shows it.
+    async fn issue_api_key(
+        &self,
+        caller: &Caller,
+        name: &str,
+    ) -> Result<CreateApiKeyRsp, AdminError> {
+        let created_by = match caller {
+            Caller::Token(token) => token.clone(),
+            other => other.to_string(),
+        };
+        let request = CreateApiKeyReq {
+            name: name.to_owned(),
+            created_by,
+            ..CreateApiKeyReq::default()
+        };
+
+        let route = sdk::API_KEY_CREATE.to(self.broker.scope());
+        let rsp = self.ask(route, &request, SDK).await?;
+
+        match Retcode(rsp.retcode) {
+            Retcode::SUCC => Ok(rsp),
+            Retcode::FAIL => Err(AdminError::BadArgument(rsp.reason)),
+            refused => Err(AdminError::Rejected(refused)),
+        }
+    }
+
+    async fn delete_api_key(&self, name: &str) -> Result<(), AdminError> {
+        let request = RevokeApiKeyReq {
+            name: name.to_owned(),
+            ..RevokeApiKeyReq::default()
+        };
+
+        let route = sdk::API_KEY_REVOKE.to(self.broker.scope());
+        let rsp = self.ask(route, &request, SDK).await?;
+        check(rsp.retcode)?;
+
+        match rsp.revoked {
+            true => Ok(()),
+            false => Err(AdminError::NotFound(format!("API key named {name}"))),
+        }
+    }
+
     async fn export(&self, scope: &Scope, uid: Uid) -> Result<ExportedPlayer, AdminError> {
         let request = LoadPlayerReq { uid: uid.0, ..LoadPlayerReq::default() };
         let rsp = self
@@ -2067,14 +2141,14 @@ mod tests {
         CalendarKeyBin, ChargeBack, CommandInfo, CommandServersRsp, CommandStatus,
         CreateAccountRsp, DeleteDeadOfflineOpReq, DeleteDeadOfflineOpRsp, FieldRemapEntry,
         FindPlayerRsp, GetAccountRsp, HoldLoginsReq, HoldLoginsRsp, ImportBlocksReq,
-        ImportPlayerReq, ImportPlayerRsp, KickPlayerRsp, ListAuditRsp, ListCommandsRsp,
-        ListDeadOfflineOpsRsp, ListOnlineRsp, ListServersRsp, LoadBlocksReq, LoadBlocksRsp,
-        LoadPlayerReq, LoadPlayerRsp, LocatePlayersRsp, OnlineCountRsp, ProtoLoadSchemaReq,
-        ProtoLoadSchemaRsp, ProtoRemapReq, ProtoRemapRsp, PutSettingReq, PutSettingRsp,
-        RemoveCalendarEntriesRsp, ReplacePermissionsRsp, ResetAvatarRename,
-        ResetAvatarRenameReason, RevokeGlobalMailRsp, RunCommandRsp, SaveResult, SendGlobalMailRsp,
-        SendMailRsp, ServerStatus, SetCalendarEntriesRsp, SetPermissionsRsp, UidReq,
-        online_count_rsp,
+        ImportPlayerReq, ImportPlayerRsp, KickPlayerRsp, ListApiKeysRsp, ListAuditRsp,
+        ListCommandsRsp, ListDeadOfflineOpsRsp, ListOnlineRsp, ListServersRsp, LoadBlocksReq,
+        LoadBlocksRsp, LoadPlayerReq, LoadPlayerRsp, LocatePlayersRsp, OnlineCountRsp,
+        ProtoLoadSchemaReq, ProtoLoadSchemaRsp, ProtoRemapReq, ProtoRemapRsp, PutSettingReq,
+        PutSettingRsp, RemoveCalendarEntriesRsp, ReplacePermissionsRsp, ResetAvatarRename,
+        ResetAvatarRenameReason, RevokeApiKeyRsp, RevokeGlobalMailRsp, RunCommandRsp, SaveResult,
+        SendGlobalMailRsp, SendMailRsp, ServerStatus, SetCalendarEntriesRsp, SetPermissionsRsp,
+        UidReq, online_count_rsp,
     };
 
     const UID: Uid = Uid(100_000_001);
@@ -4740,6 +4814,113 @@ mod tests {
 
         assert!(matches!(set, Err(AdminError::BadArgument(_))), "{set:?}");
         assert!(puts.try_recv().is_err());
+    }
+
+    const API_KEY: &str = "osk_0123456789abcdefghij0123456789ABCDEFGHIJ";
+
+    fn api_key_info(name: &str) -> ApiKeyInfo {
+        ApiKeyInfo {
+            name: name.to_owned(),
+            created_at_ms: 5,
+            created_by: "ops".to_owned(),
+            ..ApiKeyInfo::default()
+        }
+    }
+
+    #[tokio::test]
+    async fn create_api_key_sends_the_tokens_name_and_audits_without_the_key() {
+        let bus = InProcessBus::new();
+        let answer = |request: &CreateApiKeyReq| CreateApiKeyRsp {
+            info: Some(api_key_info(&request.name)),
+            key: API_KEY.to_owned(),
+            ..CreateApiKeyRsp::default()
+        };
+
+        let sdk = broker(&bus, ServiceKind::Sdk, 1);
+        let mut creates = fake(sdk, |sdk| sdk.route(&sdk::API_KEY_CREATE), answer).await;
+        let mut audits = answered_audits(&bus).await;
+
+        let created = router(&bus).create_api_key(&token(), "site").await.unwrap();
+
+        assert_eq!(created.key, API_KEY);
+        let asked = creates.recv().await.unwrap();
+        assert_eq!(
+            (asked.name.as_str(), asked.created_by.as_str()),
+            ("site", "ops")
+        );
+        let row = audits.recv().await.unwrap().entry.unwrap();
+        assert_eq!(
+            (row.caller.as_str(), row.op.as_str(), row.outcome.as_str()),
+            ("token ops", "create_api_key site", "ok")
+        );
+        assert!(!format!("{row:?}").contains(API_KEY));
+    }
+
+    #[tokio::test]
+    async fn a_refused_api_key_name_is_a_bad_argument_with_sdks_reason() {
+        let bus = InProcessBus::new();
+        let answer = |_: &CreateApiKeyReq| CreateApiKeyRsp {
+            retcode: Retcode::FAIL.0,
+            reason: "An API key named site already exists.".to_owned(),
+            ..CreateApiKeyRsp::default()
+        };
+
+        let sdk = broker(&bus, ServiceKind::Sdk, 1);
+        let _creates = fake(sdk, |sdk| sdk.route(&sdk::API_KEY_CREATE), answer).await;
+        let _audits = answered_audits(&bus).await;
+
+        let created = router(&bus).create_api_key(&token(), "site").await;
+
+        let reason = "An API key named site already exists.".to_owned();
+        assert_eq!(created, Err(AdminError::BadArgument(reason)));
+    }
+
+    #[tokio::test]
+    async fn list_api_keys_returns_sdks_keys_and_is_audited() {
+        let bus = InProcessBus::new();
+        let answer = |_: &ListApiKeysReq| ListApiKeysRsp {
+            keys: vec![api_key_info("site")],
+            ..ListApiKeysRsp::default()
+        };
+
+        let sdk = broker(&bus, ServiceKind::Sdk, 1);
+        let _lists = fake(sdk, |sdk| sdk.route(&sdk::API_KEY_LIST), answer).await;
+        let mut audits = answered_audits(&bus).await;
+
+        let keys = router(&bus).list_api_keys(&token()).await;
+
+        assert_eq!(keys, Ok(vec![api_key_info("site")]));
+        let row = audits.recv().await.unwrap().entry.unwrap();
+        assert_eq!(row.op, "list_api_keys");
+    }
+
+    #[tokio::test]
+    async fn revoking_an_api_key_no_key_has_the_name_of_is_not_found() {
+        let bus = InProcessBus::new();
+        let answer = |request: &RevokeApiKeyReq| RevokeApiKeyRsp {
+            revoked: request.name == "site",
+            ..RevokeApiKeyRsp::default()
+        };
+
+        let sdk = broker(&bus, ServiceKind::Sdk, 1);
+        let mut revokes = fake(sdk, |sdk| sdk.route(&sdk::API_KEY_REVOKE), answer).await;
+        let mut audits = answered_audits(&bus).await;
+        let router = router(&bus);
+
+        let revoked = router.revoke_api_key(&token(), "site").await;
+        let missing = router.revoke_api_key(&token(), "other").await;
+
+        assert_eq!(revoked, Ok(()));
+        assert_eq!(revokes.recv().await.unwrap().name, "site");
+        let missing_text = "API key named other".to_owned();
+        assert_eq!(missing, Err(AdminError::NotFound(missing_text)));
+        let row = audits.recv().await.unwrap().entry.unwrap();
+        assert_eq!(
+            (row.op.as_str(), row.outcome.as_str()),
+            ("revoke_api_key site", "ok")
+        );
+        let row = audits.recv().await.unwrap().entry.unwrap();
+        assert_eq!(row.outcome, "There is no API key named other.");
     }
 
     #[tokio::test]
