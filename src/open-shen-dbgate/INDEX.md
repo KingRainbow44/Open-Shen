@@ -29,8 +29,8 @@ key-value rows, served as queue-group rpcs.
 - `src/service/mod.rs`: `Shared`, `subscribe` and `Serving`: one listener per subject
   (`player.exists` for multi, the `player_uid` row official muip's `isUidExist` reads), the
   caller kind check, validation, lane submit, the supersede skip, each import step's node hold,
-  replies, metrics and the shutdown drain; `plugin.kv` for the regional plugin hosts, fanning
-  each write out on `plugin.kv` from its row's lane.
+  replies, metrics and the shutdown drain; `plugin.kv` for the regional plugin hosts on lanes of
+  its own, fanning each write out on `plugin.kv` from its row's lane.
 - `tests/ops.rs`: The operations against an in-memory SQLite `Store`.
 - `tests/service.rs`: `run` on the in-process broker: a uid existing before any save, undecodable
   requests, two instances on one

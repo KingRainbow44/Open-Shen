@@ -97,6 +97,8 @@ pub(crate) struct Shared {
     broker: Broker,
     login_pages: Arc<LoginPages>,
     lanes: Lanes,
+    /// Plugin key-value calls run here, so no plugin can hold up a player's save.
+    plugin_lanes: Lanes,
     supersede: Arc<SupersedeTable>,
     unkeyed: AtomicU64,
     first_uid: Uid,
@@ -114,6 +116,7 @@ impl Shared {
             broker,
             login_pages: Arc::default(),
             lanes: Lanes::start(config.lanes, config.lane_queue),
+            plugin_lanes: Lanes::start(config.lanes, config.lane_queue),
             supersede: Arc::default(),
             unkeyed: AtomicU64::new(0),
             first_uid: Uid(config.first_uid),
@@ -127,6 +130,13 @@ impl Shared {
 
     fn unkeyed(&self) -> LaneKey {
         LaneKey::Unkeyed(self.unkeyed.fetch_add(1, Ordering::Relaxed))
+    }
+
+    fn lanes(&self, key: LaneKey) -> &Lanes {
+        match key {
+            LaneKey::PluginKv(_) => &self.plugin_lanes,
+            _ => &self.lanes,
+        }
     }
 }
 
@@ -175,7 +185,11 @@ impl Serving {
 
         let shared =
             Arc::into_inner(self.shared).expect("every listener holding `Shared` has finished");
-        let abandoned = shared.lanes.drain(shared.drain_timeout).await;
+        let (lanes, plugin_lanes) = tokio::join!(
+            shared.lanes.drain(shared.drain_timeout),
+            shared.plugin_lanes.drain(shared.drain_timeout)
+        );
+        let abandoned = lanes + plugin_lanes;
         if abandoned > 0 {
             error!("{abandoned} queued dbgate jobs abandoned at shutdown");
         }
@@ -430,7 +444,7 @@ async fn accept<Q, R>(
         }
     };
 
-    let Ok(permit) = shared.lanes.reserve(planned.key) else {
+    let Ok(permit) = shared.lanes(planned.key).reserve(planned.key) else {
         static FULL: AtomicU32 = AtomicU32::new(0);
         let count = FULL.fetch_add(1, Ordering::Relaxed) + 1;
         if count == 1 || count.is_power_of_two() {
@@ -1117,7 +1131,7 @@ fn multi_delete(
 fn plugin_kv(shared: &Shared, req: PluginKvReq) -> Result<Planned<PluginKvRsp>, InvalidRequest> {
     let call = convert::plugin_kv_call(req)?;
     let lane = match call.kind {
-        PluginKvKind::List => shared.unkeyed(),
+        PluginKvKind::List => LaneKey::PluginKv(shared.unkeyed.fetch_add(1, Ordering::Relaxed)),
         PluginKvKind::Get | PluginKvKind::Write { .. } => {
             let mut hasher = DefaultHasher::new();
             (&call.plugin, &call.key).hash(&mut hasher);
@@ -1442,19 +1456,31 @@ mod tests {
         served.await.unwrap().unwrap();
     }
 
-    /// A game client of a dbgate whose `plugin.kv`, the last subject, is served.
     async fn serve_plugin_kv() -> (
         Broker,
         JoinHandle<Result<(), BrokerError>>,
         CancellationToken,
     ) {
         let bus = InProcessBus::new();
+        let shared = shared(&bus, 2, 8).await;
+        serve_plugin_kv_on(&bus, shared).await
+    }
+
+    /// A game client of a dbgate on `shared` whose `plugin.kv`, the last subject, is served.
+    async fn serve_plugin_kv_on(
+        bus: &InProcessBus,
+        shared: Shared,
+    ) -> (
+        Broker,
+        JoinHandle<Result<(), BrokerError>>,
+        CancellationToken,
+    ) {
         let (server, client) = (
-            broker(&bus, ServiceKind::Dbgate),
-            broker(&bus, ServiceKind::Game),
+            broker(bus, ServiceKind::Dbgate),
+            broker(bus, ServiceKind::Game),
         );
         let shutdown = CancellationToken::new();
-        let served = start(server, shared(&bus, 2, 8).await, &shutdown);
+        let served = start(server, shared, &shutdown);
 
         let route = client.route(&dbgate::PLUGIN_KV);
         loop {
@@ -1548,6 +1574,23 @@ mod tests {
         assert_eq!(current.result, PluginKvResult::OK);
         assert_eq!(removed.result, PluginKvResult::OK);
         assert!(got.entries.is_empty());
+        shutdown.cancel();
+        served.await.unwrap().unwrap();
+    }
+
+    #[tokio::test]
+    async fn a_plugin_kv_call_is_served_while_every_player_lane_is_busy() {
+        let bus = InProcessBus::new();
+        let shared = shared(&bus, 1, 8).await;
+        let release = block_lane(&shared, LaneKey::Unkeyed(0));
+        let (client, served, shutdown) = serve_plugin_kv_on(&bus, shared).await;
+
+        let put = call(&client, &kv(PluginKvOp::PUT, "k", Some(b"v"), None)).await;
+        let listed = call(&client, &kv(PluginKvOp::LIST, "", None, None)).await;
+
+        assert_eq!(put.result, PluginKvResult::OK);
+        assert_eq!(listed.entries.len(), 1);
+        release.notify_one();
         shutdown.cancel();
         served.await.unwrap().unwrap();
     }

@@ -19,7 +19,7 @@ pub(crate) enum LaneKey {
         kind: u32,
         owner: u32,
     },
-    /// A plugin row's `(plugin, key)`, hashed.
+    /// A plugin row's hashed `(plugin, key)`, or a counter for a list; on the plugin lanes.
     PluginKv(u64),
     /// Admin finds and the dead-letter list of every uid, spread by a counter.
     Unkeyed(u64),
