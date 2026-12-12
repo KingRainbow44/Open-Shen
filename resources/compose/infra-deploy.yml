@@ -108,6 +108,8 @@ services:
         image: ${OPEN_SHEN_REGISTRY:-ghcr.io/kingrainbow44}/open-shen/sdk:${OPEN_SHEN_TAG:?set OPEN_SHEN_TAG, e.g. 0.1.0}
         environment:
             <<: *env
+            # Failed logins are counted in this domain's `global_limits` bucket.
+            OPEN_SHEN__BROKER__NATS__JETSTREAM_DOMAIN: hub
             OPEN_SHEN__SDK__REGIONS: ${REGIONS:?set REGIONS to a TOML list of region names}
             OPEN_SHEN__SDK__DATABASE__URL: postgres://open_shen:${ACCOUNTS_DB_PASSWORD}@accounts-db/accounts
             OPEN_SHEN__SDK__GATE_ADDRESS: ${GATE_ADDRESS:?set GATE_ADDRESS to one region gate as PUBLIC_IP:GATE_1_PORT}

@@ -18,7 +18,8 @@ and the registration page.
   password login's delete and email checks, a `Session` token).
 - `src/accounts/limiter.rs`: `LoginLimiter`, `LimitKey` and the `Reserved` guard, failed logins
   per account (or unknown name) and per address (IPv6 per /64) over the 15-minute
-  `LOGIN_WINDOW`; `per_host`.
+  `LOGIN_WINDOW`, counted here and in the `LIMITS_BUCKET` KV every sdk shares (this sdk's own
+  count alone while the KV does not answer); `per_host`.
 - `src/accounts/mod.rs`: `Accounts` (password, session and combo logins, auto-create, create,
   one or many reads, permissions, bans, delete and reactivate, authkeys), `AccountError`,
   `AccountChange`.
@@ -189,6 +190,8 @@ and the registration page.
 - `tests/fixtures/turnstile.secret`: Test-only Turnstile secret file, with its trailing newline.
 - `tests/http.rs`: The client routes through `router` on in-memory SQLite: logins, refusals,
   stubs, body limit, patch config, `/server.json`, board and its page, the free top-up pay chain.
+- `tests/login_limits.rs`: Two `LoginLimiter`s sharing a JetStream bucket, and one paused through
+  `OPEN_SHEN_TEST_JETSTREAM_CONTAINER`; run with `--ignored` and `OPEN_SHEN_TEST_JETSTREAM_URL`.
 - `tests/register.rs`: The registration routes against a local siteverify stand-in.
 - `tests/settings.rs`: `Settings` put, list by prefix and delete.
 - `tests/start.rs`: `start` registering with each region's node, a superseded presence stopping

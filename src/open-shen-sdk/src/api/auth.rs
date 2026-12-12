@@ -275,7 +275,10 @@ async fn api_key(
     headers: &HeaderMap,
     client: IpAddr,
 ) -> Result<ApiKeyCaller, ApiError> {
-    let address = state.accounts.reserve_address(client, UnixMillis::now())?;
+    let address = state
+        .accounts
+        .reserve_address(client, UnixMillis::now())
+        .await?;
     let verified = state
         .keys
         .verify(header_text(headers, API_KEY_HEADER))
@@ -284,7 +287,7 @@ async fn api_key(
         .as_ref()
         .is_err_and(|refused| refused.code == ErrorCode::InvalidApiKey)
     {
-        address.keep();
+        address.keep().await;
     }
 
     verified

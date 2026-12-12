@@ -35,10 +35,10 @@ impl Accounts {
         client: IpAddr,
         now: UnixMillis,
     ) -> Result<Login, AccountError> {
-        let address = self.reserve_address(client, now)?;
+        let address = self.reserve_address(client, now).await?;
 
         let Some(owner) = self.take_game_login(ticket, now).await? else {
-            address.keep();
+            address.keep().await;
             debug!("refused a game login ticket");
             return Err(AccountError::TokenRejected);
         };

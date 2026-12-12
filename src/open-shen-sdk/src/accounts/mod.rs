@@ -25,6 +25,7 @@ use std::time::Duration;
 use open_shen_crypto::{CryptoError, PasswordKey, hash_password, verify_password};
 use open_shen_data::{AccountRow, DataError, NewAccount, Store, TokenKind, TokenRow};
 use open_shen_transport::Region;
+use open_shen_transport::kv::Kv;
 use open_shen_types::{AccountId, PermissionSet, Uid, UnixMillis};
 use tokio::sync::{OnceCell, mpsc};
 use tokio::task;
@@ -33,7 +34,7 @@ use zeroize::Zeroizing;
 
 pub use authkey::{Authkey, AuthkeyOwner};
 pub use game_login::GAME_LOGIN_TTL;
-pub use limiter::{LOGIN_WINDOW, LimitKey, LoginLimiter, Reserved};
+pub use limiter::{LIMITS_BUCKET, LOGIN_WINDOW, LimitKey, LoginLimiter, Reserved};
 pub use name::{Email, NameError, Username};
 pub use one_time::OneTimeKind;
 pub use password::{ClientPassword, PasswordError, PasswordPolicy};
@@ -230,6 +231,12 @@ impl Accounts {
         }
     }
 
+    /// Counts failed logins in `limits` as well, so every sdk sharing it enforces one limit.
+    pub fn with_shared_limits(mut self, limits: Kv) -> Self {
+        self.limiter = Arc::new(self.limiter.sharing(limits));
+        self
+    }
+
     pub(crate) fn registration_open(&self) -> bool {
         self.registration_open
     }
@@ -278,7 +285,7 @@ impl Accounts {
         now: UnixMillis,
         admit: impl FnOnce(String) -> Admitted,
     ) -> Result<Login, AccountError> {
-        let address = self.reserve_address(client, now)?;
+        let address = self.reserve_address(client, now).await?;
 
         let password = password::reveal(password, self.key.as_deref(), self.transport)?;
         let (account, created) = match self.find(identifier).await? {
@@ -292,7 +299,7 @@ impl Accounts {
                 Username::parse(identifier)?;
                 self.policy.check(&password)?;
                 if let Err(refused) = admit(identifier.to_owned()).await {
-                    address.keep();
+                    address.keep().await;
                     return Err(refused);
                 }
                 self.auto_create(identifier, &password, now).await?
@@ -679,32 +686,37 @@ impl Accounts {
         now: UnixMillis,
     ) -> Result<(), AccountError> {
         let key = LimitKey::Account(account.id);
-        let reserved = self.limiter.reserve(key, now).map_err(|retry_after_secs| {
-            throttled(format_args!("to account {}", account.id), retry_after_secs)
-        })?;
+        let reserved = self
+            .limiter
+            .reserve(key, now)
+            .await
+            .map_err(|retry_after_secs| {
+                throttled(format_args!("to account {}", account.id), retry_after_secs)
+            })?;
 
         // An empty hash is a passwordless account, which no password opens.
         let hash = account.password_hash.clone();
         if hash.is_empty() || !verify(password, hash).await? {
-            reserved.keep();
-            address.keep();
+            reserved.keep().await;
+            address.keep().await;
             debug!("wrong password for account {}", account.id);
             return Err(AccountError::WrongPassword);
         }
 
-        self.limiter.clear(key);
+        reserved.clear().await;
 
         Ok(())
     }
 
     /// A failure counted against the address up front; `keep` it when the attempt fails.
-    pub(crate) fn reserve_address(
+    pub(crate) async fn reserve_address(
         &self,
         client: IpAddr,
         now: UnixMillis,
     ) -> Result<Reserved<'_>, AccountError> {
         self.limiter
             .reserve(LimitKey::Address(client), now)
+            .await
             .map_err(|retry_after_secs| throttled(format_args!("from {client}"), retry_after_secs))
     }
 
@@ -719,7 +731,7 @@ impl Accounts {
         let mut hasher = DefaultHasher::new();
         identifier.hash(&mut hasher);
         let key = LimitKey::Unknown(hasher.finish());
-        let reserved = match self.limiter.reserve(key, now) {
+        let reserved = match self.limiter.reserve(key, now).await {
             Ok(reserved) => reserved,
             Err(retry_after_secs) => return throttled("to an unknown account", retry_after_secs),
         };
@@ -735,8 +747,8 @@ impl Accounts {
             return error.into();
         }
 
-        reserved.keep();
-        address.keep();
+        reserved.keep().await;
+        address.keep().await;
         debug!("login to an unknown account");
 
         AccountError::UnknownAccount

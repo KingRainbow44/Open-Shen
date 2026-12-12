@@ -18,6 +18,7 @@ use open_shen_bootstrap::{HttpServeError, HttpService, serve_http};
 use open_shen_crypto::PasswordKey;
 use open_shen_data::{DataError, Store};
 use open_shen_resources::{Area, LoadError, ResourcePack, ResourcesConfig};
+use open_shen_transport::kv::Kv;
 use open_shen_transport::{Broker, BrokerError, LoadReport, Presence, PresenceEvent, Region};
 use serde_json::Value;
 use tokio::sync::watch;
@@ -25,7 +26,7 @@ use tokio::task::JoinSet;
 use tokio_util::sync::CancellationToken;
 use tracing::{error, info, warn};
 
-use crate::accounts::{Accounts, run_sweep};
+use crate::accounts::{Accounts, LIMITS_BUCKET, LOGIN_WINDOW, run_sweep};
 use crate::api::FrontendState;
 use crate::api::auth::ApiKeys;
 use crate::audit::Audit;
@@ -83,8 +84,9 @@ pub async fn start(
         .frontend
         .as_ref()
         .and_then(|frontend| frontend.key_file.as_deref());
+    let accounts = Accounts::new(store.clone(), &config, key.clone());
     let services = Sdk {
-        accounts: Accounts::new(store.clone(), &config, key.clone()),
+        accounts: share_login_limits(accounts, &broker).await,
         settings: Settings::new(store.clone()),
         audit: Audit::new(store.clone(), config.audit_keep_days),
         keys: ApiKeys::load(store.clone(), key_file).map_err(SdkError::ApiKeys)?,
@@ -147,6 +149,17 @@ pub async fn start(
     }
 
     Ok(HttpService { listen: config.http.listen, router, background })
+}
+
+/// Without the KV, each sdk counts failed logins alone, as before it had one.
+async fn share_login_limits(accounts: Accounts, broker: &Broker) -> Accounts {
+    match Kv::open(broker, LIMITS_BUCKET, Some(LOGIN_WINDOW)).await {
+        Ok(limits) => accounts.with_shared_limits(limits),
+        Err(error) => {
+            warn!("failed logins are counted by this sdk alone: {error}");
+            accounts
+        }
+    }
 }
 
 /// What `/api/v1` serves from, or `None` without `[sdk.frontend]`.

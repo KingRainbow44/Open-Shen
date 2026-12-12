@@ -7,11 +7,14 @@ use open_shen_bootstrap::ConfigDoc;
 use open_shen_data::{BAN_PERMANENT, DatabaseConfig, Store};
 use open_shen_sdk::accounts::{
     AccountChange, AccountError, AccountKey, Accounts, BanUntil, ClientPassword, CreateAccount,
-    Created, GAME_LOGIN_TTL, IssuedToken, NewAccountSource,
+    Created, GAME_LOGIN_TTL, IssuedToken, LIMITS_BUCKET, LOGIN_WINDOW, NewAccountSource,
 };
 use open_shen_sdk::broker::retcode;
 use open_shen_sdk::load_config;
-use open_shen_transport::Region;
+use open_shen_transport::kv::Kv;
+use open_shen_transport::{
+    Broker, BrokerConfig, Identity, InProcessBus, Region, Scope, ServerId, ServiceKind,
+};
 use open_shen_types::{AccountId, PermissionSet, Retcode, Uid, UnixMillis};
 
 const NOW: UnixMillis = UnixMillis(1_000_000_000);
@@ -165,6 +168,46 @@ async fn parallel_wrong_passwords_cannot_outrun_the_account_limit() {
         }
     }
     assert!(checked <= 5, "{checked} wrong passwords were checked");
+}
+
+#[tokio::test]
+async fn wrong_passwords_split_over_two_sdks_throttle_the_account_on_both() {
+    let (first, store) = setup("login_failures_per_account = 2").await;
+    let text = "[sdk]\npassword_transport = \"rsa_or_plain\"\nlogin_failures_per_account = 2\n\
+                [sdk.http]\nlisten = \"127.0.0.1:0\"\n\
+                [sdk.database]\nurl = \"sqlite::memory:\"\n[broker]\nkind = \"in_process\"\n";
+    let config = load_config(&ConfigDoc::from_parts(text, Vec::new()).unwrap()).unwrap();
+    let second = Accounts::new(store, &config, None);
+    let bus = InProcessBus::new();
+    let first = first.with_shared_limits(limits(&bus, 1).await);
+    let second = second.with_shared_limits(limits(&bus, 2).await);
+    create(&first, "lumine").await;
+
+    for accounts in [&first, &second] {
+        let result = accounts
+            .login_password("lumine", plain("wrong password"), client(), NOW)
+            .await;
+        assert!(matches!(result, Err(AccountError::WrongPassword)));
+    }
+
+    for accounts in [&first, &second] {
+        let result = accounts
+            .login_password("lumine", plain(PASSWORD), client(), NOW)
+            .await;
+        assert!(matches!(result, Err(AccountError::Throttled { .. })));
+    }
+}
+
+/// sdk `server`'s handle on the `global_limits` bucket of `bus`.
+async fn limits(bus: &InProcessBus, server: u32) -> Kv {
+    let server = ServerId::new(server).unwrap();
+    let identity = Identity::new(Scope::Global, ServiceKind::Sdk, server).unwrap();
+    let config: BrokerConfig = toml::from_str("kind = \"in_process\"").unwrap();
+    let broker = Broker::in_process(bus, identity, &config);
+
+    Kv::open(&broker, LIMITS_BUCKET, Some(LOGIN_WINDOW))
+        .await
+        .unwrap()
 }
 
 #[tokio::test]
