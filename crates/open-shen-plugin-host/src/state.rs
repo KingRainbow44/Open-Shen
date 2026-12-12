@@ -245,6 +245,7 @@ impl host::Host for InstanceState {
         payload: Vec<u8>,
     ) -> Result<(), HostError> {
         check_sizes(&channel, &payload)?;
+        self.mutate()?;
 
         let message = Message { sender: self.sender(), channel, payload };
         match to {
