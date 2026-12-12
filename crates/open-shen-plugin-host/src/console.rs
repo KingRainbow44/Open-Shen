@@ -90,9 +90,24 @@ fn run(
 ) -> Result<Vec<String>, Vec<String>> {
     let (op, id, done, absent) = match command {
         ConsoleCommand::List => return Ok(list(linked, locale)),
-        ConsoleCommand::Enable(id) => (PluginAdminOp::ENABLE, id, "enabled", "not-loaded"),
-        ConsoleCommand::Disable(id) => (PluginAdminOp::DISABLE, id, "disabled", "not-running"),
-        ConsoleCommand::Reload(id) => (PluginAdminOp::RELOAD, id, "reloaded", "not-running"),
+        ConsoleCommand::Enable(id) => (
+            PluginAdminOp::ENABLE,
+            id,
+            "operator-plugin-console-enabled",
+            "operator-plugin-console-not-loaded",
+        ),
+        ConsoleCommand::Disable(id) => (
+            PluginAdminOp::DISABLE,
+            id,
+            "operator-plugin-console-disabled",
+            "operator-plugin-console-not-running",
+        ),
+        ConsoleCommand::Reload(id) => (
+            PluginAdminOp::RELOAD,
+            id,
+            "operator-plugin-console-reloaded",
+            "operator-plugin-console-not-running",
+        ),
     };
     let request = PluginAdminReq {
         op,
@@ -108,13 +123,13 @@ fn run(
         match answered.result {
             PluginAdminResult::OK => {
                 done_anywhere = true;
-                lines.push(locale.format(&message(done), &args));
+                lines.push(locale.format(done, &args));
             }
             PluginAdminResult::NOT_LOADED => {}
             _ => {
                 failed = true;
                 args.push(arg("error", &answered.error));
-                lines.push(locale.format(&message("failed"), &args));
+                lines.push(locale.format("operator-plugin-console-failed", &args));
             }
         }
     }
@@ -123,7 +138,7 @@ fn run(
         return Ok(lines);
     }
     if lines.is_empty() {
-        lines.push(locale.format(&message(absent), &[arg("id", id)]));
+        lines.push(locale.format(absent, &[arg("id", id)]));
     }
 
     Err(lines)
@@ -147,7 +162,7 @@ fn list(linked: &[Linked], locale: Locale) -> Vec<String> {
     }
 
     if lines.is_empty() {
-        lines.push(locale.text(&message("none")));
+        lines.push(locale.text("operator-plugin-console-none"));
     }
 
     lines
@@ -155,13 +170,13 @@ fn list(linked: &[Linked], locale: Locale) -> Vec<String> {
 
 fn entry(role: &str, status: &PluginStatus, locale: Locale) -> String {
     let state = match status.state {
-        PluginRunState::RUNNING => "running",
-        PluginRunState::DISABLED => "off",
-        _ => "faulted",
+        PluginRunState::RUNNING => "operator-plugin-console-running",
+        PluginRunState::DISABLED => "operator-plugin-console-off",
+        _ => "operator-plugin-console-faulted",
     };
-    let state = locale.text(&message(state));
+    let state = locale.text(state);
     let grants = match status.grants.as_str() {
-        "" => locale.text(&message("no-grants")),
+        "" => locale.text("operator-plugin-console-no-grants"),
         grants => grants.to_owned(),
     };
     let faults = i64::try_from(status.faults).unwrap_or(i64::MAX);
@@ -174,11 +189,7 @@ fn entry(role: &str, status: &PluginStatus, locale: Locale) -> String {
         ("faults", count(faults)),
         arg("grants", &grants),
     ];
-    locale.format(&message("entry"), &args)
-}
-
-fn message(name: &str) -> String {
-    format!("operator-plugin-console-{name}")
+    locale.format("operator-plugin-console-entry", &args)
 }
 
 fn arg<'a>(name: &'a str, text: &'a str) -> (&'a str, FluentValue<'a>) {
@@ -343,6 +354,22 @@ mod tests {
         assert!(
             lines[1].starts_with("Plugin 'noop' on game did not reload: "),
             "{lines:?}"
+        );
+    }
+
+    #[test]
+    fn a_plugin_without_grants_lists_none() {
+        let mut plugins = TestPlugins::new("console-no-grants");
+        plugins.add("noop", "noop", "", "");
+        let host = plugins.host();
+
+        let lines = run(&ConsoleCommand::List, &[Linked::of(&host)], Locale::EnUs);
+
+        assert_eq!(
+            lines,
+            Ok(vec![
+                "game: noop 1.0.0, running, 0 faults, grants: none".to_owned()
+            ])
         );
     }
 
