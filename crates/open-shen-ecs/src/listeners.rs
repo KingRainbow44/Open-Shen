@@ -7,7 +7,7 @@ use crate::prelude::*;
 
 /// The plugin event kinds, and the Rust events mapping to them, some plugin listens to.
 ///
-/// Fixed once every plugin's service `init` ran; each world holds a clone.
+/// Fixed once every plugin's service `init` ran, then cloned into each world.
 #[derive(Resource, Clone, Debug, Default)]
 pub struct PluginListeners {
     /// One bit per plugin event kind, by its index.

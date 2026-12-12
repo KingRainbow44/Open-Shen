@@ -25,8 +25,7 @@ pub struct ServerSection {
     pub shutdown_timeout_ms: u64,
 }
 
-/// The sections every server reads: `[server]`, `[logging]`, `[metrics]`, `[broker]` and
-/// `[plugins]`.
+/// `[server]`, `[logging]`, `[metrics]`, `[broker]` and `[plugins]`, which every server reads.
 #[derive(Clone, Debug)]
 pub struct CommonConfig {
     pub server: ServerSection,

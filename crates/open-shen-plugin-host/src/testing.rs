@@ -74,7 +74,9 @@ impl TestPlugins {
         Self { _dir: dir, config }
     }
 
-    /// Writes a manifest with the folder's name as its id; `rest` follows the fixed lines.
+    /// Writes a manifest with the folder's name as its id.
+    ///
+    /// `rest` follows the fixed lines.
     pub(crate) fn add(&mut self, folder: &str, fixture_name: &str, rest: &str, grants: &str) {
         self.add_with(folder, fixture_name, &manifest_text(folder, rest), grants);
     }

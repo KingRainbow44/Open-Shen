@@ -79,8 +79,7 @@ fn with_world<R>(
 ) -> Result<R, HostError> {
     let scope = SCOPE.take().ok_or(HostError::WrongInstance)?;
     let _restore = Restore(Some(scope));
-    // SAFETY: `scoped` holds the world's only `&mut` and leaves it unused until `run` returns,
-    // and the scope is taken while `read` runs, so no second reference comes from it.
+    // SAFETY: `scoped` leaves the only `&mut` unused until `run` returns, and we took the scope.
     let world = unsafe { &mut *scope.world.as_ptr() };
 
     read(world, scope.plugin)

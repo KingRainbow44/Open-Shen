@@ -1,4 +1,4 @@
-//! Imports linked so a plugin importing the whole world loads; each answers, never traps.
+//! Answering stubs for the imports we don't serve, so a plugin importing them all loads.
 
 use crate::state::InstanceState;
 use crate::wit::http::HttpResponse;

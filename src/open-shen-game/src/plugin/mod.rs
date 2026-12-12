@@ -114,7 +114,9 @@ impl GamePlugins {
         }
     }
 
-    /// Gives `world` its plugin slots and listeners; `id` is the world task's.
+    /// Gives `world` its plugin slots and listeners.
+    ///
+    /// `id` is the world task's.
     pub(crate) fn attach(self: &Arc<Self>, world: &mut World, id: u64) {
         world.insert_resource(self.listeners.clone());
         world.insert_resource(PluginWorld::new(Arc::clone(self), id));

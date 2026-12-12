@@ -12,7 +12,9 @@ pub(crate) struct FaultWindow {
 }
 
 impl FaultWindow {
-    /// Records a fault; true when it trips the breaker.
+    /// Records a fault.
+    ///
+    /// True when it trips the breaker.
     pub(crate) fn record(&mut self, now: Instant) -> bool {
         while let Some(oldest) = self.recent.front()
             && now.duration_since(*oldest) > BREAKER_WINDOW

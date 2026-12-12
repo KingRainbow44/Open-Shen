@@ -104,7 +104,7 @@ impl InstanceState {
         }
     }
 
-    /// Subscriptions and commands hold for the whole process, so only the service's `init` makes them.
+    /// Refuses registering outside the service `init`, since registrations hold process-wide.
     fn registering(&self) -> Result<(), HostError> {
         if matches!(self.kind, InstanceKind::Service) && self.in_init {
             Ok(())

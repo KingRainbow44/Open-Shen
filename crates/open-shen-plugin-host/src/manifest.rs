@@ -66,7 +66,9 @@ impl ApiVersion {
         })
     }
 
-    /// `0.x` needs the exact minor; from `1.0`, the same major and a minor at or below the host's.
+    /// `0.x` needs the exact minor.
+    ///
+    /// From `1.0`, the same major and a minor at or below the host's.
     pub fn runs_on(self, host: Self) -> bool {
         if self.major == 0 || host.major == 0 {
             return self == host;
@@ -102,7 +104,7 @@ pub struct Manifest {
     pub services: Vec<ServiceKind>,
     pub instances: InstanceMode,
     pub description: String,
-    /// Informational; the host never reads it.
+    /// Informational only, the host never reads it.
     pub license: String,
     pub requires: PermissionSet,
     pub optional: PermissionSet,

@@ -1,4 +1,4 @@
-//! Rust guest SDK for Open Shen server plugins: the `open-shen:plugin` bindings and a `Plugin` trait.
+//! The Rust guest SDK for Open Shen server plugins: `open-shen:plugin` bindings and `Plugin`.
 
 pub mod bindings {
     wit_bindgen::generate!({

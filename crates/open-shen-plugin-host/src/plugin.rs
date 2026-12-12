@@ -115,7 +115,9 @@ impl LoadedPlugin {
         self.registrations_mut().clone()
     }
 
-    /// A world or thread instance for the game's glue; nothing runs until its first call.
+    /// A world or thread instance for the game's glue.
+    ///
+    /// Nothing runs until its first call.
     pub fn instance(self: &Arc<Self>, kind: InstanceKind, clock: Clock) -> PluginInstance {
         PluginInstance::new(self.clone(), kind, clock)
     }
@@ -124,7 +126,9 @@ impl LoadedPlugin {
         self.disabled.load(Ordering::Relaxed)
     }
 
-    /// Lifts the fault breaker; the next call creates a fresh instance.
+    /// Lifts the fault breaker.
+    ///
+    /// The next call creates a fresh instance.
     pub fn enable(&self) {
         self.faults().clear();
         self.disabled.store(false, Ordering::Relaxed);
@@ -167,7 +171,9 @@ impl LoadedPlugin {
         }
     }
 
-    /// Logs and counts the fault; past the breaker's limit the plugin stops on this process.
+    /// Logs and counts the fault.
+    ///
+    /// Past the breaker's limit the plugin stops on this process.
     pub(crate) fn record_fault(&self, fault: &Fault) {
         let _entered = self.log.span().enter();
         warn!("plugin faulted ({}): {}", fault.kind.label(), fault.detail);

@@ -17,7 +17,7 @@ const TAG_BYTES: usize = 32;
 
 /// Compiled plugins under `[plugins] cache_dir`, keyed by module hash and engine config.
 ///
-/// Each file carries an HMAC under a key only this host knows, since `deserialize` trusts its input.
+/// Each file carries an HMAC under a key only this host knows: `deserialize` trusts its input.
 pub(crate) struct CompileCache {
     dir: PathBuf,
     key: [u8; KEY_BYTES],

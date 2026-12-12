@@ -368,7 +368,9 @@ impl ResourceLimiter for Limits {
     }
 }
 
-/// A refused growth explains whatever trap follows it; Rust guests abort on a failed allocation.
+/// Names a trap's fault, blaming a refused growth for whatever trap follows it.
+///
+/// Rust guests abort on a failed allocation, so the trap alone says little.
 fn classify(error: &wasmtime::Error, limits: &Limits) -> FaultKind {
     if limits.memory_refused {
         FaultKind::Memory

@@ -250,7 +250,9 @@ impl<'a> LoadEnv<'a> {
     }
 }
 
-/// Every folder of `dir` holding a manifest that parses; the others can't be enabled anyway.
+/// Every folder of `dir` holding a manifest that parses.
+///
+/// The others can't be enabled anyway.
 fn discover(dir: &Path) -> Vec<(PathBuf, Manifest)> {
     let entries = match fs::read_dir(dir) {
         Ok(entries) => entries,

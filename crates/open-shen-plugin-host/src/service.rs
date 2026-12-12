@@ -9,7 +9,7 @@ use crate::wit::host::TimerRepeat;
 use crate::wit::messages::Message;
 use crate::wit::types::InstanceKind;
 
-/// Jobs waiting for a plugin's service thread; past it, posts are refused.
+/// Jobs that may wait for a plugin's service thread before posts are refused.
 pub(crate) const SERVICE_QUEUE: usize = 1024;
 const MAX_TIMERS: usize = 256;
 /// A repeating timer of 0 ms would spin the service thread.
@@ -34,7 +34,9 @@ pub struct ServiceHandle {
 }
 
 impl ServiceHandle {
-    /// Returns once the service instance has run `init`; a fault there fails the spawn.
+    /// Returns once the service instance has run `init`.
+    ///
+    /// A fault there fails the spawn.
     pub(crate) fn spawn(plugin: Arc<LoadedPlugin>, clock: Clock) -> Result<Self, Fault> {
         let (jobs, inbox) = mpsc::sync_channel(SERVICE_QUEUE);
         plugin.set_service(jobs.clone());
@@ -150,7 +152,7 @@ fn fire_due_timers(instance: &mut PluginInstance) {
     }
 }
 
-/// A service instance's timers; they go with the instance when a fault drops it.
+/// A service instance's timers, which go with the instance when a fault drops it.
 #[derive(Debug, Default)]
 pub(crate) struct Timers {
     last_id: u64,

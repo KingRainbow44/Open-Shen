@@ -6,7 +6,7 @@ use tracing::{Span, debug, error, info, info_span, trace, warn};
 use crate::manifest::PluginId;
 use crate::wit::host::LogLevel;
 
-/// Lines a plugin may log per window; past it lines are dropped and counted.
+/// Lines a plugin may log per window before the rest are dropped and counted.
 const LINES_PER_WINDOW: u32 = 100;
 const WINDOW: Duration = Duration::from_secs(1);
 

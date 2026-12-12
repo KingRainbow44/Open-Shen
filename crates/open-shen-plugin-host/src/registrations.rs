@@ -1,7 +1,9 @@
 use crate::wit::commands::CommandSpec;
 use crate::wit::events::{CheckKind, EventKind, Mode};
 
-/// What a plugin's service instance registered in `init`; it holds for every instance in the process.
+/// What a plugin's service instance registered in `init`.
+///
+/// It holds for every instance in the process.
 #[derive(Clone, Debug, Default)]
 pub struct Registrations {
     events: Vec<(EventKind, Mode)>,

@@ -11,7 +11,7 @@ use crate::types::{Context, HostError, InstanceKind};
 
 const HTTP_NOT_FOUND: u16 = 404;
 
-/// A server plugin; every method defaults to doing nothing, allowing or passing.
+/// A server plugin, whose methods default to doing nothing, allowing or passing.
 pub trait Plugin {
     fn init(_cx: &Init) -> Result<(), String> {
         Ok(())
@@ -73,7 +73,7 @@ pub trait Plugin {
 
 /// What `Plugin::init` registers through.
 ///
-/// Registrations reach the host from the service instance only; other instances skip them.
+/// Only the service instance's registrations reach the host.
 pub struct Init {
     config: String,
     context: Context,

@@ -188,7 +188,9 @@ impl GameBuilder {
         self
     }
 
-    /// Loads the enabled server plugins now; their commands join the tree `build` makes.
+    /// Loads the enabled server plugins now.
+    ///
+    /// Their commands join the tree `build` makes.
     #[cfg(feature = "plugins")]
     pub fn plugins(mut self, config: &PluginsConfig, identity: &Identity) -> Self {
         let clock = self.clock.clone();

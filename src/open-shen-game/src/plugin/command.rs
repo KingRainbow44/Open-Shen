@@ -39,7 +39,9 @@ pub struct PluginCommand {
     pub(crate) targeted: bool,
 }
 
-/// One tree per plugin and first word; a tree that can't join `present` is left out.
+/// One tree per plugin and first word.
+///
+/// A tree that can't join `present` is left out.
 pub(crate) fn command_defs(
     plugins: &GamePlugins,
     present: &CommandRegistry,
@@ -213,7 +215,9 @@ pub(crate) fn run_world_command(
     answer(reply.ok_or_else(|| "The plugin is busy with another call.".to_owned())?)
 }
 
-/// `command` on its plugin's service instance; blocks, so off the async threads only.
+/// `command` on its plugin's service instance.
+///
+/// Blocks, so off the async threads only.
 pub(crate) fn run_service_command(
     env: &RuntimeEnv,
     command: PluginCommand,

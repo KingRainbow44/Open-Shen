@@ -9,7 +9,7 @@ use crate::state::InstanceState;
 use crate::wasi_io;
 use crate::wit::Plugin;
 
-/// One epoch tick; call deadlines are counted in ticks.
+/// One epoch tick, the unit wasmtime counts call deadlines in.
 pub(crate) const EPOCH_TICK: Duration = Duration::from_millis(1);
 
 /// The process's one engine, shared by every host in an all-in-one, with its epoch ticker.
@@ -35,7 +35,9 @@ pub(crate) fn engine() -> &'static Engine {
     })
 }
 
-/// Locked-down WASI 0.2 and the whole `open-shen:plugin` world; any other import fails the load.
+/// Locked-down WASI 0.2 and the whole `open-shen:plugin` world.
+///
+/// Any other import fails the load.
 pub(crate) fn linker() -> &'static Linker<InstanceState> {
     static LINKER: OnceLock<Linker<InstanceState>> = OnceLock::new();
     LINKER.get_or_init(|| {

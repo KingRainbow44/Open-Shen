@@ -36,9 +36,9 @@ impl Default for PluginsConfig {
 pub struct PluginConfig {
     /// Intersected with the manifest's `requires` and `optional`.
     pub grants: PermissionSet,
-    /// Higher runs first; ties go by plugin id.
+    /// Higher runs first, ties going by plugin id.
     pub priority: i32,
-    /// Hex; a `plugin.wasm` with another hash refuses to load.
+    /// The hex digest `plugin.wasm` must match, or it refuses to load.
     pub sha256: Option<String>,
     /// Overrides the linear memory cap of every instance of the plugin.
     pub memory_mib: Option<u32>,

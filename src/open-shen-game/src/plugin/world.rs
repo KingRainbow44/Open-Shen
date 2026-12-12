@@ -23,7 +23,7 @@ const TIMER_CAP: usize = 256;
 pub(crate) struct PluginWorld {
     plugins: Arc<GamePlugins>,
     id: u64,
-    /// Locked never, only reached through `&mut`; the `Mutex` makes the resource `Sync`.
+    /// Never locked, since only `&mut` reaches it: the `Mutex` only makes the resource `Sync`.
     slots: Vec<Mutex<Slot>>,
     /// By plugin index, then the id the plugin was given.
     timers: Vec<BTreeMap<u64, Armed>>,

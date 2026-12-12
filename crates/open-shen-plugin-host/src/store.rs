@@ -47,7 +47,9 @@ impl LocalStore {
         Ok(())
     }
 
-    /// Writes only while the row holds `expected` (None: absent); false when it doesn't.
+    /// Writes only while the row holds `expected` (None: absent).
+    ///
+    /// Returns false when it doesn't.
     pub(crate) fn cas(
         &mut self,
         key: String,

@@ -172,7 +172,9 @@ fn resolve_all(entries: &[String]) -> Result<HashSet<SocketAddr>, SandboxError> 
     Ok(allowed)
 }
 
-/// Implicit binds use the wildcard address on an ephemeral port; anything else needs the list.
+/// Implicit binds use the wildcard address on an ephemeral port.
+///
+/// Anything else needs the list.
 fn permits(allowed: &HashSet<SocketAddr>, addr: SocketAddr, use_: SocketAddrUse) -> bool {
     match use_ {
         SocketAddrUse::TcpBind | SocketAddrUse::UdpBind => {

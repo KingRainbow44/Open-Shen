@@ -12,7 +12,9 @@ use crate::wit::types::{HostError, InstanceKind, Vec3};
 const GAME_READ: &str = "game.read";
 const SYSTEM_MESSAGE: &str = "game.write.system_message";
 
-/// What the game answers for a world or thread instance; each reads the world of the running call.
+/// What the game answers for a world or thread instance.
+///
+/// Each reads the world of the running call.
 #[derive(Clone, Copy, Debug)]
 pub struct GameImports {
     pub player: fn(u32) -> Result<Option<PlayerInfo>, HostError>,
@@ -28,7 +30,9 @@ pub struct GameImports {
 
 static IMPORTS: OnceLock<GameImports> = OnceLock::new();
 
-/// Called once by the game before its first world call; a second call keeps the first table.
+/// Called once by the game before its first world call.
+///
+/// A second call keeps the first table.
 pub fn install_game_imports(imports: GameImports) {
     let _ = IMPORTS.set(imports);
 }
