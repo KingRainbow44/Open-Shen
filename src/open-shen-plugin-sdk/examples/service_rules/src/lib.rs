@@ -1,4 +1,4 @@
-//! Answers the sdk, dispatch and multi checks by its config's rules, and records their events and node's.
+//! Answers the sdk, dispatch and multi checks by its rules, and records their events and node's.
 
 use std::cell::RefCell;
 use std::sync::OnceLock;
