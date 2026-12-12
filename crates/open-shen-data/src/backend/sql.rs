@@ -585,24 +585,23 @@ where
         let mut purged = Vec::with_capacity(due.len());
         for row in &due {
             let id: i64 = row.try_get(0)?;
-            // Account first, so a reactivation since the select keeps its tokens; strays expire.
+            // One transaction, so a failed delete leaves no identity pointing at a gone account.
+            let mut purge = self.pool.begin().await?;
+            // Account first, so a reactivation since the select keeps its tokens.
             let deleted = sqlx::query(DELETE_DUE_ACCOUNT)
                 .bind(id)
                 .bind(stored_millis(now))
-                .fetch_optional(&self.pool)
+                .fetch_optional(&mut *purge)
                 .await?;
             if deleted.is_none() {
                 continue;
             }
 
-            sqlx::query(DELETE_ACCOUNT_TOKENS)
-                .bind(id)
-                .execute(&self.pool)
-                .await?;
-            sqlx::query(DELETE_ACCOUNT_IDENTITIES)
-                .bind(id)
-                .execute(&self.pool)
-                .await?;
+            for statement in [DELETE_ACCOUNT_TOKENS, DELETE_ACCOUNT_IDENTITIES] {
+                sqlx::query(statement).bind(id).execute(&mut *purge).await?;
+            }
+
+            purge.commit().await?;
             purged.push(AccountId(read_u32("account", id, "id", id)?));
         }
 
