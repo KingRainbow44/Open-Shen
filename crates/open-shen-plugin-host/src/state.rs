@@ -28,6 +28,8 @@ use crate::wit::{metrics, storage};
 const MAX_CHANNEL: usize = 64;
 /// In bytes.
 const MAX_PAYLOAD: usize = 64 * 1024;
+/// Host calls with side effects one call into a plugin may make.
+const MAX_MUTATIONS: u32 = 64;
 const STORAGE_LOCAL: &str = "storage.local";
 const COMMAND_REGISTER: &str = "command.register";
 
@@ -43,6 +45,8 @@ pub struct InstanceState {
     pub(crate) in_init: bool,
     /// The running call's deadline, which a WASI call that waits may not pass.
     pub(crate) call_ends: Instant,
+    /// Host calls with side effects made in the running call.
+    pub(crate) mutations: u32,
     wasi: WasiCtx,
     table: ResourceTable,
 }
@@ -69,6 +73,7 @@ impl InstanceState {
             timers: Timers::default(),
             in_init: false,
             call_ends: Instant::now(),
+            mutations: 0,
             wasi,
             table: ResourceTable::new(),
         })
@@ -116,6 +121,17 @@ impl InstanceState {
         } else {
             Err(HostError::Denied(node.to_owned()))
         }
+    }
+
+    /// Counts one host call with side effects against the running call's cap.
+    pub(crate) fn mutate(&mut self) -> Result<(), HostError> {
+        if self.mutations >= MAX_MUTATIONS {
+            return Err(HostError::LimitReached("mutations per call".into()));
+        }
+
+        self.mutations += 1;
+
+        Ok(())
     }
 
     fn sender(&self) -> Sender {

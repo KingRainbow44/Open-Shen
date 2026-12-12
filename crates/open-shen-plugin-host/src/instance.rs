@@ -140,6 +140,7 @@ impl PluginInstance {
         let state = live.store.data_mut();
         state.limits.forget_refusal();
         state.call_ends = Instant::now() + self.deadline;
+        state.mutations = 0;
         live.store.set_epoch_deadline(deadline_ticks(self.deadline));
 
         let started = Instant::now();

@@ -89,6 +89,7 @@ impl game::Host for InstanceState {
 
     fn send_system_message(&mut self, uid: u32, text: String) -> Result<(), HostError> {
         self.require(SYSTEM_MESSAGE)?;
+        self.mutate()?;
         (imports(self.kind())?.send_system_message)(uid, text)
     }
 }
@@ -106,6 +107,26 @@ mod tests {
             .world(1)
             .call(|_, store| Ok(store.data_mut().players_in_world()));
         assert!(matches!(read, Ok(Err(HostError::Denied(node))) if node == GAME_READ));
+    }
+
+    #[test]
+    fn a_call_makes_at_most_64_mutations_and_the_next_call_starts_over() {
+        let loaded = Loaded::new("mutations", "noop", &[SYSTEM_MESSAGE]);
+        let mut world = loaded.world(1);
+        let mut send = || {
+            world.call(|_, store| {
+                let state = store.data_mut();
+                let sent: Vec<_> = (0..=64)
+                    .map(|_| state.send_system_message(1, "hi".into()))
+                    .collect();
+                Ok(sent)
+            })
+        };
+
+        for sent in [send().unwrap(), send().unwrap()] {
+            assert!(!matches!(sent[63], Err(HostError::LimitReached(_))));
+            assert!(matches!(sent[64], Err(HostError::LimitReached(_))));
+        }
     }
 
     #[test]
