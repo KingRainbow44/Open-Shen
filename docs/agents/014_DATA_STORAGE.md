@@ -444,7 +444,10 @@ advisory lock behind pgbouncer in transaction mode can stay on a pooled connecti
 starts). Otherwise it takes sqlx's advisory lock on Postgres, reads the ledger again under it and
 applies what is still missing, so several dbgates starting at once migrate once. A database
 holding a migration this binary does not know makes sqlx fail with a missing-version error, which
-`connect` returns, so an older binary never runs against a newer schema. Files are append-only:
+`connect` returns, so an older binary does not run against a schema that already holds a newer
+migration. On Postgres an older binary can still start while a newer one is mid-apply: it reads a
+clean ledger it knows and takes no lock. It could before too, but only until the newer one took
+the lock; now it lasts until the newer one commits its first migration. Files are append-only:
 an applied migration is never edited (sqlx checksums them).
 
 ### Types
