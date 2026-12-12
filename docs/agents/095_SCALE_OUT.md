@@ -982,3 +982,10 @@ follow these answers.
 - [12-12-2026] (16:05:00) From the leaf review: region leases and state live in the region's
   JetStream domain, global state in `hub`, `jetstream_domain` joins phase 7 (3.0). The lost
   account changes of a cut link get 3.12 and phase 16.
+- [12-12-2026] (15:54:00) Phase 6 built on `feat/gate-udp-shards` (PLT-359). The shard is
+  `conv % shards`, not the top bits, so any count up to 64 works; the server picks the conv in the
+  establish and the 7.2 client takes any nonzero one. A datagram reaching another shard's socket
+  is handed to the owner over a channel; a reuseport eBPF steering program was not needed, since
+  the 4-tuple only changes on a NAT rebinding. One dispatcher task splits the tunnel events over
+  the routers. Default shards are the cores up to 8 on Linux only: the BSDs give all unicast to
+  one socket of a reuseport group. In-game checks not run.
