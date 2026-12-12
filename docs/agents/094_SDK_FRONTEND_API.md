@@ -390,11 +390,12 @@ Rules for every package:
   deleted is `account_deleted`; else `issue_one_time(PasswordReset, email)`. Codes:
   `bad_request`, `invalid_api_key`, `invalid_email`, `account_not_found`, `account_deleted`,
   `internal`, `unavailable`.
-- **`POST /password-reset`** `{token, new_password}` -> 204. Check the policy before redeeming,
-  so a bad password doesn't spend the token. `redeem_one_time(PasswordReset)`; the account must
-  exist, not be deleted, and still have the email in `detail` (else `invalid_token`); set the
-  password; set `email_verified_at` if it was unset; end the same tokens as a change. Codes: `bad_request`, `rate_limited`, `invalid_token`, `invalid_password`,
-  `internal`, `unavailable`.
+- **`POST /password-reset`** `{token, new_password}` -> 204. Check the policy and hash before
+  redeeming, so a bad password or a timeout doesn't spend the token.
+  `redeem_one_time(PasswordReset)`; under `self.writes`, the account must exist, not be deleted,
+  and still have the email in `detail` (else `invalid_token`); set the password; set
+  `email_verified_at` if it was unset; end the same tokens as a change. Codes: `bad_request`,
+  `rate_limited`, `invalid_token`, `invalid_password`, `internal`, `unavailable`.
 - **Tests:** change with the right and a wrong current password; a passwordless account sets
   one without `current_password` and then logs in with it (`accounts.login_password`); a change
   ends the account's other web sessions and its game session token and returns a working session;
@@ -520,10 +521,10 @@ Rules for every package:
   (no email, or no `email_verified_at`) is refused with `AccountError::EmailUnverified` in
   `login_password` (after the password and delete checks, so a wrong guess learns nothing), in
   `issue_combo` and in `verify_combo` (so a session or combo from before the switch can't reach
-  the gate). `load_config` refuses `auto_create` with the switch on. `envelope.rs`: shield and granter answer
-  `ApiRetcode::LoginFailed` (-111), ma-passport `PassportRetcode::InvalidRequest` (-1), both with
-  the text "Verify your email address before you log in." through `refusal_text`, the path the
-  throttle message already takes in the client.
+  the gate). `load_config` refuses `auto_create` with the switch on. `envelope.rs`: shield and
+  granter answer `ApiRetcode::LoginFailed` (-111), ma-passport `PassportRetcode::InvalidRequest`
+  (-1), both with the text "Verify your email address before you log in." through
+  `refusal_text`, the path the throttle message already takes in the client.
 - **Register redirect:** with `frontend_url` set, `GET /account/register` answers 302 and `POST`
   303 to `<frontend_url>/register`, and `/login-platform/index.html` 302 to the same (the browser
   keeps the client's `#/email-register` fragment), whether or not registration is open or
