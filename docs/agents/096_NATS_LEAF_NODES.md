@@ -65,7 +65,8 @@ user and password rather than a second NATS):
 
 - `infra`: sdk, dispatch and every server on infra's NATS. `jetstream: enabled`. Exports as
   services the sdk calls in `catalogue::sdk::REGION_RPCS` (`token.verify`, `account.get`,
-  `authkey.issue`, `setting.list`, `setting.put`, `audit.append`, `audit.list`) under
+  `account.get_many`, `authkey.issue`, `setting.list`, `setting.put`, `audit.append`,
+  `audit.list`) under
   `global.sdk.`, and `global.<sdk|dispatch>.plugin.msg`, `.plugin.cast` and `.*.plugin.msg`.
   Exports `sdk::REGION_TOPICS` (`global.sdk.account.changed`, `global.sdk.setting.changed`) as
   streams. Imports from each region `<region>.>` as a service and

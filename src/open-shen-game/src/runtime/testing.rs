@@ -27,14 +27,15 @@ use open_shen_transport::proto::get_account_req::Key;
 use open_shen_transport::proto::{
     AccountChangedNotify, AccountInfo, AppendOfflineOpReq, AppendOfflineOpRsp, BlockData,
     BlockSaveResult, ClaimHomeReq, ClaimHomeRsp, ClaimMailsReq, ClaimMailsRsp, CommitOutcome,
-    GetAccountReq, GetAccountRsp, GetMailsReq, GetMailsRsp, GlobalMailNotify, HomeClaimOutcome,
-    ListOfflineOpsReq, ListOfflineOpsRsp, ListServersReq, ListServersRsp, LoadBlocksReq,
-    LoadBlocksRsp, LoadHomeReq, LoadHomeRsp, LoadPlayerReq, LoadPlayerRsp, LocatePlayersReq,
-    LocatePlayersRsp, LoginAbortNotify, LoginCommitReq, LoginCommitRsp, MpStatusVersion,
-    NewMailNotify, OfflineOpData, ParkOfflineOpReq, ParkOfflineOpRsp, PlayerStatus,
-    PlayerStatusNotify, ReleaseHomeNotify, RemoveMpStatusNotify, SaveBlocksReq, SaveBlocksRsp,
-    SaveHomeReq, SaveHomeRsp, SavePlayerReq, SavePlayerRsp, SaveResult, SendMailReq, SendMailRsp,
-    ServerInfo, SocialPushNotify, TrimOfflineOpsReq, TrimOfflineOpsRsp, TunnelSessionOpen,
+    GetAccountReq, GetAccountRsp, GetAccountsReq, GetAccountsRsp, GetMailsReq, GetMailsRsp,
+    GlobalMailNotify, HomeClaimOutcome, ListOfflineOpsReq, ListOfflineOpsRsp, ListServersReq,
+    ListServersRsp, LoadBlocksReq, LoadBlocksRsp, LoadHomeReq, LoadHomeRsp, LoadPlayerReq,
+    LoadPlayerRsp, LocatePlayersReq, LocatePlayersRsp, LoginAbortNotify, LoginCommitReq,
+    LoginCommitRsp, MpStatusVersion, NewMailNotify, OfflineOpData, ParkOfflineOpReq,
+    ParkOfflineOpRsp, PlayerStatus, PlayerStatusNotify, ReleaseHomeNotify, RemoveMpStatusNotify,
+    SaveBlocksReq, SaveBlocksRsp, SaveHomeReq, SaveHomeRsp, SavePlayerReq, SavePlayerRsp,
+    SaveResult, SdkBackNotify, SendMailReq, SendMailRsp, ServerInfo, SocialPushNotify,
+    TrimOfflineOpsReq, TrimOfflineOpsRsp, TunnelSessionOpen,
 };
 #[cfg(feature = "feature-home")]
 use open_shen_transport::proto::{PeekBriefsReq, PeekBriefsRsp};
@@ -1037,10 +1038,11 @@ async fn answer_brief_peeks(mut peeks: Service<PeekBriefsReq, PeekBriefsRsp>, ro
     }
 }
 
-/// Serves sdk's `account.get` on `bus`, in the global scope sdk runs in.
+/// Serves sdk's `account.get` and `account.get_many` on `bus`, in the global scope sdk runs in.
 pub(crate) struct Sdk {
     broker: Broker,
     gets: Service<GetAccountReq, GetAccountRsp>,
+    batches: Service<GetAccountsReq, GetAccountsRsp>,
 }
 
 impl Sdk {
@@ -1049,10 +1051,12 @@ impl Sdk {
         let config: BrokerConfig = toml::from_str("kind = \"in_process\"").unwrap();
         let sdk = Broker::in_process(bus, identity, &config);
         let gets = sdk.route(&catalogue::sdk::ACCOUNT_GET);
-        let group = Delivery::Queue(QueueGroup::service(ServiceKind::Sdk));
+        let batches = sdk.route(&catalogue::sdk::ACCOUNT_GET_MANY);
+        let group = || Delivery::Queue(QueueGroup::service(ServiceKind::Sdk));
 
         Self {
-            gets: sdk.serve(&gets, group).await.unwrap(),
+            gets: sdk.serve(&gets, group()).await.unwrap(),
+            batches: sdk.serve(&batches, group()).await.unwrap(),
             broker: sdk,
         }
     }
@@ -1101,6 +1105,47 @@ impl Sdk {
         request.reply(&reply).await.unwrap();
 
         id
+    }
+
+    /// The next `account.get_many`, unanswered.
+    pub(crate) async fn next_batch(&mut self) -> Request<GetAccountsReq, GetAccountsRsp> {
+        within(self.batches.next()).await.unwrap()
+    }
+
+    /// The next `account.get_many` asked within `wait`, unanswered.
+    pub(crate) async fn batch_within(
+        &mut self,
+        wait: Duration,
+    ) -> Option<Request<GetAccountsReq, GetAccountsRsp>> {
+        timeout(wait, self.batches.next()).await.ok().flatten()
+    }
+
+    /// Answers the next `account.get_many` with `FAIL`, returning the requested ids.
+    pub(crate) async fn fail_batch(&mut self) -> Vec<u32> {
+        let request = self.next_batch().await;
+        let asked = request.message.account_ids.clone();
+        let reply = GetAccountsRsp {
+            retcode: Retcode::FAIL.0,
+            ..GetAccountsRsp::default()
+        };
+        request.reply(&reply).await.unwrap();
+
+        asked
+    }
+
+    /// Answers the next `account.get_many` with `accounts`, returning the requested ids.
+    pub(crate) async fn answer_batch(&mut self, accounts: Vec<AccountInfo>) -> Vec<u32> {
+        let request = self.next_batch().await;
+        let asked = request.message.account_ids.clone();
+        let reply = GetAccountsRsp {
+            retcode: Retcode::SUCC.0,
+            accounts,
+            ..GetAccountsRsp::default()
+        };
+
+        request.reply(&reply).await.unwrap();
+
+        asked
     }
 }
 
@@ -1300,6 +1345,16 @@ impl Harness {
 
     pub(crate) async fn sdk(&self) -> Sdk {
         Sdk::serve(&self.bus).await
+    }
+
+    /// Publishes `node.sdk.back`, as node does when an sdk registers with none live.
+    pub(crate) async fn sdk_back(&self) {
+        let node = broker(&self.bus, ServiceKind::Node, 1);
+        let route = node.topic(&catalogue::node::SDK_BACK);
+        let notify = SdkBackNotify::default();
+        node.publish(&route, &notify, &Context::new_trace())
+            .await
+            .unwrap();
     }
 
     pub(crate) async fn multi(&self) -> Multi {

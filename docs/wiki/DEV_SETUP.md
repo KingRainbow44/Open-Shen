@@ -152,6 +152,8 @@ enables them is set:
 | Variable | Example | Runs |
 |---|---|---|
 | `OPEN_SHEN_TEST_NATS_URL` | `nats://127.0.0.1:4222` | The transport tests against a real NATS server |
+| `OPEN_SHEN_TEST_JETSTREAM_URL` | `nats://127.0.0.1:4222` | The key-value and lease tests against a NATS server running JetStream in domain `hub` |
+| `OPEN_SHEN_TEST_JETSTREAM_CONTAINER` | `kv-nats` | The docker container behind `OPEN_SHEN_TEST_JETSTREAM_URL`, which the lease tests pause |
 | `OPEN_SHEN_TEST_POSTGRES_URL` | `postgres://user:password@127.0.0.1/open_shen_test` | The storage tests against Postgres, as well as SQLite |
 | `OPEN_SHEN_TEST_MYSQL_URL` | `mysql://user:password@127.0.0.1` | The storage tests against MySQL or MariaDB |
 | `OPEN_SHEN_TEST_MONGODB_URL` | `mongodb://127.0.0.1/?replicaSet=rs0` | The storage tests against MongoDB |
@@ -169,6 +171,10 @@ The database suites have the following requirements:
 - **The open-file check.** The tests refuse a lower limit on a replica set's primary or a
   standalone `mongod`, but never check through `mongos`. The check requires the `clusterMonitor`
   role, and it is skipped for a user without it.
+- **JetStream.** The key-value tests are marked ignored instead of skipped, so they show in every
+  run. They run with `cargo test -p open-shen-transport --test kv --test kv_partition -- --ignored`
+  and fail when a variable is missing. The server needs `jetstream { domain: hub }` in its config
+  file, and the tests in `kv_partition` pause its container, so it must not be shared.
 
 ## Running the dev compose stack
 

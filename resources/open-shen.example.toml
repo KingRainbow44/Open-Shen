@@ -16,6 +16,12 @@ listen = "0.0.0.0:9464"
 # The all-in-one runs every server on its in-process broker; a lone server needs `hub` or `nats`.
 [broker]
 kind = "in_process"
+# A split deployment sets `kind = "nats"`; servers that share state name the JetStream domain.
+# [broker.nats]
+# urls = ["nats://127.0.0.1:4222"]
+# jetstream_domain = "hub"
+# kv_replicas = 1
+# lease_ttl_ms = 6000
 
 [resources]
 path = "pack/7.2"

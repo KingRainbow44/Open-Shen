@@ -2,6 +2,8 @@
 message AccountChangedNotify
   field 1 account AccountInfo implicit
   field 2 change AccountChange implicit
+  field 3 sdk_instance fixed64 implicit
+  field 4 sequence uint64 implicit
 message AccountIdReq
   field 1 account_id uint32 implicit
 message AccountInfo
@@ -539,6 +541,11 @@ message GetAccountReq
 message GetAccountRsp
   field 1 retcode int32 implicit
   field 2 account AccountInfo implicit
+message GetAccountsReq
+  field 1 account_ids uint32 repeated
+message GetAccountsRsp
+  field 1 retcode int32 implicit
+  field 2 accounts AccountInfo repeated
 message GetFriendsReq
   field 1 uid uint32 implicit
 message GetFriendsRsp
@@ -671,6 +678,8 @@ message KickPlayerReq
 message KickPlayerRsp
   field 1 retcode int32 implicit
   field 2 outcome KickOutcome implicit
+message LeaseBin
+  field 1 owner string implicit
 message ListApiKeysReq
 message ListApiKeysRsp
   field 1 retcode int32 implicit
@@ -1224,6 +1233,7 @@ message SavePlayerRsp
   field 1 retcode int32 implicit
   field 2 result SaveResult implicit
   field 3 stored_data_version uint32 implicit
+message SdkBackNotify
 message SendGlobalMailReq
   field 1 mail open_shen.common.MailBody implicit
   field 2 begin_at_ms uint64 implicit

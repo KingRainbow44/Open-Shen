@@ -11,6 +11,8 @@ use crate::address::identity::{Region, ServerId};
 use crate::address::subject::{self, ReplyTo, Subject};
 use crate::config::DEFAULT_MAX_PAYLOAD;
 use crate::error::BackendError;
+use crate::kv::memory::MemoryKv;
+use crate::kv::{BucketKind, KvConfigError};
 use crate::metrics::{self, BackendKind};
 use crate::router::client::{ClientCore, RawMessage};
 use crate::router::{ConnId, Router, RouterError, Sid};
@@ -22,6 +24,7 @@ use crate::router::{ConnId, Router, RouterError, Sid};
 pub struct InProcessBus {
     router: Arc<Mutex<Router>>,
     tunnels: Arc<Mutex<HashMap<TunnelKey, mpsc::Sender<DuplexStream>>>>,
+    buckets: Arc<Mutex<HashMap<String, MemoryKv>>>,
 }
 
 pub(crate) type TunnelKey = (Region, ServerId);
@@ -45,6 +48,7 @@ impl InProcessBus {
         Self {
             router: Arc::new(Mutex::new(Router::new(DEFAULT_MAX_PAYLOAD))),
             tunnels: Arc::default(),
+            buckets: Arc::default(),
         }
     }
 
@@ -73,6 +77,17 @@ impl InProcessBus {
 
     pub(crate) fn tunnel(&self, key: &TunnelKey) -> Option<mpsc::Sender<DuplexStream>> {
         self.tunnels().get(key).cloned()
+    }
+
+    /// Every server of the process opening `name` shares one bucket, as on NATS.
+    pub(crate) fn bucket(&self, name: &str, kind: BucketKind) -> Result<MemoryKv, KvConfigError> {
+        let mut buckets = self.buckets.lock().unwrap_or_else(PoisonError::into_inner);
+        let bucket = buckets
+            .entry(name.to_owned())
+            .or_insert_with(|| MemoryKv::new(kind));
+        kind.check(bucket.kind(), name)?;
+
+        Ok(bucket.clone())
     }
 }
 

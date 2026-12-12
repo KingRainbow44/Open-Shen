@@ -18,9 +18,10 @@ use open_shen_transport::catalogue::sdk;
 use open_shen_transport::proto::get_account_req::Key;
 use open_shen_transport::proto::{
     AccountChange, AccountIdReq, ApiKeyInfo, AppendAuditReq, AuditEntry, BanAccountReq,
-    CreateAccountReq, CreateApiKeyReq, GetAccountReq, IssueAuthkeyReq, ListApiKeysReq,
-    ListAuditReq, ListSettingsReq, PluginKvOp, PluginKvReq, PluginKvResult, PutSettingReq,
-    ReplacePermissionsReq, RevokeApiKeyReq, SetPermissionsReq, VerifyAuthkeyReq, VerifyTokenReq,
+    CreateAccountReq, CreateApiKeyReq, GetAccountReq, GetAccountsReq, IssueAuthkeyReq,
+    ListApiKeysReq, ListAuditReq, ListSettingsReq, PluginKvOp, PluginKvReq, PluginKvResult,
+    PutSettingReq, ReplacePermissionsReq, RevokeApiKeyReq, SetPermissionsReq, VerifyAuthkeyReq,
+    VerifyTokenReq,
 };
 use open_shen_transport::{
     Broker, BrokerConfig, BrokerError, Context, Delivery, FailStatus, Identity, InProcessBus,
@@ -278,6 +279,39 @@ async fn get_account_by_username_returns_the_same_account_as_by_id() {
     };
     let missing = sdk.ask(GAME, &sdk::ACCOUNT_GET, &missing).await;
     assert_eq!(missing.retcode, Retcode::ACCOUNT_NOT_EXIST.0);
+}
+
+#[tokio::test]
+async fn get_many_answers_each_known_account_and_leaves_out_unknown_ids() {
+    let sdk = harness().await;
+    let lumine = sdk.create("lumine").await;
+    let aether = sdk.create("aether").await;
+    let request = GetAccountsReq {
+        account_ids: vec![lumine.0, 999, aether.0],
+        ..GetAccountsReq::default()
+    };
+
+    let reply = sdk.ask(GAME, &sdk::ACCOUNT_GET_MANY, &request).await;
+
+    assert_eq!(reply.retcode, Retcode::SUCC.0);
+    let mut answered: Vec<u32> = reply.accounts.iter().map(|info| info.account_id).collect();
+    let mut expected = vec![lumine.0, aether.0];
+    answered.sort_unstable();
+    expected.sort_unstable();
+    assert_eq!(answered, expected);
+}
+
+#[tokio::test]
+async fn get_many_past_its_cap_answers_bad_request() {
+    let sdk = harness().await;
+    let too_many = GetAccountsReq {
+        account_ids: (1..=101).collect(),
+        ..GetAccountsReq::default()
+    };
+
+    let reply = sdk.try_ask(GAME, &sdk::ACCOUNT_GET_MANY, &too_many).await;
+
+    assert_eq!(remote_status(reply), FailStatus::BadRequest);
 }
 
 #[tokio::test]

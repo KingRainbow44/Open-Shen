@@ -1,0 +1,5 @@
+syntax = "proto3";
+package open_shen.transport;
+
+// A lease key's value. Its term is the revision of the create, so it isn't stored.
+message LeaseBin { string owner = 1; }

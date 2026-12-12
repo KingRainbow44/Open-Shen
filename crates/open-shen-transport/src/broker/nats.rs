@@ -24,13 +24,18 @@ const REQUEST_INFO: &str = "Nats-Request-Info";
 pub(crate) struct NatsBackend {
     client: Client,
     closed: watch::Receiver<bool>,
+    reconnects: watch::Receiver<u64>,
     close_limit: Duration,
+    jetstream_domain: Option<String>,
+    kv_replicas: usize,
+    lease_ttl: Duration,
 }
 
 /// What the event callback keeps between events.
 struct EventLog {
     connected: watch::Sender<bool>,
     closed: watch::Sender<bool>,
+    reconnects: watch::Sender<u64>,
     slow_consumers: AtomicU32,
 }
 
@@ -43,9 +48,11 @@ impl NatsBackend {
     ) -> Result<Self, BrokerError> {
         let (connected, mut connected_rx) = watch::channel(false);
         let (closed, closed_rx) = watch::channel(false);
+        let (reconnects, reconnects_rx) = watch::channel(0);
         let log = Arc::new(EventLog {
             connected,
             closed,
+            reconnects,
             slow_consumers: AtomicU32::new(0),
         });
 
@@ -96,8 +103,32 @@ impl NatsBackend {
         Ok(Self {
             client,
             closed: closed_rx,
+            reconnects: reconnects_rx,
             close_limit: Duration::from_millis(common.request_timeout_ms),
+            jetstream_domain: config.jetstream_domain.clone(),
+            kv_replicas: config.kv_replicas,
+            lease_ttl: Duration::from_millis(config.lease_ttl_ms),
         })
+    }
+
+    pub(crate) fn client(&self) -> &Client {
+        &self.client
+    }
+
+    pub(crate) fn request_timeout(&self) -> Duration {
+        self.close_limit
+    }
+
+    pub(crate) fn jetstream_domain(&self) -> Option<&str> {
+        self.jetstream_domain.as_deref()
+    }
+
+    pub(crate) fn kv_replicas(&self) -> usize {
+        self.kv_replicas
+    }
+
+    pub(crate) fn lease_ttl(&self) -> Duration {
+        self.lease_ttl
     }
 
     pub(crate) async fn publish(
@@ -153,6 +184,10 @@ impl NatsBackend {
         self.client.max_payload()
     }
 
+    pub(crate) fn reconnects(&self) -> watch::Receiver<u64> {
+        self.reconnects.clone()
+    }
+
     /// Flushes, then waits for `Closed`.
     ///
     /// Bounded, since the library can drop that event.
@@ -179,6 +214,7 @@ impl EventLog {
                 info!("connected to nats");
                 if self.connected.send_replace(true) {
                     metrics::reconnected(BackendKind::Nats);
+                    self.reconnects.send_modify(|count| *count += 1);
                 }
             }
             Event::SlowConsumer(sid) => {

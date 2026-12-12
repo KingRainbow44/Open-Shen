@@ -951,7 +951,8 @@ Order and parallelism:
 ### Phase 16: recheck accounts after a cut link (`fix/game-account-recheck`, S)
 
 - Node publishes `node.sdk.back` when an sdk registers while none was live. Games recheck their
-  online accounts in batches on it, and on their own broker reconnect (3.12).
+  online accounts in batches on it, on their own broker reconnect (3.12), and on a gap in an
+  sdk's numbered account changes, which catches a cut shorter than node's server TTL.
 - Tests: as 3.12.
 - In-game: the cut-link ban check of 3.12.
 - All-in-one: the trigger never fires; nothing changes.
@@ -1039,11 +1040,98 @@ follow these answers.
   drawing. Unit tests: 4 seeded dispatches spread 1000 picks over 4 equal gates within 15 %, and 4
   dispatches sharing a stale list (one gate at 0, three at 50) no longer send all 200 picks to the
   empty one. No in-game check; the all-in-one has one gate.
+- [12-12-2026] (16:40:00) Phase 16 built on `fix/game-account-recheck` (ACC-391). Node publishes
+  `node.sdk.back` when an sdk registers with none live (a lone sdk's restart and a node restart
+  fire it too, which costs one read per 100 online accounts). The read is a new
+  `account.get_many` (at most 100 ids, unknown ones left out and kicked) rather than 100 single
+  `account.get` calls. Each game waits a random 0 to 5 s, rechecks, and applies only rows newer
+  than the oldest stamp its uids hold, so an unchanged account is left alone.
+  `Broker::reconnects` counts NATS and hub reconnects; in-process has none, so the all-in-one
+  only fires on sdk's first registration, with nobody online. In-game check not run.
 - [12-12-2026] (21:32:00) Phase 2 reworked on `feat/dispatch-two-choices` after review. Two choices
   degrade to least loaded with two gates, so `GateTable::choose` now draws one open gate with odds
   by its free slots (at least 1), which also weighs different caps fairly. `pick` takes a `u64`.
   The spread test is gone; the herd tests (2 and 4 gates, seeded `Pcg64Mcg`) failed on two
   choices with 800 of 800 and 397 of 800 picks on the empty gate.
+- [12-12-2026] (22:16:00) Phase 16 reworked after review. sdk reads an `account.get_many`
+  batch in one query (`Store::accounts_by_ids`: `IN (...)` on SQL, `$in` on MongoDB) under its
+  own bound of 4, so a recheck storm leaves the login checks their 32. Each sdk numbers its
+  `AccountChangedNotify` per incarnation and repeats the last number every 5 s; a game that sees
+  a gap rechecks. A trigger during a recheck queues one more run instead of a restart, a failed
+  batch backs off (0.5 s doubling to 30 s, jittered) until answered or a newer trigger arrives,
+  and the locator indexes players by account, so a batch touches only its own accounts. Leaf
+  regions import `account.get_many`; `node.sdk.back` stays inside the region. Data tests pass on
+  SQLite, Postgres 17, MySQL 8.4 and MongoDB 7. In-game check not run.
+- [12-12-2026] (21:00:00) Phase 7 built on `feat/transport-kv`: `Kv` with an in-process and a
+  JetStream backend (`kv` module of transport), leases with terms and a `Fence`, the `Leases`
+  runner, and `PartitionMap::SPLIT_DEFAULT` (64) and `ALL_IN_ONE` (1). The KV suite runs on both
+  backends, JetStream with `OPEN_SHEN_TEST_JETSTREAM_URL`. Where it differs from 3.0 and the phase:
+  - no `Hub` backend yet: `Kv::open` on the hub broker fails with `KvError::HubBackend`;
+  - no `watch` yet, left to phase 12 with the registry;
+  - `jetstream_domain` is optional at load and required by `Kv::open`, so configs without it
+    still start. The compose files set it with the first phase whose server opens a bucket; 096
+    owns the compose JetStream blocks;
+  - the TTL is the bucket's `max_age`, renewed by every write, so no per-key TTL is needed;
+  - an instance over its share releases the excess at once, not after a grace;
+  - `scan` on JetStream is one get per key;
+  - not done: the DEPLOYING section, the compose config check and the cut-link test on the leaf
+    layout, which need 096 merged.
+- [12-12-2026] (16:45:00) Phase 7 reworked after two adversarial reviews found split-brain paths.
+  Further deviations from 3.0:
+  - leases and state live in separate buckets: the lease bucket expires keys through its
+    `max_age`, state buckets have none. `Kv::open` creates a bucket or takes the existing one
+    only when its ttl matches (`KvConfigError::TtlMismatch`); it never updates a bucket, and a
+    different replica count only logs a warning;
+  - state writes are fenced, not plain compare-and-set: `Kv::take_over` bumps
+    `fence.lease.<service>.<partition>` in the state bucket, and `Kv::put_fenced` sends
+    `Nats-Expected-Last-Subject-Sequence-Subject` on that key, so a stale owner's write fails with
+    `KvError::Fenced` once a new owner took over (checked on NATS 2.15; atomic batches were not
+    needed). `LeaseEvent::Won` carries the `Tenure` that holds this;
+  - the term is the state bucket's creation time, then the fence revision, so it keeps growing
+    across a recreated bucket. A bucket recreated under a running owner drops its fence key, so
+    that owner's writes fail with `Fenced` until its lease moves;
+  - every JetStream call is bounded (ttl / 8 on a lease bucket, the broker's request timeout
+    otherwise), and each served partition has its own deadline, half a ttl after its last renew,
+    enforced by a timer beside the JetStream calls. Renewals run at once within ttl / 6, and
+    events go through an unbounded channel;
+  - an instance claims or releases only once the live member count has held still for one ttl,
+    so a cold start serves after about two ttls;
+  - `scan` reads the last value per key from one ordered consumer, not one get per key;
+  - `delete` returns its marker's revision, and `update` on that revision revives the key on both
+    backends;
+  - the JetStream tests are `#[ignore]`d, not skipped, and CI runs them against a `nats:2.15`
+    container started in a step, since a service container takes no config.
+- [12-12-2026] (17:02:00) Phase 7, second review round on fencing and failover. Further
+  deviations from 3.0:
+  - partition state has its own type, `StateKv`, opened only on buckets made for it (JetStream
+    atomic batches on, no ttl); `Kv` and `StateKv` refuse each other's buckets. Its `put`,
+    `update` (compare-and-set) and `delete` all take a `Tenure`, and keys under `fence.` are
+    refused, so no caller writes state or a fence unfenced. The local tenure only writes to the
+    in-process store;
+  - a fenced write is a two-message atomic batch (NATS 2.12 and newer): a check message carrying
+    `Nats-Expected-Last-Subject-Sequence-Subject` on the fence key, then the write with its own
+    expected revision. A batch's end-of-batch commit skips header checks, so the check message is
+    stored, under `<fence key>.check`;
+  - the fence key is `fence.<incarnation>.lease.<service>.<partition>`, so a tenure from before a
+    bucket recreation names a key the new bucket lacks and is refused whatever revision the new
+    fence reaches. The runner checks the incarnation every tick and drops and reclaims every
+    partition when it changed;
+  - the incarnation is still the bucket's creation time on the NATS server's clock. It only
+    orders replies (`Fence`); fencing no longer depends on it. CONFIGURATION states the operator
+    requirement: synchronised clocks, and a restart after restoring a bucket;
+  - a shrinking member count is acted on at once, a growing one after one ttl; the grace and the
+    settling are counted in ticks (three per ttl). `[broker.nats] lease_ttl_ms` defaults to 6000.
+    Measured on nats:2.15 with a 6 s ttl: cold start 12.0 s (2 ttl), failover after an owner
+    dies 14.0 s (2.33 ttl, JetStream's expiry lag included), under the 15 s the human allowed;
+  - claims run 16 at a time within the tick's budget; a claim the budget cuts short leaves its
+    lease to expire.
+- [12-12-2026] (17:20:00) Phase 7, final fixes: `StateKv::take_over` renews the lease right
+  before bumping the fence and refuses when the renew conflicts or the takeover ran past half a
+  ttl, so an owner whose lease expired can't fence out the one that took it. Each tick the
+  runner lists the fence keys of the current incarnation and drops and reclaims every held
+  partition whose tenure is from an older incarnation or whose fence revision isn't ours.
+  Opening a partition state bucket on a NATS server older than 2.12 fails with
+  `KvConfigError::ServerTooOld`, read from the server's version on connect.
 - [12-12-2026] (22:47:00) Phase 13 built on `feat/robot-swarm`; usage in `docs/wiki/LOAD_TESTING.md`.
   `open-shen-robot swarm` drives scripted robots, not replayed recordings: login, born, the scene
   entry steps, pings every 5 s, a 2 m/s walk every 100 ms, a hit a second on the first monster seen,
