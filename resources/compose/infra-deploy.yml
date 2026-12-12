@@ -29,14 +29,21 @@ configs:
                 servers {
                     # Caddy 2.11 drops request headers holding an underscore unless they are listed here.
                     expected_underscore_headers x-rpc-device_id
+                    # Only these peers' client address headers are believed; empty trusts none.
+                    trusted_proxies static {$$CLOUDFLARE_RANGES} {$$WEBSITE_IP}
+                    client_ip_headers CF-Connecting-IP X-Forwarded-For
                 }
             }
 
             {$$SITE_ADDRESS} {
                 request_header -CF-Connecting-IP
                 @dispatch path /query_region_list /query_cur_region /query_cur_region/* /query_security_file
-                reverse_proxy @dispatch dispatch:8081
-                reverse_proxy sdk:8080
+                reverse_proxy @dispatch dispatch:8081 {
+                    header_up X-Forwarded-For {client_ip}
+                }
+                reverse_proxy sdk:8080 {
+                    header_up X-Forwarded-For {client_ip}
+                }
             }
 
 x-server: &server
@@ -94,6 +101,7 @@ services:
             OPEN_SHEN__SDK__GATE_ADDRESS: ${GATE_ADDRESS:?set GATE_ADDRESS to one region gate as PUBLIC_IP:GATE_1_PORT}
             # Empty without a domain: `/server.json` then names the origin the request came in on.
             OPEN_SHEN__SDK__PUBLIC_URL: ${PUBLIC_DOMAIN:+https://${PUBLIC_DOMAIN}}
+            OPEN_SHEN__DISPATCH__PUBLIC_URL: ${DISPATCH_DOMAIN:+https://${DISPATCH_DOMAIN}}
             # Only containers on this network reach sdk, Caddy among them.
             OPEN_SHEN__SDK__HTTP__TRUSTED_PROXIES: '["${OPEN_SHEN_SUBNET:-172.30.0.0/16}"]'
         depends_on:
@@ -109,6 +117,7 @@ services:
         environment:
             <<: *env
             OPEN_SHEN__DISPATCH__REGIONS: ${DISPATCH_REGIONS:?set DISPATCH_REGIONS to a TOML table of regions}
+            OPEN_SHEN__DISPATCH__PUBLIC_URL: ${DISPATCH_DOMAIN:+https://${DISPATCH_DOMAIN}}
             OPEN_SHEN__DISPATCH__HTTP__TRUSTED_PROXIES: '["${OPEN_SHEN_SUBNET:-172.30.0.0/16}"]'
         depends_on:
             nats: { condition: service_healthy }
@@ -120,7 +129,10 @@ services:
         image: caddy:2.11-alpine
         restart: unless-stopped
         ports: ["80:80", "443:443"]
-        environment: { SITE_ADDRESS: "${PUBLIC_DOMAIN:-:80}" }
+        environment:
+            SITE_ADDRESS: "${PUBLIC_DOMAIN:-:80}${DISPATCH_DOMAIN:+, ${DISPATCH_DOMAIN}}"
+            CLOUDFLARE_RANGES: ${CLOUDFLARE_RANGES:-}
+            WEBSITE_IP: ${WEBSITE_IP:-}
         configs: [{ source: caddy, target: /etc/caddy/Caddyfile }]
         volumes: ["caddy-data:/data"]
         networks: [open-shen]
