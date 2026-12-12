@@ -10,6 +10,7 @@ use wasmtime::{ResourceLimiter, Store, Trap};
 
 use crate::engine::{deadline_ticks, engine};
 use crate::game::lua_fits;
+use crate::log::printable;
 use crate::messages::ToWorld;
 use crate::plugin::{Code, LoadedPlugin};
 use crate::series::MemoryChange;
@@ -359,7 +360,7 @@ impl PluginInstance {
                 "{:?} instance not started ahead of its first call ({}), no fault counted: {}",
                 self.kind,
                 fault.kind.label(),
-                fault.detail
+                printable(&fault.detail)
             );
         }
     }

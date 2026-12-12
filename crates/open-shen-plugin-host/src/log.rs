@@ -79,7 +79,7 @@ impl PluginLog {
 }
 
 /// At most 1 KiB of `message`, each control character escaped, so a plugin forges no line.
-fn printable(message: &str) -> String {
+pub fn printable(message: &str) -> String {
     let mut printed = String::with_capacity(message.len().min(MAX_LINE_BYTES));
     for letter in message.chars() {
         if printed.len() >= MAX_LINE_BYTES {

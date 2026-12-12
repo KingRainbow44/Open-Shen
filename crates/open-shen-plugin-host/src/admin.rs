@@ -10,6 +10,7 @@ use open_shen_transport::proto::{
 use tracing::{info, warn};
 
 use crate::host::{LoadEnv, LoadError, PluginHost, Reloader, announce};
+use crate::log::printable;
 use crate::manifest::PluginId;
 use crate::plugin::{LoadedPlugin, PluginState};
 
@@ -156,7 +157,7 @@ fn swap(
         Ok(Err(fault)) => Err(ReloadError::Start(format!(
             "{}: {}",
             fault.kind.label(),
-            fault.detail
+            printable(&fault.detail)
         ))),
         Err(_) => Err(ReloadError::Pending(wait)),
     }

@@ -50,6 +50,7 @@ pub use capability::{Capabilities, CapabilityError};
 pub use game::{ADMIN_OP, GameImports, Reach, install_game_imports};
 pub use host::{LoadError, PluginHost};
 pub use instance::{CallError, Clock, FaultKind, PluginInstance};
+pub use log::printable;
 pub use manifest::{
     ApiVersion, COMPONENT_FILE, InstanceMode, MANIFEST_FILE, Manifest, ManifestError, PluginId,
 };

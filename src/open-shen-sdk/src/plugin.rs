@@ -16,7 +16,7 @@ use open_shen_data::AccountRow;
 use open_shen_i18n::Locale;
 use open_shen_plugin_host::wit::events::{Account, Check, Event, EventKind, Registration};
 use open_shen_plugin_host::wit::http::{HttpRequest, HttpResponse};
-use open_shen_plugin_host::{HttpError, MAX_REQUEST_BODY, PluginHost};
+use open_shen_plugin_host::{HttpError, MAX_REQUEST_BODY, PluginHost, printable};
 use tracing::{debug, info};
 
 use crate::api::auth::API_KEY_HEADER;
@@ -58,13 +58,14 @@ pub(crate) async fn login_denied(
     client: IpAddr,
 ) -> Option<String> {
     let check = Check::AccountLogin(account_of(account, client));
-    let reason = plugins.as_ref()?.ask(check).await.err()?;
+    let reason = cut(&plugins.as_ref()?.ask(check).await.err()?);
+    let logged = printable(&reason);
     info!(
         account = account.id.0,
-        "a plugin refused the login: {reason}"
+        "a plugin refused the login: {logged}"
     );
 
-    Some(cut(&reason))
+    Some(reason)
 }
 
 /// The refusal to show on the register page when a plugin denies the name.
@@ -87,10 +88,11 @@ pub(crate) async fn register_denied(
 ) -> Option<String> {
     let registration = Registration { name: name.to_owned(), address: client.to_string() };
     let check = Check::AccountRegister(registration);
-    let reason = plugins.as_ref()?.ask(check).await.err()?;
-    info!("a plugin refused registering {name}: {reason}");
+    let reason = cut(&plugins.as_ref()?.ask(check).await.err()?);
+    let logged = printable(&reason);
+    info!("a plugin refused registering {name}: {logged}");
 
-    Some(cut(&reason))
+    Some(reason)
 }
 
 pub(crate) fn registered(plugins: &Plugins, account: &AccountRow, client: IpAddr) {

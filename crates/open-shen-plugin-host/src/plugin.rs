@@ -14,7 +14,7 @@ use crate::breaker::FaultWindow;
 use crate::capability::Capabilities;
 use crate::instance::{Clock, Fault, FaultKind, PluginInstance, memory_cap};
 use crate::kv::Watches;
-use crate::log::PluginLog;
+use crate::log::{PluginLog, printable};
 use crate::manifest::{Manifest, PluginId};
 use crate::messages::{Messaging, TokenBucket};
 use crate::registrations::Registrations;
@@ -410,7 +410,8 @@ impl LoadedPlugin {
     /// Past the breaker's limit the plugin stops on this process.
     pub(crate) fn record_fault(&self, fault: &Fault) {
         let _entered = self.log.span().enter();
-        warn!("plugin faulted ({}): {}", fault.kind.label(), fault.detail);
+        let detail = printable(&fault.detail);
+        warn!("plugin faulted ({}): {detail}", fault.kind.label());
         self.series.fault(fault.kind);
         self.fault_count.fetch_add(1, Ordering::Relaxed);
 

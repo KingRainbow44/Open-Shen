@@ -18,6 +18,7 @@ use crate::cache::CompileCache;
 use crate::capability::{Capabilities, CapabilityError};
 use crate::engine::{engine, linker};
 use crate::instance::Clock;
+use crate::log::printable;
 use crate::manifest::{
     ApiVersion, COMPONENT_FILE, MANIFEST_FILE, Manifest, ManifestError, PluginId,
 };
@@ -259,7 +260,11 @@ impl<'a> LoadEnv<'a> {
 
         let service =
             ServiceHandle::spawn(plugin.clone(), self.clock.clone()).map_err(|fault| {
-                LoadError::Start(format!("{}: {}", fault.kind.label(), fault.detail))
+                LoadError::Start(format!(
+                    "{}: {}",
+                    fault.kind.label(),
+                    printable(&fault.detail)
+                ))
             })?;
         announce(&plugin);
 

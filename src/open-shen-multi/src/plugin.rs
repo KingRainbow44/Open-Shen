@@ -15,11 +15,11 @@ pub(crate) struct Plugins {
 #[cfg(feature = "plugins")]
 mod hosted {
     use open_shen_common::proto::mail_body::Content;
-    use open_shen_plugin_host::PluginHost;
     use open_shen_plugin_host::wit::events::{
         Check, Event, EventKind, FriendRequest, MailSend, MatchResult,
     };
     use open_shen_plugin_host::wit::types::ItemCount;
+    use open_shen_plugin_host::{PluginHost, printable};
     use tracing::info;
 
     use super::{Broker, BrokerError, MailBody, Plugins, PluginsConfig, Uid};
@@ -58,7 +58,8 @@ mod hosted {
             };
 
             let reason = host.ask(Check::MailSend(send)).await.err()?;
-            info!("a plugin refused a mail to {to:?}: {reason}");
+            let logged = printable(&reason);
+            info!("a plugin refused a mail to {to:?}: {logged}");
             Some(reason)
         }
 
