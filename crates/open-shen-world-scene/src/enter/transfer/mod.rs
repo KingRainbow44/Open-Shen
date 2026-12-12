@@ -181,16 +181,17 @@ pub fn begin_transfer_replacing(
     started
 }
 
-/// A move held until the done entry posts, runtime only.
+/// A move held until the running entry posts, runtime only.
 #[derive(Component, Clone, Debug)]
 struct QueuedTransfer {
     dest: TransferDest,
     reason: TransferReason,
 }
 
-/// Holds the move while an entry is done but not posted, else `begin_transfer_replacing`.
+/// Holds the move while an entry of the same reason runs, else `begin_transfer_replacing`.
 ///
-/// A notify between done and post leaves the client on the loading screen.
+/// Replacing it makes the client run two enter flows and time its login out.
+/// A resend to the running entry's spot still replaces it: the client dropped that notify.
 /// A later move replaces the held one, and any new entry drops it.
 pub fn begin_transfer_or_queue(
     world: &mut World,
@@ -199,14 +200,18 @@ pub fn begin_transfer_or_queue(
     reason: TransferReason,
     replace: Replace,
 ) -> Result<(), Retcode> {
-    let done = world
+    let running = world
         .get::<Entering>(player)
-        .is_some_and(|entering| entering.state == EnterState::Done);
-    if !done {
+        .filter(|entering| entering.reason == reason)
+        .map(|entering| entering.dest);
+    let resent = running.is_some_and(
+        |running| matches!(resolve(world, player, &dest), Ok(Resolved::Here(at)) if at == running),
+    );
+    if running.is_none() || resent {
         return begin_transfer_replacing(world, player, dest, reason, replace).map(|_| ());
     }
 
-    debug!("{player} holds a {reason:?} move until its done entry posts");
+    debug!("{player} holds a {reason:?} move until the running one posts");
     world
         .entity_mut(player)
         .insert(QueuedTransfer { dest, reason });
@@ -769,30 +774,42 @@ mod tests {
         harness.settle();
     }
 
+    fn transmit(harness: &mut Harness, player: Entity, x: f32) -> Result<(), Retcode> {
+        let reason = TransferReason::ClientTransmit;
+        let world = &mut harness.world;
+        begin_transfer_or_queue(world, player, transmit_to(x), reason, Replace::Unfinished)
+    }
+
+    fn token(harness: &Harness, player: Entity) -> Option<EnterToken> {
+        harness
+            .world
+            .get::<Entering>(player)
+            .map(|entering| entering.token)
+    }
+
     #[test]
     fn two_transmits_in_one_login_burst_run_one_entry_at_a_time_and_the_later_wins() {
         let mut harness = testing::harness();
         let owner = harness.initialized_owner();
         done(&mut harness, owner);
-        let login = harness.world.get::<Entering>(owner).unwrap().token;
+        let login = token(&harness, owner);
         harness.clear_sent();
 
-        let reason = TransferReason::ClientTransmit;
-        for x in [10.0, 20.0] {
-            let world = &mut harness.world;
-            let queued =
-                begin_transfer_or_queue(world, owner, transmit_to(x), reason, Replace::Unfinished);
-            assert_eq!(queued, Ok(()));
-        }
+        assert_eq!(transmit(&mut harness, owner, 10.0), Ok(()));
+        let first = token(&harness, owner);
+        assert_ne!(first, login);
+        assert_eq!(transmit(&mut harness, owner, 20.0), Ok(()));
+        assert_eq!(token(&harness, owner), first);
+        assert_eq!(harness.sent::<PlayerEnterSceneNotify>().len(), 1);
 
-        assert_eq!(harness.world.get::<Entering>(owner).unwrap().token, login);
-        post(&mut harness, owner);
+        harness.ready_and_init(testing::OWNER);
+        harness.done_and_post(testing::OWNER);
         assert!(!is_entering(&harness.world, owner));
         assert!(harness.sent::<PlayerEnterSceneNotify>().is_empty());
 
         fire_due(&mut harness.world, &mut |_| {});
         let entering = harness.world.get::<Entering>(owner).copied().unwrap();
-        assert_eq!((entering.dest.pos.x, entering.reason), (20.0, reason));
+        assert_eq!(entering.dest.pos.x, 20.0);
         assert_eq!(harness.sent::<PlayerEnterSceneNotify>().len(), 1);
 
         harness.ready_and_init(testing::OWNER);
@@ -803,50 +820,55 @@ mod tests {
     }
 
     #[test]
-    fn a_transmit_over_a_done_entry_waits_for_its_post_instead_of_replacing_it() {
+    fn a_transmit_over_a_done_transmit_entry_waits_for_its_post() {
         let mut harness = testing::harness();
         let owner = harness.entered_owner();
-        begin_transfer(
-            &mut harness.world,
-            owner,
-            waypoint(),
-            TransferReason::TransPoint,
-        )
-        .unwrap();
+        transmit(&mut harness, owner, 10.0).unwrap();
         harness.ready_and_init(testing::OWNER);
         done(&mut harness, owner);
-        let jumped = harness.world.get::<Entering>(owner).copied();
+        let first = token(&harness, owner);
 
-        let reason = TransferReason::ClientTransmit;
-        let world = &mut harness.world;
-        let queued =
-            begin_transfer_or_queue(world, owner, transmit_to(10.0), reason, Replace::Unfinished);
-
-        assert_eq!(queued, Ok(()));
-        assert_eq!(harness.world.get::<Entering>(owner).copied(), jumped);
+        assert_eq!(transmit(&mut harness, owner, 20.0), Ok(()));
+        assert_eq!(token(&harness, owner), first);
         post(&mut harness, owner);
         fire_due(&mut harness.world, &mut |_| {});
         let entering = harness.world.get::<Entering>(owner).copied().unwrap();
-        assert_eq!((entering.dest.pos.x, entering.reason), (10.0, reason));
+        assert_eq!(entering.dest.pos.x, 20.0);
+    }
+
+    #[test]
+    fn a_transmit_still_replaces_an_unfinished_entry_of_another_kind_as_official() {
+        let mut harness = testing::harness();
+        let owner = harness.entered_owner();
+        let reason = TransferReason::TransPoint;
+        begin_transfer(&mut harness.world, owner, waypoint(), reason).unwrap();
+        harness.ready_and_init(testing::OWNER);
+        done(&mut harness, owner);
+        let jumped = token(&harness, owner);
+
+        assert_eq!(transmit(&mut harness, owner, 10.0), Ok(()));
+        assert_ne!(token(&harness, owner), jumped);
+    }
+
+    #[test]
+    fn a_resent_transmit_replaces_the_entry_its_client_never_answered() {
+        let mut harness = testing::harness();
+        let owner = harness.entered_owner();
+        transmit(&mut harness, owner, 10.0).unwrap();
+        let unanswered = token(&harness, owner);
+
+        assert_eq!(transmit(&mut harness, owner, 10.0), Ok(()));
+        assert_ne!(token(&harness, owner), unanswered);
     }
 
     #[test]
     fn a_newer_entry_drops_a_held_transmit() {
         let mut harness = testing::harness();
-        let owner = harness.initialized_owner();
-        done(&mut harness, owner);
-        let world = &mut harness.world;
-        let transmit = TransferReason::ClientTransmit;
-        begin_transfer_or_queue(
-            world,
-            owner,
-            transmit_to(10.0),
-            transmit,
-            Replace::Unfinished,
-        )
-        .unwrap();
+        let owner = harness.entered_owner();
+        transmit(&mut harness, owner, 10.0).unwrap();
+        transmit(&mut harness, owner, 20.0).unwrap();
 
-        let gm = TransferReason::Gm;
+        let (world, gm) = (&mut harness.world, TransferReason::Gm);
         begin_transfer_replacing(world, owner, transmit_to(30.0), gm, Replace::Unfinished).unwrap();
         harness.ready_and_init(testing::OWNER);
         harness.done_and_post(testing::OWNER);
