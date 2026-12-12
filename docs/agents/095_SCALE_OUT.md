@@ -1044,3 +1044,21 @@ follow these answers.
   by its free slots (at least 1), which also weighs different caps fairly. `pick` takes a `u64`.
   The spread test is gone; the herd tests (2 and 4 gates, seeded `Pcg64Mcg`) failed on two
   choices with 800 of 800 and 397 of 800 picks on the empty gate.
+- [12-12-2026] (22:47:00) Phase 13 built on `feat/robot-swarm`; usage in `docs/wiki/LOAD_TESTING.md`.
+  `open-shen-robot swarm` drives scripted robots, not replayed recordings: login, born, the scene
+  entry steps, pings every 5 s, a 2 m/s walk every 100 ms, a hit a second on the first monster seen,
+  and co-op groups of 4 (the guests open state 49 through the console chat, apply, are agreed and
+  join). Accounts are `<prefix>-<n>` through sdk `auto_create` with one `SWARM_PASSWORD`, no
+  accounts file. One multi-thread runtime, one task and UDP socket per robot, KCP updated every
+  50 ms; `--shard i/n` splits the robots (each scenario round the shards, a group in one shard).
+  The report is `summary.txt`/`summary.json`, `timeline.csv` and `clients.csv`, with a `Load.max`
+  suggestion from the last healthy sample (no failures, tick p99 under 100 ms, no new overruns,
+  20 % headroom). New server metrics: `open_shen_process_cpu_seconds` and
+  `open_shen_process_resident_bytes` on every server, `open_shen_game_tick_seconds` and
+  `open_shen_game_tick_overruns_total`. Not added: the gate driver busy ratio, router queue depth
+  and node and multi per-message time; no `--echo-game` stub. Validated against a throwaway
+  all-in-one on spare ports: 20 robots (5 idle, 5 walk, 2 fight, 8 co-op), ramp 2/s, 3 min, all
+  20 logged in and finished; login p50 114 ms, p99 321 ms; ping p50 0.2 ms, p99 3.0 ms; 74
+  packets/s sent, 72 received; 348 hits; 8 of 8 co-op robots joined; the server at 0.09 cores,
+  622 MiB RSS, tick p99 9.6 ms; `Load.max` lower bound 16. Two shards of 4 split 8 robots with
+  both scenarios in each.

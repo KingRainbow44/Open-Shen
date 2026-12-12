@@ -22,6 +22,8 @@ patching the client, administering a server and developing Open Shen itself.
 - [DATABASE_HA.md](DATABASE_HA.md): running the accounts and region Postgres databases with a
   standby, pgbouncer and continuous backups, and the uid sharding design (not built).
 - [ADMINISTRATION.md](ADMINISTRATION.md): accounts, permissions and the admin CLI.
+- [LOAD_TESTING.md](LOAD_TESTING.md): logging thousands of simulated clients into a test region
+  with `open-shen-robot swarm`, and reading the report and its `Load.max` suggestion.
 - [COMMANDS.md](COMMANDS.md): every command the game server accepts, with its usage and the
   permissions it requires. The page is generated from the command tree.
 - [PLUGINS.md](PLUGINS.md): installing, configuring and sandboxing WebAssembly server plugins.
