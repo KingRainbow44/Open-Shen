@@ -7,11 +7,11 @@ use std::num::NonZeroU64;
 
 use futures_util::TryStreamExt;
 use open_shen_types::{AccountId, BlockId, ItemId, PermissionSet, Uid, UnixMillis};
-use sqlx::migrate::{Migrate, Migrator};
+use sqlx::migrate::{Migrate, MigrateError, Migrator};
 use sqlx::{
     AssertSqlSafe, ColumnIndex, Database, Decode, Encode, Executor, IntoArguments, Pool, Row, Type,
 };
-use tracing::warn;
+use tracing::{debug, warn};
 
 use crate::store::{
     COMMAND_GRANTS_STEP, INSERT_ATTEMPTS, ListBudget, MAX_PENDING_OFFLINE_OPS, log_command_grants,
@@ -209,10 +209,15 @@ const UID_FOR_ACCOUNT: &str = "SELECT uid, account_id, banned_until, ban_reason,
     purge_after FROM player_uid WHERE account_id = $1";
 const UID_ROW: &str = "SELECT uid, account_id, banned_until, ban_reason, deleted_at, \
     purge_after FROM player_uid WHERE uid = $1";
-// Uids below `first` are reserved, so they never seed the next one.
-const INSERT_NEXT_UID: &str = "INSERT INTO player_uid (uid, account_id, created_at) \
-    SELECT next, $1, $3 FROM (SELECT COALESCE(MAX(uid) + 1, $2) AS next FROM player_uid \
-    WHERE uid >= $2) AS candidate WHERE next <= $4 RETURNING uid";
+const NEXT_UID_POSTGRES: &str = "SELECT nextval('player_uid_seq')";
+const NEXT_UID_SQLITE: &str =
+    "UPDATE player_uid_seq SET last_uid = last_uid + 1 RETURNING last_uid";
+const TOP_UID: &str = "SELECT MAX(uid) FROM player_uid";
+// Can lower it past a concurrent `nextval`; the uid it hands out again just collides once more.
+const RAISE_UID_SEQ_POSTGRES: &str =
+    "SELECT setval('player_uid_seq', $1) FROM player_uid_seq WHERE last_value < $1";
+const RAISE_UID_SEQ_SQLITE: &str = "UPDATE player_uid_seq SET last_uid = MAX(last_uid, $1)";
+const INSERT_UID: &str = "INSERT INTO player_uid (uid, account_id, created_at) VALUES ($1, $2, $3)";
 const SET_UID_BAN: &str = "UPDATE player_uid SET banned_until = $2, ban_reason = $3 WHERE uid = $1";
 const MARK_PLAYER_DELETED: &str = "UPDATE player_uid SET deleted_at = $2, purge_after = $3 \
     WHERE uid = $1 AND deleted_at IS NULL";
@@ -283,6 +288,9 @@ const SAVE_MULTI_BLOB: &str = "INSERT INTO multi_blob \
     ON CONFLICT (kind, owner, key) DO UPDATE SET data_version = excluded.data_version, \
     blob = excluded.blob, updated_at = excluded.updated_at \
     WHERE multi_blob.data_version <= excluded.data_version RETURNING kind";
+const CREATE_MULTI_BLOB: &str = "INSERT INTO multi_blob \
+    (kind, owner, key, data_version, blob, updated_at) VALUES ($1, $2, $3, $4, $5, $6) \
+    ON CONFLICT (kind, owner, key) DO NOTHING RETURNING kind";
 const MULTI_BLOB_VERSION: &str =
     "SELECT data_version FROM multi_blob WHERE kind = $1 AND owner = $2 AND key = $3";
 const DELETE_MULTI_BLOB: &str =
@@ -455,6 +463,22 @@ where
             .fetch_optional(&self.pool)
             .await?;
         row.as_ref().map(account_row).transpose()
+    }
+
+    pub async fn accounts_by_ids(&self, ids: &[AccountId]) -> Result<Vec<AccountRow>, DataError> {
+        let slots: Vec<String> = (1..=ids.len()).map(|slot| format!("${slot}")).collect();
+        let query = format!(
+            "SELECT {} FROM account WHERE id IN ({})",
+            account_columns!(),
+            slots.join(", ")
+        );
+        let mut select = sqlx::query(AssertSqlSafe(query));
+        for id in ids {
+            select = select.bind(i64::from(id.0));
+        }
+
+        let rows = select.fetch_all(&self.pool).await?;
+        rows.iter().map(account_row).collect()
     }
 
     pub async fn account_by_username(&self, name: &str) -> Result<Option<AccountRow>, DataError> {
@@ -1004,26 +1028,58 @@ where
                 return Ok(existing.uid);
             }
 
-            let inserted = sqlx::query(INSERT_NEXT_UID)
+            let statement = match DB::NAME {
+                "PostgreSQL" => NEXT_UID_POSTGRES,
+                _ => NEXT_UID_SQLITE,
+            };
+            let next: i64 = sqlx::query(statement)
+                .fetch_one(&self.pool)
+                .await?
+                .try_get(0)?;
+            if next < i64::from(first.0) {
+                self.raise_uid_seq(first).await?;
+                continue;
+            }
+
+            let Ok(uid) = u32::try_from(next) else {
+                return Err(DataError::UidRangeExhausted(first));
+            };
+
+            let inserted = sqlx::query(INSERT_UID)
+                .bind(next)
                 .bind(i64::from(account.0))
-                .bind(i64::from(first.0))
                 .bind(stored_millis(now))
-                .bind(i64::from(u32::MAX))
-                .fetch_optional(&self.pool)
+                .execute(&self.pool)
                 .await;
             match inserted {
-                Ok(Some(row)) => {
-                    let uid: i64 = row.try_get(0)?;
-                    return Ok(Uid(read_u32("player_uid", uid, "uid", uid)?));
-                }
-                Ok(None) => return Err(DataError::UidRangeExhausted(first)),
-                // Either another dbgate took this uid, or gave this account one; recheck both.
-                Err(error) if is_unique_violation(&error) => continue,
+                Ok(_) => return Ok(Uid(uid)),
+                // Either another dbgate gave this account a uid, or an older one took this uid.
+                Err(error) if is_unique_violation(&error) => self.raise_uid_seq(first).await?,
                 Err(error) => return Err(error.into()),
             }
         }
 
         Err(DataError::UidAllocationFailed(account))
+    }
+
+    /// Moves the uid sequence up to the highest stored uid, or to just below `first`.
+    async fn raise_uid_seq(&self, first: Uid) -> Result<(), DataError> {
+        let top: Option<i64> = sqlx::query(TOP_UID)
+            .fetch_one(&self.pool)
+            .await?
+            .try_get(0)?;
+        let target = top.unwrap_or(0).max(i64::from(first.0) - 1);
+
+        let statement = match DB::NAME {
+            "PostgreSQL" => RAISE_UID_SEQ_POSTGRES,
+            _ => RAISE_UID_SEQ_SQLITE,
+        };
+        sqlx::query(statement)
+            .bind(target)
+            .execute(&self.pool)
+            .await?;
+
+        Ok(())
     }
 
     pub async fn set_uid_ban(
@@ -1343,6 +1399,34 @@ where
     ) -> Result<SaveOutcome, DataError> {
         let key = record.key;
         let written = sqlx::query(SAVE_MULTI_BLOB)
+            .bind(i64::from(key.kind))
+            .bind(i64::from(key.owner))
+            .bind(i64::from(key.key))
+            .bind(i64::from(record.data_version.0))
+            .bind(record.blob.as_slice())
+            .bind(stored_millis(now))
+            .fetch_optional(&self.pool)
+            .await?;
+        if written.is_some() {
+            return Ok(SaveOutcome::Written);
+        }
+
+        let stored = sqlx::query(MULTI_BLOB_VERSION)
+            .bind(i64::from(key.kind))
+            .bind(i64::from(key.owner))
+            .bind(i64::from(key.key));
+
+        self.stale(stored, "multi_blob", multi_blob_label(key))
+            .await
+    }
+
+    pub async fn create_multi_blob(
+        &self,
+        record: &MultiBlobRecord,
+        now: UnixMillis,
+    ) -> Result<SaveOutcome, DataError> {
+        let key = record.key;
+        let written = sqlx::query(CREATE_MULTI_BLOB)
             .bind(i64::from(key.kind))
             .bind(i64::from(key.owner))
             .bind(i64::from(key.key))
@@ -2118,6 +2202,10 @@ pub(crate) async fn migrate(
     migrator: &Migrator,
     connection: &mut impl Migrate,
 ) -> Result<usize, DataError> {
+    if is_current(migrator, connection).await {
+        return Ok(0);
+    }
+
     // Lock before reading the ledger; Postgres advisory locks nest, so `run_direct` relocks.
     connection.lock().await?;
     connection
@@ -2138,4 +2226,31 @@ pub(crate) async fn migrate(
     connection.unlock().await?;
 
     Ok(pending)
+}
+
+/// Does the ledger hold exactly the embedded migrations, clean? An error answers no.
+pub(crate) async fn is_current(migrator: &Migrator, connection: &mut impl Migrate) -> bool {
+    let table = &migrator.table_name;
+    let ledger = async {
+        let dirty = connection.dirty_version(table).await?;
+        Ok::<_, MigrateError>((dirty, connection.list_applied_migrations(table).await?))
+    };
+    let applied = match ledger.await {
+        Ok((None, applied)) => applied,
+        Ok((Some(_), _)) => return false,
+        Err(error) => {
+            debug!("ledger read failed, taking the locked path: {error}");
+            return false;
+        }
+    };
+
+    let mut embedded = migrator
+        .iter()
+        .filter(|migration| migration.migration_type.is_up_migration());
+    applied.len() == embedded.clone().count()
+        && embedded.all(|migration| {
+            applied.iter().any(|done| {
+                done.version == migration.version && done.checksum == migration.checksum
+            })
+        })
 }

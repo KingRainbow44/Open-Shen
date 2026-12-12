@@ -216,7 +216,8 @@ contact_name_card_id = 210001  # the default
 ```
 
 - **`stdin`.** With `false`, the server does not read its terminal. In the all-in-one, the
-  terminal then goes to the gate, which reads only its own `proto remap|clear|load` lines from it.
+  terminal then goes to the gate, which reads only its own `proto remap|clear|load` lines and, with
+  plugins, `plugin` lines from it. The server also asks nothing about new plugins.
 - **`color`.** `"auto"` or `"never"`. With `"never"`, the terminal console prints replies and
   hints without color.
 - **`language`.** The language in which the console reads and prints names, such as those of
@@ -448,6 +449,94 @@ As with any key, the environment can set it, for example
 
 The all-in-one's in-process broker keeps the store in memory and needs neither key. The hub broker
 has no key-value store.
+
+## Gate UDP shards (`[gate] udp_shards`)
+
+The gate can spread its clients over several UDP sockets on its one port, each with its own
+driver and tunnel router, so that it uses more than one core.
+
+```toml
+[gate]
+udp_shards = 4   # unset: the core count up to 8 on Linux, 1 elsewhere
+```
+
+- **The default.** Unset is the number of cores, up to 8, on Linux, and 1 on every other system.
+  The all-in-one runs 1 shard unless the key is set.
+- **Limits.** The value is between 1 and 64, and at most `max_sessions`. More than 1 needs
+  Linux, because the shards share the port through `SO_REUSEPORT`.
+- **Session caps.** `max_sessions` and `[gate.kcp] max_pending_sessions` are split over the
+  shards. A connect that reaches a full shard is passed to one with room, so the gate refuses
+  connects only once every shard is full.
+- **Connect budget.** Each shard keeps its own `connects_per_second_per_ip` budget, so one
+  address can open up to `udp_shards` times that many connects per second.
+
+At startup, the gate refuses a port that any other socket holds. A process that runs as the same
+user can still join the port's socket group after the gate has started, and would then receive
+part of the gate's traffic, so do not run untrusted programs under the gate's user.
+
+## NATS login (`[broker.nats]`)
+
+With `[broker] kind = "nats"`, a server logs in to NATS with one of three methods:
+
+```toml
+[broker.nats]
+urls = ["nats://nats:4222"]
+user = "open_shen"
+password = "..."                                # or OPEN_SHEN__BROKER__NATS__PASSWORD
+# token = "..."                                 # a token login instead
+# credentials_file = "/run/secrets/nats.creds"  # a NATS credentials file instead
+```
+
+- `user` and `password` go together; one without the other is an error.
+- Set at most one of `token`, `credentials_file` and `user`. The server refuses to start with
+  two. With none, it connects without logging in.
+- The production composes log in as `open_shen`, with `NATS_TOKEN` as the password
+  ([DEPLOYING.md](DEPLOYING.md#regional-nats-leaf-nodes) covers the regional NATS).
+
+## Liveness probes (`[node]`)
+
+When a gate or game server cannot reach a peer, the node pings that peer before it takes the peer
+down and removes its players. A slow link, such as a game server on another host, can miss one
+ping without being dead, so the node retries.
+
+```toml
+[node]
+probe_timeout_ms = 2000          # the default: one ping waits 2 seconds
+probe_attempts = 3               # the default: three failed pings in a row take the server down
+another_node_timeout_ms = 5000   # the default: startup waits 5 seconds for another node
+```
+
+- Any answer to a ping ends the probe and leaves the server up.
+- Each attempt takes at least `probe_timeout_ms`, even when the ping fails at once. A server that
+  is gone goes down after about 4 seconds, and one that hangs after about 6.
+- `probe_attempts = 0` is refused at startup.
+- `probe_attempts` times `probe_timeout_ms` must stay under `server_ttl_ms` (15000 by default).
+  A product that reaches it is refused at startup, because the heartbeat expiry would decide
+  first.
+- `probe_attempts = 1` with `probe_timeout_ms = 1000` restores the single 1 second ping of
+  earlier versions.
+- `another_node_timeout_ms` is how long a starting node waits for an answer from another node of
+  its region. A region with no node answers at once, so the wait only costs time when another
+  node is slow.
+
+## The gate the client is told about (`[sdk] gate_address`)
+
+Before its login, the 7.2 client asks sdk which gate to dial. sdk answers with one address.
+
+```toml
+[sdk]
+gate_address = "203.0.113.7:22102"                      # the answer for any region
+gate_addresses = { na = "203.0.113.8:22103" }           # a gate per region, as "host:port"
+```
+
+- `gate_addresses` is a table of region name to `"host:port"`. The host is an IP, a bracketed IPv6
+  address or a host name.
+- The request's `region` query picks the entry. The name is matched without case and without
+  surrounding spaces.
+- A region the table does not list, or a request without one, gets `gate_address`. sdk logs the
+  unmatched value at `debug`.
+- With neither a matching entry nor `gate_address`, sdk answers 404 and the client tries the
+  official addresses.
 
 ## Metrics (`[metrics]`)
 

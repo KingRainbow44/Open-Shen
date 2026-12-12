@@ -15,13 +15,22 @@ configs:
             [dispatch.http]
             listen = "0.0.0.0:8081"
     nats:
-        # `$$` leaves the token for NATS to read from its env; max_payload is the broker's 10 MiB.
+        # `$$` leaves the password for NATS to read from its env; max_payload is the broker's 10 MiB.
         content: |
             port: 4222
             http_port: 8222
             max_payload: 10MB
-            authorization {
-                token: $$NATS_TOKEN
+            accounts {
+                infra: {
+                    jetstream: enabled
+                    users: [{ user: open_shen, password: $$NATS_TOKEN }]
+                }
+            }
+            jetstream {
+                domain: hub
+                store_dir: /data
+                max_file_store: ${NATS_JS_MAX_FILE:-10G}
+                max_memory_store: ${NATS_JS_MAX_MEMORY:-512M}
             }
     caddy:
         content: |
@@ -56,7 +65,8 @@ x-server: &server
     environment: &env
         OPEN_SHEN__BROKER__KIND: nats
         OPEN_SHEN__BROKER__NATS__URLS: '["nats://nats:4222"]'
-        OPEN_SHEN__BROKER__NATS__TOKEN: ${NATS_TOKEN:?set NATS_TOKEN}
+        OPEN_SHEN__BROKER__NATS__USER: open_shen
+        OPEN_SHEN__BROKER__NATS__PASSWORD: ${NATS_TOKEN:?set NATS_TOKEN}
         OPEN_SHEN__SERVER__ID: "1"
         RUST_LOG: ${RUST_LOG:-info}
 
@@ -73,10 +83,11 @@ services:
         command: ["-c", "/etc/nats/nats.conf"]
         environment: { NATS_TOKEN: "${NATS_TOKEN:?set NATS_TOKEN}" }
         configs: [{ source: nats, target: /etc/nats/nats.conf }]
+        volumes: ["nats-js:/data"]
         networks: [open-shen]
         healthcheck:
             <<: *health
-            test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8222/healthz"]
+            test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8222/healthz?js-enabled-only=true"]
 
     accounts-db:
         image: postgres:18-alpine
@@ -100,6 +111,7 @@ services:
             OPEN_SHEN__SDK__REGIONS: ${REGIONS:?set REGIONS to a TOML list of region names}
             OPEN_SHEN__SDK__DATABASE__URL: postgres://open_shen:${ACCOUNTS_DB_PASSWORD}@accounts-db/accounts
             OPEN_SHEN__SDK__GATE_ADDRESS: ${GATE_ADDRESS:?set GATE_ADDRESS to one region gate as PUBLIC_IP:GATE_1_PORT}
+            OPEN_SHEN__SDK__GATE_ADDRESSES: ${GATE_ADDRESSES:-{}}
             # Empty without a domain: `/server.json` then names the origin the request came in on.
             OPEN_SHEN__SDK__PUBLIC_URL: ${PUBLIC_DOMAIN:+https://${PUBLIC_DOMAIN}}
             OPEN_SHEN__DISPATCH__PUBLIC_URL: ${DISPATCH_DOMAIN:+https://${DISPATCH_DOMAIN}}
@@ -143,4 +155,5 @@ services:
 
 volumes:
     accounts-pg: {}
+    nats-js: {}
     caddy-data: {}

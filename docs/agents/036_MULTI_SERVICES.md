@@ -380,6 +380,7 @@ message DeleteMultiBlobRsp { int32 retcode = 1; bool deleted = 2; }
 R.dbgate.multi.load    rpc  Q  multi -> dbgate  LoadMultiBlobsReq   036
 R.dbgate.multi.save    rpc  Q  multi -> dbgate  SaveMultiBlobReq    036
 R.dbgate.multi.delete  rpc  Q  multi -> dbgate  DeleteMultiBlobReq  036
+R.dbgate.multi.create  rpc  Q  multi -> dbgate  SaveMultiBlobReq    095
 ```
 
 A blob over 1 MiB is refused by multi before sending (agent; a mailbox at the 1000-mail cap is

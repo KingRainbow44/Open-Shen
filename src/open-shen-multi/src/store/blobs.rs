@@ -5,7 +5,7 @@ use open_shen_transport::proto::{
     DeleteMultiBlobReq, LoadMultiBlobsReq, MultiBlob, SaveMultiBlobReq, SaveMultiBlobRsp,
     SaveResult,
 };
-use open_shen_transport::{Broker, BrokerError, Context};
+use open_shen_transport::{Broker, BrokerError, Context, Rpc};
 use open_shen_types::Retcode;
 
 use crate::metrics;
@@ -143,6 +143,31 @@ impl BlobStore {
         key: u32,
         versioned: &mut Versioned<M>,
     ) -> Result<(), StoreError> {
+        self.write(&dbgate::MULTI_SAVE, true, kind, owner, key, versioned)
+            .await
+    }
+
+    /// Like `save`, but a key another writer holds is `Stale` and keeps their record.
+    pub async fn create<M: Message>(
+        &self,
+        kind: BlobKind,
+        owner: u32,
+        key: u32,
+        versioned: &mut Versioned<M>,
+    ) -> Result<(), StoreError> {
+        self.write(&dbgate::MULTI_CREATE, false, kind, owner, key, versioned)
+            .await
+    }
+
+    async fn write<M: Message>(
+        &self,
+        rpc: &Rpc<SaveMultiBlobReq, SaveMultiBlobRsp>,
+        counts_stale: bool,
+        kind: BlobKind,
+        owner: u32,
+        key: u32,
+        versioned: &mut Versioned<M>,
+    ) -> Result<(), StoreError> {
         let size = versioned.value.encoded_len();
         if size > MAX_BLOB {
             return Err(StoreError::TooLarge { kind, owner, key, size });
@@ -161,13 +186,13 @@ impl BlobStore {
             ..MultiBlob::default()
         };
         let request = SaveMultiBlobReq { blob: Some(blob), ..SaveMultiBlobReq::default() };
-        let route = self.broker.route(&dbgate::MULTI_SAVE);
+        let route = self.broker.route(rpc);
         let reply = self
             .broker
             .request(&route, &request, &Context::default())
             .await?;
 
-        saved(kind, owner, key, reply)?;
+        saved(kind, owner, key, reply, counts_stale)?;
 
         versioned.version = next;
         Ok(())
@@ -231,11 +256,20 @@ fn decode<M: Message>(kind: BlobKind, blob: MultiBlob) -> Result<Versioned<M>, S
 }
 
 /// Reads dbgate's answer to a save: written, stale or refused.
-fn saved(kind: BlobKind, owner: u32, key: u32, reply: SaveMultiBlobRsp) -> Result<(), StoreError> {
+fn saved(
+    kind: BlobKind,
+    owner: u32,
+    key: u32,
+    reply: SaveMultiBlobRsp,
+    counts_stale: bool,
+) -> Result<(), StoreError> {
     match (Retcode(reply.retcode), reply.result) {
         (Retcode::SUCC, SaveResult::WRITTEN) => Ok(()),
         (Retcode::SUCC, SaveResult::STALE) => {
-            metrics::stale_save(kind.service());
+            // A create finding its key taken is a redraw, not a lost race.
+            if counts_stale {
+                metrics::stale_save(kind.service());
+            }
             Err(StoreError::Stale {
                 kind,
                 owner,

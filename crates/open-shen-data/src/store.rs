@@ -103,6 +103,16 @@ impl Store {
         forward!(self.account_by_id(id))
     }
 
+    /// The rows of `ids` that exist, in no set order.
+    pub async fn accounts_by_ids(&self, ids: &[AccountId]) -> Result<Vec<AccountRow>, DataError> {
+        // Postgres and MySQL refuse an empty `IN ()`.
+        if ids.is_empty() {
+            return Ok(Vec::new());
+        }
+
+        forward!(self.accounts_by_ids(ids))
+    }
+
     pub async fn account_by_username(&self, name: &str) -> Result<Option<AccountRow>, DataError> {
         forward!(self.account_by_username(name))
     }
@@ -488,6 +498,15 @@ impl Store {
         now: UnixMillis,
     ) -> Result<SaveOutcome, DataError> {
         forward!(self.save_multi_blob(record, now))
+    }
+
+    /// Inserts only: a taken key answers `Stale` with the stored version and is left alone.
+    pub async fn create_multi_blob(
+        &self,
+        record: &MultiBlobRecord,
+        now: UnixMillis,
+    ) -> Result<SaveOutcome, DataError> {
+        forward!(self.create_multi_blob(record, now))
     }
 
     pub async fn delete_multi_blob(&self, key: MultiBlobKey) -> Result<bool, DataError> {

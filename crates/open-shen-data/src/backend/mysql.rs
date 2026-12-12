@@ -12,7 +12,7 @@ use sqlx::{AssertSqlSafe, MySql, Pool, Row, Transaction};
 use tracing::warn;
 
 use crate::backend::sql::{
-    Columns, account_row, api_key_row, block_record, block_version, identity_row,
+    Columns, account_row, api_key_row, block_record, block_version, identity_row, is_current,
     is_unique_violation, migrate, multi_blob_label, multi_blob_record, offline_op_row, token_row,
     uid_row,
 };
@@ -154,10 +154,11 @@ const UID_FOR_ACCOUNT: &str = "SELECT uid, account_id, banned_until, ban_reason,
     purge_after FROM player_uid WHERE account_id = ?";
 const UID_ROW: &str = "SELECT uid, account_id, banned_until, ban_reason, deleted_at, \
     purge_after FROM player_uid WHERE uid = ?";
-// Uids below `first` are reserved, so they never seed the next one.
-const INSERT_NEXT_UID: &str = "INSERT INTO player_uid (uid, account_id, created_at) \
-    SELECT candidate_uid, ?, ? FROM (SELECT COALESCE(MAX(uid) + 1, ?) AS candidate_uid \
-    FROM player_uid WHERE uid >= ?) AS candidate WHERE candidate_uid <= ?";
+/// `LAST_INSERT_ID(expr)` hands the new value back in the statement's own result.
+const NEXT_UID: &str = "UPDATE player_uid_seq SET last_uid = LAST_INSERT_ID(last_uid + 1)";
+const TOP_UID: &str = "SELECT MAX(uid) FROM player_uid";
+const RAISE_UID_SEQ: &str = "UPDATE player_uid_seq SET last_uid = GREATEST(last_uid, ?)";
+const INSERT_UID: &str = "INSERT INTO player_uid (uid, account_id, created_at) VALUES (?, ?, ?)";
 const SET_UID_BAN: &str = "UPDATE player_uid SET banned_until = ?, ban_reason = ? WHERE uid = ?";
 const MARK_PLAYER_DELETED: &str = "UPDATE player_uid SET deleted_at = ?, purge_after = ? \
     WHERE uid = ? AND deleted_at IS NULL";
@@ -317,7 +318,7 @@ pub struct MySqlStore {
 }
 
 impl MySqlStore {
-    /// Migrates under a named lock, so dbgates starting together migrate once.
+    /// Migrates under a named lock, taken only when a migration is pending.
     pub(crate) async fn connect(config: &DatabaseConfig) -> Result<(Self, usize), DataError> {
         let pool = MySqlPoolOptions::new()
             .max_connections(config.pool_size(Backend::MySql))
@@ -326,19 +327,23 @@ impl MySqlStore {
             .await?;
 
         let mut connection = pool.acquire().await?;
-        let locked = sqlx::query_scalar::<_, Option<i64>>(MIGRATION_LOCK)
-            .fetch_one(&mut *connection)
-            .await?;
-        // 0 after the 600 s wait, NULL on an error: migrating anyway races another dbgate.
-        if locked != Some(1) {
-            return Err(DataError::MySqlMigrationLock(locked));
+        let mut applied = 0;
+        // `migrate` reads the ledger again under the lock, so a racing dbgate's work isn't redone.
+        if !is_current(&MIGRATOR, &mut *connection).await {
+            let locked = sqlx::query_scalar::<_, Option<i64>>(MIGRATION_LOCK)
+                .fetch_one(&mut *connection)
+                .await?;
+            // 0 after the 600 s wait, NULL on an error: migrating anyway races another dbgate.
+            if locked != Some(1) {
+                return Err(DataError::MySqlMigrationLock(locked));
+            }
+
+            applied = migrate(&MIGRATOR, &mut *connection).await?;
+
+            sqlx::query(MIGRATION_UNLOCK)
+                .execute(&mut *connection)
+                .await?;
         }
-
-        let applied = migrate(&MIGRATOR, &mut *connection).await?;
-
-        sqlx::query(MIGRATION_UNLOCK)
-            .execute(&mut *connection)
-            .await?;
         drop(connection);
 
         let store = Self { pool };
@@ -440,6 +445,21 @@ impl MySqlStore {
             .fetch_optional(&self.pool)
             .await?;
         row.as_ref().map(account_row).transpose()
+    }
+
+    pub async fn accounts_by_ids(&self, ids: &[AccountId]) -> Result<Vec<AccountRow>, DataError> {
+        let slots = vec!["?"; ids.len()].join(", ");
+        let query = format!(
+            "SELECT {} FROM account WHERE id IN ({slots})",
+            account_columns!()
+        );
+        let mut select = sqlx::query(AssertSqlSafe(query));
+        for id in ids {
+            select = select.bind(i64::from(id.0));
+        }
+
+        let rows = select.fetch_all(&self.pool).await?;
+        rows.iter().map(account_row).collect()
     }
 
     pub async fn account_by_username(&self, name: &str) -> Result<Option<AccountRow>, DataError> {
@@ -1064,30 +1084,50 @@ impl MySqlStore {
                 return Ok(existing.uid);
             }
 
-            let inserted = sqlx::query(INSERT_NEXT_UID)
+            let next = sqlx::query(NEXT_UID)
+                .execute(&self.pool)
+                .await?
+                .last_insert_id();
+            if next < u64::from(first.0) {
+                self.raise_uid_seq(first).await?;
+                continue;
+            }
+
+            let Ok(uid) = u32::try_from(next) else {
+                return Err(DataError::UidRangeExhausted(first));
+            };
+
+            let inserted = sqlx::query(INSERT_UID)
+                .bind(i64::from(uid))
                 .bind(i64::from(account.0))
                 .bind(stored_millis(now))
-                .bind(i64::from(first.0))
-                .bind(i64::from(first.0))
-                .bind(i64::from(u32::MAX))
                 .execute(&self.pool)
                 .await;
             match inserted {
-                Ok(inserted) if inserted.rows_affected() == 0 => {
-                    return Err(DataError::UidRangeExhausted(first));
-                }
-                // No `RETURNING`: the next pass reads the uid back by its unique `account_id`.
-                Ok(_) => {}
-                // Either another dbgate took this uid, or gave this account one; recheck both.
-                Err(error) if is_lost_race(&error) => {}
+                Ok(_) => return Ok(Uid(uid)),
+                // Either another dbgate gave this account a uid, or an older one took this uid.
+                Err(error) if is_lost_race(&error) => self.raise_uid_seq(first).await?,
                 Err(error) => return Err(error.into()),
             }
         }
 
-        match self.uid_for_account(account).await? {
-            Some(existing) => Ok(existing.uid),
-            None => Err(DataError::UidAllocationFailed(account)),
-        }
+        Err(DataError::UidAllocationFailed(account))
+    }
+
+    /// Moves the uid sequence up to the highest stored uid, or to just below `first`.
+    async fn raise_uid_seq(&self, first: Uid) -> Result<(), DataError> {
+        let top: Option<i64> = sqlx::query(TOP_UID)
+            .fetch_one(&self.pool)
+            .await?
+            .try_get(0)?;
+        let target = top.unwrap_or(0).max(i64::from(first.0) - 1);
+
+        sqlx::query(RAISE_UID_SEQ)
+            .bind(target)
+            .execute(&self.pool)
+            .await?;
+
+        Ok(())
     }
 
     pub async fn set_uid_ban(
@@ -1468,6 +1508,42 @@ impl MySqlStore {
 
         self.save_versioned(&MULTI_BLOB, record.data_version, fields, key, label)
             .await
+    }
+
+    pub async fn create_multi_blob(
+        &self,
+        record: &MultiBlobRecord,
+        now: UnixMillis,
+    ) -> Result<SaveOutcome, DataError> {
+        let key = record.key;
+        let inserted = sqlx::query(INSERT_MULTI_BLOB)
+            .bind(i64::from(record.data_version.0))
+            .bind(record.blob.as_slice())
+            .bind(stored_millis(now))
+            .bind(i64::from(key.kind))
+            .bind(i64::from(key.owner))
+            .bind(i64::from(key.key))
+            .execute(&self.pool)
+            .await;
+        let taken = match inserted {
+            Ok(_) => return Ok(SaveOutcome::Written),
+            Err(error) if is_unique_violation(&error) => error,
+            Err(error) => return Err(error.into()),
+        };
+
+        let stored = sqlx::query(MULTI_BLOB_VERSION)
+            .bind(i64::from(key.kind))
+            .bind(i64::from(key.owner))
+            .bind(i64::from(key.key))
+            .fetch_optional(&self.pool)
+            .await?;
+        let Some(stored) = stored else {
+            return Err(taken.into());
+        };
+
+        let stored =
+            Columns::new(&stored, "multi_blob", multi_blob_label(key)).u32("data_version")?;
+        Ok(SaveOutcome::Stale { stored: DataVersion(stored) })
     }
 
     pub async fn delete_multi_blob(&self, key: MultiBlobKey) -> Result<bool, DataError> {

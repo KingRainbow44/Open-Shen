@@ -14,16 +14,16 @@ use open_shen_transport::proto::get_account_req::Key;
 use open_shen_transport::proto::{
     self, AccountChangedNotify, AccountIdReq, AccountInfo, AccountRsp, ApiKeyInfo, AppendAuditReq,
     AppendAuditRsp, AuditEntry, BanAccountReq, CreateAccountReq, CreateAccountRsp, CreateApiKeyReq,
-    CreateApiKeyRsp, GetAccountReq, GetAccountRsp, IssueAuthkeyReq, IssueAuthkeyRsp,
-    ListApiKeysReq, ListApiKeysRsp, ListAuditReq, ListAuditRsp, ListSettingsReq, ListSettingsRsp,
-    PluginKvChanged, PluginKvEntry, PluginKvOp, PluginKvReq, PluginKvResult, PluginKvRsp,
-    PutSettingReq, PutSettingRsp, ReplacePermissionsReq, ReplacePermissionsRsp, RevokeApiKeyReq,
-    RevokeApiKeyRsp, SetPermissionsReq, SetPermissionsRsp, Setting, SettingChangedNotify,
-    VerifyAuthkeyReq, VerifyAuthkeyRsp, VerifyTokenReq, VerifyTokenRsp,
+    CreateApiKeyRsp, GetAccountReq, GetAccountRsp, GetAccountsReq, GetAccountsRsp, IssueAuthkeyReq,
+    IssueAuthkeyRsp, ListApiKeysReq, ListApiKeysRsp, ListAuditReq, ListAuditRsp, ListSettingsReq,
+    ListSettingsRsp, PluginKvChanged, PluginKvEntry, PluginKvOp, PluginKvReq, PluginKvResult,
+    PluginKvRsp, PutSettingReq, PutSettingRsp, ReplacePermissionsReq, ReplacePermissionsRsp,
+    RevokeApiKeyReq, RevokeApiKeyRsp, SetPermissionsReq, SetPermissionsRsp, Setting,
+    SettingChangedNotify, VerifyAuthkeyReq, VerifyAuthkeyRsp, VerifyTokenReq, VerifyTokenRsp,
 };
 use open_shen_transport::{
     Broker, BrokerError, Context, Delivery, FailStatus, QueueGroup, Region, Request, Rpc, Scope,
-    Sender, Service, ServiceKind, TopicRoute, clock_key,
+    Sender, Service, ServiceKind, TopicRoute, clock_key, maintenance_key,
 };
 use open_shen_types::{AccountId, PermissionSet, Retcode, Uid, UnixMillis};
 use tokio::sync::{Mutex, Semaphore, mpsc};
@@ -43,6 +43,10 @@ const SUCC: i32 = Retcode::SUCC.0;
 const FAIL: i32 = Retcode::FAIL.0;
 /// A hub that went away never takes the queued changes, so shutdown stops waiting for it.
 const DRAIN_FOR: Duration = Duration::from_secs(5);
+/// How often sdk repeats its last account change number to the games.
+const SEQUENCE_EVERY: Duration = Duration::from_secs(5);
+/// `account.get_many` reads at once; each is up to 100 rows.
+const RECHECK_IN_FLIGHT: usize = 4;
 /// The store error stays in sdk's log, so a caller never sees a database detail.
 const INTERNAL_TEXT: &str = "sdk internal error";
 
@@ -59,6 +63,8 @@ const DISPATCH_GAME_MULTI_OR_ADMIN: &[ServiceKind] = &[
 ];
 /// The global roles that load server plugins.
 const PLUGIN_HOSTS: &[ServiceKind] = &[ServiceKind::Sdk, ServiceKind::Dispatch];
+/// Keep in sync with the account names in `infra-leaf.yml`.
+const REGION_ACCOUNT_PREFIX: &str = "region_";
 
 /// What the `G.sdk.*` handlers serve from.
 #[derive(Clone)]
@@ -89,10 +95,11 @@ enum Failure {
 
 type Reply<R> = Result<R, Failure>;
 
-type Subject = (&'static str, &'static [ServiceKind]);
+/// The operation, its callers and whether a region's own NATS account may call it.
+type Subject = (&'static str, &'static [ServiceKind], bool);
 
-/// A per-request check on top of the caller column, refused the same way.
-type Allowed<Q> = fn(&Sender, &Q) -> bool;
+/// A per-request check on top of the caller column; the flag marks a region's own NATS account.
+type Allowed<Q> = fn(&Sender, bool, &Q) -> bool;
 
 #[derive(Debug, thiserror::Error)]
 #[error("an sdk broker listener stopped before shutdown")]
@@ -153,7 +160,7 @@ struct Listeners {
 }
 
 impl Listeners {
-    /// Subscribes the logins first, then the rest under a second in-flight bound.
+    /// Subscribes the logins first, then the rest under a second bound and rechecks under a third.
     async fn subscribe_rpcs(&mut self, max_in_flight: usize) -> Result<(), BrokerError> {
         self.add("token.verify", GATE, &sdk::TOKEN_VERIFY, verify_token)
             .await?;
@@ -246,6 +253,15 @@ impl Listeners {
             revoke_api_key,
         )
         .await?;
+        // A region's recheck storm waits here, never on the bound the login checks share.
+        self.permits = Arc::new(Semaphore::new(RECHECK_IN_FLIGHT));
+        self.add(
+            "account.get_many",
+            GAME,
+            &sdk::ACCOUNT_GET_MANY,
+            get_accounts,
+        )
+        .await?;
 
         Ok(())
     }
@@ -287,7 +303,11 @@ impl Listeners {
 
         let (shared, shutdown) = (self.shared.clone(), self.shutdown.clone());
         let permits = self.permits.clone();
-        let subject = (operation, callers);
+        let subject = (
+            operation,
+            callers,
+            sdk::REGION_RPCS.contains(&rpc.operation()),
+        );
         let listened = listen(service, shared, permits, shutdown, subject, allowed, handle);
         self.tasks.spawn(listened);
 
@@ -295,17 +315,41 @@ impl Listeners {
     }
 }
 
-fn any_request<Q>(_: &Sender, _: &Q) -> bool {
+fn any_request<Q>(_: &Sender, _: bool, _: &Q) -> bool {
     true
 }
 
-/// A game writes only its own region's clock (the console's `time`), admin writes any key.
-fn may_put(sender: &Sender, request: &PutSettingReq) -> bool {
+/// A game writes only its region's clock; a region's own account also its maintenance.
+fn may_put(sender: &Sender, from_region: bool, request: &PutSettingReq) -> bool {
     match (sender.kind, &sender.scope) {
         (ServiceKind::Game, Scope::Region(region)) => request.key == clock_key(region),
         (ServiceKind::Game, _) => false,
-        _ => true,
+        (_, Scope::Region(region)) if from_region => {
+            request.key == clock_key(region) || request.key == maintenance_key(region)
+        }
+        _ => !from_region,
     }
+}
+
+/// Only a region's own account (`region_<name>`) gets in, for its own region and `REGION_RPCS`.
+fn account_refusal(
+    account: &str,
+    sender: &Sender,
+    (operation, _, region_rpc): Subject,
+) -> Option<String> {
+    let pinned = account.strip_prefix(REGION_ACCOUNT_PREFIX);
+    let own_region = match (&sender.scope, pinned) {
+        (Scope::Region(region), Some(name)) => region.as_str() == name,
+        _ => false,
+    };
+    if own_region && region_rpc {
+        return None;
+    }
+
+    let kind = sender.kind.label();
+    Some(format!(
+        "{kind} on NATS account '{account}' may not call {operation}"
+    ))
 }
 
 /// One task per request, since a create hashes with Argon2 for tens of milliseconds.
@@ -361,8 +405,8 @@ fn log_request_panic(joined: Result<(), tokio::task::JoinError>) {
 
 async fn answer<Q, R, F, Fut>(
     shared: Arc<Shared>,
-    (operation, callers): Subject,
-    request: Request<Q, R>,
+    subject: Subject,
+    mut request: Request<Q, R>,
     allowed: Allowed<Q>,
     handle: F,
 ) where
@@ -370,9 +414,17 @@ async fn answer<Q, R, F, Fut>(
     F: Fn(Arc<Shared>, Q) -> Fut,
     Fut: Future<Output = Reply<R>>,
 {
+    let (operation, callers, _) = subject;
+    let account = request.nats_account.take();
     let (message, sender, _, responder) = request.into_parts();
-    if !callers.contains(&sender.kind) || !allowed(&sender, &message) {
-        let refusal = format!("{} may not call {operation}", sender.kind.label());
+    let from_region = account.is_some();
+    let refused = account.and_then(|account| account_refusal(&account, &sender, subject));
+    let refused = refused.or_else(|| {
+        let permitted = callers.contains(&sender.kind) && allowed(&sender, from_region, &message);
+        (!permitted).then(|| format!("{} may not call {operation}", sender.kind.label()))
+    });
+
+    if let Some(refusal) = refused {
         warn!("{operation} refused: {refusal}");
         if let Err(error) = responder.fail(FailStatus::BadRequest, &refusal).await {
             debug!("sdk reply failed: {error}");
@@ -449,6 +501,26 @@ async fn get_account(shared: Arc<Shared>, request: GetAccountReq) -> Reply<GetAc
     let (retcode, account) = account_reply(shared.sdk.accounts.get(key).await)?;
 
     Ok(GetAccountRsp { retcode, account, ..GetAccountRsp::default() })
+}
+
+async fn get_accounts(shared: Arc<Shared>, request: GetAccountsReq) -> Reply<GetAccountsRsp> {
+    let asked = request.account_ids.len();
+    if asked > sdk::ACCOUNT_GET_MANY_MAX {
+        let reason = format!("GetAccountsReq carries {asked} ids, over its cap");
+        return Err(Failure::BadRequest(reason.into()));
+    }
+
+    let ids: Vec<AccountId> = request.account_ids.into_iter().map(AccountId).collect();
+    let rows = shared.sdk.accounts.get_many(&ids).await;
+    let rows = rows.map_err(|error| Failure::Internal(error.to_string()))?;
+    let now = UnixMillis::now();
+    let accounts = rows.iter().map(|row| account_info(row, now)).collect();
+
+    Ok(GetAccountsRsp {
+        retcode: SUCC,
+        accounts,
+        ..GetAccountsRsp::default()
+    })
 }
 
 async fn create_account(shared: Arc<Shared>, request: CreateAccountReq) -> Reply<CreateAccountRsp> {
@@ -909,10 +981,11 @@ fn account_rsp(result: Result<AccountRow, AccountError>) -> Reply<AccountRsp> {
 async fn supervise(
     mut listeners: JoinSet<()>,
     mut changes: mpsc::UnboundedReceiver<(AccountRow, AccountChange)>,
-    publisher: Publisher,
+    mut publisher: Publisher,
     shutdown: CancellationToken,
 ) -> Result<(), ListenerEnded> {
     let mut ended = Ok(());
+    let mut repeat = tokio::time::interval(SEQUENCE_EVERY);
     loop {
         tokio::select! {
             // Listeners first, so a change queued as the last one ends is left to the drain.
@@ -929,6 +1002,7 @@ async fn supervise(
                 }
             }
             Some(changed) = changes.recv() => publisher.publish(changed).await,
+            _ = repeat.tick() => publisher.repeat_sequence().await,
         }
     }
 
@@ -946,9 +1020,12 @@ async fn supervise(
     ended
 }
 
+/// Numbers each change it publishes, so a game that misses one sees the gap.
 struct Publisher {
     broker: Broker,
     route: TopicRoute<AccountChangedNotify>,
+    /// Counted even when a publish fails, which is the gap a game rechecks on.
+    sequence: u64,
 }
 
 impl Publisher {
@@ -956,10 +1033,33 @@ impl Publisher {
         Self {
             broker: broker.clone(),
             route: broker.topic(&sdk::ACCOUNT_CHANGED),
+            sequence: 0,
         }
     }
 
-    async fn publish(&self, (row, change): (AccountRow, AccountChange)) {
+    /// A notify with no account carrying the last sequence, for a game that missed the end.
+    async fn repeat_sequence(&self) {
+        let notify = self.numbered(AccountChangedNotify::default());
+        let context = Context::default();
+        let published = self.broker.publish(&self.route, &notify, &context);
+        if let Err(error) = published.await {
+            debug!(
+                "account change sequence {} not repeated: {error}",
+                self.sequence
+            );
+        }
+    }
+
+    fn numbered(&self, notify: AccountChangedNotify) -> AccountChangedNotify {
+        AccountChangedNotify {
+            sdk_instance: self.broker.identity().incarnation.get(),
+            sequence: self.sequence,
+            ..notify
+        }
+    }
+
+    async fn publish(&mut self, (row, change): (AccountRow, AccountChange)) {
+        self.sequence += 1;
         let notify = AccountChangedNotify {
             account: Some(account_info(&row, UnixMillis::now())),
             change: match change {
@@ -969,6 +1069,7 @@ impl Publisher {
             },
             ..AccountChangedNotify::default()
         };
+        let notify = self.numbered(notify);
 
         let context = Context::default();
         let published = self.broker.publish(&self.route, &notify, &context);
@@ -1009,7 +1110,7 @@ mod tests {
     use open_shen_data::{AccountRow, NewAccount, Store};
     use open_shen_transport::hub::serve_hub;
     use open_shen_transport::{
-        BackendConfig, BrokerConfig, Identity, InProcessBus, Scope, ServerId,
+        BackendConfig, BrokerConfig, Identity, InProcessBus, Incarnation, Scope, ServerId,
     };
     use open_shen_types::{AccountId, PermissionSet, UnixMillis};
 
@@ -1066,6 +1167,88 @@ mod tests {
         );
     }
 
+    fn sender(kind: ServiceKind, region: &str) -> Sender {
+        Sender {
+            scope: Scope::Region(Region::new(region).unwrap()),
+            kind,
+            id: ServerId::new(1).unwrap(),
+            incarnation: Incarnation::random(),
+        }
+    }
+
+    fn subject(operation: &'static str) -> Subject {
+        (operation, ADMIN, sdk::REGION_RPCS.contains(&operation))
+    }
+
+    #[test]
+    fn a_region_account_may_make_the_region_rpcs_for_its_own_region() {
+        let admin = sender(ServiceKind::Admin, "eu");
+        for operation in sdk::REGION_RPCS {
+            assert_eq!(
+                account_refusal("region_eu", &admin, subject(operation)),
+                None
+            );
+        }
+    }
+
+    #[test]
+    fn a_region_account_is_refused_the_admin_grade_rpcs() {
+        let admin = sender(ServiceKind::Admin, "eu");
+        for operation in [
+            "account.create",
+            "account.set_permissions",
+            "account.replace_permissions",
+            "account.ban",
+            "account.unban",
+            "account.delete",
+            "account.reactivate",
+            "authkey.verify",
+            "api_key.create",
+            "api_key.list",
+            "api_key.revoke",
+            "plugin.kv",
+        ] {
+            assert_eq!(
+                account_refusal("region_eu", &admin, subject(operation)).unwrap(),
+                format!("admin on NATS account 'region_eu' may not call {operation}")
+            );
+        }
+    }
+
+    #[test]
+    fn a_region_account_is_refused_when_its_sender_names_another_region() {
+        let game = sender(ServiceKind::Game, "na");
+        let refused = account_refusal("region_eu", &game, subject("account.get"));
+        assert_eq!(
+            refused.unwrap(),
+            "game on NATS account 'region_eu' may not call account.get"
+        );
+    }
+
+    #[test]
+    fn an_account_not_named_for_a_region_is_refused_everything() {
+        let gate = sender(ServiceKind::Gate, "eu");
+        for account in ["", "eu", "infra", "region_"] {
+            let refused = account_refusal(account, &gate, subject("token.verify"));
+            assert!(refused.is_some(), "{account}");
+        }
+    }
+
+    #[test]
+    fn a_region_account_puts_only_its_own_clock_and_maintenance() {
+        let put = |key: &str| PutSettingReq { key: key.to_owned(), ..PutSettingReq::default() };
+        let admin = sender(ServiceKind::Admin, "eu");
+        assert!(may_put(&admin, true, &put("clock/eu")));
+        assert!(may_put(&admin, true, &put("maintenance/eu")));
+        assert!(!may_put(&admin, true, &put("clock/na")));
+        assert!(!may_put(&admin, true, &put("gacha/banner")));
+        assert!(may_put(&admin, false, &put("gacha/banner")));
+
+        let game = sender(ServiceKind::Game, "eu");
+        assert!(may_put(&game, true, &put("clock/eu")));
+        assert!(!may_put(&game, true, &put("maintenance/eu")));
+    }
+
     #[test]
     fn a_hash_failure_answers_internal() {
         let failed = AccountError::Hash(CryptoError::KeyName("argon2".into()));
@@ -1076,6 +1259,71 @@ mod tests {
         let identity = Identity::new(scope, kind, ServerId::new(1).unwrap()).unwrap();
         let config: BrokerConfig = toml::from_str("kind = \"in_process\"").unwrap();
         Broker::in_process(bus, identity, &config)
+    }
+
+    #[tokio::test]
+    async fn a_write_holding_the_shared_bound_leaves_room_for_account_get_many() {
+        let text = "[sdk]\npassword_transport = \"rsa_or_plain\"\n[sdk.http]\n\
+                    listen = \"127.0.0.1:0\"\n[sdk.database]\nurl = \"sqlite::memory:\"\n\
+                    [broker]\nkind = \"in_process\"\n";
+        let config = crate::load_config(&ConfigDoc::from_parts(text, Vec::new()).unwrap()).unwrap();
+        let store = Arc::new(Store::connect(&config.database).await.unwrap());
+        let services = Sdk {
+            accounts: Accounts::new(store.clone(), &config, None),
+            settings: Settings::new(store.clone()),
+            audit: Audit::new(store.clone(), 0),
+            keys: ApiKeys::load(store.clone(), None).unwrap(),
+            store,
+        };
+        let bus = InProcessBus::new();
+        let server = broker(&bus, Scope::Global, ServiceKind::Sdk);
+        let shared = Arc::new(Shared {
+            sdk: services,
+            broker: server,
+            setting_writes: Mutex::new(()),
+            plugin_kv_writes: Mutex::new(()),
+        });
+        let shutdown = CancellationToken::new();
+        let mut listeners = Listeners {
+            shared: shared.clone(),
+            shutdown: shutdown.clone(),
+            tasks: JoinSet::new(),
+            permits: Arc::new(Semaphore::new(1)),
+        };
+        listeners.subscribe_rpcs(1).await.unwrap();
+        let dev = Scope::Region(Region::new("dev").unwrap());
+        let game = broker(&bus, dev, ServiceKind::Game);
+        let writing = shared.setting_writes.lock().await;
+
+        let put = PutSettingReq {
+            key: "clock/dev".into(),
+            ..PutSettingReq::default()
+        };
+        let (put_game, put_route) = (game.clone(), game.route(&sdk::SETTING_PUT));
+        let held = tokio::spawn(async move {
+            let context = Context::new_trace();
+            let _ = put_game
+                .request_with_timeout(&put_route, &put, &context, WAIT)
+                .await;
+        });
+        tokio::time::sleep(Duration::from_millis(50)).await;
+        let context = Context::new_trace();
+        let get = GetAccountReq {
+            key: Some(Key::AccountId(1)),
+            ..GetAccountReq::default()
+        };
+        let get_route = game.route(&sdk::ACCOUNT_GET);
+        let short = Duration::from_millis(100);
+        let get = game.request_with_timeout(&get_route, &get, &context, short);
+        let many = GetAccountsReq { account_ids: vec![1], ..GetAccountsReq::default() };
+        let many_route = game.route(&sdk::ACCOUNT_GET_MANY);
+        let many = game.request_with_timeout(&many_route, &many, &context, WAIT);
+
+        assert!(get.await.is_err(), "the write holds the one shared permit");
+        assert_eq!(many.await.unwrap().retcode, SUCC);
+        drop(writing);
+        held.await.unwrap();
+        shutdown.cancel();
     }
 
     #[tokio::test]
@@ -1130,6 +1378,45 @@ mod tests {
         let banned = next().await;
         assert_eq!(banned.change, proto::AccountChange::BANNED);
         assert_eq!(banned.account.unwrap().banned_until_ms, u64::MAX);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn each_change_takes_the_next_number_and_the_last_is_repeated_every_5_s() {
+        let bus = InProcessBus::new();
+        let server = broker(&bus, Scope::Global, ServiceKind::Sdk);
+        let instance = server.identity().incarnation.get();
+        let dev = Scope::Region(Region::new("dev").unwrap());
+        let client = broker(&bus, dev, ServiceKind::Game);
+        let route = client.topic(&sdk::ACCOUNT_CHANGED);
+        let mut published = client.subscribe(&route, Delivery::Fanout).await.unwrap();
+        let (sender, changes) = mpsc::unbounded_channel();
+        let mut listeners = JoinSet::new();
+        listeners.spawn(std::future::pending());
+        let publisher = Publisher::new(&server);
+        let shutdown = CancellationToken::new();
+        let supervised = tokio::spawn(supervise(listeners, changes, publisher, shutdown));
+        let mut next = async || {
+            let notify = timeout(WAIT, published.next())
+                .await
+                .unwrap()
+                .unwrap()
+                .message;
+            assert_eq!(notify.sdk_instance, instance);
+            (notify.sequence, notify.account.is_some())
+        };
+
+        assert_eq!(next().await, (0, false));
+        for _ in 0..2 {
+            sender
+                .send((row(None), AccountChange::Permissions))
+                .unwrap();
+        }
+        assert_eq!(next().await, (1, true));
+        assert_eq!(next().await, (2, true));
+        tokio::time::sleep(SEQUENCE_EVERY).await;
+        assert_eq!(next().await, (2, false));
+
+        supervised.abort();
     }
 
     #[tokio::test]

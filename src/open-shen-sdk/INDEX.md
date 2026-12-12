@@ -20,7 +20,8 @@ and the registration page.
   per account (or unknown name) and per address (IPv6 per /64) over the 15-minute
   `LOGIN_WINDOW`; `per_host`.
 - `src/accounts/mod.rs`: `Accounts` (password, session and combo logins, auto-create, create,
-  permissions, bans, delete and reactivate, authkeys), `AccountError`, `AccountChange`.
+  one or many reads, permissions, bans, delete and reactivate, authkeys), `AccountError`,
+  `AccountChange`.
 - `src/accounts/name.rs`: `Username` and `Email` parsing, lowercased, `NameError`.
 - `src/accounts/one_time.rs`: `OneTimeKind`, `issue_one_time` (bound to an email, replacing the
   earlier token of its kind) and `redeem_one_time` (spent even when expired).
@@ -66,17 +67,20 @@ and the registration page.
 - `src/audit.rs`: `Audit` over the `admin_audit` table: append, list (newest first, limit clamped
   to 1000) and the `audit_keep_days` retention sweep.
 - `src/broker.rs`: `serve`, every `G.sdk.*` rpc over `Sdk` (accounts, settings, audit, the
-  admin-issued `/api/v1` keys through `ApiKeys`; token
-  verifies and the rest each at most `max_requests_in_flight` (32) at once; a caller kind
-  outside the rpc's list is refused with `BadRequest`, as is a game's `setting.put` of any key
-  but its own region's
-  `clock/<region>`; multi lists settings for that clock too), the `G.sdk.account.changed` and `G.sdk.setting.changed` publishes (drained
-  for up to 5 s at shutdown), `G.sdk.plugin.kv.call` (the global plugin key-value rows, for sdk
-  and dispatch plugin hosts) and its `G.sdk.plugin.kv` fan-out, `ListenerEnded`, `retcode` and
-  `AccountInfo`.
+  admin-issued `/api/v1` keys through `ApiKeys`; token verifies and the rest each at most
+  `max_requests_in_flight` (32) at once, `account.get_many` at most 4 apart from both; a caller
+  kind outside the rpc's list is refused with `BadRequest`, as is a game's `setting.put` of any
+  key but its own region's `clock/<region>`; multi lists settings for that clock too; a game's
+  `account.get_many` takes at most 100 ids, read in one store query, and leaves unknown ones
+  out; a request from another NATS account only from `region_<name>` naming that region, for
+  `sdk::REGION_RPCS`, its `setting.put` held to the region's clock and maintenance keys), the
+  `G.sdk.account.changed` publishes (numbered per sdk incarnation, the last number repeated
+  every 5 s) and `G.sdk.setting.changed` publishes (drained for up to 5 s at shutdown),
+  `G.sdk.plugin.kv.call` (the global plugin key-value rows, for sdk and dispatch plugin hosts)
+  and its `G.sdk.plugin.kv` fan-out, `ListenerEnded`, `retcode` and `AccountInfo`.
 - `src/config.rs`: `[sdk]` (`SdkConfig`, `TurnstileConfig` and its `secret_file`, `[sdk.frontend]`, `[sdk.http]`
   as bootstrap's `HttpConfig`, `country`, `[sdk.geoip]`, `static_dir`, `[sdk.announcements]`,
-  `gacha_history_days`, `pack_path`, `gate_address`, `public_url`),
+  `gacha_history_days`, `pack_path`, `gate_address`, `gate_addresses`, `public_url`),
   `load_config` and its checks (it also takes `[crypto] keys_dir`,
   `[broker] heartbeat_interval_ms` and `[dispatch] public_url`, both `public_url`s held to bare
   origins, and loads the stub overrides and announcement files),
@@ -101,8 +105,9 @@ and the registration page.
   `tab_of`, `listed_types`: Character Event Wish lists 301 and 400, a wish-2 or `init_type`
   query opens its tab), the rows (item type, name and rarity, `wish_type_name`, UTC time),
   `history_since`, `page_override` (`<static_dir>/<file>` over a compiled-in page).
-- `src/http/gate.rs`: `GET /dispatch/dispatch/getGateAddress`, `[sdk] gate_address`
-  (`GateEndpoint`) as the one `address_list` entry (`ip`, `port`); 404 while unset.
+- `src/http/gate.rs`: `GET /dispatch/dispatch/getGateAddress`, `[sdk] gate_addresses`
+  (region to `GateEndpoint`, matched trimmed and ignoring case) or else `[sdk] gate_address` as the
+  one `address_list` entry (`ip`, `port`); 404 when neither applies.
 - `src/http/geoip.rs`: `[sdk.geoip]` (`GeoIpConfig`), `GeoIp` (ip-api lookup, per-address cache
   that holds misses too, `X-Rl`/`X-Ttl` pause), `is_local`, `read_reply`.
 - `src/http/headers.rs`: `DeviceId`, the `x-rpc-device_id` header the login handlers require;
@@ -149,7 +154,8 @@ and the registration page.
   registration router, `http::router`, `/api/v1` with `[sdk.frontend]` and the wish history and details pages; a failing task
   stops only these) and `run` (`start` plus `health()`,
   then `http::unknown` for every route's wrong methods).
-- `src/main.rs`: The binary entry point, bootstrap's `main` over `load_config` and `run`.
+- `src/main.rs`: The binary entry point, bootstrap's `main_with` over `load_config` and `run`,
+  asking about new plugins first with feature `plugins`.
 - `src/plugin.rs`: Feature `plugins`: the `account.login` and `account.register` checks, refused
   with the localized `plugin-refused` line in the client's or the browser's language (or, for
   `/api/v1`, the bare reason, logged escaped), and `account.registered`; `router`, the plugins' `http.route`

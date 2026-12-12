@@ -1,7 +1,7 @@
 use std::collections::HashSet;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-use open_shen_common::proto::PingReq;
+use open_shen_common::proto::{PingReq, PingRsp};
 use open_shen_transport::catalogue::{game, node, server};
 use open_shen_transport::proto::{
     ClaimHomeReq, ClaimHomeRsp, CommandServersReq, CommandServersRsp, CommitOutcome,
@@ -12,13 +12,14 @@ use open_shen_transport::proto::{
     LoginCommitReq, LoginCommitRsp, LoginOutcome, NicknameChangedNotify, NodeStartedNotify,
     OnlineCountReq, OnlineCountRsp, PlayerLocation, PlayerNickname, PlayerPresence, PlayerStatus,
     PlayerStatusNotify, ReannounceReq, ReannounceRsp, RegisterServerReq, RegisterServerRsp,
-    RegisteredCommand as CommandRow, ReleaseHomeNotify, ServerChange, ServerChangedNotify,
-    ServerHeartbeatReq, ServerHeartbeatRsp, ServerInfo, ServerUnreachableNotify,
-    UnregisterServerNotify, login_begin_req, online_count_rsp,
+    RegisteredCommand as CommandRow, ReleaseHomeNotify, SdkBackNotify, ServerChange,
+    ServerChangedNotify, ServerHeartbeatReq, ServerHeartbeatRsp, ServerInfo,
+    ServerUnreachableNotify, UnregisterServerNotify, login_begin_req, online_count_rsp,
 };
 use open_shen_transport::{
     Broker, BrokerError, Context, Delivery, FailStatus, Identity, Incarnation, Incoming, Load,
-    QueueGroup, Request, Scope, Sender, ServerId, ServerState, Service, ServiceKind, Subscription,
+    QueueGroup, Request, Route, Scope, Sender, ServerId, ServerState, Service, ServiceKind,
+    Subscription,
 };
 use open_shen_types::{CloseReason, Retcode, Uid};
 use tokio::task::JoinSet;
@@ -36,8 +37,6 @@ use crate::store::online::{
 use crate::store::registry::{CommandListing, CommandMatch, HeartbeatOutcome, ServerRecord};
 use crate::store::{AnnouncedHome, AnnouncedPlayer, DownReason, NodeStore, StoreChange};
 
-/// How long startup waits for another node to answer `server.list`.
-const ANOTHER_NODE_TIMEOUT: Duration = Duration::from_secs(1);
 const EXPIRE_INTERVAL: Duration = Duration::from_secs(1);
 const STALL: Duration = Duration::from_secs(3);
 
@@ -80,7 +79,7 @@ async fn serve_node(
         unreachable!("node is a regional kind, so its identity carries a region");
     };
 
-    refuse_another_node(&broker, region.as_str()).await?;
+    refuse_another_node(&broker, region.as_str(), config.another_node_timeout()).await?;
 
     let incarnation = broker.identity().incarnation;
     let store = NodeStore::new(
@@ -104,6 +103,7 @@ async fn serve_node(
         broker,
         store,
         probe_timeout: config.probe_timeout(),
+        probe_attempts: config.probe_attempts,
         probes: JoinSet::new(),
         probing: HashSet::new(),
         #[cfg(feature = "plugins")]
@@ -114,12 +114,16 @@ async fn serve_node(
     node.serve(&mut subjects, shutdown).await
 }
 
-async fn refuse_another_node(broker: &Broker, region: &str) -> Result<(), NodeError> {
+async fn refuse_another_node(
+    broker: &Broker,
+    region: &str,
+    timeout: Duration,
+) -> Result<(), NodeError> {
     let route = broker.route(&node::SERVER_LIST);
     let request = ListServersReq::default();
     let context = Context::default();
     let answer = broker
-        .request_with_timeout(&route, &request, &context, ANOTHER_NODE_TIMEOUT)
+        .request_with_timeout(&route, &request, &context, timeout)
         .await;
 
     match answer {
@@ -127,6 +131,34 @@ async fn refuse_another_node(broker: &Broker, region: &str) -> Result<(), NodeEr
         Err(BrokerError::NoResponders { .. } | BrokerError::Timeout { .. }) => Ok(()),
         Err(error) => Err(error.into()),
     }
+}
+
+/// Each attempt takes at least `timeout`, so an instant `NoResponders` is retried after a wait.
+async fn every_ping_fails(
+    broker: &Broker,
+    route: &Route<PingReq, PingRsp>,
+    context: &Context,
+    timeout: Duration,
+    attempts: u32,
+) -> bool {
+    for attempt in 1..=attempts {
+        let deadline = Instant::now() + timeout;
+        let answer = broker
+            .request_with_timeout(route, &PingReq::default(), context, timeout)
+            .await;
+        if !matches!(
+            answer,
+            Err(BrokerError::NoResponders { .. } | BrokerError::Timeout { .. })
+        ) {
+            return false;
+        }
+
+        if attempt < attempts {
+            tokio::time::sleep_until(deadline).await;
+        }
+    }
+
+    true
 }
 
 /// Fails before 1970: a clock seeded at 1 refuses every epoch the last node issued.
@@ -150,6 +182,7 @@ struct Node {
     broker: Broker,
     store: NodeStore,
     probe_timeout: Duration,
+    probe_attempts: u32,
     probes: JoinSet<Probed>,
     probing: HashSet<ProbeKey>,
     #[cfg(feature = "plugins")]
@@ -518,19 +551,13 @@ impl Node {
         let route = server::PING
             .to(self.broker.scope(), kind, id)
             .expect("regional kinds have ping subjects");
-        let (broker, timeout) = (self.broker.clone(), self.probe_timeout);
+        let broker = self.broker.clone();
+        let (timeout, attempts) = (self.probe_timeout, self.probe_attempts);
 
         // Trace only: the reporting login's uid would pin a server-wide DOWN on one player.
         let context = Context { trace: notify.context.trace, uid: None };
         let probe = async move {
-            let request = PingReq::default();
-            let answer = broker
-                .request_with_timeout(&route, &request, &context, timeout)
-                .await;
-            let failed = matches!(
-                answer,
-                Err(BrokerError::NoResponders { .. } | BrokerError::Timeout { .. })
-            );
+            let failed = every_ping_fails(&broker, &route, &context, timeout, attempts).await;
             Probed { key, failed, context }
         };
 
@@ -970,6 +997,12 @@ impl Node {
     async fn publish_changes(&self, changes: Vec<StoreChange>, context: &Context) {
         let topic = self.broker.topic(&node::SERVER_CHANGED);
         for change in changes {
+            if matches!(&change, StoreChange::ServerUp(up) if up.kind == ServiceKind::Sdk)
+                && self.store.list(Some(ServiceKind::Sdk)).len() == 1
+            {
+                self.publish_sdk_back(context).await;
+            }
+
             let notify = match change {
                 StoreChange::ServerUp(identity) => {
                     info!("{} {} registered", identity.kind.label(), identity.id.get());
@@ -1001,6 +1034,15 @@ impl Node {
             if let Err(error) = self.broker.publish(&topic, &notify, context).await {
                 warn!("server change not published: {error}");
             }
+        }
+    }
+
+    async fn publish_sdk_back(&self, context: &Context) {
+        info!("an sdk is live again, games recheck their accounts");
+        let topic = self.broker.topic(&node::SDK_BACK);
+        let notify = SdkBackNotify::default();
+        if let Err(error) = self.broker.publish(&topic, &notify, context).await {
+            warn!("sdk back not published: {error}");
         }
     }
 }
@@ -1340,6 +1382,28 @@ mod tests {
 
         assert!(matches!(refused, Err(NodeError::AnotherNode(region)) if region == "dev"));
         first.stop().await;
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_node_answering_slower_than_a_second_still_refuses_a_second_node() {
+        let bus = InProcessBus::new();
+        let first = broker(&bus, ServiceKind::Node, 1);
+        let list = node::SERVER_LIST.to(&dev()).unwrap();
+        let mut lists: Service<ListServersReq, ListServersRsp> =
+            first.serve(&list, Delivery::Fanout).await.unwrap();
+        let slow = tokio::spawn(async move {
+            let request = lists.next().await.unwrap();
+            tokio::time::sleep(Duration::from_secs(2)).await;
+            request.reply(&ListServersRsp::default()).await.unwrap();
+        });
+
+        let second = broker(&bus, ServiceKind::Node, 2);
+        let refused = run(NodeConfig::default(), second, CancellationToken::new());
+        let refused = tokio::time::timeout(WAIT, refused).await;
+
+        let refused = refused.expect("startup ends once the other node answers");
+        assert!(matches!(refused, Err(NodeError::AnotherNode(region)) if region == "dev"));
+        slow.await.unwrap();
     }
 
     #[tokio::test(start_paused = true)]
@@ -1727,6 +1791,89 @@ mod tests {
     }
 
     #[tokio::test(start_paused = true)]
+    async fn one_unanswered_ping_takes_no_server_down() {
+        let bus = InProcessBus::new();
+        let node = start_node(&bus).await;
+        let (game_server, gate) = (
+            broker(&bus, ServiceKind::Game, 1),
+            broker(&bus, ServiceKind::Gate, 1),
+        );
+        let ping = server::PING
+            .to(&dev(), ServiceKind::Game, ServerId::new(1).unwrap())
+            .unwrap();
+        let mut pings: Service<PingReq, PingRsp> =
+            game_server.serve(&ping, Delivery::Fanout).await.unwrap();
+        register(&game_server).await;
+        let mut changed = changes(&gate).await;
+
+        report_unreachable(&gate, &game_server).await;
+        let held = tokio::time::timeout(WAIT, pings.next()).await.unwrap();
+        let answered = tokio::time::timeout(WAIT, pings.next()).await.unwrap();
+        answered.unwrap().reply(&PingRsp::default()).await.unwrap();
+        // Short of the 15 s server TTL, which would take the silent game down on its own.
+        let quiet = tokio::time::timeout(Duration::from_secs(6), changed.next()).await;
+
+        assert!(quiet.is_err());
+        assert_eq!(listed(&gate).await, [(5, 1)]);
+        drop(held);
+        node.stop().await;
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_server_with_no_ping_responder_goes_down_only_after_every_attempt() {
+        let bus = InProcessBus::new();
+        let node = start_node(&bus).await;
+        let (game_server, gate) = (
+            broker(&bus, ServiceKind::Game, 1),
+            broker(&bus, ServiceKind::Gate, 1),
+        );
+        register(&game_server).await;
+        let mut changed = changes(&gate).await;
+        let config = NodeConfig::default();
+        let retries = config.probe_attempts - 1;
+
+        let reported = Instant::now();
+        report_unreachable(&gate, &game_server).await;
+        let change = tokio::time::timeout(WAIT, changed.next()).await.unwrap();
+
+        assert_eq!(change.unwrap().message.change, ServerChange::DOWN);
+        assert!(reported.elapsed() >= config.probe_timeout() * retries);
+        node.stop().await;
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_silent_ping_is_retried_and_the_server_goes_down_after_the_last_attempt() {
+        let bus = InProcessBus::new();
+        let node = start_node(&bus).await;
+        let (game_server, gate) = (
+            broker(&bus, ServiceKind::Game, 1),
+            broker(&bus, ServiceKind::Gate, 1),
+        );
+        let ping = server::PING
+            .to(&dev(), ServiceKind::Game, ServerId::new(1).unwrap())
+            .unwrap();
+        let mut pings: Service<PingReq, PingRsp> =
+            game_server.serve(&ping, Delivery::Fanout).await.unwrap();
+        register(&game_server).await;
+        let mut changed = changes(&gate).await;
+        let config = NodeConfig::default();
+
+        report_unreachable(&gate, &game_server).await;
+        let mut held = Vec::new();
+        for _ in 0..config.probe_attempts {
+            held.push(tokio::time::timeout(WAIT, pings.next()).await.unwrap());
+        }
+        let early = tokio::time::timeout(config.probe_timeout() / 2, changed.next()).await;
+        let change = tokio::time::timeout(WAIT, changed.next()).await.unwrap();
+        let extra = tokio::time::timeout(config.probe_timeout(), pings.next()).await;
+
+        assert!(early.is_err());
+        assert_eq!(change.unwrap().message.change, ServerChange::DOWN);
+        assert!(extra.is_err());
+        node.stop().await;
+    }
+
+    #[tokio::test(start_paused = true)]
     async fn unreachable_report_with_incarnation_zero_probes_the_registered_server() {
         let bus = InProcessBus::new();
         let node = start_node(&bus).await;
@@ -1814,6 +1961,41 @@ mod tests {
         let quiet = tokio::time::timeout(Duration::from_millis(10), changed.next()).await;
         assert!(quiet.is_err());
         ping.abort();
+        node.stop().await;
+    }
+
+    async fn unregister(server: &Broker) {
+        let topic = node::SERVER_UNREGISTER.to(&dev()).unwrap();
+        let notify = UnregisterServerNotify::default();
+        server
+            .publish(&topic, &notify, &Context::default())
+            .await
+            .unwrap();
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn sdk_back_is_published_only_when_an_sdk_registers_with_none_live() {
+        let bus = InProcessBus::new();
+        let node = start_node(&bus).await;
+        let game = broker(&bus, ServiceKind::Game, 1);
+        let topic = game.topic(&node::SDK_BACK);
+        let mut back = game.subscribe(&topic, Delivery::Fanout).await.unwrap();
+        let (first, second) = (
+            broker(&bus, ServiceKind::Sdk, 1),
+            broker(&bus, ServiceKind::Sdk, 2),
+        );
+        let quiet = Duration::from_millis(10);
+
+        register(&first).await;
+        assert!(tokio::time::timeout(WAIT, back.next()).await.is_ok());
+        register(&second).await;
+        assert!(tokio::time::timeout(quiet, back.next()).await.is_err());
+
+        unregister(&first).await;
+        unregister(&second).await;
+        register(&second).await;
+        assert!(tokio::time::timeout(WAIT, back.next()).await.is_ok());
         node.stop().await;
     }
 

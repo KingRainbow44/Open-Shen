@@ -10,7 +10,7 @@ use tracing::warn;
 
 use super::index::{MAX_LAYOUT, ShareCode};
 use crate::service::Fail;
-use crate::store::blobs::{BlobKind, BlobStore, StoreError};
+use crate::store::blobs::{BlobKind, BlobStore, StoreError, Versioned};
 
 /// Draws before answering `HOME_BLUEPRINT_GEN_SHARE_CODE_FAIL`. One taken key in 2^32 is rare.
 const MAX_DRAWS: usize = 8;
@@ -44,32 +44,30 @@ impl BlueprintService {
             return Ok(publish_answer(Retcode::FAIL, String::new()));
         }
 
+        let value = BlueprintBin {
+            owner_uid: request.uid,
+            module_id: request.module_id,
+            scene_id: request.scene_id,
+            block_id: request.block_id,
+            arrangement: request.arrangement,
+            published_at_ms: self.clock.now().0,
+            ..BlueprintBin::default()
+        };
+        let mut record = Versioned { value, version: DataVersion(0) };
         for _ in 0..MAX_DRAWS {
             let code = ShareCode(draw());
-            let mut record = self.store.load(BlobKind::Blueprint, 0, code.0).await?;
-            if record.version != DataVersion(0) {
-                continue;
-            }
-
-            record.value = BlueprintBin {
-                owner_uid: request.uid,
-                module_id: request.module_id,
-                scene_id: request.scene_id,
-                block_id: request.block_id,
-                arrangement: request.arrangement,
-                published_at_ms: self.clock.now().0,
-                ..BlueprintBin::default()
-            };
-            let saved = self
+            let created = self
                 .store
-                .save(BlobKind::Blueprint, 0, code.0, &mut record)
+                .create(BlobKind::Blueprint, 0, code.0, &mut record)
                 .await;
-            if let Err(error) = saved {
-                self.forget_unsaved(code, &error).await;
-                return Err(error.into());
+            match created {
+                Ok(()) => return Ok(publish_answer(Retcode::SUCC, code.to_text())),
+                Err(StoreError::Stale { .. }) => continue,
+                Err(error) => {
+                    self.forget_unsaved(code, &record.value).await;
+                    return Err(error.into());
+                }
             }
-
-            return Ok(publish_answer(Retcode::SUCC, code.to_text()));
         }
 
         Ok(publish_answer(
@@ -79,13 +77,20 @@ impl BlueprintService {
     }
 
     /// Best effort: another dbgate may still land the lost save after this delete.
-    async fn forget_unsaved(&self, code: ShareCode, error: &StoreError) {
-        if matches!(error, StoreError::Stale { .. }) {
-            return;
-        }
-
-        let deleted = self.store.delete(BlobKind::Blueprint, 0, code.0).await;
-        if let Err(cleanup) = deleted {
+    async fn forget_unsaved(&self, code: ShareCode, ours: &BlueprintBin) {
+        let held = self
+            .store
+            .load::<BlueprintBin>(BlobKind::Blueprint, 0, code.0)
+            .await;
+        let cleaned = match held {
+            // The key may belong to another publish by now, so only our own record goes.
+            Ok(held) if held.value == *ours => {
+                self.store.delete(BlobKind::Blueprint, 0, code.0).await
+            }
+            Ok(_) => return,
+            Err(error) => Err(error),
+        };
+        if let Err(cleanup) = cleaned {
             warn!(
                 "blueprint {} may be left unreachable: {cleanup}",
                 code.to_text()
@@ -289,6 +294,30 @@ mod tests {
     }
 
     #[tokio::test(start_paused = true)]
+    async fn two_multis_drawing_the_same_key_hand_out_one_code_each() {
+        let fixture = Fixture::new().await;
+        let (first, second) = (service(&fixture), service(&fixture));
+        let theirs = PublishBlueprintReq { uid: 9, ..layout(16) };
+
+        let (mine, other) = tokio::join!(
+            first.publish_drawing(layout(16), drawing(&[5, 6])),
+            second.publish_drawing(theirs, drawing(&[5, 7])),
+        );
+
+        let mut codes = [mine.unwrap().share_code, other.unwrap().share_code];
+        codes.sort();
+        assert!(codes == ["0000000005", "0000000006"] || codes == ["0000000005", "0000000007"]);
+        let owners: Vec<u32> = fixture
+            .db()
+            .rows
+            .values()
+            .map(|(_, blob)| BlueprintBin::decode(blob.as_slice()).unwrap().owner_uid)
+            .collect();
+        assert_eq!(owners.len(), 2);
+        assert!(owners.contains(&OWNER) && owners.contains(&9));
+    }
+
+    #[tokio::test(start_paused = true)]
     async fn a_publish_that_only_draws_taken_keys_fails_to_make_a_code() {
         let fixture = Fixture::new().await;
         let blueprints = service(&fixture);
@@ -312,6 +341,33 @@ mod tests {
         let lost = blueprints.publish_drawing(layout(16), drawing(&[5])).await;
         assert!(lost.is_err());
         assert!(fixture.db().rows.is_empty());
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_failed_publish_never_deletes_a_record_it_did_not_create() {
+        let fixture = Fixture::new().await;
+        let blueprints = service(&fixture);
+        published(&blueprints, 5).await;
+        let theirs = stored(&fixture, 5);
+        fixture.db().fail_saves = 1;
+
+        let failed = blueprints.publish_drawing(layout(32), drawing(&[5])).await;
+        assert!(failed.is_err());
+        assert_eq!(stored(&fixture, 5), theirs);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_row_the_store_holds_at_version_zero_is_a_taken_key() {
+        let fixture = Fixture::new().await;
+        let blueprints = service(&fixture);
+        fixture.db().rows.insert(row(5), (0, vec![9]));
+
+        let answer = blueprints
+            .publish_drawing(layout(16), drawing(&[5, 6]))
+            .await
+            .unwrap();
+        assert_eq!(answer.share_code, "0000000006");
+        assert_eq!(fixture.db().rows[&row(5)], (0, vec![9]));
     }
 
     #[tokio::test(start_paused = true)]

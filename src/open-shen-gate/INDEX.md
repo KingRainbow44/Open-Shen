@@ -9,7 +9,8 @@ detection, the per-version decode and encode, limits and the operator protocol c
 
 ---
 
-- `src/config.rs`: `[gate]` (`GateConfig`, `zero_fresh_transfer_fields` off by default),
+- `src/config.rs`: `[gate]` (`GateConfig`, `zero_fresh_transfer_fields` off by default,
+  `udp_shards` and `shard_count`: unset is the core count up to 8 on Linux, else 1),
   `[gate.kcp]` (`KcpSection`, mapped onto `KcpConfig`), `[gate.limits]` (`LimitsConfig`, official
   500 frames per 5000 ms, `close_on_packet_flood` off by default, `cmd_frequency` rows by
   command name, none by default),
@@ -17,13 +18,15 @@ detection, the per-version decode and encode, limits and the operator protocol c
   `load_config` with its checks; `heartbeat_interval` from `[broker] heartbeat_interval_ms`;
   `stdin_commands`, set only in code, off when the all-in-one leaves stdin to the game;
   `plugins` from `[plugins]`.
-- `src/lib.rs`: `run` (keys, region pad, UDP bind, udp task, the tunnel connector, router, node
+- `src/lib.rs`: `run` (keys, region pad, one UDP socket and driver per shard with its share of the
+  session caps, the udp task over them, the tunnel connector, routers, node
   down watcher, sdk account change watcher, the proto operations service, the stdin `proto`
   reader when `stdin_commands` is on, load report, encode drop reader and node presence,
   one session task with its `Routing` per connect, the 5 s drain on shutdown over a live KCP with
   routing's drain hook before the udp stop, an error when the udp task dies, during the drain
   too) and `GateError`.
-- `src/main.rs`: The binary entry point through `open_shen_bootstrap::main`.
+- `src/main.rs`: The binary entry point through `open_shen_bootstrap::main_with`, asking about
+  new plugins first with feature `plugins`.
 - `src/metrics.rs`: The `open_shen_gate_*` metric names and labels, `DropReason`, `Direction` and
   `Peaks` (peak frames per window, largest body per message kind), and a test-only `Counters`
   recorder.
@@ -32,12 +35,13 @@ detection, the per-version decode and encode, limits and the operator protocol c
   the token check, else on their first call), with a session pinned to `session % workers`, the session
   events queued for the service instances, the `session.token` check and the packet hook chain
   (`Kept`), each rebuilt as `Routing` after a reload, and `connect`, its broker link for plugin
-  messages; a test-only `Fixtures` writing
+  messages; `console_line`, a stdin `plugin` line run on this process's plugins in en-US; a
+  test-only `Fixtures` writing
   `services = ["gate"]` manifests.
 - `src/proto_ops.rs`: `ProtoCommand`, `run_proto_command` (live remap and clear; runtime schema
   loading behind the off-by-default `runtime-schema` feature, else refused as `NotBuilt`),
   `ProtoService` answering `R.gate.{id}.proto.remap`, `.clear_remaps` and `.load_schema`, the
-  stdin `proto remap|clear|load` lines.
+  stdin `proto remap|clear|load` lines, and with `plugins` the `plugin` lines.
 - `src/routing/forward.rs`: Client packets to the game's tunnel with their head's `sent_ms` and the
   KCP rtt (`Raw`
   invoke entries counted per argument), game frames and fan-out bodies back to the client in its
@@ -71,7 +75,8 @@ detection, the per-version decode and encode, limits and the operator protocol c
 - `src/routing/report.rs`: `follow_load` (session count and `Draining` into the presence load
   report), `watch_presence` (shut down when superseded), the `drain` hook (`GoAway`, presence
   stop) and the once a second encode drop counters.
-- `src/routing/router.rs`: `Router`, the one task over every tunnel's events: frames, closes and
+- `src/routing/router.rs`: `Router`, one per udp shard (`spawn_routers`, behind a dispatcher
+  splitting events by `session % routers` when there are several): frames, closes and
   transfers to the session on that game, fan-out encoded once per version, `Lost` closing that
   game's sessions with an unreachable report, full inboxes closed with `WaitSndMax`.
 - `src/routing/token.rs`: `GetPlayerTokenReq`: field checks, the claimed account set on the
@@ -100,7 +105,7 @@ detection, the per-version decode and encode, limits and the operator protocol c
 - `src/session/limits.rs`: `RateWindow` and `Judged`, official's per-session receive count: a
   window from its first frame, judged by the first frame past its end, the limit pro-rated.
 - `src/session/mod.rs`: `SessionInput` (client, tunnel, transport close, kick, account kick),
-  `DriverCmd`, `Flush`, `GateShared`, `SessionCore` and `SessionTask`, the per-session loop with
+  `DriverCmd`, `Drivers` (a conv's shard's command channel), `Flush`, `GateShared`, `SessionCore` and `SessionTask`, the per-session loop with
   the token deadline, routing's step in flight and deadline, a flush after every arm, the first
   close kept, and `on_closed` awaiting routing's close work.
 - `src/session/outbound.rs`: `Outbound` (`send`, `send_encoded`, `switch_to_session`,
@@ -115,6 +120,8 @@ detection, the per-version decode and encode, limits and the operator protocol c
   the ticket's client version, uid, account and its `updated_at_ms` at the token check, KCP
   token, routed game, last KCP rtt).
 - `src/throttle.rs`: `Throttle`, the power-of-two gate for hot-path log lines.
-- `src/udp.rs`: `UdpDriver`: the socket and `KcpServer`, connects to session tasks with their KCP
+- `src/udp.rs`: `UdpDriver`: one shard's socket and `KcpServer`, `ShardLink` (a datagram for a
+  conv another shard owns forwarded to it), `bind_shards` (`SO_REUSEPORT`, Linux), connects to
+  session tasks with their KCP
   token, peer address moves, full inbox closes, `DriverCmd`s, rejection counters, connects
   refused while draining, the drain run out on stop; loopback tests with a real KCP client.

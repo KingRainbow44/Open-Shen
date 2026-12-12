@@ -166,7 +166,8 @@ nor `ON CONFLICT`.
 - A deadlock (`40001`) on the uid allocation, the offline op append and the wish append counts
   as a lost race, like a unique violation, and retries; racing account creates and renames
   deadlock on the `account_name` keys and rerun too, so the loser sees the name taken.
-- `connect` migrates under its own `GET_LOCK` with a 600 s wait: MariaDB reads sqlx's
+- `connect` migrates under its own `GET_LOCK` with a 600 s wait, taken only when the lock-free
+  ledger read finds something pending: MariaDB reads sqlx's
   `GET_LOCK(name, -1)` as invalid and locks nothing. The lock name is
   `open_shen_migrate.<SHA1 of the database name>`, since MySQL refuses one over 64 characters,
   and a lock not granted (timeout or error) is `DataError::MySqlMigrationLock`, never a migrate
@@ -273,6 +274,7 @@ MongoDB has no files: the same change maps the migration onto `src/mongo.rs` and
 | 0014 | `0014_sdk_frontend.sql` | 094 | `account.email_verified_at`, `account_token.detail`, `api_key`, `account_identity` with index `account_identity_account` |
 | 0015 | `0015_account_username_chosen.sql` | 094 | `account.username_chosen`, 0 for a social sign-in's generated name; MongoDB reads a missing field as chosen and marks the generated names on a connect below 15 |
 | 0016 | `0016_plugin_kv.sql` | 092 | `plugin_kv`, server plugins' rows keyed by `(plugin, key)` with a `version` each; MongoDB's collection gets the unique `(plugin, key)` index |
+| 0017 | `0017_player_uid_seq.sql` | 095 | `player_uid_seq` from the highest stored uid: a sequence on Postgres, a one-row `last_uid` table on SQLite and MySQL; MongoDB's `player_uid` counter document is raised to the highest uid on first use, and its stamp 17 refuses older dbgates, so upgrade every dbgate before any restarts |
 
 ### Schema
 
@@ -435,10 +437,17 @@ official row also promotes `exp`, `vip_point`, `json_data`, `extra_bin_data` and
 never needs to read inside it (agent).
 
 Migrations are embedded with `sqlx::migrate!("migrations/sqlite")` and
-`sqlx::migrate!("migrations/postgres")` and run by `Store::connect` every start. sqlx's migrator
-takes an advisory lock on Postgres, so several dbgates starting at once are safe. A database
+`sqlx::migrate!("migrations/postgres")` and run by `Store::connect` every start. `connect` first
+reads the ledger without a lock and stops there when it holds exactly the embedded migrations,
+clean and with matching checksums, so a start with nothing pending takes no lock (a session
+advisory lock behind pgbouncer in transaction mode can stay on a pooled connection and hang later
+starts). Otherwise it takes sqlx's advisory lock on Postgres, reads the ledger again under it and
+applies what is still missing, so several dbgates starting at once migrate once. A database
 holding a migration this binary does not know makes sqlx fail with a missing-version error, which
-`connect` returns, so an older binary never runs against a newer schema. Files are append-only:
+`connect` returns, so an older binary does not run against a schema that already holds a newer
+migration. On Postgres an older binary can still start while a newer one is mid-apply: it reads a
+clean ledger it knows and takes no lock. It could before too, but only until the newer one took
+the lock; now it lasts until the newer one commits its first migration. Files are append-only:
 an applied migration is never edited (sqlx checksums them).
 
 ### Types
@@ -734,15 +743,18 @@ Uids are per region, assigned on the first `GetPlayerToken` for an account (offi
 `insertPlayerUidByAccount`). `allocate_uid`:
 
 1. `SELECT uid FROM player_uid WHERE account_id = $1`; found: return it (idempotent).
-2. `INSERT INTO player_uid (uid, account_id, created_at)
-   SELECT MAX(COALESCE(MAX(uid) + 1, $first), $first), $account, $now FROM player_uid`
-   (Postgres uses `GREATEST`).
-3. Unique violation on `account_id`: another dbgate won the race; go to step 1.
-   Unique violation on `uid`: retry from step 2, at most 8 times, then
-   `DataError::UidAllocationFailed`.
+2. Take the next value of `player_uid_seq` (095): a Postgres sequence, a one-row `last_uid`
+   counter table on SQLite and MySQL (`LAST_INSERT_ID(last_uid + 1)`), the `player_uid` counter
+   document on MongoDB. Migration 0017 starts the SQL ones at the highest stored uid; MongoDB's
+   counter is raised on first use (step 3 or 5), not by the migration.
+3. Below `first`: raise the sequence to `first - 1`, back to step 1.
+4. `INSERT INTO player_uid (uid, account_id, created_at) VALUES ($next, $account, $now)`.
+5. Unique violation on `account_id` (another dbgate won the race) or on `uid` (an older dbgate
+   still allocating `MAX(uid) + 1`): raise the sequence to the highest stored uid, back to step 1,
+   at most 8 times, then `DataError::UidAllocationFailed`.
 
 The insert never writes a uid past `u32::MAX`, and never back-fills a gap below the highest uid
-from `first` up. Once that highest uid is `u32::MAX` it writes nothing, even with free uids below
+from `first` up. Once the sequence passes `u32::MAX` it writes nothing, even with free uids below
 it, and `allocate_uid` returns `DataError::UidRangeExhausted(first)` (human), so
 `UidAllocationFailed` only ever means lost races.
 

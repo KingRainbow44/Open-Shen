@@ -524,6 +524,17 @@ Aliases: `perm`.
 
 Permissions: `admin.account.permissions`, `admin.account.permissions.set`, `admin.account.permissions.replace`.
 
+## plugin
+
+List, enable, disable or reload the server plugins of this process.
+
+- `plugin list`: List each plugin of this process with its state, faults and grants.
+- `plugin enable <id>`: Turn a plugin of this process back on.
+- `plugin disable <id>`: Turn a plugin of this process off until it is enabled or the process restarts.
+- `plugin reload <id>`: Read the plugin's folder again and move it to the new build.
+
+Permissions: `admin.plugins`, `admin.plugins.list`, `admin.plugins.enable`, `admin.plugins.disable`, `admin.plugins.reload`.
+
 ## prop
 
 Set one of a player's properties.

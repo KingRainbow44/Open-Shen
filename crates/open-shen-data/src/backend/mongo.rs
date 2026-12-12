@@ -32,7 +32,7 @@ const MAX_BLOB_BYTES: usize = 16 * 1024 * 1024 - 64 * 1024;
 /// The last migration ledger number mapped here.
 ///
 /// A database stamped higher is refused.
-const SCHEMA_VERSION: i64 = 16;
+const SCHEMA_VERSION: i64 = 17;
 /// The ledger number of the command grant rewrite, run while the stamp is below it.
 const COMMAND_GRANTS_SCHEMA: i64 = 12;
 const USERNAME_CHOSEN_SCHEMA: i64 = 15;
@@ -360,6 +360,15 @@ impl MongoStore {
             .find_one(doc! { "_id": i64::from(id.0) })
             .await?;
         found.as_ref().map(account_row).transpose()
+    }
+
+    pub async fn accounts_by_ids(&self, ids: &[AccountId]) -> Result<Vec<AccountRow>, DataError> {
+        let ids: Vec<i64> = ids.iter().map(|id| i64::from(id.0)).collect();
+        let cursor = self
+            .table(ACCOUNT)
+            .find(doc! { "_id": { "$in": ids } })
+            .await?;
+        collect(cursor).await?.iter().map(account_row).collect()
     }
 
     pub async fn account_by_username(&self, name: &str) -> Result<Option<AccountRow>, DataError> {
@@ -1000,29 +1009,24 @@ impl MongoStore {
         first: Uid,
         now: UnixMillis,
     ) -> Result<Uid, DataError> {
-        let uids = self.table(PLAYER_UID);
         for _ in 0..INSERT_ATTEMPTS {
             if let Some(existing) = self.uid_for_account(account).await? {
                 return Ok(existing.uid);
             }
 
-            // Uids below `first` are reserved, so they never seed the next one.
-            let top = uids
-                .find_one(doc! { "_id": { "$gte": i64::from(first.0) } })
-                .sort(doc! { "_id": -1 })
-                .projection(doc! { "_id": 1 })
-                .await?;
-            let next = match top {
-                Some(top) => Fields::new(&top, PLAYER_UID, "top").int("_id")? + 1,
-                None => i64::from(first.0),
-            };
+            // A database from before the counter starts it at 1, so the raise seeds it.
+            let next = self.next_id(PLAYER_UID).await?;
+            if next < i64::from(first.0) {
+                self.raise_uid_seq(first).await?;
+                continue;
+            }
 
-            let Ok(next) = u32::try_from(next) else {
+            let Ok(uid) = u32::try_from(next) else {
                 return Err(DataError::UidRangeExhausted(first));
             };
 
             let row = doc! {
-                "_id": i64::from(next),
+                "_id": next,
                 "account_id": i64::from(account.0),
                 "banned_until": Bson::Null,
                 "ban_reason": Bson::Null,
@@ -1031,15 +1035,38 @@ impl MongoStore {
                 "created_at": stored_millis(now),
             };
 
-            match uids.insert_one(row).await {
-                Ok(_) => return Ok(Uid(next)),
-                // Either another dbgate took this uid, or gave this account one; recheck both.
-                Err(error) if is_duplicate(&error) => continue,
+            match self.table(PLAYER_UID).insert_one(row).await {
+                Ok(_) => return Ok(Uid(uid)),
+                // Either another dbgate gave this account a uid, or an older one took this uid.
+                Err(error) if is_duplicate(&error) => self.raise_uid_seq(first).await?,
                 Err(error) => return Err(error.into()),
             }
         }
 
         Err(DataError::UidAllocationFailed(account))
+    }
+
+    /// Moves the uid counter up to the highest stored uid, or to just below `first`.
+    async fn raise_uid_seq(&self, first: Uid) -> Result<(), DataError> {
+        let top = self
+            .table(PLAYER_UID)
+            .find_one(doc! {})
+            .sort(doc! { "_id": -1 })
+            .projection(doc! { "_id": 1 })
+            .await?;
+        let top = match top {
+            Some(top) => Fields::new(&top, PLAYER_UID, "top").int("_id")?,
+            None => 0,
+        };
+
+        let target = top.max(i64::from(first.0) - 1);
+        let raise = doc! { "$max": { "seq": target } };
+        self.table(COUNTER)
+            .update_one(doc! { "_id": PLAYER_UID }, raise)
+            .upsert(true)
+            .await?;
+
+        Ok(())
     }
 
     pub async fn set_uid_ban(
@@ -1480,6 +1507,37 @@ impl MongoStore {
 
         self.save_versioned(MULTI_BLOB, key, record.data_version, fields, label)
             .await
+    }
+
+    pub async fn create_multi_blob(
+        &self,
+        record: &MultiBlobRecord,
+        now: UnixMillis,
+    ) -> Result<SaveOutcome, DataError> {
+        let key = multi_blob_key(record.key);
+        let mut row = key.clone();
+        row.insert("data_version", i64::from(record.data_version.0));
+        row.insert("blob", blob_field(&record.blob)?);
+        row.insert("updated_at", stored_millis(now));
+
+        let taken = match self.table(MULTI_BLOB).insert_one(row).await {
+            Ok(_) => return Ok(SaveOutcome::Written),
+            Err(error) if is_duplicate(&error) => error,
+            Err(error) => return Err(error.into()),
+        };
+
+        let stored = self
+            .table(MULTI_BLOB)
+            .find_one(key)
+            .projection(doc! { "data_version": 1 })
+            .await?;
+        let Some(stored) = stored else {
+            return Err(taken.into());
+        };
+
+        let label = multi_blob_label(record.key);
+        let stored = Fields::new(&stored, MULTI_BLOB, label).u32("data_version")?;
+        Ok(SaveOutcome::Stale { stored: DataVersion(stored) })
     }
 
     pub async fn delete_multi_blob(&self, key: MultiBlobKey) -> Result<bool, DataError> {

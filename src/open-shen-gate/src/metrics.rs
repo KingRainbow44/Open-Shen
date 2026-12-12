@@ -15,6 +15,7 @@ pub(crate) const FRAMES_DROPPED: &str = "open_shen_gate_frames_dropped_total";
 pub(crate) const RAW_INVOKE_DROPPED: &str = "open_shen_gate_raw_invoke_dropped_total";
 pub(crate) const KCP_REJECTIONS: &str = "open_shen_gate_kcp_rejections_total";
 pub(crate) const SESSION_CLOSES: &str = "open_shen_gate_session_closes_total";
+pub(crate) const FOREIGN_DROPPED: &str = "open_shen_gate_foreign_datagrams_dropped_total";
 pub(crate) const PEAK_FRAMES: &str = "open_shen_gate_peak_frames_per_window";
 pub(crate) const LARGEST_BODY: &str = "open_shen_gate_largest_body_bytes";
 

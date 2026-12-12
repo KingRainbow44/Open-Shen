@@ -195,6 +195,8 @@ message NodeStartedNotify {
   fixed64 node_incarnation = 1;
 }
 
+message SdkBackNotify {}
+
 message ServerUnreachableNotify {
   uint32 kind = 1;
   uint32 server_id = 2;

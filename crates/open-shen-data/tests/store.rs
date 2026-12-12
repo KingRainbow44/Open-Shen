@@ -397,6 +397,37 @@ impl TestDb {
         std::fs::remove_dir_all(dir).unwrap();
     }
 
+    /// A connection holding the lock `connect` migrates under, released on drop.
+    #[cfg(any(feature = "postgres", feature = "mysql"))]
+    async fn hold_migration_lock(&self) -> Box<dyn std::any::Any> {
+        use sqlx::Connection;
+
+        match self.backend {
+            #[cfg(feature = "postgres")]
+            Backend::Postgres => {
+                use sqlx::migrate::Migrate;
+
+                let mut connection = sqlx::PgConnection::connect(&self.url).await.unwrap();
+                connection.lock().await.unwrap();
+                Box::new(connection)
+            }
+            #[cfg(feature = "mysql")]
+            Backend::MySql => {
+                let sql = "SELECT GET_LOCK(CONCAT('open_shen_migrate.', SHA1(DATABASE())), 600)";
+                let mut connection = sqlx::MySqlConnection::connect(&self.url).await.unwrap();
+                let locked: Option<i64> = sqlx::query_scalar(sql)
+                    .fetch_one(&mut connection)
+                    .await
+                    .unwrap();
+                assert_eq!(locked, Some(1));
+                Box::new(connection)
+            }
+            // A backend this build leaves out.
+            #[allow(unreachable_patterns)]
+            _ => unreachable!("{:?} has no migration lock", self.backend),
+        }
+    }
+
     fn migration_dir(&self) -> PathBuf {
         let name = match self.backend {
             Backend::Sqlite => "sqlite",
@@ -498,6 +529,7 @@ suite!(
     memory: [
         creating_an_account_with_a_taken_username_returns_username_taken,
         usernames_and_emails_are_matched_case_insensitively,
+        accounts_by_ids_reads_every_known_id_in_one_call,
         permissions_round_trip_through_the_account_row,
         updating_an_account_from_a_stale_row_keeps_its_ban_and_delete,
         permission_and_country_writes_touch_only_their_own_column,
@@ -561,6 +593,7 @@ suite!(
         purging_a_player_forgets_its_trimmed_request_ids,
         multi_blobs_load_all_keys_of_one_owner_in_key_order,
         a_multi_blob_save_with_a_lower_version_is_stale,
+        a_multi_blob_create_on_a_taken_key_is_stale_and_keeps_the_row,
         a_deleted_multi_blob_loads_as_absent,
         a_taken_token_is_handed_out_once_with_its_detail,
         a_game_login_token_reads_back_as_its_kind,
@@ -582,6 +615,8 @@ suite!(
     file: [
         a_second_connect_keeps_the_stored_rows,
         parallel_uid_allocations_for_different_accounts_never_collide,
+        two_stores_allocating_a_thousand_uids_at_once_never_hand_out_one_twice,
+        a_uid_taken_behind_the_sequence_is_skipped,
         concurrent_appends_stop_at_the_pending_limit,
         purging_a_player_raises_its_trim_mark_past_every_op,
         concurrent_creates_never_give_one_name_two_accounts,
@@ -600,10 +635,15 @@ suite!(
         a_database_migrated_through_0009_without_0003_gains_multi_blob,
         migration_0012_rewrites_the_exact_grants_of_split_commands,
         migration_0015_marks_only_generated_social_names_unchosen,
+        the_uid_sequence_migration_starts_above_the_stored_uids,
         the_command_grant_rewrite_runs_once_and_a_rerun_changes_nothing,
+        a_changed_migration_checksum_refuses_to_connect,
+        a_dirty_migration_row_refuses_to_connect,
     ],
     server_sql: [
+        a_connect_with_nothing_pending_takes_no_migration_lock,
         concurrent_connects_to_a_fresh_database_all_migrate_it,
+        two_connects_racing_for_one_pending_migration_apply_it_once,
         an_append_racing_an_append_and_its_trim_never_reuses_their_seq,
     ],
     mongodb_only: [
@@ -613,6 +653,9 @@ suite!(
         a_mongodb_database_without_a_stamp_rewrites_the_command_grants,
         a_mongodb_connect_waits_out_a_held_command_grant_lease_without_rewriting,
         a_mongodb_connect_takes_over_a_lapsed_command_grant_lease,
+        a_mongodb_database_without_a_uid_counter_allocates_above_the_stored_uids,
+        reserved_uids_below_the_first_never_seed_the_mongodb_uid_counter,
+        a_mongodb_uid_counter_ahead_of_the_stored_uids_is_never_lowered,
     ],
 );
 
@@ -799,6 +842,75 @@ async fn concurrent_connects_to_a_fresh_database_all_migrate_it(db: &TestDb) {
     assert_eq!(db.scalar(sql).await, files);
 }
 
+/// Behind pgbouncer a session lock can leak onto a pooled connection and hang later starts.
+#[cfg(any(feature = "postgres", feature = "mysql"))]
+async fn a_connect_with_nothing_pending_takes_no_migration_lock(db: &TestDb) {
+    db.store().await.close().await;
+
+    connects_while_the_migration_lock_is_held(db).await;
+}
+
+#[cfg(any(feature = "postgres", feature = "mysql"))]
+async fn two_connects_racing_for_one_pending_migration_apply_it_once(db: &TestDb) {
+    let files = migration_files(&db.migration_dir());
+    let before_last = files.iter().nth_back(1).unwrap();
+    db.migrate_up_to(before_last, "SELECT 1").await;
+
+    let (first, second) = tokio::join!(db.store(), db.store());
+    first.close().await;
+    second.close().await;
+
+    let sql = "SELECT COUNT(*) FROM _sqlx_migrations";
+    assert_eq!(db.scalar(sql).await, files.len() as i64);
+    connects_while_the_migration_lock_is_held(db).await;
+}
+
+/// Fails on a `connect` that locks even when nothing is pending.
+#[cfg(any(feature = "postgres", feature = "mysql"))]
+async fn connects_while_the_migration_lock_is_held(db: &TestDb) {
+    let holder = db.hold_migration_lock().await;
+    let connect = tokio::time::timeout(Duration::from_secs(15), db.store()).await;
+    drop(holder);
+
+    let store = connect.expect("connect waited on the migration lock");
+    store.close().await;
+}
+
+async fn a_changed_migration_checksum_refuses_to_connect(db: &TestDb) {
+    db.store().await.close().await;
+    db.run(
+        "UPDATE _sqlx_migrations SET checksum = (SELECT checksum FROM \
+         (SELECT checksum FROM _sqlx_migrations WHERE version = 2) AS other) WHERE version = 1",
+    )
+    .await;
+
+    let refused = Store::connect(&config(&db.url)).await.err();
+    assert!(
+        matches!(
+            refused,
+            Some(DataError::Migrate(
+                sqlx::migrate::MigrateError::VersionMismatch(1)
+            ))
+        ),
+        "{refused:?}"
+    );
+}
+
+async fn a_dirty_migration_row_refuses_to_connect(db: &TestDb) {
+    db.store().await.close().await;
+    db.run("UPDATE _sqlx_migrations SET success = FALSE WHERE version = 1")
+        .await;
+
+    let refused = Store::connect(&config(&db.url)).await.err();
+    assert!(
+        matches!(
+            refused,
+            Some(DataError::Migrate(sqlx::migrate::MigrateError::Dirty(1)))
+        ),
+        "{refused:?}"
+    );
+}
+
 async fn creating_an_account_with_a_taken_username_returns_username_taken(db: &TestDb) {
     let store = db.store().await;
     let first = new_account("Traveler", Some("one@example.com"));
@@ -843,6 +955,22 @@ async fn usernames_and_emails_are_matched_case_insensitively(db: &TestDb) {
         Some(created)
     );
     assert!(store.account_by_username("aether").await.unwrap().is_none());
+}
+
+async fn accounts_by_ids_reads_every_known_id_in_one_call(db: &TestDb) {
+    let store = db.store().await;
+    let mut created = Vec::new();
+    for name in ["lumine", "aether", "paimon"] {
+        created.push(account(&store, name).await);
+    }
+    let unknown = AccountId(created.iter().map(|row| row.id.0).max().unwrap() + 100);
+    let asked = [created[2].id, unknown, created[0].id, created[0].id];
+
+    let mut found = store.accounts_by_ids(&asked).await.unwrap();
+    found.sort_by_key(|row| row.id);
+
+    assert_eq!(found, [created[0].clone(), created[2].clone()]);
+    assert!(store.accounts_by_ids(&[]).await.unwrap().is_empty());
 }
 
 async fn permissions_round_trip_through_the_account_row(db: &TestDb) {
@@ -1038,7 +1166,7 @@ async fn allocating_past_the_last_u32_uid_returns_uid_range_exhausted(db: &TestD
 }
 
 async fn parallel_uid_allocations_for_different_accounts_never_collide(db: &TestDb) {
-    // Only Postgres races into the retry; SQLite takes the write lock before the MAX read.
+    // Every allocation takes its own sequence value, so no racer needs the retry.
     let store = Arc::new(db.store().await);
     let mut racers = tokio::task::JoinSet::new();
     for account in 1..=8 {
@@ -1054,6 +1182,34 @@ async fn parallel_uid_allocations_for_different_accounts_never_collide(db: &Test
     let uids: BTreeSet<Uid> = racers.join_all().await.into_iter().collect();
     let expected: BTreeSet<Uid> = (0..8).map(|offset| Uid(FIRST_UID.0 + offset)).collect();
     assert_eq!(uids, expected);
+}
+
+async fn two_stores_allocating_a_thousand_uids_at_once_never_hand_out_one_twice(db: &TestDb) {
+    // One racer per pooled connection, so a slow server can't time out the pool instead.
+    const RACERS: u32 = 32;
+
+    let stores = [Arc::new(db.store().await), Arc::new(db.store().await)];
+    let mut racers = tokio::task::JoinSet::new();
+    for racer in 1..=RACERS {
+        let store = Arc::clone(&stores[racer as usize % 2]);
+        racers.spawn(async move {
+            let mut uids = Vec::new();
+            for account in (racer..=1000).step_by(RACERS as usize) {
+                let allocated = store.allocate_uid(AccountId(account), FIRST_UID, UnixMillis(1));
+                uids.push(allocated.await.unwrap());
+            }
+
+            uids
+        });
+    }
+
+    let mut uids = BTreeSet::new();
+    for uid in racers.join_all().await.into_iter().flatten() {
+        assert!(uid >= FIRST_UID, "{uid:?}");
+        assert!(uids.insert(uid), "{uid:?} was handed out twice");
+    }
+
+    assert_eq!(uids.len(), 1000);
 }
 
 async fn a_first_save_inserts_the_player_row(db: &TestDb) {
@@ -2817,6 +2973,143 @@ async fn migration_0015_marks_only_generated_social_names_unchosen(db: &TestDb) 
     }
 }
 
+async fn the_uid_sequence_migration_starts_above_the_stored_uids(db: &TestDb) {
+    let seed = "INSERT INTO player_uid (uid, account_id, created_at) \
+        VALUES (100000004, 1, 1), (100000009, 2, 1)";
+    db.migrate_up_to("0016_plugin_kv.sql", seed).await;
+
+    let store = db.store().await;
+    let sequence = match db.backend {
+        Backend::Postgres => "SELECT last_value FROM player_uid_seq",
+        _ => "SELECT last_uid FROM player_uid_seq",
+    };
+    assert_eq!(db.scalar(sequence).await, 100_000_009);
+
+    let uid = store
+        .allocate_uid(AccountId(3), FIRST_UID, UnixMillis(2))
+        .await
+        .unwrap();
+    assert_eq!(uid, Uid(100_000_010));
+}
+
+/// An older dbgate still allocating `MAX(uid) + 1` during a rolling update.
+async fn a_uid_taken_behind_the_sequence_is_skipped(db: &TestDb) {
+    let store = db.store().await;
+    let first = store
+        .allocate_uid(AccountId(1), FIRST_UID, UnixMillis(1))
+        .await
+        .unwrap();
+    assert_eq!(first, FIRST_UID);
+
+    insert_taken_uid(db).await;
+
+    let next = store
+        .allocate_uid(AccountId(2), FIRST_UID, UnixMillis(1))
+        .await
+        .unwrap();
+    assert_eq!(next, Uid(FIRST_UID.0 + 2));
+}
+
+/// A `player_uid` row written behind the store's back, as an older dbgate would.
+async fn insert_taken_uid(db: &TestDb) {
+    match db.backend {
+        #[cfg(feature = "mongodb")]
+        Backend::MongoDb => insert_mongodb_uid(db, FIRST_UID.0 + 1, 99).await,
+        _ => {
+            db.run(
+                "INSERT INTO player_uid (uid, account_id, created_at) VALUES (100000001, 99, 1)",
+            )
+            .await;
+        }
+    }
+}
+
+#[cfg(feature = "mongodb")]
+async fn insert_mongodb_uid(db: &TestDb, uid: u32, account: u32) {
+    let row = doc! {
+        "_id": i64::from(uid),
+        "account_id": i64::from(account),
+        "banned_until": null,
+        "ban_reason": null,
+        "purge_after": null,
+        "created_at": 1_i64,
+    };
+    let rows = db.mongo().await.collection::<Document>("player_uid");
+    rows.insert_one(row).await.unwrap();
+}
+
+#[cfg(feature = "mongodb")]
+async fn mongodb_uid_counter(db: &TestDb) -> Option<i64> {
+    let counters = db.mongo().await.collection::<Document>("counter");
+    let found = counters
+        .find_one(doc! { "_id": "player_uid" })
+        .await
+        .unwrap();
+    found.map(|found| found.get_i64("seq").unwrap())
+}
+
+/// Players stored before the counter existed: the first allocation lands above them.
+#[cfg(feature = "mongodb")]
+async fn a_mongodb_database_without_a_uid_counter_allocates_above_the_stored_uids(db: &TestDb) {
+    let store = db.store().await;
+    insert_mongodb_uid(db, FIRST_UID.0 + 4, 1).await;
+    insert_mongodb_uid(db, FIRST_UID.0 + 9, 2).await;
+    assert_eq!(mongodb_uid_counter(db).await, None);
+
+    let uid = store
+        .allocate_uid(AccountId(3), FIRST_UID, UnixMillis(2))
+        .await
+        .unwrap();
+    assert_eq!(uid, Uid(FIRST_UID.0 + 10));
+    assert_eq!(
+        mongodb_uid_counter(db).await,
+        Some(i64::from(FIRST_UID.0 + 10))
+    );
+}
+
+#[cfg(feature = "mongodb")]
+async fn reserved_uids_below_the_first_never_seed_the_mongodb_uid_counter(db: &TestDb) {
+    let store = db.store().await;
+    insert_mongodb_uid(db, 5, 1).await;
+
+    let uid = store
+        .allocate_uid(AccountId(2), FIRST_UID, UnixMillis(2))
+        .await
+        .unwrap();
+    assert_eq!(uid, FIRST_UID);
+}
+
+/// A collision raises the counter to the highest stored uid, never down to it.
+#[cfg(feature = "mongodb")]
+async fn a_mongodb_uid_counter_ahead_of_the_stored_uids_is_never_lowered(db: &TestDb) {
+    let store = db.store().await;
+    insert_mongodb_uid(db, FIRST_UID.0 + 9, 1).await;
+    let ahead = doc! { "$set": { "seq": i64::from(FIRST_UID.0 + 50) } };
+    let counters = db.mongo().await.collection::<Document>("counter");
+    counters
+        .update_one(doc! { "_id": "player_uid" }, ahead)
+        .upsert(true)
+        .await
+        .unwrap();
+
+    let uid = store
+        .allocate_uid(AccountId(2), FIRST_UID, UnixMillis(2))
+        .await
+        .unwrap();
+    assert_eq!(uid, Uid(FIRST_UID.0 + 51));
+
+    insert_mongodb_uid(db, FIRST_UID.0 + 52, 99).await;
+    let uid = store
+        .allocate_uid(AccountId(3), FIRST_UID, UnixMillis(2))
+        .await
+        .unwrap();
+    assert_eq!(uid, Uid(FIRST_UID.0 + 53));
+    assert_eq!(
+        mongodb_uid_counter(db).await,
+        Some(i64::from(FIRST_UID.0 + 53))
+    );
+}
+
 const QUEST_MIGRATED: &str =
     "-command.quest.force,-command.quest.others,command.quest,command.quest.*";
 
@@ -3908,6 +4201,39 @@ async fn a_multi_blob_save_with_a_lower_version_is_stale(db: &TestDb) {
 
     let stored = store.load_multi_blob(equal.key).await.unwrap();
     assert_eq!(stored, Some(equal));
+}
+
+async fn a_multi_blob_create_on_a_taken_key_is_stale_and_keeps_the_row(db: &TestDb) {
+    let store = db.store().await;
+    let (mine, theirs) = (
+        multi_blob(8, 0, 5, 1, b"mine"),
+        multi_blob(8, 0, 5, 1, b"theirs"),
+    );
+
+    let (first, second) = tokio::join!(
+        store.create_multi_blob(&mine, UnixMillis(1)),
+        store.create_multi_blob(&theirs, UnixMillis(1)),
+    );
+
+    let mut outcomes = [first.unwrap(), second.unwrap()];
+    outcomes.sort_by_key(|outcome| *outcome != SaveOutcome::Written);
+    assert_eq!(
+        outcomes,
+        [
+            SaveOutcome::Written,
+            SaveOutcome::Stale { stored: DataVersion(1) }
+        ]
+    );
+    let stored = store.load_multi_blob(mine.key).await.unwrap().unwrap();
+    assert!(stored == mine || stored == theirs);
+
+    let later = multi_blob(8, 0, 5, 7, b"later");
+    let refused = store
+        .create_multi_blob(&later, UnixMillis(2))
+        .await
+        .unwrap();
+    assert_eq!(refused, SaveOutcome::Stale { stored: DataVersion(1) });
+    assert_eq!(store.load_multi_blob(mine.key).await.unwrap(), Some(stored));
 }
 
 async fn a_deleted_multi_blob_loads_as_absent(db: &TestDb) {

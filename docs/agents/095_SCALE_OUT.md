@@ -538,12 +538,12 @@ duplicates and no `UidAllocationFailed`. No in-game check.
 1. **Shard the driver with `SO_REUSEPORT` (chosen).** K sockets on one
    port, one driver per socket, `K = cores` by default. The kernel hashes the 4-tuple, so one
    client stays on one socket.
-   - The conv id carries the shard number in its top bits. A datagram whose conv belongs to
-     another shard (NAT rebinding moved the client's port) is forwarded to that shard's driver
-     over a channel.
+   - A conv belongs to shard `conv % K`. A datagram whose conv belongs to another shard (NAT
+     rebinding moved the client's port) is forwarded to that shard's driver over a channel.
    - The router shards by session id the same way: the tunnel reader picks
      `router[session % K]`.
-   - Trade-offs: M. Linux and BSD only, so Windows keeps K = 1.
+   - Trade-offs: M. Linux only (the BSDs give all unicast to one socket of the group), so
+     every other system keeps K = 1.
 2. **One driver, KCP work in session tasks.** The driver only does `recv_from` and `send_to`.
    - Trade-offs: the KCP state machine then needs a lock or a channel hop per datagram, which is
      where today's cost is.
@@ -557,25 +557,31 @@ duplicates and no `UidAllocationFailed`. No in-game check.
 
 **Size M.**
 
-**Tests.** Unit: conv shard bits round trip; a foreign-shard datagram reaches its owner.
+**Tests.** Unit: a placed conv belongs to its shard alone; a foreign-shard datagram reaches its
+owner.
 In-game: log in through a gate with `udp_shards = 4`; play two minutes; switch networks
 (Wi-Fi to wired) mid-session; the session survives.
 
 ### 3.7 dispatch gate choice
 
 **Limit.** Each dispatch counts its own pending picks on top of node's list
-(`src/open-shen-dispatch/src/gates/mod.rs:25,90,98`). N dispatches between two list refreshes
+(`src/open-shen-dispatch/src/gates/mod.rs:25,84`). N dispatches between two list refreshes
 each think the same gate is least loaded, so a login burst piles onto one gate.
 
 **Options.**
 
-1. **Power of two choices (chosen).** Pick two open gates at random and take the less
-   loaded. Herding stops whatever the instance count. S.
-2. Gates report their own pending handshakes in their heartbeat. Needs a field and a faster
+1. **Draw by free slots (chosen).** Draw one open gate with odds by its free slots,
+   `max - online - pending` and at least 1 (`gates/mod.rs:69,100`). A stale list sends each gate
+   its share of the free slots and no more, at any gate count, while an emptier gate still takes
+   proportionally more. Free slots also weigh gates with different caps fairly. S.
+2. Power of two choices: take the less loaded of two random open gates. With two gates both are
+   always drawn, so it is plain least loaded and still herds.
+3. Gates report their own pending handshakes in their heartbeat. Needs a field and a faster
    heartbeat for little gain.
 
-**Pick:** option 1. Unit test: 4 dispatch instances, 1000 picks over 4 equal gates, max spread
-under 15 %. No in-game check. **S.**
+**Pick:** option 1. Unit tests: 16 dispatches sharing a stale list (gate 1 empty, the rest half
+full of 100) put gate 1's share of the free slots within 5 % of 800 picks, with 2 and with 4
+gates. No in-game check. **S.**
 
 ### 3.8 admin
 
@@ -732,7 +738,7 @@ Needs a change (covered above):
 | address limiter per process | `bootstrap/src/http/limiter.rs:12` | 3.3 |
 | uid allocation `MAX + 1` | `data/src/backend/sql.rs:213` | 3.5 |
 | gate one driver and one router | `gate/src/udp.rs:70`, `routing/router.rs:49` | 3.6 |
-| dispatch pending picks per instance | `dispatch/src/gates/mod.rs:90` | 3.7 |
+| dispatch pending picks per instance | `dispatch/src/gates/mod.rs:84` | 3.7 |
 | admin certificate per instance | `admin/src/tls.rs` | 3.8 |
 | single NATS server | `resources/compose/infra-deploy.yml:71` | 3.11 |
 
@@ -748,7 +754,7 @@ Needs a change (covered above):
 ## 5. Events and intents
 
 None in the logic crates. New broker messages: `node.started` gains `partition`, `term` and
-`recover`; `mp.resync`; `match.reset`; dbgate's `blob.create`; node uid-keyed subjects gain a
+`recover`; `mp.resync`; `match.reset`; dbgate's `multi.create`; node uid-keyed subjects gain a
 partition segment; `node.sdk.back`.
 
 ## 6. Packets
@@ -803,12 +809,12 @@ Order and parallelism:
 - In-game: none (a fresh account still logs in; covered by every login check).
 - All-in-one: SQLite `AUTOINCREMENT`.
 
-### Phase 2: two random choices in dispatch (`feat/dispatch-two-choices`, S)
+### Phase 2: free-slot gate draw in dispatch (`feat/dispatch-two-choices`, S)
 
-- `Gates::choose` takes two open gates at random and returns the less loaded
-  (`dispatch/src/gates/mod.rs:72`).
-- Tests: unit, 4 dispatch instances, 1000 picks over 4 equal gates, max spread under 15 %; one
-  gate open still returns it.
+- `GateTable::choose` draws one open gate with odds by its free slots
+  (`dispatch/src/gates/mod.rs:69`).
+- Tests: unit, 16 dispatches sharing a stale list split their picks by free slots within 5 %,
+  with 2 and with 4 gates; pending picks shrink a gate's odds but never shut it out.
 - In-game: none.
 - All-in-one: one gate, so the same answer.
 
@@ -832,7 +838,7 @@ Order and parallelism:
 
 ### Phase 5: unique blueprint share codes (`fix/multi-blueprint-unique-code`, S)
 
-- dbgate gains a create-only blob save (`blob.create`, refused when the key exists).
+- dbgate gains a create-only blob save (`multi.create`, refused when the key exists).
   `BlueprintService::publish_drawing` uses it and redraws on a refusal
   (`multi/src/blueprint/service.rs:47-66`).
 - Tests: two publishes racing on a forced equal draw: one code each, no overwrite; dbgate refuses
@@ -842,13 +848,13 @@ Order and parallelism:
 
 ### Phase 6: gate UDP shards (`feat/gate-udp-shards`, M)
 
-- `[gate] udp_shards` (default: available cores on Linux and BSD, 1 elsewhere): one
-  `SO_REUSEPORT` socket and one driver per shard.
-- The conv id carries the shard number in its top bits. A datagram reaching the wrong shard
-  (NAT rebinding) is forwarded to the owning driver over a channel.
+- `[gate] udp_shards` (default: the cores up to 8 on Linux, 1 elsewhere): one `SO_REUSEPORT`
+  socket and one driver per shard, Linux only past 1.
+- A conv belongs to shard `conv % shards`. A datagram reaching the wrong shard (NAT rebinding)
+  is forwarded to the owning driver over a channel.
 - The router splits by session: the tunnel reader hands frames to `router[session % shards]`,
   and fan-outs are split per router.
-- Tests: unit, conv shard bits round trip; a foreign-shard datagram reaches its owner; fan-out
+- Tests: unit, a placed conv belongs to its shard alone; a foreign-shard datagram reaches its owner; fan-out
   over sessions on several routers delivers each once.
 - In-game: log in through a gate with `udp_shards = 4`; play two minutes; switch networks
   (Wi-Fi to wired) mid-session; the session survives. Co-op with two players on different
@@ -945,7 +951,8 @@ Order and parallelism:
 ### Phase 16: recheck accounts after a cut link (`fix/game-account-recheck`, S)
 
 - Node publishes `node.sdk.back` when an sdk registers while none was live. Games recheck their
-  online accounts in batches on it, and on their own broker reconnect (3.12).
+  online accounts in batches on it, on their own broker reconnect (3.12), and on a gap in an
+  sdk's numbered account changes, which catches a cut shorter than node's server TTL.
 - Tests: as 3.12.
 - In-game: the cut-link ban check of 3.12.
 - All-in-one: the trigger never fires; nothing changes.
@@ -982,6 +989,79 @@ follow these answers.
 - [12-12-2026] (16:05:00) From the leaf review: region leases and state live in the region's
   JetStream domain, global state in `hub`, `jetstream_domain` joins phase 7 (3.0). The lost
   account changes of a cut link get 3.12 and phase 16.
+- [12-12-2026] (15:54:00) Phase 6 built on `feat/gate-udp-shards` (PLT-363). The shard is
+  `conv % shards`, not the top bits, so any count up to 64 works; the server picks the conv in the
+  establish and the 7.2 client takes any nonzero one. A datagram reaching another shard's socket
+  is handed to the owner over a channel; a reuseport eBPF steering program was not needed, since
+  the 4-tuple only changes on a NAT rebinding. One dispatcher task splits the tunnel events over
+  the routers. Default shards are the cores up to 8 on Linux only: the BSDs give all unicast to
+  one socket of a reuseport group. In-game checks not run.
+- [12-12-2026] (16:27:00) Phase 3 built on `fix/admin-shared-certificate`. Generation was already
+  create-only (hard links, the loser loads the winner's pair); the racing test now proves eight
+  admins on one empty dir all load one matching pair. One window was left: a loader finishing the
+  half-placed pair failed when the writer placed the key first, and now accepts it. DEPLOYING
+  gains "A second admin server" (`admin-2` on the same `admin-tls` volume). The CLI check under
+  PLT-200 is not run.
+- [12-12-2026] (22:10:00) Phase 3 reworked on `fix/admin-shared-certificate` after review. The
+  default certificate names gain `admin-2`, so the CLI reaches a second copy by service name with
+  the same `--ca`; further names go in `OPEN_SHEN__ADMIN__TLS__NAMES` before the first generation
+  (DEPLOYING says how to regenerate). A loaded pair that misses a configured name logs a warning,
+  staged files older than a minute are swept at load, and the staged key and cert are fsynced
+  with the directory before they are linked. Both PLT-200 in-game checks are unticked; not run.
+- [12-12-2026] (16:45:00) Phase 5 built on `fix/multi-blueprint-unique-code`. dbgate's create-only
+  save is `R.dbgate.multi.create`, next to `multi.save` rather than `blob.create`, with the save's
+  messages: an insert that answers `STALE` with the stored version when the key is taken. An
+  equal-version `multi.save` does overwrite (029), so the old load-then-save let two multis hand
+  out one code; the racing test failed on it before the change. Run on all four backends (a reviewer ran
+  each in a container and they pass): Postgres and SQLite `ON CONFLICT DO NOTHING`, MySQL and MongoDB a plain insert caught on its
+  duplicate key. `publish_drawing` now creates and redraws on `STALE` without loading first. The
+  publish checks of HOM-72 and HOM-73 are unticked for a rerun; not run.
+- [12-12-2026] (22:20:00) Phase 5 reworked on `fix/multi-blueprint-unique-code` after review. A
+  failed publish deletes its key only when the stored record is its own; the fake store treats any
+  row as a taken key on a create, as the real stores do; a create that finds its key taken is not
+  counted as a stale save in multi or dbgate (dbgate counts it as `taken`). DEPLOYING and the
+  changelog say to update dbgate before multi. Multi and dbgate tests pass.
+- [12-12-2026] (16:05:30) Phase 1 built on `fix/data-uid-sequence`: migration 0017 adds
+  `player_uid_seq` (a Postgres sequence, a one-row `last_uid` table on SQLite and MySQL, the
+  `player_uid` counter document on MongoDB, stamp 17) from the highest stored uid. `allocate_uid`
+  takes its next value; a value below `first`, or a uid an older dbgate took first, raises it and
+  retries. `the_uid_sequence_migration_starts_above_the_stored_uids` (SQL backends),
+  `a_uid_taken_behind_the_sequence_is_skipped` and
+  `two_stores_allocating_a_thousand_uids_at_once_never_hand_out_one_twice` pass on SQLite and on
+  MongoDB 7 (replica-set container); the MongoDB upgrade-path, reserved-uid and counter-ahead tests
+  pass there too. Postgres and MySQL were not run in the fixer session (no container).
+- [12-12-2026] (16:30:00) Phase 4 written on `docs/database-ha` as `docs/wiki/DATABASE_HA.md`,
+  linked from DEPLOYING and the wiki README. sqlx 0.9 takes one host and has no
+  `target_session_attrs`, so the guide gives the servers one address that follows the primary.
+  pgbouncer in transaction mode is untested with Open Shen; the migration advisory lock needs a
+  direct first start. Sharding is marked not built.
+- [12-12-2026] (16:30:00) Phase 2 built on `feat/dispatch-two-choices`. `GateTable::choose` takes
+  the less loaded of two distinct random open gates, the first on a tie, and one open gate without
+  drawing. Unit tests: 4 seeded dispatches spread 1000 picks over 4 equal gates within 15 %, and 4
+  dispatches sharing a stale list (one gate at 0, three at 50) no longer send all 200 picks to the
+  empty one. No in-game check; the all-in-one has one gate.
+- [12-12-2026] (16:40:00) Phase 16 built on `fix/game-account-recheck` (ACC-391). Node publishes
+  `node.sdk.back` when an sdk registers with none live (a lone sdk's restart and a node restart
+  fire it too, which costs one read per 100 online accounts). The read is a new
+  `account.get_many` (at most 100 ids, unknown ones left out and kicked) rather than 100 single
+  `account.get` calls. Each game waits a random 0 to 5 s, rechecks, and applies only rows newer
+  than the oldest stamp its uids hold, so an unchanged account is left alone.
+  `Broker::reconnects` counts NATS and hub reconnects; in-process has none, so the all-in-one
+  only fires on sdk's first registration, with nobody online. In-game check not run.
+- [12-12-2026] (21:32:00) Phase 2 reworked on `feat/dispatch-two-choices` after review. Two choices
+  degrade to least loaded with two gates, so `GateTable::choose` now draws one open gate with odds
+  by its free slots (at least 1), which also weighs different caps fairly. `pick` takes a `u64`.
+  The spread test is gone; the herd tests (2 and 4 gates, seeded `Pcg64Mcg`) failed on two
+  choices with 800 of 800 and 397 of 800 picks on the empty gate.
+- [12-12-2026] (22:16:00) Phase 16 reworked after review. sdk reads an `account.get_many`
+  batch in one query (`Store::accounts_by_ids`: `IN (...)` on SQL, `$in` on MongoDB) under its
+  own bound of 4, so a recheck storm leaves the login checks their 32. Each sdk numbers its
+  `AccountChangedNotify` per incarnation and repeats the last number every 5 s; a game that sees
+  a gap rechecks. A trigger during a recheck queues one more run instead of a restart, a failed
+  batch backs off (0.5 s doubling to 30 s, jittered) until answered or a newer trigger arrives,
+  and the locator indexes players by account, so a batch touches only its own accounts. Leaf
+  regions import `account.get_many`; `node.sdk.back` stays inside the region. Data tests pass on
+  SQLite, Postgres 17, MySQL 8.4 and MongoDB 7. In-game check not run.
 - [12-12-2026] (21:00:00) Phase 7 built on `feat/transport-kv`: `Kv` with an in-process and a
   JetStream backend (`kv` module of transport), leases with terms and a `Fence`, the `Leases`
   runner, and `PartitionMap::SPLIT_DEFAULT` (64) and `ALL_IN_ONE` (1). The KV suite runs on both

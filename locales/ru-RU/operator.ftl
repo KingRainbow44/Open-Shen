@@ -159,3 +159,40 @@ operator-cli-target-invalid = Ожидался uid, @<uid> или off, но по
 operator-cli-wait-stopped = Ожидание сервера прекращено. Сервер всё ещё может выполнить строку.
 operator-cli-no-commands = Этот токен не может выполнять команды в этом регионе.
 operator-cli-aliases = Псевдонимы: { $aliases }.
+
+## Plugin prompts at start. Keep `[y/N]` as is: only y or yes answers yes.
+
+operator-plugin-enable = Включить плагин '{ $id }' ({ $name } { $version })? [y/N]
+operator-plugin-requires = Плагину '{ $id }' для работы нужны эти разрешения:
+operator-plugin-grant-required = Выдать их все? [y/N]
+operator-plugin-grant-optional = Выдать также необязательное разрешение { $node }? [y/N]
+operator-plugin-sandbox = Доступ к файловой системе, сети и окружению (filesystem, network, env) здесь не предлагается; чтобы выдать его, отредактируйте [plugins.{ $id }.sandbox] в { $path }.
+operator-plugin-declined = Плагин '{ $id }' остаётся выключенным. Вопрос повторится при следующем запуске.
+operator-plugin-enabled = Плагин '{ $id }' включён в { $path }.
+operator-plugin-write-failed = Не удалось записать { $path }: { $error }. Плагин '{ $id }' работает до остановки сервера, а вопрос повторится при следующем запуске.
+
+## The `plugin` console command, on the plugins of this process.
+
+operator-plugin-console-summary = Показывает, включает, выключает или перезагружает серверные плагины этого процесса.
+operator-plugin-console-list-summary = Показывает каждый плагин этого процесса с его состоянием, сбоями и разрешениями.
+operator-plugin-console-enable-summary = Снова включает плагин этого процесса.
+operator-plugin-console-disable-summary = Выключает плагин этого процесса, пока его не включат или процесс не перезапустится.
+operator-plugin-console-reload-summary = Заново читает папку плагина и переводит его на новую сборку.
+operator-plugin-console-entry = { $role }: { $id } { $version }, { $state }, { $faults ->
+        [one] { $faults } сбой
+        [few] { $faults } сбоя
+        [many] { $faults } сбоев
+       *[other] { $faults } сбоя
+    }, разрешения: { $grants }
+operator-plugin-console-running = работает
+operator-plugin-console-off = выключен
+operator-plugin-console-faulted = остановлен из-за сбоев
+operator-plugin-console-no-grants = нет
+operator-plugin-console-none = В этом процессе не загружено ни одного плагина.
+operator-plugin-console-enabled = Плагин '{ $id }' включён на { $role }.
+operator-plugin-console-disabled = Плагин '{ $id }' выключен на { $role }.
+operator-plugin-console-reloaded = Плагин '{ $id }' перезагружен на { $role }.
+operator-plugin-console-failed = Плагин '{ $id }' на { $role } не перезагружен: { $error }
+operator-plugin-console-not-loaded = Плагин '{ $id }' не загружен в этом процессе. Добавьте его в [plugins] enabled вместе с разрешениями и перезапустите сервер; сервер, запущенный в терминале, спросит о нём.
+operator-plugin-console-not-running = В этом процессе не работает плагин '{ $id }'.
+operator-plugin-console-usage = Использование: plugin list | plugin enable <id> | plugin disable <id> | plugin reload <id>

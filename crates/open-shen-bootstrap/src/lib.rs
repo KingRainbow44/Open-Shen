@@ -15,7 +15,7 @@ pub use config::doc::{ConfigDoc, ConfigError, ConfigSource};
 pub use config::env::{ENV_PREFIX, EnvError};
 pub use config::plugins::{MountConfig, PluginConfig, PluginsConfig, SandboxConfig};
 pub use config::{CommonConfig, CryptoConfig, LogFormat, LoggingConfig, ServerSection};
-pub use entry::{Exit, block_on_and_stop, log_config, main};
+pub use entry::{Exit, Prepare, block_on_and_stop, log_config, main, main_with};
 pub use health::ping;
 #[cfg(feature = "http")]
 pub use http::client_ip::{HttpConfig, ProxyRange, ProxyRangeError};

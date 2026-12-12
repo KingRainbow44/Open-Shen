@@ -6,6 +6,7 @@ use std::thread;
 
 use arc_swap::{ArcSwap, Guard};
 use open_shen_bootstrap::PluginsConfig;
+use open_shen_i18n::Locale;
 use open_shen_plugin_host::wit::events::{
     Check, CheckKind, Event, EventKind, SessionClose, SessionLogin, SessionOpen, SessionToken,
     SessionVersion, Verdict,
@@ -13,8 +14,8 @@ use open_shen_plugin_host::wit::events::{
 use open_shen_plugin_host::wit::packets::Direction;
 use open_shen_plugin_host::wit::types::InstanceKind;
 use open_shen_plugin_host::{
-    Clock, DEFERRED_DROPPED, Kept, PacketHooks, PluginHost, PluginInstance, Registrations, Sent,
-    SessionRef,
+    Clock, ConsoleCommand, DEFERRED_DROPPED, Kept, PacketHooks, PluginHost, PluginInstance,
+    Registrations, Sent, SessionRef, run_console,
 };
 use open_shen_proto::MessageKind;
 use open_shen_transport::{Broker, BrokerError, Identity};
@@ -262,6 +263,31 @@ fn default_workers() -> NonZeroU32 {
         .unwrap_or(NonZeroU32::MIN)
 }
 
+/// The replies to a `plugin` stdin line, None for any other line.
+pub(crate) fn console_line(line: &str) -> Option<Vec<String>> {
+    let words: Vec<&str> = line.split_whitespace().collect();
+    let [first, rest @ ..] = words.as_slice() else {
+        return None;
+    };
+    if !first.eq_ignore_ascii_case("plugin") {
+        return None;
+    }
+
+    // The gate has no console language of its own.
+    let locale = Locale::EnUs;
+    let Some(command) = ConsoleCommand::parse(rest) else {
+        return Some(vec![console_usage()]);
+    };
+    let (Ok(lines) | Err(lines)) = run_console(&command, locale);
+
+    Some(lines)
+}
+
+/// Also printed after the proto usage, so a gate operator learns the `plugin` lines.
+pub(crate) fn console_usage() -> String {
+    Locale::EnUs.text("operator-plugin-console-usage")
+}
+
 /// The worker a session's calls run on, the same one for the session's whole life.
 fn pin(session: u64, workers: usize) -> usize {
     (session % workers as u64) as usize
@@ -418,6 +444,19 @@ mod tests {
             account_id: "7".into(),
             address: address.into(),
         }
+    }
+
+    #[test]
+    fn only_a_plugin_line_is_taken_and_a_malformed_one_gets_the_usage() {
+        let usage = Locale::EnUs.text("operator-plugin-console-usage");
+
+        assert_eq!(console_line("proto clear v72"), None);
+        assert_eq!(console_line(""), None);
+        for line in ["plugin", "PLUGIN enable", "plugin unload greeter"] {
+            assert_eq!(console_line(line), Some(vec![usage.clone()]), "{line}");
+        }
+        let absent = console_line("plugin reload absent").unwrap();
+        assert_eq!(absent, ["No plugin 'absent' runs in this process."]);
     }
 
     #[test]

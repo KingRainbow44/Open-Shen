@@ -34,6 +34,8 @@ regions = ["dev"]
 auto_create = true
 # The 7.2 client's getGateAddress answer; keep it on [gate]'s advertised address and port.
 gate_address = "127.0.0.1:22102"
+# Region name to "host:port", answered for that region; others get gate_address.
+# gate_addresses = { na = "203.0.113.7:22103" }
 
 [sdk.http]
 listen = "0.0.0.0:8080"
@@ -52,10 +54,18 @@ accept_versions = ["7.2"]
 [gate]
 listen = "0.0.0.0:22102"
 advertise_host = "127.0.0.1"
+# UDP sockets on the one port, Linux only past 1, at most 64. Unset: the cores up to 8 on Linux.
+# udp_shards = 4
 # true zeroes a fresh login's own transfer and home target fields, stricter than official.
 zero_fresh_transfer_fields = false
 
 [node]
+# How long the node waits for one liveness ping of an unreachable server.
+probe_timeout_ms = 2000
+# Failed pings in a row before a server goes down; times the timeout, under server_ttl_ms.
+probe_attempts = 3
+# How long startup waits for another node's answer before it assumes the region has none.
+another_node_timeout_ms = 5000
 
 [multi]
 services = ["mail", "social", "offline", "activity", "blueprint", "mp", "match", "gcg"]

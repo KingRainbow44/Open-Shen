@@ -45,7 +45,7 @@ pub enum BackendConfig {
     InProcess,
 }
 
-/// Debug never prints `token` or a URL's credentials, so a logged config cannot leak them.
+/// Debug never prints `token`, `password` or URL credentials, so a logged config cannot leak them.
 #[cfg(feature = "nats")]
 #[derive(Clone, Deserialize)]
 #[serde(try_from = "NatsToml")]
@@ -58,6 +58,8 @@ pub struct NatsConfig {
     pub kv_replicas: usize,
     /// How long a lease outlives its owner; failover takes about 2.4 times this.
     pub lease_ttl_ms: u64,
+    pub user: Option<String>,
+    pub password: Option<String>,
 }
 
 #[cfg(feature = "nats")]
@@ -72,6 +74,8 @@ struct NatsToml {
     kv_replicas: usize,
     #[serde(default = "defaults::lease_ttl_ms")]
     lease_ttl_ms: u64,
+    user: Option<String>,
+    password: Option<String>,
 }
 
 #[derive(Clone, Debug, Deserialize)]
@@ -152,8 +156,17 @@ impl TryFrom<NatsToml> for NatsConfig {
         if toml.urls.is_empty() {
             return Err("broker.nats.urls names no server");
         }
-        if toml.token.is_some() && toml.credentials_file.is_some() {
-            return Err("broker.nats takes `token` or `credentials_file`, not both");
+        if toml.user.is_some() != toml.password.is_some() {
+            return Err("broker.nats takes `user` and `password` together");
+        }
+
+        let logins = [
+            toml.token.is_some(),
+            toml.credentials_file.is_some(),
+            toml.user.is_some(),
+        ];
+        if logins.into_iter().filter(|set| *set).count() > 1 {
+            return Err("broker.nats takes one of `token`, `credentials_file` or `user`");
         }
         if toml.lease_ttl_ms < MIN_LEASE_TTL_MS {
             return Err("broker.nats.lease_ttl_ms takes 1000 or more");
@@ -174,6 +187,8 @@ impl TryFrom<NatsToml> for NatsConfig {
             jetstream_domain: toml.jetstream_domain,
             kv_replicas: toml.kv_replicas,
             lease_ttl_ms: toml.lease_ttl_ms,
+            user: toml.user,
+            password: toml.password,
         })
     }
 }
@@ -219,6 +234,8 @@ impl fmt::Debug for NatsConfig {
             .field("jetstream_domain", &self.jetstream_domain)
             .field("kv_replicas", &self.kv_replicas)
             .field("lease_ttl_ms", &self.lease_ttl_ms)
+            .field("user", &self.user)
+            .field("password", &self.password.as_ref().map(|_| "<redacted>"))
             .finish()
     }
 }
@@ -402,6 +419,9 @@ mod tests {
     }
 
     #[cfg(feature = "nats")]
+    const ONE_LOGIN: &str = "broker.nats takes one of `token`, `credentials_file` or `user`";
+
+    #[cfg(feature = "nats")]
     #[test]
     fn nats_token_and_credentials_file_together_are_refused_at_load() {
         let text = r#"
@@ -414,9 +434,64 @@ mod tests {
             credentials_file = "/run/secrets/nats.creds"
             "#;
 
-        let refused = toml::from_str::<Root>(text);
+        let refused = toml::from_str::<Root>(text).err().unwrap().to_string();
 
-        assert!(refused.is_err());
+        assert!(refused.contains(ONE_LOGIN), "{refused}");
+    }
+
+    #[cfg(feature = "nats")]
+    #[test]
+    fn nats_user_and_password_parse_together() {
+        let config = parse(
+            r#"
+            [broker]
+            kind = "nats"
+
+            [broker.nats]
+            urls = ["nats://nats:4222"]
+            user = "open_shen"
+            password = "s3cret"
+            "#,
+        );
+        let BackendConfig::Nats { nats } = config.backend else {
+            panic!("expected the nats backend");
+        };
+
+        assert_eq!(nats.user.as_deref(), Some("open_shen"));
+        assert_eq!(nats.password.as_deref(), Some("s3cret"));
+        assert_eq!(nats.token, None);
+    }
+
+    #[cfg(feature = "nats")]
+    #[test]
+    fn nats_user_or_password_alone_is_refused_at_load() {
+        for login in ["user = \"open_shen\"", "password = \"s3cret\""] {
+            let text = format!(
+                "[broker]\nkind = \"nats\"\n[broker.nats]\nurls = [\"nats://nats:4222\"]\n{login}\n"
+            );
+
+            let refused = toml::from_str::<Root>(&text).err().unwrap().to_string();
+            let together = "broker.nats takes `user` and `password` together";
+            assert!(refused.contains(together), "{login}: {refused}");
+        }
+    }
+
+    #[cfg(feature = "nats")]
+    #[test]
+    fn nats_user_with_another_login_is_refused_at_load() {
+        let others = [
+            "token = \"t0ken\"",
+            "credentials_file = \"/run/secrets/nats.creds\"",
+        ];
+        for other in others {
+            let text = format!(
+                "[broker]\nkind = \"nats\"\n[broker.nats]\nurls = [\"nats://nats:4222\"]\n\
+                 user = \"open_shen\"\npassword = \"s3cret\"\n{other}\n"
+            );
+
+            let refused = toml::from_str::<Root>(&text).err().unwrap().to_string();
+            assert!(refused.contains(ONE_LOGIN), "{other}: {refused}");
+        }
     }
 
     #[cfg(feature = "nats")]
@@ -470,6 +545,27 @@ mod tests {
         assert!(printed.contains("<redacted>@spare:4222"), "{printed}");
         assert!(!printed.contains("s3cret"), "{printed}");
         assert!(!printed.contains("t0ken"), "{printed}");
+    }
+
+    #[cfg(feature = "nats")]
+    #[test]
+    fn nats_config_debug_never_prints_the_password() {
+        let config = parse(
+            r#"
+            [broker]
+            kind = "nats"
+
+            [broker.nats]
+            urls = ["nats://nats:4222"]
+            user = "open_shen"
+            password = "s3cret"
+            "#,
+        );
+
+        let printed = format!("{config:?}");
+
+        assert!(printed.contains("open_shen"), "{printed}");
+        assert!(!printed.contains("s3cret"), "{printed}");
     }
 
     #[test]

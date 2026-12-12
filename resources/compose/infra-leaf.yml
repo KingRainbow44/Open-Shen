@@ -1,0 +1,115 @@
+# Appended to infra's COMPOSE_FILE: a TLS listener for the leaf NATS of regions on other hosts.
+configs:
+    nats-leaf:
+        # NATS keeps the last `accounts`, so leaf-accounts.conf replaces the one in nats.conf.
+        content: |
+            include ./nats.conf
+            include ./leaf-accounts.conf
+
+            leafnodes {
+                port: 7422
+                # Otherwise leaves are told the container's own address and try it on every reconnect.
+                no_advertise: true
+                tls {
+                    cert_file: /etc/nats/tls/cert.pem
+                    key_file: /etc/nats/tls/key.pem
+                }
+            }
+    nats-leaf-accounts:
+        # Each leaf logs in to its own account, which imports only these; deploy_files checks them.
+        content: |
+            set -eu
+            sdk="token.verify account.get account.get_many authkey.issue setting.list setting.put audit.append audit.list"
+            services=
+            for kind in sdk dispatch; do
+                services="$$services global.$$kind.plugin.msg global.$$kind.plugin.cast global.$$kind.*.plugin.msg"
+            done
+            for op in $$sdk; do services="$$services global.sdk.$$op"; done
+            fanouts="global.sdk.account.changed global.sdk.setting.changed"
+
+            infra_imports=
+            regions=
+            IFS=,
+            for pair in $$NATS_LEAF_USERS; do
+                region=$${pair%%:*}
+                password=$${pair#*:}
+                case $$region in
+                    global | hub | infra | '' | [!a-z]* | *[!a-z0-9_]*)
+                        echo "NATS_LEAF_USERS: bad region name '$$region'" >&2
+                        exit 1 ;;
+                esac
+                case $$password in
+                    *[!0-9a-f]*)
+                        echo "NATS_LEAF_USERS: the password of $$region is not lowercase hex" >&2
+                        exit 1 ;;
+                esac
+                if [ "$${#password}" -lt 32 ]; then
+                    echo "NATS_LEAF_USERS: the password of $$region is under 32 characters" >&2
+                    exit 1
+                fi
+
+                infra_imports="$$infra_imports
+                    { service: { account: region_$$region, subject: \"$$region.>\" } }
+                    { stream: { account: region_$$region, subject: \"$$region.>\" } }
+                    { service: { account: region_$$region, subject: \"\$$JS.$$region.API.>\" } }"
+                imports=
+                unset IFS
+                for subject in $$services; do
+                    imports="$$imports
+                    { service: { account: infra, subject: \"$$subject\" } }"
+                done
+                for subject in $$fanouts; do
+                    imports="$$imports
+                    { stream: { account: infra, subject: \"$$subject\" } }"
+                done
+                IFS=,
+                regions="$$regions
+                region_$$region: {
+                    users: [{ user: leaf_$$region, password: $$password }]
+                    exports: [
+                        { service: \"$$region.>\", accounts: [infra] }
+                        { stream: \"$$region.>\", accounts: [infra] }
+                        { service: \"\$$JS.$$region.API.>\", accounts: [infra] }
+                    ]
+                    imports: [$$imports
+                    ]
+                }"
+            done
+            unset IFS
+
+            exports=
+            for subject in $$services; do
+                exports="$$exports
+                    { service: \"$$subject\" }"
+            done
+            for subject in $$fanouts; do
+                exports="$$exports
+                    { stream: \"$$subject\" }"
+            done
+            cat > /etc/nats/leaf-accounts.conf <<EOF
+            accounts {
+                infra: {
+                    jetstream: enabled
+                    users: [{ user: open_shen, password: \$$NATS_TOKEN }]
+                    exports: [$$exports
+                    ]
+                    imports: [$$infra_imports
+                    ]
+                }$$regions
+            }
+            EOF
+            exec nats-server -c /etc/nats/leaf.conf
+
+services:
+    nats:
+        entrypoint: ["/bin/sh", "/etc/nats/leaf-accounts.sh"]
+        command: []
+        environment:
+            NATS_LEAF_USERS: ${NATS_LEAF_USERS:?set NATS_LEAF_USERS to REGION:PASSWORD pairs, comma separated}
+        configs:
+            - { source: nats-leaf, target: /etc/nats/leaf.conf }
+            - { source: nats-leaf-accounts, target: /etc/nats/leaf-accounts.sh }
+        volumes:
+            - ${NATS_LEAF_TLS:?set NATS_LEAF_TLS to the folder holding cert.pem and key.pem}:/etc/nats/tls:ro
+        # Docker writes its own firewall rules, so ufw and firewalld never filter this port.
+        ports: ["${NATS_LEAF_BIND:-0.0.0.0}:${NATS_LEAF_PORT:-7422}:7422"]

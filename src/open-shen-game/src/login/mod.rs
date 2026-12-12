@@ -103,27 +103,70 @@ pub struct OnlineEntry {
 
 /// Every uid present in a world of this process. Std lock, never held across an await.
 #[derive(Default)]
-pub struct PlayerLocator(RwLock<HashMap<Uid, OnlineEntry>>);
+pub struct PlayerLocator(RwLock<Players>);
+
+#[derive(Default)]
+struct Players {
+    entries: HashMap<Uid, OnlineEntry>,
+    /// Kept in step with `entries` by `insert` and `remove`, the only writers of either.
+    by_account: HashMap<AccountId, Vec<Uid>>,
+}
+
+impl Players {
+    fn insert(&mut self, uid: Uid, entry: OnlineEntry) {
+        self.by_account.entry(entry.account).or_default().push(uid);
+        if let Some(old) = self.entries.insert(uid, entry) {
+            self.unlink(old.account, uid);
+        }
+    }
+
+    fn remove(&mut self, uid: Uid) -> Option<OnlineEntry> {
+        let entry = self.entries.remove(&uid)?;
+        self.unlink(entry.account, uid);
+        Some(entry)
+    }
+
+    /// Drops one link, so a uid inserted twice under the same account keeps the other.
+    fn unlink(&mut self, account: AccountId, uid: Uid) {
+        let Some(uids) = self.by_account.get_mut(&account) else {
+            return;
+        };
+        if let Some(at) = uids.iter().position(|&linked| linked == uid) {
+            uids.swap_remove(at);
+        }
+        if uids.is_empty() {
+            self.by_account.remove(&account);
+        }
+    }
+
+    fn of_account(&self, account: AccountId) -> impl Iterator<Item = (Uid, &OnlineEntry)> {
+        let uids = self.by_account.get(&account).map_or(&[][..], Vec::as_slice);
+        uids.iter().map(|uid| (*uid, &self.entries[uid]))
+    }
+}
 
 impl PlayerLocator {
     pub fn get(&self, uid: Uid) -> Option<OnlineEntry> {
-        self.read().get(&uid).cloned()
+        self.read().entries.get(&uid).cloned()
     }
 
     pub fn world_of(&self, uid: Uid) -> Option<WorldHandle> {
-        self.read().get(&uid).map(|entry| entry.world.clone())
+        self.read()
+            .entries
+            .get(&uid)
+            .map(|entry| entry.world.clone())
     }
 
     pub fn uids(&self) -> Vec<Uid> {
-        self.read().keys().copied().collect()
+        self.read().entries.keys().copied().collect()
     }
 
     pub fn len(&self) -> usize {
-        self.read().len()
+        self.read().entries.len()
     }
 
     pub fn is_empty(&self) -> bool {
-        self.read().is_empty()
+        self.read().entries.is_empty()
     }
 
     pub(crate) fn insert(&self, uid: Uid, entry: OnlineEntry) {
@@ -132,20 +175,50 @@ impl PlayerLocator {
 
     /// Only while the entry is still `world`'s, as a newer world's entry for the uid stays.
     pub(crate) fn remove_from(&self, uid: Uid, world: WorldTaskId) -> Option<OnlineEntry> {
-        let mut entries = self.write();
-        if entries.get(&uid)?.world.id() != world {
+        let mut players = self.write();
+        if players.entries.get(&uid)?.world.id() != world {
             return None;
         }
 
-        entries.remove(&uid)
+        players.remove(uid)
     }
 
     /// Drops the players of a world that died outside its guard, which no leave took out.
     pub(crate) fn remove_world(&self, world: WorldTaskId) -> Vec<(Uid, OnlineEntry)> {
-        let mut entries = self.write();
-        entries
-            .extract_if(|_, entry| entry.world.id() == world)
-            .collect()
+        let mut players = self.write();
+        let uids: Vec<Uid> = players
+            .entries
+            .iter()
+            .filter(|(_, entry)| entry.world.id() == world)
+            .map(|(&uid, _)| uid)
+            .collect();
+
+        let removed = uids
+            .into_iter()
+            .filter_map(|uid| Some((uid, players.remove(uid)?)));
+        removed.collect()
+    }
+
+    /// The online players of `account` for which `keep` holds.
+    pub(crate) fn uids_of(
+        &self,
+        account: AccountId,
+        keep: impl Fn(&OnlineEntry) -> bool,
+    ) -> Vec<Uid> {
+        let players = self.read();
+        let uids = players.of_account(account).filter(|(_, entry)| keep(entry));
+        uids.map(|(uid, _)| uid).collect()
+    }
+
+    /// Each account online here, with the oldest `account_updated_at` its players hold.
+    pub(crate) fn oldest_stamps(&self) -> Vec<(AccountId, u64)> {
+        let players = self.read();
+        let stamps = players.by_account.keys().map(|&account| {
+            let entries = players.of_account(account);
+            let held = entries.map(|(_, entry)| entry.account_updated_at.load(Ordering::Relaxed));
+            (account, held.min().unwrap_or_default())
+        });
+        stamps.collect()
     }
 
     /// Returns the online players of `account` that now hold `permissions`.
@@ -155,9 +228,14 @@ impl PlayerLocator {
         permissions: &PermissionSet,
         updated_at: Option<u64>,
     ) -> Vec<Uid> {
+        let mut players = self.write();
+        let Players { entries, by_account } = &mut *players;
+        let uids = by_account.get(&account).map_or(&[][..], Vec::as_slice);
+
         let mut updated = Vec::new();
-        for (uid, entry) in self.write().iter_mut() {
-            if entry.account == account && applies(&entry.account_updated_at, updated_at) {
+        for uid in uids {
+            let entry = entries.get_mut(uid).expect("an indexed uid has an entry");
+            if applies(&entry.account_updated_at, updated_at) {
                 entry.permissions = permissions.clone();
                 updated.push(*uid);
             }
@@ -167,14 +245,15 @@ impl PlayerLocator {
     }
 
     pub(crate) fn set_session(&self, uid: Uid, session: Option<SessionRef>) {
-        if let Some(entry) = self.write().get_mut(&uid) {
+        if let Some(entry) = self.write().entries.get_mut(&uid) {
             entry.session = session;
         }
     }
 
     pub(crate) fn entries(&self) -> Vec<(Uid, OnlineEntry)> {
-        let entries = self.read();
-        entries
+        let players = self.read();
+        players
+            .entries
             .iter()
             .map(|(&uid, entry)| (uid, entry.clone()))
             .collect()
@@ -182,16 +261,17 @@ impl PlayerLocator {
 
     fn held(&self) -> usize {
         self.read()
+            .entries
             .values()
             .filter(|entry| entry.session.is_none())
             .count()
     }
 
-    fn read(&self) -> RwLockReadGuard<'_, HashMap<Uid, OnlineEntry>> {
+    fn read(&self) -> RwLockReadGuard<'_, Players> {
         self.0.read().unwrap_or_else(PoisonError::into_inner)
     }
 
-    fn write(&self) -> RwLockWriteGuard<'_, HashMap<Uid, OnlineEntry>> {
+    fn write(&self) -> RwLockWriteGuard<'_, Players> {
         self.0.write().unwrap_or_else(PoisonError::into_inner)
     }
 }
@@ -448,16 +528,28 @@ impl LoginService {
             .map(|attempt| attempt.uid)
             .collect();
 
-        let entries = self.locator.entries();
-        let online = entries
-            .into_iter()
-            .filter(|(_, entry)| entry.account == account && behind(&entry.account_updated_at));
-        uids.extend(online.map(|(uid, _)| uid));
+        let online = self
+            .locator
+            .uids_of(account, |entry| behind(&entry.account_updated_at));
+        uids.extend(online);
 
         uids.sort_unstable();
         uids.dedup();
 
         uids
+    }
+
+    /// Each account logging in or present here, with the oldest `updated_at_ms` its uids hold.
+    pub(crate) fn accounts(&self) -> Vec<(AccountId, u64)> {
+        let mut oldest: HashMap<AccountId, u64> =
+            self.locator.oldest_stamps().into_iter().collect();
+        for attempt in lock(&self.attempts).iter() {
+            let held = attempt.account_updated_at.load(Ordering::Relaxed);
+            let oldest = oldest.entry(attempt.account).or_insert(held);
+            *oldest = (*oldest).min(held);
+        }
+
+        oldest.into_iter().collect()
     }
 
     /// Logins still entering keep it for their attach; returns the present players that took it.
@@ -715,6 +807,48 @@ mod tests {
                 .is_some()
         );
         assert!(env.login.locator.is_empty());
+
+        env.shutdown.cancel();
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn the_account_index_follows_many_players_through_moves_and_world_losses() {
+        let env = env(empty_registry());
+        let (kept, lost) = (
+            env.directory.get_or_start(big(1), &env),
+            env.directory.get_or_start(big(2), &env),
+        );
+        let entry = |world: &WorldHandle, account| OnlineEntry {
+            world: world.clone(),
+            session: None,
+            epoch: LoginEpoch::new(1).unwrap(),
+            account: AccountId(account),
+            permissions: PermissionSet::empty(),
+            created_at: UnixMillis(0),
+            account_updated_at: Default::default(),
+        };
+        let locator = &env.login.locator;
+        for n in 0..10_000 {
+            let world = if n % 2 == 0 { &kept } else { &lost };
+            locator.insert(Uid(10_000 + n), entry(world, n % 1000));
+        }
+        let of = |account| {
+            let mut uids = locator.uids_of(AccountId(account), |_| true);
+            uids.sort_unstable();
+            uids
+        };
+
+        locator.insert(Uid(10_000), entry(&kept, 5000));
+        assert_eq!(locator.remove_world(lost.id()).len(), 5000);
+
+        assert_eq!(of(5000), [Uid(10_000)]);
+        let rest: Vec<Uid> = (1..10).map(|k| Uid(10_000 + k * 1000)).collect();
+        assert_eq!(of(0), rest);
+        assert!(of(1).is_empty());
+        assert_eq!(locator.oldest_stamps().len(), 501);
+        let set = PermissionSet::parse("command.give").unwrap();
+        assert_eq!(locator.set_permissions(AccountId(2), &set, None).len(), 10);
+        assert_eq!(locator.get(Uid(10_002)).unwrap().permissions, set);
 
         env.shutdown.cancel();
     }
