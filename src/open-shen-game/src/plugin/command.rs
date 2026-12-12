@@ -1,7 +1,9 @@
 //! Plugin GM commands: the specs each service `init` registered, as trees under `plugin.<id>`.
 
 use std::collections::BTreeMap;
-use std::sync::{Arc, mpsc};
+use std::sync::Arc;
+use std::sync::mpsc::{self, RecvTimeoutError};
+use std::time::Duration;
 
 use open_shen_commands::{
     ArgType, ArgValue, Args, CommandDef, LookupKey, NodeDef, Reply, Status, Style, TargetRule,
@@ -23,6 +25,8 @@ use crate::runtime::RuntimeEnv;
 
 /// Longest `rest` argument a plugin command takes.
 const REST_CHARS: usize = 1000;
+/// Past this a service instance's answer counts as lost, and the line fails.
+const REPLY_TIMEOUT: Duration = Duration::from_secs(30);
 
 /// Which plugin and which of its registered specs a line runs.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -209,8 +213,15 @@ impl GamePlugins {
             })
             .map_err(|error| error.to_string())?;
 
-        let reply = answered.recv();
-        answer(reply.map_err(|_| "The plugin's service stopped before it answered.".to_owned())?)
+        let reply = answered
+            .recv_timeout(REPLY_TIMEOUT)
+            .map_err(|error| match error {
+                RecvTimeoutError::Timeout => "The plugin's service gave no answer in time.",
+                RecvTimeoutError::Disconnected => {
+                    "The plugin's service stopped before it answered."
+                }
+            });
+        answer(reply?)
     }
 
     fn call_of(
