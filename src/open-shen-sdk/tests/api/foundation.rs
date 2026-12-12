@@ -321,7 +321,10 @@ async fn a_new_one_time_token_replaces_the_earlier_one_of_its_kind_only() {
 #[tokio::test]
 async fn concurrent_one_time_tokens_of_a_kind_leave_only_the_last_live() {
     let harness = harness().await;
-    let id = harness.account("tighnari", Some("tighnari@sumeru.com")).await.id;
+    let id = harness
+        .account("tighnari", Some("tighnari@sumeru.com"))
+        .await
+        .id;
     let now = UnixMillis::now();
     let issue = || {
         harness
