@@ -256,7 +256,9 @@ answer within one second counts as allowing.
 - **`account.register`** is asked on the register page once the passwords match. A refusal shows
   the same line in the browser's language, and no account is made. A registration through
   `/api/v1`, and a social sign-in that would create an account, ask it as well, with the name the
-  account would get; a refusal answers `plugin_refused`.
+  account would get; a refusal answers `plugin_refused`. A game client login that
+  `[sdk] auto_create` would turn into a new account asks it first, with the login name; a refusal
+  fails the login as an `account.login` refusal does, and no account is made.
 - **`account.registered`** comes after each of those creates an account.
 - **`region.list`** is asked with the regions offered to the client's version. A plugin may remove,
   add or rename regions; a refusal or an empty list fails the server list.

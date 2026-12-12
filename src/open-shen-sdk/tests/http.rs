@@ -50,6 +50,16 @@ async fn harness(sdk: &str) -> Harness {
 
 /// `http` lands in `[sdk.http]`, `rest` after `[crypto]`, whose `keys_dir` is `keys`.
 async fn harness_in(sdk: &str, http: &str, rest: &str, keys: &Path) -> Harness {
+    harness_on(sdk, http, rest, keys, |state| state).await
+}
+
+async fn harness_on(
+    sdk: &str,
+    http: &str,
+    rest: &str,
+    keys: &Path,
+    finish: impl FnOnce(SdkState) -> SdkState,
+) -> Harness {
     let text = format!(
         "[sdk]\npassword_transport = \"rsa\"\n{sdk}\n\
          [sdk.http]\nlisten = \"127.0.0.1:0\"\n{http}\n[sdk.database]\nurl = \"sqlite::memory:\"\n\
@@ -75,7 +85,7 @@ async fn harness_in(sdk: &str, http: &str, rest: &str, keys: &Path) -> Harness {
     let peer: SocketAddr = "127.0.0.1:40000".parse().unwrap();
 
     Harness {
-        router: router(state).layer(MockConnectInfo(peer)),
+        router: router(finish(state)).layer(MockConnectInfo(peer)),
         accounts,
         store,
         key: load_password_key(&keys_dir()).unwrap(),
@@ -230,6 +240,42 @@ async fn get_gate_address_lists_the_configured_gate() {
         answer,
         json!({ "retcode": 0, "message": "OK", "data": gate })
     );
+}
+
+#[tokio::test]
+async fn get_gate_address_answers_the_gate_of_the_region_the_client_names() {
+    let sdk = "gate_address = \"127.0.0.1:22102\"\ngate_addresses = { na = \"203.0.113.7:22103\" }";
+    let harness = harness(sdk).await;
+    let gate = |ip, port| json!({ "address_list": [{ "ip": ip, "port": port }] });
+
+    for (query, expected) in [
+        ("?region=na", gate("203.0.113.7", 22103)),
+        ("?region=%20NA%20", gate("203.0.113.7", 22103)),
+        ("?region=eu", gate("127.0.0.1", 22102)),
+        ("", gate("127.0.0.1", 22102)),
+    ] {
+        let path = format!("/dispatch/dispatch/getGateAddress{query}");
+        let (status, body) = harness.get(&path).await;
+
+        assert_eq!(status, StatusCode::OK, "{query}");
+        let answer: Value = serde_json::from_slice(&body).unwrap();
+        assert_eq!(answer["data"], expected, "{query}");
+    }
+}
+
+#[tokio::test]
+async fn get_gate_address_for_an_unlisted_region_without_a_fallback_answers_404() {
+    let harness = harness("gate_addresses = { na = \"203.0.113.7:22103\" }").await;
+
+    let (listed, _) = harness
+        .get("/dispatch/dispatch/getGateAddress?region=na")
+        .await;
+    let (unlisted, body) = harness
+        .get("/dispatch/dispatch/getGateAddress?region=eu")
+        .await;
+
+    assert_eq!(listed, StatusCode::OK);
+    assert_eq!((unlisted, body.len()), (StatusCode::NOT_FOUND, 0));
 }
 
 #[tokio::test]
@@ -966,4 +1012,77 @@ async fn a_third_party_login_without_a_ticket_or_device_answers_parameter_error(
         .await;
     let body: Value = serde_json::from_slice(&body).unwrap();
     assert_eq!(retcode(&body), -3001);
+}
+
+#[cfg(feature = "plugins")]
+mod plugins {
+    use open_shen_plugin_host::PluginHost;
+    use open_shen_plugin_host::fixtures::{Fixtures, command};
+    use open_shen_plugin_host::wit::events::EventKind;
+    use open_shen_transport::{Identity, Scope, ServerId, ServiceKind};
+
+    use super::*;
+
+    const RAISED: &[EventKind] = &[EventKind::AccountRegistered];
+    const NODES: &[&str] = &[
+        "command.register",
+        "check.sdk.account.register",
+        "event.sdk.account.registered",
+    ];
+    const REFUSED: &str = "A server plugin refused this: this name may not register";
+
+    struct Ruled {
+        _fixtures: Fixtures,
+        host: Arc<PluginHost>,
+        harness: Harness,
+    }
+
+    async fn ruled(test: &str, rules: &str) -> Ruled {
+        let fixtures = Fixtures::new(test).add("rules", "service_rules", "sdk", NODES, rules);
+        let sdk = Identity::new(Scope::Global, ServiceKind::Sdk, ServerId::new(1).unwrap());
+        let host = Arc::new(fixtures.host(&sdk.unwrap(), RAISED));
+        let plugins = Some(Arc::clone(&host));
+        let finish = |state: SdkState| state.with_plugins(plugins);
+        let harness = harness_on("auto_create = true", "", "", &keys_dir(), finish).await;
+
+        Ruled { _fixtures: fixtures, host, harness }
+    }
+
+    async fn no_row(harness: &Harness, name: &str) {
+        let row = harness.store.account_by_username(name).await.unwrap();
+        assert!(row.is_none(), "{name} was created");
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn a_passport_auto_create_a_plugin_denies_answers_minus_1() {
+        let ruled = ruled("http-passport-register-denied", "deny register bob").await;
+
+        let answer = ruled.harness.passport_login("bob", PASSWORD).await;
+
+        assert_eq!(retcode(&answer), -1, "{answer}");
+        assert_eq!(answer["message"], REFUSED);
+        no_row(&ruled.harness, "bob").await;
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn a_shield_auto_create_a_plugin_denies_answers_minus_111() {
+        let ruled = ruled("http-shield-register-denied", "deny register bob").await;
+
+        let answer = ruled.harness.shield_login("bob", PASSWORD).await;
+
+        assert_eq!(retcode(&answer), -111, "{answer}");
+        assert_eq!(answer["message"], REFUSED);
+        no_row(&ruled.harness, "bob").await;
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn an_auto_created_account_is_heard_as_a_registration() {
+        let ruled = ruled("http-auto-create-registered", "deny register bob").await;
+
+        let answer = ruled.harness.passport_login("alice", PASSWORD).await;
+
+        assert_eq!(retcode(&answer), 0, "{answer}");
+        let heard = command(&ruled.host, "rules", "heard");
+        assert_eq!(heard, "registered alice from 127.0.0.1");
+    }
 }

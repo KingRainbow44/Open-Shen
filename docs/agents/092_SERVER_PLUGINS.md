@@ -986,7 +986,7 @@ Benchmarks to add, in the style of the existing ignored-by-default `runtime/inpu
 |---|---|---|---|
 | `open-shen-plugin-host` | `crates/` | wasmtime engine and config, manifest parsing, capability sets, operator sandbox flags, instance lifecycle (service, world, thread), limits and the fault breaker, snapshots, the generated host bindings, the role-independent host functions (host, metrics, storage client, messages), the compile cache | types, transport, data (the key-value rows), wasmtime, wasmtime-wasi, wasmtime-wasi-http |
 | `open-shen-plugin-sdk` | `src/` | The WIT package, the Rust guest crate, the other languages' guest packages, examples | wit-bindgen only; AGPL |
-| `open-shen-plugin-proto` | `src/` | Guest-side base messages, generated from the protocol repository (phase 3) | protobuf runtime; AGPL |
+| `open-shen-plugin-proto` | `crates/` | Guest-side base messages, generated from the protocol repository (phase 3) | protobuf runtime; AGPL |
 
 Role glue lives in each server, as modules rather than crates, since it touches that server's
 internals: `src/open-shen-game/src/plugin/` (the bridge logic plugin, world instances, checks,
@@ -1193,7 +1193,7 @@ Effort is in agent-days for one agent, rough, and includes the tests of that pha
   `inject-from-client`, the generated deny list, packet targets, `exclude`, `kind-of` and
   `name-of`.
 - [x] Gate workers, session events and the `session.token` check, gate hook points.
-- [x] `src/open-shen-plugin-proto` guest crate.
+- [x] `crates/open-shen-plugin-proto` guest crate.
 - [x] `plugin_cost` packet modes and `plugin_instances` bench; tests and in-game checks.
 
 ### Phase 4: plugin messages and shared storage (5 days)
@@ -1755,9 +1755,8 @@ are marked **(human)** in the sections they affect. The **(agent)** decisions ca
     The address is the frontend's forwarded client address. A deny answers the new code
     `plugin_refused` (403) with the plugin's reason in `details.reason`, since the API's messages
     are fixed English; `openapi.json` and 094's table list it.
-  - The game client's password auto-create (`[sdk] auto_create`) still skips `account.register`
-    and `account.registered`; asking there changes `Accounts::login_password`, which 38 call
-    sites share (most of them tests), so it stays open.
+  - The game client's password auto-create (`[sdk] auto_create`) asks `account.register` and
+    raises `account.registered` as well; the 14:55 entry below records how.
   - Plugin routes never see `Authorization`, `Proxy-Authorization`, `Cookie` or `X-Api-Key`; a
     `Set-Cookie` in the answer is dropped; every answer under `/plugins/<id>/`, sdk's own
     refusals included, carries `nosniff` and `Content-Security-Policy: sandbox`, replacing the
@@ -1828,6 +1827,25 @@ are marked **(human)** in the sections they affect. The **(agent)** decisions ca
   unchanged. The fixture script needs `WIT_BINDGEN` pointed at a wit-bindgen 0.64.1 binary when
   none is on the build queue's `PATH`. The TypeScript, Python and C# fixtures again rebuild only
   with build noise (the C# ones in a 16-byte build id), so the committed ones stay.
+- [12-12-2026] (14:55:00) Game-client auto-create asks `account.register` (human decision, 12-12),
+  on `fix/sdk-auto-create-register-check`. Design:
+  - `Accounts::login_password_admitted` takes an `admit(name)` future, as `social_account` does,
+    asked with the login's identifier only when `[sdk] auto_create` would create the account, and
+    before the row is made; an `Err` is the login's answer and creates nothing. `login_password`
+    is gone, its test call sites use `login_password_admitted`.
+  - The name and the password policy are checked first, so a name that can never be made does not
+    reach a plugin. The plugin gets the identifier as typed, as the register page and
+    `POST /register` send theirs; the log shows it escaped.
+  - Passport and shield `login` admit through `account.register` (name and client address),
+    a deny being `AccountError::PluginRefused`. They answer it with the code an `account.login`
+    deny answers there, `-1` (passport) and `-111` (shield), and the same localized "A server
+    plugin refused this" line in `x-rpc-language`. A made account raises `account.registered`
+    before `account.login` is asked, as social sign-in does.
+  - A refused name counts as a failure against the address, so one address cannot ask plugins
+    without limit.
+  - Tests: sdk's `tests/accounts.rs` for the admit order (asked for a new name only, a refusal
+    creates nothing), `tests/http.rs` (feature `plugins`) for both endpoints' codes, the heard
+    registration and no row. PLT-343 gains an unticked in-game check for a refused auto-create.
 - [12-12-2026] (14:56:00) Phase 8 part A on `feat/plugin-host`: drop-in plugins, `admit` with
   its enable and grant questions, the config write-back and the no-terminal line (PLT-359). Calls
   the plan left open:

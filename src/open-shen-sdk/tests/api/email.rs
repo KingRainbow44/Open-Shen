@@ -5,7 +5,7 @@ use open_shen_types::{AccountId, PermissionSet, UnixMillis};
 use reqwest::{RequestBuilder, StatusCode};
 use serde_json::{Value, json};
 
-use crate::harness::{FILE_KEY, Harness, PASSWORD, answer, error_code, harness};
+use crate::harness::{FILE_KEY, Harness, LoginPassword, PASSWORD, answer, error_code, harness};
 
 const VERIFICATION: &str = "/email/verification-tokens";
 const CHANGE_TOKEN: &str = "/email/change-tokens";

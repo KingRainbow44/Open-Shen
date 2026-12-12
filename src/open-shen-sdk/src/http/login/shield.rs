@@ -9,6 +9,10 @@ use open_shen_types::{AccountId, UnixMillis};
 use serde::{Deserialize, Serialize};
 
 use crate::accounts::ClientPassword;
+#[cfg(feature = "plugins")]
+use crate::accounts::{AccountError, Created};
+#[cfg(feature = "plugins")]
+use crate::http::envelope::Refused;
 use crate::http::envelope::{Api, ApiRetcode, api_refusal};
 use crate::http::headers::DeviceId;
 use crate::http::{SdkState, bounded, mask};
@@ -97,13 +101,24 @@ pub(crate) async fn login(
     };
 
     let now = UnixMillis::now();
-    let logged_in = state
-        .accounts
-        .login_password(&sent.account, password, client, now);
+    let admit = |name| super::admit(&state, name, client);
+    let logged_in =
+        state
+            .accounts
+            .login_password_admitted(&sent.account, password, client, now, admit);
     let login = match bounded(logged_in).await {
         Ok(login) => login,
+        #[cfg(feature = "plugins")]
+        Err(Refused::Account(AccountError::PluginRefused(reason))) => {
+            let refusal = crate::plugin::client_refusal(&reason, &headers);
+            return Api::fail(ApiRetcode::LoginFailed as i32, refusal).into_response();
+        }
         Err(refused) => return api_refusal(&refused, uri.path()).into_response(),
     };
+    #[cfg(feature = "plugins")]
+    if login.created == Created::AutoCreated {
+        crate::plugin::registered(&state.plugins, &login.account, client);
+    }
     #[cfg(feature = "plugins")]
     if let Some(refusal) =
         crate::plugin::login_refused(&state.plugins, &login.account, client, &headers).await

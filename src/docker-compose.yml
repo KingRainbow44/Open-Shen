@@ -49,7 +49,7 @@ configs:
             }
 
 x-server: &server
-    build: { context: .., dockerfile: resources/Dockerfile }
+    build: { context: .., dockerfile: resources/Dockerfile, target: bin }
     image: open-shen:dev
     restart: unless-stopped
     stop_grace_period: 100s

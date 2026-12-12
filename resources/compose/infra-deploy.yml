@@ -49,7 +49,6 @@ configs:
             }
 
 x-server: &server
-    image: ${OPEN_SHEN_IMAGE:?set OPEN_SHEN_IMAGE, e.g. ghcr.io/<owner>/open-shen:0.1.0}
     restart: unless-stopped
     stop_grace_period: 100s
     networks: [open-shen]
@@ -95,12 +94,13 @@ services:
 
     sdk:
         <<: *server
-        command: ["open-shen-sdk"]
+        image: ${OPEN_SHEN_REGISTRY:-ghcr.io/kingrainbow44}/open-shen/sdk:${OPEN_SHEN_TAG:?set OPEN_SHEN_TAG, e.g. 0.1.0}
         environment:
             <<: *env
             OPEN_SHEN__SDK__REGIONS: ${REGIONS:?set REGIONS to a TOML list of region names}
             OPEN_SHEN__SDK__DATABASE__URL: postgres://open_shen:${ACCOUNTS_DB_PASSWORD}@accounts-db/accounts
             OPEN_SHEN__SDK__GATE_ADDRESS: ${GATE_ADDRESS:?set GATE_ADDRESS to one region gate as PUBLIC_IP:GATE_1_PORT}
+            OPEN_SHEN__SDK__GATE_ADDRESSES: ${GATE_ADDRESSES:-{}}
             # Empty without a domain: `/server.json` then names the origin the request came in on.
             OPEN_SHEN__SDK__PUBLIC_URL: ${PUBLIC_DOMAIN:+https://${PUBLIC_DOMAIN}}
             OPEN_SHEN__DISPATCH__PUBLIC_URL: ${DISPATCH_DOMAIN:+https://${DISPATCH_DOMAIN}}
@@ -115,7 +115,7 @@ services:
 
     dispatch:
         <<: *server
-        command: ["open-shen-dispatch"]
+        image: ${OPEN_SHEN_REGISTRY:-ghcr.io/kingrainbow44}/open-shen/dispatch:${OPEN_SHEN_TAG:?set OPEN_SHEN_TAG, e.g. 0.1.0}
         environment:
             <<: *env
             OPEN_SHEN__DISPATCH__REGIONS: ${DISPATCH_REGIONS:?set DISPATCH_REGIONS to a TOML table of regions}
