@@ -735,6 +735,7 @@ async fn a_bulk_replace_over_1024_accounts_publishes_every_change() {
             email: None,
             password_hash: "$argon2id$".into(),
             permissions: PermissionSet::parse("player.*").unwrap(),
+            username_chosen: true,
         };
         sdk.store
             .create_account(&new, UnixMillis::now())

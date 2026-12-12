@@ -133,6 +133,7 @@ impl Accounts {
                 email: None,
                 password_hash: String::new(),
                 permissions: self.defaults.clone(),
+                username_chosen: false,
             };
             match self.store.create_account(&new, now).await {
                 Err(DataError::UsernameTaken(_)) if attempt < USERNAME_ATTEMPTS => attempt += 1,

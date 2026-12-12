@@ -375,6 +375,7 @@ async fn a_passwordless_account_never_logs_in_with_a_password() {
         email: None,
         password_hash: String::new(),
         permissions: PermissionSet::empty(),
+        username_chosen: false,
     };
     harness
         .store

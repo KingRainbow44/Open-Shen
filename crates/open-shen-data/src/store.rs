@@ -214,6 +214,16 @@ impl Store {
         forward!(self.set_account_password(account, password_hash, now))
     }
 
+    /// Writes `username` and marks it chosen; a taken name is `UsernameTaken`.
+    pub async fn set_account_username(
+        &self,
+        account: AccountId,
+        username: &str,
+        now: UnixMillis,
+    ) -> Result<Option<AccountRow>, DataError> {
+        forward!(self.set_account_username(account, username, now))
+    }
+
     /// Writes only `email` and `email_verified_at`; a taken address is `EmailTaken`.
     ///
     /// False when no such account exists.

@@ -404,6 +404,7 @@ impl Accounts {
             email: email.map(|email| email.as_str().to_owned()),
             password_hash,
             permissions: new.permissions.unwrap_or_else(|| self.defaults.clone()),
+            username_chosen: true,
         };
 
         let row = self.store.create_account(&account, now).await?;

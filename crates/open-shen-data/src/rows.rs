@@ -33,6 +33,8 @@ pub struct NewAccount {
     pub email: Option<String>,
     pub password_hash: String,
     pub permissions: PermissionSet,
+    /// False for a name made up for the player, such as a social sign-in's.
+    pub username_chosen: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -52,6 +54,8 @@ pub struct AccountRow {
     /// ISO 3166 alpha-2, `""` when unknown.
     pub country: String,
     pub email_verified_at: Option<UnixMillis>,
+    /// False until the player picks a name for an account made with a generated one.
+    pub username_chosen: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

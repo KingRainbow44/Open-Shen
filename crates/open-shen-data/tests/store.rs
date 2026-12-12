@@ -565,6 +565,7 @@ suite!(
         a_game_login_token_reads_back_as_its_kind,
         a_password_write_stamps_password_changed_at,
         an_email_write_sets_the_verified_stamp_and_refuses_a_taken_address,
+        a_username_write_marks_the_name_chosen_and_refuses_a_taken_one,
         api_keys_are_listed_by_name_found_by_hash_and_deleted,
         identities_link_once_list_per_account_and_unlink_only_from_their_own,
         purging_an_account_removes_its_identities,
@@ -589,6 +590,7 @@ suite!(
         migration_0009_claims_the_names_of_existing_accounts,
         a_database_migrated_through_0009_without_0003_gains_multi_blob,
         migration_0012_rewrites_the_exact_grants_of_split_commands,
+        migration_0015_marks_only_generated_social_names_unchosen,
         the_command_grant_rewrite_runs_once_and_a_rerun_changes_nothing,
     ],
     server_sql: [
@@ -598,6 +600,7 @@ suite!(
     mongodb_only: [
         a_blob_over_the_mongodb_document_limit_is_refused_by_name,
         a_mongodb_stamp_below_12_rewrites_the_command_grants_once,
+        a_mongodb_stamp_below_15_marks_only_generated_social_names_unchosen,
         a_mongodb_database_without_a_stamp_rewrites_the_command_grants,
         a_mongodb_connect_waits_out_a_held_command_grant_lease_without_rewriting,
         a_mongodb_connect_takes_over_a_lapsed_command_grant_lease,
@@ -614,6 +617,7 @@ fn new_account(username: &str, email: Option<&str>) -> NewAccount {
         email: email.map(Into::into),
         password_hash: "$argon2id$v=19$m=19456,t=2,p=1$c2FsdA$aGFzaA".into(),
         permissions: PermissionSet::empty(),
+        username_chosen: true,
     }
 }
 
@@ -2789,6 +2793,21 @@ async fn migration_0009_claims_the_names_of_existing_accounts(db: &TestDb) {
     );
 }
 
+async fn migration_0015_marks_only_generated_social_names_unchosen(db: &TestDb) {
+    let seed = "INSERT INTO account (username, email, password_hash, created_at, updated_at) \
+        VALUES ('discord-a1b2c3d4e5', NULL, '', 1, 1), ('lumine', NULL, 'x', 1, 1), \
+        ('discord-f6g7h8i9j0', NULL, 'x', 1, 1); \
+        INSERT INTO account_identity (provider, subject, account_id, created_at) \
+        VALUES ('discord', '1', 1, 1), ('discord', '2', 2, 1)";
+    db.migrate_up_to("0014_sdk_frontend.sql", seed).await;
+
+    let store = db.store().await;
+    for (id, chosen) in [(1, false), (2, true), (3, true)] {
+        let row = store.account_by_id(AccountId(id)).await.unwrap().unwrap();
+        assert_eq!(row.username_chosen, chosen, "{}", row.username);
+    }
+}
+
 const QUEST_MIGRATED: &str =
     "-command.quest.force,-command.quest.others,command.quest,command.quest.*";
 
@@ -2857,6 +2876,41 @@ async fn a_mongodb_stamp_below_12_rewrites_the_command_grants_once(db: &TestDb) 
 
     let stamped = db.store().await;
     assert_eq!(permissions_of(&stamped, id).await.0, "command.quest");
+}
+
+/// Accounts made before `username_chosen` existed, the stamp set back to 14.
+#[cfg(feature = "mongodb")]
+async fn a_mongodb_stamp_below_15_marks_only_generated_social_names_unchosen(db: &TestDb) {
+    let store = db.store().await;
+    let generated = account(&store, "discord-a1b2c3d4e5").await.id;
+    let renamed = account(&store, "lumine").await.id;
+    for (account_id, subject) in [(generated, "1"), (renamed, "2")] {
+        let link = IdentityRow {
+            provider: "discord".into(),
+            subject: subject.into(),
+            account_id,
+            created_at: UnixMillis(1),
+        };
+        store.link_identity(&link).await.unwrap();
+    }
+    store.close().await;
+
+    let mongo = db.mongo().await;
+    let older = doc! { "$unset": { "username_chosen": "" } };
+    let accounts = mongo.collection::<Document>("account");
+    accounts.update_many(doc! {}, older).await.unwrap();
+    let counter = mongo.collection::<Document>("counter");
+    let schema = doc! { "$set": { "version": 14_i64 } };
+    counter
+        .update_one(doc! { "_id": "schema" }, schema)
+        .await
+        .unwrap();
+
+    let again = db.store().await;
+    for (id, chosen) in [(generated, false), (renamed, true)] {
+        let row = again.account_by_id(id).await.unwrap().unwrap();
+        assert_eq!(row.username_chosen, chosen, "{}", row.username);
+    }
 }
 
 /// A database from before the schema stamp, with an account it granted `command.quest`.
@@ -3969,6 +4023,66 @@ async fn an_email_write_sets_the_verified_stamp_and_refuses_a_taken_address(db: 
     assert_eq!((cleared.email, cleared.email_verified_at), (None, None));
     let freed = store.set_account_email(second, Some("kaveh@sumeru.com"), None, UnixMillis(5));
     assert!(freed.await.unwrap());
+}
+
+async fn a_username_write_marks_the_name_chosen_and_refuses_a_taken_one(db: &TestDb) {
+    let store = db.store().await;
+    let generated = NewAccount {
+        username_chosen: false,
+        ..new_account("discord-a1b2c3d4e5", None)
+    };
+    let first = store
+        .create_account(&generated, UnixMillis(1))
+        .await
+        .unwrap();
+    assert!(!first.username_chosen);
+    assert!(
+        !store
+            .account_by_id(first.id)
+            .await
+            .unwrap()
+            .unwrap()
+            .username_chosen
+    );
+    let kaveh = new_account("kaveh", Some("kaveh@sumeru.com"));
+    store.create_account(&kaveh, UnixMillis(1)).await.unwrap();
+
+    let renamed = store
+        .set_account_username(first.id, "Tighnari", UnixMillis(2))
+        .await;
+    let renamed = renamed.unwrap().unwrap();
+    assert_eq!(
+        (renamed.username.as_str(), renamed.username_chosen),
+        ("tighnari", true)
+    );
+    let found = store
+        .account_by_username("tighnari")
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(found, renamed);
+    assert!(
+        store
+            .account_by_username("discord-a1b2c3d4e5")
+            .await
+            .unwrap()
+            .is_none()
+    );
+
+    for taken in ["kaveh", "kaveh@sumeru.com"] {
+        let error = store
+            .set_account_username(first.id, taken, UnixMillis(3))
+            .await;
+        assert!(
+            matches!(error, Err(DataError::UsernameTaken(_))),
+            "{error:?}"
+        );
+    }
+
+    let missing = store
+        .set_account_username(AccountId(999), "cyno", UnixMillis(3))
+        .await;
+    assert_eq!(missing.unwrap(), None);
 }
 
 async fn api_keys_are_listed_by_name_found_by_hash_and_deleted(db: &TestDb) {
