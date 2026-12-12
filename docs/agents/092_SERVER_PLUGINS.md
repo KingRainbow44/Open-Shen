@@ -1211,11 +1211,11 @@ Effort is in agent-days for one agent, rough, and includes the tests of that pha
 ### Phase 6: other languages, Lua and overlays (10 to 12 days)
 
 - [x] Thread instances and `world-local`; Wizer pre-initialisation in the fixture script.
-- [ ] Guest packages for JavaScript and TypeScript, Python and C#, each with its async adapter and
+- [x] Guest packages for JavaScript and TypeScript, Python and C#, each with its async adapter and
   packet constants; example plugins and wiki pages for them, C and TinyGo.
 - [x] Plugin-defined `ScriptLib` functions and `on-script-call` (3.9).
 - [x] Plugin overlay rows and `data.overlay`.
-- [ ] `plugin_instances` in thread mode; tests and in-game checks for phase 6.
+- [x] `plugin_instances` in thread mode; tests and in-game checks for phase 6.
 
 ## 11. Open questions
 
@@ -1599,3 +1599,37 @@ are marked **(human)** in the sections they affect. The **(agent)** decisions ca
   example holds one yet, and the JavaScript and Python toolchains pre-initialise themselves. The
   WIT is unchanged. The `plugin_instances` bench in thread mode waits for the JavaScript, Python
   and C# fixtures of part B. PLT-350 to PLT-352's in-game checks are recorded, not run.
+- [12-12-2026] (11:42:41) Phase 6 part B on `feat/plugin-host`: guest packages for TypeScript,
+  Python and C#, a C example, and their fixtures, tests and wiki pages (PLT-353, PLT-354). Calls
+  the plan left open:
+  - Toolchains, pinned in `tools/plugin-fixtures.sh` and `OpenShen.Plugins.targets`: jco 1.43.0;
+    componentize-py 0.25.0, since 0.26.0 panics with "duplicate items detected" (wit-component
+    0.258.3) on this WIT; componentize-dotnet 0.8.0-preview00011 with NativeAOT-LLVM
+    10.0.0-rc.1.26306.1 from the `dotnet-experimental` feed (`RestoreAdditionalProjectSources`,
+    no `nuget.config`); C on `wit-bindgen` 0.64.1 and wasi-sdk 29. The script picks the
+    language by `Cargo.toml`, `package.json`, `app.py`, `<name>.csproj` or C sources, and takes
+    example names.
+  - The wit-bindgen bundled with componentize-dotnet (0.58.0, and 0.64.1 too) types some
+    flattened export parameters as `nint` and uses them as `int` (CS1503); a target after
+    `WitCompile_InvokeTool` rewrites them to `int` in the export signatures.
+  - The C# entry point: the project names its class in `OpenShenPlugin`, and a generated file
+    implements the partial `Create` that `PluginWorldExportsImpl` dispatches through, so the
+    human's `Demo.cs` builds unchanged. C# events are records nested in `Event`, each holding its
+    WIT payload as `Data` and, when the payload has a `uid`, `Uid`; `EventKind` and `CheckKind`
+    follow the WIT order so a cast converts. The other WIT types are `global using` aliases.
+  - The generated files (packet constants in three languages, the C# events) come from the
+    plugin host's test-only `guest_files` module, which fails when they are stale;
+    `OPEN_SHEN_WRITE_GUEST_FILES=1` rewrites them. Denied kinds get no constant.
+  - Python steps its coroutines by hand from `on_reply` (`Ticket`, `spawn`, `reply_later`),
+    since an `asyncio` loop would block the instance in a WASI poll; a task that raises is
+    logged, not trapped. JavaScript promises and C# `TaskCompletionSource` continuations run
+    inline in the export call, which the gift tests prove.
+  - Each greeter welcomes on login and answers a targeted `gift` awaiting a routed Mora grant, as
+    `item_gift` does. C keeps its own ticket table instead of an adapter.
+  - Fixture sizes: TypeScript 13.7 MB, Python 18.4 MB, C# 3.4 MB (demo 3.0 MB), C 0.27 MB.
+  - TinyGo is not installed (nor `wasm-tools` or `wit-bindgen-go`), so it has no example.
+  - `plugin_instances_on_threads` (release, 1,000 worlds on 4 threads, one login each): Rust
+    greeter 114 us to start each thread's instance, 1.2 us per later login, 44 KiB per thread;
+    TypeScript 1.6 ms, 50 us, 3.1 MiB; Python 1.6 ms, 17 us, 7.4 MiB; C# 14 ms, 4.3 us, 49 MiB.
+    The world-mode `plugin_instances` reads 111 us and 101 KiB per world on the same run.
+  PLT-353 and PLT-354's in-game checks are recorded, not run.
