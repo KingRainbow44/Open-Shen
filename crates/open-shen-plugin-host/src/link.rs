@@ -4,9 +4,10 @@ use std::sync::{Arc, MutexGuard, PoisonError};
 use std::time::Duration;
 
 use open_shen_transport::catalogue::node;
-use open_shen_transport::plugin::PluginTarget;
+use open_shen_transport::plugin::{PluginTarget, admin_route};
 use open_shen_transport::proto::{
-    ListServersReq, PluginMessage, PluginReply, PluginReplyStatus, ServerChangedNotify,
+    ListServersReq, PluginAdminReq, PluginAdminRsp, PluginMessage, PluginReply, PluginReplyStatus,
+    ServerChangedNotify,
 };
 use open_shen_transport::{
     Broker, BrokerError, Context, Delivery, Scope, Sender, Service, Subscription,
@@ -16,7 +17,8 @@ use tokio::sync::{mpsc, oneshot};
 use tokio::task::JoinSet;
 use tracing::{debug, warn};
 
-use crate::host::PluginHost;
+use crate::admin;
+use crate::host::{PluginHost, Reloader};
 use crate::instance::CallError;
 use crate::kv::{self, STORAGE_KV, kv_answer, kv_changes, kv_route};
 use crate::messages::{Link, MAX_PAYLOAD_BYTES, Messaging, OUTBOX, Outgoing, WorldPost, answer_of};
@@ -58,6 +60,9 @@ impl PluginHost {
         let every = broker
             .subscribe(&every.message_route(scope)?, every.delivery())
             .await?;
+        let identity = broker.identity();
+        let admin = admin_route(scope, identity.kind, identity.id)?;
+        let admin = broker.serve(&admin, Delivery::Fanout).await?;
         let changes = match scope {
             Scope::Region(_) => {
                 let topic = broker.topic(&node::SERVER_CHANGED);
@@ -84,6 +89,11 @@ impl PluginHost {
         tasks.spawn(serve(Arc::clone(&plugins), instance));
         tasks.spawn(serve(Arc::clone(&plugins), any));
         tasks.spawn(cast(Arc::clone(&plugins), every));
+        tasks.spawn(answer_admin(
+            Arc::clone(&plugins),
+            Arc::clone(&self.reloader),
+            admin,
+        ));
         if let Some(rows_changed) = rows_changed {
             tasks.spawn(kv::follow(Arc::clone(&plugins), rows_changed));
         }
@@ -178,6 +188,28 @@ async fn serve(plugins: Plugins, mut service: Service<PluginMessage, PluginReply
     }
 }
 
+/// One at a time, so two reloads of a plugin never race.
+async fn answer_admin(
+    plugins: Plugins,
+    reloader: Arc<Reloader>,
+    mut service: Service<PluginAdminReq, PluginAdminRsp>,
+) {
+    while let Some(request) = service.next().await {
+        let (asked, _, _, responder) = request.into_parts();
+        let plugins = Arc::clone(&plugins);
+        let reloader = Arc::clone(&reloader);
+        let answered =
+            tokio::task::spawn_blocking(move || admin::answer(&plugins, &reloader, &asked)).await;
+        let Ok(answer) = answered else {
+            warn!("a plugin admin call panicked");
+            continue;
+        };
+        if let Err(error) = responder.reply(&answer).await {
+            debug!("plugin admin answer not sent: {error}");
+        }
+    }
+}
+
 async fn cast(plugins: Plugins, mut every: Subscription<PluginMessage>) {
     while let Some(incoming) = every.next().await {
         deliver(&plugins, incoming.message, &incoming.sender);
@@ -235,7 +267,7 @@ fn plugins_use_kv(plugins: &[Arc<LoadedPlugin>]) -> bool {
 
     plugins
         .iter()
-        .any(|plugin| plugin.capabilities().allows(&node))
+        .any(|plugin| plugin.code().capabilities().allows(&node))
 }
 
 /// The plugin a message names, if it takes messages here.

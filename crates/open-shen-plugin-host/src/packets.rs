@@ -317,7 +317,9 @@ fn write_node(kind: MessageKind) -> String {
 
 impl LoadedPlugin {
     fn may_write(&self, kind: MessageKind) -> bool {
-        PermissionNode::parse(&write_node(kind)).is_ok_and(|node| self.capabilities().allows(&node))
+        let may = |node| self.code().capabilities().allows(&node);
+
+        PermissionNode::parse(&write_node(kind)).is_ok_and(may)
     }
 
     /// What a hook's `action` on a `kind` packet does, given the plugin's grants.
@@ -387,7 +389,7 @@ impl packets::Host for InstanceState {
         }
 
         let hook = PacketHook { kind, direction };
-        self.plugin().registrations_mut().subscribe_packet(hook);
+        self.code().registrations_mut().subscribe_packet(hook);
 
         Ok(())
     }

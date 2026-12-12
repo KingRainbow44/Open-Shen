@@ -60,13 +60,13 @@ impl PluginHost {
     pub fn listens(&self, kind: EventKind) -> bool {
         self.plugins
             .iter()
-            .any(|plugin| plugin.registrations_mut().event_mode(kind).is_some())
+            .any(|plugin| plugin.with_registrations(|r| r.event_mode(kind).is_some()))
     }
 
     pub fn answers(&self, kind: CheckKind) -> bool {
         self.plugins
             .iter()
-            .any(|plugin| plugin.registrations_mut().answers_check(kind))
+            .any(|plugin| plugin.with_registrations(|r| r.answers_check(kind)))
     }
 
     /// Asks each answering service instance, highest priority first, until one denies.
@@ -75,7 +75,7 @@ impl PluginHost {
     pub fn ask_blocking(&self, mut check: Check) -> Result<Check, String> {
         let kind = kind_of(&check);
         for plugin in &self.plugins {
-            if !plugin.registrations_mut().answers_check(kind) {
+            if !plugin.with_registrations(|r| r.answers_check(kind)) {
                 continue;
             }
             let Some(service) = self.service(plugin.id()) else {
@@ -120,7 +120,7 @@ impl PluginHost {
 pub(crate) fn raise(plugins: &[Arc<LoadedPlugin>], kind: EventKind, build: impl FnOnce() -> Event) {
     let listening: Vec<&Arc<LoadedPlugin>> = plugins
         .iter()
-        .filter(|plugin| plugin.registrations_mut().event_mode(kind).is_some())
+        .filter(|plugin| plugin.with_registrations(|r| r.event_mode(kind).is_some()))
         .collect();
     if listening.is_empty() {
         return;

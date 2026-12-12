@@ -210,7 +210,9 @@ pub(crate) fn local(host: &PluginHost, id: &str, key: &str) -> Option<String> {
 }
 
 pub(crate) fn state(host: &PluginHost, id: &str, kind: InstanceKind) -> InstanceState {
-    InstanceState::new(Arc::clone(plugin(host, id)), kind, clock()).unwrap()
+    let plugin = plugin(host, id);
+
+    InstanceState::new(Arc::clone(plugin), plugin.code(), kind, clock()).unwrap()
 }
 
 /// Hands every world delivery to the returned receiver.

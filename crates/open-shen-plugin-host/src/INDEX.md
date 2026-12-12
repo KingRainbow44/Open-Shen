@@ -9,6 +9,10 @@ the game's glue asks a `LoadedPlugin` for world and thread instances.
 
 ---
 
+- `admin.rs`: Admin's plugin calls on one host: `PluginHost::reload` (the folder read and
+  compiled again, the service instance moved to the new build on its thread with its snapshot,
+  the old build kept when that fails; `ReloadError`), `set_enabled`, `statuses` and the
+  `plugin.admin` answer (`PluginStatus` with the sandbox flags, state and fault count).
 - `bindings.rs`: `bindgen!` over the SDK's `wit/` folder, re-exported as `wit`.
 - `breaker.rs`: `FaultWindow`: more than 5 faults inside 60 s trips the breaker.
 - `cache.rs`: `CompileCache` under `[plugins] cache_dir`, keyed by module hash and engine config;
@@ -24,9 +28,12 @@ the game's glue asks a `LoadedPlugin` for world and thread instances.
   sends or injects, installed once by `install_game_imports`; their capabilities (`game.read`,
   `game.write.<op>`, `admin.op` as `Reach`, `script.call.<name>`) checked here.
 - `host.rs`: `PluginHost` (discovery in `[plugins] dir`, the api, sha256 and capability checks,
-  priority order, the audit log lines) and `LoadError`.
+  priority order, the audit log lines, `reloads` and `reloaded` counting reloads), `LoadError`
+  and `Reloader`, what a reload loads with again.
 - `instance.rs`: `PluginInstance` (`on_event`, `on_check`, `on_packet`, `on_message`,
-  `on_request`, `deliver`, `on_timer`, `on_command`, `on_reply`; lazy creation, the call deadline, fault, drop and recreate), `CallError`,
+  `on_request`, `deliver`, `on_timer`, `on_command`, `on_reply`, `on_http`; lazy creation, the call deadline, fault, drop and recreate;
+  `is_stale`, `renew` and `adopt`, the move to a reloaded build through `on-snapshot`, `on-unload`
+  and `on-restore`), `CallError`,
   `FaultKind`, the memory caps per instance kind and the `Limits` limiter.
 - `kv.rs`: The `storage.kv-*` imports: `storage.kv`, the 128-byte key and 64 KiB value bounds,
   the stamped plugin id, calls to dbgate (sdk on the global roles) answered through `on-reply`;
@@ -35,7 +42,8 @@ the game's glue asks a `LoadedPlugin` for world and thread instances.
 - `lib.rs`: Module list and re-exports.
 - `link.rs`: `PluginHost::connect`: the broker link's tasks, the publisher, the three
   `plugin.msg`/`plugin.cast` receive loops (a request answered by the service instance's
-  `on-request`, not-loaded for a plugin absent or without `message.receive`) and node's server
+  `on-request`, not-loaded for a plugin absent or without `message.receive`), admin's
+  `plugin.admin` calls one at a time, and node's server
   list and changes behind `peers` and `node.server_changed`; the `plugin.kv` fan-out once any
   plugin holds `storage.kv`, and the copies of watches taken before the link; the ignored
   `plugin_messages` bench (requests a second and one-at-a-time round trips, in process and over
@@ -54,9 +62,11 @@ the game's glue asks a `LoadedPlugin` for world and thread instances.
   `LoadedPlugin::accept`, which checks a hook's answer against
   `packet.write.<name>` and decodes a replacement (`Hooked`, `Refused`).
 - `peers.rs`: `Peers`, the region's servers by kind from node's list and changes.
-- `plugin.rs`: `LoadedPlugin`: one plugin's compiled component, grants, registrations, local
-  store, world-local stores, watched prefixes, tickets, command calls awaiting `commands.reply`,
-  fault window, service queue and message rate bucket.
+- `plugin.rs`: `LoadedPlugin`: one plugin's current `Code` (manifest, sha256, grants, compiled
+  component and registrations, swapped by a reload), local store, world-local stores, watched
+  prefixes, tickets, command calls awaiting `commands.reply`, HTTP requests awaiting
+  `http.respond`, fault window and count, `PluginState` (running, disabled by an operator,
+  faulted), service queue and message rate bucket.
 - `registrations.rs`: `Registrations` from the service `init` (events, checks, commands and
   `PacketHook`s), and the capability node of every event and check kind (`event_node`,
   `check_node`).

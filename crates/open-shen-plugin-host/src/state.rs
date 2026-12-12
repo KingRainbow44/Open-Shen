@@ -12,7 +12,7 @@ use crate::game;
 use crate::instance::{Clock, Limits, memory_cap};
 use crate::kv;
 use crate::messages::{ToWorld, check_sizes, service_kind};
-use crate::plugin::LoadedPlugin;
+use crate::plugin::{Code, LoadedPlugin};
 use crate::registrations::{check_node, event_node};
 use crate::sandbox::{HostIo, SandboxError};
 use crate::service::Timers;
@@ -37,6 +37,8 @@ const COMMAND_REGISTER: &str = "command.register";
 /// What one instance's store holds: its plugin, its limits, its WASI context and its timers.
 pub struct InstanceState {
     plugin: Arc<LoadedPlugin>,
+    /// Capabilities and registrations are this build's, not the plugin's current one.
+    code: Arc<Code>,
     kind: InstanceKind,
     clock: Clock,
     rng: Pcg64Mcg,
@@ -57,6 +59,7 @@ pub struct InstanceState {
 impl InstanceState {
     pub(crate) fn new(
         plugin: Arc<LoadedPlugin>,
+        code: Arc<Code>,
         kind: InstanceKind,
         clock: Clock,
     ) -> Result<Self, SandboxError> {
@@ -70,6 +73,7 @@ impl InstanceState {
         Ok(Self {
             rng: Pcg64Mcg::seed_from_u64(rand::random()),
             plugin,
+            code,
             kind,
             clock,
             limits,
@@ -85,6 +89,10 @@ impl InstanceState {
 
     pub fn plugin(&self) -> &Arc<LoadedPlugin> {
         &self.plugin
+    }
+
+    pub(crate) fn code(&self) -> &Code {
+        &self.code
     }
 
     pub(crate) fn kind(&self) -> InstanceKind {
@@ -120,7 +128,7 @@ impl InstanceState {
     pub(crate) fn require(&self, node: &str) -> Result<(), HostError> {
         let parsed = PermissionNode::parse(node)
             .map_err(|error| HostError::InvalidArgument(error.to_string()))?;
-        if self.plugin.capabilities().allows(&parsed) {
+        if self.code.capabilities().allows(&parsed) {
             Ok(())
         } else {
             Err(HostError::Denied(node.to_owned()))
@@ -160,7 +168,7 @@ impl WasiView for InstanceState {
 impl host::Host for InstanceState {
     fn context(&mut self) -> PluginContext {
         let identity = self.plugin.identity();
-        let manifest = self.plugin.manifest();
+        let manifest = self.code.manifest();
         PluginContext {
             plugin: manifest.id.to_string(),
             plugin_version: manifest.version.clone(),
@@ -189,7 +197,7 @@ impl host::Host for InstanceState {
                 "{service} never raises `{node}`"
             )));
         }
-        self.plugin.registrations_mut().subscribe(kind, mode);
+        self.code.registrations_mut().subscribe(kind, mode);
 
         Ok(())
     }
@@ -197,7 +205,7 @@ impl host::Host for InstanceState {
     fn subscribe_check(&mut self, kind: CheckKind) -> Result<(), HostError> {
         self.registering()?;
         self.require(check_node(kind))?;
-        self.plugin.registrations_mut().subscribe_check(kind);
+        self.code.registrations_mut().subscribe_check(kind);
 
         Ok(())
     }
@@ -361,7 +369,7 @@ impl commands::Host for InstanceState {
     fn register(&mut self, spec: CommandSpec) -> Result<(), HostError> {
         self.registering()?;
         self.require(COMMAND_REGISTER)?;
-        let mut registrations = self.plugin.registrations_mut();
+        let mut registrations = self.code.registrations_mut();
         if registrations.commands().len() >= MAX_COMMANDS {
             return Err(HostError::LimitReached("commands".into()));
         }

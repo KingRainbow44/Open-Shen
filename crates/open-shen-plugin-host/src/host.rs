@@ -4,10 +4,11 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
-use open_shen_bootstrap::PluginsConfig;
+use open_shen_bootstrap::{PluginConfig, PluginsConfig};
 use open_shen_transport::Identity;
 use open_shen_types::{PermissionNode, PermissionSet};
 use sha2::{Digest, Sha256};
+use tokio::sync::watch;
 use tokio::task::JoinSet;
 use tracing::{debug, error, info, warn};
 use wasmtime::component::Component;
@@ -20,7 +21,7 @@ use crate::manifest::{
     ApiVersion, COMPONENT_FILE, MANIFEST_FILE, Manifest, ManifestError, PluginId,
 };
 use crate::messages::Messaging;
-use crate::plugin::{LoadedPlugin, Parts};
+use crate::plugin::{Code, LoadedPlugin, Parts};
 use crate::sandbox::{Sandbox, SandboxError};
 use crate::service::ServiceHandle;
 use crate::state::InstanceState;
@@ -38,6 +39,17 @@ pub struct PluginHost {
     pub(crate) messaging: Arc<Messaging>,
     /// The broker link's tasks, stopped with the host.
     pub(crate) tasks: Mutex<JoinSet<()>>,
+    pub(crate) reloader: Arc<Reloader>,
+}
+
+/// The config and role a host loaded with, kept for reloads, and the count of those that worked.
+pub(crate) struct Reloader {
+    pub(crate) config: PluginsConfig,
+    pub(crate) identity: Identity,
+    pub(crate) clock: Clock,
+    pub(crate) raised: &'static [EventKind],
+    pub(crate) messaging: Arc<Messaging>,
+    pub(crate) reloads: watch::Sender<u64>,
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -74,7 +86,7 @@ pub enum LoadError {
 }
 
 /// What every plugin load on this process shares.
-struct LoadEnv<'a> {
+pub(crate) struct LoadEnv<'a> {
     config: &'a PluginsConfig,
     identity: &'a Identity,
     clock: &'a Clock,
@@ -94,12 +106,22 @@ impl PluginHost {
         clock: Clock,
         raised: &'static [EventKind],
     ) -> Self {
+        let messaging = Arc::<Messaging>::default();
+        let reloader = Reloader {
+            config: config.clone(),
+            identity: identity.clone(),
+            clock: clock.clone(),
+            raised,
+            messaging: Arc::clone(&messaging),
+            reloads: watch::Sender::new(0),
+        };
         let mut host = Self {
             plugins: Vec::new(),
             services: Vec::new(),
             failed: Vec::new(),
-            messaging: Arc::default(),
+            messaging,
             tasks: Mutex::default(),
+            reloader: Arc::new(reloader),
         };
         if config.enabled.is_empty() {
             return host;
@@ -148,10 +170,20 @@ impl PluginHost {
     pub fn is_empty(&self) -> bool {
         self.plugins.is_empty()
     }
+
+    /// Changes after every reload that succeeded, so a role can follow the new registrations.
+    pub fn reloads(&self) -> watch::Receiver<u64> {
+        self.reloader.reloads.subscribe()
+    }
+
+    /// How many reloads have succeeded so far.
+    pub fn reloaded(&self) -> u64 {
+        *self.reloader.reloads.borrow()
+    }
 }
 
 impl<'a> LoadEnv<'a> {
-    fn new(
+    pub(crate) fn new(
         config: &'a PluginsConfig,
         identity: &'a Identity,
         clock: &'a Clock,
@@ -181,7 +213,37 @@ impl<'a> LoadEnv<'a> {
     /// None when the plugin's manifest doesn't name this role.
     fn load(&self, name: &str) -> Result<Option<(Arc<LoadedPlugin>, ServiceHandle)>, LoadError> {
         let id = PluginId::parse(name)?;
-        let (folder, manifest) = self.pick(&id)?;
+        let operator = self.config.plugins.get(name).cloned().unwrap_or_default();
+        let Some(code) = self.code(&id, &operator)? else {
+            return Ok(None);
+        };
+
+        let sandbox = Sandbox::resolve(&operator.sandbox)?;
+        let plugin = Arc::new(LoadedPlugin::new(Parts {
+            code,
+            config: operator,
+            sandbox,
+            identity: self.identity.clone(),
+            raised: self.raised,
+            messaging: Arc::clone(&self.messaging),
+        }));
+
+        let service =
+            ServiceHandle::spawn(plugin.clone(), self.clock.clone()).map_err(|fault| {
+                LoadError::Start(format!("{}: {}", fault.kind.label(), fault.detail))
+            })?;
+        announce(&plugin);
+
+        Ok(Some((plugin, service)))
+    }
+
+    /// The plugin's build as its folder holds it now, None when it doesn't run in this role.
+    pub(crate) fn code(
+        &self,
+        id: &PluginId,
+        operator: &PluginConfig,
+    ) -> Result<Option<Code>, LoadError> {
+        let (folder, manifest) = self.pick(id)?;
         if !manifest.runs_in(self.identity.kind) {
             return Ok(None);
         }
@@ -189,7 +251,6 @@ impl<'a> LoadEnv<'a> {
             return Err(LoadError::Api { plugin: manifest.api, host: ApiVersion::HOST });
         }
 
-        let operator = self.config.plugins.get(name).cloned().unwrap_or_default();
         let path = folder.join(COMPONENT_FILE);
         let wasm = fs::read(&path).map_err(|source| LoadError::Io { path, source })?;
         let sha256: [u8; 32] = Sha256::digest(&wasm).into();
@@ -201,27 +262,9 @@ impl<'a> LoadEnv<'a> {
         }
 
         let capabilities = Capabilities::resolve(&manifest, &operator.grants)?;
-        let sandbox = Sandbox::resolve(&operator.sandbox)?;
         let pre = self.prepare(&wasm, &sha256)?;
-        let plugin = Arc::new(LoadedPlugin::new(Parts {
-            manifest,
-            sha256: actual,
-            config: operator,
-            capabilities,
-            sandbox,
-            identity: self.identity.clone(),
-            raised: self.raised,
-            pre,
-            messaging: Arc::clone(&self.messaging),
-        }));
 
-        let service =
-            ServiceHandle::spawn(plugin.clone(), self.clock.clone()).map_err(|fault| {
-                LoadError::Start(format!("{}: {}", fault.kind.label(), fault.detail))
-            })?;
-        announce(&plugin);
-
-        Ok(Some((plugin, service)))
+        Ok(Some(Code::new(manifest, actual, capabilities, pre)))
     }
 
     fn pick(&self, id: &PluginId) -> Result<(PathBuf, Manifest), LoadError> {
@@ -291,23 +334,20 @@ fn discover(dir: &Path) -> Vec<(PathBuf, Manifest)> {
 }
 
 /// The load line an operator audits: what runs, from which bytes, with which grants.
-fn announce(plugin: &LoadedPlugin) {
+pub(crate) fn announce(plugin: &LoadedPlugin) {
     let _entered = plugin.log.span().enter();
-    let manifest = plugin.manifest();
-    let grants = plugin.capabilities().effective().to_db_string();
+    let code = plugin.code();
+    let manifest = code.manifest();
+    let grants = code.capabilities().effective().to_db_string();
     info!(
         "plugin {} {} loaded, sha256 {}, grants `{grants}`",
         manifest.id,
         manifest.version,
-        plugin.sha256()
+        code.sha256()
     );
 
     let packet_write = PermissionNode::parse(PACKET_WRITE).expect("a valid node");
-    if plugin
-        .capabilities()
-        .effective()
-        .allows_under(&packet_write)
-    {
+    if code.capabilities().effective().allows_under(&packet_write) {
         warn!("plugin {} may change, send and inject packets", manifest.id);
     }
 

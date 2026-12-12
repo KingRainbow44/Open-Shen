@@ -450,9 +450,16 @@ mod tests {
         );
         let host = plugins.host();
         let plugin = Arc::clone(&host.plugins()[0]);
-        let world = InstanceState::new(Arc::clone(&plugin), InstanceKind::World(1), clock());
+        let code = plugin.code();
+        let world = InstanceState::new(
+            Arc::clone(&plugin),
+            Arc::clone(&code),
+            InstanceKind::World(1),
+            clock(),
+        );
         let mut world = world.unwrap();
-        let mut thread = InstanceState::new(plugin, InstanceKind::Thread(0), clock()).unwrap();
+        let thread = InstanceState::new(plugin, code, InstanceKind::Thread(0), clock());
+        let mut thread = thread.unwrap();
         let any = || Target::Any(WitKind::Game);
         let long = "x".repeat(MAX_CHANNEL_BYTES + 1);
 
