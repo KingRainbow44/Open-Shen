@@ -624,8 +624,16 @@ Then append it to the region's `COMPOSE_FILE` and run `up -d`.
   that trusts one trusts the other. Do not give the copy its own volume.
 - When both copies start on an empty volume, the first to finish writing generates the pair and
   the other loads it. Neither replaces a pair that already exists.
-- A load balancer in front of the two ports is optional. The CLI reaches either one with the same
-  `--ca` file.
+- A generated certificate is valid for `localhost`, `admin` and `admin-2`. A CLI that reaches a copy
+  by its service name (`https://admin-2:22400`) or through the host port (`https://localhost:22401`)
+  verifies against the same `--ca` file. The shipped `cli` service targets `https://admin:22400`.
+- A third copy, or any other hostname, needs its name in the certificate, which is fixed when the
+  pair is generated. Set `OPEN_SHEN__ADMIN__TLS__NAMES: '["localhost", "admin", "admin-2", "admin-3"]'`
+  on every admin copy before the first start. A volume that already holds a pair keeps it: stop the
+  admins, delete `cert.pem` and `key.pem` from the volume and start them again, then give the CLI
+  the new `cert.pem`. A copy whose certificate lacks one of its configured names logs a warning at
+  start.
+- A load balancer in front of the two ports is optional. Put its hostname in `names` as well.
 
 ## A region on another host
 

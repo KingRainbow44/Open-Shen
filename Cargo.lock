@@ -3231,6 +3231,8 @@ dependencies = [
  "open-shen-types",
  "rcgen",
  "rustls",
+ "rustls-pki-types",
+ "rustls-webpki",
  "serde",
  "sha2 0.11.1",
  "thiserror",
