@@ -424,6 +424,25 @@ At startup, the gate refuses a port that any other socket holds. A process that 
 user can still join the port's socket group after the gate has started, and would then receive
 part of the gate's traffic, so do not run untrusted programs under the gate's user.
 
+## NATS login (`[broker.nats]`)
+
+With `[broker] kind = "nats"`, a server logs in to NATS with one of three methods:
+
+```toml
+[broker.nats]
+urls = ["nats://nats:4222"]
+user = "open_shen"
+password = "..."                                # or OPEN_SHEN__BROKER__NATS__PASSWORD
+# token = "..."                                 # a token login instead
+# credentials_file = "/run/secrets/nats.creds"  # a NATS credentials file instead
+```
+
+- `user` and `password` go together; one without the other is an error.
+- Set at most one of `token`, `credentials_file` and `user`. The server refuses to start with
+  two. With none, it connects without logging in.
+- The production composes log in as `open_shen`, with `NATS_TOKEN` as the password
+  ([DEPLOYING.md](DEPLOYING.md#regional-nats-leaf-nodes) covers the regional NATS).
+
 ## Liveness probes (`[node]`)
 
 When a gate or game server cannot reach a peer, the node pings that peer before it takes the peer

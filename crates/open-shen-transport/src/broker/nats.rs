@@ -3,8 +3,8 @@ use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::Duration;
 
 use async_nats::{
-    Client, ConnectOptions, Event, PublishError, PublishErrorKind, Request, RequestError,
-    RequestErrorKind, Subscriber,
+    Client, ConnectOptions, Event, HeaderMap, PublishError, PublishErrorKind, Request,
+    RequestError, RequestErrorKind, Subscriber,
 };
 use bytes::Bytes;
 use futures_util::StreamExt;
@@ -17,6 +17,8 @@ use crate::config::{BrokerConfig, NatsConfig};
 use crate::error::{BackendError, BrokerError};
 use crate::metrics::{self, BackendKind};
 use crate::router::client::RawMessage;
+
+const REQUEST_INFO: &str = "Nats-Request-Info";
 
 #[derive(Clone)]
 pub(crate) struct NatsBackend {
@@ -74,6 +76,10 @@ impl NatsBackend {
 
         if let Some(token) = &config.token {
             options = options.token(token.clone());
+        }
+
+        if let (Some(user), Some(password)) = (&config.user, &config.password) {
+            options = options.user_and_password(user.clone(), password.clone());
         }
 
         let client = options.connect(config.urls.as_slice()).await;
@@ -212,9 +218,29 @@ pub(crate) async fn next_message(subscriber: &mut Subscriber) -> Option<RawMessa
         };
 
         let reply = message.reply.map(|reply| ReplyTo::new(reply.as_str()));
+        let nats_account = request_account(message.headers.as_ref());
 
-        return Some(RawMessage { subject, reply, payload: message.payload });
+        return Some(RawMessage {
+            subject,
+            reply,
+            payload: message.payload,
+            nats_account,
+        });
     }
+}
+
+/// The `Nats-Request-Info` account; a header that doesn't parse names the empty account.
+fn request_account(headers: Option<&HeaderMap>) -> Option<String> {
+    #[derive(serde::Deserialize)]
+    struct RequestInfo {
+        #[serde(default)]
+        acc: String,
+    }
+
+    let info = headers?.get(REQUEST_INFO)?;
+    let parsed = serde_json::from_str::<RequestInfo>(info.as_str());
+
+    Some(parsed.map(|info| info.acc).unwrap_or_default())
 }
 
 /// The library checks its own `max_payload`, which a reconnect can lower after ours passed.
@@ -282,6 +308,42 @@ mod tests {
         ));
         for kind in [PublishErrorKind::InvalidSubject, PublishErrorKind::Send] {
             assert!(matches!(error(kind), BackendError::NatsPublish(_)));
+        }
+    }
+
+    fn headers(info: &str) -> HeaderMap {
+        let mut headers = HeaderMap::new();
+        headers.insert(REQUEST_INFO, info);
+        headers
+    }
+
+    #[test]
+    fn request_account_reads_acc_from_the_request_info_header() {
+        let info = r#"{"acc":"region_eu","rtt":1250000,"svc":"infra"}"#;
+
+        assert_eq!(
+            request_account(Some(&headers(info))).as_deref(),
+            Some("region_eu")
+        );
+    }
+
+    #[test]
+    fn a_request_without_the_header_names_no_account() {
+        let mut other = HeaderMap::new();
+        other.insert("Nats-Msg-Id", "1");
+
+        assert_eq!(request_account(None), None);
+        assert_eq!(request_account(Some(&other)), None);
+    }
+
+    #[test]
+    fn a_request_info_header_that_does_not_parse_names_the_empty_account() {
+        for info in ["not json", "{}", r#"{"acc":7}"#] {
+            assert_eq!(
+                request_account(Some(&headers(info))).as_deref(),
+                Some(""),
+                "{info}"
+            );
         }
     }
 

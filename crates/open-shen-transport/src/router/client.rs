@@ -19,6 +19,8 @@ pub(crate) struct RawMessage {
     pub subject: Subject,
     pub reply: Option<ReplyTo>,
     pub payload: Bytes,
+    /// The NATS account a request crossed in from; `None` within one account and off NATS.
+    pub nats_account: Option<String>,
 }
 
 /// Demux shared by the hub and in-process clients: deliveries to subscriptions and requests.
@@ -66,7 +68,7 @@ impl ClientCore {
                 };
 
                 if let Err(TrySendError::Full(message)) =
-                    sender.try_send(RawMessage { subject, reply, payload })
+                    sender.try_send(RawMessage { subject, reply, payload, nats_account: None })
                 {
                     metrics::dropped(self.backend, 1);
                     warn_dropped(&message.subject);
