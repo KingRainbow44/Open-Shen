@@ -1827,6 +1827,38 @@ mod tests {
     }
 
     #[tokio::test(start_paused = true)]
+    async fn a_silent_ping_is_retried_and_the_server_goes_down_after_the_last_attempt() {
+        let bus = InProcessBus::new();
+        let node = start_node(&bus).await;
+        let (game_server, gate) = (
+            broker(&bus, ServiceKind::Game, 1),
+            broker(&bus, ServiceKind::Gate, 1),
+        );
+        let ping = server::PING
+            .to(&dev(), ServiceKind::Game, ServerId::new(1).unwrap())
+            .unwrap();
+        let mut pings: Service<PingReq, PingRsp> =
+            game_server.serve(&ping, Delivery::Fanout).await.unwrap();
+        register(&game_server).await;
+        let mut changed = changes(&gate).await;
+        let config = NodeConfig::default();
+
+        report_unreachable(&gate, &game_server).await;
+        let mut held = Vec::new();
+        for _ in 0..config.probe_attempts {
+            held.push(tokio::time::timeout(WAIT, pings.next()).await.unwrap());
+        }
+        let early = tokio::time::timeout(config.probe_timeout() / 2, changed.next()).await;
+        let change = tokio::time::timeout(WAIT, changed.next()).await.unwrap();
+        let extra = tokio::time::timeout(config.probe_timeout(), pings.next()).await;
+
+        assert!(early.is_err());
+        assert_eq!(change.unwrap().message.change, ServerChange::DOWN);
+        assert!(extra.is_err());
+        node.stop().await;
+    }
+
+    #[tokio::test(start_paused = true)]
     async fn unreachable_report_with_incarnation_zero_probes_the_registered_server() {
         let bus = InProcessBus::new();
         let node = start_node(&bus).await;
