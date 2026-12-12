@@ -13,4 +13,5 @@ requires = [
   "command.register",
   "game.write.grant_items",
   "game.write.send_mail",
+  "admin.op",
 ]

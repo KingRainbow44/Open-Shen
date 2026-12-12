@@ -9,6 +9,7 @@ use open_shen_bootstrap::{PluginConfig, PluginsConfig};
 use open_shen_ecs::prelude::{
     PLUGIN_API, Plugin, Registrar, Registry, World, WorldInit, WorldKind,
 };
+use open_shen_plugin_host::ADMIN_OP;
 use open_shen_transport::{Identity, Region, Scope, ServerId, ServiceKind};
 use open_shen_types::{PermissionSet, Uid, UnixMillis};
 use tokio::sync::mpsc::Receiver;
@@ -37,6 +38,7 @@ pub(super) const DEMO: &[&str] = &[
     COMMANDS,
     "game.write.grant_items",
     "game.write.send_mail",
+    ADMIN_OP,
 ];
 /// Every game check, as the `chat_filter` fixture asks for them.
 pub(super) const CHECKS: &[&str] = &[

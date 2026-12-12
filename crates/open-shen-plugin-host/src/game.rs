@@ -9,9 +9,7 @@ use open_shen_transport::admin::AdminOp;
 use open_shen_types::{PermissionNode, Uid};
 
 use crate::messages::{Asker, OpAnswer, Outgoing};
-use crate::op::{
-    MAX_ITEM_LINES, admin_op, item_lines, routed_request, stays_with_player, write_node,
-};
+use crate::op::{MAX_ITEM_LINES, admin_op, item_lines, routed_request, write_node};
 use crate::state::InstanceState;
 use crate::unsupported::unsupported;
 use crate::wit::events::QuestState;
@@ -116,7 +114,7 @@ pub(crate) fn lua_fits(values: &LuaValues) -> Result<(), String> {
 }
 
 impl InstanceState {
-    /// A service instance has no world, so its ops go to the router and answer on a ticket.
+    /// A service instance has no world, so every op needs `admin.op` and answers on a ticket.
     fn route_op(&mut self, uid: u32, op: AdminOp, reach: Reach) -> Result<OpOutcome, OpError> {
         let service = self.plugin().identity().kind;
         if service != ServiceKind::Game {
@@ -125,7 +123,7 @@ impl InstanceState {
                 "{service} runs no player ops"
             )));
         }
-        if reach == Reach::World && !stays_with_player(&op) {
+        if reach == Reach::World {
             return Err(OpError::Denied(ADMIN_OP.to_owned()));
         }
 
@@ -274,6 +272,7 @@ mod tests {
         "command.register",
         GRANT,
         MAIL,
+        ADMIN_OP,
     ];
 
     fn mail() -> WitAdminOp {
@@ -479,7 +478,7 @@ mod tests {
 
     #[test]
     fn a_service_instance_routes_a_mail_and_answers_on_a_ticket() {
-        let loaded = Loaded::new("service-op-mail", "noop", &[MAIL]);
+        let loaded = Loaded::new("service-op-mail", "noop", &[MAIL, ADMIN_OP]);
         let mut sent = outbox(loaded.plugin());
         let mut service = state(&loaded.host, "noop", InstanceKind::Service);
 
@@ -495,14 +494,16 @@ mod tests {
     }
 
     #[test]
-    fn a_service_instance_needs_admin_op_for_an_op_past_its_player() {
-        let loaded = Loaded::new("service-op-grant", "noop", &[GRANT]);
+    fn a_service_instance_needs_admin_op_for_any_op() {
+        let loaded = Loaded::new("service-op-denied", "noop", &[GRANT, MAIL]);
         let mut sent = outbox(loaded.plugin());
         let mut service = state(&loaded.host, "noop", InstanceKind::Service);
 
-        let ran = service.run_op(10_001, grant());
+        let mailed = service.run_op(10_001, mail());
+        let granted = service.run_op(10_001, grant());
 
-        assert!(matches!(ran, Err(OpError::Denied(node)) if node == ADMIN_OP));
+        assert!(matches!(mailed, Err(OpError::Denied(node)) if node == ADMIN_OP));
+        assert!(matches!(granted, Err(OpError::Denied(node)) if node == ADMIN_OP));
         assert!(routed(&mut sent).is_empty());
     }
 
