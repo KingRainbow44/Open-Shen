@@ -8,10 +8,12 @@ use open_shen_data::AccountRow;
 use open_shen_types::{AccountId, UnixMillis};
 use serde::{Deserialize, Serialize};
 
-use crate::accounts::ClientPassword;
-use crate::http::envelope::{Api, PassportRetcode, passport_refusal};
+use crate::accounts::{AccountError, ClientPassword};
+use crate::http::envelope::{Api, PassportRetcode, Refused, passport_refusal};
 use crate::http::headers::DeviceId;
 use crate::http::{SdkState, bounded, mask};
+
+const TICKET_REFUSED: &str = "This sign-in has expired or was already used. Please try again.";
 
 /// Both fields are RSA-encrypted under the password key whenever sdk holds one.
 #[derive(Deserialize)]
@@ -20,6 +22,13 @@ struct LoginReq {
     account: String,
     #[serde(default)]
     password: String,
+}
+
+/// `thirdparty_type` (`gl`, `fb`, `tw`, `dc`, `ap`) and `login_only` are left unread.
+#[derive(Deserialize)]
+struct ThirdPartyReq {
+    #[serde(default)]
+    token: String,
 }
 
 #[derive(Deserialize)]
@@ -113,6 +122,41 @@ pub(crate) async fn login(
     };
     let login = match bounded(logged_in).await {
         Ok(login) => login,
+        Err(refused) => return passport_refusal(&refused, uri.path()).into_response(),
+    };
+
+    let country = state.login_country(&login.account, client).await;
+    let token = token(login.session.secret.expose());
+
+    Api::ok(login_data(&login.account, token, None, country)).into_response()
+}
+
+/// `POST {P}/account/ma-passport/api/appLoginByThirdParty`, with a ticket from the website.
+pub(crate) async fn login_third_party(
+    State(state): State<SdkState>,
+    ConnectInfo(peer): ConnectInfo<SocketAddr>,
+    uri: Uri,
+    headers: HeaderMap,
+    body: Bytes,
+) -> Response {
+    let Ok(sent) = serde_json::from_slice::<ThirdPartyReq>(&body) else {
+        return PassportRetcode::ParameterError.fail().into_response();
+    };
+    if DeviceId::for_login(&headers, uri.path()).is_none() || sent.token.is_empty() {
+        return PassportRetcode::ParameterError.fail().into_response();
+    }
+
+    let client = state.client_ip(peer, &headers);
+    let redeemed = state
+        .accounts
+        .login_ticket(&sent.token, client, UnixMillis::now());
+    let login = match bounded(redeemed).await {
+        Ok(login) => login,
+        // The client shows -1's text as is; -101 is the stale cached login answer.
+        Err(Refused::Account(AccountError::TokenRejected)) => {
+            let code = PassportRetcode::InvalidRequest as i32;
+            return Api::fail(code, TICKET_REFUSED).into_response();
+        }
         Err(refused) => return passport_refusal(&refused, uri.path()).into_response(),
     };
 

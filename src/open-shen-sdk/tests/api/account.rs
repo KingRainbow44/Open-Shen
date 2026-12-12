@@ -6,7 +6,7 @@ use open_shen_types::{AccountId, PermissionSet, UnixMillis};
 use reqwest::StatusCode;
 use serde_json::{Value, json};
 
-use crate::harness::{Harness, PASSWORD, answer, error_code, harness};
+use crate::harness::{Harness, PASSWORD, answer, assert_documented, error_code, harness};
 
 const DAY: Duration = Duration::from_secs(24 * 60 * 60);
 
@@ -191,6 +191,7 @@ async fn a_passwordless_account_deletes_without_a_password() {
         email: None,
         password_hash: String::new(),
         permissions: PermissionSet::empty(),
+        username_chosen: false,
     };
     let account = harness
         .store
@@ -290,4 +291,105 @@ async fn reactivate_needs_both_fields() {
     let (status, body) = answer(request.json(&json!({ "identifier": "klee" }))).await;
     assert_eq!(status, StatusCode::BAD_REQUEST);
     error_code(&body, "bad_request");
+}
+
+fn rename(harness: &Harness, session: &str, username: &str) -> reqwest::RequestBuilder {
+    let request = harness.client.patch(harness.url("/account/username"));
+    request
+        .bearer_auth(session)
+        .json(&json!({ "username": username }))
+}
+
+#[tokio::test]
+async fn a_rename_keeps_the_session_and_marks_the_name_chosen() {
+    let harness = harness().await;
+    let new = NewAccount {
+        username: "discord-0123456789".into(),
+        email: None,
+        password_hash: String::new(),
+        permissions: PermissionSet::empty(),
+        username_chosen: false,
+    };
+    let account = harness
+        .store
+        .create_account(&new, UnixMillis::now())
+        .await
+        .unwrap();
+    let session = harness.session(account.id).await;
+    assert_eq!(
+        account_status(&harness, &session).await["username_chosen"],
+        false
+    );
+
+    let (status, body) = answer(rename(&harness, &session, "Kirara")).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_documented("patch", "/account/username", status, &body);
+    assert_eq!(
+        (&body["username"], &body["username_chosen"]),
+        (&json!("kirara"), &json!(true))
+    );
+
+    let after = account_status(&harness, &session).await;
+    assert_eq!(
+        (&after["username"], &after["username_chosen"]),
+        (&json!("kirara"), &json!(true))
+    );
+}
+
+#[tokio::test]
+async fn a_renamed_account_logs_into_the_game_by_its_new_name() {
+    let harness = harness().await;
+    let account = harness.account("lumine", None).await;
+    let session = harness.session(account.id).await;
+    let (status, body) = answer(rename(&harness, &session, "traveler")).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+
+    game_login(&harness, "traveler").await.unwrap();
+    assert!(matches!(
+        game_login(&harness, "lumine").await,
+        Err(AccountError::UnknownAccount)
+    ));
+}
+
+#[tokio::test]
+async fn a_rename_to_a_taken_or_malformed_name_is_refused() {
+    let harness = harness().await;
+    harness.account("paimon", Some("paimon@example.com")).await;
+    let account = harness.account("lumine", None).await;
+    let session = harness.session(account.id).await;
+
+    for taken in ["Paimon", "paimon@example.com"] {
+        let (status, body) = answer(rename(&harness, &session, taken)).await;
+        assert_eq!(status, StatusCode::CONFLICT, "{body}");
+        error_code(&body, "username_taken");
+    }
+
+    let (status, body) = answer(rename(&harness, &session, "ab")).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
+    error_code(&body, "invalid_username");
+}
+
+#[tokio::test]
+async fn renames_past_the_accounts_daily_budget_are_rate_limited() {
+    let harness = harness().await;
+    let account = harness.account("lumine", None).await;
+    let session = harness.session(account.id).await;
+    for round in 0..5 {
+        let (status, body) = answer(rename(&harness, &session, &format!("lumine{round}"))).await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+    }
+
+    let (status, body) = answer(rename(&harness, &session, "lumine9")).await;
+    assert_eq!(status, StatusCode::TOO_MANY_REQUESTS, "{body}");
+    assert!(
+        error_code(&body, "rate_limited")["retry_after_secs"]
+            .as_u64()
+            .unwrap()
+            > 0
+    );
+
+    let other = harness.account("aether", None).await;
+    let other = harness.session(other.id).await;
+    let (status, body) = answer(rename(&harness, &other, "traveler")).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
 }

@@ -1,0 +1,17 @@
+# Appended to infra's COMPOSE_FILE: opens registration and the /api/v1 account API for a website.
+secrets:
+    turnstile_secret:
+        file: ${TURNSTILE_SECRET_FILE:?set TURNSTILE_SECRET_FILE}
+    frontend_keys:
+        file: ${FRONTEND_KEY_FILE:?set FRONTEND_KEY_FILE}
+
+services:
+    sdk:
+        secrets: [turnstile_secret, frontend_keys]
+        environment:
+            OPEN_SHEN__SDK__REGISTRATION: open
+            OPEN_SHEN__SDK__TURNSTILE__SITE_KEY: ${TURNSTILE_SITE_KEY:?set TURNSTILE_SITE_KEY}
+            OPEN_SHEN__SDK__TURNSTILE__SECRET_FILE: /run/secrets/turnstile_secret
+            OPEN_SHEN__SDK__FRONTEND__FRONTEND_URL: ${FRONTEND_URL:?set FRONTEND_URL to the website's origin}
+            OPEN_SHEN__SDK__FRONTEND__CORS_ORIGINS: '["${FRONTEND_URL}"]'
+            OPEN_SHEN__SDK__FRONTEND__KEY_FILE: /run/secrets/frontend_keys

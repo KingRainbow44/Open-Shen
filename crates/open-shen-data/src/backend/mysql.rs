@@ -44,13 +44,14 @@ const DEADLOCK: &str = "40001";
 macro_rules! account_columns {
     () => {
         "id, username, email, password_hash, permissions, banned_until, ban_reason, deleted_at, \
-         purge_after, created_at, updated_at, password_changed_at, country, email_verified_at"
+         purge_after, created_at, updated_at, password_changed_at, country, email_verified_at, \
+         username_chosen"
     };
 }
 
 const CREATE_ACCOUNT: &str = "INSERT INTO account \
-    (username, email, password_hash, permissions, created_at, updated_at) \
-    VALUES (?, ?, ?, ?, ?, ?)";
+    (username, email, password_hash, permissions, username_chosen, created_at, updated_at) \
+    VALUES (?, ?, ?, ?, ?, ?, ?)";
 const ACCOUNT_BY_ID: &str = concat!("SELECT ", account_columns!(), " FROM account WHERE id = ?");
 const ACCOUNT_BY_USERNAME: &str = concat!(
     "SELECT ",
@@ -79,6 +80,8 @@ const ACCOUNTS_DUE: &str = "SELECT id FROM account WHERE purge_after <= ? ORDER 
 const DELETE_ACCOUNT_TOKENS: &str = "DELETE FROM account_token WHERE account_id = ?";
 const DELETE_ACCOUNT_IDENTITIES: &str = "DELETE FROM account_identity WHERE account_id = ?";
 const SET_ACCOUNT_PASSWORD: &str = "UPDATE account SET password_hash = ?, password_changed_at = ?, \
+    updated_at = GREATEST(updated_at + 1, ?) WHERE id = ?";
+const SET_ACCOUNT_USERNAME: &str = "UPDATE account SET username = ?, username_chosen = 1, \
     updated_at = GREATEST(updated_at + 1, ?) WHERE id = ?";
 const SET_ACCOUNT_EMAIL: &str = "UPDATE account SET email = ?, email_verified_at = ?, \
     updated_at = GREATEST(updated_at + 1, ?) WHERE id = ?";
@@ -391,6 +394,7 @@ impl MySqlStore {
                 .bind(email.as_deref())
                 .bind(new.password_hash.as_str())
                 .bind(new.permissions.to_db_string())
+                .bind(i64::from(new.username_chosen))
                 .bind(stored_millis(now))
                 .bind(stored_millis(now))
                 .execute(&self.pool)
@@ -666,6 +670,36 @@ impl MySqlStore {
             .execute(&self.pool)
             .await?;
         Ok(updated.rows_affected() > 0)
+    }
+
+    pub async fn set_account_username(
+        &self,
+        account: AccountId,
+        username: &str,
+        now: UnixMillis,
+    ) -> Result<Option<AccountRow>, DataError> {
+        let username = username.to_lowercase();
+        let mut attempts = 1;
+        let updated = loop {
+            let updated = sqlx::query(SET_ACCOUNT_USERNAME)
+                .bind(username.as_str())
+                .bind(stored_millis(now))
+                .bind(i64::from(account.0))
+                .execute(&self.pool)
+                .await;
+            match updated {
+                Err(error) if is_deadlock(&error) && attempts < INSERT_ATTEMPTS => attempts += 1,
+                updated => break updated,
+            }
+        };
+
+        match updated {
+            Ok(_) => self.account_by_id(account).await,
+            Err(error) if is_unique_violation(&error) => {
+                Err(self.taken(Some(account), username, None).await)
+            }
+            Err(error) => Err(error.into()),
+        }
     }
 
     pub async fn set_account_email(

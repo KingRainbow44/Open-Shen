@@ -28,7 +28,8 @@ use crate::{
 macro_rules! account_columns {
     () => {
         "id, username, email, password_hash, permissions, banned_until, ban_reason, deleted_at, \
-         purge_after, created_at, updated_at, password_changed_at, country, email_verified_at"
+         purge_after, created_at, updated_at, password_changed_at, country, email_verified_at, \
+         username_chosen"
     };
 }
 
@@ -53,8 +54,9 @@ macro_rules! stamp {
 }
 
 const CREATE_ACCOUNT: &str = concat!(
-    "INSERT INTO account (username, email, password_hash, permissions, created_at, updated_at) \
-     VALUES ($1, $2, $3, $4, $5, $5) RETURNING ",
+    "INSERT INTO account \
+     (username, email, password_hash, permissions, username_chosen, created_at, updated_at) \
+     VALUES ($1, $2, $3, $4, $5, $6, $6) RETURNING ",
     account_columns!()
 );
 const ACCOUNT_BY_ID: &str = concat!("SELECT ", account_columns!(), " FROM account WHERE id = $1");
@@ -108,6 +110,12 @@ const SET_ACCOUNT_PASSWORD: &str = concat!(
     "UPDATE account SET password_hash = $2, password_changed_at = $3, ",
     stamp!("$3"),
     " WHERE id = $1 RETURNING id"
+);
+const SET_ACCOUNT_USERNAME: &str = concat!(
+    "UPDATE account SET username = $2, username_chosen = 1, ",
+    stamp!("$3"),
+    " WHERE id = $1 RETURNING ",
+    account_columns!()
 );
 const SET_ACCOUNT_EMAIL: &str = concat!(
     "UPDATE account SET email = $2, email_verified_at = $3, ",
@@ -414,6 +422,7 @@ where
             .bind(email.as_deref())
             .bind(new.password_hash.as_str())
             .bind(new.permissions.to_db_string())
+            .bind(i64::from(new.username_chosen))
             .bind(stored_millis(now))
             .fetch_one(&self.pool)
             .await;
@@ -656,6 +665,29 @@ where
             .fetch_optional(&self.pool)
             .await?;
         Ok(row.is_some())
+    }
+
+    pub async fn set_account_username(
+        &self,
+        account: AccountId,
+        username: &str,
+        now: UnixMillis,
+    ) -> Result<Option<AccountRow>, DataError> {
+        let username = username.to_lowercase();
+        let updated = sqlx::query(SET_ACCOUNT_USERNAME)
+            .bind(i64::from(account.0))
+            .bind(username.as_str())
+            .bind(stored_millis(now))
+            .fetch_optional(&self.pool)
+            .await;
+
+        match updated {
+            Ok(row) => row.as_ref().map(account_row).transpose(),
+            Err(error) if is_unique_violation(&error) => {
+                Err(self.taken(Some(account), username, None).await)
+            }
+            Err(error) => Err(error.into()),
+        }
     }
 
     pub async fn set_account_email(
@@ -1815,6 +1847,7 @@ where
         password_changed_at: columns.millis("password_changed_at")?,
         country: columns.text("country")?,
         email_verified_at: columns.opt_millis("email_verified_at")?,
+        username_chosen: columns.int("username_chosen")? != 0,
     })
 }
 

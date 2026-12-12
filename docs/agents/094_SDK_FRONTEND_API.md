@@ -110,12 +110,13 @@ The game-client routes, the built-in registration page and every `G.sdk.*` rpc s
   no CSRF surface and CORS stays credential-free. A website that wants a cookie keeps the token in
   an `HttpOnly; Secure; SameSite=Lax` cookie on its own domain and has its server add the header.
 - **CORS.** `tower-http`'s `CorsLayer` over `/api/v1`: the listed origins only, methods `GET`,
-  `POST`, `DELETE`, request headers `authorization` and `content-type` (never `x-api-key`, so a
+  `POST`, `PATCH`, `DELETE`, request headers `authorization` and `content-type` (never `x-api-key`, so a
   browser can't call an api-key route cross-origin), `Retry-After` exposed, preflight cached an
   hour, no credentials. An empty list allows no cross-origin call.
 - **Rate limits.** `api::limit::Limit` per route, one bootstrap `AddressLimiter` per limit
   (client address from `[sdk.http]`'s proxy rules, IPv6 per /64): `Register` 5 per hour, `SignIn`
-  20 per 15 minutes, `Redeem` 10 per 15 minutes, `General` 120 per minute. Every public and
+  20 per 15 minutes, `Redeem` 10 per 15 minutes, `Rename` 10 per hour, `General` 120 per
+  minute. Every public and
   session route has one; api-key routes have none (a test pins that), but a missing or wrong key
   counts as a failed login from the address in the `LoginLimiter`, checked before the key, so a
   guessing address gets `rate_limited` before it reaches the store. Password sign-ins also go
@@ -134,6 +135,7 @@ Paths are under `/api/v1`. "Package" is the builder that owns the handler.
 | `POST /login` | Public | SignIn | A | 200 `SignedIn` |
 | `POST /logout` | Session | General | A | 204 |
 | `GET /account` | Session | General | D | 200 `Account` |
+| `PATCH /account/username` | Session | Rename | game login | 200 `Account` |
 | `POST /account/delete` | Session | General | D | 202 `Account` |
 | `POST /account/reactivate` | Public | SignIn | D | 200 `SignedIn` |
 | `POST /account/password` | Session | General | B | 200 `SessionOnly` |
@@ -548,6 +550,79 @@ Rules for every package:
   the three redirects and their `Location`; the stub flag.
 - **In-game checks:** the two in "Tests and in-game checks", as new PLT features (next free
   numbers) under 14.3 Accounts and the account login, plus a line in `docs/CHECKLIST.md`.
+
+## Game login through the website
+
+The login panel's Google, X and Facebook buttons open the player's own browser on
+`<web_host>/single-page/third-party-oauth.html?route=..&client_id=..&scope=..&callback=http://127.0.0.1:<port>/callback/&callback_method=fetch&lang=..`
+(the client patch moves that URL onto the sdk origin), then wait for
+`GET <callback>?token=<value>` on the loopback port and post the value to
+`{P}/account/ma-passport/api/appLoginByThirdParty`. The value is a game login ticket the website
+fetches for its signed-in player.
+
+- **`GET {P}/single-page/third-party-oauth.html`** (`http/third_party.rs`): with `frontend_url`,
+  302 to `<frontend_url>/game-login?<the same query>`; a `callback` that is not
+  `http://127.0.0.1:<1-65535>/callback/` answers 400 first. Without `frontend_url`, 200 with a
+  page saying the server offers no such sign-in (`static/pages/third_party_oauth.html`).
+- **Token kind `GameLogin` = 9**: 32 alphanumerics, stored hashed like the rest, bound to the
+  account, single use (`take_token`), `GAME_LOGIN_TTL` 120 s (a constant, not a config key).
+  Ended by a delete and a new password; several may be live at once.
+- **`POST /api/v1/game-login/tickets`**, `ApiKeyAndSession`, no body: the website can only mint
+  a ticket for a player signed in on it. 201 `GameLoginTicket {ticket, expires_at_ms}`. Codes:
+  `invalid_api_key`, `invalid_session`, `email_unverified` (only with
+  `require_email_verification`, so the website can say so before the game does), `rate_limited`,
+  `internal`, `unavailable`. Logged as `game login ticket for account <id> by key <name>`.
+- **`POST {P}/account/ma-passport/api/appLoginByThirdParty`** (`http/login/passport.rs`): body
+  `{thirdparty_type, token, login_only}`, every field defaulted; `thirdparty_type` and
+  `login_only` are ignored. No device header or an empty token: -3001. Then
+  `Accounts::login_ticket(ticket, client, now)` (`accounts/game_login.rs`): the address
+  reservation as in `login_password` (kept on a refused ticket, so guessing throttles), take the
+  ticket, `check_not_deleted`, `check_email_verified`, issue a `Session` token. A ban still logs
+  in, as with a password. The answer is `appLoginByPassword`'s `login_data`.
+- **Refused ticket** (unknown, expired, used): `PassportRetcode::InvalidRequest` (-1) with
+  "This sign-in has expired or was already used. Please try again.". -1 is the code whose message
+  the 7.2 client already shows verbatim on this host (throttle, unverified email); -101, which
+  `TokenRejected` maps to elsewhere, is the stale-`stoken` answer that drops a cached login.
+- **Tests:** data: a `GameLogin` row round-trips through `take_token`. `tests/accounts.rs`: a
+  ticket logs in once, an expired one is refused, a refused ticket counts against the address,
+  deleted and unverified accounts are refused. `tests/api/game_login.rs`: key and session both
+  required, the documented 201 body, `email_unverified`. `tests/http.rs`: the redirect keeps the
+  query under both prefixes, a bad callback is 400, no `frontend_url` shows the page, a ticket
+  answers the password login's `data` keys, a reused ticket answers -1 with the text, a missing
+  token or device header -3001.
+- **In-game** (PLT, unticked until run): press Google in the client, sign in with Discord on the
+  website, the client reaches the door logged in; a reused ticket is refused with the text.
+- **Buttons.** `passport_switch_status.json` enables `google_login`, `twitter_login` and
+  `facebook_login` (`apple_login` stays off) and `shield_load_config.json` lists `thirdparty`
+  `["gl", "tw", "fb"]`. The client draws its Discord button on its own; it opens the same page.
+- **Password changes.** The ticket route and the redeem both issue through
+  `issue_for_password` against the row they read, so a new password racing either ends the
+  ticket or its session (`invalid_session` on the route, -1 at the client).
+
+## Username rename
+
+Social sign-ins name new accounts `<provider>-<10 of [a-z0-9]>`, which nobody types at the
+game's password login.
+
+- **Storage.** Migration 0015 (MongoDB schema 15): `account.username_chosen`, 1 by default, 0 for
+  an account linked to an identity whose name has the generated shape. `NewAccount` and
+  `AccountRow` carry it; the social sign-in creates with `false`. `Store::set_account_username`
+  writes the lowercased name and `username_chosen = 1` and answers the new row (`None` for no
+  account, `UsernameTaken` when another account holds the name as a username or an email).
+- **`PATCH /api/v1/account/username`**, `Session`, `Limit::Rename` (10 per hour per address),
+  body `{username}` -> 200 `Account`. `Username::parse` first (`invalid_username` with
+  `reason`), then 5 renames per account a day (`rate_limited`, `retry_after_secs` the whole
+  day), then `Accounts::rename`. Every web and game session stays; an account purged since the
+  session check is `invalid_session`. Codes: `bad_request`, `rate_limited`, `invalid_session`,
+  `invalid_username`, `username_taken`, `internal`, `unavailable`.
+- **`Account.username_chosen`** in every `Account` body.
+- **Tests:** data: the write marks the name chosen and refuses a taken one, and the migration
+  marks only generated social names (all four backends). api: the rename keeps the session and
+  marks the name, the new name logs into the game and the old one is gone, taken and malformed
+  names are refused, and the sixth rename of a day is `rate_limited` while another account still
+  renames.
+- **In-game** (PLT, unticked until run): rename a Discord account on the website, set a password
+  on the account page, log into the game with the new name and that password.
 
 ## Progress
 

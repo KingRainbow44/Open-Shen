@@ -271,6 +271,7 @@ MongoDB has no files: the same change maps the migration onto `src/mongo.rs` and
 | 0012 | `0012_command_grants.sql` | 088 | `pending_data_migration` with its `command_grants` row, which the connect's account permission rewrite deletes |
 | 0013 | `0013_audit_command_line.sql` | 088 | `admin_audit.line`, `admin_audit.canonical_line` |
 | 0014 | `0014_sdk_frontend.sql` | 094 | `account.email_verified_at`, `account_token.detail`, `api_key`, `account_identity` with index `account_identity_account` |
+| 0015 | `0015_account_username_chosen.sql` | 094 | `account.username_chosen`, 0 for a social sign-in's generated name; MongoDB reads a missing field as chosen and marks the generated names on a connect below 15 |
 
 ### Schema
 

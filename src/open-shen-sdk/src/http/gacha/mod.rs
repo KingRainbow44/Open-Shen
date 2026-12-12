@@ -349,6 +349,7 @@ mod tests {
             email: None,
             password_hash: "$argon2id$".into(),
             permissions: PermissionSet::empty(),
+            username_chosen: true,
         };
         let id = store.create_account(&new, UnixMillis(5)).await.unwrap().id;
         let region = dev();

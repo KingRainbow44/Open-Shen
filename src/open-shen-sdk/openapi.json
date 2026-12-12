@@ -372,6 +372,109 @@
         ]
       }
     },
+    "/account/username": {
+      "patch": {
+        "operationId": "renameAccount",
+        "summary": "Change the username",
+        "description": "Gives the account a new username under the registration rules, for example to replace the generated `<provider>-<10 letters or digits>` name of a social sign-in so the player can log into the game by password. Every web and game session stays signed in. Limited to 10 per hour per address and 5 per day per account; a malformed name does not count against the account.",
+        "security": [
+          {
+            "webSession": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RenameRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Renamed; `username_chosen` is true.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Account"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`bad_request`, `invalid_username`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`invalid_session`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`username_taken`: another account holds the name, as a username or an email address.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "`rate_limited`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "`internal`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "`unavailable`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "x-error-codes": [
+          "bad_request",
+          "rate_limited",
+          "invalid_session",
+          "invalid_username",
+          "username_taken",
+          "internal",
+          "unavailable"
+        ]
+      }
+    },
     "/account/delete": {
       "post": {
         "operationId": "deleteAccount",
@@ -1211,6 +1314,89 @@
         ]
       }
     },
+    "/game-login/tickets": {
+      "post": {
+        "operationId": "issueGameLoginTicket",
+        "summary": "Issue a game login ticket",
+        "description": "For the frontend's server, forwarding the player's web session: a single-use ticket, valid for 120 seconds, that the website passes to the game client's loopback callback as `GET <callback>?token=<ticket>`. The client redeems it at `appLoginByThirdParty`.",
+        "security": [
+          {
+            "apiKey": [],
+            "webSession": []
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Issued.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GameLoginTicket"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`invalid_api_key`, `invalid_session`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`email_unverified`: only while `require_email_verification` is on.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "`rate_limited`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "`internal`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "`unavailable`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "x-error-codes": [
+          "invalid_api_key",
+          "invalid_session",
+          "email_unverified",
+          "rate_limited",
+          "internal",
+          "unavailable"
+        ]
+      }
+    },
     "/social/sign-in": {
       "post": {
         "operationId": "socialSignIn",
@@ -1672,6 +1858,10 @@
           "username": {
             "type": "string"
           },
+          "username_chosen": {
+            "type": "boolean",
+            "description": "False for an account a social sign-in made with a generated name, until the player renames it."
+          },
           "email": {
             "type": [
               "string",
@@ -1714,6 +1904,7 @@
         "required": [
           "id",
           "username",
+          "username_chosen",
           "email",
           "email_verified",
           "has_password",
@@ -1858,6 +2049,24 @@
           "expires_at_ms"
         ]
       },
+      "GameLoginTicket": {
+        "type": "object",
+        "properties": {
+          "ticket": {
+            "type": "string",
+            "description": "32 letters and digits, single use."
+          },
+          "expires_at_ms": {
+            "type": "integer",
+            "format": "int64"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "ticket",
+          "expires_at_ms"
+        ]
+      },
       "Identity": {
         "type": "object",
         "properties": {
@@ -1941,6 +2150,19 @@
         },
         "additionalProperties": false,
         "required": []
+      },
+      "RenameRequest": {
+        "type": "object",
+        "properties": {
+          "username": {
+            "type": "string",
+            "description": "3 to 64 letters, digits or `_.@+-` characters; stored lowercased."
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "username"
+        ]
       },
       "PasswordChangeRequest": {
         "type": "object",
