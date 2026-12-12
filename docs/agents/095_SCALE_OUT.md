@@ -982,3 +982,17 @@ follow these answers.
 - [12-12-2026] (16:05:00) From the leaf review: region leases and state live in the region's
   JetStream domain, global state in `hub`, `jetstream_domain` joins phase 7 (3.0). The lost
   account changes of a cut link get 3.12 and phase 16.
+- [12-12-2026] (21:00:00) Phase 7 built on `feat/transport-kv`: `Kv` with an in-process and a
+  JetStream backend (`kv` module of transport), leases with terms and a `Fence`, the `Leases`
+  runner, and `PartitionMap::SPLIT_DEFAULT` (64) and `ALL_IN_ONE` (1). The KV suite runs on both
+  backends, JetStream with `OPEN_SHEN_TEST_JETSTREAM_URL`. Where it differs from 3.0 and the phase:
+  - no `Hub` backend yet: `Kv::open` on the hub broker fails with `KvError::HubBackend`;
+  - no `watch` yet, left to phase 12 with the registry;
+  - `jetstream_domain` is optional at load and required by `Kv::open`, so configs without it
+    still start. The compose files set it with the first phase whose server opens a bucket; 096
+    owns the compose JetStream blocks;
+  - the TTL is the bucket's `max_age`, renewed by every write, so no per-key TTL is needed;
+  - an instance over its share releases the excess at once, not after a grace;
+  - `scan` on JetStream is one get per key;
+  - not done: the DEPLOYING section, the compose config check and the cut-link test on the leaf
+    layout, which need 096 merged.
