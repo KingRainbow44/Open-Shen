@@ -257,6 +257,8 @@ pub const PLUGIN_KV_MAX_KEY_BYTES: usize = 128;
 pub const PLUGIN_KV_MAX_VALUE_BYTES: usize = 64 * 1024;
 /// Rows one plugin may hold in one database: the region's, or sdk's global one.
 pub const PLUGIN_KV_MAX_ROWS: u64 = 10_000;
+/// Keys and values one list may answer with, well under the broker's 10 MiB payload cap.
+pub const PLUGIN_KV_MAX_LIST_BYTES: usize = 4 * 1024 * 1024;
 
 /// One row of a server plugin's key-value table; `version` is 1 when first written.
 #[derive(Clone, Debug, PartialEq, Eq)]

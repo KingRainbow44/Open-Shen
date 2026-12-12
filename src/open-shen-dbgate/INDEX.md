@@ -1,8 +1,8 @@
 # Index of `open-shen-dbgate/`
 
 The dbgate server: the region's only door to player, block and home rows, offline ops and their
-dead-letter list, region bans, player deletes, wish history and multi's blobs, served as
-queue-group rpcs.
+dead-letter list, region bans, player deletes, wish history, multi's blobs and server plugins'
+key-value rows, served as queue-group rpcs.
 
 ## Notes
 
@@ -22,13 +22,15 @@ queue-group rpcs.
   each login took.
 - `src/purge.rs`: `run_purge`, the hourly purge of deleted players past their grace.
 - `src/service/convert.rs`: `InvalidRequest`, request validation and the proto to row conversions
-  both ways, the uid lookup reply with a ban's end and reason, the multi blob key and record.
+  both ways, the uid lookup reply with a ban's end and reason, the multi blob key and record,
+  the plugin key-value call (`PluginKvCall`) and entry.
 - `src/service/lanes.rs`: `Lanes` (per-key worker queues, `reserve`, `drain`), `LaneKey` (player,
-  home, account, multi blob `(kind, owner)`, unkeyed), `Job`, `SupersedeTable`.
+  home, account, multi blob `(kind, owner)`, plugin row, unkeyed), `Job`, `SupersedeTable`.
 - `src/service/mod.rs`: `Shared`, `subscribe` and `Serving`: one listener per subject
   (`player.exists` for multi, the `player_uid` row official muip's `isUidExist` reads), the
   caller kind check, validation, lane submit, the supersede skip, each import step's node hold,
-  replies, metrics and the shutdown drain.
+  replies, metrics and the shutdown drain; `plugin.kv` for the regional plugin hosts, fanning
+  each write out on `plugin.kv` from its row's lane.
 - `tests/ops.rs`: The operations against an in-memory SQLite `Store`.
 - `tests/service.rs`: `run` on the in-process broker: a uid existing before any save, undecodable
   requests, two instances on one

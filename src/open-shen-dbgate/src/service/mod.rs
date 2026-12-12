@@ -2,13 +2,17 @@ mod convert;
 mod lanes;
 
 use std::fmt::Display;
+use std::hash::{DefaultHasher, Hash, Hasher};
 use std::pin::Pin;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU32, AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 
 use metrics::{counter, histogram};
-use open_shen_data::{DataError, MultiBlobKey, OfflineOpSeq, Store};
+use open_shen_data::{
+    DataError, MultiBlobKey, OfflineOpSeq, PLUGIN_KV_MAX_LIST_BYTES, PLUGIN_KV_MAX_ROWS,
+    PluginKvWrite, PluginKvWritten, Store,
+};
 use open_shen_protobuf::Message;
 use open_shen_transport::catalogue::{dbgate, node};
 use open_shen_transport::proto::{
@@ -19,9 +23,9 @@ use open_shen_transport::proto::{
     ListDeadOfflineOpsReq, ListDeadOfflineOpsRsp, ListGachaRecordsReq, ListGachaRecordsRsp,
     ListOfflineOpsReq, ListOfflineOpsRsp, LoadBlocksReq, LoadBlocksRsp, LoadHomeReq, LoadHomeRsp,
     LoadMultiBlobsReq, LoadMultiBlobsRsp, LoadPlayerReq, LoadPlayerRsp, ParkOfflineOpReq,
-    ParkOfflineOpRsp, PlayerExistsRsp, SaveBlocksReq, SaveBlocksRsp, SaveHomeReq, SaveHomeRsp,
-    SaveMultiBlobReq, SaveMultiBlobRsp, SavePlayerReq, SavePlayerRsp, TrimOfflineOpsReq,
-    TrimOfflineOpsRsp, UidReq, UidStandingRsp,
+    ParkOfflineOpRsp, PlayerExistsRsp, PluginKvChanged, PluginKvReq, PluginKvResult, PluginKvRsp,
+    SaveBlocksReq, SaveBlocksRsp, SaveHomeReq, SaveHomeRsp, SaveMultiBlobReq, SaveMultiBlobRsp,
+    SavePlayerReq, SavePlayerRsp, TrimOfflineOpsReq, TrimOfflineOpsRsp, UidReq, UidStandingRsp,
 };
 use open_shen_transport::{
     Broker, BrokerError, Context, Delivery, FailStatus, QueueGroup, Request, Responder, Rpc,
@@ -35,7 +39,7 @@ use tracing::{Instrument, debug, error, info, warn};
 use crate::config::DbgateConfig;
 use crate::ops::paging::LoginPages;
 use crate::ops::{self, AppendOutcome, ImportError, SaveResult};
-use crate::service::convert::InvalidRequest;
+use crate::service::convert::{InvalidRequest, PluginKvCall, PluginKvKind};
 use crate::service::lanes::{Job, LaneKey, Lanes, SupersedeTable};
 
 const SUCC: i32 = Retcode::SUCC.0;
@@ -55,6 +59,13 @@ const SDK: &[ServiceKind] = &[ServiceKind::Sdk];
 const MULTI: &[ServiceKind] = &[ServiceKind::Multi];
 const GAME_OR_ADMIN: &[ServiceKind] = &[ServiceKind::Game, ServiceKind::Admin];
 const MULTI_OR_GAME: &[ServiceKind] = &[ServiceKind::Multi, ServiceKind::Game];
+/// The regional roles that load server plugins.
+const PLUGIN_HOSTS: &[ServiceKind] = &[
+    ServiceKind::Gate,
+    ServiceKind::Game,
+    ServiceKind::Node,
+    ServiceKind::Multi,
+];
 
 /// Why a job failed.
 ///
@@ -322,6 +333,9 @@ pub(crate) async fn subscribe(
         .await?;
     listeners
         .add("multi.delete", MULTI, &dbgate::MULTI_DELETE, multi_delete)
+        .await?;
+    listeners
+        .add("plugin.kv", PLUGIN_HOSTS, &dbgate::PLUGIN_KV, plugin_kv)
         .await?;
 
     let tasks = listeners.tasks;
@@ -1099,17 +1113,82 @@ fn multi_delete(
     }))
 }
 
+/// Writes to one row share a lane, so their fan-out keeps the commit order.
+fn plugin_kv(shared: &Shared, req: PluginKvReq) -> Result<Planned<PluginKvRsp>, InvalidRequest> {
+    let call = convert::plugin_kv_call(req)?;
+    let lane = match call.kind {
+        PluginKvKind::List => shared.unkeyed(),
+        PluginKvKind::Get | PluginKvKind::Write { .. } => {
+            let mut hasher = DefaultHasher::new();
+            (&call.plugin, &call.key).hash(&mut hasher);
+            LaneKey::PluginKv(hasher.finish())
+        }
+    };
+    let (store, broker) = (Arc::clone(&shared.store), shared.broker.clone());
+
+    Ok(Planned::new(lane, async move {
+        let result = |result| PluginKvRsp { result, ..PluginKvRsp::default() };
+        let PluginKvCall { plugin, key, kind } = call;
+        let (expected, value) = match kind {
+            PluginKvKind::Get => {
+                let row = store.plugin_kv_get(&plugin, &key).await?;
+                let entries = row.into_iter().map(convert::plugin_kv_entry).collect();
+                return Ok(PluginKvRsp { entries, ..PluginKvRsp::default() });
+            }
+            PluginKvKind::List => {
+                let rows = store.plugin_kv_list(&plugin, &key).await?;
+                let bytes: usize = rows.iter().map(|row| row.key.len() + row.value.len()).sum();
+                if bytes > PLUGIN_KV_MAX_LIST_BYTES {
+                    return Ok(result(PluginKvResult::TOO_LARGE));
+                }
+
+                let entries = rows.into_iter().map(convert::plugin_kv_entry).collect();
+                return Ok(PluginKvRsp { entries, ..PluginKvRsp::default() });
+            }
+            PluginKvKind::Write { expected, value } => (expected, value),
+        };
+
+        let write = PluginKvWrite {
+            plugin: &plugin,
+            key: &key,
+            expected,
+            value: value.as_deref(),
+            max_rows: PLUGIN_KV_MAX_ROWS,
+        };
+        let version = match store.plugin_kv_write(&write).await? {
+            PluginKvWritten::Stored(version) => version,
+            PluginKvWritten::Removed => 0,
+            PluginKvWritten::Lost => return Ok(result(PluginKvResult::LOST)),
+            PluginKvWritten::Full => return Ok(result(PluginKvResult::FULL)),
+        };
+
+        let changed = PluginKvChanged {
+            plugin,
+            key,
+            value,
+            version,
+            ..PluginKvChanged::default()
+        };
+        let route = broker.topic(&dbgate::PLUGIN_KV_CHANGED);
+        if let Err(error) = broker.publish(&route, &changed, &Context::default()).await {
+            warn!("plugin key-value change not fanned out: {error}");
+        }
+
+        Ok(result(PluginKvResult::OK))
+    }))
+}
+
 #[cfg(test)]
 mod tests {
     use std::sync::Arc;
 
     use open_shen_data::DatabaseConfig;
-    use open_shen_data::{BlobKind, SealedBlob};
+    use open_shen_data::{BlobKind, PLUGIN_KV_MAX_VALUE_BYTES, SealedBlob};
     use open_shen_transport::catalogue::dbgate;
     use open_shen_transport::proto::SaveResult;
     use open_shen_transport::proto::{
-        DeleteMultiBlobReq, LoadMultiBlobsReq, LoadPlayerReq, MultiBlob, SaveMultiBlobReq,
-        SavePlayerReq, UidReq,
+        DeleteMultiBlobReq, LoadMultiBlobsReq, LoadPlayerReq, MultiBlob, PluginKvEntry, PluginKvOp,
+        SaveMultiBlobReq, SavePlayerReq, UidReq,
     };
     use open_shen_transport::{
         BrokerConfig, Context, FailStatus, Identity, InProcessBus, Region, Scope, ServerId,
@@ -1360,6 +1439,123 @@ mod tests {
         assert_eq!((first.retcode, first.deleted), (SUCC, true));
         assert_eq!((second.retcode, second.deleted), (SUCC, false));
         assert!(load_multi(&client, &[]).await.is_empty());
+        shutdown.cancel();
+        served.await.unwrap().unwrap();
+    }
+
+    /// A game client of a dbgate whose `plugin.kv`, the last subject, is served.
+    async fn serve_plugin_kv() -> (
+        Broker,
+        JoinHandle<Result<(), BrokerError>>,
+        CancellationToken,
+    ) {
+        let bus = InProcessBus::new();
+        let (server, client) = (
+            broker(&bus, ServiceKind::Dbgate),
+            broker(&bus, ServiceKind::Game),
+        );
+        let shutdown = CancellationToken::new();
+        let served = start(server, shared(&bus, 2, 8).await, &shutdown);
+
+        let route = client.route(&dbgate::PLUGIN_KV);
+        loop {
+            match client
+                .request(&route, &PluginKvReq::default(), &Context::default())
+                .await
+            {
+                Err(BrokerError::NoResponders { .. }) => tokio::task::yield_now().await,
+                Err(BrokerError::Remote { status: FailStatus::BadRequest, .. }) => break,
+                other => panic!("a kv call without a plugin was answered {other:?}"),
+            }
+        }
+
+        (client, served, shutdown)
+    }
+
+    fn kv(op: PluginKvOp, key: &str, value: Option<&[u8]>, expected: Option<u64>) -> PluginKvReq {
+        PluginKvReq {
+            plugin: "login_guard".into(),
+            op,
+            key: key.into(),
+            value: value.map(<[u8]>::to_vec),
+            expected,
+            ..PluginKvReq::default()
+        }
+    }
+
+    async fn call(client: &Broker, req: &PluginKvReq) -> PluginKvRsp {
+        let route = client.route(&dbgate::PLUGIN_KV);
+        client
+            .request(&route, req, &Context::default())
+            .await
+            .unwrap()
+    }
+
+    fn entry(key: &str, value: &[u8], version: u64) -> PluginKvEntry {
+        PluginKvEntry {
+            key: key.into(),
+            value: value.to_vec(),
+            version,
+            ..PluginKvEntry::default()
+        }
+    }
+
+    #[tokio::test]
+    async fn a_plugin_kv_put_reads_back_lists_and_fans_out() {
+        let (client, served, shutdown) = serve_plugin_kv().await;
+        let changes = client.topic(&dbgate::PLUGIN_KV_CHANGED);
+        let mut changes = client.subscribe(&changes, Delivery::Fanout).await.unwrap();
+
+        let put = call(&client, &kv(PluginKvOp::PUT, "ip/1", Some(b"3"), None)).await;
+        let got = call(&client, &kv(PluginKvOp::GET, "ip/1", None, None)).await;
+        let listed = call(&client, &kv(PluginKvOp::LIST, "ip/", None, None)).await;
+        let changed = changes.next().await.unwrap().message;
+
+        assert_eq!(put.result, PluginKvResult::OK);
+        assert_eq!(got.entries, [entry("ip/1", b"3", 1)]);
+        assert_eq!(listed.entries, got.entries);
+        assert_eq!(
+            (changed.plugin.as_str(), changed.key.as_str()),
+            ("login_guard", "ip/1")
+        );
+        assert_eq!((changed.value, changed.version), (Some(b"3".to_vec()), 1));
+        shutdown.cancel();
+        served.await.unwrap().unwrap();
+    }
+
+    #[tokio::test]
+    async fn a_plugin_kv_cas_writes_only_at_the_expected_version() {
+        let (client, served, shutdown) = serve_plugin_kv().await;
+        call(&client, &kv(PluginKvOp::PUT, "n", Some(b"1"), None)).await;
+
+        let stale = call(&client, &kv(PluginKvOp::CAS, "n", Some(b"2"), Some(9))).await;
+        let absent = call(&client, &kv(PluginKvOp::CAS, "n", Some(b"2"), None)).await;
+        let current = call(&client, &kv(PluginKvOp::CAS, "n", Some(b"2"), Some(1))).await;
+        let removed = call(&client, &kv(PluginKvOp::DELETE, "n", None, None)).await;
+        let got = call(&client, &kv(PluginKvOp::GET, "n", None, None)).await;
+
+        assert_eq!(stale.result, PluginKvResult::LOST);
+        assert_eq!(absent.result, PluginKvResult::LOST);
+        assert_eq!(current.result, PluginKvResult::OK);
+        assert_eq!(removed.result, PluginKvResult::OK);
+        assert!(got.entries.is_empty());
+        shutdown.cancel();
+        served.await.unwrap().unwrap();
+    }
+
+    #[tokio::test]
+    async fn a_plugin_kv_value_over_64_kib_is_refused_as_bad_request() {
+        let (client, served, shutdown) = serve_plugin_kv().await;
+        let value = vec![0; PLUGIN_KV_MAX_VALUE_BYTES + 1];
+
+        let route = client.route(&dbgate::PLUGIN_KV);
+        let req = kv(PluginKvOp::PUT, "big", Some(&value), None);
+        let result = client.request(&route, &req, &Context::default()).await;
+
+        let Err(BrokerError::Remote { status, .. }) = result else {
+            panic!("a value past the cap was stored");
+        };
+        assert_eq!(status, FailStatus::BadRequest);
         shutdown.cancel();
         served.await.unwrap().unwrap();
     }

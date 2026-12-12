@@ -38,9 +38,10 @@ pub use rows::{
     AccountRow, ApiKeyRow, AuditFilter, AuditRow, BAN_PERMANENT, BlockRecord, BlockWrite,
     DataVersion, DeadOfflineOpRow, GachaRecordRow, GachaRecordWrite, HomeRecord, HomeWrite,
     IdentityRow, MultiBlobKey, MultiBlobRecord, NewAccount, OfflineOpRequestId, OfflineOpRow,
-    OfflineOpSeq, PLUGIN_KV_MAX_KEY_BYTES, PLUGIN_KV_MAX_ROWS, PLUGIN_KV_MAX_VALUE_BYTES,
-    PlayerRecord, PlayerSummary, PlayerWrite, PluginKvExpect, PluginKvRow, PluginKvWrite,
-    PluginKvWritten, SaveOutcome, SettingRow, TokenKind, TokenRow, UidRow,
+    OfflineOpSeq, PLUGIN_KV_MAX_KEY_BYTES, PLUGIN_KV_MAX_LIST_BYTES, PLUGIN_KV_MAX_ROWS,
+    PLUGIN_KV_MAX_VALUE_BYTES, PlayerRecord, PlayerSummary, PlayerWrite, PluginKvExpect,
+    PluginKvRow, PluginKvWrite, PluginKvWritten, SaveOutcome, SettingRow, TokenKind, TokenRow,
+    UidRow,
 };
 #[cfg(any(
     feature = "sqlite",

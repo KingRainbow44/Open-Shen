@@ -4,13 +4,15 @@ use std::num::NonZeroU64;
 use open_shen_data::{
     BAN_PERMANENT, BlockRecord, BlockWrite, DataVersion, DeadOfflineOpRow, GachaRecordRow,
     GachaRecordWrite, HomeWrite, MultiBlobKey, MultiBlobRecord, OfflineOpRequestId, OfflineOpRow,
-    OfflineOpSeq, PlayerSummary, PlayerWrite, SealedBlob, UidRow,
+    OfflineOpSeq, PLUGIN_KV_MAX_KEY_BYTES, PLUGIN_KV_MAX_VALUE_BYTES, PlayerSummary, PlayerWrite,
+    PluginKvExpect, PluginKvRow, SealedBlob, UidRow,
 };
 use open_shen_transport::proto::{
     self, AppendGachaRecordsReq, AppendOfflineOpReq, BlockData, DeadOfflineOp, FindPlayerReq,
     GachaRecordData, GetPlayerUidRsp, ImportBlocksReq, ImportPlayerReq, LoadPlayerRsp, MultiBlob,
-    OfflineOpData, ParkOfflineOpReq, PlayerRowSummary, SaveBlocksReq, SaveHomeReq,
-    SaveMultiBlobReq, SavePlayerReq, TrimOfflineOpsReq, UidStandingRsp, find_player_req,
+    OfflineOpData, ParkOfflineOpReq, PlayerRowSummary, PluginKvEntry, PluginKvOp, PluginKvReq,
+    SaveBlocksReq, SaveHomeReq, SaveMultiBlobReq, SavePlayerReq, TrimOfflineOpsReq, UidStandingRsp,
+    find_player_req,
 };
 use open_shen_types::{AccountId, BlockId, ItemId, Retcode, Uid, UnixMillis};
 
@@ -63,6 +65,33 @@ pub(crate) enum InvalidRequest {
     NoMultiBlob,
     #[error("{0} gacha types in one list, not 1 to 8")]
     GachaTypes(usize),
+    #[error("plugin key-value call without a plugin id")]
+    NoPlugin,
+    #[error("plugin key of {0} bytes is over {PLUGIN_KV_MAX_KEY_BYTES}")]
+    PluginKeyTooLong(usize),
+    #[error("plugin value of {0} bytes is over {PLUGIN_KV_MAX_VALUE_BYTES}")]
+    PluginValueTooLarge(usize),
+    #[error("plugin key-value put without a value")]
+    NoPluginValue,
+    #[error("unknown plugin key-value op {0}")]
+    UnknownPluginKvOp(i32),
+}
+
+/// A plugin key-value request that passed validation.
+pub(crate) struct PluginKvCall {
+    pub(crate) plugin: String,
+    pub(crate) key: String,
+    pub(crate) kind: PluginKvKind,
+}
+
+pub(crate) enum PluginKvKind {
+    Get,
+    List,
+    /// A put, delete or cas; a `None` value removes the row.
+    Write {
+        expected: PluginKvExpect,
+        value: Option<Vec<u8>>,
+    },
 }
 
 pub(crate) fn uid(raw: u32) -> Result<Uid, InvalidRequest> {
@@ -280,6 +309,48 @@ pub(crate) fn multi_blob_record(req: SaveMultiBlobReq) -> Result<MultiBlobRecord
         data_version: version(blob.data_version)?,
         blob: blob.blob,
     })
+}
+
+pub(crate) fn plugin_kv_call(req: PluginKvReq) -> Result<PluginKvCall, InvalidRequest> {
+    if req.plugin.is_empty() {
+        return Err(InvalidRequest::NoPlugin);
+    }
+    if req.key.len() > PLUGIN_KV_MAX_KEY_BYTES {
+        return Err(InvalidRequest::PluginKeyTooLong(req.key.len()));
+    }
+    if let Some(value) = req
+        .value
+        .as_ref()
+        .filter(|value| value.len() > PLUGIN_KV_MAX_VALUE_BYTES)
+    {
+        return Err(InvalidRequest::PluginValueTooLarge(value.len()));
+    }
+
+    let kind = match req.op {
+        PluginKvOp::GET => PluginKvKind::Get,
+        PluginKvOp::LIST => PluginKvKind::List,
+        PluginKvOp::PUT if req.value.is_none() => return Err(InvalidRequest::NoPluginValue),
+        PluginKvOp::PUT => PluginKvKind::Write { expected: PluginKvExpect::Any, value: req.value },
+        PluginKvOp::DELETE => PluginKvKind::Write { expected: PluginKvExpect::Any, value: None },
+        PluginKvOp::CAS => {
+            let expected = req
+                .expected
+                .map_or(PluginKvExpect::Absent, PluginKvExpect::At);
+            PluginKvKind::Write { expected, value: req.value }
+        }
+        PluginKvOp(unknown) => return Err(InvalidRequest::UnknownPluginKvOp(unknown)),
+    };
+
+    Ok(PluginKvCall { plugin: req.plugin, key: req.key, kind })
+}
+
+pub(crate) fn plugin_kv_entry(row: PluginKvRow) -> PluginKvEntry {
+    PluginKvEntry {
+        key: row.key,
+        value: row.value,
+        version: row.version,
+        ..PluginKvEntry::default()
+    }
 }
 
 /// `until_ms` 0 is a permanent ban.
