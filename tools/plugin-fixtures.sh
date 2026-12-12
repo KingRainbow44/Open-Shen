@@ -49,6 +49,8 @@ component() {
         cp "$CARGO_TARGET_DIR/wasm32-wasip2/release/$name.wasm" "$out"
     elif [[ -f package.json ]]; then
         bun install --frozen-lockfile
+        # The bundler hides async, so only the types catch an async `onCheck`.
+        bunx tsc --noEmit
         bunx "$jco" componentize plugin.ts --wit "$sdk/wit" --world-name plugin -o "$out"
     elif [[ -f app.py ]]; then
         uvx "$componentize_py" -d "$sdk/wit" -w plugin componentize app \

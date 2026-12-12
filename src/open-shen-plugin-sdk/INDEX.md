@@ -42,7 +42,8 @@ The `open-shen:plugin` WIT package, the Rust guest SDK and the guest packages fo
   base and `Init` (`Plugin.cs`), the exports (`Exports.cs`), commands, `Game`, `Host`, `Storage`,
   `AdminOp`, tasks (`Later.cs`), generated `Events.cs` and `Packets.cs`, the template `plugin.toml`.
 - `guests/javascript/`: The TypeScript package `@open-shen/plugin`: `jco guest-types` output in
-  `types/`, default exports (`src/exports.ts`), registration, commands, promises over tickets
+  `types/`, default exports and `PluginExports`, the type that refuses an async `onCheck`
+  (`src/exports.ts`), registration, commands, promises over tickets
   (`src/tickets.ts`, `src/later.ts`), generated `src/packets.ts`, the template `plugin.toml`.
 - `guests/python/`: The Python package `open_shen_plugin`: the `Plugin` base, registration and
   commands (`__init__.py`), the hand-stepped coroutines over tickets (`tickets.py`, `later.py`),
