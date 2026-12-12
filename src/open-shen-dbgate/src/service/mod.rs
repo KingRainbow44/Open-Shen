@@ -1127,7 +1127,14 @@ fn multi_write(
         let saved = SaveResult::from(outcome);
         let MultiBlobKey { kind, owner, key } = record.key;
         let row = format_args!("multi blob {kind}/{owner}/{key}");
-        record_save("multi", &row, record.data_version.0, saved);
+        match (write, saved) {
+            (MultiWrite::Create, SaveResult::Stale { .. }) => {
+                debug!("multi create of {row} found the key taken");
+                counter!("open_shen_dbgate_saves_total", "aggregate" => "multi", "result" => "taken")
+                    .increment(1);
+            }
+            _ => record_save("multi", &row, record.data_version.0, saved),
+        }
         let (result, stored_data_version) = convert::save_result(saved);
 
         Ok(SaveMultiBlobRsp {

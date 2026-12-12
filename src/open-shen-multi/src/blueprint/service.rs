@@ -64,7 +64,7 @@ impl BlueprintService {
                 Ok(()) => return Ok(publish_answer(Retcode::SUCC, code.to_text())),
                 Err(StoreError::Stale { .. }) => continue,
                 Err(error) => {
-                    self.forget_unsaved(code).await;
+                    self.forget_unsaved(code, &record.value).await;
                     return Err(error.into());
                 }
             }
@@ -77,9 +77,20 @@ impl BlueprintService {
     }
 
     /// Best effort: another dbgate may still land the lost save after this delete.
-    async fn forget_unsaved(&self, code: ShareCode) {
-        let deleted = self.store.delete(BlobKind::Blueprint, 0, code.0).await;
-        if let Err(cleanup) = deleted {
+    async fn forget_unsaved(&self, code: ShareCode, ours: &BlueprintBin) {
+        let held = self
+            .store
+            .load::<BlueprintBin>(BlobKind::Blueprint, 0, code.0)
+            .await;
+        let cleaned = match held {
+            // The key may belong to another publish by now, so only our own record goes.
+            Ok(held) if held.value == *ours => {
+                self.store.delete(BlobKind::Blueprint, 0, code.0).await
+            }
+            Ok(_) => return,
+            Err(error) => Err(error),
+        };
+        if let Err(cleanup) = cleaned {
             warn!(
                 "blueprint {} may be left unreachable: {cleanup}",
                 code.to_text()
@@ -330,6 +341,33 @@ mod tests {
         let lost = blueprints.publish_drawing(layout(16), drawing(&[5])).await;
         assert!(lost.is_err());
         assert!(fixture.db().rows.is_empty());
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_failed_publish_never_deletes_a_record_it_did_not_create() {
+        let fixture = Fixture::new().await;
+        let blueprints = service(&fixture);
+        published(&blueprints, 5).await;
+        let theirs = stored(&fixture, 5);
+        fixture.db().fail_saves = 1;
+
+        let failed = blueprints.publish_drawing(layout(32), drawing(&[5])).await;
+        assert!(failed.is_err());
+        assert_eq!(stored(&fixture, 5), theirs);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_row_the_store_holds_at_version_zero_is_a_taken_key() {
+        let fixture = Fixture::new().await;
+        let blueprints = service(&fixture);
+        fixture.db().rows.insert(row(5), (0, vec![9]));
+
+        let answer = blueprints
+            .publish_drawing(layout(16), drawing(&[5, 6]))
+            .await
+            .unwrap();
+        assert_eq!(answer.share_code, "0000000006");
+        assert_eq!(fixture.db().rows[&row(5)], (0, vec![9]));
     }
 
     #[tokio::test(start_paused = true)]

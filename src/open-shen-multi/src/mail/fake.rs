@@ -348,23 +348,21 @@ fn save_row(db: &mut DbState, blob: MultiBlob, write: RowWrite) -> Option<SaveMu
         return None;
     }
 
-    let row = db
-        .rows
-        .entry((blob.kind, blob.owner, blob.key))
-        .or_default();
+    let key = (blob.kind, blob.owner, blob.key);
+    let stored = db.rows.get(&key).map(|row| row.0);
     let taken = match write {
-        RowWrite::Save => row.0 > blob.data_version,
-        RowWrite::Create => row.0 != 0,
+        RowWrite::Save => stored.is_some_and(|version| version > blob.data_version),
+        RowWrite::Create => stored.is_some(),
     };
     if taken {
         return Some(SaveMultiBlobRsp {
             result: SaveResult::STALE,
-            stored_data_version: row.0,
+            stored_data_version: stored.unwrap_or_default(),
             ..SaveMultiBlobRsp::default()
         });
     }
 
-    *row = (blob.data_version, blob.blob);
+    db.rows.insert(key, (blob.data_version, blob.blob));
 
     Some(SaveMultiBlobRsp {
         result: SaveResult::WRITTEN,
