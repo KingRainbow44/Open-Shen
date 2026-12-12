@@ -58,11 +58,37 @@ async fn nats_broker(domain: Option<&str>) -> Broker {
     let domain = domain.map_or(String::new(), |domain| {
         format!("jetstream_domain = \"{domain}\"\n")
     });
-    let text =
-        format!("kind = \"nats\"\nconnect_timeout_ms = 5000\n[nats]\nurls = [\"{url}\"]\n{domain}");
+    let keys = nats_keys(&url);
+    let text = format!("kind = \"nats\"\nconnect_timeout_ms = 5000\n[nats]\n{keys}{domain}");
     let config: BrokerConfig = toml::from_str(&text).unwrap();
 
     Broker::connect(&config, identity()).await.unwrap()
+}
+
+/// Splits `nats://user:password@host`, since async-nats ignores a login in the URL.
+fn split_login(url: &str) -> (String, Option<(String, String)>) {
+    let parsed = url.split_once("://").and_then(|(scheme, rest)| {
+        let (login, host) = rest.rsplit_once('@')?;
+        let (user, password) = login.split_once(':')?;
+        Some((
+            format!("{scheme}://{host}"),
+            (user.to_owned(), password.to_owned()),
+        ))
+    });
+    match parsed {
+        Some((url, login)) => (url, Some(login)),
+        None => (url.to_owned(), None),
+    }
+}
+
+/// The URL as broker keys, the way a deployment logs in to its NATS account.
+fn nats_keys(url: &str) -> String {
+    match split_login(url) {
+        (url, Some((user, password))) => {
+            format!("urls = [\"{url}\"]\nuser = \"{user}\"\npassword = \"{password}\"\n")
+        }
+        (url, None) => format!("urls = [\"{url}\"]\n"),
+    }
 }
 
 fn bucket_name(rule: &str) -> String {
@@ -687,9 +713,14 @@ async fn a_cold_start_serves_within_two_and_a_half_ttls_and_failover_within_thre
 }
 
 async fn delete_bucket(bucket: &str) {
-    let client = async_nats::connect(std::env::var(JETSTREAM_URL).unwrap())
-        .await
-        .unwrap();
+    let (url, login) = split_login(&std::env::var(JETSTREAM_URL).unwrap());
+    let options = match login {
+        Some((user, password)) => {
+            async_nats::ConnectOptions::with_user_and_password(user, password)
+        }
+        None => async_nats::ConnectOptions::new(),
+    };
+    let client = options.connect(url).await.unwrap();
     let context = async_nats::jetstream::with_domain(client, "hub");
 
     context.delete_key_value(bucket).await.unwrap();

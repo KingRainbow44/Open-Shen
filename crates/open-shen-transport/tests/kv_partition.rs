@@ -50,14 +50,27 @@ fn docker(action: &str, container: &str) {
 async fn broker() -> Broker {
     let scope = Scope::Region(Region::new("kvcut").unwrap());
     let identity = Identity::new(scope, ServiceKind::Multi, ServerId::new(1).unwrap()).unwrap();
+    let keys = nats_keys(&env(JETSTREAM_URL));
     let text = format!(
         "kind = \"nats\"\nconnect_timeout_ms = 5000\nrequest_timeout_ms = 2000\n[nats]\n\
-         urls = [\"{}\"]\njetstream_domain = \"hub\"\n",
-        env(JETSTREAM_URL)
+         {keys}jetstream_domain = \"hub\"\n"
     );
     let config: BrokerConfig = toml::from_str(&text).unwrap();
 
     Broker::connect(&config, identity).await.unwrap()
+}
+
+/// The URL as broker keys; async-nats ignores a login in the URL, so it moves to `user`.
+fn nats_keys(url: &str) -> String {
+    let login = url.split_once("://").and_then(|(scheme, rest)| {
+        let (login, host) = rest.rsplit_once('@')?;
+        let (user, password) = login.split_once(':')?;
+        Some(format!(
+            "urls = [\"{scheme}://{host}\"]\nuser = \"{user}\"\npassword = \"{password}\"\n"
+        ))
+    });
+
+    login.unwrap_or_else(|| format!("urls = [\"{url}\"]\n"))
 }
 
 fn bucket(rule: &str) -> String {
