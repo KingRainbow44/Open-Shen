@@ -52,6 +52,7 @@ pub(crate) fn answer(
     request: &PluginAdminReq,
 ) -> PluginAdminRsp {
     let done = |result| PluginAdminRsp { result, ..PluginAdminRsp::default() };
+    let failed = |error| PluginAdminRsp { error, ..done(PluginAdminResult::FAILED) };
     if request.op == PluginAdminOp::LIST {
         let plugins = plugins.iter().map(|plugin| status(plugin)).collect();
         return PluginAdminRsp { plugins, ..done(PluginAdminResult::OK) };
@@ -63,14 +64,12 @@ pub(crate) fn answer(
     let found = match request.op {
         PluginAdminOp::ENABLE => set_enabled(plugins, &id, true),
         PluginAdminOp::DISABLE => set_enabled(plugins, &id, false),
-        _ => match reload(plugins, reloader, &id, RELOAD_WAIT) {
+        PluginAdminOp::RELOAD => match reload(plugins, reloader, &id, RELOAD_WAIT) {
             Ok(()) => true,
             Err(ReloadError::NotLoaded) => false,
-            Err(error) => {
-                let error = error.to_string();
-                return PluginAdminRsp { error, ..done(PluginAdminResult::FAILED) };
-            }
+            Err(error) => return failed(error.to_string()),
         },
+        unknown => return failed(format!("this server knows no plugin admin op {}", unknown.0)),
     };
 
     done(if found {
@@ -348,6 +347,52 @@ mod tests {
         assert!(Arc::ptr_eq(&before, &plugin.code()));
         assert_eq!(host.reloaded(), 0);
         assert_eq!(on_service(&plugin, kills), "7 killed 1 monsters.");
+    }
+
+    #[test]
+    fn snapshot_off_starts_the_new_build_empty() {
+        let loaded = counter("reload-no-snapshot", false);
+        let plugin = loaded.plugin();
+        let mut world = loaded.world(1);
+        world.on_event(&kill()).unwrap();
+
+        loaded.host.reload(plugin.id()).unwrap();
+
+        assert_eq!(kills(&mut world), "7 killed 0 monsters.");
+    }
+
+    #[test]
+    fn a_trapping_restore_counts_a_fault_and_starts_empty() {
+        let loaded = Loaded::new("reload-panicker", "panicker", &[]);
+        let plugin = loaded.plugin();
+        let mut world = loaded.world(1);
+        world.start().unwrap();
+        let faults = plugin.faults_total();
+
+        loaded.host.reload(plugin.id()).unwrap();
+        let after_service = plugin.faults_total();
+        world.renew().unwrap();
+
+        assert_eq!(after_service, faults + 1);
+        assert_eq!(plugin.faults_total(), faults + 2);
+        assert!(world.state_mut().is_none());
+        assert_eq!(plugin.state(), PluginState::Running);
+    }
+
+    #[test]
+    fn an_admin_op_this_host_does_not_know_fails_without_a_reload() {
+        let loaded = counter("unknown-op", true);
+        let before = loaded.plugin().code();
+        let unknown = PluginAdminReq {
+            op: PluginAdminOp(9),
+            plugin: "kill_counter".into(),
+            ..PluginAdminReq::default()
+        };
+
+        let answered = answer(loaded.host.plugins(), &loaded.host.reloader, &unknown);
+
+        assert_eq!(answered.result, PluginAdminResult::FAILED);
+        assert!(Arc::ptr_eq(&before, &loaded.plugin().code()));
     }
 
     #[test]
