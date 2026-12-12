@@ -1,6 +1,7 @@
 use std::collections::HashSet;
 use std::sync::Arc;
 
+use open_shen_i18n::Locale;
 use open_shen_types::PermissionSet;
 use tonic::{Request, Status};
 
@@ -10,13 +11,15 @@ use crate::config::TokenConfig;
 /// Shorter tokens are guessable. 32 bytes is what `openssl rand -base64 24` prints.
 const MIN_TOKEN_BYTES: usize = 32;
 /// The same text for a missing header and a wrong token.
-pub(crate) const BAD_TOKEN: &str = "The token is missing or not valid. Send one of the tokens in \
-                                    [[admin.tokens]] as the bearer token.";
+pub(crate) fn bad_token(locale: Locale) -> Status {
+    Status::unauthenticated(locale.text("admin-server-bad-token"))
+}
 
 /// Checks the bearer token of every call against the configured tokens.
 #[derive(Clone)]
 pub struct TokenAuth {
     tokens: Arc<[TokenEntry]>,
+    locale: Locale,
 }
 
 struct TokenEntry {
@@ -75,7 +78,12 @@ impl TokenAuth {
             });
         }
 
-        Ok(Self { tokens: entries.into() })
+        Ok(Self { tokens: entries.into(), locale: Locale::default() })
+    }
+
+    /// Refuses a token in `locale`, en-US until set.
+    pub(crate) fn in_locale(self, locale: Locale) -> Self {
+        Self { locale, ..self }
     }
 }
 
@@ -113,7 +121,7 @@ impl tonic::service::Interceptor for TokenAuth {
         }
 
         let Some(entry) = matched else {
-            return Err(Status::unauthenticated(BAD_TOKEN));
+            return Err(bad_token(self.locale));
         };
 
         request.extensions_mut().insert(TokenCaller {

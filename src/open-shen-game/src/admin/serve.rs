@@ -6,6 +6,7 @@ use std::time::Duration;
 use open_shen_command_dispatch::{Line, Remembers};
 use open_shen_commands::{HelpLayout, Origin, PlayerSpec, Reply, Status, Suggestion, render};
 use open_shen_ecs::prelude::{PlayerIndex, Recipient, send};
+use open_shen_i18n::Locale;
 use open_shen_proto::game::{AnnounceData, ServerAnnounceNotify};
 use open_shen_resources::Lang;
 use open_shen_transport::admin::{
@@ -24,6 +25,7 @@ use tracing::{debug, warn};
 
 use crate::admin::exec::{Unplaced, exec, origin};
 use crate::admin::recheck::recheck;
+use crate::admin::said;
 use crate::commands;
 use crate::commands::handle::Console;
 use crate::runtime::{RuntimeEnv, WorldError, WorldHandle};
@@ -125,19 +127,19 @@ pub(crate) async fn command(
 ) -> Result<Reply, AdminError> {
     recheck(&env.commands, &env.data, lang, request)?;
 
-    let uid = Uid(request.uid);
+    let (uid, locale) = (Uid(request.uid), Locale::from(lang));
     let op = request.op.clone().unwrap_or_default();
     if let Some(admin_op::Op::QuestReport(report)) = &op.op {
-        return quest_report(env, report).await;
+        return quest_report(env, report, locale).await;
     }
 
     let world = env.login.locator.world_of(uid).ok_or(AdminError::NotHere)?;
-    let op = with_destination(env, uid, op).await?;
+    let op = with_destination(env, uid, op, locale).await?;
     let ran = world
         .run(move |cx| {
             let player = cx.world.resource::<PlayerIndex>().get(uid);
             let player = player.ok_or(AdminError::NotHere)?;
-            exec(cx.world, player, &op, lang).map_err(AdminError::from)
+            exec(cx.world, player, &op, lang).map_err(|error| error.into_admin(locale))
         })
         .await;
 
@@ -146,46 +148,45 @@ pub(crate) async fn command(
         Err(WorldError::Gone(_)) => Err(AdminError::NotHere),
         Err(error @ WorldError::Panicked(_)) => {
             warn!(%uid, %error, "admin command failed in the world");
-            Err(AdminError::Internal(
-                "the command failed in the world".to_owned(),
-            ))
+            Err(AdminError::Internal(locale.text("admin-world-failed")))
         }
     }
 }
 
 /// A teleport to a player made one to where they stand, read on this process.
-async fn with_destination(env: &RuntimeEnv, uid: Uid, op: AdminOp) -> Result<AdminOp, AdminError> {
+async fn with_destination(
+    env: &RuntimeEnv,
+    uid: Uid,
+    op: AdminOp,
+    locale: Locale,
+) -> Result<AdminOp, AdminError> {
     let Some(admin_op::Op::TeleportToPlayer(teleport)) = &op.op else {
         return Ok(op);
     };
 
     let to = Uid(teleport.to_uid);
-    let teleport = to_player(uid, to, origin_of(env, to).await)?;
+    let teleport = to_player(uid, to, origin_of(env, to).await, locale)?;
 
     Ok(AdminOp { op: Some(admin_op::Op::Teleport(teleport)), ..op })
 }
 
 /// The teleport to `at`, where player `to` stands.
-fn to_player(uid: Uid, to: Uid, at: Result<Origin, Unplaced>) -> Result<TeleportOp, AdminError> {
+fn to_player(
+    uid: Uid,
+    to: Uid,
+    at: Result<Origin, Unplaced>,
+    locale: Locale,
+) -> Result<TeleportOp, AdminError> {
     let at = match at {
         Ok(at) => at,
-        Err(Unplaced::Away) => {
-            return Err(AdminError::BadArgument(format!(
-                "Player {to} is offline or on another game server, so player {uid} cannot be \
-                 teleported to them."
-            )));
-        }
-        Err(Unplaced::Loading) => {
-            return Err(AdminError::BadArgument(format!(
-                "Player {to} is still loading into a scene, so player {uid} cannot be teleported \
-                 to them yet. Try again in a moment."
-            )));
-        }
-        Err(Unplaced::NoSpot) => {
-            return Err(AdminError::BadArgument(format!(
-                "Player {to} has no position the server can read, so player {uid} cannot be \
-                 teleported to them."
-            )));
+        Err(unplaced) => {
+            let id = match unplaced {
+                Unplaced::Away => "admin-teleport-target-away",
+                Unplaced::Loading => "admin-teleport-target-loading",
+                Unplaced::NoSpot => "admin-teleport-target-no-spot",
+            };
+            let refused = said(locale, id, &[("target", &to), ("uid", &uid)]);
+            return Err(AdminError::BadArgument(refused));
         }
     };
 
@@ -218,7 +219,11 @@ pub(crate) async fn origin_of(env: &RuntimeEnv, uid: Uid) -> Result<Origin, Unpl
 }
 
 /// Needs no player: the router sends it with uid 0.
-async fn quest_report(env: &RuntimeEnv, op: &QuestReportOp) -> Result<Reply, AdminError> {
+async fn quest_report(
+    env: &RuntimeEnv,
+    op: &QuestReportOp,
+    locale: Locale,
+) -> Result<Reply, AdminError> {
     let main = (op.main_id != 0).then_some(MainQuestId(op.main_id));
     let (env, json) = (env.clone(), op.json);
     let report = tokio::task::spawn_blocking(move || commands::live_report(&env, json, main));
@@ -230,7 +235,7 @@ async fn quest_report(env: &RuntimeEnv, op: &QuestReportOp) -> Result<Reply, Adm
         Err(error) => {
             warn!(%error, "quest report task failed");
             Err(AdminError::Internal(
-                "the quest report stopped before it answered".to_owned(),
+                locale.text("admin-quest-report-stopped"),
             ))
         }
     }
@@ -489,7 +494,7 @@ mod tests {
     fn a_teleport_to_a_player_goes_to_their_scene_and_spot() {
         let at = Origin { scene: 3, pos: [10.0, 20.0, -30.0] };
 
-        let teleport = to_player(Uid(100_000_001), Uid(100_000_002), Ok(at));
+        let teleport = to_player(Uid(100_000_001), Uid(100_000_002), Ok(at), Locale::EnUs);
 
         let wanted = TeleportOp {
             scene_id: 3,
@@ -503,7 +508,12 @@ mod tests {
 
     #[test]
     fn a_teleport_to_a_player_still_loading_says_so() {
-        let refused = to_player(Uid(100_000_001), Uid(100_000_002), Err(Unplaced::Loading));
+        let refused = to_player(
+            Uid(100_000_001),
+            Uid(100_000_002),
+            Err(Unplaced::Loading),
+            Locale::EnUs,
+        );
 
         let sentence = "Player 100000002 is still loading into a scene, so player 100000001 \
                         cannot be teleported to them yet. Try again in a moment.";
@@ -512,7 +522,12 @@ mod tests {
 
     #[test]
     fn a_teleport_to_a_player_with_no_readable_spot_says_so() {
-        let refused = to_player(Uid(100_000_001), Uid(100_000_002), Err(Unplaced::NoSpot));
+        let refused = to_player(
+            Uid(100_000_001),
+            Uid(100_000_002),
+            Err(Unplaced::NoSpot),
+            Locale::EnUs,
+        );
 
         let sentence = "Player 100000002 has no position the server can read, so player \
                         100000001 cannot be teleported to them.";

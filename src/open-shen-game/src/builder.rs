@@ -494,14 +494,15 @@ mod tests {
     fn last_help_page(builder: GameBuilder, layout: open_shen_commands::HelpLayout) -> Vec<String> {
         let commands = builder.assemble().unwrap().commands;
         let held = open_shen_types::PermissionSet::all();
+        let english = open_shen_i18n::Locale::EnUs;
 
         // An unpaged list answers any page; a paged one names its last when asked past it.
-        let last = match commands.trees().page(&held, layout, u32::MAX) {
+        let last = match commands.trees().page(&held, layout, u32::MAX, english) {
             Err(open_shen_commands::ErrorKind::NoSuchPage { pages, .. }) => pages,
             _ => 1,
         };
 
-        let page = commands.trees().page(&held, layout, last).unwrap();
+        let page = commands.trees().page(&held, layout, last, english).unwrap();
         open_shen_commands::render::plain(&page)
     }
 

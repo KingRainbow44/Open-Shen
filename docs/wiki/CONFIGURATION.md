@@ -207,7 +207,7 @@ every permission. With `chat = true`, players can also send commands to the serv
 [game.console]
 stdin = true                   # the default
 color = "auto"                 # the default
-language = "EN"                # the default
+language = "en-US"             # the default
 reply_timeout_ms = 10000       # the default
 chat = false                   # the default
 contact_name = "Server"        # the default
@@ -219,11 +219,14 @@ contact_name_card_id = 210001  # the default
   terminal then goes to the gate, which reads only its own `proto remap|clear|load` lines from it.
 - **`color`.** `"auto"` or `"never"`. With `"never"`, the terminal console prints replies and
   hints without color.
-- **`language`.** The text map in which the console reads and prints names, such as those of
-  items and quests: `CHS`, `CHT`, `DE`, `EN`, `ES`, `FR`, `ID`, `IT`, `JP`, `KR`, `PT`, `RU`,
-  `TH`, `TR` or `VI`, in any case. Any other value stops the server at startup. A command sent in
-  chat uses the language of the player's client instead, when the resource pack holds names in
-  that language.
+- **`language`.** The language in which the console reads and prints names, such as those of
+  items and quests, and in which translated command replies are written: `de-DE`, `en-US`,
+  `es-ES`, `fr-FR`, `id-ID`, `it-IT`, `ja-JP`, `ko-KR`, `pt-PT`, `ru-RU`, `th-TH`, `tr-TR`,
+  `vi-VN`, `zh-CN` or `zh-TW`. The text map codes `CHS`, `CHT`, `DE`, `EN`, `ES`, `FR`, `ID`,
+  `IT`, `JP`, `KR`, `PT`, `RU`, `TH`, `TR` and `VI` are also accepted. Case does not matter. Any
+  other value stops the server at startup. A command sent in chat uses the language of the
+  player's client instead; names follow it only when the resource pack holds names in that
+  language. Text that has no translation in the chosen language is written in English.
 - **`reply_timeout_ms`.** How long a command may run before it is answered with the error
   `The command did not answer in time. Try again later.` The command may still finish afterwards.
   The value must be at least 1.
@@ -296,6 +299,46 @@ The shipped Compose files give the server neither a terminal nor an open standar
 console reads nothing. To type commands, add `stdin_open: true` and `tty: true` to the service and
 connect with `docker attach`. The terminal also enables ANSI colors in every log line, and it
 merges standard error into standard output.
+
+## The account website (`[sdk.frontend]`)
+
+The sdk can serve an account API at `/api/v1` for a separate account website: registration,
+sign-in, password reset, email verification and social sign-in. The section is optional; without
+it, `/api/v1` is not served and the built-in registration page works as before.
+
+```toml
+[sdk.frontend]
+frontend_url = "https://account.example.com"    # optional
+cors_origins = ["https://account.example.com"]  # origins a browser may call /api/v1 from
+key_file = "/run/secrets/frontend.keys"          # optional
+require_email_verification = false               # the default
+web_session_ttl_secs = 604800                    # the default: 7 days
+password_reset_ttl_secs = 3600                   # the default: 1 hour
+email_verification_ttl_secs = 86400              # the default: 24 hours
+email_change_ttl_secs = 3600                     # the default: 1 hour
+```
+
+- **`frontend_url`.** The client's "Register now" button and the built-in registration page
+  (`/account/register`) redirect to `<frontend_url>/register`, whether or not
+  `sdk.registration` is open. The button is shown while it is set. It must be an http(s) URL
+  without a query or fragment; a trailing `/` is dropped.
+- **`cors_origins`.** Each entry is a bare origin such as `https://account.example.com`, with no
+  path.
+- **`key_file`.** One `<name> <key>` pair per line, for the website's own server to call the
+  privileged endpoints. Keys are 32 to 256 bytes without spaces. Keys can also be created and
+  revoked through the admin API and CLI without a restart.
+- **`require_email_verification`.** When true, a game login by password is refused with "Verify
+  your email address before you log in." for an account without a verified email address,
+  including an account with no email address at all. Such a player signs in on the website and
+  verifies or adds an address there. It requires `frontend_url`, because only the website sends
+  the verification emails, and it cannot be combined with `sdk.auto_create`, whose accounts have
+  no email address.
+- A TTL of 0 is refused at startup.
+
+> [!WARNING]
+> Turning `require_email_verification` on locks out every existing player whose account has no
+> email address or an unverified one, until that player verifies an address through the website.
+> Accounts an administrator creates start unverified as well.
 
 ## Metrics (`[metrics]`)
 

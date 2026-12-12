@@ -16,9 +16,12 @@ base64 = "0.23"
 bevy_ecs = { version = "=0.20.1", default-features = false, features = ["std"] }
 bytes = "1.12.1"
 clap = { version = "4.6.7", features = ["derive", "env"] }
+fluent-syntax = "0.12.0"
+fluent-templates = { version = "0.15.1", default-features = false, features = ["macros", "walkdir"] }
 futures-util = "0.3.34"
 heck = "0.5.0"
 hmac = "0.13.0"
+intl-memoizer = "0.5.3"
 ipnet = "2.12.2"
 jiff = { version = "0.2.37", default-features = false, features = ["std", "tzdb-bundle-always"] }
 libc = "0.2.191"
@@ -61,6 +64,7 @@ open-shen-feature-widget = { path = "crates/open-shen-feature-widget" }
 open-shen-game = { path = "src/open-shen-game" }
 open-shen-gate = { path = "src/open-shen-gate" }
 open-shen-gcg-engine = { path = "crates/open-shen-gcg-engine" }
+open-shen-i18n = { path = "crates/open-shen-i18n" }
 open-shen-kcp = { path = "crates/open-shen-kcp" }
 open-shen-lua = { path = "crates/open-shen-lua" }
 open-shen-multi = { path = "src/open-shen-multi" }
@@ -125,6 +129,7 @@ tonic = { version = "0.14.9", default-features = false }
 tonic-prost = "0.14.9"
 tonic-prost-build = "0.14.9"
 tower = "0.5.3"
+tower-http = { version = "0.6.11", default-features = false }
 tracing = "0.1.44"
 tracing-appender = "0.2.5"
 tracing-subscriber = "0.3.23"

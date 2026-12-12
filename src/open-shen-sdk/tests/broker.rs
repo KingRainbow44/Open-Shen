@@ -1,4 +1,5 @@
 use std::net::IpAddr;
+use std::path::Path;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -6,6 +7,7 @@ use open_shen_bootstrap::ConfigDoc;
 use open_shen_data::{NewAccount, SettingRow, Store};
 use open_shen_protobuf::Message;
 use open_shen_sdk::accounts::{Accounts, ClientPassword, CreateAccount, NewAccountSource};
+use open_shen_sdk::api::auth::ApiKeys;
 use open_shen_sdk::audit::Audit;
 use open_shen_sdk::broker::{ListenerEnded, Sdk, serve};
 use open_shen_sdk::load_config;
@@ -13,9 +15,10 @@ use open_shen_sdk::settings::Settings;
 use open_shen_transport::catalogue::sdk;
 use open_shen_transport::proto::get_account_req::Key;
 use open_shen_transport::proto::{
-    AccountChange, AccountIdReq, AppendAuditReq, AuditEntry, BanAccountReq, CreateAccountReq,
-    GetAccountReq, IssueAuthkeyReq, ListAuditReq, ListSettingsReq, PutSettingReq,
-    ReplacePermissionsReq, SetPermissionsReq, VerifyAuthkeyReq, VerifyTokenReq,
+    AccountChange, AccountIdReq, ApiKeyInfo, AppendAuditReq, AuditEntry, BanAccountReq,
+    CreateAccountReq, CreateApiKeyReq, GetAccountReq, IssueAuthkeyReq, ListApiKeysReq,
+    ListAuditReq, ListSettingsReq, PutSettingReq, ReplacePermissionsReq, RevokeApiKeyReq,
+    SetPermissionsReq, VerifyAuthkeyReq, VerifyTokenReq,
 };
 use open_shen_transport::{
     Broker, BrokerConfig, BrokerError, Context, Delivery, FailStatus, Identity, InProcessBus,
@@ -37,6 +40,7 @@ struct Harness {
     bus: InProcessBus,
     accounts: Accounts,
     store: Arc<Store>,
+    keys: ApiKeys,
     shutdown: CancellationToken,
     served: JoinSet<Result<(), ListenerEnded>>,
 }
@@ -49,16 +53,30 @@ fn broker(bus: &InProcessBus, scope: Scope, kind: ServiceKind) -> Broker {
 }
 
 async fn harness() -> Harness {
+    harness_with_keys(None).await
+}
+
+/// The sdk tests' own `website` key file.
+fn key_file() -> &'static Path {
+    Path::new(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/tests/fixtures/frontend.keys"
+    ))
+}
+
+async fn harness_with_keys(key_file: Option<&Path>) -> Harness {
     let text = "[sdk]\npassword_transport = \"rsa_or_plain\"\ndefault_permissions = [\"player.*\"]\n\
                 [sdk.http]\nlisten = \"127.0.0.1:0\"\n[sdk.database]\nurl = \"sqlite::memory:\"\n\
                 [broker]\nkind = \"in_process\"\n";
     let config = load_config(&ConfigDoc::from_parts(text, Vec::new()).unwrap()).unwrap();
     let store = Arc::new(Store::connect(&config.database).await.unwrap());
     let accounts = Accounts::new(store.clone(), &config, None);
+    let keys = ApiKeys::load(store.clone(), key_file).unwrap();
     let services = Sdk {
         accounts: accounts.clone(),
         settings: Settings::new(store.clone()),
         audit: Audit::new(store.clone(), 0),
+        keys: keys.clone(),
     };
     let bus = InProcessBus::new();
     let server = broker(&bus, Scope::Global, ServiceKind::Sdk);
@@ -67,7 +85,7 @@ async fn harness() -> Harness {
     let max_in_flight = config.max_requests_in_flight as usize;
     let serving = serve(&server, services, max_in_flight, shutdown.clone()).await;
     served.spawn(serving.unwrap());
-    Harness { bus, accounts, store, shutdown, served }
+    Harness { bus, accounts, store, keys, shutdown, served }
 }
 
 impl Harness {
@@ -806,6 +824,113 @@ async fn an_audit_entry_at_0_or_in_the_future_is_stamped_with_sdks_clock() {
     for entry in listed.entries {
         assert!((before..=after).contains(&entry.at_ms), "{}", entry.at_ms);
     }
+}
+
+fn create_key(name: &str) -> CreateApiKeyReq {
+    CreateApiKeyReq {
+        name: name.into(),
+        created_by: "ops".into(),
+        ..CreateApiKeyReq::default()
+    }
+}
+
+fn revoke_key(name: &str) -> RevokeApiKeyReq {
+    RevokeApiKeyReq { name: name.into(), ..RevokeApiKeyReq::default() }
+}
+
+#[tokio::test]
+async fn a_created_api_key_verifies_until_it_is_revoked() {
+    let sdk = harness().await;
+    let created = sdk
+        .ask(ADMIN, &sdk::API_KEY_CREATE, &create_key("site"))
+        .await;
+    assert_eq!(created.retcode, Retcode::SUCC.0);
+    let info = created.info.unwrap();
+    assert_eq!(
+        (info.name.as_str(), info.created_by.as_str()),
+        ("site", "ops")
+    );
+    assert!(created.key.starts_with("osk_"), "{}", created.key);
+    assert_eq!(sdk.keys.verify(&created.key).await.unwrap().name, "site");
+
+    let revoked = sdk
+        .ask(ADMIN, &sdk::API_KEY_REVOKE, &revoke_key("site"))
+        .await;
+    assert!(revoked.revoked);
+    assert!(sdk.keys.verify(&created.key).await.is_err());
+
+    let again = sdk
+        .ask(ADMIN, &sdk::API_KEY_REVOKE, &revoke_key("site"))
+        .await;
+    assert_eq!((again.retcode, again.revoked), (Retcode::SUCC.0, false));
+}
+
+#[tokio::test]
+async fn the_api_key_list_never_carries_a_key_or_its_hash() {
+    let sdk = harness().await;
+    let created = sdk
+        .ask(ADMIN, &sdk::API_KEY_CREATE, &create_key("site"))
+        .await;
+    let listed = sdk
+        .ask(ADMIN, &sdk::API_KEY_LIST, &ListApiKeysReq::default())
+        .await;
+
+    let expected = ApiKeyInfo {
+        name: "site".into(),
+        created_at_ms: created.info.unwrap().created_at_ms,
+        created_by: "ops".into(),
+        ..ApiKeyInfo::default()
+    };
+    assert_eq!(listed.keys, [expected]);
+    let stored = sdk.store.list_api_keys().await.unwrap();
+    let shown = format!("{listed:?}");
+    assert!(!shown.contains(&created.key));
+    assert!(!shown.contains(&stored[0].key_hash));
+}
+
+#[tokio::test]
+async fn a_taken_or_bad_api_key_name_answers_fail_with_its_reason() {
+    let sdk = harness_with_keys(Some(key_file())).await;
+    sdk.ask(ADMIN, &sdk::API_KEY_CREATE, &create_key("site"))
+        .await;
+
+    let cases = [
+        ("site", "An API key named site already exists."),
+        ("website", "An API key named website already exists."),
+        (
+            "Not A Name",
+            "API key names are 1 to 64 characters of a-z, 0-9, _ and -.",
+        ),
+    ];
+    for (name, reason) in cases {
+        let refused = sdk
+            .ask(ADMIN, &sdk::API_KEY_CREATE, &create_key(name))
+            .await;
+        assert_eq!(refused.retcode, Retcode::FAIL.0, "{name}");
+        assert_eq!(refused.reason, reason);
+        assert!(refused.key.is_empty() && refused.info.is_none());
+    }
+
+    assert_eq!(sdk.store.list_api_keys().await.unwrap().len(), 1);
+}
+
+#[tokio::test]
+async fn only_admin_may_create_list_or_revoke_api_keys() {
+    let sdk = harness().await;
+    let created = sdk
+        .try_ask(GAME, &sdk::API_KEY_CREATE, &create_key("site"))
+        .await;
+    let listed = sdk
+        .try_ask(GATE, &sdk::API_KEY_LIST, &ListApiKeysReq::default())
+        .await;
+    let revoked = sdk
+        .try_ask(DISPATCH, &sdk::API_KEY_REVOKE, &revoke_key("site"))
+        .await;
+
+    assert_eq!(remote_status(created), FailStatus::BadRequest);
+    assert_eq!(remote_status(listed), FailStatus::BadRequest);
+    assert_eq!(remote_status(revoked), FailStatus::BadRequest);
+    assert!(sdk.store.list_api_keys().await.unwrap().is_empty());
 }
 
 #[tokio::test]

@@ -2,6 +2,7 @@
 
 use std::cmp::Ordering;
 
+use open_shen_i18n::Locale;
 use open_shen_types::PermissionSet;
 
 use crate::arg::{ArgType, ArgValue};
@@ -23,6 +24,8 @@ pub struct Context<'a> {
     pub lookup: &'a dyn Lookup,
     pub players: &'a dyn Players,
     pub help: HelpLayout,
+    /// The caller's locale, which help reads in and `Args::locale` carries on.
+    pub locale: Locale,
 }
 
 /// Where a target comes from when the line does not type one.
@@ -164,7 +167,7 @@ pub(crate) fn parse_words<H>(
 
     Ok(Parsed {
         run,
-        args: done.args,
+        args: done.args.with_locale(cx.locale),
         target: done.target,
         path: done.path,
         canonical: done.canonical,
@@ -990,6 +993,20 @@ mod tests {
     }
 
     #[test]
+    fn the_args_carry_the_locale_of_the_line() {
+        let tree = testing::give().compile().unwrap();
+        let held = PermissionSet::all();
+        let cx = Context {
+            locale: Locale::JaJp,
+            ..testing::context(&held, TargetSource::None)
+        };
+
+        let parsed = tree.parse("give @s mora 10", &cx).unwrap();
+
+        assert_eq!(parsed.args.locale(), Locale::JaJp);
+    }
+
+    #[test]
     fn a_line_reads_its_target_and_values() {
         let run = typed(testing::give(), "give @s mora 10");
 
@@ -1346,6 +1363,7 @@ mod tests {
             lookup: &Pack,
             players: &Online,
             help: HelpLayout::Unpaged,
+            locale: Locale::EnUs,
         };
 
         let error = tree.parse("heal @s", &cx).unwrap_err();

@@ -49,6 +49,10 @@ pub enum DataError {
     UsernameTaken(String),
     #[error("email `{0}` is taken")]
     EmailTaken(String),
+    #[error("api key name `{0}` is taken")]
+    ApiKeyTaken(String),
+    #[error("identity {provider}/{subject} is linked to another account")]
+    IdentityTaken { provider: String, subject: String },
     #[error("uid allocation for account {0} lost the race 8 times")]
     UidAllocationFailed(AccountId),
     #[error("the highest uid from {0} up is u32::MAX, so no next uid fits")]

@@ -28,6 +28,7 @@ const VERIFY_STOKEN: &str = "/hk4e_global/account/ma-passport/token/verifySToken
 const SHIELD_LOGIN: &str = "/hk4e_global/mdk/shield/api/login";
 const SHIELD_VERIFY: &str = "/hk4e_global/mdk/shield/api/verify";
 const GRANTER_LOGIN: &str = "/hk4e_global/combo/granter/login/v2/login";
+const LOAD_CONFIG: &str = "/hk4e_global/mdk/shield/api/loadConfig";
 
 struct Harness {
     router: Router,
@@ -462,6 +463,7 @@ async fn verify_stoken_with_an_expired_token_answers_relogin_required() {
         kind: TokenKind::Session,
         created_at: UnixMillis(past.0 - 1000),
         expires_at: past,
+        detail: None,
     };
     harness.store.insert_token(&token).await.unwrap();
     let body = json!({ "mid": id.0.to_string(), "stoken": secret.expose() });
@@ -548,6 +550,54 @@ async fn a_throttled_login_answers_with_the_retry_message() {
     );
     let answer = harness.passport_login("traveler", PASSWORD).await;
     assert_eq!(retcode(&answer), -1);
+}
+
+const VERIFYING: &str = "[sdk.frontend]\nfrontend_url = \"https://account.example.com\"\n\
+                         require_email_verification = true";
+const VERIFY_TEXT: &str = "Verify your email address before you log in.";
+
+#[tokio::test]
+async fn logins_of_an_unverified_email_answer_the_verify_text() {
+    let harness = harness(VERIFYING).await;
+    let id = harness.create("traveler").await;
+    let answer = harness.shield_login("traveler", PASSWORD).await;
+    assert_eq!(retcode(&answer), -111, "{answer}");
+    assert_eq!(answer["message"], VERIFY_TEXT);
+    let answer = harness.passport_login("traveler", PASSWORD).await;
+    assert_eq!(retcode(&answer), -1, "{answer}");
+    assert_eq!(answer["message"], VERIFY_TEXT);
+
+    let email = Some("traveler@example.com");
+    let now = UnixMillis::now();
+    harness
+        .store
+        .set_account_email(id, email, Some(now), now)
+        .await
+        .unwrap();
+    let login = harness.shield_login("traveler", PASSWORD).await;
+    assert_eq!(retcode(&login), 0, "{login}");
+    let token = login["data"]["account"]["token"].as_str().unwrap();
+
+    harness
+        .store
+        .set_account_email(id, email, None, now)
+        .await
+        .unwrap();
+    let answer = harness.granter_login(&id.0.to_string(), token).await;
+    assert_eq!(retcode(&answer), -111, "{answer}");
+    assert_eq!(answer["message"], VERIFY_TEXT);
+}
+
+#[tokio::test]
+async fn a_frontend_url_shows_the_register_button_while_registration_is_closed() {
+    let (_, body) = harness("").await.get(LOAD_CONFIG).await;
+    let body: Value = serde_json::from_slice(&body).unwrap();
+    assert_eq!(body["data"]["disable_regist"], true);
+
+    let frontend = "[sdk.frontend]\nfrontend_url = \"https://account.example.com\"";
+    let (_, body) = harness(frontend).await.get(LOAD_CONFIG).await;
+    let body: Value = serde_json::from_slice(&body).unwrap();
+    assert_eq!(body["data"]["disable_regist"], false);
 }
 
 #[tokio::test]

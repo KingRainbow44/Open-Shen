@@ -11,6 +11,7 @@ use open_shen_commands::error::closest;
 use open_shen_commands::help::paged;
 use open_shen_commands::reader::read;
 use open_shen_commands::render::{ColorDepth, ansi};
+use open_shen_commands::tree::localized;
 use open_shen_commands::{
     ErrorKind, Expectation, HelpLayout, Reply as Styled, Status as ReplyStatus, Text,
 };
@@ -24,8 +25,7 @@ use rustyline::{CompletionType, Config, Editor, Helper};
 use tokio::runtime::Runtime;
 use tonic::{Response, Status};
 
-use crate::Client;
-use crate::output;
+use crate::{Client, error_line, locale, message, output};
 
 /// Tab blocks the editor while it waits, and raw mode swallows Ctrl-C.
 const SUGGEST_DEADLINE: Duration = Duration::from_secs(2);
@@ -67,7 +67,11 @@ pub fn run(runtime: &Runtime, client: Client, region: String, target: Option<u32
     let mut editor = match Editor::with_history(config, MemHistory::new()) {
         Ok(editor) => editor,
         Err(error) => {
-            eprintln!("Error: The line editor did not start: {error}.");
+            let failed = message(
+                "operator-cli-editor-failed",
+                &[("error", error.to_string().into())],
+            );
+            eprintln!("{}", error_line(&failed));
             return ExitCode::FAILURE;
         }
     };
@@ -91,7 +95,11 @@ pub fn run(runtime: &Runtime, client: Client, region: String, target: Option<u32
             Err(ReadlineError::Interrupted) => continue,
             Err(ReadlineError::Eof) => return ExitCode::SUCCESS,
             Err(error) => {
-                eprintln!("Error: Could not read a line: {error}.");
+                let failed = message(
+                    "operator-cli-line-unread",
+                    &[("error", error.to_string().into())],
+                );
+                eprintln!("{}", error_line(&failed));
                 return ExitCode::FAILURE;
             }
         };
@@ -119,14 +127,18 @@ impl Shell<'_> {
             Input::ShowTarget => aimed(self.target),
             Input::Aim(uid) => {
                 self.target = Some(uid);
-                Styled::success(format!("Commands now aim at @{uid}."))
+                Styled::success(message(
+                    "operator-cli-target-set",
+                    &[("uid", uid.to_string().into())],
+                ))
             }
             Input::ForgetTarget => {
                 self.target = None;
-                Styled::success("Commands no longer aim at a remembered player.")
+                Styled::success(locale().text("operator-cli-target-cleared"))
             }
-            Input::BadTarget(word) => Styled::error(format!(
-                "Expected a uid, @<uid> or off, but got \"{word}\"."
+            Input::BadTarget(word) => Styled::error(message(
+                "operator-cli-target-invalid",
+                &[("word", word.into())],
             )),
         };
 
@@ -163,7 +175,7 @@ impl Shell<'_> {
             tokio::select! {
                 answered = call => answered.map(Response::into_inner),
                 Ok(()) = tokio::signal::ctrl_c() => Err(Status::cancelled(
-                    "Stopped waiting for the server. It may still run the line.",
+                    locale().text("operator-cli-wait-stopped"),
                 )),
             }
         })
@@ -329,10 +341,11 @@ fn prompt(target: Option<u32>) -> String {
 
 fn aimed(target: Option<u32>) -> Styled {
     match target {
-        Some(uid) => Styled::info(format!("Commands aim at @{uid}.")),
-        None => {
-            Styled::info("Commands aim at no remembered player. Type target <uid> to remember one.")
-        }
+        Some(uid) => Styled::info(message(
+            "operator-cli-target",
+            &[("uid", uid.to_string().into())],
+        )),
+        None => Styled::info(locale().text("operator-cli-target-none")),
     }
 }
 
@@ -360,9 +373,7 @@ fn named(entry: &v1::CommandEntry, name: &str) -> bool {
 /// A page of every command, alphabetical, by its shortest usage and summary.
 fn listed(commands: &[v1::CommandEntry], page: u32) -> Result<Styled, ErrorKind> {
     if commands.is_empty() {
-        return Ok(Styled::info(
-            "This token may run no commands in this region.",
-        ));
+        return Ok(Styled::info(locale().text("operator-cli-no-commands")));
     }
 
     let mut sorted: Vec<&v1::CommandEntry> = commands.iter().collect();
@@ -378,7 +389,7 @@ fn summary_line(entry: &v1::CommandEntry) -> Text {
 
     match entry.summary.is_empty() {
         true => line,
-        false => line.plain("  ").muted(&entry.summary),
+        false => line.plain("  ").muted(localized(&entry.summary, locale())),
     }
 }
 
@@ -410,12 +421,13 @@ fn described(
 
     let mut lines = Vec::new();
     if !entry.summary.is_empty() {
-        lines.push(Text::from(entry.summary.as_str()));
+        lines.push(Text::from(localized(&entry.summary, locale()).as_ref()));
     }
 
     lines.extend(usage.iter().map(|usage| usage_line(usage)));
     if !entry.aliases.is_empty() {
-        lines.push(Text::new().muted(format!("Aliases: {}.", entry.aliases.join(", "))));
+        let aliases = [("aliases", entry.aliases.join(", ").into())];
+        lines.push(Text::new().muted(message("operator-cli-aliases", &aliases)));
     }
 
     Ok(Styled {

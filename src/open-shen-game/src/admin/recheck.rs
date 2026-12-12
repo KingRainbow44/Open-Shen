@@ -3,6 +3,7 @@
 use std::sync::atomic::{AtomicU32, Ordering};
 
 use open_shen_commands::{CommandTree, PlayerSpec};
+use open_shen_i18n::Locale;
 use open_shen_resources::{Lang, ResourcePack};
 use open_shen_transport::admin::{
     AdminCommandReq, AdminError, Caller, CustomOp, admin_op, op_name, required_nodes,
@@ -80,7 +81,10 @@ fn custom_required(
     let parsed = match world::parse(tree, hash, custom, uid, pack, lang) {
         Ok(parsed) => parsed,
         Err(_) if custom.tree_hash != hash => return Ok(Vec::new()),
-        Err(error) => return Err(AdminError::BadArgument(error.kind.to_string())),
+        Err(error) => {
+            let refused = error.kind.message(Locale::from(lang));
+            return Err(AdminError::BadArgument(refused));
+        }
     };
 
     let named = parsed.args.destinations();

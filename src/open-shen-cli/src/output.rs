@@ -6,11 +6,12 @@ use std::path::{Path, PathBuf};
 use open_shen_admin_api::v1;
 use open_shen_commands::Reply as Styled;
 use open_shen_commands::render::{self, ColorDepth};
-use open_shen_commands::text::counted;
 use open_shen_commands::{Status, Style, Text};
+use open_shen_i18n::FluentValue;
 use tonic::Code;
 
 use crate::args::Output;
+use crate::{locale, message};
 
 /// What one call answered, printed as text lines or as the reply message in JSON.
 #[derive(Debug)]
@@ -32,6 +33,8 @@ pub enum Reply {
     /// The reply, then the uid and seq of the dead op it replayed.
     Replayed(v1::ReplayDeadOpReply, u32, u64),
     Audit(v1::ListAuditReply),
+    ApiKeyCreated(v1::CreateApiKeyReply),
+    ApiKeys(v1::ListApiKeysReply),
     /// A call that answers nothing, with the sentence saying what it changed.
     Done(v1::Empty, String),
 }
@@ -74,6 +77,8 @@ impl Reply {
             Self::DeadOp(reply) => serde_json::to_string_pretty(reply),
             Self::Replayed(reply, ..) => serde_json::to_string_pretty(reply),
             Self::Audit(reply) => serde_json::to_string_pretty(reply),
+            Self::ApiKeyCreated(reply) => serde_json::to_string_pretty(reply),
+            Self::ApiKeys(reply) => serde_json::to_string_pretty(reply),
             Self::Done(reply, _) => serde_json::to_string_pretty(reply),
         };
 
@@ -89,25 +94,42 @@ impl Reply {
             Self::Servers(reply) => reply.servers.iter().map(server_line).collect(),
             Self::Exported(export, file) => vec![export_line(export, file)],
             Self::Imported(uid, reply) => {
-                vec![format!(
-                    "Imported player {uid} with data version {}.",
-                    reply.data_version
-                )]
+                let args = [
+                    ("uid", as_text(uid)),
+                    ("version", as_text(&reply.data_version)),
+                ];
+                vec![message("operator-cli-imported", &args)]
             }
             Self::Standing(reply) => vec![standing_line(reply)],
             Self::Replaced(reply) if reply.changed == 0 => {
-                vec!["No account held that permission set, so nothing changed.".to_owned()]
+                vec![locale().text("operator-cli-permissions-unchanged")]
             }
-            Self::Replaced(reply) => vec![format!(
-                "Replaced the permission set on {}.",
-                counted(reply.changed.into(), "account", "accounts")
-            )],
-            Self::GlobalMail(reply) => vec![format!("Sent global mail {}.", reply.id)],
+            Self::Replaced(reply) => {
+                let args = [("accounts", reply.changed.into())];
+                vec![message("operator-cli-permissions-replaced", &args)]
+            }
+            Self::GlobalMail(reply) => {
+                vec![message(
+                    "operator-cli-global-mail-sent",
+                    &[("id", as_text(&reply.id))],
+                )]
+            }
             Self::DeadOps(reply, uid, limit) => dead_page(reply, *uid, *limit),
             Self::DeadOp(reply) => vec![reply.json.clone()],
             Self::Replayed(reply, uid, seq) => vec![replayed_line(reply, *uid, *seq)],
-            Self::Audit(reply) if reply.rows.is_empty() => vec!["No audit rows match.".to_owned()],
+            Self::Audit(reply) if reply.rows.is_empty() => {
+                vec![locale().text("operator-cli-audit-none")]
+            }
             Self::Audit(reply) => reply.rows.iter().map(audit_line).collect(),
+            Self::ApiKeyCreated(reply) => {
+                let name = reply.api_key.as_ref().map_or("", |key| key.name.as_str());
+                vec![
+                    format!("Created API key {name}. It is shown only this once:"),
+                    reply.key.clone(),
+                ]
+            }
+            Self::ApiKeys(reply) if reply.api_keys.is_empty() => vec!["No API keys.".to_owned()],
+            Self::ApiKeys(reply) => reply.api_keys.iter().map(api_key_line).collect(),
             Self::Done(_, done) => vec![done.clone()],
         }
     }
@@ -139,16 +161,14 @@ impl ExportSummary {
 
 fn export_line(export: &v1::PlayerExport, file: &Path) -> String {
     let v1::PlayerExport { uid, data_version, blocks, .. } = export;
-    let blocks = counted(
-        i64::try_from(blocks.len()).unwrap_or(i64::MAX),
-        "block",
-        "blocks",
-    );
+    let args = [
+        ("uid", as_text(uid)),
+        ("version", as_text(data_version)),
+        ("blocks", blocks.len().into()),
+        ("file", as_text(&file.display())),
+    ];
 
-    format!(
-        "Exported player {uid} at data version {data_version}, with {blocks}, to {}.",
-        file.display()
-    )
+    message("operator-cli-exported", &args)
 }
 
 fn standing_line(standing: &v1::PlayerStandingReply) -> String {
@@ -158,21 +178,33 @@ fn standing_line(standing: &v1::PlayerStandingReply) -> String {
         deleted_at_ms,
         purge_after_ms,
     } = standing;
-    format!(
-        "{uid}  banned until {banned_until_ms}  deleted at {deleted_at_ms}  \
-         purge after {purge_after_ms}"
-    )
+    let args = [
+        ("uid", as_text(uid)),
+        ("banned-until", as_text(banned_until_ms)),
+        ("deleted-at", as_text(deleted_at_ms)),
+        ("purge-after", as_text(purge_after_ms)),
+    ];
+
+    message("operator-cli-standing", &args)
 }
 
 fn dead_line(op: &v1::DeadOp) -> String {
     let v1::DeadOp { uid, seq, kind, reason, parked_at_ms, .. } = op;
-    format!("{uid}  {seq}  kind {kind}  parked at {parked_at_ms}  {reason}")
+    let args = [
+        ("uid", as_text(uid)),
+        ("seq", as_text(seq)),
+        ("kind", as_text(kind)),
+        ("parked-at", as_text(parked_at_ms)),
+        ("reason", reason.as_str().into()),
+    ];
+
+    message("operator-cli-dead-op", &args)
 }
 
 /// A full page may have more after it, so its last row is printed as the next cursor.
 fn dead_page(reply: &v1::ListDeadOpsReply, uid: Option<u32>, limit: u32) -> Vec<String> {
     if reply.ops.is_empty() {
-        return vec!["No dead ops match.".to_owned()];
+        return vec![locale().text("operator-cli-dead-ops-none")];
     }
 
     let mut lines: Vec<String> = reply.ops.iter().map(dead_line).collect();
@@ -182,10 +214,13 @@ fn dead_page(reply: &v1::ListDeadOpsReply, uid: Option<u32>, limit: u32) -> Vec<
     {
         let filter = uid.map(|uid| format!(" --uid {uid}")).unwrap_or_default();
         let (after_uid, after_seq) = (last.uid, last.seq);
-        lines.push(format!(
-            "There may be more dead ops. For the next page, run open-shen-cli offline-op dead \
-             list{filter} --limit {limit} --after-uid {after_uid} --after-seq {after_seq} with \
-             the same global options."
+        let command = format!(
+            "open-shen-cli offline-op dead list{filter} --limit {limit} --after-uid {after_uid} \
+             --after-seq {after_seq}"
+        );
+        lines.push(message(
+            "operator-cli-dead-ops-more",
+            &[("command", command.into())],
         ));
     }
 
@@ -193,10 +228,14 @@ fn dead_page(reply: &v1::ListDeadOpsReply, uid: Option<u32>, limit: u32) -> Vec<
 }
 
 fn replayed_line(reply: &v1::ReplayDeadOpReply, uid: u32, seq: u64) -> String {
-    let change = reply.seq;
+    let args = [
+        ("seq", as_text(&seq)),
+        ("uid", as_text(&uid)),
+        ("change", as_text(&reply.seq)),
+    ];
     match reply.duplicate {
-        true => format!("Dead op {seq} for player {uid} is already queued as change {change}."),
-        false => format!("Queued dead op {seq} again as change {change} for player {uid}."),
+        true => message("operator-cli-dead-op-queued", &args),
+        false => message("operator-cli-dead-op-requeued", &args),
     }
 }
 
@@ -215,13 +254,26 @@ fn audit_line(row: &v1::AuditRow) -> String {
     } = row;
     let mut printed = format!("{at_ms}  {caller}  {op}  {region}  {target_uid}  {outcome}");
     if !line.is_empty() {
-        printed.push_str(&format!("  typed: {line}"));
+        let typed = message(
+            "operator-cli-audit-typed",
+            &[("line", line.as_str().into())],
+        );
+        printed.push_str(&format!("  {typed}"));
     }
     if !canonical_line.is_empty() {
-        printed.push_str(&format!("  ran: {canonical_line}"));
+        let ran = message(
+            "operator-cli-audit-ran",
+            &[("line", canonical_line.as_str().into())],
+        );
+        printed.push_str(&format!("  {ran}"));
     }
 
     printed
+}
+
+fn api_key_line(key: &v1::ApiKey) -> String {
+    let v1::ApiKey { name, created_at_ms, created_by } = key;
+    format!("{name}  {created_at_ms}  {created_by}")
 }
 
 fn account_line(account: &v1::Account) -> String {
@@ -233,10 +285,15 @@ fn account_line(account: &v1::Account) -> String {
         deleted_at_ms,
         ..
     } = account;
-    format!(
-        "{account_id}  {username}  [{permissions}]  banned until {banned_until_ms}  \
-         deleted at {deleted_at_ms}"
-    )
+    let args = [
+        ("id", as_text(account_id)),
+        ("username", username.as_str().into()),
+        ("permissions", permissions.as_str().into()),
+        ("banned-until", as_text(banned_until_ms)),
+        ("deleted-at", as_text(deleted_at_ms)),
+    ];
+
+    message("operator-cli-account", &args)
 }
 
 fn player_line(row: &v1::PlayerRow) -> String {
@@ -245,20 +302,40 @@ fn player_line(row: &v1::PlayerRow) -> String {
 }
 
 fn presence_line(presence: &v1::PlayerPresence) -> String {
+    // The `$state` selector of `operator-cli-presence`.
     let state = match presence.state() {
         v1::PresenceState::Online => "online",
         v1::PresenceState::SaveWait => "saving",
         v1::PresenceState::Offline => "offline",
-        v1::PresenceState::Unspecified => "logging in",
+        v1::PresenceState::Unspecified => "logging-in",
     };
     let v1::PlayerPresence { uid, game_id, gate_id, .. } = presence;
+    let args = [
+        ("uid", as_text(uid)),
+        ("state", state.into()),
+        ("game", as_text(game_id)),
+        ("gate", as_text(gate_id)),
+    ];
 
-    format!("{uid}  {state}  game {game_id}  gate {gate_id}")
+    message("operator-cli-presence", &args)
 }
 
 fn server_line(server: &v1::Server) -> String {
-    let v1::Server { kind, id, load, max_load, state } = server;
-    format!("{kind} {id}  {state}  load {load}/{max_load}")
+    let v1::Server { kind, id: server_id, load, max_load, state } = server;
+    let args = [
+        ("kind", kind.as_str().into()),
+        ("id", as_text(server_id)),
+        ("state", state.as_str().into()),
+        ("load", as_text(load)),
+        ("max-load", as_text(max_load)),
+    ];
+
+    message("operator-cli-server", &args)
+}
+
+/// Passes ids and times as text, since a Fluent number is an `f64` and rounds them.
+fn as_text(value: &impl ToString) -> FluentValue<'static> {
+    value.to_string().into()
 }
 
 /// How many colors `stream` takes, or `None` for plain text.
@@ -387,6 +464,33 @@ mod tests {
         assert_eq!(json["players"][0]["uid"], 100_000_001);
         assert_eq!(json["players"][0]["nickname"], "Traveler");
         assert_eq!(json["players"][0]["data_version"], 4);
+    }
+
+    #[test]
+    fn a_created_api_key_prints_its_key_on_a_line_of_its_own() {
+        let created = Reply::ApiKeyCreated(v1::CreateApiKeyReply {
+            api_key: Some(v1::ApiKey { name: "site".to_owned(), ..v1::ApiKey::default() }),
+            key: "osk_secret".to_owned(),
+        });
+
+        assert_eq!(
+            created.render(Output::Text, None),
+            "Created API key site. It is shown only this once:\nosk_secret"
+        );
+    }
+
+    #[test]
+    fn api_keys_list_one_per_line() {
+        let key = v1::ApiKey {
+            name: "site".to_owned(),
+            created_at_ms: 5,
+            created_by: "ops".to_owned(),
+        };
+        let listed = Reply::ApiKeys(v1::ListApiKeysReply { api_keys: vec![key] });
+        let none = Reply::ApiKeys(v1::ListApiKeysReply::default());
+
+        assert_eq!(listed.render(Output::Text, None), "site  5  ops");
+        assert_eq!(none.render(Output::Text, None), "No API keys.");
     }
 
     #[test]

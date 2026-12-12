@@ -2,17 +2,18 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::Duration;
 
-use open_shen_data::{AccountRow, AuditFilter, AuditRow, BAN_PERMANENT, DataError};
+use open_shen_data::{AccountRow, ApiKeyRow, AuditFilter, AuditRow, BAN_PERMANENT, DataError};
 use open_shen_protobuf::Message;
 use open_shen_transport::catalogue::sdk;
 use open_shen_transport::proto::get_account_req::Key;
 use open_shen_transport::proto::{
-    self, AccountChangedNotify, AccountIdReq, AccountInfo, AccountRsp, AppendAuditReq,
-    AppendAuditRsp, AuditEntry, BanAccountReq, CreateAccountReq, CreateAccountRsp, GetAccountReq,
-    GetAccountRsp, IssueAuthkeyReq, IssueAuthkeyRsp, ListAuditReq, ListAuditRsp, ListSettingsReq,
-    ListSettingsRsp, PutSettingReq, PutSettingRsp, ReplacePermissionsReq, ReplacePermissionsRsp,
-    SetPermissionsReq, SetPermissionsRsp, Setting, SettingChangedNotify, VerifyAuthkeyReq,
-    VerifyAuthkeyRsp, VerifyTokenReq, VerifyTokenRsp,
+    self, AccountChangedNotify, AccountIdReq, AccountInfo, AccountRsp, ApiKeyInfo, AppendAuditReq,
+    AppendAuditRsp, AuditEntry, BanAccountReq, CreateAccountReq, CreateAccountRsp, CreateApiKeyReq,
+    CreateApiKeyRsp, GetAccountReq, GetAccountRsp, IssueAuthkeyReq, IssueAuthkeyRsp,
+    ListApiKeysReq, ListApiKeysRsp, ListAuditReq, ListAuditRsp, ListSettingsReq, ListSettingsRsp,
+    PutSettingReq, PutSettingRsp, ReplacePermissionsReq, ReplacePermissionsRsp, RevokeApiKeyReq,
+    RevokeApiKeyRsp, SetPermissionsReq, SetPermissionsRsp, Setting, SettingChangedNotify,
+    VerifyAuthkeyReq, VerifyAuthkeyRsp, VerifyTokenReq, VerifyTokenRsp,
 };
 use open_shen_transport::{
     Broker, BrokerError, Context, Delivery, FailStatus, QueueGroup, Region, Request, Rpc, Scope,
@@ -28,6 +29,7 @@ use tracing::{Instrument, debug, error, warn};
 use crate::accounts::{
     AccountChange, AccountError, AccountKey, Accounts, BanUntil, CreateAccount, NewAccountSource,
 };
+use crate::api::auth::{ApiKeyError, ApiKeys};
 use crate::audit::Audit;
 use crate::settings::{SettingError, SettingKey, Settings};
 
@@ -56,6 +58,8 @@ pub struct Sdk {
     pub accounts: Accounts,
     pub settings: Settings,
     pub audit: Audit,
+    /// The `/api/v1` keys the admin API manages; kept even without `[sdk.frontend]`.
+    pub keys: ApiKeys,
 }
 
 struct Shared {
@@ -211,6 +215,22 @@ impl Listeners {
         .await?;
         self.add("audit.list", ADMIN, &sdk::AUDIT_LIST, list_audit)
             .await?;
+        self.add(
+            "api_key.create",
+            ADMIN,
+            &sdk::API_KEY_CREATE,
+            create_api_key,
+        )
+        .await?;
+        self.add("api_key.list", ADMIN, &sdk::API_KEY_LIST, list_api_keys)
+            .await?;
+        self.add(
+            "api_key.revoke",
+            ADMIN,
+            &sdk::API_KEY_REVOKE,
+            revoke_api_key,
+        )
+        .await?;
 
         Ok(())
     }
@@ -702,6 +722,63 @@ async fn list_audit(shared: Arc<Shared>, request: ListAuditReq) -> Reply<ListAud
     })
 }
 
+/// The key goes in this reply only, sdk keeps its hash.
+async fn create_api_key(shared: Arc<Shared>, request: CreateApiKeyReq) -> Reply<CreateApiKeyRsp> {
+    let keys = &shared.sdk.keys;
+    let created = keys.create(&request.name, &request.created_by, UnixMillis::now());
+    let reason = match created.await {
+        Ok(issued) => {
+            return Ok(CreateApiKeyRsp {
+                retcode: SUCC,
+                info: Some(api_key_info(issued.row)),
+                key: issued.key.as_str().to_owned(),
+                ..CreateApiKeyRsp::default()
+            });
+        }
+        Err(ApiKeyError::InvalidName) => {
+            "API key names are 1 to 64 characters of a-z, 0-9, _ and -.".to_owned()
+        }
+        Err(ApiKeyError::NameTaken(name)) => format!("An API key named {name} already exists."),
+        Err(ApiKeyError::Store(error)) => return Err(internal(error)),
+    };
+
+    Ok(CreateApiKeyRsp {
+        retcode: FAIL,
+        reason,
+        ..CreateApiKeyRsp::default()
+    })
+}
+
+async fn list_api_keys(shared: Arc<Shared>, _: ListApiKeysReq) -> Reply<ListApiKeysRsp> {
+    let rows = shared.sdk.keys.list().await.map_err(internal)?;
+
+    Ok(ListApiKeysRsp {
+        retcode: SUCC,
+        keys: rows.into_iter().map(api_key_info).collect(),
+        ..ListApiKeysRsp::default()
+    })
+}
+
+async fn revoke_api_key(shared: Arc<Shared>, request: RevokeApiKeyReq) -> Reply<RevokeApiKeyRsp> {
+    let revoked = shared.sdk.keys.revoke(&request.name).await;
+
+    Ok(RevokeApiKeyRsp {
+        retcode: SUCC,
+        revoked: revoked.map_err(internal)?,
+        ..RevokeApiKeyRsp::default()
+    })
+}
+
+/// Everything but the hash.
+fn api_key_info(row: ApiKeyRow) -> ApiKeyInfo {
+    ApiKeyInfo {
+        name: row.name,
+        created_at_ms: row.created_at.0,
+        created_by: row.created_by,
+        ..ApiKeyInfo::default()
+    }
+}
+
 /// `SUCC` with the account, or the refusal's retcode without one.
 fn account_reply(result: Result<AccountRow, AccountError>) -> Reply<(i32, Option<AccountInfo>)> {
     match result {
@@ -852,6 +929,7 @@ mod tests {
             updated_at: UnixMillis(6),
             password_changed_at: UnixMillis(0),
             country: String::new(),
+            email_verified_at: None,
         }
     }
 

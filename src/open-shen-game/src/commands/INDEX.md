@@ -43,7 +43,8 @@ lookup their arguments resolve through, the dispatcher every frontend awaits (`C
   (official GM `FISHING CAST`): world-gadget's `cast_by_gm` with the bag's bait; the seam
   registers it with feature-exploration's and world-gadget's plugins.
 - `gacha.rs`: `gacha reload`, with feature-gacha, a local command running the seam's gacha `reload`
-  on this game; `GameBuilder::assemble` adds it when feature-gacha's plugin is registered.
+  on this game; `GameBuilder::assemble` adds it when feature-gacha's plugin is registered. Its
+  summary and replies are Fluent messages in `command-gacha.ftl`, in the caller's locale.
 - `gcg.rs`: With feature-gcg, `gcg week|level|deck|duel|hp|dice|hand <player> ...`: 074's
   `pin_guests`, `gm_set_level` (official GM `GCG_GROWTH LEVEL`), `deck::gm::set_deck`,
   `start_by_console`, and `hp <player> char <id> <hp> [opponent]|card <guid> <hp>` (the
@@ -70,7 +71,7 @@ lookup their arguments resolve through, the dispatcher every frontend awaits (`C
   UNLOCK_MODULE`, no module row check) and `home level <player> <trust_rank>` (the seam's
   `home::set_level_by_gm`); the seam registers it with world-home's and feature-home's plugins.
 - `hooks.rs`: `GameHooks`, the dispatcher's hooks: `prepare` through `handler.rs`, `PackLookup` in
-  the line's language with the pack's `GroupIndex`, local runs off the async threads, the audit tracker with the reply
+  the line's language with the pack's `GroupIndex`, `locale` from the line's language through `Lang`, local runs off the async threads, the audit tracker with the reply
   deadline, each call of a fan-out on its own, `origin` read from the player's world, `same_world`
   through the login locator.
 - `lookup/choices.rs`: `Choice` argument types for `PlayerProp`, `EventType`,

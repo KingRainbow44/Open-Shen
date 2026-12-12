@@ -126,6 +126,7 @@ mod tests {
             lookup: &Ids,
             players: &Nobody,
             help: HelpLayout::Unpaged,
+            locale: Default::default(),
         };
 
         let parsed = trees.commands()[0].parse(line, &cx);

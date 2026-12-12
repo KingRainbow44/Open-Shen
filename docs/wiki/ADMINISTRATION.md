@@ -134,6 +134,12 @@ On `127.0.0.1`, the admin server needs no certificate and the CLI reaches it wit
 
 Any other `listen` address requires `[admin.tls] dir`. Without it, the binary exits with code 2.
 
+`[admin] language` sets the language of the admin server's error messages, command summaries
+and command replies: `de-DE`, `en-US` (the default), `es-ES`, `fr-FR`, `id-ID`, `it-IT`, `ja-JP`,
+`ko-KR`, `pt-PT`, `ru-RU`, `th-TH`, `tr-TR`, `vi-VN`, `zh-CN` or `zh-TW`. Any other value stops
+the server at startup. The game answers a request in this language, and reads names in it when
+its resource pack holds them.
+
 ### Command lines: `run` and `shell`
 
 `run` sends one console command line to the game that registered the command, and prints its
@@ -171,6 +177,10 @@ On a terminal, both commands print the styled words of a reply in color, with th
 the color of its status, such as red for an error. A reply that the game sends without styles
 prints plain. Color is off when the output is not a terminal, when
 `NO_COLOR` is set, or when `TERM` is `dumb`.
+
+`--language` sets the language of the help and of the text the CLI writes itself, as a BCP 47
+tag such as `ja-JP`. Without the flag, `OPEN_SHEN_ADMIN_LANGUAGE` applies, and `en-US` is the
+default. Command replies and refusals come in the admin server's `[admin] language`.
 
 ## Accounts
 
@@ -467,6 +477,27 @@ Filter the list with:
 
 A row written for a command line ends with the line as it was typed (`typed:`) and the line as
 the game ran it, with ids for names and the target filled in (`ran:`).
+
+## API keys
+
+The server of an account website calls the sdk's `/api/v1` routes with an API key in the
+`X-Api-Key` header. Keys come from two places: the `[sdk.frontend] key_file`, and keys issued
+through the admin API. Issued keys need no restart, and a revoked key is refused on its next call.
+
+```sh
+docker compose --env-file resources/compose/eu.env run --rm cli api-key create website
+docker compose --env-file resources/compose/eu.env run --rm cli api-key list
+docker compose --env-file resources/compose/eu.env run --rm cli api-key revoke website
+```
+
+`create` prints the key once. The server stores only its hash, so a lost key is revoked and
+replaced. A name is 1 to 64 characters of `a-z`, `0-9`, `_` and `-`, and cannot repeat a name in
+the key file. `list` shows the issued keys with their creation time and the admin token that
+created them, never the keys themselves.
+
+The calls need `admin.api_key.create`, `admin.api_key.read` and `admin.api_key.revoke`. An API key
+can issue password reset tokens and sign in social identities for any account, so creating one
+also requires a token that holds every permission (`*`).
 
 ## Announcements and stub overrides
 

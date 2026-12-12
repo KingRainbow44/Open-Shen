@@ -35,7 +35,7 @@ use crate::config::SdkConfig;
 use crate::http::announce::{AnnError, Announcements};
 use crate::http::envelope::Refused;
 use crate::http::geoip::{GeoIp, is_country_code};
-use crate::http::stubs::{COUNTRY, STUBS, Stub, StubError, StubSet};
+use crate::http::stubs::{COUNTRY, STUBS, Stub, StubError, StubSet, client_registration};
 
 /// `/mdk/shield/api/login` is served under `/hk4e_global` and bare.
 ///
@@ -78,7 +78,8 @@ impl SdkState {
         price_tiers: &Value,
     ) -> Result<Self, StateError> {
         let static_dir = config.static_dir.as_deref();
-        let stubs = StubSet::load(static_dir, config.registration, price_tiers)?;
+        let registration = client_registration(&config);
+        let stubs = StubSet::load(static_dir, registration, price_tiers)?;
         let announcements = Announcements::load(&config.announcements, static_dir)?;
         let (patch_config, server_keys) = match RsaKeys::load(&config.keys_dir) {
             Ok(keys) => {
@@ -264,7 +265,7 @@ pub(crate) async fn bounded<T>(
 }
 
 /// Query strings are never logged: they carry tokens.
-async fn log_request(request: Request, next: Next) -> Response {
+pub(crate) async fn log_request(request: Request, next: Next) -> Response {
     let method = request.method().clone();
     let path = request.uri().path().to_owned();
     let started = Instant::now();

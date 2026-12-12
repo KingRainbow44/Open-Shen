@@ -74,7 +74,7 @@ async fn harness(registration: &str, siteverify_url: Option<String>, seen: Seen)
         )
     });
 
-    let register = Register::new(accounts, turnstile, config.http.clone());
+    let register = Register::new(accounts, turnstile, config.http.clone(), None);
     let address = serve(register.router()).await;
 
     Harness {
@@ -250,4 +250,54 @@ async fn the_sixth_attempt_from_one_address_in_an_hour_answers_429() {
     let (status, _) = post_form(&harness, &form("lumine", "correct horse")).await;
     assert_eq!(status, StatusCode::TOO_MANY_REQUESTS);
     assert_eq!(harness.siteverify.lock().unwrap().len(), 5);
+}
+
+const FRONTEND: &str = "https://account.example.com";
+
+/// Registration closed and no Turnstile, so only `frontend_url` can answer.
+async fn redirecting() -> String {
+    let text = format!(
+        "[sdk]\npassword_transport = \"rsa_or_plain\"\n\
+         [sdk.frontend]\nfrontend_url = \"{FRONTEND}/\"\n\
+         [sdk.http]\nlisten = \"127.0.0.1:0\"\n[sdk.database]\nurl = \"sqlite::memory:\"\n\
+         [broker]\nkind = \"in_process\"\n"
+    );
+    let config = load_config(&ConfigDoc::from_parts(&text, Vec::new()).unwrap()).unwrap();
+    let store = Arc::new(Store::connect(&config.database).await.unwrap());
+    let accounts = Accounts::new(store, &config, None);
+    let frontend_url = config.frontend.and_then(|frontend| frontend.frontend_url);
+
+    let register = Register::new(accounts, None, config.http.clone(), frontend_url);
+    let address = serve(register.router()).await;
+
+    format!("http://{address}")
+}
+
+#[tokio::test]
+async fn a_frontend_url_redirects_every_register_route_to_its_register_page() {
+    let base = redirecting().await;
+    let client = reqwest::Client::builder()
+        .redirect(reqwest::redirect::Policy::none())
+        .build()
+        .unwrap();
+    let get = client.get(format!("{base}/account/register")).send();
+    let post = client
+        .post(format!("{base}/account/register"))
+        .form(&form("lumine", "correct horse"))
+        .send();
+    let link = client
+        .get(format!(
+            "{base}/login-platform/index.html?lang=en#/email-register"
+        ))
+        .send();
+
+    for (reply, status) in [
+        (get.await.unwrap(), StatusCode::FOUND),
+        (post.await.unwrap(), StatusCode::SEE_OTHER),
+        (link.await.unwrap(), StatusCode::FOUND),
+    ] {
+        assert_eq!(reply.status(), status, "{}", reply.url());
+        let location = &reply.headers()[reqwest::header::LOCATION];
+        assert_eq!(location, "https://account.example.com/register");
+    }
 }

@@ -1,0 +1,126 @@
+### Machine draft. Review it in Crowdin before trusting it.
+### open-shen-cli. Words in backticks, flags and `target`, `off` and `help` are typed as is.
+
+## Help
+
+operator-cli-summary = 针对某个区域管理服务器的操作员命令。
+operator-cli-param-endpoint = `https://` 使用 TLS；普通的 `http://` 只能连接回环地址。
+operator-cli-param-token = 优先使用环境变量：参数会出现在进程列表中。
+operator-cli-param-ca = 除系统根证书外额外信任的 PEM 证书，例如服务器的 `cert.pem`。
+operator-cli-param-region = 管理服务器自身区域以外的另一个区域。
+operator-cli-param-language = 此工具帮助和消息的语言，为 BCP 47 标签，例如 `ja-JP`。回复使用管理服务器的 `[admin] language`。
+operator-cli-account-create-summary = 密码是从 stdin 读取的一行，绝不作为参数。
+operator-cli-account-permissions-replace-summary = 每个恰好拥有 FROM 的账号都改为 TO。
+operator-cli-account-ban-summary = 不带 `--until` 即为永久。
+operator-cli-account-ban-param-reason = 7.2 客户端只显示其自带的代码，例如 `FORBID_CHEATING_PLUGINS`。
+operator-cli-player-tp-param-scene = 0：当前场景。
+operator-cli-player-quest-param-force = 越过可开始检查强制接取；完成时会被拒绝。
+operator-cli-player-mail-param-item-limit-type = 领取时计入的道具限制类型；0 表示无，与官方 muip 邮件相同。
+operator-cli-player-audit-result-summary = 对玩家所设昵称或签名的审核结果。
+operator-cli-player-rename-audit-result-summary = 对 `rename_id` 所指道具改名的审核结果，该名称以 `name` 等待审核。
+operator-cli-player-rename-reset-summary = 清除角色已设置的名称；原因决定发送哪封邮件。
+operator-cli-player-charge-back-summary = `currency` 是其道具 id；余额可以低于零。
+operator-cli-player-ban-summary = 不带 `--until` 即为永久。
+operator-cli-player-ban-param-reason = 7.2 客户端只显示其自带的代码，例如 `FORBID_CHEATING_PLUGINS`。
+operator-cli-player-export-summary = 最后一次存档；在线玩家未保存的改动不包含在内。
+operator-cli-player-import-summary = 替换整个已存储的玩家；该玩家必须离线。
+operator-cli-server-list-param-kind = 服务器种类，例如 `game`；省略时为所有种类。
+operator-cli-server-quest-report-summary = 某个游戏服的实时任务报告；不带 `--server` 时为编号最小的在线游戏服。
+operator-cli-server-quest-report-param-main = 单个主任务；省略时为全部。
+operator-cli-mail-global-send-param-begin = 省略时为发送时间。
+operator-cli-mail-global-send-param-created-before = 在此时间或之后创建的账号永远收不到这封邮件；省略时为发送时间。
+operator-cli-activity-calendar-disable-banner-summary = 设置一个当前即结束的卡池条目；`remove banner` 会恢复常驻卡池的默认设置。
+operator-cli-activity-calendar-enable-banner-summary = 设置一个从现在到 `--end` 的卡池条目，省略时到 2031-01-01 UTC。
+operator-cli-activity-calendar-set-activity-param-conditions = `KIND:P,...`，即一个 `NewActivityCondType` 代码及其参数；每一条都必须满足。
+operator-cli-activity-calendar-set-banner-param-payload = 编码后的 `BannerOverridesBin`，原样发送；不带时使用该行的列表。
+operator-cli-offline-op-dead-list-param-limit = dbgate 每页最多列出 100 条。
+operator-cli-offline-op-dead-list-param-after-uid = 满页最后打印的游标。
+operator-cli-proto-remap-summary = `<Message>.<field>=<number>`，例如 `SceneEntityInfo.entity_id=9`。
+operator-cli-proto-load-summary = `dir` 是 gate 主机上的路径。
+operator-cli-audit-list-summary = 最新的在前。
+operator-cli-audit-list-param-caller = 审计形式，例如 `token ops` 或 `player 100000001`。
+operator-cli-run-summary = 在注册了该命令的游戏服上运行一行命令。
+operator-cli-shell-summary = 支持 Tab 补全地输入命令行，直到按下 Ctrl-D；仅输出文本，因此脚本请使用 `run`。
+operator-cli-shell-param-uid = 命令行所指向的玩家，直到 `target` 更改为止。
+
+## Arguments
+
+operator-cli-language-invalid = “{ $text }”不是此构建支持的语言。请传入 BCP 47 标签，例如 en-US 或 ja-JP。
+operator-cli-item-invalid = “{ $text }”不是道具堆叠。请写成 ID:COUNT，例如 202:1000。
+operator-cli-time-invalid = “{ $text }”不是 RFC 3339 时间（{ $error }）。请写成 2026-11-20T18:00:00Z 这样的格式。
+operator-cli-condition-invalid = “{ $text }”不是条件。请写成 KIND:P,...，例如 3:20,1。
+operator-cli-remap-invalid = “{ $text }”不是重映射。请写成 <Message>.<field>=<number>，例如 SceneEntityInfo.entity_id=9。
+operator-cli-endpoint-unparsed = 端点“{ $endpoint }”不是有效的 URL（{ $error }）。
+operator-cli-endpoint-userinfo = 端点中带有用户名或密码，这会隐藏真实主机。请改用 --token 传入令牌。
+operator-cli-endpoint-clear = 端点“{ $endpoint }”会以明文发送令牌。远程主机请使用 https://。
+operator-cli-endpoint-scheme = 端点“{ $endpoint }”既不以 http:// 也不以 https:// 开头。请以 https:// 开头。
+
+## Errors
+
+operator-cli-error = 错误：{ $message }
+operator-cli-runtime-failed = 异步运行时未能启动：{ $error }。
+operator-cli-shell-text-only = shell 仅输出文本。如需 JSON 输出请使用 run。
+operator-cli-token-not-ascii = 令牌必须是可打印的 ASCII 字符。请检查其中是否有多余字符。
+operator-cli-endpoint-invalid = 端点不是有效的 URL：{ $error }。
+operator-cli-tls-failed = TLS 设置失败：{ $error }。
+operator-cli-connect-failed = 无法连接到 { $endpoint }：{ $error }。请检查端点以及服务器是否在运行。
+operator-cli-password-unread = 无法从 stdin 读取密码：{ $error }。
+operator-cli-password-missing = 标准输入中没有密码。请将密码以一行的形式通过管道传入。
+operator-cli-import-not-export = { $file } 不是玩家导出文件（{ $error }）。请传入由 player export 写出的文件。
+operator-cli-time-before-1970 = 时间 { $time } 早于 1970 年。请传入更晚的时间。
+operator-cli-read-failed = 无法读取 { $path }：{ $error }。
+operator-cli-write-failed = 无法写入 { $path }：{ $error }。
+
+## Replies
+
+operator-cli-global-mail-sent = 已发送全服邮件 { $id }。
+operator-cli-global-mail-revoked = 全服邮件 { $id } 已不再存储。
+operator-cli-calendar-removed = 日程中没有{ $kind ->
+        [banner] 卡池日程
+        [battle-pass] 纪行赛季
+       *[activity] 活动日程
+    } { $id }。
+operator-cli-calendar-set-activity = 已在日程中为活动 { $activity } 设置活动日程 { $schedule }，从 { $begin } 到 { $end }。
+operator-cli-calendar-set-banner = 已在日程中为卡池 { $banner } 设置卡池日程 { $schedule }，从 { $begin } 到 { $end }。
+operator-cli-calendar-set-battle-pass = 已在日程中设置纪行赛季 { $season }，日程 { $schedule }，从 { $begin } 到 { $end }。
+operator-cli-banner-disabled = 已在卡池日程 { $schedule } 上停用卡池 { $banner }。
+operator-cli-banner-enabled = 已在卡池日程 { $schedule } 上启用卡池 { $banner }，直到 { $until }。
+operator-cli-dead-op-discarded = 已丢弃玩家 { $uid } 的死信操作 { $seq }。
+operator-cli-maintenance-scheduled = 已为区域 { $region } 安排维护，从 { $begin } 到 { $end }。
+operator-cli-maintenance-scheduled-own = 已为管理服务器所在区域安排维护，从 { $begin } 到 { $end }。
+operator-cli-maintenance-cleared = 已清除区域 { $region } 的维护。
+operator-cli-maintenance-cleared-own = 已清除管理服务器所在区域的维护。
+operator-cli-imported = 已导入玩家 { $uid }，数据版本 { $version }。
+operator-cli-exported = 已导出玩家 { $uid }（数据版本 { $version }，共 { $blocks } 个数据块）到 { $file }。
+operator-cli-permissions-unchanged = 没有账号拥有该权限集，因此没有任何改动。
+operator-cli-permissions-replaced = 已替换 { $accounts } 个账号的权限集。
+operator-cli-account = { $id }  { $username }  [{ $permissions }]  封禁至 { $banned-until }  删除于 { $deleted-at }
+operator-cli-standing = { $uid }  封禁至 { $banned-until }  删除于 { $deleted-at }  清除于 { $purge-after } 之后
+operator-cli-presence = { $uid }  { $state ->
+        [online] 在线
+        [saving] 保存中
+        [offline] 离线
+       *[logging-in] 登录中
+    }  game { $game }  gate { $gate }
+operator-cli-server = { $kind } { $id }  { $state }  负载 { $load }/{ $max-load }
+operator-cli-dead-op = { $uid }  { $seq }  种类 { $kind }  搁置于 { $parked-at }  { $reason }
+operator-cli-dead-ops-none = 没有匹配的死信操作。
+operator-cli-dead-ops-more = 可能还有更多死信操作。如需下一页，请使用相同的全局选项运行 { $command }。
+operator-cli-dead-op-queued = 玩家 { $uid } 的死信操作 { $seq } 已作为变更 { $change } 排入队列。
+operator-cli-dead-op-requeued = 已将玩家 { $uid } 的死信操作 { $seq } 作为变更 { $change } 重新排入队列。
+operator-cli-audit-none = 没有匹配的审计记录。
+operator-cli-audit-typed = 输入：{ $line }
+operator-cli-audit-ran = 运行：{ $line }
+
+## Shell
+
+operator-cli-editor-failed = 行编辑器未能启动：{ $error }。
+operator-cli-line-unread = 无法读取一行：{ $error }。
+operator-cli-target = 命令指向 @{ $uid }。
+operator-cli-target-none = 命令未指向任何已记住的玩家。输入 target <uid> 记住一个。
+operator-cli-target-set = 命令现在指向 @{ $uid }。
+operator-cli-target-cleared = 命令不再指向已记住的玩家。
+operator-cli-target-invalid = 应为 uid、@<uid> 或 off，但得到“{ $word }”。
+operator-cli-wait-stopped = 已停止等待服务器。它可能仍会运行这一行。
+operator-cli-no-commands = 此令牌在此区域中不能运行任何命令。
+operator-cli-aliases = 别名：{ $aliases }。

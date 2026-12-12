@@ -4,6 +4,7 @@ use std::time::Duration;
 
 use open_shen_command_dispatch::{BoxFuture, Call, Hooks, Prepared, Ran};
 use open_shen_commands::{Lookup, Origin, Reply};
+use open_shen_i18n::Locale;
 use open_shen_resources::Lang;
 use open_shen_transport::admin::AdminError;
 use open_shen_types::Uid;
@@ -71,8 +72,15 @@ impl Hooks for GameHooks {
         Handler::Remote(tree_hash)
     }
 
+    fn locale(&self, language: Option<&str>) -> Locale {
+        Locale::from(self.lang_of(language))
+    }
+
+    /// Names in the console's language when the pack has none in the line's.
     fn lookup(&self, language: Option<&str>) -> Box<dyn Lookup + '_> {
-        let lookup = PackLookup::new(&self.env.data, self.lang_of(language));
+        let names = self.env.data.names();
+        let lang = language.and_then(lang_of).filter(|lang| names.has(*lang));
+        let lookup = PackLookup::new(&self.env.data, lang.unwrap_or(self.lang));
 
         Box::new(lookup.with_groups(self.env.preset.group_index()))
     }
@@ -100,9 +108,24 @@ fn stopped(error: &JoinError) -> AdminError {
     AdminError::Internal("the command stopped before it answered".to_owned())
 }
 
-/// The language a dispatcher line names by its code, `Lang::suffix`.
+/// The language a dispatcher line names by its `Lang::suffix` or BCP 47 tag.
 pub(super) fn lang_of(code: &str) -> Option<Lang> {
-    Lang::ALL
+    let suffix = Lang::ALL
         .into_iter()
-        .find(|lang| lang.suffix().eq_ignore_ascii_case(code))
+        .find(|lang| lang.suffix().eq_ignore_ascii_case(code));
+
+    suffix.or_else(|| Locale::from_tag(code).map(Lang::from))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_line_names_its_language_by_text_map_code_or_bcp_47_tag() {
+        assert_eq!(lang_of("chs"), Some(Lang::Chs));
+        assert_eq!(lang_of("ja-JP"), Some(Lang::Jp));
+        assert_eq!(lang_of("zh_tw"), Some(Lang::Cht));
+        assert_eq!(lang_of("Klingon"), None);
+    }
 }

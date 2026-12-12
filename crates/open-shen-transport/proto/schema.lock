@@ -84,6 +84,10 @@ message AnnounceOp
 message AnnouncedHomeBody
   field 1 owner_uid uint32 implicit
   field 2 home_epoch fixed64 implicit
+message ApiKeyInfo
+  field 1 name string implicit
+  field 2 created_at_ms uint64 implicit
+  field 3 created_by string implicit
 message AppendAuditReq
   field 1 entry AuditEntry implicit
 message AppendAuditRsp
@@ -270,6 +274,14 @@ message CreateAccountRsp
   field 1 retcode int32 implicit
   field 2 account AccountInfo implicit
   field 3 reason string implicit
+message CreateApiKeyReq
+  field 1 name string implicit
+  field 2 created_by string implicit
+message CreateApiKeyRsp
+  field 1 retcode int32 implicit
+  field 2 info ApiKeyInfo implicit
+  field 3 key string implicit
+  field 4 reason string implicit
 message CreateGcgDuelReq
   field 1 business_type uint32 implicit
   field 2 game_id uint32 implicit
@@ -658,6 +670,10 @@ message KickPlayerReq
 message KickPlayerRsp
   field 1 retcode int32 implicit
   field 2 outcome KickOutcome implicit
+message ListApiKeysReq
+message ListApiKeysRsp
+  field 1 retcode int32 implicit
+  field 2 keys ApiKeyInfo repeated
 message ListAuditReq
   field 1 since_ms uint64 implicit
   field 2 until_ms uint64 implicit
@@ -1106,6 +1122,11 @@ message ReplacePermissionsRsp
 message ResetAvatarRename
   field 1 avatar_id uint32 implicit
   field 2 reason ResetAvatarRenameReason implicit
+message RevokeApiKeyReq
+  field 1 name string implicit
+message RevokeApiKeyRsp
+  field 1 retcode int32 implicit
+  field 2 revoked bool implicit
 message RevokeGlobalMailReq
   field 1 id uint32 implicit
 message RevokeGlobalMailRsp

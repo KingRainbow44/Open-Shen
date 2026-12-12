@@ -15,10 +15,11 @@ use crate::backend::postgres::PgStore;
 #[cfg(feature = "sqlite")]
 use crate::backend::sqlite::SqliteStore;
 use crate::{
-    AccountRow, AuditFilter, AuditRow, Backend, BlockRecord, BlockWrite, DataError, DataVersion,
-    DatabaseConfig, DeadOfflineOpRow, GachaRecordRow, GachaRecordWrite, HomeRecord, HomeWrite,
-    MultiBlobKey, MultiBlobRecord, NewAccount, OfflineOpRequestId, OfflineOpRow, OfflineOpSeq,
-    PlayerRecord, PlayerSummary, PlayerWrite, SaveOutcome, SettingRow, TokenKind, TokenRow, UidRow,
+    AccountRow, ApiKeyRow, AuditFilter, AuditRow, Backend, BlockRecord, BlockWrite, DataError,
+    DataVersion, DatabaseConfig, DeadOfflineOpRow, GachaRecordRow, GachaRecordWrite, HomeRecord,
+    HomeWrite, IdentityRow, MultiBlobKey, MultiBlobRecord, NewAccount, OfflineOpRequestId,
+    OfflineOpRow, OfflineOpSeq, PlayerRecord, PlayerSummary, PlayerWrite, SaveOutcome, SettingRow,
+    TokenKind, TokenRow, UidRow,
 };
 
 pub enum Store {
@@ -165,7 +166,7 @@ impl Store {
         forward!(self.reactivate_account(account, now))
     }
 
-    /// Removes accounts whose `purge_after` has passed, oldest first, and their tokens.
+    /// Removes accounts whose `purge_after` has passed, oldest first, their tokens and identities.
     pub async fn purge_due(&self, now: UnixMillis) -> Result<Vec<AccountId>, DataError> {
         forward!(self.purge_due(now))
     }
@@ -188,6 +189,89 @@ impl Store {
 
     pub async fn delete_expired_tokens(&self, now: UnixMillis) -> Result<u64, DataError> {
         forward!(self.delete_expired_tokens(now))
+    }
+
+    /// Deletes the token and returns it, expired or not.
+    ///
+    /// Of racing takes only one gets the row.
+    pub async fn take_token(
+        &self,
+        kind: TokenKind,
+        key: &str,
+    ) -> Result<Option<TokenRow>, DataError> {
+        forward!(self.take_token(kind, key))
+    }
+
+    /// Writes `password_hash` and stamps `password_changed_at` with `now`.
+    ///
+    /// False when no such account exists.
+    pub async fn set_account_password(
+        &self,
+        account: AccountId,
+        password_hash: &str,
+        now: UnixMillis,
+    ) -> Result<bool, DataError> {
+        forward!(self.set_account_password(account, password_hash, now))
+    }
+
+    /// Writes only `email` and `email_verified_at`; a taken address is `EmailTaken`.
+    ///
+    /// False when no such account exists.
+    pub async fn set_account_email(
+        &self,
+        account: AccountId,
+        email: Option<&str>,
+        verified_at: Option<UnixMillis>,
+        now: UnixMillis,
+    ) -> Result<bool, DataError> {
+        forward!(self.set_account_email(account, email, verified_at, now))
+    }
+
+    /// A taken name is `ApiKeyTaken`.
+    pub async fn insert_api_key(&self, row: &ApiKeyRow) -> Result<(), DataError> {
+        forward!(self.insert_api_key(row))
+    }
+
+    pub async fn api_key_by_hash(&self, key_hash: &str) -> Result<Option<ApiKeyRow>, DataError> {
+        forward!(self.api_key_by_hash(key_hash))
+    }
+
+    /// In name order.
+    pub async fn list_api_keys(&self) -> Result<Vec<ApiKeyRow>, DataError> {
+        forward!(self.list_api_keys())
+    }
+
+    /// False when no key has that name.
+    pub async fn delete_api_key(&self, name: &str) -> Result<bool, DataError> {
+        forward!(self.delete_api_key(name))
+    }
+
+    /// A pair linked to any account, this one included, is `IdentityTaken`.
+    pub async fn link_identity(&self, row: &IdentityRow) -> Result<(), DataError> {
+        forward!(self.link_identity(row))
+    }
+
+    pub async fn identity(
+        &self,
+        provider: &str,
+        subject: &str,
+    ) -> Result<Option<IdentityRow>, DataError> {
+        forward!(self.identity(provider, subject))
+    }
+
+    /// Oldest link first.
+    pub async fn identities(&self, account: AccountId) -> Result<Vec<IdentityRow>, DataError> {
+        forward!(self.identities(account))
+    }
+
+    /// False when the pair is not linked to `account`.
+    pub async fn unlink_identity(
+        &self,
+        account: AccountId,
+        provider: &str,
+        subject: &str,
+    ) -> Result<bool, DataError> {
+        forward!(self.unlink_identity(account, provider, subject))
     }
 
     /// Sets `to` on every account whose permissions equal `from`, returning the changed rows.
@@ -649,6 +733,10 @@ pub(crate) fn token_kind(code: i64) -> Option<TokenKind> {
         1 => Some(TokenKind::Session),
         2 => Some(TokenKind::Combo),
         4 => Some(TokenKind::Authkey),
+        5 => Some(TokenKind::WebSession),
+        6 => Some(TokenKind::PasswordReset),
+        7 => Some(TokenKind::EmailVerify),
+        8 => Some(TokenKind::EmailChange),
         _ => None,
     }
 }

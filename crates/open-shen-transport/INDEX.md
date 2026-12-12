@@ -57,7 +57,8 @@ the `Broker` handle and its NATS, hub and in-process backends.
 - `proto/schema.lock`: Field numbers of every message in `proto/`, checked by
   `schema_matches_the_lock_file` in `src/lib.rs`.
 - `proto/sdk.proto`: Sdk's operations: token verify, account lookup, create, permissions, bans,
-  delete and reactivate, `AccountChangedNotify`, authkeys, runtime settings and the admin audit.
+  delete and reactivate, `AccountChangedNotify`, authkeys, runtime settings, the admin audit and
+  the `/api/v1` key create, list and revoke.
 - `proto/tunnel.proto`: Tunnel negotiation (`TunnelOpenReq`, `TunnelOpenRsp`, `TunnelHello`,
   `TunnelHelloOk`) and session control bodies (`TunnelSessionOpen`; its trace rides the
   frame's `TRACE_ID` flag, field 7 reserved).
@@ -89,7 +90,8 @@ the `Broker` handle and its NATS, hub and in-process backends.
   `list_servers`, export and the whole-player import, account and uid bans, deletes and
   reactivation, global mail and calendar entries on partition 0, the dead-letter list, show, replay
   and discard, `proto_op` on every gate (a typed call's row carrying both lines),
-  `set_maintenance`, `list_audit`, the region clock op on
+  `set_maintenance`, `list_audit`, `create_api_key`, `list_api_keys` and `revoke_api_key` (the
+  key in the reply only, never its row), the region clock op on
   sdk's `clock/<region>`; `next_offset` and `clock_lines`, the clock op's arithmetic and reply
   (`clock.rs`); `audit` and the one row each call ends with, a routed custom op named by its
   command and carrying both lines, and `audit_outcome` (a reply's row: "ok", or a warning's or

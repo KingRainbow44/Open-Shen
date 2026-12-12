@@ -11,10 +11,11 @@ use std::time::Duration;
 use ::mongodb::bson::{Binary, Document, doc, spec::BinarySubtype};
 use metrics_util::debugging::{DebugValue, DebuggingRecorder};
 use open_shen_data::{
-    AccountRow, AuditFilter, AuditRow, BAN_PERMANENT, Backend, BlobKind, BlockWrite, DataError,
-    DataVersion, DatabaseConfig, DeadOfflineOpRow, GachaRecordWrite, HomeWrite, MultiBlobKey,
-    MultiBlobRecord, NewAccount, OfflineOpRequestId, OfflineOpRow, OfflineOpSeq, PlayerSummary,
-    PlayerWrite, SaveOutcome, SealedBlob, SettingRow, Store, TokenKind, TokenRow,
+    AccountRow, ApiKeyRow, AuditFilter, AuditRow, BAN_PERMANENT, Backend, BlobKind, BlockWrite,
+    DataError, DataVersion, DatabaseConfig, DeadOfflineOpRow, GachaRecordWrite, HomeWrite,
+    IdentityRow, MultiBlobKey, MultiBlobRecord, NewAccount, OfflineOpRequestId, OfflineOpRow,
+    OfflineOpSeq, PlayerSummary, PlayerWrite, SaveOutcome, SealedBlob, SettingRow, Store,
+    TokenKind, TokenRow,
 };
 use open_shen_types::{AccountId, BlockId, ItemId, PermissionSet, Uid, UnixMillis};
 
@@ -560,6 +561,12 @@ suite!(
         multi_blobs_load_all_keys_of_one_owner_in_key_order,
         a_multi_blob_save_with_a_lower_version_is_stale,
         a_deleted_multi_blob_loads_as_absent,
+        a_taken_token_is_handed_out_once_with_its_detail,
+        a_password_write_stamps_password_changed_at,
+        an_email_write_sets_the_verified_stamp_and_refuses_a_taken_address,
+        api_keys_are_listed_by_name_found_by_hash_and_deleted,
+        identities_link_once_list_per_account_and_unlink_only_from_their_own,
+        purging_an_account_removes_its_identities,
     ],
     file: [
         a_second_connect_keeps_the_stored_rows,
@@ -911,6 +918,7 @@ async fn expired_tokens_are_deleted_and_live_ones_kept(db: &TestDb) {
         kind,
         created_at: UnixMillis(1),
         expires_at: UnixMillis(expires_at),
+        detail: None,
     };
 
     store
@@ -1651,6 +1659,7 @@ async fn purge_due_removes_only_accounts_past_purge_after(db: &TestDb) {
             kind: TokenKind::Session,
             created_at: UnixMillis(1),
             expires_at: UnixMillis(10_000),
+            detail: None,
         };
         store.insert_token(&token).await.unwrap();
     }
@@ -3856,4 +3865,184 @@ async fn a_database_migrated_through_0009_without_0003_gains_multi_blob(db: &Tes
     let row = multi_blob(2, 0, 1, 1, b"late");
     let saved = store.save_multi_blob(&row, UnixMillis(1)).await.unwrap();
     assert_eq!(saved, SaveOutcome::Written);
+}
+
+async fn a_taken_token_is_handed_out_once_with_its_detail(db: &TestDb) {
+    let store = db.store().await;
+    let token = TokenRow {
+        token_key: "reset".into(),
+        account_id: account(&store, "nahida").await.id,
+        kind: TokenKind::EmailChange,
+        created_at: UnixMillis(1),
+        expires_at: UnixMillis(10),
+        detail: Some("nahida@sumeru.com".into()),
+    };
+    store.insert_token(&token).await.unwrap();
+
+    let wrong_kind = store.take_token(TokenKind::EmailVerify, "reset").await;
+    assert_eq!(wrong_kind.unwrap(), None);
+    let taken = store.take_token(TokenKind::EmailChange, "reset").await;
+    assert_eq!(taken.unwrap(), Some(token));
+    let again = store.take_token(TokenKind::EmailChange, "reset").await;
+    assert_eq!(again.unwrap(), None);
+}
+
+async fn a_password_write_stamps_password_changed_at(db: &TestDb) {
+    let store = db.store().await;
+    let id = account(&store, "alhaitham").await.id;
+
+    assert!(
+        store
+            .set_account_password(id, "", UnixMillis(5000))
+            .await
+            .unwrap()
+    );
+    let row = store.account_by_id(id).await.unwrap().unwrap();
+    assert_eq!(row.password_hash, "");
+    assert_eq!(row.password_changed_at, UnixMillis(5000));
+
+    let missing = store.set_account_password(AccountId(999), "", UnixMillis(1));
+    assert!(!missing.await.unwrap());
+}
+
+async fn an_email_write_sets_the_verified_stamp_and_refuses_a_taken_address(db: &TestDb) {
+    let store = db.store().await;
+    let first = account(&store, "kaveh").await.id;
+    let second = account(&store, "tighnari").await.id;
+    assert_eq!(
+        store
+            .account_by_id(first)
+            .await
+            .unwrap()
+            .unwrap()
+            .email_verified_at,
+        None
+    );
+
+    let verified = Some(UnixMillis(2000));
+    let set = store.set_account_email(first, Some("Kaveh@Sumeru.com"), verified, UnixMillis(2000));
+    assert!(set.await.unwrap());
+    let row = store.account_by_id(first).await.unwrap().unwrap();
+    assert_eq!(row.email.as_deref(), Some("kaveh@sumeru.com"));
+    assert_eq!(row.email_verified_at, verified);
+    assert_eq!(
+        store
+            .account_by_email("kaveh@sumeru.com")
+            .await
+            .unwrap()
+            .unwrap()
+            .id,
+        first
+    );
+
+    let taken = store.set_account_email(second, Some("kaveh@sumeru.com"), None, UnixMillis(3));
+    assert!(matches!(taken.await, Err(DataError::EmailTaken(_))));
+    let username = store.set_account_email(second, Some("kaveh"), None, UnixMillis(3));
+    assert!(matches!(username.await, Err(DataError::EmailTaken(_))));
+
+    assert!(
+        store
+            .set_account_email(first, None, None, UnixMillis(4))
+            .await
+            .unwrap()
+    );
+    let cleared = store.account_by_id(first).await.unwrap().unwrap();
+    assert_eq!((cleared.email, cleared.email_verified_at), (None, None));
+    let freed = store.set_account_email(second, Some("kaveh@sumeru.com"), None, UnixMillis(5));
+    assert!(freed.await.unwrap());
+}
+
+async fn api_keys_are_listed_by_name_found_by_hash_and_deleted(db: &TestDb) {
+    let store = db.store().await;
+    let key = |name: &str, hash: &str| ApiKeyRow {
+        name: name.into(),
+        key_hash: hash.into(),
+        created_at: UnixMillis(7),
+        created_by: "ops".into(),
+    };
+    store.insert_api_key(&key("website", "aa")).await.unwrap();
+    store.insert_api_key(&key("discord", "bb")).await.unwrap();
+
+    let taken = store.insert_api_key(&key("website", "cc")).await;
+    assert!(matches!(taken, Err(DataError::ApiKeyTaken(name)) if name == "website"));
+    let names: Vec<_> = store
+        .list_api_keys()
+        .await
+        .unwrap()
+        .into_iter()
+        .map(|row| row.name)
+        .collect();
+    assert_eq!(names, ["discord", "website"]);
+    assert_eq!(
+        store.api_key_by_hash("aa").await.unwrap(),
+        Some(key("website", "aa"))
+    );
+
+    assert!(store.delete_api_key("website").await.unwrap());
+    assert!(!store.delete_api_key("website").await.unwrap());
+    assert_eq!(store.api_key_by_hash("aa").await.unwrap(), None);
+}
+
+async fn identities_link_once_list_per_account_and_unlink_only_from_their_own(db: &TestDb) {
+    let store = db.store().await;
+    let owner = account(&store, "cyno").await.id;
+    let other = account(&store, "collei").await.id;
+    let identity = |provider: &str, subject: &str, account_id, created_at| IdentityRow {
+        provider: provider.into(),
+        subject: subject.into(),
+        account_id,
+        created_at: UnixMillis(created_at),
+    };
+
+    let discord = identity("discord", "1234", owner, 2);
+    let github = identity("github", "cyno", owner, 1);
+    store.link_identity(&discord).await.unwrap();
+    store.link_identity(&github).await.unwrap();
+    let taken = store
+        .link_identity(&identity("discord", "1234", other, 3))
+        .await;
+    assert!(matches!(taken, Err(DataError::IdentityTaken { .. })));
+
+    assert_eq!(
+        store.identities(owner).await.unwrap(),
+        [github.clone(), discord.clone()]
+    );
+    assert_eq!(
+        store.identity("discord", "1234").await.unwrap(),
+        Some(discord)
+    );
+    assert!(store.identities(other).await.unwrap().is_empty());
+
+    assert!(
+        !store
+            .unlink_identity(other, "github", "cyno")
+            .await
+            .unwrap()
+    );
+    assert!(
+        store
+            .unlink_identity(owner, "github", "cyno")
+            .await
+            .unwrap()
+    );
+    assert_eq!(store.identity("github", "cyno").await.unwrap(), None);
+}
+
+async fn purging_an_account_removes_its_identities(db: &TestDb) {
+    let store = db.store().await;
+    let id = account(&store, "dehya").await.id;
+    let identity = IdentityRow {
+        provider: "discord".into(),
+        subject: "42".into(),
+        account_id: id,
+        created_at: UnixMillis(1),
+    };
+    store.link_identity(&identity).await.unwrap();
+    store
+        .mark_account_deleted(id, UnixMillis(2), UnixMillis(3), UnixMillis(2))
+        .await
+        .unwrap();
+
+    assert_eq!(store.purge_due(UnixMillis(4)).await.unwrap(), [id]);
+    assert_eq!(store.identity("discord", "42").await.unwrap(), None);
 }

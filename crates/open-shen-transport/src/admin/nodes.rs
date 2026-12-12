@@ -29,11 +29,14 @@ pub enum AdminNode {
     OfflineOpDiscard,
     ProtoRemap,
     ProtoSchema,
+    ApiKeyCreate,
+    ApiKeyRead,
+    ApiKeyRevoke,
     Run,
 }
 
 impl AdminNode {
-    pub const ALL: [Self; 22] = [
+    pub const ALL: [Self; 25] = [
         Self::AccountCreate,
         Self::AccountPermissions,
         Self::AccountRead,
@@ -55,6 +58,9 @@ impl AdminNode {
         Self::OfflineOpDiscard,
         Self::ProtoRemap,
         Self::ProtoSchema,
+        Self::ApiKeyCreate,
+        Self::ApiKeyRead,
+        Self::ApiKeyRevoke,
         Self::Run,
     ];
 
@@ -81,6 +87,9 @@ impl AdminNode {
             Self::OfflineOpDiscard => "admin.offline_op.discard",
             Self::ProtoRemap => "admin.proto.remap",
             Self::ProtoSchema => "admin.proto.schema",
+            Self::ApiKeyCreate => "admin.api_key.create",
+            Self::ApiKeyRead => "admin.api_key.read",
+            Self::ApiKeyRevoke => "admin.api_key.revoke",
             Self::Run => "admin.run",
         }
     }
@@ -640,6 +649,23 @@ mod tests {
                 "admin.offline_op.read",
                 "admin.offline_op.replay",
                 "admin.offline_op.discard"
+            ]
+        );
+    }
+
+    #[test]
+    fn each_api_key_call_needs_its_own_node() {
+        let nodes = [
+            AdminNode::ApiKeyCreate,
+            AdminNode::ApiKeyRead,
+            AdminNode::ApiKeyRevoke,
+        ];
+        assert_eq!(
+            nodes.map(AdminNode::as_str),
+            [
+                "admin.api_key.create",
+                "admin.api_key.read",
+                "admin.api_key.revoke"
             ]
         );
     }

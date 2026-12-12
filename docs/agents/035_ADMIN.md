@@ -686,6 +686,9 @@ pub fn check_grant(held: &PermissionSet, granted: &PermissionSet, current: &Perm
 | calendar entry set, remove (activity, gacha banner and battle pass kinds) | `admin.activity.calendar` |
 | protocol remap, clear remaps | `admin.proto.remap` |
 | protocol schema load | `admin.proto.schema` |
+| `/api/v1` key create | `admin.api_key.create`, and the token must hold `*` |
+| `/api/v1` key list | `admin.api_key.read` |
+| `/api/v1` key revoke | `admin.api_key.revoke` |
 | run a command line | `admin.run`, then the command's own nodes |
 
 `.others` applies to the `command.*` nodes only; an `admin.*` node always acts on someone else.

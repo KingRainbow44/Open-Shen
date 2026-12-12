@@ -12,11 +12,12 @@ use serde_json::Value;
 use tracing::warn;
 use zeroize::Zeroizing;
 
+use crate::api::config::{self as frontend, FrontendConfig};
 use crate::http::announce::{Announcements, AnnouncementsConfig};
 use crate::http::gate::GateEndpoint;
 use crate::http::geoip::{GeoIpConfig, is_country_code};
 use crate::http::patch::http_origin;
-use crate::http::stubs::StubSet;
+use crate::http::stubs::{StubSet, client_registration};
 
 const PASSWORD_KEY_FILES: [&str; 2] = ["password.pem", "password.der"];
 
@@ -73,6 +74,8 @@ pub struct SdkConfig {
     pub gate_address: Option<GateEndpoint>,
     /// The origin `/server.json` names for this sdk. Unset or empty, the request's own.
     pub public_url: Option<String>,
+    /// Present, the sdk serves the `/api/v1` account API.
+    pub frontend: Option<FrontendConfig>,
     pub http: HttpConfig,
     pub database: DatabaseConfig,
     /// From `[crypto]`, set by `load_config`.
@@ -160,6 +163,23 @@ pub fn load_config(doc: &ConfigDoc) -> Result<SdkConfig, ConfigError> {
     }
 
     config.heartbeat_interval = Duration::from_millis(broker.heartbeat_interval_ms);
+    if let Some(frontend) = config.frontend.as_mut() {
+        frontend::validate(frontend).map_err(|(key, detail)| ConfigError::Invalid {
+            path: "sdk".into(),
+            key,
+            detail,
+        })?;
+        if config.auto_create && frontend.require_email_verification {
+            return Err(ConfigError::Invalid {
+                path: "sdk".into(),
+                key: "auto_create",
+                detail: "an auto-created account has no email, so it could never log in while \
+                         [sdk.frontend] require_email_verification is on"
+                    .into(),
+            });
+        }
+    }
+
     validate(&config).map_err(|(key, detail)| ConfigError::Invalid {
         path: "sdk".into(),
         key,
@@ -272,7 +292,8 @@ fn check_nonzero(config: &SdkConfig) -> Result<(), (&'static str, String)> {
 
 fn check_static_files(config: &SdkConfig) -> Result<(), (&'static str, String)> {
     let static_dir = config.static_dir.as_deref();
-    StubSet::load(static_dir, config.registration, &Value::Array(Vec::new()))
+    let registration = client_registration(config);
+    StubSet::load(static_dir, registration, &Value::Array(Vec::new()))
         .map_err(|error| ("static_dir", error.to_string()))?;
     Announcements::load(&config.announcements, static_dir)
         .map_err(|error| ("announcements", error.to_string()))?;
@@ -388,6 +409,33 @@ kind = "in_process"
         assert_eq!(config.http.trusted_proxy_count.get(), 1);
         assert!(!config.http.trust_cf_connecting_ip);
         assert_eq!(config.heartbeat_interval, Duration::from_secs(5));
+    }
+
+    #[test]
+    fn auto_create_is_refused_while_email_verification_is_required() {
+        let frontend = "[sdk.frontend]\nfrontend_url = \"https://account.example.com\"\n\
+                        require_email_verification = true";
+        assert!(load("", frontend).is_ok());
+        assert_eq!(
+            rejected_key(load("auto_create = true", frontend)),
+            "auto_create"
+        );
+    }
+
+    #[test]
+    fn the_frontend_section_loads_its_defaults_and_checks_its_key_file() {
+        let config = load("", "[sdk.frontend]").unwrap();
+        let frontend = config.frontend.unwrap();
+        assert!(!frontend.require_email_verification);
+        assert_eq!(frontend.web_session_ttl_secs, 604_800);
+        assert_eq!(frontend.password_reset_ttl_secs, 3600);
+        assert!(load("", "").unwrap().frontend.is_none());
+
+        let missing = load(
+            "",
+            "[sdk.frontend]\nkey_file = \"/nonexistent/frontend.keys\"",
+        );
+        assert_eq!(rejected_key(missing), "frontend.key_file");
     }
 
     #[test]

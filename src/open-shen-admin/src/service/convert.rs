@@ -3,6 +3,7 @@ use std::net::IpAddr;
 use open_shen_admin_api::v1;
 use open_shen_commands::{Status, Style, Text};
 use open_shen_common::proto::{CalendarEntryBin, EntryConditionBin, ItemCount};
+use open_shen_i18n::{FluentValue, Locale};
 use open_shen_transport::admin::{
     AdminError, AdminOp, AnnounceOp, CommandSuggestion, ExportedBlock, ExportedPlayer, GodmodeOp,
     GrantItemsOp, GrantProductOp, HealOp, KickOp, OnlineCountOp, ProductKind, ProtoOp, QuestAction,
@@ -10,13 +11,13 @@ use open_shen_transport::admin::{
     SuggestCommandRsp, TeleportOp, UnlockMapCategory, UnlockMapOp, admin_op, text_mail,
 };
 use open_shen_transport::proto::{
-    AccountInfo, AuditEntry, AuditKind, AuditResult, AvatarRenameAuditResult, BanAccountReq,
-    BanUidReq, CalendarKeyBin, ChargeBack, CreateAccountReq, DeadOfflineOp, FieldRemapEntry,
-    FindPlayerReq, GetAccountReq, ListAuditReq, ListDeadOfflineOpsReq, PlayerLocation,
-    PlayerPresence, PlayerRowSummary, ProtoClearRemapsReq, ProtoLoadSchemaReq, ProtoRemapReq,
-    RemoveCalendarEntriesReq, ReplacePermissionsReq, ResetAvatarRename, ResetAvatarRenameReason,
-    SendGlobalMailReq, ServerInfo, SetCalendarEntriesReq, SetPermissionsReq, UidStandingRsp,
-    find_player_req, get_account_req,
+    AccountInfo, ApiKeyInfo, AuditEntry, AuditKind, AuditResult, AvatarRenameAuditResult,
+    BanAccountReq, BanUidReq, CalendarKeyBin, ChargeBack, CreateAccountReq, DeadOfflineOp,
+    FieldRemapEntry, FindPlayerReq, GetAccountReq, ListAuditReq, ListDeadOfflineOpsReq,
+    PlayerLocation, PlayerPresence, PlayerRowSummary, ProtoClearRemapsReq, ProtoLoadSchemaReq,
+    ProtoRemapReq, RemoveCalendarEntriesReq, ReplacePermissionsReq, ResetAvatarRename,
+    ResetAvatarRenameReason, SendGlobalMailReq, ServerInfo, SetCalendarEntriesReq,
+    SetPermissionsReq, UidStandingRsp, find_player_req, get_account_req,
 };
 use open_shen_transport::{Region, ServerState, ServiceKind, StopServerWindow};
 
@@ -24,20 +25,23 @@ use open_shen_transport::{Region, ServerState, ServiceKind, StopServerWindow};
 const EXPORT_FORMAT: u32 = 1;
 
 /// `""` is the admin server's own region.
-pub fn region(name: &str) -> Result<Option<Region>, AdminError> {
+pub fn region(name: &str, locale: Locale) -> Result<Option<Region>, AdminError> {
     if name.is_empty() {
         return Ok(None);
     }
     let region = Region::new(name);
 
     region.map(Some).map_err(|_| {
-        AdminError::BadArgument(format!(
-            "{} is not a region name. A region name is at most {} lowercase letters, \
-             digits and underscores, starts with a letter and is not \"global\".",
-            quoted(name),
-            Region::MAX_LEN
-        ))
+        let args = [
+            ("region", quoted(name).into()),
+            ("max", Region::MAX_LEN.into()),
+        ];
+        refused(locale, "admin-server-bad-region", &args)
     })
+}
+
+fn refused(locale: Locale, id: &str, args: &[(&str, FluentValue)]) -> AdminError {
+    AdminError::BadArgument(locale.format(id, args))
 }
 
 /// Quotes caller text, escaping `"`, `\`, controls, bidi and zero-width characters.
@@ -48,13 +52,11 @@ fn quoted(text: &str) -> String {
 /// The internal op of a `RunOp`.
 ///
 /// A request without an op is a bad argument.
-pub fn run_op(request: &v1::RunOpRequest) -> Result<AdminOp, AdminError> {
+pub fn run_op(request: &v1::RunOpRequest, locale: Locale) -> Result<AdminOp, AdminError> {
     use v1::run_op_request::Op as Api;
 
     let Some(op) = &request.op else {
-        return Err(AdminError::BadArgument(
-            "The request names no operation.".to_owned(),
-        ));
+        return Err(refused(locale, "admin-server-no-op", &[]));
     };
     let op = match op {
         Api::Give(give) => admin_op::Op::GrantItems(GrantItemsOp {
@@ -68,13 +70,13 @@ pub fn run_op(request: &v1::RunOpRequest) -> Result<AdminOp, AdminError> {
             z: tp.z,
             ..TeleportOp::default()
         }),
-        Api::Spawn(spawn) => admin_op::Op::Spawn(spawn_op(spawn)?),
+        Api::Spawn(spawn) => admin_op::Op::Spawn(spawn_op(spawn, locale)?),
         Api::SetProp(prop) => admin_op::Op::SetProp(SetPropOp {
             prop: prop.prop.clone(),
             value: prop.value,
             ..SetPropOp::default()
         }),
-        Api::Quest(quest) => admin_op::Op::Quest(quest_op(quest)?),
+        Api::Quest(quest) => admin_op::Op::Quest(quest_op(quest, locale)?),
         Api::Heal(_) => admin_op::Op::Heal(HealOp::default()),
         Api::Kick(_) => admin_op::Op::Kick(KickOp::default()),
         Api::OnlineCount(_) => admin_op::Op::OnlineCount(OnlineCountOp::default()),
@@ -95,14 +97,14 @@ pub fn run_op(request: &v1::RunOpRequest) -> Result<AdminOp, AdminError> {
         Api::Godmode(godmode) => {
             admin_op::Op::Godmode(GodmodeOp { on: godmode.on, ..GodmodeOp::default() })
         }
-        Api::UnlockMap(unlock) => admin_op::Op::UnlockMap(unlock_map_op(unlock)?),
-        Api::GrantProduct(product) => admin_op::Op::GrantProduct(product_op(product)?),
+        Api::UnlockMap(unlock) => admin_op::Op::UnlockMap(unlock_map_op(unlock, locale)?),
+        Api::GrantProduct(product) => admin_op::Op::GrantProduct(product_op(product, locale)?),
         Api::QuestReport(report) => admin_op::Op::QuestReport(QuestReportOp {
             json: report.json,
             main_id: report.main_id,
             ..QuestReportOp::default()
         }),
-        Api::AuditResult(verdict) => admin_op::Op::AuditResult(audit_result(verdict)?),
+        Api::AuditResult(verdict) => admin_op::Op::AuditResult(audit_result(verdict, locale)?),
         Api::ChargeBack(charge) => admin_op::Op::ChargeBack(ChargeBack {
             currency: charge.currency,
             amount: charge.amount,
@@ -116,20 +118,20 @@ pub fn run_op(request: &v1::RunOpRequest) -> Result<AdminOp, AdminError> {
                 ..AvatarRenameAuditResult::default()
             })
         }
-        Api::ResetAvatarRename(reset) => admin_op::Op::ResetAvatarRename(rename_reset(reset)?),
+        Api::ResetAvatarRename(reset) => {
+            admin_op::Op::ResetAvatarRename(rename_reset(reset, locale)?)
+        }
     };
 
     Ok(AdminOp { op: Some(op), ..AdminOp::default() })
 }
 
-fn spawn_op(spawn: &v1::Spawn) -> Result<SpawnOp, AdminError> {
+fn spawn_op(spawn: &v1::Spawn, locale: Locale) -> Result<SpawnOp, AdminError> {
     let kind = match spawn.kind() {
         v1::spawn::Kind::Monster => SpawnKind::MONSTER,
         v1::spawn::Kind::Gadget => SpawnKind::GADGET,
         v1::spawn::Kind::Unspecified => {
-            return Err(AdminError::BadArgument(
-                "A spawn needs a monster or gadget kind.".to_owned(),
-            ));
+            return Err(refused(locale, "admin-server-spawn-kind", &[]));
         }
     };
 
@@ -142,15 +144,13 @@ fn spawn_op(spawn: &v1::Spawn) -> Result<SpawnOp, AdminError> {
     })
 }
 
-fn product_op(product: &v1::GrantProduct) -> Result<GrantProductOp, AdminError> {
+fn product_op(product: &v1::GrantProduct, locale: Locale) -> Result<GrantProductOp, AdminError> {
     let kind = match product.kind() {
         v1::grant_product::Kind::Mcoin => ProductKind::MCOIN,
         v1::grant_product::Kind::Card => ProductKind::CARD,
         v1::grant_product::Kind::BattlePass => ProductKind::BATTLE_PASS,
         v1::grant_product::Kind::Unspecified => {
-            return Err(AdminError::BadArgument(
-                "The product kind must be MCOIN, CARD or BATTLE_PASS.".to_owned(),
-            ));
+            return Err(refused(locale, "admin-server-product-kind", &[]));
         }
     };
 
@@ -162,7 +162,7 @@ fn product_op(product: &v1::GrantProduct) -> Result<GrantProductOp, AdminError> 
 }
 
 /// An unknown category is refused, as prost's getter would read it as all.
-fn unlock_map_op(unlock: &v1::UnlockMap) -> Result<UnlockMapOp, AdminError> {
+fn unlock_map_op(unlock: &v1::UnlockMap, locale: Locale) -> Result<UnlockMapOp, AdminError> {
     let category = match v1::unlock_map::Category::try_from(unlock.category) {
         Ok(v1::unlock_map::Category::All) => UnlockMapCategory::ALL,
         Ok(v1::unlock_map::Category::Waypoints) => UnlockMapCategory::WAYPOINTS,
@@ -170,10 +170,7 @@ fn unlock_map_op(unlock: &v1::UnlockMap) -> Result<UnlockMapOp, AdminError> {
         Ok(v1::unlock_map::Category::Domains) => UnlockMapCategory::DOMAINS,
         Ok(v1::unlock_map::Category::World) => UnlockMapCategory::WORLD,
         Err(_) => {
-            return Err(AdminError::BadArgument(
-                "The map category must be CATEGORY_ALL, WAYPOINTS, STATUES, DOMAINS or WORLD."
-                    .to_owned(),
-            ));
+            return Err(refused(locale, "admin-server-map-category", &[]));
         }
     };
 
@@ -181,19 +178,15 @@ fn unlock_map_op(unlock: &v1::UnlockMap) -> Result<UnlockMapOp, AdminError> {
 }
 
 /// A forced finish is refused as the console refuses `quest finish --force`.
-fn quest_op(quest: &v1::Quest) -> Result<QuestOp, AdminError> {
+fn quest_op(quest: &v1::Quest, locale: Locale) -> Result<QuestOp, AdminError> {
     let action = match quest.action() {
         v1::quest::Action::Accept => QuestAction::ACCEPT,
         v1::quest::Action::Finish if quest.force => {
-            return Err(AdminError::BadArgument(
-                "Force applies only to a quest accept. Drop force from the request.".to_owned(),
-            ));
+            return Err(refused(locale, "admin-server-force-finish", &[]));
         }
         v1::quest::Action::Finish => QuestAction::FINISH,
         v1::quest::Action::Unspecified => {
-            return Err(AdminError::BadArgument(
-                "A quest request needs an accept or finish action.".to_owned(),
-            ));
+            return Err(refused(locale, "admin-server-quest-action", &[]));
         }
     };
     Ok(QuestOp {
@@ -204,14 +197,12 @@ fn quest_op(quest: &v1::Quest) -> Result<QuestOp, AdminError> {
     })
 }
 
-fn audit_result(verdict: &v1::AuditResult) -> Result<AuditResult, AdminError> {
+fn audit_result(verdict: &v1::AuditResult, locale: Locale) -> Result<AuditResult, AdminError> {
     let kind = match verdict.kind() {
         v1::audit_result::Kind::Nickname => AuditKind::NICKNAME,
         v1::audit_result::Kind::Signature => AuditKind::SIGNATURE,
         v1::audit_result::Kind::Unspecified => {
-            return Err(AdminError::BadArgument(
-                "An audit result needs a nickname or signature kind.".to_owned(),
-            ));
+            return Err(refused(locale, "admin-server-audit-kind", &[]));
         }
     };
 
@@ -223,15 +214,16 @@ fn audit_result(verdict: &v1::AuditResult) -> Result<AuditResult, AdminError> {
     })
 }
 
-fn rename_reset(reset: &v1::ResetAvatarRename) -> Result<ResetAvatarRename, AdminError> {
+fn rename_reset(
+    reset: &v1::ResetAvatarRename,
+    locale: Locale,
+) -> Result<ResetAvatarRename, AdminError> {
     let reason = match reset.reason() {
         v1::reset_avatar_rename::Reason::IpBlackList => ResetAvatarRenameReason::IP_BLACK_LIST,
         v1::reset_avatar_rename::Reason::QuestAudit => ResetAvatarRenameReason::QUEST_AUDIT,
         v1::reset_avatar_rename::Reason::Active => ResetAvatarRenameReason::ACTIVE,
         v1::reset_avatar_rename::Reason::Unspecified => {
-            return Err(AdminError::BadArgument(
-                "A rename reset needs an IP black list, quest audit or active reason.".to_owned(),
-            ));
+            return Err(refused(locale, "admin-server-rename-reason", &[]));
         }
     };
 
@@ -259,6 +251,14 @@ pub fn account(info: AccountInfo) -> v1::Account {
         banned_until_ms: info.banned_until_ms,
         ban_reason: info.ban_reason,
         deleted_at_ms: info.deleted_at_ms,
+    }
+}
+
+pub fn api_key(info: ApiKeyInfo) -> v1::ApiKey {
+    v1::ApiKey {
+        name: info.name,
+        created_at_ms: info.created_at_ms,
+        created_by: info.created_by,
     }
 }
 
@@ -334,7 +334,7 @@ pub fn presence(location: PlayerLocation) -> v1::PlayerPresence {
 }
 
 /// `""` is every kind, else a server kind's label such as `"game"`.
-pub fn server_kind(label: &str) -> Result<u32, AdminError> {
+pub fn server_kind(label: &str, locale: Locale) -> Result<u32, AdminError> {
     if label.is_empty() {
         return Ok(0);
     }
@@ -342,11 +342,11 @@ pub fn server_kind(label: &str) -> Result<u32, AdminError> {
 
     kind.map(|kind| u32::from(kind as u8)).ok_or_else(|| {
         let labels: Vec<&str> = ServiceKind::ALL.iter().map(|kind| kind.label()).collect();
-        AdminError::BadArgument(format!(
-            "No server kind is called {}. The kinds are {}.",
-            quoted(label),
-            labels.join(", ")
-        ))
+        let args = [
+            ("kind", quoted(label).into()),
+            ("kinds", labels.join(", ").into()),
+        ];
+        refused(locale, "admin-server-bad-server-kind", &args)
     })
 }
 
@@ -390,13 +390,16 @@ pub fn player_export(player: ExportedPlayer, exported_at_ms: u64) -> v1::PlayerE
 ///
 /// An export of another format than 1 is refused.
 /// `was_online` is not part of the file.
-pub fn exported_player(export: v1::PlayerExport) -> Result<ExportedPlayer, AdminError> {
+pub fn exported_player(
+    export: v1::PlayerExport,
+    locale: Locale,
+) -> Result<ExportedPlayer, AdminError> {
     if export.format != EXPORT_FORMAT {
-        return Err(AdminError::BadArgument(format!(
-            "The export is in format {}, but this server reads format {EXPORT_FORMAT}. Export \
-             the player again from a server that writes format {EXPORT_FORMAT}.",
-            export.format
-        )));
+        let args = [
+            ("format", export.format.into()),
+            ("wanted", EXPORT_FORMAT.into()),
+        ];
+        return Err(refused(locale, "admin-server-export-format", &args));
     }
     let blocks = export.blocks.into_iter().map(|block| ExportedBlock {
         block_id: block.block_id,
@@ -578,14 +581,16 @@ pub fn load_schema(request: &v1::LoadProtoSchemaRequest) -> ProtoOp {
 /// An `allow_ips` entry that is not an IP address is a bad argument.
 pub fn maintenance_window(
     request: &v1::SetMaintenanceRequest,
+    locale: Locale,
 ) -> Result<StopServerWindow, AdminError> {
     let mut allow_ips = Vec::with_capacity(request.allow_ips.len());
     for text in &request.allow_ips {
         let ip = text.parse::<IpAddr>().map_err(|_| {
-            AdminError::BadArgument(format!(
-                "{} is not an IP address. Write an IPv4 or IPv6 address, such as 203.0.113.7.",
-                quoted(text)
-            ))
+            refused(
+                locale,
+                "admin-server-bad-ip",
+                &[("ip", quoted(text).into())],
+            )
         })?;
         allow_ips.push(ip);
     }
@@ -755,7 +760,10 @@ mod tests {
             }),
         ];
         for case in cases {
-            let op = run_op(&run_op_of(case.clone())).unwrap().op.unwrap();
+            let op = run_op(&run_op_of(case.clone()), Locale::EnUs)
+                .unwrap()
+                .op
+                .unwrap();
             match (case, op) {
                 (Api::Give(_), admin_op::Op::GrantItems(give)) => {
                     assert_eq!(give.items, [item(202, 1000)]);
@@ -832,14 +840,17 @@ mod tests {
     #[test]
     fn an_op_without_a_variant_is_invalid_argument() {
         let empty = v1::RunOpRequest::default();
-        assert!(matches!(run_op(&empty), Err(AdminError::BadArgument(_))));
+        assert!(matches!(
+            run_op(&empty, Locale::EnUs),
+            Err(AdminError::BadArgument(_))
+        ));
     }
 
     #[test]
     fn an_unspecified_spawn_kind_is_a_bad_argument() {
         let spawn = v1::run_op_request::Op::Spawn(v1::Spawn::default());
         assert!(matches!(
-            run_op(&run_op_of(spawn)),
+            run_op(&run_op_of(spawn), Locale::EnUs),
             Err(AdminError::BadArgument(_))
         ));
     }
@@ -847,7 +858,9 @@ mod tests {
     #[test]
     fn an_unlock_map_without_a_category_unlocks_everything() {
         let unlock = v1::run_op_request::Op::UnlockMap(v1::UnlockMap::default());
-        let Some(admin_op::Op::UnlockMap(op)) = run_op(&run_op_of(unlock)).unwrap().op else {
+        let Some(admin_op::Op::UnlockMap(op)) =
+            run_op(&run_op_of(unlock), Locale::EnUs).unwrap().op
+        else {
             panic!("not an unlock map");
         };
         assert_eq!(op.category, UnlockMapCategory::ALL);
@@ -857,7 +870,7 @@ mod tests {
     fn an_unknown_unlock_map_category_is_a_bad_argument() {
         let unlock = v1::run_op_request::Op::UnlockMap(v1::UnlockMap { category: 99 });
         assert!(matches!(
-            run_op(&run_op_of(unlock)),
+            run_op(&run_op_of(unlock), Locale::EnUs),
             Err(AdminError::BadArgument(_))
         ));
     }
@@ -868,7 +881,9 @@ mod tests {
             kind: v1::grant_product::Kind::BattlePass as i32,
             config_id: 0,
         });
-        let Some(admin_op::Op::GrantProduct(op)) = run_op(&run_op_of(product)).unwrap().op else {
+        let Some(admin_op::Op::GrantProduct(op)) =
+            run_op(&run_op_of(product), Locale::EnUs).unwrap().op
+        else {
             panic!("not a product grant");
         };
         assert_eq!((op.kind, op.config_id), (ProductKind::BATTLE_PASS, 0));
@@ -881,7 +896,7 @@ mod tests {
             config_id: 101,
         });
         assert!(matches!(
-            run_op(&run_op_of(product)),
+            run_op(&run_op_of(product), Locale::EnUs),
             Err(AdminError::BadArgument(_))
         ));
     }
@@ -894,7 +909,7 @@ mod tests {
             force: false,
         });
 
-        let op = run_op(&run_op_of(finish)).unwrap().op;
+        let op = run_op(&run_op_of(finish), Locale::EnUs).unwrap().op;
 
         let Some(admin_op::Op::Quest(quest)) = op else {
             panic!("{op:?} is not a quest op");
@@ -919,7 +934,7 @@ mod tests {
         for op in refused {
             assert!(
                 matches!(
-                    run_op(&run_op_of(op.clone())),
+                    run_op(&run_op_of(op.clone()), Locale::EnUs),
                     Err(AdminError::BadArgument(_))
                 ),
                 "{op:?}"
@@ -929,11 +944,17 @@ mod tests {
 
     #[test]
     fn a_region_name_must_be_a_valid_region() {
-        assert_eq!(region("").unwrap(), None);
-        assert_eq!(region("east").unwrap(), Some(Region::new("east").unwrap()));
-        assert!(matches!(region("global"), Err(AdminError::BadArgument(_))));
+        assert_eq!(region("", Locale::EnUs).unwrap(), None);
         assert_eq!(
-            region("e\x1b[2J").unwrap_err().to_string(),
+            region("east", Locale::EnUs).unwrap(),
+            Some(Region::new("east").unwrap())
+        );
+        assert!(matches!(
+            region("global", Locale::EnUs),
+            Err(AdminError::BadArgument(_))
+        ));
+        assert_eq!(
+            region("e\x1b[2J", Locale::EnUs).unwrap_err().to_string(),
             "\"e\\u{1b}[2J\" is not a region name. A region name is at most 32 lowercase \
              letters, digits and underscores, starts with a letter and is not \"global\"."
         );
@@ -950,10 +971,13 @@ mod tests {
 
     #[test]
     fn a_server_kind_is_its_label_and_empty_is_every_kind() {
-        assert_eq!(server_kind("").unwrap(), 0);
-        assert_eq!(server_kind("game").unwrap(), ServiceKind::Game as u32);
+        assert_eq!(server_kind("", Locale::EnUs).unwrap(), 0);
+        assert_eq!(
+            server_kind("game", Locale::EnUs).unwrap(),
+            ServiceKind::Game as u32
+        );
         assert!(matches!(
-            server_kind("cache"),
+            server_kind("cache", Locale::EnUs),
             Err(AdminError::BadArgument(_))
         ));
     }
@@ -1062,7 +1086,7 @@ mod tests {
     fn an_unspecified_rename_reset_reason_is_a_bad_argument() {
         let reset = v1::run_op_request::Op::ResetAvatarRename(v1::ResetAvatarRename::default());
         assert!(matches!(
-            run_op(&run_op_of(reset)),
+            run_op(&run_op_of(reset), Locale::EnUs),
             Err(AdminError::BadArgument(_))
         ));
     }
@@ -1071,7 +1095,7 @@ mod tests {
     fn an_unspecified_audit_kind_is_a_bad_argument() {
         let verdict = v1::run_op_request::Op::AuditResult(v1::AuditResult::default());
         assert!(matches!(
-            run_op(&run_op_of(verdict)),
+            run_op(&run_op_of(verdict), Locale::EnUs),
             Err(AdminError::BadArgument(_))
         ));
     }
@@ -1101,7 +1125,7 @@ mod tests {
             (export.format, export.exported_at_ms),
             (1, 1_800_000_000_000)
         );
-        assert_eq!(exported_player(export), Ok(exported()));
+        assert_eq!(exported_player(export, Locale::EnUs), Ok(exported()));
     }
 
     #[test]
@@ -1109,7 +1133,7 @@ mod tests {
         let export = v1::PlayerExport { format: 2, ..player_export(exported(), 1) };
 
         assert!(matches!(
-            exported_player(export),
+            exported_player(export, Locale::EnUs),
             Err(AdminError::BadArgument(_))
         ));
     }
@@ -1295,7 +1319,7 @@ mod tests {
             allow_ips: vec!["10.0.0.1".to_owned(), "::1".to_owned()],
         };
 
-        let window = maintenance_window(&request).unwrap();
+        let window = maintenance_window(&request, Locale::EnUs).unwrap();
 
         assert_eq!((window.begin_unix_secs, window.end_unix_secs), (10, 20));
         assert_eq!(
@@ -1312,7 +1336,7 @@ mod tests {
 
         let bad = v1::SetMaintenanceRequest { allow_ips: vec!["office".to_owned()], ..request };
         assert!(matches!(
-            maintenance_window(&bad),
+            maintenance_window(&bad, Locale::EnUs),
             Err(AdminError::BadArgument(_))
         ));
     }

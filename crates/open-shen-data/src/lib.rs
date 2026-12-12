@@ -35,10 +35,11 @@ pub use blob::{BlobError, BlobKind, MAX_UNCOMPRESSED, SealedBlob};
 pub use config::{Backend, DatabaseConfig};
 pub use error::DataError;
 pub use rows::{
-    AccountRow, AuditFilter, AuditRow, BAN_PERMANENT, BlockRecord, BlockWrite, DataVersion,
-    DeadOfflineOpRow, GachaRecordRow, GachaRecordWrite, HomeRecord, HomeWrite, MultiBlobKey,
-    MultiBlobRecord, NewAccount, OfflineOpRequestId, OfflineOpRow, OfflineOpSeq, PlayerRecord,
-    PlayerSummary, PlayerWrite, SaveOutcome, SettingRow, TokenKind, TokenRow, UidRow,
+    AccountRow, ApiKeyRow, AuditFilter, AuditRow, BAN_PERMANENT, BlockRecord, BlockWrite,
+    DataVersion, DeadOfflineOpRow, GachaRecordRow, GachaRecordWrite, HomeRecord, HomeWrite,
+    IdentityRow, MultiBlobKey, MultiBlobRecord, NewAccount, OfflineOpRequestId, OfflineOpRow,
+    OfflineOpSeq, PlayerRecord, PlayerSummary, PlayerWrite, SaveOutcome, SettingRow, TokenKind,
+    TokenRow, UidRow,
 };
 #[cfg(any(
     feature = "sqlite",

@@ -1,12 +1,13 @@
 //! `help`: the commands a caller may run, a page at a time, or one command in full.
 
+use open_shen_i18n::Locale;
 use open_shen_types::{PermissionNode, PermissionSet};
 
 use crate::error::{ErrorKind, Expectation, closest};
 use crate::grant::others;
 use crate::registry::{CommandRegistry, Found, is_below, overlaps};
 use crate::text::{Reply, Status, Text};
-use crate::tree::{CommandTree, NamedParam, NodeId, NodeKind, TargetRule};
+use crate::tree::{CommandTree, NamedParam, NodeId, NodeKind, TargetRule, localized};
 
 /// How `help` lays the command list out for the frontend that asked.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -38,15 +39,15 @@ impl HelpLayout {
 
 impl<H> CommandRegistry<H> {
     /// One line per command `held` may run, alphabetical: name, shortest usage, summary.
-    pub fn list(&self, held: &PermissionSet) -> Reply {
+    pub fn list(&self, held: &PermissionSet, locale: Locale) -> Reply {
         let builtins = self
             .builtins()
             .iter()
-            .map(|tree| (tree.name(), tree.summary_line(held)));
+            .map(|tree| (tree.name(), tree.summary_line(held, locale)));
         let commands = self
             .every_command()
             .filter(|tree| tree.allows_any(held))
-            .map(|tree| (tree.name(), tree.summary_line(held)));
+            .map(|tree| (tree.name(), tree.summary_line(held, locale)));
 
         let mut lines: Vec<(&str, Text)> = builtins.chain(commands).collect();
         lines.sort_by(|a, b| a.0.cmp(b.0));
@@ -64,11 +65,15 @@ impl<H> CommandRegistry<H> {
         held: &PermissionSet,
         layout: HelpLayout,
         page: u32,
+        locale: Locale,
     ) -> Result<Reply, ErrorKind> {
-        let commands = self.list(held).lines;
-        let others = self.other_nodes(held).into_iter().map(permission_line);
+        let commands = self.list(held, locale).lines;
+        let others = self
+            .other_nodes(held)
+            .into_iter()
+            .map(|node| permission_line(node, locale));
 
-        paged(commands, others.collect(), layout, page)
+        paged_in(commands, others.collect(), layout, page, locale)
     }
 
     /// `help <command> [subcommand...]`: the paths `held` may run there, and what they need.
@@ -77,8 +82,9 @@ impl<H> CommandRegistry<H> {
         command: &str,
         subcommands: &[&str],
         held: &PermissionSet,
+        locale: Locale,
     ) -> Result<Reply, ErrorKind> {
-        self.describe_in(command, subcommands, held, HelpLayout::Unpaged)
+        self.describe_in(command, subcommands, held, HelpLayout::Unpaged, locale)
     }
 
     pub(crate) fn describe_in(
@@ -87,12 +93,13 @@ impl<H> CommandRegistry<H> {
         subcommands: &[&str],
         held: &PermissionSet,
         layout: HelpLayout,
+        locale: Locale,
     ) -> Result<Reply, ErrorKind> {
         let max_paths = layout.max_paths();
         match self.find(command) {
-            Some(Found::Builtin(tree)) => tree.describe(subcommands, held, max_paths),
+            Some(Found::Builtin(tree)) => tree.describe(subcommands, held, max_paths, locale),
             Some(Found::Command(tree)) if tree.allows_any(held) => {
-                tree.describe(subcommands, held, max_paths)
+                tree.describe(subcommands, held, max_paths, locale)
             }
             _ => Err(self.unknown_command(command, held)),
         }
@@ -146,6 +153,7 @@ impl<H> CommandTree<H> {
         subcommands: &[&str],
         held: &PermissionSet,
         max_paths: usize,
+        locale: Locale,
     ) -> Result<Reply, ErrorKind> {
         let allowed = self.allowed_nodes(held);
         let mut node = Self::ROOT;
@@ -154,69 +162,76 @@ impl<H> CommandTree<H> {
         }
 
         let paths = self.paths_under(node, held);
-        let mut reply = Reply::info(self.heading());
+        let mut reply = Reply::info(self.heading(locale));
         for path in paths.iter().take(max_paths) {
-            reply = reply.line(self.path_line(path, held));
+            reply = reply.line(self.path_line(path, held, locale));
         }
 
         for param in self.params_around(node, &allowed, held) {
-            reply = reply.line(param.help_line());
+            reply = reply.line(param.help_line(locale));
         }
 
         if !self.aliases().is_empty() {
-            reply =
-                reply.line(Text::new().muted(format!("Aliases: {}.", self.aliases().join(", "))));
+            let aliases = [("aliases", self.aliases().join(", ").into())];
+            reply = reply.line(Text::new().muted(locale.format("commands-help-aliases", &aliases)));
         }
 
         if let Some(target) = self.target().description() {
-            reply = reply.line(Text::new().muted(target));
+            reply = reply.line(Text::new().muted(locale.text(target)));
         }
 
         if holds_star(held) {
             for granted in self.nodes_around(node) {
-                reply = reply.line(permission_line(&granted));
+                reply = reply.line(permission_line(&granted, locale));
             }
         }
 
         if paths.len() > max_paths {
             let narrows = !self.literals(node, &allowed).is_empty();
-            reply = reply.line(self.narrow_down(subcommands, max_paths, paths.len(), narrows));
+            let narrow = self.narrow_down(subcommands, max_paths, paths.len(), narrows, locale);
+            reply = reply.line(narrow);
         }
 
         Ok(reply)
     }
 
     /// `Showing 8 of 12 paths. Type help quest <subcommand> to narrow them down.`
-    fn narrow_down(&self, subcommands: &[&str], shown: usize, paths: usize, narrows: bool) -> Text {
-        let showing = format!("Showing {shown} of {paths} paths.");
+    fn narrow_down(
+        &self,
+        subcommands: &[&str],
+        shown: usize,
+        paths: usize,
+        narrows: bool,
+        locale: Locale,
+    ) -> Text {
+        let counts = [("shown", shown.into()), ("paths", paths.into())];
+        let showing = locale.format("commands-help-showing", &counts);
         if !narrows {
             return Text::new().muted(showing);
         }
 
         let typed = std::iter::once(self.name()).chain(subcommands.iter().copied());
+        let help = format!("help {}", typed.collect::<Vec<_>>().join(" "));
+        let narrow = locale.format("commands-help-narrow", &[("help", help.into())]);
 
-        Text::new()
-            .muted(format!("{showing} Type "))
-            .command(format!("help {}", typed.collect::<Vec<_>>().join(" ")))
-            .argument(" <subcommand>")
-            .muted(" to narrow them down.")
+        Text::new().muted(format!("{showing} {narrow}"))
     }
 
-    fn heading(&self) -> Text {
+    fn heading(&self, locale: Locale) -> Text {
         match self.summary().is_empty() {
             true => Text::new().heading(self.name()),
             false => Text::new()
                 .heading(self.name())
                 .plain(": ")
-                .plain(self.summary()),
+                .plain(self.summary_in(locale)),
         }
     }
 
     /// A usage line, then the deepest summary below the command's own.
-    fn path_line(&self, path: &[NodeId], held: &PermissionSet) -> Text {
+    fn path_line(&self, path: &[NodeId], held: &PermissionSet, locale: Locale) -> Text {
         let line = self.usage_line(path, held);
         match self.path_summary(path) {
-            Some(summary) => line.muted(format!("  {summary}")),
+            Some(summary) => line.muted(format!("  {}", localized(summary, locale))),
             None => line,
         }
     }
@@ -332,14 +347,14 @@ impl<H> CommandTree<H> {
     }
 
     /// The command, its usage after the name, and its summary when it has one.
-    fn summary_line(&self, held: &PermissionSet) -> Text {
+    fn summary_line(&self, held: &PermissionSet, locale: Locale) -> Text {
         let line = Text::new()
             .command(self.name())
             .argument(self.short_usage(held));
 
         match self.summary().is_empty() {
             true => line,
-            false => line.muted(format!("  {}", self.summary())),
+            false => line.muted(format!("  {}", self.summary_in(locale))),
         }
     }
 
@@ -364,12 +379,23 @@ impl<H> CommandTree<H> {
     }
 }
 
-/// One page of `commands`, then `last`, between a header and a footer.
+/// `paged_in` en-US, for a frontend with no locale of its own yet.
 pub fn paged(
     commands: Vec<Text>,
     last: Vec<Text>,
     layout: HelpLayout,
     page: u32,
+) -> Result<Reply, ErrorKind> {
+    paged_in(commands, last, layout, page, Locale::EnUs)
+}
+
+/// One page of `commands`, then `last`, between a header and a footer.
+pub fn paged_in(
+    commands: Vec<Text>,
+    last: Vec<Text>,
+    layout: HelpLayout,
+    page: u32,
+    locale: Locale,
 ) -> Result<Reply, ErrorKind> {
     let command_count = commands.len();
     let entries: Vec<Text> = commands.into_iter().chain(last).collect();
@@ -390,65 +416,63 @@ pub fn paged(
 
     let skipped = (index - 1) * per_page;
     let heading = match skipped < command_count {
-        true => "Commands",
-        false => "Permissions",
+        true => "commands-help-commands-page",
+        false => "commands-help-permissions-page",
     };
+    let at = [("page", page.into()), ("pages", pages.into())];
 
-    let mut lines = vec![Text::new().heading(format!("{heading} (page {page} of {pages})"))];
+    let mut lines = vec![Text::new().heading(locale.format(heading, &at))];
     lines.extend(entries.into_iter().skip(skipped).take(per_page));
 
     let breaks = match layout {
         HelpLayout::Chat => (1..=lines.len()).collect(),
         HelpLayout::Terminal | HelpLayout::Unpaged => Vec::new(),
     };
-    lines.push(footer(index, pages));
+    lines.push(footer(index, pages, locale));
 
     Ok(Reply { status: Status::Info, lines, breaks })
 }
 
 /// `Type help 3 for the next page, or help <command> for details.`
-fn footer(page: usize, pages: usize) -> Text {
-    let footer = Text::new().muted("Type ");
+fn footer(page: usize, pages: usize, locale: Locale) -> Text {
     let footer = match page < pages {
-        true => footer
-            .command(format!("help {}", page + 1))
-            .muted(" for the next page, or "),
-        false => footer,
+        true => locale.format("commands-help-next-page", &[("next", (page + 1).into())]),
+        false => locale.text("commands-help-details"),
     };
 
-    footer
-        .command("help")
-        .argument(" <command>")
-        .muted(" for details.")
+    Text::new().muted(footer)
 }
 
 fn holds_star(held: &PermissionSet) -> bool {
     held.iter().any(|node| node.as_str() == "*")
 }
 
-fn permission_line(node: &PermissionNode) -> Text {
-    Text::new().muted(format!("Permission: {}", node.as_str()))
+fn permission_line(node: &PermissionNode, locale: Locale) -> Text {
+    let node = [("node", node.as_str().to_owned().into())];
+
+    Text::new().muted(locale.format("commands-help-permission", &node))
 }
 
 impl NamedParam {
-    fn help_line(&self) -> Text {
+    fn help_line(&self, locale: Locale) -> Text {
         let line = Text::new()
-            .muted("Parameter: ")
+            .muted(format!("{} ", locale.text("commands-help-parameter")))
             .argument(format!("{}=<{}>", self.prefix, self.name));
 
         match self.summary.is_empty() {
             true => line,
-            false => line.muted(format!("  {}", self.summary)),
+            false => line.muted(format!("  {}", self.summary_in(locale))),
         }
     }
 }
 
 impl TargetRule {
+    /// The message id of the line `help` describes the target with.
     pub(crate) fn description(self) -> Option<&'static str> {
         match self {
             Self::None => None,
-            Self::Player => Some("Targets a player, online or offline."),
-            Self::Online => Some("Targets an online player."),
+            Self::Player => Some("commands-help-targets-player"),
+            Self::Online => Some("commands-help-targets-online"),
         }
     }
 }
@@ -485,7 +509,11 @@ mod tests {
         let registry = CommandRegistry::new(vec![summon(), testing::heal()]).unwrap();
         let held = PermissionSet::parse(held).unwrap();
 
-        plain(&registry.describe(words[0], &words[1..], &held).unwrap())
+        plain(
+            &registry
+                .describe(words[0], &words[1..], &held, Locale::EnUs)
+                .unwrap(),
+        )
     }
 
     #[test]
@@ -525,7 +553,7 @@ mod tests {
         let registry = CommandRegistry::new(vec![testing::proto()]).unwrap();
         let lines = plain(
             &registry
-                .describe("proto", &[], &PermissionSet::all())
+                .describe("proto", &[], &PermissionSet::all(), Locale::EnUs)
                 .unwrap(),
         );
         let nodes: Vec<&str> = lines
@@ -548,6 +576,26 @@ mod tests {
         assert_eq!(describe("*", &["heal"])[0], "heal");
     }
 
+    #[test]
+    fn a_summary_naming_a_message_is_read_in_the_callers_locale() {
+        let gacha = command("gacha", "command.gacha")
+            .summary("command-gacha-summary")
+            .runs("gacha");
+        let registry = CommandRegistry::new(vec![gacha]).unwrap();
+        let held = PermissionSet::all();
+        let japanese = Locale::JaJp.text("command-gacha-summary");
+
+        let described = registry.describe("gacha", &[], &held, Locale::JaJp);
+        let listed = plain(&registry.list(&held, Locale::JaJp));
+
+        assert_ne!(japanese, Locale::EnUs.text("command-gacha-summary"));
+        assert_eq!(plain(&described.unwrap())[0], format!("gacha: {japanese}"));
+        assert!(
+            listed.iter().any(|line| line.ends_with(&japanese)),
+            "{listed:?}"
+        );
+    }
+
     const NAMES: [&str; 20] = [
         "c01", "c02", "c03", "c04", "c05", "c06", "c07", "c08", "c09", "c10", "c11", "c12", "c13",
         "c14", "c15", "c16", "c17", "c18", "c19", "c20",
@@ -564,7 +612,7 @@ mod tests {
     }
 
     fn page(layout: HelpLayout, page: u32) -> Result<Reply, ErrorKind> {
-        crowded().page(&PermissionSet::all(), layout, page)
+        crowded().page(&PermissionSet::all(), layout, page, Locale::EnUs)
     }
 
     #[test]
@@ -594,7 +642,7 @@ mod tests {
     fn a_chat_page_sends_each_command_as_its_own_message() {
         let reply = page(HelpLayout::Chat, 2).unwrap();
 
-        let messages = unity_rich(&reply);
+        let messages = unity_rich(&reply, Locale::EnUs);
 
         assert_eq!(messages.len(), 10);
         assert!(
@@ -636,11 +684,11 @@ mod tests {
 
         let terminal = plain(
             &registry
-                .page(&PermissionSet::all(), HelpLayout::Terminal, 1)
+                .page(&PermissionSet::all(), HelpLayout::Terminal, 1, Locale::EnUs)
                 .unwrap(),
         );
         let chat = registry
-            .page(&PermissionSet::all(), HelpLayout::Chat, 1)
+            .page(&PermissionSet::all(), HelpLayout::Chat, 1, Locale::EnUs)
             .unwrap();
 
         assert_eq!(
@@ -650,7 +698,7 @@ mod tests {
                 "Type help <command> for details.",
             ]
         );
-        let messages = unity_rich(&chat);
+        let messages = unity_rich(&chat, Locale::EnUs);
         assert_eq!(messages.len(), 6);
         assert!(
             messages[4].contains("testing.widget.ignore_cd"),
@@ -664,7 +712,7 @@ mod tests {
 
         let lines = plain(
             &with_other_nodes()
-                .page(&held, HelpLayout::Terminal, 1)
+                .page(&held, HelpLayout::Terminal, 1, Locale::EnUs)
                 .unwrap(),
         );
 
@@ -681,7 +729,7 @@ mod tests {
 
             let lines = plain(
                 &with_other_nodes()
-                    .page(&held, HelpLayout::Terminal, 1)
+                    .page(&held, HelpLayout::Terminal, 1, Locale::EnUs)
                     .unwrap(),
             );
 
@@ -708,9 +756,9 @@ mod tests {
             (2, "Permissions (page 2 of 2)"),
         ] {
             let reply = registry
-                .page(&PermissionSet::all(), HelpLayout::Chat, page)
+                .page(&PermissionSet::all(), HelpLayout::Chat, page, Locale::EnUs)
                 .unwrap();
-            let sent = unity_rich(&reply);
+            let sent = unity_rich(&reply, Locale::EnUs);
             assert!(sent[0].contains(heading), "{sent:?}");
             assert!(sent.last().unwrap().contains("for details."), "{sent:?}");
             messages.extend(sent);
@@ -735,7 +783,7 @@ mod tests {
 
         let lines = plain(
             &registry
-                .page(&PermissionSet::all(), HelpLayout::Terminal, 1)
+                .page(&PermissionSet::all(), HelpLayout::Terminal, 1, Locale::EnUs)
                 .unwrap(),
         );
 
@@ -757,7 +805,7 @@ mod tests {
         let rejected = registry.replace_remote(vec![say.compile().unwrap().flatten()], |_| "x");
         let lines = plain(
             &registry
-                .page(&PermissionSet::all(), HelpLayout::Terminal, 1)
+                .page(&PermissionSet::all(), HelpLayout::Terminal, 1, Locale::EnUs)
                 .unwrap(),
         );
 
@@ -780,7 +828,7 @@ mod tests {
 
         let lines = plain(
             &registry
-                .page(&PermissionSet::all(), HelpLayout::Terminal, 1)
+                .page(&PermissionSet::all(), HelpLayout::Terminal, 1, Locale::EnUs)
                 .unwrap(),
         );
 
@@ -809,9 +857,9 @@ mod tests {
         let held = PermissionSet::all();
 
         let chat = registry
-            .describe_in("wide", &[], &held, HelpLayout::Chat)
+            .describe_in("wide", &[], &held, HelpLayout::Chat, Locale::EnUs)
             .unwrap();
-        let terminal = registry.describe("wide", &[], &held).unwrap();
+        let terminal = registry.describe("wide", &[], &held, Locale::EnUs).unwrap();
 
         let lines = plain(&chat);
         assert_eq!(lines[1..9].len(), 8);
@@ -836,7 +884,13 @@ mod tests {
 
         let lines = plain(
             &registry
-                .describe_in("kill", &[], &PermissionSet::all(), HelpLayout::Chat)
+                .describe_in(
+                    "kill",
+                    &[],
+                    &PermissionSet::all(),
+                    HelpLayout::Chat,
+                    Locale::EnUs,
+                )
                 .unwrap(),
         );
 
@@ -848,7 +902,9 @@ mod tests {
         let registry = testing::registry();
         let held = PermissionSet::all();
 
-        let error = registry.describe("give", &["x"], &held).unwrap_err();
+        let error = registry
+            .describe("give", &["x"], &held, Locale::EnUs)
+            .unwrap_err();
 
         assert_eq!(error.to_string(), "The command ends before \"x\".");
     }
@@ -858,7 +914,9 @@ mod tests {
         let registry = testing::registry();
         let held = PermissionSet::parse("command.quest.accept").unwrap();
 
-        let error = registry.describe("quest", &["clear"], &held).unwrap_err();
+        let error = registry
+            .describe("quest", &["clear"], &held, Locale::EnUs)
+            .unwrap_err();
 
         assert_eq!(error.to_string(), "Expected accept, but got \"clear\".");
     }

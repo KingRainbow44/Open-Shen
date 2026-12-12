@@ -1,5 +1,8 @@
 //! The command tree, and the builder command files write it with.
 
+use std::borrow::Cow;
+
+use open_shen_i18n::Locale;
 use open_shen_types::PermissionNode;
 use serde::{Deserialize, Serialize};
 
@@ -89,6 +92,23 @@ pub struct NamedParam {
     pub summary: Box<str>,
 }
 
+/// A summary that is a message id, read in `locale`.
+///
+/// English text not yet moved to a `.ftl` file stays as is.
+pub fn localized(summary: &str, locale: Locale) -> Cow<'_, str> {
+    let id = !summary.is_empty() && !summary.contains(' ');
+    match id.then(|| locale.lookup(summary, &[])).flatten() {
+        Some(text) => Cow::Owned(text),
+        None => Cow::Borrowed(summary),
+    }
+}
+
+impl NamedParam {
+    pub fn summary_in(&self, locale: Locale) -> Cow<'_, str> {
+        localized(&self.summary, locale)
+    }
+}
+
 impl NodeKind {
     pub fn name(&self) -> &str {
         match self {
@@ -149,6 +169,10 @@ impl<H> CommandTree<H> {
 
     pub fn summary(&self) -> &str {
         &self.node(Self::ROOT).summary
+    }
+
+    pub fn summary_in(&self, locale: Locale) -> Cow<'_, str> {
+        localized(self.summary(), locale)
     }
 
     /// The command's own grant, which `.others` hangs off; `None` only for a builtin.

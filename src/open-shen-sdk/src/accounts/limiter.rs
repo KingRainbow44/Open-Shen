@@ -14,6 +14,8 @@ pub const LOGIN_WINDOW: Duration = Duration::from_secs(15 * 60);
 #[derive(Clone, Copy, Debug, Hash, PartialEq, Eq)]
 pub enum LimitKey {
     Account(AccountId),
+    /// A name no account holds, hashed, so guessing it costs what guessing a real one does.
+    Unknown(u64),
     Address(IpAddr),
 }
 
@@ -84,7 +86,7 @@ impl LoginLimiter {
 
     fn admits(&self, failures: &Failures, key: LimitKey, now: UnixMillis) -> Result<(), u64> {
         let limit = match key {
-            LimitKey::Account(_) => self.per_account,
+            LimitKey::Account(_) | LimitKey::Unknown(_) => self.per_account,
             LimitKey::Address(_) => self.per_address,
         }
         .get() as usize;

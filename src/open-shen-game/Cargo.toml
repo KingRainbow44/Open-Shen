@@ -79,6 +79,7 @@ open-shen-feature-social = { workspace = true, optional = true }
 open-shen-feature-tower = { workspace = true, optional = true }
 open-shen-feature-ugc = { workspace = true, optional = true }
 open-shen-feature-widget = { workspace = true, optional = true }
+open-shen-i18n = { workspace = true }
 open-shen-lua = { workspace = true }
 open-shen-player-core = { workspace = true }
 open-shen-player-quest = { workspace = true }

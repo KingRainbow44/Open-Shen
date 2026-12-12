@@ -1,11 +1,12 @@
 //! The flat, serialisable form of a command tree, as GM talk and node carry it.
 
+use open_shen_i18n::Locale;
 use open_shen_types::PermissionNode;
 use serde::{Deserialize, Serialize};
 
 use crate::arg::ArgType;
 use crate::registry::RegistryError;
-use crate::tree::{CommandTree, NamedParam, Node, NodeId, NodeKind, RunId, TargetRule};
+use crate::tree::{CommandTree, NamedParam, Node, NodeId, NodeKind, RunId, TargetRule, localized};
 
 pub const MAX_NODES: usize = 1024;
 
@@ -90,6 +91,18 @@ impl<H> CommandTree<H> {
 }
 
 impl FlatTree {
+    /// Every summary read in `locale`, for a frontend that shows them as they come.
+    pub fn localized(mut self, locale: Locale) -> Self {
+        for node in &mut self.nodes {
+            node.summary = localized(&node.summary, locale).into();
+            for param in &mut node.named {
+                param.summary = param.summary_in(locale).into();
+            }
+        }
+
+        self
+    }
+
     /// FNV-1a over a fixed encoding of everything but summaries, so a reword keeps the hash.
     pub fn hash(&self) -> u64 {
         let mut hash = Hash::default();

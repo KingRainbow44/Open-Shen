@@ -4,6 +4,7 @@ use std::borrow::Cow;
 
 use open_shen_commands::reader::quote;
 use open_shen_commands::{ArgValue, Args, CommandTree, Parsed, PlayerSpec, RAW_WORDS, Reply};
+use open_shen_i18n::Locale;
 
 use crate::dispatch::Line;
 use crate::expand::{Aim, aim};
@@ -87,27 +88,32 @@ pub(crate) fn aimed<H>(
         line.remembered,
         line.remembers,
         caller,
-    )?;
+    )
+    .map_err(|refused| Reply::error(parsed.args.locale().text(refused)))?;
     let own = typed.is_some() || words.len() < before;
     let remembered = line.remembered.is_some() && aim != Aim::Nobody && !own;
 
     // A legacy line has no player slot, so `aim` took its target out of the words.
     let legacy = parsed.target.is_none() && (aim != Aim::Nobody || parsed.args.has(RAW_WORDS));
     let (args, form) = match legacy {
-        true => (legacy_args(&words), Form::Legacy(words)),
+        true => (
+            legacy_args(&words, parsed.args.locale()),
+            Form::Legacy(words),
+        ),
         false => (parsed.args.clone(), Form::Tree(parsed.clone())),
     };
 
     Ok(Aimed { aim, args, form, remembered })
 }
 
-fn legacy_args(words: &[LegacyWord]) -> Args {
+fn legacy_args(words: &[LegacyWord], locale: Locale) -> Args {
     let words = words
         .iter()
         .map(|word| ArgValue::Word(word.plain.as_str().into()))
         .collect();
+    let args: Args = [(RAW_WORDS, ArgValue::List(words))].into_iter().collect();
 
-    [(RAW_WORDS, ArgValue::List(words))].into_iter().collect()
+    args.with_locale(locale)
 }
 
 /// `give @100000001 202 10`: the name, the target, then the words as the handler gets them.
@@ -159,6 +165,9 @@ mod tests {
     fn legacy_args_hand_the_words_over_in_order() {
         let words = plain(&["a", "b c"]);
 
-        assert_eq!(legacy_args(&words).strs(RAW_WORDS), Ok(vec!["a", "b c"]));
+        let args = legacy_args(&words, Locale::JaJp);
+
+        assert_eq!(args.strs(RAW_WORDS), Ok(vec!["a", "b c"]));
+        assert_eq!(args.locale(), Locale::JaJp);
     }
 }

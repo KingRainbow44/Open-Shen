@@ -275,6 +275,7 @@ mod tests {
             lookup,
             players: &Nobody,
             help: HelpLayout::Unpaged,
+            locale: Default::default(),
         };
 
         let name = line.split(' ').next().unwrap_or_default();

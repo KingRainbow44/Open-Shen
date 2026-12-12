@@ -14,7 +14,8 @@ The game server: world tasks, login and save, offline operations.
   `proto/schema.lock`.
 - `src/admin/exec.rs`: `exec`, one `AdminOp` on a player entity (grant, transfer, monster and gadget
   spawn, prop, godmode, quest, heal, custom: a plugin's world command, in the caller's language,
-  the world's members for `@w`), `ExecError` and its `AdminError` mapping, `origin`, a player's
+  the world's members for `@w`), `ExecError` and `into_admin`, its `AdminError` in the caller's
+  locale (replies and refusals are `locales/en-US/admin.ftl` messages), `origin`, a player's
   scene and position, or `Unplaced`, why it can't be read (away, loading, or a spot that isn't
   finite). The
   grant runs under `ItemLimitType::GM`, as official GM does, and its reply names what each line
@@ -36,6 +37,8 @@ The game server: world tasks, login and save, offline operations.
   drops one, then `open_all` on the map areas when the category opens areas.
   `recharge` is feature-shop's `grant_product` (feature `feature-shop`), its refusal the retcode;
   `recharge battle-pass` grants the paid battle pass track.
+- `src/admin/mod.rs`: `styled` and `said`, an `admin.ftl` message in a locale, each argument
+  keeping the style `text!` gives it.
 - `src/admin/recheck.rs`: `recheck`, a routed op's nodes against the grants its caller sent:
   `required_nodes` for a stock op, a world command's line parsed again as the world parses it
   (`tree.required` plus `.others`; none for a line from another build, or from a tree-less peer
@@ -95,7 +98,8 @@ The game server: world tasks, login and save, offline operations.
 - `src/coop/`: Co-op apply, admission of transfer logins, leave, kick and dissolve, home entry,
   claims and saves, the player search, indexed in `src/coop/INDEX.md`.
 - `src/gm_talk.rs`: `GmTalkReq` from a client mod (login's plugin calls its `register`): a plain
-  console line as the player, or a JSON `hello` (with each command's tree), `run` (with styled
+  console line as the player, or a JSON `hello` (with each command's tree, summaries in the
+  player's client language), `run` (with styled
   lines), `avatars`, `items`, `quests`, `names`, `quest_book`, `quest_main`, `subscribe` (refused
   once the request's login ended) or `quest_chain` request, in `GmTalkRsp`; console lines share
   one remembered target per uid until logout, and a `target` line without console is refused.

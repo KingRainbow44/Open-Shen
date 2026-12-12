@@ -7,11 +7,11 @@ use axum::routing::MethodFilter;
 use serde_json::Value;
 use tracing::warn;
 
-use crate::config::Registration;
+use crate::config::{Registration, SdkConfig};
 
 /// Filled per request with the caller's country.
 pub(crate) const COUNTRY: &str = "{{country_code}}";
-/// Filled once at load from `sdk.registration`.
+/// Filled once at load from `client_registration`.
 const DISABLE_REGIST: &str = "{{disable_regist}}";
 /// Filled once at start with `price_tier::tier_list`'s array.
 const PRICE_TIERS: &str = "{{price_tiers}}";
@@ -187,6 +187,18 @@ pub enum StubError {
         file: String,
         placeholder: &'static str,
     },
+}
+
+/// `sdk.registration`, but open whenever `frontend_url` takes the client's register link.
+pub(crate) fn client_registration(config: &SdkConfig) -> Registration {
+    let frontend_url = config
+        .frontend
+        .as_ref()
+        .and_then(|frontend| frontend.frontend_url.as_ref());
+    match frontend_url {
+        Some(_) => Registration::Open,
+        None => config.registration,
+    }
 }
 
 /// Every stub body after the override pass, `{{disable_regist}}` and `{{price_tiers}}` filled.

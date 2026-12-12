@@ -4,6 +4,7 @@ use std::path::PathBuf;
 use std::time::Duration;
 
 use open_shen_bootstrap::{ConfigDoc, ConfigError};
+use open_shen_i18n::Locale;
 use open_shen_transport::BrokerConfig;
 use open_shen_types::PermissionSet;
 use serde::Deserialize;
@@ -21,6 +22,8 @@ pub struct AdminConfig {
     pub tokens: Vec<TokenConfig>,
     /// Both ways. Exports run to tens of MiB.
     pub max_message_bytes: usize,
+    /// The BCP 47 tag of the admin server's own refusals and command summaries: `en-US`.
+    pub language: String,
     /// `[broker] heartbeat_interval_ms`, the node presence period, set by `load_config`.
     #[serde(skip)]
     pub heartbeat_interval: Duration,
@@ -56,8 +59,16 @@ impl Default for AdminConfig {
             tls: None,
             tokens: Vec::new(),
             max_message_bytes: 64 * 1024 * 1024,
+            language: Locale::default().tag().to_owned(),
             heartbeat_interval: Duration::from_secs(5),
         }
+    }
+}
+
+impl AdminConfig {
+    /// en-US for a tag no client language has, which `load_config` refuses.
+    pub fn locale(&self) -> Locale {
+        Locale::from_tag(&self.language).unwrap_or_default()
     }
 }
 
@@ -86,6 +97,14 @@ pub fn load_config(doc: &ConfigDoc) -> Result<AdminConfig, ConfigError> {
             path: "admin".into(),
             key: "max_message_bytes",
             detail: "must be above 0".into(),
+        });
+    }
+
+    if Locale::from_tag(&config.language).is_none() {
+        return Err(ConfigError::Invalid {
+            path: "admin".into(),
+            key: "language",
+            detail: format!("{} is not a client language", config.language),
         });
     }
 
@@ -183,6 +202,15 @@ mod tests {
         );
         load("listen = \"0.0.0.0:22400\"\n[admin.tls]\ndir = \"/admin-tls\"").unwrap();
         load("listen = \"[::1]:22400\"").unwrap();
+    }
+
+    #[test]
+    fn the_language_is_en_us_by_default_and_reads_any_client_language_tag() {
+        let japanese = load("language = \"ja_jp\"").unwrap();
+
+        assert_eq!(load("").unwrap().locale(), Locale::EnUs);
+        assert_eq!(japanese.locale(), Locale::JaJp);
+        assert!(load("language = \"pt-BR\"").is_err());
     }
 
     #[test]
