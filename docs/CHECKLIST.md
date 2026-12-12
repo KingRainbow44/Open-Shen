@@ -612,7 +612,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **PLT 14.20** Server bootstrap: config, logging, metrics and shutdown (3 tests): PLT-217, PLT-218, PLT-220
 - [ ] **PLT 14.21** The all-in-one binary and the plugin facade (4 tests): PLT-225, PLT-226, PLT-227
 - [ ] **PLT 14.22** Containers, deployment and CI (15 tests): PLT-228, PLT-229, PLT-230, PLT-231, PLT-232, PLT-307, PLT-233, PLT-234, PLT-236, PLT-237, PLT-315
-- [ ] **PLT 14.23** Server plugins (32 tests): PLT-332, PLT-333, PLT-339, PLT-326, PLT-327, PLT-328, PLT-330, PLT-334, PLT-335, PLT-336, PLT-337, PLT-340, PLT-341, PLT-343, PLT-344, PLT-345, PLT-346, PLT-347, PLT-350, PLT-351, PLT-352, PLT-353, PLT-354, PLT-355
+- [ ] **PLT 14.23** Server plugins (33 tests): PLT-332, PLT-333, PLT-339, PLT-326, PLT-327, PLT-328, PLT-330, PLT-334, PLT-335, PLT-336, PLT-337, PLT-340, PLT-341, PLT-343, PLT-344, PLT-345, PLT-346, PLT-347, PLT-350, PLT-351, PLT-352, PLT-353, PLT-354, PLT-355, PLT-359 (its check in a terminal)
 - [ ] **PRO 15.1** Codec crate and generator (3 tests): PRO-8, PRO-15
 - [ ] **PRO 15.2** Session and login (1 test): PRO-18
 - [ ] **PRO 15.3** Scene entry and transfer (1 test): PRO-26
