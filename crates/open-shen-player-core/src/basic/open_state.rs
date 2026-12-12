@@ -26,6 +26,11 @@ impl OpenStates {
         self.0.get(&id).copied().unwrap_or(0)
     }
 
+    /// Stored at any value, 0 included: a state something closed is set.
+    pub fn is_set(&self, id: OpenStateId) -> bool {
+        self.0.contains_key(&id)
+    }
+
     pub fn iter(&self) -> impl Iterator<Item = (OpenStateId, u32)> + '_ {
         self.0.iter().map(|(id, value)| (*id, *value))
     }
@@ -119,19 +124,31 @@ pub fn reset(world: &mut World, player: Entity) -> usize {
     open
 }
 
-/// Stores the states whose last given value differs from the stored one and returns them.
+/// Stores each state's last given value, and returns those that differ from what the client shows.
 fn store(
     world: &mut World,
     player: Entity,
     states: impl IntoIterator<Item = (OpenStateId, u32)>,
 ) -> BTreeMap<OpenStateId, u32> {
+    let data = world.resource::<GameData>().0.clone();
     let Some(mut open_states) = world.get_mut::<OpenStates>(player) else {
         return BTreeMap::new();
     };
 
-    let mut changed: BTreeMap<_, _> = states.into_iter().collect();
-    changed.retain(|id, value| open_states.get(*id) != *value);
-    open_states.0.extend(&changed);
+    // The client shows an unset `defaultState` row as open, so a 0 for it is a change.
+    let shown = |id: OpenStateId| match open_states.0.get(&id) {
+        Some(value) => *value,
+        None => data
+            .avatar()
+            .open_states
+            .get(id.0)
+            .map_or(0, |row| u32::from(row.default_state)),
+    };
+
+    let written: BTreeMap<_, _> = states.into_iter().collect();
+    let mut changed = written.clone();
+    changed.retain(|id, value| shown(*id) != *value);
+    open_states.0.extend(written);
 
     changed
 }
@@ -410,6 +427,27 @@ mod tests {
         set(&mut harness.world, player, OpenStateId(30), 1);
         harness.settle();
         assert!(harness.sent().is_empty());
+    }
+
+    #[test]
+    fn closing_an_unset_default_state_sends_the_close_and_stores_it() {
+        let mut harness = Harness::spawned();
+        harness.login();
+        harness.sent();
+        let player = harness.player;
+        let quest_remind = OpenStateId(7);
+
+        set(&mut harness.world, player, quest_remind, 0);
+        harness.settle();
+        let closed = change_notifies(&mut harness);
+        set(&mut harness.world, player, quest_remind, 0);
+        harness.settle();
+
+        let states = harness.world.get::<OpenStates>(player).unwrap();
+        assert_eq!(closed, [BTreeMap::from([(7, 0)])]);
+        assert!(states.is_set(quest_remind) && !states.is_set(OpenStateId(1)));
+        assert_eq!(states.0.get(&quest_remind), Some(&0));
+        assert!(change_notifies(&mut harness).is_empty());
     }
 
     #[test]
