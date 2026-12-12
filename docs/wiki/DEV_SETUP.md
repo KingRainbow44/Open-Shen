@@ -82,6 +82,10 @@ Wait for `game serving tunnels at` in the log before logging in. The example con
 `auto_create` enabled, so any name and password logs in, and the first login with a new name
 creates that account. The databases are written to `data/`.
 
+The release profile uses link-time optimisation and one codegen unit, so a `--release` build is
+slow. For a quicker local release build, prefix the command with
+`CARGO_PROFILE_RELEASE_LTO=false CARGO_PROFILE_RELEASE_CODEGEN_UNITS=256 CARGO_PROFILE_RELEASE_STRIP=false`.
+
 ## Connecting the 7.2 client
 
 Build the patch DLL in `src/open-shen-client`. On Windows:
