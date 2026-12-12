@@ -119,6 +119,7 @@ The file fixes the rest:
 | `REGIONS` | required | Every region, as a TOML list: `'["eu", "na"]'` |
 | `DISPATCH_REGIONS` | required | Every region's region list entry, as a TOML table (below) |
 | `GATE_ADDRESS` | required | sdk's `gate_address`: one region's `PUBLIC_IP:GATE_1_PORT` |
+| `GATE_ADDRESSES` | `{}` | sdk's `gate_addresses`: a gate per region, as a TOML table (below) |
 | `PUBLIC_DOMAIN` | empty | A domain pointing here gets HTTPS on 443; empty serves HTTP on 80 |
 | `DISPATCH_DOMAIN` | empty | A second domain for dispatch, served by the same proxy; needs `PUBLIC_DOMAIN` |
 | `CLOUDFLARE_RANGES` | empty | Cloudflare's address ranges, separated by spaces, when Cloudflare proxies the domains |
@@ -133,9 +134,13 @@ and `FRONTEND_URL` and `FRONTEND_KEY_FILE`
 
 `DISPATCH_REGIONS` gives each region a `title` and the client versions it accepts:
 `'{ eu = { title = "Europe", accept_versions = ["7.2"] } }'`. `GATE_ADDRESS` is the gate the
-7.2 client is told about before it logs in. sdk and dispatch trust proxy
-headers from the whole `OPEN_SHEN_SUBNET` range, Caddy included. Change the subnet only if it
-clashes with a network already on the host.
+7.2 client is told about before it logs in. `GATE_ADDRESSES` gives a region its own gate for that
+request, keyed by the `region` query of the request, matched without case or surrounding spaces:
+`'{ na = "203.0.113.7:22103" }'`. What the 7.2 client sends as `region` is unverified until its
+in-game check runs, so confirm the key against the sdk `debug` log. A region missing from the
+table gets `GATE_ADDRESS`, and sdk logs the value it did not find at `debug`.
+sdk and dispatch trust proxy headers from the whole `OPEN_SHEN_SUBNET` range, Caddy included.
+Change the subnet only if it clashes with a network already on the host.
 
 Dispatch ignores a region it has no `DISPATCH_REGIONS` entry for, so a region missing from it
 never shows up in the client's region list.
@@ -186,7 +191,8 @@ Common pitfalls:
 - Passwords and tokens belong in the environment, never in a TOML file.
 - `[sdk] gate_address` is what sdk answers when the 7.2 client asks for a gate before its login,
   as `ip:port`. Left unset, sdk answers 404 and the client tries official addresses instead. The
-  all-in-one sets it from `PUBLIC_IP`, infra from `GATE_ADDRESS`.
+  all-in-one sets it from `PUBLIC_IP`, infra from `GATE_ADDRESS`. `[sdk] gate_addresses` holds
+  one such address per region and takes precedence for the regions it lists.
 
 ## Private keys
 
@@ -493,7 +499,9 @@ beside `eu` on the same host.
    ```
 
 `GATE_ADDRESS` in `infra.env` stays on one region's gate. It is only the address the client asks
-for before it logs in. After that, dispatch hands out each region's own gate.
+for before it logs in. After that, dispatch hands out each region's own gate. To answer that
+first request with the new region's own gate, add it to `GATE_ADDRESSES` in `infra.env`:
+`GATE_ADDRESSES='{ na = "<PUBLIC_IP>:22103" }'`.
 
 ## Adding a game or gate server
 
