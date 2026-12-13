@@ -18,6 +18,7 @@ configs:
             partitions = 64
 
             [node]
+            partitions = 64
 
 x-server: &server
     restart: unless-stopped

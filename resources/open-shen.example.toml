@@ -66,6 +66,8 @@ probe_timeout_ms = 2000
 probe_attempts = 3
 # How long startup waits for another node's answer before it assumes the region has none.
 another_node_timeout_ms = 5000
+# Uid partitions the region's nodes share by lease; every node of a region sets the same.
+partitions = 1
 
 [multi]
 services = ["mail", "social", "offline", "activity", "blueprint", "mp", "match", "gcg"]
