@@ -84,6 +84,17 @@ impl ServerRegistry {
         self.records.get(&(kind, id))
     }
 
+    /// Adds a record read from the store unless this copy already holds that server.
+    pub(crate) fn learn(&mut self, record: ServerRecord) {
+        let key = (record.identity.kind, record.identity.id);
+        self.records.entry(key).or_insert(record);
+    }
+
+    /// Every record, so a new owner of partition 0 can write the whole registry.
+    pub(crate) fn records(&self) -> impl Iterator<Item = &ServerRecord> {
+        self.records.values()
+    }
+
     pub(crate) fn remove(&mut self, kind: ServiceKind, id: ServerId) -> Option<ServerRecord> {
         let removed = self.records.remove(&(kind, id))?;
         mark(&mut self.changed, (kind, id));

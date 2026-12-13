@@ -9,6 +9,7 @@ pub(crate) mod tracked;
 use std::collections::BTreeMap;
 use std::time::Duration;
 
+use open_shen_transport::multi::{Partition, PartitionMap};
 use open_shen_transport::{Identity, Incarnation, Region, Sender, ServerId, ServiceKind};
 use open_shen_types::Uid;
 use tokio::time::Instant;
@@ -167,6 +168,23 @@ impl NodeStore {
 
     pub fn mode(&self) -> Mode {
         self.mode
+    }
+
+    /// Refuses logins for a recovery window from `now`, as after a partition read back empty.
+    pub(crate) fn recover(&mut self, now: Instant) {
+        let until = now + self.config.recovery_window;
+        self.mode = match self.mode {
+            Mode::Recovering { until: before } => Mode::Recovering { until: until.max(before) },
+            Mode::Serving => Mode::Recovering { until },
+        };
+    }
+
+    /// Forgets `partition`'s players, homes and holds without writing anything for them.
+    pub(crate) fn forget_partition(&mut self, map: PartitionMap, partition: Partition) {
+        let gone = |uid: &Uid| map.of_uid(*uid) == partition;
+        self.players.forget(gone);
+        self.homes.forget(gone);
+        self.holds.forget(gone);
     }
 
     pub fn expire(&mut self, now: Instant) -> Vec<StoreChange> {
@@ -350,9 +368,11 @@ impl NodeStore {
         self.homes.insert(home.owner, entry);
     }
 
-    pub fn online_count(&self) -> OnlineCount {
+    /// Counts only the uids `counted` keeps.
+    pub fn online_count(&self, counted: impl Fn(Uid) -> bool) -> OnlineCount {
         let mut per_game: BTreeMap<ServerId, GameCount> = BTreeMap::new();
-        for entry in self.players.values() {
+        let entries = self.players.iter().filter(|(uid, _)| counted(**uid));
+        for (_, entry) in entries {
             let count = per_game.entry(entry.game).or_insert(GameCount {
                 game: entry.game,
                 online: 0,
@@ -874,7 +894,7 @@ mod tests {
             .login_begin(GATE, 4, Uid(10), LoginIntent::Fresh, now)
             .unwrap();
 
-        let count = store.online_count();
+        let count = store.online_count(|_| true);
 
         assert_eq!(count.total, 2);
         let per_game = [(sid(1), 1, 1), (sid(2), 1, 0)]
