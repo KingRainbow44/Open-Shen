@@ -8,7 +8,8 @@ use open_shen_transport::proto::{
 };
 use open_shen_transport::{Broker, Context};
 use tokio::sync::{Mutex, MutexGuard};
-use tracing::{error, warn};
+use tokio::time::{Duration, Instant};
+use tracing::{debug, error, warn};
 
 use super::calendar;
 use crate::lease::Owned;
@@ -17,9 +18,29 @@ use crate::proto::CalendarBin;
 use crate::service::Fail;
 use crate::store::blobs::{BlobKind, BlobStore, StoreError, Versioned};
 
-type Held = Option<Versioned<CalendarBin>>;
+type Held = Option<Cached>;
 
-/// The region calendar on partition 0: the stored operator entries, loaded on first use.
+struct Cached {
+    calendar: Versioned<CalendarBin>,
+    reload_at: Instant,
+}
+
+impl Cached {
+    fn new(calendar: Versioned<CalendarBin>) -> Self {
+        Self { calendar, reload_at: Instant::now() + RELOAD_AFTER }
+    }
+}
+
+/// Read again after this, in case a peer's `activity.changed` never reached us.
+const RELOAD_AFTER: Duration = Duration::from_secs(60);
+
+/// After a failed reload, the cached copy is served this long before the next try.
+const RELOAD_RETRY: Duration = Duration::from_secs(5);
+
+/// Saves tried before a change gives up on peers writing at the same time.
+const MAX_SAVES: usize = 3;
+
+/// This multi's copy of the region calendar: the stored operator entries, loaded on first use.
 pub(crate) struct ActivityService {
     broker: Broker,
     store: BlobStore,
@@ -62,7 +83,7 @@ impl ActivityService {
         request: SetCalendarEntriesReq,
     ) -> Result<SetCalendarEntriesRsp, Fail> {
         let edit = |calendar: &mut CalendarBin| {
-            calendar::set(calendar, request.entries, &self.banners)
+            calendar::set(calendar, request.entries.clone(), &self.banners)
                 .map_err(|error| Fail::bad_request(error.to_string()))
         };
         let revision = self.change(edit).await?;
@@ -83,50 +104,88 @@ impl ActivityService {
         Ok(RemoveCalendarEntriesRsp { revision, ..RemoveCalendarEntriesRsp::default() })
     }
 
-    /// Write-through: the cache takes the edit once stored.
-    ///
-    /// A maybe-stored save is announced too.
-    async fn change(
-        &self,
-        edit: impl FnOnce(&mut CalendarBin) -> Result<(), Fail>,
-    ) -> Result<u64, Fail> {
-        let mut held = self.lock().await?;
-        let mut changed = loaded(&held).clone();
-        edit(&mut changed.value)?;
-        if changed.value.revision == loaded(&held).value.revision {
-            return Ok(changed.value.revision);
+    /// Forgets the copy once a peer stored a newer revision; the next call reloads it.
+    pub(crate) async fn changed(&self, revision: u64) {
+        let mut held = self.calendar.lock().await;
+        if held
+            .as_ref()
+            .is_some_and(|cached| cached.calendar.value.revision < revision)
+        {
+            debug!("calendar revision {revision} stored elsewhere, dropping ours");
+            *held = None;
         }
-
-        let saved = self
-            .store
-            .save(BlobKind::Calendar, 0, 0, &mut changed)
-            .await;
-        if let Err(error) = saved {
-            let maybe_stored = matches!(error, StoreError::Broker(_));
-            let fail = save_failure(&mut held, error);
-            if maybe_stored {
-                self.announce(changed.value.revision).await;
-            }
-
-            return Err(fail);
-        }
-
-        let revision = changed.value.revision;
-        *held = Some(changed);
-        metrics::calendar_revision(revision);
-        self.announce(revision).await;
-
-        Ok(revision)
     }
 
-    /// A failed load leaves the calendar unloaded, so the next call retries it.
+    /// Write-through: the cache takes the edit once stored.
+    ///
+    /// A peer's save first reloads and edits again. A maybe-stored save is announced too.
+    async fn change(
+        &self,
+        edit: impl Fn(&mut CalendarBin) -> Result<(), Fail>,
+    ) -> Result<u64, Fail> {
+        let mut saves = 0;
+        loop {
+            let mut held = self.lock().await?;
+            let mut changed = loaded(&held).clone();
+            edit(&mut changed.value)?;
+            if changed.value.revision == loaded(&held).value.revision {
+                return Ok(changed.value.revision);
+            }
+
+            saves += 1;
+            let saved = self
+                .store
+                .save(BlobKind::Calendar, 0, 0, &mut changed)
+                .await;
+            match saved {
+                Ok(()) => {
+                    let revision = changed.value.revision;
+                    *held = Some(Cached::new(changed));
+                    metrics::calendar_revision(revision);
+                    self.announce(revision).await;
+
+                    return Ok(revision);
+                }
+                Err(error @ StoreError::Stale { .. }) if saves < MAX_SAVES => {
+                    debug!("calendar saved by a peer first, editing again: {error}");
+                    *held = None;
+                }
+                Err(error) => {
+                    let maybe_stored = matches!(error, StoreError::Broker(_));
+                    let fail = save_failure(&mut held, error);
+                    if maybe_stored {
+                        self.announce(changed.value.revision).await;
+                    }
+
+                    return Err(fail);
+                }
+            }
+        }
+    }
+
+    /// A failed first load fails the call; a failed reload keeps serving the copy held.
     async fn lock(&self) -> Result<MutexGuard<'_, Held>, Fail> {
         let mut held = self.calendar.lock().await;
-        if held.is_none() {
-            let calendar: Versioned<CalendarBin> =
-                self.store.load(BlobKind::Calendar, 0, 0).await?;
-            metrics::calendar_revision(calendar.value.revision);
-            *held = Some(calendar);
+        let now = Instant::now();
+        if held.as_ref().is_some_and(|cached| now < cached.reload_at) {
+            return Ok(held);
+        }
+
+        let loaded: Result<Versioned<CalendarBin>, _> =
+            self.store.load(BlobKind::Calendar, 0, 0).await;
+        match (loaded, held.as_mut()) {
+            (Ok(calendar), _) => {
+                metrics::calendar_revision(calendar.value.revision);
+                *held = Some(Cached::new(calendar));
+            }
+            (Err(error), Some(cached)) => {
+                warn!(
+                    "calendar not reloaded, serving revision {}: {error}",
+                    cached.calendar.value.revision
+                );
+                cached.reload_at = now + RELOAD_RETRY;
+            }
+            (Err(error), None) => return Err(error.into()),
         }
 
         Ok(held)
@@ -143,11 +202,14 @@ impl ActivityService {
 }
 
 fn loaded(held: &Held) -> &Versioned<CalendarBin> {
-    held.as_ref()
-        .expect("the calendar is loaded under its lock")
+    let cached = held
+        .as_ref()
+        .expect("the calendar is loaded under its lock");
+
+    &cached.calendar
 }
 
-/// A stale save means a second writer and a lost reply may have stored it, so either evicts.
+/// A stale save means peers kept winning, and a lost reply may have stored it, so either evicts.
 fn save_failure(held: &mut Held, error: StoreError) -> Fail {
     match error {
         StoreError::Stale { .. } | StoreError::Broker(_) => {
@@ -179,8 +241,13 @@ mod tests {
     }
 
     fn with_pack(fixture: &Fixture, pack: Vec<CalendarEntryBin>) -> ActivityService {
+        copy(fixture, 2, pack)
+    }
+
+    /// The service as multi `id` runs it.
+    fn copy(fixture: &Fixture, id: u32, pack: Vec<CalendarEntryBin>) -> ActivityService {
         let banners = BTreeSet::from([5072]);
-        let multi = broker(&fixture.bus, ServiceKind::Multi, 2);
+        let multi = broker(&fixture.bus, ServiceKind::Multi, id);
         ActivityService::new(multi, banners, pack, Owned::every(PartitionMap::ALL_IN_ONE))
     }
 
@@ -313,19 +380,73 @@ mod tests {
     }
 
     #[tokio::test(start_paused = true)]
-    async fn a_stale_save_evicts_the_calendar_and_answers_internal() {
+    async fn a_failed_reload_keeps_serving_the_cached_calendar_until_one_lands() {
+        let fixture = Fixture::new().await;
+        let (activity, other) = (service(&fixture), copy(&fixture, 3, Vec::new()));
+        activity.set(set_request(1, 10)).await.unwrap();
+        other.set(set_request(1, 11)).await.unwrap();
+
+        tokio::time::sleep(RELOAD_AFTER).await;
+        fixture.db().fail_loads = 1;
+        let cached = activity.get().await.unwrap();
+        assert_eq!((cached.revision, cached.entries.len()), (1, 1));
+
+        tokio::time::sleep(RELOAD_RETRY).await;
+        let reloaded = activity.get().await.unwrap();
+        assert_eq!((reloaded.revision, reloaded.entries.len()), (2, 2));
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_peers_save_first_reloads_and_applies_the_edit_again() {
         let fixture = Fixture::new().await;
         let activity = service(&fixture);
         activity.set(set_request(1, 10)).await.unwrap();
-        let other = service(&fixture);
+        let other = copy(&fixture, 3, Vec::new());
         other.set(set_request(1, 11)).await.unwrap();
         other.set(set_request(1, 13)).await.unwrap();
 
-        let stale = activity.set(set_request(1, 12)).await.unwrap_err();
-        assert_eq!(stale.status, FailStatus::Internal);
-        let reloaded = activity.get().await.unwrap();
-        assert_eq!(reloaded.revision, 3);
-        assert_eq!(reloaded.entries.len(), 3);
+        let set = activity.set(set_request(1, 12)).await.unwrap();
+        assert_eq!(set.revision, 4);
+        let stored = stored_calendar(&fixture);
+        assert_eq!((stored.revision, stored.entries.len()), (4, 4));
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_peers_set_reaches_this_copy_through_its_notice() {
+        let fixture = Fixture::new().await;
+        let (first, second) = (copy(&fixture, 2, Vec::new()), copy(&fixture, 3, Vec::new()));
+        let second = std::sync::Arc::new(second);
+        let mut tasks = tokio::task::JoinSet::new();
+        let follower = broker(&fixture.bus, ServiceKind::Multi, 3);
+        let followed = super::super::follow_changes(&follower, second.clone(), &mut tasks);
+        followed.await.unwrap();
+        assert_eq!(second.get().await.unwrap().revision, 0);
+
+        first.set(set_request(1, 10)).await.unwrap();
+        tokio::time::sleep(Duration::from_millis(10)).await;
+        let seen = second.get().await.unwrap();
+        assert_eq!((seen.revision, seen.entries.len()), (1, 1));
+
+        second.set(set_request(1, 11)).await.unwrap();
+        tokio::time::sleep(Duration::from_millis(10)).await;
+        fixture.db().fail_loads = 1;
+        assert_eq!(
+            second.get().await.unwrap().revision,
+            2,
+            "its own notice keeps its copy"
+        );
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_copy_that_missed_a_notice_reads_the_calendar_again_after_a_minute() {
+        let fixture = Fixture::new().await;
+        let (first, second) = (copy(&fixture, 2, Vec::new()), copy(&fixture, 3, Vec::new()));
+        assert_eq!(second.get().await.unwrap().revision, 0);
+
+        first.set(set_request(1, 10)).await.unwrap();
+        assert_eq!(second.get().await.unwrap().revision, 0);
+        tokio::time::sleep(RELOAD_AFTER).await;
+        assert_eq!(second.get().await.unwrap().revision, 1);
     }
 
     #[tokio::test(start_paused = true)]

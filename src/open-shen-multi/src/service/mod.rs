@@ -60,14 +60,11 @@ impl MultiService {
         }
     }
 
-    /// Runs only on partition 0.
+    /// Served on partition 0 by every multi at once, with no lease.
     ///
-    /// The others are keyed by uid or duel id.
-    pub const fn is_region_wide(self) -> bool {
-        matches!(
-            self,
-            Self::Activity | Self::Blueprint | Self::Mp | Self::Match
-        )
+    /// The others are keyed by uid, duel id or match id, one owner per partition.
+    pub const fn is_replicated(self) -> bool {
+        matches!(self, Self::Activity | Self::Blueprint | Self::Mp)
     }
 
     const fn alive_operation(self) -> &'static str {
@@ -226,11 +223,17 @@ where
     Ok(())
 }
 
+/// Multi's queue group: each message to one multi.
+pub(crate) fn queue() -> Delivery {
+    Delivery::Queue(QueueGroup::service(ServiceKind::Multi))
+}
+
 /// Serves `topic` like `serve_topic`, but each message after the previous one's handler returns.
 pub(crate) async fn serve_topic_in_order<M, F, Fut>(
     broker: &Broker,
     topic: &PartitionTopic<M>,
     (service, partition): (MultiService, Partition),
+    delivery: Delivery,
     tasks: &mut JoinSet<(MultiService, Partition)>,
     handle: F,
 ) -> Result<(), BrokerError>
@@ -240,7 +243,6 @@ where
     Fut: Future<Output = Result<(), Fail>> + Send + 'static,
 {
     let route = broker.topic_part(topic, partition.0);
-    let delivery = Delivery::Queue(QueueGroup::service(ServiceKind::Multi));
     let mut messages = broker.subscribe(&route, delivery).await?;
 
     tasks.spawn(async move {
@@ -256,7 +258,7 @@ where
     Ok(())
 }
 
-/// Each service on each served partition, a region-wide one only on partition 0.
+/// Each service on each served partition, a replicated one only on partition 0.
 pub(crate) fn assignments(
     services: &[MultiService],
     served: &[Partition],
@@ -265,7 +267,7 @@ pub(crate) fn assignments(
 
     for &service in services {
         for &partition in served {
-            if !service.is_region_wide() || partition == PartitionMap::REGION {
+            if !service.is_replicated() || partition == PartitionMap::REGION {
                 assignments.push((service, partition));
             }
         }
@@ -340,19 +342,19 @@ mod tests {
     }
 
     #[test]
-    fn region_wide_services_run_only_on_partition_zero() {
-        let services = [MultiService::Mail, MultiService::Activity];
+    fn replicated_services_run_only_on_partition_zero_and_match_on_every_one() {
+        let services = [MultiService::Match, MultiService::Activity];
         let both = assignments(&services, &[Partition(0), Partition(1)]);
         assert_eq!(
             both,
             [
-                (MultiService::Mail, Partition(0)),
-                (MultiService::Mail, Partition(1)),
+                (MultiService::Match, Partition(0)),
+                (MultiService::Match, Partition(1)),
                 (MultiService::Activity, PartitionMap::REGION),
             ]
         );
         let second = assignments(&services, &[Partition(1)]);
-        assert_eq!(second, [(MultiService::Mail, Partition(1))]);
+        assert_eq!(second, [(MultiService::Match, Partition(1))]);
     }
 
     #[tokio::test(start_paused = true)]
@@ -400,7 +402,7 @@ mod tests {
         };
         let mut tasks = JoinSet::new();
         let tag = (MultiService::Match, Partition(0));
-        serve_topic_in_order(&multi, &MATCH_UNIT_MEMBER, tag, &mut tasks, handle)
+        serve_topic_in_order(&multi, &MATCH_UNIT_MEMBER, tag, queue(), &mut tasks, handle)
             .await
             .unwrap();
 

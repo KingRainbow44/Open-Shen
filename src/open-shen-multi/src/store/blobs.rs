@@ -258,8 +258,8 @@ impl BlobStore {
     /// Refuses a write once the record's partition moved to another multi.
     fn fence(&self, kind: BlobKind, owner: u32, key: u32) -> Result<(), StoreError> {
         let service = kind.service();
-        // Region-wide records live on partition 0 whatever their owner field holds.
-        let partition = if service.is_region_wide() {
+        // Replicated records live on partition 0 whatever their owner field holds.
+        let partition = if service.is_replicated() {
             PartitionMap::REGION
         } else {
             self.owned.map().of_key(owner)
