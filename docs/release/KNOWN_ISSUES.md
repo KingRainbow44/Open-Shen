@@ -34,6 +34,8 @@ Stygian Onslaught and Stellar Reunion.
 - **Some elite enemies a world puzzle raises, such as the Eye of the Storm by the Windwail Highland
   ruins, show a plain red HP bar instead of their named bar.** None needed: the fight is the same.
 - **A few open-world monsters in areas the game loads only on demand never appear.** None yet.
+- **Chests and investigation points in regions added after version 3.4, such as Natlan, give
+  Mondstadt chest rewards instead of their own.** None yet.
 
 ### Characters, combat and upgrades
 
@@ -75,10 +77,12 @@ Stygian Onslaught and Stellar Reunion.
 
 - **An arena challenge event's selector opens no page when you press F, so its levels cannot be
   started.** None yet.
-- **Weekly bosses added after version 3.4, such as The Knave, give no reward: their chest won't
-  open.** None yet. Dvalin, Childe, Azhdaha, La Signora, the Raiden Shogun and the Balladeer work.
-- **Some world boss and ley line reward chests won't open, mostly in regions added after version
-  3.4.** None yet.
+- **Weekly bosses added after version 3.4, such as The Knave, give Childe's rewards instead of
+  their own.** None yet. Dvalin, Childe, Azhdaha, La Signora, the Raiden Shogun and the Balladeer
+  give their own.
+- **Most world bosses added after version 3.4 give the Electro Hypostasis's rewards instead of
+  their own.** None yet.
+- **Some ley line reward chests won't open, mostly in regions added after version 3.4.** None yet.
 - **The sandworm dodging challenges in Sumeru show no prompt, so they can't be started.** A
   server operator can start one for you with `worktop <config_id> <option> @<uid>` while you
   stand beside its starter. Once started, it shows only its countdown, not its challenge panel.
