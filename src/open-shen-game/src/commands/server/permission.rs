@@ -4,9 +4,9 @@ use open_shen_command_dispatch::AccountCall;
 use open_shen_commands::{ArgType, Args, CommandDef, Failure, arg, command, literal};
 use open_shen_transport::proto::{ReplacePermissionsReq, SetPermissionsReq};
 
-use super::handler::Handler;
+use crate::commands::handler::Handler;
 
-pub(super) fn permission() -> CommandDef<Handler> {
+pub(in crate::commands) fn permission() -> CommandDef<Handler> {
     let set = || ArgType::word("<node,...>");
 
     command("permission", "admin.account.permissions")

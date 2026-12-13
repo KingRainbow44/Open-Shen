@@ -8,14 +8,14 @@ use open_shen_transport::admin::{
 };
 use open_shen_types::{ItemCount, ItemId};
 
-use super::handler::Handler;
-use super::lookup::choices::{item_limit_type, item_limit_type_of};
-use super::stock_op;
+use crate::commands::handler::Handler;
+use crate::commands::lookup::choices::{item_limit_type, item_limit_type_of};
+use crate::commands::stock_op;
 
 const MAX_COUNT: i64 = 1_000_000;
 const MAX_ATTACHMENTS: usize = 10;
 
-pub(super) fn give() -> CommandDef<Handler> {
+pub(in crate::commands) fn give() -> CommandDef<Handler> {
     command("give", "command.give")
         .alias("g")
         .summary("Give an item to a player.")
@@ -29,7 +29,7 @@ pub(super) fn give() -> CommandDef<Handler> {
         )
 }
 
-pub(super) fn mail() -> CommandDef<Handler> {
+pub(in crate::commands) fn mail() -> CommandDef<Handler> {
     let attachments = ArgType::repeat(ArgType::word("<item_id>:<count>"), 1);
     let limit = param("limit", "limit_type", item_limit_type())
         .summary("The item limit the attachments count against.");
@@ -49,7 +49,7 @@ pub(super) fn mail() -> CommandDef<Handler> {
         )
 }
 
-pub(super) fn recharge() -> CommandDef<Handler> {
+pub(in crate::commands) fn recharge() -> CommandDef<Handler> {
     let product = |kind: &str, key, build| {
         literal(kind)
             .value()

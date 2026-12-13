@@ -4,41 +4,27 @@
 mod activity;
 #[cfg(all(feature = "world-play", feature = "feature-activity"))]
 mod activity_play;
-pub mod combat;
-mod coop;
 #[cfg(feature = "feature-exploration")]
 mod fishing;
-#[cfg(feature = "feature-gacha")]
-mod gacha;
 #[cfg(feature = "feature-gcg")]
 mod gcg;
-mod give;
 pub(crate) mod handle;
 pub mod handler;
 #[cfg(feature = "feature-home")]
 mod home;
 pub(crate) mod hooks;
 pub mod lookup;
-mod permission;
-#[cfg(feature = "world-play")]
-mod play;
-mod player_ops;
-#[cfg(feature = "plugins")]
-pub(crate) mod plugin;
-mod proto;
+mod player;
 mod quest;
 mod quest_report;
 pub mod registry;
 pub mod remote;
 #[cfg(feature = "feature-role-combat")]
 mod role_combat;
-mod scene;
-mod server;
-mod spawn;
-mod team;
+pub mod scene;
+pub(crate) mod server;
 #[cfg(test)]
 pub(crate) mod testing;
-mod time;
 #[cfg(feature = "feature-widget")]
 mod widget;
 pub(crate) mod world;
@@ -53,27 +39,27 @@ use open_shen_transport::admin::{AdminOp, admin_op};
 pub(crate) use activity::act_dungeon;
 #[cfg(all(feature = "world-play", feature = "feature-activity"))]
 pub(crate) use activity_play::commands as activity_play_commands;
-pub(crate) use combat::{energy, hp, kill, killall, serverbuff};
 #[cfg(feature = "feature-exploration")]
 pub(crate) use fishing::fishing;
-#[cfg(feature = "feature-gacha")]
-pub(crate) use gacha::gacha;
 #[cfg(feature = "feature-gcg")]
 pub(crate) use gcg::gcg;
 pub use handle::ConsoleHandle;
 #[cfg(feature = "feature-home")]
 pub(crate) use home::home;
 pub use open_shen_command_dispatch::{AccountCall, Executed, TargetChange};
-#[cfg(feature = "world-play")]
-pub(crate) use play::{mpplay, sceneplay};
 pub(crate) use quest_report::live_report;
 pub use registry::{CommandError, CommandRegistry, LiveCommands};
 #[cfg(feature = "feature-role-combat")]
 pub(crate) use role_combat::role_combat;
+pub(crate) use scene::combat::{energy, hp, kill, killall, serverbuff};
+#[cfg(feature = "world-play")]
+pub(crate) use scene::play::{mpplay, sceneplay};
+pub(crate) use scene::spawn::{MONSTER_LEVEL, SPAWN_AHEAD_M, SPAWN_COUNT};
 pub(crate) use scene::{
     dungeon, dungeonteam, dynamicgroup, group, leveltag, randtask, suite, worktop,
 };
-pub(crate) use spawn::{MONSTER_LEVEL, SPAWN_AHEAD_M, SPAWN_COUNT};
+#[cfg(feature = "feature-gacha")]
+pub(crate) use server::gacha::gacha;
 #[cfg(feature = "feature-widget")]
 pub(crate) use widget::widget;
 
@@ -87,27 +73,27 @@ pub struct Commands(pub Arc<CommandRegistry>);
 pub fn stock_commands() -> Vec<CommandDef<Handler>> {
     vec![
         server::announce(),
-        give::give(),
-        player_ops::godmode(),
-        player_ops::heal(),
-        player_ops::kick(),
+        player::give::give(),
+        player::ops::godmode(),
+        player::ops::heal(),
+        player::ops::kick(),
         server::list(),
-        give::mail(),
-        coop::mpblock(),
-        permission::permission(),
+        player::give::mail(),
+        player::coop::mpblock(),
+        server::permission::permission(),
         #[cfg(feature = "plugins")]
-        plugin::plugin(),
-        player_ops::prop(),
-        proto::proto(),
+        server::plugin::plugin(),
+        player::ops::prop(),
+        server::proto::proto(),
         quest::quest(),
         quest_report::quest_report(),
-        coop::questblock(),
-        give::recharge(),
-        spawn::spawn(),
-        team::team(),
-        time::time(),
-        player_ops::tp(),
-        player_ops::unlockmap(),
+        player::coop::questblock(),
+        player::give::recharge(),
+        scene::spawn::spawn(),
+        player::team::team(),
+        server::time::time(),
+        player::ops::tp(),
+        player::ops::unlockmap(),
     ]
 }
 

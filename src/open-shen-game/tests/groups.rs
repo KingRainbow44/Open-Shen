@@ -4,7 +4,7 @@ use std::sync::Arc;
 
 use open_shen_ecs::persist::WorldRole;
 use open_shen_ecs::prelude::*;
-use open_shen_game::commands::combat::{KillScope, kill_monsters};
+use open_shen_game::commands::scene::combat::{KillScope, kill_monsters};
 use open_shen_game::save::envelope::{open_block, seal_block};
 use open_shen_lua::{SandboxSpec, ScriptCache, Vm, VmLimits};
 use open_shen_resources::{

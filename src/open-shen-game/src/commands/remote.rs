@@ -72,7 +72,7 @@ mod tests {
         let snow = command("snow", "command.snow")
             .target(open_shen_commands::TargetRule::Online)
             .then(player().then(arg("depth", ArgType::int(1, 9)).runs(Handler::World(snow))));
-        let give = crate::commands::give::give();
+        let give = crate::commands::player::give::give();
         let registry = CommandRegistry::new(vec![snow, give]).unwrap();
 
         let reported = reported(&registry);

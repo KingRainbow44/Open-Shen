@@ -1,5 +1,13 @@
 //! Server-wide stock ops: the online count and the announcement banner.
 
+#[cfg(feature = "feature-gacha")]
+pub(crate) mod gacha;
+pub(crate) mod permission;
+#[cfg(feature = "plugins")]
+pub(crate) mod plugin;
+pub(crate) mod proto;
+pub(crate) mod time;
+
 use open_shen_commands::{ArgType, Args, CommandDef, Failure, arg, command};
 use open_shen_transport::admin::{AdminOp, AnnounceOp, OnlineCountOp, admin_op};
 

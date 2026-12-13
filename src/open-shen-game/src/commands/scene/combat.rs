@@ -21,8 +21,8 @@ use open_shen_world_scene::ids::{InScene, entity_by_id};
 use open_shen_world_scene::kind::SceneKind;
 use open_shen_world_scene::team::{current_avatar, on_field};
 
-use super::lookup::GROUP_ARG;
-use super::scene::presence;
+use crate::commands::lookup::GROUP_ARG;
+use crate::commands::scene::presence;
 
 const PERCENT_ARG: &str = "percent";
 const ENTITY_ARG: &str = "entity_id";

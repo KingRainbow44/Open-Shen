@@ -4,7 +4,7 @@ use open_shen_commands::{Args, CommandDef, Failure, Reply, command, literal};
 use open_shen_i18n::Locale;
 use tracing::warn;
 
-use super::handler::Handler;
+use crate::commands::handler::Handler;
 use crate::runtime::RuntimeEnv;
 
 pub(crate) fn gacha() -> CommandDef<Handler> {

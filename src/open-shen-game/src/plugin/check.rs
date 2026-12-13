@@ -23,7 +23,7 @@ use super::bridge::wit_vec;
 use super::reads::MESSAGE_CHARS;
 use super::world::call;
 use super::{GamePlugins, PluginWorld};
-use crate::commands::plugin::NAME;
+use crate::commands::server::plugin::NAME;
 
 /// Past this a service instance's verdict on a command counts as lost, and the line runs.
 const COMMAND_CHECK_WAIT: Duration = Duration::from_secs(1);

@@ -1,5 +1,10 @@
 //! The world commands on scene groups, worktops, level tags, dungeons and rand tasks.
 
+pub mod combat;
+#[cfg(feature = "world-play")]
+pub(crate) mod play;
+pub(crate) mod spawn;
+
 use open_shen_commands::{
     ArgType, Args, Failure, LookupKey, NodeDef, Reply, TargetRule, Text, arg, command, literal,
     player, text,
@@ -33,8 +38,7 @@ use tracing::warn;
 use super::lookup::GROUP_ARG;
 use super::lookup::choices::{event, event_of};
 
-pub(super) const NOT_IN_A_SCENE: &str =
-    "The player is not in a scene. Try again once their scene has loaded.";
+const NOT_IN_A_SCENE: &str = "The player is not in a scene. Try again once their scene has loaded.";
 
 const SUITE_ARG: &str = "suite";
 const EVENT_ARG: &str = "event";
@@ -183,7 +187,7 @@ fn dungeon_arg() -> NodeDef<WorldExec> {
 }
 
 /// Where the player stands.
-pub(super) fn presence(world: &World, player: Entity) -> Result<ScenePresence, Failure> {
+fn presence(world: &World, player: Entity) -> Result<ScenePresence, Failure> {
     world
         .get::<ScenePresence>(player)
         .copied()
