@@ -8,11 +8,11 @@ use open_shen_data::{
     SealedBlob, UidRow, check_plugin_kv,
 };
 use open_shen_transport::proto::{
-    self, AppendGachaRecordsReq, AppendOfflineOpReq, BlockData, DeadOfflineOp, FindPlayerReq,
-    GachaRecordData, GetPlayerUidRsp, ImportBlocksReq, ImportPlayerReq, LoadPlayerRsp, MultiBlob,
-    OfflineOpData, ParkOfflineOpReq, PlayerRowSummary, PluginKvEntry, PluginKvOp, PluginKvReq,
-    SaveBlocksReq, SaveHomeReq, SaveMultiBlobReq, SavePlayerReq, TrimOfflineOpsReq, UidStandingRsp,
-    find_player_req,
+    self, AppendGachaRecordsReq, AppendOfflineOpReq, BlockData, DeadOfflineOp, DeleteMultiBlobReq,
+    FindPlayerReq, GachaRecordData, GetPlayerUidRsp, ImportBlocksReq, ImportPlayerReq,
+    LoadPlayerRsp, MultiBlob, OfflineOpData, ParkOfflineOpReq, PlayerRowSummary, PluginKvEntry,
+    PluginKvOp, PluginKvReq, SaveBlocksReq, SaveHomeReq, SaveMultiBlobReq, SavePlayerReq,
+    TrimOfflineOpsReq, UidStandingRsp, find_player_req,
 };
 use open_shen_types::{AccountId, BlockId, ItemId, Retcode, Uid, UnixMillis};
 
@@ -39,6 +39,8 @@ pub(crate) enum InvalidRequest {
     ZeroAccount,
     #[error("data_version 0 on a save")]
     ZeroVersion,
+    #[error("multi delete without a data_version, so the multi is older than this dbgate")]
+    UnversionedDelete,
     #[error("offline op payload of {0} bytes is over 65536")]
     PayloadTooLarge(usize),
     #[error("{count} blocks in one save, over {max}")]
@@ -296,6 +298,17 @@ pub(crate) fn multi_blob_key(
 ) -> Result<MultiBlobKey, InvalidRequest> {
     let kind = u16::try_from(kind).map_err(|_| InvalidRequest::BlobKindTooLarge(kind))?;
     Ok(MultiBlobKey { kind, owner, key })
+}
+
+pub(crate) fn multi_blob_delete(
+    req: &DeleteMultiBlobReq,
+) -> Result<(MultiBlobKey, DataVersion), InvalidRequest> {
+    if req.data_version == 0 {
+        return Err(InvalidRequest::UnversionedDelete);
+    }
+
+    let key = multi_blob_key(req.kind, req.owner, req.key)?;
+    Ok((key, DataVersion(req.data_version)))
 }
 
 pub(crate) fn multi_blob_record(req: SaveMultiBlobReq) -> Result<MultiBlobRecord, InvalidRequest> {
@@ -657,6 +670,24 @@ mod tests {
             multi_blob_record(multi_save(1, 0)),
             Err(InvalidRequest::ZeroVersion)
         );
+    }
+
+    #[test]
+    fn a_multi_delete_without_a_version_is_refused_as_from_an_older_multi() {
+        let delete = |data_version| DeleteMultiBlobReq {
+            kind: 9,
+            owner: 1,
+            key: 3,
+            data_version,
+            ..DeleteMultiBlobReq::default()
+        };
+
+        assert_eq!(
+            multi_blob_delete(&delete(0)),
+            Err(InvalidRequest::UnversionedDelete)
+        );
+        let key = MultiBlobKey { kind: 9, owner: 1, key: 3 };
+        assert_eq!(multi_blob_delete(&delete(4)), Ok((key, DataVersion(4))));
     }
 
     #[test]

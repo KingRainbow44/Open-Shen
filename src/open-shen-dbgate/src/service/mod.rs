@@ -10,8 +10,8 @@ use std::time::{Duration, Instant};
 
 use metrics::{counter, histogram};
 use open_shen_data::{
-    DataError, DataVersion, MultiBlobKey, OfflineOpSeq, PLUGIN_KV_MAX_LIST_BYTES,
-    PLUGIN_KV_MAX_ROWS, PluginKvWrite, PluginKvWritten, Store,
+    DataError, MultiBlobKey, OfflineOpSeq, PLUGIN_KV_MAX_LIST_BYTES, PLUGIN_KV_MAX_ROWS,
+    PluginKvWrite, PluginKvWritten, Store,
 };
 use open_shen_protobuf::Message;
 use open_shen_transport::catalogue::{dbgate, node};
@@ -1150,8 +1150,7 @@ fn multi_delete(
     shared: &Shared,
     req: DeleteMultiBlobReq,
 ) -> Result<Planned<DeleteMultiBlobRsp>, InvalidRequest> {
-    let key = convert::multi_blob_key(req.kind, req.owner, req.key)?;
-    let version = DataVersion(req.data_version);
+    let (key, version) = convert::multi_blob_delete(&req)?;
     let store = Arc::clone(&shared.store);
 
     Ok(Planned::new(multi_lane(key), async move {
