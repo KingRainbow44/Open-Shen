@@ -283,18 +283,16 @@ macro_rules! select_multi_blob {
 
 const LOAD_MULTI_BLOB: &str = concat!(select_multi_blob!(), " AND key = $3");
 const LOAD_MULTI_BLOBS: &str = concat!(select_multi_blob!(), " ORDER BY key");
-const SAVE_MULTI_BLOB: &str = "INSERT INTO multi_blob \
-    (kind, owner, key, data_version, blob, updated_at) VALUES ($1, $2, $3, $4, $5, $6) \
-    ON CONFLICT (kind, owner, key) DO UPDATE SET data_version = excluded.data_version, \
-    blob = excluded.blob, updated_at = excluded.updated_at \
-    WHERE multi_blob.data_version <= excluded.data_version RETURNING kind";
+const UPDATE_MULTI_BLOB: &str = "UPDATE multi_blob SET data_version = $1, blob = $2, \
+    updated_at = $3 WHERE kind = $4 AND owner = $5 AND key = $6 AND data_version = $7 \
+    RETURNING kind";
 const CREATE_MULTI_BLOB: &str = "INSERT INTO multi_blob \
     (kind, owner, key, data_version, blob, updated_at) VALUES ($1, $2, $3, $4, $5, $6) \
     ON CONFLICT (kind, owner, key) DO NOTHING RETURNING kind";
 const MULTI_BLOB_VERSION: &str =
     "SELECT data_version FROM multi_blob WHERE kind = $1 AND owner = $2 AND key = $3";
-const DELETE_MULTI_BLOB: &str =
-    "DELETE FROM multi_blob WHERE kind = $1 AND owner = $2 AND key = $3 RETURNING kind";
+const DELETE_MULTI_BLOB: &str = "DELETE FROM multi_blob \
+    WHERE kind = $1 AND owner = $2 AND key = $3 AND data_version = $4 RETURNING kind";
 
 // One statement so racers can't overfill or slip under the trim mark; seq clashes retry.
 const APPEND_OFFLINE_OP: &str = "INSERT INTO offline_op \
@@ -1392,32 +1390,24 @@ where
         Ok(records)
     }
 
-    pub async fn save_multi_blob(
+    pub async fn update_multi_blob(
         &self,
         record: &MultiBlobRecord,
+        expected: DataVersion,
         now: UnixMillis,
-    ) -> Result<SaveOutcome, DataError> {
+    ) -> Result<bool, DataError> {
         let key = record.key;
-        let written = sqlx::query(SAVE_MULTI_BLOB)
-            .bind(i64::from(key.kind))
-            .bind(i64::from(key.owner))
-            .bind(i64::from(key.key))
+        let updated = sqlx::query(UPDATE_MULTI_BLOB)
             .bind(i64::from(record.data_version.0))
             .bind(record.blob.as_slice())
             .bind(stored_millis(now))
-            .fetch_optional(&self.pool)
-            .await?;
-        if written.is_some() {
-            return Ok(SaveOutcome::Written);
-        }
-
-        let stored = sqlx::query(MULTI_BLOB_VERSION)
             .bind(i64::from(key.kind))
             .bind(i64::from(key.owner))
-            .bind(i64::from(key.key));
-
-        self.stale(stored, "multi_blob", multi_blob_label(key))
-            .await
+            .bind(i64::from(key.key))
+            .bind(i64::from(expected.0))
+            .fetch_optional(&self.pool)
+            .await?;
+        Ok(updated.is_some())
     }
 
     pub async fn create_multi_blob(
@@ -1448,11 +1438,16 @@ where
             .await
     }
 
-    pub async fn delete_multi_blob(&self, key: MultiBlobKey) -> Result<bool, DataError> {
+    pub async fn delete_multi_blob(
+        &self,
+        key: MultiBlobKey,
+        version: DataVersion,
+    ) -> Result<bool, DataError> {
         let row = sqlx::query(DELETE_MULTI_BLOB)
             .bind(i64::from(key.kind))
             .bind(i64::from(key.owner))
             .bind(i64::from(key.key))
+            .bind(i64::from(version.0))
             .fetch_optional(&self.pool)
             .await?;
         Ok(row.is_some())

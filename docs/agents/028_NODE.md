@@ -891,6 +891,7 @@ rules (`open_shen_node_*`). No unbounded label: no uid, server id, session or co
 | `open_shen_node_kicks_total` | counter | outcome | `KICKED`, `NOT_ONLINE` |
 | `open_shen_node_commands` | gauge | none | distinct custom command names in the table |
 | `open_shen_node_recovering` | gauge | none | 1 while in `Mode::Recovering` |
+| `open_shen_node_message_seconds` | histogram | none | one message's handling; node handles one at a time, so this bounds its rate |
 
 ## Persistence
 

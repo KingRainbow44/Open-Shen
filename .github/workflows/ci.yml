@@ -65,6 +65,9 @@ jobs:
             - env:
                   OPEN_SHEN_TEST_JETSTREAM_URL: nats://127.0.0.1:4222
               run: cargo test -p open-shen-node --test jetstream -- --ignored
+            - env:
+                  OPEN_SHEN_TEST_JETSTREAM_URL: nats://127.0.0.1:4222
+              run: cargo test -p open-shen-multi --lib --test run -- --ignored
             # Off by default everywhere, so the workspace runs above never build the loader.
             - run: >-
                   cargo clippy -p open-shen-gate -p open-shen-proto -p open-shen-protobuf-compiler

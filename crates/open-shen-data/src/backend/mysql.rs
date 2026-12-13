@@ -223,12 +223,13 @@ macro_rules! select_multi_blob {
 const LOAD_MULTI_BLOB: &str = concat!(select_multi_blob!(), " AND `key` = ?");
 const LOAD_MULTI_BLOBS: &str = concat!(select_multi_blob!(), " ORDER BY `key`");
 const UPDATE_MULTI_BLOB: &str = "UPDATE multi_blob SET data_version = ?, `blob` = ?, \
-    updated_at = ? WHERE kind = ? AND owner = ? AND `key` = ? AND data_version <= ?";
+    updated_at = ? WHERE kind = ? AND owner = ? AND `key` = ? AND data_version = ?";
 const INSERT_MULTI_BLOB: &str = "INSERT INTO multi_blob \
     (data_version, `blob`, updated_at, kind, owner, `key`) VALUES (?, ?, ?, ?, ?, ?)";
 const MULTI_BLOB_VERSION: &str =
     "SELECT data_version FROM multi_blob WHERE kind = ? AND owner = ? AND `key` = ?";
-const DELETE_MULTI_BLOB: &str = "DELETE FROM multi_blob WHERE kind = ? AND owner = ? AND `key` = ?";
+const DELETE_MULTI_BLOB: &str =
+    "DELETE FROM multi_blob WHERE kind = ? AND owner = ? AND `key` = ? AND data_version = ?";
 
 // An exclusive lock on the mark row, even before the uid's first trim; appends queue on it.
 const LOCK_TRIM_MARK: &str = "INSERT INTO offline_op_trimmed (uid, seq) VALUES (?, 0) \
@@ -305,12 +306,6 @@ const HOME: Versioned = Versioned {
     update: UPDATE_HOME,
     insert: INSERT_HOME,
     version: HOME_VERSION,
-};
-const MULTI_BLOB: Versioned = Versioned {
-    table: "multi_blob",
-    update: UPDATE_MULTI_BLOB,
-    insert: INSERT_MULTI_BLOB,
-    version: MULTI_BLOB_VERSION,
 };
 
 pub struct MySqlStore {
@@ -1485,29 +1480,24 @@ impl MySqlStore {
         Ok(records)
     }
 
-    pub async fn save_multi_blob(
+    pub async fn update_multi_blob(
         &self,
         record: &MultiBlobRecord,
+        expected: DataVersion,
         now: UnixMillis,
-    ) -> Result<SaveOutcome, DataError> {
-        let fields = binder(|query| {
-            query
-                .bind(i64::from(record.data_version.0))
-                .bind(record.blob.as_slice())
-                .bind(stored_millis(now))
-        });
-
-        let key = binder(|query| {
-            query
-                .bind(i64::from(record.key.kind))
-                .bind(i64::from(record.key.owner))
-                .bind(i64::from(record.key.key))
-        });
-
-        let label = multi_blob_label(record.key);
-
-        self.save_versioned(&MULTI_BLOB, record.data_version, fields, key, label)
-            .await
+    ) -> Result<bool, DataError> {
+        let key = record.key;
+        let updated = sqlx::query(UPDATE_MULTI_BLOB)
+            .bind(i64::from(record.data_version.0))
+            .bind(record.blob.as_slice())
+            .bind(stored_millis(now))
+            .bind(i64::from(key.kind))
+            .bind(i64::from(key.owner))
+            .bind(i64::from(key.key))
+            .bind(i64::from(expected.0))
+            .execute(&self.pool)
+            .await?;
+        Ok(updated.rows_affected() > 0)
     }
 
     pub async fn create_multi_blob(
@@ -1546,11 +1536,16 @@ impl MySqlStore {
         Ok(SaveOutcome::Stale { stored: DataVersion(stored) })
     }
 
-    pub async fn delete_multi_blob(&self, key: MultiBlobKey) -> Result<bool, DataError> {
+    pub async fn delete_multi_blob(
+        &self,
+        key: MultiBlobKey,
+        version: DataVersion,
+    ) -> Result<bool, DataError> {
         let deleted = sqlx::query(DELETE_MULTI_BLOB)
             .bind(i64::from(key.kind))
             .bind(i64::from(key.owner))
             .bind(i64::from(key.key))
+            .bind(i64::from(version.0))
             .execute(&self.pool)
             .await?;
         Ok(deleted.rows_affected() > 0)

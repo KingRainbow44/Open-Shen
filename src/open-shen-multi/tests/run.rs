@@ -1,3 +1,4 @@
+use std::collections::BTreeSet;
 use std::time::Duration;
 
 use open_shen_multi::{MultiConfig, MultiError, MultiService, run};
@@ -10,6 +11,7 @@ use open_shen_transport::{
     QueueGroup, Region, Scope, ServerId, ServiceKind,
 };
 use tokio::task::JoinSet;
+use tokio::time::Instant;
 use tokio_util::sync::CancellationToken;
 
 fn broker(bus: &InProcessBus, kind: ServiceKind, id: u32) -> Broker {
@@ -229,4 +231,114 @@ async fn a_running_multi_serves_the_social_subjects_of_its_partitions_only() {
 
     shutdown.cancel();
     running.await.unwrap().unwrap();
+}
+
+const JETSTREAM_URL: &str = "OPEN_SHEN_TEST_JETSTREAM_URL";
+
+/// The pause the human accepted when a multi dies, at the default 6 s lease ttl.
+const FAILOVER_BUDGET: Duration = Duration::from_secs(15);
+
+/// A NATS broker in `region`, with JetStream in domain `hub` as CI starts it.
+async fn nats_broker(region: &str, kind: ServiceKind, id: u32) -> Broker {
+    let url =
+        std::env::var(JETSTREAM_URL).unwrap_or_else(|_| panic!("{JETSTREAM_URL} must be set"));
+    let scope = Scope::Region(Region::new(region).unwrap());
+    let identity = Identity::new(scope, kind, ServerId::new(id).unwrap()).unwrap();
+    let text = format!(
+        "kind = \"nats\"\nrequest_timeout_ms = 2000\n[nats]\n{}jetstream_domain = \"hub\"\n",
+        nats_keys(&url)
+    );
+    let config: BrokerConfig = toml::from_str(&text).unwrap();
+
+    Broker::connect(&config, identity).await.unwrap()
+}
+
+/// The URL as broker keys; async-nats ignores a login in the URL, so it moves to `user`.
+fn nats_keys(url: &str) -> String {
+    let login = url.split_once("://").and_then(|(scheme, rest)| {
+        let (login, host) = rest.rsplit_once('@')?;
+        let (user, password) = login.split_once(':')?;
+        Some(format!(
+            "urls = [\"{scheme}://{host}\"]\nuser = \"{user}\"\npassword = \"{password}\"\n"
+        ))
+    });
+
+    login.unwrap_or_else(|| format!("urls = [\"{url}\"]\n"))
+}
+
+/// The partitions whose mail subjects someone answers; with no dbgate a served one is unavailable.
+async fn answered(game: &Broker, count: u16) -> BTreeSet<u16> {
+    let mut answered = BTreeSet::new();
+    for partition in 0..count {
+        let request = GetMailsReq {
+            uid: u32::from(partition),
+            ..GetMailsReq::default()
+        };
+        let route = game.route_part(&multi::MAIL_LIST, partition);
+        match game.request(&route, &request, &Context::default()).await {
+            Err(BrokerError::NoResponders { .. }) => {}
+            Err(BrokerError::Remote { status: FailStatus::Unavailable, .. }) => {
+                answered.insert(partition);
+            }
+            other => panic!("partition {partition}: {other:?}"),
+        }
+    }
+
+    answered
+}
+
+#[tokio::test]
+#[ignore = "needs a JetStream server at OPEN_SHEN_TEST_JETSTREAM_URL"]
+async fn two_multis_on_jetstream_split_the_partitions_and_a_dead_ones_move_within_the_budget() {
+    let region = format!("leases{}", std::process::id());
+    let node = nats_broker(&region, ServiceKind::Node, 1).await;
+    let group = Delivery::Queue(QueueGroup::service(ServiceKind::Node));
+    let mut list = node
+        .serve(&node.route(&node::SERVER_LIST), group)
+        .await
+        .unwrap();
+    tokio::spawn(async move {
+        while let Some(request) = list.next().await {
+            request.reply(&ListServersRsp::default()).await.unwrap();
+        }
+    });
+
+    let shutdown = CancellationToken::new();
+    let mut multis = Vec::new();
+    for id in [1, 2] {
+        let broker = nats_broker(&region, ServiceKind::Multi, id).await;
+        let mail = config(&[MultiService::Mail], 4, &[]);
+        multis.push(tokio::spawn(run(mail, broker, shutdown.clone())));
+    }
+    let game = nats_broker(&region, ServiceKind::Game, 4).await;
+    let all: BTreeSet<u16> = (0..4).collect();
+    let started = Instant::now();
+    while answered(&game, 4).await != all {
+        assert!(
+            started.elapsed() < Duration::from_secs(40),
+            "never served every partition"
+        );
+        tokio::time::sleep(Duration::from_millis(250)).await;
+    }
+
+    multis[0].abort();
+    let died = Instant::now();
+    tokio::time::sleep(Duration::from_millis(500)).await;
+    let left = answered(&game, 4).await;
+    assert!(
+        !left.is_empty() && left != all,
+        "each multi held part of the region: {left:?}"
+    );
+    while answered(&game, 4).await != all {
+        assert!(
+            died.elapsed() < FAILOVER_BUDGET,
+            "still dark after {:?}",
+            died.elapsed()
+        );
+        tokio::time::sleep(Duration::from_millis(250)).await;
+    }
+    println!("failover took {:?}", died.elapsed());
+
+    shutdown.cancel();
+    multis.remove(1).await.unwrap().unwrap();
 }

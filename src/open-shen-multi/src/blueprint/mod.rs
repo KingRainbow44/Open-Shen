@@ -10,6 +10,7 @@ use tokio::sync::Semaphore;
 use tokio::task::JoinSet;
 
 use crate::config::MultiConfig;
+use crate::lease::Owned;
 use crate::service::{MultiService, serve_rpc};
 use service::BlueprintService;
 
@@ -18,9 +19,11 @@ pub(crate) async fn start(
     broker: &Broker,
     config: &MultiConfig,
     clock: &ClockOffset,
+    owned: &Owned,
     tasks: &mut JoinSet<(MultiService, Partition)>,
 ) -> Result<(), BrokerError> {
-    let service = Arc::new(BlueprintService::new(broker.clone(), clock.clone()));
+    let service = BlueprintService::new(broker.clone(), clock.clone(), owned.clone());
+    let service = Arc::new(service);
     let limit = Arc::new(Semaphore::new(config.max_inflight));
     let tag = (MultiService::Blueprint, PartitionMap::REGION);
 

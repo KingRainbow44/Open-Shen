@@ -1,7 +1,7 @@
 //! The 7.2 client's side of sdk, dispatch and gate, as much of it as a replay needs.
 
 use std::io;
-use std::net::SocketAddr;
+use std::net::{Ipv4Addr, Ipv6Addr, SocketAddr};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use base64::Engine;
@@ -21,7 +21,9 @@ use crate::codec::{Chunks, CodecError, Frame, parse_frame, write_frame};
 
 pub(crate) const CLIENT_VERSION: &str = "OSRELWin7.2.0";
 const DEVICE_ID: &str = "open-shen-robot";
-const HANDSHAKE_WAIT: Duration = Duration::from_secs(5);
+/// Per connect attempt: a lost connect or establish datagram is resent, as the client does.
+const HANDSHAKE_WAIT: Duration = Duration::from_secs(2);
+const CONNECT_ATTEMPTS: u32 = 3;
 const KCP_TICK: Duration = Duration::from_millis(10);
 const RECV_BUFFER: usize = 2048;
 
@@ -39,6 +41,8 @@ pub(crate) enum ClientError {
     NoEstablish,
     #[error("kcp: {0:?}")]
     Kcp(KcpError),
+    #[error("gate closed the session: {0}")]
+    Closed(String),
     #[error("{0}")]
     Codec(#[from] CodecError),
 }
@@ -163,6 +167,12 @@ fn decode_cur_region(bytes: &[u8]) -> Result<QueryCurrRegionHttpRsp, ClientError
     Ok(QueryCurrRegionHttpRsp::from_dynamic(dynamic))
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Wait {
+    Deadline,
+    FirstFrames,
+}
+
 /// One KCP session to the gate.
 ///
 /// Frames go out under the region pad until the switch.
@@ -178,23 +188,40 @@ pub(crate) struct GateSession {
     session: Option<XorPad>,
     chunks: Chunks,
     next_seq: u32,
+    tick: Duration,
+    /// The reason of the gate's disconnect, once one arrived.
+    closed: Option<u32>,
+    /// Connects sent again before the gate's establish arrived.
+    pub retries: u32,
 }
 
 impl GateSession {
     pub async fn connect(gate: SocketAddr, region: XorPad) -> Result<Self, ClientError> {
-        let socket = UdpSocket::bind("127.0.0.1:0").await?;
-        let connect = Handshake::Connect { token: 0, data: CONNECT_DATA };
-        socket.send_to(&connect.encode(), gate).await?;
-
+        let any = match gate {
+            SocketAddr::V4(_) => SocketAddr::from((Ipv4Addr::UNSPECIFIED, 0)),
+            SocketAddr::V6(_) => SocketAddr::from((Ipv6Addr::UNSPECIFIED, 0)),
+        };
+        let socket = UdpSocket::bind(any).await?;
+        let connect = Handshake::Connect { token: 0, data: CONNECT_DATA }.encode();
         let mut buffer = [0; RECV_BUFFER];
-        let (len, _) = timeout(HANDSHAKE_WAIT, socket.recv_from(&mut buffer))
-            .await
-            .map_err(|_| ClientError::NoEstablish)??;
-        let frame: &[u8; HANDSHAKE_LEN] = buffer[..len]
-            .try_into()
-            .map_err(|_| ClientError::NoEstablish)?;
-        let Some(Handshake::Establish { conv, token, .. }) = Handshake::decode(frame) else {
-            return Err(ClientError::NoEstablish);
+        let mut retries = 0;
+        let (conv, token) = loop {
+            socket.send_to(&connect, gate).await?;
+            if let Ok(received) = timeout(HANDSHAKE_WAIT, socket.recv_from(&mut buffer)).await {
+                let frame: &[u8; HANDSHAKE_LEN] = buffer[..received?.0]
+                    .try_into()
+                    .map_err(|_| ClientError::NoEstablish)?;
+                let Some(Handshake::Establish { conv, token, .. }) = Handshake::decode(frame)
+                else {
+                    return Err(ClientError::NoEstablish);
+                };
+                break (conv, token);
+            }
+
+            retries += 1;
+            if retries == CONNECT_ATTEMPTS {
+                return Err(ClientError::NoEstablish);
+            }
         };
 
         // The server's own control: other KCP libraries ack with a 28-byte header the gate rejects.
@@ -212,7 +239,15 @@ impl GateSession {
             session: None,
             chunks: Chunks::default(),
             next_seq: 1,
+            tick: KCP_TICK,
+            closed: None,
+            retries,
         })
+    }
+
+    /// Slower than the default, so thousands of sessions in one process don't spin.
+    pub fn set_tick(&mut self, tick: Duration) {
+        self.tick = tick;
     }
 
     pub fn switch_to_session(&mut self, pad: XorPad) {
@@ -243,11 +278,20 @@ impl GateSession {
 
     /// Reads and acks until `until`, returning every whole frame the gate sent meanwhile.
     pub async fn poll(&mut self, until: Instant) -> Result<Vec<Frame>, ClientError> {
+        self.poll_for(until, Wait::Deadline).await
+    }
+
+    /// Reads and acks until the first frames arrive or `until`, so replies are timed on arrival.
+    pub async fn poll_some(&mut self, until: Instant) -> Result<Vec<Frame>, ClientError> {
+        self.poll_for(until, Wait::FirstFrames).await
+    }
+
+    async fn poll_for(&mut self, until: Instant, wait: Wait) -> Result<Vec<Frame>, ClientError> {
         let mut frames = Vec::new();
         let mut buffer = [0; RECV_BUFFER];
 
         loop {
-            let tick = (Instant::now() + KCP_TICK).min(until);
+            let tick = (Instant::now() + self.tick).min(until);
             if let Ok(received) = timeout_at(tick, self.socket.recv_from(&mut buffer)).await {
                 self.input(&buffer[..received?.0]);
                 // A login burst is hundreds of datagrams; take them all before the next update.
@@ -258,6 +302,11 @@ impl GateSession {
                         Err(error) => return Err(error.into()),
                     }
                 }
+
+                // Acks leave now, not on the next update, or the gate resends what we already have.
+                let outbox = &mut self.outbox;
+                self.kcp
+                    .flush(&mut |datagram| outbox.push(datagram.to_vec()));
             }
 
             let now_ms = u32::try_from(self.started.elapsed().as_millis()).unwrap_or(u32::MAX);
@@ -268,14 +317,24 @@ impl GateSession {
             self.push().await?;
             self.drain(&mut frames)?;
 
-            if Instant::now() >= until {
+            if let Some(code) = self.closed {
+                let reason = CloseReason::from_code(code)
+                    .map_or_else(|| format!("code {code}"), |reason| format!("{reason:?}"));
+                return Err(ClientError::Closed(reason));
+            }
+
+            let arrived = wait == Wait::FirstFrames && !frames.is_empty();
+            if arrived || Instant::now() >= until {
                 return Ok(frames);
             }
         }
     }
 
     fn input(&mut self, datagram: &[u8]) {
-        if datagram.len() == HANDSHAKE_LEN {
+        if let Ok(frame) = <&[u8; HANDSHAKE_LEN]>::try_from(datagram) {
+            if let Some(Handshake::Disconnect { code, .. }) = Handshake::decode(frame) {
+                self.closed = Some(code);
+            }
             return;
         }
 

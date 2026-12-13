@@ -1150,11 +1150,11 @@ fn multi_delete(
     shared: &Shared,
     req: DeleteMultiBlobReq,
 ) -> Result<Planned<DeleteMultiBlobRsp>, InvalidRequest> {
-    let key = convert::multi_blob_key(req.kind, req.owner, req.key)?;
+    let (key, version) = convert::multi_blob_delete(&req)?;
     let store = Arc::clone(&shared.store);
 
     Ok(Planned::new(multi_lane(key), async move {
-        let deleted = store.delete_multi_blob(key).await?;
+        let deleted = store.delete_multi_blob(key, version).await?;
         Ok(DeleteMultiBlobRsp {
             retcode: SUCC,
             deleted,
@@ -1452,8 +1452,12 @@ mod tests {
 
         let route = client.route(&dbgate::MULTI_SAVE);
         let context = Context::default();
-        let newer = client.request(&route, &multi_save(0, 4), &context).await;
-        assert_eq!(newer.unwrap().result, SaveResult::WRITTEN);
+        for version in 1..=4 {
+            let newer = client
+                .request(&route, &multi_save(0, version), &context)
+                .await;
+            assert_eq!(newer.unwrap().result, SaveResult::WRITTEN);
+        }
         let older = client.request(&route, &multi_save(0, 3), &context).await;
         let older = older.unwrap();
         assert_eq!(
@@ -1461,6 +1465,39 @@ mod tests {
             (SUCC, SaveResult::STALE, 4)
         );
         assert_eq!(load_multi(&client, &[0]).await, [(0, 4)]);
+        shutdown.cancel();
+        served.await.unwrap().unwrap();
+    }
+
+    #[tokio::test]
+    async fn a_resent_multi_blob_save_is_written_and_another_at_its_version_is_stale() {
+        let (server, shared, client, shutdown) = serve_multi(2).await;
+        let served = start(server, shared, &shutdown);
+        until_multi_served(&client).await;
+
+        let route = client.route(&dbgate::MULTI_SAVE);
+        let context = Context::default();
+        let first = client.request(&route, &multi_save(0, 1), &context).await;
+        let resent = client.request(&route, &multi_save(0, 1), &context).await;
+        assert_eq!(first.unwrap().result, SaveResult::WRITTEN);
+        assert_eq!(resent.unwrap().result, SaveResult::WRITTEN);
+
+        let mut other = multi_save(0, 1);
+        other.blob.as_mut().unwrap().blob = b"other".to_vec();
+        let other = client.request(&route, &other, &context).await.unwrap();
+        assert_eq!(
+            (other.retcode, other.result, other.stored_data_version),
+            (SUCC, SaveResult::STALE, 1)
+        );
+
+        let load = client.route(&dbgate::MULTI_LOAD);
+        let req = LoadMultiBlobsReq {
+            kind: MAILBOX,
+            owner: OWNER,
+            ..LoadMultiBlobsReq::default()
+        };
+        let reply = client.request(&load, &req, &context).await.unwrap();
+        assert_eq!(reply.blobs, [multi_save(0, 1).blob.unwrap()]);
         shutdown.cancel();
         served.await.unwrap().unwrap();
     }
@@ -1496,6 +1533,36 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn deleting_a_multi_blob_at_another_version_keeps_it() {
+        let (server, shared, client, shutdown) = serve_multi(2).await;
+        let served = start(server, shared, &shutdown);
+        until_multi_served(&client).await;
+
+        let context = Context::default();
+        let save = client.route(&dbgate::MULTI_SAVE);
+        for version in 1..=2 {
+            let saved = client
+                .request(&save, &multi_save(7, version), &context)
+                .await;
+            assert_eq!(saved.unwrap().result, SaveResult::WRITTEN);
+        }
+
+        let route = client.route(&dbgate::MULTI_DELETE);
+        let req = DeleteMultiBlobReq {
+            kind: MAILBOX,
+            owner: OWNER,
+            key: 7,
+            data_version: 1,
+            ..DeleteMultiBlobReq::default()
+        };
+        let behind = client.request(&route, &req, &context).await.unwrap();
+        assert_eq!((behind.retcode, behind.deleted), (SUCC, false));
+        assert_eq!(load_multi(&client, &[]).await, [(7, 2)]);
+        shutdown.cancel();
+        served.await.unwrap().unwrap();
+    }
+
+    #[tokio::test]
     async fn deleting_a_multi_blob_twice_reports_false_the_second_time() {
         let (server, shared, client, shutdown) = serve_multi(2).await;
         let served = start(server, shared, &shutdown);
@@ -1511,6 +1578,7 @@ mod tests {
             kind: MAILBOX,
             owner: OWNER,
             key: 7,
+            data_version: 1,
             ..DeleteMultiBlobReq::default()
         };
         let first = client.request(&route, &req, &context).await.unwrap();

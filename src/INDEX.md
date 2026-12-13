@@ -33,7 +33,8 @@ User-exposed code: the server binaries and the root `open-shen` crate, one folde
 - `open-shen-plugin-sdk/`: The server plugin SDK: the `open-shen:plugin` WIT package, the Rust
   guest crate (`Plugin`, `export_plugin!`), example plugins and their committed components.
 - `open-shen-robot/`: The packet replay tool: a recorded client session replayed through sdk,
-  dispatch and gate, the replies compared with the recorded ones per check.
+  dispatch and gate, the replies compared with the recorded ones per check; and the load-test
+  swarm of simulated clients.
 - `open-shen-sdk/`: The sdk server: accounts, password logins, session, combo and authkey tokens,
   runtime settings and the registration page.
 - `open-shen/`: The published facade crate: the logic crates and servers behind Cargo features,

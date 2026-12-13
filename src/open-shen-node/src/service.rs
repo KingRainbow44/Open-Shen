@@ -165,13 +165,6 @@ async fn serve_node(
     };
 
     loop {
-        let runner = match &leases {
-            None => Leases::local(PartitionMap::ALL_IN_ONE),
-            Some(leases) => {
-                let map = PartitionMap::ALL_IN_ONE;
-                Leases::shared(leases.clone(), kv.clone(), "node", &owner, map)?
-            }
-        };
         let (events, mut leased) = mpsc::unbounded_channel();
         let release = CancellationToken::new();
         // Both boxed, or proving the spawned node `Send` overflows rustc's recursion limit.
@@ -181,8 +174,14 @@ async fn serve_node(
             release.cancel();
             served
         });
-        let leasing: Pin<Box<dyn Future<Output = ()> + Send>> =
-            Box::pin(runner.run(events, release.clone()));
+        let leasing: Pin<Box<dyn Future<Output = ()> + Send>> = match &leases {
+            None => Box::pin(serve_alone(events, release.clone())),
+            Some(leases) => {
+                let services = [("node", PartitionMap::ALL_IN_ONE)];
+                let runner = Leases::shared(leases.clone(), kv.clone(), &owner, &services)?;
+                Box::pin(runner.run(vec![events], release.clone()))
+            }
+        };
         let (served, ()) = tokio::join!(terms, leasing);
         if !matches!(served?, Ended::GiveUp) {
             return Ok(());
@@ -194,6 +193,20 @@ async fn serve_node(
             () = tokio::time::sleep(give_up_pause) => {}
         }
     }
+}
+
+/// Without a shared store nothing else can serve the region, so its one partition is won for good.
+async fn serve_alone(events: mpsc::UnboundedSender<LeaseEvent>, release: CancellationToken) {
+    for partition in PartitionMap::ALL_IN_ONE.all() {
+        if events
+            .send(LeaseEvent::Won { partition, tenure: Tenure::LOCAL })
+            .is_err()
+        {
+            return;
+        }
+    }
+
+    release.cancelled().await;
 }
 
 /// Node between terms: what it keeps while another instance holds the lease.
@@ -1575,7 +1588,9 @@ async fn traced_async<T: Delivered, F: Future<Output = ()>>(
 ) -> Result<(), NodeError> {
     let message = or_closed(next)?;
     let span = message.context().span();
+    let started = Instant::now();
     handle(message).instrument(span).await;
+    metrics::handled(started.elapsed());
 
     Ok(())
 }

@@ -1491,22 +1491,22 @@ impl MongoStore {
             .collect()
     }
 
-    pub async fn save_multi_blob(
+    pub async fn update_multi_blob(
         &self,
         record: &MultiBlobRecord,
+        expected: DataVersion,
         now: UnixMillis,
-    ) -> Result<SaveOutcome, DataError> {
-        let blob = blob_field(&record.blob)?;
-        let fields = doc! {
-            "blob": blob,
+    ) -> Result<bool, DataError> {
+        let mut filter = multi_blob_key(record.key);
+        filter.insert("data_version", i64::from(expected.0));
+        let update = doc! { "$set": {
+            "data_version": i64::from(record.data_version.0),
+            "blob": blob_field(&record.blob)?,
             "updated_at": stored_millis(now),
-        };
+        } };
 
-        let label = multi_blob_label(record.key);
-        let key = multi_blob_key(record.key);
-
-        self.save_versioned(MULTI_BLOB, key, record.data_version, fields, label)
-            .await
+        let updated = self.table(MULTI_BLOB).update_one(filter, update).await?;
+        Ok(updated.matched_count > 0)
     }
 
     pub async fn create_multi_blob(
@@ -1540,11 +1540,14 @@ impl MongoStore {
         Ok(SaveOutcome::Stale { stored: DataVersion(stored) })
     }
 
-    pub async fn delete_multi_blob(&self, key: MultiBlobKey) -> Result<bool, DataError> {
-        let deleted = self
-            .table(MULTI_BLOB)
-            .delete_one(multi_blob_key(key))
-            .await?;
+    pub async fn delete_multi_blob(
+        &self,
+        key: MultiBlobKey,
+        version: DataVersion,
+    ) -> Result<bool, DataError> {
+        let mut filter = multi_blob_key(key);
+        filter.insert("data_version", i64::from(version.0));
+        let deleted = self.table(MULTI_BLOB).delete_one(filter).await?;
         Ok(deleted.deleted_count > 0)
     }
 

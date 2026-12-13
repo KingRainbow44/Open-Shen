@@ -39,4 +39,6 @@ Sources of `open-shen-data`: `Store`, its three sqlx backends and its MongoDB ba
   `db_saves_total` metrics, save outcome logging, and the limits, integer conversions and
   per-account command grant rewrite every backend shares; `plugin_kv_write` built from each
   backend's one-statement row steps (count, insert, update and remove at a version), with
-  clock-seeded versions and lists held to a byte budget (`ListBudget`).
+  clock-seeded versions and lists held to a byte budget (`ListBudget`); `save_multi_blob` built
+  the same way from `create_multi_blob` and `update_multi_blob` (only one past the stored version,
+  an identical resend counted as written).

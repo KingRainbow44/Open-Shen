@@ -483,6 +483,8 @@ pub fn save_now(cx: &mut WorldCx<'_>, uid: Uid) {
 /// Every player save goes through here, so plugins hear of the logout's one too.
 fn submit_player(cx: &WorldCx<'_>, uid: Uid, job: SaveJob) {
     cx.env().saves.submit(job);
+    #[cfg(not(feature = "plugins"))]
+    let _ = uid;
     #[cfg(feature = "plugins")]
     if let Some(plugins) = &cx.env().plugins {
         plugins.player_saved(uid);

@@ -3858,6 +3858,7 @@ dependencies = [
 name = "open-shen-multi"
 version = "0.1.0"
 dependencies = [
+ "bytes",
  "metrics",
  "open-shen-bootstrap",
  "open-shen-common",
@@ -4171,6 +4172,7 @@ version = "0.1.0"
 dependencies = [
  "base64 0.23.1",
  "clap",
+ "libc",
  "open-shen-crypto",
  "open-shen-kcp",
  "open-shen-proto",

@@ -84,7 +84,7 @@ The game server: world tasks, login and save, offline operations.
   `ConsoleColor` turns the terminal console's colors off with `never`), `SegmentCrcSection`
   (`[game.segment_crc] dir`, unset is off), `DebugSection` (`[game.debug] auto_born`),
   `DailySection` (`[game.daily] timezone`, the host's zone when unset), `ShopSection` (`[game.shop]
-  rotate_anchor` and `free_recharge`, on by default).
+  rotate_anchor` and `free_recharge`, on by default), `[game] echo` (the stub in `src/echo.rs`).
 - `src/console.rs`: `run_stdin` (lines read on a plain thread) and `serve_with_stdin`, which the
   game binary and the all-in-one run; SIGTTIN is ignored, so a background read ends the reader.
   A foreground Unix terminal or a Windows console gets the line editor instead: ANSI-colored
@@ -97,6 +97,10 @@ The game server: world tasks, login and save, offline operations.
   panic on `main`. A Windows console that cannot turn on VT processing gets no colors.
 - `src/coop/`: Co-op apply, admission of transfer logins, leave, kick and dissolve, home entry,
   claims and saves, the player search, indexed in `src/coop/INDEX.md`.
+- `src/echo.rs`: `[game] echo`, the gate-only stub `run` serves instead: node presence, ping and
+  tunnels, each login committed at node then answered with a fixed scene entry, the scene entry
+  steps and `PingReq` answered (`answer`), every other client packet sent back as it came, a
+  closed session's player reported offline.
 - `src/gm_talk.rs`: `GmTalkReq` from a client mod (login's plugin calls its `register`): a plain
   console line as the player, or a JSON `hello` (with each command's tree, summaries in the
   player's client language), `run` (with styled
@@ -126,7 +130,8 @@ The game server: world tasks, login and save, offline operations.
   (`src/admin/serve.rs`), the co-op service and multi's push subscriptions stop before the logins
   do; after the pack load it logs one `quest gate` line with the main, startable and recovered
   counts. With `[game.world] world_spawns` on, the pack load also reads `Area::WorldSpawns` and builds
-  world-gadget's `overlay_groups` into `GroupScripts::overlays`.
+  world-gadget's `overlay_groups` into `GroupScripts::overlays`. With `[game] echo`, `run` serves
+  `echo::serve` instead of all of this.
 - `src/login/`: Player login, online directory, node bookkeeping, ping, indexed in
   `src/login/INDEX.md`.
 - `src/main.rs`: The stock binary through the bootstrap's `main_with` (with feature `plugins`,

@@ -219,7 +219,7 @@ impl Broker {
         &self.backend
     }
 
-    /// The all-in-one's broker, whose single instance of each server never shares its state.
+    /// True in the all-in-one, where every server shares one process.
     pub fn is_in_process(&self) -> bool {
         matches!(self.backend, Backend::InProcess(_))
     }

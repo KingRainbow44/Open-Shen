@@ -29,4 +29,4 @@ pub use stats::WorldStats;
 #[cfg(all(test, feature = "plugins"))]
 pub(crate) use flush::group as flush_group;
 pub(crate) use laps::Laps;
-pub(crate) use stats::{describe as describe_metrics, throttle};
+pub(crate) use stats::{describe as describe_metrics, record_tick_period, throttle};

@@ -105,13 +105,13 @@ impl Fail {
     }
 }
 
-/// dbgate out of reach is `Unavailable`.
+/// dbgate out of reach, or a partition that moved, is `Unavailable`.
 ///
 /// Anything else it answered is `Internal`.
 impl From<StoreError> for Fail {
     fn from(error: StoreError) -> Self {
         let status = match error {
-            StoreError::Broker(_) => FailStatus::Unavailable,
+            StoreError::Broker(_) | StoreError::Fence { .. } => FailStatus::Unavailable,
             _ => FailStatus::Internal,
         };
         Self { status, reason: error.to_string() }

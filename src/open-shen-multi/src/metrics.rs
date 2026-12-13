@@ -1,6 +1,8 @@
 //! Multi's metrics on the bootstrap's `/metrics`, labelled only by service and partition.
 
-use metrics::{counter, gauge};
+use std::time::Instant;
+
+use metrics::{counter, gauge, histogram};
 use open_shen_transport::multi::Partition;
 
 use crate::service::MultiService;
@@ -8,6 +10,7 @@ use crate::service::MultiService;
 const REQUESTS: &str = "open_shen_multi_requests_total";
 const REQUEST_FAILURES: &str = "open_shen_multi_request_failures_total";
 const INFLIGHT: &str = "open_shen_multi_inflight_requests";
+const REQUEST_SECONDS: &str = "open_shen_multi_request_seconds";
 const CACHED_SLOTS: &str = "open_shen_multi_cached_slots";
 const SLOT_LOADS: &str = "open_shen_multi_slot_loads_total";
 const SLOT_EVICTIONS: &str = "open_shen_multi_slot_evictions_total";
@@ -37,19 +40,21 @@ pub(crate) fn request_failed((service, partition): Tag) {
     .increment(1);
 }
 
-/// Counts one request in flight until dropped.
-pub(crate) struct InFlight(Tag);
+/// Counts one request in flight until dropped, then records how long it was handled.
+pub(crate) struct InFlight(Tag, Instant);
 
 impl InFlight {
     pub(crate) fn start(tag: Tag) -> Self {
         inflight(tag).increment(1.0);
-        Self(tag)
+        Self(tag, Instant::now())
     }
 }
 
 impl Drop for InFlight {
     fn drop(&mut self) {
         inflight(self.0).decrement(1.0);
+        histogram!(REQUEST_SECONDS, "service" => self.0.0.label())
+            .record(self.1.elapsed().as_secs_f64());
     }
 }
 

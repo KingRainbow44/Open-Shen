@@ -492,12 +492,30 @@ impl Store {
         forward!(self.load_multi_blobs(kind, owner, keys))
     }
 
+    /// Writes only one past the stored version; a resend of the stored write counts as written.
     pub async fn save_multi_blob(
         &self,
         record: &MultiBlobRecord,
         now: UnixMillis,
     ) -> Result<SaveOutcome, DataError> {
-        forward!(self.save_multi_blob(record, now))
+        let written = match record.data_version.0.checked_sub(1) {
+            None => false,
+            Some(0) => self.create_multi_blob(record, now).await? == SaveOutcome::Written,
+            Some(expected) => {
+                let expected = DataVersion(expected);
+                forward!(self.update_multi_blob(record, expected, now))?
+            }
+        };
+        if written {
+            return Ok(SaveOutcome::Written);
+        }
+
+        let stored = self.load_multi_blob(record.key).await?;
+        Ok(match stored {
+            Some(stored) if stored == *record => SaveOutcome::Written,
+            Some(stored) => SaveOutcome::Stale { stored: stored.data_version },
+            None => SaveOutcome::Stale { stored: DataVersion(0) },
+        })
     }
 
     /// Inserts only: a taken key answers `Stale` with the stored version and is left alone.
@@ -509,8 +527,12 @@ impl Store {
         forward!(self.create_multi_blob(record, now))
     }
 
-    pub async fn delete_multi_blob(&self, key: MultiBlobKey) -> Result<bool, DataError> {
-        forward!(self.delete_multi_blob(key))
+    pub async fn delete_multi_blob(
+        &self,
+        key: MultiBlobKey,
+        version: DataVersion,
+    ) -> Result<bool, DataError> {
+        forward!(self.delete_multi_blob(key, version))
     }
 
     pub async fn plugin_kv_get(

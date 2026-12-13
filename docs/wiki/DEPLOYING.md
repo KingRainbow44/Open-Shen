@@ -620,6 +620,57 @@ Then append it to `COMPOSE_FILE` in `infra.env` and run `up -d`. Docker's DNS an
 - Keep the hosts' clocks in sync, as [Keeping clocks in sync](#keeping-clocks-in-sync) describes
   for more than one sdk.
 
+## A second multi server
+
+A region's multi server splits its mail, social, offline and card duel records into 64 partitions
+(`[multi] partitions` in `region-deploy.yml`). Every multi of the region holds a share of them
+through leases in the region's JetStream domain, so a copy needs only its own
+`OPEN_SHEN__SERVER__ID`. Save this as `resources/compose/multi-scale.local.yml`:
+
+```yaml
+services:
+    multi-2:
+        extends: { file: region-deploy.yml, service: multi }
+        environment:
+            OPEN_SHEN__SERVER__ID: "2"
+```
+
+Then append it to the region's `COMPOSE_FILE` and run `up -d`.
+
+- `region-deploy.yml` points multi at infra's NATS and its JetStream domain `hub`. A region on its
+  own leaf ([Regional NATS (leaf nodes)](#regional-nats-leaf-nodes)) points it at the leaf
+  instead, and `extends` does not read that override. Repeat the leaf's environment under
+  `multi-2`, or the copy holds its leases in another domain's bucket and serves the same
+  partitions as the first:
+
+  ```yaml
+  services:
+      multi-2:
+          extends: { file: region-deploy.yml, service: multi }
+          environment:
+              OPEN_SHEN__SERVER__ID: "2"
+              OPEN_SHEN__BROKER__NATS__URLS: '["nats://leaf:4222"]'
+              OPEN_SHEN__BROKER__NATS__JETSTREAM_DOMAIN: ${REGION:?set REGION}
+  ```
+
+  `docker compose config` shows both multis with the same URL and domain.
+- A copy takes its share after about two lease ttls (12 seconds at the default `lease_ttl_ms`).
+  The other copies give up the partitions it takes, and serve the rest.
+- When a copy dies, the others serve its partitions again within about 15 seconds. Requests to
+  those partitions answer as unavailable until then. A copy that stops normally hands its
+  partitions over sooner.
+- The calendar, the blueprint index, the co-op directory and the match pools each run on one copy
+  at a time. When they move, the co-op directory and the match pools start empty: listings return
+  as the games publish them again, and queued players queue again.
+- A stalled copy that resumes cannot overwrite the new owner's records: dbgate stores a record
+  only one version past the stored one, so a save made from an older copy is refused.
+- `[multi] serve` is refused with leases: a multi that sets it stops at startup. Pins remain for
+  the all-in-one and the hub broker.
+- The partition count is fixed for the region. To change it, stop every multi of the region, change
+  `partitions` and start them again. Card duels in progress do not survive the change.
+- The all-in-one and the hub broker have no lease store. There, every partition stays with one
+  multi, and a second multi on the same partitions stops at startup.
+
 ## A second admin server
 
 A region runs one admin server. A copy needs its own `OPEN_SHEN__SERVER__ID`, because node
@@ -979,6 +1030,15 @@ the stamp refuses to start. Upgrade every dbgate before restarting any of them.
 A release that adds a broker subject to dbgate needs dbgate updated before the servers that call it.
 The blueprint share code release is one: update dbgate before multi, because an older dbgate does
 not serve `multi.create` and a blueprint publish fails until it is replaced.
+
+The release that moves multi to leases needs every multi of a region stopped before the new image
+starts, because an older multi takes no part in the leases and would serve the same partitions.
+Update dbgate before multi: an older dbgate accepts a save at or above the stored version and
+deletes without checking it, and the new dbgate refuses an older multi's deletes, which then log a
+warning and leave their records in place. It
+also raises the region stack to 64 partitions, so card duels in progress end. A multi on a NATS
+server you run yourself needs `[broker.nats] jetstream_domain` set, as
+[CONFIGURATION](CONFIGURATION.md#the-shared-key-value-store-brokernats) describes.
 
 The all-in-one uses the same two commands with `solo.env`. Volumes survive both, so databases,
 the admin certificate and Caddy's certificates are preserved.

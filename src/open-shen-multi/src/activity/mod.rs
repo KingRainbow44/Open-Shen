@@ -13,6 +13,7 @@ use tokio::sync::Semaphore;
 use tokio::task::JoinSet;
 
 use crate::config::MultiConfig;
+use crate::lease::Owned;
 use crate::service::{MultiService, serve_rpc};
 pub(crate) use calendar::pack_entries;
 use service::ActivityService;
@@ -23,9 +24,11 @@ pub(crate) async fn start(
     config: &MultiConfig,
     banners: BTreeSet<u32>,
     pack: Vec<CalendarEntryBin>,
+    owned: &Owned,
     tasks: &mut JoinSet<(MultiService, Partition)>,
 ) -> Result<(), BrokerError> {
-    let service = Arc::new(ActivityService::new(broker.clone(), banners, pack));
+    let service = ActivityService::new(broker.clone(), banners, pack, owned.clone());
+    let service = Arc::new(service);
     let limit = Arc::new(Semaphore::new(config.max_inflight));
     let tag = (MultiService::Activity, PartitionMap::REGION);
 

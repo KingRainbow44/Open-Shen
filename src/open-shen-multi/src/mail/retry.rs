@@ -69,7 +69,10 @@ mod tests {
     use open_shen_transport::proto::{ClaimMailsReq, SendMailReq};
     use open_shen_transport::{Delivery, ServerId, ServiceKind};
 
+    use open_shen_transport::multi::PartitionMap;
+
     use super::*;
+    use crate::lease::Owned;
     use crate::mail::fake::{Fixture, broker, item_body, online_on_game_four};
 
     async fn stuck_claim(fixture: &Fixture) {
@@ -130,6 +133,7 @@ mod tests {
                 &crate::config::MultiConfig::default(),
                 super::super::mailbox::MailCaps::OFFICIAL,
                 open_shen_transport::ClockOffset::default(),
+                Owned::every(PartitionMap::ALL_IN_ONE),
             )),
             ..fixture
         };

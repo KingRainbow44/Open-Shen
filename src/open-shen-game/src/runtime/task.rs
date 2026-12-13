@@ -157,7 +157,8 @@ impl WorldTask {
                 () = sleep_until(deadline.unwrap_or_else(Instant::now)), if deadline.is_some() => {
                     self.on_timers();
                 }
-                _ = tick.tick(), if running => {
+                scheduled = tick.tick(), if running => {
+                    stats::tick_lateness(Instant::now().saturating_duration_since(scheduled));
                     self.on_tick();
                     // An overrun tick is due again at once, so the inbox gets its turn here.
                     if !self.run_queued() {
@@ -352,6 +353,7 @@ impl WorldTask {
         });
 
         self.flush();
+        stats::tick_seconds(started.elapsed(), self.env.config.tick_period());
         self.report_slow(&SLOW, "a tick", started.elapsed(), faults);
         self.drain_deferred();
         if self.last_summary.elapsed() >= SUMMARY_EVERY {

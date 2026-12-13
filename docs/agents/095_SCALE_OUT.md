@@ -1169,6 +1169,83 @@ follow these answers.
   other sdk, the breaker's timing, an outage with a non-empty bucket), the two-sdk `Accounts`
   tests (sequential, 40 parallel guesses, a shared budget) and the four JetStream tests (combined
   limit, parallel guesses, a full bucket, a paused container) pass. No in-game check.
+- [12-12-2026] (18:05:00) Phase 9 built on `feat/multi-leases` (PLT-365). One lease runner per
+  multi holds every service's leases, counting each service only among the instances that run it,
+  so instances may run different service sets; the region-wide services lease one partition each
+  (phase 10 reshapes them) and start fresh on every win. Where it differs from 3.0, 3.2 and the
+  phase:
+  - multi's records stay in dbgate, not in KV, and leases only decide who serves. dbgate stores a
+    blob save only one version past the stored one (an identical resend counts as written) and
+    deletes only at the stored version, so a stalled former owner's write is `Stale` whenever it
+    lands; no write is fenced through the state bucket;
+  - the in-process and hub brokers stay static: no lease runner, every partition won at once, the
+    `alive` guard kept, no state bucket (the hub has no KV yet). `Broker::is_in_process` picks it;
+  - `serve` pins only the static brokers; on NATS a multi that sets it refuses to start;
+  - a lost partition's subjects are aborted and its caches (mail and social slots, the mail retry
+    set, gcg seats and offline sinks) dropped, again before a win;
+  - on shutdown the subjects stop first, then the runner's own token releases the leases;
+  - `partitions = 64` and `jetstream_domain` (`hub`, or the region on a leaf) are set in the region
+    compose files. Measured on nats:2.15 with the 6 s ttl: failover after a killed multi 14.0 s.
+- [12-12-2026] (18:35:00) Phase 9 review fixes. Saves are expected-version writes on every backend
+  (above), so the per-save fenced `StateKv::put` (an atomic batch through one stream leader per
+  save) is gone. A gcg snapshot write whose reply was lost goes out again unchanged before the
+  next one. The runner went from one per service to one per instance: lease renewals stay at one
+  write per lease per ttl / 3, the member key, member scan, fence scan and incarnation read are
+  one each per instance. For the region stack (260 leases, 6 s ttl) with two multis: 138 to 131
+  writes/s, 16 to 2 scans/s, 8 to 1 reads/s. Renewals stay O(leases): an O(1) renewal per
+  instance needs claims that hold while a liveness key does, which this phase doesn't build.
+  Failover on nats:2.15 after the change: 13.9 s.
+- [12-12-2026] (22:47:00) Phase 13 built on `feat/robot-swarm`; usage in `docs/wiki/LOAD_TESTING.md`.
+  `open-shen-robot swarm` drives scripted robots, not replayed recordings: login, born, the scene
+  entry steps, pings every 5 s, a 2 m/s walk every 100 ms, a hit a second on the first monster seen,
+  and co-op groups of 4 (the guests open state 49 through the console chat, apply, are agreed and
+  join). Accounts are `<prefix>-<n>` through sdk `auto_create` with one `SWARM_PASSWORD`, no
+  accounts file. One multi-thread runtime, one task and UDP socket per robot, KCP updated every
+  50 ms; `--shard i/n` splits the robots (each scenario round the shards, a group in one shard).
+  The report is `summary.txt`/`summary.json`, `timeline.csv` and `clients.csv`, with a `Load.max`
+  suggestion from the last healthy sample (no failures, tick p99 under 100 ms, no new overruns,
+  20 % headroom). New server metrics: `open_shen_process_cpu_seconds` and
+  `open_shen_process_resident_bytes` on every server, `open_shen_game_tick_seconds` and
+  `open_shen_game_tick_overruns_total`. Not added: the gate driver busy ratio, router queue depth
+  and node and multi per-message time; no `--echo-game` stub. Validated against a throwaway
+  all-in-one on spare ports: 20 robots (5 idle, 5 walk, 2 fight, 8 co-op), ramp 2/s, 3 min, all
+  20 logged in and finished; login p50 114 ms, p99 321 ms; ping p50 0.2 ms, p99 3.0 ms; 74
+  packets/s sent, 72 received; 348 hits; 8 of 8 co-op robots joined; the server at 0.09 cores,
+  622 MiB RSS, tick p99 9.6 ms; `Load.max` lower bound 16. Two shards of 4 split 8 robots with
+  both scenarios in each.
+- [12-12-2026] (23:56:32) Phase 13 reworked after two adversarial reviews.
+  - Shards merge: `summary.json` holds log-linear latency histograms (under 1 % off), raw counts
+    and a timeline stamped with wall-clock milliseconds; `open-shen-robot swarm-merge DIR...`
+    adds the shards up, lines the timelines up by clock and judges `Load.max` again.
+  - Pings run on a fixed schedule and are matched to `PingRsp` by seq. A round trip counts from
+    the planned send, a reply after 5 s is late but timed, a ping unanswered after 30 s (5 s at
+    the end) is lost. Walk and hit keep their schedule and skip missed slots.
+  - A 10 ms lag probe reports the swarm runtime's lateness; a window with over 1 % of its wakes
+    50 ms late stops the judgement as swarm-limited. The swarm's CPU per robot-second is reported.
+  - `Load.max` is judged per sample window: over 1 % of the window's active robots failing
+    server-side, tick p99 or tick start lateness p99 past the game's exported tick period, or a
+    gate's udp driver over 90 % busy. The count online is the games' online players (gate
+    sessions without a game), so it is region-wide. Only a degraded region prints numbers;
+    otherwise "not reached". Swarm-side failures (socket, encode) and aborted robots are
+    counted apart; gate connects are resent up to 3 times.
+  - Robots ack on arrival and decode only the kinds they answer, and send the 7.2 login's
+    request burst (33 requests in four bursts around scene entry). `--prefix` must start with
+    `swarm`; `--threads 0` is refused.
+  - New server metrics: `open_shen_process_cpu_milliseconds_total` (replaces the CPU gauge; the
+    exporter's counters hold whole numbers), `open_shen_game_tick_lateness_seconds`,
+    `open_shen_game_tick_period_seconds`, `open_shen_gate_kcp_retransmits_total`,
+    `open_shen_gate_udp_busy_ratio`, `open_shen_gate_router_queue_depth`,
+    `open_shen_node_message_seconds`, `open_shen_multi_request_seconds`. World-task lateness is
+    the tick lateness.
+  - Gate-only mode is `[game] echo = true`, not a `--echo-game` flag: the bootstrap refuses
+    arguments it doesn't know. It logs players in at node and echoes every other packet.
+  - Validated on the throwaway all-in-one, 20 robots (5 idle, 5 walk, 2 fight, 8 co-op), ramp
+    2/s, 2 min: all logged in and finished; login p50 129 ms, p99 1139 ms; rtt p50 1.4 ms, p99
+    22 ms; 470 pings, none late or lost; 8 of 8 joined; swarm 0.67 ms CPU per robot-second; server
+    0.09 cores, 812 MiB, tick p99 18 ms, lateness p99 28 ms, udp busy 0.7 %, 0 to 8 gate
+    retransmits per run (8 with a 110 ms swarm stall from other builds on the host);
+    `Load.max` not reached. Two shards of 10 merged into 20 robots, 350 pings, 0 lost, each shard
+    seeing the region's 20 players. The echo mode ran 5 robots clean.
 - [12-12-2026] (23:10:00) Phase 11 built on `feat/node-kv-store` (PLT-364, 028 "State in the
   region's bucket"). With `jetstream_domain` set, node keeps its state in `<region>_node` and runs
   `Leases::shared` over one partition in `<region>_node_leases`; a second node stands by instead

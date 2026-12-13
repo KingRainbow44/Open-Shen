@@ -4,7 +4,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use bytes::Bytes;
-use metrics::counter;
+use metrics::{counter, gauge};
 #[cfg(feature = "plugins")]
 use open_shen_plugin_host::wit::packets::Direction;
 use open_shen_proto::{MessageKind, Packet, Version};
@@ -18,10 +18,11 @@ use open_shen_types::CloseReason;
 use tokio::sync::mpsc;
 use tokio::sync::mpsc::error::TrySendError;
 use tokio::task::JoinSet;
+use tokio::time::{Duration, MissedTickBehavior, interval};
 use tokio_util::sync::CancellationToken;
 use tracing::{debug, error, info, trace, warn};
 
-use crate::metrics::TUNNEL_LOST;
+use crate::metrics::{ROUTER_QUEUE, TUNNEL_LOST};
 use crate::routing::token::broker_failed;
 use crate::routing::{RoutingDeps, TunnelInput};
 use crate::session::outbound::count_left_out;
@@ -46,6 +47,7 @@ impl From<GameEvent> for Routed {
 }
 
 const ROUTER_CAPACITY: usize = 4096;
+const QUEUE_SAMPLE: Duration = Duration::from_secs(1);
 
 /// Never awaits on the event path, so one slow session cannot stall the tunnels.
 pub(crate) struct Router {
@@ -183,6 +185,9 @@ impl Router {
         mut events: mpsc::Receiver<E>,
         stop: CancellationToken,
     ) {
+        let mut sample = interval(QUEUE_SAMPLE);
+        sample.set_missed_tick_behavior(MissedTickBehavior::Skip);
+        let depth = gauge!(ROUTER_QUEUE, "router" => self.index.to_string());
         loop {
             tokio::select! {
                 () = stop.cancelled() => return,
@@ -191,6 +196,7 @@ impl Router {
                     None => return,
                 },
                 Some(_) = self.reports.join_next(), if !self.reports.is_empty() => {}
+                _ = sample.tick() => depth.set(events.len() as f64),
             }
         }
     }

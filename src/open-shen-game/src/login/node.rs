@@ -35,7 +35,7 @@ use crate::save::queue::{AckOutcome, AfterAck, AggregateKey, SaveEvent};
 use crate::save::{LeaveReason, leave_world};
 
 /// The endpoint name node's region table lists a game's tunnel listener under.
-const TUNNEL_ENDPOINT: &str = "tunnel";
+pub(crate) const TUNNEL_ENDPOINT: &str = "tunnel";
 
 pub(crate) fn status(
     uid: Uid,
@@ -68,7 +68,7 @@ pub(crate) fn publish_status_on(env: &RuntimeEnv, status: PlayerStatus, context:
         .spawn(async move { publish(&broker, status, &context).await });
 }
 
-async fn publish(broker: &Broker, status: PlayerStatus, context: &Context) {
+pub(crate) async fn publish(broker: &Broker, status: PlayerStatus, context: &Context) {
     let route = broker.topic(&node::PLAYER_STATUS);
     let notify = PlayerStatusNotify {
         players: vec![status],
