@@ -364,7 +364,7 @@ async fn check_domain(
     })
 }
 
-/// Creates the bucket, or takes the existing one only when it is of `kind`; never updates it.
+/// Creates the bucket, or takes an existing one of `kind`, at most turning its message ttls on.
 async fn open_store(
     context: &Context,
     bucket: &str,
