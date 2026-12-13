@@ -391,6 +391,8 @@ struct Looked {
 struct Announcing {
     started: bool,
     asks: BTreeSet<Partition>,
+    /// Asked once already, asked again without moving their window.
+    reasks: BTreeSet<Partition>,
     resyncs: BTreeSet<Partition>,
     due: Option<Instant>,
 }
@@ -421,6 +423,8 @@ struct Node {
     recovery_window: Duration,
     /// Partitions opened empty, refusing logins until the window after their re-announce ask.
     recovering: BTreeMap<Partition, Instant>,
+    /// When a recovering partition's ask goes out again, once, for a game that missed it.
+    reasks: BTreeMap<Partition, Instant>,
     announcing: Announcing,
     /// The incarnation the last `node.started` named, so a reload under it sends none.
     announced: Option<Incarnation>,
@@ -881,6 +885,7 @@ impl Node {
             load_slots: Arc::new(Semaphore::new(LOAD_FAN_OUT)),
             recovery_window: config.store().recovery_window,
             recovering: BTreeMap::new(),
+            reasks: BTreeMap::new(),
             announcing: Announcing::default(),
             announced: None,
             owners,
@@ -1058,6 +1063,7 @@ impl Node {
             task.abort();
         }
         self.recovering.remove(&partition);
+        self.reasks.remove(&partition);
         if self.owned.remove(&partition).is_none() {
             return;
         }
@@ -1075,7 +1081,8 @@ impl Node {
 
     /// `node.started`, the re-announce ask and `node.resync`, each naming its partitions.
     async fn announce(&mut self) -> Result<(), BrokerError> {
-        let Announcing { started, asks, resyncs, .. } = std::mem::take(&mut self.announcing);
+        let Announcing { started, asks, reasks, resyncs, .. } =
+            std::mem::take(&mut self.announcing);
         let node_incarnation = self.store.incarnation().get();
         let partition_count = u32::from(self.map.count());
         let served = |parts: BTreeSet<Partition>| -> Vec<Partition> {
@@ -1099,14 +1106,27 @@ impl Node {
 
         if !asks.is_empty() {
             // The window runs from the ask, so every game has all of it to answer.
-            let until = Instant::now() + self.recovery_window;
+            let now = Instant::now();
             for part in &asks {
                 if let Some(recovering) = self.recovering.get_mut(part) {
-                    *recovering = until;
+                    *recovering = now + self.recovery_window;
+                    self.reasks.insert(*part, now + self.recovery_window / 2);
                 }
             }
             let partitions = ids(&asks);
             info!("node recovering partitions {partitions:?}, asking games to re-announce them");
+        }
+        let reasks: BTreeSet<Partition> = reasks
+            .into_iter()
+            .filter(|part| self.recovering(*part))
+            .collect();
+        if !reasks.is_empty() {
+            let partitions: Vec<u32> = reasks.iter().map(|part| u32::from(part.0)).collect();
+            info!("node still recovering partitions {partitions:?}, asking games again");
+        }
+        let asked: BTreeSet<Partition> = reasks.into_iter().chain(asks).collect();
+        if !asked.is_empty() {
+            let partitions = asked.iter().map(|part| u32::from(part.0)).collect();
             let notify = NodeReannounceNotify {
                 node_incarnation,
                 partition_count,
@@ -1682,6 +1702,18 @@ impl Node {
             }
             !over
         });
+        let mut due = BTreeSet::new();
+        self.reasks.retain(|partition, at| {
+            let waiting = *at > now;
+            if !waiting {
+                due.insert(*partition);
+            }
+            waiting
+        });
+        if !due.is_empty() {
+            self.announcing
+                .add(now, |announcing| announcing.reasks.extend(due));
+        }
         self.check_layout(now);
         // Once a second, not per message: the gauges walk every entry.
         metrics::gauges(&self.store, !self.recovering.is_empty());
@@ -5140,5 +5172,40 @@ mod tests {
         assert!(waited < admin.request_timeout(), "{waited:?}");
         nodes[0].abort();
         swallow.abort();
+    }
+
+    /// Starts node 1 again with partition 0's keys gone but `meta`, so its incarnation, kept.
+    async fn restart_with_partition_0_lost(bus: &InProcessBus) -> Running {
+        let admin = broker(bus, ServiceKind::Admin, 1);
+        let kv = StateKv::open(&admin, "dev_node").await.unwrap();
+        for entry in kv.scan("p0.").await.unwrap() {
+            kv.delete(&entry.key, None, &Tenure::LOCAL).await.unwrap();
+        }
+
+        start_node(bus).await
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_reannounce_ask_goes_out_once_more_at_half_the_recovery_window() {
+        let bus = InProcessBus::new();
+        let admin = broker(&bus, ServiceKind::Admin, 1);
+        let topic = admin.topic(&node::REANNOUNCE_ASK);
+        let mut asks = admin.subscribe(&topic, Delivery::Fanout).await.unwrap();
+        start_node(&bus).await.stop().await;
+        drained(&mut asks).await;
+
+        let node = restart_with_partition_0_lost(&bus).await;
+        let first = tokio::time::timeout(WAIT, asks.next()).await;
+        let asked = Instant::now();
+        let again = tokio::time::timeout(WAIT, asks.next()).await;
+        let between = asked.elapsed();
+        let more = tokio::time::timeout(Duration::from_secs(20), asks.next()).await;
+
+        assert_eq!(first.unwrap().unwrap().message.partitions, [0]);
+        assert_eq!(again.unwrap().unwrap().message.partitions, [0]);
+        let window = NodeConfig::default().store().recovery_window;
+        assert!(between >= window / 2 && between < window, "{between:?}");
+        assert!(more.is_err(), "asked a third time");
+        node.stop().await;
     }
 }
