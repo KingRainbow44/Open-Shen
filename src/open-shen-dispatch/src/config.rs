@@ -142,7 +142,7 @@ fn check_json(text: &str) -> Result<(), String> {
 
 mod defaults {
     pub(super) fn cur_region_limit_per_minute() -> u32 {
-        30
+        120
     }
 
     /// Sealing is two RSA private key operations.
@@ -208,7 +208,7 @@ mod tests {
         assert_eq!(dev.kind, "DEV_PUBLIC");
         assert!(dev.stop_server.is_none() && dev.dispatch_url.is_none());
         assert!(config.http.trusted_proxies.is_empty());
-        assert_eq!(config.cur_region_limit_per_minute, 30);
+        assert_eq!(config.cur_region_limit_per_minute, 120);
         let off = load(DEV, "cur_region_limit_per_minute = 0").unwrap();
         assert_eq!(off.cur_region_limit_per_minute, 0);
         assert_eq!(config.cur_region_max_in_flight, 64);

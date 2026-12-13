@@ -17630,7 +17630,7 @@ Crates: dispatch, transport (`ticket.rs`, `hotfix.rs`, `settings/mod.rs`), crypt
   - unit-tested: dispatch `choose_takes_the_least_loaded_live_gate`, `choose_skips_draining_and_full_gates`, `pending_picks_order_gates_but_never_make_one_look_full`, `a_bare_ipv6_kcp_address_takes_its_port_after_the_last_colon`, `a_gate_without_a_usable_kcp_endpoint_is_skipped`, `the_gates_node_lists_are_served_until_node_stops_listing_them`, `a_failing_node_keeps_its_last_list_until_node_would_have_aged_it_out`
   - [ ] **In-game:** with two gates in one region, restart the gate the client is not on, then log in again until a login lands on it; the first packet decrypts there with no dispatch restart.
   - [ ] **In-game:** run two gates, log in twice from two clients; each lands on a different gate (gate logs). Stop one gate and wait 20 s; a new login lands on the remaining one.
-- [x] **PLT-60** `/query_cur_region` is limited per client address (`cur_region_limit_per_minute`, 30 by default, 429 past it) and its sealing is capped across clients (`cur_region_max_in_flight`, 503 past it).
+- [x] **PLT-60** `/query_cur_region` is limited per client address (`cur_region_limit_per_minute`, 120 by default, 429 past it) and its sealing is capped across clients (`cur_region_max_in_flight`, 503 past it).
   - unit-tested: dispatch `query_cur_region_is_limited_per_client_address`, `query_cur_region_answers_503_while_sealing_is_at_its_cap`, `a_zero_cap_leaves_sealing_unbounded`
   - [x] **In-game:** with the default limit, log out and back in five times in a row; every login reaches the door screen.
 - [x] **PLT-61** dispatch registers with each configured region's node and stops when superseded; it serves `/query_security_file` and `/healthz`.
