@@ -186,6 +186,9 @@ impl NodeStore {
 
             if entry.epoch == update.epoch && entry.game == game {
                 match settled(update.state) {
+                    Some(state) if goes_back(entry.state, state) => {
+                        debug!("{state:?} for {uid} in {:?} ignored", entry.state);
+                    }
                     Some(state) => {
                         entry.state = state;
                         entry.pending = None;
@@ -212,6 +215,7 @@ impl NodeStore {
             };
 
             match (settled(update.state), previous.as_mut()) {
+                (Some(state), Some(previous)) if goes_back(previous.state, state) => {}
                 (Some(state), Some(previous)) => previous.state = state,
                 _ => *previous = None,
             }
@@ -359,6 +363,11 @@ fn settled(state: ReportedState) -> Option<PlayerState> {
         ReportedState::SaveWait => Some(PlayerState::SaveWait),
         ReportedState::Offline => None,
     }
+}
+
+/// Within one epoch a login only moves forward: pending, online, save-wait.
+fn goes_back(from: PlayerState, to: PlayerState) -> bool {
+    from == PlayerState::SaveWait && to == PlayerState::Online
 }
 
 /// The entry a pending relogin replaces, else the entry itself.
@@ -681,6 +690,26 @@ mod tests {
             (restored.state, restored.epoch),
             (PlayerState::SaveWait, epoch)
         );
+    }
+
+    /// A resent status can trail a newer one; a save-wait never goes back online in one epoch.
+    #[test]
+    fn an_online_status_never_takes_a_save_wait_back() {
+        let now = Instant::now();
+        let mut store = serving(now);
+        add_game(&mut store, 1, now);
+        let (game, epoch) = log_in(&mut store, 7, now);
+        status(&mut store, game, 7, ReportedState::SaveWait, epoch);
+        let (_, other) = log_in(&mut store, 8, now);
+        status(&mut store, game, 8, ReportedState::SaveWait, other);
+        begin(&mut store, 8, LoginIntent::Fresh, now).unwrap();
+
+        status(&mut store, game, 7, ReportedState::Online, epoch);
+        status(&mut store, game, 8, ReportedState::Online, other);
+        store.expire_logins(now + PENDING_TTL);
+
+        assert_eq!(state(&store, 7), Some((PlayerState::SaveWait, sid(1))));
+        assert_eq!(state(&store, 8), Some((PlayerState::SaveWait, sid(1))));
     }
 
     #[test]
