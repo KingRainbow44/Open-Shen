@@ -2531,7 +2531,12 @@ Crates: world-scene (`movement/mod.rs`), game seam (`routes.rs`). Plans: 039. Mi
 - [x] **WLD-48** The last valid position follows only half a second of ground motion and is what
   relogins, drowning and script checks read.
   - unit-tested: world-scene `last_valid_follows_only_half_a_second_of_ground_motion`,
-    `placing_the_player_restarts_location_last_valid_and_samples`
+    `placing_the_player_restarts_location_last_valid_and_samples`,
+    `an_owner_saved_while_swimming_resumes_at_the_last_ground_spot`
+  - [ ] **In-game:** run from the shore into water, log out while swimming and log in again; the
+    avatar comes back at the last spot it ran on before the water, not where it swam to (the RC
+    smoke's 4.0 m, as official resumes at the last valid position). Log out after standing still
+    on the ground for 2 s instead; the relog lands within 0.5 m of the logout spot.
 - [x] **WLD-49** Sync transforms and forced positions move entities the sender controls; a forced
   position moves only monsters but is always forwarded.
   - unit-tested: world-scene `a_sync_transform_moves_an_entity_the_sender_controls`,
@@ -9595,6 +9600,10 @@ Crates: player-quest (`lifecycle/mod.rs`, `ops.rs`, `api.rs`, `state.rs`, `persi
 - [x] **QST-10** Rolling back to a rewind step removes the later steps and accepts the target again (begin exec or not); the rolled-back step drops its scene range and its removals accept no post steps.
   - unit-tested: player-quest `rollback_removes_later_children_and_accepts_the_target_again`, `a_rolled_back_step_drops_its_scene_range`, `a_rollback_s_removals_accept_no_post_quests`, `rollback_to_a_finished_step_with_no_begin_exec_accepts_it_again`, `a_step_failing_into_a_rollback_accepts_its_rewind_entrance_again`, `rollback_refuses_a_target_that_is_not_a_rewind_step`, `rollback_to_a_step_never_accepted_only_removes_the_live_steps`
   - [x] **In-game:** in main 381, enter Hidden Tears (dungeon 10, scene 3 point 40) and quit it alone from the pause menu; 38103 fails inside, 381 rolls back to 38101 before the loading screen, and back at the ruins 38101's scene plays again and 38102 follows.
+- [x] **QST-314** A rollback to a finished rewind step with no begin exec and no live step after it leaves the step finished (official zeroes only its counters), so a login no longer offers a finished side step such as Dragonspine's 800308 (Paimon at the domain entry) again; with a live step after it, or a begin exec, the target is still accepted again (QST-10).
+  - unit-tested: player-quest `a_finished_rewind_step_with_no_begin_exec_stays_finished_through_a_relog`
+  - see also: QST-10, QST-11
+  - [ ] **In-game:** on an account with 99902 finished and 800308 live (uid 100000075's save), talk to Paimon at the Dragonspine domain entry until 800308 finishes, then relog; the login `QuestListNotify` carries 800308 at state 3 with the earlier `accept_time`, and Paimon's line does not play again. Relog once more; still state 3.
 - [x] **QST-207** A rollback whose target's accept conds now refuse it removes the target, which stays out of the book (official's unforced accept); a forced rewind step with no accept row leaves the same way at the next login, while a forced rowless step that is no rewind step keeps its progress through a relog.
   - unit-tested: player-quest `a_rollback_target_its_conds_refuse_again_leaves_the_book`, `a_forced_rewind_step_with_no_accept_row_leaves_at_the_next_login`, `a_forced_step_with_no_accept_row_keeps_its_progress_through_a_relog`, `only_a_rewind_step_with_no_accept_row_is_removed_by_a_rollback`
   - [x] **In-game:** on an account with 39401 finished and 39303 not (uid 100000012's save), `quest accept @<uid> 39404 force` and relog; entering the own world fails 39404, and both 39404 and 39401 leave the quest log (L11-5).
