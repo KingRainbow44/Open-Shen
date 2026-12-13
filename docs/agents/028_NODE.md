@@ -514,8 +514,8 @@ all-in-one; a failover of about 15 s is accepted).
   `Leases::split` for service `uid` over `[node] partitions` partitions (`PartitionMap::of_uid`,
   uid modulo the count). Partition k's keys and its lease fence live in bucket `k % buckets`.
   Every node of a region must set the same count and buckets; the region compose file sets 64
-  partitions and keeps the default of one bucket, as eight measured no faster on one NATS server
-  (095 progress). A local lease wins every partition at once.
+  partitions and keeps the default of one bucket, as it runs one NATS server. A local lease wins
+  every partition at once.
 - **Layout check.** `meta` (bucket 0) names the partition and bucket counts it was written for. A
   node refuses to serve (`NodeError::Refused`, the process exits) when they differ from its config,
   and when `lease.node.0` is live in the lease bucket under a numeric owner: that is a node from
