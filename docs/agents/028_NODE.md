@@ -674,7 +674,7 @@ NATS without `jetstream_domain`, or a lost bucket).
    re-announces everything; otherwise it publishes `R.node.reannounce.ask` naming the empty
    partitions, once more halfway through their window for a game that missed it. Every presence
    client re-registers when it sees a new node incarnation on `node.started`, or on any heartbeat
-   answered `Unknown`.
+   answered `Unknown`, and reports a restart on a `Known` heartbeat naming a new incarnation.
 3. Each game, on `PresenceEvent::NodeRestarted` (a node restart, or node expiring this server
    past `server_ttl`) or an ask, sends `ReannounceReq` with every player it holds in the asked
    partitions (Online and SaveWait, with epochs and gate sessions) and every home it hosts there,
