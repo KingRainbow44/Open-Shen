@@ -1069,6 +1069,13 @@ that moves NATS to the `open_shen` user is the exception:
    docker compose --env-file resources/compose/infra.env up -d
    ```
 
+> [!WARNING]
+> Update through `docker compose` only. Each server reads its configuration from a Compose
+> `configs:` entry, which Compose writes into the container when it creates it. A tool that
+> recreates containers by itself, such as Watchtower, starts the new container without that file,
+> and the server stops at startup with `config: read /etc/open-shen/open-shen.toml: No such file or
+> directory`. To update on a schedule, run the two commands above from a timer instead.
+
 MongoDB deployments: a release that adds a migration stamps the database, and a dbgate older than
 the stamp refuses to start. Upgrade every dbgate before restarting any of them.
 
