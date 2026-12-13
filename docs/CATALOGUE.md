@@ -221,7 +221,7 @@ Crates: game (`save/`, `login/node.rs`), dbgate. Plans: 031, 015, 021, 029, 036.
   - unit-tested: game `shutdown_moves_every_present_player_to_save_wait`, `the_drain_resends_a_backing_off_save_at_once`, `the_drain_keeps_resending_until_dbgate_recovers`, `shutdown_reports_aggregates_still_unsaved_at_the_deadline`, `the_audit_drain_gives_up_at_the_save_drain_deadline`
   - [x] **In-game:** log in, then stop the game server with Ctrl-C; the client shows the server shutdown prompt, the log names no player lost, and after a restart the avatar spawns where it stood.
   - [x] **In-game:** open a chest, then stop the game server with Ctrl-C at once; start it and log in; the chest is opened and its rewards are in the bag.
-  - [ ] **In-game:** log in, restart the server, confirm the "Server restarting" prompt and log in again, then play 10 minutes; the gate trace of the new session shows no `ServerDisconnectClientNotify` and no close before the player's own (a prompt the client shows again from the old connection is a client issue, R-8, listed in `docs/release/KNOWN_ISSUES.md`).
+  - [x] **In-game:** log in, restart the server, confirm the "Server restarting" prompt and log in again, then play 10 minutes; the gate trace of the new session shows no `ServerDisconnectClientNotify` and no close before the player's own (a prompt from the old connection showing again is PLT-370's).
 - [x] **ACC-35** A leave whose snapshot fails is aborted while the client is connected: nothing is saved, the player stays online and re-enters its scene.
   - unit-tested: game `an_aborted_leave_saves_nothing_and_keeps_the_player_online`, `an_aborted_leave_keeps_the_session_and_reenters_the_scene`
 - [x] **ACC-252** A held player (no client) whose leave aborts is held again once, then dropped unsaved and reported lost.
@@ -17328,11 +17328,11 @@ Crates: client (`openshen.dll`). Plans: 077, 004, 024. Milestone: M0.
 
 - [x] **PLT-1** The patch DLL loads in place of the 7.2 client's `Astrolabe.dll` and forwards every export of the original (`AstrolabeOrig.dll` beside the executable), so the client starts normally with the patch in place.
   - unit-tested: client `export_arg_forwards_a_name_to_the_same_name_in_the_original`, `every_forwarder_has_one_dot_between_module_and_name`, `the_export_list_matches_the_7_2_client_astrolabe_dll`
-  - [ ] **In-game:** deploy as `Plugins/Astrolabe.dll` with `AstrolabeOrig.dll` beside the executable and a listener on the origin; the client reaches its login screen, and the patch log shows `patched: 10 hooks` before the listener receives the first `GET /query_region_list`.
+  - [ ] **In-game:** deploy as `Plugins/Astrolabe.dll` with `AstrolabeOrig.dll` beside the executable and a listener on the origin; the client reaches its login screen, and the patch log shows `patched: 13 hooks` before the listener receives the first `GET /query_region_list`.
   - [ ] **In-game:** move `AstrolabeOrig.dll` back to `Plugins/Astrolabe.dll`; the client starts as before the patch.
 - [ ] **PLT-238** On native Windows the client loads the patch and finds the original `AstrolabeOrig.dll` beside the executable, as under Wine.
-  - [ ] **In-game:** on native Windows, deploy the patch as `Plugins/Astrolabe.dll` with `AstrolabeOrig.dll` beside the executable and start the client; the patch log shows `patched: 10 hooks` and the client reaches its login screen.
-- [x] **PLT-2** Every patch site is located by byte signature in the client executable and must match exactly once; the offline `scan` example reports each site (`ServerKeyLoad`, `SignCheck`, `PtrToStringAnsi`, `SdkRsaEncrypt`, `MakeInitialUrl`, `BrowserLoadUrl`) and fails on a missing required one.
+  - [ ] **In-game:** on native Windows, deploy the patch as `Plugins/Astrolabe.dll` with `AstrolabeOrig.dll` beside the executable and start the client; the patch log shows `patched: 13 hooks` and the client reaches its login screen.
+- [x] **PLT-2** Every patch site is located by byte signature in the client executable and must match exactly once; the offline `scan` example reports each site (`ServerKeyLoad`, `SignCheck`, `PtrToStringAnsi`, `SdkRsaEncrypt`, `MakeInitialUrl`, `BrowserLoadUrl`, `ErrorDialog`, `GoHome`, `ClearOnBackHome`, `Reconnect`) and fails on a missing required one.
   - unit-tested: client `pattern_parses_hex_bytes_and_both_wildcard_spellings`, `find_all_reports_every_overlapping_match`, `sections_are_read_from_a_minimal_amd64_image`, `a_single_match_resolves_to_section_rva_plus_start_plus_offset`, `two_matches_are_reported_as_ambiguous_never_as_the_first`, `a_missing_required_site_fails_the_report`, `every_signature_parses`, `only_server_key_load_is_hooked_inside_its_function_never_at_its_entry`, `required_sites_come_before_the_sites_that_use_them`
 - [x] **PLT-3** A failed patch never lets the client reach an official server: every other thread is suspended, a message box names the failed site, and closing it ends the process; a watchdog ends the process if the box does not show within 5 s.
   - unit-tested: client `a_result_in_time_is_returned`, `a_job_still_running_at_the_deadline_is_reported_as_passed`, `a_panicking_job_is_reported_as_a_panic_not_as_the_deadline`
@@ -17350,7 +17350,7 @@ Crates: client (`openshen.dll`). Plans: 077, 004, 024. Milestone: M0.
   - [ ] **In-game:** with `require_fetched_keys` left out and no server running, the log names the embedded keys and the client starts as before.
 - [x] **PLT-6** With `require_fetched_keys = true` a failed key fetch is the failure path (message box and exit) instead of the embedded fallback.
   - unit-tested: client `require_fetched_keys_is_off_unless_the_file_turns_it_on`
-  - [ ] **In-game:** with `require_fetched_keys = true` and no server running, the message box names the failed key fetch, the game window does not advance behind it, and closing it ends the process; the log shows `patched: 10 hooks` before the failed fetch, and no request reached a server before the box.
+  - [ ] **In-game:** with `require_fetched_keys = true` and no server running, the message box names the failed key fetch, the game window does not advance behind it, and closing it ends the process; the log shows `patched: 13 hooks` before the failed fetch, and no request reached a server before the box.
 - [x] **PLT-7** The client trusts this deployment: the server key is swapped into the client's RSA routine, the region signature check reports valid, and the SDK's password encryption uses our SDK key, so the region list, the token exchange and the password login all pass.
   - unit-tested: client `xml_parts_are_read_in_either_order`, `a_check_sign_key_with_an_exponent_other_than_65537_is_refused`
   - see also: FUT-14
@@ -17368,7 +17368,7 @@ Crates: client (`openshen.dll`). Plans: 077, 004, 024. Milestone: M0.
   - [ ] **In-game:** with no server running, start the patched client while watching the host's outbound connections; none goes out to either official global dispatch host.
 - [x] **PLT-11** A hooked `NtProtectVirtualMemory` stub is rebuilt from its neighbour before hooking (Windows and Wine); an intact stub is left alone.
   - unit-tested: client `protect_stub_head_decrements_the_neighbours_syscall_number`, `a_head_is_unhooked_while_its_stub_prefix_is_intact`, `a_neighbour_that_is_not_a_stub_gives_no_head`
-  - [ ] **In-game:** on native Windows, start the patched client; the log shows `NtProtectVirtualMemory` left alone or rebuilt and `patched: 10 hooks`.
+  - [ ] **In-game:** on native Windows, start the patched client; the log shows `NtProtectVirtualMemory` left alone or rebuilt and `patched: 13 hooks`.
 - [x] **PLT-12** The patch logs to `open-shen-patch.log` beside the executable (and a console with `console = "shown"`), naming the keys used, the origin and every installed hook.
 - [x] **PLT-312** `CheckSegmentCRCReq` (8753): the client's code segment checksums, compared as official 3.4 does, a mismatch only logged. With `[game.segment_crc] dir` set, login sends `CheckSegmentCRCNotify` (5951) with every module tree's root, and each mismatch with children is asked again by halves, up to 21 requests per login (official `count <= 20`).
   - plan: 031
@@ -17383,7 +17383,7 @@ Crates: client (`openshen.dll`). Plans: 077, 004, 024. Milestone: M0.
   - see also: PLT-321
   - [x] **In-game:** start the all-in-one on `localhost:8080`, then the client with `--server localhost:8080` and no `config.toml`; the patch log shows `patching onto http://localhost:8080 (sdk), http://localhost:8080 (dispatch)` and the fetched keys, sdk's log shows `GET /server.json`, and login works.
   - [ ] **In-game:** behind the compose proxy, with `[dispatch] public_url` set to a second host name that reaches dispatch, start the client with `--server https://<sdk host>`; the patch log names both origins, the proxy log shows `/query_region_list` on the dispatch host and the password login on the SDK host, and login works.
-  - [x] **In-game:** start the client with `--server http://127.0.0.1:9` (nothing listening); a message box says the server could not be reached and names the URL, the log shows `patched: 10 hooks` before the failed fetch, and closing the box ends the game.
+  - [x] **In-game:** start the client with `--server http://127.0.0.1:9` (nothing listening); a message box says the server could not be reached and names the URL, the log shows `patched: 13 hooks` before the failed fetch, and closing the box ends the game.
   - [x] **In-game:** start the client with `--server localhost:8080` against a server that answers `/server.json` with 404 (one older than the route); the box says the server has no `server.json` there and may be older than the patch, and closing it ends the game.
   - [x] **In-game:** start the client with `--server ftp://example.org`; the box says the `--server` argument is not valid and names the value, no request reaches a server, and closing it ends the game.
   - [x] **In-game:** start the all-in-one on `localhost:8080`, then the client with `--server=localhost:8080`; it behaves as `--server localhost:8080` does and login works.
@@ -17428,6 +17428,12 @@ Crates: client (`openshen.dll`). Plans: 077, 004, 024. Milestone: M0.
   - [x] **In-game:** with `"externalAccountPages": true` in `server.json`, start the client with `--server` and press "Register now" on the login panel; the patch log shows `account pages: SystemBrowser` and `BrowserLoadUrl: <sdkServer>/login-platform/index.html opens in the system browser`, the player's browser opens the sdk's register page, the game's browser shows "Continue in your browser.", and its back button returns to the login panel.
   - [x] **In-game:** the same with "Forgot password?"; the player's browser opens `<sdkServer>/login-platform/index.html` and the game's browser shows "Continue in your browser.".
   - [x] **In-game:** with no `externalAccountPages` in `server.json`, press "Register now", then "Forgot password?"; the patch log shows `account pages: InGame` and no `opens in the system browser` line, and both pages open in the game's browser as before.
+- [x] **PLT-370** While the client's disconnect prompt ("You have disconnected", whose only button returns to the login screen) is open, the patch holds the client's own reconnect, which it otherwise runs when the window regains focus or after a timeout, so no new session starts under the prompt for its button to log out; any return to the login screen, the prompt's own button included, releases the hold. Before, after a server restart the client could log in again on its own beneath the prompt, and the prompt then showed over the live world, minutes later, and logged the player out (R-8). The four sites are optional: a client build missing any of them keeps the old behaviour.
+  - plan: 077
+  - unit-tested: client `a_go_home_prompt_holds_the_reconnect`, `confirming_the_prompt_releases_the_reconnect`, `any_other_dialog_leaves_the_reconnect_alone`, `every_signature_parses`
+  - see also: ACC-34
+  - [x] **In-game:** log in, restart the server, then focus the game window away and back while the "Server restarting..." prompt is open; the patch log shows `Reconnect: held`, the server log shows no new session for the player, confirm the prompt and log in again, and after 5 minutes in the world no disconnect prompt is on screen and the session is still open.
+  - [x] **In-game:** kick the player from the console (`kick @<uid>`) and focus the window away and back under the prompt; no new session starts until the prompt is confirmed.
 
 ### 14.2 Keys and crypto
 Crates: crypto, `resources/keys/`. Plans: 004, 025, 026. Milestones: M0, M1.
