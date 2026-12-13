@@ -298,7 +298,7 @@ impl Leases {
         held: &mut BTreeMap<Slot, Held>,
         serving: &Serving,
     ) -> Result<(), Closed> {
-        // A read per fence, all at once: a scan per bucket had JetStream build a consumer each tick.
+        // A read per fence, all at once: a scan per bucket built a JetStream consumer each tick.
         let checks = held.iter().map(|(&slot, entry)| {
             let state = &self.states[self.bucket_of(slot.1)];
             async move { (slot, entry.tenure.holds(state).await) }
