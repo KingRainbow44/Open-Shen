@@ -315,8 +315,13 @@ impl NodeStore {
                         homes_purged: 0,
                     });
                 }
-                // A registration or restart this copy missed.
-                _ => {
+                // A restart this copy missed: the old process's entries go with it.
+                Some(_) => {
+                    self.take_down(key, DownReason::Restarted);
+                    self.servers.records.insert(key, record);
+                }
+                // A registration this copy missed.
+                None => {
                     self.servers.records.insert(key, record);
                 }
             }
@@ -714,6 +719,22 @@ mod tests {
             .map(|r| r.identity.clone())
             .collect();
         assert_eq!(held, [restart, unknown, newer]);
+    }
+
+    #[test]
+    fn a_takeover_taking_a_restart_the_copy_missed_purges_the_old_processs_players() {
+        let now = Instant::now();
+        let mut store = serving(now);
+        let old = add_game(&mut store, 1, now);
+        log_in(&mut store, 7, now);
+        store.home_claim(sid(1), Uid(7));
+        let new = restarted(&old);
+
+        store.take_registry(vec![record_of(&new, now)]);
+
+        assert_eq!(store.list(None)[0].identity, new);
+        assert!(store.locate(Uid(7)).is_none());
+        assert_eq!(store.home_locate(Uid(7)), None);
     }
 
     #[test]

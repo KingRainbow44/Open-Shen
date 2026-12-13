@@ -578,13 +578,14 @@ all-in-one; a failover of about 15 s is accepted).
   `server_ttl` on another node is checked against its stored record once per ttl, and dropped there
   only once partition 0's owner deleted or replaced that record (a down notify it missed). Taking
   partition 0 compares its copy with the stored records: a stored incarnation the copy holds no
-  newer one of is taken as stored (a registration or restart the copy missed), one the copy holds
-  newer is published down, and each server registered meanwhile is published up; then the copy is
-  written over them. A node reads the stored records once at start, after subscribing, each with a
-  full `server_ttl`; one that hears a heartbeat from a server its copy never saw register reads that
-  server's record from the bucket. Considered and set aside: a watch on `server.>`, which would need
-  a heartbeat written per server every 5 s for the loads, and each node writing its own servers'
-  entries with compare-and-set, which leaves no single writer for the expiry.
+  newer one of is taken as stored (a registration or restart the copy missed, a restart purging the
+  old process's entries), one the copy holds newer is published down, and each server registered
+  meanwhile is published up; then the copy is written over them. A node reads the stored records
+  once at start, after subscribing, each with a full `server_ttl`; one that hears a heartbeat from a
+  server its copy never saw register reads that server's record from the bucket. Considered and set
+  aside: a watch on `server.>`, which would need a heartbeat written per server every 5 s for the
+  loads, and each node writing its own servers' entries with compare-and-set, which leaves no single
+  writer for the expiry.
 - **Keys** (values in transport's `kv.proto`; times are wall-clock unix ms; `k` is the uid's
   partition, stored in bucket `k % buckets`):
 
