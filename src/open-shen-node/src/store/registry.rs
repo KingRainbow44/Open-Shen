@@ -24,8 +24,6 @@ pub struct ServerRecord {
     pub last_seen: Instant,
     /// Node's own stalls since `last_seen`, left out of the silence.
     pub forgiven: Duration,
-    /// The `last_seen` last marked for the bucket, which heartbeats refresh every third of a ttl.
-    pub saved_seen: Instant,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -63,7 +61,7 @@ type ServerKey = (ServiceKind, ServerId);
 #[derive(Default)]
 pub struct ServerRegistry {
     records: HashMap<ServerKey, ServerRecord>,
-    /// Records to persist; load is left out, liveness only every third of a ttl.
+    /// Records to persist; load and liveness changes are left out.
     changed: HashSet<ServerKey>,
 }
 
@@ -183,7 +181,6 @@ impl NodeStore {
                     record.commands = commands;
                     record.last_seen = now;
                     record.forgiven = Duration::ZERO;
-                    record.saved_seen = now;
                     self.servers.changed.insert(key);
                     return changes;
                 }
@@ -209,7 +206,6 @@ impl NodeStore {
             state: ServerState::Live,
             last_seen: now,
             forgiven: Duration::ZERO,
-            saved_seen: now,
         };
 
         self.servers.records.insert(key, record);
@@ -237,10 +233,8 @@ impl NodeStore {
             CmpOrdering::Equal => {}
         }
 
-        let stale = now.saturating_duration_since(record.saved_seen) >= self.config.server_ttl / 3;
-        if record.state != state || stale {
+        if record.state != state {
             self.servers.changed.insert((sender.kind, sender.id));
-            record.saved_seen = now;
         }
         record.load = load;
         record.state = state;

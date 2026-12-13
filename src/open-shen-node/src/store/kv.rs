@@ -184,7 +184,7 @@ impl NodeKv {
         let servers = self.scan(SERVERS).await?;
         let servers = servers
             .iter()
-            .filter_map(|entry| server_record(entry, &store.region, clock));
+            .filter_map(|entry| server_record(entry, &store.region, now));
         store.servers = ServerRegistry::restored(servers);
 
         let players = self.scan(PLAYERS).await?;
@@ -236,7 +236,7 @@ fn changed_entries(
     for (kind, id) in store.servers.take_changed() {
         let record = store.servers.get(kind, id);
         let key = format!("{SERVERS}{}.{}", kind as u8, id.get());
-        writes.push((key, record.map(|record| encode(&server_bin(record, clock)))));
+        writes.push((key, record.map(|record| encode(&server_bin(record)))));
     }
 
     for uid in store.players.take_changed() {
@@ -321,8 +321,7 @@ fn instant_at(wall: u64, (now, wall_ms): Clock) -> Instant {
     }
 }
 
-fn server_bin(record: &ServerRecord, clock: Clock) -> NodeServerBin {
-    let seen = record.last_seen + record.forgiven;
+fn server_bin(record: &ServerRecord) -> NodeServerBin {
     NodeServerBin {
         incarnation: record.identity.incarnation.get(),
         endpoints: record.endpoints.clone(),
@@ -330,13 +329,12 @@ fn server_bin(record: &ServerRecord, clock: Clock) -> NodeServerBin {
         status: record.state.status(),
         load: record.load.current,
         max_load: record.load.max,
-        last_seen_ms: wall_at(seen, clock),
         ..NodeServerBin::default()
     }
 }
 
-/// A server read back as last heard from, so one that died with the old owner expires on time.
-fn server_record(entry: &KvEntry, region: &Region, clock: Clock) -> Option<ServerRecord> {
+/// A server read back counts as just heard: its heartbeats got no answer while no node served.
+fn server_record(entry: &KvEntry, region: &Region, now: Instant) -> Option<ServerRecord> {
     let parsed = entry
         .key
         .strip_prefix(SERVERS)
@@ -356,7 +354,6 @@ fn server_record(entry: &KvEntry, region: &Region, clock: Clock) -> Option<Serve
         false => Scope::Region(region.clone()),
     };
     let incarnation = Incarnation::new(server.incarnation)?;
-    let seen = instant_at(server.last_seen_ms, clock).min(clock.0);
 
     Some(ServerRecord {
         identity: Identity { scope, kind, id, incarnation },
@@ -365,9 +362,8 @@ fn server_record(entry: &KvEntry, region: &Region, clock: Clock) -> Option<Serve
         load: Load { current: server.load, max: server.max_load },
         optimistic: 0,
         state: ServerState::from_status(server.status),
-        last_seen: seen,
+        last_seen: now,
         forgiven: Duration::ZERO,
-        saved_seen: seen,
     })
 }
 
@@ -479,7 +475,7 @@ mod tests {
         LoginIntent, LoginRefusal, PlayerState, ReportedState, StatusUpdate,
     };
     use crate::store::testing::*;
-    use crate::store::{AnnouncedPlayer, DownReason, ReannounceOutcome, StoreChange};
+    use crate::store::{AnnouncedPlayer, ReannounceOutcome};
 
     const BASE: u64 = 1_000_000;
 
@@ -716,8 +712,9 @@ mod tests {
         assert_eq!(newest(&kv).await, before + 1);
     }
 
+    /// Its last heartbeat to the old owner can be most of a ttl old by the time a standby serves.
     #[tokio::test(start_paused = true)]
-    async fn a_server_read_back_keeps_only_what_was_left_of_its_ttl() {
+    async fn a_server_read_back_gets_a_full_ttl_from_the_takeover() {
         let kv = bucket(&InProcessBus::new()).await;
         let start = Instant::now();
         let (mut store, mut state) = load(&kv, start).await;
@@ -725,21 +722,16 @@ mod tests {
         add_game(&mut store, 1, start);
         state.flush(&mut store, start, WALL).await.unwrap();
 
-        let later = start + Duration::from_secs(1);
-        let (mut again, _) = load_at(&kv, later, WALL + 10_000).await;
+        let later = start + Duration::from_secs(60);
+        let (mut again, _) = load_at(&kv, later, WALL + 60_000).await;
 
-        assert!(again.expire(later + Duration::from_secs(4)).is_empty());
-        let down = again.expire(later + Duration::from_secs(6));
-        let reason = |change: &StoreChange| match change {
-            StoreChange::ServerDown { reason, .. } => Some(*reason),
-            _ => None,
-        };
-        let reasons: Vec<_> = down.iter().map(reason).collect();
-        assert_eq!(reasons, [Some(DownReason::HeartbeatMissed)]);
+        assert!(again.expire(later + SERVER_TTL).is_empty());
+        let down = again.expire(later + SERVER_TTL + Duration::from_secs(1));
+        assert_eq!(down.len(), 1, "{down:?}");
     }
 
     #[tokio::test(start_paused = true)]
-    async fn a_heartbeat_saves_its_server_at_most_every_third_of_a_ttl() {
+    async fn a_heartbeat_with_no_status_change_writes_nothing() {
         let kv = bucket(&InProcessBus::new()).await;
         let start = Instant::now();
         let (mut store, mut state) = load(&kv, start).await;
@@ -747,20 +739,12 @@ mod tests {
         let game = add_game(&mut store, 1, start);
         state.flush(&mut store, start, WALL).await.unwrap();
         let before = newest(&kv).await;
-        let beat_at = |store: &mut NodeStore, secs: u64| {
-            let at = start + Duration::from_secs(secs);
-            store.heartbeat(&sender(&game), Load::default(), ServerState::Live, at);
-            at
-        };
 
-        let early = beat_at(&mut store, 2);
-        state.flush(&mut store, early, WALL + 2_000).await.unwrap();
-        let quiet = newest(&kv).await;
-        let late = beat_at(&mut store, 6);
-        state.flush(&mut store, late, WALL + 6_000).await.unwrap();
+        let late = start + Duration::from_secs(10);
+        store.heartbeat(&sender(&game), Load::default(), ServerState::Live, late);
+        state.flush(&mut store, late, WALL + 10_000).await.unwrap();
 
-        assert_eq!(quiet, before + 1);
-        assert_eq!(newest(&kv).await, quiet + 2);
+        assert_eq!(newest(&kv).await, before + 1);
     }
 
     #[tokio::test(start_paused = true)]

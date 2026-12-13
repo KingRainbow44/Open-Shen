@@ -966,7 +966,6 @@ message NodeServerBin
   field 4 status ServerStatus implicit
   field 5 load uint32 implicit
   field 6 max_load uint32 implicit
-  field 7 last_seen_ms uint64 implicit
 message NodeStartedNotify
   field 1 node_incarnation fixed64 implicit
 message OfflineOp

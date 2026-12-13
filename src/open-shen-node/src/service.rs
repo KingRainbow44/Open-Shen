@@ -622,7 +622,9 @@ impl Node {
         leased: &mut UnboundedReceiver<LeaseEvent>,
         shutdown: &CancellationToken,
     ) -> Result<Ended, NodeError> {
-        let mut ticker = tokio::time::interval(EXPIRE_INTERVAL);
+        // Not at once: right after a takeover no server has had a chance to heartbeat yet.
+        let mut ticker =
+            tokio::time::interval_at(Instant::now() + EXPIRE_INTERVAL, EXPIRE_INTERVAL);
         ticker.set_missed_tick_behavior(MissedTickBehavior::Delay);
         let mut ticked = Instant::now();
         loop {

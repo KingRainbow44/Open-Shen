@@ -15,7 +15,7 @@ message NodeMetaBin {
   fixed64 epoch_floor = 3;
 }
 
-// Key `server.<kind>.<id>`.
+// Key `server.<kind>.<id>`; liveness isn't stored, a new owner gives each server a full ttl.
 message NodeServerBin {
   fixed64 incarnation = 1;
   repeated Endpoint endpoints = 2;
@@ -23,7 +23,6 @@ message NodeServerBin {
   ServerStatus status = 4;
   uint32 load = 5;
   uint32 max_load = 6;
-  uint64 last_seen_ms = 7; // saved every third of a ttl, so a new owner keeps only what is left
 }
 
 enum NodePlayerState {
