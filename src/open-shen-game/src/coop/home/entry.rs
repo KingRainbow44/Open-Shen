@@ -1397,6 +1397,7 @@ mod tests {
             permissions: PermissionSet::empty(),
             created_at: NOW,
             account_updated_at: Default::default(),
+            operator: None,
         };
 
         env.login.locator.insert(OWNER, online);

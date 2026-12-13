@@ -634,6 +634,7 @@ mod tests {
             permissions: open_shen_types::PermissionSet::empty(),
             created_at: UnixMillis(0),
             account_updated_at: Default::default(),
+            operator: None,
         };
 
         env.login.locator.insert(OWNER, online);

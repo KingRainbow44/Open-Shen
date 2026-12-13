@@ -48,7 +48,7 @@ node bookkeeping, kicks, ping and the client language.
 - `mod.rs`: `LoginService` (with the `[[dispatch.hotfix]]` entries, `set_permissions`, which
   also reaches logins still entering, and `accounts`, each one's oldest stamp held), `LoginEpoch`,
   `PlayerLocator` (indexed by account: `uids_of`, `oldest_stamps`, `set_permissions`),
-  `OnlineEntry` (with the account's permissions),
+  `OnlineEntry` (with the account's permissions and the `operator` key from the session's combo),
   `on_session_open` (picks the session's hotfix entry by the
   ticket's client version, takes a transfer target), `PendingTransfer` with `begin_transfer`
   (closes `TransferFailed` past `transfer_timeout_ms`) and `take_transfer`, `on_frame`, `on_session_closed`, the reconnect hold timer (none

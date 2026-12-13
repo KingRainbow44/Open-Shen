@@ -769,6 +769,10 @@ impl<K: Hooks> Dispatcher<K> {
                 })
             }
             RunKind::Account(account) => {
+                let router = match self.hooks.operator(&line.caller) {
+                    Some(key) => router.signed_by(key),
+                    None => router,
+                };
                 let (caller, held) = (line.caller.clone(), line.permissions.clone());
                 let (typed, locale) = (run.row.line, self.locale(line));
                 Box::pin(

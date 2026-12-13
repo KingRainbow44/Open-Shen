@@ -16,7 +16,7 @@ use open_shen_proto::game::{
     DoSetPlayerBornDataNotify, JoinHomeWorldFailNotify, JoinPlayerFailNotify, LanguageType,
     PlayerLoginReq, PlayerLoginRsp,
 };
-use open_shen_transport::HotfixConfig;
+use open_shen_transport::{HotfixConfig, OperatorKey};
 use open_shen_types::{
     AccountId, BlockId, ClientSeq, CloseReason, PermissionSet, Retcode, Uid, UnixMillis,
 };
@@ -111,6 +111,7 @@ pub(crate) struct LoginInput {
     pub account_updated_at: Arc<AtomicU64>,
     /// The session's `[[dispatch.hotfix]]` entry, if its client version has one.
     pub hotfix: Option<HotfixConfig>,
+    pub operator: Option<Arc<OperatorKey>>,
     pub protocol_version: ProtocolVersion,
     /// Queued past the saved cursor, applied before the login hooks and the burst.
     pub offline_ops: Vec<OfflineOpRow>,
@@ -233,6 +234,7 @@ fn online_entry(input: &LoginInput) -> OnlineEntry {
         permissions: input.permissions.clone(),
         created_at: input.created_at,
         account_updated_at: input.account_updated_at.clone(),
+        operator: input.operator.clone(),
     }
 }
 

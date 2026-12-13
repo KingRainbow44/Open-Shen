@@ -1,12 +1,14 @@
 //! What the dispatcher needs from the game: the handlers, the env, the audit tracker.
 
+use std::sync::Arc;
 use std::time::Duration;
 
 use open_shen_command_dispatch::{Attempt, BoxFuture, Call, Hooks, Prepared, Ran};
 use open_shen_commands::{Lookup, Origin, Reply};
 use open_shen_i18n::Locale;
 use open_shen_resources::Lang;
-use open_shen_transport::admin::AdminError;
+use open_shen_transport::OperatorKey;
+use open_shen_transport::admin::{AdminError, Caller};
 use open_shen_types::Uid;
 use tokio::task::JoinError;
 use tracing::warn;
@@ -53,6 +55,14 @@ impl Hooks for GameHooks {
                 Err(error) => Err(stopped(&error)),
             }
         })
+    }
+
+    fn operator(&self, caller: &Caller) -> Option<Arc<OperatorKey>> {
+        let Caller::Player(uid) = caller else {
+            return None;
+        };
+
+        self.env.login.locator.get(*uid)?.operator
     }
 
     fn track(&self, call: BoxFuture<Ran>) -> BoxFuture<Ran> {
@@ -134,7 +144,12 @@ pub(super) fn lang_of(code: &str) -> Option<Lang> {
 
 #[cfg(test)]
 mod tests {
+    use open_shen_transport::{OperatorTokenKind, ServerId};
+    use open_shen_types::{AccountId, PermissionSet, UnixMillis};
+
     use super::*;
+    use crate::login::{LoginEpoch, OnlineEntry};
+    use crate::runtime::testing::{big, empty_registry, env};
 
     #[test]
     fn a_line_names_its_language_by_text_map_code_or_bcp_47_tag() {
@@ -142,5 +157,30 @@ mod tests {
         assert_eq!(lang_of("ja-JP"), Some(Lang::Jp));
         assert_eq!(lang_of("zh_tw"), Some(Lang::Cht));
         assert_eq!(lang_of("Klingon"), None);
+    }
+
+    #[tokio::test]
+    async fn only_a_player_caller_signs_with_its_logins_operator_key() {
+        let (env, uid) = (env(empty_registry()), Uid(100_000_001));
+        let key = OperatorKey::from_token(AccountId(1), OperatorTokenKind::Combo, "token");
+        let key = Arc::new(key);
+        let entry = OnlineEntry {
+            world: env.directory.get_or_start(big(uid.0), &env),
+            session: None,
+            epoch: LoginEpoch::new(1).unwrap(),
+            account: AccountId(1),
+            permissions: PermissionSet::empty(),
+            created_at: UnixMillis(0),
+            account_updated_at: Default::default(),
+            operator: Some(key.clone()),
+        };
+        env.login.locator.insert(uid, entry);
+        let hooks = GameHooks::new(env, Lang::En, Duration::from_secs(1));
+
+        let signed = hooks.operator(&Caller::Player(uid)).unwrap();
+        assert!(Arc::ptr_eq(&signed, &key));
+        let console = Caller::Console { server: ServerId::new(1).unwrap() };
+        assert!(hooks.operator(&console).is_none());
+        assert!(hooks.operator(&Caller::Token("admin".to_owned())).is_none());
     }
 }
