@@ -4754,8 +4754,8 @@ fn the_real_pack_drop_overlays_match_the_seed() {
     let resources = ResourcePack::load(&config, &[Area::Drop]).unwrap();
 
     let drops = resources.drops();
-    // The last 16 are the seeded 7.2 strongbox recipes' drops.
-    assert_eq!(drops.drops.len(), 13823 + 1885 + 1252 + 16);
+    // Then 16 seeded 7.2 strongbox recipe drops and 92 post-3.4 chest drop trees.
+    assert_eq!(drops.drops.len(), 13823 + 1885 + 1252 + 16 + 92);
     assert!(drops.drops.get(DropId(1000100)).unwrap().entries.is_empty());
 
     let empty = drops.drops.iter().filter(|row| row.entries.is_empty());
