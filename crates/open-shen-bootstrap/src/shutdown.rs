@@ -10,6 +10,12 @@ use crate::Exit;
 
 static REQUESTED: Notify = Notify::const_new();
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Received {
+    Stop,
+    Hangup,
+}
+
 /// The process's only signal handler.
 ///
 /// Servers watch its token and never install their own.
@@ -21,7 +27,7 @@ pub struct ShutdownSignal {
 impl ShutdownSignal {
     /// Listens for the shutdown signal. Must run inside a tokio runtime.
     ///
-    /// A second signal exits at once with `Exit::Forced`.
+    /// A second signal other than SIGHUP exits at once with `Exit::Forced`.
     pub fn install() -> io::Result<Self> {
         let mut signals = Signals::new()?;
         let token = CancellationToken::new();
@@ -31,7 +37,8 @@ impl ShutdownSignal {
             info!("shutdown requested");
             cancel.cancel();
 
-            next_signal(&mut signals).await;
+            // A closed terminal can hang us up twice, and that must not skip the save.
+            while next_signal(&mut signals).await == Received::Hangup {}
             error!("second shutdown signal, exiting without waiting for servers");
             std::process::exit(Exit::Forced as i32);
         });
@@ -71,10 +78,10 @@ pub fn shutdown_when_exits(pid: u32) -> io::Result<()> {
     Ok(())
 }
 
-async fn next_signal(signals: &mut Signals) {
+async fn next_signal(signals: &mut Signals) -> Received {
     tokio::select! {
-        () = signals.next() => {}
-        () = REQUESTED.notified() => {}
+        received = signals.next() => received,
+        () = REQUESTED.notified() => Received::Stop,
     }
 }
 
@@ -82,6 +89,7 @@ async fn next_signal(signals: &mut Signals) {
 struct Signals {
     interrupt: tokio::signal::unix::Signal,
     terminate: tokio::signal::unix::Signal,
+    hangup: tokio::signal::unix::Signal,
 }
 
 #[cfg(unix)]
@@ -91,13 +99,15 @@ impl Signals {
         Ok(Self {
             interrupt: signal(SignalKind::interrupt())?,
             terminate: signal(SignalKind::terminate())?,
+            hangup: signal(SignalKind::hangup())?,
         })
     }
 
-    async fn next(&mut self) {
+    async fn next(&mut self) -> Received {
         tokio::select! {
-            _ = self.interrupt.recv() => {}
-            _ = self.terminate.recv() => {}
+            _ = self.interrupt.recv() => Received::Stop,
+            _ = self.terminate.recv() => Received::Stop,
+            _ = self.hangup.recv() => Received::Hangup,
         }
     }
 }
@@ -121,12 +131,14 @@ impl Signals {
         })
     }
 
-    async fn next(&mut self) {
+    async fn next(&mut self) -> Received {
         tokio::select! {
             _ = self.ctrl_c.recv() => {}
             _ = self.ctrl_break.recv() => {}
             _ = self.ctrl_close.recv() => {}
         }
+
+        Received::Stop
     }
 }
 
