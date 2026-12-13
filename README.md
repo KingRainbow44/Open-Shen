@@ -1,10 +1,14 @@
 <a id="readme-top"></a>
 
+<div align="center">
+
 [![Contributors][contributors-shield]][contributors-url]
 [![Forks][forks-shield]][forks-url]
 [![Stargazers][stars-shield]][stars-url]
 [![Issues][issues-shield]][issues-url]
 [![project_license][license-shield]][license-url]
+
+</div>
 
 <!-- PROJECT LOGO -->
 <br />
@@ -17,12 +21,16 @@
   <p align="center">
     A final attempt at reaching <i>Celestia</i>.
     <br />
-    <a href="https://github.com/KingRainbow44/Open-Shen"><strong>Explore the docs »</strong></a>
+    <a href="./docs/wiki/README.md"><strong>Explore the docs »</strong></a>
     <br />
     <br />
     <a href="https://github.com/KingRainbow44/Open-Shen/issues/new?labels=bug&template=bug.yml">Report Bug</a>
     &middot;
     <a href="https://discord.gg/sJ7VatCYvZ">Join Community</a>
+    &middot;
+    <a href="https://openshen.net">Website</a>
+    &middot;
+    <a href="https://openshen.net/downloads">Download</a>
   </p>
 </div>
 
@@ -34,14 +42,12 @@ It combines six years of knowledge and the last four years of work into a single
 
 <p align="right">(<a href="#readme-top">back to top</a>)</p>
 
-### Built With
-
-* [Rust](https://www.rust-lang.org), on the nightly toolchain pinned in `rust-toolchain.toml`
-
-<p align="right">(<a href="#readme-top">back to top</a>)</p>
-
 <!-- GETTING STARTED -->
 ## Getting Started
+
+> [!NOTE]
+> Most users will choose to **use the [installer](https://one.openshen.net)** instead of building from scratch.
+> Please see our [website](https://openshen.net) for more information.
 
 For **users looking to run Open Shen**, see [the quick start](docs/wiki/QUICK_START.md). Server
 administrators want [the administrator quick start](docs/wiki/ADMIN_QUICK_START.md).
@@ -52,13 +58,9 @@ Below are high-level instructions for quick starts.
 
 ### Prerequisites
 
-* For users, the release archive, the resource pack and the 7.2 client (no Docker needed)
+* For users, the [release binary](https://github.com/KingRainbow44/Open-Shen/releases), the [resource pack](https://github.com/Open-Shen/resources), and the 7.2 client
 * For server administrators, Install [Docker Engine](https://docs.docker.com/engine/install) with Compose 2.23.1 or newer
-* For developers, download/install/setup the following:
-  * A database of your choice, like [MariaDB](https://mariadb.org/download) or [MongoDB](https://www.mongodb.com/try/download/community)
-  * A [Redis](https://redis.io/downloads)-compatible cache, like Redis or [Valkey](https://valkey.io/topics/installation)
-  * [Rust](https://rustup.rs) & the `nightly` channel
-  * A JavaScript runner, like [Node.js](https://nodejs.org/en/download) or [Bun](https://bun.sh)
+* For developers, download/install/setup [Rust](https://rustup.rs) & the `nightly` channel
   * **NOTE:** Developers might find the development stack in `src/docker-compose.yml` to be more useful
 
 ### Installation
@@ -110,6 +112,8 @@ Distributed under version 3 of the GNU Affero General Public License. See [LICEN
 * [Armen Deroian](https://github.com/aderoian) — Providing the issue & pull request templates
 * [Grasscutters Contributors](https://github.com/Grasscutters/Grasscutter/graphs/contributors) — Implementing features to create a complete game
 * [The Crêperie](https://github.com/Crepe-Inc) — "because otherwise, this wouldn't have happened"
+* [Joanne Tran](https://joannetran.artstation.com) — Artist of the background image used in branding
+* The various people that lended their tokens to this project
 
 <p align="right">(<a href="#readme-top">back to top</a>)</p>
 
