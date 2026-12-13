@@ -160,21 +160,24 @@ the `Broker` handle and its NATS, hub and in-process backends, the key-value sto
   renews the lease, then bumps its fence key (named after the bucket's incarnation); `Tenure`,
   what every `StateKv` write checks; `LeaseTerm` (incarnation and fence revision, `LOCAL` for the all-in-one)
   and `Fence`, which drops an answer from an older term.
-- `src/kv/leases.rs`: `Leases` (`shared`, `run`) and `LeaseEvent`: one runner claims its share of
-  each service's `PartitionMap` (counted among the instances whose one `member.<owner>.<services>`
-  key names it, after a grown count held for one ttl, at once after a drop, 16 claims at a time,
-  one lease scan), renews all leases at once every ttl / 3, gives each up on its own timer at
-  ttl / 2 after its last renew, serves three ticks after winning, drops and reclaims any
-  partition whose fence moved or belongs to an older bucket incarnation (one fence scan),
-  releases on stop.
+- `src/kv/leases.rs`: `Leases` (`shared`, `split`, `run`) and `LeaseEvent`: one runner claims its
+  share of each service's `PartitionMap` (counted among the instances whose one
+  `member.<owner>.<services>` key names it, after a grown count held for one ttl, at once after a
+  drop, 16 claims at a time, one lease scan), renews all leases at once every ttl / 3, gives each
+  up on its own timer at ttl / 2 after its last renew, serves three ticks after winning, drops and
+  reclaims any partition whose fence moved or belongs to an older bucket incarnation (one fence
+  scan per state bucket, all at once), releases on stop. `split` puts partition k's fence in
+  state bucket `k % count`.
 - `src/kv/memory.rs`: `MemoryKv`, the in-process bucket with revisions, delete markers (a state
   bucket's expire after `DELETE_MARKER_TTL`) and expiry (every 1024th write drops all expired
   keys).
 - `src/kv/mod.rs`: `Kv`, a plain bucket (`open`, `open_capped`, `open_leases`, `get`, `create`,
   `update`, `delete`, `scan`), and `StateKv`, a partition state bucket (`in_memory` for one of
   this process alone) whose `put`, `update`, `delete` and `write_all` take a `Tenure`, and
-  `write_grouped` several, all refusing `fence.` keys; `BATCH_WRITES`, `DELETE_MARKER_TTL`, `Revision`, `KvEntry`, `KvConfigError`,
-  `KvError` and the key rule both backends share; `Kv::set_delay` under the `fixtures` feature.
+  `write_grouped` several (at most `BATCH_WRITES`), all refusing `fence.` keys;
+  `BATCH_WRITES`, `DELETE_MARKER_TTL`, `Revision`, `KvEntry`, `KvConfigError`, `KvError` and the
+  key rule both backends share; `Kv::set_delay` and `StateKv::set_delay` under the `fixtures`
+  feature.
 - `src/kv/nats.rs`: `NatsKv`, a JetStream KV bucket in the broker's `jetstream_domain`, every
   call (each scan step on its own) bounded by a timeout under the bucket's ttl; fenced writes go
   out as atomic batches, a check per fence then up to 500 writes, deletes with a per-message ttl a

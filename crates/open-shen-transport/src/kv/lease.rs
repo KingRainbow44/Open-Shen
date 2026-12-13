@@ -1,4 +1,3 @@
-use std::collections::BTreeMap;
 use std::num::NonZeroU64;
 
 use bytes::Bytes;
@@ -50,12 +49,15 @@ impl Tenure {
     }
 
     /// False once the bucket was recreated or another takeover moved our fence key.
-    pub(crate) fn is_current(&self, incarnation: u64, fences: &BTreeMap<String, Revision>) -> bool {
+    ///
+    /// The key names the bucket's incarnation, so a recreated bucket no longer holds it.
+    pub(crate) async fn holds(&self, state: &StateKv) -> Result<bool, KvError> {
         let Some((key, revision)) = self.fence() else {
-            return true;
+            return Ok(true);
         };
+        let fence = state.get(key).await?;
 
-        self.term.incarnation == incarnation && fences.get(key) == Some(&revision)
+        Ok(fence.is_some_and(|fence| fence.revision == revision))
     }
 
     pub(crate) fn fence(&self) -> Option<(&str, Revision)> {
@@ -144,11 +146,6 @@ impl StateKv {
 
         Ok(Tenure { fence_key: Some(fence_key), term })
     }
-
-    /// Changes every time the bucket is recreated.
-    pub(crate) async fn incarnation(&self) -> Result<u64, KvError> {
-        self.backend.incarnation().await
-    }
 }
 
 fn lease_value(owner: &str) -> Bytes {
@@ -177,26 +174,6 @@ mod tests {
         assert!(!fence.admit(term(0, 4)));
         assert!(fence.admit(term(0, 9)));
         assert!(!fence.admit(term(0, 5)));
-    }
-
-    fn tenure(incarnation: u64, revision: u64) -> Tenure {
-        let fence_key = Some(format!("fence.{incarnation}.lease.mail.0"));
-
-        Tenure { fence_key, term: term(incarnation, revision) }
-    }
-
-    #[test]
-    fn a_tenure_is_current_only_while_its_incarnation_and_fence_revision_hold() {
-        let fences = |revision: u64| {
-            let key = "fence.2.lease.mail.0".to_owned();
-            BTreeMap::from([(key, Revision::from_sequence(revision))])
-        };
-
-        assert!(tenure(2, 5).is_current(2, &fences(5)));
-        assert!(!tenure(1, 5).is_current(2, &fences(5)));
-        assert!(!tenure(2, 5).is_current(2, &fences(7)));
-        assert!(!tenure(2, 5).is_current(2, &BTreeMap::new()));
-        assert!(Tenure::LOCAL.is_current(2, &BTreeMap::new()));
     }
 
     #[test]

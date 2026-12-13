@@ -10,7 +10,7 @@ use tokio_util::sync::CancellationToken;
 use tracing::{debug, warn};
 
 use crate::kv::lease::{Lease, Tenure};
-use crate::kv::{Kv, KvConfigError, KvError, Revision, StateKv, check_key};
+use crate::kv::{Kv, KvConfigError, KvError, StateKv, check_key};
 use crate::multi::{Partition, PartitionMap};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -27,7 +27,8 @@ pub enum LeaseEvent {
 /// Which partitions of each of its services this instance serves, all held by one runner.
 pub struct Leases {
     leases: Kv,
-    state: StateKv,
+    /// Partition k's fence lives in `states[k % len]`, the bucket its state is written to.
+    states: Vec<StateKv>,
     ttl: Duration,
     owner: String,
     services: Vec<Service>,
@@ -100,6 +101,17 @@ impl Leases {
         owner: &str,
         services: &[(&str, PartitionMap)],
     ) -> Result<Self, KvConfigError> {
+        Self::split(leases, vec![state], owner, services)
+    }
+
+    /// `shared`, with partition k's state and fence in `states[k % states.len()]`.
+    pub fn split(
+        leases: Kv,
+        states: Vec<StateKv>,
+        owner: &str,
+        services: &[(&str, PartitionMap)],
+    ) -> Result<Self, KvConfigError> {
+        assert!(!states.is_empty(), "a runner needs a state bucket");
         let ttl = leases.ttl().ok_or(KvConfigError::NoTtl)?;
         let names: Vec<&str> = services.iter().map(|&(name, _)| name).collect();
         for &segment in names.iter().chain([&owner]) {
@@ -120,7 +132,7 @@ impl Leases {
 
         Ok(Self {
             leases,
-            state,
+            states,
             ttl,
             owner: owner.to_owned(),
             services,
@@ -286,33 +298,20 @@ impl Leases {
         held: &mut BTreeMap<Slot, Held>,
         serving: &Serving,
     ) -> Result<(), Closed> {
-        if held.is_empty() {
-            return Ok(());
+        // A read per fence, all at once: a scan per bucket had JetStream build a consumer each tick.
+        let checks = held.iter().map(|(&slot, entry)| {
+            let state = &self.states[self.bucket_of(slot.1)];
+            async move { (slot, entry.tenure.holds(state).await) }
+        });
+        let mut fenced_out = Vec::new();
+        for (slot, holds) in join_all(checks).await {
+            match holds {
+                Ok(true) => {}
+                Ok(false) => fenced_out.push(slot),
+                Err(error) => debug!("fence of {slot:?} not read: {error}"),
+            }
         }
-        let incarnation = match self.state.incarnation().await {
-            Ok(incarnation) => incarnation,
-            Err(error) => {
-                debug!("state bucket not checked for recreation: {error}");
-                return Ok(());
-            }
-        };
-        let prefix = format!("fence.{incarnation}.{LEASE_PREFIX}");
-        let fences: BTreeMap<String, Revision> = match self.state.scan(&prefix).await {
-            Ok(entries) => entries
-                .into_iter()
-                .map(|entry| (entry.key, entry.revision))
-                .collect(),
-            Err(error) => {
-                debug!("fences under {prefix} not listed: {error}");
-                return Ok(());
-            }
-        };
 
-        let fenced_out: Vec<Slot> = held
-            .iter()
-            .filter(|(_, entry)| !entry.tenure.is_current(incarnation, &fences))
-            .map(|(&slot, _)| slot)
-            .collect();
         for slot in fenced_out {
             let entry = held.remove(&slot).expect("listed from the held map");
             warn!(
@@ -432,7 +431,8 @@ impl Leases {
                 return None;
             }
         };
-        let tenure = match self.state.take_over(&self.leases, &mut lease).await {
+        let state = &self.states[self.bucket_of(slot.1)];
+        let tenure = match state.take_over(&self.leases, &mut lease).await {
             Ok(tenure) => tenure,
             Err(error) => {
                 debug!("fence of {key} not taken over: {error}");
@@ -452,6 +452,10 @@ impl Leases {
         };
 
         Some((slot, entry))
+    }
+
+    fn bucket_of(&self, partition: Partition) -> usize {
+        usize::from(partition.0) % self.states.len()
     }
 
     fn lease_key(&self, (index, partition): Slot) -> String {
@@ -803,6 +807,46 @@ mod tests {
         tokio::time::sleep(TTL * 3).await;
         let new = owner.serving()[&Partition(0)].clone();
         assert!(new.term() > old.term());
+    }
+
+    /// Each partition's fence sits in its own bucket, and the moved one is lost alone.
+    #[tokio::test(start_paused = true)]
+    async fn a_split_runner_fences_each_partition_in_its_own_bucket() {
+        let buckets = Buckets::new();
+        let other = MemoryKv::new(BucketKind::State);
+        let states = vec![buckets.state(), StateKv::memory(other.clone())];
+        let services = [("mail", map(4))];
+        let split = Leases::split(buckets.leases(), states, "multi-1", &services);
+        let mut owner = Instance::start(split.unwrap());
+        tokio::time::sleep(TTL * 3).await;
+        assert_eq!(owner.serving().len(), 4);
+
+        let fences = async |bucket: &MemoryKv| {
+            let fences = bucket.scan("fence.").await.unwrap();
+            fences
+                .into_iter()
+                .map(|entry| entry.key)
+                .collect::<Vec<_>>()
+        };
+        let fence = other.get("fence.0.lease.mail.1").await.unwrap().unwrap();
+        let moved = other.update(&fence.key, fence.value, fence.revision);
+        moved.await.unwrap();
+        tokio::time::sleep(TTL / 2).await;
+
+        let serving: Vec<u16> = owner
+            .serving()
+            .keys()
+            .map(|partition| partition.0)
+            .collect();
+        assert_eq!(serving, [0, 2, 3]);
+        assert_eq!(
+            fences(&buckets.state).await,
+            ["fence.0.lease.mail.0", "fence.0.lease.mail.2"]
+        );
+        assert_eq!(
+            fences(&other).await,
+            ["fence.0.lease.mail.1", "fence.0.lease.mail.3"]
+        );
     }
 
     #[tokio::test(start_paused = true)]
