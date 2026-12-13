@@ -15,3 +15,4 @@ services:
             OPEN_SHEN__SDK__FRONTEND__FRONTEND_URL: ${FRONTEND_URL:?set FRONTEND_URL to the website's origin}
             OPEN_SHEN__SDK__FRONTEND__CORS_ORIGINS: '["${FRONTEND_URL}"]'
             OPEN_SHEN__SDK__FRONTEND__KEY_FILE: /run/secrets/frontend_keys
+            OPEN_SHEN__SDK__EXTERNAL_ACCOUNT_PAGES: "true"
