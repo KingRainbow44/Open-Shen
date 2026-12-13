@@ -703,13 +703,14 @@ Then append it to the region's `COMPOSE_FILE` and run `up -d`.
   start.
 - A load balancer in front of the two ports is optional. Put its hostname in `names` as well.
 
-## A standby node
+## Several nodes
 
-A region runs one node, and logins, transfers and co-op stop while it is down. A second node
-waits as a standby: node keeps its state in JetStream, in the bucket `<region>_node`, and a lease
-decides which copy serves. When the serving copy dies, the standby reads the state from the bucket
-and serves within about 15 seconds. Servers keep their sessions, and nobody logs in again. Save
-this as `resources/compose/node-scale.local.yml`:
+A region's node splits its players into 64 partitions by uid (`[node] partitions` in
+`region-deploy.yml`). Every node of the region holds a share of them through leases, so a second
+node takes half of the logins, transfers and co-op lookups, and a third takes a third. Node keeps
+its state in JetStream, in the bucket `<region>_node`, so when a node dies the others read its
+partitions from the bucket and serve them within about 15 seconds. Servers keep their sessions,
+and nobody logs in again. Save this as `resources/compose/node-scale.local.yml`:
 
 ```yaml
 services:
@@ -719,27 +720,40 @@ services:
             OPEN_SHEN__SERVER__ID: "2"
 ```
 
-Then append it to the region's `COMPOSE_FILE` and run `up -d`.
+Then append it to the region's `COMPOSE_FILE` and run `up -d`. Add `node-3` the same way, with
+its own id.
 
-- The copy needs its own `OPEN_SHEN__SERVER__ID`, so each copy answers its own health check.
+- Each copy needs its own `OPEN_SHEN__SERVER__ID`, so each copy answers its own health check.
 - `region-deploy.yml` points node at infra's JetStream domain `hub`. A region on its own leaf
   ([Regional NATS (leaf nodes)](#regional-nats-leaf-nodes)) points it at its own domain: repeat
   the leaf's `node` environment under `node-2`, which sets `OPEN_SHEN__BROKER__NATS__URLS` to the
   leaf and `OPEN_SHEN__BROKER__NATS__JETSTREAM_DOMAIN` to the region.
-- The takeover time follows `[broker.nats] lease_ttl_ms`
-  ([CONFIGURATION.md](CONFIGURATION.md#the-shared-key-value-store-brokernats)). A node that is
-  stopped cleanly hands over sooner, since it releases its lease.
+- Game servers, gates, sdk and dispatch need no change: any node takes their requests and passes
+  a player's request on to the node holding that player's partition.
+- A copy takes its share after about two lease ttls (12 seconds at the default `lease_ttl_ms`,
+  [CONFIGURATION.md](CONFIGURATION.md#the-shared-key-value-store-brokernats)). The other copies
+  give up the partitions it takes.
+- When a copy dies, only the players in its partitions wait: their logins and transfers answer as
+  unavailable until another copy serves the partitions, within about 15 seconds. Everyone else
+  logs in as usual. A copy that stops normally hands its partitions over sooner.
 - A game server reports a logout, an aborted login or a released home without waiting for an
-  answer, so a report sent while no copy serves is lost. Each copy that takes over asks the game
-  servers to send their reports of the last minute again, which frees players who logged out
-  during the takeover.
-- A copy that cannot read the bucket three times in a row gives its lease up for the other copy
-  to try. A `meta` key that cannot be read stops both copies with an error naming it: delete the
-  key only together with the rest of the bucket, since the copy that serves next would otherwise
-  hand out login epochs the game servers already hold.
-- Without `jetstream_domain`, and on the hub broker, node keeps its state in memory. A second node
-  then refuses to start, and a restarted node waits out its recovery window while the servers
-  report their players again. The same happens once when the bucket is lost.
+  answer, so a report sent while no copy serves its player's partition is lost. Each copy that
+  takes partitions over asks the game servers to send their reports of the last minute again,
+  which frees players who logged out during the takeover.
+- Every copy keeps the list of servers. The copy holding partition 0 answers the servers'
+  registrations and heartbeats and announces servers going up and down; while partition 0 moves,
+  servers keep running and only their heartbeat replies wait.
+- The partition count is fixed for the region, and every node must use the same one. To change
+  it, stop every node of the region, change `partitions` and start them again: the game servers
+  then report their players again, and logins wait out one recovery window.
+- A copy that cannot read the bucket three times in a row gives its leases up for the other
+  copies to try. A `meta` key that cannot be read stops the copies with an error naming it:
+  delete the key only together with the rest of the bucket, since the copy that serves next
+  would otherwise hand out login epochs the game servers already hold.
+- Without `jetstream_domain`, and on the hub broker, node keeps its state in memory and serves
+  every partition itself. A second node then refuses to start, and a restarted node waits out its
+  recovery window while the servers report their players again. The same happens once when the
+  bucket is lost.
 
 ## A region on another host
 
@@ -999,9 +1013,9 @@ Keep every host's clock synchronized with NTP or chrony.
 >   broker, without `jetstream_domain`, or after its bucket is lost. A node started that way on a
 >   clock more than about 71 minutes behind the one it replaces refuses every login epoch its game
 >   servers re-announce, so they kick everyone.
-> - A node with a standby stores the end of each pending login and login hold as a wall-clock
->   time. A standby whose clock differs from the serving copy's ends them early or late by that
->   difference.
+> - Node stores the end of each pending login and login hold as a wall-clock time. A node that
+>   takes a partition over on a clock that differs from the previous holder's ends them early or
+>   late by that difference.
 > - A server restarted within node's 15 second server TTL is told it has been superseded and
 >   shuts down if its clock is behind its dead process's clock.
 > - sdk hosts count too. With more than one sdk instance, gates and game servers order account

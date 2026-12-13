@@ -422,16 +422,16 @@ lease_ttl_ms = 6000        # the default
 - The key is optional at load. A server that opens a bucket without it stops with
   `broker.nats.jetstream_domain is not set`. A server that does not use the store starts without it.
   Node is the exception: without the key it logs a warning, keeps its state in memory and cannot
-  have a standby ([DEPLOYING.md](DEPLOYING.md#a-standby-node)).
+  share the region with a second node ([DEPLOYING.md](DEPLOYING.md#several-nodes)).
 - The NATS server must run JetStream under the same domain, for example
   `jetstream { domain: hub, store_dir: /data }`. A server whose domain no JetStream serves stops
   with `no JetStream answers in domain "<domain>"`.
 - The NATS server must be version 2.12 or newer, since partition state is written with JetStream
   atomic batches. On an older server, a server that opens a partition state bucket stops with
   `partition state needs NATS 2.12 or newer for atomic batches, the server runs <version>`.
-- One atomic batch holds up to 501 messages: 500 writes and the lease check. If the NATS server
-  limits the size of an atomic batch, keep the limit at 501 or above, or node's larger writes
-  fail.
+- One atomic batch holds up to 500 writes and a lease check per partition it writes: 564
+  messages with node's 64 partitions. If the NATS server limits the size of an atomic batch, keep
+  the limit at 500 plus `[node] partitions` or above, or node's larger writes fail.
 - A partition state bucket keeps a deleted key's marker for one second, through JetStream's
   per-message ttl, so a logged-out player leaves nothing behind for the next owner to read. A
   server that opens a state bucket created before this turns the per-message ttl on, which
@@ -525,6 +525,26 @@ password = "..."                                # or OPEN_SHEN__BROKER__NATS__PA
   two. With none, it connects without logging in.
 - The production composes log in as `open_shen`, with `NATS_TOKEN` as the password
   ([DEPLOYING.md](DEPLOYING.md#regional-nats-leaf-nodes) covers the regional NATS).
+
+## Node partitions (`[node]`)
+
+Several nodes can share a region. Node splits the players into partitions by uid, and each node
+holds a share of the partitions through leases in the key-value store above.
+
+```toml
+[node]
+partitions = 64   # the region stack's value; the default is 1
+```
+
+- Every node of a region must use the same count. To change it, stop every node of the region
+  first; the game servers then report their players again, and logins wait out one recovery
+  window.
+- `partitions = 0` is refused at startup.
+- With one partition a second node waits as a standby. With more, the nodes split them, and a
+  dead node's partitions move to the others within about 15 seconds at the default
+  `lease_ttl_ms`.
+- Without a shared store (the all-in-one, the hub broker, no `jetstream_domain`) one node serves
+  every partition, whatever the count.
 
 ## Liveness probes (`[node]`)
 
