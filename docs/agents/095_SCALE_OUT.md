@@ -1358,9 +1358,10 @@ follow these answers.
 - [12-13-2026] (03:45:00) Phase 12 reworked on `feat/node-partitions` after two reviews; design in
   028 "State in the region's bucket":
   - a partition opened empty asks games for its uids (`node.reannounce.ask`) and refuses only its
-    own logins, transfers into it and its home claims and lookups, for the window from the ask; count, online and re-announce name the partitions
-    nobody served (`missing_partitions`), and a game re-announces those after 1 s, doubling up to
-    30 s, until every partition answered; a locate into one fails `Unavailable`;
+    own logins, transfers into it and its home claims and lookups, for the window from the ask;
+    count, online and re-announce name the partitions nobody served (`missing_partitions`), and a
+    game re-announces those after 1 s, doubling up to 30 s, until every partition answered; a
+    locate into one fails `Unavailable`;
   - a node refuses to serve beside another partition or bucket count in `meta`, or beside a
     phase 11 node: phase 12's leases are now `lease.uid.<k>`, so a live `lease.node.0` with a
     numeric owner is one. Partition 0's owner holds that lease itself, so an old node started
@@ -1369,8 +1370,8 @@ follow these answers.
     a partition left unanswered is asked again 150 ms later on its own relay subject, all within
     half the request timeout;
   - a fenced batch falls back to each partition alone, 8 at once, all within 2 s; any other
-    failure fails the bucket's partitions at once, which are read back. `write_grouped` refuses
-    more than 500 writes;
+    failure is tried twice more, then fails the bucket's partitions at once, which are read
+    back. `write_grouped` refuses more than 500 writes;
   - won partitions are read off the loop, 8 at once, and served once read;
   - only partition 0's owner expires and probes servers, the others applying its downs; its next
     owner publishes the ups and downs its copy holds beyond the stored records;
