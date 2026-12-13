@@ -286,6 +286,21 @@ impl GateSession {
         self.poll_for(until, Wait::FirstFrames).await
     }
 
+    /// Reads and acks, frames dropped, until the gate has acked everything we sent or `until`.
+    pub async fn wait_acked(&mut self, until: Instant) -> Result<(), ClientError> {
+        while self.kcp.wait_snd() > 0 && Instant::now() < until {
+            let tick = (Instant::now() + self.tick).min(until);
+            match self.poll(tick).await {
+                Ok(_) => {}
+                // A gate that closes on us already has everything it needs.
+                Err(ClientError::Closed(_)) => return Ok(()),
+                Err(error) => return Err(error),
+            }
+        }
+
+        Ok(())
+    }
+
     async fn poll_for(&mut self, until: Instant, wait: Wait) -> Result<Vec<Frame>, ClientError> {
         let mut frames = Vec::new();
         let mut buffer = [0; RECV_BUFFER];

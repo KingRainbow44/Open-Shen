@@ -27,6 +27,7 @@ const SILENCE: Duration = Duration::from_secs(30);
 const APPLY_RETRY: Duration = Duration::from_secs(5);
 /// The longest a robot sleeps between looks at the stop flag.
 const SLICE: Duration = Duration::from_millis(500);
+const LOGOUT_WAIT: Duration = Duration::from_secs(1);
 
 /// What every robot of the process shares.
 pub(crate) struct Shared {
@@ -347,6 +348,7 @@ impl<'a> Robot<'a> {
     /// A bare disconnect leaves the player held in the game for its reconnect grace.
     async fn log_out(&mut self) -> Result<(), RobotError> {
         self.send(packets::logout_req()?).await?;
+        self.gate.wait_acked(Instant::now() + LOGOUT_WAIT).await?;
         self.gate.disconnect().await?;
 
         Ok(())
