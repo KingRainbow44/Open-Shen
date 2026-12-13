@@ -926,7 +926,7 @@ message NewMailNotify
 message NicknameChangedNotify
   field 1 players PlayerNickname repeated
 message NodeHoldBin
-  field 1 left_ms uint64 implicit
+  field 1 until_ms uint64 implicit
 message NodeHomeBin
   field 1 game uint32 implicit
   field 2 epoch fixed64 implicit
@@ -942,7 +942,7 @@ message NodePlayerBin
   field 5 session uint32 implicit
   field 6 nickname string implicit
   field 7 pending bool implicit
-  field 8 pending_left_ms uint64 implicit
+  field 8 pending_until_ms uint64 implicit
   field 9 previous NodePreviousBin implicit
 message NodePreviousBin
   field 1 state NodePlayerState implicit
@@ -960,6 +960,7 @@ message NodeServerBin
   field 4 status ServerStatus implicit
   field 5 load uint32 implicit
   field 6 max_load uint32 implicit
+  field 7 last_seen_ms uint64 implicit
 message NodeStartedNotify
   field 1 node_incarnation fixed64 implicit
 message OfflineOp

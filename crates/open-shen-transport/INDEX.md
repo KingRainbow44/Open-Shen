@@ -33,7 +33,7 @@ the `Broker` handle and its NATS, hub and in-process backends, the key-value sto
   `ProtoLoadSchemaReq` and their replies, `FieldRemapEntry`.
 - `proto/kv.proto`: `LeaseBin`, a lease key's value (its owner); node's state values in
   `<region>_node` (`NodeMetaBin`, `NodeServerBin`, `NodePlayerBin`, `NodePreviousBin`,
-  `NodeHomeBin`, `NodeHoldBin`).
+  `NodeHomeBin`, `NodeHoldBin`), their times in wall-clock ms.
 - `proto/multi.proto`: What game and admin send multi: `ServiceAliveReq`, the mailbox calls
   (`GetMailsReq`, `UpdateMailsReq`, `ClaimMailsReq`, `SendMailReq`, global mail) and its pushes
   (`NewMailNotify`, `GlobalMailNotify`), `AddOfflineOpReq`, the calendar set, remove and get

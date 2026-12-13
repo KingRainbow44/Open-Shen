@@ -18,13 +18,14 @@ JetStream bucket with a standby node, or in this process when the broker shares 
   when `broker.hub.serve` is set.
 - `src/metrics.rs`: The `open_shen_node_*` counters and gauges.
 - `src/plugin.rs`: Feature `plugins`: `Presence`, the players last raised online, diffed after each
-  message into `node.player_online` and `node.player_offline`.
-- `src/service.rs`: `run` and `NodeError`: the placement (the region's bucket and lease, or a store
-  of its own with the one-node-per-region check), the standby loop between lease terms, each term
-  reading the store back and writing every change through before it answers, `node.started`, the
-  select loop over every `node.*` subject (`player.nickname` and `player.online` too), liveness probes,
-  kick and `DropHomeNotify` publishing, `node.sdk.back` when an sdk registers with none live, and
-  the replies.
+  batch into `node.player_online` and `node.player_offline`.
+- `src/service.rs`: `run` and `NodeError`: the placement (the region's bucket and lease, or a
+  store of its own with the one-node-per-region check and a warning), the standby loop between
+  lease terms (the lease given up after three failed reads or a corrupt `meta`), each term reading
+  the store back, `node.started` and `node.resync`, the select loop over every `node.*` subject
+  taking each ready message into a batch whose writes go out before its held replies, changes and
+  kicks (none past the lease's local deadline), liveness probes, `DropHomeNotify`, `node.sdk.back`
+  when an sdk registers with none live.
 - `src/store/chooser.rs`: `choose`, the least-loaded live game server under its max, ties to the
   lowest id.
 - `src/store/epoch.rs`: `LoginEpoch`, `HomeEpoch` and `EpochClock`, started and raised by the stored
@@ -33,10 +34,11 @@ JetStream bucket with a standby node, or in this process when the broker shares 
   grant, the holder's own re-claim included), `home_release`, `home_locate`.
 - `src/store/mod.rs`: `NodeStore`, `StoreConfig`, `Mode`, `StoreChange`, `DownReason`, re-announce
   and `online_count`; `testing` helpers for the other modules' tests.
-- `src/store/kv.rs`: `NodeKv` and `Seed`: the store read back from `<region>_node` (`meta`,
-  `server.<kind>.<id>`, `online.<uid>`, `home.<uid>`, `hold.<uid>`) or opened empty and recovering,
-  each flush's changed keys written under the lease's tenure, and epochs kept above the bucket's
-  base plus its revisions.
+- `src/store/kv.rs`: `NodeKv`, `Seed` and `LoadError`: the store read back from `<region>_node`
+  (`meta`, `server.<kind>.<id>`, `online.<uid>`, `home.<uid>`, `hold.<uid>`, wall-clock times) or
+  opened empty and recovering, a corrupt `meta` refused; each flush's changed keys whose bytes
+  differ written under the lease's tenure, tried three times; epochs kept above the bucket's base
+  plus its revisions.
 - `src/store/online.rs`: `PlayerEntry`, `PlayerState`, `LoginIntent`, the refusals and `MAX_HOLD`;
   login begin, commit, abort, player status, locate (a pending relogin as the entry it replaces),
   holds and pending expiry on `NodeStore`; each entry's nickname (`set_nickname`, from the
@@ -49,4 +51,5 @@ JetStream bucket with a standby node, or in this process when the broker shares 
   the records changed since the last flush, load and liveness left out.
 - `src/store/tracked.rs`: `Tracked`, a map remembering the keys written since the last flush.
 - `tests/jetstream.rs`: Ignored without `OPEN_SHEN_TEST_JETSTREAM_URL`: a standby node takes over
-  from a real JetStream server within the failover budget.
+  from a real JetStream server within the failover budget and asks for a resync; logins per
+  second, node optionally behind a delay proxy (`OPEN_SHEN_TEST_NODE_JETSTREAM_URL`).

@@ -1,9 +1,9 @@
-//! The store's copy in the region's state bucket, written through after every change.
+//! The store's copy in the region's state bucket, written after each batch of changes.
 
+use std::collections::HashMap;
 use std::time::Duration;
 
 use bytes::Bytes;
-use futures_util::{StreamExt, TryStreamExt, stream};
 use open_shen_protobuf::Message;
 use open_shen_transport::kv::{KvEntry, KvError, Revision, StateKv, Tenure};
 use open_shen_transport::proto::{
@@ -30,11 +30,31 @@ const PLAYERS: &str = "online.";
 const HOMES: &str = "home.";
 const HOLDS: &str = "hold.";
 
-/// Writes in flight at once, so a game going down doesn't drop its players one round trip each.
-const FLUSH_FAN_OUT: usize = 32;
+/// Tries per flush before the store is read back; the last try's error ends the term.
+const FLUSH_ATTEMPTS: u32 = 3;
+const RETRY_PAUSE: Duration = Duration::from_millis(200);
 
 /// Epochs reserved past a re-announced one, so the floor isn't rewritten on every login.
 const FLOOR_BLOCK: u64 = 1 << 20;
+
+#[derive(Debug, thiserror::Error)]
+pub(crate) enum LoadError {
+    #[error(transparent)]
+    Kv(#[from] KvError),
+    #[error("meta is unreadable ({0}); serving would restart the epochs, so fix or delete it")]
+    CorruptMeta(String),
+}
+
+/// Whether a write that failed on try `attempt` gets another, after a pause; never once `Fenced`.
+async fn try_again(error: &KvError, attempt: u32) -> bool {
+    if matches!(error, KvError::Fenced) || attempt >= FLUSH_ATTEMPTS {
+        return false;
+    }
+
+    warn!("node state not saved on try {attempt}, trying again: {error}");
+    tokio::time::sleep(RETRY_PAUSE * attempt).await;
+    true
+}
 
 /// What a store opened on an empty bucket starts from.
 pub(crate) struct Seed {
@@ -50,6 +70,8 @@ pub(crate) struct NodeKv {
     kv: StateKv,
     tenure: Tenure,
     meta: NodeMetaBin,
+    /// Each stored key's value, so a write that would store the same bytes is skipped.
+    stored: HashMap<String, Bytes>,
 }
 
 impl NodeKv {
@@ -59,9 +81,15 @@ impl NodeKv {
         tenure: Tenure,
         seed: Seed,
         now: Instant,
-    ) -> Result<(NodeStore, Self), KvError> {
-        let stored = kv.get(META).await?;
-        let stored = stored.and_then(|entry| decoded::<NodeMetaBin>(&entry));
+        wall_ms: u64,
+    ) -> Result<(NodeStore, Self), LoadError> {
+        let stored = match kv.get(META).await? {
+            Some(entry) => Some(
+                NodeMetaBin::decode(&entry.value)
+                    .map_err(|error| LoadError::CorruptMeta(error.to_string()))?,
+            ),
+            None => None,
+        };
         let restored = stored.is_some();
         let mut meta = stored.unwrap_or_else(|| NodeMetaBin {
             epoch_base: seed.epoch_base,
@@ -71,44 +99,49 @@ impl NodeKv {
         meta.incarnation = incarnation.get();
 
         // Written first, so its revision tops every write a former owner made.
-        let state = Self { kv, tenure, meta };
+        let mut state = Self { kv, tenure, meta, stored: HashMap::new() };
         let written = state.write_meta().await?;
         let first = state.revision_floor(written).max(state.meta.epoch_floor);
         let mut store = NodeStore::new(seed.region, incarnation, seed.config, now, first);
         if restored {
-            state.restore(&mut store, now).await?;
+            state.restore(&mut store, now, wall_ms).await?;
         }
 
         Ok((store, state))
     }
 
-    /// Writes every entry changed since the last flush.
+    /// Writes every entry changed since the last flush, trying a failed write again first.
     ///
     /// Fails with `Fenced` once another owner took over, and may leave the bucket half written.
     pub(crate) async fn flush(
         &mut self,
         store: &mut NodeStore,
         now: Instant,
+        wall_ms: u64,
     ) -> Result<(), KvError> {
-        let writes = changed_entries(store, now);
+        let mut writes = changed_entries(store, now, wall_ms);
+        writes.retain(|(key, value)| self.stored.get(key) != value.as_ref());
         if writes.is_empty() {
             return Ok(());
         }
 
-        let (kv, tenure) = (&self.kv, &self.tenure);
-        let newest = stream::iter(writes)
-            .map(|(key, value)| async move {
-                match value {
-                    Some(value) => kv.put(&key, value, tenure).await,
-                    None => kv.delete(&key, None, tenure).await,
-                }
-            })
-            .buffer_unordered(FLUSH_FAN_OUT)
-            .try_fold(None, |newest, revision| async move {
-                Ok(newest.max(Some(revision)))
-            })
-            .await?
-            .expect("a flush with writes has a newest revision");
+        let mut attempt = 1;
+        let newest = loop {
+            let error = match self.kv.write_all(&writes, &self.tenure).await {
+                Ok(newest) => break newest.expect("a flush with writes has a newest revision"),
+                Err(error) => error,
+            };
+            if !try_again(&error, attempt).await {
+                return Err(error);
+            }
+            attempt += 1;
+        };
+        for (key, value) in writes {
+            match value {
+                Some(value) => self.stored.insert(key, value),
+                None => self.stored.remove(&key),
+            };
+        }
 
         let floor = self.revision_floor(newest);
         store.epochs.raise(floor);
@@ -116,7 +149,13 @@ impl NodeKv {
         let next = store.epochs.peek();
         if next > floor && next > self.meta.epoch_floor {
             self.meta.epoch_floor = next.saturating_add(FLOOR_BLOCK);
-            self.write_meta().await?;
+            let mut attempt = 1;
+            while let Err(error) = self.write_meta().await {
+                if !try_again(&error, attempt).await {
+                    return Err(error);
+                }
+                attempt += 1;
+            }
         }
 
         Ok(())
@@ -135,30 +174,36 @@ impl NodeKv {
             .saturating_add(1)
     }
 
-    async fn restore(&self, store: &mut NodeStore, now: Instant) -> Result<(), KvError> {
-        let servers = self.kv.scan(SERVERS).await?;
+    async fn restore(
+        &mut self,
+        store: &mut NodeStore,
+        now: Instant,
+        wall_ms: u64,
+    ) -> Result<(), KvError> {
+        let clock = (now, wall_ms);
+        let servers = self.scan(SERVERS).await?;
         let servers = servers
             .iter()
-            .filter_map(|entry| server_record(entry, &store.region, now));
+            .filter_map(|entry| server_record(entry, &store.region, clock));
         store.servers = ServerRegistry::restored(servers);
 
-        let players = self.kv.scan(PLAYERS).await?;
+        let players = self.scan(PLAYERS).await?;
         store.players = Tracked::restored(players.iter().filter_map(|entry| {
             let uid = uid_of(entry, PLAYERS)?;
-            Some((uid, player_entry(decoded(entry)?, now)?))
+            Some((uid, player_entry(decoded(entry)?, clock)?))
         }));
 
-        let homes = self.kv.scan(HOMES).await?;
+        let homes = self.scan(HOMES).await?;
         store.homes = Tracked::restored(homes.iter().filter_map(|entry| {
             let uid = uid_of(entry, HOMES)?;
             Some((uid, home_entry(decoded(entry)?)?))
         }));
 
-        let holds = self.kv.scan(HOLDS).await?;
+        let holds = self.scan(HOLDS).await?;
         store.holds = Tracked::restored(holds.iter().filter_map(|entry| {
             let uid = uid_of(entry, HOLDS)?;
             let hold: NodeHoldBin = decoded(entry)?;
-            Some((uid, now + Duration::from_millis(hold.left_ms)))
+            Some((uid, instant_at(hold.until_ms, clock)))
         }));
 
         let newest = newest_epoch(store);
@@ -168,20 +213,35 @@ impl NodeKv {
 
         Ok(())
     }
+
+    /// Remembers what each scanned key holds, so the first flush skips what is already there.
+    async fn scan(&mut self, prefix: &str) -> Result<Vec<KvEntry>, KvError> {
+        let entries = self.kv.scan(prefix).await?;
+        for entry in &entries {
+            self.stored.insert(entry.key.clone(), entry.value.clone());
+        }
+
+        Ok(entries)
+    }
 }
 
 /// The key and value of every entry changed since the last call; `None` deletes the key.
-fn changed_entries(store: &mut NodeStore, now: Instant) -> Vec<(String, Option<Bytes>)> {
+fn changed_entries(
+    store: &mut NodeStore,
+    now: Instant,
+    wall_ms: u64,
+) -> Vec<(String, Option<Bytes>)> {
+    let clock = (now, wall_ms);
     let mut writes = Vec::new();
     for (kind, id) in store.servers.take_changed() {
         let record = store.servers.get(kind, id);
         let key = format!("{SERVERS}{}.{}", kind as u8, id.get());
-        writes.push((key, record.map(|record| encode(&server_bin(record)))));
+        writes.push((key, record.map(|record| encode(&server_bin(record, clock)))));
     }
 
     for uid in store.players.take_changed() {
         let entry = store.players.get(&uid);
-        let value = entry.map(|entry| encode(&player_bin(entry, now)));
+        let value = entry.map(|entry| encode(&player_bin(entry, clock)));
         writes.push((format!("{PLAYERS}{}", uid.0), value));
     }
 
@@ -196,7 +256,7 @@ fn changed_entries(store: &mut NodeStore, now: Instant) -> Vec<(String, Option<B
 
     for uid in store.holds.take_changed() {
         let hold = store.holds.get(&uid).map(|until| NodeHoldBin {
-            left_ms: millis_left(*until, now),
+            until_ms: wall_at(*until, clock),
             ..NodeHoldBin::default()
         });
         writes.push((format!("{HOLDS}{}", uid.0), hold.as_ref().map(encode)));
@@ -240,13 +300,29 @@ fn uid_of(entry: &KvEntry, prefix: &str) -> Option<Uid> {
     uid.map(Uid)
 }
 
-fn millis_left(until: Instant, now: Instant) -> u64 {
-    let left = until.saturating_duration_since(now).as_millis();
+/// `now` and the wall clock in unix ms, read together.
+type Clock = (Instant, u64);
 
-    u64::try_from(left).unwrap_or(u64::MAX)
+fn wall_at(at: Instant, (now, wall_ms): Clock) -> u64 {
+    let millis = |duration: Duration| u64::try_from(duration.as_millis()).unwrap_or(u64::MAX);
+    match at.checked_duration_since(now) {
+        Some(ahead) => wall_ms.saturating_add(millis(ahead)),
+        None => wall_ms.saturating_sub(millis(now - at)),
+    }
 }
 
-fn server_bin(record: &ServerRecord) -> NodeServerBin {
+fn instant_at(wall: u64, (now, wall_ms): Clock) -> Instant {
+    match wall.checked_sub(wall_ms) {
+        Some(ahead) => now + Duration::from_millis(ahead),
+        None => {
+            let ago = Duration::from_millis(wall_ms - wall);
+            now.checked_sub(ago).unwrap_or(now)
+        }
+    }
+}
+
+fn server_bin(record: &ServerRecord, clock: Clock) -> NodeServerBin {
+    let seen = record.last_seen + record.forgiven;
     NodeServerBin {
         incarnation: record.identity.incarnation.get(),
         endpoints: record.endpoints.clone(),
@@ -254,12 +330,13 @@ fn server_bin(record: &ServerRecord) -> NodeServerBin {
         status: record.state.status(),
         load: record.load.current,
         max_load: record.load.max,
+        last_seen_ms: wall_at(seen, clock),
         ..NodeServerBin::default()
     }
 }
 
-/// A server read back as just heard from, so one that died with the old owner expires a ttl on.
-fn server_record(entry: &KvEntry, region: &Region, now: Instant) -> Option<ServerRecord> {
+/// A server read back as last heard from, so one that died with the old owner expires on time.
+fn server_record(entry: &KvEntry, region: &Region, clock: Clock) -> Option<ServerRecord> {
     let parsed = entry
         .key
         .strip_prefix(SERVERS)
@@ -279,6 +356,7 @@ fn server_record(entry: &KvEntry, region: &Region, now: Instant) -> Option<Serve
         false => Scope::Region(region.clone()),
     };
     let incarnation = Incarnation::new(server.incarnation)?;
+    let seen = instant_at(server.last_seen_ms, clock).min(clock.0);
 
     Some(ServerRecord {
         identity: Identity { scope, kind, id, incarnation },
@@ -287,12 +365,13 @@ fn server_record(entry: &KvEntry, region: &Region, now: Instant) -> Option<Serve
         load: Load { current: server.load, max: server.max_load },
         optimistic: 0,
         state: ServerState::from_status(server.status),
-        last_seen: now,
+        last_seen: seen,
         forgiven: Duration::ZERO,
+        saved_seen: seen,
     })
 }
 
-fn player_bin(entry: &PlayerEntry, now: Instant) -> NodePlayerBin {
+fn player_bin(entry: &PlayerEntry, clock: Clock) -> NodePlayerBin {
     let (gate, session) = entry
         .gate
         .map_or((0, 0), |(gate, session)| (gate.get(), session));
@@ -306,7 +385,7 @@ fn player_bin(entry: &PlayerEntry, now: Instant) -> NodePlayerBin {
         session,
         nickname: entry.nickname.clone(),
         pending: pending.is_some(),
-        pending_left_ms: pending.map_or(0, |pending| millis_left(pending.deadline, now)),
+        pending_until_ms: pending.map_or(0, |pending| wall_at(pending.deadline, clock)),
         previous: pending
             .and_then(|pending| pending.previous.as_deref())
             .map(previous_bin),
@@ -314,11 +393,10 @@ fn player_bin(entry: &PlayerEntry, now: Instant) -> NodePlayerBin {
     }
 }
 
-/// A pending login's deadline restarts from `now` with what was left of it.
-fn player_entry(bin: NodePlayerBin, now: Instant) -> Option<PlayerEntry> {
+fn player_entry(bin: NodePlayerBin, clock: Clock) -> Option<PlayerEntry> {
     let previous = bin.previous.and_then(previous_entry).map(Box::new);
     let pending = bin.pending.then(|| PendingLogin {
-        deadline: now + Duration::from_millis(bin.pending_left_ms),
+        deadline: instant_at(bin.pending_until_ms, clock),
         previous,
     });
 
@@ -401,7 +479,7 @@ mod tests {
         LoginIntent, LoginRefusal, PlayerState, ReportedState, StatusUpdate,
     };
     use crate::store::testing::*;
-    use crate::store::{AnnouncedPlayer, ReannounceOutcome};
+    use crate::store::{AnnouncedPlayer, DownReason, ReannounceOutcome, StoreChange};
 
     const BASE: u64 = 1_000_000;
 
@@ -426,10 +504,23 @@ mod tests {
         }
     }
 
+    const WALL: u64 = 1_700_000_000_000;
+
     async fn load(kv: &StateKv, now: Instant) -> (NodeStore, NodeKv) {
-        NodeKv::load(kv.clone(), Tenure::LOCAL, seed(), now)
+        load_at(kv, now, WALL).await
+    }
+
+    async fn load_at(kv: &StateKv, now: Instant, wall_ms: u64) -> (NodeStore, NodeKv) {
+        NodeKv::load(kv.clone(), Tenure::LOCAL, seed(), now, wall_ms)
             .await
             .unwrap()
+    }
+
+    /// The bucket's newest revision, read by writing a probe key.
+    async fn newest(kv: &StateKv) -> u64 {
+        let probe = kv.put("probe", Bytes::new(), &Tenure::LOCAL).await;
+
+        probe.unwrap().get()
     }
 
     #[tokio::test(start_paused = true)]
@@ -439,7 +530,8 @@ mod tests {
         let seed = seed();
         let incarnation = seed.incarnation;
 
-        let (store, _) = NodeKv::load(kv, Tenure::LOCAL, seed, now).await.unwrap();
+        let loaded = NodeKv::load(kv, Tenure::LOCAL, seed, now, WALL).await;
+        let (store, _) = loaded.unwrap();
 
         assert!(matches!(store.mode(), Mode::Recovering { .. }));
         assert_eq!(store.incarnation(), incarnation);
@@ -463,7 +555,7 @@ mod tests {
         store.hold(Uid(9), Duration::from_secs(30), start).unwrap();
         let draining = (Load { current: 3, max: 10 }, ServerState::Draining);
         store.heartbeat(&sender(&game), draining.0, draining.1, start);
-        state.flush(&mut store, start).await.unwrap();
+        state.flush(&mut store, start, WALL).await.unwrap();
 
         let later = start + Duration::from_secs(10);
         let (mut again, _) = load(&kv, later).await;
@@ -496,10 +588,10 @@ mod tests {
         store.mode = Mode::Serving;
         add_game(&mut store, 1, now);
         let (game, epoch) = log_in(&mut store, 7, now);
-        state.flush(&mut store, now).await.unwrap();
+        state.flush(&mut store, now, WALL).await.unwrap();
         let offline = StatusUpdate { uid: Uid(7), state: ReportedState::Offline, epoch };
         store.player_status(game, &[offline]);
-        state.flush(&mut store, now).await.unwrap();
+        state.flush(&mut store, now, WALL).await.unwrap();
 
         let (again, _) = load(&kv, now).await;
 
@@ -524,7 +616,7 @@ mod tests {
             epoch: first,
         };
         store.player_status(game, &[offline]);
-        state.flush(&mut store, now).await.unwrap();
+        state.flush(&mut store, now, WALL).await.unwrap();
 
         let (mut again, _) = load(&kv, now).await;
         let (_, second) = log_in(&mut again, 7, now);
@@ -556,7 +648,7 @@ mod tests {
             epoch,
         };
         store.player_status(sid(1), &[offline(7, ahead), offline(8, issued)]);
-        state.flush(&mut store, now).await.unwrap();
+        state.flush(&mut store, now, WALL).await.unwrap();
 
         let (mut again, _) = load(&kv, now).await;
         let (_, next) = log_in(&mut again, 8, now);
@@ -580,15 +672,142 @@ mod tests {
         let now = Instant::now();
         let mut first = leases.acquire("lease.node.0", "a").await.unwrap().unwrap();
         let tenure = kv.take_over(&leases, &mut first).await.unwrap();
-        let (mut store, mut state) = NodeKv::load(kv.clone(), tenure, seed(), now).await.unwrap();
+        let loaded = NodeKv::load(kv.clone(), tenure, seed(), now, WALL).await;
+        let (mut store, mut state) = loaded.unwrap();
         leases.release(first).await.unwrap();
         let mut second = leases.acquire("lease.node.0", "b").await.unwrap().unwrap();
         let newer = kv.take_over(&leases, &mut second).await.unwrap();
-        let (_, _) = NodeKv::load(kv.clone(), newer, seed(), now).await.unwrap();
+        let (_, _) = NodeKv::load(kv.clone(), newer, seed(), now, WALL)
+            .await
+            .unwrap();
 
         add_game(&mut store, 1, now);
-        let late = state.flush(&mut store, now).await;
+        let late = state.flush(&mut store, now, WALL).await;
 
         assert!(matches!(late, Err(KvError::Fenced)), "{late:?}");
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_flush_writes_nothing_for_changes_that_left_every_value_as_it_was() {
+        let kv = bucket(&InProcessBus::new()).await;
+        let now = Instant::now();
+        let (mut store, mut state) = load(&kv, now).await;
+        store.mode = Mode::Serving;
+        add_game(&mut store, 1, now);
+        let (game, epoch) = log_in(&mut store, 7, now);
+        store.set_nickname(game, Uid(7), "Amber");
+        state.flush(&mut store, now, WALL).await.unwrap();
+        let before = newest(&kv).await;
+
+        let stale = LoginEpoch::new(epoch.get() + 1).unwrap();
+        let refused = store.login_commit(game, Uid(7), stale);
+        let update = StatusUpdate {
+            uid: Uid(7),
+            state: ReportedState::Online,
+            epoch: stale,
+        };
+        store.player_status(game, &[update]);
+        store.set_nickname(game, Uid(7), "Amber");
+        let again = store.login_commit(game, Uid(7), epoch);
+        state.flush(&mut store, now, WALL).await.unwrap();
+
+        assert!(refused.is_err());
+        assert_eq!(again, Ok(()));
+        assert_eq!(newest(&kv).await, before + 1);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_server_read_back_keeps_only_what_was_left_of_its_ttl() {
+        let kv = bucket(&InProcessBus::new()).await;
+        let start = Instant::now();
+        let (mut store, mut state) = load(&kv, start).await;
+        store.mode = Mode::Serving;
+        add_game(&mut store, 1, start);
+        state.flush(&mut store, start, WALL).await.unwrap();
+
+        let later = start + Duration::from_secs(1);
+        let (mut again, _) = load_at(&kv, later, WALL + 10_000).await;
+
+        assert!(again.expire(later + Duration::from_secs(4)).is_empty());
+        let down = again.expire(later + Duration::from_secs(6));
+        let reason = |change: &StoreChange| match change {
+            StoreChange::ServerDown { reason, .. } => Some(*reason),
+            _ => None,
+        };
+        let reasons: Vec<_> = down.iter().map(reason).collect();
+        assert_eq!(reasons, [Some(DownReason::HeartbeatMissed)]);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_heartbeat_saves_its_server_at_most_every_third_of_a_ttl() {
+        let kv = bucket(&InProcessBus::new()).await;
+        let start = Instant::now();
+        let (mut store, mut state) = load(&kv, start).await;
+        store.mode = Mode::Serving;
+        let game = add_game(&mut store, 1, start);
+        state.flush(&mut store, start, WALL).await.unwrap();
+        let before = newest(&kv).await;
+        let beat_at = |store: &mut NodeStore, secs: u64| {
+            let at = start + Duration::from_secs(secs);
+            store.heartbeat(&sender(&game), Load::default(), ServerState::Live, at);
+            at
+        };
+
+        let early = beat_at(&mut store, 2);
+        state.flush(&mut store, early, WALL + 2_000).await.unwrap();
+        let quiet = newest(&kv).await;
+        let late = beat_at(&mut store, 6);
+        state.flush(&mut store, late, WALL + 6_000).await.unwrap();
+
+        assert_eq!(quiet, before + 1);
+        assert_eq!(newest(&kv).await, quiet + 2);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn pending_logins_and_holds_keep_their_wall_clock_deadlines_across_a_reload() {
+        let kv = bucket(&InProcessBus::new()).await;
+        let start = Instant::now();
+        let (mut store, mut state) = load(&kv, start).await;
+        store.mode = Mode::Serving;
+        add_game(&mut store, 1, start);
+        store
+            .login_begin(GATE, 4, Uid(8), LoginIntent::Fresh, start)
+            .unwrap();
+        store.hold(Uid(9), Duration::from_secs(30), start).unwrap();
+        state.flush(&mut store, start, WALL).await.unwrap();
+
+        let later = start + Duration::from_secs(1);
+        let (mut again, _) = load_at(&kv, later, WALL + 20_000).await;
+
+        let pending = again.locate(Uid(8)).unwrap().pending.as_ref().unwrap();
+        assert_eq!(pending.deadline, later + Duration::from_secs(40));
+        let at = |secs| later + Duration::from_secs(secs);
+        let held = again.login_begin(GATE, 5, Uid(9), LoginIntent::Fresh, at(9));
+        assert_eq!(held, Err(LoginRefusal::Held));
+        let free = again.login_begin(GATE, 5, Uid(9), LoginIntent::Fresh, at(11));
+        assert!(free.is_ok(), "{free:?}");
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_bucket_whose_meta_is_unreadable_refuses_to_load() {
+        let kv = bucket(&InProcessBus::new()).await;
+        let garbage = Bytes::from_static(&[0xff, 0xff, 0xff]);
+        kv.put(META, garbage, &Tenure::LOCAL).await.unwrap();
+
+        let loaded = NodeKv::load(kv, Tenure::LOCAL, seed(), Instant::now(), WALL).await;
+
+        assert!(matches!(loaded, Err(LoadError::CorruptMeta(_))));
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_failed_write_is_tried_again_before_the_flush_gives_up() {
+        let timed_out = KvError::TimedOut(Duration::from_secs(5));
+        let mut tries = Vec::new();
+        for attempt in 1..=FLUSH_ATTEMPTS {
+            tries.push(try_again(&timed_out, attempt).await);
+        }
+
+        assert_eq!(tries, [true, true, false]);
+        assert!(!try_again(&KvError::Fenced, 1).await);
     }
 }
