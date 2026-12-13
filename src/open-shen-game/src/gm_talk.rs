@@ -5,8 +5,8 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use open_shen_command_dispatch::{Hooks, Line, Remembers};
-use open_shen_commands::grant::others;
 use open_shen_commands::text::thousands;
+use open_shen_commands::tree::grant::others;
 use open_shen_commands::{
     Args, Candidate, CommandRegistry as CommandTrees, CommandTree, ErrorKind, FlatTree, HelpLayout,
     LookupCx, LookupKey, OnlinePlayer, PlayerSpec, Reply as Styled,

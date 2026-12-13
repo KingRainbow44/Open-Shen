@@ -8,8 +8,8 @@ use std::time::Duration;
 
 use open_shen_admin_api::v1;
 use open_shen_commands::error::closest;
-use open_shen_commands::help::paged;
 use open_shen_commands::reader::read;
+use open_shen_commands::registry::help::paged;
 use open_shen_commands::render::{ColorDepth, ansi};
 use open_shen_commands::tree::localized;
 use open_shen_commands::{

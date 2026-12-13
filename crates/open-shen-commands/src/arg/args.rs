@@ -5,9 +5,9 @@ use open_shen_types::Uid;
 use serde::{Deserialize, Serialize};
 
 use crate::arg::ArgValue;
+use crate::arg::player::Caller;
+use crate::arg::position::{Origin, Position, Unresolved};
 use crate::error::Failure;
-use crate::player::Caller;
-use crate::position::{Origin, Position, Unresolved};
 
 /// A handler that panics takes its whole world down, so every getter returns a `Failure`.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -240,8 +240,8 @@ impl<'a> FromIterator<(&'a str, ArgValue)> for Args {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::arg::position::Axis;
     use crate::error::FailureKind;
-    use crate::position::Axis;
 
     fn args() -> Args {
         let mut args = Args::default();

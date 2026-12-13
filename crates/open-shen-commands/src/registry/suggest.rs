@@ -4,15 +4,15 @@ use std::ops::Range;
 
 use open_shen_types::PermissionNode;
 
+use crate::arg::lookup::{Candidate, LookupCx, LookupKey};
+use crate::arg::player::{self, Caller, OnlinePlayer};
+use crate::arg::position::{AXES, Position, Reading, axis_of};
 use crate::arg::{ArgType, strip_prefix};
-use crate::grant::{SELECTOR_MANY, others};
-use crate::lookup::{Candidate, LookupCx, LookupKey};
-use crate::named;
+use crate::parse::named;
 use crate::parse::{Context, State, TargetSource, Walk, drop_command_mark};
-use crate::player::{self, Caller, OnlinePlayer};
-use crate::position::{AXES, Position, Reading, axis_of};
 use crate::reader::{Word, quote, read_partial};
 use crate::registry::{Builtin, CommandRegistry, Found};
+use crate::tree::grant::{SELECTOR_MANY, others};
 use crate::tree::{CommandTree, NamedParam, Node, NodeId, NodeKind};
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -613,9 +613,9 @@ mod tests {
     use open_shen_types::{PermissionSet, Uid};
 
     use super::*;
-    use crate::lookup::LookupKey;
+    use crate::arg::lookup::LookupKey;
+    use crate::arg::player::{OnlinePlayer, PlayerSpec, Players};
     use crate::parse::TargetSource;
-    use crate::player::{OnlinePlayer, PlayerSpec, Players};
     use crate::testing;
     use crate::tree::{arg, command};
 

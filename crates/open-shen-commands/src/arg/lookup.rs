@@ -3,8 +3,8 @@
 use open_shen_i18n::Locale;
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
-use crate::args::Args;
-use crate::player::{PlayerSpec, is_decimal};
+use crate::arg::args::Args;
+use crate::arg::player::{PlayerSpec, is_decimal};
 
 macro_rules! lookup_keys {
     ($($key:ident => $name:literal;)+) => {

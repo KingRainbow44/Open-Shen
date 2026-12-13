@@ -1,18 +1,20 @@
 //! The walk: a line through one command's tree to a handler and its `Args`.
 
+pub(crate) mod line;
+pub(crate) mod named;
+
 use std::cmp::Ordering;
 
 use open_shen_i18n::Locale;
 use open_shen_types::PermissionSet;
 
+use crate::arg::args::Args;
+use crate::arg::lookup::{Lookup, LookupCx};
+use crate::arg::player::{self, Caller, PlayerSpec, Players};
 use crate::arg::{ArgType, ArgValue};
-use crate::args::Args;
 use crate::error::{ErrorKind, Expectation, ParseError, closest};
-use crate::help::HelpLayout;
-use crate::lookup::{Lookup, LookupCx};
-use crate::named;
-use crate::player::{self, Caller, PlayerSpec, Players};
 use crate::reader::{self, Word, quote};
+use crate::registry::help::HelpLayout;
 use crate::tree::{CommandTree, NamedParam, NodeId, NodeKind, RunId, TargetRule};
 
 /// Who is asking and what the frontend can resolve for them.
@@ -948,8 +950,8 @@ mod tests {
     use open_shen_types::Uid;
 
     use super::*;
-    use crate::lookup::LookupKey;
-    use crate::position::{Axis, Position};
+    use crate::arg::lookup::LookupKey;
+    use crate::arg::position::{Axis, Position};
     use crate::testing::{self, Handler, LUMINE, ME, MORA, Online, Pack, X5};
     use crate::tree::{CommandDef, arg, command, literal, player};
 

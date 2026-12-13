@@ -4,11 +4,11 @@ use open_shen_i18n::Locale;
 use open_shen_types::{PermissionSet, Uid};
 
 use crate::arg::ArgType;
-use crate::help::HelpLayout;
-use crate::lookup::{Candidate, Lookup, LookupCx, LookupKey, Resolved};
+use crate::arg::lookup::{Candidate, Lookup, LookupCx, LookupKey, Resolved};
+use crate::arg::player::{Caller, OnlinePlayer, Players};
 use crate::parse::{Context, TargetSource};
-use crate::player::{Caller, OnlinePlayer, Players};
 use crate::registry::CommandRegistry;
+use crate::registry::help::HelpLayout;
 use crate::tree::{CommandDef, TargetRule, arg, command, literal, player};
 
 pub(crate) const MORA: u32 = 202;

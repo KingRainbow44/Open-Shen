@@ -2,8 +2,8 @@
 
 use open_shen_types::{PermissionNode, PermissionSet, Uid};
 
+use crate::arg::player::{Caller, PlayerSpec};
 use crate::parse::Parsed;
-use crate::player::{Caller, PlayerSpec};
 use crate::tree::{CommandTree, NodeId, NodeKind, implied_node};
 
 /// Every multi-player selector needs it on top of the command's own grants.
@@ -169,7 +169,7 @@ pub fn others(base: &PermissionNode) -> PermissionNode {
 mod tests {
     use super::*;
     use crate::arg::ArgType;
-    use crate::lookup::LookupKey;
+    use crate::arg::lookup::LookupKey;
     use crate::parse::TargetSource;
     use crate::testing::{self, Handler, LUMINE, ME};
     use crate::tree::{CommandDef, TargetRule, arg, command, param, player};

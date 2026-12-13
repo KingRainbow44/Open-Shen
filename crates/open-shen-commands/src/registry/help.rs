@@ -4,9 +4,9 @@ use open_shen_i18n::Locale;
 use open_shen_types::{PermissionNode, PermissionSet};
 
 use crate::error::{ErrorKind, Expectation, closest};
-use crate::grant::others;
 use crate::registry::{CommandRegistry, Found, is_below, overlaps};
 use crate::text::{Reply, Status, Text};
+use crate::tree::grant::others;
 use crate::tree::{CommandTree, NamedParam, NodeId, NodeKind, TargetRule, localized};
 
 /// How `help` lays the command list out for the frontend that asked.
