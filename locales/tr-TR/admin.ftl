@@ -16,6 +16,7 @@ admin-gave = Oyuncu { $uid } için { $item } eşyasından { $count } adet verild
 admin-gave-capped = Oyuncu { $uid } için { $item } eşyasından { $count } adet verildi. Bir sınır nedeniyle { $cut } adet daha verilmedi.
 admin-teleport-unreachable-home = Sahne { $scene }, oyuncu { $owner } kullanıcısının evinde; ışınlanma oraya ulaşamaz.
 admin-teleport-unreachable-world = Sahne { $scene }, oyuncu { $owner } kullanıcısının dünyasında; ışınlanma oraya ulaşamaz.
+admin-teleport-guest-scene = Oyuncu { $uid }, oyuncu { $owner } kullanıcısının dünyasında misafir; ışınlanma onu yalnızca sahne { $scene } içinde taşıyabilir.
 admin-teleported-born = Oyuncu { $uid }, sahne { $scene } doğuş noktasına ışınlandı.
 admin-teleported = Oyuncu { $uid }, sahne { $scene } içinde ({ $x }, { $y }, { $z }) konumuna ışınlandı.
 admin-teleport-target-away = Oyuncu { $target } çevrim dışı ya da başka bir oyun sunucusunda, bu yüzden oyuncu { $uid } yanına ışınlanamaz.

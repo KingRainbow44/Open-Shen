@@ -18,6 +18,7 @@ admin-gave = 已向玩家 { $uid } 发放 { $count } 个道具 { $item }。
 admin-gave-capped = 已向玩家 { $uid } 发放 { $count } 个道具 { $item }。另有 { $cut } 个因上限未能发放。
 admin-teleport-unreachable-home = 场景 { $scene } 位于玩家 { $owner } 的尘歌壶中，传送无法到达。
 admin-teleport-unreachable-world = 场景 { $scene } 位于玩家 { $owner } 的世界中，传送无法到达。
+admin-teleport-guest-scene = 玩家 { $uid } 是玩家 { $owner } 世界中的访客，传送只能在场景 { $scene } 内移动。
 admin-teleported-born = 已将玩家 { $uid } 传送到场景 { $scene } 的出生点。
 admin-teleported = 已将玩家 { $uid } 传送到场景 { $scene } 中的 ({ $x }, { $y }, { $z })。
 admin-teleport-target-away = 玩家 { $target } 已离线或位于另一台游戏服务器上，因此无法将玩家 { $uid } 传送到其身边。

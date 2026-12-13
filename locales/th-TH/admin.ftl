@@ -18,6 +18,7 @@ admin-gave = มอบไอเทม { $item } จำนวน { $count } ใ�
 admin-gave-capped = มอบไอเทม { $item } จำนวน { $count } ให้ผู้เล่น { $uid } แล้ว ขีดจำกัดกันไว้อีก { $cut }
 admin-teleport-unreachable-home = ฉาก { $scene } อยู่ใน Serenitea Pot ของผู้เล่น { $owner } ซึ่งเทเลพอร์ตไปไม่ถึง
 admin-teleport-unreachable-world = ฉาก { $scene } อยู่ในโลกของผู้เล่น { $owner } ซึ่งเทเลพอร์ตไปไม่ถึง
+admin-teleport-guest-scene = ผู้เล่น { $uid } เป็นแขกในโลกของผู้เล่น { $owner } เทเลพอร์ตจึงย้ายได้เฉพาะภายในฉาก { $scene }
 admin-teleported-born = เทเลพอร์ตผู้เล่น { $uid } ไปยังจุดเกิดของฉาก { $scene } แล้ว
 admin-teleported = เทเลพอร์ตผู้เล่น { $uid } ไปยัง ({ $x }, { $y }, { $z }) ในฉาก { $scene } แล้ว
 admin-teleport-target-away = ผู้เล่น { $target } ออฟไลน์หรืออยู่บนเซิร์ฟเวอร์เกมอื่น จึงเทเลพอร์ตผู้เล่น { $uid } ไปหาไม่ได้

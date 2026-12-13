@@ -7,7 +7,7 @@ use std::time::Duration;
 use open_shen_commands::{Caller, Origin, Reply, Status, Text};
 use open_shen_ecs::prelude::{
     Clock, Component, Entity, Fired, GameData, PlayerIndex, PlayerUid, Repeat, StaminaValue,
-    TimerSpec, World, WorldKind, schedule,
+    TimerSpec, World, WorldKind, WorldOwner, schedule,
 };
 use open_shen_i18n::Locale;
 use open_shen_player_core::basic::props::{self, PlayerProp, PropOwner, set_prop};
@@ -285,17 +285,33 @@ fn teleport(
         TransferDest::Pos { scene_id, pos, rot }
     };
     let uid = world.get::<PlayerUid>(player).map_or(Uid(0), |uid| uid.0);
+    let owner = world.resource::<WorldOwner>().uid;
 
-    if let Ok(Resolved::OtherWorld(cross)) = resolve(world, player, &dest)
-        && !reachable(uid, &cross)
-    {
-        let unreachable = match cross.kind {
-            WorldKind::Home => "admin-teleport-unreachable-home",
-            WorldKind::Big => "admin-teleport-unreachable-world",
-        };
-        let args: [(&str, &dyn Display); 2] = [("scene", &scene_id), ("owner", &cross.owner)];
+    match resolve(world, player, &dest) {
+        Ok(Resolved::OtherWorld(cross)) if !reachable(uid, &cross) => {
+            let unreachable = match cross.kind {
+                WorldKind::Home => "admin-teleport-unreachable-home",
+                WorldKind::Big => "admin-teleport-unreachable-world",
+            };
+            let args: [(&str, &dyn Display); 2] = [("scene", &scene_id), ("owner", &cross.owner)];
 
-        return Err(ExecError::Custom(said(locale, unreachable, &args)));
+            return Err(ExecError::Custom(said(locale, unreachable, &args)));
+        }
+        // A guest stays in their scene for every caller, as `PlayerEnterDungeonReq` refuses them.
+        Ok(Resolved::Here(at)) if uid != owner && at.scene_id != presence.scene_id => {
+            let args: [(&str, &dyn Display); 3] = [
+                ("uid", &uid),
+                ("owner", &owner),
+                ("scene", &presence.scene_id),
+            ];
+
+            return Err(ExecError::Custom(said(
+                locale,
+                "admin-teleport-guest-scene",
+                &args,
+            )));
+        }
+        _ => {}
     }
 
     let started =
@@ -2734,6 +2750,107 @@ mod tests {
 
         assert!(matches!(ran, Err(ExecError::Custom(_))), "{ran:?}");
         assert!(world.get::<LeavingWorld>(player).is_none());
+    }
+
+    /// The host's big world over scene 3 and dungeon scene 1001, both laid out, with `uid` in 3.
+    fn co_op_world(uid: Uid) -> (World, Entity) {
+        use crate::coop::testing::{DUNGEON_SCENE, HOST};
+
+        let registry = crate::coop::testing::registry();
+        let mut world = crate::coop::testing::world(&registry, HOST);
+        let scene =
+            |id, scene_type| SceneRow { id: SceneId(id), scene_type, ..SceneRow::default() };
+        let scenes = vec![
+            scene(3, SceneType::World),
+            scene(DUNGEON_SCENE.0, SceneType::Dungeon),
+        ];
+        let mut pack = fixture_pack();
+        pack.set_scene(SceneTables {
+            scenes: Table::from_rows("scenes", scenes).unwrap(),
+            ..SceneTables::default()
+        });
+        world.insert_resource(GameData(Arc::new(pack)));
+
+        let layout = SceneLayout {
+            begin: Vec2::new(-5000.0, -5000.0),
+            size: Vec2::new(10000.0, 10000.0),
+            born_pos: Vec3 { x: 10.0, y: 20.0, z: 30.0 },
+            born_rot: Vec3::ZERO,
+            die_y: -1000.0,
+        };
+        let layouts = HashMap::from([(SceneId(3), layout), (DUNGEON_SCENE, layout)]);
+        world.insert_resource(SceneLayouts(Arc::new(layouts)));
+
+        if uid != HOST {
+            crate::coop::testing::player(&mut world, &registry, HOST, SceneKind::BigWorld);
+        }
+        let player = crate::coop::testing::player(&mut world, &registry, uid, SceneKind::BigWorld);
+
+        (world, player)
+    }
+
+    fn teleport_to(scene_id: u32, born: bool) -> AdminOp {
+        op(admin_op::Op::Teleport(TeleportOp {
+            scene_id,
+            x: 1.0,
+            y: 2.0,
+            z: 3.0,
+            born,
+            ..TeleportOp::default()
+        }))
+    }
+
+    #[test]
+    fn a_guest_cannot_teleport_into_a_dungeon_scene_of_the_hosts_world() {
+        use crate::coop::testing::{DUNGEON_SCENE, GUEST};
+
+        let (mut world, guest) = co_op_world(GUEST);
+        let text = "Player 30001 is a guest in the world of player 20001, so a teleport can only \
+                    move them within scene 3.";
+
+        for born in [false, true] {
+            let ran = exec(
+                &mut world,
+                guest,
+                &teleport_to(DUNGEON_SCENE.0, born),
+                Lang::En,
+            );
+
+            assert_eq!(ran, Err(ExecError::Custom(text.to_owned())), "born {born}");
+            assert!(world.get::<Entering>(guest).is_none(), "born {born}");
+        }
+    }
+
+    #[test]
+    fn the_host_can_teleport_into_a_dungeon_scene_of_their_own_world() {
+        use crate::coop::testing::{DUNGEON_SCENE, HOST};
+
+        let (mut world, host) = co_op_world(HOST);
+
+        let ran = exec(
+            &mut world,
+            host,
+            &teleport_to(DUNGEON_SCENE.0, true),
+            Lang::En,
+        );
+
+        assert!(ran.is_ok(), "{ran:?}");
+        let dest = world.get::<Entering>(host).unwrap().dest;
+        assert_eq!(dest.scene_id, DUNGEON_SCENE);
+    }
+
+    #[test]
+    fn a_guest_can_still_teleport_within_the_scene_they_stand_in() {
+        use crate::coop::testing::GUEST;
+
+        let (mut world, guest) = co_op_world(GUEST);
+
+        let ran = exec(&mut world, guest, &teleport_to(0, false), Lang::En);
+
+        assert!(ran.is_ok(), "{ran:?}");
+        let dest = world.get::<Entering>(guest).unwrap().dest;
+        let spot = Vec3 { x: 1.0, y: 2.0, z: 3.0 };
+        assert_eq!((dest.scene_id, dest.pos), (SceneId(3), spot));
     }
 
     #[test]

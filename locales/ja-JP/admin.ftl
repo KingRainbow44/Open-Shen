@@ -18,6 +18,7 @@ admin-gave = プレイヤー { $uid } にアイテム { $item } を { $count } �
 admin-gave-capped = プレイヤー { $uid } にアイテム { $item } を { $count } 個付与しました。上限により、さらに { $cut } 個は付与されていません。
 admin-teleport-unreachable-home = シーン { $scene } はプレイヤー { $owner } の塵歌壺の中にあり、テレポートでは到達できません。
 admin-teleport-unreachable-world = シーン { $scene } はプレイヤー { $owner } のワールドの中にあり、テレポートでは到達できません。
+admin-teleport-guest-scene = プレイヤー { $uid } はプレイヤー { $owner } のワールドのゲストのため、テレポートで移動できるのはシーン { $scene } の中だけです。
 admin-teleported-born = プレイヤー { $uid } をシーン { $scene } の出現地点にテレポートしました。
 admin-teleported = プレイヤー { $uid } をシーン { $scene } の ({ $x }, { $y }, { $z }) にテレポートしました。
 admin-teleport-target-away = プレイヤー { $target } はオフラインか別のゲームサーバーにいるため、プレイヤー { $uid } をそこへテレポートできません。

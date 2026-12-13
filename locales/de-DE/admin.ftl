@@ -16,6 +16,7 @@ admin-gave = Spieler { $uid } hat { $count }× Gegenstand { $item } erhalten.
 admin-gave-capped = Spieler { $uid } hat { $count }× Gegenstand { $item } erhalten. Ein Limit hat { $cut } weitere zurückgehalten.
 admin-teleport-unreachable-home = Szene { $scene } liegt im Reich von Spieler { $owner }, das ein Teleport nicht erreichen kann.
 admin-teleport-unreachable-world = Szene { $scene } liegt in der Welt von Spieler { $owner }, die ein Teleport nicht erreichen kann.
+admin-teleport-guest-scene = Spieler { $uid } ist Gast in der Welt von Spieler { $owner }, daher kann ein Teleport ihn nur innerhalb von Szene { $scene } bewegen.
 admin-teleported-born = Spieler { $uid } wurde zum Startpunkt von Szene { $scene } teleportiert.
 admin-teleported = Spieler { $uid } wurde nach ({ $x }, { $y }, { $z }) in Szene { $scene } teleportiert.
 admin-teleport-target-away = Spieler { $target } ist offline oder auf einem anderen Spielserver, daher kann Spieler { $uid } nicht zu ihm teleportiert werden.

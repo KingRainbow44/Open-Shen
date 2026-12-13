@@ -16,6 +16,7 @@ admin-gave = Игроку { $uid } выдан предмет { $item } × { $cou
 admin-gave-capped = Игроку { $uid } выдан предмет { $item } × { $count }. Ещё { $cut } не выдано из-за лимита.
 admin-teleport-unreachable-home = Сцена { $scene } находится в обители игрока { $owner }, туда нельзя телепортироваться.
 admin-teleport-unreachable-world = Сцена { $scene } находится в мире игрока { $owner }, туда нельзя телепортироваться.
+admin-teleport-guest-scene = Игрок { $uid } в гостях в мире игрока { $owner }, поэтому телепорт может перемещать его только в пределах сцены { $scene }.
 admin-teleported-born = Игрок { $uid } телепортирован в точку появления сцены { $scene }.
 admin-teleported = Игрок { $uid } телепортирован в ({ $x }, { $y }, { $z }) в сцене { $scene }.
 admin-teleport-target-away = Игрок { $target } не в сети или на другом игровом сервере, поэтому игрока { $uid } нельзя к нему телепортировать.

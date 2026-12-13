@@ -2223,3 +2223,19 @@ None.
   field 6, as 088's position design holds field 5 for `to_uid`). Behaviour tests in
   player-quest `api.rs`, parse and node tests in `commands/quest.rs` and `player_ops.rs`, reply
   tests in `admin/exec.rs`. ACC-387, ACC-388 and ACC-389 added with unticked checks; not run.
+- [12-13-2026] (02:32:38) On `fix/game-tp-guest-dungeon`, design: `tp` let a co-op guest move into
+  any scene of the host's world, a dungeon included, while `PlayerEnterDungeonReq` and the
+  `dungeon` command refuse a guest (`MP_IN_MP_MODE`, `EntryLead::Owner`). Every `tp` form ends in
+  `admin::exec::teleport` (a teleport to a player is made a `TeleportOp` on the target's game), so
+  the rule lives there: when the target is not `WorldOwner` and the destination resolves to a
+  scene of this world other than the one the target stands in, the reply is
+  `admin-teleport-guest-scene` and no transfer starts. A position or born point in the current
+  scene stays allowed, and so does a scene of another world kind, which `reachable` already limits
+  to the guest's own big world. A guest may still reach other world and room scenes through
+  unlocked trans points; `tp` is stricter, as the brief asks. Operators do not bypass the rule
+  with `.others` or from the console: it guards the host's world state (dungeon instances, scene
+  lifetimes), not a permission, and the `dungeon` command refuses a guest for any caller too; an
+  operator can move the host, or the guest after leaving co-op. Tests in `admin/exec.rs`: a
+  guest's position and born teleports into a dungeon scene are refused with the reply, the host's
+  own works, a guest's position teleport in the current scene works. A new unticked check under
+  ACC-222; not run.

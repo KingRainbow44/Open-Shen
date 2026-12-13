@@ -567,9 +567,10 @@ level tag or plays) is denied. Such a command runs in whatever world the player 
 a co-op host's world, and none of them checks that the world has no guests. A command that
 changes only the player's own data is allowed, also in co-op. Dungeon entries are allowed,
 because `dungeon` and `actdungeon` require the player's own world, as the client's own requests
-do.
+do. `tp` moves a co-op guest only within the scene that the guest stands in, so a guest cannot
+enter a dungeon or another scene of the host's world with it.
 
-Five allowed commands can still change what other players see in co-op. They remain in the set
+Four allowed commands can still change what other players see in co-op. They remain in the set
 because a sandbox without them has little use; remove their nodes to deny them:
 
 - `quest`, `talk` and `dailytask` run the world actions of quest steps, talks and daily tasks:
@@ -579,14 +580,13 @@ because a sandbox without them has little use; remove their nodes to deny them:
   run in a co-op host's scene or a shared dungeon.
 - `prop` can set `PLAYER_WORLD_LEVEL`, which the guests of the player's world receive at their
   next scene entry. The client's own request for this is refused in co-op.
-- `tp <player> scene <scene>` does not check whose world the player is in, so a co-op guest can
-  move into a dungeon scene of the host's world.
 
 | Commands | Decision | Reason |
 |---|---|---|
 | `actdungeon`, `dungeon` | Allowed | Entry requires the player's own world. |
 | `abysswar`, `activity`, `areaexplore`, `avatar`, `chess`, `daily`, `expedition`, `fungus`, `fungustrain`, `home`, `irodori`, `lockpoint`, `openstate`, `questblock`, `rankedmatch`, `recharge`, `rolecombat`, `talent`, `team`, `unlockmap` | Allowed | Change only the player's own data. |
-| `dailytask`, `prop`, `quest`, `talk`, `tp` | Allowed | Change the player's own data or position, with the co-op exceptions above. |
+| `dailytask`, `prop`, `quest`, `talk` | Allowed | Change the player's own data, with the co-op exceptions above. |
+| `tp` | Allowed | Changes the player's own position. A co-op guest stays in their current scene. |
 | `energy`, `godmode`, `heal`, `hp`, `relog`, `serverbuff`, `train` | Allowed | Act on the player's own avatars or client. |
 | `fishing`, `vintage`, `widget`, `wintercamp` | Allowed | Do what the player's own client request does. |
 | `gcg week`, `gcg level`, `gcg deck`, `gcg duel` | Allowed | Change the player's own card game record, or start a duel against the game. |

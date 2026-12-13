@@ -16,6 +16,7 @@ admin-gave = Đã trao { $count } vật phẩm { $item } cho người chơi { $u
 admin-gave-capped = Đã trao { $count } vật phẩm { $item } cho người chơi { $uid }. Giới hạn đã giữ lại thêm { $cut }.
 admin-teleport-unreachable-home = Cảnh { $scene } nằm trong nhà của người chơi { $owner }, nơi dịch chuyển không tới được.
 admin-teleport-unreachable-world = Cảnh { $scene } nằm trong thế giới của người chơi { $owner }, nơi dịch chuyển không tới được.
+admin-teleport-guest-scene = Người chơi { $uid } là khách trong thế giới của người chơi { $owner }, nên dịch chuyển chỉ có thể di chuyển họ trong cảnh { $scene }.
 admin-teleported-born = Đã dịch chuyển người chơi { $uid } đến điểm xuất hiện của cảnh { $scene }.
 admin-teleported = Đã dịch chuyển người chơi { $uid } đến ({ $x }, { $y }, { $z }) trong cảnh { $scene }.
 admin-teleport-target-away = Người chơi { $target } đang ngoại tuyến hoặc ở máy chủ game khác, nên không thể dịch chuyển người chơi { $uid } đến chỗ họ.
