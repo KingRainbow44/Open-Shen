@@ -596,6 +596,15 @@ fetches for its signed-in player.
 - **Buttons.** `passport_switch_status.json` enables `google_login`, `twitter_login` and
   `facebook_login` (`apple_login` stays off) and `shield_load_config.json` lists `thirdparty`
   `["gl", "tw", "fb"]`. The client draws its Discord button on its own; it opens the same page.
+- **Return to title.** The client's auto-login for a third-party account re-sends its cached
+  third-party token to `appLoginByThirdParty` (our spent ticket, so -1) unless
+  `shield_load_config.json`'s `thirdparty_login_configs` names that provider with
+  `token_type: "TK_GAME_TOKEN"` and the account's last sign-in is younger than
+  `game_token_expires_in` seconds; then it uses the cached `verifySToken` login like a password
+  account. The stub sets `gl`, `tw`, `fb` and `dc` to `TK_GAME_TOKEN` for 2592000 s, the default
+  session TTL, a literal so existing overrides keep loading. Tickets stay single use; the cached
+  session is the same exposure a password login already leaves on the device. Test (stubs):
+  `a_third_party_login_returns_to_title_on_its_session_token`.
 - **Password changes.** The ticket route and the redeem both issue through
   `issue_for_password` against the row they read, so a new password racing either ends the
   ticket or its session (`invalid_session` on the route, -1 at the client).

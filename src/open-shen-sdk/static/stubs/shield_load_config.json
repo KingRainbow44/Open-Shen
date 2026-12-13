@@ -18,7 +18,12 @@
     "server_guest": false,
     "thirdparty_ignore": {},
     "enable_ps_bind_account": false,
-    "thirdparty_login_configs": {},
+    "thirdparty_login_configs": {
+      "gl": { "token_type": "TK_GAME_TOKEN", "game_token_expires_in": 2592000 },
+      "tw": { "token_type": "TK_GAME_TOKEN", "game_token_expires_in": 2592000 },
+      "fb": { "token_type": "TK_GAME_TOKEN", "game_token_expires_in": 2592000 },
+      "dc": { "token_type": "TK_GAME_TOKEN", "game_token_expires_in": 2592000 }
+    },
     "initialize_firebase": false,
     "bbs_auth_login": false,
     "bbs_auth_login_ignore": [],

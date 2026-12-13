@@ -393,6 +393,17 @@ mod tests {
     }
 
     #[test]
+    fn a_third_party_login_returns_to_title_on_its_session_token() {
+        let set = StubSet::load(None, Registration::Closed, &no_tiers()).unwrap();
+        let shield = filled(&set.body("shield_load_config"));
+        let configs = &shield["data"]["thirdparty_login_configs"];
+        for kind in ["gl", "tw", "fb", "dc"] {
+            assert_eq!(configs[kind]["token_type"], "TK_GAME_TOKEN", "{kind}");
+            assert_eq!(configs[kind]["game_token_expires_in"], 2_592_000, "{kind}");
+        }
+    }
+
+    #[test]
     fn the_price_tier_body_carries_the_tiers_it_is_given() {
         let tiers = serde_json::json!([{ "tier_id": "Tier_5" }]);
         let set = StubSet::load(None, Registration::Closed, &tiers).unwrap();
