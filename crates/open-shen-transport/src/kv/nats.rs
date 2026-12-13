@@ -208,7 +208,7 @@ impl NatsKv {
         Ok(newest.expect("write_all is never called empty"))
     }
 
-    /// A check per fence, then every write; the last one commits the batch.
+    /// A check per fence, then every write, the last one committing the batch.
     pub(crate) async fn commit_batch(
         &self,
         writes: &[(&str, Option<Bytes>, Expect)],
@@ -279,7 +279,7 @@ impl NatsKv {
         }
     }
 
-    /// Any header may have failed; a fence having moved means `Fenced`, else `Conflict`.
+    /// `Fenced` once a fence moved, else `Conflict`, as any header may have failed.
     async fn refused_by(&self, fences: &[(&str, Revision)]) -> KvError {
         for (fence_key, held) in fences {
             let entry = self.within(self.store.entry(*fence_key)).await;
