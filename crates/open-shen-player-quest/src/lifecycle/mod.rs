@@ -887,7 +887,7 @@ fn rollback_parent(
     }
 
     coop::on_rollback(world, player, main, to);
-    // Official only zeroes a no-begin-exec target's counters, so a done step stays done.
+    // A done step with nothing live after it stays done, so a relog doesn't offer it again.
     let done = nothing_after && target == Some(QuestState::Finished) && !has_begin_exec(world, to);
     if !done {
         accept_again(world, player, to);
@@ -907,7 +907,7 @@ fn has_begin_exec(world: &World, quest: QuestId) -> bool {
         .is_some_and(|accept| !accept.begin_exec.is_empty())
 }
 
-/// Removes and re-accepts the target, begin exec or not, unlike official.
+/// Removes and re-accepts the target, so its begin exec and accept conds run again.
 fn accept_again(world: &mut World, player: Entity, to: QuestId) {
     // Quick launch skips this step's accept conds, so we skip them on its rollback too.
     let launched = tables(world)
