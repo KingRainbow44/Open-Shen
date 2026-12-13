@@ -215,7 +215,7 @@ pub(crate) struct NodeKv {
     prefix: String,
     tenure: Tenure,
     meta: NodeMetaBin,
-    /// Each stored key's value, so a write that would store the same bytes is skipped.
+    /// Every key of the partition as read at load or last written, so a no-op write is skipped.
     stored: HashMap<String, Bytes>,
 }
 
@@ -298,6 +298,10 @@ impl NodeKv {
         };
         if restored {
             loaded.restore(map, partition, (now, wall_ms)).await?;
+        } else {
+            // Keys left behind without a meta are known, so a delete of one is never skipped.
+            let prefix = loaded.state.prefix.clone();
+            loaded.state.scan(&prefix).await?;
         }
         if partition == PartitionMap::REGION {
             let region = loaded
@@ -1476,6 +1480,26 @@ mod tests {
             Err(LoadError::Layout { partitions: 4, .. })
         ));
         assert_eq!(kv.get("p1.meta").await.unwrap(), None);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_key_left_in_a_partition_opened_empty_is_deleted_with_its_entry() {
+        let kv = bucket(&InProcessBus::new()).await;
+        let now = Instant::now();
+        let mut store = open_store(&kv, &region(), Incarnation::random(), config(), now)
+            .await
+            .unwrap();
+        let mut zero = take(&kv, two(), 0, &mut store, (now, WALL)).await;
+        let left = Bytes::from_static(b"left");
+        kv.put("p1.online.5", left, &Tenure::LOCAL).await.unwrap();
+        let mut one = take(&kv, two(), 1, &mut store, (now, WALL)).await;
+        let writes = BTreeMap::from([(Partition(1), vec![(1, "p1.online.5".to_owned(), None)])]);
+
+        let owned = vec![(Partition(0), &mut zero), (Partition(1), &mut one)];
+        let written = write_owned(owned, writes, 1).await;
+
+        assert!(written.iter().all(|(_, result)| result.is_ok()));
+        assert_eq!(kv.get("p1.online.5").await.unwrap(), None);
     }
 
     fn write(change: u64, key: &str) -> Write {

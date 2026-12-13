@@ -610,7 +610,8 @@ all-in-one; a failover of about 15 s is accepted).
   bucket on its own and all buckets at once, and only then sends what the batch's messages held
   back: server changes and kicks, then each reply. A write that would store the bytes already
   stored is skipped (`NodeKv::stored`), which drops refused commits, stale statuses and unchanged
-  nicknames. A fenced batch hands the rest to each partition's own write, 8 at once, tried twice
+  nicknames. That cache holds every key of the partition, read at load even when it opened empty,
+  so a delete is skipped only for a key that isn't there. A fenced batch hands the rest to each partition's own write, 8 at once, tried twice
   more (200 and 400 ms later, never after `Fenced`), all cut off 2 s on; any other failure is
   JetStream's, so the batch is tried twice more the same way, then every partition of that
   bucket fails at once and is read back. Then every
