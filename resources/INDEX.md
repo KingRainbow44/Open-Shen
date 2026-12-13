@@ -29,7 +29,8 @@ compose files.
   `sdk::REGION_TOPICS` and the sdk and dispatch plugin messages, then opens a TLS leaf node listener on `NATS_LEAF_BIND:NATS_LEAF_PORT`
   (`cert.pem` and `key.pem` from `NATS_LEAF_TLS`).
 - `compose/region-deploy.yml`: One region, project `open-shen-<REGION>`: its Postgres `db`, node
-  (its state in JetStream domain `hub`), dbgate, `game-1`, `gate-1` on `GATE_1_PORT`, multi, admin on `ADMIN_PORT`, the `tools` `cli`.
+  (its state in JetStream domain `hub`), dbgate, `game-1`, `gate-1` on `GATE_1_PORT`, multi,
+  admin on `ADMIN_PORT`, the `tools` `cli`.
 - `compose/region-leaf.yml`: Region override: a `leaf` NATS on the region network only, JetStream
   domain `REGION` in `leaf-js` (same caps as infra's), linked over TLS to `NATS_HUB` as
   `leaf_<REGION>` with `NATS_LEAF_PASSWORD` (a Compose secret) and checked against

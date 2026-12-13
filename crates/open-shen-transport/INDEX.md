@@ -117,8 +117,9 @@ the `Broker` handle and its NATS, hub and in-process backends, the key-value sto
   crossed in from), `Responder` (`wants_reply` tells a request from a publish), `Incoming`,
   `FailStatus`; undecodable messages skipped or answered `BAD_REQUEST`.
 - `src/broker/mod.rs`: `Broker` (connect, `in_process`, publish, request, subscribe, serve,
-  `serve_ping`, close, `reconnects`, a count that never moves in-process, `is_in_process`), the `Backend` enum, `RawSubscription` (a NATS subscriber or a channel);
-  broker-level behaviour tests on the in-process backend.
+  `serve_ping`, close, `reconnects`, a count that never moves in-process, `is_in_process`), the
+  `Backend` enum, `RawSubscription` (a NATS subscriber or a channel); broker-level behaviour tests
+  on the in-process backend.
 - `src/broker/nats.rs`: `NatsBackend` behind the `nats` feature (on by default): `async-nats`
   connect, event log, publish and request error mapping, the `Nats-Request-Info` account of a
   request from another account, a `close` that waits for the connection to close; S11 and publish-then-close against a live server via `OPEN_SHEN_TEST_NATS_URL`.
