@@ -534,12 +534,19 @@ holds a share of the partitions through leases in the key-value store above.
 ```toml
 [node]
 partitions = 64   # the region stack's value; the default is 1
+buckets = 1       # JetStream buckets the partitions are spread over; the default is 1
 ```
 
-- Every node of a region must use the same count. To change it, stop every node of the region
-  first; the game servers then report their players again, and logins wait out one recovery
-  window.
-- `partitions = 0` is refused at startup.
+- Every node of a region must use the same `partitions` and `buckets`. A node whose values differ
+  from the ones the region's state was written with refuses to start and names the stored ones.
+  To change either, stop every node of the region and empty its node buckets first; the game
+  servers then report their players again, and logins wait out one recovery window.
+- `buckets` spreads the partitions over several JetStream streams (`<region>_node`, then
+  `<region>_node_1` and on), each saving its own share at once, never more than `partitions`.
+  Raise it when the region's JetStream runs as a cluster, so the streams' leaders can sit on
+  different servers. On a single NATS server, as in the shipped compose files, 8 buckets measured
+  no faster than 1.
+- `partitions = 0` and `buckets = 0` are refused at startup.
 - With one partition a second node waits as a standby. With more, the nodes split them, and a
   dead node's partitions move to the others within about 15 seconds at the default
   `lease_ttl_ms`.

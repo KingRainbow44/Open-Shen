@@ -508,60 +508,81 @@ all-in-one; a failover of about 15 s is accepted).
 - **Placement.** The in-process broker keeps the bucket on its bus, with the local lease: the
   all-in-one behaves as before. The hub broker, or NATS without `jetstream_domain`, keeps a bucket
   of its own process (`StateKv::in_memory`), with the local lease and the one-node check, and logs
-  a warning that no second node is possible. NATS with `jetstream_domain` opens the state bucket
-  `<region>_node` and the lease bucket `<region>_node_leases` (`[broker.nats] lease_ttl_ms`), and
-  every node runs `Leases::shared` for service `node` over `[node] partitions` partitions
-  (`PartitionMap::of_uid`, uid modulo the count). Every node of a region must set the same count;
-  the compose files set 64. A local lease wins every partition at once.
+  a warning that no second node is possible. NATS with `jetstream_domain` opens `[node] buckets`
+  state buckets (`<region>_node`, then `<region>_node_1` on; at most one per partition) and the
+  lease bucket `<region>_node_leases` (`[broker.nats] lease_ttl_ms`), and every node runs
+  `Leases::split` for service `uid` over `[node] partitions` partitions (`PartitionMap::of_uid`,
+  uid modulo the count). Partition k's keys and its lease fence live in bucket `k % buckets`.
+  Every node of a region must set the same count and buckets; the region compose file sets 64
+  partitions and keeps the default of one bucket, as eight measured no faster on one NATS server
+  (095 progress). A local lease wins every partition at once.
+- **Layout check.** `meta` (bucket 0) names the partition and bucket counts it was written for.
+  A node refuses to serve (`NodeError::Refused`, the process exits) when they differ from its
+  config, and when `lease.node.0` is live in the lease bucket: that is a node from before
+  partitions, which serves every uid. It checks at start, every 2 s, and when it takes partition
+  0. A `meta` from before partitions (no count) is taken over, never refused.
 - **Partitions.** A node owns the uid state (`online`, `home`, `hold`) of the partitions it
-  leases and keeps only those in its `NodeStore`. On `Won` it reads that partition's keys alone
-  (one scan of `p<k>.`), subscribes `R.node.p<k>.relay` and, for partition 0, publishes
-  `node.started`; a round of wins that read stored state publishes one `node.resync`. On `Lost`
-  it drops the relay subscription and forgets the partition's entries without writing them. A
-  failed write drops the partition and reads it back under the same tenure, or drops it for good
-  once `Fenced`. A partition read three times without success, or a `meta` that cannot be
-  decoded, gives every lease up (`Ended::GiveUp`): the runner releases them, waits one lease ttl
-  so another node can win, then contends again. A corrupt `meta` is refused rather than replaced,
-  since a fresh `epoch_base` could hand out epochs games already hold. A partition read back
-  empty puts the node in `Mode::Recovering` for a window.
+  leases and keeps only those in its `NodeStore`. On `Won` it reads that partition off the loop
+  (`NodeKv::load` in a task, 8 at once; one scan of `p<k>.`, entries under another partition's
+  uid skipped) while its served partitions keep answering, then puts the entries in the store,
+  subscribes `R.node.p<k>.relay` and serves it. On `Lost` it stops a read in flight, or drops the
+  relay subscription and forgets the partition's entries without writing them. A failed write
+  drops the partition and reads it back under the same tenure, or drops it for good once
+  `Fenced`. A partition read three times without success, or a `meta` that cannot be decoded,
+  gives every lease up (`Ended::GiveUp`): the runner releases them, waits one lease ttl so
+  another node can win, then contends again. A corrupt `meta` is refused rather than replaced,
+  since a fresh `epoch_base` could hand out epochs games already hold.
+- **Recovery per partition.** A partition read back empty refuses logins for its uids alone
+  (`NODE_RECOVERING`) for `recovery_window` from the moment node asks games for them:
+  `R.node.reannounce.ask` (`NodeReannounceNotify`, the partition count and the partitions).
+  Takeovers within 200 ms share one ask, one `node.resync` and one `node.started`.
 - **Routing.** Callers are unchanged: every uid request stays on the node queue group. The node
   that gets one answers it when it owns the uid's partition, and otherwise relays it to
   `R.node.p<k>.relay` (`NodeRelayReq`: the original sender, the operation and its body), whose
   owner answers as if the sender had asked it, through `NodeRelayRsp`, or with the envelope's
   status for a refusal. The relaying node answers the caller from a spawned task, so the extra hop
   is one round trip between nodes and never blocks its loop. No owner gives `NoResponders`, which
-  the caller gets as `Unavailable` ("partition is moving, retry"). A relayed request is never
-  relayed again. The uid notifies (`login.abort`, `player.status`, `player.nickname`,
-  `home.release`) fan out to every node, each applying the uids it owns, so a game's batch of
-  statuses needs no splitting.
-- **Scatter-gather.** `player.locate` answers its own uids and relays each other partition's;
-  `player.count` and `player.online` relay to every partition the node does not own, the owner
-  counting that partition alone; `player.reannounce` takes its own players and homes and relays
-  the rest. The parts are merged once the local part's batch is saved. A partition with no owner
-  fails the whole answer rather than leave players out.
+  the caller gets as `Unavailable` ("partition is moving, retry"). A request a node got relayed
+  is answered there or refused, never relayed on for itself; the one further ask is a transfer's
+  lookup of its target, below. The uid notifies (`login.abort`, `player.status`,
+  `player.nickname`, `home.release`) fan out to every node, each applying the uids it owns, so a
+  game's batch of statuses needs no splitting.
+- **Scatter-gather.** `player.locate`, `player.count`, `player.online` and `player.reannounce`
+  answer the node's own partitions and ask every other node once, on its `R.node.<id>.gather`
+  with the partitions its leases hold (read from the lease bucket every lease tick). That node
+  answers for each of them it serves in one reply (`NodeRelayRsp.partitions`), walking its store
+  once. A partition left unanswered (mid-move, owner unknown) is asked again 150 ms later on its
+  own relay subject. One nobody answers is left out and named in the reply's
+  `missing_partitions`; a game re-announces those uids again later. The parts are merged once the
+  local part's batch is saved.
 - **Transfers across partitions.** A login transferring to a host or home in a partition another
   node owns asks that owner first (`player.locate`, plus `home.locate` for a home) in a spawned
   lookup, then begins with the answer (`Remote`): the host's game while online, else the home's
   game, the owner's game, then the chooser. The guest's own entry is still decided in its own
-  partition, serially.
-- **Registry.** Region-wide, kept by every node. `server.register`, `server.heartbeat`,
-  `server.unregister` and `server.unreachable` fan out to every node, each applying them to its
-  own copy (and probing on its own), so the chooser and the purge of a down server's entries run
-  against live loads everywhere and the purge reaches every partition. Only partition 0's owner
-  answers registrations and heartbeats (the others `Responder::pass`), writes `server.*` under
-  partition 0's tenure, and publishes `node.server.changed` and `node.sdk.back`. Taking partition
-  0 writes its copy over the stored records, so no record waits for the next change. A node reads
-  the stored records once at start, after subscribing, each with a full `server_ttl`; one that
-  hears a heartbeat from a server its copy never saw register reads that server's record from the
-  bucket. Considered and set aside: a watch on `server.>`, which would need a heartbeat written
-  per server every 5 s for the loads, and each node writing its own servers' entries with
-  compare-and-set, which leaves no single writer for the expiry.
+  partition, serially. The lookup is a read, not fenced on the target's partition: if that
+  partition moved to this node meanwhile the begin decides from its own store; if the host moves
+  after the answer, its game refuses the transfer as it would one to a host who just logged off.
+- **Registry.** Region-wide, kept by every node. `server.register`, `server.heartbeat` and
+  `server.unregister` fan out to every node, each applying them to its own copy, so the chooser
+  runs against live loads everywhere. Liveness is decided by partition 0's owner alone: only it
+  expires silent servers and probes on `server.unreachable`, answers registrations and heartbeats
+  (the others `Responder::pass`), writes `server.*` under partition 0's tenure, and publishes
+  `node.server.changed` and `node.sdk.back`. Every other node applies each down it publishes
+  (`NodeStore::apply_down`, the incarnation checked), purging that game's entries in its own
+  partitions, so a node that missed heartbeats never purges a live game. Taking partition 0
+  compares its copy with the stored records and publishes what changed while nobody kept the
+  registry (an up for a server registered meanwhile, a down for one gone), then writes its copy
+  over them. A node reads the stored records once at start, after subscribing, each with a full
+  `server_ttl`; one that hears a heartbeat from a server its copy never saw register reads that
+  server's record from the bucket. Considered and set aside: a watch on `server.>`, which would
+  need a heartbeat written per server every 5 s for the loads, and each node writing its own
+  servers' entries with compare-and-set, which leaves no single writer for the expiry.
 - **Keys** (values in transport's `kv.proto`; times are wall-clock unix ms; `k` is the uid's
-  partition):
+  partition, stored in bucket `k % buckets`):
 
   | Key | Value | Written by |
   |---|---|---|
-  | `meta` | `NodeMetaBin`: node incarnation, partition count | partition 0's owner, when missing or for another count |
+  | `meta` | `NodeMetaBin`: node incarnation, partition and bucket counts | partition 0's owner, when missing |
   | `server.<kind>.<id>` | `NodeServerBin`: incarnation, endpoints, commands, status, load | partition 0's owner |
   | `p<k>.meta` | `NodeMetaBin`: `epoch_base`, `epoch_floor` | partition k's owner, at every load |
   | `p<k>.online.<uid>` | `NodePlayerBin` with `pending_until_ms`, a replaced entry as `NodePreviousBin` | partition k's owner |
@@ -575,20 +596,21 @@ all-in-one; a failover of about 15 s is accepted).
 - **Group commit.** The store stays the synchronous `NodeStore`; messages still apply one at a
   time. The loop takes every message ready at once (up to `MAX_BATCH`, 1024) into a batch, then
   `kv::write_owned` writes the changed keys of every owned partition, each numbered by its first
-  change, oldest first, in atomic batches of `BATCH_WRITES` (500) that carry one fence check per
-  partition they touch (`StateKv::write_grouped`), and only then sends what the batch's messages
-  held back: server changes and kicks, then each reply. One batch per commit, however many
-  partitions it touched: one batch per partition cut logins per second tenfold on one node with 64
-  partitions. Reads are held too, so no answer shows state that was never saved. A write that
-  would store the bytes already stored is skipped (`NodeKv::stored`), which drops refused commits,
-  stale statuses and unchanged nicknames. A failed batch hands the rest to each partition's own
-  write, tried twice more (200 and 400 ms later, never after `Fenced`); then every message whose
-  partition's changes landed up to its own is answered as saved, the rest `Unavailable`, and a
-  failed partition is read back. A message of no partition (the registry, reads) waits for every
-  partition. A single message changing more than 500 keys (a game's purge, a big re-announce) can
-  still land in part. A `Lost` already sent by the lease guard (its local deadline, half a ttl
-  after the last renew) fails that partition's replies instead, so an old owner answers nothing
-  past its deadline.
+  change, oldest first, in atomic batches of `BATCH_WRITES` (500, enforced by
+  `StateKv::write_grouped`) that carry one fence check per partition they touch, each state
+  bucket on its own and all buckets at once, and only then sends what the batch's messages held
+  back: server changes and kicks, then each reply. A write that would store the bytes already
+  stored is skipped (`NodeKv::stored`), which drops refused commits, stale statuses and unchanged
+  nicknames. A fenced batch hands the rest to each partition's own write, 8 at once, tried twice
+  more (200 and 400 ms later, never after `Fenced`), all cut off 2 s on; any other failure is
+  JetStream's, so every partition of that bucket fails at once and is read back. Then every
+  message whose partition's changes landed up to its own is answered as saved, the rest
+  `Unavailable`. A message reading or changing every owned partition (reads, the registry's
+  purges) waits for all of them, and fails when any partition was lost after it was handled. A
+  single message changing more than 500 keys (a game's purge, a big re-announce) can still land in
+  part. A `Lost` already sent by the lease guard (its local deadline, half a ttl after the last
+  renew) fails that partition's replies and every read handled before it, so an old owner answers
+  nothing past its deadline.
 - **A commit answered `Unavailable` may have landed.** The game then aborts the login, so an
   abort from the game holding the entry drops it even once committed; a gate's abort still only
   rolls back a pending login. Within one epoch a status never moves back (a resent online after a
@@ -601,26 +623,26 @@ all-in-one; a failover of about 15 s is accepted).
 - **Epochs.** Each partition keeps its own `epoch_base`, the wall clock in microseconds when its
   `p<k>.meta` is first written, so new epochs stay above the wall-clock ones games hold, and a uid
   never changes partition. Each load first rewrites `p<k>.meta`, whose revision tops every
-  earlier write in the bucket, and raises the node's one clock to `epoch_base + revision + 1`,
+  earlier write in its bucket, and raises the node's one clock to `epoch_base + revision + 1`,
   the stored `epoch_floor` and every stored epoch of the partition plus one. After each commit
   the clock is raised to `epoch_base + newest revision + 1`. A batch can issue more epochs than
   it writes keys, a re-announced epoch can run the clock past the revisions, and another
-  partition's later base runs the shared clock ahead of this one's; in each case the commit
-  stores `epoch_floor` 2^20 above the clock in that partition's meta before any reply carries
-  those epochs. So a partition's next owner issues epochs above every one its former owner
+  partition's later base or busier bucket runs the shared clock ahead of this one's; in each case
+  the commit stores `epoch_floor` 2^20 above the clock in that partition's meta before any reply
+  carries those epochs. So a partition's next owner issues epochs above every one its former owner
   issued.
 - **Node incarnation.** Stored in `meta` and kept while the bucket lives, so a takeover publishes
   `node.started` under the same incarnation and no server re-registers or re-announces. A missing
-  `meta`, or one written for another partition count, gets a new incarnation (the node's own on
-  its first, a random one after it announced), and the re-announce of the next section repairs
-  every partition, each read back empty and recovering.
+  `meta` gets a new incarnation (the node's own on its first, a random one after it announced),
+  and the re-announce of the next section repairs every partition, each read back empty and
+  recovering.
 - **Resync.** Status, abort and home release are notifies nobody acknowledges, so one sent while
   no node owns the uid's partition, or held in a batch whose write failed, is lost, and the game
-  never re-announces under the kept incarnation. Each round of partitions read back from stored
-  state publishes `R.node.resync` (`NodeResyncNotify`); a game resends what it sent in the last
-  60 s (`login::resend`), each player's newest status only. Every resent notify carries its epoch,
-  so node ignores the ones it already applied. A gate's abort is not resent: the pending login it
-  leaves expires.
+  never re-announces under the kept incarnation. Partitions read back from stored state publish
+  `R.node.resync` (`NodeResyncNotify`, the partition count and those partitions); a game resends
+  what it sent in the last 60 s for uids in them (`login::resend`), each player's newest status
+  only. Every resent notify carries its epoch, so node ignores the ones it already applied. A
+  gate's abort is not resent: the pending login it leaves expires.
 - **Plugins.** `Presence` raises online and offline per node from its own partitions; a lost
   partition's players are dropped without an offline event, and its new owner raises them online
   again.
@@ -630,15 +652,18 @@ all-in-one; a failover of about 15 s is accepted).
 This section now covers a node that starts without stored state (the all-in-one, the hub broker,
 NATS without `jetstream_domain`, or a lost bucket).
 
-1. The new node starts in `Recovering` for `recovery_window` (10 s, twice the heartbeat interval;
-   agent, accepted) and refuses logins with `Recovering`; the gate shows the client a retry. Every
-   other operation works.
-2. It publishes `R.node.started`. Every presence client re-registers when it sees a new node
-   incarnation on that topic, or on any heartbeat answered `Unknown`.
+1. Each partition opened empty refuses logins for its uids with `Recovering` for
+   `recovery_window` (10 s, twice the heartbeat interval; agent, accepted) from node's
+   re-announce ask; the gate shows the client a retry. Every other operation works.
+2. It publishes `R.node.started` when the incarnation is new, and `R.node.reannounce.ask` naming
+   the empty partitions. Every presence client re-registers when it sees a new node incarnation
+   on `node.started`, or on any heartbeat answered `Unknown`.
 3. Each game, on `PresenceEvent::NodeRestarted` (a node restart, or node expiring this server
-   past `server_ttl`), sends `ReannounceReq` with every player it holds
-   (Online and SaveWait, with epochs and gate sessions) and every home it hosts, in chunks of at
-   most 1000 players.
+   past `server_ttl`) or an ask, sends `ReannounceReq` with every player it holds in the asked
+   partitions (Online and SaveWait, with epochs and gate sessions) and every home it hosts there,
+   in chunks of at most 1000 players. Partitions the answer names in `missing_partitions` are
+   announced again after 1 s, then 2, 4 and on up to 30 s, until every one answered; a new ask
+   joins what is still owed and goes out at once.
 4. `reannounce` inserts missing entries and calls `epochs.observe` on each epoch, `Offline`
    players' included. An epoch more than 2^32 above node's clock is refused and logged (human),
    every entry measured against the clock as node started (`EpochClock::lead_limit`), so neither
@@ -661,8 +686,8 @@ NATS without `jetstream_domain`, or a lost bucket).
    `R.game.{id}.home.drop`, carrying the loser's own epoch (human). Node only hands lost homes
    back, as `conflicting_homes` or `DropHomeNotify`; how the game unloads them is blocked on
    033's open questions 1 and 2 (a save before the unload, and where the players inside go).
-5. When the window ends node serves logins. A game that re-announces late still merges, with the
-   same conflict rule.
+5. When a partition's window ends node serves its logins. A game that re-announces late still
+   merges, with the same conflict rule.
 
 Gates and other servers hold no state in node beyond their registration, so re-registering is all
 they do.
@@ -1334,3 +1359,8 @@ transfers while a node partition moves).
   the owning node, keeping the registry on every node from the fanned-out registry messages, and
   writing each commit's partitions in one fenced batch. Failover and throughput numbers in 095's
   progress. In-game checks under PLT-367 not run.
+- [12-13-2026] (03:45:00) Phase 12 reworked after two reviews ("State in the region's bucket"):
+  per-partition recovery and re-announce, the layout check, one gather per node, partitions read
+  off the loop, liveness decided by partition 0's owner alone, one resync per round naming its
+  partitions, bounded write fallback, reads refused past a loss and `[node] buckets`. Numbers in
+  095's progress. In-game checks under PLT-367 not run.

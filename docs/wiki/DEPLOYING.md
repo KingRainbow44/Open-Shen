@@ -716,7 +716,8 @@ Then append it to the region's `COMPOSE_FILE` and run `up -d`.
 A region's node splits its players into 64 partitions by uid (`[node] partitions` in
 `region-deploy.yml`). Every node of the region holds a share of them through leases, so a second
 node takes half of the logins, transfers and co-op lookups, and a third takes a third. Node keeps
-its state in JetStream, in the bucket `<region>_node`, so when a node dies the others read its
+its state in JetStream, in the bucket `<region>_node` (more buckets with `[node] buckets`,
+[CONFIGURATION.md](CONFIGURATION.md#node-partitions-node)), so when a node dies the others read its
 partitions from the bucket and serve them within about 15 seconds. Servers keep their sessions,
 and nobody logs in again. Save this as `resources/compose/node-scale.local.yml`:
 
@@ -749,11 +750,17 @@ its own id.
   takes partitions over asks the game servers to send their reports of the last minute again,
   which frees players who logged out during the takeover.
 - Every copy keeps the list of servers. The copy holding partition 0 answers the servers'
-  registrations and heartbeats and announces servers going up and down; while partition 0 moves,
-  servers keep running and only their heartbeat replies wait.
-- The partition count is fixed for the region, and every node must use the same one. To change
-  it, stop every node of the region, change `partitions` and start them again: the game servers
-  then report their players again, and logins wait out one recovery window.
+  registrations and heartbeats, takes silent servers down and announces servers going up and
+  down; the other copies follow what it announces. While partition 0 moves, servers keep running
+  and only their heartbeat replies wait; the copy that takes it over announces the servers that
+  registered or left meanwhile.
+- A copy that takes over partitions whose state is gone asks the game servers to report their
+  players in those partitions again. Only logins in those partitions wait, for one recovery
+  window.
+- The partition and bucket counts are fixed for the region, and every node must use the same
+  ones. A node with other values refuses to start. To change them, stop every node of the
+  region, empty its node buckets, change `partitions` or `buckets` and start them again: the game
+  servers then report their players again, and logins wait out one recovery window.
 - A copy that cannot read the bucket three times in a row gives its leases up for the other
   copies to try. A `meta` key that cannot be read stops the copies with an error naming it:
   delete the key only together with the rest of the bucket, since the copy that serves next
@@ -1070,6 +1077,12 @@ needs every multi of a region stopped before the new image starts, as the lease 
 the games with it: a newer game sends each match request to the partition of its match id, and an
 older game sends them all to partition 0, where multi refuses every match that belongs to another
 partition.
+
+The release that splits node into partitions needs every node of a region stopped before the new
+image starts. An older node holds the whole region alone and serves every player, so beside a
+newer node the same players would be served twice; a newer node that finds an older one running
+refuses to serve and stops with an error saying so. Update the games with it: a newer node asks
+games to report the players of a partition whose state it lost, and only a newer game answers.
 
 The all-in-one uses the same two commands with `solo.env`. Volumes survive both, so databases,
 the admin certificate and Caddy's certificates are preserved.

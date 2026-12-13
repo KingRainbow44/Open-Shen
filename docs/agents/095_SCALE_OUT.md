@@ -1355,3 +1355,37 @@ follow these answers.
   - a warming directory copy waits only while another copy answers a probe on `mp.status.get`,
     so copies restarted together, or one restarted beside a warming one, never all stay silent.
   In-game checks not run.
+- [12-13-2026] (03:45:00) Phase 12 reworked on `feat/node-partitions` after two reviews; design in
+  028 "State in the region's bucket":
+  - a partition opened empty asks games for its uids (`node.reannounce.ask`) and refuses only its
+    own logins, for the window from the ask; locate, count, online and re-announce name the
+    partitions nobody served (`missing_partitions`), and a game re-announces those after 1 s,
+    doubling up to 30 s, until every partition answered;
+  - a node refuses to serve beside another partition or bucket count in `meta`, or beside a
+    phase 11 node: phase 12's leases are now `lease.uid.<k>`, so a live `lease.node.0` is one.
+    Stop every old node before upgrading (DEPLOYING);
+  - gathers ask each other node once on `R.node.<id>.gather` for the partitions its leases hold;
+    a partition left unanswered is asked again 150 ms later on its own relay subject;
+  - a fenced batch falls back to each partition alone, 8 at once, all within 2 s; any other
+    failure fails the bucket's partitions at once, which are read back. `write_grouped` refuses
+    more than 500 writes;
+  - won partitions are read off the loop, 8 at once, and served once read;
+  - only partition 0's owner expires and probes servers, the others applying its downs; its next
+    owner publishes the ups and downs its copy holds beyond the stored records;
+  - takeovers within 200 ms share one `node.resync`, naming its partitions, and games resend only
+    those uids;
+  - a transfer whose target's partition moved here during the lookup decides locally; the
+    lookup stays an unfenced read (028);
+  - a read handled before a partition was lost in its batch fails instead of answering stale;
+  - `[node] buckets` spreads the partitions over that many state buckets (`k % buckets`), each
+    written by its own atomic batch, all at once, its fences in its own bucket (`Leases::split`).
+    The default is 1.
+  Measured on one nats:2.15 server on a shared host (debug, 64 partitions, 1024 logins in flight,
+  8 test threads; the bench had shared one thread between every node): before, 6379 and 7051
+  logins/s on one node, 7446 and 6850 on three; after with 1 bucket, 6032 and 6632 on one, 4986
+  and 6634 on three; after with 8 buckets, 8228 and 5439 on one, 4551 and 5423 on three. Three
+  nodes add nothing on one host before or after, and 8 buckets add batches, not throughput, so the
+  shared NATS server and the bench are the limit; more buckets need a JetStream cluster that
+  spreads their leaders. Failover of 22 partitions: 12.9 to 18.1 s after (most 13 to 15), 14.5 to
+  15.2 s before on the same host; a moved partition serves within 60 ms of being won, the rest is
+  the lease runners' tick phase. In-game checks under PLT-367 not run.
