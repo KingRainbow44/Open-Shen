@@ -9,8 +9,8 @@ use open_shen_protobuf::Message;
 use open_shen_transport::kv::{BATCH_WRITES, Kv, KvEntry, KvError, Revision, StateKv, Tenure};
 use open_shen_transport::multi::{Partition, PartitionMap};
 use open_shen_transport::proto::{
-    NodeHoldBin, NodeHomeBin, NodeMetaBin, NodePlayerBin, NodePlayerState, NodePreviousBin,
-    NodeServerBin,
+    LeaseBin, NodeHoldBin, NodeHomeBin, NodeMetaBin, NodePlayerBin, NodePlayerState,
+    NodePreviousBin, NodeServerBin,
 };
 use open_shen_transport::{
     Identity, Incarnation, Load, Region, Scope, ServerId, ServerState, ServiceKind,
@@ -41,6 +41,8 @@ const FALLBACK_BUDGET: Duration = Duration::from_secs(2);
 
 /// The lease a node from before uid partitions holds while it serves every uid.
 const LEGACY_LEASE: &str = "lease.node.0";
+/// Starts `LEGACY_LEASE`'s owner while partition 0's owner holds it; an old node's is numeric.
+const GUARD_OWNER: &str = "uid-";
 
 /// Epochs reserved past a re-announced one, so the floor isn't rewritten on every login.
 const FLOOR_BLOCK: u64 = 1 << 20;
@@ -157,7 +159,8 @@ pub(crate) async fn check_layout(
     buckets: u16,
 ) -> Result<(), LoadError> {
     if let Some(leases) = leases
-        && leases.get(LEGACY_LEASE).await?.is_some()
+        && let Some(lease) = leases.get(LEGACY_LEASE).await?
+        && !LeaseBin::decode(&lease.value).is_ok_and(|lease| lease.owner.starts_with(GUARD_OWNER))
     {
         return Err(LoadError::LegacyNode);
     }
@@ -165,6 +168,31 @@ pub(crate) async fn check_layout(
     match read_meta(kv, META).await? {
         Some(meta) if meta.partitions != 0 => check_meta(&meta, map, buckets),
         _ => Ok(()),
+    }
+}
+
+/// Keeps `LEGACY_LEASE` taken for `owner` until aborted, so a late old node stands by.
+pub(crate) async fn guard_legacy_lease(leases: Kv, owner: String, every: Duration) {
+    let owner = format!("{GUARD_OWNER}{owner}");
+    let mut held = None;
+    loop {
+        held = match held.take() {
+            Some(mut lease) => match leases.renew(&mut lease).await {
+                Ok(()) => Some(lease),
+                Err(error) => {
+                    debug!("{LEGACY_LEASE} not renewed: {error}");
+                    None
+                }
+            },
+            None => leases
+                .acquire(LEGACY_LEASE, &owner)
+                .await
+                .unwrap_or_else(|error| {
+                    debug!("{LEGACY_LEASE} not taken: {error}");
+                    None
+                }),
+        };
+        tokio::time::sleep(every).await;
     }
 }
 

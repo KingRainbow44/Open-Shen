@@ -1362,8 +1362,9 @@ follow these answers.
     partitions nobody served (`missing_partitions`), and a game re-announces those after 1 s,
     doubling up to 30 s, until every partition answered;
   - a node refuses to serve beside another partition or bucket count in `meta`, or beside a
-    phase 11 node: phase 12's leases are now `lease.uid.<k>`, so a live `lease.node.0` is one.
-    Stop every old node before upgrading (DEPLOYING);
+    phase 11 node: phase 12's leases are now `lease.uid.<k>`, so a live `lease.node.0` with a
+    numeric owner is one. Partition 0's owner holds that lease itself, so an old node started
+    later stands by. Stop every old node before upgrading (DEPLOYING);
   - gathers ask each other node once on `R.node.<id>.gather` for the partitions its leases hold;
     a partition left unanswered is asked again 150 ms later on its own relay subject;
   - a fenced batch falls back to each partition alone, 8 at once, all within 2 s; any other

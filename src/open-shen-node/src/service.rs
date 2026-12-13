@@ -425,6 +425,8 @@ struct Node {
     announced: Option<Incarnation>,
     owners: watch::Receiver<Owners>,
     _owners_task: Option<Background>,
+    /// Holds the old node's lease while partition 0 is served here.
+    legacy_guard: Option<Background>,
     layout: JoinSet<Result<(), LoadError>>,
     layout_checked: Instant,
     relays: mpsc::UnboundedSender<Relayed>,
@@ -873,6 +875,7 @@ impl Node {
             announced: None,
             owners,
             _owners_task: owners_task,
+            legacy_guard: None,
             layout: JoinSet::new(),
             layout_checked: Instant::now(),
             relays,
@@ -986,6 +989,15 @@ impl Node {
         let relay = serve_relay(&self.broker, partition, self.relays.clone()).await?;
         self.owned.insert(partition, Owned { state, relay });
         info!("node serving partition {}", partition.0);
+        if partition == PartitionMap::REGION
+            && let Some(leases) = self.leases.clone()
+        {
+            let identity = self.broker.identity();
+            let owner = format!("{}-{}", identity.id.get(), identity.incarnation.get());
+            let every = self.broker.lease_ttl() / 3;
+            let guard = kv::guard_legacy_lease(leases, owner, every).in_current_span();
+            self.legacy_guard = Some(Background(tokio::spawn(guard).abort_handle()));
+        }
         if !changes.is_empty() {
             self.hold(Covers::Owned, Held::Changes(changes, Context::default()));
         }
@@ -1019,6 +1031,9 @@ impl Node {
         }
 
         warn!("node lost partition {}", partition.0);
+        if partition == PartitionMap::REGION {
+            self.legacy_guard = None;
+        }
         self.lost_upto = self.held.len();
         self.store.forget_partition(self.map, partition);
         #[cfg(feature = "plugins")]
@@ -4556,6 +4571,8 @@ mod tests {
         let node = spawn_split(&bus, 1, 4).await;
         settled(&leases, 1, 4).await;
 
+        // Taken from under partition 0's owner, as an old node would after it expired.
+        leases.delete("lease.node.0", None).await.unwrap();
         let old = leases.acquire("lease.node.0", "9-1").await.unwrap();
         let stopped = tokio::time::timeout(Duration::from_secs(5), node).await;
 
@@ -4953,5 +4970,21 @@ mod tests {
         assert!(laid.is_ok(), "{laid:?}");
         node.abort();
         squatter.abort();
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn partition_0_s_owner_keeps_a_node_from_before_partitions_from_its_lease() {
+        let bus = InProcessBus::new();
+        let admin = broker(&bus, ServiceKind::Admin, 1);
+        let leases = Kv::open_leases(&admin, "dev_node_leases").await.unwrap();
+        let node = spawn_split(&bus, 1, 4).await;
+        settled(&leases, 1, 4).await;
+
+        let old = leases.acquire("lease.node.0", "9-1").await.unwrap();
+        tokio::time::sleep(Duration::from_secs(5)).await;
+
+        assert!(old.is_none());
+        assert!(!node.is_finished());
+        node.abort();
     }
 }
