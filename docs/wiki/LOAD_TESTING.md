@@ -174,7 +174,8 @@ The `--out` folder receives four files:
   metrics and the timeline. Shards are merged from this file.
 - `timeline.csv`: per sample interval, with a wall clock timestamp: robots online, logins begun,
   failures, packets, the swarm's own CPU time and lag, the players the servers count, and the game
-  tick, gate and retransmit numbers.
+  tick, gate and retransmit numbers. It ends with the run, so the robots' logouts after it are not
+  part of the timeline or of `Load.max`.
 - `clients.csv`: one row per robot: scenario, outcome, login time, median round trip, pings sent
   and lost, gate connect retries and packets.
 
