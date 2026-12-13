@@ -168,8 +168,8 @@ eu-cli shell --uid 100000001
 - `target <uid>` remembers a player, and `target off` forgets it. The prompt shows the remembered
   player (`@100000001 > `).
 - Ctrl-C clears the line being typed. While a reply is pending, Ctrl-C stops waiting for it, and
-  the server may still run the line. Ctrl-D closes the shell. History is kept until the shell
-  closes.
+  the server may still run the line. Ctrl-D, `exit` or `quit` closes the shell. History is kept
+  until the shell closes.
 
 `shell` prints text only and refuses `--output json`. Scripts use `run`.
 

@@ -34,6 +34,7 @@ const SUGGEST_DEADLINE: Duration = Duration::from_secs(2);
 #[derive(Debug, PartialEq, Eq)]
 enum Input {
     Nothing,
+    Exit,
     /// The words after `help`: none, a page, or a command and its subcommands.
     Help(Vec<String>),
     ShowTarget,
@@ -58,7 +59,7 @@ struct Shell<'r> {
 /// Shown after the cursor only; the Right arrow must not type it into the line.
 struct Shape(String);
 
-/// Reads lines until Ctrl-D, each run on the region with the remembered target.
+/// Reads lines until Ctrl-D or `exit`, each run on the region with the remembered target.
 pub fn run(runtime: &Runtime, client: Client, region: String, target: Option<u32>) -> ExitCode {
     let config = Config::builder()
         .completion_type(CompletionType::List)
@@ -104,6 +105,10 @@ pub fn run(runtime: &Runtime, client: Client, region: String, target: Option<u32
             }
         };
 
+        if input(&line) == Input::Exit {
+            return ExitCode::SUCCESS;
+        }
+
         let shell = editor.helper_mut().expect("the editor was given the shell");
 
         // A closed stdout ends the shell, as nobody is left to read the replies.
@@ -118,7 +123,7 @@ pub fn run(runtime: &Runtime, client: Client, region: String, target: Option<u32
 impl Shell<'_> {
     fn answer(&mut self, line: &str) -> Vec<String> {
         let reply = match input(line) {
-            Input::Nothing => return Vec::new(),
+            Input::Nothing | Input::Exit => return Vec::new(),
             Input::Run => return self.run_line(line),
             Input::Help(words) => match self.commands() {
                 Ok(commands) => help(&commands, &words),
@@ -283,6 +288,10 @@ fn input(line: &str) -> Input {
     let name = first.text.strip_prefix(['/', '!']).unwrap_or(&first.text);
     if name.eq_ignore_ascii_case("help") {
         return Input::Help(rest.iter().map(|word| word.text.clone()).collect());
+    }
+    let quits = name.eq_ignore_ascii_case("exit") || name.eq_ignore_ascii_case("quit");
+    if quits && rest.is_empty() {
+        return Input::Exit;
     }
     if !is_target(name) {
         return Input::Run;
@@ -584,6 +593,14 @@ mod tests {
             Input::BadTarget("Lumine".to_owned())
         );
         assert_eq!(input("target 1 2"), Input::BadTarget("1 2".to_owned()));
+    }
+
+    #[test]
+    fn exit_or_quit_alone_closes_the_shell() {
+        assert_eq!(input("exit"), Input::Exit);
+        assert_eq!(input("/QUIT"), Input::Exit);
+        assert_eq!(input("exit now"), Input::Run);
+        assert_eq!(input(r#""quit""#), Input::Run);
     }
 
     #[test]
