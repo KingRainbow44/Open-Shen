@@ -2193,10 +2193,12 @@ impl Node {
         let Asked { message, sender, context, reply, via } = asked;
         let mut asks: BTreeMap<Partition, ReannounceReq> = BTreeMap::new();
         let mut local = ReannounceReq::default();
+        let mut local_parts = BTreeSet::new();
         for player in message.players {
             let partition = self.map.of_uid(Uid(player.uid));
             if self.answers(partition, via.as_ref()) {
                 local.players.push(player);
+                local_parts.insert(partition);
             } else if via.is_none() {
                 asks.entry(partition).or_default().players.push(player);
             }
@@ -2205,6 +2207,7 @@ impl Node {
             let partition = self.map.of_uid(Uid(home.owner_uid));
             if self.answers(partition, via.as_ref()) {
                 local.homes.push(home);
+                local_parts.insert(partition);
             } else if via.is_none() {
                 asks.entry(partition).or_default().homes.push(home);
             }
@@ -2234,11 +2237,17 @@ impl Node {
         );
 
         let uids = |uids: Vec<Uid>| uids.into_iter().map(|uid| uid.0).collect();
+        // Taken by none, so the game announces them again once this copy has its registration.
+        let unheard = match outcome.unregistered {
+            true => local_parts.iter().map(|part| u32::from(part.0)).collect(),
+            false => Vec::new(),
+        };
         let answered = ReannounceRsp {
             retcode: Retcode::SUCC.0,
             conflicting_uids: uids(outcome.conflicting_players),
             conflicting_homes: uids(outcome.conflicting_homes),
             partition_count: u32::from(self.map.count()),
+            missing_partitions: unheard,
             ..ReannounceRsp::default()
         };
 
@@ -2251,8 +2260,11 @@ impl Node {
             for part in parts {
                 all.conflicting_uids.extend(part.conflicting_uids);
                 all.conflicting_homes.extend(part.conflicting_homes);
+                all.missing_partitions.extend(part.missing_partitions);
             }
-            all.missing_partitions = missing;
+            all.missing_partitions.extend(missing);
+            all.missing_partitions.sort_unstable();
+            all.missing_partitions.dedup();
             all
         });
     }
@@ -3195,6 +3207,7 @@ mod tests {
         assert_eq!(registered.retcode, Retcode::SUCC.0);
         assert_eq!(reannounced.retcode, Retcode::SUCC.0);
         assert!(reannounced.conflicting_uids.is_empty());
+        assert!(reannounced.missing_partitions.is_empty());
         assert!(located.players.is_empty());
         node.stop().await;
     }
@@ -4871,5 +4884,24 @@ mod tests {
 
         assert!(node.store.servers.get(ServiceKind::Game, gone.id).is_none());
         assert!(node.store.servers.get(ServiceKind::Game, live.id).is_some());
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_reannounce_from_a_game_this_node_has_not_seen_register_names_its_partitions() {
+        let bus = InProcessBus::new();
+        let node = start_node(&bus).await;
+        let game_server = broker(&bus, ServiceKind::Game, 1);
+
+        let unheard = reannounce(&game_server, 7, 10).await;
+        register(&game_server).await;
+        let heard = reannounce(&game_server, 7, 10).await;
+
+        assert_eq!(unheard.missing_partitions, [0]);
+        assert!(heard.missing_partitions.is_empty());
+        assert_eq!(
+            presence(&game_server, 7).await,
+            Some(PlayerPresence::ONLINE)
+        );
+        node.stop().await;
     }
 }

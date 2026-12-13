@@ -119,6 +119,8 @@ pub struct ReannounceOutcome {
     pub displaced_players: Vec<(ServerId, Uid)>,
     /// Homes won from another game, with that game's epoch, to drop there.
     pub displaced_homes: Vec<(ServerId, Uid, HomeEpoch)>,
+    /// Was nothing taken because this copy hasn't seen the announcer register yet?
+    pub unregistered: bool,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -198,16 +200,15 @@ impl NodeStore {
         homes: &[AnnouncedHome],
     ) -> ReannounceOutcome {
         let mut outcome = ReannounceOutcome::default();
-        let registered = game.kind == ServiceKind::Game
-            && self
-                .servers
-                .get(game.kind, game.id)
-                .is_some_and(|record| record.identity.incarnation == game.incarnation);
-        if !registered {
+        let held = self.servers.get(game.kind, game.id);
+        let held = held.map(|record| record.identity.incarnation);
+        if game.kind != ServiceKind::Game || held != Some(game.incarnation) {
             debug!(
                 "re-announce from unregistered game {} ignored",
                 game.id.get()
             );
+            // An older process is superseded; a newer or unknown one announces again later.
+            outcome.unregistered = held.is_none_or(|held| held < game.incarnation);
             return outcome;
         }
 

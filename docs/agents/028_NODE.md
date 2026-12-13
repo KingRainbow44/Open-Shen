@@ -667,7 +667,10 @@ NATS without `jetstream_domain`, or a lost bucket).
    in chunks of at most 1000 players. Partitions the answer names in `missing_partitions` are
    announced again after 1 s, then 2, 4 and on up to 30 s, until every one answered; a new ask
    joins what is still owed and goes out at once.
-4. `reannounce` inserts missing entries and calls `epochs.observe` on each epoch, `Offline`
+4. A re-announce from a game this node hasn't seen register (unknown, or a newer incarnation)
+   takes nothing and names its partitions in `missing_partitions`, so the game sends them again;
+   one from an older incarnation is superseded and answered with nothing missing.
+   `reannounce` inserts missing entries and calls `epochs.observe` on each epoch, `Offline`
    players' included. An epoch more than 2^32 above node's clock is refused and logged (human),
    every entry measured against the clock as node started (`EpochClock::lead_limit`), so neither
    entry order nor the order of chunks and games can change the outcome (agent). A refused epoch
