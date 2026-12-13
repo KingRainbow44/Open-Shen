@@ -1358,7 +1358,7 @@ follow these answers.
 - [12-13-2026] (03:45:00) Phase 12 reworked on `feat/node-partitions` after two reviews; design in
   028 "State in the region's bucket":
   - a partition opened empty asks games for its uids (`node.reannounce.ask`) and refuses only its
-    own logins, for the window from the ask; count, online and re-announce name the partitions
+    own logins, transfers into it and its home claims and lookups, for the window from the ask; count, online and re-announce name the partitions
     nobody served (`missing_partitions`), and a game re-announces those after 1 s, doubling up to
     30 s, until every partition answered; a locate into one fails `Unavailable`;
   - a node refuses to serve beside another partition or bucket count in `meta`, or beside a

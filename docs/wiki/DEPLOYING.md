@@ -755,8 +755,8 @@ its own id.
   and only their heartbeat replies wait; the copy that takes it over announces the servers that
   registered or left meanwhile.
 - A copy that takes over partitions whose state is gone asks the game servers to report their
-  players in those partitions again. Only logins in those partitions wait, for one recovery
-  window.
+  players in those partitions again. Only logins, transfers and home entries for players in those
+  partitions wait, for one recovery window.
 - The partition and bucket counts are fixed for the region, and every node must use the same
   ones. A node with other values refuses to start. To change them, stop every node of the
   region, empty its node buckets, change `partitions` or `buckets` and start them again: the game

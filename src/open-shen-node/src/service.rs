@@ -912,6 +912,28 @@ impl Node {
         self.owned.contains_key(&partition) && via.is_none_or(|via| via.contains(&partition))
     }
 
+    /// Whether `partition` was opened empty and its uids may not all be re-announced yet.
+    fn recovering(&self, partition: Partition) -> bool {
+        self.recovering
+            .get(&partition)
+            .is_some_and(|until| *until > Instant::now())
+    }
+
+    /// Fails `reply` when `partition` is recovering, as its state would read as empty.
+    fn refuse_recovering<R>(&mut self, partition: Partition, reply: Reply<R>) -> Option<Reply<R>>
+    where
+        R: Message + Send + Sync + 'static,
+    {
+        if !self.recovering(partition) {
+            return Some(reply);
+        }
+
+        let recovering = format!("node partition {} is recovering, retry", partition.0);
+        let refused = held_failure(reply, FailStatus::Unavailable, recovering);
+        self.hold(Covers::Nothing, refused);
+        None
+    }
+
     /// Partition 0's owner answers registrations, decides liveness and publishes the registry.
     fn keeps_registry(&self) -> bool {
         self.owned.contains_key(&PartitionMap::REGION)
@@ -2138,9 +2160,17 @@ impl Node {
         let (gate, uid) = (asked.sender.id, Uid(asked.message.uid));
         let session = asked.message.session_id;
         let now = Instant::now();
-        let result = match self.recovering.get(&partition) {
-            Some(until) if *until > now => Err(LoginRefusal::Recovering),
-            _ => self
+        // A target read here, not looked up, is decided on this node's state of its partition.
+        let target = match (intent, &remote) {
+            (LoginIntent::TransferToPlayer(target) | LoginIntent::TransferToHome(target), None) => {
+                Some(self.map.of_uid(target))
+            }
+            _ => None,
+        };
+        let result = match self.recovering(partition) || target.is_some_and(|t| self.recovering(t))
+        {
+            true => Err(LoginRefusal::Recovering),
+            false => self
                 .store
                 .login_begin_with(gate, session, uid, intent, remote, now),
         };
@@ -2572,13 +2602,16 @@ impl Node {
             return;
         };
         let game = asked.sender.id;
+        let Some(reply) = self.refuse_recovering(partition, asked.reply) else {
+            return;
+        };
         let claim = self.store.home_claim(game, owner);
         let (outcome, game_id, home_epoch) = match claim {
             HomeClaim::Granted(epoch) => (HomeClaimOutcome::GRANTED, game.get(), epoch.get()),
             HomeClaim::HostedElsewhere(host) => (HomeClaimOutcome::HOSTED_ELSEWHERE, host.get(), 0),
         };
 
-        let reply = ClaimHomeRsp {
+        let claimed = ClaimHomeRsp {
             retcode: Retcode::SUCC.0,
             outcome,
             game_id,
@@ -2586,7 +2619,7 @@ impl Node {
             ..ClaimHomeRsp::default()
         };
 
-        self.hold(Covers::One(partition), held_reply(asked.reply, reply));
+        self.hold(Covers::One(partition), held_reply(reply, claimed));
     }
 
     fn on_home_release(&mut self, notify: Incoming<ReleaseHomeNotify>) {
@@ -2608,14 +2641,17 @@ impl Node {
         let Some((partition, asked)) = self.local(owner, NodeRelayOp::HOME_LOCATE, asked) else {
             return;
         };
+        let Some(reply) = self.refuse_recovering(partition, asked.reply) else {
+            return;
+        };
         let host = self.store.home_locate(owner);
-        let reply = LocateHomeRsp {
+        let located = LocateHomeRsp {
             retcode: Retcode::SUCC.0,
             hosted: host.is_some(),
             game_id: host.map_or(0, ServerId::get),
             ..LocateHomeRsp::default()
         };
-        self.hold(Covers::One(partition), held_reply(asked.reply, reply));
+        self.hold(Covers::One(partition), held_reply(reply, located));
     }
 
     fn on_commands_list(&mut self, asked: Asked<ListCommandsReq, ListCommandsRsp>) {
@@ -5017,5 +5053,54 @@ mod tests {
         assert!(old.is_none());
         assert!(!node.is_finished());
         node.abort();
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_partition_opened_empty_refuses_home_transfers_claims_and_lookups_into_it() {
+        let bus = InProcessBus::new();
+        let admin = broker(&bus, ServiceKind::Admin, 1);
+        let leases = Kv::open_leases(&admin, "dev_node_leases").await.unwrap();
+        let mut asks = admin
+            .subscribe(&admin.topic(&node::REANNOUNCE_ASK), Delivery::Fanout)
+            .await
+            .unwrap();
+        let nodes = [spawn_split(&bus, 1, 4).await, spawn_split(&bus, 2, 4).await];
+        let owners = settled(&leases, 2, 4).await;
+        let (game_server, gate) = (
+            broker(&bus, ServiceKind::Game, 1),
+            broker(&bus, ServiceKind::Gate, 1),
+        );
+        register(&game_server).await;
+        let alive = keep_alive(&game_server);
+        tokio::time::sleep(RECOVERED).await;
+        drained(&mut asks).await;
+        let lost = owners[&1].clone();
+        for &partition in &lost {
+            let kv = bucket_of(&admin, partition, 4).await;
+            for entry in kv.scan(&format!("p{partition}.")).await.unwrap() {
+                kv.delete(&entry.key, None, &Tenure::LOCAL).await.unwrap();
+            }
+        }
+        nodes[0].abort();
+        let asked = tokio::time::timeout(WAIT, asks.next()).await;
+        asked.expect("asked in time").unwrap();
+        let (guest, owner) = (fresh_in(owners[&2][0], 0), fresh_in(lost[0], 0));
+
+        let to_home = login_begin_req::Intent::TransferToHome(owner);
+        let transfer = try_begin(&gate, guest, to_home).await.unwrap();
+        let claim = ClaimHomeReq { owner_uid: owner, ..ClaimHomeReq::default() };
+        let route = game_server.route(&node::HOME_CLAIM);
+        let claimed = game_server
+            .request(&route, &claim, &Context::default())
+            .await;
+        let request = LocateHomeReq { owner_uid: owner, ..LocateHomeReq::default() };
+        let route = gate.route(&node::HOME_LOCATE);
+        let located = gate.request(&route, &request, &Context::default()).await;
+
+        assert_eq!(transfer.outcome, LoginOutcome::NODE_RECOVERING);
+        assert!(claimed.is_err(), "{claimed:?}");
+        assert!(located.is_err(), "{located:?}");
+        nodes[1].abort();
+        alive.abort();
     }
 }

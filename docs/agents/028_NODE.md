@@ -664,7 +664,10 @@ NATS without `jetstream_domain`, or a lost bucket).
 
 1. Each partition opened empty refuses logins for its uids with `Recovering` for
    `recovery_window` (10 s, twice the heartbeat interval; agent, accepted) from node's
-   re-announce ask; the gate shows the client a retry. Every other operation works.
+   re-announce ask; the gate shows the client a retry. A transfer to a host or home in it is
+   refused the same way, and a home claim or lookup for its uids fails `Unavailable`, as its
+   empty state would hand a home another game still hosts to a new one. Every other operation
+   works.
 2. It publishes `R.node.started` when the incarnation is new, and `R.node.reannounce.ask` naming
    the empty partitions. Every presence client re-registers when it sees a new node incarnation
    on `node.started`, or on any heartbeat answered `Unknown`.
