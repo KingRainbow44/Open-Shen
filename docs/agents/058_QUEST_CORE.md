@@ -2298,11 +2298,10 @@ its permission node).
   800308 accepts on 99902 alone (3.4 row too) and nothing accepts on it, so once it finished it
   was 8003's highest-order live rewind step with no live step after it; the login rollback took
   the begin exec deviation and removed and accepted it again (both login bursts show it state 2
-  with `accept_time` the login second). Official `internalRollbackParentQuest` only zeroes the
-  counters of a target with no begin exec and leaves it `Finished`.
+  with `accept_time` the login second), so the client offered Paimon's talk again.
   - The deviation now applies only when it undoes something: a target that is `Finished`, has no
-    begin exec and has no live step after it stays as it is (vars and the rewind move still run,
-    as official). 357's domain case (a live 35722 past 35721) and 39401 (a begin exec) are
+    begin exec and has no live step after it stays as it is (vars and the rewind move still
+    run). 357's domain case (a live 35722 past 35721) and 39401 (a begin exec) are
     unchanged.
   - Tests (`lifecycle.rs`): `a_finished_rewind_step_with_no_begin_exec_stays_finished_through_a_relog`
     (seen failing first); `login_drops_a_rewind_step_whose_conds_no_longer_hold_before_accepting_its_next`
