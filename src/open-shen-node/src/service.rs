@@ -409,6 +409,8 @@ impl Announcing {
 /// Each partition's lease holder, by node id.
 type Owners = BTreeMap<Partition, ServerId>;
 
+type LoadDone = (Partition, Result<Loaded, LoadError>);
+
 struct Node {
     /// Taken by `serve`, which holds them for the node's life.
     subjects: Option<Subjects>,
@@ -420,7 +422,7 @@ struct Node {
     owned: BTreeMap<Partition, Owned>,
     /// Partitions being read off the loop, each with its task and whether it is a new term.
     loading: BTreeMap<Partition, (AbortHandle, bool)>,
-    loads: JoinSet<(Partition, Result<Loaded, LoadError>)>,
+    loads: JoinSet<LoadDone>,
     load_slots: Arc<Semaphore>,
     recovery_window: Duration,
     /// Partitions opened empty, refusing logins until the window after their re-announce ask.
@@ -991,7 +993,7 @@ impl Node {
     /// Serves a partition once read, or says why the node stops.
     async fn on_loaded(
         &mut self,
-        done: Result<(task::Id, (Partition, Result<Loaded, LoadError>)), JoinError>,
+        done: Result<(task::Id, LoadDone), JoinError>,
     ) -> Result<Option<Ended>, NodeError> {
         let (task, (partition, loaded)) = match done {
             Ok(done) => done,
