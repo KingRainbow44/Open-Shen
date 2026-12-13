@@ -6,8 +6,8 @@ use open_shen_commands::reader::quote;
 use open_shen_commands::{ArgValue, Args, CommandTree, Parsed, PlayerSpec, RAW_WORDS, Reply};
 use open_shen_i18n::Locale;
 
+use crate::aim::{Aim, aim};
 use crate::dispatch::Line;
-use crate::expand::{Aim, aim};
 
 /// A parsed line with its target, and the args and canonical form its handler goes by.
 pub(crate) struct Aimed {

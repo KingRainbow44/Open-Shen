@@ -9,6 +9,19 @@ runs them on this process, and writes the audit rows the router never sees.
 
 ---
 
+- `src/aim/form.rs`: `aimed`, a parsed line's `Aim`, whether it fell back on the remembered target,
+  the args its handler gets and its `Form`, the canonical line with any target written in, and its
+  canonical and typed words (quotes kept) for a routed command; a legacy line's words as args, as
+  typed and as a line (`Form::Legacy`, `LegacyWord`, `legacy_args`, `legacy_line`), for tree-less
+  peers and kept for one release.
+- `src/aim/mod.rs`: `aim`, a line's target down to one uid or `@a`/`@w`, its refusal a message id (a
+  legacy line's `@<uid>`, `@s`, `@a` or `@w` word through `take_selector`, for tree-less peers and
+  kept for one release, the remembered target, the caller), `anchor`, the player whose world `@w`
+  means, and `refused`, the `.others` and `command.selector.many` grants that adds (`.others` for a
+  position's player too).
+- `src/aim/online.rs`: `OnlineTable`, node's online table as last fetched, the `Players` the
+  `player` argument resolves nicknames and bare uids against, and `Watched`, when a line needs a
+  fresh one: a miss that matters, at most once a second, or a hit on a table 30 seconds old.
 - `src/audit.rs`: `Row`, the audit entry of a refusal or a local run, with the typed and
   canonical line.
 - `src/dispatch.rs`: `Dispatcher` (one `Line` in, one `Executed` out, `execute_audited` for
@@ -23,22 +36,12 @@ runs them on this process, and writes the audit rows the router never sees.
   caller may not run, `~` positions made absolute against the caller's `origin` once the grants
   pass and before any op is built (read only for a player's line with a `~` word; refused for a
   moved player outside the caller's world).
-- `src/expand.rs`: `aim`, a line's target down to one uid or `@a`/`@w`, its refusal a message id
-  (a legacy line's `@<uid>`,
-  `@s`, `@a` or `@w` word through `take_selector`, for tree-less peers and kept for one release, the
-  remembered target, the caller), `anchor`, the player whose world `@w` means, and `refused`, the
-  `.others` and `command.selector.many` grants that adds (`.others` for a position's player too).
 - `src/fan_out.rs`: `fan_out`, at most `MAX_FAN_OUT` calls in flight, each on the deadline `track`
   gives it, cut off at `FAN_OUT_DEADLINE`, none sent with under `MIN_CALL_TIME` of it left, and
   `fold`, a count line (none confirmed in time when every call ran out of time), then the replies
   once when alike, else a line per failure (an unsent call's naming its player, a late one's saying
   it may still finish, a remote's own timeout as it came, an error reply's), per warning in the
   warning color and per reply, cut to "...and N more.", with the worst status when none failed.
-- `src/form.rs`: `aimed`, a parsed line's `Aim`, whether it fell back on the remembered target,
-  the args its handler gets and its `Form`, the canonical line with any target written in, and
-  its canonical and typed words (quotes kept) for a routed command; a legacy line's words as args,
-  as typed and as a line (`Form::Legacy`, `LegacyWord`, `legacy_args`, `legacy_line`), for
-  tree-less peers and kept for one release.
 - `src/hook.rs`: `Hooks`, what the game supplies (`prepare`, `run_local`, `track` with its
   per-call deadline, `remote` by the tree hash another game sent, `lookup`, `locale`, the `Context` locale
   of a line's language, `origin`, where a
@@ -46,9 +49,6 @@ runs them on this process, and writes the audit rows the router never sees.
   `operator`, the key a caller's account calls are signed with), `Call` (with the canonical and typed words a routed world command
   carries), `Prepared` (`Proto`, a gate change for the router's `proto_op`), `AccountCall`.
 - `src/lib.rs`: The crate's public items.
-- `src/online.rs`: `OnlineTable`, node's online table as last fetched, the `Players` the
-  `player` argument resolves nicknames and bare uids against, and `Watched`, when a line needs a
-  fresh one: a miss that matters, at most once a second, or a hit on a table 30 seconds old.
 - `src/outcome.rs`: A finished call's reply or error as a `Reply`.
 - `src/remote.rs`: `install`, node's `ListCommandsRsp` as the registry's remote commands, each row
   read by `CommandInfo::row_tree` and routed by the hash it came with (none for a tree-less peer's

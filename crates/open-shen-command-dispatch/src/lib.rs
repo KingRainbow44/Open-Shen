@@ -1,12 +1,10 @@
 //! Runs parsed command lines: aims, routes or runs them, and audits what the router never sees.
 
+mod aim;
 mod audit;
 mod dispatch;
-mod expand;
 mod fan_out;
-mod form;
 mod hook;
-mod online;
 mod outcome;
 mod remote;
 
