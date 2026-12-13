@@ -583,6 +583,7 @@ fn region_needs() -> BTreeSet<(String, String)> {
     let global = |op: &str| format!("global.sdk.{op}");
     let mut needs: BTreeSet<_> = sdk::REGION_RPCS
         .iter()
+        .chain(&sdk::SIGNED_RPCS)
         .map(|op| ("service".to_owned(), global(op)))
         .collect();
     needs.extend(
@@ -632,6 +633,26 @@ fn every_leaf_region_imports_exactly_what_the_catalogue_says_it_needs() {
     for region in ["eu", "na"] {
         let header = format!("region_{region}: {{");
         assert_eq!(infra_imports(&accounts, &header), needs, "{region}");
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn every_leaf_region_imports_the_rpcs_an_operator_signs() {
+    let script = inline_config(INFRA_LEAF_COMPOSE, "nats-leaf-accounts").replace("$$", "$");
+    let script = script.replace("cat > /etc/nats/leaf-accounts.conf <<EOF", "cat <<EOF");
+    let script = script.replace("exec nats-server -c /etc/nats/leaf.conf", "exit 0");
+    let output = std::process::Command::new("sh")
+        .args(["-c", &script])
+        .env("NATS_LEAF_USERS", format!("eu:{}", "ab".repeat(16)))
+        .output()
+        .unwrap();
+    let accounts = String::from_utf8(output.stdout).unwrap();
+
+    let imports = infra_imports(&accounts, "region_eu: {");
+    for operation in sdk::SIGNED_RPCS {
+        let import = ("service".to_owned(), format!("global.sdk.{operation}"));
+        assert!(imports.contains(&import), "{operation}");
     }
 }
 

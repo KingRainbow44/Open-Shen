@@ -25,6 +25,10 @@ and the registration page.
 - `src/accounts/name.rs`: `Username` and `Email` parsing, lowercased, `NameError`.
 - `src/accounts/one_time.rs`: `OneTimeKind`, `issue_one_time` (bound to an email, replacing the
   earlier token of its kind) and `redeem_one_time` (spent even when expired).
+- `src/accounts/operator.rs`: Operator tokens (`TokenKind::Operator`): `login_operator` (only for
+  an account holding a node `SIGNED_NODES` lists), `end_operator`, `verify_operator` (time window,
+  HMAC against the account's live operator or combo tokens, nonce in `NONCES_BUCKET`, standing),
+  `OperatorRefusal`.
 - `src/accounts/password.rs`: `ClientPassword`, `reveal` (RSA PKCS#1 v1.5 under the password key
   or plain, per `sdk.password_transport`), `PasswordPolicy` (8 to 128 characters).
 - `src/accounts/recovery.rs`: Password change and reset on `Accounts`.
@@ -77,14 +81,17 @@ and the registration page.
   key but its own region's `clock/<region>`; multi lists settings for that clock too; a game's
   `account.get_many` takes at most 100 ids, read in one store query, and leaves unknown ones
   out; a request from another NATS account only from `region_<name>` naming that region, for
-  `sdk::REGION_RPCS`, its `setting.put` held to the region's clock and maintenance keys), the
+  `sdk::REGION_RPCS`, its `setting.put` held to the region's clock and maintenance keys, and for
+  `sdk::SIGNED_RPCS` once an operator's signature verified and its account holds the nodes and
+  passes the grant guard, audited as `account <id>`), the
   `G.sdk.account.changed` publishes (numbered per sdk incarnation, the last number repeated
   every 5 s) and `G.sdk.setting.changed` publishes (drained for up to 5 s at shutdown),
   `G.sdk.plugin.kv.call` (the global plugin key-value rows, for sdk and dispatch plugin hosts)
   and its `G.sdk.plugin.kv` fan-out, `ListenerEnded`, `retcode` and `AccountInfo`.
 - `src/config.rs`: `[sdk]` (`SdkConfig`, `TurnstileConfig` and its `secret_file`, `[sdk.frontend]`, `[sdk.http]`
   as bootstrap's `HttpConfig`, `country`, `[sdk.geoip]`, `static_dir`, `[sdk.announcements]`,
-  `gacha_history_days`, `pack_path`, `gate_address`, `gate_addresses`, `public_url`),
+  `gacha_history_days`, `pack_path`, `gate_address`, `gate_addresses`, `public_url`,
+  `operator_token_ttl_secs`),
   `load_config` and its checks (it also takes `[crypto] keys_dir`,
   `[broker] heartbeat_interval_ms` and `[dispatch] public_url`, both `public_url`s held to bare
   origins, and loads the stub overrides and announcement files),
@@ -133,6 +140,8 @@ and the registration page.
   stubs, 1 MiB body limit, request logging, the `unhandled` info line and 404 for unknown paths
   other than the free pay page, and for unregistered methods), `unknown` (that fallback, public so assembled routers reuse it),
   `prefixed`, `health` (`GET /healthz`), the `/admin/mi18n` version answer.
+- `src/http/operator.rs`: `POST /operator/login` and `/operator/logout`, the admin CLI's operator
+  token behind the failed-login limiter.
 - `src/http/patch.rs`: `GET /starlight/patchConfig` (`sdkKey`, `checkSignKey`, `useSdkRsa`),
   `rsa_key_xml`, `patch_config_body`; `GET /server.json` for the patch's `--server` (`sdkServer`
   from `[sdk] public_url` else the request's origin, 400 when that is no origin;

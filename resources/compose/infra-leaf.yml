@@ -17,14 +17,16 @@ configs:
             }
     nats-leaf-accounts:
         # Each leaf logs in to its own account, which imports only these; deploy_files checks them.
+        # sdk serves the `signed` ones to a region only with an operator's signature.
         content: |
             set -eu
             sdk="token.verify account.get account.get_many authkey.issue setting.list setting.put audit.append audit.list"
+            signed="account.create account.set_permissions account.replace_permissions account.ban account.unban account.delete account.reactivate api_key.create api_key.list api_key.revoke"
             services=
             for kind in sdk dispatch; do
                 services="$$services global.$$kind.plugin.msg global.$$kind.plugin.cast global.$$kind.*.plugin.msg"
             done
-            for op in $$sdk; do services="$$services global.sdk.$$op"; done
+            for op in $$sdk $$signed; do services="$$services global.sdk.$$op"; done
             fanouts="global.sdk.account.changed global.sdk.setting.changed"
 
             infra_imports=

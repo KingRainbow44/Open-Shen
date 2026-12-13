@@ -15,7 +15,7 @@ use open_shen_sdk::accounts::{Accounts, BanUntil, CreateAccount, NewAccountSourc
 use open_shen_sdk::config::load_password_key;
 use open_shen_sdk::http::{SdkState, router};
 use open_shen_sdk::load_config;
-use open_shen_types::{AccountId, UnixMillis};
+use open_shen_types::{AccountId, PermissionSet, UnixMillis};
 use serde_json::{Value, json};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpStream};
@@ -1084,5 +1084,74 @@ mod plugins {
         assert_eq!(retcode(&answer), 0, "{answer}");
         let heard = command(&ruled.host, "rules", "heard");
         assert_eq!(heard, "registered alice from 127.0.0.1");
+    }
+}
+
+async fn operator(harness: &Harness, username: &str) -> AccountId {
+    let id = harness.create(username).await;
+    let ban = PermissionSet::parse("admin.account.ban").unwrap();
+    let set = harness.accounts.set_permissions(id, ban, UnixMillis::now());
+    set.await.unwrap();
+
+    id
+}
+
+async fn operator_login(harness: &Harness, username: &str, password: &str) -> (StatusCode, Value) {
+    let body = json!({ "username": username, "password": password }).to_string();
+    let (status, body) = harness
+        .post_raw("/operator/login", body.into_bytes(), false)
+        .await;
+
+    (status, serde_json::from_slice(&body).unwrap())
+}
+
+#[tokio::test]
+async fn operator_login_answers_a_token_that_logout_ends() {
+    let harness = harness("").await;
+    let id = operator(&harness, "alice").await;
+
+    let (status, reply) = operator_login(&harness, "alice", PASSWORD).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(reply["account_id"].as_u64(), Some(u64::from(id.0)));
+    assert!(reply["expires_at_ms"].as_u64().unwrap() > UnixMillis::now().0);
+    let token = reply["token"].as_str().unwrap();
+    let secret = TokenSecret::parse(token).unwrap();
+    let hash = secret.hash();
+    let stored = harness.store.token(TokenKind::Operator, hash.as_str());
+    assert_eq!(stored.await.unwrap().unwrap().account_id, id);
+
+    let logout = json!({ "token": token }).to_string().into_bytes();
+    let (status, _) = harness.post_raw("/operator/logout", logout, false).await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    let stored = harness.store.token(TokenKind::Operator, hash.as_str());
+    assert!(stored.await.unwrap().is_none());
+}
+
+#[tokio::test]
+async fn operator_login_refuses_a_wrong_password_and_an_account_without_admin_nodes() {
+    let harness = harness("").await;
+    operator(&harness, "alice").await;
+    harness.create("bob").await;
+
+    let (status, reply) = operator_login(&harness, "alice", "wrong horse!").await;
+    assert_eq!(
+        (status, reply["code"].as_str()),
+        (StatusCode::UNAUTHORIZED, Some("invalid_credentials"))
+    );
+    let (status, reply) = operator_login(&harness, "bob", PASSWORD).await;
+    assert_eq!(
+        (status, reply["code"].as_str()),
+        (StatusCode::UNAUTHORIZED, Some("invalid_credentials"))
+    );
+}
+
+#[tokio::test]
+async fn operator_logout_of_an_unknown_token_answers_no_content() {
+    let harness = harness("").await;
+
+    for token in ["Abc123Abc123Abc123Abc123Abc123Ab", "not a token"] {
+        let body = json!({ "token": token }).to_string().into_bytes();
+        let (status, _) = harness.post_raw("/operator/logout", body, false).await;
+        assert_eq!(status, StatusCode::NO_CONTENT, "{token}");
     }
 }

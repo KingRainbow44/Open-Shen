@@ -29,6 +29,7 @@ pub struct TokenTtl {
     pub password_reset: Duration,
     pub email_verify: Duration,
     pub email_change: Duration,
+    pub operator: Duration,
 }
 
 #[derive(Clone)]

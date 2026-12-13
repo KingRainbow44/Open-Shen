@@ -42,6 +42,9 @@ pub struct SdkConfig {
     pub combo_token_ttl_secs: u64,
     #[serde(default = "defaults::authkey_ttl")]
     pub authkey_ttl_secs: u64,
+    /// How long an `open-shen-cli login` signs account calls for.
+    #[serde(default = "defaults::operator_ttl")]
+    pub operator_token_ttl_secs: u64,
     #[serde(default = "defaults::delete_grace")]
     pub delete_grace_secs: u64,
     #[serde(default = "defaults::login_failures_per_account")]
@@ -279,6 +282,7 @@ fn check_nonzero(config: &SdkConfig) -> Result<(), (&'static str, String)> {
         ("session_token_ttl_secs", config.session_token_ttl_secs),
         ("combo_token_ttl_secs", config.combo_token_ttl_secs),
         ("authkey_ttl_secs", config.authkey_ttl_secs),
+        ("operator_token_ttl_secs", config.operator_token_ttl_secs),
         ("delete_grace_secs", config.delete_grace_secs),
         (
             "login_failures_per_account",
@@ -337,6 +341,10 @@ mod defaults {
 
     pub(super) fn combo_ttl() -> u64 {
         24 * 60 * 60
+    }
+
+    pub(super) fn operator_ttl() -> u64 {
+        12 * 60 * 60
     }
 
     pub(super) fn authkey_ttl() -> u64 {
@@ -416,6 +424,7 @@ kind = "in_process"
         assert_eq!(config.registration, Registration::Closed);
         assert_eq!(config.session_token_ttl_secs, 2_592_000);
         assert_eq!(config.combo_token_ttl_secs, 86_400);
+        assert_eq!(config.operator_token_ttl_secs, 43_200);
         assert_eq!(config.delete_grace_secs, 604_800);
         assert_eq!(config.login_failures_per_account, 5);
         assert_eq!(config.login_failures_per_address, 20);
@@ -571,6 +580,7 @@ kind = "in_process"
             "session_token_ttl_secs",
             "combo_token_ttl_secs",
             "authkey_ttl_secs",
+            "operator_token_ttl_secs",
             "delete_grace_secs",
             "login_failures_per_account",
             "login_failures_per_address",
