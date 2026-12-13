@@ -374,6 +374,13 @@ sign-in has expired or was already used. Please try again." in the client, and c
 login from the player's address. While `require_email_verification` is on, the ticket route
 answers `email_unverified` for an account without a verified address.
 
+After a website sign-in, the client signs in again on its cached session token, as it does after a
+password sign-in, so returning to the title screen or restarting the game does not need the
+website again. The sdk's `loadConfig` answer tells the client to do so for 30 days after the
+sign-in, the default `session_token_ttl_secs`. With a different `session_token_ttl_secs`, the
+cached sign-in ends at whichever of the two comes first, and the client then asks the player to
+sign in again.
+
 ### Client addresses behind a proxy (`[sdk.http]`)
 
 The sdk limits sign-in and registration attempts per client address. Behind a proxy, it reads

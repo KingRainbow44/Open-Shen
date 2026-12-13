@@ -17534,6 +17534,7 @@ Crates: sdk (`accounts/`, `http/login/passport.rs`, `http/login/shield.rs`, `htt
   - [ ] **In-game:** press Google again, and instead of signing in on the website, hand the client's callback the ticket the first check used (`curl "http://127.0.0.1:<port>/callback/?token=<used ticket>"`, the port from the browser's address bar); the client's waiting dialog shows "This sign-in has expired or was already used. Please try again." and no login happens.
   - [ ] **In-game:** with the patched client on a server whose sdk serves the new stubs, open the login panel; the Google, X and Facebook buttons show and Apple's does not (Discord's button may show as well, the client draws it on its own), and pressing any of them opens `<frontend_url>/game-login` in the browser.
   - [ ] **In-game:** sign in on the website with Discord, rename the `discord-...` account there and set a password on the account page, then log into the game by password with the new name; the client reaches the door screen logged in.
+  - [ ] **In-game:** sign in through the website (Google button, Discord on the website), enter the world, then return to the title screen and sign in again without the website; the client logs in on its cached session (`verifySToken`) and reaches the door screen, with no "This sign-in has expired or was already used." toast.
 
 ### 14.4 SDK web endpoints
 Crates: sdk (`http/`), bootstrap (`http/mod.rs`, `http/client_ip.rs`, `http/limiter.rs`), resources. Plans: 024, 023, 063, 064. Milestones: M1, M8.
