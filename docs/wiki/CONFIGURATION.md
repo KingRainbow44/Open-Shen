@@ -646,6 +646,24 @@ operator_token_ttl_secs = 43200   # the default: 12 hours
   operators who used it.
 - 0 stops sdk at startup.
 
+## Community links (`[sdk.socials]`)
+
+sdk lists the server's community links in `/server.json`, where launchers such as YS Compass read
+them.
+
+```toml
+[sdk.socials]
+discord = "https://discord.gg/example"
+homepage = "https://play.example.org"
+```
+
+- The keys are `youtube`, `twitter`, `discord`, `reddit`, `messenger`, `whatsapp` and `homepage`.
+  Every key is optional.
+- Each value must be an `http` or `https` URL, or sdk refuses the configuration. An empty value
+  counts as unset.
+- A link that is not set is left out. With no links set, `/server.json` carries no `socials` at
+  all.
+
 ## Metrics (`[metrics]`)
 
 Every server process serves `GET /metrics` in the Prometheus text format.

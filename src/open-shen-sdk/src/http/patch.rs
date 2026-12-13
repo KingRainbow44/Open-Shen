@@ -10,6 +10,7 @@ use rsa::pkcs8::{EncodePublicKey, LineEnding};
 use rsa::traits::PublicKeyParts;
 use serde::Serialize;
 
+use crate::config::Socials;
 use crate::http::{SdkState, announce};
 
 /// The field names the patched client reads from `/starlight/patchConfig`.
@@ -31,6 +32,8 @@ struct ServerJson<'a> {
     #[serde(skip_serializing_if = "Option::is_none")]
     sdk_key: Option<&'a str>,
     dispatch_key: &'a str,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    socials: Option<&'a Socials>,
 }
 
 /// The keys `/server.json` carries, encoded once at startup.
@@ -76,12 +79,18 @@ impl ServerKeys {
     }
 }
 
-pub fn server_json_body(sdk_server: &str, dispatch_server: &str, keys: &ServerKeys) -> String {
+pub fn server_json_body(
+    sdk_server: &str,
+    dispatch_server: &str,
+    keys: &ServerKeys,
+    socials: &Socials,
+) -> String {
     let body = ServerJson {
         sdk_server,
         dispatch_server,
         sdk_key: keys.sdk_key.as_deref(),
         dispatch_key: &keys.dispatch_key,
+        socials: (!socials.is_empty()).then_some(socials),
     };
 
     serde_json::to_string(&body).expect("the server json serialises")
@@ -151,7 +160,7 @@ pub(crate) async fn server_json(
         },
     };
     let dispatch_server = state.config.dispatch_url.as_deref().unwrap_or(&sdk_server);
-    let body = server_json_body(&sdk_server, dispatch_server, keys);
+    let body = server_json_body(&sdk_server, dispatch_server, keys, &state.config.socials);
     let headers = [
         (header::CONTENT_TYPE, "application/json"),
         (header::CACHE_CONTROL, "no-store"),
@@ -252,7 +261,8 @@ MQIDAQAB
     #[test]
     fn server_json_carries_both_urls_and_both_keys() {
         let keys = ServerKeys::new(&server_key(), Some(&password_key()));
-        let body = server_json_body("http://sdk.test:21000", "https://dispatch.test", &keys);
+        let (sdk, dispatch) = ("http://sdk.test:21000", "https://dispatch.test");
+        let body = server_json_body(sdk, dispatch, &keys, &Socials::default());
         let body: serde_json::Value = serde_json::from_str(&body).unwrap();
         assert_eq!(
             body,
@@ -268,10 +278,25 @@ MQIDAQAB
     #[test]
     fn server_json_omits_the_sdk_key_when_no_password_key_is_loaded() {
         let keys = ServerKeys::new(&server_key(), None);
-        let body = server_json_body("http://a", "http://a", &keys);
+        let body = server_json_body("http://a", "http://a", &keys, &Socials::default());
         let body: serde_json::Value = serde_json::from_str(&body).unwrap();
         assert!(body.get("sdkKey").is_none());
         assert_eq!(body["dispatchKey"], SERVER_PEM);
+    }
+
+    #[test]
+    fn server_json_lists_only_the_set_social_links() {
+        let keys = ServerKeys::new(&server_key(), None);
+        let socials = Socials {
+            discord: Some("https://discord.gg/x".into()),
+            ..Socials::default()
+        };
+        let body = server_json_body("http://a", "http://a", &keys, &socials);
+        let body: serde_json::Value = serde_json::from_str(&body).unwrap();
+        assert_eq!(
+            body["socials"],
+            serde_json::json!({ "discord": "https://discord.gg/x" })
+        );
     }
 
     #[test]
