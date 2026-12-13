@@ -70,7 +70,11 @@ pub(crate) fn run(world: &mut World, player: Entity, op: QuestOp) {
             drop_parent(world, player, main, ParentQuestState::Canceled)
         }
         QuestOp::RollbackParent { main, to, mode } => {
-            rollback_parent(world, player, main, to, mode)
+            rollback_parent(world, player, main, to, mode, Rollback::InPlay)
+        }
+        QuestOp::LoginRollback { main, to } => {
+            let mode = RewindMove::Deferred;
+            rollback_parent(world, player, main, to, mode, Rollback::Login)
         }
         QuestOp::CondMeet => {
             crate::cond::meet::flush(world, player);
@@ -862,6 +866,13 @@ pub(crate) fn children_of(book: &QuestBook, main: MainQuestId) -> Vec<(QuestId, 
         .collect()
 }
 
+/// Who asked for a rollback: the login refresh, or an exec or GM command in play.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Rollback {
+    Login,
+    InPlay,
+}
+
 /// Live steps leave from the last back to the target.
 fn rollback_parent(
     world: &mut World,
@@ -869,6 +880,7 @@ fn rollback_parent(
     main: MainQuestId,
     to: QuestId,
     mode: RewindMove,
+    rollback: Rollback,
 ) -> Result<(), QuestError> {
     check_rollback(world, player, main, to)?;
 
@@ -887,9 +899,9 @@ fn rollback_parent(
     }
 
     coop::on_rollback(world, player, main, to);
-    // A done step with nothing live after it stays done, so a relog doesn't offer it again.
-    let done = nothing_after && target == Some(QuestState::Finished) && !has_begin_exec(world, to);
-    if !done {
+    // At login a done step with nothing live after it stays done, so it isn't offered again.
+    let done = target == Some(QuestState::Finished) && !has_begin_exec(world, to);
+    if !(rollback == Rollback::Login && nothing_after && done) {
         accept_again(world, player, to);
     }
 
@@ -1087,8 +1099,7 @@ fn rollback_all(world: &mut World, player: Entity) {
             .get::<QuestBook>(player)
             .and_then(|book| last_live_rewind(data.quest(), book, main));
         if let Some(to) = to {
-            let mode = RewindMove::Deferred;
-            push(world, player, QuestOp::RollbackParent { main, to, mode });
+            push(world, player, QuestOp::LoginRollback { main, to });
         }
     }
 }
@@ -2500,6 +2511,21 @@ mod tests {
         let state = live(&harness, ROLLBACK_ENTRANCE);
         assert_eq!(state, Some(QuestState::Finished));
         assert!(!harness.quest_states().contains(&accepted_again));
+    }
+
+    /// 77191's loop: a later step's rollback runs again after the first round removed it.
+    #[test]
+    fn an_in_play_rollback_accepts_a_finished_target_with_nothing_after_it_again() {
+        let mut harness = rollback_harness();
+        let player = harness.player;
+        let mut book = harness.world.get_mut::<QuestBook>(player).unwrap();
+        book.quests.remove(&ROLLBACK_FIGHT);
+        let mode = RewindMove::Instant;
+
+        harness.push(QuestOp::RollbackParent { main: ROLLBACK_MAIN, to: ROLLBACK_ENTRANCE, mode });
+
+        let state = live(&harness, ROLLBACK_ENTRANCE);
+        assert_eq!(state, Some(QuestState::Unfinished));
     }
 
     /// A parent rollback re-accepts unforced, so a GM accept's skip is lost.
