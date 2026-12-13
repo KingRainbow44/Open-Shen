@@ -662,8 +662,9 @@ Then append it to the region's `COMPOSE_FILE` and run `up -d`.
 - Every copy serves the calendar, the blueprint index and the co-op directory, so a copy that dies
   takes none of them down. Each copy keeps its own co-op directory from the status messages of the
   games. A copy started beside a running one answers co-op queries only after about a minute, the
-  time every game takes to publish its status again, or as soon as node no longer lists another
-  copy.
+  time every game takes to publish its status again, or as soon as no other copy answers them. A
+  copy that is still starting does not count, so copies restarted together do not wait on each
+  other.
 - The match pools are split by match id over the same partitions. When a copy dies, the pools it
   held start empty on their new owner. A player queued in one of them is told the match stopped
   within 10 seconds, at the game's next check, and can queue again.
@@ -1051,7 +1052,8 @@ server you run yourself needs `[broker.nats] jetstream_domain` set, as
 The release that serves the calendar, the blueprint index and the co-op directory on every multi
 needs every multi of a region stopped before the new image starts, as the lease release did. Update
 the games with it: a newer game sends each match request to the partition of its match id, and an
-older game sends them all to partition 0, so players on the two cannot be matched together.
+older game sends them all to partition 0, where multi refuses every match that belongs to another
+partition.
 
 The all-in-one uses the same two commands with `solo.env`. Volumes survive both, so databases,
 the admin certificate and Caddy's certificates are preserved.

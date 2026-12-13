@@ -197,17 +197,18 @@ pub async fn run(config: MultiConfig, broker: Broker, shutdown: CancellationToke
    from different protocol revisions interoperate and roll independently.
 5. Spawn each service's task set per served partition into one `JoinSet`; each serves its
    partition's subjects with `Delivery::Queue(QueueGroup::service(ServiceKind::Multi))` plus its
-   `alive` subject. The region-wide services (activity, blueprint, and 037's mp; match too until
-   095 phase 10) run only where partition 0 is served; a process that lists one without serving partition 0 logs
-   a `warn!` and skips it (agent). The `alive` subjects are served before `Presence` starts, so
-   node lists the process only once a second multi's guard would see it.
+   `alive` subject. The region-wide services (activity, blueprint and 037's mp) run only where
+   partition 0 is served; a process that lists one without serving partition 0 logs a `warn!` and
+   skips it (agent). Match is leased per match id since 095 phase 10. The `alive` subjects are
+   served before `Presence` starts, so node lists the process only once a second multi's guard
+   would see it.
    Since 095 phase 9 (`src/lease.rs`): on the in-process and hub brokers every partition (or the
    `serve` pin) is won before `Presence` starts; on NATS one `Leases::shared` runner per process
    holds every service's leases over `<region>_multi_leases` and `<region>_multi_state`, a
    partition served from `Won` and dropped (subjects aborted, caches forgotten) on `Lost`, and a
-   non-empty `serve` is `MultiError::PinnedOnLeases`. A blob write passes `Owned::check` (the partition held
-   here), and dbgate stores it only one version past the stored record, so a stalled former
-   owner's save is `Stale`; deletes carry the version they expect.
+   non-empty `serve` is `MultiError::PinnedOnLeases`. A blob write passes `Owned::check` (the
+   partition held here), and dbgate stores it only one version past the stored record, so a
+   stalled former owner's save is `Stale`; deletes carry the version they expect.
    Since 095 phase 10, the replicated services (activity, blueprint, mp;
    `MultiService::is_replicated`) are served on partition 0 by every multi at once with
    `Tenure::LOCAL`, never leased, and match runs on every partition like mail, its pools placed by

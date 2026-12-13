@@ -1316,3 +1316,16 @@ follow these answers.
   nats:2.15 the directory answers from the survivor at once and the match partitions moved in
   13.8 s. Upgrade every multi of a region and its games together (DEPLOYING). In-game checks not
   run.
+- [12-13-2026] (01:05:00) Phase 10 reworked on `feat/multi-region-wide-services` after two
+  reviews:
+  - a game refetches the calendar after `activity.changed`, with the same 1 to 60 s pauses, until a
+    multi answers at least the notice's revision; a copy that missed the notice no longer sticks;
+  - a calendar copy whose 60 s reload fails keeps serving what it holds and tries again 5 s later;
+    only a first load that fails fails the call;
+  - multi refuses a match unit whose `target_id % partitions` is not its partition, with
+    `SVR_ERROR` and a warning, so a game older than this phase cannot split a pool;
+  - the game refuses a start while another member of the world is matching, and keeps a host's
+    last start only until the host is idle with nothing left to send or a cancel reads it;
+  - a warming directory copy waits only while another copy answers a probe on `mp.status.get`,
+    so copies restarted together, or one restarted beside a warming one, never all stay silent.
+  In-game checks not run.
