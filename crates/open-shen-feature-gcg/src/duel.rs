@@ -31,6 +31,7 @@ use open_shen_resources::{
 use open_shen_types::{ClientSeq, DungeonId, ItemCount, PointId, QuestId, Retcode, SceneType, Uid};
 use tracing::debug;
 
+use crate::activity::pve::{self, GcgPveHooks, PveStage, PveView};
 use crate::challenge::unlock;
 use crate::challenge::{self, Settle, SettleResult};
 use crate::deck::{self, DeckLimits, DuelDeck};
@@ -43,10 +44,9 @@ use crate::model::{
     GcgDeckSystem, GcgDuelLink, GcgPreLevel, GcgProgress, GcgTavern, GcgTavernInvite, LinkState,
     PveChoice, StartRequest, TavernScene, WeekState,
 };
-use crate::pve::{self, GcgPveHooks, PveStage, PveView};
 use crate::tavern::scene;
 use crate::tavern::week::{self, WeekFinish};
-use crate::{challenge::guide, pick, pvp::arena, tavern, watchers};
+use crate::{activity::pick, challenge::guide, pvp::arena, tavern, watchers};
 
 /// `CONST_VALUE_GCG_DUNGEON_ID`'s `DUNGEON_GCG` entry.
 ///
@@ -1759,9 +1759,9 @@ pub(crate) mod tests {
     use open_shen_types::{ClientSeq, ItemId};
 
     use super::*;
+    use crate::activity::pve::GcgPveHooks;
     use crate::deck::tests::{limits, owner, tables};
     use crate::model::{Deck, DeckSlot, GcgPve, WeekGuest};
-    use crate::pve::GcgPveHooks;
     use crate::testing::{
         GUIDE_GROUP, Harness, INFINITE_SCHEDULE, INFINITE_STAGE, PUZZLE_SCHEDULE, PUZZLE_STAGE,
         PVE_CHALLENGE, PVE_SCHEDULE, UID,

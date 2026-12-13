@@ -13,8 +13,34 @@ Invokation level and exp, level challenges and the settle, the duel link to mult
 - `proto/save.proto`: Save messages `GcgDeckSystemCompBin`, `GcgProgressCompBin`,
   `GcgChallengeCompBin`, `GcgTavernCompBin`, `GcgActiveDuelCompBin`, `GcgArenaCompBin`,
   `GcgPveCompBin` and their parts; pinned by `proto/schema.lock`.
-- `src/auto_battle.rs`: `GCGAutoBattleCardChooseReq`, Automatic Artistry's runs not built:
+- `src/activity/auto_battle.rs`: `GCGAutoBattleCardChooseReq`, Automatic Artistry's runs not built:
   answered `FEATURE_CLOSED`, no run started.
+- `src/activity/mod.rs`: Activity module list: Automatic Artistry, pick drafts and the PvE
+  activity.
+- `src/activity/pick.rs`: Pick drafts from the 7.2 client (journey stages, Heated Battle Mode) over
+  resources' `gcg_pick` (rules, draw and `PickDraft`): `DraftKey`, `PickError` (a rule refusal, a
+  business type with no duel kind, a running duel or draft, a seat's refusal), `open`,
+  `on_match_formed` (a formed pick team's `PickStart`), `in_draft` (a new draft waits) and
+  `drafting_here` (the duel starts here wait on a local draft only), the select and confirm requests
+  with their replies (a refused select gets the requester's held list), the detail and give up
+  handlers, the rejoin prompt at login, and the finish's duel with the AI's picks
+  (`duel::start_picked`); a seat of multi's two-player draft (`GcgPickLink`) asks for the detail
+  once linked, forwards its calls (`PickCall`) and is answered by multi's reply (`on_call_reply`),
+  unlinked only for its own draft id (`on_remote_ended`); the link is saved, so a relog's login asks
+  multi to rejoin (`Rejoin`) and prompts only on its success, a gone draft dropping the link.
+- `src/activity/pve.rs`: `PveView` and `plan_start` for the 7.2 card game PvE activity start: the
+  opening schedule's challenge (`ACTIVITY_CLOSE` without one), one of its levels' games and its
+  offered affixes (0 for none), then the level start's duel and deck checks; a `PVE_ACTIVITY` duel
+  carrying its `PveChoice`, its skill affixes' `ai_hp_bonus` (`SKILL_HP`) and its challenge affixes'
+  challenge rows, shown in the duel (`DuelPlan.challenges`). `on_created` keeps the choice,
+  `on_settle` scores a win (the level's base score, then each chosen affix's, a challenge affix only
+  when its challenge is finished) and keeps the challenge's best (`is_new_record`), calling
+  `GcgPveHooks::best_kept` on a new one, then reports the best to the score watchers; `level_data`
+  lists the bests of a schedule's challenges as `GCGPVELevelDataInfo`. `PveStage` and `plan_stage`
+  start an Endless Swarm or puzzle stage from the 7.2 stage pages' own starts
+  (`duel::on_start_infinite`, `duel::on_start_puzzle`, unanswered) or `GCGStartChallengeReq`'s level
+  types 12 and 13 (`GcgPveHooks::opening_schedule`); `on_infinite_settle` scores the defeated enemy
+  cards and keeps the stage's best, `on_puzzle_settle` keeps a won stage.
 - `src/challenge/guide.rs`: The card game guide (official `getGuideLevel`, `onGuideLevelSettle`):
   `group_of_quest` (a quest's `GCG_GUIDE_PROGRESS` group), `current_level` and `on_settle` over
   `GcgChallenges::guide_progress`.
@@ -104,18 +130,6 @@ Invokation level and exp, level challenges and the settle, the duel link to mult
   score, game and affixes, and the running `PveDuel`) with `PveChoice`, `BusinessType` (with `Arena`,
   `PveActivity` and `ActivityJourney`) and its proto number.
 - `src/persist.rs`: The eight `feature-gcg/*` save parts with golden tests.
-- `src/pick.rs`: Pick drafts from the 7.2 client (journey stages, Heated Battle Mode) over
-  resources' `gcg_pick` (rules, draw and `PickDraft`): `DraftKey`, `PickError` (a rule refusal, a
-  business type with no duel kind, a running duel or draft, a seat's refusal), `open`,
-  `on_match_formed` (a formed pick team's `PickStart`), `in_draft` (a new draft waits) and
-  `drafting_here` (the duel starts here wait on a local draft only), the select and confirm
-  requests with their replies (a refused select gets the requester's held list), the detail and
-  give up handlers, the rejoin prompt at login, and the finish's duel with the AI's picks
-  (`duel::start_picked`); a seat of multi's two-player draft (`GcgPickLink`) asks for the detail
-  once linked, forwards its calls (`PickCall`) and is answered by multi's reply
-  (`on_call_reply`), unlinked only for its own draft id (`on_remote_ended`); the link is saved,
-  so a relog's login asks multi to rejoin (`Rejoin`) and prompts only on its success, a gone
-  draft dropping the link.
 - `src/progress.rs`: `GcgLeveledUp` (official `GCGLevelUpEvent`, the levels before and after),
   raised by each level-up. Official `addExp` through the level table: none before the level's open
   state (3300) or at the max level, where no notify is sent either; exp capped at what the max
@@ -128,20 +142,6 @@ Invokation level and exp, level challenges and the settle, the duel link to mult
   `GCGGrowthLevelRewardNotify`); official GM `onGMSetLevel` (`set_level`, `gm_set_level` for 034's
   `gcg level`).
 - `src/proto.rs`: The generated save messages and the schema lock test.
-- `src/pve.rs`: `PveView` and `plan_start` for the 7.2 card game PvE activity start: the opening
-  schedule's challenge (`ACTIVITY_CLOSE` without one), one of its levels' games and its offered
-  affixes (0 for none), then the level start's duel and deck checks; a `PVE_ACTIVITY` duel
-  carrying its `PveChoice`, its skill affixes' `ai_hp_bonus` (`SKILL_HP`) and its challenge affixes'
-  challenge rows, shown in the duel (`DuelPlan.challenges`). `on_created` keeps the
-  choice, `on_settle` scores a win (the level's
-  base score, then each chosen affix's, a challenge affix only when its challenge is finished) and
-  keeps the challenge's best (`is_new_record`), calling `GcgPveHooks::best_kept` on a new one,
-  then reports the best to the score watchers;
-  `level_data` lists the bests of a schedule's challenges as `GCGPVELevelDataInfo`. `PveStage`
-  and `plan_stage` start an Endless Swarm or puzzle stage from the 7.2 stage pages' own starts
-  (`duel::on_start_infinite`, `duel::on_start_puzzle`, unanswered) or `GCGStartChallengeReq`'s
-  level types 12 and 13 (`GcgPveHooks::opening_schedule`); `on_infinite_settle` scores the defeated
-  enemy cards and keeps the stage's best, `on_puzzle_settle` keeps a won stage.
 - `src/pvp/arena.rs`: The card game arena from the 7.2 client (no official twin): `open_schedule`,
   `next_change`, `roll_over` (an ended schedule's runs to history, one entry per schedule, held
   while an arena duel has yet to settle), `set_deck` (a copy of a valid saved deck), `start`

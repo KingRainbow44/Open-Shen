@@ -6,13 +6,13 @@ use open_shen_ecs::prelude::*;
 use open_shen_protobuf::Message;
 use open_shen_types::UnixMillis;
 
+use crate::activity::pick::GcgPickLink;
 use crate::model::{
     ArenaDeck, ArenaHistory, ArenaRun, BusinessType, ChallengeId, Deck, DeckSlot, GameId,
     GcgActiveDuel, GcgArena, GcgCardId, GcgChallenges, GcgDeckSystem, GcgProgress, GcgPve,
     GcgTavern, MatchRecord, OwnedCard, PveBest, PveChoice, PveDuel, TavernScene, WeekGuest,
     WeekState,
 };
-use crate::pick::GcgPickLink;
 use crate::proto::{
     GcgActiveDuelCompBin, GcgArenaCompBin, GcgArenaDeckBin, GcgArenaHistoryBin, GcgArenaRunBin,
     GcgBossBin, GcgCardBin, GcgChallengeCompBin, GcgDeckBin, GcgDeckSystemCompBin, GcgGuideBin,
