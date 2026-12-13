@@ -322,7 +322,7 @@ mod tests {
     use std::path::Path;
 
     use open_shen_proto::game::MotionState;
-    use open_shen_types::Uid;
+    use open_shen_types::{Uid, UnixMillis};
 
     use super::*;
     use crate::enter::{Resolved, TransferDest};
@@ -461,6 +461,30 @@ mod tests {
         };
 
         assert_eq!((dest.scene_id, dest.pos), (SceneId(3), valid));
+    }
+
+    #[test]
+    fn an_owner_saved_while_swimming_resumes_at_the_last_ground_spot() {
+        let mut harness = testing::harness();
+        let owner = harness.entered_owner();
+        let avatar = current_avatar(&harness.world, owner).unwrap();
+        let shore = Vec3::new(11.0, 2.0, 3.0);
+        harness.walk_past_last_valid(harness.owner, avatar, shore, shore);
+        let now = harness.world.resource::<WallClock>().now().0;
+        harness
+            .world
+            .resource_mut::<WallClock>()
+            .set(UnixMillis(now + 2000));
+        let water = Vec3::new(15.0, 1.0, 3.0);
+        harness.walk(harness.owner, avatar, water, MotionState::SWIM_IDLE);
+
+        let envelope = harness.save(owner);
+        let restored = harness.restore(harness.owner, &envelope);
+        let Ok(Resolved::Here(dest)) = restored.resolve(&TransferDest::Resume) else {
+            panic!("resume did not resolve here");
+        };
+
+        assert_eq!(dest.pos, shore);
     }
 
     #[test]

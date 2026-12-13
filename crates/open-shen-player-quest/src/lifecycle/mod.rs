@@ -70,7 +70,11 @@ pub(crate) fn run(world: &mut World, player: Entity, op: QuestOp) {
             drop_parent(world, player, main, ParentQuestState::Canceled)
         }
         QuestOp::RollbackParent { main, to, mode } => {
-            rollback_parent(world, player, main, to, mode)
+            rollback_parent(world, player, main, to, mode, Rollback::InPlay)
+        }
+        QuestOp::LoginRollback { main, to } => {
+            let mode = RewindMove::Deferred;
+            rollback_parent(world, player, main, to, mode, Rollback::Login)
         }
         QuestOp::CondMeet => {
             crate::cond::meet::flush(world, player);
@@ -862,6 +866,13 @@ pub(crate) fn children_of(book: &QuestBook, main: MainQuestId) -> Vec<(QuestId, 
         .collect()
 }
 
+/// Who asked for a rollback: the login refresh, or an exec or GM command in play.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Rollback {
+    Login,
+    InPlay,
+}
+
 /// Live steps leave from the last back to the target.
 fn rollback_parent(
     world: &mut World,
@@ -869,10 +880,12 @@ fn rollback_parent(
     main: MainQuestId,
     to: QuestId,
     mode: RewindMove,
+    rollback: Rollback,
 ) -> Result<(), QuestError> {
     check_rollback(world, player, main, to)?;
 
     let (later, target) = rollback_span(world, player, main, to);
+    let nothing_after = later.is_empty();
     let removes = later.into_iter().map(|quest| QuestOp::Remove {
         quest,
         tell: Tell::Client,
@@ -886,6 +899,28 @@ fn rollback_parent(
     }
 
     coop::on_rollback(world, player, main, to);
+    // At login a done step with nothing live after it stays done, so it isn't offered again.
+    let done = target == Some(QuestState::Finished) && !has_begin_exec(world, to);
+    if !(rollback == Rollback::Login && nothing_after && done) {
+        accept_again(world, player, to);
+    }
+
+    rewind::restore_vars(world, player, main, to);
+    rewind::move_player(world, player, main, to, mode);
+
+    Ok(())
+}
+
+fn has_begin_exec(world: &World, quest: QuestId) -> bool {
+    let data = tables(world);
+    let row = data.quest().subs.get(quest);
+
+    row.and_then(|row| row.accept.as_ref())
+        .is_some_and(|accept| !accept.begin_exec.is_empty())
+}
+
+/// Removes and re-accepts the target, so its begin exec and accept conds run again.
+fn accept_again(world: &mut World, player: Entity, to: QuestId) {
     // Quick launch skips this step's accept conds, so we skip them on its rollback too.
     let launched = tables(world)
         .quest()
@@ -898,7 +933,6 @@ fn rollback_parent(
         AcceptSource::Exec
     };
 
-    // Always remove and re-accept, even a target with no begin exec.
     let again = [
         QuestOp::Remove {
             quest: to,
@@ -908,11 +942,6 @@ fn rollback_parent(
         QuestOp::Accept { quest: to, source, gate: Gate::Honour },
     ];
     push_all(world, player, again);
-
-    rewind::restore_vars(world, player, main, to);
-    rewind::move_player(world, player, main, to, mode);
-
-    Ok(())
 }
 
 fn check_rollback(
@@ -1070,8 +1099,7 @@ fn rollback_all(world: &mut World, player: Entity) {
             .get::<QuestBook>(player)
             .and_then(|book| last_live_rewind(data.quest(), book, main));
         if let Some(to) = to {
-            let mode = RewindMove::Deferred;
-            push(world, player, QuestOp::RollbackParent { main, to, mode });
+            push(world, player, QuestOp::LoginRollback { main, to });
         }
     }
 }
@@ -2426,38 +2454,78 @@ mod tests {
         assert_eq!(book.quest(REWIND).unwrap().state, QuestState::Unfinished);
     }
 
+    /// `REWIND` finished and `REWIND_NEXT` gone from the book, as 39401 (it has a begin exec).
+    fn finished_rewind_save() -> Harness {
+        let mut harness = Harness::new();
+        harness.push(accept_op(REWIND, AcceptSource::Cond));
+        harness.push(QuestOp::Finish { quest: REWIND });
+        let player = harness.player;
+        let mut book = harness.world.get_mut::<QuestBook>(player).unwrap();
+        book.quests.remove(&REWIND_NEXT);
+        harness.clear_events();
+
+        harness
+    }
+
     /// 39404's save: the rewind entrance finished, its conds gone, the step after it not live.
     #[test]
     fn login_drops_a_rewind_step_whose_conds_no_longer_hold_before_accepting_its_next() {
-        let mut harness = rollback_harness();
-        let player = harness.player;
-        let mut book = harness.world.get_mut::<QuestBook>(player).unwrap();
-        book.global_vars.remove(&ROLLBACK_VAR);
-        book.quests.remove(&ROLLBACK_FIGHT);
+        let mut harness = finished_rewind_save();
+        harness.handlers(TestHandlers::Refuse);
 
         harness.login();
 
         let book = harness.book();
-        assert!(book.quest(ROLLBACK_ENTRANCE).is_none());
-        assert!(book.quest(ROLLBACK_FIGHT).is_none());
+        assert!(book.quest(REWIND).is_none());
+        assert!(book.quest(REWIND_NEXT).is_none());
     }
 
     #[test]
     fn the_login_rollback_runs_before_the_login_accepts() {
-        let mut harness = rollback_harness();
-        let player = harness.player;
-        let mut book = harness.world.get_mut::<QuestBook>(player).unwrap();
-        book.quests.remove(&ROLLBACK_FIGHT);
-        harness.clear_events();
+        let mut harness = finished_rewind_save();
 
         harness.login();
 
         let book = harness.book();
-        let entrance = book.quest(ROLLBACK_ENTRANCE).unwrap();
-        assert_eq!(entrance.state, QuestState::Unfinished);
-        assert!(book.quest(ROLLBACK_FIGHT).is_none());
+        assert_eq!(book.quest(REWIND).unwrap().state, QuestState::Unfinished);
+        assert!(book.quest(REWIND_NEXT).is_none());
         let states = harness.quest_states();
-        assert!(states.iter().all(|&(quest, _)| quest != ROLLBACK_FIGHT));
+        assert!(states.iter().all(|&(quest, _)| quest != REWIND_NEXT));
+    }
+
+    /// 800308's save: finished, no begin exec, nothing live after it.
+    #[test]
+    fn a_finished_rewind_step_with_no_begin_exec_stays_finished_through_a_relog() {
+        let mut harness = rollback_harness();
+        let player = harness.player;
+        let mut book = harness.world.get_mut::<QuestBook>(player).unwrap();
+        book.quests.remove(&ROLLBACK_FIGHT);
+        let saved = to_bin(harness.book());
+        let book = from_bin(saved, harness.data().quest()).unwrap();
+        harness.world.entity_mut(player).insert(book);
+        harness.clear_events();
+
+        harness.login();
+
+        let accepted_again = (ROLLBACK_ENTRANCE, QuestState::Unstarted);
+        let state = live(&harness, ROLLBACK_ENTRANCE);
+        assert_eq!(state, Some(QuestState::Finished));
+        assert!(!harness.quest_states().contains(&accepted_again));
+    }
+
+    /// 77191's loop: a later step's rollback runs again after the first round removed it.
+    #[test]
+    fn an_in_play_rollback_accepts_a_finished_target_with_nothing_after_it_again() {
+        let mut harness = rollback_harness();
+        let player = harness.player;
+        let mut book = harness.world.get_mut::<QuestBook>(player).unwrap();
+        book.quests.remove(&ROLLBACK_FIGHT);
+        let mode = RewindMove::Instant;
+
+        harness.push(QuestOp::RollbackParent { main: ROLLBACK_MAIN, to: ROLLBACK_ENTRANCE, mode });
+
+        let state = live(&harness, ROLLBACK_ENTRANCE);
+        assert_eq!(state, Some(QuestState::Unfinished));
     }
 
     /// A parent rollback re-accepts unforced, so a GM accept's skip is lost.

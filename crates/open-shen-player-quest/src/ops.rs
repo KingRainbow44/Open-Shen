@@ -94,6 +94,11 @@ pub(crate) enum QuestOp {
         to: QuestId,
         mode: RewindMove,
     },
+    /// A login's rollback: a done target with no begin exec and nothing live after it stays.
+    LoginRollback {
+        main: MainQuestId,
+        to: QuestId,
+    },
     /// Updates the cond meet status over the quests checked since the last one.
     CondMeet,
     /// Accepts a random parent quest that `random::accept` registered.
