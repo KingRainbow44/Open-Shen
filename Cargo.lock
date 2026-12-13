@@ -3295,6 +3295,7 @@ dependencies = [
  "open-shen-commands",
  "open-shen-i18n",
  "prost",
+ "reqwest",
  "rustyline",
  "serde",
  "serde_json",

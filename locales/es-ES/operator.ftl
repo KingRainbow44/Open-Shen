@@ -47,6 +47,11 @@ operator-cli-plugins-send-param-kind = Un tipo de servidor como `game`; si se om
 operator-cli-run-summary = Ejecuta una línea de comando en un juego que la registró.
 operator-cli-shell-summary = Escribe líneas de comando con autocompletado con Tab hasta Ctrl-D; solo texto, así que los scripts usan `run`.
 operator-cli-shell-param-uid = El jugador al que apuntan las líneas hasta que `target` lo cambie.
+operator-cli-param-sdk = La URL pública del sdk a la que llaman `login` y `logout`, como `https://example.com`.
+operator-cli-param-operator-file = Dónde guarda `login` el token de operador; `~/.config/open-shen/operator` si se omite.
+operator-cli-param-operator-token = Un token de operador como `<id de cuenta>:<token>`, enviado en lugar del del archivo.
+operator-cli-login-summary = Inicia sesión en el sdk con la contraseña leída de stdin, para que el admin de una región hoja pueda hacer llamadas de cuenta.
+operator-cli-logout-summary = Termina el token de operador en el sdk y borra su archivo.
 
 ## Arguments
 
@@ -75,8 +80,17 @@ operator-cli-import-not-export = { $file } no es una exportación de jugador ({ 
 operator-cli-time-before-1970 = La hora { $time } es anterior a 1970. Pasa una hora posterior.
 operator-cli-read-failed = No se pudo leer { $path }: { $error }.
 operator-cli-write-failed = No se pudo escribir { $path }: { $error }.
+operator-cli-sdk-missing = login y logout llaman al sdk. Define --sdk o OPEN_SHEN_SDK_URL con su URL pública.
+operator-cli-sdk-unreachable = No se pudo contactar con el sdk en { $url }: { $error }.
+operator-cli-sdk-refused = El sdk se negó: { $error }
+operator-cli-sdk-garbled = La respuesta del sdk no trae ningún token de operador. Comprueba que --sdk apunta al sdk.
+operator-cli-operator-file-missing = No hay dónde guardar el token de operador. Define --operator-file o HOME.
+operator-cli-operator-expired = El token de operador de { $path } ha caducado, así que las llamadas de cuenta van sin firmar. Vuelve a ejecutar open-shen-cli login.
 
 ## Replies
+
+operator-cli-logged-in = Sesión iniciada como la cuenta { $id } hasta { $until }. Las llamadas de cuenta a través de una región hoja llevan ahora su firma.
+operator-cli-logged-out = Sesión cerrada. El token de operador ya no firma nada.
 
 operator-cli-global-mail-sent = Correo global { $id } enviado.
 operator-cli-global-mail-revoked = El correo global { $id } ya no está guardado.

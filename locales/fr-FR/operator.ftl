@@ -47,6 +47,11 @@ operator-cli-plugins-send-param-kind = Un type de serveur comme `game` ; tous le
 operator-cli-run-summary = Exécute une ligne de commande sur un jeu qui l'a enregistrée.
 operator-cli-shell-summary = Saisit des lignes de commande avec complétion par Tab jusqu'à Ctrl-D ; texte uniquement, les scripts utilisent donc `run`.
 operator-cli-shell-param-uid = Le joueur que visent les lignes, jusqu'à ce que `target` le change.
+operator-cli-param-sdk = L'URL publique du sdk qu'appellent `login` et `logout`, par exemple `https://example.com`.
+operator-cli-param-operator-file = L'endroit où `login` garde le jeton d'opérateur ; `~/.config/open-shen/operator` par défaut.
+operator-cli-param-operator-token = Un jeton d'opérateur sous la forme `<id de compte>:<jeton>`, envoyé à la place de celui du fichier.
+operator-cli-login-summary = Se connecte au sdk avec le mot de passe lu sur stdin, pour que l'admin d'une région feuille puisse faire les appels de compte.
+operator-cli-logout-summary = Met fin au jeton d'opérateur auprès du sdk et supprime son fichier.
 
 ## Arguments
 
@@ -75,8 +80,17 @@ operator-cli-import-not-export = { $file } n'est pas un export de joueur ({ $err
 operator-cli-time-before-1970 = L'heure { $time } est antérieure à 1970. Passez une heure plus tardive.
 operator-cli-read-failed = Impossible de lire { $path } : { $error }.
 operator-cli-write-failed = Impossible d'écrire { $path } : { $error }.
+operator-cli-sdk-missing = login et logout appellent le sdk. Définissez --sdk ou OPEN_SHEN_SDK_URL sur son URL publique.
+operator-cli-sdk-unreachable = Impossible de joindre le sdk à { $url } : { $error }.
+operator-cli-sdk-refused = Le sdk a refusé : { $error }
+operator-cli-sdk-garbled = La réponse du sdk ne contient aucun jeton d'opérateur. Vérifiez que --sdk désigne le sdk.
+operator-cli-operator-file-missing = Aucun endroit pour garder le jeton d'opérateur. Définissez --operator-file ou HOME.
+operator-cli-operator-expired = Le jeton d'opérateur de { $path } a expiré, les appels de compte partent donc sans signature. Relancez open-shen-cli login.
 
 ## Replies
+
+operator-cli-logged-in = Connecté en tant que compte { $id } jusqu'au { $until }. Les appels de compte passant par une région feuille portent désormais sa signature.
+operator-cli-logged-out = Déconnecté. Le jeton d'opérateur ne signe plus rien.
 
 operator-cli-global-mail-sent = Courrier global { $id } envoyé.
 operator-cli-global-mail-revoked = Le courrier global { $id } n'est plus enregistré.

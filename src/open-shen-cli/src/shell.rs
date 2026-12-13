@@ -825,7 +825,10 @@ mod tests {
             let _inside = runtime.enter();
             tonic::transport::Endpoint::from_static("http://127.0.0.1:1").connect_lazy()
         };
-        let token = crate::Bearer(tonic::metadata::MetadataValue::from_static("Bearer t"));
+        let token = crate::Bearer(
+            tonic::metadata::MetadataValue::from_static("Bearer t"),
+            None,
+        );
         let shell = Shell {
             runtime: &runtime,
             client: v1::admin_service_client::AdminServiceClient::with_interceptor(channel, token),

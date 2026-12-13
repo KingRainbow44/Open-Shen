@@ -47,6 +47,11 @@ operator-cli-plugins-send-param-kind = Eine Serverart wie `game`; ohne Angabe je
 operator-cli-run-summary = Führt eine Befehlszeile auf einem Spiel aus, das sie registriert hat.
 operator-cli-shell-summary = Gibt Befehlszeilen mit Tab-Vervollständigung ein, bis Strg-D; nur Text, Skripte nutzen daher `run`.
 operator-cli-shell-param-uid = Der Spieler, auf den Zeilen zielen, bis `target` ihn ändert.
+operator-cli-param-sdk = Die öffentliche URL des sdk, die `login` und `logout` aufrufen, etwa `https://example.com`.
+operator-cli-param-operator-file = Wo `login` das Operator-Token ablegt; ohne Angabe `~/.config/open-shen/operator`.
+operator-cli-param-operator-token = Ein Operator-Token als `<Konto-ID>:<Token>`, das statt dem der Datei gesendet wird.
+operator-cli-login-summary = Meldet sich mit dem Passwort aus stdin beim sdk an, damit der Admin einer Leaf-Region Kontoaufrufe machen kann.
+operator-cli-logout-summary = Beendet das Operator-Token beim sdk und entfernt seine Datei.
 
 ## Arguments
 
@@ -75,8 +80,17 @@ operator-cli-import-not-export = { $file } ist kein Spielerexport ({ $error }). 
 operator-cli-time-before-1970 = Die Zeit { $time } liegt vor 1970. Gib eine spätere Zeit an.
 operator-cli-read-failed = { $path } konnte nicht gelesen werden: { $error }.
 operator-cli-write-failed = { $path } konnte nicht geschrieben werden: { $error }.
+operator-cli-sdk-missing = login und logout rufen das sdk auf. Setze --sdk oder OPEN_SHEN_SDK_URL auf seine öffentliche URL.
+operator-cli-sdk-unreachable = Das sdk unter { $url } war nicht erreichbar: { $error }.
+operator-cli-sdk-refused = Das sdk lehnte ab: { $error }
+operator-cli-sdk-garbled = Die Antwort des sdk enthält kein Operator-Token. Prüfe, ob --sdk das sdk nennt.
+operator-cli-operator-file-missing = Es gibt keinen Ort für das Operator-Token. Setze --operator-file oder HOME.
+operator-cli-operator-expired = Das Operator-Token in { $path } ist abgelaufen, Kontoaufrufe gehen unsigniert. Führe open-shen-cli login erneut aus.
 
 ## Replies
+
+operator-cli-logged-in = Angemeldet als Konto { $id } bis { $until }. Kontoaufrufe über eine Leaf-Region tragen jetzt seine Signatur.
+operator-cli-logged-out = Abgemeldet. Das Operator-Token signiert nichts mehr.
 
 operator-cli-global-mail-sent = Globale Mail { $id } gesendet.
 operator-cli-global-mail-revoked = Globale Mail { $id } ist nicht mehr gespeichert.

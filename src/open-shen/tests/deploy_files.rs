@@ -366,8 +366,12 @@ fn admin_and_cli_share_the_admin_tls_volume() {
         let admin = service_running(compose, "open-shen-admin");
         let dir = admin_tls_dir(name, &admin);
         let cli = service_running(compose, "open-shen-cli");
-        let mount = format!("volumes: [\"admin-tls:{dir}:ro\"]");
-        let mounted = cli.lines().any(|line| line.trim() == mount);
+        let mount = format!("\"admin-tls:{dir}:ro\"");
+        let volumes = cli
+            .lines()
+            .map(str::trim)
+            .filter(|line| line.starts_with("volumes: ["));
+        let mounted = volumes.into_iter().any(|line| line.contains(&mount));
         assert!(mounted, "{name}: cli does not mount admin-tls at {dir}");
         let ca = format!("{dir}/cert.pem");
         assert_eq!(

@@ -155,10 +155,13 @@ services:
         image: ${OPEN_SHEN_REGISTRY:-ghcr.io/kingrainbow44}/open-shen/cli:${OPEN_SHEN_TAG:?set OPEN_SHEN_TAG, e.g. 0.1.0}
         profiles: ["tools"]
         networks: [region]
-        volumes: ["admin-tls:/admin-tls:ro"]
+        # `login` keeps the operator token in cli-operator, so it outlives each `run --rm`.
+        # On /data, which the image gives its user, so a new volume is writable.
+        volumes: ["admin-tls:/admin-tls:ro", "cli-operator:/data"]
         environment:
             OPEN_SHEN_ADMIN_ENDPOINT: https://admin:22400
             OPEN_SHEN_ADMIN_CA: /admin-tls/cert.pem
+            OPEN_SHEN_OPERATOR_FILE: /data/operator
             OPEN_SHEN_ADMIN_TOKEN: ${ADMIN_TOKEN:?set ADMIN_TOKEN to 32 bytes or more, e.g. openssl rand -base64 24}
         # Healthy, not just started: admin writes cert.pem before it serves.
         depends_on: { admin: { condition: service_healthy } }
@@ -166,3 +169,4 @@ services:
 volumes:
     region-pg: {}
     admin-tls: {}
+    cli-operator: {}

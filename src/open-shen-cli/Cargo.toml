@@ -11,6 +11,7 @@ open-shen-admin-api = { workspace = true }
 open-shen-commands = { workspace = true }
 open-shen-i18n = { workspace = true }
 prost = { workspace = true }
+reqwest = { workspace = true, features = ["json"] }
 rustyline = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }

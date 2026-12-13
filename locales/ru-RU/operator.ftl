@@ -48,6 +48,11 @@ operator-cli-plugins-send-param-kind = Тип сервера, например `
 operator-cli-run-summary = Выполняет командную строку на игровом сервере, который её зарегистрировал.
 operator-cli-shell-summary = Ввод командных строк с дополнением по Tab до Ctrl-D; только текст, поэтому в скриптах используйте `run`.
 operator-cli-shell-param-uid = Игрок, на которого направлены строки, пока `target` его не сменит.
+operator-cli-param-sdk = Публичный URL sdk, к которому обращаются `login` и `logout`, например `https://example.com`.
+operator-cli-param-operator-file = Где `login` хранит токен оператора; по умолчанию `~/.config/open-shen/operator`.
+operator-cli-param-operator-token = Токен оператора в виде `<id аккаунта>:<токен>`, отправляется вместо токена из файла.
+operator-cli-login-summary = Входит в sdk с паролем из stdin, чтобы admin листового региона мог выполнять операции с аккаунтами.
+operator-cli-logout-summary = Завершает токен оператора в sdk и удаляет его файл.
 
 ## Arguments
 
@@ -76,8 +81,17 @@ operator-cli-import-not-export = { $file } не является экспорт�
 operator-cli-time-before-1970 = Время { $time } раньше 1970 года. Укажите более позднее время.
 operator-cli-read-failed = Не удалось прочитать { $path }: { $error }.
 operator-cli-write-failed = Не удалось записать { $path }: { $error }.
+operator-cli-sdk-missing = login и logout обращаются к sdk. Укажите в --sdk или OPEN_SHEN_SDK_URL его публичный URL.
+operator-cli-sdk-unreachable = Не удалось связаться с sdk по адресу { $url }: { $error }.
+operator-cli-sdk-refused = sdk отказал: { $error }
+operator-cli-sdk-garbled = В ответе sdk нет токена оператора. Проверьте, что --sdk указывает на sdk.
+operator-cli-operator-file-missing = Негде хранить токен оператора. Укажите --operator-file или HOME.
+operator-cli-operator-expired = Срок токена оператора в { $path } истёк, поэтому операции с аккаунтами уходят без подписи. Снова выполните open-shen-cli login.
 
 ## Replies
+
+operator-cli-logged-in = Вход выполнен как аккаунт { $id } до { $until }. Операции с аккаунтами через листовой регион теперь несут его подпись.
+operator-cli-logged-out = Выход выполнен. Токен оператора больше ничего не подписывает.
 
 operator-cli-global-mail-sent = Глобальное письмо { $id } отправлено.
 operator-cli-global-mail-revoked = Глобальное письмо { $id } больше не хранится.
