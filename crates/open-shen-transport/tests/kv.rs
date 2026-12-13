@@ -159,6 +159,7 @@ suite!(
     a_released_lease_is_acquired_again_at_once,
     a_batch_of_fenced_writes_lands_under_its_tenure_only,
     a_state_delete_marker_is_dropped_one_marker_ttl_later,
+    writes_under_several_tenures_land_in_one_batch_or_not_at_all,
 );
 
 async fn a_create_on_a_live_key_is_refused(Buckets { kv, .. }: Buckets) {
@@ -457,6 +458,48 @@ async fn a_batch_of_fenced_writes_lands_under_its_tenure_only(buckets: Buckets) 
     assert!(matches!(late, Err(KvError::Fenced)), "{late:?}");
     assert_eq!(state.get("online.0.2").await.unwrap(), None);
     assert_eq!(state.write_all(&[], &old).await.unwrap(), None);
+}
+
+async fn writes_under_several_tenures_land_in_one_batch_or_not_at_all(buckets: Buckets) {
+    let Buckets { kv, rival, state } = buckets;
+    let mut tenures = Vec::new();
+    for partition in 0..2 {
+        let key = format!("lease.mail.{partition}");
+        let mut lease = kv.acquire(&key, "multi-1").await.unwrap().unwrap();
+        tenures.push(state.take_over(&kv, &mut lease).await.unwrap());
+    }
+    let zero = vec![("online.0.2".to_owned(), Some(value("a")))];
+    let one = vec![("online.1.3".to_owned(), Some(value("b")))];
+    let both = [
+        (&tenures[0], zero.as_slice()),
+        (&tenures[1], one.as_slice()),
+    ];
+
+    let newest = state.write_grouped(&both).await.unwrap().unwrap();
+    let written = state.scan("online.").await.unwrap();
+    tokio::time::sleep(TTL + MARGIN).await;
+    let mut taken = rival
+        .acquire("lease.mail.1", "multi-2")
+        .await
+        .unwrap()
+        .unwrap();
+    state.take_over(&rival, &mut taken).await.unwrap();
+    let late_zero = vec![("online.0.4".to_owned(), Some(value("c")))];
+    let late_one = vec![("online.1.5".to_owned(), Some(value("d")))];
+    let late = [
+        (&tenures[0], late_zero.as_slice()),
+        (&tenures[1], late_one.as_slice()),
+    ];
+    let refused = state.write_grouped(&late).await;
+    let alone = state.write_grouped(&late[..1]).await;
+
+    assert_eq!(written.len(), 2);
+    assert!(written.iter().all(|entry| entry.revision <= newest));
+    assert!(matches!(refused, Err(KvError::Fenced)), "{refused:?}");
+    assert!(alone.is_ok(), "{alone:?}");
+    assert!(state.get("online.0.4").await.unwrap().is_some());
+    assert_eq!(state.get("online.1.5").await.unwrap(), None);
+    assert_eq!(state.write_grouped(&[]).await.unwrap(), None);
 }
 
 /// An update expecting the marker's revision lands only while the marker is still stored.

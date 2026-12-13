@@ -147,15 +147,17 @@ impl MemoryKv {
         Ok(bucket.write(key, value, ttl))
     }
 
+    /// Writes nothing unless every fence still holds.
     pub(crate) async fn write_all(
         &self,
         writes: &[(String, Option<Bytes>)],
-        fence: Option<(&str, Revision)>,
+        fences: &[(&str, Revision)],
     ) -> Result<Revision, KvError> {
         self.settle().await;
         let mut bucket = self.bucket();
-        if let Some((fence_key, held)) = fence
-            && bucket.revision(fence_key) != Some(held)
+        if fences
+            .iter()
+            .any(|(fence_key, held)| bucket.revision(fence_key) != Some(*held))
         {
             return Err(KvError::Fenced);
         }

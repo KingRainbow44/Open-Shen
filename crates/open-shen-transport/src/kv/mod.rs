@@ -273,7 +273,39 @@ impl KvBackend {
                 let fence = tenure.fence().ok_or(KvError::LocalTenure)?;
                 kv.write_all(writes, fence).await
             }
-            Self::Memory(kv) => kv.write_all(writes, tenure.fence()).await,
+            Self::Memory(kv) => {
+                let fences: Vec<_> = tenure.fence().into_iter().collect();
+                kv.write_all(writes, &fences).await
+            }
+        }
+    }
+
+    /// Every group's writes in one atomic batch that checks each group's fence.
+    async fn write_grouped(
+        &self,
+        groups: &[(&Tenure, &[(String, Option<Bytes>)])],
+    ) -> Result<Revision, KvError> {
+        let writes = groups.iter().flat_map(|(_, writes)| writes.iter());
+        for (key, _) in writes.clone() {
+            check_state_key(key)?;
+        }
+        let fences: Vec<Option<(&str, Revision)>> =
+            groups.iter().map(|(tenure, _)| tenure.fence()).collect();
+        match self {
+            #[cfg(feature = "nats")]
+            Self::Nats(kv) => {
+                let fences: Option<Vec<_>> = fences.into_iter().collect();
+                let fences = fences.ok_or(KvError::LocalTenure)?;
+                let writes: Vec<_> = writes
+                    .map(|(key, value)| (key.as_str(), value.clone(), Expect::Any))
+                    .collect();
+                kv.commit_batch(&writes, &fences).await
+            }
+            Self::Memory(kv) => {
+                let fences: Vec<_> = fences.into_iter().flatten().collect();
+                let writes: Vec<_> = writes.cloned().collect();
+                kv.write_all(&writes, &fences).await
+            }
         }
     }
 
@@ -439,6 +471,25 @@ impl StateKv {
         }
 
         self.backend.write_all(writes, tenure).await.map(Some)
+    }
+
+    /// `write_all` for several tenures at once, as one atomic batch: all of it lands or none.
+    ///
+    /// Fails with `Fenced` when any tenure was taken over. At most `BATCH_WRITES` writes in all.
+    pub async fn write_grouped(
+        &self,
+        groups: &[(&Tenure, &[(String, Option<Bytes>)])],
+    ) -> Result<Option<Revision>, KvError> {
+        let groups: Vec<_> = groups
+            .iter()
+            .filter(|(_, writes)| !writes.is_empty())
+            .copied()
+            .collect();
+        if groups.is_empty() {
+            return Ok(None);
+        }
+
+        self.backend.write_grouped(&groups).await.map(Some)
     }
 
     /// Writes a delete marker; fails with `Fenced` as `put` does, `Conflict` as `update` does.
