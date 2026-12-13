@@ -4,8 +4,9 @@ use std::collections::{BTreeMap, HashMap};
 use std::time::Duration;
 
 use bytes::Bytes;
+use futures_util::{FutureExt, StreamExt};
 use open_shen_protobuf::Message;
-use open_shen_transport::kv::{BATCH_WRITES, KvEntry, KvError, Revision, StateKv, Tenure};
+use open_shen_transport::kv::{BATCH_WRITES, Kv, KvEntry, KvError, Revision, StateKv, Tenure};
 use open_shen_transport::multi::{Partition, PartitionMap};
 use open_shen_transport::proto::{
     NodeHoldBin, NodeHomeBin, NodeMetaBin, NodePlayerBin, NodePlayerState, NodePreviousBin,
@@ -22,7 +23,7 @@ use crate::store::epoch::{EpochClock, HomeEpoch, LoginEpoch};
 use crate::store::homes::HomeEntry;
 use crate::store::online::{PendingLogin, PlayerEntry, PlayerState};
 use crate::store::registry::{ServerRecord, ServerRegistry};
-use crate::store::{Mode, NodeStore, StoreConfig};
+use crate::store::{Mode, NodeStore, StoreChange, StoreConfig};
 
 const META: &str = "meta";
 const SERVERS: &str = "server.";
@@ -33,11 +34,18 @@ const HOLDS: &str = "hold.";
 /// Tries per write before the partition is read back.
 const FLUSH_ATTEMPTS: u32 = 3;
 const RETRY_PAUSE: Duration = Duration::from_millis(200);
+/// Partitions writing alone at once after a fenced batch.
+const WRITE_FAN_OUT: usize = 8;
+/// All of them together, well inside the lease's 3 s local deadline.
+const FALLBACK_BUDGET: Duration = Duration::from_secs(2);
+
+/// The lease a node from before uid partitions holds while it serves every uid.
+const LEGACY_LEASE: &str = "lease.node.0";
 
 /// Epochs reserved past a re-announced one, so the floor isn't rewritten on every login.
 const FLOOR_BLOCK: u64 = 1 << 20;
 
-/// A change number, a key and its value; `None` deletes the key.
+/// A change number, a key and its value, `None` deleting the key.
 pub(crate) type Write = (u64, String, Option<Bytes>);
 
 /// A failed flush: changes numbered up to `saved_upto` are in the bucket, later ones may not be.
@@ -53,6 +61,16 @@ pub(crate) enum LoadError {
     Kv(#[from] KvError),
     #[error("meta is unreadable ({0}); serving would restart the epochs, so fix or delete it")]
     CorruptMeta(String),
+    #[error(
+        "the bucket was written for {partitions} partitions in {buckets} buckets; set the same \
+         [node] partitions and buckets on every node, or stop them all and empty the buckets"
+    )]
+    Layout { partitions: u32, buckets: u32 },
+    #[error(
+        "a node from before uid partitions holds {LEGACY_LEASE} and serves every uid; stop every \
+         old node before starting this one"
+    )]
+    LegacyNode,
 }
 
 /// Whether a write that failed on try `attempt` gets another, after a pause; never once `Fenced`.
@@ -73,6 +91,21 @@ fn partition_prefix(partition: Partition) -> String {
 
 fn server_key(kind: ServiceKind, id: ServerId) -> String {
     format!("{SERVERS}{}.{}", kind as u8, id.get())
+}
+
+/// The kind and id a `server.<kind>.<id>` key names.
+fn server_of(key: &str) -> Option<(ServiceKind, ServerId)> {
+    let (kind, id) = key.strip_prefix(SERVERS)?.split_once('.')?;
+    let kind = ServiceKind::from_u8(kind.parse().ok()?)?;
+
+    Some((kind, ServerId::new(id.parse().ok()?)?))
+}
+
+fn stored_identity(entry: &KvEntry) -> Option<(ServiceKind, ServerId, Incarnation)> {
+    let (kind, id) = server_of(&entry.key)?;
+    let server: NodeServerBin = decoded(entry)?;
+
+    Some((kind, id, Incarnation::new(server.incarnation)?))
 }
 
 /// A store holding the region's server records, each given a full ttl, and no partition yet.
@@ -119,7 +152,41 @@ async fn read_meta(kv: &StateKv, key: &str) -> Result<Option<NodeMetaBin>, LoadE
         .map_err(|error| LoadError::CorruptMeta(error.to_string()))
 }
 
-/// One owned partition's keys in the state bucket, and this owner's right to write them.
+/// Refuses a bucket laid out for other counts, and a region an older node still serves.
+///
+/// That node, from before uid partitions, holds `LEGACY_LEASE`.
+pub(crate) async fn check_layout(
+    kv: &StateKv,
+    leases: Option<&Kv>,
+    map: PartitionMap,
+    buckets: u16,
+) -> Result<(), LoadError> {
+    if let Some(leases) = leases
+        && leases.get(LEGACY_LEASE).await?.is_some()
+    {
+        return Err(LoadError::LegacyNode);
+    }
+
+    match read_meta(kv, META).await? {
+        Some(meta) if meta.partitions != 0 => check_meta(&meta, map, buckets),
+        _ => Ok(()),
+    }
+}
+
+/// `meta` from before partitions names no count, so it is taken over, never refused.
+fn check_meta(meta: &NodeMetaBin, map: PartitionMap, buckets: u16) -> Result<(), LoadError> {
+    let stored_buckets = meta.buckets.max(1);
+    if meta.partitions == u32::from(map.count()) && stored_buckets == u32::from(buckets) {
+        return Ok(());
+    }
+
+    Err(LoadError::Layout {
+        partitions: meta.partitions,
+        buckets: stored_buckets,
+    })
+}
+
+/// One owned partition's keys in its state bucket, and this owner's right to write them.
 pub(crate) struct NodeKv {
     kv: StateKv,
     prefix: String,
@@ -129,44 +196,77 @@ pub(crate) struct NodeKv {
     stored: HashMap<String, Bytes>,
 }
 
+/// A partition read off the main loop, put in the store once it is served.
+pub(crate) struct Loaded {
+    pub(crate) state: NodeKv,
+    pub(crate) players: Vec<(Uid, PlayerEntry)>,
+    pub(crate) homes: Vec<(Uid, HomeEntry)>,
+    pub(crate) holds: Vec<(Uid, Instant)>,
+    /// Above every epoch the partition's former owners issued.
+    pub(crate) first_epoch: u64,
+    /// False when the partition held nothing, so its uids have to be re-announced.
+    pub(crate) restored: bool,
+    pub(crate) region: Option<RegionTaken>,
+}
+
+/// What partition 0's owner takes besides its uids.
+pub(crate) struct RegionTaken {
+    pub(crate) incarnation: Incarnation,
+    /// Each stored server record's key and incarnation, as the last owner wrote them.
+    pub(crate) servers: Vec<(ServiceKind, ServerId, Incarnation)>,
+}
+
+/// What reading one partition needs, so it can run off the main loop.
+#[derive(Clone)]
+pub(crate) struct LoadPlan {
+    pub(crate) kv: StateKv,
+    pub(crate) map: PartitionMap,
+    pub(crate) buckets: u16,
+    pub(crate) partition: Partition,
+    pub(crate) tenure: Tenure,
+    /// The incarnation partition 0 stores when it finds no `meta`.
+    pub(crate) incarnation: Incarnation,
+}
+
 impl NodeKv {
-    /// Reads `partition` into `store`, or opens it empty and recovering when it holds nothing.
+    /// Reads the partition's entries, or nothing for one that holds none.
     ///
-    /// The region's partition also takes `meta` and writes the server records `store` holds.
-    /// `true` beside it when the partition was read back.
+    /// Partition 0 also takes `meta` and lists the stored server records.
     pub(crate) async fn load(
-        kv: StateKv,
-        map: PartitionMap,
-        partition: Partition,
-        tenure: Tenure,
+        plan: LoadPlan,
         epoch_base: u64,
-        store: &mut NodeStore,
         (now, wall_ms): Clock,
-    ) -> Result<(Self, bool), LoadError> {
+    ) -> Result<Loaded, LoadError> {
+        let LoadPlan { kv, map, buckets, partition, tenure, incarnation } = plan;
         let prefix = partition_prefix(partition);
         let stored = read_meta(&kv, &format!("{prefix}{META}")).await?;
         let restored = stored.is_some();
         let meta = stored.unwrap_or_else(|| NodeMetaBin { epoch_base, ..NodeMetaBin::default() });
 
         // Written first, so its revision tops every write a former owner made.
-        let mut state = Self { kv, prefix, tenure, meta, stored: HashMap::new() };
+        let state = Self { kv, prefix, tenure, meta, stored: HashMap::new() };
         let written = state.write_meta().await?;
-        let mut first = state.revision_floor(written).max(state.meta.epoch_floor);
-        match restored {
-            true => first = first.max(state.restore(store, now, wall_ms).await?),
-            false => store.recover(now),
+        let mut loaded = Loaded {
+            first_epoch: state.revision_floor(written).max(state.meta.epoch_floor),
+            players: Vec::new(),
+            homes: Vec::new(),
+            holds: Vec::new(),
+            restored,
+            region: None,
+            state,
+        };
+        if restored {
+            loaded.restore(map, partition, (now, wall_ms)).await?;
         }
-        // A new clock, so a re-announced epoch may lead this partition's floor too.
-        store.epochs = EpochClock::new(store.epochs.peek().max(first));
-
         if partition == PartitionMap::REGION {
-            state.take_region(store, map).await?;
+            let region = loaded.state.take_region(map, buckets, incarnation).await?;
+            loaded.region = Some(region);
         }
 
-        Ok((state, restored))
+        Ok(loaded)
     }
 
-    /// Writes this partition's changes oldest first, one batch at a time; the newest revision.
+    /// Writes this partition's changes oldest first, batch by batch, to the newest revision.
     ///
     /// A failed batch names the newest change still saved before it.
     pub(crate) async fn write(
@@ -253,90 +353,46 @@ impl NodeKv {
             .saturating_add(1)
     }
 
-    /// Fills `store` with the partition's entries; above the newest epoch they hold.
-    async fn restore(
-        &mut self,
-        store: &mut NodeStore,
-        now: Instant,
-        wall_ms: u64,
-    ) -> Result<u64, KvError> {
-        let clock = (now, wall_ms);
-        let prefix = self.prefix.clone();
-        for entry in self.scan(&prefix).await? {
-            let rest = &entry.key[prefix.len()..];
-            if let Some(uid) = rest.strip_prefix(PLAYERS) {
-                let player = decoded(&entry).and_then(|bin| player_entry(bin, clock));
-                if let (Some(uid), Some(player)) = (uid_of(&entry, uid), player) {
-                    store.players.insert_stored(uid, player);
-                }
-            } else if let Some(uid) = rest.strip_prefix(HOMES) {
-                let home = decoded(&entry).and_then(home_entry);
-                if let (Some(uid), Some(home)) = (uid_of(&entry, uid), home) {
-                    store.homes.insert_stored(uid, home);
-                }
-            } else if let Some(uid) = rest.strip_prefix(HOLDS) {
-                let until =
-                    decoded::<NodeHoldBin>(&entry).map(|hold| instant_at(hold.until_ms, clock));
-                if let (Some(uid), Some(until)) = (uid_of(&entry, uid), until) {
-                    store.holds.insert_stored(uid, until);
-                }
-            }
-        }
-
-        Ok(newest_epoch(store).saturating_add(1))
-    }
-
-    /// Takes `meta`, new when missing or written for another partition count, then writes the
-    /// server records `store` holds over the stored ones.
+    /// Takes `meta`, or stores one with `incarnation`, then lists the stored server records.
+    ///
+    /// A `meta` written for another layout is refused.
     async fn take_region(
         &mut self,
-        store: &mut NodeStore,
         map: PartitionMap,
-    ) -> Result<(), LoadError> {
-        let partitions = u32::from(map.count());
+        buckets: u16,
+        incarnation: Incarnation,
+    ) -> Result<RegionTaken, LoadError> {
         let stored = read_meta(&self.kv, META).await?;
-        let incarnation = stored
-            .filter(|meta| meta.partitions == partitions)
-            .and_then(|meta| Incarnation::new(meta.incarnation));
-        match incarnation {
-            Some(incarnation) => store.incarnation = incarnation,
+        let kept = match stored {
+            Some(meta) if meta.partitions != 0 => {
+                check_meta(&meta, map, buckets)?;
+                Incarnation::new(meta.incarnation)
+            }
+            _ => None,
+        };
+        let incarnation = match kept {
+            Some(incarnation) => incarnation,
             None => {
-                // The store's own incarnation, new to every game, so each re-announces.
+                // New to every game, so each re-announces.
                 let meta = NodeMetaBin {
-                    incarnation: store.incarnation.get(),
-                    partitions,
+                    incarnation: incarnation.get(),
+                    partitions: u32::from(map.count()),
+                    buckets: u32::from(buckets),
                     ..NodeMetaBin::default()
                 };
                 self.kv.put(META, encode(&meta), &self.tenure).await?;
+                incarnation
             }
-        }
+        };
 
-        let gone: Vec<String> = self
+        let servers = self
             .scan(SERVERS)
             .await?
-            .into_iter()
-            .map(|entry| entry.key)
+            .iter()
+            .filter_map(stored_identity)
             .collect();
-        store.servers.take_changed();
-        let mut writes: Vec<Write> = store
-            .servers
-            .records()
-            .map(|record| {
-                let key = server_key(record.identity.kind, record.identity.id);
-                (0, key, Some(encode(&server_bin(record))))
-            })
-            .collect();
-        let held: std::collections::HashSet<&str> =
-            writes.iter().map(|(_, key, _)| key.as_str()).collect();
-        let gone: Vec<Write> = gone
-            .into_iter()
-            .filter(|key| !held.contains(key.as_str()))
-            .map(|key| (0, key, None))
-            .collect();
-        writes.extend(gone);
-        self.write(writes).await.map_err(|unsaved| unsaved.error)?;
 
-        Ok(())
+        Ok(RegionTaken { incarnation, servers })
     }
 
     /// Remembers what each scanned key holds, so the first flush skips what is already there.
@@ -350,22 +406,112 @@ impl NodeKv {
     }
 }
 
-/// Writes every owned partition's changes oldest first, one atomic batch per `BATCH_WRITES` keys
-/// that checks each partition's fence, so a group commit costs one round trip however many
-/// partitions it touched.
+impl Loaded {
+    /// Reads the partition's own players, homes and holds.
+    ///
+    /// A key under another partition's uid, from another partition count, is skipped.
+    async fn restore(
+        &mut self,
+        map: PartitionMap,
+        partition: Partition,
+        clock: Clock,
+    ) -> Result<(), KvError> {
+        let prefix = self.state.prefix.clone();
+        let mut newest = 0;
+        for entry in self.state.scan(&prefix).await? {
+            let rest = &entry.key[prefix.len()..];
+            let ours = |uid: Option<Uid>| uid.filter(|uid| map.of_uid(*uid) == partition);
+            if let Some(uid) = rest.strip_prefix(PLAYERS) {
+                let player = decoded(&entry).and_then(|bin| player_entry(bin, clock));
+                if let (Some(uid), Some(player)) = (ours(uid_of(&entry, uid)), player) {
+                    newest = newest.max(player_epoch(&player));
+                    self.players.push((uid, player));
+                }
+            } else if let Some(uid) = rest.strip_prefix(HOMES) {
+                let home = decoded(&entry).and_then(home_entry);
+                if let (Some(uid), Some(home)) = (ours(uid_of(&entry, uid)), home) {
+                    newest = newest.max(home.epoch.get());
+                    self.homes.push((uid, home));
+                }
+            } else if let Some(uid) = rest.strip_prefix(HOLDS) {
+                let until =
+                    decoded::<NodeHoldBin>(&entry).map(|hold| instant_at(hold.until_ms, clock));
+                if let (Some(uid), Some(until)) = (ours(uid_of(&entry, uid)), until) {
+                    self.holds.push((uid, until));
+                }
+            }
+        }
+
+        self.first_epoch = self.first_epoch.max(newest.saturating_add(1));
+        Ok(())
+    }
+
+    /// Puts what was read in `store`, partition 0 taking the registry over too.
+    ///
+    /// The registry changes its last owner never stored come back, to publish.
+    pub(crate) fn apply(self, store: &mut NodeStore) -> (NodeKv, Vec<StoreChange>) {
+        for (uid, player) in self.players {
+            store.players.insert_stored(uid, player);
+        }
+        for (uid, home) in self.homes {
+            store.homes.insert_stored(uid, home);
+        }
+        for (uid, until) in self.holds {
+            store.holds.insert_stored(uid, until);
+        }
+        // A new clock, so a re-announced epoch may lead this partition's floor too.
+        store.epochs = EpochClock::new(store.epochs.peek().max(self.first_epoch));
+
+        let mut changes = Vec::new();
+        if let Some(region) = self.region {
+            store.incarnation = region.incarnation;
+            changes = store.take_registry(&region.servers);
+        }
+
+        (self.state, changes)
+    }
+}
+
+/// Writes every owned partition's changes oldest first, all state buckets at once.
 ///
-/// After a failed batch each partition writes what is left alone, naming what it saved.
+/// Each bucket writes one atomic batch per `BATCH_WRITES` keys, a fence check per partition.
 pub(crate) async fn write_owned(
-    kv: &StateKv,
     owned: Vec<(Partition, &mut NodeKv)>,
-    writes: BTreeMap<Partition, Vec<Write>>,
+    mut writes: BTreeMap<Partition, Vec<Write>>,
+    buckets: u16,
 ) -> Vec<(Partition, Result<Option<Revision>, Unsaved>)> {
-    let mut states: BTreeMap<Partition, &mut NodeKv> = owned.into_iter().collect();
+    let mut by_bucket: BTreeMap<u16, Bucketed<'_>> = BTreeMap::new();
+    for (partition, state) in owned {
+        let bucket = by_bucket.entry(partition.0 % buckets).or_default();
+        let partition_writes = writes.remove(&partition).unwrap_or_default();
+        bucket.writes.insert(partition, partition_writes);
+        bucket.states.insert(partition, state);
+    }
+
+    // Boxed, or proving the node's loop `Send` trips rustc over these borrows.
+    let written = by_bucket
+        .into_values()
+        .map(|bucket| write_bucket(bucket).boxed());
+    let written = futures_util::future::join_all(written).await;
+
+    written.into_iter().flatten().collect()
+}
+
+/// One state bucket's partitions and their writes.
+#[derive(Default)]
+struct Bucketed<'a> {
+    states: BTreeMap<Partition, &'a mut NodeKv>,
+    writes: BTreeMap<Partition, Vec<Write>>,
+}
+
+/// Writes one bucket's partitions, alone after a fenced batch, all failed after any other.
+///
+/// The partitions writing alone go a few at once, all within `FALLBACK_BUDGET`.
+async fn write_bucket(bucket: Bucketed<'_>) -> Vec<(Partition, Result<Option<Revision>, Unsaved>)> {
+    let Bucketed { mut states, writes } = bucket;
     let mut pending: Vec<(Partition, Write)> = Vec::new();
     for (partition, batch) in writes {
-        let Some(state) = states.get(&partition) else {
-            continue;
-        };
+        let state = &states[&partition];
         let changed = batch
             .into_iter()
             .filter(|(_, key, value)| state.stored.get(key) != value.as_ref());
@@ -375,6 +521,7 @@ pub(crate) async fn write_owned(
 
     let mut newest: BTreeMap<Partition, Revision> = BTreeMap::new();
     let mut written = 0;
+    let mut failed = None;
     for chunk in pending.chunks(BATCH_WRITES) {
         let mut groups: BTreeMap<Partition, Vec<(String, Option<Bytes>)>> = BTreeMap::new();
         for (partition, (_, key, value)) in chunk {
@@ -385,10 +532,11 @@ pub(crate) async fn write_owned(
             .iter()
             .map(|(partition, group)| (states[partition].tenure(), group.as_slice()))
             .collect();
+        let kv = states[&chunk[0].0].kv.clone();
         let revision = match kv.write_grouped(&fenced).await {
             Ok(revision) => revision,
             Err(error) => {
-                debug!("one batch for every partition failed, each writes alone: {error}");
+                failed = Some(error);
                 break;
             }
         };
@@ -410,17 +558,78 @@ pub(crate) async fn write_owned(
     for (partition, write) in pending.into_iter().skip(written) {
         left.entry(partition).or_default().push(write);
     }
-    let mut results = Vec::new();
-    for (partition, state) in states {
-        let newest = newest.get(&partition).copied();
-        let result = match left.remove(&partition) {
-            Some(left) => state.write(left).await.map(|alone| alone.max(newest)),
-            None => Ok(newest),
-        };
-        results.push((partition, result));
+    let mut results: BTreeMap<Partition, Result<Option<Revision>, Unsaved>> = states
+        .keys()
+        .filter(|partition| !left.contains_key(partition))
+        .map(|partition| (*partition, Ok(newest.get(partition).copied())))
+        .collect();
+
+    match failed {
+        None => {}
+        Some(error @ (KvError::Fenced | KvError::Conflict)) => {
+            debug!("one batch for every partition was fenced, each writes alone: {error}");
+            let alone = write_alone(&mut states, left, &newest).await;
+            results.extend(alone);
+        }
+        Some(error) => {
+            warn!("node state not saved, JetStream failed the batch: {error}");
+            for (partition, writes) in left {
+                let saved_upto = writes[0].0.saturating_sub(1);
+                let error = outage(&error);
+                results.insert(partition, Err(Unsaved { saved_upto, error }));
+            }
+        }
     }
 
-    results
+    results.into_iter().collect()
+}
+
+/// Each partition's `left` writes on their own, `WRITE_FAN_OUT` at once, cut off at the budget.
+async fn write_alone(
+    states: &mut BTreeMap<Partition, &mut NodeKv>,
+    mut left: BTreeMap<Partition, Vec<Write>>,
+    newest: &BTreeMap<Partition, Revision>,
+) -> Vec<(Partition, Result<Option<Revision>, Unsaved>)> {
+    let firsts: BTreeMap<Partition, u64> = left
+        .iter()
+        .map(|(partition, writes)| (*partition, writes[0].0.saturating_sub(1)))
+        .collect();
+    let mut writes = Vec::new();
+    for (&partition, state) in states.iter_mut() {
+        let Some(alone) = left.remove(&partition) else {
+            continue;
+        };
+        let earlier = newest.get(&partition).copied();
+        let state: &mut NodeKv = state;
+        let written = async move {
+            let written = state.write(alone).await;
+            (partition, written.map(|alone| alone.max(earlier)))
+        };
+        writes.push(written.boxed());
+    }
+
+    let mut done = Vec::new();
+    let mut written = futures_util::stream::iter(writes).buffer_unordered(WRITE_FAN_OUT);
+    let deadline = Instant::now() + FALLBACK_BUDGET;
+    while let Ok(Some(result)) = tokio::time::timeout_at(deadline, written.next()).await {
+        done.push(result);
+    }
+    for (partition, saved_upto) in firsts {
+        if !done.iter().any(|(written, _)| *written == partition) {
+            let error = KvError::TimedOut(FALLBACK_BUDGET);
+            done.push((partition, Err(Unsaved { saved_upto, error })));
+        }
+    }
+
+    done
+}
+
+/// The same failure for another partition, only a timeout keeping its own variant.
+fn outage(error: &KvError) -> KvError {
+    match error {
+        KvError::TimedOut(after) => KvError::TimedOut(*after),
+        error => KvError::Nats(error.to_string().into()),
+    }
 }
 
 /// Every entry changed since the last call, under the partition storing it, oldest change first.
@@ -476,15 +685,13 @@ pub(crate) fn changes(
     writes
 }
 
-fn newest_epoch(store: &NodeStore) -> u64 {
-    let players = store.players.values().flat_map(|entry| {
-        let previous = entry.pending.as_ref().and_then(|p| p.previous.as_deref());
-        [Some(entry), previous].into_iter().flatten()
-    });
-    let logins = players.map(|entry| entry.epoch.get());
-    let homes = store.homes.values().map(|home| home.epoch.get());
+/// The newest epoch an entry holds, the login a pending one replaces included.
+fn player_epoch(entry: &PlayerEntry) -> u64 {
+    let previous = entry.pending.as_ref().and_then(|p| p.previous.as_deref());
 
-    logins.chain(homes).max().unwrap_or(0)
+    previous
+        .map_or(0, |previous| previous.epoch.get())
+        .max(entry.epoch.get())
 }
 
 fn encode(message: &impl Message) -> Bytes {
@@ -546,15 +753,7 @@ fn server_bin(record: &ServerRecord) -> NodeServerBin {
 
 /// A server read back counts as just heard: its heartbeats got no answer while no node served.
 fn server_record(entry: &KvEntry, region: &Region, now: Instant) -> Option<ServerRecord> {
-    let parsed = entry
-        .key
-        .strip_prefix(SERVERS)
-        .and_then(|rest| rest.split_once('.'))
-        .and_then(|(kind, id)| {
-            let kind = ServiceKind::from_u8(kind.parse().ok()?)?;
-            Some((kind, ServerId::new(id.parse().ok()?)?))
-        });
-    let Some((kind, id)) = parsed else {
+    let Some((kind, id)) = server_of(&entry.key) else {
         warn!("node state {} skipped: not a server", entry.key);
         return None;
     };
@@ -729,18 +928,41 @@ mod tests {
         store: &mut NodeStore,
         clock: Clock,
     ) -> NodeKv {
-        let partition = Partition(partition);
-        let loaded = NodeKv::load(
-            kv.clone(),
-            map,
-            partition,
-            Tenure::LOCAL,
-            BASE,
-            store,
-            clock,
-        );
+        take_with(kv, map, partition, Tenure::LOCAL, BASE, store, clock)
+            .await
+            .unwrap()
+    }
 
-        loaded.await.unwrap().0
+    /// What the service does with a won partition: read it, then put it in the store.
+    async fn take_with(
+        kv: &StateKv,
+        map: PartitionMap,
+        partition: u16,
+        tenure: Tenure,
+        base: u64,
+        store: &mut NodeStore,
+        clock: Clock,
+    ) -> Result<NodeKv, LoadError> {
+        let loaded = NodeKv::load(plan(kv, map, partition, tenure, store), base, clock).await?;
+
+        Ok(loaded.apply(store).0)
+    }
+
+    fn plan(
+        kv: &StateKv,
+        map: PartitionMap,
+        partition: u16,
+        tenure: Tenure,
+        store: &NodeStore,
+    ) -> LoadPlan {
+        LoadPlan {
+            kv: kv.clone(),
+            map,
+            buckets: 1,
+            partition: Partition(partition),
+            tenure,
+            incarnation: store.incarnation(),
+        }
     }
 
     /// What the service does after a batch, for the partitions in `owned`.
@@ -751,12 +973,11 @@ mod tests {
         now: Instant,
     ) -> Result<(), Unsaved> {
         let writes = changes(store, map, now, WALL);
-        let kv = owned[0].1.kv.clone();
         let states: Vec<_> = owned
             .iter_mut()
             .map(|(partition, state)| (Partition(*partition), &mut **state))
             .collect();
-        let written = write_owned(&kv, states, writes).await;
+        let written = write_owned(states, writes, 1).await;
         for ((_, state), (_, result)) in owned.iter_mut().zip(written) {
             if let Some(newest) = result? {
                 state.keep_floor(store, newest).await?;
@@ -778,17 +999,25 @@ mod tests {
     }
 
     #[tokio::test(start_paused = true)]
-    async fn an_empty_bucket_opens_a_recovering_store_under_a_new_stored_incarnation() {
+    async fn an_empty_bucket_opens_unrestored_under_a_new_stored_incarnation() {
         let kv = bucket(&InProcessBus::new()).await;
+        let now = Instant::now();
+        let mut store = open_store(&kv, &region(), Incarnation::random(), config(), now)
+            .await
+            .unwrap();
 
-        let (store, _) = load(&kv, Instant::now()).await;
+        let plan = plan(&kv, ONE, 0, Tenure::LOCAL, &store);
+        let loaded = NodeKv::load(plan, BASE, (now, WALL)).await.unwrap();
 
-        assert!(matches!(store.mode(), Mode::Recovering { .. }));
-        assert_eq!(store.players.len(), 0);
+        assert!(!loaded.restored);
+        assert!(loaded.players.is_empty());
+        let region = loaded.region.as_ref().unwrap();
+        assert_eq!(region.incarnation, store.incarnation());
+        loaded.apply(&mut store);
         let meta = kv.get(META).await.unwrap().unwrap();
         let meta = NodeMetaBin::decode(&meta.value).unwrap();
         assert_eq!(meta.incarnation, store.incarnation().get());
-        assert_eq!(meta.partitions, 1);
+        assert_eq!((meta.partitions, meta.buckets), (1, 1));
     }
 
     #[tokio::test(start_paused = true)]
@@ -928,31 +1157,15 @@ mod tests {
         let mut store = open_store(&kv, &region(), Incarnation::random(), config(), now)
             .await
             .unwrap();
-        let loaded = NodeKv::load(
-            kv.clone(),
-            ONE,
-            Partition(0),
-            tenure,
-            BASE,
-            &mut store,
-            (now, WALL),
-        );
-        let (mut state, _) = loaded.await.unwrap();
+        let loaded = take_with(&kv, ONE, 0, tenure, BASE, &mut store, (now, WALL));
+        let mut state = loaded.await.unwrap();
         leases.release(first).await.unwrap();
         let mut second = leases.acquire("lease.node.0", "b").await.unwrap().unwrap();
         let newer = kv.take_over(&leases, &mut second).await.unwrap();
         let mut other = open_store(&kv, &region(), Incarnation::random(), config(), now)
             .await
             .unwrap();
-        let loaded = NodeKv::load(
-            kv.clone(),
-            ONE,
-            Partition(0),
-            newer,
-            BASE,
-            &mut other,
-            (now, WALL),
-        );
+        let loaded = take_with(&kv, ONE, 0, newer, BASE, &mut other, (now, WALL));
         loaded.await.unwrap();
 
         add_game(&mut store, 1, now);
@@ -1063,15 +1276,7 @@ mod tests {
             .await
             .unwrap();
 
-        let loaded = NodeKv::load(
-            kv,
-            ONE,
-            Partition(0),
-            Tenure::LOCAL,
-            BASE,
-            &mut store,
-            (now, WALL),
-        );
+        let loaded = take_with(&kv, ONE, 0, Tenure::LOCAL, BASE, &mut store, (now, WALL));
 
         assert!(matches!(loaded.await, Err(LoadError::CorruptMeta(_))));
     }
@@ -1157,16 +1362,16 @@ mod tests {
             .await
             .unwrap();
         let mut one = take(&kv, two(), 1, &mut store, (now, WALL)).await;
-        let later = NodeKv::load(
-            kv.clone(),
+        let later = take_with(
+            &kv,
             two(),
-            Partition(0),
+            0,
             Tenure::LOCAL,
             BASE * 1000,
             &mut store,
             (now, WALL),
         );
-        let mut zero = later.await.unwrap().0;
+        let mut zero = later.await.unwrap();
         store.mode = Mode::Serving;
         add_game(&mut store, 1, now);
         let (_, issued) = log_in(&mut store, 3, now);
@@ -1182,5 +1387,86 @@ mod tests {
 
         assert!(issued.get() > BASE * 1000);
         assert!(next > issued, "{next:?} after {issued:?}");
+    }
+
+    fn write(change: u64, key: &str) -> Write {
+        (change, key.to_owned(), Some(Bytes::from_static(b"x")))
+    }
+
+    /// A JetStream outage fails every partition at once, with no write alone and no retry pause.
+    #[tokio::test(start_paused = true)]
+    async fn a_grouped_batch_failing_on_anything_but_a_fence_fails_every_partition_at_once() {
+        let kv = bucket(&InProcessBus::new()).await;
+        let now = Instant::now();
+        let mut store = open_store(&kv, &region(), Incarnation::random(), config(), now)
+            .await
+            .unwrap();
+        let mut zero = take(&kv, two(), 0, &mut store, (now, WALL)).await;
+        let mut one = take(&kv, two(), 1, &mut store, (now, WALL)).await;
+        let writes = BTreeMap::from([
+            (Partition(0), vec![write(1, "p0.online.2")]),
+            (Partition(1), vec![write(2, "p1.online..3")]),
+        ]);
+
+        let started = Instant::now();
+        let owned = vec![(Partition(0), &mut zero), (Partition(1), &mut one)];
+        let written = write_owned(owned, writes, 1).await;
+
+        assert_eq!(started.elapsed(), Duration::ZERO);
+        assert!(
+            written.iter().all(|(_, result)| result.is_err()),
+            "{written:?}"
+        );
+        assert_eq!(kv.get("p0.online.2").await.unwrap(), None);
+    }
+
+    /// After a fenced batch the partitions write alone side by side, not one after another.
+    #[tokio::test(start_paused = true)]
+    async fn after_a_fenced_batch_each_partition_writes_alone_at_once() {
+        let bus = InProcessBus::new();
+        let kv = bucket(&bus).await;
+        let leases = Kv::open(
+            &broker(&bus),
+            "dev_node_leases",
+            Some(Duration::from_secs(6)),
+        )
+        .await
+        .unwrap();
+        let now = Instant::now();
+        let mut store = open_store(&kv, &region(), Incarnation::random(), config(), now)
+            .await
+            .unwrap();
+        let mut states = Vec::new();
+        for partition in 0..2 {
+            let key = format!("lease.node.{partition}");
+            let mut lease = leases.acquire(&key, "a").await.unwrap().unwrap();
+            let tenure = kv.take_over(&leases, &mut lease).await.unwrap();
+            let clock = (now, WALL);
+            let state = take_with(&kv, two(), partition, tenure, BASE, &mut store, clock);
+            states.push((state.await.unwrap(), lease));
+        }
+        let (mut one, lease) = states.pop().unwrap();
+        let (mut zero, _) = states.pop().unwrap();
+        leases.release(lease).await.unwrap();
+        let mut taken = leases.acquire("lease.node.1", "b").await.unwrap().unwrap();
+        kv.take_over(&leases, &mut taken).await.unwrap();
+        kv.set_delay(Duration::from_secs(1));
+        let writes = BTreeMap::from([
+            (Partition(0), vec![write(1, "p0.online.2")]),
+            (Partition(1), vec![write(2, "p1.online.3")]),
+        ]);
+
+        let started = Instant::now();
+        let owned = vec![(Partition(0), &mut zero), (Partition(1), &mut one)];
+        let written = write_owned(owned, writes, 1).await;
+
+        let elapsed = started.elapsed();
+        assert!(elapsed <= Duration::from_secs(2), "{elapsed:?}");
+        let [(_, zero), (_, one)] = <[_; 2]>::try_from(written).unwrap();
+        assert!(zero.is_ok(), "{zero:?}");
+        assert!(
+            matches!(one, Err(Unsaved { error: KvError::Fenced, .. })),
+            "{one:?}"
+        );
     }
 }

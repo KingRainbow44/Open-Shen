@@ -26,8 +26,13 @@ pub struct NodeConfig {
     pub probe_attempts: u32,
     /// Startup's wait for another node's `server.list` answer; silence counts as no node.
     pub another_node_timeout_ms: u64,
-    /// Uid partitions shared by the region's nodes; every node of a region must set the same.
+    /// Uid partitions shared by the region's nodes, the same on every node of a region.
     pub partitions: u16,
+    /// JetStream buckets the partitions' state is spread over, at most one per partition.
+    ///
+    /// Each takes its own atomic batch per commit.
+    /// Every node of a region sets the same.
+    pub buckets: u16,
     /// `[plugins]`, set by `load_config`.
     #[serde(skip)]
     pub plugins: PluginsConfig,
@@ -43,6 +48,7 @@ impl Default for NodeConfig {
             probe_attempts: 3,
             another_node_timeout_ms: 5_000,
             partitions: 1,
+            buckets: 8,
             plugins: PluginsConfig::default(),
         }
     }
@@ -68,6 +74,11 @@ impl NodeConfig {
     pub fn partitions(&self) -> PartitionMap {
         PartitionMap::new(NonZeroU16::new(self.partitions).expect("node config validated"))
     }
+
+    /// `buckets`, never more than one per partition.
+    pub fn buckets(&self) -> u16 {
+        self.buckets.min(self.partitions).max(1)
+    }
 }
 
 /// Reads `[node]` and checks it against `broker.heartbeat_interval_ms`.
@@ -90,6 +101,10 @@ pub fn load_config(doc: &ConfigDoc) -> Result<NodeConfig, ConfigError> {
 
     if config.partitions == 0 {
         return Err(invalid("partitions", "must be at least 1".into()));
+    }
+
+    if config.buckets == 0 {
+        return Err(invalid("buckets", "must be at least 1".into()));
     }
 
     if config.probe_attempts == 0 {

@@ -24,6 +24,8 @@ use tokio_util::sync::CancellationToken;
 const JETSTREAM_URL: &str = "OPEN_SHEN_TEST_JETSTREAM_URL";
 /// The same server as node sees it, such as through a delay proxy; defaults to the one above.
 const NODE_URL: &str = "OPEN_SHEN_TEST_NODE_JETSTREAM_URL";
+/// `[node] buckets` for every node a test starts, the default when unset.
+const BUCKETS: &str = "OPEN_SHEN_TEST_NODE_BUCKETS";
 const WAIT: Duration = Duration::from_secs(40);
 /// About 15 s was agreed for a failover.
 const AGREED_FAILOVER: Duration = Duration::from_secs(15);
@@ -94,7 +96,10 @@ async fn spawn_split(
     partitions: u16,
 ) -> JoinHandle<Result<(), NodeError>> {
     let node = broker(region, ServiceKind::Node, id).await;
-    let config = NodeConfig { partitions, ..config() };
+    let buckets = std::env::var(BUCKETS).map_or(NodeConfig::default().buckets, |buckets| {
+        buckets.parse().unwrap()
+    });
+    let config = NodeConfig { partitions, buckets, ..config() };
 
     tokio::spawn(run(config, node, CancellationToken::new()))
 }
@@ -102,7 +107,7 @@ async fn spawn_split(
 /// Each node id and the partitions its leases hold.
 async fn owners(leases: &Kv) -> BTreeMap<u32, Vec<u16>> {
     let mut owners = BTreeMap::<u32, Vec<u16>>::new();
-    for entry in leases.scan("lease.node.").await.unwrap() {
+    for entry in leases.scan("lease.uid.").await.unwrap() {
         let lease = LeaseBin::decode(&entry.value).unwrap();
         let (id, _) = lease.owner.split_once('-').unwrap();
         let partition = entry.key.rsplit('.').next().unwrap().parse().unwrap();
@@ -157,16 +162,28 @@ async fn commit(game: &Broker, uid: u32, login_epoch: u64) {
 }
 
 /// Registers game 1 and waits out the fresh node's recovery window by asking until it grants.
+///
+/// Only partition 0's owner answers a registration, so it is asked until that one serves.
 async fn first_login(game: &Broker, gate: &Broker, uid: u32) -> LoginBeginRsp {
     let route = game.route(&node::SERVER_REGISTER);
-    game.request(&route, &RegisterServerReq::default(), &Context::default())
-        .await
-        .unwrap();
     let deadline = Instant::now() + WAIT;
+    while let Err(error) = game
+        .request(&route, &RegisterServerReq::default(), &Context::default())
+        .await
+    {
+        assert!(
+            Instant::now() < deadline,
+            "registration unanswered: {error}"
+        );
+    }
+    // Unavailable while the uid's partition is still read, recovering once served.
     loop {
-        let reply = begin(gate, uid).await;
-        if reply.outcome != LoginOutcome::NODE_RECOVERING || Instant::now() > deadline {
-            return reply;
+        let reply = try_begin(gate, uid).await;
+        let waiting = reply
+            .as_ref()
+            .map_or(true, |reply| reply.outcome == LoginOutcome::NODE_RECOVERING);
+        if !waiting || Instant::now() > deadline {
+            return reply.unwrap();
         }
         tokio::time::sleep(Duration::from_millis(100)).await;
     }
@@ -358,10 +375,11 @@ async fn a_dead_node_s_partitions_move_within_the_failover_budget_on_jetstream()
     }
 }
 
-/// Prints logins per second; `OPEN_SHEN_TEST_NODE_JETSTREAM_URL` can put node behind a delay proxy.
+/// Prints logins per second over several threads, so the nodes of the process don't share one.
 ///
+/// `OPEN_SHEN_TEST_NODE_JETSTREAM_URL` can put node behind a delay proxy.
 /// `OPEN_SHEN_TEST_NODES` above 1 starts that many nodes sharing 64 partitions.
-#[tokio::test]
+#[tokio::test(flavor = "multi_thread", worker_threads = 8)]
 #[ignore = "needs a JetStream server in OPEN_SHEN_TEST_JETSTREAM_URL"]
 async fn logins_per_second_against_jetstream() {
     let region = region("nodebench");

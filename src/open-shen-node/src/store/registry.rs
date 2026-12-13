@@ -5,7 +5,7 @@ use std::time::Duration;
 
 use open_shen_transport::proto::{CommandInfo, Endpoint};
 use open_shen_transport::{
-    Identity, Incarnation, Load, Sender, ServerId, ServerState, ServiceKind,
+    Identity, Incarnation, Load, Scope, Sender, ServerId, ServerState, ServiceKind,
 };
 use tokio::time::Instant;
 use tracing::warn;
@@ -88,11 +88,6 @@ impl ServerRegistry {
     pub(crate) fn learn(&mut self, record: ServerRecord) {
         let key = (record.identity.kind, record.identity.id);
         self.records.entry(key).or_insert(record);
-    }
-
-    /// Every record, so a new owner of partition 0 can write the whole registry.
-    pub(crate) fn records(&self) -> impl Iterator<Item = &ServerRecord> {
-        self.records.values()
     }
 
     pub(crate) fn remove(&mut self, kind: ServiceKind, id: ServerId) -> Option<ServerRecord> {
@@ -280,6 +275,58 @@ impl NodeStore {
             return Vec::new();
         }
         self.take_down((kind, id), reason).into_iter().collect()
+    }
+
+    /// A down another node's registry decided, applied unless that incarnation is gone already.
+    pub(crate) fn apply_down(&mut self, identity: &Identity, reason: DownReason) {
+        let current = self.servers.get(identity.kind, identity.id);
+        if current.is_some_and(|record| record.identity.incarnation == identity.incarnation) {
+            self.take_down((identity.kind, identity.id), reason);
+        }
+    }
+
+    /// Marks every record, and every stored one gone, to be written.
+    ///
+    /// Returns the ups and downs `stored` lacks, what changed while no node kept the registry.
+    pub(crate) fn take_registry(
+        &mut self,
+        stored: &[(ServiceKind, ServerId, Incarnation)],
+    ) -> Vec<StoreChange> {
+        let mut changes = Vec::new();
+        for &(kind, id, incarnation) in stored {
+            let held = self
+                .servers
+                .get(kind, id)
+                .map(|record| record.identity.incarnation);
+            if held != Some(incarnation) {
+                mark(&mut self.servers.changed, (kind, id));
+                let scope = match kind.is_global() {
+                    true => Scope::Global,
+                    false => Scope::Region(self.region.clone()),
+                };
+                let identity = Identity { scope, kind, id, incarnation };
+                let reason = DownReason::Unregistered;
+                let down = StoreChange::ServerDown {
+                    identity,
+                    reason,
+                    players_purged: 0,
+                    homes_purged: 0,
+                };
+                changes.push(down);
+            }
+        }
+
+        let keys: Vec<ServerKey> = self.servers.records.keys().copied().collect();
+        for key in keys {
+            mark(&mut self.servers.changed, key);
+            let record = &self.servers.records[&key];
+            let incarnation = record.identity.incarnation;
+            if !stored.contains(&(key.0, key.1, incarnation)) {
+                changes.push(StoreChange::ServerUp(record.identity.clone()));
+            }
+        }
+
+        changes
     }
 
     /// Lowest kind, then lowest id first.

@@ -170,15 +170,6 @@ impl NodeStore {
         self.mode
     }
 
-    /// Refuses logins for a recovery window from `now`, as after a partition read back empty.
-    pub(crate) fn recover(&mut self, now: Instant) {
-        let until = now + self.config.recovery_window;
-        self.mode = match self.mode {
-            Mode::Recovering { until: before } => Mode::Recovering { until: until.max(before) },
-            Mode::Serving => Mode::Recovering { until },
-        };
-    }
-
     /// Forgets `partition`'s players, homes and holds without writing anything for them.
     pub(crate) fn forget_partition(&mut self, map: PartitionMap, partition: Partition) {
         let gone = |uid: &Uid| map.of_uid(*uid) == partition;

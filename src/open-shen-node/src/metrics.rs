@@ -48,7 +48,9 @@ pub(crate) fn server_down(reason: DownReason) {
 }
 
 /// Every gauge, zeros included, so a label set that empties reads 0 rather than its last value.
-pub(crate) fn gauges(store: &NodeStore) {
+///
+/// `recovering` is whether any partition still refuses logins after opening empty.
+pub(crate) fn gauges(store: &NodeStore, recovering: bool) {
     let mut players = [0_u32; 3];
     for entry in store.players.values() {
         let index = match entry.state {
@@ -80,7 +82,7 @@ pub(crate) fn gauges(store: &NodeStore) {
     }
 
     gauge!("open_shen_node_commands").set(distinct_commands(store) as f64);
-    let recovering = matches!(store.mode(), Mode::Recovering { .. });
+    let recovering = recovering || matches!(store.mode(), Mode::Recovering { .. });
     gauge!("open_shen_node_recovering").set(f64::from(u8::from(recovering)));
 }
 
