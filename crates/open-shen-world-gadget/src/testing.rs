@@ -15,20 +15,20 @@ use open_shen_resources::{
     AvatarCurveRow, BlossomChestRow, BlossomRefreshRow, BlossomRefreshType, BuffRow,
     ChangePhlogistonActionParams, ChestDropFixRow, ChestDropFixes, ChestDropRow, ChestDrops,
     ConfigAbility, ConfigAction, ConfigAiBeta, ConfigEntity, ConfigEntityTags, ConfigTypeName,
-    ConstValueRow, ConstValues, CurveInfo, CustomConfigRow, CustomSlotRow, DropTables,
-    DungeonChallengeRow, DungeonTables, DynamicFloat, EntityAbility, EntityMultiPlayerRow,
-    EnvAnimalGatherRow, ExplorationTables, FrigidCostType, GadgetCombatProperty, GadgetConfigs,
-    GadgetCurveInfo, GadgetCurveRow, GadgetInteractRow, GadgetPropRow, GadgetRow, GadgetTables,
-    GatherRow, GatherSaveType, HomeTables, HpDrop, InteractAction, InteractCond, ItemTables,
-    ItemUse, ItemUseOp, LocalId, MaterialRow, MaterialType, MonsterDropTagLimits,
-    MonsterRelationshipRow, MonsterRow, MonsterTables, MultiPlayerProp, NpcRow, NpcTables,
-    PathHash, PathHashIndex, PathHashRow, PhlogistonTarget, PlatformPoint, PointArray,
-    PropGrowCurve, RefreshPolicyRow, RefreshType, ReliquaryRow, ResourcePack, RotType, RouteFile,
-    RouteWaypoint, ScenePointArrays, SceneRoute, SceneRoutes, SceneRow, SceneTables,
-    ServerBuffType, Site, Sites, SnezhnayaTrackCurveRow, SnezhnayaTrainOverallRow,
-    SnezhnayaTrainPathRow, SnezhnayaTrainTables, SnezhnayaTrainTrackRow, SummonTag,
-    Table as ResourceTable, VehicleConfig, VehicleStamina, VehicleType, WeaponRow, WeaponTables,
-    WorldLevelRow,
+    ConstValueRow, ConstValues, CountRange, CurveInfo, CustomConfigRow, CustomSlotRow, DropEntry,
+    DropRow, DropTables, DungeonChallengeRow, DungeonTables, DynamicFloat, EntityAbility,
+    EntityMultiPlayerRow, EnvAnimalGatherRow, ExplorationTables, FrigidCostType,
+    GadgetCombatProperty, GadgetConfigs, GadgetCurveInfo, GadgetCurveRow, GadgetInteractRow,
+    GadgetPropRow, GadgetRow, GadgetTables, GatherRow, GatherSaveType, HomeTables, HpDrop,
+    InteractAction, InteractCond, ItemTables, ItemUse, ItemUseOp, LocalId, MaterialRow,
+    MaterialType, MonsterDropTagLimits, MonsterRelationshipRow, MonsterRow, MonsterTables,
+    MultiPlayerProp, NpcRow, NpcTables, PathHash, PathHashIndex, PathHashRow, PhlogistonTarget,
+    PlatformPoint, PointArray, PropGrowCurve, RefreshPolicyRow, RefreshType, ReliquaryRow,
+    ResourcePack, RotType, RouteFile, RouteWaypoint, ScenePointArrays, SceneRoute, SceneRoutes,
+    SceneRow, SceneTables, ServerBuffType, Site, Sites, SnezhnayaTrackCurveRow,
+    SnezhnayaTrainOverallRow, SnezhnayaTrainPathRow, SnezhnayaTrainTables, SnezhnayaTrainTrackRow,
+    SummonTag, Table as ResourceTable, VehicleConfig, VehicleStamina, VehicleType, WeaponRow,
+    WeaponTables, WorldLevelRow,
 };
 use open_shen_types::{
     AbilityHash, AvatarId, ConfigId, DropId, EntityCategory, EntityId, FightProp, GadgetId,
@@ -97,6 +97,10 @@ pub(crate) const CHEST: GadgetId = GadgetId(70210101);
 pub(crate) const BLOSSOM_CHEST_GADGET: GadgetId = GadgetId(70210109);
 /// Typed `Chest` in the excel, yet named by a gather row, like 7.2's search points.
 pub(crate) const SEARCH_POINT: GadgetId = GadgetId(70210102);
+/// A 7.2 search point with no gather row, so it opens as a chest.
+pub(crate) const AUDIO_SEARCH_POINT: GadgetId = GadgetId(70210137);
+/// 7.2's Natlan crude chest, a common chest by its config name.
+pub(crate) const CRUDE_CHEST: GadgetId = GadgetId(73003003);
 pub(crate) const REWARD_POINT: GadgetId = GadgetId(70210114);
 pub(crate) const FLOWER: GadgetId = GadgetId(70520001);
 /// Typed `GatherPoint`, the model-less id 7.2 scripts give every gather point.
@@ -476,9 +480,20 @@ fn gadget_tables() -> GadgetTables {
         gadget_row(PLAIN, "Gadget", ""),
         gadget_row(GEAR, "Gear", ""),
         gadget_row(HALF_REMOTE, "Gadget", "VISION_LEVEL_HALF_REMOTE"),
-        gadget_row(CHEST, "Chest", "VISION_LEVEL_LITTLE_REMOTE"),
+        GadgetRow {
+            json_name: "SceneObj_Chest_Default_Lv1".to_owned(),
+            ..gadget_row(CHEST, "Chest", "VISION_LEVEL_LITTLE_REMOTE")
+        },
         gadget_row(BLOSSOM_CHEST_GADGET, "Chest", ""),
         gadget_row(SEARCH_POINT, "Chest", ""),
+        GadgetRow {
+            json_name: "SearchPoint_HasAudio".to_owned(),
+            ..gadget_row(AUDIO_SEARCH_POINT, "Chest", "")
+        },
+        GadgetRow {
+            json_name: "SceneObj_Area_Nt_Property_Prop_NataCrudeChest_01".to_owned(),
+            ..gadget_row(CRUDE_CHEST, "Chest", "")
+        },
         gadget_row(REWARD_POINT, "GeneralRewardPoint", ""),
         gadget_row(FLOWER, "GatherObject", ""),
         gadget_row(GATHER_POINT, "GatherPoint", ""),
@@ -1332,6 +1347,7 @@ pub(crate) fn pack() -> ResourcePack {
     };
 
     pack.set_drops(DropTables {
+        drops: ResourceTable::from_rows("Server/DropTable.json", drop_rows()).unwrap(),
         chest_drops: chest_drops(),
         chest_drop_fixes: ChestDropFixes::from_rows("Server/ChestDropFix.json", vec![fix]).unwrap(),
         ..DropTables::default()
@@ -1436,19 +1452,61 @@ fn routes() -> SceneRoutes {
 }
 
 /// Tag `low chest`: drop 3001 once from level 1, drop 3006 twice from level 6.
+///
+/// Tag `gone chest` names drop 3999, which no row holds, and the fallback tags follow 3.4 data.
 fn chest_drops() -> ChestDrops {
-    let row = |min_level, drop_id, drop_count| ChestDropRow {
-        drop_tag: "low chest".to_owned(),
+    let row = |drop_tag: &str, min_level, drop_id, drop_count, source_type| ChestDropRow {
+        drop_tag: drop_tag.to_owned(),
         min_level,
         drop_id: DropId(drop_id),
         drop_count,
-        source_type: 19,
+        source_type,
     };
-    ChestDrops::from_rows(
-        "Server/ChestDrop.json",
-        vec![row(1, 3001, 1), row(6, 3006, 2)],
-    )
-    .unwrap()
+    let rows = vec![
+        row("low chest", 1, 3001, 1, 19),
+        row("low chest", 6, 3006, 2, 19),
+        row("gone chest", 1, 3999, 1, 19),
+        row("解谜低级蒙德", 1, 52010000, 1, 19),
+        row("解谜低级蒙德", 26, 52010500, 1, 19),
+        row("解谜中级蒙德", 1, 52010500, 1, 19),
+        row("解谜高级蒙德", 1, 52010700, 1, 19),
+        row("解谜超级蒙德", 1, 52010900, 1, 19),
+        row("搜刮点解谜通用蒙德", 1, 20000000, 1, 24),
+        row("无相之雷", 1, 401000000, 1, 34),
+        row("公子", 1, 453000000, 1, 35),
+    ];
+
+    ChestDrops::from_rows("Server/ChestDrop.json", rows).unwrap()
+}
+
+/// One Mora each, but empty `1000100` as in 3.4 data, under the source types of 3.4 data's rows.
+fn drop_rows() -> Vec<DropRow> {
+    let row = |id, source_type| DropRow {
+        id: DropId(id),
+        random_type: 1,
+        entries: vec![DropEntry {
+            id: MORA.0,
+            count: CountRange::Fixed(1),
+            weight: 10_000,
+        }],
+        source_type: ItemLimitType(source_type),
+        ..DropRow::default()
+    };
+    let empty = DropRow { entries: Vec::new(), ..row(1000100, 0) };
+
+    vec![
+        empty,
+        row(2000, 0),
+        row(3001, 19),
+        row(3006, 19),
+        row(52010000, 19),
+        row(52010500, 19),
+        row(52010700, 19),
+        row(52010900, 19),
+        row(20000000, 24),
+        row(401000000, 34),
+        row(453000000, 35),
+    ]
 }
 
 fn sources(groups: &[(u32, Vec3, &str)]) -> Vec<(String, Vec<u8>)> {

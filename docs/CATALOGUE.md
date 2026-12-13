@@ -5114,9 +5114,9 @@ Crates: world-gadget (`chest/mod.rs`, `loot/trifle.rs`), game seam (`interact.rs
     `a_chest_roll_lands_part_on_the_ground_while_other_rewards_go_to_the_bag`
   - waiting: server data (079 "Chest drop tags": official rows for the seed's tags and the tags newer than official 4.0 data)
   - waiting: server data (079 "Drop trees": the trees newer than official 4.0 data)
-  - [x] **In-game:** open a common chest in Mondstadt (a `drop_tag` chest such as `解谜低级蒙德`); it
+  - [ ] **In-game:** open a common chest in Mondstadt (a `drop_tag` chest such as `解谜低级蒙德`); it
     plays the open animation, fades, and its loot falls around it.
-  - [x] **In-game:** open the level 21 common Mondstadt chest at scene 3 group 133007023 config 344
+  - [ ] **In-game:** open the level 21 common Mondstadt chest at scene 3 group 133007023 config 344
     (`解谜低级蒙德`, drop 52010400); its 3 Anemo Sigils (305, `autoEnterBag` in the material excel, or
     `autoPick` in `Server/DropMaterial.json` on a pack without that column) go straight to the bag
     while the rest falls.
@@ -5130,20 +5130,29 @@ Crates: world-gadget (`chest/mod.rs`, `loot/trifle.rs`), game seam (`interact.rs
     `chest_drop_id = 1000100`, an empty row in the seed, opens with nothing, as official.
 - [x] **WLD-223** Search points and spincrystals open like chests: a search point's loot falls
   beside it and its sparkle goes at once, a spincrystal goes straight to the bag.
-  - [x] **In-game:** open a puzzle search point in Mondstadt (`drop_tag` `搜刮点解谜通用蒙德`, gadget
+  - [ ] **In-game:** open a puzzle search point in Mondstadt (`drop_tag` `搜刮点解谜通用蒙德`, gadget
     70210101); its loot falls beside it and can be picked into the bag.
   - [x] **In-game:** pick the Radiant Spincrystal at scene 3 group 133002141 config 141001 (gadget
     70217013, `chest_drop_id = 21920001`); it vanishes at once and the spincrystal (141001,
     `autoEnterBag` in the material excel) goes straight to the bag.
   - [x] **In-game:** investigate the search point at scene 3 group 133001126 config 1841 (`drop_tag`
     `搜刮点解谜通用蒙德`); its sparkle is gone at once.
-- [x] **WLD-224** A chest with neither `chest_drop_id` nor `drop_tag` (or a tag below its lowest
-  level) refuses with `FAIL` and stays closed, as official; a `Server/ChestDropFix` row gives it a
-  drop.
-  - unit-tested: world-gadget `a_chest_without_a_chest_drop_id_or_drop_tag_refuses_with_fail`,
-    `a_chest_with_only_an_unresolved_drop_tag_refuses_with_fail`,
-    `a_drop_tag_below_its_lowest_min_level_refuses_with_fail`,
-    `a_chest_without_a_drop_starts_and_refuses_only_on_finish`,
+- [x] **WLD-224** A group chest whose drop is missing (neither `chest_drop_id` nor `drop_tag`, a
+  tag with no row at its level, or a drop no drop table holds; an id the tables lack gives way to
+  its tag row first) opens with a fallback drop chosen by its kind and rarity, at its script level
+  lifted by the owner's world level, where official refuses with `FAIL`; a `Server/ChestDropFix`
+  row gives it its own drop. Only chest-named gadgets, search points and boss chests fall back:
+  other `Chest`-typed gadgets, a client-made or quest-made chest, and a chest whose GM drop tag
+  has no row at its level still refuse with `FAIL`.
+  - unit-tested: world-gadget `a_chest_without_a_chest_drop_id_or_drop_tag_falls_back`,
+    `a_chest_whose_drop_tag_has_no_rows_falls_back`, `a_chest_whose_drop_the_pack_lacks_falls_back`,
+    `a_chest_drop_id_the_pack_lacks_gives_way_to_the_drop_tag_row`,
+    `a_drop_tag_below_its_lowest_min_level_falls_back_at_level_one`,
+    `fallback_kinds_follow_the_boss_resin_then_the_config_name`,
+    `each_fallback_kind_rolls_its_3_4_tag_under_the_tag_drops_source_type`,
+    `a_search_point_without_a_drop_opens_into_the_search_point_fallback`,
+    `a_fallback_rolls_at_the_level_the_owners_world_level_lifts_the_chest_to`,
+    `a_client_made_chest_outside_any_group_opens_into_its_given_drop`,
     `a_chest_drop_fix_replaces_only_the_fields_it_gives`,
     `a_chest_its_script_left_without_a_drop_opens_with_its_fix`,
     `a_gm_drop_tag_replaces_the_chest_drop_and_a_level_below_its_rows_fails`,
@@ -5153,9 +5162,13 @@ Crates: world-gadget (`chest/mod.rs`, `loot/trifle.rs`), game seam (`interact.rs
   - partial: the pack's `Server/ChestDropFix.json` gives 1,176 chests whose script has no drop a
     drop tag (2,322 entries in 1,903 groups, 1,870 of them in scene 3; of the other 1,146, 1,119
     name a chest its group script lacks and 27 a group the pack has no script for) / the other
-    chests without a drop
+    chests without a drop open with a fallback, not their own drop
   - waiting: server data (079 "Chest drop fields in group scripts")
-  - [x] **In-game:** pick the Radiant Spincrystal at scene 3 group 133009360 config 360001, which
+  - [ ] **In-game:** `tp @s -746 242 9593 3` (scene 3 group 133508409, Natlan) and open search
+    point 409001 (gadget 70210101) and Nata crude chest 409003 (gadget 73003003), neither of which
+    names a drop; both open (`GadgetInteractRsp` retcode 0, no -1), fade, and their loot (the
+    search point and common chest fallbacks) falls beside them and can be picked into the bag.
+  - [ ] **In-game:** pick the Radiant Spincrystal at scene 3 group 133009360 config 360001, which
     has neither `chest_drop_id` nor `drop_tag`; it refuses (`FAIL`) and stays.
   - [ ] **In-game:** at the level 21 common Mondstadt chest of scene 3 group 133007023 config 344
     (`tp @s 2457 212 136 3`), run `group droptag @s 133007023 344 解谜低级蒙德 0` (level 0, below
@@ -5212,9 +5225,14 @@ Crates: world-gadget (`chest/mod.rs`, `loot/trifle.rs`), game seam (`interact.rs
 - [x] **WLD-230** A world boss chest claims through its boss chest, in a dungeon scene too
   (DUN-44), never as a common chest.
   - unit-tested: world-gadget `boss_and_blossom_chests_refuse_to_open_until_their_kinds_are_built`,
-    `a_boss_chest_table_wins_over_the_blossom_flag`
-  - see also: DUN-44
-  - [x] **In-game:** defeat a Mondstadt world boss and touch its chest (gadget 70210106, a
+    `a_boss_chest_table_wins_over_the_blossom_flag`,
+    `a_boss_chest_without_its_drop_claims_its_kinds_fallback_for_its_own_resin`
+  - see also: DUN-44, WLD-224
+  - [ ] **In-game:** defeat a world boss added after 3.4 (such as the Gluttonous Yumkasaur Mountain
+    King in Natlan) with at least 40 Original Resin and claim its chest; the claim takes 40 Original
+    Resin and grants the world boss fallback (3.4 data's Electro Hypostasis rows at the boss's
+    level), and the chest is not claimable for free.
+  - [ ] **In-game:** defeat a Mondstadt world boss and touch its chest (gadget 70210106, a
     `boss_chest` table); it opens through the boss chest claim, for its resin with the boss drop,
     never as a free common chest.
 - [x] **WLD-231** A client-made chest outside any group opens into the drop it was given.
@@ -9334,9 +9352,10 @@ Crates: world-dungeon (`settle/statue.rs`), world-gadget (statue claims), game s
   - [x] **In-game:** clear a domain holding Fragile Resin (107009) and too little Original Resin; the reward tree's Replenish offers it, using it spends one and adds 60 Original Resin, and the claim with Original Resin then goes through.
 - [x] **DUN-44** Boss chests inside dungeon scenes (weekly bosses) open for their resin with the boss's drop. Outside dungeons this is WLD-230; the weekly discount is ACC-205 and WLD-240.
   - unit-tested: world-gadget `a_chest_in_a_dungeon_group_activates_and_its_claim_names_the_dungeon`, `a_qualified_guest_below_the_hosts_world_level_claims_in_a_dungeon`, `a_chest_in_a_dungeon_scene_no_dungeon_runs_in_refuses_with_the_week_limit`; player-core `a_dungeon_take_fills_its_serial_for_each_of_its_dungeons_without_the_world_count`, `a_serial_taken_in_an_earlier_week_starts_over`, `a_dungeon_without_a_row_a_serial_or_its_serial_row_is_full_and_counts_nothing`, `serial_boss_chest_takes_encode_to_the_golden_bytes`, `dungeon_records_round_trip`; game `a_dungeon_boss_chest_claim_pays_the_discount_grants_the_roll_and_fills_its_serial`, `a_dungeon_boss_chest_refuses_its_taken_serial_before_the_resin_and_charges_nothing`, `a_weekly_boss_chest_in_its_domain_appears_with_the_owners_discount`, `a_boss_chest_claim_in_its_domain_pays_the_discount_and_fills_the_domains_serial`
-  - partial: the weekly boss domains up to 3.4 claim (Dvalin, Childe, Azhdaha, Signora, Raiden, Scaramouche), and so does scene 20179 (dungeons 139 to 142), whose script names Scaramouche's `「正机之神」` tag and claims with its rows / the newer ones have no drop rows and refuse with `FAIL`
+  - partial: the weekly boss domains up to 3.4 claim (Dvalin, Childe, Azhdaha, Signora, Raiden, Scaramouche), and so does scene 20179 (dungeons 139 to 142), whose script names Scaramouche's `「正机之神」` tag and claims with its rows / the newer ones have no drop rows and claim the weekly boss fallback (Childe's rows at the boss's level) for their resin (WLD-224)
   - waiting: server data (079 "Boss and blossom chests": the drop rows of the weekly bosses newer than 3.4)
-  - [x] **In-game:** with at least 60 Original Resin, defeat Childe in his weekly boss domain (scene 20034) and touch the reward chest; its dialog shows the weekly discount, the claim takes 30 Original Resin (a week's first three discounted claims, 60 after) and grants Childe's drop, and after clearing the domain again that week the chest refuses with the weekly limit message, charging nothing.
+  - [ ] **In-game:** with at least 60 Original Resin, defeat The Knave in her weekly boss domain (scene 20214) and touch the reward chest; the claim takes the resin its dialog shows (60 Original Resin, or 30 under the weekly discount) and grants the weekly boss fallback; after clearing the domain again that week the chest refuses with the weekly limit message, charging nothing.
+  - [ ] **In-game:** with at least 60 Original Resin, defeat Childe in his weekly boss domain (scene 20034) and touch the reward chest; its dialog shows the weekly discount, the claim takes 30 Original Resin (a week's first three discounted claims, 60 after) and grants Childe's drop, and after clearing the domain again that week the chest refuses with the weekly limit message, charging nothing.
 - [x] **DUN-96** Reward tree claims under a Reunion privilege or an op activity bonus (`REUNION_PRIVILEGE`, `OP_ACTIVITY`); Stellar Reunion itself is FUT-13.
   - partial: an op activity bonus claim priced as original resin, its rolls the highest bonus ratio an open op activity with bonus left today lists for the dungeon at the player's level (the earliest schedule end on a tie; `FAIL` for a dungeon no `SOURCE_TYPE_DUNGEON` or 7.2 `SOURCE_TYPE_RELIQUARY_DUNGEON` row covers, `OP_ACTIVITY_BONUS_NOT_FOUND` with bonus left but none fitting, else `OP_ACTIVITY_NOT_OPEN`), official's daily double limit (past twice the day cap or the activity's bonus value one roll and no spend), the bonus spent after the grant's item notifies with `OpActivityUpdateNotify`; a Reunion privilege claim (with the `feature-reunion` cargo feature) checked before the cost against FUT-13's running reunion (a use left today, the dungeon's type in the privilege row, else `FAIL`), priced as the row's statue cost for two rolls, its use spent after the grant's item notifies with `ReunionPrivilegeChangeNotify` / nothing for the 7.2 page's V2 privilege (FUT-13)
   - unit-tested: world-dungeon `a_reunion_privilege_claim_is_refused_while_no_reunion_is_read`, `a_reunion_privilege_claim_pays_the_row_cost_for_two_rolls_where_it_covers_the_dungeon`, `an_op_activity_claim_is_priced_as_original_resin`; world-gadget `a_privilege_claim_without_a_type_name_is_refused_before_the_row_is_matched`; feature-activity `a_dungeon_claim_takes_the_highest_ratio_its_level_reaches`, `an_equal_ratio_takes_the_schedule_ending_first`, `a_source_no_bonus_covers_fails_and_a_spent_or_unlisted_bonus_refuses`, `a_double_drop_past_twice_either_daily_cap_is_refused_and_a_single_roll_never`, `spending_a_bonus_counts_its_extra_rolls`; game `an_op_activity_statue_claim_rolls_twice_and_notifies_the_bonus_after_the_items`, `without_feature_activity_a_covered_claim_is_not_open_and_an_uncovered_one_fails`; resources `a_dungeon_bonus_lists_its_dungeons_and_a_blossom_bonus_none`, `a_reliquary_dungeon_bonus_lists_its_dungeons_and_no_blossom`, `a_bonus_reads_its_ratio_and_open_level`

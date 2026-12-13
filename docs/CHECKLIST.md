@@ -355,14 +355,13 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
   boars spawn and die and the gallery times up with stage 1 `is_finish`, but 133002146's variable
   change never runs after 18 brutal or elite boar deaths, so no score reaches the gallery and no
   `record_value` shows. Tests: FEA-340.
-- [ ] **H10-1** Natlan investigation points and crude chests cannot be opened (reported by the
-  human 2026-12-10). In scene 3 group 133508409 (near -746 242 9593), search point 409001
-  (gadget 70210101) and Nata crude chest 409003 (gadget 73003003) answer the start with
-  `OPEN_CHEST`, then refuse the finish with -1: the chest has neither a `chest_drop_id` nor a
-  `drop_tag`. Cause: the pack's groups newer than official 4.0 data name no drop for their
-  chests (203 of the 231 scene 3 `1335*` groups holding a 70210101), and the tags those regions
-  use have no `ChestDrop` row (079 "Chest drop tags"). Needs a drop for those chests, or a
-  fallback by gadget, before they open. Tests: WLD-222.
+- [ ] **H10-1** (fixed for rerun) Natlan investigation points and crude chests could not be opened
+  (reported by the human 2026-12-10): in scene 3 group 133508409 (near -746 242 9593), search point
+  409001 (gadget 70210101) and Nata crude chest 409003 (gadget 73003003) answered the finish with
+  -1, as the pack names no drop for them (079 "Chest drop tags"). A group chest or search point
+  whose drop is missing now opens with a fallback drop chosen by its kind and rarity (WLD-224),
+  and so do the boss chests of world and weekly bosses newer than 3.4, for their resin. Tests: WLD-224, WLD-230,
+  DUN-44.
 - [ ] **H10-2** Post-4.0 quest steps never run their begin execs or group logic (reported by the
   human 2026-12-10). 600404 ("Defeat the Secret Source Automatons") never spawns dynamic group
   133507034 by its guide point, and even loaded, the group has no trigger to send its "600404" Lua
@@ -497,7 +496,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **WLD 3.15** ScriptLib: gadgets and gadget controllers (9 tests): WLD-190, WLD-191, WLD-192, WLD-197, WLD-198, WLD-199, WLD-200, WLD-201, WLD-195
 - [ ] **WLD 3.16** ScriptLib: monsters and tides (3 tests): WLD-207, WLD-208
 - [ ] **WLD 4.1** Gadget spawn, state and interaction (8 tests): WLD-209, WLD-211, WLD-212, WLD-216, WLD-370, WLD-219
-- [ ] **WLD 4.2** Chests and search points (7 tests): WLD-224, WLD-225, WLD-226, WLD-227, WLD-229
+- [ ] **WLD 4.2** Chests and search points (14 tests): WLD-222, WLD-223, WLD-224, WLD-225, WLD-226, WLD-227, WLD-229, WLD-230
 - [ ] **WLD 4.3** Ley line blossoms, boss chests and general rewards (5 tests): WLD-234, WLD-236
 - [ ] **WLD 4.4** Gathering, trees and ore (5 tests): WLD-244, WLD-416, WLD-247, WLD-249, WLD-250
 - [ ] **WLD 4.5** Ground drops and energy particles (6 tests): WLD-253, WLD-254, WLD-255, WLD-256, WLD-257, WLD-252
@@ -534,6 +533,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **DUN 8.4** Challenge records (1 test): DUN-16
 - [ ] **DUN 8.5** Domain entrances and the entry panel (1 test): DUN-17, DUN-18
 - [ ] **DUN 8.8** Dungeon instances, levels and pass rules (1 test): DUN-31, DUN-32, DUN-89, DUN-114
+- [ ] **DUN 8.11** Reward tree (statue) claims (2 tests): DUN-44
 - [ ] **DUN 8.12** Co-op domains: candidate teams (4 tests): DUN-46, DUN-49, DUN-50
 - [ ] **DUN 8.13** Persistent dungeons (1 test): DUN-51
 - [ ] **DUN 8.14** Spiral Abyss: schedule, menu and records (13 tests): DUN-53, DUN-54, DUN-102, DUN-55, DUN-115

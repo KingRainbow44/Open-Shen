@@ -1767,6 +1767,7 @@ mod tests {
             kind: ChestKind::Common,
             auto_pick,
             item_limit: ItemLimitType::NONE,
+            fallback: None,
         };
         world.spawn(chest).id()
     }
