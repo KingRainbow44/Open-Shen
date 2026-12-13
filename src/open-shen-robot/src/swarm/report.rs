@@ -24,6 +24,7 @@ pub(crate) mod keys {
     pub const TICK_PERIOD: &str = "open_shen_game_tick_period_seconds";
     pub const GATE_BUSY: &str = "open_shen_gate_udp_busy_ratio";
     pub const ROUTER_QUEUE: &str = "open_shen_gate_router_queue_depth";
+    pub const ROUTER_QUEUE_DEEPEST: &str = "open_shen_gate_router_queue_depth{max}";
     pub const RETRANSMITS: &str = "open_shen_gate_kcp_retransmits_total";
     pub const NODE_P99: &str = "open_shen_node_message_seconds{quantile=\"0.99\"}";
     pub const MULTI_P99: &str = "open_shen_multi_request_seconds{quantile=\"0.99\"}";
@@ -503,7 +504,8 @@ fn server_line(server: &ServerSummary) -> String {
         (keys::TICK_P99, "tick p99 max", 1000.0, " ms"),
         (keys::TICK_LATE_P99, "tick lateness p99 max", 1000.0, " ms"),
         (keys::GATE_BUSY, "udp busy max", 100.0, " %"),
-        (keys::ROUTER_QUEUE, "router queue max", 1.0, ""),
+        (keys::ROUTER_QUEUE_DEEPEST, "router queue max", 1.0, ""),
+        (keys::ROUTER_QUEUE, "router queues total max", 1.0, ""),
         (keys::NODE_P99, "node message p99 max", 1000.0, " ms"),
         (keys::MULTI_P99, "multi request p99 max", 1000.0, " ms"),
     ];

@@ -6,6 +6,7 @@ use std::collections::BTreeMap;
 ///
 /// Quantiles keep their label (`name{quantile="0.99"}`) and, like ratios, take the highest value.
 /// A `state` label also keeps its own total, as `name{state="online"}`.
+/// A `router` label also keeps the deepest one, as `name{max}`.
 /// Buckets are skipped.
 pub(crate) fn totals(page: &str) -> BTreeMap<String, f64> {
     let mut totals = BTreeMap::new();
@@ -23,6 +24,9 @@ pub(crate) fn totals(page: &str) -> BTreeMap<String, f64> {
             None if name.ends_with("_ratio") => keep_highest(&mut totals, name.to_owned(), value),
             None => {
                 *totals.entry(name.to_owned()).or_insert(0.0) += value;
+                if label(labels, "router").is_some() {
+                    keep_highest(&mut totals, format!("{name}{{max}}"), value);
+                }
                 if let Some(state) = label(labels, "state") {
                     *totals
                         .entry(format!("{name}{{state=\"{state}\"}}"))
@@ -98,6 +102,8 @@ open_shen_game_players{process="all-in-one",state="online"} 7
 open_shen_game_players{process="all-in-one",state="held"} 2
 open_shen_gate_udp_busy_ratio{process="all-in-one",shard="0"} 0.2
 open_shen_gate_udp_busy_ratio{process="all-in-one",shard="1"} 0.7
+open_shen_gate_router_queue_depth{process="all-in-one",router="0"} 3
+open_shen_gate_router_queue_depth{process="all-in-one",router="1"} 8
 "#;
 
     #[test]
@@ -113,6 +119,13 @@ open_shen_gate_udp_busy_ratio{process="all-in-one",shard="1"} 0.7
         assert_eq!(totals["open_shen_bare"], 1.0);
         assert_eq!(totals["open_shen_quoted"], 2.0);
         assert!(!totals.contains_key("open_shen_x_bucket"));
+    }
+
+    #[test]
+    fn router_queues_sum_and_keep_the_deepest_one() {
+        let totals = totals(PAGE);
+        assert_eq!(totals["open_shen_gate_router_queue_depth"], 11.0);
+        assert_eq!(totals["open_shen_gate_router_queue_depth{max}"], 8.0);
     }
 
     #[test]
