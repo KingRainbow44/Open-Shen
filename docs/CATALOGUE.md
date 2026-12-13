@@ -18445,8 +18445,8 @@ Crates: bootstrap. Plans: 022, 030. Milestone: M1.
 - [x] **PLT-221** Every server answers Prometheus `/metrics` (`0.0.0.0:9464` by default, labelled process, region and server id) unless `[metrics] enabled = false`.
   - unit-tested: bootstrap `an_absent_metrics_section_is_enabled_on_the_default_port`, `metric_labels_name_the_process_region_and_server_id`, `disabled_metrics_install_no_recorder`
   - [x] **In-game:** while logged in to the all-in-one, fetch `http://127.0.0.1:9464/metrics`; the game's online player gauge reads 1 and its input counter rises between two fetches while the avatar walks.
-- [x] **PLT-222** SIGINT or SIGTERM (on Windows Ctrl-C, Ctrl-Break or a closed console) or a console's `request_shutdown` starts an ordered shutdown; a second one exits at once with 130 (the single Ctrl-C check is under PLT-225).
-  - unit-tested: bootstrap `a_shutdown_request_cancels_the_token_as_a_signal_does`
+- [x] **PLT-222** SIGINT, SIGTERM or SIGHUP (on Windows Ctrl-C, Ctrl-Break or a closed console) or a console's `request_shutdown` starts an ordered shutdown; a second one other than SIGHUP exits at once with 130, so a hung-up terminal still saves (the single Ctrl-C check is under PLT-225).
+  - unit-tested: bootstrap `a_shutdown_request_cancels_the_token_as_a_signal_does`, `a_hangup_shuts_down_and_a_second_one_does_not_force_the_exit`
 - [x] **PLT-223** sdk and dispatch share one HTTP listener helper that hands every handler the peer address and joins background tasks after shutdown.
   - unit-tested: bootstrap `handlers_see_the_peer_address`, `a_background_failure_before_shutdown_stops_serving_with_its_error`, `background_tasks_are_joined_after_shutdown`
 
