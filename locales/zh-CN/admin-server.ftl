@@ -3,6 +3,7 @@
 ## The admin server's own refusals, in its `[admin] language`.
 
 admin-server-bad-token = 令牌缺失或无效。请将 [[admin.tokens]] 中的某个令牌作为 bearer 令牌发送。
+admin-server-bad-operator-token = 操作员令牌不是账号 ID 加登录令牌的格式。请重新运行 open-shen-cli login。
 admin-server-permission-denied = 你没有此请求所需的权限 { $node }。
 admin-server-region-needed = 此请求需要一个区域。请指定一个。
 admin-server-bad-region = { $region } 不是区域名。区域名最多 { $max } 个小写字母、数字和下划线，以字母开头，且不能是“global”。

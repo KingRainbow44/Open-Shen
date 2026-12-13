@@ -3,6 +3,7 @@
 ## The admin server's own refusals, in its `[admin] language`.
 
 admin-server-bad-token = トークンがないか、無効です。[[admin.tokens]] にあるトークンのいずれかを Bearer トークンとして送信してください。
+admin-server-bad-operator-token = オペレータートークンがアカウント ID とログイントークンの形式ではありません。open-shen-cli login をもう一度実行してください。
 admin-server-permission-denied = このリクエストに必要な権限 { $node } がありません。
 admin-server-region-needed = このリクエストにはリージョンが必要です。指定してください。
 admin-server-bad-region = { $region } はリージョン名ではありません。リージョン名は小文字、数字、アンダースコアの { $max } 文字以内で、英字で始まり、「global」以外である必要があります。

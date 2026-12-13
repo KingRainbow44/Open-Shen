@@ -3,6 +3,7 @@
 ## The admin server's own refusals, in its `[admin] language`.
 
 admin-server-bad-token = Il token manca o non è valido. Invia uno dei token di [[admin.tokens]] come token bearer.
+admin-server-bad-operator-token = Il token operatore non è un id account con un token di accesso. Esegui di nuovo open-shen-cli login.
 admin-server-permission-denied = Non hai il permesso { $node }, necessario per questa richiesta.
 admin-server-region-needed = Questa richiesta ha bisogno di una regione. Indicane una.
 admin-server-bad-region = { $region } non è un nome di regione. Un nome di regione ha al massimo { $max } lettere minuscole, cifre e trattini bassi, inizia con una lettera e non è "global".

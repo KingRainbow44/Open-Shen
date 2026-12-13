@@ -9,7 +9,8 @@ sets, each call checked and handed to `AdminRouter`.
 
 ---
 
-- `src/auth.rs`: `TokenAuth` (token validation at start, the bearer interceptor), `TokenCaller`
+- `src/auth.rs`: `TokenAuth` (token validation at start, the bearer interceptor, the
+  `x-operator-token` header made an `OperatorCaller`), `TokenCaller`
   and `constant_time_eq`.
 - `src/config.rs`: `[admin]` (`AdminConfig`, `AdminTlsConfig`, `TokenConfig` with the token
   redacted from Debug) and `load_config`, which refuses a non-loopback `listen` without TLS and
@@ -23,7 +24,7 @@ sets, each call checked and handed to `AdminRouter`.
   bans and standings, global mail, calendar entries, dead ops, proto ops, maintenance windows,
   audit rows with their command lines, styled lines, command statuses and suggestions.
 - `src/service/mod.rs`: `Admin`, the `AdminService` methods: the token's node check, then the router
-  call; a refusal before the router (a missing node, a bad export or maintenance window, a `run`
+  call (signed by the operator's key for the account calls); a refusal before the router (a missing node, a bad export or maintenance window, a `run`
   line that cannot parse, or node failing the check) is audited. `ListCommands` and `SuggestCommand` need `admin.run`.
   `RunOp` sends the token's set as the request's grants, which the target game checks again.
 - `src/service/plugins.rs`: The plugin calls (list, enable, disable, reload, send) and each

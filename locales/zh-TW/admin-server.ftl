@@ -3,6 +3,7 @@
 ## The admin server's own refusals, in its `[admin] language`.
 
 admin-server-bad-token = 權杖遺失或無效。請將 [[admin.tokens]] 中的某個權杖作為 bearer 權杖傳送。
+admin-server-bad-operator-token = 操作員權杖不是帳號 ID 加登入權杖的格式。請重新執行 open-shen-cli login。
 admin-server-permission-denied = 你沒有此請求所需的權限 { $node }。
 admin-server-region-needed = 此請求需要一個區域。請指定一個。
 admin-server-bad-region = { $region } 不是區域名稱。區域名稱最多 { $max } 個小寫字母、數字和底線，以字母開頭，且不能是「global」。
