@@ -71,6 +71,8 @@ pub(crate) enum LoadError {
          old node before starting this one"
     )]
     LegacyNode,
+    #[error("partition 0's owner has not stored the partition and bucket counts in meta yet")]
+    NoLayout,
 }
 
 /// Whether a write that failed on try `attempt` gets another, after a pause; never once `Fenced`.
@@ -214,6 +216,8 @@ pub(crate) struct RegionTaken {
 #[derive(Clone)]
 pub(crate) struct LoadPlan {
     pub(crate) kv: StateKv,
+    /// Partition 0's bucket, which holds `meta`.
+    pub(crate) region: StateKv,
     pub(crate) map: PartitionMap,
     pub(crate) buckets: u16,
     pub(crate) partition: Partition,
@@ -225,13 +229,28 @@ pub(crate) struct LoadPlan {
 impl NodeKv {
     /// Reads the partition's entries, or nothing for one that holds none.
     ///
-    /// Partition 0 also takes `meta` and lists the stored server records.
+    /// Partition 0 also takes `meta` and lists the stored server records; the others wait for it.
     pub(crate) async fn load(
         plan: LoadPlan,
         epoch_base: u64,
         (now, wall_ms): Clock,
     ) -> Result<Loaded, LoadError> {
-        let LoadPlan { kv, map, buckets, partition, tenure, incarnation } = plan;
+        let LoadPlan {
+            kv,
+            region,
+            map,
+            buckets,
+            partition,
+            tenure,
+            incarnation,
+        } = plan;
+        // Never served under counts the region didn't agree on: partition 0's owner writes them.
+        if partition != PartitionMap::REGION {
+            match read_meta(&region, META).await? {
+                Some(meta) if meta.partitions != 0 => check_meta(&meta, map, buckets)?,
+                _ => return Err(LoadError::NoLayout),
+            }
+        }
         let prefix = partition_prefix(partition);
         let stored = read_meta(&kv, &format!("{prefix}{META}")).await?;
         let restored = stored.is_some();
@@ -952,6 +971,7 @@ mod tests {
     ) -> LoadPlan {
         LoadPlan {
             kv: kv.clone(),
+            region: kv.clone(),
             map,
             buckets: 1,
             partition: Partition(partition),
@@ -1356,6 +1376,13 @@ mod tests {
         let mut store = open_store(&kv, &region(), Incarnation::random(), config(), now)
             .await
             .unwrap();
+        // Partition 1 goes first, so the layout is stored as partition 0's owner would.
+        let meta = NodeMetaBin {
+            partitions: 2,
+            buckets: 1,
+            ..NodeMetaBin::default()
+        };
+        kv.put(META, encode(&meta), &Tenure::LOCAL).await.unwrap();
         let mut one = take(&kv, two(), 1, &mut store, (now, WALL)).await;
         let later = take_with(
             &kv,
@@ -1382,6 +1409,32 @@ mod tests {
 
         assert!(issued.get() > BASE * 1000);
         assert!(next > issued, "{next:?} after {issued:?}");
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_partition_other_than_0_loads_only_under_the_layout_partition_0_stored() {
+        let kv = bucket(&InProcessBus::new()).await;
+        let now = Instant::now();
+        let store = open_store(&kv, &region(), Incarnation::random(), config(), now)
+            .await
+            .unwrap();
+        let load = |map| NodeKv::load(plan(&kv, map, 1, Tenure::LOCAL, &store), BASE, (now, WALL));
+
+        let unlaid = load(two()).await;
+        let meta = NodeMetaBin {
+            partitions: 4,
+            buckets: 1,
+            ..NodeMetaBin::default()
+        };
+        kv.put(META, encode(&meta), &Tenure::LOCAL).await.unwrap();
+        let other = load(two()).await;
+
+        assert!(matches!(unlaid, Err(LoadError::NoLayout)));
+        assert!(matches!(
+            other,
+            Err(LoadError::Layout { partitions: 4, .. })
+        ));
+        assert_eq!(kv.get("p1.meta").await.unwrap(), None);
     }
 
     fn write(change: u64, key: &str) -> Write {

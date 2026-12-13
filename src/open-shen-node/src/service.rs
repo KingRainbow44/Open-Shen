@@ -784,6 +784,8 @@ enum Step {
 }
 
 /// Reads one partition, trying again on a JetStream error, never once fenced.
+///
+/// Waits as long as it takes for partition 0's owner to store the layout.
 async fn read_partition(plan: LoadPlan, epoch_base: u64) -> Result<Loaded, LoadError> {
     let mut attempt = 1;
     loop {
@@ -795,6 +797,11 @@ async fn read_partition(plan: LoadPlan, epoch_base: u64) -> Result<Loaded, LoadE
         let partition = plan.partition.0;
         match error {
             LoadError::Kv(KvError::Fenced) => return Err(error),
+            LoadError::NoLayout => {
+                debug!("partition {partition} waits for partition 0: {error}");
+                tokio::time::sleep(RELOAD_PAUSE).await;
+                continue;
+            }
             LoadError::Kv(_) if attempt < LOAD_ATTEMPTS => {
                 warn!("partition {partition} not read, trying again: {error}");
                 tokio::time::sleep(RELOAD_PAUSE).await;
@@ -917,6 +924,7 @@ impl Node {
         };
         let plan = LoadPlan {
             kv: self.buckets.of(partition).clone(),
+            region: self.buckets.region().clone(),
             map: self.map,
             buckets: self.buckets.count(),
             partition,
@@ -4903,5 +4911,47 @@ mod tests {
             Some(PlayerPresence::ONLINE)
         );
         node.stop().await;
+    }
+
+    /// Holds `lease.uid.0` for a node that never serves it, so nobody writes `meta`.
+    fn squat_partition_0(leases: &Kv) -> JoinHandle<()> {
+        let leases = leases.clone();
+        tokio::spawn(async move {
+            let mut lease = leases.acquire("lease.uid.0", "9-1").await.unwrap().unwrap();
+            loop {
+                tokio::time::sleep(Duration::from_secs(1)).await;
+                leases.renew(&mut lease).await.unwrap();
+            }
+        })
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_partition_other_than_0_waits_for_partition_0_to_store_the_layout() {
+        let bus = InProcessBus::new();
+        let admin = broker(&bus, ServiceKind::Admin, 1);
+        let leases = Kv::open_leases(&admin, "dev_node_leases").await.unwrap();
+        let squatter = squat_partition_0(&leases);
+        let node = spawn_split(&bus, 1, 4).await;
+        settled(&leases, 2, 4).await;
+        let gate = broker(&bus, ServiceKind::Gate, 1);
+        let fresh = login_begin_req::Intent::Fresh(true);
+
+        let unlaid = try_begin(&gate, 1, fresh.clone()).await;
+        let meta = open_shen_transport::proto::NodeMetaBin {
+            incarnation: 1,
+            partitions: 4,
+            buckets: 4,
+            ..Default::default()
+        };
+        let kv = bucket_of(&admin, 0, 4).await;
+        let value = meta.encode_to_vec().into();
+        kv.put("meta", value, &Tenure::LOCAL).await.unwrap();
+        tokio::time::sleep(Duration::from_secs(2)).await;
+        let laid = try_begin(&gate, 1, fresh).await;
+
+        assert!(unlaid.is_err(), "{unlaid:?}");
+        assert!(laid.is_ok(), "{laid:?}");
+        node.abort();
+        squatter.abort();
     }
 }

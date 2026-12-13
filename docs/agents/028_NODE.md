@@ -596,6 +596,9 @@ all-in-one; a failover of about 15 s is accepted).
   the takeover scan reads live keys only. Each scan step has its own timeout, so a large scan that
   keeps moving is never cut off. Phase 11's unpartitioned keys are ignored: its `meta` names no
   partition count, so the first partition 0 owner writes a new incarnation and games re-announce.
+  Every other partition loads only once `meta` names this node's partition and bucket counts: it
+  waits while `meta` is missing or from phase 11, and refuses other counts, so two layouts never
+  serve side by side.
 - **Group commit.** The store stays the synchronous `NodeStore`; messages still apply one at a
   time. The loop takes every message ready at once (up to `MAX_BATCH`, 1024) into a batch, then
   `kv::write_owned` writes the changed keys of every owned partition, each numbered by its first
