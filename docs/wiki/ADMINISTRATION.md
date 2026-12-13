@@ -140,6 +140,86 @@ and command replies: `de-DE`, `en-US` (the default), `es-ES`, `fr-FR`, `id-ID`, 
 the server at startup. The game answers a request in this language, and reads names in it when
 its resource pack holds them.
 
+### Signing in as an operator
+
+A region on its own NATS leaf node ([DEPLOYING.md](DEPLOYING.md#regional-nats-leaf-nodes)) may
+not create, ban, unban, delete or reactivate accounts, change permissions, manage API keys or
+set another region's maintenance window by itself. Its admin server makes these calls for an
+operator account that is signed in, and sdk checks that account's permissions on each call. A
+region on infra's NATS needs no sign-in.
+
+1. Sign in once. The password is read from stdin:
+
+   ```sh
+   printf '%s\n' 'a long password' | docker compose --env-file resources/compose/eu.env \
+       run --rm -T cli --sdk https://<PUBLIC_DOMAIN> login admin
+   ```
+
+   `--sdk`, or `OPEN_SHEN_SDK_URL`, is the public URL players log in at. The CLI sends the
+   password to sdk alone; the admin server never receives it. A CLI that runs on the region's host
+   still reads the password on that host.
+
+2. Run account commands as usual. The CLI sends the operator token to the admin server with each
+   call. The admin server signs each account call with it, and only the signature crosses NATS.
+3. Sign out when done:
+
+   ```sh
+   docker compose --env-file resources/compose/eu.env run --rm cli --sdk https://<PUBLIC_DOMAIN> logout
+   ```
+
+The CLI keeps the token in `$XDG_CONFIG_HOME/open-shen/operator`, or in
+`~/.config/open-shen/operator` when `XDG_CONFIG_HOME` is not set, with mode 0600. The file that
+`--operator-file` (`OPEN_SHEN_OPERATOR_FILE`) names replaces that path. The `cli` service keeps it in its
+`cli-operator` volume. `OPEN_SHEN_OPERATOR_TOKEN`, as `<account id>:<token>`, replaces the file.
+
+The token signs calls for `[sdk] operator_token_ttl_secs`, 12 hours by default
+([CONFIGURATION.md](CONFIGURATION.md#operator-tokens-sdk-operator_token_ttl_secs)). After that, the
+CLI warns and sends the calls unsigned, and the operator signs in again. These end a token at once:
+
+- `logout`;
+- a password change;
+- the account's deletion.
+
+A ban does not end the token, but the account cannot sign while the ban lasts.
+
+Each signed call needs a node of the operator account, in addition to the node the admin token
+needs. The grant guard ([The grant guard](#the-grant-guard)) is checked against the operator
+account's own permissions. Only an account holding one of these nodes can sign in; any other
+account receives the same answer as for a wrong password.
+
+| Call | Node of the operator account |
+|---|---|
+| `account create` | `admin.account.create` |
+| `account permissions`, `permission set` | `admin.account.permissions` or `admin.account.permissions.set` |
+| `account permissions-replace`, `permission replace` | `admin.account.permissions` or `admin.account.permissions.replace` |
+| `account ban`, `account unban` | `admin.account.ban` |
+| `account delete`, `account reactivate` | `admin.account.delete` |
+| `api-key create` | `admin.api_key.create`, and every permission (`*`) |
+| `api-key list` | `admin.api_key.read` |
+| `api-key revoke` | `admin.api_key.revoke` |
+| `maintenance set` and `clear` of another region | `admin.region.maintenance` |
+
+sdk writes an audit row for each call whose signature checked out, served or refused. Its caller
+is `account <id>`, its region is the region that relayed the call, and its line names the account
+and the admin server or game that relayed it. A signature that fails verification writes no row,
+and sdk judges the call as unsigned.
+
+In the game, the chat commands `permission set` and `permission replace` are signed with the
+player's own login. A player's login signs only these in-game permission commands. It is valid for
+this purpose for `[sdk] combo_token_ttl_secs` after the game client obtained it, one day by
+default; after that, the command is refused until the player logs in again. The game server's
+console belongs to no account, so on a leaf region it cannot make these calls. Use the CLI instead.
+
+The lines that `run` and `shell` send are never signed, because they reach the game as the admin
+token. On a leaf region, use `account permissions` and `account permissions-replace` rather than
+`run permission set`.
+
+> [!WARNING]
+> A region host that is taken over can sign calls for every operator who uses it, until each
+> token expires or ends: the admin server receives the operator token with each call, and the gate
+> and game hold a key of each logged-in player's login. Sign in only through region hosts that are
+> trusted, and end tokens with `logout` when the work is done.
+
 ### Command lines: `run` and `shell`
 
 `run` sends one console command line to the game that registered the command, and prints its
@@ -470,8 +550,8 @@ docker compose --env-file resources/compose/eu.env run --rm cli audit list --lim
 Filter the list with:
 
 - `--since <time>` and `--until <time>`, in RFC 3339;
-- `--caller 'token ops'` for the admin token, or `--caller 'player <uid>'` for one player's
-  commands;
+- `--caller 'token ops'` for the admin token, `--caller 'player <uid>'` for one player's
+  commands, or `--caller 'account <id>'` for the calls an operator account signed;
 - `--uid <uid>` for rows about one player's uid;
 - `--limit <n>` to limit the number of rows.
 

@@ -298,3 +298,36 @@ reworded to the console case above.
    password on the region host and NATS. Proposed: HTTP.
 4. A dedicated `Operator` kind with a 12-hour default rather than signing with the 30-day game
    `Session`. Proposed: dedicated.
+
+## Answers (human, 12-12-2026)
+
+1. No in-game `ban` command; the in-game checks use the CLI's `account ban` through a leaf region
+   and the in-game `permission set`.
+2. sdk and dispatch plugin admin stay out, still refused on leaf regions.
+3. Login over sdk's HTTP `/operator/login`, behind the failed-login limiter.
+4. A dedicated `Operator` kind.
+
+Also asked: sdk creates the nonce bucket at start, and `deploy_files` pins `SIGNED_RPCS` against
+the leaf accounts script as it pins `REGION_RPCS`.
+
+## Built as
+
+- A signature only adds rights. One that fails (window, MAC, nonce, standing) or whose account
+  lacks the nodes leaves the request under the unsigned rule, and the refusal text names why. A
+  region's own maintenance window therefore still goes through with an expired operator token.
+- `setting.put` is signed only for `maintenance/<region>`; any other key stays unsigned.
+- sdk's audit row: caller `account <id>` (so `audit list --caller` finds it), region the relaying
+  region, line `signed by <name>, relayed by <kind> <id>`.
+- An account without an operator node gets the wrong password's answer from `/operator/login`.
+- The nonce key is `<account>.<nonce hex>` in `global_operator_nonces`, TTL 5 minutes, opened
+  capped by `[sdk] limits_max_bytes` beside the other buckets.
+- The CLI keeps `<account>:<token> <expires ms>` in its file; `OPEN_SHEN_OPERATOR_TOKEN` takes
+  `<account>:<token>`. The compose `cli` service keeps the file in volume `cli-operator`.
+- A combo token signs only `account.set_permissions` and `account.replace_permissions`.
+
+## Progress
+
+- [12-13-2026] (00:52:00) Implemented with tests written first against `todo!()` stubs and seen
+  failing for transport, data, sdk accounts and broker, the sdk HTTP routes, admin, CLI and
+  `deploy_files`; the gate, game and dispatcher wiring has no unit test of its own beyond the
+  gate's `session_open`. In-game checks recorded as PLT-368, unticked.
