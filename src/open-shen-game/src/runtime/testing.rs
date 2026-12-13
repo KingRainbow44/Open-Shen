@@ -1362,9 +1362,18 @@ impl Harness {
 
     /// Publishes `node.resync`, as node does once it read its state back.
     pub(crate) async fn resync(&self) {
+        self.resync_partitions(0, Vec::new()).await;
+    }
+
+    /// Publishes `node.resync` for `partitions` of `count`, as after a partition takeover.
+    pub(crate) async fn resync_partitions(&self, count: u32, partitions: Vec<u32>) {
         let node = broker(&self.bus, ServiceKind::Node, 1);
         let route = node.topic(&catalogue::node::RESYNC);
-        let notify = NodeResyncNotify::default();
+        let notify = NodeResyncNotify {
+            partition_count: count,
+            partitions,
+            ..NodeResyncNotify::default()
+        };
         node.publish(&route, &notify, &Context::new_trace())
             .await
             .unwrap();

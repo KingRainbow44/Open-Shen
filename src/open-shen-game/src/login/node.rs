@@ -27,7 +27,7 @@ use tokio_util::sync::CancellationToken;
 use tracing::{Instrument, debug, error, info, warn};
 
 use super::account::{SdkSequences, run_rechecks};
-use super::resend::{Sent, resend};
+use super::resend::{Sent, Uids, resend};
 use super::{LoginEpoch, PendingTransfer, nickname};
 use crate::runtime::{RuntimeEnv, SessionRef, SessionTable, WorldCx};
 use crate::save::offline;
@@ -440,7 +440,11 @@ pub(super) async fn start_presence_with(
                     }
                 },
                 Some(_) = sdk_back.next() => trigger(),
-                Some(_) = resyncs.next() => resend(&env.broker, &env.login.sent).await,
+                Some(resync) = resyncs.next() => {
+                    let resync = resync.message;
+                    let uids = Uids::named(resync.partition_count, &resync.partitions);
+                    resend(&env.broker, &env.login.sent, &uids).await;
+                }
                 changed = reconnects.changed(), if reconnect_feed => match changed {
                     Ok(()) => trigger(),
                     Err(_) => reconnect_feed = false,
@@ -563,6 +567,34 @@ mod tests {
             (10002, PlayerPresence::ONLINE),
         ];
         assert_eq!(resent, expected);
+        presence.stop().await;
+        harness.shutdown().await;
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_resync_naming_partitions_resends_only_the_uids_in_them() {
+        let mut harness = Harness::new(login_registry(), LoginSaveConfig::default()).await;
+        let presence = start_presence(
+            &harness.env,
+            "mem".to_owned(),
+            Duration::from_secs(1),
+            CancellationToken::new(),
+        );
+        let presence = presence.await.unwrap();
+        let epoch = LoginEpoch::new(3).unwrap();
+        for uid in [10001, 10002] {
+            publish_status(
+                &harness.env,
+                status(Uid(uid), PlayerPresence::ONLINE, epoch, None),
+            );
+            harness.node.next_status().await;
+        }
+
+        harness.resync_partitions(2, vec![0]).await;
+        let resent = harness.node.next_statuses().await;
+
+        let resent: Vec<u32> = resent.iter().map(|status| status.uid).collect();
+        assert_eq!(resent, [10002]);
         presence.stop().await;
         harness.shutdown().await;
     }
