@@ -1081,8 +1081,13 @@ partition.
 The release that splits node into partitions needs every node of a region stopped before the new
 image starts. An older node holds the whole region alone and serves every player, so beside a
 newer node the same players would be served twice; a newer node that finds an older one running
-refuses to serve and stops with an error saying so. Update the games with it: a newer node asks
-games to report the players of a partition whose state it lost, and only a newer game answers.
+refuses to serve and stops with an error saying so. An older node that crashed rather than
+stopped keeps its lease until the lease expires, so wait `[broker.nats] lease_ttl_ms` (6 seconds
+by default) after it died before starting the new image. Update the games with it: a newer node
+asks games to report the players of a partition whose state it lost, and only a newer game
+answers. The older node's player, home and hold keys (`online.*`, `home.*` and `hold.*`, with no
+partition prefix) stay in the bucket unused; they are harmless, and go when the bucket is
+emptied.
 
 The all-in-one uses the same two commands with `solo.env`. Volumes survive both, so databases,
 the admin certificate and Caddy's certificates are preserved.
