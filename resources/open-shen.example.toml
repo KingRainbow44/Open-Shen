@@ -68,6 +68,10 @@ probe_attempts = 3
 another_node_timeout_ms = 5000
 # Uid partitions the region's nodes share by lease; every node of a region sets the same.
 partitions = 1
+# JetStream buckets the partitions' state is spread over, one atomic batch each per commit;
+# never more than `partitions`. Raise it on a JetStream cluster. Every node of a region sets the
+# same.
+buckets = 1
 
 [multi]
 services = ["mail", "social", "offline", "activity", "blueprint", "mp", "match", "gcg"]

@@ -30,7 +30,7 @@ pub struct NodeConfig {
     pub partitions: u16,
     /// JetStream buckets the partitions' state is spread over, at most one per partition.
     ///
-    /// Each takes its own atomic batch per commit.
+    /// Each takes its own atomic batch per commit, worth it once a cluster spreads their leaders.
     /// Every node of a region sets the same.
     pub buckets: u16,
     /// `[plugins]`, set by `load_config`.
@@ -48,7 +48,7 @@ impl Default for NodeConfig {
             probe_attempts: 3,
             another_node_timeout_ms: 5_000,
             partitions: 1,
-            buckets: 8,
+            buckets: 1,
             plugins: PluginsConfig::default(),
         }
     }
