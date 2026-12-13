@@ -156,6 +156,10 @@ pub(crate) fn hit_union(attacker_id: u32, defense_id: u32) -> Result<Encoded, Co
     )
 }
 
+pub(crate) fn logout_req() -> Result<Encoded, CodecError> {
+    encode_client("PlayerLogoutReq", &json!({}))
+}
+
 pub(crate) fn open_coop_req() -> Result<Encoded, CodecError> {
     let text = format!("openstate @s {OPEN_STATE_MULTIPLAYER} 1");
     encode_client(
@@ -297,6 +301,7 @@ mod tests {
                 "UnionCmdNotify",
             ),
             (hit_union(16777217, 33554433).unwrap(), "UnionCmdNotify"),
+            (logout_req().unwrap(), "PlayerLogoutReq"),
             (open_coop_req().unwrap(), "PrivateChatReq"),
             (apply_req(100000002).unwrap(), "PlayerApplyEnterMpReq"),
             (agree_req(100000003).unwrap(), "PlayerApplyEnterMpResultReq"),

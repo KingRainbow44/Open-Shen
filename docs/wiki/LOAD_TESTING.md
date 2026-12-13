@@ -74,6 +74,8 @@ open-shen-robot swarm \
 
 Ctrl-C stops a run early: every robot logs out at its next check, and the report is still written.
 The run also ends when the duration is over, or 30 seconds later for robots that are slow to leave.
+A robot that leaves sends `PlayerLogoutReq` before it disconnects, so the game server releases the
+player at once instead of holding it for `[game.login_save] reconnect_grace_ms`.
 
 ### Scenarios
 
