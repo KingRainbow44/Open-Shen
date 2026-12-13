@@ -32,7 +32,7 @@ use open_shen_types::{CloseReason, Retcode, Uid};
 use tokio::sync::mpsc::error::TryRecvError;
 use tokio::sync::mpsc::{self, UnboundedReceiver};
 use tokio::sync::{Semaphore, oneshot, watch};
-use tokio::task::{AbortHandle, JoinError, JoinSet};
+use tokio::task::{self, AbortHandle, JoinError, JoinSet};
 use tokio::time::{Instant, MissedTickBehavior};
 use tokio_util::sync::CancellationToken;
 use tracing::{Instrument, debug, error, info, warn};
@@ -938,9 +938,9 @@ impl Node {
     /// Serves a partition once read, or says why the node stops.
     async fn on_loaded(
         &mut self,
-        done: Result<(Partition, Result<Loaded, LoadError>), JoinError>,
+        done: Result<(task::Id, (Partition, Result<Loaded, LoadError>)), JoinError>,
     ) -> Result<Option<Ended>, NodeError> {
-        let (partition, loaded) = match done {
+        let (task, (partition, loaded)) = match done {
             Ok(done) => done,
             Err(error) if error.is_cancelled() => return Ok(None),
             Err(error) => {
@@ -948,10 +948,12 @@ impl Node {
                 return Ok(Some(Ended::GiveUp));
             }
         };
-        // Lost while it was read.
-        let Some((_, fresh)) = self.loading.remove(&partition) else {
-            return Ok(None);
-        };
+        // Lost while it was read, or read under a tenure lost and won again since.
+        match self.loading.get(&partition) {
+            Some((reading, _)) if reading.id() == task => {}
+            _ => return Ok(None),
+        }
+        let (_, fresh) = self.loading.remove(&partition).expect("found just above");
         let loaded = match loaded {
             Ok(loaded) => loaded,
             Err(LoadError::Kv(KvError::Fenced)) => return Ok(None),
@@ -1161,7 +1163,7 @@ impl Node {
                 }
                 None => return Ok(Step::Ended(Ended::GiveUp)),
             },
-            Some(done) = self.loads.join_next(), if !self.loads.is_empty() => {
+            Some(done) = self.loads.join_next_with_id(), if !self.loads.is_empty() => {
                 if let Some(ended) = self.on_loaded(done).await? {
                     return Ok(Step::Ended(ended));
                 }
@@ -4749,5 +4751,58 @@ mod tests {
         assert!(read.is_err(), "{read:?}");
         node.abort();
         alive.abort();
+    }
+
+    /// A node built without its loop, sharing the region's buckets and serving no partition.
+    async fn idle_node(bus: &InProcessBus, config: &NodeConfig) -> (Node, Kv) {
+        let broker = broker(bus, ServiceKind::Node, 1);
+        let buckets = Buckets::open(&broker, config.buckets()).await.unwrap();
+        let leases = Kv::open_leases(&broker, "dev_node_leases").await.unwrap();
+        let region = Region::new("dev").unwrap();
+        let map = config.partitions();
+        let started = Node::start(
+            config,
+            &broker,
+            &buckets,
+            Some(leases.clone()),
+            &region,
+            map,
+        );
+
+        (started.await.unwrap().unwrap(), leases)
+    }
+
+    /// Takes `lease.uid.<partition>` over for owner `1-1`, as the lease runner does.
+    async fn won(node: &Node, leases: &Kv, partition: u16) -> Tenure {
+        let key = format!("lease.uid.{partition}");
+        let mut lease = leases.acquire(&key, "1-1").await.unwrap().unwrap();
+        let state = node.buckets.of(Partition(partition));
+
+        state.take_over(leases, &mut lease).await.unwrap()
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_read_finished_under_a_lost_tenure_is_dropped_for_the_one_won_since() {
+        let bus = InProcessBus::new();
+        let (mut node, leases) = idle_node(&bus, &NodeConfig::default()).await;
+        let old = won(&node, &leases, 0).await;
+        node.load(Partition(0), old, true).unwrap();
+        while !node.loading[&Partition(0)].0.is_finished() {
+            tokio::time::sleep(Duration::from_millis(1)).await;
+        }
+
+        node.lose(Partition(0));
+        leases.delete("lease.uid.0", None).await.unwrap();
+        let new = won(&node, &leases, 0).await;
+        node.load(Partition(0), new.clone(), true).unwrap();
+        while let Some(done) = node.loads.join_next_with_id().await {
+            node.on_loaded(done).await.unwrap();
+        }
+
+        let served = node
+            .owned
+            .get(&Partition(0))
+            .map(|owned| owned.state.tenure());
+        assert_eq!(served, Some(&new));
     }
 }
