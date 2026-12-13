@@ -44,6 +44,7 @@ fn scrapes(summary: &Summary) -> u32 {
 /// One sample per `bin_ms` from the earliest sample on, each shard at its latest by then.
 ///
 /// Robot counts add over the shards and the swarm lag is the worst shard's.
+/// A shard that sent nothing for a whole bin has stopped: its gauges drop out, its totals stay.
 /// Server numbers, which every shard scrapes alike, come from the newest sample.
 pub(crate) fn merge_timelines(shards: &[Vec<Sample>], bin_ms: u64) -> Vec<Sample> {
     let times = shards.iter().flatten().map(|sample| sample.at_unix_ms);
@@ -55,28 +56,36 @@ pub(crate) fn merge_timelines(shards: &[Vec<Sample>], bin_ms: u64) -> Vec<Sample
     let mut merged = Vec::new();
     let mut at = first / bin_ms * bin_ms;
     loop {
-        let latest: Vec<&Sample> = shards
+        let latest: Vec<(&Sample, bool)> = shards
             .iter()
-            .filter_map(|shard| shard.iter().rfind(|sample| sample.at_unix_ms <= at))
+            .filter_map(|shard| {
+                let sample = shard.iter().rfind(|sample| sample.at_unix_ms <= at)?;
+                let stopped = at >= shard.last()?.at_unix_ms + bin_ms;
+                Some((sample, !stopped))
+            })
             .collect();
-        let newest = latest.iter().max_by_key(|sample| sample.at_unix_ms);
-        if let Some(&newest) = newest {
+        let newest = latest
+            .iter()
+            .map(|&(sample, _)| sample)
+            .max_by_key(|sample| sample.at_unix_ms);
+        if let Some(newest) = newest {
+            let all = || latest.iter().map(|&(sample, _)| sample);
+            let live = || {
+                latest
+                    .iter()
+                    .filter(|&&(_, live)| live)
+                    .map(|&(sample, _)| sample)
+            };
             let mut sample = Sample { at_unix_ms: at, ..newest.clone() };
-            sample.online = latest.iter().map(|sample| sample.online).sum();
-            sample.attempts = latest.iter().map(|sample| sample.attempts).sum();
-            sample.failed = latest.iter().map(|sample| sample.failed).sum();
-            sample.swarm_failed = latest.iter().map(|sample| sample.swarm_failed).sum();
-            sample.sent = latest.iter().map(|sample| sample.sent).sum();
-            sample.received = latest.iter().map(|sample| sample.received).sum();
-            sample.swarm_cpu_s = latest.iter().map(|sample| sample.swarm_cpu_s).sum();
-            sample.swarm_lag_ms = latest
-                .iter()
-                .map(|sample| sample.swarm_lag_ms)
-                .fold(0.0, f64::max);
-            sample.swarm_lagged = latest
-                .iter()
-                .map(|sample| sample.swarm_lagged)
-                .fold(0.0, f64::max);
+            sample.online = live().map(|sample| sample.online).sum();
+            sample.attempts = all().map(|sample| sample.attempts).sum();
+            sample.failed = all().map(|sample| sample.failed).sum();
+            sample.swarm_failed = all().map(|sample| sample.swarm_failed).sum();
+            sample.sent = all().map(|sample| sample.sent).sum();
+            sample.received = all().map(|sample| sample.received).sum();
+            sample.swarm_cpu_s = all().map(|sample| sample.swarm_cpu_s).sum();
+            sample.swarm_lag_ms = live().map(|sample| sample.swarm_lag_ms).fold(0.0, f64::max);
+            sample.swarm_lagged = live().map(|sample| sample.swarm_lagged).fold(0.0, f64::max);
             merged.push(sample);
         }
 
@@ -122,6 +131,25 @@ mod tests {
         assert_eq!(merged[1].swarm_lag_ms, 7.0);
         assert_eq!(merged[1].region_online, Some(110_000.0));
         assert_eq!(merged[2].region_online, Some(120_000.0));
+    }
+
+    #[test]
+    fn a_stopped_shard_keeps_its_totals_but_not_its_gauges() {
+        let stopped = vec![at(100_000, 10, 4, 9.0), at(110_000, 10, 6, 9.0)];
+        let running = vec![
+            at(100_000, 5, 1, 1.0),
+            at(110_000, 5, 2, 1.0),
+            at(120_000, 5, 3, 1.0),
+            at(130_000, 5, 4, 1.0),
+        ];
+        let merged = merge_timelines(&[stopped, running], 10_000);
+
+        let online: Vec<u64> = merged.iter().map(|sample| sample.online).collect();
+        assert_eq!(online, [15, 15, 5, 5]);
+        let sent: Vec<u64> = merged.iter().map(|sample| sample.sent).collect();
+        assert_eq!(sent, [5, 8, 9, 10]);
+        assert_eq!(merged[1].swarm_lag_ms, 9.0);
+        assert_eq!(merged[2].swarm_lag_ms, 1.0);
     }
 
     #[test]
