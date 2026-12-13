@@ -11796,12 +11796,12 @@ Crates: feature-shop (`battle_pass/`), multi (calendar), player-watcher (mission
   - [x] **In-game:** with a battle pass season open and daily mission 72001 done, log out, run `time shift` past the next daily reset and log back in (the world unloaded); the login's `BattlePassAllDataNotify` already lists 72001 at 1/1 for the new day, no update right after.
   - [x] **In-game:** with a battle pass season open, `time shift` past the next Monday reset and `give @<uid> 204 500` (weekly mission 73017 shows 500/1000), then `time reset` and relog; 73017 still shows 500/1000, not 0.
 - [x] **FEA-399** The two Original Resin missions, 72004 (150) and the cross-schedule 73006 (1200), count every Original Resin paid (`TRIGGER_CONSUME_RESIN`, player-watcher's recovered route); condensed resin is another item and does not count.
-  - unit-tested: player-watcher `consume_resin_counts_only_original_resin_paid`, `the_reunion_gift_kinds_are_recovered_a_leaf_and_a_resin_spend`
-  - crates: player-watcher (`table/item.rs`)
+  - unit-tested: player-watcher `consume_resin_counts_only_original_resin_paid`, `the_reunion_gift_kinds_are_recovered_a_leaf_and_a_resin_spend`; feature-shop `a_mission_past_its_target_is_sent_at_its_target`
+  - crates: player-watcher (`table/item.rs`), feature-shop (`battle_pass/handlers.rs`)
   - see also: FUT-13
   - [x] **In-game:** with a `battle-pass` calendar entry set through admin, clear a domain for 20 Original Resin; mission 72004 shows 20/150 and cross mission 73006 20/1200. Claim a normal boss's reward for 40 more; they show 60/150 and 60/1200, and a relog keeps both.
-  - [ ] **In-game:** with mission 72004 finished at 150/150, pay 40 more Original Resin and relog; it
-    still reads 150/150.
+  - [ ] **In-game:** with mission 72004 finished at 150/150, pay 40 more Original Resin; it still
+    reads 150/150, and again after a relog.
     - FAIL 2026-12-06 B-72: 72004 went 140 to 160 on a 20 resin claim and was sent `FINISHED` at 160;
       after a further 40 resin claim and a relog it read 200/150.
 - [x] **FEA-47** Monster-death and weekly boss missions count for every player who fought the monster, host and guest alike in co-op (`MpMonsterKilled`, `BossKilledByHate`).
