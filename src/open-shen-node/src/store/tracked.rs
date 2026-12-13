@@ -1,17 +1,33 @@
+use std::collections::HashMap;
 use std::collections::hash_map::{Iter, Values};
-use std::collections::{HashMap, HashSet};
 use std::hash::Hash;
 use std::ops::Index;
+use std::sync::atomic::{AtomicU64, Ordering};
+
+/// Orders every first change since a flush, across all maps, so writes go out in that order.
+static CHANGES: AtomicU64 = AtomicU64::new(0);
+
+/// The number of the newest change; a message's changes all lie at or below it once handled.
+pub(crate) fn last_change() -> u64 {
+    CHANGES.load(Ordering::Relaxed)
+}
+
+/// Remembers when `key` first changed since the last flush.
+pub(crate) fn mark<K: Eq + Hash>(changed: &mut HashMap<K, u64>, key: K) {
+    changed
+        .entry(key)
+        .or_insert_with(|| CHANGES.fetch_add(1, Ordering::Relaxed) + 1);
+}
 
 /// A map that remembers every key written since the last `take_changed`, so only those persist.
 pub(crate) struct Tracked<K, V> {
     map: HashMap<K, V>,
-    changed: HashSet<K>,
+    changed: HashMap<K, u64>,
 }
 
 impl<K, V> Default for Tracked<K, V> {
     fn default() -> Self {
-        Self { map: HashMap::new(), changed: HashSet::new() }
+        Self { map: HashMap::new(), changed: HashMap::new() }
     }
 }
 
@@ -20,7 +36,7 @@ impl<K: Copy + Eq + Hash, V> Tracked<K, V> {
     pub(crate) fn restored(entries: impl IntoIterator<Item = (K, V)>) -> Self {
         Self {
             map: entries.into_iter().collect(),
-            changed: HashSet::new(),
+            changed: HashMap::new(),
         }
     }
 
@@ -52,19 +68,19 @@ impl<K: Copy + Eq + Hash, V> Tracked<K, V> {
     /// Marks the key changed even when the caller writes nothing.
     pub(crate) fn get_mut(&mut self, key: &K) -> Option<&mut V> {
         let value = self.map.get_mut(key)?;
-        self.changed.insert(*key);
+        mark(&mut self.changed, *key);
 
         Some(value)
     }
 
     pub(crate) fn insert(&mut self, key: K, value: V) -> Option<V> {
-        self.changed.insert(key);
+        mark(&mut self.changed, key);
         self.map.insert(key, value)
     }
 
     pub(crate) fn remove(&mut self, key: &K) -> Option<V> {
         let removed = self.map.remove(key)?;
-        self.changed.insert(*key);
+        mark(&mut self.changed, *key);
 
         Some(removed)
     }
@@ -74,14 +90,15 @@ impl<K: Copy + Eq + Hash, V> Tracked<K, V> {
         self.map.retain(|key, value| {
             let kept = keep(key, value);
             if !kept {
-                changed.insert(*key);
+                mark(changed, *key);
             }
 
             kept
         });
     }
 
-    pub(crate) fn take_changed(&mut self) -> HashSet<K> {
+    /// Each key with the number of its first change.
+    pub(crate) fn take_changed(&mut self) -> HashMap<K, u64> {
         std::mem::take(&mut self.changed)
     }
 }

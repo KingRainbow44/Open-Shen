@@ -137,6 +137,9 @@ pub(crate) enum Expect {
 /// Keys only `StateKv::take_over` writes.
 const FENCE_PREFIX: &str = "fence.";
 
+/// Writes per atomic batch: with the fence check, JetStream must accept batches of 501 messages.
+pub const BATCH_WRITES: usize = 500;
+
 /// How long a state bucket keeps a delete marker, so deleted keys don't pile up for every scan.
 pub const DELETE_MARKER_TTL: Duration = Duration::from_secs(1);
 

@@ -15,7 +15,8 @@ use tracing::warn;
 
 use crate::broker::nats::NatsBackend;
 use crate::kv::{
-    BoxError, BucketKind, DELETE_MARKER_TTL, Expect, KvConfigError, KvEntry, KvError, Revision,
+    BATCH_WRITES, BoxError, BucketKind, DELETE_MARKER_TTL, Expect, KvConfigError, KvEntry, KvError,
+    Revision,
 };
 
 const KV_OPERATION: &str = "KV-Operation";
@@ -26,8 +27,6 @@ const EXPECTED_LAST_SEQUENCE_SUBJECT: &str = "Nats-Expected-Last-Subject-Sequenc
 const WRONG_LAST_SEQUENCE: u64 = 10071;
 /// Where a fenced write's check lands; an atomic batch only checks headers on stored messages.
 const FENCE_CHECK_SUFFIX: &str = ".check";
-/// Writes per atomic batch, under the server's 1000 message cap with the fence check.
-const BATCH_WRITES: usize = 500;
 /// Batches one `write_all` keeps in flight, well under a stream's 50 open batches.
 const BATCHES_IN_FLIGHT: usize = 8;
 

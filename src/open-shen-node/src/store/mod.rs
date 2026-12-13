@@ -4,7 +4,7 @@ pub(crate) mod homes;
 pub(crate) mod kv;
 pub(crate) mod online;
 pub(crate) mod registry;
-mod tracked;
+pub(crate) mod tracked;
 
 use std::collections::BTreeMap;
 use std::time::Duration;

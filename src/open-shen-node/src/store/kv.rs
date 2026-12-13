@@ -5,7 +5,7 @@ use std::time::Duration;
 
 use bytes::Bytes;
 use open_shen_protobuf::Message;
-use open_shen_transport::kv::{KvEntry, KvError, Revision, StateKv, Tenure};
+use open_shen_transport::kv::{BATCH_WRITES, KvEntry, KvError, Revision, StateKv, Tenure};
 use open_shen_transport::proto::{
     NodeHoldBin, NodeHomeBin, NodeMetaBin, NodePlayerBin, NodePlayerState, NodePreviousBin,
     NodeServerBin,
@@ -36,6 +36,13 @@ const RETRY_PAUSE: Duration = Duration::from_millis(200);
 
 /// Epochs reserved past a re-announced one, so the floor isn't rewritten on every login.
 const FLOOR_BLOCK: u64 = 1 << 20;
+
+/// A failed flush: changes numbered up to `saved_upto` are in the bucket, later ones may not be.
+#[derive(Debug)]
+pub(crate) struct Unsaved {
+    pub saved_upto: u64,
+    pub error: KvError,
+}
 
 #[derive(Debug, thiserror::Error)]
 pub(crate) enum LoadError {
@@ -110,38 +117,48 @@ impl NodeKv {
         Ok((store, state))
     }
 
-    /// Writes every entry changed since the last flush, trying a failed write again first.
+    /// Writes every entry changed since the last flush, oldest change first, one batch at a time.
     ///
-    /// Fails with `Fenced` once another owner took over, and may leave the bucket half written.
+    /// A failed batch names the newest change still saved before it; the store is read back then.
     pub(crate) async fn flush(
         &mut self,
         store: &mut NodeStore,
         now: Instant,
         wall_ms: u64,
-    ) -> Result<(), KvError> {
+    ) -> Result<(), Unsaved> {
         let mut writes = changed_entries(store, now, wall_ms);
-        writes.retain(|(key, value)| self.stored.get(key) != value.as_ref());
-        if writes.is_empty() {
-            return Ok(());
-        }
+        writes.retain(|(_, key, value)| self.stored.get(key) != value.as_ref());
 
-        let mut attempt = 1;
-        let newest = loop {
-            let error = match self.kv.write_all(&writes, &self.tenure).await {
-                Ok(newest) => break newest.expect("a flush with writes has a newest revision"),
-                Err(error) => error,
+        let mut newest = None;
+        for batch in writes.chunks(BATCH_WRITES) {
+            let saved_upto = batch[0].0 - 1;
+            let batch: Vec<_> = batch
+                .iter()
+                .map(|(_, key, value)| (key.clone(), value.clone()))
+                .collect();
+            let mut attempt = 1;
+            let written = loop {
+                let error = match self.kv.write_all(&batch, &self.tenure).await {
+                    Ok(written) => break written,
+                    Err(error) => error,
+                };
+                if !try_again(&error, attempt).await {
+                    return Err(Unsaved { saved_upto, error });
+                }
+                attempt += 1;
             };
-            if !try_again(&error, attempt).await {
-                return Err(error);
+
+            newest = newest.max(written);
+            for (key, value) in batch {
+                match value {
+                    Some(value) => self.stored.insert(key, value),
+                    None => self.stored.remove(&key),
+                };
             }
-            attempt += 1;
-        };
-        for (key, value) in writes {
-            match value {
-                Some(value) => self.stored.insert(key, value),
-                None => self.stored.remove(&key),
-            };
         }
+        let Some(newest) = newest else {
+            return Ok(());
+        };
 
         let floor = self.revision_floor(newest);
         store.epochs.raise(floor);
@@ -151,8 +168,9 @@ impl NodeKv {
             self.meta.epoch_floor = next.saturating_add(FLOOR_BLOCK);
             let mut attempt = 1;
             while let Err(error) = self.write_meta().await {
+                // Nothing goes out: a reply could carry an epoch above what the bucket bounds.
                 if !try_again(&error, attempt).await {
-                    return Err(error);
+                    return Err(Unsaved { saved_upto: 0, error });
                 }
                 attempt += 1;
             }
@@ -225,43 +243,56 @@ impl NodeKv {
     }
 }
 
-/// The key and value of every entry changed since the last call; `None` deletes the key.
+/// Every entry changed since the last call, by its first change; `None` deletes the key.
 fn changed_entries(
     store: &mut NodeStore,
     now: Instant,
     wall_ms: u64,
-) -> Vec<(String, Option<Bytes>)> {
+) -> Vec<(u64, String, Option<Bytes>)> {
     let clock = (now, wall_ms);
     let mut writes = Vec::new();
-    for (kind, id) in store.servers.take_changed() {
+    for ((kind, id), change) in store.servers.take_changed() {
         let record = store.servers.get(kind, id);
         let key = format!("{SERVERS}{}.{}", kind as u8, id.get());
-        writes.push((key, record.map(|record| encode(&server_bin(record)))));
+        writes.push((
+            change,
+            key,
+            record.map(|record| encode(&server_bin(record))),
+        ));
     }
 
-    for uid in store.players.take_changed() {
+    for (uid, change) in store.players.take_changed() {
         let entry = store.players.get(&uid);
         let value = entry.map(|entry| encode(&player_bin(entry, clock)));
-        writes.push((format!("{PLAYERS}{}", uid.0), value));
+        writes.push((change, format!("{PLAYERS}{}", uid.0), value));
     }
 
-    for uid in store.homes.take_changed() {
+    for (uid, change) in store.homes.take_changed() {
         let home = store.homes.get(&uid).map(|home| NodeHomeBin {
             game: home.game.get(),
             epoch: home.epoch.get(),
             ..NodeHomeBin::default()
         });
-        writes.push((format!("{HOMES}{}", uid.0), home.as_ref().map(encode)));
+        writes.push((
+            change,
+            format!("{HOMES}{}", uid.0),
+            home.as_ref().map(encode),
+        ));
     }
 
-    for uid in store.holds.take_changed() {
+    for (uid, change) in store.holds.take_changed() {
         let hold = store.holds.get(&uid).map(|until| NodeHoldBin {
             until_ms: wall_at(*until, clock),
             ..NodeHoldBin::default()
         });
-        writes.push((format!("{HOLDS}{}", uid.0), hold.as_ref().map(encode)));
+        writes.push((
+            change,
+            format!("{HOLDS}{}", uid.0),
+            hold.as_ref().map(encode),
+        ));
     }
 
+    writes.sort_unstable_by_key(|(change, _, _)| *change);
     writes
 }
 
@@ -680,7 +711,7 @@ mod tests {
         add_game(&mut store, 1, now);
         let late = state.flush(&mut store, now, WALL).await;
 
-        assert!(matches!(late, Err(KvError::Fenced)), "{late:?}");
+        assert!(matches!(late, Err(Unsaved { error: KvError::Fenced, .. })), "{late:?}");
     }
 
     #[tokio::test(start_paused = true)]
@@ -793,5 +824,24 @@ mod tests {
 
         assert_eq!(tries, [true, true, false]);
         assert!(!try_again(&KvError::Fenced, 1).await);
+    }
+
+    /// Written in this order, a failed batch never leaves a message saved after a later one.
+    #[tokio::test(start_paused = true)]
+    async fn changes_are_written_in_the_order_they_were_first_made() {
+        let now = Instant::now();
+        let mut store = serving(now);
+        let game = add_game(&mut store, 1, now);
+        log_in(&mut store, 7, now);
+        store.hold(Uid(9), Duration::from_secs(30), now).unwrap();
+        log_in(&mut store, 5, now);
+        let draining = ServerState::Draining;
+        store.heartbeat(&sender(&game), Load::default(), draining, now);
+
+        let writes = changed_entries(&mut store, now, WALL);
+
+        let keys: Vec<&str> = writes.iter().map(|(_, key, _)| key.as_str()).collect();
+        assert_eq!(keys, ["server.5.1", "online.7", "hold.9", "online.5"]);
+        assert!(writes.windows(2).all(|pair| pair[0].0 < pair[1].0));
     }
 }

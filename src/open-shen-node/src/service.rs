@@ -36,11 +36,12 @@ use crate::config::NodeConfig;
 use crate::metrics;
 use crate::store::epoch::{HomeEpoch, LoginEpoch};
 use crate::store::homes::HomeClaim;
-use crate::store::kv::{LoadError, NodeKv, Seed};
+use crate::store::kv::{LoadError, NodeKv, Seed, Unsaved};
 use crate::store::online::{
     CommitRefusal, LoginGrant, LoginIntent, LoginRefusal, PlayerState, ReportedState, StatusUpdate,
 };
 use crate::store::registry::{CommandListing, CommandMatch, HeartbeatOutcome, ServerRecord};
+use crate::store::tracked;
 use crate::store::{AnnouncedHome, AnnouncedPlayer, DownReason, Mode, NodeStore, StoreChange};
 
 const EXPIRE_INTERVAL: Duration = Duration::from_secs(1);
@@ -426,8 +427,9 @@ struct Node {
     state: NodeKv,
     /// A failed write, which ends the term once the batch that made it is answered.
     broken: Option<KvError>,
-    /// What the batch's messages send once its writes are saved, in arrival order.
-    held: Vec<Held>,
+    /// What the batch's messages send once saved, in arrival order, each with its message's last
+    /// change.
+    held: Vec<(u64, Held)>,
     probe_timeout: Duration,
     probe_attempts: u32,
     probes: JoinSet<Probed>,
@@ -632,9 +634,14 @@ impl Node {
             let mut ended = None;
             for taken in 0..MAX_BATCH {
                 let drain = taken > 0;
+                let before = self.held.len();
                 let step = self
                     .step(subjects, leased, shutdown, &mut ticker, &mut ticked, drain)
                     .await?;
+                let last_change = tracked::last_change();
+                for (change, _) in &mut self.held[before..] {
+                    *change = last_change;
+                }
                 match step {
                     Step::Handled(moved) => moved_players |= moved,
                     Step::Idle => break,
@@ -646,7 +653,7 @@ impl Node {
             }
 
             if let Some(Ended::Lost) = ended {
-                self.send_held(false).await;
+                self.send_held(None).await;
                 return Ok(Ended::Lost);
             }
             let committed = self.commit(leased).await;
@@ -786,17 +793,23 @@ impl Node {
             .state
             .flush(&mut self.store, Instant::now(), wall_millis())
             .await;
-        if let Err(error) = flushed {
-            warn!("{UNSAVED}, reading it back: {error}");
-            self.broken = Some(error);
-        }
+        let mut saved_upto = match flushed {
+            Ok(()) => Some(u64::MAX),
+            Err(Unsaved { saved_upto, error }) => {
+                warn!("{UNSAVED}, reading it back: {error}");
+                self.broken = Some(error);
+                Some(saved_upto)
+            }
+        };
 
         let lost = match leased.try_recv() {
             Ok(LeaseEvent::Lost { .. }) | Err(TryRecvError::Disconnected) => true,
             Ok(LeaseEvent::Won { .. }) | Err(TryRecvError::Empty) => false,
         };
-        let saved = self.broken.is_none() && !lost;
-        self.send_held(saved).await;
+        if lost {
+            saved_upto = None;
+        }
+        self.send_held(saved_upto).await;
 
         if lost {
             warn!("node lost its lease, standing by");
@@ -809,9 +822,12 @@ impl Node {
         }
     }
 
+    /// A message counts as saved when every change up to its last one is; `None` saved nothing.
+    ///
     /// Changes and kicks only go out once saved; replies always do, `UNSAVED` if not.
-    async fn send_held(&mut self, saved: bool) {
-        for held in std::mem::take(&mut self.held) {
+    async fn send_held(&mut self, saved_upto: Option<u64>) {
+        for (last_change, held) in std::mem::take(&mut self.held) {
+            let saved = saved_upto.is_some_and(|upto| last_change <= upto);
             match held {
                 Held::Changes(changes, context) if saved => {
                     let span = context.span();
@@ -826,6 +842,11 @@ impl Node {
                 Held::Changes(..) | Held::Evict { .. } => {}
             }
         }
+    }
+
+    /// Numbered with its message's last change once the message is handled.
+    fn hold(&mut self, held: Held) {
+        self.held.push((u64::MAX, held));
     }
 
     #[cfg(feature = "plugins")]
@@ -847,7 +868,7 @@ impl Node {
         }
 
         let changes = self.store.expire(now);
-        self.held.push(Held::Changes(changes, Context::default()));
+        self.hold(Held::Changes(changes, Context::default()));
         // Once a second, not per message: the gauges walk every entry.
         metrics::gauges(&self.store);
     }
@@ -862,7 +883,7 @@ impl Node {
             Instant::now(),
         );
         // Before the reply, so a watcher subscribed after it never sees this up.
-        self.held.push(Held::Changes(changes, context));
+        self.hold(Held::Changes(changes, context));
 
         let server_ttl = self.store.config.server_ttl.as_millis();
         let reply = RegisterServerRsp {
@@ -872,7 +893,7 @@ impl Node {
             ..RegisterServerRsp::default()
         };
 
-        self.held.push(held_reply(responder, reply));
+        self.hold(held_reply(responder, reply));
     }
 
     fn on_heartbeat(&mut self, request: Request<ServerHeartbeatReq, ServerHeartbeatRsp>) {
@@ -894,12 +915,12 @@ impl Node {
             ..ServerHeartbeatRsp::default()
         };
 
-        self.held.push(held_reply(responder, reply));
+        self.hold(held_reply(responder, reply));
     }
 
     fn on_unregister(&mut self, notify: Incoming<UnregisterServerNotify>) {
         let changes = self.store.unregister(&notify.sender);
-        self.held.push(Held::Changes(changes, notify.context));
+        self.hold(Held::Changes(changes, notify.context));
     }
 
     fn on_list(&mut self, request: Request<ListServersReq, ListServersRsp>) {
@@ -910,8 +931,7 @@ impl Node {
                 Some(kind) => Some(kind),
                 None => {
                     let unknown = format!("unknown server kind {value}");
-                    self.held
-                        .push(held_failure(responder, FailStatus::BadRequest, unknown));
+                    self.hold(held_failure(responder, FailStatus::BadRequest, unknown));
                     return;
                 }
             },
@@ -928,7 +948,7 @@ impl Node {
             ..ListServersRsp::default()
         };
 
-        self.held.push(held_reply(responder, reply));
+        self.hold(held_reply(responder, reply));
     }
 
     fn on_unreachable(&mut self, notify: Incoming<ServerUnreachableNotify>) {
@@ -993,7 +1013,7 @@ impl Node {
             let changes = self
                 .store
                 .mark_down(id, kind, incarnation, DownReason::ProbeFailed);
-            self.held.push(Held::Changes(changes, probed.context));
+            self.hold(Held::Changes(changes, probed.context));
         }
     }
 
@@ -1001,15 +1021,13 @@ impl Node {
         let (message, sender, _, responder) = request.into_parts();
         if sender.kind != ServiceKind::Gate {
             let refused = "only a gate begins logins".to_owned();
-            self.held
-                .push(held_failure(responder, FailStatus::BadRequest, refused));
+            self.hold(held_failure(responder, FailStatus::BadRequest, refused));
             return;
         }
 
         let Some(intent) = login_intent(message.intent.as_ref()) else {
             let unset = "login intent is unset".to_owned();
-            self.held
-                .push(held_failure(responder, FailStatus::BadRequest, unset));
+            self.hold(held_failure(responder, FailStatus::BadRequest, unset));
             return;
         };
 
@@ -1024,15 +1042,14 @@ impl Node {
             info!("login of {uid} granted on game {}", reply.game_server_id);
         }
 
-        self.held.push(held_reply(responder, reply));
+        self.hold(held_reply(responder, reply));
     }
 
     fn on_login_commit(&mut self, request: Request<LoginCommitReq, LoginCommitRsp>) {
         let (message, sender, _, responder) = request.into_parts();
         if sender.kind != ServiceKind::Game {
             let refused = "only a game commits logins".to_owned();
-            self.held
-                .push(held_failure(responder, FailStatus::BadRequest, refused));
+            self.hold(held_failure(responder, FailStatus::BadRequest, refused));
             return;
         }
 
@@ -1059,12 +1076,13 @@ impl Node {
             ..LoginCommitRsp::default()
         };
 
-        self.held.push(held_reply(responder, reply));
+        self.hold(held_reply(responder, reply));
     }
 
     fn on_login_abort(&mut self, notify: Incoming<LoginAbortNotify>) {
         if let Some(epoch) = LoginEpoch::new(notify.message.login_epoch) {
-            self.store.login_abort(Uid(notify.message.uid), epoch);
+            let game = (notify.sender.kind == ServiceKind::Game).then_some(notify.sender.id);
+            self.store.login_abort(Uid(notify.message.uid), epoch, game);
         }
     }
 
@@ -1107,7 +1125,7 @@ impl Node {
             .collect();
 
         let outcome = self.store.reannounce(&sender, &players, &homes);
-        self.held.push(Held::Evict {
+        self.hold(Held::Evict {
             players: outcome.displaced_players,
             homes: outcome.displaced_homes,
             context,
@@ -1121,7 +1139,7 @@ impl Node {
             ..ReannounceRsp::default()
         };
 
-        self.held.push(held_reply(responder, reply));
+        self.hold(held_reply(responder, reply));
     }
 
     /// Tells each game that lost a player or home to the reannounce to drop it.
@@ -1165,7 +1183,7 @@ impl Node {
             players,
             ..LocatePlayersRsp::default()
         };
-        self.held.push(held_reply(responder, reply));
+        self.hold(held_reply(responder, reply));
     }
 
     fn player_location(&self, uid: Uid) -> Option<PlayerLocation> {
@@ -1198,8 +1216,7 @@ impl Node {
             if let Err(error) = self.send_kick(game, uid, reason, &context).await {
                 warn!("kick of {uid} not sent to game {}: {error}", game.get());
                 let failed = error.to_string();
-                self.held
-                    .push(held_failure(responder, FailStatus::Internal, failed));
+                self.hold(held_failure(responder, FailStatus::Internal, failed));
                 return;
             }
 
@@ -1214,7 +1231,7 @@ impl Node {
             ..KickPlayerRsp::default()
         };
 
-        self.held.push(held_reply(responder, reply));
+        self.hold(held_reply(responder, reply));
     }
 
     async fn send_kick(
@@ -1264,7 +1281,7 @@ impl Node {
             games,
             ..OnlineCountRsp::default()
         };
-        self.held.push(held_reply(responder, reply));
+        self.hold(held_reply(responder, reply));
     }
 
     fn on_hold(&mut self, request: Request<HoldLoginsReq, HoldLoginsRsp>) {
@@ -1278,7 +1295,7 @@ impl Node {
         };
 
         let reply = HoldLoginsRsp { retcode: retcode.0, ..HoldLoginsRsp::default() };
-        self.held.push(held_reply(responder, reply));
+        self.hold(held_reply(responder, reply));
     }
 
     fn on_nickname(&mut self, notify: Incoming<NicknameChangedNotify>) {
@@ -1310,15 +1327,14 @@ impl Node {
             players,
             ..ListOnlineRsp::default()
         };
-        self.held.push(held_reply(responder, reply));
+        self.hold(held_reply(responder, reply));
     }
 
     fn on_home_claim(&mut self, request: Request<ClaimHomeReq, ClaimHomeRsp>) {
         let (message, sender, _, responder) = request.into_parts();
         if sender.kind != ServiceKind::Game {
             let refused = "only a game claims homes".to_owned();
-            self.held
-                .push(held_failure(responder, FailStatus::BadRequest, refused));
+            self.hold(held_failure(responder, FailStatus::BadRequest, refused));
             return;
         }
 
@@ -1337,7 +1353,7 @@ impl Node {
             ..ClaimHomeRsp::default()
         };
 
-        self.held.push(held_reply(responder, reply));
+        self.hold(held_reply(responder, reply));
     }
 
     fn on_home_release(&mut self, notify: Incoming<ReleaseHomeNotify>) {
@@ -1360,7 +1376,7 @@ impl Node {
             game_id: host.map_or(0, ServerId::get),
             ..LocateHomeRsp::default()
         };
-        self.held.push(held_reply(responder, reply));
+        self.hold(held_reply(responder, reply));
     }
 
     fn on_commands_list(&mut self, request: Request<ListCommandsReq, ListCommandsRsp>) {
@@ -1386,7 +1402,7 @@ impl Node {
             commands,
             ..ListCommandsRsp::default()
         };
-        self.held.push(held_reply(responder, reply));
+        self.hold(held_reply(responder, reply));
     }
 
     fn on_command_servers(&mut self, request: Request<CommandServersReq, CommandServersRsp>) {
@@ -1401,7 +1417,7 @@ impl Node {
             server_ids: servers.iter().map(|id| id.get()).collect(),
             ..CommandServersRsp::default()
         };
-        self.held.push(held_reply(responder, reply));
+        self.hold(held_reply(responder, reply));
     }
 
     async fn publish_changes(&self, changes: Vec<StoreChange>, context: &Context) {

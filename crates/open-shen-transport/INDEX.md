@@ -169,8 +169,8 @@ the `Broker` handle and its NATS, hub and in-process backends, the key-value sto
 - `src/kv/mod.rs`: `Kv`, a plain bucket (`open`, `open_capped`, `open_leases`, `get`, `create`,
   `update`, `delete`, `scan`), and `StateKv`, a partition state bucket (`in_memory` for one of
   this process alone) whose `put`, `update`, `delete` and `write_all` take a `Tenure` and refuse
-  `fence.` keys; `DELETE_MARKER_TTL`, `Revision`, `KvEntry`, `KvConfigError`, `KvError` and the
-  key rule both backends share; `Kv::set_delay` under the `fixtures` feature.
+  `fence.` keys; `BATCH_WRITES`, `DELETE_MARKER_TTL`, `Revision`, `KvEntry`, `KvConfigError`,
+  `KvError` and the key rule both backends share; `Kv::set_delay` under the `fixtures` feature.
 - `src/kv/nats.rs`: `NatsKv`, a JetStream KV bucket in the broker's `jetstream_domain`, every
   call (each scan step on its own) bounded by a timeout under the bucket's ttl; fenced writes go
   out as atomic batches, the fence check then up to 500 writes, deletes with a per-message ttl a

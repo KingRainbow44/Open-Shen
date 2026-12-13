@@ -166,12 +166,13 @@ impl NodeStore {
         }
     }
 
-    pub fn login_abort(&mut self, uid: Uid, epoch: LoginEpoch) {
-        let pending = self
-            .players
-            .get(&uid)
-            .is_some_and(|entry| entry.state == PlayerState::Pending && entry.epoch == epoch);
-        if pending {
+    /// `game` is the sender when a game aborts; it also drops a login that game committed.
+    pub fn login_abort(&mut self, uid: Uid, epoch: LoginEpoch, game: Option<ServerId>) {
+        let abort = self.players.get(&uid).is_some_and(|entry| {
+            let committed = entry.state == PlayerState::Online && Some(entry.game) == game;
+            entry.epoch == epoch && (entry.state == PlayerState::Pending || committed)
+        });
+        if abort {
             self.roll_back(uid);
         }
     }
@@ -521,7 +522,7 @@ mod tests {
         begin(&mut store, 7, LoginIntent::Fresh, now).unwrap();
         let newer = begin(&mut store, 7, LoginIntent::Fresh, now).unwrap();
 
-        store.login_abort(Uid(7), newer.epoch);
+        store.login_abort(Uid(7), newer.epoch, None);
 
         assert_eq!(state(&store, 7), Some((PlayerState::Online, sid(1))));
     }
@@ -630,10 +631,10 @@ mod tests {
         let relogin = begin(&mut store, 7, LoginIntent::Fresh, now).unwrap();
         let fresh = begin(&mut store, 8, LoginIntent::Fresh, now).unwrap();
 
-        store.login_abort(Uid(7), epoch);
+        store.login_abort(Uid(7), epoch, None);
         assert_eq!(state(&store, 7), Some((PlayerState::Pending, sid(1))));
-        store.login_abort(Uid(7), relogin.epoch);
-        store.login_abort(Uid(8), fresh.epoch);
+        store.login_abort(Uid(7), relogin.epoch, None);
+        store.login_abort(Uid(8), fresh.epoch, None);
 
         let restored = store.locate(Uid(7)).unwrap();
         assert_eq!(
@@ -667,7 +668,7 @@ mod tests {
         let relogin = begin(&mut store, 7, LoginIntent::Fresh, now).unwrap();
 
         status(&mut store, game, 7, ReportedState::Offline, epoch);
-        store.login_abort(Uid(7), relogin.epoch);
+        store.login_abort(Uid(7), relogin.epoch, None);
 
         assert_eq!(state(&store, 7), None);
         assert_eq!(store.hold(Uid(7), Duration::from_secs(5), now), Ok(()));
@@ -710,6 +711,23 @@ mod tests {
 
         assert_eq!(state(&store, 7), Some((PlayerState::SaveWait, sid(1))));
         assert_eq!(state(&store, 8), Some((PlayerState::SaveWait, sid(1))));
+    }
+
+    /// The game aborts when its commit came back unsaved, though the commit may have landed.
+    #[test]
+    fn an_abort_from_the_holding_game_drops_a_login_it_committed() {
+        let now = Instant::now();
+        let mut store = serving(now);
+        add_game(&mut store, 1, now);
+        let (game, epoch) = log_in(&mut store, 7, now);
+        let (_, other) = log_in(&mut store, 8, now);
+
+        store.login_abort(Uid(7), epoch, Some(game));
+        store.login_abort(Uid(8), other, None);
+        store.login_abort(Uid(8), other, Some(sid(2)));
+
+        assert_eq!(state(&store, 7), None);
+        assert_eq!(state(&store, 8), Some((PlayerState::Online, sid(1))));
     }
 
     #[test]

@@ -34,11 +34,12 @@ JetStream bucket with a standby node, or in this process when the broker shares 
   grant, the holder's own re-claim included), `home_release`, `home_locate`.
 - `src/store/mod.rs`: `NodeStore`, `StoreConfig`, `Mode`, `StoreChange`, `DownReason`, re-announce
   and `online_count`; `testing` helpers for the other modules' tests.
-- `src/store/kv.rs`: `NodeKv`, `Seed` and `LoadError`: the store read back from `<region>_node`
-  (`meta`, `server.<kind>.<id>`, `online.<uid>`, `home.<uid>`, `hold.<uid>`, wall-clock times) or
-  opened empty and recovering, a corrupt `meta` refused; each flush's changed keys whose bytes
-  differ written under the lease's tenure, tried three times; epochs kept above the bucket's base
-  plus its revisions.
+- `src/store/kv.rs`: `NodeKv`, `Seed`, `LoadError` and `Unsaved`: the store read back from
+  `<region>_node` (`meta`, `server.<kind>.<id>`, `online.<uid>`, `home.<uid>`, `hold.<uid>`,
+  wall-clock deadlines, every server given a full ttl) or opened empty and recovering, a corrupt
+  `meta` refused; each flush's changed keys whose bytes differ written oldest change first, batch
+  by batch under the lease's tenure, tried three times, a failure naming the last change saved;
+  epochs kept above the bucket's base plus its revisions.
 - `src/store/online.rs`: `PlayerEntry`, `PlayerState`, `LoginIntent`, the refusals and `MAX_HOLD`;
   login begin, commit, abort, player status, locate (a pending relogin as the entry it replaces),
   holds and pending expiry on `NodeStore`; each entry's nickname (`set_nickname`, from the
@@ -49,7 +50,8 @@ JetStream bucket with a standby node, or in this process when the broker shares 
   sent, a name games sent otherwise marked, a row with hash 0 from a tree-less peer compared whole,
   kept for one release) and `command_servers` (names only for a `Custom` route) on `NodeStore`;
   the records changed since the last flush, load and liveness left out.
-- `src/store/tracked.rs`: `Tracked`, a map remembering the keys written since the last flush.
+- `src/store/tracked.rs`: `Tracked`, a map remembering the keys written since the last flush,
+  each with the number of its first change (`mark`, `last_change`, shared with the registry).
 - `tests/jetstream.rs`: Ignored without `OPEN_SHEN_TEST_JETSTREAM_URL`: a standby node takes over
   from a real JetStream server within the failover budget and asks for a resync; logins per
   second, node optionally behind a delay proxy (`OPEN_SHEN_TEST_NODE_JETSTREAM_URL`).
