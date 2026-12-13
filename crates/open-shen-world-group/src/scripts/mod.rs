@@ -83,17 +83,14 @@ pub struct MemberLevels {
 /// Normal mesh cells per side of a tile in `GroupLoadMesh::tiles`.
 const TILE_CELLS: i32 = 16;
 
-/// The groups to load around each Normal mesh cell, and every level's grid.
-///
-/// Kept as rectangles, not per cell: a Super gadget alone covers 160k cells.
+/// The groups to load around each Normal mesh cell, kept as rectangles, not cells.
 #[derive(Clone, Debug)]
 pub struct GroupLoadMesh {
     origin: Vec2,
     size: Vec2,
     widths: [u32; 4],
     rects: Vec<CellRect>,
-    /// Each group and its run of `rects`, in fill order.
-    groups: Vec<(GroupId, u32, u32)>,
+    groups: Vec<GroupSpan>,
     /// A tile to the indices in `groups` whose rects touch it.
     tiles: HashMap<Cell, Vec<u32>>,
 }
@@ -153,10 +150,10 @@ impl GroupLoadMesh {
 
         let mut groups = Vec::new();
         for &index in indices {
-            let (group, start, end) = self.groups[index as usize];
-            let rects = &self.rects[start as usize..end as usize];
+            let span = self.groups[index as usize];
+            let rects = &self.rects[span.start as usize..span.end as usize];
             if rects.iter().any(|rect| rect.contains(cell)) {
-                groups.push(group);
+                groups.push(span.group);
             }
         }
 
@@ -294,7 +291,7 @@ impl GroupLoadMesh {
         let start = u32::try_from(self.rects.len()).expect("fewer than 4 billion rects");
         self.rects.extend_from_slice(rects);
         let end = u32::try_from(self.rects.len()).expect("fewer than 4 billion rects");
-        self.groups.push((group, start, end));
+        self.groups.push(GroupSpan { group, start, end });
 
         let mut touched = BTreeSet::new();
         for rect in rects {
@@ -310,6 +307,14 @@ impl GroupLoadMesh {
             self.tiles.entry(tile).or_default().push(index);
         }
     }
+}
+
+/// A group and its run of `GroupLoadMesh::rects`.
+#[derive(Clone, Copy, Debug)]
+struct GroupSpan {
+    group: GroupId,
+    start: u32,
+    end: u32,
 }
 
 /// Inclusive cell bounds inside the map.
