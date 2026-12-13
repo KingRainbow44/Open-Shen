@@ -29,6 +29,8 @@ integration tested with it."
 
 "Connect-only"
 
+"Connect-only, plus fixes to the client's reconnect state" (2026-12-13, approving R-8)
+
 ---
 
 # Agent - Client
@@ -52,7 +54,8 @@ exits; one DLL serves every deployment, reading `config.toml` beside the game ex
 port, https; default `localhost:8080`) and `--ps-addr` / `--ps-port`, then asking the server for
 its public keys over HTTP, with the committed `resources/keys/` set embedded as the fallback, so
 changing server keys needs no rebuild; the patch is connect-only: server key swap, signature check,
-SDK key, HTTP and WinHTTP redirect, official dispatch block, and nothing else.
+SDK key, HTTP and WinHTTP redirect, official dispatch block, plus fixes to the client's reconnect
+state (the R-8 reconnect hold), and nothing else.
 
 `ServerKeyLoad` is found by its function's prologue plus the hook point's offset, and each
 candidate also carries the hook point's own bytes, its offset and its registers, so a later client
@@ -925,7 +928,8 @@ README-level description only.
   current main in place of `feat/map-data-key-guard`.
 - [12-13-2026] (03:40:00) R-8 (stale disconnect prompt after a server restart) on
   `fix/client-restart-dialog`, client branch `fix/client-restart-dialog`. Held for the human's ack:
-  it adds three hooks outside the connect-only scope this plan's human section set.
+  it adds three hooks outside the connect-only scope this plan's human section set. Acked by the
+  human on 2026-12-13, who widened the scope to reconnect-state fixes; merged.
   - Cause, read in the 7.2 client and seen live: the KCP close (reason 6 on a restart, 5 on a kick)
     reaches the network manager's disconnect callback, whose next tick opens the "You have
     disconnected" dialog with the go-home handler as its button. The dialog is opened with repeat
