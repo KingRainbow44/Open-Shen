@@ -232,10 +232,15 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
   The check now accepts without `force`. Tests: PRO-164.
 - [ ] **C-46** Group 133004163 (`dynamic_load` in block 3004) never loaded on a walk or a teleport
   onto it, so its `mark_flag` monster never appeared. Tests: WLD-430.
-- [ ] **C-47** Eula gained no Energy from Icetide Vortex or her Normal Attack with no Lightfall
-  Sword out, so her Burst never unlocked. Tests: GCG-74 (Eula).
-- [ ] **C-48** Against Maruf the Abyss Lector healed to 4 but no Aegis of Abyssal Flame was added.
-  Tests: GCG-78 (Maruf).
+- [ ] **C-47** (waiting: pack script) Eula gained no Energy from Icetide Vortex or her Normal
+  Attack with no Lightfall Sword out, so her Burst never unlocked. The 7.2 rows of skills 11061
+  and 11062 give no `energyRecharge`, so their scripts must charge her; the pack's
+  `Char_Skill_11061` and `Char_Skill_11062` now charge 1 while no Lightfall Sword is out.
+  Tests: GCG-74 (Eula).
+- [ ] **C-48** (reworded for rerun, no server change) Against Maruf the Abyss Lector healed to 4
+  but no Aegis of Abyssal Flame was added. That is the card text: Fiery Rebirth alone heals and
+  adds 1 Pyro DMG, and only Embers Rekindled, which Maruf had not equipped, adds the Aegis. The
+  Aegis checks now equip the talent on the player's own Lector. Tests: GCG-78 (Maruf).
 - [ ] **B-57** (fixed for rerun) The music game book coin (207) and the pose shop coin (206)
   could not be held, so their shops were unbuyable. Both are now currencies on their 7.2 props
   (ACC-337), 206 on 10053, which the Theater's run coin no longer writes. Tests: ACC-337, FEA-40,
