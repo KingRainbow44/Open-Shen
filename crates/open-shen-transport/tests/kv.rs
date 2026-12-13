@@ -6,7 +6,8 @@ use std::time::Duration;
 
 use bytes::Bytes;
 use open_shen_transport::kv::{
-    DELETE_MARKER_TTL, Kv, KvConfigError, KvError, LeaseEvent, Leases, StateKv, Tenure,
+    BATCH_WRITES, DELETE_MARKER_TTL, Kv, KvConfigError, KvError, LeaseEvent, Leases, StateKv,
+    Tenure,
 };
 use open_shen_transport::multi::PartitionMap;
 use open_shen_transport::{
@@ -160,6 +161,7 @@ suite!(
     a_batch_of_fenced_writes_lands_under_its_tenure_only,
     a_state_delete_marker_is_dropped_one_marker_ttl_later,
     writes_under_several_tenures_land_in_one_batch_or_not_at_all,
+    a_grouped_batch_over_the_batch_limit_is_refused_unwritten,
 );
 
 async fn a_create_on_a_live_key_is_refused(Buckets { kv, .. }: Buckets) {
@@ -500,6 +502,32 @@ async fn writes_under_several_tenures_land_in_one_batch_or_not_at_all(buckets: B
     assert!(state.get("online.0.4").await.unwrap().is_some());
     assert_eq!(state.get("online.1.5").await.unwrap(), None);
     assert_eq!(state.write_grouped(&[]).await.unwrap(), None);
+}
+
+async fn a_grouped_batch_over_the_batch_limit_is_refused_unwritten(buckets: Buckets) {
+    let Buckets { kv, state, .. } = buckets;
+    let mut lease = kv
+        .acquire("lease.mail.0", "multi-1")
+        .await
+        .unwrap()
+        .unwrap();
+    let tenure = state.take_over(&kv, &mut lease).await.unwrap();
+    let writes: Vec<_> = (0..=BATCH_WRITES)
+        .map(|uid| (format!("online.0.{uid}"), Some(value("x"))))
+        .collect();
+
+    let refused = state.write_grouped(&[(&tenure, writes.as_slice())]).await;
+    let full = state
+        .write_grouped(&[(&tenure, &writes[..BATCH_WRITES])])
+        .await;
+
+    assert!(
+        matches!(refused, Err(KvError::TooManyWrites(count)) if count == BATCH_WRITES + 1),
+        "{refused:?}"
+    );
+    assert!(full.is_ok(), "{full:?}");
+    let written = state.scan("online.").await.unwrap();
+    assert_eq!(written.len(), BATCH_WRITES);
 }
 
 /// An update expecting the marker's revision lands only while the marker is still stored.

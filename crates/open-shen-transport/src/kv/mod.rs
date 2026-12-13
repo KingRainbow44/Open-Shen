@@ -97,6 +97,8 @@ pub enum KvError {
     InvalidKey(String),
     #[error("jetstream did not answer within {0:?}")]
     TimedOut(Duration),
+    #[error("{0} writes in one atomic batch, more than the {BATCH_WRITES} JetStream takes")]
+    TooManyWrites(usize),
     #[error("jetstream: {0}")]
     Nats(#[source] BoxError),
 }
@@ -475,7 +477,7 @@ impl StateKv {
 
     /// `write_all` for several tenures at once, as one atomic batch: all of it lands or none.
     ///
-    /// Fails with `Fenced` when any tenure was taken over. At most `BATCH_WRITES` writes in all.
+    /// Fails with `Fenced` when any tenure was taken over, `TooManyWrites` past `BATCH_WRITES`.
     pub async fn write_grouped(
         &self,
         groups: &[(&Tenure, &[(String, Option<Bytes>)])],
@@ -487,6 +489,10 @@ impl StateKv {
             .collect();
         if groups.is_empty() {
             return Ok(None);
+        }
+        let count = groups.iter().map(|(_, writes)| writes.len()).sum();
+        if count > BATCH_WRITES {
+            return Err(KvError::TooManyWrites(count));
         }
 
         self.backend.write_grouped(&groups).await.map(Some)
