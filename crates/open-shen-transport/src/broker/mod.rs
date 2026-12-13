@@ -9,6 +9,7 @@ use std::time::Duration;
 use bytes::Bytes;
 use open_shen_common::proto::PingRsp;
 use open_shen_protobuf::Message;
+use open_shen_types::UnixMillis;
 use tokio::sync::{mpsc, watch};
 use tokio::task::JoinHandle;
 use tokio::time::Instant;
@@ -32,6 +33,7 @@ use crate::metrics::{self, FailureReason};
 use crate::router::Sid;
 use crate::router::client::RawMessage;
 use crate::wire::envelope::{Context, Header, ReplyStatus, Sender, decode_header, encode_payload};
+use crate::wire::operator::{NONCE_LEN, OperatorKey};
 
 #[derive(Clone)]
 pub struct Broker {
@@ -340,9 +342,49 @@ impl Broker {
         context: &Context,
         timeout: Duration,
     ) -> Result<R, BrokerError> {
-        let subject = &route.subject;
-        let started = Instant::now();
         let payload = encode_payload(&own_header(&self.identity, context), request);
+        self.send_request(&route.subject, payload, timeout).await
+    }
+
+    /// `request`, signed with an operator's key so sdk serves it from a region's NATS account.
+    pub async fn request_signed<Q: Message, R: Message>(
+        &self,
+        route: &Route<Q, R>,
+        request: &Q,
+        context: &Context,
+        key: &OperatorKey,
+    ) -> Result<R, BrokerError> {
+        let region = match &self.identity.scope {
+            Scope::Global => "",
+            Scope::Region(region) => region.as_str(),
+        };
+        let mut body = Vec::with_capacity(request.encoded_len());
+        request.encode(&mut body);
+        let nonce: [u8; NONCE_LEN] = rand::random();
+        let proof = key.sign(
+            route.subject.as_str(),
+            region,
+            &body,
+            UnixMillis::now(),
+            nonce,
+        );
+
+        let header = Header {
+            operator: Some(proof),
+            ..own_header(&self.identity, context)
+        };
+        let payload = encode_payload(&header, request);
+        self.send_request(&route.subject, payload, self.request_timeout)
+            .await
+    }
+
+    async fn send_request<R: Message>(
+        &self,
+        subject: &Subject,
+        payload: Bytes,
+        timeout: Duration,
+    ) -> Result<R, BrokerError> {
+        let started = Instant::now();
         if let Err(error) = self.backend.check_size(subject, &payload) {
             metrics::request_failed(subject, FailureReason::TooLarge);
             return Err(error);
@@ -488,6 +530,7 @@ pub(crate) fn own_header(identity: &Identity, context: &Context) -> Header {
         context: context.clone(),
         status: ReplyStatus::OK,
         error: String::new(),
+        operator: None,
     }
 }
 
@@ -495,7 +538,7 @@ pub(crate) fn own_header(identity: &Identity, context: &Context) -> Header {
 mod tests {
     use metrics_util::debugging::{DebugValue, DebuggingRecorder};
     use open_shen_common::proto::PingReq;
-    use open_shen_types::Uid;
+    use open_shen_types::{AccountId, Uid};
 
     use super::*;
     use crate::address::identity::{Region, ServiceKind};
@@ -504,6 +547,7 @@ mod tests {
     use crate::broker::incoming::Request;
     use crate::config::DEFAULT_MAX_PAYLOAD;
     use crate::proto::Envelope;
+    use crate::wire::operator::OperatorTokenKind;
 
     /// Any generated message serves as a body.
     ///
@@ -556,6 +600,44 @@ mod tests {
                 }
             }
         })
+    }
+
+    #[tokio::test]
+    async fn a_signed_request_reaches_the_service_with_a_claim_its_key_verifies() {
+        let bus = InProcessBus::new();
+        let (server, client) = (
+            broker(&bus, ServiceKind::Game),
+            broker(&bus, ServiceKind::Gate),
+        );
+        let (claims, mut received) = mpsc::unbounded_channel();
+        let handler = serve_echo(&server, move |request| {
+            let claims = claims.clone();
+            tokio::spawn(async move {
+                claims.send(request.operator.clone()).unwrap();
+                request.reply(&numbered(2)).await.unwrap();
+                true
+            })
+        })
+        .await;
+
+        let kind = OperatorTokenKind::Operator;
+        let key = OperatorKey::from_token(AccountId(7), kind, "Abc123Abc123Abc123Abc123Abc123Ab");
+        let (route, context) = (client.route(&ECHO), Context::default());
+        let signed: Envelope = client
+            .request_signed(&route, &numbered(1), &context, &key)
+            .await
+            .unwrap();
+        assert_eq!(signed.uid, 2);
+        client
+            .request(&route, &numbered(1), &context)
+            .await
+            .unwrap();
+
+        let claim = received.recv().await.unwrap().unwrap();
+        assert_eq!((claim.account, claim.kind), (AccountId(7), kind));
+        assert!(claim.verify(key.key()));
+        assert!(received.recv().await.unwrap().is_none());
+        handler.abort();
     }
 
     #[tokio::test]

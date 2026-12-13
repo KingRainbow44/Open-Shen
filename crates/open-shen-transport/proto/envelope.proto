@@ -18,4 +18,14 @@ message Envelope {
   uint32 uid = 6;                  // 0 = not about one player
   ReplyStatus status = 7;
   string error = 8;                // set with status != OK, at most 1024 bytes
+  OperatorProof operator = 9;      // set on a request an operator's login token signed
+}
+
+// Who signed a request and the HMAC over it; the token itself never travels.
+message OperatorProof {
+  uint32 account_id = 1;
+  uint32 token_kind = 2;           // the store's token kind code: 2 combo, 10 operator
+  fixed64 issued_at_ms = 3;
+  bytes nonce = 4;                 // 16 random bytes
+  bytes mac = 5;                   // HMAC-SHA256, 32 bytes
 }

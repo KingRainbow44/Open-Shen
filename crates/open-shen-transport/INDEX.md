@@ -23,8 +23,8 @@ the `Broker` handle and its NATS, hub and in-process backends, the key-value sto
 - `proto/dbgate.proto`: Dbgate's operations: uid lookup, player, block and home loads and saves,
   offline ops and their dead-letter list, find, uid exists, import, bans and deletes, wish
   history, multi's `MultiBlob` records.
-- `proto/envelope.proto`: `Envelope` (sender, trace id, uid, reply status, error) and
-  `ReplyStatus`.
+- `proto/envelope.proto`: `Envelope` (sender, trace id, uid, reply status, error, an operator's
+  `OperatorProof`) and `ReplyStatus`.
 - `proto/game.proto`: Game to game co-op messages: `MpApplyReq/Rsp` with `ApplyKind` and
   `ApplyOutcome`, `MpApplyResultNotify`, `MpMatchJoinReq/Rsp`, `HomeEnterReq/Rsp` with
   `HomeEnterOutcome`, `HomeEnterTarget` and `HomeOwnerFacts` (with the blueprint friend option),
@@ -74,8 +74,9 @@ the `Broker` handle and its NATS, hub and in-process backends, the key-value sto
   (numbered per sdk incarnation), authkeys, runtime settings, the admin audit and the `/api/v1`
   key create, list and revoke.
 - `proto/tunnel.proto`: Tunnel negotiation (`TunnelOpenReq`, `TunnelOpenRsp`, `TunnelHello`,
-  `TunnelHelloOk`) and session control bodies (`TunnelSessionOpen`; its trace rides the
-  frame's `TRACE_ID` flag, field 7 reserved).
+  `TunnelHelloOk`) and session control bodies (`TunnelSessionOpen` with the hash of the
+  session's combo token as `operator_key`; its trace rides the frame's `TRACE_ID` flag, field 7
+  reserved).
 - `src/address/identity.rs`: `Region`, `Scope`, `ServiceKind` (labels, discriminants, global kinds),
   `ServerId`, `Incarnation` (start milliseconds above 20 random bits), `Identity` and
   `IdentityError`.
@@ -95,7 +96,7 @@ the `Broker` handle and its NATS, hub and in-process backends, the key-value sto
   `StandingChange`, `ProtoOp` (`mod.rs`); `op_node` (a subcommand's node where the op has one),
   `flag_node` (a forced quest's `command.quest.force`), `required_nodes` (`.others` from the
   command's node), `AdminNode` and the `check_grant` guard (`nodes.rs`);
-  `AdminRouter` (`router.rs`): `run` (locate, the `NotHere` retry, the names-only check for a custom
+  `AdminRouter` (`router.rs`, `signed_by` signing its `sdk::SIGNED_RPCS` calls): `run` (locate, the `NotHere` retry, the names-only check for a custom
   op, kick and count through node, the announce topic, a quest report on the named or lowest live
   game, mail, an offline grant, audit result, charge-back, rename verdict and rename reset through
   the uid's multi partition, a named region), `run_command` (audited here only when no game
@@ -118,10 +119,11 @@ the `Broker` handle and its NATS, hub and in-process backends, the key-value sto
 - `src/broker/in_process.rs`: `InProcessBus` and its client, the router behind the all-in-one
   binary; the in-memory KV buckets its servers share by name.
 - `src/broker/incoming.rs`: `Subscription`, `Service`, `Request` (with the NATS account a request
-  crossed in from), `Responder` (`wants_reply` tells a request from a publish, `pass` leaves a
+  crossed in from and its unverified `OperatorClaim`), `Responder` (`wants_reply` tells a request from a publish, `pass` leaves a
   fanned-out request to another subscriber), `Incoming`,
   `FailStatus`; undecodable messages skipped or answered `BAD_REQUEST`.
-- `src/broker/mod.rs`: `Broker` (connect, `in_process`, publish, request, subscribe, serve,
+- `src/broker/mod.rs`: `Broker` (connect, `in_process`, publish, request, `request_signed`,
+  subscribe, serve,
   `serve_ping`, close, `reconnects`, a count that never moves in-process, `is_in_process`), the
   `Backend` enum, `RawSubscription` (a NATS subscriber or a channel); broker-level behaviour tests
   on the in-process backend.
@@ -138,7 +140,7 @@ the `Broker` handle and its NATS, hub and in-process backends, the key-value sto
   mail, social, `OFFLINE_OP_ADD`, calendar, blueprint, `MP_STATUS_*` and `MATCH_UNIT_*` subjects
   in `multi::*`, every `node::*` subject and `node::DEFAULT_SERVER_TTL_MS`, every `G.sdk.*`
   subject in `sdk::*` with `REGION_RPCS` and `REGION_TOPICS` (what a region's own NATS account
-  reaches), `server::PING`; `PLUGIN_KV` (`plugin.kv.call`) and its
+  reaches) and `SIGNED_RPCS` (what it reaches with an operator's signature), `server::PING`; `PLUGIN_KV` (`plugin.kv.call`) and its
   `PLUGIN_KV_CHANGED` fan-out (`plugin.kv`) in both `dbgate` and `sdk`.
 - `src/command_tree.rs`: `CommandInfo::with_tree`, `flat_tree` (an empty tree reads as a
   legacy command, a builtin's row as none), `legacy_tree` (its usage as a missing summary) and
@@ -214,7 +216,11 @@ the `Broker` handle and its NATS, hub and in-process backends, the key-value sto
   connector.
 - `src/wire/envelope.rs`: Payload codec (`u16` header length, `Envelope`, body sliced without a
   copy), `Context` and its `rpc` span, `TraceId`, `Sender`, `EnvelopeError`; golden-byte tests.
-- `src/wire/mod.rs`: Wire module list: the envelope codec and the game payload.
+- `src/wire/mod.rs`: Wire module list: the envelope codec, operator signatures and the game
+  payload.
+- `src/wire/operator.rs`: `OperatorKey` (SHA-256 of a login token, the hash sdk stores),
+  `OperatorClaim`, `OperatorTokenKind`, the signing input and its HMAC-SHA256, `OPERATOR_SKEW`;
+  golden-vector tests.
 - `src/wire/payload.rs`: `GamePayload::from_packet` and `to_packet`, `GamePayloadError`; golden
   tests.
 - `tests/conformance.rs`: Delivery rules S1 to S11 against the in-process and hub backends, S1 to

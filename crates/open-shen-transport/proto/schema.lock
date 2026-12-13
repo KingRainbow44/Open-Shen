@@ -363,6 +363,7 @@ message Envelope
   field 6 uid uint32 implicit
   field 7 status ReplyStatus implicit
   field 8 error string implicit
+  field 9 operator OperatorProof implicit
 message ExpeditionAssist
   field 1 avatar_id uint32 implicit
   field 2 assist_time uint32 implicit
@@ -1018,6 +1019,12 @@ message OnlineCountRsp.PerGame
   field 1 game_id uint32 implicit
   field 2 online uint32 implicit
   field 3 save_wait uint32 implicit
+message OperatorProof
+  field 1 account_id uint32 implicit
+  field 2 token_kind uint32 implicit
+  field 3 issued_at_ms fixed64 implicit
+  field 4 nonce bytes implicit
+  field 5 mac bytes implicit
 message ParkOfflineOpReq
   field 1 uid uint32 implicit
   field 2 seq uint64 implicit
@@ -1474,6 +1481,7 @@ message TunnelSessionOpen
   field 6 client_version string implicit
   reserved 7
   field 8 protocol_version string implicit
+  field 9 operator_key bytes implicit
 message TunnelSessionTransfer
   field 1 target TransferTarget implicit
 message UidReq

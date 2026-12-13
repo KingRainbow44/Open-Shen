@@ -459,6 +459,20 @@ pub mod sdk {
         AUDIT_APPEND.operation(),
         AUDIT_LIST.operation(),
     ];
+    /// What sdk serves a region in its own NATS account once an operator's login token signed it.
+    pub const SIGNED_RPCS: [&str; 11] = [
+        ACCOUNT_CREATE.operation(),
+        ACCOUNT_SET_PERMISSIONS.operation(),
+        ACCOUNT_REPLACE_PERMISSIONS.operation(),
+        ACCOUNT_BAN.operation(),
+        ACCOUNT_UNBAN.operation(),
+        ACCOUNT_DELETE.operation(),
+        ACCOUNT_REACTIVATE.operation(),
+        API_KEY_CREATE.operation(),
+        API_KEY_LIST.operation(),
+        API_KEY_REVOKE.operation(),
+        SETTING_PUT.operation(),
+    ];
     /// The fan-outs a region in its own NATS account receives.
     pub const REGION_TOPICS: [&str; 2] = [ACCOUNT_CHANGED.operation(), SETTING_CHANGED.operation()];
 }
