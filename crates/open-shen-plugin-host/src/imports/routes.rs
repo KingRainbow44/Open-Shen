@@ -7,8 +7,8 @@ use open_shen_transport::ServiceKind;
 use tokio::sync::oneshot;
 
 use crate::host::PluginHost;
+use crate::instance::state::InstanceState;
 use crate::plugin::LoadedPlugin;
-use crate::state::InstanceState;
 use crate::wit::http::{self, HttpReply, HttpRequest, HttpResponse};
 use crate::wit::types::HostError;
 
@@ -164,7 +164,7 @@ mod tests {
     use open_shen_transport::{Identity, Scope, ServerId};
 
     use super::*;
-    use crate::registrations::Registrations;
+    use crate::plugin::registrations::Registrations;
     use crate::testing::{TestPlugins, clock, plugin};
 
     const ID: &str = "http_routes";

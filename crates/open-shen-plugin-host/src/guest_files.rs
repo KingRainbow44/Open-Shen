@@ -6,7 +6,7 @@ use std::path::Path;
 
 use open_shen_proto::MessageKind;
 
-use crate::packets::{is_denied, name_of};
+use crate::imports::packets::{is_denied, name_of};
 
 /// Set to rewrite the generated files instead of checking them.
 const WRITE_VAR: &str = "OPEN_SHEN_WRITE_GUEST_FILES";

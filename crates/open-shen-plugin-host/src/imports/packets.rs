@@ -10,11 +10,11 @@ use open_shen_protobuf::reflect::{DescriptorSet, FieldDescriptor, FieldKind};
 use open_shen_types::PermissionNode;
 use tracing::warn;
 
-use crate::game;
+use crate::imports::game;
+use crate::instance::session::Sent;
+use crate::instance::state::InstanceState;
 use crate::plugin::LoadedPlugin;
-use crate::registrations::{PacketHook, Registrations};
-use crate::session::Sent;
-use crate::state::InstanceState;
+use crate::plugin::registrations::{PacketHook, Registrations};
 use crate::wit::packets::{self, Direction, PacketAction, PacketTarget};
 use crate::wit::types::{HostError, InstanceKind};
 

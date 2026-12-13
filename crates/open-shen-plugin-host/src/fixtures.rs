@@ -12,7 +12,7 @@ use open_shen_types::PermissionSet;
 
 use crate::host::PluginHost;
 use crate::instance::Clock;
-use crate::manifest::PluginId;
+use crate::plugin::manifest::PluginId;
 use crate::wit::commands::{CommandCall, CommandReply};
 use crate::wit::events::EventKind;
 

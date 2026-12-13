@@ -12,7 +12,7 @@ use wasmtime_wasi::p2::bindings::sync::io::{poll, streams};
 use wasmtime_wasi::p2::{DynInputStream, DynOutputStream, DynPollable, StreamError, StreamResult};
 use wasmtime_wasi::runtime::{in_tokio, poll_noop, with_ambient_tokio_runtime};
 
-use crate::state::InstanceState;
+use crate::instance::state::InstanceState;
 
 /// A past clock deadline yields once before it is ready.
 const READY_POLLS: usize = 2;

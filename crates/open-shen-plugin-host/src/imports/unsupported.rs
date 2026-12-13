@@ -1,6 +1,6 @@
 //! Answering stubs for the imports we don't serve, so a plugin importing them all loads.
 
-use crate::state::InstanceState;
+use crate::instance::state::InstanceState;
 use crate::wit::types::HostError;
 use crate::wit::{events, replies, types};
 

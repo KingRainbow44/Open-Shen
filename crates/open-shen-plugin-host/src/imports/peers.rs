@@ -2,12 +2,11 @@
 
 use std::collections::{BTreeMap, HashMap};
 
-use open_shen_transport::ServiceKind;
 use open_shen_transport::proto::{ServerChange, ServerChangedNotify, ServerInfo};
+use open_shen_transport::{Scope, ServiceKind};
 
-use crate::state::wit_service;
 use crate::wit::events::{ServerChange as Change, ServerState};
-use crate::wit::types::{Peer, ServerRef};
+use crate::wit::types::{self, Peer, ServerRef};
 
 /// Incarnations by kind, then server id.
 #[derive(Debug, Default)]
@@ -66,6 +65,26 @@ impl Peers {
 
 fn kind_of(server: &ServerInfo) -> Option<ServiceKind> {
     ServiceKind::from_u8(u8::try_from(server.kind).ok()?)
+}
+
+pub(crate) fn region(scope: &Scope) -> Option<String> {
+    match scope {
+        Scope::Global => None,
+        Scope::Region(region) => Some(region.as_str().to_owned()),
+    }
+}
+
+pub(crate) fn wit_service(kind: ServiceKind) -> types::ServiceKind {
+    match kind {
+        ServiceKind::Sdk => types::ServiceKind::Sdk,
+        ServiceKind::Dispatch => types::ServiceKind::Dispatch,
+        ServiceKind::Gate => types::ServiceKind::Gate,
+        ServiceKind::Node => types::ServiceKind::Node,
+        ServiceKind::Game => types::ServiceKind::Game,
+        ServiceKind::Dbgate => types::ServiceKind::Dbgate,
+        ServiceKind::Multi => types::ServiceKind::Multi,
+        ServiceKind::Admin => types::ServiceKind::Admin,
+    }
 }
 
 #[cfg(test)]

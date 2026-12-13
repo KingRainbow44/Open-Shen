@@ -12,8 +12,8 @@ use toml_edit::{Array, DocumentMut, table, value};
 use tracing::{info, warn};
 
 use crate::host::discover;
-use crate::log::printable;
-use crate::manifest::{Manifest, PluginId};
+use crate::plugin::log::printable;
+use crate::plugin::manifest::{Manifest, PluginId};
 
 /// The game console's language, which these lines follow.
 const CONSOLE_LANGUAGE: &str = "game.console.language";

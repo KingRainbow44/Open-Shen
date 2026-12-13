@@ -18,7 +18,7 @@ use wasmtime_wasi::{FsPerms, HostWallClock, WasiCtx, WasiCtxBuilder, async_trait
 use wasmtime_wasi_http::{RequestOptions, WasiBody, WasiHttpHooks, default_hooks};
 
 use crate::instance::Clock;
-use crate::log::PluginLog;
+use crate::plugin::log::PluginLog;
 use crate::wit::host::LogLevel;
 use crate::wit::types::{Mount, SandboxGrants};
 

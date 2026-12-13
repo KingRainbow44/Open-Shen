@@ -3,7 +3,7 @@ use std::time::{Duration, Instant};
 
 use tracing::{Span, debug, error, info, info_span, trace, warn};
 
-use crate::manifest::PluginId;
+use crate::plugin::manifest::PluginId;
 use crate::wit::host::LogLevel;
 
 /// Lines a plugin may log per window before the rest are dropped and counted.

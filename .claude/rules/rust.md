@@ -238,6 +238,31 @@ Import the types and constants a file uses instead of spelling out their path at
 `KeyPair::generate_for(...)`, not `some_crate::KeyPair::generate_for(...)` three times over.
 Module-qualified free functions (`fs::create_dir_all`) are fine.
 
+## Module layout
+
+A crate's `src/` root is not a flat list of every module. Sort files into folder modules as you
+write them.
+
+- **Three or more files about one thing share a folder**, even when the folder's name or the fit
+  of one file is debatable. A lone file or a doubtful pair stays where it is.
+- The root keeps `lib.rs` or `main.rs`, plumbing (`proto.rs`, `error.rs`, `config.rs`, `persist.rs`
+  or `save.rs`, `handlers.rs`, and `plugin.rs` when it registers the crate's Bevy plugin),
+  test-only modules (`testing.rs`, `fixtures.rs`) and the modules many other crates import by
+  path. Any of these may still become the `mod.rs` of its own folder, since that keeps its path.
+  A module that only one or two files elsewhere name still moves, and those files are rewritten.
+- A folder is named for its domain (`host/`, `weather/`), never `util`, `helpers`, `misc` or
+  `common`.
+- A folder module is `<folder>/mod.rs`. No `foo.rs` beside a `foo/`, and no inline module that
+  declares children (`mod foo { mod bar; }`). The group's head file becomes `mod.rs`, children
+  drop the prefix the folder already says (`vintage_booth.rs` -> `vintage/booth.rs`), and a group
+  with no head gets a `mod.rs` that only declares its children.
+- A new file goes straight into its folder. A change that adds the third file of one kind at the
+  root first moves the other two into the folder in their own `refactor:` commit (`commits.md`),
+  then adds the new one there.
+- A move rewrites every caller to the new path, with no shim `pub use` left at the old module
+  path; crate-root API re-exports are fine. A child used outside its folder is `pub(crate) mod`,
+  or `pub mod` inside a `pub mod` folder when other crates name its path. The rest stay private.
+
 ## Readable structure
 
 Fewer lines isn't the goal; a stranger reading top to bottom is.

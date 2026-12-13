@@ -397,7 +397,7 @@ mod tests {
 
     #[test]
     fn the_host_api_matches_the_wit_package_version() {
-        let wit = include_str!("../../../src/open-shen-plugin-sdk/wit/plugin.wit");
+        let wit = include_str!("../../../../src/open-shen-plugin-sdk/wit/plugin.wit");
         let host = ApiVersion::HOST;
         let package = format!("package open-shen:plugin@{}.{}.", host.major, host.minor);
         assert!(wit.contains(&package), "{package}");

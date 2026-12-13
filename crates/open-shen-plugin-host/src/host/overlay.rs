@@ -7,8 +7,8 @@ use open_shen_bootstrap::PluginsConfig;
 use open_shen_types::PermissionNode;
 use tracing::warn;
 
-use crate::capability::Capabilities;
 use crate::host::{checked_wasm, discover};
+use crate::plugin::capability::Capabilities;
 
 /// Beside `plugin.wasm`, laid out like the pack's `Server/` folder.
 pub const OVERLAY_DIR: &str = "overlay";

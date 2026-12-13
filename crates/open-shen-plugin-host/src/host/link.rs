@@ -18,16 +18,16 @@ use tokio::sync::{mpsc, oneshot};
 use tokio::task::JoinSet;
 use tracing::{debug, warn};
 
-use crate::admin;
-use crate::console::{self, Linked};
+use crate::host::admin;
+use crate::host::console::{self, Linked};
+use crate::host::role;
 use crate::host::{PluginHost, Reloader};
+use crate::imports::kv::{self, STORAGE_KV, kv_answer, kv_changes, kv_route};
+use crate::imports::messages::{Link, Messaging, OUTBOX, Outgoing, WorldPost, answer_of};
+use crate::imports::op::op_answer;
+use crate::imports::peers::{region, wit_service};
 use crate::instance::CallError;
-use crate::kv::{self, STORAGE_KV, kv_answer, kv_changes, kv_route};
-use crate::messages::{Link, Messaging, OUTBOX, Outgoing, WorldPost, answer_of};
-use crate::op::op_answer;
 use crate::plugin::LoadedPlugin;
-use crate::role;
-use crate::state::{region, wit_service};
 use crate::wit::events::{Event, EventKind, ServerChange};
 use crate::wit::messages::{Message, Sender as WitSender};
 
@@ -377,7 +377,7 @@ mod tests {
     use tokio_util::sync::CancellationToken;
 
     use super::*;
-    use crate::messages::{Answer, ToWorld};
+    use crate::imports::messages::{Answer, ToWorld};
     use crate::testing::game_server;
     use crate::testing::{TestPlugins, broker, clock, eventually, local, plugin, state, worlds};
     use crate::wit::host::{Host as _, LocalTarget};

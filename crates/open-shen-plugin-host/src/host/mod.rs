@@ -1,3 +1,11 @@
+pub(crate) mod admin;
+pub(crate) mod admit;
+pub(crate) mod console;
+mod link;
+pub(crate) mod overlay;
+mod role;
+mod scripts;
+
 use std::cmp::Reverse;
 use std::fs;
 use std::io;
@@ -14,20 +22,19 @@ use tokio::task::JoinSet;
 use tracing::{debug, error, info, warn};
 use wasmtime::component::Component;
 
-use crate::cache::CompileCache;
-use crate::capability::{Capabilities, CapabilityError};
-use crate::console;
+use crate::engine::cache::CompileCache;
+use crate::engine::sandbox::{Sandbox, SandboxError};
 use crate::engine::{engine, linker};
+use crate::imports::messages::Messaging;
 use crate::instance::Clock;
-use crate::log::printable;
-use crate::manifest::{
+use crate::instance::service::ServiceHandle;
+use crate::instance::state::InstanceState;
+use crate::plugin::capability::{Capabilities, CapabilityError};
+use crate::plugin::log::printable;
+use crate::plugin::manifest::{
     ApiVersion, COMPONENT_FILE, MANIFEST_FILE, Manifest, ManifestError, PluginId,
 };
-use crate::messages::Messaging;
 use crate::plugin::{Code, LoadedPlugin, Parts};
-use crate::sandbox::{Sandbox, SandboxError};
-use crate::service::ServiceHandle;
-use crate::state::InstanceState;
 use crate::wit::PluginPre;
 use crate::wit::events::EventKind;
 

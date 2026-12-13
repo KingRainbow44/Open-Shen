@@ -1,3 +1,8 @@
+pub(crate) mod service;
+pub(crate) mod session;
+pub(crate) mod state;
+pub(crate) mod thread;
+
 use std::any::Any;
 use std::num::NonZeroU32;
 use std::panic::{self, AssertUnwindSafe};
@@ -8,14 +13,14 @@ use open_shen_proto::MessageKind;
 use tracing::warn;
 use wasmtime::{ResourceLimiter, Store, Trap};
 
+use crate::engine::wasi_io::WaitedTooLong;
 use crate::engine::{deadline_ticks, engine};
-use crate::game::lua_fits;
-use crate::log::printable;
-use crate::messages::ToWorld;
+use crate::imports::game::lua_fits;
+use crate::imports::messages::ToWorld;
+use crate::instance::state::InstanceState;
+use crate::plugin::log::printable;
+use crate::plugin::series::MemoryChange;
 use crate::plugin::{Code, LoadedPlugin};
-use crate::series::MemoryChange;
-use crate::state::InstanceState;
-use crate::wasi_io::WaitedTooLong;
 use crate::wit::Plugin;
 use crate::wit::commands::{CommandCall, CommandReply};
 use crate::wit::events::{Check, Event, Verdict};
