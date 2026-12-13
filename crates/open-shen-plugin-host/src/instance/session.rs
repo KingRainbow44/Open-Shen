@@ -3,7 +3,7 @@
 use open_shen_proto::{MessageKind, Packet};
 
 use crate::instance::PluginInstance;
-use crate::state::InstanceState;
+use crate::instance::state::InstanceState;
 use crate::wit::packets::{Direction, PacketAction, PacketTarget};
 use crate::wit::types::HostError;
 

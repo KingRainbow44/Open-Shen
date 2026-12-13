@@ -10,8 +10,8 @@ use open_shen_transport::proto::{
 use tracing::{info, warn};
 
 use crate::host::{LoadEnv, LoadError, PluginHost, Reloader, announce};
-use crate::log::printable;
-use crate::manifest::PluginId;
+use crate::plugin::log::printable;
+use crate::plugin::manifest::PluginId;
 use crate::plugin::{LoadedPlugin, PluginState};
 
 /// The new build's `init` runs on the service thread, after the jobs already queued there.

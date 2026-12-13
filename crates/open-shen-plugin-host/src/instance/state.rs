@@ -9,17 +9,17 @@ use wasmtime::component::ResourceTable;
 use wasmtime_wasi::{WasiCtx, WasiCtxView, WasiView};
 use wasmtime_wasi_http::{WasiHttpCtx, WasiHttpCtxView, WasiHttpView};
 
-use crate::game;
+use crate::engine::sandbox::{HostIo, OutgoingHttp, SandboxError};
+use crate::engine::wasi_io::{Io, Wait};
+use crate::imports::game;
+use crate::imports::kv;
+use crate::imports::messages::{ToWorld, check_sizes, service_kind};
+use crate::instance::service::{Timers, timer_delay};
+use crate::instance::session::SessionCall;
 use crate::instance::{Clock, Limits, memory_cap};
-use crate::kv;
-use crate::messages::{ToWorld, check_sizes, service_kind};
+use crate::plugin::registrations::{check_node, event_node};
+use crate::plugin::store::StoreError;
 use crate::plugin::{Code, LoadedPlugin};
-use crate::registrations::{check_node, event_node};
-use crate::sandbox::{HostIo, OutgoingHttp, SandboxError};
-use crate::service::{Timers, timer_delay};
-use crate::session::SessionCall;
-use crate::store::StoreError;
-use crate::wasi_io::{Io, Wait};
 use crate::wit::commands::{self, CommandOutput, CommandSpec};
 use crate::wit::events::{CheckKind, EventKind, Mode};
 use crate::wit::host::{self, LocalTarget, LogLevel, PluginContext, TimerRepeat};
@@ -456,7 +456,7 @@ mod tests {
     use wasmtime_wasi::sockets::WasiSocketsView as _;
 
     use super::*;
-    use crate::service::REPEAT_FLOOR;
+    use crate::instance::service::REPEAT_FLOOR;
     use crate::testing::{Loaded, state};
     use crate::wit::host::Host as _;
 

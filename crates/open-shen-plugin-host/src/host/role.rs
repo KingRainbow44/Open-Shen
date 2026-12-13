@@ -12,7 +12,7 @@ use tracing::info;
 use crate::host::PluginHost;
 use crate::instance::Clock;
 use crate::plugin::LoadedPlugin;
-use crate::series::DEFERRED_DROPPED;
+use crate::plugin::series::DEFERRED_DROPPED;
 use crate::wit::events::{Check, CheckKind, Event, EventKind, Replacement, Verdict};
 
 /// Past this a service instance's verdict counts as lost, and the action goes ahead.

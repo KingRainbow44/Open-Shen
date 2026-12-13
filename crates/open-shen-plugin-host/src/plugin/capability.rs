@@ -1,6 +1,6 @@
 use open_shen_types::{PermissionError, PermissionNode, PermissionSet};
 
-use crate::manifest::Manifest;
+use crate::plugin::manifest::Manifest;
 
 /// What a plugin may use on this process: its manifest's asks intersected with the grants.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]

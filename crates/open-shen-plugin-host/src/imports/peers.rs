@@ -5,7 +5,7 @@ use std::collections::{BTreeMap, HashMap};
 use open_shen_transport::ServiceKind;
 use open_shen_transport::proto::{ServerChange, ServerChangedNotify, ServerInfo};
 
-use crate::state::wit_service;
+use crate::instance::state::wit_service;
 use crate::wit::events::{ServerChange as Change, ServerState};
 use crate::wit::types::{Peer, ServerRef};
 

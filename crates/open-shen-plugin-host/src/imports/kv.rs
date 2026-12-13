@@ -12,9 +12,9 @@ use open_shen_transport::proto::{
 use open_shen_transport::{Broker, BrokerError, FailStatus, Route, Subscription, TopicRoute};
 use tracing::warn;
 
-use crate::messages::Outgoing;
+use crate::imports::messages::Outgoing;
+use crate::instance::state::InstanceState;
 use crate::plugin::LoadedPlugin;
-use crate::state::InstanceState;
 use crate::wit::replies::Reply;
 use crate::wit::storage::KvEntry;
 use crate::wit::types::{HostError, InstanceKind};
@@ -391,7 +391,7 @@ mod tests {
     use open_shen_data::{PLUGIN_KV_MAX_KEY_BYTES, PLUGIN_KV_MAX_VALUE_BYTES};
 
     use super::*;
-    use crate::messages::ToWorld;
+    use crate::imports::messages::ToWorld;
     use crate::testing::{LOGIN, TestPlugins, broker, eventually, local, plugin, state, worlds};
     use crate::wit::messages::{Message, Sender};
     use crate::wit::storage::Host as _;

@@ -1,3 +1,7 @@
+pub(crate) mod cache;
+pub(crate) mod sandbox;
+pub(crate) mod wasi_io;
+
 use std::sync::OnceLock;
 use std::thread;
 use std::time::Duration;
@@ -5,8 +9,7 @@ use std::time::Duration;
 use wasmtime::component::{HasSelf, Linker};
 use wasmtime::{Config, Engine};
 
-use crate::state::InstanceState;
-use crate::wasi_io;
+use crate::instance::state::InstanceState;
 use crate::wit::Plugin;
 
 /// One epoch tick, the unit wasmtime counts call deadlines in.

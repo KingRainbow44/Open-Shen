@@ -6,7 +6,7 @@ use std::time::Duration;
 use metrics::{counter, gauge, histogram};
 
 use crate::instance::FaultKind;
-use crate::manifest::PluginId;
+use crate::plugin::manifest::PluginId;
 
 /// Counted by each role that queues events for a service instance, by plugin.
 pub const DEFERRED_DROPPED: &str = "open_shen_plugin_deferred_dropped_total";

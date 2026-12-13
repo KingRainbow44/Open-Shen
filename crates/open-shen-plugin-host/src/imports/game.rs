@@ -8,10 +8,10 @@ use open_shen_transport::ServiceKind;
 use open_shen_transport::admin::AdminOp;
 use open_shen_types::{PermissionNode, Uid};
 
-use crate::messages::{Asker, OpAnswer, Outgoing};
-use crate::op::{MAX_ITEM_LINES, admin_op, item_lines, routed_request, write_node};
-use crate::state::InstanceState;
-use crate::unsupported::unsupported;
+use crate::imports::messages::{Asker, OpAnswer, Outgoing};
+use crate::imports::op::{MAX_ITEM_LINES, admin_op, item_lines, routed_request, write_node};
+use crate::imports::unsupported::unsupported;
+use crate::instance::state::InstanceState;
 use crate::wit::events::QuestState;
 use crate::wit::game::{self, AdminOp as WitAdminOp, EntityInfo, OpError, OpOutcome, PlayerInfo};
 use crate::wit::host::TimerRepeat;
@@ -255,7 +255,7 @@ mod tests {
     use tokio::sync::mpsc;
 
     use super::*;
-    use crate::messages::{Link, OUTBOX};
+    use crate::imports::messages::{Link, OUTBOX};
     use crate::plugin::LoadedPlugin;
     use crate::testing::{Loaded, clock, state};
     use crate::wit::events::{Event, PlayerLogin, PlayerRef};

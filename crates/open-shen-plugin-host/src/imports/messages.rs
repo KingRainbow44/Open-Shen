@@ -9,11 +9,11 @@ use open_shen_transport::proto::{PluginKvReq, PluginMessage, PluginReply, Plugin
 use open_shen_transport::{BrokerError, Route, ServerId, ServiceKind, TopicRoute};
 use tokio::sync::mpsc;
 
-use crate::kv::KvAnswer;
-use crate::manifest::PluginId;
-use crate::peers::Peers;
+use crate::imports::kv::KvAnswer;
+use crate::imports::peers::Peers;
+use crate::instance::state::InstanceState;
 use crate::plugin::LoadedPlugin;
-use crate::state::InstanceState;
+use crate::plugin::manifest::PluginId;
 use crate::wit::game::OpError;
 use crate::wit::messages::{self, Message, Target};
 use crate::wit::replies::Reply;

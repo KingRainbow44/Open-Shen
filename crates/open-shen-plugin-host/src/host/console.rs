@@ -7,7 +7,7 @@ use open_shen_transport::proto::{
     PluginAdminOp, PluginAdminReq, PluginAdminResult, PluginRunState, PluginStatus,
 };
 
-use crate::admin;
+use crate::host::admin;
 use crate::host::{PluginHost, Reloader};
 use crate::plugin::LoadedPlugin;
 
