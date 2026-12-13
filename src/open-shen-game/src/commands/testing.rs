@@ -21,7 +21,7 @@ use open_shen_resources::{Area, PackDir, ResourcePack, ResourcesConfig};
 use open_shen_transport::admin::{ProtoOp, admin_op, flag_node, op_node};
 use open_shen_types::{AvatarId, PermissionNode, PermissionSet, SPLIT_COMMANDS, Uid, UnixMillis};
 
-use super::handler::{CommandTrees, Handler};
+use super::line::handler::{CommandTrees, Handler};
 use crate::runtime::testing::copy_dir;
 
 pub(crate) const ME: Uid = Uid(100_000_001);

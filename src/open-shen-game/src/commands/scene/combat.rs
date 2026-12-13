@@ -21,8 +21,8 @@ use open_shen_world_scene::ids::{InScene, entity_by_id};
 use open_shen_world_scene::kind::SceneKind;
 use open_shen_world_scene::team::{current_avatar, on_field};
 
-use super::lookup::GROUP_ARG;
-use super::scene::presence;
+use crate::commands::lookup::GROUP_ARG;
+use crate::commands::scene::presence;
 
 const PERCENT_ARG: &str = "percent";
 const ENTITY_ARG: &str = "entity_id";
@@ -486,7 +486,7 @@ mod tests {
     use open_shen_world_scene::team::{CurrentAvatar, OnField};
 
     use super::*;
-    use crate::commands::handler::Handler;
+    use crate::commands::line::handler::Handler;
     use crate::commands::scene::NOT_IN_A_SCENE;
     use crate::commands::testing::{
         assert_canonical_round_trips, assert_split_as_listed, run_world, run_world_styled,

@@ -11,9 +11,9 @@ use open_shen_resources::{Lang, ResourcePack};
 use open_shen_transport::admin::CustomOp;
 use open_shen_types::{PermissionSet, Uid};
 
-use super::handle::NoPlayers;
+use super::NoPlayers;
 use super::handler::Handler;
-use super::lookup::PackLookup;
+use crate::commands::lookup::PackLookup;
 use crate::multi::ServerCalls;
 
 /// Runs `op` on `player` with the handler `tree` parses it to, reading names in `lang`.

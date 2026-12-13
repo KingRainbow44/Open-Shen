@@ -8,15 +8,15 @@ use open_shen_commands::{
 };
 use open_shen_transport::admin::{AdminOp, SpawnKind, SpawnOp, admin_op};
 
-use super::handler::Handler;
-use super::stock_op;
+use crate::commands::line::handler::Handler;
+use crate::commands::stock_op;
 
 /// The executor checks these again: `admin.command` also arrives from other senders.
 pub(crate) const SPAWN_COUNT: RangeInclusive<u32> = 1..=50;
 pub(crate) const MONSTER_LEVEL: RangeInclusive<u32> = 1..=200;
 pub(crate) const SPAWN_AHEAD_M: RangeInclusive<u32> = 0..=100;
 
-pub(super) fn spawn() -> CommandDef<Handler> {
+pub(in crate::commands) fn spawn() -> CommandDef<Handler> {
     let affixes = ArgType::repeat(ArgType::lookup(LookupKey::MonsterAffix), 1);
     let monster = arg("monster", ArgType::lookup(LookupKey::Monster))
         .optional(arg("affixes", affixes))

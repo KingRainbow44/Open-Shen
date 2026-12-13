@@ -1,3 +1,9 @@
+pub(crate) mod handler;
+pub(crate) mod hooks;
+pub(crate) mod registry;
+pub(crate) mod remote;
+pub(crate) mod world;
+
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, OnceLock, PoisonError, Weak};
 use std::time::Duration;
@@ -10,9 +16,9 @@ use open_shen_transport::admin::{AdminError, Caller};
 use open_shen_types::{PermissionSet, Uid};
 use tracing::warn;
 
-use super::hooks::{GameHooks, lang_of};
 use crate::coop::Target;
 use crate::runtime::RuntimeEnv;
+use hooks::{GameHooks, lang_of};
 
 /// The console for stdin and worlds.
 ///
@@ -240,9 +246,8 @@ mod tests {
     };
     use open_shen_types::{MainQuestId, PermissionNode, QuestId, Uid};
 
+    use super::handler::{CommandTrees, Handler};
     use super::*;
-    use crate::commands::handler::{CommandTrees, Handler};
-    use crate::commands::world;
     use crate::config::LoginSaveConfig;
     use crate::runtime::RuntimeConfig;
     use crate::runtime::testing::{GAME, empty_registry, env_on, game_broker, test_pack, within};

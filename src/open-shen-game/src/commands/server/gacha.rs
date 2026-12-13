@@ -4,7 +4,7 @@ use open_shen_commands::{Args, CommandDef, Failure, Reply, command, literal};
 use open_shen_i18n::Locale;
 use tracing::warn;
 
-use super::handler::Handler;
+use crate::commands::line::handler::Handler;
 use crate::runtime::RuntimeEnv;
 
 pub(crate) fn gacha() -> CommandDef<Handler> {
@@ -32,7 +32,7 @@ fn reloaded(locale: Locale, rows: usize, worlds: usize) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::commands::registry::CommandRegistry;
+    use crate::commands::line::registry::CommandRegistry;
     use crate::commands::testing::{Ran, refused, run};
 
     #[test]

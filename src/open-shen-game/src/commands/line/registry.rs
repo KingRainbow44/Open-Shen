@@ -265,7 +265,7 @@ mod tests {
 
     #[test]
     fn a_world_command_is_found_by_name_and_hashed_for_its_op() {
-        let give = crate::commands::give::give();
+        let give = crate::commands::player::give::give();
         let registry = CommandRegistry::new(vec![snow_command(), give]).unwrap();
 
         let snow = registry.world_command("snow").unwrap();

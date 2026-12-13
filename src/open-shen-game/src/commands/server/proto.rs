@@ -6,11 +6,11 @@ use open_shen_transport::proto::{
     FieldRemapEntry, ProtoClearRemapsReq, ProtoLoadSchemaReq, ProtoRemapReq,
 };
 
-use super::handler::Handler;
+use crate::commands::line::handler::Handler;
 
 const REMAP_EXAMPLE: &str = "SceneEntityInfo.entity_id=9";
 
-pub(super) fn proto() -> CommandDef<Handler> {
+pub(in crate::commands) fn proto() -> CommandDef<Handler> {
     let version = || arg("version", ArgType::word("<version>"));
     let entries = ArgType::repeat(ArgType::word("<Message>.<field>=<number>"), 1);
 

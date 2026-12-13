@@ -40,8 +40,8 @@ use tokio::task::JoinError;
 use tracing::{debug, warn};
 
 use crate::commands::Executed;
-use crate::commands::handle::{SharedTarget, not_serving};
-use crate::commands::registry::{CommandRegistry, one_line_usage};
+use crate::commands::line::registry::{CommandRegistry, one_line_usage};
+use crate::commands::line::{SharedTarget, not_serving};
 use crate::login::language::{ClientLanguage, text_map};
 use crate::login::{LoginEpoch, OnlineEntry};
 use crate::runtime::{RuntimeEnv, WorldError, defer};
@@ -1583,7 +1583,7 @@ mod tests {
     use serde_json::json;
 
     use super::*;
-    use crate::commands::handle::Console;
+    use crate::commands::line::Console;
     use crate::config::LoginSaveConfig;
     use crate::runtime::RuntimeConfig;
     use crate::runtime::testing::{

@@ -14,8 +14,8 @@ use tokio::task::JoinError;
 use tracing::warn;
 
 use super::handler::{self, Handler, LocalRun};
-use super::lookup::PackLookup;
 use crate::admin::serve::origin_of;
+use crate::commands::lookup::PackLookup;
 use crate::runtime::RuntimeEnv;
 
 pub(crate) struct GameHooks {

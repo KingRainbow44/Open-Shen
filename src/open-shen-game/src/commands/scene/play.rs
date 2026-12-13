@@ -167,7 +167,7 @@ fn mp_clear(world: &mut World, player: Entity, _: &Args) -> Result<Reply, Failur
 mod tests {
     use open_shen_commands::CommandDef;
 
-    use crate::commands::handler::Handler;
+    use crate::commands::line::handler::Handler;
     use crate::commands::testing::parsed;
 
     fn sceneplay() -> CommandDef<Handler> {

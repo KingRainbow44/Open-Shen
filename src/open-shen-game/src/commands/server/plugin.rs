@@ -6,13 +6,13 @@ use open_shen_commands::{
 use open_shen_i18n::Locale;
 use open_shen_plugin_host::{ConsoleCommand, run_console};
 
-use super::handler::Handler;
+use crate::commands::line::handler::Handler;
 use crate::runtime::RuntimeEnv;
 
 /// Never asked about by a `command.run` checker, so a plugin can't keep itself running.
 pub(crate) const NAME: &str = "plugin";
 
-pub(super) fn plugin() -> CommandDef<Handler> {
+pub(in crate::commands) fn plugin() -> CommandDef<Handler> {
     let id = || arg("id", ArgType::word("<id>"));
 
     command(NAME, "admin.plugins")
@@ -75,7 +75,7 @@ fn ran(command: &ConsoleCommand, locale: Locale) -> Reply {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::commands::registry::CommandRegistry;
+    use crate::commands::line::registry::CommandRegistry;
     use crate::commands::testing::{Ran, line_required, refused, run};
 
     fn id_of(line: &str) -> Option<String> {

@@ -4,13 +4,13 @@ use open_shen_commands::arg::{BadDuration, duration_seconds};
 use open_shen_commands::{ArgType, Args, CommandDef, Failure, arg, command, literal};
 use open_shen_transport::admin::{AdminOp, ClockOp, admin_op, clock_op};
 
-use super::handler::Handler;
-use super::stock_op;
+use crate::commands::line::handler::Handler;
+use crate::commands::stock_op;
 
 const INSTANT_EXAMPLE: &str = "2026-11-30T04:00:00Z";
 const SHIFT_EXAMPLE: &str = "+7d, -1h30m or 90";
 
-pub(super) fn time() -> CommandDef<Handler> {
+pub(in crate::commands) fn time() -> CommandDef<Handler> {
     command("time", "command.time")
         .summary("Move the region's game clock, or put it back to real time.")
         .then(

@@ -9,7 +9,7 @@ use open_shen_transport::admin::{
     AdminOp, QuestAction, QuestContentList, QuestOp, QuestStepState, admin_op,
 };
 
-use super::handler::{Handler, OpBuilder};
+use super::line::handler::{Handler, OpBuilder};
 use super::stock_op;
 
 /// Also on `SPLIT_COMMANDS`, so the grant migration denies it to holders who lacked it.

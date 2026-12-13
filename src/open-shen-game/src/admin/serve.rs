@@ -27,7 +27,7 @@ use crate::admin::exec::{Unplaced, exec, origin};
 use crate::admin::recheck::recheck;
 use crate::admin::said;
 use crate::commands;
-use crate::commands::handle::Console;
+use crate::commands::line::Console;
 use crate::runtime::{RuntimeEnv, WorldError, WorldHandle};
 
 /// How often the region's command table is fetched from node.

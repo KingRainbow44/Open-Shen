@@ -10,7 +10,7 @@ use open_shen_feature_activity::{ActivityKind, ActivityKinds};
 use open_shen_transport::Identity;
 
 use crate::GameServer;
-use crate::commands::handler::Handler;
+use crate::commands::line::handler::Handler;
 use crate::commands::{CommandError, CommandRegistry, LiveCommands};
 #[cfg(feature = "plugins")]
 use crate::plugin::GamePlugins;

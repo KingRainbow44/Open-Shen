@@ -6,7 +6,7 @@ use open_shen_commands::{
 use open_shen_player_quest::gate::report::{QuestReport, render_json, render_lines, report_live};
 use open_shen_types::MainQuestId;
 
-use super::handler::Handler;
+use super::line::handler::Handler;
 use crate::runtime::RuntimeEnv;
 
 /// The offline report is the game binary's `quest-report` subcommand, so this one is `live`.

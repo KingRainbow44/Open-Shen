@@ -68,7 +68,7 @@ fn level(world: &mut World, player: Entity, args: &Args) -> Result<Reply, Failur
 mod tests {
     use open_shen_commands::CommandDef;
 
-    use crate::commands::handler::Handler;
+    use crate::commands::line::handler::Handler;
     use crate::commands::testing::parsed;
 
     fn home() -> CommandDef<Handler> {

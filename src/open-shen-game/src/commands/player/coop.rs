@@ -5,11 +5,11 @@ use open_shen_commands::{
 };
 use open_shen_ecs::prelude::{Entity, World, target_uid};
 
-use super::handler::Handler;
+use crate::commands::line::handler::Handler;
 use crate::coop::availability::{normal_quest_block, unlock_quest_block};
 use crate::coop::mp_block;
 
-pub(super) fn questblock() -> CommandDef<Handler> {
+pub(in crate::commands) fn questblock() -> CommandDef<Handler> {
     command("questblock", "command.questblock")
         .summary("Let a player into co-op past their co-op blocking quests, or restore the block.")
         .target(TargetRule::Online)
@@ -20,7 +20,7 @@ pub(super) fn questblock() -> CommandDef<Handler> {
         )
 }
 
-pub(super) fn mpblock() -> CommandDef<Handler> {
+pub(in crate::commands) fn mpblock() -> CommandDef<Handler> {
     command("mpblock", "command.mpblock")
         .summary("Block a player from co-op for some seconds, kicking their guests; 0 lifts it.")
         .target(TargetRule::Online)

@@ -153,7 +153,7 @@ fn nearest_in_view(
 mod tests {
     use open_shen_commands::CommandDef;
 
-    use crate::commands::handler::Handler;
+    use crate::commands::line::handler::Handler;
     use crate::commands::testing::parsed;
 
     fn widget() -> CommandDef<Handler> {

@@ -12,8 +12,8 @@ use open_shen_types::{PermissionNode, PermissionSet, Uid};
 use tracing::warn;
 
 use crate::commands::CommandRegistry;
-use crate::commands::handler::Handler;
-use crate::commands::world;
+use crate::commands::line::handler::Handler;
+use crate::commands::line::world;
 
 static UNCHECKED: AtomicU32 = AtomicU32::new(0);
 

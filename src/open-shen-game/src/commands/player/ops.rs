@@ -9,11 +9,11 @@ use open_shen_transport::admin::{
     UnlockMapCategory, UnlockMapOp, admin_op,
 };
 
-use super::handler::Handler;
-use super::lookup::choices::{player_prop, player_prop_of};
-use super::stock_op;
+use crate::commands::line::handler::Handler;
+use crate::commands::lookup::choices::{player_prop, player_prop_of};
+use crate::commands::stock_op;
 
-pub(super) fn tp() -> CommandDef<Handler> {
+pub(in crate::commands) fn tp() -> CommandDef<Handler> {
     let scene = arg("scene", ArgType::lookup(LookupKey::Scene));
 
     command("tp", "command.tp")
@@ -27,7 +27,7 @@ pub(super) fn tp() -> CommandDef<Handler> {
         )
 }
 
-pub(super) fn prop() -> CommandDef<Handler> {
+pub(in crate::commands) fn prop() -> CommandDef<Handler> {
     command("prop", "command.setprop")
         .alias("setprop")
         .summary("Set one of a player's properties.")
@@ -41,7 +41,7 @@ pub(super) fn prop() -> CommandDef<Handler> {
         )
 }
 
-pub(super) fn unlockmap() -> CommandDef<Handler> {
+pub(in crate::commands) fn unlockmap() -> CommandDef<Handler> {
     let category = |name, summary, build| {
         literal(name)
             .value()
@@ -81,7 +81,7 @@ pub(super) fn unlockmap() -> CommandDef<Handler> {
         )
 }
 
-pub(super) fn godmode() -> CommandDef<Handler> {
+pub(in crate::commands) fn godmode() -> CommandDef<Handler> {
     command("godmode", "command.godmode")
         .alias("god")
         .summary("Make a player's avatars take no damage, or end it.")
@@ -93,7 +93,7 @@ pub(super) fn godmode() -> CommandDef<Handler> {
         )
 }
 
-pub(super) fn heal() -> CommandDef<Handler> {
+pub(in crate::commands) fn heal() -> CommandDef<Handler> {
     command("heal", "command.heal")
         .alias("h")
         .summary("Revive a player's field team and refill its HP.")
@@ -101,7 +101,7 @@ pub(super) fn heal() -> CommandDef<Handler> {
         .then(player().runs(Handler::Op(heal_op)))
 }
 
-pub(super) fn kick() -> CommandDef<Handler> {
+pub(in crate::commands) fn kick() -> CommandDef<Handler> {
     command("kick", "command.kick")
         .summary("Disconnect a player.")
         .target(TargetRule::Online)

@@ -316,7 +316,7 @@ mod tests {
     use open_shen_commands::{ArgValue, CommandDef};
 
     use super::*;
-    use crate::commands::handler::Handler;
+    use crate::commands::line::handler::Handler;
     use crate::commands::testing::parsed;
 
     fn gcg() -> CommandDef<Handler> {
