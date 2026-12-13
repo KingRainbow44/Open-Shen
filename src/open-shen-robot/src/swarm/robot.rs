@@ -27,6 +27,7 @@ const SILENCE: Duration = Duration::from_secs(30);
 const APPLY_RETRY: Duration = Duration::from_secs(5);
 /// The longest a robot sleeps between looks at the stop flag.
 const SLICE: Duration = Duration::from_millis(500);
+/// For the gate's KCP ack of `PlayerLogoutReq`, not for a reply.
 const LOGOUT_WAIT: Duration = Duration::from_secs(1);
 
 /// What every robot of the process shares.
