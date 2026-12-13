@@ -678,7 +678,7 @@ NATS without `jetstream_domain`, or a lost bucket).
 3. Each game, on `PresenceEvent::NodeRestarted` (a node restart, or node expiring this server
    past `server_ttl`) or an ask, sends `ReannounceReq` with every player it holds in the asked
    partitions (Online and SaveWait, with epochs and gate sessions) and every home it hosts there,
-   in chunks of at most 1000 players. Partitions the answer names in `missing_partitions` are
+   in one request. Partitions the answer names in `missing_partitions` are
    announced again after 1 s, then 2, 4 and on up to 30 s, until every one answered; a new ask
    joins what is still owed and goes out at once.
 4. A re-announce from a game this node hasn't seen register (unknown, or a newer incarnation)
@@ -687,7 +687,7 @@ NATS without `jetstream_domain`, or a lost bucket).
    `reannounce` inserts missing entries and calls `epochs.observe` on each epoch, `Offline`
    players' included. An epoch more than 2^32 above node's clock is refused and logged (human),
    every entry measured against the clock as node started (`EpochClock::lead_limit`), so neither
-   entry order nor the order of chunks and games can change the outcome (agent). A refused epoch
+   entry order nor the order of games can change the outcome (agent). A refused epoch
    does not move the clock, and its uid comes back in `conflicting_players` (or the owner in
    `conflicting_homes`) so the game kicks it, or unloads the home once 033 settles how, rather
    than hold what node does not know (agent). A refused `Online` or `SaveWait` player is

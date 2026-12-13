@@ -544,8 +544,7 @@ buckets = 1       # JetStream buckets the partitions are spread over; the defaul
 - `buckets` spreads the partitions over several JetStream streams (`<region>_node`, then
   `<region>_node_1` and on), each saving its own share at once, never more than `partitions`.
   Raise it when the region's JetStream runs as a cluster, so the streams' leaders can sit on
-  different servers. On a single NATS server, as in the shipped compose files, 8 buckets measured
-  no faster than 1.
+  different servers. On a single NATS server, as in the shipped compose files, leave it at 1.
 - `partitions = 0` and `buckets = 0` are refused at startup.
 - With one partition a second node waits as a standby. With more, the nodes split them, and a
   dead node's partitions move to the others within about 15 seconds at the default
