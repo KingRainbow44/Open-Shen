@@ -198,6 +198,16 @@ impl Store {
         forward!(self.delete_tokens(account, kind))
     }
 
+    /// The account's rows of `kind` that expire after `now`.
+    pub async fn live_tokens(
+        &self,
+        account: AccountId,
+        kind: TokenKind,
+        now: UnixMillis,
+    ) -> Result<Vec<TokenRow>, DataError> {
+        forward!(self.live_tokens(account, kind, now))
+    }
+
     pub async fn delete_expired_tokens(&self, now: UnixMillis) -> Result<u64, DataError> {
         forward!(self.delete_expired_tokens(now))
     }
@@ -930,6 +940,7 @@ pub(crate) fn token_kind(code: i64) -> Option<TokenKind> {
         7 => Some(TokenKind::EmailVerify),
         8 => Some(TokenKind::EmailChange),
         9 => Some(TokenKind::GameLogin),
+        10 => Some(TokenKind::Operator),
         _ => None,
     }
 }

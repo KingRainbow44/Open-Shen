@@ -534,6 +534,7 @@ suite!(
         updating_an_account_from_a_stale_row_keeps_its_ban_and_delete,
         permission_and_country_writes_touch_only_their_own_column,
         expired_tokens_are_deleted_and_live_ones_kept,
+        live_tokens_lists_one_accounts_unexpired_rows_of_one_kind,
         allocate_uid_returns_the_same_uid_for_the_same_account,
         the_first_allocated_uid_is_the_configured_first_uid,
         allocating_past_the_last_u32_uid_returns_uid_range_exhausted,
@@ -1118,6 +1119,34 @@ async fn expired_tokens_are_deleted_and_live_ones_kept(db: &TestDb) {
             .unwrap()
             .is_some()
     );
+}
+
+async fn live_tokens_lists_one_accounts_unexpired_rows_of_one_kind(db: &TestDb) {
+    let store = db.store().await;
+    let owner = account(&store, "kaeya").await.id;
+    let other = account(&store, "diluc").await.id;
+    let token = |key: &str, account_id, kind, expires_at| TokenRow {
+        token_key: key.into(),
+        account_id,
+        kind,
+        created_at: UnixMillis(1),
+        expires_at: UnixMillis(expires_at),
+        detail: None,
+    };
+    let rows = [
+        token("live", owner, TokenKind::Operator, 300),
+        token("old", owner, TokenKind::Operator, 100),
+        token("combo", owner, TokenKind::Combo, 300),
+        token("theirs", other, TokenKind::Operator, 300),
+    ];
+    for row in &rows {
+        store.insert_token(row).await.unwrap();
+    }
+
+    let live = store.live_tokens(owner, TokenKind::Operator, UnixMillis(100));
+    assert_eq!(live.await.unwrap(), vec![rows[0].clone()]);
+    let stored = store.token(TokenKind::Operator, "live").await.unwrap();
+    assert_eq!(stored, Some(rows[0].clone()));
 }
 
 async fn allocate_uid_returns_the_same_uid_for_the_same_account(db: &TestDb) {

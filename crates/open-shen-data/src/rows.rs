@@ -22,6 +22,7 @@ pub enum TokenKind {
     EmailVerify = 7,
     EmailChange = 8,
     GameLogin = 9,
+    Operator = 10,
 }
 
 /// Stored as `i64::MAX` in `banned_until`.
