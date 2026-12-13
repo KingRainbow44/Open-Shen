@@ -15,6 +15,7 @@ mod stats;
 mod task;
 #[cfg(test)]
 pub(crate) mod testing;
+mod trim;
 
 pub use clock::RuntimeClock;
 pub use config::RuntimeConfig;
