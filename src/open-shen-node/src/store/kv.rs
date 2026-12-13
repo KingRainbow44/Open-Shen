@@ -36,7 +36,7 @@ const FLUSH_ATTEMPTS: u32 = 3;
 const RETRY_PAUSE: Duration = Duration::from_millis(200);
 /// Partitions writing alone at once after a fenced batch.
 const WRITE_FAN_OUT: usize = 8;
-/// All of them together, well inside the lease's 3 s local deadline.
+/// All of them, after the grouped tries; a partition past its lease deadline answers nothing.
 const FALLBACK_BUDGET: Duration = Duration::from_secs(2);
 
 /// The lease a node from before uid partitions holds while it serves every uid.
