@@ -653,6 +653,15 @@ type Relay<R> = Pin<Box<dyn Future<Output = Result<R, Refused>> + Send>>;
 /// What every other partition answered, and the partitions nobody answered for.
 type Fanned<R> = Pin<Box<dyn Future<Output = (Vec<R>, BTreeSet<Partition>)> + Send>>;
 
+/// What a gathered reply does when a partition went unanswered.
+#[derive(Clone, Copy)]
+enum Partial {
+    /// Names it in the reply, for a count or list a caller can take in part.
+    Named,
+    /// Fails `Unavailable`, as leaving a uid out would read as offline.
+    Refused,
+}
+
 /// `body` as `sender` would have asked it.
 fn relay_request<Q: Message>(sender: &Sender, op: NodeRelayOp, body: &Q) -> NodeRelayReq {
     NodeRelayReq {
@@ -1491,12 +1500,13 @@ impl Node {
 
     /// Replies `local` merged with the other partitions' answers, once saved.
     ///
-    /// `merge` also gets the partitions nobody answered for.
+    /// `merge` also gets the partitions nobody answered for, unless `partial` refuses them.
     fn gather<R>(
         &mut self,
         reply: Reply<R>,
         local: R,
         fanned: Fanned<R>,
+        partial: Partial,
         merge: fn(R, Vec<R>, Vec<u32>) -> R,
     ) where
         R: Message + Send + Sync + 'static,
@@ -1512,8 +1522,12 @@ impl Node {
         );
         let gathered = async move {
             let (answers, missing) = fanned.await;
-            let missing = missing.into_iter().map(|part| u32::from(part.0)).collect();
+            let missing: Vec<u32> = missing.into_iter().map(|part| u32::from(part.0)).collect();
             let sent = match saved_rx.await {
+                Ok(true) if !missing.is_empty() && matches!(partial, Partial::Refused) => {
+                    let moving = format!("node partitions {missing:?} are moving, retry");
+                    reply.fail(FailStatus::Unavailable, &moving).await
+                }
                 Ok(true) => reply.send(&merge(local, answers, missing)).await,
                 _ => reply.fail(FailStatus::Unavailable, UNSAVED).await,
             };
@@ -2279,17 +2293,23 @@ impl Node {
             all.homes.extend(part.homes);
         };
         let fanned = self.fan_out(NodeRelayOp::REANNOUNCE, &sender, &context, asks, join);
-        self.gather(reply, answered, fanned, |mut all, parts, missing| {
-            for part in parts {
-                all.conflicting_uids.extend(part.conflicting_uids);
-                all.conflicting_homes.extend(part.conflicting_homes);
-                all.missing_partitions.extend(part.missing_partitions);
-            }
-            all.missing_partitions.extend(missing);
-            all.missing_partitions.sort_unstable();
-            all.missing_partitions.dedup();
-            all
-        });
+        self.gather(
+            reply,
+            answered,
+            fanned,
+            Partial::Named,
+            |mut all, parts, missing| {
+                for part in parts {
+                    all.conflicting_uids.extend(part.conflicting_uids);
+                    all.conflicting_homes.extend(part.conflicting_homes);
+                    all.missing_partitions.extend(part.missing_partitions);
+                }
+                all.missing_partitions.extend(missing);
+                all.missing_partitions.sort_unstable();
+                all.missing_partitions.dedup();
+                all
+            },
+        );
     }
 
     /// Tells each game that lost a player or home to the reannounce to drop it.
@@ -2341,12 +2361,17 @@ impl Node {
         };
         let join = |all: &mut LocatePlayersReq, part: LocatePlayersReq| all.uids.extend(part.uids);
         let fanned = self.fan_out(NodeRelayOp::LOCATE, &sender, &context, asks, join);
-        self.gather(reply, located, fanned, |mut all, parts, missing| {
-            all.players
-                .extend(parts.into_iter().flat_map(|part| part.players));
-            all.missing_partitions = missing;
-            all
-        });
+        self.gather(
+            reply,
+            located,
+            fanned,
+            Partial::Refused,
+            |mut all, parts, _| {
+                all.players
+                    .extend(parts.into_iter().flat_map(|part| part.players));
+                all
+            },
+        );
     }
 
     fn player_location(&self, uid: Uid) -> Option<PlayerLocation> {
@@ -2462,7 +2487,7 @@ impl Node {
 
         let asks = self.ask_elsewhere(via.as_ref(), &message);
         let fanned = self.fan_out(NodeRelayOp::COUNT, &sender, &context, asks, |_, _| {});
-        self.gather(reply, counted, fanned, merge_counts);
+        self.gather(reply, counted, fanned, Partial::Named, merge_counts);
     }
 
     fn on_hold(&mut self, asked: Asked<HoldLoginsReq, HoldLoginsRsp>) {
@@ -2517,13 +2542,19 @@ impl Node {
 
         let asks = self.ask_elsewhere(via.as_ref(), &message);
         let fanned = self.fan_out(NodeRelayOp::ONLINE, &sender, &context, asks, |_, _| {});
-        self.gather(reply, listed, fanned, |mut all, parts, missing| {
-            all.players
-                .extend(parts.into_iter().flat_map(|part| part.players));
-            all.players.sort_unstable_by_key(|player| player.uid);
-            all.missing_partitions = missing;
-            all
-        });
+        self.gather(
+            reply,
+            listed,
+            fanned,
+            Partial::Named,
+            |mut all, parts, missing| {
+                all.players
+                    .extend(parts.into_iter().flat_map(|part| part.players));
+                all.players.sort_unstable_by_key(|player| player.uid);
+                all.missing_partitions = missing;
+                all
+            },
+        );
     }
 
     fn on_home_claim(&mut self, asked: Asked<ClaimHomeReq, ClaimHomeRsp>) {
@@ -4488,7 +4519,7 @@ mod tests {
     }
 
     #[tokio::test(start_paused = true)]
-    async fn a_reannounce_and_a_locate_name_the_partitions_nobody_served() {
+    async fn a_reannounce_names_the_partitions_nobody_served_and_a_locate_into_them_fails() {
         let bus = InProcessBus::new();
         let admin = broker(&bus, ServiceKind::Admin, 1);
         let leases = Kv::open_leases(&admin, "dev_node_leases").await.unwrap();
@@ -4525,6 +4556,11 @@ mod tests {
             ..LocatePlayersReq::default()
         };
         let route = gate.route(&node::PLAYER_LOCATE);
+        let refused = gate.request(&route, &request, &Context::default()).await;
+        let kept: Vec<u32> = (1..=4)
+            .filter(|uid| owners[&2].contains(&u16::try_from(uid % 4).unwrap()))
+            .collect();
+        let request = LocatePlayersReq { uids: kept.clone(), ..LocatePlayersReq::default() };
         let located = gate.request(&route, &request, &Context::default()).await;
 
         let mut lost = part_ids(&owners[&1]);
@@ -4533,15 +4569,10 @@ mod tests {
         assert_eq!(announced.partition_count, 4);
         assert_eq!(announced.missing_partitions, lost);
         assert!(announced.conflicting_uids.is_empty());
-        let located = located.unwrap();
-        assert_eq!(located.missing_partitions, lost);
-        let found: Vec<u32> = located
-            .players
-            .iter()
-            .map(|player| player.uid % 4)
-            .collect();
-        assert!(found.iter().all(|part| !lost.contains(part)), "{found:?}");
-        assert_eq!(found.len(), 2);
+        assert!(refused.is_err(), "{refused:?}");
+        let mut found: Vec<u32> = located.unwrap().players.iter().map(|p| p.uid).collect();
+        found.sort_unstable();
+        assert_eq!(found, kept);
         nodes[1].abort();
         alive.abort();
     }

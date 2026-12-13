@@ -368,7 +368,7 @@ message LocatePlayersReq {
 message LocatePlayersRsp {
   int32 retcode = 1;
   repeated PlayerLocation players = 2; // unknown uids are omitted
-  repeated uint32 missing_partitions = 3; // moving, so their uids are left out
+  repeated uint32 missing_partitions = 3; // unused: a locate into a moving partition fails instead
 }
 
 message PlayerLocation {
