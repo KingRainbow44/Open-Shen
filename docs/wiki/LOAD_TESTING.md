@@ -31,7 +31,18 @@ chat = true
 [gate.kcp]
 # The default, 50, refuses a faster ramp from one swarm host.
 connects_per_second_per_ip = 1000
+
+[dispatch]
+# 0 is no limit. The default answers 120 region queries a minute per address.
+cur_region_limit_per_minute = 0
 ```
+
+Dispatch counts the region queries per client address (an IPv6 address by its /64), and a swarm
+host is one address, so all of its robots share one budget. A ramp past the limit gets HTTP 429,
+and the robots report `HTTP 429` at the dispatch stage. With the old default of 30 a minute, a
+50-player run lost 20 robots this way. Several swarm hosts have a budget each. Behind a proxy
+that dispatch does not trust (`[dispatch.http] trusted_proxies`), every robot counts as the
+proxy's address.
 
 Accounts are named `<prefix>-<n>`, where `n` is the robot's number across the whole swarm, from
 `000000`. The prefix must start with `swarm` and hold only lowercase letters, digits, `-` and `_`,
@@ -214,8 +225,10 @@ these holds:
 - more than 1 percent of the robots active in the interval failed because of the region. Robots
   active in an interval are those online at its start plus the logins begun during it, so the
   judgement follows the ramp. Swarm-side failures do not count;
-- the 99th percentile game tick time, or the 99th percentile tick start lateness, is longer than
-  the tick period the game exports (100 ms at the default `tick_hz` of 10);
+- the 99th percentile game tick time is longer than the tick period the game exports (100 ms at
+  the default `tick_hz` of 10), or the 99th percentile tick start lateness has risen by more than
+  that period over the run's first sample. A host that is late while idle is judged by its rise,
+  not by the absolute lateness;
 - a gate's udp driver is busy more than 90 percent of the time.
 
 The number online is the servers' own count: the players the games report online, or the gate
@@ -228,6 +241,9 @@ that is only one shard's share.
   game servers and of gates among the scraped pages. An all-in-one counts as both.
 - **not reached**: the region stayed healthy to the end. No suggestion is printed; run again with
   more robots.
+- **no judgement: baseline already above budget**: the first sample's tick start lateness is
+  already longer than the tick period, so the host cannot be judged. No suggestion is printed;
+  find what delays the game's timers on that host first.
 - **not reached: the swarm lagged**: in one interval, more than 1 percent of the lag timer's wakes
   came over 50 ms late, before the region degraded. A single stall of the host does not count.
   Later intervals say nothing about the servers; add swarm hosts or threads.

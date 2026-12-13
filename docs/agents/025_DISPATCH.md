@@ -124,7 +124,7 @@ never links another server (001).
 ```toml
 [dispatch]
 public_url = "https://play.example.org"   # optional; else from the request (below)
-cur_region_limit_per_minute = 30          # per client address (IPv6 per /64); 0: no limit
+cur_region_limit_per_minute = 120         # per client address (IPv6 per /64); 0: no limit
 cur_region_max_in_flight = 64             # sealing at once, all clients; 503 past it; 0: no cap
 client_custom_config = '{"sdkenv":"2"}'   # JSON text, region list; default below
 [dispatch.http]                           # bootstrap's HttpConfig, the same keys as [sdk.http]
@@ -161,7 +161,7 @@ client_data_version = 0
 pub struct DispatchConfig {
     pub public_url: Option<String>,
     #[serde(default = "defaults::cur_region_limit_per_minute")]
-    pub cur_region_limit_per_minute: u32,       // 30
+    pub cur_region_limit_per_minute: u32,       // 120
     #[serde(default = "defaults::client_custom_config")]
     pub client_custom_config: String,
     pub http: HttpConfig,                       // open-shen-bootstrap, shared with 023
@@ -649,9 +649,9 @@ Both routes read the peer through `serve_http`'s connect info.
 `GET /query_cur_region` is limited per client address (human: on by default, configurable):
 bootstrap's `AddressLimiter` (sdk's registration limiter, shared), a sliding window of
 `cur_region_limit_per_minute` answers a minute per address, IPv6 per /64, counted per dispatch
-instance. Default 30 (agent): a client asks once per login attempt, so a household or a LAN
-party behind one address never meets it, while a flood is held to 60 RSA private key operations
-a minute per address. Over the limit: HTTP 429, empty body, before any decision or sealing.
+instance. Default 120 (agent, raised from 30): a client asks once per login attempt, so a
+household, a cafe or a carrier-grade NAT sharing one address stays under it, while a flood is
+held to 240 RSA private key operations a minute per address. Over the limit: HTTP 429, empty body, before any decision or sealing.
 `0` switches it off. The region list is not limited (no private key operation). The limiter
 remembers at most 65,536 attempts across addresses, the oldest forgotten first, so a flood from
 rotating addresses costs it O(1) a request and bounded memory (agent).

@@ -588,7 +588,7 @@ Exceptions:
 | PLT-58 | Maintenance from config: a `stop_server` window answers the maintenance dialog with its ... | MAJOR | Server platform |
 | PLT-250 | Runtime maintenance: a `maintenance/<region>` sdk setting (listed at start, every 60 s ... | MAJOR | Server platform |
 | PLT-59 | Gates come from node's server list, polled per region every 5 s: the least-loaded live ... | MAJOR | Server platform |
-| PLT-60 | `/query_cur_region` is limited per client address (`cur_region_limit_per_minute`, 30 by ... | MAJOR | Server platform |
+| PLT-60 | `/query_cur_region` is limited per client address (`cur_region_limit_per_minute`, 120 by ... | MAJOR | Server platform |
 | PLT-61 | dispatch registers with each configured region's node and stops when superseded; it ... | MAJOR | Server platform |
 | PLT-62 | The UDP handshake (connect, establish, disconnect) gives each client a conv and token; a ... | MAJOR | Server platform |
 | PLT-63 | The ARQ state machine (message mode, nodelay, no congestion window, MTU 1200) fragments ... | MAJOR | Server platform |

@@ -608,7 +608,9 @@ Then append it to `COMPOSE_FILE` in `infra.env` and run `up -d`. Docker's DNS an
 - These are counted by each copy on its own, so two copies allow twice the total. Lower them if
   the total matters:
   - The website's flood guard of 120 requests per address per minute.
-  - Dispatch's `cur_region_limit_per_minute` and `cur_region_max_in_flight`.
+  - Dispatch's `cur_region_limit_per_minute` (120 per address) and `cur_region_max_in_flight`.
+    A player behind one address asks once per login, so with two dispatch copies the same address
+    can make 240 queries a minute. Halve the limit to hold the total.
 - While JetStream does not answer within 500 ms, or a bucket is full (`limits_max_bytes`), each
   copy counts the shared limits on its own for the next 5 seconds and logs `limits fell back to
   this sdk's own count`. Its own count includes the attempts it wrote to JetStream before the
