@@ -153,6 +153,7 @@ pub(crate) async fn start(
         config.r#match.clone(),
         match_sizes,
         partitions,
+        partition,
         clock.clone(),
     )
     .with_plugins(plugins);
