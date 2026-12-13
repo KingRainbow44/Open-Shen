@@ -6,6 +6,7 @@ use open_shen_ecs::prelude::{
     Entity, GameData, Outbox, PlayerIndex, PlayerUid, Registrar, Resource, World,
     request as push_intent,
 };
+use open_shen_feature_gcg::activity::pick::{self, PickCall, PickStart};
 use open_shen_feature_gcg::challenge::{DuelStats, Settle};
 use open_shen_feature_gcg::duel::{self, Created, DuelPlan, DuelProfile, MatchDuel, OpAnswer};
 use open_shen_feature_gcg::intent::{
@@ -15,7 +16,6 @@ use open_shen_feature_gcg::intent::{
 use open_shen_feature_gcg::model::{
     BusinessType, ChallengeId, GameId, GcgActiveDuel, GcgCardId, GcgDeck, GcgProgress,
 };
-use open_shen_feature_gcg::pick::{self, PickCall, PickStart};
 use open_shen_feature_gcg::pvp::matching::{
     MatchSeat, QueuedMatch, check_can_match, is_arena_match, refusal_end, refuse_match,
 };

@@ -6,9 +6,9 @@ use open_shen_ecs::prelude::*;
 use open_shen_feature_activity::ActivityScheduleId;
 use open_shen_feature_activity::activities::gcg_pve::{self, GcgPveReads};
 use open_shen_feature_activity::dungeon_context::opening_of_type;
+use open_shen_feature_gcg::activity::pve::{self, GcgPveHooks};
 use open_shen_feature_gcg::duel;
 use open_shen_feature_gcg::model::GcgPve;
-use open_shen_feature_gcg::pve::{self, GcgPveHooks};
 use open_shen_proto::game::{GCGPVELevelDataInfo, GCGPVEStartGameReq};
 use open_shen_resources::NewActivityType;
 

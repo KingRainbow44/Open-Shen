@@ -1,6 +1,6 @@
 //! The card game, player side: cards, decks, level and exp, challenges, the duel link to multi.
 
-mod auto_battle;
+pub mod activity;
 pub mod challenge;
 pub mod deck;
 pub mod duel;
@@ -8,10 +8,8 @@ pub mod intent;
 pub mod login;
 pub mod model;
 mod persist;
-pub mod pick;
 pub mod progress;
 pub mod proto;
-pub mod pve;
 pub mod pvp;
 pub mod tavern;
 #[cfg(test)]
@@ -75,12 +73,12 @@ fn build(r: &mut Registrar) {
     r.on_request(pvp::arena::on_history);
     r.on_request(pvp::arena::on_history_deck);
     r.on_request(pvp::arena::on_honor);
-    r.on_request(auto_battle::on_choose);
-    r.on_notify(pick::on_select);
-    r.on_notify(pick::on_confirm);
-    r.on_notify(pick::on_detail);
-    r.on_notify(pick::on_give_up);
-    r.login_notify(login::RANK, pick::on_login);
+    r.on_request(activity::auto_battle::on_choose);
+    r.on_notify(activity::pick::on_select);
+    r.on_notify(activity::pick::on_confirm);
+    r.on_notify(activity::pick::on_detail);
+    r.on_notify(activity::pick::on_give_up);
+    r.login_notify(login::RANK, activity::pick::on_login);
     r.on_notify(duel::on_start);
     r.on_notify(duel::on_start_by_check_reward);
     r.on_notify(duel::on_start_infinite);
