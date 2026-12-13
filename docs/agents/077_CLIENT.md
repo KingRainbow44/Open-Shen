@@ -257,7 +257,7 @@ redirected_domains = ["hoyoverse.com", "mihoyo.com", "yuanshen.com", "hoyolab.co
 
 ```rust
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
-#[serde(default, deny_unknown_fields)]
+#[serde(default)]
 pub struct PatchConfig {
     pub address: String,
     pub port: u16,
@@ -682,7 +682,10 @@ Unit tests, all on Linux:
   `the_body_024_serves_for_the_committed_keys_parses_back_to_the_embedded_values`.
 - `config.rs`: `no_file_means_localhost_8080_over_http`, `an_unparsable_file_gives_the_defaults`,
   `the_example_config_equals_the_default`,
-  `require_fetched_keys_is_off_unless_the_file_turns_it_on`, `unknown_config_keys_are_rejected`,
+  `require_fetched_keys_is_off_unless_the_file_turns_it_on`,
+  `unknown_config_keys_are_ignored_and_named`, `another_patchs_sections_keep_the_chainload_list`,
+  `a_file_of_known_keys_has_no_unknown_keys`, `the_known_keys_are_the_example_configs_keys`,
+  `a_type_error_names_the_line_it_is_on`,
   `ps_addr_and_ps_port_override_the_file`,
   `a_ps_port_that_is_not_a_port_is_an_error`, `https_true_gives_an_https_origin_on_the_same_port`,
   `origin_url_omits_a_default_port`, `domains_must_be_lowercase_dns_names_with_a_dot`.
