@@ -43,11 +43,11 @@ pub(crate) enum Mode {
 }
 
 /// Keeps every follower fed until shutdown.
-pub(crate) enum Runner {
-    /// Nothing moves, so the channels only have to stay open.
-    Static(Vec<mpsc::UnboundedSender<LeaseEvent>>),
+pub(crate) struct Runner {
+    /// Followers whose partitions never move, so their channels only have to stay open.
+    unleased: Vec<mpsc::UnboundedSender<LeaseEvent>>,
     /// A set, so dropping it mid-run stops the runner instead of leaving it renewing.
-    Shared(JoinSet<()>),
+    leases: Option<JoinSet<()>>,
 }
 
 impl Mode {
@@ -78,7 +78,7 @@ impl Mode {
 
     /// Spawns every follower; a static multi serves `serve` (empty: everything) before returning.
     ///
-    /// One lease runner holds every service's leases until `release`.
+    /// A replicated service is served at once here too. One runner leases the rest until `release`.
     pub(crate) async fn follow(
         &self,
         owner: &str,
@@ -87,10 +87,11 @@ impl Mode {
         tasks: &mut Tasks,
         release: &CancellationToken,
     ) -> Result<Runner, MultiError> {
-        let (mut senders, mut contended) = (Vec::new(), Vec::new());
+        let (mut senders, mut contended, mut unleased) = (Vec::new(), Vec::new(), Vec::new());
         for (mut follower, map) in followers {
             let (sender, events) = mpsc::unbounded_channel();
-            if matches!(self, Self::Static) {
+            let replicated = follower.service().is_replicated();
+            if matches!(self, Self::Static) || replicated {
                 let served = map
                     .all()
                     .filter(|partition| serve.is_empty() || serve.contains(partition));
@@ -100,33 +101,36 @@ impl Mode {
                 }
             }
 
-            contended.push((follower.service().label(), map));
-            senders.push(sender);
+            if replicated {
+                unleased.push(sender);
+            } else {
+                contended.push((follower.service().label(), map));
+                senders.push(sender);
+            }
             tasks.spawn(follower.run(events));
         }
 
         let Self::Shared { leases, state } = self else {
-            return Ok(Runner::Static(senders));
+            senders.append(&mut unleased);
+            return Ok(Runner { unleased: senders, leases: None });
         };
         let leases = Leases::shared(leases.clone(), state.clone(), owner, &contended)?;
         let mut runner = JoinSet::new();
         runner.spawn(leases.run(senders, release.clone()));
 
-        Ok(Runner::Shared(runner))
+        Ok(Runner { unleased, leases: Some(runner) })
     }
 }
 
 impl Runner {
     /// Waits out the release; fire `release` once nothing is served.
     pub(crate) async fn finish(self) {
-        match self {
-            Self::Static(open) => drop(open),
-            Self::Shared(mut runner) => {
-                if let Some(Err(error)) = runner.join_next().await {
-                    error!("lease runner failed: {error}");
-                }
-            }
+        if let Some(mut runner) = self.leases
+            && let Some(Err(error)) = runner.join_next().await
+        {
+            error!("lease runner failed: {error}");
         }
+        drop(self.unleased);
     }
 }
 
@@ -404,11 +408,21 @@ mod tests {
 
     impl Instance {
         async fn start(bus: &InProcessBus, id: u32, mode: &Mode, map: PartitionMap) -> Self {
+            Self::running(bus, id, mode, map, MultiService::Mail).await
+        }
+
+        async fn running(
+            bus: &InProcessBus,
+            id: u32,
+            mode: &Mode,
+            map: PartitionMap,
+            service: MultiService,
+        ) -> Self {
             let broker = broker(bus, id);
             let owned = Owned::new(map);
             let (served, forgotten) = (Partitions::default(), Partitions::default());
             let hooks = recording(&served, &forgotten);
-            let follower = Follower::new(&broker, MultiService::Mail, &owned, hooks);
+            let follower = Follower::new(&broker, service, &owned, hooks);
             let mut tasks = Tasks::new();
             let release = CancellationToken::new();
             let owner = format!("multi-{id}");
@@ -424,7 +438,7 @@ mod tests {
 
         /// Dies without releasing anything, as a killed or frozen process does.
         fn kill(&mut self) {
-            if let Runner::Shared(runner) = &mut self.runner {
+            if let Some(runner) = &mut self.runner.leases {
                 runner.abort_all();
             }
             self.follower.abort_all();
@@ -499,5 +513,42 @@ mod tests {
             );
             tokio::time::sleep(Duration::from_millis(100)).await;
         }
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_replicated_service_is_served_by_every_multi_at_once_without_a_lease() {
+        let bus = InProcessBus::new();
+        let mode = shared(&bus).await;
+        let map = PartitionMap::ALL_IN_ONE;
+        let mut first = Instance::running(&bus, 1, &mode, map, MultiService::Mp).await;
+        let second = Instance::running(&bus, 2, &mode, map, MultiService::Mp).await;
+
+        let region = BTreeSet::from([PartitionMap::REGION]);
+        assert_eq!(
+            (first.served(), second.served()),
+            (region.clone(), region.clone())
+        );
+        first
+            .owned
+            .check(MultiService::Mp, PartitionMap::REGION)
+            .unwrap();
+
+        tokio::time::sleep(TTL * 5).await;
+        assert_eq!(
+            (first.served(), second.served()),
+            (region.clone(), region.clone())
+        );
+        let Mode::Shared { leases, .. } = &mode else {
+            unreachable!("shared above");
+        };
+        assert!(leases.scan("lease.mp.").await.unwrap().is_empty());
+
+        first.kill();
+        tokio::time::sleep(TTL).await;
+        assert_eq!(
+            second.served(),
+            region,
+            "a dead copy takes nothing from the other"
+        );
     }
 }

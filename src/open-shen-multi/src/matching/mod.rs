@@ -8,7 +8,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use open_shen_transport::catalogue::multi;
-use open_shen_transport::multi::{Partition, PartitionMap};
+use open_shen_transport::multi::Partition;
 use open_shen_transport::proto::{
     AddMatchUnitReq, AddMatchUnitRsp, ConfirmMatchReq, ConfirmMatchRsp, MatchMemberNotify,
     RemoveMatchUnitReq, RemoveMatchUnitRsp, SyncMatchUnitReq, SyncMatchUnitRsp,
@@ -21,7 +21,7 @@ use tracing::debug;
 use crate::config::MultiConfig;
 use crate::limits::MatchSizes;
 use crate::plugin::Plugins;
-use crate::service::{Fail, MultiService, serve_rpc, serve_topic_in_order};
+use crate::service::{Fail, MultiService, queue, serve_rpc, serve_topic_in_order};
 use crate::status::Offline;
 use service::MatchService;
 pub(crate) use unit::NewPlayerRule;
@@ -54,12 +54,13 @@ enum Command {
     },
 }
 
-/// Serves the match pools on partition 0.
+/// Serves the pools of the match ids that fall in `partition`.
 ///
 /// Returns where node's offline players go.
 pub(crate) async fn start(
     broker: &Broker,
     config: &MultiConfig,
+    partition: Partition,
     match_sizes: MatchSizes,
     clock: &ClockOffset,
     plugins: Plugins,
@@ -68,7 +69,7 @@ pub(crate) async fn start(
     let (commands, inbox) = mpsc::channel(QUEUE);
     let (offline, offline_inbox) = mpsc::channel(QUEUE);
     let limit = Arc::new(Semaphore::new(config.max_inflight));
-    let tag = (MultiService::Match, PartitionMap::REGION);
+    let tag = (MultiService::Match, partition);
 
     let sender = commands.clone();
     let add = move |request, from: Sender| {
@@ -125,7 +126,15 @@ pub(crate) async fn start(
         let sender = sender.clone();
         async move { ask(&sender, Command::Member(notify)).await }
     };
-    serve_topic_in_order(broker, &multi::MATCH_UNIT_MEMBER, tag, tasks, member).await?;
+    serve_topic_in_order(
+        broker,
+        &multi::MATCH_UNIT_MEMBER,
+        tag,
+        queue(),
+        tasks,
+        member,
+    )
+    .await?;
 
     let sync = move |request, from: Sender| {
         let sender = commands.clone();
@@ -236,6 +245,7 @@ mod tests {
         start(
             &multi,
             &MultiConfig::default(),
+            open_shen_transport::multi::PartitionMap::REGION,
             MatchSizes::default(),
             &ClockOffset::default(),
             Plugins::default(),

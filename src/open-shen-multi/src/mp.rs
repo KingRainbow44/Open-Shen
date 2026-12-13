@@ -4,18 +4,18 @@ use std::collections::HashMap;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use open_shen_transport::catalogue::multi;
+use open_shen_transport::catalogue::{multi, node};
 use open_shen_transport::multi::{Partition, PartitionMap};
 use open_shen_transport::proto::{
-    GetMpStatusListReq, GetMpStatusListRsp, GetMpStatusReq, GetMpStatusRsp, MpListingBin,
-    MpSettingKind, MpStatusVersion, RemoveMpStatusNotify, UpdateMpStatusNotify,
+    GetMpStatusListReq, GetMpStatusListRsp, GetMpStatusReq, GetMpStatusRsp, ListServersReq,
+    MpListingBin, MpSettingKind, MpStatusVersion, RemoveMpStatusNotify, UpdateMpStatusNotify,
 };
-use open_shen_transport::{Broker, BrokerError, FailStatus};
+use open_shen_transport::{Broker, BrokerError, Context, Delivery, FailStatus, ServiceKind};
 use open_shen_types::{Retcode, Uid};
 use rand::RngExt;
 use tokio::sync::{Semaphore, mpsc, oneshot};
 use tokio::task::JoinSet;
-use tracing::debug;
+use tracing::{debug, warn};
 
 use crate::config::MultiConfig;
 use crate::service::{Fail, MultiService, serve_rpc, serve_topic_in_order};
@@ -26,6 +26,10 @@ const LISTING_TTL: Duration = Duration::from_secs(180);
 /// About what the client's co-op list shows.
 const JOIN_LIST_LIMIT: usize = 20;
 const EXPIRE_EVERY: Duration = Duration::from_secs(1);
+/// One game refresh and some slack: a copy joining a live one answers once it heard everyone.
+const WARM_UP: Duration = Duration::from_secs(65);
+/// How often a warming copy checks node still lists another one answering meanwhile.
+const WARM_CHECK: Duration = Duration::from_secs(2);
 const QUEUE: usize = 256;
 
 type Tasks = JoinSet<(MultiService, Partition)>;
@@ -298,7 +302,7 @@ enum Command {
     },
 }
 
-/// Serves the directory on partition 0.
+/// Keeps a copy of the directory on partition 0, beside every other multi's copy.
 ///
 /// Returns where node's offline players go.
 pub(crate) async fn start(
@@ -321,7 +325,8 @@ pub(crate) async fn start(
             ask(&sender, Command::Update(listing)).await
         }
     };
-    serve_topic_in_order(broker, &multi::MP_STATUS_UPDATE, tag, tasks, update).await?;
+    let topic = &multi::MP_STATUS_UPDATE;
+    serve_topic_in_order(broker, topic, tag, Delivery::Fanout, tasks, update).await?;
 
     let sender = commands.clone();
     let remove = move |notify: RemoveMpStatusNotify| {
@@ -329,8 +334,73 @@ pub(crate) async fn start(
         let version = ListingVersion::from_bin(notify.version);
         async move { ask(&sender, Command::Remove(Uid(notify.uid), version)).await }
     };
-    serve_topic_in_order(broker, &multi::MP_STATUS_REMOVE, tag, tasks, remove).await?;
+    let topic = &multi::MP_STATUS_REMOVE;
+    serve_topic_in_order(broker, topic, tag, Delivery::Fanout, tasks, remove).await?;
 
+    if another_copy(broker).await {
+        let broker = broker.clone();
+        tasks.spawn(async move {
+            warm_up(&broker).await;
+            let mut reads = Tasks::new();
+            match serve_reads(&broker, &commands, &limit, &mut reads).await {
+                Ok(()) => drop(reads.join_next().await),
+                Err(error) => warn!("mp directory reads not served: {error}"),
+            }
+            tag
+        });
+    } else {
+        serve_reads(broker, &commands, &limit, tasks).await?;
+    }
+
+    tasks.spawn(async move {
+        serve(inbox, offline_inbox).await;
+        tag
+    });
+
+    Ok(offline)
+}
+
+/// Does node list another multi that keeps a copy of the directory?
+async fn another_copy(broker: &Broker) -> bool {
+    let request = ListServersReq {
+        kind: u32::from(ServiceKind::Multi as u8),
+        ..ListServersReq::default()
+    };
+    let route = broker.route(&node::SERVER_LIST);
+    let Ok(listed) = broker.request(&route, &request, &Context::default()).await else {
+        return false;
+    };
+
+    let own = broker.identity().id.get();
+    listed
+        .servers
+        .iter()
+        .filter(|server| server.server_id != own)
+        .flat_map(|server| &server.endpoints)
+        .filter(|endpoint| endpoint.name == crate::SERVICES_ENDPOINT)
+        .any(|endpoint| {
+            endpoint
+                .address
+                .split(',')
+                .any(|label| label == MultiService::Mp.label())
+        })
+}
+
+/// Waits for a full refresh, or until node drops the last other copy (15 s after it dies).
+async fn warm_up(broker: &Broker) {
+    let until = tokio::time::Instant::now() + WARM_UP;
+    while tokio::time::Instant::now() < until && another_copy(broker).await {
+        tokio::time::sleep(WARM_CHECK).await;
+    }
+}
+
+async fn serve_reads(
+    broker: &Broker,
+    commands: &mpsc::Sender<Command>,
+    limit: &Arc<Semaphore>,
+    tasks: &mut Tasks,
+) -> Result<(), BrokerError> {
+    let tag = (MultiService::Mp, PartitionMap::REGION);
     let sender = commands.clone();
     let list = move |request, _| {
         let sender = sender.clone();
@@ -340,10 +410,11 @@ pub(crate) async fn start(
             answer.await.map_err(|_| stopped())
         }
     };
-    serve_rpc(broker, &multi::MP_STATUS_LIST, tag, &limit, tasks, list).await?;
+    serve_rpc(broker, &multi::MP_STATUS_LIST, tag, limit, tasks, list).await?;
 
+    let sender = commands.clone();
     let get = move |request: GetMpStatusReq, _| {
-        let sender = commands.clone();
+        let sender = sender.clone();
         async move {
             let (reply, answer) = oneshot::channel();
             let uid = Uid(request.uid);
@@ -351,14 +422,7 @@ pub(crate) async fn start(
             answer.await.map_err(|_| stopped())
         }
     };
-    serve_rpc(broker, &multi::MP_STATUS_GET, tag, &limit, tasks, get).await?;
-
-    tasks.spawn(async move {
-        serve(inbox, offline_inbox).await;
-        tag
-    });
-
-    Ok(offline)
+    serve_rpc(broker, &multi::MP_STATUS_GET, tag, limit, tasks, get).await
 }
 
 fn now() -> Instant {
@@ -451,7 +515,8 @@ impl MpDirectory {
 
 #[cfg(test)]
 mod tests {
-    use open_shen_transport::{Context, InProcessBus, ServiceKind};
+    use open_shen_transport::proto::{Endpoint, ListServersRsp, ServerInfo};
+    use open_shen_transport::{InProcessBus, QueueGroup};
 
     use super::*;
     use crate::mail::fake::broker;
@@ -801,5 +866,124 @@ mod tests {
         tokio::time::sleep(Duration::from_millis(10)).await;
         let got = game.request(&get, &one, &Context::default()).await;
         assert_eq!(got.unwrap().listing.unwrap().uid, 1);
+    }
+
+    async fn publish(game: &Broker, uid: u32) {
+        let update = game.topic_part(&multi::MP_STATUS_UPDATE, 0);
+        let notify = UpdateMpStatusNotify {
+            listing: Some(bin(uid, 0, Vec::new())),
+            ..UpdateMpStatusNotify::default()
+        };
+        game.publish(&update, &notify, &Context::default())
+            .await
+            .unwrap();
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+
+    async fn got(game: &Broker, uid: u32) -> Result<GetMpStatusRsp, BrokerError> {
+        let get = game.route_part(&multi::MP_STATUS_GET, 0);
+        let request = GetMpStatusReq { uid, ..GetMpStatusReq::default() };
+
+        game.request(&get, &request, &Context::default()).await
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn every_copy_hears_each_listing_so_either_answers_alone() {
+        for survivor in [0, 1] {
+            let bus = InProcessBus::new();
+            let mut copies = [JoinSet::new(), JoinSet::new()];
+            for (id, tasks) in (1..).zip(&mut copies) {
+                let multi = broker(&bus, ServiceKind::Multi, id);
+                start(&multi, &MultiConfig::default(), tasks).await.unwrap();
+            }
+            let game = broker(&bus, ServiceKind::Game, 4);
+            publish(&game, 1).await;
+
+            copies[1 - survivor].abort_all();
+            tokio::time::sleep(Duration::from_millis(10)).await;
+            let listing = got(&game, 1).await.unwrap().listing;
+            assert_eq!(
+                listing.map(|listing| listing.uid),
+                Some(1),
+                "copy {survivor}"
+            );
+        }
+    }
+
+    type Listed = Arc<std::sync::Mutex<Vec<ServerInfo>>>;
+
+    /// Node, listing whatever `listed` holds right now.
+    async fn fake_node(bus: &InProcessBus, listed: &Listed, tasks: &mut Tasks) {
+        let node = broker(bus, ServiceKind::Node, 1);
+        let group = Delivery::Queue(QueueGroup::service(ServiceKind::Node));
+        let route = node.route(&node::SERVER_LIST);
+        let mut list = node.serve(&route, group).await.unwrap();
+        let listed = Arc::clone(listed);
+        tasks.spawn(async move {
+            while let Some(request) = list.next().await {
+                let servers = listed.lock().unwrap().clone();
+                let reply = ListServersRsp { servers, ..ListServersRsp::default() };
+                request.reply(&reply).await.unwrap();
+            }
+            (MultiService::Mp, PartitionMap::REGION)
+        });
+    }
+
+    fn running_mp(id: u32) -> ServerInfo {
+        let services = Endpoint {
+            name: crate::SERVICES_ENDPOINT.into(),
+            address: "mail,mp".into(),
+            ..Endpoint::default()
+        };
+        ServerInfo {
+            kind: u32::from(ServiceKind::Multi as u8),
+            server_id: id,
+            endpoints: vec![services],
+            ..ServerInfo::default()
+        }
+    }
+
+    /// Copy 1 runs and node lists it; copy 2 joins and hears uid 1, then copy 1 goes quiet.
+    async fn joined_a_live_copy() -> (Listed, Broker, [Tasks; 3]) {
+        let bus = InProcessBus::new();
+        let mut tasks = [JoinSet::new(), JoinSet::new(), JoinSet::new()];
+        let listed = Listed::new(std::sync::Mutex::new(vec![running_mp(1)]));
+        fake_node(&bus, &listed, &mut tasks[0]).await;
+        for (id, copy) in (1..).zip(&mut tasks[1..]) {
+            let multi = broker(&bus, ServiceKind::Multi, id);
+            start(&multi, &MultiConfig::default(), copy).await.unwrap();
+        }
+        let game = broker(&bus, ServiceKind::Game, 4);
+        publish(&game, 1).await;
+        tasks[1].abort_all();
+        tokio::time::sleep(Duration::from_millis(10)).await;
+
+        (listed, game, tasks)
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_copy_joining_a_live_one_answers_only_after_a_refresh_and_with_what_it_heard() {
+        let (_listed, game, _tasks) = joined_a_live_copy().await;
+        let early = got(&game, 1).await;
+        assert!(
+            matches!(early, Err(BrokerError::NoResponders { .. })),
+            "a cold copy stays quiet: {early:?}"
+        );
+
+        tokio::time::sleep(WARM_UP + WARM_CHECK).await;
+        let listing = got(&game, 1).await.unwrap().listing;
+        assert_eq!(listing.map(|listing| listing.uid), Some(1));
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_warming_copy_answers_at_once_when_node_drops_the_live_one() {
+        let (listed, game, _tasks) = joined_a_live_copy().await;
+        tokio::time::sleep(WARM_CHECK * 2).await;
+        assert!(got(&game, 1).await.is_err(), "still warming");
+
+        listed.lock().unwrap().clear();
+        tokio::time::sleep(WARM_CHECK * 2).await;
+        let listing = got(&game, 1).await.unwrap().listing;
+        assert_eq!(listing.map(|listing| listing.uid), Some(1));
     }
 }

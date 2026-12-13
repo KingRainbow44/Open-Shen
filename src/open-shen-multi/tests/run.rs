@@ -5,11 +5,16 @@ use open_shen_multi::{MultiConfig, MultiError, MultiService, run};
 use open_shen_resources::ResourcesConfig;
 use open_shen_transport::catalogue::{multi, node};
 use open_shen_transport::multi::{Partition, PartitionMap};
-use open_shen_transport::proto::{GetFriendsReq, GetMailsReq, ListServersRsp, ServerInfo};
+use open_shen_transport::proto::{
+    AddMatchUnitReq, GetFriendsReq, GetMailsReq, GetMpStatusReq, ListServersRsp, MatchKindBin,
+    MatchPlayerInfo, MpListingBin, MpSettingKind, ServerInfo, SyncMatchUnitReq,
+    UpdateMpStatusNotify,
+};
 use open_shen_transport::{
     Broker, BrokerConfig, BrokerError, Context, Delivery, FailStatus, Identity, InProcessBus,
     QueueGroup, Region, Scope, ServerId, ServiceKind,
 };
+use open_shen_types::Retcode;
 use tokio::task::JoinSet;
 use tokio::time::Instant;
 use tokio_util::sync::CancellationToken;
@@ -338,6 +343,137 @@ async fn two_multis_on_jetstream_split_the_partitions_and_a_dead_ones_move_withi
         tokio::time::sleep(Duration::from_millis(250)).await;
     }
     println!("failover took {:?}", died.elapsed());
+
+    shutdown.cancel();
+    multis.remove(1).await.unwrap().unwrap();
+}
+
+/// Node answering `server.list` with nobody, so no partition count or warm copy is seen.
+async fn empty_nats_node(region: &str) {
+    let node = nats_broker(region, ServiceKind::Node, 1).await;
+    let group = Delivery::Queue(QueueGroup::service(ServiceKind::Node));
+    let mut list = node
+        .serve(&node.route(&node::SERVER_LIST), group)
+        .await
+        .unwrap();
+    tokio::spawn(async move {
+        while let Some(request) = list.next().await {
+            request.reply(&ListServersRsp::default()).await.unwrap();
+        }
+    });
+}
+
+const DUNGEONS: [u32; 4] = [5100, 5101, 5102, 5103];
+
+/// Each dungeon's unit sync retcode, or `None` while nobody serves its match partition.
+async fn synced(game: &Broker) -> Vec<Option<Retcode>> {
+    let mut retcodes = Vec::new();
+    for (uid, dungeon) in (1..).zip(DUNGEONS) {
+        let route = game.route_part(&multi::MATCH_UNIT_SYNC, (dungeon % 4) as u16);
+        let request = SyncMatchUnitReq { uid, ..SyncMatchUnitReq::default() };
+        match game.request(&route, &request, &Context::default()).await {
+            Ok(synced) => retcodes.push(Some(Retcode(synced.retcode))),
+            Err(BrokerError::NoResponders { .. } | BrokerError::Timeout { .. }) => {
+                retcodes.push(None);
+            }
+            Err(other) => panic!("dungeon {dungeon}: {other:?}"),
+        }
+    }
+
+    retcodes
+}
+
+async fn listed_uid(game: &Broker, uid: u32) -> Option<u32> {
+    let route = game.route_part(&multi::MP_STATUS_GET, 0);
+    let request = GetMpStatusReq { uid, ..GetMpStatusReq::default() };
+    let got = game.request(&route, &request, &Context::default()).await;
+
+    got.ok()?.listing.map(|listing| listing.uid)
+}
+
+#[tokio::test]
+#[ignore = "needs a JetStream server at OPEN_SHEN_TEST_JETSTREAM_URL"]
+async fn two_multis_on_jetstream_share_the_directory_and_split_the_match_pools() {
+    let region = format!("pools{}", std::process::id());
+    empty_nats_node(&region).await;
+    let shutdown = CancellationToken::new();
+    let mut multis = Vec::new();
+    for id in [1, 2] {
+        let broker = nats_broker(&region, ServiceKind::Multi, id).await;
+        let pools = config(&[MultiService::Mp, MultiService::Match], 4, &[]);
+        multis.push(tokio::spawn(run(pools, broker, shutdown.clone())));
+    }
+    let game = nats_broker(&region, ServiceKind::Game, 4).await;
+    let started = Instant::now();
+    while synced(&game).await.contains(&None) {
+        assert!(
+            started.elapsed() < Duration::from_secs(40),
+            "match never served"
+        );
+        tokio::time::sleep(Duration::from_millis(250)).await;
+    }
+
+    let listing = MpListingBin {
+        uid: 5,
+        setting: MpSettingKind::FREE,
+        ..MpListingBin::default()
+    };
+    let update = UpdateMpStatusNotify {
+        listing: Some(listing),
+        ..UpdateMpStatusNotify::default()
+    };
+    let route = game.topic_part(&multi::MP_STATUS_UPDATE, 0);
+    game.publish(&route, &update, &Context::default())
+        .await
+        .unwrap();
+    for (uid, dungeon) in (1..).zip(DUNGEONS) {
+        let unit = AddMatchUnitReq {
+            kind: MatchKindBin::DUNGEON,
+            target_id: dungeon,
+            players: vec![MatchPlayerInfo { uid, ..MatchPlayerInfo::default() }],
+            ..AddMatchUnitReq::default()
+        };
+        let route = game.route_part(&multi::MATCH_UNIT_ADD, (dungeon % 4) as u16);
+        let added = game
+            .request(&route, &unit, &Context::default())
+            .await
+            .unwrap();
+        assert_eq!(Retcode(added.retcode), Retcode::SUCC, "dungeon {dungeon}");
+    }
+    tokio::time::sleep(Duration::from_millis(250)).await;
+    for _ in 0..8 {
+        assert_eq!(listed_uid(&game, 5).await, Some(5));
+    }
+
+    multis[0].abort();
+    let died = Instant::now();
+    tokio::time::sleep(Duration::from_millis(500)).await;
+    for _ in 0..8 {
+        assert_eq!(
+            listed_uid(&game, 5).await,
+            Some(5),
+            "the other copy answers at once"
+        );
+    }
+    let mut after = synced(&game).await;
+    assert!(
+        after.contains(&None),
+        "each multi held part of the pools: {after:?}"
+    );
+    while after.contains(&None) {
+        assert!(died.elapsed() < FAILOVER_BUDGET, "still dark: {after:?}");
+        tokio::time::sleep(Duration::from_millis(250)).await;
+        after = synced(&game).await;
+    }
+    println!("match failover took {:?}", died.elapsed());
+    assert!(
+        after.contains(&Some(Retcode::SUCC)),
+        "kept pools keep their units: {after:?}"
+    );
+    assert!(
+        after.contains(&Some(Retcode::MATCH_NOT_IN_MATCH)),
+        "moved pools start empty: {after:?}"
+    );
 
     shutdown.cancel();
     multis.remove(1).await.unwrap().unwrap();

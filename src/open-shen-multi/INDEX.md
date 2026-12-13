@@ -21,14 +21,16 @@ picked by config, the player-keyed ones partitioned by uid over several processe
   bumping the revision; `pack_entries` from `Server/ActivitySchedule` rows and `merged`, an
   operator entry replacing the pack entry with its kind and id.
 - `src/activity/mod.rs`: `start`: serves `activity.global.get`, `activity.calendar.set` and
-  `activity.calendar.remove` on partition 0.
-- `src/activity/service.rs`: `ActivityService`: the stored operator calendar (`CalendarBin`),
-  loaded on first use, served merged over the pack entries, write-through saves and the
-  `R.game.activity.changed` notice.
+  `activity.calendar.remove` on partition 0 from this multi's copy, which `activity.changed` (a
+  fanout) drops on a newer revision.
+- `src/activity/service.rs`: `ActivityService`: this multi's copy of the stored operator calendar
+  (`CalendarBin`), loaded on first use and again after 60 s or a peer's newer revision, served
+  merged over the pack entries, write-through saves (a peer's save first reloads and edits again,
+  up to three saves) and the `R.game.activity.changed` notice.
 - `src/blueprint/index.rs`: `ShareCode` (ten ASCII digits, zero padded, the record key) and the
   256 KiB layout cap.
 - `src/blueprint/mod.rs`: `start`: serves `blueprint.publish`, `blueprint.lookup`,
-  `blueprint.delete` and `blueprint.update` on partition 0.
+  `blueprint.delete` and `blueprint.update` on partition 0, on every multi.
 - `src/blueprint/service.rs`: `BlueprintService`: publish (a random free key, redrawn when taken,
   deleted again, best effort, when its save fails), lookup (`HOME_BLUEPRINT_NOT_EXIST`),
   owner-only delete and owner-only update of the copy flag (`deny_copy`) over
@@ -122,17 +124,18 @@ picked by config, the player-keyed ones partitioned by uid over several processe
   character order as the 7.2 `GCGMessage` cases the base schema names.
 - `src/lease.rs`: `Mode` (static on the in-process and hub brokers, else shared leases over
   `<region>_multi_leases` and `<region>_multi_state`) and `Mode::follow` (wins every static
-  partition, or starts the one `Runner` holding every service's leases), `Owned` (the held
-  partitions, `check` before every blob write), `PartitionHooks` and `Follower` (serves a
-  partition from `Won`, aborts and forgets it on `Lost`); tests of the split and the failover
-  budget.
+  partition and every replicated service's partition 0 at once, and starts the one `Runner`
+  holding the other services' leases), `Owned` (the held partitions, `check` before every blob
+  write), `PartitionHooks` and `Follower` (serves a partition from `Won`, aborts and forgets it on
+  `Lost`); tests of the split, the failover budget and a replicated service on every multi.
 - `src/lib.rs`: `run` (the lease `Mode`, no services refused, the count check, the `alive` guard
   on static partitions, the pack's item, dungeon, gacha and activity areas read into `Limits` on
   a blocking thread, each service's partition hooks and lease follower: the mail, social and
-  offline services and the duel rooms per partition, the calendar, the blueprint index, the
-  co-op directory and the match pools on partition 0, node presence with the `services` and
+  offline services, the duel rooms and the match pools per partition, the calendar, the
+  blueprint index and the co-op directory on partition 0 of every multi, node presence with the `services` and
   `partitions` endpoints, the leases released by their own token after the subjects stop, a
-  `serve` pin refused on leases) and `MultiError`; the region's admin clock (`follow_clock`), which mail, social, the blueprint
+  `serve` pin refused on leases) and `MultiError`; its tests include two multis on shared
+  in-process leases answering the replicated services alike and splitting the match pools; the region's admin clock (`follow_clock`), which mail, social, the blueprint
   index, the match confirm deadlines and the duel rooms read wall time through.
 - `src/limits.rs`: `Limits`, the pack's banner row ids and calendar entries, the mail cap (`CONST_VALUE_MAIL_MAX_NUM` slot 0) and the friend,
   ask and blacklist caps (`CONST_VALUE_SOCIAL_CONFIG` slots 0 to 2) from the pack, each social
@@ -173,8 +176,8 @@ picked by config, the player-keyed ones partitioned by uid over several processe
   asking about new plugins first with feature `plugins`.
 - `src/matching/bin.rs`: `MatchKind`, `RemoveReason` and `MatchPlayer` from and to `multi.proto`,
   and `notifies`, each effect as one `MatchResultNotify` per player it concerns.
-- `src/matching/mod.rs`: `start`: serves the `match.unit.*` subjects on partition 0 through one
-  actor with a 1 s match pass.
+- `src/matching/mod.rs`: `start`: serves the `match.unit.*` subjects of one partition, the pools
+  of the match ids it holds, through one actor with a 1 s match pass.
 - `src/matching/pool.rs`: `Pool`, one official match pool: host and guest placement (world level,
   room, blacklists, the 20-host sample, official 3.4's new player comparator), slots, finish,
   timeouts, confirm timeouts and rematches, member reports and syncs; team pools (general, formed
@@ -197,17 +200,18 @@ picked by config, the player-keyed ones partitioned by uid over several processe
 - `src/mp.rs`: `MpDirectory` (listings, `host_of`, the joinable sample of all but the viewer and
   its blacklist, expiry, `ListingVersion` and the removal tombstones that drop a versioned status
   older than the last one seen for its uid; an unversioned one from an older game is applied) and
-  `start`, the
-  `mp.status.*` actor on partition 0.
+  `start`, this multi's copy on partition 0: the `mp.status.*` topics as a fanout, list and get
+  answered at once, or after 65 s (one game refresh) while node lists another multi running mp.
 - `src/plugin.rs`: `Plugins`, a no-op without feature `plugins` or a loaded plugin: the
   `mail.send` check, `social.friend_requested` and `match.matched`.
 - `src/proto.rs`: Includes the generated `open_shen.multi.rs`; lock and golden-byte tests.
-- `src/service/mod.rs`: `MultiService` and its labels, the region-wide set, the `(service,
+- `src/service/mod.rs`: `MultiService` and its labels, the replicated set (activity, blueprint,
+  mp), multi's `queue` group, the `(service,
   partition)` assignments, the `alive` subjects and the guard that asks them (static partitions
   only); a moved partition's `Fence` error is `Unavailable`; `Fail`,
   `serve_rpc` (a partition subject served under the in-flight cap), `serve_topic` (a
   queue-group topic that waits for a permit) and `serve_topic_in_order` (one message at a time,
-  in delivery order).
+  in delivery order, queued or fanned out).
 - `src/service/partition.rs`: The served partition list and the count check against node's server
   list.
 - `src/social/bin.rs`: `SocialRecord` and `Conversation` to and from `SocialBin` and `ChatBin`,
@@ -243,5 +247,6 @@ picked by config, the player-keyed ones partitioned by uid over several processe
 - `tests/run.rs`: `run` on the in-process broker against a stub node, over the resources
   crate's `pack-minimal`: a second multi on a served
   partition, another partition count, no services, the mail and social subjects of served
-  partitions only; two multis on JetStream splitting the partitions and failing over (ignored
-  without `OPEN_SHEN_TEST_JETSTREAM_URL`).
+  partitions only; two multis on JetStream splitting the partitions and failing over, and sharing
+  the co-op directory while splitting the match pools (ignored without
+  `OPEN_SHEN_TEST_JETSTREAM_URL`).
