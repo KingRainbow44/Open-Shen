@@ -28,7 +28,7 @@ const JOIN_LIST_LIMIT: usize = 20;
 const EXPIRE_EVERY: Duration = Duration::from_secs(1);
 /// One game refresh and some slack: a copy joining a live one answers once it heard everyone.
 const WARM_UP: Duration = Duration::from_secs(65);
-/// How often a warming copy checks node still lists another one answering meanwhile.
+/// How often a warming copy checks another one still answers meanwhile.
 const WARM_CHECK: Duration = Duration::from_secs(2);
 const QUEUE: usize = 256;
 
@@ -337,7 +337,7 @@ pub(crate) async fn start(
     let topic = &multi::MP_STATUS_REMOVE;
     serve_topic_in_order(broker, topic, tag, Delivery::Fanout, tasks, remove).await?;
 
-    if another_copy(broker).await {
+    if another_copy_answers(broker).await {
         let broker = broker.clone();
         tasks.spawn(async move {
             warm_up(&broker).await;
@@ -386,10 +386,24 @@ async fn another_copy(broker: &Broker) -> bool {
         })
 }
 
-/// Waits for a full refresh, or until node drops the last other copy (15 s after it dies).
+/// Node lists another copy and one answers: a copy still warming up isn't worth waiting for.
+async fn another_copy_answers(broker: &Broker) -> bool {
+    if !another_copy(broker).await {
+        return false;
+    }
+
+    let route = broker.route_part(&multi::MP_STATUS_GET, PartitionMap::REGION.0);
+    let probe = GetMpStatusReq::default();
+    broker
+        .request(&route, &probe, &Context::default())
+        .await
+        .is_ok()
+}
+
+/// Waits for a full refresh, or until no other copy answers.
 async fn warm_up(broker: &Broker) {
     let until = tokio::time::Instant::now() + WARM_UP;
-    while tokio::time::Instant::now() < until && another_copy(broker).await {
+    while tokio::time::Instant::now() < until && another_copy_answers(broker).await {
         tokio::time::sleep(WARM_CHECK).await;
     }
 }
@@ -943,47 +957,82 @@ mod tests {
         }
     }
 
-    /// Copy 1 runs and node lists it; copy 2 joins and hears uid 1, then copy 1 goes quiet.
-    async fn joined_a_live_copy() -> (Listed, Broker, [Tasks; 3]) {
+    /// Copy 1 answers with uid 1 listed, then copy 2 joins, node lists both and uid 2 is heard.
+    async fn joined_a_live_copy() -> (InProcessBus, Broker, [Tasks; 3]) {
         let bus = InProcessBus::new();
         let mut tasks = [JoinSet::new(), JoinSet::new(), JoinSet::new()];
         let listed = Listed::new(std::sync::Mutex::new(vec![running_mp(1)]));
         fake_node(&bus, &listed, &mut tasks[0]).await;
-        for (id, copy) in (1..).zip(&mut tasks[1..]) {
-            let multi = broker(&bus, ServiceKind::Multi, id);
-            start(&multi, &MultiConfig::default(), copy).await.unwrap();
-        }
         let game = broker(&bus, ServiceKind::Game, 4);
+        let first = broker(&bus, ServiceKind::Multi, 1);
+        start(&first, &MultiConfig::default(), &mut tasks[1])
+            .await
+            .unwrap();
         publish(&game, 1).await;
-        tasks[1].abort_all();
-        tokio::time::sleep(Duration::from_millis(10)).await;
 
-        (listed, game, tasks)
+        let second = broker(&bus, ServiceKind::Multi, 2);
+        start(&second, &MultiConfig::default(), &mut tasks[2])
+            .await
+            .unwrap();
+        listed.lock().unwrap().push(running_mp(2));
+        publish(&game, 2).await;
+
+        (bus, game, tasks)
+    }
+
+    /// The listed uid of `uid` from two asks in a row, so each copy answering gets a turn.
+    async fn asked_twice(game: &Broker, uid: u32) -> [Option<u32>; 2] {
+        let mut answers = [None, None];
+        for answer in &mut answers {
+            let got = got(game, uid).await.unwrap();
+            *answer = got.listing.map(|listing| listing.uid);
+        }
+
+        answers
     }
 
     #[tokio::test(start_paused = true)]
     async fn a_copy_joining_a_live_one_answers_only_after_a_refresh_and_with_what_it_heard() {
-        let (_listed, game, _tasks) = joined_a_live_copy().await;
-        let early = got(&game, 1).await;
-        assert!(
-            matches!(early, Err(BrokerError::NoResponders { .. })),
-            "a cold copy stays quiet: {early:?}"
+        let (_bus, game, _tasks) = joined_a_live_copy().await;
+        assert_eq!(
+            asked_twice(&game, 1).await,
+            [Some(1); 2],
+            "only copy 1 answers"
         );
 
         tokio::time::sleep(WARM_UP + WARM_CHECK).await;
-        let listing = got(&game, 1).await.unwrap().listing;
-        assert_eq!(listing.map(|listing| listing.uid), Some(1));
+        let mut before_it_joined = asked_twice(&game, 1).await;
+        before_it_joined.sort_unstable();
+        assert_eq!(before_it_joined, [None, Some(1)]);
+        assert_eq!(asked_twice(&game, 2).await, [Some(2); 2]);
     }
 
     #[tokio::test(start_paused = true)]
-    async fn a_warming_copy_answers_at_once_when_node_drops_the_live_one() {
-        let (listed, game, _tasks) = joined_a_live_copy().await;
-        tokio::time::sleep(WARM_CHECK * 2).await;
-        assert!(got(&game, 1).await.is_err(), "still warming");
+    async fn a_warming_copy_answers_once_the_live_one_stops_answering() {
+        let (_bus, game, mut tasks) = joined_a_live_copy().await;
+        tasks[1].abort_all();
+        tokio::time::sleep(Duration::from_millis(10)).await;
+        assert!(got(&game, 2).await.is_err(), "still warming");
 
-        listed.lock().unwrap().clear();
         tokio::time::sleep(WARM_CHECK * 2).await;
-        let listing = got(&game, 1).await.unwrap().listing;
-        assert_eq!(listing.map(|listing| listing.uid), Some(1));
+        let listing = got(&game, 2).await.unwrap().listing;
+        assert_eq!(listing.map(|listing| listing.uid), Some(2));
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_copy_restarted_beside_a_warming_one_answers_at_once() {
+        let (bus, game, mut tasks) = joined_a_live_copy().await;
+        tasks[1].abort_all();
+        tokio::time::sleep(Duration::from_millis(10)).await;
+
+        let mut restarted = JoinSet::new();
+        let first = broker(&bus, ServiceKind::Multi, 1);
+        start(&first, &MultiConfig::default(), &mut restarted)
+            .await
+            .unwrap();
+        publish(&game, 3).await;
+
+        let listing = got(&game, 3).await.unwrap().listing;
+        assert_eq!(listing.map(|listing| listing.uid), Some(3));
     }
 }
