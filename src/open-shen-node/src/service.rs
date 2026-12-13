@@ -803,9 +803,38 @@ enum Step {
     Ended(Ended),
 }
 
-/// Reads one partition, trying again on a JetStream error, never once fenced.
+/// Reads one partition in a load slot, first waiting, holding none, for the stored layout.
 ///
-/// Waits as long as it takes for partition 0's owner to store the layout.
+/// Holding one, partition 0's read could queue behind every partition waiting on it.
+async fn read_in_turn(
+    plan: LoadPlan,
+    epoch_base: u64,
+    slots: Arc<Semaphore>,
+) -> Result<Loaded, LoadError> {
+    loop {
+        if plan.partition != PartitionMap::REGION {
+            let mut stored = kv::stored_layout(&plan.region, plan.map, plan.buckets).await;
+            while let Err(LoadError::NoLayout) = stored {
+                debug!(
+                    "partition {} waits for partition 0's layout",
+                    plan.partition.0
+                );
+                tokio::time::sleep(RELOAD_PAUSE).await;
+                stored = kv::stored_layout(&plan.region, plan.map, plan.buckets).await;
+            }
+        }
+        let _slot = slots
+            .acquire()
+            .await
+            .expect("the load semaphore is never closed");
+        match read_partition(plan.clone(), epoch_base).await {
+            Err(LoadError::NoLayout) => {}
+            read => return read,
+        }
+    }
+}
+
+/// Reads one partition, trying again on a JetStream error, never once fenced.
 async fn read_partition(plan: LoadPlan, epoch_base: u64) -> Result<Loaded, LoadError> {
     let mut attempt = 1;
     loop {
@@ -817,11 +846,6 @@ async fn read_partition(plan: LoadPlan, epoch_base: u64) -> Result<Loaded, LoadE
         let partition = plan.partition.0;
         match error {
             LoadError::Kv(KvError::Fenced) => return Err(error),
-            LoadError::NoLayout => {
-                debug!("partition {partition} waits for partition 0: {error}");
-                tokio::time::sleep(RELOAD_PAUSE).await;
-                continue;
-            }
             LoadError::Kv(_) if attempt < LOAD_ATTEMPTS => {
                 warn!("partition {partition} not read, trying again: {error}");
                 tokio::time::sleep(RELOAD_PAUSE).await;
@@ -977,13 +1001,7 @@ impl Node {
         };
         let epoch_base = wall_micros(SystemTime::now())?;
         let slots = self.load_slots.clone();
-        let read = async move {
-            let _slot = slots
-                .acquire_owned()
-                .await
-                .expect("the load semaphore is never closed");
-            (partition, read_partition(plan, epoch_base).await)
-        };
+        let read = async move { (partition, read_in_turn(plan, epoch_base, slots).await) };
         let task = self.loads.spawn(read.in_current_span());
         self.loading.insert(partition, (task, fresh));
 
@@ -5234,5 +5252,31 @@ mod tests {
 
         assert!(asked.is_err(), "asked beside node.started");
         node.stop().await;
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn partition_0_is_read_while_more_partitions_than_load_slots_wait_for_it() {
+        let bus = InProcessBus::new();
+        let admin = broker(&bus, ServiceKind::Admin, 1);
+        let leases = Kv::open_leases(&admin, "dev_node_leases").await.unwrap();
+        let squatter = squat_partition_0(&leases);
+        let config = NodeConfig { partitions: 16, ..NodeConfig::default() };
+        let node = spawn_config(&bus, 1, config).await;
+        settled(&leases, 2, 16).await;
+        let gate = broker(&bus, ServiceKind::Gate, 1);
+
+        squatter.abort();
+        leases.delete("lease.uid.0", None).await.unwrap();
+        let fresh = login_begin_req::Intent::Fresh(true);
+        let served = tokio::time::timeout(WAIT, async {
+            for uid in [16, 1] {
+                while try_begin(&gate, uid, fresh.clone()).await.is_err() {
+                    tokio::time::sleep(Duration::from_millis(200)).await;
+                }
+            }
+        });
+
+        assert!(served.await.is_ok(), "partition 0 or 1 was never read");
+        node.abort();
     }
 }

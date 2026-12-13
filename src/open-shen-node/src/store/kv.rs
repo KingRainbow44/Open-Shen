@@ -196,6 +196,18 @@ pub(crate) async fn guard_legacy_lease(leases: Kv, owner: String, every: Duratio
     }
 }
 
+/// Ok once `meta` names `map`'s counts, `NoLayout` while it is missing or from before partitions.
+pub(crate) async fn stored_layout(
+    region: &StateKv,
+    map: PartitionMap,
+    buckets: u16,
+) -> Result<(), LoadError> {
+    match read_meta(region, META).await? {
+        Some(meta) if meta.partitions != 0 => check_meta(&meta, map, buckets),
+        _ => Err(LoadError::NoLayout),
+    }
+}
+
 /// `meta` from before partitions names no count, so it is taken over, never refused.
 fn check_meta(meta: &NodeMetaBin, map: PartitionMap, buckets: u16) -> Result<(), LoadError> {
     let stored_buckets = meta.buckets.max(1);
@@ -276,10 +288,7 @@ impl NodeKv {
         } = plan;
         // Never served under counts the region didn't agree on: partition 0's owner writes them.
         if partition != PartitionMap::REGION {
-            match read_meta(&region, META).await? {
-                Some(meta) if meta.partitions != 0 => check_meta(&meta, map, buckets)?,
-                _ => return Err(LoadError::NoLayout),
-            }
+            stored_layout(&region, map, buckets).await?;
         }
         let prefix = partition_prefix(partition);
         let stored = read_meta(&kv, &format!("{prefix}{META}")).await?;
