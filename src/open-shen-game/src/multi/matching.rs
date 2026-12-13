@@ -38,7 +38,9 @@ use crate::runtime::RuntimeEnv;
 
 static FAILURES: AtomicU32 = AtomicU32::new(0);
 
-/// The match id of each player's last start here, for a cancel sent once its state is idle.
+/// The match id of each host's last start here, for a cancel sent once its state is idle.
+///
+/// Dropped once the host is idle with nothing left to send, or by the cancel that reads it.
 #[derive(Resource, Default)]
 struct StartedPools(HashMap<Uid, u32>);
 
@@ -90,10 +92,9 @@ fn start_match(world: &mut World, intent: StartMatch) {
     fill_hider_counts(world, &mut players);
     let request = add_request(target, wants_host(world, target), &players, &params, gcg);
     let mut started = world.get_resource_or_init::<StartedPools>();
-    for player in &players {
-        started.0.insert(player.uid, request.target_id);
-    }
-    call(world, uid, &multi::MATCH_UNIT_ADD, request, added);
+    started.0.insert(uid, request.target_id);
+    let pool = pool_of(world, uid);
+    call(world, uid, pool, &multi::MATCH_UNIT_ADD, request, added);
 }
 
 /// A unit member other than `uid` whose own match is running: multi sees one partition only.
@@ -163,7 +164,15 @@ fn cancel_match(world: &mut World, CancelMatch { uid, reason }: CancelMatch) {
         reason: remove_reason(reason),
         ..RemoveMatchUnitReq::default()
     };
-    call(world, uid, &multi::MATCH_UNIT_REMOVE, request, removed);
+    let pool = take_pool(world, uid);
+    call(
+        world,
+        uid,
+        pool,
+        &multi::MATCH_UNIT_REMOVE,
+        request,
+        removed,
+    );
 }
 
 fn confirm_match(world: &mut World, ConfirmMatch { uid, reply }: ConfirmMatch) {
@@ -172,12 +181,21 @@ fn confirm_match(world: &mut World, ConfirmMatch { uid, reply }: ConfirmMatch) {
         agree: reply.is_agree(),
         ..ConfirmMatchReq::default()
     };
-    call(world, uid, &multi::MATCH_UNIT_CONFIRM, request, confirmed);
+    let pool = pool_of(world, uid);
+    call(
+        world,
+        uid,
+        pool,
+        &multi::MATCH_UNIT_CONFIRM,
+        request,
+        confirmed,
+    );
 }
 
 fn sync_unit(world: &mut World, SyncMatchUnit { uid, players }: SyncMatchUnit) {
     let request = sync_request(world, uid, players);
-    call(world, uid, &multi::MATCH_UNIT_SYNC, request, synced);
+    let pool = pool_of(world, uid);
+    call(world, uid, pool, &multi::MATCH_UNIT_SYNC, request, synced);
 }
 
 /// Refills each player, since multi replaces the ones it holds.
@@ -228,10 +246,36 @@ fn pool_of(world: &World, uid: Uid) -> Option<u32> {
     world.get_resource::<StartedPools>()?.0.get(&uid).copied()
 }
 
-/// `rpc` on the partition of `uid`'s pool, then `reply` of its answer into `on_match_reply` here.
+/// `pool_of`, dropping the last start: once the cancel is out nothing else needs it.
+fn take_pool(world: &mut World, uid: Uid) -> Option<u32> {
+    let pool = pool_of(world, uid);
+    if let Some(mut started) = world.get_resource_mut::<StartedPools>() {
+        started.0.remove(&uid);
+    }
+
+    pool
+}
+
+/// Drops `uid`'s last start unless its match still runs here.
+fn forget_if_idle(world: &mut World, uid: Uid) {
+    let player = world.resource::<PlayerIndex>().get(uid);
+    let state = player.and_then(|player| world.get::<MatchState>(player));
+    if state.is_some_and(|state| !state.is_idle()) {
+        return;
+    }
+
+    if let Some(mut started) = world.get_resource_mut::<StartedPools>() {
+        started.0.remove(&uid);
+    }
+}
+
+/// `rpc` on `pool`'s partition, then `reply` of its answer into `on_match_reply` here.
+///
+/// A `Started` reply to an idle player sends a cancel, which still needs the last start.
 fn call<Q, R>(
     world: &mut World,
     uid: Uid,
+    pool: Option<u32>,
     rpc: &'static PartitionRpc<Q, R>,
     request: Q,
     reply: fn(Result<R, String>) -> MultiReply,
@@ -239,7 +283,6 @@ fn call<Q, R>(
     Q: Message + Send + Sync + 'static,
     R: Message + Send + 'static,
 {
-    let pool = pool_of(world, uid);
     let calls = calls(world);
     let sender = calls.clone();
     calls.spawn_then(
@@ -251,7 +294,13 @@ fn call<Q, R>(
             if let Err(error) = &answer {
                 failed(&format!("match call for {uid}"), error);
             }
-            on_match_reply(cx.world, uid, reply(answer));
+
+            let reply = reply(answer);
+            let started = matches!(reply, MultiReply::Started { .. });
+            on_match_reply(cx.world, uid, reply);
+            if !started {
+                forget_if_idle(cx.world, uid);
+            }
         },
     );
 }
@@ -420,6 +469,7 @@ async fn on_match_result(env: &RuntimeEnv, notify: MatchResultNotify) {
 fn match_result(world: &mut World, uid: Uid, event: MatchEvent, duel: Option<CreateGcgDuelRsp>) {
     let refused = refused_card_game(world, uid, &event);
     on_match_event(world, uid, event);
+    forget_if_idle(world, uid);
     super::gcg::on_match_result(world, uid, refused, duel.as_ref());
 }
 
@@ -427,6 +477,7 @@ fn match_result(world: &mut World, uid: Uid, event: MatchEvent, duel: Option<Cre
 #[cfg(not(feature = "feature-gcg"))]
 fn match_result(world: &mut World, uid: Uid, event: MatchEvent, _: Option<CreateGcgDuelRsp>) {
     on_match_event(world, uid, event);
+    forget_if_idle(world, uid);
 }
 
 /// The card game match `uid` refused or let time out, read before the match state drops.
@@ -610,6 +661,41 @@ mod tests {
 
         queued_for(&mut world, MatchTarget::Gcg { match_id: 1101 });
         assert_eq!(pool_of(&world, coop::HOST), Some(1101));
+    }
+
+    fn last_start(world: &World, uid: Uid) -> Option<u32> {
+        world.resource::<StartedPools>().0.get(&uid).copied()
+    }
+
+    #[test]
+    fn a_last_start_is_kept_while_matching_and_forgotten_once_idle() {
+        let (_registry, mut world) = host_world();
+        world.init_resource::<StartedPools>();
+        world
+            .resource_mut::<StartedPools>()
+            .0
+            .insert(coop::HOST, 5008);
+        queued_for(&mut world, MatchTarget::Dungeon(DungeonId(5008)));
+
+        forget_if_idle(&mut world, coop::HOST);
+        assert_eq!(last_start(&world, coop::HOST), Some(5008));
+
+        set_state(&mut world, coop::HOST, MatchState::Idle);
+        forget_if_idle(&mut world, coop::HOST);
+        assert_eq!(last_start(&world, coop::HOST), None);
+    }
+
+    #[test]
+    fn a_cancel_takes_the_last_start_it_is_routed_by() {
+        let (_registry, mut world) = host_world();
+        world.init_resource::<StartedPools>();
+        world
+            .resource_mut::<StartedPools>()
+            .0
+            .insert(coop::HOST, 5008);
+
+        assert_eq!(take_pool(&mut world, coop::HOST), Some(5008));
+        assert_eq!(pool_of(&world, coop::HOST), None);
     }
 
     #[test]
