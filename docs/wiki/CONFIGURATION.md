@@ -429,6 +429,9 @@ lease_ttl_ms = 6000        # the default
 - The NATS server must be version 2.12 or newer, since partition state is written with JetStream
   atomic batches. On an older server, a server that opens a partition state bucket stops with
   `partition state needs NATS 2.12 or newer for atomic batches, the server runs <version>`.
+- One atomic batch holds up to 501 messages: 500 writes and the lease check. If the NATS server
+  limits the size of an atomic batch, keep the limit at 501 or above, or node's larger writes
+  fail.
 - A partition state bucket keeps a deleted key's marker for one second, through JetStream's
   per-message ttl, so a logged-out player leaves nothing behind for the next owner to read. A
   server that opens a state bucket created before this turns the per-message ttl on, which

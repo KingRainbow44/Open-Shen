@@ -1281,3 +1281,12 @@ follow these answers.
     same incarnation sends no `node.started`; nothing is answered past the lease's local deadline;
   - the in-memory fallback logs a warning. Takeover on nats:2.15 with the 6 s ttl: 13.0 s against
     a derived budget of 15 s. In-game checks under PLT-108 and PLT-364 not run.
+- [12-12-2026] (19:40:00) Phase 11 final review on `feat/node-kv-store`:
+  - a takeover kept each server only what was left of its ttl and ran an expiry at once, so nearly
+    every game went down; servers read back now get a full ttl, the first expiry waits a tick and
+    `last_seen_ms` is gone;
+  - a flush over 500 keys went out as parallel batches; it now goes in change order, one batch
+    after another, and only messages whose changes all landed are answered as saved. A game's
+    abort drops a login it committed, for a commit that landed but was answered `Unavailable`;
+  - a resent online status no longer takes a save-wait back. JetStream must accept atomic batches
+    of 501 messages. In-game checks not run.

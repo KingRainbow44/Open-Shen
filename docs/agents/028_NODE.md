@@ -525,7 +525,7 @@ it by uid.
   | Key | Value | Notes |
   |---|---|---|
   | `meta` | `NodeMetaBin`: `epoch_base`, node incarnation, `epoch_floor` | rewritten at every load |
-  | `server.<kind>.<id>` | `NodeServerBin`: incarnation, endpoints, commands, status, load, `last_seen_ms` | no ttl |
+  | `server.<kind>.<id>` | `NodeServerBin`: incarnation, endpoints, commands, status, load | no ttl |
   | `online.<uid>` | `NodePlayerBin` with `pending_until_ms`, a replaced entry as `NodePreviousBin` | |
   | `home.<uid>` | `NodeHomeBin`: game, epoch | |
   | `hold.<uid>` | `NodeHoldBin`: `until_ms` | |
@@ -535,19 +535,26 @@ it by uid.
   keeps moving is never cut off.
 - **Group commit.** The store stays the synchronous `NodeStore`; messages still apply one at a
   time. The loop takes every message ready at once (up to `MAX_BATCH`, 1024) into a batch, then
-  `NodeKv::flush` writes the changed keys in one fenced atomic batch per 500 keys (8 in flight),
-  and only then sends what the batch's messages held back: server changes and kicks, then each
-  reply. Reads are held too, so no answer shows state that was never saved. A write that would
-  store the bytes already stored is skipped (`NodeKv::stored`), which drops refused commits,
-  stale statuses and unchanged nicknames. A failed write is tried twice more (200 and 400 ms
-  later, never after `Fenced`) before the batch answers `Unavailable` and the store is read back.
-  After the flush, a `Lost` already sent by the lease guard (its local deadline, half a ttl after
-  the last renew) fails the batch instead, so an old owner answers nothing past its deadline.
+  `NodeKv::flush` writes the changed keys, each numbered by its first change, oldest first, in
+  fenced atomic batches of `BATCH_WRITES` (500) one after another, and only then sends what the
+  batch's messages held back: server changes and kicks, then each reply. Reads are held too, so
+  no answer shows state that was never saved. A write that would store the bytes already stored
+  is skipped (`NodeKv::stored`), which drops refused commits, stale statuses and unchanged
+  nicknames. A failed write is tried twice more (200 and 400 ms later, never after `Fenced`);
+  then every message whose changes all lie in the batches that landed is answered as saved, the
+  rest `Unavailable`, and the store is read back. A single message changing more than 500 keys
+  (a game's purge, a big re-announce) can still land in part. After the flush, a `Lost` already
+  sent by the lease guard (its local deadline, half a ttl after the last renew) fails the batch
+  instead, so an old owner answers nothing past its deadline.
+- **A commit answered `Unavailable` may have landed.** The game then aborts the login, so an
+  abort from the game holding the entry drops it even once committed; a gate's abort still only
+  rolls back a pending login. Within one epoch a status never moves back (a resent online after a
+  save-wait is ignored).
 - **Wall clock in the bucket.** Pending deadlines and holds store their wall-clock end, so a
-  failover does not stretch them; hosts need NTP (DEPLOYING). A server stores `last_seen_ms`,
-  written on a status change and at most every third of `server_ttl` on heartbeats; a new owner
-  gives it only what is left of its ttl, so a server that died with the old owner is not routed
-  to for a full ttl after the takeover.
+  failover does not stretch them; node hosts need NTP (DEPLOYING). Server liveness is not stored:
+  every server read back gets a full `server_ttl` from the takeover, as its heartbeats went
+  unanswered while no node served, and the first expiry runs one tick after a term starts. A
+  server that died with the old owner stays listed for that ttl unless a probe takes it down.
 - **Epochs.** `epoch_base` is the wall clock in microseconds once, when the bucket is created, so
   new epochs stay above the wall-clock ones games hold. Each load first rewrites `meta`, whose
   revision tops every earlier write, and starts the clock at `epoch_base + revision + 1`, the
@@ -1249,3 +1256,7 @@ player landing on the other), PLT-107 (an admin kick and the online gauge).
   resend. Logins per second (begin, commit, nickname; debug build, nats:2.15, node through a delay
   proxy): 20 to 1282 (256 in flight) and 4723 (1024) at 2 ms RTT; 10 to 651 (256) and 2861
   (1024) at 30 ms. In-game checks under PLT-108 and PLT-364 not run.
+- [12-12-2026] (19:40:00) Final review fixes: servers read back get a full ttl and the first
+  expiry waits a tick (last-seen no longer stored); flushes go out in change order, batch by
+  batch, and each message is answered by whether its own changes landed; a game's abort drops a
+  login it committed; a status never takes a save-wait back online. In-game checks not run.

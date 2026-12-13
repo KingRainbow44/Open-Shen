@@ -999,6 +999,9 @@ Keep every host's clock synchronized with NTP or chrony.
 >   broker, without `jetstream_domain`, or after its bucket is lost. A node started that way on a
 >   clock more than about 71 minutes behind the one it replaces refuses every login epoch its game
 >   servers re-announce, so they kick everyone.
+> - A node with a standby stores the end of each pending login and login hold as a wall-clock
+>   time. A standby whose clock differs from the serving copy's ends them early or late by that
+>   difference.
 > - A server restarted within node's 15 second server TTL is told it has been superseded and
 >   shuts down if its clock is behind its dead process's clock.
 > - sdk hosts count too. With more than one sdk instance, gates and game servers order account
