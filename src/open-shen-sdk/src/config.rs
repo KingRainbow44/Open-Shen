@@ -7,7 +7,7 @@ use open_shen_crypto::PasswordKey;
 use open_shen_data::DatabaseConfig;
 use open_shen_transport::{BrokerConfig, Region};
 use open_shen_types::PermissionSet;
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use tracing::warn;
 use zeroize::Zeroizing;
@@ -80,6 +80,8 @@ pub struct SdkConfig {
     pub gate_addresses: BTreeMap<String, GateEndpoint>,
     /// The origin `/server.json` names for this sdk. Unset or empty, the request's own.
     pub public_url: Option<String>,
+    #[serde(default)]
+    pub socials: Socials,
     /// Present, the sdk serves the `/api/v1` account API.
     pub frontend: Option<FrontendConfig>,
     pub http: HttpConfig,
@@ -110,6 +112,44 @@ pub struct TurnstileConfig {
     pub site_key: String,
     /// The secret is the file's text minus one trailing `\n`, then one `\r`. Never inline.
     pub secret_file: PathBuf,
+}
+
+/// The community links `/server.json` serves as `socials`. Unset or empty, a link is left out.
+#[derive(Clone, Debug, Default, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(deny_unknown_fields)]
+pub struct Socials {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub youtube: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub twitter: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub discord: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub reddit: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub messenger: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub whatsapp: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub homepage: Option<String>,
+}
+
+impl Socials {
+    pub fn is_empty(&self) -> bool {
+        *self == Self::default()
+    }
+
+    fn links_mut(&mut self) -> [(&'static str, &mut Option<String>); 7] {
+        [
+            ("youtube", &mut self.youtube),
+            ("twitter", &mut self.twitter),
+            ("discord", &mut self.discord),
+            ("reddit", &mut self.reddit),
+            ("messenger", &mut self.messenger),
+            ("whatsapp", &mut self.whatsapp),
+            ("homepage", &mut self.homepage),
+        ]
+    }
 }
 
 #[derive(Clone, Copy, Debug, Default, Deserialize, PartialEq, Eq)]
@@ -162,6 +202,7 @@ pub fn load_config(doc: &ConfigDoc) -> Result<SdkConfig, ConfigError> {
     let dispatch: DispatchUrl = doc.section_or_default("dispatch")?;
     config.public_url = origin_url("sdk", config.public_url)?;
     config.dispatch_url = origin_url("dispatch", dispatch.public_url)?;
+    check_socials(&mut config.socials)?;
     let broker: BrokerConfig = doc.section("broker")?;
     if broker.heartbeat_interval_ms == 0 {
         return Err(ConfigError::Invalid {
@@ -219,6 +260,31 @@ fn origin_url(section: &str, url: Option<String>) -> Result<Option<String>, Conf
             key: "public_url",
             detail: format!("`{url}` is not a bare http(s) origin"),
         })
+}
+
+/// Drops the empty links and refuses any other that is not an http(s) URL with a host.
+fn check_socials(socials: &mut Socials) -> Result<(), ConfigError> {
+    for (key, link) in socials.links_mut() {
+        let Some(url) = link.take().filter(|url| !url.is_empty()) else {
+            continue;
+        };
+
+        let parsed = reqwest::Url::parse(&url);
+        let web = parsed.is_ok_and(|parsed| {
+            matches!(parsed.scheme(), "http" | "https") && parsed.host().is_some()
+        });
+        if !web {
+            return Err(ConfigError::Invalid {
+                path: "sdk.socials".into(),
+                key,
+                detail: format!("`{url}` is not an http(s) URL"),
+            });
+        }
+
+        *link = Some(url);
+    }
+
+    Ok(())
 }
 
 /// `pem` or `der` under `keys_dir`, never both.
@@ -480,6 +546,29 @@ kind = "in_process"
         );
         let doc = ConfigDoc::from_parts(&text, Vec::new()).unwrap();
         assert_eq!(rejected_key(load_config(&doc)), "heartbeat_interval_ms");
+    }
+
+    #[test]
+    fn social_links_must_be_web_urls_and_empty_ones_are_unset() {
+        let socials = |links: &str| load("", &format!("[sdk.socials]\n{links}"));
+        let loaded = socials("discord = \"https://discord.gg/x\"\nreddit = \"\"").unwrap();
+        assert_eq!(
+            loaded.socials.discord.as_deref(),
+            Some("https://discord.gg/x")
+        );
+        assert_eq!(loaded.socials.reddit, None);
+        assert!(load("", "").unwrap().socials.is_empty());
+
+        for bad in [
+            "javascript:alert(1)",
+            "discord.gg/x",
+            "ftp://x.org",
+            "https://",
+        ] {
+            let result = socials(&format!("homepage = {bad:?}"));
+            assert_eq!(rejected_key(result), "homepage", "{bad}");
+        }
+        assert!(socials("mastodon = \"https://x.org\"").is_err());
     }
 
     #[test]
