@@ -6,7 +6,7 @@ use open_shen_transport::proto::{
     FieldRemapEntry, ProtoClearRemapsReq, ProtoLoadSchemaReq, ProtoRemapReq,
 };
 
-use crate::commands::handler::Handler;
+use crate::commands::line::handler::Handler;
 
 const REMAP_EXAMPLE: &str = "SceneEntityInfo.entity_id=9";
 

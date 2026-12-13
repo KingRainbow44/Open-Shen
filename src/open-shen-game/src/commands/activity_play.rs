@@ -17,7 +17,7 @@ use open_shen_world_gadget::custom_gadget::tree::TreeNode;
 use open_shen_world_play::multistage;
 use open_shen_world_play::multistage::hide_and_seek::{HideAndSeekPlay, HideAndSeekStage};
 
-use super::world::uid_of;
+use super::line::world::uid_of;
 use crate::seam::activity::hide_and_seek::{
     running_play, start_hide_and_seek, start_hide_and_seek_by_match, world_team,
 };
@@ -394,7 +394,7 @@ mod tests {
     use open_shen_commands::CommandDef;
 
     use super::*;
-    use crate::commands::handler::Handler;
+    use crate::commands::line::handler::Handler;
     use crate::commands::testing::{
         assert_canonical_round_trips, assert_split_as_listed, canonical,
     };

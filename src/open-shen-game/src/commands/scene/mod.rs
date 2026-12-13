@@ -568,7 +568,7 @@ mod tests {
     use open_shen_commands::CommandDef;
 
     use super::*;
-    use crate::commands::handler::Handler;
+    use crate::commands::line::handler::Handler;
     use crate::commands::testing::{assert_canonical_round_trips, assert_split_as_listed, parsed};
 
     fn suite() -> CommandDef<Handler> {

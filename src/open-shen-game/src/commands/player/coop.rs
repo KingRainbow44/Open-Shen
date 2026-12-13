@@ -5,7 +5,7 @@ use open_shen_commands::{
 };
 use open_shen_ecs::prelude::{Entity, World, target_uid};
 
-use crate::commands::handler::Handler;
+use crate::commands::line::handler::Handler;
 use crate::coop::availability::{normal_quest_block, unlock_quest_block};
 use crate::coop::mp_block;
 

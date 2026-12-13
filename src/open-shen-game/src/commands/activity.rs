@@ -17,7 +17,7 @@ use open_shen_feature_activity::dungeon_context::{
 };
 use open_shen_types::{DungeonId, PointId, Retcode};
 
-use super::world::uid_of;
+use super::line::world::uid_of;
 
 pub(crate) fn act_dungeon() -> WorldCommand {
     let difficulty = || arg("difficulty", number());
@@ -219,7 +219,7 @@ mod tests {
     use open_shen_commands::CommandDef;
 
     use super::*;
-    use crate::commands::handler::Handler;
+    use crate::commands::line::handler::Handler;
     use crate::commands::testing::{
         assert_canonical_round_trips, assert_split_as_listed, canonical,
     };

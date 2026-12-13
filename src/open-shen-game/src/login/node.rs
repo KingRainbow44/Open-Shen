@@ -29,6 +29,7 @@ use tracing::{Instrument, debug, error, info, warn};
 use super::account::{SdkSequences, run_rechecks};
 use super::resend::{Sent, Uids, resend};
 use super::{LoginEpoch, PendingTransfer, nickname};
+use crate::commands::line::remote;
 use crate::runtime::{RuntimeEnv, SessionRef, SessionTable, WorldCx};
 use crate::save::offline;
 use crate::save::queue::{AckOutcome, AfterAck, AggregateKey, SaveEvent};
@@ -393,7 +394,7 @@ pub(super) async fn start_presence_with(
         ..Endpoint::default()
     }];
 
-    let commands = crate::commands::remote::reported(&env.commands.get());
+    let commands = remote::reported(&env.commands.get());
     let (load, load_rx) = watch::channel(LoadReport::default());
     let (presence, mut events) =
         Presence::start(broker, region, endpoints, commands, load_rx, heartbeat);
@@ -434,7 +435,7 @@ pub(super) async fn start_presence_with(
                 }
                 Some(push) = pushes.next() => offline::on_push(&env, push.message),
                 Ok(()) = command_changes.changed() => {
-                    command_list.send_replace(crate::commands::remote::reported(&env.commands.get()));
+                    command_list.send_replace(remote::reported(&env.commands.get()));
                 }
                 change = account_changes.next(), if account_feed => match change {
                     Some(change) => change.context.span().in_scope(|| {

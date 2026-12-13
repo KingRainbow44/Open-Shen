@@ -9,7 +9,7 @@ use open_shen_player_core::avatar::by_id;
 use open_shen_transport::admin::AdminError;
 use open_shen_types::{AvatarId, Guid, Retcode, Uid};
 
-use crate::commands::handler::Handler;
+use crate::commands::line::handler::Handler;
 
 pub(in crate::commands) fn team() -> CommandDef<Handler> {
     let avatars = ArgType::repeat(ArgType::lookup(LookupKey::Avatar), 1);

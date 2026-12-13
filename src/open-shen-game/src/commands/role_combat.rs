@@ -3,7 +3,7 @@
 use open_shen_commands::{Args, Failure, Reply, TargetRule, command, literal, player, text};
 use open_shen_ecs::prelude::{Entity, World, WorldCommand, WorldExec};
 
-use super::world::uid_of;
+use super::line::world::uid_of;
 
 pub(crate) fn role_combat() -> WorldCommand {
     command("rolecombat", "command.rolecombat")
@@ -50,7 +50,7 @@ fn reset(world: &mut World, player: Entity, _: &Args) -> Result<Reply, Failure> 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::commands::handler::Handler;
+    use crate::commands::line::handler::Handler;
     use crate::commands::testing::{
         assert_canonical_round_trips, assert_split_as_listed, canonical,
     };

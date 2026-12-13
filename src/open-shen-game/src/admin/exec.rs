@@ -1140,7 +1140,8 @@ fn custom(
     let tree = registry.world_command(&op.name).ok_or_else(unknown)?;
     let hash = registry.tree_hash(&op.name);
 
-    commands::world::run(world, player, tree, hash, op, lang, caller).map_err(ExecError::Custom)
+    commands::line::world::run(world, player, tree, hash, op, lang, caller)
+        .map_err(ExecError::Custom)
 }
 
 #[cfg(test)]
@@ -1200,7 +1201,7 @@ mod tests {
 
     use super::*;
     use crate::commands::CommandRegistry;
-    use crate::commands::handler::Handler;
+    use crate::commands::line::handler::Handler;
     use crate::runtime::testing::fixture_pack;
 
     fn rain(

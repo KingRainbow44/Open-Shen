@@ -12,7 +12,7 @@ use tokio::sync::mpsc::{self, error::TrySendError};
 use tracing::debug;
 
 use crate::commands::Executed;
-use crate::commands::handle::{Console, TargetMemory, not_serving};
+use crate::commands::line::{Console, TargetMemory, not_serving};
 use crate::config::ConsoleConfig;
 use crate::login::LoginEpoch;
 use crate::login::language::{ClientLanguage, text_map};

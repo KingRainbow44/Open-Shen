@@ -49,7 +49,7 @@ fn cast(world: &mut World, player: Entity, args: &Args) -> Result<Reply, Failure
 mod tests {
     use open_shen_commands::CommandDef;
 
-    use crate::commands::handler::Handler;
+    use crate::commands::line::handler::Handler;
     use crate::commands::testing::parsed;
 
     fn fishing() -> CommandDef<Handler> {

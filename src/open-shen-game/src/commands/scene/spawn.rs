@@ -8,7 +8,7 @@ use open_shen_commands::{
 };
 use open_shen_transport::admin::{AdminOp, SpawnKind, SpawnOp, admin_op};
 
-use crate::commands::handler::Handler;
+use crate::commands::line::handler::Handler;
 use crate::commands::stock_op;
 
 /// The executor checks these again: `admin.command` also arrives from other senders.

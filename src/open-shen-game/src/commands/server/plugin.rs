@@ -6,7 +6,7 @@ use open_shen_commands::{
 use open_shen_i18n::Locale;
 use open_shen_plugin_host::{ConsoleCommand, run_console};
 
-use crate::commands::handler::Handler;
+use crate::commands::line::handler::Handler;
 use crate::runtime::RuntimeEnv;
 
 /// Never asked about by a `command.run` checker, so a plugin can't keep itself running.
@@ -75,7 +75,7 @@ fn ran(command: &ConsoleCommand, locale: Locale) -> Reply {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::commands::registry::CommandRegistry;
+    use crate::commands::line::registry::CommandRegistry;
     use crate::commands::testing::{Ran, line_required, refused, run};
 
     fn id_of(line: &str) -> Option<String> {

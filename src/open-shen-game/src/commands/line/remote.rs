@@ -1,9 +1,8 @@
 use open_shen_commands::{Builtin, CommandTree};
 use open_shen_transport::proto::{CommandInfo, CommandTargetRule};
 
-use super::CommandRegistry;
 use super::handler::Handler;
-use super::registry::{is_world, one_line_usage};
+use super::registry::{CommandRegistry, is_world, one_line_usage};
 
 /// What a game reports to node for a builtin: no node, no tree, run on any game.
 fn builtin_info(tree: &CommandTree<Builtin>) -> CommandInfo {

@@ -24,8 +24,8 @@ use tracing::{error, info, warn};
 
 use super::world::call;
 use super::{GamePlugins, PluginWorld};
-use crate::commands::handle::Console;
-use crate::commands::handler::Handler;
+use crate::commands::line::Console;
+use crate::commands::line::handler::Handler;
 use crate::commands::{CommandRegistry, LiveCommands};
 use crate::runtime::RuntimeEnv;
 
@@ -506,8 +506,8 @@ mod tests {
     use open_shen_world_scene::scene::SceneRoot;
 
     use super::*;
-    use crate::commands::handler::prepare;
-    use crate::commands::hooks::GameHooks;
+    use crate::commands::line::handler::prepare;
+    use crate::commands::line::hooks::GameHooks;
     use crate::commands::testing::{ME, parsed_with_handler};
     use crate::config::ConsoleConfig;
     use crate::plugin::testing::{

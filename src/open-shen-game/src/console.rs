@@ -165,7 +165,7 @@ mod editor {
 
     use super::serve_lines;
     use crate::commands::ConsoleHandle;
-    use crate::commands::handle::NoPlayers;
+    use crate::commands::line::NoPlayers;
     use crate::config::ConsoleColor;
 
     type LineEditor = rustyline::Editor<Completion, MemHistory>;

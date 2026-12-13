@@ -32,26 +32,40 @@ lookup their arguments resolve through, the dispatcher every frontend awaits (`C
   the opponent's only), `dice` and `hand` as
   the multi GM `GcgGmReq` for the active duel through `multi::gcg::gm_duel`; the seam registers it
   with feature-gcg's plugin.
-- `handle.rs`: `ConsoleHandle` (also `RuntimeEnv.console`, so a world reaches it; a stdin line
-  reads names in `[game.console] language`; the operator's `suggest` and `players` for the console
-  editor), `not_serving` and `Console`, the game's `Dispatcher` every frontend awaits, refreshed
-  from node's table, with `suggest` and `lang_of`, a line naming no language sent in the
-  console's; `TargetMemory`, a frontend's remembered target, and `TargetMemories`, the console's
-  per uid; `NoPlayers`.
-- `handler.rs`: `Handler` (`Op`, `Account`, `Proto`, `Local` and `World` for this game's commands,
-  `Plugin` for a server plugin's with feature `plugins`, or another game's command), `OpBuilder`,
-  `AccountBuilder`, `ProtoBuilder`, `LocalBuilder`, `LocalRun` (a local command's args, or an
-  untargeted plugin command for its service instance), `prepare` (a built op, account call or gate
-  change, a world command's typed and canonical words as a `CustomOp` with its tree hash, another
-  game's with the hash that game sent; for a tree-less peer's command, `Remote(None)`, its raw
-  words, kept for one release).
 - `home.rs`: With feature-home, `home unlock_module <player> <module>` (official GM `HOME
   UNLOCK_MODULE`, no module row check) and `home level <player> <trust_rank>` (the seam's
   `home::set_level_by_gm`); the seam registers it with world-home's and feature-home's plugins.
-- `hooks.rs`: `GameHooks`, the dispatcher's hooks: `prepare` through `handler.rs`, `PackLookup` in
-  the line's language with the pack's `GroupIndex`, `locale` from the line's language through `Lang`, local runs off the async threads, the audit tracker with the reply
-  deadline, each call of a fan-out on its own, `origin` read from the player's world, `same_world`
-  through the login locator.
+- `line/handler.rs`: `Handler` (`Op`, `Account`, `Proto`, `Local` and `World` for this game's
+  commands, `Plugin` for a server plugin's with feature `plugins`, or another game's command),
+  `OpBuilder`, `AccountBuilder`, `ProtoBuilder`, `LocalBuilder`, `LocalRun` (a local command's args,
+  or an untargeted plugin command for its service instance), `prepare` (a built op, account call or
+  gate change, a world command's typed and canonical words as a `CustomOp` with its tree hash,
+  another game's with the hash that game sent; for a tree-less peer's command, `Remote(None)`, its
+  raw words, kept for one release).
+- `line/hooks.rs`: `GameHooks`, the dispatcher's hooks: `prepare` through `handler.rs`, `PackLookup`
+  in the line's language with the pack's `GroupIndex`, `locale` from the line's language through
+  `Lang`, local runs off the async threads, the audit tracker with the reply deadline, each call of
+  a fan-out on its own, `origin` read from the player's world, `same_world` through the login
+  locator.
+- `line/mod.rs`: `ConsoleHandle` (also `RuntimeEnv.console`, so a world reaches it; a stdin line
+  reads names in `[game.console] language`; the operator's `suggest` and `players` for the console
+  editor), `not_serving` and `Console`, the game's `Dispatcher` every frontend awaits, refreshed
+  from node's table, with `suggest` and `lang_of`, a line naming no language sent in the console's;
+  `TargetMemory`, a frontend's remembered target, and `TargetMemories`, the console's per uid;
+  `NoPlayers`.
+- `line/registry.rs`: `CommandRegistry` (every command as a tree, `world_command` with a targeted
+  plugin command among them, `tree_hash` hashed once at build; `declare` for the plugins' nodes
+  checked outside any command), `CommandError` (a world command with no target, a position under a
+  world or remote handler or in a command with no target), `LiveCommands` (the registry a plugin
+  reload rebuilds from the base commands, with a counter node's presence follows).
+- `line/remote.rs`: `reported`, what node gets: the builtins without a tree, every command with its
+  tree.
+- `line/world.rs`: A plugin's world command routed here, a server plugin's answered by its world
+  instance: parsed again with the target supplied (`parse`, which the grant re-check shares), from
+  the sender's canonical words when its tree hash is ours, else from its typed words (quoted here
+  when a tree-less peer sent them plain, kept for one release) in the caller's language, a line that
+  doesn't parse answered by its error, naming the game when another build sent it, then its
+  `WorldExec` run; `uid_of`, the uid a world command's reply names.
 - `lookup/choices.rs`: `Choice` argument types for `PlayerProp`, `EventType`,
   `GCGLevelType`, `GCGDiceSideType` (`omni` too) and `ItemLimitType`, no `NONE` or `INVALID`, with
   their `*_of` read-backs.
@@ -91,13 +105,6 @@ lookup their arguments resolve through, the dispatcher every frontend awaits (`C
   <global_var> <value>`.
 - `quest_report.rs`: `quest-report live [json]` with the named `main`, a local command, and
   `live_report`, the report it and a uid 0 `QuestReport` op both print.
-- `registry.rs`: `CommandRegistry` (every command as a tree, `world_command` with a targeted plugin
-  command among them, `tree_hash` hashed once at build; `declare` for the plugins' nodes checked
-  outside any command), `CommandError` (a world command with no target, a position under a world or
-  remote handler or in a command with no target), `LiveCommands` (the registry a plugin reload
-  rebuilds from the base commands, with a counter node's presence follows).
-- `remote.rs`: `reported`, what node gets: the builtins without a tree, every command with its
-  tree.
 - `role_combat.rs`: With feature-role-combat, `rolecombat win|reset <player>`, a world command:
   `win` the seam's `win_act_by_gm`, a test hook settling the Theater act the player stands in,
   `reset` feature-role-combat's `reset_run`; the seam registers it with feature-role-combat's
@@ -170,9 +177,3 @@ lookup their arguments resolve through, the dispatcher every frontend awaits (`C
   the current avatar at the nearest such monster in view) and `widget net <player> <monster>` (the
   slotted net's `WidgetCaptureAnimalReq` through the seam's `capture_by_console`); the seam
   registers it with feature-widget's and world-gadget's plugins.
-- `world.rs`: A plugin's world command routed here, a server plugin's answered by its world
-  instance: parsed again with the target supplied (`parse`, which the grant re-check shares), from
-  the sender's canonical words when its tree hash is ours, else from its typed words (quoted here
-  when a tree-less peer sent them plain, kept for one release) in the caller's language, a line that
-  doesn't parse answered by its error, naming the game when another build sent it, then its
-  `WorldExec` run; `uid_of`, the uid a world command's reply names.

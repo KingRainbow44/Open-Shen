@@ -8,17 +8,13 @@ mod activity_play;
 mod fishing;
 #[cfg(feature = "feature-gcg")]
 mod gcg;
-pub(crate) mod handle;
-pub mod handler;
 #[cfg(feature = "feature-home")]
 mod home;
-pub(crate) mod hooks;
+pub(crate) mod line;
 pub mod lookup;
 mod player;
 mod quest;
 mod quest_report;
-pub mod registry;
-pub mod remote;
 #[cfg(feature = "feature-role-combat")]
 mod role_combat;
 pub mod scene;
@@ -27,7 +23,6 @@ pub(crate) mod server;
 pub(crate) mod testing;
 #[cfg(feature = "feature-widget")]
 mod widget;
-pub(crate) mod world;
 
 use std::sync::Arc;
 
@@ -43,12 +38,12 @@ pub(crate) use activity_play::commands as activity_play_commands;
 pub(crate) use fishing::fishing;
 #[cfg(feature = "feature-gcg")]
 pub(crate) use gcg::gcg;
-pub use handle::ConsoleHandle;
 #[cfg(feature = "feature-home")]
 pub(crate) use home::home;
+pub use line::ConsoleHandle;
+pub use line::registry::{CommandError, CommandRegistry, LiveCommands};
 pub use open_shen_command_dispatch::{AccountCall, Executed, TargetChange};
 pub(crate) use quest_report::live_report;
-pub use registry::{CommandError, CommandRegistry, LiveCommands};
 #[cfg(feature = "feature-role-combat")]
 pub(crate) use role_combat::role_combat;
 pub(crate) use scene::combat::{energy, hp, kill, killall, serverbuff};
@@ -63,7 +58,7 @@ pub(crate) use server::gacha::gacha;
 #[cfg(feature = "feature-widget")]
 pub(crate) use widget::widget;
 
-use handler::Handler;
+use line::handler::Handler;
 
 /// The registry in every world, for the executor's world commands.
 #[derive(Resource, Clone)]

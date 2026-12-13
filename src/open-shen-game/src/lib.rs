@@ -53,7 +53,7 @@ use tracing::{Instrument, debug, error, info, info_span, warn};
 pub use builder::{BuildError, GameBuilder, stock_plugins};
 pub use config::{GameConfig, GameSections, load_config};
 
-use commands::handle::Console;
+use commands::line::Console;
 use commands::{CommandRegistry, ConsoleHandle, LiveCommands};
 use config::ConsoleConfig;
 use coop::CoopService;

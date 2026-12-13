@@ -4,7 +4,7 @@ use open_shen_command_dispatch::AccountCall;
 use open_shen_commands::{ArgType, Args, CommandDef, Failure, arg, command, literal};
 use open_shen_transport::proto::{ReplacePermissionsReq, SetPermissionsReq};
 
-use crate::commands::handler::Handler;
+use crate::commands::line::handler::Handler;
 
 pub(in crate::commands) fn permission() -> CommandDef<Handler> {
     let set = || ArgType::word("<node,...>");

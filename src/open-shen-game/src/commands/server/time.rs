@@ -4,7 +4,7 @@ use open_shen_commands::arg::{BadDuration, duration_seconds};
 use open_shen_commands::{ArgType, Args, CommandDef, Failure, arg, command, literal};
 use open_shen_transport::admin::{AdminOp, ClockOp, admin_op, clock_op};
 
-use crate::commands::handler::Handler;
+use crate::commands::line::handler::Handler;
 use crate::commands::stock_op;
 
 const INSTANT_EXAMPLE: &str = "2026-11-30T04:00:00Z";
