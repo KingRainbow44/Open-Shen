@@ -442,6 +442,8 @@ struct Node {
     lookups: JoinSet<Looked>,
     /// Records of servers this copy heard a heartbeat from but never saw register.
     learning: JoinSet<Option<ServerRecord>>,
+    /// Servers silent on this copy, each with whether the store still holds that incarnation.
+    rechecks: JoinSet<(Identity, bool)>,
     #[cfg(feature = "plugins")]
     presence: crate::plugin::Presence,
 }
@@ -876,6 +878,7 @@ impl Node {
             probing: HashSet::new(),
             lookups: JoinSet::new(),
             learning: JoinSet::new(),
+            rechecks: JoinSet::new(),
             #[cfg(feature = "plugins")]
             presence: crate::plugin::Presence::default(),
         }))
@@ -1201,6 +1204,10 @@ impl Node {
                     self.store.learn(record);
                 }
                 false
+            }
+            Some(rechecked) = self.rechecks.join_next(), if !self.rechecks.is_empty() => {
+                self.on_rechecked(rechecked);
+                true
             }
             Some((partition, request)) = self.relayed.recv() => {
                 traced(Some(request), |r| self.on_relayed(partition, r))?;
@@ -1581,6 +1588,7 @@ impl Node {
 
     /// Expires pending logins and holds, and silent servers on partition 0's owner alone.
     ///
+    /// Another node drops a silent server once its stored record is gone.
     /// A stall of the node itself is forgiven.
     fn on_tick(&mut self, ticked: &mut Instant) {
         let now = Instant::now();
@@ -1591,12 +1599,13 @@ impl Node {
             self.store.forgive_stall(gap - EXPIRE_INTERVAL, now);
         }
 
-        // Another copy can miss heartbeats; only the registry's owner decides, the rest apply it.
+        // A copy can miss heartbeats, so it drops a server only once the registry's owner did.
         if self.keeps_registry() {
             let changes = self.store.expire(now);
             self.hold(Covers::Owned, Held::Changes(changes, Context::default()));
         } else {
             self.store.expire_logins(now);
+            self.recheck_silent(now);
         }
         self.recovering.retain(|partition, until| {
             let over = *until <= now;
@@ -1611,6 +1620,31 @@ impl Node {
         self.check_layout(now);
         // Once a second, not per message: the gauges walk every entry.
         metrics::gauges(&self.store, !self.recovering.is_empty());
+    }
+
+    /// Reads the stored record of each server silent on this copy, off the loop.
+    fn recheck_silent(&mut self, now: Instant) {
+        for identity in self.store.recheck_silent(now) {
+            let (kv, region) = (self.buckets.region().clone(), self.store.region().clone());
+            self.rechecks.spawn(async move {
+                let (kind, id) = (identity.kind, identity.id);
+                let stored = kv::stored_server(&kv, &region, kind, id, now).await;
+                let gone = matches!(&stored, Ok(stored) if stored.as_ref().is_none_or(|record| {
+                    record.identity.incarnation != identity.incarnation
+                }));
+                (identity, !gone)
+            });
+        }
+    }
+
+    /// Drops a silent server whose record partition 0's owner already deleted or replaced.
+    fn on_rechecked(&mut self, rechecked: Result<(Identity, bool), JoinError>) {
+        if let Ok((identity, false)) = rechecked
+            && !self.keeps_registry()
+        {
+            self.store
+                .apply_down(&identity, DownReason::HeartbeatMissed);
+        }
     }
 
     /// Reads `meta` and the old node's lease again now and then, off the loop.
@@ -4804,5 +4838,38 @@ mod tests {
             .get(&Partition(0))
             .map(|owned| owned.state.tenure());
         assert_eq!(served, Some(&new));
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_copy_drops_a_silent_server_once_its_stored_record_is_gone() {
+        let bus = InProcessBus::new();
+        let (mut node, _) = idle_node(&bus, &NodeConfig::default()).await;
+        let (gone, live) = (
+            broker(&bus, ServiceKind::Game, 1).identity().clone(),
+            broker(&bus, ServiceKind::Game, 2).identity().clone(),
+        );
+        let now = Instant::now();
+        node.store
+            .register(gone.clone(), Vec::new(), Vec::new(), now);
+        node.store
+            .register(live.clone(), Vec::new(), Vec::new(), now);
+        // As if partition 0's owner took game 1 down and its notify never arrived.
+        let stored = open_shen_transport::proto::NodeServerBin {
+            incarnation: live.incarnation.get(),
+            ..Default::default()
+        };
+        let key = format!("server.{}.2", ServiceKind::Game as u8);
+        let region = node.buckets.region();
+        let value = stored.encode_to_vec().into();
+        region.put(&key, value, &Tenure::LOCAL).await.unwrap();
+
+        tokio::time::advance(node.store.config.server_ttl + EXPIRE_INTERVAL).await;
+        node.on_tick(&mut Instant::now());
+        while let Some(rechecked) = node.rechecks.join_next().await {
+            node.on_rechecked(rechecked);
+        }
+
+        assert!(node.store.servers.get(ServiceKind::Game, gone.id).is_none());
+        assert!(node.store.servers.get(ServiceKind::Game, live.id).is_some());
     }
 }

@@ -569,7 +569,9 @@ all-in-one; a failover of about 15 s is accepted).
   (the others `Responder::pass`), writes `server.*` under partition 0's tenure, and publishes
   `node.server.changed` and `node.sdk.back`. Every other node applies each down it publishes
   (`NodeStore::apply_down`, the incarnation checked), purging that game's entries in its own
-  partitions, so a node that missed heartbeats never purges a live game. Taking partition 0
+  partitions, so a node that missed heartbeats never purges a live game. A server silent past
+  `server_ttl` on another node is checked against its stored record once per ttl, and dropped
+  there only once partition 0's owner deleted or replaced that record (a down notify it missed). Taking partition 0
   compares its copy with the stored records: a stored incarnation the copy holds no newer one of
   is taken as stored (a registration or restart the copy missed), one the copy holds newer is
   published down, and each server registered meanwhile is published up; then the copy is written

@@ -431,6 +431,21 @@ impl NodeStore {
         }
     }
 
+    /// Servers silent past the ttl, each given a fresh ttl so a copy rechecks it once per ttl.
+    pub(crate) fn recheck_silent(&mut self, now: Instant) -> Vec<Identity> {
+        let silent = self.servers.silent(now, self.config.server_ttl);
+        let mut rechecked = Vec::new();
+        for key in silent {
+            if let Some(record) = self.servers.records.get_mut(&key) {
+                record.last_seen = now;
+                record.forgiven = Duration::ZERO;
+                rechecked.push(record.identity.clone());
+            }
+        }
+
+        rechecked
+    }
+
     pub(crate) fn expire_servers(&mut self, now: Instant) -> Vec<StoreChange> {
         let silent = self.servers.silent(now, self.config.server_ttl);
         let down = silent
