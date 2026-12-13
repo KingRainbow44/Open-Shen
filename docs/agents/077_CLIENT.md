@@ -923,3 +923,32 @@ README-level description only.
 - [12-07-2026] (20:43:23) The human revived FUT-14 ("Merge the guard"), reversing the 11-17 "No
   guard", so it no longer waits for an ack. Built on `feat/client-server-key-site-guard`, cut from
   current main in place of `feat/map-data-key-guard`.
+- [12-13-2026] (03:40:00) R-8 (stale disconnect prompt after a server restart) on
+  `fix/client-restart-dialog`, client branch `fix/client-restart-dialog`. Held for the human's ack:
+  it adds three hooks outside the connect-only scope this plan's human section set.
+  - Cause, read in the 7.2 client and seen live: the KCP close (reason 6 on a restart, 5 on a kick)
+    reaches the network manager's disconnect callback, whose next tick opens the "You have
+    disconnected" dialog with the go-home handler as its button. The dialog is opened with repeat
+    allowed and nothing closes it on a new session. When the window regains focus the manager
+    starts its own reconnect after 6 s (reason `EnetPingTimeout`) whatever the dialog, and the
+    timeout reasons (0, 3, 8, 10, 11 in the client's reconnect table) reconnect up to 5 times too.
+    After a quick restart that reconnect logs in, so the player is back in the world under the old
+    dialog; it surfaces when the UI changes, and its button logs the live session out (the gate's
+    `closed by KCP: Peer { code: 1 }`). Reproduced with `kick @<uid>`: dialog at 08:18:48, focus,
+    reconnect, `PlayerLoginRsp` and `PostEnterSceneRsp` at 08:19:06 under the dialog.
+  - The server can't tell that relogin from the player's own: same `GetPlayerTokenReq` and
+    `PlayerLoginReq` fields. So the fix is in the patch: `ErrorDialog` sets the hold once it
+    returned, when the dialog's callback delegate points at `GoHome` (method pointer at +0x10;
+    only the deferred disconnect handler builds that delegate), the network manager's
+    `ClearOnBackHome` (every route back to the login screen, the prompt's button included) clears
+    it, and `Reconnect` returns at once while it is set. `GoHome` is only resolved for its address.
+    `ClearOnBackHome` also stops the reconnect timer and clears its handle, so a skipped timer
+    leaves nothing behind. All four sites or none; the three detours are `extern "C-unwind"`, so a
+    managed exception in an original unwinds through them.
+  - Not covered: the "-1-4302" variant, a silent relogin that reaches a server still starting and
+    gets `PlayerLoginRsp` -1 under a dialog with another callback. PLT-90 already keeps the gate
+    from answering -1 while no game is registered, which was that dialog's cause after a restart.
+  - Pure part: `ReconnectHold` in `src/reconnect.rs`, three tests written against `todo!()` and
+    seen failing first. The hooks are in-game only: PLT-370's two checks, both run on the test
+    client (kick and restart), with ACC-34's restart check.
+

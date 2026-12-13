@@ -17,10 +17,10 @@ Stygian Onslaught and Stellar Reunion.
 
 ### Account and login
 
-- **After a server restart, an old "Server restarting" or "-1-4302" message can pop up again
-  minutes after you are back in the world, and confirming it returns you to the login screen.**
-  After a server restart, close the game and start it again rather than logging back in from the
-  message; if one shows anyway, confirm it and log in again.
+- **With a client patch older than the next release, an old "Server restarting" message can pop
+  up again minutes after you are back in the world after a server restart, and confirming it
+  returns you to the login screen.** Update the client patch. Until then, close the game and start
+  it again after a server restart; if the message shows anyway, confirm it and log in again.
 - **On a new account, the Paimon menu shows no Shop and no Party Setup until the story opens
   them**, as on the live game. Play on through the story. A server operator can open them at once
   with `openstate` (open states 1 and 900).

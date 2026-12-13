@@ -120,7 +120,7 @@ step; the steps it could not run are in the Smoke column.
 | R-5 | 11 | Anecdote talk 6987810 replayed at Katheryne on every visit. | Fixed, verified in-game on MAIN249 (QST-301). |
 | R-6 | 11 | Katheryne offered no daily commission reward. | Fixed, verified in-game on MAIN249 (QST-118). |
 | R-7 | 17 | The open Fountain of Lucine panel kept the old level after an offer. | Minor, open. Listed in `KNOWN_ISSUES.md`. |
-| R-8 | 2 | Stale disconnect dialogs came back after a server restart and logged the player out. | Known, open: seen again on MAIN250. Listed in `KNOWN_ISSUES.md`. |
+| R-8 | 2 | Stale disconnect dialogs came back after a server restart and logged the player out. | Fixed in the client patch, verified in-game on the local server (PLT-370, ACC-34): the client no longer logs in again on its own under the disconnect prompt. Players need the next client patch. |
 | R-9 | 15 | Every opening of the wish menu showed "Failed to load resources" and three banners showed "Loading failed" (filed under R-2 during path 15). | Fixed, verified in-game on MAIN253: their prefabs, `GachaShowPanel_A316` to `A318`, are not in the 7.2 client, so the game leaves those banners out, and the menu opens clean on a fresh account (FEA-15). The three banners not shown are listed in `KNOWN_ISSUES.md`. |
 
 ## Results
