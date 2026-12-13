@@ -533,6 +533,10 @@ impl<'a> Robot<'a> {
             return Err(RobotError::Refused { kind: kind.to_owned(), retcode });
         }
 
+        if self.slot.seat.is_some() && in_co_op(self.uid, kind, body) {
+            self.joined = true;
+        }
+
         match kind {
             "GetPlayerTokenRsp" => {
                 let seed = integer(&body["secret_key_seed"]).ok_or(RobotError::NoSeed)?;
@@ -667,7 +671,20 @@ fn answers(kind: &str) -> bool {
             | "PlayerApplyEnterMpNotify"
             | "PlayerApplyEnterMpResultNotify"
             | "PlayerApplyEnterMpRsp"
+            | "WorldPlayerInfoNotify"
     )
+}
+
+/// Whether `kind` shows the robot sharing a world with another player.
+fn in_co_op(uid: u32, kind: &str, body: &Json) -> bool {
+    match kind {
+        // A guest back within the server's 120 s co-op hold logs straight into its host's world.
+        "PlayerEnterSceneNotify" => {
+            entity_id(&body["target_uid"]).is_some_and(|owner| owner != 0 && owner != uid)
+        }
+        "WorldPlayerInfoNotify" => list(&body["player_uid_list"]).count() > 1,
+        _ => false,
+    }
 }
 
 /// The next slot of a schedule every `period` from `due`, skipping slots already past at `now`.
@@ -690,6 +707,8 @@ fn list(json: &Json) -> impl Iterator<Item = &Json> {
 
 #[cfg(test)]
 mod tests {
+    use serde_json::json;
+
     use super::*;
 
     #[test]
@@ -720,4 +739,27 @@ mod tests {
             Outcome::Failed { .. }
         ));
     }
+
+    #[test]
+    fn a_guest_logged_into_its_hosts_world_and_a_host_with_company_count_as_co_op() {
+        let entered = |owner: u32| json!({ "scene_id": 3, "target_uid": owner });
+        assert!(in_co_op(GUEST, "PlayerEnterSceneNotify", &entered(HOST)));
+        assert!(!in_co_op(GUEST, "PlayerEnterSceneNotify", &entered(GUEST)));
+        assert!(!in_co_op(
+            GUEST,
+            "PlayerEnterSceneNotify",
+            &json!({ "scene_id": 3 })
+        ));
+
+        let players = |uids: &[u32]| json!({ "player_uid_list": uids });
+        assert!(in_co_op(
+            HOST,
+            "WorldPlayerInfoNotify",
+            &players(&[HOST, GUEST])
+        ));
+        assert!(!in_co_op(HOST, "WorldPlayerInfoNotify", &players(&[HOST])));
+    }
+
+    const HOST: u32 = 100_000_020;
+    const GUEST: u32 = 100_000_021;
 }
