@@ -1,5 +1,9 @@
 //! The command tree, and the builder command files write it with.
 
+pub mod grant;
+mod usage;
+pub(crate) mod wire;
+
 use std::borrow::Cow;
 
 use open_shen_i18n::Locale;

@@ -3,9 +3,9 @@
 use open_shen_i18n::Locale;
 use open_shen_types::PermissionNode;
 
+use crate::arg::player::PlayerSpec;
 use crate::error::{ErrorKind, ParseError};
 use crate::parse::{Context, Parsed, command_words, parse_words};
-use crate::player::PlayerSpec;
 use crate::reader::Word;
 use crate::registry::{Builtin, CommandRegistry, Found};
 use crate::text::Reply;
@@ -173,8 +173,8 @@ mod tests {
     use open_shen_types::PermissionSet;
 
     use super::*;
-    use crate::help::HelpLayout;
     use crate::parse::TargetSource;
+    use crate::registry::help::HelpLayout;
     use crate::render::plain;
     use crate::testing::{self, Handler, LUMINE};
     use crate::tree::{RAW_WORDS, TargetRule, legacy};

@@ -1,12 +1,17 @@
 //! Argument types: what one argument parses, and how it reads back as a canonical word.
 
+pub(crate) mod args;
+pub(crate) mod lookup;
+pub(crate) mod player;
+pub(crate) mod position;
+
 use open_shen_i18n::{Locale, count};
 use serde::{Deserialize, Serialize};
 
+use crate::arg::lookup::{Lookup, LookupCx, LookupKey, Resolved};
+use crate::arg::player::is_decimal;
+use crate::arg::position::Position;
 use crate::error::{ErrorKind, closest};
-use crate::lookup::{Lookup, LookupCx, LookupKey, Resolved};
-use crate::player::is_decimal;
-use crate::position::Position;
 use crate::reader::{Word, quote};
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -418,7 +423,7 @@ fn resolve(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::args::Args;
+    use crate::arg::args::Args;
     use crate::reader::read;
     use crate::testing::{MORA, Pack};
 

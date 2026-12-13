@@ -2,7 +2,7 @@
 
 use std::collections::BTreeSet;
 use std::fs;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use open_shen_commands::LookupKey;
 use open_shen_i18n::Locale;
@@ -29,9 +29,14 @@ fn named_ids() -> BTreeSet<String> {
         root.join("../open-shen-command-dispatch/src"),
     ];
 
+    let mut files = Vec::new();
+    for dir in crates {
+        sources(&dir, &mut files);
+    }
+
     let mut named = BTreeSet::new();
-    for file in crates.iter().flat_map(|dir| fs::read_dir(dir).unwrap()) {
-        let source = fs::read_to_string(file.unwrap().path()).unwrap();
+    for file in files {
+        let source = fs::read_to_string(file).unwrap();
         for (at, _) in source.match_indices("\"commands-") {
             let rest = &source[at + 1..];
             let id = &rest[..rest.find('"').unwrap()];
@@ -42,6 +47,16 @@ fn named_ids() -> BTreeSet<String> {
     }
 
     named
+}
+
+fn sources(dir: &Path, out: &mut Vec<PathBuf>) {
+    for entry in fs::read_dir(dir).unwrap() {
+        let path = entry.unwrap().path();
+        match path.is_dir() {
+            true => sources(&path, out),
+            false => out.push(path),
+        }
+    }
 }
 
 #[test]

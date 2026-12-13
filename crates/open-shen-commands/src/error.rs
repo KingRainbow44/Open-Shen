@@ -6,7 +6,7 @@ use std::ops::Range;
 use open_shen_i18n::{FluentValue, Locale, count};
 use open_shen_types::Uid;
 
-use crate::lookup::{Candidate, LookupKey};
+use crate::arg::lookup::{Candidate, LookupKey};
 use crate::text::{Reply, Text};
 use crate::tree::NodeId;
 

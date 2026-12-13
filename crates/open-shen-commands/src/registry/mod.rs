@@ -1,17 +1,21 @@
 //! `CommandRegistry`: every command by name and alias, each tree checked once when built.
 
+mod doc;
+pub mod help;
+pub(crate) mod suggest;
+
 use std::collections::{HashMap, HashSet};
 
 use open_shen_types::PermissionNode;
 
 use crate::arg::ArgType;
-use crate::grant::{is_selector, others};
-use crate::named;
+use crate::parse::named;
+use crate::tree::grant::{is_selector, others};
+use crate::tree::wire::{FlatTree, WireError};
 use crate::tree::{
     CommandDef, CommandTree, NamedParam, NodeId, NodeKind, TargetRule, arg, builtin, literal,
     player,
 };
-use crate::wire::{FlatTree, WireError};
 
 /// Commands every registry answers itself, before any handler.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -702,8 +706,8 @@ mod tests {
     use open_shen_types::PermissionSet;
 
     use super::*;
-    use crate::line::LineOutcome;
     use crate::parse::TargetSource;
+    use crate::parse::line::LineOutcome;
     use crate::testing::{self, Handler};
     use crate::tree::{CommandDef, command, legacy, param};
 
