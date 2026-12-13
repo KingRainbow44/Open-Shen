@@ -35,7 +35,8 @@ Stygian Onslaught and Stellar Reunion.
   ruins, show a plain red HP bar instead of their named bar.** None needed: the fight is the same.
 - **A few open-world monsters in areas the game loads only on demand never appear.** None yet.
 - **Chests and investigation points in regions added after version 3.4, such as Natlan, give
-  Mondstadt chest rewards instead of their own.** None yet.
+  Sumeru chest rewards instead of their own.** None needed: each chest still gives the right
+  Primogems for its rarity, and crude chests give Mora.
 
 ### Characters, combat and upgrades
 
