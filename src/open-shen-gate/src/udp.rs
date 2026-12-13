@@ -1,7 +1,9 @@
 use std::collections::{HashMap, HashSet};
+use std::future::{Future, poll_fn};
 use std::io;
 use std::net::SocketAddr;
 use std::num::NonZeroU32;
+use std::pin::pin;
 use std::sync::{Arc, RwLock};
 use std::time::{Duration, Instant};
 
@@ -35,6 +37,18 @@ const UPDATE_INTERVAL: Duration = Duration::from_millis(10);
 const REPORT_INTERVAL: Duration = Duration::from_secs(1);
 const RECV_BUFFER: usize = 64 * 1024;
 const FOREIGN_CAPACITY: usize = 1024;
+
+/// Awaits `fut` and returns when its last poll began: the wait ends there, the work starts.
+///
+/// A recv that finds data runs inside that poll, so its syscall counts as work.
+async fn awaited<F: Future>(fut: F) -> (F::Output, Instant) {
+    let mut fut = pin!(fut);
+    poll_fn(|cx| {
+        let polled = Instant::now();
+        fut.as_mut().poll(cx).map(|output| (output, polled))
+    })
+    .await
+}
 
 /// What woke the driver's loop, handled after the select so its time counts as busy.
 enum Wake {
@@ -238,17 +252,20 @@ impl UdpDriver {
         let mut drain_deadline = None;
         loop {
             // Unbiased: a datagram flood must not starve the update tick or the session commands.
-            let wake = tokio::select! {
-                () = stop.cancelled() => break,
-                () = draining.cancelled(), if drain_deadline.is_none() => Wake::Draining,
-                received = self.socket.recv_from(&mut buffer) => Wake::Received(received),
-                Some(foreign) = self.link.foreign.recv() => Wake::Foreign(foreign),
-                Some(command) = self.commands.recv() => Wake::Command(command),
-                _ = update.tick() => Wake::Update,
-                _ = report.tick() => Wake::Report,
-            };
+            let (wake, woke) = awaited(async {
+                tokio::select! {
+                    () = stop.cancelled() => None,
+                    () = draining.cancelled(), if drain_deadline.is_none() => Some(Wake::Draining),
+                    received = self.socket.recv_from(&mut buffer) => Some(Wake::Received(received)),
+                    Some(foreign) = self.link.foreign.recv() => Some(Wake::Foreign(foreign)),
+                    Some(command) = self.commands.recv() => Some(Wake::Command(command)),
+                    _ = update.tick() => Some(Wake::Update),
+                    _ = report.tick() => Some(Wake::Report),
+                }
+            })
+            .await;
+            let Some(wake) = wake else { break };
 
-            let woke = Instant::now();
             match wake {
                 Wake::Draining => {
                     self.kcp.set_accepting(Accepting::No);
@@ -1298,5 +1315,24 @@ mod tests {
         let reply = timeout(Duration::from_millis(300), late.recv_from(&mut buffer)).await;
         assert!(reply.is_err());
         assert!(!gate.task.is_finished());
+    }
+
+    #[tokio::test]
+    async fn work_starts_at_the_last_poll_not_after_it() {
+        let start = Instant::now();
+        let (_, polled) = awaited(async { time::sleep(Duration::from_millis(40)).await }).await;
+        assert!(
+            polled - start >= Duration::from_millis(30),
+            "the wait is not work"
+        );
+
+        // A future that blocks inside its only poll models a recv syscall that found data.
+        let start = Instant::now();
+        let ready = async { std::thread::sleep(Duration::from_millis(40)) };
+        let (_, polled) = awaited(ready).await;
+        assert!(
+            polled - start < Duration::from_millis(10),
+            "a ready poll is all work"
+        );
     }
 }
