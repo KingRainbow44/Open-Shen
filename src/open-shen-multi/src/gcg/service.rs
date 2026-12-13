@@ -1702,7 +1702,8 @@ mod tests {
         let region = Region::new().await;
         let mut pushes = region.pushes().await;
         region.db.lock().unwrap().hold_saves = true;
-        let first = fresh_version(region.clock.now()).0 + 1;
+        // The seed reads the wall clock, which a loaded run can carry past a second boundary.
+        let before = fresh_version(region.clock.now()).0;
         let duel = started(&region).await;
         region.operate(&duel, 1, 1, redraw()).await;
         region.operate(&duel, 2, 1, redraw()).await;
@@ -1712,13 +1713,14 @@ mod tests {
 
         region.gate.add_permits(10);
         region.until(|db| db.saves == 2).await;
+        let after = fresh_version(region.clock.now()).0;
         tokio::time::sleep(Duration::from_secs(5)).await;
 
         assert_eq!(region.db().saves, 2);
         let (version, stored) = region.stored(duel.duel_id).unwrap();
         assert!(
-            (first + 1..first + 9).contains(&version),
-            "{version} after {first}"
+            (before + 2..=after + 2).contains(&version),
+            "{version} is not two writes past a seed in {before}..={after}"
         );
         assert_eq!((stored.ops.len(), stored.server_seq), (2, vec![3, 3]));
     }
