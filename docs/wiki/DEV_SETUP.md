@@ -22,7 +22,7 @@ The protocol definitions and the client patch are in git submodules at `crates/o
 and `src/open-shen-client`, and nothing builds without them. Clone with submodules:
 
 ```sh
-git clone --recurse-submodules <repository url>
+git clone --recurse-submodules https://github.com/KingRainbow44/Open-Shen.git
 ```
 
 In an existing clone, fetch it with:
