@@ -52,6 +52,18 @@ impl Uids {
             Self::In { map, partitions } => partitions.contains(&map.of_uid(uid)),
         }
     }
+
+    /// Joins `other` in, every uid once their partition counts differ.
+    pub(crate) fn merge(&mut self, other: Self) {
+        match (&mut *self, other) {
+            (Self::In { map, partitions }, Self::In { map: theirs, partitions: more })
+                if *map == theirs =>
+            {
+                partitions.extend(more);
+            }
+            _ => *self = Self::All,
+        }
+    }
 }
 
 /// A notify node acts on but never acknowledges.

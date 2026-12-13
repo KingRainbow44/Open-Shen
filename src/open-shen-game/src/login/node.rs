@@ -37,6 +37,10 @@ use crate::save::{LeaveReason, leave_world};
 /// The endpoint name node's region table lists a game's tunnel listener under.
 pub(crate) const TUNNEL_ENDPOINT: &str = "tunnel";
 
+/// The first wait before re-announcing what node left unanswered, doubled each time.
+const REANNOUNCE_RETRY: Duration = Duration::from_secs(1);
+const REANNOUNCE_RETRY_MAX: Duration = Duration::from_secs(30);
+
 pub(crate) fn status(
     uid: Uid,
     presence: PlayerPresence,
@@ -379,6 +383,8 @@ pub(super) async fn start_presence_with(
     let mut sdk_back = broker.subscribe(&sdk_back, Delivery::Fanout).await?;
     let resyncs = broker.topic(&node::RESYNC);
     let mut resyncs = broker.subscribe(&resyncs, Delivery::Fanout).await?;
+    let reannounce_asks = broker.topic(&node::REANNOUNCE_ASK);
+    let mut reannounce_asks = broker.subscribe(&reannounce_asks, Delivery::Fanout).await?;
 
     // Step 2: Register with node.
     let endpoints = vec![Endpoint {
@@ -407,13 +413,17 @@ pub(super) async fn start_presence_with(
         let trigger = || recheck.send_modify(|bumps| *bumps += 1);
         let rechecks = run_rechecks(env.clone(), triggers, jitter_rng());
         let rechecks = tokio::spawn(rechecks.in_current_span());
+        let (owed, owing) = mpsc::unbounded_channel();
+        let reannounces = tokio::spawn(run_reannounces(env.clone(), owing).in_current_span());
         loop {
             tokio::select! {
                 biased;
                 () = task_stop.cancelled() => break,
                 Some(event) = events.recv() => match event {
                     PresenceEvent::Registered { .. } => info!("registered with node"),
-                    PresenceEvent::NodeRestarted { .. } => reannounce(&env).await,
+                    PresenceEvent::NodeRestarted { .. } => {
+                        let _ = owed.send(Uids::All);
+                    }
                     PresenceEvent::Superseded => {
                         error!("a newer game process owns this server id, stopping");
                         superseded.cancel();
@@ -445,6 +455,10 @@ pub(super) async fn start_presence_with(
                     let uids = Uids::named(resync.partition_count, &resync.partitions);
                     resend(&env.broker, &env.login.sent, &uids).await;
                 }
+                Some(ask) = reannounce_asks.next() => {
+                    let ask = ask.message;
+                    let _ = owed.send(Uids::named(ask.partition_count, &ask.partitions));
+                }
                 changed = reconnects.changed(), if reconnect_feed => match changed {
                     Ok(()) => trigger(),
                     Err(_) => reconnect_feed = false,
@@ -458,6 +472,7 @@ pub(super) async fn start_presence_with(
         }
 
         rechecks.abort();
+        reannounces.abort();
     });
 
     Ok(PresenceTask { presence, load, task, stop })
@@ -477,25 +492,81 @@ fn on_kick(env: &RuntimeEnv, notify: KickPlayerNotify) {
     kick(env, Uid(notify.uid), reason);
 }
 
-async fn reannounce(env: &RuntimeEnv) {
-    let request = reannounce_request(env);
-    info!(
-        "node restarted, re-announcing {} players",
-        request.players.len()
-    );
+/// Re-announces what node asks for until it answers for every partition.
+///
+/// The wait grows after each partial answer.
+/// A new ask joins what is still owed and goes out at once.
+async fn run_reannounces(env: RuntimeEnv, mut asks: mpsc::UnboundedReceiver<Uids>) {
+    let mut owed: Option<Uids> = None;
+    let mut pause = REANNOUNCE_RETRY;
+    loop {
+        let waiting = owed.is_some();
+        let retry = async move {
+            match waiting {
+                true => tokio::time::sleep(pause).await,
+                false => std::future::pending().await,
+            }
+        };
+        tokio::select! {
+            ask = asks.recv() => {
+                let Some(ask) = ask else {
+                    return;
+                };
+                match &mut owed {
+                    Some(uids) => uids.merge(ask),
+                    None => owed = Some(ask),
+                }
+                pause = REANNOUNCE_RETRY;
+            }
+            () = retry => pause = (pause * 2).min(REANNOUNCE_RETRY_MAX),
+        }
 
+        if let Some(uids) = owed.take() {
+            owed = reannounce(&env, uids).await;
+        }
+    }
+}
+
+/// Announces the players and homes `uids` names, returning what node still owes.
+async fn reannounce(env: &RuntimeEnv, uids: Uids) -> Option<Uids> {
+    let mut request = reannounce_request(env);
+    request
+        .players
+        .retain(|player| uids.contains(Uid(player.uid)));
+    request
+        .homes
+        .retain(|home| uids.contains(Uid(home.owner_uid)));
+    if request.players.is_empty() && request.homes.is_empty() {
+        return None;
+    }
+
+    let (players, homes) = (request.players.len(), request.homes.len());
+    info!("re-announcing {players} players and {homes} homes to node");
     let route = env.broker.route(&node::PLAYER_REANNOUNCE);
-
-    match env
+    let answered = env
         .broker
         .request(&route, &request, &Context::new_trace())
-        .await
-    {
-        Ok(rsp) => {
-            on_reannounce_rsp(env, rsp);
-            env.login.spawn(reannounce_nicknames(env.clone()));
+        .await;
+    let rsp = match answered {
+        Ok(rsp) => rsp,
+        Err(error) => {
+            warn!("re-announce failed, sending it again: {error}");
+            return Some(uids);
         }
-        Err(error) => warn!("re-announce failed: {error}"),
+    };
+
+    let missing = &rsp.missing_partitions;
+    let owed = (!missing.is_empty()).then(|| Uids::named(rsp.partition_count, missing));
+    on_reannounce_rsp(env, rsp);
+    match owed {
+        Some(owed) => {
+            warn!("node served none of {owed:?} yet, re-announcing them again");
+            Some(owed)
+        }
+        None => {
+            env.login.spawn(reannounce_nicknames(env.clone()));
+            None
+        }
     }
 }
 
@@ -595,6 +666,72 @@ mod tests {
 
         let resent: Vec<u32> = resent.iter().map(|status| status.uid).collect();
         assert_eq!(resent, [10002]);
+        presence.stop().await;
+        harness.shutdown().await;
+    }
+
+    fn save_wait(epoch: u64) -> SaveWaitEntry {
+        SaveWaitEntry {
+            epoch: LoginEpoch::new(epoch).unwrap(),
+            version: DataVersion(2),
+            envelope: Some(Arc::default()),
+            account: AccountId(1),
+            created_at: UnixMillis(0),
+            blocks: Default::default(),
+            coverage: BlockCoverage::Every,
+            player_acked: false,
+        }
+    }
+
+    /// Node answered for partition 0 only, so partition 1's uid is sent again, alone, later.
+    #[tokio::test(start_paused = true)]
+    async fn a_reannounce_is_sent_again_for_the_partitions_node_left_unanswered() {
+        let harness = Harness::new(login_registry(), LoginSaveConfig::default()).await;
+        harness.env.login.waits.insert(Uid(10001), save_wait(3));
+        harness.env.login.waits.insert(Uid(10002), save_wait(4));
+        let mut reannounces = harness.reannounces().await;
+        let presence = start_presence(
+            &harness.env,
+            "mem".to_owned(),
+            Duration::from_secs(1),
+            CancellationToken::new(),
+        );
+        let presence = presence.await.unwrap();
+
+        harness.ask_reannounce(2, vec![0, 1]).await;
+        let first = reannounces.next().await.unwrap();
+        let first_at = Instant::now();
+        let mut uids: Vec<u32> = first
+            .message
+            .players
+            .iter()
+            .map(|player| player.uid)
+            .collect();
+        uids.sort_unstable();
+        let partial = ReannounceRsp {
+            partition_count: 2,
+            missing_partitions: vec![1],
+            ..ReannounceRsp::default()
+        };
+        first.reply(&partial).await.unwrap();
+        let second = reannounces.next().await.unwrap();
+        let waited = first_at.elapsed();
+        let again: Vec<u32> = second
+            .message
+            .players
+            .iter()
+            .map(|player| player.uid)
+            .collect();
+        second.reply(&ReannounceRsp::default()).await.unwrap();
+        let third = tokio::time::timeout(Duration::from_secs(60), reannounces.next()).await;
+
+        assert_eq!(uids, [10001, 10002]);
+        assert_eq!(again, [10001]);
+        assert!(waited >= Duration::from_secs(1), "{waited:?}");
+        assert!(
+            third.is_err(),
+            "every partition answered, so nothing is sent again"
+        );
         presence.stop().await;
         harness.shutdown().await;
     }
