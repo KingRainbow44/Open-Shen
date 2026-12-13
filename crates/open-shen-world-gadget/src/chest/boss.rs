@@ -24,7 +24,7 @@ use crate::chest::{self, Chest};
 use crate::gadget::consts::GadgetState;
 use crate::gadget::state::{set_state, write_interactable};
 use crate::gadget::{GadgetStateComp, Interactable, leave_dead, now_s, report_death};
-use crate::interact::{InteractReward, is_guest};
+use crate::interact::{InteractReward, ItemLimit, is_guest};
 
 /// A `life_time` of 0 gets a week.
 const DEFAULT_LIFE_S: u32 = 604_800;
@@ -70,7 +70,7 @@ pub struct BossChestClaim {
     pub drop: Option<(DropId, u32)>,
     /// Takes count per dungeon serial in a dungeon, else per chest.
     pub dungeon: Option<DungeonId>,
-    /// The chest's `Chest::item_limit`.
+    /// The roll's limit: `Chest::item_limit`, or a fallback drop row's source type.
     pub item_limit: ItemLimitType,
 }
 
@@ -287,6 +287,7 @@ pub fn check(world: &World, player: Entity, gadget: Entity) -> Result<BossChestC
     }
 
     let config = config_of(group, from.config_id).ok_or(Retcode::FAIL)?;
+    let roll = dead_level_drop(world, gadget, chest.dead_level);
 
     Ok(BossChestClaim {
         gadget,
@@ -296,11 +297,9 @@ pub fn check(world: &World, player: Entity, gadget: Entity) -> Result<BossChestC
         config_id: from.config_id,
         resin: config.resin,
         take_num: config.take_num,
-        drop: dead_level_drop(world, gadget, chest.dead_level),
+        drop: roll.map(|(drop, count, _)| (drop, count)),
         dungeon,
-        item_limit: world
-            .get::<Chest>(gadget)
-            .map_or(ItemLimitType::NONE, |chest| chest.item_limit),
+        item_limit: roll.map_or(ItemLimitType::NONE, |(_, _, limit)| limit),
     })
 }
 
@@ -312,13 +311,19 @@ pub fn chest_dungeon(world: &World, gadget: Entity) -> Option<DungeonId> {
     hooks.iter().find_map(|dungeon_id| dungeon_id(world, scene))
 }
 
-/// The drop at the boss's dead level.
-fn dead_level_drop(world: &World, gadget: Entity, dead_level: u32) -> Option<(DropId, u32)> {
+/// The drop at the boss's dead level, a missing one falling back at that level too.
+fn dead_level_drop(
+    world: &World,
+    gadget: Entity,
+    dead_level: u32,
+) -> Option<(DropId, u32, ItemLimitType)> {
     let chest = world.get::<Chest>(gadget)?;
     let at_dead_level = Chest { level: dead_level, ..chest.clone() };
     let data = &world.resource::<GameData>().0;
-    match chest::reward(&at_dead_level, &data.drops().chest_drops) {
-        Ok(InteractReward::Drop { drop, count, .. }) => Some((drop, count)),
+    match chest::reward(&at_dead_level, dead_level, data.drops()) {
+        Ok(InteractReward::Drop { drop, count, owner_items: ItemLimit::Chest(limit) }) => {
+            Some((drop, count, limit))
+        }
         _ => None,
     }
 }
@@ -457,12 +462,16 @@ mod tests {
 
     /// Suite 1 holds the boss alone, suite 2 the boss and its chest.
     fn source() -> String {
+        source_with("drop_tag = \"low chest\"", 40)
+    }
+
+    fn source_with(drop: &str, resin: u32) -> String {
         format!(
             "monsters = {{ {{ config_id = 101, monster_id = {HILI}, \
                pos = {{ x = 150, y = 0, z = 155 }}, level = 6 }} }}\n\
              gadgets = {{ {{ config_id = 1, gadget_id = {CHEST}, \
-               pos = {{ x = 150, y = 0, z = 150 }}, level = 1, drop_tag = \"low chest\", \
-               boss_chest = {{ monster_config_id = 101, resin = 40, life_time = 1800, \
+               pos = {{ x = 150, y = 0, z = 150 }}, level = 1, {drop}, \
+               boss_chest = {{ monster_config_id = 101, resin = {resin}, life_time = 1800, \
                  take_num = 1 }} }} }}\n\
              triggers = {{ {{ config_id = 11, name = \"died\", \
                event = EventType.EVENT_ANY_GADGET_DIE, source = \"\", \
@@ -476,8 +485,11 @@ mod tests {
     }
 
     fn harness() -> (Harness, Entity) {
-        let source = source();
-        let mut harness = Harness::new(&[(7, AT, source.as_str())]);
+        harness_with(&source())
+    }
+
+    fn harness_with(source: &str) -> (Harness, Entity) {
+        let mut harness = Harness::new(&[(7, AT, source)]);
         let scene = harness.big_world();
         harness.enter(OWNER, scene, AT);
         let group = harness.group(scene, 7).expect("loaded around the anchor");
@@ -796,6 +808,35 @@ mod tests {
             item_limit: ItemLimitType(19),
         };
         assert_eq!(claim, expected);
+    }
+
+    /// Claims a chest whose boss just died, scripted with `drop` and `resin`.
+    fn claim_with(drop: &str, resin: u32) -> BossChestClaim {
+        let (mut harness, group) = harness_with(&source_with(drop, resin));
+        kill_boss(&mut harness, group);
+        let gadget = spawn_chest(&mut harness, group);
+
+        try_check(&harness, OWNER, gadget).unwrap()
+    }
+
+    #[test]
+    fn a_boss_chest_without_its_drop_claims_its_kinds_fallback_for_its_own_resin() {
+        let missing = [
+            "drop_tag = \"puzzle\"",
+            "drop_tag = \"gone chest\"",
+            "chest_drop_id = 1000100",
+        ];
+
+        for drop in missing {
+            let world_boss = claim_with(drop, 40);
+            let weekly_boss = claim_with(drop, 60);
+
+            let fallback = |claim: &BossChestClaim| (claim.resin, claim.drop, claim.item_limit);
+            let world_roll = (40, Some((DropId(401_000_000), 1)), ItemLimitType(34));
+            let weekly_roll = (60, Some((DropId(453_000_000), 1)), ItemLimitType(35));
+            assert_eq!(fallback(&world_boss), world_roll, "{drop}");
+            assert_eq!(fallback(&weekly_boss), weekly_roll, "{drop}");
+        }
     }
 
     #[test]

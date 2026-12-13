@@ -39,7 +39,7 @@ use crate::chest::blossom::{
     BlossomChest, chest_gadget, start as start_blossom_chest, take_pending,
 };
 use crate::chest::boss::{self, BossChest};
-use crate::chest::{Chest, opened_start};
+use crate::chest::{Chest, FallbackKind, opened_start};
 use crate::client::ClientGadget;
 use crate::custom_gadget::CustomGadgetTree;
 use crate::env_animal;
@@ -501,6 +501,12 @@ fn insert_kind(
             let dungeon = in_dungeon(world, scene);
             chest.item_limit =
                 gadget_limit(spawned_by, tag, level, &data.drops().chest_drops, dungeon);
+            let json_name = data
+                .gadget()
+                .gadgets
+                .get(gadget_id)
+                .map_or("", |row| row.json_name.as_str());
+            chest.fallback = script.and_then(|script| FallbackKind::of(script, json_name));
             world.entity_mut(entity).insert(chest);
         }
         GadgetType::Worktop | GadgetType::SealGadget | GadgetType::CoinCollectLevelGadget

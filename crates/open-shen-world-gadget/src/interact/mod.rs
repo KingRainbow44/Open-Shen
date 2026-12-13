@@ -284,7 +284,8 @@ pub fn plan(
         // Start runs only the check; the drop is looked up on Finish.
         if op == InteractOp::Finish {
             let data = world.resource::<GameData>().0.clone();
-            plan.reward = chest::reward(chest, &data.drops().chest_drops)?;
+            let level = chest::fallback_level(world, gadget, chest);
+            plan.reward = chest::reward(chest, level, data.drops())?;
         }
 
         plan.effect = InteractEffect::OpenChest;

@@ -2,10 +2,12 @@ pub mod blossom;
 pub mod boss;
 pub mod reward_point;
 
+use std::sync::atomic::{AtomicU32, Ordering};
+
 use open_shen_ecs::prelude::*;
 use open_shen_lua::GadgetScript;
 use open_shen_proto::game::Retcode;
-use open_shen_resources::{ChestDropFixRow, ChestDrops};
+use open_shen_resources::{ChestDropFixRow, DropTables};
 use open_shen_types::{ConfigId, DropId, GadgetId, GroupId, ItemLimitType, Uid};
 use open_shen_world_group::group::FromGroup;
 use open_shen_world_group::records::GroupRecords;
@@ -17,6 +19,7 @@ use crate::gadget::state::{set_state, write_interactable};
 use crate::gadget::{Gadget, GadgetStateComp, Interactable, leave_dead, report_death};
 use crate::interact::{InteractReward, ItemLimit, is_guest};
 use crate::loot::item_limit::{SpawnedBy, gadget_limit, in_dungeon};
+use crate::monster::level::group_spawn_level;
 use crate::spawn::amber_wind::CityLevelRead;
 
 #[derive(Component, Clone, Debug, PartialEq, Eq)]
@@ -33,6 +36,8 @@ pub struct Chest {
     pub auto_pick: bool,
     /// Resolved at spawn: the roll counts under it.
     pub item_limit: ItemLimitType,
+    /// Set at spawn on group chests only, so a client can't make one to farm.
+    pub fallback: Option<FallbackKind>,
 }
 
 /// The chest component kinds.
@@ -43,6 +48,69 @@ pub enum ChestKind {
     Common,
     Boss,
     Blossom,
+}
+
+/// What a chest gives when its own drop is missing from the pack.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum FallbackKind {
+    Common,
+    Exquisite,
+    Precious,
+    Luxurious,
+    SearchPoint,
+    WorldBoss,
+    WeeklyBoss,
+}
+
+/// Open-world weekly bosses and their domains cost 60, world bosses 40.
+const WEEKLY_BOSS_RESIN: u32 = 60;
+
+impl FallbackKind {
+    /// Bosses by resin, the rest by config name, such as `SceneObj_Chest_Locked_Lv4_V70`.
+    ///
+    /// Many `Chest` gadgets are conches or murals, so a name without `Chest` gets none.
+    pub(crate) fn of(script: &GadgetScript, json_name: &str) -> Option<Self> {
+        if let Some(boss) = script.boss_chest {
+            return Some(if boss.resin >= WEEKLY_BOSS_RESIN {
+                Self::WeeklyBoss
+            } else {
+                Self::WorldBoss
+            });
+        }
+
+        if json_name.contains("SearchPoint") {
+            return Some(Self::SearchPoint);
+        }
+
+        if !json_name.contains("Chest") || json_name.contains("Empty") {
+            return None;
+        }
+
+        let kind = match json_name
+            .split('_')
+            .find_map(|part| part.strip_prefix("Lv"))
+        {
+            Some("2") => Self::Exquisite,
+            Some("3" | "4") => Self::Precious,
+            Some("5") => Self::Luxurious,
+            _ => Self::Common,
+        };
+
+        Some(kind)
+    }
+
+    /// A 3.4 data tag of the same kind, all Mondstadt but the bosses.
+    fn tag(self) -> &'static str {
+        match self {
+            Self::Common => "解谜低级蒙德",
+            Self::Exquisite => "解谜中级蒙德",
+            Self::Precious => "解谜高级蒙德",
+            Self::Luxurious => "解谜超级蒙德",
+            Self::SearchPoint => "搜刮点解谜通用蒙德",
+            Self::WorldBoss => "无相之雷",
+            Self::WeeklyBoss => "公子",
+        }
+    }
 }
 
 impl Chest {
@@ -68,6 +136,7 @@ impl Chest {
             },
             auto_pick: script.is_some_and(|script| script.autopick),
             item_limit: ItemLimitType::NONE,
+            fallback: None,
         }
     }
 }
@@ -109,6 +178,8 @@ pub fn set_chest_drop_tag(
 
     chest.drop = None;
     chest.drop_tag = Some(tag);
+    // A typo or a level below the tag's rows has to answer FAIL, not open into the fallback.
+    chest.fallback = None;
     if let Some(level) = level {
         chest.level = level;
     }
@@ -187,28 +258,80 @@ fn city_locked(world: &World, gadget: Entity) -> bool {
     (read.0)(world, LIYUE).is_none_or(|level| level < CITY_UNLOCK_LEVEL)
 }
 
-/// Rolls the chest's reward, where no drop fails the open.
-pub(crate) fn reward(chest: &Chest, chest_drops: &ChestDrops) -> Result<InteractReward, Retcode> {
-    let (drop, count) = match (chest.drop, &chest.drop_tag) {
-        (Some(drop), _) => (drop, 1),
-        (None, Some(tag)) => {
-            let Some(row) = chest_drops.find(tag, chest.level) else {
-                debug!("chest drop tag {tag:?} has no row at level {}", chest.level);
-                return Err(Retcode::FAIL);
-            };
+/// Rolls the chest's own drop, else its fallback kind's at `fallback_level`.
+pub(crate) fn reward(
+    chest: &Chest,
+    fallback_level: u32,
+    drops: &DropTables,
+) -> Result<InteractReward, Retcode> {
+    if let Some((drop, count)) = own_drop(chest, drops) {
+        return Ok(chest_roll(drop, count, chest.item_limit));
+    }
 
-            (row.drop_id, row.drop_count)
-        }
-        (None, None) => {
-            debug!("chest has neither a chest drop id nor a drop tag");
-            return Err(Retcode::FAIL);
-        }
+    let Some(kind) = chest.fallback else {
+        debug!("chest has no drop in the pack and no fallback");
+        return Err(Retcode::FAIL);
     };
 
-    Ok(InteractReward::Drop {
-        drop,
-        count,
-        owner_items: ItemLimit::Chest(chest.item_limit),
+    let Some((drop, count, limit)) = fallback_drop(kind, fallback_level, drops) else {
+        debug!(
+            "{kind:?} chest fallback {:?} has no drop in the pack",
+            kind.tag()
+        );
+        return Err(Retcode::FAIL);
+    };
+
+    static FALLBACKS: AtomicU32 = AtomicU32::new(0);
+    let count_so_far = FALLBACKS.fetch_add(1, Ordering::Relaxed) + 1;
+    debug!(
+        "{kind:?} chest has no drop, falling back to {:?} at level {fallback_level} \
+         ({count_so_far} so far)",
+        kind.tag()
+    );
+
+    Ok(chest_roll(drop, count, limit))
+}
+
+/// The script's `chest_drop_id`, else its `drop_tag` row, whichever the drop tables hold first.
+fn own_drop(chest: &Chest, drops: &DropTables) -> Option<(DropId, u32)> {
+    let by_id = chest.drop.map(|drop| (drop, 1));
+    let by_tag = chest
+        .drop_tag
+        .as_deref()
+        .and_then(|tag| drops.chest_drops.find(tag, chest.level))
+        .map(|row| (row.drop_id, row.drop_count));
+
+    // A common chest opens empty on an empty row, as official; the boss claim refuses one.
+    let usable = |&(drop, _): &(DropId, u32)| {
+        drops
+            .drops
+            .get(drop)
+            .is_some_and(|row| chest.kind != ChestKind::Boss || !row.entries.is_empty())
+    };
+
+    [by_id, by_tag].into_iter().flatten().find(usable)
+}
+
+/// The roll counts under its drop row's source type, or the output check refuses it.
+fn fallback_drop(
+    kind: FallbackKind,
+    level: u32,
+    drops: &DropTables,
+) -> Option<(DropId, u32, ItemLimitType)> {
+    let row = drops.chest_drops.find(kind.tag(), level.max(1))?;
+    let source_type = drops.drops.get(row.drop_id)?.source_type;
+
+    Some((row.drop_id, row.drop_count, source_type))
+}
+
+fn chest_roll(drop: DropId, count: u32, limit: ItemLimitType) -> InteractReward {
+    InteractReward::Drop { drop, count, owner_items: ItemLimit::Chest(limit) }
+}
+
+/// The script level lifted by the owner's world level, as the chest's group spawns it.
+pub(crate) fn fallback_level(world: &World, gadget: Entity, chest: &Chest) -> u32 {
+    world.get::<FromGroup>(gadget).map_or(chest.level, |from| {
+        group_spawn_level(world, from.group, chest.level)
     })
 }
 
@@ -277,7 +400,9 @@ mod tests {
     use super::*;
     use crate::gadget::{GadgetSpawn, spawn_gadget};
     use crate::interact::{InteractEffect, InteractOp, apply, plan};
-    use crate::testing::{CHEST, FIXED_GROUP, GUEST, Harness, OWNER};
+    use crate::testing::{
+        AUDIO_SEARCH_POINT, CHEST, CRUDE_CHEST, FIXED_GROUP, GUEST, Harness, OWNER, pack,
+    };
 
     const AT: Vec3 = Vec3::new(150.0, 0.0, 150.0);
     const OPENABLE: &str = ", chest_drop_id = 1000100";
@@ -285,8 +410,12 @@ mod tests {
     const BIG_WORLD_CHEST: ItemLimitType = ItemLimitType(19);
 
     fn source(level: u32, fields: &str) -> String {
+        source_for(CHEST, level, fields)
+    }
+
+    fn source_for(gadget: GadgetId, level: u32, fields: &str) -> String {
         format!(
-            "gadgets = {{ {{ config_id = 1, gadget_id = {CHEST}, \
+            "gadgets = {{ {{ config_id = 1, gadget_id = {gadget}, \
                pos = {{ x = 150, y = 0, z = 150 }}, level = {level}{fields} }} }}\n\
              triggers = {{ {{ config_id = 11, name = \"died\", \
                event = EventType.EVENT_ANY_GADGET_DIE, source = \"\", \
@@ -471,10 +600,158 @@ mod tests {
         );
     }
 
+    /// The common fallback's level 1 roll, under its drop row's source type.
+    fn common_fallback() -> InteractReward {
+        chest_roll(DropId(52010000), 1, BIG_WORLD_CHEST)
+    }
+
     #[test]
-    fn a_chest_with_only_an_unresolved_drop_tag_refuses_with_fail() {
+    fn a_chest_whose_drop_tag_has_no_rows_falls_back() {
         let (harness, _, chest) = harness(", drop_tag = \"puzzle\"");
-        assert_eq!(try_open(&harness, OWNER, chest), Err(Retcode::FAIL));
+        assert_eq!(planned_reward(&harness, chest), common_fallback());
+    }
+
+    #[test]
+    fn a_chest_whose_drop_the_pack_lacks_falls_back() {
+        for fields in [", chest_drop_id = 3999", ", drop_tag = \"gone chest\""] {
+            let (harness, _, chest) = harness(fields);
+            assert_eq!(
+                planned_reward(&harness, chest),
+                common_fallback(),
+                "{fields}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_chest_drop_id_the_pack_lacks_gives_way_to_the_drop_tag_row() {
+        let fields = ", chest_drop_id = 3999, drop_tag = \"low chest\"";
+        let (low, _, low_chest) = harness_at(1, fields);
+        let (high, _, high_chest) = harness_at(6, fields);
+
+        let low_row = chest_roll(DropId(3001), 1, BIG_WORLD_CHEST);
+        let high_row = chest_roll(DropId(3006), 2, BIG_WORLD_CHEST);
+        assert_eq!(planned_reward(&low, low_chest), low_row);
+        assert_eq!(planned_reward(&high, high_chest), high_row);
+    }
+
+    #[test]
+    fn fallback_kinds_follow_the_boss_resin_then_the_config_name() {
+        let boss = |resin| GadgetScript {
+            boss_chest: Some(BossChestConfig {
+                monster_config_id: ConfigId(1),
+                resin,
+                life_time_s: 0,
+                take_num: 1,
+            }),
+            ..crate::testing::gadget_script()
+        };
+        let script = crate::testing::gadget_script();
+        let names = [
+            ("SearchPoint_OnWater", Some(FallbackKind::SearchPoint)),
+            ("SceneObj_Chest_Default_Lv1", Some(FallbackKind::Common)),
+            (
+                "SceneObj_Chest_Locked_Lv2_V70",
+                Some(FallbackKind::Exquisite),
+            ),
+            (
+                "SceneObj_Chest_Locked_Lv3_V70",
+                Some(FallbackKind::Precious),
+            ),
+            ("SceneObj_Chest_Default_Lv4", Some(FallbackKind::Precious)),
+            (
+                "SceneObj_Chest_Locked_Lv5_UnderWater",
+                Some(FallbackKind::Luxurious),
+            ),
+            (
+                "SceneObj_Area_Nt_Property_Prop_NataCrudeChest_01",
+                Some(FallbackKind::Common),
+            ),
+            ("SceneObj_Area_Common_Property_Ani_Prop_BGM_01", None),
+            ("SceneObj_Chest_Empty", None),
+            ("", None),
+        ];
+
+        assert_eq!(
+            FallbackKind::of(&boss(40), "SearchPoint"),
+            Some(FallbackKind::WorldBoss)
+        );
+        assert_eq!(
+            FallbackKind::of(&boss(60), ""),
+            Some(FallbackKind::WeeklyBoss)
+        );
+        for (name, kind) in names {
+            assert_eq!(FallbackKind::of(&script, name), kind, "{name:?}");
+        }
+    }
+
+    #[test]
+    fn each_fallback_kind_rolls_its_3_4_tag_under_the_tag_drops_source_type() {
+        let pack = pack();
+        let expected = [
+            (FallbackKind::Common, 52010000, 19),
+            (FallbackKind::Exquisite, 52010500, 19),
+            (FallbackKind::Precious, 52010700, 19),
+            (FallbackKind::Luxurious, 52010900, 19),
+            (FallbackKind::SearchPoint, 20000000, 24),
+            (FallbackKind::WorldBoss, 401000000, 34),
+            (FallbackKind::WeeklyBoss, 453000000, 35),
+        ];
+
+        for (kind, drop, source_type) in expected {
+            let chest = Chest {
+                fallback: Some(kind),
+                ..Chest::from_script(None, None)
+            };
+            let rolled = reward(&chest, 1, pack.drops());
+            let roll = chest_roll(DropId(drop), 1, ItemLimitType(source_type));
+            assert_eq!(rolled, Ok(roll), "{kind:?}");
+        }
+    }
+
+    #[test]
+    fn a_search_point_without_a_drop_opens_into_the_search_point_fallback() {
+        let source = source_for(AUDIO_SEARCH_POINT, 1, "");
+        let mut harness = Harness::new(&[(7, AT, source.as_str())]);
+        let scene = harness.big_world();
+        harness.enter(OWNER, scene, AT);
+        let group = harness.group(scene, 7).unwrap();
+        let point = harness.gadget(group, 1).unwrap();
+        let player = harness.player(OWNER);
+        let id = harness.entity_id(point);
+
+        let planned = plan(&harness.world, player, id, InteractOp::Finish).unwrap();
+        let roll = chest_roll(DropId(20000000), 1, ItemLimitType(24));
+        assert_eq!(planned.effect, InteractEffect::OpenChest);
+        assert_eq!(planned.reward, roll);
+        apply(&mut harness.world, planned);
+        harness.settle();
+
+        let records = harness.world.get::<GroupRecords>(group).unwrap();
+        assert!(records.opened_chests.contains(&ConfigId(1)));
+    }
+
+    #[test]
+    fn a_fallback_rolls_at_the_level_the_owners_world_level_lifts_the_chest_to() {
+        let source = source_for(CRUDE_CHEST, 1, "");
+        let open_at = |world_level| {
+            let mut harness = Harness::new(&[(7, AT, source.as_str())]);
+            let player = harness.player(OWNER);
+            harness
+                .world
+                .entity_mut(player)
+                .insert(WorldLevel(world_level));
+            let scene = harness.big_world();
+            harness.enter(OWNER, scene, AT);
+            let group = harness.group(scene, 7).unwrap();
+            let chest = harness.gadget(group, 1).unwrap();
+
+            planned_reward(&harness, chest)
+        };
+
+        let level_26_band = chest_roll(DropId(52010500), 1, BIG_WORLD_CHEST);
+        assert_eq!(open_at(0), common_fallback());
+        assert_eq!(open_at(8), level_26_band);
     }
 
     fn planned_reward(harness: &Harness, chest: Entity) -> InteractReward {
@@ -649,9 +926,9 @@ mod tests {
     }
 
     #[test]
-    fn a_drop_tag_below_its_lowest_min_level_refuses_with_fail() {
+    fn a_drop_tag_below_its_lowest_min_level_falls_back_at_level_one() {
         let (harness, _, chest) = harness_at(0, ", drop_tag = \"low chest\"");
-        assert_eq!(try_open(&harness, OWNER, chest), Err(Retcode::FAIL));
+        assert_eq!(planned_reward(&harness, chest), common_fallback());
     }
 
     #[test]
@@ -795,24 +1072,15 @@ mod tests {
     }
 
     #[test]
-    fn a_chest_without_a_chest_drop_id_or_drop_tag_refuses_with_fail() {
+    fn a_chest_without_a_chest_drop_id_or_drop_tag_falls_back() {
         for fields in ["", ", drop_id = 2000, drop_count = 3"] {
             let (harness, _, chest) = harness(fields);
             assert_eq!(
-                try_open(&harness, OWNER, chest),
-                Err(Retcode::FAIL),
+                planned_reward(&harness, chest),
+                common_fallback(),
                 "{fields:?}"
             );
         }
-    }
-
-    #[test]
-    fn a_chest_without_a_drop_starts_and_refuses_only_on_finish() {
-        let (harness, _, chest) = harness("");
-        let player = harness.player(OWNER);
-        let id = harness.entity_id(chest);
-        assert!(plan(&harness.world, player, id, InteractOp::Start).is_ok());
-        assert_eq!(try_open(&harness, OWNER, chest), Err(Retcode::FAIL));
     }
 
     #[test]

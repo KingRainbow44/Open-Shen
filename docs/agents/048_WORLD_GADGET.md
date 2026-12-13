@@ -485,9 +485,24 @@ pub enum ChestKind { Common, Boss, Blossom }
   `chest_drop_id`, `drop_tag` resolved through 017's `ChestDrops` (`Server/ChestDrop.json`) at
   the script's `level`: the tag's row at the highest `minLevel` not above it, with that row's
   `dropId` and `dropCount` (official `findDropIdCountByFallbackDropIdOrDropTag` and
-  `findChestDropConfig`). A chest with neither, or whose tag has no row at its level, answers
-  `Retcode::FAIL` and stays closed: official resolves `(0, 0)`, which `buildDropParamForPlayer`
-  rejects, so `ChestComp::interact` returns -1 before any state change.
+  `findChestDropConfig`). Official answers -1 for a chest with neither, or whose tag has no row
+  at its level: it resolves `(0, 0)`, which `buildDropParamForPlayer` rejects, before any state
+  change. Here that chest takes a fallback (below), as the pack lacks the drops of the regions
+  newer than 3.4 data.
+- Fallback drop (human, 2026-12-13: "never answer -1 for a missing drop"): a group chest tries
+  its `chest_drop_id`, then its `drop_tag` row; when neither is usable (no field, a tag with no
+  row at its level, or a drop no drop table holds; for a boss chest also an empty row) it rolls a
+  3.4 data tag of its `FallbackKind`, set at spawn: a boss chest by its `resin` (60 and up `公子`,
+  else `无相之雷`), else by the gadget's config name (`SearchPoint` `搜刮点解谜通用蒙德`; a name
+  with `Chest` and without `Empty` by its rarity: `_Lv2` `解谜中级蒙德`, `_Lv3` and `_Lv4`
+  `解谜高级蒙德`, `_Lv5` `解谜超级蒙德`, any other, crude chests included, `解谜低级蒙德`). Other
+  `Chest`-typed gadgets (conches, runes, murals, `SceneObj_Chest_Empty`) get none. A common chest rolls it at its script level lifted by the owner's world level
+  (`group_spawn_level`), a boss chest at its dead level; the roll counts under the fallback drop
+  row's `sourceType`, which the output check demands. A boss chest still claims through its
+  resin, take count and weekly discount. Each fallback logs at debug with a running count. A
+  client-made or quest-made chest has no fallback and still answers `FAIL`, and so does a pack
+  without the fallback tag. A GM `group droptag` drops the chest's fallback, so a bad tag or
+  level answers `FAIL`. A common chest on an empty row still opens empty, as official.
 - Community fixes (human: "a pack overlay Server/ChestDropFix.json keyed (scene, group,
   config_id) -> chest_drop_id or drop_tag, read by the loader over the script's fields"): 017's
   `ChestDropFixes` row for the chest's scene, group and config id replaces the script's

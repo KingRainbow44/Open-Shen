@@ -87,7 +87,7 @@ monster weapons and the monster death pipeline.
   drop owners and the scene owner, until the script's `life_time` (0 a week). `check` (804, 810,
   812 unless `chest_dungeon` names the scene's dungeon, 809 and 813 in official order, 811 in a
   dungeon scene without one, then the claim with the script's resin and take count, the drop at
-  the boss's level and that dungeon), `apply` (state 102, the last claimer destroys it with
+  the boss's level (a missing or empty one taking the boss fallback there) and that dungeon), `apply` (state 102, the last claimer destroys it with
   `ANY_GADGET_DIE` and `VISION_DIE`), the life timer (`on_clock_rewound` moves `dead_time` back by
   a live rewind and restarts it), and the appear's `boss_chest` content. The
   seam checks the week's takes, pays and grants.
@@ -96,12 +96,16 @@ monster weapons and the monster death pipeline.
   do blossom chests `chest::blossom` did not make; official's three group 133104622 chests stay
   locked below Liyue's statue level 10, through `CityLevelRead`), the `Finish` reward (the
   script's nonzero `chest_drop_id` once, else the `drop_tag` row of 017's `ChestDrops` at the
-  script level, else `FAIL`) and open in official `ChestComp` order (die event, `ChestOpened`,
+  script level, the first a drop table holds; else the `FallbackKind` tag of 3.4 data that a
+  group chest-named gadget, search point or boss chest gets, at its world level lifted level,
+  logged at debug with a count; else `FAIL`) and open in
+  official `ChestComp` order (die event, `ChestOpened`,
   state 102, then dead and gone with `VISION_DIE`), and the
   opened chest record that outranks script and saved state. A `Server/ChestDropFix` row (017's
   `ChestDropFixes`, by scene, group and config id) replaces the script's `chest_drop_id` and
   `drop_tag` at spawn. `set_chest_drop` gives a client-made chest its `chest_drop_id`,
-  `set_chest_drop_tag` a common chest a GM's `drop_tag` (and level) in place of its drop;
+  `set_chest_drop_tag` a common chest a GM's `drop_tag` (and level) in place of its drop and
+  fallback;
   `Chest::item_limit` is the roll's item limit type, resolved at spawn, `set_by_quest` a
   quest-made chest's. The
   chests the 7.2.0 pack leaves without a drop, and how to add a row, are in

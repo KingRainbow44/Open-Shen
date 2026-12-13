@@ -2,8 +2,9 @@
 
 3674 common chests (gadget type `Chest`, neither boss nor blossom chests) in block-listed group
 scripts of the pack have no `chest_drop_id` and no `drop_tag`, and no `Server/ChestDropFix.json`
-row gives them one. Opening one answers `FAIL` and it stays closed, as the official server does
-for a chest with no drop. The 7.1-era scripts the pack copies lost these fields.
+row gives them one. Opening one gives a stand-in drop chosen by the chest's kind and rarity
+(`docs/agents/048_WORLD_GADGET.md`, "Chests"), not its own. The 7.1-era scripts the pack copies
+lost these fields.
 
 **What is missing:** the drop of each chest below.
 
