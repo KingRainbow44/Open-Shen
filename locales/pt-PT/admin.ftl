@@ -16,6 +16,7 @@ admin-gave = O jogador { $uid } recebeu { $count } × item { $item }.
 admin-gave-capped = O jogador { $uid } recebeu { $count } × item { $item }. Um limite reteve mais { $cut }.
 admin-teleport-unreachable-home = A cena { $scene } está no reino do jogador { $owner }, que um teletransporte não consegue alcançar.
 admin-teleport-unreachable-world = A cena { $scene } está no mundo do jogador { $owner }, que um teletransporte não consegue alcançar.
+admin-teleport-guest-scene = O jogador { $uid } é convidado no mundo do jogador { $owner }, por isso um teletransporte só o pode mover dentro da cena { $scene }.
 admin-teleported-born = Jogador { $uid } teletransportado para o ponto de surgimento da cena { $scene }.
 admin-teleported = Jogador { $uid } teletransportado para ({ $x }, { $y }, { $z }) na cena { $scene }.
 admin-teleport-target-away = O jogador { $target } está offline ou noutro servidor de jogo, por isso o jogador { $uid } não pode ser teletransportado até ele.

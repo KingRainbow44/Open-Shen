@@ -16,6 +16,7 @@ admin-gave = Memberikan { $count } item { $item } kepada pemain { $uid }.
 admin-gave-capped = Memberikan { $count } item { $item } kepada pemain { $uid }. Batas menahan { $cut } lagi.
 admin-teleport-unreachable-home = Scene { $scene } ada di rumah pemain { $owner }, yang tidak bisa dijangkau teleport.
 admin-teleport-unreachable-world = Scene { $scene } ada di dunia pemain { $owner }, yang tidak bisa dijangkau teleport.
+admin-teleport-guest-scene = Pemain { $uid } adalah tamu di dunia pemain { $owner }, jadi teleport hanya bisa memindahkannya di dalam scene { $scene }.
 admin-teleported-born = Pemain { $uid } diteleportasi ke titik lahir scene { $scene }.
 admin-teleported = Pemain { $uid } diteleportasi ke ({ $x }, { $y }, { $z }) di scene { $scene }.
 admin-teleport-target-away = Pemain { $target } sedang offline atau di server game lain, jadi pemain { $uid } tidak bisa diteleportasi ke sana.

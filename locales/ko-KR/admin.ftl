@@ -18,6 +18,7 @@ admin-gave = 플레이어 { $uid }에게 아이템 { $item }을(를) { $count }�
 admin-gave-capped = 플레이어 { $uid }에게 아이템 { $item }을(를) { $count }개 지급했습니다. 한도 때문에 { $cut }개는 지급하지 않았습니다.
 admin-teleport-unreachable-home = 씬 { $scene }은(는) 플레이어 { $owner }의 속세의 주전자 안에 있어 순간이동으로 갈 수 없습니다.
 admin-teleport-unreachable-world = 씬 { $scene }은(는) 플레이어 { $owner }의 월드 안에 있어 순간이동으로 갈 수 없습니다.
+admin-teleport-guest-scene = 플레이어 { $uid }은(는) 플레이어 { $owner }의 월드에 게스트로 있어 순간이동은 씬 { $scene } 안에서만 가능합니다.
 admin-teleported-born = 플레이어 { $uid }을(를) 씬 { $scene }의 시작 지점으로 순간이동시켰습니다.
 admin-teleported = 플레이어 { $uid }을(를) 씬 { $scene }의 ({ $x }, { $y }, { $z })(으)로 순간이동시켰습니다.
 admin-teleport-target-away = 플레이어 { $target }이(가) 오프라인이거나 다른 게임 서버에 있어 플레이어 { $uid }을(를) 그곳으로 순간이동시킬 수 없습니다.

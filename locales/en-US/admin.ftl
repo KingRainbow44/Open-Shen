@@ -17,6 +17,7 @@ admin-gave = Gave { $count } of item { $item } to player { $uid }.
 admin-gave-capped = Gave { $count } of item { $item } to player { $uid }. A cap kept back { $cut } more.
 admin-teleport-unreachable-home = Scene { $scene } is in the home of player { $owner }, which a teleport cannot reach.
 admin-teleport-unreachable-world = Scene { $scene } is in the world of player { $owner }, which a teleport cannot reach.
+admin-teleport-guest-scene = Player { $uid } is a guest in the world of player { $owner }, so a teleport can only move them within scene { $scene }.
 admin-teleported-born = Teleported player { $uid } to the born point of scene { $scene }.
 admin-teleported = Teleported player { $uid } to ({ $x }, { $y }, { $z }) in scene { $scene }.
 admin-teleport-target-away = Player { $target } is offline or on another game server, so player { $uid } cannot be teleported to them.
