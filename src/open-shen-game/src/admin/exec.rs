@@ -680,7 +680,7 @@ fn quest_refusal(error: &QuestError, locale: Locale) -> String {
             said(locale, "admin-quest-no-content", &args)
         }
         QuestError::Settled(quest, state) => {
-            let state = crate::gm_talk::quest_state(*state);
+            let state = crate::frontend::gm_talk::quest_state(*state);
             let args: [(&str, &dyn Display); 2] = [("quest", quest), ("state", &state)];
 
             said(locale, "admin-quest-settled", &args)

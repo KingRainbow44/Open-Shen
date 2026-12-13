@@ -322,9 +322,9 @@ fn build(r: &mut Registrar) {
     }
     #[cfg(feature = "feature-social")]
     if r.has(open_shen_feature_social::PLUGIN.name) {
-        r.on_intent(crate::chat::on_contact_message);
+        r.on_intent(crate::frontend::chat::on_contact_message);
         let login = open_shen_ecs::prelude::PlayerPhase::Login;
-        r.on_player(login, crate::chat::on_login);
+        r.on_player(login, crate::frontend::chat::on_login);
         crate::multi::social::register(r);
     }
 }

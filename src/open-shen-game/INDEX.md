@@ -62,11 +62,6 @@ The game server: world tasks, login and save, offline operations.
   with it; the test that keeps `docs/wiki/COMMANDS.md` current, which runs only with the root
   crate's `full` features (`OPEN_SHEN_BLESS_COMMANDS=1 cargo test -p open-shen -p open-shen-game
   command_reference` rewrites it).
-- `src/chat.rs`: The chat frontend (feature `feature-social`): `ContactMessage`'s executor, one
-  ordered worker per player and login with its `TargetMemory` (a line or answer from an ended
-  login is dropped, a `Login` hook ends the old worker), the player's own permissions and text map, answers sent as Unity rich-text
-  messages (`render::unity_rich`), a line that left its target out ending on the remembered one,
-  `contact_profile`, `ChatFrontend`.
 - `src/commands/`: Admin commands: the commands on the tree, the registry, the pack lookup, the
   dispatcher's hooks and `Console`, which every frontend awaits,
   a routed world command's run, indexed in `src/commands/INDEX.md`.
@@ -85,42 +80,50 @@ The game server: world tasks, login and save, offline operations.
   (`[game.segment_crc] dir`, unset is off), `DebugSection` (`[game.debug] auto_born`),
   `DailySection` (`[game.daily] timezone`, the host's zone when unset), `ShopSection` (`[game.shop]
   rotate_anchor` and `free_recharge`, on by default), `[game] echo` (the stub in `src/echo.rs`).
-- `src/console.rs`: `run_stdin` (lines read on a plain thread) and `serve_with_stdin`, which the
-  game binary and the all-in-one run; SIGTTIN is ignored, so a background read ends the reader.
-  A foreground Unix terminal or a Windows console gets the line editor instead: ANSI-colored
-  replies and hints unless `[game.console] color = "never"` or `NO_COLOR`, in-memory history, Tab
-  completion and grey hints through the dispatcher's `suggest` over players refreshed in the
-  background, log lines queued to a thread that prints them above the prompt, the remembered
-  target in the prompt, Ctrl-C clearing a typed line or else starting the shutdown (through
-  `request_shutdown` on Windows), the input mode restored on shutdown, and on Unix only Ctrl-Z
-  stopping the job (`bg` turns the editor off) and the terminal mode restored at exit and on a
-  panic on `main`. A Windows console that cannot turn on VT processing gets no colors.
 - `src/coop/`: Co-op apply, admission of transfer logins, leave, kick and dissolve, home entry,
   claims and saves, the player search, indexed in `src/coop/INDEX.md`.
 - `src/echo.rs`: `[game] echo`, the gate-only stub `run` serves instead: node presence, ping and
   tunnels, each login committed at node then answered with a fixed scene entry, the scene entry
   steps and `PingReq` answered (`answer`), every other client packet sent back as it came, a
   closed session's player reported offline.
-- `src/gm_talk/book.rs`: The `quest_book` and `quest_main` replies: every pack and held random
-  main with its gate verdict and chapter, one main's steps merged with recorded ones, its end execs.
-- `src/gm_talk/chain.rs`: The `quest_chain` reply over `Links::reach` and `expand`: the caps and
-  `truncated`, stubs, talks, and `stalls`; `PackChains` keeps the pack's `Links`, player-quest's
-  `ChainCheck` and each main's stall verdict once per pack.
-- `src/gm_talk/links.rs`: `Node`, `Edge`, `Links`: every pack edge between steps, talks, quest and
-  global vars and chapters, `reach`, the breadth-first walk over mains, and `expand`, which lists
-  the walk's stubs a request names.
-- `src/gm_talk/mod.rs`: `GmTalkReq` from a client mod (login's plugin calls its `register`): a plain
-  console line as the player, or a JSON `hello` (with each command's tree, summaries in the
-  player's client language), `run` (with styled
-  lines), `avatars`, `items`, `quests`, `names`, `quest_book`, `quest_main`, `subscribe` (refused
-  once the request's login ended) or `quest_chain` request, in `GmTalkRsp`; console lines share
-  one remembered target per uid until logout, and a `target` line without console is refused.
-  Each `names` row carries `unique`: the name, inserted as completion inserts it (quoted where
-  needed), resolves to this row alone; player rows follow the same rule against node's online
-  table (`Candidate::reads_back`, `OnlinePlayer::reads_back`).
-- `src/gm_talk/watch.rs`: The `quests` event: `QuestWatch`, ended by a `Login` hook or `Grants`
-  left with no quest node (`holds_quest`), and the tick system that pushes a subscriber one event
-  naming each changed main and global var.
+- `src/frontend/chat.rs`: The chat frontend (feature `feature-social`): `ContactMessage`'s executor,
+  one ordered worker per player and login with its `TargetMemory` (a line or answer from an ended
+  login is dropped, a `Login` hook ends the old worker), the player's own permissions and text map,
+  answers sent as Unity rich-text messages (`render::unity_rich`), a line that left its target out
+  ending on the remembered one, `contact_profile`, `ChatFrontend`.
+- `src/frontend/console.rs`: `run_stdin` (lines read on a plain thread) and `serve_with_stdin`,
+  which the game binary and the all-in-one run; SIGTTIN is ignored, so a background read ends the
+  reader. A foreground Unix terminal or a Windows console gets the line editor instead: ANSI-colored
+  replies and hints unless `[game.console] color = "never"` or `NO_COLOR`, in-memory history, Tab
+  completion and grey hints through the dispatcher's `suggest` over players refreshed in the
+  background, log lines queued to a thread that prints them above the prompt, the remembered target
+  in the prompt, Ctrl-C clearing a typed line or else starting the shutdown (through
+  `request_shutdown` on Windows), the input mode restored on shutdown, and on Unix only Ctrl-Z
+  stopping the job (`bg` turns the editor off) and the terminal mode restored at exit and on a panic
+  on `main`. A Windows console that cannot turn on VT processing gets no colors.
+- `src/frontend/gm_talk/book.rs`: The `quest_book` and `quest_main` replies: every pack and held
+  random main with its gate verdict and chapter, one main's steps merged with recorded ones, its end
+  execs.
+- `src/frontend/gm_talk/chain.rs`: The `quest_chain` reply over `Links::reach` and `expand`: the
+  caps and `truncated`, stubs, talks, and `stalls`; `PackChains` keeps the pack's `Links`,
+  player-quest's `ChainCheck` and each main's stall verdict once per pack.
+- `src/frontend/gm_talk/links.rs`: `Node`, `Edge`, `Links`: every pack edge between steps, talks,
+  quest and global vars and chapters, `reach`, the breadth-first walk over mains, and `expand`,
+  which lists the walk's stubs a request names.
+- `src/frontend/gm_talk/mod.rs`: `GmTalkReq` from a client mod (login's plugin calls its
+  `register`): a plain console line as the player, or a JSON `hello` (with each command's tree,
+  summaries in the player's client language), `run` (with styled lines), `avatars`, `items`,
+  `quests`, `names`, `quest_book`, `quest_main`, `subscribe` (refused once the request's login
+  ended) or `quest_chain` request, in `GmTalkRsp`; console lines share one remembered target per uid
+  until logout, and a `target` line without console is refused. Each `names` row carries `unique`:
+  the name, inserted as completion inserts it (quoted where needed), resolves to this row alone;
+  player rows follow the same rule against node's online table (`Candidate::reads_back`,
+  `OnlinePlayer::reads_back`).
+- `src/frontend/gm_talk/watch.rs`: The `quests` event: `QuestWatch`, ended by a `Login` hook or
+  `Grants` left with no quest node (`holds_quest`), and the tick system that pushes a subscriber one
+  event naming each changed main and global var.
+- `src/frontend/mod.rs`: Frontend module list: the chat (feature `feature-social`), stdin
+  console and GM talk ways into `Console`.
 - `src/lib.rs`: `GameServer` (`run`: pack, vision table, scene layout and group script load, the
   idle group script eviction timer, the world preset, saver, the region clock follower, the co-op
   service, multi's push subscriptions, tunnel listener, presence, accept loop, then the shutdown
