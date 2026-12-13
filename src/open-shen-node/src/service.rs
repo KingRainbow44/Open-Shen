@@ -2461,14 +2461,24 @@ impl Node {
         let Asked { message, sender, context, reply, via } = asked;
         let mut asks: BTreeMap<Partition, LocatePlayersReq> = BTreeMap::new();
         let mut players = Vec::new();
+        let mut recovering = None;
         for uid in message.uids {
             let partition = self.map.of_uid(Uid(uid));
             if self.answers(partition, via.as_ref()) {
                 players.extend(self.player_location(Uid(uid)));
+                recovering = recovering.or(self.recovering(partition).then_some(partition));
             } else if via.is_none() {
                 asks.entry(partition).or_default().uids.push(uid);
             }
         }
+        // Its uids may not be re-announced yet, so leaving one out would read as offline.
+        let reply = match recovering {
+            Some(partition) => self.refuse_recovering(partition, reply),
+            None => Some(reply),
+        };
+        let Some(reply) = reply else {
+            return;
+        };
 
         let located = LocatePlayersRsp {
             retcode: Retcode::SUCC.0,
@@ -3373,6 +3383,7 @@ mod tests {
             .await
             .unwrap();
         let reannounced = reannounce(&older, 7, 10).await;
+        tokio::time::sleep(Duration::from_secs(11)).await;
         let request = LocatePlayersReq { uids: vec![7], ..LocatePlayersReq::default() };
         let route = older.route(&node::PLAYER_LOCATE);
         let located = older
@@ -4741,6 +4752,7 @@ mod tests {
         let leases = Kv::open_leases(&admin, "dev_node_leases").await.unwrap();
         let nodes = [spawn_split(&bus, 1, 8).await, spawn_split(&bus, 2, 8).await];
         settled(&leases, 2, 8).await;
+        tokio::time::sleep(RECOVERED).await;
         let relayed = spy_relays(&admin, 8).await;
         let gathered = Arc::new(Mutex::new(Vec::new()));
         for id in [1, 2] {
@@ -5074,12 +5086,12 @@ mod tests {
         register(&game_server).await;
         let heard = reannounce(&game_server, 7, 10).await;
 
+        tokio::time::sleep(Duration::from_secs(11)).await;
+        let online = presence(&game_server, 7).await;
+
         assert_eq!(unheard.missing_partitions, [0]);
         assert!(heard.missing_partitions.is_empty());
-        assert_eq!(
-            presence(&game_server, 7).await,
-            Some(PlayerPresence::ONLINE)
-        );
+        assert_eq!(online, Some(PlayerPresence::ONLINE));
         node.stop().await;
     }
 
@@ -5142,7 +5154,7 @@ mod tests {
     }
 
     #[tokio::test(start_paused = true)]
-    async fn a_partition_opened_empty_refuses_home_transfers_claims_and_lookups_into_it() {
+    async fn a_partition_opened_empty_refuses_transfers_claims_and_lookups_into_it() {
         let bus = InProcessBus::new();
         let admin = broker(&bus, ServiceKind::Admin, 1);
         let leases = Kv::open_leases(&admin, "dev_node_leases").await.unwrap();
@@ -5182,10 +5194,14 @@ mod tests {
         let request = LocateHomeReq { owner_uid: owner, ..LocateHomeReq::default() };
         let route = gate.route(&node::HOME_LOCATE);
         let located = gate.request(&route, &request, &Context::default()).await;
+        let request = LocatePlayersReq { uids: vec![owner], ..LocatePlayersReq::default() };
+        let route = gate.route(&node::PLAYER_LOCATE);
+        let player = gate.request(&route, &request, &Context::default()).await;
 
         assert_eq!(transfer.outcome, LoginOutcome::NODE_RECOVERING);
         assert!(claimed.is_err(), "{claimed:?}");
         assert!(located.is_err(), "{located:?}");
+        assert!(player.is_err(), "{player:?}");
         nodes[1].abort();
         alive.abort();
     }

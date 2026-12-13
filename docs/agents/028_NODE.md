@@ -674,8 +674,8 @@ NATS without `jetstream_domain`, or a lost bucket).
    `recovery_window` (10 s, twice the heartbeat interval; agent, accepted) from node's
    re-announce ask; the gate shows the client a retry. A transfer to a host or home in it is
    refused the same way, and a home claim or lookup for its uids fails `Unavailable`, as its
-   empty state would hand a home another game still hosts to a new one. Every other operation
-   works.
+   empty state would hand a home another game still hosts to a new one; so does a locate naming
+   one of its uids, which would read as offline. Every other operation works.
 2. When the incarnation is new it publishes `R.node.started` alone, since every game then
    re-announces everything; otherwise it publishes `R.node.reannounce.ask` naming the empty
    partitions, once more halfway through their window for a game that missed it. Every presence
