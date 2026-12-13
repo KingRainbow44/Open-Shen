@@ -31,7 +31,9 @@ the `Broker` handle and its NATS, hub and in-process backends, the key-value sto
   `HomeOwnerFactsReq/Rsp`.
 - `proto/gate.proto`: The gate's protocol operations: `ProtoRemapReq`, `ProtoClearRemapsReq`,
   `ProtoLoadSchemaReq` and their replies, `FieldRemapEntry`.
-- `proto/kv.proto`: `LeaseBin`, a lease key's value (its owner); `LimitAttemptsBin` and
+- `proto/kv.proto`: `LeaseBin`, a lease key's value (its owner); node's state values in
+  `<region>_node` (`NodeMetaBin`, `NodeServerBin`, `NodePlayerBin`, `NodePreviousBin`,
+  `NodeHomeBin`, `NodeHoldBin`), their times in wall-clock ms; `LimitAttemptsBin` and
   `LimitAttempt`, an sdk limit key's attempts (time and id).
 - `proto/multi.proto`: What game and admin send multi: `ServiceAliveReq`, the mailbox calls
   (`GetMailsReq`, `UpdateMailsReq`, `ClaimMailsReq`, `SendMailReq`, global mail) and its pushes
@@ -48,7 +50,8 @@ the `Broker` handle and its NATS, hub and in-process backends, the key-value sto
   `Endpoint`, `ServerStatus` and `CommandInfo` with its flat tree (`CommandTreeNode`,
   `CommandArgType`, `CommandDurationArg`, `CommandPositionArg` and `CommandLocationArg` among its
   kinds), summary and tree hash;
-  `PlayerNickname`, `NicknameChangedNotify`, `ListOnlineReq/Rsp` and `SdkBackNotify`.
+  `PlayerNickname`, `NicknameChangedNotify`, `ListOnlineReq/Rsp`, `SdkBackNotify` and
+  `NodeResyncNotify`.
 - `proto/offline_op.proto`: `OfflineOp` (its oneof numbers are the game's `OfflineOpKind`),
   `GrantItems`, `FurnitureMakeHelp` (a friend's craft help, with its time), `SendMail` (an
   item-carrying system mail), `AuditResult`, `AuditKind`, `ChargeBack`,
@@ -115,8 +118,9 @@ the `Broker` handle and its NATS, hub and in-process backends, the key-value sto
   crossed in from), `Responder` (`wants_reply` tells a request from a publish), `Incoming`,
   `FailStatus`; undecodable messages skipped or answered `BAD_REQUEST`.
 - `src/broker/mod.rs`: `Broker` (connect, `in_process`, publish, request, subscribe, serve,
-  `serve_ping`, close, `reconnects`, a count that never moves in-process, `is_in_process`), the `Backend` enum, `RawSubscription` (a NATS subscriber or a channel);
-  broker-level behaviour tests on the in-process backend.
+  `serve_ping`, close, `reconnects`, a count that never moves in-process, `is_in_process`), the
+  `Backend` enum, `RawSubscription` (a NATS subscriber or a channel); broker-level behaviour tests
+  on the in-process backend.
 - `src/broker/nats.rs`: `NatsBackend` behind the `nats` feature (on by default): `async-nats`
   connect, event log, publish and request error mapping, the `Nats-Request-Info` account of a
   request from another account, a `close` that waits for the connection to close; S11 and publish-then-close against a live server via `OPEN_SHEN_TEST_NATS_URL`.
@@ -159,15 +163,18 @@ the `Broker` handle and its NATS, hub and in-process backends, the key-value sto
   ttl / 2 after its last renew, serves three ticks after winning, drops and reclaims any
   partition whose fence moved or belongs to an older bucket incarnation (one fence scan),
   releases on stop.
-- `src/kv/memory.rs`: `MemoryKv`, the in-process bucket with revisions, delete markers and
-  expiry (every 1024th write drops all expired keys).
+- `src/kv/memory.rs`: `MemoryKv`, the in-process bucket with revisions, delete markers (a state
+  bucket's expire after `DELETE_MARKER_TTL`) and expiry (every 1024th write drops all expired
+  keys).
 - `src/kv/mod.rs`: `Kv`, a plain bucket (`open`, `open_capped`, `open_leases`, `get`, `create`,
-  `update`, `delete`, `scan`), and `StateKv`, a partition state bucket whose `put`, `update` and
-  `delete` take a `Tenure` and refuse `fence.` keys; `Revision`, `KvEntry`, `KvConfigError`,
+  `update`, `delete`, `scan`), and `StateKv`, a partition state bucket (`in_memory` for one of
+  this process alone) whose `put`, `update`, `delete` and `write_all` take a `Tenure` and refuse
+  `fence.` keys; `BATCH_WRITES`, `DELETE_MARKER_TTL`, `Revision`, `KvEntry`, `KvConfigError`,
   `KvError` and the key rule both backends share; `Kv::set_delay` under the `fixtures` feature.
 - `src/kv/nats.rs`: `NatsKv`, a JetStream KV bucket in the broker's `jetstream_domain`, every
-  call bounded by a timeout under the bucket's ttl; fenced writes go out as a two-message atomic
-  batch, the fence check then the write.
+  call (each scan step on its own) bounded by a timeout under the bucket's ttl; fenced writes go
+  out as atomic batches, the fence check then up to 500 writes, deletes with a per-message ttl a
+  state bucket allows (turned on when an older one is opened).
 - `src/lib.rs`: Re-exports and the lock test.
 - `src/metrics.rs`: Broker and hub metric names and the helpers that record them.
 - `src/multi.rs`: `Partition`, `PartitionMap` (`of_uid`, `of_key`, `all`, `REGION`,

@@ -43,9 +43,9 @@ pub struct EpochClock {
 }
 
 impl EpochClock {
-    /// Seeded from wall-clock microseconds so a restarted node never reissues an old epoch.
-    pub fn new(wall_micros: u64) -> Self {
-        let next = wall_micros.max(1);
+    /// Starts at `first`, which the store puts above every epoch the region ever issued.
+    pub fn new(first: u64) -> Self {
+        let next = first.max(1);
         Self {
             next,
             lead_limit: next.saturating_add(MAX_OBSERVED_LEAD),
@@ -76,6 +76,16 @@ impl EpochClock {
         self.next = self.next.max(seen.saturating_add(1));
 
         true
+    }
+
+    /// Keeps new epochs at or above `floor`, which only the store's own revisions raise.
+    pub(crate) fn raise(&mut self, floor: u64) {
+        self.next = self.next.max(floor);
+    }
+
+    /// The epoch `issue` hands out next.
+    pub(crate) fn peek(&self) -> u64 {
+        self.next
     }
 
     pub(crate) fn next_login(&mut self) -> LoginEpoch {
@@ -113,7 +123,7 @@ mod tests {
     }
 
     #[test]
-    fn a_restarted_clock_starts_above_the_previous_wall_clock_seed() {
+    fn a_clock_started_higher_issues_above_every_epoch_of_an_earlier_one() {
         let mut first = EpochClock::new(1_000);
         let issued: Vec<u64> = (0..100).map(|_| first.issue()).collect();
         let mut restarted = EpochClock::new(2_000);

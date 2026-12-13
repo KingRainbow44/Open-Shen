@@ -3884,10 +3884,13 @@ dependencies = [
 name = "open-shen-node"
 version = "0.1.0"
 dependencies = [
+ "bytes",
+ "futures-util",
  "metrics",
  "open-shen-bootstrap",
  "open-shen-common",
  "open-shen-plugin-host",
+ "open-shen-protobuf",
  "open-shen-transport",
  "open-shen-types",
  "serde",

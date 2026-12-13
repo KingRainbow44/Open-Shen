@@ -195,6 +195,11 @@ message NodeStartedNotify {
   fixed64 node_incarnation = 1;
 }
 
+// Node read its state back after a takeover or a failed write; games resend recent notifies.
+message NodeResyncNotify {
+  fixed64 node_incarnation = 1;
+}
+
 message SdkBackNotify {}
 
 message ServerUnreachableNotify {

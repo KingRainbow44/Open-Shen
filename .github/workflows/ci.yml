@@ -64,6 +64,9 @@ jobs:
               run: cargo test -p open-shen-transport --test kv --test kv_partition -- --ignored
             - env:
                   OPEN_SHEN_TEST_JETSTREAM_URL: nats://127.0.0.1:4222
+              run: cargo test -p open-shen-node --test jetstream -- --ignored
+            - env:
+                  OPEN_SHEN_TEST_JETSTREAM_URL: nats://127.0.0.1:4222
               run: cargo test -p open-shen-multi --lib --test run -- --ignored
             # Off by default everywhere, so the workspace runs above never build the loader.
             - run: >-

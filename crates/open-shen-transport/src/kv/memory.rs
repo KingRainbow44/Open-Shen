@@ -5,7 +5,7 @@ use std::time::Duration;
 use bytes::Bytes;
 use tokio::time::Instant;
 
-use crate::kv::{BucketKind, Expect, KvEntry, KvError, Revision};
+use crate::kv::{BucketKind, DELETE_MARKER_TTL, Expect, KvEntry, KvError, Revision};
 
 /// Every this many writes, one drops every expired key, so keys nobody touches again don't pile up.
 const EXPIRE_EVERY: u64 = 1024;
@@ -47,6 +47,14 @@ impl MemoryKv {
 
     pub(crate) fn ttl(&self) -> Option<Duration> {
         self.kind.ttl()
+    }
+
+    /// A state bucket's delete markers expire, as JetStream's per-message ttl drops them.
+    fn ttl_of(&self, value: Option<&Bytes>) -> Option<Duration> {
+        match (self.kind, value) {
+            (BucketKind::State, None) => Some(DELETE_MARKER_TTL),
+            _ => self.ttl(),
+        }
     }
 
     /// Holds every later call for `delay`, standing in for a slow or cut-off JetStream.
@@ -135,7 +143,30 @@ impl MemoryKv {
             return Err(KvError::Conflict);
         }
 
-        Ok(bucket.write(key, value, self.ttl()))
+        let ttl = self.ttl_of(value.as_ref());
+        Ok(bucket.write(key, value, ttl))
+    }
+
+    pub(crate) async fn write_all(
+        &self,
+        writes: &[(String, Option<Bytes>)],
+        fence: Option<(&str, Revision)>,
+    ) -> Result<Revision, KvError> {
+        self.settle().await;
+        let mut bucket = self.bucket();
+        if let Some((fence_key, held)) = fence
+            && bucket.revision(fence_key) != Some(held)
+        {
+            return Err(KvError::Fenced);
+        }
+
+        let mut newest = None;
+        for (key, value) in writes {
+            let ttl = self.ttl_of(value.as_ref());
+            newest = Some(bucket.write(key, value.clone(), ttl));
+        }
+
+        Ok(newest.expect("write_all is never called empty"))
     }
 
     pub(crate) async fn scan(&self, prefix: &str) -> Result<Vec<KvEntry>, KvError> {

@@ -11,7 +11,7 @@ publish = false
 [workspace.dependencies]
 arc-swap = "1.9.5"
 argon2 = "0.6.0"
-async-nats = { version = "0.52.0", default-features = false, features = ["kv", "nkeys", "nuid", "ring", "server_2_12"] }
+async-nats = { version = "0.52.0", default-features = false, features = ["kv", "nkeys", "nuid", "ring", "server_2_11", "server_2_12"] }
 axum = "0.8.9"
 base64 = "0.23"
 bevy_ecs = { version = "=0.20.1", default-features = false, features = ["std"] }

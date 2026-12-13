@@ -31,11 +31,11 @@ use open_shen_transport::proto::{
     GlobalMailNotify, HomeClaimOutcome, ListOfflineOpsReq, ListOfflineOpsRsp, ListServersReq,
     ListServersRsp, LoadBlocksReq, LoadBlocksRsp, LoadHomeReq, LoadHomeRsp, LoadPlayerReq,
     LoadPlayerRsp, LocatePlayersReq, LocatePlayersRsp, LoginAbortNotify, LoginCommitReq,
-    LoginCommitRsp, MpStatusVersion, NewMailNotify, OfflineOpData, ParkOfflineOpReq,
-    ParkOfflineOpRsp, PlayerStatus, PlayerStatusNotify, ReleaseHomeNotify, RemoveMpStatusNotify,
-    SaveBlocksReq, SaveBlocksRsp, SaveHomeReq, SaveHomeRsp, SavePlayerReq, SavePlayerRsp,
-    SaveResult, SdkBackNotify, SendMailReq, SendMailRsp, ServerInfo, SocialPushNotify,
-    TrimOfflineOpsReq, TrimOfflineOpsRsp, TunnelSessionOpen,
+    LoginCommitRsp, MpStatusVersion, NewMailNotify, NodeResyncNotify, OfflineOpData,
+    ParkOfflineOpReq, ParkOfflineOpRsp, PlayerStatus, PlayerStatusNotify, ReleaseHomeNotify,
+    RemoveMpStatusNotify, SaveBlocksReq, SaveBlocksRsp, SaveHomeReq, SaveHomeRsp, SavePlayerReq,
+    SavePlayerRsp, SaveResult, SdkBackNotify, SendMailReq, SendMailRsp, ServerInfo,
+    SocialPushNotify, TrimOfflineOpsReq, TrimOfflineOpsRsp, TunnelSessionOpen,
 };
 #[cfg(feature = "feature-home")]
 use open_shen_transport::proto::{PeekBriefsReq, PeekBriefsRsp};
@@ -654,10 +654,13 @@ impl Node {
     }
 
     pub(crate) async fn next_status(&mut self) -> PlayerStatus {
-        let notify = within(self.statuses.next()).await.unwrap().message;
-        let [status] = <[PlayerStatus; 1]>::try_from(notify.players).unwrap();
+        let [status] = <[PlayerStatus; 1]>::try_from(self.next_statuses().await).unwrap();
 
         status
+    }
+
+    pub(crate) async fn next_statuses(&mut self) -> Vec<PlayerStatus> {
+        within(self.statuses.next()).await.unwrap().message.players
     }
 }
 
@@ -1352,6 +1355,16 @@ impl Harness {
         let node = broker(&self.bus, ServiceKind::Node, 1);
         let route = node.topic(&catalogue::node::SDK_BACK);
         let notify = SdkBackNotify::default();
+        node.publish(&route, &notify, &Context::new_trace())
+            .await
+            .unwrap();
+    }
+
+    /// Publishes `node.resync`, as node does once it read its state back.
+    pub(crate) async fn resync(&self) {
+        let node = broker(&self.bus, ServiceKind::Node, 1);
+        let route = node.topic(&catalogue::node::RESYNC);
+        let notify = NodeResyncNotify::default();
         node.publish(&route, &notify, &Context::new_trace())
             .await
             .unwrap();

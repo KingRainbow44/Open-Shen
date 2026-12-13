@@ -336,10 +336,11 @@ pub mod node {
         HoldLoginsRsp, KickPlayerReq, KickPlayerRsp, ListCommandsReq, ListCommandsRsp,
         ListOnlineReq, ListOnlineRsp, ListServersReq, ListServersRsp, LocateHomeReq, LocateHomeRsp,
         LocatePlayersReq, LocatePlayersRsp, LoginAbortNotify, LoginBeginReq, LoginBeginRsp,
-        LoginCommitReq, LoginCommitRsp, NicknameChangedNotify, NodeStartedNotify, OnlineCountReq,
-        OnlineCountRsp, PlayerStatusNotify, ReannounceReq, ReannounceRsp, RegisterServerReq,
-        RegisterServerRsp, ReleaseHomeNotify, SdkBackNotify, ServerChangedNotify,
-        ServerHeartbeatReq, ServerHeartbeatRsp, ServerUnreachableNotify, UnregisterServerNotify,
+        LoginCommitReq, LoginCommitRsp, NicknameChangedNotify, NodeResyncNotify, NodeStartedNotify,
+        OnlineCountReq, OnlineCountRsp, PlayerStatusNotify, ReannounceReq, ReannounceRsp,
+        RegisterServerReq, RegisterServerRsp, ReleaseHomeNotify, SdkBackNotify,
+        ServerChangedNotify, ServerHeartbeatReq, ServerHeartbeatRsp, ServerUnreachableNotify,
+        UnregisterServerNotify,
     };
 
     const NODE: ServiceKind = ServiceKind::Node;
@@ -364,6 +365,8 @@ pub mod node {
     pub const SERVER_CHANGED: Topic<ServerChangedNotify> = Topic::new(NODE, "server.changed");
     /// Fanned out to every subscriber.
     pub const STARTED: Topic<NodeStartedNotify> = Topic::new(NODE, "started");
+    /// Fanned out when node reads its state back, so games resend what it may have missed.
+    pub const RESYNC: Topic<NodeResyncNotify> = Topic::new(NODE, "resync");
     /// Fanned out when an sdk registers while none was live, as after a cut link.
     pub const SDK_BACK: Topic<SdkBackNotify> = Topic::new(NODE, "sdk.back");
     pub const LOGIN_BEGIN: Rpc<LoginBeginReq, LoginBeginRsp> = Rpc::new(NODE, "login.begin");

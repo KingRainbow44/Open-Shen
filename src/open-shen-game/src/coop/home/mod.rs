@@ -25,6 +25,7 @@ use open_shen_world_scene::events::CrossWorldTransfer;
 use tracing::{debug, error, warn};
 
 use super::{Return, Target, send_now};
+use crate::login::resend::Sent;
 use crate::runtime::{RuntimeEnv, WorldCx, WorldHandle, WorldKey, defer};
 use crate::save::queue::{AfterAck, AggregateKey, SaveEvent, SaveJob};
 use crate::save::{LeaveReason, leave_stopping_world, leave_world};
@@ -216,6 +217,7 @@ pub(crate) async fn release(env: &RuntimeEnv, owner: Uid, epoch: u64) {
         home_epoch: epoch,
         ..ReleaseHomeNotify::default()
     };
+    env.login.sent.record(Sent::HomeRelease(notify.clone()));
 
     let context = Context::for_player(owner);
     if let Err(error) = env.broker.publish(&route, &notify, &context).await {
