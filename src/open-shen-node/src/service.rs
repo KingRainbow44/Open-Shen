@@ -1171,7 +1171,9 @@ async fn traced<T: Delivered, F: Future<Output = ()>>(
 ) -> Result<(), NodeError> {
     let message = or_closed(next)?;
     let span = message.context().span();
+    let started = Instant::now();
     handle(message).instrument(span).await;
+    metrics::handled(started.elapsed());
 
     Ok(())
 }

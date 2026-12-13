@@ -822,6 +822,9 @@ under 022's rules (`open_shen_gate_*`). Labels are bounded: no session id, uid, 
 | `open_shen_gate_foreign_datagrams_dropped_total` | counter | reason | a datagram one udp shard could not hand to another: `unknown_conv` (no shard holds its conv), `behind` (the shard's channel is full), `stopped` |
 | `open_shen_gate_peak_frames_per_window` | gauge | none | highest per-session count in one judged window, for tuning the rate limit |
 | `open_shen_gate_largest_body_bytes` | gauge | none | largest encoded outbound body |
+| `open_shen_gate_kcp_retransmits_total` | counter | none | KCP segments sent again after their rto or a fast resend, from `KcpServer::retransmits()` once a second |
+| `open_shen_gate_udp_busy_ratio` | gauge | shard | share of the last second a udp driver spent handling rather than waiting; the gate saturates near 1 |
+| `open_shen_gate_router_queue_depth` | gauge | router | tunnel events waiting in a router's channel, sampled once a second |
 
 ### Session task loop (`session/mod.rs`)
 

@@ -40,7 +40,8 @@ generic `main` every server binary calls.
   writer; `LogGuard` flushes it on drop and reports dropped lines on stderr. `print_logs_with`
   sends the lines to a `LinePrinter` instead (the console editor's) until its `PrinterGuard` drops.
 - `src/metrics.rs`: `[metrics]` (`MetricsConfig`), on `0.0.0.0:9464` by default;
-  `install_metrics` sets the Prometheus recorder, labelled `process`, `region` and `server_id`.
+  `install_metrics` sets the Prometheus recorder, labelled `process`, `region` and `server_id`,
+  and its future refreshes the process CPU counter and resident memory gauge (Linux) every 5 s.
 - `src/shutdown.rs`: `ShutdownSignal`: SIGINT or SIGTERM (Ctrl-C, Ctrl-Break or a closed console
   on Windows) or a `request_shutdown` call cancels its token, a second one exits with 130;
   `shutdown_when_exits`, the `--watch-pid` request once that process exits (a synchronize wait on

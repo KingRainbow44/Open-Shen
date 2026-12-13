@@ -10,6 +10,7 @@ pub mod commands;
 pub mod config;
 pub mod console;
 pub mod coop;
+mod echo;
 pub(crate) mod gm_talk;
 pub mod login;
 pub(crate) mod multi;
@@ -102,6 +103,11 @@ pub enum GameError {
     Vision(#[from] VisionError),
     #[error("{0}")]
     SegmentCrc(#[from] TreeFileError),
+    #[error(
+        "`[game] echo` registers a fake world that commits logins without saves; \
+         set `echo_i_know_this_breaks_players = true` to run it on a test deployment"
+    )]
+    EchoUnconfirmed,
 }
 
 impl GameServer {
@@ -136,13 +142,21 @@ impl GameServer {
     }
 
     /// Serves until `shutdown`, then stops every world and waits for each to finish.
+    ///
+    /// With `[game] echo` it serves the echo stub instead, without the pack or any world.
     pub async fn run(
         self,
         config: GameConfig,
         broker: Broker,
         shutdown: CancellationToken,
     ) -> Result<(), GameError> {
+        if config.game.echo {
+            echo::confirm(config.game.echo_i_know_this_breaks_players)?;
+            return echo::serve(config, broker, shutdown).await;
+        }
+
         runtime::describe_metrics();
+        runtime::record_tick_period(config.game.runtime.tick_period());
         login::describe_metrics();
         seam::audit::describe_metrics();
         save::offline::describe_metrics();

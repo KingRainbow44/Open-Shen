@@ -852,6 +852,10 @@ siblings before the first world starts:
 | `open_shen_game_inbound_dropped_total` | counter, label `reason` (`full`, `gone`, `no_route`, `decode`) | `SessionTable`, the world task |
 | `open_shen_game_oversize_frames_total` | counter | flush, a frame past 013's `MAX_FRAME` dropped |
 | `open_shen_game_input_seconds` | histogram | `received` to the end of the flush |
+| `open_shen_game_tick_seconds` | histogram | one tick's run and flush |
+| `open_shen_game_tick_overruns_total` | counter | ticks whose run and flush took longer than the tick period |
+| `open_shen_game_tick_lateness_seconds` | histogram | a tick's scheduled instant to its start; grows first when the runtime is short of CPU |
+| `open_shen_game_tick_period_seconds` | gauge | `1 / tick_hz`, set once by `run`, so a load test judges ticks by this server's budget |
 | `aoi_recomputes_total` | counter | 040's `AoiStats::recomputes` |
 | `aoi_relocations_total` | counter | `AoiStats::relocations` |
 | `aoi_appears_total` | counter | `AoiStats::appears` |

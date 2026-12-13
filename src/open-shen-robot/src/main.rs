@@ -1,9 +1,10 @@
-//! Replays a recorded client session against a server and compares the replies.
+//! Replays a recorded client session against a server and compares the replies, or swarms it.
 
 mod codec;
 mod compare;
 mod recording;
 mod replay;
+mod swarm;
 
 use std::fs;
 use std::io::{self, BufRead};
@@ -73,6 +74,16 @@ enum Command {
     },
     /// Prints the Argon2id PHC string of the password read from stdin.
     HashPassword,
+    /// Logs in many robots at once and reports login times, round trips and server load.
+    Swarm(swarm::SwarmArgs),
+    /// Folds the `summary*.json` of every shard in the folders into one `summary-merged.*`.
+    SwarmMerge {
+        #[arg(required = true)]
+        dirs: Vec<PathBuf>,
+        /// Where the merged files go, the first folder when absent.
+        #[arg(long)]
+        out: Option<PathBuf>,
+    },
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -91,6 +102,8 @@ enum CliError {
     Replay(#[from] replay::ReplayError),
     #[error("{0}")]
     Crypto(#[from] open_shen_crypto::CryptoError),
+    #[error("{0}")]
+    Swarm(#[from] swarm::SwarmError),
     #[error("no GetPlayerTokenReq/Rsp in the window")]
     NoLogin,
 }
@@ -110,6 +123,10 @@ fn main() -> ExitCode {
         ),
         Command::Compare { dir } => compare_folder(&dir),
         Command::HashPassword => hash_password().map(|()| true),
+        Command::Swarm(args) => swarm::run(args).map(|()| true).map_err(CliError::from),
+        Command::SwarmMerge { dirs, out } => swarm::merge_run(&dirs, out.as_deref())
+            .map(|()| true)
+            .map_err(CliError::from),
     };
 
     match outcome {

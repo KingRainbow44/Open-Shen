@@ -148,6 +148,7 @@ pub struct KcpServer {
     /// None when the interval overflows `Instant`, which turns the check off.
     next_wait_snd_check: Option<Instant>,
     rejections: [u64; Rejection::ALL.len()],
+    retransmits: u64,
 }
 
 struct Session {
@@ -187,6 +188,7 @@ impl KcpServer {
             transmits: VecDeque::new(),
             accepting: Accepting::Yes,
             rejections: [0; Rejection::ALL.len()],
+            retransmits: 0,
         }
     }
 
@@ -219,6 +221,7 @@ impl KcpServer {
         session
             .control
             .flush(&mut transmit_to(&mut self.transmits, session.peer));
+        self.retransmits += session.control.take_retransmits();
 
         Ok(())
     }
@@ -250,6 +253,7 @@ impl KcpServer {
         for (&conv, session) in &mut self.sessions {
             let mut out = transmit_to(&mut self.transmits, session.peer);
             session.control.update(now_ms, &mut out);
+            self.retransmits += session.control.take_retransmits();
             if let Some(cause) = session.close_cause(now, check_wait_snd, &self.config) {
                 closing.push((conv, cause));
             }
@@ -286,6 +290,11 @@ impl KcpServer {
 
     pub fn rejections(&self) -> [(Rejection, u64); Rejection::ALL.len()] {
         Rejection::ALL.map(|rejection| (rejection, self.rejections[rejection as usize]))
+    }
+
+    /// Every session's resent segments since the server started.
+    pub fn retransmits(&self) -> u64 {
+        self.retransmits
     }
 
     pub fn len(&self) -> usize {
@@ -502,6 +511,7 @@ impl KcpServer {
             .control
             .update(clock::millis_since(self.epoch, now), &mut out);
         session.control.flush(&mut out);
+        self.retransmits += session.control.take_retransmits();
 
         Ok(())
     }
@@ -975,6 +985,14 @@ mod tests {
         }
 
         (ms, segments(&harness.transmits()))
+    }
+
+    #[test]
+    fn every_resend_of_an_unacked_segment_counts_as_a_retransmit() {
+        let mut harness = Harness::new();
+        let (conv, _) = harness.connect(A);
+        let (_, pushes) = run_until_dead(&mut harness, conv);
+        assert_eq!(harness.server.retransmits(), pushes.len() as u64 - 1);
     }
 
     #[test]

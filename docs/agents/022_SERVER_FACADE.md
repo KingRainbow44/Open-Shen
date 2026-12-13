@@ -479,6 +479,14 @@ and returns the exporter future, which `main` runs under the shutdown token. In 
 binds the listener at once (a bind failure is `BuildError`) and spawns the recorder's upkeep task
 on the current runtime, so it panics outside one.
 
+The exporter future also refreshes two process metrics every 5 s, on every server and the
+all-in-one:
+
+| Metric | Kind | Source |
+|---|---|---|
+| `open_shen_process_cpu_milliseconds_total` | counter | `getrusage(RUSAGE_SELF)`, user plus system time; milliseconds, as the exporter's counters hold whole numbers; Unix only |
+| `open_shen_process_resident_bytes` | gauge | the second field of `/proc/self/statm` times the page size; Linux only, absent elsewhere |
+
 Rules (agent):
 
 1. A server's own metrics are named `open_shen_<server>_<what>`, with `_total` on counters and
