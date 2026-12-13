@@ -441,6 +441,16 @@ impl StateKv {
         }
     }
 
+    /// Fails the next `count` writes as an unreachable JetStream would.
+    #[cfg(feature = "fixtures")]
+    pub fn fail_writes(&self, count: u32) {
+        match &self.backend {
+            #[cfg(feature = "nats")]
+            KvBackend::Nats(_) => panic!("only the in-process store can fail on demand"),
+            KvBackend::Memory(kv) => kv.fail_writes(count),
+        }
+    }
+
     pub async fn get(&self, key: &str) -> Result<Option<KvEntry>, KvError> {
         self.backend.get(key).await
     }

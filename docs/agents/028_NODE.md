@@ -611,7 +611,8 @@ all-in-one; a failover of about 15 s is accepted).
   stored is skipped (`NodeKv::stored`), which drops refused commits, stale statuses and unchanged
   nicknames. A fenced batch hands the rest to each partition's own write, 8 at once, tried twice
   more (200 and 400 ms later, never after `Fenced`), all cut off 2 s on; any other failure is
-  JetStream's, so every partition of that bucket fails at once and is read back. Then every
+  JetStream's, so the batch is tried twice more the same way, then every partition of that
+  bucket fails at once and is read back. Then every
   message whose partition's changes landed up to its own is answered as saved, the rest
   `Unavailable`. A message reading or changing every owned partition (reads, the registry's
   purges) waits for all of them, and fails when any partition was lost after it was handled. A

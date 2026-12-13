@@ -548,6 +548,7 @@ struct Bucketed<'a> {
 
 /// Writes one bucket's partitions, alone after a fenced batch, all failed after any other.
 ///
+/// Any other failure is tried again first, as `NodeKv::write` does.
 /// The partitions writing alone go a few at once, all within `FALLBACK_BUDGET`.
 async fn write_bucket(bucket: Bucketed<'_>) -> Vec<(Partition, Result<Option<Revision>, Unsaved>)> {
     let Bucketed { mut states, writes } = bucket;
@@ -575,7 +576,19 @@ async fn write_bucket(bucket: Bucketed<'_>) -> Vec<(Partition, Result<Option<Rev
             .map(|(partition, group)| (states[partition].tenure(), group.as_slice()))
             .collect();
         let kv = states[&chunk[0].0].kv.clone();
-        let revision = match kv.write_grouped(&fenced).await {
+        let mut attempt = 1;
+        let revision = loop {
+            let error = match kv.write_grouped(&fenced).await {
+                Ok(revision) => break Ok(revision),
+                Err(error) => error,
+            };
+            // A conflict may be one partition's, so each tries alone rather than all again.
+            if matches!(error, KvError::Conflict) || !try_again(&error, attempt).await {
+                break Err(error);
+            }
+            attempt += 1;
+        };
+        let revision = match revision {
             Ok(revision) => revision,
             Err(error) => {
                 failed = Some(error);
@@ -1469,9 +1482,9 @@ mod tests {
         (change, key.to_owned(), Some(Bytes::from_static(b"x")))
     }
 
-    /// A JetStream outage fails every partition at once, with no write alone and no retry pause.
+    /// A JetStream outage fails every partition together after the retries, with no write alone.
     #[tokio::test(start_paused = true)]
-    async fn a_grouped_batch_failing_on_anything_but_a_fence_fails_every_partition_at_once() {
+    async fn a_grouped_batch_failing_on_anything_but_a_fence_fails_every_partition_once_retried() {
         let kv = bucket(&InProcessBus::new()).await;
         let now = Instant::now();
         let mut store = open_store(&kv, &region(), Incarnation::random(), config(), now)
@@ -1488,12 +1501,37 @@ mod tests {
         let owned = vec![(Partition(0), &mut zero), (Partition(1), &mut one)];
         let written = write_owned(owned, writes, 1).await;
 
-        assert_eq!(started.elapsed(), Duration::ZERO);
+        assert_eq!(started.elapsed(), RETRY_PAUSE * 3);
         assert!(
             written.iter().all(|(_, result)| result.is_err()),
             "{written:?}"
         );
         assert_eq!(kv.get("p0.online.2").await.unwrap(), None);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_grouped_batch_that_fails_once_is_tried_again_for_every_partition() {
+        let kv = bucket(&InProcessBus::new()).await;
+        let now = Instant::now();
+        let mut store = open_store(&kv, &region(), Incarnation::random(), config(), now)
+            .await
+            .unwrap();
+        let mut zero = take(&kv, two(), 0, &mut store, (now, WALL)).await;
+        let mut one = take(&kv, two(), 1, &mut store, (now, WALL)).await;
+        let writes = BTreeMap::from([
+            (Partition(0), vec![write(1, "p0.online.2")]),
+            (Partition(1), vec![write(2, "p1.online.3")]),
+        ]);
+
+        kv.fail_writes(1);
+        let owned = vec![(Partition(0), &mut zero), (Partition(1), &mut one)];
+        let written = write_owned(owned, writes, 1).await;
+
+        assert!(
+            written.iter().all(|(_, result)| result.is_ok()),
+            "{written:?}"
+        );
+        assert!(kv.get("p1.online.3").await.unwrap().is_some());
     }
 
     /// After a fenced batch the partitions write alone side by side, not one after another.
