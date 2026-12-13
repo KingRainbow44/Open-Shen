@@ -736,6 +736,7 @@ message ListOnlineReq
 message ListOnlineRsp
   field 1 retcode int32 implicit
   field 2 players PlayerNickname repeated
+  field 3 missing_partitions uint32 repeated
 message ListServersReq
   field 1 kind uint32 implicit
 message ListServersRsp
@@ -791,6 +792,7 @@ message LocatePlayersReq
 message LocatePlayersRsp
   field 1 retcode int32 implicit
   field 2 players PlayerLocation repeated
+  field 3 missing_partitions uint32 repeated
 message LoginAbortNotify
   field 1 uid uint32 implicit
   field 2 login_epoch fixed64 implicit
@@ -941,6 +943,7 @@ message NodeMetaBin
   field 2 incarnation fixed64 implicit
   field 3 epoch_floor fixed64 implicit
   field 4 partitions uint32 implicit
+  field 5 buckets uint32 implicit
 message NodePlayerBin
   field 1 state NodePlayerState implicit
   field 2 epoch fixed64 implicit
@@ -958,16 +961,24 @@ message NodePreviousBin
   field 4 gate uint32 implicit
   field 5 session uint32 implicit
   field 6 nickname string implicit
+message NodeReannounceNotify
+  field 1 node_incarnation fixed64 implicit
+  field 2 partition_count uint32 implicit
+  field 3 partitions uint32 repeated
 message NodeRelayReq
   field 1 sender_kind uint32 implicit
   field 2 sender_id uint32 implicit
   field 3 sender_incarnation fixed64 implicit
   field 4 op NodeRelayOp implicit
   field 5 body bytes implicit
+  field 6 partitions uint32 repeated
 message NodeRelayRsp
   field 1 body bytes implicit
+  field 2 partitions uint32 repeated
 message NodeResyncNotify
   field 1 node_incarnation fixed64 implicit
+  field 2 partition_count uint32 implicit
+  field 3 partitions uint32 repeated
 message NodeServerBin
   field 1 incarnation fixed64 implicit
   field 2 endpoints Endpoint repeated
@@ -1002,6 +1013,7 @@ message OnlineCountRsp
   field 1 retcode int32 implicit
   field 2 total uint32 implicit
   field 3 games OnlineCountRsp.PerGame repeated
+  field 4 missing_partitions uint32 repeated
 message OnlineCountRsp.PerGame
   field 1 game_id uint32 implicit
   field 2 online uint32 implicit
@@ -1185,6 +1197,8 @@ message ReannounceRsp
   field 1 retcode int32 implicit
   field 2 conflicting_uids uint32 repeated
   field 3 conflicting_homes uint32 repeated
+  field 4 partition_count uint32 implicit
+  field 5 missing_partitions uint32 repeated
 message RecentChat
   field 1 peer uint32 implicit
   field 2 last open_shen.common.ChatMessageBin implicit

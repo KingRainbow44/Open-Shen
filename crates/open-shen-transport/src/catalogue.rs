@@ -330,17 +330,17 @@ pub mod multi {
 
 pub mod node {
     use crate::address::identity::ServiceKind;
-    use crate::address::typed::{PartitionRpc, Rpc, Topic};
+    use crate::address::typed::{InstanceRpc, PartitionRpc, Rpc, Topic};
     use crate::proto::{
         ClaimHomeReq, ClaimHomeRsp, CommandServersReq, CommandServersRsp, HoldLoginsReq,
         HoldLoginsRsp, KickPlayerReq, KickPlayerRsp, ListCommandsReq, ListCommandsRsp,
         ListOnlineReq, ListOnlineRsp, ListServersReq, ListServersRsp, LocateHomeReq, LocateHomeRsp,
         LocatePlayersReq, LocatePlayersRsp, LoginAbortNotify, LoginBeginReq, LoginBeginRsp,
-        LoginCommitReq, LoginCommitRsp, NicknameChangedNotify, NodeRelayReq, NodeRelayRsp,
-        NodeResyncNotify, NodeStartedNotify, OnlineCountReq, OnlineCountRsp, PlayerStatusNotify,
-        ReannounceReq, ReannounceRsp, RegisterServerReq, RegisterServerRsp, ReleaseHomeNotify,
-        SdkBackNotify, ServerChangedNotify, ServerHeartbeatReq, ServerHeartbeatRsp,
-        ServerUnreachableNotify, UnregisterServerNotify,
+        LoginCommitReq, LoginCommitRsp, NicknameChangedNotify, NodeReannounceNotify, NodeRelayReq,
+        NodeRelayRsp, NodeResyncNotify, NodeStartedNotify, OnlineCountReq, OnlineCountRsp,
+        PlayerStatusNotify, ReannounceReq, ReannounceRsp, RegisterServerReq, RegisterServerRsp,
+        ReleaseHomeNotify, SdkBackNotify, ServerChangedNotify, ServerHeartbeatReq,
+        ServerHeartbeatRsp, ServerUnreachableNotify, UnregisterServerNotify,
     };
 
     const NODE: ServiceKind = ServiceKind::Node;
@@ -367,6 +367,8 @@ pub mod node {
     pub const RESYNC: Topic<NodeResyncNotify> = Topic::new(NODE, "resync");
     /// Fanned out when an sdk registers while none was live, as after a cut link.
     pub const SDK_BACK: Topic<SdkBackNotify> = Topic::new(NODE, "sdk.back");
+    /// Fanned out when node opens partitions empty, so games re-announce the uids in them.
+    pub const REANNOUNCE_ASK: Topic<NodeReannounceNotify> = Topic::new(NODE, "reannounce.ask");
     pub const LOGIN_BEGIN: Rpc<LoginBeginReq, LoginBeginRsp> = Rpc::new(NODE, "login.begin");
     pub const LOGIN_COMMIT: Rpc<LoginCommitReq, LoginCommitRsp> = Rpc::new(NODE, "login.commit");
     pub const LOGIN_ABORT: Topic<LoginAbortNotify> = Topic::new(NODE, "login.abort");
@@ -387,8 +389,10 @@ pub mod node {
         Rpc::new(NODE, "commands.list");
     pub const COMMAND_SERVERS: Rpc<CommandServersReq, CommandServersRsp> =
         Rpc::new(NODE, "command.servers");
-    /// Served by the node owning the partition; only nodes send it.
+    /// Served by the node owning the partition, and sent by nodes alone.
     pub const RELAY: PartitionRpc<NodeRelayReq, NodeRelayRsp> = PartitionRpc::new(NODE, "relay");
+    /// Answered by one node for each asked partition it serves, and sent by nodes alone.
+    pub const GATHER: InstanceRpc<NodeRelayReq, NodeRelayRsp> = InstanceRpc::new(NODE, "gather");
 }
 
 pub mod sdk {

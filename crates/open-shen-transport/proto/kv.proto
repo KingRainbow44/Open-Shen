@@ -15,6 +15,7 @@ message NodeMetaBin {
   fixed64 incarnation = 2; // the node incarnation servers see, kept until the bucket is lost
   fixed64 epoch_floor = 3;
   uint32 partitions = 4; // the uid partition count the keys were written under
+  uint32 buckets = 5; // the state buckets they were spread over; 0 reads as 1
 }
 
 // Key `server.<kind>.<id>`, written by partition 0's owner; liveness isn't stored.
