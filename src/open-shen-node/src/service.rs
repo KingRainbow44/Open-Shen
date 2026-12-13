@@ -603,7 +603,7 @@ impl<R: Message> Reply<R> {
             Self::Direct(responder) => responder.reply(reply).await,
             Self::Relayed(responder, answered) => {
                 let relayed = NodeRelayRsp {
-                    body: reply.encode_to_vec().into(),
+                    body: reply.encode_to_vec(),
                     partitions: answered.iter().map(|part| u32::from(part.0)).collect(),
                     ..NodeRelayRsp::default()
                 };
@@ -656,7 +656,7 @@ fn relay_request<Q: Message>(sender: &Sender, op: NodeRelayOp, body: &Q) -> Node
         sender_id: sender.id.get(),
         sender_incarnation: sender.incarnation.get(),
         op,
-        body: body.encode_to_vec().into(),
+        body: body.encode_to_vec(),
         ..NodeRelayReq::default()
     }
 }
