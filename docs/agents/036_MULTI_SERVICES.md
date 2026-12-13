@@ -197,18 +197,22 @@ pub async fn run(config: MultiConfig, broker: Broker, shutdown: CancellationToke
    from different protocol revisions interoperate and roll independently.
 5. Spawn each service's task set per served partition into one `JoinSet`; each serves its
    partition's subjects with `Delivery::Queue(QueueGroup::service(ServiceKind::Multi))` plus its
-   `alive` subject. The region-wide services (activity, blueprint, and 037's mp and match) run
-   only where partition 0 is served; a process that lists one without serving partition 0 logs
+   `alive` subject. The region-wide services (activity, blueprint, and 037's mp; match too until
+   095 phase 10) run only where partition 0 is served; a process that lists one without serving partition 0 logs
    a `warn!` and skips it (agent). The `alive` subjects are served before `Presence` starts, so
    node lists the process only once a second multi's guard would see it.
    Since 095 phase 9 (`src/lease.rs`): on the in-process and hub brokers every partition (or the
    `serve` pin) is won before `Presence` starts; on NATS one `Leases::shared` runner per process
    holds every service's leases over `<region>_multi_leases` and `<region>_multi_state`, a
    partition served from `Won` and dropped (subjects aborted, caches forgotten) on `Lost`, and a
-   non-empty `serve` is `MultiError::PinnedOnLeases`. Region-wide services lease one partition
-   each and start fresh on every win. A blob write passes `Owned::check` (the partition held
+   non-empty `serve` is `MultiError::PinnedOnLeases`. A blob write passes `Owned::check` (the partition held
    here), and dbgate stores it only one version past the stored record, so a stalled former
    owner's save is `Stale`; deletes carry the version they expect.
+   Since 095 phase 10, the replicated services (activity, blueprint, mp;
+   `MultiService::is_replicated`) are served on partition 0 by every multi at once with
+   `Tenure::LOCAL`, never leased, and match runs on every partition like mail, its pools placed by
+   match id. On the in-process and hub brokers nothing changes: a replicated service runs where
+   partition 0 is served and the twin guard still refuses a second multi there.
 6. Wait for `shutdown` or the first task error; cancel the rest; `Presence::stop`. A service
    task that ends on its own (its subscription closed) is `MultiError::ServiceStopped`, so node
    never lists a process a second multi's guard can no longer see (agent).
@@ -216,7 +220,16 @@ pub async fn run(config: MultiConfig, broker: Broker, shutdown: CancellationToke
 One instance per service per partition: every service keeps state in memory, and 011 notes a
 queue group of two would split it (on NATS, enforced by lease since 095 phase 9). Partitions spread the load of the player-keyed services
 (mail, social, offline, and 037's duel rooms) over processes; services may also be split across
-processes by config (mail and social in one, gcg in another).
+processes by config (mail and social in one, gcg in another). Since 095 phase 10 the match pools
+are partitioned too, by match id (`target_id % partitions`, the game routing every match call of a
+unit by its match state's target, else the target of its last start), and the calendar, blueprint
+index and co-op directory are copies on every multi: blueprints keep no state, the calendar is a
+cache dropped on `activity.changed`, and the co-op directory hears `mp.status.update` and
+`mp.status.remove` as a fanout. A directory copy started while node lists another multi running mp
+answers list and get only after 65 s (one game refresh), or once node lists no other copy.
+A moved match pool starts empty; the game's 10 s `match.unit.sync` gets `MATCH_NOT_IN_MATCH` and
+stops the match with `SYSTEM_ERROR`, so the player can queue again. Persisting the pools was not
+built: a pool holds timers, confirms and pending pushes that a reload would have to replay.
 
 ```rust
 #[derive(Debug, thiserror::Error)]
@@ -1201,15 +1214,20 @@ Per kind (the owners' rules, recorded here so multi's data has one description):
   `(activity_id, schedule_id)`, owned by 062's schema, read by `activity.data.get` and written by
   `activity.data.update` with compare-and-set on its `data_version` (stale replies
   `stale = true` with the stored blob, so the caller retries on fresh data).
-- The calendar and activity data are region-wide, served on partition 0.
+- The calendar and activity data are region-wide, served on partition 0 by every multi from its
+  own copy (095 phase 10).
 - Slice D (agent): the service holds the stored `CalendarBin` and checks entries on set, so
   `calendar.rs` works on `CalendarEntryBin` and needs no Rust mirror of it; `CalendarKind` is the
   known kind check. A set with any entry failing the window or kind check is refused whole with
   `BadRequest`; inside one set a later entry with the same kind and id wins. A set or remove that
   changes nothing keeps the revision and publishes nothing. A calendar over the 1 MiB blob cap is
   `BadRequest`. The calendar loads on first use and stays cached; a failed load is retried on the
-  next call, a stale save evicts it, and a save failing on the broker (its reply may be lost after
-  dbgate stored it) evicts it and publishes `activity.changed`, as mail's global send does. A failed `activity.changed` publish is logged and the change
+  next call, and a save failing on the broker (its reply may be lost after
+  dbgate stored it) evicts it and publishes `activity.changed`, as mail's global send does.
+  Since 095 phase 10 each multi's copy follows `R.game.activity.changed` as a fanout and drops
+  itself on a revision newer than its own, and reloads after 60 s in case a notice was lost. A
+  stale save (a peer saved first) reloads and applies the edit again, up to three saves, then
+  evicts and answers `Internal`. A failed `activity.changed` publish is logged and the change
   stands. `ActivityChangedNotify { uint64 revision = 1; }` lives in `multi.proto`.
 - Not built in slice D: `Calendar::open_at`, which nothing in multi reads (the game splits the
   calendar by kind in `src/open-shen-game/src/multi/calendar.rs` and each owner checks its own
@@ -2147,3 +2165,16 @@ MP-56 (two partitions).
   `todo!()` stub): `an_update_pushes_the_revoked_copies_it_drops_to_the_game`,
   `a_peers_global_change_is_told_to_the_games_once_this_cache_forgets`,
   `its_own_global_change_is_not_told_to_the_games_twice`.
+- [12-13-2026] (00:40:00) 095 phase 10 (`feat/multi-region-wide-services`, PLT-366): activity,
+  blueprint and mp are replicated on every multi, match is partitioned by match id (Services and
+  startup, Calendar and activity service). `serve_topic_in_order` takes its `Delivery`, the mp
+  topics a fanout. Tests seen failing first: lease
+  `a_replicated_service_is_served_by_every_multi_at_once_without_a_lease`, activity
+  `a_peers_save_first_reloads_and_applies_the_edit_again`,
+  `a_peers_set_reaches_this_copy_through_its_notice`,
+  `a_copy_that_missed_a_notice_reads_the_calendar_again_after_a_minute`, mp
+  `every_copy_hears_each_listing_so_either_answers_alone`,
+  `a_copy_joining_a_live_one_answers_only_after_a_refresh_and_with_what_it_heard`,
+  `a_warming_copy_answers_at_once_when_node_drops_the_live_one`, lib
+  `two_multis_answer_the_region_services_alike_and_split_the_match_pools`, run
+  `two_multis_on_jetstream_share_the_directory_and_split_the_match_pools`.

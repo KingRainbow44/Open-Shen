@@ -1246,3 +1246,29 @@ follow these answers.
     retransmits per run (8 with a 110 ms swarm stall from other builds on the host);
     `Load.max` not reached. Two shards of 10 merged into 20 robots, 350 pings, 0 lost, each shard
     seeing the region's 20 players. The echo mode ran 5 robots clean.
+- [12-13-2026] (00:40:00) Phase 10 built on `feat/multi-region-wide-services` (PLT-366). The
+  calendar, blueprint index and co-op directory run on every multi with no lease
+  (`MultiService::is_replicated`, won locally at start), and match is leased over all 64
+  partitions like mail, its pools placed by match id. Where it differs from 3.2 and the phase:
+  - no `mp.resync`: the games already republish every listing each 60 s, so a directory copy
+    started while node lists another multi running mp hears the fanout for 65 s before it answers
+    list and get, and answers at once when node lists no other copy (a dead peer drops off after
+    node's 15 s server ttl);
+  - no `match.reset`: a moved pool starts empty, and the game's existing 10 s unit sync gets
+    `MATCH_NOT_IN_MATCH` and stops the match with `SYSTEM_ERROR`, so the player queues again by
+    hand. Persisting the pools in KV was not built: a pool holds confirm deadlines, timeouts and
+    rematch state that a new owner would have to replay;
+  - the pool key is the match id alone (`target_id % partitions`); two kinds sharing an id share a
+    partition, never a pool. The game routes add by the start's target and remove, confirm, sync
+    and member reports by the player's match state, falling back to the target of its last start
+    for a cancel sent once the state is idle. Each match call now asks node for the partition
+    count, as mail and social calls already did;
+  - the calendar copy also reloads after 60 s, in case an `activity.changed` was lost, and a stale
+    save reloads and edits again up to three saves;
+  - a player queued in two pools on two multis is no longer refused by multi; the game's match
+    state still refuses a second start.
+  Tests: two multis on the in-process bus answer all three services alike before and after one
+  stops and split the match pools 2/2, a moved pool's sync answering `MATCH_NOT_IN_MATCH`; on
+  nats:2.15 the directory answers from the survivor at once and the match partitions moved in
+  13.8 s. Upgrade every multi of a region and its games together (DEPLOYING). In-game checks not
+  run.
