@@ -34,6 +34,8 @@ struct ServerJson<'a> {
     dispatch_key: &'a str,
     #[serde(skip_serializing_if = "Option::is_none")]
     socials: Option<&'a Socials>,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    external_account_pages: bool,
 }
 
 /// The keys `/server.json` carries, encoded once at startup.
@@ -84,6 +86,7 @@ pub fn server_json_body(
     dispatch_server: &str,
     keys: &ServerKeys,
     socials: &Socials,
+    external_account_pages: bool,
 ) -> String {
     let body = ServerJson {
         sdk_server,
@@ -91,6 +94,7 @@ pub fn server_json_body(
         sdk_key: keys.sdk_key.as_deref(),
         dispatch_key: &keys.dispatch_key,
         socials: (!socials.is_empty()).then_some(socials),
+        external_account_pages,
     };
 
     serde_json::to_string(&body).expect("the server json serialises")
@@ -160,7 +164,8 @@ pub(crate) async fn server_json(
         },
     };
     let dispatch_server = state.config.dispatch_url.as_deref().unwrap_or(&sdk_server);
-    let body = server_json_body(&sdk_server, dispatch_server, keys, &state.config.socials);
+    let (socials, external) = (&state.config.socials, state.config.external_account_pages);
+    let body = server_json_body(&sdk_server, dispatch_server, keys, socials, external);
     let headers = [
         (header::CONTENT_TYPE, "application/json"),
         (header::CACHE_CONTROL, "no-store"),
@@ -262,7 +267,7 @@ MQIDAQAB
     fn server_json_carries_both_urls_and_both_keys() {
         let keys = ServerKeys::new(&server_key(), Some(&password_key()));
         let (sdk, dispatch) = ("http://sdk.test:21000", "https://dispatch.test");
-        let body = server_json_body(sdk, dispatch, &keys, &Socials::default());
+        let body = server_json_body(sdk, dispatch, &keys, &Socials::default(), false);
         let body: serde_json::Value = serde_json::from_str(&body).unwrap();
         assert_eq!(
             body,
@@ -276,9 +281,29 @@ MQIDAQAB
     }
 
     #[test]
+    fn server_json_asks_for_external_account_pages_only_when_set() {
+        let keys = ServerKeys::new(&server_key(), None);
+        let body = server_json_body("http://a", "http://a", &keys, &Socials::default(), true);
+        let body: serde_json::Value = serde_json::from_str(&body).unwrap();
+        assert_eq!(
+            body,
+            serde_json::json!({
+                "sdkServer": "http://a",
+                "dispatchServer": "http://a",
+                "dispatchKey": SERVER_PEM,
+                "externalAccountPages": true,
+            })
+        );
+
+        let body = server_json_body("http://a", "http://a", &keys, &Socials::default(), false);
+        let body: serde_json::Value = serde_json::from_str(&body).unwrap();
+        assert!(body.get("externalAccountPages").is_none());
+    }
+
+    #[test]
     fn server_json_omits_the_sdk_key_when_no_password_key_is_loaded() {
         let keys = ServerKeys::new(&server_key(), None);
-        let body = server_json_body("http://a", "http://a", &keys, &Socials::default());
+        let body = server_json_body("http://a", "http://a", &keys, &Socials::default(), false);
         let body: serde_json::Value = serde_json::from_str(&body).unwrap();
         assert!(body.get("sdkKey").is_none());
         assert_eq!(body["dispatchKey"], SERVER_PEM);
@@ -291,7 +316,7 @@ MQIDAQAB
             discord: Some("https://discord.gg/x".into()),
             ..Socials::default()
         };
-        let body = server_json_body("http://a", "http://a", &keys, &socials);
+        let body = server_json_body("http://a", "http://a", &keys, &socials, false);
         let body: serde_json::Value = serde_json::from_str(&body).unwrap();
         assert_eq!(
             body["socials"],

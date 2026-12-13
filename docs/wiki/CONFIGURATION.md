@@ -664,6 +664,31 @@ homepage = "https://play.example.org"
 - A link that is not set is left out. With no links set, `/server.json` carries no `socials` at
   all.
 
+## Account pages in the player's browser (`[sdk] external_account_pages`)
+
+The client opens its "Register now" and "Forgot password" pages in the game's own browser. That
+browser is an old embedded Chromium, and some page features refuse it: Cloudflare Turnstile, for
+one, fails there under Wine. With this option on, a patched client opens these pages in the
+player's default browser instead.
+
+```toml
+[sdk]
+external_account_pages = true   # the default: false
+```
+
+- `/server.json` then carries `"externalAccountPages": true`. The client reads it only when it
+  is started with `--server`.
+- The client opens every page the game opens under `<sdk>/login-platform/` this way. The game's
+  browser shows "Continue in your browser." in its place, and the player closes it. Links
+  followed inside the game's browser stay there.
+- Sign-in with Google, X and Facebook always opens the player's browser, with or without this
+  option.
+- An older patch ignores the field and keeps the pages in the game. A newer patch against an sdk
+  without the option does the same.
+
+Turn it on when the registration page, or the website behind `frontend_url`, uses Turnstile or
+anything else the game's browser cannot run.
+
 ## Metrics (`[metrics]`)
 
 Every server process serves `GET /metrics` in the Prometheus text format.

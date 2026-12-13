@@ -91,7 +91,7 @@ and the registration page.
 - `src/config.rs`: `[sdk]` (`SdkConfig`, `TurnstileConfig` and its `secret_file`, `[sdk.frontend]`, `[sdk.http]`
   as bootstrap's `HttpConfig`, `country`, `[sdk.geoip]`, `static_dir`, `[sdk.announcements]`,
   `gacha_history_days`, `pack_path`, `gate_address`, `gate_addresses`, `public_url`,
-  `operator_token_ttl_secs`, `[sdk.socials]` as `Socials`, each link an http(s) URL or left out),
+  `external_account_pages`, `operator_token_ttl_secs`, `[sdk.socials]` as `Socials`, each link an http(s) URL or left out),
   `load_config` and its checks (it also takes `[crypto] keys_dir`,
   `[broker] heartbeat_interval_ms` and `[dispatch] public_url`, both `public_url`s held to bare
   origins, and loads the stub overrides and announcement files),
@@ -146,7 +146,8 @@ and the registration page.
   `rsa_key_xml`, `patch_config_body`; `GET /server.json` for the patch's `--server` (`sdkServer`
   from `[sdk] public_url` else the request's origin, 400 when that is no origin;
   `dispatchServer` from `[dispatch] public_url` else the same; `sdkKey`, `dispatchKey`;
-  `socials`, only when a link is set; never cached), `ServerKeys`, `server_json_body`, `http_origin`.
+  `socials`, only when a link is set; `externalAccountPages` only while
+  `external_account_pages` is on; never cached), `ServerKeys`, `server_json_body`, `http_origin`.
 - `src/http/price_tier.rs`: `tier_cents` (`Tier_N` and `Tier_bp_N` in USD cents), `tier_list`
   (listPriceTier's `tiers`, each `t_price` a one-element array), `pack_tiers` (the mcoin, card and
   battle pass products' tiers from the `sdk.pack_path` pack, the discounts included).

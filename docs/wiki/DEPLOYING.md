@@ -461,13 +461,19 @@ Caddy hands the sdk only the resolved address, so the sdk keeps trusting just th
 
 5. Apply it: `docker compose --env-file resources/compose/infra.env up -d`.
 
-6. Change each player's `config.toml` to `address = "sdk.openshen.net"`, `port = 443` and
-   `https = true`.
+6. Have each player start the game with `--server https://sdk.openshen.net`. Alternatively, set
+   `address = "sdk.openshen.net"`, `port = 443` and `https = true` in the player's `config.toml`;
+   that client keeps "Register now" in the game's browser.
 
 The client's "Register now" button then opens `<FRONTEND_URL>/register`, and its Google, X and
 Facebook buttons open `<FRONTEND_URL>/game-login` in the player's browser.
 [CONFIGURATION.md](CONFIGURATION.md#game-sign-in-through-the-website) describes what the
 website must do there, including the `callback` check the website must make itself.
+
+`website-deploy.yml` also turns on `external_account_pages`, because the game's own browser cannot
+pass Turnstile, so a client started with `--server` opens "Register now" and "Forgot password" in
+the player's browser
+([CONFIGURATION.md](CONFIGURATION.md#account-pages-in-the-players-browser-sdk-external_account_pages)).
 
 > [!WARNING]
 > Cloudflare publishes changes to its ranges rarely, but it does change them. A range missing
