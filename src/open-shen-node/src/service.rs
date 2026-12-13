@@ -533,6 +533,9 @@ impl Subjects {
     }
 }
 
+/// A reply held until its batch is saved; called with whether the writes landed.
+type HeldReply = Box<dyn FnOnce(bool) -> Pin<Box<dyn Future<Output = ()> + Send>> + Send + Sync>;
+
 /// What one message sends after its batch is saved; `saved` false means the writes failed.
 enum Held {
     /// Server changes, published before the replies after them.
@@ -543,7 +546,7 @@ enum Held {
         context: Context,
     },
     /// Sync too, as `Node` is borrowed across awaits.
-    Reply(Box<dyn FnOnce(bool) -> Pin<Box<dyn Future<Output = ()> + Send>> + Send + Sync>),
+    Reply(HeldReply),
 }
 
 /// Sends `status` once the batch goes out, saved or not: the request was refused unread.
