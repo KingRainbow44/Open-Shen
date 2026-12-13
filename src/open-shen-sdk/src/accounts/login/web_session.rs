@@ -1,7 +1,9 @@
 use open_shen_data::{AccountRow, TokenKind};
 use open_shen_types::{AccountId, UnixMillis};
 
-use super::{AccountError, AccountKey, Accounts, IssuedToken, TokenSecret, check_not_deleted};
+use crate::accounts::{
+    AccountError, AccountKey, Accounts, IssuedToken, TokenSecret, check_not_deleted,
+};
 
 impl Accounts {
     /// A website sign-in, apart from the game's session and combo tokens.

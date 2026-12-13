@@ -1,3 +1,6 @@
+pub(crate) mod authkey;
+pub(crate) mod one_time;
+
 use std::fmt::Write;
 use std::time::Duration;
 

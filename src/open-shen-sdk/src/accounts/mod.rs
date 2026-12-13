@@ -1,20 +1,11 @@
-mod authkey;
-mod email;
-mod game_login;
-mod limiter;
+mod login;
 mod name;
-mod one_time;
-mod operator;
 mod password;
-mod recovery;
-mod self_service;
+mod profile;
 mod shared;
-mod social;
 mod standing;
 mod sweep;
 mod token;
-mod web_login;
-mod web_session;
 
 use std::fmt::Display;
 use std::hash::{DefaultHasher, Hash, Hasher};
@@ -34,19 +25,19 @@ use tokio::task;
 use tracing::{debug, info};
 use zeroize::Zeroizing;
 
-pub use authkey::{Authkey, AuthkeyOwner};
-pub use game_login::GAME_LOGIN_TTL;
-pub use limiter::{LIMITS_BUCKET, LOGIN_WINDOW, LimitKey, LoginLimiter};
+pub use login::game_login::GAME_LOGIN_TTL;
+pub use login::limiter::{LIMITS_BUCKET, LOGIN_WINDOW, LimitKey, LoginLimiter};
+pub(crate) use login::operator::signed_nodes;
+pub use login::operator::{NONCE_TTL, NONCES_BUCKET, OperatorRefusal};
 pub use name::{Email, NameError, Username};
-pub use one_time::OneTimeKind;
-pub(crate) use operator::signed_nodes;
-pub use operator::{NONCE_TTL, NONCES_BUCKET, OperatorRefusal};
 pub use password::{ClientPassword, PasswordError, PasswordPolicy};
 pub(crate) use shared::address_key;
 pub use shared::{Reserved, SHARED_TIMEOUT};
 pub(crate) use standing::standing;
 pub use standing::{BanUntil, Standing};
 pub use sweep::{SWEEP_EVERY, run_sweep};
+pub use token::authkey::{Authkey, AuthkeyOwner};
+pub use token::one_time::OneTimeKind;
 pub(crate) use token::sha256_hex;
 pub use token::{IssuedToken, TokenHash, TokenSecret, TokenTtl};
 

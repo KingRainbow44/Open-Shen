@@ -8,7 +8,7 @@ use rand::rand_core::UnwrapErr;
 use rand::rngs::SysRng;
 use tracing::info;
 
-use super::{AccountError, AccountKey, Accounts, Created, stamp};
+use crate::accounts::{AccountError, AccountKey, Accounts, Created, stamp};
 
 const MAX_PROVIDER: usize = 64;
 const MAX_SUBJECT: usize = 255;

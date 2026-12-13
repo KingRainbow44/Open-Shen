@@ -4,7 +4,7 @@ use open_shen_data::{AccountRow, TokenKind};
 use open_shen_types::{AccountId, UnixMillis};
 use tracing::debug;
 
-use super::{AccountError, AccountKey, Accounts, Email, IssuedToken, OneTimeKind, stamp};
+use crate::accounts::{AccountError, AccountKey, Accounts, Email, IssuedToken, OneTimeKind, stamp};
 
 impl Accounts {
     /// A token for the account's current address, which the frontend mails there.

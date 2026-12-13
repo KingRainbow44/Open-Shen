@@ -7,7 +7,7 @@ use open_shen_types::UnixMillis;
 use tracing::debug;
 use zeroize::Zeroizing;
 
-use super::{AccountError, Accounts, CreateAccount, IssuedToken, NewAccountSource};
+use crate::accounts::{AccountError, Accounts, CreateAccount, IssuedToken, NewAccountSource};
 
 impl Accounts {
     /// Creates a password account the way the built-in page does and signs it in.
