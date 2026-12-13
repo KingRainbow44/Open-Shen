@@ -22,17 +22,20 @@ type Held = Option<Cached>;
 
 struct Cached {
     calendar: Versioned<CalendarBin>,
-    loaded: Instant,
+    reload_at: Instant,
 }
 
 impl Cached {
     fn new(calendar: Versioned<CalendarBin>) -> Self {
-        Self { calendar, loaded: Instant::now() }
+        Self { calendar, reload_at: Instant::now() + RELOAD_AFTER }
     }
 }
 
 /// Read again after this, in case a peer's `activity.changed` never reached us.
 const RELOAD_AFTER: Duration = Duration::from_secs(60);
+
+/// After a failed reload, the cached copy is served this long before the next try.
+const RELOAD_RETRY: Duration = Duration::from_secs(5);
 
 /// Saves tried before a change gives up on peers writing at the same time.
 const MAX_SAVES: usize = 3;
@@ -160,17 +163,29 @@ impl ActivityService {
         }
     }
 
-    /// A failed load leaves the calendar unloaded, so the next call retries it.
+    /// A failed first load fails the call; a failed reload keeps serving the copy held.
     async fn lock(&self) -> Result<MutexGuard<'_, Held>, Fail> {
         let mut held = self.calendar.lock().await;
-        let fresh = held
-            .as_ref()
-            .is_some_and(|cached| cached.loaded.elapsed() < RELOAD_AFTER);
-        if !fresh {
-            let calendar: Versioned<CalendarBin> =
-                self.store.load(BlobKind::Calendar, 0, 0).await?;
-            metrics::calendar_revision(calendar.value.revision);
-            *held = Some(Cached::new(calendar));
+        let now = Instant::now();
+        if held.as_ref().is_some_and(|cached| now < cached.reload_at) {
+            return Ok(held);
+        }
+
+        let loaded: Result<Versioned<CalendarBin>, _> =
+            self.store.load(BlobKind::Calendar, 0, 0).await;
+        match (loaded, held.as_mut()) {
+            (Ok(calendar), _) => {
+                metrics::calendar_revision(calendar.value.revision);
+                *held = Some(Cached::new(calendar));
+            }
+            (Err(error), Some(cached)) => {
+                warn!(
+                    "calendar not reloaded, serving revision {}: {error}",
+                    cached.calendar.value.revision
+                );
+                cached.reload_at = now + RELOAD_RETRY;
+            }
+            (Err(error), None) => return Err(error.into()),
         }
 
         Ok(held)
@@ -362,6 +377,23 @@ mod tests {
         fixture.db().fail_loads = 1;
         assert!(activity.get().await.is_err());
         assert_eq!(activity.get().await.unwrap().revision, 1);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_failed_reload_keeps_serving_the_cached_calendar_until_one_lands() {
+        let fixture = Fixture::new().await;
+        let (activity, other) = (service(&fixture), copy(&fixture, 3, Vec::new()));
+        activity.set(set_request(1, 10)).await.unwrap();
+        other.set(set_request(1, 11)).await.unwrap();
+
+        tokio::time::sleep(RELOAD_AFTER).await;
+        fixture.db().fail_loads = 1;
+        let cached = activity.get().await.unwrap();
+        assert_eq!((cached.revision, cached.entries.len()), (1, 1));
+
+        tokio::time::sleep(RELOAD_RETRY).await;
+        let reloaded = activity.get().await.unwrap();
+        assert_eq!((reloaded.revision, reloaded.entries.len()), (2, 2));
     }
 
     #[tokio::test(start_paused = true)]
