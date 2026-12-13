@@ -58,6 +58,8 @@ pub enum FallbackKind {
     Precious,
     Luxurious,
     SearchPoint,
+    /// A mora chest, such as `SceneObj_Area_Nt_Property_Prop_NataCrudeChest_01`.
+    Crude,
     WorldBoss,
     WeeklyBoss,
 }
@@ -86,6 +88,10 @@ impl FallbackKind {
             return None;
         }
 
+        if json_name.contains("CrudeChest") {
+            return Some(Self::Crude);
+        }
+
         let kind = match json_name
             .split('_')
             .find_map(|part| part.strip_prefix("Lv"))
@@ -99,14 +105,15 @@ impl FallbackKind {
         Some(kind)
     }
 
-    /// A 3.4 data tag of the same kind, all Mondstadt but the bosses.
+    /// A 3.4 data tag of the same kind; non-boss ones are Sumeru's, which give full Primogems.
     fn tag(self) -> &'static str {
         match self {
-            Self::Common => "解谜低级蒙德",
-            Self::Exquisite => "解谜中级蒙德",
-            Self::Precious => "解谜高级蒙德",
-            Self::Luxurious => "解谜超级蒙德",
-            Self::SearchPoint => "搜刮点解谜通用蒙德",
+            Self::Common => "解谜低级须弥",
+            Self::Exquisite => "解谜中级须弥",
+            Self::Precious => "解谜高级须弥",
+            Self::Luxurious => "解谜超级须弥",
+            Self::SearchPoint => "搜刮点解谜通用须弥",
+            Self::Crude => "摩拉石箱须弥",
             Self::WorldBoss => "无相之雷",
             Self::WeeklyBoss => "公子",
         }
@@ -602,7 +609,7 @@ mod tests {
 
     /// The common fallback's level 1 roll, under its drop row's source type.
     fn common_fallback() -> InteractReward {
-        chest_roll(DropId(52010000), 1, BIG_WORLD_CHEST)
+        chest_roll(DropId(52040000), 1, BIG_WORLD_CHEST)
     }
 
     #[test]
@@ -665,7 +672,11 @@ mod tests {
             ),
             (
                 "SceneObj_Area_Nt_Property_Prop_NataCrudeChest_01",
-                Some(FallbackKind::Common),
+                Some(FallbackKind::Crude),
+            ),
+            (
+                "SceneObj_Area_Fd_Property_Ani_Prop_FontaineCrudeChest_02",
+                Some(FallbackKind::Crude),
             ),
             ("SceneObj_Area_Common_Property_Ani_Prop_BGM_01", None),
             ("SceneObj_Chest_Empty", None),
@@ -689,11 +700,12 @@ mod tests {
     fn each_fallback_kind_rolls_its_3_4_tag_under_the_tag_drops_source_type() {
         let pack = pack();
         let expected = [
-            (FallbackKind::Common, 52010000, 19),
-            (FallbackKind::Exquisite, 52010500, 19),
-            (FallbackKind::Precious, 52010700, 19),
-            (FallbackKind::Luxurious, 52010900, 19),
-            (FallbackKind::SearchPoint, 20000000, 24),
+            (FallbackKind::Common, 52040000, 19),
+            (FallbackKind::Exquisite, 52042000, 19),
+            (FallbackKind::Precious, 52043000, 19),
+            (FallbackKind::Luxurious, 52044000, 19),
+            (FallbackKind::SearchPoint, 20000300, 24),
+            (FallbackKind::Crude, 8100300, 19),
             (FallbackKind::WorldBoss, 401000000, 34),
             (FallbackKind::WeeklyBoss, 453000000, 35),
         ];
@@ -710,6 +722,34 @@ mod tests {
     }
 
     #[test]
+    fn every_fallback_tag_rolls_from_level_one_in_the_real_pack() {
+        let Some(path) = std::env::var_os("OPEN_SHEN_TEST_PACK") else {
+            eprintln!("skipped: OPEN_SHEN_TEST_PACK is unset");
+            return;
+        };
+        let config = open_shen_resources::ResourcesConfig { path: path.into() };
+        let areas = [open_shen_resources::Area::Drop];
+        let pack = open_shen_resources::ResourcePack::load(&config, &areas).unwrap();
+        let kinds = [
+            FallbackKind::Common,
+            FallbackKind::Exquisite,
+            FallbackKind::Precious,
+            FallbackKind::Luxurious,
+            FallbackKind::SearchPoint,
+            FallbackKind::Crude,
+            FallbackKind::WorldBoss,
+            FallbackKind::WeeklyBoss,
+        ];
+
+        for kind in kinds {
+            for level in [1, 120] {
+                let drop = fallback_drop(kind, level, pack.drops());
+                assert!(drop.is_some(), "{kind:?} at {level}");
+            }
+        }
+    }
+
+    #[test]
     fn a_search_point_without_a_drop_opens_into_the_search_point_fallback() {
         let source = source_for(AUDIO_SEARCH_POINT, 1, "");
         let mut harness = Harness::new(&[(7, AT, source.as_str())]);
@@ -721,7 +761,7 @@ mod tests {
         let id = harness.entity_id(point);
 
         let planned = plan(&harness.world, player, id, InteractOp::Finish).unwrap();
-        let roll = chest_roll(DropId(20000000), 1, ItemLimitType(24));
+        let roll = chest_roll(DropId(20000300), 1, ItemLimitType(24));
         assert_eq!(planned.effect, InteractEffect::OpenChest);
         assert_eq!(planned.reward, roll);
         apply(&mut harness.world, planned);
@@ -732,8 +772,21 @@ mod tests {
     }
 
     #[test]
-    fn a_fallback_rolls_at_the_level_the_owners_world_level_lifts_the_chest_to() {
+    fn a_crude_chest_without_a_drop_opens_into_the_mora_chest_fallback() {
         let source = source_for(CRUDE_CHEST, 1, "");
+        let mut harness = Harness::new(&[(7, AT, source.as_str())]);
+        let scene = harness.big_world();
+        harness.enter(OWNER, scene, AT);
+        let group = harness.group(scene, 7).unwrap();
+        let chest = harness.gadget(group, 1).unwrap();
+
+        let mora_chest = chest_roll(DropId(8100300), 1, BIG_WORLD_CHEST);
+        assert_eq!(planned_reward(&harness, chest), mora_chest);
+    }
+
+    #[test]
+    fn a_fallback_rolls_at_the_level_the_owners_world_level_lifts_the_chest_to() {
+        let source = source(1, "");
         let open_at = |world_level| {
             let mut harness = Harness::new(&[(7, AT, source.as_str())]);
             let player = harness.player(OWNER);
@@ -749,7 +802,7 @@ mod tests {
             planned_reward(&harness, chest)
         };
 
-        let level_26_band = chest_roll(DropId(52010500), 1, BIG_WORLD_CHEST);
+        let level_26_band = chest_roll(DropId(52040500), 1, BIG_WORLD_CHEST);
         assert_eq!(open_at(0), common_fallback());
         assert_eq!(open_at(8), level_26_band);
     }

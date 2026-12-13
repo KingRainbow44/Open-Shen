@@ -493,10 +493,20 @@ pub enum ChestKind { Common, Boss, Blossom }
   its `chest_drop_id`, then its `drop_tag` row; when neither is usable (no field, a tag with no
   row at its level, or a drop no drop table holds; for a boss chest also an empty row) it rolls a
   3.4 data tag of its `FallbackKind`, set at spawn: a boss chest by its `resin` (60 and up `公子`,
-  else `无相之雷`), else by the gadget's config name (`SearchPoint` `搜刮点解谜通用蒙德`; a name
-  with `Chest` and without `Empty` by its rarity: `_Lv2` `解谜中级蒙德`, `_Lv3` and `_Lv4`
-  `解谜高级蒙德`, `_Lv5` `解谜超级蒙德`, any other, crude chests included, `解谜低级蒙德`). Other
-  `Chest`-typed gadgets (conches, runes, murals, `SceneObj_Chest_Empty`) get none. A common chest rolls it at its script level lifted by the owner's world level
+  else `无相之雷`), else by the gadget's config name, with Sumeru's tags (human, 2026-12-13:
+  chests in regions newer than 3.4 data give the full Primogems, 2/5/10/10, which Mondstadt's
+  lowest bands don't): `SearchPoint` `搜刮点解谜通用须弥`; a name with `Chest` and without
+  `Empty` holding `CrudeChest` is a mora chest, `摩拉石箱须弥`; any other such name by its rarity:
+  `_Lv2` `解谜中级须弥`, `_Lv3` and `_Lv4` `解谜高级须弥`, `_Lv5` `解谜超级须弥`, any other
+  `解谜低级须弥`. The crude chests in the 7.2 gadget excel are 70217020
+  (`SceneObj_Area_Xm_Property_Prop_SumeruCrudeChest_01`), 70217026 and 70217027
+  (`SceneObj_Area_Fd_Property_Ani_Prop_FontaineCrudeChest_01`, `_02`), 70217046
+  (`SceneObj_Area_Nk_Property_Prop_NodKraiCrudeChest_01`), 73003003
+  (`SceneObj_Area_Nt_Property_Prop_NataCrudeChest_01`), 73138056
+  (`SceneObj_Level_NK_Property_Ani_Prop_MoonCrudeChest_01`) and 73176013
+  (`SceneObj_Area_Zd_Property_Ani_TrueIce_ZDCrudeChest_01`). Each Sumeru tag has one band from
+  level 1 in 3.4 data. Other `Chest`-typed gadgets (conches, runes, murals,
+  `SceneObj_Chest_Empty`) get none. A common chest rolls it at its script level lifted by the owner's world level
   (`group_spawn_level`), a boss chest at its dead level; the roll counts under the fallback drop
   row's `sourceType`, which the output check demands. A boss chest still claims through its
   resin, take count and weekly discount. Each fallback logs at debug with a running count. A
