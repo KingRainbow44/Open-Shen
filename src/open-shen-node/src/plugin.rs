@@ -11,7 +11,7 @@ use open_shen_types::Uid;
 pub(crate) const RAISED: &[EventKind] =
     &[EventKind::NodePlayerOnline, EventKind::NodePlayerOffline];
 
-/// The players last raised online, diffed against the store after each message.
+/// The players last raised online, diffed against the store after each batch.
 #[derive(Default)]
 pub(crate) struct Presence {
     host: Option<Arc<PluginHost>>,
