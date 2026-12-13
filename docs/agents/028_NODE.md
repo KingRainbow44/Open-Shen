@@ -516,13 +516,14 @@ all-in-one; a failover of about 15 s is accepted).
   Every node of a region must set the same count and buckets; the region compose file sets 64
   partitions and keeps the default of one bucket, as eight measured no faster on one NATS server
   (095 progress). A local lease wins every partition at once.
-- **Layout check.** `meta` (bucket 0) names the partition and bucket counts it was written for.
-  A node refuses to serve (`NodeError::Refused`, the process exits) when they differ from its
-  config, and when `lease.node.0` is live in the lease bucket under a numeric owner: that is a
-  node from before partitions, which serves every uid. It checks at start, every 2 s, and when it
-  takes partition 0. Partition 0's owner holds `lease.node.0` itself, as `uid-<id>-<incarnation>`,
-  so an old node started later stands by instead of stopping every new one. A `meta` from before
-  partitions (no count) is taken over, never refused.
+- **Layout check.** `meta` (bucket 0) names the partition and bucket counts it was written for. A
+  node refuses to serve (`NodeError::Refused`, the process exits) when they differ from its config,
+  and when `lease.node.0` is live in the lease bucket under a numeric owner: that is a node from
+  before partitions, which serves every uid. It checks at start, every 2 s, and when it takes
+  partition 0. Partition 0's owner holds `lease.node.0` itself, as `uid-<id>-<incarnation>`, reading
+  it each lease tick and refreshing one any partition 0 owner left, so an old node started later
+  stands by instead of stopping every new one. A `meta` from before partitions (no count) is taken
+  over, never refused.
 - **Partitions.** A node owns the uid state (`online`, `home`, `hold`) of the partitions it
   leases and keeps only those in its `NodeStore`. On `Won` it reads that partition off the loop
   (`NodeKv::load` in a task, 8 at once; one scan of `p<k>.`, entries under another partition's

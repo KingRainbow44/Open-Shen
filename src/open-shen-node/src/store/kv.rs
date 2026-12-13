@@ -161,7 +161,7 @@ pub(crate) async fn check_layout(
 ) -> Result<(), LoadError> {
     if let Some(leases) = leases
         && let Some(lease) = leases.get(LEGACY_LEASE).await?
-        && !LeaseBin::decode(&lease.value).is_ok_and(|lease| lease.owner.starts_with(GUARD_OWNER))
+        && !is_guard(&lease.value)
     {
         return Err(LoadError::LegacyNode);
     }
@@ -174,27 +174,37 @@ pub(crate) async fn check_layout(
 
 /// Keeps `LEGACY_LEASE` taken for `owner` until aborted, so a late old node stands by.
 pub(crate) async fn guard_legacy_lease(leases: Kv, owner: String, every: Duration) {
-    let owner = format!("{GUARD_OWNER}{owner}");
-    let mut held = None;
+    let guard = LeaseBin {
+        owner: format!("{GUARD_OWNER}{owner}"),
+        ..LeaseBin::default()
+    };
+    let value = encode(&guard);
     loop {
-        held = match held.take() {
-            Some(mut lease) => match leases.renew(&mut lease).await {
-                Ok(()) => Some(lease),
-                Err(error) => {
-                    debug!("{LEGACY_LEASE} not renewed: {error}");
-                    None
-                }
-            },
-            None => leases
-                .acquire(LEGACY_LEASE, &owner)
-                .await
-                .unwrap_or_else(|error| {
-                    debug!("{LEGACY_LEASE} not taken: {error}");
-                    None
-                }),
-        };
+        if let Err(error) = keep_legacy_lease(&leases, value.clone()).await {
+            debug!("{LEGACY_LEASE} not kept: {error}");
+        }
         tokio::time::sleep(every).await;
     }
+}
+
+/// Takes `LEGACY_LEASE`, or refreshes it while any partition 0 owner's guard holds it.
+///
+/// Read each time, so a guard from before a reload, or a renew that timed out but landed, is kept.
+async fn keep_legacy_lease(leases: &Kv, value: Bytes) -> Result<(), KvError> {
+    let held = leases.get(LEGACY_LEASE).await?;
+    match held {
+        None => leases.create(LEGACY_LEASE, value).await.map(drop),
+        Some(lease) if is_guard(&lease.value) => {
+            let refreshed = leases.update(LEGACY_LEASE, value, lease.revision);
+            refreshed.await.map(drop)
+        }
+        // An old node's, which the layout check stops this node for.
+        Some(_) => Ok(()),
+    }
+}
+
+fn is_guard(lease: &[u8]) -> bool {
+    LeaseBin::decode(lease).is_ok_and(|lease| lease.owner.starts_with(GUARD_OWNER))
 }
 
 /// Ok once `meta` names `map`'s counts, `NoLayout` while it is missing or from before partitions.
@@ -1551,6 +1561,29 @@ mod tests {
 
         assert!(written.iter().all(|(_, result)| result.is_ok()));
         assert_eq!(kv.get("p1.online.5").await.unwrap(), None);
+    }
+
+    /// Partition 0 was lost and won back, so the lease is a guard's this one never created.
+    #[tokio::test(start_paused = true)]
+    async fn a_guard_keeps_the_old_nodes_lease_another_guard_left_behind() {
+        let bus = InProcessBus::new();
+        let ttl = Duration::from_secs(6);
+        let leases = Kv::open(&broker(&bus), "dev_node_leases", Some(ttl))
+            .await
+            .unwrap();
+        let left = leases.acquire(LEGACY_LEASE, "uid-1-1").await.unwrap();
+        tokio::time::sleep(Duration::from_secs(1)).await;
+        let guard = tokio::spawn(guard_legacy_lease(leases.clone(), "1-2".into(), ttl / 3));
+
+        // Past the left lease's ttl, between two of the guard's ticks.
+        tokio::time::sleep(ttl - Duration::from_millis(500)).await;
+        let old = leases.acquire(LEGACY_LEASE, "9-1").await.unwrap();
+        let held = leases.get(LEGACY_LEASE).await.unwrap().unwrap();
+
+        assert!(left.is_some());
+        assert!(old.is_none());
+        assert_eq!(LeaseBin::decode(&held.value).unwrap().owner, "uid-1-2");
+        guard.abort();
     }
 
     fn write(change: u64, key: &str) -> Write {
