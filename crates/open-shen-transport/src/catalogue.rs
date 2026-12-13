@@ -330,17 +330,17 @@ pub mod multi {
 
 pub mod node {
     use crate::address::identity::ServiceKind;
-    use crate::address::typed::{Rpc, Topic};
+    use crate::address::typed::{PartitionRpc, Rpc, Topic};
     use crate::proto::{
         ClaimHomeReq, ClaimHomeRsp, CommandServersReq, CommandServersRsp, HoldLoginsReq,
         HoldLoginsRsp, KickPlayerReq, KickPlayerRsp, ListCommandsReq, ListCommandsRsp,
         ListOnlineReq, ListOnlineRsp, ListServersReq, ListServersRsp, LocateHomeReq, LocateHomeRsp,
         LocatePlayersReq, LocatePlayersRsp, LoginAbortNotify, LoginBeginReq, LoginBeginRsp,
-        LoginCommitReq, LoginCommitRsp, NicknameChangedNotify, NodeResyncNotify, NodeStartedNotify,
-        OnlineCountReq, OnlineCountRsp, PlayerStatusNotify, ReannounceReq, ReannounceRsp,
-        RegisterServerReq, RegisterServerRsp, ReleaseHomeNotify, SdkBackNotify,
-        ServerChangedNotify, ServerHeartbeatReq, ServerHeartbeatRsp, ServerUnreachableNotify,
-        UnregisterServerNotify,
+        LoginCommitReq, LoginCommitRsp, NicknameChangedNotify, NodeRelayReq, NodeRelayRsp,
+        NodeResyncNotify, NodeStartedNotify, OnlineCountReq, OnlineCountRsp, PlayerStatusNotify,
+        ReannounceReq, ReannounceRsp, RegisterServerReq, RegisterServerRsp, ReleaseHomeNotify,
+        SdkBackNotify, ServerChangedNotify, ServerHeartbeatReq, ServerHeartbeatRsp,
+        ServerUnreachableNotify, UnregisterServerNotify,
     };
 
     const NODE: ServiceKind = ServiceKind::Node;
@@ -360,8 +360,6 @@ pub mod node {
     pub const SERVER_UNREACHABLE: Topic<ServerUnreachableNotify> =
         Topic::new(NODE, "server.unreachable");
     /// Fanned out to every subscriber.
-    ///
-    /// Every other node topic is served by the node queue group.
     pub const SERVER_CHANGED: Topic<ServerChangedNotify> = Topic::new(NODE, "server.changed");
     /// Fanned out to every subscriber.
     pub const STARTED: Topic<NodeStartedNotify> = Topic::new(NODE, "started");
@@ -389,6 +387,8 @@ pub mod node {
         Rpc::new(NODE, "commands.list");
     pub const COMMAND_SERVERS: Rpc<CommandServersReq, CommandServersRsp> =
         Rpc::new(NODE, "command.servers");
+    /// Served by the node owning the partition; only nodes send it.
+    pub const RELAY: PartitionRpc<NodeRelayReq, NodeRelayRsp> = PartitionRpc::new(NODE, "relay");
 }
 
 pub mod sdk {

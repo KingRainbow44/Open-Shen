@@ -940,6 +940,7 @@ message NodeMetaBin
   field 1 epoch_base fixed64 implicit
   field 2 incarnation fixed64 implicit
   field 3 epoch_floor fixed64 implicit
+  field 4 partitions uint32 implicit
 message NodePlayerBin
   field 1 state NodePlayerState implicit
   field 2 epoch fixed64 implicit
@@ -957,6 +958,14 @@ message NodePreviousBin
   field 4 gate uint32 implicit
   field 5 session uint32 implicit
   field 6 nickname string implicit
+message NodeRelayReq
+  field 1 sender_kind uint32 implicit
+  field 2 sender_id uint32 implicit
+  field 3 sender_incarnation fixed64 implicit
+  field 4 op NodeRelayOp implicit
+  field 5 body bytes implicit
+message NodeRelayRsp
+  field 1 body bytes implicit
 message NodeResyncNotify
   field 1 node_incarnation fixed64 implicit
 message NodeServerBin
@@ -1630,6 +1639,18 @@ enum NodePlayerState
   value 1 NODE_PLAYER_STATE_PENDING
   value 2 NODE_PLAYER_STATE_ONLINE
   value 3 NODE_PLAYER_STATE_SAVE_WAIT
+enum NodeRelayOp
+  value 0 NODE_RELAY_OP_NONE
+  value 1 NODE_RELAY_OP_LOGIN_BEGIN
+  value 2 NODE_RELAY_OP_LOGIN_COMMIT
+  value 3 NODE_RELAY_OP_LOCATE
+  value 4 NODE_RELAY_OP_KICK
+  value 5 NODE_RELAY_OP_COUNT
+  value 6 NODE_RELAY_OP_HOLD
+  value 7 NODE_RELAY_OP_ONLINE
+  value 8 NODE_RELAY_OP_HOME_CLAIM
+  value 9 NODE_RELAY_OP_HOME_LOCATE
+  value 10 NODE_RELAY_OP_REANNOUNCE
 enum PeerEditKind
   value 0 PEER_EDIT_KIND_NONE
   value 1 PEER_EDIT_KIND_ASK

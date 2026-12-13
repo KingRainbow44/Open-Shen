@@ -202,6 +202,35 @@ message NodeResyncNotify {
 
 message SdkBackNotify {}
 
+// What a relayed request asks; `body` holds that operation's own request.
+enum NodeRelayOp {
+  NODE_RELAY_OP_NONE = 0;
+  NODE_RELAY_OP_LOGIN_BEGIN = 1;
+  NODE_RELAY_OP_LOGIN_COMMIT = 2;
+  NODE_RELAY_OP_LOCATE = 3;
+  NODE_RELAY_OP_KICK = 4;
+  NODE_RELAY_OP_COUNT = 5;
+  NODE_RELAY_OP_HOLD = 6;
+  NODE_RELAY_OP_ONLINE = 7;
+  NODE_RELAY_OP_HOME_CLAIM = 8;
+  NODE_RELAY_OP_HOME_LOCATE = 9;
+  NODE_RELAY_OP_REANNOUNCE = 10;
+}
+
+// A request a node got for a uid partition another node owns, sent on to that partition.
+message NodeRelayReq {
+  uint32 sender_kind = 1; // the original caller, which the owner checks as if it asked itself
+  uint32 sender_id = 2;
+  fixed64 sender_incarnation = 3;
+  NodeRelayOp op = 4;
+  bytes body = 5;
+}
+
+// The owner's reply body; a refusal travels as the envelope's status instead.
+message NodeRelayRsp {
+  bytes body = 1;
+}
+
 message ServerUnreachableNotify {
   uint32 kind = 1;
   uint32 server_id = 2;
