@@ -3,7 +3,8 @@ use std::pin::Pin;
 use std::sync::Arc;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-use futures_util::future::join_all;
+use futures_util::StreamExt;
+use futures_util::stream::FuturesUnordered;
 use open_shen_common::proto::{PingReq, PingRsp};
 use open_shen_protobuf::Message;
 use open_shen_transport::catalogue::{game, node, server};
@@ -1561,6 +1562,7 @@ impl Node {
     /// Asks each other node once for the partitions of `asks` it holds, `join` merging them.
     ///
     /// A partition left unanswered is asked again on its own relay subject after a moment.
+    /// All of it ends by half the request timeout, so the caller hears what was answered by then.
     fn fan_out<Q, R>(
         &self,
         op: NodeRelayOp,
@@ -1591,6 +1593,7 @@ impl Node {
             }
         }
         let (broker, sender, context) = (self.broker.clone(), sender.clone(), context.clone());
+        let deadline = Instant::now() + broker.request_timeout() / 2;
 
         Box::pin(async move {
             let calls = nodes.into_iter().map(|(node, (partitions, ask))| {
@@ -1598,8 +1601,9 @@ impl Node {
                 let (broker, context) = (&broker, &context);
                 async move { gather_call::<R>(broker, node, request, &partitions, context).await }
             });
+            let mut calls: FuturesUnordered<_> = calls.collect();
             let (mut answers, mut answered) = (Vec::new(), BTreeSet::new());
-            for result in join_all(calls).await {
+            while let Ok(Some(result)) = tokio::time::timeout_at(deadline, calls.next()).await {
                 match result {
                     Ok((answer, partitions)) => {
                         answers.push(answer);
@@ -1608,6 +1612,7 @@ impl Node {
                     Err(refused) => debug!("gather refused: {}", refused.error),
                 }
             }
+            drop(calls);
 
             let left: Vec<(Partition, Q)> = asks
                 .into_iter()
@@ -1617,19 +1622,20 @@ impl Node {
                 .iter()
                 .any(|(partition, _)| owners.contains_key(partition));
             if moving {
-                tokio::time::sleep(MOVING_PAUSE).await;
+                tokio::time::sleep_until((Instant::now() + MOVING_PAUSE).min(deadline)).await;
             }
+            let mut missing: BTreeSet<Partition> = left.iter().map(|(part, _)| *part).collect();
             let relays = left.into_iter().map(|(partition, ask)| {
                 let call = relay_call::<Q, R>(&broker, partition, op, &sender, &context, &ask);
                 async move { (partition, call.await) }
             });
-            let mut missing = BTreeSet::new();
-            for (partition, result) in join_all(relays).await {
-                match result {
-                    Ok(answer) => answers.push(answer),
-                    Err(_) => {
-                        missing.insert(partition);
-                    }
+            let mut relays: FuturesUnordered<_> = relays.collect();
+            while let Ok(Some((partition, result))) =
+                tokio::time::timeout_at(deadline, relays.next()).await
+            {
+                if let Ok(answer) = result {
+                    answers.push(answer);
+                    missing.remove(&partition);
                 }
             }
 
@@ -5102,5 +5108,37 @@ mod tests {
         assert!(located.is_err(), "{located:?}");
         nodes[1].abort();
         alive.abort();
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_count_with_a_silent_node_answers_by_half_the_request_timeout() {
+        let bus = InProcessBus::new();
+        let admin = broker(&bus, ServiceKind::Admin, 1);
+        let leases = Kv::open_leases(&admin, "dev_node_leases").await.unwrap();
+        let nodes = [spawn_split(&bus, 1, 4).await, spawn_split(&bus, 2, 4).await];
+        let owners = settled(&leases, 2, 4).await;
+        // Node 2 dies with its leases still live, and its gathers are swallowed unanswered.
+        let route = admin.route_to(&node::GATHER, ServerId::new(2).unwrap());
+        let mut gathers = admin.serve(&route, Delivery::Fanout).await.unwrap();
+        let swallow = tokio::spawn(async move {
+            while let Some(request) = gathers.next().await {
+                request.into_parts().3.pass();
+            }
+        });
+        nodes[1].abort();
+        tokio::time::sleep(Duration::from_millis(10)).await;
+
+        let asked = Instant::now();
+        let route = admin.route(&node::PLAYER_COUNT);
+        let count = admin
+            .request(&route, &OnlineCountReq::default(), &Context::default())
+            .await;
+        let waited = asked.elapsed();
+
+        let count = count.unwrap();
+        assert_eq!(count.missing_partitions, part_ids(&owners[&2]));
+        assert!(waited < admin.request_timeout(), "{waited:?}");
+        nodes[0].abort();
+        swallow.abort();
     }
 }

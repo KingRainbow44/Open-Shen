@@ -224,6 +224,11 @@ impl Broker {
         matches!(self.backend, Backend::InProcess(_))
     }
 
+    /// `request_timeout_ms`, which every request without its own timeout waits.
+    pub fn request_timeout(&self) -> Duration {
+        self.request_timeout
+    }
+
     /// `[broker.nats] lease_ttl_ms`; the in-process store's leases never move, so any value works.
     pub fn lease_ttl(&self) -> Duration {
         match &self.backend {

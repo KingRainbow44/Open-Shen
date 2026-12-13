@@ -1366,7 +1366,8 @@ follow these answers.
     numeric owner is one. Partition 0's owner holds that lease itself, so an old node started
     later stands by. Stop every old node before upgrading (DEPLOYING);
   - gathers ask each other node once on `R.node.<id>.gather` for the partitions its leases hold;
-    a partition left unanswered is asked again 150 ms later on its own relay subject;
+    a partition left unanswered is asked again 150 ms later on its own relay subject, all within
+    half the request timeout;
   - a fenced batch falls back to each partition alone, 8 at once, all within 2 s; any other
     failure fails the bucket's partitions at once, which are read back. `write_grouped` refuses
     more than 500 writes;

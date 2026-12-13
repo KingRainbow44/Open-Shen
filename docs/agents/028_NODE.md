@@ -554,7 +554,8 @@ all-in-one; a failover of about 15 s is accepted).
   with the partitions its leases hold (read from the lease bucket every lease tick). That node
   answers for each of them it serves in one reply (`NodeRelayRsp.partitions`), walking its store
   once. A partition left unanswered (mid-move, owner unknown) is asked again 150 ms later on its
-  own relay subject. One nobody answers is left out of a count, list or re-announce and named in
+  own relay subject. The whole gather ends by half the broker's `request_timeout_ms`, so a node
+  that never answers leaves its partitions unanswered instead of timing the caller out. One nobody answers is left out of a count, list or re-announce and named in
   the reply's `missing_partitions`; a game re-announces those uids again later. A locate naming a
   uid in one fails `Unavailable` instead, since its callers would read the uid as offline. The
   parts are merged once the local part's batch is saved.
