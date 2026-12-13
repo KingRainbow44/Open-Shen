@@ -83,6 +83,9 @@ pub struct SdkConfig {
     pub gate_addresses: BTreeMap<String, GateEndpoint>,
     /// The origin `/server.json` names for this sdk. Unset or empty, the request's own.
     pub public_url: Option<String>,
+    /// Should the client open register and forgot password in the player's own browser?
+    #[serde(default)]
+    pub external_account_pages: bool,
     /// Present, the sdk serves the `/api/v1` account API.
     pub frontend: Option<FrontendConfig>,
     pub http: HttpConfig,
@@ -661,6 +664,16 @@ kind = "in_process"
         assert_eq!(
             rejected_key(dispatch("https://d.example.org/x")),
             "public_url"
+        );
+    }
+
+    #[test]
+    fn external_account_pages_is_off_unless_set() {
+        assert!(!load("", "").unwrap().external_account_pages);
+        assert!(
+            load("external_account_pages = true", "")
+                .unwrap()
+                .external_account_pages
         );
     }
 }
