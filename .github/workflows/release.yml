@@ -17,11 +17,13 @@ jobs:
                       archive: open-shen-linux-x86_64.tar.gz
                       package: -p open-shen --bin open-shen
                       files: target/release/open-shen
+                      bin: open-shen-bin-linux-x86
                       resources: resources/open-shen.example.toml resources/keys
                     - os: windows-latest
                       archive: open-shen-windows-x86_64.zip
                       package: -p open-shen --bin open-shen
                       files: target/release/open-shen.exe
+                      bin: open-shen-bin-windows-x86.exe
                       resources: resources/open-shen.example.toml resources/keys
                     - os: windows-latest
                       archive: openshen-windows-x86_64.zip
@@ -84,8 +86,15 @@ jobs:
             - env:
                   GH_TOKEN: ${{ github.token }}
                   ARCHIVE: ${{ matrix.archive }}
+                  BIN: ${{ matrix.bin }}
+                  FILES: ${{ matrix.files }}
               run: |
                   gh release view "$GITHUB_REF_NAME" > /dev/null 2>&1 \
                       || gh release create "$GITHUB_REF_NAME" --verify-tag --generate-notes \
                       || gh release view "$GITHUB_REF_NAME" > /dev/null
                   gh release upload "$GITHUB_REF_NAME" "$ARCHIVE" --clobber
+                  # The bare binary feeds autopatch.openshen.net's bin stream.
+                  if [ -n "$BIN" ]; then
+                      cp "$FILES" "$BIN"
+                      gh release upload "$GITHUB_REF_NAME" "$BIN" --clobber
+                  fi
