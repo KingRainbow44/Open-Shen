@@ -23,11 +23,11 @@ use open_shen_transport::proto::{
     AppendOfflineOpRsp, AppendResult, CreateGcgDuelReq, CreateGcgDuelRsp, DeleteMultiBlobRsp,
     GamePayload, GcgInitFinishNotify, GcgOperateNotify, GcgPlayerData, GcgPushNotify, GcgSettle,
     LoadMultiBlobsRsp, LocatePlayersRsp, MultiBlob, OfflineOp, OfflineOpNotify, PlayerLocation,
-    PlayerPresence, SaveMultiBlobRsp, SaveResult, offline_op,
+    PlayerPresence, SaveMultiBlobReq, SaveMultiBlobRsp, SaveResult, offline_op,
 };
 use open_shen_transport::{
     Broker, ClockOffset, Context, Delivery, InProcessBus, PartitionRpc, QueueGroup, ServerId,
-    ServiceKind, Subscription,
+    Service, ServiceKind, Subscription,
 };
 use open_shen_types::{Retcode, Uid};
 use tokio::sync::{Semaphore, mpsc};
@@ -67,6 +67,8 @@ pub(super) struct Db {
     pub(super) rows: BTreeMap<(u32, u32, u32), (u32, Vec<u8>)>,
     pub(super) saves: u32,
     pub(super) fail_saves: u32,
+    /// Stores these saves, then answers each with a failure as a lost reply would.
+    pub(super) lose_replies: u32,
     pub(super) hold_saves: bool,
     /// Answers these uids' appends with a failed retcode, recording none.
     pub(super) fail_appends: Vec<u32>,
@@ -351,8 +353,12 @@ async fn fake_dbgate(
         .serve(&dbgate.route(&dbgate::MULTI_LOAD), group())
         .await
         .unwrap();
-    let mut save = dbgate
+    let save = dbgate
         .serve(&dbgate.route(&dbgate::MULTI_SAVE), group())
+        .await
+        .unwrap();
+    let create = dbgate
+        .serve(&dbgate.route(&dbgate::MULTI_CREATE), group())
         .await
         .unwrap();
     let mut delete = dbgate
@@ -388,29 +394,14 @@ async fn fake_dbgate(
         }
     });
 
-    let (state, gate) = (Arc::clone(db), Arc::clone(gate));
-    fakes.spawn(async move {
-        while let Some(request) = save.next().await {
-            if state.lock().unwrap().hold_saves {
-                gate.acquire().await.unwrap().forget();
-            }
-
-            let blob = request.message.blob.clone().unwrap_or_default();
-            let reply = {
-                let mut db = state.lock().unwrap();
-                db.saves += 1;
-                save_row(&mut db, blob)
-            };
-
-            match reply {
-                Some(reply) => request.reply(&reply).await.unwrap(),
-                None => request
-                    .fail(open_shen_transport::FailStatus::Internal, "disk")
-                    .await
-                    .unwrap(),
-            }
-        }
-    });
+    for (writes, create) in [(save, false), (create, true)] {
+        fakes.spawn(serve_saves(
+            writes,
+            Arc::clone(db),
+            Arc::clone(gate),
+            create,
+        ));
+    }
 
     let state = Arc::clone(db);
     fakes.spawn(async move {
@@ -470,27 +461,62 @@ async fn fake_dbgate(
     });
 }
 
-/// `None` answers the save with a failure.
-fn save_row(db: &mut Db, blob: MultiBlob) -> Option<SaveMultiBlobRsp> {
+async fn serve_saves(
+    mut writes: Service<SaveMultiBlobReq, SaveMultiBlobRsp>,
+    state: SharedDb,
+    gate: Arc<Semaphore>,
+    create: bool,
+) {
+    while let Some(request) = writes.next().await {
+        if state.lock().unwrap().hold_saves {
+            gate.acquire().await.unwrap().forget();
+        }
+
+        let blob = request.message.blob.clone().unwrap_or_default();
+        let reply = {
+            let mut db = state.lock().unwrap();
+            db.saves += 1;
+            let reply = save_row(&mut db, blob, create);
+            let lost = reply.is_some() && db.lose_replies > 0;
+            db.lose_replies -= u32::from(lost);
+            reply.filter(|_| !lost)
+        };
+
+        match reply {
+            Some(reply) => request.reply(&reply).await.unwrap(),
+            None => request
+                .fail(open_shen_transport::FailStatus::Internal, "disk")
+                .await
+                .unwrap(),
+        }
+    }
+}
+
+/// `None` answers the save with a failure; `create` inserts at any version, but only a new key.
+fn save_row(db: &mut Db, blob: MultiBlob, create: bool) -> Option<SaveMultiBlobRsp> {
     if db.fail_saves > 0 {
         db.fail_saves -= 1;
         return None;
     }
 
-    let row = db
-        .rows
-        .entry((blob.kind, blob.owner, blob.key))
-        .or_default();
-    let resent = row.0 == blob.data_version && row.1 == blob.blob;
-    if !resent && row.0 + 1 != blob.data_version {
+    let key = (blob.kind, blob.owner, blob.key);
+    let stored = db.rows.get(&key);
+    let version = stored.map_or(0, |row| row.0);
+    let resent = !create && stored == Some(&(blob.data_version, blob.blob.clone()));
+    let fits = if create {
+        stored.is_none()
+    } else {
+        version + 1 == blob.data_version
+    };
+    if !resent && !fits {
         return Some(SaveMultiBlobRsp {
             result: SaveResult::STALE,
-            stored_data_version: row.0,
+            stored_data_version: version,
             ..SaveMultiBlobRsp::default()
         });
     }
 
-    *row = (blob.data_version, blob.blob);
+    db.rows.insert(key, (blob.data_version, blob.blob));
 
     Some(SaveMultiBlobRsp {
         result: SaveResult::WRITTEN,

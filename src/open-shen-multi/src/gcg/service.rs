@@ -39,7 +39,7 @@ use crate::metrics;
 use crate::proto::RoomBin;
 use crate::service::MultiService;
 use crate::status::Offline;
-use crate::store::blobs::{BlobKind, BlobStore, StoreError, Versioned};
+use crate::store::blobs::{BlobKind, BlobStore, StoreError, Versioned, fresh_version};
 
 const SETTLE_TRIES: u32 = 3;
 const RETRY_FIRST: Duration = Duration::from_secs(1);
@@ -163,6 +163,8 @@ struct Writes {
     unsent: Option<Vec<Settle>>,
     /// A failed write goes out again as is, so a copy that landed anyway reads as written.
     in_doubt: Option<(RoomBin, WriteKey)>,
+    /// Until then the row may not exist, so writes create it at a clock-seeded version.
+    on_disk: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -673,7 +675,11 @@ impl Shard {
                 shared.clock.now().0,
                 now(),
             );
-            let mut writes = Writes { version: stored.version, ..Writes::default() };
+            let mut writes = Writes {
+                version: stored.version,
+                on_disk: true,
+                ..Writes::default()
+            };
 
             match restored {
                 Ok(Restored::Room(room)) => {
@@ -708,6 +714,7 @@ impl Shard {
         match result {
             Ok(version) => {
                 writes.version = version;
+                writes.on_disk = true;
                 writes.written = Some(key);
                 writes.retry_at = None;
                 writes.failures = 0;
@@ -839,13 +846,21 @@ impl Shard {
             (None, Some(room)) if matches!(key, WriteKey::Room(..)) => (room_bin(room), key),
             (None, _) => (pending_bin(id, &writes.pending), key),
         };
+        // A reused duel id's row starts past every version a stalled former owner could send.
+        if !writes.on_disk && writes.version == DataVersion(0) {
+            writes.version = fresh_version(self.shared.clock.now());
+        }
         let mut versioned = Versioned { value, version: writes.version };
+        let create = !writes.on_disk;
         let store = self.store.clone();
         let owner = u32::from(self.partition.0);
         self.write_tasks.spawn(async move {
-            let saved = store
-                .save(BlobKind::GcgRoom, owner, id.0.get(), &mut versioned)
-                .await;
+            let (kind, row) = (BlobKind::GcgRoom, id.0.get());
+            let saved = if create {
+                create_row(&store, owner, row, &mut versioned).await
+            } else {
+                store.save(kind, owner, row, &mut versioned).await
+            };
             (id, saved.map(|()| versioned.version), key, versioned.value)
         });
     }
@@ -868,11 +883,14 @@ impl Shard {
     }
 
     fn delete_snapshot(&mut self, id: DuelId) {
-        let version = self
+        let (version, sent) = self
             .writes
             .get(&id)
-            .map_or(DataVersion(0), |writes| writes.version);
-        self.delete(id.0.get(), version);
+            .map_or((DataVersion(0), None), |writes| {
+                let sent = writes.in_doubt.as_ref().map(|(value, _)| value.clone());
+                (writes.version, sent)
+            });
+        self.delete(id.0.get(), version, sent);
         if !self.rooms.contains_key(&id) {
             self.writes.remove(&id);
             self.free(id);
@@ -884,11 +902,11 @@ impl Shard {
         pool.1.remove(&id);
     }
 
-    fn delete(&mut self, key: u32, version: DataVersion) {
+    fn delete(&mut self, key: u32, version: DataVersion, sent: Option<RoomBin>) {
         let store = self.store.clone();
         let owner = u32::from(self.partition.0);
         self.side_tasks.spawn(async move {
-            if let Err(error) = store.delete(BlobKind::GcgRoom, owner, key, version).await {
+            if let Err(error) = delete_row(&store, owner, key, version, sent).await {
                 warn!("snapshot of duel {key} not deleted: {error}");
             }
         });
@@ -1028,6 +1046,58 @@ fn below(bound: u32) -> u32 {
     }
 
     rand::rng().random_range(0..bound)
+}
+
+/// A create resent after a lost reply finds its own row, which counts as written.
+async fn create_row(
+    store: &BlobStore,
+    owner: u32,
+    row: u32,
+    versioned: &mut Versioned<RoomBin>,
+) -> Result<(), StoreError> {
+    let created = store.create(BlobKind::GcgRoom, owner, row, versioned).await;
+    let Err(StoreError::Stale { stored, .. }) = created else {
+        return created;
+    };
+
+    let landed = store.load::<RoomBin>(BlobKind::GcgRoom, owner, row).await?;
+    if stored == versioned.version.0 + 1 && landed.value == versioned.value {
+        versioned.version = landed.version;
+        return Ok(());
+    }
+
+    created
+}
+
+/// A write that failed may have landed anyway, a version ahead: then the delete goes there.
+async fn delete_row(
+    store: &BlobStore,
+    owner: u32,
+    key: u32,
+    version: DataVersion,
+    sent: Option<RoomBin>,
+) -> Result<(), StoreError> {
+    if store.delete(BlobKind::GcgRoom, owner, key, version).await? {
+        return Ok(());
+    }
+
+    let stored = store.load::<RoomBin>(BlobKind::GcgRoom, owner, key).await?;
+    if stored.version == DataVersion(0) {
+        return Ok(());
+    }
+    let ours = sent.is_some_and(|sent| sent == stored.value);
+    let deleted = ours
+        && store
+            .delete(BlobKind::GcgRoom, owner, key, stored.version)
+            .await?;
+    if !deleted {
+        warn!(
+            "snapshot of duel {key} kept: version {} isn't the one this room wrote",
+            stored.version.0
+        );
+    }
+
+    Ok(())
 }
 
 fn now() -> Instant {
@@ -1428,6 +1498,56 @@ mod tests {
     }
 
     #[tokio::test(start_paused = true)]
+    async fn a_snapshot_whose_failed_writes_landed_is_still_deleted_once_settled() {
+        let region = Region::new().await;
+        let duel = started(&region).await;
+        region.until(|db| db.rows.len() == 1).await;
+        region.db.lock().unwrap().lose_replies = 1000;
+        let give_up = GcgGiveUpReq {
+            duel_id: duel.duel_id,
+            verify_code: duel.verify_code,
+            uid: 1,
+            ..GcgGiveUpReq::default()
+        };
+
+        region.call(&multi::GCG_DUEL_GIVE_UP, &give_up).await;
+
+        region
+            .until(|db| db.appends.len() == 2 && db.rows.is_empty())
+            .await;
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_first_snapshot_whose_reply_was_lost_counts_as_written() {
+        let region = Region::new().await;
+        region.db.lock().unwrap().lose_replies = 1;
+        let duel = started(&region).await;
+        region.until(|db| db.rows.len() == 1).await;
+
+        region.operate(&duel, 1, 1, redraw()).await;
+
+        region
+            .until(|db| {
+                db.rows
+                    .values()
+                    .any(|(_, blob)| !RoomBin::decode(&blob[..]).unwrap().ops.is_empty())
+            })
+            .await;
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_new_rooms_snapshot_starts_at_a_clock_seeded_version() {
+        let region = Region::new().await;
+        let before = fresh_version(region.clock.now());
+
+        let duel = started(&region).await;
+        region.until(|db| db.rows.len() == 1).await;
+
+        let (version, _) = region.stored(duel.duel_id).unwrap();
+        assert!(version > before.0, "{version} is not past {}", before.0);
+    }
+
+    #[tokio::test(start_paused = true)]
     async fn a_settle_is_appended_once_its_pending_write_failed_every_try() {
         let region = Region::new().await;
         let duel = started(&region).await;
@@ -1582,6 +1702,7 @@ mod tests {
         let region = Region::new().await;
         let mut pushes = region.pushes().await;
         region.db.lock().unwrap().hold_saves = true;
+        let first = fresh_version(region.clock.now()).0 + 1;
         let duel = started(&region).await;
         region.operate(&duel, 1, 1, redraw()).await;
         region.operate(&duel, 2, 1, redraw()).await;
@@ -1595,7 +1716,10 @@ mod tests {
 
         assert_eq!(region.db().saves, 2);
         let (version, stored) = region.stored(duel.duel_id).unwrap();
-        assert_eq!(version, 2);
+        assert!(
+            (first + 1..first + 9).contains(&version),
+            "{version} after {first}"
+        );
         assert_eq!((stored.ops.len(), stored.server_seq), (2, vec![3, 3]));
     }
 

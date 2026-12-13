@@ -8,6 +8,7 @@ use open_shen_transport::proto::{
 };
 use open_shen_transport::{Broker, BrokerError, Context, Rpc};
 use open_shen_types::Retcode;
+use open_shen_types::UnixMillis;
 
 use crate::lease::{FenceError, Owned};
 use crate::metrics;
@@ -43,6 +44,20 @@ impl BlobKind {
             Self::GcgRoom => MultiService::Gcg,
         }
     }
+}
+
+/// 2026-01-01, where `fresh_version` counts from.
+const VERSION_EPOCH_MS: u64 = 1_767_225_600_000;
+
+/// Eight versions a second from 2026, so a `u32` lasts until 2043.
+const VERSIONS_PER_SECOND: u64 = 8;
+
+/// The `Versioned::version` a record created again starts from, past an old owner's versions.
+pub(crate) fn fresh_version(now: UnixMillis) -> DataVersion {
+    let seconds = now.0.saturating_sub(VERSION_EPOCH_MS) / 1000;
+    let version = seconds.saturating_mul(VERSIONS_PER_SECOND);
+
+    DataVersion(u32::try_from(version).unwrap_or(u32::MAX - 1))
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -212,14 +227,14 @@ impl BlobStore {
         Ok(())
     }
 
-    /// Leaves the record alone unless it's still at `version`.
+    /// False, and the record left alone, unless it's still at `version`.
     pub async fn delete(
         &self,
         kind: BlobKind,
         owner: u32,
         key: u32,
         version: DataVersion,
-    ) -> Result<(), StoreError> {
+    ) -> Result<bool, StoreError> {
         self.fence(kind, owner, key)?;
         let request = DeleteMultiBlobReq {
             kind: u32::from(kind as u16),
@@ -237,7 +252,7 @@ impl BlobStore {
             return Err(refused(kind, owner, key, reply.retcode));
         }
 
-        Ok(())
+        Ok(reply.deleted)
     }
 
     /// Refuses a write once the record's partition moved to another multi.
@@ -476,7 +491,10 @@ mod tests {
             store.save(BlobKind::Mailbox, 8, 0, &mut mailbox).await,
             store.save(BlobKind::Social, 7, 0, &mut mailbox).await,
             store.save(BlobKind::Calendar, 0, 0, &mut mailbox).await,
-            store.delete(BlobKind::Mailbox, 8, 0, DataVersion(1)).await,
+            store
+                .delete(BlobKind::Mailbox, 8, 0, DataVersion(1))
+                .await
+                .map(|_| ()),
         ];
 
         for refused in refused {
