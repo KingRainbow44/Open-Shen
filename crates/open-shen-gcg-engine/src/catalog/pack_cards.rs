@@ -9816,3 +9816,24 @@ fn the_gcg81_slice_five_columbina_is_playable() {
         assert!(catalog.is_playable(CardId(id)), "{id}");
     }
 }
+
+/// Eula with Barbara and Diluc.
+const EULA: [u32; 3] = [1106, 1201, 1301];
+const LIGHTFALL_SWORD: u32 = 111062;
+
+#[test]
+fn eula_charges_from_her_skills_until_lightfall_sword_takes_the_energy_as_zeal() {
+    let catalog = pack!();
+    let mut duel = table(catalog, EULA, FOES);
+
+    attack(&mut duel, catalog, A, SkillTag::Normal);
+    b_passes(&mut duel, catalog);
+    attack(&mut duel, catalog, A, SkillTag::Elemental);
+    let charged = own_energy(&duel, 0);
+    attack(&mut duel, catalog, A, SkillTag::Burst);
+    attack(&mut duel, catalog, A, SkillTag::Normal);
+    let sword = in_play(&duel, A, LIGHTFALL_SWORD);
+
+    assert_eq!((charged, own_energy(&duel, 0)), (2, 0));
+    assert_eq!(token(&duel, sword[0], COUNTER), 2);
+}
