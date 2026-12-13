@@ -2307,3 +2307,9 @@ its permission node).
     (seen failing first); `login_drops_a_rewind_step_whose_conds_no_longer_hold_before_accepting_its_next`
     and `the_login_rollback_runs_before_the_login_accepts` move to the `REWIND` fixture, which
     has a begin exec as 39401 does. In-game: QST-314.
+- [12-12-2026] (22:05:00) Review fix on `fix/game-quest-relog-position`: the rule above applies
+  only to the login rollback (`QuestOp::LoginRollback`, pushed by `rollback_all`). An exec's
+  `ROLLBACK_QUEST` and the GM rollback still accept a finished target again, so loops such as
+  77191's (7719107 and 7719115 to 7719119 rolling back to 7719102 after a first round removed
+  7719106) re-offer the step. Test: `an_in_play_rollback_accepts_a_finished_target_with_nothing_after_it_again`
+  (seen failing first).
