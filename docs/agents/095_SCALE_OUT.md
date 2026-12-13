@@ -1246,6 +1246,50 @@ follow these answers.
     retransmits per run (8 with a 110 ms swarm stall from other builds on the host);
     `Load.max` not reached. Two shards of 10 merged into 20 robots, 350 pings, 0 lost, each shard
     seeing the region's 20 players. The echo mode ran 5 robots clean.
+- [12-12-2026] (23:10:00) Phase 11 built on `feat/node-kv-store` (PLT-364, 028 "State in the
+  region's bucket"). With `jetstream_domain` set, node keeps its state in `<region>_node` and runs
+  `Leases::shared` over one partition in `<region>_node_leases`; a second node stands by instead
+  of being refused. Without it (hub broker, NATS without the key) node keeps a bucket of its own
+  process and the one-node check; the all-in-one keeps its bucket on the in-process bus. Measured
+  on nats:2.15 with the 6 s lease ttl: takeover 12.7 to 13.0 s after the active node is killed.
+  Where it differs from 3.1:
+  - no ttl on `server.*`: liveness is not stored, every server read back counts as just heard;
+    heartbeats write only a status change, and `commands.*` stays inside `server.*`;
+  - `epoch_base` is one field of a `meta` key, with the node incarnation and an `epoch_floor`. The
+    incarnation is kept while the bucket lives, so a takeover publishes `node.started` under it
+    and nothing re-announces; an empty or lost bucket gets a new one and the recovery window;
+  - every load rewrites `meta` first, and the clock starts at `epoch_base` plus that revision; a
+    re-announced epoch past the revisions stores an `epoch_floor` 2^20 above it;
+  - each message is written through before it is answered, the changed keys 32 at a time, so the
+    node still decides one message at a time; a failed write answers `Unavailable` and reads the
+    store back. In-game checks not run.
+- [12-12-2026] (23:55:00) Phase 11 reworked on `feat/node-kv-store` after two reviews (028 "State
+  in the region's bucket" has the design):
+  - group commit: node takes every ready message into one batch (up to 1024), writes its changed
+    keys in fenced atomic batches of 500, then sends what the messages held, reads included; a
+    write that changes no bytes is skipped. Logins per second (begin, commit, nickname; debug
+    build, nats:2.15, node behind a delay proxy), before then after: 20 then 1282 at 2 ms RTT
+    with 256 logins in flight, 4723 with 1024; 10 then 651 at 30 ms with 256, 2861 with 1024;
+  - delete markers carry a 1 s per-message ttl (`DELETE_MARKER_TTL`), turned on for a state
+    bucket made before; 5000 deleted keys leave nothing stored. Each scan step has its own
+    timeout. Three failed reads or a corrupt `meta` give the lease up for a standby;
+  - after a takeover or a failed write node publishes `node.resync`, and games resend their
+    notifies of the last 60 s, which frees a player whose logout was lost in the gap;
+  - pending deadlines, holds and each server's last-seen time are stored as wall-clock ms, so a
+    new owner keeps only what was left of each;
+  - a failed write is tried twice more before the store is read back, and a reload under the
+    same incarnation sends no `node.started`; nothing is answered past the lease's local deadline;
+  - the in-memory fallback logs a warning. Takeover on nats:2.15 with the 6 s ttl: 13.0 s against
+    a derived budget of 15 s. In-game checks under PLT-108 and PLT-364 not run.
+- [12-12-2026] (19:40:00) Phase 11 final review on `feat/node-kv-store`:
+  - a takeover kept each server only what was left of its ttl and ran an expiry at once, so nearly
+    every game went down; servers read back now get a full ttl, the first expiry waits a tick and
+    `last_seen_ms` is gone;
+  - a flush over 500 keys went out as parallel batches; it now goes in change order, one batch
+    after another, and only messages whose changes all landed are answered as saved. A game's
+    abort drops a login it committed, for a commit that landed but was answered `Unavailable`;
+  - a resent online status no longer takes a save-wait back. JetStream must accept atomic batches
+    of 501 messages. In-game checks not run.
 - [12-13-2026] (00:40:00) Phase 10 built on `feat/multi-region-wide-services` (PLT-366). The
   calendar, blueprint index and co-op directory run on every multi with no lease
   (`MultiService::is_replicated`, won locally at start), and match is leased over all 64

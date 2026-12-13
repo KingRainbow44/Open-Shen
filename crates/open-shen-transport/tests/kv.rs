@@ -5,7 +5,9 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use bytes::Bytes;
-use open_shen_transport::kv::{Kv, KvConfigError, KvError, LeaseEvent, Leases, StateKv, Tenure};
+use open_shen_transport::kv::{
+    DELETE_MARKER_TTL, Kv, KvConfigError, KvError, LeaseEvent, Leases, StateKv, Tenure,
+};
 use open_shen_transport::multi::PartitionMap;
 use open_shen_transport::{
     Broker, BrokerConfig, Identity, InProcessBus, Region, Scope, ServerId, ServiceKind,
@@ -155,6 +157,8 @@ suite!(
     a_fence_key_is_never_written_through_the_state_bucket,
     a_takeover_by_an_owner_whose_lease_expired_is_refused,
     a_released_lease_is_acquired_again_at_once,
+    a_batch_of_fenced_writes_lands_under_its_tenure_only,
+    a_state_delete_marker_is_dropped_one_marker_ttl_later,
 );
 
 async fn a_create_on_a_live_key_is_refused(Buckets { kv, .. }: Buckets) {
@@ -419,6 +423,66 @@ async fn a_fence_key_is_never_written_through_the_state_bucket(buckets: Buckets)
         assert!(matches!(refused, Err(KvError::Reserved(_))), "{refused:?}");
     }
     state.put("online.0.1", value("x"), &tenure).await.unwrap();
+}
+
+async fn a_batch_of_fenced_writes_lands_under_its_tenure_only(buckets: Buckets) {
+    let Buckets { kv, rival, state } = buckets;
+    let mut old = kv
+        .acquire("lease.mail.0", "multi-1")
+        .await
+        .unwrap()
+        .unwrap();
+    let old = state.take_over(&kv, &mut old).await.unwrap();
+    state.put("online.0.1", value("gone"), &old).await.unwrap();
+    let mut writes: Vec<(String, Option<Bytes>)> = (10..1_210)
+        .map(|uid| (format!("online.0.{uid}"), Some(value("x"))))
+        .collect();
+    writes.push(("online.0.1".to_owned(), None));
+
+    let newest = state.write_all(&writes, &old).await.unwrap().unwrap();
+    let scanned = state.scan("online.").await.unwrap();
+    tokio::time::sleep(TTL + MARGIN).await;
+    let mut new = rival
+        .acquire("lease.mail.0", "multi-2")
+        .await
+        .unwrap()
+        .unwrap();
+    state.take_over(&rival, &mut new).await.unwrap();
+    let late = vec![("online.0.2".to_owned(), Some(value("late")))];
+    let late = state.write_all(&late, &old).await;
+
+    assert_eq!(scanned.len(), 1_200);
+    assert!(scanned.iter().all(|entry| entry.revision <= newest));
+    assert_eq!(state.get("online.0.1").await.unwrap(), None);
+    assert!(matches!(late, Err(KvError::Fenced)), "{late:?}");
+    assert_eq!(state.get("online.0.2").await.unwrap(), None);
+    assert_eq!(state.write_all(&[], &old).await.unwrap(), None);
+}
+
+/// An update expecting the marker's revision lands only while the marker is still stored.
+async fn a_state_delete_marker_is_dropped_one_marker_ttl_later(buckets: Buckets) {
+    let Buckets { kv, state, .. } = buckets;
+    let mut lease = kv
+        .acquire("lease.mail.0", "multi-1")
+        .await
+        .unwrap()
+        .unwrap();
+    let tenure = state.take_over(&kv, &mut lease).await.unwrap();
+    for key in ["online.0.1", "online.0.2"] {
+        state.put(key, value("x"), &tenure).await.unwrap();
+    }
+    let kept = state.delete("online.0.1", None, &tenure).await.unwrap();
+    let deletes = vec![("online.0.2".to_owned(), None)];
+    let dropped = state.write_all(&deletes, &tenure).await.unwrap().unwrap();
+
+    let revived = state.update("online.0.1", value("y"), kept, &tenure).await;
+    tokio::time::sleep(DELETE_MARKER_TTL + MARGIN).await;
+    let late = state
+        .update("online.0.2", value("y"), dropped, &tenure)
+        .await;
+
+    assert!(revived.is_ok(), "{revived:?}");
+    assert!(matches!(late, Err(KvError::Conflict)), "{late:?}");
 }
 
 /// The stalled owner wakes after its lease moved and retries its takeover, as a slow claim would.
@@ -710,6 +774,91 @@ async fn a_cold_start_serves_within_two_and_a_half_ttls_and_failover_within_thre
     eprintln!("ttl {TTL:?}: cold start {cold_start:?}, failover {failover:?}");
     assert!(cold_start <= TTL * 5 / 2, "{cold_start:?}");
     assert!(failover <= TTL * 3, "{failover:?}");
+}
+
+/// Thousands of logged-out players must not leave a marker each for the next owner to read.
+#[tokio::test]
+#[ignore = "needs OPEN_SHEN_TEST_JETSTREAM_URL; run with --ignored"]
+async fn thousands_of_deleted_state_keys_leave_nothing_stored() {
+    let Buckets { kv, state, .. } = jetstream("markers").await;
+    let mut lease = kv
+        .acquire("lease.mail.0", "multi-1")
+        .await
+        .unwrap()
+        .unwrap();
+    let tenure = state.take_over(&kv, &mut lease).await.unwrap();
+    let keys: Vec<String> = (0..5_000).map(|uid| format!("online.0.{uid}")).collect();
+    let puts: Vec<_> = keys
+        .iter()
+        .map(|key| (key.clone(), Some(value("x"))))
+        .collect();
+    let deletes: Vec<_> = keys.iter().map(|key| (key.clone(), None)).collect();
+    state.write_all(&puts, &tenure).await.unwrap();
+    state.write_all(&deletes, &tenure).await.unwrap();
+
+    tokio::time::sleep(DELETE_MARKER_TTL + MARGIN * 2).await;
+    let stream = format!("KV_{}_state", bucket_name("markers"));
+    let mut stream = jetstream_context().await.get_stream(stream).await.unwrap();
+    let stored = stream.info().await.unwrap().state.messages;
+    let scanned = state.scan("online.").await.unwrap();
+
+    // The fence and its check are all that stays.
+    assert!(stored <= 2, "{stored} messages stored");
+    assert!(scanned.is_empty());
+}
+
+/// A state bucket made before deletes carried a ttl is given per-message ttls on open.
+#[tokio::test]
+#[ignore = "needs OPEN_SHEN_TEST_JETSTREAM_URL; run with --ignored"]
+async fn a_state_bucket_without_message_ttls_gets_them_on_open() {
+    use async_nats::jetstream::stream;
+
+    let bucket = bucket_name("oldstate");
+    let config = stream::Config {
+        name: format!("KV_{bucket}"),
+        subjects: vec![format!("$KV.{bucket}.>")],
+        max_messages_per_subject: 1,
+        storage: stream::StorageType::File,
+        discard: stream::DiscardPolicy::New,
+        allow_rollup: true,
+        deny_delete: true,
+        allow_direct: true,
+        allow_atomic_publish: true,
+        ..stream::Config::default()
+    };
+    let context = jetstream_context().await;
+    context.create_stream(config).await.unwrap();
+    let broker = nats_broker(Some("hub")).await;
+    let leases = Kv::open(&broker, &format!("{bucket}_leases"), Some(TTL))
+        .await
+        .unwrap();
+
+    let state = StateKv::open(&broker, &bucket).await.unwrap();
+    let mut lease = leases
+        .acquire("lease.mail.0", "multi-1")
+        .await
+        .unwrap()
+        .unwrap();
+    let tenure = state.take_over(&leases, &mut lease).await.unwrap();
+    state.put("online.0.1", value("x"), &tenure).await.unwrap();
+    let deleted = state.delete("online.0.1", None, &tenure).await;
+    let mut stream = context.get_stream(format!("KV_{bucket}")).await.unwrap();
+
+    assert!(deleted.is_ok(), "{deleted:?}");
+    assert!(stream.info().await.unwrap().config.allow_message_ttl);
+}
+
+async fn jetstream_context() -> async_nats::jetstream::Context {
+    let (url, login) = split_login(&std::env::var(JETSTREAM_URL).unwrap());
+    let options = match login {
+        Some((user, password)) => {
+            async_nats::ConnectOptions::with_user_and_password(user, password)
+        }
+        None => async_nats::ConnectOptions::new(),
+    };
+    let client = options.connect(url).await.unwrap();
+
+    async_nats::jetstream::with_domain(client, "hub")
 }
 
 async fn delete_bucket(bucket: &str) {

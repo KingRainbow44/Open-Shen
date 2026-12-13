@@ -28,12 +28,14 @@ compose files.
   and user `leaf_<region>` per `NATS_LEAF_USERS` pair, importing only `sdk::REGION_RPCS`,
   `sdk::REGION_TOPICS` and the sdk and dispatch plugin messages, then opens a TLS leaf node listener on `NATS_LEAF_BIND:NATS_LEAF_PORT`
   (`cert.pem` and `key.pem` from `NATS_LEAF_TLS`).
-- `compose/region-deploy.yml`: One region, project `open-shen-<REGION>`: its Postgres `db`, node,
-  dbgate, `game-1`, `gate-1` on `GATE_1_PORT`, multi, admin on `ADMIN_PORT`, the `tools` `cli`.
+- `compose/region-deploy.yml`: One region, project `open-shen-<REGION>`: its Postgres `db`, node
+  (its state in JetStream domain `hub`), dbgate, `game-1`, `gate-1` on `GATE_1_PORT`, multi,
+  admin on `ADMIN_PORT`, the `tools` `cli`.
 - `compose/region-leaf.yml`: Region override: a `leaf` NATS on the region network only, JetStream
   domain `REGION` in `leaf-js` (same caps as infra's), linked over TLS to `NATS_HUB` as
   `leaf_<REGION>` with `NATS_LEAF_PASSWORD` (a Compose secret) and checked against
-  `NATS_HUB_CA`; every server's broker URL is set to `nats://leaf:4222`, `node` waits for it.
+  `NATS_HUB_CA`; every server's broker URL is set to `nats://leaf:4222`, `node` waits for it and
+  keeps its state in domain `REGION`.
 - `compose/website-deploy.yml`: Infra override for an account website: registration open,
   Turnstile, `[sdk.frontend]` with `FRONTEND_URL` and the `FRONTEND_KEY_FILE` key file.
 - `docker-bake.hcl`: Builds every `Dockerfile` target in one bake as

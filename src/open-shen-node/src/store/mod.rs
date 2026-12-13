@@ -1,10 +1,12 @@
 mod chooser;
 pub(crate) mod epoch;
 pub(crate) mod homes;
+pub(crate) mod kv;
 pub(crate) mod online;
 pub(crate) mod registry;
+pub(crate) mod tracked;
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::BTreeMap;
 use std::time::Duration;
 
 use open_shen_transport::{Identity, Incarnation, Region, Sender, ServerId, ServiceKind};
@@ -16,6 +18,7 @@ use crate::store::epoch::{EpochClock, HomeEpoch, LoginEpoch};
 use crate::store::homes::HomeEntry;
 use crate::store::online::{PlayerEntry, PlayerState, ReportedState};
 use crate::store::registry::ServerRegistry;
+use crate::store::tracked::Tracked;
 
 /// Uids named in one re-announce's refusal warning. The counts cover the rest.
 const MAX_LOGGED_REFUSALS: usize = 16;
@@ -42,10 +45,10 @@ pub struct NodeStore {
     pub(crate) config: StoreConfig,
     pub(crate) mode: Mode,
     pub(crate) servers: ServerRegistry,
-    pub(crate) players: HashMap<Uid, PlayerEntry>,
-    pub(crate) homes: HashMap<Uid, HomeEntry>,
+    pub(crate) players: Tracked<Uid, PlayerEntry>,
+    pub(crate) homes: Tracked<Uid, HomeEntry>,
     /// Hold expiry per uid, independent of `players`.
-    pub(crate) holds: HashMap<Uid, Instant>,
+    pub(crate) holds: Tracked<Uid, Instant>,
     pub(crate) epochs: EpochClock,
 }
 
@@ -133,12 +136,13 @@ pub struct GameCount {
 }
 
 impl NodeStore {
+    /// An empty store, recovering, whose first epoch is `first_epoch`.
     pub fn new(
         region: Region,
         incarnation: Incarnation,
         config: StoreConfig,
         now: Instant,
-        wall_micros: u64,
+        first_epoch: u64,
     ) -> Self {
         Self {
             incarnation,
@@ -146,10 +150,10 @@ impl NodeStore {
             config,
             mode: Mode::Recovering { until: now + config.recovery_window },
             servers: ServerRegistry::default(),
-            players: HashMap::new(),
-            homes: HashMap::new(),
-            holds: HashMap::new(),
-            epochs: EpochClock::new(wall_micros),
+            players: Tracked::default(),
+            homes: Tracked::default(),
+            holds: Tracked::default(),
+            epochs: EpochClock::new(first_epoch),
         }
     }
 
@@ -376,13 +380,18 @@ impl NodeStore {
     pub(crate) fn purge_game(&mut self, game: ServerId) -> (u32, u32) {
         let (players, homes) = (self.players.len(), self.homes.len());
         self.players.retain(|_, entry| entry.game != game);
-        for entry in self.players.values_mut() {
-            if let Some(pending) = &mut entry.pending
-                && pending
-                    .previous
-                    .as_ref()
-                    .is_some_and(|previous| previous.game == game)
-            {
+        let replaced_on_game = |entry: &PlayerEntry| {
+            let previous = entry.pending.as_ref().and_then(|p| p.previous.as_ref());
+            previous.is_some_and(|previous| previous.game == game)
+        };
+        let orphaned: Vec<Uid> = self
+            .players
+            .iter()
+            .filter(|(_, entry)| replaced_on_game(entry))
+            .map(|(uid, _)| *uid)
+            .collect();
+        for uid in orphaned {
+            if let Some(pending) = self.players.get_mut(&uid).and_then(|e| e.pending.as_mut()) {
                 pending.previous = None;
             }
         }

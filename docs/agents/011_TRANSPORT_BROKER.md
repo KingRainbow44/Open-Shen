@@ -772,6 +772,7 @@ R.node.server.list             rpc    Q    any -> node            ListServersReq
 R.node.server.unreachable      topic  Q    gate,game -> node      ServerUnreachableNotify  028
 R.node.server.changed          topic  F    node -> any            ServerChangedNotify      028
 R.node.started                 topic  F    node -> any            NodeStartedNotify        028
+R.node.resync                  topic  F    node -> game           NodeResyncNotify         095
 R.node.sdk.back                topic  F    node -> game           SdkBackNotify            095
 R.node.login.begin             rpc    Q    gate -> node           LoginBeginReq            028
 R.node.login.commit            rpc    Q    game -> node           LoginCommitReq           028

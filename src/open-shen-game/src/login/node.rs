@@ -27,6 +27,7 @@ use tokio_util::sync::CancellationToken;
 use tracing::{Instrument, debug, error, info, warn};
 
 use super::account::{SdkSequences, run_rechecks};
+use super::resend::{Sent, resend};
 use super::{LoginEpoch, PendingTransfer, nickname};
 use crate::runtime::{RuntimeEnv, SessionRef, SessionTable, WorldCx};
 use crate::save::offline;
@@ -60,6 +61,7 @@ pub(crate) fn publish_status(env: &RuntimeEnv, status: PlayerStatus) {
 
 /// `publish_status` on a trace the caller already has, such as a failed login's.
 pub(crate) fn publish_status_on(env: &RuntimeEnv, status: PlayerStatus, context: &Context) {
+    env.login.sent.record(Sent::Status(status.clone()));
     let broker = env.broker.clone();
     let context = context.clone();
     env.login
@@ -92,6 +94,7 @@ pub(crate) fn went_offline(env: &RuntimeEnv, uid: Uid, epoch: LoginEpoch) {
 
     let (broker, sessions) = (env.broker.clone(), env.sessions.clone());
     let status = status(uid, PlayerPresence::OFFLINE, epoch, None);
+    env.login.sent.record(Sent::Status(status.clone()));
     let context = Context::for_player(uid);
     env.login.spawn(async move {
         publish(&broker, status, &context).await;
@@ -126,13 +129,14 @@ fn send_transfer(sessions: &SessionTable, uid: Uid, transfer: PendingTransfer) {
 pub(crate) fn publish_abort(env: &RuntimeEnv, uid: Uid, epoch: LoginEpoch, context: &Context) {
     let broker = env.broker.clone();
     let context = context.clone();
+    let notify = LoginAbortNotify {
+        uid: uid.0,
+        login_epoch: epoch.get(),
+        ..LoginAbortNotify::default()
+    };
+    env.login.sent.record(Sent::Abort(notify.clone()));
     env.login.spawn(async move {
         let route = broker.topic(&node::LOGIN_ABORT);
-        let notify = LoginAbortNotify {
-            uid: uid.0,
-            login_epoch: epoch.get(),
-            ..LoginAbortNotify::default()
-        };
         if let Err(error) = broker.publish(&route, &notify, &context).await {
             warn!("login abort for {} not published: {error}", uid.0);
         }
@@ -364,7 +368,7 @@ pub(super) async fn start_presence_with(
         unreachable!("the game is a regional server");
     };
 
-    // Step 1: Subscribe to the kick, offline op, account and recheck feeds.
+    // Step 1: Subscribe to the kick, offline op, account, recheck and resync feeds.
     let kicks = broker.topic_to(&game::PLAYER_KICK, broker.identity().id);
     let mut kicks = broker.subscribe(&kicks, Delivery::Fanout).await?;
     let pushes = broker.topic_to(&game::PUSH_OFFLINE_OP, broker.identity().id);
@@ -373,6 +377,8 @@ pub(super) async fn start_presence_with(
     let mut account_changes = broker.subscribe(&account_changes, Delivery::Fanout).await?;
     let sdk_back = broker.topic(&node::SDK_BACK);
     let mut sdk_back = broker.subscribe(&sdk_back, Delivery::Fanout).await?;
+    let resyncs = broker.topic(&node::RESYNC);
+    let mut resyncs = broker.subscribe(&resyncs, Delivery::Fanout).await?;
 
     // Step 2: Register with node.
     let endpoints = vec![Endpoint {
@@ -434,6 +440,7 @@ pub(super) async fn start_presence_with(
                     }
                 },
                 Some(_) = sdk_back.next() => trigger(),
+                Some(_) = resyncs.next() => resend(&env.broker, &env.login.sent).await,
                 changed = reconnects.changed(), if reconnect_feed => match changed {
                     Ok(()) => trigger(),
                     Err(_) => reconnect_feed = false,
@@ -522,6 +529,43 @@ mod tests {
     use crate::runtime::WorldHandle;
     use crate::runtime::testing::{Harness, big, login_registry, until};
     use crate::save::wait::{BlockCoverage, SaveWaitEntry};
+
+    #[tokio::test(start_paused = true)]
+    async fn a_node_resync_resends_each_players_newest_status() {
+        let mut harness = Harness::new(login_registry(), LoginSaveConfig::default()).await;
+        let heartbeat = Duration::from_secs(1);
+        let endpoint = "mem".to_owned();
+        let presence = start_presence(&harness.env, endpoint, heartbeat, CancellationToken::new());
+        let presence = presence.await.unwrap();
+        let epoch = LoginEpoch::new(3).unwrap();
+        publish_status(
+            &harness.env,
+            status(Uid(10001), PlayerPresence::SAVE_WAIT, epoch, None),
+        );
+        went_offline(&harness.env, Uid(10001), epoch);
+        publish_status(
+            &harness.env,
+            status(Uid(10002), PlayerPresence::ONLINE, epoch, None),
+        );
+        for _ in 0..3 {
+            harness.node.next_status().await;
+        }
+
+        harness.resync().await;
+        let resent = harness.node.next_statuses().await;
+
+        let resent: Vec<_> = resent
+            .iter()
+            .map(|status| (status.uid, status.presence))
+            .collect();
+        let expected = [
+            (10001, PlayerPresence::OFFLINE),
+            (10002, PlayerPresence::ONLINE),
+        ];
+        assert_eq!(resent, expected);
+        presence.stop().await;
+        harness.shutdown().await;
+    }
 
     #[tokio::test(start_paused = true)]
     async fn a_node_restart_reannounces_each_home_claimed_here() {
