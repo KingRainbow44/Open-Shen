@@ -69,6 +69,12 @@ fn team_started(world: &mut World, event: &CandidateTeamStarted) {
 /// A card game start runs `check_can_match` first, and its seat rides as the unit's deck.
 fn start_match(world: &mut World, intent: StartMatch) {
     let StartMatch { uid, target, mut players, params } = intent;
+    if let Some(member) = matching_member(world, uid, &players) {
+        debug!("{uid}'s match refused: {member} in the world is still matching");
+        let refused = MultiReply::Failed(Retcode::MATCH_ALREADY_IN_MATCH);
+        return on_match_reply(world, uid, refused);
+    }
+
     let gcg = match target {
         MatchTarget::Gcg { match_id } => match card_game_deck(world, uid, match_id) {
             Ok(deck) => Some(deck),
@@ -88,6 +94,23 @@ fn start_match(world: &mut World, intent: StartMatch) {
         started.0.insert(player.uid, request.target_id);
     }
     call(world, uid, &multi::MATCH_UNIT_ADD, request, added);
+}
+
+/// A unit member other than `uid` whose own match is running: multi sees one partition only.
+fn matching_member(world: &World, uid: Uid, players: &[MatchPlayer]) -> Option<Uid> {
+    let index = world.resource::<PlayerIndex>();
+    let matching = |member: &Uid| {
+        let state = index
+            .get(*member)
+            .and_then(|player| world.get::<MatchState>(player));
+        state.is_some_and(|state| !state.is_idle())
+    };
+
+    players
+        .iter()
+        .map(|player| player.uid)
+        .filter(|&member| member != uid)
+        .find(matching)
 }
 
 /// Without feature-gcg nothing can seat a card game player.
@@ -590,6 +613,28 @@ mod tests {
     }
 
     #[test]
+    fn a_start_is_refused_while_a_member_of_the_world_is_matching() {
+        let (registry, mut world) = host_world();
+        coop::player(&mut world, &registry, coop::GUEST, SceneKind::BigWorld);
+        let members = [player(coop::HOST), player(coop::GUEST)];
+        assert_eq!(matching_member(&world, coop::HOST, &members), None);
+
+        set_state(
+            &mut world,
+            coop::HOST,
+            queued(MatchTarget::Gcg { match_id: 1 }),
+        );
+        assert_eq!(matching_member(&world, coop::HOST, &members), None);
+
+        let elsewhere = MatchTarget::Dungeon(DungeonId(5008));
+        set_state(&mut world, coop::GUEST, queued(elsewhere));
+        assert_eq!(
+            matching_member(&world, coop::HOST, &members),
+            Some(coop::GUEST)
+        );
+    }
+
+    #[test]
     fn a_dungeon_start_in_a_multiplayer_world_asks_to_host() {
         let (_, mut world) = host_world();
         let dungeon = MatchTarget::Dungeon(DungeonId(5008));
@@ -884,15 +929,22 @@ mod tests {
         }
     }
 
-    fn queued_for(world: &mut World, target: MatchTarget) {
-        let player = world.resource::<PlayerIndex>().get(coop::HOST).unwrap();
-        let queued = MatchState::Queued {
+    fn queued(target: MatchTarget) -> MatchState {
+        MatchState::Queued {
             target,
             params: Vec::new(),
             begin: UnixMillis(0),
             estimate: Duration::ZERO,
-        };
-        world.entity_mut(player).insert(queued);
+        }
+    }
+
+    fn set_state(world: &mut World, uid: Uid, state: MatchState) {
+        let player = world.resource::<PlayerIndex>().get(uid).unwrap();
+        world.entity_mut(player).insert(state);
+    }
+
+    fn queued_for(world: &mut World, target: MatchTarget) {
+        set_state(world, coop::HOST, queued(target));
     }
 
     #[cfg(feature = "feature-gcg")]
