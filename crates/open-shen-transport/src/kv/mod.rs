@@ -137,6 +137,9 @@ pub(crate) enum Expect {
 /// Keys only `StateKv::take_over` writes.
 const FENCE_PREFIX: &str = "fence.";
 
+/// How long a state bucket keeps a delete marker, so deleted keys don't pile up for every scan.
+pub const DELETE_MARKER_TTL: Duration = Duration::from_secs(1);
+
 impl BucketKind {
     pub(crate) fn ttl(self) -> Option<Duration> {
         match self {
@@ -236,10 +239,7 @@ impl KvBackend {
         expect: Expect,
         tenure: &Tenure,
     ) -> Result<Revision, KvError> {
-        check_key(key)?;
-        if key.starts_with(FENCE_PREFIX) {
-            return Err(KvError::Reserved(key.to_owned()));
-        }
+        check_state_key(key)?;
         match self {
             #[cfg(feature = "nats")]
             Self::Nats(kv) => {
@@ -247,6 +247,25 @@ impl KvBackend {
                 kv.write_fenced(key, value, expect, fence).await
             }
             Self::Memory(kv) => kv.write_fenced(key, value, expect, tenure.fence()).await,
+        }
+    }
+
+    /// Not empty; each key's write lands whole or not at all, but the set may land in parts.
+    async fn write_all(
+        &self,
+        writes: &[(String, Option<Bytes>)],
+        tenure: &Tenure,
+    ) -> Result<Revision, KvError> {
+        for (key, _) in writes {
+            check_state_key(key)?;
+        }
+        match self {
+            #[cfg(feature = "nats")]
+            Self::Nats(kv) => {
+                let fence = tenure.fence().ok_or(KvError::LocalTenure)?;
+                kv.write_all(writes, fence).await
+            }
+            Self::Memory(kv) => kv.write_all(writes, tenure.fence()).await,
         }
     }
 
@@ -376,6 +395,19 @@ impl StateKv {
             .await
     }
 
+    /// Writes every key under `tenure`, `None` deleting it; the newest revision, `None` if empty.
+    pub async fn write_all(
+        &self,
+        writes: &[(String, Option<Bytes>)],
+        tenure: &Tenure,
+    ) -> Result<Option<Revision>, KvError> {
+        if writes.is_empty() {
+            return Ok(None);
+        }
+
+        self.backend.write_all(writes, tenure).await.map(Some)
+    }
+
     /// Writes a delete marker; fails with `Fenced` as `put` does, `Conflict` as `update` does.
     pub async fn delete(
         &self,
@@ -398,6 +430,15 @@ fn check_key(key: &str) -> Result<(), KvError> {
         && key.chars().all(allowed);
     if !valid {
         return Err(KvError::InvalidKey(key.to_owned()));
+    }
+
+    Ok(())
+}
+
+fn check_state_key(key: &str) -> Result<(), KvError> {
+    check_key(key)?;
+    if key.starts_with(FENCE_PREFIX) {
+        return Err(KvError::Reserved(key.to_owned()));
     }
 
     Ok(())

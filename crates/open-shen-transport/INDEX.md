@@ -159,15 +159,17 @@ the `Broker` handle and its NATS, hub and in-process backends, the key-value sto
   at a time), renews all leases at once every ttl / 3, gives each up on its own timer at ttl / 2
   after its last renew, serves three ticks after winning, drops and reclaims any partition whose
   fence moved or belongs to an older bucket incarnation, releases on stop.
-- `src/kv/memory.rs`: `MemoryKv`, the in-process bucket with revisions, delete markers and
-  expiry.
+- `src/kv/memory.rs`: `MemoryKv`, the in-process bucket with revisions, delete markers (a state
+  bucket's expire after `DELETE_MARKER_TTL`) and expiry.
 - `src/kv/mod.rs`: `Kv`, a plain bucket (`open`, `open_leases`, `get`, `create`, `update`,
   `delete`, `scan`), and `StateKv`, a partition state bucket (`in_memory` for one of this process
-  alone) whose `put`, `update` and `delete` take a `Tenure` and refuse `fence.` keys; `Revision`, `KvEntry`, `KvConfigError`, `KvError` and
-  the key rule both backends share.
+  alone) whose `put`, `update`, `delete` and `write_all` take a `Tenure` and refuse `fence.`
+  keys; `DELETE_MARKER_TTL`, `Revision`, `KvEntry`, `KvConfigError`, `KvError` and the key rule
+  both backends share.
 - `src/kv/nats.rs`: `NatsKv`, a JetStream KV bucket in the broker's `jetstream_domain`, every
-  call bounded by a timeout under the bucket's ttl; fenced writes go out as a two-message atomic
-  batch, the fence check then the write.
+  call (each scan step on its own) bounded by a timeout under the bucket's ttl; fenced writes go
+  out as atomic batches, the fence check then up to 500 writes, deletes with a per-message ttl a
+  state bucket allows (turned on when an older one is opened).
 - `src/lib.rs`: Re-exports and the lock test.
 - `src/metrics.rs`: Broker and hub metric names and the helpers that record them.
 - `src/multi.rs`: `Partition`, `PartitionMap` (`of_uid`, `of_key`, `all`, `REGION`,

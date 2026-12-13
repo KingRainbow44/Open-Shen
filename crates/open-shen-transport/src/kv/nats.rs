@@ -9,12 +9,14 @@ use async_nats::jetstream::kv::{CreateErrorKind, Operation, Store, UpdateErrorKi
 use async_nats::jetstream::stream::{self, DiscardPolicy, StorageType};
 use async_nats::jetstream::{self, Context};
 use bytes::Bytes;
-use futures_util::StreamExt;
+use futures_util::{FutureExt, StreamExt, stream as futures_stream};
 use serde::Deserialize;
 use tracing::warn;
 
 use crate::broker::nats::NatsBackend;
-use crate::kv::{BoxError, BucketKind, Expect, KvConfigError, KvEntry, KvError, Revision};
+use crate::kv::{
+    BoxError, BucketKind, DELETE_MARKER_TTL, Expect, KvConfigError, KvEntry, KvError, Revision,
+};
 
 const KV_OPERATION: &str = "KV-Operation";
 const KV_DELETE: &str = "DEL";
@@ -24,6 +26,10 @@ const EXPECTED_LAST_SEQUENCE_SUBJECT: &str = "Nats-Expected-Last-Subject-Sequenc
 const WRONG_LAST_SEQUENCE: u64 = 10071;
 /// Where a fenced write's check lands; an atomic batch only checks headers on stored messages.
 const FENCE_CHECK_SUFFIX: &str = ".check";
+/// Writes per atomic batch, under the server's 1000 message cap with the fence check.
+const BATCH_WRITES: usize = 500;
+/// Batches one `write_all` keeps in flight, well under a stream's 50 open batches.
+const BATCHES_IN_FLIGHT: usize = 8;
 
 /// A batch commit's reply: the last stored sequence, or why nothing was stored.
 #[derive(Deserialize)]
@@ -172,6 +178,40 @@ impl NatsKv {
         key: &str,
         value: Option<Bytes>,
         expect: Expect,
+        fence: (&str, Revision),
+    ) -> Result<Revision, KvError> {
+        self.commit_batch(&[(key, value, expect)], fence).await
+    }
+
+    /// One atomic batch per `BATCH_WRITES` keys, a few in flight at once.
+    pub(crate) async fn write_all(
+        &self,
+        writes: &[(String, Option<Bytes>)],
+        fence: (&str, Revision),
+    ) -> Result<Revision, KvError> {
+        let mut batches = Vec::new();
+        for chunk in writes.chunks(BATCH_WRITES) {
+            let chunk: Vec<_> = chunk
+                .iter()
+                .map(|(key, value)| (key.as_str(), value.clone(), Expect::Any))
+                .collect();
+            // Boxed, or proving a spawned caller `Send` overflows rustc's recursion limit.
+            batches.push(async move { self.commit_batch(&chunk, fence).await }.boxed());
+        }
+
+        let mut committed = futures_stream::iter(batches).buffer_unordered(BATCHES_IN_FLIGHT);
+        let mut newest = None;
+        while let Some(revision) = committed.next().await {
+            newest = newest.max(Some(revision?));
+        }
+
+        Ok(newest.expect("write_all is never called empty"))
+    }
+
+    /// The fence check, then every write; the last one commits the batch.
+    async fn commit_batch(
+        &self,
+        writes: &[(&str, Option<Bytes>, Expect)],
         (fence_key, held): (&str, Revision),
     ) -> Result<Revision, KvError> {
         let client = self.context.client();
@@ -187,28 +227,41 @@ impl NatsKv {
             format!("{}{fence_key}", self.store.prefix),
         );
 
-        let mut write = HeaderMap::new();
-        write.insert(header::NATS_BATCH_ID, batch.as_str());
-        write.insert(header::NATS_BATCH_SEQUENCE, "2");
-        write.insert(header::NATS_BATCH_COMMIT, header::NATS_BATCH_COMMIT_FINAL);
-        if let Expect::Revision(expected) = expect {
-            let expected = HeaderValue::from(expected.get());
-            write.insert(header::NATS_EXPECTED_LAST_SUBJECT_SEQUENCE, expected);
-        }
-        if value.is_none() {
-            write.insert(KV_OPERATION, KV_DELETE);
-        }
-
         let check_subject = format!("{}{fence_key}{FENCE_CHECK_SUFFIX}", self.put_prefix);
-        let subject = format!("{}{key}", self.put_prefix);
         let reply = self.within(async {
             client
                 .publish_with_headers(check_subject, check, Bytes::new())
                 .await
                 .map_err(nats_error)?;
-            let payload = value.unwrap_or_default();
-            let reply = client.request_with_headers(subject, write, payload).await;
-            reply.map_err(nats_error)
+            let last = writes.len() + 1;
+            for (sequence, (key, value, expect)) in (2..).zip(writes) {
+                let mut headers = HeaderMap::new();
+                headers.insert(header::NATS_BATCH_ID, batch.as_str());
+                headers.insert(header::NATS_BATCH_SEQUENCE, HeaderValue::from(sequence));
+                if let Expect::Revision(expected) = expect {
+                    let expected = HeaderValue::from(expected.get());
+                    headers.insert(header::NATS_EXPECTED_LAST_SUBJECT_SEQUENCE, expected);
+                }
+                if value.is_none() {
+                    headers.insert(KV_OPERATION, KV_DELETE);
+                    let ttl = HeaderValue::from(DELETE_MARKER_TTL.as_secs());
+                    headers.insert(header::NATS_MESSAGE_TTL, ttl);
+                }
+
+                let subject = format!("{}{key}", self.put_prefix);
+                let payload = value.clone().unwrap_or_default();
+                if sequence < last {
+                    let sent = client.publish_with_headers(subject, headers, payload).await;
+                    sent.map_err(nats_error)?;
+                    continue;
+                }
+
+                headers.insert(header::NATS_BATCH_COMMIT, header::NATS_BATCH_COMMIT_FINAL);
+                let reply = client.request_with_headers(subject, headers, payload).await;
+                return reply.map_err(nats_error);
+            }
+
+            unreachable!("a batch holds at least one write")
         });
         let reply = reply.await??;
 
@@ -235,15 +288,9 @@ impl NatsKv {
     }
 
     /// The last write of each key under `prefix`, read once from a short-lived ordered consumer.
+    ///
+    /// Each step gets its own timeout, so a long scan that keeps moving is never cut off.
     pub(crate) async fn scan(&self, prefix: &str) -> Result<Vec<KvEntry>, KvError> {
-        let scanned = self.within(self.read_last_per_key(prefix)).await?;
-        let mut entries = scanned.map_err(KvError::Nats)?;
-        entries.sort_by(|left, right| left.key.cmp(&right.key));
-
-        Ok(entries)
-    }
-
-    async fn read_last_per_key(&self, prefix: &str) -> Result<Vec<KvEntry>, BoxError> {
         let config = OrderedConfig {
             deliver_subject: self.context.client().new_inbox(),
             filter_subject: format!("{}{prefix}>", self.store.prefix),
@@ -251,17 +298,24 @@ impl NatsKv {
             replay_policy: ReplayPolicy::Instant,
             ..OrderedConfig::default()
         };
-        let consumer = self.store.stream.create_consumer(config).await?;
+        let consumer = self
+            .within(self.store.stream.create_consumer(config))
+            .await?
+            .map_err(nats_error)?;
         let mut pending = consumer.cached_info().num_pending;
-        let mut messages = consumer.messages().await?;
+        let mut messages = self
+            .within(consumer.messages())
+            .await?
+            .map_err(nats_error)?;
 
         let mut entries = Vec::new();
         while pending > 0 {
-            let message = messages
-                .next()
-                .await
-                .ok_or("the scan consumer closed early")??;
-            let info = message.info()?;
+            let message = self
+                .within(messages.next())
+                .await?
+                .ok_or_else(|| nats_error("the scan consumer closed early"))?
+                .map_err(nats_error)?;
+            let info = message.info().map_err(nats_error)?;
             pending = info.pending;
             let revision = Revision::from_sequence(info.stream_sequence);
 
@@ -276,6 +330,7 @@ impl NatsKv {
             }
         }
 
+        entries.sort_by(|left, right| left.key.cmp(&right.key));
         Ok(entries)
     }
 
@@ -329,6 +384,7 @@ async fn open_store(
         allow_direct: true,
         num_replicas: replicas,
         allow_atomic_publish: kind == BucketKind::State,
+        allow_message_ttl: kind == BucketKind::State,
         ..stream::Config::default()
     };
 
@@ -349,6 +405,17 @@ async fn open_store(
         BucketKind::Plain(Some(found.max_age).filter(|max_age| !max_age.is_zero()))
     };
     kind.check(found_kind, bucket)?;
+    // Made before deletes carried a ttl; JetStream lets the flag be turned on, never off.
+    if kind == BucketKind::State && !found.allow_message_ttl {
+        let config = stream::Config { allow_message_ttl: true, ..found.clone() };
+        context
+            .update_stream(config)
+            .await
+            .map_err(|error| KvConfigError::Open {
+                bucket: bucket.to_owned(),
+                source: error.into(),
+            })?;
+    }
     if found.num_replicas != replicas {
         warn!(
             "bucket {bucket} keeps {} replicas, not the {replicas} configured",
