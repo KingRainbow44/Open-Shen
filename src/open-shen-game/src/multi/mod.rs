@@ -98,7 +98,7 @@ impl ServerCalls {
         self.request_keyed(caller, owner.0, rpc, request).await
     }
 
-    /// `request` to the partition that owns `key`, a uid's number or a duel id.
+    /// `request` to the partition that owns `key`: a uid's number, duel id or match id.
     pub(crate) async fn request_keyed<Q: Message, R: Message>(
         &self,
         caller: Uid,
@@ -168,8 +168,7 @@ impl ServerCalls {
         self.publish_keyed(caller, owner.0, topic, message).await
     }
 
-    /// `message` on `topic` of the partition that owns `key`, a uid's number or a duel id.
-    #[cfg(any(feature = "feature-gcg", feature = "feature-social"))]
+    /// `message` on `topic` of the partition that owns `key`: a uid's number, duel id or match id.
     pub(crate) async fn publish_keyed<M: Message>(
         &self,
         caller: Uid,
