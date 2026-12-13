@@ -164,7 +164,7 @@ in-memory SQLite `Store` without a broker. `service.rs` only decodes, enqueues a
 | `R.dbgate.multi.load` | `LoadMultiBlobsReq` | multi | multi | `load_multi_blobs` |
 | `R.dbgate.multi.save` | `SaveMultiBlobReq` | multi | multi | `save_multi_blob` (only one past the stored version, 095 phase 9) |
 | `R.dbgate.multi.create` | `SaveMultiBlobReq` | multi | multi | `create_multi_blob` (insert only, a taken key is `STALE`) |
-| `R.dbgate.multi.delete` | `DeleteMultiBlobReq` | multi | multi | `delete_multi_blob` (only at the stored version) |
+| `R.dbgate.multi.delete` | `DeleteMultiBlobReq` | multi | multi | `delete_multi_blob` (only at the stored version; version 0 is `BadRequest`) |
 | `R.dbgate.player.find` | `FindPlayerReq` | admin | none | `load_player`, `uid_for_account`, `find_players_by_nickname` |
 | `R.dbgate.player.exists` | `UidReq` | multi (036's first mail to a never-stored mailbox) | none | `player_uid_exists` |
 | `R.dbgate.player.import.begin` | `ImportPlayerReq` | admin | player | node `player.hold`, then `load_player` |

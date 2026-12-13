@@ -85,10 +85,11 @@ picked by config, the player-keyed ones partitioned by uid over several processe
   indices are client slots, turned into engine positions before `apply`.
 - `src/gcg/service.rs`: `Shard`: rooms of one actor, duel id allocation (`DuelIds`, congruent to
   the partition), the process-wide seated uids, pushes on `R.game.{id}.push.gcg`, coalesced
-  snapshot writes with a retry backoff (a failed one resent unchanged first), restore, settle appends (request id from the duel) with
+  snapshot writes with a retry backoff (a failed one resent unchanged first, a new row created at
+  a clock-seeded version), restore, settle appends (request id from the duel) with
   their `OfflineOpNotify` once the settles are stored in the snapshot (or its writes stopped or
   kept failing), the unqueued ones kept there, its delete at the stored version once all are
-  queued, linger and drop;
+  queued (one version on when a failed write landed after all), linger and drop;
   a lone pick player's create answered with `GcgPickStart` and no room, a pick team of two
   drafting under the duel id it takes over at the finish with both seats claimed in `seated`
   (runtime only; a give up, both seats offline or a refused duel frees it, the last with a force

@@ -982,8 +982,9 @@ not serve `multi.create` and a blueprint publish fails until it is replaced.
 
 The release that moves multi to leases needs every multi of a region stopped before the new image
 starts, because an older multi takes no part in the leases and would serve the same partitions.
-Update dbgate before multi: an older dbgate does not check a record's version on save, and an older
-multi's deletes are ignored by the new dbgate. It
+Update dbgate before multi: an older dbgate accepts a save at or above the stored version and
+deletes without checking it, and the new dbgate refuses an older multi's deletes, which then log a
+warning and leave their records in place. It
 also raises the region stack to 64 partitions, so card duels in progress end. A multi on a NATS
 server you run yourself needs `[broker.nats] jetstream_domain` set, as
 [CONFIGURATION](CONFIGURATION.md#the-shared-key-value-store-brokernats) describes.
