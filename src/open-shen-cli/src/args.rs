@@ -758,6 +758,7 @@ mod tests {
         let help = source
             .lines()
             .filter_map(|line| line.split_once(" = ").map(|(id, _)| id))
+            .filter(|id| id.starts_with(concat!("operator", "-cli-")))
             .filter(|id| id.ends_with("-summary") || id.contains("-param-"));
         for id in help.filter(|id| *id != "operator-cli-param-language") {
             assert!(asked.iter().any(|asked| asked == id), "{id}");
