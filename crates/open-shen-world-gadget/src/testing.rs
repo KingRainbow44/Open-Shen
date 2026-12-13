@@ -1454,6 +1454,8 @@ fn routes() -> SceneRoutes {
 /// Tag `low chest`: drop 3001 once from level 1, drop 3006 twice from level 6.
 ///
 /// Tag `gone chest` names drop 3999, which no row holds, and the fallback tags follow 3.4 data.
+///
+/// Only the level 26 band of `解谜低级须弥` is made up, so a world level lift shows.
 fn chest_drops() -> ChestDrops {
     let row = |drop_tag: &str, min_level, drop_id, drop_count, source_type| ChestDropRow {
         drop_tag: drop_tag.to_owned(),
@@ -1466,12 +1468,13 @@ fn chest_drops() -> ChestDrops {
         row("low chest", 1, 3001, 1, 19),
         row("low chest", 6, 3006, 2, 19),
         row("gone chest", 1, 3999, 1, 19),
-        row("解谜低级蒙德", 1, 52010000, 1, 19),
-        row("解谜低级蒙德", 26, 52010500, 1, 19),
-        row("解谜中级蒙德", 1, 52010500, 1, 19),
-        row("解谜高级蒙德", 1, 52010700, 1, 19),
-        row("解谜超级蒙德", 1, 52010900, 1, 19),
-        row("搜刮点解谜通用蒙德", 1, 20000000, 1, 24),
+        row("解谜低级须弥", 1, 52040000, 1, 19),
+        row("解谜低级须弥", 26, 52040500, 1, 19),
+        row("解谜中级须弥", 1, 52042000, 1, 19),
+        row("解谜高级须弥", 1, 52043000, 1, 19),
+        row("解谜超级须弥", 1, 52044000, 1, 19),
+        row("搜刮点解谜通用须弥", 1, 20000300, 1, 24),
+        row("摩拉石箱须弥", 1, 8100300, 1, 19),
         row("无相之雷", 1, 401000000, 1, 34),
         row("公子", 1, 453000000, 1, 35),
     ];
@@ -1499,11 +1502,13 @@ fn drop_rows() -> Vec<DropRow> {
         row(2000, 0),
         row(3001, 19),
         row(3006, 19),
-        row(52010000, 19),
-        row(52010500, 19),
-        row(52010700, 19),
-        row(52010900, 19),
-        row(20000000, 24),
+        row(52040000, 19),
+        row(52040500, 19),
+        row(52042000, 19),
+        row(52043000, 19),
+        row(52044000, 19),
+        row(20000300, 24),
+        row(8100300, 19),
         row(401000000, 34),
         row(453000000, 35),
     ]

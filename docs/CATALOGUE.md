@@ -5139,7 +5139,8 @@ Crates: world-gadget (`chest/mod.rs`, `loot/trifle.rs`), game seam (`interact.rs
     `搜刮点解谜通用蒙德`); its sparkle is gone at once.
 - [x] **WLD-224** A group chest whose drop is missing (neither `chest_drop_id` nor `drop_tag`, a
   tag with no row at its level, or a drop no drop table holds; an id the tables lack gives way to
-  its tag row first) opens with a fallback drop chosen by its kind and rarity, at its script level
+  its tag row first) opens with a fallback drop chosen by its kind and rarity (3.4 data's Sumeru
+  chest tags, a crude chest Sumeru's mora chest tag, search points Sumeru's), at its script level
   lifted by the owner's world level, where official refuses with `FAIL`; a `Server/ChestDropFix`
   row gives it its own drop. Only chest-named gadgets, search points and boss chests fall back:
   other `Chest`-typed gadgets, a client-made or quest-made chest, and a chest whose GM drop tag
@@ -5150,7 +5151,9 @@ Crates: world-gadget (`chest/mod.rs`, `loot/trifle.rs`), game seam (`interact.rs
     `a_drop_tag_below_its_lowest_min_level_falls_back_at_level_one`,
     `fallback_kinds_follow_the_boss_resin_then_the_config_name`,
     `each_fallback_kind_rolls_its_3_4_tag_under_the_tag_drops_source_type`,
+    `every_fallback_tag_rolls_from_level_one_in_the_real_pack`,
     `a_search_point_without_a_drop_opens_into_the_search_point_fallback`,
+    `a_crude_chest_without_a_drop_opens_into_the_mora_chest_fallback`,
     `a_fallback_rolls_at_the_level_the_owners_world_level_lifts_the_chest_to`,
     `a_client_made_chest_outside_any_group_opens_into_its_given_drop`,
     `a_chest_drop_fix_replaces_only_the_fields_it_gives`,
@@ -5166,8 +5169,11 @@ Crates: world-gadget (`chest/mod.rs`, `loot/trifle.rs`), game seam (`interact.rs
   - waiting: server data (079 "Chest drop fields in group scripts")
   - [ ] **In-game:** `tp @s -746 242 9593 3` (scene 3 group 133508409, Natlan) and open search
     point 409001 (gadget 70210101) and Nata crude chest 409003 (gadget 73003003), neither of which
-    names a drop; both open (`GadgetInteractRsp` retcode 0, no -1), fade, and their loot (the
-    search point and common chest fallbacks) falls beside them and can be picked into the bag.
+    names a drop; both open (`GadgetInteractRsp` retcode 0, no -1) and fade; the search point's
+    loot (its fallback) falls beside it and can be picked into the bag, and the crude chest gives
+    10,000 to 20,000 Mora (the mora chest fallback).
+  - [ ] **In-game:** open a common chest in Natlan whose group script names no drop; it opens and
+    its loot (the common chest fallback) holds 2 Primogems.
   - [ ] **In-game:** pick the Radiant Spincrystal at scene 3 group 133009360 config 360001, which
     has neither `chest_drop_id` nor `drop_tag`; it refuses (`FAIL`) and stays.
   - [ ] **In-game:** at the level 21 common Mondstadt chest of scene 3 group 133007023 config 344
