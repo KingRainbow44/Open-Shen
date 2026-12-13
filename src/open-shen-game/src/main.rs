@@ -1,6 +1,6 @@
 use std::process::ExitCode;
 
-use open_shen_game::console::serve_with_stdin;
+use open_shen_game::frontend::console::serve_with_stdin;
 use open_shen_game::report::{quest, watcher};
 use open_shen_game::{GameBuilder, load_config};
 use open_shen_transport::ServiceKind;

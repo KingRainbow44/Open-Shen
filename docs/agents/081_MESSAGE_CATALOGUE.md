@@ -287,7 +287,7 @@ Folder `src/open-shen-game`. The game server: the seam handlers that join the pl
 | `PlayerChatReq` | C->S | 8841 | channel_id, chat_info | mapped | id and fields: dump name | src/coop/chat/world.rs `on_chat`, `chat` |
 | `PlayerChatRsp` | S->C | 996 | retcode | mapped | id and fields: dump name | src/coop/chat/world.rs `on_chat` |
 | `PlayerChatNotify` | S->C | 21635 | chat_info, channel_id | mapped | id and fields: dump name | src/coop/chat/mod.rs `world_line`, `hint`; src/coop/chat/world.rs `chat`; system hints from src/coop/admit.rs `deliver_lines`, `entered` and src/coop/leave.rs `left` |
-| `PrivateChatNotify` | S->C | 28274 | chat_info | mapped | id and fields: dump name | src/chat.rs `on_contact_message` via feature-social `contact::reply` |
+| `PrivateChatNotify` | S->C | 28274 | chat_info | mapped | id and fields: dump name | src/frontend/chat.rs `on_contact_message` via feature-social `contact::reply` |
 | `PlayerChatCDNotify` | S->C | 21023 | over_time | mapped | id and fields: dump name | src/coop/chat/world.rs `chat` |
 | `PlayerPropNotify` | S->C | 22660 | prop_map | mapped | id and fields: dump name | src/coop/availability.rs, via player-core `set_prop_and_notify` for prop 10018 |
 | `PlayerMatchAgreedResultNotify` | S->C | 23917 | target_uid, match_type, reason | mapped | id and fields: dump name | src/coop/apply/matchjoin.rs `join_host_world`, `answered`; built by feature-match `agreed_result` |

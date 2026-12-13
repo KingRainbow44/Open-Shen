@@ -125,7 +125,7 @@ async fn serve_lines(
 
         target.apply(executed.target);
 
-        let locale = crate::gm_talk::locale(&env, line.language);
+        let locale = crate::frontend::gm_talk::locale(&env, line.language);
         let ending = remembered.filter(|_| executed.remembered).map(aimed_at);
         let messages = match ending {
             Some(ending) => render::unity_rich_ending(&executed.reply, &ending, locale),

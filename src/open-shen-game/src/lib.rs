@@ -4,14 +4,11 @@
 
 pub mod admin;
 pub mod builder;
-#[cfg(feature = "feature-social")]
-pub(crate) mod chat;
 pub mod commands;
 pub mod config;
-pub mod console;
 pub mod coop;
 mod echo;
-pub(crate) mod gm_talk;
+pub mod frontend;
 pub mod login;
 pub(crate) mod multi;
 #[cfg(feature = "plugins")]

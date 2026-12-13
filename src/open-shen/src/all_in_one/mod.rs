@@ -18,7 +18,7 @@ use open_shen_bootstrap::{
 };
 use open_shen_dbgate::DbgateConfig;
 use open_shen_dispatch::DispatchConfig;
-use open_shen_game::console::serve_with_stdin;
+use open_shen_game::frontend::console::serve_with_stdin;
 use open_shen_game::{GameBuilder, GameConfig};
 use open_shen_gate::GateConfig;
 use open_shen_multi::MultiConfig;
