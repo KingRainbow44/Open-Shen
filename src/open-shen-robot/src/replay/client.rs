@@ -292,7 +292,7 @@ impl GateSession {
             let tick = (Instant::now() + self.tick).min(until);
             match self.poll(tick).await {
                 Ok(_) => {}
-                // A gate that closes on us already has everything it needs.
+                // A closed gate acks nothing more, so we stop waiting.
                 Err(ClientError::Closed(_)) => return Ok(()),
                 Err(error) => return Err(error),
             }
