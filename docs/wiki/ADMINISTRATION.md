@@ -509,6 +509,97 @@ For example, a moderator with `command.*` and `admin.account.permissions` can gr
 but cannot create an administrator and cannot modify an administrator's account. The `ops` token
 and the game server's console hold every permission, so the guard never stops them.
 
+### A public sandbox permission set
+
+A public test server can let every player run each command that affects only that player, while
+denying everything that reaches another player, changes a world that other players share,
+administers the server or can overload it. The set below does this for the commands of this
+release. Set it as `[sdk] default_permissions`, so that each new account receives it:
+
+```toml
+[sdk]
+default_permissions = [
+    "command.abysswar.start", "command.actdungeon.*", "-command.actdungeon.others",
+    "command.activity.score", "command.activity.setscorelimit", "command.areaexplore",
+    "command.avatar.add", "command.avatar.level", "command.chess.*", "-command.chess.others",
+    "command.daily.refresh", "command.dailytask.*", "-command.dailytask.others",
+    "command.dungeon", "command.energy", "command.expedition.*", "-command.expedition.others",
+    "command.fishing.cast", "command.fungus.capture", "command.fungus.cultivate",
+    "command.fungustrain.*", "-command.fungustrain.others", "command.gcg.deck",
+    "command.gcg.duel", "command.gcg.level", "command.gcg.week", "command.give",
+    "command.godmode", "command.heal", "command.home.level", "command.home.unlock_module",
+    "command.hp", "command.irodori.flowerfinish", "command.lockpoint", "command.mail",
+    "command.openstate", "command.quest.*", "-command.quest.others", "command.questblock",
+    "command.rankedmatch.finish", "command.recharge", "command.relog",
+    "command.rolecombat.reset", "command.rolecombat.win", "command.serverbuff.add",
+    "command.serverbuff.del", "command.setprop", "command.talent.unlock", "command.talk.finish",
+    "command.team.set", "command.tp", "command.train.call", "command.unlockmap",
+    "command.vintage.booth", "command.vintage.hunt", "command.widget.*",
+    "-command.widget.others", "command.wintercamp.snowman"
+]
+```
+
+As an environment variable, `OPEN_SHEN__SDK__DEFAULT_PERMISSIONS` holds the same array on one line,
+in single quotes. Players run these commands in chat to the Server contact, which needs
+`[game.console] chat = true` ([CONFIGURATION.md](CONFIGURATION.md#the-chat-console)).
+
+Accounts that exist already keep their set; give it to each with
+`account permissions <account id> '<nodes>'`, with the nodes joined by commas. Never replace the
+set of an account that holds `*` or an `admin.*` node.
+
+The set is an allow list, for two reasons:
+
+- `command.*` also grants every command that a later release adds, every `.others` node and
+  `command.selector.many`. Denying the `.others` node of each allowed command, each denied
+  command and subcommand, and the selector takes 70 denials, which exceeds the limit of 64 nodes
+  in a set. The allow list holds 58 nodes.
+- A command that a later release adds stays denied until it is added to the list. The exception
+  is a subcommand, word or parameter node added under one of the seven commands granted as
+  `command.<name>.*` (`actdungeon`, `chess`, `dailytask`, `expedition`, `fungustrain`, `quest` and
+  `widget`), which the wildcard grants. Check those commands in [COMMANDS.md](COMMANDS.md) after
+  each upgrade.
+
+The set grants no `.others` node, no `command.selector.many` and no `admin.*` node, so a player
+can aim a command only at themselves.
+
+A command that changes the scene the player stands in (its entities, groups, weather, clock,
+level tag or plays) is denied. Such a command runs in whatever world the player is in, including
+a co-op host's world, and none of them checks that the world has no guests. A command that
+changes only the player's own data is allowed, also in co-op. Dungeon entries are allowed,
+because `dungeon` and `actdungeon` require the player's own world, as the client's own requests
+do.
+
+Five allowed commands can still change what other players see in co-op. They remain in the set
+because a sandbox without them has little use; remove their nodes to deny them:
+
+- `quest`, `talk` and `dailytask` run the world actions of quest steps, talks and daily tasks:
+  scene and level tags, weather areas, the clock, groups. Most of these run only in the player's
+  own world, but guests may be visiting it, and the commands skip the check that holds back a
+  single-player quest while guests are present. A few, such as refreshing a group's monsters, also
+  run in a co-op host's scene or a shared dungeon.
+- `prop` can set `PLAYER_WORLD_LEVEL`, which the guests of the player's world receive at their
+  next scene entry. The client's own request for this is refused in co-op.
+- `tp <player> scene <scene>` does not check whose world the player is in, so a co-op guest can
+  move into a dungeon scene of the host's world.
+
+| Commands | Decision | Reason |
+|---|---|---|
+| `actdungeon`, `dungeon` | Allowed | Entry requires the player's own world. |
+| `abysswar`, `activity`, `areaexplore`, `avatar`, `chess`, `daily`, `expedition`, `fungus`, `fungustrain`, `home`, `irodori`, `lockpoint`, `openstate`, `questblock`, `rankedmatch`, `recharge`, `rolecombat`, `talent`, `team`, `unlockmap` | Allowed | Change only the player's own data. |
+| `dailytask`, `prop`, `quest`, `talk`, `tp` | Allowed | Change the player's own data or position, with the co-op exceptions above. |
+| `energy`, `godmode`, `heal`, `hp`, `relog`, `serverbuff`, `train` | Allowed | Act on the player's own avatars or client. |
+| `fishing`, `vintage`, `widget`, `wintercamp` | Allowed | Do what the player's own client request does. |
+| `gcg week`, `gcg level`, `gcg deck`, `gcg duel` | Allowed | Change the player's own card game record, or start a duel against the game. |
+| `give`, `mail` | Allowed | Bounded: `give` takes at most 1,000,000 per line, and a grant past the bag limits (2,000 weapons and 2,700 artifacts in the 7.2 data, which `[game.player.bag]` can replace, and the stack limit of each material) is refused. A mail holds at most 10 attachments, and a mailbox at most 1,000 mails and 960 KiB; past that, a new mail removes the oldest mail without unclaimed attachments. |
+| `gcg hp`, `gcg dice`, `gcg hand` | Denied | Change a running duel, whose opponent can be another player. |
+| `dungeonteam`, `gallery`, `hideandseek`, `mpplay` | Denied | Act on every player in the world or scene, or match the player with others. |
+| `clock`, `dynamicgroup`, `group`, `grouplink`, `kill`, `killall`, `leveltag`, `randtask`, `sceneplay`, `suite`, `weather`, `worktop` | Denied | Change the shared world. |
+| `spawn` | Denied | Spawns at most 50 entities per line, with no limit across lines. |
+| `announce`, `gacha`, `list`, `quest-report`, `time` | Denied | Server-wide: a banner for every player, the gacha tables, the player counts of each game, the quest report, the region's clock. |
+| `chatban`, `kick`, `mpblock` | Denied | Moderation. |
+| `permission`, `plugin`, `proto` | Denied | Administration, under `admin.*`. |
+| `help`, `target` | Any caller | Need no node. |
+
 ## Maintenance windows
 
 During a maintenance window, players who try to log in to a region see a maintenance notice
