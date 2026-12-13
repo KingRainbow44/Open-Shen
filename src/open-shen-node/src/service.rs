@@ -390,6 +390,8 @@ struct Looked {
 #[derive(Default)]
 struct Announcing {
     started: bool,
+    /// `started` names a new incarnation, so every game re-announces everything unasked.
+    restarted: bool,
     asks: BTreeSet<Partition>,
     /// Asked once already, asked again without moving their window.
     reasks: BTreeSet<Partition>,
@@ -1022,6 +1024,7 @@ impl Node {
         };
 
         let restored = loaded.restored;
+        let new_incarnation = loaded.region.as_ref().is_some_and(|r| r.new_incarnation);
         let (state, changes) = loaded.apply(&mut self.store);
         let relay = serve_relay(&self.broker, partition, self.relays.clone()).await?;
         self.owned.insert(partition, Owned { state, relay });
@@ -1044,6 +1047,7 @@ impl Node {
         let started = partition == PartitionMap::REGION && (fresh || self.announced != incarnation);
         self.announcing.add(now, |announcing| {
             announcing.started |= started;
+            announcing.restarted |= started && new_incarnation;
             match restored {
                 true => announcing.resyncs.insert(partition),
                 false => announcing.asks.insert(partition),
@@ -1081,8 +1085,8 @@ impl Node {
 
     /// `node.started`, the re-announce ask and `node.resync`, each naming its partitions.
     async fn announce(&mut self) -> Result<(), BrokerError> {
-        let Announcing { started, asks, reasks, resyncs, .. } =
-            std::mem::take(&mut self.announcing);
+        let announcing = std::mem::take(&mut self.announcing);
+        let Announcing { started, restarted, asks, reasks, resyncs, .. } = announcing;
         let node_incarnation = self.store.incarnation().get();
         let partition_count = u32::from(self.map.count());
         let served = |parts: BTreeSet<Partition>| -> Vec<Partition> {
@@ -1110,12 +1114,18 @@ impl Node {
             for part in &asks {
                 if let Some(recovering) = self.recovering.get_mut(part) {
                     *recovering = now + self.recovery_window;
-                    self.reasks.insert(*part, now + self.recovery_window / 2);
+                    if !restarted {
+                        self.reasks.insert(*part, now + self.recovery_window / 2);
+                    }
                 }
             }
             let partitions = ids(&asks);
             info!("node recovering partitions {partitions:?}, asking games to re-announce them");
         }
+        let asks = match restarted {
+            true => Vec::new(),
+            false => asks,
+        };
         let reasks: BTreeSet<Partition> = reasks
             .into_iter()
             .filter(|part| self.recovering(*part))
@@ -5206,6 +5216,21 @@ mod tests {
         let window = NodeConfig::default().store().recovery_window;
         assert!(between >= window / 2 && between < window, "{between:?}");
         assert!(more.is_err(), "asked a third time");
+        node.stop().await;
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_fresh_node_sends_no_reannounce_ask_beside_its_new_incarnation() {
+        let bus = InProcessBus::new();
+        let admin = broker(&bus, ServiceKind::Admin, 1);
+        let topic = admin.topic(&node::REANNOUNCE_ASK);
+        let mut asks = admin.subscribe(&topic, Delivery::Fanout).await.unwrap();
+
+        let node = start_node(&bus).await;
+        let window = NodeConfig::default().store().recovery_window;
+        let asked = tokio::time::timeout(window, asks.next()).await;
+
+        assert!(asked.is_err(), "asked beside node.started");
         node.stop().await;
     }
 }

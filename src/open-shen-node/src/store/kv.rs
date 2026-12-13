@@ -235,6 +235,8 @@ pub(crate) struct Loaded {
 /// What partition 0's owner takes besides its uids.
 pub(crate) struct RegionTaken {
     pub(crate) incarnation: Incarnation,
+    /// Was `incarnation` stored just now, so every game re-announces on `node.started`?
+    pub(crate) new_incarnation: bool,
     /// Each stored server record, as the last owner wrote it.
     pub(crate) servers: Vec<KvEntry>,
     pub(crate) read_at: Instant,
@@ -419,6 +421,7 @@ impl NodeKv {
             }
             _ => None,
         };
+        let new_incarnation = kept.is_none();
         let incarnation = match kept {
             Some(incarnation) => incarnation,
             None => {
@@ -436,7 +439,12 @@ impl NodeKv {
 
         let servers = self.scan(SERVERS).await?;
 
-        Ok(RegionTaken { incarnation, servers, read_at: now })
+        Ok(RegionTaken {
+            incarnation,
+            new_incarnation,
+            servers,
+            read_at: now,
+        })
     }
 
     /// Remembers what each scanned key holds, so the first flush skips what is already there.

@@ -670,8 +670,9 @@ NATS without `jetstream_domain`, or a lost bucket).
    refused the same way, and a home claim or lookup for its uids fails `Unavailable`, as its
    empty state would hand a home another game still hosts to a new one. Every other operation
    works.
-2. It publishes `R.node.started` when the incarnation is new, and `R.node.reannounce.ask` naming
-   the empty partitions, once more halfway through their window for a game that missed it. Every presence client re-registers when it sees a new node incarnation
+2. When the incarnation is new it publishes `R.node.started` alone, since every game then
+   re-announces everything; otherwise it publishes `R.node.reannounce.ask` naming the empty
+   partitions, once more halfway through their window for a game that missed it. Every presence client re-registers when it sees a new node incarnation
    on `node.started`, or on any heartbeat answered `Unknown`.
 3. Each game, on `PresenceEvent::NodeRestarted` (a node restart, or node expiring this server
    past `server_ttl`) or an ask, sends `ReannounceReq` with every player it holds in the asked
