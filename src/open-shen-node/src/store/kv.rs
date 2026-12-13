@@ -101,13 +101,6 @@ fn server_of(key: &str) -> Option<(ServiceKind, ServerId)> {
     Some((kind, ServerId::new(id.parse().ok()?)?))
 }
 
-fn stored_identity(entry: &KvEntry) -> Option<(ServiceKind, ServerId, Incarnation)> {
-    let (kind, id) = server_of(&entry.key)?;
-    let server: NodeServerBin = decoded(entry)?;
-
-    Some((kind, id, Incarnation::new(server.incarnation)?))
-}
-
 /// A store holding the region's server records, each given a full ttl, and no partition yet.
 ///
 /// `incarnation` is what servers are told the node is if partition 0 finds no `meta`.
@@ -212,8 +205,9 @@ pub(crate) struct Loaded {
 /// What partition 0's owner takes besides its uids.
 pub(crate) struct RegionTaken {
     pub(crate) incarnation: Incarnation,
-    /// Each stored server record's key and incarnation, as the last owner wrote them.
-    pub(crate) servers: Vec<(ServiceKind, ServerId, Incarnation)>,
+    /// Each stored server record, as the last owner wrote it.
+    pub(crate) servers: Vec<KvEntry>,
+    pub(crate) read_at: Instant,
 }
 
 /// What reading one partition needs, so it can run off the main loop.
@@ -259,7 +253,10 @@ impl NodeKv {
             loaded.restore(map, partition, (now, wall_ms)).await?;
         }
         if partition == PartitionMap::REGION {
-            let region = loaded.state.take_region(map, buckets, incarnation).await?;
+            let region = loaded
+                .state
+                .take_region(map, buckets, incarnation, now)
+                .await?;
             loaded.region = Some(region);
         }
 
@@ -361,6 +358,7 @@ impl NodeKv {
         map: PartitionMap,
         buckets: u16,
         incarnation: Incarnation,
+        now: Instant,
     ) -> Result<RegionTaken, LoadError> {
         let stored = read_meta(&self.kv, META).await?;
         let kept = match stored {
@@ -385,14 +383,9 @@ impl NodeKv {
             }
         };
 
-        let servers = self
-            .scan(SERVERS)
-            .await?
-            .iter()
-            .filter_map(stored_identity)
-            .collect();
+        let servers = self.scan(SERVERS).await?;
 
-        Ok(RegionTaken { incarnation, servers })
+        Ok(RegionTaken { incarnation, servers, read_at: now })
     }
 
     /// Remembers what each scanned key holds, so the first flush skips what is already there.
@@ -465,7 +458,9 @@ impl Loaded {
         let mut changes = Vec::new();
         if let Some(region) = self.region {
             store.incarnation = region.incarnation;
-            changes = store.take_registry(&region.servers);
+            let read = |entry| server_record(entry, &store.region, region.read_at);
+            let stored = region.servers.iter().filter_map(read).collect();
+            changes = store.take_registry(stored);
         }
 
         (self.state, changes)

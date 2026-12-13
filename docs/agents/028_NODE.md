@@ -570,8 +570,9 @@ all-in-one; a failover of about 15 s is accepted).
   `node.server.changed` and `node.sdk.back`. Every other node applies each down it publishes
   (`NodeStore::apply_down`, the incarnation checked), purging that game's entries in its own
   partitions, so a node that missed heartbeats never purges a live game. Taking partition 0
-  compares its copy with the stored records and publishes what changed while nobody kept the
-  registry (an up for a server registered meanwhile, a down for one gone), then writes its copy
+  compares its copy with the stored records: a stored incarnation the copy holds no newer one of
+  is taken as stored (a registration or restart the copy missed), one the copy holds newer is
+  published down, and each server registered meanwhile is published up; then the copy is written
   over them. A node reads the stored records once at start, after subscribing, each with a full
   `server_ttl`; one that hears a heartbeat from a server its copy never saw register reads that
   server's record from the bucket. Considered and set aside: a watch on `server.>`, which would

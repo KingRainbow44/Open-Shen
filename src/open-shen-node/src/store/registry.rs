@@ -5,7 +5,7 @@ use std::time::Duration;
 
 use open_shen_transport::proto::{CommandInfo, Endpoint};
 use open_shen_transport::{
-    Identity, Incarnation, Load, Scope, Sender, ServerId, ServerState, ServiceKind,
+    Identity, Incarnation, Load, Sender, ServerId, ServerState, ServiceKind,
 };
 use tokio::time::Instant;
 use tracing::warn;
@@ -295,42 +295,39 @@ impl NodeStore {
 
     /// Marks every record, and every stored one gone, to be written.
     ///
+    /// A stored incarnation this copy holds no newer one of is taken as stored.
     /// Returns the ups and downs `stored` lacks, what changed while no node kept the registry.
-    pub(crate) fn take_registry(
-        &mut self,
-        stored: &[(ServiceKind, ServerId, Incarnation)],
-    ) -> Vec<StoreChange> {
+    pub(crate) fn take_registry(&mut self, stored: Vec<ServerRecord>) -> Vec<StoreChange> {
         let mut changes = Vec::new();
-        for &(kind, id, incarnation) in stored {
-            let held = self
-                .servers
-                .get(kind, id)
-                .map(|record| record.identity.incarnation);
-            if held != Some(incarnation) {
-                mark(&mut self.servers.changed, (kind, id));
-                let scope = match kind.is_global() {
-                    true => Scope::Global,
-                    false => Scope::Region(self.region.clone()),
-                };
-                let identity = Identity { scope, kind, id, incarnation };
-                let reason = DownReason::Unregistered;
-                let down = StoreChange::ServerDown {
-                    identity,
-                    reason,
-                    players_purged: 0,
-                    homes_purged: 0,
-                };
-                changes.push(down);
+        let mut kept = Vec::new();
+        for record in stored {
+            let identity = record.identity.clone();
+            let key = (identity.kind, identity.id);
+            kept.push(identity.clone());
+            let held = self.servers.get(key.0, key.1);
+            match held.map(|held| held.identity.incarnation) {
+                Some(held) if held == identity.incarnation => {}
+                Some(held) if held > identity.incarnation => {
+                    changes.push(StoreChange::ServerDown {
+                        identity,
+                        reason: DownReason::Unregistered,
+                        players_purged: 0,
+                        homes_purged: 0,
+                    });
+                }
+                // A registration or restart this copy missed.
+                _ => {
+                    self.servers.records.insert(key, record);
+                }
             }
         }
 
         let keys: Vec<ServerKey> = self.servers.records.keys().copied().collect();
         for key in keys {
             mark(&mut self.servers.changed, key);
-            let record = &self.servers.records[&key];
-            let incarnation = record.identity.incarnation;
-            if !stored.contains(&(key.0, key.1, incarnation)) {
-                changes.push(StoreChange::ServerUp(record.identity.clone()));
+            let identity = &self.servers.records[&key].identity;
+            if !kept.contains(identity) {
+                changes.push(StoreChange::ServerUp(identity.clone()));
             }
         }
 
@@ -672,6 +669,36 @@ mod tests {
 
         assert_eq!(store.list(None)[0].identity, new);
         assert!(store.locate(Uid(7)).is_none());
+    }
+
+    /// The last owner stored a restart and a registration this copy missed.
+    #[test]
+    fn a_takeover_keeps_each_stored_incarnation_unless_the_copy_holds_a_newer_one() {
+        let now = Instant::now();
+        let mut store = serving(now);
+        let missed_restart = add_game(&mut store, 1, now);
+        let stale = add_game(&mut store, 3, now);
+        let newer = restarted(&stale);
+        store.register(newer.clone(), Vec::new(), Vec::new(), now);
+        let unknown = identity(ServiceKind::Game, 2);
+        let restart = restarted(&missed_restart);
+        let stored = [&restart, &unknown, &stale].map(|identity| record_of(identity, now));
+
+        let changes = store.take_registry(stored.into());
+
+        let down = StoreChange::ServerDown {
+            identity: stale,
+            reason: DownReason::Unregistered,
+            players_purged: 0,
+            homes_purged: 0,
+        };
+        assert_eq!(changes, [down, StoreChange::ServerUp(newer.clone())]);
+        let held: Vec<_> = store
+            .list(None)
+            .iter()
+            .map(|r| r.identity.clone())
+            .collect();
+        assert_eq!(held, [restart, unknown, newer]);
     }
 
     #[test]
