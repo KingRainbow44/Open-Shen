@@ -643,7 +643,24 @@ mod tests {
         );
     }
 
-    fn every_region_wide_service() -> MultiConfig {
+    /// The region's match partitions in the two-multi tests, two each once the leases settle.
+    const PARTITIONS: u16 = 4;
+
+    /// Long enough for two multis to split every lease.
+    const LEASES_SETTLE: Duration = Duration::from_secs(72);
+
+    /// The pause the human accepted when a multi dies, at the default 6 s lease ttl.
+    const FAILOVER_BUDGET: Duration = Duration::from_secs(15);
+
+    /// Enough asks in a row that each multi's queue member answers some.
+    const ASKS: usize = 8;
+
+    fn match_partition(dungeon: u32) -> u16 {
+        let count = std::num::NonZeroU16::new(PARTITIONS).unwrap();
+        PartitionMap::new(count).of_key(dungeon).0
+    }
+
+    fn the_replicated_services_and_match() -> MultiConfig {
         let pack = concat!(
             env!("CARGO_MANIFEST_DIR"),
             "/../../crates/open-shen-resources/tests/fixtures/pack-minimal"
@@ -655,7 +672,7 @@ mod tests {
                 MultiService::Mp,
                 MultiService::Match,
             ],
-            partitions: 4,
+            partitions: PARTITIONS,
             resources: ResourcesConfig { path: pack.into() },
             ..MultiConfig::default()
         }
@@ -669,7 +686,7 @@ mod tests {
     ) -> Vec<R> {
         let route = game.route_part(rpc, 0);
         let mut answers = Vec::new();
-        for _ in 0..8 {
+        for _ in 0..ASKS {
             answers.push(
                 game.request(&route, request, &Context::default())
                     .await
@@ -703,11 +720,11 @@ mod tests {
             .iter()
             .map(|got| got.listing.as_ref().map(|l| l.uid))
             .collect();
-        assert_eq!(uids, [Some(5); 8]);
+        assert_eq!(uids, [Some(5); ASKS]);
     }
 
     async fn sync_retcode(game: &Broker, dungeon: u32, uid: u32) -> Retcode {
-        let route = game.route_part(&multi::MATCH_UNIT_SYNC, (dungeon % 4) as u16);
+        let route = game.route_part(&multi::MATCH_UNIT_SYNC, match_partition(dungeon));
         let request = SyncMatchUnitReq { uid, ..SyncMatchUnitReq::default() };
         let synced = game.request(&route, &request, &Context::default()).await;
 
@@ -728,7 +745,7 @@ mod tests {
     }
 
     #[tokio::test(start_paused = true)]
-    async fn two_multis_answer_the_region_services_alike_and_split_the_match_pools() {
+    async fn two_multis_answer_the_replicated_services_alike_and_split_the_match_pools() {
         let (bus, mut fakes) = (InProcessBus::new(), JoinSet::new());
         empty_server_list(&bus, &mut fakes).await;
         crate::mail::fake::fake_dbgate(&bus, Default::default(), &mut fakes).await;
@@ -741,11 +758,11 @@ mod tests {
                 broker(&bus, ServiceKind::Multi, id),
                 CancellationToken::new(),
             );
-            let config = every_region_wide_service();
+            let config = the_replicated_services_and_match();
             let run = run_with(config, multi, region.clone(), mode, shutdown.clone());
             multis.push((tokio::spawn(run), shutdown));
         }
-        tokio::time::sleep(TTL * 12).await;
+        tokio::time::sleep(LEASES_SETTLE).await;
 
         let game = broker(&bus, ServiceKind::Game, 4);
         let entry = CalendarEntryBin {
@@ -795,7 +812,7 @@ mod tests {
                 players: vec![MatchPlayerInfo { uid, ..MatchPlayerInfo::default() }],
                 ..AddMatchUnitReq::default()
             };
-            let route = game.route_part(&multi::MATCH_UNIT_ADD, (dungeon % 4) as u16);
+            let route = game.route_part(&multi::MATCH_UNIT_ADD, match_partition(dungeon));
             let added = game
                 .request(&route, &unit, &Context::default())
                 .await
@@ -807,9 +824,10 @@ mod tests {
             .await
             .unwrap();
         let first = match_leases_of(&leases, "multi-1").await;
+        let half = usize::from(PARTITIONS / 2);
         assert_eq!(
             (first.len(), match_leases_of(&leases, "multi-2").await.len()),
-            (2, 2)
+            (half, half)
         );
 
         answer_alike(&game, &code).await;
@@ -818,9 +836,9 @@ mod tests {
         shutdown.cancel();
         running.await.unwrap().unwrap();
         answer_alike(&game, &code).await;
-        tokio::time::sleep(Duration::from_secs(15)).await;
+        tokio::time::sleep(FAILOVER_BUDGET).await;
         for (uid, dungeon) in (1..).zip(dungeons) {
-            let moved = first.contains(&((dungeon % 4) as u16));
+            let moved = first.contains(&match_partition(dungeon));
             let expected = if moved {
                 Retcode::MATCH_NOT_IN_MATCH
             } else {
