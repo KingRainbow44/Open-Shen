@@ -101,15 +101,6 @@ The game server: world tasks, login and save, offline operations.
   tunnels, each login committed at node then answered with a fixed scene entry, the scene entry
   steps and `PingReq` answered (`answer`), every other client packet sent back as it came, a
   closed session's player reported offline.
-- `src/gm_talk.rs`: `GmTalkReq` from a client mod (login's plugin calls its `register`): a plain
-  console line as the player, or a JSON `hello` (with each command's tree, summaries in the
-  player's client language), `run` (with styled
-  lines), `avatars`, `items`, `quests`, `names`, `quest_book`, `quest_main`, `subscribe` (refused
-  once the request's login ended) or `quest_chain` request, in `GmTalkRsp`; console lines share
-  one remembered target per uid until logout, and a `target` line without console is refused.
-  Each `names` row carries `unique`: the name, inserted as completion inserts it (quoted where
-  needed), resolves to this row alone; player rows follow the same rule against node's online
-  table (`Candidate::reads_back`, `OnlinePlayer::reads_back`).
 - `src/gm_talk/book.rs`: The `quest_book` and `quest_main` replies: every pack and held random
   main with its gate verdict and chapter, one main's steps merged with recorded ones, its end execs.
 - `src/gm_talk/chain.rs`: The `quest_chain` reply over `Links::reach` and `expand`: the caps and
@@ -118,6 +109,15 @@ The game server: world tasks, login and save, offline operations.
 - `src/gm_talk/links.rs`: `Node`, `Edge`, `Links`: every pack edge between steps, talks, quest and
   global vars and chapters, `reach`, the breadth-first walk over mains, and `expand`, which lists
   the walk's stubs a request names.
+- `src/gm_talk/mod.rs`: `GmTalkReq` from a client mod (login's plugin calls its `register`): a plain
+  console line as the player, or a JSON `hello` (with each command's tree, summaries in the
+  player's client language), `run` (with styled
+  lines), `avatars`, `items`, `quests`, `names`, `quest_book`, `quest_main`, `subscribe` (refused
+  once the request's login ended) or `quest_chain` request, in `GmTalkRsp`; console lines share
+  one remembered target per uid until logout, and a `target` line without console is refused.
+  Each `names` row carries `unique`: the name, inserted as completion inserts it (quoted where
+  needed), resolves to this row alone; player rows follow the same rule against node's online
+  table (`Candidate::reads_back`, `OnlinePlayer::reads_back`).
 - `src/gm_talk/watch.rs`: The `quests` event: `QuestWatch`, ended by a `Login` hook or `Grants`
   left with no quest node (`holds_quest`), and the tick system that pushes a subscriber one event
   naming each changed main and global var.
