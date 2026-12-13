@@ -6,7 +6,7 @@ pub(crate) mod online;
 pub(crate) mod registry;
 pub(crate) mod tracked;
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashSet};
 use std::time::Duration;
 
 use open_shen_transport::multi::{Partition, PartitionMap};
@@ -390,16 +390,54 @@ impl NodeStore {
     ///
     /// Returns how many of each went.
     pub(crate) fn purge_game(&mut self, game: ServerId) -> (u32, u32) {
-        let (players, homes) = (self.players.len(), self.homes.len());
-        self.players.retain(|_, entry| entry.game != game);
-        let replaced_on_game = |entry: &PlayerEntry| {
+        self.purge_game_entries(game, None)
+    }
+
+    /// The committed entries on `game` now, so a later purge leaves the ones added since.
+    pub(crate) fn game_entries(&self, game: ServerId) -> GameEntries {
+        let mut entries = GameEntries::default();
+        for (uid, entry) in self.players.iter() {
+            if entry.game == game && entry.pending.is_none() {
+                entries.players.insert((*uid, entry.epoch));
+            }
             let previous = entry.pending.as_ref().and_then(|p| p.previous.as_ref());
-            previous.is_some_and(|previous| previous.game == game)
+            if let Some(previous) = previous.filter(|previous| previous.game == game) {
+                entries.players.insert((*uid, previous.epoch));
+            }
+        }
+        for (owner, home) in self.homes.iter() {
+            if home.game == game {
+                entries.homes.insert((*owner, home.epoch));
+            }
+        }
+
+        entries
+    }
+
+    /// `purge_game`, limited to the entries in `only` when given.
+    pub(crate) fn purge_game_entries(
+        &mut self,
+        game: ServerId,
+        only: Option<&GameEntries>,
+    ) -> (u32, u32) {
+        let player_gone = |uid: Uid, epoch: LoginEpoch| {
+            only.is_none_or(|only| only.players.contains(&(uid, epoch)))
+        };
+        let home_gone = |owner: Uid, epoch: HomeEpoch| {
+            only.is_none_or(|only| only.homes.contains(&(owner, epoch)))
+        };
+        let (players, homes) = (self.players.len(), self.homes.len());
+        self.players
+            .retain(|uid, entry| entry.game != game || !player_gone(*uid, entry.epoch));
+        let replaced_on_game = |uid: Uid, entry: &PlayerEntry| {
+            let previous = entry.pending.as_ref().and_then(|p| p.previous.as_ref());
+            previous
+                .is_some_and(|previous| previous.game == game && player_gone(uid, previous.epoch))
         };
         let orphaned: Vec<Uid> = self
             .players
             .iter()
-            .filter(|(_, entry)| replaced_on_game(entry))
+            .filter(|(uid, entry)| replaced_on_game(**uid, entry))
             .map(|(uid, _)| *uid)
             .collect();
         for uid in orphaned {
@@ -408,7 +446,8 @@ impl NodeStore {
             }
         }
 
-        self.homes.retain(|_, entry| entry.game != game);
+        self.homes
+            .retain(|owner, entry| entry.game != game || !home_gone(*owner, entry.epoch));
         let purged =
             |before: usize, after: usize| u32::try_from(before - after).unwrap_or(u32::MAX);
 
@@ -417,6 +456,13 @@ impl NodeStore {
             purged(homes, self.homes.len()),
         )
     }
+}
+
+/// One game's committed players and homes, by uid and epoch, read before a purge.
+#[derive(Debug, Default)]
+pub(crate) struct GameEntries {
+    players: HashSet<(Uid, LoginEpoch)>,
+    homes: HashSet<(Uid, HomeEpoch)>,
 }
 
 /// Whether the held entry beats the announced one: the higher epoch wins.

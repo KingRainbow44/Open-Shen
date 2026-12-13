@@ -11,7 +11,7 @@ use tokio::time::Instant;
 use tracing::warn;
 
 use crate::store::tracked::mark;
-use crate::store::{DownReason, NodeStore, StoreChange};
+use crate::store::{DownReason, GameEntries, NodeStore, StoreChange};
 
 pub struct ServerRecord {
     pub identity: Identity,
@@ -246,14 +246,17 @@ impl NodeStore {
         HeartbeatOutcome::Known
     }
 
-    /// Adds a record read from the store, taking down an older incarnation this copy holds.
-    pub(crate) fn learn(&mut self, record: ServerRecord) {
+    /// Adds a record read from the store over an older incarnation this copy holds.
+    ///
+    /// Only the entries in `before`, read as the read began, go with the old one.
+    pub(crate) fn learn(&mut self, record: ServerRecord, before: &GameEntries) {
         let key = (record.identity.kind, record.identity.id);
         let held = self.servers.get(key.0, key.1);
         match held.map(|held| held.identity.incarnation) {
             Some(incarnation) if incarnation >= record.identity.incarnation => return,
             Some(_) => {
-                self.take_down(key, DownReason::Restarted);
+                self.servers.remove(key.0, key.1);
+                self.purge_game_entries(key.1, Some(before));
             }
             None => {}
         }
@@ -683,12 +686,29 @@ mod tests {
         let old = add_game(&mut store, 1, now);
         log_in(&mut store, 7, now);
         let new = restarted(&old);
+        let before = store.game_entries(sid(1));
 
-        store.learn(record_of(&new, now));
-        store.learn(record_of(&old, now));
+        store.learn(record_of(&new, now), &before);
+        store.learn(record_of(&old, now), &before);
 
         assert_eq!(store.list(None)[0].identity, new);
         assert!(store.locate(Uid(7)).is_none());
+    }
+
+    /// Game 1's new process commits uid 8 on this copy while its record is being read.
+    #[test]
+    fn a_learned_restart_leaves_the_logins_committed_since_its_read_began() {
+        let now = Instant::now();
+        let mut store = serving(now);
+        let old = add_game(&mut store, 1, now);
+        log_in(&mut store, 7, now);
+        let before = store.game_entries(sid(1));
+        log_in(&mut store, 8, now);
+
+        store.learn(record_of(&restarted(&old), now), &before);
+
+        assert!(store.locate(Uid(7)).is_none());
+        assert_eq!(store.locate(Uid(8)).map(|entry| entry.game), Some(sid(1)));
     }
 
     /// The last owner stored a restart and a registration this copy missed.

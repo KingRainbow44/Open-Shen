@@ -582,10 +582,11 @@ all-in-one; a failover of about 15 s is accepted).
   old process's entries), one the copy holds newer is published down, and each server registered
   meanwhile is published up; then the copy is written over them. A node reads the stored records
   once at start, after subscribing, each with a full `server_ttl`; one that hears a heartbeat from a
-  server its copy never saw register reads that server's record from the bucket. Considered and set
-  aside: a watch on `server.>`, which would need a heartbeat written per server every 5 s for the
-  loads, and each node writing its own servers' entries with compare-and-set, which leaves no single
-  writer for the expiry.
+  server its copy never saw register (or a login commit from one) reads that server's record from
+  the bucket; a newer incarnation replaces the held one and purges only the old process's entries,
+  those committed before the read began. Considered and set aside: a watch on `server.>`, which
+  would need a heartbeat written per server every 5 s for the loads, and each node writing its own
+  servers' entries with compare-and-set, which leaves no single writer for the expiry.
 - **Keys** (values in transport's `kv.proto`; times are wall-clock unix ms; `k` is the uid's
   partition, stored in bucket `k % buckets`):
 

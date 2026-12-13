@@ -49,7 +49,9 @@ use crate::store::online::{
 };
 use crate::store::registry::{CommandListing, CommandMatch, HeartbeatOutcome, ServerRecord};
 use crate::store::tracked;
-use crate::store::{AnnouncedHome, AnnouncedPlayer, DownReason, NodeStore, StoreChange};
+use crate::store::{
+    AnnouncedHome, AnnouncedPlayer, DownReason, GameEntries, NodeStore, StoreChange,
+};
 
 const EXPIRE_INTERVAL: Duration = Duration::from_secs(1);
 const STALL: Duration = Duration::from_secs(3);
@@ -452,7 +454,9 @@ struct Node {
     probing: HashSet<ProbeKey>,
     lookups: JoinSet<Looked>,
     /// Records of servers this copy heard a heartbeat from but never saw register.
-    learning: JoinSet<Option<ServerRecord>>,
+    learning: JoinSet<(ProbeKey, Option<ServerRecord>, GameEntries)>,
+    /// The incarnations being learned, so a burst of their messages reads each once.
+    learning_of: HashSet<ProbeKey>,
     /// Servers silent on this copy, each with whether the store still holds that incarnation.
     rechecks: JoinSet<(Identity, bool)>,
     #[cfg(feature = "plugins")]
@@ -931,6 +935,7 @@ impl Node {
             probing: HashSet::new(),
             lookups: JoinSet::new(),
             learning: JoinSet::new(),
+            learning_of: HashSet::new(),
             rechecks: JoinSet::new(),
             #[cfg(feature = "plugins")]
             presence: crate::plugin::Presence::default(),
@@ -1305,8 +1310,11 @@ impl Node {
                 true
             }
             Some(learned) = self.learning.join_next(), if !self.learning.is_empty() => {
-                if let Ok(Some(record)) = learned {
-                    self.store.learn(record);
+                if let Ok((key, record, before)) = learned {
+                    self.learning_of.remove(&key);
+                    if let Some(record) = record {
+                        self.store.learn(record, &before);
+                    }
                 }
                 false
             }
@@ -1854,14 +1862,17 @@ impl Node {
 
     /// Reads the record of a server this copy missed the registration of.
     fn learn(&mut self, sender: &Sender) {
-        let (kv, region) = (self.buckets.region().clone(), self.store.region().clone());
         let (kind, id, incarnation) = (sender.kind, sender.id, sender.incarnation);
+        if !self.learning_of.insert((kind, id, incarnation)) {
+            return;
+        }
+        let (kv, region) = (self.buckets.region().clone(), self.store.region().clone());
+        let before = self.store.game_entries(id);
         self.learning.spawn(async move {
             let stored = kv::stored_server(&kv, &region, kind, id, Instant::now()).await;
-            stored
-                .ok()
-                .flatten()
-                .filter(|record| record.identity.incarnation == incarnation)
+            let stored = stored.ok().flatten();
+            let record = stored.filter(|record| record.identity.incarnation == incarnation);
+            ((kind, id, incarnation), record, before)
         });
     }
 
@@ -2267,6 +2278,13 @@ impl Node {
             return;
         };
         let game = asked.sender.id;
+        // A process this copy never saw register: what the old one held is read before this lands.
+        let held = self.store.servers.get(ServiceKind::Game, game);
+        if !self.keeps_registry()
+            && held.is_some_and(|held| held.identity.incarnation < asked.sender.incarnation)
+        {
+            self.learn(&asked.sender);
+        }
         let result = match LoginEpoch::new(asked.message.login_epoch) {
             Some(epoch) => self.store.login_commit(game, uid, epoch),
             None => Err(CommitRefusal::NotPending),
