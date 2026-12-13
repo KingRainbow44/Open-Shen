@@ -332,10 +332,15 @@ mod tests {
 
     use open_shen_ecs::ids::PlayerIndex;
     use open_shen_proto::game::ability_invoke_entry::AbilityData;
-    use open_shen_proto::game::{SceneEntityDisappearNotify, VisionType};
-    use open_shen_resources::{ActionKind, ConfigTypeName, GadgetStateParams};
+    use open_shen_proto::game::{
+        AbilityInvocationsNotify, AbilityInvokeArgument, AbilityInvokeEntry,
+        AbilityInvokeEntryHead, ForwardType, SceneEntityDisappearNotify, VisionType,
+    };
+    use open_shen_resources::{
+        ActionKind, Area, ConfigTypeName, GadgetStateParams, ResourcePack, ResourcesConfig, Site,
+    };
     use open_shen_types::Vec3;
-    use open_shen_world_ability::InstancedAbilityId;
+    use open_shen_world_ability::{Abilities, InstancedAbilityId};
     use open_shen_world_group::group::Group;
     use open_shen_world_group::suite::{ChestRecords, set_suite};
 
@@ -752,5 +757,138 @@ mod tests {
         let stray = harness.world.spawn_empty().id();
         let error = set_state(&mut harness.world, stray, 1).unwrap_err();
         assert!(matches!(error, GadgetError::NotAGadget(_)));
+    }
+
+    /// Config 6001 of group 7. None while `OPEN_SHEN_TEST_PACK` is unset.
+    fn widget_harness(gadget_id: u32, state: u32) -> Option<(Harness, Entity)> {
+        let Some(path) = std::env::var_os("OPEN_SHEN_TEST_PACK") else {
+            eprintln!("skipped: OPEN_SHEN_TEST_PACK is unset");
+            return None;
+        };
+
+        let areas = [
+            Area::Avatar,
+            Area::Weapon,
+            Area::Item,
+            Area::Scene,
+            Area::Monster,
+            Area::Gadget,
+            Area::Npc,
+            Area::Ability,
+            Area::Drop,
+            Area::Dungeon,
+        ];
+        let data = ResourcePack::load(&ResourcesConfig { path: path.into() }, &areas).unwrap();
+        let source = format!(
+            "gadgets = {{\n\
+               {{ config_id = 6001, gadget_id = {gadget_id}, \
+                  pos = {{ x = 150, y = 0, z = 150 }}, level = 1, state = {state} }},\n\
+             }}\n\
+             triggers = {{\n\
+               {{ config_id = 11, name = \"changed\", \
+                  event = EventType.EVENT_GADGET_STATE_CHANGE, source = \"\", \
+                  action = \"action_changed\", trigger_count = 0 }},\n\
+             }}\n\
+             init_config = {{ suite = 1 }}\n\
+             suites = {{ {{ gadgets = {{ 6001 }}, triggers = {{ \"changed\" }}, \
+               rand_weight = 100 }} }}\n\
+             function action_changed(context, evt) \
+               Record(context, evt.param1 .. \" \" .. evt.param2 .. \" \" .. evt.param3) end\n"
+        );
+
+        let mut harness = Harness::with_data(&[(7, AT, source.as_str())], data);
+        let scene = harness.big_world();
+        harness.enter(OWNER, scene, AT);
+        let group = harness.group(scene, 7).expect("loaded around the anchor");
+        let unit = harness.gadget(group, 6001).unwrap();
+        harness.log();
+
+        Some((harness, unit))
+    }
+
+    /// The gadget's `ability` instance and the local id of its `ChangeGadgetState` to 201.
+    fn widget_state_site(
+        harness: &Harness,
+        unit: Entity,
+        ability: &str,
+    ) -> (InstancedAbilityId, i32) {
+        let abilities = harness.world.get::<Abilities>(unit).unwrap();
+        let instance = abilities
+            .iter()
+            .find(|instance| instance.config.name == ability)
+            .expect("the gadget config grants the ability");
+        let local_id = instance
+            .config
+            .sites
+            .iter()
+            .find_map(|(local_id, site)| match site {
+                Site::Action(ConfigAction {
+                    params: ActionParams::GadgetState(GadgetStateParams { state: 201 }),
+                    ..
+                }) => Some(local_id),
+                _ => None,
+            })
+            .expect("the widget mixin changes the state to 201");
+
+        (instance.id, local_id)
+    }
+
+    fn widget_invoke(
+        unit_id: u32,
+        ability: InstancedAbilityId,
+        local_id: i32,
+    ) -> AbilityInvokeEntry {
+        let head = AbilityInvokeEntryHead {
+            instanced_ability_id: ability.0,
+            local_id,
+            target_id: unit_id,
+            ..AbilityInvokeEntryHead::default()
+        };
+
+        AbilityInvokeEntry {
+            entity_id: unit_id,
+            head: Some(head),
+            ability_data: AbilityData::Raw {
+                argument: AbilityInvokeArgument::ABILITY_NONE,
+                origin: 0,
+                bytes: Vec::new(),
+            },
+            forward_type: ForwardType::TO_ALL_EXCEPT_CUR,
+            ..AbilityInvokeEntry::default()
+        }
+    }
+
+    fn touch(gadget_id: u32, state: u32, ability: &str) -> Option<(Harness, Entity)> {
+        let (mut harness, unit) = widget_harness(gadget_id, state)?;
+        let (ability, local_id) = widget_state_site(&harness, unit, ability);
+        let unit_id = harness.entity_id(unit).raw();
+        let invokes = vec![widget_invoke(unit_id, ability, local_id)];
+        let notify = AbilityInvocationsNotify { invokes, ..AbilityInvocationsNotify::default() };
+        harness.notify(OWNER, notify);
+        harness.settle();
+
+        Some((harness, unit))
+    }
+
+    #[test]
+    fn the_phlogiston_unit_widget_invoke_turns_it_to_201_and_raises_the_group_event_on_the_pack() {
+        let ability = "SceneObj_Area_Nt_Property_Prop_PhlogistonBaseUnit";
+        let Some((mut harness, unit)) = touch(70_331_102, 202, ability) else {
+            return;
+        };
+
+        assert_eq!(gadget_state(&harness.world, unit), Some(201));
+        assert_eq!(harness.log(), ["7 201 6001 202"]);
+    }
+
+    #[test]
+    fn the_fairy_lamp_hook_widget_invoke_turns_it_to_201_and_raises_the_group_event_on_the_pack() {
+        let ability = "SceneObj_Area_Zd_Property_Ani_Prop_FairyLamp_HangingPoint_01";
+        let Some((mut harness, unit)) = touch(73_154_190, 0, ability) else {
+            return;
+        };
+
+        assert_eq!(gadget_state(&harness.world, unit), Some(201));
+        assert_eq!(harness.log(), ["7 201 6001 0"]);
     }
 }

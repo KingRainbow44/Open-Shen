@@ -18,7 +18,7 @@ use sha2::{Digest, Sha256};
 use tracing::error;
 use zeroize::Zeroizing;
 
-use crate::accounts::{AccountError, TokenSecret, sha256_hex};
+use crate::accounts::{AccountError, TokenSecret, keep_address, sha256_hex};
 use crate::api::error::{ApiError, ErrorCode};
 use crate::api::{Caller, FrontendState};
 use crate::http::bounded;
@@ -275,7 +275,9 @@ async fn api_key(
     headers: &HeaderMap,
     client: IpAddr,
 ) -> Result<ApiKeyCaller, ApiError> {
-    let address = state.accounts.reserve_address(client, UnixMillis::now())?;
+    let address = state
+        .accounts
+        .reserve_address_deferred(client, UnixMillis::now())?;
     let verified = state
         .keys
         .verify(header_text(headers, API_KEY_HEADER))
@@ -284,7 +286,7 @@ async fn api_key(
         .as_ref()
         .is_err_and(|refused| refused.code == ErrorCode::InvalidApiKey)
     {
-        address.keep();
+        keep_address(address, client).await?;
     }
 
     verified

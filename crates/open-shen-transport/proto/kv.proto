@@ -65,3 +65,12 @@ message NodeHomeBin {
 message NodeHoldBin {
   uint64 until_ms = 1;
 }
+
+// One attempt an sdk counted against a limit key; the id is unique across sdks.
+message LimitAttempt {
+  uint64 at_ms = 1;
+  uint64 id = 2;
+}
+
+// An sdk limit key's attempts inside its window, at most the limit.
+message LimitAttemptsBin { repeated LimitAttempt attempts = 1; }

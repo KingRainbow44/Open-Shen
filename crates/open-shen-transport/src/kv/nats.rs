@@ -61,6 +61,7 @@ impl NatsKv {
         nats: &NatsBackend,
         bucket: &str,
         kind: BucketKind,
+        max_bytes: Option<u64>,
     ) -> Result<Self, KvConfigError> {
         let ttl = kind.ttl();
         let domain = nats.jetstream_domain().ok_or(KvConfigError::NoDomain)?;
@@ -76,7 +77,7 @@ impl NatsKv {
             || KvConfigError::Unreachable { domain: domain.to_owned(), after: request_timeout };
         let opened = tokio::time::timeout(request_timeout, async {
             check_domain(&context, domain, bucket, unreachable).await?;
-            open_store(&context, bucket, kind, nats.kv_replicas()).await
+            open_store(&context, bucket, kind, nats.kv_replicas(), max_bytes).await
         });
         let store = opened.await.map_err(|_| unreachable())??;
 
@@ -370,7 +371,9 @@ async fn open_store(
     bucket: &str,
     kind: BucketKind,
     replicas: usize,
+    max_bytes: Option<u64>,
 ) -> Result<Store, KvConfigError> {
+    let max_bytes = max_bytes.map(|max_bytes| i64::try_from(max_bytes).unwrap_or(i64::MAX));
     // A KV bucket's stream, plus atomic batches on state buckets for fenced writes.
     let config = stream::Config {
         name: format!("KV_{bucket}"),
@@ -385,6 +388,7 @@ async fn open_store(
         num_replicas: replicas,
         allow_atomic_publish: kind == BucketKind::State,
         allow_message_ttl: kind == BucketKind::State,
+        max_bytes: max_bytes.unwrap_or_default(),
         ..stream::Config::default()
     };
 
@@ -415,6 +419,14 @@ async fn open_store(
                 bucket: bucket.to_owned(),
                 source: error.into(),
             })?;
+    }
+    if let Some(max_bytes) = max_bytes
+        && found.max_bytes != max_bytes
+    {
+        warn!(
+            "bucket {bucket} holds at most {} bytes, not the {max_bytes} configured",
+            found.max_bytes
+        );
     }
     if found.num_replicas != replicas {
         warn!(

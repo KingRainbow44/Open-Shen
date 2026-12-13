@@ -19,6 +19,7 @@ impl Accounts {
             info!("purged account {account}");
         }
         self.limiter.prune(now);
+        self.budgets.prune(now);
 
         Ok(())
     }

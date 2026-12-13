@@ -1,17 +1,23 @@
 use std::net::IpAddr;
+use std::num::NonZeroU32;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU32, Ordering};
+use std::time::Duration;
 
 use open_shen_bootstrap::ConfigDoc;
 use open_shen_data::{BAN_PERMANENT, DatabaseConfig, Store};
 use open_shen_sdk::accounts::{
     AccountChange, AccountError, AccountKey, Accounts, BanUntil, ClientPassword, CreateAccount,
-    Created, GAME_LOGIN_TTL, IssuedToken, NewAccountSource,
+    Created, GAME_LOGIN_TTL, IssuedToken, LIMITS_BUCKET, LOGIN_WINDOW, NewAccountSource,
 };
+use open_shen_sdk::api::limit::{BUDGETS_BUCKET, BUDGETS_TTL};
 use open_shen_sdk::broker::retcode;
 use open_shen_sdk::load_config;
-use open_shen_transport::Region;
+use open_shen_transport::kv::Kv;
+use open_shen_transport::{
+    Broker, BrokerConfig, Identity, InProcessBus, Region, Scope, ServerId, ServiceKind,
+};
 use open_shen_types::{AccountId, PermissionSet, Retcode, Uid, UnixMillis};
 
 const NOW: UnixMillis = UnixMillis(1_000_000_000);
@@ -165,6 +171,119 @@ async fn parallel_wrong_passwords_cannot_outrun_the_account_limit() {
         }
     }
     assert!(checked <= 5, "{checked} wrong passwords were checked");
+}
+
+#[tokio::test]
+async fn wrong_passwords_split_over_two_sdks_throttle_the_account_on_both() {
+    let (first, store) = setup("login_failures_per_account = 2").await;
+    let text = "[sdk]\npassword_transport = \"rsa_or_plain\"\nlogin_failures_per_account = 2\n\
+                [sdk.http]\nlisten = \"127.0.0.1:0\"\n\
+                [sdk.database]\nurl = \"sqlite::memory:\"\n[broker]\nkind = \"in_process\"\n";
+    let config = load_config(&ConfigDoc::from_parts(text, Vec::new()).unwrap()).unwrap();
+    let second = Accounts::new(store, &config, None);
+    let bus = InProcessBus::new();
+    let first = first.with_shared_limits(limits(&bus, 1).await);
+    let second = second.with_shared_limits(limits(&bus, 2).await);
+    create(&first, "lumine").await;
+
+    for accounts in [&first, &second] {
+        let result = accounts
+            .login_password("lumine", plain("wrong password"), client(), NOW)
+            .await;
+        assert!(matches!(result, Err(AccountError::WrongPassword)));
+    }
+
+    for accounts in [&first, &second] {
+        let result = accounts
+            .login_password("lumine", plain(PASSWORD), client(), NOW)
+            .await;
+        assert!(matches!(result, Err(AccountError::Throttled { .. })));
+    }
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn parallel_wrong_passwords_over_two_sdks_cannot_outrun_one_account_limit() {
+    let (first, store) = setup("").await;
+    let second = Accounts::new(store, &config(""), None);
+    let bus = InProcessBus::new();
+    let first = first.with_shared_limits(limits(&bus, 1).await);
+    let second = second.with_shared_limits(limits(&bus, 2).await);
+    create(&first, "lumine").await;
+
+    let mut attempts = tokio::task::JoinSet::new();
+    for host in 0..40u8 {
+        let accounts = if host % 2 == 0 {
+            first.clone()
+        } else {
+            second.clone()
+        };
+        let address = IpAddr::from([198, 51, 100, host]);
+        attempts.spawn(async move {
+            accounts
+                .login_password("lumine", plain("wrong password"), address, NOW)
+                .await
+        });
+    }
+    let mut checked = 0;
+    while let Some(result) = attempts.join_next().await {
+        match result.unwrap() {
+            Err(AccountError::WrongPassword) => checked += 1,
+            Err(AccountError::Throttled { .. }) => {}
+            other => panic!("expected a refusal, got {:?}", other.err()),
+        }
+    }
+
+    assert!(checked <= 5, "{checked} wrong passwords were checked");
+}
+
+#[tokio::test]
+async fn two_sdks_sharing_a_budget_bucket_spend_one_budget() {
+    let (first, store) = setup("").await;
+    let second = Accounts::new(store, &config(""), None);
+    let bus = InProcessBus::new();
+    let first = first.with_shared_budgets(budgets(&bus, 1).await);
+    let second = second.with_shared_budgets(budgets(&bus, 2).await);
+    let attempts = NonZeroU32::new(3).unwrap();
+    let window = Duration::from_secs(60 * 60);
+
+    for accounts in [&first, &second, &first] {
+        let spent = accounts.spend_budget("api.redeem.0a000001".into(), attempts, window);
+        assert_eq!(spent.await, Ok(()));
+    }
+
+    let spent = second.spend_budget("api.redeem.0a000001".into(), attempts, window);
+    assert_eq!(spent.await, Err(3600));
+}
+
+fn config(sdk: &str) -> open_shen_sdk::config::SdkConfig {
+    let text = format!(
+        "[sdk]\npassword_transport = \"rsa_or_plain\"\n{sdk}\n\
+         [sdk.http]\nlisten = \"127.0.0.1:0\"\n[sdk.database]\nurl = \"sqlite::memory:\"\n\
+         [broker]\nkind = \"in_process\"\n"
+    );
+
+    load_config(&ConfigDoc::from_parts(&text, Vec::new()).unwrap()).unwrap()
+}
+
+/// sdk `server`'s broker on `bus`.
+fn broker(bus: &InProcessBus, server: u32) -> Broker {
+    let server = ServerId::new(server).unwrap();
+    let identity = Identity::new(Scope::Global, ServiceKind::Sdk, server).unwrap();
+    let config: BrokerConfig = toml::from_str("kind = \"in_process\"").unwrap();
+
+    Broker::in_process(bus, identity, &config)
+}
+
+async fn limits(bus: &InProcessBus, server: u32) -> Kv {
+    Kv::open(&broker(bus, server), LIMITS_BUCKET, Some(LOGIN_WINDOW))
+        .await
+        .unwrap()
+}
+
+async fn budgets(bus: &InProcessBus, server: u32) -> Kv {
+    Kv::open(&broker(bus, server), BUDGETS_BUCKET, Some(BUDGETS_TTL))
+        .await
+        .unwrap()
 }
 
 #[tokio::test]

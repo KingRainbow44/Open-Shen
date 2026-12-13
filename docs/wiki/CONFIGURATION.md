@@ -456,6 +456,30 @@ As with any key, the environment can set it, for example
 The all-in-one's in-process broker keeps the store in memory and needs neither key. The hub broker
 has no key-value store.
 
+sdk counts sign-in attempts in the `global_limits` bucket, which expires each key 15 minutes after
+its last write, and the website's budgets in the `global_budgets` bucket, which expires each key
+after 24 hours. `login_failures_per_account`, `login_failures_per_address` and the website's
+register, sign-in, redeem and rename budgets then hold across every sdk that uses the same domain.
+The website's flood guard of 120 requests per address per minute is always counted by each sdk on
+its own.
+
+```toml
+[sdk]
+limits_max_bytes = 67108864   # each bucket's cap in JetStream; the default is 64 MiB
+```
+
+- **An sdk without the buckets.** An sdk that cannot open a bucket, an sdk on the hub broker among
+  them, logs `failed logins are counted by this sdk alone` or `web budgets are counted by this sdk
+  alone` and counts on its own.
+- **A slow or stopped JetStream.** A call that does not answer within 500 ms counts as an outage.
+  The sdk then counts on its own for 5 seconds and logs `limits fell back to this sdk's own count`.
+  A sign-in waits on the bucket only while its password is checked, so at most 500 ms is added to
+  the sign-ins that are in flight when JetStream stops answering, and nothing during the 5
+  seconds after.
+- **A full bucket.** `limits_max_bytes` applies when the bucket is created. Once a bucket holds
+  it, JetStream refuses new writes, and each sdk counts on its own in the same way until keys
+  expire. An sdk that finds a bucket created with another cap logs both values.
+
 ## Gate UDP shards (`[gate] udp_shards`)
 
 The gate can spread its clients over several UDP sockets on its one port, each with its own

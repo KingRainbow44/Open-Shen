@@ -11,12 +11,14 @@ use axum::extract::{ConnectInfo, Form, State};
 use axum::http::{HeaderMap, StatusCode, header};
 use axum::response::{Html, Redirect};
 use axum::routing::get;
-use open_shen_bootstrap::{AddressLimiter, HttpConfig};
+use open_shen_bootstrap::HttpConfig;
 use open_shen_types::UnixMillis;
 use serde::Deserialize;
 use tracing::{debug, warn};
 
-use crate::accounts::{AccountError, Accounts, CreateAccount, NameError, NewAccountSource};
+use crate::accounts::{
+    AccountError, Accounts, CreateAccount, NameError, NewAccountSource, address_key,
+};
 use crate::http::register::turnstile::{Turnstile, TurnstileError};
 
 const PAGE: &str = include_str!("../../../static/pages/register.html");
@@ -43,7 +45,6 @@ pub struct RegisterForm {
 pub struct Register {
     accounts: Accounts,
     turnstile: Option<Turnstile>,
-    limiter: Arc<AddressLimiter>,
     http: Arc<HttpConfig>,
     page: Arc<str>,
     frontend_url: Option<String>,
@@ -61,7 +62,6 @@ impl Register {
         Self {
             accounts,
             turnstile,
-            limiter: Arc::new(AddressLimiter::new(ATTEMPTS_PER_WINDOW, REGISTER_WINDOW)),
             http: Arc::new(http),
             page: PAGE.into(),
             frontend_url,
@@ -168,7 +168,11 @@ async fn attempt(
     let ip = register.http.client_ip(peer.ip(), headers);
     let now = UnixMillis::now();
 
-    if !register.limiter.admit(ip, now.0) {
+    let key = address_key("page.register", ip);
+    let spent = register
+        .accounts
+        .spend_budget(key, ATTEMPTS_PER_WINDOW, REGISTER_WINDOW);
+    if spent.await.is_err() {
         debug!("registration from {ip} over the hourly limit");
         let message = "Too many attempts. Please try again later.";
         return (StatusCode::TOO_MANY_REQUESTS, message.into());

@@ -33,7 +33,8 @@ the `Broker` handle and its NATS, hub and in-process backends, the key-value sto
   `ProtoLoadSchemaReq` and their replies, `FieldRemapEntry`.
 - `proto/kv.proto`: `LeaseBin`, a lease key's value (its owner); node's state values in
   `<region>_node` (`NodeMetaBin`, `NodeServerBin`, `NodePlayerBin`, `NodePreviousBin`,
-  `NodeHomeBin`, `NodeHoldBin`), their times in wall-clock ms.
+  `NodeHomeBin`, `NodeHoldBin`), their times in wall-clock ms; `LimitAttemptsBin` and
+  `LimitAttempt`, an sdk limit key's attempts (time and id).
 - `proto/multi.proto`: What game and admin send multi: `ServiceAliveReq`, the mailbox calls
   (`GetMailsReq`, `UpdateMailsReq`, `ClaimMailsReq`, `SendMailReq`, global mail) and its pushes
   (`NewMailNotify`, `GlobalMailNotify`), `AddOfflineOpReq`, the calendar set, remove and get
@@ -161,12 +162,13 @@ the `Broker` handle and its NATS, hub and in-process backends, the key-value sto
   after its last renew, serves three ticks after winning, drops and reclaims any partition whose
   fence moved or belongs to an older bucket incarnation, releases on stop.
 - `src/kv/memory.rs`: `MemoryKv`, the in-process bucket with revisions, delete markers (a state
-  bucket's expire after `DELETE_MARKER_TTL`) and expiry.
-- `src/kv/mod.rs`: `Kv`, a plain bucket (`open`, `open_leases`, `get`, `create`, `update`,
-  `delete`, `scan`), and `StateKv`, a partition state bucket (`in_memory` for one of this process
-  alone) whose `put`, `update`, `delete` and `write_all` take a `Tenure` and refuse `fence.`
-  keys; `DELETE_MARKER_TTL`, `Revision`, `KvEntry`, `KvConfigError`, `KvError` and the key rule
-  both backends share.
+  bucket's expire after `DELETE_MARKER_TTL`) and expiry (every 1024th write drops all expired
+  keys).
+- `src/kv/mod.rs`: `Kv`, a plain bucket (`open`, `open_capped`, `open_leases`, `get`, `create`,
+  `update`, `delete`, `scan`), and `StateKv`, a partition state bucket (`in_memory` for one of
+  this process alone) whose `put`, `update`, `delete` and `write_all` take a `Tenure` and refuse
+  `fence.` keys; `DELETE_MARKER_TTL`, `Revision`, `KvEntry`, `KvConfigError`, `KvError` and the
+  key rule both backends share; `Kv::set_delay` under the `fixtures` feature.
 - `src/kv/nats.rs`: `NatsKv`, a JetStream KV bucket in the broker's `jetstream_domain`, every
   call (each scan step on its own) bounded by a timeout under the bucket's ttl; fenced writes go
   out as atomic batches, the fence check then up to 500 writes, deletes with a per-message ttl a
