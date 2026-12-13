@@ -142,8 +142,11 @@ it on in the game server's configuration, or in the all-in-one's:
 ```toml
 [game]
 echo = true
+echo_i_know_this_breaks_players = true
 ```
 
+The game refuses to start without the second key and warns loudly with it: the stub commits
+real logins into a fake world with no saves, so never run it where players can reach it.
 `[resources] path` must still be set, but it is not read. Echo mode answers these client packets:
 
 | Client packet | Answer |

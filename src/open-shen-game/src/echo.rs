@@ -33,6 +33,16 @@ const ENTER_TOKEN: u32 = 1;
 const BIG_WORLD_SCENE: u32 = 3;
 const COMMIT_TIMEOUT: Duration = Duration::from_secs(5);
 
+/// Refuses to start the stub unless the operator opted in, then warns loudly.
+pub(crate) fn confirm(accepted: bool) -> Result<(), GameError> {
+    if !accepted {
+        return Err(GameError::EchoUnconfirmed);
+    }
+
+    warn!("ECHO STUB: this game takes real logins into a fake world with no saves");
+    Ok(())
+}
+
 /// Registers with node and serves the gates' tunnels until `shutdown`, without worlds or saves.
 pub(crate) async fn serve(
     config: GameConfig,
@@ -296,6 +306,12 @@ mod tests {
     use super::*;
 
     const UID: Uid = Uid(10001);
+
+    #[test]
+    fn the_stub_refuses_to_start_without_the_opt_in() {
+        assert!(matches!(confirm(false), Err(GameError::EchoUnconfirmed)));
+        assert!(confirm(true).is_ok());
+    }
 
     /// The answers to `packet` sent at `seq`, and the seq each answer carries.
     fn ask(packet: Packet, seq: u32) -> (Vec<Packet>, Vec<u32>) {

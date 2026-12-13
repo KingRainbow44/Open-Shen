@@ -47,6 +47,9 @@ pub struct GameSections {
     /// Should the game skip worlds and saves, answer the login and echo every other packet?
     #[serde(default)]
     pub echo: bool,
+    /// Does the operator accept that `echo` can route real players into a fake world?
+    #[serde(default)]
+    pub echo_i_know_this_breaks_players: bool,
     #[serde(default)]
     pub runtime: RuntimeConfig,
     pub tunnel: TunnelListenConfig,

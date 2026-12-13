@@ -103,6 +103,11 @@ pub enum GameError {
     Vision(#[from] VisionError),
     #[error("{0}")]
     SegmentCrc(#[from] TreeFileError),
+    #[error(
+        "`[game] echo` registers a fake world that commits logins without saves; \
+         set `echo_i_know_this_breaks_players = true` to run it on a test deployment"
+    )]
+    EchoUnconfirmed,
 }
 
 impl GameServer {
@@ -146,6 +151,7 @@ impl GameServer {
         shutdown: CancellationToken,
     ) -> Result<(), GameError> {
         if config.game.echo {
+            echo::confirm(config.game.echo_i_know_this_breaks_players)?;
             return echo::serve(config, broker, shutdown).await;
         }
 
