@@ -230,6 +230,8 @@ async fn drive(settings: Settings) -> Result<(), SwarmError> {
 }
 
 /// Samples the swarm and the servers until every robot reported, stopping early on Ctrl-C.
+///
+/// The timeline ends with the run, so the robots' logouts stay out of `Load.max`.
 async fn watch_robots(
     shared: &Arc<Shared>,
     robots: &mut JoinSet<ClientReport>,
@@ -241,6 +243,7 @@ async fn watch_robots(
     let mut tick = interval(sample_every);
     tick.set_missed_tick_behavior(MissedTickBehavior::Skip);
     let give_up = shared.end + FINISH_GRACE;
+    let mut measuring = true;
 
     loop {
         tokio::select! {
@@ -259,11 +262,21 @@ async fn watch_robots(
                     sample.swarm_failed,
                     sample.swarm_lag_ms
                 );
-                timeline.push(sample);
+                if measuring {
+                    timeline.push(sample);
+                }
+            }
+            () = sleep_until(shared.end), if measuring => {
+                measuring = false;
+                timeline.push(sample(shared, servers).await);
             }
             _ = tokio::signal::ctrl_c(), if !shared.stop.load(Ordering::Relaxed) => {
                 eprintln!("stopping: robots log out at their next look");
                 shared.stop.store(true, Ordering::Relaxed);
+                if measuring {
+                    measuring = false;
+                    timeline.push(sample(shared, servers).await);
+                }
             }
             () = sleep_until(give_up) => {
                 eprintln!("{} robots still running past the grace, aborted", robots.len());
@@ -278,7 +291,9 @@ async fn watch_robots(
         }
     }
 
-    timeline.push(sample(shared, servers).await);
+    if measuring {
+        timeline.push(sample(shared, servers).await);
+    }
 
     (reports, timeline)
 }

@@ -26,6 +26,7 @@ use super::guard::{PanicWindow, kicks_on_panic, panic_message};
 use super::input::{Deferred, WorldCall};
 use super::laps::{faults_since, major_faults};
 use super::stats::{self, throttle};
+use super::trim;
 use super::{
     InboundPacket, RuntimeEnv, SessionRef, WorldCx, WorldHandle, WorldInput, WorldKey, WorldStats,
     WorldTaskId,
@@ -585,6 +586,7 @@ pub(super) async fn supervise(
     }
 
     stats::world_stopped(key.kind);
+    trim::after_world_stop(env.shutdown.clone());
 }
 
 /// The save and ping checks' stamps, which compare against `WallClock` like a timer does.

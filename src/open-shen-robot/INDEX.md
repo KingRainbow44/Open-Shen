@@ -39,7 +39,7 @@ load tests (plan 095).
   the report files, `merge_run`; `SWARM_PASSWORD`.
 - `src/swarm/packets.rs`: The bodies a robot sends as log JSON: login, born, scene entry steps,
   the recorded 7.2 login's request burst (`login_burst`), `PingReq`, the walk and hit unions, the
-  co-op apply, agree and join, the open state chat command.
+  co-op apply, agree and join, the open state chat command, `PlayerLogoutReq`.
 - `src/swarm/pings.rs`: `Pings`: pings in flight by seq, timed from their planned send, late and
   lost counts (`PingCounts`).
 - `src/swarm/plan.rs`: `Scenario`, `Mix`, `Ramp`, `Shard`, `parse_duration`, `check_prefix` (the
@@ -50,7 +50,8 @@ load tests (plan 095).
 - `src/swarm/report.rs`: `ServerTrack`, the mergeable `Summary` (histograms and raw totals),
   `summarize`, the text table, `clients.csv` and `timeline.csv`, the metric `keys`.
 - `src/swarm/robot.rs`: One robot: sdk, dispatch, gate, token, login, born, scene entry, then its
-  scenario on a fixed schedule until the end, decoding only the kinds it answers; `Shared`,
+  scenario on a fixed schedule until the end, decoding only the kinds it answers, then
+  `PlayerLogoutReq` and the disconnect; `Shared`,
   `Live`, `ClientReport`, `Outcome` (server-side, swarm-side, aborted).
 - `src/swarm/stats.rs`: The log-linear `Histogram`, the timeline `Sample` and `suggest_load_max`
   (windowed failures, tick time and lateness, gate busy, swarm lag).

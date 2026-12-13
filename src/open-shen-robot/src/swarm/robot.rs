@@ -27,6 +27,8 @@ const SILENCE: Duration = Duration::from_secs(30);
 const APPLY_RETRY: Duration = Duration::from_secs(5);
 /// The longest a robot sleeps between looks at the stop flag.
 const SLICE: Duration = Duration::from_millis(500);
+/// For the gate's KCP ack of `PlayerLogoutReq`, not for a reply.
+const LOGOUT_WAIT: Duration = Duration::from_secs(1);
 
 /// What every robot of the process shares.
 pub(crate) struct Shared {
@@ -258,14 +260,14 @@ async fn login_and_play(
     report.online_s = in_world.elapsed().as_secs_f64();
     drop(online);
 
+    let left = match played {
+        Ok(()) => robot.log_out().await,
+        Err(error) => Err(error),
+    };
+
     robot.file(report);
-    played.map_err(|error| error.outcome(Stage::Play))?;
 
-    if let Err(error) = robot.gate.disconnect().await {
-        return Err(RobotError::from(error).outcome(Stage::Play));
-    }
-
-    Ok(())
+    left.map_err(|error| error.outcome(Stage::Play))
 }
 
 fn micros(elapsed: Duration) -> u32 {
@@ -342,6 +344,15 @@ impl<'a> Robot<'a> {
         report.received = self.received;
         report.joined = self.joined;
         report.hits = self.hits;
+    }
+
+    /// A bare disconnect leaves the player held in the game for its reconnect grace.
+    async fn log_out(&mut self) -> Result<(), RobotError> {
+        self.send(packets::logout_req()?).await?;
+        self.gate.wait_acked(Instant::now() + LOGOUT_WAIT).await?;
+        self.gate.disconnect().await?;
+
+        Ok(())
     }
 
     async fn send(&mut self, (cmd_id, body): Encoded) -> Result<(), RobotError> {

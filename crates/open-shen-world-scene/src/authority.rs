@@ -281,7 +281,7 @@ pub fn refresh_authority(world: &mut World) {
         })
         .collect();
     // Roots before members, leaders before followers: each reads where its lead went this pass.
-    ruled.sort_by_key(|(entity, rule, ..)| {
+    ruled.sort_by_cached_key(|(entity, rule, ..)| {
         let member = group_root(world, *entity).is_some();
         (matches!(rule, AuthorityRule::Follow(_)), member)
     });

@@ -3523,12 +3523,13 @@ Crates: world-group (`load.rs`, `scripts/mod.rs`, `group/dynamic.rs`, `api.rs`).
     `a_coordinate_truncates_toward_zero`, `load_range_rounds_down_and_is_never_below_one`,
     `a_monster_fills_its_load_range_plus_one_cells`, `a_region_fills_its_bounding_cells_plus_one`,
     `overlapping_members_list_their_group_once_per_cell`, `cells_outside_the_map_are_skipped`,
-    `groups_at_reads_one_cell_of_each_of_the_four_meshes`,
+    `groups_at_lists_every_group_covering_the_cell`,
+    `a_group_spanning_several_tiles_is_found_in_each_of_them`,
     `only_normal_and_little_remote_cells_count_as_a_coordinate_change`
   - waiting: server data (079 "Server group, block and scene Lua")
   - [ ] **In-game:** walk from Mondstadt city towards Windrise; monsters, chests and puzzle gadgets
     appear as you approach and the server log shows the groups loading, with no group loading twice.
-  - [x] **In-game:** teleport to a waypoint next to a camp; the camp's monsters are there when the
+  - [ ] **In-game:** teleport to a waypoint next to a camp; the camp's monsters are there when the
     loading screen clears.
   - [ ] **In-game:** walk toward a hilichurl camp whose monsters stand far from its group `pos`; the camp loads as you reach the monsters, not only at its `pos` (`member_levels` fills the monster rows).
   - [ ] **In-game:** log in fresh and walk from the Mondstadt city gate toward a chest or an anemoculus in a group without monsters; the gadget appears as you approach (the group scripts and world-gadget are preset), and the server log has no `no ScriptInputs were preset` warning.

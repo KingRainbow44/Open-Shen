@@ -53,7 +53,7 @@ packets to it, dispatch, settle and the flush back to the gates.
   running and sleeping, idle unload, tick and timer wakes, a world call, deferred call, tick or
   timer wake slower than `slow_input_ms` warned with its own time, the AOI counter growth after each wake,
   the panic guard and schedule rebuild, deferred calls (at most `max_signals` per drain, the rest
-  in a wake of their own), `supervise`; a lowered admin offset takes
+  in a wake of their own), `supervise` (a heap trim after each stop); a lowered admin offset takes
   the world's clock, wall timers and save and ping stamps back with it, and a raised one moves the
   ping stamps forward, so the ping timeout never reads the jump; an offset moved either way queues
   `WallClockShifted`, ahead of the rewind's `WallClockRewound`; a stopping world leaves every
@@ -74,3 +74,5 @@ packets to it, dispatch, settle and the flush back to the gates.
   `multi` for the fake multi, `homes` for `Homes`, `mp_removals`, `serve_locate`, `peer` for a
   second game on the bus as `Peer`), the `LEVEL` saved test component and
   `record_avatar_changes` with `avatar_changes` (settled `CurrentAvatarChanged` pairs).
+- `trim.rs`: `after_world_stop`, one glibc `malloc_trim` 5 s after the first of a run of world
+  stops, so an unloaded world's pages go back to the OS.
