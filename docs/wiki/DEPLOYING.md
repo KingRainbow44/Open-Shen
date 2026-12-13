@@ -666,6 +666,14 @@ Then append it to the region's `COMPOSE_FILE` and run `up -d`.
 - The takeover time follows `[broker.nats] lease_ttl_ms`
   ([CONFIGURATION.md](CONFIGURATION.md#the-shared-key-value-store-brokernats)). A node that is
   stopped cleanly hands over sooner, since it releases its lease.
+- A game server reports a logout, an aborted login or a released home without waiting for an
+  answer, so a report sent while no copy serves is lost. Each copy that takes over asks the game
+  servers to send their reports of the last minute again, which frees players who logged out
+  during the takeover.
+- A copy that cannot read the bucket three times in a row gives its lease up for the other copy
+  to try. A `meta` key that cannot be read stops both copies with an error naming it: delete the
+  key only together with the rest of the bucket, since the copy that serves next would otherwise
+  hand out login epochs the game servers already hold.
 - Without `jetstream_domain`, and on the hub broker, node keeps its state in memory. A second node
   then refuses to start, and a restarted node waits out its recovery window while the servers
   report their players again. The same happens once when the bucket is lost.

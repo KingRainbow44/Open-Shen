@@ -1149,3 +1149,21 @@ follow these answers.
   - each message is written through before it is answered, the changed keys 32 at a time, so the
     node still decides one message at a time; a failed write answers `Unavailable` and reads the
     store back. In-game checks not run.
+- [12-12-2026] (23:55:00) Phase 11 reworked on `feat/node-kv-store` after two reviews (028 "State
+  in the region's bucket" has the design):
+  - group commit: node takes every ready message into one batch (up to 1024), writes its changed
+    keys in fenced atomic batches of 500, then sends what the messages held, reads included; a
+    write that changes no bytes is skipped. Logins per second (begin, commit, nickname; debug
+    build, nats:2.15, node behind a delay proxy), before then after: 20 then 1282 at 2 ms RTT
+    with 256 logins in flight, 4723 with 1024; 10 then 651 at 30 ms with 256, 2861 with 1024;
+  - delete markers carry a 1 s per-message ttl (`DELETE_MARKER_TTL`), turned on for a state
+    bucket made before; 5000 deleted keys leave nothing stored. Each scan step has its own
+    timeout. Three failed reads or a corrupt `meta` give the lease up for a standby;
+  - after a takeover or a failed write node publishes `node.resync`, and games resend their
+    notifies of the last 60 s, which frees a player whose logout was lost in the gap;
+  - pending deadlines, holds and each server's last-seen time are stored as wall-clock ms, so a
+    new owner keeps only what was left of each;
+  - a failed write is tried twice more before the store is read back, and a reload under the
+    same incarnation sends no `node.started`; nothing is answered past the lease's local deadline;
+  - the in-memory fallback logs a warning. Takeover on nats:2.15 with the 6 s ttl: 13.0 s against
+    a derived budget of 15 s. In-game checks under PLT-108 and PLT-364 not run.
