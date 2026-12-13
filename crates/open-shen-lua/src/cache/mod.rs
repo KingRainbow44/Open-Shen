@@ -252,7 +252,7 @@ mod tests {
     use open_shen_types::{BlockId, GroupId, SceneId};
 
     use super::*;
-    use crate::vm::{ChunkKey, Vm, VmLimits};
+    use crate::vm::{ChunkKey, Vm, VmLimits, run_chunk_in_call};
     use crate::{GroupScript, InitConfig, SandboxSpec};
 
     fn cache(sources: &[(&str, &str)]) -> Arc<ScriptCache> {
@@ -353,6 +353,24 @@ mod tests {
         let reported = cache.reported.lock().unwrap();
         assert!(!reported.contains("Scene/3/scene3_block3001.lua"));
         assert!(reported.contains("Scene/3/scene3_block3002.lua"));
+    }
+
+    #[test]
+    fn a_missing_controller_is_not_reported_and_a_broken_one_is() {
+        let cache = cache(&[("Gadget/broken.lua", "x = = 1")]);
+        let mut vm = vm(&cache);
+        let gone = ChunkKey::Gadget("gone".into());
+
+        let missing = vm.reload_chunk(gone.clone(), "Gadget/gone.lua");
+        let missing_in_call = run_chunk_in_call(vm.lua(), &gone, "Gadget/gone.lua");
+        let broken = vm.reload_chunk(ChunkKey::Gadget("broken".into()), "Gadget/broken.lua");
+        assert!(matches!(missing, Err(LuaError::NotFound { .. })));
+        assert!(matches!(missing_in_call, Err(LuaError::NotFound { .. })));
+        assert!(matches!(broken, Err(LuaError::Syntax { .. })));
+
+        let reported = cache.reported.lock().unwrap();
+        assert!(!reported.contains("Gadget/gone.lua"));
+        assert!(reported.contains("Gadget/broken.lua"));
     }
 
     #[test]

@@ -315,11 +315,16 @@ impl Vm {
     }
 
     /// Runs a chunk into a fresh environment replacing the kept one, as gadget controllers need.
+    ///
+    /// A missing file is an unlogged `NotFound`: the pack leaves broken controllers out.
     pub fn reload_chunk(&mut self, key: ChunkKey, path: &str) -> Result<(), LuaError> {
-        let result = self
-            .run(path)
-            .and_then(|env| self.keep(key, path, env, None));
-        self.reported(path, result)
+        match self.run(path) {
+            Err(error @ LuaError::NotFound { .. }) => Err(error),
+            ran => {
+                let result = ran.and_then(|env| self.keep(key, path, env, None));
+                self.reported(path, result)
+            }
+        }
     }
 
     pub fn unload(&mut self, key: &ChunkKey) {
@@ -517,6 +522,8 @@ impl Vm {
 }
 
 /// A fresh, unkept environment for `path` from a binding holding `&Lua`, in the call's budget.
+///
+/// A missing file is an unlogged `NotFound`, as for `Vm::reload_chunk`.
 pub fn run_chunk_in_call(lua: &Lua, key: &ChunkKey, path: &str) -> Result<Table, LuaError> {
     let Some(loader) = lua
         .app_data_ref::<ChunkLoader>()
@@ -526,7 +533,9 @@ pub fn run_chunk_in_call(lua: &Lua, key: &ChunkKey, path: &str) -> Result<Table,
     };
 
     let result = run_chunk(lua, &loader, path);
-    if let Err(error) = &result {
+    if let Err(error) = &result
+        && !matches!(error, LuaError::NotFound { .. })
+    {
         loader.cache.report(path, error);
     }
 

@@ -251,7 +251,7 @@ fn mission_proto(
 ) -> BattlePassMission {
     let id = WatcherId::new(WatcherKind::BattlePass, row.id);
     let cur_progress = match watcher::progress(world, player, id) {
-        Some(progress) => progress.cur,
+        Some(progress) => progress.cur.min(row.progress),
         None if status == MissionStatus::Unfinished => 0,
         None => row.progress,
     };
@@ -952,6 +952,18 @@ mod tests {
         let pass = harness.pass();
         assert_eq!(pass.cycle_points, CYCLE_POINT_CAP);
         assert_eq!((pass.level, pass.point), (1, 800));
+    }
+
+    #[test]
+    fn a_mission_past_its_target_is_sent_at_its_target() {
+        let mut harness = Harness::new();
+        harness.open_season(SEASON, SCHEDULE);
+        harness.progress_missions();
+        harness.progress_missions();
+
+        let protos = mission_protos(&harness.world, harness.player, Some(&[SCHEDULE_MISSION]));
+
+        assert_eq!((protos[0].cur_progress, protos[0].total_progress), (1, 1));
     }
 
     #[test]

@@ -349,8 +349,9 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
 - [ ] **A-49** (reworded for rerun) A banner title changed by `gacha reload` never showed: the 7.2
   wish panel's title is the client's own text for the wish type. The check now changes the prefab
   paths. Tests: FEA-13.
-- [ ] **B-72** A finished battle pass mission kept counting past its total: 72004 read 200/150
-  after a relog. Tests: FEA-399.
+- [ ] **B-72** (fixed for rerun) A finished battle pass mission kept counting past its total:
+  72004 read 200/150 after a relog. Fixed for rerun: a mission is sent at most at its total; the
+  watcher still stores the full count, as every watcher kind does. Tests: FEA-399.
 - [ ] **A-50** (rerun of A-47 failed) With 7367701 and 4007813 finished, 133002146 sets `start`,
   boars spawn and die and the gallery times up with stage 1 `is_finish`, but 133002146's variable
   change never runs after 18 brutal or elite boar deaths, so no score reaches the gallery and no
