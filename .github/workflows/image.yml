@@ -17,9 +17,23 @@ jobs:
             # As in ci.yml: the private protocol repository by deploy key, else by token.
             - env:
                   PROTOCOL_DEPLOY_KEY: ${{ secrets.PROTOCOL_DEPLOY_KEY }}
+                  CLIENT_DEPLOY_KEY: ${{ secrets.CLIENT_DEPLOY_KEY }}
                   PROTOCOL_REPO_TOKEN: ${{ secrets.PROTOCOL_REPO_TOKEN || github.token }}
               run: |
-                  if [ -n "$PROTOCOL_DEPLOY_KEY" ]; then
+                  if [ -n "$CLIENT_DEPLOY_KEY" ]; then
+                      mkdir -p ~/.ssh
+                      printf '%s\n' "$PROTOCOL_DEPLOY_KEY" > ~/.ssh/protocol
+                      printf '%s\n' "$CLIENT_DEPLOY_KEY" > ~/.ssh/client
+                      chmod 600 ~/.ssh/protocol ~/.ssh/client
+                      for repo in protocol client; do
+                          printf 'Host %s.github\n  HostName github.com\n  IdentityFile ~/.ssh/%s\n  IdentitiesOnly yes\n' \
+                              "$repo" "$repo" >> ~/.ssh/config
+                      done
+                      ssh-keyscan -t ed25519 github.com >> ~/.ssh/known_hosts
+                      git -c url."git@protocol.github:Open-Shen/protocol".insteadOf="https://github.com/Open-Shen/protocol" \
+                          -c url."git@client.github:Open-Shen/client".insteadOf="https://github.com/Open-Shen/client" \
+                          submodule update --init --recursive
+                  elif [ -n "$PROTOCOL_DEPLOY_KEY" ]; then
                       mkdir -p ~/.ssh
                       printf '%s\n' "$PROTOCOL_DEPLOY_KEY" > ~/.ssh/protocol
                       chmod 600 ~/.ssh/protocol
