@@ -162,9 +162,9 @@ in-memory SQLite `Store` without a broker. `service.rs` only decodes, enqueues a
 | `R.dbgate.offline_op.dead.list` | `ListDeadOfflineOpsReq` | admin | player, or none for every uid | `dead_offline_ops` |
 | `R.dbgate.offline_op.dead.delete` | `DeleteDeadOfflineOpReq` | admin | player | `delete_dead_offline_op` |
 | `R.dbgate.multi.load` | `LoadMultiBlobsReq` | multi | multi | `load_multi_blobs` |
-| `R.dbgate.multi.save` | `SaveMultiBlobReq` | multi | multi | `save_multi_blob` |
+| `R.dbgate.multi.save` | `SaveMultiBlobReq` | multi | multi | `save_multi_blob` (only one past the stored version, 095 phase 9) |
 | `R.dbgate.multi.create` | `SaveMultiBlobReq` | multi | multi | `create_multi_blob` (insert only, a taken key is `STALE`) |
-| `R.dbgate.multi.delete` | `DeleteMultiBlobReq` | multi | multi | `delete_multi_blob` |
+| `R.dbgate.multi.delete` | `DeleteMultiBlobReq` | multi | multi | `delete_multi_blob` (only at the stored version; version 0 is `BadRequest`) |
 | `R.dbgate.player.find` | `FindPlayerReq` | admin | none | `load_player`, `uid_for_account`, `find_players_by_nickname` |
 | `R.dbgate.player.exists` | `UidReq` | multi (036's first mail to a never-stored mailbox) | none | `player_uid_exists` |
 | `R.dbgate.player.import.begin` | `ImportPlayerReq` | admin | player | node `player.hold`, then `load_player` |
@@ -719,8 +719,8 @@ id store 0 and are never deduplicated.
 | import begin, block page | `WRITTEN` again, each page block one version higher | version map read per page; the hold is only extended |
 | import check-only page | `WRITTEN` again, nothing written | verification only |
 | park | `SUCC` again, nothing changes | insert guarded by `(uid, seq)` |
-| multi save | `WRITTEN` again | equal `data_version` overwrites (036, the `save_player` rule) |
-| multi delete | `SUCC` again, nothing deleted | delete by key |
+| multi save | `WRITTEN` again | an equal `data_version` with equal bytes is the same write; other bytes are `STALE` |
+| multi delete | `SUCC` again, nothing deleted | delete by key and stored version |
 | dead delete | `deleted = false` the second time | delete by key |
 | import commit | `STALE` the second time | `expected_data_version` no longer matches |
 

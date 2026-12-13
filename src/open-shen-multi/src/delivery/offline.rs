@@ -18,6 +18,7 @@ use tracing::debug;
 
 use crate::config::MultiConfig;
 use crate::delivery::push::Pusher;
+use crate::lease::{PartitionHooks, Serving, Tasks};
 use crate::metrics;
 use crate::service::{Fail, MultiService, serve_rpc};
 
@@ -117,26 +118,34 @@ impl OfflineService {
     }
 }
 
-/// Serves `offline_op.add` on each of `partitions` from one shared service.
-pub(crate) async fn start(
-    broker: &Broker,
-    config: &MultiConfig,
-    partitions: &[Partition],
-    tasks: &mut JoinSet<(MultiService, Partition)>,
-) -> Result<(), BrokerError> {
+/// Serves `offline_op.add` on each partition won, from one shared service.
+pub(crate) fn start(broker: &Broker, config: &MultiConfig) -> PartitionHooks {
     let service = Arc::new(OfflineService::new(broker.clone(), config));
     let limit = Arc::new(Semaphore::new(config.max_inflight));
-    for &partition in partitions {
-        let offline = Arc::clone(&service);
-        let add = move |request, _| {
-            let offline = Arc::clone(&offline);
-            async move { offline.add(partition, request).await }
-        };
-        let tag = (MultiService::Offline, partition);
-        serve_rpc(broker, &multi::OFFLINE_OP_ADD, tag, &limit, tasks, add).await?;
-    }
+    let broker = broker.clone();
+    let serve = move |partition| -> Serving {
+        let (broker, service, limit) = (broker.clone(), Arc::clone(&service), Arc::clone(&limit));
+        Box::pin(async move {
+            let add = move |request, _| {
+                let offline = Arc::clone(&service);
+                async move { offline.add(partition, request).await }
+            };
+            let mut tasks = Tasks::new();
+            let tag = (MultiService::Offline, partition);
+            serve_rpc(
+                &broker,
+                &multi::OFFLINE_OP_ADD,
+                tag,
+                &limit,
+                &mut tasks,
+                add,
+            )
+            .await?;
+            Ok(tasks)
+        })
+    };
 
-    Ok(())
+    PartitionHooks::new(serve, |_| {})
 }
 
 fn random_request() -> OfflineOpRequestId {

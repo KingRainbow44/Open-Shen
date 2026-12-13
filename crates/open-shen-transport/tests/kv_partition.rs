@@ -89,10 +89,10 @@ async fn an_owner_cut_off_from_jetstream_loses_every_partition_by_half_the_ttl()
         .await
         .unwrap();
     let map = PartitionMap::new(NonZeroU16::new(4).unwrap());
-    let runner = Leases::shared(leases, state, "mail", "multi-1", map).unwrap();
+    let runner = Leases::shared(leases, state, "multi-1", &[("mail", map)]).unwrap();
     let (sender, mut events) = mpsc::unbounded_channel();
     let stop = CancellationToken::new();
-    let task = tokio::spawn(runner.run(sender, stop.clone()));
+    let task = tokio::spawn(runner.run(vec![sender], stop.clone()));
 
     let mut serving = 0;
     while serving < 4 {

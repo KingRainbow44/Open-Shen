@@ -178,5 +178,8 @@ message SaveMultiBlobReq { MultiBlob blob = 1; }
 message SaveMultiBlobRsp {
   int32 retcode = 1; SaveResult result = 2; uint32 stored_data_version = 3;
 }
-message DeleteMultiBlobReq { uint32 kind = 1; uint32 owner = 2; uint32 key = 3; }
+message DeleteMultiBlobReq {
+  uint32 kind = 1; uint32 owner = 2; uint32 key = 3;
+  uint32 data_version = 4;         // deletes only while the stored version is this one
+}
 message DeleteMultiBlobRsp { int32 retcode = 1; bool deleted = 2; }

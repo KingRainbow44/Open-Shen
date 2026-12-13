@@ -26,6 +26,7 @@ use super::chat::{self, ChatBody, ChatError, ChatKey, ChatSeq, Conversation};
 use super::record::{Applied, Half, SocialError, SocialLimits, SocialRecord};
 use crate::config::MultiConfig;
 use crate::delivery::push::Pusher;
+use crate::lease::Owned;
 use crate::plugin::Plugins;
 use crate::proto::{BriefBin, ChatBin, SocialBin};
 use crate::service::{Fail, MultiService};
@@ -128,10 +129,11 @@ impl SocialService {
         config: &MultiConfig,
         limits: SocialLimits,
         clock: ClockOffset,
+        owned: Owned,
     ) -> Self {
         let idle = Duration::from_millis(config.cache_idle_ms);
         Self {
-            store: BlobStore::new(broker.clone()),
+            store: BlobStore::new(broker.clone(), owned),
             pusher: Pusher::new(broker.clone(), MultiService::Social),
             broker,
             records: Slots::new(MultiService::Social, idle),
@@ -160,6 +162,15 @@ impl SocialService {
         self.records.sweep(now);
         self.briefs.sweep(now);
         self.chats.sweep(now);
+    }
+
+    /// Drops what this process cached of `partition`, so a win back reloads it.
+    pub(crate) fn forget(&self, partition: Partition) {
+        let moved = |uid: &Uid| self.partitions.of_uid(*uid) == partition;
+        self.records.evict(moved);
+        self.briefs.evict(moved);
+        self.chats
+            .evict(|key| key.partition(self.partitions) == partition);
     }
 
     pub(crate) async fn friends(
@@ -1059,6 +1070,7 @@ mod tests {
                     &config,
                     LIMITS,
                     ClockOffset::default(),
+                    Owned::every(config.partition_map()),
                 ));
                 serve_partition(&service, Partition(partition), &limit, &mut served_tasks)
                     .await
@@ -1489,6 +1501,7 @@ mod tests {
             &config,
             LIMITS,
             ClockOffset::default(),
+            Owned::every(config.partition_map()),
         );
         let multi = broker(&fixture.bus, ServiceKind::Multi, 21);
         let route = multi.route_part(&multi::SOCIAL_PEER_APPLY, partition);

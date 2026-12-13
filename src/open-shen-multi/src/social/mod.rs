@@ -11,50 +11,52 @@ use open_shen_transport::catalogue::multi;
 use open_shen_transport::multi::Partition;
 use open_shen_transport::{Broker, BrokerError, ClockOffset};
 use tokio::sync::Semaphore;
-use tokio::task::JoinSet;
 use tokio::time::Instant;
 
 pub(crate) use record::SocialLimits;
 use service::SocialService;
 
 use crate::config::MultiConfig;
+use crate::lease::{Owned, PartitionHooks, Serving, Tasks};
 use crate::plugin::Plugins;
 use crate::service::{MultiService, serve_rpc, serve_topic};
 
 const SWEEP_EVERY: Duration = Duration::from_secs(60);
 
-type Tasks = JoinSet<(MultiService, Partition)>;
-
-/// Serves the social subjects of `partitions` from one shared service.
-pub(crate) async fn start(
+/// Runs the sweep; partitions are served as won, from one shared service.
+pub(crate) fn start(
     broker: &Broker,
     config: &MultiConfig,
     limits: SocialLimits,
     clock: &ClockOffset,
     plugins: &Plugins,
-    partitions: &[Partition],
+    owned: &Owned,
     tasks: &mut Tasks,
-) -> Result<(), BrokerError> {
-    if partitions.is_empty() {
-        return Ok(());
-    }
-
-    let service = SocialService::new(broker.clone(), config, limits, clock.clone());
+) -> PartitionHooks {
+    let service = SocialService::new(broker.clone(), config, limits, clock.clone(), owned.clone());
     let service = Arc::new(service.with_plugins(plugins.clone()));
     let limit = Arc::new(Semaphore::new(config.max_inflight));
-    for &partition in partitions {
-        serve_partition(&service, partition, &limit, tasks).await?;
-    }
 
+    let swept = Arc::clone(&service);
     tasks.spawn(async move {
         let mut ticks = tokio::time::interval(SWEEP_EVERY);
         loop {
             ticks.tick().await;
-            service.sweep(Instant::now());
+            swept.sweep(Instant::now());
         }
     });
 
-    Ok(())
+    let serving = Arc::clone(&service);
+    let serve = move |partition| -> Serving {
+        let (service, limit) = (Arc::clone(&serving), Arc::clone(&limit));
+        Box::pin(async move {
+            let mut tasks = Tasks::new();
+            serve_partition(&service, partition, &limit, &mut tasks).await?;
+            Ok(tasks)
+        })
+    };
+
+    PartitionHooks::new(serve, move |partition| service.forget(partition))
 }
 
 /// Each subject's handler is the service method of the same name, given the partition.

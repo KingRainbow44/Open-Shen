@@ -219,6 +219,11 @@ impl Broker {
         &self.backend
     }
 
+    /// True in the all-in-one, where every server shares one process.
+    pub fn is_in_process(&self) -> bool {
+        matches!(self.backend, Backend::InProcess(_))
+    }
+
     /// `[broker.nats] lease_ttl_ms`; the in-process store's leases never move, so any value works.
     pub fn lease_ttl(&self) -> Duration {
         match &self.backend {

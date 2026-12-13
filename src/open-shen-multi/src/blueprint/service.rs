@@ -9,6 +9,7 @@ use open_shen_types::Retcode;
 use tracing::warn;
 
 use super::index::{MAX_LAYOUT, ShareCode};
+use crate::lease::Owned;
 use crate::service::Fail;
 use crate::store::blobs::{BlobKind, BlobStore, StoreError, Versioned};
 
@@ -24,8 +25,8 @@ pub(crate) struct BlueprintService {
 }
 
 impl BlueprintService {
-    pub(crate) fn new(broker: Broker, clock: ClockOffset) -> Self {
-        Self { store: BlobStore::new(broker), clock }
+    pub(crate) fn new(broker: Broker, clock: ClockOffset, owned: Owned) -> Self {
+        Self { store: BlobStore::new(broker, owned), clock }
     }
 
     pub(crate) async fn publish(
@@ -85,7 +86,10 @@ impl BlueprintService {
         let cleaned = match held {
             // The key may belong to another publish by now, so only our own record goes.
             Ok(held) if held.value == *ours => {
-                self.store.delete(BlobKind::Blueprint, 0, code.0).await
+                let delete = self
+                    .store
+                    .delete(BlobKind::Blueprint, 0, code.0, held.version);
+                delete.await
             }
             Ok(_) => return,
             Err(error) => Err(error),
@@ -134,15 +138,21 @@ impl BlueprintService {
             return Ok(Retcode::SUCC);
         };
 
-        let Some(record) = self.find(code).await? else {
+        let record = self
+            .store
+            .load::<BlueprintBin>(BlobKind::Blueprint, 0, code.0)
+            .await?;
+        if record.version == DataVersion(0) {
             return Ok(Retcode::SUCC);
-        };
+        }
 
-        if record.owner_uid != request.uid {
+        if record.value.owner_uid != request.uid {
             return Ok(Retcode::FAIL);
         }
 
-        self.store.delete(BlobKind::Blueprint, 0, code.0).await?;
+        self.store
+            .delete(BlobKind::Blueprint, 0, code.0, record.version)
+            .await?;
 
         Ok(Retcode::SUCC)
     }
@@ -204,6 +214,7 @@ fn publish_answer(retcode: Retcode, share_code: String) -> PublishBlueprintRsp {
 mod tests {
     use open_shen_protobuf::Message;
     use open_shen_transport::ServiceKind;
+    use open_shen_transport::multi::PartitionMap;
 
     use super::*;
     use crate::mail::fake::{Fixture, broker};
@@ -212,7 +223,11 @@ mod tests {
 
     fn service(fixture: &Fixture) -> BlueprintService {
         let multi = broker(&fixture.bus, ServiceKind::Multi, 2);
-        BlueprintService::new(multi, ClockOffset::default())
+        BlueprintService::new(
+            multi,
+            ClockOffset::default(),
+            Owned::every(PartitionMap::ALL_IN_ONE),
+        )
     }
 
     fn row(key: u32) -> (u32, u32, u32) {

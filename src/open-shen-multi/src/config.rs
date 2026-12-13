@@ -1,11 +1,12 @@
 use std::collections::BTreeSet;
+use std::num::NonZeroU16;
 use std::path::PathBuf;
 use std::time::Duration;
 
 use open_shen_bootstrap::{ConfigDoc, ConfigError, PluginsConfig};
 use open_shen_resources::ResourcesConfig;
 use open_shen_transport::BrokerConfig;
-use open_shen_transport::multi::Partition;
+use open_shen_transport::multi::{Partition, PartitionMap};
 use serde::Deserialize;
 
 use crate::service::MultiService;
@@ -33,6 +34,14 @@ pub struct MultiConfig {
     /// `[plugins]`, set by `load_config`.
     #[serde(skip)]
     pub plugins: PluginsConfig,
+}
+
+impl MultiConfig {
+    pub(crate) fn partition_map(&self) -> PartitionMap {
+        PartitionMap::new(
+            NonZeroU16::new(self.partitions).expect("multi config validated at startup"),
+        )
+    }
 }
 
 impl Default for MultiConfig {

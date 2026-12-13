@@ -592,9 +592,11 @@ suite!(
         a_request_id_parked_by_a_trim_can_be_queued_again_for_its_replay,
         purging_a_player_forgets_its_trimmed_request_ids,
         multi_blobs_load_all_keys_of_one_owner_in_key_order,
-        a_multi_blob_save_with_a_lower_version_is_stale,
+        a_multi_blob_save_writes_only_one_past_the_stored_version,
+        two_owners_saving_from_the_same_version_land_once,
         a_multi_blob_create_on_a_taken_key_is_stale_and_keeps_the_row,
         a_deleted_multi_blob_loads_as_absent,
+        a_multi_blob_delete_at_another_version_keeps_the_row,
         a_taken_token_is_handed_out_once_with_its_detail,
         a_game_login_token_reads_back_as_its_kind,
         a_password_write_stamps_password_changed_at,
@@ -4148,7 +4150,7 @@ async fn multi_blobs_load_all_keys_of_one_owner_in_key_order(db: &TestDb) {
     let rows = [
         multi_blob(5, 7, 3, 1, b"three"),
         multi_blob(5, 7, 1, 1, b"one"),
-        multi_blob(5, 7, 2, 4, b"two"),
+        multi_blob(5, 7, 2, 1, b"two"),
         multi_blob(5, 8, 0, 1, b"other owner"),
         multi_blob(6, 7, 0, 1, b"other kind"),
     ];
@@ -4169,7 +4171,7 @@ async fn multi_blobs_load_all_keys_of_one_owner_in_key_order(db: &TestDb) {
         keys(all),
         [
             (1, 1, b"one".to_vec()),
-            (2, 4, b"two".to_vec()),
+            (2, 1, b"two".to_vec()),
             (3, 1, b"three".to_vec())
         ]
     );
@@ -4185,22 +4187,68 @@ async fn multi_blobs_load_all_keys_of_one_owner_in_key_order(db: &TestDb) {
     assert_eq!(stored, rows[4]);
 }
 
-async fn a_multi_blob_save_with_a_lower_version_is_stale(db: &TestDb) {
+async fn a_multi_blob_save_writes_only_one_past_the_stored_version(db: &TestDb) {
     let store = db.store().await;
+    for version in 1..=3 {
+        let row = multi_blob(1, FIRST_UID.0, 0, version, b"kept");
+        let saved = store.save_multi_blob(&row, UnixMillis(1)).await.unwrap();
+        assert_eq!(saved, SaveOutcome::Written);
+    }
     let kept = multi_blob(1, FIRST_UID.0, 0, 3, b"kept");
-    let saved = store.save_multi_blob(&kept, UnixMillis(1)).await.unwrap();
-    assert_eq!(saved, SaveOutcome::Written);
 
-    let lost = multi_blob(1, FIRST_UID.0, 0, 2, b"lost");
-    let outcome = store.save_multi_blob(&lost, UnixMillis(2)).await.unwrap();
-    assert_eq!(outcome, SaveOutcome::Stale { stored: DataVersion(3) });
+    let refused = [
+        multi_blob(1, FIRST_UID.0, 0, 2, b"lower"),
+        multi_blob(1, FIRST_UID.0, 0, 3, b"equal"),
+        multi_blob(1, FIRST_UID.0, 0, 5, b"skipped"),
+        multi_blob(1, FIRST_UID.0, 0, 0, b"zero"),
+    ];
+    for row in &refused {
+        let outcome = store.save_multi_blob(row, UnixMillis(2)).await.unwrap();
+        assert_eq!(
+            outcome,
+            SaveOutcome::Stale { stored: DataVersion(3) },
+            "{row:?}"
+        );
+    }
 
-    let equal = multi_blob(1, FIRST_UID.0, 0, 3, b"equal");
-    let saved = store.save_multi_blob(&equal, UnixMillis(3)).await.unwrap();
-    assert_eq!(saved, SaveOutcome::Written);
+    let resent = store.save_multi_blob(&kept, UnixMillis(3)).await.unwrap();
+    assert_eq!(resent, SaveOutcome::Written);
+    let absent = multi_blob(1, FIRST_UID.0, 1, 2, b"absent");
+    let outcome = store.save_multi_blob(&absent, UnixMillis(3)).await.unwrap();
+    assert_eq!(outcome, SaveOutcome::Stale { stored: DataVersion(0) });
 
-    let stored = store.load_multi_blob(equal.key).await.unwrap();
-    assert_eq!(stored, Some(equal));
+    let stored = store.load_multi_blob(kept.key).await.unwrap();
+    assert_eq!(stored, Some(kept));
+    assert_eq!(store.load_multi_blob(absent.key).await.unwrap(), None);
+}
+
+async fn two_owners_saving_from_the_same_version_land_once(db: &TestDb) {
+    let store = db.store().await;
+    for version in 1..=2 {
+        let row = multi_blob(1, FIRST_UID.0, 0, version, b"shared");
+        store.save_multi_blob(&row, UnixMillis(1)).await.unwrap();
+    }
+    let (old, new) = (
+        multi_blob(1, FIRST_UID.0, 0, 3, b"stalled owner"),
+        multi_blob(1, FIRST_UID.0, 0, 3, b"new owner"),
+    );
+
+    let (first, second) = tokio::join!(
+        store.save_multi_blob(&old, UnixMillis(2)),
+        store.save_multi_blob(&new, UnixMillis(2)),
+    );
+
+    let outcomes = [first.unwrap(), second.unwrap()];
+    let stale = SaveOutcome::Stale { stored: DataVersion(3) };
+    let winner = match outcomes {
+        [SaveOutcome::Written, outcome] if outcome == stale => old,
+        [outcome, SaveOutcome::Written] if outcome == stale => new,
+        outcomes => panic!("one save should land, the other be stale: {outcomes:?}"),
+    };
+    assert_eq!(
+        store.load_multi_blob(winner.key).await.unwrap(),
+        Some(winner)
+    );
 }
 
 async fn a_multi_blob_create_on_a_taken_key_is_stale_and_keeps_the_row(db: &TestDb) {
@@ -4240,10 +4288,39 @@ async fn a_deleted_multi_blob_loads_as_absent(db: &TestDb) {
     let store = db.store().await;
     let row = multi_blob(8, 0, 42, 1, b"layout");
     store.save_multi_blob(&row, UnixMillis(1)).await.unwrap();
-    assert!(store.delete_multi_blob(row.key).await.unwrap());
-    assert!(!store.delete_multi_blob(row.key).await.unwrap());
+    assert!(
+        store
+            .delete_multi_blob(row.key, DataVersion(1))
+            .await
+            .unwrap()
+    );
+    assert!(
+        !store
+            .delete_multi_blob(row.key, DataVersion(1))
+            .await
+            .unwrap()
+    );
     assert_eq!(store.load_multi_blob(row.key).await.unwrap(), None);
     assert!(store.load_multi_blobs(8, 0, &[]).await.unwrap().is_empty());
+}
+
+async fn a_multi_blob_delete_at_another_version_keeps_the_row(db: &TestDb) {
+    let store = db.store().await;
+    for version in 1..=2 {
+        let row = multi_blob(9, 1, 7, version, b"room");
+        store.save_multi_blob(&row, UnixMillis(1)).await.unwrap();
+    }
+    let key = MultiBlobKey { kind: 9, owner: 1, key: 7 };
+
+    for behind in [0, 1, 3] {
+        let deleted = store.delete_multi_blob(key, DataVersion(behind)).await;
+        assert!(!deleted.unwrap(), "deleted at version {behind}");
+    }
+    let stored = store.load_multi_blob(key).await.unwrap().unwrap();
+    assert_eq!(stored.data_version, DataVersion(2));
+
+    assert!(store.delete_multi_blob(key, DataVersion(2)).await.unwrap());
+    assert_eq!(store.load_multi_blob(key).await.unwrap(), None);
 }
 
 const KV_PLUGIN: &str = "login_guard";

@@ -4,6 +4,7 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use open_shen_common::proto::{ItemCount, MailAttachment, MailBody};
 use open_shen_protobuf::Message;
 use open_shen_transport::catalogue::{dbgate, node};
+use open_shen_transport::multi::PartitionMap;
 use open_shen_transport::proto::{
     AppendOfflineOpRsp, AppendResult, DeleteMultiBlobRsp, LoadMultiBlobsRsp, LocatePlayersRsp,
     MultiBlob, PlayerExistsRsp, PlayerLocation, PlayerPresence, SaveMultiBlobReq, SaveMultiBlobRsp,
@@ -18,6 +19,7 @@ use tokio::task::JoinSet;
 use super::mailbox::MailCaps;
 use super::service::MailService;
 use crate::config::MultiConfig;
+use crate::lease::Owned;
 use crate::proto::MailboxBin;
 
 const MULTI: &[ServiceKind] = &[ServiceKind::Multi];
@@ -84,6 +86,7 @@ impl Fixture {
             &MultiConfig::default(),
             MailCaps::OFFICIAL,
             ClockOffset::default(),
+            Owned::every(PartitionMap::ALL_IN_ONE),
         );
 
         Self { bus, service: Arc::new(service), db, _tasks: tasks }
@@ -245,15 +248,16 @@ pub(crate) async fn fake_dbgate(bus: &InProcessBus, db: Db, tasks: &mut JoinSet<
             };
 
             let asked = &request.message;
-            let removed = state
-                .lock()
-                .unwrap()
-                .rows
-                .remove(&(asked.kind, asked.owner, asked.key));
-            let reply = DeleteMultiBlobRsp {
-                deleted: removed.is_some(),
-                ..DeleteMultiBlobRsp::default()
+            let key = (asked.kind, asked.owner, asked.key);
+            let deleted = {
+                let mut db = state.lock().unwrap();
+                let rows = &mut db.rows;
+                let at_version = rows
+                    .get(&key)
+                    .is_some_and(|row| row.0 == asked.data_version);
+                at_version && rows.remove(&key).is_some()
             };
+            let reply = DeleteMultiBlobRsp { deleted, ..DeleteMultiBlobRsp::default() };
 
             request.reply(&reply).await.unwrap();
         }
@@ -350,8 +354,9 @@ fn save_row(db: &mut DbState, blob: MultiBlob, write: RowWrite) -> Option<SaveMu
 
     let key = (blob.kind, blob.owner, blob.key);
     let stored = db.rows.get(&key).map(|row| row.0);
+    let resent = db.rows.get(&key) == Some(&(blob.data_version, blob.blob.clone()));
     let taken = match write {
-        RowWrite::Save => stored.is_some_and(|version| version > blob.data_version),
+        RowWrite::Save => !resent && stored.unwrap_or_default() + 1 != blob.data_version,
         RowWrite::Create => stored.is_some(),
     };
     if taken {

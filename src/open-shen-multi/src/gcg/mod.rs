@@ -11,7 +11,7 @@ mod think;
 mod wire;
 
 use std::collections::{HashMap, HashSet};
-use std::num::{NonZeroU16, NonZeroU32};
+use std::num::NonZeroU32;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -27,14 +27,14 @@ use open_shen_transport::proto::{
 };
 use open_shen_transport::{Broker, ClockOffset, FailStatus, Sender, ServerId};
 use tokio::sync::{Semaphore, mpsc, oneshot};
-use tokio::task::JoinSet;
 use tracing::{error, info};
 
 use crate::MultiError;
 use crate::config::MultiConfig;
+use crate::lease::{Owned, PartitionHooks, Serving, Tasks};
 use crate::proto::RoomBin;
 use crate::service::{Fail, MultiService, serve_rpc, serve_topic_in_order};
-use crate::status::Offline;
+use crate::status::{Offline, OfflineSinks};
 use crate::store::blobs::{BlobKind, BlobStore};
 use room::DuelId;
 use service::{DuelIds, IdPool, Shard, Shared};
@@ -43,8 +43,6 @@ use service::{DuelIds, IdPool, Shard, Shared};
 const TICK_EVERY: Duration = Duration::from_millis(100);
 const QUEUE: usize = 256;
 const DEFAULT_PVP_GAME: &str = "CONST_VALUE_GCG_DEFAULT_PVP_GAME_ID";
-
-type Tasks = JoinSet<(MultiService, Partition)>;
 
 enum Command {
     Create {
@@ -112,16 +110,14 @@ impl Partitioned {
     }
 }
 
-/// Serves the `gcg.duel.*` subjects of each partition.
-///
-/// Returns where node's offline players go.
+/// Loads the engine once; each partition won restores its rooms and serves `gcg.duel.*`.
 pub(crate) async fn start(
     broker: &Broker,
     config: &MultiConfig,
     clock: &ClockOffset,
-    partitions: &[Partition],
-    tasks: &mut Tasks,
-) -> Result<mpsc::Sender<Vec<Offline>>, MultiError> {
+    owned: &Owned,
+    sinks: &OfflineSinks,
+) -> Result<PartitionHooks, MultiError> {
     let resources = config.resources.clone();
     let load = tokio::task::spawn_blocking(move || {
         ResourcePack::load(&resources, &[Area::Gcg, Area::Item])
@@ -135,37 +131,59 @@ pub(crate) async fn start(
     for error in refused {
         error!("AI tree refused, the decks naming it play the default tree: {error}");
     }
-    let count = NonZeroU16::new(config.partitions).expect("multi config validated at startup");
     let shared = Arc::new(Shared {
         catalog,
         ai,
         default_pvp_game: pack.item().const_values.u32(DEFAULT_PVP_GAME),
         pack,
         config: config.gcg.clone(),
-        partitions: PartitionMap::new(count),
+        partitions: config.partition_map(),
         seated: Mutex::new(HashMap::new()),
         clock: clock.clone(),
+        owned: owned.clone(),
     });
 
-    let (offline, mut offline_inbox) = mpsc::channel::<Vec<Offline>>(QUEUE);
-    let mut every_shard = Vec::new();
-    for &partition in partitions {
-        let served = start_partition(broker, config, &shared, partition, tasks).await?;
-        every_shard.extend(served.shards.iter().cloned());
-    }
+    let (broker, config) = (broker.clone(), config.clone());
+    let (serving, sinks, forgetting) = (Arc::clone(&shared), sinks.clone(), sinks.clone());
+    let serve = move |partition| -> Serving {
+        let (broker, config) = (broker.clone(), config.clone());
+        let (shared, sinks) = (Arc::clone(&serving), sinks.clone());
+        Box::pin(async move {
+            let mut tasks = Tasks::new();
+            let served = start_partition(&broker, &config, &shared, partition, &mut tasks).await?;
+            let offline = forward_offline(served.shards, partition, &mut tasks);
+            sinks.insert(MultiService::Gcg, partition, offline);
+            Ok(tasks)
+        })
+    };
+    let forget = move |partition| {
+        forgetting.remove(MultiService::Gcg, partition);
+        shared.unseat_partition(partition);
+    };
+
+    Ok(PartitionHooks::new(serve, forget))
+}
+
+/// Hands node's offline players to every shard of `partition`.
+fn forward_offline(
+    shards: Vec<mpsc::Sender<Command>>,
+    partition: Partition,
+    tasks: &mut Tasks,
+) -> mpsc::Sender<Vec<Offline>> {
+    let (offline, mut inbox) = mpsc::channel::<Vec<Offline>>(QUEUE);
     tasks.spawn(async move {
-        while let Some(players) = offline_inbox.recv().await {
-            for shard in &every_shard {
+        while let Some(players) = inbox.recv().await {
+            for shard in &shards {
                 if shard.send(Command::Offline(players.clone())).await.is_err() {
                     break;
                 }
             }
         }
 
-        (MultiService::Gcg, PartitionMap::REGION)
+        (MultiService::Gcg, partition)
     });
 
-    Ok(offline)
+    offline
 }
 
 async fn start_partition(
@@ -175,7 +193,7 @@ async fn start_partition(
     partition: Partition,
     tasks: &mut Tasks,
 ) -> Result<Partitioned, MultiError> {
-    let stored = BlobStore::new(broker.clone())
+    let stored = BlobStore::new(broker.clone(), shared.owned.clone())
         .load_all::<RoomBin>(BlobKind::GcgRoom, u32::from(partition.0))
         .await
         .map_err(|error| {
