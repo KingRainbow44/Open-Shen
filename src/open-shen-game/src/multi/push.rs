@@ -119,7 +119,8 @@ fn on_calendar_changed(env: &RuntimeEnv, notify: ActivityChangedNotify) {
     let env_here = env.clone();
     env.login.spawn(async move {
         let stop = env_here.login.stopping().cancelled();
-        let fetched = calendar::fetch_retrying(&env_here.broker, &Context::new_trace(), stop).await;
+        let context = Context::new_trace();
+        let fetched = calendar::fetch_retrying(&env_here.broker, &context, revision, stop).await;
         let Some(fetched) = fetched else {
             return debug!("calendar revision {revision} not fetched before shutdown");
         };
