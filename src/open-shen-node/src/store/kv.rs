@@ -711,7 +711,10 @@ mod tests {
         add_game(&mut store, 1, now);
         let late = state.flush(&mut store, now, WALL).await;
 
-        assert!(matches!(late, Err(Unsaved { error: KvError::Fenced, .. })), "{late:?}");
+        assert!(
+            matches!(late, Err(Unsaved { error: KvError::Fenced, .. })),
+            "{late:?}"
+        );
     }
 
     #[tokio::test(start_paused = true)]
