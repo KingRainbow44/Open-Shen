@@ -33,7 +33,7 @@ use crate::MultiError;
 use crate::config::MultiConfig;
 use crate::lease::{Owned, PartitionHooks, Serving, Tasks};
 use crate::proto::RoomBin;
-use crate::service::{Fail, MultiService, serve_rpc, serve_topic_in_order};
+use crate::service::{Fail, MultiService, queue, serve_rpc, serve_topic_in_order};
 use crate::status::{Offline, OfflineSinks};
 use crate::store::blobs::{BlobKind, BlobStore};
 use room::DuelId;
@@ -332,14 +332,22 @@ async fn serve(
         let to = to.clone();
         async move { send(to.of(notify.duel_id)?, Command::Init(notify)).await }
     };
-    serve_topic_in_order(broker, &multi::GCG_DUEL_INIT, tag, tasks, init).await?;
+    serve_topic_in_order(broker, &multi::GCG_DUEL_INIT, tag, queue(), tasks, init).await?;
 
     let to = served.clone();
     let operate = move |notify: GcgOperateNotify| {
         let to = to.clone();
         async move { send(to.of(notify.duel_id)?, Command::Operate(notify)).await }
     };
-    serve_topic_in_order(broker, &multi::GCG_DUEL_OPERATE, tag, tasks, operate).await?;
+    serve_topic_in_order(
+        broker,
+        &multi::GCG_DUEL_OPERATE,
+        tag,
+        queue(),
+        tasks,
+        operate,
+    )
+    .await?;
 
     Ok(())
 }

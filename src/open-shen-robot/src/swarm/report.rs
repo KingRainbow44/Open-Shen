@@ -467,6 +467,9 @@ fn load_line(load: Option<&LoadMax>) -> String {
             "Load.max    not reached: healthy up to {} online{counted}; run more robots",
             load.healthy_online
         ),
+        Verdict::BaselineAboveBudget { late_ms } => format!(
+            "Load.max    no judgement: baseline already above budget (idle tick lateness {late_ms:.0} ms)"
+        ),
         Verdict::SwarmLimited { lag_ms } => format!(
             "Load.max    not reached: the swarm lagged {lag_ms:.0} ms past {} online{counted}",
             load.healthy_online

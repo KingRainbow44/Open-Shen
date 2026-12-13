@@ -164,7 +164,8 @@ The game server: world tasks, login and save, offline operations.
   append and offline op relay
   (`mail/mod.rs`), the mailbox executors (`mail/mailbox.rs`, mailed equipment shown at the levels
   its grant gives), with feature-match registered the match
-  intent executors on the region partition (with `feature-gcg` a card game start runs 074's
+  intent executors on the partition of the unit's match id (its match state's target, else its
+  last start's; with `feature-gcg` a card game start runs 074's
   `check_can_match` and carries its seat, a refused or timed out card game match is punished and
   a formed team's duel handed to `on_match_formed`; without it a card game start fails),
   `match.result` into `on_match_event` in push order through one forwarding task, `wants_host`

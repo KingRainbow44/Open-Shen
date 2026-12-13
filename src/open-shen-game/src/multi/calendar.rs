@@ -182,9 +182,12 @@ pub(crate) fn apply(world: &mut World, calendar: Calendar) {
 }
 
 /// `fetch` again after pauses doubling from 1 s to 60 s, or `None` once `stop` resolves first.
+///
+/// A calendar older than `min_revision` came from a peer that missed the change, so it is retried.
 pub(crate) async fn fetch_retrying(
     broker: &Broker,
     context: &Context,
+    min_revision: u64,
     stop: impl Future<Output = ()>,
 ) -> Option<Calendar> {
     tokio::pin!(stop);
@@ -192,7 +195,11 @@ pub(crate) async fn fetch_retrying(
     let mut pause = RETRY_PAUSE;
     loop {
         let error = match fetch(broker, context).await {
-            Ok(calendar) => return Some(calendar),
+            Ok(calendar) if calendar.revision >= min_revision => return Some(calendar),
+            Ok(stale) => format!(
+                "revision {} answered, behind {min_revision}",
+                stale.revision
+            ),
             Err(error) => error,
         };
 
@@ -248,7 +255,7 @@ pub(crate) fn refresh(world: &mut World) {
                 }
             };
 
-            fetch_retrying(&broker, &context, stop).await
+            fetch_retrying(&broker, &context, 0, stop).await
         };
 
         calls.spawn_then(fetched, |cx, fetched| {
@@ -415,10 +422,9 @@ mod tests {
         let group = Delivery::Queue(QueueGroup::service(ServiceKind::Multi));
         let mut fetches = broker.serve(&route, group).await.unwrap();
         let fetcher = broker.clone();
-        let retrying =
-            tokio::spawn(
-                async move { fetch_retrying(&fetcher, &Context::default(), pending()).await },
-            );
+        let retrying = tokio::spawn(async move {
+            fetch_retrying(&fetcher, &Context::default(), 0, pending()).await
+        });
 
         let mut gaps = Vec::new();
         let mut last: Option<Instant> = None;
@@ -444,6 +450,28 @@ mod tests {
     }
 
     #[tokio::test(start_paused = true)]
+    async fn a_calendar_behind_the_notice_s_revision_is_fetched_again() {
+        let (_bus, broker) = game_broker();
+        let route = broker.route_part(&multi::ACTIVITY_GLOBAL_GET, PartitionMap::REGION.0);
+        let group = Delivery::Queue(QueueGroup::service(ServiceKind::Multi));
+        let mut fetches = broker.serve(&route, group).await.unwrap();
+        let fetcher = broker.clone();
+        let retrying = tokio::spawn(async move {
+            fetch_retrying(&fetcher, &Context::default(), 6, pending()).await
+        });
+
+        for revision in [4, 5, 7] {
+            let fetch = next_fetch(&mut fetches).await;
+            fetch
+                .reply(&answered(Retcode::SUCC, revision))
+                .await
+                .unwrap();
+        }
+
+        assert_eq!(revision_of(retrying.await.unwrap()), Some(7));
+    }
+
+    #[tokio::test(start_paused = true)]
     async fn a_calendar_retry_ends_once_its_stop_resolves() {
         let (_bus, broker) = game_broker();
         let route = broker.route_part(&multi::ACTIVITY_GLOBAL_GET, PartitionMap::REGION.0);
@@ -452,7 +480,7 @@ mod tests {
         let (fetcher, stop) = (broker.clone(), CancellationToken::new());
         let stopped = stop.clone();
         let retrying = tokio::spawn(async move {
-            fetch_retrying(&fetcher, &Context::default(), stopped.cancelled()).await
+            fetch_retrying(&fetcher, &Context::default(), 0, stopped.cancelled()).await
         });
 
         let fetch = next_fetch(&mut fetches).await;

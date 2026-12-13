@@ -1,10 +1,10 @@
 //! Match intents against multi's match service, its `match.result` pushes and routes.
 
+use std::collections::HashMap;
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::Duration;
 
-use open_shen_ecs::prelude::{PlayerIndex, Registrar, World};
-#[cfg(feature = "feature-gcg")]
+use open_shen_ecs::prelude::{PlayerIndex, Registrar, Resource, World};
 use open_shen_feature_match::match_state::MatchState;
 use open_shen_feature_match::match_state::events::{MatchEvent, on_match_event};
 use open_shen_feature_match::match_state::{
@@ -38,6 +38,12 @@ use crate::runtime::RuntimeEnv;
 
 static FAILURES: AtomicU32 = AtomicU32::new(0);
 
+/// The match id of each host's last start here, for a cancel sent once its state is idle.
+///
+/// Dropped once the host is idle with nothing left to send, or by the cancel that reads it.
+#[derive(Resource, Default)]
+struct StartedPools(HashMap<Uid, u32>);
+
 pub(crate) fn register(r: &mut Registrar) {
     r.on_intent(start_match);
     r.on_intent(cancel_match);
@@ -65,6 +71,12 @@ fn team_started(world: &mut World, event: &CandidateTeamStarted) {
 /// A card game start runs `check_can_match` first, and its seat rides as the unit's deck.
 fn start_match(world: &mut World, intent: StartMatch) {
     let StartMatch { uid, target, mut players, params } = intent;
+    if let Some(member) = matching_member(world, uid, &players) {
+        debug!("{uid}'s match refused: {member} in the world is still matching");
+        let refused = MultiReply::Failed(Retcode::MATCH_ALREADY_IN_MATCH);
+        return on_match_reply(world, uid, refused);
+    }
+
     let gcg = match target {
         MatchTarget::Gcg { match_id } => match card_game_deck(world, uid, match_id) {
             Ok(deck) => Some(deck),
@@ -79,7 +91,27 @@ fn start_match(world: &mut World, intent: StartMatch) {
     fill_blacklists(world, &mut players);
     fill_hider_counts(world, &mut players);
     let request = add_request(target, wants_host(world, target), &players, &params, gcg);
-    call(world, uid, &multi::MATCH_UNIT_ADD, request, added);
+    let mut started = world.get_resource_or_init::<StartedPools>();
+    started.0.insert(uid, request.target_id);
+    let pool = pool_of(world, uid);
+    call(world, uid, pool, &multi::MATCH_UNIT_ADD, request, added);
+}
+
+/// A unit member other than `uid` whose own match is running: multi sees one partition only.
+fn matching_member(world: &World, uid: Uid, players: &[MatchPlayer]) -> Option<Uid> {
+    let index = world.resource::<PlayerIndex>();
+    let matching = |member: &Uid| {
+        let state = index
+            .get(*member)
+            .and_then(|player| world.get::<MatchState>(player));
+        state.is_some_and(|state| !state.is_idle())
+    };
+
+    players
+        .iter()
+        .map(|player| player.uid)
+        .filter(|&member| member != uid)
+        .find(matching)
 }
 
 /// Without feature-gcg nothing can seat a card game player.
@@ -132,7 +164,15 @@ fn cancel_match(world: &mut World, CancelMatch { uid, reason }: CancelMatch) {
         reason: remove_reason(reason),
         ..RemoveMatchUnitReq::default()
     };
-    call(world, uid, &multi::MATCH_UNIT_REMOVE, request, removed);
+    let pool = take_pool(world, uid);
+    call(
+        world,
+        uid,
+        pool,
+        &multi::MATCH_UNIT_REMOVE,
+        request,
+        removed,
+    );
 }
 
 fn confirm_match(world: &mut World, ConfirmMatch { uid, reply }: ConfirmMatch) {
@@ -141,12 +181,21 @@ fn confirm_match(world: &mut World, ConfirmMatch { uid, reply }: ConfirmMatch) {
         agree: reply.is_agree(),
         ..ConfirmMatchReq::default()
     };
-    call(world, uid, &multi::MATCH_UNIT_CONFIRM, request, confirmed);
+    let pool = pool_of(world, uid);
+    call(
+        world,
+        uid,
+        pool,
+        &multi::MATCH_UNIT_CONFIRM,
+        request,
+        confirmed,
+    );
 }
 
 fn sync_unit(world: &mut World, SyncMatchUnit { uid, players }: SyncMatchUnit) {
     let request = sync_request(world, uid, players);
-    call(world, uid, &multi::MATCH_UNIT_SYNC, request, synced);
+    let pool = pool_of(world, uid);
+    call(world, uid, pool, &multi::MATCH_UNIT_SYNC, request, synced);
 }
 
 /// Refills each player, since multi replaces the ones it holds.
@@ -170,11 +219,13 @@ fn report_member(world: &mut World, report: ReportMatchMember) {
         ..MatchMemberNotify::default()
     };
 
+    let pool = pool_of(world, host);
     let calls = calls(world);
     let sender = calls.clone();
     let publish = async move {
+        let pool = pool.ok_or_else(|| format!("{host} is in no match pool"))?;
         let topic = &multi::MATCH_UNIT_MEMBER;
-        sender.publish_region(host, topic, &notify).await
+        sender.publish_keyed(host, pool, topic, &notify).await
     };
 
     calls.spawn_then(publish, move |_, sent| {
@@ -184,10 +235,47 @@ fn report_member(world: &mut World, report: ReportMatchMember) {
     });
 }
 
-/// `rpc` on the region partition, then `reply` of its answer into `on_match_reply` here.
+/// The match id `uid`'s unit is pooled under: its match state's, else its last start's.
+fn pool_of(world: &World, uid: Uid) -> Option<u32> {
+    let player = world.resource::<PlayerIndex>().get(uid);
+    let state = player.and_then(|player| world.get::<MatchState>(player));
+    if let Some(target) = state.and_then(MatchState::target) {
+        return Some(match_id(target));
+    }
+
+    world.get_resource::<StartedPools>()?.0.get(&uid).copied()
+}
+
+/// `pool_of`, dropping the last start: once the cancel is out nothing else needs it.
+fn take_pool(world: &mut World, uid: Uid) -> Option<u32> {
+    let pool = pool_of(world, uid);
+    if let Some(mut started) = world.get_resource_mut::<StartedPools>() {
+        started.0.remove(&uid);
+    }
+
+    pool
+}
+
+/// Drops `uid`'s last start unless its match still runs here.
+fn forget_if_idle(world: &mut World, uid: Uid) {
+    let player = world.resource::<PlayerIndex>().get(uid);
+    let state = player.and_then(|player| world.get::<MatchState>(player));
+    if state.is_some_and(|state| !state.is_idle()) {
+        return;
+    }
+
+    if let Some(mut started) = world.get_resource_mut::<StartedPools>() {
+        started.0.remove(&uid);
+    }
+}
+
+/// `rpc` on `pool`'s partition, then `reply` of its answer into `on_match_reply` here.
+///
+/// A `Started` reply to an idle player sends a cancel, which still needs the last start.
 fn call<Q, R>(
     world: &mut World,
     uid: Uid,
+    pool: Option<u32>,
     rpc: &'static PartitionRpc<Q, R>,
     request: Q,
     reply: fn(Result<R, String>) -> MultiReply,
@@ -198,12 +286,21 @@ fn call<Q, R>(
     let calls = calls(world);
     let sender = calls.clone();
     calls.spawn_then(
-        async move { sender.request_region(uid, rpc, &request).await },
+        async move {
+            let pool = pool.ok_or_else(|| format!("{uid} is in no match pool"))?;
+            sender.request_keyed(uid, pool, rpc, &request).await
+        },
         move |cx, answer| {
             if let Err(error) = &answer {
                 failed(&format!("match call for {uid}"), error);
             }
-            on_match_reply(cx.world, uid, reply(answer));
+
+            let reply = reply(answer);
+            let started = matches!(reply, MultiReply::Started { .. });
+            on_match_reply(cx.world, uid, reply);
+            if !started {
+                forget_if_idle(cx.world, uid);
+            }
         },
     );
 }
@@ -222,20 +319,30 @@ fn add_request(
     params: &[u32],
     gcg: Option<GcgMatchDeck>,
 ) -> AddMatchUnitReq {
-    let (kind, target_id) = match target {
-        MatchTarget::Dungeon(dungeon) => (MatchKindBin::DUNGEON, dungeon.0),
-        MatchTarget::MpPlay(id) => (MatchKindBin::MP_PLAY, id),
-        MatchTarget::General { match_id, .. } => (MatchKindBin::GENERAL, match_id),
-        MatchTarget::Gcg { match_id } => (MatchKindBin::GCG, match_id),
+    let kind = match target {
+        MatchTarget::Dungeon(_) => MatchKindBin::DUNGEON,
+        MatchTarget::MpPlay(_) => MatchKindBin::MP_PLAY,
+        MatchTarget::General { .. } => MatchKindBin::GENERAL,
+        MatchTarget::Gcg { .. } => MatchKindBin::GCG,
     };
     AddMatchUnitReq {
         kind,
-        target_id,
+        target_id: match_id(target),
         players: players.iter().map(player_info).collect(),
         wants_host,
         gcg,
         params: params.to_vec(),
         ..AddMatchUnitReq::default()
+    }
+}
+
+/// The target's own id, which picks the partition of its pool too.
+fn match_id(target: MatchTarget) -> u32 {
+    match target {
+        MatchTarget::Dungeon(dungeon) => dungeon.0,
+        MatchTarget::MpPlay(id)
+        | MatchTarget::General { match_id: id, .. }
+        | MatchTarget::Gcg { match_id: id } => id,
     }
 }
 
@@ -362,6 +469,7 @@ async fn on_match_result(env: &RuntimeEnv, notify: MatchResultNotify) {
 fn match_result(world: &mut World, uid: Uid, event: MatchEvent, duel: Option<CreateGcgDuelRsp>) {
     let refused = refused_card_game(world, uid, &event);
     on_match_event(world, uid, event);
+    forget_if_idle(world, uid);
     super::gcg::on_match_result(world, uid, refused, duel.as_ref());
 }
 
@@ -369,6 +477,7 @@ fn match_result(world: &mut World, uid: Uid, event: MatchEvent, duel: Option<Cre
 #[cfg(not(feature = "feature-gcg"))]
 fn match_result(world: &mut World, uid: Uid, event: MatchEvent, _: Option<CreateGcgDuelRsp>) {
     on_match_event(world, uid, event);
+    forget_if_idle(world, uid);
 }
 
 /// The card game match `uid` refused or let time out, read before the match state drops.
@@ -536,6 +645,79 @@ mod tests {
         coop::player(&mut world, &registry, coop::HOST, SceneKind::BigWorld);
 
         (registry, world)
+    }
+
+    #[test]
+    fn a_unit_is_routed_by_its_match_state_then_by_its_last_start() {
+        let (_registry, mut world) = host_world();
+        assert_eq!(pool_of(&world, coop::HOST), None);
+
+        world.init_resource::<StartedPools>();
+        world
+            .resource_mut::<StartedPools>()
+            .0
+            .insert(coop::HOST, 5008);
+        assert_eq!(pool_of(&world, coop::HOST), Some(5008));
+
+        queued_for(&mut world, MatchTarget::Gcg { match_id: 1101 });
+        assert_eq!(pool_of(&world, coop::HOST), Some(1101));
+    }
+
+    fn last_start(world: &World, uid: Uid) -> Option<u32> {
+        world.resource::<StartedPools>().0.get(&uid).copied()
+    }
+
+    #[test]
+    fn a_last_start_is_kept_while_matching_and_forgotten_once_idle() {
+        let (_registry, mut world) = host_world();
+        world.init_resource::<StartedPools>();
+        world
+            .resource_mut::<StartedPools>()
+            .0
+            .insert(coop::HOST, 5008);
+        queued_for(&mut world, MatchTarget::Dungeon(DungeonId(5008)));
+
+        forget_if_idle(&mut world, coop::HOST);
+        assert_eq!(last_start(&world, coop::HOST), Some(5008));
+
+        set_state(&mut world, coop::HOST, MatchState::Idle);
+        forget_if_idle(&mut world, coop::HOST);
+        assert_eq!(last_start(&world, coop::HOST), None);
+    }
+
+    #[test]
+    fn a_cancel_takes_the_last_start_it_is_routed_by() {
+        let (_registry, mut world) = host_world();
+        world.init_resource::<StartedPools>();
+        world
+            .resource_mut::<StartedPools>()
+            .0
+            .insert(coop::HOST, 5008);
+
+        assert_eq!(take_pool(&mut world, coop::HOST), Some(5008));
+        assert_eq!(pool_of(&world, coop::HOST), None);
+    }
+
+    #[test]
+    fn a_start_is_refused_while_a_member_of_the_world_is_matching() {
+        let (registry, mut world) = host_world();
+        coop::player(&mut world, &registry, coop::GUEST, SceneKind::BigWorld);
+        let members = [player(coop::HOST), player(coop::GUEST)];
+        assert_eq!(matching_member(&world, coop::HOST, &members), None);
+
+        set_state(
+            &mut world,
+            coop::HOST,
+            queued(MatchTarget::Gcg { match_id: 1 }),
+        );
+        assert_eq!(matching_member(&world, coop::HOST, &members), None);
+
+        let elsewhere = MatchTarget::Dungeon(DungeonId(5008));
+        set_state(&mut world, coop::GUEST, queued(elsewhere));
+        assert_eq!(
+            matching_member(&world, coop::HOST, &members),
+            Some(coop::GUEST)
+        );
     }
 
     #[test]
@@ -833,16 +1015,22 @@ mod tests {
         }
     }
 
-    #[cfg(feature = "feature-gcg")]
-    fn queued_for(world: &mut World, target: MatchTarget) {
-        let player = world.resource::<PlayerIndex>().get(coop::HOST).unwrap();
-        let queued = MatchState::Queued {
+    fn queued(target: MatchTarget) -> MatchState {
+        MatchState::Queued {
             target,
             params: Vec::new(),
             begin: UnixMillis(0),
             estimate: Duration::ZERO,
-        };
-        world.entity_mut(player).insert(queued);
+        }
+    }
+
+    fn set_state(world: &mut World, uid: Uid, state: MatchState) {
+        let player = world.resource::<PlayerIndex>().get(uid).unwrap();
+        world.entity_mut(player).insert(state);
+    }
+
+    fn queued_for(world: &mut World, target: MatchTarget) {
+        set_state(world, coop::HOST, queued(target));
     }
 
     #[cfg(feature = "feature-gcg")]

@@ -77,7 +77,7 @@ admin CLI (`035_ADMIN`), the resource pack's contents and its build (`018_RESOUR
   `ca-certificates`.
 - `025_DISPATCH`: `dispatch.http.listen`, `dispatch.http.trusted_proxies` (with
   `trusted_proxy_count` and `trust_cf_connecting_ip`, the same keys as sdk's),
-  `dispatch.cur_region_limit_per_minute` (default 30), `dispatch.public_url`,
+  `dispatch.cur_region_limit_per_minute` (default 120), `dispatch.public_url`,
   `GET /healthz`.
 - `026_GATE_SESSION`: `gate.listen` (UDP, default `0.0.0.0:22102`), `gate.advertise_host`,
   `gate.advertise_port`.
@@ -121,7 +121,7 @@ those files.
 - sdk and dispatch wait for node to be healthy, since both connect to its hub.
 - sdk and dispatch trust no proxy in the dev stack (its network's subnet is not pinned), so both
   see Caddy's address as every client's: sdk's `login_failures_per_address` (20) and dispatch's
-  `cur_region_limit_per_minute` (30) are shared by every client of one dev stack, so 20 failed
+  `cur_region_limit_per_minute` (120) are shared by every client of one dev stack, so 20 failed
   password logins from one tester lock out password logins for all of them (agent).
 - No health check sets `start_interval`: it needs Docker Engine 25 or later, and the files keep
   to what any Compose 2 release reads (Depends on).

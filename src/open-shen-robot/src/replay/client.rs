@@ -33,6 +33,8 @@ pub(crate) enum ClientError {
     Http(#[from] reqwest::Error),
     #[error("{step} refused: {answer}")]
     Refused { step: &'static str, answer: String },
+    #[error("HTTP {status}: {body}")]
+    Status { status: u16, body: String },
     #[error("cur region: {0}")]
     Region(String),
     #[error("socket: {0}")]
@@ -85,16 +87,30 @@ pub(crate) async fn sdk_login(
     Ok(Login { account_id, combo_token })
 }
 
+/// Longest slice of an error body kept in `ClientError::Status`.
+const BODY_SNIPPET: usize = 100;
+
+/// A 429, 403 or 5xx from a limiter or proxy is no JSON, so the status comes before the decode.
+async fn ok_status(response: reqwest::Response) -> Result<reqwest::Response, ClientError> {
+    let status = response.status();
+    if status.is_success() {
+        return Ok(response);
+    }
+
+    let body = response.text().await.unwrap_or_default();
+    let body: String = body.trim().chars().take(BODY_SNIPPET).collect();
+    Err(ClientError::Status { status: status.as_u16(), body })
+}
+
 async fn post(http: &reqwest::Client, url: &str, body: &Json) -> Result<Json, ClientError> {
-    let answer: Json = http
+    let response = http
         .post(url)
         .header("x-rpc-device_id", DEVICE_ID)
         .header("content-type", "application/json")
         .body(body.to_string())
         .send()
-        .await?
-        .json()
         .await?;
+    let answer: Json = ok_status(response).await?.json().await?;
     if answer["retcode"].as_i64() != Some(0) {
         return Err(ClientError::Refused { step: "sdk", answer: answer.to_string() });
     }
@@ -116,7 +132,8 @@ pub(crate) async fn query_region(
     region: &str,
 ) -> Result<Region, ClientError> {
     let url = format!("{base}/query_cur_region/{region}?version={CLIENT_VERSION}");
-    let answer: Json = http.get(url).send().await?.json().await?;
+    let response = http.get(url).send().await?;
+    let answer: Json = ok_status(response).await?.json().await?;
     let content = answer["content"].as_str().unwrap_or_default();
     let bytes = STANDARD
         .decode(content)
@@ -396,4 +413,53 @@ fn unix_millis() -> u64 {
         .duration_since(UNIX_EPOCH)
         .unwrap_or_default();
     u64::try_from(since.as_millis()).unwrap_or(u64::MAX)
+}
+
+#[cfg(test)]
+mod tests {
+    use std::io::{Read, Write};
+    use std::net::TcpListener;
+    use std::thread;
+
+    use super::*;
+
+    /// Answers one request with the given status line and body.
+    fn serve_once(status: &'static str, body: &'static str) -> String {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let base = format!("http://{}", listener.local_addr().unwrap());
+        thread::spawn(move || {
+            let (mut stream, _) = listener.accept().unwrap();
+            let _ = stream.read(&mut [0; 4096]);
+            let reply = format!(
+                "HTTP/1.1 {status}\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{body}",
+                body.len()
+            );
+            stream.write_all(reply.as_bytes()).unwrap();
+        });
+
+        base
+    }
+
+    #[tokio::test]
+    async fn a_refused_region_query_reports_the_status_and_body() {
+        let base = serve_once("429 Too Many Requests", "slow down");
+        let error = query_region(&reqwest::Client::new(), &base, "dev").await;
+        let error = error.err().unwrap();
+        assert!(
+            matches!(error, ClientError::Status { status: 429, .. }),
+            "{error}"
+        );
+        assert_eq!(error.to_string(), "HTTP 429: slow down");
+    }
+
+    #[tokio::test]
+    async fn a_refused_login_reports_the_status_and_cuts_a_long_body() {
+        let body = "x".repeat(500);
+        let body: &'static str = Box::leak(body.into_boxed_str());
+        let base = serve_once("503 Service Unavailable", body);
+        let error = sdk_login(&reqwest::Client::new(), &base, "a", "b").await;
+        let text = error.err().unwrap().to_string();
+        assert!(text.starts_with("HTTP 503: xxx"), "{text}");
+        assert!(text.len() < 200, "{text}");
+    }
 }

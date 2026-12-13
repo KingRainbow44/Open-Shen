@@ -7,7 +7,7 @@ use std::num::NonZeroU16;
 use open_shen_proto::game::GCGGameBusinessType;
 use open_shen_protobuf::Message;
 use open_shen_transport::catalogue::{game, multi};
-use open_shen_transport::multi::PartitionMap;
+use open_shen_transport::multi::{Partition, PartitionMap};
 use open_shen_transport::proto::{
     AddMatchUnitReq, AddMatchUnitRsp, ConfirmMatchReq, ConfirmMatchRsp, CreateGcgDuelReq,
     CreateGcgDuelRsp, GcgMatchDeck, GcgPlayerData, MatchMemberNotify, MatchPlayerInfo,
@@ -31,12 +31,13 @@ use crate::service::Fail;
 /// A card game team is two players.
 const GCG_PLAYERS: u8 = 2;
 
-/// The pools of every match kind and the game each queued player is on.
+/// The pools of every match kind in one partition and the game each queued player is on.
 pub(super) struct MatchService {
     broker: Broker,
     config: MatchConfig,
     match_sizes: MatchSizes,
     partitions: PartitionMap,
+    partition: Partition,
     pools: BTreeMap<MatchKind, Pool>,
     games: HashMap<Uid, ServerId>,
     /// A queued card game unit's deck by its player, read again once its team forms.
@@ -52,6 +53,7 @@ impl MatchService {
         config: MatchConfig,
         match_sizes: MatchSizes,
         partitions: NonZeroU16,
+        partition: Partition,
         clock: ClockOffset,
     ) -> Self {
         Self {
@@ -59,6 +61,7 @@ impl MatchService {
             config,
             match_sizes,
             partitions: PartitionMap::new(partitions),
+            partition,
             pools: BTreeMap::new(),
             games: HashMap::new(),
             gcg_decks: HashMap::new(),
@@ -80,6 +83,16 @@ impl MatchService {
         let Some(kind) = MatchKind::from_bin(request.kind, request.target_id) else {
             return Err(Fail::bad_request(format!("match kind {:?}", request.kind)));
         };
+
+        // A game from before the match pools split sends every unit to partition 0.
+        let pool = self.partitions.of_key(request.target_id);
+        if pool != self.partition {
+            warn!(
+                "match {} belongs to partition {}, not {}; is the game older than multi?",
+                request.target_id, pool.0, self.partition.0
+            );
+            return Ok(refused(Retcode::SVR_ERROR));
+        }
 
         let players = checked_players(mem::take(&mut request.players), game)?;
 
@@ -542,6 +555,7 @@ mod tests {
     use crate::mail::fake::broker;
 
     const ONE: NonZeroU16 = NonZeroU16::MIN;
+    const PARTITIONS: NonZeroU16 = NonZeroU16::new(4).unwrap();
 
     fn service() -> MatchService {
         let multi = broker(&InProcessBus::new(), ServiceKind::Multi, 1);
@@ -550,6 +564,7 @@ mod tests {
             MatchConfig::default(),
             MatchSizes::default(),
             ONE,
+            Partition(0),
             ClockOffset::default(),
         )
     }
@@ -581,7 +596,14 @@ mod tests {
         };
         let players = MatchSizes::read(&tables);
         let config = MatchConfig::default();
-        let service = MatchService::new(multi, config, players, ONE, ClockOffset::default());
+        let service = MatchService::new(
+            multi,
+            config,
+            players,
+            ONE,
+            Partition(0),
+            ClockOffset::default(),
+        );
 
         let max = |id| {
             service
@@ -615,7 +637,14 @@ mod tests {
         let multi = broker(&InProcessBus::new(), ServiceKind::Multi, 1);
         let sizes = MatchSizes::read(&tables);
         let config = MatchConfig::default();
-        let service = MatchService::new(multi, config, sizes, ONE, ClockOffset::default());
+        let service = MatchService::new(
+            multi,
+            config,
+            sizes,
+            ONE,
+            Partition(0),
+            ClockOffset::default(),
+        );
 
         let team = service.rules(MatchKind::General(103801)).unwrap();
         assert_eq!((team.min_players, team.max_players), (2, 4));
@@ -710,6 +739,21 @@ mod tests {
             );
         }
         assert!(service.pools.is_empty());
+    }
+
+    #[tokio::test]
+    async fn a_unit_whose_match_id_falls_in_another_partition_is_refused() {
+        let multi = broker(&InProcessBus::new(), ServiceKind::Multi, 1);
+        let (config, sizes) = (MatchConfig::default(), MatchSizes::default());
+        let clock = ClockOffset::default();
+        let mut service = MatchService::new(multi, config, sizes, PARTITIONS, Partition(1), clock);
+        let game = ServerId::new(4).unwrap();
+
+        let elsewhere = service.add(dungeon(&[1], 5100), game).unwrap();
+        let here = service.add(dungeon(&[1], 5101), game).unwrap();
+
+        assert_eq!(Retcode(elsewhere.retcode), Retcode::SVR_ERROR);
+        assert_eq!(Retcode(here.retcode), Retcode::SUCC);
     }
 
     #[tokio::test(start_paused = true)]

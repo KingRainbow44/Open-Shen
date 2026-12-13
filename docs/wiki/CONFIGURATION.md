@@ -572,6 +572,30 @@ another_node_timeout_ms = 5000   # the default: startup waits 5 seconds for anot
   its region. A region with no node answers at once, so the wait only costs time when another
   node is slow.
 
+## The region query limit (`[dispatch]`)
+
+The client asks dispatch for its region once per login. Dispatch limits those queries per client
+address, and past the limit it answers HTTP 429 until the oldest query leaves the window:
+
+```toml
+[dispatch]
+cur_region_limit_per_minute = 120
+cur_region_max_in_flight = 64
+```
+
+- `cur_region_limit_per_minute` counts per address, an IPv6 address by its /64, over a sliding
+  minute. 0 is no limit. The default of 120 is 4 times the earlier 30: a household, a cafe or
+  a carrier-grade NAT puts many players behind one address, and a launch wave or a server restart
+  has all of them log in within the same minute. Each answer costs two RSA private key operations,
+  so 120 still holds a single address to 4 per second, and `cur_region_max_in_flight` caps the
+  sealing of every client together. Raise the limit only if a known network, such as a school or
+  an event, needs it.
+- Behind a reverse proxy, set `[dispatch.http] trusted_proxies`, or every player counts as the
+  proxy's address.
+- Each dispatch copy counts on its own, so several copies multiply the limit. See
+  [A second sdk or dispatch](DEPLOYING.md#a-second-sdk-or-dispatch).
+- A test that logs many accounts in from one host needs 0. See [Load testing](LOAD_TESTING.md).
+
 ## The gate the client is told about (`[sdk] gate_address`)
 
 Before its login, the 7.2 client asks sdk which gate to dial. sdk answers with one address.

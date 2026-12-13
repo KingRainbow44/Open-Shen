@@ -5,10 +5,10 @@ use std::collections::BTreeSet;
 use std::sync::Arc;
 
 use open_shen_common::proto::CalendarEntryBin;
-use open_shen_transport::catalogue::multi;
+use open_shen_transport::catalogue::{game, multi};
 use open_shen_transport::multi::{Partition, PartitionMap};
 use open_shen_transport::proto::GetGlobalActivityReq;
-use open_shen_transport::{Broker, BrokerError};
+use open_shen_transport::{Broker, BrokerError, Delivery};
 use tokio::sync::Semaphore;
 use tokio::task::JoinSet;
 
@@ -18,7 +18,7 @@ use crate::service::{MultiService, serve_rpc};
 pub(crate) use calendar::pack_entries;
 use service::ActivityService;
 
-/// Serves the calendar subjects on partition 0, the only partition the activity service runs on.
+/// Serves the calendar subjects on partition 0 from this multi's copy, as every multi does.
 pub(crate) async fn start(
     broker: &Broker,
     config: &MultiConfig,
@@ -31,6 +31,7 @@ pub(crate) async fn start(
     let service = Arc::new(service);
     let limit = Arc::new(Semaphore::new(config.max_inflight));
     let tag = (MultiService::Activity, PartitionMap::REGION);
+    follow_changes(broker, Arc::clone(&service), tasks).await?;
 
     let activity = Arc::clone(&service);
     let get = move |_: GetGlobalActivityReq, _| {
@@ -67,4 +68,24 @@ pub(crate) async fn start(
         remove,
     )
     .await
+}
+
+/// Drops the copy when another multi stores a newer calendar.
+async fn follow_changes(
+    broker: &Broker,
+    service: Arc<ActivityService>,
+    tasks: &mut JoinSet<(MultiService, Partition)>,
+) -> Result<(), BrokerError> {
+    let route = broker.topic(&game::ACTIVITY_CHANGED);
+    let mut changes = broker.subscribe(&route, Delivery::Fanout).await?;
+
+    tasks.spawn(async move {
+        while let Some(changed) = changes.next().await {
+            service.changed(changed.message.revision).await;
+        }
+
+        (MultiService::Activity, PartitionMap::REGION)
+    });
+
+    Ok(())
 }

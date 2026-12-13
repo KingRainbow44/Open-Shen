@@ -155,6 +155,8 @@ pub(crate) enum Verdict {
     SwarmLimited { lag_ms: f64 },
     /// Healthy to the end: no ceiling was found.
     NotReached,
+    /// The idle tick lateness already exceeds the budget, so no window can be judged.
+    BaselineAboveBudget { late_ms: f64 },
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -198,6 +200,23 @@ pub(crate) fn suggest_load_max(timeline: &[Sample], games: u64, gates: u64) -> O
         None => sample.online,
     };
 
+    // The first quiet sample is the host's own lateness, so only a rise over it is the load's.
+    let baseline = timeline.iter().find_map(|sample| sample.tick_late_p99_s);
+    let late_budget = timeline
+        .iter()
+        .find_map(|sample| sample.tick_period_s)
+        .unwrap_or(DEFAULT_TICK_BUDGET_S);
+    if let Some(late) = baseline.filter(|&late| late > late_budget) {
+        return Some(LoadMax {
+            verdict: Verdict::BaselineAboveBudget { late_ms: late * 1e3 },
+            healthy_online: 0,
+            region_wide,
+            game: None,
+            gate: None,
+        });
+    }
+    let baseline = baseline.unwrap_or(0.0);
+
     let mut healthy_online = 0;
     let mut verdict = Verdict::NotReached;
     for pair in timeline.windows(2) {
@@ -206,7 +225,7 @@ pub(crate) fn suggest_load_max(timeline: &[Sample], games: u64, gates: u64) -> O
             verdict = Verdict::SwarmLimited { lag_ms: now.swarm_lag_ms };
             break;
         }
-        if let Some(reason) = degraded(before, now) {
+        if let Some(reason) = degraded(before, now, baseline) {
             verdict = Verdict::Degraded { reason };
             break;
         }
@@ -229,7 +248,9 @@ pub(crate) fn suggest_load_max(timeline: &[Sample], games: u64, gates: u64) -> O
 }
 
 /// Why the window from `before` to `now` is unhealthy, None while it is healthy.
-fn degraded(before: &Sample, now: &Sample) -> Option<String> {
+///
+/// Tick start lateness counts only past `baseline_late_s`, the run's own idle lateness.
+fn degraded(before: &Sample, now: &Sample, baseline_late_s: f64) -> Option<String> {
     let failed = now.failed.saturating_sub(before.failed);
     let active = before.online + now.attempts.saturating_sub(before.attempts);
     if failed as f64 > active.max(1) as f64 * FAILURE_BUDGET {
@@ -244,8 +265,15 @@ fn degraded(before: &Sample, now: &Sample) -> Option<String> {
             budget * 1e3
         ));
     }
-    if let Some(late) = now.tick_late_p99_s.filter(|&late| late > budget) {
-        return Some(format!("tick start lateness p99 {:.1} ms", late * 1e3));
+    if let Some(late) = now
+        .tick_late_p99_s
+        .filter(|&late| late - baseline_late_s > budget)
+    {
+        return Some(format!(
+            "tick start lateness p99 {:.1} ms over an idle {:.1} ms",
+            late * 1e3,
+            baseline_late_s * 1e3
+        ));
     }
     if let Some(busy) = now.gate_busy.filter(|&busy| busy > GATE_BUSY_LIMIT) {
         return Some(format!("gate udp driver {:.0} % busy", busy * 100.0));
@@ -432,6 +460,41 @@ mod tests {
         second.region_online = None;
         let load = suggest_load_max(&[first, second], 1, 1).unwrap();
         assert_eq!((load.healthy_online, load.region_wide), (40, false));
+    }
+
+    fn with_late(mut sample: Sample, late_s: f64) -> Sample {
+        sample.tick_late_p99_s = Some(late_s);
+        sample
+    }
+
+    #[test]
+    fn lateness_is_judged_against_the_runs_own_idle_baseline() {
+        let timeline = [
+            with_late(window(0, 0, 0), 0.09),
+            with_late(window(100, 100, 0), 0.12),
+            with_late(window(300, 300, 0), 0.17),
+        ];
+        let load = suggest_load_max(&timeline, 1, 1).unwrap();
+        assert_eq!(load.verdict, Verdict::NotReached);
+        assert_eq!(load.healthy_online, 600);
+
+        let late = with_late(window(500, 500, 0), 0.25);
+        let load = suggest_load_max(&[timeline[0].clone(), timeline[1].clone(), late], 1, 1);
+        assert!(matches!(load.unwrap().verdict, Verdict::Degraded { .. }));
+    }
+
+    #[test]
+    fn a_baseline_over_the_budget_is_reported_instead_of_a_capacity() {
+        let timeline = [
+            with_late(window(0, 0, 0), 0.15),
+            with_late(window(100, 100, 0), 0.16),
+        ];
+        let load = suggest_load_max(&timeline, 1, 1).unwrap();
+        assert_eq!(
+            load.verdict,
+            Verdict::BaselineAboveBudget { late_ms: 150.0 }
+        );
+        assert_eq!((load.healthy_online, load.game, load.gate), (0, None, None));
     }
 
     #[test]

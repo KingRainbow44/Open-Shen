@@ -608,7 +608,9 @@ Then append it to `COMPOSE_FILE` in `infra.env` and run `up -d`. Docker's DNS an
 - These are counted by each copy on its own, so two copies allow twice the total. Lower them if
   the total matters:
   - The website's flood guard of 120 requests per address per minute.
-  - Dispatch's `cur_region_limit_per_minute` and `cur_region_max_in_flight`.
+  - Dispatch's `cur_region_limit_per_minute` (120 per address) and `cur_region_max_in_flight`.
+    A player behind one address asks once per login, so with two dispatch copies the same address
+    can make 240 queries a minute. Halve the limit to hold the total.
 - While JetStream does not answer within 500 ms, or a bucket is full (`limits_max_bytes`), each
   copy counts the shared limits on its own for the next 5 seconds and logs `limits fell back to
   this sdk's own count`. Its own count includes the attempts it wrote to JetStream before the
@@ -659,9 +661,15 @@ Then append it to the region's `COMPOSE_FILE` and run `up -d`.
 - When a copy dies, the others serve its partitions again within about 15 seconds. Requests to
   those partitions answer as unavailable until then. A copy that stops normally hands its
   partitions over sooner.
-- The calendar, the blueprint index, the co-op directory and the match pools each run on one copy
-  at a time. When they move, the co-op directory and the match pools start empty: listings return
-  as the games publish them again, and queued players queue again.
+- Every copy serves the calendar, the blueprint index and the co-op directory, so a copy that dies
+  takes none of them down. Each copy keeps its own co-op directory from the status messages of the
+  games. A copy started beside a running one answers co-op queries only after about a minute, the
+  time every game takes to publish its status again, or as soon as no other copy answers them. A
+  copy that is still starting does not count, so copies restarted together do not wait on each
+  other.
+- The match pools are split by match id over the same partitions. When a copy dies, the pools it
+  held start empty on their new owner. A player queued in one of them is told the match stopped
+  within 10 seconds, at the game's next check, and can queue again.
 - A stalled copy that resumes cannot overwrite the new owner's records: dbgate stores a record
   only one version past the stored one, so a save made from an older copy is refused.
 - `[multi] serve` is refused with leases: a multi that sets it stops at startup. Pins remain for
@@ -1056,6 +1064,12 @@ warning and leave their records in place. It
 also raises the region stack to 64 partitions, so card duels in progress end. A multi on a NATS
 server you run yourself needs `[broker.nats] jetstream_domain` set, as
 [CONFIGURATION](CONFIGURATION.md#the-shared-key-value-store-brokernats) describes.
+
+The release that serves the calendar, the blueprint index and the co-op directory on every multi
+needs every multi of a region stopped before the new image starts, as the lease release did. Update
+the games with it: a newer game sends each match request to the partition of its match id, and an
+older game sends them all to partition 0, where multi refuses every match that belongs to another
+partition.
 
 The all-in-one uses the same two commands with `solo.env`. Volumes survive both, so databases,
 the admin certificate and Caddy's certificates are preserved.
