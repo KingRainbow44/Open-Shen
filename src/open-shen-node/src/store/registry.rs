@@ -84,12 +84,6 @@ impl ServerRegistry {
         self.records.get(&(kind, id))
     }
 
-    /// Adds a record read from the store unless this copy already holds that server.
-    pub(crate) fn learn(&mut self, record: ServerRecord) {
-        let key = (record.identity.kind, record.identity.id);
-        self.records.entry(key).or_insert(record);
-    }
-
     pub(crate) fn remove(&mut self, kind: ServiceKind, id: ServerId) -> Option<ServerRecord> {
         let removed = self.records.remove(&(kind, id))?;
         mark(&mut self.changed, (kind, id));
@@ -250,6 +244,20 @@ impl NodeStore {
         record.forgiven = Duration::ZERO;
 
         HeartbeatOutcome::Known
+    }
+
+    /// Adds a record read from the store, taking down an older incarnation this copy holds.
+    pub(crate) fn learn(&mut self, record: ServerRecord) {
+        let key = (record.identity.kind, record.identity.id);
+        let held = self.servers.get(key.0, key.1);
+        match held.map(|held| held.identity.incarnation) {
+            Some(incarnation) if incarnation >= record.identity.incarnation => return,
+            Some(_) => {
+                self.take_down(key, DownReason::Restarted);
+            }
+            None => {}
+        }
+        self.servers.records.insert(key, record);
     }
 
     pub fn unregister(&mut self, sender: &Sender) -> Vec<StoreChange> {
@@ -635,6 +643,35 @@ mod tests {
         assert_eq!(store.list(None)[0].identity, newer);
         assert_eq!(store.locate(Uid(7)).unwrap().game, sid(1));
         assert_eq!(stale, HeartbeatOutcome::Superseded);
+    }
+
+    fn record_of(identity: &Identity, now: Instant) -> ServerRecord {
+        ServerRecord {
+            identity: identity.clone(),
+            endpoints: Vec::new(),
+            commands: Vec::new(),
+            load: Load::default(),
+            optimistic: 0,
+            state: ServerState::Live,
+            last_seen: now,
+            forgiven: Duration::ZERO,
+        }
+    }
+
+    /// A copy that missed a restart's registration learns the new record from the store.
+    #[test]
+    fn a_learned_newer_incarnation_replaces_the_held_one_and_purges_its_players() {
+        let now = Instant::now();
+        let mut store = serving(now);
+        let old = add_game(&mut store, 1, now);
+        log_in(&mut store, 7, now);
+        let new = restarted(&old);
+
+        store.learn(record_of(&new, now));
+        store.learn(record_of(&old, now));
+
+        assert_eq!(store.list(None)[0].identity, new);
+        assert!(store.locate(Uid(7)).is_none());
     }
 
     #[test]

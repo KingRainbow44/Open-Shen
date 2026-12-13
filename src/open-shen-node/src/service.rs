@@ -1198,7 +1198,7 @@ impl Node {
             }
             Some(learned) = self.learning.join_next(), if !self.learning.is_empty() => {
                 if let Ok(Some(record)) = learned {
-                    self.store.servers.learn(record);
+                    self.store.learn(record);
                 }
                 false
             }
