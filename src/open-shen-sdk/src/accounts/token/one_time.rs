@@ -3,7 +3,7 @@ use std::time::Duration;
 use open_shen_data::{TokenKind, TokenRow};
 use open_shen_types::{AccountId, UnixMillis};
 
-use super::{AccountError, Accounts, IssuedToken, TokenSecret};
+use crate::accounts::{AccountError, Accounts, IssuedToken, TokenSecret};
 
 /// A single-use token the frontend mails to the player.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

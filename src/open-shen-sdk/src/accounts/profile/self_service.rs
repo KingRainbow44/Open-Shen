@@ -7,7 +7,7 @@ use open_shen_types::{AccountId, UnixMillis};
 use tracing::info;
 use zeroize::Zeroizing;
 
-use super::{AccountError, Accounts, IssuedToken, Username};
+use crate::accounts::{AccountError, Accounts, IssuedToken, Username};
 
 impl Accounts {
     /// Gives the account a new name and marks it chosen.

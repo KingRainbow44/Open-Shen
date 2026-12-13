@@ -11,45 +11,50 @@ and the registration page.
 
 - `openapi.json`: The OpenAPI 3.1 description of `/api/v1`: every operation with its caller as
   `security`, every error code in `x-error-codes`; `api::tests` keep it in sync with the routes.
-- `src/accounts/authkey.rs`: `Authkey` (`<region>.<uid>.<32 alphanumerics>`), `AuthkeyOwner`.
-- `src/accounts/email.rs`: Email verification and change on `Accounts`.
-- `src/accounts/game_login.rs`: `GAME_LOGIN_TTL` (120 s), `issue_game_login` (refused for an
+- `src/accounts/login/game_login.rs`: `GAME_LOGIN_TTL` (120 s), `issue_game_login` (refused for an
   unverified email under the switch) and `login_ticket` (single use, the address limit, the
   password login's delete and email checks, a `Session` token).
-- `src/accounts/limiter.rs`: `LoginLimiter` and `LimitKey`, failed logins per account (or
+- `src/accounts/login/limiter.rs`: `LoginLimiter` and `LimitKey`, failed logins per account (or
   unknown name) and per address (IPv6 per /64) over the 15-minute `LOGIN_WINDOW`, in the
   `LIMITS_BUCKET` KV every sdk shares.
+- `src/accounts/login/mod.rs`: Sign-in module list: ticket, web, operator and social logins and
+  the login limiter.
+- `src/accounts/login/operator.rs`: Operator tokens (`TokenKind::Operator`): `login_operator` (only
+  for an account holding a node `SIGNED_NODES` lists), `end_operator`, `verify_operator` (time
+  window, HMAC against the account's live operator or combo tokens, nonce in `NONCES_BUCKET`,
+  standing), `OperatorRefusal`.
+- `src/accounts/login/social.rs`: `social_account` (the linked account, or a new passwordless one
+  named `<provider>-<10 of [a-z0-9]>` once `admit` lets it in), `link_identity`, `identities` and
+  `unlink_identity`.
+- `src/accounts/login/web_login.rs`: `register_web` and `login_web` on `Accounts`: plain password,
+  never auto-creates, a deleted account gets no session.
+- `src/accounts/login/web_session.rs`: Web sessions (`TokenKind::WebSession`): issue, verify, end
+  one, end all.
 - `src/accounts/mod.rs`: `Accounts` (password, session and combo logins, auto-create, create,
   one or many reads, permissions, bans, delete and reactivate, authkeys), `AccountError`,
   `AccountChange`.
 - `src/accounts/name.rs`: `Username` and `Email` parsing, lowercased, `NameError`.
-- `src/accounts/one_time.rs`: `OneTimeKind`, `issue_one_time` (bound to an email, replacing the
-  earlier token of its kind) and `redeem_one_time` (spent even when expired).
-- `src/accounts/operator.rs`: Operator tokens (`TokenKind::Operator`): `login_operator` (only for
-  an account holding a node `SIGNED_NODES` lists), `end_operator`, `verify_operator` (time window,
-  HMAC against the account's live operator or combo tokens, nonce in `NONCES_BUCKET`, standing),
-  `OperatorRefusal`.
 - `src/accounts/password.rs`: `ClientPassword`, `reveal` (RSA PKCS#1 v1.5 under the password key
   or plain, per `sdk.password_transport`), `PasswordPolicy` (8 to 128 characters).
-- `src/accounts/recovery.rs`: Password change and reset on `Accounts`.
+- `src/accounts/profile/email.rs`: Email verification and change on `Accounts`.
+- `src/accounts/profile/mod.rs`: Profile module list: email changes and verification, password
+  change and reset, self-service.
+- `src/accounts/profile/recovery.rs`: Password change and reset on `Accounts`.
+- `src/accounts/profile/self_service.rs`: `rename` (marks the name chosen, sessions stay),
+  `delete_web` (the current password unless passwordless), `check_web_password` and `reactivate_web`
+  (a pending delete cancelled once the password checked) on `Accounts`.
 - `src/accounts/shared.rs`: `Windows` and its `Reserved` guard, sliding windows counted in a
   shared KV bucket (reserved up front or once kept) with this sdk's own count as fallback, the
   `SHARED_TIMEOUT` bound and the `BREAKER_COOLDOWN` after a KV failure; `address_key`.
-- `src/accounts/self_service.rs`: `rename` (marks the name chosen, sessions stay), `delete_web`
-  (the current password unless passwordless), `check_web_password` and `reactivate_web` (a
-  pending delete cancelled once the password checked) on `Accounts`.
-- `src/accounts/social.rs`: `social_account` (the linked account, or a new passwordless one
-  named `<provider>-<10 of [a-z0-9]>` once `admit` lets it in), `link_identity`, `identities` and `unlink_identity`.
 - `src/accounts/standing.rs`: `BanUntil`, `Standing` and `standing`, the ban and delete check;
   `still_shows`, whether a row still carries a queued change.
 - `src/accounts/sweep.rs`: `Accounts::sweep` (expired tokens, purge, limiter pruning) and the
   `run_sweep` task (accounts and the audit retention, at start, then hourly).
-- `src/accounts/token.rs`: `TokenSecret` (32 alphanumerics from the OS RNG), `TokenHash` (the
+- `src/accounts/token/authkey.rs`: `Authkey` (`<region>.<uid>.<32 alphanumerics>`), `AuthkeyOwner`.
+- `src/accounts/token/mod.rs`: `TokenSecret` (32 alphanumerics from the OS RNG), `TokenHash` (the
   stored SHA-256), `TokenTtl`, `IssuedToken`.
-- `src/accounts/web_login.rs`: `register_web` and `login_web` on `Accounts`: plain password, never
-  auto-creates, a deleted account gets no session.
-- `src/accounts/web_session.rs`: Web sessions (`TokenKind::WebSession`): issue, verify, end one,
-  end all.
+- `src/accounts/token/one_time.rs`: `OneTimeKind`, `issue_one_time` (bound to an email, replacing
+  the earlier token of its kind) and `redeem_one_time` (spent even when expired).
 - `src/api/account.rs`: `GET /account`, `PATCH /account/username`, `POST /account/delete` and
   `/account/reactivate`.
 - `src/api/auth.rs`: `ApiKeys` (the `key_file` keys and the hashed `api_key` rows, compared in
