@@ -63,8 +63,9 @@ Stygian Onslaught and Stellar Reunion.
   not unlock those.
 - **A Hangout Event added after version 3.4 may not record the ending you reach.** None yet.
 - **Every anecdote is open at once, and they do not rotate.** None yet.
-- **Two quests that need the same NPC or place can run at the same time.** Finish one before
-  taking the other.
+- **Two random quests that need the same NPC can run at the same time. Other quests now wait
+  for the NPC or place to be free, but this has not yet been confirmed in play.** Finish one
+  before taking the other.
 - **A locked story chapter shows no level or date requirement, and Tribal Chronicles show no
   locked chapters.** None yet.
 - **Commissions tied to events or achievements are never drawn.** None yet.
@@ -94,9 +95,6 @@ Stygian Onslaught and Stellar Reunion.
   stage rules are not in play.** None yet.
 - **Automatic Artistry can't be played.** None yet.
 - **Card game journey stages that draft a deck can't be opened.** None yet.
-- **Mavuika can't act when she is the character you open a duel with: every action shows
-  "Character has insufficient Fighting Spirit".** Open with another character and switch to her
-  once one of your characters has used a normal attack.
 - **The weekly guest page's Lucky Coin progress bar stays empty.** None yet.
 - **Heated Battle Mode can't be played alone: when the match against the AI is found, Accept on
   the prompt does nothing and the match is dismissed.** Queue at the same time as another player.
@@ -122,8 +120,6 @@ Stygian Onslaught and Stellar Reunion.
   co-op can stay in your mailbox.** Log in again and it is gone.
 - **A Music Game book theme, profile frame or ice creature you buy or receive still shows as
   locked.** None needed: the server keeps it, and it will show once supported.
-- **A Battle Pass mission you have finished keeps counting past its goal, such as 200/150.** None
-  needed: its points are claimed once.
 
 ### Exploration, achievements and the Archive
 
@@ -132,8 +128,6 @@ Stygian Onslaught and Stellar Reunion.
 - **The Adventurer's Handbook shows no claims-left line for a world boss's reward.** None yet.
 - **An achievement added after version 3.4, or one tied to an event, may not count your
   progress.** None yet.
-- **The achievement for defeating four enemies with Superconduct within two seconds never
-  completes.** None yet.
 - **The seat in the hands of Mondstadt's Statue of the Anemo Archon offers no Sit prompt, so its
   hidden achievement can't be earned.** None yet.
 - **Riding a wind current doesn't add its tip to the tips list.** None needed.
@@ -160,8 +154,6 @@ Stygian Onslaught and Stellar Reunion.
 
 ### Server operators
 
-- **The game server logs one `ERROR` line, `Gadget/TestGravity.lua: script not found`, at a
-  login.** Ignore it: no effect on play has been seen.
 - **The security channel report the client sends with each ping is not checked.** None yet.
 - **A co-op join or leave can hold the host's world for a tenth of a second or more when the
   server has swapped its memory out.** Give the game server enough memory that it does not swap.
