@@ -47,6 +47,11 @@ operator-cli-plugins-send-param-kind = 服务器类型，例如 `game`；省略�
 operator-cli-run-summary = 在注册了该命令的游戏服上运行一行命令。
 operator-cli-shell-summary = 支持 Tab 补全地输入命令行，直到按下 Ctrl-D；仅输出文本，因此脚本请使用 `run`。
 operator-cli-shell-param-uid = 命令行所指向的玩家，直到 `target` 更改为止。
+operator-cli-param-sdk = `login` 和 `logout` 调用的 sdk 公开 URL，例如 `https://example.com`。
+operator-cli-param-operator-file = `login` 保存操作员令牌的位置；省略时为 `~/.config/open-shen/operator`。
+operator-cli-param-operator-token = 格式为 `<账号 ID>:<令牌>` 的操作员令牌，代替文件中的令牌发送。
+operator-cli-login-summary = 用从 stdin 读取的密码登录 sdk，使叶子区域的 admin 能执行账号操作。
+operator-cli-logout-summary = 在 sdk 处结束操作员令牌并删除其文件。
 
 ## Arguments
 
@@ -75,8 +80,17 @@ operator-cli-import-not-export = { $file } 不是玩家导出文件（{ $error }
 operator-cli-time-before-1970 = 时间 { $time } 早于 1970 年。请传入更晚的时间。
 operator-cli-read-failed = 无法读取 { $path }：{ $error }。
 operator-cli-write-failed = 无法写入 { $path }：{ $error }。
+operator-cli-sdk-missing = login 和 logout 会调用 sdk。请把 --sdk 或 OPEN_SHEN_SDK_URL 设为它的公开 URL。
+operator-cli-sdk-unreachable = 无法连接 { $url } 的 sdk：{ $error }。
+operator-cli-sdk-refused = sdk 拒绝了：{ $error }
+operator-cli-sdk-garbled = sdk 的应答中没有操作员令牌。请检查 --sdk 是否指向 sdk。
+operator-cli-operator-file-missing = 没有保存操作员令牌的位置。请设置 --operator-file 或 HOME。
+operator-cli-operator-expired = { $path } 中的操作员令牌已过期，账号操作将不带签名发送。请重新运行 open-shen-cli login。
 
 ## Replies
+
+operator-cli-logged-in = 已作为账号 { $id } 登录，有效至 { $until }。经叶子区域的账号操作现在会带上它的签名。
+operator-cli-logged-out = 已登出。操作员令牌不再签名任何内容。
 
 operator-cli-global-mail-sent = 已发送全服邮件 { $id }。
 operator-cli-global-mail-revoked = 全服邮件 { $id } 已不再存储。

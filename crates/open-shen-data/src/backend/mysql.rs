@@ -115,6 +115,8 @@ const IDENTITIES: &str = "SELECT provider, subject, account_id, created_at FROM 
     WHERE account_id = ? ORDER BY created_at, provider, subject";
 const UNLINK_IDENTITY: &str =
     "DELETE FROM account_identity WHERE account_id = ? AND provider = ? AND subject = ?";
+const LIVE_TOKENS: &str = "SELECT token_key, account_id, kind, created_at, expires_at, detail \
+    FROM account_token WHERE account_id = ? AND kind = ? AND expires_at > ?";
 const DELETE_TOKENS: &str = "DELETE FROM account_token WHERE account_id = ? AND kind = ?";
 const DELETE_EXPIRED_TOKENS: &str = "DELETE FROM account_token WHERE expires_at <= ?";
 
@@ -868,6 +870,22 @@ impl MySqlStore {
             .execute(&self.pool)
             .await?;
         Ok(deleted.rows_affected())
+    }
+
+    pub async fn live_tokens(
+        &self,
+        account: AccountId,
+        kind: TokenKind,
+        now: UnixMillis,
+    ) -> Result<Vec<TokenRow>, DataError> {
+        let rows = sqlx::query(LIVE_TOKENS)
+            .bind(i64::from(account.0))
+            .bind(i64::from(kind as u8))
+            .bind(stored_millis(now))
+            .fetch_all(&self.pool)
+            .await?;
+        let key = account.to_string();
+        rows.iter().map(|row| token_row(row, &key)).collect()
     }
 
     pub async fn delete_expired_tokens(&self, now: UnixMillis) -> Result<u64, DataError> {

@@ -47,6 +47,11 @@ operator-cli-plugins-send-param-kind = 伺服器類型，例如 `game`；省略�
 operator-cli-run-summary = 在註冊了該指令的遊戲服上執行一行指令。
 operator-cli-shell-summary = 支援 Tab 自動完成地輸入指令列，直到按下 Ctrl-D；僅輸出文字，因此腳本請使用 `run`。
 operator-cli-shell-param-uid = 指令列所指向的玩家，直到 `target` 變更為止。
+operator-cli-param-sdk = `login` 與 `logout` 呼叫的 sdk 公開 URL，例如 `https://example.com`。
+operator-cli-param-operator-file = `login` 儲存操作員權杖的位置；省略時為 `~/.config/open-shen/operator`。
+operator-cli-param-operator-token = 格式為 `<帳號 ID>:<權杖>` 的操作員權杖，取代檔案中的權杖送出。
+operator-cli-login-summary = 以從 stdin 讀取的密碼登入 sdk，讓葉節點區域的 admin 能執行帳號操作。
+operator-cli-logout-summary = 在 sdk 結束操作員權杖並刪除其檔案。
 
 ## Arguments
 
@@ -75,8 +80,17 @@ operator-cli-import-not-export = { $file } 不是玩家匯出檔（{ $error }）
 operator-cli-time-before-1970 = 時間 { $time } 早於 1970 年。請傳入更晚的時間。
 operator-cli-read-failed = 無法讀取 { $path }：{ $error }。
 operator-cli-write-failed = 無法寫入 { $path }：{ $error }。
+operator-cli-sdk-missing = login 與 logout 會呼叫 sdk。請將 --sdk 或 OPEN_SHEN_SDK_URL 設為它的公開 URL。
+operator-cli-sdk-unreachable = 無法連線到 { $url } 的 sdk：{ $error }。
+operator-cli-sdk-refused = sdk 拒絕了：{ $error }
+operator-cli-sdk-garbled = sdk 的回應中沒有操作員權杖。請確認 --sdk 指向 sdk。
+operator-cli-operator-file-missing = 沒有儲存操作員權杖的位置。請設定 --operator-file 或 HOME。
+operator-cli-operator-expired = { $path } 中的操作員權杖已過期，帳號操作將不帶簽章送出。請重新執行 open-shen-cli login。
 
 ## Replies
+
+operator-cli-logged-in = 已以帳號 { $id } 登入，有效至 { $until }。經葉節點區域的帳號操作現在會帶有它的簽章。
+operator-cli-logged-out = 已登出。操作員權杖不再簽署任何內容。
 
 operator-cli-global-mail-sent = 已寄送全服郵件 { $id }。
 operator-cli-global-mail-revoked = 全服郵件 { $id } 已不再儲存。

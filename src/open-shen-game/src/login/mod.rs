@@ -29,6 +29,7 @@ use open_shen_proto::game::{
 use open_shen_transport::proto::TunnelSessionOpen;
 use open_shen_transport::tunnel::{ClientSeq, CloseReason, SessionKey};
 use open_shen_transport::{Context, HotfixConfig, TraceId, hotfix_for};
+use open_shen_transport::{OperatorKey, OperatorTokenKind};
 use open_shen_types::{AccountId, PermissionSet, Uid, UnixMillis};
 use tokio::sync::mpsc;
 use tokio::task::AbortHandle;
@@ -100,6 +101,8 @@ pub struct OnlineEntry {
     pub created_at: UnixMillis,
     /// sdk's `AccountInfo.updated_at_ms` last applied, shared with the login that entered it.
     pub account_updated_at: Arc<AtomicU64>,
+    /// The key of the session's combo token, which signs the player's account commands.
+    pub operator: Option<Arc<OperatorKey>>,
 }
 
 /// Every uid present in a world of this process. Std lock, never held across an await.
@@ -654,10 +657,16 @@ pub fn on_session_open(
         uid = opened.uid.0,
         trace = context.trace.map(field::display)
     );
+    let operator = <[u8; 32]>::try_from(open.operator_key.as_slice()).ok();
+    let operator = operator.map(|key| {
+        let key = OperatorKey::from_key(opened.account, OperatorTokenKind::Combo, key);
+        Arc::new(key)
+    });
     let driven = driver::Attempt {
         env: env.clone(),
         session,
         opened,
+        operator,
         context,
         hotfix,
         protocol_version: ProtocolVersion(open.protocol_version),
@@ -792,6 +801,7 @@ mod tests {
             permissions: PermissionSet::empty(),
             created_at: UnixMillis(0),
             account_updated_at: Default::default(),
+            operator: None,
         };
 
         env.login.locator.insert(Uid(10001), entry);
@@ -829,6 +839,7 @@ mod tests {
             permissions: PermissionSet::empty(),
             created_at: UnixMillis(0),
             account_updated_at: Default::default(),
+            operator: None,
         };
         let locator = &env.login.locator;
         for n in 0..10_000 {

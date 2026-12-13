@@ -2,7 +2,8 @@ use std::collections::HashSet;
 use std::sync::Arc;
 
 use open_shen_i18n::Locale;
-use open_shen_types::PermissionSet;
+use open_shen_transport::{OperatorKey, OperatorTokenKind};
+use open_shen_types::{AccountId, PermissionSet};
 use tonic::{Request, Status};
 
 use crate::AdminServerError;
@@ -10,6 +11,8 @@ use crate::config::TokenConfig;
 
 /// Shorter tokens are guessable. 32 bytes is what `openssl rand -base64 24` prints.
 const MIN_TOKEN_BYTES: usize = 32;
+/// `<account id>:<operator token>`, from `open-shen-cli login`.
+pub const OPERATOR_HEADER: &str = "x-operator-token";
 /// The same text for a missing header and a wrong token.
 pub(crate) fn bad_token(locale: Locale) -> Status {
     Status::unauthenticated(locale.text("admin-server-bad-token"))
@@ -34,6 +37,10 @@ pub struct TokenCaller {
     pub name: String,
     pub permissions: PermissionSet,
 }
+
+/// The operator key the CLI's login token makes, which signs this call's account calls.
+#[derive(Clone, Debug)]
+pub struct OperatorCaller(pub Arc<OperatorKey>);
 
 impl TokenAuth {
     /// Checks every token before any is accepted.
@@ -129,8 +136,30 @@ impl tonic::service::Interceptor for TokenAuth {
             permissions: entry.permissions.clone(),
         });
 
+        if let Some(value) = request.metadata().get(OPERATOR_HEADER) {
+            let key = value.to_str().ok().and_then(operator_key);
+            let Some(key) = key else {
+                let refused = self.locale.text("admin-server-bad-operator-token");
+                return Err(Status::unauthenticated(refused));
+            };
+            request
+                .extensions_mut()
+                .insert(OperatorCaller(Arc::new(key)));
+        }
+
         Ok(request)
     }
+}
+
+/// The key of `<account id>:<32 alphanumerics>`.
+///
+/// The token itself is dropped here.
+fn operator_key(value: &str) -> Option<OperatorKey> {
+    let (account, token) = value.split_once(':')?;
+    let account = AccountId(account.parse().ok()?);
+    let shaped = token.len() == 32 && token.bytes().all(|byte| byte.is_ascii_alphanumeric());
+
+    shaped.then(|| OperatorKey::from_token(account, OperatorTokenKind::Operator, token))
 }
 
 /// Length check, then a xor fold over every byte. No early exit.
@@ -220,6 +249,53 @@ mod tests {
                  as the bearer token.",
                 "{header:?}"
             );
+        }
+    }
+
+    const OPERATOR_TOKEN: &str = "Abc123Abc123Abc123Abc123Abc123Ab";
+
+    fn with_operator(value: &str) -> Request<()> {
+        let mut request = request(Some(&format!("Bearer {OPS}")));
+        let value = MetadataValue::try_from(value).unwrap();
+        request.metadata_mut().insert(OPERATOR_HEADER, value);
+        request
+    }
+
+    #[test]
+    fn the_operator_header_becomes_a_signing_key_and_the_token_is_dropped() {
+        let passed = auth()
+            .call(with_operator(&format!("7:{OPERATOR_TOKEN}")))
+            .unwrap();
+        let OperatorCaller(key) = passed.extensions().get::<OperatorCaller>().unwrap();
+        let expected =
+            OperatorKey::from_token(AccountId(7), OperatorTokenKind::Operator, OPERATOR_TOKEN);
+
+        assert_eq!(
+            (key.account(), key.kind()),
+            (AccountId(7), OperatorTokenKind::Operator)
+        );
+        assert_eq!(key.key(), expected.key());
+        assert!(!format!("{key:?}").contains(OPERATOR_TOKEN));
+
+        let plain = auth()
+            .call(request(Some(&format!("Bearer {OPS}"))))
+            .unwrap();
+        assert!(plain.extensions().get::<OperatorCaller>().is_none());
+    }
+
+    #[test]
+    fn a_malformed_operator_header_is_refused() {
+        let malformed = [
+            OPERATOR_TOKEN.to_owned(),
+            format!("x:{OPERATOR_TOKEN}"),
+            format!("7:{}", &OPERATOR_TOKEN[1..]),
+            format!("7:{}-", &OPERATOR_TOKEN[1..]),
+        ];
+
+        for value in malformed {
+            let status = auth().call(with_operator(&value)).unwrap_err();
+            assert_eq!(status.code(), tonic::Code::Unauthenticated, "{value}");
+            assert!(status.message().contains("open-shen-cli login"), "{value}");
         }
     }
 

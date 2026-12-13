@@ -47,6 +47,11 @@ operator-cli-plugins-send-param-kind = ประเภทเซิร์ฟเ�
 operator-cli-run-summary = เรียกใช้บรรทัดคำสั่งบนเกมที่ลงทะเบียนคำสั่งนั้นไว้
 operator-cli-shell-summary = พิมพ์บรรทัดคำสั่งพร้อมการเติมด้วย Tab จนกว่าจะกด Ctrl-D แสดงผลเป็นข้อความเท่านั้น สคริปต์จึงควรใช้ `run`
 operator-cli-shell-param-uid = ผู้เล่นที่บรรทัดคำสั่งมุ่งไปจนกว่า `target` จะเปลี่ยน
+operator-cli-param-sdk = URL สาธารณะของ sdk ที่ `login` และ `logout` เรียก เช่น `https://example.com`
+operator-cli-param-operator-file = ที่ที่ `login` เก็บโทเคนผู้ดูแล ถ้าไม่ระบุจะเป็น `~/.config/open-shen/operator`
+operator-cli-param-operator-token = โทเคนผู้ดูแลในรูป `<id บัญชี>:<โทเคน>` ส่งแทนโทเคนในไฟล์
+operator-cli-login-summary = เข้าสู่ sdk ด้วยรหัสผ่านที่อ่านจาก stdin เพื่อให้ admin ของรีเจียน leaf เรียกคำสั่งบัญชีได้
+operator-cli-logout-summary = ยุติโทเคนผู้ดูแลที่ sdk และลบไฟล์ของมัน
 
 ## Arguments
 
@@ -75,8 +80,17 @@ operator-cli-import-not-export = { $file } ไม่ใช่ไฟล์ส่�
 operator-cli-time-before-1970 = เวลา { $time } อยู่ก่อนปี 1970 ส่งเวลาที่ช้ากว่านั้น
 operator-cli-read-failed = อ่าน { $path } ไม่ได้: { $error }
 operator-cli-write-failed = เขียน { $path } ไม่ได้: { $error }
+operator-cli-sdk-missing = login และ logout เรียก sdk ให้ตั้ง --sdk หรือ OPEN_SHEN_SDK_URL เป็น URL สาธารณะของมัน
+operator-cli-sdk-unreachable = ติดต่อ sdk ที่ { $url } ไม่ได้: { $error }
+operator-cli-sdk-refused = sdk ปฏิเสธ: { $error }
+operator-cli-sdk-garbled = คำตอบของ sdk ไม่มีโทเคนผู้ดูแล ตรวจดูว่า --sdk ชี้ไปที่ sdk
+operator-cli-operator-file-missing = ไม่มีที่เก็บโทเคนผู้ดูแล ให้ตั้ง --operator-file หรือ HOME
+operator-cli-operator-expired = โทเคนผู้ดูแลใน { $path } หมดอายุแล้ว คำสั่งบัญชีจึงถูกส่งโดยไม่มีลายเซ็น ให้รัน open-shen-cli login อีกครั้ง
 
 ## Replies
+
+operator-cli-logged-in = เข้าสู่ระบบเป็นบัญชี { $id } จนถึง { $until } คำสั่งบัญชีที่ผ่านรีเจียน leaf จะมีลายเซ็นของบัญชีนี้
+operator-cli-logged-out = ออกจากระบบแล้ว โทเคนผู้ดูแลไม่ลงนามอะไรอีก
 
 operator-cli-global-mail-sent = ส่งจดหมายส่วนกลาง { $id } แล้ว
 operator-cli-global-mail-revoked = ไม่ได้เก็บจดหมายส่วนกลาง { $id } อีกต่อไป

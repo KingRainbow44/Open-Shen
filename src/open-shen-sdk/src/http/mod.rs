@@ -7,6 +7,7 @@ pub mod geoip;
 pub mod headers;
 pub mod login;
 pub(crate) mod luckycat;
+pub mod operator;
 pub mod patch;
 pub(crate) mod price_tier;
 pub mod register;
@@ -164,6 +165,8 @@ pub fn router(state: SdkState) -> Router {
         .route("/announcement/assets/{*path}", get(announce::asset))
         .route("/admin/mi18n/{*path}", get(mi18n))
         .route(luckycat::CHECKOUT_PATH, get(luckycat::pay_page))
+        .route(operator::LOGIN_PATH, post(operator::login))
+        .route(operator::LOGOUT_PATH, post(operator::logout))
         .fallback(luckycat::pay_page_or_unknown)
         .method_not_allowed_fallback(unknown)
         .layer(DefaultBodyLimit::max(BODY_LIMIT))

@@ -823,9 +823,15 @@ region's traffic.
 A region's account reaches only the sdk calls a region needs: token checks, account and setting
 reads, the audit log, gacha history links, and its own region's clock and maintenance settings.
 sdk also refuses anything else from a region's account, and any call that names another region.
-A leaf region's admin and in-game commands therefore cannot create, ban, unban, delete or
-reactivate accounts, change permissions, manage API keys, write other settings or manage sdk's
-plugins. Run those from the admin of a region on infra's host.
+
+The account calls (creating, banning, unbanning, deleting and reactivating accounts, permission
+changes, API keys and other regions' maintenance windows) also reach sdk from a region's account,
+but sdk serves them only when an operator account signed them. The admin CLI signs in with
+`open-shen-cli login`, and players holding the permission nodes sign their in-game `permission`
+commands with their own login. sdk checks the signature, the account's standing and its
+permission nodes on each call ([ADMINISTRATION.md](ADMINISTRATION.md#signing-in-as-an-operator)).
+The game server's console belongs to no account and cannot make these calls on a leaf region. A
+leaf region cannot manage sdk's or dispatch's plugins.
 
 Only the two NATS servers speak across the hosts, so the certificate may come from your own CA.
 
@@ -902,8 +908,8 @@ region off.
 The admin CLI's `--region` sends a call through NATS to another region. A region on its own leaf
 can send only to itself, so its admin answers for its own region alone. For a call to another
 region, use that region's own admin, or the admin of a region on infra's host, which reaches every
-region through infra's NATS. The account commands that a leaf region's admin cannot run also go
-through a region on infra's host.
+region through infra's NATS. Account commands do not need another region: a leaf region's admin
+makes them once the operator has signed in with `open-shen-cli login`.
 
 ### When the link is down
 
@@ -913,7 +919,8 @@ Anything that needs infra fails until the link returns:
 - **Logins.** Dispatch loses the region's gates within about 15 seconds and answers "No gate
   available". A gate cannot verify a login token, and a game cannot read the account, without sdk.
 - **Account commands.** `account`, ban, permission and audit commands report that the SDK server
-  is unavailable.
+  is unavailable, signed or not. `open-shen-cli login` does not need the link, since it calls sdk
+  directly.
 - **The rest of sdk.** Settings and the shared clock.
 - **Calls into the region.** sdk's gacha history page for the region's players, and admin calls
   to the region from a region on infra's host.

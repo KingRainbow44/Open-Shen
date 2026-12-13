@@ -47,6 +47,11 @@ operator-cli-plugins-send-param-kind = `game` などのサーバー種別。省�
 operator-cli-run-summary = コマンドを登録したゲームでコマンドラインを実行します。
 operator-cli-shell-summary = Ctrl-D を押すまで Tab 補完付きでコマンドラインを入力します。テキストのみなので、スクリプトには `run` を使ってください。
 operator-cli-shell-param-uid = `target` で変更するまで、各行がターゲットにするプレイヤー。
+operator-cli-param-sdk = `login` と `logout` が呼ぶ sdk の公開 URL。例: `https://example.com`。
+operator-cli-param-operator-file = `login` がオペレータートークンを保存する場所。省略時は `~/.config/open-shen/operator`。
+operator-cli-param-operator-token = `<アカウント ID>:<トークン>` 形式のオペレータートークン。ファイルの代わりに送信されます。
+operator-cli-login-summary = stdin から読んだパスワードで sdk にサインインし、リーフリージョンの admin がアカウント操作を行えるようにします。
+operator-cli-logout-summary = sdk でオペレータートークンを終了し、そのファイルを削除します。
 
 ## Arguments
 
@@ -75,8 +80,17 @@ operator-cli-import-not-export = { $file } はプレイヤーのエクスポー�
 operator-cli-time-before-1970 = 時刻 { $time } は 1970 年より前です。それより後の時刻を渡してください。
 operator-cli-read-failed = { $path } を読み取れませんでした：{ $error }。
 operator-cli-write-failed = { $path } に書き込めませんでした：{ $error }。
+operator-cli-sdk-missing = login と logout は sdk を呼びます。--sdk または OPEN_SHEN_SDK_URL に公開 URL を設定してください。
+operator-cli-sdk-unreachable = { $url } の sdk に接続できませんでした: { $error }。
+operator-cli-sdk-refused = sdk が拒否しました: { $error }
+operator-cli-sdk-garbled = sdk の応答にオペレータートークンがありません。--sdk が sdk を指しているか確認してください。
+operator-cli-operator-file-missing = オペレータートークンの保存先がありません。--operator-file または HOME を設定してください。
+operator-cli-operator-expired = { $path } のオペレータートークンは期限切れのため、アカウント操作は署名なしで送られます。open-shen-cli login をもう一度実行してください。
 
 ## Replies
+
+operator-cli-logged-in = アカウント { $id } として { $until } までサインインしました。リーフリージョン経由のアカウント操作にはその署名が付きます。
+operator-cli-logged-out = サインアウトしました。オペレータートークンはもう何も署名しません。
 
 operator-cli-global-mail-sent = 全体メール { $id } を送信しました。
 operator-cli-global-mail-revoked = 全体メール { $id } はもう保存されていません。

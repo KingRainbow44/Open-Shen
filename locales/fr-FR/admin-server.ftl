@@ -3,6 +3,7 @@
 ## The admin server's own refusals, in its `[admin] language`.
 
 admin-server-bad-token = Le jeton est absent ou invalide. Envoyez l'un des jetons de [[admin.tokens]] comme jeton bearer.
+admin-server-bad-operator-token = Le jeton d'opérateur n'est pas un identifiant de compte suivi d'un jeton de connexion. Relancez open-shen-cli login.
 admin-server-permission-denied = Vous n'avez pas la permission { $node }, nécessaire à cette requête.
 admin-server-region-needed = Cette requête a besoin d'une région. Indiquez-en une.
 admin-server-bad-region = { $region } n'est pas un nom de région. Un nom de région compte au plus { $max } lettres minuscules, chiffres et tirets bas, commence par une lettre et n'est pas « global ».

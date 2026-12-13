@@ -48,6 +48,11 @@ operator-cli-plugins-send-param-kind = Một loại máy chủ như `game`; bỏ
 operator-cli-run-summary = Chạy một dòng lệnh trên máy chủ game đã đăng ký nó.
 operator-cli-shell-summary = Gõ các dòng lệnh với tự hoàn thành bằng Tab cho đến Ctrl-D; chỉ văn bản, nên script dùng `run`.
 operator-cli-shell-param-uid = Người chơi mà các dòng lệnh nhắm đến cho đến khi `target` thay đổi.
+operator-cli-param-sdk = URL công khai của sdk mà `login` và `logout` gọi tới, ví dụ `https://example.com`.
+operator-cli-param-operator-file = Nơi `login` lưu token người vận hành; mặc định là `~/.config/open-shen/operator`.
+operator-cli-param-operator-token = Token người vận hành dạng `<id tài khoản>:<token>`, được gửi thay cho token trong tệp.
+operator-cli-login-summary = Đăng nhập vào sdk bằng mật khẩu đọc từ stdin, để admin của vùng leaf có thể thực hiện lệnh tài khoản.
+operator-cli-logout-summary = Kết thúc token người vận hành tại sdk và xóa tệp của nó.
 
 ## Arguments
 
@@ -76,8 +81,17 @@ operator-cli-import-not-export = { $file } không phải là bản xuất ngư�
 operator-cli-time-before-1970 = Thời gian { $time } trước năm 1970. Hãy truyền thời gian muộn hơn.
 operator-cli-read-failed = Không thể đọc { $path }: { $error }.
 operator-cli-write-failed = Không thể ghi { $path }: { $error }.
+operator-cli-sdk-missing = login và logout gọi sdk. Hãy đặt --sdk hoặc OPEN_SHEN_SDK_URL thành URL công khai của nó.
+operator-cli-sdk-unreachable = Không thể kết nối sdk tại { $url }: { $error }.
+operator-cli-sdk-refused = sdk đã từ chối: { $error }
+operator-cli-sdk-garbled = Phản hồi của sdk không có token người vận hành. Hãy kiểm tra --sdk có trỏ tới sdk không.
+operator-cli-operator-file-missing = Không có nơi lưu token người vận hành. Hãy đặt --operator-file hoặc HOME.
+operator-cli-operator-expired = Token người vận hành trong { $path } đã hết hạn, nên lệnh tài khoản được gửi không có chữ ký. Hãy chạy lại open-shen-cli login.
 
 ## Replies
+
+operator-cli-logged-in = Đã đăng nhập bằng tài khoản { $id } đến { $until }. Lệnh tài khoản qua vùng leaf giờ mang chữ ký của nó.
+operator-cli-logged-out = Đã đăng xuất. Token người vận hành không còn ký gì nữa.
 
 operator-cli-global-mail-sent = Đã gửi thư toàn cục { $id }.
 operator-cli-global-mail-revoked = Thư toàn cục { $id } không còn được lưu.

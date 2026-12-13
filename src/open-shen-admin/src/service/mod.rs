@@ -17,7 +17,7 @@ use open_shen_transport::{Region, Scope, ServerId};
 use open_shen_types::{AccountId, PermissionNode, PermissionSet, Uid, UnixMillis};
 use tonic::{Request, Response, Status};
 
-use crate::auth::{TokenCaller, bad_token};
+use crate::auth::{OperatorCaller, TokenCaller, bad_token};
 use status::status;
 
 /// The gRPC methods: the token's check, then the router call that does the work.
@@ -31,6 +31,8 @@ pub struct Admin {
 struct Call {
     token: TokenCaller,
     caller: Caller,
+    /// Signs the account calls with the CLI's operator token, when it sent one.
+    router: AdminRouter,
 }
 
 impl Admin {
@@ -53,7 +55,11 @@ impl Admin {
         let token = token(request, self.locale)?;
         let caller = Caller::Token(token.name.clone());
         let Some(missing) = nodes.iter().find(|node| !token.permissions.allows(node)) else {
-            return Ok(Call { token, caller });
+            let router = match request.extensions().get::<OperatorCaller>() {
+                Some(OperatorCaller(key)) => self.router.signed_by(key.clone()),
+                None => self.router.clone(),
+            };
+            return Ok(Call { token, caller, router });
         };
 
         Err(self
@@ -143,7 +149,7 @@ impl Admin {
         let op = standing_op(change, "account");
         let call = self.check(&request, &op, None, None, &[node]).await?;
         let account = AccountId(request.get_ref().account_id);
-        let changed = self
+        let changed = call
             .router
             .account_standing(&call.caller, change, account)
             .await;
@@ -291,7 +297,7 @@ impl AdminService for Admin {
             .check(&request, "create_account", None, None, &[node])
             .await?;
         let create = convert::create_account(request.into_inner());
-        let created = self
+        let created = call
             .router
             .create_account(&call.caller, &call.token.permissions, create)
             .await;
@@ -308,7 +314,7 @@ impl AdminService for Admin {
             .check(&request, "set_permissions", None, None, &[node])
             .await?;
         let change = convert::set_permissions(request.into_inner());
-        let changed = self
+        let changed = call
             .router
             .set_permissions(&call.caller, &call.token.permissions, change, None)
             .await;
@@ -613,7 +619,7 @@ impl AdminService for Admin {
             .check(&request, "ban_account", None, None, &[node])
             .await?;
         let ban = convert::ban_account(request.into_inner());
-        let banned = self.router.ban_account(&call.caller, ban).await;
+        let banned = call.router.ban_account(&call.caller, ban).await;
 
         account_reply(banned, self.locale)
     }
@@ -894,7 +900,7 @@ impl AdminService for Admin {
             .check(&request, "replace_permissions", None, None, &[node])
             .await?;
         let replace = convert::replace_permissions(request.into_inner());
-        let replaced = self
+        let replaced = call
             .router
             .replace_permissions(&call.caller, &call.token.permissions, replace, None)
             .await;
@@ -929,7 +935,7 @@ impl AdminService for Admin {
                 return Err(bad(refused, self.locale));
             }
         };
-        let set = self
+        let set = call
             .router
             .set_maintenance(&call.caller, region, Some(window))
             .await;
@@ -946,7 +952,7 @@ impl AdminService for Admin {
         let call = self
             .check(&request, "clear_maintenance", Some(&region), None, &[node])
             .await?;
-        let cleared = self
+        let cleared = call
             .router
             .set_maintenance(&call.caller, region, None)
             .await;
@@ -989,7 +995,7 @@ impl AdminService for Admin {
                 .await);
         }
 
-        let created = self.router.create_api_key(&call.caller, name).await;
+        let created = call.router.create_api_key(&call.caller, name).await;
 
         let created = created.map_err(|error| bad(error, self.locale))?;
         let reply = v1::CreateApiKeyReply {
@@ -1008,7 +1014,7 @@ impl AdminService for Admin {
         let call = self
             .check(&request, "list_api_keys", None, None, &[node])
             .await?;
-        let listed = self.router.list_api_keys(&call.caller).await;
+        let listed = call.router.list_api_keys(&call.caller).await;
 
         let keys = listed
             .map_err(|error| bad(error, self.locale))?
@@ -1028,7 +1034,7 @@ impl AdminService for Admin {
         let op = format!("revoke_api_key {name}");
         let node = AdminNode::ApiKeyRevoke.node();
         let call = self.check(&request, &op, None, None, &[node]).await?;
-        let revoked = self.router.revoke_api_key(&call.caller, name).await;
+        let revoked = call.router.revoke_api_key(&call.caller, name).await;
 
         empty(revoked, self.locale)
     }

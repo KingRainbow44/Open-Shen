@@ -464,7 +464,8 @@ its last write, and the website's budgets in the `global_budgets` bucket, which 
 after 24 hours. `login_failures_per_account`, `login_failures_per_address` and the website's
 register, sign-in, redeem and rename budgets then hold across every sdk that uses the same domain.
 The website's flood guard of 120 requests per address per minute is always counted by each sdk on
-its own.
+its own. sdk also records each operator signature's nonce in the `global_operator_nonces` bucket
+for 5 minutes, so a signature is accepted once by all sdk copies together.
 
 ```toml
 [sdk]
@@ -473,7 +474,8 @@ limits_max_bytes = 67108864   # each bucket's cap in JetStream; the default is 6
 
 - **An sdk without the buckets.** An sdk that cannot open a bucket, an sdk on the hub broker among
   them, logs `failed logins are counted by this sdk alone` or `web budgets are counted by this sdk
-  alone` and counts on its own.
+  alone` and counts on its own. Without the nonce bucket it logs `operator signatures are refused,
+  no nonce bucket` and refuses every signed call, since it could not detect a replay.
 - **A slow or stopped JetStream.** A call that does not answer within 500 ms counts as an outage.
   The sdk then counts on its own for 5 seconds and logs `limits fell back to this sdk's own count`.
   A sign-in waits on the bucket only while its password is checked, so at most 500 ms is added to
@@ -620,6 +622,22 @@ gate_addresses = { na = "203.0.113.8:22103" }           # a gate per region, as 
   unmatched value at `debug`.
 - With neither a matching entry nor `gate_address`, sdk answers 404 and the client tries the
   official addresses.
+
+## Operator tokens (`[sdk] operator_token_ttl_secs`)
+
+`open-shen-cli login` signs in to sdk and keeps an operator token. Through a region on its own
+NATS leaf node, the admin server signs account calls with it
+([ADMINISTRATION.md](ADMINISTRATION.md#signing-in-as-an-operator)).
+
+```toml
+[sdk]
+operator_token_ttl_secs = 43200   # the default: 12 hours
+```
+
+- The token signs nothing after this time. The operator runs `open-shen-cli login` again.
+- A shorter lifetime shortens the time a region host that is taken over can sign calls for the
+  operators who used it.
+- 0 stops sdk at startup.
 
 ## Metrics (`[metrics]`)
 

@@ -4,6 +4,7 @@ mod game_login;
 mod limiter;
 mod name;
 mod one_time;
+mod operator;
 mod password;
 mod recovery;
 mod self_service;
@@ -38,6 +39,8 @@ pub use game_login::GAME_LOGIN_TTL;
 pub use limiter::{LIMITS_BUCKET, LOGIN_WINDOW, LimitKey, LoginLimiter};
 pub use name::{Email, NameError, Username};
 pub use one_time::OneTimeKind;
+pub(crate) use operator::signed_nodes;
+pub use operator::{NONCE_TTL, NONCES_BUCKET, OperatorRefusal};
 pub use password::{ClientPassword, PasswordError, PasswordPolicy};
 pub(crate) use shared::address_key;
 pub use shared::{Reserved, SHARED_TIMEOUT};
@@ -54,7 +57,7 @@ static THROTTLED: AtomicU32 = AtomicU32::new(0);
 /// What an unknown account's password is checked against, so it takes as long as a known one.
 static DECOY_HASH: OnceCell<String> = OnceCell::const_new();
 
-const REVOKED_ON_DELETE: [TokenKind; 8] = [
+const REVOKED_ON_DELETE: [TokenKind; 9] = [
     TokenKind::Session,
     TokenKind::Combo,
     TokenKind::Authkey,
@@ -63,6 +66,7 @@ const REVOKED_ON_DELETE: [TokenKind; 8] = [
     TokenKind::EmailVerify,
     TokenKind::EmailChange,
     TokenKind::GameLogin,
+    TokenKind::Operator,
 ];
 
 /// Read once the write lock is held, so stamps follow commit order.
@@ -89,6 +93,8 @@ pub struct Accounts {
     delete_grace: Duration,
     limiter: Arc<LoginLimiter>,
     budgets: Windows,
+    /// `None` refuses every operator signature, since a replay could go unseen.
+    nonces: Option<Kv>,
     changed: Arc<Mutex<Option<ChangeSender>>>,
     /// Held from an account write to its queued change, so the queue keeps this sdk's commit order.
     writes: Arc<tokio::sync::Mutex<()>>,
@@ -222,6 +228,7 @@ impl Accounts {
                 password_reset: Duration::from_secs(frontend.password_reset_ttl_secs),
                 email_verify: Duration::from_secs(frontend.email_verification_ttl_secs),
                 email_change: Duration::from_secs(frontend.email_change_ttl_secs),
+                operator: Duration::from_secs(config.operator_token_ttl_secs),
             },
             require_email_verification: frontend.require_email_verification,
             delete_grace: Duration::from_secs(config.delete_grace_secs),
@@ -232,6 +239,7 @@ impl Accounts {
                     .expect("sdk.login_failures_per_address checked by load_config"),
             )),
             budgets: Windows::new(None),
+            nonces: None,
             changed: Arc::default(),
             writes: Arc::default(),
         }
@@ -884,7 +892,8 @@ impl Accounts {
             | TokenKind::PasswordReset
             | TokenKind::EmailVerify
             | TokenKind::EmailChange
-            | TokenKind::GameLogin => check_not_deleted(&row),
+            | TokenKind::GameLogin
+            | TokenKind::Operator => check_not_deleted(&row),
         };
 
         if let Err(refused) = admitted {

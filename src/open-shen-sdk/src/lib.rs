@@ -26,7 +26,7 @@ use tokio::task::JoinSet;
 use tokio_util::sync::CancellationToken;
 use tracing::{error, info, warn};
 
-use crate::accounts::{Accounts, LIMITS_BUCKET, LOGIN_WINDOW, run_sweep};
+use crate::accounts::{Accounts, LIMITS_BUCKET, LOGIN_WINDOW, NONCE_TTL, NONCES_BUCKET, run_sweep};
 use crate::api::FrontendState;
 use crate::api::auth::ApiKeys;
 use crate::api::limit::{BUDGETS_BUCKET, BUDGETS_TTL};
@@ -152,7 +152,7 @@ pub async fn start(
     Ok(HttpService { listen: config.http.listen, router, background })
 }
 
-/// Without the KV, each sdk counts failed logins and web budgets alone, as before it had one.
+/// Without the KV, each sdk counts failed logins and web budgets alone and refuses signatures.
 async fn share_limits(mut accounts: Accounts, broker: &Broker, max_bytes: u64) -> Accounts {
     match Kv::open_capped(broker, LIMITS_BUCKET, Some(LOGIN_WINDOW), max_bytes).await {
         Ok(limits) => accounts = accounts.with_shared_limits(limits),
@@ -160,9 +160,14 @@ async fn share_limits(mut accounts: Accounts, broker: &Broker, max_bytes: u64) -
     }
 
     match Kv::open_capped(broker, BUDGETS_BUCKET, Some(BUDGETS_TTL), max_bytes).await {
-        Ok(budgets) => accounts.with_shared_budgets(budgets),
+        Ok(budgets) => accounts = accounts.with_shared_budgets(budgets),
+        Err(error) => warn!("web budgets are counted by this sdk alone: {error}"),
+    }
+
+    match Kv::open_capped(broker, NONCES_BUCKET, Some(NONCE_TTL), max_bytes).await {
+        Ok(nonces) => accounts.with_operator_nonces(nonces),
         Err(error) => {
-            warn!("web budgets are counted by this sdk alone: {error}");
+            warn!("operator signatures are refused, no nonce bucket: {error}");
             accounts
         }
     }

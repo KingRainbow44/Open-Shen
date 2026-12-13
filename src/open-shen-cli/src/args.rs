@@ -27,6 +27,12 @@ pub struct Cli {
     pub token: String,
     #[arg(long, env = "OPEN_SHEN_ADMIN_CA")]
     pub ca: Option<PathBuf>,
+    #[arg(long, env = "OPEN_SHEN_SDK_URL")]
+    pub sdk: Option<String>,
+    #[arg(long, env = "OPEN_SHEN_OPERATOR_FILE")]
+    pub operator_file: Option<PathBuf>,
+    #[arg(long, env = "OPEN_SHEN_OPERATOR_TOKEN", hide_env_values = true)]
+    pub operator_token: Option<String>,
     #[arg(long, default_value = "")]
     pub region: String,
     #[arg(long, value_enum, default_value_t = Output::Text)]
@@ -75,6 +81,10 @@ pub enum Command {
         #[arg(long, value_parser = clap::value_parser!(u32).range(1..))]
         uid: Option<u32>,
     },
+    Login {
+        username: String,
+    },
+    Logout,
 }
 
 #[derive(Debug, Subcommand)]

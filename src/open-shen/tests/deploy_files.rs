@@ -366,8 +366,12 @@ fn admin_and_cli_share_the_admin_tls_volume() {
         let admin = service_running(compose, "open-shen-admin");
         let dir = admin_tls_dir(name, &admin);
         let cli = service_running(compose, "open-shen-cli");
-        let mount = format!("volumes: [\"admin-tls:{dir}:ro\"]");
-        let mounted = cli.lines().any(|line| line.trim() == mount);
+        let mount = format!("\"admin-tls:{dir}:ro\"");
+        let volumes = cli
+            .lines()
+            .map(str::trim)
+            .filter(|line| line.starts_with("volumes: ["));
+        let mounted = volumes.into_iter().any(|line| line.contains(&mount));
         assert!(mounted, "{name}: cli does not mount admin-tls at {dir}");
         let ca = format!("{dir}/cert.pem");
         assert_eq!(
@@ -583,6 +587,7 @@ fn region_needs() -> BTreeSet<(String, String)> {
     let global = |op: &str| format!("global.sdk.{op}");
     let mut needs: BTreeSet<_> = sdk::REGION_RPCS
         .iter()
+        .chain(&sdk::SIGNED_RPCS)
         .map(|op| ("service".to_owned(), global(op)))
         .collect();
     needs.extend(
@@ -632,6 +637,26 @@ fn every_leaf_region_imports_exactly_what_the_catalogue_says_it_needs() {
     for region in ["eu", "na"] {
         let header = format!("region_{region}: {{");
         assert_eq!(infra_imports(&accounts, &header), needs, "{region}");
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn every_leaf_region_imports_the_rpcs_an_operator_signs() {
+    let script = inline_config(INFRA_LEAF_COMPOSE, "nats-leaf-accounts").replace("$$", "$");
+    let script = script.replace("cat > /etc/nats/leaf-accounts.conf <<EOF", "cat <<EOF");
+    let script = script.replace("exec nats-server -c /etc/nats/leaf.conf", "exit 0");
+    let output = std::process::Command::new("sh")
+        .args(["-c", &script])
+        .env("NATS_LEAF_USERS", format!("eu:{}", "ab".repeat(16)))
+        .output()
+        .unwrap();
+    let accounts = String::from_utf8(output.stdout).unwrap();
+
+    let imports = infra_imports(&accounts, "region_eu: {");
+    for operation in sdk::SIGNED_RPCS {
+        let import = ("service".to_owned(), format!("global.sdk.{operation}"));
+        assert!(imports.contains(&import), "{operation}");
     }
 }
 

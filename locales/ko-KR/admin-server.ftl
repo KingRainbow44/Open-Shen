@@ -3,6 +3,7 @@
 ## The admin server's own refusals, in its `[admin] language`.
 
 admin-server-bad-token = 토큰이 없거나 올바르지 않습니다. [[admin.tokens]]에 있는 토큰 중 하나를 Bearer 토큰으로 보내세요.
+admin-server-bad-operator-token = 운영자 토큰이 계정 ID와 로그인 토큰 형식이 아닙니다. open-shen-cli login을 다시 실행하세요.
 admin-server-permission-denied = 이 요청에 필요한 권한 { $node }이(가) 없습니다.
 admin-server-region-needed = 이 요청에는 리전이 필요합니다. 리전을 지정하세요.
 admin-server-bad-region = { $region }은(는) 리전 이름이 아닙니다. 리전 이름은 소문자, 숫자, 밑줄로 된 최대 { $max }자이며, 영문자로 시작하고 "global"이 아니어야 합니다.

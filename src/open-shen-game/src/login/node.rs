@@ -840,6 +840,7 @@ mod tests {
             permissions: PermissionSet::empty(),
             created_at: UnixMillis(0),
             account_updated_at: Default::default(),
+            operator: None,
         };
 
         harness.env.login.locator.insert(Uid(10001), online);

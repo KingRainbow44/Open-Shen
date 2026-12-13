@@ -48,6 +48,11 @@ operator-cli-plugins-send-param-kind = A server kind such as `game`; every kind 
 operator-cli-run-summary = Runs a command line on a game that registered it.
 operator-cli-shell-summary = Types command lines with Tab completion until Ctrl-D; text only, so scripts use `run`.
 operator-cli-shell-param-uid = The player lines aim at until `target` changes it.
+operator-cli-param-sdk = The sdk's public URL that `login` and `logout` call, such as `https://example.com`.
+operator-cli-param-operator-file = Where `login` keeps the operator token; `~/.config/open-shen/operator` when left out.
+operator-cli-param-operator-token = An operator token as `<account id>:<token>`, sent instead of the file's.
+operator-cli-login-summary = Signs in to the sdk with the password read from stdin, so a leaf region's admin can make account calls.
+operator-cli-logout-summary = Ends the operator token at the sdk and removes its file.
 
 ## Arguments
 
@@ -76,8 +81,17 @@ operator-cli-import-not-export = { $file } is not a player export ({ $error }). 
 operator-cli-time-before-1970 = The time { $time } is before 1970. Pass a later time.
 operator-cli-read-failed = Could not read { $path }: { $error }.
 operator-cli-write-failed = Could not write { $path }: { $error }.
+operator-cli-sdk-missing = login and logout call the sdk. Set --sdk or OPEN_SHEN_SDK_URL to its public URL.
+operator-cli-sdk-unreachable = Could not reach the sdk at { $url }: { $error }.
+operator-cli-sdk-refused = The sdk refused: { $error }
+operator-cli-sdk-garbled = The sdk's answer holds no operator token. Check that --sdk names the sdk.
+operator-cli-operator-file-missing = There is nowhere to keep the operator token. Set --operator-file or HOME.
+operator-cli-operator-expired = The operator token in { $path } has expired, so account calls go unsigned. Run open-shen-cli login again.
 
 ## Replies
+
+operator-cli-logged-in = Signed in as account { $id } until { $until }. Account calls through a leaf region now carry its signature.
+operator-cli-logged-out = Signed out. The operator token no longer signs anything.
 
 operator-cli-global-mail-sent = Sent global mail { $id }.
 operator-cli-global-mail-revoked = Global mail { $id } is no longer stored.

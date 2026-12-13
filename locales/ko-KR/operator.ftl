@@ -47,6 +47,11 @@ operator-cli-plugins-send-param-kind = `game` 같은 서버 종류. 생략하면
 operator-cli-run-summary = 명령어를 등록한 게임에서 명령줄을 실행합니다.
 operator-cli-shell-summary = Ctrl-D를 누를 때까지 Tab 자동 완성으로 명령줄을 입력합니다. 텍스트 전용이므로 스크립트는 `run`을 쓰세요.
 operator-cli-shell-param-uid = `target`으로 바꾸기 전까지 각 줄이 대상으로 하는 플레이어입니다.
+operator-cli-param-sdk = `login`과 `logout`이 호출하는 sdk의 공개 URL. 예: `https://example.com`.
+operator-cli-param-operator-file = `login`이 운영자 토큰을 보관하는 곳. 생략하면 `~/.config/open-shen/operator`.
+operator-cli-param-operator-token = `<계정 ID>:<토큰>` 형식의 운영자 토큰. 파일의 토큰 대신 보냅니다.
+operator-cli-login-summary = stdin에서 읽은 비밀번호로 sdk에 로그인하여 리프 리전의 admin이 계정 호출을 할 수 있게 합니다.
+operator-cli-logout-summary = sdk에서 운영자 토큰을 끝내고 파일을 삭제합니다.
 
 ## Arguments
 
@@ -75,8 +80,17 @@ operator-cli-import-not-export = { $file }은(는) 플레이어 내보내기 파
 operator-cli-time-before-1970 = 시각 { $time }은(는) 1970년 이전입니다. 더 늦은 시각을 넘기세요.
 operator-cli-read-failed = { $path }을(를) 읽을 수 없습니다: { $error }.
 operator-cli-write-failed = { $path }에 쓸 수 없습니다: { $error }.
+operator-cli-sdk-missing = login과 logout은 sdk를 호출합니다. --sdk 또는 OPEN_SHEN_SDK_URL을 공개 URL로 설정하세요.
+operator-cli-sdk-unreachable = { $url }의 sdk에 연결할 수 없습니다: { $error }.
+operator-cli-sdk-refused = sdk가 거부했습니다: { $error }
+operator-cli-sdk-garbled = sdk의 응답에 운영자 토큰이 없습니다. --sdk가 sdk를 가리키는지 확인하세요.
+operator-cli-operator-file-missing = 운영자 토큰을 보관할 곳이 없습니다. --operator-file 또는 HOME을 설정하세요.
+operator-cli-operator-expired = { $path }의 운영자 토큰이 만료되어 계정 호출이 서명 없이 전송됩니다. open-shen-cli login을 다시 실행하세요.
 
 ## Replies
+
+operator-cli-logged-in = 계정 { $id }(으)로 { $until }까지 로그인했습니다. 리프 리전을 거치는 계정 호출에 이제 서명이 붙습니다.
+operator-cli-logged-out = 로그아웃했습니다. 운영자 토큰은 더 이상 아무것도 서명하지 않습니다.
 
 operator-cli-global-mail-sent = 전체 메일 { $id }을(를) 보냈습니다.
 operator-cli-global-mail-revoked = 전체 메일 { $id }은(는) 더 이상 저장되어 있지 않습니다.

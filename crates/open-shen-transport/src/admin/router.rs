@@ -1,4 +1,5 @@
 use std::collections::HashSet;
+use std::sync::Arc;
 use std::time::Duration;
 
 use base64::Engine;
@@ -20,7 +21,7 @@ use super::{
     SuggestCommandReq, SuggestCommandRsp, WorldMembersOp, admin_op, check_grant,
 };
 use crate::address::identity::{Region, Scope, ServerId, ServiceKind};
-use crate::address::subject::SubjectError;
+use crate::address::subject::{Subject, SubjectError};
 use crate::address::typed::{Route, Rpc};
 use crate::broker::Broker;
 use crate::broker::incoming::FailStatus;
@@ -43,16 +44,24 @@ use crate::proto::{
 };
 use crate::settings::{ClockSetting, StopServerWindow, clock_key, maintenance_key};
 use crate::wire::envelope::Context;
+use crate::wire::operator::OperatorKey;
 
 /// Sends each admin op to the server that owns it, and writes one audit row per call.
 #[derive(Clone)]
 pub struct AdminRouter {
     pub(super) broker: Broker,
+    /// Signs the sdk calls in `sdk::SIGNED_RPCS`, so a leaf region's sdk serves them.
+    operator: Option<Arc<OperatorKey>>,
 }
 
 impl AdminRouter {
     pub fn new(broker: Broker) -> Self {
-        Self { broker }
+        Self { broker, operator: None }
+    }
+
+    /// This router, signing its account calls as the key's account.
+    pub fn signed_by(&self, key: Arc<OperatorKey>) -> Self {
+        Self { operator: Some(key), ..self.clone() }
     }
 
     pub async fn run(&self, request: AdminRequest) -> Result<AdminOutcome, AdminError> {
@@ -729,7 +738,13 @@ impl AdminRouter {
     ) -> Result<R, AdminError> {
         let route = route.map_err(|error| AdminError::Internal(error.to_string()))?;
         let context = Context::new_trace();
-        let rsp = self.broker.request(&route, request, &context).await;
+        let rsp = match &self.operator {
+            Some(key) if signed(&route.subject) => {
+                let broker = &self.broker;
+                broker.request_signed(&route, request, &context, key).await
+            }
+            _ => self.broker.request(&route, request, &context).await,
+        };
 
         rsp.map_err(|error| broker_error(service, error))
     }
@@ -2110,6 +2125,11 @@ fn import_error(error: BrokerError) -> AdminError {
     }
 }
 
+fn signed(subject: &Subject) -> bool {
+    let operation = subject.as_str().strip_prefix("global.sdk.");
+    operation.is_some_and(|operation| sdk::SIGNED_RPCS.contains(&operation))
+}
+
 pub(super) fn broker_error(service: &'static str, error: BrokerError) -> AdminError {
     match error {
         BrokerError::NoResponders { .. } | BrokerError::Closed => {
@@ -2161,6 +2181,7 @@ mod tests {
         SendGlobalMailRsp, SendMailRsp, ServerStatus, SetCalendarEntriesRsp, SetPermissionsRsp,
         UidReq, online_count_rsp,
     };
+    use crate::wire::operator::OperatorTokenKind;
 
     const UID: Uid = Uid(100_000_001);
     const QUEUED_GRANT: &str =
@@ -4023,6 +4044,59 @@ mod tests {
         assert_eq!(banned.unwrap().account_id, 7);
         assert_eq!(bans.recv().await.unwrap(), ban);
         assert!(kicks.try_recv().is_err());
+    }
+
+    #[tokio::test]
+    async fn a_signed_router_signs_the_signed_sdk_calls_only() {
+        let bus = InProcessBus::new();
+        let sdk = broker(&bus, ServiceKind::Sdk, 1);
+        let (signed, mut proofs) = unbounded_channel();
+        let mut bans = sdk
+            .serve(&sdk.route(&sdk::ACCOUNT_BAN), Delivery::Fanout)
+            .await
+            .unwrap();
+        let mut gets = sdk
+            .serve(&sdk.route(&sdk::ACCOUNT_GET), Delivery::Fanout)
+            .await
+            .unwrap();
+        let ban_proofs = signed.clone();
+        tokio::spawn(async move {
+            while let Some(request) = bans.next().await {
+                ban_proofs.send(("ban", request.operator.clone())).unwrap();
+                let reply = AccountRsp {
+                    account: Some(account("")),
+                    ..AccountRsp::default()
+                };
+                request.reply(&reply).await.unwrap();
+            }
+        });
+        tokio::spawn(async move {
+            while let Some(request) = gets.next().await {
+                signed.send(("get", request.operator.clone())).unwrap();
+                let reply = GetAccountRsp {
+                    account: Some(account("")),
+                    ..GetAccountRsp::default()
+                };
+                request.reply(&reply).await.unwrap();
+            }
+        });
+        let _audits = answered_audits(&bus).await;
+        let kind = OperatorTokenKind::Operator;
+        let key = OperatorKey::from_token(AccountId(7), kind, "Abc123Abc123Abc123Abc123Abc123Ab");
+        let router = router(&bus).signed_by(Arc::new(key));
+
+        let ban = BanAccountReq { account_id: 7, ..BanAccountReq::default() };
+        router.ban_account(&token(), ban).await.unwrap();
+        let get = GetAccountReq {
+            key: Some(get_account_req::Key::AccountId(7)),
+            ..GetAccountReq::default()
+        };
+        router.get_account(&token(), get).await.unwrap();
+
+        let (name, proof) = proofs.recv().await.unwrap();
+        assert_eq!(name, "ban");
+        assert_eq!(proof.unwrap().account, AccountId(7));
+        assert!(matches!(proofs.recv().await.unwrap(), ("get", None)));
     }
 
     #[tokio::test]

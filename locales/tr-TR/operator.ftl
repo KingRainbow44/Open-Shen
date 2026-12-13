@@ -48,6 +48,11 @@ operator-cli-plugins-send-param-kind = `game` gibi bir sunucu türü; boş bıra
 operator-cli-run-summary = Bir komut satırını onu kaydetmiş bir oyun sunucusunda çalıştırır.
 operator-cli-shell-summary = Ctrl-D'ye kadar Tab tamamlamalı komut satırları yazmanızı sağlar; yalnızca metin, bu yüzden betikler `run` kullanır.
 operator-cli-shell-param-uid = `target` değiştirene kadar satırların hedeflediği oyuncu.
+operator-cli-param-sdk = `login` ve `logout` komutlarının çağırdığı sdk'nin herkese açık URL'si, örneğin `https://example.com`.
+operator-cli-param-operator-file = `login` komutunun operatör belirtecini sakladığı yer; verilmezse `~/.config/open-shen/operator`.
+operator-cli-param-operator-token = Dosyadaki yerine gönderilen, `<hesap kimliği>:<belirteç>` biçiminde bir operatör belirteci.
+operator-cli-login-summary = Leaf bölgesinin admin'i hesap çağrıları yapabilsin diye stdin'den okunan parolayla sdk'ye giriş yapar.
+operator-cli-logout-summary = Operatör belirtecini sdk'de sonlandırır ve dosyasını siler.
 
 ## Arguments
 
@@ -76,8 +81,17 @@ operator-cli-import-not-export = { $file } bir oyuncu dışa aktarımı değil (
 operator-cli-time-before-1970 = { $time } zamanı 1970'ten önce. Daha geç bir zaman verin.
 operator-cli-read-failed = { $path } okunamadı: { $error }.
 operator-cli-write-failed = { $path } yazılamadı: { $error }.
+operator-cli-sdk-missing = login ve logout sdk'yi çağırır. --sdk veya OPEN_SHEN_SDK_URL değerini herkese açık URL'sine ayarlayın.
+operator-cli-sdk-unreachable = { $url } adresindeki sdk'ye ulaşılamadı: { $error }.
+operator-cli-sdk-refused = sdk reddetti: { $error }
+operator-cli-sdk-garbled = sdk'nin yanıtında operatör belirteci yok. --sdk değerinin sdk'yi gösterdiğini kontrol edin.
+operator-cli-operator-file-missing = Operatör belirtecini saklayacak yer yok. --operator-file veya HOME ayarlayın.
+operator-cli-operator-expired = { $path } içindeki operatör belirtecinin süresi doldu, bu yüzden hesap çağrıları imzasız gidiyor. open-shen-cli login komutunu yeniden çalıştırın.
 
 ## Replies
+
+operator-cli-logged-in = { $until } tarihine kadar { $id } hesabı olarak giriş yapıldı. Leaf bölgesi üzerinden yapılan hesap çağrıları artık onun imzasını taşıyor.
+operator-cli-logged-out = Çıkış yapıldı. Operatör belirteci artık hiçbir şey imzalamıyor.
 
 operator-cli-global-mail-sent = Genel posta { $id } gönderildi.
 operator-cli-global-mail-revoked = Genel posta { $id } artık saklanmıyor.

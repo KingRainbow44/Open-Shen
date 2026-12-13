@@ -48,6 +48,7 @@ pub use settings::{
 };
 pub use ticket::{GateTicket, TicketError};
 pub use wire::envelope::{Context, EnvelopeError, ReplyStatus, Sender, TraceId};
+pub use wire::operator::{NONCE_LEN, OPERATOR_SKEW, OperatorClaim, OperatorKey, OperatorTokenKind};
 pub use wire::payload::GamePayloadError;
 
 #[cfg(test)]

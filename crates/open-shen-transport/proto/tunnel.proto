@@ -40,6 +40,7 @@ message TunnelSessionOpen {
   // Was the gate session's trace, now the `TRACE_ID` frame header flag.
   reserved 7;
   string protocol_version = 8;       // the gate session's `Version::name`, "v72"; empty undetected
+  bytes operator_key = 9;            // SHA-256 of the session's combo token, which signs account calls
 }
 
 message TransferTarget {

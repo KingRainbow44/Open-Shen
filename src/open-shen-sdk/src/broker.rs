@@ -9,6 +9,7 @@ use open_shen_data::{
     PluginKvWritten, Store, check_plugin_kv,
 };
 use open_shen_protobuf::Message;
+use open_shen_transport::admin::{AdminError, check_grant};
 use open_shen_transport::catalogue::sdk;
 use open_shen_transport::proto::get_account_req::Key;
 use open_shen_transport::proto::{
@@ -22,10 +23,11 @@ use open_shen_transport::proto::{
     SettingChangedNotify, VerifyAuthkeyReq, VerifyAuthkeyRsp, VerifyTokenReq, VerifyTokenRsp,
 };
 use open_shen_transport::{
-    Broker, BrokerError, Context, Delivery, FailStatus, QueueGroup, Region, Request, Rpc, Scope,
-    Sender, Service, ServiceKind, TopicRoute, clock_key, maintenance_key,
+    Broker, BrokerError, Context, Delivery, FailStatus, MAINTENANCE_PREFIX, OperatorClaim,
+    OperatorTokenKind, QueueGroup, Region, Request, Rpc, Scope, Sender, Service, ServiceKind,
+    TopicRoute, clock_key, maintenance_key,
 };
-use open_shen_types::{AccountId, PermissionSet, Retcode, Uid, UnixMillis};
+use open_shen_types::{AccountId, PermissionNode, PermissionSet, Retcode, Uid, UnixMillis};
 use tokio::sync::{Mutex, Semaphore, mpsc};
 use tokio::task::JoinSet;
 use tokio::time::timeout;
@@ -34,6 +36,7 @@ use tracing::{Instrument, debug, error, warn};
 
 use crate::accounts::{
     AccountChange, AccountError, AccountKey, Accounts, BanUntil, CreateAccount, NewAccountSource,
+    OperatorRefusal, signed_nodes,
 };
 use crate::api::auth::{ApiKeyError, ApiKeys};
 use crate::audit::Audit;
@@ -95,11 +98,46 @@ enum Failure {
 
 type Reply<R> = Result<R, Failure>;
 
-/// The operation, its callers and whether a region's own NATS account may call it.
-type Subject = (&'static str, &'static [ServiceKind], bool);
+#[derive(Clone, Copy)]
+struct Subject {
+    operation: &'static str,
+    callers: &'static [ServiceKind],
+    /// In `sdk::REGION_RPCS`: a region's own NATS account may call it unsigned.
+    region_rpc: bool,
+    /// In `sdk::SIGNED_RPCS`: a region's own NATS account may call it with a signature.
+    signed: bool,
+}
 
 /// A per-request check on top of the caller column; the flag marks a region's own NATS account.
 type Allowed<Q> = fn(&Sender, bool, &Q) -> bool;
+
+/// What a signer must hold for one request, `None` when sdk never serves it signed.
+type Required<Q> = fn(&Q) -> Option<Needs>;
+
+/// The nodes of `signed_nodes(operation)`, and the checks a request adds to them.
+struct Needs {
+    operation: &'static str,
+    every_permission: bool,
+    grant: Option<Grant>,
+}
+
+/// A set the signer grants, checked against the account's set before it.
+struct Grant {
+    granted: String,
+    current: Current,
+}
+
+enum Current {
+    Nothing,
+    Account(AccountId),
+    Set(String),
+}
+
+/// A signature that checked out, and whether its account may make the call.
+struct Signer {
+    account: AccountRow,
+    refused: Option<String>,
+}
 
 #[derive(Debug, thiserror::Error)]
 #[error("an sdk broker listener stopped before shutdown")]
@@ -168,37 +206,59 @@ impl Listeners {
         self.permits = Arc::new(Semaphore::new(max_in_flight));
         self.add("account.get", GAME_OR_ADMIN, &sdk::ACCOUNT_GET, get_account)
             .await?;
-        self.add(
+        self.add_signed(
             "account.create",
             ADMIN,
             &sdk::ACCOUNT_CREATE,
+            create_needs,
             create_account,
         )
         .await?;
-        self.add(
+        self.add_signed(
             "account.set_permissions",
             GAME_OR_ADMIN,
             &sdk::ACCOUNT_SET_PERMISSIONS,
+            set_needs,
             set_permissions,
         )
         .await?;
-        self.add(
+        self.add_signed(
             "account.replace_permissions",
             GAME_OR_ADMIN,
             &sdk::ACCOUNT_REPLACE_PERMISSIONS,
+            replace_needs,
             replace_permissions,
         )
         .await?;
-        self.add("account.ban", ADMIN, &sdk::ACCOUNT_BAN, ban)
-            .await?;
-        self.add("account.unban", ADMIN, &sdk::ACCOUNT_UNBAN, unban)
-            .await?;
-        self.add("account.delete", ADMIN, &sdk::ACCOUNT_DELETE, delete)
-            .await?;
-        self.add(
+        self.add_signed(
+            "account.ban",
+            ADMIN,
+            &sdk::ACCOUNT_BAN,
+            |_| Some(needs("account.ban")),
+            ban,
+        )
+        .await?;
+        self.add_signed(
+            "account.unban",
+            ADMIN,
+            &sdk::ACCOUNT_UNBAN,
+            |_| Some(needs("account.unban")),
+            unban,
+        )
+        .await?;
+        self.add_signed(
+            "account.delete",
+            ADMIN,
+            &sdk::ACCOUNT_DELETE,
+            |_| Some(needs("account.delete")),
+            delete,
+        )
+        .await?;
+        self.add_signed(
             "account.reactivate",
             ADMIN,
             &sdk::ACCOUNT_REACTIVATE,
+            |_| Some(needs("account.reactivate")),
             reactivate,
         )
         .await?;
@@ -223,6 +283,7 @@ impl Listeners {
             GAME_OR_ADMIN,
             &sdk::SETTING_PUT,
             may_put,
+            maintenance_needs,
             put_setting,
         )
         .await?;
@@ -235,21 +296,29 @@ impl Listeners {
         .await?;
         self.add("audit.list", ADMIN, &sdk::AUDIT_LIST, list_audit)
             .await?;
-        self.add(
+        self.add_signed(
             "api_key.create",
             ADMIN,
             &sdk::API_KEY_CREATE,
+            api_key_create_needs,
             create_api_key,
         )
         .await?;
         self.add("plugin.kv", PLUGIN_HOSTS, &sdk::PLUGIN_KV, plugin_kv)
             .await?;
-        self.add("api_key.list", ADMIN, &sdk::API_KEY_LIST, list_api_keys)
-            .await?;
-        self.add(
+        self.add_signed(
+            "api_key.list",
+            ADMIN,
+            &sdk::API_KEY_LIST,
+            |_| Some(needs("api_key.list")),
+            list_api_keys,
+        )
+        .await?;
+        self.add_signed(
             "api_key.revoke",
             ADMIN,
             &sdk::API_KEY_REVOKE,
+            |_| Some(needs("api_key.revoke")),
             revoke_api_key,
         )
         .await?;
@@ -279,7 +348,25 @@ impl Listeners {
         F: Fn(Arc<Shared>, Q) -> Fut + Copy + Send + 'static,
         Fut: Future<Output = Reply<R>> + Send + 'static,
     {
-        self.add_checked(operation, callers, rpc, any_request, handle)
+        self.add_checked(operation, callers, rpc, any_request, never_signed, handle)
+            .await
+    }
+
+    async fn add_signed<Q, R, F, Fut>(
+        &mut self,
+        operation: &'static str,
+        callers: &'static [ServiceKind],
+        rpc: &Rpc<Q, R>,
+        required: Required<Q>,
+        handle: F,
+    ) -> Result<(), BrokerError>
+    where
+        Q: Message + Send + 'static,
+        R: Message + Send + Sync + 'static,
+        F: Fn(Arc<Shared>, Q) -> Fut + Copy + Send + 'static,
+        Fut: Future<Output = Reply<R>> + Send + 'static,
+    {
+        self.add_checked(operation, callers, rpc, any_request, required, handle)
             .await
     }
 
@@ -289,6 +376,7 @@ impl Listeners {
         callers: &'static [ServiceKind],
         rpc: &Rpc<Q, R>,
         allowed: Allowed<Q>,
+        required: Required<Q>,
         handle: F,
     ) -> Result<(), BrokerError>
     where
@@ -303,20 +391,116 @@ impl Listeners {
 
         let (shared, shutdown) = (self.shared.clone(), self.shutdown.clone());
         let permits = self.permits.clone();
-        let subject = (
+        let subject = Subject {
             operation,
             callers,
-            sdk::REGION_RPCS.contains(&rpc.operation()),
-        );
-        let listened = listen(service, shared, permits, shutdown, subject, allowed, handle);
+            region_rpc: sdk::REGION_RPCS.contains(&rpc.operation()),
+            signed: sdk::SIGNED_RPCS.contains(&rpc.operation()),
+        };
+        let checks = Checks { allowed, required };
+        let listened = listen(service, shared, permits, shutdown, subject, checks, handle);
         self.tasks.spawn(listened);
 
         Ok(())
     }
 }
 
+/// The per-request checks a listener runs on top of its caller column.
+struct Checks<Q> {
+    allowed: Allowed<Q>,
+    required: Required<Q>,
+}
+
+impl<Q> Clone for Checks<Q> {
+    fn clone(&self) -> Self {
+        *self
+    }
+}
+
+impl<Q> Copy for Checks<Q> {}
+
 fn any_request<Q>(_: &Sender, _: bool, _: &Q) -> bool {
     true
+}
+
+fn never_signed<Q>(_: &Q) -> Option<Needs> {
+    None
+}
+
+fn needs(operation: &'static str) -> Needs {
+    Needs { operation, every_permission: false, grant: None }
+}
+
+/// An empty set takes `default_permissions`, which the router doesn't check either.
+fn create_needs(request: &CreateAccountReq) -> Option<Needs> {
+    let grant = (!request.permissions.trim().is_empty()).then(|| Grant {
+        granted: request.permissions.clone(),
+        current: Current::Nothing,
+    });
+
+    Some(Needs { grant, ..needs("account.create") })
+}
+
+fn set_needs(request: &SetPermissionsReq) -> Option<Needs> {
+    let grant = Grant {
+        granted: request.permissions.clone(),
+        current: Current::Account(AccountId(request.account_id)),
+    };
+
+    Some(Needs {
+        grant: Some(grant),
+        ..needs("account.set_permissions")
+    })
+}
+
+fn replace_needs(request: &ReplacePermissionsReq) -> Option<Needs> {
+    let grant = Grant {
+        granted: request.to.clone(),
+        current: Current::Set(request.from.clone()),
+    };
+
+    Some(Needs {
+        grant: Some(grant),
+        ..needs("account.replace_permissions")
+    })
+}
+
+/// A key can reset any account's password, admins' included, so it takes every permission.
+fn api_key_create_needs(_: &CreateApiKeyReq) -> Option<Needs> {
+    Some(Needs { every_permission: true, ..needs("api_key.create") })
+}
+
+/// Only a region's maintenance window is ever written signed.
+fn maintenance_needs(request: &PutSettingReq) -> Option<Needs> {
+    let region = request.key.strip_prefix(MAINTENANCE_PREFIX)?;
+    Region::new(region).ok()?;
+
+    Some(needs("setting.put"))
+}
+
+/// What the signer lacks for `needs`, read against `current`, the set it would replace.
+fn signer_refusal(held: &PermissionSet, needs: &Needs, current: &PermissionSet) -> Option<String> {
+    let nodes = signed_nodes(needs.operation);
+    let parsed = nodes.iter().map(|node| PermissionNode::parse(node));
+    if !parsed.flatten().any(|node| held.allows(&node)) {
+        return Some(format!("the signer holds none of {}", nodes.join(", ")));
+    }
+
+    if needs.every_permission && !held.covers(&PermissionSet::all()) {
+        return Some("the signer does not hold every permission".to_owned());
+    }
+
+    let grant = needs.grant.as_ref()?;
+    let granted = match PermissionSet::parse(&grant.granted) {
+        Ok(granted) => granted,
+        Err(error) => return Some(format!("the granted set does not parse: {error}")),
+    };
+
+    match check_grant(held, &granted, current) {
+        Ok(()) => None,
+        Err(AdminError::PermissionDenied(node)) => Some(format!("the signer does not hold {node}")),
+        Err(other) => Some(other.to_string()),
+    }
 }
 
 /// A game writes only its region's clock; a region's own account also its maintenance.
@@ -331,25 +515,33 @@ fn may_put(sender: &Sender, from_region: bool, request: &PutSettingReq) -> bool 
     }
 }
 
-/// Only a region's own account (`region_<name>`) gets in, for its own region and `REGION_RPCS`.
+/// Only a region's own account (`region_<name>`) gets in, for its own region.
+///
+/// Unsigned, it reaches `REGION_RPCS`.
+/// Signed by a permitted operator, `SIGNED_RPCS` too.
 fn account_refusal(
     account: &str,
     sender: &Sender,
-    (operation, _, region_rpc): Subject,
+    subject: Subject,
+    signed: bool,
 ) -> Option<String> {
-    let pinned = account.strip_prefix(REGION_ACCOUNT_PREFIX);
-    let own_region = match (&sender.scope, pinned) {
-        (Scope::Region(region), Some(name)) => region.as_str() == name,
-        _ => false,
-    };
-    if own_region && region_rpc {
+    if own_region(account, sender) && (subject.region_rpc || (signed && subject.signed)) {
         return None;
     }
 
-    let kind = sender.kind.label();
+    let (kind, operation) = (sender.kind.label(), subject.operation);
     Some(format!(
         "{kind} on NATS account '{account}' may not call {operation}"
     ))
+}
+
+/// Whether `account` is `region_<name>` for the region the sender names.
+fn own_region(account: &str, sender: &Sender) -> bool {
+    let pinned = account.strip_prefix(REGION_ACCOUNT_PREFIX);
+    match (&sender.scope, pinned) {
+        (Scope::Region(region), Some(name)) => region.as_str() == name,
+        _ => false,
+    }
 }
 
 /// One task per request, since a create hashes with Argon2 for tens of milliseconds.
@@ -359,7 +551,7 @@ async fn listen<Q, R, F, Fut>(
     permits: Arc<Semaphore>,
     shutdown: CancellationToken,
     subject: Subject,
-    allowed: Allowed<Q>,
+    checks: Checks<Q>,
     handle: F,
 ) where
     Q: Message + Send + 'static,
@@ -384,7 +576,7 @@ async fn listen<Q, R, F, Fut>(
         let permit = permit.expect("the in-flight semaphore is never closed");
         let (shared, span) = (shared.clone(), request.context.span());
         let answered = async move {
-            answer(shared, subject, request, allowed, handle).await;
+            answer(shared, subject, request, checks, handle).await;
             drop(permit);
         };
 
@@ -403,36 +595,186 @@ fn log_request_panic(joined: Result<(), tokio::task::JoinError>) {
     }
 }
 
+/// The signer of a signed request from a region's account, or why its signature didn't count.
+async fn check_signer(
+    shared: &Shared,
+    subject: Subject,
+    claim: &OperatorClaim,
+    needs: Option<Needs>,
+) -> Result<Signer, OperatorRefusal> {
+    let account = shared
+        .sdk
+        .accounts
+        .verify_operator(claim, UnixMillis::now())
+        .await?;
+    if let Some(refused) = combo_refusal(claim.kind, subject.operation) {
+        return Ok(Signer { account, refused: Some(refused) });
+    }
+
+    let Some(needs) = needs else {
+        let refused = format!("{} is never served signed", subject.operation);
+        return Ok(Signer { account, refused: Some(refused) });
+    };
+
+    let current = match needs.grant.as_ref().map(|grant| &grant.current) {
+        None | Some(Current::Nothing) => PermissionSet::empty(),
+        Some(Current::Set(text)) => match PermissionSet::parse(text) {
+            Ok(set) => set,
+            Err(error) => {
+                let refused = format!("the replaced set does not parse: {error}");
+                return Ok(Signer { account, refused: Some(refused) });
+            }
+        },
+        Some(Current::Account(id)) => match shared.sdk.accounts.get(AccountKey::Id(*id)).await {
+            Ok(row) => row.permissions,
+            Err(error @ (AccountError::Store(_) | AccountError::Hash(_))) => {
+                log_internal(&format!("account {id}: {error}"));
+                return Ok(Signer { account, refused: Some(INTERNAL_TEXT.to_owned()) });
+            }
+            Err(error) => {
+                let refused = format!("account {id}: {error}");
+                return Ok(Signer { account, refused: Some(refused) });
+            }
+        },
+    };
+
+    let refused = signer_refusal(&account.permissions, &needs, &current);
+
+    Ok(Signer { account, refused })
+}
+
+/// A player's in-game login signs only what the in-game permission commands send.
+fn combo_refusal(kind: OperatorTokenKind, operation: &str) -> Option<String> {
+    let in_game = ["account.set_permissions", "account.replace_permissions"];
+    if kind != OperatorTokenKind::Combo || in_game.contains(&operation) {
+        return None;
+    }
+
+    Some(format!("a player's login does not sign {operation}"))
+}
+
+fn warn_bad_signature(operation: &str, refusal: &OperatorRefusal) {
+    static FAILURES: AtomicU32 = AtomicU32::new(0);
+    let count = FAILURES.fetch_add(1, Ordering::Relaxed) + 1;
+    if count == 1 || count.is_power_of_two() {
+        warn!("a signed {operation} did not verify ({count} so far): {refusal}");
+    }
+}
+
+/// The audit row of a signature that checked out, served or refused.
+///
+/// The caller reads `account <id>`, so `audit list --caller` finds an operator's rows.
+async fn audit_signed(
+    shared: &Shared,
+    signer: &AccountRow,
+    sender: &Sender,
+    op: &str,
+    outcome: String,
+) {
+    let (kind, id) = (sender.kind.label(), sender.id.get());
+    let row = AuditRow {
+        id: 0,
+        at: UnixMillis::now(),
+        caller: format!("account {}", signer.id),
+        op: op.to_owned(),
+        region: sender.scope.as_str().to_owned(),
+        target_uid: None,
+        outcome,
+        line: format!("signed by {}, relayed by {kind} {id}", signer.username),
+        canonical_line: String::new(),
+    };
+
+    if let Err(error) = shared.sdk.audit.append(&row).await {
+        warn!("the audit row of a signed {op} was not written: {error}");
+    }
+}
+
 async fn answer<Q, R, F, Fut>(
     shared: Arc<Shared>,
     subject: Subject,
     mut request: Request<Q, R>,
-    allowed: Allowed<Q>,
+    checks: Checks<Q>,
     handle: F,
 ) where
     R: Message + Sync,
     F: Fn(Arc<Shared>, Q) -> Fut,
     Fut: Future<Output = Reply<R>>,
 {
-    let (operation, callers, _) = subject;
+    let operation = subject.operation;
     let account = request.nats_account.take();
+    let claim = request.operator.take();
     let (message, sender, _, responder) = request.into_parts();
     let from_region = account.is_some();
-    let refused = account.and_then(|account| account_refusal(&account, &sender, subject));
+
+    // Checked only on the sender's own region account, so a stray one spends no nonce.
+    let checked = match (&account, &claim) {
+        (Some(account), Some(claim)) if subject.signed && own_region(account, &sender) => {
+            let needs = (checks.required)(&message);
+            Some(check_signer(&shared, subject, claim, needs).await)
+        }
+        _ => None,
+    };
+    let (signer, bad_signature) = match checked {
+        Some(Ok(signer)) => (Some(signer), None),
+        Some(Err(OperatorRefusal::Internal(detail))) => {
+            log_internal(&detail);
+            (None, Some(INTERNAL_TEXT.to_owned()))
+        }
+        Some(Err(refusal)) => {
+            warn_bad_signature(operation, &refusal);
+            (None, Some(refusal.to_string()))
+        }
+        None => (None, None),
+    };
+    let granted = signer
+        .as_ref()
+        .is_some_and(|signer| signer.refused.is_none());
+
+    let refused = account.and_then(|account| account_refusal(&account, &sender, subject, granted));
     let refused = refused.or_else(|| {
-        let permitted = callers.contains(&sender.kind) && allowed(&sender, from_region, &message);
+        let callers = subject.callers;
+        let allowed = (checks.allowed)(&sender, from_region && !granted, &message);
+        let permitted = callers.contains(&sender.kind) && allowed;
         (!permitted).then(|| format!("{} may not call {operation}", sender.kind.label()))
+    });
+    let refused = refused.map(|refusal| {
+        let why = signer.as_ref().and_then(|signer| signer.refused.clone());
+        match why.or(bad_signature) {
+            Some(why) => format!("{refusal}: {why}"),
+            None => refusal,
+        }
     });
 
     if let Some(refusal) = refused {
         warn!("{operation} refused: {refusal}");
+        if let Some(signer) = &signer {
+            audit_signed(
+                &shared,
+                &signer.account,
+                &sender,
+                operation,
+                refusal.clone(),
+            )
+            .await;
+        }
         if let Err(error) = responder.fail(FailStatus::BadRequest, &refusal).await {
             debug!("sdk reply failed: {error}");
         }
         return;
     }
 
-    let sent = match handle(shared, message).await {
+    let handled = handle(shared.clone(), message).await;
+    let audited = signer.as_ref().filter(|_| granted || handled.is_err());
+    if let Some(signer) = audited {
+        let outcome = match &handled {
+            Ok(_) => "served".to_owned(),
+            Err(Failure::BadRequest(refusal)) => refusal.to_string(),
+            Err(Failure::Internal(_)) => INTERNAL_TEXT.to_owned(),
+        };
+        audit_signed(&shared, &signer.account, &sender, operation, outcome).await;
+    }
+
+    let sent = match handled {
         Ok(reply) => responder.reply(&reply).await,
         Err(Failure::BadRequest(refusal)) => responder.fail(FailStatus::BadRequest, &refusal).await,
         Err(Failure::Internal(detail)) => {
@@ -1109,12 +1451,15 @@ mod tests {
     use open_shen_crypto::CryptoError;
     use open_shen_data::{AccountRow, NewAccount, Store};
     use open_shen_transport::hub::serve_hub;
+    use open_shen_transport::kv::Kv;
     use open_shen_transport::{
-        BackendConfig, BrokerConfig, Identity, InProcessBus, Incarnation, Scope, ServerId,
+        BackendConfig, BrokerConfig, Identity, InProcessBus, Incarnation, OperatorKey,
+        OperatorTokenKind, Scope, ServerId,
     };
     use open_shen_types::{AccountId, PermissionSet, UnixMillis};
 
     use super::*;
+    use crate::accounts::{NONCE_TTL, NONCES_BUCKET};
 
     const WAIT: Duration = Duration::from_secs(5);
 
@@ -1177,7 +1522,12 @@ mod tests {
     }
 
     fn subject(operation: &'static str) -> Subject {
-        (operation, ADMIN, sdk::REGION_RPCS.contains(&operation))
+        Subject {
+            operation,
+            callers: ADMIN,
+            region_rpc: sdk::REGION_RPCS.contains(&operation),
+            signed: sdk::SIGNED_RPCS.contains(&operation),
+        }
     }
 
     #[test]
@@ -1185,7 +1535,7 @@ mod tests {
         let admin = sender(ServiceKind::Admin, "eu");
         for operation in sdk::REGION_RPCS {
             assert_eq!(
-                account_refusal("region_eu", &admin, subject(operation)),
+                account_refusal("region_eu", &admin, subject(operation), false),
                 None
             );
         }
@@ -1209,7 +1559,7 @@ mod tests {
             "plugin.kv",
         ] {
             assert_eq!(
-                account_refusal("region_eu", &admin, subject(operation)).unwrap(),
+                account_refusal("region_eu", &admin, subject(operation), false).unwrap(),
                 format!("admin on NATS account 'region_eu' may not call {operation}")
             );
         }
@@ -1218,7 +1568,7 @@ mod tests {
     #[test]
     fn a_region_account_is_refused_when_its_sender_names_another_region() {
         let game = sender(ServiceKind::Game, "na");
-        let refused = account_refusal("region_eu", &game, subject("account.get"));
+        let refused = account_refusal("region_eu", &game, subject("account.get"), false);
         assert_eq!(
             refused.unwrap(),
             "game on NATS account 'region_eu' may not call account.get"
@@ -1229,9 +1579,167 @@ mod tests {
     fn an_account_not_named_for_a_region_is_refused_everything() {
         let gate = sender(ServiceKind::Gate, "eu");
         for account in ["", "eu", "infra", "region_"] {
-            let refused = account_refusal(account, &gate, subject("token.verify"));
+            let refused = account_refusal(account, &gate, subject("token.verify"), false);
             assert!(refused.is_some(), "{account}");
         }
+    }
+
+    #[test]
+    fn a_granted_signature_opens_the_signed_rpcs_to_a_region_account() {
+        let admin = sender(ServiceKind::Admin, "eu");
+        for operation in sdk::SIGNED_RPCS {
+            let refused = account_refusal("region_eu", &admin, subject(operation), true);
+            assert_eq!(refused, None, "{operation}");
+        }
+
+        for operation in ["authkey.verify", "plugin.kv"] {
+            let refused = account_refusal("region_eu", &admin, subject(operation), true);
+            assert!(refused.is_some(), "{operation}");
+        }
+        let elsewhere = sender(ServiceKind::Admin, "na");
+        let refused = account_refusal("region_eu", &elsewhere, subject("account.ban"), true);
+        assert!(refused.is_some());
+    }
+
+    fn set(text: &str) -> PermissionSet {
+        PermissionSet::parse(text).unwrap()
+    }
+
+    #[test]
+    fn each_signed_operation_needs_its_nodes() {
+        let empty = PermissionSet::empty();
+        let cases = [
+            (
+                "account.create",
+                "admin.account.create",
+                "admin.account.ban",
+            ),
+            ("account.ban", "admin.account.ban", "admin.account.delete"),
+            ("account.unban", "admin.account.ban", "admin.account.delete"),
+            (
+                "account.delete",
+                "admin.account.delete",
+                "admin.account.ban",
+            ),
+            (
+                "account.reactivate",
+                "admin.account.delete",
+                "admin.account.ban",
+            ),
+            ("api_key.list", "admin.api_key.read", "admin.api_key.revoke"),
+            (
+                "api_key.revoke",
+                "admin.api_key.revoke",
+                "admin.api_key.read",
+            ),
+            ("setting.put", "admin.region.maintenance", "command.time"),
+            (
+                "account.set_permissions",
+                "admin.account.permissions.set",
+                "admin.account.permissions.replace",
+            ),
+            (
+                "account.replace_permissions",
+                "admin.account.permissions",
+                "admin.account.create",
+            ),
+        ];
+
+        for (operation, held, other) in cases {
+            assert_eq!(
+                signer_refusal(&set(held), &needs(operation), &empty),
+                None,
+                "{operation}"
+            );
+            let refused = signer_refusal(&set(other), &needs(operation), &empty).unwrap();
+            assert!(
+                refused.starts_with("the signer holds none of"),
+                "{operation}: {refused}"
+            );
+        }
+    }
+
+    #[test]
+    fn the_grant_guard_runs_against_the_stored_sets() {
+        let moderator = set("admin.account.permissions,command.*");
+        let request = SetPermissionsReq {
+            account_id: 9,
+            permissions: "command.give".to_owned(),
+            ..SetPermissionsReq::default()
+        };
+        let needs = set_needs(&request).unwrap();
+
+        assert_eq!(signer_refusal(&moderator, &needs, &set("command.tp")), None);
+        let above = signer_refusal(&moderator, &needs, &set("*")).unwrap();
+        assert_eq!(above, "the signer does not hold *");
+
+        let raise = SetPermissionsReq { permissions: "admin.*".to_owned(), ..request };
+        let raised = signer_refusal(
+            &moderator,
+            &set_needs(&raise).unwrap(),
+            &PermissionSet::empty(),
+        );
+        assert_eq!(raised.unwrap(), "the signer does not hold admin.*");
+
+        let create = CreateAccountReq {
+            permissions: "*".to_owned(),
+            ..CreateAccountReq::default()
+        };
+        let creator = set("admin.account.create,command.*");
+        let refused = signer_refusal(
+            &creator,
+            &create_needs(&create).unwrap(),
+            &PermissionSet::empty(),
+        );
+        assert_eq!(refused.unwrap(), "the signer does not hold *");
+        let defaults = create_needs(&CreateAccountReq::default()).unwrap();
+        assert_eq!(
+            signer_refusal(&creator, &defaults, &PermissionSet::empty()),
+            None
+        );
+    }
+
+    #[test]
+    fn a_players_login_signs_only_the_in_game_permission_commands() {
+        let combo = OperatorTokenKind::Combo;
+
+        assert_eq!(combo_refusal(combo, "account.set_permissions"), None);
+        assert_eq!(combo_refusal(combo, "account.replace_permissions"), None);
+        for operation in [
+            "account.ban",
+            "account.create",
+            "api_key.create",
+            "setting.put",
+        ] {
+            let refused = combo_refusal(combo, operation).unwrap();
+            assert_eq!(
+                refused,
+                format!("a player's login does not sign {operation}")
+            );
+        }
+        for operation in sdk::SIGNED_RPCS {
+            assert_eq!(combo_refusal(OperatorTokenKind::Operator, operation), None);
+        }
+    }
+
+    #[test]
+    fn api_key_create_needs_a_signer_holding_every_permission() {
+        let needs = api_key_create_needs(&CreateApiKeyReq::default()).unwrap();
+        let empty = PermissionSet::empty();
+
+        assert_eq!(signer_refusal(&set("*"), &needs, &empty), None);
+        let refused = signer_refusal(&set("admin.*"), &needs, &empty).unwrap();
+        assert_eq!(refused, "the signer does not hold every permission");
+    }
+
+    #[test]
+    fn only_a_maintenance_window_is_ever_put_signed() {
+        let put = |key: &str| PutSettingReq { key: key.to_owned(), ..PutSettingReq::default() };
+
+        assert!(maintenance_needs(&put("maintenance/na")).is_some());
+        assert!(maintenance_needs(&put("clock/na")).is_none());
+        assert!(maintenance_needs(&put("maintenance/na/x")).is_none());
+        assert!(maintenance_needs(&put("gacha/banner")).is_none());
     }
 
     #[test]
@@ -1259,6 +1767,127 @@ mod tests {
         let identity = Identity::new(scope, kind, ServerId::new(1).unwrap()).unwrap();
         let config: BrokerConfig = toml::from_str("kind = \"in_process\"").unwrap();
         Broker::in_process(bus, identity, &config)
+    }
+
+    /// An sdk on `bus` with operator `alice` (`admin.account.ban`) signed in, and her token.
+    async fn signed_in(bus: &InProcessBus) -> (Arc<Shared>, AccountRow, String) {
+        let text = "[sdk]\npassword_transport = \"rsa_or_plain\"\n[sdk.http]\n\
+                    listen = \"127.0.0.1:0\"\n[sdk.database]\nurl = \"sqlite::memory:\"\n\
+                    [broker]\nkind = \"in_process\"\n";
+        let config = crate::load_config(&ConfigDoc::from_parts(text, Vec::new()).unwrap()).unwrap();
+        let store = Arc::new(Store::connect(&config.database).await.unwrap());
+        let server = broker(bus, Scope::Global, ServiceKind::Sdk);
+        let nonces = Kv::open(&server, NONCES_BUCKET, Some(NONCE_TTL))
+            .await
+            .unwrap();
+        let accounts = Accounts::new(store.clone(), &config, None).with_operator_nonces(nonces);
+        let new = CreateAccount {
+            username: "alice",
+            email: None,
+            password: "correct horse",
+            permissions: Some(set("admin.account.ban")),
+        };
+        accounts
+            .create(new, NewAccountSource::Admin, UnixMillis(1))
+            .await
+            .unwrap();
+        let client = "127.0.0.1".parse().unwrap();
+        let login = accounts.login_operator("alice", "correct horse", client, UnixMillis::now());
+        let (row, token) = login.await.unwrap();
+        let services = Sdk {
+            accounts,
+            settings: Settings::new(store.clone()),
+            audit: Audit::new(store.clone(), 0),
+            keys: ApiKeys::load(store.clone(), None).unwrap(),
+            store,
+        };
+        let shared = Arc::new(Shared {
+            sdk: services,
+            broker: server,
+            setting_writes: Mutex::new(()),
+            plugin_kv_writes: Mutex::new(()),
+        });
+
+        (shared, row, token.secret.expose().to_owned())
+    }
+
+    fn signed_claim(
+        account: AccountId,
+        token: &str,
+        subject: &str,
+        at: UnixMillis,
+    ) -> OperatorClaim {
+        let key = OperatorKey::from_token(account, OperatorTokenKind::Operator, token);
+        let body = [0x08, 0x07];
+        let proof = key.sign(subject, "eu", &body, at, rand::random());
+
+        OperatorClaim::new(subject, "eu", &proof, &body).unwrap()
+    }
+
+    #[tokio::test]
+    async fn a_valid_signature_names_its_account_and_a_bad_expired_or_replayed_one_none() {
+        let (shared, row, token) = signed_in(&InProcessBus::new()).await;
+        let now = UnixMillis::now();
+        let check = |claim: OperatorClaim| {
+            let shared = shared.clone();
+            let needs = Some(needs("account.ban"));
+            async move { check_signer(&shared, subject("account.ban"), &claim, needs).await }
+        };
+
+        let valid = signed_claim(row.id, &token, "global.sdk.account.ban", now);
+        let signer = check(valid.clone()).await.unwrap();
+        assert_eq!((signer.account.id, signer.refused), (row.id, None));
+        let replayed = check(valid).await;
+        assert!(matches!(replayed, Err(OperatorRefusal::Replayed)));
+
+        let forged = signed_claim(row.id, &token.to_lowercase(), "global.sdk.account.ban", now);
+        assert!(matches!(
+            check(forged).await,
+            Err(OperatorRefusal::BadSignature(_))
+        ));
+        let old = UnixMillis(now.0 - 61_000);
+        let expired = signed_claim(row.id, &token, "global.sdk.account.ban", old);
+        assert!(matches!(check(expired).await, Err(OperatorRefusal::Skew)));
+    }
+
+    #[tokio::test]
+    async fn a_signed_call_is_audited_as_its_account_with_the_relaying_region() {
+        let (shared, row, _) = signed_in(&InProcessBus::new()).await;
+        let admin = sender(ServiceKind::Admin, "eu");
+
+        audit_signed(&shared, &row, &admin, "account.ban", "served".to_owned()).await;
+        let filter = AuditFilter {
+            since: None,
+            until: None,
+            caller: Some(format!("account {}", row.id)),
+            target_uid: None,
+            limit: 10,
+        };
+        let rows = shared.sdk.audit.list(filter).await.unwrap();
+
+        assert_eq!(rows.len(), 1);
+        assert_eq!(
+            (rows[0].op.as_str(), rows[0].region.as_str()),
+            ("account.ban", "eu")
+        );
+        assert_eq!(rows[0].line, "signed by alice, relayed by admin 1");
+        assert_eq!(rows[0].outcome, "served");
+    }
+
+    #[tokio::test]
+    async fn a_valid_signature_without_the_node_is_refused_with_the_reason() {
+        let (shared, row, token) = signed_in(&InProcessBus::new()).await;
+        let claim = signed_claim(
+            row.id,
+            &token,
+            "global.sdk.account.delete",
+            UnixMillis::now(),
+        );
+
+        let needs = Some(needs("account.delete"));
+        let signer = check_signer(&shared, subject("account.delete"), &claim, needs).await;
+        let refused = signer.unwrap().refused.unwrap();
+        assert_eq!(refused, "the signer holds none of admin.account.delete");
     }
 
     #[tokio::test]

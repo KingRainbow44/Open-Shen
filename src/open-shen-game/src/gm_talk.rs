@@ -2143,6 +2143,7 @@ mod tests {
             permissions: held(permissions),
             created_at: open_shen_types::UnixMillis(0),
             account_updated_at: Default::default(),
+            operator: None,
         }
     }
 

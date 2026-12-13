@@ -10,8 +10,8 @@ use crate::address::identity::{
     IdentityError, Incarnation, Region, Scope, ServerId, ServiceKind, check_kind_scope,
 };
 use crate::address::subject::SubjectError;
-use crate::proto::Envelope;
 pub use crate::proto::ReplyStatus;
+use crate::proto::{Envelope, OperatorProof};
 
 const LENGTH_PREFIX: usize = 2;
 const MAX_HEADER_LEN: usize = 4096;
@@ -88,6 +88,8 @@ pub(crate) struct Header {
     pub context: Context,
     pub status: ReplyStatus,
     pub error: String,
+    /// Only a request `Broker::request_signed` sent carries one.
+    pub operator: Option<OperatorProof>,
 }
 
 /// `header_len: u16 BE`, the `Envelope`, then the body.
@@ -109,6 +111,7 @@ pub(crate) fn encode_payload<M: Message>(header: &Header, body: &M) -> Bytes {
         uid: header.context.uid.map_or(0, |uid| uid.0),
         status: header.status,
         error: error.to_owned(),
+        operator: header.operator.clone(),
         ..Envelope::default()
     };
 
@@ -158,6 +161,7 @@ pub(crate) fn decode_header(payload: &Bytes) -> Result<(Header, Bytes), Envelope
         },
         status: envelope.status,
         error: envelope.error,
+        operator: envelope.operator,
     };
 
     Ok((header, payload.slice(body_start..)))
@@ -208,6 +212,7 @@ mod tests {
             },
             status: ReplyStatus::INTERNAL,
             error: "boom".into(),
+            operator: None,
         }
     }
 
@@ -222,6 +227,7 @@ mod tests {
             context: Context::default(),
             status: ReplyStatus::OK,
             error: String::new(),
+            operator: None,
         }
     }
 
@@ -235,6 +241,7 @@ mod tests {
         assert_eq!(decoded.context.uid, expected.context.uid);
         assert_eq!(decoded.status, expected.status);
         assert_eq!(decoded.error, expected.error);
+        assert_eq!(decoded.operator, expected.operator);
     }
 
     fn payload_with_header(envelope: &Envelope) -> Bytes {
@@ -257,6 +264,24 @@ mod tests {
         let incarnation = [0x19, 0x01, 0, 0, 0, 0, 0, 0, 0];
         assert_eq!(payload[..6], [0x00, 0x0d, 0x08, 0x01, 0x10, 0x01]);
         assert_eq!(payload[6..], incarnation);
+    }
+
+    #[test]
+    fn a_proof_round_trips_through_the_envelope() {
+        let proof = OperatorProof {
+            account_id: 7,
+            token_kind: 10,
+            issued_at_ms: 1_795_003_200_000,
+            nonce: vec![0x11; 16],
+            mac: vec![0x22; 32],
+            ..OperatorProof::default()
+        };
+        let header = Header { operator: Some(proof), ..full_header() };
+
+        let payload = encode_payload(&header, &body(7));
+        let (decoded, rest) = decode_header(&payload).unwrap();
+        assert_same(&decoded, &header);
+        assert_eq!(rest.as_ref(), [0x30, 0x07]);
     }
 
     #[test]

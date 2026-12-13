@@ -3,6 +3,7 @@
 ## The admin server's own refusals, in its `[admin] language`.
 
 admin-server-bad-token = Belirteç eksik veya geçersiz. Bearer belirteci olarak [[admin.tokens]] içindeki belirteçlerden birini gönderin.
+admin-server-bad-operator-token = Operatör belirteci bir hesap kimliği ve oturum belirteci değil. open-shen-cli login komutunu yeniden çalıştırın.
 admin-server-permission-denied = Bu isteğin gerektirdiği { $node } iznine sahip değilsiniz.
 admin-server-region-needed = Bu istek bir bölge gerektiriyor. Bir bölge belirtin.
 admin-server-bad-region = { $region } bir bölge adı değil. Bölge adı en fazla { $max } küçük harf, rakam ve alt çizgiden oluşur, bir harfle başlar ve "global" değildir.

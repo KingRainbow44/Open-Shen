@@ -12,7 +12,7 @@ use open_shen_transport::proto::{
     TunnelSessionOpen, login_begin_req,
 };
 use open_shen_transport::tunnel::{OutFrame, OutboundBatch, SessionId, TunnelError, TunnelTx};
-use open_shen_transport::{BrokerError, Context, ServerId};
+use open_shen_transport::{BrokerError, Context, OperatorKey, OperatorTokenKind, ServerId};
 use open_shen_types::{ClientSeq, CloseReason, Retcode, Uid};
 use tokio::time::Instant;
 use tracing::{debug, warn};
@@ -197,7 +197,8 @@ impl Routing {
         }
 
         let mut batch = OutboundBatch::default();
-        let open = session_open(handle, grant, transfer.cloned());
+        let combo = self.issued.as_ref().map(|issued| issued.token.as_str());
+        let open = session_open(handle, grant, transfer.cloned(), combo);
         batch.session_open(handle.id, &open, self.context.trace);
         batch.frames(handle.id, &frames);
 
@@ -394,14 +395,25 @@ async fn report_unreachable(
     }
 }
 
+/// `combo` is the token the session logged in with; only its hash goes to the game.
 pub(super) fn session_open(
     handle: &SessionHandle,
     grant: Grant,
     transfer: Option<TransferTarget>,
+    combo: Option<&str>,
 ) -> TunnelSessionOpen {
+    let account = handle.account.get().copied();
+    let operator_key = match (account, combo) {
+        (Some(account), Some(combo)) => {
+            let key = OperatorKey::from_token(account, OperatorTokenKind::Combo, combo);
+            key.key().to_vec()
+        }
+        _ => Vec::new(),
+    };
+
     TunnelSessionOpen {
         uid: logged_in_uid(handle).0,
-        account_id: handle.account.get().map_or(0, |account| account.0),
+        account_id: account.map_or(0, |account| account.0),
         login_epoch: grant.epoch,
         client_ip: client_ip(handle.peer().ip()),
         transfer,
@@ -410,6 +422,7 @@ pub(super) fn session_open(
             .version
             .get()
             .map_or_else(String::new, |version| version.name().to_owned()),
+        operator_key,
         ..TunnelSessionOpen::default()
     }
 }
@@ -435,7 +448,7 @@ mod tests {
     use open_shen_transport::{
         Delivery, InProcessBus, Incoming, QueueGroup, ServiceKind, Subscription,
     };
-    use open_shen_types::{Retcode, UnixMillis};
+    use open_shen_types::{AccountId, Retcode, UnixMillis};
     use tokio::sync::mpsc;
     use tokio::task::JoinHandle;
 
@@ -635,9 +648,31 @@ mod tests {
         handle.uid.set(Uid(UID)).unwrap();
 
         let grant = Grant { game: GAME, epoch: EPOCH };
-        let open = session_open(&handle, grant, None);
+        let open = session_open(&handle, grant, None, None);
 
         assert!(open.protocol_version.is_empty());
+    }
+
+    #[test]
+    fn session_open_carries_the_hash_of_the_combo_token_and_never_the_token() {
+        let table = Arc::new(SessionTable::default());
+        let (inbox, _receiver) = mpsc::channel(1);
+        let peer = SocketAddr::from(([127, 0, 0, 1], 5000));
+        let handle = table.insert(Conv::new(5).unwrap(), peer, inbox);
+        handle.uid.set(Uid(UID)).unwrap();
+        handle.account.set(AccountId(7)).unwrap();
+        let grant = Grant { game: GAME, epoch: EPOCH };
+        let combo = "Abc123Abc123Abc123Abc123Abc123Ab";
+
+        let open = session_open(&handle, grant, None, Some(combo));
+        let expected = OperatorKey::from_token(AccountId(7), OperatorTokenKind::Combo, combo);
+        assert_eq!(open.operator_key, expected.key());
+        assert!(!format!("{open:?}").contains(combo));
+        assert!(
+            session_open(&handle, grant, None, None)
+                .operator_key
+                .is_empty()
+        );
     }
 
     #[tokio::test]

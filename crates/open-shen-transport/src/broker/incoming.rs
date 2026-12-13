@@ -8,6 +8,7 @@ use open_shen_protobuf::{DecodeError, Message};
 use tracing::{debug, warn};
 
 use crate::address::identity::Identity;
+use crate::address::identity::Scope;
 use crate::address::subject::{ReplyTo, Subject};
 use crate::broker::{Backend, RawSubscription, own_header};
 use crate::error::BrokerError;
@@ -15,6 +16,7 @@ use crate::metrics;
 use crate::wire::envelope::{
     Context, EnvelopeError, Header, ReplyStatus, Sender, decode_header, encode_payload,
 };
+use crate::wire::operator::OperatorClaim;
 
 pub struct Subscription<M> {
     raw: RawSubscription,
@@ -42,6 +44,8 @@ pub struct Request<Q, R> {
     pub context: Context,
     /// Set by NATS, not the sender: the account a request crossed in from, if another.
     pub nats_account: Option<String>,
+    /// The operator's signature over this request, still unverified.
+    pub operator: Option<OperatorClaim>,
     responder: Responder<R>,
 }
 
@@ -98,11 +102,27 @@ enum BodyError {
 }
 
 fn decode_message<M: Message>(payload: &Bytes) -> Result<(Header, M), BodyError> {
+    let (header, message, _) = decode_with_body(payload)?;
+    Ok((header, message))
+}
+
+fn decode_with_body<M: Message>(payload: &Bytes) -> Result<(Header, M, Bytes), BodyError> {
     let (header, body) = decode_header(payload)?;
     match M::decode(&body) {
-        Ok(message) => Ok((header, message)),
+        Ok(message) => Ok((header, message, body)),
         Err(source) => Err(BodyError::Body { context: header.context, source }),
     }
+}
+
+/// The claim a signed request carries, over the subject it was served on.
+fn operator_claim(subject: &Subject, header: &Header, body: &[u8]) -> Option<OperatorClaim> {
+    let proof = header.operator.as_ref()?;
+    let region = match &header.sender.scope {
+        Scope::Global => "",
+        Scope::Region(region) => region.as_str(),
+    };
+
+    OperatorClaim::new(subject.as_str(), region, proof, body)
 }
 
 fn warn_undecodable(subject: &Subject, error: &BodyError) {
@@ -157,13 +177,21 @@ impl<Q: Message, R: Message> Service<Q, R> {
     pub async fn next(&mut self) -> Option<Request<Q, R>> {
         loop {
             let raw = self.raw.next().await?;
-            match decode_message::<Q>(&raw.payload) {
-                Ok((header, message)) => {
+            match decode_with_body::<Q>(&raw.payload) {
+                Ok((header, message, body)) => {
                     metrics::received(&self.subject);
+                    let operator = operator_claim(&self.subject, &header, &body);
                     let responder = self.responder(raw.reply, &header.context);
                     let (sender, context) = (header.sender, header.context);
                     let nats_account = raw.nats_account;
-                    return Some(Request { message, sender, context, nats_account, responder });
+                    return Some(Request {
+                        message,
+                        sender,
+                        context,
+                        nats_account,
+                        operator,
+                        responder,
+                    });
                 }
                 Err(error) => {
                     metrics::undecodable(&self.subject);

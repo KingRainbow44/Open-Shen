@@ -14,7 +14,7 @@ use open_shen_proto::game::PlayerLoginReq;
 use open_shen_transport::catalogue::node;
 use open_shen_transport::proto::{CommitOutcome, LoginCommitReq, PlayerPresence};
 use open_shen_transport::tunnel::{OutFrame, OutboundBatch};
-use open_shen_transport::{BrokerError, Context, HotfixConfig};
+use open_shen_transport::{BrokerError, Context, HotfixConfig, OperatorKey};
 use open_shen_types::{BlockId, ClientSeq, CloseReason, PermissionSet, Retcode, Uid, UnixMillis};
 use tokio::sync::mpsc;
 use tokio::time::Instant;
@@ -91,6 +91,7 @@ pub(crate) struct Attempt {
     pub env: RuntimeEnv,
     pub session: SessionRef,
     pub opened: Opened,
+    pub operator: Option<Arc<OperatorKey>>,
     /// One trace for the login's broker messages, the gate session's when it sent one.
     pub context: Context,
     pub hotfix: Option<HotfixConfig>,
@@ -148,6 +149,7 @@ async fn run(attempt: Attempt) -> Result<Entered, Failure> {
         env,
         session,
         opened,
+        operator,
         context,
         hotfix,
         protocol_version,
@@ -224,6 +226,7 @@ async fn run(attempt: Attempt) -> Result<Entered, Failure> {
         protocol_version: protocol_version.clone(),
         offline_ops: Vec::new(),
         transfer: None,
+        operator: operator.clone(),
     };
 
     // Step 3: Enter the world, rebinding a player already here.
@@ -953,6 +956,7 @@ mod tests {
             permissions: open_shen_types::PermissionSet::empty(),
             created_at: open_shen_types::UnixMillis(42),
             account_updated_at: Default::default(),
+            operator: None,
         };
 
         harness.env.login.locator.insert(Uid(10001), online);

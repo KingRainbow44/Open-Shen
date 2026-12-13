@@ -35,7 +35,8 @@ Sources of `open-shen-data`: `Store`, its three sqlx backends and its MongoDB ba
   `MultiBlobKey` and `MultiBlobRecord`, `TokenKind`, `ApiKeyRow`, `IdentityRow`, `SaveOutcome`,
   `BAN_PERMANENT`, the server plugin rows (`PluginKvRow`, `PluginKvExpect`, `PluginKvWrite`,
   `PluginKvWritten`), their key, value and row limits and `check_plugin_kv`.
-- `store.rs`: `Store` enum dispatching to a backend, `db_operation_seconds`, `db_errors_total` and
+- `store.rs`: `Store` enum dispatching to a backend (`live_tokens`, an account's unexpired tokens
+  of one kind), `db_operation_seconds`, `db_errors_total` and
   `db_saves_total` metrics, save outcome logging, and the limits, integer conversions and
   per-account command grant rewrite every backend shares; `plugin_kv_write` built from each
   backend's one-statement row steps (count, insert, update and remove at a version), with

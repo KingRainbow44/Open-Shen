@@ -2,9 +2,11 @@
 
 use std::future::Future;
 use std::pin::Pin;
+use std::sync::Arc;
 
 use open_shen_commands::{Args, Lookup, Origin, Reply};
 use open_shen_i18n::Locale;
+use open_shen_transport::OperatorKey;
 use open_shen_transport::admin::{AdminError, AdminOp, Caller, ProtoOp};
 use open_shen_transport::proto::{ReplacePermissionsReq, SetPermissionsReq};
 use open_shen_types::Uid;
@@ -50,6 +52,9 @@ pub trait Hooks: Send + Sync + 'static {
 
     /// Wraps a parsed, permitted line's call, which may refuse it before it runs.
     fn admit(&self, attempt: Attempt, call: BoxFuture<Ran>) -> BoxFuture<Ran>;
+
+    /// The key the caller's login signs its account calls with, so a leaf region's sdk serves them.
+    fn operator(&self, caller: &Caller) -> Option<Arc<OperatorKey>>;
 }
 
 /// A line that passed parsing and the permission check, about to run once per target.

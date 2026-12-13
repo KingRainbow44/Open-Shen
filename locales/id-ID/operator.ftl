@@ -48,6 +48,11 @@ operator-cli-plugins-send-param-kind = Jenis server seperti `game`; semua jenis 
 operator-cli-run-summary = Menjalankan baris perintah di server game yang mendaftarkannya.
 operator-cli-shell-summary = Mengetik baris perintah dengan pelengkapan Tab sampai Ctrl-D; hanya teks, jadi skrip memakai `run`.
 operator-cli-shell-param-uid = Pemain yang dituju baris perintah sampai `target` mengubahnya.
+operator-cli-param-sdk = URL publik sdk yang dipanggil `login` dan `logout`, misalnya `https://example.com`.
+operator-cli-param-operator-file = Tempat `login` menyimpan token operator; `~/.config/open-shen/operator` jika tidak diisi.
+operator-cli-param-operator-token = Token operator sebagai `<id akun>:<token>`, dikirim sebagai pengganti token di berkas.
+operator-cli-login-summary = Masuk ke sdk dengan kata sandi dari stdin, agar admin region leaf bisa melakukan panggilan akun.
+operator-cli-logout-summary = Mengakhiri token operator di sdk dan menghapus berkasnya.
 
 ## Arguments
 
@@ -76,8 +81,17 @@ operator-cli-import-not-export = { $file } bukan ekspor pemain ({ $error }). Ber
 operator-cli-time-before-1970 = Waktu { $time } sebelum 1970. Berikan waktu yang lebih baru.
 operator-cli-read-failed = Tidak bisa membaca { $path }: { $error }.
 operator-cli-write-failed = Tidak bisa menulis { $path }: { $error }.
+operator-cli-sdk-missing = login dan logout memanggil sdk. Atur --sdk atau OPEN_SHEN_SDK_URL ke URL publiknya.
+operator-cli-sdk-unreachable = Tidak bisa menghubungi sdk di { $url }: { $error }.
+operator-cli-sdk-refused = sdk menolak: { $error }
+operator-cli-sdk-garbled = Jawaban sdk tidak berisi token operator. Periksa apakah --sdk menunjuk ke sdk.
+operator-cli-operator-file-missing = Tidak ada tempat untuk menyimpan token operator. Atur --operator-file atau HOME.
+operator-cli-operator-expired = Token operator di { $path } sudah kedaluwarsa, jadi panggilan akun dikirim tanpa tanda tangan. Jalankan open-shen-cli login lagi.
 
 ## Replies
+
+operator-cli-logged-in = Masuk sebagai akun { $id } sampai { $until }. Panggilan akun melalui region leaf kini membawa tanda tangannya.
+operator-cli-logged-out = Keluar. Token operator tidak lagi menandatangani apa pun.
 
 operator-cli-global-mail-sent = Mengirim surat global { $id }.
 operator-cli-global-mail-revoked = Surat global { $id } tidak lagi disimpan.

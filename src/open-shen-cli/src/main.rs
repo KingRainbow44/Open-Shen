@@ -1,13 +1,15 @@
 //! The operator CLI over a region's admin gRPC API.
 
 mod args;
+mod operator;
 mod output;
 mod shell;
 
 use std::io;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::sync::OnceLock;
+use std::time::Duration;
 
 use clap::FromArgMatches;
 use open_shen_admin_api::v1;
@@ -31,6 +33,9 @@ use crate::args::{
 use crate::output::{PluginVerb, Reply};
 
 const MAX_MESSAGE_BYTES: usize = 64 * 1024 * 1024;
+const SDK_TIMEOUT: Duration = Duration::from_secs(30);
+/// Keep in sync with the admin server's `OPERATOR_HEADER`.
+const OPERATOR_HEADER: &str = "x-operator-token";
 /// 2031-01-01 UTC, the end `enable-banner` sets without `--end`.
 const ENABLED_UNTIL_MS: u64 = 1_924_992_000_000;
 const ENABLED_UNTIL: &str = "2031-01-01T00:00:00Z";
@@ -50,15 +55,20 @@ fn error_line(message: &str) -> String {
     locale().format("operator-cli-error", &[("message", message.into())])
 }
 
-/// Adds the token to every call.
+/// Adds the token, and the operator token `login` stored, to every call.
 #[derive(Clone)]
-struct Bearer(MetadataValue<tonic::metadata::Ascii>);
+struct Bearer(
+    MetadataValue<tonic::metadata::Ascii>,
+    Option<MetadataValue<tonic::metadata::Ascii>>,
+);
 
 impl tonic::service::Interceptor for Bearer {
     fn call(&mut self, mut request: Request<()>) -> Result<Request<()>, Status> {
-        request
-            .metadata_mut()
-            .insert("authorization", self.0.clone());
+        let metadata = request.metadata_mut();
+        metadata.insert("authorization", self.0.clone());
+        if let Some(operator) = &self.1 {
+            metadata.insert(OPERATOR_HEADER, operator.clone());
+        }
         Ok(request)
     }
 }
@@ -156,6 +166,12 @@ fn failed(failure: Failure) -> ExitCode {
 }
 
 async fn run(cli: &Cli) -> Result<Reply, Failure> {
+    match &cli.command {
+        Command::Login { username } => return login(cli, username).await,
+        Command::Logout => return logout(cli).await,
+        _ => {}
+    }
+
     let mut client = connect(cli).await?;
     let region = cli.region.clone();
 
@@ -195,9 +211,149 @@ async fn run(cli: &Cli) -> Result<Reply, Failure> {
             Reply::Op(client.run_command(request).await?.into_inner())
         }
         Command::Shell { .. } => unreachable!("main runs the shell before any call"),
+        Command::Login { .. } | Command::Logout => unreachable!("run answers them unconnected"),
     };
 
     Ok(reply)
+}
+
+fn operator_file(cli: &Cli) -> Result<PathBuf, Failure> {
+    let path = cli.operator_file.clone();
+    let path = path.or_else(|| operator::default_path(|name| std::env::var(name).ok()));
+
+    path.ok_or_else(|| usage("operator-cli-operator-file-missing", &[]))
+}
+
+/// The sdk's own route, never the admin server: the password goes nowhere near a region.
+fn sdk_url(cli: &Cli, path: &str) -> Result<String, Failure> {
+    let Some(sdk) = &cli.sdk else {
+        return Err(usage("operator-cli-sdk-missing", &[]));
+    };
+    args::check_endpoint(sdk).map_err(Failure::Usage)?;
+
+    Ok(format!("{}{path}", sdk.trim_end_matches('/')))
+}
+
+/// Follows no redirect, so the password can't be resent to another host.
+async fn sdk_post(url: &str, body: serde_json::Value) -> Result<reqwest::Response, Failure> {
+    let unreachable = |error: reqwest::Error| {
+        let args = [("url", url.into()), ("error", chain(&error).into())];
+        Failure::Connect(message("operator-cli-sdk-unreachable", &args))
+    };
+    let client = reqwest::Client::builder()
+        .redirect(reqwest::redirect::Policy::none())
+        .timeout(SDK_TIMEOUT)
+        .build()
+        .map_err(unreachable)?;
+    let sent = client.post(url).json(&body).send().await;
+    let response = sent.map_err(unreachable)?;
+    if response.status().is_success() {
+        return Ok(response);
+    }
+
+    let code = match response.status().as_u16() {
+        401 => Code::Unauthenticated,
+        403 => Code::PermissionDenied,
+        429 => Code::ResourceExhausted,
+        400..=499 => Code::InvalidArgument,
+        _ => Code::Unavailable,
+    };
+    let body: serde_json::Value = response.json().await.unwrap_or_default();
+    let error = body["message"]
+        .as_str()
+        .unwrap_or("no reason given")
+        .to_owned();
+    let refused = message("operator-cli-sdk-refused", &[("error", error.into())]);
+
+    Err(Failure::Status(Status::new(code, refused)))
+}
+
+async fn login(cli: &Cli, username: &str) -> Result<Reply, Failure> {
+    let (url, path) = (sdk_url(cli, "/operator/login")?, operator_file(cli)?);
+    let password = read_password().await?;
+    let body = serde_json::json!({ "username": username, "password": password });
+    let reply: serde_json::Value = sdk_post(&url, body).await?.json().await.map_err(|error| {
+        let args = [
+            ("url", url.as_str().into()),
+            ("error", chain(&error).into()),
+        ];
+        Failure::Connect(message("operator-cli-sdk-unreachable", &args))
+    })?;
+
+    let account = reply["account_id"]
+        .as_u64()
+        .and_then(|id| u32::try_from(id).ok());
+    let token = reply["token"].as_str();
+    let expires_at_ms = reply["expires_at_ms"].as_u64();
+    let (Some(account), Some(token), Some(expires_at_ms)) = (account, token, expires_at_ms) else {
+        return Err(Failure::Status(Status::internal(message(
+            "operator-cli-sdk-garbled",
+            &[],
+        ))));
+    };
+
+    let token = operator::OperatorToken { account, token: token.to_owned(), expires_at_ms };
+    if let Err(error) = operator::store(&path, &token) {
+        // A token nobody kept would sign for its whole life, so sdk ends it now.
+        let url = sdk_url(cli, "/operator/logout")?;
+        let _ = sdk_post(&url, serde_json::json!({ "token": token.token })).await;
+        return Err(usage_io("operator-cli-write-failed", &path, &error));
+    }
+    let until = OffsetDateTime::from_unix_timestamp_nanos(i128::from(expires_at_ms) * 1_000_000);
+    let until = until.map_or_else(|_| expires_at_ms.to_string(), rfc3339);
+    let args = [("id", account.into()), ("until", until.into())];
+
+    Ok(Reply::Done(
+        v1::Empty {},
+        message("operator-cli-logged-in", &args),
+    ))
+}
+
+/// Keeps the file until sdk ended the token, so a failed logout can be retried.
+async fn logout(cli: &Cli) -> Result<Reply, Failure> {
+    let (url, path) = (sdk_url(cli, "/operator/logout")?, operator_file(cli)?);
+    if let Some(stored) = operator::load(&path) {
+        sdk_post(&url, serde_json::json!({ "token": stored.token })).await?;
+    }
+
+    operator::remove(&path)
+        .map_err(|error| usage_io("operator-cli-write-failed", &path, &error))?;
+
+    Ok(Reply::Done(
+        v1::Empty {},
+        message("operator-cli-logged-out", &[]),
+    ))
+}
+
+/// The stored operator token as a header; an expired one is left out with a warning.
+fn operator_header(cli: &Cli) -> Result<Option<MetadataValue<tonic::metadata::Ascii>>, Failure> {
+    let file = match &cli.operator_token {
+        Some(_) => None,
+        None => operator_file(cli).ok(),
+    };
+    let now = u64::try_from(OffsetDateTime::now_utc().unix_timestamp_nanos() / 1_000_000);
+    let header = operator::header(
+        cli.operator_token.as_deref(),
+        file.as_deref(),
+        now.unwrap_or(0),
+    );
+    let header = match header {
+        Ok(header) => header,
+        Err(path) => {
+            let args = [("path", path.display().to_string().into())];
+            eprintln!("{}", message("operator-cli-operator-expired", &args));
+            None
+        }
+    };
+
+    let Some(header) = header else {
+        return Ok(None);
+    };
+    let value = header
+        .parse()
+        .map_err(|_| usage("operator-cli-token-not-ascii", &[]))?;
+
+    Ok(Some(value))
 }
 
 /// Connects up front, so a refused connection is exit 4 before any call or prompt.
@@ -234,9 +390,10 @@ async fn connect(cli: &Cli) -> Result<Client, Failure> {
         ];
         Failure::Connect(message("operator-cli-connect-failed", &args))
     })?;
-    let client = AdminServiceClient::with_interceptor(channel, Bearer(token))
-        .max_decoding_message_size(MAX_MESSAGE_BYTES)
-        .max_encoding_message_size(MAX_MESSAGE_BYTES);
+    let client =
+        AdminServiceClient::with_interceptor(channel, Bearer(token, operator_header(cli)?))
+            .max_decoding_message_size(MAX_MESSAGE_BYTES)
+            .max_encoding_message_size(MAX_MESSAGE_BYTES);
 
     Ok(client)
 }

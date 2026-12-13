@@ -792,6 +792,26 @@ impl MongoStore {
         Ok(deleted.deleted_count)
     }
 
+    pub async fn live_tokens(
+        &self,
+        account: AccountId,
+        kind: TokenKind,
+        now: UnixMillis,
+    ) -> Result<Vec<TokenRow>, DataError> {
+        let filter = doc! {
+            "account_id": i64::from(account.0),
+            "kind": i64::from(kind as u8),
+            "expires_at": { "$gt": stored_millis(now) },
+        };
+        let cursor = self.table(ACCOUNT_TOKEN).find(filter).await?;
+        let key = account.to_string();
+        collect(cursor)
+            .await?
+            .iter()
+            .map(|found| token_row(found, &key))
+            .collect()
+    }
+
     pub async fn delete_expired_tokens(&self, now: UnixMillis) -> Result<u64, DataError> {
         let filter = doc! { "expires_at": { "$lte": stored_millis(now) } };
         let deleted = self.table(ACCOUNT_TOKEN).delete_many(filter).await?;
