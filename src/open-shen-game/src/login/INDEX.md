@@ -57,19 +57,22 @@ node bookkeeping, kicks, ping and the client language.
 - `nickname.rs`: Each player's nickname to node's `player.nickname` at login and on every rename
   (registered by the seam), and `nicknames`, a world's players for a re-announce.
 - `node.rs`: Presence with node, the `player.kick`, `push.offline_op` and `account.changed`
-  subscriptions, a resend on `node.resync`, an account recheck on `node.sdk.back`, a broker
-  reconnect or a lost account change, player status publishes, `went_offline` (the pending
-  transfer's `SessionTransfer` once the player is offline), re-announce on a node restart (every
-  home claim held here as an `AnnouncedHomeBody`, `conflicting_homes` handed to co-op, then each
-  world's nicknames in its own `NicknameChangedNotify`), the save event consumer (a `Written` ack
-  carrying `TrimOfflineOps` trims the queue, home events go to co-op).
+  subscriptions, a resend on `node.resync` for the uids it names, an account recheck on
+  `node.sdk.back`, a broker reconnect or a lost account change, player status publishes,
+  `went_offline` (the pending transfer's `SessionTransfer` once the player is offline),
+  re-announce on a node restart or node's ask for some partitions (every home claim held here as
+  an `AnnouncedHomeBody`, `conflicting_homes` handed to co-op, the partitions node left
+  unanswered sent again after 1 s, doubling up to 30 s, then each world's nicknames in its own
+  `NicknameChangedNotify`), the save event consumer (a `Written` ack carrying `TrimOfflineOps`
+  trims the queue, home events go to co-op).
 - `ping.rs`: `PingReq` handler, `ping_timed_out` (on the `LastPing` login and dispatch stamps), the `PingChecks` resource, the
   total tick time tracked on every ping (player-core's saved `TickPivot`, which keeps the highest
   total the login sends back) and checked only with `ping_checks` on, and the timescale check on
   the gate's `sent_ms` (`PingClock`, `TIMESCALE_LIMIT`), both counted in
   `open_shen_game_ping_check_failures_total`.
-- `resend.rs`: `SentToNode`, the status, abort and home release notifies of the last 60 s, and
-  `resend`, which sends them again (each player's newest status only) on `node.resync`.
+- `resend.rs`: `SentToNode`, the status, abort and home release notifies of the last 60 s;
+  `Uids`, every uid or those in some partitions; `resend`, which sends again those of the uids
+  `node.resync` names (each player's newest status only).
 - `segment_crc.rs`: Official 3.4's segment CRC check: `SegmentTree` (official tree file parse,
   refusing a tree that is not full, whose children do not halve their parent or that repeats a
   segment), `SegmentTrees` (`load`, one `<module>.json` per module, refusing a folder with none),

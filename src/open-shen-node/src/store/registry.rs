@@ -11,7 +11,7 @@ use tokio::time::Instant;
 use tracing::warn;
 
 use crate::store::tracked::mark;
-use crate::store::{DownReason, NodeStore, StoreChange};
+use crate::store::{DownReason, GameEntries, NodeStore, StoreChange};
 
 pub struct ServerRecord {
     pub identity: Identity,
@@ -246,6 +246,23 @@ impl NodeStore {
         HeartbeatOutcome::Known
     }
 
+    /// Adds a record read from the store over an older incarnation this copy holds.
+    ///
+    /// Only the entries in `before`, read as the read began, go with the old one.
+    pub(crate) fn learn(&mut self, record: ServerRecord, before: &GameEntries) {
+        let key = (record.identity.kind, record.identity.id);
+        let held = self.servers.get(key.0, key.1);
+        match held.map(|held| held.identity.incarnation) {
+            Some(incarnation) if incarnation >= record.identity.incarnation => return,
+            Some(_) => {
+                self.servers.remove(key.0, key.1);
+                self.purge_game_entries(key.1, Some(before));
+            }
+            None => {}
+        }
+        self.servers.records.insert(key, record);
+    }
+
     pub fn unregister(&mut self, sender: &Sender) -> Vec<StoreChange> {
         let key = (sender.kind, sender.id);
         match self.servers.get(sender.kind, sender.id) {
@@ -269,6 +286,60 @@ impl NodeStore {
             return Vec::new();
         }
         self.take_down((kind, id), reason).into_iter().collect()
+    }
+
+    /// A down another node's registry decided, applied unless that incarnation is gone already.
+    pub(crate) fn apply_down(&mut self, identity: &Identity, reason: DownReason) {
+        let current = self.servers.get(identity.kind, identity.id);
+        if current.is_some_and(|record| record.identity.incarnation == identity.incarnation) {
+            self.take_down((identity.kind, identity.id), reason);
+        }
+    }
+
+    /// Marks every record, and every stored one gone, to be written.
+    ///
+    /// A stored incarnation this copy holds no newer one of is taken as stored.
+    /// Returns the ups and downs `stored` lacks, what changed while no node kept the registry.
+    pub(crate) fn take_registry(&mut self, stored: Vec<ServerRecord>) -> Vec<StoreChange> {
+        let mut changes = Vec::new();
+        let mut kept = Vec::new();
+        for record in stored {
+            let identity = record.identity.clone();
+            let key = (identity.kind, identity.id);
+            kept.push(identity.clone());
+            let held = self.servers.get(key.0, key.1);
+            match held.map(|held| held.identity.incarnation) {
+                Some(held) if held == identity.incarnation => {}
+                Some(held) if held > identity.incarnation => {
+                    changes.push(StoreChange::ServerDown {
+                        identity,
+                        reason: DownReason::Unregistered,
+                        players_purged: 0,
+                        homes_purged: 0,
+                    });
+                }
+                // A restart this copy missed: the old process's entries go with it.
+                Some(_) => {
+                    self.take_down(key, DownReason::Restarted);
+                    self.servers.records.insert(key, record);
+                }
+                // A registration this copy missed.
+                None => {
+                    self.servers.records.insert(key, record);
+                }
+            }
+        }
+
+        let keys: Vec<ServerKey> = self.servers.records.keys().copied().collect();
+        for key in keys {
+            mark(&mut self.servers.changed, key);
+            let identity = &self.servers.records[&key].identity;
+            if !kept.contains(identity) {
+                changes.push(StoreChange::ServerUp(identity.clone()));
+            }
+        }
+
+        changes
     }
 
     /// Lowest kind, then lowest id first.
@@ -366,6 +437,21 @@ impl NodeStore {
             let silence = now.saturating_duration_since(record.last_seen);
             record.forgiven = (record.forgiven + stall).min(silence).min(most);
         }
+    }
+
+    /// Servers silent past the ttl, each given a fresh ttl so a copy rechecks it once per ttl.
+    pub(crate) fn recheck_silent(&mut self, now: Instant) -> Vec<Identity> {
+        let silent = self.servers.silent(now, self.config.server_ttl);
+        let mut rechecked = Vec::new();
+        for key in silent {
+            if let Some(record) = self.servers.records.get_mut(&key) {
+                record.last_seen = now;
+                record.forgiven = Duration::ZERO;
+                rechecked.push(record.identity.clone());
+            }
+        }
+
+        rechecked
     }
 
     pub(crate) fn expire_servers(&mut self, now: Instant) -> Vec<StoreChange> {
@@ -577,6 +663,98 @@ mod tests {
         assert_eq!(store.list(None)[0].identity, newer);
         assert_eq!(store.locate(Uid(7)).unwrap().game, sid(1));
         assert_eq!(stale, HeartbeatOutcome::Superseded);
+    }
+
+    fn record_of(identity: &Identity, now: Instant) -> ServerRecord {
+        ServerRecord {
+            identity: identity.clone(),
+            endpoints: Vec::new(),
+            commands: Vec::new(),
+            load: Load::default(),
+            optimistic: 0,
+            state: ServerState::Live,
+            last_seen: now,
+            forgiven: Duration::ZERO,
+        }
+    }
+
+    /// A copy that missed a restart's registration learns the new record from the store.
+    #[test]
+    fn a_learned_newer_incarnation_replaces_the_held_one_and_purges_its_players() {
+        let now = Instant::now();
+        let mut store = serving(now);
+        let old = add_game(&mut store, 1, now);
+        log_in(&mut store, 7, now);
+        let new = restarted(&old);
+        let before = store.game_entries(sid(1));
+
+        store.learn(record_of(&new, now), &before);
+        store.learn(record_of(&old, now), &before);
+
+        assert_eq!(store.list(None)[0].identity, new);
+        assert!(store.locate(Uid(7)).is_none());
+    }
+
+    /// Game 1's new process commits uid 8 on this copy while its record is being read.
+    #[test]
+    fn a_learned_restart_leaves_the_logins_committed_since_its_read_began() {
+        let now = Instant::now();
+        let mut store = serving(now);
+        let old = add_game(&mut store, 1, now);
+        log_in(&mut store, 7, now);
+        let before = store.game_entries(sid(1));
+        log_in(&mut store, 8, now);
+
+        store.learn(record_of(&restarted(&old), now), &before);
+
+        assert!(store.locate(Uid(7)).is_none());
+        assert_eq!(store.locate(Uid(8)).map(|entry| entry.game), Some(sid(1)));
+    }
+
+    /// The last owner stored a restart and a registration this copy missed.
+    #[test]
+    fn a_takeover_keeps_each_stored_incarnation_unless_the_copy_holds_a_newer_one() {
+        let now = Instant::now();
+        let mut store = serving(now);
+        let missed_restart = add_game(&mut store, 1, now);
+        let stale = add_game(&mut store, 3, now);
+        let newer = restarted(&stale);
+        store.register(newer.clone(), Vec::new(), Vec::new(), now);
+        let unknown = identity(ServiceKind::Game, 2);
+        let restart = restarted(&missed_restart);
+        let stored = [&restart, &unknown, &stale].map(|identity| record_of(identity, now));
+
+        let changes = store.take_registry(stored.into());
+
+        let down = StoreChange::ServerDown {
+            identity: stale,
+            reason: DownReason::Unregistered,
+            players_purged: 0,
+            homes_purged: 0,
+        };
+        assert_eq!(changes, [down, StoreChange::ServerUp(newer.clone())]);
+        let held: Vec<_> = store
+            .list(None)
+            .iter()
+            .map(|r| r.identity.clone())
+            .collect();
+        assert_eq!(held, [restart, unknown, newer]);
+    }
+
+    #[test]
+    fn a_takeover_taking_a_restart_the_copy_missed_purges_the_old_processs_players() {
+        let now = Instant::now();
+        let mut store = serving(now);
+        let old = add_game(&mut store, 1, now);
+        log_in(&mut store, 7, now);
+        store.home_claim(sid(1), Uid(7));
+        let new = restarted(&old);
+
+        store.take_registry(vec![record_of(&new, now)]);
+
+        assert_eq!(store.list(None)[0].identity, new);
+        assert!(store.locate(Uid(7)).is_none());
+        assert_eq!(store.home_locate(Uid(7)), None);
     }
 
     #[test]

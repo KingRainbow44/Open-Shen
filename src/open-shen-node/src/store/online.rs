@@ -47,6 +47,18 @@ pub enum LoginIntent {
     TransferToHome(Uid),
 }
 
+/// What the node owning a transfer target's partition said about it, asked before the login.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Remote {
+    /// The host's game while it is online.
+    Player(Option<ServerId>),
+    /// The game hosting the home, and the owner's game while online.
+    Home {
+        hosted: Option<ServerId>,
+        online: Option<ServerId>,
+    },
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct LoginGrant {
     pub game: ServerId,
@@ -96,6 +108,19 @@ impl NodeStore {
         intent: LoginIntent,
         now: Instant,
     ) -> Result<LoginGrant, LoginRefusal> {
+        self.login_begin_with(gate, session, uid, intent, None, now)
+    }
+
+    /// `login_begin` for a transfer whose target another node's partition holds.
+    pub fn login_begin_with(
+        &mut self,
+        gate: ServerId,
+        session: u32,
+        uid: Uid,
+        intent: LoginIntent,
+        remote: Option<Remote>,
+        now: Instant,
+    ) -> Result<LoginGrant, LoginRefusal> {
         if matches!(self.mode, Mode::Recovering { .. }) {
             return Err(LoginRefusal::Recovering);
         }
@@ -108,7 +133,7 @@ impl NodeStore {
             self.players.remove(&uid);
         }
 
-        let game = self.login_target(uid, intent)?;
+        let game = self.login_target(uid, intent, remote)?;
         let epoch = self.epochs.next_login();
 
         let replaced = self.players.remove(&uid);
@@ -243,11 +268,12 @@ impl NodeStore {
     /// Online players whose nickname starts with `prefix` in any case, lowest uid first.
     ///
     /// A pending relogin counts as the entry it replaces.
-    pub fn list_online(&self, prefix: &str) -> Vec<(Uid, &str)> {
+    pub fn list_online(&self, prefix: &str, listed: impl Fn(Uid) -> bool) -> Vec<(Uid, &str)> {
         let prefix = prefix.to_lowercase();
         let mut online: Vec<(Uid, &str)> = self
             .players
             .iter()
+            .filter(|(uid, _)| listed(**uid))
             .filter(|(_, entry)| shown(entry).state == PlayerState::Online)
             .filter(|(_, entry)| entry.nickname.to_lowercase().starts_with(&prefix))
             .map(|(uid, entry)| (*uid, entry.nickname.as_str()))
@@ -314,20 +340,33 @@ impl NodeStore {
         self.servers.is_game(entry.game).then_some(entry)
     }
 
-    fn login_target(&self, uid: Uid, intent: LoginIntent) -> Result<ServerId, LoginRefusal> {
-        let target = match intent {
-            LoginIntent::Fresh => {
+    fn login_target(
+        &self,
+        uid: Uid,
+        intent: LoginIntent,
+        remote: Option<Remote>,
+    ) -> Result<ServerId, LoginRefusal> {
+        let live = |game: Option<ServerId>| game.filter(|game| self.servers.is_game(*game));
+        let target = match (intent, remote) {
+            (LoginIntent::Fresh, _) => {
                 return match self.players.get(&uid) {
                     Some(entry) => Ok(entry.game),
                     None => choose(&self.servers).ok_or(LoginRefusal::NoGameServer),
                 };
             }
-            LoginIntent::TransferToPlayer(host) => {
+            (LoginIntent::TransferToPlayer(_), Some(Remote::Player(game))) => {
+                live(game).ok_or(LoginRefusal::TargetOffline)?
+            }
+            (LoginIntent::TransferToPlayer(host), _) => {
                 let host = self.live_entry(host);
                 let host = host.filter(|entry| entry.state == PlayerState::Online);
                 host.ok_or(LoginRefusal::TargetOffline)?.game
             }
-            LoginIntent::TransferToHome(owner) => self.home_target(owner)?,
+            (LoginIntent::TransferToHome(_), Some(Remote::Home { hosted, online })) => {
+                let chosen = || choose(&self.servers).ok_or(LoginRefusal::NoGameServer);
+                live(hosted).or(live(online)).map_or_else(chosen, Ok)?
+            }
+            (LoginIntent::TransferToHome(owner), _) => self.home_target(owner)?,
         };
 
         if let Some(held) = self.players.get(&uid).and_then(unsaved_game)
@@ -865,6 +904,37 @@ mod tests {
     }
 
     #[test]
+    fn a_transfer_to_another_partition_goes_to_the_live_game_its_owner_named() {
+        let now = Instant::now();
+        let mut store = serving(now);
+        add_game(&mut store, 1, now);
+        add_game(&mut store, 2, now);
+        let mut begin_with = |uid, intent, remote| {
+            let begun = store.login_begin_with(GATE, SESSION, Uid(uid), intent, Some(remote), now);
+            begun.map(|grant| grant.game)
+        };
+        let (to_player, to_home) = (
+            LoginIntent::TransferToPlayer(Uid(1)),
+            LoginIntent::TransferToHome(Uid(1)),
+        );
+        let home = |hosted: Option<u32>, online: Option<u32>| Remote::Home {
+            hosted: hosted.map(sid),
+            online: online.map(sid),
+        };
+
+        let seen = [
+            begin_with(7, to_player, Remote::Player(Some(sid(2)))),
+            begin_with(8, to_player, Remote::Player(Some(sid(9)))),
+            begin_with(9, to_player, Remote::Player(None)),
+            begin_with(10, to_home, home(Some(9), Some(2))),
+            begin_with(11, to_home, home(None, None)),
+        ];
+
+        let refused = Err(LoginRefusal::TargetOffline);
+        assert_eq!(seen, [Ok(sid(2)), refused, refused, Ok(sid(2)), Ok(sid(1))]);
+    }
+
+    #[test]
     fn a_held_uid_refuses_logins_until_the_hold_expires() {
         let now = Instant::now();
         let mut store = serving(now);
@@ -942,7 +1012,7 @@ mod tests {
     }
 
     fn listed(store: &NodeStore, prefix: &str) -> Vec<(u32, String)> {
-        let online = store.list_online(prefix).into_iter();
+        let online = store.list_online(prefix, |_| true).into_iter();
         online
             .map(|(uid, nickname)| (uid.0, nickname.to_owned()))
             .collect()

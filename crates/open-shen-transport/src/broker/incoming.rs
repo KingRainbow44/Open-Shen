@@ -216,6 +216,11 @@ impl<R: Message> Responder<R> {
         self.to.is_some()
     }
 
+    /// Leaves a request on a fanned-out subject for another subscriber to answer.
+    pub fn pass(mut self) {
+        self.to = None;
+    }
+
     pub async fn reply(mut self, response: &R) -> Result<(), BrokerError> {
         let Some(to) = self.to.take() else {
             debug!(

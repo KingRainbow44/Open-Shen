@@ -32,12 +32,15 @@ impl<K, V> Default for Tracked<K, V> {
 }
 
 impl<K: Copy + Eq + Hash, V> Tracked<K, V> {
-    /// Fills the map from the store, so nothing is marked changed.
-    pub(crate) fn restored(entries: impl IntoIterator<Item = (K, V)>) -> Self {
-        Self {
-            map: entries.into_iter().collect(),
-            changed: HashMap::new(),
-        }
+    /// Adds an entry read from the store, so it isn't marked changed.
+    pub(crate) fn insert_stored(&mut self, key: K, value: V) {
+        self.map.insert(key, value);
+    }
+
+    /// Drops every entry `gone` names, changed or not, so no flush writes or deletes it.
+    pub(crate) fn forget(&mut self, gone: impl Fn(&K) -> bool) {
+        self.map.retain(|key, _| !gone(key));
+        self.changed.retain(|key, _| !gone(key));
     }
 
     pub(crate) fn get(&self, key: &K) -> Option<&V> {

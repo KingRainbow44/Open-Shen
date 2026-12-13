@@ -31,11 +31,12 @@ use open_shen_transport::proto::{
     GlobalMailNotify, HomeClaimOutcome, ListOfflineOpsReq, ListOfflineOpsRsp, ListServersReq,
     ListServersRsp, LoadBlocksReq, LoadBlocksRsp, LoadHomeReq, LoadHomeRsp, LoadPlayerReq,
     LoadPlayerRsp, LocatePlayersReq, LocatePlayersRsp, LoginAbortNotify, LoginCommitReq,
-    LoginCommitRsp, MpStatusVersion, NewMailNotify, NodeResyncNotify, OfflineOpData,
-    ParkOfflineOpReq, ParkOfflineOpRsp, PlayerStatus, PlayerStatusNotify, ReleaseHomeNotify,
-    RemoveMpStatusNotify, SaveBlocksReq, SaveBlocksRsp, SaveHomeReq, SaveHomeRsp, SavePlayerReq,
-    SavePlayerRsp, SaveResult, SdkBackNotify, SendMailReq, SendMailRsp, ServerInfo,
-    SocialPushNotify, TrimOfflineOpsReq, TrimOfflineOpsRsp, TunnelSessionOpen,
+    LoginCommitRsp, MpStatusVersion, NewMailNotify, NodeReannounceNotify, NodeResyncNotify,
+    OfflineOpData, ParkOfflineOpReq, ParkOfflineOpRsp, PlayerStatus, PlayerStatusNotify,
+    ReannounceReq, ReannounceRsp, ReleaseHomeNotify, RemoveMpStatusNotify, SaveBlocksReq,
+    SaveBlocksRsp, SaveHomeReq, SaveHomeRsp, SavePlayerReq, SavePlayerRsp, SaveResult,
+    SdkBackNotify, SendMailReq, SendMailRsp, ServerInfo, SocialPushNotify, TrimOfflineOpsReq,
+    TrimOfflineOpsRsp, TunnelSessionOpen,
 };
 #[cfg(feature = "feature-home")]
 use open_shen_transport::proto::{PeekBriefsReq, PeekBriefsRsp};
@@ -1362,12 +1363,44 @@ impl Harness {
 
     /// Publishes `node.resync`, as node does once it read its state back.
     pub(crate) async fn resync(&self) {
+        self.resync_partitions(0, Vec::new()).await;
+    }
+
+    /// Publishes `node.resync` for `partitions` of `count`, as after a partition takeover.
+    pub(crate) async fn resync_partitions(&self, count: u32, partitions: Vec<u32>) {
         let node = broker(&self.bus, ServiceKind::Node, 1);
         let route = node.topic(&catalogue::node::RESYNC);
-        let notify = NodeResyncNotify::default();
+        let notify = NodeResyncNotify {
+            partition_count: count,
+            partitions,
+            ..NodeResyncNotify::default()
+        };
         node.publish(&route, &notify, &Context::new_trace())
             .await
             .unwrap();
+    }
+
+    /// Publishes node's ask to re-announce the uids in `partitions` of `count`.
+    pub(crate) async fn ask_reannounce(&self, count: u32, partitions: Vec<u32>) {
+        let node = broker(&self.bus, ServiceKind::Node, 1);
+        let route = node.topic(&catalogue::node::REANNOUNCE_ASK);
+        let notify = NodeReannounceNotify {
+            partition_count: count,
+            partitions,
+            ..NodeReannounceNotify::default()
+        };
+        node.publish(&route, &notify, &Context::new_trace())
+            .await
+            .unwrap();
+    }
+
+    /// Serves node's re-announce route, so a test answers each re-announce itself.
+    pub(crate) async fn reannounces(&self) -> Service<ReannounceReq, ReannounceRsp> {
+        let node = broker(&self.bus, ServiceKind::Node, 1);
+        let route = node.route(&catalogue::node::PLAYER_REANNOUNCE);
+        let group = Delivery::Queue(QueueGroup::service(ServiceKind::Node));
+
+        node.serve(&route, group).await.unwrap()
     }
 
     pub(crate) async fn multi(&self) -> Multi {

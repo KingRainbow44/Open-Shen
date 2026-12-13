@@ -198,9 +198,49 @@ message NodeStartedNotify {
 // Node read its state back after a takeover or a failed write; games resend recent notifies.
 message NodeResyncNotify {
   fixed64 node_incarnation = 1;
+  uint32 partition_count = 2;
+  repeated uint32 partitions = 3; // only uids in these resend; empty: every uid
+}
+
+// Partitions node opened with no stored state; games re-announce their uids in them.
+message NodeReannounceNotify {
+  fixed64 node_incarnation = 1;
+  uint32 partition_count = 2;
+  repeated uint32 partitions = 3;
 }
 
 message SdkBackNotify {}
+
+// What a relayed request asks; `body` holds that operation's own request.
+enum NodeRelayOp {
+  NODE_RELAY_OP_NONE = 0;
+  NODE_RELAY_OP_LOGIN_BEGIN = 1;
+  NODE_RELAY_OP_LOGIN_COMMIT = 2;
+  NODE_RELAY_OP_LOCATE = 3;
+  NODE_RELAY_OP_KICK = 4;
+  NODE_RELAY_OP_COUNT = 5;
+  NODE_RELAY_OP_HOLD = 6;
+  NODE_RELAY_OP_ONLINE = 7;
+  NODE_RELAY_OP_HOME_CLAIM = 8;
+  NODE_RELAY_OP_HOME_LOCATE = 9;
+  NODE_RELAY_OP_REANNOUNCE = 10;
+}
+
+// A request a node got for a uid partition another node owns, sent on to that partition.
+message NodeRelayReq {
+  uint32 sender_kind = 1; // the original caller, which the owner checks as if it asked itself
+  uint32 sender_id = 2;
+  fixed64 sender_incarnation = 3;
+  NodeRelayOp op = 4;
+  bytes body = 5;
+  repeated uint32 partitions = 6; // on `gather`, the partitions the node is asked to answer for
+}
+
+// The owner's reply body; a refusal travels as the envelope's status instead.
+message NodeRelayRsp {
+  bytes body = 1;
+  repeated uint32 partitions = 2; // the ones `body` answers for
+}
 
 message ServerUnreachableNotify {
   uint32 kind = 1;
@@ -317,6 +357,8 @@ message ReannounceRsp {
   int32 retcode = 1;
   repeated uint32 conflicting_uids = 2;
   repeated uint32 conflicting_homes = 3;
+  uint32 partition_count = 4;
+  repeated uint32 missing_partitions = 5; // nobody served these; announce their uids again
 }
 
 message LocatePlayersReq {
@@ -326,6 +368,7 @@ message LocatePlayersReq {
 message LocatePlayersRsp {
   int32 retcode = 1;
   repeated PlayerLocation players = 2; // unknown uids are omitted
+  repeated uint32 missing_partitions = 3; // unused: a locate into a moving partition fails instead
 }
 
 message PlayerLocation {
@@ -353,6 +396,7 @@ message ListOnlineReq {
 message ListOnlineRsp {
   int32 retcode = 1;
   repeated PlayerNickname players = 2; // lowest uid first
+  repeated uint32 missing_partitions = 3; // moving, so their players are left out
 }
 
 message KickPlayerReq {
@@ -396,6 +440,7 @@ message OnlineCountRsp {
     uint32 save_wait = 3;
   }
   repeated PerGame games = 3;
+  repeated uint32 missing_partitions = 4; // moving, so their players aren't counted
 }
 
 message ClaimHomeReq {

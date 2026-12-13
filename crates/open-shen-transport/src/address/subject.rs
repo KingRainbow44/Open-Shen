@@ -12,6 +12,9 @@ const MAX_GROUP_LEN: usize = 32;
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct Subject(Arc<str>);
 
+/// Kinds whose instances split uids by partition and serve `<scope>.<kind>.p<k>.<op>`.
+const PARTITIONED: [ServiceKind; 2] = [ServiceKind::Multi, ServiceKind::Node];
+
 impl Subject {
     pub fn any(scope: &Scope, kind: ServiceKind, operation: &str) -> Result<Self, SubjectError> {
         check_operation(operation)?;
@@ -37,7 +40,7 @@ impl Subject {
         Self::build(format!("{scope}.{kind}.{server}.{operation}"))
     }
 
-    /// Builds a partitioned subject, for `ServiceKind::Multi` only.
+    /// Builds a partitioned subject, for the kinds in `PARTITIONED` only.
     ///
     /// Any other kind is `SubjectError::NotPartitioned`.
     pub fn partition(
@@ -46,7 +49,7 @@ impl Subject {
         partition: u16,
         operation: &str,
     ) -> Result<Self, SubjectError> {
-        if kind != ServiceKind::Multi {
+        if !PARTITIONED.contains(&kind) {
             return Err(SubjectError::NotPartitioned(kind));
         }
 
@@ -260,7 +263,7 @@ fn split(text: &str) -> Result<SubjectParts<'_>, SubjectError> {
         parts.server = Some(server.ok_or_else(|| SubjectError::BadServerId(third.to_owned()))?);
         parts.operation = after_third.ok_or(SubjectError::OperationLength(0))?;
     } else if is_partition_shaped(third) {
-        if kind != ServiceKind::Multi {
+        if !PARTITIONED.contains(&kind) {
             return Err(SubjectError::NotPartitioned(kind));
         }
 
@@ -371,9 +374,12 @@ mod tests {
     }
 
     #[test]
-    fn only_multi_has_partition_subjects() {
+    fn only_multi_and_node_have_partition_subjects() {
+        let node = Subject::partition(&dev(), ServiceKind::Node, 3, "relay").unwrap();
+        assert_eq!(node.as_str(), "dev.node.p3.relay");
+        assert_eq!(Subject::parse(node.as_str()), Ok(node));
         for kind in ServiceKind::ALL {
-            if kind == ServiceKind::Multi || kind.is_global() {
+            if PARTITIONED.contains(&kind) || kind.is_global() {
                 continue;
             }
 

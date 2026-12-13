@@ -1,23 +1,28 @@
-use std::collections::HashSet;
+use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::pin::Pin;
+use std::sync::Arc;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
+use futures_util::StreamExt;
+use futures_util::stream::FuturesUnordered;
 use open_shen_common::proto::{PingReq, PingRsp};
+use open_shen_protobuf::Message;
 use open_shen_transport::catalogue::{game, node, server};
 use open_shen_transport::kv::{Kv, KvConfigError, KvError, LeaseEvent, Leases, StateKv, Tenure};
-use open_shen_transport::multi::PartitionMap;
+use open_shen_transport::multi::{Partition, PartitionMap};
 use open_shen_transport::proto::{
     ClaimHomeReq, ClaimHomeRsp, CommandServersReq, CommandServersRsp, CommitOutcome,
     DropHomeNotify, HeartbeatResult, HoldLoginsReq, HoldLoginsRsp, HomeClaimOutcome, KickOutcome,
-    KickPlayerNotify, KickPlayerReq, KickPlayerRsp, ListCommandsReq, ListCommandsRsp,
+    KickPlayerNotify, KickPlayerReq, KickPlayerRsp, LeaseBin, ListCommandsReq, ListCommandsRsp,
     ListOnlineReq, ListOnlineRsp, ListServersReq, ListServersRsp, LocateHomeReq, LocateHomeRsp,
     LocatePlayersReq, LocatePlayersRsp, LoginAbortNotify, LoginBeginReq, LoginBeginRsp,
-    LoginCommitReq, LoginCommitRsp, LoginOutcome, NicknameChangedNotify, NodeResyncNotify,
-    NodeStartedNotify, OnlineCountReq, OnlineCountRsp, PlayerLocation, PlayerNickname,
-    PlayerPresence, PlayerStatus, PlayerStatusNotify, ReannounceReq, ReannounceRsp,
-    RegisterServerReq, RegisterServerRsp, RegisteredCommand as CommandRow, ReleaseHomeNotify,
-    SdkBackNotify, ServerChange, ServerChangedNotify, ServerHeartbeatReq, ServerHeartbeatRsp,
-    ServerInfo, ServerUnreachableNotify, UnregisterServerNotify, login_begin_req, online_count_rsp,
+    LoginCommitReq, LoginCommitRsp, LoginOutcome, NicknameChangedNotify, NodeReannounceNotify,
+    NodeRelayOp, NodeRelayReq, NodeRelayRsp, NodeResyncNotify, NodeStartedNotify, OnlineCountReq,
+    OnlineCountRsp, PlayerLocation, PlayerNickname, PlayerPresence, PlayerStatus,
+    PlayerStatusNotify, ReannounceReq, ReannounceRsp, RegisterServerReq, RegisterServerRsp,
+    RegisteredCommand as CommandRow, ReleaseHomeNotify, SdkBackNotify, ServerChange,
+    ServerChangedNotify, ServerHeartbeatReq, ServerHeartbeatRsp, ServerInfo,
+    ServerUnreachableNotify, UnregisterServerNotify, login_begin_req, online_count_rsp,
 };
 use open_shen_transport::{
     Broker, BrokerError, Context, Delivery, FailStatus, Identity, Incarnation, Incoming, Load,
@@ -27,7 +32,8 @@ use open_shen_transport::{
 use open_shen_types::{CloseReason, Retcode, Uid};
 use tokio::sync::mpsc::error::TryRecvError;
 use tokio::sync::mpsc::{self, UnboundedReceiver};
-use tokio::task::JoinSet;
+use tokio::sync::{Semaphore, oneshot, watch};
+use tokio::task::{self, AbortHandle, JoinError, JoinSet};
 use tokio::time::{Instant, MissedTickBehavior};
 use tokio_util::sync::CancellationToken;
 use tracing::{Instrument, debug, error, info, warn};
@@ -36,19 +42,32 @@ use crate::config::NodeConfig;
 use crate::metrics;
 use crate::store::epoch::{HomeEpoch, LoginEpoch};
 use crate::store::homes::HomeClaim;
-use crate::store::kv::{LoadError, NodeKv, Seed, Unsaved};
+use crate::store::kv::{self, LoadError, LoadPlan, Loaded, NodeKv, Unsaved};
 use crate::store::online::{
-    CommitRefusal, LoginGrant, LoginIntent, LoginRefusal, PlayerState, ReportedState, StatusUpdate,
+    CommitRefusal, LoginGrant, LoginIntent, LoginRefusal, PlayerState, Remote, ReportedState,
+    StatusUpdate,
 };
 use crate::store::registry::{CommandListing, CommandMatch, HeartbeatOutcome, ServerRecord};
 use crate::store::tracked;
-use crate::store::{AnnouncedHome, AnnouncedPlayer, DownReason, Mode, NodeStore, StoreChange};
+use crate::store::{
+    AnnouncedHome, AnnouncedPlayer, DownReason, GameEntries, NodeStore, StoreChange,
+};
 
 const EXPIRE_INTERVAL: Duration = Duration::from_secs(1);
 const STALL: Duration = Duration::from_secs(3);
 const RELOAD_PAUSE: Duration = Duration::from_secs(1);
-/// Reads of the store per term before the lease is given up.
+/// Reads of a partition before every lease is given up.
 const LOAD_ATTEMPTS: u32 = 3;
+/// Partitions read back at once, so a takeover of many doesn't flood JetStream.
+const LOAD_FAN_OUT: usize = 8;
+/// Leases are `lease.uid.<k>`, so a node from before partitions, on `lease.node.0`, is told apart.
+const LEASE_SERVICE: &str = "uid";
+/// Takeovers this close together share one resync and one re-announce ask.
+const ANNOUNCE_DEBOUNCE: Duration = Duration::from_millis(200);
+/// What a partition asked of a node that no longer serves it waits before its own relay.
+const MOVING_PAUSE: Duration = Duration::from_millis(150);
+/// How often a node checks that no other layout or older node took the region.
+const LAYOUT_CHECK: Duration = Duration::from_secs(2);
 /// Messages taken into one batch before its writes go out, so a flood can't hold replies back.
 const MAX_BATCH: usize = 1024;
 const UNSAVED: &str = "node state not saved";
@@ -63,38 +82,70 @@ pub enum NodeError {
     ClockBeforeEpoch,
     #[error("node state: {0}")]
     State(#[from] KvConfigError),
+    #[error("node refuses to serve: {0}")]
+    Refused(String),
 }
 
-/// Serves `node.*` until `shutdown`, or stands by while another node does.
+/// Serves `node.*` until `shutdown`, its share of the uid partitions when others share the bucket.
 ///
-/// Fails once the broker closes, and refuses a second node where none can stand by.
+/// Fails once the broker closes, and refuses a second node where no bucket is shared.
 pub async fn run(
     config: NodeConfig,
     broker: Broker,
     shutdown: CancellationToken,
 ) -> Result<(), NodeError> {
-    let placement = place(&broker).await?;
+    let placement = place(&broker, config.buckets()).await?;
 
     run_placed(config, broker, placement, shutdown).await
 }
 
-/// Where node keeps its state: alone in this process, or in the region's bucket with a standby.
+/// Where node keeps its state: alone in this process, or in the region's shared buckets.
 pub(crate) enum Placement {
     Alone(StateKv),
-    Shared { kv: StateKv, leases: Kv },
+    Shared { buckets: Buckets, leases: Kv },
 }
 
-/// The region's bucket when the broker shares one, else this process's own.
-async fn place(broker: &Broker) -> Result<Placement, NodeError> {
+/// The region's state buckets: partition k's keys and fence live in `of(k)`.
+#[derive(Clone)]
+pub(crate) struct Buckets(Vec<StateKv>);
+
+impl Buckets {
+    /// `<region>_node`, then `<region>_node_1` on, opened or created.
+    pub(crate) async fn open(broker: &Broker, count: u16) -> Result<Self, KvConfigError> {
+        let base = format!("{}_node", broker.scope().as_str());
+        let mut buckets = vec![StateKv::open(broker, &base).await?];
+        for index in 1..count {
+            buckets.push(StateKv::open(broker, &format!("{base}_{index}")).await?);
+        }
+
+        Ok(Self(buckets))
+    }
+
+    fn of(&self, partition: Partition) -> &StateKv {
+        &self.0[usize::from(partition.0) % self.0.len()]
+    }
+
+    /// Partition 0's, which also holds `meta` and the server records.
+    fn region(&self) -> &StateKv {
+        &self.0[0]
+    }
+
+    fn count(&self) -> u16 {
+        u16::try_from(self.0.len()).expect("opened from a u16 count")
+    }
+}
+
+/// The region's buckets when the broker shares them, else this process's own.
+async fn place(broker: &Broker, buckets: u16) -> Result<Placement, NodeError> {
     let bucket = format!("{}_node", broker.scope().as_str());
     if broker.is_in_process() {
         return Ok(Placement::Alone(StateKv::open(broker, &bucket).await?));
     }
 
-    match StateKv::open(broker, &bucket).await {
-        Ok(kv) => {
+    match Buckets::open(broker, buckets).await {
+        Ok(buckets) => {
             let leases = Kv::open_leases(broker, &format!("{bucket}_leases")).await?;
-            Ok(Placement::Shared { kv, leases })
+            Ok(Placement::Shared { buckets, leases })
         }
         Err(KvConfigError::NoDomain | KvConfigError::HubBackend) => {
             warn!(
@@ -137,12 +188,12 @@ async fn serve_node(
 
     let identity = broker.identity();
     let owner = format!("{}-{}", identity.id.get(), identity.incarnation.get());
-    let (kv, leases) = match placement {
+    let (buckets, leases) = match placement {
         Placement::Alone(kv) => {
             refuse_another_node(&broker, region.as_str(), config.another_node_timeout()).await?;
-            (kv, None)
+            (Buckets(vec![kv]), None)
         }
-        Placement::Shared { kv, leases } => (kv, Some(leases)),
+        Placement::Shared { buckets, leases } => (buckets, Some(leases)),
     };
 
     #[cfg(feature = "plugins")]
@@ -153,42 +204,53 @@ async fn serve_node(
     if !config.plugins.enabled.is_empty() {
         warn!("[plugins] enabled lists plugins, but this build has no plugin support");
     }
+    #[cfg(feature = "plugins")]
+    let mut presence = crate::plugin::Presence::new(plugins);
+    let map = config.partitions();
     let give_up_pause = broker.lease_ttl();
-    let mut standby = Standby {
-        incarnation: broker.identity().incarnation,
-        announced: None,
-        config,
-        broker,
-        kv: kv.clone(),
-        region,
-        #[cfg(feature = "plugins")]
-        presence: crate::plugin::Presence::new(plugins),
-    };
 
     loop {
         let (events, mut leased) = mpsc::unbounded_channel();
         let release = CancellationToken::new();
         // Both boxed, or proving the spawned node `Send` overflows rustc's recursion limit.
-        let terms: Pin<Box<dyn Future<Output = _> + Send>> = Box::pin(async {
-            let served = standby.run(&mut leased, &shutdown).await;
-            // Released on the way out, so the standby takes over without waiting out the ttl.
+        let life: Pin<Box<dyn Future<Output = _> + Send>> = Box::pin(async {
+            let started =
+                Node::start(&config, &broker, &buckets, leases.clone(), &region, map).await;
+            let served = match started {
+                Ok(None) => Ok(Ended::GiveUp),
+                Ok(Some(mut node)) => {
+                    #[cfg(feature = "plugins")]
+                    {
+                        node.presence = std::mem::take(&mut presence);
+                    }
+                    let served = node.serve(&mut leased, &shutdown).await;
+                    #[cfg(feature = "plugins")]
+                    {
+                        presence = std::mem::take(&mut node.presence);
+                    }
+                    served
+                }
+                Err(error) => Err(error),
+            };
+            // Released on the way out, so the others take over without waiting out the ttl.
             release.cancel();
             served
         });
         let leasing: Pin<Box<dyn Future<Output = ()> + Send>> = match &leases {
-            None => Box::pin(serve_alone(events, release.clone())),
+            None => Box::pin(serve_alone(map, events, release.clone())),
             Some(leases) => {
-                let services = [("node", PartitionMap::ALL_IN_ONE)];
-                let runner = Leases::shared(leases.clone(), kv.clone(), &owner, &services)?;
+                let services = [(LEASE_SERVICE, map)];
+                let states = buckets.0.clone();
+                let runner = Leases::split(leases.clone(), states, &owner, &services)?;
                 Box::pin(runner.run(vec![events], release.clone()))
             }
         };
-        let (served, ()) = tokio::join!(terms, leasing);
+        let (served, ()) = tokio::join!(life, leasing);
         if !matches!(served?, Ended::GiveUp) {
             return Ok(());
         }
 
-        // Long enough for a standby to win the lease before this node contends again.
+        // Long enough for another node to win the leases before this one contends again.
         tokio::select! {
             () = shutdown.cancelled() => return Ok(()),
             () = tokio::time::sleep(give_up_pause) => {}
@@ -196,9 +258,13 @@ async fn serve_node(
     }
 }
 
-/// Without a shared store nothing else can serve the region, so its one partition is won for good.
-async fn serve_alone(events: mpsc::UnboundedSender<LeaseEvent>, release: CancellationToken) {
-    for partition in PartitionMap::ALL_IN_ONE.all() {
+/// Without a shared store nothing else can serve the region, so every partition is won for good.
+async fn serve_alone(
+    map: PartitionMap,
+    events: mpsc::UnboundedSender<LeaseEvent>,
+    release: CancellationToken,
+) {
+    for partition in map.all() {
         if events
             .send(LeaseEvent::Won { partition, tenure: Tenure::LOCAL })
             .is_err()
@@ -210,143 +276,11 @@ async fn serve_alone(events: mpsc::UnboundedSender<LeaseEvent>, release: Cancell
     release.cancelled().await;
 }
 
-/// Node between terms: what it keeps while another instance holds the lease.
-struct Standby {
-    /// What servers are told the node is when it starts from an empty bucket.
-    incarnation: Incarnation,
-    /// The incarnation the last `node.started` named, so a reload under it sends none.
-    announced: Option<Incarnation>,
-    config: NodeConfig,
-    broker: Broker,
-    kv: StateKv,
-    region: Region,
-    #[cfg(feature = "plugins")]
-    presence: crate::plugin::Presence,
-}
-
-/// Why a term of serving ended.
+/// Why a node stopped serving.
 enum Ended {
     Shutdown,
-    /// The lease moved to another node, so this one stands by.
-    Lost,
-    /// A write failed, so the store is read back before serving again.
-    Reload,
-    /// The store could not be read, so the lease is dropped for a node that can.
+    /// The store could not be read, so the leases are dropped for a node that can.
     GiveUp,
-}
-
-impl Standby {
-    /// Serves each term the lease runner wins, until `Shutdown` or `GiveUp`.
-    async fn run(
-        &mut self,
-        leased: &mut UnboundedReceiver<LeaseEvent>,
-        shutdown: &CancellationToken,
-    ) -> Result<Ended, NodeError> {
-        loop {
-            let tenure = tokio::select! {
-                () = shutdown.cancelled() => return Ok(Ended::Shutdown),
-                event = leased.recv() => match event {
-                    Some(LeaseEvent::Won { tenure, .. }) => tenure,
-                    Some(LeaseEvent::Lost { .. }) => continue,
-                    None => return Ok(Ended::Shutdown),
-                },
-            };
-
-            let mut won = true;
-            loop {
-                match self.serve_term(&tenure, leased, shutdown, won).await? {
-                    Ended::Lost => break,
-                    Ended::Reload => won = false,
-                    ended => return Ok(ended),
-                }
-            }
-
-            info!("node for {} standing by", self.region.as_str());
-        }
-    }
-
-    /// `won` is a term's first read; a reload after a failed write announces no new start.
-    async fn serve_term(
-        &mut self,
-        tenure: &Tenure,
-        leased: &mut UnboundedReceiver<LeaseEvent>,
-        shutdown: &CancellationToken,
-        won: bool,
-    ) -> Result<Ended, NodeError> {
-        let mut attempt = 1;
-        let (store, state) = loop {
-            let seed = Seed {
-                region: self.region.clone(),
-                incarnation: self.incarnation,
-                config: self.config.store(),
-                epoch_base: wall_micros(SystemTime::now())?,
-            };
-            let (now, wall) = (Instant::now(), wall_millis());
-            let error = match NodeKv::load(self.kv.clone(), tenure.clone(), seed, now, wall).await {
-                Ok(loaded) => break loaded,
-                Err(error) => error,
-            };
-
-            if let LoadError::CorruptMeta(_) = error {
-                error!("node state refused, giving the lease up: {error}");
-                return Ok(Ended::GiveUp);
-            }
-            if attempt == LOAD_ATTEMPTS {
-                warn!("node state not read after {attempt} tries, giving the lease up: {error}");
-                return Ok(Ended::GiveUp);
-            }
-
-            warn!("node state not read, trying again: {error}");
-            if let Some(ended) = pause(leased, shutdown).await {
-                return Ok(ended);
-            }
-            attempt += 1;
-        };
-
-        let mut subjects = Subjects::serve(&self.broker).await?;
-        let mut node = Node {
-            broker: self.broker.clone(),
-            store,
-            state,
-            broken: None,
-            held: Vec::new(),
-            probe_timeout: self.config.probe_timeout(),
-            probe_attempts: self.config.probe_attempts,
-            probes: JoinSet::new(),
-            probing: HashSet::new(),
-            #[cfg(feature = "plugins")]
-            presence: std::mem::take(&mut self.presence),
-        };
-
-        let incarnation = node.store.incarnation();
-        let started = won || self.announced != Some(incarnation);
-        node.announce(started).await?;
-        self.announced = Some(incarnation);
-        let ended = node.serve(&mut subjects, leased, shutdown).await;
-        // A bucket lost under this process must still look like a new node, or nobody re-announces.
-        self.incarnation = Incarnation::random();
-        #[cfg(feature = "plugins")]
-        {
-            self.presence = node.presence;
-        }
-
-        ended
-    }
-}
-
-/// Waits before the store is read again; `Some` when the lease goes or node stops first.
-async fn pause(
-    leased: &mut UnboundedReceiver<LeaseEvent>,
-    shutdown: &CancellationToken,
-) -> Option<Ended> {
-    tokio::select! {
-        () = shutdown.cancelled() => Some(Ended::Shutdown),
-        () = tokio::time::sleep(RELOAD_PAUSE) => None,
-        event = leased.recv() => match event {
-            Some(LeaseEvent::Won { .. }) => None,
-            Some(LeaseEvent::Lost { .. }) | None => Some(Ended::Lost),
-        },
-    }
 }
 
 async fn refuse_another_node(
@@ -421,19 +355,110 @@ struct Probed {
     context: Context,
 }
 
-struct Node {
-    broker: Broker,
-    store: NodeStore,
+/// A request another node relayed: on one partition's relay subject, or `None` on `gather`.
+type Relayed = (Option<Partition>, Request<NodeRelayReq, NodeRelayRsp>);
+
+/// A partition this node serves.
+struct Owned {
     state: NodeKv,
-    /// A failed write, which ends the term once the batch that made it is answered.
-    broken: Option<KvError>,
-    /// What the batch's messages send once saved, in arrival order, each with its message's last
-    /// change.
-    held: Vec<(u64, Held)>,
+    relay: AbortHandle,
+}
+
+impl Drop for Owned {
+    fn drop(&mut self) {
+        self.relay.abort();
+    }
+}
+
+/// A task node owns, stopped with it.
+struct Background(AbortHandle);
+
+impl Drop for Background {
+    fn drop(&mut self) {
+        self.0.abort();
+    }
+}
+
+/// A transfer login whose target another node's partition holds, with what that node said.
+struct Looked {
+    partition: Partition,
+    intent: LoginIntent,
+    target: Uid,
+    asked: Asked<LoginBeginReq, LoginBeginRsp>,
+    remote: Result<Remote, Refused>,
+}
+
+/// Notifies held back a moment, so takeovers close together send one each.
+#[derive(Default)]
+struct Announcing {
+    started: bool,
+    /// `started` names a new incarnation, so every game re-announces everything unasked.
+    restarted: bool,
+    asks: BTreeSet<Partition>,
+    /// Asked once already, asked again without moving their window.
+    reasks: BTreeSet<Partition>,
+    resyncs: BTreeSet<Partition>,
+    due: Option<Instant>,
+}
+
+impl Announcing {
+    fn add(&mut self, now: Instant, change: impl FnOnce(&mut Self)) {
+        change(self);
+        self.due.get_or_insert(now + ANNOUNCE_DEBOUNCE);
+    }
+}
+
+/// Each partition's lease holder, by node id.
+type Owners = BTreeMap<Partition, ServerId>;
+
+type LoadDone = (Partition, Result<Loaded, LoadError>);
+
+struct Node {
+    /// Taken by `serve`, which holds them for the node's life.
+    subjects: Option<Subjects>,
+    broker: Broker,
+    buckets: Buckets,
+    leases: Option<Kv>,
+    map: PartitionMap,
+    store: NodeStore,
+    owned: BTreeMap<Partition, Owned>,
+    /// Partitions being read off the loop, each with its task and whether it is a new term.
+    loading: BTreeMap<Partition, (AbortHandle, bool)>,
+    loads: JoinSet<LoadDone>,
+    load_slots: Arc<Semaphore>,
+    recovery_window: Duration,
+    /// Partitions opened empty, refusing logins until the window after their re-announce ask.
+    recovering: BTreeMap<Partition, Instant>,
+    /// When a recovering partition's ask goes out again, once, for a game that missed it.
+    reasks: BTreeMap<Partition, Instant>,
+    announcing: Announcing,
+    /// The incarnation the last `node.started` named, so a reload under it sends none.
+    announced: Option<Incarnation>,
+    owners: watch::Receiver<Owners>,
+    _owners_task: Option<Background>,
+    /// Holds the old node's lease while partition 0 is served here.
+    legacy_guard: Option<Background>,
+    layout: JoinSet<Result<(), LoadError>>,
+    layout_checked: Instant,
+    relays: mpsc::UnboundedSender<Relayed>,
+    relayed: UnboundedReceiver<Relayed>,
+    /// What the batch's messages send once saved, in arrival order.
+    ///
+    /// Each comes with its message's last change and what it waits on.
+    held: Vec<(u64, Covers, Held)>,
+    /// Held messages before this index read a partition lost since, so they fail.
+    lost_upto: usize,
     probe_timeout: Duration,
     probe_attempts: u32,
     probes: JoinSet<Probed>,
     probing: HashSet<ProbeKey>,
+    lookups: JoinSet<Looked>,
+    /// Records of servers this copy heard a heartbeat from but never saw register.
+    learning: JoinSet<(ProbeKey, Option<ServerRecord>, GameEntries)>,
+    /// The incarnations being learned, so a burst of their messages reads each once.
+    learning_of: HashSet<ProbeKey>,
+    /// Servers silent on this copy, each with whether the store still holds that incarnation.
+    rechecks: JoinSet<(Identity, bool)>,
     #[cfg(feature = "plugins")]
     presence: crate::plugin::Presence,
 }
@@ -442,6 +467,7 @@ struct Subjects {
     register: Service<RegisterServerReq, RegisterServerRsp>,
     heartbeat: Service<ServerHeartbeatReq, ServerHeartbeatRsp>,
     unregister: Subscription<UnregisterServerNotify>,
+    changed: Subscription<ServerChangedNotify>,
     list: Service<ListServersReq, ListServersRsp>,
     unreachable: Subscription<ServerUnreachableNotify>,
     login_begin: Service<LoginBeginReq, LoginBeginRsp>,
@@ -460,26 +486,33 @@ struct Subjects {
     home_locate: Service<LocateHomeReq, LocateHomeRsp>,
     commands_list: Service<ListCommandsReq, ListCommandsRsp>,
     command_servers: Service<CommandServersReq, CommandServersRsp>,
+    gather: Service<NodeRelayReq, NodeRelayRsp>,
 }
 
 impl Subjects {
+    /// Registry messages and uid notifies reach every node, each keeping what it owns.
     async fn serve(broker: &Broker) -> Result<Self, BrokerError> {
         let group = || Delivery::Queue(QueueGroup::service(ServiceKind::Node));
+        let every = || Delivery::Fanout;
+        let gather = broker.route_to(&node::GATHER, broker.identity().id);
         Ok(Self {
             register: broker
-                .serve(&broker.route(&node::SERVER_REGISTER), group())
+                .serve(&broker.route(&node::SERVER_REGISTER), every())
                 .await?,
             heartbeat: broker
-                .serve(&broker.route(&node::SERVER_HEARTBEAT), group())
+                .serve(&broker.route(&node::SERVER_HEARTBEAT), every())
                 .await?,
             unregister: broker
-                .subscribe(&broker.topic(&node::SERVER_UNREGISTER), group())
+                .subscribe(&broker.topic(&node::SERVER_UNREGISTER), every())
+                .await?,
+            changed: broker
+                .subscribe(&broker.topic(&node::SERVER_CHANGED), every())
                 .await?,
             list: broker
                 .serve(&broker.route(&node::SERVER_LIST), group())
                 .await?,
             unreachable: broker
-                .subscribe(&broker.topic(&node::SERVER_UNREACHABLE), group())
+                .subscribe(&broker.topic(&node::SERVER_UNREACHABLE), every())
                 .await?,
             login_begin: broker
                 .serve(&broker.route(&node::LOGIN_BEGIN), group())
@@ -488,10 +521,10 @@ impl Subjects {
                 .serve(&broker.route(&node::LOGIN_COMMIT), group())
                 .await?,
             login_abort: broker
-                .subscribe(&broker.topic(&node::LOGIN_ABORT), group())
+                .subscribe(&broker.topic(&node::LOGIN_ABORT), every())
                 .await?,
             player_status: broker
-                .subscribe(&broker.topic(&node::PLAYER_STATUS), group())
+                .subscribe(&broker.topic(&node::PLAYER_STATUS), every())
                 .await?,
             reannounce: broker
                 .serve(&broker.route(&node::PLAYER_REANNOUNCE), group())
@@ -509,7 +542,7 @@ impl Subjects {
                 .serve(&broker.route(&node::PLAYER_HOLD), group())
                 .await?,
             nickname: broker
-                .subscribe(&broker.topic(&node::PLAYER_NICKNAME), group())
+                .subscribe(&broker.topic(&node::PLAYER_NICKNAME), every())
                 .await?,
             online: broker
                 .serve(&broker.route(&node::PLAYER_ONLINE), group())
@@ -518,7 +551,7 @@ impl Subjects {
                 .serve(&broker.route(&node::HOME_CLAIM), group())
                 .await?,
             home_release: broker
-                .subscribe(&broker.topic(&node::HOME_RELEASE), group())
+                .subscribe(&broker.topic(&node::HOME_RELEASE), every())
                 .await?,
             home_locate: broker
                 .serve(&broker.route(&node::HOME_LOCATE), group())
@@ -529,8 +562,185 @@ impl Subjects {
             command_servers: broker
                 .serve(&broker.route(&node::COMMAND_SERVERS), group())
                 .await?,
+            gather: broker.serve(&gather, every()).await?,
         })
     }
+}
+
+/// Serves `partition`'s relay subject into `relays` until the handle is aborted.
+async fn serve_relay(
+    broker: &Broker,
+    partition: Partition,
+    relays: mpsc::UnboundedSender<Relayed>,
+) -> Result<AbortHandle, BrokerError> {
+    let route = broker.route_part(&node::RELAY, partition.0);
+    let group = Delivery::Queue(QueueGroup::service(ServiceKind::Node));
+    let mut service = broker.serve(&route, group).await?;
+    let pump = async move {
+        while let Some(request) = service.next().await {
+            if relays.send((Some(partition), request)).is_err() {
+                return;
+            }
+        }
+    };
+
+    Ok(tokio::spawn(pump.in_current_span()).abort_handle())
+}
+
+/// Keeps `owners` naming each partition's lease holder, read once per lease renewal.
+async fn watch_owners(leases: Kv, owners: watch::Sender<Owners>, every: Duration) {
+    let prefix = format!("lease.{LEASE_SERVICE}.");
+    loop {
+        match leases.scan(&prefix).await {
+            Ok(entries) => {
+                let read = entries.iter().filter_map(|entry| {
+                    let partition = entry.key.strip_prefix(&prefix)?.parse().ok()?;
+                    let lease = LeaseBin::decode(&entry.value).ok()?;
+                    let (id, _) = lease.owner.split_once('-')?;
+                    Some((Partition(partition), ServerId::new(id.parse().ok()?)?))
+                });
+                owners.send_replace(read.collect());
+            }
+            Err(error) => debug!("partition owners not read: {error}"),
+        }
+        tokio::time::sleep(every).await;
+    }
+}
+
+/// Where a reply goes: straight to the caller, or back through the node that relayed it.
+enum Reply<R> {
+    Direct(Responder<R>),
+    /// With the partitions the answer covers.
+    Relayed(Responder<NodeRelayRsp>, BTreeSet<Partition>),
+}
+
+impl<R: Message> Reply<R> {
+    async fn send(self, reply: &R) -> Result<(), BrokerError> {
+        match self {
+            Self::Direct(responder) => responder.reply(reply).await,
+            Self::Relayed(responder, answered) => {
+                let relayed = NodeRelayRsp {
+                    body: reply.encode_to_vec(),
+                    partitions: answered.iter().map(|part| u32::from(part.0)).collect(),
+                    ..NodeRelayRsp::default()
+                };
+                responder.reply(&relayed).await
+            }
+        }
+    }
+
+    async fn fail(self, status: FailStatus, error: &str) -> Result<(), BrokerError> {
+        match self {
+            Self::Direct(responder) => responder.fail(status, error).await,
+            Self::Relayed(responder, _) => responder.fail(status, error).await,
+        }
+    }
+}
+
+/// A request to answer, from its caller or relayed for the partitions in `via`.
+struct Asked<Q, R> {
+    message: Q,
+    sender: Sender,
+    context: Context,
+    reply: Reply<R>,
+    via: Option<BTreeSet<Partition>>,
+}
+
+impl<Q, R: Message> From<Request<Q, R>> for Asked<Q, R> {
+    fn from(request: Request<Q, R>) -> Self {
+        let (message, sender, context, responder) = request.into_parts();
+        let reply = Reply::Direct(responder);
+        Self { message, sender, context, reply, via: None }
+    }
+}
+
+/// A refusal to hand back to the caller of a relayed request.
+#[derive(Debug)]
+struct Refused {
+    status: FailStatus,
+    error: String,
+}
+
+type Relay<R> = Pin<Box<dyn Future<Output = Result<R, Refused>> + Send>>;
+
+/// What every other partition answered, and the partitions nobody answered for.
+type Fanned<R> = Pin<Box<dyn Future<Output = (Vec<R>, BTreeSet<Partition>)> + Send>>;
+
+/// What a gathered reply does when a partition went unanswered.
+#[derive(Clone, Copy)]
+enum Partial {
+    /// Names it in the reply, for a count or list a caller can take in part.
+    Named,
+    /// Fails `Unavailable`, as leaving a uid out would read as offline.
+    Refused,
+}
+
+/// `body` as `sender` would have asked it.
+fn relay_request<Q: Message>(sender: &Sender, op: NodeRelayOp, body: &Q) -> NodeRelayReq {
+    NodeRelayReq {
+        sender_kind: u32::from(sender.kind as u8),
+        sender_id: sender.id.get(),
+        sender_incarnation: sender.incarnation.get(),
+        op,
+        body: body.encode_to_vec(),
+        ..NodeRelayReq::default()
+    }
+}
+
+fn refused_by(error: BrokerError, moving: impl FnOnce() -> String) -> Refused {
+    let refused = |status, error| Refused { status, error };
+    match error {
+        BrokerError::Remote { status, error, .. } => refused(status, error),
+        BrokerError::NoResponders { .. } => refused(FailStatus::Unavailable, moving()),
+        error => refused(FailStatus::Unavailable, error.to_string()),
+    }
+}
+
+/// Asks the node owning `partition` as `sender` would have.
+fn relay_call<Q: Message, R: Message + Default + Send + 'static>(
+    broker: &Broker,
+    partition: Partition,
+    op: NodeRelayOp,
+    sender: &Sender,
+    context: &Context,
+    body: &Q,
+) -> Relay<R> {
+    let request = relay_request(sender, op, body);
+    let (broker, context) = (broker.clone(), context.clone());
+    let route = broker.route_part(&node::RELAY, partition.0);
+
+    Box::pin(async move {
+        let moving = || format!("node partition {} is moving, retry", partition.0);
+        let reply = broker.request(&route, &request, &context).await;
+        let reply = reply.map_err(|error| refused_by(error, moving))?;
+        let refused = |error: String| Refused { status: FailStatus::Internal, error };
+
+        R::decode(&reply.body).map_err(|error| refused(error.to_string()))
+    })
+}
+
+/// Asks node `id` for every partition in `partitions` it serves, in one request.
+async fn gather_call<R: Message + Default>(
+    broker: &Broker,
+    id: ServerId,
+    mut request: NodeRelayReq,
+    partitions: &[Partition],
+    context: &Context,
+) -> Result<(R, Vec<Partition>), Refused> {
+    request.partitions = partitions.iter().map(|part| u32::from(part.0)).collect();
+    let route = broker.route_to(&node::GATHER, id);
+    let moving = || format!("node {} is gone", id.get());
+    let reply = broker.request(&route, &request, context).await;
+    let reply = reply.map_err(|error| refused_by(error, moving))?;
+
+    let refused = |error: String| Refused { status: FailStatus::Internal, error };
+    let body = R::decode(&reply.body).map_err(|error| refused(error.to_string()))?;
+    let answered = reply
+        .partitions
+        .iter()
+        .filter_map(|part| u16::try_from(*part).ok());
+
+    Ok((body, answered.map(Partition).collect()))
 }
 
 /// A reply held until its batch is saved; called with whether the writes landed.
@@ -538,7 +748,7 @@ type HeldReply = Box<dyn FnOnce(bool) -> Pin<Box<dyn Future<Output = ()> + Send>
 
 /// What one message sends after its batch is saved; `saved` false means the writes failed.
 enum Held {
-    /// Server changes, published before the replies after them.
+    /// Server changes, published before the replies after them by partition 0's owner.
     Changes(Vec<StoreChange>, Context),
     Evict {
         players: Vec<(ServerId, Uid)>,
@@ -549,30 +759,38 @@ enum Held {
     Reply(HeldReply),
 }
 
+/// What a held message's answer waits on.
+#[derive(Clone, Copy, Debug)]
+enum Covers {
+    /// Nothing partitioned: it goes out as it is.
+    Nothing,
+    /// One partition's changes, and that partition still served.
+    One(Partition),
+    /// Every owned partition's, and none lost after the message was handled.
+    Owned,
+}
+
 /// Sends `status` once the batch goes out, saved or not: the request was refused unread.
-fn held_failure<R: open_shen_protobuf::Message + Send + Sync + 'static>(
-    responder: Responder<R>,
+fn held_failure<R: Message + Send + Sync + 'static>(
+    reply: Reply<R>,
     status: FailStatus,
     error: String,
 ) -> Held {
     let span = tracing::Span::current();
     Held::Reply(Box::new(move |_| {
-        let sent = async move { answer(responder.fail(status, &error).await) };
+        let sent = async move { answer(reply.fail(status, &error).await) };
         Box::pin(sent.instrument(span))
     }))
 }
 
 /// Sends `reply` once the batch is saved, or `UNSAVED` in its place.
-fn held_reply<R: open_shen_protobuf::Message + Send + Sync + 'static>(
-    responder: Responder<R>,
-    reply: R,
-) -> Held {
+fn held_reply<R: Message + Send + Sync + 'static>(reply: Reply<R>, body: R) -> Held {
     let span = tracing::Span::current();
     Held::Reply(Box::new(move |saved| {
         let sent = async move {
             let sent = match saved {
-                true => responder.reply(&reply).await,
-                false => responder.fail(FailStatus::Unavailable, UNSAVED).await,
+                true => reply.send(&body).await,
+                false => reply.fail(FailStatus::Unavailable, UNSAVED).await,
             };
             answer(sent);
         };
@@ -589,32 +807,386 @@ enum Step {
     Ended(Ended),
 }
 
+/// Reads one partition in a load slot, first waiting, holding none, for the stored layout.
+///
+/// Holding one, partition 0's read could queue behind every partition waiting on it.
+async fn read_in_turn(
+    plan: LoadPlan,
+    epoch_base: u64,
+    slots: Arc<Semaphore>,
+) -> Result<Loaded, LoadError> {
+    loop {
+        if plan.partition != PartitionMap::REGION {
+            let mut stored = kv::stored_layout(&plan.region, plan.map, plan.buckets).await;
+            while let Err(LoadError::NoLayout) = stored {
+                debug!(
+                    "partition {} waits for partition 0's layout",
+                    plan.partition.0
+                );
+                tokio::time::sleep(RELOAD_PAUSE).await;
+                stored = kv::stored_layout(&plan.region, plan.map, plan.buckets).await;
+            }
+        }
+        let _slot = slots
+            .acquire()
+            .await
+            .expect("the load semaphore is never closed");
+        match read_partition(plan.clone(), epoch_base).await {
+            Err(LoadError::NoLayout) => {}
+            read => return read,
+        }
+    }
+}
+
+/// Reads one partition, trying again on a JetStream error, never once fenced.
+async fn read_partition(plan: LoadPlan, epoch_base: u64) -> Result<Loaded, LoadError> {
+    let mut attempt = 1;
+    loop {
+        let clock = (Instant::now(), wall_millis());
+        let error = match NodeKv::load(plan.clone(), epoch_base, clock).await {
+            Ok(loaded) => return Ok(loaded),
+            Err(error) => error,
+        };
+        let partition = plan.partition.0;
+        match error {
+            LoadError::Kv(KvError::Fenced) => return Err(error),
+            LoadError::Kv(_) if attempt < LOAD_ATTEMPTS => {
+                warn!("partition {partition} not read, trying again: {error}");
+                tokio::time::sleep(RELOAD_PAUSE).await;
+            }
+            error => return Err(error),
+        }
+        attempt += 1;
+    }
+}
+
 impl Node {
-    /// `node.started` on a new term or incarnation, `node.resync` whenever state was read back.
-    async fn announce(&self, started: bool) -> Result<(), BrokerError> {
+    /// Subscribes and reads the region's server records, serving no partition yet.
+    async fn start(
+        config: &NodeConfig,
+        broker: &Broker,
+        buckets: &Buckets,
+        leases: Option<Kv>,
+        region: &Region,
+        map: PartitionMap,
+    ) -> Result<Option<Self>, NodeError> {
+        // Subscribed first, so a registration after the read is heard and none falls between.
+        let subjects = Subjects::serve(broker).await?;
+        let mut attempt = 1;
+        let store = loop {
+            let incarnation = broker.identity().incarnation;
+            let kv = buckets.region();
+            let opened = kv::open_store(kv, region, incarnation, config.store(), Instant::now());
+            match opened.await {
+                Ok(store) => break store,
+                Err(error) if attempt == LOAD_ATTEMPTS => {
+                    warn!("server records not read after {attempt} tries, giving up: {error}");
+                    return Ok(None);
+                }
+                Err(error) => warn!("server records not read, trying again: {error}"),
+            }
+            tokio::time::sleep(RELOAD_PAUSE).await;
+            attempt += 1;
+        };
+        let layout = kv::check_layout(buckets.region(), leases.as_ref(), map, buckets.count());
+        match layout.await {
+            Ok(()) => {}
+            Err(error @ (LoadError::Layout { .. } | LoadError::LegacyNode)) => {
+                return Err(NodeError::Refused(error.to_string()));
+            }
+            // A corrupt `meta` gives the leases up once partition 0 is read.
+            Err(error) => warn!("node layout not checked yet: {error}"),
+        }
+
+        let (owners_tx, owners) = watch::channel(Owners::new());
+        let owners_task = leases.as_ref().map(|leases| {
+            let watched = watch_owners(leases.clone(), owners_tx, broker.lease_ttl() / 3);
+            Background(tokio::spawn(watched.in_current_span()).abort_handle())
+        });
+        let (relays, relayed) = mpsc::unbounded_channel();
+        Ok(Some(Self {
+            subjects: Some(subjects),
+            broker: broker.clone(),
+            buckets: buckets.clone(),
+            leases,
+            map,
+            store,
+            owned: BTreeMap::new(),
+            loading: BTreeMap::new(),
+            loads: JoinSet::new(),
+            load_slots: Arc::new(Semaphore::new(LOAD_FAN_OUT)),
+            recovery_window: config.store().recovery_window,
+            recovering: BTreeMap::new(),
+            reasks: BTreeMap::new(),
+            announcing: Announcing::default(),
+            announced: None,
+            owners,
+            _owners_task: owners_task,
+            legacy_guard: None,
+            layout: JoinSet::new(),
+            layout_checked: Instant::now(),
+            relays,
+            relayed,
+            held: Vec::new(),
+            lost_upto: 0,
+            probe_timeout: config.probe_timeout(),
+            probe_attempts: config.probe_attempts,
+            probes: JoinSet::new(),
+            probing: HashSet::new(),
+            lookups: JoinSet::new(),
+            learning: JoinSet::new(),
+            learning_of: HashSet::new(),
+            rechecks: JoinSet::new(),
+            #[cfg(feature = "plugins")]
+            presence: crate::plugin::Presence::default(),
+        }))
+    }
+
+    fn owns(&self, uid: Uid) -> bool {
+        self.owned.contains_key(&self.map.of_uid(uid))
+    }
+
+    /// Whether this node answers for `partition`: owned, and asked when relayed.
+    fn answers(&self, partition: Partition, via: Option<&BTreeSet<Partition>>) -> bool {
+        self.owned.contains_key(&partition) && via.is_none_or(|via| via.contains(&partition))
+    }
+
+    /// Whether `partition` was opened empty and its uids may not all be re-announced yet.
+    fn recovering(&self, partition: Partition) -> bool {
+        self.recovering
+            .get(&partition)
+            .is_some_and(|until| *until > Instant::now())
+    }
+
+    /// Fails `reply` when `partition` is recovering, as its state would read as empty.
+    fn refuse_recovering<R>(&mut self, partition: Partition, reply: Reply<R>) -> Option<Reply<R>>
+    where
+        R: Message + Send + Sync + 'static,
+    {
+        if !self.recovering(partition) {
+            return Some(reply);
+        }
+
+        let recovering = format!("node partition {} is recovering, retry", partition.0);
+        let refused = held_failure(reply, FailStatus::Unavailable, recovering);
+        self.hold(Covers::Nothing, refused);
+        None
+    }
+
+    /// Partition 0's owner answers registrations, decides liveness and publishes the registry.
+    fn keeps_registry(&self) -> bool {
+        self.owned.contains_key(&PartitionMap::REGION)
+    }
+
+    /// Every partition another node serves, or nobody yet.
+    fn elsewhere(&self) -> impl Iterator<Item = Partition> + '_ {
+        self.map
+            .all()
+            .filter(|partition| !self.owned.contains_key(partition))
+    }
+
+    /// Starts reading `partition` off the loop, to serve it once read.
+    fn load(&mut self, partition: Partition, tenure: Tenure, fresh: bool) -> Result<(), NodeError> {
+        if let Some((task, _)) = self.loading.remove(&partition) {
+            task.abort();
+        }
+        // A bucket lost after an announce needs a new incarnation, or no game re-announces.
+        let incarnation = match self.announced {
+            Some(_) => Incarnation::random(),
+            None => self.store.incarnation(),
+        };
+        let plan = LoadPlan {
+            kv: self.buckets.of(partition).clone(),
+            region: self.buckets.region().clone(),
+            map: self.map,
+            buckets: self.buckets.count(),
+            partition,
+            tenure,
+            incarnation,
+        };
+        let epoch_base = wall_micros(SystemTime::now())?;
+        let slots = self.load_slots.clone();
+        let read = async move { (partition, read_in_turn(plan, epoch_base, slots).await) };
+        let task = self.loads.spawn(read.in_current_span());
+        self.loading.insert(partition, (task, fresh));
+
+        Ok(())
+    }
+
+    /// Serves a partition once read, or says why the node stops.
+    async fn on_loaded(
+        &mut self,
+        done: Result<(task::Id, LoadDone), JoinError>,
+    ) -> Result<Option<Ended>, NodeError> {
+        let (task, (partition, loaded)) = match done {
+            Ok(done) => done,
+            Err(error) if error.is_cancelled() => return Ok(None),
+            Err(error) => {
+                warn!("partition read task failed: {error}");
+                return Ok(Some(Ended::GiveUp));
+            }
+        };
+        // Lost while it was read, or read under a tenure lost and won again since.
+        match self.loading.get(&partition) {
+            Some((reading, _)) if reading.id() == task => {}
+            _ => return Ok(None),
+        }
+        let (_, fresh) = self.loading.remove(&partition).expect("found just above");
+        let loaded = match loaded {
+            Ok(loaded) => loaded,
+            Err(LoadError::Kv(KvError::Fenced)) => return Ok(None),
+            Err(error @ (LoadError::Layout { .. } | LoadError::LegacyNode)) => {
+                error!("{error}");
+                return Err(NodeError::Refused(error.to_string()));
+            }
+            Err(error) => {
+                error!(
+                    "partition {} not read, giving the leases up: {error}",
+                    partition.0
+                );
+                return Ok(Some(Ended::GiveUp));
+            }
+        };
+
+        let restored = loaded.restored;
+        let new_incarnation = loaded.region.as_ref().is_some_and(|r| r.new_incarnation);
+        let (state, changes) = loaded.apply(&mut self.store);
+        let relay = serve_relay(&self.broker, partition, self.relays.clone()).await?;
+        self.owned.insert(partition, Owned { state, relay });
+        info!("node serving partition {}", partition.0);
+        if partition == PartitionMap::REGION
+            && let Some(leases) = self.leases.clone()
+        {
+            let identity = self.broker.identity();
+            let owner = format!("{}-{}", identity.id.get(), identity.incarnation.get());
+            let every = self.broker.lease_ttl() / 3;
+            let guard = kv::guard_legacy_lease(leases, owner, every).in_current_span();
+            self.legacy_guard = Some(Background(tokio::spawn(guard).abort_handle()));
+        }
+        if !changes.is_empty() {
+            self.hold(Covers::Owned, Held::Changes(changes, Context::default()));
+        }
+
+        let now = Instant::now();
+        let incarnation = Some(self.store.incarnation());
+        let started = partition == PartitionMap::REGION && (fresh || self.announced != incarnation);
+        self.announcing.add(now, |announcing| {
+            announcing.started |= started;
+            announcing.restarted |= started && new_incarnation;
+            match restored {
+                true => announcing.resyncs.insert(partition),
+                false => announcing.asks.insert(partition),
+            };
+        });
+        if !restored {
+            self.recovering
+                .insert(partition, now + self.recovery_window);
+        }
+
+        Ok(None)
+    }
+
+    /// Stops serving `partition`, or reading it, and forgets its entries, writing nothing.
+    fn lose(&mut self, partition: Partition) {
+        if let Some((task, _)) = self.loading.remove(&partition) {
+            task.abort();
+        }
+        self.recovering.remove(&partition);
+        self.reasks.remove(&partition);
+        if self.owned.remove(&partition).is_none() {
+            return;
+        }
+
+        warn!("node lost partition {}", partition.0);
+        if partition == PartitionMap::REGION {
+            self.legacy_guard = None;
+        }
+        self.lost_upto = self.held.len();
+        self.store.forget_partition(self.map, partition);
+        #[cfg(feature = "plugins")]
+        self.presence
+            .forget(|uid| self.map.of_uid(uid) == partition);
+    }
+
+    /// `node.started`, the re-announce ask and `node.resync`, each naming its partitions.
+    async fn announce(&mut self) -> Result<(), BrokerError> {
+        let announcing = std::mem::take(&mut self.announcing);
+        let Announcing { started, restarted, asks, reasks, resyncs, .. } = announcing;
         let node_incarnation = self.store.incarnation().get();
+        let partition_count = u32::from(self.map.count());
+        let served = |parts: BTreeSet<Partition>| -> Vec<Partition> {
+            let served = parts
+                .into_iter()
+                .filter(|part| self.owned.contains_key(part));
+            served.collect()
+        };
+        let (asks, resyncs) = (served(asks), served(resyncs));
+        let ids = |parts: &[Partition]| -> Vec<u32> {
+            parts.iter().map(|part| u32::from(part.0)).collect()
+        };
+        let context = Context::default();
+
         if started {
             let notify = NodeStartedNotify { node_incarnation, ..NodeStartedNotify::default() };
             let topic = self.broker.topic(&node::STARTED);
-            self.broker
-                .publish(&topic, &notify, &Context::default())
-                .await?;
+            self.broker.publish(&topic, &notify, &context).await?;
+            self.announced = Some(self.store.incarnation());
         }
 
-        let region = self.store.region().as_str();
-        match self.store.mode() {
-            Mode::Recovering { .. } => info!("node for {region} recovering for its window"),
-            Mode::Serving => {
-                // A notify sent while no node listened, or held when a write failed, is gone.
-                let notify = NodeResyncNotify { node_incarnation, ..NodeResyncNotify::default() };
-                let topic = self.broker.topic(&node::RESYNC);
-                self.broker
-                    .publish(&topic, &notify, &Context::default())
-                    .await?;
-                info!("node for {region} serving from its stored state");
+        if !asks.is_empty() {
+            // The window runs from the ask, so every game has all of it to answer.
+            let now = Instant::now();
+            for part in &asks {
+                if let Some(recovering) = self.recovering.get_mut(part) {
+                    *recovering = now + self.recovery_window;
+                    if !restarted {
+                        self.reasks.insert(*part, now + self.recovery_window / 2);
+                    }
+                }
             }
+            let partitions = ids(&asks);
+            info!("node recovering partitions {partitions:?}, asking games to re-announce them");
         }
-        metrics::gauges(&self.store);
+        let asks = match restarted {
+            true => Vec::new(),
+            false => asks,
+        };
+        let reasks: BTreeSet<Partition> = reasks
+            .into_iter()
+            .filter(|part| self.recovering(*part))
+            .collect();
+        if !reasks.is_empty() {
+            let partitions: Vec<u32> = reasks.iter().map(|part| u32::from(part.0)).collect();
+            info!("node still recovering partitions {partitions:?}, asking games again");
+        }
+        let asked: BTreeSet<Partition> = reasks.into_iter().chain(asks).collect();
+        if !asked.is_empty() {
+            let partitions = asked.iter().map(|part| u32::from(part.0)).collect();
+            let notify = NodeReannounceNotify {
+                node_incarnation,
+                partition_count,
+                partitions,
+                ..NodeReannounceNotify::default()
+            };
+            let topic = self.broker.topic(&node::REANNOUNCE_ASK);
+            self.broker.publish(&topic, &notify, &context).await?;
+        }
+
+        if !resyncs.is_empty() {
+            let partitions = ids(&resyncs);
+            info!("node serving partitions {partitions:?} from their stored state");
+            // A notify sent while no node listened, or held when a write failed, is gone.
+            let notify = NodeResyncNotify {
+                node_incarnation,
+                partition_count,
+                partitions,
+                ..NodeResyncNotify::default()
+            };
+            let topic = self.broker.topic(&node::RESYNC);
+            self.broker.publish(&topic, &notify, &context).await?;
+        }
+
+        metrics::gauges(&self.store, !self.recovering.is_empty());
         Ok(())
     }
 
@@ -623,10 +1195,10 @@ impl Node {
     /// Messages still apply one at a time, so every store decision stays atomic.
     async fn serve(
         &mut self,
-        subjects: &mut Subjects,
         leased: &mut UnboundedReceiver<LeaseEvent>,
         shutdown: &CancellationToken,
     ) -> Result<Ended, NodeError> {
+        let mut subjects = self.subjects.take().expect("served once");
         // Not at once: right after a takeover no server has had a chance to heartbeat yet.
         let mut ticker =
             tokio::time::interval_at(Instant::now() + EXPIRE_INTERVAL, EXPIRE_INTERVAL);
@@ -639,10 +1211,17 @@ impl Node {
                 let drain = taken > 0;
                 let before = self.held.len();
                 let step = self
-                    .step(subjects, leased, shutdown, &mut ticker, &mut ticked, drain)
+                    .step(
+                        &mut subjects,
+                        leased,
+                        shutdown,
+                        &mut ticker,
+                        &mut ticked,
+                        drain,
+                    )
                     .await?;
                 let last_change = tracked::last_change();
-                for (change, _) in &mut self.held[before..] {
+                for (change, _, _) in &mut self.held[before..] {
                     *change = last_change;
                 }
                 match step {
@@ -655,11 +1234,7 @@ impl Node {
                 }
             }
 
-            if let Some(Ended::Lost) = ended {
-                self.send_held(None).await;
-                return Ok(Ended::Lost);
-            }
-            let committed = self.commit(leased).await;
+            let committed = self.commit(leased).await?;
             if moved_players {
                 self.players_moved();
             }
@@ -679,23 +1254,80 @@ impl Node {
         ticked: &mut Instant,
         drain: bool,
     ) -> Result<Step, NodeError> {
+        let due = self.announcing.due;
+        let announce = async move {
+            match due {
+                Some(due) => tokio::time::sleep_until(due).await,
+                None => std::future::pending().await,
+            }
+        };
         let moved_players = tokio::select! {
-            // Lease and shutdown first, so a lost lease never waits behind a full batch.
+            // Leases and shutdown first, so a lost partition never waits behind a full batch.
             biased;
             () = shutdown.cancelled() => return Ok(Step::Ended(Ended::Shutdown)),
             event = leased.recv() => match event {
-                Some(LeaseEvent::Lost { .. }) | None => {
-                    warn!("node lost its lease, standing by");
-                    return Ok(Step::Ended(Ended::Lost));
+                Some(LeaseEvent::Won { partition, tenure }) => {
+                    self.load(partition, tenure, true)?;
+                    false
                 }
-                Some(LeaseEvent::Won { .. }) => false,
+                Some(LeaseEvent::Lost { partition }) => {
+                    self.lose(partition);
+                    true
+                }
+                None => return Ok(Step::Ended(Ended::GiveUp)),
             },
+            Some(done) = self.loads.join_next_with_id(), if !self.loads.is_empty() => {
+                if let Some(ended) = self.on_loaded(done).await? {
+                    return Ok(Step::Ended(ended));
+                }
+                true
+            }
+            Some(checked) = self.layout.join_next(), if !self.layout.is_empty() => {
+                match checked {
+                    Ok(Err(error @ (LoadError::Layout { .. } | LoadError::LegacyNode))) => {
+                        error!("{error}");
+                        return Err(NodeError::Refused(error.to_string()));
+                    }
+                    Ok(Err(error)) => debug!("node layout not checked: {error}"),
+                    Ok(Ok(())) | Err(_) => {}
+                }
+                false
+            }
+            () = announce => {
+                self.announce().await?;
+                false
+            }
             _ = ticker.tick() => {
                 self.on_tick(ticked);
                 true
             }
             Some(probe) = self.probes.join_next(), if !self.probes.is_empty() => {
                 self.on_probe(probe);
+                true
+            }
+            Some(looked) = self.lookups.join_next(), if !self.lookups.is_empty() => {
+                self.on_looked(looked);
+                true
+            }
+            Some(learned) = self.learning.join_next(), if !self.learning.is_empty() => {
+                if let Ok((key, record, before)) = learned {
+                    self.learning_of.remove(&key);
+                    if let Some(record) = record {
+                        self.store.learn(record, &before);
+                    }
+                }
+                false
+            }
+            Some(rechecked) = self.rechecks.join_next(), if !self.rechecks.is_empty() => {
+                self.on_rechecked(rechecked);
+                true
+            }
+            Some((partition, request)) = self.relayed.recv() => {
+                traced(Some(request), |r| self.on_relayed(partition, r))?;
+                true
+            }
+            request = subjects.gather.next() => {
+                traced(request, |r| self.on_relayed(None, r))?;
                 true
             }
             request = subjects.register.next() => {
@@ -710,8 +1342,12 @@ impl Node {
                 traced(notify, |n| self.on_unregister(n))?;
                 true
             }
+            notify = subjects.changed.next() => {
+                traced(notify, |n| self.on_server_changed(n))?;
+                true
+            }
             request = subjects.list.next() => {
-                traced(request, |r| self.on_list(r))?;
+                traced(request, |r| self.on_list(r.into()))?;
                 false
             }
             notify = subjects.unreachable.next() => {
@@ -719,11 +1355,11 @@ impl Node {
                 true
             }
             request = subjects.login_begin.next() => {
-                traced(request, |r| self.on_login_begin(r))?;
+                traced(request, |r| self.on_login_begin(r.into()))?;
                 true
             }
             request = subjects.login_commit.next() => {
-                traced(request, |r| self.on_login_commit(r))?;
+                traced(request, |r| self.on_login_commit(r.into()))?;
                 true
             }
             notify = subjects.login_abort.next() => {
@@ -735,23 +1371,23 @@ impl Node {
                 true
             }
             request = subjects.reannounce.next() => {
-                traced(request, |r| self.on_reannounce(r))?;
+                traced(request, |r| self.on_reannounce(r.into()))?;
                 true
             }
             request = subjects.locate.next() => {
-                traced(request, |r| self.on_locate(r))?;
+                traced(request, |r| self.on_locate(r.into()))?;
                 false
             }
             request = subjects.kick.next() => {
-                traced_async(request, |r| self.on_kick(r)).await?;
+                traced(request, |r| self.on_kick(r.into()))?;
                 true
             }
             request = subjects.count.next() => {
-                traced(request, |r| self.on_count(r))?;
+                traced(request, |r| self.on_count(r.into()))?;
                 false
             }
             request = subjects.hold.next() => {
-                traced(request, |r| self.on_hold(r))?;
+                traced(request, |r| self.on_hold(r.into()))?;
                 false
             }
             notify = subjects.nickname.next() => {
@@ -759,11 +1395,11 @@ impl Node {
                 false
             }
             request = subjects.online.next() => {
-                traced(request, |r| self.on_list_online(r))?;
+                traced(request, |r| self.on_list_online(r.into()))?;
                 false
             }
             request = subjects.home_claim.next() => {
-                traced(request, |r| self.on_home_claim(r))?;
+                traced(request, |r| self.on_home_claim(r.into()))?;
                 false
             }
             notify = subjects.home_release.next() => {
@@ -771,15 +1407,15 @@ impl Node {
                 false
             }
             request = subjects.home_locate.next() => {
-                traced(request, |r| self.on_home_locate(r))?;
+                traced(request, |r| self.on_home_locate(r.into()))?;
                 false
             }
             request = subjects.commands_list.next() => {
-                traced(request, |r| self.on_commands_list(r))?;
+                traced(request, |r| self.on_commands_list(r.into()))?;
                 false
             }
             request = subjects.command_servers.next() => {
-                traced(request, |r| self.on_command_servers(r))?;
+                traced(request, |r| self.on_command_servers(r.into()))?;
                 false
             }
             () = std::future::ready(()), if drain => return Ok(Step::Idle),
@@ -788,51 +1424,95 @@ impl Node {
         Ok(Step::Handled(moved_players))
     }
 
-    /// Saves the batch, then sends what it held; the term ends after a failed write.
+    /// Saves each partition's changes at once, then sends what the batch held.
     ///
-    /// Past the lease's local deadline nothing goes out, as another node may serve by then.
-    async fn commit(&mut self, leased: &mut UnboundedReceiver<LeaseEvent>) -> Option<Ended> {
-        let flushed = self
-            .state
-            .flush(&mut self.store, Instant::now(), wall_millis())
-            .await;
-        let mut saved_upto = match flushed {
-            Ok(()) => Some(u64::MAX),
-            Err(Unsaved { saved_upto, error }) => {
-                warn!("{UNSAVED}, reading it back: {error}");
-                self.broken = Some(error);
-                Some(saved_upto)
+    /// A partition whose write failed is read back, or dropped once fenced out. Nothing goes out
+    /// for a partition lost past its local deadline, as another node may serve it by then.
+    async fn commit(
+        &mut self,
+        leased: &mut UnboundedReceiver<LeaseEvent>,
+    ) -> Result<Option<Ended>, NodeError> {
+        let writes = kv::changes(&mut self.store, self.map, Instant::now(), wall_millis());
+        let owned = self
+            .owned
+            .iter_mut()
+            .map(|(&partition, owned)| (partition, &mut owned.state))
+            .collect();
+        let written = kv::write_owned(owned, writes, self.buckets.count()).await;
+
+        let mut saved = BTreeMap::new();
+        let mut failed = Vec::new();
+        for (partition, result) in written {
+            let state = &mut self.owned.get_mut(&partition).expect("owned").state;
+            let result = match result {
+                Ok(Some(newest)) => state.keep_floor(&mut self.store, newest).await,
+                Ok(None) => Ok(()),
+                Err(unsaved) => Err(unsaved),
+            };
+            let upto = match result {
+                Ok(()) => u64::MAX,
+                Err(Unsaved { saved_upto, error }) => {
+                    warn!(
+                        "{UNSAVED} in partition {}, reading it back: {error}",
+                        partition.0
+                    );
+                    failed.push((partition, state.tenure().clone(), error));
+                    saved_upto
+                }
+            };
+            saved.insert(partition, upto);
+        }
+
+        let mut ended = None;
+        loop {
+            match leased.try_recv() {
+                Ok(LeaseEvent::Won { partition, tenure }) => self.load(partition, tenure, true)?,
+                Ok(LeaseEvent::Lost { partition }) => {
+                    self.lose(partition);
+                    saved.remove(&partition);
+                }
+                Err(TryRecvError::Empty) => break,
+                Err(TryRecvError::Disconnected) => {
+                    ended = Some(Ended::GiveUp);
+                    break;
+                }
             }
-        };
+        }
+        let saved = ended.is_none().then_some(&saved);
+        self.send_held(saved).await;
 
-        let lost = match leased.try_recv() {
-            Ok(LeaseEvent::Lost { .. }) | Err(TryRecvError::Disconnected) => true,
-            Ok(LeaseEvent::Won { .. }) | Err(TryRecvError::Empty) => false,
-        };
-        if lost {
-            saved_upto = None;
+        for (partition, tenure, error) in failed {
+            if !self.owned.contains_key(&partition) {
+                continue;
+            }
+            self.lose(partition);
+            if !matches!(error, KvError::Fenced) {
+                self.load(partition, tenure, false)?;
+            }
         }
-        self.send_held(saved_upto).await;
+        self.lost_upto = 0;
 
-        if lost {
-            warn!("node lost its lease, standing by");
-            return Some(Ended::Lost);
-        }
-        match self.broken.take() {
-            Some(KvError::Fenced) => Some(Ended::Lost),
-            Some(_) => Some(Ended::Reload),
-            None => None,
-        }
+        Ok(ended)
     }
 
-    /// A message counts as saved when every change up to its last one is; `None` saved nothing.
+    /// A message counts as saved when what it `Covers` is, and nothing does under `None`.
     ///
-    /// Changes and kicks only go out once saved; replies always do, `UNSAVED` if not.
-    async fn send_held(&mut self, saved_upto: Option<u64>) {
-        for (last_change, held) in std::mem::take(&mut self.held) {
-            let saved = saved_upto.is_some_and(|upto| last_change <= upto);
+    /// Changes and kicks only go out once saved.
+    /// Replies always do, `UNSAVED` if not.
+    async fn send_held(&mut self, saved: Option<&BTreeMap<Partition, u64>>) {
+        let all = saved.map(|saved| saved.values().copied().min().unwrap_or(u64::MAX));
+        let lost_upto = std::mem::take(&mut self.lost_upto);
+        let held = std::mem::take(&mut self.held);
+        for (index, (last_change, covers, held)) in held.into_iter().enumerate() {
+            let saved = match covers {
+                Covers::Nothing => saved.is_some(),
+                Covers::One(partition) => saved
+                    .and_then(|saved| saved.get(&partition))
+                    .is_some_and(|upto| last_change <= *upto),
+                Covers::Owned => index >= lost_upto && all.is_some_and(|all| last_change <= all),
+            };
             match held {
-                Held::Changes(changes, context) if saved => {
+                Held::Changes(changes, context) if saved && self.keeps_registry() => {
                     let span = context.span();
                     self.publish_changes(changes, &context)
                         .instrument(span)
@@ -848,8 +1528,177 @@ impl Node {
     }
 
     /// Numbered with its message's last change once the message is handled.
-    fn hold(&mut self, held: Held) {
-        self.held.push((u64::MAX, held));
+    fn hold(&mut self, covers: Covers, held: Held) {
+        self.held.push((u64::MAX, covers, held));
+    }
+
+    /// `asked` with its partition when this node answers for `uid`, else relayed there.
+    ///
+    /// A request already relayed here is refused instead, so two nodes never bounce it.
+    fn local<Q, R>(
+        &mut self,
+        uid: Uid,
+        op: NodeRelayOp,
+        asked: Asked<Q, R>,
+    ) -> Option<(Partition, Asked<Q, R>)>
+    where
+        Q: Message + Send + 'static,
+        R: Message + Default + Send + Sync + 'static,
+    {
+        let partition = self.map.of_uid(uid);
+        if self.answers(partition, asked.via.as_ref()) {
+            return Some((partition, asked));
+        }
+
+        if asked.via.is_some() {
+            let moved = format!("node partition {} moved", partition.0);
+            self.hold(
+                Covers::Nothing,
+                held_failure(asked.reply, FailStatus::Unavailable, moved),
+            );
+            return None;
+        }
+
+        let call = relay_call(
+            &self.broker,
+            partition,
+            op,
+            &asked.sender,
+            &asked.context,
+            &asked.message,
+        );
+        let reply = asked.reply;
+        let relayed = async move {
+            let sent = match call.await {
+                Ok(body) => reply.send(&body).await,
+                Err(refused) => reply.fail(refused.status, &refused.error).await,
+            };
+            answer(sent);
+        };
+        tokio::spawn(relayed.in_current_span());
+        None
+    }
+
+    /// Replies `local` merged with the other partitions' answers, once saved.
+    ///
+    /// `merge` also gets the partitions nobody answered for, unless `partial` refuses them.
+    fn gather<R>(
+        &mut self,
+        reply: Reply<R>,
+        local: R,
+        fanned: Fanned<R>,
+        partial: Partial,
+        merge: fn(R, Vec<R>, Vec<u32>) -> R,
+    ) where
+        R: Message + Send + Sync + 'static,
+    {
+        let (saved_tx, saved_rx) = oneshot::channel();
+        self.hold(
+            Covers::Owned,
+            Held::Reply(Box::new(move |saved| {
+                Box::pin(async move {
+                    let _ = saved_tx.send(saved);
+                })
+            })),
+        );
+        let gathered = async move {
+            let (answers, missing) = fanned.await;
+            let missing: Vec<u32> = missing.into_iter().map(|part| u32::from(part.0)).collect();
+            let sent = match saved_rx.await {
+                Ok(true) if !missing.is_empty() && matches!(partial, Partial::Refused) => {
+                    let moving = format!("node partitions {missing:?} are moving, retry");
+                    reply.fail(FailStatus::Unavailable, &moving).await
+                }
+                Ok(true) => reply.send(&merge(local, answers, missing)).await,
+                _ => reply.fail(FailStatus::Unavailable, UNSAVED).await,
+            };
+            answer(sent);
+        };
+        tokio::spawn(gathered.in_current_span());
+    }
+
+    /// Asks each other node once for the partitions of `asks` it holds, `join` merging them.
+    ///
+    /// A partition left unanswered is asked again on its own relay subject after a moment.
+    /// All of it ends by half the request timeout, so the caller hears what was answered by then.
+    fn fan_out<Q, R>(
+        &self,
+        op: NodeRelayOp,
+        sender: &Sender,
+        context: &Context,
+        asks: BTreeMap<Partition, Q>,
+        join: fn(&mut Q, Q),
+    ) -> Fanned<R>
+    where
+        Q: Message + Clone + Send + 'static,
+        R: Message + Default + Send + 'static,
+    {
+        let owners = self.owners.borrow().clone();
+        let me = self.broker.identity().id;
+        let mut nodes: BTreeMap<ServerId, (Vec<Partition>, Q)> = BTreeMap::new();
+        for (partition, ask) in &asks {
+            let Some(&node) = owners.get(partition).filter(|node| **node != me) else {
+                continue;
+            };
+            match nodes.get_mut(&node) {
+                Some((partitions, all)) => {
+                    partitions.push(*partition);
+                    join(all, ask.clone());
+                }
+                None => {
+                    nodes.insert(node, (vec![*partition], ask.clone()));
+                }
+            }
+        }
+        let (broker, sender, context) = (self.broker.clone(), sender.clone(), context.clone());
+        let deadline = Instant::now() + broker.request_timeout() / 2;
+
+        Box::pin(async move {
+            let calls = nodes.into_iter().map(|(node, (partitions, ask))| {
+                let request = relay_request(&sender, op, &ask);
+                let (broker, context) = (&broker, &context);
+                async move { gather_call::<R>(broker, node, request, &partitions, context).await }
+            });
+            let mut calls: FuturesUnordered<_> = calls.collect();
+            let (mut answers, mut answered) = (Vec::new(), BTreeSet::new());
+            while let Ok(Some(result)) = tokio::time::timeout_at(deadline, calls.next()).await {
+                match result {
+                    Ok((answer, partitions)) => {
+                        answers.push(answer);
+                        answered.extend(partitions);
+                    }
+                    Err(refused) => debug!("gather refused: {}", refused.error),
+                }
+            }
+            drop(calls);
+
+            let left: Vec<(Partition, Q)> = asks
+                .into_iter()
+                .filter(|(partition, _)| !answered.contains(partition))
+                .collect();
+            let moving = left
+                .iter()
+                .any(|(partition, _)| owners.contains_key(partition));
+            if moving {
+                tokio::time::sleep_until((Instant::now() + MOVING_PAUSE).min(deadline)).await;
+            }
+            let mut missing: BTreeSet<Partition> = left.iter().map(|(part, _)| *part).collect();
+            let relays = left.into_iter().map(|(partition, ask)| {
+                let call = relay_call::<Q, R>(&broker, partition, op, &sender, &context, &ask);
+                async move { (partition, call.await) }
+            });
+            let mut relays: FuturesUnordered<_> = relays.collect();
+            while let Ok(Some((partition, result))) =
+                tokio::time::timeout_at(deadline, relays.next()).await
+            {
+                if let Ok(answer) = result {
+                    answers.push(answer);
+                    missing.remove(&partition);
+                }
+            }
+
+            (answers, missing)
+        })
     }
 
     #[cfg(feature = "plugins")]
@@ -860,7 +1709,10 @@ impl Node {
     #[cfg(not(feature = "plugins"))]
     fn players_moved(&mut self) {}
 
-    /// Expires silent servers, forgiving a stall of the node itself.
+    /// Expires pending logins and holds, and silent servers on partition 0's owner alone.
+    ///
+    /// Another node drops a silent server once its stored record is gone.
+    /// A stall of the node itself is forgiven.
     fn on_tick(&mut self, ticked: &mut Instant) {
         let now = Instant::now();
         let gap = now.saturating_duration_since(*ticked);
@@ -870,12 +1722,86 @@ impl Node {
             self.store.forgive_stall(gap - EXPIRE_INTERVAL, now);
         }
 
-        let changes = self.store.expire(now);
-        self.hold(Held::Changes(changes, Context::default()));
+        // A copy can miss heartbeats, so it drops a server only once the registry's owner did.
+        if self.keeps_registry() {
+            let changes = self.store.expire(now);
+            self.hold(Covers::Owned, Held::Changes(changes, Context::default()));
+        } else {
+            self.store.expire_logins(now);
+            self.recheck_silent(now);
+        }
+        self.recovering.retain(|partition, until| {
+            let over = *until <= now;
+            if over {
+                info!(
+                    "partition {} recovery window over, serving logins",
+                    partition.0
+                );
+            }
+            !over
+        });
+        let mut due = BTreeSet::new();
+        self.reasks.retain(|partition, at| {
+            let waiting = *at > now;
+            if !waiting {
+                due.insert(*partition);
+            }
+            waiting
+        });
+        if !due.is_empty() {
+            self.announcing
+                .add(now, |announcing| announcing.reasks.extend(due));
+        }
+        self.check_layout(now);
         // Once a second, not per message: the gauges walk every entry.
-        metrics::gauges(&self.store);
+        metrics::gauges(&self.store, !self.recovering.is_empty());
     }
 
+    /// Reads the stored record of each server silent on this copy, off the loop.
+    fn recheck_silent(&mut self, now: Instant) {
+        for identity in self.store.recheck_silent(now) {
+            let (kv, region) = (self.buckets.region().clone(), self.store.region().clone());
+            self.rechecks.spawn(async move {
+                let (kind, id) = (identity.kind, identity.id);
+                let stored = kv::stored_server(&kv, &region, kind, id, now).await;
+                let gone = matches!(&stored, Ok(stored) if stored.as_ref().is_none_or(|record| {
+                    record.identity.incarnation != identity.incarnation
+                }));
+                (identity, !gone)
+            });
+        }
+    }
+
+    /// Drops a silent server whose record partition 0's owner already deleted or replaced.
+    fn on_rechecked(&mut self, rechecked: Result<(Identity, bool), JoinError>) {
+        if let Ok((identity, false)) = rechecked
+            && !self.keeps_registry()
+        {
+            self.store
+                .apply_down(&identity, DownReason::HeartbeatMissed);
+        }
+    }
+
+    /// Reads `meta` and the old node's lease again now and then, off the loop.
+    fn check_layout(&mut self, now: Instant) {
+        let Some(leases) = self.leases.clone() else {
+            return;
+        };
+        if !self.layout.is_empty() || now < self.layout_checked + LAYOUT_CHECK {
+            return;
+        }
+
+        self.layout_checked = now;
+        let (kv, map, buckets) = (
+            self.buckets.region().clone(),
+            self.map,
+            self.buckets.count(),
+        );
+        let checked = async move { kv::check_layout(&kv, Some(&leases), map, buckets).await };
+        self.layout.spawn(checked.in_current_span());
+    }
+
+    /// Applied by every node to its copy, answered by partition 0's owner alone.
     fn on_register(&mut self, request: Request<RegisterServerReq, RegisterServerRsp>) {
         let (message, sender, context, responder) = request.into_parts();
         let identity = identity(&sender);
@@ -886,7 +1812,11 @@ impl Node {
             Instant::now(),
         );
         // Before the reply, so a watcher subscribed after it never sees this up.
-        self.hold(Held::Changes(changes, context));
+        self.hold(Covers::Owned, Held::Changes(changes, context));
+        if !self.keeps_registry() {
+            responder.pass();
+            return;
+        }
 
         let server_ttl = self.store.config.server_ttl.as_millis();
         let reply = RegisterServerRsp {
@@ -896,7 +1826,8 @@ impl Node {
             ..RegisterServerRsp::default()
         };
 
-        self.hold(held_reply(responder, reply));
+        let region = Covers::One(PartitionMap::REGION);
+        self.hold(region, held_reply(Reply::Direct(responder), reply));
     }
 
     fn on_heartbeat(&mut self, request: Request<ServerHeartbeatReq, ServerHeartbeatRsp>) {
@@ -904,6 +1835,13 @@ impl Node {
         let load = Load { current: message.load, max: message.max_load };
         let state = ServerState::from_status(message.status);
         let outcome = self.store.heartbeat(&sender, load, state, Instant::now());
+        if !self.keeps_registry() {
+            responder.pass();
+            if outcome == HeartbeatOutcome::Unknown {
+                self.learn(&sender);
+            }
+            return;
+        }
 
         let result = match outcome {
             HeartbeatOutcome::Known => HeartbeatResult::KNOWN,
@@ -918,23 +1856,65 @@ impl Node {
             ..ServerHeartbeatRsp::default()
         };
 
-        self.hold(held_reply(responder, reply));
+        let region = Covers::One(PartitionMap::REGION);
+        self.hold(region, held_reply(Reply::Direct(responder), reply));
+    }
+
+    /// Reads the record of a server this copy missed the registration of.
+    fn learn(&mut self, sender: &Sender) {
+        let (kind, id, incarnation) = (sender.kind, sender.id, sender.incarnation);
+        if !self.learning_of.insert((kind, id, incarnation)) {
+            return;
+        }
+        let (kv, region) = (self.buckets.region().clone(), self.store.region().clone());
+        let before = self.store.game_entries(id);
+        self.learning.spawn(async move {
+            let stored = kv::stored_server(&kv, &region, kind, id, Instant::now()).await;
+            let stored = stored.ok().flatten();
+            let record = stored.filter(|record| record.identity.incarnation == incarnation);
+            ((kind, id, incarnation), record, before)
+        });
     }
 
     fn on_unregister(&mut self, notify: Incoming<UnregisterServerNotify>) {
         let changes = self.store.unregister(&notify.sender);
-        self.hold(Held::Changes(changes, notify.context));
+        self.hold(Covers::Owned, Held::Changes(changes, notify.context));
     }
 
-    fn on_list(&mut self, request: Request<ListServersReq, ListServersRsp>) {
-        let (message, _, _, responder) = request.into_parts();
-        let kind = match message.kind {
+    /// Applies a down partition 0's owner decided, which that owner skips.
+    fn on_server_changed(&mut self, notify: Incoming<ServerChangedNotify>) {
+        let changed = &notify.message;
+        if notify.sender.kind != ServiceKind::Node
+            || changed.change != ServerChange::DOWN
+            || self.keeps_registry()
+        {
+            return;
+        }
+        let region = self.store.region();
+        let named = changed.server.as_ref();
+        let Some(identity) = named.and_then(|info| server_identity(info, region)) else {
+            debug!("malformed server change ignored: {changed:?}");
+            return;
+        };
+
+        let reason = DownReason::ALL
+            .into_iter()
+            .find(|reason| reason.code() == changed.down_reason)
+            .unwrap_or(DownReason::Unregistered);
+        self.store.apply_down(&identity, reason);
+    }
+
+    fn on_list(&mut self, asked: Asked<ListServersReq, ListServersRsp>) {
+        let kind = match asked.message.kind {
             0 => None,
             value => match u8::try_from(value).ok().and_then(ServiceKind::from_u8) {
                 Some(kind) => Some(kind),
                 None => {
                     let unknown = format!("unknown server kind {value}");
-                    self.hold(held_failure(responder, FailStatus::BadRequest, unknown));
+                    self.hold(
+                        Covers::Nothing,
+                        held_failure(asked.reply, FailStatus::BadRequest, unknown),
+                    );
                     return;
                 }
             },
@@ -951,10 +1931,14 @@ impl Node {
             ..ListServersRsp::default()
         };
 
-        self.hold(held_reply(responder, reply));
+        self.hold(Covers::Nothing, held_reply(asked.reply, reply));
     }
 
+    /// Only partition 0's owner probes, as only it takes servers down.
     fn on_unreachable(&mut self, notify: Incoming<ServerUnreachableNotify>) {
+        if !self.keeps_registry() {
+            return;
+        }
         let report = &notify.message;
         let kind = u8::try_from(report.kind)
             .ok()
@@ -997,7 +1981,6 @@ impl Node {
             let failed = every_ping_fails(&broker, &route, &context, timeout, attempts).await;
             Probed { key, failed, context }
         };
-
         self.probes.spawn(probe.in_current_span());
     }
 
@@ -1012,32 +1995,264 @@ impl Node {
 
         let (kind, id, incarnation) = probed.key;
         self.probing.remove(&probed.key);
-        if probed.failed {
+        if probed.failed && self.keeps_registry() {
             let changes = self
                 .store
                 .mark_down(id, kind, incarnation, DownReason::ProbeFailed);
-            self.hold(Held::Changes(changes, probed.context));
+            self.hold(Covers::Owned, Held::Changes(changes, probed.context));
         }
     }
 
-    fn on_login_begin(&mut self, request: Request<LoginBeginReq, LoginBeginRsp>) {
-        let (message, sender, _, responder) = request.into_parts();
-        if sender.kind != ServiceKind::Gate {
-            let refused = "only a gate begins logins".to_owned();
-            self.hold(held_failure(responder, FailStatus::BadRequest, refused));
-            return;
-        }
-
-        let Some(intent) = login_intent(message.intent.as_ref()) else {
-            let unset = "login intent is unset".to_owned();
-            self.hold(held_failure(responder, FailStatus::BadRequest, unset));
+    /// A request another node relayed, answered as if its original sender had asked here.
+    ///
+    /// On a relay subject it asks for that partition, on `gather` for those it lists.
+    fn on_relayed(
+        &mut self,
+        subject: Option<Partition>,
+        request: Request<NodeRelayReq, NodeRelayRsp>,
+    ) {
+        let (relay, sender, context, responder) = request.into_parts();
+        let asked: Vec<Partition> = match subject {
+            Some(partition) => vec![partition],
+            None => relay
+                .partitions
+                .iter()
+                .filter_map(|part| u16::try_from(*part).ok())
+                .map(Partition)
+                .collect(),
+        };
+        let answered: BTreeSet<Partition> = asked
+            .into_iter()
+            .filter(|partition| self.owned.contains_key(partition))
+            .collect();
+        let kind = u8::try_from(relay.sender_kind)
+            .ok()
+            .and_then(ServiceKind::from_u8);
+        let caller = kind
+            .zip(ServerId::new(relay.sender_id))
+            .zip(Incarnation::new(relay.sender_incarnation));
+        let refusal = match caller {
+            _ if sender.kind != ServiceKind::Node => {
+                Some((FailStatus::BadRequest, "only a node relays".to_owned()))
+            }
+            None => Some((FailStatus::BadRequest, "relay names no sender".to_owned())),
+            Some(_) if answered.is_empty() => {
+                let moved = "node partitions moved".to_owned();
+                Some((FailStatus::Unavailable, moved))
+            }
+            Some(_) => None,
+        };
+        let (Some(((kind, id), incarnation)), None) = (caller, refusal.clone()) else {
+            let (status, error) = refusal.unwrap_or((FailStatus::BadRequest, String::new()));
+            let reply = Reply::<NodeRelayRsp>::Direct(responder);
+            self.hold(Covers::Nothing, held_failure(reply, status, error));
             return;
         };
 
-        let (gate, uid, session) = (sender.id, Uid(message.uid), message.session_id);
-        let result = self
-            .store
-            .login_begin(gate, session, uid, intent, Instant::now());
+        let scope = match kind.is_global() {
+            true => Scope::Global,
+            false => Scope::Region(self.store.region().clone()),
+        };
+        let caller = Sender { scope, kind, id, incarnation };
+        let relayed = RelayedAsk {
+            answered,
+            caller,
+            context,
+            responder,
+            body: relay.body,
+        };
+        match relay.op {
+            NodeRelayOp::LOGIN_BEGIN => self.relayed(relayed, Self::on_login_begin),
+            NodeRelayOp::LOGIN_COMMIT => self.relayed(relayed, Self::on_login_commit),
+            NodeRelayOp::LOCATE => self.relayed(relayed, Self::on_locate),
+            NodeRelayOp::KICK => self.relayed(relayed, Self::on_kick),
+            NodeRelayOp::COUNT => self.relayed(relayed, Self::on_count),
+            NodeRelayOp::HOLD => self.relayed(relayed, Self::on_hold),
+            NodeRelayOp::ONLINE => self.relayed(relayed, Self::on_list_online),
+            NodeRelayOp::HOME_CLAIM => self.relayed(relayed, Self::on_home_claim),
+            NodeRelayOp::HOME_LOCATE => self.relayed(relayed, Self::on_home_locate),
+            NodeRelayOp::REANNOUNCE => self.relayed(relayed, Self::on_reannounce),
+            op => {
+                let unknown = format!("unknown relay op {op:?}");
+                let reply = Reply::<NodeRelayRsp>::Direct(relayed.responder);
+                self.hold(
+                    Covers::Nothing,
+                    held_failure(reply, FailStatus::BadRequest, unknown),
+                );
+            }
+        }
+    }
+
+    fn relayed<Q: Message + Default, R: Message + Send + Sync + 'static>(
+        &mut self,
+        relayed: RelayedAsk,
+        handle: fn(&mut Self, Asked<Q, R>),
+    ) {
+        let reply = Reply::Relayed(relayed.responder, relayed.answered.clone());
+        match Q::decode(&relayed.body) {
+            Ok(message) => {
+                let (sender, context) = (relayed.caller, relayed.context);
+                let via = Some(relayed.answered);
+                handle(self, Asked { message, sender, context, reply, via });
+            }
+            Err(error) => {
+                let undecodable = error.to_string();
+                self.hold(
+                    Covers::Nothing,
+                    held_failure(reply, FailStatus::BadRequest, undecodable),
+                );
+            }
+        }
+    }
+
+    fn on_login_begin(&mut self, asked: Asked<LoginBeginReq, LoginBeginRsp>) {
+        if asked.sender.kind != ServiceKind::Gate {
+            let refused = "only a gate begins logins".to_owned();
+            self.hold(
+                Covers::Nothing,
+                held_failure(asked.reply, FailStatus::BadRequest, refused),
+            );
+            return;
+        }
+
+        let Some(intent) = login_intent(asked.message.intent.as_ref()) else {
+            let unset = "login intent is unset".to_owned();
+            self.hold(
+                Covers::Nothing,
+                held_failure(asked.reply, FailStatus::BadRequest, unset),
+            );
+            return;
+        };
+
+        let uid = Uid(asked.message.uid);
+        let Some((partition, asked)) = self.local(uid, NodeRelayOp::LOGIN_BEGIN, asked) else {
+            return;
+        };
+        let target = match intent {
+            LoginIntent::Fresh => None,
+            LoginIntent::TransferToPlayer(target) | LoginIntent::TransferToHome(target) => {
+                Some(target)
+            }
+        };
+        match target.filter(|target| !self.owns(*target)) {
+            Some(target) => self.look_up(partition, intent, target, asked),
+            None => self.begin(partition, intent, None, asked),
+        }
+    }
+
+    /// Asks the node owning `target`'s partition where the transfer goes, then begins it.
+    ///
+    /// A read, not fenced on the target's partition.
+    /// A host who moves before the commit makes its game refuse the transfer, as after a logout.
+    fn look_up(
+        &mut self,
+        partition: Partition,
+        intent: LoginIntent,
+        target: Uid,
+        asked: Asked<LoginBeginReq, LoginBeginRsp>,
+    ) {
+        let owner = self.map.of_uid(target);
+        let (sender, context) = (&asked.sender, &asked.context);
+        let locate = LocatePlayersReq {
+            uids: vec![target.0],
+            ..LocatePlayersReq::default()
+        };
+        let player: Relay<LocatePlayersRsp> = relay_call(
+            &self.broker,
+            owner,
+            NodeRelayOp::LOCATE,
+            sender,
+            context,
+            &locate,
+        );
+        let home = matches!(intent, LoginIntent::TransferToHome(_)).then(|| {
+            let ask = LocateHomeReq { owner_uid: target.0, ..LocateHomeReq::default() };
+            relay_call::<_, LocateHomeRsp>(
+                &self.broker,
+                owner,
+                NodeRelayOp::HOME_LOCATE,
+                sender,
+                context,
+                &ask,
+            )
+        });
+
+        let looked = async move {
+            let online = |located: LocatePlayersRsp| {
+                let player = located.players.into_iter().next();
+                let player = player.filter(|player| player.presence == PlayerPresence::ONLINE);
+                player.and_then(|player| ServerId::new(player.game_id))
+            };
+            let remote = match home {
+                None => player.await.map(|located| Remote::Player(online(located))),
+                Some(home) => match tokio::join!(player, home) {
+                    (Ok(located), Ok(home)) => Ok(Remote::Home {
+                        hosted: ServerId::new(home.game_id).filter(|_| home.hosted),
+                        online: online(located),
+                    }),
+                    (Err(refused), _) | (_, Err(refused)) => Err(refused),
+                },
+            };
+            Looked { partition, intent, target, asked, remote }
+        };
+        self.lookups.spawn(looked.in_current_span());
+    }
+
+    fn on_looked(&mut self, looked: Result<Looked, tokio::task::JoinError>) {
+        let Looked { partition, intent, target, asked, remote } = match looked {
+            Ok(looked) => looked,
+            Err(error) => {
+                warn!("transfer lookup task failed: {error}");
+                return;
+            }
+        };
+
+        if !self.owned.contains_key(&partition) {
+            let moved = format!("node partition {} moved", partition.0);
+            self.hold(
+                Covers::Nothing,
+                held_failure(asked.reply, FailStatus::Unavailable, moved),
+            );
+            return;
+        }
+        // The target's partition moved here meanwhile, so what its old owner said is stale.
+        if self.owns(target) {
+            self.begin(partition, intent, None, asked);
+            return;
+        }
+        match remote {
+            Ok(remote) => self.begin(partition, intent, Some(remote), asked),
+            Err(refused) => {
+                let reply = held_failure(asked.reply, refused.status, refused.error);
+                self.hold(Covers::Nothing, reply);
+            }
+        }
+    }
+
+    fn begin(
+        &mut self,
+        partition: Partition,
+        intent: LoginIntent,
+        remote: Option<Remote>,
+        asked: Asked<LoginBeginReq, LoginBeginRsp>,
+    ) {
+        let (gate, uid) = (asked.sender.id, Uid(asked.message.uid));
+        let session = asked.message.session_id;
+        let now = Instant::now();
+        // A target read here, not looked up, is decided on this node's state of its partition.
+        let target = match (intent, &remote) {
+            (LoginIntent::TransferToPlayer(target) | LoginIntent::TransferToHome(target), None) => {
+                Some(self.map.of_uid(target))
+            }
+            _ => None,
+        };
+        let result = match self.recovering(partition) || target.is_some_and(|t| self.recovering(t))
+        {
+            true => Err(LoginRefusal::Recovering),
+            false => self
+                .store
+                .login_begin_with(gate, session, uid, intent, remote, now),
+        };
         let reply = begin_reply(result);
 
         metrics::login(reply.outcome);
@@ -1045,19 +2260,32 @@ impl Node {
             info!("login of {uid} granted on game {}", reply.game_server_id);
         }
 
-        self.hold(held_reply(responder, reply));
+        self.hold(Covers::One(partition), held_reply(asked.reply, reply));
     }
 
-    fn on_login_commit(&mut self, request: Request<LoginCommitReq, LoginCommitRsp>) {
-        let (message, sender, _, responder) = request.into_parts();
-        if sender.kind != ServiceKind::Game {
+    fn on_login_commit(&mut self, asked: Asked<LoginCommitReq, LoginCommitRsp>) {
+        if asked.sender.kind != ServiceKind::Game {
             let refused = "only a game commits logins".to_owned();
-            self.hold(held_failure(responder, FailStatus::BadRequest, refused));
+            self.hold(
+                Covers::Nothing,
+                held_failure(asked.reply, FailStatus::BadRequest, refused),
+            );
             return;
         }
 
-        let (game, uid) = (sender.id, Uid(message.uid));
-        let result = match LoginEpoch::new(message.login_epoch) {
+        let uid = Uid(asked.message.uid);
+        let Some((partition, asked)) = self.local(uid, NodeRelayOp::LOGIN_COMMIT, asked) else {
+            return;
+        };
+        let game = asked.sender.id;
+        // A process this copy never saw register: what the old one held is read before this lands.
+        let held = self.store.servers.get(ServiceKind::Game, game);
+        if !self.keeps_registry()
+            && held.is_some_and(|held| held.identity.incarnation < asked.sender.incarnation)
+        {
+            self.learn(&asked.sender);
+        }
+        let result = match LoginEpoch::new(asked.message.login_epoch) {
             Some(epoch) => self.store.login_commit(game, uid, epoch),
             None => Err(CommitRefusal::NotPending),
         };
@@ -1079,13 +2307,17 @@ impl Node {
             ..LoginCommitRsp::default()
         };
 
-        self.hold(held_reply(responder, reply));
+        self.hold(Covers::One(partition), held_reply(asked.reply, reply));
     }
 
     fn on_login_abort(&mut self, notify: Incoming<LoginAbortNotify>) {
+        let uid = Uid(notify.message.uid);
+        if !self.owns(uid) {
+            return;
+        }
         if let Some(epoch) = LoginEpoch::new(notify.message.login_epoch) {
             let game = (notify.sender.kind == ServiceKind::Game).then_some(notify.sender.id);
-            self.store.login_abort(Uid(notify.message.uid), epoch, game);
+            self.store.login_abort(uid, epoch, game);
         }
     }
 
@@ -1097,6 +2329,7 @@ impl Node {
             .message
             .players
             .iter()
+            .filter(|status| self.owns(Uid(status.uid)))
             .filter_map(|status| {
                 Some(StatusUpdate {
                     uid: Uid(status.uid),
@@ -1108,15 +2341,34 @@ impl Node {
         self.store.player_status(notify.sender.id, &updates);
     }
 
-    fn on_reannounce(&mut self, request: Request<ReannounceReq, ReannounceRsp>) {
-        let (message, sender, context, responder) = request.into_parts();
-        let players: Vec<AnnouncedPlayer> = message
-            .players
-            .iter()
-            .filter_map(announced_player)
-            .collect();
+    /// Takes the players and homes of this node's partitions, and gathers each other partition's.
+    fn on_reannounce(&mut self, asked: Asked<ReannounceReq, ReannounceRsp>) {
+        let Asked { message, sender, context, reply, via } = asked;
+        let mut asks: BTreeMap<Partition, ReannounceReq> = BTreeMap::new();
+        let mut local = ReannounceReq::default();
+        let mut local_parts = BTreeSet::new();
+        for player in message.players {
+            let partition = self.map.of_uid(Uid(player.uid));
+            if self.answers(partition, via.as_ref()) {
+                local.players.push(player);
+                local_parts.insert(partition);
+            } else if via.is_none() {
+                asks.entry(partition).or_default().players.push(player);
+            }
+        }
+        for home in message.homes {
+            let partition = self.map.of_uid(Uid(home.owner_uid));
+            if self.answers(partition, via.as_ref()) {
+                local.homes.push(home);
+                local_parts.insert(partition);
+            } else if via.is_none() {
+                asks.entry(partition).or_default().homes.push(home);
+            }
+        }
 
-        let homes: Vec<AnnouncedHome> = message
+        let players: Vec<AnnouncedPlayer> =
+            local.players.iter().filter_map(announced_player).collect();
+        let homes: Vec<AnnouncedHome> = local
             .homes
             .iter()
             .filter_map(|home| {
@@ -1128,21 +2380,52 @@ impl Node {
             .collect();
 
         let outcome = self.store.reannounce(&sender, &players, &homes);
-        self.hold(Held::Evict {
-            players: outcome.displaced_players,
-            homes: outcome.displaced_homes,
-            context,
-        });
+        self.hold(
+            Covers::Owned,
+            Held::Evict {
+                players: outcome.displaced_players,
+                homes: outcome.displaced_homes,
+                context: context.clone(),
+            },
+        );
 
         let uids = |uids: Vec<Uid>| uids.into_iter().map(|uid| uid.0).collect();
-        let reply = ReannounceRsp {
+        // Taken by none, so the game announces them again once this copy has its registration.
+        let unheard = match outcome.unregistered {
+            true => local_parts.iter().map(|part| u32::from(part.0)).collect(),
+            false => Vec::new(),
+        };
+        let answered = ReannounceRsp {
             retcode: Retcode::SUCC.0,
             conflicting_uids: uids(outcome.conflicting_players),
             conflicting_homes: uids(outcome.conflicting_homes),
+            partition_count: u32::from(self.map.count()),
+            missing_partitions: unheard,
             ..ReannounceRsp::default()
         };
 
-        self.hold(held_reply(responder, reply));
+        let join = |all: &mut ReannounceReq, part: ReannounceReq| {
+            all.players.extend(part.players);
+            all.homes.extend(part.homes);
+        };
+        let fanned = self.fan_out(NodeRelayOp::REANNOUNCE, &sender, &context, asks, join);
+        self.gather(
+            reply,
+            answered,
+            fanned,
+            Partial::Named,
+            |mut all, parts, missing| {
+                for part in parts {
+                    all.conflicting_uids.extend(part.conflicting_uids);
+                    all.conflicting_homes.extend(part.conflicting_homes);
+                    all.missing_partitions.extend(part.missing_partitions);
+                }
+                all.missing_partitions.extend(missing);
+                all.missing_partitions.sort_unstable();
+                all.missing_partitions.dedup();
+                all
+            },
+        );
     }
 
     /// Tells each game that lost a player or home to the reannounce to drop it.
@@ -1155,7 +2438,7 @@ impl Node {
         let relogin = CloseReason::ServerRelogin.code();
         for (holder, uid) in players {
             let context = context.with_uid(uid);
-            if let Err(error) = self.send_kick(holder, uid, relogin, &context).await {
+            if let Err(error) = send_kick(&self.broker, holder, uid, relogin, &context).await {
                 warn!(
                     "kick of displaced {uid} not sent to game {}: {error}",
                     holder.get()
@@ -1174,19 +2457,47 @@ impl Node {
         }
     }
 
-    fn on_locate(&mut self, request: Request<LocatePlayersReq, LocatePlayersRsp>) {
-        let (message, _, _, responder) = request.into_parts();
-        let players = message
-            .uids
-            .iter()
-            .filter_map(|uid| self.player_location(Uid(*uid)))
-            .collect();
-        let reply = LocatePlayersRsp {
+    fn on_locate(&mut self, asked: Asked<LocatePlayersReq, LocatePlayersRsp>) {
+        let Asked { message, sender, context, reply, via } = asked;
+        let mut asks: BTreeMap<Partition, LocatePlayersReq> = BTreeMap::new();
+        let mut players = Vec::new();
+        let mut recovering = None;
+        for uid in message.uids {
+            let partition = self.map.of_uid(Uid(uid));
+            if self.answers(partition, via.as_ref()) {
+                players.extend(self.player_location(Uid(uid)));
+                recovering = recovering.or(self.recovering(partition).then_some(partition));
+            } else if via.is_none() {
+                asks.entry(partition).or_default().uids.push(uid);
+            }
+        }
+        // Its uids may not be re-announced yet, so leaving one out would read as offline.
+        let reply = match recovering {
+            Some(partition) => self.refuse_recovering(partition, reply),
+            None => Some(reply),
+        };
+        let Some(reply) = reply else {
+            return;
+        };
+
+        let located = LocatePlayersRsp {
             retcode: Retcode::SUCC.0,
             players,
             ..LocatePlayersRsp::default()
         };
-        self.hold(held_reply(responder, reply));
+        let join = |all: &mut LocatePlayersReq, part: LocatePlayersReq| all.uids.extend(part.uids);
+        let fanned = self.fan_out(NodeRelayOp::LOCATE, &sender, &context, asks, join);
+        self.gather(
+            reply,
+            located,
+            fanned,
+            Partial::Refused,
+            |mut all, parts, _| {
+                all.players
+                    .extend(parts.into_iter().flat_map(|part| part.players));
+                all
+            },
+        );
     }
 
     fn player_location(&self, uid: Uid) -> Option<PlayerLocation> {
@@ -1210,43 +2521,34 @@ impl Node {
     }
 
     /// Sent at once, as a kick writes nothing.
-    async fn on_kick(&mut self, request: Request<KickPlayerReq, KickPlayerRsp>) {
-        let (message, _, context, responder) = request.into_parts();
-        let (uid, reason) = (Uid(message.uid), message.reason);
-        let mut outcome = KickOutcome::NOT_ONLINE;
-        if let Some(game) = self.store.locate(uid).map(|entry| entry.game) {
-            let context = context.with_uid(uid);
-            if let Err(error) = self.send_kick(game, uid, reason, &context).await {
-                warn!("kick of {uid} not sent to game {}: {error}", game.get());
-                let failed = error.to_string();
-                self.hold(held_failure(responder, FailStatus::Internal, failed));
-                return;
+    fn on_kick(&mut self, asked: Asked<KickPlayerReq, KickPlayerRsp>) {
+        let uid = Uid(asked.message.uid);
+        let Some((_, asked)) = self.local(uid, NodeRelayOp::KICK, asked) else {
+            return;
+        };
+        let game = self.store.locate(uid).map(|entry| entry.game);
+        let (broker, reason) = (self.broker.clone(), asked.message.reason);
+        let (context, reply) = (asked.context.with_uid(uid), asked.reply);
+        let kicked = async move {
+            let mut outcome = KickOutcome::NOT_ONLINE;
+            if let Some(game) = game {
+                if let Err(error) = send_kick(&broker, game, uid, reason, &context).await {
+                    warn!("kick of {uid} not sent to game {}: {error}", game.get());
+                    answer(reply.fail(FailStatus::Internal, &error.to_string()).await);
+                    return;
+                }
+                outcome = KickOutcome::KICKED;
             }
 
-            outcome = KickOutcome::KICKED;
-        }
-
-        metrics::kick(outcome);
-
-        let reply = KickPlayerRsp {
-            retcode: Retcode::SUCC.0,
-            outcome,
-            ..KickPlayerRsp::default()
+            metrics::kick(outcome);
+            let kicked = KickPlayerRsp {
+                retcode: Retcode::SUCC.0,
+                outcome,
+                ..KickPlayerRsp::default()
+            };
+            answer(reply.send(&kicked).await);
         };
-
-        self.hold(held_reply(responder, reply));
-    }
-
-    async fn send_kick(
-        &self,
-        game: ServerId,
-        uid: Uid,
-        reason: u32,
-        context: &Context,
-    ) -> Result<(), BrokerError> {
-        let topic = self.broker.topic_to(&game::PLAYER_KICK, game);
-        let notify = KickPlayerNotify { uid: uid.0, reason, ..KickPlayerNotify::default() };
-        self.broker.publish(&topic, &notify, context).await
+        tokio::spawn(kicked.in_current_span());
     }
 
     async fn send_home_drop(
@@ -1265,9 +2567,33 @@ impl Node {
         self.broker.publish(&topic, &notify, context).await
     }
 
-    fn on_count(&mut self, request: Request<OnlineCountReq, OnlineCountRsp>) {
-        let (_, _, _, responder) = request.into_parts();
-        let count = self.store.online_count();
+    /// Whether a count or list should take `uid`: every owned one, or the relayed partitions'.
+    fn counted(&self, via: Option<BTreeSet<Partition>>) -> impl Fn(Uid) -> bool + use<> {
+        let map = self.map;
+        move |uid| {
+            via.as_ref()
+                .is_none_or(|via| via.contains(&map.of_uid(uid)))
+        }
+    }
+
+    /// The same ask for every partition another node serves, or none when relayed here.
+    fn ask_elsewhere<Q: Clone>(
+        &self,
+        via: Option<&BTreeSet<Partition>>,
+        ask: &Q,
+    ) -> BTreeMap<Partition, Q> {
+        match via {
+            Some(_) => BTreeMap::new(),
+            None => self
+                .elsewhere()
+                .map(|partition| (partition, ask.clone()))
+                .collect(),
+        }
+    }
+
+    fn on_count(&mut self, asked: Asked<OnlineCountReq, OnlineCountRsp>) {
+        let Asked { message, sender, context, reply, via } = asked;
+        let count = self.store.online_count(self.counted(via.clone()));
         let games = count
             .games
             .iter()
@@ -1278,19 +2604,25 @@ impl Node {
                 ..online_count_rsp::PerGame::default()
             })
             .collect();
-        let reply = OnlineCountRsp {
+        let counted = OnlineCountRsp {
             retcode: Retcode::SUCC.0,
             total: count.total,
             games,
             ..OnlineCountRsp::default()
         };
-        self.hold(held_reply(responder, reply));
+
+        let asks = self.ask_elsewhere(via.as_ref(), &message);
+        let fanned = self.fan_out(NodeRelayOp::COUNT, &sender, &context, asks, |_, _| {});
+        self.gather(reply, counted, fanned, Partial::Named, merge_counts);
     }
 
-    fn on_hold(&mut self, request: Request<HoldLoginsReq, HoldLoginsRsp>) {
-        let (message, _, _, responder) = request.into_parts();
-        let hold = Duration::from_millis(u64::from(message.hold_ms));
-        let held = self.store.hold(Uid(message.uid), hold, Instant::now());
+    fn on_hold(&mut self, asked: Asked<HoldLoginsReq, HoldLoginsRsp>) {
+        let uid = Uid(asked.message.uid);
+        let Some((partition, asked)) = self.local(uid, NodeRelayOp::HOLD, asked) else {
+            return;
+        };
+        let hold = Duration::from_millis(u64::from(asked.message.hold_ms));
+        let held = self.store.hold(uid, hold, Instant::now());
 
         let retcode = match held {
             Ok(()) => Retcode::SUCC,
@@ -1298,7 +2630,7 @@ impl Node {
         };
 
         let reply = HoldLoginsRsp { retcode: retcode.0, ..HoldLoginsRsp::default() };
-        self.hold(held_reply(responder, reply));
+        self.hold(Covers::One(partition), held_reply(asked.reply, reply));
     }
 
     fn on_nickname(&mut self, notify: Incoming<NicknameChangedNotify>) {
@@ -1308,14 +2640,18 @@ impl Node {
 
         for player in &notify.message.players {
             let uid = Uid(player.uid);
-            self.store
-                .set_nickname(notify.sender.id, uid, &player.nickname);
+            if self.owns(uid) {
+                self.store
+                    .set_nickname(notify.sender.id, uid, &player.nickname);
+            }
         }
     }
 
-    fn on_list_online(&mut self, request: Request<ListOnlineReq, ListOnlineRsp>) {
-        let (message, _, _, responder) = request.into_parts();
-        let online = self.store.list_online(&message.prefix);
+    fn on_list_online(&mut self, asked: Asked<ListOnlineReq, ListOnlineRsp>) {
+        let Asked { message, sender, context, reply, via } = asked;
+        let online = self
+            .store
+            .list_online(&message.prefix, self.counted(via.clone()));
         let players = online
             .into_iter()
             .map(|(uid, nickname)| PlayerNickname {
@@ -1324,31 +2660,54 @@ impl Node {
                 ..PlayerNickname::default()
             })
             .collect();
-
-        let reply = ListOnlineRsp {
+        let listed = ListOnlineRsp {
             retcode: Retcode::SUCC.0,
             players,
             ..ListOnlineRsp::default()
         };
-        self.hold(held_reply(responder, reply));
+
+        let asks = self.ask_elsewhere(via.as_ref(), &message);
+        let fanned = self.fan_out(NodeRelayOp::ONLINE, &sender, &context, asks, |_, _| {});
+        self.gather(
+            reply,
+            listed,
+            fanned,
+            Partial::Named,
+            |mut all, parts, missing| {
+                all.players
+                    .extend(parts.into_iter().flat_map(|part| part.players));
+                all.players.sort_unstable_by_key(|player| player.uid);
+                all.missing_partitions = missing;
+                all
+            },
+        );
     }
 
-    fn on_home_claim(&mut self, request: Request<ClaimHomeReq, ClaimHomeRsp>) {
-        let (message, sender, _, responder) = request.into_parts();
-        if sender.kind != ServiceKind::Game {
+    fn on_home_claim(&mut self, asked: Asked<ClaimHomeReq, ClaimHomeRsp>) {
+        if asked.sender.kind != ServiceKind::Game {
             let refused = "only a game claims homes".to_owned();
-            self.hold(held_failure(responder, FailStatus::BadRequest, refused));
+            self.hold(
+                Covers::Nothing,
+                held_failure(asked.reply, FailStatus::BadRequest, refused),
+            );
             return;
         }
 
-        let game = sender.id;
-        let claim = self.store.home_claim(game, Uid(message.owner_uid));
+        let owner = Uid(asked.message.owner_uid);
+        let Some((partition, asked)) = self.local(owner, NodeRelayOp::HOME_CLAIM, asked) else {
+            return;
+        };
+        let game = asked.sender.id;
+        let Some(reply) = self.refuse_recovering(partition, asked.reply) else {
+            return;
+        };
+        let claim = self.store.home_claim(game, owner);
         let (outcome, game_id, home_epoch) = match claim {
             HomeClaim::Granted(epoch) => (HomeClaimOutcome::GRANTED, game.get(), epoch.get()),
             HomeClaim::HostedElsewhere(host) => (HomeClaimOutcome::HOSTED_ELSEWHERE, host.get(), 0),
         };
 
-        let reply = ClaimHomeRsp {
+        let claimed = ClaimHomeRsp {
             retcode: Retcode::SUCC.0,
             outcome,
             game_id,
@@ -1356,7 +2715,7 @@ impl Node {
             ..ClaimHomeRsp::default()
         };
 
-        self.hold(held_reply(responder, reply));
+        self.hold(Covers::One(partition), held_reply(reply, claimed));
     }
 
     fn on_home_release(&mut self, notify: Incoming<ReleaseHomeNotify>) {
@@ -1364,27 +2723,35 @@ impl Node {
             return;
         }
 
+        let owner = Uid(notify.message.owner_uid);
+        if !self.owns(owner) {
+            return;
+        }
         if let Some(epoch) = HomeEpoch::new(notify.message.home_epoch) {
-            let owner = Uid(notify.message.owner_uid);
             self.store.home_release(notify.sender.id, owner, epoch);
         }
     }
 
-    fn on_home_locate(&mut self, request: Request<LocateHomeReq, LocateHomeRsp>) {
-        let (message, _, _, responder) = request.into_parts();
-        let host = self.store.home_locate(Uid(message.owner_uid));
-        let reply = LocateHomeRsp {
+    fn on_home_locate(&mut self, asked: Asked<LocateHomeReq, LocateHomeRsp>) {
+        let owner = Uid(asked.message.owner_uid);
+        let Some((partition, asked)) = self.local(owner, NodeRelayOp::HOME_LOCATE, asked) else {
+            return;
+        };
+        let Some(reply) = self.refuse_recovering(partition, asked.reply) else {
+            return;
+        };
+        let host = self.store.home_locate(owner);
+        let located = LocateHomeRsp {
             retcode: Retcode::SUCC.0,
             hosted: host.is_some(),
             game_id: host.map_or(0, ServerId::get),
             ..LocateHomeRsp::default()
         };
-        self.hold(held_reply(responder, reply));
+        self.hold(Covers::One(partition), held_reply(reply, located));
     }
 
-    fn on_commands_list(&mut self, request: Request<ListCommandsReq, ListCommandsRsp>) {
-        let (message, _, _, responder) = request.into_parts();
-        let listing = match message.stock {
+    fn on_commands_list(&mut self, asked: Asked<ListCommandsReq, ListCommandsRsp>) {
+        let listing = match asked.message.stock {
             true => CommandListing::WithStock,
             false => CommandListing::Custom,
         };
@@ -1405,22 +2772,21 @@ impl Node {
             commands,
             ..ListCommandsRsp::default()
         };
-        self.hold(held_reply(responder, reply));
+        self.hold(Covers::Nothing, held_reply(asked.reply, reply));
     }
 
-    fn on_command_servers(&mut self, request: Request<CommandServersReq, CommandServersRsp>) {
-        let (message, _, _, responder) = request.into_parts();
-        let matching = match message.names_only {
+    fn on_command_servers(&mut self, asked: Asked<CommandServersReq, CommandServersRsp>) {
+        let matching = match asked.message.names_only {
             true => CommandMatch::NameOnly,
             false => CommandMatch::NameOrAlias,
         };
-        let servers = self.store.command_servers(&message.name, matching);
+        let servers = self.store.command_servers(&asked.message.name, matching);
         let reply = CommandServersRsp {
             retcode: Retcode::SUCC.0,
             server_ids: servers.iter().map(|id| id.get()).collect(),
             ..CommandServersRsp::default()
         };
-        self.hold(held_reply(responder, reply));
+        self.hold(Covers::Nothing, held_reply(asked.reply, reply));
     }
 
     async fn publish_changes(&self, changes: Vec<StoreChange>, context: &Context) {
@@ -1476,6 +2842,55 @@ impl Node {
     }
 }
 
+/// A relayed request's parts, before its body is decoded.
+struct RelayedAsk {
+    /// The partitions asked of this node that it serves.
+    answered: BTreeSet<Partition>,
+    caller: Sender,
+    context: Context,
+    responder: Responder<NodeRelayRsp>,
+    body: Vec<u8>,
+}
+
+fn merge_counts(
+    mut all: OnlineCountRsp,
+    parts: Vec<OnlineCountRsp>,
+    missing: Vec<u32>,
+) -> OnlineCountRsp {
+    let mut games: BTreeMap<u32, online_count_rsp::PerGame> = BTreeMap::new();
+    for part in std::iter::once(std::mem::take(&mut all.games))
+        .chain(parts.iter().map(|part| part.games.clone()))
+    {
+        for game in part {
+            let merged = games
+                .entry(game.game_id)
+                .or_insert_with(|| online_count_rsp::PerGame {
+                    game_id: game.game_id,
+                    ..online_count_rsp::PerGame::default()
+                });
+            merged.online += game.online;
+            merged.save_wait += game.save_wait;
+        }
+    }
+    all.total += parts.iter().map(|part| part.total).sum::<u32>();
+    all.games = games.into_values().collect();
+    all.missing_partitions = missing;
+
+    all
+}
+
+async fn send_kick(
+    broker: &Broker,
+    game: ServerId,
+    uid: Uid,
+    reason: u32,
+    context: &Context,
+) -> Result<(), BrokerError> {
+    let topic = broker.topic_to(&game::PLAYER_KICK, game);
+    let notify = KickPlayerNotify { uid: uid.0, reason, ..KickPlayerNotify::default() };
+    broker.publish(&topic, &notify, context).await
+}
+
 /// Ids are unique per kind only, so gate 1 must not pass for game 1.
 fn from_game(sender: &Sender, what: &str) -> bool {
     let game = sender.kind == ServiceKind::Game;
@@ -1494,6 +2909,21 @@ fn identity(sender: &Sender) -> Identity {
         id: sender.id,
         incarnation: sender.incarnation,
     }
+}
+
+/// The server a change names, `None` for an unknown kind or a zero id or incarnation.
+fn server_identity(info: &ServerInfo, region: &Region) -> Option<Identity> {
+    let kind = ServiceKind::from_u8(u8::try_from(info.kind).ok()?)?;
+    let scope = match kind.is_global() {
+        true => Scope::Global,
+        false => Scope::Region(region.clone()),
+    };
+    Some(Identity {
+        scope,
+        kind,
+        id: ServerId::new(info.server_id)?,
+        incarnation: Incarnation::new(info.incarnation)?,
+    })
 }
 
 fn identity_info(identity: &Identity) -> ServerInfo {
@@ -1597,20 +3027,8 @@ impl<M> Delivered for Incoming<M> {
 fn traced<T: Delivered>(next: Option<T>, handle: impl FnOnce(T)) -> Result<(), NodeError> {
     let message = or_closed(next)?;
     let span = message.context().span();
-    span.in_scope(|| handle(message));
-
-    Ok(())
-}
-
-/// `traced` for a handler that sends before it returns.
-async fn traced_async<T: Delivered, F: Future<Output = ()>>(
-    next: Option<T>,
-    handle: impl FnOnce(T) -> F,
-) -> Result<(), NodeError> {
-    let message = or_closed(next)?;
-    let span = message.context().span();
     let started = Instant::now();
-    handle(message).instrument(span).await;
+    span.in_scope(|| handle(message));
     metrics::handled(started.elapsed());
 
     Ok(())
@@ -1638,6 +3056,8 @@ mod tests {
         Context, Delivery, Identity, InProcessBus, Region, Scope, ServerId, ServiceKind,
         Subscription,
     };
+    use std::sync::Mutex;
+
     use open_shen_types::CloseReason;
     use tokio::task::JoinHandle;
 
@@ -1963,6 +3383,7 @@ mod tests {
             .await
             .unwrap();
         let reannounced = reannounce(&older, 7, 10).await;
+        tokio::time::sleep(Duration::from_secs(11)).await;
         let request = LocatePlayersReq { uids: vec![7], ..LocatePlayersReq::default() };
         let route = older.route(&node::PLAYER_LOCATE);
         let located = older
@@ -1973,6 +3394,7 @@ mod tests {
         assert_eq!(registered.retcode, Retcode::SUCC.0);
         assert_eq!(reannounced.retcode, Retcode::SUCC.0);
         assert!(reannounced.conflicting_uids.is_empty());
+        assert!(reannounced.missing_partitions.is_empty());
         assert!(located.players.is_empty());
         node.stop().await;
     }
@@ -2459,24 +3881,42 @@ mod tests {
         node.stop().await;
     }
 
-    async fn shared(node: &Broker) -> Placement {
-        let kv = StateKv::open(node, "dev_node").await.unwrap();
+    async fn shared(node: &Broker, buckets: u16) -> Placement {
+        let buckets = Buckets::open(node, buckets).await.unwrap();
         let leases = Kv::open_leases(node, "dev_node_leases").await.unwrap();
 
-        Placement::Shared { kv, leases }
+        Placement::Shared { buckets, leases }
     }
 
-    /// Spawns node `id` sharing the region's bucket, without waiting for it to serve.
+    /// Spawns node `id` sharing the region's buckets, without waiting for it to serve.
     async fn spawn_shared(bus: &InProcessBus, id: u32) -> JoinHandle<Result<(), NodeError>> {
+        spawn_config(bus, id, NodeConfig::default()).await
+    }
+
+    async fn spawn_config(
+        bus: &InProcessBus,
+        id: u32,
+        config: NodeConfig,
+    ) -> JoinHandle<Result<(), NodeError>> {
         let node = broker(bus, ServiceKind::Node, id);
-        let placement = shared(&node).await;
+        let placement = shared(&node, config.buckets()).await;
 
         tokio::spawn(run_placed(
-            NodeConfig::default(),
+            config,
             node,
             placement,
             CancellationToken::new(),
         ))
+    }
+
+    /// The bucket holding `partition` when the partitions are spread over `buckets`.
+    async fn bucket_of(client: &Broker, partition: u16, buckets: u16) -> StateKv {
+        let name = match partition % buckets {
+            0 => "dev_node".to_owned(),
+            index => format!("dev_node_{index}"),
+        };
+
+        StateKv::open(client, &name).await.unwrap()
     }
 
     async fn next_started(started: &mut Subscription<NodeStartedNotify>) -> NodeStartedNotify {
@@ -2680,7 +4120,7 @@ mod tests {
             let (gate, kv) = (gate.clone(), kv.clone());
             async move {
                 let reply = begin(&gate, uid).await;
-                let stored = kv.get(&format!("online.{uid}")).await.unwrap();
+                let stored = kv.get(&format!("p0.online.{uid}")).await.unwrap();
                 (reply.outcome, stored.is_some())
             }
         });
@@ -2771,6 +4211,1106 @@ mod tests {
         });
 
         assert!(released.await.is_ok(), "the lease is still held");
+        node.abort();
+    }
+
+    /// Past the recovery window a node started on an empty bucket sits in.
+    const RECOVERED: Duration = Duration::from_secs(11);
+
+    fn split(partitions: u16) -> NodeConfig {
+        NodeConfig {
+            partitions,
+            buckets: partitions,
+            ..NodeConfig::default()
+        }
+    }
+
+    /// Spawns node `id` sharing the region's buckets, one per partition, and its `partitions`.
+    async fn spawn_split(
+        bus: &InProcessBus,
+        id: u32,
+        partitions: u16,
+    ) -> JoinHandle<Result<(), NodeError>> {
+        spawn_config(bus, id, split(partitions)).await
+    }
+
+    /// Each node id and the partitions its leases hold.
+    async fn owners(leases: &Kv) -> BTreeMap<u32, Vec<u16>> {
+        let mut owners = BTreeMap::<u32, Vec<u16>>::new();
+        for entry in leases.scan("lease.uid.").await.unwrap() {
+            let lease = LeaseBin::decode(&entry.value).unwrap();
+            let (id, _) = lease.owner.split_once('-').unwrap();
+            let partition = entry.key.rsplit('.').next().unwrap().parse().unwrap();
+            owners
+                .entry(id.parse().unwrap())
+                .or_default()
+                .push(partition);
+        }
+
+        owners
+    }
+
+    /// Waits until `nodes` nodes hold every partition between them, then out the grace.
+    async fn settled(leases: &Kv, nodes: usize, partitions: u16) -> BTreeMap<u32, Vec<u16>> {
+        let held = tokio::time::timeout(WAIT * 2, async {
+            loop {
+                let owners = owners(leases).await;
+                let count: usize = owners.values().map(Vec::len).sum();
+                if owners.len() == nodes && count == usize::from(partitions) {
+                    return owners;
+                }
+                tokio::time::sleep(Duration::from_millis(200)).await;
+            }
+        });
+        let owners = held.await.expect("the partitions settled in time");
+        tokio::time::sleep(leases.ttl().unwrap()).await;
+
+        owners
+    }
+
+    async fn try_begin(
+        gate: &Broker,
+        uid: u32,
+        intent: login_begin_req::Intent,
+    ) -> Result<LoginBeginRsp, BrokerError> {
+        let login = LoginBeginReq {
+            uid,
+            session_id: 3,
+            intent: Some(intent),
+            ..LoginBeginReq::default()
+        };
+        let route = gate.route(&node::LOGIN_BEGIN);
+
+        gate.request(&route, &login, &Context::default()).await
+    }
+
+    async fn claim_home(game_server: &Broker, owner: u32) -> ClaimHomeRsp {
+        let claim = ClaimHomeReq { owner_uid: owner, ..ClaimHomeReq::default() };
+        let route = game_server.route(&node::HOME_CLAIM);
+
+        game_server
+            .request(&route, &claim, &Context::default())
+            .await
+            .unwrap()
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn two_nodes_split_the_partitions_and_store_each_login_under_its_partition() {
+        let bus = InProcessBus::new();
+        let admin = broker(&bus, ServiceKind::Admin, 1);
+        let leases = Kv::open_leases(&admin, "dev_node_leases").await.unwrap();
+        let one = spawn_split(&bus, 1, 4).await;
+        let two = spawn_split(&bus, 2, 4).await;
+        let owners = settled(&leases, 2, 4).await;
+        let (game_server, gate) = (
+            broker(&bus, ServiceKind::Game, 1),
+            broker(&bus, ServiceKind::Gate, 1),
+        );
+        register(&game_server).await;
+        tokio::time::sleep(RECOVERED).await;
+
+        let mut seen = Vec::new();
+        for uid in 1..=8 {
+            let reply = begin(&gate, uid).await;
+            commit(&game_server, uid, reply.login_epoch).await;
+            let partition = u16::try_from(uid % 4).unwrap();
+            let kv = bucket_of(&admin, partition, 4).await;
+            let stored = kv.get(&format!("p{partition}.online.{uid}")).await.unwrap();
+            seen.push((reply.outcome, stored.is_some()));
+        }
+
+        let shares: Vec<usize> = owners.values().map(Vec::len).collect();
+        assert_eq!(shares, [2, 2]);
+        assert!(
+            seen.iter()
+                .all(|seen| *seen == (LoginOutcome::GRANTED, true))
+        );
+        one.abort();
+        two.abort();
+    }
+
+    /// Each request relayed on a partition's subject, as its op and partition, left unanswered.
+    async fn spy_relays(client: &Broker, partitions: u16) -> Arc<Mutex<Vec<(NodeRelayOp, u16)>>> {
+        let seen = Arc::new(Mutex::new(Vec::new()));
+        for partition in 0..partitions {
+            let route = client.route_part(&node::RELAY, partition);
+            let mut relays = client.serve(&route, Delivery::Fanout).await.unwrap();
+            let seen = seen.clone();
+            tokio::spawn(async move {
+                while let Some(request) = relays.next().await {
+                    let (relay, _, _, responder) = request.into_parts();
+                    seen.lock().unwrap().push((relay.op, partition));
+                    responder.pass();
+                }
+            });
+        }
+
+        seen
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn every_uid_request_reaches_the_node_owning_its_partition() {
+        let bus = InProcessBus::new();
+        let admin = broker(&bus, ServiceKind::Admin, 1);
+        let leases = Kv::open_leases(&admin, "dev_node_leases").await.unwrap();
+        let one = spawn_split(&bus, 1, 4).await;
+        let two = spawn_split(&bus, 2, 4).await;
+        settled(&leases, 2, 4).await;
+        let relayed = spy_relays(&admin, 4).await;
+        let (game_one, game_two, gate) = (
+            broker(&bus, ServiceKind::Game, 1),
+            broker(&bus, ServiceKind::Game, 2),
+            broker(&bus, ServiceKind::Gate, 1),
+        );
+        register(&game_one).await;
+        register(&game_two).await;
+        tokio::time::sleep(RECOVERED).await;
+
+        let host = begin(&gate, 1).await;
+        commit(&game_one, 1, host.login_epoch).await;
+        let to_player = login_begin_req::Intent::TransferToPlayer(1);
+        let guest = try_begin(&gate, 2, to_player).await.unwrap();
+        let claimed = claim_home(&game_two, 3).await;
+        let to_home = login_begin_req::Intent::TransferToHome(3);
+        let visitor = try_begin(&gate, 4, to_home).await.unwrap();
+        let request = LocatePlayersReq {
+            uids: vec![1, 2, 99],
+            ..LocatePlayersReq::default()
+        };
+        let route = gate.route(&node::PLAYER_LOCATE);
+        let located = gate.request(&route, &request, &Context::default()).await;
+        let mut located = located.unwrap().players;
+        located.sort_unstable_by_key(|player| player.uid);
+        let hold = HoldLoginsReq {
+            uid: 6,
+            hold_ms: 30_000,
+            ..HoldLoginsReq::default()
+        };
+        let route = admin.route(&node::PLAYER_HOLD);
+        let held = admin
+            .request(&route, &hold, &Context::default())
+            .await
+            .unwrap();
+        // The node group takes turns, so one of two asks lands on the node not owning uid 6.
+        let again = admin.request(&route, &hold, &Context::default()).await;
+        let refused = begin(&gate, 6).await;
+        let route = admin.route(&node::PLAYER_COUNT);
+        let ask = OnlineCountReq::default();
+        let count = admin
+            .request(&route, &ask, &Context::default())
+            .await
+            .unwrap();
+
+        assert_eq!(
+            (guest.outcome, guest.game_server_id),
+            (LoginOutcome::GRANTED, host.game_server_id)
+        );
+        assert_eq!(claimed.outcome, HomeClaimOutcome::GRANTED);
+        assert_eq!(home_host(&gate, 3).await, 2);
+        assert_eq!(
+            (visitor.outcome, visitor.game_server_id),
+            (LoginOutcome::GRANTED, 2)
+        );
+        let presences: Vec<_> = located
+            .iter()
+            .map(|player| (player.uid, player.presence))
+            .collect();
+        assert_eq!(
+            presences,
+            [(1, PlayerPresence::ONLINE), (2, PlayerPresence::PENDING)]
+        );
+        assert_eq!(held.retcode, Retcode::SUCC.0);
+        assert_eq!(again.unwrap().retcode, Retcode::SUCC.0);
+        let holds = relayed.lock().unwrap().clone();
+        assert!(holds.contains(&(NodeRelayOp::HOLD, 2)), "{holds:?}");
+        assert_eq!(refused.outcome, LoginOutcome::HELD);
+        assert_eq!(count.total, 1);
+        assert_eq!(
+            kick(&admin, 1, &Context::default()).await,
+            KickOutcome::KICKED
+        );
+        assert_eq!(
+            kick(&admin, 5, &Context::default()).await,
+            KickOutcome::NOT_ONLINE
+        );
+        one.abort();
+        two.abort();
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_dead_nodes_partitions_move_with_their_homes_and_epochs_and_no_others_pause() {
+        let bus = InProcessBus::new();
+        let admin = broker(&bus, ServiceKind::Admin, 1);
+        let leases = Kv::open_leases(&admin, "dev_node_leases").await.unwrap();
+        let mut nodes = Vec::new();
+        for id in 1..=3 {
+            nodes.push(spawn_split(&bus, id, 6).await);
+        }
+        let before = settled(&leases, 3, 6).await;
+        let (game_server, gate) = (
+            broker(&bus, ServiceKind::Game, 1),
+            broker(&bus, ServiceKind::Gate, 1),
+        );
+        register(&game_server).await;
+        let alive = keep_alive(&game_server);
+        tokio::time::sleep(RECOVERED).await;
+        let mut epochs = BTreeMap::new();
+        for uid in 1..=6 {
+            let reply = begin(&gate, uid).await;
+            commit(&game_server, uid, reply.login_epoch).await;
+            assert_eq!(
+                claim_home(&game_server, uid).await.outcome,
+                HomeClaimOutcome::GRANTED
+            );
+            epochs.insert(uid, reply.login_epoch);
+        }
+        let moved = before[&1].clone();
+        // Never logged in, so its login writes a new entry rather than replacing one.
+        let kept = u32::from(*before[&2].first().unwrap()) + 6 * 100;
+
+        nodes[0].abort();
+        let killed = Instant::now();
+        // Gone from the queue group, so a request sent now isn't lost in its inbox.
+        tokio::time::sleep(Duration::from_millis(10)).await;
+        let asked = Instant::now();
+        let at_once = begin(&gate, kept).await;
+        let unpaused = asked.elapsed();
+        let uid = u32::from(moved[0]) + 6 * u32::from(moved[0] == 0);
+        let fresh = login_begin_req::Intent::Fresh(true);
+        let taken = tokio::time::timeout(WAIT, async {
+            loop {
+                if let Ok(reply) = try_begin(&gate, uid, fresh.clone()).await {
+                    return reply;
+                }
+                tokio::time::sleep(Duration::from_millis(100)).await;
+            }
+        });
+        let taken = taken.await.expect("the moved partition is served again");
+        let failover = killed.elapsed();
+        let after = owners(&leases).await;
+
+        assert!(
+            failover <= Duration::from_secs(15),
+            "took over after {failover:?}"
+        );
+        assert_eq!(at_once.outcome, LoginOutcome::GRANTED);
+        assert!(unpaused < Duration::from_millis(100), "{unpaused:?}");
+        assert_eq!(
+            (taken.outcome, taken.game_server_id),
+            (LoginOutcome::GRANTED, 1)
+        );
+        assert!(taken.login_epoch > epochs[&uid]);
+        assert_eq!(home_host(&gate, uid).await, 1);
+        assert!(!after.contains_key(&1));
+        for id in [2, 3] {
+            assert!(before[&id].iter().all(|part| after[&id].contains(part)));
+        }
+        for node in &nodes[1..] {
+            node.abort();
+        }
+        alive.abort();
+    }
+
+    /// Heartbeats `server` every 5 s, as presence does, answered or not.
+    fn keep_alive(server: &Broker) -> JoinHandle<()> {
+        let server = server.clone();
+        tokio::spawn(async move {
+            loop {
+                tokio::time::sleep(Duration::from_secs(5)).await;
+                let _ = heartbeat(&server).await;
+            }
+        })
+    }
+
+    async fn heartbeat(server: &Broker) -> Result<HeartbeatResult, BrokerError> {
+        let route = server.route(&node::SERVER_HEARTBEAT);
+        let request = ServerHeartbeatReq::default();
+        let reply = server
+            .request(&route, &request, &Context::default())
+            .await?;
+
+        Ok(reply.result)
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn every_node_drops_a_gone_game_and_the_registry_survives_its_owner() {
+        let bus = InProcessBus::new();
+        let admin = broker(&bus, ServiceKind::Admin, 1);
+        let leases = Kv::open_leases(&admin, "dev_node_leases").await.unwrap();
+        let nodes = [spawn_split(&bus, 1, 4).await, spawn_split(&bus, 2, 4).await];
+        let owners = settled(&leases, 2, 4).await;
+        let (game_one, game_two, gate) = (
+            broker(&bus, ServiceKind::Game, 1),
+            broker(&bus, ServiceKind::Game, 2),
+            broker(&bus, ServiceKind::Gate, 1),
+        );
+        register(&game_one).await;
+        tokio::time::sleep(RECOVERED).await;
+        for uid in 1..=4 {
+            let reply = begin(&gate, uid).await;
+            commit(&game_one, uid, reply.login_epoch).await;
+        }
+        register(&game_two).await;
+
+        unregister(&game_one).await;
+        tokio::time::sleep(Duration::from_millis(50)).await;
+        let mut gone = Vec::new();
+        for uid in 1..=4 {
+            gone.push(presence(&gate, uid).await);
+        }
+        let mut games = Vec::new();
+        for uid in 1..=4 {
+            games.push(begin(&gate, uid).await.game_server_id);
+        }
+        let registry = owners
+            .iter()
+            .find(|(_, parts)| parts.contains(&0))
+            .unwrap()
+            .0;
+        nodes[usize::try_from(*registry).unwrap() - 1].abort();
+        let known = tokio::time::timeout(WAIT, async {
+            loop {
+                if let Ok(result) = heartbeat(&game_two).await {
+                    return result;
+                }
+                tokio::time::sleep(Duration::from_millis(100)).await;
+            }
+        });
+        let known = known.await.expect("the registry moved in time");
+
+        assert_eq!(gone, [None; 4]);
+        assert_eq!(games, [2; 4]);
+        assert_eq!(known, HeartbeatResult::KNOWN);
+        assert_eq!(listed(&gate).await, [(5, 2)]);
+        for node in &nodes {
+            node.abort();
+        }
+    }
+
+    /// Drops every message already waiting, so the next one read is new.
+    async fn drained<M: Message + Default>(subscription: &mut Subscription<M>) {
+        while tokio::time::timeout(Duration::from_millis(10), subscription.next())
+            .await
+            .is_ok()
+        {}
+    }
+
+    fn part_ids(partitions: &[u16]) -> Vec<u32> {
+        partitions.iter().map(|part| u32::from(*part)).collect()
+    }
+
+    /// A uid in `partition` of 4 that no test logs in before.
+    fn fresh_in(partition: u16, nth: u32) -> u32 {
+        u32::from(partition) + 4 * (1000 + nth)
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_partition_opened_empty_asks_for_its_uids_and_recovers_alone() {
+        let bus = InProcessBus::new();
+        let admin = broker(&bus, ServiceKind::Admin, 1);
+        let leases = Kv::open_leases(&admin, "dev_node_leases").await.unwrap();
+        let mut asks = admin
+            .subscribe(&admin.topic(&node::REANNOUNCE_ASK), Delivery::Fanout)
+            .await
+            .unwrap();
+        let nodes = [spawn_split(&bus, 1, 4).await, spawn_split(&bus, 2, 4).await];
+        let owners = settled(&leases, 2, 4).await;
+        let (game_server, gate) = (
+            broker(&bus, ServiceKind::Game, 1),
+            broker(&bus, ServiceKind::Gate, 1),
+        );
+        register(&game_server).await;
+        let alive = keep_alive(&game_server);
+        tokio::time::sleep(RECOVERED).await;
+        drained(&mut asks).await;
+
+        // As if their bucket was lost: the next owner finds nothing.
+        let lost = owners[&1].clone();
+        for &partition in &lost {
+            let kv = bucket_of(&admin, partition, 4).await;
+            for entry in kv.scan(&format!("p{partition}.")).await.unwrap() {
+                kv.delete(&entry.key, None, &Tenure::LOCAL).await.unwrap();
+            }
+        }
+        nodes[0].abort();
+        let asked = tokio::time::timeout(WAIT, asks.next()).await;
+        let asked = asked.expect("asked in time").unwrap().message;
+        let kept = begin(&gate, fresh_in(owners[&2][0], 0)).await;
+        let refused = begin(&gate, fresh_in(lost[0], 0)).await;
+        tokio::time::sleep(RECOVERED).await;
+        let later = begin(&gate, fresh_in(lost[0], 0)).await;
+
+        assert_eq!(
+            (asked.partition_count, asked.partitions),
+            (4, part_ids(&lost))
+        );
+        assert_eq!(kept.outcome, LoginOutcome::GRANTED);
+        assert_eq!(refused.outcome, LoginOutcome::NODE_RECOVERING);
+        assert_eq!(later.outcome, LoginOutcome::GRANTED);
+        nodes[1].abort();
+        alive.abort();
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_reannounce_names_the_partitions_nobody_served_and_a_locate_into_them_fails() {
+        let bus = InProcessBus::new();
+        let admin = broker(&bus, ServiceKind::Admin, 1);
+        let leases = Kv::open_leases(&admin, "dev_node_leases").await.unwrap();
+        let nodes = [spawn_split(&bus, 1, 4).await, spawn_split(&bus, 2, 4).await];
+        let owners = settled(&leases, 2, 4).await;
+        let (game_server, gate) = (
+            broker(&bus, ServiceKind::Game, 1),
+            broker(&bus, ServiceKind::Gate, 1),
+        );
+        register(&game_server).await;
+        let alive = keep_alive(&game_server);
+        tokio::time::sleep(RECOVERED).await;
+        let mut players = Vec::new();
+        for uid in 1..=4 {
+            let reply = begin(&gate, uid).await;
+            commit(&game_server, uid, reply.login_epoch).await;
+            players.push(PlayerStatus {
+                uid,
+                presence: PlayerPresence::ONLINE,
+                login_epoch: reply.login_epoch,
+                ..PlayerStatus::default()
+            });
+        }
+
+        nodes[0].abort();
+        tokio::time::sleep(Duration::from_millis(10)).await;
+        let request = ReannounceReq { players, ..ReannounceReq::default() };
+        let route = game_server.route(&node::PLAYER_REANNOUNCE);
+        let announced = game_server
+            .request(&route, &request, &Context::default())
+            .await;
+        let request = LocatePlayersReq {
+            uids: vec![1, 2, 3, 4],
+            ..LocatePlayersReq::default()
+        };
+        let route = gate.route(&node::PLAYER_LOCATE);
+        let refused = gate.request(&route, &request, &Context::default()).await;
+        let kept: Vec<u32> = (1..=4)
+            .filter(|uid| owners[&2].contains(&u16::try_from(uid % 4).unwrap()))
+            .collect();
+        let request = LocatePlayersReq { uids: kept.clone(), ..LocatePlayersReq::default() };
+        let located = gate.request(&route, &request, &Context::default()).await;
+
+        let mut lost = part_ids(&owners[&1]);
+        lost.sort_unstable();
+        let announced = announced.unwrap();
+        assert_eq!(announced.partition_count, 4);
+        assert_eq!(announced.missing_partitions, lost);
+        assert!(announced.conflicting_uids.is_empty());
+        assert!(refused.is_err(), "{refused:?}");
+        let mut found: Vec<u32> = located.unwrap().players.iter().map(|p| p.uid).collect();
+        found.sort_unstable();
+        assert_eq!(found, kept);
+        nodes[1].abort();
+        alive.abort();
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_node_refuses_a_bucket_written_for_another_partition_count() {
+        let bus = InProcessBus::new();
+        let admin = broker(&bus, ServiceKind::Admin, 1);
+        let leases = Kv::open_leases(&admin, "dev_node_leases").await.unwrap();
+        let first = spawn_split(&bus, 1, 4).await;
+        settled(&leases, 1, 4).await;
+
+        let second = spawn_split(&bus, 2, 2).await;
+        let refused = tokio::time::timeout(WAIT, second).await;
+
+        let refused = refused.expect("refused in time").unwrap();
+        assert!(matches!(refused, Err(NodeError::Refused(_))), "{refused:?}");
+        assert!(!first.is_finished());
+        first.abort();
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_node_stops_once_a_node_from_before_partitions_holds_its_lease() {
+        let bus = InProcessBus::new();
+        let admin = broker(&bus, ServiceKind::Admin, 1);
+        let leases = Kv::open_leases(&admin, "dev_node_leases").await.unwrap();
+        let node = spawn_split(&bus, 1, 4).await;
+        settled(&leases, 1, 4).await;
+
+        // Taken from under partition 0's owner, as an old node would after it expired.
+        leases.delete("lease.node.0", None).await.unwrap();
+        let old = leases.acquire("lease.node.0", "9-1").await.unwrap();
+        let stopped = tokio::time::timeout(Duration::from_secs(5), node).await;
+
+        assert!(old.is_some());
+        let stopped = stopped.expect("stopped in time").unwrap();
+        assert!(matches!(stopped, Err(NodeError::Refused(_))), "{stopped:?}");
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn locate_asks_each_other_node_once_however_many_partitions_it_owns() {
+        let bus = InProcessBus::new();
+        let admin = broker(&bus, ServiceKind::Admin, 1);
+        let leases = Kv::open_leases(&admin, "dev_node_leases").await.unwrap();
+        let nodes = [spawn_split(&bus, 1, 8).await, spawn_split(&bus, 2, 8).await];
+        settled(&leases, 2, 8).await;
+        tokio::time::sleep(RECOVERED).await;
+        let relayed = spy_relays(&admin, 8).await;
+        let gathered = Arc::new(Mutex::new(Vec::new()));
+        for id in [1, 2] {
+            let route = admin.route_to(&node::GATHER, ServerId::new(id).unwrap());
+            let mut gathers = admin.serve(&route, Delivery::Fanout).await.unwrap();
+            let gathered = gathered.clone();
+            tokio::spawn(async move {
+                while let Some(request) = gathers.next().await {
+                    let (relay, _, _, responder) = request.into_parts();
+                    gathered.lock().unwrap().push((id, relay.partitions));
+                    responder.pass();
+                }
+            });
+        }
+
+        let request = LocatePlayersReq {
+            uids: (1..=8).collect(),
+            ..LocatePlayersReq::default()
+        };
+        let route = admin.route(&node::PLAYER_LOCATE);
+        let located = admin.request(&route, &request, &Context::default()).await;
+
+        let gathered = gathered.lock().unwrap().clone();
+        assert!(located.unwrap().missing_partitions.is_empty());
+        assert_eq!(gathered.len(), 1, "{gathered:?}");
+        assert_eq!(gathered[0].1.len(), 4, "{gathered:?}");
+        assert!(relayed.lock().unwrap().is_empty());
+        for node in nodes {
+            node.abort();
+        }
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_slow_takeover_reads_its_partitions_while_the_owned_ones_keep_serving() {
+        let bus = InProcessBus::new();
+        let admin = broker(&bus, ServiceKind::Admin, 1);
+        let leases = Kv::open_leases(&admin, "dev_node_leases").await.unwrap();
+        let mut resync = resyncs(&admin).await;
+        let nodes = [spawn_split(&bus, 1, 4).await, spawn_split(&bus, 2, 4).await];
+        let owners = settled(&leases, 2, 4).await;
+        let (game_server, gate) = (
+            broker(&bus, ServiceKind::Game, 1),
+            broker(&bus, ServiceKind::Gate, 1),
+        );
+        register(&game_server).await;
+        let alive = keep_alive(&game_server);
+        tokio::time::sleep(RECOVERED).await;
+        for &partition in &owners[&1] {
+            for nth in 0..200 {
+                let uid = fresh_in(partition, nth);
+                let reply = begin(&gate, uid).await;
+                commit(&game_server, uid, reply.login_epoch).await;
+            }
+            bucket_of(&admin, partition, 4)
+                .await
+                .set_delay(Duration::from_millis(250));
+        }
+
+        nodes[0].abort();
+        tokio::time::sleep(Duration::from_millis(10)).await;
+        let mut slowest = Duration::ZERO;
+        let mut nth = 0;
+        let resynced = tokio::time::timeout(WAIT, async {
+            loop {
+                let asked = Instant::now();
+                let reply = begin(&gate, fresh_in(owners[&2][0], nth)).await;
+                slowest = slowest.max(asked.elapsed());
+                assert_eq!(reply.outcome, LoginOutcome::GRANTED);
+                nth += 1;
+                let notify = tokio::time::timeout(Duration::from_millis(100), resync.next()).await;
+                if let Ok(Some(notify)) = notify {
+                    return notify.message;
+                }
+            }
+        });
+        let resynced = resynced
+            .await
+            .expect("the moved partitions are read in time");
+
+        assert!(slowest < Duration::from_millis(300), "{slowest:?}");
+        assert_eq!(resynced.partitions, part_ids(&owners[&1]));
+        let moved = begin(&gate, fresh_in(owners[&1][0], 0)).await;
+        assert_eq!(
+            (moved.outcome, moved.game_server_id),
+            (LoginOutcome::GRANTED, 1)
+        );
+        nodes[1].abort();
+        alive.abort();
+    }
+
+    /// Partition 0 moves while the game is silent: only its next owner may take the game down.
+    #[tokio::test(start_paused = true)]
+    async fn a_node_without_the_registry_never_takes_a_silent_server_down_itself() {
+        let bus = InProcessBus::new();
+        let admin = broker(&bus, ServiceKind::Admin, 1);
+        let leases = Kv::open_leases(&admin, "dev_node_leases").await.unwrap();
+        let nodes = [spawn_split(&bus, 1, 4).await, spawn_split(&bus, 2, 4).await];
+        let owners = settled(&leases, 2, 4).await;
+        let (game_server, gate) = (
+            broker(&bus, ServiceKind::Game, 1),
+            broker(&bus, ServiceKind::Gate, 1),
+        );
+        let registry = *owners
+            .iter()
+            .find(|(_, parts)| parts.contains(&0))
+            .unwrap()
+            .0;
+        let other = 3 - registry;
+        register(&game_server).await;
+        tokio::time::sleep(RECOVERED).await;
+        let uid = fresh_in(owners[&other][0], 0);
+        let reply = begin(&gate, uid).await;
+        commit(&game_server, uid, reply.login_epoch).await;
+
+        nodes[usize::try_from(registry).unwrap() - 1].abort();
+        // Past the game's ttl, before the survivor serves partition 0.
+        tokio::time::sleep(Duration::from_secs(5)).await;
+        let held = presence(&gate, uid).await;
+
+        assert_eq!(held, Some(PlayerPresence::ONLINE));
+        for node in nodes {
+            node.abort();
+        }
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_game_registering_while_partition_0_moves_is_announced_by_its_next_owner() {
+        let bus = InProcessBus::new();
+        let admin = broker(&bus, ServiceKind::Admin, 1);
+        let leases = Kv::open_leases(&admin, "dev_node_leases").await.unwrap();
+        let nodes = [spawn_split(&bus, 1, 4).await, spawn_split(&bus, 2, 4).await];
+        let owners = settled(&leases, 2, 4).await;
+        let mut changed = changes(&admin).await;
+        let registry = *owners
+            .iter()
+            .find(|(_, parts)| parts.contains(&0))
+            .unwrap()
+            .0;
+
+        nodes[usize::try_from(registry).unwrap() - 1].abort();
+        tokio::time::sleep(Duration::from_millis(10)).await;
+        let late = broker(&bus, ServiceKind::Game, 7);
+        let route = late.route(&node::SERVER_REGISTER);
+        let request = RegisterServerReq::default();
+        let unanswered = late
+            .request_with_timeout(
+                &route,
+                &request,
+                &Context::default(),
+                Duration::from_secs(1),
+            )
+            .await;
+        let up = tokio::time::timeout(WAIT, async {
+            loop {
+                let notify = changed.next().await.unwrap().message;
+                let server = notify.server.unwrap_or_default();
+                if notify.change == ServerChange::UP && server.server_id == 7 {
+                    return server;
+                }
+            }
+        });
+
+        assert!(unanswered.is_err());
+        let up = up.await.expect("announced in time");
+        assert_eq!(up.kind, u32::from(ServiceKind::Game as u8));
+        for node in nodes {
+            node.abort();
+        }
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_takeover_resyncs_only_the_partitions_it_read_back_in_one_notify() {
+        let bus = InProcessBus::new();
+        let admin = broker(&bus, ServiceKind::Admin, 1);
+        let leases = Kv::open_leases(&admin, "dev_node_leases").await.unwrap();
+        let mut resync = resyncs(&admin).await;
+        let nodes = [spawn_split(&bus, 1, 4).await, spawn_split(&bus, 2, 4).await];
+        let owners = settled(&leases, 2, 4).await;
+        drained(&mut resync).await;
+
+        nodes[0].abort();
+        let first = tokio::time::timeout(WAIT, resync.next()).await;
+        let second = tokio::time::timeout(Duration::from_secs(2), resync.next()).await;
+
+        let first = first.expect("resynced in time").unwrap().message;
+        assert_eq!(
+            (first.partition_count, first.partitions),
+            (4, part_ids(&owners[&1]))
+        );
+        assert!(second.is_err(), "one notify for both partitions");
+        nodes[1].abort();
+    }
+
+    /// The batch's save outlasts the lease, which moves meanwhile.
+    #[tokio::test(start_paused = true)]
+    async fn a_read_answered_before_its_partition_was_lost_is_refused() {
+        let bus = InProcessBus::new();
+        let admin = broker(&bus, ServiceKind::Admin, 1);
+        let leases = Kv::open_leases(&admin, "dev_node_leases").await.unwrap();
+        let node = spawn_shared(&bus, 1).await;
+        settled(&leases, 1, 1).await;
+        let (game_server, gate) = (
+            broker(&bus, ServiceKind::Game, 1),
+            broker(&bus, ServiceKind::Gate, 1),
+        );
+        register(&game_server).await;
+        let alive = keep_alive(&game_server);
+        tokio::time::sleep(RECOVERED).await;
+        let reply = begin(&gate, 7).await;
+        commit(&game_server, 7, reply.login_epoch).await;
+        StateKv::open(&admin, "dev_node")
+            .await
+            .unwrap()
+            .set_delay(Duration::from_secs(4));
+
+        let stolen = leases.clone();
+        let steal = tokio::spawn(async move {
+            tokio::time::sleep(Duration::from_millis(100)).await;
+            stolen.delete("lease.uid.0", None).await.unwrap();
+            stolen.acquire("lease.uid.0", "9-1").await.unwrap()
+        });
+        let request = LocatePlayersReq { uids: vec![7], ..LocatePlayersReq::default() };
+        let route = gate.route(&node::PLAYER_LOCATE);
+        let fresh = login_begin_req::Intent::Fresh(true);
+        let context = Context::default();
+        let (written, read) = tokio::join!(
+            try_begin(&gate, 8, fresh),
+            gate.request(&route, &request, &context)
+        );
+
+        assert!(steal.await.unwrap().is_some());
+        assert!(written.is_err(), "{written:?}");
+        assert!(read.is_err(), "{read:?}");
+        node.abort();
+        alive.abort();
+    }
+
+    /// A node built without its loop, sharing the region's buckets and serving no partition.
+    async fn idle_node(bus: &InProcessBus, config: &NodeConfig) -> (Node, Kv) {
+        let broker = broker(bus, ServiceKind::Node, 1);
+        let buckets = Buckets::open(&broker, config.buckets()).await.unwrap();
+        let leases = Kv::open_leases(&broker, "dev_node_leases").await.unwrap();
+        let region = Region::new("dev").unwrap();
+        let map = config.partitions();
+        let started = Node::start(
+            config,
+            &broker,
+            &buckets,
+            Some(leases.clone()),
+            &region,
+            map,
+        );
+
+        (started.await.unwrap().unwrap(), leases)
+    }
+
+    /// Takes `lease.uid.<partition>` over for owner `1-1`, as the lease runner does.
+    async fn won(node: &Node, leases: &Kv, partition: u16) -> Tenure {
+        let key = format!("lease.uid.{partition}");
+        let mut lease = leases.acquire(&key, "1-1").await.unwrap().unwrap();
+        let state = node.buckets.of(Partition(partition));
+
+        state.take_over(leases, &mut lease).await.unwrap()
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_read_finished_under_a_lost_tenure_is_dropped_for_the_one_won_since() {
+        let bus = InProcessBus::new();
+        let (mut node, leases) = idle_node(&bus, &NodeConfig::default()).await;
+        let old = won(&node, &leases, 0).await;
+        node.load(Partition(0), old, true).unwrap();
+        while !node.loading[&Partition(0)].0.is_finished() {
+            tokio::time::sleep(Duration::from_millis(1)).await;
+        }
+
+        node.lose(Partition(0));
+        leases.delete("lease.uid.0", None).await.unwrap();
+        let new = won(&node, &leases, 0).await;
+        node.load(Partition(0), new.clone(), true).unwrap();
+        while let Some(done) = node.loads.join_next_with_id().await {
+            node.on_loaded(done).await.unwrap();
+        }
+
+        let served = node
+            .owned
+            .get(&Partition(0))
+            .map(|owned| owned.state.tenure());
+        assert_eq!(served, Some(&new));
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_copy_drops_a_silent_server_once_its_stored_record_is_gone() {
+        let bus = InProcessBus::new();
+        let (mut node, _) = idle_node(&bus, &NodeConfig::default()).await;
+        let (gone, live) = (
+            broker(&bus, ServiceKind::Game, 1).identity().clone(),
+            broker(&bus, ServiceKind::Game, 2).identity().clone(),
+        );
+        let now = Instant::now();
+        node.store
+            .register(gone.clone(), Vec::new(), Vec::new(), now);
+        node.store
+            .register(live.clone(), Vec::new(), Vec::new(), now);
+        // As if partition 0's owner took game 1 down and its notify never arrived.
+        let stored = open_shen_transport::proto::NodeServerBin {
+            incarnation: live.incarnation.get(),
+            ..Default::default()
+        };
+        let key = format!("server.{}.2", ServiceKind::Game as u8);
+        let region = node.buckets.region();
+        let value = stored.encode_to_vec().into();
+        region.put(&key, value, &Tenure::LOCAL).await.unwrap();
+
+        tokio::time::advance(node.store.config.server_ttl + EXPIRE_INTERVAL).await;
+        node.on_tick(&mut Instant::now());
+        while let Some(rechecked) = node.rechecks.join_next().await {
+            node.on_rechecked(rechecked);
+        }
+
+        assert!(node.store.servers.get(ServiceKind::Game, gone.id).is_none());
+        assert!(node.store.servers.get(ServiceKind::Game, live.id).is_some());
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_reannounce_from_a_game_this_node_has_not_seen_register_names_its_partitions() {
+        let bus = InProcessBus::new();
+        let node = start_node(&bus).await;
+        let game_server = broker(&bus, ServiceKind::Game, 1);
+
+        let unheard = reannounce(&game_server, 7, 10).await;
+        register(&game_server).await;
+        let heard = reannounce(&game_server, 7, 10).await;
+
+        tokio::time::sleep(Duration::from_secs(11)).await;
+        let online = presence(&game_server, 7).await;
+
+        assert_eq!(unheard.missing_partitions, [0]);
+        assert!(heard.missing_partitions.is_empty());
+        assert_eq!(online, Some(PlayerPresence::ONLINE));
+        node.stop().await;
+    }
+
+    /// Holds `lease.uid.0` for a node that never serves it, so nobody writes `meta`.
+    fn squat_partition_0(leases: &Kv) -> JoinHandle<()> {
+        let leases = leases.clone();
+        tokio::spawn(async move {
+            let mut lease = leases.acquire("lease.uid.0", "9-1").await.unwrap().unwrap();
+            loop {
+                tokio::time::sleep(Duration::from_secs(1)).await;
+                leases.renew(&mut lease).await.unwrap();
+            }
+        })
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_partition_other_than_0_waits_for_partition_0_to_store_the_layout() {
+        let bus = InProcessBus::new();
+        let admin = broker(&bus, ServiceKind::Admin, 1);
+        let leases = Kv::open_leases(&admin, "dev_node_leases").await.unwrap();
+        let squatter = squat_partition_0(&leases);
+        let node = spawn_split(&bus, 1, 4).await;
+        settled(&leases, 2, 4).await;
+        let gate = broker(&bus, ServiceKind::Gate, 1);
+        let fresh = login_begin_req::Intent::Fresh(true);
+
+        let unlaid = try_begin(&gate, 1, fresh.clone()).await;
+        let meta = open_shen_transport::proto::NodeMetaBin {
+            incarnation: 1,
+            partitions: 4,
+            buckets: 4,
+            ..Default::default()
+        };
+        let kv = bucket_of(&admin, 0, 4).await;
+        let value = meta.encode_to_vec().into();
+        kv.put("meta", value, &Tenure::LOCAL).await.unwrap();
+        tokio::time::sleep(Duration::from_secs(2)).await;
+        let laid = try_begin(&gate, 1, fresh).await;
+
+        assert!(unlaid.is_err(), "{unlaid:?}");
+        assert!(laid.is_ok(), "{laid:?}");
+        node.abort();
+        squatter.abort();
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn partition_0_s_owner_keeps_a_node_from_before_partitions_from_its_lease() {
+        let bus = InProcessBus::new();
+        let admin = broker(&bus, ServiceKind::Admin, 1);
+        let leases = Kv::open_leases(&admin, "dev_node_leases").await.unwrap();
+        let node = spawn_split(&bus, 1, 4).await;
+        settled(&leases, 1, 4).await;
+
+        let old = leases.acquire("lease.node.0", "9-1").await.unwrap();
+        tokio::time::sleep(Duration::from_secs(5)).await;
+
+        assert!(old.is_none());
+        assert!(!node.is_finished());
+        node.abort();
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_partition_opened_empty_refuses_transfers_claims_and_lookups_into_it() {
+        let bus = InProcessBus::new();
+        let admin = broker(&bus, ServiceKind::Admin, 1);
+        let leases = Kv::open_leases(&admin, "dev_node_leases").await.unwrap();
+        let mut asks = admin
+            .subscribe(&admin.topic(&node::REANNOUNCE_ASK), Delivery::Fanout)
+            .await
+            .unwrap();
+        let nodes = [spawn_split(&bus, 1, 4).await, spawn_split(&bus, 2, 4).await];
+        let owners = settled(&leases, 2, 4).await;
+        let (game_server, gate) = (
+            broker(&bus, ServiceKind::Game, 1),
+            broker(&bus, ServiceKind::Gate, 1),
+        );
+        register(&game_server).await;
+        let alive = keep_alive(&game_server);
+        tokio::time::sleep(RECOVERED).await;
+        drained(&mut asks).await;
+        let lost = owners[&1].clone();
+        for &partition in &lost {
+            let kv = bucket_of(&admin, partition, 4).await;
+            for entry in kv.scan(&format!("p{partition}.")).await.unwrap() {
+                kv.delete(&entry.key, None, &Tenure::LOCAL).await.unwrap();
+            }
+        }
+        nodes[0].abort();
+        let asked = tokio::time::timeout(WAIT, asks.next()).await;
+        asked.expect("asked in time").unwrap();
+        let (guest, owner) = (fresh_in(owners[&2][0], 0), fresh_in(lost[0], 0));
+
+        let to_home = login_begin_req::Intent::TransferToHome(owner);
+        let transfer = try_begin(&gate, guest, to_home).await.unwrap();
+        let claim = ClaimHomeReq { owner_uid: owner, ..ClaimHomeReq::default() };
+        let route = game_server.route(&node::HOME_CLAIM);
+        let claimed = game_server
+            .request(&route, &claim, &Context::default())
+            .await;
+        let request = LocateHomeReq { owner_uid: owner, ..LocateHomeReq::default() };
+        let route = gate.route(&node::HOME_LOCATE);
+        let located = gate.request(&route, &request, &Context::default()).await;
+        let request = LocatePlayersReq { uids: vec![owner], ..LocatePlayersReq::default() };
+        let route = gate.route(&node::PLAYER_LOCATE);
+        let player = gate.request(&route, &request, &Context::default()).await;
+
+        assert_eq!(transfer.outcome, LoginOutcome::NODE_RECOVERING);
+        assert!(claimed.is_err(), "{claimed:?}");
+        assert!(located.is_err(), "{located:?}");
+        assert!(player.is_err(), "{player:?}");
+        nodes[1].abort();
+        alive.abort();
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_count_with_a_silent_node_answers_by_half_the_request_timeout() {
+        let bus = InProcessBus::new();
+        let admin = broker(&bus, ServiceKind::Admin, 1);
+        let leases = Kv::open_leases(&admin, "dev_node_leases").await.unwrap();
+        let nodes = [spawn_split(&bus, 1, 4).await, spawn_split(&bus, 2, 4).await];
+        let owners = settled(&leases, 2, 4).await;
+        // Node 2 dies with its leases still live, and its gathers are swallowed unanswered.
+        let route = admin.route_to(&node::GATHER, ServerId::new(2).unwrap());
+        let mut gathers = admin.serve(&route, Delivery::Fanout).await.unwrap();
+        let swallow = tokio::spawn(async move {
+            while let Some(request) = gathers.next().await {
+                request.into_parts().3.pass();
+            }
+        });
+        nodes[1].abort();
+        tokio::time::sleep(Duration::from_millis(10)).await;
+
+        let asked = Instant::now();
+        let route = admin.route(&node::PLAYER_COUNT);
+        let count = admin
+            .request(&route, &OnlineCountReq::default(), &Context::default())
+            .await;
+        let waited = asked.elapsed();
+
+        let count = count.unwrap();
+        assert_eq!(count.missing_partitions, part_ids(&owners[&2]));
+        assert!(waited < admin.request_timeout(), "{waited:?}");
+        nodes[0].abort();
+        swallow.abort();
+    }
+
+    /// Starts node 1 again with partition 0's keys gone but `meta`, so its incarnation, kept.
+    async fn restart_with_partition_0_lost(bus: &InProcessBus) -> Running {
+        let admin = broker(bus, ServiceKind::Admin, 1);
+        let kv = StateKv::open(&admin, "dev_node").await.unwrap();
+        for entry in kv.scan("p0.").await.unwrap() {
+            kv.delete(&entry.key, None, &Tenure::LOCAL).await.unwrap();
+        }
+
+        start_node(bus).await
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_reannounce_ask_goes_out_once_more_at_half_the_recovery_window() {
+        let bus = InProcessBus::new();
+        let admin = broker(&bus, ServiceKind::Admin, 1);
+        let topic = admin.topic(&node::REANNOUNCE_ASK);
+        let mut asks = admin.subscribe(&topic, Delivery::Fanout).await.unwrap();
+        start_node(&bus).await.stop().await;
+        drained(&mut asks).await;
+
+        let node = restart_with_partition_0_lost(&bus).await;
+        let first = tokio::time::timeout(WAIT, asks.next()).await;
+        let asked = Instant::now();
+        let again = tokio::time::timeout(WAIT, asks.next()).await;
+        let between = asked.elapsed();
+        let more = tokio::time::timeout(Duration::from_secs(20), asks.next()).await;
+
+        assert_eq!(first.unwrap().unwrap().message.partitions, [0]);
+        assert_eq!(again.unwrap().unwrap().message.partitions, [0]);
+        let window = NodeConfig::default().store().recovery_window;
+        assert!(between >= window / 2 && between < window, "{between:?}");
+        assert!(more.is_err(), "asked a third time");
+        node.stop().await;
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_fresh_node_sends_no_reannounce_ask_beside_its_new_incarnation() {
+        let bus = InProcessBus::new();
+        let admin = broker(&bus, ServiceKind::Admin, 1);
+        let topic = admin.topic(&node::REANNOUNCE_ASK);
+        let mut asks = admin.subscribe(&topic, Delivery::Fanout).await.unwrap();
+
+        let node = start_node(&bus).await;
+        let window = NodeConfig::default().store().recovery_window;
+        let asked = tokio::time::timeout(window, asks.next()).await;
+
+        assert!(asked.is_err(), "asked beside node.started");
+        node.stop().await;
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn partition_0_is_read_while_more_partitions_than_load_slots_wait_for_it() {
+        let bus = InProcessBus::new();
+        let admin = broker(&bus, ServiceKind::Admin, 1);
+        let leases = Kv::open_leases(&admin, "dev_node_leases").await.unwrap();
+        let squatter = squat_partition_0(&leases);
+        let config = NodeConfig { partitions: 16, ..NodeConfig::default() };
+        let node = spawn_config(&bus, 1, config).await;
+        settled(&leases, 2, 16).await;
+        let gate = broker(&bus, ServiceKind::Gate, 1);
+
+        squatter.abort();
+        leases.delete("lease.uid.0", None).await.unwrap();
+        let fresh = login_begin_req::Intent::Fresh(true);
+        let served = tokio::time::timeout(WAIT, async {
+            for uid in [16, 1] {
+                while try_begin(&gate, uid, fresh.clone()).await.is_err() {
+                    tokio::time::sleep(Duration::from_millis(200)).await;
+                }
+            }
+        });
+
+        assert!(served.await.is_ok(), "partition 0 or 1 was never read");
         node.abort();
     }
 }

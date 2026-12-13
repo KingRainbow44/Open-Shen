@@ -1,7 +1,9 @@
+use std::num::NonZeroU16;
 use std::time::Duration;
 
 use open_shen_bootstrap::{ConfigDoc, ConfigError, PluginsConfig};
 use open_shen_transport::BrokerConfig;
+use open_shen_transport::multi::PartitionMap;
 use serde::Deserialize;
 
 use crate::store::StoreConfig;
@@ -24,6 +26,13 @@ pub struct NodeConfig {
     pub probe_attempts: u32,
     /// Startup's wait for another node's `server.list` answer; silence counts as no node.
     pub another_node_timeout_ms: u64,
+    /// Uid partitions shared by the region's nodes, the same on every node of a region.
+    pub partitions: u16,
+    /// JetStream buckets the partitions' state is spread over, at most one per partition.
+    ///
+    /// Each takes its own atomic batch per commit, worth it once a cluster spreads their leaders.
+    /// Every node of a region sets the same.
+    pub buckets: u16,
     /// `[plugins]`, set by `load_config`.
     #[serde(skip)]
     pub plugins: PluginsConfig,
@@ -38,6 +47,8 @@ impl Default for NodeConfig {
             probe_timeout_ms: 2_000,
             probe_attempts: 3,
             another_node_timeout_ms: 5_000,
+            partitions: 1,
+            buckets: 1,
             plugins: PluginsConfig::default(),
         }
     }
@@ -59,6 +70,15 @@ impl NodeConfig {
     pub fn another_node_timeout(&self) -> Duration {
         Duration::from_millis(self.another_node_timeout_ms)
     }
+
+    pub fn partitions(&self) -> PartitionMap {
+        PartitionMap::new(NonZeroU16::new(self.partitions).expect("node config validated"))
+    }
+
+    /// `buckets`, never more than one per partition.
+    pub fn buckets(&self) -> u16 {
+        self.buckets.min(self.partitions).max(1)
+    }
 }
 
 /// Reads `[node]` and checks it against `broker.heartbeat_interval_ms`.
@@ -77,6 +97,14 @@ pub fn load_config(doc: &ConfigDoc) -> Result<NodeConfig, ConfigError> {
     if config.recovery_window_ms < heartbeat {
         let detail = format!("must be at least the {heartbeat} ms heartbeat interval");
         return Err(invalid("recovery_window_ms", detail));
+    }
+
+    if config.partitions == 0 {
+        return Err(invalid("partitions", "must be at least 1".into()));
+    }
+
+    if config.buckets == 0 {
+        return Err(invalid("buckets", "must be at least 1".into()));
     }
 
     if config.probe_attempts == 0 {
@@ -171,6 +199,19 @@ mod tests {
             Err(ConfigError::Invalid { key: "probe_attempts", .. })
         ));
         assert_eq!(under.unwrap().probe_attempts, 5);
+    }
+
+    #[test]
+    fn zero_partitions_is_a_config_error() {
+        let none = load("[node]\npartitions = 0\n");
+        let split = load("[node]\npartitions = 64\n");
+
+        assert!(matches!(
+            none,
+            Err(ConfigError::Invalid { key: "partitions", .. })
+        ));
+        assert_eq!(split.unwrap().partitions().count(), 64);
+        assert_eq!(NodeConfig::default().partitions().count(), 1);
     }
 
     #[test]

@@ -23,6 +23,8 @@ struct Bucket {
     last: u64,
     #[cfg(any(test, feature = "fixtures"))]
     delay: Duration,
+    #[cfg(feature = "fixtures")]
+    failing_writes: u32,
 }
 
 /// A `None` value is a delete marker, kept until it expires as JetStream keeps it.
@@ -61,6 +63,25 @@ impl MemoryKv {
     #[cfg(any(test, feature = "fixtures"))]
     pub(crate) fn set_delay(&self, delay: Duration) {
         self.bucket().delay = delay;
+    }
+
+    /// Fails the next `count` writes as an unreachable JetStream would.
+    #[cfg(feature = "fixtures")]
+    pub(crate) fn fail_writes(&self, count: u32) {
+        self.bucket().failing_writes = count;
+    }
+
+    fn injected_failure(&self) -> Result<(), KvError> {
+        #[cfg(feature = "fixtures")]
+        {
+            let mut bucket = self.bucket();
+            if bucket.failing_writes > 0 {
+                bucket.failing_writes -= 1;
+                return Err(KvError::Nats("injected write failure".into()));
+            }
+        }
+
+        Ok(())
     }
 
     async fn settle(&self) {
@@ -131,6 +152,7 @@ impl MemoryKv {
         fence: Option<(&str, Revision)>,
     ) -> Result<Revision, KvError> {
         self.settle().await;
+        self.injected_failure()?;
         let mut bucket = self.bucket();
         if let Some((fence_key, held)) = fence
             && bucket.revision(fence_key) != Some(held)
@@ -147,15 +169,18 @@ impl MemoryKv {
         Ok(bucket.write(key, value, ttl))
     }
 
+    /// Writes nothing unless every fence still holds.
     pub(crate) async fn write_all(
         &self,
         writes: &[(String, Option<Bytes>)],
-        fence: Option<(&str, Revision)>,
+        fences: &[(&str, Revision)],
     ) -> Result<Revision, KvError> {
         self.settle().await;
+        self.injected_failure()?;
         let mut bucket = self.bucket();
-        if let Some((fence_key, held)) = fence
-            && bucket.revision(fence_key) != Some(held)
+        if fences
+            .iter()
+            .any(|(fence_key, held)| bucket.revision(fence_key) != Some(*held))
         {
             return Err(KvError::Fenced);
         }

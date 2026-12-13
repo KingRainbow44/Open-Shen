@@ -8,14 +8,17 @@ message LeaseBin { string owner = 1; }
 
 // Node state in `<region>_node`: times are wall-clock unix ms, so a failover doesn't stretch them.
 
-// Key `meta`. An epoch is `epoch_base` plus a bucket revision, kept at or above `epoch_floor`.
+// Key `meta` holds `incarnation` and `partitions`; key `p<k>.meta` the partition's epochs. An
+// epoch is `epoch_base` plus a bucket revision, kept at or above `epoch_floor`.
 message NodeMetaBin {
   fixed64 epoch_base = 1;
   fixed64 incarnation = 2; // the node incarnation servers see, kept until the bucket is lost
   fixed64 epoch_floor = 3;
+  uint32 partitions = 4; // the uid partition count the keys were written under
+  uint32 buckets = 5; // the state buckets they were spread over; 0 reads as 1
 }
 
-// Key `server.<kind>.<id>`; liveness isn't stored, a new owner gives each server a full ttl.
+// Key `server.<kind>.<id>`, written by partition 0's owner; liveness isn't stored.
 message NodeServerBin {
   fixed64 incarnation = 1;
   repeated Endpoint endpoints = 2;
@@ -32,7 +35,7 @@ enum NodePlayerState {
   NODE_PLAYER_STATE_SAVE_WAIT = 3;
 }
 
-// Key `online.<uid>`.
+// Key `p<k>.online.<uid>`, `k` the uid's partition.
 message NodePlayerBin {
   NodePlayerState state = 1;
   fixed64 epoch = 2;
@@ -54,13 +57,13 @@ message NodePreviousBin {
   string nickname = 6;
 }
 
-// Key `home.<owner uid>`.
+// Key `p<k>.home.<owner uid>`.
 message NodeHomeBin {
   uint32 game = 1;
   fixed64 epoch = 2;
 }
 
-// Key `hold.<uid>`.
+// Key `p<k>.hold.<uid>`.
 message NodeHoldBin {
   uint64 until_ms = 1;
 }

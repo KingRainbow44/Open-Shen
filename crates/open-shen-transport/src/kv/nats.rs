@@ -180,7 +180,7 @@ impl NatsKv {
         expect: Expect,
         fence: (&str, Revision),
     ) -> Result<Revision, KvError> {
-        self.commit_batch(&[(key, value, expect)], fence).await
+        self.commit_batch(&[(key, value, expect)], &[fence]).await
     }
 
     /// One atomic batch per `BATCH_WRITES` keys, a few in flight at once.
@@ -196,7 +196,7 @@ impl NatsKv {
                 .map(|(key, value)| (key.as_str(), value.clone(), Expect::Any))
                 .collect();
             // Boxed, or proving a spawned caller `Send` overflows rustc's recursion limit.
-            batches.push(async move { self.commit_batch(&chunk, fence).await }.boxed());
+            batches.push(async move { self.commit_batch(&chunk, &[fence]).await }.boxed());
         }
 
         let mut committed = futures_stream::iter(batches).buffer_unordered(BATCHES_IN_FLIGHT);
@@ -208,33 +208,36 @@ impl NatsKv {
         Ok(newest.expect("write_all is never called empty"))
     }
 
-    /// The fence check, then every write; the last one commits the batch.
-    async fn commit_batch(
+    /// A check per fence, then every write, the last one committing the batch.
+    pub(crate) async fn commit_batch(
         &self,
         writes: &[(&str, Option<Bytes>, Expect)],
-        (fence_key, held): (&str, Revision),
+        fences: &[(&str, Revision)],
     ) -> Result<Revision, KvError> {
         let client = self.context.client();
         let batch = client.new_inbox();
 
-        let mut check = HeaderMap::new();
-        check.insert(header::NATS_BATCH_ID, batch.as_str());
-        check.insert(header::NATS_BATCH_SEQUENCE, "1");
-        let held_sequence = HeaderValue::from(held.get());
-        check.insert(header::NATS_EXPECTED_LAST_SUBJECT_SEQUENCE, held_sequence);
-        check.insert(
-            EXPECTED_LAST_SEQUENCE_SUBJECT,
-            format!("{}{fence_key}", self.store.prefix),
-        );
-
-        let check_subject = format!("{}{fence_key}{FENCE_CHECK_SUFFIX}", self.put_prefix);
         let reply = self.within(async {
-            client
-                .publish_with_headers(check_subject, check, Bytes::new())
-                .await
-                .map_err(nats_error)?;
-            let last = writes.len() + 1;
-            for (sequence, (key, value, expect)) in (2..).zip(writes) {
+            for (sequence, (fence_key, held)) in (1..).zip(fences) {
+                let mut check = HeaderMap::new();
+                check.insert(header::NATS_BATCH_ID, batch.as_str());
+                check.insert(header::NATS_BATCH_SEQUENCE, HeaderValue::from(sequence));
+                let held_sequence = HeaderValue::from(held.get());
+                check.insert(header::NATS_EXPECTED_LAST_SUBJECT_SEQUENCE, held_sequence);
+                check.insert(
+                    EXPECTED_LAST_SEQUENCE_SUBJECT,
+                    format!("{}{fence_key}", self.store.prefix),
+                );
+
+                let check_subject = format!("{}{fence_key}{FENCE_CHECK_SUFFIX}", self.put_prefix);
+                client
+                    .publish_with_headers(check_subject, check, Bytes::new())
+                    .await
+                    .map_err(nats_error)?;
+            }
+            let first = fences.len() + 1;
+            let last = writes.len() + fences.len();
+            for (sequence, (key, value, expect)) in (first..).zip(writes) {
                 let mut headers = HeaderMap::new();
                 headers.insert(header::NATS_BATCH_ID, batch.as_str());
                 headers.insert(header::NATS_BATCH_SEQUENCE, HeaderValue::from(sequence));
@@ -268,7 +271,7 @@ impl NatsKv {
         let ack: BatchAck = serde_json::from_slice(&reply.payload).map_err(nats_error)?;
         match (ack.seq, ack.error) {
             (_, Some(error)) if error.err_code == WRONG_LAST_SEQUENCE => {
-                Err(self.refused_by(fence_key, held).await)
+                Err(self.refused_by(fences).await)
             }
             (_, Some(error)) => Err(nats_error(error.description)),
             (Some(sequence), None) if sequence > 0 => Ok(Revision::from_sequence(sequence)),
@@ -276,15 +279,19 @@ impl NatsKv {
         }
     }
 
-    /// Either header may have failed; the fence having moved means `Fenced`, else `Conflict`.
-    async fn refused_by(&self, fence_key: &str, held: Revision) -> KvError {
-        let entry = self.within(self.store.entry(fence_key)).await;
-        match entry {
-            Ok(Ok(Some(entry))) if entry.revision == held.get() => KvError::Conflict,
-            Ok(Ok(_)) => KvError::Fenced,
-            Ok(Err(error)) => nats_error(error),
-            Err(timed_out) => timed_out,
+    /// `Fenced` once a fence moved, else `Conflict`, as any header may have failed.
+    async fn refused_by(&self, fences: &[(&str, Revision)]) -> KvError {
+        for (fence_key, held) in fences {
+            let entry = self.within(self.store.entry(*fence_key)).await;
+            match entry {
+                Ok(Ok(Some(entry))) if entry.revision == held.get() => {}
+                Ok(Ok(_)) => return KvError::Fenced,
+                Ok(Err(error)) => return nats_error(error),
+                Err(timed_out) => return timed_out,
+            }
         }
+
+        KvError::Conflict
     }
 
     /// The last write of each key under `prefix`, read once from a short-lived ordered consumer.

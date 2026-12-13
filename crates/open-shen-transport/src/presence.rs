@@ -213,8 +213,10 @@ impl Client {
                             self.emit(PresenceEvent::Superseded);
                             return;
                         }
-                        HeartbeatResult::KNOWN if forgotten => {
+                        HeartbeatResult::KNOWN => {
                             let answered = Incarnation::new(reply.node_incarnation).unwrap_or(node);
+                            // A new node whose `node.started` this server missed or failed on.
+                            forgotten |= answered != node;
                             self.confirm(&mut node, answered, &mut forgotten);
                         }
                         _ => {}
@@ -620,6 +622,25 @@ mod tests {
         node.answer_heartbeat(HeartbeatResult::UNKNOWN, 22).await;
         let unanswered = node.register.next().await.unwrap();
         drop(unanswered);
+        node.answer_heartbeat(HeartbeatResult::KNOWN, 22).await;
+        let event = timeout(INTERVAL, started.events.recv()).await;
+
+        assert_eq!(
+            event,
+            Ok(Some(PresenceEvent::NodeRestarted { node: incarnation(22) }))
+        );
+        started.presence.stop().await;
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_known_heartbeat_naming_a_new_node_reports_a_restart() {
+        let bus = InProcessBus::new();
+        let mut node = FakeNode::new(&bus, "dev").await;
+        let mut started = start(&game(&bus), "dev");
+        node.accept_register(11).await;
+        started.events.recv().await;
+
+        node.answer_heartbeat(HeartbeatResult::KNOWN, 11).await;
         node.answer_heartbeat(HeartbeatResult::KNOWN, 22).await;
         let event = timeout(INTERVAL, started.events.recv()).await;
 

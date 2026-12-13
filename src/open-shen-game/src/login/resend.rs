@@ -1,12 +1,15 @@
-use std::collections::{HashMap, VecDeque};
+use std::collections::{BTreeSet, HashMap, VecDeque};
+use std::num::NonZeroU16;
 use std::sync::Mutex;
 use std::time::Duration;
 
 use open_shen_transport::catalogue::node;
+use open_shen_transport::multi::{Partition, PartitionMap};
 use open_shen_transport::proto::{
     LoginAbortNotify, PlayerStatus, PlayerStatusNotify, ReleaseHomeNotify,
 };
 use open_shen_transport::{Broker, BrokerError, Context};
+use open_shen_types::Uid;
 use tokio::time::Instant;
 use tracing::{info, warn};
 
@@ -15,6 +18,53 @@ use super::lock;
 /// Outlasts node's failover of about 15 s with room to spare.
 const RESEND_WINDOW: Duration = Duration::from_secs(60);
 const STATUSES_PER_NOTIFY: usize = 500;
+
+/// The uids a node notify names: every one, or those in some of its partitions.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum Uids {
+    All,
+    In {
+        map: PartitionMap,
+        partitions: BTreeSet<Partition>,
+    },
+}
+
+impl Uids {
+    /// No partitions, or no count from a node before partitions, names every uid.
+    pub(crate) fn named(count: u32, partitions: &[u32]) -> Self {
+        let count = u16::try_from(count).ok().and_then(NonZeroU16::new);
+        let partitions: BTreeSet<Partition> = partitions
+            .iter()
+            .filter_map(|part| u16::try_from(*part).ok())
+            .map(Partition)
+            .collect();
+        match count {
+            Some(count) if !partitions.is_empty() => {
+                Self::In { map: PartitionMap::new(count), partitions }
+            }
+            _ => Self::All,
+        }
+    }
+
+    pub(crate) fn contains(&self, uid: Uid) -> bool {
+        match self {
+            Self::All => true,
+            Self::In { map, partitions } => partitions.contains(&map.of_uid(uid)),
+        }
+    }
+
+    /// Joins `other` in, every uid once their partition counts differ.
+    pub(crate) fn merge(&mut self, other: Self) {
+        match (&mut *self, other) {
+            (Self::In { map, partitions }, Self::In { map: theirs, partitions: more })
+                if *map == theirs =>
+            {
+                partitions.extend(more);
+            }
+            _ => *self = Self::All,
+        }
+    }
+}
 
 /// A notify node acts on but never acknowledges.
 #[derive(Clone, Debug, PartialEq)]
@@ -70,9 +120,16 @@ impl SentToNode {
     }
 }
 
-/// Answers `node.resync`; every notify carries its epoch, so node drops the ones it already has.
-pub(crate) async fn resend(broker: &Broker, sent: &SentToNode) {
-    let recent = sent.recent();
+/// Answers `node.resync` for the uids it names.
+///
+/// Each notify carries its epoch, so node drops the ones it already has.
+pub(crate) async fn resend(broker: &Broker, sent: &SentToNode, uids: &Uids) {
+    let named = |sent: &Sent| match sent {
+        Sent::Status(status) => uids.contains(Uid(status.uid)),
+        Sent::Abort(abort) => uids.contains(Uid(abort.uid)),
+        Sent::HomeRelease(release) => uids.contains(Uid(release.owner_uid)),
+    };
+    let recent: Vec<Sent> = sent.recent().into_iter().filter(named).collect();
     info!(
         "node read its state back, resending {} notifies",
         recent.len()

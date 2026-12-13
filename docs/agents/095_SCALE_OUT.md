@@ -1290,6 +1290,32 @@ follow these answers.
     abort drops a login it committed, for a commit that landed but was answered `Unavailable`;
   - a resent online status no longer takes a save-wait back. JetStream must accept atomic batches
     of 501 messages. In-game checks not run.
+- [12-12-2026] (20:45:00) Phase 12 built on `feat/node-partitions` (PLT-367); design in 028 "State
+  in the region's bucket". Where it differs from 3.1 and the phase:
+  - callers are unchanged and no `node-partitions` capability exists: uid requests stay on the
+    node queue group, and the node that gets one relays it to the owner on `R.node.p<k>.relay`
+    (`NodeRelayReq` carries the original sender) unless it owns the partition, one extra round
+    trip between nodes for (N-1)/N of them. The uid notifies fan out to every node instead, each
+    keeping its own uids, so a game's status batch is never split;
+  - the registry is not watched from the bucket: the registry messages fan out to every node,
+    each keeping a live copy with loads for its chooser and purging its own partitions, and only
+    partition 0's owner answers them, writes `server.*` and publishes changes. A watch would need
+    a write per heartbeat for the loads; phase 11 writes none;
+  - keys are `p<k>.online.<uid>`, `p<k>.home.<uid>`, `p<k>.hold.<uid>` and `p<k>.meta`, so a
+    takeover scans one prefix per partition; each partition keeps its own `epoch_base` and floor,
+    and `meta` keeps the incarnation and the partition count. Phase 11's keys are ignored and its
+    `meta` (no count) gets a new incarnation, so games re-announce once;
+  - one node runs one loop for all its partitions and writes a commit's keys in one atomic batch
+    with a fence check per partition (`StateKv::write_grouped`). One batch per partition gave
+    373 logins/s on one node with 64 partitions;
+  - a transfer to a host or home in another partition asks that partition's owner first;
+  - `[node] partitions` defaults to 1, and the region compose file sets 64, as multi does.
+  Measured on nats:2.15 with the 6 s lease ttl (debug build, 256 logins in flight): three nodes
+  on 64 partitions, one killed, its 20 partitions served again by the other two after 12.7 to
+  13.6 s (three runs), while a login in a kept partition answered in 5 ms; the one-partition
+  standby takes over in 12.1 to 13.0 s. Logins per second: 3307 on one node and one partition, 1593 on one node and 64
+  partitions (the fence checks), 1666 on three nodes and 64 partitions, so JetStream's one stream
+  bounds it, not node. In-game checks under PLT-367 not run.
 - [12-13-2026] (00:40:00) Phase 10 built on `feat/multi-region-wide-services` (PLT-366). The
   calendar, blueprint index and co-op directory run on every multi with no lease
   (`MultiService::is_replicated`, won locally at start), and match is leased over all 64
@@ -1329,3 +1355,40 @@ follow these answers.
   - a warming directory copy waits only while another copy answers a probe on `mp.status.get`,
     so copies restarted together, or one restarted beside a warming one, never all stay silent.
   In-game checks not run.
+- [12-13-2026] (03:45:00) Phase 12 reworked on `feat/node-partitions` after two reviews; design in
+  028 "State in the region's bucket":
+  - a partition opened empty asks games for its uids (`node.reannounce.ask`) and refuses only its
+    own logins, transfers into it, its home claims and lookups and locates of its uids, for the
+    window from the ask; count, online and re-announce name the partitions nobody served
+    (`missing_partitions`), and a game re-announces those after 1 s, doubling up to 30 s, until
+    every partition answered; a locate into one fails `Unavailable`;
+  - a node refuses to serve beside another partition or bucket count in `meta`, or beside a
+    phase 11 node: phase 12's leases are now `lease.uid.<k>`, so a live `lease.node.0` with a
+    numeric owner is one. Partition 0's owner holds that lease itself, so an old node started
+    later stands by. Stop every old node before upgrading (DEPLOYING);
+  - gathers ask each other node once on `R.node.<id>.gather` for the partitions its leases hold;
+    a partition left unanswered is asked again 150 ms later on its own relay subject, all within
+    half the request timeout;
+  - a fenced batch falls back to each partition alone, 8 at once, all within 2 s; any other
+    failure is tried twice more, then fails the bucket's partitions at once, which are read
+    back. `write_grouped` refuses more than 500 writes;
+  - won partitions are read off the loop, 8 at once, and served once read;
+  - only partition 0's owner expires and probes servers, the others applying its downs; its next
+    owner publishes the ups and downs its copy holds beyond the stored records;
+  - takeovers within 200 ms share one `node.resync`, naming its partitions, and games resend only
+    those uids;
+  - a transfer whose target's partition moved here during the lookup decides locally; the
+    lookup stays an unfenced read (028);
+  - a read handled before a partition was lost in its batch fails instead of answering stale;
+  - `[node] buckets` spreads the partitions over that many state buckets (`k % buckets`), each
+    written by its own atomic batch, all at once, its fences in its own bucket (`Leases::split`).
+    The default is 1.
+  Measured on one nats:2.15 server on a shared host (debug, 64 partitions, 1024 logins in flight,
+  8 test threads; the bench had shared one thread between every node): before, 6379 and 7051
+  logins/s on one node, 7446 and 6850 on three; after with 1 bucket, 6032 and 6632 on one, 4986
+  and 6634 on three; after with 8 buckets, 8228 and 5439 on one, 4551 and 5423 on three. Three
+  nodes add nothing on one host before or after, and 8 buckets add batches, not throughput, so the
+  shared NATS server and the bench are the limit; more buckets need a JetStream cluster that
+  spreads their leaders. Failover of 22 partitions: 12.9 to 18.1 s after (most 13 to 15), 14.5 to
+  15.2 s before on the same host; a moved partition serves within 60 ms of being won, the rest is
+  the lease runners' tick phase. In-game checks under PLT-367 not run.

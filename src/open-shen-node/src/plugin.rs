@@ -23,6 +23,11 @@ impl Presence {
         Self { host, raised: HashMap::new() }
     }
 
+    /// Drops the players `gone` names without raising them offline: another node holds them now.
+    pub(crate) fn forget(&mut self, gone: impl Fn(Uid) -> bool) {
+        self.raised.retain(|uid, _| !gone(*uid));
+    }
+
     /// Raises online for a new or moved player and offline for one gone.
     pub(crate) fn sync(&mut self, online: impl Iterator<Item = (Uid, ServerId)>) {
         let Some(host) = &self.host else {

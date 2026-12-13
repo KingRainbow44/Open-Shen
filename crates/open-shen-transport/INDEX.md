@@ -32,7 +32,8 @@ the `Broker` handle and its NATS, hub and in-process backends, the key-value sto
 - `proto/gate.proto`: The gate's protocol operations: `ProtoRemapReq`, `ProtoClearRemapsReq`,
   `ProtoLoadSchemaReq` and their replies, `FieldRemapEntry`.
 - `proto/kv.proto`: `LeaseBin`, a lease key's value (its owner); node's state values in
-  `<region>_node` (`NodeMetaBin`, `NodeServerBin`, `NodePlayerBin`, `NodePreviousBin`,
+  `<region>_node`, region-wide or under a uid partition's `p<k>.` (`NodeMetaBin`, `NodeServerBin`,
+  `NodePlayerBin`, `NodePreviousBin`,
   `NodeHomeBin`, `NodeHoldBin`), their times in wall-clock ms; `LimitAttemptsBin` and
   `LimitAttempt`, an sdk limit key's attempts (time and id).
 - `proto/multi.proto`: What game and admin send multi: `ServiceAliveReq`, the mailbox calls
@@ -50,8 +51,9 @@ the `Broker` handle and its NATS, hub and in-process backends, the key-value sto
   `Endpoint`, `ServerStatus` and `CommandInfo` with its flat tree (`CommandTreeNode`,
   `CommandArgType`, `CommandDurationArg`, `CommandPositionArg` and `CommandLocationArg` among its
   kinds), summary and tree hash;
-  `PlayerNickname`, `NicknameChangedNotify`, `ListOnlineReq/Rsp`, `SdkBackNotify` and
-  `NodeResyncNotify`.
+  `PlayerNickname`, `NicknameChangedNotify`, `ListOnlineReq/Rsp`, `SdkBackNotify`,
+  `NodeResyncNotify`, and `NodeRelayReq/Rsp` with `NodeRelayOp`, a uid request one node passes to
+  the node owning its partition.
 - `proto/offline_op.proto`: `OfflineOp` (its oneof numbers are the game's `OfflineOpKind`),
   `GrantItems`, `FurnitureMakeHelp` (a friend's craft help, with its time), `SendMail` (an
   item-carrying system mail), `AuditResult`, `AuditKind`, `ChargeBack`,
@@ -78,7 +80,8 @@ the `Broker` handle and its NATS, hub and in-process backends, the key-value sto
   `ServerId`, `Incarnation` (start milliseconds above 20 random bits), `Identity` and
   `IdentityError`.
 - `src/address/mod.rs`: Address module list: identities, the subject grammar and typed routes.
-- `src/address/subject.rs`: `Subject` grammar (any, instance and partition forms, `parse`, `parts`;
+- `src/address/subject.rs`: `Subject` grammar (any, instance and partition forms, the last for
+  multi and node only, `parse`, `parts`;
   a global kind's instance form only for `plugin.msg` and `plugin.admin`), `SubjectError`, `QueueGroup`, `Delivery`,
   `ReplyTo`.
 - `src/address/typed.rs`: `Rpc`, `InstanceRpc`, `KindRpc`, `PartitionRpc`, `Topic`, `InstanceTopic`,
@@ -115,7 +118,8 @@ the `Broker` handle and its NATS, hub and in-process backends, the key-value sto
 - `src/broker/in_process.rs`: `InProcessBus` and its client, the router behind the all-in-one
   binary; the in-memory KV buckets its servers share by name.
 - `src/broker/incoming.rs`: `Subscription`, `Service`, `Request` (with the NATS account a request
-  crossed in from), `Responder` (`wants_reply` tells a request from a publish), `Incoming`,
+  crossed in from), `Responder` (`wants_reply` tells a request from a publish, `pass` leaves a
+  fanned-out request to another subscriber), `Incoming`,
   `FailStatus`; undecodable messages skipped or answered `BAD_REQUEST`.
 - `src/broker/mod.rs`: `Broker` (connect, `in_process`, publish, request, subscribe, serve,
   `serve_ping`, close, `reconnects`, a count that never moves in-process, `is_in_process`), the
@@ -156,24 +160,27 @@ the `Broker` handle and its NATS, hub and in-process backends, the key-value sto
   renews the lease, then bumps its fence key (named after the bucket's incarnation); `Tenure`,
   what every `StateKv` write checks; `LeaseTerm` (incarnation and fence revision, `LOCAL` for the all-in-one)
   and `Fence`, which drops an answer from an older term.
-- `src/kv/leases.rs`: `Leases` (`shared`, `run`) and `LeaseEvent`: one runner claims its share of
-  each service's `PartitionMap` (counted among the instances whose one `member.<owner>.<services>`
-  key names it, after a grown count held for one ttl, at once after a drop, 16 claims at a time,
-  one lease scan), renews all leases at once every ttl / 3, gives each up on its own timer at
-  ttl / 2 after its last renew, serves three ticks after winning, drops and reclaims any
-  partition whose fence moved or belongs to an older bucket incarnation (one fence scan),
-  releases on stop.
+- `src/kv/leases.rs`: `Leases` (`shared`, `split`, `run`) and `LeaseEvent`: one runner claims its
+  share of each service's `PartitionMap` (counted among the instances whose one
+  `member.<owner>.<services>` key names it, after a grown count held for one ttl, at once after a
+  drop, 16 claims at a time, one lease scan), renews all leases at once every ttl / 3, gives each
+  up on its own timer at ttl / 2 after its last renew, serves three ticks after winning, drops and
+  reclaims any partition whose fence moved or belongs to an older bucket incarnation (one fence
+  scan per state bucket, all at once), releases on stop. `split` puts partition k's fence in
+  state bucket `k % count`.
 - `src/kv/memory.rs`: `MemoryKv`, the in-process bucket with revisions, delete markers (a state
   bucket's expire after `DELETE_MARKER_TTL`) and expiry (every 1024th write drops all expired
   keys).
 - `src/kv/mod.rs`: `Kv`, a plain bucket (`open`, `open_capped`, `open_leases`, `get`, `create`,
   `update`, `delete`, `scan`), and `StateKv`, a partition state bucket (`in_memory` for one of
-  this process alone) whose `put`, `update`, `delete` and `write_all` take a `Tenure` and refuse
-  `fence.` keys; `BATCH_WRITES`, `DELETE_MARKER_TTL`, `Revision`, `KvEntry`, `KvConfigError`,
-  `KvError` and the key rule both backends share; `Kv::set_delay` under the `fixtures` feature.
+  this process alone) whose `put`, `update`, `delete` and `write_all` take a `Tenure`, and
+  `write_grouped` several (at most `BATCH_WRITES`), all refusing `fence.` keys;
+  `BATCH_WRITES`, `DELETE_MARKER_TTL`, `Revision`, `KvEntry`, `KvConfigError`, `KvError` and the
+  key rule both backends share; `Kv::set_delay` and `StateKv::set_delay` under the `fixtures`
+  feature.
 - `src/kv/nats.rs`: `NatsKv`, a JetStream KV bucket in the broker's `jetstream_domain`, every
   call (each scan step on its own) bounded by a timeout under the bucket's ttl; fenced writes go
-  out as atomic batches, the fence check then up to 500 writes, deletes with a per-message ttl a
+  out as atomic batches, a check per fence then up to 500 writes, deletes with a per-message ttl a
   state bucket allows (turned on when an older one is opened).
 - `src/lib.rs`: Re-exports and the lock test.
 - `src/metrics.rs`: Broker and hub metric names and the helpers that record them.

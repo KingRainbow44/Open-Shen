@@ -21,6 +21,9 @@ pub use leases::{LeaseEvent, Leases};
 
 type BoxError = Box<dyn std::error::Error + Send + Sync>;
 
+/// One tenure and the writes its fence guards.
+type WriteGroup<'a> = (&'a Tenure, &'a [(String, Option<Bytes>)]);
+
 /// Strictly increasing per bucket, never reused, even across deletes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Revision(NonZeroU64);
@@ -97,6 +100,8 @@ pub enum KvError {
     InvalidKey(String),
     #[error("jetstream did not answer within {0:?}")]
     TimedOut(Duration),
+    #[error("{0} writes in one atomic batch, more than the {BATCH_WRITES} JetStream takes")]
+    TooManyWrites(usize),
     #[error("jetstream: {0}")]
     Nats(#[source] BoxError),
 }
@@ -137,7 +142,7 @@ pub(crate) enum Expect {
 /// Keys only `StateKv::take_over` writes.
 const FENCE_PREFIX: &str = "fence.";
 
-/// Writes per atomic batch: with the fence check, JetStream must accept batches of 501 messages.
+/// Writes per atomic batch; with a fence check per partition JetStream may get up to twice this.
 pub const BATCH_WRITES: usize = 500;
 
 /// How long a state bucket keeps a delete marker, so deleted keys don't pile up for every scan.
@@ -273,7 +278,36 @@ impl KvBackend {
                 let fence = tenure.fence().ok_or(KvError::LocalTenure)?;
                 kv.write_all(writes, fence).await
             }
-            Self::Memory(kv) => kv.write_all(writes, tenure.fence()).await,
+            Self::Memory(kv) => {
+                let fences: Vec<_> = tenure.fence().into_iter().collect();
+                kv.write_all(writes, &fences).await
+            }
+        }
+    }
+
+    /// Every group's writes in one atomic batch that checks each group's fence.
+    async fn write_grouped(&self, groups: &[WriteGroup<'_>]) -> Result<Revision, KvError> {
+        let writes = groups.iter().flat_map(|(_, writes)| writes.iter());
+        for (key, _) in writes.clone() {
+            check_state_key(key)?;
+        }
+        let fences: Vec<Option<(&str, Revision)>> =
+            groups.iter().map(|(tenure, _)| tenure.fence()).collect();
+        match self {
+            #[cfg(feature = "nats")]
+            Self::Nats(kv) => {
+                let fences: Option<Vec<_>> = fences.into_iter().collect();
+                let fences = fences.ok_or(KvError::LocalTenure)?;
+                let writes: Vec<_> = writes
+                    .map(|(key, value)| (key.as_str(), value.clone(), Expect::Any))
+                    .collect();
+                kv.commit_batch(&writes, &fences).await
+            }
+            Self::Memory(kv) => {
+                let fences: Vec<_> = fences.into_iter().flatten().collect();
+                let writes: Vec<_> = writes.cloned().collect();
+                kv.write_all(&writes, &fences).await
+            }
         }
     }
 
@@ -397,6 +431,26 @@ impl StateKv {
         Self { backend: KvBackend::Memory(kv) }
     }
 
+    /// Holds every later call for `delay`, standing in for a slow or cut-off JetStream.
+    #[cfg(feature = "fixtures")]
+    pub fn set_delay(&self, delay: Duration) {
+        match &self.backend {
+            #[cfg(feature = "nats")]
+            KvBackend::Nats(_) => panic!("only the in-process store can be slowed"),
+            KvBackend::Memory(kv) => kv.set_delay(delay),
+        }
+    }
+
+    /// Fails the next `count` writes as an unreachable JetStream would.
+    #[cfg(feature = "fixtures")]
+    pub fn fail_writes(&self, count: u32) {
+        match &self.backend {
+            #[cfg(feature = "nats")]
+            KvBackend::Nats(_) => panic!("only the in-process store can fail on demand"),
+            KvBackend::Memory(kv) => kv.fail_writes(count),
+        }
+    }
+
     pub async fn get(&self, key: &str) -> Result<Option<KvEntry>, KvError> {
         self.backend.get(key).await
     }
@@ -439,6 +493,29 @@ impl StateKv {
         }
 
         self.backend.write_all(writes, tenure).await.map(Some)
+    }
+
+    /// `write_all` for several tenures at once, as one atomic batch: all of it lands or none.
+    ///
+    /// Fails with `Fenced` when any tenure was taken over, `TooManyWrites` past `BATCH_WRITES`.
+    pub async fn write_grouped(
+        &self,
+        groups: &[WriteGroup<'_>],
+    ) -> Result<Option<Revision>, KvError> {
+        let groups: Vec<_> = groups
+            .iter()
+            .filter(|(_, writes)| !writes.is_empty())
+            .copied()
+            .collect();
+        if groups.is_empty() {
+            return Ok(None);
+        }
+        let count = groups.iter().map(|(_, writes)| writes.len()).sum();
+        if count > BATCH_WRITES {
+            return Err(KvError::TooManyWrites(count));
+        }
+
+        self.backend.write_grouped(&groups).await.map(Some)
     }
 
     /// Writes a delete marker; fails with `Fenced` as `put` does, `Conflict` as `update` does.

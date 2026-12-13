@@ -550,12 +550,10 @@ fn the_region_stack_runs_the_split_default_partition_count() {
     let config = inline_config(REGION_COMPOSE, "open-shen")
         .parse::<Table>()
         .unwrap();
-    let partitions = config["multi"]["partitions"].as_integer();
+    let split = Some(i64::from(PartitionMap::SPLIT_DEFAULT.count()));
 
-    assert_eq!(
-        partitions,
-        Some(i64::from(PartitionMap::SPLIT_DEFAULT.count()))
-    );
+    assert_eq!(config["multi"]["partitions"].as_integer(), split);
+    assert_eq!(config["node"]["partitions"].as_integer(), split);
 }
 
 /// `(kind, subject)` of every `account: infra` import in the account block opening with `header`.
