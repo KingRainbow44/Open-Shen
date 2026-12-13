@@ -9816,3 +9816,74 @@ fn the_gcg81_slice_five_columbina_is_playable() {
         assert!(catalog.is_playable(CardId(id)), "{id}");
     }
 }
+
+/// Eula with Barbara and Diluc.
+const EULA: [u32; 3] = [1106, 1201, 1301];
+const LIGHTFALL_SWORD: u32 = 111062;
+
+#[test]
+fn eula_charges_from_her_skills_until_lightfall_sword_takes_the_energy_as_zeal() {
+    let catalog = pack!();
+    let mut duel = table(catalog, EULA, FOES);
+
+    attack(&mut duel, catalog, A, SkillTag::Normal);
+    b_passes(&mut duel, catalog);
+    attack(&mut duel, catalog, A, SkillTag::Elemental);
+    let charged = own_energy(&duel, 0);
+    attack(&mut duel, catalog, A, SkillTag::Burst);
+    attack(&mut duel, catalog, A, SkillTag::Normal);
+    let sword = in_play(&duel, A, LIGHTFALL_SWORD);
+
+    assert_eq!((charged, own_energy(&duel, 0)), (2, 0));
+    assert_eq!(token(&duel, sword[0], COUNTER), 2);
+}
+
+/// Abyss Lector: Fathomless Flames with Barbara and Diluc.
+const LECTOR: [u32; 3] = [2302, 1201, 1301];
+const FIERY_REBIRTH: u32 = 123022;
+const AEGIS_OF_ABYSSAL_FLAME: u32 = 123024;
+const EMBERS_REKINDLED: u32 = 223021;
+
+#[test]
+fn embers_rekindled_gives_the_revived_lector_aegis_of_abyssal_flame() {
+    let catalog = pack!();
+    let mut duel = table(catalog, LECTOR, FOES);
+    equip(&mut duel, catalog, EMBERS_REKINDLED, 0);
+    let early = in_play(&duel, A, AEGIS_OF_ABYSSAL_FLAME).len();
+
+    effect(
+        &mut duel,
+        catalog,
+        B,
+        &damage("Piercing", 10, "OpponentActive"),
+    );
+    let aegis = in_play(&duel, A, AEGIS_OF_ABYSSAL_FLAME);
+
+    assert_eq!(early, 0);
+    assert_eq!(hp(&duel, A, 0), 4);
+    assert!(in_play(&duel, A, FIERY_REBIRTH).is_empty());
+    assert!(in_play(&duel, A, EMBERS_REKINDLED).is_empty());
+    assert_eq!(aegis.len(), 1);
+    assert_eq!(token(&duel, aegis[0], TokenKey::LIFE), 2);
+}
+
+#[test]
+fn fiery_rebirth_alone_heals_the_lector_to_four_and_adds_one_pyro_but_no_aegis() {
+    let catalog = pack!();
+    let mut duel = table(catalog, LECTOR, FOES);
+    let pyro = damage("Pyro", 1, "OpponentActive");
+    let before = loss(&mut duel, catalog, A, &pyro);
+
+    effect(
+        &mut duel,
+        catalog,
+        B,
+        &damage("Piercing", 10, "OpponentActive"),
+    );
+    let after = loss(&mut duel, catalog, A, &pyro);
+
+    assert_eq!(hp(&duel, A, 0), 4);
+    assert!(in_play(&duel, A, FIERY_REBIRTH).is_empty());
+    assert!(in_play(&duel, A, AEGIS_OF_ABYSSAL_FLAME).is_empty());
+    assert_eq!((before, after), (1, 2));
+}
