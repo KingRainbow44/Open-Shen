@@ -137,7 +137,7 @@ impl GroupLoadMesh {
         }
     }
 
-    /// Lists the groups whose Normal mesh cells hold a position, each once.
+    /// Lists the groups whose Normal mesh cells hold a position, once per block entry.
     pub fn groups_at(&self, pos: Vec2) -> Vec<GroupId> {
         let cell = self.coordinate(0, pos);
         if !self.in_map(0, cell) {
@@ -1123,6 +1123,22 @@ mod tests {
         expected.extend(square(16, 16, 6));
         assert_eq!(cells_of(&mesh, 1), expected);
         assert!(mesh.tiles.len() > 1);
+    }
+
+    #[test]
+    fn a_rect_ending_on_a_tile_edge_stays_out_of_the_next_tile() {
+        let mesh = mesh(
+            vec![
+                (entry(1, Vec3::new(1450.0, 0.0, 1450.0)), empty_group(1)),
+                (entry(2, Vec3::new(1550.0, 0.0, 1550.0)), empty_group(2)),
+            ],
+            &levels_none(),
+        );
+        assert_eq!(
+            mesh.groups_at(Vec2::new(1550.0, 1550.0)),
+            [GroupId(1), GroupId(2)]
+        );
+        assert_eq!(mesh.groups_at(Vec2::new(1650.0, 1650.0)), [GroupId(2)]);
     }
 
     #[test]
