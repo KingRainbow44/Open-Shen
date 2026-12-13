@@ -11,6 +11,7 @@ mod load;
 pub(crate) mod nickname;
 pub(crate) mod node;
 pub mod ping;
+pub(crate) mod resend;
 pub mod segment_crc;
 
 use std::collections::HashMap;
@@ -332,6 +333,7 @@ pub struct LoginService {
     /// Each transfer's id, so a timeout ends only its own transfer, not a later one of the uid.
     transfers: Mutex<HashMap<Uid, (u64, PendingTransfer)>>,
     next_transfer: AtomicU64,
+    pub(crate) sent: resend::SentToNode,
     tasks: TaskTracker,
     stopping: CancellationToken,
 }
@@ -349,6 +351,7 @@ impl LoginService {
             next_hold: AtomicU64::new(0),
             transfers: Mutex::default(),
             next_transfer: AtomicU64::new(0),
+            sent: resend::SentToNode::default(),
             tasks: TaskTracker::new(),
             stopping: CancellationToken::new(),
         }
