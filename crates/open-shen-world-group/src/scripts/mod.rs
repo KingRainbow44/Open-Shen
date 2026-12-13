@@ -80,13 +80,22 @@ pub struct MemberLevels {
     pub gadgets: HashMap<GadgetId, RowLevel>,
 }
 
-/// Per mesh level, the groups to load around each cell.
+/// Normal mesh cells per side of a tile in `GroupLoadMesh::tiles`.
+const TILE_CELLS: i32 = 16;
+
+/// The groups to load around each Normal mesh cell, and every level's grid.
+///
+/// Kept as rectangles, not per cell: a Super gadget alone covers 160k cells.
 #[derive(Clone, Debug)]
 pub struct GroupLoadMesh {
     origin: Vec2,
     size: Vec2,
     widths: [u32; 4],
-    cells: [HashMap<Cell, Vec<GroupId>>; 4],
+    rects: Vec<CellRect>,
+    /// Each group and its run of `rects`, in fill order.
+    groups: Vec<(GroupId, u32, u32)>,
+    /// A tile to the indices in `groups` whose rects touch it.
+    tiles: HashMap<Cell, Vec<u32>>,
 }
 
 impl GroupLoadMesh {
@@ -110,7 +119,9 @@ impl GroupLoadMesh {
             origin,
             size,
             widths: MESH_LEVELS.map(|level| table.get(level).grid_width_m.max(1)),
-            cells: Default::default(),
+            rects: Vec::new(),
+            groups: Vec::new(),
+            tiles: HashMap::new(),
         };
 
         for (entry, script) in groups {
@@ -129,16 +140,23 @@ impl GroupLoadMesh {
         }
     }
 
-    /// Lists the groups at a position, which may repeat an id across levels.
+    /// Lists the groups whose Normal mesh cells hold a position, each once.
     pub fn groups_at(&self, pos: Vec2) -> Vec<GroupId> {
+        let cell = self.coordinate(0, pos);
+        if !self.in_map(0, cell) {
+            return Vec::new();
+        }
+
+        let Some(indices) = self.tiles.get(&tile_of(cell)) else {
+            return Vec::new();
+        };
+
         let mut groups = Vec::new();
-        for mesh in 0..MESH_LEVELS.len() {
-            let cell = self.coordinate(mesh, pos);
-            if let Some(ids) = self.cells[mesh]
-                .get(&cell)
-                .filter(|_| self.in_map(mesh, cell))
-            {
-                groups.extend_from_slice(ids);
+        for &index in indices {
+            let (group, start, end) = self.groups[index as usize];
+            let rects = &self.rects[start as usize..end as usize];
+            if rects.iter().any(|rect| rect.contains(cell)) {
+                groups.push(group);
             }
         }
 
@@ -228,7 +246,7 @@ impl GroupLoadMesh {
             }
         }
 
-        self.push_union(MESH, &rects, entry.id);
+        self.add_group(&rects, entry.id);
     }
 
     fn square(&self, mesh: usize, pos: Vec2, radius: i32) -> Option<CellRect> {
@@ -266,35 +284,30 @@ impl GroupLoadMesh {
         (min.x <= max.x && min.z <= max.z).then_some(CellRect { min, max })
     }
 
-    /// Pushes `group` once into every cell the rects cover.
-    fn push_union(&mut self, mesh: usize, rects: &[CellRect], group: GroupId) {
-        let first = rects.iter().map(|rect| rect.min.x).min();
-        let last = rects.iter().map(|rect| rect.max.x).max();
-        let (Some(first), Some(last)) = (first, last) else {
+    /// Files `group` under every tile its rects touch, once per tile.
+    fn add_group(&mut self, rects: &[CellRect], group: GroupId) {
+        if rects.is_empty() {
             return;
-        };
+        }
 
-        let mut spans = Vec::new();
-        for x in first..=last {
-            spans.clear();
-            for rect in rects
-                .iter()
-                .filter(|rect| (rect.min.x..=rect.max.x).contains(&x))
-            {
-                spans.push((rect.min.z, rect.max.z));
-            }
+        let index = u32::try_from(self.groups.len()).expect("fewer than 4 billion groups");
+        let start = u32::try_from(self.rects.len()).expect("fewer than 4 billion rects");
+        self.rects.extend_from_slice(rects);
+        let end = u32::try_from(self.rects.len()).expect("fewer than 4 billion rects");
+        self.groups.push((group, start, end));
 
-            spans.sort_unstable();
-            let mut next_z = i32::MIN;
-            for &(low, high) in &spans {
-                for z in low.max(next_z)..=high {
-                    self.cells[mesh]
-                        .entry(Cell { x, z })
-                        .or_default()
-                        .push(group);
+        let mut touched = BTreeSet::new();
+        for rect in rects {
+            let (low, high) = (tile_of(rect.min), tile_of(rect.max));
+            for x in low.x..=high.x {
+                for z in low.z..=high.z {
+                    touched.insert(Cell { x, z });
                 }
-                next_z = next_z.max(high + 1);
             }
+        }
+
+        for tile in touched {
+            self.tiles.entry(tile).or_default().push(index);
         }
     }
 }
@@ -304,6 +317,17 @@ impl GroupLoadMesh {
 struct CellRect {
     min: Cell,
     max: Cell,
+}
+
+impl CellRect {
+    fn contains(&self, cell: Cell) -> bool {
+        (self.min.x..=self.max.x).contains(&cell.x) && (self.min.z..=self.max.z).contains(&cell.z)
+    }
+}
+
+/// Cells inside the map are never negative, so plain division picks the tile.
+fn tile_of(cell: Cell) -> Cell {
+    Cell { x: cell.x / TILE_CELLS, z: cell.z / TILE_CELLS }
 }
 
 /// Snaps one axis.
@@ -846,13 +870,27 @@ mod tests {
         GroupLoadMesh::build(&origin_scene(), &groups, levels, &table(), &config())
     }
 
-    /// The Normal mesh cells holding `group`.
+    /// The Normal mesh cells holding `group`, read back through `groups_at`.
     fn cells_of(mesh: &GroupLoadMesh, group: u32) -> BTreeSet<(i32, i32)> {
-        mesh.cells[0]
-            .iter()
-            .filter(|(_, ids)| ids.contains(&GroupId(group)))
-            .map(|(cell, _)| (cell.x, cell.z))
-            .collect()
+        let width = mesh.widths[0] as f32;
+        let (columns, rows) = mesh.grid(0);
+        let mut cells = BTreeSet::new();
+        for x in 0..columns {
+            for z in 0..rows {
+                let centre = Vec2::new(
+                    mesh.origin.x + (x as f32 + 0.5) * width,
+                    mesh.origin.y + (z as f32 + 0.5) * width,
+                );
+                let ids = mesh.groups_at(centre);
+                let held = ids.iter().filter(|id| **id == GroupId(group)).count();
+                assert!(held <= 1, "group {group} listed {held} times at ({x}, {z})");
+                if held == 1 {
+                    cells.insert((x, z));
+                }
+            }
+        }
+
+        cells
     }
 
     fn square(x: i32, z: i32, radius: i32) -> BTreeSet<(i32, i32)> {
@@ -1029,7 +1067,7 @@ mod tests {
             &levels,
         );
         assert_eq!(cells_of(&mesh, 1), square(1, 1, 3));
-        assert!(mesh.cells[0].values().all(|ids| ids == &[GroupId(1)]));
+        assert_eq!(mesh.groups_at(Vec2::new(160.0, 160.0)), [GroupId(1)]);
     }
 
     #[test]
@@ -1046,17 +1084,40 @@ mod tests {
     }
 
     #[test]
-    fn groups_at_reads_one_cell_of_each_of_the_four_meshes() {
-        let mut built = mesh(
-            vec![(entry(1, Vec3::new(150.0, 0.0, 150.0)), empty_group(1))],
+    fn groups_at_lists_every_group_covering_the_cell() {
+        let built = mesh(
+            vec![
+                (entry(1, Vec3::new(150.0, 0.0, 150.0)), empty_group(1)),
+                (entry(9, Vec3::new(250.0, 0.0, 250.0)), empty_group(9)),
+            ],
             &levels_none(),
         );
-        built.cells[3].insert(Cell { x: 0, z: 0 }, vec![GroupId(9), GroupId(1)]);
         assert_eq!(
-            built.groups_at(Vec2::new(120.0, 120.0)),
-            [GroupId(1), GroupId(9), GroupId(1)]
+            built.groups_at(Vec2::new(220.0, 220.0)),
+            [GroupId(1), GroupId(9)]
         );
+        assert_eq!(built.groups_at(Vec2::new(50.0, 50.0)), [GroupId(1)]);
         assert!(built.groups_at(Vec2::new(1500.0, 1500.0)).is_empty());
+    }
+
+    #[test]
+    fn a_group_spanning_several_tiles_is_found_in_each_of_them() {
+        let script = parse_group(
+            "monsters = { { config_id = 1, monster_id = 7, level = 1,
+                pos = { x = 1650, y = 0, z = 1650 }, vision_level = 1 } }",
+        );
+        let mut levels = MemberLevels::default();
+        levels
+            .monsters
+            .insert(MonsterId(7), RowLevel::Level(VisionLevel::Normal));
+        let mesh = mesh(
+            vec![(entry(1, Vec3::new(150.0, 0.0, 150.0)), script)],
+            &levels,
+        );
+        let mut expected = square(1, 1, 1);
+        expected.extend(square(16, 16, 6));
+        assert_eq!(cells_of(&mesh, 1), expected);
+        assert!(mesh.tiles.len() > 1);
     }
 
     #[test]

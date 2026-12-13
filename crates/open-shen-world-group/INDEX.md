@@ -141,7 +141,8 @@ and the save parts.
   `hold_eye_point` and `EyeBigRegion` (the big region copy the eye point check reads, so it
   outlives the group's unload).
 - `src/scripts/mod.rs`: `SceneScripts`, `SceneGroups` (with its `OneoffGatherPoints`),
-  `GroupLoadMesh` (the official static group load mesh, `normal_cell` for weather lookups, the
+  `GroupLoadMesh` (the official static group load mesh, each group's Normal cells kept as
+  rectangles filed by 16-cell tile, `normal_cell` for weather lookups, the
   scene's vision type mutex table, `death_zone_listeners`: the groups with an
   `EVENT_DEATH_ZONE_STATUS_CHANGE` trigger),
   `MemberLevels`, `load_scene_scripts` on the startup `Vm` and its forks.
