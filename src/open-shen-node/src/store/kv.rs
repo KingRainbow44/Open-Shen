@@ -105,7 +105,7 @@ fn server_of(key: &str) -> Option<(ServiceKind, ServerId)> {
     Some((kind, ServerId::new(id.parse().ok()?)?))
 }
 
-/// A store holding the region's server records, each given a full ttl, and no partition yet.
+/// A store holding the region's server records, each heard a third of a ttl ago, and no partition.
 ///
 /// `incarnation` is what servers are told the node is if partition 0 finds no `meta`.
 pub(crate) async fn open_store(
@@ -118,9 +118,10 @@ pub(crate) async fn open_store(
     let servers = kv.scan(SERVERS).await?;
     let mut store = NodeStore::new(region.clone(), incarnation, config, now, 1);
     store.mode = Mode::Serving;
+    let heard = heard_before(now, config.server_ttl);
     let records = servers
         .iter()
-        .filter_map(|entry| server_record(entry, &store.region, now));
+        .filter_map(|entry| server_record(entry, &store.region, heard));
     store.servers = ServerRegistry::restored(records);
 
     Ok(store)
@@ -526,7 +527,8 @@ impl Loaded {
         let mut changes = Vec::new();
         if let Some(region) = self.region {
             store.incarnation = region.incarnation;
-            let read = |entry| server_record(entry, &store.region, region.read_at);
+            let heard = heard_before(region.read_at, store.config.server_ttl);
+            let read = |entry| server_record(entry, &store.region, heard);
             let stored = region.servers.iter().filter_map(read).collect();
             changes = store.take_registry(stored);
         }
@@ -827,8 +829,16 @@ fn server_bin(record: &ServerRecord) -> NodeServerBin {
     }
 }
 
-/// A server read back counts as just heard: its heartbeats got no answer while no node served.
-fn server_record(entry: &KvEntry, region: &Region, now: Instant) -> Option<ServerRecord> {
+/// When a server read back counts as last heard, `read_at` less a third of `ttl`.
+///
+/// Its heartbeats went unanswered while no node served, and a couple more keep a live one.
+/// One that left meanwhile goes down two thirds of a ttl on, not a whole one.
+fn heard_before(read_at: Instant, ttl: Duration) -> Instant {
+    read_at.checked_sub(ttl / 3).unwrap_or(read_at)
+}
+
+/// The record `entry` stores, last heard at `heard`.
+fn server_record(entry: &KvEntry, region: &Region, heard: Instant) -> Option<ServerRecord> {
     let Some((kind, id)) = server_of(&entry.key) else {
         warn!("node state {} skipped: not a server", entry.key);
         return None;
@@ -848,7 +858,7 @@ fn server_record(entry: &KvEntry, region: &Region, now: Instant) -> Option<Serve
         load: Load { current: server.load, max: server.max_load },
         optimistic: 0,
         state: ServerState::from_status(server.status),
-        last_seen: now,
+        last_seen: heard,
         forgiven: Duration::ZERO,
     })
 }
@@ -1285,7 +1295,7 @@ mod tests {
 
     /// Its last heartbeat to the old owner can be most of a ttl old by the time a standby serves.
     #[tokio::test(start_paused = true)]
-    async fn a_server_read_back_gets_a_full_ttl_from_the_takeover() {
+    async fn a_server_read_back_goes_down_two_thirds_of_a_ttl_after_the_takeover() {
         let kv = bucket(&InProcessBus::new()).await;
         let start = Instant::now();
         let (mut store, mut state) = load(&kv, start).await;
@@ -1296,8 +1306,32 @@ mod tests {
         let later = start + Duration::from_secs(60);
         let (mut again, _) = load_at(&kv, later, WALL + 60_000).await;
 
-        assert!(again.expire(later + SERVER_TTL).is_empty());
-        let down = again.expire(later + SERVER_TTL + Duration::from_secs(1));
+        let unheard = later + SERVER_TTL * 2 / 3;
+        assert!(again.expire(unheard).is_empty());
+        let down = again.expire(unheard + Duration::from_secs(1));
+        assert_eq!(down.len(), 1, "{down:?}");
+    }
+
+    /// Partition 0's next owner adopts a record it never heard, which may have left meanwhile.
+    #[tokio::test(start_paused = true)]
+    async fn a_server_adopted_at_a_takeover_goes_down_two_thirds_of_a_ttl_on() {
+        let kv = bucket(&InProcessBus::new()).await;
+        let start = Instant::now();
+        let mut next = open_store(&kv, &region(), Incarnation::random(), config(), start)
+            .await
+            .unwrap();
+        let (mut store, mut state) = load(&kv, start).await;
+        store.mode = Mode::Serving;
+        add_game(&mut store, 1, start);
+        flush(&mut store, &mut state, start).await.unwrap();
+
+        let later = start + Duration::from_secs(60);
+        take(&kv, ONE, 0, &mut next, (later, WALL + 60_000)).await;
+
+        let unheard = later + SERVER_TTL * 2 / 3;
+        assert_eq!(next.list(None).len(), 1);
+        assert!(next.expire(unheard).is_empty());
+        let down = next.expire(unheard + Duration::from_secs(1));
         assert_eq!(down.len(), 1, "{down:?}");
     }
 

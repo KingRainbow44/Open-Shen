@@ -581,12 +581,13 @@ all-in-one; a failover of about 15 s is accepted).
   newer one of is taken as stored (a registration or restart the copy missed, a restart purging the
   old process's entries), one the copy holds newer is published down, and each server registered
   meanwhile is published up; then the copy is written over them. A node reads the stored records
-  once at start, after subscribing, each with a full `server_ttl`; one that hears a heartbeat from a
-  server its copy never saw register (or a login commit from one) reads that server's record from
-  the bucket; a newer incarnation replaces the held one and purges only the old process's entries,
-  those committed before the read began. Considered and set aside: a watch on `server.>`, which
-  would need a heartbeat written per server every 5 s for the loads, and each node writing its own
-  servers' entries with compare-and-set, which leaves no single writer for the expiry.
+  once at start, after subscribing, each heard a third of `server_ttl` before; one that hears a
+  heartbeat from a server its copy never saw register (or a login commit from one) reads that
+  server's record from the bucket; a newer incarnation replaces the held one and purges only the old
+  process's entries, those committed before the read began. Considered and set aside: a watch on
+  `server.>`, which would need a heartbeat written per server every 5 s for the loads, and each node
+  writing its own servers' entries with compare-and-set, which leaves no single writer for the
+  expiry.
 - **Keys** (values in transport's `kv.proto`; times are wall-clock unix ms; `k` is the uid's
   partition, stored in bucket `k % buckets`):
 
@@ -632,9 +633,11 @@ all-in-one; a failover of about 15 s is accepted).
   save-wait is ignored).
 - **Wall clock in the bucket.** Pending deadlines and holds store their wall-clock end, so a
   failover does not stretch them; node hosts need NTP (DEPLOYING). Server liveness is not stored:
-  every server read back gets a full `server_ttl`, as its heartbeats may have gone unanswered,
-  and the first expiry runs one tick after a node starts. A server that died while no node ran
-  stays listed for that ttl unless a probe takes it down.
+  every server read back, at start or adopted by partition 0's next owner, counts as heard a
+  third of `server_ttl` before the read, as its heartbeats may have gone unanswered, and the
+  first expiry runs one tick after a node starts. A live server heartbeats again well inside the
+  two thirds left; one that died or unregistered while no node kept the registry stays listed for
+  them unless a probe takes it down.
 - **Epochs.** Each partition keeps its own `epoch_base`, the wall clock in microseconds when its
   `p<k>.meta` is first written, so new epochs stay above the wall-clock ones games hold, and a uid
   never changes partition. Each load first rewrites `p<k>.meta`, whose revision tops every
