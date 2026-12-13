@@ -53,35 +53,7 @@ the game's glue asks a `LoadedPlugin` for world and thread instances.
 - `host/scripts.rs`: `PluginHost::refuse_definitions`: a plugin defining a `ScriptLib` name the
   server binds, or one another plugin defines too, is unloaded with `LoadError::ReservedScript` or
   `SharedScript`.
-- `imports/game.rs`: `GameImports`, the game's answers to the `game` reads, `run-op`,
-  `send-system-message`, world timers, `storage.player-*`, `script.call` and the packets a plugin
-  sends or injects, installed once by `install_game_imports`; their capabilities (`game.read`,
-  `game.write.<op>`, `admin.op` as `Reach`, `script.call.<name>`) checked here; a service instance's
-  `run-op` (game only, `admin.op` for every op) goes to the router and answers by ticket;
-  `script.define` (`script.define.<name>`, game only, 64 names).
-- `imports/kv.rs`: The `storage.kv-*` imports: `storage.kv`, the 128-byte key and 64 KiB value
-  bounds, the stamped plugin id, calls to dbgate (sdk on the global roles) answered through
-  `on-reply`; `kv-watch` (service instance, 16 prefixes) copying its rows into the local store and
-  following the `plugin.kv` fan-out, keeping each key's newest version (`Watches`, `follow`).
-- `imports/messages.rs`: The `messages` imports (`message.send.<plugin>`, request timeout 5 s
-  default, 30 s at most), `TokenBucket` (200 a second, burst 400, drops counted), `Messaging` and
-  its `Link`, `ToWorld` and the game's `WorldPost`, request answers mapped to `host-error`;
-  key-value calls and a service instance's routed `run-op` share the outbox and the bucket.
-- `imports/op.rs`: The WIT `admin-op` as the admin catalogue's `AdminOp`, and its `game.write.<op>`
-  node; a routed op's `AdminRequest`, which ops stay with their player, and the router's answer as
-  `run-op`'s.
-- `imports/packets.rs`: The `packets` imports; snake-case names both ways (`kind_of`, `name_of`),
-  the deny list built from credential field names at any depth (`is_denied`), `KindSet` (one bit per
-  `MessageKind`; client code, the Lua shell and `PlayerInjectFixNotify` never hooked), `PacketHooks`
-  (the hooking plugins per kind for one direction), `runs_commands` (a GM talk or a line to the
-  server contact), `MAX_PLAYERS` per send or exclude, and `LoadedPlugin::accept`, which checks a
-  hook's answer against `packet.write.<name>` and decodes a replacement (`Hooked`, `Refused`).
-- `imports/peers.rs`: `Peers`, the region's servers by kind from node's list and changes.
-- `imports/routes.rs`: The `http` imports (`http.route` on sdk with `http.route`, 16 prefixes;
-  `http.respond`), `PluginHost::http` (the service instance's `on-http`, a `pending` answer waited
-  for up to `HTTP_TIMEOUT`), `HttpError` and the body caps.
-- `imports/unsupported.rs`: Every other import, linked so it answers unavailable instead of
-  trapping.
+- `imports/`: The WIT interface imports a plugin calls, indexed in `imports/INDEX.md`.
 - `instance/mod.rs`: `PluginInstance` (`on_event`, `on_check`, `on_packet`, `on_message`,
   `on_request`, `deliver`, `on_timer`, `on_command`, `on_reply`, `on_script_call`, `on_http`; lazy
   creation, the call deadline, fault, drop and recreate; `warm_up`, a start ahead of the first call
@@ -93,8 +65,8 @@ the game's glue asks a `LoadedPlugin` for world and thread instances.
 - `instance/session.rs`: A gate worker's call for one session: `SessionRef` (its `session` or
   `player` target), `Sent` (what the plugin sent toward the session, kept for the gate) and
   `PluginInstance::on_session_packet`.
-- `instance/state.rs`: `InstanceState`, the store data, and the `host` (`peers`, `post-local` both
-  ways), `metrics`, `storage` and `commands` imports.
+- `instance/state.rs`: `InstanceState`, the store data: its WASI and `wasi:http` views, the
+  capability check and the cap of 64 mutating calls per call.
 - `instance/thread.rs`: `ThreadInstance`, a plugin's instance on this worker thread, made on the
   thread's first call, lent to one world's call at a time and parked again on drop (`discard` drops
   it); `asking_instance` lends one to an answer for the ticket it took, from any thread, waiting 100

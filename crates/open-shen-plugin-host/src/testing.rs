@@ -219,6 +219,10 @@ pub(crate) fn state(host: &PluginHost, id: &str, kind: InstanceKind) -> Instance
     InstanceState::new(Arc::clone(plugin), plugin.code(), kind, clock()).unwrap()
 }
 
+pub(crate) fn open_network(operator: &mut PluginConfig) {
+    operator.sandbox.network = vec!["*".into()];
+}
+
 /// A world delivery: plugin id, world, asking thread and what was posted.
 pub(crate) type Delivery = (String, u64, Option<u32>, ToWorld);
 
