@@ -209,7 +209,7 @@ mod tests {
             "[sdk]\nauto_create = true\npassword_transport = \"rsa_or_plain\"\n\
              [sdk.http]\nlisten = \"{listen}\"\n[sdk.database]\nurl = \"sqlite::memory:\"\n\
              [dispatch.http]\nlisten = \"{listen}\"\n\
-             [dispatch.regions.dev]\ntitle = \"Open Shen\"\naccept_versions = [\"7.2\", \"7.3\"]\n\
+             [dispatch.regions.dev]\ntitle = \"Open Shen\"\naccept_versions = [\"7.2\"]\n\
              [broker]\nkind = \"in_process\"\n[crypto]\nkeys_dir = {:?}\n",
             keys.display().to_string()
         );

@@ -20,7 +20,7 @@ configs:
 
             [dispatch.regions.dev]
             title = "Open Shen"
-            accept_versions = ["7.2", "7.3"]
+            accept_versions = ["7.2"]
 
             [gate]
             listen = "0.0.0.0:22102"
