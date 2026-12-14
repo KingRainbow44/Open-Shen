@@ -3704,18 +3704,18 @@ Crates: world-group (`load.rs`, `scripts/mod.rs`, `group/dynamic.rs`, `api.rs`).
     `tp @<uid> 2005 281 1606 3`; group 133101350 loads, its `GroupSuiteNotify` holds `133101350: 1`
     and NPC 2326 stands by its gadgets; walking away until it unloads sends a `GroupUnloadNotify`
     naming it.
-- [x] **WLD-118** `[game.groups] unlisted_npc_born` (on by default, human answer 2026-11-26) also
-  names, at suite 1, the `SceneNpcBorn` groups no block lists, so the 7.2 client builds their
-  NPCs; `false` leaves them out. A group numbered after a pack activity (3, the activity id in
+- [x] **WLD-118** `[game.groups] unlisted_npc_born` (off by default, human answer 2026-12-14), when
+  `true`, also names, at suite 1, the `SceneNpcBorn` groups no block lists, so the 7.2 client
+  builds their NPCs. A group numbered after a pack activity (3, the activity id in
   five digits, three more: 302001004) is left out while the scene owner has that activity
   closed, and a listed one does not load.
   - unit-tested: world-group
-    `scene_enter_done_adds_unlisted_npc_born_groups_at_suite_one_by_default`,
-    `scene_enter_done_leaves_unlisted_npc_born_groups_out_when_switched_off`,
+    `scene_enter_done_leaves_unlisted_npc_born_groups_out_by_default`,
+    `scene_enter_done_adds_unlisted_npc_born_groups_at_suite_one_when_switched_on`,
     `an_unlisted_npc_born_group_of_an_activity_the_owner_has_not_open_is_left_out`,
     `a_listed_group_of_a_closed_activity_does_not_load_and_one_of_an_open_activity_does`,
     `only_a_group_numbered_after_a_known_activity_belongs_to_it`; game
-    `unlisted_npc_born_groups_stay_on_unless_switched_off`
+    `unlisted_npc_born_groups_stay_off_unless_switched_on`
   - waiting: server data (079 "Server group, block and scene Lua")
   - [ ] **In-game:** on a fresh account, type `tp @<uid> 1950 223 -1495 3` (the Starfell Valley
     waypoint by the Temple of the Wolf); no Mona (NPC 30015) stands there and the

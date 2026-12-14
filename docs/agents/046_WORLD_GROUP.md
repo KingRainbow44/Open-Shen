@@ -17,6 +17,7 @@
 # Agent - World Group
 
 > **Decision (human answer 2026-11-26): `[game.groups] unlisted_npc_born` is on by default.**
+> Superseded 2026-12-14 (human): off by default.
 > The `SceneNpcBorn` groups no block lists (75 in scene 3, Madame Ping's 301001007 among them)
 > are named at a guessed suite 1 on every scene enter unless an operator switches the key off.
 > Their real init suite lives in server-only Lua (079 "Server group, block and scene Lua"), so
@@ -24,6 +25,13 @@
 > activity, or at another suite. Expect more NPCs than official, some maybe wrong; a
 > `GroupSuiteNotify` per group is what settles each suite. Set the key to `false` to
 > get only the groups a block lists.
+
+> **Decision (human answer 2026-12-14): `[game.groups] unlisted_npc_born` is off by default.**
+> With it on, the scene enter names 34 `SceneNpcBorn` groups no block lists at suite 1. The 12
+> numbered after an activity are now gated by that activity; the other 22 (Lantern Rite NPCs in
+> Liyue Harbour such as 133107259-133107263, 133220799, 133209117 and 133209120, 133004094 and
+> 133004108, Reina's groups in scenes 47301-47306, some in scenes 10 and 100) stay guesses, and
+> none was ever seen notified on live. A server that wants the guess sets the key to `true`.
 
 ## Scope
 
@@ -413,7 +421,7 @@ pub struct GroupLoadConfig {
     pub pass_every: Duration,          // default 1 s (agent)
     /// Stands in for `VISION_LEVEL_HALF_REMOTE` until recovered; default Normal (agent).
     pub half_remote_level: VisionLevel,
-    /// Unlisted `SceneNpcBorn` groups at a guessed suite 1 on scene enter; default on (human).
+    /// Unlisted `SceneNpcBorn` groups at a guessed suite 1 on scene enter; default off (human).
     pub unlisted_npc_born: bool,
 }
 
@@ -1987,7 +1995,7 @@ In-game checks live in `docs/CATALOGUE.md` under the feature each proves:
    recovered from the 7.2 client. Built: its own category, no reload (agent). Its release
    raising `LEAVE_REGION` is answered (human, 2026-11-19), see Progress.
 3. Answered (human answer 2026-11-26): `[game.groups] unlisted_npc_born` is on by default (see
-   the decision at the top of this plan). The init suite of a `SceneNpcBorn` group no block lists
+   the decision at the top of this plan). Superseded 2026-12-14 (human): off by default. The init suite of a `SceneNpcBorn` group no block lists
    (75 in scene 3, 301001007 with Madame Ping among them) still lives in Lua only official holds
    (079); suite 1 when the group's born entries list it stays a guess until a `GroupSuiteNotify`
    per group settles its suite.
@@ -2877,3 +2885,10 @@ In-game checks live in `docs/CATALOGUE.md` under the feature each proves:
   points a cond locks again on expiry (41 of them in the 7.2 point files), and a login relocks
   any an earlier `unlockmap` recorded. In-game checks recorded under WLD-118, ACC-195 and
   ACC-392, not run.
+- [12-14-2026] (03:40:00) On `fix/world-group-unlisted-born-off`: `[game.groups]
+  unlisted_npc_born` is off by default (human answer 2026-12-14, the second decision at the top of
+  this plan): `GroupLoadConfig` and the game's `GroupsSection` default to false and the example
+  config sets it. Tests `scene_enter_done_leaves_unlisted_npc_born_groups_out_by_default`,
+  `scene_enter_done_adds_unlisted_npc_born_groups_at_suite_one_when_switched_on` and the game's
+  `unlisted_npc_born_groups_stay_off_unless_switched_on` replace the on-by-default ones, seen
+  failing first; the activity gate test switches the key on.
