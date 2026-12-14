@@ -1,6 +1,8 @@
 use std::collections::BTreeSet;
+use std::sync::PoisonError;
 
 use open_shen_common::proto::CalendarEntryBin;
+use open_shen_resources::{GachaTables, LoadError, PackDir, ResourcesConfig};
 use open_shen_transport::catalogue::game;
 use open_shen_transport::proto::{
     ActivityChangedNotify, GetGlobalActivityRsp, RemoveCalendarEntriesReq,
@@ -45,8 +47,9 @@ pub(crate) struct ActivityService {
     broker: Broker,
     store: BlobStore,
     calendar: Mutex<Held>,
-    /// The pack's banner row ids. An entry naming another row is refused.
-    banners: BTreeSet<u32>,
+    /// The pack's banner row ids, read again when an entry names one we don't know.
+    banners: std::sync::Mutex<BTreeSet<u32>>,
+    resources: ResourcesConfig,
     /// Rebuilt from the pack at start, never stored. An operator entry with its kind and id wins.
     pack: Vec<CalendarEntryBin>,
 }
@@ -57,12 +60,14 @@ impl ActivityService {
         banners: BTreeSet<u32>,
         pack: Vec<CalendarEntryBin>,
         owned: Owned,
+        resources: ResourcesConfig,
     ) -> Self {
         Self {
             store: BlobStore::new(broker.clone(), owned),
             broker,
             calendar: Mutex::new(None),
-            banners,
+            banners: std::sync::Mutex::new(banners),
+            resources,
             pack,
         }
     }
@@ -82,8 +87,9 @@ impl ActivityService {
         &self,
         request: SetCalendarEntriesReq,
     ) -> Result<SetCalendarEntriesRsp, Fail> {
+        let banners = self.banners_for(&request.entries).await;
         let edit = |calendar: &mut CalendarBin| {
-            calendar::set(calendar, request.entries.clone(), &self.banners)
+            calendar::set(calendar, request.entries.clone(), &banners)
                 .map_err(|error| Fail::bad_request(error.to_string()))
         };
         let revision = self.change(edit).await?;
@@ -102,6 +108,34 @@ impl ActivityService {
         let revision = self.change(edit).await?;
 
         Ok(RemoveCalendarEntriesRsp { revision, ..RemoveCalendarEntriesRsp::default() })
+    }
+
+    /// The known banner row ids, read from the pack again first if `entries` name another.
+    async fn banners_for(&self, entries: &[CalendarEntryBin]) -> BTreeSet<u32> {
+        let known = self.known_banners().clone();
+        if !entries
+            .iter()
+            .any(|entry| calendar::names_unknown_banner(entry, &known))
+        {
+            return known;
+        }
+
+        let resources = self.resources.clone();
+        let read = tokio::task::spawn_blocking(move || read_banner_ids(&resources)).await;
+        match read.unwrap_or_else(|error| Err(error.to_string())) {
+            Ok(read) => {
+                *self.known_banners() = read.clone();
+                read
+            }
+            Err(error) => {
+                warn!("banner rows not read again: {error}");
+                known
+            }
+        }
+    }
+
+    fn known_banners(&self) -> std::sync::MutexGuard<'_, BTreeSet<u32>> {
+        self.banners.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
     /// Forgets the copy once a peer stored a newer revision; the next call reloads it.
@@ -201,6 +235,17 @@ impl ActivityService {
     }
 }
 
+fn read_banner_ids(resources: &ResourcesConfig) -> Result<BTreeSet<u32>, String> {
+    let pack = PackDir::open(resources).map_err(|error| error.to_string())?;
+    let tables = GachaTables::load(&pack).map_err(|errors| LoadError(errors).to_string())?;
+    // A missing schedule file loads empty, which would forget every row we knew.
+    if tables.banners.is_empty() {
+        return Err("the banner schedule has no rows".to_owned());
+    }
+
+    Ok(tables.banners.iter().map(|row| row.id).collect())
+}
+
 fn loaded(held: &Held) -> &Versioned<CalendarBin> {
     let cached = held
         .as_ref()
@@ -224,7 +269,9 @@ fn save_failure(held: &mut Held, error: StoreError) -> Fail {
 
 #[cfg(test)]
 mod tests {
+    use std::path::PathBuf;
     use std::time::Duration;
+    use std::{fs, process};
 
     use open_shen_protobuf::Message;
     use open_shen_transport::multi::PartitionMap;
@@ -246,9 +293,44 @@ mod tests {
 
     /// The service as multi `id` runs it.
     fn copy(fixture: &Fixture, id: u32, pack: Vec<CalendarEntryBin>) -> ActivityService {
+        over_pack(fixture, id, pack, PathBuf::new())
+    }
+
+    fn over_pack(
+        fixture: &Fixture,
+        id: u32,
+        pack: Vec<CalendarEntryBin>,
+        path: PathBuf,
+    ) -> ActivityService {
         let banners = BTreeSet::from([5072]);
         let multi = broker(&fixture.bus, ServiceKind::Multi, id);
-        ActivityService::new(multi, banners, pack, Owned::every(PartitionMap::ALL_IN_ONE))
+        let owned = Owned::every(PartitionMap::ALL_IN_ONE);
+        ActivityService::new(multi, banners, pack, owned, ResourcesConfig { path })
+    }
+
+    /// A pack folder holding only banner rows `ids`.
+    fn banner_pack(name: &str, ids: &[u32]) -> PathBuf {
+        let root = std::env::temp_dir().join(format!("open-shen-multi-{}-{name}", process::id()));
+        fs::create_dir_all(root.join("Server")).unwrap();
+        let manifest = "[pack]\nformat = 2\nformat_minor = 0\nclient_version = \"7.2.0\"\n\
+            built_at = \"2026-11-16T00:00:00Z\"\nbuilder = \"test\"\n";
+        fs::write(root.join("pack.toml"), manifest).unwrap();
+        let rows: Vec<String> = ids
+            .iter()
+            .map(|id| {
+                format!(
+                    r#"{{"id": {id}, "gachaType": "GACHA_TYPE_STANDARD", "gachaSortId": 1,
+                    "costItemId": 224, "costItemNum": 1, "gachaPoolId": 1, "gachaProbRuleId": 1,
+                    "gachaUpConfig": [], "gachaRuleConfig": [], "displayUp4ItemList": [],
+                    "gachaPrefabPath": "", "gachaPreviewPrefabPath": "", "titleTextmap": "",
+                    "gachaRecordUrl": "", "gachaProbUrl": ""}}"#
+                )
+            })
+            .collect();
+        let schedule = format!("[{}]", rows.join(","));
+        fs::write(root.join("Server/GachaScheduleConfig.json"), schedule).unwrap();
+
+        root
     }
 
     fn calendar_entry(kind: u32, id: u32) -> CalendarEntryBin {
@@ -304,6 +386,42 @@ mod tests {
         assert_eq!(restarted.revision, 3);
         assert_eq!(restarted.entries.len(), 1);
         assert_eq!(restarted.entries[0].origin, 2);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_banner_row_the_pack_gained_after_start_is_accepted() {
+        let fixture = Fixture::new().await;
+        let pack = banner_pack("gained-row", &[5072, 6000]);
+        let activity = over_pack(&fixture, 2, Vec::new(), pack.clone());
+        let naming = |ref_id| SetCalendarEntriesReq {
+            entries: vec![CalendarEntryBin { ref_id, ..calendar_entry(2, ref_id) }],
+            ..SetCalendarEntriesReq::default()
+        };
+
+        let gained = activity.set(naming(6000)).await;
+        let missing = activity.set(naming(404)).await;
+
+        fs::remove_dir_all(pack).unwrap();
+        assert_eq!(gained.unwrap().revision, 1);
+        assert!(missing.is_err());
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_pack_with_no_banner_rows_keeps_the_ids_read_at_start() {
+        let fixture = Fixture::new().await;
+        let pack = banner_pack("no-rows", &[]);
+        let activity = over_pack(&fixture, 2, Vec::new(), pack.clone());
+
+        let unknown = SetCalendarEntriesReq {
+            entries: vec![CalendarEntryBin { ref_id: 404, ..calendar_entry(2, 21) }],
+            ..SetCalendarEntriesReq::default()
+        };
+        let refused = activity.set(unknown).await;
+        let known = activity.set(set_request(2, 22)).await;
+
+        fs::remove_dir_all(pack).unwrap();
+        assert!(refused.is_err());
+        assert_eq!(known.unwrap().revision, 1);
     }
 
     #[tokio::test(start_paused = true)]

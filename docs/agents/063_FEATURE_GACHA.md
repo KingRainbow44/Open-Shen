@@ -244,11 +244,13 @@ the first banner of the menu (human, 11-22-2026: "The Beginner's Wish should alw
 banner shown in the Gacha menu."): the 7.2 client orders tabs by `gacha_sort_id`, highest first,
 as official sends it, so its row carries `gachaSortId` `20000`, above every other row.
 
-`apply_banner_windows` reads each entry and skips it with `warn!` when its row is missing, a
-condition kind is not one of the two above or has the wrong param count, the payload does not
-decode as `BannerOverridesBin`, or an override fails validation (036 leaves these checks to the
-owner). Every change reaches the game as `ActivityChangedNotify`, so the wish menu sees it on its
-next `GetGachaInfoReq` without a restart; a wish already checked against the old entry completes.
+`apply_banner_windows` refuses an entry with `error!` when its row is missing, a condition kind
+is not one of the two above or has the wrong param count, the payload does not decode as
+`BannerOverridesBin`, or an override fails validation (036 leaves these checks to the owner). A
+refused entry on a permanent schedule id is skipped, so the default stays open; on any other
+schedule it closes the schedule. Every change reaches the game as `ActivityChangedNotify`, so the
+wish menu sees it on its next `GetGachaInfoReq` without a restart; a wish already checked against
+the old entry completes.
 Validation of rows at load, each failure dropping the banner with `warn!`: a known gacha type;
 the `newbie` costs on the `GACHA_TYPE_NEWBIE` row and on no other; the pack's three
 `CONST_VALUE_GACHA_*` constants (without them no banner loads); the prob rule exists and has item
@@ -318,20 +320,26 @@ Built as follows (agent picks unless quoted):
   revision, so every window, condition and override stays (an entry the new rows fail closes
   with `error!`, one they now pass opens), and sends every player in the world
   `GachaSimpleInfoNotify` as the login burst does.
-- The game's console command `gacha reload` (034; local, node `command.gacha`, no target) opens
-  `resources.path` again, loads the gacha area off the async threads, stores it in the game's
-  `GachaReload` (on `RuntimeEnv`), then runs `reload_banners` in every world this game lists,
-  sleeping ones included. A world started later swaps the stored tables in at `init_world`
-  through the game seam. A load error, an empty banner schedule (a missing file loads empty) or
-  any banner row failing the load check against the running pack (`check_reload`) refuses the
-  whole reload, naming each failing row, and changes nothing. One lock, held across the load, the
-  store and the world loop, runs reloads one at a time. The answer is `reloaded <n> gacha banner
-  rows into <m> worlds`, `<n>` the checked rows.
+- Each game serves `R.game.{id}.gacha.reload` (`GachaReloadReq`, answered by `GachaReloadRsp`
+  with the row count or the reason): it opens `resources.path` again, loads the gacha area off
+  the async threads, stores it in the game's `GachaReload` (on `RuntimeEnv`), then runs
+  `reload_banners` in every world this game lists, sleeping ones included. A world started later
+  swaps the stored tables in at `init_world` through the game seam. A load error, an empty banner
+  schedule (a missing file loads empty) or any banner row failing the load check against the
+  running pack (`check_reload`) refuses the whole reload on that game, naming each failing row,
+  and changes nothing there. One lock, held across the load, the store and the world loop, runs
+  reloads one at a time.
+- The console command `gacha reload` (034; local, node `command.gacha`, no target) asks
+  `gacha.reload` of every game node lists and of its own game, which node may not list yet, all
+  at once: 2 s for node's list and 6 s for each game, so the line fits under the console's default
+  10 s reply timeout (`[game.console] reply_timeout_ms`). With every game reloaded it answers
+  `Reloaded <n> gacha banner rows on <m> game servers`, `<n>` the checked rows; otherwise it is
+  refused with how many of how many confirmed, and the game that ran it logs each failure.
 - A wish already running finishes on the old rows: each world runs one call at a time.
-- Per game server: the command reaches the game that reads the line, so with several game
-  servers it runs once on each (admin's `run` on each server). Multi's banner id list and sdk's
-  details page keep the rows read at their start; a new row id or a changed pool shows there
-  after their restart.
+- Region-wide: one `gacha reload` reaches every game server, each reading its own pack folder.
+  Multi reads its banner row ids again from its pack when a set names one it doesn't know (an
+  empty schedule keeps the old ids). Sdk's details page keeps the rows read at its start; a
+  changed pool shows there after its restart.
 - A reload reaches the client at the next wish menu opening: the 7.2 client asks
   `GetGachaInfoReq` on every opening and rebuilds its banner list from the reply, so no notify or
   changed id is needed. It does not show a changed title, though (A-49): the panel's title label
@@ -904,6 +912,7 @@ Unit tests (`roll.rs` uses scripted `below` sequences and hand-built tables, the
   `a_rotating_banner_beside_permanent_ones_is_open_only_inside_its_window`,
   `a_calendar_entry_on_a_permanent_schedule_id_replaces_its_default`,
   `an_ended_entry_closes_a_permanent_banner_until_the_entry_is_removed`,
+  `an_entry_that_fails_its_checks_leaves_its_permanent_default_open`,
   `an_entry_on_a_permanent_schedule_id_keeps_the_row_s_sort_id`,
   `a_second_permanent_row_on_a_taken_schedule_id_stays_closed`,
   `an_older_window_revision_is_ignored`, `two_entries_of_one_row_are_two_banners`,
@@ -941,9 +950,13 @@ Unit tests (`roll.rs` uses scripted `below` sequences and hand-built tables, the
   `the_simple_info_is_new_until_the_open_path_is_opened`,
   `the_simple_info_is_not_new_without_a_path`,
   `no_simple_info_is_sent_with_no_schedule_open`, `a_chronicled_banner_is_listed_under_type_500`,
-  `a_reload_resends_the_simple_info_to_every_player_here`; the game's console `frontend.rs`:
-  `gacha_reload_runs_here_and_refuses_any_other_action`; the game's `seam/gacha.rs`:
-  `a_reload_of_a_pack_without_banner_rows_refuses_and_stores_nothing`.
+  `a_reload_resends_the_simple_info_to_every_player_here`; the game's `commands/server/gacha.rs`:
+  `gacha_takes_only_reload`, `the_reload_reply_and_summary_come_from_the_locale_files`; the
+  game's `seam/gacha.rs`:
+  `a_reload_of_a_pack_without_banner_rows_refuses_and_stores_nothing`,
+  `a_region_reload_reaches_this_game_through_the_broker`; multi's `activity/service.rs`:
+  `a_banner_row_the_pack_gained_after_start_is_accepted`,
+  `a_pack_with_no_banner_rows_keeps_the_ids_read_at_start`.
 - `types.rs`: `special_activity_avatar_shares_pity_with_activity_avatar`,
   `the_chronicled_wish_code_is_the_7_2_client_s`; resources
   `excel/gacha.rs`: `a_banner_row_reads_the_schedule_config_shape`,
@@ -1379,3 +1392,20 @@ In-game checks live in `docs/CATALOGUE.md` (10.1 Wishes) under the feature each 
   `prefabs_before_the_first_one_the_client_lacks_ship` and
   `a_banner_whose_prefab_the_client_lacks_is_dropped`, seen failing on `todo!()` stubs first; the
   fixture rows now use prefab `A022`. In-game check under FEA-15 unticked.
+- [12-14-2026] (`fix/feature-gacha-operator-traps`) Three operator traps the admin page
+  (`docs/wiki/GACHA.md`) had to work around:
+  - A `GachaBanner` entry on a permanent schedule id that fails the checks is skipped with
+    `error!` and leaves the always-open default up, as "Banners" says; the 11-23 (03:26:48) entry
+    had made it close the schedule. An ended entry still closes it, and a failed entry on any
+    other schedule still closes that schedule. Test
+    `an_entry_that_fails_its_checks_leaves_its_permanent_default_open`, seen failing first.
+  - `gacha reload` reaches every game of the region through the new `gacha.reload` subject
+    ("Banner rows at runtime"), replacing the 11-27 pick of a local command per game server. The
+    reply counts game servers instead of worlds. Test
+    `a_region_reload_reaches_this_game_through_the_broker`, seen failing on `todo!()` stubs; the
+    fan-out to other games is an in-game check (FEA-13).
+  - Multi reads its banner row ids again when a set names an unknown row, rather than keeping
+    those of its start. Agent pick: read on a miss, not on `gacha reload`, so it holds however the
+    pack changed. Tests `a_banner_row_the_pack_gained_after_start_is_accepted` (seen failing
+    first) and `a_pack_with_no_banner_rows_keeps_the_ids_read_at_start`.
+  In-game checks under FEA-9 and FEA-13 unticked.

@@ -221,24 +221,27 @@ mod tests {
 
     #[test]
     fn en_us_formats_arguments_and_picks_the_plural() {
-        let reloaded = |rows: i64, worlds: i64| {
-            let args = [("rows", rows.into()), ("worlds", worlds.into())];
+        let reloaded = |rows: i64, games: i64| {
+            let args = [("rows", rows.into()), ("games", games.into())];
             Locale::EnUs.format("command-gacha-reloaded", &args)
         };
 
-        assert_eq!(reloaded(1, 1), "Reloaded 1 gacha banner row into 1 world.");
+        assert_eq!(
+            reloaded(1, 1),
+            "Reloaded 1 gacha banner row on 1 game server."
+        );
         assert_eq!(
             reloaded(12, 3),
-            "Reloaded 12 gacha banner rows into 3 worlds."
+            "Reloaded 12 gacha banner rows on 3 game servers."
         );
     }
 
     #[test]
     fn every_locale_answers_every_en_us_message() {
-        let id = "command-gacha-reload-failed";
+        let id = "command-gacha-summary";
         let english = Locale::EnUs.text(id);
 
-        assert!(english.starts_with("The gacha tables stay as they were"));
+        assert!(english.starts_with("Read the pack's gacha tables again"));
         for locale in Locale::ALL {
             assert!(locale.lookup(id, &[]).is_some(), "{locale:?}");
         }
@@ -261,18 +264,18 @@ mod tests {
     #[test]
     fn a_count_is_grouped_in_the_text_and_still_picks_the_plural() {
         let reloaded = |locale: Locale, rows: FluentValue<'static>| {
-            let args = [("rows", rows), ("worlds", count(1))];
+            let args = [("rows", rows), ("games", count(1))];
             locale.format("command-gacha-reloaded", &args)
         };
 
         assert_eq!(
             reloaded(Locale::EnUs, count(1200)),
-            "Reloaded 1,200 gacha banner rows into 1 world."
+            "Reloaded 1,200 gacha banner rows on 1 game server."
         );
         assert!(reloaded(Locale::DeDe, count(1200)).contains("1.200"));
         assert_eq!(
             reloaded(Locale::EnUs, 1200.into()),
-            "Reloaded 1200 gacha banner rows into 1 world."
+            "Reloaded 1200 gacha banner rows on 1 game server."
         );
     }
 

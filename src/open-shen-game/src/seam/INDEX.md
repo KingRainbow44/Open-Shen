@@ -287,9 +287,11 @@ and info hooks, and the moderation callout.
   fire and forget with `warn!`), the `IssueAuthkey` executor (sdk's `authkey.issue` for the
   player's account and this region, answered on the world through `on_authkey_issued`) and the
   world init and spawn hook that fetch multi's calendar into the world (`multi/calendar.rs`);
-  `GachaReload` and `reload`, the console's `gacha reload` (the gacha area read again from
-  `resources.path` and checked by `check_reload`, then `reload_banners` in every listed world,
-  one reload at a time), and the world init that swaps in the tables last reloaded.
+  `GachaReload` and `reload` (the gacha area read again from `resources.path` and checked by
+  `check_reload`, then `reload_banners` in every listed world, one reload at a time),
+  `serve_reloads` (this game's `gacha.reload`, answering `reload` with its row count or reason)
+  and `reload_region` (`gacha.reload` asked of every game node lists and this one, 2 s for the
+  list and 6 s each), and the world init that swaps in the tables last reloaded.
 - `gcg/festival.rs`: With feature-activity and feature-gcg, feature-gcg's `GcgFestivalReads`
   answered from 062's `open_mode_schedules`, for the festival match check.
 - `gcg/mod.rs`: Card game seam module list, each behind its features.

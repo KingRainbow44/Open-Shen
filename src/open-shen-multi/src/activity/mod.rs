@@ -27,7 +27,8 @@ pub(crate) async fn start(
     owned: &Owned,
     tasks: &mut JoinSet<(MultiService, Partition)>,
 ) -> Result<(), BrokerError> {
-    let service = ActivityService::new(broker.clone(), banners, pack, owned.clone());
+    let resources = config.resources.clone();
+    let service = ActivityService::new(broker.clone(), banners, pack, owned.clone(), resources);
     let service = Arc::new(service);
     let limit = Arc::new(Semaphore::new(config.max_inflight));
     let tag = (MultiService::Activity, PartitionMap::REGION);

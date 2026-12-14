@@ -1,11 +1,11 @@
 ### Machine draft. Review it in Crowdin before trusting it.
 
-command-gacha-summary = Liest die Gacha-Tabellen des Pakets neu ein und tauscht sie in jeder Welt dieses Spiels aus.
+command-gacha-summary = Liest die Gacha-Tabellen des Pakets auf jedem Spielserver der Region neu ein.
 command-gacha-reloaded = { $rows ->
         [one] { $rows } Gacha-Bannerzeile
        *[other] { $rows } Gacha-Bannerzeilen
-    } in { $worlds ->
-        [one] { $worlds } Welt
-       *[other] { $worlds } Welten
+    } auf { $games ->
+        [one] { $games } Spielserver
+       *[other] { $games } Spielservern
     } neu geladen.
-command-gacha-reload-failed = Die Gacha-Tabellen bleiben unverändert, da die Gacha-Tabellen des Pakets nicht geladen wurden. Details stehen im Serverlog.
+command-gacha-reload-failed = { $reloaded } von { $games } Spielservern haben das Neuladen der Gacha-Tabellen bestätigt. Das Serverlog nennt die übrigen und den Grund.

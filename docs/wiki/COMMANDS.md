@@ -243,7 +243,7 @@ Permissions: `command.fungustrain`, `command.fungustrain.select`, `command.fungu
 
 ## gacha
 
-Read the pack's gacha tables again and swap them into every world on this game.
+Read the pack's gacha tables again on every game server of the region.
 
 - `gacha reload`
 

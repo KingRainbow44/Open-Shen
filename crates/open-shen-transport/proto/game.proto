@@ -107,3 +107,12 @@ message HomeOwnerFactsReq {
 message HomeOwnerFactsRsp {
   HomeOwnerFacts facts = 1;              // unset unless the owner is online on the answering game
 }
+
+// From the game running `gacha reload` to every game of the region, itself included.
+message GachaReloadReq {}
+
+message GachaReloadRsp {
+  int32 retcode = 1;
+  uint32 rows = 2;                       // banner rows read
+  string reason = 3;                     // why the old tables stayed
+}

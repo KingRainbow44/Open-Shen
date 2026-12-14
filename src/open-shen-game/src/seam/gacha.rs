@@ -8,14 +8,23 @@ use open_shen_feature_gacha::{
     AppendGachaRecords, IssueAuthkey, check_reload, on_authkey_issued, reload_banners,
 };
 use open_shen_resources::{GachaTables, LoadError, PackDir, ResourcesConfig};
-use open_shen_transport::catalogue::{dbgate, sdk};
-use open_shen_transport::proto::{AppendGachaRecordsReq, IssueAuthkeyReq};
-use open_shen_transport::{Broker, Context};
+use open_shen_transport::catalogue::{dbgate, game, node, sdk};
+use open_shen_transport::proto::{
+    AppendGachaRecordsReq, GachaReloadReq, GachaReloadRsp, IssueAuthkeyReq, ListServersReq,
+};
+use open_shen_transport::{Broker, BrokerError, Context, Delivery, ServerId, ServiceKind};
 use open_shen_types::{Retcode, Uid};
-use tracing::{debug, warn};
+use tokio::task::JoinSet;
+use tokio::time::Duration;
+use tokio_util::sync::CancellationToken;
+use tracing::{debug, info, warn};
 
 use crate::multi::{calendar, calls};
 use crate::runtime::{RuntimeEnv, defer};
+
+const LIST_TIMEOUT: Duration = Duration::from_secs(2);
+/// Waited on each game; with `LIST_TIMEOUT`, it fits the console's default 10 s reply timeout.
+const RELOAD_TIMEOUT: Duration = Duration::from_secs(6);
 
 /// The gacha tables `gacha reload` last read.
 ///
@@ -78,6 +87,128 @@ pub(crate) fn reload(env: &RuntimeEnv) -> Result<(usize, usize), String> {
     }
 
     Ok((rows, swapped))
+}
+
+/// One game's answer to `gacha.reload`: the rows it read, or why it kept the old tables.
+pub(crate) type GameReload = (ServerId, Result<usize, String>);
+
+/// Answers this game's `gacha.reload` until `stop`, one reload at a time.
+pub(crate) async fn serve_reloads(
+    env: &RuntimeEnv,
+    stop: CancellationToken,
+) -> Result<(), BrokerError> {
+    let route = env
+        .broker
+        .route_to(&game::GACHA_RELOAD, env.broker.identity().id);
+    let mut requests = env.broker.serve(&route, Delivery::Fanout).await?;
+    let env = env.clone();
+    tokio::spawn(async move {
+        loop {
+            let request = tokio::select! {
+                () = stop.cancelled() => break,
+                Some(request) = requests.next() => request,
+            };
+
+            let rsp = answer_reload(env.clone()).await;
+            if let Err(error) = request.reply(&rsp).await {
+                debug!("gacha reload reply dropped: {error}");
+            }
+        }
+    });
+
+    Ok(())
+}
+
+async fn answer_reload(env: RuntimeEnv) -> GachaReloadRsp {
+    let reloaded = tokio::task::spawn_blocking(move || reload(&env)).await;
+    match reloaded.unwrap_or_else(|error| Err(error.to_string())) {
+        Ok((rows, worlds)) => {
+            info!("gacha reload read {rows} banner rows into {worlds} worlds");
+            GachaReloadRsp {
+                retcode: Retcode::SUCC.0,
+                rows: u32::try_from(rows).unwrap_or(u32::MAX),
+                ..GachaReloadRsp::default()
+            }
+        }
+        Err(reason) => {
+            warn!("gacha reload kept the old tables: {reason}");
+            GachaReloadRsp {
+                retcode: Retcode::FAIL.0,
+                reason,
+                ..GachaReloadRsp::default()
+            }
+        }
+    }
+}
+
+/// Asks every game of the region, this one included, to reload its gacha tables.
+///
+/// Blocking. One answer per game, lowest id first.
+pub(crate) fn reload_region(env: &RuntimeEnv) -> Vec<GameReload> {
+    let runtime = tokio::runtime::Handle::current();
+    runtime.block_on(ask_games(env.broker.clone()))
+}
+
+async fn ask_games(broker: Broker) -> Vec<GameReload> {
+    let mut asking = JoinSet::new();
+    for game in region_games(&broker).await {
+        let broker = broker.clone();
+        asking.spawn(async move {
+            let route = broker.route_to(&game::GACHA_RELOAD, game);
+            let request = GachaReloadReq::default();
+            let context = Context::new_trace();
+            let asked = broker
+                .request_with_timeout(&route, &request, &context, RELOAD_TIMEOUT)
+                .await;
+            let answer = match asked {
+                Ok(rsp) if rsp.retcode == Retcode::SUCC.0 => Ok(rsp.rows as usize),
+                Ok(rsp) => Err(rsp.reason),
+                Err(error) => Err(error.to_string()),
+            };
+
+            (game, answer)
+        });
+    }
+
+    let mut answers = asking.join_all().await;
+    answers.sort_by_key(|(game, _)| *game);
+
+    answers
+}
+
+/// The games node lists, and this one, which node may not list yet.
+async fn region_games(broker: &Broker) -> Vec<ServerId> {
+    let request = ListServersReq {
+        kind: u32::from(ServiceKind::Game as u8),
+        ..ListServersReq::default()
+    };
+    let route = broker.route(&node::SERVER_LIST);
+    let listed = broker
+        .request_with_timeout(&route, &request, &Context::new_trace(), LIST_TIMEOUT)
+        .await;
+    let mut games: Vec<ServerId> = match listed {
+        Ok(rsp) if rsp.retcode == Retcode::SUCC.0 => rsp
+            .servers
+            .iter()
+            .filter_map(|server| ServerId::new(server.server_id))
+            .collect(),
+        Ok(rsp) => {
+            warn!(
+                "gacha reload reaches only this game: node answered retcode {}",
+                rsp.retcode
+            );
+            Vec::new()
+        }
+        Err(error) => {
+            warn!("gacha reload reaches only this game: {error}");
+            Vec::new()
+        }
+    };
+    games.push(broker.identity().id);
+    games.sort();
+    games.dedup();
+
+    games
 }
 
 pub(super) fn register(r: &mut Registrar) {
@@ -175,6 +306,20 @@ mod tests {
         env!("CARGO_MANIFEST_DIR"),
         "/../../crates/open-shen-resources/tests/fixtures/pack-minimal"
     );
+
+    #[tokio::test]
+    async fn a_region_reload_reaches_this_game_through_the_broker() {
+        let mut env = env(empty_registry());
+        env.gacha = GachaReload::new(PACK_MINIMAL.into());
+        serve_reloads(&env, CancellationToken::new()).await.unwrap();
+
+        let region = env.clone();
+        let answers = tokio::task::spawn_blocking(move || reload_region(&region));
+
+        let refused = Err("the banner schedule has no rows".to_owned());
+        let own = env.broker.identity().id;
+        assert_eq!(answers.await.unwrap(), [(own, refused)]);
+    }
 
     #[tokio::test]
     async fn a_reload_of_a_pack_without_banner_rows_refuses_and_stores_nothing() {

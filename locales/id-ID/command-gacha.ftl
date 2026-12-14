@@ -1,5 +1,5 @@
 ### Machine draft. Review it in Crowdin before trusting it.
 
-command-gacha-summary = Membaca ulang tabel Harapan dari paket dan memasangnya ke setiap dunia di server game ini.
-command-gacha-reloaded = Memuat ulang { $rows } baris banner Harapan ke { $worlds } dunia.
-command-gacha-reload-failed = Tabel Harapan tetap seperti sebelumnya, karena tabel Harapan dari paket gagal dimuat. Detailnya ada di log server.
+command-gacha-summary = Membaca ulang tabel Harapan dari paket di setiap server game di region ini.
+command-gacha-reloaded = Memuat ulang { $rows } baris banner Harapan di { $games } server game.
+command-gacha-reload-failed = { $reloaded } dari { $games } server game mengonfirmasi muat ulang tabel Harapan. Log server menyebutkan server lainnya beserta alasannya.
