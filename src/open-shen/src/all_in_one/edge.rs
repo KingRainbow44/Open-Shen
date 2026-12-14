@@ -209,7 +209,7 @@ mod tests {
             "[sdk]\nauto_create = true\npassword_transport = \"rsa_or_plain\"\n\
              [sdk.http]\nlisten = \"{listen}\"\n[sdk.database]\nurl = \"sqlite::memory:\"\n\
              [dispatch.http]\nlisten = \"{listen}\"\n\
-             [dispatch.regions.dev]\ntitle = \"Open Shen\"\naccept_versions = [\"7.2\"]\n\
+             [dispatch.regions.dev]\ntitle = \"Open Shen\"\naccept_versions = [\"7.2\", \"7.3\"]\n\
              [broker]\nkind = \"in_process\"\n[crypto]\nkeys_dir = {:?}\n",
             keys.display().to_string()
         );
@@ -279,6 +279,14 @@ mod tests {
         assert_eq!(status, 200);
         assert!(!list.is_empty());
         let cur = "/query_cur_region/dev?version=OSRELWin7.2.0&key_id=99";
+        let (status, cur) = edge.get(cur).await;
+        assert_eq!(status, 200);
+        let cur: serde_json::Value = serde_json::from_str(&cur).unwrap();
+        assert!(cur["content"].is_string());
+        let (status, list) = edge.get("/query_region_list?version=OSRELWin7.3.0").await;
+        assert_eq!(status, 200);
+        assert!(!list.is_empty());
+        let cur = "/query_cur_region/dev?version=OSRELWin7.3.0&key_id=99";
         let (status, cur) = edge.get(cur).await;
         assert_eq!(status, 200);
         let cur: serde_json::Value = serde_json::from_str(&cur).unwrap();
