@@ -468,7 +468,7 @@ pub use index::{PathHash, PathHashIndex, PathHashRow};
 pub use json::{Presence, read_dir, read_json, read_rows};
 pub use load::ResourcePack;
 pub use pack::layers::install_plugin_overlays;
-pub use pack::manifest::{PACK_FORMAT, PackManifest};
+pub use pack::manifest::{ClientCodec, PACK_FORMAT, PackManifest};
 pub use pack::{PackDir, SceneMetaScript};
 pub use quest::QuestTables;
 pub use server::activity::bonus_schedule::BonusActivityScheduleRow;

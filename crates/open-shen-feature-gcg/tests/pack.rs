@@ -92,7 +92,7 @@ fn the_7_2_const_pairs_the_7_2_clients_tavern_sit_point_with_a_stand_point() {
     let mut tavern = GcgTavern::default();
     tavern.scene.distribution_id = seating.id;
 
-    let sit = sit_point(&tavern, data.gcg(), None);
+    let sit = sit_point(&tavern, &data, None);
     let stand = stand_point(&data.item().const_values, sit);
 
     assert_eq!(sit, 8);

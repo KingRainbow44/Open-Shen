@@ -15,7 +15,7 @@ use open_shen_types::UnixMillis;
 use crate::calendar::ActivityCalendar;
 use crate::ids::ActivityId;
 use crate::info::coin::owned_coins;
-use crate::kind::{CLIENT_VERSION, client_code, kind_of};
+use crate::kind::{client_code, kind_of};
 use crate::progress::watcher::{record_watchers, watcher_info};
 use crate::record::{Activities, ActivityPhase, BannerState, CondState, OpenAnim};
 
@@ -30,7 +30,7 @@ pub(crate) fn activity_info(
     let record = world.get::<Activities>(player)?.get(activity)?;
     let data = world.resource::<GameData>().0.clone();
     let row = data.activity().activities.get(activity.0)?;
-    let codes = open_shen_proto::client_codes(CLIENT_VERSION);
+    let codes = open_shen_proto::client_codes(data.codec().name);
     let rules = *world.resource::<DailyRules>();
     let kind = kind_of(world, &row.activity_type);
     let finished = record.phase == ActivityPhase::Settled;
