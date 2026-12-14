@@ -190,7 +190,7 @@ pub(crate) fn kind_of(world: &World, activity_type: &TypeName<NewActivityType>) 
     own.copied().unwrap_or(ActivityKind::base(activity_type))
 }
 
-/// The `ActivityInfo.activity_type` number: the 3.4 code, else the 7.2 client's by excel name.
+/// The `ActivityInfo.activity_type` number: the 3.4 code, else the client's by excel name.
 pub(crate) fn client_code(
     activity_type: &TypeName<NewActivityType>,
     codes: &[ClientCode],

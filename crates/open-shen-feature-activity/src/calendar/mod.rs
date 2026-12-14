@@ -25,7 +25,7 @@ pub struct RawActivityEntry {
     pub ref_id: u32,
     pub begin: UnixMillis,
     pub end: UnixMillis,
-    /// `(kind, params)`: a 3.4 `NewActivityCondType` code or one recovered from the 7.2 client.
+    /// `(kind, params)`: a 3.4 `NewActivityCondType` code or one recovered from the pack's client.
     pub conditions: Vec<(u32, Vec<u32>)>,
     pub payload: Vec<u8>,
 }
@@ -49,7 +49,7 @@ impl ActivityEntry {
 #[derive(Debug, PartialEq, Eq)]
 pub enum CalendarReject {
     UnknownActivity(ActivityId),
-    /// Its type has neither a 3.4 code nor one recovered from the 7.2 client.
+    /// Its type has neither a 3.4 code nor one recovered from the pack's client.
     NoClientCode(ActivityId),
     EmptyWindow(ActivityScheduleId),
     /// A condition kind with no known code, or a payload, which the `Activity` kind never has.
@@ -264,7 +264,7 @@ fn read_entry(
     })
 }
 
-/// A 3.4 code first, then one recovered from the 7.2 client.
+/// A 3.4 code first, then one recovered from the pack's client.
 ///
 /// `None` for code 0 or an unknown one.
 pub(crate) fn cond_item(

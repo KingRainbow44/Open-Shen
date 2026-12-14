@@ -303,7 +303,7 @@ pub(crate) fn on_win(world: &mut World, player: Entity, uid: Uid, level: GameId)
     }
 }
 
-/// The sit point, 8 for the 7.2 client, 0 before a seating.
+/// The sit point, 8 for the pack's client, 0 before a seating.
 pub fn sit_point(
     tavern: &GcgTavern,
     data: &ResourcePack,
@@ -321,9 +321,9 @@ pub fn sit_point(
     }
 }
 
-/// A session the gate named another version is an older client.
+/// A session the gate named other than the pack's codec is an older client.
 ///
-/// An unnamed one is 7.2's.
+/// An unnamed one is the pack's.
 fn is_older_client(protocol: Option<&ProtocolVersion>, codec: ClientCodec) -> bool {
     protocol.is_some_and(|named| !named.0.is_empty() && named.0 != codec.name)
 }

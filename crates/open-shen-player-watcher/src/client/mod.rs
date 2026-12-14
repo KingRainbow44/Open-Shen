@@ -77,7 +77,7 @@ pub(crate) fn on_event_type_notify(
     }
 }
 
-/// The 3.4 code's type, else the post-3.4 type a recovered 7.2 client code names.
+/// The 3.4 code's type, else the post-3.4 type a recovered client code names.
 fn trigger_of(code: u32, codes: &[ClientCode]) -> Option<WatcherTriggerType> {
     if let Some(kind) = WatcherTriggerType::from_code(code) {
         return Some(kind);

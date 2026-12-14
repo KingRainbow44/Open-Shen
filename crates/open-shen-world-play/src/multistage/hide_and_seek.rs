@@ -89,7 +89,7 @@ pub(super) enum InfoShape {
 }
 
 impl InfoShape {
-    /// A session the gate named another version reads the 3.4 info, and an unnamed one is 7.2's.
+    /// A session named other than the pack's codec reads the 3.4 info; an unnamed one is current.
     pub(super) fn of(world: &World, uid: Uid) -> Self {
         let codec = world.resource::<GameData>().0.codec();
         let player = world.resource::<PlayerIndex>().get(uid);
