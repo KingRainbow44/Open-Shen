@@ -771,7 +771,7 @@ queued: builds, client recovery by method, hosts, then server data.
 - [ ] client recovery (a runtime read of the 7.2 client: how the duel page shows a side's reserve from `GCGPlayerField.waiting_list`, an entry, a defeated character leaving the zone and a side with no character on stage until its pick; the duel's PVE info panel carries a reinforcement tip, `MonoGcgUIActiveProxyPveInfo.PveTipsReinforce`, the read noted for lane C 12-06): GCG-16 (test), GCG-103 (test)
 - [ ] client recovery (a runtime read of the 7.2 client: the page that sends `ActivityTakeWatcherRewardBatchReq` (24101), R12-1; 5177's page claims its one watcher alone, FEA-337): FEA-338 (test)
 - [ ] client recovery (a runtime read of the 7.2 client: each Mitya and five-star weapon prefab from `GachaShowPanel_A309` rendered in the 7.2 client; noted for lane A 12-06): FEA-7
-- [ ] client recovery (static: the 7.3 keys of `GetPlayerTokenReq`'s ticket, account token and client rand key and `GetPlayerTokenRsp`'s server rand key and sign; no 7.3 login before them): PLT-371
+- [ ] client recovery (static: the 7.3 cmd ids of the retcode-only replies and same-shaped pairs on the login path, among them `SetPlayerBornDataRsp`, `DoSetPlayerBornDataNotify` and the avatar fight prop pair): PLT-371
 - [ ] client recovery (static: the page that sends `GetShopBatchReq`): FEA-420 (test)
 - [ ] client recovery (static: which 7.2 quest's client Lua calls `ActorUtils.FinishQuestWithParam`, the 4942 sender): QST-310 (test)
 - [ ] client recovery (static: which 7.2 talk carries a change scene tag action, the only 9987 sender): WLD-434 (test)
