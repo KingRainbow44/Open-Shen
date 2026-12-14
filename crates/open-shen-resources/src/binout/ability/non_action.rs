@@ -1,7 +1,7 @@
-//! `$type` names of the 7.2 predicate and config families that no `By` prefix gives away.
+//! `$type` names of the 7.2 and 7.3 predicate and config families no `By` prefix gives away.
 
-/// 7.2 obfuscated predicate and config kinds, and the named ones it never runs as actions. Sorted.
-pub(super) const NON_ACTION_TYPES: [&str; 346] = [
+/// 7.2 and 7.3 obfuscated predicate and config kinds, and named ones never run as actions. Sorted.
+pub(super) const NON_ACTION_TYPES: [&str; 356] = [
     "ABLEKHNLCEE",
     "ACADJBPCJJI",
     "ADDLMMODHAA",
@@ -135,9 +135,11 @@ pub(super) const NON_ACTION_TYPES: [&str; 346] = [
     "FEEHLIMEOLD",
     "FEFBPNDLKND",
     "FFAECJLPHCG",
+    "FGJPLPNFOLH",
     "FHLDHHJENMG",
     "FJJIOMELEMJ",
     "FKAGGFPDOFB",
+    "FMIHNADBKBF",
     "FMMFKMANAON",
     "FNCDMNFBGFE",
     "FNGLPHOJLLM",
@@ -147,6 +149,7 @@ pub(super) const NON_ACTION_TYPES: [&str; 346] = [
     "FPLBKICOFPE",
     "FPOPEIDMJFM",
     "GADFGAEINJP",
+    "GBFJPBALDMO",
     "GBLKMJMIMDM",
     "GCDGIMABJNM",
     "GDCNNLLNGJB",
@@ -251,6 +254,7 @@ pub(super) const NON_ACTION_TYPES: [&str; 346] = [
     "LEOGCOFLHFI",
     "LFLEGNGPOAL",
     "LGLPOIFPOAH",
+    "LIBHMBPKHHK",
     "LIEOMCOHHIC",
     "LIICLIAJCOB",
     "LILEOFHCOJG",
@@ -266,6 +270,7 @@ pub(super) const NON_ACTION_TYPES: [&str; 346] = [
     "LOGAPGJDCDA",
     "LOGMBLCLICK",
     "LPEJICOBGCF",
+    "LPNHIEDHPMA",
     "MAIFOIJIGLM",
     "MEDEDDBEHOG",
     "MFBGHKHFOPA",
@@ -276,6 +281,7 @@ pub(super) const NON_ACTION_TYPES: [&str; 346] = [
     "MIMHFHCNIFC",
     "MJMGHFJKAIG",
     "MJPKKJLCCPA",
+    "MKPKBOPGEIL",
     "MLNMEBCOGFL",
     "MLOBEDKHAGC",
     "MMIBOELBKMH",
@@ -302,6 +308,7 @@ pub(super) const NON_ACTION_TYPES: [&str; 346] = [
     "NPEONJCIOCA",
     "NPGCHEENBFO",
     "NPGLOKCAMNE",
+    "NPLEMIAJEKC",
     "OBGLCJFENKN",
     "OBHAOABGCGK",
     "OBHBPHLBGPI",
@@ -310,6 +317,7 @@ pub(super) const NON_ACTION_TYPES: [&str; 346] = [
     "OBLCBFBDBBA",
     "OCCPIHMCOBG",
     "OEPJMMFMBIA",
+    "OHFLJEEEFKC",
     "OHIMLIBEACB",
     "OIDCMBKHPHC",
     "OIHDPEEJLDB",
@@ -325,6 +333,7 @@ pub(super) const NON_ACTION_TYPES: [&str; 346] = [
     "PDIGMOOFJED",
     "PDLINJGOJJO",
     "PFPIFJDBHMP",
+    "PGIIGPEKHJL",
     "PHNNEOGBDDK",
     "PIJINLPKMDC",
     "PJKMHJALMAE",
@@ -332,6 +341,7 @@ pub(super) const NON_ACTION_TYPES: [&str; 346] = [
     "PJPPEJJOPMO",
     "PKOLOJFCCIE",
     "PNABDCCNCNF",
+    "POAFBNMGLMO",
     "SelectActionPointByAllAvatarsOrientation",
     "SelectActionPointByAwayFromAvatar",
     "SelectActionPointByID",

@@ -1804,6 +1804,16 @@ mod tests {
     }
 
     #[test]
+    fn a_7_3_config_object_in_a_mixin_is_no_action() {
+        let sites = sites(
+            r#"{ "abilityMixins": [{ "$type": "EntityTriggerMixin",
+                    "trigger": { "$type": "NPLEMIAJEKC" } }] }"#,
+        );
+
+        assert_eq!(sites.len(), 1);
+    }
+
+    #[test]
     fn a_config_holding_both_spellings_numbers_the_obfuscated_list_after_the_members() {
         let mut names = TypeNames::default();
         let mut extra_lists = ExtraLists::default();
