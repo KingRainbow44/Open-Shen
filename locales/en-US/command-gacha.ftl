@@ -1,9 +1,9 @@
-command-gacha-summary = Read the pack's gacha tables again and swap them into every world on this game.
+command-gacha-summary = Read the pack's gacha tables again on every game server of the region.
 command-gacha-reloaded = Reloaded { $rows ->
         [one] { $rows } gacha banner row
        *[other] { $rows } gacha banner rows
-    } into { $worlds ->
-        [one] { $worlds } world
-       *[other] { $worlds } worlds
+    } on { $games ->
+        [one] { $games } game server
+       *[other] { $games } game servers
     }.
-command-gacha-reload-failed = The gacha tables stay as they were, since the pack's gacha tables did not load. The server log has the details.
+command-gacha-reload-failed = { $reloaded } of { $games } game servers confirmed the gacha reload. The server log names the others and the reason.

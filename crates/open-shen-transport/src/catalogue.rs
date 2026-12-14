@@ -82,12 +82,12 @@ pub mod game {
     use crate::address::identity::ServiceKind;
     use crate::address::typed::{InstanceRpc, InstanceTopic, Topic};
     use crate::proto::{
-        ActivityChangedNotify, AdminCommandReq, AdminCommandRsp, DropHomeNotify, GcgPushNotify,
-        GlobalMailNotify, HomeEnterReq, HomeEnterRsp, HomeOwnerFactsReq, HomeOwnerFactsRsp,
-        KickPlayerNotify, MatchResultNotify, MpApplyReq, MpApplyResultNotify, MpApplyRsp,
-        MpMatchJoinReq, MpMatchJoinRsp, NewMailNotify, OfflineOpNotify, RunCommandReq,
-        RunCommandRsp, ServerAnnounce, SocialPushNotify, SuggestCommandReq, SuggestCommandRsp,
-        TunnelOpenReq, TunnelOpenRsp,
+        ActivityChangedNotify, AdminCommandReq, AdminCommandRsp, DropHomeNotify, GachaReloadReq,
+        GachaReloadRsp, GcgPushNotify, GlobalMailNotify, HomeEnterReq, HomeEnterRsp,
+        HomeOwnerFactsReq, HomeOwnerFactsRsp, KickPlayerNotify, MatchResultNotify, MpApplyReq,
+        MpApplyResultNotify, MpApplyRsp, MpMatchJoinReq, MpMatchJoinRsp, NewMailNotify,
+        OfflineOpNotify, RunCommandReq, RunCommandRsp, ServerAnnounce, SocialPushNotify,
+        SuggestCommandReq, SuggestCommandRsp, TunnelOpenReq, TunnelOpenRsp,
     };
 
     /// `R.game.activity.changed`, fan-out: every game refetches the calendar once.
@@ -103,6 +103,9 @@ pub mod game {
     pub const ADMIN_SUGGEST: InstanceRpc<SuggestCommandReq, SuggestCommandRsp> =
         InstanceRpc::new(ServiceKind::Game, "admin.suggest");
 
+    /// `R.game.{id}.gacha.reload`, from the game running `gacha reload` to each game of the region.
+    pub const GACHA_RELOAD: InstanceRpc<GachaReloadReq, GachaReloadRsp> =
+        InstanceRpc::new(ServiceKind::Game, "gacha.reload");
     /// `R.game.{id}.home.drop`, from node when a re-announce gave the home to another game.
     pub const HOME_DROP: InstanceTopic<DropHomeNotify> =
         InstanceTopic::new(ServiceKind::Game, "home.drop");
@@ -507,6 +510,7 @@ mod tests {
         subjects.push(game::ADMIN_COMMAND.to(&dev, id).unwrap().subject);
         subjects.push(game::ADMIN_RUN.to(&dev, id).unwrap().subject);
         subjects.push(game::ADMIN_SUGGEST.to(&dev, id).unwrap().subject);
+        subjects.push(game::GACHA_RELOAD.to(&dev, id).unwrap().subject);
         subjects.push(game::HOME_DROP.to(&dev, id).unwrap().subject);
         subjects.push(game::MAIL_GLOBAL.to(&dev).unwrap().subject);
         subjects.push(game::HOME_ENTER.to(&dev, id).unwrap().subject);

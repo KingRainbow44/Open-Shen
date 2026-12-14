@@ -150,8 +150,9 @@ lookup their arguments resolve through, the dispatcher every frontend awaits (`C
   command.
 - `scene/spawn.rs`: `spawn monster <player> <monster> [affix...]` with `x`, `lv` and `ah`, `spawn
   gadget <player> <gadget>` with `x` and `ah`, and the bounds the executor checks again.
-- `server/gacha.rs`: `gacha reload`, with feature-gacha, a local command running the seam's gacha
-  `reload` on this game; `GameBuilder::assemble` adds it when feature-gacha's plugin is registered.
+- `server/gacha.rs`: `gacha reload`, with feature-gacha, a local command running the seam's
+  `reload_region` on every game of the region, refused unless every game reloaded;
+  `GameBuilder::assemble` adds it when feature-gacha's plugin is registered.
   Its summary and replies are Fluent messages in `command-gacha.ftl`, in the caller's locale.
 - `server/mod.rs`: `list` and `announce <seconds> <text...>`, server-wide.
 - `server/permission.rs`: `permission set <account> <set> | replace <from> <to>`, account calls.

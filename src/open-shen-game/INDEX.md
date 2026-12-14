@@ -125,8 +125,9 @@ The game server: world tasks, login and save, offline operations.
 - `src/frontend/mod.rs`: Frontend module list: the chat (feature `feature-social`), stdin
   console and GM talk ways into `Console`.
 - `src/lib.rs`: `GameServer` (`run`: pack, vision table, scene layout and group script load, the
-  idle group script eviction timer, the world preset, saver, the region clock follower, the co-op
-  service, multi's push subscriptions, tunnel listener, presence, accept loop, then the shutdown
+  idle group script eviction timer, the world preset, saver, the region clock follower, with
+  feature-gacha the `gacha.reload` subject (stopped with the console), the co-op service,
+  multi's push subscriptions, tunnel listener, presence, accept loop, then the shutdown
   order: logins, worlds (up to the save drain timeout, a world still running past it logged and
   left), save flush with the audit `POST`s in flight up to the same deadline,
   readers), `GameError`, `GameServer::commands`, `GameServer::console`; the admin subjects

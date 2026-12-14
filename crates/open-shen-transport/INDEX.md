@@ -25,10 +25,10 @@ the `Broker` handle and its NATS, hub and in-process backends, the key-value sto
   history, multi's `MultiBlob` records.
 - `proto/envelope.proto`: `Envelope` (sender, trace id, uid, reply status, error, an operator's
   `OperatorProof`) and `ReplyStatus`.
-- `proto/game.proto`: Game to game co-op messages: `MpApplyReq/Rsp` with `ApplyKind` and
+- `proto/game.proto`: Game to game messages, the co-op ones `MpApplyReq/Rsp` with `ApplyKind` and
   `ApplyOutcome`, `MpApplyResultNotify`, `MpMatchJoinReq/Rsp`, `HomeEnterReq/Rsp` with
   `HomeEnterOutcome`, `HomeEnterTarget` and `HomeOwnerFacts` (with the blueprint friend option),
-  `HomeOwnerFactsReq/Rsp`.
+  `HomeOwnerFactsReq/Rsp`, and `GachaReloadReq/Rsp` for `gacha reload`.
 - `proto/gate.proto`: The gate's protocol operations: `ProtoRemapReq`, `ProtoClearRemapsReq`,
   `ProtoLoadSchemaReq` and their replies, `FieldRemapEntry`.
 - `proto/kv.proto`: `LeaseBin`, a lease key's value (its owner); node's state values in
@@ -132,7 +132,7 @@ the `Broker` handle and its NATS, hub and in-process backends, the key-value sto
   request from another account, a `close` that waits for the connection to close; S11 and publish-then-close against a live server via `OPEN_SHEN_TEST_NATS_URL`.
 - `src/catalogue.rs`: Subject constants, one module per serving service; `dbgate::*`,
   `gate::PROTO_REMAP`, `gate::PROTO_CLEAR_REMAPS` and `gate::PROTO_LOAD_SCHEMA`,
-  `game::ADMIN_COMMAND`, `game::ADMIN_RUN`, `game::ADMIN_SUGGEST`, `game::SERVER_ANNOUNCE`, `game::HOME_DROP`,
+  `game::ADMIN_COMMAND`, `game::ADMIN_RUN`, `game::ADMIN_SUGGEST`, `game::SERVER_ANNOUNCE`, `game::GACHA_RELOAD`, `game::HOME_DROP`,
   `game::ACTIVITY_CHANGED`, `game::HOME_ENTER`, `game::HOME_OWNER_FACTS`, `game::MAIL_GLOBAL`,
   `game::MATCH_RESULT`,
   `game::MP_APPLY`, `game::MP_APPLY_RESULT`, `game::MP_MATCH_JOIN`, `game::PLAYER_KICK`,

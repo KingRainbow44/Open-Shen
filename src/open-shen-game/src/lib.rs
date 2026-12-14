@@ -248,6 +248,8 @@ impl GameServer {
 
         let console_stop = CancellationToken::new();
         let _console_guard = console_stop.clone().drop_guard();
+        #[cfg(feature = "feature-gacha")]
+        seam::gacha::serve_reloads(&env, console_stop.clone()).await?;
         // The handle only holds a weak ref, so keep the console alive until `serve` returns.
         let (_console, console_serve) =
             start_console(&env, &console_config, &self.console, console_stop.clone()).await?;

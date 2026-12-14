@@ -414,6 +414,11 @@ message GachaRecordData
   field 3 schedule_id uint32 implicit
   field 4 item_id uint32 implicit
   field 5 at_ms uint64 implicit
+message GachaReloadReq
+message GachaReloadRsp
+  field 1 retcode int32 implicit
+  field 2 rows uint32 implicit
+  field 3 reason string implicit
 message GamePayload
   field 1 kind uint32 implicit
   field 2 body bytes implicit
