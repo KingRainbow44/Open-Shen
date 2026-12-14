@@ -176,13 +176,11 @@ mod tests {
     }
 
     #[test]
-    fn a_7_3_client_is_offered_only_the_regions_accepting_7_3() {
-        let next =
-            "[dispatch.regions.next]\ntitle = \"Next\"\naccept_versions = [\"7.2\", \"7.3\"]\n";
-        let state = state("", &format!("{OLD}{EU}{DEV}{next}"));
+    fn a_7_3_client_no_region_accepts_is_offered_every_region() {
+        let state = state("", &format!("{OLD}{EU}{DEV}"));
         let rsp = build_region_list(&state, Some("OSRELWin7.3.0"), "http://x");
-        assert_eq!(names(&rsp), ["next"]);
         assert_eq!(rsp.retcode, Retcode::SUCC.0);
+        assert_eq!(names(&rsp), ["dev", "eu", "old"]);
     }
 
     #[test]
