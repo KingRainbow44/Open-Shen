@@ -329,7 +329,7 @@ can work around. Started together, the four "now" tasks keep four agents busy un
 - [ ] C1: `scan` on 7.3 confirmed; 7.3 analysis database started.
 - [ ] C2: 7.3 candidates for every site; `scan` `ok` on both builds.
 - [ ] C3: offline edition versions and doc wording.
-- [ ] R1: 7.3 version folder and re-keyed name maps.
+- [x] R1: 7.3 version folder and re-keyed name maps.
 - [ ] R2: 7.3 pack built and validated, version rows updated.
 - [ ] R3: server tests and a headless start on the 7.3 pack.
 - [ ] S1: version constants follow the pack.
