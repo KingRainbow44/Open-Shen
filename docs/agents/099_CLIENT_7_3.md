@@ -335,7 +335,7 @@ can work around. Started together, the four "now" tasks keep four agents busy un
 - [ ] S1: version constants follow the pack.
 - [ ] S2: `v73` enabled and accepted.
 - [ ] S3: deployment config for the chosen shape.
-- [ ] T1: test copies rebuilt for 7.3.
+- [x] T1: test copies rebuilt for 7.3.
 - [ ] T2: patch installed in a 7.3 copy.
 - [ ] V1: client and login checks re-run on 7.3.
 
