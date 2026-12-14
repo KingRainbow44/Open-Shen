@@ -79,6 +79,7 @@ use open_shen_feature_activity::{
     IrodoriPoetryFilled, IrodoriPoetryMinReached, progress::exhibition, set_cond_state,
 };
 use open_shen_feature_activity::{SendVintageDividend, receive_dividend};
+use open_shen_player_core::scene_progress::relock_event_points;
 use open_shen_player_quest::intent::{CondActive, SetActivityCondState};
 use open_shen_player_quest::{IrodoriKind, QuestTrigger, WorldReads, trigger};
 use open_shen_transport::catalogue::multi::OFFLINE_OP_ADD;
@@ -116,6 +117,7 @@ pub(super) fn register(r: &mut Registrar) {
 
     r.init_world(|world, _| world.insert_resource(TreasureReads { worktop_pos }));
     r.init_world(install_group_gate);
+    r.on_player(PlayerPhase::Login, relock_event_points_on_login);
 
     // Gacha's or shop's glue already fetches the calendar, and one fetch feeds every kind.
     #[cfg(feature = "feature-gacha")]
@@ -132,12 +134,28 @@ pub(super) fn register(r: &mut Registrar) {
     r.on_player(PlayerPhase::Spawned, |world, _| calendar::refresh(world));
 }
 
-/// Keeps a group out while an activity cond that forbids it is met.
+/// Keeps a group out while an activity cond that forbids it is met, or its activity is shut.
 fn install_group_gate(world: &mut World, init: &WorldInit) {
+    let activities = init.data.activity().activities.iter();
     world.insert_resource(ActivityGroupGate {
         forbidding: forbidding_conds(init.data.activity().conds.iter()),
         cond_met: |world, player, cond| any_cond_in(world, player, cond, CondState::Met),
+        activities: activities.map(|row| row.activity_id).collect(),
+        activity_open,
     });
+}
+
+/// Relocks the event points an earlier `unlockmap` opened outside their event.
+fn relock_event_points_on_login(world: &mut World, player: Entity) {
+    let held = move |world: &World, cond| {
+        let activities = world.resource::<ActivityIndex>().cond(ActivityCondId(cond));
+
+        activities
+            .iter()
+            .any(|activity| activity_open(world, player, activity.0))
+            || any_cond_in(world, player, cond, CondState::Met)
+    };
+    relock_event_points(world, player, held);
 }
 
 #[cfg(feature = "feature-social")]

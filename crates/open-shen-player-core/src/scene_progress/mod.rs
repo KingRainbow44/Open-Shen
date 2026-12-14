@@ -16,8 +16,8 @@ use open_shen_proto::game::{
     SceneAreaUnlockNotify, ScenePointUnlockNotify, UnfreezeGroupLimitNotify,
 };
 use open_shen_resources::{
-    DungeonRow, MapAreaRow, MapAreaState, ResourcePack, ScenePoint, ScenePointKind, Table,
-    TransPointType, WorldAreaType,
+    ActivityTables, DungeonRow, MapAreaRow, MapAreaState, ResourcePack, ScenePoint, ScenePointKind,
+    Table, TransPointType, WorldAreaType,
 };
 use open_shen_types::{PointId, SceneId, SceneType};
 use tracing::debug;
@@ -427,6 +427,30 @@ pub fn relock_points(
     Ok(dropped)
 }
 
+/// Relocks each recorded expiring point for which `held` is false on every cond.
+pub fn relock_event_points(world: &mut World, player: Entity, held: impl Fn(&World, u32) -> bool) {
+    let data = world.resource::<GameData>().0.clone();
+    let Some(activity) = data.try_activity() else {
+        return;
+    };
+
+    let mut stale: BTreeMap<SceneId, Vec<PointId>> = BTreeMap::new();
+    for ((scene, point), conds) in activity.expiring_points() {
+        let locked = config_point(world, scene, point).is_some_and(|config| !config.unlocked);
+        let recorded =
+            scene_points(world, player, scene).is_some_and(|points| points.points.contains(&point));
+        if locked && recorded && !conds.iter().any(|&cond| held(world, cond)) {
+            stale.entry(scene).or_default().push(point);
+        }
+    }
+
+    for (scene, points) in stale {
+        if let Err(point) = relock_points(world, player, scene, &points) {
+            debug!("scene {scene} keeps its event points: point {point} is open in its config");
+        }
+    }
+}
+
 /// False for a point the scene's config lacks.
 pub fn unfreeze_group_limit(
     world: &mut World,
@@ -476,7 +500,9 @@ pub fn unlock_area(world: &mut World, player: Entity, scene: SceneId, area: u32)
     true
 }
 
-/// Unlocks the category's points and areas minus quest doors, one notify of each kind.
+/// Unlocks the category's points and areas, one notify of each kind.
+///
+/// Quest doors stay shut, and so do event points, which an activity cond locks again on expiry.
 pub fn unlock_all(
     world: &mut World,
     player: Entity,
@@ -489,10 +515,15 @@ pub fn unlock_all(
         return unlocked;
     };
 
+    let event_points = data
+        .try_activity()
+        .map(ActivityTables::expiring_points)
+        .unwrap_or_default();
     for (id, config) in &file.points {
         let opens = category.includes(config)
             && can_be_unlocked(config)
-            && !is_quest_door(&data, scene, *id, config);
+            && !is_quest_door(&data, scene, *id, config)
+            && !event_points.contains_key(&(scene, *id));
         // An already unlocked point is unfrozen too; the client builds its door from it.
         if opens && config.group_limit {
             unfreeze_group_limit(world, player, scene, *id);
@@ -846,8 +877,9 @@ pub(crate) mod tests {
     use std::collections::HashMap;
 
     use open_shen_resources::{
-        DungeonEntryRow, DungeonTables, GadgetRow, GadgetTables, HexenzirkelTopicRow,
-        MapLayerFloorRow, MapLayerGroupRow, MapLayerRow, MonsterRow, MonsterTables, QuestContent,
+        ActivityCondExec, ActivityCondRow, ActivityTables, DungeonEntryRow, DungeonTables,
+        GadgetRow, GadgetTables, HexenzirkelTopicRow, MapLayerFloorRow, MapLayerGroupRow,
+        MapLayerRow, MonsterRow, MonsterTables, NewActivityActionType, QuestContent,
         QuestContentType, QuestExec, QuestExecType, QuestTables, ScenePoints as PointFile,
         SceneRow, SceneTables, SubQuestRow, TeamResonanceCond, TeamResonanceRow, TypeName,
         WorldAreaRow, WorldLevelRow,
@@ -1330,6 +1362,59 @@ pub(crate) mod tests {
             events[6],
             PlayerEventKind::AreaUnlocked { scene_id: TEYVAT, area_id: 1 }
         );
+    }
+
+    /// Locks `WAYPOINT` and `DOMAIN` again when cond 7 expires.
+    fn harness_with_event_points() -> Harness {
+        let lock = |point: PointId| ActivityCondExec {
+            exec_type: TypeName::Known(NewActivityActionType::LockPoint),
+            param: vec![point.0.to_string()],
+        };
+        let cond = ActivityCondRow {
+            cond_id: 7,
+            expire_exec: vec![lock(WAYPOINT), lock(DOMAIN)],
+            ..ActivityCondRow::default()
+        };
+        let mut pack = test_pack();
+        pack.set_activity(ActivityTables {
+            conds: Table::from_rows("conds", vec![cond]).unwrap(),
+            ..ActivityTables::default()
+        });
+
+        Harness::restored_on(pack, &SaveEnvelope::default(), NOW, true)
+    }
+
+    #[test]
+    fn unlock_all_leaves_a_point_an_activity_locks_again_on_expiry() {
+        let mut harness = harness_with_event_points();
+        let player = harness.player;
+
+        let unlocked = unlock_all(&mut harness.world, player, TEYVAT, MapCategory::All);
+
+        assert!(!unlocked.points.contains(&WAYPOINT));
+        assert!(!unlocked.points.contains(&DOMAIN));
+        assert!(unlocked.points.contains(&STATUE));
+        assert!(!is_point_unlocked(&harness.world, player, TEYVAT, WAYPOINT));
+    }
+
+    #[test]
+    fn a_recorded_event_point_is_relocked_unless_one_of_its_conds_is_held() {
+        let mut harness = harness_with_event_points();
+        let player = harness.player;
+        assert!(unlock_point(&mut harness.world, player, TEYVAT, WAYPOINT));
+        assert!(unlock_point(&mut harness.world, player, TEYVAT, STATUE));
+        harness.sent();
+
+        relock_event_points(&mut harness.world, player, |_, cond| cond == 7);
+        assert!(is_point_unlocked(&harness.world, player, TEYVAT, WAYPOINT));
+        assert!(harness.sent().is_empty());
+
+        relock_event_points(&mut harness.world, player, |_, _| false);
+        assert!(!is_point_unlocked(&harness.world, player, TEYVAT, WAYPOINT));
+        assert!(is_point_unlocked(&harness.world, player, TEYVAT, STATUE));
+        let notifies = unlocked_notifies(&mut harness);
+        assert_eq!(notifies.len(), 1);
+        assert_eq!(notifies[0].locked_point_list, [WAYPOINT.0]);
     }
 
     #[test]

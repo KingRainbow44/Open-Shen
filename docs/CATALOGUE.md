@@ -1388,11 +1388,16 @@ Crates: player-core (`scene_progress/mod.rs`), game (seam `scene/mod.rs`, `facts
   - unit-tested: player-core `hiding_a_point_takes_it_out_of_the_unhidden_set_and_tells_the_world`, `lock_points_undoes_unlocks_and_announces_the_list_once`, `relock_points_counts_the_dropped_unlocks_and_announces_each_point_once`, `unhiding_a_list_of_points_sends_one_notify`
 - [x] **ACC-270** A group limit unfreezes once per player with `UnfreezeGroupLimitNotify`, only for a config point.
   - unit-tested: player-core `unfreezing_a_group_limit_tells_the_player_once_and_needs_a_config_point`
-- [x] **ACC-195** The player-core rule behind `unlockmap` (`unlock_all`) opens every point and level 1 area, or a `MapCategory`'s points with the areas only for `Statues` and `World` (ACC-229), but leaves quest doors (a step locks it, or every dungeon is a story one or a step's goal) to their quests; as official `unlockAllPointByGm`, it unfreezes the group limit of every point it may open, one already unlocked too.
-  - unit-tested: player-core `unlock_all_sends_every_point_then_every_area`, `unlock_all_unfreezes_a_group_limited_door_even_one_already_unlocked`, `unlock_all_leaves_a_door_listing_only_plot_dungeons_to_its_quest`, `a_quest_door_is_one_a_step_locks_or_whose_every_dungeon_is_story_or_a_step_goal`; resources `a_group_limited_entry_reads_its_limit`
+- [x] **ACC-195** The player-core rule behind `unlockmap` (`unlock_all`) opens every point and level 1 area, or a `MapCategory`'s points with the areas only for `Statues` and `World` (ACC-229), but leaves quest doors (a step locks it, or every dungeon is a story one or a step's goal) to their quests; as official `unlockAllPointByGm`, it unfreezes the group limit of every point it may open, one already unlocked too; it leaves shut every point an activity cond locks again on expiry, an event's own, even during its event, where the event's own cond opens it.
+  - unit-tested: player-core `unlock_all_sends_every_point_then_every_area`, `unlock_all_unfreezes_a_group_limited_door_even_one_already_unlocked`, `unlock_all_leaves_a_door_listing_only_plot_dungeons_to_its_quest`, `unlock_all_leaves_a_point_an_activity_locks_again_on_expiry`, `a_quest_door_is_one_a_step_locks_or_whose_every_dungeon_is_story_or_a_step_goal`; resources `a_group_limited_entry_reads_its_limit`
   - [ ] **In-game:** on a fresh account before Prologue Act II, run `unlockmap @<uid>`, then `tp @<uid> 1762 238 -962 3`; the Fatui hideout door offers no F option for Chasing Shadows (point 113), Eula's story quest (point 262) or dungeon 1302 (point 1862).
   - [ ] **In-game:** on an account that has not finished quest 500103, run `unlockmap @<uid>`, then `tp @<uid> -1875 55 9072 3`; mirror door 1307 offers no F option for dungeon 1213.
   - [ ] **In-game:** on an account whose scene 3 point 131 is already unlocked but whose Taishan Mansion puzzle (group 133103015) is unsolved, run `unlockmap @<uid>`, log in again and `tp @<uid> 663 154 1168 3`; the daily domain door offers its F option and the panel lists the day's difficulties.
+  - [ ] **In-game:** on a fresh account, run `unlockmap @<uid>` and open the map; Mondstadt shows no event icon (Starfell Valley's Unreconciled Stars spot, scene 3 point 216, among them) and `GetScenePointRsp` for scene 3 lists none of the points an activity cond locks again on expiry.
+  - [ ] **In-game:** on a fresh account, finish the first quest of the prologue without commands and open the map; `GetScenePointRsp` for scene 3 lists only the waypoints walked to and those the prologue quests unlock, no event point.
+- [x] **ACC-392** At each login, a recorded point an activity cond locks again on expiry is locked again unless an activity listing one of those conds is open or one of them is met: an earlier `unlockmap` left it open outside its event.
+  - unit-tested: player-core `a_recorded_event_point_is_relocked_unless_one_of_its_conds_is_held`; resources `expiring_points_are_the_points_an_expire_exec_locks_in_the_main_world_or_its_scene`
+  - [ ] **In-game:** on an account that ran `unlockmap` before this change (scene 3 point 216 recorded), log in again; the map shows no icon at Starfell Valley's Unreconciled Stars spot and `GetScenePointRsp` for scene 3 no longer lists point 216.
 - [x] **ACC-196** World scenes are unlocked and locked per player (`unlockPlayerWorldScene`, the main world never locked) and forces set per scene; the seam publishes both as the world's unlock facts (the in-game map check is WLD's seam scene item).
   - unit-tested: player-core `lock_scene_emits_scene_locked`, `the_main_world_scene_cannot_be_locked`, `set_force_twice_with_one_state_emits_once`
   - see also: WLD-77, WLD-78
@@ -3701,18 +3706,21 @@ Crates: world-group (`load.rs`, `scripts/mod.rs`, `group/dynamic.rs`, `api.rs`).
     naming it.
 - [x] **WLD-118** `[game.groups] unlisted_npc_born` (on by default, human answer 2026-11-26) also
   names, at suite 1, the `SceneNpcBorn` groups no block lists, so the 7.2 client builds their
-  NPCs; `false` leaves them out.
+  NPCs; `false` leaves them out. A group numbered after a pack activity (3, the activity id in
+  five digits, three more: 302001004) is left out while the scene owner has that activity
+  closed, and a listed one does not load.
   - unit-tested: world-group
     `scene_enter_done_adds_unlisted_npc_born_groups_at_suite_one_by_default`,
-    `scene_enter_done_leaves_unlisted_npc_born_groups_out_when_switched_off`; game
+    `scene_enter_done_leaves_unlisted_npc_born_groups_out_when_switched_off`,
+    `an_unlisted_npc_born_group_of_an_activity_the_owner_has_not_open_is_left_out`,
+    `a_listed_group_of_a_closed_activity_does_not_load_and_one_of_an_open_activity_does`,
+    `only_a_group_numbered_after_a_known_activity_belongs_to_it`; game
     `unlisted_npc_born_groups_stay_on_unless_switched_off`
   - waiting: server data (079 "Server group, block and scene Lua")
-  - [x] **In-game:** on a pack carrying `BinOutput/Scene/SceneNpcBorn`, with no
-    `unlisted_npc_born` key under `[game.groups]`, on an account with Liyue's area open, type
-    `tp @<uid> -484 211 364 3` on stdin; the `GroupSuiteNotify` after the scene enter holds
-    `301001007: 1` and the client builds an NPC 2093 entity at its `SceneNpcBorn` spot
-    (-484.4 210.0 364.5). That entity stays inactive, no model and no name tag: 301001007 is
-    activity 1001's (Sea Lamp) group, not Madame Ping's everyday stand.
+  - [ ] **In-game:** on a fresh account, type `tp @<uid> 1950 223 -1495 3` (the Starfell Valley
+    waypoint by the Temple of the Wolf); no Mona (NPC 30015) stands there and the
+    `GroupSuiteNotify` after the scene enter names none of 301001007, 302001001-302001004,
+    302001041-302001043, 302002901, 305003001, 305007001 or 305012001.
 - [x] **WLD-119** A despawned scene's groups are saved while their members exist and drop at once.
   - unit-tested: world-group `a_despawned_scene_drops_its_groups_without_touching_a_live_copy`,
     `a_despawned_scene_drops_its_groups_at_once`,

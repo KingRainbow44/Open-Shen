@@ -139,7 +139,8 @@
   `Server/NewActivityExec.json` `day_execs`, the `Server/NewActivityCondGroupExcelConfigData.json`
   `cond_groups`, the `Server/ActivitySchedule.json` `schedules`, the `Server/NewActivityItemLimit.json` `item_limits`, the `Server/NewActivityDrop.json` `drops`, the `fleur_fair_dungeons`, `fleur_fair_chapters`, `fleur_fair_minigames`, `fleur_fair_previews`, `music_game_basics` and `music_infos`, the `graven_*` stage and level tables, the `summer_time_races` and `summer_time_previews`, the `irodori_flower_themes`, `irodori_flower_groups` and `irodori_master_levels`, the `instable_spray_levels`, `instable_spray_stages`, `instable_spray_difficulties` and `Server/InstableSprayGacha.json` `instable_spray_gacha`, the `mechanicus` rows (`teach_difficult_level`), the `mechanicus_difficulties` (`mechanicus_difficult_level` by dungeon) and `mechanicus_map_points`, the `irodori_chess`, the `ability_groups`, the `sales`, the `time_groups`, the
   `avatar_selections`, the
-  `arena_challenges` and the `arena_challenge_previews`), every file optional.
+  `arena_challenges` and the `arena_challenge_previews`; `expiring_points`, the points a cond
+  locks again on expiry), every file optional.
 - `op.rs`: `OpActivityTables` (`ActivityTables::op`): sign-in cond and day rows,
   `OpActivityRow`, `BonusActivityRow` (conds, watcher and rewards), and the sign-in, op activity and bonus activity schedule
   overlays checked as official `rewriteDb*Config` and `checkDb*Config`, rows ended at load

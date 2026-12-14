@@ -1,4 +1,4 @@
-use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -59,6 +59,9 @@ const GROUP_LOAD_MULTI: u32 = 2;
 
 const HOURS_PER_DAY: u64 = 24;
 const MINUTES_PER_HOUR: u64 = 60;
+
+const ACTIVITY_GROUP_BASE: u32 = 300_000_000;
+const ACTIVITY_GROUP_SLOTS: u32 = 1000;
 
 /// A guess: the init suite of a group lives in the Lua we lack.
 const UNLISTED_NPC_SUITE: u32 = 1;
@@ -490,7 +493,7 @@ fn scene_owner(world: &World, scene_id: SceneId) -> Option<Entity> {
     world.resource::<PlayerIndex>().get(root.owner)
 }
 
-/// The `FORBID_GROUP` entries of the cond table.
+/// The `FORBID_GROUP` entries of the cond table, and the pack's activity ids.
 ///
 /// Without the resource, no group is forbidden.
 #[derive(Resource, Clone)]
@@ -498,6 +501,9 @@ pub struct ActivityGroupGate {
     pub forbidding: HashMap<GroupId, Vec<u32>>,
     /// Whether the player holds the cond over every activity.
     pub cond_met: fn(&World, Entity, u32) -> bool,
+    /// The pack's activity ids.
+    pub activities: HashSet<u32>,
+    pub activity_open: fn(&World, Entity, u32) -> bool,
 }
 
 /// Lists the groups a meet exec's `FORBID_GROUP` names, with those conds.
@@ -546,6 +552,13 @@ fn forbidden_by_activity(world: &World, owner: Entity, id: GroupId) -> bool {
     let Some(gate) = world.get_resource::<ActivityGroupGate>() else {
         return false;
     };
+
+    if let Some(activity) = activity_of(id, &gate.activities)
+        && !(gate.activity_open)(world, owner, activity)
+    {
+        return true;
+    }
+
     let Some(conds) = gate.forbidding.get(&id) else {
         return false;
     };
@@ -553,6 +566,13 @@ fn forbidden_by_activity(world: &World, owner: Entity, id: GroupId) -> bool {
     conds
         .iter()
         .any(|cond| (gate.cond_met)(world, owner, *cond))
+}
+
+/// Activity groups are numbered 3, the activity id in five digits, then three: 302001004.
+fn activity_of(group: GroupId, activities: &HashSet<u32>) -> Option<u32> {
+    let activity = group.0.checked_sub(ACTIVITY_GROUP_BASE)? / ACTIVITY_GROUP_SLOTS;
+
+    activities.contains(&activity).then_some(activity)
 }
 
 /// Whether a player of the scene holds the vision type.
@@ -1672,12 +1692,14 @@ fn unlisted_npc_born_groups(world: &World, scene_id: SceneId) -> Vec<(u32, u32)>
 
     let scripts = world.get_resource::<SceneScripts>();
     let listed = scripts.and_then(|scripts| scripts.0.get(&scene_id));
+    let owner = scene_owner(world, scene_id);
 
     born.suites
         .iter()
         .filter(|(group, suites)| {
             suites.contains(&UNLISTED_NPC_SUITE)
                 && !listed.is_some_and(|scene| scene.entries.contains_key(group))
+                && owner.is_some_and(|owner| !forbidden_by_activity(world, owner, **group))
         })
         .map(|(group, _)| (group.0, UNLISTED_NPC_SUITE))
         .collect()
@@ -1938,6 +1960,66 @@ suites = { { regions = { 1 }, rand_weight = 100 } }
         let expected = [(2, 1)].into_iter().collect();
 
         assert_eq!(enter_done_suites(config), expected);
+    }
+
+    /// Activities 2001 and 5012 exist, and only 5012 is open.
+    fn gate_with_only_5012_open() -> ActivityGroupGate {
+        ActivityGroupGate {
+            forbidding: HashMap::new(),
+            cond_met: |_, _, _| false,
+            activities: HashSet::from([2001, 5012]),
+            activity_open: |_, _, activity| activity == 5012,
+        }
+    }
+
+    #[test]
+    fn an_unlisted_npc_born_group_of_an_activity_the_owner_has_not_open_is_left_out() {
+        let setup = Setup {
+            groups: &[(2, NEAR, NPC)],
+            npc_born: &[(2, &[1]), (302001004, &[1]), (305012001, &[1])],
+            ..Setup::default()
+        };
+        let mut harness = Harness::new(setup);
+        harness.world.insert_resource(gate_with_only_5012_open());
+        let scene = harness.big_world();
+        harness.load(scene, 2);
+        harness.enter(OWNER, scene, NEAR);
+        harness.sent::<GroupSuiteNotify>();
+
+        let done = SceneEnterDone { uid: OWNER, scene_id: BIG_WORLD };
+        emit(&mut harness.world, done);
+        harness.settle();
+
+        let sent = harness.sent::<GroupSuiteNotify>();
+        let expected = [(2, 1), (305012001, 1)].into_iter().collect();
+        assert_eq!(sent[0].1.group_map, expected);
+    }
+
+    #[test]
+    fn a_listed_group_of_a_closed_activity_does_not_load_and_one_of_an_open_activity_does() {
+        let groups = [
+            (1, NEAR, PLAIN),
+            (302001004, NEAR, EMPTY),
+            (305012001, NEAR, EMPTY),
+        ];
+        let (mut harness, scene) = harness(&groups, &[], GroupLoadConfig::default());
+        harness.world.insert_resource(gate_with_only_5012_open());
+
+        harness.enter(OWNER, scene, NEAR);
+        harness.tick();
+
+        assert_eq!(loaded(&harness, scene), [1, 305012001]);
+    }
+
+    #[test]
+    fn only_a_group_numbered_after_a_known_activity_belongs_to_it() {
+        let activities = HashSet::from([2001, 5012]);
+        let owner = |group| activity_of(GroupId(group), &activities);
+
+        assert_eq!(owner(302001004), Some(2001));
+        assert_eq!(owner(305012001), Some(5012));
+        assert_eq!(owner(305003001), None);
+        assert_eq!(owner(133001001), None);
     }
 
     #[test]
@@ -2581,6 +2663,8 @@ function action_ping(context, evt) Record(context, "ping") end
                         .get::<PlayerUid>(player)
                         .is_some_and(|uid| uid.0 == OWNER)
             },
+            activities: HashSet::new(),
+            activity_open: |_, _, _| false,
         });
 
         harness.enter(OWNER, scene, NEAR);
@@ -2599,6 +2683,8 @@ function action_ping(context, evt) Record(context, "ping") end
                     .get::<PlayerUid>(player)
                     .is_some_and(|uid| uid.0 != OWNER)
             },
+            activities: HashSet::new(),
+            activity_open: |_, _, _| false,
         });
 
         let registry = harness.registry().clone();

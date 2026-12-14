@@ -38,6 +38,8 @@ pub(crate) mod trial_avatar;
 pub(crate) mod vintage_market;
 pub(crate) mod winter_camp;
 
+use std::collections::BTreeMap;
+
 use open_shen_types::{
     AvatarId, ConfigId, DropId, DungeonId, GroupId, ItemId, MainQuestId, MonsterId, PointId,
     RewardId, SceneId, Vec3,
@@ -101,11 +103,14 @@ use crate::server::activity::cond_server::{
     ActivityCondDefaultState, ActivityCondExec, apply_cond_server_rows,
 };
 use crate::server::activity::drop::{ActivityDrops, activity_drops};
-use crate::server::activity::exec::{ActivityDayExec, check_day_execs};
+use crate::server::activity::exec::{ActivityDayExec, NewActivityActionType, check_day_execs};
 use crate::server::activity::exhibition::ExhibitionTables;
 use crate::server::activity::item_limit::{ActivityItemLimits, activity_item_limits};
 use crate::server::activity::schedule::ActivityScheduleRow;
 use crate::table::{MultiTable, Row, Table};
+
+/// The scene an exec param list without one means.
+const MAIN_WORLD_SCENE: SceneId = SceneId(3);
 
 const NEW_ACTIVITY_EXCEL: &str = "ExcelBinOutput/NewActivityExcelConfigData.json";
 const COND_EXCEL: &str = "ExcelBinOutput/NewActivityCondExcelConfigData.json";
@@ -1659,6 +1664,17 @@ pub struct ActivityTables {
     pub ranked_match: RankedMatchTables,
 }
 
+/// `[point]` in the main world, or `[point, scene]`.
+fn locked_point(params: &[String]) -> Option<(SceneId, PointId)> {
+    let point = params.first()?.parse().ok()?;
+    let scene = match params.get(1) {
+        Some(scene) => SceneId(scene.parse().ok()?),
+        None => MAIN_WORLD_SCENE,
+    };
+
+    Some((scene, PointId(point)))
+}
+
 impl ActivityTables {
     /// The level whose `dungeonList` holds it, else 0.
     pub fn mechanicus_difficult_level(&self, dungeon_id: u32) -> u32 {
@@ -1666,6 +1682,25 @@ impl ActivityTables {
         let row = levels.find(|row| row.dungeon_list.contains(&dungeon_id));
 
         row.map_or(0, |row| row.level)
+    }
+
+    /// The points a cond locks again on expiry, each with those conds.
+    pub fn expiring_points(&self) -> BTreeMap<(SceneId, PointId), Vec<u32>> {
+        let mut points: BTreeMap<_, Vec<u32>> = BTreeMap::new();
+        for cond in self.conds.iter() {
+            let locks = cond
+                .expire_exec
+                .iter()
+                .filter(|exec| exec.exec_type.known() == Some(NewActivityActionType::LockPoint));
+            for exec in locks {
+                let Some(point) = locked_point(&exec.param) else {
+                    continue;
+                };
+                points.entry(point).or_default().push(cond.cond_id);
+            }
+        }
+
+        points
     }
 
     pub(crate) fn load(pack: &PackDir) -> Result<Self, Vec<PackError>> {
@@ -1975,6 +2010,45 @@ pub(super) fn table<R: Row + for<'de> Deserialize<'de>>(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn exec(action: NewActivityActionType, params: &[&str]) -> ActivityCondExec {
+        ActivityCondExec {
+            exec_type: TypeName::Known(action),
+            param: params.iter().map(|param| (*param).to_owned()).collect(),
+        }
+    }
+
+    #[test]
+    fn expiring_points_are_the_points_an_expire_exec_locks_in_the_main_world_or_its_scene() {
+        use NewActivityActionType::{LockPoint, UnlockPoint};
+
+        let aster = ActivityCondRow {
+            cond_id: 2001302,
+            meet_exec: vec![exec(UnlockPoint, &["216"]), exec(LockPoint, &["300"])],
+            expire_exec: vec![exec(LockPoint, &["216"])],
+            ..ActivityCondRow::default()
+        };
+        let island = ActivityCondRow {
+            cond_id: 2013011,
+            expire_exec: vec![exec(LockPoint, &["18", "6"]), exec(LockPoint, &["x"])],
+            ..ActivityCondRow::default()
+        };
+        let rerun = ActivityCondRow {
+            cond_id: 2001303,
+            expire_exec: vec![exec(LockPoint, &["216"]), exec(UnlockPoint, &["217"])],
+            ..ActivityCondRow::default()
+        };
+        let tables = ActivityTables {
+            conds: Table::from_rows("conds", vec![aster, island, rerun]).unwrap(),
+            ..ActivityTables::default()
+        };
+
+        let expected = BTreeMap::from([
+            ((SceneId(3), PointId(216)), vec![2001302, 2001303]),
+            ((SceneId(6), PointId(18)), vec![2013011]),
+        ]);
+        assert_eq!(tables.expiring_points(), expected);
+    }
 
     #[test]
     fn a_cond_row_reads_the_obfuscated_param_key_and_drops_the_padding() {

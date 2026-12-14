@@ -2850,3 +2850,30 @@ In-game checks live in `docs/CATALOGUE.md` under the feature each proves:
   7.2 map draws the Enkanomiya point icons, 34 and 36 included, only once their map area is lit
   with the Inscribed Map; unlit, it shows none. The server owes nothing more; the client recovery
   line is closed.
+- [12-13-2026] (21:46:48) Design on `fix/world-group-past-event-content`: past event NPCs and
+  points showed outside their event. Groups numbered 3, a pack activity id in five digits, then
+  three (302001004 is activity 2001's) belong to that activity.
+  - world-group: `ActivityGroupGate` gains `activities: HashSet<u32>` (the pack's ids) and
+    `activity_open: fn(&World, Entity, u32) -> bool`. `forbidden_by_activity` also forbids a
+    group of an activity the scene owner has not open, so `unlisted_npc_born_groups` leaves it
+    out of the scene entry notify, and a listed one does not load. Unit tests: an unlisted born
+    group of a closed activity is left out while an open one's is named; a listed group of a
+    closed activity does not load.
+  - resources: `ActivityTables::expiring_points() -> BTreeMap<(SceneId, PointId), Vec<u32>>`,
+    the points a cond's `expireExec` locks again (`[point]` in the main world or
+    `[point, scene]`), with those conds. Unit test over both param shapes, a meet-only lock and
+    an unreadable param.
+  - player-core: `unlock_all` skips those points; `relock_event_points(world, player, held)`
+    relocks the recorded ones none of whose conds `held` reads as met. Unit tests in
+    `scene_progress`.
+  - game: `relock_event_points` on `PlayerPhase::Login`, `held` being an open activity of the
+    cond or a met cond. Wiring only.
+  - In-game: no event NPC by the Starfell Valley waypoint; a fresh account's points.
+- [12-13-2026] (22:20:00) Built as designed on `fix/world-group-past-event-content`; each new test
+  seen failing on `todo!()` first. Of the 34 unlisted born groups the live pack holds, the 12
+  numbered after an activity (301001007, 302001001-302001004, 302001041-302001043, 302002901,
+  305003001, 305007001, 305012001) are now left out while their activity is closed; the other 22
+  are still named at suite 1 under the 2026-11-26 decision. `unlockmap` no longer opens the 75
+  points a cond locks again on expiry (41 of them in the 7.2 point files), and a login relocks
+  any an earlier `unlockmap` recorded. In-game checks recorded under WLD-118, ACC-195 and
+  ACC-392, not run.
