@@ -557,6 +557,36 @@ mod tests {
     }
 
     #[test]
+    fn a_7_3_client_is_served_with_the_v73_codec_and_a_7_3_ticket() {
+        let region = DEV.replace("[\"7.2\"]", "[\"7.2\", \"7.3\"]");
+        let state = state("", &region);
+        let query = query("OSRELWin7.3.0");
+        let decision = decide(
+            &state,
+            &mut gates(&["10.0.0.1"]),
+            &Maintenance::default(),
+            &ask("dev", &query, CLIENT),
+            NOW,
+            first,
+        );
+        assert!(matches!(
+            decision,
+            Decision::Serve { proto: Version::V73, .. }
+        ));
+
+        let rsp = answer(&state, &mut gates(&["10.0.0.1"]), &query);
+        let ticket = GateTicket::parse(&rsp.connect_gate_ticket, &state.keys.server_public());
+        assert_eq!(ticket.unwrap().client_version, "OSRELWin7.3.0");
+    }
+
+    #[test]
+    fn a_region_accepting_only_7_2_asks_a_7_3_client_to_update() {
+        let state = state("", DEV);
+        let rsp = answer(&state, &mut gates(&["10.0.0.1"]), &query("OSRELWin7.3.0"));
+        assert_eq!(rsp.retcode, Retcode::CLIENT_FORCE_UPDATE.0);
+    }
+
+    #[test]
     fn a_client_version_without_a_built_codec_answers_not_found_version_config() {
         let region = DEV.replace("[\"7.2\"]", "[\"6.0\", \"7.2\"]");
         let state = state("", &region);

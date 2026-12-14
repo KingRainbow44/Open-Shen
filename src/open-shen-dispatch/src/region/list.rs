@@ -176,9 +176,19 @@ mod tests {
     }
 
     #[test]
+    fn a_7_3_client_is_offered_only_the_regions_accepting_7_3() {
+        let next =
+            "[dispatch.regions.next]\ntitle = \"Next\"\naccept_versions = [\"7.2\", \"7.3\"]\n";
+        let state = state("", &format!("{OLD}{EU}{DEV}{next}"));
+        let rsp = build_region_list(&state, Some("OSRELWin7.3.0"), "http://x");
+        assert_eq!(names(&rsp), ["next"]);
+        assert_eq!(rsp.retcode, Retcode::SUCC.0);
+    }
+
+    #[test]
     fn a_version_without_a_built_codec_no_region_accepts_is_retcode_fail_only() {
         let state = state("", &format!("{OLD}{EU}{DEV}"));
-        for version in ["OSRELWin6.0.0", "OSRELWin7.3.0"] {
+        for version in ["OSRELWin6.0.0", "OSRELWin7.4.0"] {
             let rsp = build_region_list(&state, Some(version), "http://x");
             let fail = QueryRegionListHttpRsp {
                 retcode: Retcode::FAIL.0,
