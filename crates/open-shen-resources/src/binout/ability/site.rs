@@ -853,7 +853,7 @@ const RECOVERED_NESTING: &[(&str, &[Member])] = &[
     ),
 ];
 
-/// Classes the 7.3 data respells, told apart by a key 7.2 never writes, each list in its 7.2 slot.
+/// Classes 7.3 respells, found by a key 7.2 lacks, each list in its 7.2 slot.
 ///
 /// Matched by content: 7.3's `onActive` holds what 7.2 spelled `DHKHIFJGOCA`.
 const RESPELLED_NESTING: &[(&str, &str, &[Member])] = &[
@@ -1131,7 +1131,7 @@ impl Numbering<'_> {
         }
     }
 
-    /// The known members (recovered 7.2, else 3.4), then every other list key the type holds.
+    /// The members `Owner::members` knows, then every other list key the type holds.
     fn nested_lists<'v>(
         &mut self,
         object: &'v Map<String, Value>,
@@ -1222,7 +1222,7 @@ enum Owner {
 }
 
 impl Owner {
-    /// Respelled 7.3 or recovered 7.2 members of `type_name`, else its or its sibling's 3.4 ones.
+    /// Members of `type_name`: respelled 7.3, recovered 7.2, else its or a sibling's 3.4.
     fn members(self, type_name: &str, object: &Map<String, Value>) -> &'static [Member] {
         if let Some((_, _, members)) = RESPELLED_NESTING
             .iter()
