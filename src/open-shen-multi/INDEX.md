@@ -25,7 +25,8 @@ picked by config, the player-keyed ones partitioned by uid over several processe
   fanout) drops on a newer revision.
 - `src/activity/service.rs`: `ActivityService`: this multi's copy of the stored operator calendar
   (`CalendarBin`), loaded on first use and again after 60 s or a peer's newer revision, served
-  merged over the pack entries, write-through saves (a peer's save first reloads and edits again,
+  merged over the pack entries, the pack's banner row ids read again when a set names one it
+  doesn't know (an empty schedule keeps the old ids), write-through saves (a peer's save first reloads and edits again,
   up to three saves) and the `R.game.activity.changed` notice.
 - `src/blueprint/index.rs`: `ShareCode` (ten ASCII digits, zero padded, the record key) and the
   256 KiB layout cap.

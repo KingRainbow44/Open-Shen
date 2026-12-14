@@ -156,11 +156,15 @@ fn check(entry: &CalendarEntryBin, banners: &BTreeSet<u32>) -> Result<(), EntryE
             end_ms: entry.end_ms,
         });
     }
-    if kind == CalendarKind::GachaBanner as u32 && !banners.contains(&entry.ref_id) {
+    if names_unknown_banner(entry, banners) {
         return Err(EntryError::UnknownBanner { id, ref_id: entry.ref_id });
     }
 
     Ok(())
+}
+
+pub(super) fn names_unknown_banner(entry: &CalendarEntryBin, banners: &BTreeSet<u32>) -> bool {
+    entry.kind == CalendarKind::GachaBanner as u32 && !banners.contains(&entry.ref_id)
 }
 
 #[cfg(test)]
