@@ -30,7 +30,9 @@ wiki.
   registration), Cloudflare with an account website, regions, regional NATS leaf nodes, games,
   gates, clocks, updates, backups. `DATABASE_HA.md`: Postgres failover, pgbouncer pool settings,
   backups, uid sharding design (not built). `ADMINISTRATION.md`: accounts,
-  permissions, the admin CLI, maintenance windows, the audit log. `CONFIGURATION.md`: config file
+  permissions, the admin CLI, maintenance windows, the audit log. `GACHA.md`: wish banner rows
+  and their IDs in the pack, the `activity calendar` banner entries, overrides, `gacha reload`.
+  `CONFIGURATION.md`: config file
   resolution, the `OPEN_SHEN__SECTION__KEY` overlay and the documented sections.
   `LOAD_TESTING.md`: the robot swarm, its region settings, scenarios, shards, gate-only runs
   against a game in `[game] echo` mode, and report.

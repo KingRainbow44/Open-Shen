@@ -17,6 +17,7 @@ holds every permission. Its value is `ADMIN_TOKEN` in the stack's env file.
 In addition to the commands on this page, the CLI has `player`, `mail`, `activity`,
 `server announce` and `server quest-report` commands. `open-shen-cli --help` lists every
 command, and `--help` after any of them shows its options.
+[GACHA.md](GACHA.md) describes the `activity calendar` commands that open and close wish banners.
 
 ### Where the CLI comes from
 
