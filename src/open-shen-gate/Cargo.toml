@@ -18,7 +18,7 @@ open-shen-crypto = { workspace = true }
 open-shen-i18n = { workspace = true, optional = true }
 open-shen-kcp = { workspace = true }
 open-shen-plugin-host = { workspace = true, optional = true }
-open-shen-proto = { workspace = true, features = ["v72"] }
+open-shen-proto = { workspace = true, features = ["v72", "v73"] }
 open-shen-protobuf = { workspace = true }
 open-shen-transport = { workspace = true }
 open-shen-types = { workspace = true }
