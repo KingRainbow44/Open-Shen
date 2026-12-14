@@ -436,6 +436,8 @@ another agent's entry except to add a dated line under it. Keep it to what such 
   questions 3).
 - [11-26-2026] `[game.groups] unlisted_npc_born` is on by default (human answer 2026-11-26, 046
   Open questions 3), so the guess runs unless an operator switches it off.
+- [12-14-2026] `[game.groups] unlisted_npc_born` is off by default (human answer 2026-12-14, 046
+  Open questions 3), so the guess runs only where an operator switches it on.
 - [11-23-2026] 071: a draft's `transferConfig` names group `points` (official `findDraftPos`); a
   group script without the point moves no one. `PlayerEnterSceneNotify` (down, 27748) with
   `enter_reason` 63 (draft transfer), after a lone owner's `DraftOwnerStartInviteRsp` or a

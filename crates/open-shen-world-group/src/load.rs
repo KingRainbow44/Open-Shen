@@ -76,7 +76,7 @@ pub struct GroupLoadConfig {
     ///
     /// No 7.2 row names one.
     pub half_remote_level: VisionLevel,
-    /// On by default (human): their init suite is a guess, and some may be quest or activity only.
+    /// Off by default (human): their init suite is a guess, never seen notified on official.
     pub unlisted_npc_born: bool,
 }
 
@@ -87,7 +87,7 @@ impl Default for GroupLoadConfig {
             max_unloads_per_pass: 50,
             pass_every: Duration::from_secs(1),
             half_remote_level: VisionLevel::Normal,
-            unlisted_npc_born: true,
+            unlisted_npc_born: false,
         }
     }
 }
@@ -1946,18 +1946,18 @@ suites = { { regions = { 1 }, rand_weight = 100 } }
     }
 
     #[test]
-    fn scene_enter_done_adds_unlisted_npc_born_groups_at_suite_one_by_default() {
-        let expected = [(2, 1), (7001, 1)].into_iter().collect();
+    fn scene_enter_done_leaves_unlisted_npc_born_groups_out_by_default() {
+        let expected = [(2, 1)].into_iter().collect();
         assert_eq!(enter_done_suites(GroupLoadConfig::default()), expected);
     }
 
     #[test]
-    fn scene_enter_done_leaves_unlisted_npc_born_groups_out_when_switched_off() {
+    fn scene_enter_done_adds_unlisted_npc_born_groups_at_suite_one_when_switched_on() {
         let config = GroupLoadConfig {
-            unlisted_npc_born: false,
+            unlisted_npc_born: true,
             ..GroupLoadConfig::default()
         };
-        let expected = [(2, 1)].into_iter().collect();
+        let expected = [(2, 1), (7001, 1)].into_iter().collect();
 
         assert_eq!(enter_done_suites(config), expected);
     }
@@ -1977,6 +1977,10 @@ suites = { { regions = { 1 }, rand_weight = 100 } }
         let setup = Setup {
             groups: &[(2, NEAR, NPC)],
             npc_born: &[(2, &[1]), (302001004, &[1]), (305012001, &[1])],
+            config: GroupLoadConfig {
+                unlisted_npc_born: true,
+                ..GroupLoadConfig::default()
+            },
             ..Setup::default()
         };
         let mut harness = Harness::new(setup);

@@ -904,7 +904,7 @@ mod tests {
     fn a_preset_world_carries_the_group_gather_drop_interact_log_and_projector_sections() {
         let game = sections(
             "[groups]\nunload_delay_ms = 5000\nhalf_remote_level = \"VISION_LEVEL_LITTLE_REMOTE\"\n\
-             unlisted_npc_born = false\n\
+             unlisted_npc_born = true\n\
              [world.gather]\nrespawn_after_ms = 1000\n\
              [world.drop]\nmax_split_count = 4\n\
              [world.interact_log]\ninterval_ms = 2000\nlimit = 3\n\
@@ -915,7 +915,7 @@ mod tests {
         assert_eq!(groups.unload_delay, Duration::from_secs(5));
         assert_eq!(groups.max_unloads_per_pass, 50);
         assert_eq!(groups.half_remote_level, VisionLevel::LittleRemote);
-        assert!(!groups.unlisted_npc_born);
+        assert!(groups.unlisted_npc_born);
         let gather = resource::<GatherConfig>(&preset);
         assert_eq!(gather.respawn_after, Duration::from_secs(1));
         assert_eq!(gather.check_every, Duration::from_secs(60));
