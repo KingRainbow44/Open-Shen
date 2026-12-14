@@ -853,6 +853,33 @@ const RECOVERED_NESTING: &[(&str, &[Member])] = &[
     ),
 ];
 
+/// Classes the 7.3 data respells, told apart by a key 7.2 never writes, each list in its 7.2 slot.
+///
+/// Matched by content: 7.3's `onActive` holds what 7.2 spelled `DHKHIFJGOCA`.
+const RESPELLED_NESTING: &[(&str, &str, &[Member])] = &[
+    (
+        "AttachToWidgetStateMixin",
+        "onDisable",
+        &[List("onActive"), List("onDisable")],
+    ),
+    (
+        "EscoffierFoodListenMixin",
+        "onFail",
+        &[List("onFail"), List("ENCIIBKBJIP")],
+    ),
+    (
+        "LaserMixin",
+        "FEJKOAOPKLN",
+        &[List("FEJKOAOPKLN"), List("onLaserHit")],
+    ),
+    ("TriggerWidgetMusicGameMixin", "onFail", &[List("onFail")]),
+    (
+        "WidgetUseableMixin",
+        "onDisable",
+        &[List("onActive"), List("onDisable")],
+    ),
+];
+
 #[derive(Clone, Debug, PartialEq)]
 pub enum Site {
     Action(ConfigAction),
@@ -1111,7 +1138,7 @@ impl Numbering<'_> {
         owner: Owner,
     ) -> Vec<Vec<&'v Value>> {
         let type_name = type_of(object);
-        let known = owner.members(type_name);
+        let known = owner.members(type_name, object);
         let is_one_action =
             |value: &Value| owner == Owner::Mixin && value.as_object().is_some_and(is_action);
 
@@ -1195,8 +1222,14 @@ enum Owner {
 }
 
 impl Owner {
-    /// The recovered 7.2 members of `type_name`, else its or its sibling's 3.4 members.
-    fn members(self, type_name: &str) -> &'static [Member] {
+    /// Respelled 7.3 or recovered 7.2 members of `type_name`, else its or its sibling's 3.4 ones.
+    fn members(self, type_name: &str, object: &Map<String, Value>) -> &'static [Member] {
+        if let Some((_, _, members)) = RESPELLED_NESTING
+            .iter()
+            .find(|(name, marker, _)| *name == type_name && object.contains_key(*marker))
+        {
+            return members;
+        }
         if let Some((_, members)) = RECOVERED_NESTING
             .iter()
             .find(|(name, _)| *name == type_name)
@@ -1708,6 +1741,66 @@ mod tests {
             obfuscated_key("AvatarCombatMixin", List("onEnterCombat")),
             None
         );
+    }
+
+    #[test]
+    fn a_7_3_respelled_mixin_numbers_each_list_in_its_7_2_slot() {
+        let number = |class: &str, lists: &str| {
+            let json = format!(r#"{{ "abilityMixins": [{{ "$type": "{class}", {lists} }}] }}"#);
+            let ability: Map<String, Value> = serde_json::from_str(&json).unwrap();
+
+            number_sites(
+                &ability,
+                [],
+                &mut TypeNames::default(),
+                &mut ExtraLists::default(),
+            )
+        };
+        let cases = [
+            (
+                "AttachToWidgetStateMixin",
+                r#""DHKHIFJGOCA": [{ "$type": "A" }], "onActive": [{ "$type": "R" }]"#,
+                r#""onActive": [{ "$type": "A" }], "onDisable": [{ "$type": "R" }]"#,
+            ),
+            (
+                "WidgetUseableMixin",
+                r#""DHKHIFJGOCA": [{ "$type": "A" }], "onActive": [{ "$type": "R" }]"#,
+                r#""onActive": [{ "$type": "A" }], "onDisable": [{ "$type": "R" }]"#,
+            ),
+            (
+                "EscoffierFoodListenMixin",
+                r#""onSuccess": [{ "$type": "A" }], "ENCIIBKBJIP": [{ "$type": "R" }]"#,
+                r#""onFail": [{ "$type": "A" }], "ENCIIBKBJIP": [{ "$type": "R" }]"#,
+            ),
+            (
+                "LaserMixin",
+                r#""onLaserHit": [{ "$type": "A" }], "onLaserLeave": [{ "$type": "R" }]"#,
+                r#""FEJKOAOPKLN": [{ "$type": "A" }], "onLaserHit": [{ "$type": "R" }]"#,
+            ),
+        ];
+
+        for (class, old, new) in cases {
+            let (old, _) = number(class, old);
+            let (new, numbered) = number(class, new);
+
+            assert_eq!(numbered, Numbered::Final, "{class}");
+            assert_eq!(new, old, "{class}");
+            assert_eq!(type_at(&new, mixin(0, 1)), "A", "{class}");
+            assert_eq!(type_at(&new, mixin(1, 2)), "R", "{class}");
+        }
+
+        let (old, _) = number(
+            "TriggerWidgetMusicGameMixin",
+            r#""onSuccess": [{ "$type": "A" }]"#,
+        );
+        let (new, numbered) = number(
+            "TriggerWidgetMusicGameMixin",
+            r#""onFail": [{ "$type": "A" }]"#,
+        );
+
+        assert_eq!(numbered, Numbered::Final);
+        assert_eq!(new, old);
+        assert_eq!(type_at(&new, mixin(0, 1)), "A");
     }
 
     #[test]
