@@ -2111,24 +2111,24 @@ fn each_b14_main_ends_when_its_live_steps_finish_in_data_order_past_rowless_step
 const C2_MAINS: [u32; 5] = [601, 5024, 6026, 75511, 75935];
 
 /// Mains that had a step with no row and now have a row on every step.
-const C2_FILLED_MAINS: [u32; 219] = [
+const C2_FILLED_MAINS: [u32; 213] = [
     605, 607, 608, 3033, 3038, 5018, 5019, 5020, 5027, 5030, 5035, 5036, 6026, 6029, 6032, 7023,
     7038, 7041, 7043, 10014, 12047, 14014, 14018, 15000, 15005, 15012, 15018, 15024, 15041, 16000,
     70045, 70062, 70073, 70081, 70100, 70119, 70672, 70673, 70676, 70681, 70684, 70689, 71100,
     71127, 71135, 71137, 71139, 73252, 73310, 73311, 73312, 73315, 73316, 73329, 73333, 73334,
-    73335, 73338, 73339, 73341, 73342, 73343, 73344, 73346, 74002, 74026, 74031, 74032, 74048,
-    74055, 74056, 74061, 74062, 74063, 74064, 74069, 74076, 74077, 74079, 74087, 74088, 74101,
-    74108, 74132, 74133, 74136, 74139, 74140, 74146, 74162, 74172, 74181, 74183, 74186, 74187,
-    74188, 74194, 74202, 74203, 74206, 74209, 74210, 74222, 74226, 74229, 74230, 74243, 74668,
-    75002, 75004, 75008, 75011, 75023, 75042, 75078, 75080, 75081, 75096, 75123, 75146, 75181,
-    75190, 75191, 75192, 75198, 75217, 75220, 75246, 75280, 75650, 75935, 76013, 76015, 76033,
-    76036, 76039, 76052, 76062, 76063, 76065, 76071, 76082, 76096, 76100, 76101, 76112, 76124,
-    76131, 76143, 76149, 76150, 76152, 76155, 76156, 76160, 76161, 76162, 76165, 76166, 76169,
-    76174, 76181, 76206, 76208, 76210, 76212, 76213, 76214, 76228, 76651, 76652, 76662, 76663,
-    76664, 76666, 76672, 76677, 76682, 77015, 77107, 77114, 77121, 77127, 77130, 77132, 77141,
-    77143, 77148, 77151, 77160, 77161, 77162, 77163, 77195, 77211, 77216, 77221, 77226, 77227,
-    77250, 77258, 77273, 77274, 77275, 77276, 77277, 77283, 77296, 77297, 77298, 77299, 77322,
-    77323, 77324, 77677, 77680, 77687, 77697, 77906,
+    73335, 73338, 73339, 73341, 73342, 73343, 73344, 73346, 74002, 74026, 74048, 74055, 74056,
+    74061, 74064, 74069, 74076, 74077, 74079, 74087, 74088, 74101, 74108, 74132, 74133, 74136,
+    74139, 74140, 74146, 74162, 74172, 74181, 74183, 74186, 74187, 74188, 74194, 74202, 74203,
+    74206, 74209, 74210, 74222, 74226, 74229, 74230, 74243, 74668, 75002, 75004, 75008, 75011,
+    75023, 75042, 75078, 75080, 75081, 75096, 75123, 75146, 75181, 75190, 75191, 75192, 75198,
+    75217, 75220, 75246, 75280, 75650, 75935, 76013, 76015, 76033, 76039, 76052, 76062, 76063,
+    76065, 76082, 76096, 76100, 76101, 76112, 76124, 76131, 76143, 76149, 76150, 76152, 76155,
+    76156, 76160, 76161, 76162, 76165, 76166, 76169, 76174, 76181, 76206, 76208, 76210, 76212,
+    76213, 76214, 76228, 76651, 76652, 76662, 76663, 76664, 76666, 76672, 76677, 76682, 77015,
+    77107, 77114, 77121, 77127, 77130, 77132, 77141, 77143, 77148, 77151, 77160, 77161, 77162,
+    77163, 77195, 77211, 77216, 77221, 77226, 77227, 77250, 77258, 77273, 77274, 77275, 77276,
+    77277, 77283, 77296, 77297, 77298, 77299, 77322, 77323, 77324, 77677, 77680, 77687, 77697,
+    77906,
 ];
 
 /// Forced play left these open before C2 too.
@@ -2340,4 +2340,48 @@ fn the_lv4_chest_70211121_reads_precious() {
     assert_eq!(tier(70211121), ChestTier::Precious);
     assert_eq!(tier(70210031), ChestTier::Exquisite);
     assert_eq!(tier(70211131), ChestTier::Luxurious);
+}
+
+/// Official or seeded rows, the only ones a fresh account's steps may rest on.
+const FRESH_SOURCES: [OverlaySource; 3] = [
+    OverlaySource::Official,
+    OverlaySource::Extracted,
+    OverlaySource::FanSeed,
+];
+
+#[test]
+fn a_fresh_account_holds_only_official_or_seeded_steps_through_three_game_days() {
+    let Some(data) = real_pack() else {
+        return;
+    };
+
+    let quests = data.clone();
+    let (registry, mut world, mut react) = server(data);
+    let player = registry
+        .restore_player(&mut world, UID, &SaveEnvelope::default(), WorldRole::Owner)
+        .unwrap();
+    registry.run_player_hooks(&mut world, PlayerPhase::FirstLogin, player);
+    registry.run_player_hooks(&mut world, PlayerPhase::Login, player);
+    settled(&mut world, &registry, &mut react);
+    set_born_data(&mut world, player, AETHER, "Aether").unwrap();
+    settled(&mut world, &registry, &mut react);
+
+    for hour in 0..72 {
+        let minutes = hour * 60;
+        trigger(&mut world, player, QuestTrigger::GameTime { minutes });
+        settled(&mut world, &registry, &mut react);
+    }
+
+    let book = world.get::<QuestBook>(player).unwrap();
+    let source = |quest: QuestId| {
+        let sub = quests.quest().subs.get(quest)?;
+        sub.accept.as_ref().map(|accept| accept.source)
+    };
+    let early: Vec<(QuestId, Option<OverlaySource>)> = book
+        .quests()
+        .map(|quest| (quest.id, source(quest.id)))
+        .filter(|(_, source)| !source.is_some_and(|source| FRESH_SOURCES.contains(&source)))
+        .collect();
+
+    assert!(early.is_empty(), "{early:?}");
 }

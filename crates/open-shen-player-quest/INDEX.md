@@ -29,7 +29,8 @@ deduction pages, the quest notifies and the quest save part.
 - `tests/pack.rs`: Against the real pack (`OPEN_SHEN_TEST_PACK`): the chain check walks every
   main with steps and some 3.4 main reaches its end, and with the group scripts stalls only on
   their gaps (an unscripted talk gadget, an unsent Lua key, plot 0); 35104 held from the first
-  login past the born step; Act I's mains, 394, 20101, 388 and 303 startable; 1000502 accepted on
+  login past the born step, and a fresh account holding only steps on official or seeded rows
+  through three game days; Act I's mains, 394, 20101, 388 and 303 startable; 1000502 accepted on
   a forced 1000501's finish; all 63 statue steps accepted at login past 35205 or live with 353's
   next steps on its finish, none before it; main 1013 startable and 101301 accepted once 101407
   finishes; one statue talk finishes only its own step; each
