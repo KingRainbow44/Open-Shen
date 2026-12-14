@@ -323,9 +323,9 @@ can work around. Started together, the four "now" tasks keep four agents busy un
 - [ ] H2: a metadata dump of the 7.3 client (human, or the session that owns the client).
 - [ ] H3: decide the demo shape and whether to keep a 7.2 backup (human).
 - [x] P1: the re-keying script, validated `v70` to `v72`.
-- [ ] P2: `v73` added and generated.
+- [x] P2: `v73` added and generated.
 - [ ] P3: `names.toml` and pins re-keyed for `v73`.
-- [ ] P4: `extra.proto`, masks, client codes and entity layout for `v73`.
+- [x] P4: `extra.proto`, masks, client codes and entity layout for `v73`.
 - [x] C1: `scan` on 7.3 confirmed; 7.3 analysis database started.
 - [x] C2: 7.3 candidates for every site; `scan` `ok` on both builds.
 - [ ] C3: offline edition versions and doc wording.
