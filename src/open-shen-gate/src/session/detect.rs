@@ -216,6 +216,21 @@ mod tests {
     }
 
     #[test]
+    fn a_7_3_ticket_selects_v73() {
+        let detected = run_in(Version::V73, &signed("OSRELWin7.3.0", REGION)).unwrap();
+        assert_eq!(detected.version, Version::V73);
+        assert_eq!(detected.by, DetectedBy::Ticket);
+        assert_eq!(detected.client_version.as_deref(), Some("OSRELWin7.3.0"));
+    }
+
+    #[test]
+    fn a_7_2_ticket_on_a_7_3_token_request_is_a_mismatch() {
+        let result = run_in(Version::V73, &signed("OSRELWin7.2.0", REGION));
+        let mismatch = DetectError::TicketMismatch { ticket: Version::V72, packet: Version::V73 };
+        assert_eq!(result.unwrap_err(), mismatch);
+    }
+
+    #[test]
     fn a_7_3_token_request_without_a_ticket_is_read_by_its_cmd_id() {
         let detected = run_in(Version::V73, "").unwrap();
         assert_eq!(detected.version, Version::V73);
