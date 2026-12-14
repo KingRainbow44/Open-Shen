@@ -9,6 +9,12 @@ pub const PACK_FORMAT: u32 = 2;
 
 pub(crate) const MANIFEST_PATH: &str = "pack.toml";
 
+/// Keep in sync with the `[[version]]` entries of `open-shen-proto/protocol.toml`.
+const CLIENT_CODECS: [ClientCodec; 2] = [
+    ClientCodec { client: "7.2", name: "v72" },
+    ClientCodec { client: "7.3", name: "v73" },
+];
+
 #[derive(Clone, Debug, Deserialize)]
 pub struct PackManifest {
     pub format: u32,
@@ -16,6 +22,28 @@ pub struct PackManifest {
     pub client_version: String,
     pub built_at: String,
     pub builder: String,
+}
+
+/// A client's `major.minor` and the name of its protocol codec.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ClientCodec {
+    pub client: &'static str,
+    pub name: &'static str,
+}
+
+impl ClientCodec {
+    /// Finds the codec of a pack's `client_version`, `7.2.0` -> `v72`.
+    pub fn of(client_version: &str) -> Result<Self, PackError> {
+        let matches_version = |codec: &ClientCodec| {
+            let rest = client_version.strip_prefix(codec.client);
+            rest.is_some_and(|rest| rest.is_empty() || rest.starts_with('.'))
+        };
+
+        CLIENT_CODECS
+            .into_iter()
+            .find(matches_version)
+            .ok_or_else(|| PackError::UnknownClientVersion(client_version.to_owned()))
+    }
 }
 
 #[derive(Deserialize)]
@@ -115,5 +143,25 @@ mod tests {
         assert_eq!(manifest.format, PACK_FORMAT);
         assert_eq!(manifest.format_minor, 7);
         assert_eq!(manifest.client_version, "7.2.0");
+    }
+
+    #[test]
+    fn a_client_version_maps_to_its_protocol_codec() {
+        assert_eq!(ClientCodec::of("7.2.0").unwrap().name, "v72");
+        assert_eq!(ClientCodec::of("7.2.0").unwrap().client, "7.2");
+        assert_eq!(ClientCodec::of("7.3.0").unwrap().name, "v73");
+        assert_eq!(ClientCodec::of("7.3.1").unwrap().name, "v73");
+    }
+
+    #[test]
+    fn an_unknown_client_version_names_itself_in_the_error() {
+        for unknown in ["7.20.0", "6.5.0", "9.9.0", "", "v72"] {
+            let error = ClientCodec::of(unknown).unwrap_err();
+
+            assert_eq!(
+                error.to_string(),
+                format!("pack.toml: client_version \"{unknown}\" has no known protocol codec")
+            );
+        }
     }
 }

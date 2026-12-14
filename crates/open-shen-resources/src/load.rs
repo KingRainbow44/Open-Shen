@@ -22,12 +22,14 @@ use crate::formula::drop;
 use crate::index::PathHashIndex;
 use crate::index::names::NameIndex;
 use crate::pack::PackDir;
+use crate::pack::manifest::ClientCodec;
 use crate::quest::QuestTables;
 use crate::server::drop::fish::check_fish_drop_items;
 
 #[derive(Debug)]
 pub struct ResourcePack {
     client_version: String,
+    codec: ClientCodec,
     path_hashes: PathHashIndex,
     avatar: Option<AvatarTables>,
     weapon: Option<WeaponTables>,
@@ -78,6 +80,9 @@ impl ResourcePack {
 
     /// Loads each wanted area on its own thread, failing with every error they hit.
     fn load_tables(pack: &PackDir, areas: &[Area]) -> Result<Self, LoadError> {
+        let client_version = pack.manifest().client_version.clone();
+        let codec = ClientCodec::of(&client_version).map_err(|error| LoadError(vec![error]))?;
+
         let wants = |area| areas.contains(&area);
         let needs_path_hashes = areas.iter().any(|area| area.reads_path_hashes());
 
@@ -174,7 +179,8 @@ impl ResourcePack {
 
         let mut errors = Vec::new();
         let resources = Self {
-            client_version: pack.manifest().client_version.clone(),
+            client_version,
+            codec,
             avatar: collect(avatar, &mut errors),
             weapon: collect(weapon, &mut errors),
             item: collect(item, &mut errors),
@@ -252,6 +258,7 @@ impl ResourcePack {
     pub fn for_tests(client_version: &str) -> Self {
         Self {
             client_version: client_version.to_owned(),
+            codec: ClientCodec::of(client_version).expect("a test pack names a known client"),
             path_hashes: PathHashIndex::default(),
             avatar: None,
             weapon: None,
@@ -387,6 +394,11 @@ impl ResourcePack {
 
     pub fn client_version(&self) -> &str {
         &self.client_version
+    }
+
+    /// Checked at load, so a pack with no known codec doesn't start.
+    pub fn codec(&self) -> ClientCodec {
+        self.codec
     }
 
     /// Empty unless a requested area reads `Index/PathHash.json`, or `set_path_hashes` filled it.

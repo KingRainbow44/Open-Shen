@@ -14,6 +14,8 @@ pub enum PackError {
     },
     #[error("{path}: {message}")]
     Manifest { path: String, message: String },
+    #[error("pack.toml: client_version \"{0}\" has no known protocol codec")]
+    UnknownClientVersion(String),
     #[error("pack format {found}, this server reads format {expected}")]
     Format { found: u32, expected: u32 },
     #[error("{path}:{line}:{column}: {message}")]

@@ -1032,7 +1032,7 @@ mod tests {
 
     #[test]
     fn every_recovered_client_type_has_a_7_2_code() {
-        let codes = open_shen_proto::client_codes(crate::client::CLIENT_VERSION);
+        let codes = open_shen_proto::client_codes("v72");
         let coded: Vec<&str> = codes
             .iter()
             .filter(|code| code.family == crate::client::TRIGGER_FAMILY)

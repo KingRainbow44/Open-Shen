@@ -187,8 +187,8 @@ Invokation level and exp, level challenges and the settle, the duel link to mult
   win a character level's
   `FINISH_LEVEL_CHALLENGE` names (`GCGTCTavernChallengeUpdateNotify` mid-session), and
   `GCGTCInviteReq` (3309 and 3301 open, the row, the paid unlock, the level, then no duel and a
-  deck) setting `GcgTavernInvite` on the sit point (`sit_point`: 8 for a "v72" or unnamed
-  `ProtocolVersion`, else the seating's); `GCGTCTavernInfoNotify` on tavern
+  deck) setting `GcgTavernInvite` on the sit point (`sit_point`: 8 for the pack's codec or an
+  unnamed `ProtocolVersion`, else the seating's); `GCGTCTavernInfoNotify` on tavern
   entry and broadcast when the character sits, stands after a tavern settle (`stand_point`) or
   leaves for another duel (`dismiss`), and with its duel flags (`is_owner_in_duel` from the
   owner's entry into the duel dungeon until they leave it, `is_last_duel_win` from the last

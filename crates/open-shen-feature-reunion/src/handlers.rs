@@ -254,7 +254,7 @@ fn activate(
     let daily = *world.resource::<DailyRules>();
     let now = now(world);
 
-    let mut active = Active::start(&schedule, now, rules);
+    let mut active = Active::start(&schedule, pack.codec().client, now, rules);
     active.auto_sign_in(tables, now, daily);
     let group = tables
         .missions

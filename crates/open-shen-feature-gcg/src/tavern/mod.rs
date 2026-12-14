@@ -17,7 +17,9 @@ use open_shen_proto::game::{
     ActionReasonType, GCGTCInviteReq, GCGTCInviteRsp, GCGTCTavernChallengeData,
     GCGTCTavernChallengeUpdateNotify, GCGTCTavernInfoNotify,
 };
-use open_shen_resources::{ConstValues, GcgCharacterLevelRow, GcgTables};
+use open_shen_resources::{
+    ClientCodec, ConstValues, GcgCharacterLevelRow, GcgTables, ResourcePack,
+};
 use open_shen_types::{ElementType, ItemCount, ItemId, QuestId, Retcode, Uid};
 use tracing::debug;
 
@@ -35,8 +37,6 @@ pub const SCENE_BUILDER_OPEN_STATE: OpenStateId = OpenStateId(3309);
 pub const INVITE_OPEN_STATE: OpenStateId = OpenStateId(3301);
 /// Sit to stand pairs in its first value, `"1:2,4:5"`, and no other value is read.
 const TAVERN_POINTS: &str = "CONST_VALUE_GCG_TAVERN_POINT_ID";
-/// The gate's name for the 7.2 client's protocol.
-const V72_PROTOCOL: &str = "v72";
 /// The 7.2 client shows the owner in a tavern duel only beside a character on 8 or 9.
 pub(crate) const V72_SIT_POINT: u32 = 8;
 
@@ -306,14 +306,15 @@ pub(crate) fn on_win(world: &mut World, player: Entity, uid: Uid, level: GameId)
 /// The sit point, 8 for the 7.2 client, 0 before a seating.
 pub fn sit_point(
     tavern: &GcgTavern,
-    tables: &GcgTables,
+    data: &ResourcePack,
     protocol: Option<&ProtocolVersion>,
 ) -> u32 {
-    let Some(row) = tables.scene_distributions.get(tavern.scene.distribution_id) else {
+    let seatings = &data.gcg().scene_distributions;
+    let Some(row) = seatings.get(tavern.scene.distribution_id) else {
         return 0;
     };
 
-    if is_older_client(protocol) {
+    if is_older_client(protocol, data.codec()) {
         row.invite_scene_point
     } else {
         V72_SIT_POINT
@@ -323,8 +324,8 @@ pub fn sit_point(
 /// A session the gate named another version is an older client.
 ///
 /// An unnamed one is 7.2's.
-fn is_older_client(protocol: Option<&ProtocolVersion>) -> bool {
-    protocol.is_some_and(|named| !named.0.is_empty() && named.0 != V72_PROTOCOL)
+fn is_older_client(protocol: Option<&ProtocolVersion>, codec: ClientCodec) -> bool {
+    protocol.is_some_and(|named| !named.0.is_empty() && named.0 != codec.name)
 }
 
 /// The stand point paired with `sit`, else 0.
@@ -391,7 +392,7 @@ pub(crate) fn on_settle(world: &mut World, player: Entity, uid: Uid, is_win: boo
     let data = world.resource::<GameData>().0.clone();
     let tavern = world.get::<GcgTavern>(player);
     let protocol = world.get::<ProtocolVersion>(player);
-    let sit = tavern.map_or(0, |tavern| sit_point(tavern, data.gcg(), protocol));
+    let sit = tavern.map_or(0, |tavern| sit_point(tavern, &data, protocol));
 
     invite.last_duel_won = is_win;
     invite.point_id = stand_point(&data.item().const_values, sit);
@@ -508,7 +509,7 @@ fn invite(
     let invite = GcgTavernInvite {
         character_id,
         level_id,
-        point_id: tavern.map_or(0, |tavern| sit_point(tavern, data.gcg(), protocol)),
+        point_id: tavern.map_or(0, |tavern| sit_point(tavern, &data, protocol)),
         owner_in_duel: false,
         last_duel_won: last.is_some_and(|last| last.last_duel_won),
     };
@@ -988,31 +989,31 @@ mod tests {
 
     #[test]
     fn the_sit_point_is_the_current_seatings_invite_point_for_an_older_client() {
-        let tables = gcg_tables();
+        let pack = test_pack();
         let mut tavern = GcgTavern::default();
         let older = Some(&older_client());
 
-        assert_eq!(sit_point(&tavern, &tables, older), 0);
+        assert_eq!(sit_point(&tavern, &pack, older), 0);
         tavern.scene.distribution_id = 1;
-        assert_eq!(sit_point(&tavern, &tables, older), INVITE_SIT);
+        assert_eq!(sit_point(&tavern, &pack, older), INVITE_SIT);
         tavern.scene.distribution_id = 2;
-        assert_eq!(sit_point(&tavern, &tables, older), 106);
+        assert_eq!(sit_point(&tavern, &pack, older), 106);
     }
 
     #[test]
     fn the_sit_point_is_8_in_any_seating_for_the_72_client_or_an_unnamed_one() {
-        let tables = gcg_tables();
+        let pack = test_pack();
         let mut tavern = GcgTavern::default();
-        let named = ProtocolVersion(V72_PROTOCOL.into());
+        let named = ProtocolVersion("v72".into());
         let unnamed = ProtocolVersion::default();
 
-        assert_eq!(sit_point(&tavern, &tables, Some(&named)), 0);
+        assert_eq!(sit_point(&tavern, &pack, Some(&named)), 0);
 
         for distribution_id in [1, 2] {
             tavern.scene.distribution_id = distribution_id;
-            assert_eq!(sit_point(&tavern, &tables, Some(&named)), V72_SIT_POINT);
-            assert_eq!(sit_point(&tavern, &tables, Some(&unnamed)), V72_SIT_POINT);
-            assert_eq!(sit_point(&tavern, &tables, None), V72_SIT_POINT);
+            assert_eq!(sit_point(&tavern, &pack, Some(&named)), V72_SIT_POINT);
+            assert_eq!(sit_point(&tavern, &pack, Some(&unnamed)), V72_SIT_POINT);
+            assert_eq!(sit_point(&tavern, &pack, None), V72_SIT_POINT);
         }
     }
 

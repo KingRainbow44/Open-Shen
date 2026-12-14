@@ -19,7 +19,6 @@ use crate::api::{Step, apply, is_announced};
 use crate::state::{WatcherConfig, WatcherId, Watchers};
 use crate::table::{TriggerMode, handler};
 
-pub(crate) const CLIENT_VERSION: &str = "v72";
 pub(crate) const TRIGGER_FAMILY: &str = "watcher_trigger_type";
 
 /// An ability group a live watcher grants, and the feature tag an avatar needs for it.
@@ -50,7 +49,8 @@ pub(crate) fn on_event_type_notify(
     ctx: &HandlerCtx,
     notify: WatcherEventTypeNotify,
 ) {
-    let codes = open_shen_proto::client_codes(CLIENT_VERSION);
+    let codec = world.resource::<GameData>().0.codec();
+    let codes = open_shen_proto::client_codes(codec.name);
     let Some(kind) = trigger_of(notify.watcher_trigger_type, codes) else {
         debug!(
             "watcher trigger type {} is neither a 3.4 nor a recovered code",

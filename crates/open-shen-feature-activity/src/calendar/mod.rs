@@ -14,7 +14,7 @@ use tracing::{debug, warn};
 
 use crate::calendar::lifecycle::refresh_all;
 use crate::ids::{ActivityId, ActivityScheduleId};
-use crate::kind::{CLIENT_VERSION, client_code};
+use crate::kind::client_code;
 
 const COND_TYPE_FAMILY: &str = "activity_cond_type";
 
@@ -159,7 +159,7 @@ pub fn apply_calendar(
     }
 
     let data = world.resource::<GameData>().0.clone();
-    let codes = open_shen_proto::client_codes(CLIENT_VERSION);
+    let codes = open_shen_proto::client_codes(data.codec().name);
     let (entries, rejects) = normalise(entries.into_iter().collect(), data.activity(), codes);
     for reject in rejects {
         warn!("activity calendar entry dropped: {reject:?}");

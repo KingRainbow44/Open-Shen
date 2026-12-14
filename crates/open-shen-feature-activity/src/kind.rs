@@ -13,8 +13,6 @@ use open_shen_types::{GadgetId, GroupId};
 use crate::ids::ActivityId;
 use crate::play::PlaySettle;
 
-/// The client the recovered type codes are read for.
-pub(crate) const CLIENT_VERSION: &str = "v72";
 const TYPE_FAMILY: &str = "activity_type";
 
 /// A plain value of hooks, like `Plugin`.
@@ -240,7 +238,7 @@ mod tests {
 
     #[test]
     fn a_post_3_4_type_carries_the_code_the_7_2_client_recovery_gives() {
-        let codes = open_shen_proto::client_codes(CLIENT_VERSION);
+        let codes = open_shen_proto::client_codes("v72");
         let later_types = [
             NewActivityType::LeyLineChallenge,
             NewActivityType::GcgPve,

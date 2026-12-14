@@ -546,15 +546,15 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
 - `json.rs`: `read_json`, `read_rows` with `Presence`, and `read_dir` for overlay directories.
 - `lib.rs`: Re-exports only.
 - `load.rs`: `ResourcePack`: `load` and `load_from` with one thread per requested area, the path
-  index slot read when a requested area needs it, accessors (`try_activity` and `try_gcg` for a
-  pack without them), `for_tests` and setters, the fish drop item check once its areas load, the
-  dangling references by field and the drop cycle count.
+  index slot read when a requested area needs it, the client codec checked at load, accessors
+  (`try_activity` and `try_gcg` for a pack without them), `for_tests` and setters, the fish drop
+  item check once its areas load, the dangling references by field and the drop cycle count.
 - `pack/archive.rs`: `ZipPack`, a pack inside a `.zip`: entry name, link and duplicate checks, the
   root or one-folder layout, `MAX_ENTRY_BYTES` capped reads and the `MAX_PACK_BYTES` total.
 - `pack/layers.rs`: Plugin overlays under `Server/`: `install_plugin_overlays` (once per process),
   the rows merged by the pack tool's keys under the pack's own, a key twice in one overlay failing.
 - `pack/manifest.rs`: `PackManifest` and `PACK_FORMAT`, the `pack.toml` format major pin; parse
-  errors carry line and column.
+  errors carry line and column. `ClientCodec`, a `client_version`'s protocol codec name (`v72`).
 - `pack/mod.rs`: `PackDir` over `PackSource` (directory or zip): opens and validates the pack,
   `exists`, `read_scripts`, `read_scene_meta_scripts` (only `Scene/<id>/scene<id>.lua`, as
   `SceneMetaScript`; both read a missing folder as none), file reads and listings that refuse

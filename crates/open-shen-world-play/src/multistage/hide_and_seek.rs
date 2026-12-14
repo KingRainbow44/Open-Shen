@@ -80,9 +80,6 @@ const V4_PLAY_TYPE: u32 = 16;
 /// What is left of the stage once every player is ready.
 const READY_CUT_S: u32 = 5;
 
-/// The gate's name for the 7.2 manifest, the one client whose page reads only the v4 info.
-const V72_PROTOCOL: &str = "v72";
-
 /// Which hide and seek info a client reads.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum InfoShape {
@@ -94,10 +91,11 @@ pub(super) enum InfoShape {
 impl InfoShape {
     /// A session the gate named another version reads the 3.4 info, and an unnamed one is 7.2's.
     pub(super) fn of(world: &World, uid: Uid) -> Self {
+        let codec = world.resource::<GameData>().0.codec();
         let player = world.resource::<PlayerIndex>().get(uid);
         let version = player.and_then(|player| world.get::<ProtocolVersion>(player));
         match version {
-            Some(named) if !named.0.is_empty() && named.0 != V72_PROTOCOL => Self::Classic,
+            Some(named) if !named.0.is_empty() && named.0 != codec.name => Self::Classic,
             _ => Self::V4,
         }
     }

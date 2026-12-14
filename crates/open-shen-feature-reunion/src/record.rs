@@ -19,11 +19,6 @@ use crate::config::{
     gift_watcher_set,
 };
 
-/// The client expects its own version string.
-///
-/// The one 7.2 expects is unrecovered.
-pub(crate) const GAME_VERSION: &str = "7.2";
-
 const DAY: Duration = Duration::from_secs(86_400);
 
 /// The last activation and the reunion, if one is activated.
@@ -43,6 +38,7 @@ pub struct Reunion {
 pub struct Active {
     pub schedule_id: u32,
     pub finish: UnixMillis,
+    /// The client expects its own version string; the exact one 7.2 expects is unrecovered.
     pub version: String,
     pub first_gift_reward_id: u32,
     pub first_gift_taken: bool,
@@ -180,11 +176,16 @@ impl Active {
     /// Activates the reunion.
     ///
     /// The caller runs the sign-in, watchers and privilege that follow.
-    pub(crate) fn start(schedule: &ReunionScheduleRow, now: UnixMillis, rules: Rules) -> Self {
+    pub(crate) fn start(
+        schedule: &ReunionScheduleRow,
+        version: &str,
+        now: UnixMillis,
+        rules: Rules,
+    ) -> Self {
         Self {
             schedule_id: schedule.id,
             finish: now.saturating_add(DAY * rules.last_days),
-            version: GAME_VERSION.to_owned(),
+            version: version.to_owned(),
             first_gift_reward_id: schedule.first_gift_reward_id,
             first_gift_taken: false,
             sign_in: SignIn {
@@ -663,7 +664,7 @@ mod tests {
     }
 
     fn started() -> Active {
-        let mut active = Active::start(&schedule(), NOW, rules());
+        let mut active = Active::start(&schedule(), "7.2", NOW, rules());
         active.mission.watchers = BTreeSet::from([52001, 52002]);
 
         active
@@ -981,14 +982,14 @@ mod tests {
 
     #[test]
     fn a_start_lasts_its_days_and_copies_the_schedule() {
-        let active = Active::start(&schedule(), NOW, rules());
+        let active = Active::start(&schedule(), "7.2", NOW, rules());
 
         assert_eq!(active.finish, NOW.saturating_add(DAY * 14));
         assert_eq!(active.sign_in.config_id, 5);
         assert_eq!(active.mission.mission_id, 3);
         assert_eq!(active.privilege.privilege_id, 1);
         assert_eq!(active.first_gift_reward_id, 3_006_300);
-        assert_eq!(active.version, GAME_VERSION);
+        assert_eq!(active.version, "7.2");
         assert!(!active.is_finished(NOW.saturating_add(DAY * 14 - HOUR)));
         assert!(active.is_finished(NOW.saturating_add(DAY * 14)));
         assert!(Active::default().is_finished(NOW));
