@@ -9581,6 +9581,9 @@ Crates: player-quest (`lifecycle/mod.rs`, `ops.rs`, `api.rs`, `state.rs`, `persi
 - [x] **QST-2** Prologue Act I plays step by step: each finished step accepts the next on its own, through 357's domain.
   - unit-tested: player-quest `prologue_act_one_is_startable_trial_avatar_temples_included`, `the_later_trial_avatar_mains_are_startable`, `main_388_is_startable`
   - [ ] **In-game:** on a fresh account, play Prologue Act I from the first quest; each step advances to the next through 357's domain.
+- [x] **QST-315** A fresh account holds no quest beyond the prologue while it plays Act I: no later Archon or Hangout quest joins the log and no other region's dialogue plays, whatever the time of day.
+  - unit-tested: player-quest `a_fresh_account_holds_only_official_or_seeded_steps_through_three_game_days`
+  - [ ] **In-game:** on a fresh account, play Prologue Act I through 357's domain and let the in-game clock pass a full day; the quest log lists only Prologue Act I's quests (no "Nature and Wisdom", "A Familiar Face in a Faraway Place" or "Poems Dedicated to the Wind"), and Paimon says no Nod-Krai line on the first load-in on the beach.
 - **QST-226** M5 exit run: see FUT-6.
 - [x] **QST-3** Accepting a step follows official `canAcceptQuest`: its accept conds must hold, and a GM `force` skips them.
   - unit-tested: player-quest `accept_creates_the_parent_and_starts_the_quest`, `an_accept_whose_conds_fail_is_refused_unless_a_gm_asks`
