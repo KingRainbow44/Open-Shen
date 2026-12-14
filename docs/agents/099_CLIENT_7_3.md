@@ -326,8 +326,8 @@ can work around. Started together, the four "now" tasks keep four agents busy un
 - [ ] P2: `v73` added and generated.
 - [ ] P3: `names.toml` and pins re-keyed for `v73`.
 - [ ] P4: `extra.proto`, masks, client codes and entity layout for `v73`.
-- [ ] C1: `scan` on 7.3 confirmed; 7.3 analysis database started.
-- [ ] C2: 7.3 candidates for every site; `scan` `ok` on both builds.
+- [x] C1: `scan` on 7.3 confirmed; 7.3 analysis database started.
+- [x] C2: 7.3 candidates for every site; `scan` `ok` on both builds.
 - [ ] C3: offline edition versions and doc wording.
 - [x] R1: 7.3 version folder and re-keyed name maps.
 - [ ] R2: 7.3 pack built and validated, version rows updated.
