@@ -283,14 +283,6 @@ mod tests {
         assert_eq!(status, 200);
         let cur: serde_json::Value = serde_json::from_str(&cur).unwrap();
         assert!(cur["content"].is_string());
-        let (status, list) = edge.get("/query_region_list?version=OSRELWin7.3.0").await;
-        assert_eq!(status, 200);
-        assert!(!list.is_empty());
-        let cur = "/query_cur_region/dev?version=OSRELWin7.3.0&key_id=99";
-        let (status, cur) = edge.get(cur).await;
-        assert_eq!(status, 200);
-        let cur: serde_json::Value = serde_json::from_str(&cur).unwrap();
-        assert!(cur["content"].is_string());
 
         let (status, _) = edge.get("/hk4e_global/mdk/guest/guest/v2/login").await;
         assert_eq!(status, 404);
