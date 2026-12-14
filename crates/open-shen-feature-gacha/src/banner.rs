@@ -311,7 +311,7 @@ impl BannerOverrides {
 pub struct BannerWindows {
     revision: u64,
     by_schedule: BTreeMap<u32, BannerEntry>,
-    /// Ended or unreadable entries: closed, so a permanent default never reopens under them.
+    /// Ended entries, and unreadable ones on a schedule with no permanent default.
     closed: BTreeSet<u32>,
     /// As applied, so a reload reads them again against its rows.
     raw: Vec<RawBannerEntry>,
@@ -382,7 +382,7 @@ pub enum BannerError {
 
 /// Replaces the copy unless `revision` is older.
 ///
-/// An ended or unusable entry closes its schedule.
+/// Ended entries close their schedule, unusable ones too unless it's permanent.
 pub fn apply_banner_windows(
     world: &mut World,
     revision: u64,
@@ -404,9 +404,13 @@ pub fn apply_banner_windows(
             continue;
         }
 
+        let permanent = set.permanent.contains_key(&id);
         match read_entry(set, raw) {
             Ok(entry) => {
                 windows.by_schedule.insert(id, entry);
+            }
+            Err(error) if permanent => {
+                error!("gacha banner entry {id} skipped, its permanent default stays: {error}");
             }
             Err(error @ BannerError::Unshipped(_)) => {
                 debug!("gacha banner entry {id} closed: {error}");
@@ -976,17 +980,17 @@ mod tests {
     }
 
     #[test]
-    fn an_entry_that_fails_its_checks_keeps_its_permanent_schedule_closed() {
+    fn an_entry_that_fails_its_checks_leaves_its_permanent_default_open() {
         let mut world = world_over(permanent_pack());
 
         apply_banner_windows(&mut world, 1, [entry(STANDARD_SCHEDULE, BROKEN)]);
 
-        assert_eq!(open(&world, NOW, 60), [(NEWBIE_SCHEDULE, NEWBIE)]);
+        let both = [(NEWBIE_SCHEDULE, NEWBIE), (STANDARD_SCHEDULE, STANDARD)];
+        assert_eq!(open(&world, NOW, 60), both);
         let set = world.resource::<BannerSet>();
-        assert!(
-            set.get(world.resource::<BannerWindows>(), STANDARD_SCHEDULE)
-                .is_none()
-        );
+        let windows = world.resource::<BannerWindows>();
+        let standard = set.get(windows, STANDARD_SCHEDULE).unwrap();
+        assert_eq!(standard.entry.end, PERMANENT_END);
     }
 
     #[test]
