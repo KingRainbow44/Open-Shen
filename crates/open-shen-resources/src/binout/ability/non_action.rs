@@ -1,7 +1,7 @@
 //! `$type` names of the 7.2 and 7.3 predicate and config families no `By` prefix gives away.
 
 /// 7.2 and 7.3 obfuscated predicate and config kinds, and named ones never run as actions. Sorted.
-pub(super) const NON_ACTION_TYPES: [&str; 356] = [
+pub(super) const NON_ACTION_TYPES: [&str; 358] = [
     "ABLEKHNLCEE",
     "ACADJBPCJJI",
     "ADDLMMODHAA",
@@ -183,6 +183,7 @@ pub(super) const NON_ACTION_TYPES: [&str; 356] = [
     "HOCMGDILALI",
     "IAEJDELADNO",
     "IAMKIOEEDMI",
+    "IAONCHPMPGA",
     "ICECMPNJJOJ",
     "ICIKPBJIDPA",
     "ICODLMDKPBE",
@@ -242,6 +243,7 @@ pub(super) const NON_ACTION_TYPES: [&str; 356] = [
     "KOPAFIMFOBH",
     "KPCCADKEOCE",
     "KPJFLMMEFDM",
+    "KPLJPPKEFKJ",
     "LACABJNHLJJ",
     "LAFGMFOMHKK",
     "LAOGHDAIJLD",
