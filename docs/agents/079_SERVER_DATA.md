@@ -1180,6 +1180,8 @@ another agent's entry except to add a dated line under it. Keep it to what such 
   15018, 15020, 15022, 15024, 15026 and 15028, so the line above's lower-id pairing is wrong. The
   depots are filled; the official weights and power up weights are still missing, and the sets
   newer than 3.4 have no depot (`docs/wave77-unblocks`).
+- [12-14-2026] 7.3 adds sets 15049 and 15050, which also lack `guaranteeDepotId`
+  (plan 099, `fix/resources-7-3-pack-keys`).
 
 ### Strongbox output pools
 
@@ -2596,6 +2598,8 @@ another agent's entry except to add a dated line under it. Keep it to what such 
   other mail senders are built or have nothing to send here (065 System mails).
 - [11-30-2026] `overLimitMailId` 6 is on every pack battle pass schedule, the 7.2-only ones by the
   equal fallback.
+- [12-14-2026] 7.3 adds battle pass schedule 7300, which also lacks `overLimitMailId`
+  (plan 099, `fix/resources-7-3-pack-keys`).
 
 ### GCG skill configs
 
@@ -2836,6 +2840,9 @@ another agent's entry except to add a dated line under it. Keep it to what such 
 - [11-30-2026] ACC-172: the pack's trial rows carry official 3.4's loadout columns, and its
   `TrialReliquaryExcelConfigData` holds the 3.4 rows 1441 to 10005 they name. Trial ids newer than
   3.4 take the template and still need the packet sets above.
+- [12-14-2026] 7.3 adds 28 trial avatars whose rows lack the loadout (skill levels, inherent
+  skills, relics, weapon params): 236 to 244, 1147, 1149, 6227, 6228, 10093 to 10101 and 10565 to
+  10570 (plan 099, `fix/resources-7-3-pack-keys`).
 
 ### Trial avatar combat force
 
@@ -2981,6 +2988,9 @@ another agent's entry except to add a dated line under it. Keep it to what such 
   and 7201 to 7203 (preview 31301).
 - [11-30-2026] ACC-204: rewards 10317 to 10319 exist, the previews of 4061 to 4063. Still missing:
   7201 to 7203 (preview 31301).
+- [12-14-2026] None of the 53 dungeons 7.3 adds carries `firstPassRewardId`: 177 to 181, 1352 to
+  1354, 1361 to 1369, 1371, 1372, 1378, 1389, 1390, 3701 to 3706, 4719 to 4722, 6147, 6148, 7020
+  to 7023 and 10994 to 11008 (plan 099, `fix/resources-7-3-pack-keys`).
 
 ### Dungeon previous difficulty gates
 
@@ -7168,3 +7178,57 @@ another agent's entry except to add a dated line under it. Keep it to what such 
   tick or per second shows from two sites with different intervals. A `Set` site needs one tick.
 - **Recoverable:** full, one session in a phlogiston wind.
 - **Recorded:** `[12-06-2026]` plan 055, `docs/client-recovery-12-06-4` (ACC-305).
+
+### 7.3 monster combat configs
+
+- **Plans:** `099_CLIENT_7_3.md` (R2, R3; resources `binout/monster`, `binout/gadget`).
+- **Missing:** the combat config files of three monster kinds 7.3 adds. The 7.3
+  `MonsterExcelConfigData` rows name them by `combatConfigHash`, here with the rows' `monsterName`:
+  5403679706069088335 (`Hili_None_01_Range_Multi`, monsters 21010490 and 31010494),
+  6527576519162251873 (`Hili_None_01_RockShield`, 21011290 and 31011291) and 8095227720996875271
+  (`Brute_Rock_None`, 21020591 and 31020591). No `BinOutput/Monster` file carries those hashes, so
+  a 7.3 server has no abilities, combat properties or hit boxes for the six monsters. The same
+  family's shield, gadget 50004196 (`MonEquip_Shield_01_Rock_MonsterChessPve`), has no gadget
+  config, so it has no attach point either.
+- **Why server-side:** the client's assets likely hold these configs, but no file of the 7.3
+  client data has these hashes, nor a gadget config named
+  `MonEquip_Shield_01_Rock_MonsterChessPve`.
+- **Recorded:** `[12-14-2026]` plan 099, R3 (`fix/resources-7-3-pack-keys`).
+
+### 7.3 char master update rows
+
+- **Plans:** `099_CLIENT_7_3.md` (R2).
+- **Missing:** every row of `CharMasterUpdateExcelConfigData`. The 7.3 client data's table is
+  empty; the 7.2 data held one row (id 10, `levelIdList` 25 and 24), so a 7.3 pack carries no char
+  master level update at all.
+- **Why server-side:** the 7.3 client data ships the table without rows.
+- **Recorded:** `[12-14-2026]` plan 099, R3 (`fix/resources-7-3-pack-keys`).
+
+### 7.3 gacha banners
+
+- **Plans:** `099_CLIENT_7_3.md` (R2); feature-gacha (`Server/GachaScheduleConfig`,
+  `Server/GachaPool`, `Server/GachaWishConfig`).
+- **Missing:** the schedule, pool and wish rows of the banners 7.3 runs. The 7.3 version rows are
+  7.2's unchanged (200 schedule rows, the last on pool 318), so a 7.3 server offers only 7.2's
+  banners.
+- **Why server-side:** banner schedules and pools are server tables; the client data carries none.
+- **Recorded:** `[12-14-2026]` plan 099, R3 (`fix/resources-7-3-pack-keys`).
+
+### 7.3 quest accept conditions
+
+- **Plans:** `099_CLIENT_7_3.md` (R2); player-quest (`Server/QuestAccept`).
+- **Missing:** the accept conditions of the 304 sub quests 7.3 adds: those of its 29 new main
+  quests, plus 3 in 71654 and 2 in 77017, two 7.2 main quests that gained sub quests. The main
+  quests are 7033 to 7037, 40255 to 40257, 70063, 70171, 71654, 74699, 74718, 77017, 77119, 77124,
+  77259 to 77264, 77332, 77689 to 77694, 77701 and 77702. `QuestAccept` has no row for any of
+  them, so the server never accepts them.
+- **Why server-side:** quest accept conditions are stripped from the client data.
+- **Recorded:** `[12-14-2026]` plan 099, R3 (`fix/resources-7-3-pack-keys`).
+
+### 7.3 empty reward row
+
+- **Plans:** `099_CLIENT_7_3.md` (R2); the excel patch rows of the 7.3 version.
+- **Missing:** the items of `RewardExcelConfigData` reward 220443, the one reward 7.3 adds with an
+  empty list; the version's patch rows carry none for it.
+- **Why server-side:** the client data leaves the item list out; only the server reads it.
+- **Recorded:** `[12-14-2026]` plan 099, R3 (`fix/resources-7-3-pack-keys`).

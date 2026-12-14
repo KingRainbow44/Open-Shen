@@ -120,7 +120,7 @@ pub struct ReunionPrivilegeRow {
     pub privilege_type: Vec<ReunionPrivilegeKindRow>,
     pub total_num: u32,
     /// 7.2 obfuscates the column.
-    #[serde(rename = "FCCFLHEPDOE")]
+    #[serde(alias = "FCCFLHEPDOE")]
     pub daily_num: u32,
 }
 
@@ -337,6 +337,15 @@ mod tests {
 
         assert_eq!((row.total_num, row.daily_num), (21, 3));
         assert_eq!(row.privilege_type[1].kind, "REUNION_PRIVILEGE_TYPE_BLOSSOM");
+    }
+
+    #[test]
+    fn a_7_3_privilege_row_reads_its_plain_daily_count() {
+        let json = r#"{"dailyNum": 3, "id": 1, "totalNum": 21}"#;
+
+        let row: ReunionPrivilegeRow = serde_json::from_str(json).unwrap();
+
+        assert_eq!((row.total_num, row.daily_num), (21, 3));
     }
 
     #[test]
