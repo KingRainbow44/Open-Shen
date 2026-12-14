@@ -182,7 +182,10 @@ beside it, each behind the extra features it needs.
 - `mod.rs`: With feature-activity, the calendar fetch in each new world and on each spawn,
   so operator-scheduled activities open; left to gacha's or shop's glue when either is built in.
   The `ChangeActivityAbilityGroups` executor: world-ability's avatar filter attach or detach on
-  the uid's player. The `LockRoomScene` executor: world-scene's `set_room_locked`.
+  the uid's player. `ActivityGroupGate` with the pack's activity ids and the open read, and
+  player-core's `relock_event_points` at each login, keeping a point while an activity of one
+  of its conds is open or one of them is met. The `LockRoomScene` executor: world-scene's
+  `set_room_locked`.
   With player-quest too, the activity cond, schedule and open `WorldReads` over the records and
   the calendar (a schedule the calendar lacks has ended once a calendar arrived), the
   `ACTIVITY_TRIGGER_UPDATE` count read and `ActivityTriggerUpdated` as its trigger,
