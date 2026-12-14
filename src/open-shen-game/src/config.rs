@@ -258,7 +258,7 @@ pub struct GroupsSection {
     pub script_idle_ms: u64,
     /// How often idle group scripts are looked for.
     pub script_evict_every_ms: u64,
-    /// `SceneNpcBorn` groups no block lists, notified at a guessed suite 1, on by default.
+    /// `SceneNpcBorn` groups no block lists, notified at a guessed suite 1, off by default.
     pub unlisted_npc_born: bool,
     /// An open mp play also registers its born, reborn and reward groups.
     pub mp_play_head_groups: bool,
@@ -273,7 +273,7 @@ impl Default for GroupsSection {
             half_remote_level: VisionLevelName::Normal,
             script_idle_ms: 300_000,
             script_evict_every_ms: 120_000,
-            unlisted_npc_born: true,
+            unlisted_npc_born: false,
             mp_play_head_groups: false,
         }
     }
@@ -1398,10 +1398,10 @@ check_every_ms = 5000
     }
 
     #[test]
-    fn unlisted_npc_born_groups_stay_on_unless_switched_off() {
-        assert!(load("").unwrap().game.groups.unlisted_npc_born);
-        let off = load("[game.groups]\nunlisted_npc_born = false\n").unwrap();
-        assert!(!off.game.groups.unlisted_npc_born);
+    fn unlisted_npc_born_groups_stay_off_unless_switched_on() {
+        assert!(!load("").unwrap().game.groups.unlisted_npc_born);
+        let on = load("[game.groups]\nunlisted_npc_born = true\n").unwrap();
+        assert!(on.game.groups.unlisted_npc_born);
     }
 
     #[test]

@@ -116,7 +116,7 @@ and the save parts.
   A pattern group loads from `PatternScripts` with no save, stores none and stays out of the
   unload pass. A group a `SceneNpcBorn` entry of its scene names counts as an NPC group for the
   suite and unload notifies even when its Lua has no NPCs (`has_npcs`). With `[game.groups]
-  unlisted_npc_born` on (the default), the scene enter notify also names, at suite 1, every
+  unlisted_npc_born` on (off by default), the scene enter notify also names, at suite 1, every
   `SceneNpcBorn` group of the scene that no block lists and whose born entries list suite 1.
   `ActivityGroupGate` keeps out a group a met cond forbids, and one numbered after a pack
   activity (3, the id in five digits, three more) the scene owner has not open.

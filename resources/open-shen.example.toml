@@ -160,8 +160,8 @@ use_server_override_map = false
 [game.groups]
 script_idle_ms = 300000
 script_evict_every_ms = 120000
-# Notifies NPC groups no block lists at a guessed suite 1, so their NPCs show; some may be wrong.
-unlisted_npc_born = true
+# Notifies NPC groups no block lists at a guessed suite 1; official was never seen to, so off.
+unlisted_npc_born = false
 # Beyond official 3.4: an open mp play loads its born, reborn and reward groups too, so the
 # Crucible's head group and its gadget stand.
 mp_play_head_groups = false
