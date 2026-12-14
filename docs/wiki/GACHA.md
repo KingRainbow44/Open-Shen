@@ -72,7 +72,8 @@ calendar entry:
 
 A calendar entry on schedule 803 or 893 replaces that default, with the entry's window, row,
 conditions and overrides. An entry whose window has ended closes the banner for everyone, and
-removing the entry opens the default again.
+removing the entry opens the default again. An entry that fails the game's checks replaces
+nothing: the default stays open.
 
 ## Opening a banner
 
@@ -115,8 +116,9 @@ Before you start, you need:
 > The CLI refuses an entry only when the region's pack has no row with that ID, or when the end
 > is not after the start. The game checks everything else when the entry arrives. An entry that
 > fails those checks closes its schedule, and the game logs the reason after
-> `gacha banner entry <schedule_id> closed:`. On schedule 803 or 893, such an entry closes the
-> permanent banner.
+> `gacha banner entry <schedule_id> closed:`. On schedule 803 or 893, the game skips such an
+> entry instead, keeps the permanent banner open and logs the reason after
+> `gacha banner entry <schedule_id> skipped, its permanent default stays:`.
 
 ## Conditions
 
@@ -176,24 +178,25 @@ docker compose --env-file resources/compose/eu.env run --rm \
 ## After a pack change
 
 The game reads the banner rows when it starts. `gacha reload` reads them from the pack folder
-again and keeps the calendar entries:
+again on every game server of the region and keeps the calendar entries:
 
 ```sh
 eu-cli run -- gacha reload
 ```
 
-- `run` sends the line to one game: the one with the lowest server ID. In a region with more than
-  one game, restart the others so that they read the new rows.
-- The reload is all or nothing: if one row fails its checks, the game keeps the old rows and logs
-  `gacha reload kept the old tables`.
+- Each game server reads its own pack folder, so the new pack must be in place on every one of
+  them first.
+- The reload is all or nothing on each game server: if one row fails its checks, that game server
+  keeps its old rows and logs `gacha reload kept the old tables`.
+- The reply gives the number of game servers that confirmed the reload. If any game server did
+  not confirm it, the command fails, and the game server that ran the line logs each one, with
+  the reason, after `gacha reload kept the old tables on game <server_id>:`. A game server that
+  did not answer in time may still have reloaded.
 - The line needs `command.gacha.reload`.
 
-The region's `multi` server checks the row ID of each new entry against the rows it read when it
-started. After a pack change that adds rows, restart `multi` before setting entries on them:
-
-```sh
-docker compose --env-file resources/compose/eu.env restart multi
-```
+The region's `multi` server checks the row ID of each new entry against the rows of its own pack
+folder. It reads those rows again when an entry names a row it does not know, so an entry on a
+row the pack has just gained needs no restart.
 
 ## Limits
 
