@@ -2341,3 +2341,47 @@ fn the_lv4_chest_70211121_reads_precious() {
     assert_eq!(tier(70210031), ChestTier::Exquisite);
     assert_eq!(tier(70211131), ChestTier::Luxurious);
 }
+
+/// Official or seeded rows, the only ones a fresh account's steps may rest on.
+const FRESH_SOURCES: [OverlaySource; 3] = [
+    OverlaySource::Official,
+    OverlaySource::Extracted,
+    OverlaySource::FanSeed,
+];
+
+#[test]
+fn a_fresh_account_holds_only_official_or_seeded_steps_through_three_game_days() {
+    let Some(data) = real_pack() else {
+        return;
+    };
+
+    let quests = data.clone();
+    let (registry, mut world, mut react) = server(data);
+    let player = registry
+        .restore_player(&mut world, UID, &SaveEnvelope::default(), WorldRole::Owner)
+        .unwrap();
+    registry.run_player_hooks(&mut world, PlayerPhase::FirstLogin, player);
+    registry.run_player_hooks(&mut world, PlayerPhase::Login, player);
+    settled(&mut world, &registry, &mut react);
+    set_born_data(&mut world, player, AETHER, "Aether").unwrap();
+    settled(&mut world, &registry, &mut react);
+
+    for hour in 0..72 {
+        let minutes = hour * 60;
+        trigger(&mut world, player, QuestTrigger::GameTime { minutes });
+        settled(&mut world, &registry, &mut react);
+    }
+
+    let book = world.get::<QuestBook>(player).unwrap();
+    let source = |quest: QuestId| {
+        let sub = quests.quest().subs.get(quest)?;
+        sub.accept.as_ref().map(|accept| accept.source)
+    };
+    let early: Vec<(QuestId, Option<OverlaySource>)> = book
+        .quests()
+        .map(|quest| (quest.id, source(quest.id)))
+        .filter(|(_, source)| !source.is_some_and(|source| FRESH_SOURCES.contains(&source)))
+        .collect();
+
+    assert!(early.is_empty(), "{early:?}");
+}
