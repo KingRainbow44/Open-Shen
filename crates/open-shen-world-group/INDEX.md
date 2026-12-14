@@ -118,6 +118,8 @@ and the save parts.
   suite and unload notifies even when its Lua has no NPCs (`has_npcs`). With `[game.groups]
   unlisted_npc_born` on (the default), the scene enter notify also names, at suite 1, every
   `SceneNpcBorn` group of the scene that no block lists and whose born entries list suite 1.
+  `ActivityGroupGate` keeps out a group a met cond forbids, and one numbered after a pack
+  activity (3, the id in five digits, three more) the scene owner has not open.
   `OverlayGroups` (049's `WorldSpawns` groups, present only with its switch on) add their own
   load mesh to the reload and load as `GroupOrigin::Overlay` from their built script, never the
   `Vm`; validity and the block save read their entry as a scripted group's.

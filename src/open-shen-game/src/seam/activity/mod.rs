@@ -132,11 +132,14 @@ pub(super) fn register(r: &mut Registrar) {
     r.on_player(PlayerPhase::Spawned, |world, _| calendar::refresh(world));
 }
 
-/// Keeps a group out while an activity cond that forbids it is met.
+/// Keeps a group out while an activity cond that forbids it is met, or its activity is shut.
 fn install_group_gate(world: &mut World, init: &WorldInit) {
+    let activities = init.data.activity().activities.iter();
     world.insert_resource(ActivityGroupGate {
         forbidding: forbidding_conds(init.data.activity().conds.iter()),
         cond_met: |world, player, cond| any_cond_in(world, player, cond, CondState::Met),
+        activities: activities.map(|row| row.activity_id).collect(),
+        activity_open,
     });
 }
 
