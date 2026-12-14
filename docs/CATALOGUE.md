@@ -18342,10 +18342,12 @@ Crates: protobuf, protobuf-compiler, protobuf-fixtures, proto (base, v65, v66, v
   - unit-tested: proto scripts (bun) "refuses an info file made for another version", "refuses the old bare-array info file", "refuses a dump whose masks are still inline"
 
 - [x] **PLT-371** The 7.3 client's numbering ships as `v73` beside `v72` in the default build: the gate reads a 7.3 first packet by its cmd id, dispatch serves a 7.3 client in a region whose `accept_versions` lists 7.3 (the example config and the development stack list 7.2 and 7.3) and asks it to update in a 7.2-only region. `v73` keeps 7.2's masks, entity id layout and client codes, plus the four 7.3 activity types and `NEW_ACTIVITY_ROLE_COMBAT_RESET`.
-  - unit-tested: proto `every_names_toml_v73_key_is_pinned_in_the_v73_raw_names`, `v73_client_codes_keep_the_7_2_values_and_add_the_7_3_activities`, `v73_gm_talk_req_decodes_from_20729_with_its_text_at_1`, `v73_get_ugc_brief_info_rsp_reads_its_retcode_type_and_guid_on_1187`; gate `a_7_3_token_request_without_a_ticket_is_read_by_its_cmd_id`; dispatch `a_7_3_client_is_offered_only_the_regions_accepting_7_3`, `a_7_3_client_is_served_with_the_v73_codec_and_a_7_3_ticket`, `a_region_accepting_only_7_2_asks_a_7_3_client_to_update`
-  - partial: 1421 of the 1884 commands `v72` maps have a 7.3 cmd id / the rest, and `GetPlayerTokenReq`'s ticket, account token and client rand key and `GetPlayerTokenRsp`'s server rand key and sign, have no 7.3 key yet
+  - crates: gate, dispatch
+  - plan: 099
+  - unit-tested: proto `every_names_toml_v73_key_is_pinned_in_the_v73_raw_names`, `v73_client_codes_keep_the_7_2_values_and_add_the_7_3_activities`, `v73_gm_talk_req_decodes_from_20729_with_its_text_at_1`, `v73_get_ugc_brief_info_rsp_reads_its_retcode_type_and_guid_on_1187`; gate `a_7_3_token_request_without_a_ticket_is_read_by_its_cmd_id`; dispatch `a_7_3_client_no_region_accepts_is_offered_every_region`, `a_7_3_client_is_served_with_the_v73_codec_and_a_7_3_ticket`, `a_region_accepting_only_7_2_asks_a_7_3_client_to_update`
+  - partial: the codec, the gate's cmd id detection and dispatch's region serving / 463 of the 1884 commands `v72` maps, the token exchange fields (`GetPlayerTokenReq`'s ticket, account token and client rand key, `GetPlayerTokenRsp`'s server rand key and sign) and the fields of the 19 types left without names
   - waiting: client recovery (static: the 7.3 keys of the token exchange fields, read from the client's token request builder and reply handler)
-  - [ ] **In-game:** with the 7.3 client, open the region list against a region accepting 7.2 and 7.3; the region shows, and choosing it reaches the door screen with the gate log showing the session detected as v73.
+  - [ ] **In-game:** with the 7.3 client, open the region list against a region accepting 7.2 and 7.3 and pick it; the region shows, and after clicking the door the gate log shows the first packet read as v73 by its cmd id.
   - [ ] **In-game:** with the 7.3 client, log in to a fresh account; the gate log shows `GetPlayerTokenRsp` sent and the world loads.
 
 ### 14.18 Shared types
