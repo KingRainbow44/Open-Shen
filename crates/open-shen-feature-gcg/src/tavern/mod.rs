@@ -17,9 +17,7 @@ use open_shen_proto::game::{
     ActionReasonType, GCGTCInviteReq, GCGTCInviteRsp, GCGTCTavernChallengeData,
     GCGTCTavernChallengeUpdateNotify, GCGTCTavernInfoNotify,
 };
-use open_shen_resources::{
-    ClientCodec, ConstValues, GcgCharacterLevelRow, GcgTables, ResourcePack,
-};
+use open_shen_resources::{ConstValues, GcgCharacterLevelRow, GcgTables, ResourcePack};
 use open_shen_types::{ElementType, ItemCount, ItemId, QuestId, Retcode, Uid};
 use tracing::debug;
 
@@ -303,7 +301,7 @@ pub(crate) fn on_win(world: &mut World, player: Entity, uid: Uid, level: GameId)
     }
 }
 
-/// The sit point, 8 for the pack's client, 0 before a seating.
+/// The sit point, 8 from the 7.2 client on, 0 before a seating.
 pub fn sit_point(
     tavern: &GcgTavern,
     data: &ResourcePack,
@@ -314,18 +312,16 @@ pub fn sit_point(
         return 0;
     };
 
-    if is_older_client(protocol, data.codec()) {
+    if is_older_client(protocol) {
         row.invite_scene_point
     } else {
         V72_SIT_POINT
     }
 }
 
-/// A session the gate named other than the pack's codec is an older client.
-///
-/// An unnamed one is the pack's.
-fn is_older_client(protocol: Option<&ProtocolVersion>, codec: ClientCodec) -> bool {
-    protocol.is_some_and(|named| !named.0.is_empty() && named.0 != codec.name)
+/// Only the pre-7.2 codecs read the 3.4 point; 7.2, 7.3 and an unnamed session read 8.
+fn is_older_client(protocol: Option<&ProtocolVersion>) -> bool {
+    protocol.is_some_and(|named| matches!(named.0.as_str(), "v65" | "v66" | "v70"))
 }
 
 /// The stand point paired with `sit`, else 0.
@@ -1014,6 +1010,39 @@ mod tests {
             assert_eq!(sit_point(&tavern, &pack, Some(&named)), V72_SIT_POINT);
             assert_eq!(sit_point(&tavern, &pack, Some(&unnamed)), V72_SIT_POINT);
             assert_eq!(sit_point(&tavern, &pack, None), V72_SIT_POINT);
+        }
+    }
+
+    #[test]
+    fn only_the_codecs_before_7_2_are_older_clients() {
+        let named = |name: &str| ProtocolVersion(name.to_owned());
+        for name in ["v65", "v66", "v70"] {
+            assert!(is_older_client(Some(&named(name))), "{name}");
+        }
+
+        for name in ["v72", "v73", ""] {
+            assert!(!is_older_client(Some(&named(name))), "{name}");
+        }
+
+        assert!(!is_older_client(None));
+    }
+
+    #[test]
+    fn a_72_or_73_client_sits_at_8_on_a_72_or_73_pack() {
+        let mut pack_73 = ResourcePack::for_tests("7.3.0");
+        pack_73.set_gcg(gcg_tables());
+        let mut tavern = GcgTavern::default();
+        tavern.scene.distribution_id = 1;
+
+        for pack in [test_pack(), pack_73] {
+            for name in ["v72", "v73"] {
+                let named = ProtocolVersion(name.to_owned());
+                let sit = sit_point(&tavern, &pack, Some(&named));
+                assert_eq!(sit, V72_SIT_POINT, "{name} on {}", pack.client_version());
+            }
+
+            let older = sit_point(&tavern, &pack, Some(&older_client()));
+            assert_eq!(older, INVITE_SIT, "{}", pack.client_version());
         }
     }
 
