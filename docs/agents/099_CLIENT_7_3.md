@@ -324,16 +324,16 @@ can work around. Started together, the four "now" tasks keep four agents busy un
 - [ ] H3: decide the demo shape and whether to keep a 7.2 backup (human).
 - [x] P1: the re-keying script, validated `v70` to `v72`.
 - [x] P2: `v73` added and generated.
-- [ ] P3: `names.toml` and pins re-keyed for `v73`.
+- [x] P3: `names.toml` and pins re-keyed for `v73`.
 - [x] P4: `extra.proto`, masks, client codes and entity layout for `v73`.
 - [x] C1: `scan` on 7.3 confirmed; 7.3 analysis database started.
 - [x] C2: 7.3 candidates for every site; `scan` `ok` on both builds.
-- [ ] C3: offline edition versions and doc wording.
+- [x] C3: offline edition versions and doc wording.
 - [x] R1: 7.3 version folder and re-keyed name maps.
 - [ ] R2: 7.3 pack built and validated, version rows updated.
 - [ ] R3: server tests and a headless start on the 7.3 pack.
 - [ ] S1: version constants follow the pack.
-- [ ] S2: `v73` enabled and accepted.
+- [x] S2: `v73` enabled and accepted.
 - [ ] S3: deployment config for the chosen shape.
 - [x] T1: test copies rebuilt for 7.3.
 - [ ] T2: patch installed in a 7.3 copy.
@@ -344,3 +344,6 @@ can work around. Started together, the four "now" tasks keep four agents busy un
 - [12-14-2026] (00:27:11) Plan written from a static survey: the install, both executables, the
   patch signatures, the protocol submodule, the pack sources and the server's version handling.
   Nothing built, no client started.
+- [12-15-2026] (15:51:32) P3, C3 and S2 ticked with `v73` and client v0.1.3 merged. P3 leaves
+  about 460 small `v72` packets without a 7.3 key, for client reads. S1 stays open: the robot
+  still speaks `v72`. R2 and R3 wait on the 7.3 pack's own checks.
