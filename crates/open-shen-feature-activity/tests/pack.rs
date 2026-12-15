@@ -26,13 +26,13 @@ fn the_7_2_activity_tables_load_with_their_scrambled_cond_params() {
         .iter()
         .filter(|row| matches!(row.activity_type, TypeName::Unknown(_)));
 
-    assert_eq!(tables.activities.len(), 409);
-    assert_eq!(tables.conds.len(), 3063);
-    assert_eq!(tables.watchers.len(), 4740);
-    assert_eq!(tables.score_rewards.len(), 238);
+    assert_eq!(tables.activities.len(), by_client(&data, 409, 415));
+    assert_eq!(tables.conds.len(), by_client(&data, 3063, 3107));
+    assert_eq!(tables.watchers.len(), by_client(&data, 4740, 4811));
+    assert_eq!(tables.score_rewards.len(), by_client(&data, 238, 244));
     assert_eq!(tables.push_tips.len(), 226);
     assert_eq!(tables.treasure_seelie_regions.len(), 6);
-    assert_eq!(unknown.count(), 176);
+    assert_eq!(unknown.count(), by_client(&data, 176, 181));
 
     // The scrambled key defaults to group 0 if a later pack renames it.
     let seelie = tables.treasure_seelie_regions.get(1).unwrap();
@@ -134,4 +134,13 @@ fn the_7_2_bonus_activity_rows_load_and_gate_only_on_player_level_10() {
         .map(|line| (line.item.0, line.count))
         .collect();
     assert_eq!(rewards, [(1023, 1), (1014, 1), (1067, 1)]);
+}
+
+/// Picks the expected value for the pack's client, since each version adds rows.
+fn by_client<T>(data: &ResourcePack, v72: T, v73: T) -> T {
+    match data.codec().name {
+        "v72" => v72,
+        "v73" => v73,
+        other => panic!("no expected rows for the {other} client"),
+    }
 }

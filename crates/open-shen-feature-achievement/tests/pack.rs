@@ -41,14 +41,26 @@ fn the_7_2_codex_index_knows_every_live_entry_and_the_slime() {
     let books = tables.books_codex.iter().map(|row| row.id).collect();
     let sets = tables.reliquary_codex.iter().map(|row| row.id).collect();
 
-    assert_eq!(known(CodexType::Animal, animals), 583);
-    assert_eq!(known(CodexType::Weapon, weapons), 252);
-    assert_eq!(known(CodexType::Material, materials), 1184);
-    assert_eq!(known(CodexType::Quest, quests), 496);
+    assert_eq!(
+        known(CodexType::Animal, animals),
+        by_client(&data, 583, 585)
+    );
+    assert_eq!(
+        known(CodexType::Weapon, weapons),
+        by_client(&data, 252, 255)
+    );
+    assert_eq!(
+        known(CodexType::Material, materials),
+        by_client(&data, 1184, 1197)
+    );
+    assert_eq!(known(CodexType::Quest, quests), by_client(&data, 496, 501));
     assert_eq!(known(CodexType::View, views), 275);
-    assert_eq!(known(CodexType::Pushtips, tips), 776);
+    assert_eq!(known(CodexType::Pushtips, tips), by_client(&data, 776, 778));
     assert_eq!(known(CodexType::Books, books), 280);
-    assert_eq!(known(CodexType::Reliquary, sets), 129);
+    assert_eq!(
+        known(CodexType::Reliquary, sets),
+        by_client(&data, 129, 133)
+    );
 
     let slime = CodexInput::MonsterKilled { monster_id: MonsterId(20_011_201) };
     let unlocked = index.unlock(data.monster(), &slime);
@@ -104,4 +116,13 @@ fn the_seven_grouped_7_2_tutorials_share_one_recent_slot() {
 
     assert_eq!(group, (60_400_004..=60_400_010).collect());
     assert_eq!(limit, Some(5));
+}
+
+/// Picks the expected value for the pack's client, since each version adds rows.
+fn by_client<T>(data: &ResourcePack, v72: T, v73: T) -> T {
+    match data.codec().name {
+        "v72" => v72,
+        "v73" => v73,
+        other => panic!("no expected rows for the {other} client"),
+    }
 }

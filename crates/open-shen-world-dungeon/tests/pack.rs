@@ -72,7 +72,7 @@ fn the_handbook_lists_its_fifty_one_entrances_and_recommends_by_level() {
     let listed =
         daily_entrances(&data, SceneId(3), 1, fresh(40), |_| true, |_| false, closed).unwrap();
 
-    assert_eq!(listed.len(), 51);
+    assert_eq!(listed.len(), by_client(&data, 51, 53));
     let daily_domain = listed.iter().find(|daily| daily.config_id == 11).unwrap();
     assert_eq!(daily_domain.point_id, PointId(131));
     assert_eq!(daily_domain.recommend, Some(DungeonId(5256)));
@@ -101,9 +101,9 @@ fn every_handbook_entrance_is_explorable_at_level_10_and_only_the_default_open_o
         .collect::<Vec<_>>()
     };
 
-    assert_eq!(explorable(10).len(), 51);
+    assert_eq!(explorable(10).len(), by_client(&data, 51, 53));
     let below = explorable(9);
-    assert_eq!(below.len(), 14);
+    assert_eq!(below.len(), by_client(&data, 14, 15));
     assert!(below.contains(&1) && below.iter().all(|&config| config == 1 || config > 1000));
 }
 
@@ -177,4 +177,13 @@ fn the_weekly_trial_lists_and_admits_roster_ones_open_pool() {
     );
     assert!(admits(110, &first_pool));
     assert!(!admits(110, &closed));
+}
+
+/// Picks the expected value for the pack's client, since each version adds rows.
+fn by_client<T>(data: &ResourcePack, v72: T, v73: T) -> T {
+    match data.codec().name {
+        "v72" => v72,
+        "v73" => v73,
+        other => panic!("no expected rows for the {other} client"),
+    }
 }

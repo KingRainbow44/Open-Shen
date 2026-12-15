@@ -40,7 +40,7 @@ fn every_7_2_face_row_is_one_face_type_of_its_card_gold_1_and_platinum_2() {
         }
     }
 
-    assert_eq!(seen.len(), 1274);
+    assert_eq!(seen.len(), by_client(&data, 1274, 1284));
 }
 
 #[test]
@@ -241,4 +241,13 @@ fn every_7_2_quest_level_row_is_its_quest_s_win_step_and_only_7052604_s_level_is
     assert_eq!(start(7052604), Ok(GameId(30111)));
     assert_eq!(start(7066511), Err(Retcode::GCG_QUEST_ID_ERROR));
     assert_eq!(start(7066519), Err(Retcode::GCG_QUEST_ID_ERROR));
+}
+
+/// Picks the expected value for the pack's client, since each version adds rows.
+fn by_client<T>(data: &ResourcePack, v72: T, v73: T) -> T {
+    match data.codec().name {
+        "v72" => v72,
+        "v73" => v73,
+        other => panic!("no expected rows for the {other} client"),
+    }
 }

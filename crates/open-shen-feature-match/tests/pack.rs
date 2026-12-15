@@ -38,7 +38,10 @@ fn the_7_2_drafts_run_eleven_galleries_and_the_rest_are_activities() {
         .iter()
         .filter(|row| DraftExec::of(row) != DraftExec::Activity)
         .count();
-    assert_eq!((drafts.len(), galleries), (148, 11));
+    assert_eq!(
+        (drafts.len(), galleries),
+        by_client(&data, (148, 11), (152, 11))
+    );
     let first = drafts.get(1001).unwrap();
     assert_eq!(DraftExec::of(first), DraftExec::Gallery);
     assert!(first.need_twice_confirm && !drafts.get(4001).unwrap().need_twice_confirm);
@@ -51,4 +54,13 @@ fn the_7_2_drafts_run_eleven_galleries_and_the_rest_are_activities() {
             .all(|at| at.group_id == GroupId(133003788))
     );
     assert!(drafts.get(35001).unwrap().transfer_config.is_empty());
+}
+
+/// Picks the expected value for the pack's client, since each version adds rows.
+fn by_client<T>(data: &ResourcePack, v72: T, v73: T) -> T {
+    match data.codec().name {
+        "v72" => v72,
+        "v73" => v73,
+        other => panic!("no expected rows for the {other} client"),
+    }
 }

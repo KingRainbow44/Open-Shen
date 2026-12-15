@@ -26,7 +26,7 @@ fn the_home_tables_match_the_7_2_data() {
     let home = data.home();
 
     let module = home.modules.get(1).unwrap();
-    assert_eq!(home.modules.len(), 8);
+    assert_eq!(home.modules.len(), by_client(&data, 8, 9));
     assert_eq!(
         (module.world_scene_id, module.default_room_scene_id),
         (SceneId(2001), SceneId(2201))
@@ -41,7 +41,7 @@ fn the_home_tables_match_the_7_2_data() {
         (ItemId(372502), 86_400, 252_000)
     );
     assert_eq!(plant.home_gathers.len(), 1);
-    assert_eq!(home.default_saves.len(), 14);
+    assert_eq!(home.default_saves.len(), by_client(&data, 14, 16));
     let frame = home.furniture.get(ItemId(364501)).unwrap();
     assert_eq!(frame.special_furniture_type, "CoopPictureFrame");
     let house = home.furniture.get(ItemId(375101)).unwrap();
@@ -87,7 +87,7 @@ fn every_default_arrangement_passes_validation() {
         .iter()
         .filter_map(|row| ModuleState::new(home, row.id, home.max_level()).ok())
         .collect();
-    assert_eq!(modules.len(), 7);
+    assert_eq!(modules.len(), by_client(&data, 7, 8));
 
     for module in &modules {
         let exterior = &module.scenes[&module.exterior];
@@ -141,4 +141,13 @@ fn the_sub_space_waypoint_sends_two_metres_ahead_turned_45_degrees() {
 
     assert_eq!(offset.pos, Vec3::new(0.0, 0.0, 2.0));
     assert_eq!(offset.yaw, 45.0);
+}
+
+/// Picks the expected value for the pack's client, since each version adds rows.
+fn by_client<T>(data: &ResourcePack, v72: T, v73: T) -> T {
+    match data.codec().name {
+        "v72" => v72,
+        "v73" => v73,
+        other => panic!("no expected rows for the {other} client"),
+    }
 }

@@ -26,7 +26,7 @@ fn every_gallery_type_in_the_pack_maps_to_a_kind() {
         .map(|row| row.gallery_type.as_str())
         .collect();
 
-    assert_eq!(galleries.len(), 1649);
+    assert_eq!(galleries.len(), by_client(&data, 1649, 1683));
     assert!(unknown.is_empty(), "{unknown:?}");
 }
 
@@ -39,4 +39,13 @@ fn the_luminance_stone_row_parses_its_scores() {
     let row = data.dungeon().galleries.get(19001).unwrap();
 
     assert!(LuminanceStone::from_param(&row.param).is_some());
+}
+
+/// Picks the expected value for the pack's client, since each version adds rows.
+fn by_client<T>(data: &ResourcePack, v72: T, v73: T) -> T {
+    match data.codec().name {
+        "v72" => v72,
+        "v73" => v73,
+        other => panic!("no expected rows for the {other} client"),
+    }
 }

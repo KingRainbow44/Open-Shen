@@ -219,7 +219,7 @@ fn every_7_2_photograph_pose_item_classifies_and_names_its_pose_entry() {
         assert!(pose_entries.contains(&fetter), "{}", row.id.0);
     }
 
-    assert_eq!(items, 212);
+    assert_eq!(items, by_client(&data, 212, 220));
 }
 
 #[test]
@@ -275,7 +275,7 @@ fn every_7_2_card_game_gain_item_is_used_on_gain() {
         })
         .collect();
 
-    assert_eq!(gains.len(), 1958);
+    assert_eq!(gains.len(), by_client(&data, 1958, 1973));
     for row in gains {
         let class = classify(&data, row.id);
         assert_eq!(class, Some(ItemClass::UsedOnGain), "{}", row.id.0);
@@ -392,7 +392,7 @@ fn every_7_2_virtual_item_classifies_or_is_listed_as_unhandled() {
         }
     }
 
-    assert_eq!(virtual_items, 134);
+    assert_eq!(virtual_items, by_client(&data, 134, 136));
     assert!(wrong.is_empty(), "{wrong:?}");
     assert_eq!(
         classify(&data, ItemId(207)),
@@ -421,5 +421,14 @@ fn every_7_2_virtual_item_classifies_or_is_listed_as_unhandled() {
             classify(&data, ItemId(id)),
             Some(ItemClass::Applied(tribe_exp))
         );
+    }
+}
+
+/// Picks the expected value for the pack's client, since each version adds rows.
+fn by_client<T>(data: &ResourcePack, v72: T, v73: T) -> T {
+    match data.codec().name {
+        "v72" => v72,
+        "v73" => v73,
+        other => panic!("no expected rows for the {other} client"),
     }
 }
