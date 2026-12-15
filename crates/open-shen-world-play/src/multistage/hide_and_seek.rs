@@ -89,13 +89,15 @@ pub(super) enum InfoShape {
 }
 
 impl InfoShape {
-    /// A session named other than the pack's codec reads the 3.4 info; an unnamed one is current.
     pub(super) fn of(world: &World, uid: Uid) -> Self {
-        let codec = world.resource::<GameData>().0.codec();
         let player = world.resource::<PlayerIndex>().get(uid);
-        let version = player.and_then(|player| world.get::<ProtocolVersion>(player));
-        match version {
-            Some(named) if !named.0.is_empty() && named.0 != codec.name => Self::Classic,
+        Self::for_version(player.and_then(|player| world.get::<ProtocolVersion>(player)))
+    }
+
+    /// Only the pre-7.2 codecs read the 3.4 info; 7.2, 7.3 and an unnamed session read v4.
+    fn for_version(version: Option<&ProtocolVersion>) -> Self {
+        match version.map(|named| named.0.as_str()) {
+            Some("v65" | "v66" | "v70") => Self::Classic,
             _ => Self::V4,
         }
     }
@@ -1763,6 +1765,20 @@ mod tests {
         let skills = |uid: Uid| detail.battle_info_map[&uid.0].skill_list.clone();
         assert_eq!(skills(OWNER), [2, 4, 5]);
         assert_eq!(skills(GUEST), [9, 10, 11]);
+    }
+
+    #[test]
+    fn only_the_codecs_before_7_2_read_the_3_4_info() {
+        let named = |name: &str| InfoShape::for_version(Some(&ProtocolVersion(name.to_owned())));
+        for name in ["v65", "v66", "v70"] {
+            assert_eq!(named(name), InfoShape::Classic, "{name}");
+        }
+
+        for name in ["v72", "v73", ""] {
+            assert_eq!(named(name), InfoShape::V4, "{name}");
+        }
+
+        assert_eq!(InfoShape::for_version(None), InfoShape::V4);
     }
 
     #[test]

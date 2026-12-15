@@ -115,7 +115,7 @@ seek, Irodori chess and mechanicus kinds.
   `find`, `of_gallery`, the stage chain prepare, pick, hide, seek, settle on the map's durations, the born
   point transfers at prepare, the gallery from hide to seek's end, the end when too few entered,
   the info per client (`InfoShape`: the 7.2 `hide_and_seek_v4_info` under play type 16 with v4
-  stage types 36 to 39, or the 3.4 `hide_and_seek_info` for another named version) with official
+  stage types 36 to 39, or the 3.4 `hide_and_seek_info` for a pre-7.2 version) with official
   `fillInBattleInfo`'s map (each player's current avatar, costume, skills and ready flag, empty
   off the scene), the pick page's `picking`, `set_avatar`, `set_ready` (the ready notify, the
   last ready cutting the stage to 5 s) and `select_skills` (v4 ids held in the play as
