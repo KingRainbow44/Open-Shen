@@ -14,7 +14,7 @@ base64 = { workspace = true }
 open-shen-bootstrap = { workspace = true, features = ["http"] }
 open-shen-crypto = { workspace = true }
 open-shen-plugin-host = { workspace = true, optional = true }
-open-shen-proto = { workspace = true, features = ["v72"] }
+open-shen-proto = { workspace = true, features = ["v72", "v73"] }
 open-shen-transport = { workspace = true }
 open-shen-types = { workspace = true }
 rand = { workspace = true }

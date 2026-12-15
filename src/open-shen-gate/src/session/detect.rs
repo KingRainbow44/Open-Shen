@@ -128,13 +128,17 @@ mod tests {
     use crate::session::testing::{REGION, keys};
 
     fn token_request(ticket: &str) -> (CmdId, Vec<u8>) {
+        token_request_in(Version::V72, ticket)
+    }
+
+    fn token_request_in(version: Version, ticket: &str) -> (CmdId, Vec<u8>) {
         let packet = Packet::GetPlayerTokenReq(Box::new(GetPlayerTokenReq {
             ticket: ticket.into(),
             account_uid: "1".into(),
             ..Default::default()
         }));
         let mut body = Vec::new();
-        let cmd_id = Version::V72.encode(&packet, &mut body).unwrap();
+        let cmd_id = version.encode(&packet, &mut body).unwrap();
         (cmd_id, body)
     }
 
@@ -147,7 +151,11 @@ mod tests {
     }
 
     fn run(ticket: &str) -> Result<Detected, DetectError> {
-        let (cmd_id, body) = token_request(ticket);
+        run_in(Version::V72, ticket)
+    }
+
+    fn run_in(version: Version, ticket: &str) -> Result<Detected, DetectError> {
+        let (cmd_id, body) = token_request_in(version, ticket);
         let region = Region::new(REGION).unwrap();
         detect_version(cmd_id, &body, &keys().server_public(), &region)
     }
@@ -205,6 +213,28 @@ mod tests {
     #[test]
     fn ticket_naming_a_version_this_gate_lacks_falls_back_to_the_cmd_id() {
         assert_detected(run(&signed("OSRELWin1.0.0", REGION)), DetectedBy::CmdId);
+    }
+
+    #[test]
+    fn a_7_3_ticket_selects_v73() {
+        let detected = run_in(Version::V73, &signed("OSRELWin7.3.0", REGION)).unwrap();
+        assert_eq!(detected.version, Version::V73);
+        assert_eq!(detected.by, DetectedBy::Ticket);
+        assert_eq!(detected.client_version.as_deref(), Some("OSRELWin7.3.0"));
+    }
+
+    #[test]
+    fn a_7_2_ticket_on_a_7_3_token_request_is_a_mismatch() {
+        let result = run_in(Version::V73, &signed("OSRELWin7.2.0", REGION));
+        let mismatch = DetectError::TicketMismatch { ticket: Version::V72, packet: Version::V73 };
+        assert_eq!(result.unwrap_err(), mismatch);
+    }
+
+    #[test]
+    fn a_7_3_token_request_without_a_ticket_is_read_by_its_cmd_id() {
+        let detected = run_in(Version::V73, "").unwrap();
+        assert_eq!(detected.version, Version::V73);
+        assert_eq!(detected.by, DetectedBy::CmdId);
     }
 
     #[test]

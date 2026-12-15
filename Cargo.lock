@@ -4012,6 +4012,7 @@ dependencies = [
  "open-shen-proto-v66",
  "open-shen-proto-v70",
  "open-shen-proto-v72",
+ "open-shen-proto-v73",
  "open-shen-protobuf",
  "open-shen-protobuf-compiler",
  "thiserror",
@@ -4060,6 +4061,16 @@ dependencies = [
 
 [[package]]
 name = "open-shen-proto-v72"
+version = "0.1.5"
+dependencies = [
+ "open-shen-proto-base",
+ "open-shen-protobuf",
+ "open-shen-protobuf-compiler",
+ "thiserror",
+]
+
+[[package]]
+name = "open-shen-proto-v73"
 version = "0.1.5"
 dependencies = [
  "open-shen-proto-base",
