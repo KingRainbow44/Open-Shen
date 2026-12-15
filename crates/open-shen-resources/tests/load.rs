@@ -2207,6 +2207,15 @@ fn real_pack() -> Option<ResourcesConfig> {
     Some(ResourcesConfig { path: path.into() })
 }
 
+/// Picks the expected value for the pack's client, since each version adds rows.
+fn by_client<T>(resources: &ResourcePack, v72: T, v73: T) -> T {
+    match resources.codec().name {
+        "v72" => v72,
+        "v73" => v73,
+        other => panic!("no expected rows for the {other} client"),
+    }
+}
+
 #[test]
 fn the_real_pack_loads_without_errors() {
     let Some(config) = real_pack() else {
@@ -2592,7 +2601,7 @@ fn the_real_pack_ability_tables_match_the_7_2_data() {
     println!("ability area loaded in {:?}", started.elapsed());
 
     let ability = resources.ability();
-    assert_eq!(ability.configs.len(), 30_297);
+    assert_eq!(ability.configs.len(), by_client(&resources, 30_297, 30_790));
 
     let shield = ability
         .configs
@@ -2716,7 +2725,7 @@ fn the_real_pack_ability_tables_match_the_7_2_data() {
     }
 
     println!("{total} sites, server kinds (sites, invalid): {kinds:?}");
-    assert_eq!(total, 383_718);
+    assert_eq!(total, by_client(&resources, 383_718, 393_179));
 
     let expected = [
         ("AddClimateMeter", (36, 0)),
@@ -2810,8 +2819,10 @@ fn the_real_pack_ability_tables_match_the_7_2_data() {
         ("TriggerThrowEquipPart", (18, 0)),
         ("UseItem", (4, 0)),
     ];
+    let grown: &[(&str, (usize, usize))] = by_client(&resources, &[], &V73_GROWN_KINDS);
     let expected: BTreeMap<String, (usize, usize)> = expected
         .into_iter()
+        .chain(grown.iter().copied())
         .map(|(name, counts)| (name.to_owned(), counts))
         .collect();
     assert_eq!(kinds, expected);
@@ -2842,6 +2853,51 @@ fn the_real_pack_ability_tables_match_the_7_2_data() {
     assert_eq!(ability.reactions.by_attack_tag["BurningDamage"], "Burning");
     assert_eq!(ability.reactions.amplify["Melt"]["Fire"], 1.0);
 }
+
+/// The kinds whose site count 7.3 raised, at their 7.3 counts.
+const V73_GROWN_KINDS: [(&str, (usize, usize)); 41] = [
+    ("AttachAbilityStateResistance", (800, 0)),
+    ("AvatarCombatMixin", (47, 0)),
+    ("AvatarSkillStart", (855, 0)),
+    ("AvatarSteerByCameraMixin", (77, 0)),
+    ("ChangeGadgetState", (2_127, 0)),
+    ("ChangeTag", (1_104, 0)),
+    ("CopyGlobalValue", (2_127, 0)),
+    ("CostStaminaMixin", (47, 0)),
+    ("CreateGadget", (4_550, 0)),
+    ("DamageByAttackValue", (1_683, 0)),
+    ("DebugLog", (5_646, 0)),
+    ("ElementShieldMixin", (257, 0)),
+    ("EquipAffixStart", (51, 0)),
+    ("FieldEntityCountChangeMixin", (82, 0)),
+    ("GenerateElemBall", (427, 0)),
+    ("GetFightProperty", (305, 0)),
+    ("GlobalMainShieldMixin", (51, 0)),
+    ("GlobalSubShieldMixin", (46, 0)),
+    ("HealHP", (763, 0)),
+    ("KillSelf", (5_573, 0)),
+    ("KillServerGadget", (161, 0)),
+    ("LoseHP", (578, 0)),
+    ("ModifyAvatarSkillCD", (150, 0)),
+    ("ModifyDamageCountMixin", (50, 0)),
+    ("ModifyDamageMixin", (1_715, 0)),
+    ("MonsterDefendMixin", (69, 0)),
+    ("ReviveDeadAvatar", (31, 0)),
+    ("ReviveElemEnergy", (367, 0)),
+    ("ReviveStamina", (78, 0)),
+    ("ServerFinishWatcherMixin", (117, 0)),
+    ("ServerLuaCall", (3_159, 0)),
+    ("ServerLuaTriggerEvent", (914, 0)),
+    ("ServerMonsterLog", (768, 0)),
+    ("SetGlobalValueByTargetDistance", (87, 0)),
+    ("SetGlobalValueToOverrideMap", (1_920, 0)),
+    ("SetGlobalValueV2", (15_590, 0)),
+    ("SetOverrideMapValue", (2_393, 0)),
+    ("SetRandomOverrideMapValue", (442, 0)),
+    ("SetSystemValueToOverrideMap", (950, 0)),
+    ("Summon", (277, 0)),
+    ("TriggerAttackEvent", (7_089, 0)),
+];
 
 /// The source of each `CopyGlobalValue` into a reaction damage key, the only copies that run.
 fn reaction_damage_copies(ability: &AbilityTables) -> Vec<ActionTarget> {
@@ -3075,20 +3131,20 @@ fn the_real_pack_quest_rows_match_the_7_2_data() {
     let resources = ResourcePack::load(&config, &[Area::Quest]).unwrap();
 
     let quest = resources.quest();
-    assert_eq!(quest.mains.len(), 4543);
-    assert_eq!(quest.subs.len(), 34249);
-    assert_eq!(quest.chapters.len(), 436);
+    assert_eq!(quest.mains.len(), by_client(&resources, 4543, 4572));
+    assert_eq!(quest.subs.len(), by_client(&resources, 34249, 34553));
+    assert_eq!(quest.chapters.len(), by_client(&resources, 436, 442));
     assert_eq!(quest.tribal_chapters.len(), 18);
     assert_eq!(
         quest.tribal_chapters.get(4).unwrap().chapter_id,
         ChapterId(2055)
     );
-    assert_eq!(quest.global_vars.len(), 1510);
+    assert_eq!(quest.global_vars.len(), by_client(&resources, 1510, 1534));
     assert_eq!(quest.global_vars.get(7006702).unwrap().groups, [610301006]);
     assert_eq!(quest.inference.pages.len(), 55);
     assert_eq!(quest.inference.words.len(), 296);
     assert_eq!(quest.inference.conclusions.len(), 55);
-    assert_eq!(quest.talk.talks.len(), 45699);
+    assert_eq!(quest.talk.talks.len(), by_client(&resources, 45699, 46168));
     assert_eq!(quest.giving.givings.len(), 815);
     assert_eq!(quest.giving.groups.len(), 652);
     assert_eq!(quest.bargains.len(), 11);
@@ -3113,7 +3169,7 @@ fn the_real_pack_quest_rows_match_the_7_2_data() {
         (5, 41)
     );
     assert_eq!(quest.personal_lines.len(), 49);
-    assert_eq!(quest.res_collections.len(), 187);
+    assert_eq!(quest.res_collections.len(), by_client(&resources, 187, 189));
     assert_eq!(quest.anecdotes.len(), 161);
     assert!(quest.anecdotes.get(100001).is_some());
     assert_eq!(quest.anecdote_areas.len(), 8);
@@ -3315,10 +3371,10 @@ fn the_real_pack_player_rows_match_the_7_2_data() {
         .map(|row| row.level)
         .collect();
     assert_eq!(expedition_levels, [26, 31, 36]);
-    assert_eq!(avatar.open_states.len(), 710);
+    assert_eq!(avatar.open_states.len(), by_client(&resources, 710, 718));
 
     let with_conds = avatar.open_states.iter().filter(|row| !row.cond.is_empty());
-    assert_eq!(with_conds.count(), 154);
+    assert_eq!(with_conds.count(), by_client(&resources, 154, 155));
 
     assert!(avatar.open_states.get(3).unwrap().default_state);
 
@@ -3338,7 +3394,10 @@ fn the_real_pack_player_rows_match_the_7_2_data() {
     assert_eq!(world_level_7.player_level_upper_limit, 55);
     assert_eq!(world_level_7.unlock_player_level, 50);
     assert_eq!(world_level_7.unlock_main_quest_id, MainQuestId(25011));
-    assert_eq!(avatar.profile_pictures.len(), 191);
+    assert_eq!(
+        avatar.profile_pictures.len(),
+        by_client(&resources, 191, 193)
+    );
     assert_eq!(
         avatar.profile_pictures.get(11).unwrap().unlock_param,
         200501
@@ -3357,13 +3416,23 @@ fn the_real_pack_player_rows_match_the_7_2_data() {
         .collect();
     assert_eq!(
         unlock_types,
-        [
-            ("ByAvatar", 126),
-            ("ByCostume", 30),
-            ("ByDefault", 2),
-            ("ByItem", 3),
-            ("ByParentQuest", 30)
-        ]
+        by_client(
+            &resources,
+            [
+                ("ByAvatar", 126),
+                ("ByCostume", 30),
+                ("ByDefault", 2),
+                ("ByItem", 3),
+                ("ByParentQuest", 30)
+            ],
+            [
+                ("ByAvatar", 128),
+                ("ByCostume", 30),
+                ("ByDefault", 2),
+                ("ByItem", 3),
+                ("ByParentQuest", 30)
+            ]
+        )
     );
 
     let overflow = avatar.overflow_transforms.get(ItemId(102)).unwrap();
@@ -3407,7 +3476,7 @@ fn the_real_pack_scene_rows_match_the_7_2_data() {
     let resources = ResourcePack::load(&config, &[Area::Scene]).unwrap();
 
     let scene = resources.scene();
-    assert_eq!(scene.scenes.len(), 2431);
+    assert_eq!(scene.scenes.len(), by_client(&resources, 2431, 2488));
     assert_eq!(
         scene.scenes.get(SceneId(3)).unwrap().scene_type,
         SceneType::World
@@ -3417,7 +3486,7 @@ fn the_real_pack_scene_rows_match_the_7_2_data() {
         .scenes
         .iter()
         .filter(|row| row.scene_type == SceneType::Unknown);
-    assert_eq!(unknown.count(), 37);
+    assert_eq!(unknown.count(), by_client(&resources, 37, 40));
 
     let with_subtype = scene.scenes.iter().filter(|row| !row.subtype.is_empty());
     assert_eq!(with_subtype.count(), 36);
@@ -3427,13 +3496,13 @@ fn the_real_pack_scene_rows_match_the_7_2_data() {
     assert_eq!(mondstadt.scene_id, SceneId(3));
     assert_eq!(mondstadt.area_type, WorldAreaType::Level1);
     assert_eq!(mondstadt.area_id1, 1);
-    assert_eq!(scene.scene_tags.len(), 1236);
+    assert_eq!(scene.scene_tags.len(), by_client(&resources, 1236, 1253));
 
     let with_conds = scene.scene_tags.iter().filter(|row| !row.cond.is_empty());
     assert_eq!(with_conds.count(), 8);
 
     let skipping = scene.scene_tags.iter().filter(|row| row.is_skip_loading);
-    assert_eq!(skipping.count(), 905);
+    assert_eq!(skipping.count(), by_client(&resources, 905, 920));
 
     assert!(scene.scene_tags.get(1179).unwrap().is_skip_loading);
     assert!(!scene.scene_tags.get(1101).unwrap().is_skip_loading);
@@ -3463,7 +3532,7 @@ fn the_real_pack_scene_rows_match_the_7_2_data() {
 
     let cooldowns = scene.level_tag_groups.iter().map(|row| row.change_cd_s);
     assert_eq!(cooldowns.filter(|&cd| cd == 3).count(), 12);
-    assert_eq!(scene.weathers.len(), 1961);
+    assert_eq!(scene.weathers.len(), by_client(&resources, 1961, 1981));
 
     let sunny = scene.weathers.get(1).unwrap();
     assert_eq!(sunny.weather_area_id, 1);
@@ -3475,11 +3544,11 @@ fn the_real_pack_scene_rows_match_the_7_2_data() {
     assert!(sunny.is_use_default);
 
     let fixed = scene.weathers.iter().filter(|row| row.is_use_default);
-    assert_eq!(fixed.count(), 1276);
-    assert_eq!(scene.world_area_shapes.len(), 16);
+    assert_eq!(fixed.count(), by_client(&resources, 1276, 1277));
+    assert_eq!(scene.world_area_shapes.len(), by_client(&resources, 16, 20));
 
     let teyvat = &scene.world_area_shapes[&SceneId(3)];
-    assert_eq!(teyvat.level1.len(), 49);
+    assert_eq!(teyvat.level1.len(), by_client(&resources, 49, 67));
 
     let area1 = &teyvat.level1[&1];
     assert_eq!(area1.road_points.len(), 74);
@@ -3574,7 +3643,7 @@ fn the_real_pack_scene_rows_match_the_7_2_data() {
     let seelie = scene.point_arrays.get(SceneId(3), 300200001).unwrap();
     assert!(!seelie.platform_point_list.is_empty());
 
-    assert_eq!(scene.routes.len(), 11636);
+    assert_eq!(scene.routes.len(), by_client(&resources, 11636, 14322));
 
     // The seelie route of group 131061695, which the region enter sets.
     let route = scene.routes.get(SceneId(3), 310600152).unwrap();
@@ -3606,7 +3675,7 @@ fn the_real_pack_gadget_rows_match_the_7_2_data() {
     let resources = ResourcePack::load(&config, &[Area::Gadget]).unwrap();
 
     let gadget = resources.gadget();
-    assert_eq!(gadget.gadgets.len(), 31682);
+    assert_eq!(gadget.gadgets.len(), by_client(&resources, 31682, 32646));
     assert_eq!(gadget.chains.len(), 11);
     assert!(gadget.chains.get(100005).unwrap().is_allow_lua_revise);
     assert_eq!(
@@ -3635,7 +3704,7 @@ fn the_real_pack_gadget_rows_match_the_7_2_data() {
         gadget.interacts.get(1).unwrap().action_list[0].param,
         [201, 0]
     );
-    assert_eq!(gadget.props.len(), 327);
+    assert_eq!(gadget.props.len(), by_client(&resources, 327, 341));
 
     let leaves = gadget.props.get(GadgetId(70220001)).unwrap();
     assert_eq!(
@@ -3796,7 +3865,7 @@ fn the_real_pack_monster_rows_match_the_7_2_data() {
     .unwrap();
 
     let monster = resources.monster();
-    assert_eq!(monster.monsters.len(), 3518);
+    assert_eq!(monster.monsters.len(), by_client(&resources, 3518, 3574));
 
     let hili = monster.monsters.get(MonsterId(21010101)).unwrap();
     assert_eq!(hili.monster_name, "Hili_None_01");
@@ -3813,7 +3882,7 @@ fn the_real_pack_monster_rows_match_the_7_2_data() {
         .monsters
         .iter()
         .filter(|row| !row.vision_level.is_empty());
-    assert_eq!(with_level.count(), 768);
+    assert_eq!(with_level.count(), by_client(&resources, 768, 811));
     assert_eq!(monster.curves.len(), 200);
 
     let describe = monster.describes.get(10101).unwrap();
@@ -3839,7 +3908,7 @@ fn the_real_pack_monster_rows_match_the_7_2_data() {
     let describe_id = |id| monster.creature_describe_id(MonsterId(id));
     assert_eq!(describe_id(28020307), Some(28020307));
     assert_eq!(describe_id(21010101), Some(10101));
-    assert_eq!(monster.affixes.len(), 1795);
+    assert_eq!(monster.affixes.len(), by_client(&resources, 1795, 1801));
     assert_eq!(
         monster.affixes.get(1001).unwrap().ability_name,
         ["MonsterAffix_Bash"]
@@ -3891,12 +3960,15 @@ fn the_real_pack_monster_rows_match_the_7_2_data() {
         .unwrap();
     assert_eq!(grass.weights[0].animal_id, 70590008);
     assert_eq!(grass.weights[0].alive_hours.get(&18), Some(&24));
-    assert_eq!(resources.npc().npcs.len(), 15494);
+    assert_eq!(
+        resources.npc().npcs.len(),
+        by_client(&resources, 15494, 15696)
+    );
     assert_eq!(resources.dungeon().challenges.len(), 963);
 
     let dungeon = resources.dungeon();
-    assert_eq!(dungeon.dungeons.len(), 2426);
-    assert_eq!(dungeon.passes.len(), 405);
+    assert_eq!(dungeon.dungeons.len(), by_client(&resources, 2426, 2478));
+    assert_eq!(dungeon.passes.len(), by_client(&resources, 405, 407));
 
     let roster = dungeon.rosters.get(1).unwrap();
     assert_eq!((dungeon.rosters.len(), roster.roster_pool.len()), (1, 7));
@@ -3908,7 +3980,7 @@ fn the_real_pack_monster_rows_match_the_7_2_data() {
     assert_eq!(fight.settle_shows[0], "SETTLE_SHOW_TIME_COST");
 
     let dynamic = dungeon.dungeons.iter().filter(|row| row.is_dynamic_level);
-    assert_eq!(dynamic.count(), 401);
+    assert_eq!(dynamic.count(), by_client(&resources, 401, 415));
 
     let first_passes = dungeon
         .dungeons
@@ -3923,19 +3995,19 @@ fn the_real_pack_monster_rows_match_the_7_2_data() {
         );
     }
 
-    assert_eq!(dungeon.entries.len(), 151);
+    assert_eq!(dungeon.entries.len(), by_client(&resources, 151, 153));
 
     let trials = dungeon
         .entries
         .iter()
         .filter(|row| row.entry_type == DungeonEntryRow::TRIAL);
-    assert_eq!(trials.count(), 13);
+    assert_eq!(trials.count(), by_client(&resources, 13, 14));
 
     let handbook = dungeon
         .entries
         .iter()
         .filter(|row| row.is_show_in_adv_handbook);
-    assert_eq!(handbook.count(), 51);
+    assert_eq!(handbook.count(), by_client(&resources, 51, 53));
 
     let kill_type = dungeon.passes.get(4).unwrap();
     assert_eq!(
@@ -3977,8 +4049,11 @@ fn the_real_pack_fetter_and_expedition_rows_match_the_7_2_data() {
         .map(|card| (card.fetter_level, card.reward_id))
         .collect();
     assert_eq!(card, [(10, RewardId(241001))]);
-    assert_eq!(avatar.fetter_cards.len(), 126);
-    assert_eq!(avatar.fetters.len(), 9330 + 126 + 990 + 590 + 372);
+    assert_eq!(avatar.fetter_cards.len(), by_client(&resources, 126, 128));
+    assert_eq!(
+        avatar.fetters.len(),
+        by_client(&resources, 9330 + 126 + 990 + 590 + 372, 11632)
+    );
 
     let masters: Vec<AvatarId> = avatar
         .avatars
@@ -4050,7 +4125,7 @@ fn the_real_pack_avatar_rows_match_the_7_2_data() {
         )
     });
 
-    assert_eq!(five_star.count(), 89);
+    assert_eq!(five_star.count(), by_client(&resources, 89, 91));
 
     let extra_prop = avatar.extra_props.get(1001).unwrap();
     let extra_props: Vec<_> = extra_prop
@@ -4112,7 +4187,7 @@ fn the_real_pack_avatar_rows_match_the_7_2_data() {
     let traveller = avatar.avatars.get(AvatarId(10000005)).unwrap();
     assert_eq!(traveller.cand_skill_depot_ids.len(), 8);
     assert_eq!(traveller.cand_skill_depot_ids[3], SkillDepotId(504));
-    assert_eq!(avatar.skill_depots.len(), 171);
+    assert_eq!(avatar.skill_depots.len(), by_client(&resources, 171, 173));
 
     let depot = avatar.skill_depots.get(SkillDepotId(201)).unwrap();
     assert_eq!(
@@ -4175,7 +4250,7 @@ fn the_real_pack_avatar_rows_match_the_7_2_data() {
         .iter()
         .map(|row| row.inherent_proud_skill_opens.len())
         .sum();
-    assert_eq!(opens, 477);
+    assert_eq!(opens, by_client(&resources, 477, 485));
 
     assert!(
         avatar
@@ -4227,13 +4302,13 @@ fn the_real_pack_avatar_rows_match_the_7_2_data() {
     assert_eq!(burst.cd_time_s, 20.0);
 
     let cooling = avatar.skills.iter().filter(|row| row.cd_time_s > 0.0);
-    assert_eq!(cooling.count(), 641);
+    assert_eq!(cooling.count(), by_client(&resources, 641, 647));
 
     let ignoring = avatar.skills.iter().filter(|row| row.ignore_cd_minus_ratio);
-    assert_eq!(ignoring.count(), 324);
+    assert_eq!(ignoring.count(), by_client(&resources, 324, 325));
 
     let slotted = avatar.skills.iter().filter(|row| row.cd_slot != 0);
-    assert_eq!(slotted.count(), 29);
+    assert_eq!(slotted.count(), by_client(&resources, 29, 31));
 
     let shared: Vec<u32> = avatar
         .skills
@@ -4251,11 +4326,11 @@ fn the_real_pack_avatar_rows_match_the_7_2_data() {
         .skills
         .iter()
         .filter(|row| row.cost_elem_type != ElementType::None);
-    assert_eq!(with_element.count(), 158);
-    assert_eq!(avatar.costumes.len(), 164);
+    assert_eq!(with_element.count(), by_client(&resources, 158, 161));
+    assert_eq!(avatar.costumes.len(), by_client(&resources, 164, 166));
     assert_eq!(
         avatar.costumes.iter().filter(|row| row.is_default).count(),
-        134
+        by_client(&resources, 134, 136)
     );
 
     let fruhling = avatar.costumes.get(200201).unwrap();
@@ -4273,7 +4348,7 @@ fn the_real_pack_avatar_rows_match_the_7_2_data() {
     assert_eq!(default_unlock, [200302, 202101, 204101, 204501]);
     assert_eq!(avatar.flycloaks.len(), 19);
     assert!(avatar.flycloaks.contains(140001) && avatar.flycloaks.contains(140019));
-    assert_eq!(avatar.proud_skills.len(), 6371);
+    assert_eq!(avatar.proud_skills.len(), by_client(&resources, 6371, 6469));
 
     let upgrade = avatar.proud_skills.get(23202).unwrap();
     assert_eq!((upgrade.proud_skill_group_id, upgrade.level), (232, 2));
@@ -4294,7 +4369,7 @@ fn the_real_pack_avatar_rows_match_the_7_2_data() {
     assert_eq!(passive.add_props.len(), 1);
     assert_eq!(passive.add_props[0].prop_type, FightProp::WaterAddHurt);
     assert_eq!(passive.add_props[0].value, 0.2);
-    assert_eq!(avatar.talents.len(), 774);
+    assert_eq!(avatar.talents.len(), by_client(&resources, 774, 786));
 
     let talent = avatar.talents.get(22).unwrap();
     assert_eq!(talent.main_cost_item_id, ItemId(1102));
@@ -4322,7 +4397,10 @@ fn the_real_pack_weapon_rows_match_the_7_2_data() {
     let resources = ResourcePack::load(&config, &[Area::Weapon]).unwrap();
 
     let weapons = &resources.weapon().weapons;
-    assert_eq!(weapons.iter().filter(|row| row.rank_level == 5).count(), 91);
+    assert_eq!(
+        weapons.iter().filter(|row| row.rank_level == 5).count(),
+        by_client(&resources, 91, 93)
+    );
 
     let dull = weapons.get(ItemId(11101)).unwrap();
     assert_eq!(dull.gadget_id, GadgetId(50011101));
@@ -4347,7 +4425,7 @@ fn the_real_pack_weapon_rows_match_the_7_2_data() {
     assert_eq!(dull.enhance_rule, 0);
     assert_eq!(
         weapons.iter().filter(|row| row.enhance_rule != 0).count(),
-        34
+        by_client(&resources, 34, 35)
     );
 
     let levels = &resources.weapon().levels;
@@ -4397,7 +4475,10 @@ fn the_real_pack_destroy_rules_match_the_7_2_data() {
     ));
 
     let relics = item.reliquaries.iter();
-    assert_eq!(relics.filter(|row| returns(row.destroy_rule)).count(), 2525);
+    assert_eq!(
+        relics.filter(|row| returns(row.destroy_rule)).count(),
+        by_client(&resources, 2525, 2545)
+    );
 
     let relic = item.reliquaries.get(ItemId(51110)).unwrap();
     assert!(returns(relic.destroy_rule));
@@ -4494,7 +4575,7 @@ fn the_real_pack_seeds_the_3_4_strongbox_drops_and_the_known_7_2_ones() {
     let resources = ResourcePack::load(&config, &[Area::Craft, Area::Drop]).unwrap();
 
     let recipes = &resources.craft().reliquary_decomposes;
-    assert_eq!(recipes.len(), 40);
+    assert_eq!(recipes.len(), by_client(&resources, 40, 42));
     if recipes.iter().all(|recipe| recipe.drop_id == DropId(0)) {
         eprintln!("skipped: the pack predates the seeded strongbox `dropId`");
         return;
@@ -4530,16 +4611,16 @@ fn the_real_pack_item_rows_match_the_7_2_data() {
     let resources = ResourcePack::load(&config, &[Area::Item, Area::Drop]).unwrap();
 
     let item = resources.item();
-    assert_eq!(item.materials.len(), 10679);
+    assert_eq!(item.materials.len(), by_client(&resources, 10679, 10781));
 
     let virtual_rows = item
         .materials
         .iter()
         .filter(|row| row.item_type == ItemType::Virtual);
-    assert_eq!(virtual_rows.count(), 134);
+    assert_eq!(virtual_rows.count(), by_client(&resources, 134, 136));
 
     let on_gain = item.materials.iter().filter(|row| row.use_on_gain);
-    assert_eq!(on_gain.count(), 3378);
+    assert_eq!(on_gain.count(), by_client(&resources, 3378, 3410));
     // Phlogiston (`ITEM_USE_ADD_PHLOGISTON`) and a codex book page are used on gain, ore is not.
     for (id, use_on_gain) in [(120961, true), (100178, true), (104013, false)] {
         let row = item.materials.get(ItemId(id)).unwrap();
@@ -4623,7 +4704,7 @@ fn the_real_pack_item_rows_match_the_7_2_data() {
         satiation
             .filter(|row| !row.satiation_params.is_empty())
             .count(),
-        357
+        by_client(&resources, 357, 362)
     );
 
     let fake = item.materials.get(ItemId(145)).unwrap();
@@ -4671,7 +4752,7 @@ fn the_real_pack_item_rows_match_the_7_2_data() {
     assert_eq!(falcon.add_props[0].prop_type, FightProp::AttackPercent);
     assert_eq!(falcon.add_props[0].value, 0.2);
     assert_eq!(item.reliquary_affixes.get(101021).unwrap().prop_value, 23.9);
-    assert_eq!(item.reliquaries.len(), 4352);
+    assert_eq!(item.reliquaries.len(), by_client(&resources, 4352, 4412));
     // A 5-star bracer of one set comes as a 3 and a 4 sub stat id.
     for (id, append_prop_num) in [(81543, 3), (81544, 4)] {
         let relic = item.reliquaries.get(ItemId(id)).unwrap();
@@ -4686,7 +4767,7 @@ fn the_real_pack_item_rows_match_the_7_2_data() {
         item.reliquaries.get(ItemId(20002)).unwrap().append_prop_num,
         0
     );
-    assert_eq!(item.furniture.len(), 2541);
+    assert_eq!(item.furniture.len(), by_client(&resources, 2541, 2577));
     assert_eq!(
         item.furniture.get(ItemId(369101)).unwrap().stack_limit,
         9999
@@ -4873,7 +4954,7 @@ fn the_real_pack_watcher_rows_match_the_7_2_data() {
     let resources = ResourcePack::load(&config, &[Area::Watcher]).unwrap();
 
     let watcher = resources.watcher();
-    assert_eq!(watcher.globals.len(), 973);
+    assert_eq!(watcher.globals.len(), by_client(&resources, 973, 975));
     assert_eq!(
         watcher.globals.iter().filter(|row| row.is_disuse).count(),
         120
@@ -4889,7 +4970,7 @@ fn the_real_pack_watcher_rows_match_the_7_2_data() {
         WatcherPredicateType::QuestFinish
     );
     assert_eq!(first.predicate_configs[0].params, [35101, 0]);
-    assert_eq!(watcher.push_tips.len(), 1826);
+    assert_eq!(watcher.push_tips.len(), by_client(&resources, 1826, 1868));
 
     let tip = watcher.push_tips.get(1001).unwrap();
     assert_eq!((tip.watcher_id, tip.reward_id), (1001, 300001));
@@ -4911,7 +4992,7 @@ fn the_real_pack_world_watcher_rows_load() {
     let resources = ResourcePack::load(&config, &[Area::Watcher]).unwrap();
 
     let worlds = &resources.watcher().worlds;
-    assert_eq!(worlds.len(), 147);
+    assert_eq!(worlds.len(), by_client(&resources, 147, 152));
     assert_eq!(worlds.iter().filter(|row| row.is_disuse).count(), 3);
 
     let offering = worlds.get(100001001).unwrap();
@@ -4950,7 +5031,14 @@ fn the_real_pack_achievement_and_codex_rows_match_the_7_2_data() {
         tables.books_codex.len(),
         tables.reliquary_codex.len(),
     );
-    assert_eq!(counts, (2073, 75, 591, 256, 1192, 507, 279, 807, 298, 129));
+    assert_eq!(
+        counts,
+        by_client(
+            &resources,
+            (2073, 75, 591, 256, 1192, 507, 279, 807, 298, 129),
+            (2087, 75, 593, 259, 1205, 512, 279, 809, 298, 133)
+        )
+    );
 
     let disused = tables.achievements.iter().filter(|row| row.is_disuse);
     assert_eq!(disused.count(), 163);
@@ -4982,7 +5070,14 @@ fn the_real_pack_tower_rows_match_the_7_2_data() {
         tower.rewards.len(),
         tower.buffs.len(),
     );
-    assert_eq!(counts, (126, 145, 435, 180, 36));
+    assert_eq!(
+        counts,
+        by_client(
+            &resources,
+            (126, 145, 435, 180, 36),
+            (127, 147, 441, 192, 36)
+        )
+    );
 
     assert!(tower.overrides.is_empty());
 
@@ -5029,7 +5124,7 @@ fn the_real_pack_role_combat_rows_match_the_7_2_data() {
         role_combat.schedules.len(),
         role_combat.avatar_configs.len(),
     );
-    assert_eq!(counts, (33, 31));
+    assert_eq!(counts, by_client(&resources, (33, 31), (34, 32)));
 
     let schedule = role_combat.schedules.get(31).unwrap();
     let begin = LocalTime::parse("2026-11-01 04:00:00").unwrap();
@@ -5066,7 +5161,10 @@ fn the_real_pack_exploration_rows_match_the_7_2_data() {
         tables.investigation_targets.len(),
         tables.investigation_monsters.len(),
     );
-    assert_eq!(handbook, (22, 254, 105));
+    assert_eq!(
+        handbook,
+        by_client(&resources, (22, 254, 105), (22, 256, 106))
+    );
 
     let fatui = tables.monster_category(MonsterId(23040101));
     assert_eq!(fatui.map(MonsterCategory::code), Some(2));
@@ -5328,7 +5426,7 @@ fn the_real_pack_sale_8_raises_weapon_13419_upgrades_by_half() {
     let sales = &resources.activity().sales;
     let sale = sales.get(8).unwrap().weapon_upgrade().unwrap();
     assert_eq!((sale.weapon, sale.ratio), (ItemId(13_419), 1.5));
-    assert_eq!(sales.len(), 23);
+    assert_eq!(sales.len(), by_client(&resources, 23, 24));
 }
 
 #[test]
@@ -6152,7 +6250,10 @@ fn the_real_pack_trial_avatar_activity_rows_match_the_7_2_data() {
     let resources = ResourcePack::load(&config, &[Area::Activity]).unwrap();
 
     let tables = &resources.activity().trial_avatar;
-    assert_eq!((tables.schedules.len(), tables.trials.len()), (15, 122));
+    assert_eq!(
+        (tables.schedules.len(), tables.trials.len()),
+        by_client(&resources, (15, 122), (15, 124))
+    );
 
     let schedule = tables.schedules.get(5_002_003).unwrap();
     assert_eq!(schedule.avatar_index_id_list, [7, 12, 9, 13, 0]);
@@ -6347,7 +6448,7 @@ fn the_real_pack_deletes_map_marks_on_scenes_4_7_and_9() {
     assert!(!deleting(3));
 
     let flagged = scenes.iter().filter(|row| row.is_delete_map_mark_point);
-    assert_eq!(flagged.count(), 77);
+    assert_eq!(flagged.count(), by_client(&resources, 77, 86));
 }
 
 #[test]
@@ -6467,7 +6568,7 @@ fn the_real_pack_world_home_and_play_table_readers_match_the_7_2_data() {
     let server = home.server_gadgets.get(ItemId(371118)).unwrap();
     assert_eq!(home.server_gadgets.len(), 1);
     assert_eq!(server.server_gadget_id, GadgetId(77309001));
-    assert_eq!(home.suites.len(), 111);
+    assert_eq!(home.suites.len(), by_client(&resources, 111, 120));
 
     let dungeon = resources.dungeon();
     let types: Vec<_> = dungeon
