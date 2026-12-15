@@ -10,7 +10,7 @@ client patch, protocol and resource pack all target 7.2 (`accept_versions = ["7.
 dispatch config, pack `client_version = "7.2.0"`). Kobe chose "look into 7.3 support"; the demo
 stays on 7.2 meanwhile."
 
-"Read first: `/home/kobed/Projects/open-shen/AGENTS.md`, `AGENTS.local.md` (names you may use as
+"Read first: `[local repository]/AGENTS.md`, `AGENTS.local.md` (names you may use as
 references but must never write into tracked files), the client patch plan
 `docs/agents/077_CLIENT.md` and `src/open-shen-client` (signature scanning `src/scan/sites.rs`,
 hooks), the protocol pipeline (submodule `crates/open-shen-proto`, its repo
