@@ -80,6 +80,7 @@ message AdminOp
   field 20 reset_avatar_rename ResetAvatarRename implicit oneof op
   field 21 world_members WorldMembersOp implicit oneof op
   field 22 teleport_to_player TeleportToPlayerOp implicit oneof op
+  field 24 grant_artifact GrantArtifactOp implicit oneof op
 message AnnounceOp
   field 1 text string implicit
   field 2 seconds uint32 implicit
@@ -609,6 +610,11 @@ message GlobalMailNotify
   field 1 id uint32 implicit
 message GodmodeOp
   field 1 on bool implicit
+message GrantArtifactOp
+  field 1 item_id uint32 implicit
+  field 2 level uint32 implicit
+  field 3 main_prop_id uint32 implicit
+  field 4 append_prop_ids uint32 repeated
 message GrantItems
   field 1 items open_shen.common.ItemCount repeated
   field 2 reason uint32 implicit

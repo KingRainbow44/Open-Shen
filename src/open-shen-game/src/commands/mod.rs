@@ -68,6 +68,7 @@ pub struct Commands(pub Arc<CommandRegistry>);
 pub fn stock_commands() -> Vec<CommandDef<Handler>> {
     vec![
         server::announce(),
+        player::give::artifact(),
         player::give::give(),
         player::ops::godmode(),
         player::ops::heal(),
@@ -138,6 +139,7 @@ mod tests {
     fn each_stock_commands_canonical_line_parses_back_to_the_same_args() {
         let lines = [
             r#"announce 60 Say "hi" now"#,
+            "artifact give @s 900101 main=90001 level=0 sub=901021,901051",
             "g @s mora 10",
             "god Lumine off",
             "h @100000002",
@@ -189,6 +191,7 @@ mod tests {
         let lines = [
             "announce 60 Hello",
             "give @s mora",
+            "artifact give @s 900101 main=90001",
             "give @s mora 10",
             "godmode @s on",
             "godmode @s off",

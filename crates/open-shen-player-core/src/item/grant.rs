@@ -9,13 +9,14 @@ use open_shen_resources::{
 use open_shen_types::{AvatarId, DropId, Guid, ItemCount, ItemId, ItemLimitType, ItemType};
 use tracing::{debug, error, warn};
 
-use super::equipment::{EquipInit, ItemError, spawn_equipment};
+use super::equipment::{EquipInit, ItemError, insert_reliquary, spawn_equipment};
 use super::limits::output::{check_output_limit, limit_output, roll_drop};
 use super::limits::{LegendaryKeyLimit, relic_count, stack_kinds, weapon_count};
 use super::notify::{
     BagCheck, Exceeded, queue_change, queue_hint, queue_stack_change, send_exceed_limit,
     send_store_change,
 };
+use super::relic::{ArtifactGrant, ArtifactGrantError};
 use super::stacks::{
     ActivityCoins, CurrencyDebt, ItemHistory, ItemStacks, Stack, UsedUnlocks, count,
 };
@@ -100,16 +101,57 @@ pub fn grant(
         report.lost.push(line);
     }
 
-    let quest_id = reason.quest_id;
-    let reason = reason.reason_type;
-    add_lines(world, player, &lines, reason, &mut report);
-    if report.obtained.is_empty() {
-        return report;
+    add_lines(world, player, &lines, reason.reason_type, &mut report);
+    finish_grant(world, player, reason, &mut report.obtained);
+
+    report
+}
+
+/// An exact GM grant leaves the player's main stat guarantee untouched.
+pub fn grant_artifact(
+    world: &mut World,
+    player: Entity,
+    request: ArtifactGrant,
+) -> Result<(), ArtifactGrantError> {
+    let item = request.item_id;
+    let relic = request.into_reliquary(&world.resource::<GameData>().0)?;
+    let reason = ActionReason::limited(ActionReasonType::GM, ItemLimitType::GM);
+    let line = ItemCount { item, count: 1 };
+    check_grant(world, player, &[line], reason).map_err(ArtifactGrantError::Bag)?;
+    if relic_count(world, player) >= world.resource::<BagLimits>().relics.hard {
+        return Err(ArtifactGrantError::Bag(Retcode::ITEM_EXCEED_LIMIT));
     }
 
-    mark_new(world, player, &mut report.obtained);
-    queue_hint(world, player, reason, quest_id, &report.obtained);
-    let items = report.obtained.clone();
+    let entity = insert_reliquary(world, player, relic)?;
+    queue_change(world, player, entity);
+    let mut obtained = [ObtainedItem {
+        item_id: item,
+        count: 1,
+        guid: world.get::<ObjectGuid>(entity).map(|guid| guid.0),
+        new: false,
+        by_overflow_transform: false,
+    }];
+
+    finish_grant(world, player, reason, &mut obtained);
+
+    Ok(())
+}
+
+fn finish_grant(
+    world: &mut World,
+    player: Entity,
+    reason: ActionReason,
+    obtained: &mut [ObtainedItem],
+) {
+    if obtained.is_empty() {
+        return;
+    }
+
+    let quest_id = reason.quest_id;
+    let reason = reason.reason_type;
+    mark_new(world, player, obtained);
+    queue_hint(world, player, reason, quest_id, obtained);
+    let items = obtained.to_vec();
     let added: Vec<ItemId> = items.iter().map(|item| item.item_id).collect();
     emit_player(
         world,
@@ -117,8 +159,6 @@ pub fn grant(
         PlayerEventKind::ItemsObtained { items, reason },
     );
     super::expire::check_material_delete(world, player, &added);
-
-    report
 }
 
 /// Each material or furniture line is cut to its stack room.
@@ -2899,6 +2939,69 @@ mod tests {
         assert_eq!(room_for(&harness.world, player, SINGLE), 0);
         small_material_bag(&mut harness, 1, 5);
         assert_eq!(room_for(&harness.world, player, ORE), 99_994);
+    }
+
+    fn exact_artifact() -> ArtifactGrant {
+        ArtifactGrant {
+            item_id: RELIC,
+            level: 0,
+            main_prop_id: 90001,
+            append_prop_ids: vec![901051, 901021],
+        }
+    }
+
+    #[test]
+    fn an_exact_grant_keeps_the_requested_rolls_and_uses_the_displayed_level() {
+        let mut harness = Harness::spawned();
+        let player = harness.player;
+        grant_artifact(&mut harness.world, player, exact_artifact()).unwrap();
+        let relic = relics(&mut harness).pop().unwrap();
+        assert_eq!(relic.item_id, RELIC);
+        assert_eq!(relic.level, 1);
+        assert_eq!(relic.main_prop, 90001);
+        assert_eq!(relic.append_props, [901051, 901021]);
+        assert_eq!(relic.exp, 0);
+    }
+
+    #[test]
+    fn invalid_artifact_rolls_leave_the_bag_and_guid_counter_untouched() {
+        let mut harness = Harness::spawned();
+        let player = harness.player;
+        let valid = exact_artifact();
+
+        for request in [
+            ArtifactGrant { item_id: MORA, ..valid.clone() },
+            ArtifactGrant { level: u32::MAX, ..valid.clone() },
+            ArtifactGrant { level: 4, ..valid.clone() },
+            ArtifactGrant { main_prop_id: 1, ..valid.clone() },
+            ArtifactGrant { append_prop_ids: vec![901021], ..valid.clone() },
+            ArtifactGrant {
+                append_prop_ids: vec![901021, 901031],
+                ..valid.clone()
+            },
+            ArtifactGrant {
+                append_prop_ids: vec![901021, 901021],
+                ..valid.clone()
+            },
+            ArtifactGrant { append_prop_ids: vec![901021, 1], ..valid.clone() },
+        ] {
+            assert!(grant_artifact(&mut harness.world, player, request).is_err());
+        }
+
+        assert!(relics(&mut harness).is_empty());
+        let report = give(&mut harness, &[(RELIC, 1)]);
+        assert_eq!(report.obtained[0].guid, Some(Guid::new(UID, 1)));
+    }
+
+    #[test]
+    fn an_exact_grant_obeys_the_soft_artifact_limit() {
+        let mut harness = Harness::spawned();
+        small_relic_bag(&mut harness, 1, 2);
+        give(&mut harness, &[(RELIC, 1)]);
+        let player = harness.player;
+        let result = grant_artifact(&mut harness.world, player, exact_artifact());
+        assert!(matches!(result, Err(ArtifactGrantError::Bag(_))));
+        assert_eq!(relics(&mut harness).len(), 1);
     }
 
     #[test]

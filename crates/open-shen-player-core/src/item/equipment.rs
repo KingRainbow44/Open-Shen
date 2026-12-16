@@ -160,13 +160,22 @@ fn spawn_reliquary(
     let mut below = |bound| rng.below(bound);
     let (main_prop, append_props) = relic::roll_new(&data, row, &mut guarantees, &mut below)
         .ok_or(ItemError::Unrollable(item_id))?;
-    let guid = next_guid(world, player).ok_or(ItemError::NoGuid)?;
-    let entity = spawn_object(world, player, guid)?;
+    let relic = Reliquary { item_id, level, exp: 0, main_prop, append_props };
+    let entity = insert_reliquary(world, player, relic)?;
     if guarantee::guarantee_depot(data.item(), row).is_some() {
         world.entity_mut(player).insert(guarantees);
     }
 
-    let relic = Reliquary { item_id, level, exp: 0, main_prop, append_props };
+    Ok(entity)
+}
+
+pub(super) fn insert_reliquary(
+    world: &mut World,
+    player: Entity,
+    relic: Reliquary,
+) -> Result<Entity, ItemError> {
+    let guid = next_guid(world, player).ok_or(ItemError::NoGuid)?;
+    let entity = spawn_object(world, player, guid)?;
     let summary = relic_summary(&relic);
     world
         .entity_mut(entity)

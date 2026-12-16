@@ -1601,6 +1601,9 @@ Crates: game (`commands/`, `frontend/`), commands, command-dispatch, admin, feat
 ### 1.40 Item, prop and character commands
 Crates: game (`commands/`). Plans: 034, 035, 064. Milestones: M2, M4, M8.
 
+- [x] **ACC-394** `artifact give <player> <item> level=<level> main=<id> sub=<id>,...` grants one artifact to an online player. The level defaults to +0. List each substat roll in order, including upgrades. Omit `sub` only when there are no rolls.
+  - [ ] **In-game:** send `artifact give @s <item> level=20 main=<id> sub=<ids>` with a five-star artifact and its matching roll IDs. Check the bag for the exact main stat and upgraded substats, equip it and relog. The same artifact stays equipped with the same stats.
+  - [ ] **In-game:** repeat the command with a substat matching the main stat, then with a valid list and a full artifact bag. Each attempt reports an error and adds nothing.
 - [x] **ACC-216** `give <player> <item> [count]` grants items by id or name (a refused grant leaves the bag unchanged).
   - unit-tested: game `give_takes_the_target_then_an_item_and_an_optional_count`, `give_refuses_the_retired_form_without_a_target_and_a_count_out_of_range`, `a_rejected_grant_leaves_the_bag_unchanged`
   - [x] **In-game:** log in, type `give @<uid> 202 1000` on the game's stdin; the reply says `Gave 1,000 of item 202 to player <uid>.` and the Mora count in the open bag rises by 1000 without a relog.
