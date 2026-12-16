@@ -358,6 +358,11 @@ players) and `command.quest.force`. To grant the subcommands without those nodes
 `command.quest.*,-command.quest.others,-command.quest.force`. A command without subcommands, such
 as `give`, keeps its single node.
 
+The wildcard `command.avatar.*` also covers `avatar skill`, including wildcards added by the
+grant migration. To keep just the existing add and level commands for a player's own avatars,
+grant `command.avatar.add,command.avatar.level`. To exclude skill edits from a broader grant,
+add `-command.avatar.skill`. Editing another player's avatars still needs `command.avatar.others`.
+
 Stored grants are rewritten once, so that each account can run the same commands, on the same
 players, as before the upgrade. The exceptions are listed below. For each command that gains
 subcommand nodes, an exact grant such as `command.quest` becomes:

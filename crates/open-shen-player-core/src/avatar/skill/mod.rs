@@ -189,7 +189,9 @@ pub fn upgrade_skill(world: &mut World, plan: SkillPlan) -> u32 {
     *level += 1;
     let new_level = *level;
     let change = SkillChange { skill, old_level, new_level };
-    apply_skill_changes(world, avatar, depots, &[change]);
+    apply_skill_changes(world, avatar, depots, &[change], |guid| {
+        PlayerEventKind::SkillUpgraded { guid, skill, level: new_level }
+    });
 
     new_level
 }
@@ -199,6 +201,7 @@ fn apply_skill_changes(
     avatar: Entity,
     depots: AvatarDepots,
     changes: &[SkillChange],
+    event: impl FnOnce(Guid) -> PlayerEventKind,
 ) {
     let current = depots.current;
     world.entity_mut(avatar).insert(depots);
@@ -224,11 +227,9 @@ fn apply_skill_changes(
         };
 
         send(world, Recipient::Player(uid), notify);
-        if new_level > old_level {
-            let kind = PlayerEventKind::SkillUpgraded { guid, skill, level: new_level };
-            emit_player(world, player, kind);
-        }
     }
+
+    emit_player(world, player, event(guid));
 }
 
 pub(crate) fn set_skill_levels_by_gm(
@@ -271,7 +272,9 @@ pub(crate) fn set_skill_levels_by_gm(
     }
 
     if !changes.is_empty() {
-        apply_skill_changes(world, avatar, depots, &changes);
+        apply_skill_changes(world, avatar, depots, &changes, |_| {
+            PlayerEventKind::SkillLevelsSet
+        });
     }
 
     Ok(())
@@ -1041,6 +1044,25 @@ mod tests {
             let lower = SkillLevels { normal: 1, ..levels };
             set_skill_levels_by_gm(&mut harness.world, avatar, lower).unwrap();
             assert_eq!(level_of(&harness, avatar, ATTACK), 1);
+        }
+
+        #[test]
+        fn a_gm_edit_requests_one_refresh_instead_of_paid_upgrade_credit() {
+            let (mut harness, avatar, _) = with_avatar();
+            let levels = SkillLevels { normal: 2, elemental: 1, burst: 1 };
+            set_skill_levels_by_gm(&mut harness.world, avatar, levels).unwrap();
+            set_skill_levels_by_gm(&mut harness.world, avatar, levels).unwrap();
+            harness.settle();
+
+            let events = harness.events();
+            let mut skills = events.iter().filter(|event| {
+                matches!(
+                    event,
+                    PlayerEventKind::SkillLevelsSet | PlayerEventKind::SkillUpgraded { .. }
+                )
+            });
+            assert_eq!(skills.next(), Some(&PlayerEventKind::SkillLevelsSet));
+            assert_eq!(skills.next(), None);
         }
 
         #[test]
