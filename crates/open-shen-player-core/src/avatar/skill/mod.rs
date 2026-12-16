@@ -38,6 +38,54 @@ pub struct DepotState {
     pub inherent_proud: BTreeSet<ProudSkillId>,
 }
 
+#[derive(Clone, Copy)]
+pub(crate) struct SkillLevels {
+    pub normal: u32,
+    pub elemental: u32,
+    pub burst: u32,
+}
+
+#[derive(Debug, thiserror::Error, PartialEq, Eq)]
+pub(crate) enum GmSkillError {
+    #[error("the current skill depot does not have three unlocked combat skills")]
+    MissingSkills,
+    #[error("base skill levels must be between 1 and {0}")]
+    OutOfRange(u32),
+    #[error("skill {skill} has no base level {level}")]
+    MissingLevel { skill: u32, level: u32 },
+    #[error("skill {skill} at level {level} requires ascension {required}")]
+    Ascension {
+        skill: u32,
+        level: u32,
+        required: u32,
+    },
+}
+
+impl SkillLevels {
+    fn targets(self, row: &AvatarSkillDepotRow) -> Result<[(SkillId, u32); 3], GmSkillError> {
+        let [normal, elemental, ..] = row.skills.as_slice() else {
+            return Err(GmSkillError::MissingSkills);
+        };
+
+        let burst = row.energy_skill;
+        if normal == elemental || *normal == burst || *elemental == burst {
+            return Err(GmSkillError::MissingSkills);
+        }
+
+        Ok([
+            (*normal, self.normal),
+            (*elemental, self.elemental),
+            (burst, self.burst),
+        ])
+    }
+}
+
+struct SkillChange {
+    skill: SkillId,
+    old_level: u32,
+    new_level: u32,
+}
+
 /// Built only by `check_skill_upgrade`.
 #[derive(Debug)]
 pub struct SkillPlan {
@@ -140,6 +188,19 @@ pub fn upgrade_skill(world: &mut World, plan: SkillPlan) -> u32 {
     let old_level = *level;
     *level += 1;
     let new_level = *level;
+    let change = SkillChange { skill, old_level, new_level };
+    apply_skill_changes(world, avatar, depots, &[change]);
+
+    new_level
+}
+
+fn apply_skill_changes(
+    world: &mut World,
+    avatar: Entity,
+    depots: AvatarDepots,
+    changes: &[SkillChange],
+) {
+    let current = depots.current;
     world.entity_mut(avatar).insert(depots);
     props::rebuild_talent(world, avatar);
     info::write_scene_info(world, avatar);
@@ -148,24 +209,100 @@ pub fn upgrade_skill(world: &mut World, plan: SkillPlan) -> u32 {
         owner_of(world, avatar),
         world.get::<ObjectGuid>(avatar).map(|guid| guid.0),
     ) else {
-        return new_level;
+        return;
     };
 
-    let notify = AvatarSkillChangeNotify {
-        avatar_guid: guid.0,
-        entity_id: info::entity_id(world, avatar),
-        skill_depot_id: current.0,
-        avatar_skill_id: skill.0,
-        old_level,
-        cur_level: new_level,
-        ..Default::default()
-    };
+    for &SkillChange { skill, old_level, new_level } in changes {
+        let notify = AvatarSkillChangeNotify {
+            avatar_guid: guid.0,
+            entity_id: info::entity_id(world, avatar),
+            skill_depot_id: current.0,
+            avatar_skill_id: skill.0,
+            old_level,
+            cur_level: new_level,
+            ..Default::default()
+        };
 
-    send(world, Recipient::Player(uid), notify);
-    let kind = PlayerEventKind::SkillUpgraded { guid, skill, level: new_level };
-    emit_player(world, player, kind);
+        send(world, Recipient::Player(uid), notify);
+        if new_level > old_level {
+            let kind = PlayerEventKind::SkillUpgraded { guid, skill, level: new_level };
+            emit_player(world, player, kind);
+        }
+    }
+}
 
-    new_level
+pub(crate) fn set_skill_levels_by_gm(
+    world: &mut World,
+    avatar: Entity,
+    levels: SkillLevels,
+) -> Result<(), GmSkillError> {
+    let core = world
+        .get::<AvatarCore>(avatar)
+        .ok_or(GmSkillError::MissingSkills)?;
+    let mut depots = world
+        .get::<AvatarDepots>(avatar)
+        .cloned()
+        .ok_or(GmSkillError::MissingSkills)?;
+    let tables = world.resource::<GameData>().0.avatar();
+    let row = tables
+        .skill_depots
+        .get(depots.current)
+        .ok_or(GmSkillError::MissingSkills)?;
+    let state = depots
+        .depots
+        .get_mut(&depots.current)
+        .ok_or(GmSkillError::MissingSkills)?;
+    let max = active_skill_max_level(world);
+    let mut changes = Vec::new();
+    for (skill, new_level) in levels.targets(row)? {
+        if !(1..=max).contains(&new_level) {
+            return Err(GmSkillError::OutOfRange(max));
+        }
+
+        let saved = state
+            .skill_levels
+            .get_mut(&skill)
+            .ok_or(GmSkillError::MissingSkills)?;
+        check_base_level(tables, skill, new_level, core.promote_level)?;
+        if *saved != new_level {
+            changes.push(SkillChange { skill, old_level: *saved, new_level });
+            *saved = new_level;
+        }
+    }
+
+    if !changes.is_empty() {
+        apply_skill_changes(world, avatar, depots, &changes);
+    }
+
+    Ok(())
+}
+
+fn check_base_level(
+    tables: &AvatarTables,
+    skill: SkillId,
+    level: u32,
+    promote_level: u32,
+) -> Result<(), GmSkillError> {
+    let group = tables
+        .skills
+        .get(skill)
+        .filter(|row| skill.0 != 0 && row.proud_skill_group_id != 0)
+        .ok_or(GmSkillError::MissingSkills)?
+        .proud_skill_group_id;
+    if level == 1 {
+        return Ok(());
+    }
+
+    let row = tables
+        .proud_skills
+        .iter()
+        .find(|row| row.proud_skill_group_id == group && row.level == level)
+        .ok_or(GmSkillError::MissingLevel { skill: skill.0, level })?;
+    if row.break_level > promote_level {
+        return Err(GmSkillError::Ascension { skill: skill.0, level, required: row.break_level });
+    }
+
+    Ok(())
 }
 
 /// Its checks before the payment.
@@ -724,6 +861,22 @@ mod tests {
     }
 
     #[test]
+    fn gm_skill_levels_use_ayakas_burst_instead_of_her_sprint() {
+        let tables = tables();
+        let ayaka = tables.skill_depots.get(SkillDepotId(201)).unwrap();
+        let levels = SkillLevels { normal: 6, elemental: 8, burst: 10 };
+
+        assert_eq!(
+            levels.targets(ayaka).unwrap(),
+            [
+                (SkillId(10024), 6),
+                (SkillId(10018), 8),
+                (SkillId(10019), 10)
+            ]
+        );
+    }
+
+    #[test]
     fn ayaka_s_depot_opens_four_skills_and_her_promote_zero_passive() {
         let mut state = DepotState::default();
         open_depot(&tables(), SkillDepotId(201), 0, &mut state);
@@ -866,6 +1019,46 @@ mod tests {
             unlock_talent(&mut harness.world, plan);
 
             Ok(())
+        }
+
+        #[test]
+        fn gm_skill_levels_change_the_base_level_without_spending_or_resetting_constellations() {
+            let (mut harness, avatar, _) = with_avatar();
+            unlock_constellations(&mut harness.world, avatar, 2).unwrap();
+            harness.sent();
+
+            let levels = SkillLevels { normal: 2, elemental: 1, burst: 1 };
+            set_skill_levels_by_gm(&mut harness.world, avatar, levels).unwrap();
+            let scene = &harness.world.get::<AvatarSceneInfo>(avatar).unwrap().0;
+            assert_eq!(scene.skill_level_map[&ATTACK.0], 2);
+            assert_eq!(scene.skill_level_map[&SECOND.0], 1);
+            assert_eq!(scene.proud_skill_extra_level_map[&9302], 3);
+
+            harness.sent();
+            set_skill_levels_by_gm(&mut harness.world, avatar, levels).unwrap();
+            assert!(harness.sent().is_empty());
+
+            let lower = SkillLevels { normal: 1, ..levels };
+            set_skill_levels_by_gm(&mut harness.world, avatar, lower).unwrap();
+            assert_eq!(level_of(&harness, avatar, ATTACK), 1);
+        }
+
+        #[test]
+        fn a_locked_or_missing_skill_level_leaves_the_whole_depot_unchanged() {
+            let (mut harness, avatar, _) = with_avatar();
+            let before = harness.world.get::<AvatarDepots>(avatar).unwrap().clone();
+            let levels = SkillLevels { normal: 2, elemental: 1, burst: 1 };
+            for invalid in [
+                SkillLevels { normal: 0, ..levels },
+                SkillLevels { normal: 3, ..levels },
+                SkillLevels { burst: 11, ..levels },
+                SkillLevels { burst: 2, ..levels },
+            ] {
+                assert!(set_skill_levels_by_gm(&mut harness.world, avatar, invalid).is_err());
+                assert_eq!(harness.world.get::<AvatarDepots>(avatar), Some(&before));
+            }
+
+            assert!(harness.sent().is_empty());
         }
 
         #[test]

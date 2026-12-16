@@ -1,4 +1,4 @@
-//! `avatar` and `talent`: hand a player an avatar, level it or unlock its constellations.
+//! Avatar grants, levels, combat skills and constellations.
 
 use open_shen_commands::text::counted;
 use open_shen_commands::{
@@ -8,6 +8,7 @@ use open_shen_ecs::prelude::{Entity, GameData, World, WorldCommand, WorldExec, t
 use open_shen_proto::game::ActionReasonType;
 use open_shen_types::{AvatarId, Uid};
 
+use crate::avatar::skill::{SkillLevels, set_skill_levels_by_gm};
 use crate::avatar::{
     AddNotify, AvatarCore, ConstellationError, GmLevelError, ObtainOutcome, by_id, count, obtain,
     set_level_by_gm, unlock_constellations,
@@ -19,10 +20,15 @@ const MAX_CONSTELLATIONS: i64 = 6;
 pub(super) fn avatar() -> WorldCommand {
     let add: WorldExec = add;
     let level: WorldExec = level;
+    let skill: WorldExec = skill;
     let avatar = || arg("avatar", ArgType::lookup(LookupKey::Avatar));
+    let skill_level = |name| arg(name, ArgType::int(1, i64::from(u32::MAX)));
+    let burst = skill_level("burst").runs(skill);
+    let elemental = skill_level("elemental").then(burst);
+    let normal = skill_level("normal").then(elemental);
 
     command("avatar", "command.avatar")
-        .summary("Give a player an avatar, or set the level of one they own.")
+        .summary("Give an avatar, or set an owned avatar's level or combat skills.")
         .target(TargetRule::Online)
         .then(
             literal("add")
@@ -35,6 +41,11 @@ pub(super) fn avatar() -> WorldCommand {
                 .then(player().then(
                     avatar().then(arg("level", ArgType::int(1, i64::from(u32::MAX))).runs(level)),
                 )),
+        )
+        .then(
+            literal("skill")
+                .summary("Set base normal attack, elemental skill and burst levels for free.")
+                .then(player().then(avatar().then(normal))),
         )
 }
 
@@ -121,6 +132,34 @@ fn level(world: &mut World, player: Entity, args: &Args) -> Result<Reply, Failur
         uid,
         level,
         promote_level
+    )))
+}
+
+fn skill(world: &mut World, player: Entity, args: &Args) -> Result<Reply, Failure> {
+    let id = AvatarId(args.id("avatar")?);
+    let uid = target_uid(world, player)?;
+    let avatar = owned(world, player, uid, id)?;
+    let levels = SkillLevels {
+        normal: args.u32("normal")?,
+        elemental: args.u32("elemental")?,
+        burst: args.u32("burst")?,
+    };
+
+    set_skill_levels_by_gm(world, avatar, levels).map_err(|error| {
+        Failure::refused(format!(
+            "Cannot set skills for avatar {} of player {uid}: {error}.",
+            id.0
+        ))
+    })?;
+
+    Ok(Reply::success(text!(
+        "Avatar {id:value} of player {uid:player} now has base skill levels \
+         {normal:value}/{elemental:value}/{burst:value}.",
+        id = id.0,
+        uid,
+        normal = levels.normal,
+        elemental = levels.elemental,
+        burst = levels.burst
     )))
 }
 
@@ -301,6 +340,28 @@ mod tests {
         assert_eq!((core.level, core.promote_level), (30, 1));
         let reply = "Avatar 10000901 of player 10001 is now level 30, at ascension 1.";
         assert_eq!(set, Ok(reply.to_owned()));
+    }
+
+    #[test]
+    fn avatar_skill_only_edits_an_owned_avatar_with_a_complete_skill_depot() {
+        let mut harness = born();
+        let levels = |id: AvatarId| {
+            [
+                ("avatar", ArgValue::Id(id.0)),
+                ("normal", ArgValue::Int(2)),
+                ("elemental", ArgValue::Int(1)),
+                ("burst", ArgValue::Int(1)),
+            ]
+            .into_iter()
+            .collect::<Args>()
+        };
+        let result = ran(&mut harness, skill, &levels(OTHER_AVATAR));
+        assert!(result.unwrap_err().contains("does not own avatar"));
+        assert!(ran(&mut harness, skill, &levels(AETHER)).is_err());
+
+        let mut harness = with_other();
+        let reply = ran(&mut harness, skill, &levels(OTHER_AVATAR)).unwrap();
+        assert!(reply.contains("2/1/1"), "{reply}");
     }
 
     #[test]
