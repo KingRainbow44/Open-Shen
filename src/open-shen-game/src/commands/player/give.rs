@@ -24,11 +24,11 @@ pub(in crate::commands) fn artifact() -> CommandDef<Handler> {
         )
         .param(
             param("main", "main", ArgType::int(1, i64::from(u32::MAX)))
-                .summary("Required main stat ID from this artifact's depot."),
+                .summary("Required main stat ID. At max level it can come from any slot."),
         )
         .param(
             param("sub", "sub", ArgType::word("<ids>"))
-                .summary("Comma-separated affix IDs in roll order, including upgrades."),
+                .summary("Comma-separated affix IDs in roll order. At max level use 1 to 13 rolls of up to 4 stats."),
         )
         .runs(Handler::Op(artifact_op));
 
@@ -237,7 +237,9 @@ mod tests {
 
     #[test]
     fn artifact_give_preserves_the_displayed_level_and_the_order_of_every_roll() {
-        let line = "artifact give @s 900101 level=20 main=90001 sub=11,21,31,41,12,11,11,42";
+        let line = "artifact give @s 900101 level=20 main=90001 \
+                    sub=901021,901031,901051,901021,901021,901021,901021,901021,901021,\
+                    901021,901021,901021,901031";
         let admin_op::Op::GrantArtifact(grant) = op(artifact(), line) else {
             panic!("expected an artifact grant");
         };
@@ -245,7 +247,13 @@ mod tests {
         assert_eq!(grant.item_id, 900101);
         assert_eq!(grant.level, 20);
         assert_eq!(grant.main_prop_id, 90001);
-        assert_eq!(grant.append_prop_ids, [11, 21, 31, 41, 12, 11, 11, 42]);
+        assert_eq!(
+            grant.append_prop_ids,
+            [
+                901021, 901031, 901051, 901021, 901021, 901021, 901021, 901021, 901021, 901021,
+                901021, 901021, 901031,
+            ]
+        );
     }
 
     #[test]

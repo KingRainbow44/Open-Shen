@@ -99,8 +99,8 @@ Give a player an artifact with exact stats.
 Named parameters:
 
 - `level=<level>`: Displayed level, default 0.
-- `main=<main>`: Required main stat ID from this artifact's depot.
-- `sub=<sub>`: Comma-separated affix IDs in roll order, including upgrades.
+- `main=<main>`: Required main stat ID. At max level it can come from any slot.
+- `sub=<sub>`: Comma-separated affix IDs in roll order. At max level use 1 to 13 rolls of up to 4 stats.
 
 Targets an online player.
 

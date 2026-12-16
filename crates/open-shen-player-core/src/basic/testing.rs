@@ -833,7 +833,11 @@ fn reliquary_level_rows() -> Vec<ReliquaryLevelRow> {
             .get(level as usize - 1)
             .copied()
             .unwrap_or(0),
-        add_props: Vec::new(),
+        add_props: if level == 21 {
+            vec![add(FightProp::Hp, 4780.0)]
+        } else {
+            Vec::new()
+        },
     });
 
     std::iter::once(first).chain(later).collect()

@@ -53,6 +53,8 @@ pub(super) fn roll_append(
 
 /// A new stat is rolled until more than this many are held.
 const MAX_NEW_STATS: usize = 3;
+const MAX_CUSTOM_ROLLS: usize = 13;
+const MAX_CUSTOM_TYPES: usize = 4;
 
 #[derive(Clone, Debug)]
 pub struct ArtifactGrant {
@@ -73,6 +75,10 @@ pub enum ArtifactGrantError {
     Main(u32),
     #[error("expected {expected} substat rolls, got {actual}")]
     Count { expected: usize, actual: usize },
+    #[error("a max-level artifact needs 1 to {MAX_CUSTOM_ROLLS} substat rolls, got {0}")]
+    CustomCount(usize),
+    #[error("a max-level artifact can have at most {MAX_CUSTOM_TYPES} different substats")]
+    CustomTypes,
     #[error("substat ID {id} cannot roll at position {position}")]
     Roll { id: u32, position: usize },
     #[error("artifact grant refused by the bag ({0:?})")]
@@ -96,10 +102,13 @@ impl ArtifactGrant {
         }
 
         let level = self.level + 1;
+        let maxed = level == row.max_level;
         let main = item
             .reliquary_main_props
             .get(self.main_prop_id)
-            .filter(|main| main.prop_depot_id == row.main_prop_depot_id && main.weight > 0)
+            .filter(|main| {
+                maxed || (main.prop_depot_id == row.main_prop_depot_id && main.weight > 0)
+            })
             .ok_or(ArtifactGrantError::Main(self.main_prop_id))?;
         if !item
             .reliquary_levels
@@ -114,19 +123,24 @@ impl ArtifactGrant {
             return Err(ArtifactGrantError::Level { item: self.item_id, level: self.level });
         }
 
-        let upgrades = row
-            .add_prop_levels
-            .iter()
-            .filter(|&&at| at <= level)
-            .count();
-        let expected = row.append_prop_num as usize + upgrades;
-        let actual = self.append_prop_ids.len();
-        if actual != expected {
-            return Err(ArtifactGrantError::Count { expected, actual });
-        }
-
         let depot = affix_depot(pack, row.append_prop_depot_id);
-        validate_rolls(&depot, main.prop_type, &self.append_prop_ids)?;
+        // Only a finished piece can skip the roll order the next upgrade relies on.
+        if maxed {
+            validate_custom_rolls(&depot, &self.append_prop_ids)?;
+        } else {
+            let upgrades = row
+                .add_prop_levels
+                .iter()
+                .filter(|&&at| at <= level)
+                .count();
+            let expected = row.append_prop_num as usize + upgrades;
+            let actual = self.append_prop_ids.len();
+            if actual != expected {
+                return Err(ArtifactGrantError::Count { expected, actual });
+            }
+
+            validate_rolls(&depot, main.prop_type, &self.append_prop_ids)?;
+        }
 
         Ok(Reliquary {
             item_id: self.item_id,
@@ -136,6 +150,29 @@ impl ArtifactGrant {
             append_props: self.append_prop_ids,
         })
     }
+}
+
+fn validate_custom_rolls(
+    depot: &[&ReliquaryAffixRow],
+    rolls: &[u32],
+) -> Result<(), ArtifactGrantError> {
+    if !(1..=MAX_CUSTOM_ROLLS).contains(&rolls.len()) {
+        return Err(ArtifactGrantError::CustomCount(rolls.len()));
+    }
+
+    let mut types = BTreeSet::new();
+    for (index, &id) in rolls.iter().enumerate() {
+        let Some(row) = depot.iter().find(|row| row.id == id) else {
+            return Err(ArtifactGrantError::Roll { id, position: index + 1 });
+        };
+
+        types.insert(row.prop_type.code());
+        if types.len() > MAX_CUSTOM_TYPES {
+            return Err(ArtifactGrantError::CustomTypes);
+        }
+    }
+
+    Ok(())
 }
 
 fn validate_rolls(
@@ -437,6 +474,27 @@ mod tests {
         let depot: Vec<_> = rows.iter().collect();
         assert!(depots_rollable(&main, &depot, 4));
         assert!(!depots_rollable(&main, &depot, 5));
+    }
+
+    #[test]
+    fn a_max_level_artifact_accepts_up_to_thirteen_rolls_of_four_types() {
+        let rows = [
+            affix(1, 1, FightProp::Attack, (1, 1)),
+            affix(2, 2, FightProp::AttackPercent, (1, 1)),
+            affix(3, 3, FightProp::Hp, (1, 1)),
+            affix(4, 4, FightProp::HpPercent, (1, 1)),
+            affix(5, 4, FightProp::HpPercent, (0, 0)),
+            affix(6, 5, FightProp::Defense, (1, 1)),
+        ];
+        let depot = rows.iter().collect::<Vec<_>>();
+        let valid = |ids: &[u32]| validate_custom_rolls(&depot, ids).is_ok();
+
+        assert!(valid(&[5]));
+        assert!(valid(&[1, 1, 2, 2, 3, 3, 4, 5, 5, 5, 5, 5, 5]));
+        assert!(!valid(&[]));
+        assert!(!valid(&[1; 14]));
+        assert!(!valid(&[1, 2, 3, 4, 6]));
+        assert!(!valid(&[1, 99]));
     }
 
     #[test]

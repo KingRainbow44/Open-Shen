@@ -2964,6 +2964,24 @@ mod tests {
     }
 
     #[test]
+    fn a_max_level_artifact_can_repeat_a_main_stat_from_another_slot() {
+        let mut harness = Harness::spawned();
+        let player = harness.player;
+        let request = ArtifactGrant {
+            level: 20,
+            main_prop_id: 90011,
+            append_prop_ids: vec![901021; 13],
+            ..exact_artifact()
+        };
+
+        grant_artifact(&mut harness.world, player, request).unwrap();
+        let relic = relics(&mut harness).pop().unwrap();
+        assert_eq!(relic.level, 21);
+        assert_eq!(relic.main_prop, 90011);
+        assert_eq!(relic.append_props, [901021; 13]);
+    }
+
+    #[test]
     fn invalid_artifact_rolls_leave_the_bag_and_guid_counter_untouched() {
         let mut harness = Harness::spawned();
         let player = harness.player;
@@ -2974,6 +2992,8 @@ mod tests {
             ArtifactGrant { level: u32::MAX, ..valid.clone() },
             ArtifactGrant { level: 4, ..valid.clone() },
             ArtifactGrant { main_prop_id: 1, ..valid.clone() },
+            ArtifactGrant { main_prop_id: 90011, ..valid.clone() },
+            ArtifactGrant { level: 20, ..valid.clone() },
             ArtifactGrant { append_prop_ids: vec![901021], ..valid.clone() },
             ArtifactGrant {
                 append_prop_ids: vec![901021, 901031],
