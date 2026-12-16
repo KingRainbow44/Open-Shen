@@ -73,6 +73,7 @@ pub enum WatcherEvent {
         city_id: u32,
     },
     SkillUpgraded,
+    SkillLevelsSet,
     FetterLevelUpdated,
     /// Raised for the killer only.
     MonsterKilled {
@@ -452,7 +453,7 @@ impl WatcherEvent {
             Self::ElementTypeChanged { .. } => EventKind::ElementTypeChanged,
             Self::ExpeditionStarted => EventKind::ExpeditionStarted,
             Self::ExpeditionFinished { .. } => EventKind::ExpeditionFinished,
-            Self::SkillUpgraded => EventKind::SkillUpgraded,
+            Self::SkillUpgraded | Self::SkillLevelsSet => EventKind::SkillUpgraded,
             Self::FetterLevelUpdated => EventKind::FetterLevelUpdated,
             Self::MonsterKilled { .. } => EventKind::MonsterKilled,
             Self::AvatarKilled { .. } => EventKind::AvatarKilled,
@@ -699,6 +700,7 @@ pub(crate) fn translate(world: &World, kind: &PlayerEventKind) -> Option<Watcher
             WatcherEvent::ExpeditionFinished { city_id: expedition_city(world, *expedition_id) }
         }
         PlayerEventKind::SkillUpgraded { .. } => WatcherEvent::SkillUpgraded,
+        PlayerEventKind::SkillLevelsSet => WatcherEvent::SkillLevelsSet,
         PlayerEventKind::FetterLevelUp { .. } => WatcherEvent::FetterLevelUpdated,
         PlayerEventKind::PointUnlocked { scene_id, point_id } => {
             WatcherEvent::PointUnlocked { scene_id: *scene_id, point_id: *point_id }
