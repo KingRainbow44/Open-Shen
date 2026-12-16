@@ -1940,6 +1940,7 @@ const GM_REASON: u32 = ActionReasonType::GM.0.cast_unsigned();
 pub fn op_name(op: Option<&admin_op::Op>) -> &'static str {
     match op {
         Some(admin_op::Op::GrantItems(_)) => "grant_items",
+        Some(admin_op::Op::GrantArtifact(_)) => "grant_artifact",
         Some(admin_op::Op::Teleport(_)) => "teleport",
         Some(admin_op::Op::Spawn(_)) => "spawn",
         Some(admin_op::Op::SetProp(_)) => "set_prop",

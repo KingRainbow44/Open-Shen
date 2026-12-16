@@ -21,6 +21,13 @@ message GrantItemsOp {
   repeated open_shen.common.ItemCount items = 1;
 }
 
+message GrantArtifactOp {
+  uint32 item_id = 1;
+  uint32 level = 2;  // displayed level, starting at +0
+  uint32 main_prop_id = 3;
+  repeated uint32 append_prop_ids = 4;  // one per roll in order, including upgrades
+}
+
 // scene_id 0: the current scene; born: the scene's born point, x, y and z unread
 message TeleportOp {
   uint32 scene_id = 1;
@@ -191,6 +198,7 @@ message AdminOp {
     ResetAvatarRename reset_avatar_rename = 20;               // appended as an offline op
     WorldMembersOp world_members = 21;                        // what @w means, read by the router
     TeleportToPlayerOp teleport_to_player = 22;
+    GrantArtifactOp grant_artifact = 24;
   }
 }
 

@@ -141,6 +141,7 @@ impl AdminNode {
 /// `None` for a custom op and the world-members read.
 pub fn op_node(op: &admin_op::Op) -> Option<&'static str> {
     let node = match op {
+        admin_op::Op::GrantArtifact(_) => "command.artifact.give",
         admin_op::Op::Spawn(spawn) => match spawn.kind {
             SpawnKind::MONSTER => "command.spawn.monster",
             SpawnKind::GADGET => "command.spawn.gadget",
@@ -175,6 +176,7 @@ pub fn op_node(op: &admin_op::Op) -> Option<&'static str> {
 /// The command an op belongs to, whose node `.others` hangs off.
 fn command_node(op: &admin_op::Op) -> Option<&'static str> {
     let node = match op {
+        admin_op::Op::GrantArtifact(_) => "command.artifact",
         admin_op::Op::GrantItems(_) => "command.give",
         admin_op::Op::Teleport(_) | admin_op::Op::TeleportToPlayer(_) => "command.tp",
         admin_op::Op::Spawn(_) => "command.spawn",
@@ -466,6 +468,21 @@ mod tests {
                 "command.quest.others",
                 "command.quest.force"
             ]
+        );
+    }
+
+    #[test]
+    fn an_artifact_grant_requires_its_own_node_and_the_others_node_for_another_player() {
+        let op = admin_op::Op::GrantArtifact(crate::admin::GrantArtifactOp::default());
+        let player = Caller::Player(OWN);
+
+        assert_eq!(
+            texts(&required_nodes(&player, &op, Some(OWN))),
+            ["command.artifact.give"]
+        );
+        assert_eq!(
+            texts(&required_nodes(&player, &op, Some(OTHER))),
+            ["command.artifact.give", "command.artifact.others"]
         );
     }
 

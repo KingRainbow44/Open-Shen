@@ -35,8 +35,8 @@ pub(crate) use grant::add_to_stack;
 pub use grant::{
     AsterCurrencyCheck, GrantOrMail, GrantReport, ObtainedItem, RoguelikeCoinGrant, SlabTokenCheck,
     VintageCoinCheck, add_mcoin, check_drop_loose, check_grant, check_loose, clip_to_stacks, grant,
-    grant_equipment, grant_or_mail, grant_or_send_mail, grant_with_stack_limit, loose_exceeded,
-    room_for,
+    grant_artifact, grant_equipment, grant_or_mail, grant_or_send_mail, grant_with_stack_limit,
+    loose_exceeded, room_for,
 };
 pub use limits::drop_count::{
     ActivityBeginTimes, ActivityCounts, ActivityDropCounts, DropCounts, LimitTypeCounts,
@@ -58,6 +58,7 @@ pub use relic::guarantee::{GuaranteeCount, MainPropGuarantees};
 pub use relic::upgrade::{
     RelicExp, UpgradePlan as RelicUpgradePlan, Upgraded as RelicUpgraded, on_reliquary_upgrade,
 };
+pub use relic::{ArtifactGrant, ArtifactGrantError};
 pub use stacks::{
     ActivityCoins, ChargeBackError, Currency, CurrencyDebt, ItemHistory, ItemStacks, Stack,
     UsedUnlocks, charge_back, count, real_balance, set_debt,

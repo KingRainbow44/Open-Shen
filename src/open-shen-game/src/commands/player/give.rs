@@ -4,7 +4,7 @@ use open_shen_commands::{
     ArgType, Args, CommandDef, Failure, LookupKey, TargetRule, arg, command, literal, param, player,
 };
 use open_shen_transport::admin::{
-    AdminOp, GrantItemsOp, GrantProductOp, ProductKind, SendMailOp, admin_op,
+    AdminOp, GrantArtifactOp, GrantItemsOp, GrantProductOp, ProductKind, SendMailOp, admin_op,
 };
 use open_shen_types::{ItemCount, ItemId};
 
@@ -14,6 +14,56 @@ use crate::commands::stock_op;
 
 const MAX_COUNT: i64 = 1_000_000;
 const MAX_ATTACHMENTS: usize = 10;
+const MAX_ARTIFACT_LEVEL: i64 = 20;
+
+pub(in crate::commands) fn artifact() -> CommandDef<Handler> {
+    let item = arg("item", ArgType::lookup(LookupKey::Item))
+        .param(
+            param("level", "level", ArgType::int(0, MAX_ARTIFACT_LEVEL))
+                .summary("Displayed level, default 0."),
+        )
+        .param(
+            param("main", "main", ArgType::int(1, i64::from(u32::MAX)))
+                .summary("Required main stat ID. At max level it can come from any slot."),
+        )
+        .param(
+            param("sub", "sub", ArgType::word("<ids>"))
+                .summary("Comma-separated affix IDs in roll order. At max level use 1 to 13 rolls of up to 4 stats."),
+        )
+        .runs(Handler::Op(artifact_op));
+
+    command("artifact", "command.artifact")
+        .summary("Give a player an artifact with exact stats.")
+        .target(TargetRule::Online)
+        .then(literal("give").then(player().then(item)))
+}
+
+fn artifact_op(args: &Args) -> Result<AdminOp, Failure> {
+    if args.get("main").is_none() {
+        return Err(Failure::invalid("Specify the main stat with main=<id>."));
+    }
+
+    let mut rolls = Vec::new();
+    if args.get("sub").is_some() {
+        for id in args.str("sub")?.split(',') {
+            let Ok(roll @ 1..) = id.parse::<u32>() else {
+                return Err(Failure::invalid(
+                    "Write sub=<id>,<id>,... with one positive affix ID per roll.",
+                ));
+            };
+
+            rolls.push(roll);
+        }
+    }
+
+    Ok(stock_op(admin_op::Op::GrantArtifact(GrantArtifactOp {
+        item_id: args.id("item")?,
+        level: args.u32_or("level", 0)?,
+        main_prop_id: args.u32("main")?,
+        append_prop_ids: rolls,
+        ..GrantArtifactOp::default()
+    })))
+}
 
 pub(in crate::commands) fn give() -> CommandDef<Handler> {
     command("give", "command.give")
@@ -182,6 +232,40 @@ mod tests {
         match op(recharge(), line) {
             admin_op::Op::GrantProduct(grant) => (grant.kind, grant.config_id),
             other => panic!("{line} built {other:?}"),
+        }
+    }
+
+    #[test]
+    fn artifact_give_preserves_the_displayed_level_and_the_order_of_every_roll() {
+        let line = "artifact give @s 900101 level=20 main=90001 \
+                    sub=901021,901031,901051,901021,901021,901021,901021,901021,901021,\
+                    901021,901021,901021,901031";
+        let admin_op::Op::GrantArtifact(grant) = op(artifact(), line) else {
+            panic!("expected an artifact grant");
+        };
+
+        assert_eq!(grant.item_id, 900101);
+        assert_eq!(grant.level, 20);
+        assert_eq!(grant.main_prop_id, 90001);
+        assert_eq!(
+            grant.append_prop_ids,
+            [
+                901021, 901031, 901051, 901021, 901021, 901021, 901021, 901021, 901021, 901021,
+                901021, 901021, 901031,
+            ]
+        );
+    }
+
+    #[test]
+    fn artifact_give_refuses_incomplete_or_malformed_rolls() {
+        for suffix in [
+            "level=20",
+            "main=12 sub=1,,2",
+            "main=12 sub=1,0",
+            "main=12 sub=x",
+        ] {
+            let line = format!("artifact give @s 900101 {suffix}");
+            assert!(refused(artifact(), &line).starts_with("Error: "), "{line}");
         }
     }
 

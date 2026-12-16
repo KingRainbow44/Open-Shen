@@ -90,6 +90,22 @@ Targets an online player.
 
 Permissions: `command.areaexplore`, `command.areaexplore.others`.
 
+## artifact
+
+Give a player an artifact with exact stats.
+
+- `artifact give <player> <item> [level=<level>] [main=<main>] [sub=<sub>]`
+
+Named parameters:
+
+- `level=<level>`: Displayed level, default 0.
+- `main=<main>`: Required main stat ID. At max level it can come from any slot.
+- `sub=<sub>`: Comma-separated affix IDs in roll order. At max level use 1 to 13 rolls of up to 4 stats.
+
+Targets an online player.
+
+Permissions: `command.artifact`, `command.artifact.give`, `command.artifact.others`.
+
 ## avatar
 
 Give a player an avatar, or set the level of one they own.
