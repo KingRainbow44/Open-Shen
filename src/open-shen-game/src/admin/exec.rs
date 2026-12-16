@@ -13,7 +13,8 @@ use open_shen_i18n::Locale;
 use open_shen_player_core::basic::props::{self, PlayerProp, PropOwner, set_prop};
 use open_shen_player_core::event::{PlayerEventKind, emit_player};
 use open_shen_player_core::item::{
-    ActionReason, Cost, Currency, check_cost, check_grant, count, grant, pay, set_debt,
+    ActionReason, Cost, Currency, WeaponGrant, WeaponGrantError, check_cost, check_grant, count,
+    grant, grant_weapon, pay, set_debt,
 };
 use open_shen_player_core::scene_progress::{MapCategory, open_all, unlock_all};
 use open_shen_player_quest::content::ContentList;
@@ -29,9 +30,9 @@ use open_shen_proto::game::{
 };
 use open_shen_resources::Lang;
 use open_shen_transport::admin::{
-    AdminError, AdminOp, CustomOp, GodmodeOp, GrantItemsOp, GrantProductOp, QuestAction,
-    QuestContentList, QuestOp, QuestStepState, SetPropOp, SpawnKind, SpawnOp, TeleportOp,
-    UnlockMapCategory, UnlockMapOp, admin_op,
+    AdminError, AdminOp, CustomOp, GodmodeOp, GrantItemsOp, GrantProductOp, GrantWeaponOp,
+    QuestAction, QuestContentList, QuestOp, QuestStepState, SetPropOp, SpawnKind, SpawnOp,
+    TeleportOp, UnlockMapCategory, UnlockMapOp, admin_op,
 };
 use open_shen_types::{
     GadgetId, ItemCount, ItemId, ItemLimitType, LifeState, MainQuestId, MonsterId, QuestId,
@@ -157,6 +158,7 @@ pub fn exec(
     let locale = Locale::from(lang);
     let lines = match &op.op {
         Some(admin_op::Op::GrantItems(op)) => give(world, player, op, locale),
+        Some(admin_op::Op::GrantWeapon(op)) => give_weapon(world, player, op, locale),
         Some(admin_op::Op::Teleport(op)) => teleport(world, player, op, locale),
         Some(admin_op::Op::Spawn(op)) => spawn(world, player, op, locale),
         Some(admin_op::Op::SetProp(op)) => set(world, player, op, locale),
@@ -220,6 +222,33 @@ fn give(
         .unwrap_or_default();
 
     Ok(gave(&items, &report.lost, uid, locale))
+}
+
+fn give_weapon(
+    world: &mut World,
+    player: Entity,
+    op: &GrantWeaponOp,
+    locale: Locale,
+) -> Result<Vec<Text>, ExecError> {
+    let item = ItemId(op.item_id);
+    let weapon = WeaponGrant {
+        item,
+        count: op.count,
+        level: op.level,
+        ascension: op.ascension,
+        refinement: op.refinement,
+    };
+    let report = grant_weapon(world, player, weapon, GM_REASON).map_err(|error| match error {
+        WeaponGrantError::Inventory(code) => ExecError::Rejected(Retcode(code.0)),
+        other => ExecError::Custom(other.to_string()),
+    })?;
+
+    let uid = world
+        .get::<PlayerUid>(player)
+        .map(|uid| uid.0)
+        .unwrap_or_default();
+    let line = ItemCount { item, count: op.count };
+    Ok(gave(&[line], &report.lost, uid, locale))
 }
 
 /// Each line as given, less what the grant lost of its item.

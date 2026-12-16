@@ -175,7 +175,7 @@ pub fn op_node(op: &admin_op::Op) -> Option<&'static str> {
 /// The command an op belongs to, whose node `.others` hangs off.
 fn command_node(op: &admin_op::Op) -> Option<&'static str> {
     let node = match op {
-        admin_op::Op::GrantItems(_) => "command.give",
+        admin_op::Op::GrantItems(_) | admin_op::Op::GrantWeapon(_) => "command.give",
         admin_op::Op::Teleport(_) | admin_op::Op::TeleportToPlayer(_) => "command.tp",
         admin_op::Op::Spawn(_) => "command.spawn",
         admin_op::Op::SetProp(_) => "command.setprop",
@@ -276,9 +276,9 @@ mod tests {
     use super::*;
     use crate::address::identity::ServerId;
     use crate::admin::{
-        AnnounceOp, ClockOp, CustomOp, GodmodeOp, GrantItemsOp, GrantProductOp, HealOp, KickOp,
-        OnlineCountOp, QuestOp, QuestReportOp, SendMailOp, SetPropOp, SpawnOp, TeleportOp,
-        TeleportToPlayerOp, UnlockMapOp, WorldMembersOp,
+        AnnounceOp, ClockOp, CustomOp, GodmodeOp, GrantItemsOp, GrantProductOp, GrantWeaponOp,
+        HealOp, KickOp, OnlineCountOp, QuestOp, QuestReportOp, SendMailOp, SetPropOp, SpawnOp,
+        TeleportOp, TeleportToPlayerOp, UnlockMapOp, WorldMembersOp,
     };
     use crate::proto::{
         AuditResult, AvatarRenameAuditResult, ChargeBack, ProtoClearRemapsReq, ProtoLoadSchemaReq,
@@ -303,6 +303,10 @@ mod tests {
                 "command.give",
             ),
             (admin_op::Op::Teleport(TeleportOp::default()), "command.tp"),
+            (
+                admin_op::Op::GrantWeapon(GrantWeaponOp::default()),
+                "command.give",
+            ),
             (admin_op::Op::Spawn(SpawnOp::default()), "command.spawn"),
             (
                 admin_op::Op::SetProp(SetPropOp::default()),

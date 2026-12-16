@@ -19,6 +19,7 @@ use super::notify::{
 use super::stacks::{
     ActivityCoins, CurrencyDebt, ItemHistory, ItemStacks, Stack, UsedUnlocks, count,
 };
+use super::weapon::awaken::max_refinement;
 use super::{
     ActionReason, AppliedVirtual, BagLimits, Currency, ItemClass, RoguelikeCoin, classify,
     stack_limit,
@@ -70,12 +71,109 @@ pub struct ObtainedItem {
     pub by_overflow_transform: bool,
 }
 
+#[derive(Clone, Copy, Debug)]
+pub struct WeaponGrant {
+    pub item: ItemId,
+    pub count: u32,
+    pub level: u32,
+    pub ascension: Option<u32>,
+    /// The rank shown to the player, starting at one.
+    pub refinement: u32,
+}
+
+#[derive(Debug, PartialEq, Eq, thiserror::Error)]
+pub enum WeaponGrantError {
+    #[error("Item {0} is not a weapon.")]
+    NotWeapon(ItemId),
+    #[error("Weapon count must be between 1 and {MAX_WEAPON_COUNT}.")]
+    Count,
+    #[error("Weapon {0} cannot reach level {1}.")]
+    Level(ItemId, u32),
+    #[error("Weapon {0} cannot be at ascension {1} at level {2}.")]
+    Ascension(ItemId, u32, u32),
+    #[error("Weapon {0} requires a refinement rank between 1 and {1}.")]
+    Refinement(ItemId, u32),
+    #[error("Inventory refused the grant ({0:?}).")]
+    Inventory(Retcode),
+}
+
+const MAX_WEAPON_COUNT: u32 = 1_000_000;
+
+impl WeaponGrant {
+    fn init(&self, pack: &ResourcePack) -> Result<EquipInit, WeaponGrantError> {
+        if !(1..=MAX_WEAPON_COUNT).contains(&self.count) {
+            return Err(WeaponGrantError::Count);
+        }
+
+        let weapons = pack.weapon();
+        let row = weapons
+            .weapons
+            .get(self.item)
+            .ok_or(WeaponGrantError::NotWeapon(self.item))?;
+        let max_rank = max_refinement(pack, row).saturating_add(1);
+        if !(1..=max_rank).contains(&self.refinement) {
+            return Err(WeaponGrantError::Refinement(self.item, max_rank));
+        }
+
+        let stages = weapons.promotes.get(row.weapon_promote_id);
+        let lowest = stages
+            .iter()
+            .filter(|stage| (1..=stage.unlock_max_level).contains(&self.level))
+            .min_by_key(|stage| stage.promote_level)
+            .ok_or(WeaponGrantError::Level(self.item, self.level))?;
+        let promote_level = self.ascension.unwrap_or(lowest.promote_level);
+
+        // At a cap the player may want either side of the ascension, e.g. 20/20 or 20/40.
+        if promote_level != lowest.promote_level
+            && (self.level != lowest.unlock_max_level
+                || lowest.promote_level.checked_add(1) != Some(promote_level)
+                || !stages.iter().any(|stage| {
+                    stage.promote_level == promote_level && stage.unlock_max_level >= self.level
+                }))
+        {
+            return Err(WeaponGrantError::Ascension(
+                self.item,
+                promote_level,
+                self.level,
+            ));
+        }
+
+        Ok(EquipInit::Weapon {
+            level: self.level,
+            promote_level,
+            refinement: self.refinement - 1,
+        })
+    }
+}
+
+pub fn grant_weapon(
+    world: &mut World,
+    player: Entity,
+    grant: WeaponGrant,
+    reason: ActionReason,
+) -> Result<GrantReport, WeaponGrantError> {
+    let init = grant.init(&world.resource::<GameData>().0)?;
+    let items = [ItemCount { item: grant.item, count: grant.count }];
+    check_grant(world, player, &items, reason).map_err(WeaponGrantError::Inventory)?;
+    Ok(grant_batch(world, player, &items, reason, Some(init)))
+}
+
 /// Adds all but lines past an output cap, bag checks are the caller's.
 pub fn grant(
     world: &mut World,
     player: Entity,
     items: &[ItemCount],
     reason: ActionReason,
+) -> GrantReport {
+    grant_batch(world, player, items, reason, None)
+}
+
+fn grant_batch(
+    world: &mut World,
+    player: Entity,
+    items: &[ItemCount],
+    reason: ActionReason,
+    weapon: Option<EquipInit>,
 ) -> GrantReport {
     if world.get::<PlayerUid>(player).is_none() {
         error!("dropped a grant for {player}, which is not a player entity");
@@ -102,7 +200,14 @@ pub fn grant(
 
     let quest_id = reason.quest_id;
     let reason = reason.reason_type;
-    add_lines(world, player, &lines, reason, &mut report);
+    if let Some(init) = weapon {
+        for line in lines {
+            add_equipment(world, player, line.item, line.count, init, &mut report);
+        }
+    } else {
+        add_lines(world, player, &lines, reason, &mut report);
+    }
+
     if report.obtained.is_empty() {
         return report;
     }
@@ -1320,7 +1425,9 @@ mod tests {
     };
     use crate::event::PlayerEventKind;
     use crate::intent::SendOverflowMail;
-    use crate::item::{BagLimits, Currency, LegendaryKeyLimit, Limit, Reliquary, Weapon, count};
+    use crate::item::{
+        BagLimits, Currency, EquipLock, LegendaryKeyLimit, Limit, Reliquary, Weapon, count,
+    };
     use crate::team::facts::FieldAvatars;
 
     const MORA: ItemId = ItemId(202);
@@ -1562,6 +1669,124 @@ mod tests {
         let news: Vec<_> = report.obtained.iter().map(|item| item.new).collect();
         assert_eq!(news, [true, false, true]);
         assert_eq!(weapons(&mut harness), 3);
+    }
+
+    #[test]
+    fn a_weapon_grant_uses_the_lowest_ascension_unless_one_is_requested() {
+        let mut harness = Harness::spawned();
+        let player = harness.player;
+        let reason = ActionReasonType::GADGET_INTERACT.into();
+        let base = WeaponGrant {
+            item: AQUILA_FAVONIA,
+            count: 1,
+            level: 20,
+            ascension: None,
+            refinement: 1,
+        };
+
+        for grant in [
+            base,
+            WeaponGrant { ascension: Some(1), ..base },
+            WeaponGrant { level: 21, ..base },
+        ] {
+            grant_weapon(&mut harness.world, player, grant, reason).unwrap();
+        }
+
+        let mut weapons: Vec<_> = harness
+            .world
+            .query::<&Weapon>()
+            .iter(&harness.world)
+            .map(|weapon| (weapon.level, weapon.promote_level))
+            .collect();
+        weapons.sort_unstable();
+
+        assert_eq!(weapons, [(20, 0), (20, 1), (21, 1)]);
+    }
+
+    #[test]
+    fn each_refined_weapon_gets_its_own_guid_and_initial_lock() {
+        let mut harness = Harness::spawned();
+        let player = harness.player;
+        let reason = ActionReasonType::GADGET_INTERACT.into();
+        let grant = WeaponGrant {
+            item: AQUILA_FAVONIA,
+            count: 2,
+            level: 40,
+            ascension: None,
+            refinement: 5,
+        };
+        let report = grant_weapon(&mut harness.world, player, grant, reason).unwrap();
+
+        assert_eq!(report.obtained.len(), 2);
+        assert_ne!(report.obtained[0].guid, report.obtained[1].guid);
+        assert!(report.obtained[0].new);
+        assert!(!report.obtained[1].new);
+        for (weapon, lock) in harness
+            .world
+            .query::<(&Weapon, &EquipLock)>()
+            .iter(&harness.world)
+        {
+            assert_eq!(weapon.level, 40);
+            assert_eq!(weapon.promote_level, 1);
+            assert_eq!(weapon.refinement, 4);
+            assert_eq!(*lock, EquipLock::Locked);
+        }
+    }
+
+    #[test]
+    fn an_invalid_weapon_grant_adds_nothing() {
+        let mut harness = Harness::spawned();
+        let player = harness.player;
+        let reason = ActionReasonType::GADGET_INTERACT.into();
+        let base = WeaponGrant {
+            item: AQUILA_FAVONIA,
+            count: 1,
+            level: 1,
+            ascension: None,
+            refinement: 1,
+        };
+
+        for grant in [
+            WeaponGrant { item: MORA, ..base },
+            WeaponGrant { item: UNCLASSIFIED, ..base },
+            WeaponGrant { count: 0, ..base },
+            WeaponGrant { count: u32::MAX, ..base },
+            WeaponGrant { level: 0, ..base },
+            WeaponGrant { level: 41, ..base },
+            WeaponGrant { level: 19, ascension: Some(1), ..base },
+            WeaponGrant { level: 21, ascension: Some(0), ..base },
+            WeaponGrant { ascension: Some(u32::MAX), ..base },
+            WeaponGrant { refinement: 0, ..base },
+            WeaponGrant { refinement: 6, ..base },
+            WeaponGrant { item: DULL_BLADE, refinement: 2, ..base },
+        ] {
+            let result = grant_weapon(&mut harness.world, player, grant, reason);
+            assert!(result.is_err(), "{grant:?}");
+        }
+
+        assert_eq!(weapons(&mut harness), 0);
+    }
+
+    #[test]
+    fn a_weapon_grant_refuses_the_whole_batch_past_the_bag_limit() {
+        let mut harness = Harness::spawned();
+        small_weapon_bag(&mut harness, 1, 2);
+        let player = harness.player;
+        let reason = ActionReasonType::GADGET_INTERACT.into();
+        let grant = WeaponGrant {
+            item: DULL_BLADE,
+            count: 2,
+            level: 1,
+            ascension: None,
+            refinement: 1,
+        };
+        let result = grant_weapon(&mut harness.world, player, grant, reason);
+
+        assert_eq!(
+            result,
+            Err(WeaponGrantError::Inventory(Retcode::ITEM_EXCEED_LIMIT))
+        );
+        assert_eq!(weapons(&mut harness), 0);
     }
 
     #[test]
