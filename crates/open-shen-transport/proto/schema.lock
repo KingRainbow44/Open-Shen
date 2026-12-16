@@ -80,6 +80,7 @@ message AdminOp
   field 20 reset_avatar_rename ResetAvatarRename implicit oneof op
   field 21 world_members WorldMembersOp implicit oneof op
   field 22 teleport_to_player TeleportToPlayerOp implicit oneof op
+  field 23 grant_weapon GrantWeaponOp implicit oneof op
 message AnnounceOp
   field 1 text string implicit
   field 2 seconds uint32 implicit
@@ -618,6 +619,12 @@ message GrantItemsOp
 message GrantProductOp
   field 1 kind ProductKind implicit
   field 2 config_id uint32 implicit
+message GrantWeaponOp
+  field 1 item_id uint32 implicit
+  field 2 count uint32 implicit
+  field 3 level uint32 implicit
+  field 4 ascension uint32 optional
+  field 5 refinement uint32 implicit
 message HealOp
 message HoldLoginsReq
   field 1 uid uint32 implicit

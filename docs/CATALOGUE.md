@@ -871,6 +871,10 @@ Crates: player-core (`item/use_item/mod.rs`, `item/use_item/cooldown.rs`), game 
   - [ ] **In-game:** `give @s 120858 3`, then use 3 from the bag; `UseItemRsp` carries retcode 0, the three leave and one 120859 is stored. `give @s 101501 10` and use 10; the ten leave, codex entry 50030001 unlocks (`CodexDataUpdateNotify`) and no 101507 is stored.
 
 ### 1.17 Weapons
+
+- [x] **ACC-393** The `give` command accepts a weapon level, ascension and refinement rank for an online player.
+  - unit-tested: player-core `a_weapon_grant_uses_the_lowest_ascension_unless_one_is_requested`, `each_refined_weapon_gets_its_own_guid_and_initial_lock`, `an_invalid_weapon_grant_adds_nothing`, `a_weapon_grant_refuses_the_whole_batch_past_the_bag_limit`
+  - [ ] **In-game:** grant Polar Star with `give @s 15507 level=20`, then with `give @s 15507 level=20 ascension=1 refinement=5`. Check that the inventory shows two bows at 20/20 R1 and 20/40 R5, then reconnect and check both again.
 Crates: player-core (`item/weapon/mod.rs`, `item/weapon/awaken.rs`, `item/equipment.rs`), game (seam `avatar/item.rs`). Plans: 055. Milestone: M4.
 
 - [x] **ACC-116** Weapon upgrade (`WeaponUpgradeReq`): ore and food weapon exp, Mora at a tenth of the exp, a level walk to the promote cap, a feed that wastes a whole food refused; leftover exp past the cap returns as ores (largest first).

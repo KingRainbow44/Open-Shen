@@ -4,7 +4,7 @@ use open_shen_commands::{
     ArgType, Args, CommandDef, Failure, LookupKey, TargetRule, arg, command, literal, param, player,
 };
 use open_shen_transport::admin::{
-    AdminOp, GrantItemsOp, GrantProductOp, ProductKind, SendMailOp, admin_op,
+    AdminOp, GrantItemsOp, GrantProductOp, GrantWeaponOp, ProductKind, SendMailOp, admin_op,
 };
 use open_shen_types::{ItemCount, ItemId};
 
@@ -16,6 +16,13 @@ const MAX_COUNT: i64 = 1_000_000;
 const MAX_ATTACHMENTS: usize = 10;
 
 pub(in crate::commands) fn give() -> CommandDef<Handler> {
+    let level = param("lv", "level", ArgType::int(1, 90))
+        .summary("Weapon level. Weapon options require an online player.");
+    let ascension = param("asc", "ascension", ArgType::int(0, 6))
+        .summary("Weapon ascension. Defaults to the lowest stage for the level.");
+    let refinement = param("r", "refinement", ArgType::int(1, 5))
+        .summary("Weapon refinement rank, starting at 1.");
+
     command("give", "command.give")
         .alias("g")
         .summary("Give an item to a player.")
@@ -24,6 +31,9 @@ pub(in crate::commands) fn give() -> CommandDef<Handler> {
             player().then(
                 arg("item", ArgType::lookup(LookupKey::Item))
                     .optional(arg("count", ArgType::int(1, MAX_COUNT)))
+                    .param(level)
+                    .param(ascension)
+                    .param(refinement)
                     .runs(Handler::Op(give_op)),
             ),
         )
@@ -76,6 +86,21 @@ fn give_op(args: &Args) -> Result<AdminOp, Failure> {
         item: ItemId(args.id("item")?),
         count: args.u32_or("count", 1)?,
     };
+
+    let ascension = args
+        .get("ascension")
+        .map(|_| args.u32("ascension"))
+        .transpose()?;
+    if ascension.is_some() || args.get("level").is_some() || args.get("refinement").is_some() {
+        return Ok(stock_op(admin_op::Op::GrantWeapon(GrantWeaponOp {
+            item_id: line.item.0,
+            count: line.count,
+            level: args.u32_or("level", 1)?,
+            ascension,
+            refinement: args.u32_or("refinement", 1)?,
+            ..GrantWeaponOp::default()
+        })));
+    }
 
     Ok(stock_op(admin_op::Op::GrantItems(GrantItemsOp {
         items: vec![line.into()],
@@ -193,6 +218,42 @@ mod tests {
             op(give(), "give Lumine 202 1000000"),
             grant(MORA, 1_000_000)
         );
+    }
+
+    #[test]
+    fn give_keeps_weapon_parameters_when_the_count_is_omitted() {
+        let line = "give @s 15507 refinement=5 level=90";
+        let admin_op::Op::GrantWeapon(weapon) = op(give(), line) else {
+            panic!("expected a weapon grant");
+        };
+
+        assert_eq!(weapon.item_id, 15507);
+        assert_eq!(weapon.count, 1);
+        assert_eq!(weapon.level, 90);
+        assert_eq!(weapon.ascension, None);
+        assert_eq!(weapon.refinement, 5);
+    }
+
+    #[test]
+    fn give_distinguishes_explicit_ascension_from_automatic_ascension() {
+        for stage in [0, 1] {
+            let line = format!("g @s 15507 2 lv20 asc={stage}");
+            let admin_op::Op::GrantWeapon(weapon) = op(give(), &line) else {
+                panic!("expected a weapon grant");
+            };
+
+            assert_eq!(weapon.count, 2);
+            assert_eq!(weapon.ascension, Some(stage));
+            assert_eq!(weapon.refinement, 1);
+        }
+    }
+
+    #[test]
+    fn give_refuses_invalid_weapon_parameters() {
+        for parameter in ["level=0", "refinement=0", "ascension=-1", "lv20 lv40"] {
+            let line = format!("give @s 15507 {parameter}");
+            assert!(refused(give(), &line).starts_with("Error: "), "{line}");
+        }
     }
 
     #[test]
