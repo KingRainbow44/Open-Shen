@@ -212,6 +212,9 @@ eu-cli run -- gacha reload
   them first.
 - The reload is all or nothing on each game server: if one row fails its checks, that game server
   keeps its old rows and logs `gacha reload kept the old tables`.
+  A default schedule needs a nonzero ID and a start time before its end. Reload also rejects
+  a default on a permanent banner or an ID shared with another default or permanent schedule.
+  An explicit calendar entry can still override a default with the same ID.
 - The reply gives the number of game servers that confirmed the reload. If any game server did
   not confirm it, the command fails, and the game server that ran the line logs each one, with
   the reason, after `gacha reload kept the old tables on game <server_id>:`. A game server that

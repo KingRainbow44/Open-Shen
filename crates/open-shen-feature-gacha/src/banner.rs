@@ -347,6 +347,8 @@ pub struct RawBannerEntry {
 
 #[derive(Debug, thiserror::Error)]
 pub enum BannerError {
+    #[error("invalid or conflicting default schedule {0}")]
+    InvalidSchedule(u32),
     #[error("its gacha type has no 3.4 code")]
     UnknownType,
     #[error("the beginner's wish row needs the newbie costs and no other row may set them")]
@@ -481,8 +483,15 @@ pub fn check_reload(data: &ResourcePack, tables: &GachaTables) -> Result<usize, 
     }
 
     let mut refused = Vec::new();
+    let mut taken: BTreeSet<_> = tables
+        .banners
+        .iter()
+        .filter_map(|row| row.permanent_schedule_id)
+        .collect();
     for row in tables.banners.iter() {
-        if let Err(error) = check_row(data, tables, row) {
+        let checked =
+            check_row(data, tables, row).and_then(|()| check_default_schedule(row, &mut taken));
+        if let Err(error) = checked {
             refused.push((row.id, error));
         }
     }
@@ -570,26 +579,34 @@ fn permanent_entries(tables: &GachaTables, valid: &BTreeSet<u32>) -> BTreeMap<u3
     permanent
 }
 
+fn check_default_schedule(
+    row: &GachaBannerRow,
+    taken: &mut BTreeSet<u32>,
+) -> Result<(), BannerError> {
+    if let Some(schedule) = row.default_schedule
+        && (schedule.id == 0
+            || schedule.begin >= schedule.end
+            || row.permanent_schedule_id.is_some()
+            || !taken.insert(schedule.id))
+    {
+        return Err(BannerError::InvalidSchedule(schedule.id));
+    }
+    Ok(())
+}
+
 fn scheduled_entries(
     tables: &GachaTables,
     valid: &BTreeSet<u32>,
     permanent: &BTreeMap<u32, BannerEntry>,
 ) -> BTreeMap<u32, BannerEntry> {
     let mut entries = BTreeMap::new();
+    let mut taken = permanent.keys().copied().collect();
     for row in tables.banners.iter().filter(|row| valid.contains(&row.id)) {
         let Some(schedule) = row.default_schedule else {
             continue;
         };
-        if schedule.id == 0
-            || schedule.begin >= schedule.end
-            || row.permanent_schedule_id.is_some()
-            || permanent.contains_key(&schedule.id)
-            || entries.contains_key(&schedule.id)
-        {
-            warn!(
-                "gacha banner {} has an invalid or duplicate default schedule {}",
-                row.id, schedule.id
-            );
+        if let Err(error) = check_default_schedule(row, &mut taken) {
+            warn!("gacha banner {}: {error}", row.id);
             continue;
         }
         let entry = BannerEntry {
@@ -1380,6 +1397,30 @@ mod tests {
         let checked = check_reload(&test_pack(), &tables);
 
         assert_eq!(checked.unwrap(), tables.banners.len());
+    }
+
+    #[test]
+    fn reload_refuses_invalid_or_conflicting_default_schedules() {
+        use open_shen_resources::GachaSchedule;
+
+        for (id, begin, end) in [
+            (0, 1, 2),
+            (SCHEDULE, 2, 2),
+            (SCHEDULE, 3, 2),
+            (NEWBIE_SCHEDULE, 1, 2),
+        ] {
+            let tables = tables_with(|row| {
+                make_permanent(row);
+                if row.id == CHARACTER {
+                    row.default_schedule = Some(GachaSchedule { id, begin, end });
+                }
+            });
+            let Err(ReloadError::BadRows(rows)) = check_reload(&test_pack(), &tables) else {
+                panic!("expected refused rows");
+            };
+            assert!(rows.iter().any(|(banner, error)| *banner == CHARACTER
+                && matches!(error, BannerError::InvalidSchedule(value) if *value == id)));
+        }
     }
 
     #[test]

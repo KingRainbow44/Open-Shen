@@ -8,6 +8,35 @@ use crate::excel::gacha::{
 };
 
 const STANDARD_POOL: u32 = 22;
+
+// The two card ranges in the 7.3 MaterialExcelConfigData GainAvatar entries.
+// Compare by avatar, but keep the overlay's item ID for rolls and rate-ups.
+fn avatar_id(id: u32) -> u32 {
+    match id {
+        1001..=1099 => 10_000_000 + (id - 1000),
+        4100..=4150 => 10_000_000 + (id - 4000),
+        _ => id,
+    }
+}
+
+fn is_starter(row: &GachaPoolRow) -> bool {
+    row.item_type.is_avatar()
+        && STARTER_CARDS
+            .iter()
+            .any(|&card| avatar_id(card) == avatar_id(row.item_id.0))
+}
+
+fn pool_item(pool: &[GachaPoolRow], id: u32, avatar: bool) -> Option<ItemId> {
+    pool.iter()
+        .find(|row| {
+            row.item_id.0 == id
+                || (avatar
+                    && row.item_type.is_avatar()
+                    && avatar_id(row.item_id.0) == avatar_id(id))
+        })
+        .map(|row| row.item_id)
+}
+
 const STARTER_CARDS: [u32; 3] = [1006, 1015, 1021];
 const NEW_STANDARD_FIVES: &[u32] = &[1079, 4109];
 const NEW_STANDARD_FOURS: &[u32] = &[
@@ -144,8 +173,9 @@ fn add_phase(
             continue;
         };
         let weapon = template.gacha_type == GachaType::ActivityWeapon;
-        let row = wish.banner(template, weapon, begin, end);
-        pools.extend(wish.pool(standard, weapon));
+        let pool = wish.pool(standard, weapon);
+        let row = wish.banner(template, &pool, weapon, begin, end);
+        pools.extend(pool);
         banners.push(row);
     }
 }
@@ -154,6 +184,7 @@ impl Wish {
     fn banner(
         &self,
         template: &GachaBannerRow,
+        pool: &[GachaPoolRow],
         weapon: bool,
         begin: u32,
         end: u32,
@@ -171,7 +202,10 @@ impl Wish {
         let up = |rarity, items: &[u32]| GachaUpRow {
             rarity,
             prob,
-            items: items.iter().copied().map(ItemId).collect(),
+            items: items
+                .iter()
+                .map(|&id| pool_item(pool, id, !weapon).unwrap_or(ItemId(id)))
+                .collect(),
         };
         row.up = vec![
             up(GachaItemParentType::S5, self.fives),
@@ -192,7 +226,7 @@ impl Wish {
         };
         let mut pool: Vec<_> = standard
             .iter()
-            .filter(|row| !STARTER_CARDS.contains(&row.item_id.0))
+            .filter(|row| !is_starter(row))
             .filter(|row| {
                 row.item_type.rarity() != GachaItemParentType::S5 || row.item_type == five
             })
@@ -207,7 +241,7 @@ impl Wish {
 fn add_items(pool: &mut Vec<GachaPoolRow>, pool_id: u32, item_type: GachaItemType, items: &[u32]) {
     for &id in items {
         let item_id = ItemId(id);
-        if !pool.iter().any(|row| row.item_id == item_id) {
+        if pool_item(pool, id, item_type.is_avatar()).is_none() {
             pool.push(GachaPoolRow {
                 pool_id,
                 item_id,
@@ -215,6 +249,59 @@ fn add_items(pool: &mut Vec<GachaPoolRow>, pool_id: u32, item_type: GachaItemTyp
                 weight: 1,
                 flash_card_prob: 0,
             });
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn avatar(id: u32, item_type: GachaItemType) -> GachaPoolRow {
+        GachaPoolRow {
+            pool_id: STANDARD_POOL,
+            item_id: ItemId(id),
+            item_type,
+            weight: 17,
+            flash_card_prob: 0,
+        }
+    }
+
+    #[test]
+    fn event_pools_exclude_starters_in_both_forms() {
+        for id in [1006, 1015, 1021, 10000006, 10000015, 10000021] {
+            let starter = avatar(id, GachaItemType::AvatarS4);
+            for wish in PHASE_ONE {
+                let pool = wish.pool(&[starter], wish.template == 303);
+                assert!(!pool.iter().any(|row| row.item_id == starter.item_id));
+            }
+        }
+    }
+
+    #[test]
+    fn bare_avatars_keep_their_weight_and_id_when_adding_standard_and_featured_cards() {
+        use GachaItemType::{AvatarS4, AvatarS5};
+        let mut pool = vec![
+            avatar(10000079, AvatarS5),
+            avatar(10000148, AvatarS4),
+            avatar(10000149, AvatarS5),
+        ];
+        add_items(&mut pool, STANDARD_POOL, AvatarS5, NEW_STANDARD_FIVES);
+        add_items(&mut pool, STANDARD_POOL, AvatarS4, NEW_STANDARD_FOURS);
+        let event = PHASE_ONE[0].pool(&pool, false);
+        for rows in [&pool, &event] {
+            for card in [1079, 4148, 4149] {
+                let id = avatar_id(card);
+                assert_eq!(pool_item(rows, card, true), Some(ItemId(id)));
+                assert!(!rows.iter().any(|row| row.item_id == ItemId(card)));
+                assert_eq!(
+                    rows.iter()
+                        .find(|row| row.item_id == ItemId(id))
+                        .unwrap()
+                        .weight,
+                    17
+                );
+            }
         }
     }
 }
