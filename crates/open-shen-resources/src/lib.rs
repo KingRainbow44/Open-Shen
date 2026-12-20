@@ -332,8 +332,8 @@ pub use excel::fireworks::{
 pub use excel::gacha::{
     GachaBannerRow, GachaItemParentType, GachaItemType, GachaNewbieCost, GachaPoolRow,
     GachaProbRow, GachaProbRuleRow, GachaRadianceRow, GachaRestrictRow, GachaRuleRow,
-    GachaRuleWeight, GachaTokenDropRow, GachaType, GachaUpRow, GachaWishRow, GuaranteeKind,
-    GuaranteeReset, TokenOutcome,
+    GachaRuleWeight, GachaSchedule, GachaTokenDropRow, GachaType, GachaUpRow, GachaWishRow,
+    GuaranteeKind, GuaranteeReset, TokenOutcome,
 };
 pub use excel::gadget::fish::{
     FishBaitFeature, FishBaitRow, FishPoolRow, FishRow, FishStockLimit, FishStockRow, FishStockType,

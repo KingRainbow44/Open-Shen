@@ -272,6 +272,7 @@ fn banner(id: u32, gacha_type: GachaType, pool_id: u32, prob_rule_id: u32) -> Ga
             .to_owned(),
         newbie: None,
         permanent_schedule_id: None,
+        default_schedule: None,
     }
 }
 

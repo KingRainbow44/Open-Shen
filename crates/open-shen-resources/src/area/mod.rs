@@ -2,6 +2,7 @@ pub(crate) mod climate_area;
 pub(crate) mod climate_config;
 pub(crate) mod common_polygon;
 pub(crate) mod environment_zone;
+mod gacha_73;
 pub(crate) mod weather_area;
 
 use std::cmp::Reverse;
@@ -1779,12 +1780,15 @@ impl GachaTables {
     /// The gacha area alone, so a running game can read it again (`gacha reload`).
     pub fn load(pack: &PackDir) -> Result<Self, Vec<PackError>> {
         let mut load = AreaLoad::new(pack);
-        let banners = load.optional_rows(GACHA_BANNER_OVERLAY);
+        let mut banners = load.optional_rows(GACHA_BANNER_OVERLAY);
         let prob_rules = load.optional_rows(GACHA_PROB_RULE_OVERLAY);
         let rules = load.optional_rows(GACHA_RULE_OVERLAY);
         let wishes = load.optional_rows(GACHA_WISH_OVERLAY);
         let token_drops = load.optional_rows(GACHA_TOKEN_DROP_OVERLAY);
-        let pool_rows = load.optional_rows(GACHA_POOL_OVERLAY);
+        let mut pool_rows = load.optional_rows(GACHA_POOL_OVERLAY);
+        if pack.manifest().client_version == "7.3.0" {
+            gacha_73::supplement(&mut banners, &mut pool_rows);
+        }
 
         let tables = Self {
             banners: load.table(GACHA_BANNER_OVERLAY, banners),

@@ -3,11 +3,35 @@
 This page covers the wish banners: where a banner is defined in the resource pack, how to find the
 ID of the banner you want, and how to open, change and close it with the admin CLI.
 
-A banner is a row of the resource pack, and a row on its own opens nothing. Two rows open by
-themselves: Beginners' Wish and Wanderlust Invocation. Every other banner opens only while an
-operator calendar entry runs it, so a fresh server shows those two banners and no event wish. An
-entry names a row, a schedule ID and a time window. Entries live in each region's calendar, so a
-banner opened in one region stays closed in the others.
+Beginners' Wish and Wanderlust Invocation open by default. A region's operator calendar can
+replace a default by reusing its schedule ID. Other schedules stay independent.
+
+## Version 7.3.0
+
+The original pack has the cards and weapons for this version but lacks its event rows.
+`crates/open-shen-resources/src/area/gacha_73.rs` supplements the tables in memory on load and
+reload. The ZIP stays unchanged. The SDK and the game use the same rows. Existing rows and
+pools with those IDs take precedence.
+
+The first phase runs from December 16, 2026 at 11:00 through January 5, 2027 at 17:59 China time.
+The start approximates the end of maintenance. The end is exclusive at 18:00.
+
+| Wish | Schedule | Row | Featured five-star items | Featured four-star items |
+|---|---|---|---|---|
+| Character | 730101 | 319 | 4149 | 4148, 1074, 1043 |
+| Character 2 | 730102 | 320 | 4147 | 4148, 1074, 1043 |
+| Weapon | 730103 | 321 | 15517, 12517 | 15437, 11405, 12405, 13407, 14403 |
+
+The [phase announcement](https://ys.mihoyo.com/main/news/detail/168365),
+[character notice](https://ys.mihoyo.com/main/news/detail/168332) and
+[weapon notice](https://ys.mihoyo.com/main/news/detail/168333) give the featured items.
+Schedule IDs are local. Panel numbers and title keys follow the sequence in the resource pack
+and need checking in the game. The second phase stays closed while either four-star list is
+empty. Its five-star entries and end date are provisional.
+
+A closed operator entry suppresses the default. Removing the entry restores it during the
+default window. A custom pack row may specify `defaultSchedule` with `id`, `begin` and `end` in
+place of `permanentScheduleId`. Both times are Unix seconds.
 
 The commands below use the `eu-cli` alias from
 [ADMINISTRATION.md](ADMINISTRATION.md#split-layout-the-cli-service). For the all-in-one, use the
@@ -56,7 +80,7 @@ The first rows of the 7.2 pack, for example:
 22	GACHA_TYPE_STANDARD	GachaShowPanel_A022	893
 ```
 
-The game leaves out every row whose art the 7.2 client does not have: a `gachaPrefabPath` or
+For a 7.2 pack, the game leaves out rows with missing art, including a `gachaPrefabPath` or
 `gachaPreviewPrefabPath` of `GachaShowPanel_A316` or later. In the 7.2 pack, these are rows 316,
 317 and 318. The game logs `gacha banner <id> dropped` once for each of them, and an entry that
 names one of them never opens.
