@@ -638,6 +638,38 @@ mod tests {
     }
 
     #[test]
+    fn login_restores_both_pieces_after_changing_costume_and_glider() {
+        let (mut harness, _, guid) = with_avatar();
+        let player = harness.player;
+        assert!(unlock_costume(&mut harness.world, player, OTHER_COSTUME));
+        assert!(unlock_flycloak(&mut harness.world, player, STARLIT));
+        let ctx = harness.ctx();
+        let costume = AvatarChangeCostumeReq {
+            avatar_guid: guid.0,
+            costume_id: OTHER_COSTUME.0,
+            ..Default::default()
+        };
+        let glider = AvatarWearFlycloakReq {
+            avatar_guid_list: vec![guid.0],
+            flycloak_id: STARLIT.0,
+            ..Default::default()
+        };
+        let rsp = on_avatar_change_costume(&mut harness.world, &ctx, costume);
+        assert_eq!(rsp.retcode, Retcode::SUCC.0);
+        let rsp = on_avatar_wear_flycloak(&mut harness.world, &ctx, glider);
+        assert_eq!(rsp.retcode, Retcode::SUCC.0);
+
+        let saved = harness.snapshot();
+        let restored = Harness::restored(&saved, crate::basic::testing::NOW, false);
+        let data = avatar_data_notify(&restored.world, restored.player);
+        assert!(data.owned_costume_list.contains(&OTHER_COSTUME.0));
+        assert!(data.owned_flycloak_list.contains(&STARLIT.0));
+        let avatar = data.avatar_list.iter().find(|a| a.guid == guid.0).unwrap();
+        assert_eq!(avatar.costume_id, OTHER_COSTUME.0);
+        assert_eq!(avatar.wearing_flycloak_id, STARLIT.0);
+    }
+
+    #[test]
     fn the_costume_handler_echoes_the_request_with_the_retcode() {
         let (mut harness, avatar, guid) = with_avatar();
         let ctx = harness.ctx();

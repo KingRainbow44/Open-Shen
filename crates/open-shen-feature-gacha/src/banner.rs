@@ -94,6 +94,7 @@ pub struct BannerSet {
     unshipped: BTreeSet<u32>,
     /// By schedule id, where an operator entry on the same id replaces the default, window and all.
     permanent: BTreeMap<u32, BannerEntry>,
+    scheduled: BTreeMap<u32, BannerEntry>,
     /// By prob rule id, empty when the pack lacks the gacha constants.
     parents: BTreeMap<u32, Vec<ParentRow>>,
     dynamic_up_base: f32,
@@ -112,7 +113,8 @@ impl BannerSet {
             .banners
             .iter()
             .filter(|row| {
-                let checked = check_row(&data, tables, row).and_then(|()| check_prefabs(row));
+                let checked = check_row(&data, tables, row)
+                    .and_then(|()| check_prefabs(row, data.codec().client));
                 let Err(error) = checked else {
                     return true;
                 };
@@ -131,6 +133,7 @@ impl BannerSet {
             .map(|row| row.id)
             .collect();
         let permanent = permanent_entries(tables, &valid);
+        let scheduled = scheduled_entries(tables, &valid, &permanent);
         let consts = GachaConsts::from_consts(&data.item().const_values);
         let parents = consts.map_or_else(BTreeMap::new, |consts| parents_by_rule(tables, &consts));
 
@@ -140,6 +143,7 @@ impl BannerSet {
             valid,
             unshipped,
             permanent,
+            scheduled,
             parents,
             dynamic_up_base: consts.map_or(0.0, |consts| consts.dynamic_up_base),
         }
@@ -185,7 +189,12 @@ impl BannerSet {
             .permanent
             .iter()
             .filter(|(schedule_id, _)| !windows.holds(**schedule_id));
+        let scheduled = self
+            .scheduled
+            .iter()
+            .filter(|(id, entry)| entry.begin <= now && now < entry.end && !windows.holds(**id));
         let mut open: Vec<Banner> = defaults
+            .chain(scheduled)
             .chain(windowed)
             .filter_map(|(&schedule_id, entry)| self.banner(schedule_id, entry))
             .collect();
@@ -338,6 +347,8 @@ pub struct RawBannerEntry {
 
 #[derive(Debug, thiserror::Error)]
 pub enum BannerError {
+    #[error("invalid or conflicting default schedule {0}")]
+    InvalidSchedule(u32),
     #[error("its gacha type has no 3.4 code")]
     UnknownType,
     #[error("the beginner's wish row needs the newbie costs and no other row may set them")]
@@ -404,13 +415,13 @@ pub fn apply_banner_windows(
             continue;
         }
 
-        let permanent = set.permanent.contains_key(&id);
+        let has_default = set.permanent.contains_key(&id) || set.scheduled.contains_key(&id);
         match read_entry(set, raw) {
             Ok(entry) => {
                 windows.by_schedule.insert(id, entry);
             }
-            Err(error) if permanent => {
-                error!("gacha banner entry {id} skipped, its permanent default stays: {error}");
+            Err(error) if has_default => {
+                error!("gacha banner entry {id} skipped, its default stays: {error}");
             }
             Err(error @ BannerError::Unshipped(_)) => {
                 debug!("gacha banner entry {id} closed: {error}");
@@ -472,8 +483,15 @@ pub fn check_reload(data: &ResourcePack, tables: &GachaTables) -> Result<usize, 
     }
 
     let mut refused = Vec::new();
+    let mut taken: BTreeSet<_> = tables
+        .banners
+        .iter()
+        .filter_map(|row| row.permanent_schedule_id)
+        .collect();
     for row in tables.banners.iter() {
-        if let Err(error) = check_row(data, tables, row) {
+        let checked =
+            check_row(data, tables, row).and_then(|()| check_default_schedule(row, &mut taken));
+        if let Err(error) = checked {
             refused.push((row.id, error));
         }
     }
@@ -559,6 +577,48 @@ fn permanent_entries(tables: &GachaTables, valid: &BTreeSet<u32>) -> BTreeMap<u3
     }
 
     permanent
+}
+
+fn check_default_schedule(
+    row: &GachaBannerRow,
+    taken: &mut BTreeSet<u32>,
+) -> Result<(), BannerError> {
+    if let Some(schedule) = row.default_schedule
+        && (schedule.id == 0
+            || schedule.begin >= schedule.end
+            || row.permanent_schedule_id.is_some()
+            || !taken.insert(schedule.id))
+    {
+        return Err(BannerError::InvalidSchedule(schedule.id));
+    }
+    Ok(())
+}
+
+fn scheduled_entries(
+    tables: &GachaTables,
+    valid: &BTreeSet<u32>,
+    permanent: &BTreeMap<u32, BannerEntry>,
+) -> BTreeMap<u32, BannerEntry> {
+    let mut entries = BTreeMap::new();
+    let mut taken = permanent.keys().copied().collect();
+    for row in tables.banners.iter().filter(|row| valid.contains(&row.id)) {
+        let Some(schedule) = row.default_schedule else {
+            continue;
+        };
+        if let Err(error) = check_default_schedule(row, &mut taken) {
+            warn!("gacha banner {}: {error}", row.id);
+            continue;
+        }
+        let entry = BannerEntry {
+            banner: row.id,
+            begin: UnixMillis(u64::from(schedule.begin) * 1000),
+            end: UnixMillis(u64::from(schedule.end) * 1000),
+            conditions: Vec::new(),
+            overrides: BannerOverrides::default(),
+        };
+        entries.insert(schedule.id, entry);
+    }
+    entries
 }
 
 fn with_overrides(
@@ -681,7 +741,14 @@ fn first_report(row: u32) -> bool {
     reported.insert(row)
 }
 
-fn check_prefabs(row: &GachaBannerRow) -> Result<(), BannerError> {
+fn check_prefabs(row: &GachaBannerRow, version: &str) -> Result<(), BannerError> {
+    if version == "7.3"
+        && (319..=324).contains(&row.id)
+        && row.prefab_path == format!("GachaShowPanel_A{}", row.id)
+        && row.preview_prefab_path == format!("UI_Tab_{}", row.prefab_path)
+    {
+        return Ok(());
+    }
     let paths = [&row.prefab_path, &row.preview_prefab_path];
     match paths.into_iter().find(|path| !client_ships(path)) {
         Some(path) => Err(BannerError::PrefabNotInClient(path.clone())),
@@ -823,6 +890,89 @@ mod tests {
         );
 
         assert_eq!(open(&world, NOW, 60), [(12, CHARACTER)]);
+    }
+
+    #[test]
+    fn a_calendar_entry_can_replace_and_close_a_default_event() {
+        let data = pack_with(|row| {
+            if row.id == CHARACTER {
+                row.default_schedule = Some(open_shen_resources::GachaSchedule {
+                    id: SCHEDULE,
+                    begin: (BEGIN.0 / 1000) as u32,
+                    end: (END.0 / 1000) as u32,
+                });
+            }
+        });
+        let mut world = world_over(data);
+        assert!(open(&world, UnixMillis(BEGIN.0 - 1), 60).is_empty());
+        assert_eq!(open(&world, BEGIN, 60), [(SCHEDULE, CHARACTER)]);
+        assert!(open(&world, END, 60).is_empty());
+
+        let mut replacement = entry(SCHEDULE, WEAPON);
+        apply_banner_windows(&mut world, 1, [replacement.clone()]);
+        assert_eq!(open(&world, NOW, 60), [(SCHEDULE, WEAPON)]);
+
+        replacement.end = NOW;
+        apply_banner_windows(&mut world, 2, [replacement]);
+        assert!(open(&world, NOW, 60).is_empty());
+        apply_banner_windows(&mut world, 3, []);
+        assert_eq!(open(&world, NOW, 60), [(SCHEDULE, CHARACTER)]);
+    }
+
+    #[test]
+    #[ignore = "requires the 7.3.0 resource pack"]
+    fn the_73_pack_opens_the_three_event_wishes_only_during_phase_one() {
+        use open_shen_resources::{Area, ResourcesConfig};
+
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let config = ResourcesConfig { path: root.join("7.3.0.zip") };
+        let areas = [Area::Avatar, Area::Weapon, Area::Item, Area::Gacha];
+        let data = ResourcePack::load(&config, &areas).unwrap();
+        let world = world_over(data);
+        let set = world.resource::<BannerSet>();
+        let windows = world.resource::<BannerWindows>();
+        let start = UnixMillis(1_797_390_000_000);
+        let end = UnixMillis(1_799_143_200_000);
+        let permanent = [(893, 22), (803, 16)];
+        assert_eq!(open(&world, UnixMillis(start.0 - 1), 60), permanent);
+        assert_eq!(open(&world, end, 60), permanent);
+        let banners = set.open_at(windows, start, &|_| true);
+        let expected: &[(u32, &[u32], &[u32])] = &[
+            (319, &[4149], &[4148, 1074, 1043]),
+            (320, &[4147], &[4148, 1074, 1043]),
+            (321, &[15517, 12517], &[15437, 11405, 12405, 13407, 14403]),
+        ];
+        for &(id, five, four) in expected {
+            let row = set.tables().banners.get(id).unwrap();
+            check_row(&set.data, set.tables(), row).unwrap();
+            let banner = banners.iter().find(|b| b.row.id == id).unwrap();
+            assert_eq!(banner.entry.end, end);
+            assert_eq!(
+                banner.up_items(Rarity::S5),
+                five.iter().copied().map(ItemId).collect::<Vec<_>>()
+            );
+            assert_eq!(
+                banner.up_items(Rarity::S4),
+                four.iter().copied().map(ItemId).collect::<Vec<_>>()
+            );
+            assert_eq!(
+                row.preview_prefab_path,
+                format!("UI_Tab_GachaShowPanel_A{id}")
+            );
+            let unique: BTreeSet<_> = banner.pool.iter().map(|item| item.item_id).collect();
+            assert_eq!(unique.len(), banner.pool.len());
+            assert!(!unique.contains(&ItemId(4150)));
+        }
+        let standard = banners.iter().find(|banner| banner.row.id == 22).unwrap();
+        let cards: BTreeSet<_> = standard.pool.iter().map(|item| item.item_id.0).collect();
+        for id in [1079, 4109, 4137, 4148] {
+            assert!(cards.contains(&id));
+        }
+        for id in [4147, 4149, 12517, 15517, 15437] {
+            assert!(!cards.contains(&id));
+        }
+        assert_eq!(banners.len(), 5);
+        assert_eq!(open(&world, UnixMillis(end.0 - 1), 60).len(), 5);
     }
 
     #[test]
@@ -1247,6 +1397,30 @@ mod tests {
         let checked = check_reload(&test_pack(), &tables);
 
         assert_eq!(checked.unwrap(), tables.banners.len());
+    }
+
+    #[test]
+    fn reload_refuses_invalid_or_conflicting_default_schedules() {
+        use open_shen_resources::GachaSchedule;
+
+        for (id, begin, end) in [
+            (0, 1, 2),
+            (SCHEDULE, 2, 2),
+            (SCHEDULE, 3, 2),
+            (NEWBIE_SCHEDULE, 1, 2),
+        ] {
+            let tables = tables_with(|row| {
+                make_permanent(row);
+                if row.id == CHARACTER {
+                    row.default_schedule = Some(GachaSchedule { id, begin, end });
+                }
+            });
+            let Err(ReloadError::BadRows(rows)) = check_reload(&test_pack(), &tables) else {
+                panic!("expected refused rows");
+            };
+            assert!(rows.iter().any(|(banner, error)| *banner == CHARACTER
+                && matches!(error, BannerError::InvalidSchedule(value) if *value == id)));
+        }
     }
 
     #[test]

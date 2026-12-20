@@ -224,6 +224,7 @@ pub fn unlock_point(world: &mut World, player: Entity, scene: SceneId, point: Po
         return false;
     }
 
+    let statue = config.trans_type == TransPointType::Tower;
     let fresh = record(world, player, scene, point);
     let notify = ScenePointUnlockNotify {
         scene_id: scene.0,
@@ -235,6 +236,14 @@ pub fn unlock_point(world: &mut World, player: Entity, scene: SceneId, point: Po
     if fresh {
         let kind = PlayerEventKind::PointUnlocked { scene_id: scene, point_id: point };
         emit_player(world, player, kind);
+    }
+    if statue {
+        let data = world.resource::<GameData>().0.clone();
+        for (tower, area) in statue_areas(&data, scene) {
+            if tower == point {
+                unlock_area(world, player, scene, area);
+            }
+        }
     }
 
     true
@@ -833,6 +842,22 @@ fn update_points(
     entity.insert(progress);
 }
 
+// Statue coverage lives in WorldAreaConfigData, even when the reward row has no areas.
+fn statue_areas(data: &ResourcePack, scene: SceneId) -> impl Iterator<Item = (PointId, u32)> + '_ {
+    let tables = data.scene();
+    let points = tables.points.get(&scene);
+    tables.world_areas.iter().filter_map(move |row| {
+        if row.scene_id != scene
+            || row.area_type != WorldAreaType::Level1
+            || row.tower_point_id.0 == 0
+        {
+            return None;
+        }
+        let point = points?.get(row.tower_point_id)?;
+        (point.trans_type == TransPointType::Tower).then_some((row.tower_point_id, row.area_id1))
+    })
+}
+
 fn level1_areas(world: &World, scene: SceneId) -> Vec<u32> {
     let data = &world.resource::<GameData>().0;
     data.scene()
@@ -994,6 +1019,7 @@ pub(crate) mod tests {
         };
 
         let statue_area = WorldAreaRow {
+            tower_point_id: STATUE,
             element_type: ElementType::Wind,
             ..area(1, WorldAreaType::Level1, 1, 0)
         };
@@ -1291,6 +1317,28 @@ pub(crate) mod tests {
             check_client_unlock(world, TEYVAT, PointId(404)),
             Err(Retcode::NOT_FOUND_CONFIG)
         );
+    }
+
+    #[test]
+    fn only_the_statue_reveals_its_area_once() {
+        let mut harness = Harness::spawned();
+        let player = harness.player;
+        assert!(unlock_point(&mut harness.world, player, TEYVAT, WAYPOINT));
+        assert!(
+            scene_points(&harness.world, player, TEYVAT)
+                .unwrap()
+                .areas
+                .is_empty()
+        );
+        assert!(unlock_point(&mut harness.world, player, TEYVAT, STATUE));
+        assert!(unlock_point(&mut harness.world, player, TEYVAT, STATUE));
+        let areas: Vec<_> = harness
+            .sent()
+            .into_iter()
+            .filter_map(|packet| SceneAreaUnlockNotify::try_from(packet).ok())
+            .map(|notify| (notify.scene_id, notify.area_list))
+            .collect();
+        assert_eq!(areas, [(TEYVAT.0, vec![1])]);
     }
 
     #[test]

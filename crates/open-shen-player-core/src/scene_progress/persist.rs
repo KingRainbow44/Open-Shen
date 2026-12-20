@@ -91,12 +91,22 @@ fn save(cx: &SaveCx, out: &mut Vec<u8>) -> Result<(), PartError> {
 
 fn load(cx: &mut LoadCx, bytes: &[u8]) -> Result<(), PartError> {
     let bin = SceneProgressCompBin::decode(bytes)?;
-    let progress = SceneProgress(
+    let mut progress = SceneProgress(
         bin.scenes
             .into_iter()
             .map(|(scene, points)| (SceneId(scene), points_from_bin(points)))
             .collect(),
     );
+    // Repair saves with a statue but no map coverage without replaying rewards or events.
+    if let Some(data) = cx.world().get_resource::<GameData>() {
+        for (&scene, points) in &mut progress.0 {
+            for (tower, area) in super::statue_areas(&data.0, scene) {
+                if points.points.contains(&tower) && !points.locked_points.contains(&tower) {
+                    points.areas.insert(area);
+                }
+            }
+        }
+    }
     let root = cx.root();
     let mut entity = cx.world().entity_mut(root);
     entity.insert(progress);
@@ -204,7 +214,7 @@ mod tests {
 
     use super::*;
     use crate::basic::testing::{Harness, NOW};
-    use crate::scene_progress::tests::{DOMAIN, DUNGEON, TEYVAT, WAYPOINT};
+    use crate::scene_progress::tests::{DOMAIN, DUNGEON, STATUE, TEYVAT, WAYPOINT};
     use crate::scene_progress::{
         hold_unexplored, is_point_unlocked, map_layer_group_scenes, map_layer_scenes,
         set_to_be_explored, unlock_area, unlock_point,
@@ -253,6 +263,28 @@ mod tests {
         assert_eq!(world.get::<SceneProgress>(player), Some(&saved));
         assert!(is_point_unlocked(world, player, TEYVAT, WAYPOINT));
         assert!(!is_point_unlocked(world, player, SceneId(5), WAYPOINT));
+    }
+
+    #[test]
+    fn login_repairs_missing_statue_coverage_and_returns_saved_points() {
+        use crate::scene_progress::{fill_scene_area_rsp, fill_scene_point_rsp};
+
+        let mut harness = Harness::spawned();
+        let player = harness.player;
+        assert!(unlock_point(&mut harness.world, player, TEYVAT, WAYPOINT));
+        assert!(unlock_point(&mut harness.world, player, TEYVAT, STATUE));
+        let mut progress = harness.world.get_mut::<SceneProgress>(player).unwrap();
+        progress.0.get_mut(&TEYVAT).unwrap().areas.clear();
+
+        let restored = Harness::restored(&harness.snapshot(), NOW, false);
+        let mut points =
+            super::super::GetScenePointRsp { scene_id: TEYVAT.0, ..Default::default() };
+        fill_scene_point_rsp(&restored.world, restored.player, &mut points);
+        assert_eq!(points.unlocked_point_list, [WAYPOINT.0, STATUE.0]);
+        assert_eq!(points.unlock_area_list, [1]);
+        let mut areas = super::super::GetSceneAreaRsp { scene_id: TEYVAT.0, ..Default::default() };
+        fill_scene_area_rsp(&restored.world, restored.player, &mut areas);
+        assert_eq!(areas.area_id_list, [1]);
     }
 
     #[test]

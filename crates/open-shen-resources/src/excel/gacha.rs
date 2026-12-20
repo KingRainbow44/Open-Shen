@@ -254,7 +254,16 @@ pub struct GachaNewbieCost {
     pub gacha_times_limit: u32,
 }
 
-/// A banner without its window, which operator calendar entries give.
+/// A default window in Unix seconds, overridden by calendar entries with the same id.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct GachaSchedule {
+    pub id: u32,
+    pub begin: u32,
+    pub end: u32,
+}
+
+/// A banner in the resource pack.
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct GachaBannerRow {
@@ -292,6 +301,8 @@ pub struct GachaBannerRow {
     /// Set: open for everyone under this schedule id unless a calendar entry on it says otherwise.
     #[serde(default)]
     pub permanent_schedule_id: Option<u32>,
+    #[serde(default)]
+    pub default_schedule: Option<GachaSchedule>,
 }
 
 impl Row for GachaBannerRow {
