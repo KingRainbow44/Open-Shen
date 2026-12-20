@@ -478,7 +478,12 @@ fn gacha_tables() -> GachaTables {
 }
 
 pub(crate) fn test_pack() -> ResourcePack {
-    let mut pack = ResourcePack::for_tests("7.2.0");
+    test_pack_for("7.2.0")
+}
+
+/// `test_pack` on another client, for the checks that vary with the pack's `client_version`.
+pub(crate) fn test_pack_for(client_version: &str) -> ResourcePack {
+    let mut pack = ResourcePack::for_tests(client_version);
     pack.set_avatar(avatar_tables());
     pack.set_weapon(weapon_tables());
     pack.set_item(item_tables());

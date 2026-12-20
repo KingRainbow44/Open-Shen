@@ -27,6 +27,8 @@ const COND_PLAYER_LEVEL_GREAT_EQUAL: u32 = 14;
 /// Permanent banners end 2031-01-01 UTC.
 const PERMANENT_END: UnixMillis = UnixMillis(1_924_992_000_000);
 /// `GachaShowPanel_A316` is the first prefab seen failing to load in the 7.2 client.
+///
+/// The 7.3 client ships it and the later panels.
 const FIRST_PREFAB_NOT_IN_CLIENT: u32 = 316;
 
 /// Every world builds its own `BannerSet`, so without this each login logs the same rows again.
@@ -90,7 +92,7 @@ pub struct BannerSet {
     /// From `gacha reload`, where `None` reads the pack's own.
     reloaded: Option<Arc<GachaTables>>,
     valid: BTreeSet<u32>,
-    /// Banners left out for a prefab the 7.2 client lacks, with calendar entries closed quietly.
+    /// Banners left out for a prefab the pack's client lacks, with calendar entries closed quietly.
     unshipped: BTreeSet<u32>,
     /// By schedule id, where an operator entry on the same id replaces the default, window and all.
     permanent: BTreeMap<u32, BannerEntry>,
@@ -107,12 +109,14 @@ impl BannerSet {
 
     fn over(data: Arc<ResourcePack>, reloaded: Option<Arc<GachaTables>>) -> Self {
         let tables = reloaded.as_deref().unwrap_or_else(|| data.gacha());
+        let first_missing = first_prefab_not_in_client(data.codec().name);
         let mut unshipped = BTreeSet::new();
         let valid: BTreeSet<u32> = tables
             .banners
             .iter()
             .filter(|row| {
-                let checked = check_row(&data, tables, row).and_then(|()| check_prefabs(row));
+                let checked =
+                    check_row(&data, tables, row).and_then(|()| check_prefabs(row, first_missing));
                 let Err(error) = checked else {
                     return true;
                 };
@@ -368,11 +372,11 @@ pub enum BannerError {
     BadGuarantee(u32),
     #[error("the row has no {0:?} up list to override")]
     NoUpToOverride(Rarity),
-    #[error("prefab {0} is not in the 7.2 client")]
+    #[error("prefab {0} is not in the client")]
     PrefabNotInClient(String),
     #[error("banner row {0} does not exist or was dropped")]
     MissingRow(u32),
-    #[error("banner row {0} was left out, its prefab is not in the 7.2 client")]
+    #[error("banner row {0} was left out, its prefab is not in the client")]
     Unshipped(u32),
     #[error("condition kind {kind} with params {params:?} is not a level or quest condition")]
     Condition { kind: u32, params: Vec<u32> },
@@ -681,21 +685,33 @@ fn first_report(row: u32) -> bool {
     reported.insert(row)
 }
 
-fn check_prefabs(row: &GachaBannerRow) -> Result<(), BannerError> {
+/// The first `GachaShowPanel_A<n>` prefab the pack's codec lacks.
+///
+/// Only the codecs before 7.3 lack them; 7.3 ships `A316` and later.
+fn first_prefab_not_in_client(codec: &str) -> Option<u32> {
+    matches!(codec, "v65" | "v66" | "v70" | "v72").then_some(FIRST_PREFAB_NOT_IN_CLIENT)
+}
+
+fn check_prefabs(row: &GachaBannerRow, first_missing: Option<u32>) -> Result<(), BannerError> {
     let paths = [&row.prefab_path, &row.preview_prefab_path];
-    match paths.into_iter().find(|path| !client_ships(path)) {
+    match paths
+        .into_iter()
+        .find(|path| !client_ships(path, first_missing))
+    {
         Some(path) => Err(BannerError::PrefabNotInClient(path.clone())),
         None => Ok(()),
     }
 }
 
 /// Any shape but `GachaShowPanel_A<n>`, bare or under `UI_Tab_`, is taken as shipped.
-fn client_ships(path: &str) -> bool {
+///
+/// `first_missing` is the first `n` the pack's client lacks; `None` ships every panel.
+fn client_ships(path: &str, first_missing: Option<u32>) -> bool {
     let panel = path.strip_prefix("UI_Tab_").unwrap_or(path);
     let number = panel.strip_prefix("GachaShowPanel_A");
     let number = number.and_then(|number| number.parse::<u32>().ok());
 
-    number.is_none_or(|number| number < FIRST_PREFAB_NOT_IN_CLIENT)
+    first_missing.is_none_or(|first| number.is_none_or(|number| number < first))
 }
 
 /// The params `guarantee`'s kind reads are set, and its pull lands on a drawn item type.
@@ -827,12 +843,33 @@ mod tests {
 
     #[test]
     fn prefabs_before_the_first_one_the_client_lacks_ship() {
-        assert!(client_ships("GachaShowPanel_A308"));
-        assert!(client_ships("UI_Tab_GachaShowPanel_A315"));
-        assert!(!client_ships("GachaShowPanel_A316"));
-        assert!(!client_ships("UI_Tab_GachaShowPanel_A318"));
-        assert!(client_ships("GachaShowPanel_B001"));
-        assert!(client_ships(""));
+        let first_missing = first_prefab_not_in_client("v72");
+
+        assert!(client_ships("GachaShowPanel_A308", first_missing));
+        assert!(client_ships("UI_Tab_GachaShowPanel_A315", first_missing));
+        assert!(!client_ships("GachaShowPanel_A316", first_missing));
+        assert!(!client_ships("UI_Tab_GachaShowPanel_A318", first_missing));
+        assert!(client_ships("GachaShowPanel_B001", first_missing));
+        assert!(client_ships("", first_missing));
+    }
+
+    #[test]
+    fn only_the_codecs_before_7_3_lack_the_panels_after_a315() {
+        for codec in ["v65", "v66", "v70", "v72"] {
+            let first_missing = first_prefab_not_in_client(codec);
+            assert_eq!(first_missing, Some(FIRST_PREFAB_NOT_IN_CLIENT), "{codec}");
+        }
+
+        assert_eq!(first_prefab_not_in_client("v73"), None);
+    }
+
+    #[test]
+    fn the_7_3_client_ships_the_panels_the_7_2_one_lacks() {
+        let first_missing = first_prefab_not_in_client("v73");
+
+        assert_eq!(first_missing, None);
+        assert!(client_ships("GachaShowPanel_A316", first_missing));
+        assert!(client_ships("UI_Tab_GachaShowPanel_A318", first_missing));
     }
 
     #[test]
@@ -856,6 +893,33 @@ mod tests {
         apply_banner_windows(&mut world, 1, entries);
 
         assert_eq!(open(&world, NOW, 60), [(12, SPECIAL)]);
+    }
+
+    #[test]
+    fn a_7_3_pack_keeps_a_banner_whose_prefab_the_7_2_client_lacks() {
+        let mut data = test_pack_for("7.3.0");
+        data.set_gacha(tables_with(|row| {
+            if row.id == CHARACTER {
+                row.prefab_path = "GachaShowPanel_A316".to_owned();
+            }
+            if row.id == WEAPON {
+                row.preview_prefab_path = "UI_Tab_GachaShowPanel_A318".to_owned();
+            }
+        }));
+
+        let mut world = world_over(data);
+
+        let entries = [
+            entry(SCHEDULE, CHARACTER),
+            entry(11, WEAPON),
+            entry(12, SPECIAL),
+        ];
+        apply_banner_windows(&mut world, 1, entries);
+
+        assert_eq!(
+            open(&world, NOW, 60),
+            [(SCHEDULE, CHARACTER), (12, SPECIAL), (11, WEAPON)]
+        );
     }
 
     #[test]
