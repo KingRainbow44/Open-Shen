@@ -7,7 +7,7 @@ mod player;
 mod quest;
 mod records;
 pub mod state;
-mod trial;
+pub(crate) mod trial;
 mod world;
 
 use std::collections::BTreeMap;
@@ -108,6 +108,16 @@ impl<'a> ExecParams<'a> {
     /// Which only the group execs pass.
     pub fn trimmed_list(&self, index: usize, separators: &[char]) -> Result<Vec<u32>, ExecError> {
         self.split(index, separators, true)
+    }
+
+    /// `"1,2;3"`, split on `outer`, then on commas.
+    pub fn list_of_lists(&self, index: usize, outer: char) -> Result<Vec<Vec<u32>>, ExecError> {
+        let numbers = |list: &str| list.split(',').map(number).collect::<Option<Vec<u32>>>();
+
+        self.raw(index)?
+            .split(outer)
+            .map(|list| numbers(list).ok_or_else(|| self.bad(index, "lists of numbers")))
+            .collect()
     }
 
     pub fn bad(&self, index: usize, want: &'static str) -> ExecError {
@@ -493,6 +503,10 @@ pub(crate) static EXECS: &[ExecHandler] = &[
     ),
     recovered(QuestExecType::SetSceneVar, scene::set_scene_var),
     recovered(
+        QuestExecType::LockDungeonMirrorAvatarTeam,
+        mirror::lock_dungeon_mirror_avatar_team,
+    ),
+    recovered(
         QuestExecType::UnlockDungeonMirrorAvatarTeam,
         mirror::unlock_dungeon_mirror_avatar_team,
     ),
@@ -525,6 +539,11 @@ pub(crate) static EXECS: &[ExecHandler] = &[
     recovered(
         QuestExecType::DeferredDungeonDelSceneTag,
         deferred::deferred_dungeon_del_scene_tag,
+    ),
+    recovered(QuestExecType::ChangeSceneTag, world::change_scene_tag),
+    recovered(
+        QuestExecType::BatchChangeMapArea,
+        player::batch_change_map_area,
     ),
 ];
 

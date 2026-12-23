@@ -16,12 +16,12 @@ use open_shen_player_core::event::{PlayerEvent, PlayerEventKind};
 use open_shen_player_core::intent::EnterDungeon;
 use open_shen_player_core::team::facts::WorldFacts;
 use open_shen_player_core::team::lock;
-use open_shen_player_quest::QuestScripts;
 use open_shen_player_quest::api::parent_state;
 use open_shen_player_quest::event::QuestStateChanged;
 use open_shen_player_quest::intent::{ResetPersistentDungeon, SetDungeonExitPoint};
 use open_shen_player_quest::scripts::{EnterDungeonPointScript, Placement};
 use open_shen_player_quest::state::{ParentQuestState, QuestBook, QuestState};
+use open_shen_player_quest::{QuestScripts, end_dungeon_loan};
 use open_shen_proto::game::{
     DungeonCandidateTeamAvatar, DungeonCandidateTeamInfoNotify, DungeonCandidateTeamPlayerState,
     DungeonEnterPosInfo, DungeonSettleNotify, ParamList, PlayerEnterDungeonReq,
@@ -36,8 +36,8 @@ use open_shen_world_dungeon::enter::entry::dungeon_exists;
 use open_shen_world_dungeon::instance::persistent::reset_scene;
 use open_shen_world_dungeon::{
     CandidateTeam, CandidateTeamChanged, DungeonLeft, DungeonOutcome, DungeonScene, DungeonSettled,
-    EnterPlan, EntryLead, PassInput, PlayerStats, RestartReason, TowerRun, check_enter_led,
-    dungeon_of, enter_led, pass_input, relax_time, restart, set_exit_point,
+    EnterPlan, EntryLead, Jump, PassInput, PlayerStats, RestartReason, TowerRun, check_enter_led,
+    dungeon_of, enter_led, enter_onward, pass_input, relax_time, restart, set_exit_point,
 };
 use open_shen_world_group::challenge::StrengthenAdviceHook;
 use open_shen_world_scene::enter::{Entering, ScenePresence};
@@ -61,6 +61,7 @@ pub(super) fn register(r: &mut Registrar) {
 
 pub(super) fn register_quest(r: &mut Registrar) {
     r.on_event(quest_finished);
+    r.on_event(end_lent_team);
     r.on_intent(reset_persistent_dungeon);
     r.on_intent(set_dungeon_exit_point);
 }
@@ -95,11 +96,11 @@ fn player_enter_dungeon(
         .and_then(|()| quest_arrival(world, ctx.player, dungeon_id, req.enter_pos_info.as_ref()))
         .and_then(|arrival| {
             plan.arrival = arrival;
-            enter_checked(world, ctx.player, plan, EntryLead::Owner)
+            enter_requested(world, ctx.player, plan)
         });
 
     let retcode = match entered {
-        Ok(_) => Retcode::SUCC,
+        Ok(()) => Retcode::SUCC,
         Err(retcode) => {
             debug!(
                 "{} cannot enter dungeon {}: {retcode:?}",
@@ -115,6 +116,27 @@ fn player_enter_dungeon(
         point_id: req.point_id,
         ..PlayerEnterDungeonRsp::default()
     }
+}
+
+/// An entry from inside a dungeon leads on into the next one, and one into the same does nothing.
+fn enter_requested(world: &mut World, player: Entity, plan: EnterPlan) -> Result<(), Retcode> {
+    let Some(current) = current_dungeon(world, player) else {
+        return enter_checked(world, player, plan, EntryLead::Owner).map(drop);
+    };
+    if current == plan.dungeon_id {
+        return Ok(());
+    }
+
+    dungeon_records::check_enter(world, player, plan.dungeon_id).map_err(|code| Retcode(code.0))?;
+
+    let jump = Jump {
+        dungeon_id: plan.dungeon_id,
+        arrival: plan.arrival,
+        entry_point: plan.entry_point,
+    };
+    enter_onward(world, player, jump).map_err(|error| error.retcode())?;
+
+    Ok(())
 }
 
 /// The player must be in a scene, and the dungeon row and its entrance must exist.
@@ -466,6 +488,13 @@ fn set_dungeon_exit_point(world: &mut World, intent: SetDungeonExitPoint) {
     let exit = (intent.scene_id, intent.point_id);
     if let Err(error) = set_exit_point(world, player, intent.dungeon_id, exit) {
         warn!("{intent:?} refused: {error}");
+    }
+}
+
+/// A quest lends a dungeon's own team only while the player is in it.
+fn end_lent_team(world: &mut World, left: &DungeonLeft) {
+    if let Some(player) = world.resource::<PlayerIndex>().get(left.uid) {
+        end_dungeon_loan(world, player, left.dungeon_id);
     }
 }
 
@@ -1414,6 +1443,18 @@ mod tests {
 
             self.world.get::<DungeonScene>(self.scene).unwrap().phase
         }
+    }
+
+    #[test]
+    fn a_request_into_the_dungeon_the_player_is_in_succeeds_and_moves_nobody() {
+        let mut run = QuestRun::new();
+        let current = current_dungeon(&run.world, run.host).unwrap();
+        let plan = plan_from(&run.world, run.host, current, PointId(0));
+
+        let entered = enter_requested(&mut run.world, run.host, plan);
+
+        assert_eq!(entered, Ok(()));
+        assert!(run.world.get::<Entering>(run.host).is_none());
     }
 
     #[test]
