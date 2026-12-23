@@ -292,6 +292,13 @@ client shows (agent). The 7.2 client resends a changed code on `GCG_DS_DECK_CODE
 retry limit; a code check (a word filter, `CONST_VALUE_GCG_DECK_CODE_CD` 500,
 `GCG_DS_DECK_CODE_CD`) waits on the later official server's rules.
 
+Import in the deck list is the other way round: the client parses the code, keeps the parsed deck
+and sends the code in `GCGDSImportDeckCodeReq` (7.2 7984, 7.3 6474). `GCGDSImportDeckCodeRsp` (7.2
+9237, 7.3 9540) must carry the same string: the dialog opens the kept deck as a new one only on
+retcode 0 with an equal string, and a refusal drops it. The deck itself is made by the
+`GCGDSDeckSaveReq` that follows, so the server only echoes the code (agent). An invalid code
+never leaves the client.
+
 ### Cards from items (`items.rs`)
 
 Materials with `useOnGain` and these `useOp`s are consumed on gain by 055 and reach this crate
@@ -974,6 +981,7 @@ Handled (`on_request` unless noted, so the response follows its notifies):
 |---|---|
 | `GCGDSDeckSaveReq` | `GCGDSDeckSaveRsp`; `GCGDSDeckUpdateNotify` |
 | `GCGDSDeckCodeReq` (7.2 27768) | `GCGDSDeckCodeRsp` (7.2 5218): success, the client's code echoed (agent) |
+| `GCGDSImportDeckCodeReq` (7.2 7984) | `GCGDSImportDeckCodeRsp` (7.2 9237): success, the client's code echoed (agent) |
 | `GCGDSDeleteDeckReq`, `GCGDSChangeCurDeckReq`, `GCGDSChangeDeckNameReq` | matching `Rsp`; `GCGDSCurDeckChangeNotify` on a current change |
 | `GCGDSChangeCardFaceReq`, `GCGDSChangeCardBackReq`, `GCGDSChangeFieldReq` | matching `Rsp`; `GCGDSCardFaceUpdateNotify` |
 | `GCGDSTakeCardProficiencyRewardReq` | item grant notifies, then `Rsp` |
@@ -4001,3 +4009,7 @@ proves:
   24960 reply and `GcgAbcShowSettle` from 28354. The server refuses 7097 `FEATURE_CLOSED`
   (feature-gcg `auto_battle.rs`, PRO-319) so the page never waits; GCG-65's waiting lines name the
   run's build and what follows 7097 (079 "Automatic Artistry runs").
+- [12-23-2026] `feat/unanswered-requests`: Import with a sharing code did nothing, as its request was
+  unnamed on both clients. Named `GCGDSImportDeckCodeReq` and `GCGDSImportDeckCodeRsp` (base 2356
+  and 2357, Open Shen names) from the 7.2 client's import step (0x1505D1140), reply handler
+  (0x1512CF9C0) and dialog (0x153675520), and answered with the code echoed. In-game check not run.

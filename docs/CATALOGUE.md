@@ -16225,6 +16225,10 @@ Crates: feature-gcg (`deck/mod.rs`). Plans: 074. Milestone: M8.
   - partial: the code is echoed / no code check (word filter, `CONST_VALUE_GCG_DECK_CODE_CD`), which official 3.4 lacks
   - see also: PRO-303
   - [x] **In-game:** in the deck builder pick View Sharing Code on a deck; "Creating Sharing Code" clears and the code shows, the same string the client sent at 1 of 27768.
+- [x] **GCG-114** Importing a deck from a sharing code (`GCGDSImportDeckCodeReq`, 7.2 7984, 7.3 6474) is answered with success and the same code, on which the client opens a new deck with the code's cards.
+  - unit-tested: feature-gcg `an_imported_deck_code_is_answered_with_success_and_the_same_code`
+  - see also: GCG-94
+  - [ ] **In-game:** in the deck list press Import and paste a valid sharing code; the edit page of a new deck opens with the code's cards, and after Save the deck is in the list, also after a relog.
 
 ### 12.4 Starting a duel
 Crates: feature-gcg (`duel.rs`, `challenge/unlock.rs`, `challenge/mod.rs`), game (`multi/gcg.rs`), world-dungeon. Plans: 074, 037, 050. Milestone: M8.
