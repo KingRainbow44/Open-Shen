@@ -263,6 +263,31 @@ prints plain. Color is off when the output is not a terminal, when
 tag such as `ja-JP`. Without the flag, `OPEN_SHEN_ADMIN_LANGUAGE` applies, and `en-US` is the
 default. Command replies and refusals come in the admin server's `[admin] language`.
 
+### Exact weapons and artifacts
+
+The game accepts only equipment a player could own. `give` refuses a level or refinement rank past
+the weapon's limits and an ascension that does not match the level. At a level cap both ascensions
+are valid: `lv=20` gives a weapon at 20/20, and `lv=20 asc=1` gives one at 20/40.
+
+`artifact give` takes stat row IDs from the pack's `ExcelBinOutput` folder. The artifact's row in
+`ReliquaryExcelConfigData.json` holds the values that decide which IDs fit:
+
+- The main stat is the `id` of a row in `ReliquaryMainPropExcelConfigData.json` whose `propDepotId`
+  is the artifact's `mainPropDepotId`.
+- Each sub stat is the `id` of a row in `ReliquaryAffixExcelConfigData.json` whose `depotId` is the
+  artifact's `appendPropDepotId`. The row also sets the size of the roll.
+- `appendPropNum` is the number of sub stats at +0. The artifact gains one more roll at each of +4,
+  +8, +12, +16 and +20.
+
+The line lists one sub stat ID for every roll, in the order the rolls happened. The first four are
+different stats, none of them the main stat; every later one upgrades one of those four. For
+example, artifact 75534 starts with four sub stats, so it takes nine IDs at +20. The following
+line puts all five upgrades in CRIT DMG:
+
+```sh
+eu-cli run --uid 100000001 -- artifact give 75534 13007 501224 501064 501244 501234 501224 501224 501224 501224 501224 lv=20
+```
+
 ## Accounts
 
 A player can obtain an account in three ways:
@@ -409,8 +434,8 @@ Every other node is kept as written. Where and when the rewrite runs:
   and suggests the same nodes as the warning above.
 
 The commands that gain subcommand nodes, by node: `admin.account.permissions` (`permission`),
-`command.abysswar`, `command.actdungeon`, `command.activity`, `command.avatar`, `command.chess`,
-`command.daily`, `command.dailytask`, `command.dynamicgroup`, `command.expedition`,
+`command.abysswar`, `command.actdungeon`, `command.activity`, `command.artifact`, `command.avatar`,
+`command.chess`, `command.daily`, `command.dailytask`, `command.dynamicgroup`, `command.expedition`,
 `command.fishing`, `command.fungus`, `command.fungustrain`, `command.gacha`, `command.gallery`,
 `command.gcg`, `command.group`, `command.grouplink`, `command.hideandseek`, `command.home`,
 `command.irodori`, `command.mpplay`, `command.quest`, `command.questreport` (`quest-report`),

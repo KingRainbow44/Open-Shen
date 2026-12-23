@@ -78,6 +78,19 @@ pub struct ObtainedItem {
     pub by_overflow_transform: bool,
 }
 
+impl ObtainedItem {
+    /// `new` is `mark_new`'s to set.
+    pub(super) fn equipment(world: &World, item_id: ItemId, entity: Entity) -> Self {
+        Self {
+            item_id,
+            count: 1,
+            guid: world.get::<ObjectGuid>(entity).map(|guid| guid.0),
+            new: false,
+            by_overflow_transform: false,
+        }
+    }
+}
+
 /// Adds all but lines past an output cap, bag checks are the caller's.
 pub fn grant(
     world: &mut World,
@@ -108,13 +121,25 @@ pub fn grant(
         report.lost.push(line);
     }
 
-    let quest_id = reason.quest_id;
-    let reason = reason.reason_type;
-    add_lines(world, player, &lines, reason, &mut report);
+    add_lines(world, player, &lines, reason.reason_type, &mut report);
+    announce_obtained(world, player, reason, &mut report);
+
+    report
+}
+
+/// Marks the first of each item, queues the hint and emits `ItemsObtained`.
+pub(super) fn announce_obtained(
+    world: &mut World,
+    player: Entity,
+    reason: ActionReason,
+    report: &mut GrantReport,
+) {
     if report.obtained.is_empty() {
-        return report;
+        return;
     }
 
+    let quest_id = reason.quest_id;
+    let reason = reason.reason_type;
     mark_new(world, player, &mut report.obtained);
     queue_hint(world, player, reason, quest_id, &report.obtained);
     let items = report.obtained.clone();
@@ -125,8 +150,6 @@ pub fn grant(
         PlayerEventKind::ItemsObtained { items, reason },
     );
     super::expire::check_material_delete(world, player, &added);
-
-    report
 }
 
 /// Each material or furniture line is cut to its stack room.
@@ -205,14 +228,7 @@ pub fn grant_equipment(
     match spawn_equipment(world, player, item_id, init) {
         Ok(entity) => {
             send_store_change(world, player, entity);
-            let guid = world.get::<ObjectGuid>(entity).map(|guid| guid.0);
-            let mut obtained = [ObtainedItem {
-                item_id,
-                count: 1,
-                guid,
-                new: false,
-                by_overflow_transform: false,
-            }];
+            let mut obtained = [ObtainedItem::equipment(world, item_id, entity)];
             mark_new(world, player, &mut obtained);
             report.obtained.extend(obtained);
         }
@@ -1292,7 +1308,7 @@ fn add_stack(
     });
 }
 
-fn add_equipment(
+pub(super) fn add_equipment(
     world: &mut World,
     player: Entity,
     item: ItemId,
@@ -1318,13 +1334,9 @@ fn add_equipment(
         };
         placed += 1;
         queue_change(world, player, entity);
-        report.obtained.push(ObtainedItem {
-            item_id: item,
-            count: 1,
-            guid: world.get::<ObjectGuid>(entity).map(|guid| guid.0),
-            new: false,
-            by_overflow_transform: false,
-        });
+        report
+            .obtained
+            .push(ObtainedItem::equipment(world, item, entity));
     }
 
     if placed < wanted {

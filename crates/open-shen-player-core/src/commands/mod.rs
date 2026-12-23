@@ -1,5 +1,6 @@
 //! Player-core's admin commands, run on the target's world.
 
+mod artifact;
 mod avatar;
 mod moderation;
 mod progress;
@@ -10,6 +11,7 @@ use open_shen_ecs::prelude::WorldCommand;
 /// In name order.
 pub fn commands() -> Vec<WorldCommand> {
     vec![
+        artifact::artifact(),
         avatar::avatar(),
         moderation::chatban(),
         progress::daily(),

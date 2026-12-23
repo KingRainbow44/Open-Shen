@@ -152,6 +152,22 @@ impl Args {
             .collect()
     }
 
+    /// The numbers of a repeated int; an optional one left out has none.
+    pub fn u32s(&self, name: &str) -> Result<Vec<u32>, Failure> {
+        let Some(_) = self.get(name) else {
+            return Ok(Vec::new());
+        };
+
+        self.list(name)?
+            .iter()
+            .map(|value| match value {
+                ArgValue::Int(value) => u32::try_from(*value).ok(),
+                _ => None,
+            })
+            .collect::<Option<_>>()
+            .ok_or_else(|| self.mistyped(name, "commands-argument-as-u32"))
+    }
+
     pub fn position(&self, name: &str) -> Result<&Position, Failure> {
         match self.value(name)? {
             ArgValue::Position(position) => Ok(position),

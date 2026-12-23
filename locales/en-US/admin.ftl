@@ -15,6 +15,10 @@ admin-spawn-unknown-kind = spawn kind { $kind } is unknown
 
 admin-gave = Gave { $count } of item { $item } to player { $uid }.
 admin-gave-capped = Gave { $count } of item { $item } to player { $uid }. A cap kept back { $cut } more.
+admin-weapon-not-weapon = Item { $item } is not a weapon, so it takes no level, ascension or refinement.
+admin-weapon-bad-level = Weapon { $item } takes a level from 1 to { $top }.
+admin-weapon-bad-ascension = Weapon { $item } cannot be at ascension { $ascension } and level { $level }.
+admin-weapon-bad-rank = Weapon { $item } takes a refinement rank from 1 to { $top }.
 admin-teleport-unreachable-home = Scene { $scene } is in the home of player { $owner }, which a teleport cannot reach.
 admin-teleport-unreachable-world = Scene { $scene } is in the world of player { $owner }, which a teleport cannot reach.
 admin-teleport-guest-scene = Player { $uid } is a guest in the world of player { $owner }, so a teleport can only move them within scene { $scene }.

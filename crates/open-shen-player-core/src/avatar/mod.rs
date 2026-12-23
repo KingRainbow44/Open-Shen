@@ -55,6 +55,7 @@ pub use skill::{
     check_skill_upgrade, check_unlock_talent, constellation_talents, extra_levels,
     unlock_constellations, unlock_talent, upgrade_skill,
 };
+pub(crate) use skill::{GmSkillError, SkillLevels, set_skill_levels_by_gm};
 pub use skin::fashion::{
     CostumeId, CostumePlan, FlycloakId, FlycloakPlan, change_costume, check_change_costume,
     check_wear_flycloak, unlock_costume, unlock_flycloak, wear_flycloak,

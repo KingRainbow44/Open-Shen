@@ -1736,7 +1736,10 @@ mod tests {
         assert_eq!(entries[1].name, "target");
         assert_eq!(entry("target").aliases, ["t"]);
         assert_eq!(entry("target").usage, "target <player> | target off");
-        assert_eq!(entry("give").usage, "give <player> <item> [count]");
+        assert_eq!(
+            entry("give").usage,
+            "give <player> <item> [count] [lv=<level>] [asc=<ascension>] [r=<refinement>]"
+        );
         assert!(entry("help").allowed && entry("target").allowed && entry("give").allowed);
         assert!(!entry("kick").allowed);
     }
