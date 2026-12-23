@@ -694,7 +694,7 @@ Crates: player-core (`item/use_item/mod.rs`, `item/use_item/cooldown.rs`), game 
   - partial: a negative `ITEM_USE_ADD_CUR_HP` (item 100107, -100) heals nothing / official lowers
     the HP by it
   - see also: ACC-303, WLD-256
-  - [ ] **In-game:** at Dragonspine, break a Scarlet Quartz and pick it up; the team shows the
+  - [x] **In-game:** at Dragonspine, break a Scarlet Quartz and pick it up; the team shows the
     Scarlet Quartz buff for 25 s, no item 101005 lands in the bag, and the next hit on an ice
     block that only a Scarlet Quartz breaks shatters it.
 - [x] **ACC-305** The phlogiston bar: the 7.2 bar reads the team entity's server global value
@@ -5069,7 +5069,7 @@ Crates: world-gadget (`gadget/mod.rs`, `gadget/state.rs`, `gear.rs`, `interact/`
     `scene_gadget_info_keeps_an_ability_info_another_hook_filled`
   - [ ] **In-game:** walk up to a chest wrapped in brambles in Mondstadt (gadget 70211103,
     `GadgetState.ChestBramble`); the client offers no interact prompt.
-  - [ ] **In-game:** a plain chest, a Sweet Flower and an investigation point, which get the same
+  - [x] **In-game:** a plain chest, a Sweet Flower and an investigation point, which get the same
     empty `ability_info` block as the bramble chest, still show their prompt and still open, pick or
     search.
 - [x] **WLD-370** Burning the brambles off a bramble-wrapped chest makes it openable: its
@@ -11601,7 +11601,7 @@ Crates: feature-gacha, game (`seam/gacha.rs`, calendar glue), sdk (history and d
     server and log in on two accounts one after the other; `server.log` shows each `gacha banner
     31x dropped: prefab ...` WARN once, at the first login, and neither login logs a `gacha banner
     entry ... closed` ERROR.
-  - [ ] **In-game:** on a 7.3 client and pack, with calendar entries open on banners 316, 317 and
+  - [x] **In-game:** on a 7.3 client and pack, with calendar entries open on banners 316, 317 and
     318, open the wish menu and page through every banner; all three are listed and render, and no
     "Failed to load resources" popup shows.
   - [ ] **In-game:** with those entries still open on banners 316 to 318 of the 7.3 pack, log in
@@ -16214,7 +16214,7 @@ Crates: feature-gcg (`deck/mod.rs`). Plans: 074. Milestone: M8.
   - [x] **In-game:** type a new deck name (the client's `is_only_check` rename), then save the deck at once; the save answers 0, not `GCG_DS_DECK_SAVE_CD` (12219), and a second rename a few seconds later answers 0.
 - [x] **GCG-13** Deleting a deck (never the last) and choosing the current deck.
   - unit-tested: feature-gcg `deleting_the_last_deck_is_refused_and_the_current_deck_moves`
-  - [ ] **In-game:** in the deck builder give a deck another card back and field, make another deck current and delete a third, then relog; every change is kept and the deleted deck's slot is empty.
+  - [x] **In-game:** in the deck builder give a deck another card back and field, make another deck current and delete a third, then relog; every change is kept and the deleted deck's slot is empty.
 - [x] **GCG-14** Choosing a deck's card back and field (`GCGDSChangeCardBackReq`, `GCGDSChangeFieldReq`; 7.2 replies 22760 and 4848) among the unlocked ones, id 0 always allowed.
   - unit-tested: feature-gcg `a_locked_back_field_or_face_is_refused_and_zero_always_allowed`
   - [x] **In-game:** in a deck's design settings pick another card back, then another field; the tick moves to each at once (7.2: `GCGDSChangeCardBackRsp` 22760, `GCGDSChangeFieldRsp` 4848).
@@ -17418,7 +17418,7 @@ Crates: client (`openshen.dll`). Plans: 077, 004, 024. Milestone: M0.
 
 - [x] **PLT-1** The patch DLL loads in place of the 7.2 client's `Astrolabe.dll` and forwards every export of the original (`AstrolabeOrig.dll` beside the executable), so the client starts normally with the patch in place.
   - unit-tested: client `export_arg_forwards_a_name_to_the_same_name_in_the_original`, `every_forwarder_has_one_dot_between_module_and_name`, `the_export_list_matches_the_7_2_client_astrolabe_dll`
-  - [ ] **In-game:** deploy as `Plugins/Astrolabe.dll` with `AstrolabeOrig.dll` beside the executable and a listener on the origin; the client reaches its login screen, and the patch log shows `patched: 13 hooks` before the listener receives the first `GET /query_region_list`.
+  - [x] **In-game:** deploy as `Plugins/Astrolabe.dll` with `AstrolabeOrig.dll` beside the executable and a listener on the origin; the client reaches its login screen, and the patch log shows `patched: 13 hooks` before the listener receives the first `GET /query_region_list`.
   - [ ] **In-game:** move `AstrolabeOrig.dll` back to `Plugins/Astrolabe.dll`; the client starts as before the patch.
 - [ ] **PLT-238** On native Windows the client loads the patch and finds the original `AstrolabeOrig.dll` beside the executable, as under Wine.
   - [ ] **In-game:** on native Windows, deploy the patch as `Plugins/Astrolabe.dll` with `AstrolabeOrig.dll` beside the executable and start the client; the patch log shows `patched: 13 hooks` and the client reaches its login screen.
@@ -17445,14 +17445,14 @@ Crates: client (`openshen.dll`). Plans: 077, 004, 024. Milestone: M0.
 - [x] **PLT-7** The client trusts this deployment: the server key is swapped into the client's RSA routine, the region signature check reports valid, and the SDK's password encryption uses our SDK key, so the region list, the token exchange and the password login all pass.
   - unit-tested: client `xml_parts_are_read_in_either_order`, `a_check_sign_key_with_an_exponent_other_than_65537_is_refused`
   - see also: FUT-14
-  - [ ] **In-game:** log in with an account and its password; `open-shen-patch.log` shows `ServerKeyLoad: 0x575aa2 (candidate 0)` and `ServerKeyLoad: server key swapped`, sdk decrypts the password with the committed `password.der`, `GetPlayerTokenRsp` is accepted and the avatar spawns.
+  - [x] **In-game:** log in with an account and its password; `open-shen-patch.log` shows `ServerKeyLoad:` with its address (`0x575aa2` on 7.2, `0x66aa2` on 7.3) and `ServerKeyLoad: server key swapped`, sdk decrypts the password with the committed `password.der`, `GetPlayerTokenRsp` is accepted and the avatar spawns.
 - [x] **PLT-8** HTTP requests the game makes (`MakeInitialUrl`, `BrowserLoadUrl` for in-game web pages) are rewritten onto the configured origin keeping path and query; `query_cur_region` URLs and URLs already on the origin are left alone.
   - unit-tested: client `http_urls_keep_path_and_query_on_the_origin`, `query_cur_region_urls_are_left_alone`, `urls_already_on_the_origin_are_left_alone`, `a_url_without_a_path_keeps_its_query_on_the_origin`, `subdomains_of_a_redirected_domain_are_redirected`, `a_lookalike_domain_is_not_redirected`
-  - [ ] **In-game:** start the all-in-one on `http://localhost:8080`, then the patched client; sdk's log shows `/starlight/patchConfig`, the SDK and `/query_region_list` requests arriving, the patch log names the fetched keys, and the login screen offers the Open Shen region.
-  - [ ] **In-game:** open an in-game web page (announcements); the log shows the `BrowserLoadUrl` redirect and the page request reaches the origin.
+  - [x] **In-game:** start the all-in-one on `http://localhost:8080`, then the patched client; sdk's log shows `/starlight/patchConfig`, the SDK and `/query_region_list` requests arriving, the patch log names the fetched keys, and the login screen offers the Open Shen region.
+  - [x] **In-game:** open an in-game web page (announcements); the log shows the `BrowserLoadUrl` redirect and the page request reaches the origin.
 - [x] **PLT-9** The SDK's own WinHTTP connections to redirected domains connect to the origin, with the secure flag cleared for an http origin and kept for an https one.
   - unit-tested: client `the_secure_flag_is_stripped_only_for_an_http_origin`, `host_matching_ignores_case_and_one_trailing_dot`
-  - [ ] **In-game:** on the login screen use the account login dialog; the log shows `WinHttpConnect` redirected to the origin with the secure flag stripped, and sdk answers it.
+  - [x] **In-game:** on the login screen use the account login dialog; the log shows `WinHttpConnect` redirected to the origin with the secure flag stripped, and sdk answers it.
   - [ ] **In-game:** with the compose proxy serving HTTPS on a domain and `config.toml` set to that address with `https = true` and port 443, log in; the secure flag is kept and login succeeds.
 - [x] **PLT-10** The two global official dispatch hosts resolve to `0.0.0.0`, so the client cannot fall back to an official server.
   - unit-tested: client `only_the_two_global_dispatch_hosts_are_blocked`
@@ -18388,7 +18388,7 @@ Crates: protobuf, protobuf-compiler, protobuf-fixtures, proto (base, v65, v66, v
   - partial: the codec, detection and region serving / 80 of the 441 login, scene and combat commands the server uses (the born data reply and notify, the avatar fight prop pair, the language and pause replies among them), 457 of the 1884 commands `v72` maps, and the fields of the 16 types left without names; the token exchange fields are keyed from a static read and wait on a 7.3 login
   - waiting: client recovery (static: the retcode-only replies and same-shaped pairs on the login path, told apart by their senders and handlers)
   - [ ] **In-game:** with the 7.3 client, open the region list against a region accepting 7.3 and pick it; the region shows, and after clicking the door the gate log shows the session detected as v73 by its ticket.
-  - [ ] **In-game:** with the 7.3 client, log in to a fresh account; the gate log shows `GetPlayerTokenRsp` sent and the world loads.
+  - [x] **In-game:** with the 7.3 client, log in to a fresh account; the gate log shows `GetPlayerTokenRsp` sent and the world loads.
 
 ### 14.18 Shared types
 Crates: types. Plans: 003. Milestone: M0, M1.
