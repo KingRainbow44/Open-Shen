@@ -7182,18 +7182,20 @@ another agent's entry except to add a dated line under it. Keep it to what such 
 ### 7.3 monster combat configs
 
 - **Plans:** `099_CLIENT_7_3.md` (R2, R3; resources `binout/monster`, `binout/gadget`).
-- **Missing:** the combat config files of three monster kinds 7.3 adds. The 7.3
-  `MonsterExcelConfigData` rows name them by `combatConfigHash`, here with the rows' `monsterName`:
-  5403679706069088335 (`Hili_None_01_Range_Multi`, monsters 21010490 and 31010494),
-  6527576519162251873 (`Hili_None_01_RockShield`, 21011290 and 31011291) and 8095227720996875271
-  (`Brute_Rock_None`, 21020591 and 31020591). No `BinOutput/Monster` file carries those hashes, so
-  a 7.3 server has no abilities, combat properties or hit boxes for the six monsters. The same
-  family's shield, gadget 50004196 (`MonEquip_Shield_01_Rock_MonsterChessPve`), has no gadget
-  config, so it has no attach point either.
+- **Missing:** the official contents of the combat config files of three monster kinds 7.3 adds and
+  of one gadget config. The 7.3 `MonsterExcelConfigData` rows name the monster files by
+  `combatConfigHash`: 5403679706069088335 is `ConfigMonster_Hili_None_02_MonsterChessPve` (monsters
+  21010490 and 31010494), 6527576519162251873 `ConfigMonster_Hili_None_01_MonsterChessPve`
+  (21011290 and 31011291) and 8095227720996875271 `ConfigMonster_Brute_Rock_None_MonsterChessPve`
+  (21020591 and 31020591). The gadget is the same family's shield, 50004196
+  (`MonEquip_Shield_01_Rock_MonsterChessPve`). The 7.3 pack carries inferred configs for all four,
+  so the monsters have abilities, combat properties and hit boxes and the shield an attach point,
+  but their values may differ from official.
 - **Why server-side:** the client's assets likely hold these configs, but no file of the 7.3
   client data has these hashes, nor a gadget config named
   `MonEquip_Shield_01_Rock_MonsterChessPve`.
-- **Recorded:** `[12-14-2026]` plan 099, R3 (`fix/resources-7-3-pack-keys`).
+- **Recorded:** `[12-14-2026]` plan 099, R3 (`fix/resources-7-3-pack-keys`); `[12-23-2026]` narrowed
+  to the contents (`fix/client-7-3-server`).
 
 ### 7.3 char master update rows
 
@@ -7208,22 +7210,44 @@ another agent's entry except to add a dated line under it. Keep it to what such 
 
 - **Plans:** `099_CLIENT_7_3.md` (R2); feature-gacha (`Server/GachaScheduleConfig`,
   `Server/GachaPool`, `Server/GachaWishConfig`).
-- **Missing:** the schedule, pool and wish rows of the banners 7.3 runs. The 7.3 version rows are
-  7.2's unchanged (200 schedule rows, the last on pool 318), so a 7.3 server offers only 7.2's
-  banners.
+- **Missing:** the schedule and pool rows of 7.3's second phase, so a 7.3 server can't offer its
+  banners. The first phase, rows 319 to 321, is in the 7.3 pack with inferred prefab numbers: a
+  wrong one shows another banner's panel or fails to load.
 - **Why server-side:** banner schedules and pools are server tables; the client data carries none.
-- **Recorded:** `[12-14-2026]` plan 099, R3 (`fix/resources-7-3-pack-keys`).
+- **Recorded:** `[12-14-2026]` plan 099, R3 (`fix/resources-7-3-pack-keys`); `[12-23-2026]` narrowed
+  to the second phase (`fix/client-7-3-server`).
 
 ### 7.3 quest accept conditions
 
 - **Plans:** `099_CLIENT_7_3.md` (R2); player-quest (`Server/QuestAccept`).
-- **Missing:** the accept conditions of the 304 sub quests 7.3 adds: those of its 29 new main
-  quests, plus 3 in 71654 and 2 in 77017, two 7.2 main quests that gained sub quests. The main
-  quests are 7033 to 7037, 40255 to 40257, 70063, 70171, 71654, 74699, 74718, 77017, 77119, 77124,
-  77259 to 77264, 77332, 77689 to 77694, 77701 and 77702. `QuestAccept` has no row for any of
-  them, so the server never accepts them.
+- **Missing:** the accept conditions of 62 of the 304 sub quests 7.3 adds, which the server
+  therefore never accepts. The 7.3 pack has inferred rows for the other 242. The 62 are:
+  - the first steps of 15 mains: 7006301, 7017101, 7469901, 7471801, 7711901, 7712401, 7733201,
+    7768901, 7769001, 7769101, 7769201, 7769301, 7769401, 7770101 and 7770201;
+  - the middle of 77260: 7726006, 7726008 and 7726010 to 7726013;
+  - steps after a main's end and hidden helper steps: 703304, 703305, 703307, 703323, 703336,
+    703338, 703340, 703341, 703343, 703346, 703348 to 703351, 703353 and 703356; 703403, 703412,
+    703413, 703416, 703419 and 703425; 4025511, 4025512 and 4025604; 4025703, 4025727, 4025730 and
+    4025731; 7017102 to 7017104; 7768904, 7768906, 7768908 and 7768912 to 7768914; 7769202, 7769203
+    and 7769304.
 - **Why server-side:** quest accept conditions are stripped from the client data.
-- **Recorded:** `[12-14-2026]` plan 099, R3 (`fix/resources-7-3-pack-keys`).
+- **Recorded:** `[12-14-2026]` plan 099, R3 (`fix/resources-7-3-pack-keys`); `[12-23-2026]` narrowed
+  to the 62 (`fix/client-7-3-server`).
+
+### 7.3 dungeon scenes
+
+- **Plans:** `099_CLIENT_7_3.md` (R2); `Scripts/Scene`.
+- **Missing:** the scene scripts of the 53 dungeons 7.3 adds: start position, bounds, blocks and
+  groups. The pack has inferred stubs, with a start position and bounds only, for 15 of them and
+  for `1357`, a 7.2 dungeon quest 7037 enters. Their entry steps can finish, but any step that
+  waits for a group can't. The other 38 are refused with retcode 5, among them `177`, the final
+  battle of 7037, whose start position is unknown. No quest data unlocks the entrance points 2252,
+  2256 and 2282 to 2286 of scene 3 or 12 of scene 1162, which lead to dungeons of 40256, 40257 and
+  7033 and to `177`.
+- **Why server-side:** the client ships only a scene's points and quest targets. The scripts that
+  place monsters, gadgets and regions and send the notifies quests wait for run on the server and
+  are not in the client data.
+- **Recorded:** `[12-23-2026]` plan 099, R2 (`fix/client-7-3-server`).
 
 ### 7.3 empty reward row
 
