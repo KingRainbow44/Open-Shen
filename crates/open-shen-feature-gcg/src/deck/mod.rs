@@ -13,6 +13,7 @@ use open_shen_proto::game::{
     GCGDSChangeCurDeckReq, GCGDSChangeCurDeckRsp, GCGDSChangeDeckNameReq, GCGDSChangeDeckNameRsp,
     GCGDSChangeFieldReq, GCGDSChangeFieldRsp, GCGDSDeckCodeReq, GCGDSDeckCodeRsp, GCGDSDeckSaveReq,
     GCGDSDeckSaveRsp, GCGDSDeckUpdateNotify, GCGDSDeleteDeckReq, GCGDSDeleteDeckRsp,
+    GCGDSImportDeckCodeReq, GCGDSImportDeckCodeRsp,
 };
 use open_shen_resources::{ConstValues, GcgDeckStorageRow, GcgGameRow, GcgTables, Table};
 use open_shen_types::{Retcode, UnixMillis};
@@ -412,6 +413,21 @@ pub fn on_deck_code(_: &mut World, _: &HandlerCtx, req: GCGDSDeckCodeReq) -> GCG
         retcode: Retcode::SUCC.0,
         deck_code: req.deck_code,
         ..GCGDSDeckCodeRsp::default()
+    }
+}
+
+/// Lets the client open a new deck from a sharing code.
+///
+/// The client parses the code itself, but waits for the same string back before it goes on.
+pub fn on_import_deck_code(
+    _: &mut World,
+    _: &HandlerCtx,
+    req: GCGDSImportDeckCodeReq,
+) -> GCGDSImportDeckCodeRsp {
+    GCGDSImportDeckCodeRsp {
+        retcode: Retcode::SUCC.0,
+        deck_code: req.deck_code,
+        ..GCGDSImportDeckCodeRsp::default()
     }
 }
 
@@ -1019,6 +1035,21 @@ pub(crate) mod tests {
         };
 
         let rsp = on_deck_code(&mut harness.world, &ctx, req);
+
+        assert_eq!(rsp.retcode, Retcode::SUCC.0);
+        assert_eq!(rsp.deck_code, "AYARwtYP");
+    }
+
+    #[test]
+    fn an_imported_deck_code_is_answered_with_success_and_the_same_code() {
+        let mut harness = Harness::new();
+        let ctx = harness.ctx(1);
+        let req = GCGDSImportDeckCodeReq {
+            deck_code: "AYARwtYP".into(),
+            ..GCGDSImportDeckCodeReq::default()
+        };
+
+        let rsp = on_import_deck_code(&mut harness.world, &ctx, req);
 
         assert_eq!(rsp.retcode, Retcode::SUCC.0);
         assert_eq!(rsp.deck_code, "AYARwtYP");
