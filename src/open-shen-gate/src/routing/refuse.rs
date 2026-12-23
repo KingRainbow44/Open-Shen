@@ -2,20 +2,25 @@
 
 use std::time::Duration;
 
+use open_shen_i18n::Locale;
 use open_shen_kcp::CloseCause;
+use open_shen_proto::game::StopServerInfo;
 use open_shen_transport::BrokerError;
 use open_shen_transport::proto::{GetPlayerUidRsp, LoginOutcome, VerifyTokenRsp};
 use open_shen_types::{CloseReason, Retcode, UnixMillis};
 
-/// A refused `GetPlayerTokenRsp`.
+use crate::routing::no_game;
+
+/// A refused `GetPlayerTokenRsp` or `PlayerLoginRsp`.
 ///
-/// Only a ban fills the end time and message, a uid ban the uid.
-#[derive(Clone, Debug, PartialEq, Eq)]
+/// Only a ban fills the end time, a uid ban the uid.
+#[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Refusal {
     pub(crate) retcode: Retcode,
     pub(crate) uid: u32,
     pub(crate) black_uid_end_time: u32,
     pub(crate) msg: String,
+    pub(crate) stop_server: Option<StopServerInfo>,
 }
 
 impl Refusal {
@@ -26,6 +31,7 @@ impl Refusal {
             uid,
             black_uid_end_time: ban_end_time(banned_until_ms, now),
             msg: reason.into(),
+            stop_server: None,
         }
     }
 }
@@ -37,6 +43,7 @@ impl From<Retcode> for Refusal {
             uid: 0,
             black_uid_end_time: 0,
             msg: String::new(),
+            stop_server: None,
         }
     }
 }
@@ -97,11 +104,14 @@ pub(crate) fn sdk_failure(error: &BrokerError) -> Option<Retcode> {
     }
 }
 
-/// The `PlayerLoginRsp` retcode for a node outcome other than `GRANTED`.
-pub(crate) fn login_refusal(outcome: LoginOutcome) -> Retcode {
+/// The `PlayerLoginRsp` refusal for a node outcome other than `GRANTED`.
+pub(crate) fn login_refusal(outcome: LoginOutcome, locale: Locale, now: UnixMillis) -> Refusal {
     match outcome {
-        LoginOutcome::HELD => Retcode::WAIT_OTHER_LOGIN,
-        _ => Retcode::FAIL,
+        LoginOutcome::NODE_RECOVERING | LoginOutcome::NO_GAME_SERVER => {
+            no_game::refusal(locale, now)
+        }
+        LoginOutcome::HELD => Retcode::WAIT_OTHER_LOGIN.into(),
+        _ => Retcode::FAIL.into(),
     }
 }
 
@@ -146,8 +156,8 @@ mod tests {
     #[test]
     fn node_refusals_map_to_the_expected_retcodes() {
         let refusals = [
-            (LoginOutcome::NODE_RECOVERING, Retcode::FAIL),
-            (LoginOutcome::NO_GAME_SERVER, Retcode::FAIL),
+            (LoginOutcome::NODE_RECOVERING, Retcode::STOP_SERVER),
+            (LoginOutcome::NO_GAME_SERVER, Retcode::STOP_SERVER),
             (LoginOutcome::TARGET_OFFLINE, Retcode::FAIL),
             (LoginOutcome::STILL_ONLINE_ELSEWHERE, Retcode::FAIL),
             (LoginOutcome::HELD, Retcode::WAIT_OTHER_LOGIN),
@@ -155,7 +165,8 @@ mod tests {
             (LoginOutcome(99), Retcode::FAIL),
         ];
         for (outcome, retcode) in refusals {
-            assert_eq!(login_refusal(outcome), retcode, "{outcome:?}");
+            let refused = login_refusal(outcome, Locale::EnUs, NOW);
+            assert_eq!(refused.retcode, retcode, "{outcome:?}");
         }
     }
 
