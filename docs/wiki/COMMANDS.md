@@ -281,7 +281,13 @@ Permissions: `command.gcg`, `command.gcg.week`, `command.gcg.level`, `command.gc
 
 Give an item to a player.
 
-- `give <player> <item> [count]`
+- `give <player> <item> [count] [lv=<level>] [asc=<ascension>] [r=<refinement>]`
+
+Named parameters:
+
+- `lv=<level>` or `level=<level>`: The level of a given weapon, whose player must be online. Defaults to 1.
+- `asc=<ascension>` or `ascension=<ascension>`: The ascension of a given weapon. Defaults to the lowest that allows its level.
+- `r=<refinement>` or `refinement=<refinement>`: The refinement rank of a given weapon. Defaults to 1.
 
 Aliases: `g`.
 

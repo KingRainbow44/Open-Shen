@@ -89,7 +89,8 @@ lookup their arguments resolve through, the dispatcher every frontend awaits (`C
 - `player/coop.rs`: `questblock <player> unlock|normal` (coop's `unlock_quest_block` and
   `normal_quest_block`) and `mpblock <player> <seconds>` (coop's `mp_block`, 0 lifting it), world
   commands of the game's own.
-- `player/give.rs`: `give <player> <item> [count]`, `mail <player> <title> <body>
+- `player/give.rs`: `give <player> <item> [count]` with the named `lv`, `asc` and `r` of a weapon
+  (a `GrantWeaponOp`), `mail <player> <title> <body>
   [<item_id>:<count>...]` with the named `limit`, `recharge <player> mcoin|card <product> |
   battle-pass`: their op builders.
 - `player/ops.rs`: `tp <player> <player|x y z [scene]>`, `tp <player> scene <scene>` (the scene's

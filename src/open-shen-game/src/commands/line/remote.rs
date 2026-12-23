@@ -79,7 +79,10 @@ mod tests {
         let snow = reported.iter().find(|info| info.name == "snow").unwrap();
         let give = reported.iter().find(|info| info.name == "give").unwrap();
         assert!(!snow.stock && give.stock);
-        assert_eq!(give.usage, "give <player> <item> [count]");
+        assert_eq!(
+            give.usage,
+            "give <player> <item> [count] [lv=<level>] [asc=<ascension>] [r=<refinement>]"
+        );
         assert_eq!(give.aliases, ["g"]);
         assert_ne!(give.tree_hash, 0);
         assert!(!snow.tree.is_empty());

@@ -139,6 +139,7 @@ mod tests {
         let lines = [
             r#"announce 60 Say "hi" now"#,
             "g @s mora 10",
+            "give @s 15507 2 lv20 asc=1 refinement=5",
             "god Lumine off",
             "h @100000002",
             "kick Lumine",
@@ -190,6 +191,7 @@ mod tests {
             "announce 60 Hello",
             "give @s mora",
             "give @s mora 10",
+            "give @s 15507 lv90 r5",
             "godmode @s on",
             "godmode @s off",
             "heal @s",

@@ -22,6 +22,8 @@ artifact entities, granting and paying, bag limits, the store notifies and the i
   runs, and `set_lock`, official `setEquipLockState`, whose store change carries the new lock.
   `on_set_is_auto_unlock_specific_equip`: `SetIsAutoUnlockSpecificEquipReq` saves prop 10044.
   `TrialEquip` and `spawn_trial_equip`: a trial avatar's gear, its child, so outside the bag.
+- `exact.rs`: Admin grants with chosen stats, bag check first: `grant_weapon` (`WeaponGrant`: level,
+  ascension, rank, against the promote and affix rows).
 - `exchange.rs`: `McoinExchangeHcoinReq`, official `mcoinExchangeHcoin`: `exchange_mcoin` (zero
   or off the `CONST_VALUE_PRODUCT_PARAM` ratio `FAIL`, the Genesis check, a Primogem wrap
   `HCOIN_EXCEED_LIMIT`, then the payment and `add_hcoin`) and `on_mcoin_exchange_hcoin`, whose
