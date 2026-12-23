@@ -2,8 +2,9 @@
 
 use open_shen_ecs::prelude::*;
 use open_shen_player_core::avatar::{by_guid, choose_avatar};
+use open_shen_player_core::intent::UseGainedItem;
 use open_shen_player_core::item::{
-    EquipLock, ItemEffect, UsePlan, UseTarget, UseTargets, check_use, consume,
+    EquipLock, ItemEffect, UsePlan, UseTarget, UseTargets, check_use, consume, gained_effects,
     on_calc_return_items, on_reliquary_upgrade, on_weapon_awaken, on_weapon_promote,
     on_weapon_upgrade, set_lock, set_locks,
 };
@@ -190,6 +191,26 @@ fn check_use_request(
         &targets,
         allowed,
     )
+}
+
+/// A gain names no avatar, so a targeted op goes to the player's own team.
+pub(in crate::seam) fn use_gained_item(world: &mut World, intent: UseGainedItem) {
+    let UseGainedItem { uid, item, count } = intent;
+    let Some(player) = world.resource::<PlayerIndex>().get(uid) else {
+        debug!("gained item {item} of {uid}, who left this world, not used");
+        return;
+    };
+
+    let data = world.resource::<GameData>().0.clone();
+    let targets = use_targets(world, player, Guid(0));
+    match gained_effects(&data, item, count, &targets) {
+        Ok(effects) => {
+            for effect in effects {
+                apply(world, player, item, effect);
+            }
+        }
+        Err(retcode) => debug!("gained item {item} of {uid} not used: {retcode:?}"),
+    }
 }
 
 /// Whether any effect revived an avatar.

@@ -21,6 +21,7 @@ use tracing::{debug, warn};
 
 use super::audit::rename::{self, RenameAuditRequest};
 use super::audit::{self, AuditCallout, AuditRequest, Queue};
+use super::avatar::item::use_gained_item;
 use super::scene::{map_dest, map_reason};
 use crate::runtime::defer;
 use crate::save::cadence::request_save;
@@ -36,6 +37,7 @@ pub(super) fn register(r: &mut Registrar) {
     r.on_intent(add_server_buff);
     r.on_intent(del_server_buff);
     r.on_intent(use_item_from_ability);
+    r.on_intent(use_gained_item);
 }
 
 /// A refused transfer only logs: an intent carries no reply.
@@ -410,6 +412,7 @@ mod tests {
             without_one_executor::<core::ReviveAvatar>,
             without_one_executor::<core::AddServerBuff>,
             without_one_executor::<core::DelServerBuff>,
+            without_one_executor::<core::UseGainedItem>,
             without_one_executor::<core::RequestSave>,
             without_one_executor::<core::SubmitAudit>,
             without_one_executor::<core::SubmitRenameAudit>,

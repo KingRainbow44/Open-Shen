@@ -7,11 +7,11 @@ use open_shen_ecs::prelude::*;
 use open_shen_proto::game::{
     ChangeEnergyReason, EntityFightPropChangeReasonNotify, PropChangeReason,
 };
-use open_shen_resources::{ConstValues, ItemUse, ItemUseOp, MaterialRow};
+use open_shen_resources::{ConstValues, ItemUse, ItemUseOp};
 use open_shen_types::{ElementType, FightProp};
 use open_shen_world_scene::aoi::viewers_of;
 use open_shen_world_scene::ids::InScene;
-use open_shen_world_scene::team::{CurrentAvatar, OnField, current_avatar};
+use open_shen_world_scene::team::{CurrentAvatar, OnField};
 
 use crate::events::ElementEnergyItemUsed;
 use crate::life::is_alive;
@@ -252,33 +252,6 @@ fn use_param<T: FromStr + Default>(params: &[String], index: usize) -> Option<T>
     }
 
     param.parse().ok()
-}
-
-/// A used or picked energy item on the player's scene team.
-///
-/// False when `row` adds no energy.
-pub fn use_energy_item(world: &mut World, player: Entity, row: &MaterialRow, count: u32) -> bool {
-    let gains: Vec<EnergyGain> = row
-        .item_use
-        .iter()
-        .filter_map(|item_use| item_energy(item_use, count))
-        .collect();
-
-    let Some(avatar) = current_avatar(world, player) else {
-        return !gains.is_empty();
-    };
-
-    for gain in &gains {
-        add_energy(
-            world,
-            avatar,
-            *gain,
-            PropChangeReason::ENERGY_BALL,
-            &[row.id.0],
-        );
-    }
-
-    !gains.is_empty()
 }
 
 /// `CHANGE_ENERGY_REASON_SKILL_START`, for a skill that costs energy.
@@ -525,6 +498,12 @@ mod tests {
         }
     }
 
+    fn use_energy(scene: &mut Scene, avatar: Entity, item_use: &ItemUse, item: u32) {
+        let gain = item_energy(item_use, 1).unwrap();
+        let reason = PropChangeReason::ENERGY_BALL;
+        add_energy(&mut scene.world, avatar, gain, reason, &[item]);
+    }
+
     #[test]
     fn an_elem_energy_item_reads_element_same_and_other_times_count() {
         let particle = item_use(ItemUseOp::AddElemEnergy, &["1", "3", "1", "", ""]);
@@ -555,18 +534,12 @@ mod tests {
     }
 
     #[test]
-    fn a_picked_particle_fills_the_pickers_team() {
+    fn a_particle_fills_the_whole_team() {
         let mut scene = Scene::new();
         let [current, other] = team(&mut scene, [1.0, 1.0]);
-        let particle = open_shen_resources::MaterialRow {
-            id: open_shen_types::ItemId(2017),
-            use_on_gain: true,
-            item_use: vec![item_use(ItemUseOp::AddElemEnergy, &["1", "3", "1"])],
-            ..open_shen_resources::MaterialRow::default()
-        };
-        let player = scene.player;
+        let particle = item_use(ItemUseOp::AddElemEnergy, &["1", "3", "1"]);
 
-        assert!(use_energy_item(&mut scene.world, player, &particle, 1));
+        use_energy(&mut scene, current, &particle, 2017);
 
         assert_eq!(energy(&scene, current), 3.0);
         assert!((energy(&scene, other) - 2.4).abs() < 1e-5);
@@ -574,26 +547,20 @@ mod tests {
         assert!(reasons.iter().all(|(_, notify)| {
             notify.reason == PropChangeReason::ENERGY_BALL && notify.param_list == [2017]
         }));
-
-        let ore = open_shen_resources::MaterialRow::default();
-        assert!(!use_energy_item(&mut scene.world, player, &ore, 1));
     }
 
     #[test]
     fn each_energy_gain_of_a_used_item_tells_the_watchers_once() {
         let mut scene = Scene::new();
-        team(&mut scene, [1.0, 1.0]);
-        let dish = open_shen_resources::MaterialRow {
-            id: open_shen_types::ItemId(108_000),
-            item_use: vec![
-                item_use(ItemUseOp::AddElemEnergy, &["1", "3", "1"]),
-                item_use(ItemUseOp::AddAllEnergy, &["5"]),
-            ],
-            ..open_shen_resources::MaterialRow::default()
-        };
+        let [current, _] = team(&mut scene, [1.0, 1.0]);
         let player = scene.player;
 
-        use_energy_item(&mut scene.world, player, &dish, 1);
+        for gain in [
+            item_use(ItemUseOp::AddElemEnergy, &["1", "3", "1"]),
+            item_use(ItemUseOp::AddAllEnergy, &["5"]),
+        ] {
+            use_energy(&mut scene, current, &gain, 108_000);
+        }
 
         let used = ElementEnergyItemUsed { player };
         assert_eq!(scene.events::<ElementEnergyItemUsed>(), [used, used]);

@@ -39,7 +39,8 @@ artifact entities, granting and paying, bag limits, the store notifies and the i
   on every item a drop could give, before the roll), `grant_or_mail` (`SendOverflowMail`, carrying the item limit type) and
   `grant_or_send_mail` (official `grantRewardsOrSendMail`, the caller's mail id on it),
   `grant_with_stack_limit`, `room_for`, `GrantReport`, `GrantOrMail`, `ObtainedItem`, and
-  `grant_equipment`, whose `StoreItemChangeNotify` goes out at once. `check_grant` first runs
+  `grant_equipment`, whose `StoreItemChangeNotify` goes out at once. `check_grant` and
+  `loose_exceeded` count what an on-gain item would add. `check_grant` first runs
   the output caps' check and `grant` their filter (`limits/output.rs`); it asks feature-activity's
   `SlabTokenCheck` about item 122 and `AsterCurrencyCheck` about items 109 and 110, and checks
   and adds roguelike coins A, B and C (132 to 134) through the roguelike kind's
@@ -183,7 +184,8 @@ artifact entities, granting and paying, bag limits, the store notifies and the i
   `CAN_NOT_FIND_AVATAR`), 056's `add_extra_prop` for `ADD_AVATAR_EXTRA_PROPERTY`, returns
   `ItemEffect`s for the energy, stamina, `ADD_CUR_HP`, `RELIVE_AVATAR`, `ADD_SERVER_BUFF`,
   `MAKE_GADGET` ops and the satiation fill, and `Picked` with what a selector chest's pick granted,
-  emits `ItemUsed`, starts the cooldown), `selected_items` (a selector chest's pick lines under each
+  emits `ItemUsed`, starts the cooldown), `gained_effects` (the same `ItemEffect`s for a material
+  used on gain), `selected_items` (a selector chest's pick lines under each
   op's limit, as a battle pass claim checks them), `UseOpClaims`, `claim_use_op` and
   `claim_checked_use_op` (a claiming feature's own refusal, run before the item is taken). An item
   with any other op or target answers `ITEM_NOT_USABLE` and is kept.

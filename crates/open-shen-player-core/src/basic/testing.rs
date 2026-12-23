@@ -38,7 +38,9 @@ use super::props::StaminaRules;
 use super::resin::ResinRules;
 use crate::avatar::{CostumeId, FlycloakId, TraceEffectId, TrialId, WeaponSkinId};
 use crate::event::{PlayerEvent, PlayerEventKind};
-use crate::intent::{SendKeyedMail, SendMail, SendOverflowMail, SubmitAudit, SubmitRenameAudit};
+use crate::intent::{
+    SendKeyedMail, SendMail, SendOverflowMail, SubmitAudit, SubmitRenameAudit, UseGainedItem,
+};
 use crate::item::Currency;
 
 pub(crate) const UID: Uid = Uid(10001);
@@ -194,12 +196,16 @@ pub(crate) const DATED_AT: LocalTime = LocalTime(1_795_147_200_000);
 
 /// A seed that goes 60 s after it is obtained, with no returns.
 pub(crate) const EXPIRING_SEED: ItemId = ItemId(900_404);
-/// A made-up material with `useOnGain`, which nothing applies yet.
+/// A made-up material with `useOnGain` and no use op, so nothing applies it.
 pub(crate) const ON_GAIN: ItemId = ItemId(900_002);
 /// The 7.2 light stone energy: `ITEM_USE_ADD_REGIONAL_PLAY_VAR` `LightStoneEnergy` 1, on gain.
 pub(crate) const LIGHT_STONE_ENERGY: ItemId = ItemId(101_713);
 /// 7.2's on-gain Michiae chest: crystal var 50, then drop 212000002, here `SOURCED_DROP`.
 pub(crate) const GAIN_CHEST: ItemId = ItemId(101_689);
+/// The Scarlet Quartz: buff 500101 for 25 s on the team, on gain.
+pub(crate) const SCARLET_QUARTZ: ItemId = ItemId(101_005);
+/// A made-up on-gain pouch of three `ORE`.
+pub(crate) const ORE_POUCH: ItemId = ItemId(900_020);
 /// The 7.2 phlogiston gather extra: `ITEM_USE_ADD_PHLOGISTON` 20, on gain.
 pub(crate) const PHLOGISTON: ItemId = ItemId(120_961);
 /// 7.2's first music game book theme, sold by shop 2200 and used on gain.
@@ -398,6 +404,9 @@ fn quest_finished(world: &World, _: Entity, params: [u32; 2]) -> bool {
 struct Mailed(Vec<SendOverflowMail>);
 
 #[derive(Resource, Default)]
+struct UsedOnGain(Vec<UseGainedItem>);
+
+#[derive(Resource, Default)]
 struct Posted(Vec<SendMail>);
 
 #[derive(Resource, Default)]
@@ -424,6 +433,10 @@ const EVENT_LOG: Plugin = Plugin {
 
         registrar.on_intent::<SendOverflowMail>(|world, intent| {
             world.get_resource_or_init::<Mailed>().0.push(intent);
+        });
+
+        registrar.on_intent::<UseGainedItem>(|world, intent| {
+            world.get_resource_or_init::<UsedOnGain>().0.push(intent);
         });
 
         registrar.on_intent::<SendMail>(|world, intent| {
@@ -1206,6 +1219,21 @@ fn material_rows() -> Vec<MaterialRow> {
                 },
             ],
             ..material(GAIN_CHEST, 9999, true)
+        },
+        MaterialRow {
+            use_target: ItemUseTarget::CurTeam,
+            item_use: vec![ItemUse {
+                use_op: ItemUseOp::AddServerBuff,
+                use_param: vec!["500101".to_owned(), "25".to_owned()],
+            }],
+            ..material(SCARLET_QUARTZ, 1000, true)
+        },
+        MaterialRow {
+            item_use: vec![ItemUse {
+                use_op: ItemUseOp::AddItem,
+                use_param: vec![ORE.to_string(), "3".to_owned()],
+            }],
+            ..material(ORE_POUCH, 2000, true)
         },
         MaterialRow {
             item_use: vec![ItemUse {
@@ -2432,6 +2460,15 @@ impl Harness {
         self.settle();
         self.world
             .get_resource_mut::<Mailed>()
+            .map(|mut log| std::mem::take(&mut log.0))
+            .unwrap_or_default()
+    }
+
+    /// Settles, then takes every `UseGainedItem` executed so far.
+    pub fn used_on_world(&mut self) -> Vec<UseGainedItem> {
+        self.settle();
+        self.world
+            .get_resource_mut::<UsedOnGain>()
             .map(|mut log| std::mem::take(&mut log.0))
             .unwrap_or_default()
     }

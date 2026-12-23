@@ -81,6 +81,14 @@ pub struct DelServerBuff {
     pub buff_id: u32,
 }
 
+/// Run the world side of a material used on gain, on the player's own team.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct UseGainedItem {
+    pub uid: Uid,
+    pub item: ItemId,
+    pub count: u32,
+}
+
 /// Save this player now, pushed after grants that must not be lost.
 #[derive(Clone, Debug)]
 pub struct RequestSave {
@@ -187,6 +195,7 @@ impl Intent for AddAvatarEnergy {}
 impl Intent for ReviveAvatar {}
 impl Intent for AddServerBuff {}
 impl Intent for DelServerBuff {}
+impl Intent for UseGainedItem {}
 impl Intent for RequestSave {}
 impl Intent for SubmitAudit {}
 impl Intent for SubmitRenameAudit {}

@@ -93,7 +93,7 @@ pub use stats::fight::DungeonFightStatistic;
 pub use stats::mist_trial::{MistTrialStatRaised, MistTrialStats};
 pub use vitals::energy::{
     EnergyGain, EnergyRatios, FieldPosition, add_energy, add_special_energy, ball_energy,
-    clear_energy, clear_special_energy, energy_element, item_energy, use_energy_item, zero_energy,
+    clear_energy, clear_special_energy, energy_element, item_energy, zero_energy,
 };
 pub use vitals::satiation::{
     Satiation, SatiationParams, add_satiation, avatar_satiation_data, fill_info_props,

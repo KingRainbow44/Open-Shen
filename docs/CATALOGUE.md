@@ -678,6 +678,25 @@ Crates: player-core (`item/use_item/mod.rs`, `item/use_item/cooldown.rs`), game 
     the bag, the first `PlayerPropNotify` sets prop 10054 to 40 and the second to 100, each with
     a `ServerGlobalValueChangeNotify` setting the team entity's `SGV_PlayerTeam_Phlogiston` to the
     same value, and the phlogiston bar fills to match (ACC-305).
+- [x] **ACC-393** A `useOnGain` material with an op on the world or an item to give is used when
+  gained as when used from the bag: `ITEM_USE_ADD_SERVER_BUFF` (the Scarlet Quartz 101005 and
+  101007) and `ITEM_USE_ADD_CUR_HP` on its use target, `ITEM_USE_ADD_ELEM_ENERGY` and
+  `ITEM_USE_ADD_ALL_ENERGY` on the team (3.4 `autoUseItem` runs `internalUseItem` too), and
+  `ITEM_USE_ADD_ITEM` into the same grant. Before, such an item did not classify, so picking a
+  Scarlet Quartz was refused.
+  - unit-tested: player-core `a_gained_scarlet_quartz_is_used_on_the_world_and_never_stored`,
+    `a_gained_item_with_no_world_op_asks_nothing_of_the_world`,
+    `a_gained_pouch_adds_its_item_times_the_count_in_the_same_grant`,
+    `a_pouch_whose_item_has_no_room_is_refused_by_both_checks`,
+    `a_gained_scarlet_quartz_buffs_the_team_for_its_seconds`; game
+    `every_seam_intent_has_exactly_one_executor`,
+    `a_gained_energy_particle_fills_the_team_and_is_not_stored`
+  - partial: a negative `ITEM_USE_ADD_CUR_HP` (item 100107, -100) heals nothing / official lowers
+    the HP by it
+  - see also: ACC-303, WLD-256
+  - [ ] **In-game:** at Dragonspine, break a Scarlet Quartz and pick it up; the team shows the
+    Scarlet Quartz buff for 25 s, no item 101005 lands in the bag, and the next hit on an ice
+    block that only a Scarlet Quartz breaks shatters it.
 - [x] **ACC-305** The phlogiston bar: the 7.2 bar reads the team entity's server global value
   named by `CONST_VALUE_PLAYER_PHLOGISTON_TEAM_SGV_KEY` (`SGV_PlayerTeam_Phlogiston`), not prop
   10054, in the prop's units (its limit is `CONST_VALUE_PLAYER_PHLOGISTON_LIMIT`). Each change of
@@ -5659,17 +5678,20 @@ Crates: world-gadget (`loot/trifle.rs`, `ability/elem_ball.rs`), game seam (`int
     `the_logged_7_2_tap_invoke_starts_the_anemo_traveler_skill_on_the_pack`,
     `the_strike_drop_ball_modifier_drops_anemo_particles_on_the_pack`
   - see also: CMB-53
-  - [x] **In-game:** use an elemental skill that makes particles on a hilichurl; the particles fly
+  - [ ] **In-game:** use an elemental skill that makes particles on a hilichurl; the particles fly
     to the avatar, picking them fills the burst bar, and the burst can then be used.
   - [ ] **In-game:** solo, tap the Anemo Traveler's skill on hilichurls about 10 times; each tap
     that hits drops 2 Anemo particles, each pickup adds 3 energy to the Traveler, and the burst
     becomes usable once the bar is full.
-  - [x] **In-game:** in co-op, the guest uses a particle skill on a monster; both players get their
+  - [ ] **In-game:** in co-op, the guest uses a particle skill on a monster; both players get their
     own particles, and each player's pickups fill only their own team.
 - [x] **WLD-256** Picking an energy particle fills the on-field avatar's burst more than the
   off-field ones and never lands in the bag.
-  - unit-tested: game `a_picked_energy_particle_is_neither_checked_nor_granted`
-  - see also: CMB-48
+  - unit-tested: game `a_picked_energy_particle_is_checked_as_an_item_grant_uses`,
+    `a_picked_item_whose_op_nothing_applies_is_neither_checked_nor_granted`,
+    `a_gained_energy_particle_fills_the_team_and_is_not_stored`; world-combat
+    `a_particle_fills_the_whole_team`
+  - see also: CMB-48, ACC-393
   - [ ] **In-game:** with a full team, pick up an energy particle a monster dropped; the on-field
     avatar's burst bar rises more than the off-field ones, and the particle is not in the bag.
 - [x] **WLD-257** Natlan phlogiston balls drop from drilled rock piles and Hookwalker fireballs.

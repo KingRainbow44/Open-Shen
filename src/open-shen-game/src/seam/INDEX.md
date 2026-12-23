@@ -39,12 +39,13 @@ and info hooks, and the moderation callout.
   official `isCurAvatarOnScene` (`AVATAR_NOT_ON_SCENE`), then player-core's handler, `set_lock`, or
   `check_use` on the `UseTargets` built from the field, `Life` and `satiation_full` (the
   `ChooseAvatar` avatar as the player avatar) and the Spiral Abyss level verdict (`IN_TOWER_LEVEL`,
-  official `checkIsAllowUseItem`), then
-  `consume` with each `ItemEffect` applied through world-combat: `add_energy` (reason
-  `ENERGY_BALL`, the item id), `change_stamina`, `heal` (reason `AddItem`) on the living targets,
-  `revive` (reason `AddRevive`, `ReviveHp::Kept`), `add_team_buff`, `add_avatar_buff` and
-  `add_satiation`, or world-gadget's `spawn_at_avatar` for `MAKE_GADGET`. A revive with
-  `is_enter_mp_dungeon_team` then goes to `avatar/team.rs`'s `add_revived_to_share`.
+  official `checkIsAllowUseItem`), then `consume` with each `ItemEffect` applied through
+  world-combat: `add_energy` (reason `ENERGY_BALL`, the item id), `change_stamina`, `heal` (reason
+  `AddItem`) on the living targets, `revive` (reason `AddRevive`, `ReviveHp::Kept`),
+  `add_team_buff`, `add_avatar_buff` and `add_satiation`, or world-gadget's `spawn_at_avatar` for
+  `MAKE_GADGET`; `use_gained_item` (the `UseGainedItem` executor) applies `gained_effects` the same
+  way, on the player's own team. A revive with `is_enter_mp_dungeon_team` then goes to
+  `avatar/team.rs`'s `add_revived_to_share`.
 - `avatar/mod.rs`: The `InfoHooks::team_avatar` hook: `avatar_info` from player-core, in
   multiplayer only. The `InfoHooks::entity` hook: an avatar's `PROP_LEVEL` pair; world-combat's
   hook fills the fight props. `WorldAvatarView`: the avatar's entity id and scene from world-scene's
@@ -384,7 +385,7 @@ and info hooks, and the moderation callout.
   by guid world-combat's `heal`, `add_energy`, `revive`, `add_server_buff` and `del_avatar_buff` for
   `HealAvatar`, `AddAvatarEnergy`, `ReviveAvatar`, `AddServerBuff` and `DelServerBuff`;
   player-core's `check_cost` and `pay` for `UseItemFromAbility` (at most the held count,
-  `ACTION_REASON_ABILITY`).
+  `ACTION_REASON_ABILITY`); and `avatar/item.rs`'s `use_gained_item` for `UseGainedItem`.
 - `interact.rs`: The `GadgetInteractReq` handler: world-gadget's `plan` and `record_distance`,
   player-core's `check_cost` (all a `Start` does, as official `interactCheck`), the reward rolled
   with player-core's `roll_drop` (the roll less the lines its limit type forbids) at the player's
@@ -399,8 +400,8 @@ and info hooks, and the moderation callout.
   whole roll instead when `check_grant` passes, with no drops and no hint. A failed roll answers
   `FAIL`, and a drop that can reach an item `classify` refuses answers
   `GADGET_INTERACT_COND_NOT_MEET`, unless it is a `useOnGain` material or coin 131 or 145 landing
-  on the ground, which opens the chest and waits there. A picked `useOnGain` material is used, not
-  granted: an energy particle or orb goes to world-combat's `use_energy_item`. A reward statue
+  on the ground, which opens the chest and waits there. A picked `useOnGain` material is used by
+  the grant, or taken with no effect when nothing applies its op. A reward statue
   takes world-dungeon's statue path first (`OPEN_STATUE`): world-gadget's `interact::reachable`
   (`ENTITY_NOT_EXIST` unseen, `DISTANCE_LONG` too far, either with interact type `NONE`),
   `settle::statue::plan`, `check_cost` (Primogems at player-core's `resin::purchase_price`),

@@ -38,7 +38,7 @@ the shared `PlayerEvent` and the player-to-world intents.
   `GadgetChainLevelChanged`, `DungeonFinished`, `MonsterSeen` and `LoggedIn`),
   `ProfileField`, `emit_player`.
 - `src/intent.rs`: Shared intents `TransferPlayer`, `HealAvatar`, `AddAvatarEnergy`,
-  `ReviveAvatar`, `AddServerBuff`, `DelServerBuff`, `RequestSave`, `SubmitAudit`,
+  `ReviveAvatar`, `AddServerBuff`, `DelServerBuff`, `UseGainedItem`, `RequestSave`, `SubmitAudit`,
   `SubmitRenameAudit`, `SendMail`, `SendKeyedMail` (appended under a caller's dedup key),
   `SendOverflowMail`, `EnterDungeon`, and the `OutgoingMail` shape.
 - `src/item/`: The `player-core/items` part, indexed in `src/item/INDEX.md`.

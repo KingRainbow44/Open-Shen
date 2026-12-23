@@ -25,7 +25,7 @@ use open_shen_resources::{ResourcePack, drop, reward};
 use open_shen_types::{
     DropId, DungeonId, EntityId, ItemCount, ItemId, ItemLimitType, RewardId, Uid, Vec3,
 };
-use open_shen_world_combat::{BuffId, add_team_buff, use_energy_item};
+use open_shen_world_combat::{BuffId, add_team_buff};
 use open_shen_world_dungeon::settle::statue;
 use open_shen_world_gadget::Interactable;
 use open_shen_world_gadget::chest::Chest;
@@ -799,7 +799,7 @@ fn act(world: &mut World, player: Entity, plan: InteractPlan) -> Result<(), Retc
     let data = world.resource::<GameData>().0.clone();
     let roll = roll_act(world, player, &plan, &data)?;
     pay_act(world, player, &plan, token);
-    deliver_act(world, player, plan, &data, roll);
+    deliver_act(world, player, plan, roll);
 
     Ok(())
 }
@@ -856,13 +856,7 @@ fn pay_act(world: &mut World, player: Entity, plan: &InteractPlan, token: Option
 }
 
 /// Grants the items, shows the drops and applies the interaction.
-fn deliver_act(
-    world: &mut World,
-    player: Entity,
-    plan: InteractPlan,
-    data: &ResourcePack,
-    roll: ActRoll,
-) {
+fn deliver_act(world: &mut World, player: Entity, plan: InteractPlan, roll: ActRoll) {
     let ActRoll { items, drops, kept, reason, reason_type } = roll;
     if plan.kind == InteractKind::OpenChest
         && auto_picked(world, player, plan.gadget, &items, reason)
@@ -879,9 +873,6 @@ fn deliver_act(
         grant_bag(world, player, plan.kind, &bag, reason);
     }
 
-    if plan.kind == InteractKind::PickItem {
-        use_on_gain(world, player, data, &drops);
-    }
     flush_item_notifies(world, player);
 
     show_drops(world, &plan, &drops, reason, reason_type);
@@ -983,38 +974,23 @@ pub(super) fn bag_checked(data: &ResourcePack, drops: &[Landed]) -> Vec<ItemCoun
         .collect()
 }
 
-/// Less a picked `useOnGain` material `classify` refuses, which `use_on_gain` uses instead.
+/// Less a picked `useOnGain` material whose op nothing applies yet, or it'd lie there forever.
 fn kept(data: &ResourcePack, kind: InteractKind, drops: &[Landed]) -> Vec<Landed> {
     let mut kept = drops.to_vec();
     if kind == InteractKind::PickItem {
-        kept.retain(|drop| !used_by_seam(data, drop.item.item));
+        kept.retain(|drop| !unapplied(data, drop.item.item));
     }
 
     kept
 }
 
-/// Whether the seam uses the material, `grant` using the `useOnGain` ones `classify` takes.
-fn used_by_seam(data: &ResourcePack, item: ItemId) -> bool {
-    classify(data, item).is_none() && used_on_gain(data, item)
-}
-
-/// Uses a picked `useOnGain` material at once.
-///
-/// Only the energy ones do anything yet.
-fn use_on_gain(world: &mut World, player: Entity, data: &ResourcePack, drops: &[Landed]) {
-    for drop in drops {
-        let item = drop.item.item;
-        if !used_by_seam(data, item) {
-            continue;
-        }
-        let Some(row) = data.item().materials.get(item) else {
-            continue;
-        };
-
-        if !use_energy_item(world, player, row, drop.item.count) {
-            debug!("picked item {item} is used on gain, which nothing applies yet");
-        }
+fn unapplied(data: &ResourcePack, item: ItemId) -> bool {
+    let unapplied = classify(data, item).is_none() && used_on_gain(data, item);
+    if unapplied {
+        debug!("picked item {item} is used on gain, which nothing applies yet");
     }
+
+    unapplied
 }
 
 /// Drop hints follow a chest's bag lines and a trifle's pickup, not gathering.
@@ -1097,7 +1073,7 @@ pub(super) fn reward_items(
     })
 }
 
-/// Only a particle or an activity coin `classify` refuses may lie on the ground for its pickup.
+/// Only an absorbate or an activity coin `classify` refuses may lie on the ground for its pickup.
 fn lost(data: &ResourcePack, item: ItemId) -> bool {
     if classify(data, item).is_some() {
         return false;
@@ -1163,13 +1139,15 @@ mod tests {
     const RARELY_A_RELIC: DropId = DropId(9_000_001);
     const RARELY_A_CHAIR: DropId = DropId(9_000_002);
     const RARELY_AN_UNROLLABLE_RELIC: DropId = DropId(9_000_003);
-    /// Used on gain, so `classify` refuses it and it drops on the ground.
+    /// Used on gain by an op nothing applies, so `classify` refuses it and it drops on the ground.
+    const MAGNET_POWER: ItemId = ItemId(2033);
+    /// 2 energy for the whole team, used on gain.
     const PARTICLE: ItemId = ItemId(2024);
     /// `autoEnterBag`, so it skips the ground.
     const SIGIL: ItemId = ItemId(305);
     /// `autoEnterBag` and used on gain: the bag cannot take it, and it never lies on the ground.
     const UNKNOWN_BAG_ITEM: ItemId = ItemId(9_100);
-    const RARELY_A_PARTICLE: DropId = DropId(9_000_004);
+    const RARELY_MAGNET_POWER: DropId = DropId(9_000_004);
     const RARELY_AN_UNKNOWN_BAG_ITEM: DropId = DropId(9_000_005);
     /// Virtual, so `classify` refuses it and it drops on the ground.
     const COIN: ItemId = ItemId(131);
@@ -1214,11 +1192,23 @@ mod tests {
             ..MaterialRow::default()
         };
 
+        let magnet_power = MaterialRow {
+            id: MAGNET_POWER,
+            item_type: ItemType::Material,
+            stack_limit: 1000,
+            use_on_gain: true,
+            ..MaterialRow::default()
+        };
+
         let particle = MaterialRow {
             id: PARTICLE,
             item_type: ItemType::Material,
             stack_limit: 1000,
             use_on_gain: true,
+            item_use: vec![ItemUse {
+                use_op: ItemUseOp::AddAllEnergy,
+                use_param: vec!["2".into()],
+            }],
             ..MaterialRow::default()
         };
 
@@ -1339,6 +1329,7 @@ mod tests {
                 vec![
                     ore,
                     one_per_stack,
+                    magnet_power,
                     particle,
                     sigil,
                     unknown_bag_item,
@@ -1473,7 +1464,7 @@ mod tests {
                     rarely_a_relic,
                     rarely_a_chair,
                     rarely_an_unrollable_relic,
-                    rarely(RARELY_A_PARTICLE, PARTICLE.0),
+                    rarely(RARELY_MAGNET_POWER, MAGNET_POWER.0),
                     rarely(RARELY_AN_UNKNOWN_BAG_ITEM, UNKNOWN_BAG_ITEM.0),
                     rarely(RARELY_A_COIN, COIN.0),
                     daily_chest,
@@ -1601,8 +1592,8 @@ mod tests {
     }
 
     #[test]
-    fn a_drop_that_can_reach_an_energy_particle_or_an_activity_coin_rolls() {
-        for drop in [RARELY_A_PARTICLE, RARELY_A_COIN] {
+    fn a_drop_that_can_reach_an_unapplied_absorbate_or_an_activity_coin_rolls() {
+        for drop in [RARELY_MAGNET_POWER, RARELY_A_COIN] {
             let (mut world, player) = world_at(1);
             let rolled = reward_items(&mut world, player, &rare_drop(drop)).unwrap();
             assert!(!rolled.is_empty(), "drop {drop}");
@@ -1649,7 +1640,7 @@ mod tests {
         let (world, _) = world_at(1);
         let data = world.resource::<GameData>().0.clone();
         let drops = [
-            landed(PARTICLE, 1, Landing::Ground),
+            landed(MAGNET_POWER, 1, Landing::Ground),
             landed(UNROLLABLE_RELIC, 1, Landing::Ground),
             landed(ORE, 1, Landing::Ground),
             landed(UNKNOWN_BAG_ITEM, 1, Landing::ShownInBag),
@@ -1663,13 +1654,27 @@ mod tests {
     }
 
     #[test]
-    fn a_picked_energy_particle_is_neither_checked_nor_granted() {
-        let (world, _) = world_at(1);
+    fn a_picked_energy_particle_is_checked_as_an_item_grant_uses() {
+        let (mut world, player) = world_at(1);
         let data = world.resource::<GameData>().0.clone();
         let picked = [landed(PARTICLE, 1, Landing::Bag)];
-        let kept_particle = kept(&data, InteractKind::PickItem, &picked);
-        assert_eq!(kept_particle, []);
-        assert_eq!(bag_checked(&data, &kept_particle), []);
+
+        let kept = kept(&data, InteractKind::PickItem, &picked);
+        let reason = ActionReason::new(ActionReasonType::TRIFLE);
+        let checked = check_grant(&mut world, player, &bag_checked(&data, &kept), reason);
+
+        assert_eq!(kept, picked);
+        assert_eq!(checked, Ok(()));
+    }
+
+    #[test]
+    fn a_picked_item_whose_op_nothing_applies_is_neither_checked_nor_granted() {
+        let (world, _) = world_at(1);
+        let data = world.resource::<GameData>().0.clone();
+        let picked = [landed(MAGNET_POWER, 1, Landing::Bag)];
+        let kept_magnet = kept(&data, InteractKind::PickItem, &picked);
+        assert_eq!(kept_magnet, []);
+        assert_eq!(bag_checked(&data, &kept_magnet), []);
         let ore = [landed(ORE, 1, Landing::Bag)];
         assert_eq!(kept(&data, InteractKind::PickItem, &ore), ore);
     }
@@ -1748,7 +1753,7 @@ mod tests {
         let chest = [
             landed(SIGIL, 1, Landing::Bag),
             landed(ORE, 2, Landing::Ground),
-            landed(PARTICLE, 1, Landing::Ground),
+            landed(MAGNET_POWER, 1, Landing::Ground),
             landed(UNKNOWN_BAG_ITEM, 1, Landing::ShownInBag),
         ];
         let kept = kept(&data, InteractKind::OpenChest, &chest);
@@ -1789,7 +1794,7 @@ mod tests {
         let (mut world, player) = world_at(1);
         let reason = ActionReason::new(ActionReasonType::OPEN_CHEST);
         let gadget = chest(&mut world, true);
-        for refused in [line(ONE_PER_STACK, 2), line(PARTICLE, 1)] {
+        for refused in [line(ONE_PER_STACK, 2), line(MAGNET_POWER, 1)] {
             let roll = [line(ORE, 1), refused];
             assert!(
                 !auto_picked(&mut world, player, gadget, &roll, reason),
