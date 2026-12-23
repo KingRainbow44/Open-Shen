@@ -1,16 +1,17 @@
-//! One robot: logs in as the 7.2 client, then runs its scenario until the swarm ends.
+//! One robot: logs in as a real client would, then runs its scenario until the swarm ends.
 
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use open_shen_crypto::{ServerSeed, SessionSeed, session_pad};
+use open_shen_proto::Version;
 use serde::{Deserialize, Serialize};
 use serde_json::Value as Json;
 use tokio::sync::watch;
 use tokio::time::{Duration, Instant, sleep_until};
 
-use crate::codec::{CodecError, VERSION, decode_server};
+use crate::codec::{CodecError, decode_server};
 use crate::replay::client::{self, ClientError, GateSession};
 use crate::swarm::packets::{self, Burst, Encoded, Position};
 use crate::swarm::pings::{PingCounts, Pings};
@@ -32,6 +33,8 @@ const LOGOUT_WAIT: Duration = Duration::from_secs(1);
 
 /// What every robot of the process shares.
 pub(crate) struct Shared {
+    /// The client every robot logs in as.
+    pub version: Version,
     pub http: reqwest::Client,
     pub sdk: String,
     pub region: String,
@@ -232,7 +235,7 @@ async fn login_and_play(
     times.sdk_us = micros(started.elapsed());
 
     let started = Instant::now();
-    let region = client::query_region(&shared.http, &shared.sdk, &shared.region)
+    let region = client::query_region(&shared.http, &shared.sdk, &shared.region, shared.version)
         .await
         .map_err(|error| RobotError::from(error).outcome(Stage::Dispatch))?;
     times.dispatch_us = micros(started.elapsed());
@@ -285,6 +288,7 @@ enum Entry {
 }
 
 struct Robot<'a> {
+    version: Version,
     slot: Slot,
     shared: &'a Shared,
     gate: GateSession,
@@ -295,7 +299,7 @@ struct Robot<'a> {
     avatar: Option<u32>,
     monsters: Vec<u32>,
     scene_id: u32,
-    /// The 7.2 client's request burst still goes out on the first scene entry.
+    /// The client's request burst still goes out on the first scene entry.
     burst: bool,
     ping_seq: u32,
     pings: Pings,
@@ -312,6 +316,7 @@ struct Robot<'a> {
 impl<'a> Robot<'a> {
     fn new(slot: Slot, shared: &'a Shared, gate: GateSession) -> Self {
         Self {
+            version: shared.version,
             slot,
             shared,
             gate,
@@ -348,7 +353,7 @@ impl<'a> Robot<'a> {
 
     /// A bare disconnect leaves the player held in the game for its reconnect grace.
     async fn log_out(&mut self) -> Result<(), RobotError> {
-        self.send(packets::logout_req()?).await?;
+        self.send(packets::logout_req(self.version)?).await?;
         self.gate.wait_acked(Instant::now() + LOGOUT_WAIT).await?;
         self.gate.disconnect().await?;
 
@@ -365,7 +370,8 @@ impl<'a> Robot<'a> {
 
     /// Token, login and the first scene entry, answering the born screen on the way.
     async fn enter(&mut self, login: &client::Login, ticket: &str) -> Result<(), RobotError> {
-        self.send(packets::token_req(login, ticket)?).await?;
+        self.send(packets::token_req(self.version, login, ticket)?)
+            .await?;
 
         let deadline = Instant::now() + ENTER_WAIT;
         let mut login_sent = false;
@@ -376,7 +382,7 @@ impl<'a> Robot<'a> {
 
             self.pump(Instant::now() + SLICE).await?;
             if self.uid != 0 && !login_sent {
-                self.send(packets::login_req(login)?).await?;
+                self.send(packets::login_req(self.version, login)?).await?;
                 login_sent = true;
             }
         }
@@ -393,7 +399,7 @@ impl<'a> Robot<'a> {
         let host = self.host_watch();
 
         if self.slot.scenario == Scenario::Coop4 {
-            self.send(packets::open_coop_req()?).await?;
+            self.send(packets::open_coop_req(self.version)?).await?;
         }
 
         loop {
@@ -451,7 +457,7 @@ impl<'a> Robot<'a> {
         }
 
         self.apply_at = None;
-        self.send(packets::apply_req(host_uid)?).await
+        self.send(packets::apply_req(self.version, host_uid)?).await
     }
 
     /// Timed from `due`, so a robot that got round to it late still counts the wait.
@@ -461,7 +467,7 @@ impl<'a> Robot<'a> {
             .duration_since(UNIX_EPOCH)
             .unwrap_or_default()
             .as_secs();
-        self.send(packets::ping_req(self.ping_seq, client_time)?)
+        self.send(packets::ping_req(self.version, self.ping_seq, client_time)?)
             .await?;
         self.pings.sent(self.ping_seq, due);
 
@@ -476,6 +482,7 @@ impl<'a> Robot<'a> {
         self.move_seq += 1;
         let walked = self.entered_at.elapsed();
         self.send(packets::walk_union(
+            self.version,
             avatar,
             self.origin,
             walked,
@@ -488,7 +495,8 @@ impl<'a> Robot<'a> {
         let (Some(avatar), Some(&monster)) = (self.avatar, self.monsters.first()) else {
             return Ok(());
         };
-        self.send(packets::hit_union(avatar, monster)?).await?;
+        self.send(packets::hit_union(self.version, avatar, monster)?)
+            .await?;
         self.hits += 1;
 
         Ok(())
@@ -513,15 +521,16 @@ impl<'a> Robot<'a> {
 
         for frame in frames {
             // Most of what the gate sends needs no answer, so it is never decoded.
-            let wanted = VERSION
+            let wanted = self
+                .version
                 .kind(frame.cmd_id)
                 .is_some_and(|kind| answers(kind.name()));
             if !wanted {
                 continue;
             }
 
-            // Bodies the 7.2 numbering can't decode carry nothing a robot answers.
-            let Ok((kind, body)) = decode_server(frame.cmd_id, &frame.body) else {
+            // Bodies the version's numbering can't decode carry nothing a robot answers.
+            let Ok((kind, body)) = decode_server(self.version, frame.cmd_id, &frame.body) else {
                 continue;
             };
             self.answer(&kind, &body).await?;
@@ -556,14 +565,18 @@ impl<'a> Robot<'a> {
                 self.uid = entity_id(&body["uid"]).unwrap_or_default();
             }
             "PlayerLoginRsp" if self.burst => self.send_burst(Burst::AfterLogin).await?,
-            "DoSetPlayerBornDataNotify" => self.send(packets::born_req()?).await?,
+            "DoSetPlayerBornDataNotify" => self.send(packets::born_req(self.version)?).await?,
             "PlayerEnterSceneNotify" => {
                 let token = integer(&body["enter_scene_token"]).unwrap_or_default();
                 self.scene_id = entity_id(&body["scene_id"]).unwrap_or_default();
                 self.origin = Position::from_json(&body["pos"]);
                 self.entry = Entry::Ready { token };
-                self.send(packets::scene_step("EnterSceneReadyReq", token)?)
-                    .await?;
+                self.send(packets::scene_step(
+                    self.version,
+                    "EnterSceneReadyReq",
+                    token,
+                )?)
+                .await?;
             }
             "EnterSceneReadyRsp" => self.next_step(kind).await?,
             "SceneInitFinishRsp" => self.next_step(kind).await?,
@@ -581,12 +594,12 @@ impl<'a> Robot<'a> {
             }
             "PlayerApplyEnterMpNotify" => {
                 let guest = integer(&body["src_player_info"]["uid"]).unwrap_or_default();
-                self.send(packets::agree_req(guest)?).await?;
+                self.send(packets::agree_req(self.version, guest)?).await?;
                 self.joined = true;
             }
             "PlayerApplyEnterMpResultNotify" if body["is_agreed"].as_bool() == Some(true) => {
                 let host = integer(&body["target_uid"]).unwrap_or_default();
-                self.send(packets::join_req(host)?).await?;
+                self.send(packets::join_req(self.version, host)?).await?;
                 self.joined = true;
             }
             // The host may be busy admitting another guest, so a refused guest asks again.
@@ -626,7 +639,8 @@ impl<'a> Robot<'a> {
         if self.burst && next == "PostEnterSceneReq" {
             self.send_burst(Burst::BeforePostEnter).await?;
         }
-        self.send(packets::scene_step(next, token)?).await?;
+        self.send(packets::scene_step(self.version, next, token)?)
+            .await?;
         if self.burst && next == "PostEnterSceneReq" {
             self.send_burst(Burst::AfterPostEnter).await?;
             self.burst = false;
@@ -636,7 +650,7 @@ impl<'a> Robot<'a> {
     }
 
     async fn send_burst(&mut self, at: Burst) -> Result<(), RobotError> {
-        for encoded in packets::login_burst(at, self.uid, self.scene_id)? {
+        for encoded in packets::login_burst(self.version, at, self.uid, self.scene_id)? {
             self.send(encoded).await?;
         }
 

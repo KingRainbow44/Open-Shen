@@ -4,11 +4,12 @@ use std::f32::consts::TAU;
 
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
+use open_shen_proto::{CmdId, Version};
 use serde_json::{Value as Json, json};
 use tokio::time::Duration;
 
 use crate::codec::{CodecError, encode_client};
-use crate::replay::client::{CLIENT_VERSION, Login};
+use crate::replay::client::{Login, client_version};
 
 /// Aether, the avatar the born screen's default pick gives.
 const BORN_AVATAR: u32 = 10000005;
@@ -54,9 +55,13 @@ impl Position {
 }
 
 /// A body ready for `GateSession::send`.
-pub(crate) type Encoded = (open_shen_proto::CmdId, Vec<u8>);
+pub(crate) type Encoded = (CmdId, Vec<u8>);
 
-pub(crate) fn token_req(login: &Login, ticket: &str) -> Result<Encoded, CodecError> {
+pub(crate) fn token_req(
+    version: Version,
+    login: &Login,
+    ticket: &str,
+) -> Result<Encoded, CodecError> {
     let body = json!({
         "account_type": 1,
         "account_uid": login.account_id,
@@ -66,37 +71,42 @@ pub(crate) fn token_req(login: &Login, ticket: &str) -> Result<Encoded, CodecErr
         "platform_type": 3,
         "ticket": ticket,
     });
-    encode_client("GetPlayerTokenReq", &body)
+    encode_client(version, "GetPlayerTokenReq", &body)
 }
 
-pub(crate) fn login_req(login: &Login) -> Result<Encoded, CodecError> {
+pub(crate) fn login_req(version: Version, login: &Login) -> Result<Encoded, CodecError> {
     let body = json!({
         "account_type": 1,
-        "checksum_client_version": CLIENT_VERSION,
+        "checksum_client_version": client_version(version),
         "language_type": 1,
         "platform_type": 3,
         "token": login.combo_token,
     });
-    encode_client("PlayerLoginReq", &body)
+    encode_client(version, "PlayerLoginReq", &body)
 }
 
-pub(crate) fn born_req() -> Result<Encoded, CodecError> {
+pub(crate) fn born_req(version: Version) -> Result<Encoded, CodecError> {
     let body = json!({ "avatar_id": BORN_AVATAR, "nick_name": BORN_NICKNAME });
-    encode_client("SetPlayerBornDataReq", &body)
+    encode_client(version, "SetPlayerBornDataReq", &body)
 }
 
 /// One step of scene entry, `EnterSceneReadyReq` through `PostEnterSceneReq`.
-pub(crate) fn scene_step(kind: &str, token: u64) -> Result<Encoded, CodecError> {
-    encode_client(kind, &json!({ "enter_scene_token": token }))
+pub(crate) fn scene_step(version: Version, kind: &str, token: u64) -> Result<Encoded, CodecError> {
+    encode_client(version, kind, &json!({ "enter_scene_token": token }))
 }
 
-pub(crate) fn ping_req(seq: u32, client_time: u64) -> Result<Encoded, CodecError> {
+pub(crate) fn ping_req(
+    version: Version,
+    seq: u32,
+    client_time: u64,
+) -> Result<Encoded, CodecError> {
     let body = json!({ "seq": seq, "client_time": client_time, "fps": 60 });
-    encode_client("PingReq", &body)
+    encode_client(version, "PingReq", &body)
 }
 
 /// Where a walk round `origin` is after `walked`, wrapped in a union as the client sends it.
 pub(crate) fn walk_union(
+    version: Version,
     entity_id: u32,
     origin: Position,
     walked: Duration,
@@ -131,12 +141,17 @@ pub(crate) fn walk_union(
         "forward_type": "TO_ALL_EXCEPT_CUR",
     });
     union(
+        version,
         "CombatInvocationsNotify",
         &json!({ "invoke_list": [entry] }),
     )
 }
 
-pub(crate) fn hit_union(attacker_id: u32, defense_id: u32) -> Result<Encoded, CodecError> {
+pub(crate) fn hit_union(
+    version: Version,
+    attacker_id: u32,
+    defense_id: u32,
+) -> Result<Encoded, CodecError> {
     let entry = json!({
         "combat_data": {
             "argument": "EVT_BEING_HIT",
@@ -151,37 +166,47 @@ pub(crate) fn hit_union(attacker_id: u32, defense_id: u32) -> Result<Encoded, Co
         "forward_type": "TO_ALL",
     });
     union(
+        version,
         "CombatInvocationsNotify",
         &json!({ "invoke_list": [entry] }),
     )
 }
 
-pub(crate) fn logout_req() -> Result<Encoded, CodecError> {
-    encode_client("PlayerLogoutReq", &json!({}))
+pub(crate) fn logout_req(version: Version) -> Result<Encoded, CodecError> {
+    encode_client(version, "PlayerLogoutReq", &json!({}))
 }
 
-pub(crate) fn open_coop_req() -> Result<Encoded, CodecError> {
+pub(crate) fn open_coop_req(version: Version) -> Result<Encoded, CodecError> {
     let text = format!("openstate @s {OPEN_STATE_MULTIPLAYER} 1");
     encode_client(
+        version,
         "PrivateChatReq",
         &json!({ "target_uid": CONSOLE_UID, "text": text }),
     )
 }
 
-pub(crate) fn apply_req(host_uid: u32) -> Result<Encoded, CodecError> {
-    encode_client("PlayerApplyEnterMpReq", &json!({ "target_uid": host_uid }))
+pub(crate) fn apply_req(version: Version, host_uid: u32) -> Result<Encoded, CodecError> {
+    encode_client(
+        version,
+        "PlayerApplyEnterMpReq",
+        &json!({ "target_uid": host_uid }),
+    )
 }
 
-pub(crate) fn agree_req(guest_uid: u64) -> Result<Encoded, CodecError> {
+pub(crate) fn agree_req(version: Version, guest_uid: u64) -> Result<Encoded, CodecError> {
     let body = json!({ "apply_uid": guest_uid, "is_agreed": true });
-    encode_client("PlayerApplyEnterMpResultReq", &body)
+    encode_client(version, "PlayerApplyEnterMpResultReq", &body)
 }
 
-pub(crate) fn join_req(host_uid: u64) -> Result<Encoded, CodecError> {
-    encode_client("JoinPlayerSceneReq", &json!({ "target_uid": host_uid }))
+pub(crate) fn join_req(version: Version, host_uid: u64) -> Result<Encoded, CodecError> {
+    encode_client(
+        version,
+        "JoinPlayerSceneReq",
+        &json!({ "target_uid": host_uid }),
+    )
 }
 
-/// Where in the first scene entry a part of the 7.2 client's request burst goes out.
+/// Where in the first scene entry a part of the client's request burst goes out.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Burst {
     AfterLogin,
@@ -193,7 +218,12 @@ pub(crate) enum Burst {
 /// What a recorded 7.2 login requests around scene entry, so a robot's login costs the same.
 ///
 /// Requests tied to where the player stands (`EnterWorldAreaReq`, `QueryPathReq`) are left out.
-pub(crate) fn login_burst(at: Burst, uid: u32, scene_id: u32) -> Result<Vec<Encoded>, CodecError> {
+pub(crate) fn login_burst(
+    version: Version,
+    at: Burst,
+    uid: u32,
+    scene_id: u32,
+) -> Result<Vec<Encoded>, CodecError> {
     let scene = json!({ "belong_uid": uid, "scene_id": scene_id });
     let bodies = match at {
         Burst::AfterLogin => vec![
@@ -256,23 +286,23 @@ pub(crate) fn login_burst(at: Burst, uid: u32, scene_id: u32) -> Result<Vec<Enco
 
     bodies
         .iter()
-        .map(|(kind, body)| encode_client(kind, body))
+        .map(|(kind, body)| encode_client(version, kind, body))
         .collect()
 }
 
-fn union(kind: &str, body: &Json) -> Result<Encoded, CodecError> {
-    let (cmd_id, inner) = encode_client(kind, body)?;
+fn union(version: Version, kind: &str, body: &Json) -> Result<Encoded, CodecError> {
+    let (cmd_id, inner) = encode_client(version, kind, body)?;
     let entry = json!({ "message_id": cmd_id.0, "body": STANDARD.encode(inner) });
-    encode_client("UnionCmdNotify", &json!({ "cmd_list": [entry] }))
+    encode_client(version, "UnionCmdNotify", &json!({ "cmd_list": [entry] }))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::codec::{VERSION, decode_server};
+    use crate::codec::decode_server;
 
-    fn kind_of((cmd_id, body): Encoded) -> String {
-        VERSION
+    fn kind_of(version: Version, (cmd_id, body): Encoded) -> String {
+        version
             .decode(cmd_id, &body)
             .unwrap()
             .kind()
@@ -280,40 +310,90 @@ mod tests {
             .to_owned()
     }
 
+    /// The message of the union's one combat invoke.
+    fn invoked(version: Version, (cmd_id, body): Encoded) -> Json {
+        let (_, union) = decode_server(version, cmd_id, &body).unwrap();
+        let entry = &union["cmd_list"][0];
+        let inner = STANDARD.decode(entry["body"].as_str().unwrap()).unwrap();
+        let message_id = u16::try_from(entry["message_id"].as_u64().unwrap()).unwrap();
+        let (kind, mut invokes) = decode_server(version, CmdId(message_id), &inner).unwrap();
+        assert_eq!(kind, "CombatInvocationsNotify");
+
+        invokes["invoke_list"][0]["combat_data"]["message"].take()
+    }
+
     #[test]
-    fn every_body_the_robot_sends_encodes_as_the_72_client_would() {
+    fn every_body_the_robot_sends_encodes_for_every_client() {
         let login = Login {
             account_id: "7".into(),
             combo_token: "combo".into(),
         };
         let origin = Position { x: 100.0, y: 200.0, z: -50.0 };
-        let sent = [
-            (token_req(&login, "ticket").unwrap(), "GetPlayerTokenReq"),
-            (login_req(&login).unwrap(), "PlayerLoginReq"),
-            (born_req().unwrap(), "SetPlayerBornDataReq"),
-            (
-                scene_step("SceneInitFinishReq", 9).unwrap(),
-                "SceneInitFinishReq",
-            ),
-            (ping_req(3, 1_800_000_000).unwrap(), "PingReq"),
-            (
-                walk_union(16777217, origin, Duration::from_secs(4), 5).unwrap(),
-                "UnionCmdNotify",
-            ),
-            (hit_union(16777217, 33554433).unwrap(), "UnionCmdNotify"),
-            (logout_req().unwrap(), "PlayerLogoutReq"),
-            (open_coop_req().unwrap(), "PrivateChatReq"),
-            (apply_req(100000002).unwrap(), "PlayerApplyEnterMpReq"),
-            (agree_req(100000003).unwrap(), "PlayerApplyEnterMpResultReq"),
-            (join_req(100000002).unwrap(), "JoinPlayerSceneReq"),
-        ];
-        for (encoded, kind) in sent {
-            assert_eq!(kind_of(encoded), kind);
+        for &version in Version::ALL {
+            let sent = [
+                (
+                    token_req(version, &login, "ticket").unwrap(),
+                    "GetPlayerTokenReq",
+                ),
+                (login_req(version, &login).unwrap(), "PlayerLoginReq"),
+                (born_req(version).unwrap(), "SetPlayerBornDataReq"),
+                (
+                    scene_step(version, "SceneInitFinishReq", 9).unwrap(),
+                    "SceneInitFinishReq",
+                ),
+                (ping_req(version, 3, 1_800_000_000).unwrap(), "PingReq"),
+                (
+                    walk_union(version, 16777217, origin, Duration::from_secs(4), 5).unwrap(),
+                    "UnionCmdNotify",
+                ),
+                (
+                    hit_union(version, 16777217, 33554433).unwrap(),
+                    "UnionCmdNotify",
+                ),
+                (logout_req(version).unwrap(), "PlayerLogoutReq"),
+                (open_coop_req(version).unwrap(), "PrivateChatReq"),
+                (
+                    apply_req(version, 100000002).unwrap(),
+                    "PlayerApplyEnterMpReq",
+                ),
+                (
+                    agree_req(version, 100000003).unwrap(),
+                    "PlayerApplyEnterMpResultReq",
+                ),
+                (join_req(version, 100000002).unwrap(), "JoinPlayerSceneReq"),
+            ];
+            for (encoded, kind) in sent {
+                assert_eq!(kind_of(version, encoded), kind, "{version:?}");
+            }
         }
     }
 
     #[test]
-    fn every_login_burst_request_encodes() {
+    fn a_host_agrees_to_an_application_as_every_client() {
+        for &version in Version::ALL {
+            let (cmd_id, body) = agree_req(version, 100000003).unwrap();
+            let (kind, agreed) = decode_server(version, cmd_id, &body).unwrap();
+
+            assert_eq!(kind, "PlayerApplyEnterMpResultReq");
+            let expected = json!({ "apply_uid": 100000003, "is_agreed": true });
+            assert_eq!(agreed, expected, "{version:?}");
+        }
+    }
+
+    #[test]
+    fn a_hit_names_its_attacker_and_target_as_every_client() {
+        for &version in Version::ALL {
+            let hit = invoked(version, hit_union(version, 16777217, 33554433).unwrap());
+
+            let result = &hit["attack_result"];
+            assert_eq!(result["attacker_id"], 16777217, "{version:?}");
+            assert_eq!(result["defense_id"], 33554433, "{version:?}");
+            assert_eq!(result["damage"], HIT_DAMAGE, "{version:?}");
+        }
+    }
+
+    #[test]
+    fn the_login_burst_sends_every_request_as_every_client() {
         let points = [
             (Burst::AfterLogin, 11),
             (Burst::BeforeInitFinish, 9),
@@ -321,25 +401,27 @@ mod tests {
             (Burst::AfterPostEnter, 11),
         ];
         for (at, count) in points {
-            let burst = login_burst(at, 100000002, 3).unwrap();
-            assert_eq!(burst.len(), count, "{at:?}");
+            let sent = |version| -> Vec<(String, Json)> {
+                login_burst(version, at, 100000002, 3)
+                    .unwrap()
+                    .into_iter()
+                    .map(|(cmd_id, body)| decode_server(version, cmd_id, &body).unwrap())
+                    .collect()
+            };
+
+            let recorded = sent(Version::V72);
+            assert_eq!(recorded.len(), count, "{at:?}");
+            for &version in Version::ALL {
+                assert_eq!(sent(version), recorded, "{at:?} {version:?}");
+            }
         }
-        let first = login_burst(Burst::AfterLogin, 7, 3).unwrap().remove(0);
-        assert_eq!(kind_of(first), "GetPlayerSocialDetailReq");
     }
 
     #[test]
     fn a_walk_moves_the_entity_round_its_origin_inside_the_radius() {
         let origin = Position { x: 10.0, y: 5.0, z: 10.0 };
-        let (cmd_id, body) = walk_union(42, origin, Duration::from_millis(700), 7).unwrap();
-        let (_, union) = decode_server(cmd_id, &body).unwrap();
-        let entry = &union["cmd_list"][0];
-        let inner = STANDARD.decode(entry["body"].as_str().unwrap()).unwrap();
-        let message_id = u16::try_from(entry["message_id"].as_u64().unwrap()).unwrap();
-        let (kind, moves) = decode_server(open_shen_proto::CmdId(message_id), &inner).unwrap();
-        assert_eq!(kind, "CombatInvocationsNotify");
-
-        let moved = &moves["invoke_list"][0]["combat_data"]["message"];
+        let walk = walk_union(Version::V73, 42, origin, Duration::from_millis(700), 7).unwrap();
+        let moved = invoked(Version::V73, walk);
         assert_eq!(moved["entity_id"], 42);
         let pos = Position::from_json(&moved["motion_info"]["pos"]);
         let distance = ((pos.x - origin.x).powi(2) + (pos.z - origin.z).powi(2)).sqrt();

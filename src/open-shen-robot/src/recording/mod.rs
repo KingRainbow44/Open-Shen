@@ -6,6 +6,7 @@ use std::fs;
 use std::io::{self, BufRead, Write};
 use std::path::Path;
 
+use open_shen_proto::Version;
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use serde_json::Value as Json;
@@ -48,6 +49,9 @@ pub(crate) struct Received {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub(crate) struct CheckFile {
     pub check: String,
+    /// The codec name of the recorded client.
+    #[serde(default = "unnamed_version")]
+    pub version: String,
     /// The `**In-game:**` line the recording stands for.
     pub test: String,
     pub account_id: u32,
@@ -64,8 +68,14 @@ pub(crate) struct CheckFile {
     pub ignore: Vec<String>,
 }
 
+/// Recordings older than the `version` key are all of the 7.2 client.
+fn unnamed_version() -> String {
+    Version::V72.name().to_owned()
+}
+
 #[derive(Debug, Default, PartialEq)]
 pub(crate) struct Recorded {
+    pub version: Option<Version>,
     pub sent: Vec<Sent>,
     pub golden: Vec<Received>,
 }
@@ -85,6 +95,7 @@ pub(crate) fn extract(
             continue;
         }
 
+        recorded.version = recorded.version.or(packet.version);
         let start = *start.get_or_insert(packet.at);
         let at_ms = u64::try_from((packet.at - start).whole_milliseconds()).unwrap_or(0);
 
@@ -174,6 +185,7 @@ mod tests {
         LoggedPacket {
             at: OffsetDateTime::UNIX_EPOCH + Duration::seconds(seconds),
             session,
+            version: (seconds > 10).then_some(Version::V73),
             direction,
             kind: Some(kind.into()),
             cmd_id: 1,
@@ -202,6 +214,7 @@ mod tests {
         let until = OffsetDateTime::UNIX_EPOCH + Duration::seconds(20);
         let recorded = extract(lines, 1, from, until);
 
+        assert_eq!(recorded.version, Some(Version::V73));
         assert_eq!(recorded.sent.len(), 1);
         assert_eq!(recorded.sent[0].kind.as_deref(), Some("UnionCmdNotify"));
         assert_eq!(recorded.sent[0].union.len(), 1);

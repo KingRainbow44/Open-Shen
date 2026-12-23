@@ -19,6 +19,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use clap::Args;
+use open_shen_proto::Version;
 use time::OffsetDateTime;
 use time::format_description::well_known::Rfc3339;
 use tokio::sync::{oneshot, watch};
@@ -44,6 +45,9 @@ pub(crate) struct SwarmArgs {
     sdk: String,
     #[arg(long, default_value = "dev")]
     region: String,
+    /// The client the robots log in as, `7.2` or `7.3`.
+    #[arg(long, default_value = "7.3", value_parser = parse_version)]
+    version: Version,
     /// Robots across every shard. Account `<prefix>-<n>` is robot n, created by sdk `auto_create`.
     #[arg(long)]
     clients: u32,
@@ -93,6 +97,10 @@ pub(crate) enum SwarmError {
     Runtime(io::Error),
     #[error("http client: {0}")]
     Http(#[from] reqwest::Error),
+}
+
+fn parse_version(text: &str) -> Result<Version, String> {
+    Version::from_client_version(text).ok_or_else(|| format!("no codec for client `{text}`"))
 }
 
 /// Parsed and checked, before anything connects.
@@ -155,6 +163,7 @@ async fn drive(settings: Settings) -> Result<(), SwarmError> {
     let cpu_at_start = cpu_seconds();
     let start = Instant::now();
     let shared = Arc::new(Shared {
+        version: args.version,
         http: reqwest::Client::builder()
             .timeout(Duration::from_secs(30))
             .build()?,

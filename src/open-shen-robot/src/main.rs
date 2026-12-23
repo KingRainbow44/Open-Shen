@@ -12,6 +12,7 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use clap::{Parser, Subcommand};
+use open_shen_proto::Version;
 use time::OffsetDateTime;
 use time::format_description::well_known::Rfc3339;
 use tokio::time::Duration;
@@ -106,6 +107,10 @@ enum CliError {
     Swarm(#[from] swarm::SwarmError),
     #[error("no GetPlayerTokenReq/Rsp in the window")]
     NoLogin,
+    #[error("no packet in the window names the session's version")]
+    NoVersion,
+    #[error("{0}: `{1}` is not a client version the robot speaks")]
+    UnknownVersion(PathBuf, String),
 }
 
 fn main() -> ExitCode {
@@ -156,11 +161,13 @@ fn record(
     let packets = session_packets(log_path, session)?;
     let recorded = recording::extract(packets, session, start, end);
     let (account_id, uid) = login_ids(&recorded)?;
+    let version = recorded.version.ok_or(CliError::NoVersion)?;
 
     fs::create_dir_all(out).map_err(|source| file_error(out, source))?;
 
     let check_file = CheckFile {
         check,
+        version: version.name().to_owned(),
         test,
         account_id,
         uid,
@@ -245,6 +252,8 @@ fn run_replay(
         std::env::var(PASSWORD_VARIABLE).map_err(|_| CliError::NoPassword(PASSWORD_VARIABLE))?;
 
     let check = read_check(dir)?;
+    let version = Version::from_name(&check.version)
+        .ok_or_else(|| CliError::UnknownVersion(dir.join(CHECK_FILE), check.version.clone()))?;
     let sent: Vec<Sent> = read_file(&dir.join(CLIENT_FILE))?;
     let golden: Vec<Received> = read_file(&dir.join(GOLDEN_FILE))?;
 
@@ -259,8 +268,14 @@ fn run_replay(
     let (replies, outcome) = runtime.block_on(async {
         let http = reqwest::Client::new();
         let login = replay::client::sdk_login(&http, sdk, account, &password).await?;
-        let region = replay::client::query_region(&http, sdk, region).await?;
-        let replay = replay::Replay { sent: &sent, golden: &golden, recorded_at, settle };
+        let region = replay::client::query_region(&http, sdk, region, version).await?;
+        let replay = replay::Replay {
+            version,
+            sent: &sent,
+            golden: &golden,
+            recorded_at,
+            settle,
+        };
         Ok::<_, CliError>(replay::run(replay, &login, region).await)
     })?;
 

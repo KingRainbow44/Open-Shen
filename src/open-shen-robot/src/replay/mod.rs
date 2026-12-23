@@ -6,7 +6,7 @@ mod rewrite;
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
 use open_shen_crypto::{ServerSeed, SessionSeed, session_pad};
-use open_shen_proto::CmdId;
+use open_shen_proto::{CmdId, Version};
 use serde_json::{Value as Json, json};
 use time::OffsetDateTime;
 use tokio::time::{Duration, Instant};
@@ -43,6 +43,7 @@ pub(crate) enum ReplayError {
 }
 
 pub(crate) struct Replay<'a> {
+    pub version: Version,
     pub sent: &'a [Sent],
     pub golden: &'a [Received],
     pub recorded_at: OffsetDateTime,
@@ -63,6 +64,7 @@ pub(crate) async fn run(
     };
 
     let mut state = State {
+        version: replay.version,
         gate,
         rewriter: Rewriter::new(replay.golden, clock_shift),
         replies: Vec::new(),
@@ -75,6 +77,7 @@ pub(crate) async fn run(
 }
 
 struct State {
+    version: Version,
     gate: GateSession,
     rewriter: Rewriter,
     replies: Vec<Received>,
@@ -96,7 +99,7 @@ impl State {
             }
             self.collect(self.due(packet.at_ms)).await?;
 
-            let (cmd_id, body) = encode(packet, &self.rewriter, login, ticket)?;
+            let (cmd_id, body) = encode(self.version, packet, &self.rewriter, login, ticket)?;
             self.gate.send(cmd_id, &body).await?;
         }
 
@@ -117,7 +120,7 @@ impl State {
 
     async fn collect(&mut self, until: Instant) -> Result<(), ReplayError> {
         for frame in self.gate.poll(until).await? {
-            let (kind, body) = decode_server(frame.cmd_id, &frame.body)?;
+            let (kind, body) = decode_server(self.version, frame.cmd_id, &frame.body)?;
             if kind == "GetPlayerTokenRsp" {
                 let seed = integer(&body["secret_key_seed"]).ok_or(ReplayError::NoSeed)?;
                 self.gate
@@ -186,6 +189,7 @@ fn anchors_before(golden: &[Received], at_ms: u64) -> Vec<Anchor> {
 }
 
 fn encode(
+    version: Version,
     packet: &Sent,
     rewriter: &Rewriter,
     login: &Login,
@@ -198,17 +202,18 @@ fn encode(
     let kind = packet.kind.as_deref().unwrap_or_default();
 
     if !packet.union.is_empty() {
-        return encode_union(packet, rewriter, login, ticket);
+        return encode_union(version, packet, rewriter, login, ticket);
     }
 
     let mut body = body.clone();
     rewriter.rewrite(&mut body);
     with_login(kind, &mut body, login, ticket);
 
-    Ok(encode_client(kind, &body)?)
+    Ok(encode_client(version, kind, &body)?)
 }
 
 fn encode_union(
+    version: Version,
     packet: &Sent,
     rewriter: &Rewriter,
     login: &Login,
@@ -217,11 +222,12 @@ fn encode_union(
     let mut cmd_list = Vec::with_capacity(packet.union.len());
 
     for entry in &packet.union {
-        let (cmd_id, body) = encode(entry, rewriter, login, ticket)?;
+        let (cmd_id, body) = encode(version, entry, rewriter, login, ticket)?;
         cmd_list.push(json!({ "message_id": cmd_id.0, "body": STANDARD.encode(body) }));
     }
 
     Ok(encode_client(
+        version,
         "UnionCmdNotify",
         &json!({ "cmd_list": cmd_list }),
     )?)

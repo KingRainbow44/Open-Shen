@@ -11,8 +11,9 @@ clap = { workspace = true }
 libc = { workspace = true }
 open-shen-crypto = { workspace = true }
 open-shen-kcp = { workspace = true }
-open-shen-proto = { workspace = true, features = ["v72"] }
+open-shen-proto = { workspace = true, features = ["v72", "v73"] }
 open-shen-proto-v72 = { path = "../../crates/open-shen-proto/v72" }
+open-shen-proto-v73 = { path = "../../crates/open-shen-proto/v73" }
 open-shen-protobuf = { workspace = true }
 open-shen-types = { workspace = true }
 reqwest = { workspace = true, features = ["json"] }

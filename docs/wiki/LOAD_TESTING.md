@@ -1,6 +1,6 @@
 # Load testing
 
-This page describes `open-shen-robot swarm`, which logs many simulated 7.2 clients into a region
+This page describes `open-shen-robot swarm`, which logs many simulated clients into a region
 at once and reports how the region held up. Use it on a test region to find how many players a
 game server and a gate can carry, and to set their limits from measured numbers.
 
@@ -75,6 +75,7 @@ open-shen-robot swarm \
 | `--ramp` | `10/s` | Logins started per second across every shard, as `20/s` or `600/m`. |
 | `--duration` | `5m` | From the first login to the end of the run, ramp included, as `90s`, `15m` or `1h`. |
 | `--mix` | `idle=40,walk=40,fight=10,coop4=10` | Relative weights of the scenarios. |
+| `--version` | `7.3` | Client version the robots log in as, `7.2` or `7.3`. The region's `accept_versions` must list it. |
 | `--prefix` | `swarm` | Account name prefix, starting with `swarm`. |
 | `--shard` | `1/1` | This process's part of the swarm, `i/n` counted from 1. |
 | `--metrics` | none | A server's Prometheus page. Repeat it once per server. |
