@@ -16,12 +16,12 @@ use open_shen_player_core::event::{PlayerEvent, PlayerEventKind};
 use open_shen_player_core::intent::EnterDungeon;
 use open_shen_player_core::team::facts::WorldFacts;
 use open_shen_player_core::team::lock;
-use open_shen_player_quest::QuestScripts;
 use open_shen_player_quest::api::parent_state;
 use open_shen_player_quest::event::QuestStateChanged;
 use open_shen_player_quest::intent::{ResetPersistentDungeon, SetDungeonExitPoint};
 use open_shen_player_quest::scripts::{EnterDungeonPointScript, Placement};
 use open_shen_player_quest::state::{ParentQuestState, QuestBook, QuestState};
+use open_shen_player_quest::{QuestScripts, end_dungeon_loan};
 use open_shen_proto::game::{
     DungeonCandidateTeamAvatar, DungeonCandidateTeamInfoNotify, DungeonCandidateTeamPlayerState,
     DungeonEnterPosInfo, DungeonSettleNotify, ParamList, PlayerEnterDungeonReq,
@@ -61,6 +61,7 @@ pub(super) fn register(r: &mut Registrar) {
 
 pub(super) fn register_quest(r: &mut Registrar) {
     r.on_event(quest_finished);
+    r.on_event(end_lent_team);
     r.on_intent(reset_persistent_dungeon);
     r.on_intent(set_dungeon_exit_point);
 }
@@ -117,7 +118,6 @@ fn player_enter_dungeon(
     }
 }
 
-/// The player must be in a scene, and the dungeon row and its entrance must exist.
 /// An entry from inside a dungeon leads on into the next one, and one into the same does nothing.
 fn enter_requested(world: &mut World, player: Entity, plan: EnterPlan) -> Result<(), Retcode> {
     let Some(current) = current_dungeon(world, player) else {
@@ -139,6 +139,7 @@ fn enter_requested(world: &mut World, player: Entity, plan: EnterPlan) -> Result
     Ok(())
 }
 
+/// The player must be in a scene, and the dungeon row and its entrance must exist.
 fn check_exists(
     world: &World,
     player: Entity,
@@ -487,6 +488,13 @@ fn set_dungeon_exit_point(world: &mut World, intent: SetDungeonExitPoint) {
     let exit = (intent.scene_id, intent.point_id);
     if let Err(error) = set_exit_point(world, player, intent.dungeon_id, exit) {
         warn!("{intent:?} refused: {error}");
+    }
+}
+
+/// A quest lends a dungeon's own team only while the player is in it.
+fn end_lent_team(world: &mut World, left: &DungeonLeft) {
+    if let Some(player) = world.resource::<PlayerIndex>().get(left.uid) {
+        end_dungeon_loan(world, player, left.dungeon_id);
     }
 }
 
@@ -1438,14 +1446,6 @@ mod tests {
     }
 
     #[test]
-    fn finishing_the_pass_quest_in_its_dungeon_passes_the_dungeon() {
-        let mut run = QuestRun::new();
-
-        let phase = run.quest(PASS_QUEST, QuestState::Finished);
-
-        assert_eq!(phase, DungeonPhase::Settled(DungeonOutcome::Success));
-    }
-    #[test]
     fn a_request_into_the_dungeon_the_player_is_in_succeeds_and_moves_nobody() {
         let mut run = QuestRun::new();
         let current = current_dungeon(&run.world, run.host).unwrap();
@@ -1457,6 +1457,14 @@ mod tests {
         assert!(run.world.get::<Entering>(run.host).is_none());
     }
 
+    #[test]
+    fn finishing_the_pass_quest_in_its_dungeon_passes_the_dungeon() {
+        let mut run = QuestRun::new();
+
+        let phase = run.quest(PASS_QUEST, QuestState::Finished);
+
+        assert_eq!(phase, DungeonPhase::Settled(DungeonOutcome::Success));
+    }
 
     #[test]
     fn another_quest_or_a_failed_pass_quest_leaves_the_dungeon_running() {

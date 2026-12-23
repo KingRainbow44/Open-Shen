@@ -259,7 +259,9 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
   naming an owned avatar no other list names, else the first, lent as the 3.4 batch grant and
   lock; `0` locks the team as it then stands), `UNLOCK_MIRROR_AVATAR_TEAM` and
   `UNLOCK_DUNGEON_MIRROR_AVATAR_TEAM` (the loan's trials removed and the lock released only when
-  their own main lent it), the loan ending with its main (`end_loan_of_ended_main`, from
+  their own main lent it), `LOCK_DUNGEON_MIRROR_AVATAR_TEAM` (the same loan, only inside its
+  dungeon, ended by `end_dungeon_loan` as the player leaves), the loan ending with its main
+  (`end_loan_of_ended_main`, from
   `clear_ended_trials`) and `clear_loan_on_login` (the trials a mirror lock in their granting
   step names, removed silently with the loan).
 - `exec/trial/mod.rs`: `GRANT_TRIAL_AVATAR` (player-core's `trial::grant` for the parent and

@@ -56,6 +56,28 @@ pub(super) fn change_map_area_state(cx: &mut ExecCx, exec: &QuestExec) -> Result
     Ok(())
 }
 
+/// Recovered: `"158,1;159,0"`, each pair a `CHANGE_MAP_AREA_STATE`.
+///
+/// An area with no row is refused after the others changed.
+pub(super) fn batch_change_map_area(cx: &mut ExecCx, exec: &QuestExec) -> Result<(), ExecError> {
+    let params = ExecParams::of(exec);
+    let states = params.list_of_lists(0, ';')?;
+    if states.iter().any(|state| state.len() != 2) {
+        return Err(params.bad(0, "an area and its state per pair"));
+    }
+
+    let mut refused = false;
+    for state in states {
+        refused |= !scene_progress::change_map_area(cx.world, cx.player, state[0], state[1] != 0);
+    }
+
+    if refused {
+        return Err(ExecError::Refused(Retcode::FAIL));
+    }
+
+    Ok(())
+}
+
 pub(super) fn hide_scene_point(cx: &mut ExecCx, exec: &QuestExec) -> Result<(), ExecError> {
     point_visibility(cx, exec, PointVisibility::Hidden)
 }
@@ -539,6 +561,25 @@ mod tests {
         );
         assert!(matches!(unknown, Err(ExecError::Refused(Retcode::FAIL))));
         assert!(matches!(short, Err(ExecError::MissingParam { index: 1 })));
+    }
+
+    #[test]
+    fn batch_change_map_area_sets_every_pair_even_past_an_unknown_area() {
+        let mut harness = Harness::new();
+        let mut batch =
+            |params: &[&str]| run_exec(&mut harness, QUEST, MAIN, batch_change_map_area, params);
+
+        let refused = batch(&[&format!("404,1;{MAP_AREA},1")]);
+        let uneven = batch(&[&format!("{MAP_AREA},0;{MAP_AREA}")]);
+
+        let areas = scene_progress::map_areas(
+            &harness.data().scene().map_areas,
+            harness.world.get(harness.player),
+        );
+        let open = areas.iter().find(|info| info.map_area_id == MAP_AREA);
+        assert!(matches!(refused, Err(ExecError::Refused(Retcode::FAIL))));
+        assert!(matches!(uneven, Err(ExecError::BadParam { index: 0, .. })));
+        assert!(open.is_some_and(|info| info.is_open));
     }
 
     #[test]

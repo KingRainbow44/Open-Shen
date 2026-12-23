@@ -1,6 +1,6 @@
 //! Trial avatar execs, and the cleanup of trial avatars whose quest no longer keeps them.
 
-pub(super) mod mirror;
+pub(crate) mod mirror;
 
 use open_shen_ecs::prelude::*;
 use open_shen_player_core::avatar::{
