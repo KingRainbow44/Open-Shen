@@ -332,7 +332,7 @@ can work around. Started together, the four "now" tasks keep four agents busy un
 - [x] R1: 7.3 version folder and re-keyed name maps.
 - [ ] R2: 7.3 pack built and validated, version rows updated.
 - [ ] R3: server tests and a headless start on the 7.3 pack.
-- [ ] S1: version constants follow the pack.
+- [x] S1: version constants follow the pack.
 - [x] S2: `v73` enabled and accepted.
 - [ ] S3: deployment config for the chosen shape.
 - [x] T1: test copies rebuilt for 7.3.
@@ -347,3 +347,9 @@ can work around. Started together, the four "now" tasks keep four agents busy un
 - [12-15-2026] (15:51:32) P3, C3 and S2 ticked with `v73` and client v0.1.3 merged. P3 leaves
   about 460 small `v72` packets without a 7.3 key, for client reads. S1 stays open: the robot
   still speaks `v72`. R2 and R3 wait on the 7.3 pack's own checks.
+- [12-23-2026] (15:30:00) On `fix/client-7-3-server`. S1 ticked: the robot replays in the
+  recording's own version and `swarm` takes `--version`, and the wish panel cut-off is 7.2's only.
+  Left with 7.2 in them, none wrong on a 7.3 pack: warnings that name a 7.2 fallback, and
+  `world-ability`'s list of damage mixins with no 3.4 hook (7.3 adds none).
+  R3: the tests of the crates this branch touches pass on the 7.2 and the 7.3 pack, the real-pack
+  ones included.

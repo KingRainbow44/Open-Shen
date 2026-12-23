@@ -2127,8 +2127,10 @@ Crates: world-scene (`enter/`), game seam (`scene/mod.rs`). Plans: 041, 057. Mil
     - FAIL 2026-12-03 C-8: the map Teleport button (click and F) on a scene 3 waypoint sends no SceneTransToPointReq; no loading screen.
       - 2026-12-06: client side, no server change. On 12-04 other runs teleported from the map on the same server line (waypoint 6 in scene 3, and Taishan Mansion during A-24), each sending `SceneTransToPointReq` and landing, as QST-212's ticked check does; here the client sent nothing even when the button's click handler was invoked directly, so it stopped before any packet. Rerun with a hand press on a fresh session.
   - [x] **In-game:** walk to a locked waypoint near Mondstadt and activate it; it unlocks, then
-    teleport to it from the map; the loading screen clears on the waypoint. Ordinary waypoints only:
-    nothing unlocks a Statue of The Seven yet.
+    teleport to it from the map; the loading screen clears on the waypoint.
+  - [ ] **In-game:** on a 7.3 client, touch a locked Statue of The Seven; its point unlocks and its
+    region's fog lifts on the map (hidden quest 303's step for that statue runs both execs). Relog;
+    the statue still shows unlocked and the region is still open.
   - [x] **In-game:** log in, open the map and the waypoint list; both open without hanging, and
     waypoints unlocked before the relog still show unlocked.
 - [x] **WLD-353** A teleport is refused while another transfer runs (`IN_TRANSFER`), while the
