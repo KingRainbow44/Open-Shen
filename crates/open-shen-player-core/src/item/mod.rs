@@ -30,6 +30,7 @@ pub use equipment::{
     on_set_is_auto_unlock_specific_equip, set_lock, set_locks,
 };
 pub(crate) use equipment::{TrialGear, spawn_trial_equip, write_summaries};
+pub(crate) use exact::{ArtifactGrant, ArtifactGrantError, grant_artifact};
 pub use exact::{WeaponGrant, WeaponGrantError, grant_weapon};
 pub use exchange::{exchange_mcoin, on_mcoin_exchange_hcoin};
 pub use expire::on_take_material_delete_return;

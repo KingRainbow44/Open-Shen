@@ -90,6 +90,20 @@ Targets an online player.
 
 Permissions: `command.areaexplore`, `command.areaexplore.others`.
 
+## artifact
+
+Give a player an artifact with chosen stats.
+
+- `artifact give <player> <artifact> <main_stat> [sub_stats...] [lv=<level>]`: Give one artifact with a main stat id and one sub stat id for each roll, upgrades included.
+
+Named parameters:
+
+- `lv=<level>` or `level=<level>`: The level shown in the bag. Defaults to 0.
+
+Targets an online player.
+
+Permissions: `command.artifact`, `command.artifact.give`, `command.artifact.others`.
+
 ## avatar
 
 Give a player an avatar, or set the level of one they own.
