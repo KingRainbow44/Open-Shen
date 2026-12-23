@@ -12,8 +12,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use open_shen_ecs::prelude::*;
 use open_shen_proto::Command;
 use open_shen_proto::game::{
-    GetSceneAreaRsp, GetScenePointRsp, MapAreaChangeNotify, MapAreaInfo, Retcode,
-    SceneAreaUnlockNotify, ScenePointUnlockNotify, UnfreezeGroupLimitNotify,
+    DeleteMapMarkListReq, GetSceneAreaRsp, GetScenePointRsp, MapAreaChangeNotify, MapAreaInfo,
+    Retcode, SceneAreaUnlockNotify, ScenePointUnlockNotify, UnfreezeGroupLimitNotify,
 };
 use open_shen_resources::{
     ActivityTables, DungeonRow, MapAreaRow, MapAreaState, ResourcePack, ScenePoint, ScenePointKind,
@@ -889,6 +889,7 @@ const CHAIN_RANK: LoginRank = LoginRank(600);
 pub(crate) fn register(registrar: &mut Registrar) {
     registrar.persist(SCENE_PROGRESS);
     registrar.on_request(marks::on_mark_map);
+    registrar.on_notify::<DeleteMapMarkListReq>(marks::on_delete_mark_list);
     registrar.on_request(marks::tips::on_get_map_mark_tips);
     registrar.on_request(seen_monsters::on_see_monster);
     registrar.on_request(map_layers::on_unlock_map_layer_group);
