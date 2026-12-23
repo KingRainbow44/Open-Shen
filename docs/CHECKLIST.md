@@ -529,7 +529,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **CMB 7.12** Elemental auras and reactions (1 test): CMB-74
 - [ ] **CMB 7.15** Skill cooldowns and share cooldowns (7 tests): CMB-82, CMB-83, CMB-84, CMB-153
 - [ ] **CMB 7.16** Fight statistics (3 tests): CMB-85, CMB-86
-- [ ] **CMB 7.17** Ability runtime: instances, grants and embryos (6 tests): CMB-88, CMB-91, CMB-95, CMB-166, CMB-169, CMB-97, CMB-98
+- [ ] **CMB 7.17** Ability runtime: instances, grants and embryos (9 tests): CMB-88, CMB-91, CMB-95, CMB-166, CMB-169, CMB-97, CMB-98, CMB-178
 - [ ] **CMB 7.18** Ability actions and values (8 tests): CMB-104, CMB-105, CMB-111, CMB-112, CMB-173
 - [ ] **CMB 7.19** Climate meters, weather and Snezhnaya frigid (6 tests): CMB-114, CMB-115, CMB-116
 - [ ] **CMB 7.20** Ability ScriptLib bindings (2 tests): CMB-117, CMB-118, CMB-119

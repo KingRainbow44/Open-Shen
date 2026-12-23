@@ -464,6 +464,8 @@ pub(crate) fn login_rsp(retcode: i32, is_new: bool, data_version: DataVersion) -
         retcode,
         is_new_player: is_new,
         player_data_version: data_version.0,
+        // Without it the client drops every `AbilityString` we send as a hash.
+        is_use_ability_hash: true,
         ..PlayerLoginRsp::default()
     }
 }
@@ -575,6 +577,7 @@ mod tests {
         };
 
         assert_eq!(rsp.retcode, Retcode::SUCC.0);
+        assert!(rsp.is_use_ability_hash);
         let enter = kinds
             .iter()
             .position(|kind| *kind == MessageKind::PlayerEnterSceneNotify)

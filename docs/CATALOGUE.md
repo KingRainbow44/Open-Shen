@@ -8881,6 +8881,25 @@ Crates: world-ability (`instance/mod.rs`, `grant/mod.rs`, `grant/team.rs`, `invo
   - [x] **In-game:** with `open_shen_world_ability=debug`, put Kinich in the team and hold his elemental skill so it scans for hook targets, then let it lock on; the server log has no `no invoke site` line for `Avatar_Kinich_ElementalArt` (365209227), whose `CheckSubTagScanEntityMixin` lists number in key order.
   - [ ] **In-game:** with `open_shen_world_ability=debug`, in Nod-Krai carry a magnet object into a north magnet area and out again; the server log has no `no invoke site` line for `SceneObj_Area_NodKrai_MagnetArea_N_Ability` (918632704), whose `SingleMagnetMixin` lists number in key order.
   - [x] **In-game:** in co-op with a second client, with `open_shen_world_ability=debug`, put Columbina in the host's team, cast her elemental skill, then enter combat with a monster and leave it again; the server log has no `no invoke site` line for `Avatar_Columbina_ElementalArt` (local id 4228156, sent only with another peer in the world), whose `AvatarCombatMixin` reads `DALABPIBIAE` as `onExitCombat` at config 1.
+- [x] **CMB-178** The login reply turns ability hashes on (`is_use_ability_hash`), so the client reads
+  the ability names and value keys we send as hashes, and sends its own as hashes or strings; each
+  is read either way. A client write to an `SGV_` key is refused by its hash too, and a co-op joiner
+  gets a peer's override keys by hash when no client named them.
+  - crates: game (`login/enter.rs`), world-ability (`values.rs`, `sync.rs`), resources
+    (`binout/ability/server_keys.rs`); plan: 044
+  - unit-tested: game `player_enter_scene_follows_the_burst`; world-ability
+    `a_client_write_to_a_hashed_sgv_key_is_ignored_and_to_another_hash_taken`,
+    `modifier_change_without_an_instance_finds_a_config_named_by_hash`,
+    `add_new_ability_reads_its_name_and_overrides_by_hash_too`; resources
+    `every_quoted_server_key_is_collected_and_no_other_string`
+  - see also: ACC-305, PRO-17
+  - [ ] **In-game:** in Natlan, run `give @s 120961 5`; the phlogiston bar fills, a ride on Turbo
+    Twirly drains it, and it shows the same value after a relog.
+  - [ ] **In-game:** fight with a full team (normal and charged attacks, skills, bursts, a shield, a
+    heal, a food buff, elemental reactions, one world boss); damage, shields, buffs and cooldowns
+    behave as before the switch, and the server log has no new unknown ability or empty key line.
+  - [ ] **In-game:** in co-op, the guest joins while the host's shield and a buff are up; the guest
+    sees both, and both players' skills keep working.
 
 ### 7.18 Ability actions and values
 Crates: world-ability (`exec/`, `values.rs`). Plans: 045 (S1 to S3). Milestones: M3, M8.

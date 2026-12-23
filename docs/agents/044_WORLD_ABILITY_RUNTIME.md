@@ -732,8 +732,8 @@ weapon in `AvatarEnterSceneInfo` and `SceneTeamUpdateNotify`).
 A remote client learns a peer avatar's instances from these, never from the invoke stream. The
 `entity` and `team_avatar` hooks send an avatar's state with `is_inited` false, where official
 sends `is_client_inited_`: the 7.2 client builds a peer's avatar from its `ability_control_block`
-only when that state arrives not inited, and it cannot rebuild abilities from the hash-named
-lists, since it resolves no hashed `AbilityString` (client trace, L6-4).
+only when that state arrives not inited. In that trace it also resolved no hashed `AbilityString`
+(L6-4), because the login reply left `is_use_ability_hash` off (see 12-23 in the progress).
 So a joiner learns peers' abilities, override maps and live modifiers another way: on
 `TransferFinished`, `sync.rs` sends the arriving player, for every other player's team entity, a
 `ClientAbilityChangeNotify` of `ADD_NEW_ABILITY` entries as the owner's client sends at its init
@@ -742,7 +742,7 @@ carries no embryos; for every other player's avatar, one `REINIT_OVERRIDEMAP` pe
 client override map; then the
 `MODIFIER_CHANGE` adds, in the form the owner's client sends live (config local id in the head;
 ability on another entity: also `target_id` and the ability's name as a string). Override
-keys go by the names clients sent them under (`KeyNames`); a key no client named is left out.
+keys go by the names clients sent them under (`KeyNames`); a key no client named goes by its hash.
 Server-buff and `is_mute_remote` modifiers are left out, as no peer holds them live.
 Official sends nothing of the kind; a 3.4 client read them from the inited sync state.
 
@@ -2280,3 +2280,15 @@ In-game checks live in `docs/CATALOGUE.md` under the feature each proves:
     (`a_7_2_list_absent_from_a_config_keeps_the_id_another_config_gives_it` and
     `a_config_read_before_another_shows_a_7_2_list_takes_that_lists_id`) now use an unrecovered
     type, as `HPDebtsMixin` takes the client's order. In-game: CMB-101's check, reworded.
+- [12-23-2026] (18:05:34) `fix/ability-hash-login`: `PlayerLoginRsp.is_use_ability_hash` is now on. Nothing ever
+  set it, so the client dropped every `AbilityString` sent as a hash: `sgv_dynamic_value_map`,
+  `dynamic_value_map` and the names in `applied_abilities`. Seen on 7.3 as a phlogiston bar that
+  stays empty. Static analysis of the 7.3 client: the login handler copies the bool into a static;
+  with it on, the reader takes strings and hashes, one builder sends a hash and the other a hash
+  or, for some names, a string, so both forms arrive. The handler reads neither
+  `ability_hash_code` nor the two hash maps official 3.4 sends beside the switch, so they stay
+  unset. What had read a key's name only:
+  - the refusal of client writes to `SGV_` keys, which now looks a nameless key up in
+    `AbilityTables::server_value_keys`, the hashes of every `SGV_` name in the ability, gadget and
+    monster configs;
+  - the co-op joiner's override maps and team abilities, which left out a key without a name.
