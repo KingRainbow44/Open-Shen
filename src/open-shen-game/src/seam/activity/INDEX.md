@@ -148,7 +148,7 @@ beside it, each behind the extra features it needs.
   dropped and `EVENT_SELECT_DIFFICULTY`, `IrodoriMasterGalleryCgEndNotify` (the clock and
   `EVENT_IRODORI_MASTER_READY`) and the `GallerySettled` recycle (the group unregistered before
   the owner is looked up), `IrodoriMasterGallerySettleNotify` and 062's `master_settled`.
-- `ley_line.rs`: With feature-activity, the Stygian Onslaught team confirm (20391): 14271
+- `ley_line/mod.rs`: With feature-activity, the Stygian Onslaught team confirm (20391): 14271
   from inside the fight and 14283 from a co-op world, then feature-activity's `start_ley_line`
   and `seam/dungeon/mod.rs`'s `enter_activity_dungeon` at point 0, answered by 28510; the fight's
   first `ChallengeStarted` on the scene, and a `DungeonSettled` holding `LeyLineFight` for its
