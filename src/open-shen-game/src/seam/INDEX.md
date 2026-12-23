@@ -277,9 +277,10 @@ and info hooks, and the moderation callout.
   `EnteredScene`, `LeftScene`, `SceneTeamChanged`, `SceneInitFinished`, `PlayerJoinedWorld`,
   `PlayerLeftWorld` and after `set_world_mp_mode`, written only when changed and never removed.
   World-scene's `SceneUnlockFacts` (`scene_unlock_facts`: the unlocked world scenes and each
-  scene's forces of player-core's `SceneProgress`, `map_layer_scenes` and
-  `map_layer_group_scenes`), written for the player on `Spawned` (empty without `SceneProgress`)
-  and on its `SceneUnlocked`, `SceneLocked`, `ForceChanged` and `MapLayersChanged`, only when
+  scene's forces of player-core's `SceneProgress`, `map_layer_scenes`,
+  `map_layer_group_scenes` and `unlocked_map_tags`), written for the player on `Spawned` (empty without `SceneProgress`)
+  and on its `SceneUnlocked`, `SceneLocked`, `ForceChanged`, `AreaUnlocked` and
+  `MapLayersChanged`, only when
   changed. World-scene's `team_changed` hook (`rebuild_resonances`, official `onSceneTeamChange`):
   `FieldAvatars`, player-core's resonance `rebuild`, then world-ability's `sync_field_grants`
   over the field, before every team change's scene team update is built (step 4, `grow_field`,

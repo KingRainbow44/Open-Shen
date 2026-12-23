@@ -119,8 +119,8 @@ use crate::excel::role_combat::{
 };
 use crate::excel::scene::{
     AreaTerrainType, CityRow, HexenzirkelTopicRow, LevelTagGroupsRow, LevelTagRow, MapAreaRow,
-    MapLayerFloorRow, MapLayerGroupRow, MapLayerRow, RefreshPolicyRow, SceneRow, SceneTagRow,
-    TeamResonanceRow, TransPointRewardRow, TriggerRow, WeatherRow, WeatherTemplateRow,
+    MapLayerFloorRow, MapLayerGroupRow, MapLayerRow, MapTagRow, RefreshPolicyRow, SceneRow,
+    SceneTagRow, TeamResonanceRow, TransPointRewardRow, TriggerRow, WeatherRow, WeatherTemplateRow,
     WorldAreaRow, WorldAreaType, WorldLevelRow, WorldRow,
 };
 use crate::excel::server_message::{SERVER_MESSAGE_EXCEL, ServerMessageRow, ServerMessages};
@@ -366,6 +366,7 @@ const MAP_AREA_EXCEL: &str = "ExcelBinOutput/MapAreaConfigData.json";
 const MAP_LAYER_EXCEL: &str = "ExcelBinOutput/MapLayerExcelConfigData.json";
 const MAP_LAYER_FLOOR_EXCEL: &str = "ExcelBinOutput/MapLayerFloorExcelConfigData.json";
 const MAP_LAYER_GROUP_EXCEL: &str = "ExcelBinOutput/MapLayerGroupExcelConfigData.json";
+const MAP_TAG_EXCEL: &str = "ExcelBinOutput/MapTagDataConfigData.json";
 const CITY_EXCEL: &str = "ExcelBinOutput/CityConfigData.json";
 const WORLD_LEVEL_EXCEL: &str = "ExcelBinOutput/WorldLevelExcelConfigData.json";
 const TEAM_RESONANCE_EXCEL: &str = "ExcelBinOutput/TeamResonanceExcelConfigData.json";
@@ -902,6 +903,7 @@ pub struct SceneTables {
     pub map_layers: Table<MapLayerRow>,
     pub map_layer_floors: Table<MapLayerFloorRow>,
     pub map_layer_groups: Table<MapLayerGroupRow>,
+    pub map_tags: Table<MapTagRow>,
     /// Keyed by city id.
     pub cities: Table<CityRow>,
     pub triggers: Table<TriggerRow>,
@@ -2228,6 +2230,7 @@ impl SceneTables {
         let map_layers = load.optional_table(MAP_LAYER_EXCEL);
         let map_layer_floors = load.optional_table(MAP_LAYER_FLOOR_EXCEL);
         let map_layer_groups = load.optional_table(MAP_LAYER_GROUP_EXCEL);
+        let map_tags = load.optional_table(MAP_TAG_EXCEL);
         let cities = load.read_table(CITY_EXCEL);
         let triggers = load.read_table(TRIGGER_EXCEL);
         let weathers = load.read_table(WEATHER_EXCEL);
@@ -2303,6 +2306,7 @@ impl SceneTables {
             map_layers,
             map_layer_floors,
             map_layer_groups,
+            map_tags,
             cities,
             triggers,
             weathers,

@@ -3072,6 +3072,19 @@ Crates: world-scene (`area/mod.rs`), game seam (`facts.rs`). Plans: 039, 041, 05
     gate trace shows `PlayerWorldSceneInfoListNotify` (29592) in the entry burst with scene 3 and
     101 unlocked, then leave the realm and open the map; its scene switch still offers world scene
     101.
+- [x] **WLD-436** The world map's region switcher lists a nation once one of its areas is unlocked:
+  `PlayerWorldSceneInfoListNotify` names the unlocked `MapTagDataConfigData` ids, resent when an
+  area unlock opens another. Mondstadt is always listed by the client; the other world scenes
+  follow their own lock (WLD-77).
+  - unit-tested: player-core `a_nation_joins_the_region_switcher_with_its_first_unlocked_area`;
+    world-scene `a_newly_reached_nation_resends_the_scene_list_with_every_map_tag`; resources
+    `the_real_pack_names_a_known_city_on_each_nations_map_tag`
+  - see also: WLD-77, ACC-193
+  - [ ] **In-game:** on a fresh account open the map and press the compass button; the switcher
+    lists Mondstadt and no other nation. Unlock the first Liyue statue; the switcher lists Liyue
+    without a relog, and picking it moves the map there.
+  - [ ] **In-game:** `unlockmap @s`, open the switcher; it lists all eight nations, also after a
+    relog.
 - [x] **WLD-78** Scene forces (airflows, wind currents) unlock and lock for everyone in the scene at
   once (`SceneForceUnlockNotify`, `SceneForceLockNotify`), from the owner's record in a player scene
   and from the instance in a dungeon or home.

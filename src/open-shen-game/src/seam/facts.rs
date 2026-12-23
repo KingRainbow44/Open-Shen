@@ -4,7 +4,7 @@ use open_shen_ecs::prelude::*;
 use open_shen_feature_match::facts::MatchFacts;
 use open_shen_player_core::event::{PlayerEvent, PlayerEventKind};
 use open_shen_player_core::scene_progress::{
-    ScenePoints, SceneProgress, map_layer_group_scenes, map_layer_scenes,
+    ScenePoints, SceneProgress, map_layer_group_scenes, map_layer_scenes, unlocked_map_tags,
 };
 use open_shen_player_core::team::facts::{FieldAvatars, WorldFacts};
 use open_shen_player_core::team::{resonance, talents};
@@ -73,6 +73,7 @@ fn on_player_event(world: &mut World, event: &PlayerEvent) {
         PlayerEventKind::SceneUnlocked { .. }
             | PlayerEventKind::SceneLocked { .. }
             | PlayerEventKind::ForceChanged { .. }
+            | PlayerEventKind::AreaUnlocked { .. }
             | PlayerEventKind::MapLayersChanged
     ) {
         write_scene_unlocks(world, event.player);
@@ -87,6 +88,7 @@ fn write_scene_unlocks(world: &mut World, player: Entity) {
         .unwrap_or_default();
     facts.map_layers = map_layer_scenes(world, player);
     facts.map_layer_groups = map_layer_group_scenes(world, player);
+    facts.map_tags = unlocked_map_tags(world, player);
     if world.get::<SceneUnlockFacts>(player) != Some(&facts) {
         world.entity_mut(player).insert(facts);
     }

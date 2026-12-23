@@ -175,6 +175,33 @@ pub fn is_area_unlocked(world: &World, player: Entity, scene: SceneId, area: u32
     scene_points(world, player, scene).is_some_and(|points| points.areas.contains(&area))
 }
 
+/// The region switcher's nations holding an unlocked area.
+///
+/// The condition is our guess, the client only reads the list.
+pub fn unlocked_map_tags(world: &World, player: Entity) -> BTreeSet<u32> {
+    let Some(progress) = world.get::<SceneProgress>(player) else {
+        return BTreeSet::new();
+    };
+
+    let unlocked = |area: &u32| {
+        progress
+            .iter()
+            .any(|(_, points)| points.areas.contains(area))
+    };
+    let tables = world.resource::<GameData>().0.scene();
+    let reached = |city: u32| {
+        let city = tables.cities.get(city);
+        city.is_some_and(|city| city.area_id_vec.iter().any(unlocked))
+    };
+
+    tables
+        .map_tags
+        .iter()
+        .filter(|tag| reached(tag.city_id))
+        .map(|tag| tag.id)
+        .collect()
+}
+
 /// The point checks of a client unlock request, reach aside.
 pub fn check_client_unlock(
     world: &World,
@@ -877,9 +904,9 @@ pub(crate) mod tests {
     use std::collections::HashMap;
 
     use open_shen_resources::{
-        ActivityCondExec, ActivityCondRow, ActivityTables, DungeonEntryRow, DungeonTables,
+        ActivityCondExec, ActivityCondRow, ActivityTables, CityRow, DungeonEntryRow, DungeonTables,
         GadgetRow, GadgetTables, HexenzirkelTopicRow, MapLayerFloorRow, MapLayerGroupRow,
-        MapLayerRow, MonsterRow, MonsterTables, NewActivityActionType, QuestContent,
+        MapLayerRow, MapTagRow, MonsterRow, MonsterTables, NewActivityActionType, QuestContent,
         QuestContentType, QuestExec, QuestExecType, QuestTables, ScenePoints as PointFile,
         SceneRow, SceneTables, SubQuestRow, TeamResonanceCond, TeamResonanceRow, TypeName,
         WorldAreaRow, WorldLevelRow,
@@ -1044,6 +1071,8 @@ pub(crate) mod tests {
             map_layers: Table::from_rows("map layers", map_layer_rows()).unwrap(),
             map_layer_floors: Table::from_rows("map layer floors", map_layer_floors()).unwrap(),
             map_layer_groups: Table::from_rows("map layer groups", map_layer_groups()).unwrap(),
+            map_tags: Table::from_rows("map tags", map_tags()).unwrap(),
+            cities: Table::from_rows("cities", cities()).unwrap(),
             team_resonances: Table::from_rows("resonances", team_resonances()).unwrap(),
             hexenzirkel_topics: Table::from_rows("topics", hexenzirkel_topics()).unwrap(),
             ..SceneTables::default()
@@ -1070,6 +1099,19 @@ pub(crate) mod tests {
     fn map_layer_groups() -> Vec<MapLayerGroupRow> {
         let group = |id, area_id_list| MapLayerGroupRow { id, area_id_list };
         vec![group(TEYVAT_GROUP, vec![1]), group(CHASM_GROUP, vec![20])]
+    }
+
+    fn map_tags() -> Vec<MapTagRow> {
+        vec![
+            MapTagRow { id: 4, city_id: 1 },
+            MapTagRow { id: 5, city_id: 2 },
+            MapTagRow { id: 7, city_id: 0 },
+        ]
+    }
+
+    fn cities() -> Vec<CityRow> {
+        let city = |city_id, area_id_vec| CityRow { city_id, area_id_vec, ..CityRow::default() };
+        vec![city(1, vec![3, 1]), city(2, vec![5])]
     }
 
     pub(crate) const SLIME: MonsterId = MonsterId(20_010_101);
@@ -1362,6 +1404,17 @@ pub(crate) mod tests {
             events[6],
             PlayerEventKind::AreaUnlocked { scene_id: TEYVAT, area_id: 1 }
         );
+    }
+
+    #[test]
+    fn a_nation_joins_the_region_switcher_with_its_first_unlocked_area() {
+        let mut harness = Harness::spawned();
+        let player = harness.player;
+        assert!(unlocked_map_tags(&harness.world, player).is_empty());
+
+        assert!(unlock_area(&mut harness.world, player, TEYVAT, 1));
+
+        assert_eq!(unlocked_map_tags(&harness.world, player), [4].into());
     }
 
     /// Locks `WAYPOINT` and `DOMAIN` again when cond 7 expires.
