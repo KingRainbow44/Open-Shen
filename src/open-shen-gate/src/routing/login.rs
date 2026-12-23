@@ -1,7 +1,6 @@
 //! `PlayerLoginReq`: node's arbitration, the tunnel open batch and parking until it goes out.
 
 use std::net::IpAddr;
-use std::time::Duration;
 
 use metrics::counter;
 use open_shen_proto::Packet;
@@ -13,15 +12,16 @@ use open_shen_transport::proto::{
 };
 use open_shen_transport::tunnel::{OutFrame, OutboundBatch, SessionId, TunnelError, TunnelTx};
 use open_shen_transport::{BrokerError, Context, OperatorKey, OperatorTokenKind, ServerId};
-use open_shen_types::{ClientSeq, CloseReason, Retcode, Uid};
+use open_shen_types::{ClientSeq, CloseReason, Retcode, Uid, UnixMillis};
 use tokio::time::Instant;
 use tracing::{debug, warn};
 
 use crate::metrics::{LOGINS, TRANSFERS};
+use crate::routing::refuse::Refusal;
 use crate::routing::token::broker_failed;
 use crate::routing::{
-    CachedLogin, Grant, Phase, Routing, RoutingDeps, Step, forward, logged_in_uid, refuse, router,
-    transfer,
+    CachedLogin, Grant, Phase, Routing, RoutingDeps, Step, forward, logged_in_uid, no_game, refuse,
+    router, transfer,
 };
 use crate::session::Flush;
 use crate::session::cipher::OutboundKey;
@@ -35,8 +35,6 @@ use crate::throttle::Throttle;
 /// One more closes the session.
 pub(crate) const MAX_PARKED: usize = 64;
 
-const NO_GAME_RETRY_INTERVAL: Duration = Duration::from_secs(1);
-
 impl Routing {
     pub(super) fn on_login_request(
         &mut self,
@@ -48,7 +46,7 @@ impl Routing {
             Phase::AwaitLogin => {}
             Phase::LoggingIn | Phase::Opening { transfer: None, .. } | Phase::Routed { .. } => {
                 count_login("repeat_login");
-                send_login_refusal(out, Retcode::REPEAT_LOGIN, client_seq);
+                send_login_refusal(out, Retcode::REPEAT_LOGIN.into(), client_seq);
                 return None;
             }
             _ => {
@@ -63,7 +61,7 @@ impl Routing {
             .filter(|issued| issued.token == request.token && request.target_uid == 0)
         else {
             count_login("token_mismatch");
-            send_login_refusal(out, Retcode::FAIL, client_seq);
+            send_login_refusal(out, Retcode::FAIL.into(), client_seq);
             return None;
         };
 
@@ -99,7 +97,7 @@ impl Routing {
             Ok(answer) => answer,
             Err(_) => {
                 count_login("broker_error");
-                return self.refuse_login(Retcode::FAIL, out);
+                return self.refuse_login(no_game::refusal(self.locale, UnixMillis::now()), out);
             }
         };
 
@@ -115,7 +113,10 @@ impl Routing {
                 self.open_tunnel(grant, None, out.handle());
                 None
             }
-            None => self.refuse_login(refuse::login_refusal(answer.outcome), out),
+            None => {
+                let refused = refuse::login_refusal(answer.outcome, self.locale, UnixMillis::now());
+                self.refuse_login(refused, out)
+            }
         }
     }
 
@@ -137,7 +138,7 @@ impl Routing {
                 return match transfer {
                     None => {
                         count_login("tunnel_failed");
-                        self.refuse_login(Retcode::FAIL, out)
+                        self.refuse_login(no_game::refusal(self.locale, UnixMillis::now()), out)
                     }
                     Some(_) => transfer::transfer_failed(),
                 };
@@ -244,14 +245,18 @@ impl Routing {
         self.phase = Phase::Opening { grant, transfer };
     }
 
-    fn refuse_login(&mut self, retcode: Retcode, out: &mut Outbound<'_>) -> Option<CloseReason> {
+    /// Answers the login and gives the client a new deadline.
+    ///
+    /// Closed under its prompt, the client reconnects by itself and hangs on the loading screen.
+    fn refuse_login(&mut self, refusal: Refusal, out: &mut Outbound<'_>) -> Option<CloseReason> {
         self.phase = Phase::AwaitLogin;
+        self.deadline = Some(Instant::now() + self.deps.login_deadline);
         self.parked.clear();
         let client_seq = self
             .login
             .take()
             .map_or(ClientSeq::NONE, |login| login.client_seq);
-        send_login_refusal(out, retcode, client_seq);
+        send_login_refusal(out, refusal, client_seq);
 
         None
     }
@@ -295,9 +300,10 @@ pub(super) fn grant(answer: &LoginBeginRsp) -> Option<Grant> {
     Some(Grant { game, epoch: answer.login_epoch })
 }
 
-fn send_login_refusal(out: &mut Outbound<'_>, retcode: Retcode, client_seq: ClientSeq) {
+fn send_login_refusal(out: &mut Outbound<'_>, refusal: Refusal, client_seq: ClientSeq) {
     let response = Packet::PlayerLoginRsp(Box::new(PlayerLoginRsp {
-        retcode: retcode.0,
+        retcode: refusal.retcode.0,
+        stop_server_info: refusal.stop_server,
         ..PlayerLoginRsp::default()
     }));
     if let Err(error) = out.send(&response, client_seq, Flush::Now, OutboundKey::Current) {
@@ -360,11 +366,11 @@ async fn begin_fresh_login(
             answer.outcome,
             LoginOutcome::NO_GAME_SERVER | LoginOutcome::NODE_RECOVERING
         );
-        if !no_game || Instant::now() + NO_GAME_RETRY_INTERVAL >= until {
+        if !no_game || Instant::now() + no_game::RETRY_INTERVAL >= until {
             return Ok(answer);
         }
 
-        tokio::time::sleep(NO_GAME_RETRY_INTERVAL).await;
+        tokio::time::sleep(no_game::RETRY_INTERVAL).await;
     }
 }
 
@@ -523,8 +529,10 @@ mod tests {
         let [(Packet::PlayerLoginRsp(response), client_seq)] = &packets[..] else {
             panic!("expected one PlayerLoginRsp, got {packets:?}");
         };
-        let PlayerLoginRsp { retcode, .. } = **response;
-        (Retcode(retcode), *client_seq)
+        let PlayerLoginRsp { retcode, stop_server_info, .. } = &**response;
+        let retcode = Retcode(*retcode);
+        assert_eq!(stop_server_info.is_some(), retcode == Retcode::STOP_SERVER);
+        (retcode, *client_seq)
     }
 
     /// Runs a granted login through node and the tunnel, returning the game's end.
@@ -812,7 +820,7 @@ mod tests {
     }
 
     #[tokio::test(start_paused = true)]
-    async fn node_recovering_past_the_deadline_answers_fail_and_waits_for_a_retry() {
+    async fn node_recovering_past_the_deadline_gets_the_stop_dialog_and_waits_for_a_retry() {
         let bus = InProcessBus::new();
         let (deps, _events) = deps(&bus);
         let (requests, _node) = node(&bus, LoginOutcome::NODE_RECOVERING).await;
@@ -822,19 +830,21 @@ mod tests {
         assert_eq!(harness.client(login("combo"), ClientSeq(3)), None);
         let step = harness.routing.next_step().await;
         assert!(Instant::now() < deadline);
-        assert!(Instant::now() + 2 * NO_GAME_RETRY_INTERVAL >= deadline);
+        assert!(Instant::now() + 2 * no_game::RETRY_INTERVAL >= deadline);
         assert_eq!(harness.step_with(step), None);
         assert_eq!(
             login_retcode(harness.packets().await),
-            (Retcode::FAIL, ClientSeq(3))
+            (Retcode::STOP_SERVER, ClientSeq(3))
         );
         assert!(matches!(harness.routing.phase, Phase::AwaitLogin));
+        let renewed = harness.routing.deadline().unwrap();
+        assert_eq!(renewed, Instant::now() + deps.login_deadline);
         let asked = requests.lock().unwrap().len();
         assert_eq!(harness.client(login("combo"), ClientSeq(6)), None);
         assert!(harness.has_pending());
         let step = harness.routing.next_step().await;
         assert_eq!(harness.step_with(step), None);
-        assert_eq!(requests.lock().unwrap().len(), asked + 1);
+        assert!(requests.lock().unwrap().len() > asked);
     }
 
     #[tokio::test]
@@ -851,7 +861,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn unreachable_node_answers_fail() {
+    async fn an_unreachable_node_gets_the_stop_dialog() {
         let bus = InProcessBus::new();
         let (deps, _events) = deps(&bus);
         let mut harness = Harness::new(&deps);
@@ -859,7 +869,7 @@ mod tests {
         assert_eq!(harness.client(login("combo"), ClientSeq(3)), None);
         assert_eq!(harness.step().await, None);
         let (retcode, _) = login_retcode(harness.packets().await);
-        assert_eq!(retcode, Retcode::FAIL);
+        assert_eq!(retcode, Retcode::STOP_SERVER);
     }
 
     #[tokio::test(start_paused = true)]
@@ -883,7 +893,7 @@ mod tests {
 
         assert_eq!(answer.outcome, LoginOutcome::GRANTED);
         assert_eq!(requests.lock().unwrap().len(), 3);
-        assert!(asked.elapsed() >= 2 * NO_GAME_RETRY_INTERVAL);
+        assert!(asked.elapsed() >= 2 * no_game::RETRY_INTERVAL);
     }
 
     #[tokio::test]
@@ -941,7 +951,7 @@ mod tests {
 
         assert_eq!(
             login_retcode(harness.packets().await),
-            (Retcode::FAIL, ClientSeq(3))
+            (Retcode::STOP_SERVER, ClientSeq(3))
         );
         assert!(matches!(harness.routing.phase, Phase::AwaitLogin));
 
