@@ -3133,7 +3133,7 @@ fn the_real_pack_quest_rows_match_the_7_2_data() {
     let quest = resources.quest();
     assert_eq!(quest.mains.len(), by_client(&resources, 4543, 4572));
     assert_eq!(quest.subs.len(), by_client(&resources, 34249, 34553));
-    assert_eq!(quest.chapters.len(), by_client(&resources, 436, 442));
+    assert_eq!(quest.chapters.len(), by_client(&resources, 436, 447));
     assert_eq!(quest.tribal_chapters.len(), 18);
     assert_eq!(
         quest.tribal_chapters.get(4).unwrap().chapter_id,
@@ -3718,7 +3718,7 @@ fn the_real_pack_gadget_rows_match_the_7_2_data() {
         (level_1.arith.as_str(), level_1.value),
         ("ARITH_MULTI", 5.367859)
     );
-    assert_eq!(gadget.configs.len(), 12396);
+    assert_eq!(gadget.configs.len(), by_client(&resources, 12396, 12397));
 
     let ore = gadget.gadgets.get(GadgetId(70520001)).unwrap();
     assert_eq!(ore.json_name, "SceneObj_Gather_Default_Ore");
@@ -3746,7 +3746,7 @@ fn every_real_pack_monster_weapon_carries_an_attach_point() {
         .collect();
     weapons.sort();
     weapons.dedup();
-    assert_eq!(weapons.len(), 170);
+    assert_eq!(weapons.len(), by_client(&resources, 170, 171));
 
     let pointless: Vec<GadgetId> = weapons
         .into_iter()

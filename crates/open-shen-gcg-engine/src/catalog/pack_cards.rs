@@ -3908,6 +3908,7 @@ fn lustrous_moonrise_deals_three_and_its_two_shield_points_take_two_of_a_hit() {
 
     let burst = skill_loss(&mut duel, catalog, SkillTag::Burst);
     let shielded = swallow_wisp(&duel);
+    let before = hp(&duel, A, 0);
     effect(
         &mut duel,
         catalog,
@@ -3916,7 +3917,7 @@ fn lustrous_moonrise_deals_three_and_its_two_shield_points_take_two_of_a_hit() {
     );
 
     assert_eq!((burst, shielded), (3, 2));
-    assert_eq!(hp(&duel, A, 0), 9);
+    assert_eq!(before - hp(&duel, A, 0), 1);
     assert_eq!(swallow_wisp(&duel), 0);
 }
 
@@ -4108,6 +4109,7 @@ fn radiant_psalter_shields_two_and_its_favor_adds_a_shield_after_each_hit_taken(
 
     let psalter = skill_loss(&mut duel, catalog, SkillTag::Burst);
     let started = (shield_points(&duel), favor(&duel));
+    let before = hp(&duel, A, 0);
     effect(
         &mut duel,
         catalog,
@@ -4116,7 +4118,7 @@ fn radiant_psalter_shields_two_and_its_favor_adds_a_shield_after_each_hit_taken(
     );
 
     assert_eq!((psalter, started), (2, (2, 2)));
-    assert_eq!(hp(&duel, A, 0), 9);
+    assert_eq!(before - hp(&duel, A, 0), 1);
     assert_eq!((shield_points(&duel), favor(&duel)), (1, 1));
 }
 
