@@ -106,14 +106,15 @@ Permissions: `command.artifact`, `command.artifact.give`, `command.artifact.othe
 
 ## avatar
 
-Give a player an avatar, or set the level of one they own.
+Give a player an avatar, or set the levels of one they own.
 
 - `avatar add <player> <avatar>`: Give the player an avatar they do not own yet.
 - `avatar level <player> <avatar> <level>`: Set an owned avatar's level, raising its ascension as needed.
+- `avatar skill <player> <avatar> <normal> <elemental> <burst>`: Set an owned avatar's normal attack, elemental skill and burst levels for free.
 
 Targets an online player.
 
-Permissions: `command.avatar`, `command.avatar.add`, `command.avatar.level`, `command.avatar.others`.
+Permissions: `command.avatar`, `command.avatar.add`, `command.avatar.level`, `command.avatar.skill`, `command.avatar.others`.
 
 ## chatban
 

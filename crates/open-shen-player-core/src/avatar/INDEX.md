@@ -167,6 +167,7 @@ the avatar save part and the avatar login notifies.
   `ProudSkillId`, `TalentId`, `open_depot` (the skills and inherent proud skills a depot opens,
   official `checkOpenSkillDepot`), `check_skill_upgrade` and `upgrade_skill` (which rebuilds
   `Talent`) with the `AvatarSkillUpgradeReq` handler (official `upgradeAvatarSkill`),
+  `set_skill_levels_by_gm` (the depot's three `SkillLevels`, free, all or none),
   `check_unlock_talent` and `unlock_talent` with the
   `UnlockAvatarTalentReq` handler (official `unlockTalent`), `constellation_talents` and
   `unlock_constellations` (official GM `TALENT UNLOCK` by count, free), `extra_levels` (the

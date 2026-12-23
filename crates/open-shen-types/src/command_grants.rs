@@ -34,7 +34,7 @@ pub const SPLIT_COMMANDS: &[SplitCommand] = &[
     ),
     split("command.activity", &["score", "setscorelimit"]),
     split("command.artifact", &["give"]),
-    split("command.avatar", &["add", "level"]),
+    split("command.avatar", &["add", "level", "skill"]),
     split("command.chess", &["clearmap", "finishmap", "level"]),
     split("command.daily", &["refresh"]),
     split("command.dailytask", &["claim", "resetvar", "set"]),

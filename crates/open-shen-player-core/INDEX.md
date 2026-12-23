@@ -23,7 +23,7 @@ the shared `PlayerEvent` and the player-to-world intents.
 - `src/avatar/`: The `player-core/avatars` part, indexed in `src/avatar/INDEX.md`.
 - `src/basic/`: The `player-core/basic` part, indexed in `src/basic/INDEX.md`.
 - `src/commands/`: The plugin's admin commands, `commands` and `register`: `artifact give`
-  (`artifact.rs`), `avatar add|level`, `talent unlock` (`avatar.rs`), `chatban`, `relog`
+  (`artifact.rs`), `avatar add|level|skill`, `talent unlock` (`avatar.rs`), `chatban`, `relog`
   (`moderation.rs`), `lockpoint`, `openstate`, `daily refresh` (`progress.rs`).
 - `src/dungeon_records/`: The `player-core/dungeon-records` part, indexed in
   `src/dungeon_records/INDEX.md`.
