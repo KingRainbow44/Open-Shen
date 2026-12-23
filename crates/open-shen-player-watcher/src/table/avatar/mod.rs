@@ -244,9 +244,16 @@ pub(super) fn fetter_level_avatar_num_refresh(cx: &Cx, config: &WatcherConfig) -
     Some(Step::Set(count))
 }
 
-/// Each skill or proud skill level-up.
-pub(super) fn upgrade_talent(_: &Cx, _: &WatcherConfig, event: &WatcherEvent) -> Option<Step> {
-    matches!(event, WatcherEvent::SkillUpgraded).then_some(Step::Add(1))
+pub(super) fn upgrade_talent(
+    cx: &Cx,
+    config: &WatcherConfig,
+    event: &WatcherEvent,
+) -> Option<Step> {
+    match event {
+        WatcherEvent::SkillUpgraded => Some(Step::Add(1)),
+        WatcherEvent::SkillLevelsSet => upgrade_talent_refresh(cx, config),
+        _ => None,
+    }
 }
 
 /// Every level past the first of the formal avatars' skills and core proud skills.
@@ -598,6 +605,31 @@ mod tests {
         let (entity, _) = avatar(harness, avatar_id);
         let mut held = harness.world.get_mut::<AvatarDepots>(entity).unwrap();
         held.depots = (1..).map(SkillDepotId).zip(depots).collect();
+    }
+
+    #[test]
+    fn setting_skill_levels_credits_only_the_highest_total_reached() {
+        let mut harness = Harness::new();
+        harness.obtain_avatar(BOWMAN);
+        set_depots(&mut harness, BOWMAN, vec![depot(&[1, 1, 1], 0)]);
+        harness.add(
+            ID,
+            &config(WatcherTriggerType::UpgradeTalent, ["", "", "", "", ""], 20),
+        );
+
+        let mut set = |levels: &[u32]| {
+            set_depots(&mut harness, BOWMAN, vec![depot(levels, 0)]);
+            harness.emit(PlayerEventKind::SkillLevelsSet);
+
+            harness.progress(ID).unwrap().cur
+        };
+
+        assert_eq!(set(&[6, 1, 1]), 5);
+        assert_eq!(set(&[1, 1, 1]), 5);
+        assert_eq!(set(&[6, 1, 1]), 5);
+        assert_eq!(set(&[6, 2, 3]), 8);
+        harness.feed(WatcherEvent::SkillUpgraded);
+        assert_eq!(harness.progress(ID).unwrap().cur, 9);
     }
 
     #[test]

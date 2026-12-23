@@ -122,6 +122,7 @@ pub enum PlayerEventKind {
         skill: SkillId,
         level: u32,
     },
+    SkillLevelsSet,
     TalentUnlocked {
         guid: Guid,
         talent: TalentId,
