@@ -148,7 +148,7 @@ beside it, each behind the extra features it needs.
   dropped and `EVENT_SELECT_DIFFICULTY`, `IrodoriMasterGalleryCgEndNotify` (the clock and
   `EVENT_IRODORI_MASTER_READY`) and the `GallerySettled` recycle (the group unregistered before
   the owner is looked up), `IrodoriMasterGallerySettleNotify` and 062's `master_settled`.
-- `ley_line.rs`: With feature-activity, the Stygian Onslaught team confirm (20391): 14271
+- `ley_line/mod.rs`: With feature-activity, the Stygian Onslaught team confirm (20391): 14271
   from inside the fight and 14283 from a co-op world, then feature-activity's `start_ley_line`
   and `seam/dungeon/mod.rs`'s `enter_activity_dungeon` at point 0, answered by 28510; the fight's
   first `ChallengeStarted` on the scene, and a `DungeonSettled` holding `LeyLineFight` for its
@@ -159,6 +159,8 @@ beside it, each behind the extra features it needs.
   `pay_claim`), answered by 9785; the claim's resin (`claim_rolls` times the statue's) to
   `claim_paid`; the claim ended on every scene leave and on a confirmed fight
   (`end_reliquary_claim`).
+- `ley_line/context.rs`: The context notify the client's exit button and Esc wait for, after every
+  arrival in a Stygian Onslaught domain.
 - `luminance.rs`: With world-play and feature-activity, a `GallerySettled` carrying 051's
   luminance stone settle goes to 062's `final_gallery_settled` for its player (a client quit as
   official `GALLERY_STOP_CLIENT_INTERRUPT`, home when the world's owner is that player).
