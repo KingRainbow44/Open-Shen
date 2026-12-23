@@ -3543,6 +3543,16 @@ Crates: world-group (`load.rs`, `scripts/mod.rs`, `group/dynamic.rs`, `api.rs`).
     loading screen clears.
   - [ ] **In-game:** walk toward a hilichurl camp whose monsters stand far from its group `pos`; the camp loads as you reach the monsters, not only at its `pos` (`member_levels` fills the monster rows).
   - [ ] **In-game:** log in fresh and walk from the Mondstadt city gate toward a chest or an anemoculus in a group without monsters; the gadget appears as you approach (the group scripts and world-gadget are preset), and the server log has no `no ScriptInputs were preset` warning.
+- [x] **WLD-435** A group out of range stays loaded while one of its script timers
+  (`CreateGroupTimerEvent`) runs, and unloads once the last has fired (official
+  `Group::canUnload`). A time axis holds nothing, and a group the world's mode shuts out unloads
+  whatever it runs.
+  - unit-tested: world-group `a_group_out_of_range_stays_loaded_until_its_timer_fired`,
+    `a_time_axis_does_not_keep_a_group_out_of_range_loaded`,
+    `a_timer_does_not_hold_a_group_the_world_mode_shuts_out`
+  - see also: WLD-106
+  - [ ] **In-game:** in quest 1009's torch trial, light the torches of round 3 and wait where you
+    stand; the centre torch goes out by itself after its timers and the 75 s challenge starts.
 - [x] **WLD-107** A monster's script `vision_level` sizes its load range over its row's level.
   - unit-tested: world-group `a_script_vision_level_on_a_monster_wins_over_its_row`,
     `a_missing_monster_row_ends_the_fill`

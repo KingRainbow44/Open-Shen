@@ -216,6 +216,15 @@ pub fn continue_time_axis(world: &mut World, group: Entity, name: &str) -> bool 
     true
 }
 
+/// Whether a plain timer of the group still runs, time axes left out.
+pub(crate) fn has_group_timer(world: &World, group: Entity) -> bool {
+    world
+        .resource::<ScriptTimers>()
+        .slots
+        .values()
+        .any(|slot| matches!(slot, ScriptTimerSlot::Timer { group: owner, .. } if *owner == group))
+}
+
 /// Unload: every timer and time axis of the group goes.
 pub(crate) fn cancel_group_timers(world: &mut World, group: Entity) {
     let mut timers = world.resource_mut::<ScriptTimers>();
