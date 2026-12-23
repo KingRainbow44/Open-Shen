@@ -135,20 +135,23 @@ pub(crate) fn on_record_handbook(
     }
 }
 
-/// The login burst's `TowerBriefDataNotify`.
-pub(crate) fn notify_brief(world: &mut World, player: Entity) {
-    let Some(uid) = world.get::<PlayerUid>(player).map(|uid| uid.0) else {
-        return;
-    };
+/// This schedule's furthest floor and level by index, and the stars of its floors.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct TowerProfile {
+    pub floor_index: u32,
+    pub level_index: u32,
+    pub stars: u32,
+}
 
+/// What `TowerBriefDataNotify` and other players' view of the profile show.
+pub fn tower_profile(world: &World, player: Entity) -> TowerProfile {
     let view = View::of(world, player);
     let tables = view.data.tower();
     let sched = schedule::current(tables, view.rules, view.now);
-    let next_change = schedule::next_change(tables, view.rules, view.now);
     let entrance = schedule::entrance(tables);
     let lineup = schedule::lineup(&entrance, sched.as_ref());
 
-    let total_star_num = view
+    let stars = view
         .records
         .floors
         .iter()
@@ -162,12 +165,33 @@ pub(crate) fn notify_brief(world: &mut World, player: Entity) {
         .filter(|(_, record)| !record.levels.is_empty())
         .filter_map(|(floor, record)| Some((schedule::floor_index(&lineup, *floor)?, record)))
         .max_by_key(|(index, _)| *index);
+
+    TowerProfile {
+        floor_index: last.map_or(0, |(index, _)| index),
+        level_index: last.map_or(0, |(_, record)| record.levels.len() as u32),
+        stars,
+    }
+}
+
+/// The login burst's `TowerBriefDataNotify`.
+pub(crate) fn notify_brief(world: &mut World, player: Entity) {
+    let Some(uid) = world.get::<PlayerUid>(player).map(|uid| uid.0) else {
+        return;
+    };
+
+    let view = View::of(world, player);
+    let tables = view.data.tower();
+    let sched = schedule::current(tables, view.rules, view.now);
+    let next_change = schedule::next_change(tables, view.rules, view.now);
+    let entrance = schedule::entrance(tables);
+
+    let profile = tower_profile(world, player);
     let notify = TowerBriefDataNotify {
         tower_schedule_id: view.records.schedule.map_or(0, |id| id.0),
         next_schedule_change_time: next_change.map_or(0, secs),
-        total_star_num,
-        last_floor_index: last.map_or(0, |(index, _)| index),
-        last_level_index: last.map_or(0, |(_, record)| record.levels.len() as u32),
+        total_star_num: profile.stars,
+        last_floor_index: profile.floor_index,
+        last_level_index: profile.level_index,
         is_finished_entrance_floor: schedule::is_finished_entrance_floor(&view.records, &entrance),
         schedule_start_time: sched.as_ref().map_or(0, |sched| secs(sched.start)),
         ..TowerBriefDataNotify::default()

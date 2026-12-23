@@ -437,10 +437,10 @@ pub use excel::role_combat::{
 };
 pub use excel::scene::{
     AreaTerrainType, CityRow, HexenzirkelTopicRow, LevelTagGroup, LevelTagGroupsRow, LevelTagRow,
-    MapAreaRow, MapAreaState, MapLayerFloorRow, MapLayerGroupRow, MapLayerRow, RefreshPolicyRow,
-    RefreshType, SceneMpType, SceneRow, SceneTagCond, SceneTagRow, TeamResonanceCond,
-    TeamResonanceRow, TransPointRewardRow, TriggerRow, WeatherRow, WeatherTemplateRow,
-    WorldAreaRow, WorldAreaType, WorldLevelRow, WorldRow,
+    MapAreaRow, MapAreaState, MapLayerFloorRow, MapLayerGroupRow, MapLayerRow, MapTagRow,
+    RefreshPolicyRow, RefreshType, SceneMpType, SceneRow, SceneTagCond, SceneTagRow,
+    TeamResonanceCond, TeamResonanceRow, TransPointRewardRow, TriggerRow, WeatherRow,
+    WeatherTemplateRow, WorldAreaRow, WorldAreaType, WorldLevelRow, WorldRow,
 };
 pub use excel::server_message::{ServerMessageRow, ServerMessages};
 pub use excel::shop::{

@@ -3072,6 +3072,19 @@ Crates: world-scene (`area/mod.rs`), game seam (`facts.rs`). Plans: 039, 041, 05
     gate trace shows `PlayerWorldSceneInfoListNotify` (29592) in the entry burst with scene 3 and
     101 unlocked, then leave the realm and open the map; its scene switch still offers world scene
     101.
+- [x] **WLD-436** The world map's region switcher lists a nation once one of its areas is unlocked:
+  `PlayerWorldSceneInfoListNotify` names the unlocked `MapTagDataConfigData` ids, resent when an
+  area unlock opens another. Mondstadt is always listed by the client; the other world scenes
+  follow their own lock (WLD-77).
+  - unit-tested: player-core `a_nation_joins_the_region_switcher_with_its_first_unlocked_area`;
+    world-scene `a_newly_reached_nation_resends_the_scene_list_with_every_map_tag`; resources
+    `the_real_pack_names_a_known_city_on_each_nations_map_tag`
+  - see also: WLD-77, ACC-193
+  - [ ] **In-game:** on a fresh account open the map and press the compass button; the switcher
+    lists Mondstadt and no other nation. Unlock the first Liyue statue; the switcher lists Liyue
+    without a relog, and picking it moves the map there.
+  - [ ] **In-game:** `unlockmap @s`, open the switcher; it lists all eight nations, also after a
+    relog.
 - [x] **WLD-78** Scene forces (airflows, wind currents) unlock and lock for everyone in the scene at
   once (`SceneForceUnlockNotify`, `SceneForceLockNotify`), from the owner's record in a player scene
   and from the instance in a dungeon or home.
@@ -6737,9 +6750,10 @@ Crates: world-gadget (`monster/mod.rs`, `monster/level.rs`). Plans: 049, 042, 05
   `SceneMonsterInfo.mark_flag`), 0 when the script sets none.
   - unit-tested: world-gadget `a_group_monster_appears_with_its_script_mark_flag`; lua
     `monster_extraction_reads_mark_flag_and_zero_without_one`
-  - [ ] **In-game:** walk to group 133004163 (scene 3) until config 163001 (monster 28023001)
-    appears; its `SceneEntityAppearNotify` carries `mark_flag` 1.
+  - [ ] **In-game:** `tp @s 2023 266 -171 3`, then `dynamicgroup reg @s 133004163`; config 163001
+    (monster 28023001) appears, its `SceneEntityAppearNotify` carrying `mark_flag` 1.
     - FAIL 2026-12-06 C-46: on a walk (and a teleport) onto group 133004163 nothing loaded it (`dynamic_load = true` in block 3004): no log line names the group, no appear carries config 163001 and no 28023001 shows on the client.
+    - Reworded for rerun: no server change; a `dynamic_load` group loads only once a quest or script registers it, as official, and nothing registers 133004163 in the pack. Every scene 3 group with a `mark_flag` monster in its first suite is one, so the check registers it by command.
 - [x] **WLD-431** A monster appears with the attack target its authority client last set (official
   `SceneMonsterInfo.attack_target_id`), 0 before any.
   - unit-tested: world-gadget `a_monster_appears_with_the_attack_target_its_client_last_set`
@@ -12162,10 +12176,12 @@ Crates: feature-social, game (`multi/` social glue, console chat frontend), mult
   - unit-tested: feature-social `the_friend_list_holds_the_contact_then_friends_and_askers`, `a_friend_list_without_multi_holds_the_contact_alone`, `a_failed_refetch_over_a_ready_cache_still_lists_the_cached_friends`, `spawning_fetches_the_record_and_the_reply_fills_the_cache`, `a_failed_spawn_fetch_is_retried_on_the_next_social_request`
   - [x] **In-game:** open the friend list; the server contact is first, online, with the
     `[game.console]` nickname, head icon and name card.
-- [x] **FEA-79** The 7.2 friends page's `GetBeyondPlayerInfoReq` is answered with its reason echoed and each player's online state (FEA-81), no Miliastra Wonderland data; `GetBeyondPlayerSocialInfoReq` (param echoed) is answered empty.
+- [x] **FEA-79** The 7.2 friends page's `GetBeyondPlayerInfoReq` is answered with its reason echoed and each player's online state (FEA-81), an online row with an empty Miliastra Wonderland detail, without which the client throws and drops the poll; `GetBeyondPlayerSocialInfoReq` (param echoed) is answered empty.
   - unit-tested: feature-social `beyond_social_info_echoes_the_param_with_no_player`
   - [x] **In-game:** open the friends list; the gate trace shows `GetBeyondPlayerInfoReq` answered
     by `GetBeyondPlayerInfoRsp` and no undecodable frame.
+  - [ ] **In-game:** open the friends list with a friend and the server contact online, for ten
+    seconds; the client log shows no NullReferenceException.
 - [x] **FEA-80** Friend requests: `AskAddFriendReq` reaches the target through multi (asking yourself or an existing friend answers at once), the target sees the request badge and list, and `DealAddFriendReq` accepts (both lists show each other) or rejects.
   - unit-tested: feature-social `asking_yourself_answers_at_once`, `asking_a_friend_answers_already_friends_without_calling_multi`, `an_accept_reply_adds_the_friend_and_answers_alone`, `pushes_keep_the_cache_current_and_reach_the_client`
   - see also: MP-52
@@ -12261,6 +12277,14 @@ Crates: feature-social, game (`multi/` social glue, console chat frontend), mult
     panel.
   - [ ] **In-game:** showcase a character and the Traveler, open your own profile card and each
     one's details; both show their character model, not a blank or placeholder.
+- [x] **FEA-432** The figures of a profile: finished achievements, Spiral Abyss floor, level and stars, characters at friendship 10, and each showcased character's constellations and element, published with the brief and republished when one moves. The constellation switch of the showcase is saved. `GetPlayerSocialDetailRsp` echoes the request's `param`, which two event pages check.
+  - unit-tested: feature-social `a_detail_carries_the_published_profile_figures`, `a_registered_hook_reaches_the_players_own_detail`, `a_detail_is_filled_from_the_brief_and_the_viewers_relation`; player-core `only_avatars_at_the_top_friendship_level_count_as_maxed`; feature-tower `the_brief_counts_the_stars_of_schedule_floors_only`
+  - partial: the Imaginarium Theater record (`SocialDetail` 27, 28, 32 and 41) waits on the season record of plan 082; the second medal of difficulty 6 (40) on 083
+  - see also: FEA-87, FEA-89, FEA-90
+  - [ ] **In-game:** with two accounts, B finishes an achievement, clears an Abyss chamber and turns the
+    constellation display on with one character showcased; A opens B's profile: Total Achievements,
+    the Abyss floor and stars, the friendship count (a number, not "--") and the character's
+    constellations match B's own page.
 - [ ] **FEA-92** `GetFriendShowNameCardInfoReq` lists another player's shown name cards.
   - blocked: human decision (066 open question 1: retire FEA-92)
   - see also: FEA-87

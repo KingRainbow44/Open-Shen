@@ -43,3 +43,10 @@ pub struct Achievements {
     pub entries: BTreeMap<AchievementId, Entry>,
     pub taken_goals: BTreeSet<GoalId>,
 }
+
+/// Every finished achievement, its reward taken or not.
+pub fn finished_count(world: &World, player: Entity) -> u32 {
+    world
+        .get::<Achievements>(player)
+        .map_or(0, |state| state.entries.len() as u32)
+}

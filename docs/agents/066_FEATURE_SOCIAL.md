@@ -1031,3 +1031,21 @@ feature each proves:
   - Review fixes: a backward `time shift` moves both chat paces back (it left them ahead, so
     every line failed 800 for the shifted span); a private line to oneself is `FAIL` before it
     counts; remark and private chat text are trimmed of ASCII whitespace only.
+- [12-23-2026] (18:00:00) On `fix/profile-map-friends`, for the 7.3 client.
+  - `SocialDetail` read field by field from the client's profile page. Drawn there: nickname,
+    remark, level, world level, signature, birthday, picture and its frame, name cards, the showcase
+    (level, costume, constellations, element, the two display switches), online state, days
+    offline, co-op, relation, achievements (18), Abyss floor, level and stars (19, 20, 35),
+    Theater round, difficulty, stars and arcana count (27, 28, 32, 41), friendship count (34,
+    drawn as "--" while `data_version` 36 is 0) and Stygian Onslaught (37 to 40).
+  - Filled now: 18, 19, 20, 24, 33 to 36, and the shown characters' constellations and element.
+    Still empty: the Theater record (082 keeps no season record), 40 (083 open
+    question 13), `is_chat_no_disturb`, `ip_code`, the picture's frame, the console accounts' ids and platform, and 42
+    to 44, whose meaning is not recovered.
+  - Design: a figure of a crate above this one is a `BriefStat` a `BriefHooks` function adds, so
+    the own detail and the published brief share one source. The game registers the hooks.
+  - `GetPlayerSocialDetailReq.param` is the caller's tag: 0 for most pages, 2 on the friend page, 3 in
+    the Miliastra Wonderland module, 4 and 5 for two event pages, which drop a reply without theirs. It is echoed.
+  - The NullReferenceException on the friends page came from `GetBeyondPlayerInfoRsp`: the client
+    reads `byd_player_detail_online_info` of each online row unchecked.
+  - The in-game checks under FEA-79 and FEA-432 are not run.

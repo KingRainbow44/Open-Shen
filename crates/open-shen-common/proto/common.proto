@@ -112,7 +112,13 @@ message BlueprintBin {
   bool deny_copy = 7;              // the owner's slot option; absent is allowed
 }
 
-message ShowAvatar { uint32 avatar_id = 1; uint32 level = 2; uint32 costume_id = 3; }
+message ShowAvatar {
+  uint32 avatar_id = 1;
+  uint32 level = 2;
+  uint32 costume_id = 3;
+  uint32 constellations = 4;
+  uint32 element = 5;              // the client's ElementType
+}
 
 // A message, not a bare repeated field, so a publish or row from before it reads as absent.
 message ShowAvatarBlobs {

@@ -230,8 +230,10 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
 - [ ] **C-45** (reworded for rerun) `quest accept @<uid> 102001 force` below Adventure Rank 28 began
   chapter 1103 instead of naming its level lock: the forced accept skips the chapter's level gate.
   The check now accepts without `force`. Tests: PRO-164.
-- [ ] **C-46** Group 133004163 (`dynamic_load` in block 3004) never loaded on a walk or a teleport
-  onto it, so its `mark_flag` monster never appeared. Tests: WLD-430.
+- [ ] **C-46** (reworded for rerun) Group 133004163 (`dynamic_load` in block 3004) never loaded on
+  a walk or a teleport onto it, so its `mark_flag` monster never appeared. No server change: such a
+  group waits for a quest or script to register it, as official, and none does; the check now
+  registers it with `dynamicgroup reg`. Tests: WLD-430.
 - [ ] **C-47** (waiting: pack script) Eula gained no Energy from Icetide Vortex or her Normal
   Attack with no Lightfall Sword out, so her Burst never unlocked. The 7.2 rows of skills 11061
   and 11062 give no `energyRecharge`, so their scripts must charge her; the pack's
@@ -303,7 +305,10 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
   own Xingqiu in 5114001's Howling Trial. Tests: ACC-173.
 - [ ] **D-42** (rerun of D-40 failed) On 5114001 level 14 Party Setup's Trial Character tab was
   empty and My Characters read "No selectable characters", so own Xingqiu could not be picked.
-  Tests: ACC-173.
+  Read on the 7.3 client: the page builds its characters from the level's `trialAvatarIdList` and
+  its own trial tables, with no field of the activity detail, and those rows are in its data. Next:
+  a live read of the page's id list on a 7.3 client, to see whether it or the team page behind it is
+  empty. Tests: ACC-173.
 - [ ] **B-65** (reworded for rerun) No result screen after "Abandon Challenge" on the balloon
   gallery. No server change: `HomeBalloonGallerySettleNotify` (`CLIENT_INTERRUPT`) is sent before
   the stop notify, as official 3.4; the check now names that settle. Tests: WLD-327.
