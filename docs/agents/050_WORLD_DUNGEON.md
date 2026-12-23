@@ -2729,3 +2729,17 @@ In-game checks live in `docs/CATALOGUE.md` (8, the DUN features) under the featu
   - `DungeonTeamBuilderOperationReq` (29787) has no reply in base or 7.2; the co-op team builder
     answers through its notifies, and it is not built (083), so it is left.
   - `GetDungeonEntryFirstPassRewardStatusReq` has no 7.2 cmd id and is left.
+- [12-23-2026] (22:55:00) On `fix/quest-dungeon-entry`, entrances inside a dungeon (DUN-120): the
+  7.3 quests lead through several dungeons, and the client's quest scripts ask for the next one
+  from the scene of the last (1367 to 1366 to 1361, 1355 to 1345). `check_enter` refused each with
+  `DUNGEON_ENTER_FAIL`, since the player was still on the old run's list. Official 3.4
+  `enterDungeon` refuses only the dungeon the player is already heading into, with `SUCC`.
+  `enter_onward(world, player, Jump)` is the pass jump's step on request: off the old run, into the
+  new one at the quest's point, `DungeonLeft` emitted. The way out is the entrance asked at when it
+  is outside a dungeon (4025711 asks at scene 3's from inside 1353), else the first one stays. A
+  deviation:
+  official takes the new entrance, a point of the dungeon scene, as the way out, which would send
+  the player back into a run that is gone. Design first, tests
+  `a_dungeon_entered_onward_lands_at_the_arrival_and_quits_to_the_first_entrance`,
+  `an_entrance_outside_becomes_the_way_out_of_a_dungeon_entered_onward` and
+  `a_request_into_the_dungeon_the_player_is_in_succeeds_and_moves_nobody`.

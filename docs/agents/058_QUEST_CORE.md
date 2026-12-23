@@ -2313,3 +2313,16 @@ its permission node).
   77191's (7719107 and 7719115 to 7719119 rolling back to 7719102 after a first round removed
   7719106) re-offer the step. Test: `an_in_play_rollback_accepts_a_finished_target_with_nothing_after_it_again`
   (seen failing first).
+- [12-23-2026] (22:55:00) Quest share configs (QST-18, QST-82): the pack now carries the 7.3
+  client's own 4,151, where it had 2,882 of the 7.1 era. Of the 74 mains with an `ENTER_DUNGEON`
+  step and no config, 51 name an enter-dungeon point the server refused with `FAIL`, 15 enter only
+  through an entrance (no quest in the request) and 8 (25001 to 25015) have no config on the client
+  either, so it asks for no point. Every `QuestTransmitReq` and enter-dungeon call read from the
+  client's quest scripts finds its point, except 703419, whose entry is empty on the client too, and
+  7701612 to 7701615, which no main has. No born-point fallback was built: a missing config stays `FAIL`, as official 3.4 answers.
+  - What the 1,269 new configs do unasked: 126 carry cancel execs, none finish or fail execs; 12
+    steps (600707, 600721, 600725, 600918, 700918, 701508 to 701510, 4024514, 7726005, 7726006,
+    7726008) gain a rewind point outside a dungeon, where a login rollback puts the player, as for
+    any main. Only 7 more pairs of mains can wait on each other for an NPC (2,424 before).
+  - A relog inside a quest dungeon returns to the entrance, the step rolls back to its entry step,
+    and the quest leads in again. A rewind point inside a dungeon moves only a player still there.

@@ -36,8 +36,8 @@ use open_shen_world_dungeon::enter::entry::dungeon_exists;
 use open_shen_world_dungeon::instance::persistent::reset_scene;
 use open_shen_world_dungeon::{
     CandidateTeam, CandidateTeamChanged, DungeonLeft, DungeonOutcome, DungeonScene, DungeonSettled,
-    EnterPlan, EntryLead, PassInput, PlayerStats, RestartReason, TowerRun, check_enter_led,
-    dungeon_of, enter_led, pass_input, relax_time, restart, set_exit_point,
+    EnterPlan, EntryLead, Jump, PassInput, PlayerStats, RestartReason, TowerRun, check_enter_led,
+    dungeon_of, enter_led, enter_onward, pass_input, relax_time, restart, set_exit_point,
 };
 use open_shen_world_group::challenge::StrengthenAdviceHook;
 use open_shen_world_scene::enter::{Entering, ScenePresence};
@@ -95,11 +95,11 @@ fn player_enter_dungeon(
         .and_then(|()| quest_arrival(world, ctx.player, dungeon_id, req.enter_pos_info.as_ref()))
         .and_then(|arrival| {
             plan.arrival = arrival;
-            enter_checked(world, ctx.player, plan, EntryLead::Owner)
+            enter_requested(world, ctx.player, plan)
         });
 
     let retcode = match entered {
-        Ok(_) => Retcode::SUCC,
+        Ok(()) => Retcode::SUCC,
         Err(retcode) => {
             debug!(
                 "{} cannot enter dungeon {}: {retcode:?}",
@@ -118,6 +118,27 @@ fn player_enter_dungeon(
 }
 
 /// The player must be in a scene, and the dungeon row and its entrance must exist.
+/// An entry from inside a dungeon leads on into the next one, and one into the same does nothing.
+fn enter_requested(world: &mut World, player: Entity, plan: EnterPlan) -> Result<(), Retcode> {
+    let Some(current) = current_dungeon(world, player) else {
+        return enter_checked(world, player, plan, EntryLead::Owner).map(drop);
+    };
+    if current == plan.dungeon_id {
+        return Ok(());
+    }
+
+    dungeon_records::check_enter(world, player, plan.dungeon_id).map_err(|code| Retcode(code.0))?;
+
+    let jump = Jump {
+        dungeon_id: plan.dungeon_id,
+        arrival: plan.arrival,
+        entry_point: plan.entry_point,
+    };
+    enter_onward(world, player, jump).map_err(|error| error.retcode())?;
+
+    Ok(())
+}
+
 fn check_exists(
     world: &World,
     player: Entity,
@@ -1424,6 +1445,18 @@ mod tests {
 
         assert_eq!(phase, DungeonPhase::Settled(DungeonOutcome::Success));
     }
+    #[test]
+    fn a_request_into_the_dungeon_the_player_is_in_succeeds_and_moves_nobody() {
+        let mut run = QuestRun::new();
+        let current = current_dungeon(&run.world, run.host).unwrap();
+        let plan = plan_from(&run.world, run.host, current, PointId(0));
+
+        let entered = enter_requested(&mut run.world, run.host, plan);
+
+        assert_eq!(entered, Ok(()));
+        assert!(run.world.get::<Entering>(run.host).is_none());
+    }
+
 
     #[test]
     fn another_quest_or_a_failed_pass_quest_leaves_the_dungeon_running() {
