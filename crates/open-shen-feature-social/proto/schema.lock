@@ -5,3 +5,4 @@ message ShowcaseCompBin
   field 1 avatars uint32 repeated
   field 2 show_avatar_details bool implicit
   field 3 name_cards uint32 repeated
+  field 4 show_constellations bool implicit

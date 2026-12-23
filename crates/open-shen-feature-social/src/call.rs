@@ -81,7 +81,10 @@ pub enum BriefPurpose {
     FriendList,
     AskList,
     Blacklist,
-    Detail,
+    /// `GetPlayerSocialDetailReq`, whose reply echoes `param`.
+    Detail {
+        param: u32,
+    },
     Blocked,
     /// The 7.2 `GetBeyondPlayerInfoReq` poll, whose reply echoes `reason`.
     Online {
@@ -209,7 +212,7 @@ fn on_briefs(
         BriefPurpose::FriendList => friends::on_friend_briefs(world, player, ctx, entries),
         BriefPurpose::AskList => friends::on_ask_briefs(world, player, ctx, entries),
         BriefPurpose::Blacklist => friends::on_blacklist_briefs(world, ctx, entries),
-        BriefPurpose::Detail => profile::on_detail_brief(world, ctx, entries),
+        BriefPurpose::Detail { param } => profile::on_detail_brief(world, ctx, param, entries),
         BriefPurpose::Blocked => friends::on_blocked_brief(world, ctx, uids, entries),
         BriefPurpose::Online { reason } => {
             friends::on_online_briefs(world, ctx, uids, reason, entries)

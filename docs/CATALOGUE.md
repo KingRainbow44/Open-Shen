@@ -12257,6 +12257,14 @@ Crates: feature-social, game (`multi/` social glue, console chat frontend), mult
     panel.
   - [ ] **In-game:** showcase a character and the Traveler, open your own profile card and each
     one's details; both show their character model, not a blank or placeholder.
+- [x] **FEA-432** The figures of a profile: finished achievements, Spiral Abyss floor, level and stars, characters at friendship 10, and each showcased character's constellations and element, published with the brief and republished when one moves. The constellation switch of the showcase is saved. `GetPlayerSocialDetailRsp` echoes the request's `param`, which two event pages check.
+  - unit-tested: feature-social `a_detail_carries_the_published_profile_figures`, `a_registered_hook_reaches_the_players_own_detail`, `a_detail_is_filled_from_the_brief_and_the_viewers_relation`; player-core `only_avatars_at_the_top_friendship_level_count_as_maxed`; feature-tower `the_brief_counts_the_stars_of_schedule_floors_only`
+  - partial: the Imaginarium Theater record (`SocialDetail` 27, 28, 32 and 41) waits on the season record of plan 082; the second medal of difficulty 6 (40) on 083
+  - see also: FEA-87, FEA-89, FEA-90
+  - [ ] **In-game:** with two accounts, B finishes an achievement, clears an Abyss chamber and turns the
+    constellation display on with one character showcased; A opens B's profile: Total Achievements,
+    the Abyss floor and stars, the friendship count (a number, not "--") and the character's
+    constellations match B's own page.
 - [ ] **FEA-92** `GetFriendShowNameCardInfoReq` lists another player's shown name cards.
   - blocked: human decision (066 open question 1: retire FEA-92)
   - see also: FEA-87

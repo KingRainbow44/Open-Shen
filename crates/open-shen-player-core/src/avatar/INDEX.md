@@ -36,7 +36,7 @@ the avatar save part and the avatar login notifies.
   its guid; a refused avatar keeps its reward and its retcode goes into `retcode_list`) and the
   login burst notify listing every formal avatar.
 - `fetter.rs`: Friendship: `AvatarFetter` (formal avatars, level 1 from obtain or `Spawned`),
-  `walk_exp` and `add_exp` (official `addExpNumber`, the exp dropped at the top level, none for a
+  `max_level_count` (avatars at the top level), `walk_exp` and `add_exp` (official `addExpNumber`, the exp dropped at the top level, none for a
   mirror, one `FetterLevelUp` when the level moved),
   `add_team_exp` (team's `team_product_avatars` but the travelers, one `AvatarFetterDataNotify`),
   `add_exp_for` (listed avatar ids, one notify; the home's companionship exp), the

@@ -17,6 +17,7 @@ record handbook.
 - `src/handlers.rs`: `TowerAllDataReq` (refresh, first interact with `record/skip.rs`'s first
   visit, the next enterable floor's record, floor open times, monthly briefs),
   `TowerRecordHandbookReq`, `TowerBriefDataNotify` (the login burst at rank 2600),
+  `tower_profile` (the furthest floor, level and stars a profile shows),
   `TowerFloorRecordChangeNotify`, `TowerCurLevelRecordChangeNotify`.
 - `src/lib.rs`: `PLUGIN` (`feature-tower`), `OPEN_STATE` (42, no 7.2 row, so always open), the
   ids `TowerScheduleId`, `TowerFloorId`, `TowerBuffId` and `StarMask`; the tower opening and
