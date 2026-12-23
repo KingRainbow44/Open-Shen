@@ -12143,10 +12143,12 @@ Crates: feature-social, game (`multi/` social glue, console chat frontend), mult
   - unit-tested: feature-social `the_friend_list_holds_the_contact_then_friends_and_askers`, `a_friend_list_without_multi_holds_the_contact_alone`, `a_failed_refetch_over_a_ready_cache_still_lists_the_cached_friends`, `spawning_fetches_the_record_and_the_reply_fills_the_cache`, `a_failed_spawn_fetch_is_retried_on_the_next_social_request`
   - [x] **In-game:** open the friend list; the server contact is first, online, with the
     `[game.console]` nickname, head icon and name card.
-- [x] **FEA-79** The 7.2 friends page's `GetBeyondPlayerInfoReq` is answered with its reason echoed and each player's online state (FEA-81), no Miliastra Wonderland data; `GetBeyondPlayerSocialInfoReq` (param echoed) is answered empty.
+- [x] **FEA-79** The 7.2 friends page's `GetBeyondPlayerInfoReq` is answered with its reason echoed and each player's online state (FEA-81), an online row with an empty Miliastra Wonderland detail, without which the client throws and drops the poll; `GetBeyondPlayerSocialInfoReq` (param echoed) is answered empty.
   - unit-tested: feature-social `beyond_social_info_echoes_the_param_with_no_player`
   - [x] **In-game:** open the friends list; the gate trace shows `GetBeyondPlayerInfoReq` answered
     by `GetBeyondPlayerInfoRsp` and no undecodable frame.
+  - [ ] **In-game:** open the friends list with a friend and the server contact online, for ten
+    seconds; the client log shows no NullReferenceException.
 - [x] **FEA-80** Friend requests: `AskAddFriendReq` reaches the target through multi (asking yourself or an existing friend answers at once), the target sees the request badge and list, and `DealAddFriendReq` accepts (both lists show each other) or rejects.
   - unit-tested: feature-social `asking_yourself_answers_at_once`, `asking_a_friend_answers_already_friends_without_calling_multi`, `an_accept_reply_adds_the_friend_and_answers_alone`, `pushes_keep_the_cache_current_and_reach_the_client`
   - see also: MP-52

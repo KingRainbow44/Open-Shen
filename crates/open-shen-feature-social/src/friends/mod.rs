@@ -5,14 +5,15 @@ pub mod cache;
 use open_shen_common::Utf8Refusal;
 use open_shen_common::proto::PlayerBrief;
 use open_shen_ecs::prelude::*;
-use open_shen_proto::game::beyond_player_info::OnlineState;
+use open_shen_proto::game::beyond_player_info::{Detail, OnlineState};
 use open_shen_proto::game::{
     AddBlacklistReq, AddBlacklistRsp, AddFriendNotify, AskAddFriendNotify, AskAddFriendReq,
-    AskAddFriendRsp, BeyondPlayerInfo, DealAddFriendReq, DealAddFriendResultType, DealAddFriendRsp,
-    DeleteFriendNotify, DeleteFriendReq, DeleteFriendRsp, FriendBrief, FriendOnlineState,
-    GetBeyondPlayerInfoReq, GetBeyondPlayerInfoRsp, GetBeyondPlayerSocialInfoReq,
-    GetBeyondPlayerSocialInfoRsp, GetPlayerAskFriendListReq, GetPlayerAskFriendListRsp,
-    GetPlayerBlacklistReq, GetPlayerBlacklistRsp, GetPlayerFriendListReq, GetPlayerFriendListRsp,
+    AskAddFriendRsp, BeyondPlayerInfo, BydPlayerDetailOnlineInfo, DealAddFriendReq,
+    DealAddFriendResultType, DealAddFriendRsp, DeleteFriendNotify, DeleteFriendReq,
+    DeleteFriendRsp, FriendBrief, FriendOnlineState, GetBeyondPlayerInfoReq,
+    GetBeyondPlayerInfoRsp, GetBeyondPlayerSocialInfoReq, GetBeyondPlayerSocialInfoRsp,
+    GetPlayerAskFriendListReq, GetPlayerAskFriendListRsp, GetPlayerBlacklistReq,
+    GetPlayerBlacklistRsp, GetPlayerFriendListReq, GetPlayerFriendListRsp,
     GetRecentMpPlayerListReq, GetRecentMpPlayerListRsp, PlayerReportReq, PlayerReportRsp,
     ProfilePicture, RemoveBlacklistReq, RemoveBlacklistRsp, SetFriendRemarkNameReq,
     SetFriendRemarkNameRsp,
@@ -598,6 +599,7 @@ pub(crate) fn on_online_briefs(
 
 /// No Miliastra Wonderland data.
 ///
+/// The client throws on an online row without a detail, so that one goes empty.
 /// A uid multi left out stays out, so the client keeps its own.
 fn online_states(uids: &[Uid], entries: &[BriefEntry]) -> Vec<BeyondPlayerInfo> {
     let online = |uid: Uid| {
@@ -611,17 +613,23 @@ fn online_states(uids: &[Uid], entries: &[BriefEntry]) -> Vec<BeyondPlayerInfo> 
 
     uids.iter()
         .filter_map(|&uid| {
-            let online_state = match online(uid)? {
-                true => OnlineState::ONLINE,
-                false => OnlineState::OFFLINE,
+            let (online_state, detail) = if online(uid)? {
+                (OnlineState::ONLINE, Some(empty_detail()))
+            } else {
+                (OnlineState::OFFLINE, None)
             };
             Some(BeyondPlayerInfo {
                 uid: uid.0,
                 online_state,
+                detail,
                 ..BeyondPlayerInfo::default()
             })
         })
         .collect()
+}
+
+fn empty_detail() -> Detail {
+    Detail::BydPlayerDetailOnlineInfo(BydPlayerDetailOnlineInfo::default())
 }
 
 /// Miliastra Wonderland social data, which no player has.
@@ -744,16 +752,21 @@ mod tests {
 
         let states = online_states(&uids, &entries);
 
-        let state = |uid: Uid, online_state| BeyondPlayerInfo {
+        let state = |uid: Uid, online_state, detail| BeyondPlayerInfo {
             uid: uid.0,
             online_state,
+            detail,
             ..BeyondPlayerInfo::default()
         };
 
         let expected = [
-            state(FRIEND, OnlineState::OFFLINE),
-            state(SERVER_CONTACT_UID, OnlineState::ONLINE),
-            state(ASKER, OnlineState::ONLINE),
+            state(FRIEND, OnlineState::OFFLINE, None),
+            state(
+                SERVER_CONTACT_UID,
+                OnlineState::ONLINE,
+                Some(empty_detail()),
+            ),
+            state(ASKER, OnlineState::ONLINE, Some(empty_detail())),
         ];
         assert_eq!(states, expected);
     }
