@@ -58,6 +58,7 @@ message ProfileBin {
   uint32 birthday_day = 8;
   repeated uint32 name_cards = 9;
   repeated uint32 pictures = 10;
+  uint32 head_frame_id = 11;
 }
 
 message ResinRecordBin {

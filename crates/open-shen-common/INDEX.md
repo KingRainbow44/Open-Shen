@@ -15,7 +15,7 @@ conversions to `open-shen-types`.
   broker's `server.ping`, multi's `MailBody` (with `MailAttachment`, `MailTemplate`, `MailText`,
   `MailImportance`), `MailBin` (with `MailAttachmentState`, `MailSource`), `CalendarEntryBin`
   (with `EntryConditionBin`), `BlueprintBin`, `PlayerBrief` (with `ShowAvatar`, `BriefStat`,
-  `mp_available` added as field 16, `PlayerHomeBrief` as `home`, field 20), `ShowAvatarBlobs`
+  `mp_available` added as field 16, `PlayerHomeBrief` as `home`, field 20, `head_frame_id`), `ShowAvatarBlobs`
   (multi's show avatar details, a message so an older publish or row reads as absent),
   `FriendBin`, `FriendAskBin` and `ChatMessageBin`; fields are only ever added.
 - `src/lib.rs`: The muip mail text limits, `CHAT_TEXT_MAX_CHARS` and `check_chat_text` (official

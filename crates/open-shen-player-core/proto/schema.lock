@@ -167,6 +167,7 @@ message ProfileBin
   field 8 birthday_day uint32 implicit
   field 9 name_cards uint32 repeated
   field 10 pictures uint32 repeated
+  field 11 head_frame_id uint32 implicit
 message ReliquaryBin
   field 1 guid fixed64 implicit
   field 2 item_id uint32 implicit

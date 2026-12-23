@@ -343,6 +343,12 @@ Crates: player-core (`basic/profile/mod.rs`). Plans: 054, 056. Milestones: M1, M
 ### 1.7 Nickname and signature audit
 Crates: player-core (`basic/profile/audit.rs`), game (seam `audit/mod.rs`, `intents.rs`). Plans: 054, 032, 035. Milestone: M8.
 
+- [x] **ACC-394** Profile frames: a frame item (216001 to 216011) unlocks its frame on gain, the picture data lists the default frame (100000) and the unlocked ones, and `SetPlayerHeadFrameReq` wears an unlocked one, saved and shown on the own profile, the player card and to other players. A locked frame answers 7052.
+  - unit-tested: player-core `a_frame_is_worn_only_once_its_item_was_used`, `the_default_frame_needs_no_item`, `a_basic_save_round_trips_every_field`
+  - see also: ACC-257, ACC-344
+  - [ ] **In-game:** `give @s 216001`, open the profile picture dialog's frame tab; frame 100011 is
+    unlocked, can be worn, and shows around the picture on the profile page and after a relog.
+    Another player opening this profile sees it.
 - [x] **ACC-60** With `[game.audit]` set, a nickname or signature change is posted to the audit service (`queue_key` `hk4e_nickname` or the signature key) and shows as under review until the verdict; without one it is set at once.
   - unit-tested: player-core `with_no_audit_service_a_nickname_is_set_at_once`, `with_an_audit_service_a_nickname_waits_and_pushes_submit_audit`, `a_long_nickname_is_refused_before_any_audit`; game `the_audit_is_off_without_a_url`
   - [x] **In-game:** with `[game.audit] url` pointing at a request logger, change the nickname in the profile page; the logger receives one `POST` with `queue_key` `hk4e_nickname` and the new name, and the profile shows the name as under review.

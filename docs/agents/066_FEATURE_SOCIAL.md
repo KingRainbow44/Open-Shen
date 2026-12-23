@@ -1040,7 +1040,7 @@ feature each proves:
     drawn as "--" while `data_version` 36 is 0) and Stygian Onslaught (37 to 40).
   - Filled now: 18, 19, 20, 24, 33 to 36, and the shown characters' constellations and element.
     Still empty: the Theater record (082 keeps no season record), 40 (083 open
-    question 13), `is_chat_no_disturb`, `ip_code`, the picture's frame, the console accounts' ids and platform, and 42
+    question 13), `is_chat_no_disturb`, `ip_code`, the console accounts' ids and platform, and 42
     to 44, whose meaning is not recovered.
   - Design: a figure of a crate above this one is a `BriefStat` a `BriefHooks` function adds, so
     the own detail and the published brief share one source. The game registers the hooks.
@@ -1049,3 +1049,4 @@ feature each proves:
   - The NullReferenceException on the friends page came from `GetBeyondPlayerInfoRsp`: the client
     reads `byd_player_detail_online_info` of each online row unchecked.
   - The in-game checks under FEA-79 and FEA-432 are not run.
+  - The picture's frame is filled since `SetPlayerHeadFrameReq` is handled (ACC-394, not run).

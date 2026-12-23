@@ -151,6 +151,7 @@ message PlayerBrief {
   fixed64 login_epoch = 18;
   uint64 sequence = 19;
   PlayerHomeBrief home = 20;       // absent from a game without the home feature, or before it
+  uint32 head_frame_id = 21;
 }
 
 // The part a visit to an offline owner's home reads.

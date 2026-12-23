@@ -13,6 +13,7 @@ use super::level::LevelRewardsTaken;
 use super::open_state::{OpenStateId, OpenStates};
 use super::profile::audit::{AuditState, ContentAudit, ContentAudits};
 use super::profile::birthday::{BirthdayBenefit, LoginOnBirthday};
+use super::profile::frame::ProfileFrameId;
 use super::profile::{Birthday, HeadImage, Profile, ProfilePictureId};
 use super::props::{PlayerProp, PlayerProps, PropOwner, StaminaRules};
 use super::resin::ResinRecord;
@@ -198,6 +199,7 @@ fn profile_to_bin(profile: &Profile) -> ProfileBin {
         head_avatar_id: profile.head_image.avatar_id.0,
         head_costume_id: profile.head_image.costume_id,
         head_picture_id: profile.head_image.picture.0,
+        head_frame_id: profile.head_frame.0,
         name_card_id: profile.name_card.0,
         birthday_month: profile.birthday.map_or(0, Birthday::month),
         birthday_day: profile.birthday.map_or(0, Birthday::day),
@@ -216,6 +218,7 @@ fn profile_from_bin(bin: ProfileBin) -> Profile {
             costume_id: bin.head_costume_id,
             picture: ProfilePictureId(bin.head_picture_id),
         },
+        head_frame: ProfileFrameId(bin.head_frame_id),
         name_card: ItemId(bin.name_card_id),
         birthday: Birthday::new(bin.birthday_month, bin.birthday_day).ok(),
         name_cards: bin.name_cards.into_iter().map(ItemId).collect(),
@@ -330,6 +333,7 @@ mod tests {
                 costume_id: 3,
                 picture: ProfilePictureId(4),
             },
+            head_frame: ProfileFrameId(100_011),
             name_card: ItemId(210_001),
             birthday: Birthday::new(2, 29).ok(),
             name_cards: BTreeSet::from([ItemId(210_001), ItemId(210_002)]),

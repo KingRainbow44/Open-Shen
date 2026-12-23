@@ -202,6 +202,10 @@ impl ItemHistory {
 pub struct UsedUnlocks(pub(crate) BTreeSet<ItemId>);
 
 impl UsedUnlocks {
+    pub(crate) fn iter(&self) -> impl Iterator<Item = ItemId> {
+        self.0.iter().copied()
+    }
+
     pub fn contains(&self, id: ItemId) -> bool {
         self.0.contains(&id)
     }

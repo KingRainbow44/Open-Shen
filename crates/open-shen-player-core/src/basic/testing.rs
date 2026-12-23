@@ -210,6 +210,8 @@ pub(crate) const ORE_POUCH: ItemId = ItemId(900_020);
 pub(crate) const PHLOGISTON: ItemId = ItemId(120_961);
 /// 7.2's first music game book theme, sold by shop 2200 and used on gain.
 pub(crate) const BOOK_THEME: ItemId = ItemId(319_001);
+/// The 7.2 item of profile frame 100011, used on gain.
+pub(crate) const FRAME_ITEM: ItemId = ItemId(216_001);
 /// A made-up on-gain chest whose drop rolls one `ORE` and the chest itself, a pack drop cycle.
 pub(crate) const CYCLE_CHEST: ItemId = ItemId(900_011);
 pub(crate) const CYCLE_DROP: DropId = DropId(9_100_005);
@@ -1184,6 +1186,13 @@ fn material_rows() -> Vec<MaterialRow> {
                 use_param: vec!["1".to_owned()],
             }],
             ..material(BOOK_THEME, 1, true)
+        },
+        MaterialRow {
+            item_use: vec![ItemUse {
+                use_op: ItemUseOp::UnlockProfileFrame,
+                use_param: vec!["100011".to_owned()],
+            }],
+            ..material(FRAME_ITEM, 1, true)
         },
         MaterialRow {
             item_use: vec![ItemUse {
