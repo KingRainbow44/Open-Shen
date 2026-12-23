@@ -40,7 +40,8 @@ artifact entities, granting and paying, bag limits, the store notifies and the i
   `grant_or_send_mail` (official `grantRewardsOrSendMail`, the caller's mail id on it),
   `grant_with_stack_limit`, `room_for`, `GrantReport`, `GrantOrMail`, `ObtainedItem`, and
   `grant_equipment`, whose `StoreItemChangeNotify` goes out at once. `check_grant` and
-  `loose_exceeded` count what an on-gain item would add. `check_grant` first runs
+  `loose_exceeded` count what an on-gain item would add. `announce_obtained` is the tail every
+  grant with a hint shares. `check_grant` first runs
   the output caps' check and `grant` their filter (`limits/output.rs`); it asks feature-activity's
   `SlabTokenCheck` about item 122 and `AsterCurrencyCheck` about items 109 and 110, and checks
   and adds roguelike coins A, B and C (132 to 134) through the roguelike kind's

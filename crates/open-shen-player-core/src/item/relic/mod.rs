@@ -26,6 +26,23 @@ pub(super) fn roll_append(
     held: &[u32],
     below: &mut dyn FnMut(u32) -> u32,
 ) -> Option<u32> {
+    let next = next_append(depot, main_prop, held)?;
+
+    pick(&next.rows, next.weight, below).map(|row| row.id)
+}
+
+/// The rows a sub stat roll may draw, each weighed by `weight`.
+struct NextAppend<'a> {
+    rows: Vec<&'a ReliquaryAffixRow>,
+    weight: fn(&ReliquaryAffixRow) -> u32,
+}
+
+/// `None` when a held id is not in the depot.
+fn next_append<'a>(
+    depot: &[&'a ReliquaryAffixRow],
+    main_prop: FightProp,
+    held: &[u32],
+) -> Option<NextAppend<'a>> {
     let mut held_groups = BTreeSet::new();
     for id in held {
         let row = depot.iter().find(|row| row.id == *id)?;
@@ -33,21 +50,19 @@ pub(super) fn roll_append(
     }
 
     let upgrade = held.len() > MAX_NEW_STATS;
-    let candidates: Vec<&ReliquaryAffixRow> = depot
+    let rows = depot
         .iter()
         .copied()
         .filter(|row| held_groups.contains(&row.group_id) == upgrade)
         .filter(|row| row.prop_type != main_prop)
         .collect();
-    let weight = |row: &ReliquaryAffixRow| {
-        if upgrade {
-            row.upgrade_weight
-        } else {
-            row.weight
-        }
+    let weight: fn(&ReliquaryAffixRow) -> u32 = if upgrade {
+        |row| row.upgrade_weight
+    } else {
+        |row| row.weight
     };
 
-    pick(&candidates, weight, below).map(|row| row.id)
+    Some(NextAppend { rows, weight })
 }
 
 /// A new stat is rolled until more than this many are held.
