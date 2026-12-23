@@ -11555,7 +11555,7 @@ Crates: feature-gacha, game (`seam/gacha.rs`, calendar glue), sdk (history and d
     pulls go through. A swap of `DoGachaRsp` 7 and 11 or `GachaInfo` 15 and 12 would put the
     fate's item id in the limit and the limit in the ten-pull cost item.
 - [x] **FEA-15** Beginners' Wish gives Noelle in its first ten-pull and leaves the wish menu after 20 wishes, Wanderlust Invocation staying.
-  - unit-tested: feature-gacha `a_beginner_ten_pull_hands_out_its_specified_avatar_and_leaves_the_daily_count`, `the_beginner_banner_takes_its_first_ten_cost_once_and_leaves_the_list_after_20_wishes`, `prefabs_before_the_first_one_the_client_lacks_ship`, `a_banner_whose_prefab_the_client_lacks_is_dropped`, `an_entry_on_a_row_left_out_for_its_prefab_is_unshipped_not_missing`, `an_unshipped_row_is_reported_once_per_process`
+  - unit-tested: feature-gacha `a_beginner_ten_pull_hands_out_its_specified_avatar_and_leaves_the_daily_count`, `the_beginner_banner_takes_its_first_ten_cost_once_and_leaves_the_list_after_20_wishes`, `prefabs_before_the_first_one_the_client_lacks_ship`, `the_prefabs_the_7_2_client_lacks_ship_with_the_7_3_one`, `a_banner_whose_prefab_the_client_lacks_is_dropped`, `an_entry_on_a_row_left_out_for_its_prefab_is_unshipped_not_missing`, `an_unshipped_row_is_reported_once_per_process`, `a_banner_on_a_panel_only_7_3_has_is_listed_only_to_7_3_clients`, `a_7_2_client_can_not_pull_on_a_panel_only_7_3_has`, `a_path_on_a_panel_only_7_3_has_is_new_only_to_7_3_clients`, `wish_2_counts_on_the_first_301_banner_the_players_client_has`
   - [x] **In-game:** on a fresh account, make one ten-pull on Beginners' Wish; Noelle is among the
     ten results.
   - [x] **In-game:** on a fresh account, make two ten-pulls on Beginners' Wish, then reopen the wish
@@ -11567,6 +11567,12 @@ Crates: feature-gacha, game (`seam/gacha.rs`, calendar glue), sdk (history and d
     server and log in on two accounts one after the other; `server.log` shows each `gacha banner
     31x dropped: prefab ...` WARN once, at the first login, and neither login logs a `gacha banner
     entry ... closed` ERROR.
+  - [ ] **In-game:** on a 7.3 client and pack, with calendar entries open on banners 316, 317 and
+    318, open the wish menu and page through every banner; all three are listed and render, and no
+    "Failed to load resources" popup shows.
+  - [ ] **In-game:** with those entries still open on banners 316 to 318 of the 7.3 pack, log in
+    with a 7.2 client and page through the wish menu; none of the three is listed and no "Failed to
+    load resources" popup shows.
 - [x] **FEA-16** Every wish screen moves the gacha random on and a wish must echo it: a stale random charges nothing, and a refusal still carries the moved-on random the next wish may echo.
   - unit-tested: feature-gacha `each_gacha_info_moves_the_random_on`, `a_wish_with_a_stale_random_charges_nothing`, `a_refused_wish_answers_the_stored_random_and_the_next_wish_may_echo_it`, `a_spawned_player_has_a_random_to_echo`
   - [x] **In-game:** open the wish menu, close it, open it again, then make a single pull on

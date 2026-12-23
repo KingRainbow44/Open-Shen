@@ -478,7 +478,23 @@ fn gacha_tables() -> GachaTables {
 }
 
 pub(crate) fn test_pack() -> ResourcePack {
-    let mut pack = ResourcePack::for_tests("7.2.0");
+    pack_of("7.2.0")
+}
+
+/// The 7.3 pack with `banner` on a panel only the 7.3 client has.
+pub(crate) fn new_panel_pack(banner: u32) -> ResourcePack {
+    let mut pack = pack_of("7.3.0");
+    pack.set_gacha(tables_with(|row| {
+        if row.id == banner {
+            row.prefab_path = "GachaShowPanel_A316".to_owned();
+        }
+    }));
+
+    pack
+}
+
+fn pack_of(version: &str) -> ResourcePack {
+    let mut pack = ResourcePack::for_tests(version);
     pack.set_avatar(avatar_tables());
     pack.set_weapon(weapon_tables());
     pack.set_item(item_tables());
@@ -730,6 +746,12 @@ impl Harness {
             client_seq: ClientSeq(7),
             sent_ms: None,
         }
+    }
+
+    /// Plays as the client of `codec`.
+    pub(crate) fn play_as(&mut self, codec: &str) {
+        let client = ProtocolVersion(codec.to_owned());
+        self.world.entity_mut(self.player).insert(client);
     }
 
     pub(crate) fn lock_wishes(&mut self) {
