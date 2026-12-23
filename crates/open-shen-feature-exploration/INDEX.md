@@ -79,7 +79,8 @@ list).
   change; the Natlan city total reward (`TakenTotalRewards`, `take_total_reward`, the city info
   `GetCityTribalReputationInfoReq` and the claim `TakeCityReputationTotalRewardReq`).
 - `src/offering/mod.rs`: `Offerings` (official `PlayerOfferingComp`), `PlayerOfferingReq`,
-  `TakeOfferingLevelRewardReq`, `OfferingInteractReq`, `PlayerOfferingDataNotify` (rank 4400),
+  `TakeOfferingLevelRewardReq`, `OfferingInteractReq`, `GetOfferingDataReq` (a map tip's),
+  `PlayerOfferingDataNotify` (rank 4400),
   the routine open and close, `SET_GADGET_CHAIN_LEVEL`, `SET_QUEST_GLOBAL_VAR` and
   `GRANT_UNIQUE_ITEM` actions, and the open state rows' `actionVec`, run when the row's open
   state opens; a pari row's offering carries `OfferingPariDetailData`.

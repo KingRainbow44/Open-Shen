@@ -125,6 +125,7 @@ fn build(registrar: &mut Registrar) {
     registrar.on_request(offering::on_offering);
     registrar.on_request(offering::on_take_level_reward);
     registrar.on_request(offering::on_interact);
+    registrar.on_request(offering::on_get_data);
     registrar.on_request(city::explore::on_get_area_explore_point);
     registrar.on_request(city::explore::on_get_multi_area_explore_percent);
     registrar.on_request(city::reputation::on_get_info);

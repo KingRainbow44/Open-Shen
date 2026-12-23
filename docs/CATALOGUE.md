@@ -12637,7 +12637,7 @@ Crates: feature-exploration (`offering/mod.rs`, `open_world/routine.rs`), script
       played; reopening showed level 1. Same cause as B-39, but group 133402086 carries no
       `offering_config`, so the fountain still appears without `offering_info`: blocked: server
       data (079 "Offering gadget ids").
-- [x] **FEA-141** Offering level rewards (`TakeOfferingLevelRewardReq`) pay once at the level, auto-reward levels at once, both under the open state row's item limit type; `OfferingInteractReq` marks the first talk and clears the new-cap flag.
+- [x] **FEA-141** Offering level rewards (`TakeOfferingLevelRewardReq`) pay once at the level, auto-reward levels at once, both under the open state row's item limit type; `OfferingInteractReq` marks the first talk and clears the new-cap flag. `GetOfferingDataReq`, sent by an offering's map tip while the client has no data of it, answers that data.
   - unit-tested: feature-exploration `an_auto_reward_level_grants_without_a_request`, `a_level_reward_needs_the_level_and_pays_once`, `interacting_marks_the_first_talk_and_clears_the_new_cap`, `level_rewards_count_under_their_open_state_rows_limit_type`; resources `an_offering_open_state_row_reads_its_item_limit_name_as_the_7_2_code`
   - [x] **In-game:** on a fresh account with `openstate @<uid> 2000 1`, `tp @<uid> -2465.5 448.8 -4422.1 3` and
     `suite @<uid> 133220200 2` (the tree is in suite 2, which quest 201310's finish loads), then talk to
