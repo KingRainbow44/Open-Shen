@@ -724,8 +724,26 @@ pub(crate) fn on_set_reliquary(
   requests whose replies are not paired (open question 2), so no plain refusal can be answered
   either; they stay unanswered.
 
+### The exit
+
+Read from the 7.3 client (module `GMODFLAEGMJ`, addresses of that version), which is the target;
+7.2 has the same flow under its own ids.
+
+`LeyLineChallengeContextNotify` (7.3 3815, 7.2 21710) is what the exit button and Esc read in the
+arena. While the client holds none, the exit path (0x14deee190) returns before it opens anything, so
+nothing is sent. With one in `PREPARE` the button opens the record dialog, whose confirm is
+`PlayerQuitDungeonReq` with `is_quit_immediately` (0x1488c94a0), answered since plan 050. With
+activity 5701 missing or finished it is `DungeonDieOptionReq` with option 2, answered too. The dialog
+needs a `difficulty` the season has. `player_list` holds the reader alone, since two entries switch
+the client to the co-op round pages.
+
+The server sends it after every transfer that ends in a Stygian Onslaught domain: the confirm's, a
+relog's, a guest's and a GM's `dungeon`, the last at Normal.
+
 ### Tests
 
+- Unit (the exit): the game seam's `every_arrival_in_the_arena_sends_the_context_the_exit_button_reads`
+  and `an_arena_without_a_fight_gets_a_context_and_a_place_outside_none`.
 - Unit (feature-activity `ley_line.rs`): `current_schedule` (inside, before the first, after the
   last, the handover second), `level_for` (each difficulty, another season's, a missing one),
   `validate_teams` (owned, none, a repeat, an unowned avatar, an empty team, five avatars),
