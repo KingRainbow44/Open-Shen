@@ -121,7 +121,8 @@ and the world chat channel.
   `MpBlock`, its saved part `MP_BLOCK` (`game/mp-block`) and `mp_block_end` (the operator co-op
   block); `OPEN_STATE_MULTIPLAYER`, `MAX_WORLD_PLAYERS`.
 - `leave.rs`: `BackMyWorldReq` and `ChangeWorldToSingleModeReq` (both through `can_back`; in a home,
-  `home/mod.rs`'s quit; a refusal carries `quit_mp_valid_time`) and `SceneKickPlayerReq` handlers,
+  `home/mod.rs`'s quit; a refusal carries `quit_mp_valid_time`), `QuitMpAndTransToPointReq`
+  (the same leave, returning at a point) and `SceneKickPlayerReq` handlers,
   `dissolve` (guests sent home before the host leaves), `to_single` (the host's single mode: at once
   when alone, with `WorldDataNotify`, `PlayerQuitFromMpNotify` and `ClientReconnectNotify`; else
   every guest is kicked first and the quit ends with the last one out; a started crucible play then

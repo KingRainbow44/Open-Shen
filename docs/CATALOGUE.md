@@ -17320,6 +17320,12 @@ Crates: game (`coop/leave.rs`, `coop/judge.rs`, login and save). Plans: 033, 031
   - [x] **In-game:** A notes its spot in its own world, joins B's world far from that spot, enters
     a co-op domain with B, leaves it, then returns to its own world; A loads at the noted spot, not
     at B's domain entrance.
+- [x] **MP-77** "Exit co-op and teleport" on a map point closed in co-op (`QuitMpAndTransToPointReq`): leaves as `BackMyWorldReq` does, then the player's next entry of its own world lands on the point when it unlocked it. A refused leave answers `BackMyWorldRsp`; without a point it is a plain leave.
+  - unit-tested: game `leaving_co_op_for_an_unlocked_point_returns_a_guest_and_a_host_at_it`, `leaving_co_op_for_a_locked_point_still_leaves_and_keeps_the_own_spot`, `a_player_already_alone_keeps_no_return_spot_for_its_next_login`
+  - see also: MP-27
+  - [ ] **In-game:** as a guest in co-op, open the map, pick a waypoint of a region closed in co-op and
+    press "Exit co-op and teleport"; you leave the host's world and arrive at that waypoint in your
+    own. Repeat as the host.
 - [x] **MP-28** The host kicks a guest (`SceneKickPlayerReq`) back to its own world; the host itself, a guest entering a scene and a guest in a dungeon cannot be kicked.
   - unit-tested: game `the_host_kicks_a_guest_back_to_its_own_world`, `a_kicked_guest_arrives_in_its_own_world_as_team_kick`, `coop_reason_maps_joins_to_team_join_kicks_to_team_kick_and_returns_to_team_back`, `the_host_cannot_be_kicked`, `a_guest_entering_a_scene_cannot_be_kicked`, `a_guest_in_a_dungeon_cannot_be_kicked`
   - [x] **In-game:** as B, kick A from the co-op menu; A's client toasts "World host has
