@@ -1,4 +1,4 @@
-//! The 7.2 client's side of sdk, dispatch and gate, as much of it as a replay needs.
+//! The client's side of sdk, dispatch and gate, as much of it as a replay needs.
 
 use std::io;
 use std::net::{Ipv4Addr, Ipv6Addr, SocketAddr};
@@ -9,7 +9,7 @@ use base64::engine::general_purpose::STANDARD;
 use open_shen_crypto::{Ec2b, XorPad};
 use open_shen_kcp::{CONNECT_DATA, Control, HANDSHAKE_LEN, Handshake, KcpConfig, KcpError};
 use open_shen_proto::game::{PacketHead, QueryCurrRegionHttpRsp};
-use open_shen_proto::{CmdId, DESCRIPTORS, Message};
+use open_shen_proto::{CmdId, DESCRIPTORS, Message, Version};
 use open_shen_protobuf::Reader;
 use open_shen_protobuf::reflect::{DynamicMessage, merge_dynamic};
 use open_shen_types::CloseReason;
@@ -19,7 +19,6 @@ use tokio::time::{Duration, Instant, timeout, timeout_at};
 
 use crate::codec::{Chunks, CodecError, Frame, parse_frame, write_frame};
 
-pub(crate) const CLIENT_VERSION: &str = "OSRELWin7.2.0";
 const DEVICE_ID: &str = "open-shen-robot";
 /// Per connect attempt: a lost connect or establish datagram is resent, as the client does.
 const HANDSHAKE_WAIT: Duration = Duration::from_secs(2);
@@ -49,13 +48,21 @@ pub(crate) enum ClientError {
     Codec(#[from] CodecError),
 }
 
+/// The version text the client of this codec sends to dispatch and in its login.
+pub(crate) const fn client_version(version: Version) -> &'static str {
+    match version {
+        Version::V72 => "OSRELWin7.2.0",
+        Version::V73 => "OSRELWin7.3.0",
+    }
+}
+
 /// The sdk account id as text and the combo token the gate checks.
 pub(crate) struct Login {
     pub account_id: String,
     pub combo_token: String,
 }
 
-/// Password login, then the combo login, as the 7.2 client's sdk does them.
+/// Password login, then the combo login, as the client's sdk does them.
 pub(crate) async fn sdk_login(
     http: &reqwest::Client,
     base: &str,
@@ -130,8 +137,10 @@ pub(crate) async fn query_region(
     http: &reqwest::Client,
     base: &str,
     region: &str,
+    version: Version,
 ) -> Result<Region, ClientError> {
-    let url = format!("{base}/query_cur_region/{region}?version={CLIENT_VERSION}");
+    let client = client_version(version);
+    let url = format!("{base}/query_cur_region/{region}?version={client}");
     let response = http.get(url).send().await?;
     let answer: Json = ok_status(response).await?.json().await?;
     let content = answer["content"].as_str().unwrap_or_default();
@@ -139,7 +148,7 @@ pub(crate) async fn query_region(
         .decode(content)
         .map_err(|error| ClientError::Region(format!("content: {error}")))?;
 
-    let rsp = decode_cur_region(&bytes)?;
+    let rsp = decode_cur_region(&bytes, version)?;
     if rsp.retcode != 0 {
         return Err(ClientError::Region(format!(
             "retcode {}: {}",
@@ -161,25 +170,26 @@ pub(crate) async fn query_region(
     })
 }
 
-/// Dispatch writes it in the 7.2 numbering.
+/// Dispatch writes it in the asking version's numbering.
 ///
 /// The base and version sets list messages alike.
-fn decode_cur_region(bytes: &[u8]) -> Result<QueryCurrRegionHttpRsp, ClientError> {
+fn decode_cur_region(
+    bytes: &[u8],
+    version: Version,
+) -> Result<QueryCurrRegionHttpRsp, ClientError> {
     let (_, index) = QueryCurrRegionHttpRsp::descriptor();
     debug_assert_eq!(
         DESCRIPTORS.messages[index as usize].name,
         "QueryCurrRegionHttpRsp"
     );
-    let set = &open_shen_proto_v72::DESCRIPTORS;
+    let numbering = match version {
+        Version::V72 => open_shen_proto_v72::numbering(&open_shen_proto_v72::DESCRIPTORS),
+        Version::V73 => open_shen_proto_v73::numbering(&open_shen_proto_v73::DESCRIPTORS),
+    };
     let mut dynamic = DynamicMessage::default();
 
-    merge_dynamic(
-        &open_shen_proto_v72::numbering(set),
-        index,
-        &mut dynamic,
-        &mut Reader::new(bytes),
-    )
-    .map_err(|error| ClientError::Region(format!("decode: {error}")))?;
+    merge_dynamic(&numbering, index, &mut dynamic, &mut Reader::new(bytes))
+        .map_err(|error| ClientError::Region(format!("decode: {error}")))?;
 
     Ok(QueryCurrRegionHttpRsp::from_dynamic(dynamic))
 }
@@ -436,6 +446,8 @@ mod tests {
     use std::net::TcpListener;
     use std::thread;
 
+    use open_shen_proto::StandaloneRef;
+
     use super::*;
 
     /// Answers one request with the given status line and body.
@@ -455,10 +467,32 @@ mod tests {
         base
     }
 
+    #[test]
+    fn the_version_text_of_every_client_names_its_own_codec() {
+        for &version in Version::ALL {
+            let text = client_version(version);
+            assert_eq!(Version::from_client_version(text), Some(version));
+        }
+    }
+
+    #[test]
+    fn a_region_answer_decodes_in_the_numbering_of_the_client_that_asked() {
+        let answer = QueryCurrRegionHttpRsp {
+            connect_gate_ticket: "ticket".into(),
+            ..QueryCurrRegionHttpRsp::default()
+        };
+        for &version in Version::ALL {
+            let mut bytes = Vec::new();
+            let message = StandaloneRef::QueryCurrRegionHttpRsp(&answer);
+            version.encode_standalone(message, &mut bytes).unwrap();
+            assert_eq!(decode_cur_region(&bytes, version).unwrap(), answer);
+        }
+    }
+
     #[tokio::test]
     async fn a_refused_region_query_reports_the_status_and_body() {
         let base = serve_once("429 Too Many Requests", "slow down");
-        let error = query_region(&reqwest::Client::new(), &base, "dev").await;
+        let error = query_region(&reqwest::Client::new(), &base, "dev", Version::V73).await;
         let error = error.err().unwrap();
         assert!(
             matches!(error, ClientError::Status { status: 429, .. }),

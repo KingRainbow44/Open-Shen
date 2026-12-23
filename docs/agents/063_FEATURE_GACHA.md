@@ -269,9 +269,13 @@ wish menu. The 7.2 client lists its prefabs nowhere a server can read (its excel
 none; the art sits in encrypted asset bundles), so the line is the first prefab seen failing
 there: a `GachaShowPanel_A<n>` prefab, or its `UI_Tab_` preview, numbered 316 or more is left
 out, and any other shape is kept (agent). `A316` to `A318` fail in the client; `A309` to `A315`
-are unchecked (FEA-7). `check_reload` does not apply it, so `gacha reload` of a pack holding such
-rows still loads the rest. Unit tested: `client_ships` on both sides of the line and a dropped row
-staying closed under its calendar entry; the menu itself is an in-game check (FEA-15).
+are unchecked (FEA-7). A 7.3 pack leaves none out: the three belong to 7.2's second phase, so the
+7.3 client should hold them (inferred, FEA-15 checks it in-game). `open_at` applies the line again
+to the player's own `ProtocolVersion`, so a 7.2 player on a 7.3 pack is neither listed such a
+banner nor able to pull or set a path on it. `check_reload` does not apply it, so `gacha reload` of
+a pack holding such rows still loads the rest. Unit tested: `client_ships` on both sides of the
+line, a dropped row staying closed under its calendar entry and both clients on one 7.3 pack; the
+menu itself is an in-game check (FEA-15).
 
 ### Banner rows at runtime
 

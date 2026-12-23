@@ -1,4 +1,4 @@
-//! Bodies between the log's JSON and the 7.2 wire, and the client's frame around them.
+//! Bodies between the log's JSON and a client's wire, and the client's frame around them.
 
 mod json;
 
@@ -11,12 +11,11 @@ use serde_json::Value as Json;
 
 use crate::codec::json::{JsonError, read_message};
 
-pub(crate) const VERSION: Version = Version::V72;
 const HEAD_MAGIC: u16 = 0x4567;
 const TAIL_MAGIC: u16 = 0x89AB;
 /// Head magic, cmd id, head length, body length, then the tail magic.
 const FRAME_OVERHEAD: usize = 12;
-/// The 7.2 client's chunk class holds the part as `bytes` at 1.
+/// The client's chunk class holds the part as `bytes` at 1.
 const CHUNK_BYTES_TAG: u32 = tag(1, WireType::LengthDelimited);
 
 #[derive(Debug, thiserror::Error)]
@@ -36,11 +35,15 @@ pub(crate) enum CodecError {
     Frame(&'static str),
 }
 
-/// The logged JSON body as the 7.2 client would have sent it.
-pub(crate) fn encode_client(kind_name: &str, body: &Json) -> Result<(CmdId, Vec<u8>), CodecError> {
+/// The logged JSON body as the `version` client would have sent it.
+pub(crate) fn encode_client(
+    version: Version,
+    kind_name: &str,
+    body: &Json,
+) -> Result<(CmdId, Vec<u8>), CodecError> {
     let kind = kind_by_name(kind_name)?;
     let message = message_index(kind).ok_or_else(|| CodecError::UnknownKind(kind_name.into()))?;
-    let dynamic = read_message(&DESCRIPTORS, message, body, VERSION.origin())
+    let dynamic = read_message(&DESCRIPTORS, message, body, version.origin())
         .map_err(|source| CodecError::Json { kind: kind_name.into(), source })?;
 
     let base = Numbering {
@@ -54,14 +57,18 @@ pub(crate) fn encode_client(kind_name: &str, body: &Json) -> Result<(CmdId, Vec<
         .map_err(|source| CodecError::Base { kind: kind_name.into(), source })?;
 
     let mut out = Vec::new();
-    let cmd_id = VERSION.encode(&packet, &mut out)?;
+    let cmd_id = version.encode(&packet, &mut out)?;
 
     Ok((cmd_id, out))
 }
 
 /// The kind name and the body as the gate log writes it.
-pub(crate) fn decode_server(cmd_id: CmdId, body: &[u8]) -> Result<(String, Json), CodecError> {
-    let packet = VERSION.decode(cmd_id, body)?;
+pub(crate) fn decode_server(
+    version: Version,
+    cmd_id: CmdId,
+    body: &[u8],
+) -> Result<(String, Json), CodecError> {
+    let packet = version.decode(cmd_id, body)?;
     let json = serde_json::from_str(&packet.to_json()).expect("the writer emits valid JSON");
     Ok((packet.kind().name().to_owned(), json))
 }
@@ -216,8 +223,8 @@ mod tests {
     fn logged_client_bodies_encode_back_to_what_the_gate_decoded() {
         for (kind, body) in LOGGED {
             let json: Json = serde_json::from_str(body).unwrap();
-            let (cmd_id, wire) = encode_client(kind, &json).unwrap();
-            let packet = VERSION.decode(cmd_id, &wire).unwrap();
+            let (cmd_id, wire) = encode_client(Version::V72, kind, &json).unwrap();
+            let packet = Version::V72.decode(cmd_id, &wire).unwrap();
             assert_eq!(packet.kind().name(), kind);
             assert_eq!(packet.to_json(), body, "{kind}");
         }
@@ -227,7 +234,7 @@ mod tests {
     fn an_unknown_field_name_is_refused() {
         let json: Json = serde_json::from_str(r#"{"no_such_field":1}"#).unwrap();
         assert!(matches!(
-            encode_client("PingReq", &json),
+            encode_client(Version::V72, "PingReq", &json),
             Err(CodecError::Json { .. })
         ));
     }

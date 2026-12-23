@@ -19,6 +19,7 @@ use super::notify::{
 use super::stacks::{
     ActivityCoins, CurrencyDebt, ItemHistory, ItemStacks, Stack, UsedUnlocks, count,
 };
+use super::use_item::added_item;
 use super::{
     ActionReason, AppliedVirtual, BagLimits, Currency, ItemClass, RoguelikeCoin, classify,
     stack_limit,
@@ -30,7 +31,7 @@ use crate::basic::profile::{self, ProfilePictureId};
 use crate::basic::props::{self, PlayerProp, queue_currency_notify};
 use crate::basic::resin::{self, ResinRules};
 use crate::event::{PlayerEventKind, emit_player};
-use crate::intent::SendOverflowMail;
+use crate::intent::{SendOverflowMail, UseGainedItem};
 use crate::team::facts::WorldFacts;
 use crate::team::team_product_avatars;
 
@@ -39,8 +40,15 @@ const MULTI_PLAY_FETTER_EXP_RATIO: &str = "CONST_VALUE_MULTI_PLAY_FETTER_EXP_RAT
 /// Applies to a field share of this many or fewer.
 const MULTI_PLAY_FETTER_SHARE: usize = 2;
 const PLAIN_FETTER_EXP_RATIO: f32 = 1.0;
-/// No cap in the data, so this one stops a pack drop cycle from overflowing the stack.
-const MAX_CHEST_DEPTH: u32 = 8;
+/// No cap in the data, so this one stops a cycle of on-gain items from overflowing the stack.
+const MAX_GAIN_DEPTH: u32 = 8;
+/// The on-gain ops that act on the player's team in the world, which the game applies.
+const WORLD_GAIN_OPS: [ItemUseOp; 4] = [
+    ItemUseOp::AddElemEnergy,
+    ItemUseOp::AddAllEnergy,
+    ItemUseOp::AddCurHp,
+    ItemUseOp::AddServerBuff,
+];
 
 #[derive(Debug, Default, PartialEq, Eq)]
 pub struct GrantReport {
@@ -48,8 +56,8 @@ pub struct GrantReport {
     /// Past a cap, or refused: logged and gone.
     pub lost: Vec<ItemCount>,
     pub unknown: Vec<ItemId>,
-    /// On-gain chests rolling inside one another right now.
-    open_chests: u32,
+    /// On-gain grants running inside one another right now.
+    nested: u32,
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -231,6 +239,29 @@ fn virtual_furniture(data: &ResourcePack, item: ItemId) -> bool {
     row.is_some_and(|row| row.special_furniture_type == SpecialFurnitureType::Virtual)
 }
 
+/// The batch plus what its on-gain items would add, which needs room too.
+fn with_added_items(data: &ResourcePack, items: &[ItemCount]) -> Vec<ItemCount> {
+    let mut lines = items.to_vec();
+    for line in items {
+        if classify(data, line.item) != Some(ItemClass::UsedOnGain) {
+            continue;
+        }
+        let Some(row) = data.item().materials.get(line.item) else {
+            continue;
+        };
+
+        let used = use_count(row, line.count);
+        let adds = row
+            .item_use
+            .iter()
+            .filter(|item_use| item_use.use_op == ItemUseOp::AddItem);
+        let added = adds.filter_map(|item_use| added_item(item_use, used));
+        lines.extend(added.filter(|line| classify(data, line.item).is_some()));
+    }
+
+    lines
+}
+
 /// Strict, all or nothing: an exceed code past an output cap, soft limit or cap.
 ///
 /// Bad ids fail with `FAIL`.
@@ -245,7 +276,7 @@ pub fn check_grant(
     let mut equipment = EquipmentSums::default();
     let mut new_kinds = StackKinds::default();
     let mut exceeded = Exceeded::default();
-    let (lines, past_u32) = merge(items);
+    let (lines, past_u32) = merge(&with_added_items(&data, items));
     for ItemCount { item, count } in lines {
         let overflowed = past_u32.iter().any(|line| line.item == item);
         match classify(&data, item) {
@@ -502,7 +533,7 @@ pub fn loose_exceeded(
     let materials_full = kinds_full(ItemClass::Material);
     let furniture_full = kinds_full(ItemClass::Furniture);
     let mut exceeded = Exceeded::default();
-    for line in merge(items).0 {
+    for line in merge(&with_added_items(&data, items)).0 {
         match classify(&data, line.item) {
             None => return Err(Retcode::FAIL),
             Some(class @ (ItemClass::Material | ItemClass::Furniture)) => {
@@ -969,6 +1000,13 @@ fn use_on_gain(
         apply_use_op(world, player, item, item_use, used, reason, report);
     }
 
+    let on_world = |item_use: &ItemUse| WORLD_GAIN_OPS.contains(&item_use.use_op);
+    if uses.into_iter().flatten().any(on_world)
+        && let Some(uid) = world.get::<PlayerUid>(player).map(|uid| uid.0)
+    {
+        request(world, UseGainedItem { uid, item, count: used });
+    }
+
     if count > used {
         let lost = count - used;
         warn!("{lost} of item {item} lost: official `autoUseItem` stores the unused remainder");
@@ -1058,6 +1096,17 @@ fn apply_use_op(
             Some(drop) => open_chest(world, player, DropId(drop), used, reason, report),
             None => warn!("item {item} names no drop; nothing rolled"),
         },
+        ItemUseOp::AddItem => match added_item(item_use, used) {
+            Some(line) => add_gained(
+                world,
+                player,
+                &[line],
+                ItemLimitType::USE_ITEM,
+                reason,
+                report,
+            ),
+            None => warn!("item {item} names no item to add; nothing granted"),
+        },
         ItemUseOp::AddPhlogiston => match first_param {
             Some(amount) => add_phlogiston(world, player, amount, used),
             None => warn!("item {item} names no phlogiston amount; nothing added"),
@@ -1083,14 +1132,9 @@ fn open_chest(
     reason: ActionReasonType,
     report: &mut GrantReport,
 ) {
-    if report.open_chests >= MAX_CHEST_DEPTH {
-        warn!("drop {drop}: on-gain chests nest past {MAX_CHEST_DEPTH}; the chest gives nothing");
-        return;
-    }
-
-    let chest = ActionReason::limited(reason, ItemLimitType::RANDOM_CHEST);
+    let limit = ItemLimitType::RANDOM_CHEST;
     let level = crate::basic::level(world, player);
-    let rolled = match roll_drop(world, player, drop, count, level, chest.item_limit) {
+    let rolled = match roll_drop(world, player, drop, count, level, limit) {
         Ok(rolled) => rolled,
         Err(error) => {
             warn!("{error}; the gained chest gives nothing");
@@ -1098,12 +1142,30 @@ fn open_chest(
         }
     };
 
-    let (kept, forbidden) = limit_output(world, player, &rolled, chest);
+    add_gained(world, player, &rolled, limit, reason, report);
+}
+
+/// Adds what an on-gain item gave to the grant that gained it, under the op's own limit.
+fn add_gained(
+    world: &mut World,
+    player: Entity,
+    lines: &[ItemCount],
+    limit: ItemLimitType,
+    reason: ActionReasonType,
+    report: &mut GrantReport,
+) {
+    if report.nested >= MAX_GAIN_DEPTH {
+        warn!("on-gain items nest past {MAX_GAIN_DEPTH}; {lines:?} not added");
+        return;
+    }
+
+    let limited = ActionReason::limited(reason, limit);
+    let (kept, forbidden) = limit_output(world, player, lines, limited);
     report.lost.extend(forbidden);
 
-    report.open_chests += 1;
+    report.nested += 1;
     add_lines(world, player, &kept, reason, report);
-    report.open_chests -= 1;
+    report.nested -= 1;
 }
 
 /// 3.4 has no phlogiston, so the 7.2 const caps it.
@@ -1313,13 +1375,13 @@ mod tests {
         AETHER, AQUILA_FAVONIA, BOOK, BOOK_THEME, CAND_DEPOT_AVATAR, CHAIR, CONSTELLATION,
         COSTUME_ITEM, CYCLE_CHEST, DROPLESS_CHEST, DULL_BLADE, EXTRA_PROP, EXTRA_PROP_GAIN_ITEM,
         GAIN_CHEST, GCG_CARD, Harness, ITEM_PICTURE, LEVEL_5_CARD, LIGHT_STONE_ENERGY, LUMINE,
-        LUMINE_TRIAL, NAME_CARD_ITEM, ON_GAIN, ORE, OTHER_AVATAR, OTHER_CARD, OTHER_COSTUME,
-        OTHER_TRACE, PHLOGISTON, PICTURE_ITEM, RELIC, SINGLE, SKIN_ITEM, STARLIT, STARLIT_ITEM,
-        SWORD_SKIN, TALENT_MATERIAL_ITEM, TRACE_ITEM, UID, UNWEIGHTED_RELIC, VIRTUAL_CHAIR,
-        const_values_and, test_pack_with,
+        LUMINE_TRIAL, NAME_CARD_ITEM, ON_GAIN, ORE, ORE_POUCH, OTHER_AVATAR, OTHER_CARD,
+        OTHER_COSTUME, OTHER_TRACE, PHLOGISTON, PICTURE_ITEM, RELIC, SCARLET_QUARTZ, SINGLE,
+        SKIN_ITEM, STARLIT, STARLIT_ITEM, SWORD_SKIN, TALENT_MATERIAL_ITEM, TRACE_ITEM, UID,
+        UNWEIGHTED_RELIC, VIRTUAL_CHAIR, const_values_and, test_pack_with,
     };
     use crate::event::PlayerEventKind;
-    use crate::intent::SendOverflowMail;
+    use crate::intent::{SendOverflowMail, UseGainedItem};
     use crate::item::{BagLimits, Currency, LegendaryKeyLimit, Limit, Reliquary, Weapon, count};
     use crate::team::facts::FieldAvatars;
 
@@ -2709,6 +2771,60 @@ mod tests {
         assert_eq!(count(&harness.world, player, LIGHT_STONE_ENERGY), 0);
         let used = PlayerEventKind::ItemUsed { item: LIGHT_STONE_ENERGY, count: 3 };
         assert!(harness.events().contains(&used));
+    }
+
+    #[test]
+    fn a_gained_scarlet_quartz_is_used_on_the_world_and_never_stored() {
+        let mut harness = Harness::spawned();
+        let player = harness.player;
+        let batch = items(&[(SCARLET_QUARTZ, 1)]);
+        assert_eq!(strict(&mut harness, &batch), Ok(()));
+
+        let report = give(&mut harness, &[(SCARLET_QUARTZ, 1)]);
+        harness.settle();
+
+        assert_eq!(obtained(&report), [(SCARLET_QUARTZ, 1)]);
+        assert_eq!(count(&harness.world, player, SCARLET_QUARTZ), 0);
+        let used = UseGainedItem { uid: UID, item: SCARLET_QUARTZ, count: 1 };
+        assert_eq!(harness.used_on_world(), [used]);
+    }
+
+    #[test]
+    fn a_gained_item_with_no_world_op_asks_nothing_of_the_world() {
+        let mut harness = Harness::spawned();
+
+        give(&mut harness, &[(LIGHT_STONE_ENERGY, 1)]);
+        harness.settle();
+
+        assert_eq!(harness.used_on_world(), []);
+    }
+
+    #[test]
+    fn a_gained_pouch_adds_its_item_times_the_count_in_the_same_grant() {
+        let mut harness = Harness::spawned();
+        let player = harness.player;
+
+        let report = give(&mut harness, &[(ORE_POUCH, 2)]);
+
+        assert_eq!(obtained(&report), [(ORE, 6), (ORE_POUCH, 2)]);
+        assert_eq!(count(&harness.world, player, ORE), 6);
+        assert_eq!(count(&harness.world, player, ORE_POUCH), 0);
+    }
+
+    #[test]
+    fn a_pouch_whose_item_has_no_room_is_refused_by_both_checks() {
+        let mut harness = Harness::spawned();
+        small_material_bag(&mut harness, 1, 1);
+        give(&mut harness, &[(SINGLE, 1)]);
+        let pouch = items(&[(ORE_POUCH, 1)]);
+
+        let full = Err(Retcode::ITEM_EXCEED_LIMIT);
+        assert_eq!(strict(&mut harness, &pouch), full);
+        assert_eq!(loose(&mut harness, &pouch), full);
+
+        small_material_bag(&mut harness, 2, 2);
+        assert_eq!(strict(&mut harness, &pouch), Ok(()));
+        assert_eq!(loose(&mut harness, &pouch), Ok(()));
     }
 
     #[test]

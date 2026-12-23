@@ -1,5 +1,6 @@
 //! The gate's `log_packets` trace lines, read back into packets.
 
+use open_shen_proto::Version;
 use time::OffsetDateTime;
 use time::format_description::well_known::Rfc3339;
 
@@ -19,6 +20,8 @@ pub(crate) enum LoggedBody {
 pub(crate) struct LoggedPacket {
     pub at: OffsetDateTime,
     pub session: u32,
+    /// Absent on the lines before the gate picked one.
+    pub version: Option<Version>,
     pub direction: Direction,
     pub kind: Option<String>,
     pub cmd_id: u16,
@@ -31,6 +34,7 @@ const CLIENT_PACKET: &str = ": client packet ";
 const UNDECODABLE_CLIENT_PACKET: &str = ": undecodable client packet ";
 const SERVER_PACKET: &str = ": server packet ";
 const SESSION_ID: &str = "session{id=";
+const SESSION_VERSION: &str = " version=";
 
 /// One packet line, or None for any other line, a fan-out the gate could not decode included.
 pub(crate) fn parse_line(line: &str) -> Option<LoggedPacket> {
@@ -42,6 +46,7 @@ pub(crate) fn parse_line(line: &str) -> Option<LoggedPacket> {
         .next()?
         .parse()
         .ok()?;
+    let version = logged_version(prefix);
 
     let fields = parse_fields(fields)?;
     let field = |name: &str| {
@@ -59,12 +64,21 @@ pub(crate) fn parse_line(line: &str) -> Option<LoggedPacket> {
     Some(LoggedPacket {
         at,
         session,
+        version,
         direction,
         kind: field("kind").map(str::to_owned),
         cmd_id: field("cmd_id")?.parse().ok()?,
         union: field("union") == Some("true"),
         body,
     })
+}
+
+/// `version=V73` on the session span, the codec's name in capitals.
+fn logged_version(prefix: &str) -> Option<Version> {
+    let (_, after) = prefix.split_once(SESSION_VERSION)?;
+    let name = after.split([' ', '}']).next()?;
+
+    Version::from_name(&name.to_ascii_lowercase())
 }
 
 fn split_message(line: &str) -> Option<(&str, &str, Direction)> {
@@ -155,6 +169,7 @@ mod tests {
     fn a_client_packet_line_reads_back_with_its_body_unescaped() {
         let packet = parse_line(CLIENT).unwrap();
         assert_eq!(packet.session, 1);
+        assert_eq!(packet.version, Some(Version::V72));
         assert_eq!(packet.direction, Direction::ClientToServer);
         assert_eq!(packet.kind.as_deref(), Some("EnterSceneReadyReq"));
         assert_eq!(packet.cmd_id, 5046);
@@ -182,6 +197,7 @@ mod tests {
     fn the_first_packet_reads_before_the_session_has_a_version() {
         let packet = parse_line(FIRST).unwrap();
         assert_eq!(packet.session, 7);
+        assert_eq!(packet.version, None);
         assert_eq!(packet.kind.as_deref(), Some("GetPlayerTokenReq"));
     }
 

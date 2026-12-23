@@ -45,7 +45,9 @@ pub(crate) fn open_for<'a>(
         BannerCond::QuestFinished(quest) => is_quest_finished(world, player, quest),
     };
 
-    set.open_at(windows, now, &holds)
+    let client = world.get::<ProtocolVersion>(player);
+
+    set.open_at(windows, now, client, &holds)
 }
 
 /// The open banner a request names.
@@ -88,7 +90,8 @@ pub(crate) fn record_for(
     let set = world.resource::<BannerSet>();
     let windows = world.resource::<BannerWindows>();
     let now = world.resource::<WallClock>().now();
-    let open = set.open_at(windows, now, &|_| true);
+    let client = world.get::<ProtocolVersion>(player);
+    let open = set.open_at(windows, now, client, &|_| true);
     let owner = match banner.gacha_type() {
         GachaType::SpecialActivityAvatar => open
             .iter()
@@ -391,7 +394,8 @@ pub(crate) fn notify_simple_info(world: &mut World, player: Entity) {
     let now = world.resource::<WallClock>().now();
     let set = world.resource::<BannerSet>();
     let windows = world.resource::<BannerWindows>();
-    let open = set.open_at(windows, now, &|_| true);
+    let client = world.get::<ProtocolVersion>(player);
+    let open = set.open_at(windows, now, client, &|_| true);
     if open.is_empty() {
         return;
     }
@@ -807,6 +811,77 @@ mod tests {
         let sent = simple_info(&mut harness);
 
         assert_eq!(sent, [GachaSimpleInfoNotify::default()]);
+    }
+
+    #[test]
+    fn a_banner_on_a_panel_only_7_3_has_is_listed_only_to_7_3_clients() {
+        let entries = [entry(SCHEDULE, CHARACTER), entry(11, STANDARD)];
+        let mut harness = Harness::over(new_panel_pack(CHARACTER), &entries);
+        let mut listed = |codec| -> Vec<u32> {
+            harness.play_as(codec);
+            let infos = info(&mut harness).gacha_info_list;
+            infos.iter().map(|info| info.schedule_id).collect()
+        };
+
+        assert_eq!(listed("v72"), [11]);
+        assert_eq!(listed("v73"), [SCHEDULE, 11]);
+    }
+
+    #[test]
+    fn a_7_2_client_can_not_pull_on_a_panel_only_7_3_has() {
+        let entries = [entry(SCHEDULE, CHARACTER), entry(11, STANDARD)];
+        let mut harness = Harness::over(new_panel_pack(CHARACTER), &entries);
+        harness.give(FATE, 1);
+        let mut pull = |codec| {
+            harness.play_as(codec);
+            let ctx = harness.ctx();
+            let req = DoGachaReq {
+                gacha_times: SINGLE_PULL,
+                gacha_type: 301,
+                gacha_random: harness.random(),
+                gacha_schedule_id: SCHEDULE,
+                ..DoGachaReq::default()
+            };
+            let retcode = on_do_gacha(&mut harness.world, &ctx, req).retcode;
+
+            (retcode, harness.count(FATE))
+        };
+
+        assert_eq!(pull("v72"), (Retcode::GACHA_SCHEDULE_NOT_MATCH.0, 1));
+        assert_eq!(pull("v73"), (Retcode::SUCC.0, 0));
+    }
+
+    #[test]
+    fn a_path_on_a_panel_only_7_3_has_is_new_only_to_7_3_clients() {
+        let entries = [entry(SCHEDULE, WEAPON)];
+        let mut harness = Harness::over(new_panel_pack(WEAPON), &entries);
+
+        harness.play_as("v72");
+        let older = simple_info(&mut harness);
+        harness.play_as("v73");
+        let newer = simple_info(&mut harness);
+
+        assert!(older.is_empty());
+        let notify = GachaSimpleInfoNotify { is_new: true, ..GachaSimpleInfoNotify::default() };
+        assert_eq!(newer, [notify]);
+    }
+
+    #[test]
+    fn wish_2_counts_on_the_first_301_banner_the_players_client_has() {
+        let entries = [
+            entry(SCHEDULE, CHARACTER),
+            entry(11, SURE_PROMO),
+            entry(12, SPECIAL),
+        ];
+        let mut harness = Harness::over(new_panel_pack(CHARACTER), &entries);
+        harness.play_as("v72");
+        let set = harness.world.resource::<BannerSet>().clone();
+        let windows = harness.world.resource::<BannerWindows>().clone();
+        let special = find_open(&harness.world, harness.player, &set, &windows, 12, 400).unwrap();
+
+        let (record, _) = record_for(&harness.world, harness.player, &special);
+
+        assert_eq!(record.schedule_id, 11);
     }
 
     #[test]

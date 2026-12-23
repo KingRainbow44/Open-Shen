@@ -43,7 +43,7 @@ use crate::persist::{
 };
 use crate::proto::GroupStateCompBin;
 use crate::records::{GroupRecords, replaceable};
-use crate::scripts::timer::cancel_group_timers;
+use crate::scripts::timer::{cancel_group_timers, has_group_timer};
 use crate::scripts::vm::{RunningLua, ScriptVm, lua_running, with_vm};
 use crate::scripts::{GroupLoadMesh, SceneGroups, SceneScripts};
 use crate::spawn::{RemoveMode, remove_member, warn_without_builders};
@@ -1600,13 +1600,27 @@ pub(crate) fn update_group_loading(world: &mut World, _: Fired) {
         }
     }
 
-    let holds = world.resource::<GroupLoadHooks>().unload_holds.clone();
-    due.retain(|(_, _, group)| !holds.iter().any(|hold| hold(world, *group)));
+    due.retain(|(_, _, group)| can_unload(world, *group));
     due.sort_unstable();
     let cap = usize::try_from(config.max_unloads_per_pass).unwrap_or(usize::MAX);
     for (_, _, group) in due.into_iter().take(cap) {
         unload_group(world, group, UnloadReason::OutOfRange);
     }
+}
+
+/// A running script timer holds a group too, but nothing holds one the world mode shuts out.
+fn can_unload(world: &World, group: Entity) -> bool {
+    let Some(held) = world.get::<Group>(group) else {
+        return false;
+    };
+
+    if !load_strategy_allows(world, held.entry.load_strategy) {
+        return true;
+    }
+
+    let holds = &world.resource::<GroupLoadHooks>().unload_holds;
+
+    !has_group_timer(world, group) && !holds.iter().any(|hold| hold(world, group))
 }
 
 /// Notifies the suite to active viewers, and only for a group with NPCs.
@@ -1737,6 +1751,7 @@ mod tests {
         unregister_dynamic_group,
     };
     use crate::group::variable::{set_variable, variable};
+    use crate::scripts::timer::{AxisRepeat, create_timer, init_time_axis};
     use crate::scripts::vm::{ScriptInputs, run_lua_call};
     use crate::suite::{RefreshRequest, SuiteRef, add_extra_suite, refresh, set_suite};
     use crate::testing::{BIG_WORLD, Harness, OWNER, Setup};
@@ -2542,6 +2557,63 @@ suites = { { regions = { 1 }, rand_weight = 100 } }
         harness.advance(secs(1));
 
         assert_eq!(held, [1]);
+        assert!(loaded(&harness, scene).is_empty());
+    }
+
+    const BELL: &str = r#"
+triggers = { { config_id = 11, name = "bell", event = EventType.EVENT_TIMER_EVENT, source = "", action = "action_bell", trigger_count = 0 } }
+init_config = { suite = 1 }
+suites = { { triggers = { "bell" }, rand_weight = 100 } }
+function action_bell(context, evt) Record(context, evt.source_name) end
+"#;
+
+    #[test]
+    fn a_group_out_of_range_stays_loaded_until_its_timer_fired() {
+        let groups = [(1, NEAR, PLAIN), (7, NEAR, BELL)];
+        let (mut harness, scene) = harness(&groups, &[], GroupLoadConfig::default());
+        harness.enter(OWNER, scene, NEAR);
+        harness.tick();
+        let group = harness.group(scene, 7).unwrap();
+        create_timer(&mut harness.world, group, "bell", secs(20)).unwrap();
+        harness.move_anchor(OWNER, FAR);
+
+        harness.advance(secs(15));
+        let held = loaded(&harness, scene);
+        harness.advance(secs(5));
+        harness.advance(secs(1));
+
+        assert_eq!(held, [7]);
+        assert!(harness.log().contains(&"7 bell".to_owned()));
+        assert!(loaded(&harness, scene).is_empty());
+    }
+
+    #[test]
+    fn a_time_axis_does_not_keep_a_group_out_of_range_loaded() {
+        let (mut harness, scene) = harness(&[(1, NEAR, PLAIN)], &[], GroupLoadConfig::default());
+        harness.enter(OWNER, scene, NEAR);
+        harness.tick();
+        let group = harness.group(scene, 1).unwrap();
+        init_time_axis(&mut harness.world, group, "a", &[60_000], AxisRepeat::Once).unwrap();
+        harness.move_anchor(OWNER, FAR);
+
+        harness.advance(secs(12));
+
+        assert!(loaded(&harness, scene).is_empty());
+    }
+
+    #[test]
+    fn a_timer_does_not_hold_a_group_the_world_mode_shuts_out() {
+        let keys = [(1, "load_strategy = 1")];
+        let (mut harness, scene) = harness(&[(1, NEAR, PLAIN)], &keys, GroupLoadConfig::default());
+        harness.enter(OWNER, scene, NEAR);
+        harness.tick();
+        let group = harness.group(scene, 1).unwrap();
+        create_timer(&mut harness.world, group, "bell", secs(60)).unwrap();
+        harness.world.resource_mut::<WorldState>().mode = WorldMode::Multi;
+        harness.move_anchor(OWNER, FAR);
+
+        harness.advance(secs(12));
+
         assert!(loaded(&harness, scene).is_empty());
     }
 

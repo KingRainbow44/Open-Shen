@@ -243,7 +243,7 @@ region (`region-deploy.yml`). This walkthrough sets up one region named `eu` on 
 
    # Every region you'll run, as TOML. Lowercase letters and digits, starting with a letter.
    REGIONS='["eu"]'
-   DISPATCH_REGIONS='{ eu = { title = "Europe", accept_versions = ["7.2"] } }'
+   DISPATCH_REGIONS='{ eu = { title = "Europe", accept_versions = ["7.2", "7.3"] } }'
 
    # The gate the 7.2 client is told about before it logs in: one region's PUBLIC_IP:GATE_1_PORT.
    GATE_ADDRESS=203.0.113.7:22102

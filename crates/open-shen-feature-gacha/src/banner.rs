@@ -27,7 +27,7 @@ const COND_PLAYER_LEVEL_GREAT_EQUAL: u32 = 14;
 /// Permanent banners end 2031-01-01 UTC.
 const PERMANENT_END: UnixMillis = UnixMillis(1_924_992_000_000);
 /// `GachaShowPanel_A316` is the first prefab seen failing to load in the 7.2 client.
-const FIRST_PREFAB_NOT_IN_CLIENT: u32 = 316;
+const FIRST_PREFAB_NOT_IN_7_2: u32 = 316;
 
 /// Every world builds its own `BannerSet`, so without this each login logs the same rows again.
 static REPORTED_UNSHIPPED: Mutex<BTreeSet<u32>> = Mutex::new(BTreeSet::new());
@@ -90,7 +90,7 @@ pub struct BannerSet {
     /// From `gacha reload`, where `None` reads the pack's own.
     reloaded: Option<Arc<GachaTables>>,
     valid: BTreeSet<u32>,
-    /// Banners left out for a prefab the 7.2 client lacks, with calendar entries closed quietly.
+    /// Banners left out for a prefab the client lacks, with calendar entries closed quietly.
     unshipped: BTreeSet<u32>,
     /// By schedule id, where an operator entry on the same id replaces the default, window and all.
     permanent: BTreeMap<u32, BannerEntry>,
@@ -107,12 +107,14 @@ impl BannerSet {
 
     fn over(data: Arc<ResourcePack>, reloaded: Option<Arc<GachaTables>>) -> Self {
         let tables = reloaded.as_deref().unwrap_or_else(|| data.gacha());
+        let missing_from = first_missing_prefab(data.codec().name);
         let mut unshipped = BTreeSet::new();
         let valid: BTreeSet<u32> = tables
             .banners
             .iter()
             .filter(|row| {
-                let checked = check_row(&data, tables, row).and_then(|()| check_prefabs(row));
+                let checked =
+                    check_row(&data, tables, row).and_then(|()| check_prefabs(row, missing_from));
                 let Err(error) = checked else {
                     return true;
                 };
@@ -169,13 +171,15 @@ impl BannerSet {
         self.tables().wishes.get(gacha_type)
     }
 
-    /// Unreplaced permanent banners and entries open at `now` whose conditions hold, by sort id.
+    /// Unreplaced permanent banners and open entries `client` has art for, by sort id.
     pub fn open_at<'a>(
         &'a self,
         windows: &'a BannerWindows,
         now: UnixMillis,
+        client: Option<&ProtocolVersion>,
         holds: &dyn Fn(&BannerCond) -> bool,
     ) -> Vec<Banner<'a>> {
+        let missing_from = client.and_then(|client| first_missing_prefab(&client.0));
         let windowed = windows
             .by_schedule
             .iter()
@@ -188,6 +192,7 @@ impl BannerSet {
         let mut open: Vec<Banner> = defaults
             .chain(windowed)
             .filter_map(|(&schedule_id, entry)| self.banner(schedule_id, entry))
+            .filter(|banner| check_prefabs(banner.row, missing_from).is_ok())
             .collect();
         open.sort_by_key(|banner| (banner.sort_id, banner.schedule_id));
 
@@ -368,11 +373,11 @@ pub enum BannerError {
     BadGuarantee(u32),
     #[error("the row has no {0:?} up list to override")]
     NoUpToOverride(Rarity),
-    #[error("prefab {0} is not in the 7.2 client")]
+    #[error("prefab {0} is not in the client")]
     PrefabNotInClient(String),
     #[error("banner row {0} does not exist or was dropped")]
     MissingRow(u32),
-    #[error("banner row {0} was left out, its prefab is not in the 7.2 client")]
+    #[error("banner row {0} was left out, its prefab is not in the client")]
     Unshipped(u32),
     #[error("condition kind {kind} with params {params:?} is not a level or quest condition")]
     Condition { kind: u32, params: Vec<u32> },
@@ -681,21 +686,32 @@ fn first_report(row: u32) -> bool {
     reported.insert(row)
 }
 
-fn check_prefabs(row: &GachaBannerRow) -> Result<(), BannerError> {
+/// The number of the first panel prefab a client lacks, `None` when it ships every known one.
+fn first_missing_prefab(codec: &str) -> Option<u32> {
+    (codec == "v72").then_some(FIRST_PREFAB_NOT_IN_7_2)
+}
+
+fn check_prefabs(row: &GachaBannerRow, missing_from: Option<u32>) -> Result<(), BannerError> {
     let paths = [&row.prefab_path, &row.preview_prefab_path];
-    match paths.into_iter().find(|path| !client_ships(path)) {
+    match paths
+        .into_iter()
+        .find(|path| !client_ships(path, missing_from))
+    {
         Some(path) => Err(BannerError::PrefabNotInClient(path.clone())),
         None => Ok(()),
     }
 }
 
 /// Any shape but `GachaShowPanel_A<n>`, bare or under `UI_Tab_`, is taken as shipped.
-fn client_ships(path: &str) -> bool {
+fn client_ships(path: &str, missing_from: Option<u32>) -> bool {
     let panel = path.strip_prefix("UI_Tab_").unwrap_or(path);
     let number = panel.strip_prefix("GachaShowPanel_A");
     let number = number.and_then(|number| number.parse::<u32>().ok());
 
-    number.is_none_or(|number| number < FIRST_PREFAB_NOT_IN_CLIENT)
+    match (number, missing_from) {
+        (Some(number), Some(first)) => number < first,
+        _ => true,
+    }
 }
 
 /// The params `guarantee`'s kind reads are set, and its pull lands on a drawn item type.
@@ -799,7 +815,7 @@ mod tests {
         let set = world.resource::<BannerSet>();
         let windows = world.resource::<BannerWindows>();
 
-        set.open_at(windows, now, &holds)
+        set.open_at(windows, now, None, &holds)
             .iter()
             .map(|banner| (banner.schedule_id, banner.row.id))
             .collect()
@@ -827,12 +843,22 @@ mod tests {
 
     #[test]
     fn prefabs_before_the_first_one_the_client_lacks_ship() {
-        assert!(client_ships("GachaShowPanel_A308"));
-        assert!(client_ships("UI_Tab_GachaShowPanel_A315"));
-        assert!(!client_ships("GachaShowPanel_A316"));
-        assert!(!client_ships("UI_Tab_GachaShowPanel_A318"));
-        assert!(client_ships("GachaShowPanel_B001"));
-        assert!(client_ships(""));
+        let ships = |path| client_ships(path, first_missing_prefab("v72"));
+
+        assert!(ships("GachaShowPanel_A308"));
+        assert!(ships("UI_Tab_GachaShowPanel_A315"));
+        assert!(!ships("GachaShowPanel_A316"));
+        assert!(!ships("UI_Tab_GachaShowPanel_A318"));
+        assert!(ships("GachaShowPanel_B001"));
+        assert!(ships(""));
+    }
+
+    #[test]
+    fn the_prefabs_the_7_2_client_lacks_ship_with_the_7_3_one() {
+        let ships = |path| client_ships(path, first_missing_prefab("v73"));
+
+        assert!(ships("GachaShowPanel_A316"));
+        assert!(ships("UI_Tab_GachaShowPanel_A318"));
     }
 
     #[test]

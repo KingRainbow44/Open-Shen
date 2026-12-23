@@ -678,6 +678,25 @@ Crates: player-core (`item/use_item/mod.rs`, `item/use_item/cooldown.rs`), game 
     the bag, the first `PlayerPropNotify` sets prop 10054 to 40 and the second to 100, each with
     a `ServerGlobalValueChangeNotify` setting the team entity's `SGV_PlayerTeam_Phlogiston` to the
     same value, and the phlogiston bar fills to match (ACC-305).
+- [x] **ACC-393** A `useOnGain` material with an op on the world or an item to give is used when
+  gained as when used from the bag: `ITEM_USE_ADD_SERVER_BUFF` (the Scarlet Quartz 101005 and
+  101007) and `ITEM_USE_ADD_CUR_HP` on its use target, `ITEM_USE_ADD_ELEM_ENERGY` and
+  `ITEM_USE_ADD_ALL_ENERGY` on the team (3.4 `autoUseItem` runs `internalUseItem` too), and
+  `ITEM_USE_ADD_ITEM` into the same grant. Before, such an item did not classify, so picking a
+  Scarlet Quartz was refused.
+  - unit-tested: player-core `a_gained_scarlet_quartz_is_used_on_the_world_and_never_stored`,
+    `a_gained_item_with_no_world_op_asks_nothing_of_the_world`,
+    `a_gained_pouch_adds_its_item_times_the_count_in_the_same_grant`,
+    `a_pouch_whose_item_has_no_room_is_refused_by_both_checks`,
+    `a_gained_scarlet_quartz_buffs_the_team_for_its_seconds`; game
+    `every_seam_intent_has_exactly_one_executor`,
+    `a_gained_energy_particle_fills_the_team_and_is_not_stored`
+  - partial: a negative `ITEM_USE_ADD_CUR_HP` (item 100107, -100) heals nothing / official lowers
+    the HP by it
+  - see also: ACC-303, WLD-256
+  - [ ] **In-game:** at Dragonspine, break a Scarlet Quartz and pick it up; the team shows the
+    Scarlet Quartz buff for 25 s, no item 101005 lands in the bag, and the next hit on an ice
+    block that only a Scarlet Quartz breaks shatters it.
 - [x] **ACC-305** The phlogiston bar: the 7.2 bar reads the team entity's server global value
   named by `CONST_VALUE_PLAYER_PHLOGISTON_TEAM_SGV_KEY` (`SGV_PlayerTeam_Phlogiston`), not prop
   10054, in the prop's units (its limit is `CONST_VALUE_PLAYER_PHLOGISTON_LIMIT`). Each change of
@@ -2108,8 +2127,10 @@ Crates: world-scene (`enter/`), game seam (`scene/mod.rs`). Plans: 041, 057. Mil
     - FAIL 2026-12-03 C-8: the map Teleport button (click and F) on a scene 3 waypoint sends no SceneTransToPointReq; no loading screen.
       - 2026-12-06: client side, no server change. On 12-04 other runs teleported from the map on the same server line (waypoint 6 in scene 3, and Taishan Mansion during A-24), each sending `SceneTransToPointReq` and landing, as QST-212's ticked check does; here the client sent nothing even when the button's click handler was invoked directly, so it stopped before any packet. Rerun with a hand press on a fresh session.
   - [x] **In-game:** walk to a locked waypoint near Mondstadt and activate it; it unlocks, then
-    teleport to it from the map; the loading screen clears on the waypoint. Ordinary waypoints only:
-    nothing unlocks a Statue of The Seven yet.
+    teleport to it from the map; the loading screen clears on the waypoint.
+  - [ ] **In-game:** on a 7.3 client, touch a locked Statue of The Seven; its point unlocks and its
+    region's fog lifts on the map (hidden quest 303's step for that statue runs both execs). Relog;
+    the statue still shows unlocked and the region is still open.
   - [x] **In-game:** log in, open the map and the waypoint list; both open without hanging, and
     waypoints unlocked before the relog still show unlocked.
 - [x] **WLD-353** A teleport is refused while another transfer runs (`IN_TRANSFER`), while the
@@ -3543,6 +3564,16 @@ Crates: world-group (`load.rs`, `scripts/mod.rs`, `group/dynamic.rs`, `api.rs`).
     loading screen clears.
   - [ ] **In-game:** walk toward a hilichurl camp whose monsters stand far from its group `pos`; the camp loads as you reach the monsters, not only at its `pos` (`member_levels` fills the monster rows).
   - [ ] **In-game:** log in fresh and walk from the Mondstadt city gate toward a chest or an anemoculus in a group without monsters; the gadget appears as you approach (the group scripts and world-gadget are preset), and the server log has no `no ScriptInputs were preset` warning.
+- [x] **WLD-435** A group out of range stays loaded while one of its script timers
+  (`CreateGroupTimerEvent`) runs, and unloads once the last has fired (official
+  `Group::canUnload`). A time axis holds nothing, and a group the world's mode shuts out unloads
+  whatever it runs.
+  - unit-tested: world-group `a_group_out_of_range_stays_loaded_until_its_timer_fired`,
+    `a_time_axis_does_not_keep_a_group_out_of_range_loaded`,
+    `a_timer_does_not_hold_a_group_the_world_mode_shuts_out`
+  - see also: WLD-106
+  - [ ] **In-game:** in quest 1009's torch trial, light the torches of round 3 and wait where you
+    stand; the centre torch goes out by itself after its timers and the 75 s challenge starts.
 - [x] **WLD-107** A monster's script `vision_level` sizes its load range over its row's level.
   - unit-tested: world-group `a_script_vision_level_on_a_monster_wins_over_its_row`,
     `a_missing_monster_row_ends_the_fill`
@@ -5649,17 +5680,20 @@ Crates: world-gadget (`loot/trifle.rs`, `ability/elem_ball.rs`), game seam (`int
     `the_logged_7_2_tap_invoke_starts_the_anemo_traveler_skill_on_the_pack`,
     `the_strike_drop_ball_modifier_drops_anemo_particles_on_the_pack`
   - see also: CMB-53
-  - [x] **In-game:** use an elemental skill that makes particles on a hilichurl; the particles fly
+  - [ ] **In-game:** use an elemental skill that makes particles on a hilichurl; the particles fly
     to the avatar, picking them fills the burst bar, and the burst can then be used.
   - [ ] **In-game:** solo, tap the Anemo Traveler's skill on hilichurls about 10 times; each tap
     that hits drops 2 Anemo particles, each pickup adds 3 energy to the Traveler, and the burst
     becomes usable once the bar is full.
-  - [x] **In-game:** in co-op, the guest uses a particle skill on a monster; both players get their
+  - [ ] **In-game:** in co-op, the guest uses a particle skill on a monster; both players get their
     own particles, and each player's pickups fill only their own team.
 - [x] **WLD-256** Picking an energy particle fills the on-field avatar's burst more than the
   off-field ones and never lands in the bag.
-  - unit-tested: game `a_picked_energy_particle_is_neither_checked_nor_granted`
-  - see also: CMB-48
+  - unit-tested: game `a_picked_energy_particle_is_checked_as_an_item_grant_uses`,
+    `a_picked_item_whose_op_nothing_applies_is_neither_checked_nor_granted`,
+    `a_gained_energy_particle_fills_the_team_and_is_not_stored`; world-combat
+    `a_particle_fills_the_whole_team`
+  - see also: CMB-48, ACC-393
   - [ ] **In-game:** with a full team, pick up an energy particle a monster dropped; the on-field
     avatar's burst bar rises more than the off-field ones, and the particle is not in the bag.
 - [x] **WLD-257** Natlan phlogiston balls drop from drilled rock piles and Hookwalker fireballs.
@@ -11555,7 +11589,7 @@ Crates: feature-gacha, game (`seam/gacha.rs`, calendar glue), sdk (history and d
     pulls go through. A swap of `DoGachaRsp` 7 and 11 or `GachaInfo` 15 and 12 would put the
     fate's item id in the limit and the limit in the ten-pull cost item.
 - [x] **FEA-15** Beginners' Wish gives Noelle in its first ten-pull and leaves the wish menu after 20 wishes, Wanderlust Invocation staying.
-  - unit-tested: feature-gacha `a_beginner_ten_pull_hands_out_its_specified_avatar_and_leaves_the_daily_count`, `the_beginner_banner_takes_its_first_ten_cost_once_and_leaves_the_list_after_20_wishes`, `prefabs_before_the_first_one_the_client_lacks_ship`, `a_banner_whose_prefab_the_client_lacks_is_dropped`, `an_entry_on_a_row_left_out_for_its_prefab_is_unshipped_not_missing`, `an_unshipped_row_is_reported_once_per_process`
+  - unit-tested: feature-gacha `a_beginner_ten_pull_hands_out_its_specified_avatar_and_leaves_the_daily_count`, `the_beginner_banner_takes_its_first_ten_cost_once_and_leaves_the_list_after_20_wishes`, `prefabs_before_the_first_one_the_client_lacks_ship`, `the_prefabs_the_7_2_client_lacks_ship_with_the_7_3_one`, `a_banner_whose_prefab_the_client_lacks_is_dropped`, `an_entry_on_a_row_left_out_for_its_prefab_is_unshipped_not_missing`, `an_unshipped_row_is_reported_once_per_process`, `a_banner_on_a_panel_only_7_3_has_is_listed_only_to_7_3_clients`, `a_7_2_client_can_not_pull_on_a_panel_only_7_3_has`, `a_path_on_a_panel_only_7_3_has_is_new_only_to_7_3_clients`, `wish_2_counts_on_the_first_301_banner_the_players_client_has`
   - [x] **In-game:** on a fresh account, make one ten-pull on Beginners' Wish; Noelle is among the
     ten results.
   - [x] **In-game:** on a fresh account, make two ten-pulls on Beginners' Wish, then reopen the wish
@@ -11567,6 +11601,12 @@ Crates: feature-gacha, game (`seam/gacha.rs`, calendar glue), sdk (history and d
     server and log in on two accounts one after the other; `server.log` shows each `gacha banner
     31x dropped: prefab ...` WARN once, at the first login, and neither login logs a `gacha banner
     entry ... closed` ERROR.
+  - [ ] **In-game:** on a 7.3 client and pack, with calendar entries open on banners 316, 317 and
+    318, open the wish menu and page through every banner; all three are listed and render, and no
+    "Failed to load resources" popup shows.
+  - [ ] **In-game:** with those entries still open on banners 316 to 318 of the 7.3 pack, log in
+    with a 7.2 client and page through the wish menu; none of the three is listed and no "Failed to
+    load resources" popup shows.
 - [x] **FEA-16** Every wish screen moves the gacha random on and a wish must echo it: a stale random charges nothing, and a refusal still carries the moved-on random the next wish may echo.
   - unit-tested: feature-gacha `each_gacha_info_moves_the_random_on`, `a_wish_with_a_stale_random_charges_nothing`, `a_refused_wish_answers_the_stored_random_and_the_next_wish_may_echo_it`, `a_spawned_player_has_a_random_to_echo`
   - [x] **In-game:** open the wish menu, close it, open it again, then make a single pull on
@@ -18494,9 +18534,9 @@ Crates: admin, admin-api, cli, transport (`admin/`, `proto/admin.proto`). Plans:
 - [x] **PLT-216** A named region routes every call to that region's servers.
   - unit-tested: transport `a_named_region_routes_every_call_to_that_region`; admin `a_region_name_must_be_a_valid_region`
   - [ ] **In-game:** with regions dev and eu up, `open-shen-cli --region eu server list` lists only eu's servers.
-- [x] **PLT-314** `open-shen-robot` replays a recorded real-client session (cut from the gate's packet trace) through sdk, dispatch and gate as the 7.2 client, with the login, server-assigned entity ids, scene tokens and the client clock swapped for the replay's own, and prints `SAME` or the first `DIFF` against the recorded replies, so a ticked packet-only check can keep its tick across a change (plan 085).
+- [x] **PLT-314** `open-shen-robot` replays a recorded real-client session (cut from the gate's packet trace) through sdk, dispatch and gate as the client it was recorded from (7.2 or 7.3, kept as `version` in `check.toml`), with the login, server-assigned entity ids, scene tokens and the client clock swapped for the replay's own, and prints `SAME` or the first `DIFF` against the recorded replies, so a ticked packet-only check can keep its tick across a change (plan 085).
   - plan: 085
-  - unit-tested: replay `a_client_packet_line_reads_back_with_its_body_unescaped`, `logged_client_bodies_encode_back_to_what_the_gate_decoded`, `chunks_reassemble_into_the_inner_frame_in_any_order`, `an_entity_id_the_server_assigned_differently_is_rewritten_wherever_it_appears`, `replies_pair_with_the_golden_reply_of_the_same_occurrence`, `a_changed_field_is_a_diff_naming_its_kind_occurrence_and_path`, `a_reply_out_of_order_is_a_diff_at_the_first_mismatch`, `volatile_fields_never_differ`, `ignore_rules_drop_a_path_in_one_kind_with_wildcards`, `the_key_id_the_replay_never_sends_is_not_a_diff`
+  - unit-tested: replay `a_client_packet_line_reads_back_with_its_body_unescaped`, `the_version_text_of_every_client_names_its_own_codec`, `a_region_answer_decodes_in_the_numbering_of_the_client_that_asked`, `logged_client_bodies_encode_back_to_what_the_gate_decoded`, `chunks_reassemble_into_the_inner_frame_in_any_order`, `an_entity_id_the_server_assigned_differently_is_rewritten_wherever_it_appears`, `replies_pair_with_the_golden_reply_of_the_same_occurrence`, `a_changed_field_is_a_diff_naming_its_kind_occurrence_and_path`, `a_reply_out_of_order_is_a_diff_at_the_first_mismatch`, `volatile_fields_never_differ`, `ignore_rules_drop_a_path_in_one_kind_with_wildcards`, `the_key_id_the_replay_never_sends_is_not_a_diff`
 - [x] **PLT-368** A region on its own NATS leaf node makes the account calls (create, permissions, bans, deletes, API keys, other regions' maintenance) when an operator account signed them: `open-shen-cli login` gets an operator token from sdk's `/operator/login` (password to sdk only, the failed-login limiter, 12 h `[sdk] operator_token_ttl_secs`, mode 0600 file), the admin server signs each call with it and sends only an HMAC over the subject, sender region, account, time, nonce and body; in-game `permission` lines are signed with the hash of the session's combo token, which the gate hands the game. sdk checks the 60 s window, the MAC against the account's live tokens, the nonce in `global_operator_nonces`, the account's standing, its nodes and the grant guard, writes an `account <id>` audit row, and keeps the unsigned rule otherwise. The console stays refused on a leaf region.
   - plan: 097
   - unit-tested: transport `the_signing_input_matches_the_golden_bytes`, `the_mac_matches_the_golden_vector`, `a_changed_subject_region_account_kind_time_nonce_or_body_fails_verification`, `a_proof_round_trips_through_the_envelope`, `a_signed_request_reaches_the_service_with_a_claim_its_key_verifies`, `a_signed_router_signs_the_signed_sdk_calls_only`; sdk `a_signature_inside_the_skew_is_accepted_and_one_past_it_refused`, `a_replayed_nonce_is_refused_by_every_sdk_on_the_bucket`, `without_the_nonce_bucket_a_signature_is_refused`, `an_expired_token_or_a_game_session_signs_nothing`, `a_banned_or_deleted_signer_is_refused`, `a_password_change_ends_operator_tokens`, `each_signed_operation_needs_its_nodes`, `the_grant_guard_runs_against_the_stored_sets`, `a_granted_signature_opens_the_signed_rpcs_to_a_region_account`, `a_valid_signature_names_its_account_and_a_bad_expired_or_replayed_one_none`, `a_signed_call_is_audited_as_its_account_with_the_relaying_region`, `operator_login_answers_a_token_that_logout_ends`, `a_players_login_signs_only_the_in_game_permission_commands`; game `only_a_player_caller_signs_with_its_logins_operator_key`; admin `the_operator_header_becomes_a_signing_key_and_the_token_is_dropped`; cli `login_writes_the_token_file_with_mode_0600`, `an_expired_token_file_is_not_sent`; gate `session_open_carries_the_hash_of_the_combo_token_and_never_the_token`; open-shen `every_leaf_region_imports_the_rpcs_an_operator_signs`

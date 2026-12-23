@@ -2858,3 +2858,12 @@ Legendary Key limit (a `[game.player.bag]` setting, default 3).
   `a_check_survives_unchecked_claims_of_its_op_on_either_side`,
   `a_combine_item_takes_exactly_its_count_and_makes_its_item` and
   `a_combine_whose_item_the_bag_cannot_hold_keeps_its_pieces`. In-game: ACC-380, not run.
+- [12-23-2026] (15:10:00) On `fix/client-7-3-server`: `ADD_SERVER_BUFF`, `ADD_CUR_HP`, `ADD_ITEM`,
+  `ADD_ELEM_ENERGY` and `ADD_ALL_ENERGY` join `ON_GAIN_OPS`. `consume` and the gain share one
+  `world_effect` per op: a grant pushes `UseGainedItem`, and the seam asks `gained_effects` for the
+  same `ItemEffect`s a used item gives. `ADD_ITEM` joins the grant like an on-gain chest's roll,
+  under the use item limit and the same nesting cap; `check_grant` and `loose_exceeded` count what
+  it adds, so an item whose output has no room is refused, not used up. Picked energy particles now
+  go through the grant. Still `None`: 121657 and 121737 (their `SET_OPEN_STATE`), the 7.2
+  `ADD_MAGNET_POWER` and `ADD_SNEZHNAYA_*` adsorbates. Tests written with the code, not seen failing
+  first. In-game: ACC-393, WLD-255 and WLD-256, not run.

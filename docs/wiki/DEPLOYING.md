@@ -142,7 +142,7 @@ Overrides add more: `OPEN_SHEN_KEYS` ([Private keys](#private-keys)),
 ([Regional NATS (leaf nodes)](#regional-nats-leaf-nodes)).
 
 `DISPATCH_REGIONS` gives each region a `title` and the client versions it accepts:
-`'{ eu = { title = "Europe", accept_versions = ["7.2"] } }'`. `GATE_ADDRESS` is the gate the
+`'{ eu = { title = "Europe", accept_versions = ["7.2", "7.3"] } }'`. `GATE_ADDRESS` is the gate the
 7.2 client is told about before it logs in. `GATE_ADDRESSES` gives a region its own gate for that
 request, keyed by the `region` query of the request, matched without case or surrounding spaces:
 `'{ na = "203.0.113.7:22103" }'`. What the 7.2 client sends as `region` is unverified until its
@@ -488,7 +488,7 @@ beside `eu` on the same host.
 
    ```dotenv
    REGIONS='["eu", "na"]'
-   DISPATCH_REGIONS='{ eu = { title = "Europe", accept_versions = ["7.2"] }, na = { title = "America", accept_versions = ["7.2"] } }'
+   DISPATCH_REGIONS='{ eu = { title = "Europe", accept_versions = ["7.2", "7.3"] }, na = { title = "America", accept_versions = ["7.2", "7.3"] } }'
    ```
 
 2. Apply it, which restarts sdk and dispatch:

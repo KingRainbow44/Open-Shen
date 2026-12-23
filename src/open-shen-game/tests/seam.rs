@@ -58,6 +58,8 @@ const KAEYA: AvatarId = AvatarId(10000015);
 const BENNETT: AvatarId = AvatarId(10000032);
 /// Teyvat Fried Egg: revives a fallen avatar, so a living one refuses it.
 const FRIED_EGG: ItemId = ItemId(108300);
+/// Used on gain: 3 energy for a Cryo avatar, 1 for another, before the team ratios.
+const CRYO_PARTICLE: ItemId = ItemId(2022);
 /// `SceneObj_Chest_Default_Lv1`, typed `Chest`.
 const COMMON_CHEST: GadgetId = GadgetId(70211101);
 /// `GadgetInteractExcelConfigData` row 1: costs one of item 100001.
@@ -311,6 +313,11 @@ impl Field {
 
     fn cur_hp(&self, avatar: Entity) -> f32 {
         self.world.get::<FightProps>(avatar).unwrap().cur_hp()
+    }
+
+    fn energy(&self, avatar: Entity) -> f32 {
+        let props = self.world.get::<FightProps>(avatar).unwrap();
+        props.energy().unwrap().1
     }
 
     /// A common chest a step from Kaeya, whose interaction costs one `COST_ITEM`.
@@ -614,6 +621,24 @@ fn a_rejected_item_use_leaves_inventory_and_hp_unchanged() {
     assert_eq!(used.retcode, Retcode::AVATAR_NOT_DEAD.0);
     assert_eq!(field.held(FRIED_EGG), 1);
     assert_eq!(field.cur_hp(kaeya), hp);
+}
+
+#[test]
+fn a_gained_energy_particle_fills_the_team_and_is_not_stored() {
+    let Some(pack) = pack_dir() else { return };
+    let mut field = Field::new(&pack);
+    let (kaeya, bennett) = (field.kaeya, field.bennett);
+    let reserve = OnField { slot: 1, weapon_id: EntityId::from_raw(0) };
+    field.world.entity_mut(bennett).insert(reserve);
+    let before = [field.energy(kaeya), field.energy(bennett)];
+
+    field.grant(CRYO_PARTICLE, 1);
+
+    let on_field = field.energy(kaeya) - before[0];
+    let off_field = field.energy(bennett) - before[1];
+    assert!(on_field > off_field, "{on_field} against {off_field}");
+    assert!(off_field > 0.0);
+    assert_eq!(field.held(CRYO_PARTICLE), 0);
 }
 
 #[cfg(feature = "feature-tower")]

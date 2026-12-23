@@ -468,7 +468,10 @@ anchor-snapped origin, not at 040's `begin_pos`, so 040's cell changes cannot st
    `find_group_count_map_`, and an out-of-range registered group is not in `wanted`), gets an
    unload deadline `now + unload_delay` (`force_unload_nodelay` means now); wanted again clears
    it. Due groups unload while `can_unload` holds, at most
-   `max_unloads_per_pass` per pass; the rest wait for the next pass.
+   `max_unloads_per_pass` per pass; the rest wait for the next pass. `can_unload` is official
+   `Group::canUnload`: always for a group the world's mode shuts out, else never while one of the
+   group's script timers runs (time axes do not count) or a `GroupLoadHooks::unload_holds` hook
+   says so.
 
 `requested` is set when an avatar enters a region whose script sets `is_trigger_reload_group`
 (official `Region::tryReloadGroupOnNextPlayerMove`, called from `Region::addEntity`), so the scene
@@ -2892,3 +2895,8 @@ In-game checks live in `docs/CATALOGUE.md` under the feature each proves:
   `scene_enter_done_adds_unlisted_npc_born_groups_at_suite_one_when_switched_on` and the game's
   `unlisted_npc_born_groups_stay_off_unless_switched_on` replace the on-by-default ones, seen
   failing first; the activity gate test switches the key on.
+- [12-23-2026] (15:10:00) On `fix/client-7-3-server`: an out-of-range group with a running script
+  timer no longer unloads after `unload_delay` and loses it (`can_unload`, step 3 above); quest
+  1009's torch groups 201052009 to 201052012, refreshed from another group, wait on such timers.
+  `a_group_out_of_range_stays_loaded_until_its_timer_fired` seen failing first; the time axis and
+  world mode tests passed before too and guard the limits. In-game: WLD-435, not run.

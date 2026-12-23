@@ -65,7 +65,7 @@ pub use stacks::{
 pub use use_item::cooldown::{ItemCooldowns, notify_all_cooldowns};
 pub use use_item::{
     ItemEffect, UseOpCheck, UseOpClaims, UsePlan, UseTarget, UseTargets, check_use,
-    claim_checked_use_op, claim_use_op, consume, selected_items,
+    claim_checked_use_op, claim_use_op, consume, gained_effects, selected_items,
 };
 pub use weapon::awaken::{
     AwakenPlan, Awakened, Refined, awaken, check_awaken, on_weapon_awaken, refine,
@@ -127,7 +127,7 @@ pub enum ItemClass {
 /// The ops a `useOnGain` material may carry.
 ///
 /// Features run some on `ItemUsed`, and the 7.2-only unlocks are only recorded in `UsedUnlocks`.
-const ON_GAIN_OPS: [ItemUseOp; 24] = [
+const ON_GAIN_OPS: [ItemUseOp; 29] = [
     ItemUseOp::GainNameCard,
     ItemUseOp::UnlockProfilePicture,
     ItemUseOp::GainAvatar,
@@ -152,6 +152,11 @@ const ON_GAIN_OPS: [ItemUseOp; 24] = [
     ItemUseOp::UnlockProfileFrame,
     ItemUseOp::AddAlchemySimItem,
     ItemUseOp::UnlockIceCreatureGadget,
+    ItemUseOp::AddItem,
+    ItemUseOp::AddElemEnergy,
+    ItemUseOp::AddAllEnergy,
+    ItemUseOp::AddCurHp,
+    ItemUseOp::AddServerBuff,
 ];
 
 /// Virtual items that are applied on gain and never stored.

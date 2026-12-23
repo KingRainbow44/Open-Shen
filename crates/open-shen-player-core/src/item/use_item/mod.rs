@@ -445,6 +445,7 @@ pub fn consume(world: &mut World, plan: UsePlan) -> Vec<ItemEffect> {
 
     let mut effects = Vec::new();
     for item_use in &row.item_use {
+        effects.extend(world_effect(item_use, row.use_target, count, &targets));
         match item_use.use_op {
             ItemUseOp::AddItem => {
                 let line = added_item(item_use, count);
@@ -469,27 +470,7 @@ pub fn consume(world: &mut World, plan: UsePlan) -> Vec<ItemEffect> {
                 let items = grant_selected_reward(world, player, item_use, option_idx);
                 effects.extend(picked(items));
             }
-            ItemUseOp::MakeGadget => effects.extend(made_gadget(item_use)),
-            ItemUseOp::AddElemEnergy => effects.extend(elem_energy(item_use, count)),
-            ItemUseOp::AddAllEnergy => {
-                let value = param_f32(item_use, 0).map(|value| value * count as f32);
-                effects.extend(value.map(|value| ItemEffect::AllEnergy { value }));
-            }
-            ItemUseOp::AddCurStamina => {
-                let points = param_f32(item_use, 0);
-                effects.extend(points.map(|points| ItemEffect::Stamina { points }));
-            }
             ItemUseOp::AddPersistStamina => add_persist_stamina(world, player, item_use, count),
-            ItemUseOp::AddCurHp => {
-                let hp = param_f32(item_use, 0).map(|hp| hp * count as f32);
-                effects.extend(hp.map(|hp| ItemEffect::CurHp { hp, avatars: targets.clone() }));
-            }
-            ItemUseOp::ReliveAvatar => {
-                effects.push(ItemEffect::Relive { avatars: targets.clone() })
-            }
-            ItemUseOp::AddServerBuff => {
-                effects.extend(server_buff(item_use, row.use_target, &targets));
-            }
             ItemUseOp::AddGadgetChainLevel => add_chain_levels(world, player, item_use, count),
             ItemUseOp::AddAvatarExtraProperty if row.use_target == ItemUseTarget::PlayerAvatar => {
                 add_extra_props(world, player, item_use, count, &targets);
@@ -506,6 +487,52 @@ pub fn consume(world: &mut World, plan: UsePlan) -> Vec<ItemEffect> {
     start(world, player, row.cd_group, row.cd_time_s);
 
     effects
+}
+
+/// What one op does to the world, `None` for an op of the player's own data.
+fn world_effect(
+    item_use: &ItemUse,
+    target: ItemUseTarget,
+    count: u32,
+    avatars: &[Guid],
+) -> Option<ItemEffect> {
+    match item_use.use_op {
+        ItemUseOp::MakeGadget => made_gadget(item_use),
+        ItemUseOp::AddElemEnergy => elem_energy(item_use, count),
+        ItemUseOp::AddAllEnergy => {
+            let value = param_f32(item_use, 0)? * count as f32;
+            Some(ItemEffect::AllEnergy { value })
+        }
+        ItemUseOp::AddCurStamina => {
+            let points = param_f32(item_use, 0)?;
+            Some(ItemEffect::Stamina { points })
+        }
+        ItemUseOp::AddCurHp => {
+            let hp = param_f32(item_use, 0)? * count as f32;
+            Some(ItemEffect::CurHp { hp, avatars: avatars.to_vec() })
+        }
+        ItemUseOp::ReliveAvatar => Some(ItemEffect::Relive { avatars: avatars.to_vec() }),
+        ItemUseOp::AddServerBuff => server_buff(item_use, target, avatars),
+        _ => None,
+    }
+}
+
+/// The world effects of a material used on gain, its player side having run in the grant.
+pub fn gained_effects(
+    data: &ResourcePack,
+    item: ItemId,
+    count: u32,
+    targets: &UseTargets,
+) -> Result<Vec<ItemEffect>, Retcode> {
+    let row = data.item().materials.get(item);
+    let row = row.ok_or(Retcode::ITEM_NOT_USABLE)?;
+    let avatars: Vec<Guid> = use_targets(row.use_target, targets)?
+        .iter()
+        .map(|target| target.guid)
+        .collect();
+    let effect = |item_use| world_effect(item_use, row.use_target, count, &avatars);
+
+    Ok(row.item_use.iter().filter_map(effect).collect())
 }
 
 /// Adds param 0 times the count to the persisted stamina limit, in stamina, not hundredths.
@@ -644,7 +671,7 @@ fn open_chest(world: &mut World, player: Entity, item_use: &ItemUse, count: u32)
 }
 
 /// `["106", "60"]`: the item and how many per use.
-fn added_item(item_use: &ItemUse, count: u32) -> Option<ItemCount> {
+pub(super) fn added_item(item_use: &ItemUse, count: u32) -> Option<ItemCount> {
     let item = ItemId(item_use.use_param.first()?.parse().ok()?);
     let each: u32 = item_use.use_param.get(1)?.parse().ok()?;
 
@@ -777,8 +804,8 @@ mod tests {
         BLANK_FORMULA, BUFF_DISH, CHAIN_ITEM, CLAIMABLE, DULL_BLADE, ENERGY_DISH, EXTRA_PROP,
         EXTRA_PROP_ITEM, FINE_ORE, FORGE_FORMULA, FRAGILE_RESIN, GADGET_ITEM, HEAL_DISH, HP_ITEM,
         Harness, ITEM_CHAIN, ITEM_SELECTOR, LOOT_CHEST, ORE, ORE_PIECE, ORE_SELECTOR, REVIVE_DISH,
-        REWARD_SELECTOR, SINGLE, SINGLE_PIECE, STAMINA_DISH, STAMINA_LIMIT_ITEM, STRAY_COMBINE,
-        STRAY_FORGE, STRAY_RECIPE, STRAY_SUITE_SCROLL, SUITE_SCROLL, test_pack,
+        REWARD_SELECTOR, SCARLET_QUARTZ, SINGLE, SINGLE_PIECE, STAMINA_DISH, STAMINA_LIMIT_ITEM,
+        STRAY_COMBINE, STRAY_FORGE, STRAY_RECIPE, STRAY_SUITE_SCROLL, SUITE_SCROLL, test_pack,
     };
     use crate::item::{EquipInit, count, grant, grant_equipment};
     use crate::scene_progress::GadgetChains;
@@ -898,6 +925,16 @@ mod tests {
         let props = &sources.get(PropSource::Extra).unwrap().0;
         assert_eq!(props, &[(FightProp::BaseAttack, 6.0)]);
         assert_eq!(count(&harness.world, harness.player, EXTRA_PROP_ITEM), 2);
+    }
+
+    #[test]
+    fn a_gained_scarlet_quartz_buffs_the_team_for_its_seconds() {
+        let targets = team_of(&[ALIVE], None);
+
+        let effects = gained_effects(&test_pack(), SCARLET_QUARTZ, 1, &targets).unwrap();
+
+        let buff = ItemEffect::TeamBuff { buff: 500_101, duration_ms: 25_000 };
+        assert_eq!(effects, [buff]);
     }
 
     #[test]

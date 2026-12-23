@@ -1,4 +1,4 @@
-//! `GalleryKind` from the 7.2 type names and the kind table a gallery's own module fills.
+//! `GalleryKind` from the client's type names and the kind table a gallery's own module fills.
 
 pub mod balloon;
 pub mod bounce_conjuring;
@@ -27,7 +27,7 @@ use crate::gallery::{SettleDetail, StopReason};
 
 macro_rules! gallery_kinds {
     ($($variant:ident => $name:literal,)*) => {
-        /// One variant per `GALLERY_TYPE_*` of the 7.2 table, a newer name reading as `Unknown`.
+        /// One variant per 7.2 and 7.3 `GALLERY_TYPE_*`, a newer name reads as `Unknown`.
         #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
         pub enum GalleryKind {
             $($variant,)*
@@ -65,6 +65,7 @@ gallery_kinds! {
     AquariumDiving => "GALLERY_TYPE_AQUARIUM_DIVING",
     AquariumFishing => "GALLERY_TYPE_AQUARIUM_FISHING",
     AquariumPlayArea => "GALLERY_TYPE_AQUARIUM_PLAY_AREA",
+    AqTraining => "GALLERY_TYPE_AQ_TRAINING",
     ArenaChallenge => "GALLERY_TYPE_ARENA_CHALLENGE",
     ArenaChallengeV5 => "GALLERY_TYPE_ARENA_CHALLENGE_V5",
     AsyncPerformance => "GALLERY_TYPE_ASYNC_PERFORMANCE",
@@ -128,6 +129,7 @@ gallery_kinds! {
     FilmfestBallGame => "GALLERY_TYPE_FILMFEST_BALL_GAME",
     FilmfestBattle => "GALLERY_TYPE_FILMFEST_BATTLE",
     FilmfestSniper => "GALLERY_TYPE_FILMFEST_SNIPER",
+    FindFault => "GALLERY_TYPE_FIND_FAULT",
     FirmamentShowcase => "GALLERY_TYPE_FIRMAMENT_SHOWCASE",
     Fish => "GALLERY_TYPE_FISH",
     FishingJoy => "GALLERY_TYPE_FISHING_JOY",
@@ -181,6 +183,7 @@ gallery_kinds! {
     MakeoverNightwatLantern => "GALLERY_TYPE_MAKEOVER_NIGHTWAT_LANTERN",
     MapMark => "GALLERY_TYPE_MAP_MARK",
     MateCompete => "GALLERY_TYPE_MATE_COMPETE",
+    Metatron => "GALLERY_TYPE_METATRON",
     MistTrial => "GALLERY_TYPE_MIST_TRIAL",
     MonsterSnap => "GALLERY_TYPE_MONSTER_SNAP",
     MonsterVsMonsterAttack => "GALLERY_TYPE_MONSTER_VS_MONSTER_ATTACK",
@@ -204,6 +207,7 @@ gallery_kinds! {
     NatlanParkour => "GALLERY_TYPE_NATLAN_PARKOUR",
     NatlanRace => "GALLERY_TYPE_NATLAN_RACE",
     NatlanStylize => "GALLERY_TYPE_NATLAN_STYLIZE",
+    NingluTownShoot => "GALLERY_TYPE_NINGLU_TOWN_SHOOT",
     NodkraiTourFight => "GALLERY_TYPE_NODKRAI_TOUR_FIGHT",
     NodkraiTourHack => "GALLERY_TYPE_NODKRAI_TOUR_HACK",
     NodkraiTourParkour => "GALLERY_TYPE_NODKRAI_TOUR_PARKOUR",
@@ -236,6 +240,7 @@ gallery_kinds! {
     SalvagePrevent => "GALLERY_TYPE_SALVAGE_PREVENT",
     SandwormCannon => "GALLERY_TYPE_SANDWORM_CANNON",
     Saurus1V3 => "GALLERY_TYPE_SAURUS_1V3",
+    SeatArrangement => "GALLERY_TYPE_SEAT_ARRANGEMENT",
     ShortVideo => "GALLERY_TYPE_SHORT_VIDEO",
     SlimeCannon => "GALLERY_TYPE_SLIME_CANNON",
     SnowBallFight => "GALLERY_TYPE_SNOW_BALL_FIGHT",
@@ -254,6 +259,8 @@ gallery_kinds! {
     SumoCombat => "GALLERY_TYPE_SUMO_COMBAT",
     SwordWay => "GALLERY_TYPE_SWORD_WAY",
     TargetShooting => "GALLERY_TYPE_TARGET_SHOOTING",
+    TartagliaFight => "GALLERY_TYPE_TARTAGLIA_FIGHT",
+    TartagliaHelp => "GALLERY_TYPE_TARTAGLIA_HELP",
     TeamChain => "GALLERY_TYPE_TEAM_CHAIN",
     TeyvatDispatch => "GALLERY_TYPE_TEYVAT_DISPATCH",
     TeyvatFlight => "GALLERY_TYPE_TEYVAT_FLIGHT",
@@ -279,6 +286,9 @@ gallery_kinds! {
     TrialAvatarTutorial => "GALLERY_TYPE_TRIAL_AVATAR_TUTORIAL",
     Triathlon => "GALLERY_TYPE_TRIATHLON",
     UgcDungeon => "GALLERY_TYPE_UGC_DUNGEON",
+    VennessaEventBattle => "GALLERY_TYPE_VENNESSA_EVENT_BATTLE",
+    VennessaEventParkour => "GALLERY_TYPE_VENNESSA_EVENT_PARKOUR",
+    VennessaEventUndercover => "GALLERY_TYPE_VENNESSA_EVENT_UNDERCOVER",
     VineManRun => "GALLERY_TYPE_VINE_MAN_RUN",
     VintageHunting => "GALLERY_TYPE_VINTAGE_HUNTING",
     Watergun => "GALLERY_TYPE_WATERGUN",

@@ -56,10 +56,13 @@ The first rows of the 7.2 pack, for example:
 22	GACHA_TYPE_STANDARD	GachaShowPanel_A022	893
 ```
 
-The game leaves out every row whose art the 7.2 client does not have: a `gachaPrefabPath` or
-`gachaPreviewPrefabPath` of `GachaShowPanel_A316` or later. In the 7.2 pack, these are rows 316,
-317 and 318. The game logs `gacha banner <id> dropped` once for each of them, and an entry that
-names one of them never opens.
+With a 7.2 pack, the game leaves out every row whose art the 7.2 client does not have: a
+`gachaPrefabPath` or `gachaPreviewPrefabPath` of `GachaShowPanel_A316` or later. In the 7.2 pack,
+these are rows 316, 317 and 318. The game logs `gacha banner <id> dropped` once for each of them,
+and an entry that names one of them never opens.
+
+A pack for the 7.3 client keeps every row. In a region that accepts both
+clients, the game shows and opens these banners only for players on the 7.3 client.
 
 ## Permanent banners
 

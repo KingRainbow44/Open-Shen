@@ -190,12 +190,11 @@ elemental energy, in-scene stamina, server buffs, satiation, element auras and s
 - `src/testing.rs`: Test harness: one scene, its owner viewing it, creatures placed by hand.
 - `src/vitals/energy.rs`: `EnergyGain`, `FieldPosition`, `EnergyRatios`
   (`CONST_VALUE_ENERGY_RECHANGE_RATIO`), `ball_energy`, `energy_element`, `add_energy` (one avatar
-  or the scene team), `item_energy` and `use_energy_item` (the `ITEM_USE_ADD_ELEM_ENERGY` and
-  `ITEM_USE_ADD_ALL_ENERGY` uses, from the player's current avatar, each gain emitting
-  `ElementEnergyItemUsed`), `clear_energy`,
+  or the scene team, a team gain emitting `ElementEnergyItemUsed`), `item_energy` (the
+  `ITEM_USE_ADD_ELEM_ENERGY` and `ITEM_USE_ADD_ALL_ENERGY` uses as an `EnergyGain`), `clear_energy`,
   `zero_energy` (on an avatar's death, and before the quest element change swaps its depot),
-  `add_special_energy` and `clear_special_energy` (Mavuika's and Skirk's gauge, which no
-  particle, item or `ReviveElemEnergy` reaches).
+  `add_special_energy` and `clear_special_energy` (Mavuika's and Skirk's gauge, which no particle,
+  item or `ReviveElemEnergy` reaches).
 - `src/vitals/mod.rs`: Vitals module list.
 - `src/vitals/satiation.rs`: `Satiation`, `SatiationParams` (`CONST_VALUE_SATIATION_PARAM`), official
   `refresh`, `is_full` and `add`, `satiation_full`, `add_satiation` (props 1003 and 1004, then

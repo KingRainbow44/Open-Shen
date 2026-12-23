@@ -93,7 +93,7 @@ and the save parts.
   `ServerLuaTriggerEvent` executor into world-ability's `Executors`).
 - `src/load.rs`: `GroupLoadConfig`, `GroupLoadHooks` (048's steps after the restore, after a
   suite pick that changes the saved suite and after the suites; `unload_holds`, other crates'
-  legs of official `canUnload`), `GroupReload`,
+  legs of official `canUnload`, whose script timer leg is here), `GroupReload`,
   `load_around_anchors`, validity, `load_group` (with official `cleanBin` when the suite pick
   changes the saved suite or finds it gone, which also drops the saved extra suites),
   `unload_group` (will-unload held as `WillUnloadPending` inside a Lua call, run when the unload
