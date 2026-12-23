@@ -141,6 +141,25 @@ pub fn upgrade_skill(world: &mut World, plan: SkillPlan) -> u32 {
     *level += 1;
     let new_level = *level;
     world.entity_mut(avatar).insert(depots);
+    let change = SkillChange { skill, old_level, new_level };
+    announce_skill_changes(world, avatar, current, &[change]);
+
+    new_level
+}
+
+struct SkillChange {
+    skill: SkillId,
+    old_level: u32,
+    new_level: u32,
+}
+
+/// Rebuilds the avatar, then a notify for each change and `SkillUpgraded` for each level gained.
+fn announce_skill_changes(
+    world: &mut World,
+    avatar: Entity,
+    depot: SkillDepotId,
+    changes: &[SkillChange],
+) {
     props::rebuild_talent(world, avatar);
     info::write_scene_info(world, avatar);
 
@@ -148,24 +167,26 @@ pub fn upgrade_skill(world: &mut World, plan: SkillPlan) -> u32 {
         owner_of(world, avatar),
         world.get::<ObjectGuid>(avatar).map(|guid| guid.0),
     ) else {
-        return new_level;
+        return;
     };
 
-    let notify = AvatarSkillChangeNotify {
-        avatar_guid: guid.0,
-        entity_id: info::entity_id(world, avatar),
-        skill_depot_id: current.0,
-        avatar_skill_id: skill.0,
-        old_level,
-        cur_level: new_level,
-        ..Default::default()
-    };
+    for &SkillChange { skill, old_level, new_level } in changes {
+        let notify = AvatarSkillChangeNotify {
+            avatar_guid: guid.0,
+            entity_id: info::entity_id(world, avatar),
+            skill_depot_id: depot.0,
+            avatar_skill_id: skill.0,
+            old_level,
+            cur_level: new_level,
+            ..Default::default()
+        };
 
-    send(world, Recipient::Player(uid), notify);
-    let kind = PlayerEventKind::SkillUpgraded { guid, skill, level: new_level };
-    emit_player(world, player, kind);
-
-    new_level
+        send(world, Recipient::Player(uid), notify);
+        for level in old_level + 1..=new_level {
+            let kind = PlayerEventKind::SkillUpgraded { guid, skill, level };
+            emit_player(world, player, kind);
+        }
+    }
 }
 
 /// Its checks before the payment.
