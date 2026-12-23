@@ -12659,6 +12659,8 @@ Crates: feature-exploration (`offering/mod.rs`, `open_world/routine.rs`), script
     @s 4400 1` and `give @s 107026 15`, offer at Si Long up to level 3 and claim its level 2 and 3
     rewards; both pay their items. With both rows' `sourceType` set to 2002 instead, another
     account claims both and nothing arrives.
+  - unit-tested: feature-exploration `a_map_tip_gets_the_offerings_data_or_a_refusal_for_an_unknown_one`
+  - [ ] **In-game:** open the map and select the mark of a Snezhnaya or Nod-Krai offering; its tip shows the level and the reward row, not an empty one.
 - [x] **FEA-142** An offering level-up tells its group the new level (`NotifyOfferingGroup`) and sets its gadget chain level (`SET_GADGET_CHAIN_LEVEL`), kept across a relog; scripts read it with `GetOfferingLevel`.
   - unit-tested: feature-exploration `a_level_up_asks_its_group_to_hear_the_new_level`, `a_level_up_sets_its_gadget_chain_level`, `a_chain_action_needs_a_chain_and_a_level`, `each_level_reached_emits_offering_level_changed`; script-feature-exploration `get_offering_level_reads_the_owners_offering_and_0_without_a_record`
   - see also: ACC-200, ACC-271
