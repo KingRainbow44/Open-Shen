@@ -328,7 +328,7 @@ fn peer_state(
         }
 
         let invokes: Vec<AbilityInvokeEntry> = instances
-            .filter_map(|instance| ability_add(names, *id, instance))
+            .map(|instance| ability_add(names, *id, instance))
             .collect();
         if !invokes.is_empty() {
             team_abilities.push(ClientAbilityChangeNotify {
@@ -351,26 +351,20 @@ fn peer_state(
 }
 
 /// The owner's client adds its team abilities by name.
-///
-/// One under an unnamed override is left out.
-fn ability_add(
-    names: &KeyNames,
-    holder_id: u32,
-    instance: &AbilityInstance,
-) -> Option<AbilityInvokeEntry> {
-    let override_name = match instance.override_name {
-        DEFAULT_OVERRIDE => "Default",
-        key => names.get(key)?,
+fn ability_add(names: &KeyNames, holder_id: u32, instance: &AbilityInstance) -> AbilityInvokeEntry {
+    let ability_override = match instance.override_name {
+        DEFAULT_OVERRIDE => named_string("Default"),
+        key => key_string(names, key),
     };
     let ability = AbilityAppliedAbility {
         ability_name: Some(named_string(&instance.config.name)),
-        ability_override: Some(named_string(override_name)),
+        ability_override: Some(ability_override),
         override_map: named_overrides(names, instance),
         instanced_ability_id: instance.id.0,
         ..AbilityAppliedAbility::default()
     };
 
-    Some(AbilityInvokeEntry {
+    AbilityInvokeEntry {
         entity_id: holder_id,
         head: Some(AbilityInvokeEntryHead::default()),
         ability_data: AbilityData::AbilityMetaAddNewAbility(AbilityMetaAddAbility {
@@ -379,7 +373,7 @@ fn ability_add(
         }),
         forward_type: ForwardType::TO_ALL_EXCEPT_CUR,
         ..AbilityInvokeEntry::default()
-    })
+    }
 }
 
 fn named_string(name: &str) -> AbilityString {
@@ -389,19 +383,22 @@ fn named_string(name: &str) -> AbilityString {
     }
 }
 
-/// The client's own map by name.
-///
-/// A key no client named is left out.
+/// By its name, else by its hash, which a client told to use ability hashes reads too.
+fn key_string(names: &KeyNames, key: AbilityKey) -> AbilityString {
+    names
+        .get(key)
+        .map_or_else(|| hash_string(key.0.0), named_string)
+}
+
+/// The client's own map.
 fn named_overrides(names: &KeyNames, instance: &AbilityInstance) -> Vec<AbilityScalarValueEntry> {
     instance
         .overrides
         .iter()
-        .filter_map(|(key, value)| {
-            Some(AbilityScalarValueEntry {
-                key: Some(named_string(names.get(key)?)),
-                value: Some(ability_scalar_value_entry::Value::FloatValue(value)),
-                ..AbilityScalarValueEntry::default()
-            })
+        .map(|(key, value)| AbilityScalarValueEntry {
+            key: Some(key_string(names, key)),
+            value: Some(ability_scalar_value_entry::Value::FloatValue(value)),
+            ..AbilityScalarValueEntry::default()
         })
         .collect()
 }
@@ -1098,7 +1095,24 @@ mod tests {
         Peers { harness, host_id, team_id, team_ability, guest_id }
     }
 
-    /// What the guest is owed of the host: the named overrides, then the shared adds.
+    /// The named override by its name and the other by its hash, sorted by hash.
+    fn host_overrides() -> Vec<AbilityScalarValueEntry> {
+        let entry = |key: AbilityString, value| AbilityScalarValueEntry {
+            key: Some(key),
+            value: Some(ability_scalar_value_entry::Value::FloatValue(value)),
+            ..AbilityScalarValueEntry::default()
+        };
+        let (shield, unnamed) = (key_hash("ShieldTime"), key_hash("Unnamed"));
+        let mut overrides = [
+            (shield, entry(named_string("ShieldTime"), 20.0)),
+            (unnamed, entry(hash_string(unnamed.0.0), 1.0)),
+        ];
+        overrides.sort_by_key(|(key, _)| *key);
+
+        overrides.map(|(_, entry)| entry).to_vec()
+    }
+
+    /// What the guest is owed of the host: its overrides, then the shared adds.
     fn host_state(peers: &Peers) -> Vec<AbilityInvokeEntry> {
         use open_shen_proto::game::{
             AbilityInvokeEntryHead, AbilityMetaModifierChange, AbilityMetaReInitOverrideMap,
@@ -1120,14 +1134,7 @@ mod tests {
                 ..AbilityInvokeEntryHead::default()
             },
             AbilityData::AbilityMetaReinitOverridemap(AbilityMetaReInitOverrideMap {
-                override_map: vec![AbilityScalarValueEntry {
-                    key: Some(AbilityString {
-                        r#type: Some(ability_string::Type::Str("ShieldTime".to_owned())),
-                        ..AbilityString::default()
-                    }),
-                    value: Some(ability_scalar_value_entry::Value::FloatValue(20.0)),
-                    ..AbilityScalarValueEntry::default()
-                }],
+                override_map: host_overrides(),
                 ..AbilityMetaReInitOverrideMap::default()
             }),
         );

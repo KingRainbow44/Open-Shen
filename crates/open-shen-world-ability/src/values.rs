@@ -21,7 +21,7 @@ const SERVER_GLOBAL_PREFIX: &str = "SGV_";
 
 /// Override keys under the names clients sent them.
 ///
-/// The 7.2 client reads no hashed key.
+/// A client told to use ability hashes sends most without one.
 #[derive(Resource, Default)]
 pub(crate) struct KeyNames(BTreeMap<AbilityKey, String>);
 
@@ -240,8 +240,8 @@ pub(crate) fn set_global_value(
     entry: &AbilityScalarValueEntry,
 ) -> Result<bool, AbilityError> {
     let (key, text) = key_of(entry.key.as_ref())?;
-    if text.is_some_and(|text| text.starts_with(SERVER_GLOBAL_PREFIX)) {
-        debug!("{entity}: client write to server global value {text:?} ignored");
+    if is_server_key(world, key, text) {
+        debug!("{entity}: client write to server global value {key:?} {text:?} ignored");
         return Ok(false);
     }
 
@@ -255,6 +255,16 @@ pub(crate) fn set_global_value(
     values.0.insert(key, value);
 
     Ok(true)
+}
+
+/// A hash cannot show its prefix, so a nameless key is looked up in the pack's.
+fn is_server_key(world: &World, key: AbilityKey, text: Option<&str>) -> bool {
+    match text {
+        Some(text) => text.starts_with(SERVER_GLOBAL_PREFIX),
+        None => world
+            .get_resource::<GameData>()
+            .is_some_and(|data| data.0.ability().server_value_keys.contains(&key)),
+    }
 }
 
 pub(crate) fn clear_global_value(
@@ -388,7 +398,7 @@ mod tests {
     use open_shen_types::Vec3;
 
     use super::*;
-    use crate::testing::{Harness, OWNER};
+    use crate::testing::{Harness, OWNER, SERVER_VALUE};
 
     fn entry(key: ability_string::Type, value: f32) -> AbilityScalarValueEntry {
         AbilityScalarValueEntry {
@@ -412,6 +422,21 @@ mod tests {
 
         let values = world.get::<GlobalValues>(entity).unwrap();
         assert_eq!(values.get(key_hash("SGV_Shield")), None);
+        assert_eq!(values.get(key_hash("Charge")), Some(2.0));
+    }
+
+    #[test]
+    fn a_client_write_to_a_hashed_sgv_key_is_ignored_and_to_another_hash_taken() {
+        let mut harness = Harness::new();
+        let avatar = harness.world.spawn_empty().id();
+        let hashed = |name| entry(ability_string::Type::Hash(key_hash(name).0.0), 2.0);
+        let world = &mut harness.world;
+
+        assert!(!set_global_value(world, avatar, &hashed(SERVER_VALUE)).unwrap());
+        assert!(set_global_value(world, avatar, &hashed("Charge")).unwrap());
+
+        let values = world.get::<GlobalValues>(avatar).unwrap();
+        assert_eq!(values.get(key_hash(SERVER_VALUE)), None);
         assert_eq!(values.get(key_hash("Charge")), Some(2.0));
     }
 

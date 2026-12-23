@@ -352,9 +352,13 @@ pub(crate) fn ability_tables() -> AbilityTables {
             }],
         )
         .unwrap(),
+        server_value_keys: [key_hash(SERVER_VALUE)].into(),
         ..AbilityTables::default()
     }
 }
+
+/// The one `SGV_` key the test configs name.
+pub(crate) const SERVER_VALUE: &str = "SGV_Test_Charge";
 
 /// The feature tag group of the test avatar and monster rows.
 pub(crate) const FEATURE_GROUP: u32 = 10_000_002;
