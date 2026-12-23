@@ -6750,9 +6750,10 @@ Crates: world-gadget (`monster/mod.rs`, `monster/level.rs`). Plans: 049, 042, 05
   `SceneMonsterInfo.mark_flag`), 0 when the script sets none.
   - unit-tested: world-gadget `a_group_monster_appears_with_its_script_mark_flag`; lua
     `monster_extraction_reads_mark_flag_and_zero_without_one`
-  - [ ] **In-game:** walk to group 133004163 (scene 3) until config 163001 (monster 28023001)
-    appears; its `SceneEntityAppearNotify` carries `mark_flag` 1.
+  - [ ] **In-game:** `tp @s 2023 266 -171 3`, then `dynamicgroup reg @s 133004163`; config 163001
+    (monster 28023001) appears, its `SceneEntityAppearNotify` carrying `mark_flag` 1.
     - FAIL 2026-12-06 C-46: on a walk (and a teleport) onto group 133004163 nothing loaded it (`dynamic_load = true` in block 3004): no log line names the group, no appear carries config 163001 and no 28023001 shows on the client.
+    - Reworded for rerun: no server change; a `dynamic_load` group loads only once a quest or script registers it, as official, and nothing registers 133004163 in the pack. Every scene 3 group with a `mark_flag` monster in its first suite is one, so the check registers it by command.
 - [x] **WLD-431** A monster appears with the attack target its authority client last set (official
   `SceneMonsterInfo.attack_target_id`), 0 before any.
   - unit-tested: world-gadget `a_monster_appears_with_the_attack_target_its_client_last_set`
