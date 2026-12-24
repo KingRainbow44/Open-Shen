@@ -169,9 +169,46 @@ fn is_init_config(script: &GroupScript, suite: u32, from: FromGroup) -> bool {
     }
 }
 
+/// Saves hold loot taken before its script said `isOneoff`, and a refresh would bring it back.
+///
+/// Skips other dead gadgets, a script may have removed them.
+pub(crate) fn recover_oneoff_loot(world: &mut World, group: Entity) {
+    let (Some(held), Some(records)) = (world.get::<Group>(group), world.get::<GroupRecords>(group))
+    else {
+        return;
+    };
+
+    // A bumped version forgets its one-offs, so we can't tell those from an old save's.
+    let version = held.entry.replaceable.map_or(0, |entry| entry.version);
+    if version != 0 {
+        return;
+    }
+
+    let taken = records
+        .opened_chests
+        .iter()
+        .chain(records.gather_refresh.keys());
+    let oneoffs: Vec<_> = taken
+        .map(|config| FromGroup {
+            group,
+            group_id: held.key.group,
+            config_id: *config,
+            kind: MemberKind::Gadget,
+        })
+        .filter(|from| script_oneoff(world, &held.script, *from) == Some(true))
+        .map(|from| (from.kind, from.config_id))
+        .collect();
+
+    if let Some(mut records) = world.get_mut::<GroupRecords>(group) {
+        for key in oneoffs {
+            records.oneoff_dead.entry(key).or_insert(version);
+        }
+    }
+}
+
 /// `None` when the script has no such monster or gadget.
 ///
-/// The viewpoint overlay adds gadgets.
+/// The viewpoint overlay adds gadgets. A boss chest never counts, its boss comes back.
 fn script_oneoff(world: &World, script: &GroupScript, from: FromGroup) -> Option<bool> {
     match from.kind {
         MemberKind::Monster => script
@@ -183,7 +220,11 @@ fn script_oneoff(world: &World, script: &GroupScript, from: FromGroup) -> Option
             .gadgets
             .iter()
             .find(|gadget| gadget.config_id == from.config_id)
-            .map(|gadget| gadget.is_oneoff || overlay_oneoff(world, from)),
+            .map(|gadget| {
+                let oneoff = gadget.is_oneoff || overlay_oneoff(world, from);
+
+                oneoff && gadget.boss_chest.is_none()
+            }),
         _ => None,
     }
 }

@@ -4148,7 +4148,14 @@ Crates: world-group (`persist.rs`, `records.rs`, `scripts/oneoff_gather.rs`). Pl
   - unit-tested: world-group
     `a_oneoff_killed_outside_the_current_suite_keeps_only_its_oneoff_record`,
     `one_off_gather_points_are_indexed_by_type_and_remote_cell`,
-    `the_dead_one_offs_of_a_group_are_read_loaded_then_saved`
+    `the_dead_one_offs_of_a_group_are_read_loaded_then_saved`,
+    `a_refresh_keeps_loot_taken_before_its_script_said_oneoff`,
+    `an_old_save_recovers_no_oneoffs_where_the_entry_version_forgets_them`; world-gadget
+    `loot_taken_before_its_script_said_oneoff_stays_gone_past_its_respawn`
+  - [ ] **In-game:** on a pack before the chests of the newer regions became one-off, open chest
+    28001 of group 610104028 (scene 101) and pick an oculus of a newer region; switch to the pack
+    where both are one-off, `time shift +3d` and log in; neither is there again, while the camp's
+    monsters are back.
   - [ ] **In-game:** pick an Anemoculus, relog and walk past its spot; it stays gone, while a killed
     hilichurl of a nearby camp is back after its refresh.
 - [x] **WLD-148** A monster a script creates outside its suites (persistent `CreateMonster`) is
@@ -5116,7 +5123,7 @@ Crates: world-gadget (`gadget/mod.rs`, `gadget/state.rs`, `gear.rs`, `interact/`
     offers its prompt and opens.
 - [x] **WLD-217** Interactions (`GadgetInteractReq`) check visibility and distance
   (`CONST_VALUE_DISTANCE_CHECK`, 50 m fallback), log rejects at intervals, refuse disabled gadgets
-  and unbuilt conditions, and answer a start op with no reward.
+  and unbuilt conditions (only the player's level is built), and answer a start op with no reward.
   - unit-tested: world-gadget `plan_refuses_a_disabled_gadget`,
     `plan_refuses_a_gadget_beyond_the_reject_distance`,
     `plan_accepts_a_gadget_at_the_reject_distance`,
@@ -5124,11 +5131,15 @@ Crates: world-gadget (`gadget/mod.rs`, `gadget/state.rs`, `gear.rs`, `interact/`
     `an_unseen_gadget_does_not_exist_for_the_player`,
     `reachable_hands_back_a_near_gadget_and_refuses_a_far_or_unseen_one`,
     `a_start_op_plans_no_reward`, `an_unbuilt_interact_condition_refuses_the_interaction`,
+    `a_player_level_condition_opens_at_its_level`,
     `a_gadget_without_an_interaction_refuses_it`, `an_interact_row_state_action_sets_the_state`,
     `a_reject_is_folded_into_the_players_log_record`, `interact_distance_reads_both_const_rows`,
     `interact_distance_falls_back_to_50_without_the_row`,
     `the_reject_log_flushes_on_the_first_record_then_once_per_interval`,
     `the_beyond_log_aggregate_flushes_only_within_its_window_limit`
+  - [ ] **In-game:** at adventure rank 44, use the treasure gate of group 133611516 (scene 3, gadget
+    73070146) with its key; it refuses and the key stays. At 45 the key goes and the gate turns to
+    state 201.
   - [x] **In-game:** interact with a chest at the first moment the client offers it; the server
     never answers `DISTANCE_LONG`.
   - [x] **In-game:** `give @<uid> 107006 1`, `tp @<uid> 1586 280 -1507` and open the Shrine of Depths of group 133001328 (config 328001, gadget 70360041) with its key; the key is used and the shrine opens.
@@ -5221,7 +5232,7 @@ Crates: world-gadget (`chest/mod.rs`, `loot/trifle.rs`), game seam (`interact.rs
   - unit-tested: world-gadget `a_chest_without_a_chest_drop_id_or_drop_tag_falls_back`,
     `a_chest_whose_drop_tag_has_no_rows_falls_back`, `a_chest_whose_drop_the_pack_lacks_falls_back`,
     `a_chest_drop_id_the_pack_lacks_gives_way_to_the_drop_tag_row`,
-    `a_drop_tag_below_its_lowest_min_level_falls_back_at_level_one`,
+    `a_chest_without_a_level_pays_its_drop_tag_at_level_one`,
     `fallback_kinds_follow_the_boss_resin_then_the_config_name`,
     `each_fallback_kind_rolls_its_3_4_tag_under_the_tag_drops_source_type`,
     `every_fallback_tag_rolls_from_level_one_in_the_real_pack`,
@@ -5240,6 +5251,8 @@ Crates: world-gadget (`chest/mod.rs`, `loot/trifle.rs`), game seam (`interact.rs
     name a chest its group script lacks and 27 a group the pack has no script for) / the other
     chests without a drop open with a fallback, not their own drop
   - waiting: server data (079 "Chest drop fields in group scripts")
+  - [ ] **In-game:** open junk mora box 176010 of group 133004176 (scene 3), whose script names no
+    level; it gives Mora only, no Primogems, books or materials.
   - [ ] **In-game:** `tp @s -746 242 9593 3` (scene 3 group 133508409, Natlan) and open search
     point 409001 (gadget 70210101) and Nata crude chest 409003 (gadget 73003003), neither of which
     names a drop; both open (`GadgetInteractRsp` retcode 0, no -1) and fade; the search point's
@@ -5441,9 +5454,12 @@ Crates: world-gadget (`chest/blossom.rs`, `chest/boss.rs`, `loot/reward.rs`, `ch
     `a_claim_rolls_the_drop_tag_at_the_bosss_level_not_the_chests`,
     `each_claim_leaves_the_chest_opened_and_the_last_one_destroys_it`,
     `an_unclaimed_chest_goes_at_its_life_time`,
+    `a_boss_chest_its_script_calls_oneoff_comes_again_with_the_next_boss`,
     `a_reloaded_group_brings_its_boss_chest_back_with_its_claims_and_timer`,
     `a_clock_set_back_keeps_a_boss_chest_its_remaining_life_across_a_reload`
   - waiting: server data (079 "Boss and blossom chests": the drop rows of the world bosses newer than 3.4)
+  - [ ] **In-game:** defeat the boss of group 133102769 (scene 3) and claim its chest, whose script
+    says one-off; defeat it again after its refresh and a new chest stands there to claim.
   - [x] **In-game:** with at least 40 Original Resin, defeat the Electro Hypostasis (scene 3, group
     133001313); its chest (config 3279) appears, opens for 40 resin, the rewards reach the bag once
     and the chest fades.

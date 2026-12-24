@@ -609,6 +609,7 @@ mod tests {
     use super::*;
     use crate::gadget::consts::GadgetState;
     use crate::gadget::state::{set_interactable, set_state, set_talk_state};
+    use crate::gather::GatherConfig;
     use crate::interact::{InteractOp, apply, plan};
     use crate::platform::{PointArraySetup, RecordMode, RouteType};
     use crate::proto::SCHEMA_LOCK;
@@ -1344,12 +1345,16 @@ mod tests {
     }
 
     fn picked_and_searched() -> String {
+        picked_and_searched_with("")
+    }
+
+    fn picked_and_searched_with(fields: &str) -> String {
         format!(
             "gadgets = {{\n\
                {{ config_id = 1, gadget_id = {FLOWER}, pos = {{ x = 150, y = 0, z = 150 }}, \
-                  level = 1, point_type = 1001 }},\n\
+                  level = 1, point_type = 1001{fields} }},\n\
                {{ config_id = 2, gadget_id = {SEARCH_POINT}, pos = {{ x = 151, y = 0, z = 150 }}, \
-                  level = 1, chest_drop_id = 1000100 }},\n\
+                  level = 1, chest_drop_id = 1000100{fields} }},\n\
              }}\n\
              init_config = {{ suite = 1 }}\n\
              suites = {{ {{ gadgets = {{ 1, 2 }}, rand_weight = 100 }} }}\n"
@@ -1362,6 +1367,56 @@ mod tests {
         let planned = plan(&harness.world, player, id, InteractOp::Finish).unwrap();
         apply(&mut harness.world, planned);
         harness.settle();
+    }
+
+    /// Picks and searches both under `before`, then restarts on `after` a gather period later.
+    fn restarted_after_looting(before: &str, after: &str) -> (Harness, Entity) {
+        let mut harness = Harness::new(&[(7, AT, before)]);
+        let scene = harness.big_world();
+        harness.enter(OWNER, scene, AT);
+        let group = harness.group(scene, 7).expect("loaded around the anchor");
+        for config in [1, 2] {
+            let gadget = harness.gadget(group, config).unwrap();
+            interact(&mut harness, gadget);
+        }
+
+        let saved = collect_dirty_blocks(&mut harness.world).unwrap();
+        let rows = saved
+            .into_iter()
+            .map(|dirty| (dirty.block, dirty.groups))
+            .collect();
+
+        let mut restarted = Harness::new(&[(7, AT, after)]);
+        insert_loaded_blocks(&mut restarted.world, rows);
+        let mut clock = restarted.world.resource_mut::<WallClock>();
+        let later = clock
+            .now()
+            .saturating_add(GatherConfig::default().respawn_after);
+        clock.set(later);
+        let scene = restarted.big_world();
+        restarted.enter(OWNER, scene, AT);
+        let group = restarted.group(scene, 7).expect("loaded around the anchor");
+
+        (restarted, group)
+    }
+
+    #[test]
+    fn loot_taken_before_its_script_said_oneoff_stays_gone_past_its_respawn() {
+        let plain = picked_and_searched();
+        let oneoff = picked_and_searched_with(", isOneoff = true");
+
+        let (still_plain, group) = restarted_after_looting(&plain, &plain);
+        assert!(still_plain.gadget(group, 1).is_some());
+        let (now_oneoff, group) = restarted_after_looting(&plain, &oneoff);
+        assert!(now_oneoff.gadget(group, 1).is_none());
+
+        let records = now_oneoff.world.get::<GroupRecords>(group).unwrap();
+        let looted = [1, 2].map(|config| (MemberKind::Gadget, ConfigId(config)));
+        assert!(
+            looted
+                .iter()
+                .all(|key| records.oneoff_dead.contains_key(key))
+        );
     }
 
     #[test]
