@@ -9,6 +9,7 @@ pub mod formula;
 mod index;
 mod json;
 mod load;
+mod mode;
 mod pack;
 mod quest;
 mod server;

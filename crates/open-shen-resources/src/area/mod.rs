@@ -137,6 +137,7 @@ use crate::excel::watcher::{
 };
 use crate::excel::{UnknownField, warn_unknown};
 use crate::json::{Presence, read_dir, read_json, read_rows};
+use crate::mode::mode_or_closed;
 use crate::pack::{Depth, PackDir};
 use crate::server::avatar::card_change::AvatarCardChangeRow;
 use crate::server::avatar::exclusive_rule::{ExclusiveRuleRow, ExclusiveRuleType};
@@ -1050,6 +1051,14 @@ impl<'a> AreaLoad<'a> {
         self.table(path, rows)
     }
 
+    /// Reads an optional mode's tables, any error of theirs closing the mode alone.
+    fn mode<T: Default>(&self, mode: &str, read: impl FnOnce(&mut AreaLoad) -> T) -> T {
+        let mut load = AreaLoad::new(self.pack);
+        let tables = read(&mut load);
+
+        mode_or_closed(self.pack, mode, tables, &load.errors)
+    }
+
     fn finish<T>(self, tables: T) -> Result<T, Vec<PackError>> {
         if self.errors.is_empty() {
             Ok(tables)
@@ -1389,7 +1398,9 @@ impl ItemTables {
         });
 
         let tables = Self {
-            reliquary_offers: load.optional_table(RELIQUARY_OFFER_EXCEL),
+            reliquary_offers: load.mode("the Artifact Transmuter", |load| {
+                load.optional_table(RELIQUARY_OFFER_EXCEL)
+            }),
             reliquary_offer_rules: ReliquaryOfferRules::from_const_values(&const_values),
             reliquary_dust_rules: ReliquaryDustRules::from_const_values(&const_values),
             const_values,
@@ -1540,11 +1551,6 @@ impl GadgetTables {
                 Table::default()
             });
 
-        let train_paths = load.optional_rows(TRAIN_PATH_BINOUT);
-        let train_paths = load.table(
-            TRAIN_PATH_BINOUT,
-            first_paths(TRAIN_PATH_BINOUT, train_paths),
-        );
         let tables = Self {
             gadgets: load.read_table(GADGET_EXCEL),
             gathers: load.read_table(GATHER_EXCEL),
@@ -1566,16 +1572,12 @@ impl GadgetTables {
             fish_stocks: load.optional_table(FISH_STOCK_EXCEL),
             fish_baits: load.optional_table(FISH_BAIT_EXCEL),
             tree_drops: load.optional_table(TREE_DROP_EXCEL),
-            true_ice: load.optional_table(TRUE_ICE_EXCEL),
+            true_ice: load.mode("True Ice", |load| load.optional_table(TRUE_ICE_EXCEL)),
             vehicles: load.optional_table(VEHICLE_EXCEL),
-            snezhnaya_trains: SnezhnayaTrainTables {
-                overall: load.optional_table(TRAIN_OVERALL_EXCEL),
-                tracks: load.optional_table(TRAIN_TRACK_EXCEL),
-                curves: load.optional_table(TRAIN_CURVE_EXCEL),
-                paths: train_paths,
-                rides: load.optional_table(TRAIN_RIDE_OVERLAY),
-            },
-            deshret_obelisks: load.optional_table(DESHRET_OBELISK_EXCEL),
+            snezhnaya_trains: load.mode("the Snezhnaya train", read_trains),
+            deshret_obelisks: load.mode("the Deshret obelisks' chests", |load| {
+                load.optional_table(DESHRET_OBELISK_EXCEL)
+            }),
         };
 
         load.finish(tables)
@@ -1607,6 +1609,19 @@ impl GadgetTables {
             self.snezhnaya_trains.rides.len(),
             self.deshret_obelisks.len(),
         ]
+    }
+}
+
+fn read_trains(load: &mut AreaLoad) -> SnezhnayaTrainTables {
+    let paths = load.optional_rows(TRAIN_PATH_BINOUT);
+    let paths = load.table(TRAIN_PATH_BINOUT, first_paths(TRAIN_PATH_BINOUT, paths));
+
+    SnezhnayaTrainTables {
+        overall: load.optional_table(TRAIN_OVERALL_EXCEL),
+        tracks: load.optional_table(TRAIN_TRACK_EXCEL),
+        curves: load.optional_table(TRAIN_CURVE_EXCEL),
+        paths,
+        rides: load.optional_table(TRAIN_RIDE_OVERLAY),
     }
 }
 
@@ -1790,13 +1805,19 @@ impl WorldSpawnTables {
 impl WatcherTables {
     pub(crate) fn load(pack: &PackDir) -> Result<Self, Vec<PackError>> {
         let mut load = AreaLoad::new(pack);
+        let (local_legends, local_legend_rewards) = load.mode("the Local Legends", |load| {
+            (
+                load.optional_table(LOCAL_LEGEND_EXCEL),
+                load.optional_table(LOCAL_LEGEND_REWARD_EXCEL),
+            )
+        });
         let tables = Self {
             globals: load.read_table(GLOBAL_WATCHER_EXCEL),
             push_tips: load.read_table(PUSH_TIPS_EXCEL),
             catalogs: load.read_table(CATALOG_EXCEL),
             worlds: load.read_table(WORLD_WATCHER_EXCEL),
-            local_legends: load.optional_table(LOCAL_LEGEND_EXCEL),
-            local_legend_rewards: load.optional_table(LOCAL_LEGEND_REWARD_EXCEL),
+            local_legends,
+            local_legend_rewards,
         };
 
         load.finish(tables)
@@ -1922,9 +1943,29 @@ impl TowerTables {
 }
 
 impl RoleCombatTables {
+    /// Never fails: a pack from before the acts were rolled leaves the mode closed.
     pub(crate) fn load(pack: &PackDir) -> Result<Self, Vec<PackError>> {
-        let mut load = AreaLoad::new(pack);
-        let tables = Self {
+        let load = AreaLoad::new(pack);
+        let echoes = load.mode("Envisaged Echoes", |load| CharMasterTables {
+            levels: load.optional_table(CHAR_MASTER_LEVEL_EXCEL),
+            keys: load.optional_table(CHAR_MASTER_KEY_EXCEL),
+            overall: load.optional_table(CHAR_MASTER_OVERALL_EXCEL),
+            phases: load.optional_table(CHAR_MASTER_PHASE_OVERLAY),
+        });
+        let theater = load.mode("the Imaginarium Theater", Self::read_theater);
+
+        load.finish(Self { echoes, ..theater })
+    }
+
+    fn read_theater(load: &mut AreaLoad) -> Self {
+        let rounds = load.read_table(ROLE_COMBAT_ROUND_OVERLAY);
+        let fights = load.read_table(ROLE_COMBAT_LEVEL_FIGHT_OVERLAY);
+        // An older pack names the client tables' columns otherwise, so we don't even read them.
+        if !load.errors.is_empty() {
+            return Self::default();
+        }
+
+        Self {
             schedules: load.read_table(ROLE_COMBAT_SCHEDULE_EXCEL),
             avatar_configs: load.read_table(ROLE_COMBAT_AVATAR_CONFIG_EXCEL),
             difficulties: load.read_table(ROLE_COMBAT_DIFFICULTY_EXCEL),
@@ -1934,17 +1975,10 @@ impl RoleCombatTables {
             rewards: load.read_table(ROLE_COMBAT_REWARD_EXCEL),
             chances: load.read_table(ROLE_COMBAT_CHANCE_EXCEL),
             chance_effects: load.read_table(ROLE_COMBAT_CHANCE_EFFECT_EXCEL),
-            fights: load.optional_table(ROLE_COMBAT_LEVEL_FIGHT_OVERLAY),
-            rounds: load.optional_table(ROLE_COMBAT_ROUND_OVERLAY),
-            echoes: CharMasterTables {
-                levels: load.optional_table(CHAR_MASTER_LEVEL_EXCEL),
-                keys: load.optional_table(CHAR_MASTER_KEY_EXCEL),
-                overall: load.optional_table(CHAR_MASTER_OVERALL_EXCEL),
-                phases: load.optional_table(CHAR_MASTER_PHASE_OVERLAY),
-            },
-        };
-
-        load.finish(tables)
+            fights,
+            rounds,
+            echoes: CharMasterTables::default(),
+        }
     }
 
     pub(crate) fn row_counts(&self) -> Vec<usize> {

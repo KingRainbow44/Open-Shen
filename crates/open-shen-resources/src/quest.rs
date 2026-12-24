@@ -36,6 +36,7 @@ use crate::excel::quest::{
 };
 use crate::excel::quest_type::{QuestCondType, QuestContentType, QuestExecType};
 use crate::json::{Presence, read_dir, read_rows};
+use crate::mode::mode_or_closed;
 use crate::pack::PackDir;
 use crate::server::daily_task::attendance::{DailyAttendanceConfig, read_attendance};
 use crate::server::daily_task::finish_exec::read_finish_execs;
@@ -602,18 +603,16 @@ impl QuestTables {
 
         let checks = read_table_as(pack, CHECK_EXCEL, Presence::Optional, &mut errors);
         let check_bonuses = read_table_as(pack, CHECK_BONUS_EXCEL, Presence::Optional, &mut errors);
-        let schedule = read_schedule(pack, &mut errors);
-        let tea_parties = read_table_as(pack, TEA_PARTY_EXCEL, Presence::Optional, &mut errors);
-        let tea_party_rules: Vec<TeaPartyOverallRow> =
-            read_rows(pack, TEA_PARTY_OVERALL_EXCEL, Presence::Optional).unwrap_or_else(|error| {
-                errors.push(error);
-                Vec::new()
+        let schedule = read_mode(pack, "the quest schedule page", read_schedule);
+        let (tea_parties, tea_party_rules) = read_mode(pack, "the tea party", read_tea_parties);
+        let (events, events_givings, event_archives) =
+            read_mode(pack, "the clue and evidence book", |pack, errors| {
+                (
+                    read_table_as(pack, EVENTS_EXCEL, Presence::Optional, errors),
+                    read_table_as(pack, EVENTS_GIVING_EXCEL, Presence::Optional, errors),
+                    read_table_as(pack, EVENT_ARCHIVE_EXCEL, Presence::Optional, errors),
+                )
             });
-        let events = read_table_as(pack, EVENTS_EXCEL, Presence::Optional, &mut errors);
-        let events_givings =
-            read_table_as(pack, EVENTS_GIVING_EXCEL, Presence::Optional, &mut errors);
-        let event_archives =
-            read_table_as(pack, EVENT_ARCHIVE_EXCEL, Presence::Optional, &mut errors);
         let quick_launches =
             read_table_as(pack, QUICK_LAUNCH_EXCEL, Presence::Optional, &mut errors);
         let group_var_writers = read_rows(pack, GROUP_VAR_WRITER_OVERLAY, Presence::Optional)
@@ -661,7 +660,7 @@ impl QuestTables {
                 events,
                 schedule,
                 tea_parties,
-                tea_party_rules: tea_party_rules.into_iter().next().unwrap_or_default(),
+                tea_party_rules,
                 events_givings,
                 ..Self::new(mains, subs, chapters, global_vars)
             })
@@ -774,6 +773,32 @@ fn read_rand_task(pack: &PackDir, errors: &mut Vec<PackError>) -> RandTaskTables
         rewards: read_table(pack, RAND_TASK_REWARD_EXCEL, errors),
         levels,
     }
+}
+
+/// Reads an optional mode's tables, any error of theirs closing the mode alone.
+fn read_mode<T: Default>(
+    pack: &PackDir,
+    mode: &str,
+    read: impl FnOnce(&PackDir, &mut Vec<PackError>) -> T,
+) -> T {
+    let mut errors = Vec::new();
+    let tables = read(pack, &mut errors);
+
+    mode_or_closed(pack, mode, tables, &errors)
+}
+
+fn read_tea_parties(
+    pack: &PackDir,
+    errors: &mut Vec<PackError>,
+) -> (Table<TeaPartyRow>, TeaPartyOverallRow) {
+    let rules: Vec<TeaPartyOverallRow> =
+        read_rows(pack, TEA_PARTY_OVERALL_EXCEL, Presence::Optional).unwrap_or_else(|error| {
+            errors.push(error);
+            Vec::new()
+        });
+    let parties = read_table_as(pack, TEA_PARTY_EXCEL, Presence::Optional, errors);
+
+    (parties, rules.into_iter().next().unwrap_or_default())
 }
 
 /// A pack without the tables leaves the schedule page shut.

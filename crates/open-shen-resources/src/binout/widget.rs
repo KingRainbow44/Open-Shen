@@ -8,6 +8,7 @@ use crate::error::PackError;
 use crate::excel::fireworks::{FireworksLaunchParam, FireworksLaunchRow, FireworksRow};
 use crate::excel::widget_seeker::{SeekerTarget, WidgetSeekerRow};
 use crate::json::read_json;
+use crate::mode::mode_or_closed;
 use crate::pack::PackDir;
 
 pub(crate) const WIDGET_NEW: &str = "BinOutput/WidgetNew/ConfigWidgetNew.json";
@@ -312,18 +313,13 @@ impl WidgetTables {
         let launch = optional::<Vec<FireworksLaunchRow>>(pack, FIREWORKS_LAUNCH_EXCEL);
         let actives = optional::<Vec<WidgetActiveRow>>(pack, WIDGET_ACTIVE_EXCEL)
             .and_then(|rows| actives(WIDGET_ACTIVE_EXCEL, rows));
-        let seekers = optional::<Vec<WidgetSeekerRow>>(pack, WIDGET_SEEKER_EXCEL);
+        let seekers =
+            optional::<Vec<WidgetSeekerRow>>(pack, WIDGET_SEEKER_EXCEL).unwrap_or_else(|error| {
+                mode_or_closed(pack, "the treasure compasses' search", Vec::new(), &[error])
+            });
 
-        match (new, legacy, scans, fireworks, launch, actives, seekers) {
-            (
-                Ok(new),
-                Ok(legacy),
-                Ok(scans),
-                Ok(fireworks),
-                Ok(launch),
-                Ok(actives),
-                Ok(seekers),
-            ) => {
+        match (new, legacy, scans, fireworks, launch, actives) {
+            (Ok(new), Ok(legacy), Ok(scans), Ok(fireworks), Ok(launch), Ok(actives)) => {
                 let by_material = fireworks.into_iter().map(|row| (row.material, row));
                 let mut tables = Self::from_files(new, legacy, scans);
                 tables.fireworks = by_material.collect();
@@ -333,7 +329,7 @@ impl WidgetTables {
 
                 Ok(tables)
             }
-            (new, legacy, scans, fireworks, launch, actives, seekers) => {
+            (new, legacy, scans, fireworks, launch, actives) => {
                 let errors = [
                     new.err(),
                     legacy.err(),
@@ -341,7 +337,6 @@ impl WidgetTables {
                     fireworks.err(),
                     launch.err(),
                     actives.err(),
-                    seekers.err(),
                 ];
                 Err(errors.into_iter().flatten().collect())
             }
