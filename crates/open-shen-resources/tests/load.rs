@@ -1659,6 +1659,23 @@ fn assert_fixture_role_combat_events(role_combat: &RoleCombatTables) {
     );
 }
 
+fn assert_fixture_role_combat_blessings(role_combat: &RoleCombatTables) {
+    let step = role_combat.build_tags.get(4).unwrap();
+    assert_eq!((step.group, step.step, step.cost), (1, 4, 60));
+    assert_eq!(
+        (&step.build_ids[..], &step.needed_build_ids[..]),
+        (&[5, 6][..], &[2][..])
+    );
+
+    let build = role_combat.builds.get(5).unwrap();
+    let values = [
+        ("SGV_RoleCombat_Blessing_Stream_Lv1_A".to_owned(), 0.0),
+        ("SGV_RoleCombat_Blessing_Stream_Lv2_A_01".to_owned(), 1.0),
+    ];
+    assert_eq!(build.team_values, values);
+    assert!(!build.strengthens_all);
+}
+
 fn assert_fixture_role_combat_rows(resources: &ResourcePack) {
     let role_combat = resources.role_combat();
     let schedule = role_combat.schedules.get(1).unwrap();
@@ -1672,6 +1689,7 @@ fn assert_fixture_role_combat_rows(resources: &ResourcePack) {
     assert_eq!(schedule.reward_group, 4);
     let config = role_combat.avatar_configs.get(1).unwrap();
     assert_eq!(config.opening_avatar_ids, [10000003]);
+    assert_eq!(config.special_guest_ids, [10000002]);
 
     let difficulty = role_combat.difficulties.get(2).unwrap();
     assert_eq!(
@@ -1682,6 +1700,9 @@ fn assert_fixture_role_combat_rows(resources: &ResourcePack) {
         (difficulty.opening_coin, difficulty.tarot_pool_id),
         (160, 10015)
     );
+    assert_eq!((difficulty.fight_count, difficulty.event_count), (3, 2));
+    assert_eq!(difficulty.build_groups, [1, 12, 18]);
+    assert_eq!(difficulty.extra_alternate_levels, 2);
 
     let rule = role_combat.fight_rules.get(931).unwrap();
     assert_eq!(
@@ -5190,6 +5211,43 @@ fn every_act_of_every_theater_difficulty_has_a_fight_in_the_real_pack() {
     }
 
     assert_eq!(missing, []);
+}
+
+#[test]
+fn every_blessing_a_theater_difficulty_offers_has_its_steps_and_ability_groups_in_the_real_pack() {
+    let Some(config) = real_pack() else {
+        return;
+    };
+
+    let resources = ResourcePack::load(&config, &[Area::RoleCombat, Area::Avatar]).unwrap();
+
+    let role_combat = resources.role_combat();
+    let ability_groups = &resources.avatar().ability_groups;
+    let offered = role_combat.difficulties.iter().map(|row| &row.build_groups);
+    let groups: BTreeSet<u32> = offered.flatten().copied().collect();
+    assert!(!groups.is_empty());
+
+    for group in groups {
+        let steps = role_combat
+            .build_tags
+            .iter()
+            .filter(|tag| tag.group == group);
+        let steps: Vec<_> = steps.collect();
+        let numbers: BTreeSet<u32> = steps.iter().map(|tag| tag.step).collect();
+        assert_eq!(numbers, BTreeSet::from([1, 2, 3, 4]), "group {group}");
+
+        for id in steps.iter().flat_map(|tag| &tag.build_ids) {
+            let build = role_combat.builds.get(*id).unwrap();
+            assert!(
+                ability_groups.get(&build.ability_group).is_some(),
+                "build {id}"
+            );
+            assert!(
+                build.strengthens_all || !build.team_values.is_empty(),
+                "build {id}"
+            );
+        }
+    }
 }
 
 #[test]

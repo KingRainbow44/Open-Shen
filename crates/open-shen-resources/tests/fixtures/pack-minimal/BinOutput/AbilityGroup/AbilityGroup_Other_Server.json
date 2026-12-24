@@ -1,0 +1,10 @@
+{
+  "ActivityAbility_RoleCombat_BlessingRestrain": {
+    "abilityGroupTargetType": "ABILITY_GROUP_TARGET_TEAM",
+    "targetAbilities": []
+  },
+  "ActivityAbility_RoleCombat_Blessing_Stream": {
+    "abilityGroupTargetType": "ABILITY_GROUP_TARGET_TEAM",
+    "targetAbilities": []
+  }
+}
