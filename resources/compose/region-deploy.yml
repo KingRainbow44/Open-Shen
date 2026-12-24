@@ -102,7 +102,7 @@ services:
             <<: *health
             test: ["CMD", "open-shen-game", "--health"]
             # The game answers its ping only once the pack is loaded.
-            start_period: 60s
+            start_period: 180s
 
     gate-1:
         <<: *server

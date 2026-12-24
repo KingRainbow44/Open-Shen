@@ -41,6 +41,8 @@ packets to it, dispatch, settle and the flush back to the gates.
   player has warmed the startability memo.
 - `laps.rs`: `Laps`, the phase lap times of one world call, for the `enter of` and `leave of`
   debug lines.
+- `repeats.rs`: `ServerValueWrites`, the last value a session wrote to each server value; the reader
+  drops a write of the same value again before it reaches a world's inbox.
 - `sessions.rs`: `SessionTable` (`Route` per `SessionKey`, `kick`, `end_transfer`), `SessionRef`,
   `run_tunnel_reader`: `Opened`, `Frame`, `Closed` and `Lost` handling, the full-inbox kick;
   `Login` sessions go to the login driver, closed `InWorld` ones to `leave_world`.

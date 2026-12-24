@@ -142,8 +142,9 @@ and info hooks, and the moderation callout.
   `DungeonEntryToBeExplored` (official `onTriggerDungeonEntryEvent`).
 - `dungeon/mod.rs`: With world-dungeon, the `PlayerEnterDungeonReq` handler (first official's
   `NOT_IN_SELF_SCENE` without a scene and `FAIL` for a dungeon without a row, then world-dungeon's
-  `enter::entry::dungeon_exists`, official `checkDungeonExists`, on the requester's scene, or the
-  one a quest's request names (`entry_scene_id`), and own
+  `enter::entry::dungeon_exists`, official `checkDungeonExists`, on the requester's scene, from
+  inside a dungeon also on the scene it was entered from and the main world, or on the one a
+  quest's request names (`entry_scene_id`), and own
   quests, its roster leg from player-core's `dungeon_records::roster_dungeons`, then a named
   quest's share config enter-dungeon point as the arrival, official
   `getEnterPosFromQuestConfig`, and from inside another dungeon world-dungeon's `enter_onward`), `enter_by_gm`
