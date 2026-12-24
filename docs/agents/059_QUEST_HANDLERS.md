@@ -4039,3 +4039,7 @@ under its own feature (QST-214 for `PRESENT_AT_SPECIFIC_SCENE`, and so on).
   second number is 1 (7037, 15036, 15038, 6036) now lends by force, as 3.4 reads that place in
   `GRANT_TRIAL_AVATAR`; 0 (6016) and 2 (40257, 76173) still compare. Main 76202 releases a lent team but no row lends one, so its fight has
   nobody at place 2 yet.
+- [12-24-2026] (05:52:00) `fix/mirror-lend-kept` (QST-76): main 76202 lends Nicole and the Traveler anew in each of five
+  steps, in another order. A mirror lock now keeps the avatars its main already lends, with HP and
+  energy, and hands them to the newer step; it took them back and lent new ones before. A lend that
+  fails takes the held team back. In-game check not run.
