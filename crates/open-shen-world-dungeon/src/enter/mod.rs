@@ -1367,7 +1367,7 @@ mod tests {
 
         enter_onward(&mut harness.world, player, jump).unwrap();
 
-        let dest = harness.entering(OWNER).unwrap().dest.clone();
+        let dest = harness.entering(OWNER).unwrap().dest;
         assert_eq!((dest.pos, dest.rot), arrival);
         harness.settle();
         assert_eq!(harness.events::<DungeonLeft>()[0].dungeon_id, FIGHT);
@@ -1375,7 +1375,7 @@ mod tests {
 
         quit(&mut harness.world, player, QuitReason::Client).unwrap();
 
-        let dest = harness.entering(OWNER).unwrap().dest.clone();
+        let dest = harness.entering(OWNER).unwrap().dest;
         assert_eq!((dest.scene_id, dest.pos), (BIG_WORLD, ENTRANCE_TRAN_POS));
     }
 
