@@ -41,7 +41,7 @@ the core's `ScriptLib` through `open-shen-script`'s binding API.
   before the appear through world-group's `spawn_member_with_values`; every table key required,
   at most 100 values), `NotifyQuestWorktopSelection` (the context player and a worktop gadget,
   then player-quest's `WORKTOP_SELECT` trigger).
-- `src/gadget/platform.rs`: `StartPlatform`, `StopPlatform`, `SetPlatformRouteId`,
+- `src/gadget/platform.rs`: `MoveGadgetOnCurve`, `StartPlatform`, `StopPlatform`, `SetPlatformRouteId`,
   `SetPlatformPointArray`, `GetPlatformArrayInfoByPointId`, `GetPlatformPointArray` and
   `SetPlatformRouteIndexToNext`, on the own group's gadget; `SetPlatformPointArray` on a monster
   sets its route (world-gadget's `set_monster_route`).

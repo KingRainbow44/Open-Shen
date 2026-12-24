@@ -481,6 +481,8 @@ monster weapons and the monster death pipeline.
   `PlayerTrainCalled` answer: the caller's train spawned at the call point (on the pack's train
   curve, else at the caller) or moved there, server position included, with
   `SnezhnayaTrainStateNotify` to its viewers; `LeftScene` despawns the caller's train.
+- `src/snezhnaya_train/curve.rs`: `send_along_curve`: a group's own `CurveMoveGadget` (kuuhenki, golems) sent
+  along one of the client's curves, by the same state as the trains.
 - `src/snezhnaya_train/ride.rs`: 045's quest trains: a group train's state at spawn on its
   `Server/SnezhnayaTrainRide.json` legs or the leg under it, the start on
   `SnezhnayaTrain_Running_State`, and the state a running train appears with.

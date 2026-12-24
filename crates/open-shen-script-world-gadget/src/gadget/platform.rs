@@ -4,13 +4,14 @@ use open_shen_script::{Ret, ScriptCx, ScriptError, bind};
 use open_shen_types::{ConfigId, Vec3};
 use open_shen_world_gadget::{
     GadgetError, PointArraySetup, RecordMode, RouteType, platform_point_array, point_array_point,
-    set_monster_route, set_point_array, set_route, set_route_index_to_next, start_platform,
-    stop_platform,
+    send_along_curve, set_monster_route, set_point_array, set_route, set_route_index_to_next,
+    start_platform, stop_platform,
 };
 use open_shen_world_group::group::MemberKind;
 use open_shen_world_group::member;
 
 pub(crate) fn install(lua: &Lua, lib: &Table) -> mlua::Result<()> {
+    bind(lua, lib, "MoveGadgetOnCurve", move_on_curve)?;
     bind(lua, lib, "StartPlatform", start)?;
     bind(lua, lib, "StopPlatform", stop)?;
     bind(lua, lib, "SetPlatformRouteId", set_platform_route_id)?;
@@ -28,6 +29,16 @@ pub(crate) fn install(lua: &Lua, lib: &Table) -> mlua::Result<()> {
         "SetPlatformRouteIndexToNext",
         set_platform_route_index_to_next,
     )
+}
+
+fn move_on_curve(
+    cx: &mut ScriptCx,
+    (config_id, curve_id, speed): (u32, u32, f32),
+) -> Result<i64, ScriptError> {
+    let gadget = own_gadget(cx, config_id)?;
+    send_along_curve(cx.world, gadget, curve_id, speed).map_err(refused)?;
+
+    Ok(0)
 }
 
 fn start(cx: &mut ScriptCx, config_id: u32) -> Result<i64, ScriptError> {
