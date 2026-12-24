@@ -11,6 +11,7 @@ use open_shen_lua::{
 };
 use open_shen_resources::{
     Area, Lang, NameKind, PackDir, Presence, ResourcePack, ResourcesConfig, read_rows,
+    scene_meta_scripts,
 };
 use open_shen_types::{BlockId, DropId, GroupId, SceneId, SceneType};
 use open_shen_world_combat::gadget_combat;
@@ -61,13 +62,13 @@ fn main() -> Result<(), Box<dyn Error>> {
     let pack = PackDir::open(&ResourcesConfig { path: pack.into() })?;
     let areas = [Area::Gadget, Area::Drop, Area::Names, Area::Scene];
     let data = ResourcePack::load_from(&pack, &areas)?;
-    let mut scenes: Vec<SceneId> = pack
-        .read_scene_meta_scripts()?
+    let scripts = pack.read_scripts()?;
+    let mut scenes: Vec<SceneId> = scene_meta_scripts(&scripts)
         .iter()
         .map(|meta| meta.scene)
         .collect();
     scenes.sort_unstable();
-    let scan = scene_chests(&pack, &data, &scenes)?;
+    let scan = scene_chests(scripts, &data, &scenes)?;
     let sub_rows = sub_table_ids(&pack)?;
     eprintln!(
         "{} common chests, {} level-less gadgets, {} scripts skipped",
@@ -94,7 +95,7 @@ fn main() -> Result<(), Box<dyn Error>> {
 
 /// Every common chest of every block-listed group, in scene, group and config order.
 fn scene_chests(
-    pack: &PackDir,
+    scripts: Vec<(String, Vec<u8>)>,
     data: &ResourcePack,
     scenes: &[SceneId],
 ) -> Result<Scan, Box<dyn Error>> {
@@ -103,7 +104,7 @@ fn scene_chests(
     };
 
     let limits = VmLimits { memory_bytes: 1 << 30, ..VmLimits::default() };
-    let mut vm = Vm::new(ScriptCache::preload(pack.read_scripts()?), &sandbox, limits)?;
+    let mut vm = Vm::new(ScriptCache::preload(scripts), &sandbox, limits)?;
 
     let mut chests = Vec::new();
     let mut levelless = Vec::new();

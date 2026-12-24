@@ -23,6 +23,7 @@ pub mod seam;
 
 use std::sync::Arc;
 use std::time::Duration;
+use std::{panic, thread};
 
 use open_shen_ecs::prelude::Registry;
 #[cfg(feature = "feature-activity")]
@@ -30,6 +31,7 @@ use open_shen_feature_activity::ActivityKinds;
 use open_shen_lua::ScriptCache;
 use open_shen_resources::{
     LoadError, PackDir, PackError, ResourcePack, ResourcesConfig, VISION_OVERLAY,
+    scene_meta_scripts,
 };
 use open_shen_transport::catalogue::sdk;
 use open_shen_transport::tunnel::{
@@ -562,13 +564,23 @@ async fn load_pack(
 
     tokio::task::spawn_blocking(move || {
         let pack = PackDir::open(&resources)?;
-        let data = ResourcePack::load_from(&pack, &areas)?;
+        // The scripts are many small files, read while the tables keep the cores busy.
+        let (data, scripts) = thread::scope(|scope| {
+            let scripts = scope.spawn(|| pack.read_scripts());
+            let data = ResourcePack::load_from(&pack, &areas);
+            let scripts = scripts.join();
+            (
+                data,
+                scripts.unwrap_or_else(|panic| panic::resume_unwind(panic)),
+            )
+        });
+        let (data, scripts) = (data?, scripts?);
         EnvAnimalRules::from_const_values(&data.item().const_values)?;
 
         let overlay = pack.exists(VISION_OVERLAY).then_some(&data.scene().vision);
         let vision = preset::vision_table(overlay)?;
 
-        let metas = pack.read_scene_meta_scripts()?;
+        let metas = scene_meta_scripts(&scripts);
         let scenes: Vec<SceneId> = metas.iter().map(|meta| meta.scene).collect();
         let layouts = preset::scene_layouts(metas, limits)?;
         preset::require_main_scene(&layouts)?;
@@ -576,7 +588,6 @@ async fn load_pack(
         let mut levels =
             preset::member_levels(data.monster().monsters.iter(), data.gadget().gadgets.iter());
         levels.sought = preset::sought_members(&data);
-        let scripts = pack.read_scripts()?;
         let mut scripts =
             preset::group_scripts(scripts, &scenes, &levels, &vision, &groups, limits)?;
 

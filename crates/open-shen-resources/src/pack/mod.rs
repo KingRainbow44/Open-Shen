@@ -5,6 +5,8 @@ pub(crate) mod manifest;
 use std::fs;
 use std::io::{self, ErrorKind};
 use std::path::{Component, Path, PathBuf};
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::{panic, thread};
 
 use open_shen_types::SceneId;
 use tracing::warn;
@@ -16,6 +18,8 @@ use crate::pack::manifest::{MANIFEST_PATH, PackManifest};
 
 const SCRIPTS_DIR: &str = "Scripts";
 const SCENE_SCRIPTS_DIR: &str = "Scripts/Scene";
+/// Not the core count: on network storage a reader mostly waits.
+const READERS: usize = 32;
 
 /// A scene's own `Scene/<id>/scene<id>.lua`, keyed like `read_scripts` keys it.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -95,30 +99,42 @@ impl PackDir {
     /// Every `Scripts/**/*.lua`, keyed by its `/`-separated path under `Scripts/`. None without it.
     pub fn read_scripts(&self) -> Result<Vec<(String, Vec<u8>)>, PackError> {
         let names = self.list_scripts(SCRIPTS_DIR)?;
-        let mut scripts = Vec::with_capacity(names.len());
-        for name in names {
-            let source = self.read(&join(SCRIPTS_DIR, &name))?;
-            scripts.push((name, source));
-        }
+        let sources = self.read_all(SCRIPTS_DIR, &names)?;
 
-        Ok(scripts)
+        Ok(names.into_iter().zip(sources).collect())
     }
 
-    /// Only each scene folder's own meta script, never its block or group scripts.
-    pub fn read_scene_meta_scripts(&self) -> Result<Vec<SceneMetaScript>, PackError> {
-        let names = self.list_scripts(SCENE_SCRIPTS_DIR)?;
-        let mut scripts = Vec::new();
-        for name in names {
-            let Some(scene) = scene_meta_id(&name) else {
-                continue;
-            };
+    /// Every named file of `directory`, in the order of `names`, read side by side.
+    fn read_all(&self, directory: &str, names: &[String]) -> Result<Vec<Vec<u8>>, PackError> {
+        let next = AtomicUsize::new(0);
+        let drain = || {
+            let mut read = Vec::new();
+            loop {
+                let index = next.fetch_add(1, Ordering::Relaxed);
+                let Some(name) = names.get(index) else {
+                    return read;
+                };
+                read.push((index, self.read(&join(directory, name))));
+            }
+        };
 
-            let source = self.read(&join(SCENE_SCRIPTS_DIR, &name))?;
-            let path = format!("Scene/{name}");
-            scripts.push(SceneMetaScript { scene, path, source });
-        }
+        let mut read = thread::scope(|scope| {
+            let readers = self.source.readers().min(names.len());
+            // One that fails to start only leaves more to the others.
+            let started: Vec<_> = (1..readers)
+                .map_while(|_| thread::Builder::new().spawn_scoped(scope, drain).ok())
+                .collect();
+            let mut read = drain();
+            for reader in started {
+                let rest = reader.join();
+                read.extend(rest.unwrap_or_else(|panic| panic::resume_unwind(panic)));
+            }
 
-        Ok(scripts)
+            read
+        });
+        read.sort_unstable_by_key(|(index, _)| *index);
+
+        read.into_iter().map(|(_, source)| source).collect()
     }
 
     /// A missing `directory` is no scripts: a pack may ship tables alone.
@@ -171,6 +187,14 @@ impl PackDir {
 }
 
 impl PackSource {
+    /// A zip hands out one entry at a time.
+    fn readers(&self) -> usize {
+        match self {
+            Self::Dir(_) => READERS,
+            Self::Zip(_) => 1,
+        }
+    }
+
     fn read(&self, relative: &str) -> Result<Vec<u8>, PackError> {
         match self {
             Self::Dir(root) => fs::read(root.join(relative))
@@ -215,11 +239,15 @@ fn list_dir(
 ) -> Result<(), PackError> {
     let io_error = |source| PackError::Io { path: directory.to_owned(), source };
     for entry in fs::read_dir(root.join(directory)).map_err(io_error)? {
-        let path = entry.map_err(io_error)?.path();
+        let entry = entry.map_err(io_error)?;
+        let path = entry.path();
         let name = path.file_name().unwrap_or_default();
-        let is_dir = depth == Depth::All && path.is_dir();
-        if !is_dir && (!name.as_encoded_bytes().ends_with(extension.as_bytes()) || !path.is_file())
-        {
+        // The listing knows the type; asking the file itself costs a disk access each.
+        let kind = entry.file_type().map_err(io_error)?;
+        let is_link = kind.is_symlink();
+        let is_dir = depth == Depth::All && (kind.is_dir() || (is_link && path.is_dir()));
+        let is_file = kind.is_file() || (is_link && path.is_file());
+        if !is_dir && (!name.as_encoded_bytes().ends_with(extension.as_bytes()) || !is_file) {
             continue;
         }
 
@@ -254,6 +282,16 @@ pub(crate) fn join(directory: &str, name: &str) -> String {
     } else {
         format!("{directory}/{name}")
     }
+}
+
+/// Only each scene folder's own meta script, never its block or group scripts.
+pub fn scene_meta_scripts(scripts: &[(String, Vec<u8>)]) -> Vec<SceneMetaScript> {
+    let metas = scripts.iter().filter_map(|(path, source)| {
+        let scene = scene_meta_id(path.strip_prefix("Scene/")?)?;
+        Some(SceneMetaScript { scene, path: path.clone(), source: source.clone() })
+    });
+
+    metas.collect()
 }
 
 /// `3/scene3.lua` under `Scripts/Scene`.
@@ -379,6 +417,63 @@ mod tests {
     }
 
     #[test]
+    fn many_scripts_read_side_by_side_keep_their_own_source() {
+        let files: Vec<(String, Vec<u8>)> = (0..500)
+            .map(|n| {
+                (
+                    format!("Scripts/Common/C{n}.lua"),
+                    format!("n = {n}").into_bytes(),
+                )
+            })
+            .collect();
+        let files: Vec<(&str, &[u8])> = files
+            .iter()
+            .map(|(name, source)| (name.as_str(), source.as_slice()))
+            .collect();
+        let dir = TempPath::new("many-scripts-dir");
+
+        let scripts = dir_pack(&dir, &files).read_scripts().unwrap();
+
+        assert_eq!(scripts.len(), files.len());
+        for (name, source) in scripts {
+            let number = name.trim_start_matches("Common/C").trim_end_matches(".lua");
+            assert_eq!(source, format!("n = {number}").into_bytes(), "{name}");
+        }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_script_that_vanishes_after_the_listing_fails_the_read_by_its_name() {
+        let dir = TempPath::new("vanished-script-dir");
+        let pack = dir_pack(&dir, &[("Scripts/Common/Kept.lua", b"kept = 1")]);
+        let names = ["Common/Kept.lua", "Common/Gone.lua"].map(str::to_owned);
+
+        let error = pack.read_all(SCRIPTS_DIR, &names).unwrap_err();
+
+        assert!(matches!(error, PackError::Io { path, .. } if path == "Scripts/Common/Gone.lua"));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_linked_folder_or_file_is_listed_like_its_target() {
+        let dir = TempPath::new("linked-dir");
+        let target = TempPath::new("linked-target");
+        let pack = dir_pack(&dir, &[("Scripts/Common/Own.lua", b"own = 1")]);
+        dir_pack(&target, &[("Quest/Linked.lua", b"linked = 1")]);
+        let link = |to: &str, name: &str| {
+            std::os::unix::fs::symlink(target.0.join(to), dir.0.join("Scripts").join(name))
+                .unwrap();
+        };
+        link("Quest", "Quest");
+        link("Quest/Linked.lua", "File.lua");
+
+        let mut names = pack.list(SCRIPTS_DIR, ".lua", Depth::All).unwrap();
+        names.sort();
+
+        assert_eq!(names, ["Common/Own.lua", "File.lua", "Quest/Linked.lua"]);
+    }
+
+    #[test]
     fn scene_meta_scripts_are_only_each_scene_folders_own_script() {
         let files: [(&str, &[u8]); 6] = [
             ("Scripts/Scene/3/scene3.lua", b"scene = 3"),
@@ -392,7 +487,7 @@ mod tests {
         let zip = TempPath::new("scene-meta.zip");
 
         for pack in [dir_pack(&dir, &files), zip_pack(&zip, &files)] {
-            let mut scripts = pack.read_scene_meta_scripts().unwrap();
+            let mut scripts = scene_meta_scripts(&pack.read_scripts().unwrap());
             scripts.sort_by_key(|script| script.scene);
 
             let expected = [
@@ -418,7 +513,7 @@ mod tests {
         let files: &[(&str, &[u8])] = &[("Scripts/Common/Base.lua", b"base = 1")];
 
         for pack in [dir_pack(&dir, files), zip_pack(&zip, files)] {
-            assert_eq!(pack.read_scene_meta_scripts().unwrap(), []);
+            assert_eq!(scene_meta_scripts(&pack.read_scripts().unwrap()), []);
         }
     }
 
@@ -429,7 +524,7 @@ mod tests {
 
         for pack in [dir_pack(&dir, &[]), zip_pack(&zip, &[])] {
             assert_eq!(pack.read_scripts().unwrap(), []);
-            assert_eq!(pack.read_scene_meta_scripts().unwrap(), []);
+            assert_eq!(scene_meta_scripts(&pack.read_scripts().unwrap()), []);
         }
     }
 
