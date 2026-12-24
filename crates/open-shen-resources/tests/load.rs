@@ -2761,6 +2761,7 @@ fn the_real_pack_ability_tables_match_the_7_2_data() {
         ("AvatarSteerByCameraMixin", (75, 0)),
         ("CallPlayerSnezhnayaTrain", (1, 0)),
         ("CaptureAnimalByAvatar", (2, 0)),
+        ("ChangeAvatarByQuest", (9, 0)),
         ("ChangeEnviroWeather", (33, 0)),
         ("ChangeGadgetState", (2_114, 0)),
         ("ChangePhlogiston", (212, 0)),
@@ -2797,6 +2798,7 @@ fn the_real_pack_ability_tables_match_the_7_2_data() {
         ("LevelBankRemoveStuff", (23, 0)),
         ("LimitHpDebtsByTagMixin", (1, 0)),
         ("LoseHP", (534, 0)),
+        ("ManipulateDiveStamina", (4, 0)),
         ("ModifyAvatarSkillCD", (145, 0)),
         ("ModifyBeHitDamageMixin", (28, 0)),
         ("ModifyDamageCountMixin", (48, 0)),
@@ -2879,11 +2881,12 @@ fn the_real_pack_ability_tables_match_the_7_2_data() {
 }
 
 /// The kinds whose site count 7.3 raised, at their 7.3 counts.
-const V73_GROWN_KINDS: [(&str, (usize, usize)); 42] = [
+const V73_GROWN_KINDS: [(&str, (usize, usize)); 44] = [
     ("AttachAbilityStateResistance", (800, 0)),
     ("AvatarCombatMixin", (47, 0)),
     ("AvatarSkillStart", (855, 0)),
     ("AvatarSteerByCameraMixin", (77, 0)),
+    ("ChangeAvatarByQuest", (13, 0)),
     ("ChangeGadgetState", (2_127, 0)),
     ("ChangeTag", (1_104, 0)),
     ("CopyGlobalValue", (2_127, 0)),
@@ -2921,6 +2924,7 @@ const V73_GROWN_KINDS: [(&str, (usize, usize)); 42] = [
     ("SetRandomOverrideMapValue", (442, 0)),
     ("SetSystemValueToOverrideMap", (950, 0)),
     ("Summon", (277, 0)),
+    ("SwitchTrialPlayerElement", (24, 0)),
     ("TriggerAttackEvent", (7_089, 0)),
 ];
 

@@ -3,7 +3,7 @@
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
-use open_shen_types::{FightProp, GadgetId, ItemId, MonsterId};
+use open_shen_types::{FightProp, GadgetId, ItemId, MonsterId, QuestId, SkillDepotId};
 use serde::Deserialize;
 use serde::de::Deserializer;
 use serde_json::Value;
@@ -40,6 +40,7 @@ pub enum ActionKind {
     AvatarSkillStart,
     CallPlayerSnezhnayaTrain,
     CaptureAnimalByAvatar,
+    ChangeAvatarByQuest,
     ChangeEnviroWeather,
     ChangeGadgetState,
     ChangePhlogiston,
@@ -66,6 +67,7 @@ pub enum ActionKind {
     LevelBankClearZone,
     LevelBankRemoveStuff,
     LoseHp,
+    ManipulateDiveStamina,
     ModifyAvatarSkillCd,
     ReduceHpDebts,
     RemoveServerBuff,
@@ -91,6 +93,7 @@ pub enum ActionKind {
     SetSystemValueToOverrideMap,
     SetTeamFightPropertyToOverrideMapKey,
     Summon,
+    SwitchTrialPlayerElement,
     TriggerAttackEvent,
     TriggerAttackTargetMapEvent,
     TriggerCreateGadgetToEquipPart,
@@ -103,7 +106,7 @@ pub enum ActionKind {
 impl ActionKind {
     pub const COUNT: usize = Self::Other as usize + 1;
 
-    pub const SERVER: [Self; 67] = [
+    pub const SERVER: [Self; 70] = [
         Self::AddClimateMeter,
         Self::AddHpDebts,
         Self::AddRegionalPlayVarValue,
@@ -114,6 +117,7 @@ impl ActionKind {
         Self::AvatarSkillStart,
         Self::CallPlayerSnezhnayaTrain,
         Self::CaptureAnimalByAvatar,
+        Self::ChangeAvatarByQuest,
         Self::ChangeEnviroWeather,
         Self::ChangeGadgetState,
         Self::ChangePhlogiston,
@@ -140,6 +144,7 @@ impl ActionKind {
         Self::LevelBankClearZone,
         Self::LevelBankRemoveStuff,
         Self::LoseHp,
+        Self::ManipulateDiveStamina,
         Self::ModifyAvatarSkillCd,
         Self::ReduceHpDebts,
         Self::RemoveServerBuff,
@@ -165,6 +170,7 @@ impl ActionKind {
         Self::SetSystemValueToOverrideMap,
         Self::SetTeamFightPropertyToOverrideMapKey,
         Self::Summon,
+        Self::SwitchTrialPlayerElement,
         Self::TriggerAttackEvent,
         Self::TriggerAttackTargetMapEvent,
         Self::TriggerCreateGadgetToEquipPart,
@@ -192,6 +198,7 @@ impl ActionKind {
             Self::AvatarSkillStart => "AvatarSkillStart",
             Self::CallPlayerSnezhnayaTrain => "CallPlayerSnezhnayaTrain",
             Self::CaptureAnimalByAvatar => "CaptureAnimalByAvatar",
+            Self::ChangeAvatarByQuest => "ChangeAvatarByQuest",
             Self::ChangeEnviroWeather => "ChangeEnviroWeather",
             Self::ChangeGadgetState => "ChangeGadgetState",
             Self::ChangePhlogiston => "ChangePhlogiston",
@@ -218,6 +225,7 @@ impl ActionKind {
             Self::LevelBankClearZone => "LevelBankClearZone",
             Self::LevelBankRemoveStuff => "LevelBankRemoveStuff",
             Self::LoseHp => "LoseHP",
+            Self::ManipulateDiveStamina => "ManipulateDiveStamina",
             Self::ModifyAvatarSkillCd => "ModifyAvatarSkillCD",
             Self::ReduceHpDebts => "ReduceHPDebts",
             Self::RemoveServerBuff => "RemoveServerBuff",
@@ -243,6 +251,7 @@ impl ActionKind {
             Self::SetSystemValueToOverrideMap => "SetSystemValueToOverrideMap",
             Self::SetTeamFightPropertyToOverrideMapKey => "SetTeamFightPropertyToOverrideMapKey",
             Self::Summon => "Summon",
+            Self::SwitchTrialPlayerElement => "SwitchTrialPlayerElement",
             Self::TriggerAttackEvent => "TriggerAttackEvent",
             Self::TriggerAttackTargetMapEvent => "TriggerAttackTargetMapEvent",
             Self::TriggerCreateGadgetToEquipPart => "TriggerCreateGadgetToEquipPart",
@@ -329,6 +338,9 @@ pub enum ActionParams {
     /// `AddRegionalPlayVarValue` and `SetRegionalPlayVarValue`.
     RegionalPlayVar(RegionalPlayVarParams),
     CaptureTags(CaptureTagsParams),
+    AvatarByQuest(AvatarByQuestParams),
+    DiveStamina(DiveStaminaParams),
+    TrialElement(TrialElementParams),
 }
 
 #[derive(Clone, Debug, PartialEq, Deserialize)]
@@ -1099,6 +1111,36 @@ impl Default for StateResistanceParams {
     }
 }
 
+/// `ChangeAvatarByQuest`: puts the team's avatar at `position` in front while a quest runs.
+#[derive(Clone, Debug, Default, PartialEq, Deserialize)]
+#[serde(default)]
+pub struct AvatarByQuestParams {
+    /// Counted from 1, as the quest lent the team.
+    #[serde(rename = "COEMMGHLPOJ", alias = "ALINAKKJIKE")]
+    pub position: u32,
+    /// One of them running is enough, a main quest's id here matches none.
+    #[serde(rename = "PMDKEOOMOMM", alias = "FCDPLPHIHAA")]
+    pub quest_ids: Vec<QuestId>,
+}
+
+/// `SwitchTrialPlayerElement`: the depot a lent Traveler changes to.
+#[derive(Clone, Debug, Default, PartialEq, Deserialize)]
+#[serde(default)]
+pub struct TrialElementParams {
+    #[serde(rename = "GPJHPMLGPGC")]
+    pub depot: SkillDepotId,
+}
+
+/// `ManipulateDiveStamina`, in points of the dive meter.
+#[derive(Clone, Debug, Default, PartialEq, Deserialize)]
+#[serde(default)]
+pub struct DiveStaminaParams {
+    pub value: DynamicFloat,
+    /// Does the avatar get the points? Otherwise, we take them.
+    #[serde(rename = "FPIAPKAHNLB", alias = "JOOFJCEHFFC")]
+    pub gives: bool,
+}
+
 #[derive(Default, Deserialize)]
 #[serde(default)]
 struct ValueParams {
@@ -1208,6 +1250,9 @@ impl ActionParams {
                 typed(object).map(Self::RegionalPlayVar)
             }
             ActionKind::CaptureAnimalByAvatar => typed(object).map(Self::CaptureTags),
+            ActionKind::ChangeAvatarByQuest => typed(object).map(Self::AvatarByQuest),
+            ActionKind::ManipulateDiveStamina => typed(object).map(Self::DiveStamina),
+            ActionKind::SwitchTrialPlayerElement => typed(object).map(Self::TrialElement),
             ActionKind::DebugLog
             | ActionKind::ServerMonsterLog
             | ActionKind::RequestEscoffierFood
@@ -1726,6 +1771,47 @@ mod tests {
 
     fn object(json: &str) -> Value {
         serde_json::from_str(json).unwrap()
+    }
+
+    #[test]
+    fn a_quest_avatar_change_reads_its_position_and_quests_in_both_clients_names() {
+        let expected = ActionParams::AvatarByQuest(AvatarByQuestParams {
+            position: 4,
+            quest_ids: vec![QuestId(601618)],
+        });
+
+        for json in [
+            r#"{ "$type": "ChangeAvatarByQuest", "COEMMGHLPOJ": 4, "PMDKEOOMOMM": [601618] }"#,
+            r#"{ "$type": "ChangeAvatarByQuest", "ALINAKKJIKE": 4, "FCDPLPHIHAA": [601618] }"#,
+        ] {
+            let params = ActionParams::parse(ActionKind::ChangeAvatarByQuest, &object(json));
+            assert_eq!(params, expected);
+        }
+    }
+
+    #[test]
+    fn a_lent_travelers_element_switch_reads_its_depot() {
+        let json = r#"{ "$type": "SwitchTrialPlayerElement", "GPJHPMLGPGC": 502 }"#;
+        let params = ActionParams::parse(ActionKind::SwitchTrialPlayerElement, &object(json));
+
+        let expected = TrialElementParams { depot: SkillDepotId(502) };
+        assert_eq!(params, ActionParams::TrialElement(expected));
+    }
+
+    #[test]
+    fn a_dive_stamina_change_reads_its_points_and_direction_in_both_clients_names() {
+        let expected = ActionParams::DiveStamina(DiveStaminaParams {
+            value: DynamicFloat::Const(75.0),
+            gives: true,
+        });
+
+        for json in [
+            r#"{ "$type": "ManipulateDiveStamina", "FPIAPKAHNLB": true, "value": 75.0 }"#,
+            r#"{ "$type": "ManipulateDiveStamina", "JOOFJCEHFFC": true, "value": 75.0 }"#,
+        ] {
+            let params = ActionParams::parse(ActionKind::ManipulateDiveStamina, &object(json));
+            assert_eq!(params, expected);
+        }
     }
 
     #[test]
