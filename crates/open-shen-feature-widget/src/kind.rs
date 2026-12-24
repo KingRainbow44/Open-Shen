@@ -61,6 +61,8 @@ const RECOVERED_TYPES: &[(&str, &str)] = &[
     ("DIKGGOAFEFN", "ConfigWidgetToyAdeptiAbode"),
     ("DLLBAMHDDOL", "ConfigWidgetCoinCollect"),
     ("EGOMJBEGMOK", "ConfigWidgetToySeeker"),
+    // A subclass of the creator base without a field of its own.
+    ("EIDINCDAEMB", "ConfigWidgetToyCreateGadgetBase"),
     ("FAJAABMDEJF", "ConfigWidgetAranaraController"),
     ("FBLCMELPKCG", "ConfigWidgetToyCrystal"),
     ("FDOPJBAOEPN", "ConfigWidgetToySeeker"),
@@ -96,7 +98,8 @@ pub fn kind_of_type(name: &str) -> Option<WidgetKind> {
         "AnchorPoint" => WidgetKind::AnchorPoint,
         "Bonfire" => WidgetKind::Bonfire,
         "LunchBox" => WidgetKind::LunchBox,
-        "AdeptiAbode" | "TeaTable" => WidgetKind::GadgetCreator,
+        // The 7.3 client places the bare base class too, which the 3.4 server built nothing for.
+        "AdeptiAbode" | "CreateGadgetBase" | "TeaTable" => WidgetKind::GadgetCreator,
         "GadgetBuilder" => WidgetKind::GadgetBuilder,
         "OpenPage" => WidgetKind::OpenPage,
         "Instrument" => WidgetKind::ToyInstrument,
@@ -282,6 +285,15 @@ mod tests {
     }
 
     #[test]
+    fn a_widget_of_the_creator_base_is_a_gadget_creator() {
+        let base = row(220121, "HFCFOMFPEFM", None);
+        let fieldless = row(220098, "EIDINCDAEMB", None);
+
+        assert_eq!(kind_of(&base), Some(WidgetKind::GadgetCreator));
+        assert_eq!(kind_of(&fieldless), Some(WidgetKind::GadgetCreator));
+    }
+
+    #[test]
     fn the_7_2_teapot_type_is_a_gadget_creator() {
         let teapot = row(220026, "DIKGGOAFEFN", None);
         assert_eq!(kind_of(&teapot), Some(WidgetKind::GadgetCreator));
@@ -317,12 +329,10 @@ mod tests {
     fn a_class_that_builds_no_widget_has_no_kind() {
         let blessing = row(220019, "JPOOPJPKPOC", None);
         let sorush = row(220076, "MGNMPOBMBOD", None);
-        let gadget_base = row(220106, "HFCFOMFPEFM", None);
 
         assert_eq!(class_core("JPOOPJPKPOC"), Some("BlessingCamera"));
         assert_eq!(kind_of(&blessing), None);
         assert_eq!(kind_of(&sorush), None);
-        assert_eq!(kind_of(&gadget_base), None);
     }
 
     #[test]
