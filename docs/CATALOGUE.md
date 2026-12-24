@@ -5388,7 +5388,9 @@ Crates: world-gadget (`chest/mod.rs`, `loot/trifle.rs`), game seam (`interact.rs
     with `ChestRecords::Clear` keeping the chest; it opens again.
 - [ ] **WLD-452** A closed chest saved in a start state its script no longer has takes the script's
   state, so a save from an older pack doesn't keep it shut for good.
-  - unit-tested: world-gadget `a_chest_saved_in_a_start_state_its_script_dropped_starts_anew`
+  - unit-tested: world-gadget `a_chest_saved_in_a_start_state_its_script_dropped_starts_anew`,
+    `the_chests_a_pick_one_group_shut_stay_shut_after_a_reload`
+  - partial: a chest saved in 103 (`ChestTrap`) keeps it, as scripts set that state in play too.
   - [ ] **In-game:** on a save that visited group 133409011 (4240.8 528.6 3952.8, Fontaine) on a pack
     before 7.3.0-17b02b737, open its Luxurious Chest; it opens and gives its loot.
 - [x] **WLD-226** A chest locked by its puzzle answers `CHEST_IS_LOCKED`; a guest cannot open the
