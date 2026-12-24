@@ -1030,27 +1030,23 @@ fn train_curves_load_their_scene_and_points_by_route_id() {
 }
 
 #[test]
-fn a_train_curve_with_an_unknown_field_fails_the_load() {
-    let rows = r#"[{"id": 371200008, "sceneId": 3, "points": [], "groupId": 1}]"#;
-    let changes = [(
-        "BinOutput/LevelDesign/SnezhnayaTrainCurves.json",
-        Some(rows),
-    )];
-    let pack = TempPack::new("train-curve-typo", &changes);
+fn a_train_curve_with_an_unknown_field_closes_the_train_alone() {
+    let curve = r#"[{"id": 371200008, "sceneId": 3, "points": [], "groupId": 1}]"#;
+    let point = r#"[{"id": 371200008, "sceneId": 3, "points": [{"x": 1.0, "w": 2.0}]}]"#;
 
-    assert!(pack.load_areas(&[Area::Gadget]).is_err());
-}
+    for (name, rows) in [("train-curve-typo", curve), ("train-point-typo", point)] {
+        let changes = [(
+            "BinOutput/LevelDesign/SnezhnayaTrainCurves.json",
+            Some(rows),
+        )];
+        let pack = TempPack::new(name, &changes);
 
-#[test]
-fn a_train_curve_point_with_an_unknown_field_fails_the_load() {
-    let rows = r#"[{"id": 371200008, "sceneId": 3, "points": [{"x": 1.0, "w": 2.0}]}]"#;
-    let changes = [(
-        "BinOutput/LevelDesign/SnezhnayaTrainCurves.json",
-        Some(rows),
-    )];
-    let pack = TempPack::new("train-curve-point-typo", &changes);
+        let resources = pack.load_areas(&[Area::Gadget]).unwrap();
 
-    assert!(pack.load_areas(&[Area::Gadget]).is_err());
+        let trains = &resources.gadget().snezhnaya_trains;
+        assert!(trains.paths.is_empty() && trains.tracks.is_empty());
+        assert!(!resources.gadget().gadgets.is_empty());
+    }
 }
 
 #[test]
@@ -1721,18 +1717,64 @@ fn assert_fixture_role_combat_rows(resources: &ResourcePack) {
     assert_eq!(target.coin, 20);
 }
 
+/// The Theater's tables as the packs before Open Shen 0.1.9 hold them.
+///
+/// They have no act fights, and the client's own scrambled column names.
+const OLDER_THEATER: [(&str, Option<&str>); 4] = [
+    ("Server/RoleCombatLevelFight.json", None),
+    ("Server/RoleCombatRound.json", None),
+    (
+        "ExcelBinOutput/RoleCombatRewardExcelConfigData.json",
+        Some(
+            r#"[{"CMCEJEONCPF": 1, "CHOCNFJGEBN": 1, "MNHJKDBNKKI": 700161},
+                {"CMCEJEONCPF": 1, "CHOCNFJGEBN": 2, "MNHJKDBNKKI": 700162}]"#,
+        ),
+    ),
+    (
+        "ExcelBinOutput/RoleCombatFightRuleExcelConfigData.json",
+        Some(r#"[{"GKGCNFBEHBM": 931}, {"GKGCNFBEHBM": 932}]"#),
+    ),
+];
+
 #[test]
-fn the_role_combat_fight_tables_are_optional() {
-    let changes = [
-        ("Server/RoleCombatLevelFight.json", None),
-        ("Server/RoleCombatRound.json", None),
+fn a_pack_from_before_the_theater_acts_loads_every_area_with_the_theater_closed() {
+    let pack = TempPack::new("older-theater", &OLDER_THEATER);
+
+    let resources = pack.load_areas(&Area::ALL).unwrap();
+
+    let theater = resources.role_combat();
+    assert!(theater.schedules.is_empty() && theater.rounds.is_empty());
+}
+
+#[test]
+fn a_table_of_an_optional_mode_in_another_shape_closes_that_mode_alone() {
+    let twice = r#"[{"renamed": 1}, {"id": 5}, {"id": 5}]"#;
+    let misshapen = r#"[{"id": "five", "levelId": "five", "Id": "five"}]"#;
+    let modes = [
+        "ReliquaryOfferPurchase",
+        "TrueIceResource",
+        "DeshretObeliskArgument",
+        "LocalLegend",
+        "LocalLegendGroupReward",
+        "CharMasterLevel",
+        "CharMasterKey",
+        "MarionetteTeaTimeQuest",
+        "QuestEventArchive",
+        "QuestScheduleEvent",
+        "WidgetNewSeeker",
     ];
-    let pack = TempPack::new("no-role-combat-fights", &changes);
 
-    let resources = pack.load_areas(&[Area::RoleCombat]).unwrap();
+    for (index, table) in modes.into_iter().enumerate() {
+        let path = format!("ExcelBinOutput/{table}ExcelConfigData.json");
+        for (shape, rows) in [("twice", twice), ("misshapen", misshapen)] {
+            let changes = [(path.as_str(), Some(rows))];
+            let pack = TempPack::new(&format!("mode-{index}-{shape}"), &changes);
 
-    let role_combat = resources.role_combat();
-    assert!(role_combat.fights.is_empty() && role_combat.rounds.is_empty());
+            let loaded = pack.load_areas(&Area::ALL);
+
+            assert!(loaded.is_ok(), "{table} {shape}: {:?}", loaded.err());
+        }
+    }
 }
 
 #[test]

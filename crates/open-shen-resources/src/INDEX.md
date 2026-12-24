@@ -563,6 +563,8 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   `Lang` to and from the i18n `Locale`.
 - `json.rs`: `read_json`, `read_rows` with `Presence`, and `read_dir` for overlay directories.
 - `lib.rs`: Re-exports only.
+- `mode.rs`: `mode_or_closed`, which closes an optional mode with one warning when its tables do not
+  fit the server, so an older pack still loads.
 - `load.rs`: `ResourcePack`: `load` and `load_from` with one thread per requested area, the path
   index slot read when a requested area needs it, the client codec checked at load, accessors
   (`try_activity` and `try_gcg` for a pack without them), `for_tests` and setters, the fish drop
