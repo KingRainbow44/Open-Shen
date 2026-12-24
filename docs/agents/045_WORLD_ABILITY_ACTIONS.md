@@ -388,6 +388,7 @@ Actions:
 | `DebugLog`, `ServerMonsterLog` | 1,881, 360 | S1 | ability | `trace!` with the entity |
 | `ChangeTag` | 784 | S2 | ability | `EntityTags` on the target, then `EntityTagChangeNotify` to every player in its scene (none off any scene); the config's `entityTags.initTags`, which official inserts at spawn without a notify, are inserted at gadget spawn (048) and not yet at monster spawn (049); 7.2's hidden `LKDEJCOIJIA` flag, true on 55 of 1,062 sites (`PARKOUR_COIN`, `FuelDoor`, `SpiritDoor`), is unread, client recovery |
 | `CreateGadget`, `CreateMovingPlatform`, `Summon`, `KillServerGadget`, `ChangeGadgetState`, `DropSubfield` | 1,847, 2, 65, 65, 1,174, 22 | S2 | gadget (048) | server gadgets and summons, gadget state, subfield drops; `CreateGadget` runs only when `byServer`, `ownerIsTarget` makes the target the owner, `campTargetType` maps Alliance 1, Enemy 2, Self 3, SelfCamp 4, All 5, AllExceptSelf 6, AllianceIncludeSelf 7 (Starlight (kitkat-multiverse), 7.0) |
+| `GadgetReborn` | 12 | S2 | gadget (048) | after `EGLJJILAGAC` seconds the target group gadget leaves without a death and its script entry spawns anew; the client does nothing itself |
 | `KillTrueIceGadget` | 6 | S2 | gadget (048) | the target melts when it is True Ice; `FFHMALAGOJK` false gives no material back, absent it does |
 | `TriggerDropEquipParts`, `TriggerThrowEquipPart`, `TriggerCreateGadgetToEquipPart` | 6, 9, 16 | S2 | monster (049) | monster equipment parts |
 | `ExecuteGadgetLua` | 527 | S2 | script (053) | the controller of the ability's own gadget (`ExecCtx::entity`, not the target) `OnClientExecuteReq(param1, param2, modifier owner id)`, registered by `script-world-gadget`, run at once as official `executeGadgetLuaHandler` (agent, inferred: the decompile hides the cast source; 900 of the 7.2 pack's 963 leave `target` unset, the rest name `Applier` 31, `Target` 11, `Caster` 10, `Owner` 9, `SelfAttackTarget` 1, `OriginOwner` 1) |
@@ -1184,7 +1185,7 @@ the ability files already.
 
 ### Type inventory (7.2)
 
-#### Actions, relay only (623)
+#### Actions, relay only (622)
 
 Used by 100 or more abilities, with the count (83):
 
@@ -1213,7 +1214,7 @@ EnableColliderByName:108 SetGlobalValueListV2:108 EnableHeadControl:107 SetAISki
 ClearEndura:102 EnableHDMesh:100
 ```
 
-Used by 10 to 99 abilities (144):
+Used by 10 to 99 abilities (143):
 
 ```text
 AvatarEnterCameraShot EnableBulletCollisionPluginTrigger ShowExtraAbility ChangePlayMode
@@ -1246,7 +1247,7 @@ ResetCamera SetNeuronEnable SightObstructDetect EnableEntityTouchHand SetSurroun
 ForceTriggerJump GrapplingHookRushMove ModifyCurveBaseVelocity SectorCityManeuver ShowScoreText
 IssueCommand SetEntityScale SetInheritVelocity SetNewElementReactionBaseDamageRatioParam
 ShowClimateInfoDialog TriggerAttackTargetMapEvent AddFrequencyShieldCount FirmamentDeformSetLength
-GadgetReborn IgnoreMoveColToRockCol MPTriggerAttackEvent
+IgnoreMoveColToRockCol MPTriggerAttackEvent
 NewElementReactionDamageByAttackValue SetCommandPos SetUICombatBarAsh TPSStartReload
 PostStoryboardEvent ResetAIResistTauntLevel SetMaterialParamVector4ByTransform SetNeuronMute
 SetNyxBarAnimatorTrigger ShowProgressBarAction TPSAvatarWeaponAimRaycast TriggerAISkillGroupCD

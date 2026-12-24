@@ -54,6 +54,7 @@ pub enum ActionKind {
     DropSubfield,
     EquipAffixStart,
     ExecuteGadgetLua,
+    GadgetReborn,
     GenerateElemBall,
     GetFightProperty,
     GetTeamTotalMaxEnergyToOverrideMap,
@@ -102,7 +103,7 @@ pub enum ActionKind {
 impl ActionKind {
     pub const COUNT: usize = Self::Other as usize + 1;
 
-    pub const SERVER: [Self; 66] = [
+    pub const SERVER: [Self; 67] = [
         Self::AddClimateMeter,
         Self::AddHpDebts,
         Self::AddRegionalPlayVarValue,
@@ -127,6 +128,7 @@ impl ActionKind {
         Self::DropSubfield,
         Self::EquipAffixStart,
         Self::ExecuteGadgetLua,
+        Self::GadgetReborn,
         Self::GenerateElemBall,
         Self::GetFightProperty,
         Self::GetTeamTotalMaxEnergyToOverrideMap,
@@ -204,6 +206,7 @@ impl ActionKind {
             Self::DropSubfield => "DropSubfield",
             Self::EquipAffixStart => "EquipAffixStart",
             Self::ExecuteGadgetLua => "ExecuteGadgetLua",
+            Self::GadgetReborn => "GadgetReborn",
             Self::GenerateElemBall => "GenerateElemBall",
             Self::GetFightProperty => "GetFightProperty",
             Self::GetTeamTotalMaxEnergyToOverrideMap => "GetTeamTotalMaxEnergyToOverridemap",
@@ -280,6 +283,7 @@ pub enum ActionParams {
     Subfield(SubfieldParams),
     HpDebts(HpDebtsParams),
     ElemBall(ElemBallParams),
+    GadgetReborn(GadgetRebornParams),
     KillSelf(KillSelfParams),
     GlobalValueToOverrideMap(Box<GlobalValueToOverrideMapParams>),
     RandomOverrideMapValue(Box<RandomOverrideMapValueParams>),
@@ -974,6 +978,15 @@ impl Default for KillTrueIceGadgetParams {
     }
 }
 
+/// Unread: `HIJIGMFBEEJ`, a bool Nod-Krai's magnet objects set (7.3 client).
+#[derive(Clone, Debug, Default, PartialEq, Deserialize)]
+#[serde(default)]
+pub struct GadgetRebornParams {
+    /// Seconds until the object is back.
+    #[serde(rename = "EGLJJILAGAC")]
+    pub delay: DynamicFloat,
+}
+
 /// `gadgetInfo.configID`, the gadget id of the target's sub creatures to kill.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct KillServerGadgetParams {
@@ -1118,6 +1131,7 @@ impl ActionParams {
             ActionKind::ExecuteGadgetLua => typed(object).map(Self::GadgetLua),
             ActionKind::DropSubfield => typed(object).map(Self::Subfield),
             ActionKind::AddHpDebts | ActionKind::ReduceHpDebts => typed(object).map(Self::HpDebts),
+            ActionKind::GadgetReborn => typed(object).map(Self::GadgetReborn),
             ActionKind::GenerateElemBall => typed(object).map(Self::ElemBall),
             ActionKind::KillSelf => typed(object).map(Self::KillSelf),
             ActionKind::SetGlobalValueToOverrideMap => {
@@ -1843,6 +1857,20 @@ mod tests {
 
         let spared = ActionParams::parse(ActionKind::LoseHp, &object(r#"{ "lethal": false }"#));
         assert!(matches!(spared, ActionParams::LoseHp(params) if !params.lethal));
+    }
+
+    #[test]
+    fn a_rebirth_reads_its_delay_as_a_number_or_a_value_s_name() {
+        let named = r#"{ "EGLJJILAGAC": "SGV_GadgetRebornCtrl_Delay" }"#;
+        let number = r#"{ "EGLJJILAGAC": 1.5, "HIJIGMFBEEJ": true }"#;
+
+        let delay = |json| match ActionParams::parse(ActionKind::GadgetReborn, &object(json)) {
+            ActionParams::GadgetReborn(params) => params.delay,
+            other => panic!("not a rebirth: {other:?}"),
+        };
+
+        assert!(matches!(delay(named), DynamicFloat::Key(_)));
+        assert_eq!(delay(number), DynamicFloat::Const(1.5));
     }
 
     #[test]
