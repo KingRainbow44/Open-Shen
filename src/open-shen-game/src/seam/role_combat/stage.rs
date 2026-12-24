@@ -9,7 +9,7 @@ use open_shen_feature_role_combat::{
 use open_shen_lua::MonsterScript;
 use open_shen_proto::game::MonsterBornType;
 use open_shen_types::{ConfigId, Vec3};
-use open_shen_world_combat::FightProps;
+use open_shen_world_combat::{FightProps, HpReason, ReviveHp, revive, set_hp_ratio};
 use open_shen_world_dungeon::{
     DungeonOutcome, DungeonPhase, DungeonScene, FailReason, dungeon_of, settle,
 };
@@ -24,9 +24,11 @@ use open_shen_world_group::spawn::{
 };
 use open_shen_world_scene::events::TransferFinished;
 use open_shen_world_scene::scene::scene_entity;
+use open_shen_world_scene::team::on_field;
 use tracing::{debug, warn};
 
 use super::{ROLE_COMBAT_DUNGEON, is_of_type};
+use crate::seam::quest::exec::fill_energy;
 
 /// The one challenge an act runs in its group.
 pub(super) const ACT_CHALLENGE: ChallengeIndex = ChallengeIndex(1);
@@ -102,14 +104,25 @@ fn on_arrived(world: &mut World, event: &TransferFinished) {
         return;
     };
 
-    let group = stage.group;
+    let (player, group) = (stage.player, stage.group);
     if challenge::is_running(world, group, ACT_CHALLENGE) {
         return;
     }
 
     let (id, params) = act_challenge(&stage.fight);
+    refill_team(world, player);
     if let Err(error) = challenge::begin(world, group, ACT_CHALLENGE, id, params) {
         warn!("the Theater act's challenge {id:?} did not begin: {error}");
+    }
+}
+
+/// Every act starts with full HP and energy, a restarted one too.
+fn refill_team(world: &mut World, player: Entity) {
+    for avatar in on_field(world, player) {
+        // Refused for the living, whom the refill then heals.
+        let _ = revive(world, avatar, ReviveHp::Ratio(1.0), HpReason::AddRevive);
+        set_hp_ratio(world, avatar, 1.0);
+        fill_energy(world, avatar);
     }
 }
 

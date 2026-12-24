@@ -6,6 +6,7 @@ use open_shen_proto::game::{
 use open_shen_resources::RoleCombatTables;
 use tracing::{debug, warn};
 
+use crate::fight::act_under_way;
 use crate::fight::target::{level_targets, settled_targets};
 use crate::handlers::{change_coin, notify_data, notify_detail, run};
 use crate::record::close_run;
@@ -39,13 +40,17 @@ struct WonAct {
 
 /// Ends the act under way.
 ///
-/// A won one pays its coin once, moves on and builds the settle's info.
+/// A won one pays its coin once and moves on. The end page needs the settle's info, lost or won.
 pub fn on_act_settled(
     world: &mut World,
     player: Entity,
     report: ActReport,
 ) -> Option<RoleCombatSettleInfo> {
-    let won = end_act(world, player, &report)?;
+    let lost = report.outcome == ActOutcome::Fail && act_under_way(world, player);
+    let Some(won) = end_act(world, player, &report) else {
+        return lost.then(|| lost_info(world, player, &report));
+    };
+
     pay(world, player, won.coin, won.reason);
     if run(world, player).is_some_and(Run::is_finished) {
         close_run(world, player);
@@ -68,6 +73,14 @@ pub fn on_act_settled(
         forbid_reason: forbid_reason(run),
         ..RoleCombatSettleInfo::default()
     })
+}
+
+fn lost_info(world: &World, player: Entity, report: &ActReport) -> RoleCombatSettleInfo {
+    RoleCombatSettleInfo {
+        difficulty_id: run(world, player).map_or(0, |run| run.difficulty.0),
+        use_time: report.use_time,
+        ..RoleCombatSettleInfo::default()
+    }
 }
 
 /// Why the act end page offers no alternate, `NONE` while it does.
@@ -273,13 +286,15 @@ mod tests {
     }
 
     #[test]
-    fn a_lost_or_quit_act_has_no_info_and_pays_nothing() {
-        for outcome in [ActOutcome::Fail, ActOutcome::Cancel] {
+    fn a_lost_act_opens_its_end_page_a_quit_one_does_not_and_neither_pays() {
+        for (outcome, has_page) in [(ActOutcome::Fail, true), (ActOutcome::Cancel, false)] {
             let mut harness = in_act();
 
             let info = settle(&mut harness, outcome);
 
-            assert_eq!(info, None);
+            let shown = info.map(|info| (info.coin_num, info.use_time, info.difficulty_id));
+            let page = (0, TIME_LIMIT, run_of(&harness).difficulty.0);
+            assert_eq!(shown, has_page.then_some(page), "{outcome:?}");
             assert_eq!(run_of(&harness).coin, OPENING_COIN);
         }
     }
@@ -319,5 +334,6 @@ mod tests {
         let mut harness = Harness::new();
 
         assert_eq!(settle(&mut harness, ActOutcome::Success), None);
+        assert_eq!(settle(&mut harness, ActOutcome::Fail), None);
     }
 }

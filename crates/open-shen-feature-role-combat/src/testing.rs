@@ -678,6 +678,11 @@ impl Harness {
         self.world.resource_mut::<WallClock>().set(now);
     }
 
+    pub fn fire_timers(&mut self) {
+        fire_due(&mut self.world, &mut |_| {});
+        self.settle();
+    }
+
     pub fn settle(&mut self) {
         let report = settle(
             &mut self.world,

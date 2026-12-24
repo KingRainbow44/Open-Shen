@@ -1,3 +1,5 @@
+use std::time::Duration;
+
 use open_shen_ecs::prelude::*;
 use open_shen_proto::game::{
     RoleCombatCoinChangeReason, RoleCombatEventDetailReq, RoleCombatEventDetailRsp,
@@ -8,11 +10,11 @@ use open_shen_proto::game::{
 };
 use open_shen_resources::RoleCombatTables;
 use open_shen_types::Retcode;
-use tracing::debug;
+use tracing::{debug, warn};
 
 use crate::handlers::{change_coin, notify_data, run};
 use crate::run::cast::CastSource;
-use crate::run::{RoleCombat, Run};
+use crate::run::{RoleCombat, Run, RunState};
 use crate::wire::{card_entry, guid_of};
 
 /// The act end page's pick: an offered alternate joins the Principal Cast.
@@ -85,9 +87,13 @@ pub(crate) fn on_event_detail(
     ctx: &HandlerCtx,
     req: RoleCombatEventDetailReq,
 ) -> RoleCombatEventDetailRsp {
-    let opened = change_run(world, ctx, |run, tables, rng| {
+    let opened = step_run(world, ctx, |run, tables, rng| {
         run.open_event(tables, req.index, rng)
     });
+    if opened.is_ok() {
+        show_opened(world, ctx.player);
+    }
+
     let paid = opened.and_then(|cost| {
         let reason = RoleCombatCoinChangeReason::CARD_COST;
 
@@ -97,6 +103,27 @@ pub(crate) fn on_event_detail(
     RoleCombatEventDetailRsp {
         retcode: retcode(paid),
         ..RoleCombatEventDetailRsp::default()
+    }
+}
+
+/// The page goes back to its list only if the reply still finds the run without a battle.
+fn show_opened(world: &mut World, player: Entity) {
+    if run(world, player).is_none_or(|run| run.state != RunState::ReadyEnterFight) {
+        notify_data(world, player);
+        return;
+    }
+
+    let after_reply = TimerSpec {
+        clock: Clock::Wall,
+        delay: Duration::ZERO,
+        repeat: Repeat::Once,
+        owner: player,
+        callback: |world, fired| notify_data(world, fired.owner),
+        payload: 0,
+    };
+    if let Err(error) = schedule(world, after_reply) {
+        warn!("the picked Theater battle is shown before its reply: {error}");
+        notify_data(world, player);
     }
 }
 
@@ -177,8 +204,22 @@ fn retcode<T>(result: Result<T, Retcode>) -> i32 {
     result.map_or_else(|retcode| retcode.0, |_| Retcode::SUCC.0)
 }
 
-/// Runs one step of the run and sends the run ahead of the reply, a refused step changing nothing.
+/// Runs one step of the run and sends the run ahead of the reply.
 fn change_run<T>(
+    world: &mut World,
+    ctx: &HandlerCtx,
+    step: impl FnOnce(&mut Run, &RoleCombatTables, &mut WorldRng) -> Result<T, Retcode>,
+) -> Result<T, Retcode> {
+    let done = step_run(world, ctx, step);
+    if done.is_ok() {
+        notify_data(world, ctx.player);
+    }
+
+    done
+}
+
+/// A refused step changes nothing.
+fn step_run<T>(
     world: &mut World,
     ctx: &HandlerCtx,
     step: impl FnOnce(&mut Run, &RoleCombatTables, &mut WorldRng) -> Result<T, Retcode>,
@@ -195,9 +236,8 @@ fn change_run<T>(
         Ok(done)
     });
 
-    match &done {
-        Ok(_) => notify_data(world, ctx.player),
-        Err(retcode) => debug!("{}'s Theater step is refused: {retcode:?}", ctx.uid),
+    if let Err(retcode) = &done {
+        debug!("{}'s Theater step is refused: {retcode:?}", ctx.uid);
     }
 
     done
@@ -206,11 +246,10 @@ fn change_run<T>(
 #[cfg(test)]
 mod tests {
     use open_shen_proto::Command;
-    use open_shen_proto::game::RoleCombatDataNotify;
+    use open_shen_proto::game::{RoleCombatDataNotify, RoleCombatState};
 
     use super::*;
     use crate::fight::settle::{ActOutcome, ActReport, on_act_settled};
-    use crate::run::RunState;
     use crate::testing::*;
 
     fn ask_events(harness: &mut Harness, flag: bool) -> i32 {
@@ -261,6 +300,32 @@ mod tests {
             Some(harness.guid(ALTERNATE).0)
         );
         assert!(run_of(&harness).alternates.is_empty());
+    }
+
+    #[test]
+    fn a_picked_battle_is_shown_after_the_reply_and_an_opened_companion_before_it() {
+        let mut harness = picked();
+        ask_events(&mut harness, false);
+        let mut role_combat = harness.world.get_mut::<RoleCombat>(harness.player).unwrap();
+        role_combat.run.as_mut().unwrap().events[1] = crate::event::Event::companion();
+        harness.sent();
+
+        let mut open = |index| {
+            let req = RoleCombatEventDetailReq { index, ..RoleCombatEventDetailReq::default() };
+            let _: RoleCombatEventDetailRsp = harness.request(req);
+            let before = harness.sent_of::<RoleCombatDataNotify>().len();
+            harness.fire_timers();
+
+            (before, harness.sent_of::<RoleCombatDataNotify>())
+        };
+        let battle = open(0);
+        let companion = open(1);
+
+        assert_eq!((battle.0, battle.1.len()), (0, 1));
+        let state = battle.1[0].data.as_ref().map(|data| data.state);
+        assert_eq!(state, Some(RoleCombatState::READY_ENTER_FIGHT));
+        // The data, and once more with the coin paid.
+        assert_eq!((companion.0, companion.1.len()), (2, 0));
     }
 
     #[test]

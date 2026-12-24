@@ -631,13 +631,13 @@ and info hooks, and the moderation callout.
   `win_act_by_gm` (the console's
   `rolecombat win`, refused with no act under way) and a `DUNGEON_ROLE_COMBAT` dungeon's settle
   detail: feature-role-combat's `on_act_settled` for the creator with the dungeon's outcome and
-  the act's challenge as an `ActReport`, as `RoleCombatSettleInfo` (a won act only), and world-combat's
+  the act's challenge as an `ActReport`, as `RoleCombatSettleInfo` (not for a quit act), and world-combat's
   `ElementReactionTriggered` by a player's avatar to `count_reaction` (`theater_kind` maps the
   reaction to a Theater target kind).
 - `role_combat/stage.rs`: With feature-role-combat, a Theater act staged from its `act_fight`: on
   arrival the first opponents (and a defence act's monolith) spawned in the act's group, a rejoin
   of the same fight keeping them; on `TransferFinished`, a restart's included, world-group's
-  challenge for the act's rule begun; on `MonsterDied` the kill counted and the next opponents brought in; on
+  challenge for the act's rule begun with the team at full HP and energy; on `MonsterDied` the kill counted and the next opponents brought in; on
   `ChallengeFinished` the time and the monolith's HP kept in `ActResult` and world-dungeon's
   `settle`, a timed act won by its countdown too.
 - `routes.rs`: Event routes: `SpeedKick` and `WorldFullKick` to a kick with no reconnect hold,

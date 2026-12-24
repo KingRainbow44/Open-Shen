@@ -641,7 +641,7 @@ fn fill_cur_avatar_energy(world: &mut World, intent: FillCurAvatarEnergy) {
     fill_energy(world, avatar);
 }
 
-fn fill_energy(world: &mut World, avatar: Entity) {
+pub(in crate::seam) fn fill_energy(world: &mut World, avatar: Entity) {
     let Some((_, _, max)) = world.get::<FightProps>(avatar).and_then(FightProps::energy) else {
         return;
     };
