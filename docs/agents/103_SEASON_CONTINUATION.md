@@ -64,7 +64,7 @@ season opens, and its label shows the month its row names.
 | Theater | the id or `repeat` differs | the run, best run, round rewards | runs ended and best round over all seasons |
 | Stygian Onslaught | the id or `repeat` differs | the records and won battlefields | the last clears as the season's before it, which unlock difficulties |
 | Battle pass, calendar entry | the entry id differs | the pass | weekly cross missions |
-| Battle pass, from the pack | the last daily refresh lies outside the window | the pass | weekly cross missions |
+| Battle pass, from the pack | the last daily refresh lies outside the window, or the pass ran on a calendar entry that ended | the pass | weekly cross missions |
 
 `repeat` is saved beside the schedule id and reads 0 in older saves, which is what a season on its
 own dates has. The pass from the pack needs no new field: its last daily refresh says which season
@@ -72,7 +72,10 @@ it was played in. So a server update, a removed calendar entry or a pack that na
 season anew keeps the level, the claims and the bought track.
 
 Stygian Onslaught's activity windows come from `season_entries`: the running season and the next,
-unless a calendar entry stands for them. The activity record of a season running again has the same
+unless a calendar entry stands for them, by the season's id or by beginning inside its window. After
+an entry that still runs at its begin a season opens one second later than that entry ends: the
+pack's own row names instants of one zone, so on a server ahead of it that row outlasts the table's
+window by some hours. The activity record of a season running again has the same
 schedule id, so a window that begins after the record's end opens it afresh. The game asks for the
 entries when a world gets its calendar, so a world open for longer than a whole season needs a relog
 to see the one after the next.
@@ -93,3 +96,6 @@ In-game: FEA-435, with a time shift.
 
 - [12-24-2026] (00:30:00) Built on `feat/season-continuation`: the rule, the Abyss, the Theater, the
   battle pass and Stygian Onslaught. In-game: FEA-435, not run.
+- [12-24-2026] (05:00:00) Review of 0.1.9, on `fix/review-modes`: a season opens after an entry that
+  outlasts the table's window instead of never, a player without a clear is marked with the running
+  repeat, and a pass from a calendar entry that ended starts over. Unit tests only.
