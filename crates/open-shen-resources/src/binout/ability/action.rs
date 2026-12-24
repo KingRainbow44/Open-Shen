@@ -864,6 +864,8 @@ pub enum LuaCallType {
     CurGalleryControlGroup,
     CurRogueBossGroup,
     AbilityGroupSourceGroup,
+    /// `callParamList` names a level bank, which no client table ties to a group.
+    LevelBankZoneContainsGroup,
     #[serde(other)]
     Other,
 }
@@ -2584,10 +2586,11 @@ mod tests {
             "ServerLuaCall",
             r#"{ "luaCallType": "AbilityGroupSourceGroup" }"#,
         );
-        let hidden = parse(
+        let bank = parse(
             "ServerLuaCall",
             r#"{ "luaCallType": "LevelBankZoneContainsGroup" }"#,
         );
+        let hidden = parse("ServerLuaCall", r#"{ "luaCallType": "MCNKKJDALNG" }"#);
         let event = parse(
             "ServerLuaTriggerEvent",
             r#"{ "luaCallType": "FromGroup", "sourceName": "loose", "param1": 2.0 }"#,
@@ -2613,6 +2616,7 @@ mod tests {
             source_group.lua_call_type,
             LuaCallType::AbilityGroupSourceGroup
         );
+        assert_eq!(bank.lua_call_type, LuaCallType::LevelBankZoneContainsGroup);
         assert_eq!(hidden.lua_call_type, LuaCallType::Other);
         assert_eq!(event.source_name, "loose");
         assert_eq!(call.player_from, LuaCallPlayer::Sender);

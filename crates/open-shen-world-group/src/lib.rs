@@ -34,7 +34,7 @@ pub use api::{
     notify_lua, recover_dead_group, remove_by_config, set_group_dead, spawn_by_config,
 };
 pub use error::GroupError;
-pub use event::ability::{CurPlayGroups, cur_play_groups};
+pub use event::ability::{CurPlayGroups, cur_play_groups, level_bank_groups};
 pub use event::trigger::add_default_trigger;
 pub use group::dynamic::{
     PatternPlace, PatternScript, PatternScripts, Unload, clear_unregistered_dynamic_saves,
