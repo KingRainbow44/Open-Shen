@@ -1368,6 +1368,10 @@ Crates: player-core (`team/presets.rs`, `team/mod.rs`, `team/active.rs`), game (
   - [x] **In-game:** add custom teams from the team screen until the client stops offering more, then remove one; the client stops at 16 custom teams (20 in all), team 20 can be set up and chosen, and the removed team is gone after a relog.
   - [x] **In-game:** add a backup team from the party setup screen, then delete it; the screen shows it appear and go.
   - [x] **In-game:** set `[game.player.teams] max_teams = 10`, restart, log in and add custom teams from the team screen; the sixth custom team (team 10) is accepted and the seventh is refused.
+- [x] **ACC-403** Dragging a team in the party setup list (`MoveTeamReq`, 7.3 21709, answered on 24279): the team takes the place it is dropped on and the ones between move up or down one, formal and custom teams alike. A place keeps its id, so `AvatarTeamAllDataNotify` goes out with the teams under their new ids and the selected one followed; the field stays as it is. A team that doesn't exist is `CAN_NOT_FIND_TEAM`.
+  - plan: 101
+  - unit-tested: player-core `a_dragged_team_takes_the_place_and_the_ones_between_close_up`, `the_current_team_is_followed_where_it_is_dragged_and_keeps_the_field`, `a_team_without_a_place_is_not_moved`
+  - [ ] **In-game:** name teams 1 to 4 and one custom team, open the team list of the party setup screen and drag team 1 below team 3; the list shows 2, 3, 1, 4 with their names and characters, the selected team stays marked, and all of it is the same after a relog.
 - [x] **ACC-183** Renaming a team (`ChangeTeamNameReq`): trimmed, refused past 16 characters in the official order, kept across a relog.
   - unit-tested: player-core `a_team_name_over_sixteen_chars_is_refused`, `a_team_name_is_trimmed_and_shown_in_the_team_map`, `a_team_name_is_refused_in_check_order`
   - [x] **In-game:** rename a team on the party setup screen; the new name shows there, also after a relog, and a name of seventeen characters is refused.

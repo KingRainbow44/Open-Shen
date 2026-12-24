@@ -5,14 +5,15 @@ use open_shen_player_core::avatar::by_guid_with_trials;
 use open_shen_player_core::team::counters::notify_counters;
 use open_shen_player_core::team::facts::WorldFacts;
 use open_shen_player_core::team::{
-    TeamId, TeamRules, Teams, add_backup, change_avatar, choose_team, del_backup, lock, rename,
-    replace_current, revived_share, set_mp_team, set_mp_team_after_revive, set_up_team, specified,
+    TeamId, TeamRules, Teams, add_backup, change_avatar, choose_team, del_backup, lock, move_team,
+    rename, replace_current, revived_share, set_mp_team, set_mp_team_after_revive, set_up_team,
+    specified,
 };
 use open_shen_proto::game::{
     AddBackupAvatarTeamReq, AddBackupAvatarTeamRsp, ChangeAvatarReq, ChangeAvatarRsp,
     ChangeMpTeamAvatarReq, ChangeMpTeamAvatarRsp, ChangeTeamNameReq, ChangeTeamNameRsp,
     ChooseCurAvatarTeamReq, ChooseCurAvatarTeamRsp, DelBackupAvatarTeamReq, DelBackupAvatarTeamRsp,
-    Retcode, SetUpAvatarTeamReq, SetUpAvatarTeamRsp,
+    MoveTeamReq, MoveTeamRsp, Retcode, SetUpAvatarTeamReq, SetUpAvatarTeamRsp,
 };
 use open_shen_types::{Guid, LifeState, SceneId};
 use open_shen_world_combat::{Life, saved_view};
@@ -40,6 +41,7 @@ pub(in crate::seam) fn register(r: &mut Registrar) {
     r.on_request(change_avatar_req);
     r.on_request(add_backup_avatar_team);
     r.on_request(del_backup_avatar_team);
+    r.on_request(move_avatar_team);
     r.on_request(change_team_name);
     r.on_request(change_mp_team_avatar);
     r.on_event(counters_after_scene_init);
@@ -187,6 +189,16 @@ fn del_backup_avatar_team(
         backup_avatar_team_id: req.backup_avatar_team_id,
         retcode: retcode(del_backup(world, ctx.player, team)),
         ..DelBackupAvatarTeamRsp::default()
+    }
+}
+
+fn move_avatar_team(world: &mut World, ctx: &HandlerCtx, req: MoveTeamReq) -> MoveTeamRsp {
+    let (from, to) = (TeamId(req.from_team_id), TeamId(req.to_team_id));
+    MoveTeamRsp {
+        retcode: retcode(move_team(world, ctx.player, from, to)),
+        from_team_id: req.from_team_id,
+        to_team_id: req.to_team_id,
+        ..MoveTeamRsp::default()
     }
 }
 

@@ -56,7 +56,7 @@ The `player-core/teams` part: team presets and the active team written into the 
   `addAvatar`'s `enter_saved_team`, none under a quest lock, the lead kept), `choose_team`,
   `change_avatar` (with the switch cooldown in `LastAvatarChange`), `replace_current` (official
   `replaceWithAliveAvatar`'s switch, no cooldown and no life check), `rename` (official
-  `checkStrUtf8Len` on the trimmed name), `add_backup` and `del_backup` (backup ids 5 to 20,
+  `checkStrUtf8Len` on the trimmed name), `move_team` (the party setup list's drag), `add_backup` and `del_backup` (backup ids 5 to 20,
   each change sends `AvatarTeamAllDataNotify` with the current team id); the team notifies carry
   the trial avatars' `temp_avatar_guid_list`.
 - `resonance.rs`: `active_resonances` (official `getSatisfiedTeamResonances`), `TeamResonances`

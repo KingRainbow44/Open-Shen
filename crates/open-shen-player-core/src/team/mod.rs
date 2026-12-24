@@ -27,8 +27,8 @@ pub use active::{
 pub(crate) use active::{lead_with, write_active_without};
 pub use persist::TEAMS;
 pub use presets::{
-    LastAvatarChange, add_backup, change_avatar, choose_team, del_backup, rename, replace_current,
-    set_up_team,
+    LastAvatarChange, add_backup, change_avatar, choose_team, del_backup, move_team, rename,
+    replace_current, set_up_team,
 };
 pub(crate) use presets::{append_to_current, takes_new_avatar};
 
