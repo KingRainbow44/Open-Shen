@@ -841,8 +841,29 @@ Design:
 - Tests: the ride rows; the nearest place on a curve, across curves and past its ends; the state
   with a row, without one, off the rails and on a station train; the start and what doesn't start
   one; a running train's appear after a move. A real client has to show the ride itself.
-- Not built: `EvtSyncTransform.train_state` is not in our protocol's base message, so a co-op guest
-  gets the train's position but not its place on the curve and follows it by position.
+- A co-op guest's client follows the train by the state in those same invokes, forwarded whole.
+
+### Train travel
+
+The train map's "Travel to Target Station" sends the player's own train to a station
+(`SnezhnayaTrainSetDestinationReq`, 7.3 7096, answered on 4128). Static read of the 7.3 client:
+
+- The client finds the path itself: one route line per stop picked, the first one opening with the
+  curve the train is on, the stations it passes on their full speed curves.
+- The reply echoes the request. On success the client only waits for the train's state; on a retcode
+  it says the train cannot travel now, or with `ban_quest_id` that a quest occupies the tracks.
+- After a stop, `SGV_MoveToNextGraph` at 1 puts the player train on its next line.
+
+Design, world-gadget `snezhnaya_train/travel.rs`: the caller's train in their scene takes the lines,
+`is_started`, and the place on the first line nearest to it, within 30 m because the straight
+stretches between curve points cut a bend by up to 25 m. Viewers get `SnezhnayaTrainStateNotify`.
+`FAIL` for no train, no line, more than 500 curves, a curve the pack lacks in that scene or a train
+off the first line; the train then stays as it was.
+
+- Tests: the departure and its reply, a turn while under way, each refusal, a guest without a train.
+- Not built: going on after a stop between (when official raises `SGV_MoveToNextGraph` is unknown),
+  so a train with several stops picked waits at the first; the quest ban, which the client checks
+  before it sends the request.
 
 ### Human-dragon phlogiston ball pick
 
@@ -4174,3 +4195,6 @@ seen failing first: resources `kill_self_reads_its_delay_type_and_drop_bans`,
   state value and a running train's appear. The rides of main 77689: from Snezhnograd Central by
   legs 2, 10, 8 and 9 to Rankova, whose last curve passes 6 m from the step's goal. In-game checks
   not run.
+- [12-23-2026] Train travel (`feat/train-travel`, CMB-181), designed under "Train travel": the
+  player's called train rides to the station picked on the train map. Rides now pass their stations
+  on the full speed curves. In-game checks not run.

@@ -1,6 +1,7 @@
 //! The 7.2 Snezhnaya trains: their state in the appear, a player's call and its state notify.
 
 pub(crate) mod ride;
+pub(crate) mod travel;
 
 use open_shen_ecs::prelude::*;
 use open_shen_lua::GadgetScript;
