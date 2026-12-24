@@ -1176,7 +1176,7 @@ pub(crate) fn test_tables() -> QuestTables {
         main_row(HOLDER_MAIN, PlayMode::All),
         main_row(SCHEDULE_MAIN, PlayMode::All),
         main_row(PAGE_MAIN, PlayMode::All),
-        main_row(PAGE_STORY_MAIN, PlayMode::All),
+        main_row(PAGE_STORY_MAIN, PlayMode::Single),
         main_row(STORY_MAIN, PlayMode::All),
         main_row(SHARER_MAIN, PlayMode::All),
         main_row(WAITER_MAIN, PlayMode::All),

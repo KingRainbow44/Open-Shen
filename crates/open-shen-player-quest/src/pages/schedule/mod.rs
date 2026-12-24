@@ -14,6 +14,7 @@ use tracing::debug;
 use self::run::{HeldBuff, Outcome, Run, Stage};
 use crate::event::{ParentQuestStateChanged, QuestStateChanged};
 use crate::gate::Gate;
+use crate::lifecycle::check_restart;
 use crate::proto::{HeldScheduleBuffBin, QuestScheduleBin, ScheduleRunBin};
 use crate::state::{ParentQuestState, QuestState};
 use crate::vars::set_global_var;
@@ -401,12 +402,14 @@ fn start(
     main: MainQuestId,
     quest: QuestId,
 ) -> Result<(), Retcode> {
-    api::clear_parent(world, player, main)?;
-
-    api::force_accept(world, player, quest, Gate::Honour).map_err(|error| {
+    let refused = |error| {
         debug!("schedule quest {quest} was refused: {error:?}");
         Retcode::FAIL
-    })
+    };
+    check_restart(world, player, quest).map_err(refused)?;
+    api::clear_parent(world, player, main)?;
+
+    api::force_accept(world, player, quest, Gate::Honour).map_err(refused)
 }
 
 fn skip_schedule(world: &mut World, player: Entity, data: &QuestTables) -> Result<(), Retcode> {

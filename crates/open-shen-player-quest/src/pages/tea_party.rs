@@ -12,6 +12,7 @@ use tracing::debug;
 
 use crate::event::ParentQuestStateChanged;
 use crate::gate::Gate;
+use crate::lifecycle::check_restart;
 use crate::proto::TeaPartiesBin;
 use crate::state::ParentQuestState;
 use crate::{api, notify, tables};
@@ -120,6 +121,10 @@ fn invite(world: &mut World, player: Entity, id: u32) -> Result<(), Retcode> {
     } else if !parties.held.contains(&row.repeats) {
         return Err(Retcode::FAIL);
     } else {
+        check_restart(world, player, row.start_quest_id).map_err(|error| {
+            debug!("tea party {id}: its first step was refused: {error:?}");
+            Retcode::FAIL
+        })?;
         // The client asked first: a new repeat ends the one under way.
         let under_way = parties.repeated.and_then(|id| quests.tea_parties.get(id));
         if let Some(other) = under_way {
@@ -308,6 +313,18 @@ mod tests {
         );
         assert_eq!(invite(&mut harness, TEA_REPEAT), Retcode::SUCC);
         assert_eq!(last_info(&mut harness).repeated_id, TEA_REPEAT);
+        assert!(harness.book().quest(PAGE_STORY).is_some());
+    }
+
+    #[test]
+    fn a_refused_repeat_leaves_the_one_under_way() {
+        let mut harness = Harness::new();
+        hold(&mut harness);
+        invite(&mut harness, TEA_REPEAT);
+        harness.set_players(2);
+
+        assert_eq!(invite(&mut harness, TEA_REPEAT), Retcode::FAIL);
+
         assert!(harness.book().quest(PAGE_STORY).is_some());
     }
 

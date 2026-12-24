@@ -181,6 +181,23 @@ pub(crate) fn check_rerun(world: &World, player: Entity, quest: QuestId) -> Resu
     Ok(())
 }
 
+/// What refuses the start of a main dropped first, asked before the drop.
+pub(crate) fn check_restart(
+    world: &World,
+    player: Entity,
+    quest: QuestId,
+) -> Result<(), QuestError> {
+    check_rerun(world, player, quest)?;
+
+    let data = tables(world);
+    let row = random::sub_row(world, player, data.quest(), quest)
+        .ok_or(QuestError::UnknownQuest(quest))?;
+    match Startabilities::of(world).get(row.main) {
+        Startability::Startable => Ok(()),
+        Startability::Blocked(reasons) => Err(QuestError::Blocked(row.main, reasons)),
+    }
+}
+
 /// The gate only holds a main back.
 ///
 /// Once a parent is live its steps answer to their own conds.
