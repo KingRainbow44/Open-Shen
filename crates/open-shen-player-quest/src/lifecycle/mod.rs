@@ -155,6 +155,10 @@ pub(crate) fn check_accept(
         return Err(QuestError::CondsNotMet(quest));
     }
 
+    if restarts_main_at_start(&row) {
+        return Err(QuestError::CondsNotMet(quest));
+    }
+
     let blockable = matches!(source, AcceptSource::Cond | AcceptSource::PostQuest);
     if blockable && is_start_rollback(world, player, quest) {
         return Err(QuestError::StartRolledBack(quest));
@@ -391,6 +395,14 @@ fn run_start(world: &mut World, player: Entity, quest: QuestId, main: MainQuestI
     if let Some(chapter) = chapter::begun_by_quest(data.quest(), main, quest) {
         chapter::set_state(world, player, chapter, ChapterState::Begin);
     }
+}
+
+/// Nothing holds `row` open, so its start would restart the main, forever.
+fn restarts_main_at_start(row: &SubQuestRow) -> bool {
+    let mut execs = row.finish_exec.iter();
+    let restarts = execs.any(|exec| exec.kind.known() == Some(QuestExecType::RollbackParentQuest));
+
+    restarts && row.finish_cond.is_empty() && !row.waits_for_arrival()
 }
 
 /// The start refresh would end `row` at once, into a `ROLLBACK_QUEST` of its own.
@@ -1298,15 +1310,16 @@ mod tests {
         testing::{
             AFTER_FAIL, ARRIVAL_QUEST, BLOCKED_QUEST, BOUNCE_BACK, BOUNCE_STEP, BOUNCE_VAR,
             CHAPTER, CLOSED, COMMISSION_END, COMMISSION_MAIN, COMMISSION_SIBLING, COMMISSION_TASK,
-            DEAD_FIGHT, DEAD_RETURN, DEAD_VAR, ENTRANCE, FORCED_ENTRANCE, FORCED_NEXT, FORCED_SIDE,
-            FREE_REFRESH_QUEST, GAIN_QUEST, GRANT_MAIN, GRANT_STEP, GRANTED, HELD_REFRESH_QUEST,
-            HIGH_CHAPTER, HIGH_LEVEL, HIGH_QUEST, Harness, LEAVE_DOOR, LEAVE_ENTRANCE,
-            LEAVE_ESCAPE, LEAVE_MAIN, LEAVE_ROOM, LEAVE_ROOM_SCENE, LEAVE_SIDE, LEAVE_VAR, MAIN,
-            MAIN_PICTURE, MATERIAL, MIDDLE, NEXT, PARALLEL, PLACED, QUEST, RANGE_QUEST,
-            REFRESH_VAR, REOPENED, REPEAT_MAIN, REWIND, REWIND_MAIN, REWIND_NEXT,
-            ROLLBACK_ENTRANCE, ROLLBACK_FIGHT, ROLLBACK_MAIN, ROLLBACK_VAR, ROOM_QUEST,
-            SEEDED_COMMISSION_MAIN, SINGLE, SINGLE_QUEST, STARTED_COMMISSION_MAIN, STEP, TOGGLED,
-            TestHandlers, UID, WATCH_REWIND, WATCH_SINGLE, commission_step, kinds, of, test_tables,
+            DEAD_FIGHT, DEAD_RETURN, DEAD_VAR, ENCORE_EMPTY, ENCORE_OPEN, ENCORE_TALK, ENCORE_VAR,
+            ENTRANCE, FORCED_ENTRANCE, FORCED_NEXT, FORCED_SIDE, FREE_REFRESH_QUEST, GAIN_QUEST,
+            GRANT_MAIN, GRANT_STEP, GRANTED, HELD_REFRESH_QUEST, HIGH_CHAPTER, HIGH_LEVEL,
+            HIGH_QUEST, Harness, LEAVE_DOOR, LEAVE_ENTRANCE, LEAVE_ESCAPE, LEAVE_MAIN, LEAVE_ROOM,
+            LEAVE_ROOM_SCENE, LEAVE_SIDE, LEAVE_VAR, MAIN, MAIN_PICTURE, MATERIAL, MIDDLE, NEXT,
+            PARALLEL, PLACED, QUEST, RANGE_QUEST, REFRESH_VAR, REOPENED, REPEAT_MAIN, REWIND,
+            REWIND_MAIN, REWIND_NEXT, ROLLBACK_ENTRANCE, ROLLBACK_FIGHT, ROLLBACK_MAIN,
+            ROLLBACK_VAR, ROOM_QUEST, SEEDED_COMMISSION_MAIN, SINGLE, SINGLE_QUEST,
+            STARTED_COMMISSION_MAIN, STEP, TOGGLED, TestHandlers, UID, WATCH_REWIND, WATCH_SINGLE,
+            commission_step, kinds, of, test_tables,
         },
         trigger::{Entered, QuestTrigger, trigger},
         vars::quest_global_var,
@@ -2463,6 +2476,28 @@ mod tests {
         assert_eq!(fails_of(&harness, DEAD_FIGHT), 1);
         assert_eq!(live(&harness, DEAD_RETURN), Some(QuestState::Finished));
         assert_eq!(live(&harness, DEAD_FIGHT), Some(QuestState::Unfinished));
+    }
+
+    /// 75275: eight talkers' steps have no content, only the step that hears them all does.
+    #[test]
+    fn a_step_that_would_restart_its_main_as_it_starts_never_starts() {
+        let mut harness = Harness::new();
+        real_handlers_in_scene(&mut harness, SceneId(3));
+        let player = harness.player;
+        let mut book = harness.world.get_mut::<QuestBook>(player).unwrap();
+        book.global_vars.insert(ENCORE_VAR, 1);
+
+        harness.push(accept_op(ENCORE_OPEN, AcceptSource::Cond));
+        harness.push(QuestOp::Finish { quest: ENCORE_OPEN });
+
+        assert_eq!(live(&harness, ENCORE_OPEN), Some(QuestState::Finished));
+        assert_eq!(live(&harness, ENCORE_EMPTY), None);
+        assert_eq!(live(&harness, ENCORE_TALK), Some(QuestState::Unfinished));
+
+        harness.push(QuestOp::Finish { quest: ENCORE_TALK });
+
+        assert_eq!(live(&harness, ENCORE_OPEN), Some(QuestState::Unfinished));
+        assert_eq!(live(&harness, ENCORE_TALK), None);
     }
 
     /// A rollback target finishing at its start accepts the step back as a post quest.

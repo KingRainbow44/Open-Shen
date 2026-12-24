@@ -265,6 +265,14 @@ pub(crate) const BOUNCE_BACK: QuestId = QuestId(92601);
 pub(crate) const BOUNCE_STEP: QuestId = QuestId(92602);
 const BOUNCE_MAIN: MainQuestId = MainQuestId(926);
 pub(crate) const BOUNCE_VAR: u32 = 9010;
+/// 75275's shape: opens the two others, `ENCORE_VAR` 1 accepts it.
+pub(crate) const ENCORE_OPEN: QuestId = QuestId(92701);
+/// No finish content, and its finish restarts the main.
+pub(crate) const ENCORE_EMPTY: QuestId = QuestId(92702);
+/// Restarts the main too, once its plot is over.
+pub(crate) const ENCORE_TALK: QuestId = QuestId(92703);
+const ENCORE_MAIN: MainQuestId = MainQuestId(927);
+pub(crate) const ENCORE_VAR: u32 = 9127;
 /// Accepted only by a GM: finishes once `TIME_MAIN`'s time var 0 is an hour old.
 pub(crate) const TIME_QUEST: QuestId = QuestId(91701);
 pub(crate) const TIME_MAIN: MainQuestId = MainQuestId(917);
@@ -857,6 +865,7 @@ pub(crate) fn test_tables() -> QuestTables {
     subs.extend(leave_scene_subs(&state));
     subs.extend(team_dead_subs(&state));
     subs.extend(bounce_subs(&state));
+    subs.extend(encore_subs(&state));
     subs.extend(fan_subs(&state));
     subs.extend(counter_subs(&state));
     subs.extend(occupancy_subs(&state));
@@ -1124,6 +1133,7 @@ pub(crate) fn test_tables() -> QuestTables {
         main_row(LEAVE_MAIN, PlayMode::All),
         main_row(DEAD_MAIN, PlayMode::All),
         main_row(BOUNCE_MAIN, PlayMode::All),
+        main_row(ENCORE_MAIN, PlayMode::All),
         main_row(TIME_MAIN, PlayMode::All),
         MainQuestRow {
             kind: MainQuestType::Daily,
@@ -2406,6 +2416,33 @@ fn bounce_subs(state: &dyn Fn(QuestId, QuestState) -> Vec<QuestCond>) -> Vec<Sub
     }];
 
     vec![back, step]
+}
+
+fn encore_subs(state: &dyn Fn(QuestId, QuestState) -> Vec<QuestCond>) -> Vec<SubQuestRow> {
+    let var_set = vec![cond(
+        QuestCondType::QuestGlobalVarEqual,
+        &[i64::from(ENCORE_VAR), 1],
+    )];
+    let open = sub(ENCORE_OPEN, ENCORE_MAIN, 1, var_set);
+
+    let restart = QuestExec {
+        kind: TypeName::Known(QuestExecType::RollbackParentQuest),
+        params: Vec::new(),
+    };
+    let after_open = |id, order| {
+        let mut row = sub(
+            id,
+            ENCORE_MAIN,
+            order,
+            state(ENCORE_OPEN, QuestState::Finished),
+        );
+        row.finish_exec = vec![restart.clone()];
+        row
+    };
+    let mut empty = after_open(ENCORE_EMPTY, 2);
+    empty.finish_cond.clear();
+
+    vec![open, empty, after_open(ENCORE_TALK, 3)]
 }
 
 fn begin_trial_subs(state: &dyn Fn(QuestId, QuestState) -> Vec<QuestCond>) -> Vec<SubQuestRow> {

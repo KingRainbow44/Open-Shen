@@ -329,6 +329,34 @@ fn a_shipped_step_of_each_recovered_post_3_4_content_moves() {
     assert_eq!(now(VARS_NOT_ONE), QuestState::Finished);
 }
 
+/// 75275: talkers' steps without finish content, each restarting the main as it finishes.
+const TALKERS_OPEN: QuestId = QuestId(7527501);
+const TALKERS_HEARD: QuestId = QuestId(7527510);
+
+#[test]
+fn a_main_whose_empty_steps_restart_it_waits_for_its_talk() {
+    let Some(data) = real_pack() else {
+        return;
+    };
+
+    let (registry, mut world, mut react) = server(data);
+    let player = registry
+        .restore_player(&mut world, UID, &SaveEnvelope::default(), WorldRole::Owner)
+        .unwrap();
+    force_accept(&mut world, player, TALKERS_OPEN, Gate::Honour).unwrap();
+    settled(&mut world, &registry, &mut react);
+
+    force_finish(&mut world, player, TALKERS_OPEN).unwrap();
+    settled(&mut world, &registry, &mut react);
+
+    let now = |quest| state(&world, player, quest);
+    assert_eq!(now(TALKERS_OPEN), QuestState::Finished);
+    assert_eq!(now(TALKERS_HEARD), QuestState::Unfinished);
+    for step in TALKERS_OPEN.0 + 1..TALKERS_HEARD.0 {
+        assert_eq!(now(QuestId(step)), QuestState::None, "{step}");
+    }
+}
+
 #[test]
 fn boarding_a_saurian_moves_the_feature_tag_steps_of_its_tag_and_no_other() {
     let Some(data) = real_pack_with(&[Area::Gadget, Area::Ability]) else {
