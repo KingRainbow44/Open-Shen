@@ -456,6 +456,8 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
   `ExecState`), `MiscRenameDataNotify` after a rename and at login, and `MISC_RENAME_COMPLETE`.
 - `pages/scene_var.rs`: `QuestSetSceneVarReq`, a dialogue step's scene variable, kept in `ExecState`
   for a running main.
+- `pages/notebook.rs`: The Field Notes: `WorkerNotebookDataNotify` and the read marker
+  `SetWorkerNotebookDataReq`; the entries are `ExecState::notebook`.
 - `pages/schedule/mod.rs`: Odette's schedule page: the pick, event, advance, reset and incentive requests, the
   day's settle and the `player-quest/schedule` save part.
 - `pages/schedule/run.rs`: One run's state and its pure rules: a day's outcome, buffs, events, stories and

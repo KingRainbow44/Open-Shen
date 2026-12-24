@@ -106,6 +106,7 @@ fn build(registrar: &mut Registrar) {
     registrar.login_notify(BURST_RANK, notify::notify_all);
     registrar.login_notify(BURST_RANK, focus::notify_all);
     registrar.login_notify(BURST_RANK, pages::event_archive::notify_all);
+    registrar.login_notify(BURST_RANK, pages::notebook::notify_all);
     registrar.login_notify(BURST_RANK, pages::events_book::notify_all);
     registrar.login_notify(BURST_RANK, pages::schedule::notify_all);
     registrar.login_notify(BURST_RANK, pages::tea_party::notify);
@@ -149,6 +150,7 @@ fn build(registrar: &mut Registrar) {
     registrar.on_request(pages::tea_party::on_cancel);
     registrar.on_notify(pages::event_archive::on_start);
     registrar.on_notify(pages::scene_var::on_set);
+    registrar.on_request(pages::notebook::on_set);
     registrar.on_request(pages::abyss_war::on_account);
     registrar.on_request(talk::anecdote::on_get_data);
     registrar.on_request(talk::anecdote::on_finish);

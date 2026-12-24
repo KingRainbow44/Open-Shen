@@ -75,6 +75,7 @@ message ExecStateBin
   field 16 reopened_anecdotes uint32 repeated
   field 17 anecdote_repeats map<uint32,uint32> repeated
   field 18 events_givings map<uint32,uint32> repeated
+  field 19 notebook map<uint32,uint32> repeated
 message GivingCompBin
   field 1 records GivingRecordBin repeated
 message GivingRecordBin

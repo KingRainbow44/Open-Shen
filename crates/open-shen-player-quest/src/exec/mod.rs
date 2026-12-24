@@ -28,6 +28,8 @@ use trial::mirror;
 use world::{deferred, scene, vehicle};
 
 pub(crate) use quest::{change_global_var, restart_parent};
+#[cfg(test)]
+pub(crate) use records::set_notebook_value;
 pub(crate) use records::unlock_events_item_of;
 pub(crate) use trial::{clear_ended_trials, clear_ended_trials_on_login};
 pub(crate) use world::deferred::{drop_held, run_held};
@@ -509,6 +511,10 @@ pub(crate) static EXECS: &[ExecHandler] = &[
     recovered(
         QuestExecType::UnlockDungeonMirrorAvatarTeam,
         mirror::unlock_dungeon_mirror_avatar_team,
+    ),
+    recovered(
+        QuestExecType::SetWorkerNotebookDataValue,
+        records::set_notebook_value,
     ),
     recovered(QuestExecType::BeginHolySoil, holy_soil::begin_holy_soil),
     recovered(QuestExecType::FinishHolySoil, holy_soil::finish_holy_soil),
