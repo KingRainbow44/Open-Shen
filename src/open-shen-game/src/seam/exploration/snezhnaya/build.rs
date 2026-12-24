@@ -160,7 +160,9 @@ fn follow_values(entries: &[AbilityScalarValueEntry]) -> BTreeMap<String, f32> {
         let Some(ability_scalar_value_entry::Value::FloatValue(value)) = entry.value else {
             return None;
         };
-        Some((name_of(entry)?.to_owned(), value)).filter(|_| value.is_finite())
+        value
+            .is_finite()
+            .then_some((name_of(entry)?.to_owned(), value))
     };
 
     entries.iter().filter_map(pair).collect()
