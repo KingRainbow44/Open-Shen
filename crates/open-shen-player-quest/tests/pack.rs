@@ -22,7 +22,7 @@ use open_shen_player_quest::talk::on_talk;
 use open_shen_player_quest::vars::{VarOp, VarWrite, write_quest_vars};
 use open_shen_player_quest::{
     BlockReason, Gate, HandlerKind, PLUGIN, QUEST_BOOK, QuestTrigger, Startability, WorldReads,
-    force_accept, force_finish, set_global_var, startability, state, trigger,
+    force_accept, force_fail, force_finish, set_global_var, startability, state, trigger,
 };
 use open_shen_proto::game::ActionReasonType;
 use open_shen_protobuf::Message;
@@ -327,6 +327,81 @@ fn a_shipped_step_of_each_recovered_post_3_4_content_moves() {
     assert_eq!(now(LEAVE_DRILLHEAD), QuestState::Finished);
     assert_eq!(now(AFTER_SCHEDULE), QuestState::Finished);
     assert_eq!(now(VARS_NOT_ONE), QuestState::Finished);
+}
+
+/// Rewind steps on a quest var or a begin exec, and one the pack has switched off.
+const HELD_AT_AN_UPDATE: [u32; 5] = [801020, 801114, 7402629, 7500415, 7414401];
+/// A step, then the rewind step its fail goes back to: 8010 sets that one's var first, 76147 doesn't.
+const FAILS_BACK: [(u32, u32); 2] = [(801006, 801020), (7614723, 7614740)];
+const RELOGS: usize = 3;
+
+/// A player of any chapter's level, put on `step` past its accept conds.
+fn held_on(data: &Arc<ResourcePack>, step: QuestId) -> (Arc<Registry>, World, Schedule, Entity) {
+    let (registry, mut world, mut react) = server(data.clone());
+    let player = registry
+        .restore_player(&mut world, UID, &SaveEnvelope::default(), WorldRole::Owner)
+        .unwrap();
+    set_prop(
+        &mut world,
+        player,
+        PlayerProp::PlayerLevel,
+        ANY_CHAPTER_LEVEL,
+    );
+    force_accept(&mut world, player, step, Gate::Skip).unwrap();
+    settled(&mut world, &registry, &mut react);
+    assert_eq!(
+        state(&world, player, step),
+        QuestState::Unfinished,
+        "{step}"
+    );
+
+    (registry, world, react, player)
+}
+
+#[test]
+fn logins_keep_each_running_step_whose_new_accept_conds_its_player_never_met() {
+    let Some(data) = real_pack() else {
+        return;
+    };
+
+    for step in HELD_AT_AN_UPDATE.map(QuestId) {
+        let (registry, mut world, mut react, player) = held_on(&data, step);
+
+        for login in 1..=RELOGS {
+            registry.run_player_hooks(&mut world, PlayerPhase::Login, player);
+            settled(&mut world, &registry, &mut react);
+
+            let now = state(&world, player, step);
+            assert_eq!(now, QuestState::Unfinished, "{step} lost at login {login}");
+        }
+    }
+}
+
+#[test]
+fn a_failed_step_and_the_login_after_it_go_back_to_a_rewind_step_refused_now() {
+    let Some(data) = real_pack() else {
+        return;
+    };
+
+    for (step, back) in FAILS_BACK.map(|(step, back)| (QuestId(step), QuestId(back))) {
+        let (registry, mut world, mut react, player) = held_on(&data, step);
+
+        force_fail(&mut world, player, step).unwrap();
+        settled(&mut world, &registry, &mut react);
+        assert_eq!(
+            state(&world, player, back),
+            QuestState::Unfinished,
+            "{back} after the fail"
+        );
+
+        for login in 1..=RELOGS {
+            registry.run_player_hooks(&mut world, PlayerPhase::Login, player);
+            settled(&mut world, &registry, &mut react);
+
+            let now = state(&world, player, back);
+            assert_eq!(now, QuestState::Unfinished, "{back} lost at login {login}");
+        }
+    }
 }
 
 /// 75275: talkers' steps without finish content, each restarting the main as it finishes.

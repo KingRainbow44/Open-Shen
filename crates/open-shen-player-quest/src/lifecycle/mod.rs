@@ -951,6 +951,16 @@ fn rollback_parent(
 
     let (later, target) = rollback_span(world, player, main, to);
     let nothing_after = later.is_empty();
+    let book = world.get::<QuestBook>(player);
+    let has_any = |state| {
+        let mut states = later.iter().chain([&to]).map(|&quest| book?.quest(quest));
+        states.any(|live| live.is_some_and(|live| live.state == state))
+    };
+    // A new pack's conds mustn't end a main its player is in the middle of.
+    let forced = match rollback {
+        Rollback::Login => has_any(QuestState::Unfinished),
+        Rollback::InPlay => has_any(QuestState::Failed) && !has_begin_exec(world, to),
+    };
     let removes = later.into_iter().map(|quest| QuestOp::Remove {
         quest,
         tell: Tell::Client,
@@ -967,7 +977,7 @@ fn rollback_parent(
     // At login a done step with nothing live after it stays done, so it isn't offered again.
     let done = target == Some(QuestState::Finished) && !has_begin_exec(world, to);
     if !(rollback == Rollback::Login && nothing_after && done) {
-        accept_again(world, player, to);
+        accept_again(world, player, to, forced);
     }
 
     rewind::restore_vars(world, player, main, to);
@@ -984,14 +994,14 @@ fn has_begin_exec(world: &World, quest: QuestId) -> bool {
         .is_some_and(|accept| !accept.begin_exec.is_empty())
 }
 
-/// Removes and re-accepts the target, so its begin exec and accept conds run again.
-fn accept_again(world: &mut World, player: Entity, to: QuestId) {
+/// Removes and re-accepts the target, begin exec and all. Asks its conds unless `forced`.
+fn accept_again(world: &mut World, player: Entity, to: QuestId, forced: bool) {
     // A quick launch or a page skips this step's accept conds, so its rollback skips them too.
     let data = tables(world);
     let quests = data.quest();
     let launch = quests.quick_launches.get(to);
     let launched = launch.is_some_and(|row| row.skips_accept_conds);
-    let source = if launched || quests.starts_from_page(to) {
+    let source = if forced || launched || quests.starts_from_page(to) {
         AcceptSource::Gm
     } else {
         AcceptSource::Exec
@@ -2343,8 +2353,9 @@ mod tests {
         assert_eq!(deleted(&sent), [ROLLBACK_FIGHT.0, ROLLBACK_ENTRANCE.0]);
     }
 
+    /// 76147 after a pack update: a fail goes back to a step whose var was never set.
     #[test]
-    fn a_rollback_target_its_conds_refuse_again_leaves_the_book() {
+    fn a_failed_step_goes_back_to_a_rewind_step_whose_conds_refuse_it_now() {
         let mut harness = rollback_harness();
         let player = harness.player;
         let mut book = harness.world.get_mut::<QuestBook>(player).unwrap();
@@ -2352,12 +2363,28 @@ mod tests {
 
         harness.push(QuestOp::Fail { quest: ROLLBACK_FIGHT });
 
+        let entrance = live(&harness, ROLLBACK_ENTRANCE);
+        assert_eq!(entrance, Some(QuestState::Unfinished));
+        assert_eq!(live(&harness, ROLLBACK_FIGHT), None);
+    }
+
+    /// 39401's branch: official removes a target with a begin exec and accepts it unforced.
+    #[test]
+    fn a_rollback_target_with_a_begin_exec_leaves_the_book_as_its_conds_refuse_it() {
+        let mut harness = Harness::new();
+        harness.push(accept_op(REWIND, AcceptSource::Cond));
+        harness.push(QuestOp::Finish { quest: REWIND });
+        harness.handlers(TestHandlers::Refuse);
+        harness.sent();
+        let mode = RewindMove::Instant;
+
+        harness.push(QuestOp::RollbackParent { main: REWIND_MAIN, to: REWIND, mode });
+
         let book = harness.book();
-        assert!(book.quest(ROLLBACK_FIGHT).is_none());
-        assert!(book.quest(ROLLBACK_ENTRANCE).is_none());
-        assert!(book.parent(ROLLBACK_MAIN).is_some());
-        let sent = harness.sent();
-        assert_eq!(deleted(&sent), [ROLLBACK_FIGHT.0, ROLLBACK_ENTRANCE.0]);
+        assert!(book.quest(REWIND).is_none());
+        assert!(book.quest(REWIND_NEXT).is_none());
+        assert!(book.parent(REWIND_MAIN).is_some());
+        assert_eq!(deleted(&harness.sent()), [REWIND_NEXT.0, REWIND.0]);
     }
 
     fn real_handlers_in_scene(harness: &mut Harness, scene: SceneId) {
@@ -2667,17 +2694,30 @@ mod tests {
         assert_eq!(state, Some(QuestState::Unfinished));
     }
 
-    /// A parent rollback re-accepts unforced, so a GM accept's skip is lost.
+    /// A pack update can change a step's accept conds under a player who is on it.
     #[test]
-    fn a_login_drops_a_gm_accepted_rewind_step_whose_accept_conds_do_not_hold() {
+    fn a_login_keeps_a_running_rewind_step_whose_accept_conds_fail_now() {
         let mut harness = Harness::new();
+        harness.push(accept_op(REWIND, AcceptSource::Cond));
         harness.handlers(TestHandlers::Refuse);
-        harness.push(accept_op(REWIND, AcceptSource::Gm));
-        assert!(harness.book().quest(REWIND).is_some());
 
         harness.login();
 
-        assert!(harness.book().quest(REWIND).is_none());
+        assert_eq!(live(&harness, REWIND), Some(QuestState::Unfinished));
+    }
+
+    #[test]
+    fn a_login_goes_back_to_a_refused_rewind_step_while_a_step_after_it_runs() {
+        let mut harness = Harness::new();
+        harness.push(accept_op(REWIND, AcceptSource::Cond));
+        harness.push(QuestOp::Finish { quest: REWIND });
+        assert_eq!(live(&harness, REWIND_NEXT), Some(QuestState::Unfinished));
+        harness.handlers(TestHandlers::Refuse);
+
+        harness.login();
+
+        assert_eq!(live(&harness, REWIND), Some(QuestState::Unfinished));
+        assert_eq!(live(&harness, REWIND_NEXT), None);
     }
 
     #[test]

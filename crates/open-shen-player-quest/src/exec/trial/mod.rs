@@ -340,7 +340,7 @@ mod tests {
     use super::*;
     use crate::gate::Gate;
     use crate::gate::handler::Handlers;
-    use crate::ops::{AcceptSource, QuestOp, RemoveKind, RewindMove, Tell, push_all};
+    use crate::ops::{AcceptSource, QuestOp, RewindMove};
     use crate::reads::WorldReads;
     use crate::testing::{
         BEFORE_LENDING, BEGIN_TRIAL, BEGIN_TRIAL_END, Harness, LENDERS, LENDING_DUNGEON,
@@ -836,7 +836,7 @@ mod tests {
     }
 
     #[test]
-    fn a_step_started_again_after_a_relog_has_its_locked_team_again() {
+    fn a_login_starts_the_lending_step_over_and_its_team_is_locked_again() {
         for (index, (kind, _)) in LENDERS.iter().enumerate() {
             let mut harness = lending(index);
             let before = lent(&harness);
@@ -845,24 +845,6 @@ mod tests {
             mirror::forget_loan(&mut harness.world, player);
             lock::unlock(&mut harness.world, player);
             harness.login();
-            assert!(!lent(&harness).1, "{kind:?} after the relog");
-
-            // A login rollback does both in one drain.
-            let quest = lending_step(index);
-            let again = [
-                QuestOp::Remove {
-                    quest,
-                    tell: Tell::Client,
-                    kind: RemoveKind::Rollback,
-                },
-                QuestOp::Accept {
-                    quest,
-                    source: AcceptSource::Gm,
-                    gate: Gate::Honour,
-                },
-            ];
-            push_all(&mut harness.world, player, again);
-            harness.settle();
 
             if *kind != QuestExecType::GrantTrialAvatar {
                 assert_eq!(lent(&harness), before, "{kind:?} started again");
