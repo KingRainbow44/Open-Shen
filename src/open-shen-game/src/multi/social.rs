@@ -689,6 +689,7 @@ mod tests {
 
         let registry = testing::registry();
         let mut world = testing::world(&registry, HOST);
+        world.insert_resource(BriefHooks(brief_hooks()));
         let host = testing::player(&mut world, &registry, HOST, SceneKind::BigWorld);
         let direct = FriendEnterHomeOption::DIRECT;
         let unlock = HomeUnlock { friend_option: direct, ..HomeUnlock::default() };
