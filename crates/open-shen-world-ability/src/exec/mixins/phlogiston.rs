@@ -4,6 +4,7 @@ use open_shen_ecs::prelude::*;
 use open_shen_resources::{ConfigMixin, FrigidCostType, MixinParams, PhlogistonTarget};
 
 use crate::exec::mixins::{MixinSlot, meter_owner};
+use crate::exec::predicates::GadgetEntityType;
 use crate::exec::{ExecCtx, ExecError, eval};
 
 /// One tick's change of the player's phlogiston.
@@ -24,9 +25,17 @@ impl Event for PhlogistonChanged {}
 pub struct VehiclePhlogistonChanged {
     pub vehicle: Entity,
     pub change: PhlogistonChange,
+    pub overflow: PhlogistonOverflow,
 }
 
 impl Event for VehiclePhlogistonChanged {}
+
+/// Where the part of a change goes that the vehicle cannot pay or hold.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PhlogistonOverflow {
+    Dropped,
+    ToDriver,
+}
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum PhlogistonChange {
@@ -58,21 +67,37 @@ pub(super) fn change_phlogiston(
 }
 
 /// `Vehicle` sites sit on the saurian's own abilities, so the holder is the vehicle.
+///
+/// An `Auto` site on a vehicle moves the vehicle first, then its driver.
 pub(crate) fn route(
     world: &mut World,
     ctx: &ExecCtx,
     target: PhlogistonTarget,
     change: PhlogistonChange,
 ) {
-    if target == PhlogistonTarget::Vehicle {
-        let vehicle = ctx.entity;
-        emit(world, VehiclePhlogistonChanged { vehicle, change });
+    let vehicle = ctx.entity;
+    let overflow = match target {
+        PhlogistonTarget::Vehicle => Some(PhlogistonOverflow::Dropped),
+        PhlogistonTarget::Auto if is_vehicle(world, vehicle) => Some(PhlogistonOverflow::ToDriver),
+        _ => None,
+    };
+    if let Some(overflow) = overflow {
+        emit(
+            world,
+            VehiclePhlogistonChanged { vehicle, change, overflow },
+        );
         return;
     }
 
     if let Some(player) = meter_owner(world, ctx) {
         emit(world, PhlogistonChanged { player, change });
     }
+}
+
+fn is_vehicle(world: &World, entity: Entity) -> bool {
+    world
+        .get::<GadgetEntityType>(entity)
+        .is_some_and(|kind| kind.0 == "Vehicle")
 }
 
 #[cfg(test)]
@@ -201,7 +226,30 @@ mod tests {
 
         let players = changed(&mut stage, vehicle, site);
 
-        let spent = VehiclePhlogistonChanged { vehicle, change: PhlogistonChange::By(-2.0) };
+        let spent = VehiclePhlogistonChanged {
+            vehicle,
+            change: PhlogistonChange::By(-2.0),
+            overflow: PhlogistonOverflow::Dropped,
+        };
+        assert_eq!(players, []);
+        assert_eq!(stage.harness.events::<VehiclePhlogistonChanged>(), [spent]);
+    }
+
+    #[test]
+    fn an_auto_tick_on_a_vehicle_moves_the_vehicle_before_its_driver() {
+        let mut stage = Stage::new(&[(FightProp::BaseHp, 100.0)]);
+        let vehicle = stage.monster;
+        let kind = GadgetEntityType("Vehicle".to_owned());
+        stage.harness.world.entity_mut(vehicle).insert(kind);
+        let site = change(FrigidCostType::Cost, PhlogistonTarget::Auto);
+
+        let players = changed(&mut stage, vehicle, site);
+
+        let spent = VehiclePhlogistonChanged {
+            vehicle,
+            change: PhlogistonChange::By(-2.0),
+            overflow: PhlogistonOverflow::ToDriver,
+        };
         assert_eq!(players, []);
         assert_eq!(stage.harness.events::<VehiclePhlogistonChanged>(), [spent]);
     }

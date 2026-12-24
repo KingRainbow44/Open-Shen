@@ -143,6 +143,9 @@ pub(crate) const STATION_TRAIN: GadgetId = GadgetId(73094006);
 pub(crate) const STATION_TRAIN_CURVE_ROUTES: [u32; 2] = [371200008, 371200038];
 /// A scene 3 train curve: (150, 0, 150), then 20 m along z, then 20 m along x.
 pub(crate) const TRAIN_PATH: u32 = 371200099;
+/// Typed `Vehicle`, the drillhead saurian a player indwells.
+pub(crate) const SAURIAN: GadgetId = GadgetId(45003011);
+const SAURIAN_JSON: &str = "Natsaurus_Drillhead_Vehicle_01";
 /// Typed `Vehicle`, 7.2's collaboration drillhead saurian, placed only by groups.
 pub(crate) const DRILLHEAD: GadgetId = GadgetId(45003012);
 pub(crate) const DRILLHEAD_JSON: &str = "Natsaurus_Drillhead_Vehicle_HumanDragonCollaboration_01";
@@ -459,6 +462,12 @@ const ROBOT_VACUUM_CONFIG: VehicleConfig = VehicleConfig {
     ..SKIFF_CONFIG
 };
 
+const SAURIAN_CONFIG: VehicleConfig = VehicleConfig {
+    vehicle_type: VehicleType::Natsaurus,
+    server_buff_id: None,
+    ..SKIFF_CONFIG
+};
+
 fn hp_row(id: GadgetId, gadget_type: &str, json_name: &str) -> GadgetRow {
     GadgetRow {
         json_name: json_name.to_owned(),
@@ -537,6 +546,7 @@ fn gadget_tables() -> GadgetTables {
         gadget_row(PLAYER_TRAIN, "CurveMoveGadget", "VISION_LEVEL_REMOTE"),
         gadget_row(STATION_TRAIN, "CurveMoveGadget", "VISION_LEVEL_REMOTE"),
         hp_row(DRILLHEAD, "Vehicle", DRILLHEAD_JSON),
+        hp_row(SAURIAN, "Vehicle", SAURIAN_JSON),
     ];
     let mut gathers: Vec<GatherRow> = GATHERS
         .iter()
@@ -693,6 +703,7 @@ fn gadget_tables() -> GadgetTables {
         .with_attach_point("MonEquip_Spear", "equip03")
         .with_vehicle("Skiff_Normal_01", SKIFF_CONFIG)
         .with_vehicle("Vehicle_RobotVacuum", ROBOT_VACUUM_CONFIG)
+        .with_vehicle(SAURIAN_JSON, SAURIAN_CONFIG)
         .with_removable_by_client("Crate")
         .with_removable_by_client("Removable")
         .with_custom_slots("Booth", &[("Shed", 41)])
@@ -801,6 +812,7 @@ fn const_values() -> ConstValues {
     let rows = vec![
         row("CONST_VALUE_GADGET_INTERACT_CHECK_DISTANCE", &["5", ""]),
         row("CONST_VALUE_DISTANCE_CHECK", &["50", "900"]),
+        row("CONST_VALUE_MP_BOSS_CHEST_COUNT_DOWN_PARAM", &["40", "10"]),
         row(
             "CONST_VALUE_ENV_ANIMAL_REFRESH",
             &["6", "40", "5", "5", "200", ""],
