@@ -597,7 +597,7 @@ Exceptions:
 | PLT-66 | A client whose address changes (NAT rebinding) keeps its session from the new address ... | MAJOR | Server platform |
 | PLT-67 | A client close (`Peer { code }`) closes the session with the client's code; a disconnect ... | MAJOR | Server platform |
 | PLT-251 | A session idle for 30 s closes as `Idle` and is sent a disconnect. | MAJOR | Server platform |
-| PLT-252 | A dead link (a segment retransmitted 20 times) closes after a 1 s grace unless the late ... | MAJOR | Server platform |
+| PLT-252 | A dead link closes by time, never by a count of transmits: a peer that talks but leaves ... | MAJOR | Server platform |
 | PLT-253 | A wait-send queue over its limit closes the session with `WaitSndMax`. | MAJOR | Server platform |
 | PLT-254 | A server close sends the disconnect code the client shows, after flushing every queued ... | MAJOR | Server platform |
 | PLT-68 | Connect limits protect the gate: a full session table and a per-IP connect budget drop ... | MAJOR | Server platform |

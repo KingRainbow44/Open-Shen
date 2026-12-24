@@ -125,7 +125,9 @@ Crates: game (`login/`), gate, node, sdk, dbgate. Plans: 031, 023, 027, 028, 029
   - unit-tested: game `a_hotfix_entry_fills_every_version_field_of_a_successful_login`, `a_refused_login_or_a_version_without_an_entry_gets_no_version_fields`, `next_resource_url_is_sent_only_beside_a_next_res_version_with_a_branch`, `the_game_reads_the_dispatch_hotfix_entries_of_the_shared_file`, `the_game_refuses_an_empty_or_duplicate_hotfix_version`
   - [ ] **In-game:** with a `[[dispatch.hotfix]]` entry for the 7.2 client's version (its `client_data_version` and `res_version_config` taken from what dispatch serves, `client_data_md5` and `client_silence_data_md5` as dispatch serves them) and debug logging, log in; the gate logs `version V72 detected by Ticket`, the game logs the client version with `has a hotfix entry: true`, and the login enters the world and the avatar spawns. (Unticked: the reply's md5 pair moved to 437 and 1255, PRO-148 batch 33.)
 - [x] **ACC-11** Logging in on an online account from a second client sends the first the relogin prompt (`ServerRelogin`) and rebinds the player to the new session where it stood.
-  - unit-tested: game `a_relogin_rebinds_and_closes_the_old_session_with_relogin`, `a_relogin_closed_during_its_commit_moves_the_player_to_the_new_epoch`
+  - unit-tested: game `a_relogin_rebinds_and_closes_the_old_session_with_relogin`, `a_relogin_closed_during_its_commit_moves_the_player_to_the_new_epoch`, `a_guest_logging_in_over_its_open_session_is_seen_once_where_it_stood`
+  - [ ] **In-game:** with B in A's world, kill B's client process, start it again and log in within 30 s of the
+    kill; B gets in at once, stands in A's world where it stood with the same team, and A sees one B.
   - [x] **In-game:** log in on the same account from a second client; the first client shows the relogin prompt and the second spawns where the first stood.
   - [x] **In-game:** log in on the same account from a second client, confirm the relogin prompt on the first and log the second out to the title; the first client's saved login from the title, with no restart and no password, enters the world (no `GetPlayerTokenRsp` retcode 12).
 - [x] **ACC-12** A client that drops is held for the reconnect hold: logging in again within it rebinds to the live player (no load), after it the player is saved, leaves and the next login loads it.
@@ -18666,8 +18668,13 @@ Crates: kcp. Plans: 005, 026. Milestone: M1.
 - [x] **PLT-251** A session idle for 30 s closes as `Idle` and is sent a disconnect.
   - unit-tested: kcp `idle_session_closes_after_the_timeout_and_sends_disconnect`
   - [ ] **In-game:** while logged in, block the client's UDP traffic for 40 s (firewall rule) and restore it; the gate closes the session as `Idle` after 30 s and the client reports a disconnect.
-- [x] **PLT-252** A dead link (a segment retransmitted 20 times) closes after a 1 s grace unless the late ack arrives inside it.
-  - unit-tested: kcp `segment_retransmitted_twenty_times_marks_the_link_dead`, `dead_link_closes_after_the_one_second_grace`, `dead_link_recovers_when_the_late_ack_arrives_inside_the_grace`
+- [x] **PLT-252** A dead link closes by time, never by a count of transmits: a peer that talks but leaves a segment unacked for the idle timeout (30 s) closes as `DeadLink`, and a frozen client or a short network break is survived up to that at any round trip. A peer silent for 2.5 s gets a question a second instead of resends, until it is heard again.
+  - unit-tested: kcp `a_client_that_freezes_for_29_seconds_plays_on_at_any_round_trip`, `a_silent_client_is_closed_after_the_idle_timeout_at_any_round_trip`, `a_client_that_talks_but_never_acks_is_closed_after_the_idle_timeout`, `an_unacked_segment_ages_from_its_first_transmit_until_its_ack`, `an_unacked_segment_is_sent_again_ever_later_by_half_an_rto`, `a_silent_peer_soon_gets_no_data_only_a_question_a_second`, `the_first_answer_of_a_silent_peer_brings_the_normal_pace_back`, `a_peer_with_nothing_to_ack_may_be_quiet_for_as_long_as_it_likes`, `a_full_window_to_a_silent_client_costs_no_more_than_24_transmits_each`
+  - [ ] **In-game:** while playing, stop the client's process for 20 s (or block its UDP for as long), then let it
+    go on; the session is the same, what happened meanwhile arrives, and the gate log shows no close.
+    - FAIL 2026-12-24 PLT-252: sessions closed as `DeadLink` once the client had sent nothing for about 4 s
+      under load; the limit was 20 transmits, about 3 s on a 3 ms link. It is the idle timeout now, to be run
+      again.
 - [x] **PLT-253** A wait-send queue over its limit closes the session with `WaitSndMax`.
   - unit-tested: kcp `wait_snd_over_the_limit_closes_with_wait_snd_max`
 - [x] **PLT-254** A server close sends the disconnect code the client shows, after flushing every queued segment when asked to.

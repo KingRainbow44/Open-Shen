@@ -1,15 +1,9 @@
 use std::collections::VecDeque;
 use std::time::Duration;
 
-use crate::config::{DEAD_LINK, FAST_RESEND, INTERVAL_MS, KcpConfig};
+use crate::config::{ASK_INTERVAL_MS, FAST_RESEND, INTERVAL_MS, KcpConfig, SILENCE_MS};
 use crate::error::{KcpError, Rejection};
 use crate::frame::segment::{self, Command, Decoded, HeaderForm, SegmentHeader};
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum LinkState {
-    Alive,
-    Dead, // while a `snd_buf` segment has `DEAD_LINK` transmits
-}
 
 const RTO_MIN_MS: u32 = 20;
 const RTO_DEFAULT_MS: u32 = 200;
@@ -43,6 +37,10 @@ pub struct Control {
     current: u32,
     ts_flush: u32,
     updated: bool,
+    /// When a datagram of the peer last came in.
+    heard_at: u32,
+    /// When a silent peer is asked next.
+    next_ask: u32,
     ts_probe: u32,
     probe_wait: u32,
     snd_queue: VecDeque<Segment>,
@@ -69,6 +67,8 @@ struct Probe {
 
 struct Segment {
     frg: u8,
+    /// Its first transmit, `ts` being the last one.
+    first_ts: u32,
     ts: u32,
     sn: u32,
     resend_ts: u32,
@@ -104,6 +104,8 @@ impl Control {
             current: 0,
             ts_flush: INTERVAL_MS,
             updated: false,
+            heard_at: 0,
+            next_ask: 0,
             ts_probe: 0,
             probe_wait: 0,
             snd_queue: VecDeque::new(),
@@ -129,6 +131,8 @@ impl Control {
 
         self.validate(datagram, form)?;
         self.form = Some(form);
+        let was_silent = self.is_peer_silent();
+        self.heard_at = self.current;
 
         let mut max_ack = None;
         let mut rest = datagram;
@@ -140,6 +144,10 @@ impl Control {
 
         if let Some(sn) = max_ack {
             self.parse_fast_ack(sn);
+        }
+
+        if was_silent {
+            self.resume();
         }
 
         Ok(())
@@ -244,7 +252,12 @@ impl Control {
         }
 
         (header.sn, header.ts) = (0, 0);
-        self.probe_wnd_size();
+        let silent = self.is_peer_silent();
+        if silent {
+            self.ask_silent_peer();
+        } else {
+            self.probe_wnd_size();
+        }
 
         for (wanted, cmd) in [
             (self.probe.ask_send, Command::WindowAsk),
@@ -259,12 +272,38 @@ impl Control {
 
         self.probe = Probe::default();
 
-        self.fill_window();
-        self.push_due(&mut header, form, out);
+        if !silent {
+            self.fill_window();
+            self.push_due(&mut header, form, out);
+        }
 
         if !self.out.is_empty() {
             out(&self.out);
             self.out.clear();
+        }
+    }
+
+    /// Nothing heard for `SILENCE_MS`, with a segment waiting for its ack all that time.
+    fn is_peer_silent(&self) -> bool {
+        let unheard = diff(self.current, self.heard_at).max(0).unsigned_abs();
+        let limit = Duration::from_millis(SILENCE_MS.into());
+
+        unheard >= SILENCE_MS && self.unacked_for() >= limit
+    }
+
+    /// The window question: a bare header, and a peer's KCP answers it by itself.
+    fn ask_silent_peer(&mut self) {
+        if diff(self.current, self.next_ask) >= 0 {
+            self.next_ask = self.current.wrapping_add(ASK_INTERVAL_MS);
+            self.probe.ask_send = true;
+        }
+    }
+
+    /// Every resend is overdue after a silence, but the acks may be right behind this datagram.
+    fn resume(&mut self) {
+        let resend_ts = self.current.wrapping_add(self.rx_rto);
+        for segment in &mut self.snd_buf {
+            segment.resend_ts = resend_ts;
         }
     }
 
@@ -279,6 +318,7 @@ impl Control {
         header.cmd = Command::Push;
         for segment in &mut self.snd_buf {
             if segment.xmit == 0 {
+                segment.first_ts = self.current;
                 segment.rto = self.rx_rto;
                 segment.resend_ts = self.current.wrapping_add(segment.rto);
             } else if diff(self.current, segment.resend_ts) >= 0 {
@@ -325,12 +365,14 @@ impl Control {
         Duration::from_millis(self.rx_srtt.into())
     }
 
-    pub(crate) fn state(&self) -> LinkState {
-        if self.snd_buf.iter().any(|segment| segment.xmit >= DEAD_LINK) {
-            LinkState::Dead
-        } else {
-            LinkState::Alive
-        }
+    /// How long the oldest segment still waiting for its ack has been on the wire.
+    ///
+    /// Not a count of transmits: 20 take 2 s on a fast link and over 20 s on a slow one.
+    pub(crate) fn unacked_for(&self) -> Duration {
+        let oldest = self.snd_buf.front().filter(|segment| segment.xmit > 0);
+        let age = oldest.map_or(0, |segment| diff(self.current, segment.first_ts));
+
+        Duration::from_millis(age.max(0).unsigned_abs().into())
     }
 
     pub fn form(&self) -> Option<HeaderForm> {
@@ -559,6 +601,7 @@ impl Segment {
     fn new(frg: u8, data: Vec<u8>) -> Self {
         Self {
             frg,
+            first_ts: 0,
             ts: 0,
             sn: 0,
             resend_ts: 0,
@@ -717,39 +760,115 @@ mod tests {
         assert_eq!(client.take_retransmits(), 1);
     }
 
-    #[test]
-    fn segment_retransmitted_twenty_times_marks_the_link_dead() {
-        let (mut client, _) = pair();
+    /// `client`'s push times, in ms, for a segment nobody acks.
+    fn push_times(client: &mut Control, until_ms: u32) -> Vec<u32> {
         client.send(b"void").unwrap();
-        let mut transmits = pushes(&flushed(&mut client)).len();
-        let mut now_ms = 0;
-        while client.state() == LinkState::Alive {
-            assert!(transmits < 20, "alive after {transmits} transmits");
-            now_ms += 10;
-            transmits += pushes(&updated(&mut client, now_ms)).len();
-        }
-
-        assert_eq!(transmits, 20);
+        let ticks = (0..=until_ms).step_by(10);
+        ticks
+            .filter(|&now_ms| !pushes(&updated(client, now_ms)).is_empty())
+            .collect()
     }
 
     #[test]
-    fn dead_state_clears_when_the_dead_segment_is_acknowledged() {
+    fn an_unacked_segment_is_sent_again_ever_later_by_half_an_rto() {
+        let (mut client, _) = pair();
+
+        let times = push_times(&mut client, 2_010);
+
+        assert_eq!(times, [10, 210, 510, 910, 1_410, 2_010]);
+    }
+
+    #[test]
+    fn an_unacked_segment_ages_from_its_first_transmit_until_its_ack() {
         let (mut client, mut server) = pair();
-        client.send(b"late").unwrap();
-        let mut last = flushed(&mut client);
-        let mut now_ms = 0;
-        while client.state() == LinkState::Alive {
-            now_ms += 10;
-            let datagrams = updated(&mut client, now_ms);
-            if !pushes(&datagrams).is_empty() {
-                last = datagrams;
-            }
+        assert_eq!(client.unacked_for(), Duration::ZERO);
+
+        client.send(b"void").unwrap();
+        let first = updated(&mut client, 10);
+        for now_ms in (20..=25_010).step_by(10) {
+            updated(&mut client, now_ms);
+        }
+        let aged = client.unacked_for();
+        deliver(&mut server, &first);
+        deliver(&mut client, &flushed(&mut server));
+
+        assert_eq!(aged, Duration::from_secs(25));
+        assert_eq!(client.unacked_for(), Duration::ZERO);
+        assert_eq!(client.wait_snd(), 0);
+    }
+
+    fn asks(datagrams: &[Vec<u8>]) -> usize {
+        let headers = headers(datagrams).into_iter();
+        headers
+            .filter(|header| header.cmd == Command::WindowAsk)
+            .count()
+    }
+
+    #[test]
+    fn a_silent_peer_soon_gets_no_data_only_a_question_a_second() {
+        let (mut client, _) = pair();
+        client.rx_rto = RTO_MIN_MS;
+        client.send(b"first").unwrap();
+        let mut sent = 0;
+        for now_ms in (10..=2_500).step_by(10) {
+            sent += pushes(&updated(&mut client, now_ms)).len();
         }
 
-        deliver(&mut server, &last);
-        deliver(&mut client, &flushed(&mut server));
-        assert_eq!(client.state(), LinkState::Alive);
-        assert_eq!(client.wait_snd(), 0);
+        client.send(b"later").unwrap();
+        let mut asked = 0;
+        for now_ms in (2_510..30_000).step_by(10) {
+            let datagrams = updated(&mut client, now_ms);
+            assert!(pushes(&datagrams).is_empty(), "data at {now_ms} ms");
+            asked += asks(&datagrams);
+        }
+
+        assert!((18..=23).contains(&sent), "{sent} transmits");
+        assert_eq!(asked, 28);
+    }
+
+    #[test]
+    fn the_first_answer_of_a_silent_peer_brings_the_normal_pace_back() {
+        let (mut client, mut server) = pair();
+        client.rx_rto = RTO_MIN_MS;
+        client.send(b"first").unwrap();
+        for now_ms in (10..=10_000).step_by(10) {
+            updated(&mut client, now_ms);
+        }
+        client.send(b"later").unwrap();
+
+        let question = (10_010..).step_by(10).find_map(|now_ms| {
+            let datagrams = updated(&mut client, now_ms);
+            (asks(&datagrams) > 0).then_some(datagrams)
+        });
+        deliver(&mut server, &question.unwrap());
+        let answer = flushed(&mut server);
+        assert_eq!(headers(&answer)[0].cmd, Command::WindowTell);
+        deliver(&mut client, &answer);
+        let at_once = pushes(&flushed(&mut client));
+        let resend_at = client.current + RTO_MIN_MS;
+        let resent = (client.current + 10..=resend_at + 10)
+            .step_by(10)
+            .flat_map(|now_ms| pushes(&updated(&mut client, now_ms)))
+            .collect::<Vec<_>>();
+
+        assert_eq!(
+            at_once,
+            [1],
+            "the waiting message goes, the old one gives its ack a chance"
+        );
+        assert!(resent.contains(&0), "resent {resent:?}");
+    }
+
+    #[test]
+    fn a_peer_with_nothing_to_ack_may_be_quiet_for_as_long_as_it_likes() {
+        let (mut client, _) = pair();
+        for now_ms in (10..=20_000).step_by(10) {
+            assert!(updated(&mut client, now_ms).is_empty());
+        }
+
+        client.send(b"hello").unwrap();
+
+        assert_eq!(pushes(&updated(&mut client, 20_010)), [0]);
     }
 
     #[test]

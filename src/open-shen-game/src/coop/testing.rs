@@ -480,6 +480,13 @@ impl Coop {
 
     /// The client's side of the scene entry `token`, up to `PostEnterSceneRsp`.
     pub(crate) async fn enter(&mut self, session: u32, token: u32) {
+        self.send_entry(session, token);
+
+        let last = MessageKind::PostEnterSceneRsp;
+        self.gate(session).packets_until(session, last).await;
+    }
+
+    pub(crate) fn send_entry(&mut self, session: u32, token: u32) {
         let ready = EnterSceneReadyReq {
             enter_scene_token: token,
             ..EnterSceneReadyReq::default()
@@ -507,9 +514,6 @@ impl Coop {
         };
 
         self.gate(session).send_packet(session, post.into(), 6);
-
-        let last = MessageKind::PostEnterSceneRsp;
-        self.gate(session).packets_until(session, last).await;
     }
 
     /// Runs `f` on the world holding `uid`.
