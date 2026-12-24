@@ -95,6 +95,7 @@ fn build(r: &mut Registrar) {
     r.on_request(challenge::interrupt::on_interrupt);
     r.on_request(event::packet::on_execute_group_trigger);
     r.on_notify::<ClientScriptEventNotify>(event::packet::on_client_script_event);
+    r.on_notify(event::packet::on_client_group_event);
     r.persist(challenge::record::CHALLENGE_RECORDS);
     r.persist(persist::GROUP_STATE);
     r.persist(persist::SCENE_GROUPS);

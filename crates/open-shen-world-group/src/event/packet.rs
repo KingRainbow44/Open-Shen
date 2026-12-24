@@ -1,16 +1,17 @@
 use open_shen_ecs::prelude::*;
 use open_shen_lua::ScriptEvent;
 use open_shen_proto::game::{
-    ClientScriptEventNotify, ExecuteGroupTriggerReq, ExecuteGroupTriggerRsp, Retcode,
+    ClientGroupEventNotify, ClientScriptEventNotify, ExecuteGroupTriggerReq,
+    ExecuteGroupTriggerRsp, Retcode,
 };
-use open_shen_types::EntityId;
+use open_shen_types::{EntityId, GroupId};
 use open_shen_world_scene::enter::ScenePresence;
 use open_shen_world_scene::ids::entity_by_id;
 use tracing::debug;
 
 use crate::consts::EventType;
 use crate::event::{GroupEvent, GroupTarget, raise};
-use crate::group::FromGroup;
+use crate::group::{FromGroup, GroupIndex, GroupKey};
 use crate::spawn::MemberBuilders;
 
 /// A member's trigger request goes through once per this many seconds.
@@ -152,6 +153,62 @@ pub(crate) fn on_client_script_event(
     );
 }
 
+/// A dialogue step, a page or a client puzzle tells a group's script what the player did.
+///
+/// Unlike a member's request it names the group itself, which has to be loaded.
+pub(crate) fn on_client_group_event(
+    world: &mut World,
+    ctx: &HandlerCtx,
+    notify: ClientGroupEventNotify,
+) {
+    let kind = EventType::from_code(notify.event_type.into());
+    let Some(
+        kind @ (EventType::ClientAction
+        | EventType::ClientNotify
+        | EventType::GroupNotify
+        | EventType::BrokenIceTile),
+    ) = kind
+    else {
+        debug!(
+            "{}: group event type {} dropped",
+            ctx.uid, notify.event_type
+        );
+        return;
+    };
+
+    let group = GroupId(notify.group_id);
+    let loaded = world
+        .get::<ScenePresence>(ctx.player)
+        .map(|presence| GroupKey { scene: presence.scene, group })
+        .and_then(|key| world.resource::<GroupIndex>().get(key));
+    let Some(loaded) = loaded else {
+        debug!(
+            "{}: {} for group {group}, which is not loaded",
+            ctx.uid,
+            kind.lua_name()
+        );
+        return;
+    };
+
+    let entity = |id: u32| (id != 0).then(|| EntityId::from_raw(id));
+    let evt = ScriptEvent {
+        source_name: notify.source_name,
+        param1: notify.param1.into(),
+        param2: notify.param2.into(),
+        param3: notify.param3.into(),
+        param4: notify.param4.into(),
+        source_eid: entity(notify.source_entity_id),
+        target_eid: entity(notify.target_entity_id),
+        uid: Some(ctx.uid),
+        ..ScriptEvent::default()
+    };
+
+    raise(
+        world,
+        GroupEvent::new(kind, GroupTarget::Group(loaded), evt),
+    );
+}
+
 /// The monster's route is held by world-gadget above this crate.
 fn arrival_point(world: &World, member: Entity, index: i64) -> Option<(u32, u32)> {
     let builders = *world.get_resource::<MemberBuilders>()?;
@@ -177,13 +234,15 @@ triggers = {
     { config_id = 11, name = "near", event = EventType.EVENT_AVATAR_NEAR_PLATFORM, source = "", action = "action_near", trigger_count = 0 },
     { config_id = 12, name = "client", event = EventType.EVENT_CLIENT_EXECUTE, source = "", action = "action_client", trigger_count = 0 },
     { config_id = 13, name = "arrival", event = EventType.EVENT_PLATFORM_ARRIVAL, source = "", action = "action_arrival", trigger_count = 0 },
+    { config_id = 15, name = "notify", event = EventType.EVENT_GROUP_NOTIFY, source = "", action = "action_notify", trigger_count = 0 },
     { config_id = 14, name = "create", event = EventType.EVENT_GADGET_CREATE, source = "", action = "action_create", trigger_count = 0 },
 }
 init_config = { suite = 1 }
-suites = { { gadgets = { 3 }, triggers = { "near", "client", "arrival", "create" }, rand_weight = 100 } }
+suites = { { gadgets = { 3 }, triggers = { "near", "client", "arrival", "notify", "create" }, rand_weight = 100 } }
 function action_near(context, evt) Record(context, "near " .. evt.param1 .. " " .. evt.param2 .. " " .. evt.param3 .. " " .. evt.source_name .. " " .. evt.uid) end
 function action_client(context, evt) Record(context, "client " .. evt.param1 .. " " .. evt.param2 .. " " .. evt.param3 .. " " .. evt.target_eid) end
 function action_arrival(context, evt) Record(context, "arrival " .. evt.param1 .. " " .. evt.param2 .. " " .. evt.param3) end
+function action_notify(context, evt) Record(context, "notify " .. evt.param1 .. " " .. evt.source_name .. " " .. evt.uid) end
 function action_create(context, evt) Record(context, "create " .. evt.param1) end
 "#;
 
@@ -300,6 +359,39 @@ function action_create(context, evt) Record(context, "create " .. evt.param1) en
     fn platform_arrival_off_a_reach_event_point_is_dropped() {
         let (mut harness, gadget) = harness();
         send(&mut harness, EventType::PlatformArrival, gadget, &[1]);
+        assert!(harness.log().is_empty());
+    }
+
+    fn notify_group(harness: &mut Harness, group_id: u32, event_type: u32) {
+        let ctx = HandlerCtx {
+            uid: OWNER,
+            player: harness.player(OWNER),
+            client_seq: Default::default(),
+            sent_ms: None,
+        };
+        let notify = ClientGroupEventNotify {
+            source_name: "7033110".to_owned(),
+            event_type,
+            group_id,
+            param1: 101,
+            ..ClientGroupEventNotify::default()
+        };
+        on_client_group_event(&mut harness.world, &ctx, notify);
+        harness.settle();
+    }
+
+    #[test]
+    fn a_dialogue_step_reaches_the_script_of_the_group_it_names() {
+        let (mut harness, _) = harness();
+        notify_group(&mut harness, 7, EventType::GroupNotify.code());
+        assert_eq!(harness.log(), [format!("7 notify 101 7033110 {}", OWNER.0)]);
+    }
+
+    #[test]
+    fn a_group_event_of_a_server_side_type_or_an_unloaded_group_is_dropped() {
+        let (mut harness, _) = harness();
+        notify_group(&mut harness, 7, EventType::GadgetCreate.code());
+        notify_group(&mut harness, 8, EventType::GroupNotify.code());
         assert!(harness.log().is_empty());
     }
 

@@ -170,6 +170,11 @@ event_types! {
     CharAmusementDungeonAllPlayerEnter = 3201 => "EVENT_CHAR_AMUSEMENT_DUNGEON_ALL_PLAYER_ENTER",
     TrainingFungusSelectDone = 3202 => "EVENT_TRAINING_FUNGUS_SELECT_DONE",
     GalleryPreStart = 3300 => "EVENT_GALLERY_PRE_START",
+    // Our names from here on: the client has only the numbers.
+    ClientAction = 5801 => "EVENT_CLIENT_ACTION",
+    ClientNotify = 5802 => "EVENT_CLIENT_NOTIFY",
+    GroupNotify = 6307 => "EVENT_GROUP_NOTIFY",
+    BrokenIceTile = 7003 => "EVENT_BROKEN_ICE_TILE",
 }
 
 pub const EVENT_TYPE: ConstTable = ConstTable { name: "EventType", members: EVENT_MEMBERS };
@@ -533,7 +538,7 @@ mod tests {
 
     #[test]
     fn event_type_codes_match_the_official_table() {
-        assert_eq!(EventType::ALL.len(), 131);
+        assert_eq!(EventType::ALL.len(), 135);
         let pinned = [
             (EventType::None, 0),
             (EventType::AnyMonsterDie, 1),
@@ -548,6 +553,10 @@ mod tests {
             (EventType::GalleryPlayerLeaveScene, 120),
             (EventType::PlatformArrival, 2701),
             (EventType::GalleryPreStart, 3300),
+            (EventType::ClientAction, 5801),
+            (EventType::ClientNotify, 5802),
+            (EventType::GroupNotify, 6307),
+            (EventType::BrokenIceTile, 7003),
         ];
         for (event, code) in pinned {
             assert_eq!(event.code(), code, "{event:?}");
