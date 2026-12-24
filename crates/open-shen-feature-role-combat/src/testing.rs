@@ -34,6 +34,10 @@ pub(crate) const UID: Uid = Uid(10001);
 pub(crate) const NOW: UnixMillis = UnixMillis(1_795_003_200_000);
 
 pub(crate) const SCHEDULE: u32 = 31;
+/// `SCHEDULE` on its own dates.
+pub(crate) const FIRST_RUN: ScheduleId = ScheduleId { id: SCHEDULE, repeat: 0 };
+/// The one second between `SCHEDULE` and the season after it.
+pub(crate) const OFF_SEASON: &str = "2026-12-01 03:59:59";
 pub(crate) const DIFFICULTY: u32 = 127;
 pub(crate) const GUEST: u32 = 6062;
 pub(crate) const GUEST_AVATAR: AvatarId = AvatarId(10_000_096);
@@ -157,6 +161,7 @@ pub(crate) fn role_combat_tables() -> RoleCombatTables {
             round(2, 0, SECOND_ACT_DUNGEON),
             round(2, 1, SECOND_ACT_DUNGEON),
         ]),
+        ..RoleCombatTables::default()
     }
 }
 
@@ -330,7 +335,7 @@ pub(crate) fn run_at_start() -> Run {
 
     Run {
         next_level: FIRST_LEVEL,
-        ..Run::start(ScheduleId(SCHEDULE), row, cast)
+        ..Run::start(FIRST_RUN, row, cast)
     }
 }
 

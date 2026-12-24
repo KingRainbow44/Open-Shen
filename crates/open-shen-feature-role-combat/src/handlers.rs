@@ -21,9 +21,9 @@ use crate::record::{close_run, record_of};
 use crate::run::cast::{Cast, validate_cast};
 use crate::run::guest::lend_guests;
 use crate::run::{RoleCombat, Run};
-use crate::schedule::current_schedule;
+use crate::schedule::{CurrentSeason, season_at};
 use crate::wire::{run_data, schedule_detail, tarot_levels};
-use crate::{OPEN_STATE, ScheduleId, TrialAvatarId};
+use crate::{OPEN_STATE, TrialAvatarId};
 
 /// Sent at login and after every run change.
 ///
@@ -52,12 +52,12 @@ pub(crate) fn notify_detail(world: &mut World, player: Entity) {
         return;
     };
 
-    let Ok(row) = page_season(world, player) else {
+    let Ok(season) = page_season(world, player) else {
         return;
     };
 
     let notify = RoleCombatScheduleDetailNotify {
-        combat_detail: Some(detail(world, player, &row)),
+        combat_detail: Some(detail(world, player, &season)),
         ..RoleCombatScheduleDetailNotify::default()
     };
 
@@ -80,7 +80,7 @@ fn notify_init_coin(world: &mut World, player: Entity) {
 
 /// A run left from an ended season is dropped.
 pub(crate) fn on_login(world: &mut World, player: Entity) {
-    let current = current_row(world).map(|row| ScheduleId(row.schedule_id));
+    let current = current_season(world).map(|season| season.schedule);
     let stale = run(world, player).is_some_and(|run| Some(run.schedule) != current);
     if stale {
         world.entity_mut(player).insert(RoleCombat::default());
@@ -114,14 +114,13 @@ fn open_page(
     world: &World,
     player: Entity,
 ) -> Result<(RoleCombatData, RoleCombatScheduleDetail), Retcode> {
-    let row = page_season(world, player)?;
+    let season = page_season(world, player)?;
 
-    Ok((data(world, player), detail(world, player, &row)))
+    Ok((data(world, player), detail(world, player, &season)))
 }
 
-fn detail(world: &World, player: Entity, row: &RoleCombatScheduleRow) -> RoleCombatScheduleDetail {
-    let zone = world.resource::<DailyRules>().timezone;
-    let record = record_of(world, player, ScheduleId(row.schedule_id));
+fn detail(world: &World, player: Entity, season: &CurrentSeason) -> RoleCombatScheduleDetail {
+    let record = record_of(world, player, season.schedule);
     let difficulties = &world.resource::<GameData>().0.role_combat().difficulties;
     let going = run(world, player)
         .filter(|run| !run.is_finished())
@@ -133,22 +132,18 @@ fn detail(world: &World, player: Entity, row: &RoleCombatScheduleRow) -> RoleCom
             (run, rounds)
         });
 
-    schedule_detail(row, zone, &record, going)
+    schedule_detail(season, &record, going)
 }
 
 /// The enter page and its buttons need the open state and a current season.
-pub(crate) fn page_season(world: &World, player: Entity) -> Result<RoleCombatScheduleRow, Retcode> {
+pub(crate) fn page_season(world: &World, player: Entity) -> Result<CurrentSeason, Retcode> {
     if !basic::is_open(world, player, OPEN_STATE) {
         return Err(Retcode::OPEN_STATE_NOT_OPEN);
     }
-    current_row(world).ok_or(Retcode::ROLE_COMBAT_SCHEDULE_NOT_MEET)
+    current_season(world).ok_or(Retcode::ROLE_COMBAT_SCHEDULE_NOT_MEET)
 }
 
-fn button_season(
-    world: &World,
-    ctx: &HandlerCtx,
-    button: &str,
-) -> Result<RoleCombatScheduleRow, Retcode> {
+fn button_season(world: &World, ctx: &HandlerCtx, button: &str) -> Result<CurrentSeason, Retcode> {
     page_season(world, ctx.player).inspect_err(|retcode| {
         debug!("{} cannot use the Theater's {button}: {retcode:?}", ctx.uid);
     })
@@ -183,7 +178,7 @@ pub(crate) fn on_trial_avatar_preview(
     _req: RoleCombatTrialAvatarPreviewReq,
 ) -> RoleCombatTrialAvatarPreviewRsp {
     let guests = button_season(world, ctx, "Performance Prep")
-        .and_then(|row| season_guests(world, ctx.player, &row));
+        .and_then(|season| season_guests(world, ctx.player, &season.row));
 
     match guests {
         Ok(avatar_info_list) => RoleCombatTrialAvatarPreviewRsp {
@@ -429,7 +424,7 @@ fn start_run(
 
     let data = world.resource::<GameData>().0.clone();
     let tables = data.role_combat();
-    let Some(row) = current_row(world) else {
+    let Some(CurrentSeason { schedule, row, .. }) = current_season(world) else {
         return Err(Retcode::ROLE_COMBAT_SCHEDULE_NOT_MEET);
     };
 
@@ -449,7 +444,6 @@ fn start_run(
         return Err(Retcode::NOT_FOUND_CONFIG);
     };
 
-    let schedule = ScheduleId(row.schedule_id);
     let mut run = Run::start(schedule, difficulty, Cast::split(cast, config));
     run.roll_next_level(tables, &mut world.resource_mut::<WorldRng>());
     world
@@ -459,12 +453,12 @@ fn start_run(
     Ok(())
 }
 
-pub(crate) fn current_row(world: &World) -> Option<RoleCombatScheduleRow> {
+pub(crate) fn current_season(world: &World) -> Option<CurrentSeason> {
     let data = &world.resource::<GameData>().0;
     let rules = *world.resource::<DailyRules>();
     let now = world.resource::<WallClock>().now();
 
-    current_schedule(data.role_combat().schedules.iter(), rules.timezone, now).cloned()
+    season_at(data.role_combat().schedules.iter(), rules.timezone, now)
 }
 
 pub(crate) fn run(world: &World, player: Entity) -> Option<&Run> {
@@ -518,7 +512,7 @@ mod tests {
         let mut closed = Harness::new();
         closed.close_theater();
         let mut off_season = Harness::new();
-        off_season.set_now(at("2027-01-15 12:00:00"));
+        off_season.set_now(at(OFF_SEASON));
         let mut running = picked();
         let cases = [
             (&mut closed, Retcode::OPEN_STATE_NOT_OPEN),
@@ -650,7 +644,7 @@ mod tests {
     fn the_enter_page_opens_with_the_run_and_the_season_s_best() {
         let mut harness = Harness::new();
         let record = SeasonRecord {
-            schedule: ScheduleId(SCHEDULE),
+            schedule: FIRST_RUN,
             best_round: 2,
             taken_rounds: vec![1],
             ..SeasonRecord::default()

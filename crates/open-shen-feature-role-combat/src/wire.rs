@@ -8,14 +8,15 @@ use open_shen_proto::game::{
     RoleCombatCurLevel, RoleCombatData, RoleCombatFightCase, RoleCombatLevel,
     RoleCombatLevelTarget, RoleCombatScheduleDetail, RoleCombatTeamAvatar,
 };
-use open_shen_resources::{RoleCombatScheduleRow, RoleCombatTables};
-use open_shen_types::{Guid, TimeZone};
+use open_shen_resources::RoleCombatTables;
+use open_shen_types::Guid;
 
 use crate::event::{Card, CardKind, Event};
 use crate::fight::level::Act;
 use crate::record::SeasonRecord;
 use crate::run::cast::{CastSource, Member};
 use crate::run::{Run, RunState};
+use crate::schedule::CurrentSeason;
 
 /// The client's "no event picked".
 const NO_EVENT: i32 = -1;
@@ -232,14 +233,13 @@ fn avatar_entry(world: &World, player: Entity, source: CastSource) -> RoleCombat
 ///
 /// The enter page counts down to `end_time` and reads 0 as "This event has finished".
 pub(crate) fn schedule_detail(
-    row: &RoleCombatScheduleRow,
-    zone: TimeZone,
+    season: &CurrentSeason,
     record: &SeasonRecord,
     run: Option<(&Run, u32)>,
 ) -> RoleCombatScheduleDetail {
     let mut detail = RoleCombatScheduleDetail {
-        schedule_id: row.schedule_id,
-        end_time: u32::try_from(row.end_time.in_zone(zone).as_secs()).unwrap_or(0),
+        schedule_id: season.schedule.id,
+        end_time: u32::try_from(season.end.as_secs()).unwrap_or(0),
         best_round: record.best_round,
         max_round: record.best_round,
         max_difficulty_id: record.best_difficulty,

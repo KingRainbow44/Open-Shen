@@ -506,7 +506,7 @@ mod tests {
                     .collect(),
             };
 
-            Run::start(ScheduleId(SCHEDULE), row, cast).coin
+            Run::start(FIRST_RUN, row, cast).coin
         };
 
         let extra = EXTRA_ALTERNATE_COIN;
