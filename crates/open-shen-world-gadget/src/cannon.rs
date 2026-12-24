@@ -10,6 +10,8 @@ use open_shen_world_scene::movement::route::{FollowRoute, RouteStop, follow_rout
 use open_shen_world_scene::team::entities::TeamEntity;
 use tracing::debug;
 
+use crate::interact::stands_at;
+
 const SHOOT: &str = "SLC_ArkheCannon_Shoot";
 
 /// The coins some groups hang along a cannon's flight.
@@ -57,6 +59,11 @@ fn flight(world: &World, call: &AbilityLuaCall) -> Option<(Uid, Vec<RouteStop>)>
     let team = entity_by_id(world, call.scene, call.target_id?)?;
     let uid = world.get::<TeamEntity>(team)?.owner;
     let cannon = entity_by_id(world, call.scene, call.src.as_ref()?.entity_id)?;
+    // The client names the team, so another's client could name one from afar.
+    let player = world.resource::<PlayerIndex>().get(uid)?;
+    if !stands_at(world, player, cannon) {
+        return None;
+    }
     let at = world.get::<Transform>(cannon)?;
 
     let coins: Vec<Vec3> = world
@@ -236,6 +243,14 @@ mod tests {
             call_param_list: Vec::new(),
             uid: None,
         };
+        // Named from afar, the team stays where it is.
+        let far = at + Vec3::new(20.0, 0.0, 0.0);
+        harness.world.get_mut::<Transform>(team).unwrap().pos = far;
+        emit(&mut harness.world, UnscriptedLuaCall(call.clone()));
+        harness.settle();
+        assert_eq!(harness.sent::<AvatarFollowRouteNotify>(), []);
+
+        harness.world.get_mut::<Transform>(team).unwrap().pos = at;
         emit(&mut harness.world, UnscriptedLuaCall(call));
         harness.settle();
 

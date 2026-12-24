@@ -63,7 +63,7 @@ showed.
 | World boss return | broken, live | 300 s, and only on a group reload. Built (WLD-439) |
 | Newer world bosses' blossom | missing, live | 25 groups hold the boss alone, so a kill pays nothing. The pack gives 24 of them a blossom; the 25th is the Icewind Suite, below |
 | Diving stamina | missing, live | No rule for the client's diving motion states. Built (CMB-179) |
-| Resume spot after a saurian ride | broken | A saurian's ground states did not count as ground, so a rider's last valid spot stayed where they mounted. Fixed |
+| Resume spot after a saurian ride | broken | A saurian's ground states did not count as ground, so a rider's last valid spot stayed where they mounted, and getting off put it back there. Fixed |
 | Arkhe in combat | not checked live | Ordinary client-run ability actions, nothing missing on the server |
 | Fontaine's launcher cannons, 231 | missing | The group flies the player, and neither the function nor the path is in any file. Built on an inferred path (WLD-443) |
 | Arkhe collectors, 6 | nothing missing found | Their functions only tell the group, and no group placed with one holds anything to open |
@@ -139,6 +139,8 @@ client's own ability already sends. No vehicle rule was added to the stamina tim
 - The wiki, not the client, gives: a saurian's meter drains before the player's; an indwelt saurian
   returns after one minute; a claimed boss is back in roughly 5 s.
 - A boss's own spawn is the place of its inferred blossom.
+- A player asks for a mount or a flight from at most 15 m away. The client names the player, so without
+  a limit anyone could name anyone.
 - A Go Collect circle takes the points within 100 m of its first one and shows 20 m more.
 - The dive meter also fills on land and while the land stamina drains.
 - One Spiritsconce per species is seated; the wiki names four in all.

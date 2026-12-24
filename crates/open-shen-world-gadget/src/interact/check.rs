@@ -22,6 +22,8 @@ const CHECK_DISTANCE: &str = "CONST_VALUE_DISTANCE_CHECK";
 /// `reject_m` when `CONST_VALUE_DISTANCE_CHECK` is missing or unreadable.
 pub const INTERACT_REJECT_FALLBACK_M: f32 = 50.0;
 const LOG_FALLBACK_M: f32 = 5.0;
+/// Assumed: room for the way a flying avatar covers before its next position arrives.
+const STANDS_AT_M: f32 = 15.0;
 const REJECT_LOG_FALLBACK: Duration = Duration::from_secs(900);
 
 /// 3.4: reject beyond `reject_m`, only log beyond `log_m`.
@@ -211,6 +213,11 @@ pub(crate) fn within_reach(world: &World, player: Entity, gadget: Entity) -> Res
     }
 
     Ok(())
+}
+
+/// Closer than `within_reach`, for what a client can ask in another player's name.
+pub(crate) fn stands_at(world: &World, player: Entity, entity: Entity) -> bool {
+    distance_to(world, player, entity).is_some_and(|distance_m| distance_m <= STANDS_AT_M)
 }
 
 /// Called with each `GadgetInteractReq`, after `plan`, to fold the distance logs.

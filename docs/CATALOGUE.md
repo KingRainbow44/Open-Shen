@@ -6864,7 +6864,7 @@ Crates: world-gadget (`vehicle/mod.rs`), game seam (`scene/mod.rs`). Plans: 048,
   its seat, and the saurian leaves without dying, giving no drops, and is back after a minute (the
   wiki's time). A boss, a dead one or a monster of no species is refused, and a refused seat takes
   the vehicle away again. Every refusal re-enters the scene in place, as the client hides the avatar
-  before it asks. The client boards a Spiritsconce itself; the seat reply names the vehicle and where
+  before it asks. A call that names a player out of reach of the saurian does nothing at all. The client boards a Spiritsconce itself; the seat reply names the vehicle and where
   it stands, without which the client seats nobody. The vehicles get their config abilities: their hidden move class is not a non-humanoid one, as the
   ability ids the 7.3 client sends for them start at their own config.
   - crates: world-gadget (`vehicle/transfer.rs`), world-ability (`exec/lua.rs`, `grant/mod.rs`),
@@ -6875,6 +6875,8 @@ Crates: world-gadget (`vehicle/mod.rs`), game seam (`scene/mod.rs`). Plans: 048,
     `a_monster_of_no_saurian_species_is_not_indwelt`, `a_boss_saurian_is_not_indwelt`,
     `a_refused_transfer_enters_the_scene_again_to_show_the_avatar`,
     `a_repeated_transfer_leaves_the_rider_seated`,
+    `a_player_named_from_afar_or_by_no_mount_stays_undisturbed`,
+    `getting_off_a_saurian_keeps_the_place_it_ran_to`,
     `every_species_vehicle_carries_its_species_tag_in_the_real_pack`; world-ability
     `a_saurian_gets_its_config_abilities_without_the_non_humanoid_list`,
     `an_auto_tick_on_a_vehicle_moves_the_vehicle_before_its_driver`,
@@ -6930,6 +6932,7 @@ Crates: world-gadget (`vehicle/mod.rs`), game seam (`scene/mod.rs`). Plans: 048,
   killer one of its species, unless they ride that species already. A boss leaves none.
   - crates: world-gadget (`vehicle/transfer.rs`), world-group (`spawn.rs`); plan: 100
   - unit-tested: world-gadget `a_boarded_spiritsconce_is_its_riders_and_grows_again_in_place`,
+    `a_boarded_spiritsconce_is_no_longer_its_killers`,
     `a_killed_saurian_leaves_its_killer_one_spiritsconce`
   - see also: WLD-437
   - [ ] **In-game:** `tp @s -1182 206 9661 3`, board the Spiritsconce and ride 300 m away; the ride

@@ -542,7 +542,10 @@ pub fn enter(world: &mut World, vehicle: Entity, player: Entity, slot: u32) -> R
         held.seats.insert(slot, rider);
     }
 
-    keep_boarded_from(world, player);
+    // A saurian walks on ground its rider can come back to.
+    if matches!(config.vehicle_type, VehicleType::Ship | VehicleType::Skiff) {
+        keep_boarded_from(world, player);
+    }
     if let Some(buff) = config.server_buff_id
         && let Err(error) = add_team_buff(world, player, BuffId(buff), 0)
     {
@@ -1432,8 +1435,8 @@ mod tests {
 
     use super::*;
     use crate::testing::{
-        BIG_WORLD, DRILLHEAD, DRILLHEAD_JSON, GUEST, Harness, OWNER, PLAIN, ROBOT_VACUUM, SKIFF,
-        SKIFF_BUFF, operated_by, phlogiston_pack, tagged_pack,
+        BIG_WORLD, DRILLHEAD, DRILLHEAD_JSON, GUEST, Harness, OWNER, PLAIN, ROBOT_VACUUM, SAURIAN,
+        SKIFF, SKIFF_BUFF, operated_by, phlogiston_pack, tagged_pack,
     };
     use crate::vehicle::operate::set_operator;
 
@@ -2088,6 +2091,24 @@ mod tests {
         harness.notify(OWNER, off);
 
         assert_eq!(last_valid(&harness, OWNER), boarded);
+    }
+
+    #[test]
+    fn getting_off_a_saurian_keeps_the_place_it_ran_to() {
+        let mut harness = Harness::new(&[]);
+        let scene = harness.big_world();
+        harness.enter(OWNER, scene, AT);
+        let player = harness.player(OWNER);
+        place_player(&mut harness.world, player, scene, AT, Vec3::ZERO);
+        let saurian = spawn(&mut harness, scene, OWNER, SAURIAN).unwrap();
+
+        board(&mut harness, OWNER, saurian);
+        move_last_valid(&mut harness, OWNER, Vec3::new(400.0, 0.0, 400.0), scene);
+        let moved = last_valid(&harness, OWNER);
+        let off = request(&harness, saurian, VehicleInteractType::OUT, 0);
+        harness.notify(OWNER, off);
+
+        assert_eq!(last_valid(&harness, OWNER), moved);
     }
 
     #[test]

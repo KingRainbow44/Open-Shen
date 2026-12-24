@@ -21,6 +21,7 @@ use tracing::{debug, warn};
 
 use crate::error::VehicleError;
 use crate::gadget::Gadget;
+use crate::interact::stands_at;
 use crate::is_alive;
 use crate::monster::death::MonsterDied;
 use crate::monster::{Monster, MonsterKind};
@@ -72,16 +73,35 @@ enum MountError {
 
 pub(crate) fn on_unscripted_call(world: &mut World, event: &UnscriptedLuaCall) {
     let UnscriptedLuaCall(call) = event;
-    let mounted = match call.function.as_str() {
-        TRANSFER => indwell(world, call),
-        TRY_ON_MOTH => mount_moth(world, call),
+    let ride = match call.function.as_str() {
+        TRANSFER => indwell,
+        TRY_ON_MOTH => mount_moth,
         _ => return,
     };
+    if !is_called_there(world, call) {
+        debug!("{} names {:?}, who is not there", call.function, call.uid);
+        return;
+    }
 
-    if let Err(error) = mounted {
+    if let Err(error) = ride(world, call) {
         debug!("{} for {:?} did nothing: {error}", call.function, call.uid);
         show_avatar_again(world, call);
     }
+}
+
+/// The client names the player, so another's client could name anyone from afar.
+fn is_called_there(world: &World, call: &AbilityLuaCall) -> bool {
+    let Ok((_, player)) = caller(world, call) else {
+        return false;
+    };
+
+    call.src
+        .and_then(|src| entity_by_id(world, call.scene, src.entity_id))
+        // The invoke's own team or avatar is no mount.
+        .filter(|&mount| {
+            world.get::<Monster>(mount).is_some() || world.get::<Gadget>(mount).is_some()
+        })
+        .is_some_and(|mount| stands_at(world, player, mount))
 }
 
 /// The client hides the avatar before it asks, and only a scene entry brings it back.
@@ -171,21 +191,21 @@ fn mount(
     })
 }
 
-/// A boarded Spiritsconce is its rider's, and its group grows another in the same place.
+/// A boarded Spiritsconce is its rider's, whoever left it, and its group grows another in place.
 pub(super) fn on_boarded(world: &mut World, vehicle: Entity, uid: Uid, gadget_id: GadgetId) {
     if !SAURIANS.iter().any(|species| species.vehicle == gadget_id) {
         return;
     }
 
-    let Some(from) = release_member(world, vehicle) else {
-        return;
-    };
+    let from = release_member(world, vehicle);
     if let Some(mut held) = world.get_mut::<Vehicle>(vehicle) {
         held.owner = Some(uid);
     }
 
     replace_older(world, vehicle, uid, gadget_id);
-    return_later(world, from, SPIRITSCONCE_RETURNS_AFTER);
+    if let Some(from) = from {
+        return_later(world, from, SPIRITSCONCE_RETURNS_AFTER);
+    }
 }
 
 /// A killed saurian leaves its killer a Spiritsconce.
@@ -286,7 +306,7 @@ mod tests {
 
     use super::*;
     use crate::monster::death::kill_monster;
-    use crate::testing::{HILI, Harness, OWNER, SAURIAN};
+    use crate::testing::{GUEST, HILI, Harness, OWNER, SAURIAN};
 
     const AT: Vec3 = Vec3::new(150.0, 0.0, 150.0);
     const TEPETLISAURUS: u32 = 30011;
@@ -403,6 +423,39 @@ mod tests {
     }
 
     #[test]
+    fn a_player_named_from_afar_or_by_no_mount_stays_undisturbed() {
+        let far = AT + Vec3::new(20.0, 0.0, 0.0);
+        let mut stage = stage(&[TEPETLISAURUS]);
+        let avatar = {
+            let world = &stage.harness.world;
+            current_avatar(world, stage.harness.player(OWNER)).unwrap()
+        };
+        stage
+            .harness
+            .world
+            .get_mut::<Transform>(avatar)
+            .unwrap()
+            .pos = far;
+        stage.harness.sent_kinds();
+
+        stage.call(TRANSFER);
+        assert_eq!(stage.ridden(), None);
+
+        stage
+            .harness
+            .world
+            .get_mut::<Transform>(avatar)
+            .unwrap()
+            .pos = AT;
+        stage.saurian_id = stage.harness.entity_id(avatar);
+        stage.call(TRANSFER);
+        assert_eq!(stage.ridden(), None);
+
+        let sent = stage.harness.sent_kinds();
+        assert!(!sent.contains(&MessageKind::PlayerEnterSceneNotify));
+    }
+
+    #[test]
     fn a_repeated_transfer_leaves_the_rider_seated() {
         let mut stage = stage(&[TEPETLISAURUS]);
         stage.call(TRANSFER);
@@ -439,6 +492,34 @@ mod tests {
         harness.advance(SPIRITSCONCE_RETURNS_AFTER);
         assert_ne!(harness.gadget(group, 1), None);
         assert_eq!(riding(&harness.world, OWNER).unwrap().0, ridden);
+    }
+
+    #[test]
+    fn a_boarded_spiritsconce_is_no_longer_its_killers() {
+        let mut stage = stage(&[TEPETLISAURUS]);
+        kill_monster(&mut stage.harness.world, stage.saurian, Some(OWNER));
+        stage.harness.settle();
+        stage.harness.add_guest();
+        stage.harness.enter(GUEST, stage.scene, AT);
+        let guest = stage.harness.player(GUEST);
+        let mut vehicles = stage
+            .harness
+            .world
+            .query_filtered::<Entity, With<Vehicle>>();
+        let left = vehicles.single(&stage.harness.world).unwrap();
+        enter(&mut stage.harness.world, left, guest, DRIVER_SEAT).unwrap();
+
+        let another = VehicleSpawn {
+            scene: stage.scene,
+            owner: OWNER,
+            gadget_id: SAURIAN,
+            pos: AT,
+            rot: Vec3::ZERO,
+        };
+        create_player_vehicle(&mut stage.harness.world, another).unwrap();
+        stage.harness.settle();
+
+        assert_eq!(riding(&stage.harness.world, GUEST).unwrap().0, left);
     }
 
     #[test]
