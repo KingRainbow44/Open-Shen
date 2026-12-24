@@ -1,3 +1,4 @@
+pub mod gather_points;
 pub mod oneoff_gather;
 pub mod timer;
 pub mod vm;
@@ -19,6 +20,7 @@ use tracing::{debug, warn};
 
 use crate::consts::{EventType, RegionShape};
 use crate::load::GroupLoadConfig;
+use crate::scripts::gather_points::GatherPoints;
 use crate::scripts::oneoff_gather::OneoffGatherPoints;
 
 /// The mesh origin snaps in steps of this.
@@ -49,6 +51,7 @@ pub struct SceneGroups {
     pub scene: SceneScript,
     pub entries: HashMap<GroupId, (BlockId, BlockGroupEntry)>,
     pub load_mesh: GroupLoadMesh,
+    pub gathers: GatherPoints,
     pub oneoff_gathers: OneoffGatherPoints,
     /// From `groups_replacement.lua`: each group and the groups it replaces, cycles dropped.
     pub replaces: HashMap<GroupId, Vec<GroupId>>,
@@ -388,6 +391,7 @@ pub fn load_scene_scripts(
 
         (
             load_mesh,
+            GatherPoints::build(groups),
             oneoff_gathers,
             edges,
             death_zone_listeners(groups),
@@ -396,11 +400,12 @@ pub fn load_scene_scripts(
 
     let mut loaded = HashMap::new();
     for ((found, _), built) in scenes.into_iter().zip(built) {
-        let (load_mesh, oneoff_gathers, replaces, death_zone_listeners) = built;
+        let (load_mesh, gathers, oneoff_gathers, replaces, death_zone_listeners) = built;
         let scene_groups = SceneGroups {
             scene: found.scene,
             entries: found.entries,
             load_mesh,
+            gathers,
             oneoff_gathers,
             replaces,
             vision_mutex: found.vision_mutex,

@@ -2,6 +2,7 @@
 
 pub(crate) mod fishing;
 pub(super) mod hunting;
+pub(super) mod material_hint;
 pub(super) mod pari;
 
 use std::cmp::Reverse;

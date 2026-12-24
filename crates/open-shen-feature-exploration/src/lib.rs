@@ -8,6 +8,7 @@ mod daily;
 pub mod events;
 mod intelligence_scan;
 pub mod investigation;
+pub mod material_hint;
 pub mod natlan;
 pub mod offering;
 pub mod open_world;

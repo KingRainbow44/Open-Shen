@@ -62,6 +62,8 @@ list).
   `monster_listing`, the tracked enemy and `retrack`, `PlayerInvestigationAllInfoNotify` (rank
   2200), the take reward requests.
 - `src/lib.rs`: `PLUGIN` (`feature-exploration`), `CityId` and the burst ranks.
+- `src/material_hint.rs`: `TrackedSpecialty`, the item a player's map tracks, and its up to three
+  `Area`s over the item's `Spot`s, nearest first; `pick` and `refill` as points are taken.
 - `src/natlan/bounty.rs`: `NatlanBounties`, Natlan's recovered bounty board: one offer per
   `HuntingV2Region` row, `GetHuntingV2OfferReq`, `TakeHuntingV2OfferReq` (the tribe's hunter page)
   and `HuntingV2GiveUpReq`; a new week drops the taken bounty. The fight (`NatlanFight`): the
