@@ -148,6 +148,7 @@ pub(crate) const STATION_TRAIN_CURVE_ROUTES: [u32; 2] = [371200008, 371200038];
 pub(crate) const TRAIN_PATH: u32 = 371200099;
 /// The curve after `TRAIN_PATH`, 20 m further along x.
 pub(crate) const TRAIN_PATH_ON: u32 = 371200100;
+pub(crate) const TRAIN_PATH_ON_THROUGH: u32 = 371200101;
 /// Typed `CurveMoveGadget`, a quest's copy of a station train that no track names.
 pub(crate) const QUEST_TRAIN: GadgetId = GadgetId(74058007);
 /// The group whose config 1 rides both curves.
@@ -773,10 +774,24 @@ fn snezhnaya_trains() -> SnezhnayaTrainTables {
         SnezhnayaTrackCurveRow {
             id: 1,
             route_ids: STATION_TRAIN_CURVE_ROUTES.to_vec(),
+            ..SnezhnayaTrackCurveRow::default()
         },
-        SnezhnayaTrackCurveRow { id: 2, route_ids: vec![371200039] },
-        SnezhnayaTrackCurveRow { id: PATH_LEG, route_ids: vec![TRAIN_PATH] },
-        SnezhnayaTrackCurveRow { id: PATH_ON_LEG, route_ids: vec![TRAIN_PATH_ON] },
+        SnezhnayaTrackCurveRow {
+            id: 2,
+            route_ids: vec![371200039],
+            ..SnezhnayaTrackCurveRow::default()
+        },
+        SnezhnayaTrackCurveRow {
+            id: PATH_LEG,
+            route_ids: vec![TRAIN_PATH],
+            ..SnezhnayaTrackCurveRow::default()
+        },
+        SnezhnayaTrackCurveRow {
+            id: PATH_ON_LEG,
+            route_ids: vec![TRAIN_PATH_ON],
+            first_through: TRAIN_PATH_ON_THROUGH,
+            ..SnezhnayaTrackCurveRow::default()
+        },
     ];
     let path = SnezhnayaTrainPathRow {
         id: TRAIN_PATH,

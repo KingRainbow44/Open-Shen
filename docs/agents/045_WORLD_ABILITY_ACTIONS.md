@@ -829,8 +829,9 @@ Design:
   which nothing in the client's data does. A train listed twice fails the load.
 - World-gadget, `snezhnaya_train/ride.rs`:
   - At spawn, a group's `CurveMoveGadget` gets a state when its row's legs, or without a row the leg
-    under it, pass within 5 m: one line holding all the curves, so it runs through without a stop
-    between, the nearest point and progress, the speed of the scene's tracks, stopped. A track's
+    under it, pass within 5 m: one line from the curve under it on, so it runs through without a stop
+    between. As in the client's own lines, the curves in the middle are the full speed twins the
+    leg rows name (`HLIFGDIHGPG` for a leg's first curve, `BDHCHLGODGH` for its last). It has the nearest point and progress, the speed of the scene's tracks, stopped. A track's
     own station train without a row stays under `station_train_state`.
   - A `ServerUpdateGlobalValueNotify` that raises `SnezhnayaTrain_Running_State` on a standing train
     starts it: `is_started`, `start_time` now, and `SnezhnayaTrainStateNotify` to its viewers.
