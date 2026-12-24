@@ -143,7 +143,8 @@ client's own ability already sends. No vehicle rule was added to the stamina tim
 - The dive meter also fills on land and while the land stamina drains.
 - One Spiritsconce per species is seated; the wiki names four in all.
 - A cannon without a coin trail flies 57 m, the middle of the 20 flights a trail shows (28 to 146 m).
-  Those 20 also give the barrel: each climbs as steeply as its cannon's back points.
+  Those 20 also give the barrel: each climbs as steeply as its cannon's back points, and its first
+  coin hangs about 10 degrees above that line, so a bare flight starts that much steeper.
 - What a level bank keeps is read off the abilities that fill and spend it, as no client table lists
   it: a stuff's most is where its pickup starts to refuse, its values are the `SGV_` keys named like
   it, and its ability is the one named for the bank.

@@ -6877,12 +6877,13 @@ Crates: world-gadget (`vehicle/mod.rs`), game seam (`scene/mod.rs`). Plans: 048,
     the ring brings up; you ride the moth and are pulled to the ring, and the skill carries you on to the next.
 - [x] **WLD-443** Fontaine's launcher cannons (70330512 and 70330768, 231 of them): the client loads
   the avatar and asks for the flight through `SLC_ArkheCannon_Shoot`, which no group script defines,
-  so the server flies the team along the coins that lead away from the barrel, or 57 m straight on
-  where no trail hangs. The barrel is the model's back.
+  so the server flies the team along the coins that lead away from the barrel, or 57 m straight on,
+  10 degrees steeper than the barrel, where no trail hangs. The barrel is the model's back.
   - crates: world-gadget (`cannon.rs`), world-scene (`movement/route.rs`); plan: 100
   - unit-tested: world-gadget `a_barrel_points_away_from_the_models_forward`,
     `a_flight_follows_its_coins_and_passes_by_the_others`,
-    `a_flight_without_a_trail_goes_straight_on`,
+    `a_flight_without_a_trail_goes_straight_on_a_little_steeper`,
+    `a_flight_never_tips_over_straight_up`,
     `the_team_in_the_cannon_is_flown_along_the_groups_coins`
   - partial: an inferred path at an assumed 15 m/s / the real paths
     - waiting: server data (079 "Launcher cannon paths")
@@ -6890,6 +6891,9 @@ Crates: world-gadget (`vehicle/mod.rs`), game seam (`scene/mod.rs`). Plans: 048,
     way the barrel points and can glide at the end.
   - [ ] **In-game:** start the challenge at 3538 465 4830 (group 133401021) and use the cannon at
     3513 465 4773; the avatar follows the coins and collects them.
+  - [ ] **In-game:** the level cannon of group 133401472, near 3621 455 4736 in scene 3; the avatar
+    clears the rising ground in front of it.
+    - FAIL 12-23-2026 WLD-443: moved 3 to 5 m and stood still, on the build without the 10 degrees.
   - [ ] **In-game:** in co-op, the guest uses a cannon; the guest flies, not the host.
 - [x] **WLD-444** Spiritsconces: a boarded one belongs to its rider, so it outlives its group, and its
   group grows another in the same place after 15 s. A saurian killed in the open world leaves its
