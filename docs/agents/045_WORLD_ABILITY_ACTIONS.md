@@ -388,6 +388,7 @@ Actions:
 | `DebugLog`, `ServerMonsterLog` | 1,881, 360 | S1 | ability | `trace!` with the entity |
 | `ChangeTag` | 784 | S2 | ability | `EntityTags` on the target, then `EntityTagChangeNotify` to every player in its scene (none off any scene); the config's `entityTags.initTags`, which official inserts at spawn without a notify, are inserted at gadget spawn (048) and not yet at monster spawn (049); 7.2's hidden `LKDEJCOIJIA` flag, true on 55 of 1,062 sites (`PARKOUR_COIN`, `FuelDoor`, `SpiritDoor`), is unread, client recovery |
 | `CreateGadget`, `CreateMovingPlatform`, `Summon`, `KillServerGadget`, `ChangeGadgetState`, `DropSubfield` | 1,847, 2, 65, 65, 1,174, 22 | S2 | gadget (048) | server gadgets and summons, gadget state, subfield drops; `CreateGadget` runs only when `byServer`, `ownerIsTarget` makes the target the owner, `campTargetType` maps Alliance 1, Enemy 2, Self 3, SelfCamp 4, All 5, AllExceptSelf 6, AllianceIncludeSelf 7 (Starlight (kitkat-multiverse), 7.0) |
+| `KillTrueIceGadget` | 6 | S2 | gadget (048) | the target melts when it is True Ice; `FFHMALAGOJK` false gives no material back, absent it does |
 | `TriggerDropEquipParts`, `TriggerThrowEquipPart`, `TriggerCreateGadgetToEquipPart` | 6, 9, 16 | S2 | monster (049) | monster equipment parts |
 | `ExecuteGadgetLua` | 527 | S2 | script (053) | the controller of the ability's own gadget (`ExecCtx::entity`, not the target) `OnClientExecuteReq(param1, param2, modifier owner id)`, registered by `script-world-gadget`, run at once as official `executeGadgetLuaHandler` (agent, inferred: the decompile hides the cast source; 900 of the 7.2 pack's 963 leave `target` unset, the rest name `Applier` 31, `Target` 11, `Caster` 10, `Owner` 9, `SelfAttackTarget` 1, `OriginOwner` 1) |
 | `ServerLuaCall` | 1,761 | S2 | ability | intent `AbilityLuaCall`, resolved as the Lua intents section says (053 runs it); `lua_call_type` `Gadget` (the default when `luaCallType` is absent) and `OwnerGadget` instead run `funcName(context, p1..p_param_num)` on the controller of `src` (the target when `is_target`, else the source; its owner under `OwnerGadget`) with the evaluated float params and a context holding the invoking uid and the source and target entity ids, and read the int it returns, through 053's `call_gadget` on the controller of the captured `LuaCallSrc::gadget_id`, since 41 of the 96 `Gadget`-type sites in the 7.2 pack `KillSelf` later in the same list and `script-world-gadget`'s `gadget_call(Entity)` needs the live `Gadget` (053 lists what `call_gadget` still lacks); `call_param_list` is never passed, as official `Scene::handleAbilityLuaCall` |
@@ -1183,7 +1184,7 @@ the ability files already.
 
 ### Type inventory (7.2)
 
-#### Actions, relay only (624)
+#### Actions, relay only (623)
 
 Used by 100 or more abilities, with the count (83):
 
@@ -1251,7 +1252,7 @@ PostStoryboardEvent ResetAIResistTauntLevel SetMaterialParamVector4ByTransform S
 SetNyxBarAnimatorTrigger ShowProgressBarAction TPSAvatarWeaponAimRaycast TriggerAISkillGroupCD
 ```
 
-Used by 2 to 9 abilities (210):
+Used by 2 to 9 abilities (209):
 
 ```text
 AddAISpecialAlertTemperature AddGlobalValueToTarget AttachBulletAimPoint AvatarQuickTransmit
@@ -1279,7 +1280,7 @@ ShowGadgetBubble SpecialChangeAvatar StartAbsorb TPSMonsterRefreshAim TriggerTPS
 TriggerVoxelRockAttack TryDestoryIceCreature UnlockSkill UpdateWeatherWizardEnergy
 ActivityDigV2ShowScoreJumpWord AddDamageShieldValue ChangeMagnetPower DrawPlayClearBrush
 DrawPlayTriggerSave EnterLevelCurveMove FireGainCrystalSeedEvent ForceTriggerSprintBS HitAir
-KillTrueIceGadget ModifyExtraSkillCD NotifyMagnetOccupiedTarget NotifyUIQte
+ModifyExtraSkillCD NotifyMagnetOccupiedTarget NotifyUIQte
 ReflectBulletByCollisionPlugin SetAiCommandTarget SetGlobalValueByExtraInfo SetWeaponBindState
 ShowMainPageCoverEffect TPSSupplyAmmo TriggerSetShadowRamp TriggerUGCGadgetMove
 TryTriggerPlatformStartMove VehicleExitCurveMove ActivityBreakoutChangeWallLevel

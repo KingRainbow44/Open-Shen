@@ -5410,13 +5410,19 @@ Crates: world-gadget (`chest/mod.rs`, `loot/trifle.rs`), game seam (`interact.rs
     the tag's first row at level 1; every 7.2 common chest's tag has a row from level 1); the
     console answers `Chest 344 of group 133007023 now drops 解谜低级蒙德.`, and opening the chest
     refuses (`FAIL`) and leaves it closed.
-- [ ] **WLD-447** Snezhnaya's True Ice melts: the ice creature skill's `IceCreatureDestroyReq` kills each
-  gadget of `TrueIceResourceExcelConfigData` in sight, and its group hears it die.
-  - unit-tested: world-gadget `melting_kills_true_ice_and_nothing_else`
+- [ ] **WLD-447** Snezhnaya's True Ice melts: the skill's `KillTrueIceGadget` kills the
+  `TrueIceResourceExcelConfigData` gadget it aims at, for a player who holds the glasses (220133), and
+  its group hears it die. `IceCreatureDestroyReq` does the same for each gadget it lists.
+  - unit-tested: world-gadget `melting_kills_true_ice_and_nothing_else`,
+    `the_skill_melts_its_target_and_refunds_it_once`, `the_skill_s_no_refund_variant_only_melts`,
+    `a_player_without_the_skill_melts_nothing`, `opening_a_chest_of_true_ice_refunds_its_material`
   - partial: no creature can be built from its material yet (WLD-453).
   - [ ] **In-game:** melt the ice wall at 7513.0 202.9 8304.7 (group 133700010, main 7011's step
     `701114`); it breaks, the step finishes, and it isn't back after leaving the area.
-  - [ ] **In-game:** melt a frozen crude chest and a frost fruit; the chest opens, the fruit drops.
+    - FAIL 2026-12-24 WLD-447: the wall stays, as the client asks by ability action and not by request.
+  - [ ] **In-game:** melt a frozen crude chest and a frost fruit; the chest opens and gives 5 material,
+    the fruit drops and gives 10.
+    - FAIL 2026-12-24 WLD-447: the chest pays its Mora but no material, the fruit stays.
 - [ ] **WLD-453** Ice creature material: melting True Ice gives back its row's amount and an ice material
   ball its param, up to 400, kept with the player and shown on the team entity; a Kresnik crystal's
   energy ball adds 100 Kresnik energy.

@@ -259,9 +259,11 @@ monster weapons and the monster death pipeline.
   output limit code.
 - `src/interact/projector.rs`: The `ProjectorOptionReq` handler (op 1 raises a projector gadget's
   screen to 201, op 2 lowers it to 0) and `ProjectorRules`, `[game.world] strict_projector_owner`.
-- `src/interact/true_ice.rs`: The `IceCreatureDestroyReq` handler, sent when the ice creature skill
-  melts Snezhnaya's True Ice: kills each gadget of `TrueIceResourceExcelConfigData` the player sees
-  and emits `TrueIceRefunded` with the material of its row, unless the client asks for no refund.
+- `src/interact/true_ice.rs`: Melting Snezhnaya's True Ice, by the skill's `KillTrueIceGadget` action
+  within reach or by `IceCreatureDestroyReq`: kills each gadget of `TrueIceResourceExcelConfigData`
+  the player sees and emits `TrueIceRefunded` with the material of its row, unless the client asks for
+  no refund. `TrueIceSkill` says who can, all until the game sets it. A chest of that table refunds as
+  it opens.
 - `src/interact/ui.rs`: Official `UIInteractComp` on `UIInteractGadget` gadgets: `UiInteract`,
   `select` (`EVENT_SELECT_UIINTERACT` on the gadget's group with the option as `param1`).
 - `src/interact/view.rs`: Official `GadgetViewComp` on `ViewPoint` gadgets: `View` (its info's

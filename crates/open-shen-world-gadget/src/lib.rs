@@ -65,7 +65,7 @@ pub use gadget::{
     leave_dead_as, spawn_gadget,
 };
 pub use gear::{Gear, GearSet, GearTicked, GearValue, gear_value, set_gear_value};
-pub use interact::true_ice::TrueIceRefunded;
+pub use interact::true_ice::{TrueIceRefunded, TrueIceSkill};
 pub use interact::view::{SceneryViewed, View};
 pub use interact::worktop::{del_option, set_options};
 pub use loot::reward::{GeneralReward, RewardDrop};
@@ -120,6 +120,7 @@ fn build(r: &mut Registrar) {
     r.on_player(PlayerPhase::Leaving, interact::flush_logs);
     r.on_player(PlayerPhase::Leaving, play::on_player_leaving);
     r.on_player(PlayerPhase::Spawned, play::on_player_spawned);
+    r.on_event(interact::true_ice::on_chest_opened);
     r.on_event(chest::blossom::on_clock_rewound);
     r.on_event(chest::boss::on_clock_rewound);
     r.on_event(gather::on_clock_rewound);
@@ -259,6 +260,7 @@ fn init(world: &mut World, _: &WorldInit) {
     }
 
     world.init_resource::<interact::InteractLogLimit>();
+    world.init_resource::<TrueIceSkill>();
     world.init_resource::<chest::blossom::PendingBlossomChests>();
     world.init_resource::<chest::reward_point::RewardPoints>();
     world.init_resource::<gather::GatherConfig>();
@@ -300,6 +302,12 @@ fn init(world: &mut World, _: &WorldInit) {
         .expect("one executor per ability action kind");
     executors
         .action(ActionKind::KillSelf, ability::kill_self::kill_self)
+        .expect("one executor per ability action kind");
+    executors
+        .action(
+            ActionKind::KillTrueIceGadget,
+            interact::true_ice::kill_true_ice,
+        )
         .expect("one executor per ability action kind");
     executors
         .action(
