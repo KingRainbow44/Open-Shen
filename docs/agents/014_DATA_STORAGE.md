@@ -154,9 +154,9 @@ nor `ON CONFLICT`.
   `account_name` triggers are three, as on SQLite.
 - Every `RETURNING` becomes `rows_affected` (sqlx sets `CLIENT_FOUND_ROWS`, so it counts matched
   rows), `last_insert_id`, or a select by key after the write.
-- Saves are the official update-then-insert: `UPDATE ... WHERE <key> AND data_version <= ?`;
+- Saves are the official update-then-insert: `UPDATE ... WHERE <key> AND data_version < ?`;
   no row matched inserts; a duplicate key reads the stored version and returns `Stale` when it
-  is newer, else retries, at most 8 times.
+  is equal or newer, else retries, at most 8 times.
 - The offline op append runs in a transaction that first upserts the uid's trim mark row
   (`ON DUPLICATE KEY UPDATE seq = seq`, an exclusive row lock even before the uid's first trim),
   then reads the mark, the live `MAX(seq)` and `COUNT(*)` with `FOR UPDATE`, then inserts. Every
@@ -718,10 +718,12 @@ default: 024's page sends `since = now - window` on `R.dbgate.gacha.list` and 02
 ### Optimistic concurrency
 
 `data_version` is a per-aggregate save counter the game increments for every save. A write is
-accepted when the stored version is lower or equal, exactly the official
-`update ... where uid=? and data_version<=?` followed by an insert when no row matched. Equal is
-accepted so a retried save of the same state is idempotent. SQLite and Postgres both do it in
-one statement:
+accepted when the stored version is lower. Official 3.4 also accepts an equal one
+(`update ... where uid=? and data_version<=?`, then an insert when no row matched). With several
+dbgates that lets a late save of an ended session overwrite the new session's save at the same
+version, so an equal version counts as `Written` only when the stored blob is the one sent: a
+retried save stays idempotent, any other save at that version is `Stale`. `Store` compares the
+blobs after the refusal. SQLite and Postgres both write in one statement:
 
 ```sql
 INSERT INTO player (uid, data_version, nickname, level, blob, updated_at)
@@ -729,7 +731,7 @@ VALUES ($1, $2, $3, $4, $5, $6)
 ON CONFLICT (uid) DO UPDATE SET
     data_version = excluded.data_version, nickname = excluded.nickname,
     level = excluded.level, blob = excluded.blob, updated_at = excluded.updated_at
-WHERE player.data_version <= excluded.data_version
+WHERE player.data_version < excluded.data_version
 ```
 
 `rows_affected() == 1` is `Written`. `0` means the `WHERE` failed: read the stored version with
@@ -933,7 +935,8 @@ primary and a standalone `mongod` only: it skips `mongos`, and a user without `c
   so several connections race)
 - `a_first_save_inserts_the_player_row`
 - `a_save_with_a_lower_data_version_is_stale_and_reports_the_stored_version`
-- `a_save_with_an_equal_data_version_overwrites`
+- `another_player_save_at_the_stored_version_is_stale_but_a_resend_is_written`, and the same for a
+  block and a home save
 - `block_saves_report_an_outcome_per_block_and_keep_newer_blocks`
 - `a_stale_home_save_leaves_the_stored_home_untouched`
 - `nickname_search_returns_matching_players_up_to_the_limit`

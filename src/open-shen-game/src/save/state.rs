@@ -20,7 +20,7 @@ pub(crate) enum Reply {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Settled {
     Acked(DataVersion, AckOutcome),
-    /// Another writer stored a newer version, so the queued job was dropped with it.
+    /// Another writer stored this version or a newer one, so the queued job was dropped with it.
     Foreign {
         sent: DataVersion,
         stored: DataVersion,
@@ -95,7 +95,7 @@ impl AggregateState {
         let settled = match reply {
             Reply::Written => Settled::Acked(sent, AckOutcome::Written),
             Reply::Superseded => Settled::Acked(sent, AckOutcome::Superseded),
-            Reply::Stale { stored } if stored <= self.highest_sent => {
+            Reply::Stale { stored } if stored < self.highest_sent => {
                 Settled::Acked(sent, AckOutcome::Stale)
             }
             Reply::Stale { stored } => {
@@ -220,15 +220,26 @@ mod tests {
     }
 
     #[test]
-    fn stale_at_or_below_the_highest_sent_version_counts_as_acked() {
+    fn stale_below_the_highest_sent_version_counts_as_acked() {
         let (mut state, now) = (AggregateState::default(), Instant::now());
         state.submit(job(4));
         sent(&mut state, now);
-        let stale = Reply::Stale { stored: DataVersion(4) };
+        let stale = Reply::Stale { stored: DataVersion(3) };
         assert_eq!(
             state.settle(stale, now, BACKOFF),
             Settled::Acked(DataVersion(4), AckOutcome::Stale)
         );
+    }
+
+    #[test]
+    fn stale_at_the_sent_version_is_foreign() {
+        let (mut state, now) = (AggregateState::default(), Instant::now());
+        state.submit(job(4));
+        sent(&mut state, now);
+        let stale = Reply::Stale { stored: DataVersion(4) };
+        let foreign = Settled::Foreign { sent: DataVersion(4), stored: DataVersion(4) };
+        assert_eq!(state.settle(stale, now, BACKOFF), foreign);
+        assert!(state.is_idle());
     }
 
     #[test]

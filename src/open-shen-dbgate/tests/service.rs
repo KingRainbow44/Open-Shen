@@ -273,6 +273,20 @@ async fn two_dbgate_instances_split_requests_and_never_regress_a_save() {
         }
     }
 
+    let late = SavePlayerReq {
+        nickname: "late".to_owned(),
+        blob: save(1).blob,
+        ..save(6)
+    };
+    for _ in 0..4 {
+        let reply = client.request(&route, &late, &Context::default()).await;
+        let reply = reply.unwrap();
+        assert_eq!(
+            (reply.result, reply.stored_data_version),
+            (SaveResult::STALE, 6)
+        );
+    }
+
     let load = LoadPlayerReq { uid: 100_000_000, ..LoadPlayerReq::default() };
     let loaded = client
         .request(
