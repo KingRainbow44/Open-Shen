@@ -1,11 +1,12 @@
-//! The `GadgetReborn` ability action: a carried or thrown object back at its script's place.
+//! The `GadgetReborn` ability action: a carried, thrown or used object back at its script's place.
 
 use std::time::Duration;
 
 use open_shen_ecs::prelude::*;
-use open_shen_resources::{ActionParams, ConfigAction};
+use open_shen_resources::{ActionParams, ConfigAction, DynamicFloat};
+use open_shen_types::ConfigId;
 use open_shen_world_ability::exec::eval;
-use open_shen_world_ability::{ExecCtx, ExecError};
+use open_shen_world_ability::{ExecCtx, ExecError, dynamic_value};
 use open_shen_world_group::api::spawn_by_config;
 use open_shen_world_group::group::{FromGroup, MemberKind};
 use open_shen_world_group::spawn::{RemoveMode, remove_member};
@@ -13,15 +14,14 @@ use tracing::{debug, warn};
 
 use crate::gadget::death::Dying;
 
-/// On the gadget: its rebirth is under way, as 7.3's distance checks ask again until it is gone.
-#[derive(Component)]
-pub(crate) struct Reborn;
-
 /// Queued, as the ability that asks still runs on the gadget.
 #[derive(Clone, Copy, Debug)]
-pub(crate) struct RebornDue(Entity);
+pub(crate) struct RebornAsked {
+    gadget: Entity,
+    delay: Duration,
+}
 
-impl Event for RebornDue {}
+impl Event for RebornAsked {}
 
 pub(crate) fn gadget_reborn(
     world: &mut World,
@@ -37,38 +37,24 @@ pub(crate) fn gadget_reborn(
         debug!("{gadget}: no script places it, so it isn't reborn");
         return Ok(());
     }
-    if world.get::<Reborn>(gadget).is_some() {
-        return Ok(());
-    }
 
-    world.entity_mut(gadget).insert(Reborn);
-    let delay = eval(world, ctx, &action.type_name, &params.delay);
-    let Some(delay) = Duration::try_from_secs_f32(delay)
-        .ok()
-        .filter(|delay| !delay.is_zero())
-    else {
-        emit(world, RebornDue(gadget));
-        return Ok(());
+    // `eval` reads a server value as 0, and the healing balls keep their delay in one.
+    let held = match &params.delay {
+        DynamicFloat::Key(key) => dynamic_value(world, gadget, *key),
+        _ => None,
     };
-
-    let spec = TimerSpec {
-        clock: Clock::Wall,
-        delay,
-        repeat: Repeat::Once,
-        owner: gadget,
-        callback: |world, fired| emit(world, RebornDue(fired.owner)),
-        payload: 0,
-    };
-    if let Err(error) = schedule(world, spec) {
-        warn!("{gadget}: rebirth not scheduled: {error}");
-    }
+    let seconds = held.unwrap_or_else(|| eval(world, ctx, &action.type_name, &params.delay));
+    let delay = Duration::try_from_secs_f32(seconds).unwrap_or_default();
+    emit(world, RebornAsked { gadget, delay });
 
     Ok(())
 }
 
 /// No death: its group hears nothing and its one-off record stays open.
-pub(crate) fn on_due(world: &mut World, event: &RebornDue) {
-    let gadget = event.0;
+///
+/// It is gone for the delay, so a used healing ball doesn't heal twice.
+pub(crate) fn on_asked(world: &mut World, event: &RebornAsked) {
+    let RebornAsked { gadget, delay } = *event;
     if world.get_entity(gadget).is_err() || world.get::<Dying>(gadget).is_some() {
         return;
     }
@@ -77,11 +63,34 @@ pub(crate) fn on_due(world: &mut World, event: &RebornDue) {
     };
 
     remove_member(world, gadget, RemoveMode::Silent);
-    if let Err(error) = spawn_by_config(world, from.group, MemberKind::Gadget, from.config_id) {
-        warn!(
-            "{:?}: {:?} not reborn: {error}",
-            from.group_id, from.config_id
-        );
+    if delay.is_zero() {
+        return place(world, from.group, from.config_id);
+    }
+
+    let spec = TimerSpec {
+        clock: Clock::Wall,
+        delay,
+        repeat: Repeat::Once,
+        owner: from.group,
+        callback: on_timer,
+        payload: from.config_id.0.into(),
+    };
+    if let Err(error) = schedule(world, spec) {
+        warn!("{:?}: rebirth not scheduled: {error}", from.config_id);
+        place(world, from.group, from.config_id);
+    }
+}
+
+fn on_timer(world: &mut World, fired: Fired) {
+    if let Ok(config) = u32::try_from(fired.payload) {
+        place(world, fired.owner, ConfigId(config));
+    }
+}
+
+/// One a suite brought back meanwhile stays as it is.
+fn place(world: &mut World, group: Entity, config: ConfigId) {
+    if let Err(error) = spawn_by_config(world, group, MemberKind::Gadget, config) {
+        warn!("{group}: {config:?} not reborn: {error}");
     }
 }
 
@@ -89,10 +98,10 @@ pub(crate) fn on_due(world: &mut World, event: &RebornDue) {
 mod tests {
     use open_shen_proto::game::ability_invoke_entry::AbilityData;
     use open_shen_resources::{
-        ActionKind, ActionTarget, ConfigTypeName, DynamicFloat, GadgetRebornParams,
+        ActionKind, ActionTarget, ConfigTypeName, GadgetRebornParams, key_hash,
     };
     use open_shen_types::Vec3;
-    use open_shen_world_ability::InstancedAbilityId;
+    use open_shen_world_ability::{InstancedAbilityId, set_server_global_value};
     use open_shen_world_scene::entity::Transform;
 
     use super::*;
@@ -123,15 +132,13 @@ mod tests {
         (harness, group, gadget)
     }
 
-    fn ask(harness: &mut Harness, gadget: Entity, delay: f32) {
+    fn ask(harness: &mut Harness, gadget: Entity, delay: DynamicFloat) {
         let action = ConfigAction {
             kind: ActionKind::GadgetReborn,
             type_name: ConfigTypeName("GadgetReborn".into()),
             target: ActionTarget::SelfEntity,
             predicates: Vec::new(),
-            params: ActionParams::GadgetReborn(GadgetRebornParams {
-                delay: DynamicFloat::Const(delay),
-            }),
+            params: ActionParams::GadgetReborn(GadgetRebornParams { delay }),
         };
         let payload = AbilityData::default();
         let ctx = ExecCtx {
@@ -151,8 +158,8 @@ mod tests {
     fn an_object_carried_off_is_back_at_its_place_without_dying() {
         let (mut harness, group, gadget) = carried_off();
 
-        ask(&mut harness, gadget, 0.0);
-        ask(&mut harness, gadget, 0.0);
+        ask(&mut harness, gadget, DynamicFloat::Const(0.0));
+        ask(&mut harness, gadget, DynamicFloat::Const(0.0));
         harness.settle();
 
         let reborn = harness.gadget(group, 1).unwrap();
@@ -162,15 +169,19 @@ mod tests {
     }
 
     #[test]
-    fn a_delayed_rebirth_leaves_the_object_where_it_is_until_then() {
+    fn a_used_object_is_gone_for_the_delay_its_server_value_holds() {
+        const DELAY: &str = "SGV_GadgetRebornCtrl_Delay";
         let (mut harness, group, gadget) = carried_off();
+        set_server_global_value(&mut harness.world, gadget, DELAY, 10.0);
 
-        ask(&mut harness, gadget, 2.0);
+        ask(&mut harness, gadget, DynamicFloat::Key(key_hash(DELAY)));
         harness.settle();
-        assert_eq!(harness.gadget(group, 1), Some(gadget));
-        harness.advance(Duration::from_secs(3));
+        harness.advance(Duration::from_secs(9));
+        assert_eq!(harness.gadget(group, 1), None);
+        harness.advance(Duration::from_secs(2));
 
-        assert_ne!(harness.gadget(group, 1), Some(gadget));
-        assert!(harness.gadget(group, 1).is_some());
+        let reborn = harness.gadget(group, 1).unwrap();
+        assert_eq!(harness.world.get::<Transform>(reborn).unwrap().pos, AT);
+        assert!(harness.log().is_empty());
     }
 }
