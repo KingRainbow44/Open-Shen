@@ -102,7 +102,7 @@ monster weapons and the monster death pipeline.
   script level, the first a drop table holds; else the `FallbackKind` tag of 3.4 data that a
   group chest-named gadget, search point or boss chest gets, at its world level lifted level,
   logged at debug with a count; else `FAIL`) and open in
-  official `ChestComp` order (die event, `ChestOpened`,
+  official `ChestComp` order (die event, `ChestOpened` with its `WorldChestOpenNotify`,
   state 102, then dead and gone with `VISION_DIE`), and the
   opened chest record that outranks script and saved state. A `Server/ChestDropFix` row (017's
   `ChestDropFixes`, by scene, group and config id) replaces the script's `chest_drop_id` and
@@ -237,6 +237,9 @@ monster weapons and the monster death pipeline.
 - `src/interact/check.rs`: `InteractDistance` from the const table, `InteractLogLimit`,
   `InteractLogRecord`, the visibility and distance checks, `record_distance` (nothing for a
   trifle, as official skips `INTERACT_TYPE_PICK_ITEM`), `flush_logs`.
+- `src/interact/deshret_obelisk.rs`: Official `DeshretObeliskComp`: `DeshretObelisk` (the script's
+  arguments), `reveal` (the seam's half of the interact: `DeshretObeliskChestInfoNotify` of the
+  chests left, `MarkedObelisk` saved on the world owner) and its resend on each scene entry.
 - `src/interact/echo_shell.rs`: Official `EchoShellComp`: `EchoShell` (the script's first argument,
   shown as `shell_info`), the owner-only check and `ShellAct` (a picked shell dies out of its group,
   a played one raises `EVENT_ECHO_SHELL_INTERACT`); the seam asks the activity in between.

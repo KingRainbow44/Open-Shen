@@ -15,17 +15,17 @@ use open_shen_resources::{
     AvatarCurveRow, BlossomChestRow, BlossomRefreshRow, BlossomRefreshType, BuffRow,
     ChangePhlogistonActionParams, ChestDropFixRow, ChestDropFixes, ChestDropRow, ChestDrops,
     ConfigAbility, ConfigAction, ConfigAiBeta, ConfigEntity, ConfigEntityTags, ConfigTypeName,
-    ConstValueRow, ConstValues, CountRange, CurveInfo, CustomConfigRow, CustomSlotRow, DropEntry,
-    DropRow, DropTables, DungeonChallengeRow, DungeonTables, DynamicFloat, EntityAbility,
-    EntityMultiPlayerRow, EnvAnimalGatherRow, ExplorationTables, FrigidCostType,
-    GadgetCombatProperty, GadgetConfigs, GadgetCurveInfo, GadgetCurveRow, GadgetInteractRow,
-    GadgetPropRow, GadgetRow, GadgetTables, GatherRow, GatherSaveType, HomeTables, HpDrop,
-    InteractAction, InteractCond, ItemTables, ItemUse, ItemUseOp, LocalId, MaterialRow,
-    MaterialType, MonsterDropTagLimits, MonsterRelationshipRow, MonsterRow, MonsterTables,
-    MultiPlayerProp, NpcRow, NpcTables, PathHash, PathHashIndex, PathHashRow, PhlogistonTarget,
-    PlatformPoint, PointArray, PropGrowCurve, RefreshPolicyRow, RefreshType, ReliquaryRow,
-    ResourcePack, RotType, RouteFile, RouteWaypoint, ScenePointArrays, SceneRoute, SceneRoutes,
-    SceneRow, SceneTables, ServerBuffType, Site, Sites, SnezhnayaTrackCurveRow,
+    ConstValueRow, ConstValues, CountRange, CurveInfo, CustomConfigRow, CustomSlotRow,
+    DeshretObeliskRow, DropEntry, DropRow, DropTables, DungeonChallengeRow, DungeonTables,
+    DynamicFloat, EntityAbility, EntityMultiPlayerRow, EnvAnimalGatherRow, ExplorationTables,
+    FrigidCostType, GadgetCombatProperty, GadgetConfigs, GadgetCurveInfo, GadgetCurveRow,
+    GadgetInteractRow, GadgetPropRow, GadgetRow, GadgetTables, GatherRow, GatherSaveType,
+    HomeTables, HpDrop, InteractAction, InteractCond, ItemTables, ItemUse, ItemUseOp, LocalId,
+    MaterialRow, MaterialType, MonsterDropTagLimits, MonsterRelationshipRow, MonsterRow,
+    MonsterTables, MultiPlayerProp, NpcRow, NpcTables, PathHash, PathHashIndex, PathHashRow,
+    PhlogistonTarget, PlatformPoint, PointArray, PropGrowCurve, RefreshPolicyRow, RefreshType,
+    ReliquaryRow, ResourcePack, RotType, RouteFile, RouteWaypoint, ScenePointArrays, SceneRoute,
+    SceneRoutes, SceneRow, SceneTables, ServerBuffType, Site, Sites, SnezhnayaTrackCurveRow,
     SnezhnayaTrainOverallRow, SnezhnayaTrainPathRow, SnezhnayaTrainTables, SnezhnayaTrainTrackRow,
     SummonTag, Table as ResourceTable, VehicleConfig, VehicleStamina, VehicleType, WeaponRow,
     WeaponTables, WorldLevelRow,
@@ -129,6 +129,9 @@ pub(crate) const SAKURA_CHAIN: u32 = 100002;
 pub(crate) const VIEWPOINT: GadgetId = GadgetId(70800028);
 /// Typed `EchoShell`, 7.2's dream conch.
 pub(crate) const ECHO_CONCH: GadgetId = GadgetId(70500033);
+/// Typed `DeshretObeliskGadget`, and the argument row naming group 7's `CHEST`s.
+pub(crate) const OBELISK: GadgetId = GadgetId(70290641);
+pub(crate) const OBELISK_ARGUMENT: u32 = 16;
 /// Typed `UIInteractGadget`, 7.2's balloon gallery record board.
 pub(crate) const UI_BOARD: GadgetId = GadgetId(77307012);
 /// Typed `Vehicle`, 7.2's skiff, with its config's level 30 and 240 stamina.
@@ -520,6 +523,7 @@ fn gadget_tables() -> GadgetTables {
         },
         hp_row(VIEWPOINT, "ViewPoint", "ViewPoint"),
         gadget_row(ECHO_CONCH, "EchoShell", ""),
+        gadget_row(OBELISK, "DeshretObeliskGadget", ""),
         gadget_row(UI_BOARD, "UIInteractGadget", ""),
         hp_row(MONSTER_WEAPON, "MonsterEquip", "MonEquip_Club"),
         hp_row(MONSTER_SPEAR, "MonsterEquip", "MonEquip_Spear"),
@@ -726,6 +730,15 @@ fn gadget_tables() -> GadgetTables {
         curves: ResourceTable::from_rows("GadgetCurveExcelConfigData.json", vec![level_1_curve()])
             .unwrap(),
         snezhnaya_trains: snezhnaya_trains(),
+        deshret_obelisks: ResourceTable::from_rows(
+            "DeshretObeliskArgumentExcelConfigData.json",
+            vec![DeshretObeliskRow {
+                argument_id: OBELISK_ARGUMENT,
+                group_id_list: vec![GroupId(7)],
+                gadget_id_list: vec![CHEST],
+            }],
+        )
+        .unwrap(),
         ..GadgetTables::default()
     }
 }

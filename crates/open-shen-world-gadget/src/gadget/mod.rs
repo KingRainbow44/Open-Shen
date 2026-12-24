@@ -9,9 +9,9 @@ use std::collections::BTreeSet;
 use open_shen_ecs::prelude::*;
 use open_shen_lua::{GadgetScript, ScriptEvent};
 use open_shen_proto::game::{
-    EchoShellInfo, GadgetBornType, GatherGadgetInfo, LifeStateChangeNotify, OfferingInfo,
-    SceneEntityInfo, SceneGadgetInfo, StatueGadgetInfo, VisionType, WorktopInfo, scene_entity_info,
-    scene_gadget_info,
+    DeshretObeliskGadgetInfo, EchoShellInfo, GadgetBornType, GatherGadgetInfo,
+    LifeStateChangeNotify, OfferingInfo, SceneEntityInfo, SceneGadgetInfo, StatueGadgetInfo,
+    VisionType, WorktopInfo, scene_entity_info, scene_gadget_info,
 };
 use open_shen_resources::{ChestDropFixRow, ConfigCommon, GadgetRow, ResourcePack};
 use open_shen_types::{DropId, EntityCategory, EntityId, GadgetId, LifeState, Uid, Vec3};
@@ -49,6 +49,7 @@ use crate::gadget::consts::{GadgetState, GadgetType};
 use crate::gadget::death::DieDrop;
 use crate::gather::{Gather, created_gadget_id, gather_row_for, start_save_refresh};
 use crate::gear::Gear;
+use crate::interact::deshret_obelisk::DeshretObelisk;
 use crate::interact::echo_shell::EchoShell;
 use crate::interact::projector::Screen;
 use crate::interact::ui::UiInteract;
@@ -538,6 +539,13 @@ fn insert_kind(
             let shell = EchoShell { voice_id: voice_id.unwrap_or(0) };
             world.entity_mut(entity).insert(shell);
         }
+        GadgetType::DeshretObeliskGadget
+            if script.and_then(|script| script.interact_id).is_none() =>
+        {
+            let arguments = script.map(|script| script.arguments.clone());
+            let obelisk = DeshretObelisk(arguments.unwrap_or_default());
+            world.entity_mut(entity).insert(obelisk);
+        }
         GadgetType::UIInteractGadget if script.and_then(|script| script.interact_id).is_none() => {
             world.entity_mut(entity).insert(UiInteract);
         }
@@ -849,6 +857,12 @@ pub(crate) fn scene_gadget_info(world: &World, entity: Entity, info: &mut SceneE
             shell_id: shell.voice_id,
             ..EchoShellInfo::default()
         }))
+    } else if let Some(obelisk) = world.get::<DeshretObelisk>(entity) {
+        let info = DeshretObeliskGadgetInfo {
+            argument_list: obelisk.0.clone(),
+            ..DeshretObeliskGadgetInfo::default()
+        };
+        Some(scene_gadget_info::Content::DeshretObeliskGadgetInfo(info))
     } else if let Some(screen) = world.get::<Screen>(entity) {
         Some(scene_gadget_info::Content::ScreenInfo(screen.info()))
     } else if let Some(operator) = world.get::<RoguelikeOperator>(entity) {

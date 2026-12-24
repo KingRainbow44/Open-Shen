@@ -90,8 +90,8 @@ use crate::excel::gacha::{
 use crate::excel::gadget::fish::{FishBaitRow, FishPoolRow, FishRow, FishStockRow};
 use crate::excel::gadget::snezhnaya_train::{SnezhnayaTrainTables, first_paths};
 use crate::excel::gadget::{
-    GadgetChainRow, GadgetCurveRow, GadgetInteractRow, GadgetPropRow, GadgetRow, GatherBundleRow,
-    GatherRow, TreeDropRow, VehicleRow,
+    DeshretObeliskRow, GadgetChainRow, GadgetCurveRow, GadgetInteractRow, GadgetPropRow, GadgetRow,
+    GatherBundleRow, GatherRow, TreeDropRow, VehicleRow,
 };
 use crate::excel::item::miracle_ring::{MiracleRingDropRow, MiracleRingRow};
 use crate::excel::item::reliquary_dust::ReliquaryDustRules;
@@ -331,6 +331,7 @@ const GADGET_EXCEL: &str = "ExcelBinOutput/GadgetExcelConfigData.json";
 const GATHER_EXCEL: &str = "ExcelBinOutput/GatherExcelConfigData.json";
 const GATHER_BUNDLE_EXCEL: &str = "ExcelBinOutput/GatherBundleExcelConfigData.json";
 const GADGET_INTERACT_EXCEL: &str = "ExcelBinOutput/GadgetInteractExcelConfigData.json";
+const DESHRET_OBELISK_EXCEL: &str = "ExcelBinOutput/DeshretObeliskArgumentExcelConfigData.json";
 const TREE_DROP_EXCEL: &str = "ExcelBinOutput/TreeDropExcelConfigData.json";
 const VEHICLE_EXCEL: &str = "ExcelBinOutput/VehicleExcelConfigData.json";
 const TRAIN_OVERALL_EXCEL: &str = "ExcelBinOutput/SnezhnayaTrainOverallExcelConfigData.json";
@@ -664,6 +665,8 @@ pub struct GadgetTables {
     /// Optional: the feature tag vehicle contents read it.
     pub vehicles: Table<VehicleRow>,
     pub snezhnaya_trains: SnezhnayaTrainTables,
+    /// Optional: without it no Deshret obelisk marks a chest.
+    pub deshret_obelisks: Table<DeshretObeliskRow>,
 }
 
 #[derive(Debug, Default)]
@@ -1535,6 +1538,7 @@ impl GadgetTables {
                 curves: load.optional_table(TRAIN_CURVE_EXCEL),
                 paths: train_paths,
             },
+            deshret_obelisks: load.optional_table(DESHRET_OBELISK_EXCEL),
         };
 
         load.finish(tables)
@@ -1562,6 +1566,7 @@ impl GadgetTables {
             self.snezhnaya_trains.tracks.len(),
             self.snezhnaya_trains.curves.len(),
             self.snezhnaya_trains.paths.len(),
+            self.deshret_obelisks.len(),
         ]
     }
 }

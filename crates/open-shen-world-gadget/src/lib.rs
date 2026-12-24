@@ -140,10 +140,12 @@ fn build(r: &mut Registrar) {
     r.on_event(vehicle::transfer::on_unscripted_call);
     r.on_event(fish_pool::on_creature_hurt);
     r.on_event(env_animal::on_weather_changed);
+    r.on_event(interact::deshret_obelisk::on_scene_init_finished);
     r.persist(persist::GADGET_PARTS);
     r.persist(persist::MONSTER_PARTS);
     r.persist(env_animal::zones::ENV_ANIMAL_ZONES);
     r.persist(vehicle::save::OWNER_VEHICLES);
+    r.persist(interact::deshret_obelisk::MARKED_OBELISK);
     commands::register(r);
 }
 

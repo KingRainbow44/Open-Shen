@@ -6522,6 +6522,26 @@ fn the_real_pack_names_a_known_city_on_each_nations_map_tag() {
 }
 
 #[test]
+fn the_real_pack_s_obelisk_rows_name_chest_gadgets() {
+    let Some(config) = real_pack() else {
+        return;
+    };
+
+    let resources = ResourcePack::load(&config, &[Area::Gadget]).unwrap();
+
+    let tables = resources.gadget();
+    let is_chest = |id| {
+        let row = tables.gadgets.get(id);
+        row.is_some_and(|row| row.gadget_type == "Chest")
+    };
+    assert!(!tables.deshret_obelisks.is_empty());
+    for row in tables.deshret_obelisks.iter() {
+        assert!(!row.group_id_list.is_empty(), "{row:?}");
+        assert!(row.gadget_id_list.iter().all(|&id| is_chest(id)), "{row:?}");
+    }
+}
+
+#[test]
 fn the_real_pack_material_delete_rows_load_from_the_seed() {
     let Some(config) = real_pack() else {
         return;
