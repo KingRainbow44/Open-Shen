@@ -10313,6 +10313,7 @@ Crates: player-quest (`notify.rs`, `vars/mod.rs`, `vars/time.rs`, `chapter/mod.r
   - plan: 102
   - unit-tested: player-quest `an_invitation_starts_its_quest_and_the_wait_for_the_next`,
     `a_party_held_is_listed_and_can_be_held_again_only_then`,
+    `a_refused_repeat_leaves_the_one_under_way`,
     `a_cancelled_invitation_drops_its_quest_and_keeps_the_wait`,
     `a_party_starts_only_from_an_invitation_and_a_relog_keeps_its_step`; resources
     `a_tea_party_reads_what_comes_before_it_and_what_it_repeats`
@@ -11284,12 +11285,14 @@ Crates: player-quest (`talk/mod.rs`, `persist/tasks.rs`). Plans: 060. Milestone:
   main, kept where `QUEST_EXEC_SET_SCENE_VAR` keeps its own.
   - crates: player-quest (`pages/scene_var.rs`)
   - plan: 102
-  - unit-tested: player-quest `a_dialogue_step_sets_the_scene_var_of_a_running_quest_only`
+  - unit-tested: player-quest `a_dialogue_step_sets_the_scene_var_of_a_running_quest_only`,
+    `a_long_or_empty_name_and_an_unknown_scene_are_dropped`,
+    `a_full_table_takes_no_new_var_but_still_changes_its_own`
   - partial: the value is kept / nothing reads it back, as for the exec
 - [x] **QST-301** Anecdotes: `AnecdoteGetDataReq` is answered, once the guide parent quest (`ANECDOTE_GUIDE_PARENT_QUEST_ID`, 72738) is finished, with every `AnecdoteExcelConfigData` anecdote no started step's place (its `QuestPlaceConfigData` places) holds, at state 2 or, finished, at 3 with one finish, and the areas holding one unlocked; before that it lists none. The guide quest's finish sends the opened anecdotes in `AnecdoteInfoUpdateNotify`, and `FINISH_ANECDOTE` and the client's `AnecdoteFinishReq` (3169, answered with `AnecdoteFinishRsp` 562) record one finished and send it, so the 7.2 client draws the anecdote NPCs (9801 for anecdote 100001) and offers the talks waiting on those states.
   - crates: player-quest (`talk/anecdote/mod.rs`), resources (`excel/quest/anecdote.rs`), proto
   - partial: the states 2 and 3 the 7.2 talk conds wait for, the reply with an empty wish and reward, the guide gate, the place gate and the finish update / which anecdotes official opens, its refresh and deletes (server data, 079 "Anecdote states and refresh"); wishes and the reward are QST-316; built on agent fallbacks (the guide gate, then every row a step's place does not hold); the areas the guide quest opens unlock only at the next login (`AnecdoteAreaInfoUpdateNotify` is unmapped), and a step starting or ending is not pushed either
-  - unit-tested: player-quest `nothing_is_listed_before_the_guide_quest_finishes`, `after_the_guide_quest_every_row_lists_but_one_whose_place_a_step_holds`, `only_areas_holding_a_listed_anecdote_unlock_in_table_order`, `a_fresh_player_gets_no_anecdote_and_no_area`, `after_the_guide_quest_the_reply_opens_the_rows_and_unlocks_their_area`, `the_reply_carries_the_wish_and_reward_the_7_2_client_throws_without`, `a_finished_anecdote_reads_finished_once`, `a_finish_sends_only_the_finished_anecdote`, `the_client_finish_request_moves_the_anecdote_past_open_and_answers`, `the_client_finish_request_refuses_an_unknown_anecdote`, `the_guide_quest_finish_sends_the_anecdotes_it_opened`, `finish_anecdote_tells_the_client_the_anecdote_finished`; resources `an_anecdote_reads_its_scrambled_id_area_and_places`, `the_guide_parent_quest_reads_its_constant_and_skips_a_missing_or_bad_one`, `an_anecdote_area_reads_its_area_id`; proto `v72_anecdote_finish_req_is_3169_with_the_anecdote_at_1`, `v72_anecdote_finish_rsp_is_562_with_the_retcode_at_7_and_the_anecdote_at_11`
+  - unit-tested: player-quest `nothing_is_listed_before_the_guide_quest_finishes`, `after_the_guide_quest_every_row_lists_but_one_whose_place_a_step_holds`, `only_areas_holding_a_listed_anecdote_unlock_in_table_order`, `a_fresh_player_gets_no_anecdote_and_no_area`, `after_the_guide_quest_the_reply_opens_the_rows_and_unlocks_their_area`, `the_reply_carries_the_wish_and_reward_the_7_2_client_throws_without`, `a_finished_anecdote_reads_finished_once`, `a_finish_sends_only_the_finished_anecdote`, `the_client_finish_request_moves_the_anecdote_past_open_and_answers`, `the_client_finish_request_refuses_an_unknown_anecdote`, `the_client_finish_request_is_refused_before_the_guide_quest_ends`, `the_guide_quest_finish_sends_the_anecdotes_it_opened`, `finish_anecdote_tells_the_client_the_anecdote_finished`; resources `an_anecdote_reads_its_scrambled_id_area_and_places`, `the_guide_parent_quest_reads_its_constant_and_skips_a_missing_or_bad_one`, `an_anecdote_area_reads_its_area_id`; proto `v72_anecdote_finish_req_is_3169_with_the_anecdote_at_1`, `v72_anecdote_finish_rsp_is_562_with_the_retcode_at_7_and_the_anecdote_at_11`
   - [x] **In-game:** on a fresh account just past the prologue, open the map; no anecdote marker (portrait with a "..." bubble) shows in any region, and the client takes an empty `AnecdoteGetDataRsp` (20976) without an error.
   - [x] **In-game:** finish parent quest 72738 (talk 7273801 with NPC 1034); `AnecdoteInfoUpdateNotify` (7200) lists the opened anecdotes, their markers show, and after a relog their areas are unlocked too.
   - [x] **In-game:** with anecdote 107601 open, go to Katheryne (2234.1, 212.2, -913.2) and let talk 6987810 play to its end; the client sends `AnecdoteFinishReq` (3169) for 107601, takes `AnecdoteFinishRsp` (562) with retcode 0 and `AnecdoteInfoUpdateNotify` with 107601 at state 3, and on the next visit and after a relog the talk does not start again.
@@ -11743,7 +11746,7 @@ Crates: player-watcher (`global/mod.rs`, `global/push_tips.rs`, `global/world_wa
   - unit-tested: player-watcher `a_met_legend_is_listed_and_an_unknown_one_is_refused`,
     `a_group_reward_pays_once_when_its_stars_are_earned`,
     `a_reward_a_later_version_opens_is_refused`, `a_viewed_page_keeps_only_rows_the_pack_has`;
-    resources `a_local_legend_and_its_group_reward_read_their_unnamed_columns`
+    game `a_legend_asked_for_many_times_is_placed_once`; resources `a_local_legend_and_its_group_reward_read_their_unnamed_columns`
   - partial: the time a beaten legend returns is sent as 0: no table names it
   - [ ] **In-game:** walk up to a Local Legend never met (monster 25600101); its banner shows, and the
     Valiant Chronicles page lists it as met, also after a relog.
