@@ -1311,6 +1311,8 @@ pub(crate) fn on_entered_scene(world: &mut World, event: &EnteredScene) {
 }
 
 /// The `despawning` hook: the scene takes its galleries along with no events.
+///
+/// The last player's queued `LeftScene` finds no scene any more, so their groups come off here.
 pub(crate) fn on_scene_despawning(world: &mut World, scene: Entity) {
     let Some(galleries) = world.get::<SceneGalleries>(scene).cloned() else {
         return;
@@ -1323,8 +1325,32 @@ pub(crate) fn on_scene_despawning(world: &mut World, scene: Entity) {
         if let Some(timer) = timer {
             cancel(world, timer);
         }
+
+        let leavers = players_not_elsewhere(world, gallery, scene);
+        remove_groups(world, gallery, leavers);
         world.despawn(gallery);
     }
+}
+
+/// Without those already in another scene, whose own gallery may hold the same groups.
+fn players_not_elsewhere(world: &World, gallery: Entity, scene: Entity) -> Vec<Uid> {
+    let Some(held) = world.get::<Gallery>(gallery) else {
+        return Vec::new();
+    };
+
+    let index = world.resource::<PlayerIndex>();
+    let elsewhere = |uid: &Uid| {
+        let presence = index
+            .get(*uid)
+            .and_then(|player| world.get::<ScenePresence>(player));
+        presence.is_some_and(|presence| presence.scene != scene)
+    };
+
+    held.players
+        .iter()
+        .copied()
+        .filter(|uid| !elsewhere(uid))
+        .collect()
 }
 
 #[cfg(test)]
