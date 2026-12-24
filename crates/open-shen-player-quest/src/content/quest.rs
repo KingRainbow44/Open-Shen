@@ -7,7 +7,7 @@ use open_shen_types::{MainQuestId, QuestId};
 
 use super::{ContentCx, ContentEvent, Step, first_is};
 use crate::api::{parent_state, state};
-use crate::state::{ParentQuestState, QuestState};
+use crate::state::QuestState;
 use crate::tables;
 use crate::vars::{parent_var, quest_global_var};
 
@@ -283,7 +283,7 @@ mod tests {
     use crate::api::state;
     use crate::gate::Gate;
     use crate::ops::{AcceptSource, QuestOp};
-    use crate::state::QuestState;
+    use crate::state::{ParentQuestState, QuestState};
     use crate::testing::{
         BRANCH_AND_QUEST, BRANCH_QUEST, BRANCH_VAR, EMPTY_PLACE, Harness, MAIN, NEXT, QUEST,
         QUEST_PLACE, SIDE_VAR, content,
