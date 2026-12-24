@@ -181,6 +181,10 @@ fn insert_pack_resources(world: &mut World) {
         error!("the pack lacks a stamina cost constant, using the 7.2 costs");
         StaminaCosts::default()
     });
+    let dive_costs = vitals::dive::DiveCosts::from_consts(consts).unwrap_or_else(|| {
+        error!("the pack lacks a dive stamina constant, using the 7.3 ones");
+        vitals::dive::DiveCosts::default()
+    });
     let fall_hurt = hazard::fall::FallHurt::from_consts(consts).unwrap_or_else(|| {
         error!("the pack has no usable CONST_VALUE_FALL_HURT, using the 7.2 one");
         hazard::fall::FallHurt::default()
@@ -204,6 +208,7 @@ fn insert_pack_resources(world: &mut World) {
 
     world.insert_resource(ratios);
     world.insert_resource(costs);
+    world.insert_resource(dive_costs);
     world.insert_resource(window);
     world.insert_resource(revive_rules);
     world.insert_resource(satiation);

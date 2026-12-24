@@ -1,5 +1,6 @@
-//! Vitals: in-scene stamina, avatar satiation and elemental energy.
+//! Vitals: in-scene stamina, the dive meter, avatar satiation and elemental energy.
 
+pub mod dive;
 pub mod energy;
 pub mod satiation;
 pub mod stamina;
