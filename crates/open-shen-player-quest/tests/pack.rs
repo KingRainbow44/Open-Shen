@@ -148,9 +148,9 @@ fn the_chain_check_walks_every_main_and_some_3_4_main_reaches_its_end() {
     assert!(ended > 0);
 }
 
-/// The 7.2 client lists group 610301006 against global var 7006702, which no exec writes.
+/// Group 610301006 sends the key as its Keepers die, nothing writes 7006731's global var.
 #[test]
-fn main_70067_waits_on_group_lua_for_global_var_7006702_not_on_a_never_set_var() {
+fn main_70067_ends_on_its_group_s_key_not_on_a_never_set_var() {
     let Some(data) = real_pack() else {
         return;
     };
@@ -159,22 +159,17 @@ fn main_70067_waits_on_group_lua_for_global_var_7006702_not_on_a_never_set_var()
 
     let report = check.walk(MainQuestId(70067));
 
-    let written = Touchpoint {
+    let sent = Touchpoint {
         quest: QuestId(7006731),
-        touch: Touch::GroupVar { var: 7006702, groups: [610301006].into() },
+        touch: Touch::LuaNotify("Q7006700901".into()),
     };
 
     assert!(
-        report.server_data.contains(&written),
+        report.touchpoints.contains(&sent),
         "{:?}",
-        report.server_data
+        report.touchpoints
     );
-    let never_set = Stall::GlobalVarNeverSet(7006702);
-    assert!(
-        !matches!(&report.outcome, Outcome::Stalls { stall, .. } if *stall == never_set),
-        "{:?}",
-        report.outcome
-    );
+    assert_eq!(report.outcome, Outcome::ReachesEnd);
 }
 
 /// Each walks past a talk gadget, plot or Lua key the pack's scripts provide.
@@ -2051,17 +2046,17 @@ const B14_ANCHOR_MAINS: [u32; 13] = [
     40113, 75001, 75086, 75262, 75268, 75270, 76029, 76038, 76093, 76197, 77014, 77159, 77208,
 ];
 
-/// Mains whose split `subIdSet` sets R10 co-accepts, no other rule involved.
-const B14_SUB_ID_SET_MAINS: [u32; 120] = [
-    4004, 4006, 4007, 4008, 4018, 4019, 4024, 5001, 5010, 5014, 5033, 6016, 6018, 6020, 6035, 7005,
-    7007, 7011, 7019, 11028, 13037, 14005, 14006, 14007, 14009, 14021, 14022, 14027, 14028, 14037,
-    14038, 14046, 15009, 15010, 15020, 15022, 15043, 16009, 19078, 19096, 19182, 19185, 24003,
-    24004, 24006, 24014, 24021, 25035, 40100, 40108, 40113, 40123, 40129, 40133, 40135, 40139,
-    40140, 40158, 40162, 40163, 40191, 40203, 40211, 40219, 40230, 40236, 40238, 40240, 40245,
-    40247, 70120, 70828, 71100, 71103, 71106, 71110, 71114, 71115, 73312, 73315, 73329, 73334,
-    74002, 74003, 74005, 74006, 74011, 74040, 74053, 74077, 74085, 74091, 74113, 74116, 74217,
-    75132, 75136, 75158, 75230, 75252, 76000, 76005, 76016, 76076, 76089, 76090, 76096, 76098,
-    76099, 76100, 77107, 77129, 77148, 77210, 77233, 77650, 79041, 79044, 79062, 79081,
+/// Mains whose split `subIdSet` sets R10 co-accepts, bar 6035 and 7011, which go one by one.
+const B14_SUB_ID_SET_MAINS: [u32; 118] = [
+    4004, 4006, 4007, 4008, 4018, 4019, 4024, 5001, 5010, 5014, 5033, 6016, 6018, 6020, 7005, 7007,
+    7019, 11028, 13037, 14005, 14006, 14007, 14009, 14021, 14022, 14027, 14028, 14037, 14038,
+    14046, 15009, 15010, 15020, 15022, 15043, 16009, 19078, 19096, 19182, 19185, 24003, 24004,
+    24006, 24014, 24021, 25035, 40100, 40108, 40113, 40123, 40129, 40133, 40135, 40139, 40140,
+    40158, 40162, 40163, 40191, 40203, 40211, 40219, 40230, 40236, 40238, 40240, 40245, 40247,
+    70120, 70828, 71100, 71103, 71106, 71110, 71114, 71115, 73312, 73315, 73329, 73334, 74002,
+    74003, 74005, 74006, 74011, 74040, 74053, 74077, 74085, 74091, 74113, 74116, 74217, 75132,
+    75136, 75158, 75230, 75252, 76000, 76005, 76016, 76076, 76089, 76090, 76096, 76098, 76099,
+    76100, 77107, 77129, 77148, 77210, 77233, 77650, 79041, 79044, 79062, 79081,
 ];
 
 /// Forced play never ends these: 5001's set waits on main 5000, the rest stayed open before B14.
