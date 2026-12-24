@@ -791,7 +791,7 @@ calls").
     (AstaPS's Routes hold an unrelated three-point route 371200008), so they are no substitute.
   - `start_time` counts on the scene time: the apply takes the client's clock (0x14E6A16D0), which
     the `SceneTimeNotify` handler (0x1507E0AB0) sets from `scene_time`, in ms, not unix ms.
-  - Unrecovered: what a route line holds (the `FOBELMAOAFE` reading above) and which overall
+  - A route line holds curve ids in run order ("Quest trains"). Unrecovered: which overall
     column is the called train.
 - Not built: the train's server global values (`SGV_SnezhnayaTrain_PlayerCallingStop` and the
   rest) and the other overall columns.
@@ -4168,3 +4168,8 @@ seen failing first: resources `kill_self_reads_its_delay_type_and_drop_bans`,
 - [12-07-2026] (19:50:51) On `feat/game-answered-gameplay-decisions-2`: the human kept the
   cooling affix resend after a full entry (answered 11-28-2026: keep it, cooldowns survive scene
   entry), though not official. No code change.
+- [12-23-2026] Quest trains (`feat/quest-trains`, CMB-180), designed under "Quest trains" from a
+  static read of the 7.3 client: the ride rows, the state at spawn, the send-off by the running
+  state value and a running train's appear. The rides of main 77689: from Snezhnograd Central by
+  legs 2, 10, 8 and 9 to Rankova, whose last curve passes 6 m from the step's goal. In-game checks
+  not run.

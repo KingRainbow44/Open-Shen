@@ -129,6 +129,7 @@ fn build(r: &mut Registrar) {
     r.on_event(gadget::death::on_creature_died);
     r.on_event(gadget::death::on_gadget_dying);
     r.on_event(snezhnaya_train::on_train_called);
+    r.on_event(snezhnaya_train::ride::on_value_updated);
     r.on_event(client::on_owner_died);
     r.on_event(client::on_left_scene);
     r.on_event(snezhnaya_train::on_left_scene);
