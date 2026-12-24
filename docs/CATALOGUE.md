@@ -10444,6 +10444,15 @@ Crates: player-quest (`notify.rs`, `vars/mod.rs`, `vars/time.rs`, `chapter/mod.r
     clues 10106 to 10111. Present 10110 or 10111: talk 400225 plays, then 400227, and the step finishes.
   - [ ] **In-game:** on main 4022, step 402203 ("Refute Furina"): three questions in a row, answered by 402104,
     402103 and 402102; talk 402215 finishes the step.
+  - [x] **In-game:** on main 4006, step 400613: the question of talk 400656 opens with the unlocked clues.
+    Present 10110: refused with retcode -1 and the book asks again. Present 10108: accepted, talk 400657 plays.
+    - 2026-12-24 QST-321: passed on 7.3 in play, 10110 refused at 10:00:28Z, 10108 accepted at 10:00:44Z.
+  - [ ] **In-game:** on main 4006, the refutation boards of steps 400612 and 400614 (client only, no packet of
+    their own): wrong evidence is crossed out, right evidence turns the claim, and the third claim ends the step.
+    - 2026-12-24 QST-321: both solved in play and both steps finished; no proof script stored yet.
+  - [ ] **In-game:** on main 4006, the three inference boards of step 400613 (client only): wrong clues drop out,
+    right ones stay, and a full right set shows "Hypothesis Correct" and goes on.
+    - 2026-12-24 QST-321: all three solved in play and the step finished; no proof script stored yet.
 - [x] **QST-322** Sandrone's Tea Party: `MarionetteTeaPartyInviteReq` starts the quest of one of the 14 tea
   parties of `MarionetteTeaTimeQuestExcelConfigData`, which nothing else starts, once the quest and
   parties before it are done, one at a time and 20 hours after the last; a party held is invited again
