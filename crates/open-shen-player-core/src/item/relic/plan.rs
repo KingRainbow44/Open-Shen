@@ -211,6 +211,11 @@ fn preview(
     let mut tried = worn.relics;
     for &guid in &req.equip_guid_list {
         let item = owned_equipment(world, player, Guid(guid)).ok_or(Retcode::ITEM_NOT_EXIST)?;
+        // The client's list starts with the worn weapon.
+        if worn.weapon == Some(item) {
+            continue;
+        }
+
         let index = relic_index(world, item).ok_or(Retcode::FAIL)?;
         tried[index] = Some(item);
     }
@@ -364,11 +369,13 @@ mod tests {
         let guid = harness.world.get::<ObjectGuid>(avatar).unwrap().0;
         let report = grant_equipment(&mut harness.world, player, RELIC, EquipInit::NEW_RELIQUARY);
         let relic = report.obtained[0].guid.unwrap();
+        let weapon = harness.world.get::<Equipment>(avatar).unwrap().weapon;
+        let weapon = harness.world.get::<ObjectGuid>(weapon.unwrap()).unwrap().0;
         let ctx = harness.ctx();
 
         let req = ReliquaryEquipPreviewReq {
             avatar_guid: guid.0,
-            equip_guid_list: vec![relic.0],
+            equip_guid_list: vec![weapon.0, relic.0],
             index: 2,
             ..Default::default()
         };

@@ -14035,7 +14035,7 @@ Crates: feature-widget, script-feature-widget, game (`seam/widget/mod.rs`, `seam
     Serenitea Pot, Place; the teapot appears in front of the avatar; walk to it and press F; the
     realm choice (or the realm) opens.
 - [x] **FEA-323** Placing the teapot again retracts the old one, behind its gadget cooldown.
-  - [x] **In-game:** with the teapot placed, walk 20 m away and Place it again after 5 s; the old
+  - [ ] **In-game:** with the teapot placed, walk 20 m away and Place it again after 5 s; the old
     teapot vanishes and the new one stands in front of the avatar.
   - [x] **In-game:** Place the teapot twice within 5 s; the second is refused and the gadget's
     cooldown ring counts down.
@@ -14043,22 +14043,26 @@ Crates: feature-widget, script-feature-widget, game (`seam/widget/mod.rs`, `seam
   - [x] **In-game:** with the teapot placed, enter a domain and leave it; the teapot is gone, and
     Place inside the domain is refused.
 - [x] **FEA-325** The teapot goes once its owner is more than 80 m away.
-  - [x] **In-game:** Place the teapot, then walk more than 80 m away from it; within 5 s the teapot
+  - [ ] **In-game:** Place the teapot, then walk more than 80 m away from it; within 5 s the teapot
     vanishes.
 - [x] **FEA-326** The teapot goes when its owner enters combat within its `combatDestroyDistance`.
-  - [x] **In-game:** Place the teapot, `spawn monster @<uid> 21010101 x1` within 40 m of it and attack; when
+  - [ ] **In-game:** Place the teapot, `spawn monster @<uid> 21010101 x1` within 40 m of it and attack; when
     the character enters combat the teapot vanishes.
 - [x] **FEA-189** The gadget builder and other gadget creators (`UseWidgetCreateGadgetReq`): create where aimed behind the group cooldown, retract-and-create the oldest first, retract needing an entity and no cooldown; creator gadgets die at their lasting time and arrive in the login's `WidgetGadgetAllDataNotify` after `AllWidgetDataNotify`.
   - unit-tested: feature-widget `apply_use_returns_the_spawn_effect_for_a_gadget_builder`, `a_gadget_creator_creates_where_the_request_says_behind_its_group_cooldown`, `retract_and_create_asks_to_retract_the_oldest_first`, `a_creator_retract_needs_an_entity_and_skips_the_group_cooldown`, `a_gadget_creator_without_its_creator_param_fails`, `the_7_2_gadget_builder_reads_its_new_config`, `a_widget_of_the_creator_base_is_a_gadget_creator`, `the_tea_table_is_a_gadget_creator`
   - [ ] **In-game:** `give @<uid> 220121 1`, then the same for 220138, 220098 and 220106; use each from the
     gadget bag. The first three stand where aimed, and using one again moves it; note what the bag offers
     for 220106, whose row only takes a gadget back.
-  - [x] **In-game:** `give @<uid> 220017 2`, slot the gadget builder in quick use, use it, wait out the
+  - [ ] **In-game:** `give @<uid> 220017 2`, slot the gadget builder in quick use, use it, wait out the
     cooldown and use it again; the first gadget is gone and the second stands where aimed.
-  - [x] **In-game:** `give @<uid> 220017 1`, slot the gadget builder in quick use, use it once and wait 6
+  - [ ] **In-game:** `give @<uid> 220017 1`, slot the gadget builder in quick use, use it once and wait 6
     s; the gadget vanishes without another use.
   - [x] **In-game:** relog; the gate trace shows `WidgetGadgetAllDataNotify` right after
     `AllWidgetDataNotify`.
+  - [ ] **In-game:** place Sandrone's Portable Tea Table (`give @<uid> 220132 1`), then place it again a few
+    metres away; the first one is gone at once and stays gone after a teleport away and back.
+    - FAIL 2026-12-24 FEA-189: the first table stayed until a relog, as it left with `DIE`; it leaves
+      with `MISS` now, to be run again.
 - [x] **FEA-190** Placed gadgets (the stove, the bonfire): stand where aimed, fade out (`MISS`) at their lasting time, and the bonfire goes when a fight starts nearby.
   - unit-tested: feature-widget `the_bonfire_row_is_the_one_of_bonfire_kind`
   - [x] **In-game:** `give @<uid> 220006 1`, use the stove from the gadget bag (7.2 offers no quick-use

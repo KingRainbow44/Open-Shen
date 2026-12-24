@@ -181,8 +181,7 @@ struct Caps {
     by_player: u32,
 }
 
-const DIE: VisionContext = VisionContext { kind: VisionType::DIE, param: 0 };
-
+/// The client keeps a gadget that leaves with `DIE` unless we also send it as dead.
 const MISS: VisionContext = VisionContext { kind: VisionType::MISS, param: 0 };
 
 fn on_quick_use(world: &mut World, ctx: &HandlerCtx, req: QuickUseWidgetReq) -> QuickUseWidgetRsp {
@@ -426,7 +425,7 @@ fn left_scene(world: &mut World, event: &LeftScene) {
         .map(|(entity, _)| entity)
         .collect();
     for entity in left {
-        retract_entity(world, entity, MISS);
+        retract_entity(world, entity);
     }
 }
 
@@ -621,7 +620,7 @@ fn create(
     if retract == Retract::Oldest
         && let Some(oldest) = oldest(&owned_of(world, uid, gadget))
     {
-        retract_entity(world, oldest, DIE);
+        retract_entity(world, oldest);
     }
 
     let placement = placement(world, player, uid, gadget);
@@ -723,8 +722,8 @@ fn check_spawn(
     let (expired, live): (Vec<_>, Vec<_>) = in_scene
         .into_iter()
         .partition(|(_, placed)| placed.end.is_some_and(|end| end <= now));
-    for (entity, placed) in expired {
-        retract_entity(world, entity, end_vision(placed.source));
+    for (entity, _) in expired {
+        retract_entity(world, entity);
     }
 
     let reach = world
@@ -799,7 +798,7 @@ fn execute(
         }
         WidgetEffect::RetractGadget { entity_id } => {
             let entity = creator_gadget(world, uid, entity_id).ok_or(Retcode::FAIL)?;
-            retract_entity(world, entity, DIE);
+            retract_entity(world, entity);
             Ok(())
         }
         WidgetEffect::AttachAbility { group, scope } => {
@@ -903,7 +902,7 @@ fn spawn(world: &mut World, player: Entity, uid: Uid, placing: Placing) -> Resul
     Ok(())
 }
 
-/// A creator's gadget is swept for distance, a placed one dies at its lasting time.
+/// A creator's gadget is swept for distance, a placed one goes at its lasting time.
 fn start_lifetime(world: &mut World, entity: Entity, source: Source, lasting: Option<Duration>) {
     match (source, lasting) {
         (Source::Creator, _) => {
@@ -941,11 +940,7 @@ fn start_timer(
 
 /// Retracts a placed gadget past its lasting time.
 fn lasting_ended(world: &mut World, fired: Fired) {
-    let Some(placed) = world.get::<WidgetGadget>(fired.owner).copied() else {
-        return;
-    };
-
-    retract_entity(world, fired.owner, end_vision(placed.source));
+    retract_entity(world, fired.owner);
 }
 
 /// Retracts one creator gadget that is far away.
@@ -963,7 +958,7 @@ fn sweep_far_away(world: &mut World, fired: Fired) {
     };
 
     if far_away(&row, &placed, at) {
-        retract_entity(world, gadget, DIE);
+        retract_entity(world, gadget);
     }
 }
 
@@ -977,11 +972,6 @@ fn far_away(row: &WidgetGadgetRow, placed: &WidgetGadget, at: Standing) -> bool 
 fn near_combat(row: &WidgetGadgetRow, placed: &WidgetGadget, at: Standing) -> bool {
     let within = placed.pos.distance(at.pos) <= row.combat_destroy_distance;
     row.is_combat_destroy && placed.scene == at.scene && within
-}
-
-/// A bonfire leaves with `MISS`, and every other placed gadget dies.
-fn end_vision(source: Source) -> VisionContext {
-    if source == Source::Bonfire { MISS } else { DIE }
 }
 
 /// Whether a bonfire of this world stands within reach of the fighter.
@@ -1028,7 +1018,7 @@ fn destroy_combat_nearby(world: &mut World, uid: Uid) {
         .map(|(entity, _)| entity)
         .collect();
     for entity in nearby {
-        retract_entity(world, entity, DIE);
+        retract_entity(world, entity);
     }
 }
 
@@ -1051,7 +1041,7 @@ fn remove_nearby_bonfires(world: &mut World, uid: Uid) {
         .collect();
     for entity in nearby {
         debug!("bonfire {entity:?} destroyed as {uid} entered combat");
-        retract_entity(world, entity, MISS);
+        retract_entity(world, entity);
     }
 }
 
@@ -1186,7 +1176,7 @@ fn gadget_data_by_id(gadgets: &[(GadgetId, u32)]) -> Vec<WidgetGadgetData> {
 }
 
 /// Despawns with the vision, then sends a creator's destroy notify and gadget list.
-fn retract_entity(world: &mut World, entity: Entity, vision: VisionContext) {
+fn retract_entity(world: &mut World, entity: Entity) {
     let Some(placed) = world.get::<WidgetGadget>(entity).copied() else {
         return;
     };
@@ -1194,7 +1184,7 @@ fn retract_entity(world: &mut World, entity: Entity, vision: VisionContext) {
     let gadget = gadget_of(world, entity);
     let entity_id = world.get::<InScene>(entity).map(|at| at.id.raw());
 
-    despawn_entities(world, &[entity], vision);
+    despawn_entities(world, &[entity], MISS);
     if placed.source != Source::Creator {
         return;
     }
@@ -1218,7 +1208,7 @@ fn drop_orphaned_anchor_gadgets(world: &mut World, player: Entity, uid: Uid) {
         .unwrap_or_default();
     let placed = owned(world, uid);
     for entity in orphaned(&live, &placed) {
-        retract_entity(world, entity, MISS);
+        retract_entity(world, entity);
     }
 }
 
@@ -1716,12 +1706,6 @@ mod tests {
         assert!(!bonfire_near_fight(40.0, &bonfire, at_reach));
         assert!(!bonfire_near_fight(40.0, &bonfire, elsewhere));
         assert!(!bonfire_near_fight(40.0, &builder, within));
-    }
-
-    #[test]
-    fn a_bonfire_leaves_with_miss_and_a_builder_gadget_dies() {
-        assert_eq!(end_vision(Source::Bonfire).kind, VisionType::MISS);
-        assert_eq!(end_vision(Source::Placed).kind, VisionType::DIE);
     }
 
     #[test]
