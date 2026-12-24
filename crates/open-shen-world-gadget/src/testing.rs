@@ -160,6 +160,7 @@ const PATH_ON_LEG: u32 = 4;
 const CANNON: GadgetId = GadgetId(70330512);
 /// Typed `Vehicle`, the drillhead saurian a player indwells.
 pub(crate) const SAURIAN: GadgetId = GadgetId(45003011);
+pub(crate) const SAURIAN_TOTEM: GadgetId = GadgetId(70801016);
 const SAURIAN_JSON: &str = "Natsaurus_Drillhead_Vehicle_01";
 /// Typed `Vehicle`, 7.2's collaboration drillhead saurian, placed only by groups.
 pub(crate) const DRILLHEAD: GadgetId = GadgetId(45003012);
@@ -567,6 +568,7 @@ fn gadget_tables() -> GadgetTables {
         gadget_row(QUEST_TRAIN, "CurveMoveGadget", "VISION_LEVEL_REMOTE"),
         hp_row(DRILLHEAD, "Vehicle", DRILLHEAD_JSON),
         hp_row(SAURIAN, "Vehicle", SAURIAN_JSON),
+        hp_row(SAURIAN_TOTEM, "Gadget", ""),
         gadget_row(CANNON, "Gadget", ""),
     ];
     let mut gathers: Vec<GatherRow> = GATHERS

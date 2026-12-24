@@ -6898,6 +6898,20 @@ Crates: world-gadget (`vehicle/mod.rs`), game seam (`scene/mod.rs`). Plans: 048,
     become a Qucusaurus and can fly.
   - [ ] **In-game:** in co-op, the guest indwells a saurian the host stands closer to; the guest is
     seated, not the host.
+- [x] **WLD-460** Natlan's totems: the six saurian totems (70801015 to 70801020) and the Paint Seelie's
+  (73021067, 73021091), 633 placed in 433 groups, ask like a living saurian does and turn the player
+  into the vehicle whose ability each preloads. The totem leaves and stands there again after 15 s;
+  one its group has switched off, in any state but 0, is refused.
+  - crates: world-gadget (`vehicle/transfer.rs`); plan: 100
+  - see also: WLD-437, WLD-444
+  - unit-tested: world-gadget
+    `a_ready_totem_turns_the_caller_into_its_saurian_and_grows_back`,
+    `every_species_vehicle_carries_its_species_tag_in_the_real_pack`
+  - [ ] **In-game:** `tp @s 774 222 14096 3` (group 133520089), use the transfer skill on the Paint
+    Seelie totem; you become the Paint Seelie (45004101), its brush paints a surface, and 15 s later
+    the totem stands there again.
+  - [ ] **In-game:** `tp @s -1760 145 8628 3` (group 133501116), the same on the saurian totem 70801015;
+    you become the saurian of vehicle 45003021.
 - [x] **WLD-438** Dornman Port's moth rings: the skill's `SLC_TryOnMothSpirit` call, which no script
   defines either, seats the caller in the moth spirit (45003201) where they stand. From there the
   client flies, hooks from ring to ring and gets off by itself.

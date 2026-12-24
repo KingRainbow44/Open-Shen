@@ -498,7 +498,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **WLD 4.8** Worktops (3 tests): WLD-280, WLD-282
 - [ ] **WLD 4.9** Gadget persistence (1 test): WLD-283
 - [ ] **WLD 4.10** Env animals (13 tests): WLD-284, WLD-285, WLD-286
-- [ ] **WLD 4.12** Vehicles (15 tests): WLD-291, WLD-294, WLD-295, WLD-424, WLD-400, WLD-437, WLD-438, WLD-443, WLD-444
+- [ ] **WLD 4.12** Vehicles (17 tests): WLD-291, WLD-460, WLD-294, WLD-295, WLD-424, WLD-400, WLD-437, WLD-438, WLD-443, WLD-444
 - [ ] **WLD 5.1** Monster spawn, names and levels (7 tests): WLD-298, WLD-372, WLD-373, WLD-301, WLD-304, WLD-429, WLD-430, WLD-431, WLD-306
 - [ ] **WLD 5.3** Monster death and drops (9 tests): WLD-311, WLD-312, WLD-314, WLD-317, WLD-318, WLD-319, WLD-411, WLD-315, WLD-433
 - [ ] **WLD 5.5** NPCs (1 test): WLD-322
