@@ -5228,7 +5228,7 @@ Crates: world-gadget (`chest/mod.rs`, `loot/trifle.rs`), game seam (`interact.rs
   - unit-tested: world-gadget `a_chest_without_a_chest_drop_id_or_drop_tag_falls_back`,
     `a_chest_whose_drop_tag_has_no_rows_falls_back`, `a_chest_whose_drop_the_pack_lacks_falls_back`,
     `a_chest_drop_id_the_pack_lacks_gives_way_to_the_drop_tag_row`,
-    `a_drop_tag_below_its_lowest_min_level_falls_back_at_level_one`,
+    `a_chest_without_a_level_pays_its_drop_tag_at_level_one`,
     `fallback_kinds_follow_the_boss_resin_then_the_config_name`,
     `each_fallback_kind_rolls_its_3_4_tag_under_the_tag_drops_source_type`,
     `every_fallback_tag_rolls_from_level_one_in_the_real_pack`,
@@ -5247,6 +5247,8 @@ Crates: world-gadget (`chest/mod.rs`, `loot/trifle.rs`), game seam (`interact.rs
     name a chest its group script lacks and 27 a group the pack has no script for) / the other
     chests without a drop open with a fallback, not their own drop
   - waiting: server data (079 "Chest drop fields in group scripts")
+  - [ ] **In-game:** open junk mora box 176010 of group 133004176 (scene 3), whose script names no
+    level; it gives Mora only, no Primogems, books or materials.
   - [ ] **In-game:** `tp @s -746 242 9593 3` (scene 3 group 133508409, Natlan) and open search
     point 409001 (gadget 70210101) and Nata crude chest 409003 (gadget 73003003), neither of which
     names a drop; both open (`GadgetInteractRsp` retcode 0, no -1) and fade; the search point's
