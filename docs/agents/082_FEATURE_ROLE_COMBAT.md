@@ -2251,6 +2251,7 @@ Built on `feat/theater-acts`. The 7.3 client and its tables are the source; 7.2 
   at once and the act end page offers the retry. An earlier build waited for a prompt's answer.
 - The act end page opens only on a settle that carries `RoleCombatSettleInfo`, a lost act's too. Its
   retry button sends 22081, the restart; its leave button sends the way back to the lounge.
+  Its "Performance Cast" row lists the guids of field 12 (7.3), the team that fought.
 - A restart loads the scene the player already stands in, which raises no `EnteredScene`; the act's
   challenge begins on `TransferFinished`, which every arrival raises.
 - `fight` also counts an event's cards: 10 (7.3) how many it offers, 5 how many there are. The

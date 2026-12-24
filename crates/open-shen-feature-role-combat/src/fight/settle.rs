@@ -6,12 +6,12 @@ use open_shen_proto::game::{
 use open_shen_resources::RoleCombatTables;
 use tracing::{debug, warn};
 
-use crate::fight::act_under_way;
 use crate::fight::target::{level_targets, settled_targets};
+use crate::fight::{act_team, act_under_way};
 use crate::handlers::{change_coin, notify_data, notify_detail, run};
 use crate::record::close_run;
 use crate::run::{RoleCombat, Run, RunState};
-use crate::wire::offer_guids;
+use crate::wire::{guid_of, offer_guids};
 
 /// How an act's dungeon ended, as the game's seam reads it from the dungeon settle.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -47,8 +47,12 @@ pub fn on_act_settled(
     report: ActReport,
 ) -> Option<RoleCombatSettleInfo> {
     let lost = report.outcome == ActOutcome::Fail && act_under_way(world, player);
+    let team_guid_list = team_guids(world, player);
     let Some(won) = end_act(world, player, &report) else {
-        return lost.then(|| lost_info(world, player, &report));
+        return lost.then(|| RoleCombatSettleInfo {
+            team_guid_list,
+            ..lost_info(world, player, &report)
+        });
     };
 
     pay(world, player, won.coin, won.reason);
@@ -71,8 +75,18 @@ pub fn on_act_settled(
         target_list: won.targets,
         avatar_guid_list: offer_guids(world, player, run),
         forbid_reason: forbid_reason(run),
+        team_guid_list,
         ..RoleCombatSettleInfo::default()
     })
+}
+
+/// The act's team, for the end page's cast row. The last win drops the run that holds it.
+fn team_guids(world: &World, player: Entity) -> Vec<u64> {
+    act_team(world, player)
+        .into_iter()
+        .filter_map(|source| guid_of(world, player, source))
+        .map(|guid| guid.0)
+        .collect()
 }
 
 fn lost_info(world: &World, player: Entity, report: &ActReport) -> RoleCombatSettleInfo {
@@ -296,6 +310,19 @@ mod tests {
             let page = (0, TIME_LIMIT, run_of(&harness).difficulty.0);
             assert_eq!(shown, has_page.then_some(page), "{outcome:?}");
             assert_eq!(run_of(&harness).coin, OPENING_COIN);
+        }
+    }
+
+    #[test]
+    fn a_won_and_a_lost_act_name_the_team_that_fought() {
+        for outcome in [ActOutcome::Success, ActOutcome::Fail] {
+            let mut harness = in_act();
+            let mut role_combat = harness.world.get_mut::<RoleCombat>(harness.player).unwrap();
+            role_combat.run.as_mut().unwrap().team = vec![FURINA];
+
+            let info = settle(&mut harness, outcome).unwrap();
+
+            assert_eq!(info.team_guid_list, [harness.guid(FURINA).0], "{outcome:?}");
         }
     }
 
