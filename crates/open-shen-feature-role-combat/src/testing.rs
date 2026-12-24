@@ -15,11 +15,12 @@ use open_shen_proto::{Command, MessageKind, Packet};
 use open_shen_resources::{
     AvatarRow, AvatarSkillDepotRow, AvatarTables, CharMasterKeyRow, CharMasterLevelRow,
     CharMasterOverallRow, CharMasterTables, DropTables, ItemTables, LocalTime, MaterialRow,
-    OpenStateRow, ResourcePack, RewardRow, RoleCombatAvatarConfigRow, RoleCombatChanceEffectRow,
-    RoleCombatChanceRow, RoleCombatDifficultyRow, RoleCombatExtraLevelTargetRow,
-    RoleCombatFightEntry, RoleCombatFightMonster, RoleCombatFightRuleRow, RoleCombatLevelFightRow,
-    RoleCombatLevelRow, RoleCombatRewardRow, RoleCombatRoundRow, RoleCombatScheduleRow,
-    RoleCombatTables, Table, TrialAvatarRow, TrialAvatarTemplateRow, WeaponRow, WeaponTables,
+    OpenStateRow, ResourcePack, RewardRow, RoleCombatAvatarConfigRow, RoleCombatBuildRow,
+    RoleCombatBuildTagRow, RoleCombatChanceEffectRow, RoleCombatChanceRow, RoleCombatDifficultyRow,
+    RoleCombatExtraLevelTargetRow, RoleCombatFightEntry, RoleCombatFightMonster,
+    RoleCombatFightRuleRow, RoleCombatLevelFightRow, RoleCombatLevelRow, RoleCombatRewardRow,
+    RoleCombatRoundRow, RoleCombatScheduleRow, RoleCombatTables, Table, TrialAvatarRow,
+    TrialAvatarTemplateRow, WeaponRow, WeaponTables,
 };
 use open_shen_types::{
     AvatarId, ClientSeq, DungeonId, GroupId, Guid, ItemCount, ItemId, ItemType, MonsterId,
@@ -47,23 +48,27 @@ pub(crate) const GUEST_LEVEL: u32 = 70;
 /// `DIFFICULTY` has two rounds and one arcana act, which the second round opens.
 pub(crate) const OPENING_COIN: u32 = 160;
 pub(crate) const EXTRA_ALTERNATE_COIN: u32 = 30;
+pub(crate) const EXTRA_ALTERNATE_LEVELS: u32 = 2;
 pub(crate) const ALTERNATE_COUNT: u32 = 1;
-pub(crate) const EVENT_COUNT: u32 = 3;
+pub(crate) const FIGHT_COUNT: u32 = 2;
+pub(crate) const EVENT_COUNT: u32 = 2;
 pub(crate) const EVENT_REFRESHES: u32 = 2;
 pub(crate) const FIGHT_POOL: u32 = 2283;
 const TAROT_POOL: u32 = 10_014;
 pub(crate) const ROUND_MONSTER_LEVEL: u32 = 84;
 pub(crate) const TAROT_MONSTER_LEVEL: u32 = 99;
 
-/// The first round rolls either of two levels, only the first with targets.
+/// The first round offers two levels and an elite one, only the first with targets.
 pub(crate) const FIRST_LEVEL: u32 = 901;
 pub(crate) const OTHER_FIRST_LEVEL: u32 = 902;
+pub(crate) const ELITE_LEVEL: u32 = 904;
 /// Tagged like the first round's, without a fight.
 const FIGHTLESS_LEVEL: u32 = 903;
 pub(crate) const SECOND_LEVEL: u32 = 911;
 pub(crate) const TAROT_LEVEL: u32 = 961;
 pub(crate) const LEVEL_COIN: u32 = 90;
 const FIRST_TAG: u32 = 301;
+const ELITE_TAG: u32 = 30_100;
 const SECOND_TAG: u32 = 302;
 const TAROT_TAG: u32 = 30_010;
 const PREVIEW: u32 = 13;
@@ -82,7 +87,19 @@ pub(crate) const SWIRL_TARGET: u32 = 13;
 pub(crate) const SWIRL_COUNT: u32 = 2;
 pub(crate) const SWIRL_COIN: u32 = 20;
 
-/// A cache of 20, 60 or 90 coin, and one of two rerolls.
+/// The difficulty's two blessings, each with all four steps.
+pub(crate) const STREAM_BLESSING: u32 = 1;
+pub(crate) const BLOOM_BLESSING: u32 = 2;
+pub(crate) const STREAM_GROUP: &str = "ActivityAbility_RoleCombat_Blessing_Stream";
+pub(crate) const BLOOM_GROUP: &str = "ActivityAbility_RoleCombat_Blessing_OverGrow";
+/// `STREAM_BLESSING`'s builds: its origin, the two paths, the evolution, then the first path's ends.
+pub(crate) const STREAM_ORIGIN: u32 = 1;
+pub(crate) const STREAM_PATHS: [u32; 2] = [2, 3];
+pub(crate) const STREAM_EVOLUTION: u32 = 4;
+pub(crate) const STREAM_ENDS: [u32; 2] = [5, 6];
+pub(crate) const BLOOM_EVOLUTION: u32 = 12;
+
+/// A rare cache of 20, 60 or 90 coin, a plain one of two rerolls.
 pub(crate) const COIN_CHANCE: u32 = 3101;
 pub(crate) const REFRESH_CHANCE: u32 = 101;
 
@@ -129,6 +146,7 @@ pub(crate) fn role_combat_tables() -> RoleCombatTables {
             avatar_config_id: 1,
             trial_ids: vec![GUEST],
             opening_avatar_ids: vec![FURINA.0, GUEST_AVATAR.0],
+            special_guest_ids: vec![ALTERNATE.0],
         }]),
         difficulties: table(vec![RoleCombatDifficultyRow {
             difficulty_id: DIFFICULTY,
@@ -138,13 +156,19 @@ pub(crate) fn role_combat_tables() -> RoleCombatTables {
             extra_alternates: 2,
             opening_coin: OPENING_COIN,
             extra_alternate_coin: EXTRA_ALTERNATE_COIN,
+            fight_count: FIGHT_COUNT,
             event_count: EVENT_COUNT,
             event_refreshes: EVENT_REFRESHES,
             fight_pool_id: FIGHT_POOL,
             tarot_pool_id: TAROT_POOL,
+            build_groups: vec![STREAM_BLESSING, BLOOM_BLESSING],
+            extra_alternate_levels: EXTRA_ALTERNATE_LEVELS,
         }]),
         fight_rules: table(vec![
-            fight_rule(1, FIGHT_POOL, 1, FIRST_TAG),
+            RoleCombatFightRuleRow {
+                entries: vec![fight_entry(FIRST_TAG, 9999), fight_entry(ELITE_TAG, 1)],
+                ..fight_rule(1, FIGHT_POOL, 1, FIRST_TAG)
+            },
             fight_rule(2, FIGHT_POOL, 2, SECOND_TAG),
             RoleCombatFightRuleRow {
                 monster_level: TAROT_MONSTER_LEVEL,
@@ -156,6 +180,8 @@ pub(crate) fn role_combat_tables() -> RoleCombatTables {
         rewards: table(rewards()),
         chances: table(chances()),
         chance_effects: table(chance_effects()),
+        build_tags: table(build_tags()),
+        builds: table(builds()),
         fights: table(vec![RoleCombatLevelFightRow {
             preview_id: PREVIEW,
             level_type: 1,
@@ -200,11 +226,12 @@ fn fight_rule(rule_id: u32, pool_id: u32, round: u32, tag: u32) -> RoleCombatFig
         pool_id,
         round,
         monster_level: ROUND_MONSTER_LEVEL,
-        entries: vec![
-            RoleCombatFightEntry { tag_list: vec![tag], weight: 9999 },
-            RoleCombatFightEntry::default(),
-        ],
+        entries: vec![fight_entry(tag, 9999), RoleCombatFightEntry::default()],
     }
+}
+
+fn fight_entry(tag: u32, weight: u32) -> RoleCombatFightEntry {
+    RoleCombatFightEntry { tag_list: vec![tag], weight }
 }
 
 fn levels() -> Vec<RoleCombatLevelRow> {
@@ -224,6 +251,7 @@ fn levels() -> Vec<RoleCombatLevelRow> {
             vec![TIME_TARGET, KILL_TARGET, SWIRL_TARGET],
         ),
         level(OTHER_FIRST_LEVEL, FIRST_TAG, Vec::new()),
+        level(ELITE_LEVEL, ELITE_TAG, Vec::new()),
         RoleCombatLevelRow {
             preview_id: FIGHTLESS_PREVIEW,
             ..level(FIGHTLESS_LEVEL, FIRST_TAG, Vec::new())
@@ -319,14 +347,66 @@ fn rewards() -> Vec<RoleCombatRewardRow> {
 }
 
 fn chances() -> Vec<RoleCombatChanceRow> {
-    let chance = |id, effect_ids, takes_one| RoleCombatChanceRow { id, effect_ids, takes_one };
+    let chance =
+        |id, tag, effect_ids, takes_one| RoleCombatChanceRow { id, tag, effect_ids, takes_one };
 
     vec![
-        chance(COIN_CHANCE, vec![1, 2, 3], true),
-        chance(REFRESH_CHANCE, vec![4], false),
+        chance(COIN_CHANCE, 200, vec![1, 2, 3], true),
+        chance(REFRESH_CHANCE, 10, vec![4], false),
         // Reworked with an effect we don't apply, then one of the superseded caches.
-        chance(3107, vec![5], false),
-        chance(3001, vec![1], false),
+        chance(3107, 203, vec![5], false),
+        chance(3001, 200, vec![1], false),
+    ]
+}
+
+fn build_tags() -> Vec<RoleCombatBuildTagRow> {
+    let step = |id, group, step, build_ids: &[u32], needed: &[u32]| RoleCombatBuildTagRow {
+        id,
+        group,
+        step,
+        cost: 60,
+        build_ids: build_ids.to_vec(),
+        needed_build_ids: needed.to_vec(),
+    };
+
+    vec![
+        step(1, STREAM_BLESSING, 1, &[STREAM_ORIGIN], &[]),
+        step(2, STREAM_BLESSING, 2, &STREAM_PATHS, &[]),
+        step(3, STREAM_BLESSING, 3, &[STREAM_EVOLUTION], &[]),
+        step(4, STREAM_BLESSING, 4, &STREAM_ENDS, &[STREAM_PATHS[0]]),
+        step(5, STREAM_BLESSING, 4, &[7, 8], &[STREAM_PATHS[1]]),
+        step(6, BLOOM_BLESSING, 1, &[9], &[]),
+        step(7, BLOOM_BLESSING, 2, &[10, 11], &[]),
+        step(8, BLOOM_BLESSING, 3, &[BLOOM_EVOLUTION], &[]),
+        step(9, BLOOM_BLESSING, 4, &[13, 14], &[10]),
+        step(10, BLOOM_BLESSING, 4, &[15, 16], &[11]),
+    ]
+}
+
+/// `STREAM_BLESSING`'s first path end switches its path's value off for its own.
+fn builds() -> Vec<RoleCombatBuildRow> {
+    let build = |id, group: &str, values: &[(&str, f32)]| RoleCombatBuildRow {
+        id,
+        ability_group: group.to_owned(),
+        team_values: values
+            .iter()
+            .map(|(key, value)| ((*key).to_owned(), *value))
+            .collect(),
+        strengthens_all: values.is_empty(),
+    };
+
+    vec![
+        build(STREAM_ORIGIN, STREAM_GROUP, &[("SGV_Stream_Base", 1.0)]),
+        build(STREAM_PATHS[0], STREAM_GROUP, &[("SGV_Stream_Lv1_A", 1.0)]),
+        build(STREAM_PATHS[1], STREAM_GROUP, &[("SGV_Stream_Lv1_B", 1.0)]),
+        build(STREAM_EVOLUTION, STREAM_GROUP, &[]),
+        build(
+            STREAM_ENDS[0],
+            STREAM_GROUP,
+            &[("SGV_Stream_Lv1_A", 0.0), ("SGV_Stream_Lv2_A", 1.0)],
+        ),
+        build(9, BLOOM_GROUP, &[("SGV_Bloom_Base", 1.0)]),
+        build(BLOOM_EVOLUTION, BLOOM_GROUP, &[]),
     ]
 }
 
@@ -391,7 +471,7 @@ pub(crate) fn run_at_start() -> Run {
     let row = tables.difficulties.get(DIFFICULTY).unwrap();
 
     Run {
-        next_level: FIRST_LEVEL,
+        next_levels: vec![FIRST_LEVEL],
         ..Run::start(FIRST_RUN, row, cast)
     }
 }
@@ -404,7 +484,7 @@ pub(crate) fn picked() -> Harness {
         .world
         .get_mut::<crate::run::RoleCombat>(harness.player)
         .unwrap();
-    role_combat.run.as_mut().unwrap().next_level = FIRST_LEVEL;
+    role_combat.run.as_mut().unwrap().next_levels = vec![FIRST_LEVEL];
     harness.sent();
 
     harness

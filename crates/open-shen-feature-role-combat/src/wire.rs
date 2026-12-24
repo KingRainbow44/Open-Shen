@@ -6,7 +6,7 @@ use open_shen_player_core::avatar::{self, AvatarCore, TrialId};
 use open_shen_proto::game::{
     RoleCombatAvatar, RoleCombatAvatarType, RoleCombatCard, RoleCombatCardCase, RoleCombatCardInfo,
     RoleCombatCurLevel, RoleCombatData, RoleCombatFightCase, RoleCombatLevel,
-    RoleCombatLevelTarget, RoleCombatScheduleDetail, RoleCombatTeamAvatar,
+    RoleCombatLevelTarget, RoleCombatScheduleDetail, RoleCombatTeamAvatar, Uint32Pair,
 };
 use open_shen_resources::RoleCombatTables;
 use open_shen_types::Guid;
@@ -47,6 +47,12 @@ pub(crate) fn run_data(world: &World, player: Entity, run: &Run) -> RoleCombatDa
         avatar_guid_list: offer_guids(world, player, run),
         avatar_refresh_count: run.avatar_refreshes,
         card_info: Some(card_info(world, player, run, tables)),
+        build_level_list: run
+            .blessing_steps(tables)
+            .into_iter()
+            .map(|(key, value)| Uint32Pair { key, value, ..Uint32Pair::default() })
+            .collect(),
+        total_build_level: run.blessing_level(tables),
         ..RoleCombatData::default()
     }
 }
@@ -96,15 +102,15 @@ fn card_info(
     run: &Run,
     tables: &RoleCombatTables,
 ) -> RoleCombatCardInfo {
-    let chance = |id: &u32| RoleCombatCard {
-        kind: CardKind::Chance as u32,
-        card_id: *id,
-        ..RoleCombatCard::default()
-    };
+    let chances = run.chances.iter().map(|id| Card::Chance(*id));
+    let builds = run.builds.iter().map(|id| Card::Blessing(*id));
     let picked = run.opened().and_then(|index| i32::try_from(index).ok());
 
     RoleCombatCardInfo {
-        selected_card_info_list: run.chances.iter().map(chance).collect(),
+        selected_card_info_list: chances
+            .chain(builds)
+            .map(|card| card_entry(world, player, card))
+            .collect(),
         case_list: (1..)
             .zip(&run.events)
             .map(|(uid, event)| card_case(world, player, run, uid, event))
@@ -145,6 +151,8 @@ fn card_case(
 
     RoleCombatCardCase {
         kind: event.kind as u32,
+        quality: event.quality,
+        tag_list: (event.tag != 0).then_some(event.tag).into_iter().collect(),
         uid,
         cost: event.cost,
         fight: Some(fight),
@@ -165,6 +173,7 @@ pub(crate) fn card_entry(world: &World, player: Entity, card: Card) -> RoleComba
             (CardKind::Avatar, source.avatar().0, guid)
         }
         Card::Chance(id) => (CardKind::Chance, id, 0),
+        Card::Blessing(id) => (CardKind::Blessing, id, 0),
     };
 
     RoleCombatCard {
@@ -339,7 +348,7 @@ mod tests {
         let companion = cases[1].fight.as_ref().unwrap();
         assert_eq!(
             (companion.candidate_count, companion.available_count),
-            (3, 1)
+            (2, 1)
         );
         assert!(cases[1].card_list.is_empty());
     }
@@ -350,7 +359,7 @@ mod tests {
         let mut role_combat = harness.world.get_mut::<RoleCombat>(harness.player).unwrap();
         let run = role_combat.run.as_mut().unwrap();
         run.act = Act { level: FIRST_LEVEL, round: 1, tarot: 0 };
-        run.next_level = SECOND_LEVEL;
+        run.next_levels = vec![SECOND_LEVEL];
 
         let data = data(&harness);
 

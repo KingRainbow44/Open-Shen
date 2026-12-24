@@ -21,11 +21,13 @@ pub use echo::trial::{
     EchoEntry, EchoTeam, arrive_in_echo, begin_echo, check_echo, clear_echo_phase, echo_team,
     echo_waves, leave_echo, next_echo_phase, on_echo_won, restart_echo,
 };
+pub use event::blessing::ActBlessings;
 pub use fight::settle::{ActOutcome, ActReport, on_act_settled};
 pub use fight::target::{ReactionKind, count_kill, count_reaction};
 pub use fight::wave::{ActFight, ActMonster, ActRule, ActWaves, act_fight};
 pub use fight::{
-    act_dungeon, act_team, act_under_way, arrive_in_act, begin_act, has_run, leave_act, season_over,
+    act_blessings, act_dungeon, act_team, act_under_way, arrive_in_act, begin_act, has_run,
+    leave_act, season_over,
 };
 pub use handlers::{clear_finished_run, reset_run, surrender};
 pub use run::cast::CastSource;

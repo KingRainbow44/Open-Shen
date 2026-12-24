@@ -4,7 +4,7 @@ use open_shen_ecs::prelude::*;
 use open_shen_protobuf::Message;
 use open_shen_types::AvatarId;
 
-use crate::event::{Card, CardKind, Event};
+use crate::event::{Card, CardKind, Event, PLAIN, PLAIN_OFFERS};
 use crate::fight::level::Act;
 use crate::proto::cast_bin::Source;
 use crate::proto::{
@@ -70,7 +70,7 @@ fn run_to_bin(run: &Run) -> RunBin {
         alternates: run.alternates.iter().copied().map(cast_to_bin).collect(),
         won_rounds: run.won_rounds,
         act: Some(act_to_bin(run.act)),
-        next_level: run.next_level,
+        next_levels: run.next_levels.clone(),
         tarots: run.tarots.iter().map(tarot_to_bin).collect(),
         star_rounds: run.star_rounds.clone(),
         offers: run.offers.iter().copied().map(cast_to_bin).collect(),
@@ -79,6 +79,8 @@ fn run_to_bin(run: &Run) -> RunBin {
         picked: picked.unwrap_or(0),
         event_refreshes: run.event_refreshes,
         chances: run.chances.clone(),
+        builds: run.builds.clone(),
+        extra_alternates: run.extra_alternates,
         effects: Some(effects_to_bin(&run.effects)),
         ..RunBin::default()
     }
@@ -88,7 +90,12 @@ fn run_to_bin(run: &Run) -> RunBin {
 ///
 /// `None` for a run whose next round never rolled its level.
 fn run_from_bin(bin: RunBin) -> Option<Run> {
-    if bin.next_level == 0 {
+    let mut next_levels = bin.next_levels;
+    if next_levels.is_empty() && bin.next_level != 0 {
+        next_levels.push(bin.next_level);
+    }
+
+    if next_levels.is_empty() {
         return None;
     }
 
@@ -109,7 +116,7 @@ fn run_from_bin(bin: RunBin) -> Option<Run> {
         alternates: bin.alternates.iter().filter_map(cast_from_bin).collect(),
         won_rounds: bin.won_rounds,
         act: act_from_bin(&bin.act.unwrap_or_default()),
-        next_level: bin.next_level,
+        next_levels,
         tarots: bin.tarots.iter().map(tarot_from_bin).collect(),
         star_rounds: bin.star_rounds,
         offers: bin.offers.iter().filter_map(cast_from_bin).collect(),
@@ -118,6 +125,8 @@ fn run_from_bin(bin: RunBin) -> Option<Run> {
         picked,
         event_refreshes: bin.event_refreshes,
         chances: bin.chances,
+        builds: bin.builds,
+        extra_alternates: bin.extra_alternates,
         effects: effects_from_bin(&bin.effects.unwrap_or_default()),
         ..Run::default()
     };
@@ -188,7 +197,10 @@ fn tarot_from_bin(bin: &TarotBin) -> TarotAct {
 fn event_to_bin(event: &Event) -> EventBin {
     let mut bin = EventBin {
         kind: event.kind as u32,
+        quality: event.quality,
+        offers: event.offers,
         cost: event.cost,
+        tag: event.tag,
         act: Some(act_to_bin(event.act)),
         ..EventBin::default()
     };
@@ -196,6 +208,7 @@ fn event_to_bin(event: &Event) -> EventBin {
         match *card {
             Card::Avatar(source) => bin.avatar_cards.push(cast_to_bin(source)),
             Card::Chance(id) => bin.chance_cards.push(id),
+            Card::Blessing(id) => bin.blessing_cards.push(id),
         }
     }
 
@@ -206,14 +219,27 @@ fn event_to_bin(event: &Event) -> EventBin {
 fn event_from_bin(bin: &EventBin) -> Option<Event> {
     let avatars = bin.avatar_cards.iter().filter_map(cast_from_bin);
     let chances = bin.chance_cards.iter().copied();
+    let blessings = bin.blessing_cards.iter().copied();
+
+    let kind = CardKind::from_wire(bin.kind)?;
+    // A save from before events had their own count.
+    let offers = if bin.offers == 0 && kind != CardKind::Fight {
+        PLAIN_OFFERS
+    } else {
+        bin.offers
+    };
 
     Some(Event {
-        kind: CardKind::from_wire(bin.kind)?,
+        kind,
+        quality: bin.quality.max(PLAIN),
+        offers,
         cost: bin.cost,
+        tag: bin.tag,
         act: act_from_bin(&bin.act.clone().unwrap_or_default()),
         cards: avatars
             .map(Card::Avatar)
             .chain(chances.map(Card::Chance))
+            .chain(blessings.map(Card::Blessing))
             .collect(),
     })
 }
@@ -308,7 +334,9 @@ mod tests {
             cards: vec![
                 Card::Avatar(CastSource::Own(ALTERNATE)),
                 Card::Chance(COIN_CHANCE),
+                Card::Blessing(STREAM_ORIGIN),
             ],
+            tag: STREAM_BLESSING,
             ..Event::companion()
         };
         let tarot = TarotAct { level: TAROT_LEVEL, is_won: true, has_star: true };
@@ -323,6 +351,8 @@ mod tests {
             events: vec![Event::fight(act), companion],
             picked: Some(1),
             chances: vec![COIN_CHANCE],
+            builds: vec![STREAM_ORIGIN],
+            extra_alternates: 1,
             effects: Effects {
                 run_coin: 15,
                 act_coin: -30,
@@ -344,6 +374,23 @@ mod tests {
         let fighting = Run { fight: Fight::UnderWay, ..run.clone() };
 
         assert_eq!(reload(&fighting), Some(run));
+    }
+
+    #[test]
+    fn a_run_saved_before_events_and_rounds_had_their_own_counts_goes_on() {
+        let mut bin = run_to_bin(&full_run());
+        bin.next_level = std::mem::take(&mut bin.next_levels)[0];
+        for event in &mut bin.events {
+            (event.quality, event.offers) = (0, 0);
+        }
+
+        let run = run_from_bin(bin).unwrap();
+
+        assert_eq!(run.next_levels, full_run().next_levels);
+        assert_eq!(
+            (run.events[1].quality, run.events[1].offers),
+            (PLAIN, PLAIN_OFFERS)
+        );
     }
 
     #[test]

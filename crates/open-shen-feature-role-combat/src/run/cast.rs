@@ -122,6 +122,7 @@ mod tests {
             avatar_config_id: 1,
             trial_ids: vec![GUEST, FURINA_GUEST, SECOND_FURINA_GUEST, ROWLESS_GUEST],
             opening_avatar_ids: vec![FURINA.0, GUEST_AVATAR.0],
+            ..RoleCombatAvatarConfigRow::default()
         }
     }
 

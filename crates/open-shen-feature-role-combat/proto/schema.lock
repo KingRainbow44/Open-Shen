@@ -31,6 +31,10 @@ message EventBin
   field 3 act ActBin implicit
   field 4 avatar_cards CastBin repeated
   field 5 chance_cards uint32 repeated
+  field 6 quality uint32 implicit
+  field 7 offers uint32 implicit
+  field 8 tag uint32 implicit
+  field 9 blessing_cards uint32 repeated
 message KeySeasonBin
   field 1 schedule_id uint32 implicit
   field 2 best_act uint32 implicit
@@ -62,6 +66,9 @@ message RunBin
   field 21 chances uint32 repeated
   field 22 effects EffectsBin implicit
   field 23 schedule_repeat uint32 implicit
+  field 24 builds uint32 repeated
+  field 25 extra_alternates uint32 implicit
+  field 26 next_levels uint32 repeated
 message SeasonRecordBin
   field 1 schedule_id uint32 implicit
   field 2 best_round uint32 implicit

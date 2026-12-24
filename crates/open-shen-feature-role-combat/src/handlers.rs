@@ -449,7 +449,7 @@ fn start_run(
     };
 
     let mut run = Run::start(schedule, difficulty, Cast::split(cast, config));
-    run.roll_next_level(tables, &mut world.resource_mut::<WorldRng>());
+    run.roll_next_levels(tables, &mut world.resource_mut::<WorldRng>());
     world
         .entity_mut(player)
         .insert(RoleCombat { run: Some(run) });
@@ -500,7 +500,7 @@ mod tests {
             (run.difficulty, run.coin),
             (DifficultyId(DIFFICULTY), OPENING_COIN)
         );
-        assert_ne!(run.next_level, 0);
+        assert!(!run.next_levels.is_empty());
         let sent = harness.sent();
         let kinds = theater_kinds(&sent);
         let expected = [

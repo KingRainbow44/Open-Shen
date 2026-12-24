@@ -9,10 +9,11 @@ use open_shen_resources::RoleCombatTables;
 use open_shen_types::{AvatarId, DungeonId, Retcode};
 
 use crate::OPEN_STATE;
+use crate::event::blessing::ActBlessings;
 use crate::fight::level::Act;
 use crate::fight::settle::reset_targets;
 use crate::fight::wave::act_round_key;
-use crate::handlers::{current_season, notify_data};
+use crate::handlers::{current_season, notify_data, run};
 use crate::run::cast::CastSource;
 use crate::run::{Fight, RoleCombat, Run};
 
@@ -170,6 +171,13 @@ pub fn act_under_way(world: &World, player: Entity) -> bool {
         .get::<RoleCombat>(player)
         .and_then(|role_combat| role_combat.run.as_ref())
         .is_some_and(|run| run.fight == Fight::UnderWay)
+}
+
+/// For the game's seam: what the run's blessings put on the act's team.
+pub fn act_blessings(world: &World, player: Entity) -> ActBlessings {
+    let tables = world.resource::<GameData>().0.role_combat();
+
+    run(world, player).map_or_else(ActBlessings::default, |run| run.act_blessings(tables))
 }
 
 /// The run's act team as cast slots, in team order.
