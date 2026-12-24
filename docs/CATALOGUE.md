@@ -9953,9 +9953,9 @@ Crates: world-dungeon (`settle/mod.rs`), game seam (`dungeon/mod.rs` settle rout
   - see also: QST-18
   - [ ] **In-game:** in dungeon 1353 with 4025711 running, `quest finish @s 4025711`; the client asks for dungeon 1378 at point 2295 of scene 3 (`entry_scene_id` 3), gets retcode 0 and the player stands in scene 1165 near (0, 0, 42). Leave through the menu: the player stands at that entrance in scene 3.
   - [ ] **In-game:** in dungeon 1367 with quest 703312 running, finish it; the client sends `PlayerEnterDungeonReq` for dungeon 1366 from scene 20400 (point 2, quest 703342 point 2), gets retcode 0 and the player stands in scene 20399 near (9332, 256, 4822). Leave through the menu: the player stands in scene 3 near (8950, 203, 3214).
-  - [ ] **In-game:** finish 102305 after the Childe fight in dungeon 101; the client asks for
+  - [x] **In-game:** finish 102305 after the Childe fight in dungeon 101; the client asks for
     dungeon 102 at point 185 of scene 3 by itself and the player lands in the sea battle, 102402.
-    - FAIL 2026-12-24 DUN-120: retcode 5, the entrance was looked up in scene 20101 only.
+    - 2026-12-24 DUN-120: passed on 696c3b26a, script `c3-dun120-childe-osial.lua`; retcode 0, 102402 running in scene 1051.
   - [ ] **In-game:** 4025711 leads from its dungeon into dungeon 1378 the same way.
 - [x] **DUN-40** A timed dungeon challenge that runs out shows the challenge-failed banner without settling the dungeon; the group's Lua resets the start device.
   - unit-tested: world-dungeon `a_challenge_left_time_is_the_least_over_its_groups_and_untimed_ones_are_left_out`
