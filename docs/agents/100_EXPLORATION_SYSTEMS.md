@@ -58,6 +58,7 @@ showed.
 | Any saurian's skills | broken, live | The three newer vehicle move types have obfuscated names, and a vehicle with an unknown move type got no abilities. Fixed (WLD-437) |
 | Indwelling a Spiritsconce | broken, live | The seat reply left out the position and rotation, and the client stops seating the avatar halfway without them. Fixed (WLD-437) |
 | Indwelling a living saurian | broken, live | No script defines the function the client calls, below. Built (WLD-437) |
+| Natlan's totems, 633 | missing | They ask through the same call as a living saurian, and only a monster was answered. Built (WLD-460) |
 | Go Collect | missing, live | The client's request had no name and no handler. Built (FEA-433) |
 | Dornman Port moth rings | broken, live | As indwelling, through `SLC_TryOnMothSpirit`. Built (WLD-438) |
 | World boss return | broken, live | 300 s, and only on a group reload. Built (WLD-439) |
@@ -172,3 +173,5 @@ client's own ability already sends. No vehicle rule was added to the stamina tim
   the client puts the id together from its lower and upper 16 bits.
 - [12-23-2026] (23:55:00) `EnterCurve` written (WLD-159): ocean and moon currents and the small moth
   rings enter their curves through it. A maglev line needs no message, its point's values are enough.
+- [12-24-2026] The saurian and Paint Seelie totems answered (WLD-460), after content found that nobody can
+  paint. Whether official refuses a transformation in co-op isn't known, so it isn't refused.

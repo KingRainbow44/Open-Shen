@@ -539,7 +539,8 @@ monster weapons and the monster death pipeline.
   `SavedVehicles` and made again when their scene spawns (official `initVehicleEntity`).
 - `src/vehicle/transfer.rs`: The mounts asked for by a Lua call no script defines
   (`UnscriptedLuaCall`): `SLC_Transfer_Vehicle` seats the caller in the vehicle of a living saurian's
-  species tag (`SAURIANS`) and takes the saurian away for a minute, `SLC_TryOnMothSpirit` in the moth
+  species tag (`SAURIANS`) or of a totem (`TOTEMS`) and takes the saurian away for a minute, the
+  totem for 15 s, `SLC_TryOnMothSpirit` in the moth
   spirit where they stand. Also the Spiritsconces: a boarded one leaves its group, which grows
   another after 15 s, and a killed saurian leaves one.
 - `src/weapon.rs`: `WeaponGadget` and `sync_field_weapons`, official `AvatarWeaponGadget`: a

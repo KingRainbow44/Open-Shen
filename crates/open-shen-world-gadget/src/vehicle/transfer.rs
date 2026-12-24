@@ -1,4 +1,4 @@
-//! Saurians to ride: the transfer into a living one, and the Spiritsconces they leave.
+//! Saurians to ride: the transfer into a living one or a totem, and the Spiritsconces they leave.
 
 use std::time::Duration;
 
@@ -20,7 +20,7 @@ use open_shen_world_scene::team::current_avatar;
 use tracing::{debug, warn};
 
 use crate::error::VehicleError;
-use crate::gadget::Gadget;
+use crate::gadget::{Gadget, GadgetStateComp};
 use crate::interact::stands_at;
 use crate::is_alive;
 use crate::monster::death::MonsterDied;
@@ -38,7 +38,7 @@ const MOTH_SPIRIT: GadgetId = GadgetId(45003201);
 /// The wiki's respawn time of an indwelt saurian, not read from the client.
 const SAURIAN_RETURNS_AFTER: Duration = Duration::from_secs(60);
 
-/// The wiki's respawn time of a boarded Spiritsconce, not read from the client.
+/// The wiki's respawn time of a boarded Spiritsconce, not read from the client. Totems share it.
 const SPIRITSCONCE_RETURNS_AFTER: Duration = Duration::from_secs(15);
 
 /// A saurian's species tag, on its monsters and its vehicles alike.
@@ -57,13 +57,26 @@ const SAURIANS: [Saurian; 6] = [
     Saurian { tag: 30016, vehicle: GadgetId(45003061) },
 ];
 
+/// Totems and what they turn a player into, by the vehicle ability each preloads.
+const TOTEMS: [(GadgetId, GadgetId); 8] = [
+    (GadgetId(70801015), GadgetId(45003021)),
+    (GadgetId(70801016), GadgetId(45003011)),
+    (GadgetId(70801017), GadgetId(45003031)),
+    (GadgetId(70801018), GadgetId(45003051)),
+    (GadgetId(70801019), GadgetId(45003041)),
+    (GadgetId(70801020), GadgetId(45003061)),
+    (GadgetId(73021067), PAINT_SEELIE),
+    (GadgetId(73021091), PAINT_SEELIE),
+];
+const PAINT_SEELIE: GadgetId = GadgetId(45004101);
+
 #[derive(Debug, thiserror::Error)]
 enum MountError {
     #[error("the call names no player in the world")]
     NoPlayer,
     #[error("the player has no avatar in the scene")]
     NoAvatar,
-    #[error("the source is no living saurian")]
+    #[error("the source is no living saurian and no ready totem")]
     NotASaurian,
     #[error(transparent)]
     Vehicle(#[from] VehicleError),
@@ -120,25 +133,29 @@ fn show_avatar_again(world: &mut World, call: &AbilityLuaCall) {
     }
 }
 
-/// The saurian leaves without dying: it gives no drops and counts as no kill.
+/// The saurian or totem leaves without dying: it gives no drops and counts as no kill.
 fn indwell(world: &mut World, call: &AbilityLuaCall) -> Result<(), MountError> {
     let (uid, player) = caller(world, call)?;
-    let saurian = call
+    let source = call
         .src
         .and_then(|src| entity_by_id(world, call.scene, src.entity_id))
-        .filter(|&saurian| is_alive(world, saurian))
         .ok_or(MountError::NotASaurian)?;
-    let gadget_id = vehicle_of(world, saurian).ok_or(MountError::NotASaurian)?;
+    let (gadget_id, returns_after) = match totem_vehicle(world, source) {
+        Some(vehicle) => (vehicle, SPIRITSCONCE_RETURNS_AFTER),
+        None => living_saurian_vehicle(world, source)
+            .map(|vehicle| (vehicle, SAURIAN_RETURNS_AFTER))
+            .ok_or(MountError::NotASaurian)?,
+    };
     let at = *world
-        .get::<Transform>(saurian)
+        .get::<Transform>(source)
         .ok_or(MountError::NotASaurian)?;
 
     mount(world, call.scene, (uid, player), gadget_id, at)?;
 
-    let from = world.get::<FromGroup>(saurian).copied();
-    remove_member(world, saurian, RemoveMode::Silent);
+    let from = world.get::<FromGroup>(source).copied();
+    remove_member(world, source, RemoveMode::Silent);
     if let Some(from) = from {
-        return_later(world, from, SAURIAN_RETURNS_AFTER);
+        return_later(world, from, returns_after);
     }
 
     Ok(())
@@ -247,6 +264,23 @@ pub(crate) fn on_monster_died(world: &mut World, died: &MonsterDied) {
     }
 }
 
+/// `None` for a totem its group has switched off.
+fn totem_vehicle(world: &World, totem: Entity) -> Option<GadgetId> {
+    let gadget_id = world.get::<Gadget>(totem)?.gadget_id;
+    let is_ready = world.get::<GadgetStateComp>(totem)?.0 == 0;
+
+    TOTEMS
+        .iter()
+        .find(|(totem, _)| is_ready && *totem == gadget_id)
+        .map(|&(_, vehicle)| vehicle)
+}
+
+fn living_saurian_vehicle(world: &World, saurian: Entity) -> Option<GadgetId> {
+    is_alive(world, saurian)
+        .then(|| vehicle_of(world, saurian))
+        .flatten()
+}
+
 /// `None` for a boss too: they carry the species tag and nobody indwells them.
 fn vehicle_of(world: &World, saurian: Entity) -> Option<GadgetId> {
     if world.get::<Monster>(saurian)?.kind == MonsterKind::Boss {
@@ -306,7 +340,7 @@ mod tests {
 
     use super::*;
     use crate::monster::death::kill_monster;
-    use crate::testing::{GUEST, HILI, Harness, OWNER, SAURIAN};
+    use crate::testing::{GUEST, HILI, Harness, OWNER, SAURIAN, SAURIAN_TOTEM};
 
     const AT: Vec3 = Vec3::new(150.0, 0.0, 150.0);
     const TEPETLISAURUS: u32 = 30011;
@@ -540,6 +574,32 @@ mod tests {
     }
 
     #[test]
+    fn a_ready_totem_turns_the_caller_into_its_saurian_and_grows_back() {
+        for (state, ridden) in [(0, Some(SAURIAN)), (201, None)] {
+            let source = format!(
+                "gadgets = {{ {{ config_id = 1, gadget_id = {SAURIAN_TOTEM}, state = {state}, \
+                   pos = {{ x = 150, y = 0, z = 150 }}, level = 1 }} }}\n\
+                 init_config = {{ suite = 1 }}\n\
+                 suites = {{ {{ gadgets = {{ 1 }}, rand_weight = 100 }} }}"
+            );
+            let mut harness = Harness::new(&[(7, AT, &source)]);
+            let scene = harness.big_world();
+            harness.enter(OWNER, scene, AT);
+            let group = harness.load(scene, 7);
+            let saurian = harness.gadget(group, 1).unwrap();
+            let saurian_id = harness.entity_id(saurian);
+            let mut stage = Stage { harness, scene, group, saurian, saurian_id };
+
+            stage.call(TRANSFER);
+
+            assert_eq!(stage.ridden(), ridden, "state {state}");
+            assert_eq!(stage.harness.gadget(group, 1).is_none(), ridden.is_some());
+            stage.harness.advance(SPIRITSCONCE_RETURNS_AFTER);
+            assert!(stage.harness.gadget(group, 1).is_some());
+        }
+    }
+
+    #[test]
     fn a_boss_saurian_is_not_indwelt() {
         let mut stage = stage(&[TEPETLISAURUS]);
         let mut monster = stage.harness.world.get_mut::<Monster>(stage.saurian);
@@ -564,6 +624,11 @@ mod tests {
             let row = data.gadget().vehicles.get(species.vehicle).unwrap();
             let tags = data.ability().feature_tags.tags(row.feature_tag_group_id);
             assert!(tags.contains(&species.tag), "{}", species.vehicle);
+        }
+
+        for (totem, vehicle) in TOTEMS {
+            assert!(data.gadget().gadgets.contains(totem), "{totem}");
+            assert!(data.gadget().vehicles.contains(vehicle), "{vehicle}");
         }
     }
 }
