@@ -26,7 +26,7 @@ and the save parts.
 - `src/challenge/`: Group challenges (plan 047), official `ChallengeComp`; see its index.
 - `src/consts.rs`: `EventType` (official 3.4 codes), `RegionShape`, `GroupKillPolicy`,
   `FlowSuitePolicy`, the sandbox constant tables (`FatherChallengeProperty`,
-  `ChallengeEventMarkType`, `QuestState`, `ElementType` among them) and `SANDBOX_TABLES`.
+  `ChallengeEventMarkType`, `QuestState`, `ElementType`, `CurveKind` among them) and `SANDBOX_TABLES`.
 - `src/error.rs`: `GroupError`, with the pattern group errors `NoPatternScript`,
   `PatternIdsExhausted` and `PatternGroupExists`.
 - `src/event/ability.rs`: 045's `ServerLuaTriggerEvent` executor (official
@@ -170,7 +170,7 @@ and the save parts.
   running the same way).
 - `src/spawn.rs`: `SpawnSpec`, `SpawnSource` (pool tide monsters and a script monster's level route included), `MemberBuilders` (048's seam, with gadget state
   get and set), `spawn_member`, `spawn_member_with_values` (server global values seeded before
-  the appear), `remove_member`, `release_member` (out of the group, alive); regions are built here. Every spawn drops the member's dead
+  the appear, on top of the ones the member's script line names), `remove_member`, `release_member` (out of the group, alive); regions are built here. Every spawn drops the member's dead
   record, as official `createMonster` and `createGadget`, and a monster, gadget or NPC is placed
   in its script `room` (`SpawnRoom` on the placeholder).
 - `src/suite.rs`: `SuiteState`, `refresh_suite_index`, `refresh`, `set_suite`, suite creation,

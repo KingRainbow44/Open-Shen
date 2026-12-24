@@ -10,6 +10,7 @@ use tracing::debug;
 use crate::exec::{ExecCtx, ExecError, eval};
 use crate::grant::group::ability_source_group;
 use crate::instance::Abilities;
+use crate::level_bank;
 use crate::values::scene_and_id;
 
 /// A Lua function an ability asks for, resolved at request time: a later `KillSelf` may despawn.
@@ -70,6 +71,7 @@ pub(super) fn server_lua_call(
     action: &ConfigAction,
 ) -> Result<(), ExecError> {
     if let Some(call) = lua_call(world, ctx, action)? {
+        level_bank::on_lua_call(world, &call);
         request(world, call);
     }
     Ok(())

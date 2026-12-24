@@ -11,7 +11,8 @@ use open_shen_proto::game::perform_operation_notify::OperateType;
 use open_shen_proto::game::scene_player_sound_notify::PlaySoundType;
 use open_shen_proto::game::{
     BeginCameraSceneLookNotify, BeginCameraSceneLookWithTemplateNotify, CloseCommonTipsNotify,
-    CommonPlayerTipsNotify, DungeonShowReminderNotify, LuaEnvironmentEffectNotify,
+    CommonPlayerTipsNotify, CurveEnterType, DungeonShowReminderNotify, EnterLevelCurveMoveNotify,
+    EnterOceanCurrentNotify, EnterRollerCoasterNotify, LuaEnvironmentEffectNotify,
     LuaSetOptionNotify, NormalUidOpNotify, PerformOperationNotify, ScenePlayerSoundNotify,
     ServerMessageNotify, ShowClientGuideNotify, ShowClientTutorialNotify, ShowCommonTipsNotify,
     ShowTemplateReminderNotify,
@@ -28,6 +29,10 @@ use super::bad;
 use crate::bind::bind;
 use crate::bind::cx::ScriptCx;
 use crate::error::ScriptError;
+
+const PLAIN_CURVE: i64 = 0;
+const ROLLER_COASTER: i64 = 1;
+const OCEAN_CURRENT: i64 = 2;
 
 pub(super) fn install(lua: &Lua, lib: &Table) -> mlua::Result<()> {
     // The proto enum under its 3.4 names, not the base proto's `KEEP_ROT_TYPE_*`.
@@ -738,16 +743,51 @@ fn set_limit_optimization(
     Ok(if here { 0 } else { -1 })
 }
 
-/// -1 for a uid not in the scene, else 0, sent nowhere: 7.2 has no message to enter a curve.
+/// Puts the player on a curve of the client's level data.
+///
+/// -1 for a uid not in the scene. An unset `kind` is an ocean current; only a plain curve
+/// takes the vehicle under the avatar with `on_vehicle`.
 fn enter_curve(
     cx: &mut ScriptCx,
-    (uid, curve_id, point_id): (u32, u32, u32),
+    (uid, curve_id, point_id, kind, on_vehicle): (u32, u32, u32, Option<i64>, Option<bool>),
 ) -> Result<i64, ScriptError> {
     if !in_scene(cx.world, cx.frame.scene, Uid(uid)) {
         return Ok(-1);
     }
 
-    debug!("uid {uid} enters curve {curve_id} at point {point_id}: nothing to send");
+    // The client takes each kind through its own message.
+    let to = Recipient::Player(Uid(uid));
+    match kind {
+        None | Some(OCEAN_CURRENT) => {
+            let notify = EnterOceanCurrentNotify {
+                curve_id,
+                point_id,
+                r#type: CurveEnterType::OCEAN_CURRENT,
+                ..EnterOceanCurrentNotify::default()
+            };
+            send(cx.world, to, notify);
+        }
+        Some(ROLLER_COASTER) => {
+            let notify = EnterRollerCoasterNotify {
+                curve_id,
+                point_id,
+                ..EnterRollerCoasterNotify::default()
+            };
+            send(cx.world, to, notify);
+        }
+        Some(PLAIN_CURVE) => {
+            let notify = EnterLevelCurveMoveNotify {
+                curve_id,
+                point_id,
+                is_vehicle: on_vehicle.unwrap_or_default(),
+                ..EnterLevelCurveMoveNotify::default()
+            };
+            send(cx.world, to, notify);
+        }
+        Some(other) => {
+            return Err(ScriptError::BadArgument { name: "kind", message: other.to_string() });
+        }
+    }
 
     Ok(0)
 }
@@ -816,10 +856,11 @@ mod tests {
     use open_shen_proto::game::scene_player_sound_notify::PlaySoundType;
     use open_shen_proto::game::{
         BeginCameraSceneLookNotify, BeginCameraSceneLookWithTemplateNotify, CloseCommonTipsNotify,
-        CommonPlayerTipsNotify, DungeonShowReminderNotify, LuaEnvironmentEffectNotify,
-        LuaSetOptionNotify, NormalUidOpNotify, PerformOperationNotify, ScenePlayerSoundNotify,
-        ServerMessageNotify, ShowClientGuideNotify, ShowClientTutorialNotify, ShowCommonTipsNotify,
-        ShowTemplateReminderNotify,
+        CommonPlayerTipsNotify, CurveEnterType, DungeonShowReminderNotify,
+        EnterLevelCurveMoveNotify, EnterOceanCurrentNotify, EnterRollerCoasterNotify,
+        LuaEnvironmentEffectNotify, LuaSetOptionNotify, NormalUidOpNotify, PerformOperationNotify,
+        ScenePlayerSoundNotify, ServerMessageNotify, ShowClientGuideNotify,
+        ShowClientTutorialNotify, ShowCommonTipsNotify, ShowTemplateReminderNotify,
     };
     use open_shen_resources::{SceneTables, ServerMessageRow, ServerMessages};
     use open_shen_types::{ConfigId, Uid, Vec3};
@@ -1153,14 +1194,50 @@ gadgets = { { config_id = 5, gadget_id = 5, pos = { x = 150, y = 0, z = 150 }, l
     }
 
     #[test]
+    fn enter_curve_sends_each_kind_its_own_message() {
+        let (_, log, sent) = sent(
+            "Record(context, ScriptLib.EnterCurve(context, 1, 50101001, 3, OceanCurrent))\n\
+             Record(context, ScriptLib.EnterCurve(context, 1, 10005, 0, CurveKind.OceanCurrent))\n\
+             Record(context, ScriptLib.EnterCurve(context, 1, 7, 1, CurveKind.RollerCoaster))\n\
+             Record(context, ScriptLib.EnterCurve(context, 1, 8, 2, CurveKind.defaultCurveKind, true))",
+        );
+        assert_eq!(log, ["7 0"; 4]);
+
+        let current = |curve_id, point_id| EnterOceanCurrentNotify {
+            curve_id,
+            point_id,
+            r#type: CurveEnterType::OCEAN_CURRENT,
+            ..EnterOceanCurrentNotify::default()
+        };
+        let coaster = EnterRollerCoasterNotify {
+            curve_id: 7,
+            point_id: 1,
+            ..EnterRollerCoasterNotify::default()
+        };
+        let curve = EnterLevelCurveMoveNotify {
+            curve_id: 8,
+            point_id: 2,
+            is_vehicle: true,
+            ..EnterLevelCurveMoveNotify::default()
+        };
+        assert_eq!(
+            sent,
+            [
+                to_owner(current(50101001, 3)),
+                to_owner(current(10005, 0)),
+                to_owner(coaster),
+                to_owner(curve),
+            ]
+        );
+    }
+
+    #[test]
     fn enter_curve_is_minus_1_for_a_uid_outside_the_scene_and_sends_nothing() {
         let (_, log, sent) = sent(
-            "Record(context, ScriptLib.EnterCurve(context, 1, 50101001, 0, OceanCurrent))\n\
-             Record(context, ScriptLib.EnterCurve(context, 2, 50101001, 0))\n\
-             Record(context, ScriptLib.EnterCurve(context, 3, 50101001, 0, OceanCurrent))\n\
+            "Record(context, ScriptLib.EnterCurve(context, 3, 50101001, 0, OceanCurrent))\n\
              Record(context, ScriptLib.EnterCurve(context, 9, 50101001, 0, OceanCurrent))",
         );
-        assert_eq!(log, ["7 0", "7 0", "7 -1", "7 -1"]);
+        assert_eq!(log, ["7 -1", "7 -1"]);
         assert_eq!(sent, []);
     }
 

@@ -12,10 +12,10 @@ use open_shen_resources::{
     AbilityTables, AvatarRow, AvatarSkillDepotRow, AvatarSkillRow, AvatarTables, BuffRow,
     ClimateConfig, ConfigAbility, ConfigEntity, ConfigMixin, ConfigModifier, ConstValueRow,
     ConstValues, CoolDown, DefaultAbilities, DynamicFloat, EntityAbility, FeatureTagGroupRow,
-    FeatureTagGroups, GadgetRow, GadgetTables, ItemTables, LevelEntity, LocalId, MixinKind,
-    MixinParams, ModifierElement, MonsterAffixRow, MonsterRow, MonsterTables, OpenConfigTable,
-    PathHash, PathHashIndex, PathHashRow, ResourcePack, SceneRow, SceneTables, ServerBuffType,
-    ShareCdRow, Sites, SpecialEnergyType, StateResistanceRow, Table, TalentMixin,
+    FeatureTagGroups, GadgetRow, GadgetTables, ItemTables, LevelBankRow, LevelEntity, LocalId,
+    MixinKind, MixinParams, ModifierElement, MonsterAffixRow, MonsterRow, MonsterTables,
+    OpenConfigTable, PathHash, PathHashIndex, PathHashRow, ResourcePack, SceneRow, SceneTables,
+    ServerBuffType, ShareCdRow, Sites, SpecialEnergyType, StateResistanceRow, Table, TalentMixin,
     TeamAbilityZoneRow, TeamAbilityZones, WorldAreaRow, WorldAreaType, ZonePoint, key_hash,
 };
 use open_shen_types::{
@@ -148,7 +148,12 @@ pub(crate) const DRIVEN_GADGET: GadgetId = GadgetId(70000003);
 pub(crate) const HIDDEN_MOVE_GADGET: GadgetId = GadgetId(70000004);
 pub(crate) const SAURIAN_GADGET: GadgetId = GadgetId(70000005);
 
-const NAMES: [&str; 31] = [
+/// A level bank of one red, one blue and their total, which `SLC_Shoot` empties.
+pub(crate) const BANK: u32 = 10015;
+pub(crate) const BANK_ABILITY: &str = "Bank_Test_Team";
+
+const NAMES: [&str; 32] = [
+    BANK_ABILITY,
     "Test_Sword",
     "Test_Shield",
     "Test_Granted",
@@ -359,8 +364,23 @@ pub(crate) fn ability_tables() -> AbilityTables {
         )
         .unwrap(),
         server_value_keys: [key_hash(SERVER_VALUE)].into(),
+        level_banks: level_banks(),
         ..AbilityTables::default()
     }
+}
+
+fn level_banks() -> Table<LevelBankRow> {
+    let row = |id, stuff: &str| LevelBankRow {
+        id,
+        bank_id: BANK,
+        stuff: stuff.to_owned(),
+        max: Some(1),
+        values: vec![format!("SGV_{stuff}"), "SGV_Total".to_owned()],
+        ability: Some(BANK_ABILITY.to_owned()),
+        emptied_by: vec!["SLC_Shoot".to_owned()],
+    };
+
+    Table::from_rows("Server/LevelBank.json", vec![row(1, "Red"), row(2, "Blue")]).unwrap()
 }
 
 /// The one `SGV_` key the test configs name.

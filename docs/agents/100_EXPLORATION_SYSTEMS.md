@@ -143,7 +143,11 @@ client's own ability already sends. No vehicle rule was added to the stamina tim
 - The dive meter also fills on land and while the land stamina drains.
 - One Spiritsconce per species is seated; the wiki names four in all.
 - A cannon without a coin trail flies 57 m, the middle of the 20 flights a trail shows (28 to 146 m).
-  Those 20 also give the barrel: each climbs as steeply as its cannon's back points.
+  Those 20 also give the barrel: each climbs as steeply as its cannon's back points, and its first
+  coin hangs about 10 degrees above that line, so a bare flight starts that much steeper.
+- What a level bank keeps is read off the abilities that fill and spend it, as no client table lists
+  it: a stuff's most is where its pickup starts to refuse, its values are the `SGV_` keys named like
+  it, and its ability is the one named for the bank.
 - A cannon flies at 15 m/s: the client's flight state ends after 15 s.
 
 ## Progress
@@ -159,3 +163,10 @@ client's own ability already sends. No vehicle rule was added to the stamina tim
   needs the settlements' regions; both are the server's, and few players meet either.
 - [12-23-2026] (21:37:55) Level bank Lua calls and the regions' ability groups written ahead of the devices, as the
   ocean current and Natlan need both (WLD-448, WLD-449).
+- [12-23-2026] (22:05:00) Level banks written (WLD-450). The graffiti skill, the arkhe seeds and the lamp
+  batteries all waited on them.
+- [12-23-2026] (22:40:00) Script members are born with the server values their line names (WLD-451); nothing
+  read them, though 745 lines of the pack carry some. A maglev point names its line in two of them, as
+  the client puts the id together from its lower and upper 16 bits.
+- [12-23-2026] (23:55:00) `EnterCurve` written (WLD-159): ocean and moon currents and the small moth
+  rings enter their curves through it. A maglev line needs no message, its point's values are enough.

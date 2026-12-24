@@ -17,6 +17,8 @@ const COIN: GadgetId = GadgetId(70330503);
 
 /// Assumed: half of the flights a coin trail shows are shorter, in metres.
 const BARE_FLIGHT_M: f32 = 57.0;
+/// Coin trails leave this much steeper than the barrel. Without it, rising ground stops a level shot.
+const LIFT_DEG: f32 = 10.0;
 /// Assumed. The client's flight state lasts 15 s and the longest trail is 146 m.
 const FLIGHT_SPEED: f32 = 15.0;
 const ARRIVE_RANGE_M: f32 = 2.0;
@@ -101,10 +103,24 @@ fn path(muzzle: Vec3, barrel: Vec3, mut coins: Vec<Vec3>) -> Vec<Vec3> {
 
     // One coin ahead may belong to anything.
     if trail.len() < 2 {
-        return vec![muzzle + barrel * BARE_FLIGHT_M];
+        return vec![muzzle + lifted(barrel) * BARE_FLIGHT_M];
     }
 
     trail
+}
+
+/// `LIFT_DEG` steeper, up to straight up.
+fn lifted(barrel: Vec3) -> Vec3 {
+    let along = barrel.x.hypot(barrel.z);
+    if along <= f32::EPSILON {
+        return barrel;
+    }
+
+    let climb = barrel.y.atan2(along).to_degrees() + LIFT_DEG;
+    let climb = climb.min(90.0).to_radians();
+    let level = climb.cos() / along;
+
+    Vec3::new(barrel.x * level, climb.sin(), barrel.z * level)
 }
 
 fn next_coin(at: Vec3, heading: Vec3, coins: &[Vec3]) -> Option<usize> {
@@ -159,13 +175,24 @@ mod tests {
     }
 
     #[test]
-    fn a_flight_without_a_trail_goes_straight_on() {
+    fn a_flight_without_a_trail_goes_straight_on_a_little_steeper() {
         let lone = vec![Vec3::new(10.0, 0.0, 0.0)];
-        let up = Vec3::new(0.0, 1.0, 0.0);
-        let along = Vec3::new(1.0, 0.0, 0.0);
+        let along = Vec3::new(0.0, 0.0, -1.0);
 
-        assert_eq!(path(Vec3::ZERO, along, lone), [along * BARE_FLIGHT_M]);
-        assert_eq!(path(Vec3::ZERO, up, Vec::new()), [up * BARE_FLIGHT_M]);
+        let path = path(Vec3::ZERO, along, lone);
+
+        // 57 m at 10 degrees.
+        assert_eq!(path.len(), 1);
+        assert!(close(path[0], Vec3::new(0.0, 9.898, -56.134)), "{path:?}");
+    }
+
+    #[test]
+    fn a_flight_never_tips_over_straight_up() {
+        let up = Vec3::new(0.0, 1.0, 0.0);
+        let nearly = barrel(Vec3::new(85.0, 90.0, 0.0));
+
+        assert_eq!(lifted(up), up);
+        assert!(close(lifted(nearly), up), "{:?}", lifted(nearly));
     }
 
     #[test]

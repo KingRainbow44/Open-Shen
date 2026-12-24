@@ -6,6 +6,7 @@ pub mod exec;
 pub mod grant;
 pub mod instance;
 pub mod invoke;
+mod level_bank;
 pub mod modifier;
 pub mod sync;
 pub mod values;
@@ -140,5 +141,6 @@ fn init_world(world: &mut World, _: &WorldInit) {
     hooks.avatar_left.push(invoke::init::clear_abilities);
     hooks.joining.push(grant::area::drop_on_scene_change);
     hooks.joining.push(grant::zone::drop_on_scene_change);
+    hooks.joining.push(level_bank::drop_on_scene_change);
     hooks.team_updated.push(grant::tell_field_grants);
 }

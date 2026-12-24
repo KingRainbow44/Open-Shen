@@ -30,6 +30,8 @@ pub enum Origin {
     Group,
     /// A team ability zone the owning player stands in (`grant/zone.rs`).
     Zone,
+    /// A level bank with stuff in it (`level_bank.rs`).
+    Bank,
     /// `ABILITY_META_ADD_NEW_ABILITY`. Never an embryo.
     Client,
 }

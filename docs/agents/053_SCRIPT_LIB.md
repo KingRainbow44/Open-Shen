@@ -628,10 +628,10 @@ and entity getters"). `TrySetPlayerEyePoint` is `Recovered` from its Lua twin: t
 `Common/TD_Lib.lua` defines a helper of the same name and arguments that sets the small region's
 eye point inside it and clears it outside the big one, with the vision types on `opt_type` 1
 whatever the set or clear answered, and tests only spheres and cubes; the native call runs that
-body, nil `opt_type` and list included (WLD-364). `EnterCurve` (one call) is `Unrecovered`, and `tests/catalogue.rs` lists it, until its call
-sites or the 7.2 client make its meaning unambiguous. It is bound to a neutral fallback (build-first
-sprint): -1 for a uid not in the scene, else 0, sending nothing, since the 7.2 protocol has no
-message that enters a curve (WLD-159).
+body, nil `opt_type` and list included (WLD-364). `EnterCurve` is
+`Recovered` from the 7.3 client, which has a message for each way onto a curve: the kind picks an ocean
+current, a roller coaster or a plain curve, and an unset one means the ocean current of its one call
+(WLD-159).
 
 ### Executors (`exec.rs`)
 
@@ -4547,3 +4547,5 @@ the feature each proves:
   `get_quest_state_reads_entity_0_as_no_avatar_not_the_context_player`. The pack's scripts for
   groups 133004148, 133004149 and 133001244 (not official groups) pass 0 and expect the context
   player; they need `evt.target_eid`, a pack change.
+- [12-23-2026] `feat/enter-curve` (WLD-159): `EnterCurve` sends, and `CurveKind` is installed with the
+  client's seven names. The fifth argument, the vehicle, is ours: the moth rings need it.

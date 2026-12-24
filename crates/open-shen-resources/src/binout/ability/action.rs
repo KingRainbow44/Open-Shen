@@ -60,6 +60,9 @@ pub enum ActionKind {
     HealHp,
     KillSelf,
     KillServerGadget,
+    LevelBankAddStuff,
+    LevelBankClearZone,
+    LevelBankRemoveStuff,
     LoseHp,
     ModifyAvatarSkillCd,
     ReduceHpDebts,
@@ -98,7 +101,7 @@ pub enum ActionKind {
 impl ActionKind {
     pub const COUNT: usize = Self::Other as usize + 1;
 
-    pub const SERVER: [Self; 62] = [
+    pub const SERVER: [Self; 65] = [
         Self::AddClimateMeter,
         Self::AddHpDebts,
         Self::AddRegionalPlayVarValue,
@@ -129,6 +132,9 @@ impl ActionKind {
         Self::HealHp,
         Self::KillSelf,
         Self::KillServerGadget,
+        Self::LevelBankAddStuff,
+        Self::LevelBankClearZone,
+        Self::LevelBankRemoveStuff,
         Self::LoseHp,
         Self::ModifyAvatarSkillCd,
         Self::ReduceHpDebts,
@@ -202,6 +208,9 @@ impl ActionKind {
             Self::HealHp => "HealHP",
             Self::KillSelf => "KillSelf",
             Self::KillServerGadget => "KillServerGadget",
+            Self::LevelBankAddStuff => "LevelBankAddStuff",
+            Self::LevelBankClearZone => "LevelBankClearZone",
+            Self::LevelBankRemoveStuff => "LevelBankRemoveStuff",
             Self::LoseHp => "LoseHP",
             Self::ModifyAvatarSkillCd => "ModifyAvatarSkillCD",
             Self::ReduceHpDebts => "ReduceHPDebts",
@@ -306,6 +315,7 @@ pub enum ActionParams {
     UseItem(UseItemParams),
     ClimateMeter(ClimateMeterParams),
     ChangePhlogiston(ChangePhlogistonActionParams),
+    LevelBank(LevelBankParams),
     EnviroWeather(EnviroWeatherParams),
     StateResistance(StateResistanceParams),
     /// `AddRegionalPlayVarValue` and `SetRegionalPlayVarValue`.
@@ -1156,6 +1166,9 @@ impl ActionParams {
             ActionKind::UseItem => typed(object).map(Self::UseItem),
             ActionKind::AddClimateMeter => typed(object).map(Self::ClimateMeter),
             ActionKind::ChangePhlogiston => typed(object).map(Self::ChangePhlogiston),
+            ActionKind::LevelBankAddStuff
+            | ActionKind::LevelBankClearZone
+            | ActionKind::LevelBankRemoveStuff => typed(object).map(Self::LevelBank),
             ActionKind::ChangeEnviroWeather => typed(object).map(Self::EnviroWeather),
             ActionKind::AttachAbilityStateResistance => typed(object).map(Self::StateResistance),
             ActionKind::AddRegionalPlayVarValue | ActionKind::SetRegionalPlayVarValue => {
@@ -1538,6 +1551,19 @@ impl Default for ChangePhlogistonParams {
 pub struct PickPhlogistonBallParams {
     #[serde(rename = "PHPBJNLNFGJ")]
     pub ball_gadget: GadgetId,
+}
+
+/// `LevelBankAddStuff`, `LevelBankRemoveStuff` and `LevelBankClearZone`, which names no stuff.
+#[derive(Clone, Debug, Default, PartialEq, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct LevelBankParams {
+    #[serde(rename = "PIFPKDPGOFG")]
+    pub bank_id: u32,
+    #[serde(rename = "OFKHPDDFDBC")]
+    pub stuff: String,
+    pub count: DynamicFloat,
+    /// In seconds, -1 for good.
+    pub duration: DynamicFloat,
 }
 
 /// The 7.2 `ChangePhlogiston` action: one `value` off the bar under `Cost`, onto it under `Add`.
