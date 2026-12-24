@@ -394,12 +394,10 @@ fn clear_records(
     run::team_records(world, player, &rounds)
 }
 
-/// Resident info 14: past seasons' hardest clear counts, this season's from the next.
-pub(crate) fn unlock_value(clears: &[LeyLineClearBin], season: Option<u32>) -> u32 {
-    let past = clears
-        .iter()
-        .filter(|clear| season != Some(clear.schedule_id));
-    past.map(|clear| clear.difficulty).max().unwrap_or(0)
+/// Resident info 14: the hardest difficulty cleared, this season's clears included.
+pub(crate) fn unlock_value(clears: &[LeyLineClearBin]) -> u32 {
+    let cleared = clears.iter().map(|clear| clear.difficulty);
+    cleared.max().unwrap_or(0)
 }
 
 /// Per player, not per record: a new season's schedule opens a fresh record and drops its detail.
@@ -538,7 +536,7 @@ pub fn start_ley_line(
     }
 
     let clears = kept_clears(world, player);
-    if is_locked(tables, &clears, schedule.schedule_id, req.difficulty) {
+    if is_locked(tables, &clears, req.difficulty) {
         return Err(locked);
     }
 
@@ -572,16 +570,11 @@ pub fn start_ley_line(
 }
 
 /// Below the difficulty row's threshold, or without a row, as the 7.2 client locks it.
-fn is_locked(
-    tables: &LeyLineTables,
-    clears: &[LeyLineClearBin],
-    schedule_id: u32,
-    difficulty: u32,
-) -> bool {
+fn is_locked(tables: &LeyLineTables, clears: &[LeyLineClearBin], difficulty: u32) -> bool {
     let Some(row) = tables.difficulties.get(difficulty) else {
         return true;
     };
-    unlock_value(clears, Some(schedule_id)) < row.unlock_threshold
+    unlock_value(clears) < row.unlock_threshold
 }
 
 /// The season's popular characters from the pack, empty without its row.
@@ -973,7 +966,7 @@ fn detail(world: &World, player: Entity, activity: ActivityId) -> Option<Detail>
     // Always sent: without one the 7.2 client locks every difficulty, Normal included.
     let resident_info = LeyLineChallengeResidentInfo {
         reliquary_id: saved.reliquary_id,
-        unlock_value: unlock_value(&clears, season),
+        unlock_value: unlock_value(&clears),
         ..LeyLineChallengeResidentInfo::default()
     };
 
@@ -1437,14 +1430,12 @@ mod tests {
     }
 
     #[test]
-    fn the_unlock_value_is_the_hardest_difficulty_cleared_before_the_current_season() {
+    fn the_unlock_value_is_the_hardest_difficulty_cleared_in_any_season() {
         let clears = [clear(13, 2, 90), clear(12, 5, 60), clear(13, 3, 150)];
 
-        assert_eq!(unlock_value(&clears, Some(13)), 5);
-        assert_eq!(unlock_value(&clears[..1], Some(13)), 0);
-        assert_eq!(unlock_value(&clears, Some(14)), 5);
-        assert_eq!(unlock_value(&clears[..1], None), 2);
-        assert_eq!(unlock_value(&[], Some(13)), 0);
+        assert_eq!(unlock_value(&clears), 5);
+        assert_eq!(unlock_value(&clears[..1]), 2);
+        assert_eq!(unlock_value(&[]), 0);
     }
 
     #[test]
@@ -1685,7 +1676,7 @@ mod tests {
     }
 
     #[test]
-    fn a_confirm_stays_locked_until_a_past_season_clear_reaches_its_threshold() {
+    fn a_confirm_stays_locked_until_a_clear_of_any_season_reaches_its_threshold() {
         let mut harness = Harness::open(LEY_LINE);
         let mut past = Harness::open(LEY_LINE);
         let fourth =
@@ -1693,15 +1684,16 @@ mod tests {
         let locked = Err(Retcode::LEY_LINE_CHALLENGE_DIFFICULTY_NOT_OPEN);
 
         assert_eq!(fourth(&harness), locked);
-        won(&mut harness, 3, 90);
-        assert_eq!(fourth(&harness), locked);
         won_in(&mut harness, LEY_LINE_SEASON - 1, 2, 90);
+        won(&mut harness, 2, 90);
         assert_eq!(fourth(&harness), locked);
 
         let unowned = start(&harness, &confirm(4, &[&[10_000_099]], &[]));
         assert_eq!(unowned.map(|start| start.dungeon_id), locked);
+        won(&mut harness, 3, 90);
         won_in(&mut past, LEY_LINE_SEASON - 1, 3, 60);
 
+        assert_eq!(fourth(&harness), Ok(LEY_LINE_DUNGEON));
         assert_eq!(fourth(&past), Ok(LEY_LINE_DUNGEON));
     }
 
@@ -2441,7 +2433,7 @@ mod tests {
     }
 
     #[test]
-    fn the_detail_always_carries_a_resident_info_with_the_past_seasons_unlock_value() {
+    fn the_detail_always_carries_a_resident_info_whose_unlock_value_a_clear_raises_at_once() {
         let mut harness = Harness::open(LEY_LINE);
         let resident = |harness: &Harness| detail_info(harness).resident_info;
         let none_yet = LeyLineChallengeResidentInfo::default();
@@ -2450,7 +2442,7 @@ mod tests {
         won_in(&mut harness, LEY_LINE_SEASON - 1, 3, 60);
         won(&mut harness, 5, 90);
         let unlocked = LeyLineChallengeResidentInfo {
-            unlock_value: 3,
+            unlock_value: 5,
             ..LeyLineChallengeResidentInfo::default()
         };
 
@@ -2551,8 +2543,8 @@ mod tests {
             (running(&own_dates), running(&again), running(&kept)),
             (1, 0, 1)
         );
-        assert_eq!(unlock_value(&again, Some(LEY_LINE_SEASON)), 3);
-        assert_eq!(unlock_value(&kept, Some(LEY_LINE_SEASON)), 3);
+        assert_eq!(unlock_value(&again), 3);
+        assert_eq!(unlock_value(&kept), 3);
     }
 
     #[test]
@@ -2573,7 +2565,7 @@ mod tests {
     }
 
     #[test]
-    fn the_season_handover_counts_the_ended_season_clears_in_the_unlock_value() {
+    fn the_unlock_value_outlasts_the_season_its_clear_was_in() {
         let mut harness = handing_over();
         let unlock = |harness: &Harness| {
             let resident = detail_info(harness).resident_info.unwrap_or_default();
@@ -2585,7 +2577,7 @@ mod tests {
 
         harness.advance_to(at("2026-11-19 10:00:00"));
 
-        assert_eq!((before, unlock(&harness)), (0, 3));
+        assert_eq!((before, unlock(&harness)), (3, 3));
     }
 
     #[test]

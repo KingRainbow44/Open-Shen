@@ -5922,6 +5922,8 @@ another agent's entry except to add a dated line under it. Keep it to what such 
   glacial wolf's ice half enters with it, the blossom's place, the popular list of each season, the
   Exalted Ones' boon and the artifact claim's own drops. The clear time is counted from the battle
   gallery's start to the boss's death, in whole seconds.
+- `[12-24-2026]` 083 (`fix/stygian-unlock`): the unlock value is settled: every season's clears count,
+  this one's at once.
 ### Hide and seek reply command ids
 
 - **Plans:** `051_WORLD_PLAY.md` ("Hide and seek roles and single avatar",
