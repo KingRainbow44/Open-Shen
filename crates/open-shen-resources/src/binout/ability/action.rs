@@ -60,6 +60,7 @@ pub enum ActionKind {
     HealHp,
     KillSelf,
     KillServerGadget,
+    KillTrueIceGadget,
     LevelBankAddStuff,
     LevelBankClearZone,
     LevelBankRemoveStuff,
@@ -101,7 +102,7 @@ pub enum ActionKind {
 impl ActionKind {
     pub const COUNT: usize = Self::Other as usize + 1;
 
-    pub const SERVER: [Self; 65] = [
+    pub const SERVER: [Self; 66] = [
         Self::AddClimateMeter,
         Self::AddHpDebts,
         Self::AddRegionalPlayVarValue,
@@ -132,6 +133,7 @@ impl ActionKind {
         Self::HealHp,
         Self::KillSelf,
         Self::KillServerGadget,
+        Self::KillTrueIceGadget,
         Self::LevelBankAddStuff,
         Self::LevelBankClearZone,
         Self::LevelBankRemoveStuff,
@@ -208,6 +210,7 @@ impl ActionKind {
             Self::HealHp => "HealHP",
             Self::KillSelf => "KillSelf",
             Self::KillServerGadget => "KillServerGadget",
+            Self::KillTrueIceGadget => "KillTrueIceGadget",
             Self::LevelBankAddStuff => "LevelBankAddStuff",
             Self::LevelBankClearZone => "LevelBankClearZone",
             Self::LevelBankRemoveStuff => "LevelBankRemoveStuff",
@@ -309,6 +312,7 @@ pub enum ActionParams {
     CreateGadget(Box<CreateGadgetParams>),
     Summon(Box<SummonParams>),
     KillServerGadget(KillServerGadgetParams),
+    KillTrueIceGadget(KillTrueIceGadgetParams),
     DropEquipParts(DropEquipPartsParams),
     /// `TriggerThrowEquipPart` and `TriggerCreateGadgetToEquipPart`.
     EquipPart(EquipPartParams),
@@ -956,6 +960,20 @@ fn affix_ids<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Vec<u32>, D::
     Ok(ids.collect())
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
+#[serde(default)]
+pub struct KillTrueIceGadgetParams {
+    /// Does melting it give its material back?
+    #[serde(rename = "FFHMALAGOJK")]
+    pub is_refund_material: bool,
+}
+
+impl Default for KillTrueIceGadgetParams {
+    fn default() -> Self {
+        Self { is_refund_material: true }
+    }
+}
+
 /// `gadgetInfo.configID`, the gadget id of the target's sub creatures to kill.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct KillServerGadgetParams {
@@ -1154,6 +1172,7 @@ impl ActionParams {
                 typed(object).map(|params| Self::CreateGadget(Box::new(params)))
             }
             ActionKind::Summon => typed(object).map(|params| Self::Summon(Box::new(params))),
+            ActionKind::KillTrueIceGadget => typed(object).map(Self::KillTrueIceGadget),
             ActionKind::KillServerGadget => typed(object).map(|raw: KillServerGadgetRaw| {
                 Self::KillServerGadget(KillServerGadgetParams {
                     gadget_id: raw.gadget_info.config_id,
@@ -1824,6 +1843,16 @@ mod tests {
 
         let spared = ActionParams::parse(ActionKind::LoseHp, &object(r#"{ "lethal": false }"#));
         assert!(matches!(spared, ActionParams::LoseHp(params) if !params.lethal));
+    }
+
+    #[test]
+    fn melting_true_ice_refunds_unless_its_config_says_no() {
+        for (json, is_refund_material) in [("{}", true), (r#"{ "FFHMALAGOJK": false }"#, false)] {
+            let params = ActionParams::parse(ActionKind::KillTrueIceGadget, &object(json));
+
+            let expected = KillTrueIceGadgetParams { is_refund_material };
+            assert_eq!(params, ActionParams::KillTrueIceGadget(expected));
+        }
     }
 
     #[test]

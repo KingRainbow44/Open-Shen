@@ -5,24 +5,38 @@ use std::collections::BTreeMap;
 use open_shen_ecs::prelude::*;
 use open_shen_feature_exploration::ice_creature::{IceMaterialChanged, add_material, material};
 use open_shen_player_core::event::{PlayerEvent, PlayerEventKind};
+use open_shen_player_core::item::count;
 use open_shen_resources::ItemUseOp;
+use open_shen_types::ItemId;
 use open_shen_world_ability::add_snezhnaya_energy;
 use open_shen_world_ability::grant::group::teams_of;
 use open_shen_world_ability::values::{seed_server_global_values, set_server_global_value};
-use open_shen_world_gadget::TrueIceRefunded;
+use open_shen_world_gadget::{TrueIceRefunded, TrueIceSkill};
 use open_shen_world_scene::info::{InfoHooks, ServerEntity};
 use open_shen_world_scene::team::entities::TeamEntity;
 
 /// Slot 0 names the team entity's key the client's build cost reads.
 const TEAM_KEY: &str = "CONST_VALUE_SNEZHNAYA_BUILD_MATERIAL_GV";
+/// The item whose sight melts True Ice, which main 7011 gives.
+const GLASSES: &str = "CONST_VALUE_SNEZHNAYA_GLASSES_ITEM_ID";
 
 pub(in crate::seam) fn register(r: &mut Registrar) {
     r.init_world(|world, _| {
         world.resource_mut::<InfoHooks>().spawned.push(seed_team);
+        world.insert_resource(TrueIceSkill(holds_glasses));
     });
     r.on_event(material_changed);
     r.on_event(item_used);
     r.on_event(ice_refunded);
+}
+
+fn holds_glasses(world: &World, player: Entity) -> bool {
+    let consts = &world.resource::<GameData>().0.item().const_values;
+    let Some(glasses) = consts.u32(GLASSES) else {
+        return false;
+    };
+
+    count(world, player, ItemId(glasses)) > 0
 }
 
 fn ice_refunded(world: &mut World, event: &TrueIceRefunded) {

@@ -278,6 +278,7 @@ and info hooks, and the moderation callout.
 - `exploration/snezhnaya.rs`: With feature-exploration and world-gadget, melted True Ice adds its
   material, shown on the owner's team entities under the key `CONST_VALUE_SNEZHNAYA_BUILD_MATERIAL_GV`
   names and seeded on a new one; an item with `ITEM_USE_ADD_SNEZHNAYA_ENERGY` adds Kresnik energy.
+  Only a player who holds the glasses (`CONST_VALUE_SNEZHNAYA_GLASSES_ITEM_ID`) melts any.
 - `facts.rs`: The fact writer for player-core's `WorldFacts` (player count, own world, host,
   scene, dungeon, world mp mode), feature-match's `MatchFacts` (the big world's owner, none in a
   home, the players host first then by uid, in a dungeon, with world-play the enabled scene play
