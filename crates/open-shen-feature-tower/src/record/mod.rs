@@ -29,6 +29,8 @@ const MOST_REVEALED: usize = 4;
 #[derive(Component, Clone, Debug, Default, PartialEq, Eq)]
 pub struct TowerRecords {
     pub schedule: Option<TowerScheduleId>,
+    /// How often the schedule ran before, as `CurrentSchedule` counts it.
+    pub repeat: u32,
     pub floors: BTreeMap<TowerFloorId, FloorRecord>,
     pub summaries: BTreeMap<TowerScheduleId, MonthlySummary>,
     /// Cleared when the schedule changes.
@@ -230,18 +232,27 @@ pub(crate) struct ScheduleTimer(TimerId);
 pub fn refresh_schedule(
     records: &mut TowerRecords,
     run: &mut TowerProgress,
-    current: Option<TowerScheduleId>,
+    current: Option<(TowerScheduleId, u32)>,
     entrance: &[TowerFloorId],
 ) -> ScheduleChange {
     let old = records.schedule;
-    if old == current {
+    if old.map(|id| (id, records.repeat)) == current {
         return ScheduleChange::Unchanged;
+    }
+
+    let (current, repeat) = (
+        current.map(|(id, _)| id),
+        current.map_or(0, |(_, repeat)| repeat),
+    );
+    if let Some(started) = current.filter(|_| repeat > 0) {
+        archive_repeated(&mut records.summaries, started);
     }
 
     records.floors.retain(|floor, _| entrance.contains(floor));
     records.first_interact_done = false;
     records.fight = FightStatistic::default();
     records.schedule = current;
+    records.repeat = repeat;
 
     // Entrance floors keep their records, so a run on one outlives the rollover.
     if run.floor.is_some_and(|floor| !entrance.contains(&floor)) {
@@ -265,6 +276,20 @@ pub fn refresh_schedule(
     }
 
     ScheduleChange::Started(started)
+}
+
+/// A schedule starting over: its last summary takes the place of the month before it.
+///
+/// The client asks for last month by the id one below.
+fn archive_repeated(
+    summaries: &mut BTreeMap<TowerScheduleId, MonthlySummary>,
+    started: TowerScheduleId,
+) {
+    let Some(summary) = summaries.remove(&started) else {
+        return;
+    };
+
+    summaries.insert(TowerScheduleId(started.0.saturating_sub(1)), summary);
 }
 
 /// A finished period keeps its summary only past the corridor.
@@ -333,8 +358,8 @@ pub(crate) fn refresh(world: &mut World, player: Entity) -> ScheduleChange {
         .get::<TowerProgress>(player)
         .cloned()
         .unwrap_or_default();
-    let current = sched.as_ref().map(CurrentSchedule::id);
-    if records.schedule != current {
+    let current = sched.as_ref().map(|sched| (sched.id(), sched.repeat));
+    if records.schedule.map(|id| (id, records.repeat)) != current {
         save_full_star_floor(tables, &mut records, &entrance);
     }
 
@@ -537,11 +562,47 @@ mod tests {
         }
     }
 
+    /// The schedule on its own dates.
+    fn first_run(schedule: u32) -> Option<(TowerScheduleId, u32)> {
+        Some((TowerScheduleId(schedule), 0))
+    }
+
+    #[test]
+    fn a_schedule_starting_over_is_a_change_and_moves_its_summary_to_last_month() {
+        let again = Some((TowerScheduleId(SCHEDULE), 1));
+        let online = |records: &mut TowerRecords| {
+            refresh_schedule(records, &mut TowerProgress::default(), None, &entrance());
+        };
+        let offline = |_: &mut TowerRecords| {};
+
+        for before in [online as fn(&mut TowerRecords), offline] {
+            let mut records = with_floors(SCHEDULE);
+            before(&mut records);
+
+            let change = refresh_schedule(
+                &mut records,
+                &mut TowerProgress::default(),
+                again,
+                &entrance(),
+            );
+
+            assert_eq!(change, ScheduleChange::Started(TowerScheduleId(SCHEDULE)));
+            assert_eq!(records.floors.len(), 2);
+            assert_eq!(records.repeat, 1);
+            let last_month = TowerScheduleId(SCHEDULE - 1);
+            assert_eq!(records.summaries[&last_month], cleared());
+            assert_eq!(
+                records.summaries[&TowerScheduleId(SCHEDULE)],
+                MonthlySummary::default()
+            );
+        }
+    }
+
     #[test]
     fn a_schedule_change_clears_schedule_floors_and_keeps_entrance_floors() {
         let mut records = with_floors(PREVIOUS_SCHEDULE);
         let mut run = chosen();
-        let next = Some(TowerScheduleId(SCHEDULE));
+        let next = first_run(SCHEDULE);
 
         let change = refresh_schedule(&mut records, &mut run, next, &entrance());
 
@@ -552,7 +613,7 @@ mod tests {
             records.floors[&TowerFloorId(FLOOR_1)].star_reward_progress,
             3
         );
-        assert_eq!(records.schedule, next);
+        assert_eq!(records.schedule, Some(TowerScheduleId(SCHEDULE)));
         assert!(
             records
                 .summaries
@@ -569,12 +630,7 @@ mod tests {
         let mut run = chosen();
         let before = records.clone();
 
-        let change = refresh_schedule(
-            &mut records,
-            &mut run,
-            Some(TowerScheduleId(SCHEDULE)),
-            &entrance(),
-        );
+        let change = refresh_schedule(&mut records, &mut run, first_run(SCHEDULE), &entrance());
 
         assert_eq!(change, ScheduleChange::Unchanged);
         assert_eq!(records, before);
@@ -585,7 +641,7 @@ mod tests {
     fn a_first_schedule_opens_the_first_entrance_floor() {
         let mut records = TowerRecords::default();
         let mut run = TowerProgress::default();
-        let next = Some(TowerScheduleId(SCHEDULE));
+        let next = first_run(SCHEDULE);
 
         refresh_schedule(&mut records, &mut run, next, &entrance());
 
@@ -612,12 +668,7 @@ mod tests {
         let mut run = TowerProgress { state: RunState::InLevel, ..chosen() };
         let before = run.clone();
 
-        refresh_schedule(
-            &mut records,
-            &mut run,
-            Some(TowerScheduleId(SCHEDULE)),
-            &entrance(),
-        );
+        refresh_schedule(&mut records, &mut run, first_run(SCHEDULE), &entrance());
 
         let pending = TowerProgress { reset_pending: true, ..before };
         assert_eq!(run, pending);
@@ -635,12 +686,7 @@ mod tests {
 
             let mut kept = run.clone();
 
-            refresh_schedule(
-                &mut records,
-                &mut kept,
-                Some(TowerScheduleId(SCHEDULE)),
-                &entrance(),
-            );
+            refresh_schedule(&mut records, &mut kept, first_run(SCHEDULE), &entrance());
 
             assert_eq!(kept, run);
         }
@@ -680,7 +726,7 @@ mod tests {
 
         records.schedule = Some(TowerScheduleId(25));
 
-        let next = Some(TowerScheduleId(26));
+        let next = first_run(26);
         refresh_schedule(
             &mut records,
             &mut TowerProgress::default(),
@@ -702,7 +748,7 @@ mod tests {
 
         records.schedule = Some(TowerScheduleId(224));
 
-        let pinned = Some(TowerScheduleId(112));
+        let pinned = first_run(112);
         refresh_schedule(
             &mut records,
             &mut TowerProgress::default(),
@@ -720,7 +766,7 @@ mod tests {
         let mut records = with_floors(1);
 
         for id in 2..=40 {
-            let next = Some(TowerScheduleId(id));
+            let next = first_run(id);
             refresh_schedule(
                 &mut records,
                 &mut TowerProgress::default(),
@@ -960,7 +1006,7 @@ mod tests {
     #[test]
     fn a_schedule_change_clears_the_statistic() {
         let mut records = with_floors(PREVIOUS_SCHEDULE);
-        let next = Some(TowerScheduleId(SCHEDULE));
+        let next = first_run(SCHEDULE);
 
         refresh_schedule(&mut records, &mut chosen(), next, &entrance());
 

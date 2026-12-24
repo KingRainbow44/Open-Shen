@@ -47,6 +47,7 @@ message TowerCompBin
   field 7 daily_offers map<uint32,TowerBuffListBin> repeated
   field 8 daily_offers_cleared_ms uint64 implicit
   field 9 overworld_avatars AvatarStateBin repeated
+  field 10 schedule_repeat uint32 implicit
 message TowerProgressBin
   field 1 floor_id uint32 implicit
   field 2 level_index uint32 implicit
