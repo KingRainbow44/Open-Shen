@@ -444,9 +444,10 @@ pub use excel::quest::{
 pub use excel::quest_type::{QuestCondType, QuestContentType, QuestExecType, TypeName, TypeNamed};
 pub use excel::reward::RewardRow;
 pub use excel::role_combat::{
-    RoleCombatAvatarConfigRow, RoleCombatChanceEffectRow, RoleCombatChanceRow,
-    RoleCombatDifficultyRow, RoleCombatExtraLevelTargetRow, RoleCombatFightEntry,
-    RoleCombatFightRuleRow, RoleCombatLevelRow, RoleCombatRewardRow, RoleCombatScheduleRow,
+    RoleCombatAvatarConfigRow, RoleCombatBuildRow, RoleCombatBuildTagRow,
+    RoleCombatChanceEffectRow, RoleCombatChanceRow, RoleCombatDifficultyRow,
+    RoleCombatExtraLevelTargetRow, RoleCombatFightEntry, RoleCombatFightRuleRow,
+    RoleCombatLevelRow, RoleCombatRewardRow, RoleCombatScheduleRow,
 };
 pub use excel::scene::{
     AreaTerrainType, CityRow, HexenzirkelTopicRow, LevelTagGroup, LevelTagGroupsRow, LevelTagRow,

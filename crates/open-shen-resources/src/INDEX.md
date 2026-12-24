@@ -482,7 +482,8 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
 - `excel/role_combat.rs`: 082's client rows: `RoleCombatScheduleRow`, `RoleCombatAvatarConfigRow`
   (guests and opening characters), `RoleCombatDifficultyRow`, `RoleCombatFightRuleRow` with its
   weighted `RoleCombatFightEntry`, `RoleCombatLevelRow`, `RoleCombatExtraLevelTargetRow`,
-  `RoleCombatRewardRow`, `RoleCombatChanceRow` and `RoleCombatChanceEffectRow` (the caches between
+  `RoleCombatRewardRow`, `RoleCombatBuildTagRow` and `RoleCombatBuildRow` (a blessing's steps and
+  their builds), `RoleCombatChanceRow` and `RoleCombatChanceEffectRow` (the caches between
   acts).
 - `excel/scene.rs`: `SceneRow` with type, subtype, `isAllowMapMarkPoint`, `isDeleteMapMarkPoint`,
   `levelEntityConfig`, `safePoint`,

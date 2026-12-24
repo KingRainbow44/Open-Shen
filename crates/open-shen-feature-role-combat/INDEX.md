@@ -20,17 +20,19 @@ settle, the season's record with its round rewards, and the save parts.
 - `src/echo/persist.rs`: The `feature-role-combat/echo` save part.
 - `src/echo/trial.rs`: `EchoRun`, a stage under way: `check_echo`, `begin_echo`, `echo_team`,
   `echo_waves`, the phase and restart steps, and `on_echo_won`, which pays the first clear.
-- `src/event/chance.rs`: The Mystery Caches: `offered_chances` (the ones whose every effect we
-  apply) and `open_chance`, a cache's effects on the run.
+- `src/event/blessing.rs`: The Brilliant Blessings: `next_steps`, the Blessing Level, and
+  `ActBlessings`, the ability groups and server global values the owned ones put on an act's team.
+- `src/event/chance.rs`: The Mystery Caches: `offered_chances` (the plain or rare ones whose every
+  effect we apply) and `open_chance`, a cache's effects on the run.
 - `src/event/handlers.rs`: The requests between acts, each answered after the 312 it causes: the
   reward avatar pick (666) and refresh (614), event select (25191), event detail (6253), the card
   pick (26711), draw again (3156) and skip (22557).
 - `src/event/mod.rs`: `Event`, `CardKind` and `Card`; the queue a run draws, opening an event for
   its cost and taking one of its cards; `sample`, a few different items at random.
-- `src/fight/level.rs`: `Act`, the level roll of a round from its fight rule (`roll_level`), the
+- `src/fight/level.rs`: `Act`, the levels a round offers from its fight rule (`roll_fights`), the
   arcana rules and an act's opponent level.
 - `src/fight/mod.rs`: For the game's seam: `act_dungeon`, `begin_act`, `arrive_in_act`,
-  `leave_act`, `act_under_way`, `has_run`, `season_over` and `act_team`; `check_fight_team`, a
+  `leave_act`, `act_under_way`, `has_run`, `season_over`, `act_blessings` and `act_team`; `check_fight_team`, a
   24372 team against the Principal Cast and its vigor.
 - `src/fight/settle.rs`: `ActOutcome`, `ActReport` and `on_act_settled`: a won act's coin paid once,
   the run moved on, and the `RoleCombatSettleInfo` of `DungeonSettleNotify`.

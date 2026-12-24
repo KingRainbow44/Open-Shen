@@ -1,5 +1,6 @@
 //! The Theater's acts: entering an act's dungeon with its team, leaving it, and the settle info.
 
+mod blessing;
 mod echo;
 mod stage;
 
@@ -58,6 +59,7 @@ pub(super) fn register(r: &mut Registrar) {
     r.on_event(on_reaction);
     // A logout's `LeftScene` is queued behind the save, so the act's mirrors go here first.
     r.on_player(PlayerPhase::Leaving, recall);
+    blessing::register(r);
     echo::register(r);
     stage::register(r);
 }
@@ -260,6 +262,7 @@ fn on_joining(world: &mut World, player: Entity, scene_id: SceneId) {
         lend_guests(world, player);
         arrive_in_act(world, player, dungeon_id);
         field_team(world, player);
+        blessing::bless(world, player);
         stage_act(world, player, scene);
     } else if is_of_type(world, scene, LOUNGE_DUNGEON) {
         clear_finished_run(world, player);
@@ -327,6 +330,7 @@ fn on_left_scene(world: &mut World, event: &LeftScene) {
 
 /// The act's mirrors and guests go, and the player's own team comes back.
 fn recall(world: &mut World, player: Entity) {
+    blessing::lift(world, player);
     let trials = trial::remove_by_grant(world, player, GRANT, DelNotify::Send);
     let mirrors = mirror::remove_kind(world, player, MIRROR_KIND);
     if trials > 0 || mirrors > 0 {
@@ -467,22 +471,26 @@ mod tests {
         ActionReasonType, CharMasterStartLevelReq, CharMasterStartLevelRsp,
         CharMasterUnlockLevelReq, CharMasterUnlockLevelRsp, EnterSceneDoneReq, EnterSceneDoneRsp,
         EnterSceneReadyReq, EnterSceneReadyRsp, PostEnterSceneReq, PostEnterSceneRsp,
-        RoleCombatAvatarPick, RoleCombatDataNotify, RoleCombatScheduleDetailNotify,
-        RoleCombatSelectAvatarReq, RoleCombatSetFightTeamReq, RoleCombatSetFightTeamRsp,
+        RoleCombatAvatarPick, RoleCombatDataNotify, RoleCombatEventDetailReq,
+        RoleCombatEventDetailRsp, RoleCombatScheduleDetailNotify, RoleCombatSelectAvatarReq,
+        RoleCombatSelectCardReq, RoleCombatSelectCardRsp, RoleCombatSelectEventReq,
+        RoleCombatSelectEventRsp, RoleCombatSetFightTeamReq, RoleCombatSetFightTeamRsp,
         RoleCombatState, RoleCombatSurrenderRsp, SceneInitFinishReq, SceneInitFinishRsp,
     };
     use open_shen_resources::{
         CharMasterLevelRow, CharMasterOverallRow, CharMasterTables, DungeonChallengeRow,
         DungeonRow, DungeonTables, LocalTime, ResourcePack, RoleCombatAvatarConfigRow,
-        RoleCombatDifficultyRow, RoleCombatExtraLevelTargetRow, RoleCombatFightEntry,
-        RoleCombatFightMonster, RoleCombatFightRuleRow, RoleCombatLevelFightRow,
-        RoleCombatLevelRow, RoleCombatRoundRow, RoleCombatScheduleRow, RoleCombatTables, SceneRow,
-        SceneTables, Table,
+        RoleCombatBuildRow, RoleCombatBuildTagRow, RoleCombatDifficultyRow,
+        RoleCombatExtraLevelTargetRow, RoleCombatFightEntry, RoleCombatFightMonster,
+        RoleCombatFightRuleRow, RoleCombatLevelFightRow, RoleCombatLevelRow, RoleCombatRoundRow,
+        RoleCombatScheduleRow, RoleCombatTables, SceneRow, SceneTables, Table, key_hash,
     };
     use open_shen_types::{
         AvatarId, ClientSeq, ConfigId, DungeonId, GroupId, ItemCount, ItemId, MonsterId, SceneId,
         SceneType, Uid, UnixMillis,
     };
+    use open_shen_world_ability::grant::group::teams_of;
+    use open_shen_world_ability::{AbilityGroups, GroupTarget, ServerGlobalValues};
     use open_shen_world_dungeon::{FailReason, ReturnPoint, SettleResult};
     use open_shen_world_group::challenge::{
         self, ChallengeFinished, ChallengeId, ChallengeIndex, ChallengeResult,
@@ -530,6 +538,12 @@ mod tests {
     /// The one target of each act, Swirl twice.
     const SWIRL_TARGET: u32 = 1;
     const SWIRL_ROW_COIN: u32 = 20;
+    const BLESSING: u32 = 1;
+    /// A group of the minimal pack, which has the level's too.
+    const BLESSING_GROUP: &str = "ActivityAbility_RoleCombat_Blessing_Stream";
+    const LEVEL_GROUP: &str = "ActivityAbility_RoleCombat_BlessingRestrain";
+    const BLESSING_VALUE: &str = "SGV_RoleCombat_Blessing_Stream_Base";
+    const LEVEL_VALUE: &str = "SGV_RoleCombat_Blessing_TotalLevel";
 
     const ACT_SCENE_SCRIPT: &str = "
 scene_config = {
@@ -571,6 +585,7 @@ suites = { { monsters = {}, gadgets = {}, rand_weight = 100 } }
             avatar_config_id: 1,
             trial_ids: vec![GUEST.0],
             opening_avatar_ids: vec![HERO.0],
+            special_guest_ids: Vec::new(),
         };
         pack.set_role_combat(RoleCombatTables {
             schedules: Table::from_rows("schedules", vec![schedule]).unwrap(),
@@ -582,6 +597,8 @@ suites = { { monsters = {}, gadgets = {}, rand_weight = 100 } }
             fights: Table::from_rows("fights", vec![one_opponent()]).unwrap(),
             rounds: Table::from_rows("rounds", per_round(acts, act_round)).unwrap(),
             echoes: echo_tables(),
+            build_tags: Table::from_rows("build tags", vec![blessing_step()]).unwrap(),
+            builds: Table::from_rows("builds", vec![blessing()]).unwrap(),
             ..RoleCombatTables::default()
         });
 
@@ -659,7 +676,30 @@ suites = { { monsters = {}, gadgets = {}, rand_weight = 100 } }
             difficulty_id: DIFFICULTY,
             round_count: u32::try_from(acts.len()).unwrap(),
             fight_pool_id: FIGHT_POOL,
+            fight_count: 1,
+            event_count: 1,
+            build_groups: vec![BLESSING],
             ..RoleCombatDifficultyRow::default()
+        }
+    }
+
+    /// The one event beside an act, free of charge.
+    fn blessing_step() -> RoleCombatBuildTagRow {
+        RoleCombatBuildTagRow {
+            id: 1,
+            group: BLESSING,
+            step: 1,
+            build_ids: vec![1],
+            ..RoleCombatBuildTagRow::default()
+        }
+    }
+
+    fn blessing() -> RoleCombatBuildRow {
+        RoleCombatBuildRow {
+            id: 1,
+            ability_group: BLESSING_GROUP.to_owned(),
+            team_values: vec![(BLESSING_VALUE.to_owned(), 1.0)],
+            ..RoleCombatBuildRow::default()
         }
     }
 
@@ -1385,6 +1425,49 @@ suites = { { monsters = {}, gadgets = {}, rand_weight = 100 } }
         assert!(!is_specified(&fixture.world, player));
         assert_eq!(fixture.world.get::<ActiveTeam>(player), Some(&own));
         assert!(!act_under_way(&fixture.world, player));
+    }
+
+    /// Takes the queue's blessing between two acts.
+    fn take_the_blessing(fixture: &mut Fixture) {
+        let drawn: RoleCombatSelectEventRsp = request(fixture, RoleCombatSelectEventReq::default());
+        let detail = RoleCombatEventDetailReq { index: 1, ..RoleCombatEventDetailReq::default() };
+        let opened: RoleCombatEventDetailRsp = request(fixture, detail);
+        let taken: RoleCombatSelectCardRsp = request(fixture, RoleCombatSelectCardReq::default());
+
+        assert_eq!([drawn.retcode, opened.retcode, taken.retcode], [0; 3]);
+    }
+
+    fn team_groups(fixture: &Fixture) -> Vec<String> {
+        let held = fixture.world.get::<AbilityGroups>(fixture.player);
+
+        held.map_or_else(Vec::new, |held| {
+            held.held(GroupTarget::Team).iter().cloned().collect()
+        })
+    }
+
+    #[test]
+    fn a_blessing_rides_on_the_act_s_team_entity_and_is_gone_in_the_lounge() {
+        let mut fixture = in_the_lounge();
+        take_the_blessing(&mut fixture);
+        let shown = |fixture: &Fixture| -> Vec<Option<f32>> {
+            let team = teams_of(&fixture.world, fixture.player)[0];
+            let values = fixture.world.get::<ServerGlobalValues>(team);
+
+            [BLESSING_VALUE, LEVEL_VALUE]
+                .map(|key| values.and_then(|values| values.get(key_hash(key))))
+                .to_vec()
+        };
+
+        start_fight_in(&mut fixture);
+        transfer(&mut fixture);
+        let in_act = (team_groups(&fixture), shown(&fixture));
+        let _: RoleCombatQuitStageRsp = request(&mut fixture, RoleCombatQuitStageReq::default());
+        transfer(&mut fixture);
+        let in_lounge = (team_groups(&fixture), shown(&fixture));
+
+        let groups = vec![LEVEL_GROUP.to_owned(), BLESSING_GROUP.to_owned()];
+        assert_eq!(in_act, (groups, vec![Some(1.0), Some(1.0)]));
+        assert_eq!(in_lounge, (Vec::new(), vec![None, None]));
     }
 
     #[test]

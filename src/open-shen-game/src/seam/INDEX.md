@@ -605,6 +605,9 @@ and info hooks, and the moderation callout.
   world-gadget's `ReunionPrivilegeRead` over feature-reunion's `privilege_valid`.
 - `reunion_brief.rs`: The always-built `ReunionBriefInfoReq` fallback (official's no-reunion
   reply, `is_activate` false); feature-reunion's own handler replaces it when registered.
+- `role_combat/blessing.rs`: With feature-role-combat, `act_blessings` on the team that fights an
+  act: its values seeded as the act's team entity spawns, its ability groups attached on joining the
+  act and detached on leaving.
 - `role_combat/echo/mod.rs`: With feature-role-combat, an Envisaged Echoes stage: the start, restart and
   next phase requests, the character and lent companions fielded and recalled, and the settle's detail.
 - `role_combat/echo/stage.rs`: A phase's waves in its scene: each spawned once the last is gone, the last

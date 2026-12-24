@@ -7,7 +7,7 @@ use open_shen_resources::{RoleCombatDifficultyRow, RoleCombatTables};
 use open_shen_types::{AvatarId, DungeonId, Retcode};
 
 use crate::event::{Event, sample};
-use crate::fight::level::{Act, roll_level, roll_rule, tarot_rules};
+use crate::fight::level::{Act, roll_fights, roll_rule, tarot_rules};
 use crate::fight::settle::ActOutcome;
 use crate::fight::target::TargetProgress;
 use crate::run::cast::{Cast, CastSource, Member, VIGOR};
@@ -15,7 +15,7 @@ use crate::{DifficultyId, ScheduleId};
 
 const FIRST_ROUND: u32 = 1;
 /// How many alternates a won act offers to join the Principal Cast.
-const REWARD_AVATARS: u32 = 3;
+const REWARD_AVATARS: u32 = 2;
 
 /// The client's run state enum, with its wire values.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -107,8 +107,8 @@ pub(crate) struct Run {
     pub(crate) won_rounds: u32,
     /// The act picked or entered last, its level 0 before the first.
     pub(crate) act: Act,
-    /// The level the next round's own act rolled.
-    pub(crate) next_level: u32,
+    /// The levels the next round offers to fight.
+    pub(crate) next_levels: Vec<u32>,
     pub(crate) tarots: Vec<TarotAct>,
     pub(crate) star_rounds: Vec<u32>,
     /// The last act team the page had accepted, fielded when the act is entered.
@@ -120,6 +120,10 @@ pub(crate) struct Run {
     pub(crate) picked: Option<usize>,
     pub(crate) event_refreshes: u32,
     pub(crate) chances: Vec<u32>,
+    /// The `RoleCombatBuildRow`s taken, in order.
+    pub(crate) builds: Vec<u32>,
+    /// How many alternates past the difficulty's count the cast pick brought.
+    pub(crate) extra_alternates: u32,
     pub(crate) effects: Effects,
     pub(crate) fight: Fight,
     /// Unsaved: the fight's targets, counted from 0 on each arrival.
@@ -134,7 +138,7 @@ impl Run {
         cast: Cast,
     ) -> Self {
         let alternates = u32::try_from(cast.alternates.len()).unwrap_or(u32::MAX);
-        let extra = alternates
+        let extra_alternates = alternates
             .saturating_sub(difficulty.alternate_count)
             .min(difficulty.extra_alternates);
 
@@ -144,18 +148,20 @@ impl Run {
             state: RunState::ReadySelectCard,
             principal: cast.principal.into_iter().map(Member::fresh).collect(),
             alternates: cast.alternates,
-            coin: difficulty.opening_coin + extra * difficulty.extra_alternate_coin,
+            coin: difficulty.opening_coin + extra_alternates * difficulty.extra_alternate_coin,
+            extra_alternates,
             event_refreshes: difficulty.event_refreshes,
             ..Self::default()
         }
     }
 
-    pub(crate) fn roll_next_level(&mut self, tables: &RoleCombatTables, rng: &mut WorldRng) {
-        let pool = tables
+    pub(crate) fn roll_next_levels(&mut self, tables: &RoleCombatTables, rng: &mut WorldRng) {
+        self.next_levels = tables
             .difficulties
             .get(self.difficulty.0)
-            .map_or(0, |row| row.fight_pool_id);
-        self.next_level = roll_level(tables, pool, self.next_round(), rng).unwrap_or(0);
+            .map_or_else(Vec::new, |row| {
+                roll_fights(tables, row, self.next_round(), rng)
+            });
     }
 
     pub(crate) fn next_round(&self) -> u32 {
@@ -165,14 +171,13 @@ impl Run {
     /// The acts to choose from: the round's own, then every open arcana act.
     pub(crate) fn fights(&self) -> Vec<Act> {
         let round = self.next_round();
-        let own = Act { level: self.next_level, round, tarot: 0 };
+        let own = self.next_levels.iter();
         let tarots = (1..)
             .zip(&self.tarots)
             .filter(|(_, act)| !act.is_won)
             .map(|(tarot, act)| Act { level: act.level, round, tarot });
 
-        std::iter::once(own)
-            .filter(|act| act.level != 0)
+        own.map(|level| Act { level: *level, round, tarot: 0 })
             .chain(tarots)
             .collect()
     }
@@ -262,7 +267,7 @@ impl Run {
 
         self.open_tarots(tables, rng);
         if !self.act.is_tarot() {
-            self.roll_next_level(tables, rng);
+            self.roll_next_levels(tables, rng);
         }
 
         self.offer_avatars(forbidden, rng);

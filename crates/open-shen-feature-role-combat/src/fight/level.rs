@@ -1,10 +1,17 @@
 //! The levels a run rolls from its difficulty's pools.
 
 use open_shen_ecs::prelude::*;
-use open_shen_resources::{RoleCombatFightRuleRow, RoleCombatLevelRow, RoleCombatTables};
+use open_shen_resources::{
+    RoleCombatDifficultyRow, RoleCombatFightRuleRow, RoleCombatLevelRow, RoleCombatTables,
+};
+
+use crate::event::sample;
 
 /// Opponents spawn one level above their rule's.
 const LEVEL_LIFT: u32 = 1;
+/// How often a round offers its elite act.
+const ELITE_PERCENT: u32 = 10;
+const ARCANA_ELITE_PERCENT: u32 = 30;
 
 /// One act of a run: its level, and the round or arcana act it is.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -22,39 +29,67 @@ impl Act {
     }
 }
 
-/// A round's level: a tag by weight, then any of the tag's levels that has a fight.
-pub(crate) fn roll_level(
+/// The levels a round offers to fight, up to the difficulty's count.
+///
+/// Its elite act takes the last place now and then.
+pub(crate) fn roll_fights(
     tables: &RoleCombatTables,
-    pool_id: u32,
+    difficulty: &RoleCombatDifficultyRow,
     round: u32,
     rng: &mut WorldRng,
-) -> Option<u32> {
-    let rule = fight_rules(tables, pool_id).find(|rule| rule.round == round)?;
+) -> Vec<u32> {
+    let Some(rule) = fight_rules(tables, difficulty.fight_pool_id).find(|rule| rule.round == round)
+    else {
+        return Vec::new();
+    };
 
-    roll_rule(tables, rule, rng)
+    let mut pools = level_pools(tables, rule);
+    let ordinary = pools.next().unwrap_or_default();
+    let elites = pools.next().unwrap_or_default();
+
+    let count = difficulty.fight_count.max(1);
+    let mut fights = sample(&ordinary, count, rng);
+    let elite_percent = if difficulty.tarot_pool_id == 0 {
+        ELITE_PERCENT
+    } else {
+        ARCANA_ELITE_PERCENT
+    };
+    if rng.chance(elite_percent, 100) {
+        let others = usize::try_from(count - 1).unwrap_or(usize::MAX);
+        fights.truncate(others);
+        fights.extend(sample(&elites, 1, rng));
+    }
+
+    fights
 }
 
+/// Any level of an arcana act's rule.
 pub(crate) fn roll_rule(
     tables: &RoleCombatTables,
     rule: &RoleCombatFightRuleRow,
     rng: &mut WorldRng,
 ) -> Option<u32> {
-    let tags: Vec<(&[u32], u32)> = rule
-        .entries
+    let levels: Vec<u32> = level_pools(tables, rule).flatten().collect();
+
+    sample(&levels, 1, rng).pop()
+}
+
+/// The levels of each entry of a rule that have a fight, its ordinary ones first.
+fn level_pools(
+    tables: &RoleCombatTables,
+    rule: &RoleCombatFightRuleRow,
+) -> impl Iterator<Item = Vec<u32>> {
+    rule.entries
         .iter()
         .filter(|entry| !entry.tag_list.is_empty())
-        .map(|entry| (entry.tag_list.as_slice(), entry.weight))
-        .collect();
-    let tags = rng.pick_weighted(&tags)?;
+        .map(|entry| {
+            let levels = tables.levels.iter();
 
-    let levels: Vec<(u32, u32)> = tables
-        .levels
-        .iter()
-        .filter(|level| tags.contains(&level.tag) && has_fight(tables, level))
-        .map(|level| (level.id, 1))
-        .collect();
-
-    rng.pick_weighted(&levels).copied()
+            levels
+                .filter(|level| entry.tag_list.contains(&level.tag) && has_fight(tables, level))
+                .map(|level| level.id)
+                .collect()
+        })
 }
 
 /// The arcana acts of a difficulty, in the order their rounds open them.
@@ -109,26 +144,43 @@ mod tests {
     use super::*;
     use crate::testing::*;
 
-    fn rolled(pool_id: u32, round: u32) -> BTreeSet<Option<u32>> {
+    /// What `DIFFICULTY` offers for `round` over many rolls, `fight_pool_id` in place of its own.
+    fn rolled(fight_pool_id: u32, round: u32) -> BTreeSet<Vec<u32>> {
         let tables = role_combat_tables();
+        let row = tables.difficulties.get(DIFFICULTY).unwrap();
+        let row = RoleCombatDifficultyRow { fight_pool_id, ..row.clone() };
 
-        (0..64)
-            .map(|seed| roll_level(&tables, pool_id, round, &mut WorldRng::from_seed(seed)))
+        (0..256)
+            .map(|seed| {
+                let mut fights = roll_fights(&tables, &row, round, &mut WorldRng::from_seed(seed));
+                fights.sort_unstable();
+
+                fights
+            })
             .collect()
     }
 
     #[test]
-    fn a_round_rolls_every_level_of_its_tag_that_has_a_fight() {
+    fn a_round_offers_its_ordinary_levels_and_now_and_then_the_elite_one_for_one_of_them() {
         assert_eq!(
             rolled(FIGHT_POOL, 1),
-            BTreeSet::from([Some(FIRST_LEVEL), Some(OTHER_FIRST_LEVEL)])
+            BTreeSet::from([
+                vec![FIRST_LEVEL, OTHER_FIRST_LEVEL],
+                vec![FIRST_LEVEL, ELITE_LEVEL],
+                vec![OTHER_FIRST_LEVEL, ELITE_LEVEL],
+            ])
         );
     }
 
     #[test]
-    fn a_round_past_the_pool_or_pool_0_rolls_nothing() {
-        assert_eq!(rolled(FIGHT_POOL, 9), BTreeSet::from([None]));
-        assert_eq!(rolled(0, 1), BTreeSet::from([None]));
+    fn a_boss_round_offers_its_one_level() {
+        assert_eq!(rolled(FIGHT_POOL, 2), BTreeSet::from([vec![SECOND_LEVEL]]));
+    }
+
+    #[test]
+    fn a_round_past_the_pool_or_pool_0_offers_nothing() {
+        assert_eq!(rolled(FIGHT_POOL, 9), BTreeSet::from([Vec::new()]));
+        assert_eq!(rolled(0, 1), BTreeSet::from([Vec::new()]));
     }
 
     #[test]

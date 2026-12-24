@@ -1,7 +1,23 @@
-use serde::Deserialize;
+use serde::de::Error;
+use serde::{Deserialize, Deserializer};
 
 use crate::excel::tower::{LocalTime, local_time};
 use crate::table::Row;
+
+/// Reads `SGV_A:1,SGV_B:0`, the values a blessing sets on the team.
+fn team_values<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Vec<(String, f32)>, D::Error> {
+    let text = String::deserialize(deserializer)?;
+    let pair = |entry: &str| {
+        let (key, value) = entry.split_once(':')?;
+
+        Some((key.to_owned(), value.parse().ok()?))
+    };
+
+    text.split(',')
+        .filter(|entry| !entry.is_empty())
+        .map(|entry| pair(entry).ok_or_else(|| D::Error::custom(format!("bad value {entry:?}"))))
+        .collect()
+}
 
 /// One Imaginarium Theater season.
 ///
@@ -41,6 +57,9 @@ pub struct RoleCombatAvatarConfigRow {
     /// The characters that open a run in its Principal Cast.
     #[serde(rename = "OMCLHELACMN")]
     pub opening_avatar_ids: Vec<u32>,
+    /// The special guest stars, whom the season's elements don't bind.
+    #[serde(rename = "DJJFLFAGABA")]
+    pub special_guest_ids: Vec<u32>,
 }
 
 impl Row for RoleCombatAvatarConfigRow {
@@ -69,7 +88,11 @@ pub struct RoleCombatDifficultyRow {
     pub opening_coin: u32,
     #[serde(rename = "PJDADHIPIML")]
     pub extra_alternate_coin: u32,
+    /// How many acts of its own a round may offer.
     #[serde(rename = "FFOGNOJKBIN")]
+    pub fight_count: u32,
+    /// How many other events a round offers beside them.
+    #[serde(rename = "LHGLDEKBFNA")]
     pub event_count: u32,
     #[serde(rename = "PBGGIJOGJEI")]
     pub event_refreshes: u32,
@@ -78,6 +101,12 @@ pub struct RoleCombatDifficultyRow {
     /// 0 on a difficulty without arcana acts.
     #[serde(rename = "DANLNCPJFNJ")]
     pub tarot_pool_id: u32,
+    /// The blessings its events offer, by `RoleCombatBuildTagRow::group`.
+    #[serde(rename = "JLAKFOGFEEF")]
+    pub build_groups: Vec<u32>,
+    /// The blessing levels each extra alternate adds.
+    #[serde(rename = "HIHIABHMJNG")]
+    pub extra_alternate_levels: u32,
 }
 
 impl Row for RoleCombatDifficultyRow {
@@ -194,6 +223,8 @@ impl Row for RoleCombatRewardRow {
 #[serde(default)]
 pub struct RoleCombatChanceRow {
     pub id: u32,
+    /// The kind of draw that may offer it.
+    pub tag: u32,
     #[serde(rename = "KOGFKMOIIML")]
     pub effect_ids: Vec<u32>,
     /// Does it take one of its effects at random, instead of all of them?
@@ -226,5 +257,54 @@ impl Row for RoleCombatChanceEffectRow {
 
     fn key(&self) -> u32 {
         self.effect_id
+    }
+}
+
+/// One step of a blessing, which an event offers.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(default)]
+pub struct RoleCombatBuildTagRow {
+    pub id: u32,
+    #[serde(rename = "KOJEAAOACBI")]
+    pub group: u32,
+    /// 1 to 4, taken in order.
+    #[serde(rename = "BPKPIMCJMMD")]
+    pub step: u32,
+    #[serde(rename = "DKDHIHAFMKK")]
+    pub cost: u32,
+    /// The `RoleCombatBuildRow`s to choose from.
+    #[serde(rename = "KBPDGPAJNEK")]
+    pub build_ids: Vec<u32>,
+    /// Owning any of these opens the step. Empty when it needs none.
+    #[serde(rename = "AMPECLJDNIC")]
+    pub needed_build_ids: Vec<u32>,
+}
+
+impl Row for RoleCombatBuildTagRow {
+    type Key = u32;
+
+    fn key(&self) -> u32 {
+        self.id
+    }
+}
+
+/// A Brilliant Blessing.
+#[derive(Clone, Debug, Default, PartialEq, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct RoleCombatBuildRow {
+    pub id: u32,
+    pub ability_group: String,
+    #[serde(rename = "LHCBEKPABNF", deserialize_with = "team_values")]
+    pub team_values: Vec<(String, f32)>,
+    /// Does it strengthen every blessing's base effect?
+    #[serde(rename = "KMLJLMNNFNC")]
+    pub strengthens_all: bool,
+}
+
+impl Row for RoleCombatBuildRow {
+    type Key = u32;
+
+    fn key(&self) -> u32 {
+        self.id
     }
 }

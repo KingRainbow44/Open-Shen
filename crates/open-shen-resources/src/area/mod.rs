@@ -118,9 +118,10 @@ use crate::excel::player::{
 };
 use crate::excel::reward::RewardRow;
 use crate::excel::role_combat::{
-    RoleCombatAvatarConfigRow, RoleCombatChanceEffectRow, RoleCombatChanceRow,
-    RoleCombatDifficultyRow, RoleCombatExtraLevelTargetRow, RoleCombatFightRuleRow,
-    RoleCombatLevelRow, RoleCombatRewardRow, RoleCombatScheduleRow,
+    RoleCombatAvatarConfigRow, RoleCombatBuildRow, RoleCombatBuildTagRow,
+    RoleCombatChanceEffectRow, RoleCombatChanceRow, RoleCombatDifficultyRow,
+    RoleCombatExtraLevelTargetRow, RoleCombatFightRuleRow, RoleCombatLevelRow, RoleCombatRewardRow,
+    RoleCombatScheduleRow,
 };
 use crate::excel::scene::{
     AreaTerrainType, CityRow, HexenzirkelTopicRow, LevelTagGroupsRow, LevelTagRow, MapAreaRow,
@@ -459,6 +460,8 @@ const ROLE_COMBAT_DIFFICULTY_EXCEL: &str =
     "ExcelBinOutput/RoleCombatDifficultyExcelConfigData.json";
 const ROLE_COMBAT_FIGHT_RULE_EXCEL: &str = "ExcelBinOutput/RoleCombatFightRuleExcelConfigData.json";
 const ROLE_COMBAT_REWARD_EXCEL: &str = "ExcelBinOutput/RoleCombatRewardExcelConfigData.json";
+const ROLE_COMBAT_BUILD_EXCEL: &str = "ExcelBinOutput/RoleCombatBuildExcelConfigData.json";
+const ROLE_COMBAT_BUILD_TAG_EXCEL: &str = "ExcelBinOutput/RoleCombatBuildTagExcelConfigData.json";
 const ROLE_COMBAT_CHANCE_EXCEL: &str = "ExcelBinOutput/RoleCombatChanceExcelConfigData.json";
 const ROLE_COMBAT_CHANCE_EFFECT_EXCEL: &str =
     "ExcelBinOutput/RoleCombatChanceEffectExcelConfigData.json";
@@ -843,6 +846,8 @@ pub struct RoleCombatTables {
     pub rewards: Table<RoleCombatRewardRow>,
     pub chances: Table<RoleCombatChanceRow>,
     pub chance_effects: Table<RoleCombatChanceEffectRow>,
+    pub build_tags: Table<RoleCombatBuildTagRow>,
+    pub builds: Table<RoleCombatBuildRow>,
     /// The optional `Server/RoleCombatLevelFight.json`, keyed by preview and level type.
     pub fights: Table<RoleCombatLevelFightRow>,
     /// The optional `Server/RoleCombatRound.json`, keyed by difficulty, round and arcana index.
@@ -1982,6 +1987,8 @@ impl RoleCombatTables {
             rewards: load.read_table(ROLE_COMBAT_REWARD_EXCEL),
             chances: load.read_table(ROLE_COMBAT_CHANCE_EXCEL),
             chance_effects: load.read_table(ROLE_COMBAT_CHANCE_EFFECT_EXCEL),
+            build_tags: load.read_table(ROLE_COMBAT_BUILD_TAG_EXCEL),
+            builds: load.read_table(ROLE_COMBAT_BUILD_EXCEL),
             fights,
             rounds,
             echoes: CharMasterTables::default(),
@@ -1999,6 +2006,8 @@ impl RoleCombatTables {
             self.rewards.len(),
             self.chances.len(),
             self.chance_effects.len(),
+            self.build_tags.len(),
+            self.builds.len(),
             self.fights.len(),
             self.rounds.len(),
             self.echoes.levels.len(),

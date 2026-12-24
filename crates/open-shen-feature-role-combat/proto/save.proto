@@ -19,7 +19,7 @@ message RunBin {
   repeated CastBin alternates = 10;
   uint32 won_rounds = 11;
   ActBin act = 12;
-  // 0 in a run saved before rounds rolled their own level, which is dropped.
+  // The one level a round offered before `next_levels`.
   uint32 next_level = 13;
   repeated TarotBin tarots = 14;
   repeated uint32 star_rounds = 15;
@@ -33,6 +33,10 @@ message RunBin {
   EffectsBin effects = 22;
   // How often the season ran before, 0 on the dates its row names.
   uint32 schedule_repeat = 23;
+  repeated uint32 builds = 24;
+  uint32 extra_alternates = 25;
+  // Empty beside an empty `next_level` too in a run that never rolled one, which is dropped.
+  repeated uint32 next_levels = 26;
 }
 
 message CastBin {
@@ -63,6 +67,10 @@ message EventBin {
   ActBin act = 3;
   repeated CastBin avatar_cards = 4;
   repeated uint32 chance_cards = 5;
+  uint32 quality = 6;
+  uint32 offers = 7;
+  uint32 tag = 8;
+  repeated uint32 blessing_cards = 9;
 }
 
 message EffectsBin {

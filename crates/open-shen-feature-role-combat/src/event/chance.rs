@@ -3,6 +3,7 @@
 use open_shen_ecs::prelude::*;
 use open_shen_resources::{RoleCombatChanceEffectRow, RoleCombatTables};
 
+use crate::event::RARE;
 use crate::run::Run;
 
 /// The caches of the seasons since the fourth. Earlier ones are superseded by these.
@@ -68,15 +69,20 @@ impl ChanceEffect {
     }
 }
 
-/// The caches a draw may offer: the reworked ones whose every effect we apply.
-pub(crate) fn offered_chances(tables: &RoleCombatTables) -> Vec<u32> {
+/// The caches a plain or a rare draw may offer: the reworked ones whose every effect we apply.
+pub(crate) fn offered_chances(tables: &RoleCombatTables, quality: u32) -> Vec<u32> {
     tables
         .chances
         .iter()
         .filter(|chance| chance.id % CHANCE_SERIES >= REWORKED_CHANCES)
+        .filter(|chance| is_rare(chance.tag) == (quality == RARE))
         .filter(|chance| effects(tables, chance.id).is_some())
         .map(|chance| chance.id)
         .collect()
+}
+
+fn is_rare(tag: u32) -> bool {
+    matches!(tag, 200..=299 | 2000..=2999)
 }
 
 /// `None` when one of them is an effect we don't apply.
@@ -134,6 +140,7 @@ fn apply(run: &mut Run, effect: ChanceEffect, rng: &mut WorldRng) -> i64 {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::event::PLAIN;
     use crate::testing::*;
 
     fn effect(effect_type: &str, params: &[&str], timing: &str) -> Option<ChanceEffect> {
@@ -172,10 +179,10 @@ mod tests {
 
     #[test]
     fn only_a_reworked_cache_with_known_effects_is_offered() {
-        assert_eq!(
-            offered_chances(&role_combat_tables()),
-            [REFRESH_CHANCE, COIN_CHANCE]
-        );
+        let tables = role_combat_tables();
+
+        assert_eq!(offered_chances(&tables, PLAIN), [REFRESH_CHANCE]);
+        assert_eq!(offered_chances(&tables, RARE), [COIN_CHANCE]);
     }
 
     #[test]
