@@ -33,7 +33,7 @@ use open_shen_world_gadget::chest::blossom;
 use open_shen_world_gadget::chest::boss::{self, BossChestClaim};
 use open_shen_world_gadget::interact::ui::UiInteract;
 use open_shen_world_gadget::interact::{
-    self, InteractKind, InteractOp, InteractPlan, InteractReward, ItemLimit,
+    self, InteractKind, InteractOp, InteractPlan, InteractReward, ItemLimit, deshret_obelisk,
 };
 use open_shen_world_gadget::loot::reward::{self as general_reward, ClaimCost, GeneralRewardPlan};
 use open_shen_world_gadget::loot::trifle::{
@@ -783,6 +783,10 @@ fn act(world: &mut World, player: Entity, plan: InteractPlan) -> Result<(), Retc
         return interact_echo_shell(world, player, plan);
     }
 
+    if plan.kind == InteractKind::DeshretObelisk && plan.op == InteractOp::Finish {
+        return deshret_obelisk::reveal(world, plan);
+    }
+
     let token = match &plan.cost {
         Some(cost) => Some(check_cost(
             world,
@@ -1036,6 +1040,7 @@ const fn reward_reason(kind: InteractKind) -> ActionReasonType {
         InteractKind::OpenChest => ActionReasonType::OPEN_CHEST,
         InteractKind::Gather => ActionReasonType::GATHER,
         InteractKind::Consume
+        | InteractKind::DeshretObelisk
         | InteractKind::EchoShell
         | InteractKind::QuestGadget
         | InteractKind::View => ActionReasonType::GADGET_INTERACT,

@@ -6,12 +6,13 @@ use std::sync::atomic::{AtomicU32, Ordering};
 
 use open_shen_ecs::prelude::*;
 use open_shen_lua::GadgetScript;
-use open_shen_proto::game::Retcode;
+use open_shen_proto::game::{Retcode, WorldChestOpenNotify};
 use open_shen_resources::{ChestDropFixRow, DropTables};
 use open_shen_types::{ConfigId, DropId, GadgetId, GroupId, ItemLimitType, Uid};
 use open_shen_world_group::group::FromGroup;
 use open_shen_world_group::records::GroupRecords;
 use open_shen_world_scene::ids::InScene;
+use open_shen_world_scene::scene::SceneRoot;
 use tracing::{debug, warn};
 
 use crate::gadget::consts::GadgetState;
@@ -362,6 +363,7 @@ pub(crate) fn open(world: &mut World, gadget: Entity, uid: Uid) {
     };
 
     emit(world, opened);
+    announce_opened(world, gadget, &opened);
 
     write_interactable(world, gadget, Interactable::Disabled);
     if let Err(error) = set_state(world, gadget, GadgetState::CHEST_OPENED) {
@@ -375,6 +377,22 @@ pub(crate) fn open(world: &mut World, gadget: Entity, uid: Uid) {
     }
 
     leave_dead(world, gadget);
+}
+
+/// The client takes the chest's Deshret obelisk mark off the map on this.
+fn announce_opened(world: &mut World, gadget: Entity, opened: &ChestOpened) {
+    let in_scene = world.get::<InScene>(gadget);
+    let scene_id = in_scene
+        .and_then(|in_scene| world.get::<SceneRoot>(in_scene.scene))
+        .map_or(0, |root| root.id.0);
+    let notify = WorldChestOpenNotify {
+        scene_id,
+        group_id: opened.group_id.0,
+        config_id: opened.config_id.0,
+        ..WorldChestOpenNotify::default()
+    };
+
+    send(world, Recipient::World { except: None }, notify);
 }
 
 /// A recorded opened chest outranks script and saved state, so a refresh never closes it.
@@ -1241,6 +1259,24 @@ mod tests {
     }
 
     #[test]
+    fn an_opened_chest_is_named_to_the_whole_world() {
+        let (mut harness, _, chest) = harness(OPENABLE);
+        let player = harness.player(OWNER);
+        let id = harness.entity_id(chest);
+        let planned = plan(&harness.world, player, id, InteractOp::Finish).unwrap();
+        apply(&mut harness.world, planned);
+        harness.settle();
+
+        let sent = harness.sent::<WorldChestOpenNotify>();
+        let [(to, notify)] = &sent[..] else {
+            panic!("one notify, not {sent:?}");
+        };
+        assert_eq!(*to, Recipient::World { except: None });
+        let named = (notify.scene_id, notify.group_id, notify.config_id);
+        assert_eq!(named, (3, 7, 1));
+    }
+
+    #[test]
     fn opening_a_chest_follows_the_official_event_and_packet_order() {
         let (mut harness, _, chest) = harness(OPENABLE);
         let player = harness.player(OWNER);
@@ -1252,6 +1288,7 @@ mod tests {
 
         let packets = harness.sent_kinds();
         let order = [
+            MessageKind::WorldChestOpenNotify,
             MessageKind::GadgetStateNotify,
             MessageKind::LifeStateChangeNotify,
             MessageKind::SceneEntityDisappearNotify,

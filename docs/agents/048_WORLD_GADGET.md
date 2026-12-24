@@ -4418,3 +4418,10 @@ In-game checks live in `docs/CATALOGUE.md` (4, World: gadgets) under the feature
 - [12-23-2026] (18:58:00) A controller's `OnClientExecuteReq` sees the uid whose client sent the
   ability action or the request in `context.uid`, 0 before. Official 3.4 passes none, but a
   controller of a newer gadget can need it, as the snowball launcher's does for `CreateVehicle`.
+- [12-23-2026] (20:04:00) Deshret obelisks on `fix/profile-map-friends` (WLD-446), as official
+  `DeshretObeliskComp` and `PlayerSceneComp`. The chests of an argument row are the gadgets of its
+  `groupIdList` whose id is in its `gadgetIdList`, inferred: the loader that builds official's list
+  is not in the sources, and every row of the 7.3 pack matches one-off chests that way.
+  `WorldChestOpenNotify` goes out for every opened chest, before its state change; the 7.3 client
+  takes the chest's mark away on it. Not sent: the chest's `map_layer_id`, which base lacks. In-game
+  check not run.

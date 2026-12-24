@@ -145,6 +145,12 @@ message EnvZonePartBin {
   uint32 animal_num = 2;
 }
 
+// Tag `world-gadget/marked-obelisk`, scope WorldOwner, on the owner's root: 0 before the first.
+message MarkedObeliskCompBin {
+  uint32 group_id = 1;
+  uint32 config_id = 2;
+}
+
 // Tag `world-gadget/vehicles`, scope WorldOwner, on the owner's root: by scene id.
 message OwnerVehiclesCompBin {
   map<uint32, SceneVehiclesPartBin> scenes = 1;

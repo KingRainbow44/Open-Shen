@@ -1083,14 +1083,20 @@ pub(crate) fn load_chunk(world: &mut World, group: Entity) -> Result<(), GroupEr
         .map_err(|error| GroupError::Lua(group_id, error))
 }
 
-/// The script of any scene's block group, by group id alone.
-pub fn block_group_script(world: &mut World, group: GroupId) -> Option<Arc<GroupScript>> {
+/// The scene whose blocks list the group.
+pub fn block_group_scene(world: &World, group: GroupId) -> Option<SceneId> {
     let scripts = world.get_resource::<SceneScripts>()?;
-    let scene = scripts
+
+    scripts
         .0
         .iter()
         .find(|(_, groups)| groups.entries.contains_key(&group))
-        .map(|(scene, _)| *scene)?;
+        .map(|(scene, _)| *scene)
+}
+
+/// The script of any scene's block group, by group id alone.
+pub fn block_group_script(world: &mut World, group: GroupId) -> Option<Arc<GroupScript>> {
+    let scene = block_group_scene(world, group)?;
 
     group_script(world, scene, group).ok()
 }

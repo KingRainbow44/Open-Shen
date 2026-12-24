@@ -343,9 +343,9 @@ pub use excel::gadget::snezhnaya_train::{
     SnezhnayaTrainTrackRow,
 };
 pub use excel::gadget::{
-    GadgetChainRow, GadgetCurveInfo, GadgetCurveRow, GadgetInteractRow, GadgetPropRow, GadgetRow,
-    GatherBundlePoint, GatherBundleRow, GatherRow, GatherSaveType, InteractAction, InteractCond,
-    TREE_TYPES, TreeDropRow, VehicleRow,
+    DeshretObeliskRow, GadgetChainRow, GadgetCurveInfo, GadgetCurveRow, GadgetInteractRow,
+    GadgetPropRow, GadgetRow, GatherBundlePoint, GatherBundleRow, GatherRow, GatherSaveType,
+    InteractAction, InteractCond, TREE_TYPES, TreeDropRow, VehicleRow,
 };
 pub use excel::gcg::{
     GcgArenaScheduleRow, GcgArenaValueRow, GcgBossLevelRow, GcgCardFaceRow, GcgCardRow,

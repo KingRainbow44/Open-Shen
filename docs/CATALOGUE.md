@@ -6789,6 +6789,11 @@ Crates: world-gadget (`interact/view.rs`). Plans: 048, 069. Milestones: M8.
     viewpoint of group 133403728 (config 728001, no `isOneoff` in its script, at 2429 243 4906) and
     view it; log out and back in, walk away until the group unloads and return. The marker stays
     gone and the Archive's Scenery Spots page still lists it.
+- [x] **WLD-446** Deshret obelisks, as official 3.4: touching one marks the unopened chests of its argument row (`DeshretObeliskArgumentExcelConfigData`) on the map for the whole world (`DeshretObeliskChestInfoNotify`), one obelisk at a time and saved with the world's owner. The owner alone may touch it (`NOT_IN_SELF_SCENE`), the marked one again answers 832 and one with every chest opened 833. The marks are sent again on each scene entry, and every opened chest is named to the world (`WorldChestOpenNotify`), which takes its mark away.
+  - unit-tested: world-gadget `an_obelisk_marks_its_unopened_chests_for_the_world_and_only_once`, `an_obelisk_with_every_chest_opened_is_refused_and_not_marked`, `a_guest_cannot_touch_an_obelisk_but_sees_the_owners_marks_on_entry`, `an_opened_chest_is_named_to_the_whole_world`, `opening_a_chest_follows_the_official_event_and_packet_order`, `the_marked_obelisk_is_saved_with_its_owner`, `an_obelisk_shows_its_arguments`; resources `the_real_pack_s_obelisk_rows_name_chest_gadgets`
+  - [ ] **In-game:** `tp @s -1508 45 5622 3` to the obelisk of group 133307176 and touch it; the map
+    opens with treasure marks on that area's unopened chests. Open one of them; its mark goes at
+    once. After a relog the others are still marked, and touching the obelisk again is refused.
 
 ### 4.14 Reward statues and dungeon gadget records
 Crates: world-gadget (`gadget/mod.rs`). Plans: 048, 050. Milestones: M7.

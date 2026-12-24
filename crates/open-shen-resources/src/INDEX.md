@@ -300,8 +300,9 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   defense and their curves), `GadgetCurveRow` by level with `GadgetCurveInfo`, `GadgetChainRow` by
   chain id (with its `buffList`), and `GatherBundleRow` with its `GatherBundlePoint`s (a home tree's
   base gadget and point offsets, padding points kept so indexes match official), `TreeDropRow`
-  keyed by the tree type code `TREE_TYPES` gives each 7.2 `TreeType` name, and `VehicleRow` (a
-  vehicle gadget's feature tag group).
+  keyed by the tree type code `TREE_TYPES` gives each 7.2 `TreeType` name, `VehicleRow` (a
+  vehicle gadget's feature tag group), and `DeshretObeliskRow` (the groups and gadgets of the
+  chests an obelisk marks).
 - `excel/gadget/snezhnaya_train.rs`: 045's `SnezhnayaTrainTables` (`GadgetTables::snezhnaya_trains`,
   each optional): the overall row's player train gadget (`player_train`), the station train
   tracks (`track_of` by scene and gadget), the track curves' route ids (`route_lines`) and the
