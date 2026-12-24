@@ -54,6 +54,8 @@ monster weapons and the monster death pipeline.
   runs world-ability's `owner_killed`; `leaving_with_owner`, 039's `InfoHooks::leaving_with`, takes
   the living alive-by-owner ones out in their owner's disappear. `spawn_at_avatar`
   (`ITEM_USE_MAKE_GADGET`, the game seam's item effect).
+- `src/ability/reborn.rs`: The `GadgetReborn` ability action: after its delay a group's gadget is removed
+  silently and spawned from its script entry again, once however often its distance check asks.
 - `src/ability/system_value.rs`: The `SetSystemValueToOverrideMap` and
   `SetCrystalShieldHpToOverrideMap` ability actions registered in `lib.rs`: a level's
   `ElementCoeffExcelConfigData` value into the running ability's server override map. The level is

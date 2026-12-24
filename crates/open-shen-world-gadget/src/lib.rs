@@ -143,6 +143,7 @@ fn build(r: &mut Registrar) {
     r.on_event(monster::hp_drop::on_hp_ratio_changed);
     r.on_event(monster::hp_drop::on_hp_percent_changed);
     r.on_event(ability::kill_self::on_leave);
+    r.on_event(ability::reborn::on_due);
     r.on_event(vehicle::on_left_scene);
     r.on_event(vehicle::on_phlogiston_changed);
     r.on_event(cannon::on_unscripted_call);
@@ -301,6 +302,9 @@ fn init(world: &mut World, _: &WorldInit) {
             ActionKind::GenerateElemBall,
             ability::elem_ball::generate_elem_ball,
         )
+        .expect("one executor per ability action kind");
+    executors
+        .action(ActionKind::GadgetReborn, ability::reborn::gadget_reborn)
         .expect("one executor per ability action kind");
     executors
         .action(ActionKind::KillSelf, ability::kill_self::kill_self)
