@@ -809,6 +809,9 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
 - `server/world/gadget_controller.rs`: `GadgetControllerRow`, the optional fan-made
   `Server/GadgetController.json` overlay naming each gadget's controller script (official
   `server_script`, which 7.2 lacks); a gadget listed twice fails the load.
+- `server/world/level_bank.rs`: `LevelBankRow`, the optional `Server/LevelBank.json` read as
+  `AbilityTables::level_banks`: one kind of stuff a bank keeps, its most, the team's server values it
+  counts in, the team ability and the Lua calls that empty the bank.
 - `server/world/mod.rs`: Open world overlay module list.
 - `server/world/regional_play.rs`: `RegionalPlayConfigs`, the optional
   `Server/ConfigRegionalPlay.json` (official `regional_play/ConfigRegionalPlay.json`, plays by name:

@@ -4118,6 +4118,26 @@ Crates: world-group (`region.rs`). Plans: 046. Milestones: M2, M5.
   - [ ] **In-game:** a Nod-Krai maglev and moon current group with theirs: `SLC_Maglev_NotifyGroup`
     and `SLC_MoonCurrent_EnterCurve` run.
   - [ ] **In-game:** a group with an `ArcLight_ConnectGroup` trigger hears the arc light connect.
+- [x] **WLD-450** Level banks: the stuff a player picks up for a region's own skill (Natlan's graffiti
+  colours, Fontaine's arkhe seeds, Natlan's lamp batteries, Citlali's colours) is kept per player as
+  the optional pack file `Server/LevelBank.json` lists it. `LevelBankAddStuff`, `LevelBankRemoveStuff`
+  and `LevelBankClearZone` fill and spend it, a stuff's own time or a group call the file names empties
+  it, and the team holds the bank's ability and server values while it has any. A scene change empties
+  every bank.
+  - crates: resources (`server/world/level_bank.rs`), world-ability (`level_bank.rs`,
+    `exec/actions/level_bank.rs`); plan: 100
+  - see also: WLD-449
+  - unit-tested: world-ability `stuff_adds_to_its_values_up_to_its_most_and_brings_the_ability`,
+    `spent_stuff_leaves_its_values_and_the_last_takes_the_ability`,
+    `stuff_with_a_duration_is_gone_after_it`, `the_lua_call_a_bank_names_empties_it`; resources
+    `a_row_needs_only_its_bank_stuff_and_values`, `a_misspelt_field_or_an_id_listed_twice_is_refused`
+  - partial: the four banks the client's own abilities fill / the water wheel nodes of nine Fontaine
+    groups, which a group script hands out
+  - [ ] **In-game:** `tp @s -1812 146 9588 3` (group 133509172): pick the red spirit with F; it follows
+    the avatar and the skill button changes. Pick a second colour, hold the skill and shoot; the shot
+    is two-coloured, the button changes back and both spirits stand at their places again.
+  - [ ] **In-game:** touch a yellow or purple arkhe seed in Fontaine; the orb circles the avatar and
+    the next normal attack hits with that arkhe. Left alone, the orb is gone after 60 s.
 
 ### 3.5 Group members, tides and pool tides
 Crates: world-group (`spawn.rs`, `tide/mod.rs`, `tide/pool.rs`, `group/origin.rs`). Plans: 046, 049. Milestones: M2, M3.

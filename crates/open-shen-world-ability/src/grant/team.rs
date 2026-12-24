@@ -8,6 +8,7 @@ use crate::grant::group::{GroupTarget, group_wanted};
 use crate::grant::zone::zone_wanted;
 use crate::grant::{Wanted, default_wanted, entries_wanted, reconcile, scene_levels};
 use crate::instance::Origin;
+use crate::level_bank::bank_wanted;
 
 /// `InfoHooks::spawned`: the `ConfigGlobalCombat` lists, then a scene's level `abilities`.
 pub fn init_server_entity_abilities(world: &mut World, entity: Entity, kind: ServerEntity) {
@@ -15,7 +16,7 @@ pub fn init_server_entity_abilities(world: &mut World, entity: Entity, kind: Ser
     reconcile(world, entity, &wanted);
 }
 
-/// A team entity's list ends with its owner's team ability groups, then its zones.
+/// A team entity's list ends with its owner's team ability groups, its zones, then its level banks.
 pub(crate) fn server_entity_wanted(
     world: &World,
     entity: Entity,
@@ -52,6 +53,8 @@ pub(crate) fn server_entity_wanted(
         wanted.extend(group_wanted(world, player, GroupTarget::Team));
         let zones = zone_wanted(world, player, &wanted);
         wanted.extend(zones);
+        let banks = bank_wanted(world, player, &wanted);
+        wanted.extend(banks);
     }
 
     wanted
