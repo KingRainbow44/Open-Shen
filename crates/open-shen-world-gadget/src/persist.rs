@@ -1283,6 +1283,36 @@ mod tests {
     }
 
     #[test]
+    fn a_chest_saved_in_a_start_state_its_script_dropped_starts_anew() {
+        let source = |state: u32| {
+            format!(
+                "gadgets = {{ {{ config_id = 1, gadget_id = {CHEST}, \
+                   pos = {{ x = 150, y = 0, z = 150 }}, level = 1, state = {state}, \
+                   persistent = true }} }}\n\
+                 init_config = {{ suite = 1 }}\n\
+                 suites = {{ {{ gadgets = {{ 1 }}, rand_weight = 100 }} }}\n"
+            )
+        };
+        let after_reload = |script: u32, saved: u32| {
+            let source = source(script);
+            let mut harness = Harness::new(&[(7, AT, source.as_str())]);
+            let scene = harness.big_world();
+            let group = harness.load(scene, 7);
+            let chest = harness.gadget(group, 1).unwrap();
+            set_state(&mut harness.world, chest, saved).unwrap();
+            let group = reload(&mut harness, scene, group);
+
+            gear_state(&harness, group)
+        };
+
+        assert_eq!(after_reload(0, 202), GadgetState::DEFAULT);
+        assert_eq!(after_reload(101, 103), GadgetState::CHEST_LOCKED);
+        assert_eq!(after_reload(202, 202), 202);
+        assert_eq!(after_reload(101, 0), GadgetState::DEFAULT);
+        assert_eq!(after_reload(103, 101), GadgetState::CHEST_LOCKED);
+    }
+
+    #[test]
     fn a_suite_refresh_drops_the_saved_parts() {
         let source = format!(
             "gadgets = {{ {{ config_id = 1, gadget_id = {CHEST}, \

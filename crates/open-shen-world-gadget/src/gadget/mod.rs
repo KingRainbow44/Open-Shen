@@ -610,7 +610,9 @@ pub(crate) fn build_member(
     let mut saved_boss_chest = None;
     if let Some(part) = part {
         let restored = restore_part(world, spec, script, part);
-        (state, interact) = (restored.state, restored.interact);
+        if !is_stuck_chest(world, script.gadget_id, state, restored.state) {
+            (state, interact) = (restored.state, restored.interact);
+        }
         saved_chest = restored.chest;
         saved_boss_chest = restored.boss_chest;
     }
@@ -649,6 +651,26 @@ pub(crate) fn build_member(
     start_member(world, spec, gadget);
 
     Ok(gadget)
+}
+
+/// A chest saved in an old script's start state, which nothing in today's script leads out of.
+fn is_stuck_chest(world: &World, gadget_id: GadgetId, script: u32, saved: u32) -> bool {
+    let played = [
+        GadgetState::DEFAULT,
+        GadgetState::CHEST_LOCKED,
+        GadgetState::CHEST_OPENED,
+        GadgetState::GEAR_START,
+    ];
+    let row = world
+        .resource::<GameData>()
+        .0
+        .gadget()
+        .gadgets
+        .get(gadget_id);
+    let is_chest =
+        row.is_some_and(|row| GadgetType::from_name(&row.gadget_type) == GadgetType::Chest);
+
+    is_chest && saved != script && !played.contains(&saved)
 }
 
 /// What a saved part hands back to the spawn that takes it.
