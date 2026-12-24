@@ -1049,4 +1049,4 @@ feature each proves:
   - The NullReferenceException on the friends page came from `GetBeyondPlayerInfoRsp`: the client
     reads `byd_player_detail_online_info` of each online row unchecked.
   - The in-game checks under FEA-79 and FEA-432 are not run.
-  - The picture's frame is filled since `SetPlayerHeadFrameReq` is handled (ACC-394, not run).
+  - The picture's frame is filled since `SetPlayerHeadFrameReq` is handled (ACC-402, not run).

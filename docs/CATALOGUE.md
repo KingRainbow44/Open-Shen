@@ -343,7 +343,7 @@ Crates: player-core (`basic/profile/mod.rs`). Plans: 054, 056. Milestones: M1, M
 ### 1.7 Nickname and signature audit
 Crates: player-core (`basic/profile/audit.rs`), game (seam `audit/mod.rs`, `intents.rs`). Plans: 054, 032, 035. Milestone: M8.
 
-- [x] **ACC-394** Profile frames: a frame item (216001 to 216011) unlocks its frame on gain, the picture data lists the default frame (100000) and the unlocked ones, and `SetPlayerHeadFrameReq` wears an unlocked one, saved and shown on the own profile, the player card and to other players. A locked frame answers 7052.
+- [x] **ACC-402** Profile frames: a frame item (216001 to 216011) unlocks its frame on gain, the picture data lists the default frame (100000) and the unlocked ones, and `SetPlayerHeadFrameReq` wears an unlocked one, saved and shown on the own profile, the player card and to other players. A locked frame answers 7052.
   - unit-tested: player-core `a_frame_is_worn_only_once_its_item_was_used`, `the_default_frame_needs_no_item`, `a_basic_save_round_trips_every_field`
   - see also: ACC-257, ACC-344
   - [ ] **In-game:** `give @s 216001`, open the profile picture dialog's frame tab; frame 100011 is
