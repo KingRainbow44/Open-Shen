@@ -18,8 +18,8 @@ use open_shen_player_quest::QuestTrigger;
 use open_shen_proto::game::{
     CreateVehicleReq, CreateVehicleRsp, GetMapAreaReq, GetMapAreaRsp, GetSceneAreaReq,
     GetSceneAreaRsp, GetScenePointReq, GetScenePointRsp, PersonalSceneJumpReq,
-    PersonalSceneJumpRsp, Retcode, SceneTransToPointReq, SceneTransToPointRsp, UnlockTransPointReq,
-    UnlockTransPointRsp,
+    PersonalSceneJumpRsp, Retcode, SceneTransToPointReq, SceneTransToPointRsp,
+    TransToVirtualPointReq, UnlockTransPointReq, UnlockTransPointRsp,
 };
 use open_shen_resources::ScenePointKind;
 use open_shen_types::{
@@ -46,6 +46,7 @@ use crate::coop::PlayerJoinedWorld;
 pub(super) fn register(r: &mut Registrar) {
     r.on_request(unlock_trans_point);
     r.on_request(scene_trans_to_point);
+    r.on_notify::<TransToVirtualPointReq>(trans_to_virtual_point);
     r.on_request(personal_scene_jump);
     r.on_request(get_scene_point);
     r.on_request(get_scene_area);
@@ -190,6 +191,40 @@ fn scene_trans_to_point(
         retcode: retcode(try_trans_to_point(world, ctx.player, scene, point)),
         ..SceneTransToPointRsp::default()
     }
+}
+
+/// The quest map of a mirror dungeon, whose points no unlock record holds.
+fn trans_to_virtual_point(world: &mut World, ctx: &HandlerCtx, req: TransToVirtualPointReq) {
+    let scene = SceneId(req.scene_id);
+    let point = PointId(req.point_id);
+    let started = try_trans_to_virtual_point(world, ctx.player, scene, point);
+    if let Err(retcode) = started {
+        let uid = ctx.uid;
+        debug!("{uid} refused virtual point {point} of scene {scene}: {retcode:?}");
+    }
+}
+
+/// Only within the current scene: the map opens nowhere else.
+fn try_trans_to_virtual_point(
+    world: &mut World,
+    player: Entity,
+    scene_id: SceneId,
+    point_id: PointId,
+) -> Result<(), Retcode> {
+    let presence = *world.get::<ScenePresence>(player).ok_or(Retcode::FAIL)?;
+    let kind = point_kind(world, scene_id, point_id).ok_or(Retcode::FAIL)?;
+    if presence.scene_id != scene_id || kind != ScenePointKind::VirtualTransPoint {
+        return Err(Retcode::FAIL);
+    }
+
+    if !current_avatar_alive(world, player) {
+        return Err(Retcode::AVATAR_NOT_ALIVE);
+    }
+
+    let dest = TransferDest::Point { scene_id, point_id };
+    begin_transfer(world, player, dest, TransferReason::TransPoint).map_err(proto_retcode)?;
+
+    Ok(())
 }
 
 /// Point 0 is the scene's born spot, refused from a domain.
@@ -460,6 +495,7 @@ mod tests {
     use std::sync::Arc;
 
     use open_shen_proto::MessageKind;
+    use open_shen_resources::{ScenePoint, ScenePoints as PointFile};
     use open_shen_types::DungeonId;
     use open_shen_world_dungeon::def::DungeonKind;
     use open_shen_world_dungeon::{DungeonOutcome, DungeonPhase, DungeonScene, ReturnPoint};
@@ -600,6 +636,37 @@ mod tests {
         let own = domain.teleport(testing::DUNGEON_SCENE, WAYPOINT);
 
         assert_eq!((born, own), (Err(Retcode::FAIL), Err(Retcode::FAIL)));
+        assert_eq!(domain.instance().phase, DungeonPhase::Running);
+    }
+
+    #[test]
+    fn a_dungeons_virtual_point_moves_the_player_inside_it_without_settling_the_run() {
+        const SPOT: Vec3 = Vec3::new(5.0, 6.0, 7.0);
+        let [virtual_point, waypoint] = [PointId(8), PointId(9)];
+        let mut domain = Domain::new(&[HOST], DungeonPhase::Running);
+        let point = |kind| ScenePoint { kind, tran_pos: SPOT, ..ScenePoint::default() };
+        let points = PointFile {
+            points: [
+                (virtual_point, point(ScenePointKind::VirtualTransPoint)),
+                (waypoint, point(ScenePointKind::SceneTransPoint)),
+            ]
+            .into(),
+        };
+        testing::lay_points(&mut domain.world, testing::DUNGEON_SCENE, points);
+        let mut go =
+            |scene, point| try_trans_to_virtual_point(&mut domain.world, domain.host, scene, point);
+
+        let outside = go(SceneId(3), WAYPOINT);
+        let other_kind = go(testing::DUNGEON_SCENE, waypoint);
+        let inside = go(testing::DUNGEON_SCENE, virtual_point);
+
+        assert_eq!(
+            (outside, other_kind),
+            (Err(Retcode::FAIL), Err(Retcode::FAIL))
+        );
+        assert_eq!(inside, Ok(()));
+        let heading = domain.heading().map(|(scene, pos, _)| (scene, pos));
+        assert_eq!(heading, Some((testing::DUNGEON_SCENE, SPOT)));
         assert_eq!(domain.instance().phase, DungeonPhase::Running);
     }
 

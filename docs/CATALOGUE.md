@@ -9406,6 +9406,11 @@ Crates: world-dungeon (`revive/mod.rs`, `revive/points.rs`, `handlers.rs`), scri
 - [x] **DUN-119** A whole party with no HP left after the run has settled gets no die prompt: the player quits the dungeon at once (official `procAfterAvatarDie`'s `quitCurDungeon(ALL_DIED)`).
   - unit-tested: world-dungeon `an_all_dead_team_in_a_settled_run_quits_without_a_prompt`
   - [x] **In-game:** on a pack edit giving dungeon 4069 a `DUNGEON_COND_IN_TIME` pass cond, `dungeon @<uid> 4069` with `godmode @<uid> off`, let the timer fail the run with the party alive (about 61 s after entry; no challenge needs starting), then type `kill @<uid> self` before the quit countdown ends; no die prompt shows and the loading screen takes the player to the entrance.
+- [x] **DUN-121** The quest map of a mirror dungeon (scene 20374) teleports within it (`TransToVirtualPointReq`): onto a `VirtualTransPoint` of the current scene only, with a living avatar and without settling the run. The client asks no reply, so a refusal is only logged.
+  - unit-tested: game `a_dungeons_virtual_point_moves_the_player_inside_it_without_settling_the_run`
+  - see also: WLD-13
+  - [ ] **In-game:** during quests 7009801 to 7013902 in scene 20374, open the quest map and pick a
+    teleport mark; the avatar lands on that spot in the same scene and the quest goes on.
 - [x] **DUN-38** `DungeonPlayerDieNotify` names the murderer on 7.2: its entity id (7.2 field 4) and its monster or gadget id (official `setMurdererEntityProtoInfo`).
   - unit-tested: world-dungeon `the_die_notify_names_the_murderer_and_its_monster`
   - [x] **In-game:** let a domain's monsters defeat the whole party, the last hit landing from a monster or from a gadget whose owner is still in the scene when the prompt opens; the gate trace's `DungeonPlayerDieNotify` carries `die_type` `KILL_BY_MONSTER`, the last hitter's `murderer_entity_id` (a gadget's owner) and its `monster_id` (or `gadget_id`). A murderer gone by then is named nowhere, as official `onAllAvatarDie` finds no entity for it. The 7.2 die prompt names no killer: in dungeon 5008 `DungeonEndDialog` shows "Challenge Failed", the strengthen advice bars (DUN-41) and the 30 s countdown; in dungeon 8 the revive prompt shows "Beware of enemies!" with the killer's monster tip.
