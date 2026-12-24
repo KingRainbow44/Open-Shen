@@ -158,6 +158,9 @@ pub(crate) fn gaps_with(
     let subs = tables.subs_of(main);
     let mut reasons = BTreeSet::new();
     for row in subs.iter().filter_map(|&id| tables.subs.get(id)) {
+        if row.accept.is_none() && !tables.starts_from_page(row.id) {
+            reasons.insert(BlockReason::NoAcceptData(row.id));
+        }
         check_row(row, exhibitions, plugins, handlers, &mut reasons);
     }
 
@@ -187,10 +190,6 @@ fn check_row(
     handlers: &Handlers,
     reasons: &mut BTreeSet<BlockReason>,
 ) {
-    if row.accept.is_none() {
-        reasons.insert(BlockReason::NoAcceptData(row.id));
-    }
-
     if row.finish_cond.is_empty() && !row.waits_for_arrival() {
         reasons.insert(BlockReason::NoFinishData(row.id));
     }

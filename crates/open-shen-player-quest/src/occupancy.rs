@@ -8,6 +8,7 @@ use open_shen_types::{MainQuestId, NpcId, QuestId, Retcode, SceneId, Vec3};
 use tracing::debug;
 
 use crate::chapter;
+use crate::focus;
 use crate::gate::Gate;
 use crate::notify;
 use crate::ops::{self, AcceptSource, QuestOp, RemoveKind, Tell};
@@ -396,12 +397,18 @@ pub(crate) fn sent_lacking(
 }
 
 /// The place check, then whether the step's NPCs are all free.
+///
+/// The focused main waits for nobody.
 pub(crate) fn resources_free(
     world: &World,
     player: Entity,
     quest: QuestId,
     main: MainQuestId,
 ) -> bool {
+    if focus::focused(world, player) == Some(main) {
+        return true;
+    }
+
     let Some(npcs) = quest_npcs(world, player, quest) else {
         return true;
     };
@@ -481,6 +488,33 @@ pub(crate) fn hold_unfinished(world: &mut World, player: Entity) {
     }
 }
 
+/// The other mains holding what a live step of `main` needs, each once.
+pub(crate) fn mains_in_the_way(
+    world: &World,
+    player: Entity,
+    main: MainQuestId,
+) -> BTreeSet<MainQuestId> {
+    let Some(book) = world.get::<QuestBook>(player) else {
+        return BTreeSet::new();
+    };
+
+    let steps = book.quests().filter(|live| {
+        live.main == main && matches!(live.state, QuestState::Unstarted | QuestState::Unfinished)
+    });
+    let holders = steps.flat_map(|live| {
+        let lists = quest_npcs(world, player, live.id).unwrap_or_default();
+        let lacking = lacking_in(world, player, live.id, main, &lists);
+        let npcs = lacking.npcs.into_iter().map(|(_, holder)| holder);
+        let places = lacking.places.into_iter().map(|(_, holder)| holder);
+
+        npcs.chain(places).collect::<Vec<_>>()
+    });
+
+    holders
+        .filter_map(|holder| book.quest(holder).map(|live| live.main))
+        .collect()
+}
+
 /// Whether a started step holds `place`.
 ///
 /// An anecdote has no main, so every holder counts.
@@ -490,6 +524,18 @@ pub(crate) fn is_place_held(world: &World, player: Entity, place: u32) -> bool {
         held.occupancy
             .is_place_occupied(place, MainQuestId::default())
     })
+}
+
+/// The first started step, by id, that holds `place` against an anecdote.
+pub(crate) fn place_holder(world: &World, player: Entity, place: u32) -> Option<QuestId> {
+    let held = world.get::<HeldNpcs>(player)?;
+    held.occupancy.place_holder(place, MainQuestId::default())
+}
+
+pub(crate) fn is_npc_held_by(world: &World, player: Entity, npc: NpcId, quest: QuestId) -> bool {
+    let held = world.get::<HeldNpcs>(player);
+    held.and_then(|held| held.held.get(&quest))
+        .is_some_and(|step| step.npcs.contains(&npc))
 }
 
 /// Whether finishing frees resources, before a release is queued.

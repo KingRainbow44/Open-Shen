@@ -251,7 +251,7 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
   `unlock_events_item_of`, shared with the talk exec), `CHANGE_CURRENT_AVATAR` (`ChangeCurrentAvatar`), `CLEAR_QUEST_CHECK_DATA` (`pages::check::clear`
   on the exec's parent) and the official `OPEN_BORED` (the saved bored play switch).
 - `exec/state.rs`: `ExecState` (sceneries, the Abyss war maps, events items, scene vars, holy
-  soil, weapon modes, finished anecdotes, the bored play switch, held dungeon execs, misc rename names),
+  soil, weapon modes, finished anecdotes with their wish, repeats and rewards, the bored play switch, held dungeon execs, misc rename names),
   `EXEC_STATE`, its `player-quest/exec-state` save part, and `set_abyss_war_state` (levels or a
   limit region to a state, telling the client, then moving the steps reading it;
   `ABYSS_WAR_STARTED` is the 3 the 7.2 client names running and start).
@@ -312,7 +312,9 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
   whose named open state is open and whose main never finished, in the login burst and again when
   an open state or a parent changes it), `QuestQuickLaunchReq` (refusals, the row's step accepted
   through `force_accept` when the row skips accept conds and `accept` otherwise, a move to its
-  point, focus entered when asked), `QuestFocusQuitReq`, and `drop_dangling`, which ends a focus
+  point, focus entered when asked, before the accept so a held NPC does not stop its step), the focus
+  switch's `QuestFocusCheckReq` (the mains it would pause) and `QuestFocusStartReq` (the waiting
+  steps started), `QuestFocusQuitReq`, and `drop_dangling`, which ends a focus
   whose main is no longer live after each outermost op drain.
 - `gate/handler.rs`: `ACHIEVEMENT`, `ACTIVITY`, `CRAFT`, `EXPLORATION`, `GCG`, `SHOP` and `TOWER`
   (the plugin names their handlers need), the `UNBUILT_*` names (producers no plugin builds yet,
@@ -434,19 +436,33 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
 - `pages/check.rs`: The assumed 7.2 quest check: `QuestCheckReq` (1054; a live parent's check row,
   a die over its faces plus the bonuses whose conds hold, the first result stands), the parent's
   records (`recorded`, `records_proto` for `ParentQuest` 7) and `clear` (`QuestCheckDataNotify`).
+- `pages/event_archive.rs`: The Quest Overview's Event Quests: each archived event story's state in
+  `QuestEventArchiveInfoUpdateNotify`, and `QuestEventArchiveStartReq`, which accepts its first step.
+- `pages/events_book.rs`: The clue and evidence book of the Fontaine trials: `QuestEventsInfoNotify`, and
+  `QuestEventsGiveItemReq`, whose retcode picks the talk the client goes on with.
 - `pages/inference.rs`: Sumeru deduction pages after official `ParentQuest`: `init` opens the
   `defaultUnlock` words on the parent's first accept, `interpret`, `associate` (7.2's associate
   list, the linked partner kept and sent as `associate_word_id`), `submit` (the word's conclusion,
   407 when it has none), the unlock word action, `ParentQuestInferenceDataNotify`, `pages_proto`,
   `clear` on finish, and the three request handlers `on_interpret`, `on_associate`, `on_submit`
   for `handlers.rs` to register.
-- `pages/mod.rs`: Quest page module list: Abyss war, bargains, checks, deductions and renames.
+- `pages/mod.rs`: Quest page module list: Abyss war, bargains, checks, event stories, the evidence book,
+  deductions, renames, scene variables and tea parties.
 - `pages/rename.rs`: `QuestRenameAvatarReq` (official `onQuestRenameAvatarReq`: `check` refuses in
   `checkQuestAvatarRename`'s order, `is_check` only checks, the response echoes the untrimmed
   name, the quest moves before `AvatarRenameInfoNotify`) and `AVATAR_RENAME_COMPLETE` on
   `params[0]`, refreshed from player-core's renames; no remote word filter, no audit. The
   assumed 7.2 misc rename on the same rules: `QuestRenameMiscReq` (9338, the name kept in
   `ExecState`), `MiscRenameDataNotify` after a rename and at login, and `MISC_RENAME_COMPLETE`.
+- `pages/scene_var.rs`: `QuestSetSceneVarReq`, a dialogue step's scene variable, kept in `ExecState`
+  for a running main.
+- `pages/schedule/mod.rs`: Odette's schedule page: the pick, event, advance, reset and incentive requests, the
+  day's settle and the `player-quest/schedule` save part.
+- `pages/schedule/run.rs`: One run's state and its pure rules: a day's outcome, buffs, events, stories and
+  the ending.
+- `pages/schedule/tests.rs`: The schedule page's tests.
+- `pages/tea_party.rs`: Sandrone's Tea Party: `MarionetteTeaPartyInviteReq` and its repeats, the wait,
+  `MarionetteTeaPartyCancelReq` and the `player-quest/tea-parties` save part.
 - `persist/mod.rs`: `QUEST_BOOK`, the `player-quest/quests` entry with each parent's time vars, the
   chapters accepted into while pre-open, the focused main and the last dungeon settles (a
   dungeon still unsettled saved as failed, which the next login refresh reads); quests whose row
@@ -513,9 +529,15 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
   commission counter and prop 10041, `all_data` (repairs lines whose start quest was accepted),
   `refresh` (official's locked set: `PersonalLineNewUnlockNotify` names only lines refused before),
   the `PERSONAL_LINE_UNLOCK` cond (also held in a pre-open chapter) and the three request handlers.
-- `talk/anecdote.rs`: Anecdotes: `AnecdoteState` (the 2 and 3 the 7.2 talk conds wait for),
-  `on_get_data` (`AnecdoteGetDataReq`: every anecdote row open until finished, every area unlocked,
-  an agent fallback) and `notify_finished` (`AnecdoteInfoUpdateNotify` after `FINISH_ANECDOTE`).
+- `talk/anecdote/mod.rs`: Anecdotes: `AnecdoteState` (the 2 and 3 the client's talk conds wait for),
+  `on_get_data` (`AnecdoteGetDataReq`: every anecdote row open until finished, an agent fallback),
+  `finish` (a first finish, a wished repeat, or the same finish told twice; its update and toast) and
+  `on_refresh`.
+- `talk/anecdote/reward.rs`: Anecdote Stamps, one per first finish: the reward info and
+  `AnecdoteTakeRewardReq`, which pays the constant reward once per target count.
+- `talk/anecdote/wish.rs`: Anecdote wishes: `AnecdoteCanWishReq` and `AnecdoteConflictInfoReq` (the
+  quests holding every anecdote of an NPC), `AnecdoteMakeWishReq` (cooldown, then the finished anecdote
+  seen the fewest times open again) and `grant`, which ends a wish.
 - `talk/mod.rs`: Talks after official `PlayerTalkComp`: `TalkBook` (saved talks, first-met NPC ids,
   the running talk), `on_talk` (finish execs in data order, then the `COMPLETE_TALK` accepts and
   contents and `TalkFinished`), the `TALK_EXECS` table (quest and global vars, `SAVE_TALK_ID`,

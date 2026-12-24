@@ -151,6 +151,10 @@ pub(crate) fn check_accept(
         return Err(QuestError::CondsNotMet(quest));
     }
 
+    if source == AcceptSource::Cond && data.quest().starts_from_page(quest) {
+        return Err(QuestError::CondsNotMet(quest));
+    }
+
     let blockable = matches!(source, AcceptSource::Cond | AcceptSource::PostQuest);
     if blockable && is_start_rollback(world, player, quest) {
         return Err(QuestError::StartRolledBack(quest));
@@ -957,13 +961,12 @@ fn has_begin_exec(world: &World, quest: QuestId) -> bool {
 
 /// Removes and re-accepts the target, so its begin exec and accept conds run again.
 fn accept_again(world: &mut World, player: Entity, to: QuestId) {
-    // Quick launch skips this step's accept conds, so we skip them on its rollback too.
-    let launched = tables(world)
-        .quest()
-        .quick_launches
-        .get(to)
-        .is_some_and(|row| row.skips_accept_conds);
-    let source = if launched {
+    // A quick launch or a page skips this step's accept conds, so its rollback skips them too.
+    let data = tables(world);
+    let quests = data.quest();
+    let launch = quests.quick_launches.get(to);
+    let launched = launch.is_some_and(|row| row.skips_accept_conds);
+    let source = if launched || quests.starts_from_page(to) {
         AcceptSource::Gm
     } else {
         AcceptSource::Exec
