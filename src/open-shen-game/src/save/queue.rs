@@ -618,6 +618,8 @@ mod tests {
         base: Duration::from_secs(1),
         cap: Duration::from_secs(60),
     };
+    /// The broker's default.
+    const REQUEST_TIMEOUT: Duration = Duration::from_secs(5);
 
     #[test]
     fn each_ack_outcome_has_its_own_saves_total_label() {
@@ -805,6 +807,30 @@ mod tests {
         assert_eq!(second.message.data_version, 3);
         answer(second, SaveResult::WRITTEN, 3).await;
         assert!(matches!(events.recv().await, Some(SaveEvent::Acked { .. })));
+    }
+
+    /// dbgate wrote the first one, only its answer came too late.
+    #[tokio::test(start_paused = true)]
+    async fn a_newer_save_follows_one_whose_answer_was_lost() {
+        let (bus, broker) = game_broker();
+        let mut dbgate = Dbgate::serve(&bus).await;
+        let (queue, mut events, _task) =
+            SaveQueue::start(broker, BACKOFF, CancellationToken::new());
+        queue.submit(job(3));
+        let _unanswered = dbgate.next_save().await;
+        queue.submit(job(4));
+        tokio::time::sleep(REQUEST_TIMEOUT).await;
+
+        let newer = dbgate.next_save().await;
+        assert_eq!(newer.message.data_version, 4);
+        answer(newer, SaveResult::WRITTEN, 4).await;
+        let acked = SaveEvent::Acked {
+            key: AggregateKey::Player(UID),
+            version: DataVersion(4),
+            outcome: AckOutcome::Written,
+            after_ack: AfterAck::Nothing,
+        };
+        assert_eq!(events.recv().await, Some(acked));
     }
 
     #[tokio::test(start_paused = true)]
