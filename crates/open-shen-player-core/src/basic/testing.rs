@@ -2388,6 +2388,7 @@ fn const_rows() -> Vec<ConstValueRow> {
         ),
         row("CONST_VALUE_FOOD_WEAPON_EXP_DISCOUNT_PARAM", &["0.8"]),
         row("CONST_VALUE_FOOD_RELIQUARY_EXP_DISCOUNT_PARAM", &["0.8"]),
+        row("CONST_VALUE_RELIQUARY_TRANSFER_MATERIALS", &["105003"]),
         row(
             "CONST_VALUE_UPGRADE_WEAPON_RETURN_MATERIAL_ID",
             &["104013", "104012", "104011"],

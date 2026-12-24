@@ -64,6 +64,7 @@ pub enum PlayerProp {
     CurPersistDiveStamina = 10050,
     RoleCombatCoin = 10053,
     CurPhlogiston = 10054,
+    ReliquaryTemporaryExp = 10055,
     MusicGameBookCoin = 10058,
     BeyondCostumeTransCoin = 10061,
     WaitSubBeyondCostumeTransCoin = 10062,
@@ -86,7 +87,7 @@ pub enum PropOwner {
 }
 
 impl PlayerProp {
-    pub const ALL: [Self; 52] = [
+    pub const ALL: [Self; 53] = [
         Self::LastChangeAvatarTime,
         Self::MaxSpringVolume,
         Self::CurSpringVolume,
@@ -132,6 +133,7 @@ impl PlayerProp {
         Self::CurPersistDiveStamina,
         Self::RoleCombatCoin,
         Self::CurPhlogiston,
+        Self::ReliquaryTemporaryExp,
         Self::MusicGameBookCoin,
         Self::BeyondCostumeTransCoin,
         Self::WaitSubBeyondCostumeTransCoin,
@@ -203,6 +205,7 @@ impl PlayerProp {
             Self::CurPersistDiveStamina => "CUR_PERSIST_DIVE_STAMINA",
             Self::RoleCombatCoin => "PLAYER_ROLE_COMBAT_COIN",
             Self::CurPhlogiston => "CUR_PHLOGISTON",
+            Self::ReliquaryTemporaryExp => "RELIQUARY_TEMPORARY_EXP",
             Self::MusicGameBookCoin => "PLAYER_MUSIC_GAME_BOOK_COIN",
             Self::BeyondCostumeTransCoin => "PLAYER_BEYOND_COSTUME_TRANS_COIN",
             Self::WaitSubBeyondCostumeTransCoin => "PLAYER_BEYOND_WAIT_SUB_COSTUME_TRANS_COIN",
@@ -742,6 +745,7 @@ mod tests {
             ("CUR_PERSIST_DIVE_STAMINA", 10050),
             ("PLAYER_ROLE_COMBAT_COIN", 10053),
             ("CUR_PHLOGISTON", 10054),
+            ("RELIQUARY_TEMPORARY_EXP", 10055),
             ("PLAYER_MUSIC_GAME_BOOK_COIN", 10058),
             ("PLAYER_BEYOND_COSTUME_TRANS_COIN", 10061),
             ("PLAYER_BEYOND_WAIT_SUB_COSTUME_TRANS_COIN", 10062),

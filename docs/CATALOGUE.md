@@ -1008,6 +1008,11 @@ Crates: player-core (`item/destroy.rs`, `item/exchange.rs`, `item/expire.rs`), r
   - [ ] **In-game:** with a spare artifact for each slot, open a character's Artifacts page, Fast Equip; the result page lists artifacts with their stat changes, and its equip button puts them on and closes the page.
   - [ ] **In-game:** on the custom tab edit the plan's sets and affixes and save; after a relog the page shows the same plan, and resetting it brings the recommended one back.
 
+- [x] **ACC-405** Artifact Salvage (`ReliquaryTransferReq`, 7.3 26572, answered on 6041): artifacts that are not enhanced, locked or worn leave the bag, and their food exp with the exp saved before makes Sanctifying Essence first, then Sanctifying Unction (`CONST_VALUE_RELIQUARY_TRANSFER_MATERIALS`). What is left stays saved on prop 10055. Any other artifact in the pick refuses all of it.
+  - plan: 101
+  - unit-tested: player-core `exp_goes_into_the_biggest_material_first_and_the_rest_is_left`, `salvaged_artifacts_leave_the_bag_and_their_rest_counts_the_next_time`, `an_enhanced_or_locked_artifact_and_an_empty_pick_are_refused_and_cost_nothing`
+  - [ ] **In-game:** open the bag's artifact tab, Salvage, pick three new four-star artifacts and one new five-star one and confirm; with no EXP saved before (three times 2,520 and 3,780), they leave the bag, one Sanctifying Essence arrives and Saved EXP shows 1,340, also after a relog.
+
 ### 1.20 Obtaining characters
 Crates: player-core (`avatar/obtain.rs`, `avatar/mod.rs`). Plans: 056, 059, 063. Milestones: M1, M4, M5.
 

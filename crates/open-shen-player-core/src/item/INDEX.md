@@ -161,6 +161,8 @@ artifact entities, granting and paying, bag limits, the store notifies and the i
   guaranteed enhancements by `add_rolls`), and `send_offers` (`ReliquaryOfferPurchaseNotify`).
 - `relic/plan.rs`: Fast Equip: `EquipPlans` (a character's saved search plans per element and tab,
   kept as sent), their get, save and reset requests, and the stat preview of a set of artifacts.
+- `relic/salvage.rs`: `ReliquaryTransferReq`, the artifact salvage: unenhanced, unlocked and unworn
+  artifacts into exp materials, the rest kept on prop 10055.
 - `relic/strongbox.rs`: `ReliquaryDecomposeReq`, the artifact strongbox, official
   `processReliquaryDecomposeReq`: open state 1600, the recipe, the guid counts and repeats, each
   artifact in the bag and at the recipe's rank, `check_equipment_cost` (a locked artifact
