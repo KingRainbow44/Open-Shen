@@ -76,7 +76,8 @@ and info hooks, and the moderation callout.
   revive or `WorldPlayerDieNotify` with the murderer's monster or gadget id, and in a
   multiplayer world `rebornTeam` 5 s later (`PendingMpRevive`, cancelled by a revive request),
   as a 7.2 co-op down screen need not send a revive request; in a Stygian Onslaught battle the
-  battle's loss alone (`activity/ley_line/battle.rs`'s `team_fell`); in a dungeon,
+  battle's loss alone (`activity/ley_line/battle.rs`'s `team_fell`), in a Theater act its loss
+  (`role_combat/stage.rs`'s `team_fell`); in another dungeon,
   world-dungeon's `revive_by_slip` for a team with HP left, else `on_all_dead` with the last
   death and the murderer's entity id), the
   `WorldPlayerReviveReq` handler (official `rebornTeam`: a held quest `PendingRewindMove`, taken
@@ -630,8 +631,8 @@ and info hooks, and the moderation callout.
   reaction to a Theater target kind).
 - `role_combat/stage.rs`: With feature-role-combat, a Theater act staged from its `act_fight`: on
   arrival the first opponents (and a defence act's monolith) spawned in the act's group, a rejoin
-  of the same fight keeping them; on `EnteredScene` world-group's challenge for the act's rule
-  begun; on `MonsterDied` the kill counted and the next opponents brought in; on
+  of the same fight keeping them; on `TransferFinished`, a restart's included, world-group's
+  challenge for the act's rule begun; on `MonsterDied` the kill counted and the next opponents brought in; on
   `ChallengeFinished` the time and the monolith's HP kept in `ActResult` and world-dungeon's
   `settle`, a timed act won by its countdown too.
 - `routes.rs`: Event routes: `SpeedKick` and `WorldFullKick` to a kick with no reconnect hold,
