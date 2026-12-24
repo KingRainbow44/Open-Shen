@@ -187,6 +187,11 @@ fn dungeon_all_dead(world: &mut World, player: Entity, uid: Uid) -> Retcode {
         return Retcode::SUCC;
     }
 
+    #[cfg(feature = "feature-role-combat")]
+    if crate::seam::role_combat::team_fell(world, player) {
+        return Retcode::SUCC;
+    }
+
     let last = world.get::<LastDeath>(player).copied().unwrap_or_default();
     if team_death(world, player).revivable_after_all_dead {
         return match revive_by_slip(world, player, last.die_type) {

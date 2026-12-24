@@ -30,6 +30,7 @@ use open_shen_world_scene::info::InfoHooks;
 use open_shen_world_scene::scene::scene_entity;
 use tracing::{debug, warn};
 
+pub(in crate::seam) use stage::team_fell;
 use stage::{ActStage, stage_act};
 
 const ROLE_COMBAT_DUNGEON: &str = "DUNGEON_ROLE_COMBAT";
@@ -1963,6 +1964,32 @@ suites = { { monsters = {}, gadgets = {}, rand_weight = 100 } }
         assert_eq!(phase, DungeonPhase::Running);
         assert_ne!(outcome(&fixture, scene), DungeonPhase::Running);
         assert_eq!(act_dungeon(&fixture.world, fixture.player), Ok(SECOND_ACT));
+    }
+
+    #[test]
+    fn a_fallen_team_loses_its_act_at_once_and_a_restart_fights_it_again() {
+        for rule in [ActRule::Clear, ActRule::Timed] {
+            let mut fixture = in_the_lounge();
+            let in_lounge = team_fell(&mut fixture.world, fixture.player);
+            add_act_group(&mut fixture.world);
+            start_fight_in(&mut fixture);
+            transfer(&mut fixture);
+            let scene = dungeon_of(&fixture.world, fixture.player).unwrap();
+            fixture.world.get_mut::<ActStage>(scene).unwrap().fight.rule = rule;
+
+            let in_act = team_fell(&mut fixture.world, fixture.player);
+            settle_signals(&mut fixture);
+            let phase = outcome(&fixture, scene);
+            let judging = act_challenge_runs(&fixture, scene);
+            notify(&mut fixture, RoleCombatContinueFightReq::default());
+            transfer(&mut fixture);
+
+            assert_eq!((in_lounge, in_act, judging), (false, true, false));
+            assert_ne!(phase, DungeonPhase::Running, "{rule:?}");
+            assert_eq!(act_dungeon(&fixture.world, fixture.player), Ok(ACT));
+            assert_eq!(outcome(&fixture, scene), DungeonPhase::Running, "{rule:?}");
+            assert!(act_challenge_runs(&fixture, scene));
+        }
     }
 
     #[test]

@@ -2238,6 +2238,8 @@ Built on `feat/theater-acts`. The 7.3 client and its tables are the source; 7.2 
 - The client builds every entry of the queue through its `fight` and throws on one without it, which
   leaves the whole page blank, so companions and caches carry an empty one. It takes a battle's
   level from the entry's first card (kind 1, the level's id), not from `fight`.
+- The client drops the die prompt (7907) in an act, dungeon type 83, so a fallen team loses the act
+  at once and the act end page offers the retry. An earlier build waited for a prompt's answer.
 - A restart loads the scene the player already stands in, which raises no `EnteredScene`; the act's
   challenge begins on `TransferFinished`, which every arrival raises.
 - Picking a battle sends `READY_ENTER_FIGHT` with that act as `level_id` and `cur_level`, and no
