@@ -440,9 +440,18 @@ impl Run {
 
     /// The run's stars, arcana acts included, which its medals count.
     pub(crate) fn medal_count(&self) -> u32 {
-        let tarots = self.tarots.iter().filter(|act| act.has_star).count();
+        let stars = self.star_rounds.len() + self.star_tarots().len();
 
-        u32::try_from(self.star_rounds.len() + tarots).unwrap_or(u32::MAX)
+        u32::try_from(stars).unwrap_or(u32::MAX)
+    }
+
+    /// The arcana acts with a star, counted from 1.
+    pub(crate) fn star_tarots(&self) -> Vec<u32> {
+        (1..)
+            .zip(&self.tarots)
+            .filter(|(_, act)| act.has_star)
+            .map(|(tarot, _)| tarot)
+            .collect()
     }
 
     pub(crate) fn won_tarots(&self) -> u32 {

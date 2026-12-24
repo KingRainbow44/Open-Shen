@@ -81,6 +81,11 @@ message SeasonRecordBin
   field 9 finished_runs uint32 implicit
   field 10 history_round uint32 implicit
   field 11 schedule_repeat uint32 implicit
+  field 12 star_tarots uint32 repeated
+  field 13 taken_medals uint32 repeated
+  field 14 history_tarots uint32 implicit
+  field 15 taken_one_offs uint32 repeated
+  field 16 taken_one_off_tarots uint32 repeated
 message TarotBin
   field 1 level uint32 implicit
   field 2 is_won bool implicit

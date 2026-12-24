@@ -295,6 +295,11 @@ fn record_to_bin(record: &SeasonRecord) -> SeasonRecordBin {
         taken_tarots: record.taken_tarots.clone(),
         finished_runs: record.finished_runs,
         history_round: record.history_round,
+        star_tarots: record.star_tarots.clone(),
+        taken_medals: record.taken_medals.clone(),
+        history_tarots: record.history_tarots,
+        taken_one_offs: record.taken_one_offs.clone(),
+        taken_one_off_tarots: record.taken_one_off_tarots.clone(),
         ..SeasonRecordBin::default()
     }
 }
@@ -311,6 +316,12 @@ fn record_from_bin(bin: SeasonRecordBin) -> SeasonRecord {
         taken_tarots: bin.taken_tarots,
         finished_runs: bin.finished_runs,
         history_round: bin.history_round,
+        star_tarots: bin.star_tarots,
+        taken_medals: bin.taken_medals,
+        // A save from before it was kept has at least the season's.
+        history_tarots: bin.history_tarots.max(bin.tarot_count),
+        taken_one_offs: bin.taken_one_offs,
+        taken_one_off_tarots: bin.taken_one_off_tarots,
     }
 }
 
@@ -429,6 +440,11 @@ mod tests {
             taken_tarots: vec![1],
             finished_runs: 4,
             history_round: 8,
+            star_tarots: vec![2],
+            taken_medals: vec![3],
+            history_tarots: 2,
+            taken_one_offs: vec![1, 2, 3],
+            taken_one_off_tarots: vec![1],
         };
 
         let mut bytes = Vec::new();
