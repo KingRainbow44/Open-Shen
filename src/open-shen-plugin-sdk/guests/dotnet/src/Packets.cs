@@ -1418,6 +1418,7 @@ public static class Packets
     public static readonly Packet LunaRiteSacrificeRsp = new("luna_rite_sacrifice_rsp", 960);
     public static readonly Packet LunaRiteTakeSacrificeRewardRsp = new("luna_rite_take_sacrifice_reward_rsp", 961);
     public static readonly Packet MaglevStateChangeNotify = new("maglev_state_change_notify", 2249);
+    public static readonly Packet MaglevStateNotify = new("maglev_state_notify", 2499);
     public static readonly Packet MailChangeNotify = new("mail_change_notify", 962);
     public static readonly Packet MainCoopFailNotify = new("main_coop_fail_notify", 963);
     public static readonly Packet MainCoopUpdateNotify = new("main_coop_update_notify", 964);
@@ -1790,6 +1791,7 @@ public static class Packets
     public static readonly Packet ReformFireworksRsp = new("reform_fireworks_rsp", 1708);
     public static readonly Packet RefreshBackgroundAvatarReq = new("refresh_background_avatar_req", 1211);
     public static readonly Packet RefreshBackgroundAvatarRsp = new("refresh_background_avatar_rsp", 1212);
+    public static readonly Packet RefreshCycleDataNotify = new("refresh_cycle_data_notify", 2498);
     public static readonly Packet RefreshEntityAuthNotify = new("refresh_entity_auth_notify", 1213);
     public static readonly Packet RefreshRogueDiaryCardRsp = new("refresh_rogue_diary_card_rsp", 1214);
     public static readonly Packet RegionSearchChangeRegionNotify = new("region_search_change_region_notify", 1215);
@@ -1860,6 +1862,8 @@ public static class Packets
     public static readonly Packet RoguelikeSelectAvatarAndEnterDungeonReq = new("roguelike_select_avatar_and_enter_dungeon_req", 1253);
     public static readonly Packet RoleCombatBackToRestReq = new("role_combat_back_to_rest_req", 1907);
     public static readonly Packet RoleCombatCardNotify = new("role_combat_card_notify", 2038);
+    public static readonly Packet RoleCombatChanceEffectNotify = new("role_combat_chance_effect_notify", 2501);
+    public static readonly Packet RoleCombatChanceResultNotify = new("role_combat_chance_result_notify", 2500);
     public static readonly Packet RoleCombatCheckEndReq = new("role_combat_check_end_req", 1924);
     public static readonly Packet RoleCombatCoinChangeNotify = new("role_combat_coin_change_notify", 1882);
     public static readonly Packet RoleCombatContinueFightReq = new("role_combat_continue_fight_req", 1923);
