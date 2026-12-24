@@ -159,7 +159,8 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
   pattern, owned by the step's parent) and `OPEN_CHEST_WITH_GADGET_ID` (scene 3, the city of the
   chest group's area unless `params[0]` is 0, the `param_str` gadget list).
 - `content/world/mod.rs`: World content module list (`dungeon`, `group`, `scene`).
-- `content/world/scene.rs`: `LEAVE_SCENE`, `LEAVE_SCENE_RANGE` with `scene_range` (the centre the
+- `content/world/scene.rs`: `arrival_range` (the place a step with no finish content guides to),
+  `LEAVE_SCENE`, `LEAVE_SCENE_RANGE` with `scene_range` (the centre the
   7.2 `param_str` carries, read by `placed_point`, or the scene dummy point it names),
   `LEAVE_SCENE_RANGE_AND_ROOM` with `room_range` (the dummy point, then the rooms that never
   count as leaving),

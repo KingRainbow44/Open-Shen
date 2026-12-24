@@ -73,15 +73,11 @@ impl BlockReason {
     /// Whether the gap keeps a main whose first step is `first` from starting at all.
     ///
     /// A step with no finish content finishes as it starts, and an exec with no handler is
-    /// skipped, so neither stops a main. A step that guides to a place does: nothing here
-    /// finishes it as the player gets there, and at once would be too early.
-    fn blocks(&self, tables: &QuestTables, first: QuestId) -> bool {
+    /// skipped, so neither stops a main.
+    fn blocks(&self, first: QuestId) -> bool {
         match self {
             Self::NoAcceptData(step) => *step == first,
-            Self::NoFinishData(step) => {
-                let row = tables.subs.get(*step);
-                row.is_some_and(|row| row.accept.is_some() && row.guide.names_a_place())
-            }
+            Self::NoFinishData(_) => false,
             Self::UnknownTypeName(name) => !EXEC_PREFIXES.iter().any(|exec| name.starts_with(exec)),
             Self::Unsupported(kind) => {
                 !matches!(kind, HandlerKind::Exec(_) | HandlerKind::TalkExec(_))
@@ -144,7 +140,7 @@ pub(crate) fn startability_with(
 
     let gaps = gaps_with(tables, exhibitions, main, plugins, handlers);
 
-    if gaps.iter().any(|gap| gap.blocks(tables, first)) {
+    if gaps.iter().any(|gap| gap.blocks(first)) {
         Startability::Blocked(gaps)
     } else {
         Startability::Startable
@@ -195,7 +191,7 @@ fn check_row(
         reasons.insert(BlockReason::NoAcceptData(row.id));
     }
 
-    if row.finish_cond.is_empty() {
+    if row.finish_cond.is_empty() && !row.waits_for_arrival() {
         reasons.insert(BlockReason::NoFinishData(row.id));
     }
 
@@ -508,22 +504,25 @@ mod tests {
     }
 
     #[test]
-    fn a_step_with_no_finish_content_blocks_only_when_it_guides_to_a_place() {
+    fn a_step_with_no_finish_content_is_a_gap_unless_it_guides_to_a_place() {
         let empty = |kind: &str, param: &str| {
             let guide = QuestGuide {
                 kind: kind.into(),
                 params: vec![param.into(), "30".into()],
+                ..QuestGuide::default()
             };
             let row = accepted(35101, vec![]);
             let step = SubQuestRow { finish_cond: Vec::new(), guide, ..row };
-            blocked(&tables(vec![accepted(35100, vec![]), step]))
+            let tables = tables(vec![accepted(35100, vec![]), step]);
+            assert!(blocked(&tables).is_empty());
+            gaps(&tables)
         };
 
         let place = "[3_5663:3030.511,439.557,3351.022]";
-        let refused = [BlockReason::NoFinishData(QuestId(35101))];
-        assert_eq!(empty("QUEST_GUIDE_LOCATION", place), refused);
-        assert!(empty("QUEST_GUIDE_NPC", "1409").is_empty());
-        assert!(empty("QUEST_GUIDE_LOCATION", "").is_empty());
+        let gap = [BlockReason::NoFinishData(QuestId(35101))];
+        assert!(empty("QUEST_GUIDE_LOCATION", place).is_empty());
+        assert_eq!(empty("QUEST_GUIDE_NPC", "1409"), gap);
+        assert_eq!(empty("QUEST_GUIDE_LOCATION", ""), gap);
     }
 
     #[test]

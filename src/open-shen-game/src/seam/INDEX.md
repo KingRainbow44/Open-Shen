@@ -553,7 +553,7 @@ and info hooks, and the moderation callout.
   `DungeonSettled` (`FinishDungeon` or `FailDungeon` per player), `DungeonStatueClaimed`
   (`DungeonOpenStatue` to the claimer), `SkillSucceeded` (not the
   caster's normal attack) and `AvatarSkillStarted` (the owner) as `Skill`,
-  `LeftQuestSceneRange`, `GroupTriggerFired` (the avatar's player, its
+  `LeftQuestSceneRange`, `ReachedQuestPlace`, `GroupTriggerFired` (the avatar's player, its
   `TriggerExcelConfigData` id), `MonsterDied` (`KillMonster`
   to the killer, `MonsterDie` to the owner), `GadgetDied` (`GadgetDestroyed` to the owner),
   `GadgetInteracted` of a quest gadget (`InteractGadget` to its user), world-ability's

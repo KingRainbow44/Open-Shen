@@ -595,7 +595,7 @@ the main under `incomplete`. A refused main answers every accept of one of its s
 |---|---|
 | `NoSubQuests` | yes |
 | `NoAcceptData` | only at the main's first step, by `order` |
-| `NoFinishData` | only at a step whose guide names a place on the map; any other step with an empty finish list finishes as it starts, as on official 3.4 |
+| `NoFinishData` | no: a step with an empty finish list finishes as it starts, as on official 3.4 |
 | `Unsupported` or `UnknownTypeName`, an accept, finish or fail type | yes |
 | the same, a quest or talk exec | no: the exec is skipped with a debug line |
 | `NeedsPlugin`, `NoExhibitionData` | yes |
@@ -2357,3 +2357,13 @@ its permission node).
   - Old saves: an accept reads a finished main's steps from its record (`QuestBook::state`), so a
     main past its conds starts at the next login, as 303's statues did. The gate only ever adds an
     accept: it is not asked about a live parent, so nothing live is failed or rolled back.
+- [12-24-2026] (01:10:00) Arrival steps, not official. A step with no finish content whose guide
+  marks a place (`QUEST_GUIDE_LOCATION`, 35 steps of the 7.3 pack) finishes as the player gets
+  there instead of as it starts, which would skip the walk. This frees 21 mains. The place and its radius are
+  the guide's; a radius of 0 or none reads as 10 m, an agent pick. The quest range the leave
+  contents use gains an edge: `RegisterQuestSceneRange { edge: Reach }`, reported once by
+  `QuestTrigger::ReachQuestPlace`. A guest arriving, or a host with a guest on a single-mode quest,
+  finishes nothing, as with every content (`held_back`), and the place is registered again. A place
+  no dummy point resolves is only warned about; all 35 resolve. The gate's one block on `NoFinishData` is gone with it. Tests
+  `a_step_that_guides_to_a_place_finishes_as_the_player_gets_there`,
+  `reaching_a_quest_place_emits_once_and_drops_it`. In-game: QST-85.

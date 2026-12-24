@@ -27,11 +27,11 @@ use open_shen_resources::{
     OpenStateRow, OverlaySource, PersonalLineRow, PlayMode, ProfilePictureRow,
     ProfilePictureUnlockType, QuestCheckBonusCond, QuestCheckBonusRow, QuestCheckRow, QuestCond,
     QuestCondType, QuestContent, QuestContentType, QuestElemSample, QuestExec, QuestExecType,
-    QuestGlobalVarRow, QuestResCollectionRow, QuestTables, QuickLaunchRow, RandomElemRow,
-    RandomEntranceRow, RandomQuestCond, RandomQuestContent, RandomQuestElem, RandomQuestRow,
-    RandomTemplateRow, ResourcePack, RewardControlRow, RewardRow, ScenePoint, ScenePointKind,
-    ScenePoints, SceneRow, SceneTables, SceneTagRow, SubQuestRow, Table, TransPointType,
-    TribalChapterRow, TypeName, WeaponTables, WorldAreaRow, WorldAreaType,
+    QuestGlobalVarRow, QuestGuide, QuestResCollectionRow, QuestTables, QuickLaunchRow,
+    RandomElemRow, RandomEntranceRow, RandomQuestCond, RandomQuestContent, RandomQuestElem,
+    RandomQuestRow, RandomTemplateRow, ResourcePack, RewardControlRow, RewardRow, ScenePoint,
+    ScenePointKind, ScenePoints, SceneRow, SceneTables, SceneTagRow, SubQuestRow, Table,
+    TransPointType, TribalChapterRow, TypeName, WeaponTables, WorldAreaRow, WorldAreaType,
 };
 use open_shen_types::{
     AvatarId, ChapterId, ClientSeq, ConfigId, DungeonId, ElementType, ItemCount, ItemId, ItemType,
@@ -413,6 +413,9 @@ const ROOM_MAIN: MainQuestId = MainQuestId(955);
 /// 102205's shape, GM-only: fails outside 50 m of a named point.
 pub(crate) const RANGE_QUEST: QuestId = QuestId(95601);
 const RANGE_MAIN: MainQuestId = MainQuestId(956);
+/// Its guide marks a place and it has no finish content.
+pub(crate) const ARRIVAL_QUEST: QuestId = QuestId(97001);
+const ARRIVAL_MAIN: MainQuestId = MainQuestId(970);
 
 /// 40702's shape, GM-only in a single-mode main: crickets and a plot, with 7.2's absent comb.
 pub(crate) const CRICKET_QUEST: QuestId = QuestId(95701);
@@ -880,6 +883,20 @@ pub(crate) fn test_tables() -> QuestTables {
 
     subs.push(range);
     subs.push(SubQuestRow {
+        finish_cond: Vec::new(),
+        guide: QuestGuide {
+            kind: "QUEST_GUIDE_LOCATION".into(),
+            params: vec!["[3_5663:3030.5,439.5,3351.0]".into(), "30".into()],
+            scene_id: SceneId(3),
+        },
+        ..sub(
+            ARRIVAL_QUEST,
+            ARRIVAL_MAIN,
+            1,
+            state(QuestId(4242), QuestState::Finished),
+        )
+    });
+    subs.push(SubQuestRow {
         accept: None,
         ..sub(FORCED_ENTRANCE, FORCED_MAIN, 1, Vec::new())
     });
@@ -1075,6 +1092,7 @@ pub(crate) fn test_tables() -> QuestTables {
         main_row(ROOM_MAIN, PlayMode::All),
         main_row(PRESENT_STEP_MAIN, PlayMode::All),
         main_row(RANGE_MAIN, PlayMode::All),
+        main_row(ARRIVAL_MAIN, PlayMode::All),
         main_row(FORCED_MAIN, PlayMode::All),
         main_row(ROWLESS_MAIN, PlayMode::All),
         main_row(PARENT_WAIT_MAIN, PlayMode::All),

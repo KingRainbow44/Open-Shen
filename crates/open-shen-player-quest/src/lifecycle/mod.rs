@@ -21,13 +21,13 @@ use tracing::{debug, warn};
 
 use crate::chapter;
 use crate::cond::{CondCx, eval_conds};
-use crate::content::world::scene::{room_range, scene_range};
+use crate::content::world::scene::{arrival_range, room_range, scene_range};
 use crate::content::{self, ContentEvent};
 use crate::error::QuestError;
 use crate::event::{ParentQuestStateChanged, QuestStateChanged};
 use crate::exec::{drop_held, run_execs};
 use crate::gate::{Gate, Startabilities, Startability};
-use crate::intent::{RegisterQuestSceneRange, UnregisterQuestSceneRange};
+use crate::intent::{RangeEdge, RegisterQuestSceneRange, UnregisterQuestSceneRange};
 use crate::notify::{self, Refreshing};
 use crate::occupancy;
 use crate::ops::{
@@ -429,7 +429,7 @@ pub(crate) fn retry_start_rollbacks(world: &mut World, player: Entity) {
     push_all(world, player, accepts);
 }
 
-/// One range per `LEAVE_SCENE_RANGE` and room content.
+/// One range per `LEAVE_SCENE_RANGE` and room content, and the place an arrival step waits for.
 fn register_scene_ranges(world: &mut World, player: Entity, quest: QuestId) {
     let Some(uid) = notify::uid(world, player) else {
         return;
@@ -458,15 +458,50 @@ fn register_scene_ranges(world: &mut World, player: Entity, quest: QuestId) {
         }
     }
 
-    for range in ranges {
+    let mut ranges: Vec<_> = ranges
+        .into_iter()
+        .map(|range| (RangeEdge::Leave, range))
+        .collect();
+    if row.waits_for_arrival() {
+        match arrival_range(world, &row.guide) {
+            Some(place) => ranges.push((RangeEdge::Reach, place)),
+            None => warn!(
+                "quest {quest}: no place at {:?}, not registered",
+                row.guide.params
+            ),
+        }
+    }
+
+    for (edge, range) in ranges {
         let register = RegisterQuestSceneRange {
             uid,
             quest,
+            edge,
             scene_id: range.scene_id,
             center: range.center,
             radius: range.radius,
         };
         request(world, register);
+    }
+}
+
+/// The player got to the place `quest` guides to.
+pub(crate) fn arrive(world: &mut World, player: Entity, quest: QuestId) {
+    let data = tables(world);
+    let main = world
+        .get::<QuestBook>(player)
+        .and_then(|book| book.quest(quest))
+        .filter(|live| live.state == QuestState::Unfinished)
+        .map(|live| live.main);
+    let Some(main) = main else {
+        return;
+    };
+
+    if content::held_back(world, player, data.quest(), main) {
+        // The report dropped the range, and the guests may leave with the player still here.
+        register_scene_ranges(world, player, quest);
+    } else {
+        push(world, player, QuestOp::Finish { quest });
     }
 }
 
@@ -482,7 +517,7 @@ pub(crate) fn rearm_scene_ranges(world: &mut World, player: Entity) {
     }
 }
 
-/// Running quests holding a `LEAVE_SCENE_RANGE` or room content, so a range to register.
+/// Running quests with a range to register: to leave, or to arrive in.
 fn ranged_quests(quests: &QuestTables, book: &QuestBook) -> Vec<QuestId> {
     let has_range = |quest| quests.subs.get(quest).is_some_and(holds_range);
     book.quests()
@@ -497,13 +532,14 @@ fn holds_range(row: &SubQuestRow) -> bool {
         QuestContentType::LeaveSceneRangeAndRoom,
     ];
     let mut contents = row.finish_cond.iter().chain(&row.fail_cond);
-
-    contents.any(|content| {
+    let leaves = contents.any(|content| {
         content
             .kind
             .known()
             .is_some_and(|kind| ranged.contains(&kind))
-    })
+    });
+
+    leaves || row.waits_for_arrival()
 }
 
 /// Every quest whose accept cond reads this one's state.
@@ -1026,11 +1062,12 @@ pub(crate) fn check_state(world: &mut World, player: Entity, quest: QuestId) {
 
 /// Finish wins when both hold.
 pub(crate) fn settle(row: &SubQuestRow, quest: &SubQuest) -> Settle {
-    if holds(
+    let finished = holds(
         row.finish_cond_comb,
         &row.finish_cond,
         &quest.finish_progress,
-    ) {
+    );
+    if finished && !row.waits_for_arrival() {
         Settle::Finish
     } else if !row.fail_cond.is_empty()
         && holds(row.fail_cond_comb, &row.fail_cond, &quest.fail_progress)
@@ -1256,9 +1293,9 @@ mod tests {
         scripts::rewind::{PendingRewindMove, take_rewind_move},
         scripts::{AvatarScript, ParentQuestScript, QuestScript, ScriptPoint},
         testing::{
-            AFTER_FAIL, BLOCKED_QUEST, BOUNCE_BACK, BOUNCE_STEP, BOUNCE_VAR, CHAPTER, CLOSED,
-            COMMISSION_END, COMMISSION_MAIN, COMMISSION_SIBLING, COMMISSION_TASK, DEAD_FIGHT,
-            DEAD_RETURN, DEAD_VAR, ENTRANCE, FORCED_ENTRANCE, FORCED_NEXT, FORCED_SIDE,
+            AFTER_FAIL, ARRIVAL_QUEST, BLOCKED_QUEST, BOUNCE_BACK, BOUNCE_STEP, BOUNCE_VAR,
+            CHAPTER, CLOSED, COMMISSION_END, COMMISSION_MAIN, COMMISSION_SIBLING, COMMISSION_TASK,
+            DEAD_FIGHT, DEAD_RETURN, DEAD_VAR, ENTRANCE, FORCED_ENTRANCE, FORCED_NEXT, FORCED_SIDE,
             FREE_REFRESH_QUEST, GAIN_QUEST, GRANT_MAIN, GRANT_STEP, GRANTED, HELD_REFRESH_QUEST,
             HIGH_CHAPTER, HIGH_LEVEL, HIGH_QUEST, Harness, LEAVE_DOOR, LEAVE_ENTRANCE,
             LEAVE_ESCAPE, LEAVE_MAIN, LEAVE_ROOM, LEAVE_ROOM_SCENE, LEAVE_SIDE, LEAVE_VAR, MAIN,
@@ -2064,6 +2101,50 @@ mod tests {
             check(&harness, QUEST, AcceptSource::Gm),
             Err(QuestError::Exists(QUEST))
         ));
+    }
+
+    #[test]
+    fn a_step_that_guides_to_a_place_finishes_as_the_player_gets_there() {
+        let mut harness = Harness::new();
+        harness.push(QuestOp::Accept {
+            quest: ARRIVAL_QUEST,
+            source: AcceptSource::Gm,
+            gate: Gate::Skip,
+        });
+
+        let place = RegisterQuestSceneRange {
+            uid: UID,
+            quest: ARRIVAL_QUEST,
+            edge: RangeEdge::Reach,
+            scene_id: SceneId(3),
+            center: Vec3::new(3030.5, 439.5, 3351.0),
+            radius: 30.0,
+        };
+        let place = format!("{place:?}");
+        let armed = |harness: &Harness| {
+            let intents = harness.intents();
+            intents.iter().filter(|&intent| *intent == place).count()
+        };
+        assert_eq!(armed(&harness), 1);
+        let state = |harness: &Harness| harness.book().quest(ARRIVAL_QUEST).unwrap().state;
+        assert_eq!(state(&harness), QuestState::Unfinished);
+
+        let reached = QuestTrigger::ReachQuestPlace { quest: ARRIVAL_QUEST };
+        let guest = WorldFacts {
+            in_own_world: false,
+            players: 2,
+            ..WorldFacts::default()
+        };
+        harness.world.entity_mut(harness.player).insert(guest);
+        trigger(&mut harness.world, harness.player, reached);
+        harness.settle();
+        assert_eq!(state(&harness), QuestState::Unfinished);
+        assert_eq!(armed(&harness), 2);
+
+        harness.set_players(1);
+        trigger(&mut harness.world, harness.player, reached);
+        harness.settle();
+        assert_eq!(state(&harness), QuestState::Finished);
     }
 
     #[test]

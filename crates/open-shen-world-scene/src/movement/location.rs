@@ -9,7 +9,7 @@ use open_shen_types::{PeerId, QuestId, SceneId, Uid, Vec3};
 use tracing::debug;
 
 use crate::enter::ScenePresence;
-use crate::events::LeftQuestSceneRange;
+use crate::events::{LeftQuestSceneRange, ReachedQuestPlace};
 use crate::info::InfoHooks;
 use crate::peer::Peer;
 use crate::scene::players_in_scene;
@@ -46,15 +46,23 @@ pub struct SavedPresence {
 #[derive(Component, Clone, Debug, Default)]
 pub struct QuestSceneRanges(pub Vec<QuestSceneRange>);
 
+/// Which crossing of a quest's range is reported.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum RangeEdge {
+    Leave,
+    Reach,
+}
+
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct QuestSceneRange {
     pub quest: QuestId,
+    pub edge: RangeEdge,
     pub scene_id: SceneId,
     pub center: Vec3,
     pub radius_m: f32,
 }
 
-/// Replaces the quest's earlier range.
+/// Replaces the quest's earlier range of the same edge.
 pub fn register_quest_scene_range(world: &mut World, uid: Uid, range: QuestSceneRange) {
     let Some(player) = world.resource::<PlayerIndex>().get(uid) else {
         debug!(
@@ -66,7 +74,9 @@ pub fn register_quest_scene_range(world: &mut World, uid: Uid, range: QuestScene
 
     let mut player = world.entity_mut(player);
     let mut ranges = player.take::<QuestSceneRanges>().unwrap_or_default();
-    ranges.0.retain(|held| held.quest != range.quest);
+    ranges
+        .0
+        .retain(|held| (held.quest, held.edge) != (range.quest, range.edge));
     ranges.0.push(range);
     player.insert(ranges);
 }
@@ -80,19 +90,22 @@ pub fn unregister_quest_scene_range(world: &mut World, uid: Uid, quest: QuestId)
     }
 }
 
-/// Drops each range the current avatar is outside of, another scene included, emitting once.
+/// Drops each range whose edge the current avatar is past, emitting once.
+///
+/// Another scene is outside.
 pub(crate) fn check_quest_ranges(world: &mut World, player: Entity, scene_id: SceneId, pos: Vec3) {
-    let outside = |range: &QuestSceneRange| {
-        range.scene_id != scene_id || range.center.distance(pos) > range.radius_m
+    let crossed = |range: &QuestSceneRange| {
+        let outside = range.scene_id != scene_id || range.center.distance(pos) > range.radius_m;
+        outside == (range.edge == RangeEdge::Leave)
     };
 
     let Some(ranges) = world.get::<QuestSceneRanges>(player) else {
         return;
     };
 
-    let (left, kept): (Vec<QuestSceneRange>, Vec<QuestSceneRange>) =
-        ranges.0.iter().copied().partition(|range| outside(range));
-    if left.is_empty() {
+    let (reported, kept): (Vec<QuestSceneRange>, Vec<QuestSceneRange>) =
+        ranges.0.iter().copied().partition(|range| crossed(range));
+    if reported.is_empty() {
         return;
     }
 
@@ -101,9 +114,11 @@ pub(crate) fn check_quest_ranges(world: &mut World, player: Entity, scene_id: Sc
         return;
     };
 
-    for range in left {
-        let quest = range.quest;
-        emit(world, LeftQuestSceneRange { uid, quest });
+    for QuestSceneRange { quest, edge, .. } in reported {
+        match edge {
+            RangeEdge::Leave => emit(world, LeftQuestSceneRange { uid, quest }),
+            RangeEdge::Reach => emit(world, ReachedQuestPlace { uid, quest }),
+        }
     }
 }
 
