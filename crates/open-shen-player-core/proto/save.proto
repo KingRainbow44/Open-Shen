@@ -236,6 +236,27 @@ message ItemCompBin {
   // Dust of Enlightenment used since the last best reshape.
   uint32 dust_progress = 19;
   repeated EquipPlanBin equip_plans = 20;
+  // Lock assistance: the general options on, and the sets whose recommended plan is off.
+  repeated uint32 lock_options = 21;
+  repeated uint32 lock_closed_sets = 22;
+  repeated LockPlanBin lock_plans = 23;
+}
+
+// A set's custom lock plan.
+message LockPlanBin {
+  uint32 set_id = 1;
+  uint32 scheme_id = 2;
+  uint32 version = 3;
+  repeated LockCondBin main = 4;
+  repeated LockCondBin append = 5;
+}
+
+// A slot's picked stats, as `FightProp` codes. A main stat's has only the first two fields.
+message LockCondBin {
+  uint32 equip_type = 1;
+  repeated uint32 props = 2;
+  repeated uint32 required = 3;
+  uint32 need_count = 4;
 }
 
 // A quick equip plan, as the client sent it.

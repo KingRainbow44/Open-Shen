@@ -142,6 +142,9 @@ message ItemCompBin
   field 18 reliquary_offer ReliquaryOfferBin implicit
   field 19 dust_progress uint32 implicit
   field 20 equip_plans EquipPlanBin repeated
+  field 21 lock_options uint32 repeated
+  field 22 lock_closed_sets uint32 repeated
+  field 23 lock_plans LockPlanBin repeated
 message ItemLimitCountBin
   field 1 item_type uint32 implicit
   field 2 index_value uint32 implicit
@@ -149,6 +152,17 @@ message ItemLimitCountBin
 message ItemLimitRecordBin
   field 1 last_refresh_ms fixed64 implicit
   field 2 counts ItemLimitCountBin repeated
+message LockCondBin
+  field 1 equip_type uint32 implicit
+  field 2 props uint32 repeated
+  field 3 required uint32 repeated
+  field 4 need_count uint32 implicit
+message LockPlanBin
+  field 1 set_id uint32 implicit
+  field 2 scheme_id uint32 implicit
+  field 3 version uint32 implicit
+  field 4 main LockCondBin repeated
+  field 5 append LockCondBin repeated
 message MainPropGuaranteeBin
   field 1 miss_count uint32 implicit
   field 2 guarantee_count uint32 implicit

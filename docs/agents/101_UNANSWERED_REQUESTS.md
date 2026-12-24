@@ -58,15 +58,16 @@ settled; a guess says so.
 
 | # | What the player sees | 7.3 request | Reading |
 |---|---|---|---|
-| 1 | Party Setup: reordering the saved teams does nothing | 21709 {`uint32`, `uint32`} | two team positions from the team list side dialog; which is the old one is not read |
-| 2 | Party Setup: two more team changes do nothing | 1385 and 26915 {team guids, current guid} | sent as some team pages close; which pages is not read |
-| 3 | Talent upgrade by several levels at once does nothing | 3727 {avatar guid, proud skill id, `uint32`} | the talent upgrade dialog; the last field is likely the target or old level. Likely official 3.4's `ProudSkillUpgradeReq` with a new field |
-| 4 | Artifact Salvage does nothing | 26572 {guid list}, reply 6041 {items, three `uint32`, retcode} | unenhanced, unlocked, unworn artifacts give their food exp; each 10,000 makes a Sanctifying Essence, each 2,500 an Unction; the rest is kept on prop 10055 (`PROP_RELIQUARY_TEMPORARY_EXP`). Constant `CONST_VALUE_RELIQUARY_TRANSFER_MATERIALS_V2`, action reason 126, item limit 5005 |
-| 5 | Lock Assistance: settings are not kept and nothing locks by itself | 685 {on} (prop 10052), 5963 {on, option}, 27611 {on, set}, 28064 {plan, set}, 6026 {list of plan and set}, 26978 and 22447 (read them), 29390 {guids, lock} | replies: 27325 to 26978, 8955 to 22447, 23408 to 28064, 2084 to 29390. Four retcode-only replies (25547, 25810, 21304, 2635) are not told apart |
-| 6 | Character page | 20011 {avatar guid} | sent from the level and ascension page's own code; not read |
+| 1 | Party Setup: dragging a team in the list does nothing | 21709 {from, to team id} | built, ACC-403. The client maps both rows to team ids, and shifts the teams between |
+| 2 | The team page at a dungeon's checkpoint does nothing | 1385 and 26915 {team guids, current guid} | built, ACC-404. 26915 is `PersistentDungeonSwitchAvatarReq` (Dreamland dungeons), 1385 the same for quest dungeons, the Effigy and arena challenges |
+| 3 | Nothing: the row was a wrong reading | 3727 {avatar guid, proud skill id, `uint32`} | `ProudSkillUpgradeReq`, which raises a passive talent. No character's passive in the 7.3 pack has a second level or a cost, so no player can send it. The talent button itself sends `AvatarSkillUpgradeReq`, which works |
+| 4 | Artifact Salvage does nothing | 26572 {guid list}, reply 6041 {items, three `uint32`, retcode} | built, ACC-405. The game's own rules: not enhanced, not locked, not worn; their food exp and the saved rest make Sanctifying Essence (10,000) first, then Unction (2,500), and what is left is saved on prop 10055 (`PROP_RELIQUARY_TEMPORARY_EXP`). Constant `CONST_VALUE_RELIQUARY_TRANSFER_MATERIALS`, action reason 126 |
+| 5 | Lock Assistance: settings are not kept and nothing locks by itself | 685 {on} (prop 10052), 5963 {on, option}, 27611 {on, set}, 28064 {plan, set}, 6026 {list of plan and set}, 26978 and 22447 (read them), 29390 {guids, lock} | built, ACC-406. Replies: 27325 to 26978 (options on, sets whose recommended plan is off), 8955 to 22447 (custom and recommended plans per set), 23408 to 28064, 2084 to 29390. Three retcode-only replies (25547, 25810, 21304) belong to three of 685, 5963, 27611 and 6026 and only show an error, so those four get no reply. The recommended plans come from player statistics only the official server has |
+| 6 | Nothing for most: ascending a character by the Miliastra Wonderland level | 20011 {avatar guid} | the level page sends it where a character needs that level (`UI_BEYOND_CHAR_CONDNOTMET`); goes with row 8 |
 | 7 | Spiral Abyss end page | `TowerLevelEndChoiceReq` 7643 | the client does not wait for an answer (070, open question 1) |
 | 8 | Miliastra Wonderland pages | the eight `Beyond*` requests of PRO-327 and most unnamed ones | nothing is built behind them |
 | 9 | Ended events | `ActivityClientPlayStartReq`, `AquariumDivingBagUpdateReq`, `MonsterSnapSettleReq`, `StartBladeHeartGalleryReq`, the `LanV6Card*` requests | last or never |
+| 10 | The setting "Allow Auto Adding of 5-Star Artifacts as Enhancement Materials" does nothing | 23411 {on}, reply 3956 | prop 10051, which adds the 5-star line to the Auto Add list of the artifact page |
 
 Quest, dialogue, map, gadget, anecdote, friend, profile, Theater and Stygian Onslaught requests from
 the same audit are with other plans.

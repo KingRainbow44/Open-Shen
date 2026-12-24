@@ -1013,6 +1013,14 @@ Crates: player-core (`item/destroy.rs`, `item/exchange.rs`, `item/expire.rs`), r
   - unit-tested: player-core `exp_goes_into_the_biggest_material_first_and_the_rest_is_left`, `salvaged_artifacts_leave_the_bag_and_their_rest_counts_the_next_time`, `an_enhanced_or_locked_artifact_and_an_empty_pick_are_refused_and_cost_nothing`
   - [ ] **In-game:** open the bag's artifact tab, Salvage, pick three new four-star artifacts and one new five-star one and confirm; with no EXP saved before (three times 2,520 and 3,780), they leave the bag, one Sanctifying Essence arrives and Saved EXP shows 1,340, also after a relog.
 
+- [x] **ACC-406** Lock assistance for artifacts. The settings page (`GetReliquaryLockSettingReq` 7.3 26978, the options on 5963, a set's recommended plan on 27611, the auto-lock switch on 685, prop 10052), a set's custom plans (22447, saved on 28064, deleted on 6026), and Quick Lock and Unlock Artifacts (29390, answered on 2084) with the artifacts the client picked. While auto-lock is on, a new five-star artifact comes locked when a general option or one of its set's custom plans wants it: the main stat picked for its slot, all the required sub stats and enough of the picked ones, one less for an artifact with three under that option.
+  - plan: 101
+  - unit-tested: resources `a_lock_option_reads_its_7_3_shape`; player-core `a_plan_wants_its_main_stat_the_required_sub_stats_and_enough_of_the_picked_ones`, `a_plan_says_nothing_for_a_slot_without_a_main_stat_and_all_without_sub_stats`, `a_general_option_wants_a_slots_main_stat_or_all_its_sub_stats`, `a_new_five_star_artifact_locks_by_a_plan_only_while_auto_lock_is_on`, `plans_and_switches_survive_a_relog_and_a_deleted_plan_is_gone`, `a_plan_or_switch_the_pack_does_not_know_is_refused`
+  - partial: no recommended plans, which official makes from what its players wear, so that part of the page stays empty
+  - [ ] **In-game:** open Lock Assistance from the artifact bag, turn auto-lock on and the option for Circlets with CRIT Rate; both are still on after a relog. Then `give @s` five-star circlets until one has CRIT Rate as its main stat; that one is locked, the others are not.
+  - [ ] **In-game:** make a custom plan for a set (a main affix and two minor affixes for the goblet) and save it; it shows after a relog, a matching new goblet comes locked, and Delete Plans removes it.
+  - [ ] **In-game:** press Quick Lock with matching unlocked artifacts in the bag, then Unlock Artifacts; the listed ones lock and unlock.
+
 ### 1.20 Obtaining characters
 Crates: player-core (`avatar/obtain.rs`, `avatar/mod.rs`). Plans: 056, 059, 063. Milestones: M1, M4, M5.
 

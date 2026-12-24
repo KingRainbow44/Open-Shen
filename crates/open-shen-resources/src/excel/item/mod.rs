@@ -1,5 +1,6 @@
 pub(crate) mod miracle_ring;
 pub(crate) mod reliquary_dust;
+pub(crate) mod reliquary_lock;
 pub(crate) mod reliquary_offer;
 pub(crate) mod weapon;
 

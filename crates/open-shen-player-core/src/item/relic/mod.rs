@@ -2,6 +2,7 @@
 
 pub(super) mod dust;
 pub(super) mod guarantee;
+pub(super) mod lock;
 pub(super) mod offer;
 pub(super) mod plan;
 pub(super) mod salvage;

@@ -375,6 +375,7 @@ pub use excel::home::{
 };
 pub use excel::item::miracle_ring::{MiracleRingDropRow, MiracleRingRow, MiracleTag};
 pub use excel::item::reliquary_dust::{DustReshape, DustThreshold, ReliquaryDustRules};
+pub use excel::item::reliquary_lock::{ReliquaryLockOptionRow, ReliquaryLockType};
 pub use excel::item::reliquary_offer::{ReliquaryOfferPurchaseRow, ReliquaryOfferRules};
 pub use excel::item::weapon::{
     WeaponCurveRow, WeaponLevelRow, WeaponPromoteRow, WeaponProp, WeaponRow,
