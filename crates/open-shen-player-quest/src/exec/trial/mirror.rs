@@ -80,11 +80,20 @@ fn lend(cx: &mut ExecCx, exec: &QuestExec, dungeon: Option<DungeonId>) -> Result
         .unwrap_or_default()
         .to_vec();
 
-    grant_all_and_lock(cx, lent.iter().copied(), GrantMode::Compare)?;
+    grant_all_and_lock(cx, lent.iter().copied(), loan_mode(exec))?;
     let loan = MirrorTeamLoan { main: cx.main, trials: lent, dungeon };
     cx.world.entity_mut(cx.player).insert(loan);
 
     Ok(())
+}
+
+/// Assumed: `params[1]` is 3.4's `is_force_grant`, so a 1 never keeps the player's own avatar.
+fn loan_mode(exec: &QuestExec) -> GrantMode {
+    if exec.params.get(1).is_some_and(|raw| raw.trim() == "1") {
+        GrantMode::Force
+    } else {
+        GrantMode::Compare
+    }
 }
 
 /// Releases the mirror team its own main lent.
@@ -238,6 +247,9 @@ fn pick_list(
 #[cfg(test)]
 mod tests {
     use open_shen_player_core::avatar::trial::trial_avatars;
+    use open_shen_player_core::avatar::{AddNotify, ObtainOutcome};
+    use open_shen_player_core::team::init_first_team;
+    use open_shen_proto::game::ActionReasonType;
 
     use super::*;
     use crate::{
@@ -250,6 +262,9 @@ mod tests {
             Harness, MAIN, MIRROR_MAIN, MIRROR_QUEST, NEXT, QUEST, SINGLE, SINGLE_QUEST, run_exec,
         },
     };
+
+    /// Whose avatar trial 1 lends.
+    const AMBER: AvatarId = AvatarId(10000021);
 
     fn trial_guids(harness: &Harness) -> Vec<Guid> {
         let world = &harness.world;
@@ -279,6 +294,50 @@ mod tests {
         assert_eq!(held, lent);
         assert!(trial_guids(&harness).is_empty());
         assert!(!lock::is_locked(&harness.world, harness.player));
+    }
+
+    #[test]
+    fn only_a_second_param_of_1_lends_over_the_players_own_avatar() {
+        let mode = |params: &[&str]| {
+            let params = params.iter().map(|raw| Box::from(*raw)).collect();
+            loan_mode(&QuestExec { params, ..QuestExec::default() })
+        };
+
+        assert_eq!(
+            mode(&["10100,10097", "1", "1", "1", "177"]),
+            GrantMode::Force
+        );
+        assert_eq!(mode(&["187,188", "0", "1", "3"]), GrantMode::Compare);
+        assert_eq!(mode(&["189", "2", "3"]), GrantMode::Compare);
+        assert_eq!(mode(&["0"]), GrantMode::Compare);
+    }
+
+    /// The own avatar weighs as much as the lent one, which a compared loan leaves in place.
+    #[test]
+    fn a_forced_lock_lends_over_the_own_avatar_and_a_compared_one_keeps_it() {
+        for (force, lent) in [("0", 0), ("1", 1)] {
+            let mut harness = Harness::with_live_quest();
+            let (world, player) = (&mut harness.world, harness.player);
+            let reason = ActionReasonType::NONE;
+            let outcome = avatar::obtain(world, player, AMBER, reason, AddNotify::Skip);
+            let ObtainOutcome::Created { guid: own } = outcome else {
+                panic!("no avatar: {outcome:?}");
+            };
+            init_first_team(world, player, own);
+            // A lend stays only for a finished step, as every lock is a finish exec.
+            harness.push(QuestOp::Finish { quest: QUEST });
+
+            let run = lock_mirror_avatar_team;
+            run_exec(&mut harness, QUEST, MAIN, run, &["1", force, "1", "3"]).unwrap();
+            assert_eq!(trial_guids(&harness).len(), lent, "param {force}");
+            assert_eq!(locked(&harness).contains(&own), lent == 0, "param {force}");
+
+            run_exec(&mut harness, QUEST, MAIN, unlock_mirror_avatar_team, &[]).unwrap();
+            let own = avatar::by_guid(&harness.world, player, own).unwrap();
+            assert!(trial_guids(&harness).is_empty());
+            let team = harness.world.get::<ActiveTeam>(player).unwrap();
+            assert_eq!(team.avatars, [own], "param {force}");
+        }
     }
 
     #[test]
