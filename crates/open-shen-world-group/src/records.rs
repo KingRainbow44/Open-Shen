@@ -208,7 +208,7 @@ pub(crate) fn recover_oneoff_loot(world: &mut World, group: Entity) {
 
 /// `None` when the script has no such monster or gadget.
 ///
-/// The viewpoint overlay adds gadgets.
+/// The viewpoint overlay adds gadgets. A boss chest never counts, its boss comes back.
 fn script_oneoff(world: &World, script: &GroupScript, from: FromGroup) -> Option<bool> {
     match from.kind {
         MemberKind::Monster => script
@@ -220,7 +220,11 @@ fn script_oneoff(world: &World, script: &GroupScript, from: FromGroup) -> Option
             .gadgets
             .iter()
             .find(|gadget| gadget.config_id == from.config_id)
-            .map(|gadget| gadget.is_oneoff || overlay_oneoff(world, from)),
+            .map(|gadget| {
+                let oneoff = gadget.is_oneoff || overlay_oneoff(world, from);
+
+                oneoff && gadget.boss_chest.is_none()
+            }),
         _ => None,
     }
 }
