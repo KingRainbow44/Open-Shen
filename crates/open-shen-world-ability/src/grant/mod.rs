@@ -428,8 +428,9 @@ pub fn init_gadget_abilities(world: &mut World, gadget: Entity, gadget_id: Gadge
 
     let mut wanted = Vec::new();
     let kind = config.movement.kind.as_str();
-    // 7.2 hides some move class names; a hidden one may be non-humanoid and shift every id.
-    if row.has_move && !kind.is_empty() && !kind.starts_with("Config") {
+    // The client hides some move class names; a hidden one may be non-humanoid and shift every id.
+    let is_hidden = !kind.is_empty() && !kind.starts_with("Config");
+    if row.has_move && is_hidden && !HIDDEN_HUMANOID_MOVES.contains(&kind) {
         debug!("gadget {gadget_id}: move type {kind} is obfuscated, no abilities");
         return;
     }
@@ -467,6 +468,12 @@ const NON_HUMANOID_MOVES: [&str; 4] = [
     "ConfigAnimatorMove",
     "ConfigMixinDriveMove",
 ];
+
+/// Hidden move classes whose gadgets' ability ids the client sends start at their own config.
+const HIDDEN_HUMANOID_MOVES: [&str; 3] = [SAURIAN_MOVE, "JNMNAOMLNBG", "OGIPABMABBA"];
+
+/// The move of every saurian vehicle, the class with a `bodyType`.
+pub(crate) const SAURIAN_MOVE: &str = "HILDPHACBGG";
 
 /// Embryo ids are positional, so a missing list would shift every id after it.
 fn non_humanoid_list(data: &ResourcePack) -> Option<&Vec<String>> {
@@ -650,8 +657,8 @@ mod tests {
     use crate::testing::{
         self, AVATAR_CONFIG_ABILITY, DEFAULT_AVATAR_ABILITY, DRIVEN_GADGET, EXTRA_AVATAR_ABILITY,
         EXTRA_LEVEL, GRANTED, GUARDED, HIDDEN_MOVE_GADGET, Harness, LEVEL_AVATAR_ABILITY, MONSTER,
-        OWNER, POST_AFFIX, PRE_AFFIX, ROLLING_GADGET, SHIELD, STILL_GADGET, SWORD, SeenOnAdd,
-        watch_guarded_adds,
+        OWNER, POST_AFFIX, PRE_AFFIX, ROLLING_GADGET, SAURIAN_GADGET, SHIELD, STILL_GADGET, SWORD,
+        SeenOnAdd, watch_guarded_adds,
     };
 
     const LIMBO_RATIO: AbilityKey = AbilityKey(AbilityHash::of("LimboHPRatio"));
@@ -1211,6 +1218,18 @@ mod tests {
             embryo_names(&harness, entity),
             Some(names.map(AbilityHash::of).to_vec())
         );
+    }
+
+    #[test]
+    fn a_saurian_gets_its_config_abilities_without_the_non_humanoid_list() {
+        let mut harness = Harness::new();
+        name_non_humanoid_list(&mut harness);
+        let entity = harness.world.spawn_empty().id();
+
+        init_gadget_abilities(&mut harness.world, entity, SAURIAN_GADGET);
+
+        let own = vec![AbilityHash::of("Gadget_Test_Saurian")];
+        assert_eq!(embryo_names(&harness, entity), Some(own));
     }
 
     #[test]

@@ -43,6 +43,7 @@ use open_shen_world_scene::team::{CurrentAvatar, OnField};
 use crate::exec::mixins::MixinSlot;
 use crate::exec::testing::mixin;
 use crate::exec::{ExecCtx, ExecError, Executors, MixinHooks};
+use crate::grant::SAURIAN_MOVE;
 use crate::instance::ids::{InstancedAbilityId, InstancedModifierId};
 use crate::instance::{Abilities, DEFAULT_OVERRIDE};
 use crate::modifier::state::AbilityStateChanged;
@@ -145,8 +146,9 @@ pub(crate) const STILL_GADGET: GadgetId = GadgetId(70000002);
 pub(crate) const DRIVEN_GADGET: GadgetId = GadgetId(70000003);
 /// Moves by an obfuscated 7.2 type, config `Gadget_Hidden`.
 pub(crate) const HIDDEN_MOVE_GADGET: GadgetId = GadgetId(70000004);
+pub(crate) const SAURIAN_GADGET: GadgetId = GadgetId(70000005);
 
-const NAMES: [&str; 30] = [
+const NAMES: [&str; 31] = [
     "Test_Sword",
     "Test_Shield",
     "Test_Granted",
@@ -168,6 +170,7 @@ const NAMES: [&str; 30] = [
     "Gadget_Test_Still",
     "Gadget_Test_Driven",
     "Gadget_Test_Hidden",
+    "Gadget_Test_Saurian",
     "Level_Test_Avatar",
     "Level_Test_Scene",
     "Level_Test_Team",
@@ -279,11 +282,14 @@ pub(crate) fn ability_tables() -> AbilityTables {
     let mut driven = entity(&[("Gadget_Test_Driven", false)]);
     driven.movement.kind = "ConfigMixinDriveMove".to_owned();
     let mut hidden = entity(&[("Gadget_Test_Hidden", false)]);
-    hidden.movement.kind = "OGIPABMABBA".to_owned();
+    hidden.movement.kind = "IHAEEBDNCEP".to_owned();
+    let mut saurian = entity(&[("Gadget_Test_Saurian", false)]);
+    saurian.movement.kind = SAURIAN_MOVE.to_owned();
     let gadgets = HashMap::from([
         ("Gadget_Rolling".to_owned(), rolling),
         ("Gadget_Driven".to_owned(), driven),
         ("Gadget_Hidden".to_owned(), hidden),
+        ("Gadget_Saurian".to_owned(), saurian),
         (
             "Gadget_Still".to_owned(),
             entity(&[("Gadget_Test_Still", false)]),
@@ -469,6 +475,7 @@ fn gadget_tables() -> GadgetTables {
         row(STILL_GADGET, "Gadget_Still", true),
         row(DRIVEN_GADGET, "Gadget_Driven", true),
         row(HIDDEN_MOVE_GADGET, "Gadget_Hidden", true),
+        row(SAURIAN_GADGET, "Gadget_Saurian", true),
     ];
 
     GadgetTables {
