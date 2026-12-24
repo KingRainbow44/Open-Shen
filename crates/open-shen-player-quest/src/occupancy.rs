@@ -308,6 +308,8 @@ pub fn waiting_order(freed_main: MainQuestId, lhs: &Waiting, rhs: &Waiting) -> O
 pub(crate) struct HeldNpcs {
     occupancy: Occupancy,
     held: BTreeMap<QuestId, Held>,
+    /// Steps naming a freed NPC or place, for the last queued `QuestOp::NotifyOccupied`.
+    to_tell: BTreeSet<QuestId>,
 }
 
 /// What one started step registered, so its release frees the same after its row is gone.
@@ -693,13 +695,8 @@ pub(crate) fn rollback_shared(world: &mut World, player: Entity, quest: QuestId)
     });
 }
 
-/// The notify order: the places' quests, then each NPC's.
-pub(crate) fn told_of_release(
-    quests: &QuestTables,
-    npcs: &[NpcId],
-    places: &[u32],
-) -> Vec<QuestId> {
-    let mut told = Vec::new();
+fn told_of_release(quests: &QuestTables, npcs: &[NpcId], places: &[u32]) -> BTreeSet<QuestId> {
+    let mut told = BTreeSet::new();
     for place in places {
         told.extend(quests.exclusive_place_quests(*place));
     }
@@ -712,22 +709,37 @@ pub(crate) fn told_of_release(
     told
 }
 
+/// Notes who is told once `quest` has freed its NPCs and places.
+pub(crate) fn will_tell(world: &mut World, player: Entity, quest: QuestId) {
+    let lists = quest_npcs(world, player, quest).unwrap_or_default();
+    let data = tables(world);
+    let told = told_of_release(data.quest(), &lists.exclusive, &lists.places);
+
+    // Without the component nothing was ever held, so nobody waits.
+    if let Some(mut held) = world.get_mut::<HeldNpcs>(player) {
+        held.to_tell.extend(told);
+    }
+}
+
 /// `QuestOp::NotifyOccupied`: each unstarted quest naming a freed NPC or place is sent again.
-pub(crate) fn notify_occupied(world: &mut World, player: Entity, npcs: &[NpcId], places: &[u32]) {
+pub(crate) fn notify_occupied(world: &mut World, player: Entity) {
+    // An ended main frees step after step, and only the last release shows who holds what.
+    if ops::is_queued(world, player, QuestOp::NotifyOccupied) {
+        return;
+    }
+
+    let Some(mut held) = world.get_mut::<HeldNpcs>(player) else {
+        return;
+    };
+    let mut told = std::mem::take(&mut held.to_tell);
+
     let Some(book) = world.get::<QuestBook>(player) else {
         return;
     };
-
-    let data = tables(world);
-    let unstarted = |quest: &QuestId| {
+    told.retain(|quest| {
         book.quest(*quest)
             .is_some_and(|live| live.state == QuestState::Unstarted)
-    };
-
-    let told: Vec<QuestId> = told_of_release(data.quest(), npcs, places)
-        .into_iter()
-        .filter(unstarted)
-        .collect();
+    });
 
     for quest in told {
         notify::send_list_update(world, player, quest);
@@ -855,7 +867,7 @@ mod tests {
         scripts::{NpcScript, ParentQuestScript, QuestScript, ScriptPoint},
         testing::{
             CONVERGE_LEFT, CONVERGE_RIGHT, CONVERGE_ROOT, CONVERGE_TAIL, HELD_NPC, HELD_PLACE,
-            HOLDER_QUEST, Harness, MUTUAL_FIRST, MUTUAL_SECOND, PLACE_WAITER, PLACED,
+            HOLDER_MAIN, HOLDER_QUEST, Harness, MUTUAL_FIRST, MUTUAL_SECOND, PLACE_WAITER, PLACED,
             SECOND_WAITER, SELF_SHARER, SHARE_VAR, SHARER_QUEST, WAITER_QUEST, of, test_tables,
         },
     };
@@ -930,18 +942,17 @@ mod tests {
     }
 
     #[test]
-    fn a_release_tells_the_places_quests_then_each_npcs_exclusive_and_shared_quests() {
+    fn a_release_tells_the_quests_naming_its_places_and_npcs() {
         let told = told_of_release(&test_tables(), &[HELD_NPC], &[HELD_PLACE]);
 
         let expected = [
             HOLDER_QUEST,
             PLACE_WAITER,
-            HOLDER_QUEST,
             WAITER_QUEST,
             SECOND_WAITER,
             SHARER_QUEST,
         ];
-        assert_eq!(told, expected);
+        assert_eq!(told, BTreeSet::from(expected));
     }
 
     #[test]
@@ -1132,6 +1143,39 @@ mod tests {
             .map(|quest| quest.quest_id)
             .collect();
         assert_eq!(told.last(), Some(&SECOND_WAITER.0));
+    }
+
+    #[test]
+    fn a_main_that_ends_tells_a_waiting_quest_once_who_holds_its_npc_now() {
+        let mut harness = Harness::new();
+        place_held_npc(&mut harness);
+        accept(&mut harness, HOLDER_QUEST, AcceptSource::Gm);
+        accept(&mut harness, WAITER_QUEST, AcceptSource::Gm);
+        accept(&mut harness, SECOND_WAITER, AcceptSource::Gm);
+        harness.sent();
+
+        let player = harness.player;
+        ops::guarded(&mut harness.world, player, |world| {
+            let end = [
+                QuestOp::Finish { quest: HOLDER_QUEST },
+                QuestOp::FinishParent { main: HOLDER_MAIN },
+            ];
+            ops::push_all(world, player, end);
+        });
+        harness.settle();
+
+        let updates: Vec<wire::QuestListUpdateNotify> = of(&harness.sent());
+        let told: Vec<&wire::Quest> = updates
+            .iter()
+            .flat_map(|update| &update.quest_list)
+            .filter(|quest| quest.quest_id == SECOND_WAITER.0)
+            .collect();
+        assert_eq!(told.len(), 1);
+        let lacking = told[0].lacking_resource_info.as_ref().unwrap();
+        assert_eq!(
+            lacking.lacked_npc_map.get(&HELD_NPC.0),
+            Some(&WAITER_QUEST.0)
+        );
     }
 
     fn ask(harness: &mut Harness, quest: QuestId) -> wire::GetQuestLackingResourceRsp {

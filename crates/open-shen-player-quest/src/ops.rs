@@ -2,7 +2,7 @@ use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
 use open_shen_ecs::prelude::*;
 use open_shen_player_core::avatar::DelNotify;
-use open_shen_types::{MainQuestId, NpcId, QuestId};
+use open_shen_types::{MainQuestId, QuestId};
 use tracing::{error, warn};
 
 use crate::content::ContentEvent;
@@ -113,11 +113,8 @@ pub(crate) enum QuestOp {
     UnregisterResource {
         quest: QuestId,
     },
-    /// Queued right behind the `UnregisterResource` it follows.
-    NotifyOccupied {
-        npcs: Vec<NpcId>,
-        places: Vec<u32>,
-    },
+    /// Queued right behind the `UnregisterResource` it follows; the last one queued tells.
+    NotifyOccupied,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]

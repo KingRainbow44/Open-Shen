@@ -2403,3 +2403,11 @@ its permission node).
     `logins_keep_each_running_step_whose_new_accept_conds_its_player_never_met` (three logins in a row)
     and `a_failed_step_and_the_login_after_it_go_back_to_a_rewind_step_refused_now` (801006 to 801020
     and 7614723 to 7614740). In-game: QST-11.
+- [12-24-2026] (07:40:00) `NotifyOccupied` on `fix/occupied-notify-once`. Seen in game: 39807 was sent ten
+  times in one instant, 39701 too. A step was sent once per freed NPC it names (39804 frees nine, 39807
+  names all nine), and an ended main's steps each released again.
+  - `will_tell` collects the steps, and the last `NotifyOccupied` in the queue sends each unstarted one
+    once. Official sends per NPC and per step; we differ only in the count.
+  - The rounds in between can't be dropped without the last: a step that starts among them takes an NPC,
+    and the waiting step's `lacking_resource_info` has to name it.
+  Test `a_main_that_ends_tells_a_waiting_quest_once_who_holds_its_npc_now`. In-game: QST-297.
