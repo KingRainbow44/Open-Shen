@@ -1,10 +1,12 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashSet};
 
 use open_shen_ecs::prelude::*;
+use open_shen_proto::game::ability_invoke_entry::AbilityData;
 use open_shen_proto::game::server_update_global_value_notify::UpdateType;
 use open_shen_proto::game::{
-    AbilityScalarType, AbilityScalarValueEntry, AbilityString, ServerGlobalValueChangeNotify,
-    ServerUpdateGlobalValueNotify, ability_scalar_value_entry, ability_string,
+    AbilityInvokeEntry, AbilityScalarType, AbilityScalarValueEntry, AbilityString,
+    ServerGlobalValueChangeNotify, ServerUpdateGlobalValueNotify, ability_scalar_value_entry,
+    ability_string,
 };
 use open_shen_resources::{AbilityKey, REACTION_DAMAGE_SUFFIX, key_hash};
 use open_shen_types::{AbilityHash, Uid};
@@ -276,6 +278,27 @@ fn is_server_key(world: &World, key: AbilityKey, text: Option<&str>) -> bool {
             .get_resource::<GameData>()
             .is_some_and(|data| data.0.ability().server_value_keys.contains(&key)),
     }
+}
+
+/// What a client tries to write to a server value, `None` for any other invoke.
+///
+/// `server_keys` holds the pack's server keys, as a client may send only a hash.
+pub fn server_value_write(
+    invoke: &AbilityInvokeEntry,
+    server_keys: &HashSet<AbilityKey>,
+) -> Option<(AbilityKey, f32)> {
+    let AbilityData::AbilityMetaGlobalFloatValue(entry) = &invoke.ability_data else {
+        return None;
+    };
+    let (key, text) = key_of(entry.key.as_ref()).ok()?;
+    let is_server = match text {
+        Some(text) => text.starts_with(SERVER_GLOBAL_PREFIX),
+        None => server_keys.contains(&key),
+    };
+
+    float_of(entry)
+        .filter(|_| is_server)
+        .map(|value| (key, value))
 }
 
 pub(crate) fn clear_global_value(

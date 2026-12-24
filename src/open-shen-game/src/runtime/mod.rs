@@ -10,6 +10,7 @@ mod input;
 #[cfg(test)]
 mod input_cost;
 mod laps;
+mod repeats;
 mod sessions;
 mod stats;
 mod task;

@@ -115,6 +115,7 @@ pub(crate) enum DropReason {
     Gone,
     NoRoute,
     Decode,
+    Repeat,
 }
 
 impl DropReason {
@@ -124,6 +125,7 @@ impl DropReason {
             Self::Gone => "gone",
             Self::NoRoute => "no_route",
             Self::Decode => "decode",
+            Self::Repeat => "repeat",
         }
     }
 }

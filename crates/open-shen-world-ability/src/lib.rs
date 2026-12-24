@@ -66,8 +66,8 @@ pub use sync::{PoseParameters, ability_control_block, ability_sync_state, send_a
 pub use values::{
     GlobalValueUpdate, GlobalValueUpdated, GlobalValues, OverrideMap, ServerDynamicValues,
     ServerGlobalValues, TeamServerGlobalValueChanged, add_server_global_value, dynamic_value,
-    seed_server_global_values, send_global_value_update, set_server_dynamic_value,
-    set_server_global_value,
+    seed_server_global_values, send_global_value_update, server_value_write,
+    set_server_dynamic_value, set_server_global_value,
 };
 
 pub const PLUGIN: Plugin = Plugin { name: "world-ability", api: 1, build };
