@@ -83,16 +83,19 @@ Sent at every login or scene entry, empty and with nothing waiting on them: 35, 
 `fix/world-group-past-event-content` does not cover it. That rule closes groups numbered after an
 activity; these groups are numbered after their area.
 
-- Seven scene 3 groups hold the same bronze carriage (gadget 73112073) and seat (73128010):
-  133101327, 133102307, 133102308, 133104854, 133106436, 133107286 and 133115272. None is
-  `dynamic_load`, each starts at suite 1 without a trigger, and no quest, server table or excel
-  names them. By their scripts they always load, so the server follows its data. 133107286, some
-  260 m from a statue, is taken to be the one reported.
-- Quest 71162 loads other groups with the carriage at the same places (133101332, 133102305,
-  133102306, 133115264), so the standing ones look like what is left once it is finished.
-- What decides it on the official server is unknown: nothing in the data ties the seven to the quest
-  or an event. Options: leave them, hide them until 71162 is finished, or hide them for good. No
-  code was changed; this waits on a decision.
+- The one reported is group 133102307, 139 m south of the Bishui Plain statue (point 72). It holds
+  a bronze carriage (gadget 73112073) and a seat (73128010).
+- Six more scene 3 groups are built the same way: 133101327, 133102308, 133104854, 133106436,
+  133107286 and 133115272. None is `dynamic_load`, each starts at suite 1 without a trigger, and no
+  quest, server table or excel names them. By their scripts they always load, so the server
+  follows its data.
+- Four of the seven stand exactly where quest 71162 (White Horse's Leisurely Journey) puts its own
+  carriage while it runs: 133101327 with 133101332, 133102307 with 133102306, 133102308 with
+  133102305 and 133115272 with 133115264. The quest unregisters its own groups as it goes on. If
+  the standing ones always loaded, a player on the quest would see two carriages in one place, so
+  something on the official server likely holds them back. What does is unknown.
+- Options: leave them, load them once 71162 is finished, or never load them. No code was changed;
+  this waits on a decision.
 
 ## Progress
 
