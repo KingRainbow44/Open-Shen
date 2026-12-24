@@ -186,7 +186,7 @@ const FINISH_PLAYER_PURGE: &str =
 const LOAD_PLAYER: &str =
     "SELECT uid, data_version, nickname, level, `blob`, updated_at FROM player WHERE uid = ?";
 const UPDATE_PLAYER: &str = "UPDATE player SET data_version = ?, nickname = ?, level = ?, \
-    `blob` = ?, updated_at = ?, finished_res_collections = ? WHERE uid = ? AND data_version <= ?";
+    `blob` = ?, updated_at = ?, finished_res_collections = ? WHERE uid = ? AND data_version < ?";
 const INSERT_PLAYER: &str = "INSERT INTO player (data_version, nickname, level, `blob`, \
     updated_at, finished_res_collections, uid) VALUES (?, ?, ?, ?, ?, ?, ?)";
 const PLAYER_VERSION: &str = "SELECT data_version FROM player WHERE uid = ?";
@@ -202,7 +202,7 @@ const BLOCK_VERSIONS: &str =
 const LOAD_BLOCKS_AFTER: &str = "SELECT block_id, data_version, `blob` FROM block \
     WHERE uid = ? AND block_id > ? ORDER BY block_id LIMIT ?";
 const UPDATE_BLOCK: &str = "UPDATE block SET data_version = ?, `blob` = ?, updated_at = ? \
-    WHERE uid = ? AND block_id = ? AND data_version <= ?";
+    WHERE uid = ? AND block_id = ? AND data_version < ?";
 const INSERT_BLOCK: &str = "INSERT INTO block \
     (data_version, `blob`, updated_at, uid, block_id) VALUES (?, ?, ?, ?, ?)";
 const BLOCK_VERSION: &str = "SELECT data_version FROM block WHERE uid = ? AND block_id = ?";
@@ -210,7 +210,7 @@ const DELETE_BLOCK: &str = "DELETE FROM block WHERE uid = ? AND block_id = ?";
 
 const LOAD_HOME: &str = "SELECT uid, data_version, `blob` FROM home WHERE uid = ?";
 const UPDATE_HOME: &str = "UPDATE home SET data_version = ?, `blob` = ?, updated_at = ? \
-    WHERE uid = ? AND data_version <= ?";
+    WHERE uid = ? AND data_version < ?";
 const INSERT_HOME: &str =
     "INSERT INTO home (data_version, `blob`, updated_at, uid) VALUES (?, ?, ?, ?)";
 const HOME_VERSION: &str = "SELECT data_version FROM home WHERE uid = ?";
@@ -1336,7 +1336,7 @@ impl MySqlStore {
                 .await?;
             if let Some(stored) = stored {
                 let stored = Columns::new(&stored, statements.table, &label).u32("data_version")?;
-                if DataVersion(stored) > version {
+                if DataVersion(stored) >= version {
                     return Ok(SaveOutcome::Stale { stored: DataVersion(stored) });
                 }
             }

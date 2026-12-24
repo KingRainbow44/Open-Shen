@@ -419,12 +419,21 @@ impl Store {
         forward!(self.player_finished_res_collections(uid))
     }
 
+    /// Writes only over a lower version; a resend of the stored save counts as written.
     pub async fn save_player(
         &self,
         write: &PlayerWrite,
         now: UnixMillis,
     ) -> Result<SaveOutcome, DataError> {
-        let outcome = forward!(self.save_player(write, now))?;
+        let mut outcome = forward!(self.save_player(write, now))?;
+        let tie = SaveOutcome::Stale { stored: write.data_version };
+        if outcome == tie {
+            let stored = self.load_player(write.uid).await?;
+            if stored.is_some_and(|stored| stored.blob == write.blob) {
+                outcome = SaveOutcome::Written;
+            }
+        }
+
         count_save("player", write.uid, write.data_version, outcome);
 
         Ok(outcome)
@@ -449,15 +458,26 @@ impl Store {
         forward!(self.load_blocks_after(uid, after, limit))
     }
 
+    /// Like `save_player`, for each block on its own.
     pub async fn save_blocks(
         &self,
         uid: Uid,
         writes: &[BlockWrite],
         now: UnixMillis,
     ) -> Result<Vec<(BlockId, SaveOutcome)>, DataError> {
-        let outcomes = forward!(self.save_blocks(uid, writes, now))?;
-        for (write, &(_, outcome)) in writes.iter().zip(&outcomes) {
-            count_save("block", uid, write.data_version, outcome);
+        let mut outcomes = forward!(self.save_blocks(uid, writes, now))?;
+        for (write, (id, outcome)) in writes.iter().zip(&mut outcomes) {
+            let tie = SaveOutcome::Stale { stored: write.data_version };
+            if *outcome == tie {
+                let before = BlockId(id.0.saturating_sub(1));
+                let stored = self.load_blocks_after(uid, before, 1).await?;
+                let mut resent = stored.iter().filter(|stored| stored.block_id == *id);
+                if resent.any(|stored| stored.blob == write.blob) {
+                    *outcome = SaveOutcome::Written;
+                }
+            }
+
+            count_save("block", uid, write.data_version, *outcome);
         }
 
         Ok(outcomes)
@@ -474,12 +494,21 @@ impl Store {
         forward!(self.load_home(uid))
     }
 
+    /// Like `save_player`.
     pub async fn save_home(
         &self,
         write: &HomeWrite,
         now: UnixMillis,
     ) -> Result<SaveOutcome, DataError> {
-        let outcome = forward!(self.save_home(write, now))?;
+        let mut outcome = forward!(self.save_home(write, now))?;
+        let tie = SaveOutcome::Stale { stored: write.data_version };
+        if outcome == tie {
+            let stored = self.load_home(write.uid).await?;
+            if stored.is_some_and(|stored| stored.blob == write.blob) {
+                outcome = SaveOutcome::Written;
+            }
+        }
+
         count_save("home", write.uid, write.data_version, outcome);
 
         Ok(outcome)

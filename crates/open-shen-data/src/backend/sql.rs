@@ -250,7 +250,7 @@ const SAVE_PLAYER: &str = "INSERT INTO player \
     nickname = excluded.nickname, level = excluded.level, blob = excluded.blob, \
     updated_at = excluded.updated_at, \
     finished_res_collections = excluded.finished_res_collections \
-    WHERE player.data_version <= excluded.data_version RETURNING uid";
+    WHERE player.data_version < excluded.data_version RETURNING uid";
 const PLAYER_VERSION: &str = "SELECT data_version FROM player WHERE uid = $1";
 const PLAYER_FINISHED_RES_COLLECTIONS: &str =
     "SELECT finished_res_collections FROM player WHERE uid = $1";
@@ -266,7 +266,7 @@ const LOAD_BLOCKS_AFTER: &str = "SELECT block_id, data_version, blob FROM block 
 const SAVE_BLOCK: &str = "INSERT INTO block (uid, block_id, data_version, blob, updated_at) \
     VALUES ($1, $2, $3, $4, $5) ON CONFLICT (uid, block_id) DO UPDATE SET \
     data_version = excluded.data_version, blob = excluded.blob, updated_at = excluded.updated_at \
-    WHERE block.data_version <= excluded.data_version RETURNING uid";
+    WHERE block.data_version < excluded.data_version RETURNING uid";
 const BLOCK_VERSION: &str = "SELECT data_version FROM block WHERE uid = $1 AND block_id = $2";
 const DELETE_BLOCK: &str = "DELETE FROM block WHERE uid = $1 AND block_id = $2 RETURNING uid";
 
@@ -274,7 +274,7 @@ const LOAD_HOME: &str = "SELECT uid, data_version, blob FROM home WHERE uid = $1
 const SAVE_HOME: &str = "INSERT INTO home (uid, data_version, blob, updated_at) \
     VALUES ($1, $2, $3, $4) ON CONFLICT (uid) DO UPDATE SET \
     data_version = excluded.data_version, blob = excluded.blob, updated_at = excluded.updated_at \
-    WHERE home.data_version <= excluded.data_version RETURNING uid";
+    WHERE home.data_version < excluded.data_version RETURNING uid";
 const HOME_VERSION: &str = "SELECT data_version FROM home WHERE uid = $1";
 
 macro_rules! select_multi_blob {
@@ -1571,7 +1571,7 @@ where
             .transpose()
     }
 
-    /// The upsert's `WHERE` failed, so a row exists and holds a newer version.
+    /// The upsert's `WHERE` failed, so a row exists and holds this version or a newer one.
     async fn stale<'q>(
         &self,
         version: sqlx::query::Query<'q, DB, DB::Arguments>,

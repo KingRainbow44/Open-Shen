@@ -93,7 +93,7 @@ pub enum AckOutcome {
     Written,
     /// dbgate skipped it for a newer save of the row queued behind it.
     Superseded,
-    /// Stale at or below the highest version sent.
+    /// Stale below the highest version sent.
     ///
     /// Unreachable while one send is in flight.
     Stale,
@@ -118,7 +118,7 @@ pub enum SaveEvent {
         outcome: AckOutcome,
         after_ack: AfterAck,
     },
-    /// dbgate holds a newer save than any this server sent.
+    /// dbgate holds another writer's save, at our version or a newer one.
     Foreign {
         key: AggregateKey,
         sent: DataVersion,

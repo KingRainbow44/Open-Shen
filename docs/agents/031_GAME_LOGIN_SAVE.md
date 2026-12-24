@@ -185,7 +185,7 @@ pub enum LeaveReason {
     Kick(CloseReason),         // node, admin, sdk account change
     Relogin,                   // a newer login of this uid finished elsewhere
     Transfer(TransferTarget),  // 033: co-op join, leave, home
-    ForeignWrite,              // dbgate holds a newer save than any this server sent
+    ForeignWrite,              // dbgate holds another writer's save, at our version or newer
     Shutdown,
 }
 ```
@@ -889,12 +889,12 @@ Idle       --submit(j)--> InFlight(j)
 InFlight   --submit(k)--> InFlight, queued = k        (k replaces any older queued job;
                                                         block maps merge, newer version per block)
 InFlight   --WRITTEN | SUPERSEDED--> Acked(Written | Superseded); queued ? InFlight(queued) : Idle
-InFlight   --STALE stored <= highest_sent--> Acked(Stale), then as WRITTEN (unreachable while
+InFlight   --STALE stored < highest_sent--> Acked(Stale), then as WRITTEN (unreachable while
                                               one send is in flight; a non-trimming ack)
 InFlight   --submit(k)--> InFlight, queued = k        (k replaces any older queued job)
 InFlight   --WRITTEN | SUPERSEDED--> Acked; queued ? InFlight(queued) : Idle
-InFlight   --STALE stored <= highest_sent--> as WRITTEN (an earlier send of ours landed late)
-InFlight   --STALE stored > highest_sent--> Foreign; queued dropped; Idle
+InFlight   --STALE stored < highest_sent--> as WRITTEN (an earlier send of ours landed late)
+InFlight   --STALE stored >= highest_sent--> Foreign; queued dropped; Idle
 InFlight   --REJECTED | TooLargeSealed--> Failed; queued ? InFlight(queued) : Idle
 InFlight   --Timeout | NoResponders | Remote(Internal | Unavailable)--> Backoff(until)
 Backoff    --until--> InFlight(queued or the same job, same version)
@@ -902,7 +902,7 @@ backoff: 1 s doubling per consecutive failure, capped at 60 s, reset on any ack
 ```
 
 One save in flight per aggregate is what makes `STALE` meaningful across several dbgates (029). A
-retry resends the same version, which dbgate accepts again (equal versions overwrite). Saves are
+retry resends the same version, which dbgate accepts again (equal version, equal bytes). Saves are
 never dropped while the process lives (human), and memory stays bounded without dropping them: the
 map holds one entry per aggregate with at most one job in flight and one queued, so its size is at
 most the present plus save-wait players' aggregates. The count of aggregates waiting is logged at
@@ -1284,7 +1284,7 @@ Unit tests:
   `a_hold_armed_once_stop_began_does_not_delay_it`.
 - `save/state.rs`: `a_second_submit_waits_for_the_first_ack`,
   `a_newer_queued_job_replaces_an_older_one`,
-  `stale_at_or_below_the_highest_sent_version_counts_as_acked`,
+  `stale_below_the_highest_sent_version_counts_as_acked`, `stale_at_the_sent_version_is_foreign`,
   `stale_above_the_highest_sent_version_is_foreign`,
   `transient_errors_back_off_doubling_up_to_the_cap`, `a_retry_resends_the_same_version`,
   `submits_while_in_flight_keep_one_queued_job_per_aggregate`.

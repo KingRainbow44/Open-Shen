@@ -711,7 +711,7 @@ id store 0 and are never deduplicated.
 |---|---|---|
 | uid | same uid | `allocate_uid` returns the existing row |
 | loads, find, multi load | same data | reads |
-| player, home, block save | `WRITTEN` again | equal `data_version` overwrites with equal bytes (014) |
+| player, home, block save | `WRITTEN` again | an equal `data_version` with equal bytes is the same write; other bytes are `STALE` (014) |
 | append with a request id | `DUPLICATE`, original seq, also once trimmed | unique `(uid, request_id)`, kept past a trim |
 | append without one | a second row | nothing; 036 decides whether to send an id |
 | trim | removes and parks 0 the second time | delete by range; dead rows guarded by `(uid, seq)` |
@@ -732,9 +732,9 @@ why the game reuses the `data_version` of a save it retries and multi reuses the
 Any number of instances serve one region's queue group. They share nothing but the database.
 
 - Ordering across instances is not provided. Two saves of one aggregate on two instances can land
-  in either order; the `data_version <= stored` condition makes the older one `STALE`, never a
-  regression (014). The game keeps one save in flight per aggregate (031), so `STALE` with a
-  stored version above anything it sent means another writer.
+  in either order; the version condition makes the older one `STALE`, never a regression, and of
+  two different saves at one version the first to land stays (014). The game keeps one save in
+  flight per aggregate (031), so `STALE` at or above the version it sent means another writer.
 - Supersede tables are per instance; a missed skip only costs one extra write.
 - Uid allocation and offline op sequences survive concurrent instances through the store's
   unique-key retries (014).

@@ -1321,7 +1321,7 @@ impl MongoStore {
         label: impl Display,
     ) -> Result<SaveOutcome, DataError> {
         let mut filter = key.clone();
-        filter.insert("data_version", doc! { "$lte": i64::from(version.0) });
+        filter.insert("data_version", doc! { "$lt": i64::from(version.0) });
         fields.insert("data_version", i64::from(version.0));
 
         let update = doc! { "$set": fields };
@@ -1346,7 +1346,7 @@ impl MongoStore {
                 .await?;
             if let Some(stored) = stored {
                 let stored = DataVersion(Fields::new(&stored, table, &label).u32("data_version")?);
-                if stored > version {
+                if stored >= version {
                     return Ok(SaveOutcome::Stale { stored });
                 }
             }

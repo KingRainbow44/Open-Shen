@@ -541,7 +541,9 @@ suite!(
         a_first_save_inserts_the_player_row,
         the_player_row_keeps_the_finished_res_collections_of_its_last_save,
         a_save_with_a_lower_data_version_is_stale_and_reports_the_stored_version,
-        a_save_with_an_equal_data_version_overwrites,
+        another_player_save_at_the_stored_version_is_stale_but_a_resend_is_written,
+        another_block_save_at_the_stored_version_is_stale_but_a_resend_is_written,
+        another_home_save_at_the_stored_version_is_stale_but_a_resend_is_written,
         block_saves_report_an_outcome_per_block_and_keep_newer_blocks,
         a_stale_home_save_leaves_the_stored_home_untouched,
         nickname_search_returns_matching_players_up_to_the_limit,
@@ -1307,22 +1309,70 @@ async fn a_save_with_a_lower_data_version_is_stale_and_reports_the_stored_versio
     assert_eq!(record.updated_at, UnixMillis(1));
 }
 
-async fn a_save_with_an_equal_data_version_overwrites(db: &TestDb) {
+async fn another_player_save_at_the_stored_version_is_stale_but_a_resend_is_written(db: &TestDb) {
     let store = db.store().await;
-    store
-        .save_player(&player(FIRST_UID, 5, "a", "before"), UnixMillis(1))
-        .await
-        .unwrap();
+    let new_session = player(FIRST_UID, 5, "new", "new session");
+    let late = player(FIRST_UID, 5, "old", "old session");
+    let tied = SaveOutcome::Stale { stored: DataVersion(5) };
 
-    let outcome = store
-        .save_player(&player(FIRST_UID, 5, "b", "after"), UnixMillis(2))
-        .await
-        .unwrap();
-    assert_eq!(outcome, SaveOutcome::Written);
+    let saved = store.save_player(&new_session, UnixMillis(1)).await;
+    assert_eq!(saved.unwrap(), SaveOutcome::Written);
+    let saved = store.save_player(&late, UnixMillis(2)).await;
+    assert_eq!(saved.unwrap(), tied);
+    let saved = store.save_player(&new_session, UnixMillis(3)).await;
+    assert_eq!(saved.unwrap(), SaveOutcome::Written);
 
     let record = store.load_player(FIRST_UID).await.unwrap().unwrap();
-    assert_eq!(record.blob.open(BlobKind::Player).unwrap(), b"after");
-    assert_eq!(record.summary.nickname, "b");
+    assert_eq!(record.blob, new_session.blob);
+    assert_eq!(record.summary.nickname, "new");
+}
+
+async fn another_block_save_at_the_stored_version_is_stale_but_a_resend_is_written(db: &TestDb) {
+    let store = db.store().await;
+    let kept = [block(1, 2, "one"), block(2, 2, "two"), block(3, 2, "three")];
+    store
+        .save_blocks(FIRST_UID, &kept, UnixMillis(1))
+        .await
+        .unwrap();
+
+    let again = [block(1, 2, "one"), block(2, 2, "late"), block(3, 3, "next")];
+    let outcomes = store
+        .save_blocks(FIRST_UID, &again, UnixMillis(2))
+        .await
+        .unwrap();
+    assert_eq!(
+        outcomes,
+        [
+            (BlockId(1), SaveOutcome::Written),
+            (BlockId(2), SaveOutcome::Stale { stored: DataVersion(2) }),
+            (BlockId(3), SaveOutcome::Written),
+        ]
+    );
+
+    let stored = store.load_blocks(FIRST_UID).await.unwrap();
+    let blobs: Vec<_> = stored.into_iter().map(|record| record.blob).collect();
+    let [first, _, third] = again;
+    let [_, second, _] = kept;
+    assert_eq!(blobs, [first.blob, second.blob, third.blob]);
+}
+
+async fn another_home_save_at_the_stored_version_is_stale_but_a_resend_is_written(db: &TestDb) {
+    let store = db.store().await;
+    let kept = home(FIRST_UID, 3, "kept");
+    let late = home(FIRST_UID, 3, "late");
+
+    let saved = store.save_home(&kept, UnixMillis(1)).await;
+    assert_eq!(saved.unwrap(), SaveOutcome::Written);
+    let saved = store.save_home(&late, UnixMillis(2)).await;
+    assert_eq!(
+        saved.unwrap(),
+        SaveOutcome::Stale { stored: DataVersion(3) }
+    );
+    let saved = store.save_home(&kept, UnixMillis(3)).await;
+    assert_eq!(saved.unwrap(), SaveOutcome::Written);
+
+    let stored = store.load_home(FIRST_UID).await.unwrap().unwrap();
+    assert_eq!(stored.blob, kept.blob);
 }
 
 async fn block_saves_report_an_outcome_per_block_and_keep_newer_blocks(db: &TestDb) {

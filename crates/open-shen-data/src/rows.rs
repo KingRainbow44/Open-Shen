@@ -6,7 +6,7 @@ use crate::SealedBlob;
 
 /// Per-aggregate save counter.
 ///
-/// A save is accepted when the stored one is lower or equal.
+/// A save is accepted when the stored one is lower, or equal with the same blob.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct DataVersion(pub u32);
 
@@ -248,7 +248,7 @@ pub struct GachaRecordRow {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SaveOutcome {
     Written,
-    /// The stored row is newer. The caller holds stale state and must not retry with it.
+    /// The stored row is newer, or another save at this version. Retrying never helps.
     Stale {
         stored: DataVersion,
     },

@@ -254,11 +254,11 @@ fn on_acked(
     }
 }
 
-/// Drops our copy of the player and ends its session, as dbgate holds a newer save.
+/// Drops our copy of the player and ends its session, as dbgate holds another writer's save.
 fn on_foreign(env: &RuntimeEnv, key: AggregateKey, sent: DataVersion, stored: DataVersion) {
     let uid = key.uid();
     error!(
-        "dbgate holds version {} for {key:?}, above our {}; dropping our copy",
+        "dbgate holds version {} of another writer for {key:?}, ours was {}; dropping our copy",
         stored.0, sent.0
     );
 
