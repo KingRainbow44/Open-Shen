@@ -554,6 +554,7 @@ pub use server::reward_plan::{RewardPlan, RewardPlanOption};
 pub use server::world::death_zone::DeathZoneConfig;
 pub use server::world::gadget_controller::GadgetControllerRow;
 pub use server::world::level_bank::LevelBankRow;
+pub use server::world::maglev_line::MaglevLineRow;
 pub use server::world::regional_play::{
     PlaySgvNames, RegionalPlayConfig, RegionalPlayConfigs, RegionalPlayType, RegionalPlayVar,
     RegionalPlayVarType,

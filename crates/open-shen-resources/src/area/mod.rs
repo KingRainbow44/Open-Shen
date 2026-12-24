@@ -164,6 +164,7 @@ use crate::server::item::material_delete::{MaterialDeleteRow, material_deletes};
 use crate::server::item::reliquary_weight::{weigh_affixes, weigh_main_props, weigh_powerups};
 use crate::server::world::death_zone::{DeathZoneConfig, check_death_zones};
 use crate::server::world::gadget_controller::GadgetControllerRow;
+use crate::server::world::maglev_line::MaglevLineRow;
 use crate::server::world::regional_play::{RegionalPlayConfigs, read_regional_plays};
 use crate::server::world::spawn::WorldSpawnRow;
 use crate::server::world::team_ability_zone::TeamAbilityZones;
@@ -488,6 +489,7 @@ const ENVIRONMENT_SUFFIX: &str = "_environment.json";
 pub const VISION_OVERLAY: &str = "Server/VisionLevel.json";
 const VIEWPOINT_ONEOFF_OVERLAY: &str = "Server/ViewpointOneoff.json";
 const TEAM_ABILITY_ZONE_OVERLAY: &str = "Server/TeamAbilityZone.json";
+const MAGLEV_LINE_OVERLAY: &str = "Server/MaglevLine.json";
 const DROP_OVERLAY: &str = "Server/DropTable.json";
 const REWARD_EXCEL: &str = "ExcelBinOutput/RewardExcelConfigData.json";
 const REWARD_CONTROL_OVERLAY: &str = "Server/RewardOutputControl.json";
@@ -1009,6 +1011,8 @@ pub struct SceneTables {
     pub viewpoint_oneoffs: ViewpointOneoffs,
     /// Empty when the pack has no `Server/TeamAbilityZone.json`.
     pub team_ability_zones: TeamAbilityZones,
+    /// Empty when the pack has no `Server/MaglevLine.json`.
+    pub maglev_lines: Table<MaglevLineRow>,
     /// Empty when the pack has no `ServerMessageExcelConfigData`.
     pub server_messages: ServerMessages,
 }
@@ -2357,6 +2361,12 @@ impl SceneTables {
                 load.errors.push(error);
                 TeamAbilityZones::default()
             });
+        let maglev_lines = read_rows(pack, MAGLEV_LINE_OVERLAY, Presence::Optional)
+            .and_then(|rows| Table::from_rows(MAGLEV_LINE_OVERLAY, rows))
+            .unwrap_or_else(|error| {
+                load.errors.push(error);
+                Table::default()
+            });
 
         let (points, fishpond_points) = scene_points(&mut load);
 
@@ -2427,6 +2437,7 @@ impl SceneTables {
             refresh_policies,
             viewpoint_oneoffs,
             team_ability_zones,
+            maglev_lines,
             server_messages,
         })
     }
@@ -2489,6 +2500,7 @@ impl SceneTables {
             self.refresh_policies.len(),
             self.viewpoint_oneoffs.len(),
             self.team_ability_zones.len(),
+            self.maglev_lines.len(),
             self.server_messages.len(),
         ]
     }

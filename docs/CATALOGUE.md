@@ -4166,8 +4166,6 @@ Crates: world-group (`region.rs`). Plans: 046. Milestones: M2, M5.
   - crates: lua (`config/group.rs`), world-group (`spawn.rs`); plan: 100
   - unit-tested: lua `member_extraction_reads_the_server_values_a_line_names`; world-group
     `a_members_own_script_values_are_held_from_its_spawn`
-  - [ ] **In-game:** `tp @s 3225 362 9958 3` (group 133601154), board the maglev point with T; the
-    avatar rides the line of curve 360100016 to its end.
   - [ ] **In-game:** the thermometer of group 133001051 (`tp @s 1768 200 -1511 3`) shows its needle
     at 50 of 100.
 
@@ -6900,6 +6898,16 @@ Crates: world-gadget (`vehicle/mod.rs`), game seam (`scene/mod.rs`). Plans: 048,
     become a Qucusaurus and can fly.
   - [ ] **In-game:** in co-op, the guest indwells a saurian the host stands closer to; the guest is
     seated, not the host.
+- [x] **WLD-461** Nod-Krai's maglev: as a player's scene entry ends the server unlocks the lines the
+  optional pack file `Server/MaglevLine.json` lists for the scene, one `MaglevStateChangeNotify` each.
+  The client offers a ride only on an unlocked line, at the boarding point that names it, and rides it
+  alone.
+  - crates: resources (`server/world/maglev_line.rs`), world-gadget (`maglev.rs`); plan: 100
+  - see also: WLD-451
+  - unit-tested: world-gadget `entering_a_scene_unlocks_its_lines`
+  - partial: every line is open from the start / which quests official opens them with
+  - [ ] **In-game:** `tp @s 3429 363 9835 3` (group 133601174); T shows at the line and the avatar
+    rides it to 3396 364 9844.
 - [x] **WLD-460** Natlan's totems: the six saurian totems (70801015 to 70801020) and the Paint Seelie's
   (73021067, 73021091), 633 placed in 433 groups, ask like a living saurian does and turn the player
   into the vehicle whose ability each preloads. The totem leaves and stands there again after 15 s;
