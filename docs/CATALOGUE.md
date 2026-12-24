@@ -12717,8 +12717,8 @@ Crates: feature-exploration (`offering/mod.rs`, `open_world/routine.rs`), script
 ### 10.11 Exploration progress and the Adventurer's Handbook
 Crates: feature-exploration (`city/explore.rs`, `investigation.rs`), game (`seam/exploration/mod.rs`). Plans: 069, 061, 057. Milestone: M8. Elsewhere: the Domains tab is DUN 8.6, the Training Guide ACC-176.
 
-- [x] **FEA-148** Area explore points rise from chests, gathers, a temple interact and items obtained in an owned domain; a waypoint or temple pays its area once (a waypoint `CONST_VALUE_EXPLORE` times its `exploreRatio`); `GetAreaExplorePointReq` answers the areas with points.
-  - unit-tested: feature-exploration `points_add_up_per_area_and_zero_adds_nothing`, `a_waypoint_or_temple_pays_its_area_once`, `an_unpaid_waypoint_is_not_remembered`, `only_a_normal_scene_trans_point_pays_its_ratio_times_the_const`, `the_explore_point_request_answers_only_areas_with_points`
+- [x] **FEA-148** Area explore points rise from chests, gathers, a temple interact and items obtained in an owned domain; a waypoint or temple pays its area once (a waypoint `CONST_VALUE_EXPLORE` times its `exploreRatio`); `GetAreaExplorePointReq` answers the areas with points, and an unlocked one without any at 0, as official.
+  - unit-tested: feature-exploration `points_add_up_per_area_and_zero_adds_nothing`, `a_waypoint_or_temple_pays_its_area_once`, `an_unpaid_waypoint_is_not_remembered`, `only_a_normal_scene_trans_point_pays_its_ratio_times_the_const`, `the_explore_point_request_answers_areas_with_points_and_unlocked_ones_at_zero`
   - partial: the 7.2 `CONST_VALUE_EXPLORE` is matched to official `explore_unlock_point_` by name / unconfirmed against official values
   - [x] **In-game:** unlock a new waypoint in an area whose points carry `exploreRatio` (any Sumeru
     waypoint), then open the map's exploration progress; it rose, and relogging and unlocking
@@ -12730,6 +12730,9 @@ Crates: feature-exploration (`city/explore.rs`, `investigation.rs`), game (`seam
     then a second interact adds nothing.
   - [x] **In-game:** enter dungeon 1003 (the one 7.2 `DungeonMapAreaExcelConfigData` row) and run
     `give @<uid> 107001 1` inside; after leaving, Mondstadt's exploration progress for area 2 rose.
+  - [ ] **In-game:** on an account that never entered Liyue, unlock its first Statue of the Seven
+    (`tp @s` beside it, then by hand) without opening a chest, then open the map; the area's name
+    reads 0% under it, not nothing. The reply lists the area with a 0.
 - [x] **FEA-370** Unlocking a waypoint grants its `TransPointRewardConfigData` reward, or a domain entrance without a row its `rewardDataId`, to the world owner on each fresh unlock (`UNLOCK_POINT_REWARD`, limit types `UNLOCK_TRANS_POINT` and `UNLOCK_DUNGEON`), shown by `ItemAddHintNotify`; the row also raises `EVENT_UNLOCK_TRANS_POINT` to each of its loaded groups and unlocks its areas.
   - unit-tested: feature-exploration `the_unlock_reward_is_the_waypoint_row_s_else_the_entrance_s`, `unlocking_a_waypoint_grants_its_reward_once_with_the_unlock_reason`, `a_waypoint_row_tells_its_groups_and_unlocks_its_areas_once`; resources `a_trans_point_reward_row_reads_its_reward_groups_and_unlock_areas`, `the_real_pack_waypoint_and_domain_entrance_unlock_rewards_load`
   - see also: ACC-192, WLD-15
