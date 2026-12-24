@@ -303,6 +303,7 @@ pub fn enter(world: &mut World, plan: EnterPlan) -> Result<Entity, DungeonError>
 /// Off the instance the player stands in and into `dungeon_id`, whose every quit comes back.
 pub fn enter_from(world: &mut World, player: Entity, dungeon_id: DungeonId)
     -> Result<Entity, DungeonError>;
+pub fn enter_again(world: &mut World, player: Entity) -> Result<Entity, DungeonError>;
 pub fn quit(world: &mut World, player: Entity, reason: QuitReason) -> Result<(), DungeonError>;
 pub fn restart(world: &mut World, player: Entity, reason: RestartReason)
     -> Result<Entity, DungeonError>;
@@ -2744,3 +2745,7 @@ In-game checks live in `docs/CATALOGUE.md` (8, the DUN features) under the featu
   `a_dungeon_entered_onward_lands_at_the_arrival_and_quits_to_the_first_entrance`,
   `an_entrance_outside_becomes_the_way_out_of_a_dungeon_entered_onward` and
   `a_request_into_the_dungeon_the_player_is_in_succeeds_and_moves_nobody`.
+- [12-24-2026] (01:06:14) `fix/stygian-attack`: `enter_again` (`enter/fresh.rs`) enters the dungeon the
+  player stands in as a new scene, for a play whose client must load the level (083). It shares the
+  tower retry's way off the old instance, moved there from `tower.rs`; unlike the tower's, the old
+  run is dropped unsettled. A run with more than one player is refused.

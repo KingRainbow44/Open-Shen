@@ -80,6 +80,8 @@ settle and its countdown.
   `ReturnPoint`, `QuitReason`, `RestartReason` (with `Reenter`, the card game restart's entry
   into the dungeon the player is in, which checks only the base rules and refuses a special
   replay dungeon).
+- `src/enter/fresh.rs`: `enter_again` (the dungeon the player stands in, as a new scene the client
+  loads anew), and the way off the old instance the tower retry shares: `Left`, `leave`, `enter_off`.
 - `src/enter/restart_invite.rs`: Official `onDungeonRestartReq`, `startRestartInviteFlow` and
   `onRestartGuestReply`: `request` restarts a lone run at once and asks a co-op run's players
   (`RestartInvite` on the scene, the owner agreed), `reply` tells each answer to the others, ends

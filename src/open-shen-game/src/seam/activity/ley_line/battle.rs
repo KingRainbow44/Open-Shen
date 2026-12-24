@@ -1,6 +1,7 @@
 //! A run's battles: the round page's start, the boss, the win, the loss and the way back.
 
 use open_shen_ecs::prelude::*;
+use open_shen_feature_activity::ActivityDungeon;
 use open_shen_feature_activity::activities::ley_line::LeyLineFight;
 use open_shen_feature_activity::activities::ley_line::rounds::{RoundRecord, RoundWin};
 use open_shen_feature_activity::activities::ley_line::run::{
@@ -18,9 +19,9 @@ use open_shen_types::{AvatarId, Guid, Retcode, SceneId};
 use open_shen_world_combat::{
     HpReason, ReviveHp, all_avatars_dead, revive, set_hp_ratio, zero_energy,
 };
-use open_shen_world_dungeon::{DungeonError, DungeonSettled, RestartReason, restart};
-use open_shen_world_gadget::MonsterDied;
+use open_shen_world_dungeon::{DungeonError, DungeonSettled, enter_again};
 use open_shen_world_gadget::monster::Monster;
+use open_shen_world_gadget::{MonsterDied, SceneReviseLevel};
 use open_shen_world_play::events::{GallerySettled, GalleryStarted};
 use open_shen_world_play::gallery::StopReason;
 use open_shen_world_scene::entity::{VisionContext, despawn_entities};
@@ -129,7 +130,9 @@ fn restart_battle(world: &mut World, ctx: &HandlerCtx, _: LeyLineChallengeRestar
     }
 }
 
-/// The arena reloads around the player, whose arrival then runs the countdown.
+/// A new arena, whose arrival then runs the countdown.
+///
+/// The prepare gallery's lock stays on the client until a level load.
 fn begin_battle(
     world: &mut World,
     player: Entity,
@@ -147,19 +150,30 @@ fn begin_battle(
         return Err(StartError::NoBoss(round));
     }
 
-    restart(world, player, RestartReason::Reenter)?;
+    let fresh = enter_again(world, player)?;
+    move_run(world, scene, fresh);
 
-    set_stage(world, scene, Stage::Heading);
-    if let Some(mut run) = world.get_mut::<Run>(scene) {
+    set_stage(world, fresh, Stage::Heading);
+    if let Some(mut run) = world.get_mut::<Run>(fresh) {
         run.round = round;
         run.team = team;
         run.asked = None;
     }
 
     arena.stop_all(world, scene, StopReason::None);
-    tell_owner(world, scene);
+    tell_owner(world, fresh);
 
     Ok(())
+}
+
+/// The run, its fight and the level it adds to every monster.
+fn move_run(world: &mut World, from: Entity, to: Entity) {
+    let held = world
+        .entity_mut(from)
+        .take::<(Run, ActivityDungeon, SceneReviseLevel)>();
+    if let Some(held) = held {
+        world.entity_mut(to).insert(held);
+    }
 }
 
 /// 27135: the exit dialog's terminate, back to the arena's prepare stage.
@@ -238,7 +252,7 @@ fn change_run_teams(
     fight.teams = teams.to_vec();
     world
         .entity_mut(scene)
-        .insert(open_shen_feature_activity::ActivityDungeon::LeyLine(fight));
+        .insert(ActivityDungeon::LeyLine(fight));
     show_prepare(world, scene);
 
     Ok(())
@@ -552,13 +566,15 @@ fn on_dungeon_settled(world: &mut World, event: &DungeonSettled) {
 mod tests {
     use std::time::Duration;
 
+    use open_shen_feature_activity::activities::ley_line::reliquary_claim;
     use open_shen_proto::game::{
-        LeyLineChallengeContextNotify, LeyLineChallengeSettleNotify, LeyLineChallengeStage,
-        PlayerQuitDungeonReq, PlayerQuitDungeonRsp,
+        EnterType, LeyLineChallengeContextNotify, LeyLineChallengeSettleNotify,
+        LeyLineChallengeStage, PlayerEnterSceneNotify, PlayerQuitDungeonReq, PlayerQuitDungeonRsp,
+        ResinCostType,
     };
     use open_shen_types::LifeState;
     use open_shen_world_combat::{Life, all_avatar_die, kill};
-    use open_shen_world_scene::enter::Entering;
+    use open_shen_world_scene::enter::{Entering, leave_world};
 
     use super::super::testing::{Fixture, MENACING, NORMAL, OWNER};
     use super::*;
@@ -739,6 +755,61 @@ mod tests {
         assert!(fixture.boss().is_some());
         assert_ne!(fixture.boss(), first);
         assert_eq!(told(&mut fixture).cur_round, 2);
+    }
+
+    #[test]
+    fn a_battle_enters_a_fresh_arena_since_only_a_level_load_ends_the_client_s_lock() {
+        let mut fixture = Fixture::confirmed(NORMAL);
+        let arena = fixture.scene();
+        let confirmed = fixture.sent::<PlayerEnterSceneNotify>().pop().unwrap();
+        assert!(fixture.is_locked());
+
+        fixture.fight(1);
+
+        let entered = fixture.sent::<PlayerEnterSceneNotify>().pop().unwrap();
+        assert_eq!(entered.r#type, EnterType::ENTER_DUNGEON);
+        assert_ne!(entered.scene_transaction, confirmed.scene_transaction);
+        assert_ne!(fixture.scene(), arena);
+        assert!(!fixture.is_locked());
+        assert!(settles(&mut fixture).is_empty());
+    }
+
+    #[test]
+    fn the_next_battle_keeps_the_run_its_record_and_the_open_claim() {
+        let mut fixture = Fixture::confirmed(MENACING);
+        let run = told(&mut fixture).transaction;
+        fixture.fight(1);
+        kill_boss(&mut fixture);
+        let claim = |fixture: &Fixture| {
+            reliquary_claim(&fixture.world, fixture.player, ResinCostType::NORMAL).err()
+        };
+        let before = claim(&fixture);
+
+        fixture.fight(2);
+
+        let context = told(&mut fixture);
+        assert_eq!(context.transaction, run);
+        let won: Vec<bool> = context
+            .team_record_list
+            .iter()
+            .map(|record| record.is_finished)
+            .collect();
+        assert_eq!(won, [true, false, false]);
+        // No domain is picked here, so an open claim lacks only that.
+        assert_eq!(before, Some(Retcode::LEY_LINE_CHALLENGE_PARAM_ERROR));
+        assert_eq!(claim(&fixture), before);
+    }
+
+    #[test]
+    fn a_reconnect_between_battles_takes_the_lock_off() {
+        let mut fixture = Fixture::confirmed(NORMAL);
+        let player = fixture.player;
+        assert!(fixture.is_locked());
+
+        leave_world(&mut fixture.world, player);
+        fixture.settle();
+
+        assert!(!fixture.is_locked());
     }
 
     #[test]

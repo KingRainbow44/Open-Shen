@@ -104,8 +104,9 @@ pub(crate) fn remove_all_groups(world: &mut World, player: Entity, row: &Gallery
 mod tests {
     use open_shen_types::AbilityHash;
     use open_shen_world_ability::{AbilityGroups, ability_source_group};
-    use open_shen_world_scene::enter::ScenePresence;
+    use open_shen_world_scene::enter::{ScenePresence, leave_world};
     use open_shen_world_scene::events::LeftScene;
+    use open_shen_world_scene::scene::despawn_scene;
 
     use super::*;
     use crate::Gallery;
@@ -262,5 +263,19 @@ mod tests {
 
         assert!(held(&harness, GUEST, GroupTarget::Avatars).is_empty());
         assert!(held(&harness, GUEST, GroupTarget::Team).is_empty());
+    }
+
+    #[test]
+    fn a_scene_gone_with_its_last_player_takes_the_galleries_groups_off() {
+        let mut harness = Harness::new();
+        start(&mut harness);
+        let (player, scene) = (harness.player(OWNER), harness.scene());
+
+        leave_world(&mut harness.world, player);
+        despawn_scene(&mut harness.world, scene);
+        harness.settle();
+
+        assert!(held(&harness, OWNER, GroupTarget::Avatars).is_empty());
+        assert!(held(&harness, OWNER, GroupTarget::Team).is_empty());
     }
 }

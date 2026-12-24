@@ -3505,3 +3505,8 @@ None.
   2047: both are on the scene clock as official 3.4 (`stage_begin_scene_time_`,
   `getSceneTimeMs`), so this is no plain field error. Client recovery: the clock the 7.2 HUD
   counts `begin_time_ms` against.
+- [12-24-2026] (01:06:14) `fix/stygian-attack`: a scene despawned with its last player takes its
+  galleries' ability groups off them. The leave queues `LeftScene` and despawns the scene at once,
+  so the event found no gallery and a prepare gallery's groups stayed on until a logout. Players
+  already in another scene keep theirs. The other holders of groups either keep them on the player
+  or have a leave hook of their own.
