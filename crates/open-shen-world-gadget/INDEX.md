@@ -459,7 +459,7 @@ monster weapons and the monster death pipeline.
 - `src/proto.rs`: Generated `open_shen.world_gadget` messages.
 - `src/roguelike.rs`: `RoguelikeOperator` (official `RoguelikeOperatorComp`): a roguelike room
   operator's room, which `scene_gadget_info` sends as `roguelike_gadget_info`; 062's seam sets it.
-- `src/snezhnaya_train.rs`: 045's Snezhnaya trains: `SnezhnayaTrain` (the state
+- `src/snezhnaya_train/mod.rs`: 045's Snezhnaya trains: `SnezhnayaTrain` (the state
   `SceneGadgetInfo.snezhnaya_train_state` carries, and the caller), a track's station train
   attached at spawn (`CurveMoveGadget`) only under `SnezhnayaTrainRules`
   (`[game.world] station_train_state`), the `SnezhnayaTrainCallReq` handler (emits
