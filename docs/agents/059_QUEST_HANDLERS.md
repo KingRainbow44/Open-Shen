@@ -4043,3 +4043,8 @@ under its own feature (QST-214 for `PRESENT_AT_SPECIFIC_SCENE`, and so on).
   steps, in another order. A mirror lock now keeps the avatars its main already lends, with HP and
   energy, and hands them to the newer step; it took them back and lent new ones before. A lend that
   fails takes the held team back. In-game check not run.
+- [12-24-2026] (06:27:00) `feat/lend-own-traveler` (QST-76): in 25 steps the team is lent characters and the player's
+  own Traveler, from the bench too, and no client row shows how that is written. Force 2 (40257,
+  76173) might be it, but nothing shows those steps in play, so it keeps its reading. Our packs write
+  `own` in the list. It isn't a number, so a server without this refuses the lend before it touches
+  the team. In-game check not run.

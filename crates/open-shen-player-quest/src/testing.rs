@@ -1992,6 +1992,8 @@ fn test_inference() -> InferenceTables {
 pub(crate) const TRIAL: TrialId = TrialId(1);
 pub(crate) const OTHER_TRIAL: TrialId = TrialId(2);
 const TRIAL_WEAPON: ItemId = ItemId(11101);
+/// In the pack, and lent by no trial.
+pub(crate) const OWNED: AvatarId = AvatarId(10000031);
 
 /// Two level 1 trial avatars on one depot, holding a weapon with no stats.
 fn trial_tables() -> (Vec<AvatarRow>, AvatarSkillDepotRow, Vec<TrialAvatarRow>) {
@@ -2013,7 +2015,11 @@ fn trial_tables() -> (Vec<AvatarRow>, AvatarSkillDepotRow, Vec<TrialAvatarRow>) 
     let depot = AvatarSkillDepotRow { id: depot, ..AvatarSkillDepotRow::default() };
     let trials = vec![trial(TRIAL, amber), trial(OTHER_TRIAL, kaeya)];
 
-    (vec![avatar(amber), avatar(kaeya)], depot, trials)
+    (
+        vec![avatar(amber), avatar(kaeya), avatar(OWNED)],
+        depot,
+        trials,
+    )
 }
 
 /// `GCGGameGroupExcelConfigData`'s one 7.2 row: the card game tutorial, levels in play order.
@@ -2050,7 +2056,7 @@ pub(crate) fn test_pack() -> ResourcePack {
         unlock_main_quest_id: MainQuestId(0),
     };
 
-    let (traveler, mut depots, skills) = traveler_rows();
+    let (travelers, mut depots, skills) = traveler_rows();
     let picture = ProfilePictureRow {
         id: MAIN_PICTURE,
         unlock_type: ProfilePictureUnlockType::ByParentQuest,
@@ -2059,7 +2065,7 @@ pub(crate) fn test_pack() -> ResourcePack {
     };
 
     let (mut avatars, depot, trials) = trial_tables();
-    avatars.push(traveler);
+    avatars.extend(travelers);
     depots.push(depot);
     let template = TrialAvatarTemplateRow {
         trial_avatar_level: 1,
@@ -2274,14 +2280,21 @@ fn jester() -> AvatarInappropriateNameRow {
 }
 
 pub(crate) const TRAVELER: AvatarId = AvatarId(10000005);
+pub(crate) const TWIN: AvatarId = AvatarId(10000007);
 pub(crate) const COMMON_DEPOT: SkillDepotId = SkillDepotId(501);
 pub(crate) const WIND_DEPOT: SkillDepotId = SkillDepotId(504);
 
-/// A traveler whose second candidate depot's energy skill costs wind.
-fn traveler_rows() -> (AvatarRow, Vec<AvatarSkillDepotRow>, Vec<AvatarSkillRow>) {
+/// Both travelers, whose second candidate depot's energy skill costs wind.
+fn traveler_rows() -> (
+    [AvatarRow; 2],
+    Vec<AvatarSkillDepotRow>,
+    Vec<AvatarSkillRow>,
+) {
     let burst = SkillId(10067);
-    let traveler = AvatarRow {
-        id: TRAVELER,
+    let traveler = |id| AvatarRow {
+        id,
+        skill_depot_id: COMMON_DEPOT,
+        initial_weapon: TRIAL_WEAPON,
         cand_skill_depot_ids: vec![COMMON_DEPOT, WIND_DEPOT],
         ..AvatarRow::default()
     };
@@ -2299,7 +2312,9 @@ fn traveler_rows() -> (AvatarRow, Vec<AvatarSkillDepotRow>, Vec<AvatarSkillRow>)
         ..AvatarSkillRow::default()
     };
 
-    (traveler, vec![common, wind], vec![skill])
+    let travelers = [traveler(TRAVELER), traveler(TWIN)];
+
+    (travelers, vec![common, wind], vec![skill])
 }
 
 fn time_subs(state: &dyn Fn(QuestId, QuestState) -> Vec<QuestCond>) -> Vec<SubQuestRow> {
