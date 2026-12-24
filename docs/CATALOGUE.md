@@ -10276,12 +10276,15 @@ Crates: player-quest (`notify.rs`, `vars/mod.rs`, `vars/time.rs`, `chapter/mod.r
     type `time shift +1d`; within five minutes 7080201 finishes without a relog (it stays open when
     the time var kept the later clock).
 - [x] **QST-25** Quest chapters: a chapter's state moves with its quests (`ChapterStateNotify`, sent once per state and for begun chapters only), its level gate holds back its first quest.
-  - unit-tested: player-quest `a_chapter_moving_back_takes_the_new_state_and_is_told_again`, `a_chapter_already_told_its_state_is_not_told_again`, `begin_chapter_notifies_are_sent_once_at_login`, `an_unsent_chapter_that_is_not_begun_stays_silent_at_login`
+  - unit-tested: player-quest `a_chapter_moving_back_takes_the_new_state_and_is_told_again`, `a_chapter_already_told_its_state_is_not_told_again`, `begin_chapter_notifies_are_sent_once_at_login`, `an_unsent_chapter_that_is_not_begun_stays_silent_at_login`, `a_hidden_chapter_keeps_its_state_and_is_never_told`, `a_chapter_that_only_begins_hidden_is_told`
   - partial: states are sent / `need_player_level` and `need_begin_time` have no 7.2 field number, so a locked chapter shows no requirement
   - [x] **In-game:** `prop @<uid> player_level 28`, `quest accept @<uid> 1500501 force`, `quest finish @<uid> 1500501`,
     `quest finish @<uid> 1500502`, `quest finish @<uid> 1500503`; as the last finish sends `ChapterStateNotify`
     with chapter 2055 ended, the client shows the chapter's end title card (no list page keeps
     the states: the handler runs a UI trigger per state, 058 12-04).
+  - [ ] **In-game:** `quest accept @<uid> 7004501 force` (chapter 101203, whose only main is hidden); the step ends by itself and
+    no "Hidden chapters are used in 4.7" banner shows, while `quest accept @<uid> 36301 force` still shows the prologue's
+    Act I banner (chapter 1001 begins with a hidden main).
 - [x] **QST-295** Quest resource collections: the collections whose mains have each finished once (official `getAllFinishQuestResCollection`) go to the 7.2 client in `GetPlayerTokenRsp.finish_collection_id_list`.
   - unit-tested: player-quest `a_resource_collection_is_finished_once_each_of_its_mains_finished_once`; resources `a_resource_collection_row_reads_its_id`, `a_main_row_reads_its_resource_collection_and_none_reads_0`, `a_resource_collection_lists_the_mains_naming_it`
   - unit-tested: gate `token_response_carries_the_finished_collections_dbgate_answered`
