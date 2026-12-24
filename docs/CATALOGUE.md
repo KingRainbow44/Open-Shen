@@ -10274,6 +10274,12 @@ Crates: player-quest (`notify.rs`, `vars/mod.rs`, `vars/time.rs`, `chapter/mod.r
   - [ ] **In-game:** on main 4001, reach the question before step 400111 (giving 400101); the book opens
     with entries 10108, 10109 and 10110 to choose from. Present 10108: the wrong talk (400125) plays and
     the question comes back. Present 10110: talk 400111 plays and its step finishes.
+    - the client offers the question only while every entry it lists is held. A start by console on 400109 or
+      400110 skips 400108's entry 10108, so Navia has no prompt; `quest finish` 400108 as well.
+  - [ ] **In-game:** on main 4002, step 400204 in the opera house: Neuvillette's question opens with the six
+    clues 10106 to 10111. Present 10110 or 10111: talk 400225 plays, then 400227, and the step finishes.
+  - [ ] **In-game:** on main 4022, step 402203 ("Refute Furina"): three questions in a row, answered by 402104,
+    402103 and 402102; talk 402215 finishes the step.
 - [x] **QST-322** Sandrone's Tea Party: `MarionetteTeaPartyInviteReq` starts the quest of one of the 14 tea
   parties of `MarionetteTeaTimeQuestExcelConfigData`, which nothing else starts, once the quest and
   parties before it are done, one at a time and 20 hours after the last; a party held is invited again

@@ -134,6 +134,8 @@ before, so only this request starts a story. (C) The dialog warns that starting 
 (C) The client offers an entry only when the server's list holds both the entry and the giving
 (0x14C9C29E0), so with no list a question can not be answered at all. The reply decides the talk that
 follows: retcode 0 the giving's `KMBGCFBJLNP`, anything else its `ILAEKPELLAA` (0x148C63670).
+(C) `QUEST_COND_EVENT_ITEM_SUBMIT_STATE_EQUAL` reads 2 for an answered giving and 1 for an open one, which takes
+every entry of `JPBNJGGPLBO` to be unlocked (0x14AA4B4D0). Talks 400105 and 400204 wait on it.
 (D) `OHDKLGLKHJJ` holds the right entries of a giving.
 (I) Any one of several right entries finishes a giving, since the client goes on after the first.
 
