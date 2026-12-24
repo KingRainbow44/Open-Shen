@@ -20,9 +20,12 @@ use open_shen_proto::game::{
 use open_shen_protobuf::Message;
 use open_shen_resources::{
     LeyLineDropItem, LeyLineLevelRow, LeyLineReliquaryDropRow, LeyLineScheduleRow, LeyLineTables,
-    NewActivityType, Table, TypeName, WatcherTriggerType,
+    LocalTime, NewActivityType, Table, TypeName, WatcherTriggerType,
 };
-use open_shen_types::{AvatarId, DungeonId, ItemCount, Retcode, TimeZone, UnixMillis};
+use open_shen_types::{
+    AvatarId, DungeonId, ItemCount, LocalWindow, Retcode, Season, SeasonRow, TimeZone, UnixMillis,
+    next_season,
+};
 use tracing::warn;
 
 use crate::calendar::RawActivityEntry;
@@ -53,7 +56,8 @@ const DAY: Duration = Duration::from_secs(86_400);
 /// Runtime only, rebuilt on spawn: the last check's season and outbreak, the next edge's timer.
 #[derive(Component, Clone, Copy, Debug)]
 struct SeasonWatch {
-    season: Option<u32>,
+    /// Its schedule id and how often that ran before.
+    season: Option<(u32, u32)>,
     outbreak: bool,
     timer: Option<TimerId>,
 }
@@ -78,19 +82,59 @@ pub struct LeyLineFight {
     pub bosses: Vec<u32>,
 }
 
+/// A season of the table, its row's dates moved along when it runs again.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct LeyLineSeason {
+    pub(crate) row: LeyLineScheduleRow,
+    pub(crate) repeat: u32,
+}
+
 /// End exclusive as the tower's, so a season's last listed second (09:59:59) is in no season.
-pub(crate) fn current_schedule<'a>(
+pub(crate) fn season_at<'a>(
     rows: impl IntoIterator<Item = &'a LeyLineScheduleRow>,
     zone: TimeZone,
     now: UnixMillis,
-) -> Option<&'a LeyLineScheduleRow> {
-    rows.into_iter()
-        .find(|row| row.begin_time.in_zone(zone) <= now && now < row.end_time.in_zone(zone))
+) -> Option<LeyLineSeason> {
+    let rows: Vec<_> = rows.into_iter().collect();
+    let season = open_shen_types::current_season(season_rows(&rows), zone, now)?;
+
+    moved(&rows, season, zone)
 }
 
-/// The seasons still to end that `held` leaves out, on their own table's windows.
+/// The next season to begin after `now`.
+fn season_after<'a>(
+    rows: impl IntoIterator<Item = &'a LeyLineScheduleRow>,
+    zone: TimeZone,
+    now: UnixMillis,
+) -> Option<LeyLineSeason> {
+    let rows: Vec<_> = rows.into_iter().collect();
+    let season = next_season(season_rows(&rows), zone, now)?;
+
+    moved(&rows, season, zone)
+}
+
+fn season_rows(rows: &[&LeyLineScheduleRow]) -> impl Iterator<Item = SeasonRow> {
+    rows.iter().map(|row| {
+        let window = LocalWindow { begin: row.begin_time.0, end: row.end_time.0 };
+
+        SeasonRow { id: row.schedule_id, window: Some(window) }
+    })
+}
+
+fn moved(rows: &[&LeyLineScheduleRow], season: Season, zone: TimeZone) -> Option<LeyLineSeason> {
+    let row = rows.iter().find(|row| row.schedule_id == season.id)?;
+    let row = LeyLineScheduleRow {
+        begin_time: LocalTime(zone.to_local(season.begin)),
+        end_time: LocalTime(zone.to_local(season.end)),
+        ..(*row).clone()
+    };
+
+    Some(LeyLineSeason { row, repeat: season.repeat })
+}
+
+/// The running season and the next one, unless `held` stands for it.
 ///
-/// An entry with the season's id or inside its window stands for it, so an operator's wins.
+/// An entry with the season's id or inside its window does, so an operator's wins.
 pub fn season_entries(
     tables: &LeyLineTables,
     zone: TimeZone,
@@ -109,17 +153,22 @@ pub fn season_entries(
         conditions: Vec::new(),
         payload: Vec::new(),
     };
-    let stands_for = |held: &RawActivityEntry, season: &RawActivityEntry| {
+    let stands_for = |held: &RawActivityEntry, season: &RawActivityEntry, repeat: u32| {
         let overlaps = held.begin < season.end && season.begin < held.end;
-        held.ref_id == activity_id && (held.id == season.id || overlaps)
+        let is_own = repeat == 0 && held.id == season.id;
+        held.ref_id == activity_id && (is_own || overlaps)
     };
 
-    tables
-        .schedules
-        .iter()
-        .map(entry)
-        .filter(|season| now < season.end)
-        .filter(|season| !held.iter().any(|held| stands_for(held, season)))
+    let schedules = &tables.schedules;
+    let running = season_at(schedules.iter(), zone, now);
+    let next = season_after(schedules.iter(), zone, now);
+
+    running
+        .into_iter()
+        .chain(next)
+        .map(|season| (entry(&season.row), season.repeat))
+        .filter(|(season, repeat)| !held.iter().any(|held| stands_for(held, season, *repeat)))
+        .map(|(season, _)| season)
         .collect()
 }
 
@@ -131,7 +180,11 @@ pub(crate) fn next_season_edge<'a>(
     zone: TimeZone,
     now: UnixMillis,
 ) -> Option<UnixMillis> {
-    let edges = rows.into_iter().flat_map(|row| {
+    let rows: Vec<_> = rows.into_iter().collect();
+    let running = season_at(rows.iter().copied(), zone, now);
+    let next = season_after(rows, zone, now);
+    let edges = running.into_iter().chain(next).flat_map(|season| {
+        let row = &season.row;
         let after_end = row
             .end_time
             .in_zone(zone)
@@ -164,16 +217,16 @@ fn outbreak_now(world: &World) -> bool {
     let zone = world.resource::<DailyRules>().timezone;
     let now = world.resource::<WallClock>().now();
 
-    current_season(world).is_some_and(|schedule| outbreak_holds(schedule, zone, now))
+    current_season(world).is_some_and(|season| outbreak_holds(&season.row, zone, now))
 }
 
-/// The pack's season whose window holds the wall clock, in the daily reset's zone.
-fn current_season(world: &World) -> Option<&LeyLineScheduleRow> {
+/// The pack's season at the wall clock, in the daily reset's zone.
+fn current_season(world: &World) -> Option<LeyLineSeason> {
     let tables = &world.resource::<GameData>().0.activity().ley_line;
     let zone = world.resource::<DailyRules>().timezone;
     let now = world.resource::<WallClock>().now();
 
-    current_schedule(tables.schedules.iter(), zone, now)
+    season_at(tables.schedules.iter(), zone, now)
 }
 
 /// The season's level of `difficulty`, by the level row's difficulty column.
@@ -334,6 +387,41 @@ struct LeyLineClears {
     clears: Vec<LeyLineClearBin>,
     /// The current season's battlefields, one run per difficulty.
     runs: Vec<LeyLineRunBin>,
+    /// How often the season of `repeated_schedule` ran before, 0 on its own dates.
+    repeat: u32,
+    repeated_schedule: u32,
+}
+
+/// A season running again: its last clears count as the season's before it.
+///
+/// The client finds a record by schedule id alone, so the id has to be free again.
+fn archive_repeated(world: &mut World, player: Entity, schedule_id: u32, repeat: u32) {
+    let Some(kept) = world.get::<LeyLineClears>(player) else {
+        return;
+    };
+    if repeat == 0 || (kept.repeated_schedule, kept.repeat) == (schedule_id, repeat) {
+        return;
+    }
+
+    let mut kept = kept.clone();
+    let before = schedule_id.saturating_sub(1);
+    let again: BTreeSet<u32> = kept
+        .clears
+        .iter()
+        .filter(|clear| clear.schedule_id == schedule_id)
+        .map(|clear| clear.difficulty)
+        .collect();
+    kept.clears
+        .retain(|clear| clear.schedule_id != before || !again.contains(&clear.difficulty));
+    for clear in &mut kept.clears {
+        if clear.schedule_id == schedule_id {
+            clear.schedule_id = before;
+        }
+    }
+
+    kept.runs.clear();
+    (kept.repeated_schedule, kept.repeat) = (schedule_id, repeat);
+    world.entity_mut(player).insert(kept);
 }
 
 pub(crate) fn kept_clears(world: &World, player: Entity) -> Vec<LeyLineClearBin> {
@@ -410,7 +498,7 @@ pub fn start_ley_line(
     let (activity, _) =
         opening_of_type(world, player, NewActivityType::LeyLineChallenge).ok_or(not_open)?;
     let tables = &world.resource::<GameData>().0.activity().ley_line;
-    let schedule = current_season(world).ok_or(not_open)?;
+    let schedule = &current_season(world).ok_or(not_open)?.row;
 
     if popular_is_stale(&req.popular_avatar_list, &season_popular(tables, schedule)) {
         return Err(Retcode::LEY_LINE_CHALLENGE_POPULAR_AVATAR_CHANGED);
@@ -777,8 +865,12 @@ fn check_season(world: &mut World, player: Entity) {
         return;
     };
 
-    let season = current_season(world).map(|schedule| schedule.schedule_id);
+    let season = current_season(world).map(|season| (season.row.schedule_id, season.repeat));
     let changed = season != watch.season || outbreak_now(world) != watch.outbreak;
+    if let Some((schedule_id, repeat)) = season {
+        archive_repeated(world, player, schedule_id, repeat);
+    }
+
     if changed
         && let Some((activity, _)) =
             opening_of_type(world, player, NewActivityType::LeyLineChallenge)
@@ -802,9 +894,14 @@ pub(crate) fn watch_season(world: &mut World, player: Entity) {
     let schedules = &data.activity().ley_line.schedules;
     let zone = world.resource::<DailyRules>().timezone;
     let now = world.resource::<WallClock>().now();
-    let current = current_schedule(schedules.iter(), zone, now);
-    let season = current.map(|row| row.schedule_id);
-    let outbreak = current.is_some_and(|row| outbreak_holds(row, zone, now));
+    let current = season_at(schedules.iter(), zone, now);
+    let season = current
+        .as_ref()
+        .map(|season| (season.row.schedule_id, season.repeat));
+    let outbreak = current.is_some_and(|season| outbreak_holds(&season.row, zone, now));
+    if let Some((schedule_id, repeat)) = season {
+        archive_repeated(world, player, schedule_id, repeat);
+    }
 
     let timer = next_season_edge(schedules.iter(), zone, now).and_then(|at| {
         let spec = TimerSpec {
@@ -828,7 +925,7 @@ pub(crate) fn watch_season(world: &mut World, player: Entity) {
 fn detail(world: &World, player: Entity, activity: ActivityId) -> Option<Detail> {
     let saved = read_detail::<LeyLineDetailBin>(world, player, activity).unwrap_or_default();
     let clears = kept_clears(world, player);
-    let season = current_season(world).map(|schedule| schedule.schedule_id);
+    let season = current_season(world).map(|season| season.row.schedule_id);
     // Always sent: without one the 7.2 client locks every difficulty, Normal included.
     let resident_info = LeyLineChallengeResidentInfo {
         reliquary_id: saved.reliquary_id,
@@ -874,6 +971,8 @@ fn save(cx: &SaveCx, out: &mut Vec<u8>) -> Result<(), PartError> {
     let bin = LeyLineClearsCompBin {
         clears: kept.clears,
         runs: kept.runs,
+        repeat: kept.repeat,
+        repeated_schedule_id: kept.repeated_schedule,
         ..LeyLineClearsCompBin::default()
     };
     bin.encode(out);
@@ -886,7 +985,12 @@ fn load(cx: &mut LoadCx, bytes: &[u8]) -> Result<(), PartError> {
     let root = cx.root();
     let bin = LeyLineClearsCompBin::decode(bytes)?;
     if !bin.clears.is_empty() || !bin.runs.is_empty() {
-        let kept = LeyLineClears { clears: bin.clears, runs: bin.runs };
+        let kept = LeyLineClears {
+            clears: bin.clears,
+            runs: bin.runs,
+            repeat: bin.repeat,
+            repeated_schedule: bin.repeated_schedule_id,
+        };
         cx.world().entity_mut(root).insert(kept);
     }
 
@@ -924,7 +1028,7 @@ mod tests {
         ];
         let now = LocalTime::parse(now).unwrap().in_zone(TimeZone::default());
 
-        current_schedule(&rows, TimeZone::default(), now).map(|row| row.schedule_id)
+        season_at(&rows, TimeZone::default(), now).map(|season| season.row.schedule_id)
     }
 
     #[test]
@@ -934,7 +1038,7 @@ mod tests {
     }
 
     #[test]
-    fn no_season_is_current_before_the_first_or_after_the_last() {
+    fn no_season_is_current_before_the_first_or_in_the_second_between_two() {
         assert_eq!(current_id("2026-09-30 09:59:59"), None);
         assert_eq!(current_id("2026-12-23 09:59:59"), None);
     }
@@ -964,7 +1068,7 @@ mod tests {
         assert_eq!(edge("2026-11-01 00:00:00"), Some(at("2026-11-11 10:00:00")));
         assert_eq!(edge("2026-11-11 09:59:59"), Some(at("2026-11-11 10:00:00")));
         assert_eq!(edge("2026-12-23 09:59:59"), Some(at("2026-12-23 10:00:00")));
-        assert_eq!(edge("2026-12-23 10:00:00"), None);
+        assert_eq!(edge("2026-12-23 10:00:00"), Some(at("2027-02-03 10:00:00")));
 
         let outbreak = LeyLineScheduleRow { outbreak_days: 10, ..rows[1].clone() };
         let edge = |now| next_season_edge([&outbreak], TimeZone::default(), at(now));
@@ -1014,6 +1118,25 @@ mod tests {
             "2027-02-03 09:59:59",
         );
         assert_eq!(missing, [thirteenth, fourteenth]);
+    }
+
+    #[test]
+    fn past_the_table_the_last_season_runs_again_whatever_ended_entry_has_its_id() {
+        let ended = calendar_entry(
+            5_269_014,
+            LEY_LINE,
+            "2026-12-23 10:00:00",
+            "2027-02-03 09:59:59",
+        );
+
+        let missing = missing_seasons("2027-02-10 12:00:00", &[ended]);
+
+        let again = |begin, end| calendar_entry(5_269_014, LEY_LINE, begin, end);
+        let repeats = [
+            again("2027-02-03 10:00:00", "2027-03-17 09:59:59"),
+            again("2027-03-17 10:00:00", "2027-04-28 09:59:59"),
+        ];
+        assert_eq!(missing, repeats);
     }
 
     #[test]
@@ -2320,6 +2443,35 @@ mod tests {
         assert!(page_refreshes(&last_second).is_empty(), "{last_second:?}");
         assert_eq!(page_refreshes(&after), [POPULAR, RESEND]);
         assert_eq!(sent_times(after), [Vec::new()]);
+    }
+
+    #[test]
+    fn a_season_running_again_starts_its_records_over_and_unlocks_by_the_last_run() {
+        let mut harness = Harness::new();
+        let player = harness.player;
+        won(&mut harness, 3, 90);
+        let clears = |harness: &Harness| kept_clears(&harness.world, harness.player);
+        let running = |clears: &[LeyLineClearBin]| {
+            season_records(clears, LEY_LINE_SEASON, whole_time)
+                .by_difficulty
+                .len()
+        };
+
+        watch_season(&mut harness.world, player);
+        let own_dates = clears(&harness);
+        harness.advance_to(at("2026-12-24 10:00:00"));
+        watch_season(&mut harness.world, player);
+        let again = clears(&harness);
+        won(&mut harness, 1, 120);
+        watch_season(&mut harness.world, player);
+        let kept = clears(&harness);
+
+        assert_eq!(
+            (running(&own_dates), running(&again), running(&kept)),
+            (1, 0, 1)
+        );
+        assert_eq!(unlock_value(&again, Some(LEY_LINE_SEASON)), 3);
+        assert_eq!(unlock_value(&kept, Some(LEY_LINE_SEASON)), 3);
     }
 
     #[test]

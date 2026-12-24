@@ -104,7 +104,12 @@ fn open_or_move_records(
             .get::<Activities>(player)
             .and_then(|all| all.get(entry.activity_id))
             .filter(|record| record.schedule_id == entry.schedule_id)
-            .filter(|record| record.is_open() || (record.end <= now && entry.begin <= record.end));
+            .filter(|record| {
+                // A season running again has the id of the one the player last saw.
+                let is_running = record.is_open() && entry.begin < record.end;
+
+                is_running || (!record.is_open() && record.end <= now && entry.begin <= record.end)
+            });
         match held {
             Some(record)
                 if record.is_open() && (record.begin, record.end) != (entry.begin, entry.end) =>
@@ -797,6 +802,24 @@ mod tests {
         };
 
         assert_eq!(harness.caught().settled, [replaced]);
+    }
+
+    #[test]
+    fn a_schedule_running_again_after_its_end_replaces_the_record_left_open() {
+        let mut harness = Harness::open(BANNER);
+        harness.progress(0);
+        let end = harness.record(BANNER).end;
+        harness.world.resource_mut::<WallClock>().set(end);
+
+        harness.apply_next(vec![entry(1, BANNER, end, UnixMillis(end.0 + 30 * DAY_MS))]);
+
+        let record = harness.record(BANNER);
+        assert_eq!(
+            (record.schedule_id, record.begin),
+            (ActivityScheduleId(1), end)
+        );
+        assert_eq!(harness.caught().started.len(), 2);
+        assert_eq!(harness.caught().settled.len(), 1);
     }
 
     #[test]

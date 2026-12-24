@@ -337,6 +337,8 @@ message LeyLineClearBin
 message LeyLineClearsCompBin
   field 1 clears LeyLineClearBin repeated
   field 2 runs LeyLineRunBin repeated
+  field 3 repeat uint32 implicit
+  field 4 repeated_schedule_id uint32 implicit
 message LeyLineDetailBin
   field 1 best_clears LeyLineClearBin repeated
   field 2 reliquary_id uint32 implicit

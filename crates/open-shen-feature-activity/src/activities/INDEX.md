@@ -294,13 +294,14 @@ beside them, and folders for activities split across several files.
   `CLOSE_LANTERN_RITE_CONTENT` exec (the held salvage bundles unregistered) and the
   `LanternRiteDoFireworksReformReq` answer. The challenge galleries are not built.
 - `ley_line/mod.rs`: The `LEY_LINE_CHALLENGE` kind (plan 083, Stygian Onslaught):
-  `current_schedule`, `level_for`, `validate_teams`, `popular_is_stale`, `dungeon_for` and
+  `season_at` (the shared season rule over the client table), `level_for`, `validate_teams`, `popular_is_stale`, `dungeon_for` and
   `start_ley_line` (20391's checks, then the lowest boss with a server-only dungeon in
   `Server/LeyLineFight.json`, else the difficulty's dungeon, else the season's first, at the
   level's revise level, `LeyLineFight` on the scene), `record_clear`, `kept_clears` (per player
   in the `feature-activity/ley-line-clears` save part, so a new season's schedule keeps them),
   `migrate_clears` (the spawn moves a save's older detail clears in), `season_entries` (a calendar
-  entry for each season the calendar leaves out, on the client table's window);
+  entry for the running season and the next, unless the calendar has one),
+  `archive_repeated` (the clears of a season running again kept as the season's before it);
   `on_set_reliquary` (7624: the artifact domain pick, any `LeyLineReliquary` row, saved and
   resent, answered on 2624);
   `reliquary_claim` (during the season's outbreak, at the const level, once per won fight from

@@ -228,7 +228,7 @@ pub fn check_teams(
 /// The current season's popular characters, as the popular list notify carries them.
 pub fn popular_avatars(world: &World) -> Vec<u32> {
     let tables = &world.resource::<GameData>().0.activity().ley_line;
-    let popular = current_season(world).map(|schedule| season_popular(tables, schedule));
+    let popular = current_season(world).map(|season| season_popular(tables, &season.row));
 
     popular.into_iter().flatten().map(|id| id.0).collect()
 }
