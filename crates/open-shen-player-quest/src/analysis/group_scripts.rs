@@ -113,7 +113,16 @@ impl GroupScripts {
                 }
 
                 let parts = names.eval(key, 0);
-                runtime_only |= parts.iter().all(Option::is_none);
+                let known = literal_len(&parts);
+                if (1..MIN_BUILT_TEXT).contains(&known) && parts.iter().any(Option::is_none) {
+                    let (prefix, suffix) = text_around(&parts);
+                    for id in texts.iter().flat_map(|text| ids_in(text)) {
+                        self.add_key(group, &format!("{prefix}{id}{suffix}"), sends);
+                    }
+                    continue;
+                }
+
+                runtime_only |= known == 0;
                 self.add_site(group, &parts, sends);
             }
         }
@@ -136,8 +145,7 @@ impl GroupScripts {
 
             let expr = line.rsplit_once('=').map_or(line, |(_, expr)| expr);
             let parts = names.eval(expr.trim().trim_end_matches([',', ';']), 0);
-            let known: usize = parts.iter().flatten().map(String::len).sum();
-            if known >= MIN_BUILT_TEXT && parts.iter().any(Option::is_none) {
+            if literal_len(&parts) >= MIN_BUILT_TEXT && parts.iter().any(Option::is_none) {
                 self.add_site(group, &parts, Sends::Unlimited);
             }
         }
@@ -158,10 +166,7 @@ impl GroupScripts {
             return;
         }
 
-        let prefix: String = parts.iter().map_while(Option::as_deref).collect();
-        let mut suffix: Vec<&str> = parts.iter().rev().map_while(Option::as_deref).collect();
-        suffix.reverse();
-        let suffix = suffix.concat();
+        let (prefix, suffix) = text_around(parts);
 
         // A key built from nothing literal is taken to start with its group's id.
         let built = if prefix.is_empty() && suffix.is_empty() {
@@ -206,8 +211,29 @@ impl GroupScripts {
     }
 }
 
-/// Shorter literal text, like `"Q" .. id`, would match the keys of unrelated quests.
+/// Less literal text, like `"Q" .. id`, matches only the ids the group names itself.
 const MIN_BUILT_TEXT: usize = 4;
+
+fn literal_len(parts: &[Option<String>]) -> usize {
+    parts.iter().flatten().map(String::len).sum()
+}
+
+/// The literal text before the first unknown part and after the last.
+fn text_around(parts: &[Option<String>]) -> (String, String) {
+    let prefix = parts.iter().map_while(Option::as_deref).collect();
+    let mut suffix: Vec<&str> = parts.iter().rev().map_while(Option::as_deref).collect();
+    suffix.reverse();
+
+    (prefix, suffix.concat())
+}
+
+/// Every number of a script long enough to be a quest's id.
+fn ids_in(text: &str) -> impl Iterator<Item = &str> {
+    const MIN_ID_LEN: usize = 5;
+
+    text.split(|c: char| !c.is_ascii_digit())
+        .filter(|digits| digits.len() >= MIN_ID_LEN)
+}
 
 /// The names a group's script and its `Common` give literal values or simple expressions.
 #[derive(Default)]
@@ -690,6 +716,20 @@ end
 
         assert_eq!(scripts.sends("GardenFinish_7310602"), Sends::Unlimited);
         assert_eq!(scripts.sends("GardenStart_7310602"), Sends::Times(0));
+    }
+
+    #[test]
+    fn a_key_built_around_too_little_text_matches_only_the_ids_its_group_names() {
+        let script = "local quests = { 4008514 }\n\
+                      function action_done(context, evt)\n\
+                      \tScriptLib.AddQuestProgress(context, \"Q\" .. current .. \"1\")\n\
+                      end\n";
+        let mut scripts = GroupScripts::default();
+
+        scripts.add_group(GROUP, script, &BTreeMap::new());
+
+        assert_eq!(scripts.sends("Q40085141"), Sends::Unlimited);
+        assert_eq!(scripts.sends("Q7414401"), Sends::Times(0));
     }
 
     #[test]
