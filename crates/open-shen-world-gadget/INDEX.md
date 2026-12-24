@@ -475,6 +475,8 @@ monster weapons and the monster death pipeline.
 - `src/snezhnaya_train/ride.rs`: 045's quest trains: a group train's state at spawn on its
   `Server/SnezhnayaTrainRide.json` legs or the leg under it, the start on
   `SnezhnayaTrain_Running_State`, and the state a running train appears with.
+- `src/snezhnaya_train/travel.rs`: 045's `SnezhnayaTrainSetDestinationReq`: the caller's own train
+  leaves on the path the train map sends.
 - `src/spawn/amber_wind.rs`: Official `getAmberWindNewGadgetId`: a group `AmberWind` gadget in a
   group with an area spawns as the id its city's reached statue level names (`new_gadget_id`), the
   level read through `CityLevelRead`, which the game installs.

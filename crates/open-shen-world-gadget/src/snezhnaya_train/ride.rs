@@ -19,11 +19,11 @@ const MAX_OFF_RAIL_M: f32 = 5.0;
 
 /// Where a position falls on a curve: `progress` of the way from a point to the next.
 #[derive(Clone, Copy, Debug, PartialEq)]
-struct RailPlace {
+pub(super) struct RailPlace {
     route_id: u32,
     point_index: u32,
     progress: f32,
-    distance: f32,
+    pub(super) distance: f32,
 }
 
 pub(super) fn has_ride(world: &World, entity: Entity) -> bool {
@@ -64,7 +64,7 @@ pub(super) fn ride_state(
     let state = SnezhnayaTrainState {
         speed,
         route_line_list: vec![SnezhnayaTrainRouteLine {
-            route_id_list: line,
+            route_id_list: line_from(trains, &line, place.route_id),
             ..SnezhnayaTrainRouteLine::default()
         }],
         ..SnezhnayaTrainState::default()
@@ -73,7 +73,23 @@ pub(super) fn ride_state(
     Some(state_at(state, place, scene_time_ms(world, scene)))
 }
 
-fn state_at(state: SnezhnayaTrainState, place: RailPlace, now_ms: u64) -> SnezhnayaTrainState {
+/// The line from the route under the train on, at full speed past the stations on its way.
+fn line_from(trains: &SnezhnayaTrainTables, line: &[u32], start: u32) -> Vec<u32> {
+    let ahead = line.iter().skip_while(|route_id| **route_id != start);
+    let mut line: Vec<u32> = ahead.copied().collect();
+    let on_the_way = line.len().saturating_sub(1).max(1);
+    for route_id in &mut line[1..on_the_way] {
+        *route_id = trains.through(*route_id);
+    }
+
+    line
+}
+
+pub(super) fn state_at(
+    state: SnezhnayaTrainState,
+    place: RailPlace,
+    now_ms: u64,
+) -> SnezhnayaTrainState {
     SnezhnayaTrainState {
         start_time: now_ms,
         route_id: place.route_id,
@@ -96,7 +112,7 @@ fn leg_under(trains: &SnezhnayaTrainTables, scene_id: SceneId, pos: Vec3) -> Opt
         .map(|(_, route_ids)| route_ids)
 }
 
-fn nearest_place(
+pub(super) fn nearest_place(
     trains: &SnezhnayaTrainTables,
     scene_id: SceneId,
     route_ids: &[u32],
@@ -199,6 +215,7 @@ mod tests {
     use crate::gadget::scene_gadget_info;
     use crate::testing::{
         Harness, OWNER, QUEST_TRAIN, RIDE_GROUP, STATION_TRAIN, TRAIN_PATH, TRAIN_PATH_ON,
+        TRAIN_PATH_ON_THROUGH,
     };
 
     /// A quarter up the first half of `TRAIN_PATH`, a metre beside it.
@@ -291,6 +308,24 @@ mod tests {
         assert_eq!(lines(&state), [[TRAIN_PATH, TRAIN_PATH_ON]]);
         assert_eq!((state.speed, state.is_started), (16.0, false));
         assert_eq!(appeared(&harness, train), state);
+    }
+
+    #[test]
+    fn a_line_starts_at_the_trains_route_and_passes_the_stations_between_at_full_speed() {
+        let (harness, _) = spawned(RIDE_GROUP, QUEST_TRAIN, PLATFORM);
+        let trains = &harness
+            .world
+            .resource::<GameData>()
+            .0
+            .gadget()
+            .snezhnaya_trains;
+        let line = [TRAIN_PATH, TRAIN_PATH_ON, TRAIN_PATH, TRAIN_PATH_ON];
+
+        let through = [TRAIN_PATH, TRAIN_PATH_ON_THROUGH, TRAIN_PATH, TRAIN_PATH_ON];
+        assert_eq!(line_from(trains, &line, TRAIN_PATH), through);
+        let from_second = [TRAIN_PATH_ON, TRAIN_PATH, TRAIN_PATH_ON];
+        assert_eq!(line_from(trains, &line, TRAIN_PATH_ON), from_second);
+        assert_eq!(line_from(trains, &line[..1], TRAIN_PATH), [TRAIN_PATH]);
     }
 
     #[test]

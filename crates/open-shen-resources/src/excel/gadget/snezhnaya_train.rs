@@ -55,6 +55,27 @@ pub struct SnezhnayaTrackCurveRow {
     pub id: u32,
     #[serde(rename = "FOBELMAOAFE", deserialize_with = "route_ids")]
     pub route_ids: Vec<u32>,
+    /// The first route for a train that comes through without a stop, 0 for none.
+    #[serde(rename = "HLIFGDIHGPG")]
+    pub first_through: u32,
+    /// The last route for a train that goes on without a stop, 0 for none.
+    #[serde(rename = "BDHCHLGODGH")]
+    pub last_through: u32,
+}
+
+impl SnezhnayaTrackCurveRow {
+    /// The full speed twin of a route at the leg's start or end.
+    fn through(&self, route_id: u32) -> Option<u32> {
+        let twin = if self.route_ids.first() == Some(&route_id) {
+            self.first_through
+        } else if self.route_ids.last() == Some(&route_id) {
+            self.last_through
+        } else {
+            0
+        };
+
+        (twin != 0).then_some(twin)
+    }
 }
 
 impl Row for SnezhnayaTrackCurveRow {
@@ -194,6 +215,14 @@ impl SnezhnayaTrainTables {
             .collect()
     }
 
+    /// The full speed twin of a route that slows for a station, else the route itself.
+    pub fn through(&self, route_id: u32) -> u32 {
+        self.curves
+            .iter()
+            .find_map(|leg| leg.through(route_id))
+            .unwrap_or(route_id)
+    }
+
     /// The points of the curve `route_id` names in `scene`.
     ///
     /// None when the pack lacks it there.
@@ -222,7 +251,7 @@ mod tests {
     }
 
     fn curve(id: u32, route_ids: Vec<u32>) -> SnezhnayaTrackCurveRow {
-        SnezhnayaTrackCurveRow { id, route_ids }
+        SnezhnayaTrackCurveRow { id, route_ids, ..SnezhnayaTrackCurveRow::default() }
     }
 
     fn tables() -> SnezhnayaTrainTables {
@@ -257,6 +286,10 @@ mod tests {
             (2, GadgetId(73144074), SceneId(3), 16.0)
         );
         assert_eq!(track.curve_ids, [6, 7, 4]);
+        assert_eq!(
+            (curve.first_through, curve.last_through),
+            (371200068, 371200069)
+        );
         assert_eq!((curve.id, curve.route_ids), (1, vec![371200008, 371200038]));
     }
 
@@ -311,6 +344,24 @@ mod tests {
             tables.route_lines(track),
             Some(vec![vec![21], vec![11, 12]])
         );
+    }
+
+    #[test]
+    fn only_a_legs_first_and_last_route_have_a_full_speed_twin() {
+        let twins = SnezhnayaTrackCurveRow {
+            first_through: 91,
+            last_through: 93,
+            ..curve(1, vec![11, 12, 13])
+        };
+        let curves = vec![twins, curve(2, vec![21])];
+        let tables = SnezhnayaTrainTables {
+            curves: Table::from_rows(CURVE_EXCEL, curves).unwrap(),
+            ..SnezhnayaTrainTables::default()
+        };
+
+        let through = [11, 12, 13, 21, 99].map(|route_id| tables.through(route_id));
+
+        assert_eq!(through, [91, 12, 93, 21, 99]);
     }
 
     #[test]
