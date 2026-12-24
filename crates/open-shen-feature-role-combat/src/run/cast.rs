@@ -5,14 +5,62 @@ use open_shen_types::{AvatarId, Retcode};
 
 use crate::TrialAvatarId;
 
+/// How many acts a member of the Principal Cast fights, unless a cache restores it.
+pub(crate) const VIGOR: u32 = 2;
+
 /// Where a cast slot's character comes from, with every slot playing as a mirror of it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum CastSource {
     Own(AvatarId),
-    Trial(TrialAvatarId),
+    /// A guest and the character it lends.
+    Trial(TrialAvatarId, AvatarId),
 }
 
-/// Checks a 5537 pick list against the season's guests and the roster, with no rentals.
+impl CastSource {
+    pub fn avatar(self) -> AvatarId {
+        match self {
+            Self::Own(avatar) | Self::Trial(_, avatar) => avatar,
+        }
+    }
+}
+
+/// A cast in its two halves: only the Principal Cast fights.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub(crate) struct Cast {
+    pub(crate) principal: Vec<CastSource>,
+    pub(crate) alternates: Vec<CastSource>,
+}
+
+impl Cast {
+    /// The season's opening characters and every guest start in the Principal Cast.
+    pub(crate) fn split(cast: Vec<CastSource>, config: &RoleCombatAvatarConfigRow) -> Self {
+        let (principal, alternates) = cast.into_iter().partition(|source| match source {
+            CastSource::Own(avatar) => config.opening_avatar_ids.contains(&avatar.0),
+            CastSource::Trial(..) => true,
+        });
+
+        Self { principal, alternates }
+    }
+}
+
+/// A Principal Cast member and the acts it fought.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct Member {
+    pub(crate) source: CastSource,
+    pub(crate) used: u32,
+}
+
+impl Member {
+    pub(crate) fn fresh(source: CastSource) -> Self {
+        Self { source, used: 0 }
+    }
+
+    pub(crate) fn can_fight(self) -> bool {
+        self.used < VIGOR
+    }
+}
+
+/// Checks a cast pick against the season's guests and the roster, with no rentals.
 pub(crate) fn validate_cast(
     picks: &[RoleCombatAvatarPick],
     config: &RoleCombatAvatarConfigRow,
@@ -23,14 +71,16 @@ pub(crate) fn validate_cast(
         return Err(Retcode::FAIL);
     }
 
-    let mut cast = Vec::with_capacity(picks.len());
-    let mut characters = Vec::with_capacity(picks.len());
+    let mut cast: Vec<CastSource> = Vec::with_capacity(picks.len());
     for pick in picks {
         let source = match pick.detail {
             Some(Detail::AvatarId(id)) if owned(AvatarId(id)) => CastSource::Own(AvatarId(id)),
             Some(Detail::AvatarId(_)) => return Err(Retcode::CAN_NOT_FIND_AVATAR),
             Some(Detail::TrialConfigId(id)) if config.trial_ids.contains(&id) => {
-                CastSource::Trial(TrialAvatarId(id))
+                let trial = TrialAvatarId(id);
+                let avatar = trial_avatar(trial).ok_or(Retcode::NOT_FOUND_CONFIG)?;
+
+                CastSource::Trial(trial, avatar)
             }
             Some(Detail::RentAvatarId(_)) => {
                 return Err(Retcode::ROLE_COMBAT_RENT_AVATAR_NOT_FOUND);
@@ -38,17 +88,11 @@ pub(crate) fn validate_cast(
             Some(Detail::TrialConfigId(_)) | None => return Err(Retcode::FAIL),
         };
 
-        let character = match source {
-            CastSource::Own(avatar) => Some(avatar),
-            CastSource::Trial(trial) => trial_avatar(trial),
-        };
-
-        if cast.contains(&source) || character.is_some_and(|id| characters.contains(&id)) {
+        if cast.iter().any(|other| other.avatar() == source.avatar()) {
             return Err(Retcode::FAIL);
         }
 
         cast.push(source);
-        characters.extend(character);
     }
 
     Ok(cast)
@@ -60,9 +104,11 @@ mod tests {
 
     const FURINA: AvatarId = AvatarId(10_000_089);
     const BENNETT: AvatarId = AvatarId(10_000_032);
+    const GUEST_AVATAR: AvatarId = AvatarId(10_000_096);
     const GUEST: u32 = 6062;
     const FURINA_GUEST: u32 = 6076;
     const SECOND_FURINA_GUEST: u32 = 6077;
+    const ROWLESS_GUEST: u32 = 6078;
 
     fn pick(detail: Detail) -> RoleCombatAvatarPick {
         RoleCombatAvatarPick {
@@ -74,14 +120,15 @@ mod tests {
     fn config() -> RoleCombatAvatarConfigRow {
         RoleCombatAvatarConfigRow {
             avatar_config_id: 1,
-            trial_ids: vec![GUEST, FURINA_GUEST, SECOND_FURINA_GUEST],
+            trial_ids: vec![GUEST, FURINA_GUEST, SECOND_FURINA_GUEST, ROWLESS_GUEST],
+            opening_avatar_ids: vec![FURINA.0, GUEST_AVATAR.0],
         }
     }
 
     fn validate(picks: &[RoleCombatAvatarPick]) -> Result<Vec<CastSource>, Retcode> {
         let owned = |avatar| [FURINA, BENNETT].contains(&avatar);
         let trial_avatar = |trial: TrialAvatarId| match trial.0 {
-            GUEST => Some(AvatarId(10_000_096)),
+            GUEST => Some(GUEST_AVATAR),
             FURINA_GUEST | SECOND_FURINA_GUEST => Some(FURINA),
             _ => None,
         };
@@ -101,64 +148,59 @@ mod tests {
 
         let expected = [
             CastSource::Own(FURINA),
-            CastSource::Trial(TrialAvatarId(GUEST)),
+            CastSource::Trial(TrialAvatarId(GUEST), GUEST_AVATAR),
             CastSource::Own(BENNETT),
         ];
         assert_eq!(cast, expected);
     }
 
     #[test]
-    fn an_avatar_the_player_does_not_own_is_refused() {
-        let picks = [pick(Detail::AvatarId(10_000_002))];
+    fn opening_characters_and_guests_start_in_the_principal_cast() {
+        let guest = CastSource::Trial(TrialAvatarId(GUEST), GUEST_AVATAR);
+        let cast = vec![CastSource::Own(FURINA), CastSource::Own(BENNETT), guest];
 
-        assert_eq!(validate(&picks), Err(Retcode::CAN_NOT_FIND_AVATAR));
+        let split = Cast::split(cast, &config());
+
+        assert_eq!(split.principal, [CastSource::Own(FURINA), guest]);
+        assert_eq!(split.alternates, [CastSource::Own(BENNETT)]);
     }
 
     #[test]
-    fn a_trial_id_outside_the_season_s_guests_is_refused() {
-        let picks = [pick(Detail::TrialConfigId(6001))];
+    fn a_pick_we_cannot_field_is_refused_with_its_reason() {
+        let cases = [
+            (Detail::AvatarId(10_000_002), Retcode::CAN_NOT_FIND_AVATAR),
+            (Detail::TrialConfigId(6001), Retcode::FAIL),
+            (
+                Detail::TrialConfigId(ROWLESS_GUEST),
+                Retcode::NOT_FOUND_CONFIG,
+            ),
+            (
+                Detail::RentAvatarId(FURINA.0),
+                Retcode::ROLE_COMBAT_RENT_AVATAR_NOT_FOUND,
+            ),
+        ];
 
-        assert_eq!(validate(&picks), Err(Retcode::FAIL));
+        for (detail, retcode) in cases {
+            let picks = [pick(detail)];
+
+            assert_eq!(validate(&picks), Err(retcode), "{picks:?}");
+        }
     }
 
     #[test]
-    fn a_rented_avatar_is_refused_while_no_rental_exists() {
-        let picks = [pick(Detail::RentAvatarId(FURINA.0))];
-
-        assert_eq!(
-            validate(&picks),
-            Err(Retcode::ROLE_COMBAT_RENT_AVATAR_NOT_FOUND)
-        );
-    }
-
-    #[test]
-    fn the_same_pick_twice_is_refused() {
-        let own = [
-            pick(Detail::AvatarId(FURINA.0)),
-            pick(Detail::AvatarId(FURINA.0)),
-        ];
-        let guest = [
-            pick(Detail::TrialConfigId(GUEST)),
-            pick(Detail::TrialConfigId(GUEST)),
+    fn one_character_twice_is_refused_whatever_its_sources() {
+        let own = pick(Detail::AvatarId(FURINA.0));
+        let guest = pick(Detail::TrialConfigId(FURINA_GUEST));
+        let other_guest = pick(Detail::TrialConfigId(SECOND_FURINA_GUEST));
+        let pairs = [
+            [own.clone(), own.clone()],
+            [own, guest.clone()],
+            [guest, other_guest],
         ];
 
-        assert_eq!(validate(&own), Err(Retcode::FAIL));
-        assert_eq!(validate(&guest), Err(Retcode::FAIL));
-    }
-
-    #[test]
-    fn one_character_from_two_sources_is_refused() {
-        let own_and_guest = [
-            pick(Detail::AvatarId(FURINA.0)),
-            pick(Detail::TrialConfigId(FURINA_GUEST)),
-        ];
-        let two_guests = [
-            pick(Detail::TrialConfigId(FURINA_GUEST)),
-            pick(Detail::TrialConfigId(SECOND_FURINA_GUEST)),
-        ];
-
-        assert_eq!(validate(&own_and_guest), Err(Retcode::FAIL));
-        assert_eq!(validate(&two_guests), Err(Retcode::FAIL));
+        for pair in pairs {
+            assert_eq!(validate(&pair), Err(Retcode::FAIL), "{pair:?}");
+        }
     }
 
     #[test]

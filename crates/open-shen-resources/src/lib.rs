@@ -434,8 +434,9 @@ pub use excel::quest::{
 pub use excel::quest_type::{QuestCondType, QuestContentType, QuestExecType, TypeName, TypeNamed};
 pub use excel::reward::RewardRow;
 pub use excel::role_combat::{
-    RoleCombatAvatarConfigRow, RoleCombatExtraLevelTargetRow, RoleCombatLevelRow,
-    RoleCombatScheduleRow,
+    RoleCombatAvatarConfigRow, RoleCombatChanceEffectRow, RoleCombatChanceRow,
+    RoleCombatDifficultyRow, RoleCombatExtraLevelTargetRow, RoleCombatFightEntry,
+    RoleCombatFightRuleRow, RoleCombatLevelRow, RoleCombatRewardRow, RoleCombatScheduleRow,
 };
 pub use excel::scene::{
     AreaTerrainType, CityRow, HexenzirkelTopicRow, LevelTagGroup, LevelTagGroupsRow, LevelTagRow,
@@ -497,8 +498,7 @@ pub use server::challenge::ley_line::{
     LeyLinePopularAvatarRow, LeyLineReliquaryDropRow,
 };
 pub use server::challenge::role_combat::{
-    RoleCombatActEntry, RoleCombatActMonster, RoleCombatActRollRow, RoleCombatActRow,
-    RoleCombatActWave, RoleCombatRollLevel,
+    RoleCombatFightMonster, RoleCombatLevelFightRow, RoleCombatRoundRow,
 };
 pub use server::challenge::tower::TowerScheduleOverride;
 pub use server::daily_task::attendance::DailyAttendanceConfig;

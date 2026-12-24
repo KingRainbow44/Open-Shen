@@ -457,7 +457,7 @@ Verified present in animegamedata2 at 7.2 unless marked overlay. "Blocked" means
 | 8+ | `ShopExcelConfigData`, `ShopGoodsExcelConfigData`; `AchievementExcelConfigData`; `GCG*` tables | excel | Shop, Achievement, Gcg |
 | 8+ | `BinOutput/GCG` (074, 076); `BinOutput/Widget`, `BinOutput/WidgetNew` (072) | binout | Gcg (GCG), Item (widgets) |
 | 8+ | `GachaBanner`, `GachaPool`, `GachaProbRule`, `GachaTokenDrop` (063) | overlay, seedable, no local source; rows carry no window, banner windows are operator calendar entries in multi (063, 036) | Gacha |
-| 8+ | `Server/RoleCombatAct` (082) | overlay, optional, server-only acts (079) | RoleCombat |
+| 8+ | `Server/RoleCombatLevelFight`, `Server/RoleCombatRound` (082) | overlays, optional, server-only fights (079) | RoleCombat |
 
 `DialogExcelConfigData` (93 MB) and `BinOutput/Talk` (57,643 files) are client presentation and
 are not loaded.

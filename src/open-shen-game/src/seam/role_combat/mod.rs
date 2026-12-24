@@ -4,9 +4,9 @@ mod stage;
 
 use open_shen_ecs::prelude::*;
 use open_shen_feature_role_combat::{
-    ActOutcome, CastSource, ReactionKind, act_dungeon, act_team, act_under_way, arrive_in_act,
-    begin_act, clear_finished_run, count_reaction, has_run, leave_act, on_act_settled, season_over,
-    surrender,
+    ActOutcome, ActReport, CastSource, ReactionKind, act_dungeon, act_team, act_under_way,
+    arrive_in_act, begin_act, clear_finished_run, count_reaction, has_run, leave_act, lend_guests,
+    on_act_settled, season_over, surrender,
 };
 use open_shen_player_core::avatar::mirror::{self, SnapshotKind};
 use open_shen_player_core::avatar::trial::{self, DelNotify, GrantMode, TrialAvatar, TrialGrant};
@@ -29,7 +29,7 @@ use open_shen_world_scene::info::InfoHooks;
 use open_shen_world_scene::scene::scene_entity;
 use tracing::{debug, warn};
 
-use stage::stage_act;
+use stage::{ActStage, stage_act};
 
 const ROLE_COMBAT_DUNGEON: &str = "DUNGEON_ROLE_COMBAT";
 const LOUNGE_DUNGEON: &str = "DUNGEON_ROLE_COMBAT_REST";
@@ -153,13 +153,12 @@ fn continue_fight(world: &mut World, ctx: &HandlerCtx, _req: RoleCombatContinueF
         return;
     }
 
+    // A won act may share its dungeon with the next, which starts from the lounge.
     let standing = dungeon_of(world, ctx.player)
+        .filter(|_| act_under_way(world, ctx.player))
         .and_then(|scene| dungeon_of_type(world, scene, ROLE_COMBAT_DUNGEON));
-    let act = act_dungeon(world, ctx.player)
-        .ok()
-        .filter(|act| standing == Some(*act));
 
-    match act {
+    match standing {
         Some(dungeon_id) => restart_act(world, ctx, dungeon_id),
         None => enter_lounge(world, ctx),
     }
@@ -255,11 +254,13 @@ fn on_joining(world: &mut World, player: Entity, scene_id: SceneId) {
     };
 
     if let Some(dungeon_id) = dungeon_of_type(world, scene, ROLE_COMBAT_DUNGEON) {
+        lend_guests(world, player);
         arrive_in_act(world, player, dungeon_id);
         field_team(world, player);
         stage_act(world, player, scene);
     } else if is_of_type(world, scene, LOUNGE_DUNGEON) {
         clear_finished_run(world, player);
+        lend_guests(world, player);
     }
 }
 
@@ -295,7 +296,7 @@ fn field_one(world: &mut World, player: Entity, slot: CastSource) -> Option<Guid
             mirror::mirror_of(world, player, source, MIRROR_KIND)
                 .or_else(|| mirror::snapshot(world, player, source, MIRROR_KIND).ok())
         }
-        CastSource::Trial(trial_id) => lend(world, player, TrialId(trial_id.0)),
+        CastSource::Trial(trial_id, _) => lend(world, player, TrialId(trial_id.0)),
     }
 }
 
@@ -424,8 +425,19 @@ pub(super) fn settle_detail(world: &mut World, settled: &DungeonSettled) -> Opti
         DungeonOutcome::Cancel => ActOutcome::Cancel,
     };
 
-    let use_time = u32::try_from(settled.result.use_time.as_secs()).unwrap_or(u32::MAX);
-    let info = on_act_settled(world, player, outcome, use_time)?;
+    // `rolecombat win` ends an act before its challenge does.
+    let result = world
+        .get_entity_mut(settled.scene)
+        .ok()
+        .and_then(|mut scene| scene.take::<ActStage>())
+        .and_then(|stage| stage.result);
+    let dungeon_time = u32::try_from(settled.result.use_time.as_secs()).unwrap_or(u32::MAX);
+    let report = ActReport {
+        outcome,
+        use_time: result.map_or(dungeon_time, |result| result.use_time),
+        guard_hp: result.map_or(0, |result| result.guard_hp),
+    };
+    let info = on_act_settled(world, player, report)?;
 
     Some(Detail::RoleCombatSettleInfo(info))
 }
@@ -436,7 +448,7 @@ mod tests {
     use std::time::Duration;
 
     use open_shen_ecs::signal;
-    use open_shen_feature_role_combat::act_waves;
+    use open_shen_feature_role_combat::{ActFight, ActRule, act_fight};
     use open_shen_player_core::basic::props::{PlayerProp, prop};
     use open_shen_player_core::item;
     use open_shen_player_core::team::specified::is_specified;
@@ -447,31 +459,28 @@ mod tests {
         EnterSceneReadyRsp, PostEnterSceneReq, PostEnterSceneRsp, RoleCombatAvatarPick,
         RoleCombatDataNotify, RoleCombatScheduleDetailNotify, RoleCombatSelectAvatarReq,
         RoleCombatSetFightTeamReq, RoleCombatSetFightTeamRsp, RoleCombatState,
-        RoleCombatSurrenderRsp, SceneInitFinishReq, SceneInitFinishRsp, VisionType,
+        RoleCombatSurrenderRsp, SceneInitFinishReq, SceneInitFinishRsp,
     };
     use open_shen_resources::{
-        DungeonRow, DungeonTables, LocalTime, MultiTable, ResourcePack, RoleCombatActEntry,
-        RoleCombatActMonster, RoleCombatActRow, RoleCombatActWave, RoleCombatAvatarConfigRow,
-        RoleCombatExtraLevelTargetRow, RoleCombatLevelRow, RoleCombatScheduleRow, RoleCombatTables,
-        SceneRow, SceneTables, Table,
+        DungeonRow, DungeonTables, LocalTime, ResourcePack, RoleCombatAvatarConfigRow,
+        RoleCombatDifficultyRow, RoleCombatExtraLevelTargetRow, RoleCombatFightEntry,
+        RoleCombatFightMonster, RoleCombatFightRuleRow, RoleCombatLevelFightRow,
+        RoleCombatLevelRow, RoleCombatRoundRow, RoleCombatScheduleRow, RoleCombatTables, SceneRow,
+        SceneTables, Table,
     };
     use open_shen_types::{
-        AvatarId, ClientSeq, ConfigId, DungeonId, EntityCategory, GroupId, ItemCount, ItemId,
-        MonsterId, SceneId, SceneType, Uid, UnixMillis,
+        AvatarId, ClientSeq, DungeonId, GroupId, ItemCount, ItemId, MonsterId, SceneId, SceneType,
+        Uid, UnixMillis,
     };
     use open_shen_world_dungeon::{FailReason, ReturnPoint, SettleResult};
-    use open_shen_world_group::group::{FromGroup, MemberKind};
-    use open_shen_world_scene::aoi::{Visibility, VisionLevel};
-    use open_shen_world_scene::authority::AuthorityRule;
-    use open_shen_world_scene::enter::{Entering, ScenePresence};
-    use open_shen_world_scene::entity::{
-        SpawnId, SpawnSpec, Transform, VisionContext, despawn_entities, spawn_entities,
+    use open_shen_world_group::challenge::{
+        ChallengeFinished, ChallengeId, ChallengeIndex, ChallengeResult,
     };
+    use open_shen_world_scene::enter::{Entering, ScenePresence};
     use open_shen_world_scene::kind::SceneKind;
     use open_shen_world_scene::movement::location::PlayerLocation;
     use open_shen_world_scene::scene::{SceneLayouts, get_or_spawn_scene_of_kind, scene_entity};
 
-    use super::stage::{ActStage, WaveMonster};
     use super::*;
     use crate::runtime::testing::{LEVEL, first_team, fixture_pack, scene_three_preset};
 
@@ -494,7 +503,11 @@ mod tests {
     const TOWER: DungeonId = DungeonId(3100);
     const TRIAL: DungeonId = DungeonId(2181);
     const PLAIN: DungeonId = DungeonId(2);
-    /// A Swirl target of count 2 that the first act's one entry does not name.
+    const FIGHT_POOL: u32 = 2283;
+    const PREVIEW: u32 = 13;
+    /// The act scene of the fixture has no such group.
+    pub(super) const ACT_GROUP: GroupId = GroupId(248_001_001);
+    /// The one target of each act, Swirl twice.
     const SWIRL_TARGET: u32 = 1;
     const SWIRL_ROW_COIN: u32 = 20;
 
@@ -504,7 +517,7 @@ mod tests {
         player: Entity,
     }
 
-    fn pack(acts: Vec<RoleCombatActRow>) -> ResourcePack {
+    fn pack(acts: &[DungeonId]) -> ResourcePack {
         let mut pack = fixture_pack();
         let schedule = RoleCombatScheduleRow {
             schedule_id: SCHEDULE,
@@ -512,16 +525,24 @@ mod tests {
             end_time: LocalTime::parse("2026-12-01 03:59:59").unwrap(),
             difficulty_ids: vec![DIFFICULTY],
             avatar_config_id: 1,
+            reward_group: 0,
         };
 
-        let config = RoleCombatAvatarConfigRow { avatar_config_id: 1, trial_ids: vec![GUEST.0] };
+        let config = RoleCombatAvatarConfigRow {
+            avatar_config_id: 1,
+            trial_ids: vec![GUEST.0],
+            opening_avatar_ids: vec![HERO.0],
+        };
         pack.set_role_combat(RoleCombatTables {
             schedules: Table::from_rows("schedules", vec![schedule]).unwrap(),
             avatar_configs: Table::from_rows("avatar configs", vec![config]).unwrap(),
-            levels: Table::from_rows("levels", vec![swirl_level()]).unwrap(),
+            difficulties: Table::from_rows("difficulties", vec![difficulty(acts)]).unwrap(),
+            fight_rules: Table::from_rows("rules", per_round(acts, fight_rule)).unwrap(),
+            levels: Table::from_rows("levels", per_round(acts, level)).unwrap(),
             targets: Table::from_rows("targets", vec![swirl_target()]).unwrap(),
-            acts: MultiTable::from_rows("acts", acts),
-            act_rolls: Table::default(),
+            fights: Table::from_rows("fights", vec![one_opponent()]).unwrap(),
+            rounds: Table::from_rows("rounds", per_round(acts, act_round)).unwrap(),
+            ..RoleCombatTables::default()
         });
 
         let dungeon = |id, scene_id, dungeon_type: &str| DungeonRow {
@@ -558,12 +579,66 @@ mod tests {
         pack
     }
 
-    /// Level 901, the first act's, whose one target is `SWIRL_TARGET`.
-    fn swirl_level() -> RoleCombatLevelRow {
+    /// One row for each round, `acts` being the dungeon each is fought in.
+    fn per_round<R>(acts: &[DungeonId], row: impl Fn(u32, DungeonId) -> R) -> Vec<R> {
+        (1..)
+            .zip(acts)
+            .map(|(round, dungeon)| row(round, *dungeon))
+            .collect()
+    }
+
+    fn difficulty(acts: &[DungeonId]) -> RoleCombatDifficultyRow {
+        RoleCombatDifficultyRow {
+            difficulty_id: DIFFICULTY,
+            round_count: u32::try_from(acts.len()).unwrap(),
+            fight_pool_id: FIGHT_POOL,
+            ..RoleCombatDifficultyRow::default()
+        }
+    }
+
+    /// Each round draws the one level tagged with it.
+    fn fight_rule(round: u32, _: DungeonId) -> RoleCombatFightRuleRow {
+        RoleCombatFightRuleRow {
+            rule_id: round,
+            pool_id: FIGHT_POOL,
+            round,
+            monster_level: 84,
+            entries: vec![RoleCombatFightEntry { tag_list: vec![round], weight: 1 }],
+        }
+    }
+
+    fn level(round: u32, _: DungeonId) -> RoleCombatLevelRow {
         RoleCombatLevelRow {
-            id: 901,
-            second_target_ids: vec![SWIRL_TARGET],
-            ..RoleCombatLevelRow::default()
+            id: 900 + round,
+            tag: round,
+            level_type: 1,
+            coin: u32::try_from(ACT_COIN).unwrap(),
+            preview_id: PREVIEW,
+            target_ids: vec![SWIRL_TARGET],
+        }
+    }
+
+    fn act_round(round: u32, dungeon_id: DungeonId) -> RoleCombatRoundRow {
+        RoleCombatRoundRow {
+            difficulty_id: DIFFICULTY,
+            round,
+            dungeon_id,
+            group_id: ACT_GROUP,
+            ..RoleCombatRoundRow::default()
+        }
+    }
+
+    fn one_opponent() -> RoleCombatLevelFightRow {
+        let monster = RoleCombatFightMonster {
+            monster_id: MonsterId(26_250_201),
+            ..RoleCombatFightMonster::default()
+        };
+
+        RoleCombatLevelFightRow {
+            preview_id: PREVIEW,
+            level_type: 1,
+            waves: vec![vec![monster]],
+            ..RoleCombatLevelFightRow::default()
         }
     }
 
@@ -576,8 +651,8 @@ mod tests {
         }
     }
 
-    /// The owner with the hero in scene 3, before any cast pick, with `acts` as the act table.
-    fn fixture_with(acts: Vec<RoleCombatActRow>) -> Fixture {
+    /// The owner with the hero in scene 3, before any cast pick, with `acts` as its rounds' dungeons.
+    fn fixture_with(acts: &[DungeonId]) -> Fixture {
         let mut registrar = Registrar::new();
         registrar.add(crate::login::plugin());
         registrar.add(open_shen_world_dungeon::PLUGIN);
@@ -616,7 +691,7 @@ mod tests {
     }
 
     fn fixture() -> Fixture {
-        fixture_with(Vec::new())
+        fixture_with(BOTH_ACTS)
     }
 
     fn stand_in_scene_three(world: &mut World, player: Entity) {
@@ -632,15 +707,15 @@ mod tests {
     }
 
     fn started() -> Fixture {
-        started_with(Vec::new())
+        started_with(BOTH_ACTS)
     }
 
     /// Starts a run of the hero through the registered 5537 handler.
-    fn started_with(acts: Vec<RoleCombatActRow>) -> Fixture {
+    fn started_with(acts: &[DungeonId]) -> Fixture {
         started_picking(acts, PickDetail::AvatarId(HERO.0))
     }
 
-    fn started_picking(acts: Vec<RoleCombatActRow>, pick: PickDetail) -> Fixture {
+    fn started_picking(acts: &[DungeonId], pick: PickDetail) -> Fixture {
         let mut fixture = fixture_with(acts);
         let pick = RoleCombatAvatarPick {
             detail: Some(pick),
@@ -743,18 +818,6 @@ mod tests {
         assert_eq!(settle(&mut fixture, ACT, DungeonOutcome::Success), None);
     }
 
-    fn act(schedule_id: u32, dungeon_id: Option<DungeonId>) -> RoleCombatActRow {
-        RoleCombatActRow {
-            schedule_id,
-            difficulty_id: DIFFICULTY,
-            act_index: 1,
-            level_id: 901,
-            scene_id: SceneId(48_001),
-            dungeon_id,
-            ..RoleCombatActRow::default()
-        }
-    }
-
     /// Runs the registered handler of `req`, as the client sent it, and decodes its answer.
     fn request<Q: Command, P: Command>(fixture: &mut Fixture, req: Q) -> P {
         let ctx = HandlerCtx {
@@ -838,7 +901,7 @@ mod tests {
 
     #[test]
     fn starting_a_fight_enters_the_dungeon_of_the_run_s_act() {
-        let mut fixture = started_with(vec![act(SCHEDULE, None), act(SCHEDULE, Some(ACT))]);
+        let mut fixture = started_with(&[ACT]);
 
         let started = start_fight_in(&mut fixture);
 
@@ -846,27 +909,20 @@ mod tests {
     }
 
     #[test]
-    fn starting_a_fight_without_an_act_row_or_a_run_is_refused() {
-        let mut no_row = started();
-        let mut no_run = fixture_with(vec![act(SCHEDULE, Some(ACT))]);
+    fn starting_a_fight_without_an_act_to_fight_or_a_run_is_refused() {
+        let mut no_act = started_with(&[]);
+        let mut no_run = fixture();
 
-        for fixture in [&mut no_row, &mut no_run] {
-            let started = start_fight_in(fixture);
-
-            assert_eq!(started, (Retcode::FAIL.0, None));
-        }
-    }
-
-    #[test]
-    fn starting_a_fight_with_only_another_season_s_act_is_refused() {
-        let mut fixture = started_with(vec![act(SCHEDULE - 1, Some(ACT))]);
-
-        assert_eq!(start_fight_in(&mut fixture), (Retcode::FAIL.0, None));
+        assert_eq!(
+            start_fight_in(&mut no_act),
+            (Retcode::NOT_FOUND_CONFIG.0, None)
+        );
+        assert_eq!(start_fight_in(&mut no_run), (Retcode::FAIL.0, None));
     }
 
     #[test]
     fn a_fight_started_in_the_lounge_leaves_it_and_every_quit_comes_back() {
-        let mut fixture = started_with(vec![act(SCHEDULE, Some(ACT))]);
+        let mut fixture = started_with(&[ACT]);
         let lounge = stand_in(&mut fixture, REST);
         let back = fixture.world.get::<ReturnPoint>(fixture.player).copied();
 
@@ -895,7 +951,7 @@ mod tests {
 
     #[test]
     fn a_fight_started_in_another_dungeon_passes_on_its_refusal() {
-        let mut fixture = started_with(vec![act(SCHEDULE, Some(ACT))]);
+        let mut fixture = started_with(&[ACT]);
         stand_in(&mut fixture, PLAIN);
 
         let started = start_fight_in(&mut fixture);
@@ -914,21 +970,7 @@ mod tests {
     }
 
     const ACT_COIN: i64 = 120;
-
-    /// The first act pays `ACT_COIN` on an entry keyed by no target of its level.
-    fn both_acts() -> Vec<RoleCombatActRow> {
-        let first = RoleCombatActRow {
-            entries: vec![RoleCombatActEntry { key: 3, coin: 120 }],
-            ..act(SCHEDULE, Some(ACT))
-        };
-        let second = RoleCombatActRow {
-            act_index: 2,
-            level_id: 902,
-            ..act(SCHEDULE, Some(SECOND_ACT))
-        };
-
-        vec![first, second]
-    }
+    const BOTH_ACTS: &[DungeonId] = &[ACT, SECOND_ACT];
 
     #[test]
     fn each_theater_kind_takes_the_reactions_its_name_covers() {
@@ -994,7 +1036,7 @@ mod tests {
 
     /// The Swirl target after `reactions` and a won act 1, with `OTHER` beside the owner.
     fn swirl_target_after(reactions: &[(ReactionType, Option<Uid>, bool)]) -> (u32, u32, bool) {
-        let mut fixture = started_with(both_acts());
+        let mut fixture = started_with(BOTH_ACTS);
         let other = SaveEnvelope::default();
         fixture
             .registry
@@ -1049,7 +1091,7 @@ mod tests {
 
     #[test]
     fn a_started_fight_s_win_moves_the_run_to_the_next_act() {
-        let mut fixture = started_with(both_acts());
+        let mut fixture = started_with(BOTH_ACTS);
         start_fight_in(&mut fixture);
         arrive_in_act(&mut fixture.world, fixture.player, ACT);
 
@@ -1112,7 +1154,7 @@ mod tests {
 
     #[test]
     fn a_guest_of_the_act_team_is_lent_as_its_trial_until_the_act_is_left() {
-        let mut fixture = started_picking(Vec::new(), PickDetail::TrialConfigId(GUEST.0));
+        let mut fixture = started_picking(BOTH_ACTS, PickDetail::TrialConfigId(GUEST.0));
         let player = fixture.player;
         set_team(&mut fixture, &[HERO]);
 
@@ -1190,7 +1232,7 @@ mod tests {
 
     /// A run of the hero with its act team set, standing in the lounge it entered.
     fn in_the_lounge() -> Fixture {
-        let mut fixture = started_with(both_acts());
+        let mut fixture = started_with(BOTH_ACTS);
         set_team(&mut fixture, &[HERO]);
         let plan = EnterPlan {
             dungeon_id: REST,
@@ -1301,7 +1343,7 @@ mod tests {
 
     #[test]
     fn coming_back_into_the_lounge_after_the_last_act_clears_the_finished_run() {
-        let mut fixture = started_with(vec![act(SCHEDULE, Some(ACT))]);
+        let mut fixture = started_with(&[ACT]);
         let player = fixture.player;
         set_team(&mut fixture, &[HERO]);
         let plan = EnterPlan {
@@ -1365,7 +1407,7 @@ mod tests {
 
     #[test]
     fn leaving_the_last_won_act_then_the_lounge_entry_sends_all_finish_then_none_then_163() {
-        let mut fixture = started_with(vec![act(SCHEDULE, Some(ACT))]);
+        let mut fixture = started_with(&[ACT]);
         let player = fixture.player;
         set_team(&mut fixture, &[HERO]);
         let plan = EnterPlan {
@@ -1509,7 +1551,7 @@ mod tests {
 
     #[test]
     fn rolecombat_win_refuses_a_theater_dungeon_29804_did_not_enter() {
-        let mut fixture = started_with(both_acts());
+        let mut fixture = started_with(BOTH_ACTS);
         stand_in(&mut fixture, ACT);
 
         let won = win_act_by_gm(&mut fixture.world, fixture.player);
@@ -1563,7 +1605,7 @@ mod tests {
 
     #[test]
     fn surrendering_from_the_big_world_enters_the_lounge() {
-        let mut fixture = started_with(both_acts());
+        let mut fixture = started_with(BOTH_ACTS);
 
         notify(&mut fixture, RoleCombatSurrenderReq::default());
 
@@ -1635,7 +1677,7 @@ mod tests {
 
     #[test]
     fn continue_combat_from_the_big_world_enters_the_lounge() {
-        let mut fixture = started_with(both_acts());
+        let mut fixture = started_with(BOTH_ACTS);
 
         notify(&mut fixture, RoleCombatContinueFightReq::default());
 
@@ -1678,127 +1720,98 @@ mod tests {
         assert_eq!(act_dungeon(&fixture.world, player), Ok(SECOND_ACT));
     }
 
-    const WAVE_GROUP: GroupId = GroupId(248_001_001);
-    const WAVE_CONFIG: ConfigId = ConfigId(1001);
+    /// The first act's fight, against its one opponent.
+    pub(super) fn first_fight() -> ActFight {
+        let fixture = fighting();
 
-    /// Act 1 with one wave of a monster from a group the act scene lacks.
-    fn act_with_a_wave() -> RoleCombatActRow {
-        let monster = RoleCombatActMonster {
-            group_id: WAVE_GROUP,
-            config_id: WAVE_CONFIG,
-            monster_id: MonsterId(26_250_201),
-            level: 85,
-            affix_ids: Vec::new(),
-        };
-        let wave = RoleCombatActWave { wave: 1, monsters: vec![monster] };
-
-        RoleCombatActRow { waves: vec![wave], ..act(SCHEDULE, Some(ACT)) }
+        act_fight(&fixture.world, fixture.player).unwrap()
     }
 
-    /// A run arrived in act 1 from scene 3, and the act scene.
-    fn in_an_act_with_a_wave() -> (Fixture, Entity) {
-        let mut fixture = started_with(vec![act_with_a_wave()]);
+    /// The hero arrived in act 1 from the lounge, and the act scene, which has no group to stage.
+    fn in_the_act() -> (Fixture, Entity) {
+        let mut fixture = in_the_lounge();
         start_fight_in(&mut fixture);
         transfer(&mut fixture);
-
         let scene = dungeon_of(&fixture.world, fixture.player).unwrap();
 
         (fixture, scene)
     }
 
-    /// The stage of act 1 fighting its first wave, which the fixture's scene cannot spawn.
-    fn stage_by_hand(fixture: &mut Fixture, scene: Entity) {
-        let mut waves = act_waves(&fixture.world, fixture.player).unwrap();
-        waves.next_wave(|_| true);
-
-        let stage = ActStage { player: fixture.player, wave: 1, waves };
+    fn stage_by_hand(fixture: &mut Fixture, scene: Entity, rule: ActRule) {
+        let fight = act_fight(&fixture.world, fixture.player).unwrap();
+        let stage = ActStage {
+            player: fixture.player,
+            group: fixture.world.spawn_empty().id(),
+            fight: ActFight { rule, ..fight },
+            result: None,
+        };
         fixture.world.entity_mut(scene).insert(stage);
     }
 
-    fn stage_wave(fixture: &Fixture, scene: Entity) -> Option<u32> {
-        fixture.world.get::<ActStage>(scene).map(|stage| stage.wave)
+    fn finish_challenge(fixture: &mut Fixture, result: ChallengeResult) {
+        let finished = ChallengeFinished {
+            scene_id: ACT_SCENE,
+            group_id: ACT_GROUP,
+            index: ChallengeIndex(1),
+            challenge_id: ChallengeId(1),
+            trans_no: String::new(),
+            result,
+            time_cost_s: 42,
+            left_time_s: 0,
+            uids: vec![OWNER],
+        };
+        emit(&mut fixture.world, finished);
+        settle_signals(fixture);
     }
 
-    fn phase(fixture: &Fixture, scene: Entity) -> DungeonPhase {
+    fn outcome(fixture: &Fixture, scene: Entity) -> DungeonPhase {
         fixture.world.get::<DungeonScene>(scene).unwrap().phase
     }
 
-    /// The first wave's monster standing in the act scene, as the stage spawns it.
-    fn wave_monster(fixture: &mut Fixture, scene: Entity) -> Entity {
-        let spec = SpawnSpec {
-            scene,
-            category: EntityCategory::Monster,
-            transform: Transform::default(),
-            visibility: Visibility::Range(VisionLevel::Normal),
-            authority: AuthorityRule::Host,
-            id: SpawnId::Allocate,
-        };
-
-        let meet = VisionContext { kind: VisionType::MEET, param: 0 };
-        let monster = spawn_entities(&mut fixture.world, vec![(None, spec)], meet).unwrap()[0];
-
-        let from = FromGroup {
-            group: fixture.world.spawn_empty().id(),
-            group_id: WAVE_GROUP,
-            config_id: WAVE_CONFIG,
-            kind: MemberKind::Monster,
-        };
-
-        fixture
-            .world
-            .entity_mut(monster)
-            .insert((from, WaveMonster(1)));
-
-        monster
-    }
-
     #[test]
-    fn an_act_whose_waves_spawn_nothing_stays_unstaged_and_unsettled() {
-        let (fixture, scene) = in_an_act_with_a_wave();
+    fn an_act_scene_without_the_act_s_group_stays_unstaged_and_unsettled() {
+        let (fixture, scene) = in_the_act();
 
-        assert_eq!(stage_wave(&fixture, scene), None);
-        assert_eq!(phase(&fixture, scene), DungeonPhase::Running);
+        assert!(fixture.world.get::<ActStage>(scene).is_none());
+        assert_eq!(outcome(&fixture, scene), DungeonPhase::Running);
         assert!(act_under_way(&fixture.world, fixture.player));
     }
 
     #[test]
     fn rejoining_the_act_keeps_its_stage_and_a_restart_drops_it() {
-        let (mut fixture, scene) = in_an_act_with_a_wave();
-        stage_by_hand(&mut fixture, scene);
+        let (mut fixture, scene) = in_the_act();
+        stage_by_hand(&mut fixture, scene, ActRule::Clear);
 
         on_joining(&mut fixture.world, fixture.player, ACT_SCENE);
-        let rejoined = stage_wave(&fixture, scene);
+        let rejoined = fixture.world.get::<ActStage>(scene).is_some();
         notify(&mut fixture, RoleCombatContinueFightReq::default());
         transfer(&mut fixture);
 
-        assert_eq!(rejoined, Some(1));
-        assert_eq!(stage_wave(&fixture, scene), None);
+        assert!(rejoined);
+        assert!(fixture.world.get::<ActStage>(scene).is_none());
         assert!(act_under_way(&fixture.world, fixture.player));
     }
 
     #[test]
-    fn a_wave_monster_gone_without_dying_clears_its_wave_but_never_wins_the_act() {
-        let (mut fixture, scene) = in_an_act_with_a_wave();
-        stage_by_hand(&mut fixture, scene);
-        let monster = wave_monster(&mut fixture, scene);
-        let miss = VisionContext { kind: VisionType::MISS, param: 0 };
+    fn a_passed_challenge_wins_the_act_and_a_failed_one_loses_it() {
+        let cases = [
+            (ActRule::Clear, ChallengeResult::Success, Ok(SECOND_ACT)),
+            (ActRule::Clear, ChallengeResult::Fail, Ok(ACT)),
+            (ActRule::Timed, ChallengeResult::Fail, Ok(SECOND_ACT)),
+        ];
 
-        despawn_entities(&mut fixture.world, &[monster], miss);
-        settle_signals(&mut fixture);
+        for (rule, result, next) in cases {
+            let (mut fixture, scene) = in_the_act();
+            stage_by_hand(&mut fixture, scene, rule);
 
-        assert_eq!(stage_wave(&fixture, scene), None);
-        assert_eq!(phase(&fixture, scene), DungeonPhase::Running);
-        assert_eq!(act_dungeon(&fixture.world, fixture.player), Ok(ACT));
-    }
+            finish_challenge(&mut fixture, result);
 
-    #[test]
-    fn a_settled_act_drops_its_stage() {
-        let (mut fixture, scene) = in_an_act_with_a_wave();
-        stage_by_hand(&mut fixture, scene);
-
-        win_act_by_gm(&mut fixture.world, fixture.player).unwrap();
-        settle_signals(&mut fixture);
-
-        assert_eq!(stage_wave(&fixture, scene), None);
+            assert_ne!(outcome(&fixture, scene), DungeonPhase::Running, "{rule:?}");
+            assert_eq!(
+                act_dungeon(&fixture.world, fixture.player),
+                next,
+                "{rule:?}"
+            );
+        }
     }
 }

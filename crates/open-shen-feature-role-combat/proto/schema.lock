@@ -1,7 +1,26 @@
 # open_shen.feature_role_combat; regenerate with OPEN_SHEN_BLESS_LOCK=1 cargo test
+message ActBin
+  field 1 level uint32 implicit
+  field 2 round uint32 implicit
+  field 3 tarot uint32 implicit
 message CastBin
   field 1 avatar_id uint32 implicit oneof source
   field 2 trial_id uint32 implicit oneof source
+  field 3 trial_avatar_id uint32 implicit
+  field 4 used uint32 implicit
+message EffectsBin
+  field 1 run_coin int32 implicit
+  field 2 act_coin int32 implicit
+  field 3 no_avatar bool implicit
+  field 4 events uint32 implicit
+  field 5 avatar_offers uint32 implicit
+  field 6 avatar_refreshes uint32 implicit
+message EventBin
+  field 1 kind uint32 implicit
+  field 2 cost uint32 implicit
+  field 3 act ActBin implicit
+  field 4 avatar_cards CastBin repeated
+  field 5 chance_cards uint32 repeated
 message RoleCombatCompBin
   field 1 run RunBin implicit
 message RunBin
@@ -9,7 +28,36 @@ message RunBin
   field 2 difficulty_id uint32 implicit
   field 3 state uint32 implicit
   field 4 coin uint32 implicit
-  field 5 cast CastBin repeated
-  field 6 act uint32 implicit
+  reserved 5
+  reserved 6
   field 7 team uint32 repeated
-  field 8 levels uint32 repeated
+  reserved 8
+  field 9 principal CastBin repeated
+  field 10 alternates CastBin repeated
+  field 11 won_rounds uint32 implicit
+  field 12 act ActBin implicit
+  field 13 next_level uint32 implicit
+  field 14 tarots TarotBin repeated
+  field 15 star_rounds uint32 repeated
+  field 16 offers CastBin repeated
+  field 17 avatar_refreshes uint32 implicit
+  field 18 events EventBin repeated
+  field 19 picked uint32 implicit
+  field 20 event_refreshes uint32 implicit
+  field 21 chances uint32 repeated
+  field 22 effects EffectsBin implicit
+message SeasonRecordBin
+  field 1 schedule_id uint32 implicit
+  field 2 best_round uint32 implicit
+  field 3 best_difficulty uint32 implicit
+  field 4 star_rounds uint32 repeated
+  field 5 medal_count uint32 implicit
+  field 6 tarot_count uint32 implicit
+  field 7 taken_rounds uint32 repeated
+  field 8 taken_tarots uint32 repeated
+  field 9 finished_runs uint32 implicit
+  field 10 history_round uint32 implicit
+message TarotBin
+  field 1 level uint32 implicit
+  field 2 is_won bool implicit
+  field 3 has_star bool implicit
