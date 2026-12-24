@@ -109,15 +109,13 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
   (`FINISH_PLOT` 7608504) comes during talk 7608502, before 7608504 to 7608506 are accepted, and
   official 3.4 drops such progress as the server does, so their accept waits on server-only data
   (079); 7608503's finish list still reads AND. Tests: QST-94.
-- [ ] **L25-2** (MAIN89, fixed for rerun, needs a pack build) Stygian Onslaught 5269:
-  its cond group 526901 had no row, so 5269001 to 5269005 never met and intro quest 71670's talks
-  took the not-met branch; the resource pack's 7.2.0 overlay now infers it and the other 163
-  missing 7.x groups (079, 11-28 line). A teleport out of the domain sent `DungeonSettleNotify`
-  but no 26544: the settle event ran after the scene had despawned, so the seam now keeps the
-  fight at the despawn (083, 11-28 entry). The five-item dropdown is the client hiding Dire until
-  a Fearless clear (read from the table); the check now expects five. The domain's exit button
-  sent nothing because the client waits for a fight context the server never sent; every arrival
-  sends it now (083 "The exit"). Tests: FUT-12.
+- [ ] **L25-2** (MAIN89, fixed for rerun, needs a pack build) Stygian Onslaught 5269: its cond
+  group 526901 had no row, so 5269001 to 5269005 never met and intro quest 71670's talks took the
+  not-met branch; the resource pack's 7.2.0 overlay now infers it and the other 163 missing 7.x
+  groups (079, 11-28 line). The five-item dropdown is the client hiding Dire until a Fearless clear
+  (read from the table); the check now expects five. The domain's exit button sent nothing because
+  the client waits for a fight context the server never sent; it is sent now, on every arrival and
+  stage change, and the arena has its battles (083 "Battles"). Tests: FUT-12.
 - [ ] **L25-5** (not a code path, waits on the swap decision) On MAIN93 three co-op guest
   rejoins took the host world's `slow_inputs` from 21 to 68. Each slow input was a host packet
   queued behind the guest's `enter of` call (107 and 138 ms, about 7000 major faults each) or a
@@ -773,8 +771,6 @@ queued: builds, client recovery by method, hosts, then server data.
 - [ ] client recovery (static: which 7.2 UI sends 7120): PRO-334 (test)
 - [ ] client recovery (IDA: 7.2 name map keys the values cannot place, 018's "Entries server plans need"; the dump's shared member names place none of them, 018 Progress 12-06): PLT-287
 - [ ] client recovery (a runtime read of the 7.2 client: the command a running hide and seek play's leave flow sends, `PlayerGetForceQuitBanInfoReq`; no static candidate is left, 009 12-03; noted for lane C 12-06, needs a second player): FEA-331 (test)
-- [ ] client recovery (a runtime read of the 7.2 client: Stygian Onslaught request-reply pairs and the exit dialog's 158 and 6042 behind the fight context 21710, 083 open questions 2, 9 and 14 with the live trace in 14; the detail's records are sent since the records round, the unlock value's timing within a season is server data; noted for lane C 12-06): FUT-12
-- [ ] client recovery (a runtime read of the 7.2 client: Stygian Onslaught request-reply pairs, the boss's dungeon, and the exit dialog's 158 and 6042 behind the fight context 21710, 083 open questions 2, 9 and 14 with the live trace in 14; the detail's records are sent since the records round, the unlock value since the unlock round, counting past seasons' clears since wave 2, this season's from the next (whether they count at once is still server data); noted for lane C 12-06): FUT-12
 - [ ] client recovery (a runtime read of the 7.2 client: what `GCGSettleNotify`'s Automatic Artistry detail, 7.2 1843, holds in its two uint32s at 1 and 3, read only by the client's scripts; the settle carries none): GCG-65 (test)
 - [ ] client recovery (a runtime read of the 7.2 client: which brief fields the V2 page the 7.2 Reunion icon opens reads (the 3.4 page opens only from the events overview's entry, 084 12-06), whether a Reunion Gifts task's button claims its EXP and 7064 answers 6352, and the V2 request ids other than Reunion Gifts' (first gift, privilege info, video, 29902), 084): FUT-13
 - [ ] client recovery (a runtime read of the 7.2 client: which brief fields the V2 page the 7.2 Reunion icon opens reads (the 3.4 page opens only from the events overview's entry, 084 12-06), 084 open question 1): DUN-96 (test), WLD-397 (test)

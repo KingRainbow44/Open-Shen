@@ -75,7 +75,8 @@ and info hooks, and the moderation callout.
   team outside a dungeon `TEAM_DEAD` to the quests, then the team
   revive or `WorldPlayerDieNotify` with the murderer's monster or gadget id, and in a
   multiplayer world `rebornTeam` 5 s later (`PendingMpRevive`, cancelled by a revive request),
-  as a 7.2 co-op down screen need not send a revive request; in a dungeon,
+  as a 7.2 co-op down screen need not send a revive request; in a Stygian Onslaught battle the
+  battle's loss alone (`activity/ley_line/battle.rs`'s `team_fell`); in a dungeon,
   world-dungeon's `revive_by_slip` for a team with HP left, else `on_all_dead` with the last
   death and the murderer's entity id), the
   `WorldPlayerReviveReq` handler (official `rebornTeam`: a held quest `PendingRewindMove`, taken

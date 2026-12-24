@@ -5,13 +5,19 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
 use open_shen_common::proto::CalendarEntryBin;
+#[cfg(feature = "feature-activity")]
+use open_shen_ecs::prelude::{GameData, WallClock};
 use open_shen_ecs::prelude::{Resource, World};
+#[cfg(feature = "feature-activity")]
+use open_shen_feature_activity::activities::ley_line::season_entries;
 #[cfg(feature = "feature-activity")]
 use open_shen_feature_activity::{ActivityCalendar, RawActivityEntry, apply_calendar};
 #[cfg(feature = "feature-gacha")]
 use open_shen_feature_gacha::{BannerWindows, RawBannerEntry, apply_banner_windows};
 #[cfg(feature = "feature-shop")]
 use open_shen_feature_shop::{BattlePassWindows, RawSeasonEntry, apply_battle_pass_windows};
+#[cfg(feature = "feature-activity")]
+use open_shen_player_core::basic::daily::DailyRules;
 use open_shen_transport::catalogue::multi;
 use open_shen_transport::multi::PartitionMap;
 use open_shen_transport::proto::{GetGlobalActivityReq, GetGlobalActivityRsp};
@@ -169,7 +175,8 @@ pub(crate) fn apply(world: &mut World, calendar: Calendar) {
 
     #[cfg(feature = "feature-activity")]
     if world.contains_resource::<ActivityCalendar>() {
-        apply_calendar(world, calendar.revision, calendar.activities);
+        let activities = with_table_seasons(world, calendar.activities);
+        apply_calendar(world, calendar.revision, activities);
     }
     #[cfg(feature = "feature-gacha")]
     if world.contains_resource::<BannerWindows>() {
@@ -179,6 +186,18 @@ pub(crate) fn apply(world: &mut World, calendar: Calendar) {
     if world.contains_resource::<BattlePassWindows>() {
         apply_battle_pass_windows(world, calendar.revision, calendar.seasons);
     }
+}
+
+/// Stygian Onslaught's seasons carry their windows in the client table, so none needs an entry.
+#[cfg(feature = "feature-activity")]
+fn with_table_seasons(world: &World, mut entries: Vec<RawActivityEntry>) -> Vec<RawActivityEntry> {
+    let tables = &world.resource::<GameData>().0.activity().ley_line;
+    let zone = world.resource::<DailyRules>().timezone;
+    let now = world.resource::<WallClock>().now();
+    let seasons = season_entries(tables, zone, now, &entries);
+    entries.extend(seasons);
+
+    entries
 }
 
 /// `fetch` again after pauses doubling from 1 s to 60 s, or `None` once `stop` resolves first.

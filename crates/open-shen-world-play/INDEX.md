@@ -38,7 +38,7 @@ seek, Irodori chess and mechanicus kinds.
   `GalleryStage`, `StopReason`, `SettleDetail` and `PlayerScores` (the balloon and fall settles; the coin
   collect one is `CoinCollectResult`),
   `is_single`, `SceneGalleries` on the scene, `start` (every scene player, the
-  scene owner's, official refusal order), `start_for` (a given uid set, or a prepared gallery), `prepare_for` (official `initGallery` alone), `start_home` (052's home galleries), `any_running`, `in_running_gallery`, `control_groups`
+  scene owner's, official refusal order), `start_for` (a given uid set, or a prepared gallery), `prepare_for` (official `initGallery` alone), `start_timed` (`start_for` on the caller's `GalleryTimes` over the row's), `start_home` (052's home galleries), `any_running`, `in_running_gallery`, `control_groups`
   (official `fillControlGroupSet`),
   the single prepare (the co-op prepare in co-op), the duration timer on the scene clock, `stop` (the caller's interrupt flag,
   group event, notify, `GallerySettled`), progress `init_progress`, `add_progress_score`,
