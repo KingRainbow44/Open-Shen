@@ -106,7 +106,7 @@ impl Event for KillSelfLeave {}
 /// A living creature loses its HP.
 ///
 /// A dead target leaves behind its queued death, others at once.
-fn kill_now(world: &mut World, target: Entity, params: &KillSelfParams) {
+pub(crate) fn kill_now(world: &mut World, target: Entity, params: &KillSelfParams) {
     if world.get_entity(target).is_err() {
         return;
     }

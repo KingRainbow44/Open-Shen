@@ -92,7 +92,7 @@ use crate::excel::gadget::fish::{FishBaitRow, FishPoolRow, FishRow, FishStockRow
 use crate::excel::gadget::snezhnaya_train::{SnezhnayaTrainTables, first_paths};
 use crate::excel::gadget::{
     DeshretObeliskRow, GadgetChainRow, GadgetCurveRow, GadgetInteractRow, GadgetPropRow, GadgetRow,
-    GatherBundleRow, GatherRow, TreeDropRow, VehicleRow,
+    GatherBundleRow, GatherRow, TreeDropRow, TrueIceRow, VehicleRow,
 };
 use crate::excel::item::miracle_ring::{MiracleRingDropRow, MiracleRingRow};
 use crate::excel::item::reliquary_dust::ReliquaryDustRules;
@@ -338,6 +338,7 @@ const GATHER_BUNDLE_EXCEL: &str = "ExcelBinOutput/GatherBundleExcelConfigData.js
 const GADGET_INTERACT_EXCEL: &str = "ExcelBinOutput/GadgetInteractExcelConfigData.json";
 const DESHRET_OBELISK_EXCEL: &str = "ExcelBinOutput/DeshretObeliskArgumentExcelConfigData.json";
 const TREE_DROP_EXCEL: &str = "ExcelBinOutput/TreeDropExcelConfigData.json";
+const TRUE_ICE_EXCEL: &str = "ExcelBinOutput/TrueIceResourceExcelConfigData.json";
 const VEHICLE_EXCEL: &str = "ExcelBinOutput/VehicleExcelConfigData.json";
 const TRAIN_OVERALL_EXCEL: &str = "ExcelBinOutput/SnezhnayaTrainOverallExcelConfigData.json";
 const TRAIN_TRACK_EXCEL: &str = "ExcelBinOutput/SnezhnayaTrainTrackExcelConfigData.json";
@@ -674,6 +675,7 @@ pub struct GadgetTables {
     pub fish_baits: Table<FishBaitRow>,
     /// Optional: without it no hit tree drops wood.
     pub tree_drops: Table<TreeDropRow>,
+    pub true_ice: Table<TrueIceRow>,
     /// Optional: the feature tag vehicle contents read it.
     pub vehicles: Table<VehicleRow>,
     pub snezhnaya_trains: SnezhnayaTrainTables,
@@ -1564,6 +1566,7 @@ impl GadgetTables {
             fish_stocks: load.optional_table(FISH_STOCK_EXCEL),
             fish_baits: load.optional_table(FISH_BAIT_EXCEL),
             tree_drops: load.optional_table(TREE_DROP_EXCEL),
+            true_ice: load.optional_table(TRUE_ICE_EXCEL),
             vehicles: load.optional_table(VEHICLE_EXCEL),
             snezhnaya_trains: SnezhnayaTrainTables {
                 overall: load.optional_table(TRAIN_OVERALL_EXCEL),
@@ -1595,6 +1598,7 @@ impl GadgetTables {
             self.fish_stocks.len(),
             self.fish_baits.len(),
             self.tree_drops.len(),
+            self.true_ice.len(),
             self.vehicles.len(),
             self.snezhnaya_trains.overall.len(),
             self.snezhnaya_trains.tracks.len(),

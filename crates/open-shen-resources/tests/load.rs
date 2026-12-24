@@ -4792,8 +4792,11 @@ fn the_real_pack_drop_overlays_match_the_seed() {
     let resources = ResourcePack::load(&config, &[Area::Drop]).unwrap();
 
     let drops = resources.drops();
-    // Then 16 seeded 7.2 strongbox recipe drops and 92 post-3.4 chest drop trees.
-    assert_eq!(drops.drops.len(), 13823 + 1885 + 1252 + 16 + 92);
+    // Then 7.2 strongbox recipes, post-3.4 chests, 29 enemy families by level band and gate keys.
+    assert_eq!(
+        drops.drops.len(),
+        13823 + 1885 + 1252 + 16 + 92 + 29 * 25 + 70
+    );
     assert!(drops.drops.get(DropId(1000100)).unwrap().entries.is_empty());
 
     let empty = drops.drops.iter().filter(|row| row.entries.is_empty());
@@ -4809,7 +4812,8 @@ fn the_real_pack_drop_overlays_match_the_seed() {
             weight: 10000
         }]
     );
-    assert_eq!(drops.chest_drops.len(), 1797);
+    // Then 48 inferred chest tags and 70 of chests that hold a treasure gate key.
+    assert_eq!(drops.chest_drops.len(), 1797 + 48 + 70);
 
     // A Mondstadt common puzzle chest at script level 25 takes its `minLevel` 21 row.
     let puzzle = drops.chest_drops.find("解谜低级蒙德", 25).unwrap();
@@ -4829,7 +4833,8 @@ fn the_real_pack_drop_overlays_match_the_seed() {
         assert!(tag_drops && drop, "{fix:?}");
     }
 
-    assert_eq!(drops.monster_drop_tags.len(), 1150);
+    // Then the 25 level bands of 29 post-3.4 enemy families.
+    assert_eq!(drops.monster_drop_tags.len(), 1150 + 29 * 25);
 
     let hilichurl = drops.monster_drop_tags.find("丘丘人", 1).unwrap();
     assert_eq!(

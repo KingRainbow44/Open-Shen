@@ -27,8 +27,8 @@ use open_shen_resources::{
     ReliquaryRow, ResourcePack, RotType, RouteFile, RouteWaypoint, ScenePointArrays, SceneRoute,
     SceneRoutes, SceneRow, SceneTables, ServerBuffType, Site, Sites, SnezhnayaTrackCurveRow,
     SnezhnayaTrainOverallRow, SnezhnayaTrainPathRow, SnezhnayaTrainRideRow, SnezhnayaTrainTables,
-    SnezhnayaTrainTrackRow, SummonTag, Table as ResourceTable, VehicleConfig, VehicleStamina,
-    VehicleType, WeaponRow, WeaponTables, WorldLevelRow,
+    SnezhnayaTrainTrackRow, SummonTag, Table as ResourceTable, TrueIceRow, VehicleConfig,
+    VehicleStamina, VehicleType, WeaponRow, WeaponTables, WorldLevelRow,
 };
 use open_shen_types::{
     AbilityHash, AvatarId, ConfigId, DropId, EntityCategory, EntityId, FightProp, GadgetId,
@@ -749,6 +749,11 @@ fn gadget_tables() -> GadgetTables {
                 group_id_list: vec![GroupId(7)],
                 gadget_id_list: vec![CHEST],
             }],
+        )
+        .unwrap(),
+        true_ice: ResourceTable::from_rows(
+            "TrueIceResourceExcelConfigData.json",
+            vec![TrueIceRow { gadget_id: CRATE }],
         )
         .unwrap(),
         ..GadgetTables::default()

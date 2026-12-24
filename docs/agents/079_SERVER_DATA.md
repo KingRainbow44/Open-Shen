@@ -564,6 +564,12 @@ another agent's entry except to add a dated line under it. Keep it to what such 
   nothing but a fight have none. Still missing: the block and group scripts themselves, as above.
 - [12-23-2026] The chests of the newer groups are marked one-off and persistent, as official 3.4
   marks 97% of its own; their scripts had lost both.
+- [12-23-2026] The newer groups' block entries and members get back, inferred, what they had lost:
+  `refresh_id` on 4,877 groups (camps never came back), the base level of 14,500 monsters (the
+  scripts held levels a world level had lifted), `explore` and `area_id` on 4,230 chests and oculi,
+  and no `dynamic_load` on 892 groups that no quest or activity registers. Still missing: the area of
+  a gadget near a border (the nearest map point's is taken), the refresh of bosses and puzzle props,
+  and `vision_type`, `business` and `related_level_tag_series_list` of every newer entry.
 
 ### Common Lua module bodies
 
@@ -899,6 +905,10 @@ another agent's entry except to add a dated line under it. Keep it to what such 
   `minLevel`, the number of rolls gives `dropCount`. Tens of kills per monster kind per band.
 - **Recoverable:** partial, as for [Drop trees](#drop-trees).
 - **Recorded:** `[11-19-2026]` plan 079 sweep.
+- [12-23-2026] The 7.3 pack infers tags for the 29 enemy families since 3.4
+  (`inferred_monster_<InvestigationMonsterConfigData id>`): the rows of an official tag of the same
+  rank, with the family's own materials. Still missing: the real tags, counts and chances of those
+  families, and the drops of bosses newer than 3.4.
 
 ### Boss and blossom chests
 
@@ -1146,6 +1156,8 @@ another agent's entry except to add a dated line under it. Keep it to what such 
   `LOW`, `MID` and `HIGH` slots 1 to 3 (990010 to 990030, 1 to 3 day begins). A row without a save
   type keeps the flat `respawn_after`. As official, a day-begin point counts from its group's
   time for its save type (`group_refresh_time_map_`), an `OWN` point from its own pick.
+- [12-23-2026] The 7.3 pack gives 11,724 gather objects of the newer groups the `point_type` of their
+  `GatherExcelConfigData` row, so they grow back. For a gadget two rows name, the first is taken.
 
 ### Artifact stat weights
 
