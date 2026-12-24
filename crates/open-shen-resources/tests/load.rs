@@ -2789,6 +2789,7 @@ fn the_real_pack_ability_tables_match_the_7_2_data() {
         ("ForceCancelAbsorbThrow", (1, 0)),
         ("ForceCancelAbsorbThrowGadget", (5, 0)),
         ("ForceCancelTeamAbsorbThrow", (1, 0)),
+        ("GadgetReborn", (12, 0)),
         ("GenerateElemBall", (422, 0)),
         ("GetFightProperty", (299, 0)),
         ("GetTeamTotalMaxEnergyToOverridemap", (3, 0)),
@@ -2798,6 +2799,7 @@ fn the_real_pack_ability_tables_match_the_7_2_data() {
         ("HumanDragonCollabPickPhlogistonBallMixin", (2, 0)),
         ("KillSelf", (5_409, 0)),
         ("KillServerGadget", (158, 0)),
+        ("KillTrueIceGadget", (6, 0)),
         ("LevelBankAddStuff", (22, 0)),
         ("LevelBankClearZone", (13, 0)),
         ("LevelBankRemoveStuff", (23, 0)),
@@ -2890,7 +2892,7 @@ fn the_real_pack_ability_tables_match_the_7_2_data() {
 }
 
 /// The kinds whose site count 7.3 raised, at their 7.3 counts.
-const V73_GROWN_KINDS: [(&str, (usize, usize)); 42] = [
+const V73_GROWN_KINDS: [(&str, (usize, usize)); 41] = [
     ("AttachAbilityStateResistance", (800, 0)),
     ("AvatarCombatMixin", (47, 0)),
     ("AvatarSkillStart", (855, 0)),
@@ -2912,7 +2914,6 @@ const V73_GROWN_KINDS: [(&str, (usize, usize)); 42] = [
     ("HealHP", (763, 0)),
     ("KillSelf", (5_573, 0)),
     ("KillServerGadget", (161, 0)),
-    ("KillTrueIceGadget", (6, 0)),
     ("LoseHP", (578, 0)),
     ("ModifyAvatarSkillCD", (150, 0)),
     ("ModifyDamageCountMixin", (50, 0)),
