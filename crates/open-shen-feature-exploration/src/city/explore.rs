@@ -287,7 +287,7 @@ fn pooled_percent(tables: &ExplorationTables, explore: &AreaExplore, areas: &[u3
     (sum * 100 / limit).min(100) as u32
 }
 
-/// The world owner's raw points of the asked areas it has.
+/// The world owner's raw points of the asked areas it has or unlocked.
 pub(crate) fn on_get_area_explore_point(
     world: &mut World,
     ctx: &HandlerCtx,
@@ -299,13 +299,23 @@ pub(crate) fn on_get_area_explore_point(
     };
 
     for area_id in req.area_id_list {
-        if let Some(points) = area_points(world, owner, area_id) {
+        if let Some(points) = shown_points(world, owner, area_id) {
             rsp.area_id_list.push(area_id);
             rsp.explore_point_list.push(points);
         }
     }
 
     rsp
+}
+
+/// An unlocked area reads 0 before its first points, as the map draws no percent without any.
+fn shown_points(world: &World, owner: Entity, area_id: u32) -> Option<u32> {
+    area_points(world, owner, area_id).or_else(|| {
+        let data = &world.resource::<GameData>().0;
+        let scene = crate::city::scene_of_area(data, area_id)?;
+
+        scene_progress::is_area_unlocked(world, owner, scene, area_id).then_some(0)
+    })
 }
 
 /// 7.2's bag and map ask: the world owner's pooled percent of the asked areas, as the watcher's.
@@ -629,20 +639,27 @@ mod tests {
     }
 
     #[test]
-    fn the_explore_point_request_answers_only_areas_with_points() {
+    fn the_explore_point_request_answers_areas_with_points_and_unlocked_ones_at_zero() {
         let mut harness = Harness::new();
         let player = harness.player;
-        add_points(&mut harness.world, player, 2, 12);
-
-        let req = GetAreaExplorePointReq {
-            area_id_list: vec![1, 2],
-            ..GetAreaExplorePointReq::default()
+        let scene = SceneId(CITY_SCENE);
+        add_points(&mut harness.world, player, AREA_2, 12);
+        let ask = |harness: &mut Harness| {
+            let req = GetAreaExplorePointReq {
+                area_id_list: vec![AREA_1, AREA_2, 99],
+                ..GetAreaExplorePointReq::default()
+            };
+            let rsp = harness.call(on_get_area_explore_point, req);
+            assert_eq!(rsp.retcode, 0);
+            (rsp.area_id_list, rsp.explore_point_list)
         };
-        let rsp = harness.call(on_get_area_explore_point, req);
 
-        assert_eq!(rsp.area_id_list, [2]);
-        assert_eq!(rsp.explore_point_list, [12]);
-        assert_eq!(rsp.retcode, 0);
+        let locked = ask(&mut harness);
+        scene_progress::unlock_area(&mut harness.world, player, scene, AREA_1);
+        let unlocked = ask(&mut harness);
+
+        assert_eq!(locked, (vec![AREA_2], vec![12]));
+        assert_eq!(unlocked, (vec![AREA_1, AREA_2], vec![0, 12]));
     }
 
     #[test]

@@ -563,7 +563,8 @@ own value, and the table's rows are stale against the 7.2 areas. `city_explore_p
 official `calculateCityExplorePercent`: when the city's first area has a non-zero
 `reputationRatio`, each area's truncated percent times its ratio, truncated, summed; otherwise
 `100 * points / totals` over the city's areas; capped at 100. `GetAreaExplorePointReq` answers the
-world owner's points of the asked areas that have any.
+world owner's points of the asked areas, 0 for an unlocked one without any (official makes the area's
+record at its unlock), and leaves out the rest.
 The 7.2 client's `GetMultiAreaExplorePercentReq` (27372, the area ids at 13), sent on each bag
 or map open, has no official 3.4 counterpart, but official 7.2 answers it:
 `GetMultiAreaExplorePercentRsp` (7858) echoes the areas at 5 with one `area_explore_percent` at 8

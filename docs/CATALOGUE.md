@@ -9544,6 +9544,11 @@ Crates: world-dungeon (`revive/mod.rs`, `revive/points.rs`, `handlers.rs`), scri
 - [x] **DUN-119** A whole party with no HP left after the run has settled gets no die prompt: the player quits the dungeon at once (official `procAfterAvatarDie`'s `quitCurDungeon(ALL_DIED)`).
   - unit-tested: world-dungeon `an_all_dead_team_in_a_settled_run_quits_without_a_prompt`
   - [x] **In-game:** on a pack edit giving dungeon 4069 a `DUNGEON_COND_IN_TIME` pass cond, `dungeon @<uid> 4069` with `godmode @<uid> off`, let the timer fail the run with the party alive (about 61 s after entry; no challenge needs starting), then type `kill @<uid> self` before the quit countdown ends; no die prompt shows and the loading screen takes the player to the entrance.
+- [x] **DUN-121** The quest map of a mirror dungeon (scene 20374) teleports within it (`TransToVirtualPointReq`): onto a `VirtualTransPoint` of the current scene only, with a living avatar and without settling the run. The client asks no reply, so a refusal is only logged.
+  - unit-tested: game `a_dungeons_virtual_point_moves_the_player_inside_it_without_settling_the_run`
+  - see also: WLD-13
+  - [ ] **In-game:** during quests 7009801 to 7013902 in scene 20374, open the quest map and pick a
+    teleport mark; the avatar lands on that spot in the same scene and the quest goes on.
 - [x] **DUN-38** `DungeonPlayerDieNotify` names the murderer on 7.2: its entity id (7.2 field 4) and its monster or gadget id (official `setMurdererEntityProtoInfo`).
   - unit-tested: world-dungeon `the_die_notify_names_the_murderer_and_its_monster`
   - [x] **In-game:** let a domain's monsters defeat the whole party, the last hit landing from a monster or from a gadget whose owner is still in the scene when the prompt opens; the gate trace's `DungeonPlayerDieNotify` carries `die_type` `KILL_BY_MONSTER`, the last hitter's `murderer_entity_id` (a gadget's owner) and its `monster_id` (or `gadget_id`). A murderer gone by then is named nowhere, as official `onAllAvatarDie` finds no entity for it. The 7.2 die prompt names no killer: in dungeon 5008 `DungeonEndDialog` shows "Challenge Failed", the strengthen advice bars (DUN-41) and the 30 s countdown; in dungeon 8 the revive prompt shows "Beware of enemies!" with the killer's monster tip.
@@ -12849,8 +12854,8 @@ Crates: feature-exploration (`offering/mod.rs`, `open_world/routine.rs`), script
 ### 10.11 Exploration progress and the Adventurer's Handbook
 Crates: feature-exploration (`city/explore.rs`, `investigation.rs`), game (`seam/exploration/mod.rs`). Plans: 069, 061, 057. Milestone: M8. Elsewhere: the Domains tab is DUN 8.6, the Training Guide ACC-176.
 
-- [x] **FEA-148** Area explore points rise from chests, gathers, a temple interact and items obtained in an owned domain; a waypoint or temple pays its area once (a waypoint `CONST_VALUE_EXPLORE` times its `exploreRatio`); `GetAreaExplorePointReq` answers the areas with points.
-  - unit-tested: feature-exploration `points_add_up_per_area_and_zero_adds_nothing`, `a_waypoint_or_temple_pays_its_area_once`, `an_unpaid_waypoint_is_not_remembered`, `only_a_normal_scene_trans_point_pays_its_ratio_times_the_const`, `the_explore_point_request_answers_only_areas_with_points`
+- [x] **FEA-148** Area explore points rise from chests, gathers, a temple interact and items obtained in an owned domain; a waypoint or temple pays its area once (a waypoint `CONST_VALUE_EXPLORE` times its `exploreRatio`); `GetAreaExplorePointReq` answers the areas with points, and an unlocked one without any at 0, as official.
+  - unit-tested: feature-exploration `points_add_up_per_area_and_zero_adds_nothing`, `a_waypoint_or_temple_pays_its_area_once`, `an_unpaid_waypoint_is_not_remembered`, `only_a_normal_scene_trans_point_pays_its_ratio_times_the_const`, `the_explore_point_request_answers_areas_with_points_and_unlocked_ones_at_zero`
   - partial: the 7.2 `CONST_VALUE_EXPLORE` is matched to official `explore_unlock_point_` by name / unconfirmed against official values
   - [x] **In-game:** unlock a new waypoint in an area whose points carry `exploreRatio` (any Sumeru
     waypoint), then open the map's exploration progress; it rose, and relogging and unlocking
@@ -12862,6 +12867,9 @@ Crates: feature-exploration (`city/explore.rs`, `investigation.rs`), game (`seam
     then a second interact adds nothing.
   - [x] **In-game:** enter dungeon 1003 (the one 7.2 `DungeonMapAreaExcelConfigData` row) and run
     `give @<uid> 107001 1` inside; after leaving, Mondstadt's exploration progress for area 2 rose.
+  - [ ] **In-game:** on an account that never entered Liyue, unlock its first Statue of the Seven
+    (`tp @s` beside it, then by hand) without opening a chest, then open the map; the area's name
+    reads 0% under it, not nothing. The reply lists the area with a 0.
 - [x] **FEA-370** Unlocking a waypoint grants its `TransPointRewardConfigData` reward, or a domain entrance without a row its `rewardDataId`, to the world owner on each fresh unlock (`UNLOCK_POINT_REWARD`, limit types `UNLOCK_TRANS_POINT` and `UNLOCK_DUNGEON`), shown by `ItemAddHintNotify`; the row also raises `EVENT_UNLOCK_TRANS_POINT` to each of its loaded groups and unlocks its areas.
   - unit-tested: feature-exploration `the_unlock_reward_is_the_waypoint_row_s_else_the_entrance_s`, `unlocking_a_waypoint_grants_its_reward_once_with_the_unlock_reason`, `a_waypoint_row_tells_its_groups_and_unlocks_its_areas_once`; resources `a_trans_point_reward_row_reads_its_reward_groups_and_unlock_areas`, `the_real_pack_waypoint_and_domain_entrance_unlock_rewards_load`
   - see also: ACC-192, WLD-15
