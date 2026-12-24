@@ -4,6 +4,7 @@ pub(crate) mod elem_ball;
 pub mod equip_parts;
 pub(crate) mod kill_self;
 pub(crate) mod reborn;
+pub(crate) mod set_down;
 pub(crate) mod system_value;
 
 use std::collections::BTreeMap;

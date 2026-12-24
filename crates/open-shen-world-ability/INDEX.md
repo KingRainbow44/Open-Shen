@@ -176,6 +176,7 @@ authorities read.
 - `src/level_bank.rs`: `LevelBanks`, what each level bank holds for a player: `add`, `remove` and
   `clear` move the team's `SGV_` values and its ability by `Server/LevelBank.json`, a timer drops
   what ran out, `on_lua_call` empties a bank on the call it names, `drop_on_scene_change` all.
+  `carry` puts a group's gadget in, `carried` names it again.
 - `src/instance/ids.rs`: `InstancedAbilityId` and `InstancedModifierId`.
 - `src/instance/mod.rs`: `Abilities` (instances by id, the server-owned `Embryo` list client meta
   never touches, `InitState`), `AbilityInstance` (client and server override maps), `Origin`,

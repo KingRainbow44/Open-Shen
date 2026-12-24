@@ -298,6 +298,12 @@ fn init(world: &mut World, _: &WorldInit) {
         .action(ActionKind::KillServerGadget, ability::kill_server_gadget)
         .expect("one executor per ability action kind");
     executors
+        .action(
+            ActionKind::SpectacleBuildRecreateGadget,
+            ability::set_down::set_down,
+        )
+        .expect("one executor per ability action kind");
+    executors
         .action(ActionKind::Summon, monster::summon::summon)
         .expect("one executor per ability action kind");
     executors
