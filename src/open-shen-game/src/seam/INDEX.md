@@ -270,6 +270,8 @@ and info hooks, and the moderation callout.
   not), the `RegisterGroupBundle` executor (sending its `BundleTold` notify only after a register
   that succeeded), the `ShowGroupBundleMark` and `ActivateGroupBundle` executors and
   `GroupBundleFinished` to the activity kinds and conds.
+- `exploration/magnet.rs`: With feature-exploration and world-gadget, an item with
+  `ITEM_USE_ADD_MAGNET_POWER` charges its player's magnet skill.
 - `exploration/pari.rs`: With feature-exploration, `OfferingPariSearchReq` and
   `OfferingPariTakeFinishRewardReq` over the hint gadgets of the pari row's group scripts (a
   group in no block in the scene of the row's listed ones; got when world-group's `dead_gadgets`

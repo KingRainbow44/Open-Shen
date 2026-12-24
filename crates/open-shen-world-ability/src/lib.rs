@@ -25,8 +25,8 @@ use open_shen_world_scene::info::{EntityInfoFn, InfoHooks, ResonanceResend};
 pub use error::AbilityError;
 pub use exec::actions::{
     AbilityCookRequested, AvatarCaptureRequested, AvatarSkillStarted, HpDebtHooks,
-    PlayerTrainCalled, RegionalPlayVarHooks, UseItemFromAbility, equip_affix_list,
-    modifier_applier, notify_affix_cooldowns, set_server_override,
+    PlayerTrainCalled, RegionalPlayVarHooks, UseItemFromAbility, add_magnet_power,
+    equip_affix_list, modifier_applier, notify_affix_cooldowns, set_server_override,
 };
 pub use exec::mixins::{
     HeldAreaLevel, MixinSlot, MixinSource, MixinState, MixinStates, PhlogistonChange,
@@ -131,6 +131,7 @@ fn init_world(world: &mut World, _: &WorldInit) {
     hooks.mp_level_enter.push(sync::mp_level_enter);
     // Before the abilities, so the frigid ability's arrival finds the values already held.
     hooks.spawned.push(exec::mixins::seed_team_meter);
+    hooks.spawned.push(exec::actions::seed_team_power);
     hooks
         .spawned
         .push(grant::team::init_server_entity_abilities);

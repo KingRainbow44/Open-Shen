@@ -253,6 +253,7 @@ fn build(r: &mut Registrar) {
         exploration::register(r);
         exploration::fishing::register(r);
         exploration::hunting::register(r);
+        exploration::magnet::register(r);
         exploration::snezhnaya::register(r);
         exploration::material_hint::register(r);
         exploration::pari::register(r);

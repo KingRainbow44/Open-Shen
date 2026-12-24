@@ -930,6 +930,7 @@ mod tests {
         let mut seeded = vec![
             (key_hash(FRIGID_KEY).0.0, 0.0),
             (key_hash(ENERGY_KEY).0.0, 250.0),
+            (key_hash("SGV_PlayerTeam_MagnetPower").0.0, 0.0),
         ];
         seeded.sort_by_key(|(hash, _)| *hash);
         assert_eq!(listed, seeded);

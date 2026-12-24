@@ -22,7 +22,7 @@ monster weapons and the monster death pipeline.
   `OwnerVehiclesCompBin`; pinned by `proto/schema.lock`.
 - `src/ability/elem_ball.rs`: The `GenerateElemBall` ability action registered in `lib.rs`, official
   `generateElemBallHandler`: `ceil(baseEnergy * ratio / per_ball)` balls of the material (a 7.x
-  phlogiston ball's `per_ball` is its param 0, after Starlight (kitkat-multiverse) 7.0), more
+  phlogiston or magnet ball's `per_ball` is its param 0, after Starlight (kitkat-multiverse) 7.0), more
   than 20 refused, `BigWorldOnly` skipped outside the big world, each scene player getting their
   own owner-only trifles at the payload's position and room, born `IN_AIR` under `ABILITY`. Its real-pack
   tests drive the logged 7.2 Anemo Traveler tap invoke to `AvatarSkillStarted` for skill 10067,

@@ -434,6 +434,9 @@ pub enum ItemUseOp {
     /// Param 0 is the ice creature material each ball gives.
     #[serde(rename = "ITEM_USE_ADD_SNEZHNAYA_ICE_CREATURE_MATERIAL")]
     AddIceCreatureMaterial,
+    /// Param 0 is the magnet skill charge each ball gives.
+    #[serde(rename = "ITEM_USE_ADD_MAGNET_POWER")]
+    AddMagnetPower,
     #[serde(rename = "ITEM_USE_ADD_CUR_STAMINA")]
     AddCurStamina,
     /// Param 0 is the stamina each use adds to the limit.
@@ -1322,7 +1325,7 @@ mod tests {
         .unwrap();
         let ore: MaterialRow = serde_json::from_str(
             r#"{"id": 104300, "materialType": "MATERIAL_RARE_GROWTH_MATERIAL",
-                "itemUse": [{"useOp": "ITEM_USE_ADD_MAGNET_POWER", "useParam": ["1"]}]}"#,
+                "itemUse": [{"useOp": "ITEM_USE_NOT_BUILT", "useParam": ["1"]}]}"#,
         )
         .unwrap();
 
