@@ -76,10 +76,8 @@ pub(crate) fn tarot_levels(run: &Run) -> Vec<RoleCombatLevel> {
 }
 
 fn cur_level(tables: &RoleCombatTables, act: Act) -> RoleCombatCurLevel {
-    let targets = tables
-        .levels
-        .get(act.level)
-        .map_or(&[][..], |level| &level.target_ids);
+    let level = tables.levels.get(act.level);
+    let targets = level.map_or(&[][..], |level| &level.target_ids);
 
     RoleCombatCurLevel {
         level_id: act.level,
@@ -108,7 +106,7 @@ fn card_info(
         selected_card_info_list: run.chances.iter().map(chance).collect(),
         case_list: (1..)
             .zip(&run.events)
-            .map(|(uid, event)| card_case(world, player, tables, uid, event))
+            .map(|(uid, event)| card_case(world, player, run, uid, event))
             .collect(),
         refresh_count: run.event_refreshes,
         cur_case_index: picked.unwrap_or(NO_EVENT),
@@ -119,17 +117,21 @@ fn card_info(
 fn card_case(
     world: &World,
     player: Entity,
-    tables: &RoleCombatTables,
+    run: &Run,
     uid: u64,
     event: &Event,
 ) -> RoleCombatCardCase {
+    let tables = world.resource::<GameData>().0.role_combat();
     let is_fight = event.kind == CardKind::Fight;
-    // The client throws on a case without `fight`, a companion's or a cache's too.
+    let (candidate_count, available_count) = run.candidates(tables, event);
+    // Every case needs `fight`: the client opens as many card slots as it counts candidates.
     let fight = RoleCombatFightCase {
         level_list: is_fight
             .then(|| cur_level(tables, event.act))
             .into_iter()
             .collect(),
+        candidate_count,
+        available_count,
         ..RoleCombatFightCase::default()
     };
     // The client takes a battle's level from its card.
@@ -333,7 +335,11 @@ mod tests {
         assert_eq!((card.kind, card.card_id), (1, FIRST_LEVEL));
         let levels = &cases[0].fight.as_ref().unwrap().level_list;
         assert_eq!(levels[0].level_id, FIRST_LEVEL);
-        assert_eq!(cases[1].fight, Some(RoleCombatFightCase::default()));
+        let companion = cases[1].fight.as_ref().unwrap();
+        assert_eq!(
+            (companion.candidate_count, companion.available_count),
+            (3, 1)
+        );
         assert!(cases[1].card_list.is_empty());
     }
 

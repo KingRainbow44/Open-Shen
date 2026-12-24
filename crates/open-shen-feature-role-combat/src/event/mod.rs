@@ -151,12 +151,44 @@ impl Run {
             return Ok(cost);
         }
 
+        // Another companion may have taken the last alternate since the queue was drawn.
         let cards = self.lay_out(tables, event, rng);
+        if cards.is_empty() {
+            return Err(Retcode::FAIL);
+        }
+
         self.events[index].cards = cards;
         self.picked = Some(index);
         self.state = RunState::ReadySelectCard;
 
         Ok(cost)
+    }
+
+    /// How many cards `event` offers, and how many of them there are.
+    pub(crate) fn candidates(&self, tables: &RoleCombatTables, event: &Event) -> (u32, u32) {
+        let pool = match event.kind {
+            CardKind::Fight => return (0, 0),
+            _ if !event.cards.is_empty() => event.cards.len(),
+            CardKind::Avatar => self.alternates.len(),
+            CardKind::Chance => offered_chances(tables).len(),
+        };
+        let available = u32::try_from(pool).unwrap_or(u32::MAX);
+
+        (CARD_OFFERS, available.min(CARD_OFFERS))
+    }
+
+    /// Gives back what an opened event without a card to take cost, as nothing else closes it.
+    pub(crate) fn refund_empty_event(&mut self) {
+        let Some(opened) = self.opened() else {
+            return;
+        };
+        let event = &self.events[opened];
+        if !event.cards.is_empty() {
+            return;
+        }
+
+        self.coin = self.coin.saturating_add(event.cost);
+        self.close_event();
     }
 
     fn lay_out(&self, tables: &RoleCombatTables, event: &Event, rng: &mut WorldRng) -> Vec<Card> {
@@ -361,6 +393,50 @@ mod tests {
 
         assert_eq!(run.take_card(&tables, 5, &mut rng()), Err(Retcode::FAIL));
         assert_eq!(run.opened(), Some(1));
+    }
+
+    #[test]
+    fn a_companion_with_no_alternate_left_is_refused_and_keeps_the_coin() {
+        let tables = role_combat_tables();
+        let mut run = holding(CardKind::Avatar);
+        run.alternates.clear();
+
+        let opened = run.open_event(&tables, 1, &mut rng());
+
+        assert_eq!(opened, Err(Retcode::FAIL));
+        assert_eq!((run.coin, run.opened()), (100, None));
+    }
+
+    #[test]
+    fn an_opened_event_without_cards_gives_its_cost_back_and_one_with_cards_stays() {
+        let tables = role_combat_tables();
+        let mut empty = holding(CardKind::Avatar);
+        empty.picked = Some(1);
+        let mut full = holding(CardKind::Avatar);
+        full.open_event(&tables, 1, &mut rng()).unwrap();
+
+        empty.refund_empty_event();
+        full.refund_empty_event();
+
+        assert_eq!(
+            (empty.coin, empty.events.len(), empty.opened()),
+            (140, 1, None)
+        );
+        assert_eq!((full.coin, full.opened()), (100, Some(1)));
+    }
+
+    #[test]
+    fn an_event_counts_the_cards_it_offers_and_those_there_are() {
+        let tables = role_combat_tables();
+        let mut run = holding(CardKind::Avatar);
+        let companion = run.events[1].clone();
+
+        assert_eq!(run.candidates(&tables, &companion), (CARD_OFFERS, 1));
+        assert_eq!(run.candidates(&tables, &run.events[0]), (0, 0));
+        run.open_event(&tables, 1, &mut rng()).unwrap();
+        run.alternates.clear();
+        let opened = run.events[1].clone();
+        assert_eq!(run.candidates(&tables, &opened), (CARD_OFFERS, 1));
     }
 
     #[test]

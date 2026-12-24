@@ -2242,6 +2242,9 @@ Built on `feat/theater-acts`. The 7.3 client and its tables are the source; 7.2 
   at once and the act end page offers the retry. An earlier build waited for a prompt's answer.
 - A restart loads the scene the player already stands in, which raises no `EnteredScene`; the act's
   challenge begins on `TransferFinished`, which every arrival raises.
+- `fight` also counts an event's cards: 10 (7.3) how many it offers, 5 how many there are. The
+  companion page opens that many card slots, none on 0, and the detail page prints both. An event
+  without a card to take is refused before it is paid, and a save that holds one gets the cost back.
 - Picking a battle sends `READY_ENTER_FIGHT` with that act as `level_id` and `cur_level`, and no
   picked event: the page has no view for a battle at `cur_case_index`. Another event may still be
   picked until the act is entered. In `READY_SELECT_CARD` both fields name the round's own act,

@@ -99,7 +99,7 @@ fn run_from_bin(bin: RunBin) -> Option<Run> {
         .and_then(|place| place.checked_sub(1))
         .filter(|index| *index < events.len());
 
-    Some(Run {
+    let mut run = Run {
         schedule: ScheduleId { id: bin.schedule_id, repeat: bin.schedule_repeat },
         difficulty: DifficultyId(bin.difficulty_id),
         state: RunState::from_wire(bin.state),
@@ -120,7 +120,10 @@ fn run_from_bin(bin: RunBin) -> Option<Run> {
         chances: bin.chances,
         effects: effects_from_bin(&bin.effects.unwrap_or_default()),
         ..Run::default()
-    })
+    };
+    run.refund_empty_event();
+
+    Some(run)
 }
 
 fn cast_to_bin(source: CastSource) -> CastBin {
@@ -341,6 +344,18 @@ mod tests {
         let fighting = Run { fight: Fight::UnderWay, ..run.clone() };
 
         assert_eq!(reload(&fighting), Some(run));
+    }
+
+    #[test]
+    fn a_save_stuck_on_an_event_without_cards_gets_its_coin_back() {
+        let mut stuck = full_run();
+        stuck.coin = 20;
+        stuck.events[1].cards.clear();
+
+        let run = reload(&stuck).unwrap();
+
+        assert_eq!((run.coin, run.picked), (20 + stuck.events[1].cost, None));
+        assert_eq!(run.events, stuck.events[..1]);
     }
 
     #[test]
