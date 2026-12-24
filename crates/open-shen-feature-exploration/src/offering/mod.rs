@@ -19,9 +19,10 @@ use open_shen_player_quest::intent::{SetSceneTag, TagOp};
 use open_shen_player_quest::set_global_var;
 use open_shen_proto::game::player_offering_data::Detail;
 use open_shen_proto::game::{
-    ActionReasonType, CutSceneBeginNotify, ItemParam, OfferingInteractReq, OfferingInteractRsp,
-    OfferingPariDetailData, PlayerOfferingData, PlayerOfferingDataNotify, PlayerOfferingReq,
-    PlayerOfferingRsp, TakeOfferingLevelRewardReq, TakeOfferingLevelRewardRsp,
+    ActionReasonType, CutSceneBeginNotify, GetOfferingDataReq, GetOfferingDataRsp, ItemParam,
+    OfferingInteractReq, OfferingInteractRsp, OfferingPariDetailData, PlayerOfferingData,
+    PlayerOfferingDataNotify, PlayerOfferingReq, PlayerOfferingRsp, TakeOfferingLevelRewardReq,
+    TakeOfferingLevelRewardRsp,
 };
 use open_shen_resources::{
     ExplorationTables, OfferingAction, OfferingActionType, OfferingLevelRow, OfferingMaxLevelLimit,
@@ -681,14 +682,42 @@ pub(crate) fn on_interact(
     });
 
     let record = record(world, ctx.player, req.offering_id).unwrap_or_default();
-    let data = tables(world);
-    let got = pari::hint_gadgets_got(world, ctx.player, req.offering_id);
-    let offering_data = client_data(data.exploration(), req.offering_id, &record, got);
 
     OfferingInteractRsp {
-        offering_data: Some(offering_data),
+        offering_data: Some(shown_data(world, ctx.player, req.offering_id, &record)),
         ..OfferingInteractRsp::default()
     }
+}
+
+/// Asked by an offering's map tip while the client holds no data of it.
+pub(crate) fn on_get_data(
+    world: &mut World,
+    ctx: &HandlerCtx,
+    req: GetOfferingDataReq,
+) -> GetOfferingDataRsp {
+    let Some(record) = record(world, ctx.player, req.offering_id) else {
+        return GetOfferingDataRsp {
+            retcode: Retcode::FAIL.0,
+            ..GetOfferingDataRsp::default()
+        };
+    };
+
+    GetOfferingDataRsp {
+        offering_data: Some(shown_data(world, ctx.player, req.offering_id, &record)),
+        ..GetOfferingDataRsp::default()
+    }
+}
+
+fn shown_data(
+    world: &mut World,
+    player: Entity,
+    offering_id: u32,
+    record: &OfferingRecord,
+) -> PlayerOfferingData {
+    let got = pari::hint_gadgets_got(world, player, offering_id);
+    let data = tables(world);
+
+    client_data(data.exploration(), offering_id, record, got)
 }
 
 pub(crate) fn item_list(items: &[ItemCount]) -> Vec<ItemParam> {
@@ -749,14 +778,10 @@ fn notify_after_reply(world: &mut World, player: Entity) {
 /// Sends every offering's data.
 pub(crate) fn notify_all(world: &mut World, player: Entity) {
     let offerings = world.get::<Offerings>(player).cloned().unwrap_or_default();
-    let data = tables(world);
     let offering_data_list = offerings
         .0
         .iter()
-        .map(|(&id, record)| {
-            let got = pari::hint_gadgets_got(world, player, id);
-            client_data(data.exploration(), id, record, got)
-        })
+        .map(|(&id, record)| shown_data(world, player, id, record))
         .collect();
     let notify = PlayerOfferingDataNotify {
         offering_data_list,
@@ -1228,6 +1253,22 @@ mod tests {
         let rsp = harness.offer(OFFERING_AUTO);
 
         assert_eq!(rsp.retcode, Retcode::MP_IN_MP_MODE.0);
+    }
+
+    #[test]
+    fn a_map_tip_gets_the_offerings_data_or_a_refusal_for_an_unknown_one() {
+        let mut harness = Harness::new();
+        harness.open_offerings();
+        let ask = |offering_id| GetOfferingDataReq { offering_id, ..GetOfferingDataReq::default() };
+
+        let known = harness.call(on_get_data, ask(OFFERING_STEP));
+        let unknown = harness.call(on_get_data, ask(9999));
+
+        let level = record(&harness, OFFERING_STEP).level;
+        let data = known.offering_data.unwrap();
+        assert_eq!((data.offering_id, data.level), (OFFERING_STEP, level));
+        assert_eq!(unknown.retcode, Retcode::FAIL.0);
+        assert!(unknown.offering_data.is_none());
     }
 
     #[test]

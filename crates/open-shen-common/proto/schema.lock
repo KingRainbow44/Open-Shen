@@ -96,6 +96,7 @@ message PlayerBrief
   field 18 login_epoch fixed64 implicit
   field 19 sequence uint64 implicit
   field 20 home PlayerHomeBrief implicit
+  field 21 head_frame_id uint32 implicit
 message PlayerHomeBrief
   field 1 enter_option uint32 implicit
 message ShowAvatar

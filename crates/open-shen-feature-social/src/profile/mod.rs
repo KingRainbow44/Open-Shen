@@ -62,6 +62,7 @@ pub fn brief(world: &World, player: Entity) -> PlayerBrief {
         head_avatar_id: profile.head_image.avatar_id.0,
         head_costume_id: profile.head_image.costume_id,
         head_picture_id: profile.head_image.picture.0,
+        head_frame_id: profile.head_frame.0,
         show_avatars: show_avatars(world, player, &showcase.avatars),
         show_name_cards: showcase.name_cards.iter().map(|card| card.0).collect(),
         birthday_month: profile.birthday.map_or(0, |birthday| birthday.month()),
@@ -344,6 +345,7 @@ fn picture(brief: &PlayerBrief) -> ProfilePicture {
         avatar_id: brief.head_avatar_id,
         costume_id: brief.head_costume_id,
         picture_id: brief.head_picture_id,
+        frame_id: brief.head_frame_id,
         ..ProfilePicture::default()
     }
 }

@@ -343,6 +343,12 @@ Crates: player-core (`basic/profile/mod.rs`). Plans: 054, 056. Milestones: M1, M
 ### 1.7 Nickname and signature audit
 Crates: player-core (`basic/profile/audit.rs`), game (seam `audit/mod.rs`, `intents.rs`). Plans: 054, 032, 035. Milestone: M8.
 
+- [x] **ACC-402** Profile frames: a frame item (216001 to 216011) unlocks its frame on gain, the picture data lists the default frame (100000) and the unlocked ones, and `SetPlayerHeadFrameReq` wears an unlocked one, saved and shown on the own profile, the player card and to other players. A locked frame answers 7052.
+  - unit-tested: player-core `a_frame_is_worn_only_once_its_item_was_used`, `the_default_frame_needs_no_item`, `a_basic_save_round_trips_every_field`
+  - see also: ACC-257, ACC-344
+  - [ ] **In-game:** `give @s 216001`, open the profile picture dialog's frame tab; frame 100011 is
+    unlocked, can be worn, and shows around the picture on the profile page and after a relog.
+    Another player opening this profile sees it.
 - [x] **ACC-60** With `[game.audit]` set, a nickname or signature change is posted to the audit service (`queue_key` `hk4e_nickname` or the signature key) and shows as under review until the verdict; without one it is set at once.
   - unit-tested: player-core `with_no_audit_service_a_nickname_is_set_at_once`, `with_an_audit_service_a_nickname_waits_and_pushes_submit_audit`, `a_long_nickname_is_refused_before_any_audit`; game `the_audit_is_off_without_a_url`
   - [x] **In-game:** with `[game.audit] url` pointing at a request logger, change the nickname in the profile page; the logger receives one `POST` with `queue_key` `hk4e_nickname` and the new name, and the profile shows the name as under review.
@@ -1450,13 +1456,15 @@ Crates: player-core (`scene_progress/mod.rs`), game (seam `scene/mod.rs`, `facts
 ### 1.36 Map pins and map areas
 Crates: player-core (`scene_progress/marks/mod.rs`, `scene_progress/mod.rs`), game (seam `scene/mod.rs`). Plans: 057, 032. Milestone: M4.
 
-- [x] **ACC-197** Custom map pins (`MarkMapReq`): add, rename and remove, at most 350, names up to 100 characters; `AllMarkPointNotify` on every scene entry (login and same-scene teleports included), saved across a relog. A pin keeps the 7.2 client's map layer (`map_layer_id`, PRO-318) through every echo and the save.
+- [x] **ACC-197** Custom map pins (`MarkMapReq`): add, rename and remove, at most 350, names up to 100 characters; `AllMarkPointNotify` on every scene entry (login and same-scene teleports included), saved across a relog. A pin keeps the 7.2 client's map layer (`map_layer_id`, PRO-318) through every echo and the save. The map's multi-delete (`DeleteMapMarkListReq`) drops each named pin and is answered with the rest as a `MarkMapRsp`.
   - unit-tested: player-core `the_three_hundred_fifty_first_mark_is_refused`, `a_mark_name_over_one_hundred_chars_is_refused`, `modify_and_delete_match_the_whole_mark`, `the_request_answers_every_mark_and_refuses_an_unknown_op`, `all_marks_go_to_the_player_in_one_notify`, `map_marks_round_trip`, `a_mark_keeps_its_map_layer_through_add_modify_and_the_notify`, `a_delete_naming_another_map_layer_misses_the_mark`
   - see also: WLD-22, PRO-318
   - [x] **In-game:** add, rename and remove a custom map pin; each change shows on the map and the pins survive a relog.
   - [x] **In-game:** add a custom map pin, relog, then open the map; the pin is still there without adding it again, and it still shows after teleporting into a domain and back out.
   - [x] **In-game:** add a custom map pin, then teleport to a waypoint in the same scene; the pin still shows on the map afterwards.
   - [x] **In-game:** open the map on a layered area (The Chasm's underground in scene 3), switch to the underground layer and place a custom pin there (the gate trace's `MarkMapReq` mark should carry field 8; if it is 0, try another layered map), rename it, then relog; the pin is still on that layer with its new name, and `MarkMapRsp` and the relog's `AllMarkPointNotify` carry the same field 8.
+  - unit-tested: player-core `a_multi_delete_drops_the_held_marks_and_answers_the_rest`
+  - [ ] **In-game:** set four pins, use the map's delete mode to pick two of them and confirm; the two are gone from the map at once and after a relog, the other two stay.
 - [x] **ACC-290** Map pins on a scene whose row sets `isDeleteMapMarkPoint` (7.2 scenes 4, 7, 9 and 74 others), as official 3.4: adding, moving or removing one is refused (`MARK_INVALID_SCENE_ID`, 552), and a login clears every pin saved there.
   - unit-tested: player-core `a_scene_whose_row_deletes_marks_refuses_every_op_on_them`, `login_clears_the_marks_saved_on_a_scene_that_deletes_them`; resources `a_scene_row_reads_whether_it_deletes_map_marks`, `the_real_pack_deletes_map_marks_on_scenes_4_7_and_9`
   - see also: ACC-197
@@ -12772,7 +12780,7 @@ Crates: feature-exploration (`offering/mod.rs`, `open_world/routine.rs`), script
       played; reopening showed level 1. Same cause as B-39, but group 133402086 carries no
       `offering_config`, so the fountain still appears without `offering_info`: blocked: server
       data (079 "Offering gadget ids").
-- [x] **FEA-141** Offering level rewards (`TakeOfferingLevelRewardReq`) pay once at the level, auto-reward levels at once, both under the open state row's item limit type; `OfferingInteractReq` marks the first talk and clears the new-cap flag.
+- [x] **FEA-141** Offering level rewards (`TakeOfferingLevelRewardReq`) pay once at the level, auto-reward levels at once, both under the open state row's item limit type; `OfferingInteractReq` marks the first talk and clears the new-cap flag. `GetOfferingDataReq`, sent by an offering's map tip while the client has no data of it, answers that data.
   - unit-tested: feature-exploration `an_auto_reward_level_grants_without_a_request`, `a_level_reward_needs_the_level_and_pays_once`, `interacting_marks_the_first_talk_and_clears_the_new_cap`, `level_rewards_count_under_their_open_state_rows_limit_type`; resources `an_offering_open_state_row_reads_its_item_limit_name_as_the_7_2_code`
   - [x] **In-game:** on a fresh account with `openstate @<uid> 2000 1`, `tp @<uid> -2465.5 448.8 -4422.1 3` and
     `suite @<uid> 133220200 2` (the tree is in suite 2, which quest 201310's finish loads), then talk to
@@ -12788,6 +12796,8 @@ Crates: feature-exploration (`offering/mod.rs`, `open_world/routine.rs`), script
     @s 4400 1` and `give @s 107026 15`, offer at Si Long up to level 3 and claim its level 2 and 3
     rewards; both pay their items. With both rows' `sourceType` set to 2002 instead, another
     account claims both and nothing arrives.
+  - unit-tested: feature-exploration `a_map_tip_gets_the_offerings_data_or_a_refusal_for_an_unknown_one`
+  - [ ] **In-game:** open the map and select the mark of a Snezhnaya or Nod-Krai offering; its tip shows the level and the reward row, not an empty one.
 - [x] **FEA-142** An offering level-up tells its group the new level (`NotifyOfferingGroup`) and sets its gadget chain level (`SET_GADGET_CHAIN_LEVEL`), kept across a relog; scripts read it with `GetOfferingLevel`.
   - unit-tested: feature-exploration `a_level_up_asks_its_group_to_hear_the_new_level`, `a_level_up_sets_its_gadget_chain_level`, `a_chain_action_needs_a_chain_and_a_level`, `each_level_reached_emits_offering_level_changed`; script-feature-exploration `get_offering_level_reads_the_owners_offering_and_0_without_a_record`
   - see also: ACC-200, ACC-271
@@ -17476,6 +17486,12 @@ Crates: game (`coop/leave.rs`, `coop/judge.rs`, login and save). Plans: 033, 031
   - [x] **In-game:** A notes its spot in its own world, joins B's world far from that spot, enters
     a co-op domain with B, leaves it, then returns to its own world; A loads at the noted spot, not
     at B's domain entrance.
+- [x] **MP-77** "Exit co-op and teleport" on a map point closed in co-op (`QuitMpAndTransToPointReq`): leaves as `BackMyWorldReq` does, then the player's next entry of its own world lands on the point when it unlocked it. A refused leave answers `BackMyWorldRsp`; without a point it is a plain leave.
+  - unit-tested: game `leaving_co_op_for_an_unlocked_point_returns_a_guest_and_a_host_at_it`, `leaving_co_op_for_a_locked_point_still_leaves_and_keeps_the_own_spot`, `a_player_already_alone_keeps_no_return_spot_for_its_next_login`
+  - see also: MP-27
+  - [ ] **In-game:** as a guest in co-op, open the map, pick a waypoint of a region closed in co-op and
+    press "Exit co-op and teleport"; you leave the host's world and arrive at that waypoint in your
+    own. Repeat as the host.
 - [x] **MP-28** The host kicks a guest (`SceneKickPlayerReq`) back to its own world; the host itself, a guest entering a scene and a guest in a dungeon cannot be kicked.
   - unit-tested: game `the_host_kicks_a_guest_back_to_its_own_world`, `a_kicked_guest_arrives_in_its_own_world_as_team_kick`, `coop_reason_maps_joins_to_team_join_kicks_to_team_kick_and_returns_to_team_back`, `the_host_cannot_be_kicked`, `a_guest_entering_a_scene_cannot_be_kicked`, `a_guest_in_a_dungeon_cannot_be_kicked`
   - [x] **In-game:** as B, kick A from the co-op menu; A's client toasts "World host has

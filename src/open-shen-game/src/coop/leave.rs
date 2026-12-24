@@ -1,20 +1,23 @@
 //! Leaving a co-op world: back to one's own world, the host's kick, and the dissolve.
 
 use open_shen_ecs::prelude::{
-    Entity, HandlerCtx, PlayerIndex, Recipient, Registrar, Resource, WallClock, World, WorldKind,
-    WorldOwner, emit, send,
+    Entity, HandlerCtx, Outbox, PlayerIndex, Recipient, Registrar, Resource, WallClock, World,
+    WorldKind, WorldOwner, emit, send,
 };
 use open_shen_feature_match::match_state::{MatchState, on_team_started};
+use open_shen_player_core::scene_progress::is_point_unlocked;
 use open_shen_player_core::team::{selected_avatars, share_grown_field};
 use open_shen_proto::game::player_quit_from_mp_notify::QuitReason;
 use open_shen_proto::game::{
     BackMyWorldReq, BackMyWorldRsp, ChangeWorldToSingleModeReq, ChangeWorldToSingleModeRsp,
     ClientReconnectNotify, ClientReconnectReason, MpBlockNotify, PlayerQuitFromMpNotify,
-    SceneKickPlayerNotify, SceneKickPlayerReq, SceneKickPlayerRsp,
+    QuitMpAndTransToPointReq, SceneKickPlayerNotify, SceneKickPlayerReq, SceneKickPlayerRsp,
 };
-use open_shen_types::{Retcode, Uid};
+use open_shen_types::{PointId, Retcode, SceneId, Uid};
 use open_shen_world_gadget::rescale_monsters;
-use open_shen_world_scene::enter::{ArrivalFrom, TransferReason};
+use open_shen_world_scene::enter::{
+    ArrivalFrom, Resolved, TransferDest, TransferReason, resolve, set_return_location,
+};
 use open_shen_world_scene::team::grow_field;
 use open_shen_world_scene::world::{WorldMode, WorldState, notify_mp_mode, set_mode};
 use tracing::debug;
@@ -30,6 +33,7 @@ use crate::seam::refresh_facts;
 pub(super) fn register(r: &mut Registrar) {
     r.on_request(on_back_my_world);
     r.on_request(on_change_world_to_single_mode);
+    r.on_notify::<QuitMpAndTransToPointReq>(on_quit_mp_and_trans_to_point);
     r.on_request(on_scene_kick_player);
 }
 
@@ -58,6 +62,46 @@ fn on_change_world_to_single_mode(
         retcode: retcode.0,
         quit_mp_valid_time,
         ..ChangeWorldToSingleModeRsp::default()
+    }
+}
+
+/// The map's leave onto a point. It has no reply of its own, so a refusal answers as a plain leave.
+fn on_quit_mp_and_trans_to_point(
+    world: &mut World,
+    ctx: &HandlerCtx,
+    req: QuitMpAndTransToPointReq,
+) {
+    // Staying makes no new entry, so a kept spot would wait for the next login.
+    let stays = matches!(can_back(world, ctx.player), Ok(Back::Stay));
+    let retcode = back(world, ctx);
+    if !retcode.is_success() {
+        let refused = BackMyWorldRsp { retcode: retcode.0, ..BackMyWorldRsp::default() };
+        world.resource_mut::<Outbox>().respond(ctx, refused);
+        return;
+    }
+
+    if !stays {
+        let point = PointId(req.point_id);
+        return_at_point(world, ctx.player, SceneId(req.scene_id), point);
+    }
+}
+
+/// The next entry of the own world lands on the point, as long as the player unlocked it.
+fn return_at_point(world: &mut World, player: Entity, scene_id: SceneId, point_id: PointId) {
+    // The client sends no point for a plain leave.
+    if point_id == PointId(0) {
+        return;
+    }
+
+    if !is_point_unlocked(world, player, scene_id, point_id) {
+        return debug!("{player} returns without scene {scene_id}'s locked point {point_id}");
+    }
+
+    match resolve(world, player, &TransferDest::Point { scene_id, point_id }) {
+        Ok(Resolved::Here(dest)) => {
+            set_return_location(world, player, dest.scene_id, dest.pos, dest.rot);
+        }
+        other => debug!("{player} cannot return at scene {scene_id} point {point_id}: {other:?}"),
     }
 }
 
@@ -335,6 +379,7 @@ mod tests {
     use open_shen_world_scene::world::{WorldMode, WorldState, set_mode};
 
     use open_shen_ecs::prelude::{ActiveTeam, GameData, ObjectGuid, PlayerCard, WallClock};
+    use open_shen_player_core::scene_progress::unlock_point;
     use open_shen_player_core::team::facts::WorldFacts;
     use open_shen_player_core::team::{TeamId, TeamPreset, Teams};
     use open_shen_proto::game::PlayerPreEnterMpNotify;
@@ -343,7 +388,8 @@ mod tests {
     use open_shen_proto::game::{
         EnterSceneReadyReq, PlayerApplyEnterMpReq, PlayerLogoutReq, SceneInitFinishReq,
     };
-    use open_shen_types::{EntityCategory, EntityId, UnixMillis};
+    use open_shen_types::{ClientSeq, EntityCategory, EntityId, UnixMillis, Vec3};
+    use open_shen_world_scene::movement::location::SavedPresence;
 
     use std::sync::Arc;
     use std::time::Duration;
@@ -576,6 +622,73 @@ mod tests {
         };
 
         assert_eq!(sent[2], (host, reconnect.into()));
+        assert_eq!(world.resource::<WorldState>().mode, WorldMode::Single);
+    }
+
+    /// The fixture's scene 3 waypoint, and where it lets a player out.
+    const WAYPOINT: PointId = PointId(1);
+    const WAYPOINT_EXIT: Vec3 = Vec3::new(101.0, 200.0, -300.0);
+
+    fn quit_to_waypoint(world: &mut World, uid: Uid) {
+        let player = world.resource::<PlayerIndex>().get(uid).unwrap();
+        let ctx = HandlerCtx {
+            uid,
+            player,
+            client_seq: ClientSeq(1),
+            sent_ms: None,
+        };
+        let req = QuitMpAndTransToPointReq {
+            scene_id: 3,
+            point_id: WAYPOINT.0,
+            ..QuitMpAndTransToPointReq::default()
+        };
+
+        on_quit_mp_and_trans_to_point(world, &ctx, req);
+    }
+
+    fn return_spot(world: &World, uid: Uid) -> Option<(SceneId, Vec3)> {
+        let player = world.resource::<PlayerIndex>().get(uid)?;
+        let saved = world.get::<SavedPresence>(player)?;
+
+        saved
+            .prev_scene
+            .filter(|_| saved.resume_at_prev)
+            .map(|scene| (scene, saved.prev_pos))
+    }
+
+    #[test]
+    fn leaving_co_op_for_an_unlocked_point_returns_a_guest_and_a_host_at_it() {
+        for uid in [GUEST, HOST] {
+            let guests: &[Uid] = if uid == GUEST { &[GUEST] } else { &[] };
+            let (_registry, mut world) = host_and_guests(guests);
+            let player = world.resource::<PlayerIndex>().get(uid).unwrap();
+            assert!(unlock_point(&mut world, player, SceneId(3), WAYPOINT));
+
+            quit_to_waypoint(&mut world, uid);
+
+            assert_eq!(return_spot(&world, uid), Some((SceneId(3), WAYPOINT_EXIT)));
+        }
+    }
+
+    #[test]
+    fn a_player_already_alone_keeps_no_return_spot_for_its_next_login() {
+        let (_registry, mut world) = host_and_guests(&[]);
+        set_mode(&mut world, WorldMode::Single);
+        let host = world.resource::<PlayerIndex>().get(HOST).unwrap();
+        assert!(unlock_point(&mut world, host, SceneId(3), WAYPOINT));
+
+        quit_to_waypoint(&mut world, HOST);
+
+        assert_eq!(return_spot(&world, HOST), None);
+    }
+
+    #[test]
+    fn leaving_co_op_for_a_locked_point_still_leaves_and_keeps_the_own_spot() {
+        let (_registry, mut world) = host_and_guests(&[]);
+
+        quit_to_waypoint(&mut world, HOST);
+
+        assert_eq!(return_spot(&world, HOST), None);
         assert_eq!(world.resource::<WorldState>().mode, WorldMode::Single);
     }
 
