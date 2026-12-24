@@ -96,6 +96,7 @@ use crate::excel::gadget::{
 };
 use crate::excel::item::miracle_ring::{MiracleRingDropRow, MiracleRingRow};
 use crate::excel::item::reliquary_dust::ReliquaryDustRules;
+use crate::excel::item::reliquary_lock::ReliquaryLockOptionRow;
 use crate::excel::item::reliquary_offer::{ReliquaryOfferPurchaseRow, ReliquaryOfferRules};
 use crate::excel::item::weapon::{WeaponCurveRow, WeaponLevelRow, WeaponPromoteRow, WeaponRow};
 use crate::excel::item::{
@@ -512,6 +513,8 @@ const STRENGTHEN_BASE_POINT_OVERLAY: &str = "Server/StrengthenBasePoint.json";
 const STRENGTHEN_POINT_OVERLAY: &str = "Server/StrengthenPoint.json";
 const CHALLENGE_COUNT_OVERLAY: &str = "Server/ChallengeCount.json";
 const MATERIAL_DELETE_OVERLAY: &str = "Server/MaterialDelete.json";
+const RELIQUARY_LOCK_OPTION_EXCEL: &str =
+    "ExcelBinOutput/ReliquaryLockGeneralOptionExcelConfigData.json";
 const RELIQUARY_OFFER_EXCEL: &str = "ExcelBinOutput/ReliquaryOfferPurchaseExcelConfigData.json";
 const MIRACLE_RING_EXCEL: &str = "ExcelBinOutput/MiracleRingExcelConfigData.json";
 const MIRACLE_RING_DROP_EXCEL: &str = "ExcelBinOutput/MiracleRingDropExcelConfigData.json";
@@ -628,6 +631,7 @@ pub struct ItemTables {
     pub miracle_ring_drops: Table<MiracleRingDropRow>,
     /// The sets the Artifact Transmuter defines. A pack older than it has none.
     pub reliquary_offers: Table<ReliquaryOfferPurchaseRow>,
+    pub reliquary_lock_options: Table<ReliquaryLockOptionRow>,
     pub reliquary_offer_rules: Option<ReliquaryOfferRules>,
     /// `None` on a pack older than Dust of Enlightenment.
     pub reliquary_dust_rules: Option<ReliquaryDustRules>,
@@ -1400,6 +1404,9 @@ impl ItemTables {
         let tables = Self {
             reliquary_offers: load.mode("the Artifact Transmuter", |load| {
                 load.optional_table(RELIQUARY_OFFER_EXCEL)
+            }),
+            reliquary_lock_options: load.mode("the lock assistance's options", |load| {
+                load.optional_table(RELIQUARY_LOCK_OPTION_EXCEL)
             }),
             reliquary_offer_rules: ReliquaryOfferRules::from_const_values(&const_values),
             reliquary_dust_rules: ReliquaryDustRules::from_const_values(&const_values),

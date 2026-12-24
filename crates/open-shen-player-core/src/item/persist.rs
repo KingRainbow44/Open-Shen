@@ -17,6 +17,7 @@ use super::limits::obtain_total::ObtainTotals;
 use super::limits::output::{ItemLimitRecord, ItemLimitRecords};
 use super::relic::dust::{self, DustProgress};
 use super::relic::guarantee::{GuaranteeCount, MainPropGuarantees};
+use super::relic::lock::LockAssistance;
 use super::relic::offer::ReliquaryOffers;
 use super::relic::plan::EquipPlans;
 use super::stacks::{
@@ -57,6 +58,7 @@ fn changed(cx: &DirtyCx) -> bool {
         || changed_on_root::<ReliquaryOffers>(cx)
         || changed_on_root::<DustProgress>(cx)
         || changed_on_root::<EquipPlans>(cx)
+        || changed_on_root::<LockAssistance>(cx)
         || changed_on_objects::<Weapon>(cx)
         || changed_on_objects::<Reliquary>(cx)
         || changed_on_objects::<ChosenProps>(cx)
@@ -74,6 +76,7 @@ fn save(cx: &SaveCx, out: &mut Vec<u8>) -> Result<(), PartError> {
         .objects()
         .filter_map(|(guid, object)| reliquary_to_bin(guid, object))
         .collect();
+    let lock = root.get::<LockAssistance>();
     ItemCompBin {
         stacks: root
             .get::<ItemStacks>()
@@ -143,6 +146,9 @@ fn save(cx: &SaveCx, out: &mut Vec<u8>) -> Result<(), PartError> {
             .get::<EquipPlans>()
             .map(EquipPlans::to_bins)
             .unwrap_or_default(),
+        lock_options: lock.map(LockAssistance::open_options).unwrap_or_default(),
+        lock_closed_sets: lock.map(LockAssistance::closed_sets).unwrap_or_default(),
+        lock_plans: lock.map(LockAssistance::to_bins).unwrap_or_default(),
         ..Default::default()
     }
     .encode(out);
@@ -214,6 +220,11 @@ fn load(cx: &mut LoadCx, bytes: &[u8]) -> Result<(), PartError> {
 
     if !bin.equip_plans.is_empty() {
         root.insert(EquipPlans::from_bins(bin.equip_plans));
+    }
+
+    let lock = LockAssistance::restore(bin.lock_options, bin.lock_closed_sets, bin.lock_plans);
+    if lock != LockAssistance::default() {
+        root.insert(lock);
     }
 
     load_weapons(cx, bin.weapons, &mut seen)?;

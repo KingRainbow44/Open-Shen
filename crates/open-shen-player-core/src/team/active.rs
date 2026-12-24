@@ -3,7 +3,7 @@ use std::collections::BTreeMap;
 use bevy_ecs::query::QueryState;
 use open_shen_ecs::prelude::*;
 use open_shen_proto::game::{AvatarDataNotify, AvatarTeam, Retcode};
-use open_shen_types::Guid;
+use open_shen_types::{Guid, SceneId};
 use tracing::warn;
 
 use super::facts::{FieldAvatars, WorldFacts};
@@ -18,6 +18,7 @@ use crate::event::{PlayerEventKind, emit_player};
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum TeamMode {
     Preset(TeamId),
+    Dungeon,
     Mp,
     QuestLock,
     Specified,
@@ -28,6 +29,16 @@ pub enum TeamMode {
 pub struct MpTeam {
     pub(crate) avatars: Vec<Guid>,
     pub(crate) lead: Guid,
+}
+
+/// The team put together at a dungeon's checkpoint, gone once the player leaves its scene.
+///
+/// The selected preset stays as it was, official writes only the scene team here.
+#[derive(Component, Clone, Debug, PartialEq, Eq)]
+pub struct DungeonTeam {
+    avatars: Vec<Guid>,
+    lead: Guid,
+    scene_id: SceneId,
 }
 
 /// A held share is taken before the quest lock.
@@ -49,6 +60,10 @@ pub fn mode(world: &World, player: Entity) -> TeamMode {
         return TeamMode::Mp;
     }
 
+    if world.get::<DungeonTeam>(player).is_some() {
+        return TeamMode::Dungeon;
+    }
+
     let current = world
         .get::<Teams>(player)
         .map_or(TeamId::FIRST, |teams| teams.current);
@@ -68,6 +83,38 @@ pub fn set_mp_team(
     check_mp_team(world, player, guids, current, allowed, &alive)?;
     check_change_current(world, player, current, &alive)?;
     put_mp_team(world, player, guids, current);
+
+    Ok(())
+}
+
+/// Sets a dungeon's own team, whether its dungeon has a checkpoint is the caller's to check.
+pub fn set_dungeon_team(
+    world: &mut World,
+    player: Entity,
+    guids: &[Guid],
+    lead: Guid,
+    alive: impl Fn(Entity) -> bool,
+) -> Result<(), Retcode> {
+    let facts = WorldFacts::of(world, player);
+    let team_size = world.resource::<TeamRules>().team_size;
+    if !facts.in_dungeon || facts.in_mp() || guids.len() > team_size {
+        return Err(Retcode::FAIL);
+    }
+
+    if !guids.contains(&lead) {
+        return Err(Retcode::AVATAR_NOT_EXIST_IN_TEAM);
+    }
+
+    check_can_take_field(world, player, guids, &alive)?;
+    check_change_current(world, player, lead, &alive)?;
+
+    let team = DungeonTeam {
+        avatars: guids.to_vec(),
+        lead,
+        scene_id: facts.scene_id,
+    };
+    world.entity_mut(player).insert(team);
+    refresh_active(world, player);
 
     Ok(())
 }
@@ -227,7 +274,15 @@ pub(crate) fn follow_world_facts(
 ) {
     let changed: Vec<Entity> = players.iter(world).collect();
     for player in changed {
-        let in_mp = WorldFacts::of(world, player).in_mp();
+        let facts = WorldFacts::of(world, player);
+        let left_dungeon = world
+            .get::<DungeonTeam>(player)
+            .is_some_and(|team| !facts.in_dungeon || team.scene_id != facts.scene_id);
+        if left_dungeon {
+            world.entity_mut(player).remove::<DungeonTeam>();
+        }
+
+        let in_mp = facts.in_mp();
         if !in_mp {
             world.entity_mut(player).remove::<MpTeam>();
         } else if world.get::<MpTeam>(player).is_none()
@@ -361,6 +416,12 @@ pub(super) fn place_active(world: &mut World, player: Entity) {
 
             (resolve(world, player, guids), shared.map(|team| team.lead))
         }
+        TeamMode::Dungeon => {
+            let team = world.get::<DungeonTeam>(player);
+            let guids = team.map_or(&[][..], |team| &team.avatars);
+
+            (resolve(world, player, guids), team.map(|team| team.lead))
+        }
         TeamMode::Preset(_) => (with_trials(world, player, &preset), preset.last_current),
     };
 
@@ -469,6 +530,13 @@ pub(super) fn set_lead(world: &mut World, player: Entity, guid: Guid) {
                 && lock.guids.contains(&guid)
             {
                 lock.lead = guid;
+            }
+
+            return;
+        }
+        TeamMode::Dungeon => {
+            if let Some(mut team) = world.get_mut::<DungeonTeam>(player) {
+                team.lead = guid;
             }
 
             return;
@@ -633,6 +701,7 @@ mod tests {
     use crate::avatar::trial::{GrantMode, TrialGrant, grant};
     use crate::avatar::{self, AddNotify, by_id, obtain};
     use crate::basic::testing::{AETHER, Harness, LUMINE, NOW, OTHER_AVATAR, TRIAL, UID};
+    use crate::team::change_avatar;
     use crate::team::tests::born;
     use crate::team::{LastAvatarChange, set_up_team};
 
@@ -936,6 +1005,84 @@ mod tests {
         let active = harness.world.get::<ActiveTeam>(player).unwrap();
         assert_eq!(active.avatars, [lumine_entity, aether]);
         assert_eq!(active.current, lumine_entity);
+    }
+
+    fn in_dungeon(harness: &mut Harness, scene_id: u32) {
+        let facts = WorldFacts {
+            in_dungeon: true,
+            scene_id: SceneId(scene_id),
+            ..WorldFacts::default()
+        };
+        harness.world.entity_mut(harness.player).insert(facts);
+        harness.settle();
+    }
+
+    fn guids_on_field(harness: &Harness) -> Vec<Guid> {
+        let active = harness.world.get::<ActiveTeam>(harness.player).unwrap();
+        let guid = |avatar: &Entity| harness.world.get::<ObjectGuid>(*avatar).unwrap().0;
+
+        active.avatars.iter().map(guid).collect()
+    }
+
+    #[test]
+    fn a_dungeon_team_takes_the_field_and_leaves_the_saved_team_alone() {
+        let mut harness = Harness::spawned();
+        let [traveler, other, lumine] = party(&mut harness);
+        let player = harness.player;
+        let saved = harness.world.get::<Teams>(player).unwrap().clone();
+        in_dungeon(&mut harness, 20_178);
+
+        let team = [lumine, traveler];
+        set_dungeon_team(&mut harness.world, player, &team, lumine, |_| true).unwrap();
+        change_avatar(&mut harness.world, player, traveler, |_| true).unwrap();
+
+        assert_eq!(mode(&harness.world, player), TeamMode::Dungeon);
+        assert_eq!(guids_on_field(&harness), team);
+        assert_eq!(harness.world.get::<Teams>(player), Some(&saved));
+
+        harness
+            .world
+            .entity_mut(player)
+            .insert(WorldFacts::default());
+        harness.settle();
+        assert_eq!(guids_on_field(&harness), [traveler, other, lumine]);
+    }
+
+    #[test]
+    fn a_dungeon_team_does_not_follow_into_the_next_dungeon() {
+        let mut harness = Harness::spawned();
+        let [traveler, ..] = party(&mut harness);
+        let player = harness.player;
+        in_dungeon(&mut harness, 20_178);
+        set_dungeon_team(&mut harness.world, player, &[traveler], traveler, |_| true).unwrap();
+
+        in_dungeon(&mut harness, 20_181);
+
+        assert_eq!(guids_on_field(&harness).len(), 3);
+    }
+
+    #[test]
+    fn a_dungeon_team_is_refused_outside_a_dungeon_in_co_op_or_without_its_lead() {
+        let mut harness = Harness::spawned();
+        let [traveler, other, _] = party(&mut harness);
+        let player = harness.player;
+        let set = |harness: &mut Harness, guids: &[Guid]| {
+            set_dungeon_team(&mut harness.world, player, guids, traveler, |_| true)
+        };
+
+        assert_eq!(set(&mut harness, &[traveler]), Err(Retcode::FAIL));
+        in_dungeon(&mut harness, 20_178);
+        let leaderless = set(&mut harness, &[other]);
+        assert_eq!(leaderless, Err(Retcode::AVATAR_NOT_EXIST_IN_TEAM));
+        let twice = set(&mut harness, &[traveler, traveler]);
+        assert_eq!(twice, Err(Retcode::DUPLICATE_AVATAR));
+        let unknown = set(&mut harness, &[traveler, Guid(1)]);
+        assert_eq!(unknown, Err(Retcode::CAN_NOT_FIND_AVATAR));
+
+        co_op(&mut harness);
+        harness.settle();
+        assert_eq!(set(&mut harness, &[traveler]), Err(Retcode::FAIL));
+        assert!(harness.world.get::<DungeonTeam>(player).is_none());
     }
 
     #[test]

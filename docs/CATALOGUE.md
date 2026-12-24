@@ -1008,6 +1008,19 @@ Crates: player-core (`item/destroy.rs`, `item/exchange.rs`, `item/expire.rs`), r
   - [ ] **In-game:** with a spare artifact for each slot, open a character's Artifacts page, Fast Equip; the result page lists artifacts with their stat changes, and its equip button puts them on and closes the page.
   - [ ] **In-game:** on the custom tab edit the plan's sets and affixes and save; after a relog the page shows the same plan, and resetting it brings the recommended one back.
 
+- [x] **ACC-405** Artifact Salvage (`ReliquaryTransferReq`, 7.3 26572, answered on 6041): artifacts that are not enhanced, locked or worn leave the bag, and their food exp with the exp saved before makes Sanctifying Essence first, then Sanctifying Unction (`CONST_VALUE_RELIQUARY_TRANSFER_MATERIALS`). What is left stays saved on prop 10055. Any other artifact in the pick refuses all of it.
+  - plan: 101
+  - unit-tested: player-core `exp_goes_into_the_biggest_material_first_and_the_rest_is_left`, `salvaged_artifacts_leave_the_bag_and_their_rest_counts_the_next_time`, `an_enhanced_or_locked_artifact_and_an_empty_pick_are_refused_and_cost_nothing`
+  - [ ] **In-game:** open the bag's artifact tab, Salvage, pick three new four-star artifacts and one new five-star one and confirm; with no EXP saved before (three times 2,520 and 3,780), they leave the bag, one Sanctifying Essence arrives and Saved EXP shows 1,340, also after a relog.
+
+- [x] **ACC-406** Lock assistance for artifacts. The settings page (`GetReliquaryLockSettingReq` 7.3 26978, the options on 5963, a set's recommended plan on 27611, the auto-lock switch on 685, prop 10052), a set's custom plans (22447, saved on 28064, deleted on 6026), and Quick Lock and Unlock Artifacts (29390, answered on 2084) with the artifacts the client picked. While auto-lock is on, a new five-star artifact comes locked when a general option or one of its set's custom plans wants it: the main stat picked for its slot, all the required sub stats and enough of the picked ones, one less for an artifact with three under that option.
+  - plan: 101
+  - unit-tested: resources `a_lock_option_reads_its_7_3_shape`; player-core `a_plan_wants_its_main_stat_the_required_sub_stats_and_enough_of_the_picked_ones`, `a_plan_says_nothing_for_a_slot_without_a_main_stat_and_all_without_sub_stats`, `a_general_option_wants_a_slots_main_stat_or_all_its_sub_stats`, `a_new_five_star_artifact_locks_by_a_plan_only_while_auto_lock_is_on`, `plans_and_switches_survive_a_relog_and_a_deleted_plan_is_gone`, `a_plan_or_switch_the_pack_does_not_know_is_refused`
+  - partial: no recommended plans, which official makes from what its players wear, so that part of the page stays empty
+  - [ ] **In-game:** open Lock Assistance from the artifact bag, turn auto-lock on and the option for Circlets with CRIT Rate; both are still on after a relog. Then `give @s` five-star circlets until one has CRIT Rate as its main stat; that one is locked, the others are not.
+  - [ ] **In-game:** make a custom plan for a set (a main affix and two minor affixes for the goblet) and save it; it shows after a relog, a matching new goblet comes locked, and Delete Plans removes it.
+  - [ ] **In-game:** press Quick Lock with matching unlocked artifacts in the bag, then Unlock Artifacts; the listed ones lock and unlock.
+
 ### 1.20 Obtaining characters
 Crates: player-core (`avatar/obtain.rs`, `avatar/mod.rs`). Plans: 056, 059, 063. Milestones: M1, M4, M5.
 
@@ -1368,6 +1381,15 @@ Crates: player-core (`team/presets.rs`, `team/mod.rs`, `team/active.rs`), game (
   - [x] **In-game:** add custom teams from the team screen until the client stops offering more, then remove one; the client stops at 16 custom teams (20 in all), team 20 can be set up and chosen, and the removed team is gone after a relog.
   - [x] **In-game:** add a backup team from the party setup screen, then delete it; the screen shows it appear and go.
   - [x] **In-game:** set `[game.player.teams] max_teams = 10`, restart, log in and add custom teams from the team screen; the sixth custom team (team 10) is accepted and the seventh is refused.
+- [x] **ACC-403** Dragging a team in the party setup list (`MoveTeamReq`, 7.3 21709, answered on 24279): the team takes the place it is dropped on and the ones between move up or down one, formal and custom teams alike. A place keeps its id, so `AvatarTeamAllDataNotify` goes out with the teams under their new ids and the selected one followed; the field stays as it is. A team that doesn't exist is `CAN_NOT_FIND_TEAM`.
+  - plan: 101
+  - unit-tested: player-core `a_dragged_team_takes_the_place_and_the_ones_between_close_up`, `the_current_team_is_followed_where_it_is_dragged_and_keeps_the_field`, `a_team_without_a_place_is_not_moved`
+  - [ ] **In-game:** name teams 1 to 4 and one custom team, open the team list of the party setup screen and drag team 1 below team 3; the list shows 2, 3, 1, 4 with their names and characters, the selected team stays marked, and all of it is the same after a relog.
+- [x] **ACC-404** Changing the team at a quest dungeon's checkpoint (gadget 70310511, `QuestDungeonSwitchAvatarReq`, 7.3 1385) or a Dreamland one (70310342, `PersistentDungeonSwitchAvatarReq`, 7.3 26915): the picked characters take the field for the rest of that dungeon and the saved teams stay as they were, as official writes only the scene team. Only owned characters, no co-op, no quest lock or transfer; `FAIL` in a dungeon without such checkpoints (not a plot, mirror or Dreamland one).
+  - plan: 101
+  - unit-tested: player-core `a_dungeon_team_takes_the_field_and_leaves_the_saved_team_alone`, `a_dungeon_team_does_not_follow_into_the_next_dungeon`, `a_dungeon_team_is_refused_outside_a_dungeon_in_co_op_or_without_its_lead`; game `only_a_dungeon_with_team_checkpoints_lets_its_team_change`
+  - partial: the Effigy and arena challenge team pages, which send the same request, are refused
+  - [ ] **In-game:** in quest dungeon 1175 (scene 20178, group 220178007), go to the checkpoint (gadget 70310511), change the team there and confirm; the new characters stand on the field, and after leaving the dungeon the party setup screen shows the team from before.
 - [x] **ACC-183** Renaming a team (`ChangeTeamNameReq`): trimmed, refused past 16 characters in the official order, kept across a relog.
   - unit-tested: player-core `a_team_name_over_sixteen_chars_is_refused`, `a_team_name_is_trimmed_and_shown_in_the_team_map`, `a_team_name_is_refused_in_check_order`
   - [x] **In-game:** rename a team on the party setup screen; the new name shows there, also after a relog, and a name of seventeen characters is refused.

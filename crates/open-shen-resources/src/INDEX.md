@@ -371,6 +371,8 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
 - `excel/item/reliquary_dust.rs`: `ReliquaryDustRules`, the reshape constants
   (`CONST_VALUE_RELIQUARY_DUST_PARAM_1` and `_2`): costs and progress per slot, the thresholds
   and the enhancements each reshape guarantees.
+- `excel/item/reliquary_lock.rs`: `ReliquaryLockOptionRow`, the general options of the lock
+  assistance (`ItemTables::reliquary_lock_options`).
 - `excel/item/reliquary_offer.rs`: `ReliquaryOfferPurchaseRow` (the two pieces of each slot a set
   is defined as, with their weights) and `ReliquaryOfferRules`, the Artifact Transmuter's constants.
 - `excel/item/mod.rs`: `ConstValues` (`ConstValueExcelConfigData` by name, slot parsing),

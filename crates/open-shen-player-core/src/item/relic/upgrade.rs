@@ -93,7 +93,7 @@ const LEVELUP_COST: &str = "CONST_VALUE_RELIQUARY_LEVELUP_COST";
 const FOOD_DISCOUNT: &str = "CONST_VALUE_FOOD_RELIQUARY_EXP_DISCOUNT_PARAM";
 
 /// The exp of one artifact exp material: its only use, `ITEM_USE_ADD_RELIQUARY_EXP`.
-fn material_exp(row: &MaterialRow) -> Option<u32> {
+pub(super) fn material_exp(row: &MaterialRow) -> Option<u32> {
     let [item_use] = row.item_use.as_slice() else {
         return None;
     };

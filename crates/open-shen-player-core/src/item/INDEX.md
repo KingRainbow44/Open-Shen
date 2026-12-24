@@ -159,8 +159,12 @@ artifact entities, granting and paying, bag limits, the store notifies and the i
   elixirs made, pieces defined per set), `ReliquaryOfferReq` (artifacts and exp materials into
   elixirs), `ReliquaryPurchaseReq` (elixirs into a piece with picked stats, its `ChosenProps`
   guaranteed enhancements by `add_rolls`), and `send_offers` (`ReliquaryOfferPurchaseNotify`).
+- `relic/lock.rs`: `LockAssistance` (the general options, each set's custom plans and closed
+  recommended ones), its requests, the batch lock, and the lock a new five-star artifact comes with.
 - `relic/plan.rs`: Fast Equip: `EquipPlans` (a character's saved search plans per element and tab,
   kept as sent), their get, save and reset requests, and the stat preview of a set of artifacts.
+- `relic/salvage.rs`: `ReliquaryTransferReq`, the artifact salvage: unenhanced, unlocked and unworn
+  artifacts into exp materials, the rest kept on prop 10055.
 - `relic/strongbox.rs`: `ReliquaryDecomposeReq`, the artifact strongbox, official
   `processReliquaryDecomposeReq`: open state 1600, the recipe, the guid counts and repeats, each
   artifact in the bag and at the recipe's rank, `check_equipment_cost` (a locked artifact

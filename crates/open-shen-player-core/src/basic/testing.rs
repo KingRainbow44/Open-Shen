@@ -567,6 +567,7 @@ pub(crate) fn test_pack_with(const_values: ConstValues) -> ResourcePack {
         miracle_rings: Table::default(),
         miracle_ring_drops: Table::default(),
         reliquary_offers: Table::from_rows("definitions", vec![definition_row()]).unwrap(),
+        reliquary_lock_options: Table::default(),
         reliquary_offer_rules: Some(reliquary_offer_rules()),
         reliquary_dust_rules: Some(reliquary_dust_rules()),
     });
@@ -2388,6 +2389,7 @@ fn const_rows() -> Vec<ConstValueRow> {
         ),
         row("CONST_VALUE_FOOD_WEAPON_EXP_DISCOUNT_PARAM", &["0.8"]),
         row("CONST_VALUE_FOOD_RELIQUARY_EXP_DISCOUNT_PARAM", &["0.8"]),
+        row("CONST_VALUE_RELIQUARY_TRANSFER_MATERIALS", &["105003"]),
         row(
             "CONST_VALUE_UPGRADE_WEAPON_RETURN_MATERIAL_ID",
             &["104013", "104012", "104011"],

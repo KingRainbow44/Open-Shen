@@ -180,7 +180,7 @@ fn spawn_reliquary(
     Ok(entity)
 }
 
-/// Puts an artifact whose stats are already picked in the bag, unlocked.
+/// Puts an artifact whose stats are already picked in the bag, locked if lock assistance says so.
 pub(super) fn place_reliquary(
     world: &mut World,
     player: Entity,
@@ -189,9 +189,8 @@ pub(super) fn place_reliquary(
     let guid = next_guid(world, player).ok_or(ItemError::NoGuid)?;
     let entity = spawn_object(world, player, guid)?;
     let summary = relic_summary(&relic);
-    world
-        .entity_mut(entity)
-        .insert((relic, EquipLock::Unlocked, summary));
+    let lock = relic::lock::lock_at_create(world, player, &relic);
+    world.entity_mut(entity).insert((relic, lock, summary));
 
     Ok(entity)
 }
