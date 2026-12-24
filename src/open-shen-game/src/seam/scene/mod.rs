@@ -193,7 +193,7 @@ fn scene_trans_to_point(
     }
 }
 
-/// The quest map of a mirror dungeon, whose points no unlock record holds.
+/// The quest map of a mirror dungeon.
 fn trans_to_virtual_point(world: &mut World, ctx: &HandlerCtx, req: TransToVirtualPointReq) {
     let scene = SceneId(req.scene_id);
     let point = PointId(req.point_id);
@@ -204,7 +204,7 @@ fn trans_to_virtual_point(world: &mut World, ctx: &HandlerCtx, req: TransToVirtu
     }
 }
 
-/// Only within the current scene: the map opens nowhere else.
+/// Only within the current scene. No unlock record holds a dungeon's points.
 fn try_trans_to_virtual_point(
     world: &mut World,
     player: Entity,
@@ -215,6 +215,12 @@ fn try_trans_to_virtual_point(
     let kind = point_kind(world, scene_id, point_id).ok_or(Retcode::FAIL)?;
     if presence.scene_id != scene_id || kind != ScenePointKind::VirtualTransPoint {
         return Err(Retcode::FAIL);
+    }
+
+    let open = presence.kind == SceneKind::Dungeon
+        || is_point_unlocked(world, owner_or(world, player), scene_id, point_id);
+    if !open {
+        return Err(Retcode::POINT_NOT_UNLOCKED);
     }
 
     if !current_avatar_alive(world, player) {
@@ -640,6 +646,28 @@ mod tests {
     }
 
     #[test]
+    fn a_virtual_point_of_the_open_world_has_to_be_unlocked() {
+        let [locked, open] = [PointId(8), PointId(9)];
+        let registry = testing::registry();
+        let mut world = testing::world(&registry, HOST);
+        let host = testing::player(&mut world, &registry, HOST, SceneKind::BigWorld);
+        let point = |unlocked| ScenePoint {
+            kind: ScenePointKind::VirtualTransPoint,
+            unlocked,
+            ..ScenePoint::default()
+        };
+        let points = PointFile {
+            points: [(locked, point(false)), (open, point(true))].into(),
+        };
+        testing::lay_points(&mut world, SceneId(3), SceneType::World, points);
+        let mut go = |point| try_trans_to_virtual_point(&mut world, host, SceneId(3), point);
+
+        assert_eq!(go(locked), Err(Retcode::POINT_NOT_UNLOCKED));
+        // The host has no avatar out, the next check after the point's.
+        assert_eq!(go(open), Err(Retcode::AVATAR_NOT_ALIVE));
+    }
+
+    #[test]
     fn a_dungeons_virtual_point_moves_the_player_inside_it_without_settling_the_run() {
         const SPOT: Vec3 = Vec3::new(5.0, 6.0, 7.0);
         let [virtual_point, waypoint] = [PointId(8), PointId(9)];
@@ -652,7 +680,12 @@ mod tests {
             ]
             .into(),
         };
-        testing::lay_points(&mut domain.world, testing::DUNGEON_SCENE, points);
+        testing::lay_points(
+            &mut domain.world,
+            testing::DUNGEON_SCENE,
+            SceneType::Dungeon,
+            points,
+        );
         let mut go =
             |scene, point| try_trans_to_virtual_point(&mut domain.world, domain.host, scene, point);
 

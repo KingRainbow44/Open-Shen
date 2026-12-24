@@ -78,7 +78,7 @@ fn travel_state(
 ) -> Result<SnezhnayaTrainState, TravelRefused> {
     let first = lines.first().ok_or(TravelRefused::NoLine)?;
     let curves = lines.iter().map(|line| line.route_id_list.len());
-    if curves.sum::<usize>() > MAX_CURVES {
+    if lines.len() > MAX_CURVES || curves.sum::<usize>() > MAX_CURVES {
         return Err(TravelRefused::TooLong);
     }
 
@@ -235,6 +235,19 @@ mod tests {
 
         assert_eq!(state(&harness, train), before);
         assert!(harness.sent::<SnezhnayaTrainStateNotify>().is_empty());
+    }
+
+    #[test]
+    fn a_path_padded_with_empty_lines_is_refused() {
+        let (mut harness, train) = called();
+        let before = state(&harness, train);
+        let mut padded = vec![line(&[]); MAX_CURVES];
+        padded.insert(0, line(&[TRAIN_PATH]));
+
+        let rsp = set_destination(&mut harness, OWNER, padded);
+
+        assert_eq!(rsp.retcode, Retcode::FAIL.0);
+        assert_eq!(state(&harness, train), before);
     }
 
     #[test]

@@ -18,6 +18,7 @@ use open_shen_world_gadget::rescale_monsters;
 use open_shen_world_scene::enter::{
     ArrivalFrom, Resolved, TransferDest, TransferReason, resolve, set_return_location,
 };
+use open_shen_world_scene::kind::SceneKind;
 use open_shen_world_scene::team::grow_field;
 use open_shen_world_scene::world::{WorldMode, WorldState, notify_mp_mode, set_mode};
 use tracing::debug;
@@ -86,7 +87,7 @@ fn on_quit_mp_and_trans_to_point(
     }
 }
 
-/// The next entry of the own world lands on the point, as long as the player unlocked it.
+/// The next entry of the own world lands on the point, if it's unlocked and in a world or room.
 fn return_at_point(world: &mut World, player: Entity, scene_id: SceneId, point_id: PointId) {
     // The client sends no point for a plain leave.
     if point_id == PointId(0) {
@@ -98,7 +99,7 @@ fn return_at_point(world: &mut World, player: Entity, scene_id: SceneId, point_i
     }
 
     match resolve(world, player, &TransferDest::Point { scene_id, point_id }) {
-        Ok(Resolved::Here(dest)) => {
+        Ok(Resolved::Here(dest)) if matches!(dest.kind, SceneKind::BigWorld | SceneKind::Room) => {
             set_return_location(world, player, dest.scene_id, dest.pos, dest.rot);
         }
         other => debug!("{player} cannot return at scene {scene_id} point {point_id}: {other:?}"),
@@ -374,7 +375,6 @@ mod tests {
     use open_shen_transport::proto::transfer_target;
     use open_shen_transport::tunnel::{CloseReason, OutboundBatch};
     use open_shen_world_scene::enter::{ScenePresence, TransferReason};
-    use open_shen_world_scene::kind::SceneKind;
     use open_shen_world_scene::team::{CurrentAvatar, OnField, on_field};
     use open_shen_world_scene::world::{WorldMode, WorldState, set_mode};
 
@@ -388,7 +388,8 @@ mod tests {
     use open_shen_proto::game::{
         EnterSceneReadyReq, PlayerApplyEnterMpReq, PlayerLogoutReq, SceneInitFinishReq,
     };
-    use open_shen_types::{ClientSeq, EntityCategory, EntityId, UnixMillis, Vec3};
+    use open_shen_resources::{ScenePoint, ScenePoints};
+    use open_shen_types::{ClientSeq, EntityCategory, EntityId, SceneType, UnixMillis, Vec3};
     use open_shen_world_scene::movement::location::SavedPresence;
 
     use std::sync::Arc;
@@ -630,6 +631,11 @@ mod tests {
     const WAYPOINT_EXIT: Vec3 = Vec3::new(101.0, 200.0, -300.0);
 
     fn quit_to_waypoint(world: &mut World, uid: Uid) {
+        quit_to(world, uid, SceneId(3));
+    }
+
+    /// Leaves for the point `WAYPOINT` names in `scene_id`.
+    fn quit_to(world: &mut World, uid: Uid, scene_id: SceneId) {
         let player = world.resource::<PlayerIndex>().get(uid).unwrap();
         let ctx = HandlerCtx {
             uid,
@@ -638,7 +644,7 @@ mod tests {
             sent_ms: None,
         };
         let req = QuitMpAndTransToPointReq {
-            scene_id: 3,
+            scene_id: scene_id.0,
             point_id: WAYPOINT.0,
             ..QuitMpAndTransToPointReq::default()
         };
@@ -687,6 +693,24 @@ mod tests {
         let (_registry, mut world) = host_and_guests(&[]);
 
         quit_to_waypoint(&mut world, HOST);
+
+        assert_eq!(return_spot(&world, HOST), None);
+        assert_eq!(world.resource::<WorldState>().mode, WorldMode::Single);
+    }
+
+    #[test]
+    fn leaving_co_op_for_a_dungeon_scenes_open_point_keeps_the_own_spot() {
+        let (_registry, mut world) = host_and_guests(&[]);
+        let open = ScenePoint { unlocked: true, ..ScenePoint::default() };
+        let points = ScenePoints { points: [(WAYPOINT, open)].into() };
+        testing::lay_points(
+            &mut world,
+            testing::DUNGEON_SCENE,
+            SceneType::Dungeon,
+            points,
+        );
+
+        quit_to(&mut world, HOST, testing::DUNGEON_SCENE);
 
         assert_eq!(return_spot(&world, HOST), None);
         assert_eq!(world.resource::<WorldState>().mode, WorldMode::Single);

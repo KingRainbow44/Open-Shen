@@ -1004,7 +1004,7 @@ Crates: player-core (`item/destroy.rs`, `item/exchange.rs`, `item/expire.rs`), r
 - [x] **ACC-401** Fast Equip: the page's plans (`GetReliquaryEquipPlanReq` 7.3 25860, `SaveReliquaryEquipPlanReq` 333, `ResetReliquaryEquipPlanReq` 1496), the stat preview of each result (`ReliquaryEquipPreviewReq` 1613) and its equip button (`WearReliquaryPlanReq` 737, answered on 26735), which wears every listed artifact, swapping with other wearers, or none when one can't be worn.
   - plan: 055
   - crates: player-core (`item/relic/plan.rs`), game (`seam/avatar/equip.rs`)
-  - unit-tested: player-core `a_saved_plan_is_listed_for_its_character_and_element_until_it_is_reset`, `a_plan_survives_a_relog`, `a_plan_with_a_strange_character_element_or_tab_is_refused`, `a_preview_adds_the_listed_artifact_and_wears_nothing`; game `a_plan_wears_every_listed_artifact_and_keeps_the_worn_one`
+  - unit-tested: player-core `a_saved_plan_is_listed_for_its_character_and_element_until_it_is_reset`, `a_plan_survives_a_relog`, `a_plan_with_a_strange_character_element_or_tab_is_refused`, `a_plan_with_too_many_picks_or_an_unknown_set_is_refused`, `a_player_with_all_the_plans_there_may_be_can_only_replace_one`, `a_preview_adds_the_listed_artifact_and_wears_nothing`; game `a_plan_wears_every_listed_artifact_and_keeps_the_worn_one`
   - [ ] **In-game:** with a spare artifact for each slot, open a character's Artifacts page, Fast Equip; the result page lists artifacts with their stat changes, and its equip button puts them on and closes the page.
   - [ ] **In-game:** on the custom tab edit the plan's sets and affixes and save; after a relog the page shows the same plan, and resetting it brings the recommended one back.
 
@@ -9294,7 +9294,7 @@ Crates: world-ability (`exec/`, `values.rs`). Plans: 045 (S1 to S3). Milestones:
 - [x] **CMB-181** The train map's "Travel to Target Station" (`SnezhnayaTrainSetDestinationReq`, 7.3 7096, answered on 4128) sends the player's called train to the picked station: it leaves from where it stands, or from where it is when it already runs, on the path the client found, and the client drives it as in CMB-180. Without a called train, or on a path the train isn't on or the pack doesn't know, the reply is `FAIL` and the client says the train cannot travel now.
   - plan: 045 ("Train travel")
   - crates: world-gadget (`snezhnaya_train/travel.rs`)
-  - unit-tested: world-gadget `the_callers_train_leaves_from_where_it_stands_on_the_requested_lines`, `a_train_under_way_turns_to_a_new_line_from_the_place_it_has_reached`, `a_path_the_train_cannot_take_is_refused_and_leaves_it_standing`, `a_player_sends_only_their_own_train`
+  - unit-tested: world-gadget `the_callers_train_leaves_from_where_it_stands_on_the_requested_lines`, `a_train_under_way_turns_to_a_new_line_from_the_place_it_has_reached`, `a_path_the_train_cannot_take_is_refused_and_leaves_it_standing`, `a_path_padded_with_empty_lines_is_refused`, `a_player_sends_only_their_own_train`
   - partial: with several stops picked the train waits at the first one (the server never raises `SGV_MoveToNextGraph`)
   - see also: CMB-173, CMB-180
   - [ ] **In-game:** call the train at a call point of Snezhnograd Central, board it, open the train map, pick Rankova and press Travel to Target Station; the train leaves without a jump, carries you there and stops at the platform.
@@ -9685,8 +9685,8 @@ Crates: world-dungeon (`revive/mod.rs`, `revive/points.rs`, `handlers.rs`), scri
 - [x] **DUN-119** A whole party with no HP left after the run has settled gets no die prompt: the player quits the dungeon at once (official `procAfterAvatarDie`'s `quitCurDungeon(ALL_DIED)`).
   - unit-tested: world-dungeon `an_all_dead_team_in_a_settled_run_quits_without_a_prompt`
   - [x] **In-game:** on a pack edit giving dungeon 4069 a `DUNGEON_COND_IN_TIME` pass cond, `dungeon @<uid> 4069` with `godmode @<uid> off`, let the timer fail the run with the party alive (about 61 s after entry; no challenge needs starting), then type `kill @<uid> self` before the quit countdown ends; no die prompt shows and the loading screen takes the player to the entrance.
-- [x] **DUN-121** The quest map of a mirror dungeon (scene 20374) teleports within it (`TransToVirtualPointReq`): onto a `VirtualTransPoint` of the current scene only, with a living avatar and without settling the run. The client asks no reply, so a refusal is only logged.
-  - unit-tested: game `a_dungeons_virtual_point_moves_the_player_inside_it_without_settling_the_run`
+- [x] **DUN-121** The quest map of a mirror dungeon (scene 20374) teleports within it (`TransToVirtualPointReq`): onto a `VirtualTransPoint` of the current scene only, with a living avatar and without settling the run. Outside a dungeon the point has to be unlocked. The client asks no reply, so a refusal is only logged.
+  - unit-tested: game `a_dungeons_virtual_point_moves_the_player_inside_it_without_settling_the_run`, `a_virtual_point_of_the_open_world_has_to_be_unlocked`
   - see also: WLD-13
   - [ ] **In-game:** during quests 7009801 to 7013902 in scene 20374, open the quest map and pick a
     teleport mark; the avatar lands on that spot in the same scene and the quest goes on.
@@ -17901,8 +17901,8 @@ Crates: game (`coop/leave.rs`, `coop/judge.rs`, login and save). Plans: 033, 031
   - [x] **In-game:** A notes its spot in its own world, joins B's world far from that spot, enters
     a co-op domain with B, leaves it, then returns to its own world; A loads at the noted spot, not
     at B's domain entrance.
-- [x] **MP-77** "Exit co-op and teleport" on a map point closed in co-op (`QuitMpAndTransToPointReq`): leaves as `BackMyWorldReq` does, then the player's next entry of its own world lands on the point when it unlocked it. A refused leave answers `BackMyWorldRsp`; without a point it is a plain leave.
-  - unit-tested: game `leaving_co_op_for_an_unlocked_point_returns_a_guest_and_a_host_at_it`, `leaving_co_op_for_a_locked_point_still_leaves_and_keeps_the_own_spot`, `a_player_already_alone_keeps_no_return_spot_for_its_next_login`
+- [x] **MP-77** "Exit co-op and teleport" on a map point closed in co-op (`QuitMpAndTransToPointReq`): leaves as `BackMyWorldReq` does, then the player's next entry of its own world lands on the point when it unlocked it and it stands in a world or room scene. A refused leave answers `BackMyWorldRsp`; without a point it is a plain leave.
+  - unit-tested: game `leaving_co_op_for_an_unlocked_point_returns_a_guest_and_a_host_at_it`, `leaving_co_op_for_a_locked_point_still_leaves_and_keeps_the_own_spot`, `leaving_co_op_for_a_dungeon_scenes_open_point_keeps_the_own_spot`, `a_player_already_alone_keeps_no_return_spot_for_its_next_login`
   - see also: MP-27
   - [ ] **In-game:** as a guest in co-op, open the map, pick a waypoint of a region closed in co-op and
     press "Exit co-op and teleport"; you leave the host's world and arrive at that waypoint in your
