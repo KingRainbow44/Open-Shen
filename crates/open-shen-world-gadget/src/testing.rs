@@ -667,6 +667,19 @@ fn gadget_tables() -> GadgetTables {
             is_guest_interact: true,
             ..GadgetInteractRow::default()
         },
+        GadgetInteractRow {
+            interact_id: 5,
+            action_list: vec![InteractAction {
+                action_type: "INTERACT_ACTION_STATE".into(),
+                param: vec![201, 0],
+            }],
+            cond_list: vec![InteractCond {
+                cond_type: "INTERACT_COND_PLAYER_LEVEL_GREATER_EQUAL_THAN".into(),
+                param: vec!["45".into(), String::new()],
+            }],
+            is_mp_mode_interact: true,
+            ..GadgetInteractRow::default()
+        },
     ];
 
     GadgetTables {

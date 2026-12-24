@@ -5123,7 +5123,7 @@ Crates: world-gadget (`gadget/mod.rs`, `gadget/state.rs`, `gear.rs`, `interact/`
     offers its prompt and opens.
 - [x] **WLD-217** Interactions (`GadgetInteractReq`) check visibility and distance
   (`CONST_VALUE_DISTANCE_CHECK`, 50 m fallback), log rejects at intervals, refuse disabled gadgets
-  and unbuilt conditions, and answer a start op with no reward.
+  and unbuilt conditions (only the player's level is built), and answer a start op with no reward.
   - unit-tested: world-gadget `plan_refuses_a_disabled_gadget`,
     `plan_refuses_a_gadget_beyond_the_reject_distance`,
     `plan_accepts_a_gadget_at_the_reject_distance`,
@@ -5131,11 +5131,15 @@ Crates: world-gadget (`gadget/mod.rs`, `gadget/state.rs`, `gear.rs`, `interact/`
     `an_unseen_gadget_does_not_exist_for_the_player`,
     `reachable_hands_back_a_near_gadget_and_refuses_a_far_or_unseen_one`,
     `a_start_op_plans_no_reward`, `an_unbuilt_interact_condition_refuses_the_interaction`,
+    `a_player_level_condition_opens_at_its_level`,
     `a_gadget_without_an_interaction_refuses_it`, `an_interact_row_state_action_sets_the_state`,
     `a_reject_is_folded_into_the_players_log_record`, `interact_distance_reads_both_const_rows`,
     `interact_distance_falls_back_to_50_without_the_row`,
     `the_reject_log_flushes_on_the_first_record_then_once_per_interval`,
     `the_beyond_log_aggregate_flushes_only_within_its_window_limit`
+  - [ ] **In-game:** at adventure rank 44, use the treasure gate of group 133611516 (scene 3, gadget
+    73070146) with its key; it refuses and the key stays. At 45 the key goes and the gate turns to
+    state 201.
   - [x] **In-game:** interact with a chest at the first moment the client offers it; the server
     never answers `DISTANCE_LONG`.
   - [x] **In-game:** `give @<uid> 107006 1`, `tp @<uid> 1586 280 -1507` and open the Shrine of Depths of group 133001328 (config 328001, gadget 70360041) with its key; the key is used and the shrine opens.
