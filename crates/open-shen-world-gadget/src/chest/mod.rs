@@ -419,7 +419,7 @@ mod tests {
     use open_shen_proto::game::{
         GadgetBornType, GadgetStateNotify, SceneEntityDisappearNotify, VisionType,
     };
-    use open_shen_resources::{Area, PackDir, ResourcePack, ResourcesConfig};
+    use open_shen_resources::{Area, PackDir, ResourcePack, ResourcesConfig, scene_meta_scripts};
     use open_shen_types::{SceneId, SceneType, Vec3};
     use open_shen_world_group::group::MemberKind;
     use open_shen_world_group::suite::{ChestRecords, set_suite};
@@ -841,12 +841,14 @@ mod tests {
             .concat(),
         };
         let limits = VmLimits { memory_bytes: 1 << 30, ..VmLimits::default() };
-        let cache = ScriptCache::preload(pack.read_scripts().unwrap());
+        let scripts = pack.read_scripts().unwrap();
+        let scenes = scene_meta_scripts(&scripts);
+        let cache = ScriptCache::preload(scripts);
         let mut vm = Vm::new(cache, &sandbox, limits).unwrap();
 
         let mut rolled = 0;
         let mut refused = Vec::new();
-        for scene in pack.read_scene_meta_scripts().unwrap() {
+        for scene in scenes {
             for (group, chest) in placed_chests(&mut vm, &data, scene.scene) {
                 let Ok(InteractReward::Drop { drop, owner_items, .. }) =
                     reward(&chest, chest.level, data.drops())

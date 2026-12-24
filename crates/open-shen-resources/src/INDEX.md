@@ -583,8 +583,8 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
 - `pack/manifest.rs`: `PackManifest` and `PACK_FORMAT`, the `pack.toml` format major pin; parse
   errors carry line and column. `ClientCodec`, a `client_version`'s protocol codec name (`v72`).
 - `pack/mod.rs`: `PackDir` over `PackSource` (directory or zip): opens and validates the pack,
-  `exists`, `read_scripts`, `read_scene_meta_scripts` (only `Scene/<id>/scene<id>.lua`, as
-  `SceneMetaScript`; both read a missing folder as none), file reads and listings that refuse
+  `exists`, `read_scripts` (side by side from a directory; a missing folder reads as none) and
+  `scene_meta_scripts` (only `Scene/<id>/scene<id>.lua` of those, as `SceneMetaScript`), file reads and listings that refuse
   paths leaving the pack root and read the plugin overlays under `Server/`.
 - `quest.rs`: `QuestTables` and its loader: `subs_of`, `accept_candidates`,
   `accept_candidates_of`, `post_quests` (official `findPostQuestSet`), `entrances_of` (official

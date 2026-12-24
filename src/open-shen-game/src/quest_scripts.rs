@@ -213,7 +213,7 @@ mod tests {
 
     use open_shen_lua::{SandboxSpec, ScriptCache, VmLimits};
     use open_shen_player_quest::state::ParentQuestState;
-    use open_shen_resources::{PackDir, ResourcesConfig};
+    use open_shen_resources::{PackDir, ResourcesConfig, scene_meta_scripts};
     use open_shen_types::Vec3;
     use open_shen_world_scene::scene::DummyPoint;
 
@@ -389,9 +389,7 @@ mod tests {
         let scripts = pack.read_scripts().unwrap();
         let paths: Vec<String> = scripts.iter().map(|(path, _)| path.clone()).collect();
         let shares: Vec<MainQuestId> = paths.iter().filter_map(|path| share_main(path)).collect();
-        let scenes: Vec<SceneId> = pack
-            .read_scene_meta_scripts()
-            .unwrap()
+        let scenes: Vec<SceneId> = scene_meta_scripts(&scripts)
             .iter()
             .map(|meta| meta.scene)
             .collect();
