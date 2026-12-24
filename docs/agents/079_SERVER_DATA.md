@@ -7385,3 +7385,19 @@ another agent's entry except to add a dated line under it. Keep it to what such 
 - **Recoverable:** partial: the visible effect of each param; a variable only the script reads is not.
 - **Recorded:** `[12-23-2026]` plan 102, `feat/permanent-page-requests` (WLD-440).
 
+### Lower Difficulty ratios of affix 1061
+
+- **Plans:** `102_PERMANENT_PAGE_REQUESTS.md` ("Lower Difficulty", DUN-123); the pack's group scripts.
+- **Missing:** how much affix `1061` weakens a foe at `SGV_DungeonDifficulty` 1. Its ability takes the ratios
+  from two specials, `MainQuestDungeon_HP` and `MainQuestDungeon_Attack`, which are 0 in the client data. The
+  foes of 39 lowerable dungeons carry it, so today they stay as strong as before; the bosses' own affixes and
+  `1062` hold real values.
+- **Why server-side:** no client file overrides the two specials, so the values, if there are any, come
+  with the foe.
+- **Packets:** in a lowered dungeon, `SceneEntityAppearNotify` (the foe's ability overrides, max HP and
+  attack) and `EntityFightPropUpdateNotify` right after it.
+- **Derivation:** the override under the hash of either special (4142136478 for HP, 2075498742 for attack),
+  else the foe's max HP and attack against the same foe at normal difficulty and level.
+- **Recoverable:** unknown. One lowered entry settles whether the foe comes with an override; if it does,
+  full, from one lowered and one normal entry per dungeon.
+- **Recorded:** `[12-24-2026]` plan 102, `chore/lower-difficulty-retry` (DUN-123).
