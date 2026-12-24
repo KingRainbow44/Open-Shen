@@ -4087,6 +4087,37 @@ Crates: world-group (`region.rs`). Plans: 046. Milestones: M2, M5.
     `leaving_the_big_region_clears_the_eye_point_after_its_group_unloads`
   - [ ] **In-game:** during an eye point puzzle (group 133304042, scene 3), walk the avatar out of
     the big region; the view snaps back to the avatar at once.
+- [x] **WLD-448** A region lends the ability groups its `ability_group_list` and
+  `team_ability_group_list` name while the player's avatar stands inside, as official
+  `Region::procAbilityGroups`: a switch inside keeps them, a despawned region takes them back, and so
+  does leaving unless another region around the avatar lists the same group. One another system held
+  first stays.
+  - crates: world-group (`region_ability.rs`), lua; plan: 100
+  - unit-tested: world-group `a_regions_ability_groups_are_held_only_inside`,
+    `a_group_two_regions_list_stays_until_the_last_is_left`,
+    `a_group_held_before_the_region_outlives_it`, `a_despawned_region_takes_its_groups_back`; lua
+    `group_extraction_reads_points_and_region_lists`
+  - [ ] **In-game:** `tp @s 691 281 6137 3` (group 133316045); the team holds
+    `Team_TMHY_Drum_Play` inside the region and loses it on walking out, and an avatar switch inside
+    keeps it.
+  - [ ] **In-game:** play the drum there; its notes show and the puzzle answers.
+- [x] **WLD-449** Ability Lua calls of type `LevelBankZoneContainsGroup` reach every loaded group of
+  the scene: a `ServerLuaCall` runs in those that define the function, a `ServerLuaTriggerEvent`
+  notifies those with a trigger of that source. No client table ties a level bank to its groups, and
+  the names are specific enough to pick them.
+  - crates: script (`call/ability.rs`), world-group (`event/ability.rs`), resources; plan: 100
+  - see also: CMB-112
+  - unit-tested: script `a_level_bank_call_runs_every_loaded_group_that_defines_it`; world-group
+    `a_level_bank_trigger_event_notifies_the_loaded_groups_that_wait_for_it`
+  - partial: the calls are delivered / the group functions of the graffiti, the maglev, the moon
+    current and the arc light, which no group script holds yet
+  - [ ] **In-game:** quest step 703705, the ocean current: `SLC_HeavenlyPrinciples_OC_StageReady`
+    runs as the ride starts and `SLC_HeavenlyPrinciples_ExitOceanCurrent` ends it.
+  - [ ] **In-game:** a Natlan graffiti group with its functions: picking a colour spirit runs
+    `SLC_GraffitiColorSpirit_Get`, shooting it `SLC_GraffitiColorSpirit_Shoot` with the place.
+  - [ ] **In-game:** a Nod-Krai maglev and moon current group with theirs: `SLC_Maglev_NotifyGroup`
+    and `SLC_MoonCurrent_EnterCurve` run.
+  - [ ] **In-game:** a group with an `ArcLight_ConnectGroup` trigger hears the arc light connect.
 
 ### 3.5 Group members, tides and pool tides
 Crates: world-group (`spawn.rs`, `tide/mod.rs`, `tide/pool.rs`, `group/origin.rs`). Plans: 046, 049. Milestones: M2, M3.
@@ -5502,11 +5533,13 @@ Crates: world-gadget (`chest/blossom.rs`, `chest/boss.rs`, `loot/reward.rs`, `ch
     `each_claim_leaves_the_chest_opened_and_the_last_one_destroys_it`,
     `an_unclaimed_chest_goes_at_its_life_time`,
     `a_boss_chest_its_script_calls_oneoff_comes_again_with_the_next_boss`,
+    `a_boss_chest_an_old_save_holds_as_oneoff_dead_comes_again`,
     `a_reloaded_group_brings_its_boss_chest_back_with_its_claims_and_timer`,
     `a_clock_set_back_keeps_a_boss_chest_its_remaining_life_across_a_reload`
   - waiting: server data (079 "Boss and blossom chests": the drop rows of the world bosses newer than 3.4)
   - [ ] **In-game:** defeat the boss of group 133102769 (scene 3) and claim its chest, whose script
     says one-off; defeat it again after its refresh and a new chest stands there to claim.
+  - [ ] **In-game:** the same on an account that claimed that chest on 0.1.7 or before.
   - [x] **In-game:** with at least 40 Original Resin, defeat the Electro Hypostasis (scene 3, group
     133001313); its chest (config 3279) appears, opens for 40 resin, the rewards reach the bag once
     and the chest fades.

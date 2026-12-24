@@ -62,6 +62,17 @@ impl GroupRecords {
     pub(crate) fn expire_oneoff(&mut self, version: u32) {
         self.oneoff_dead.retain(|_, recorded| *recorded >= version);
     }
+
+    /// Saves from 0.1.7 and before may hold one, which would keep the chest away for good.
+    pub(crate) fn forget_boss_chests(&mut self, script: &GroupScript) {
+        self.oneoff_dead.retain(|&(kind, config), _| {
+            kind != MemberKind::Gadget
+                || !script
+                    .gadgets
+                    .iter()
+                    .any(|gadget| gadget.config_id == config && gadget.boss_chest.is_some())
+        });
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

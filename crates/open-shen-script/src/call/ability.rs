@@ -5,7 +5,8 @@ use open_shen_lua::{CallArg, ChunkKey};
 use open_shen_resources::LuaCallType;
 use open_shen_types::{GroupId, Uid};
 use open_shen_world_ability::exec::lua::{AbilityLuaCall, LuaCallSrc, UnscriptedLuaCall};
-use open_shen_world_group::{cur_play_groups, find_group, find_or_load_group};
+use open_shen_world_group::scripts::vm::ScriptVm;
+use open_shen_world_group::{cur_play_groups, find_group, find_or_load_group, level_bank_groups};
 use open_shen_world_scene::ids::entity_by_id;
 use tracing::debug;
 
@@ -114,6 +115,13 @@ fn scripts(world: &mut World, call: &AbilityLuaCall) -> Vec<Script> {
         }
         LuaCallType::CurScenePlay | LuaCallType::CurChallengeGroup => {
             let groups = cur_play_groups(world, call.scene, call.call_type);
+            group_scripts(groups, call.uid)
+        }
+        LuaCallType::LevelBankZoneContainsGroup => {
+            let mut groups = level_bank_groups(world, call.scene);
+            let vm = &world.resource::<ScriptVm>().0;
+            groups.retain(|(id, _)| vm.has_function(&ChunkKey::Group(*id), &call.function));
+
             group_scripts(groups, call.uid)
         }
         LuaCallType::CurRogueBossGroup | LuaCallType::Other => Vec::new(),
@@ -293,6 +301,28 @@ end
         let uid = OWNER.0;
         assert_eq!(harness.log(), [format!("7 2.5 4.5 11 12 {uid}")]);
         assert_eq!(harness.world.resource::<CallStack>().depth(), 0);
+    }
+
+    #[test]
+    fn a_level_bank_call_runs_every_loaded_group_that_defines_it() {
+        let (mut harness, gadget) = harness();
+        let bank = call(&harness, gadget, LuaCallType::LevelBankZoneContainsGroup);
+
+        execute(&mut harness.world, bank.clone());
+        let uid = OWNER.0;
+        assert_eq!(harness.log(), [format!("7 group 2.5 {uid}")]);
+
+        harness.load(8);
+        execute(&mut harness.world, bank.clone());
+        assert_eq!(
+            harness.log(),
+            [format!("7 group 2.5 {uid}"), "8 eight 2.5".to_owned()]
+        );
+
+        let missing = AbilityLuaCall { function: "Missing".to_owned(), ..bank };
+        execute(&mut harness.world, missing.clone());
+        assert!(harness.log().is_empty());
+        assert_eq!(harness.unscripted(), [UnscriptedLuaCall(missing)]);
     }
 
     #[test]

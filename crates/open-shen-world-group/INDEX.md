@@ -33,7 +33,8 @@ and the save parts.
   `handleAbilityLuaTriggerEvent`): `EVENT_LUA_NOTIFY` with the action's `sourceName` on the
   source's group (`FromGroup`, `OwnerFromGroup`, and `Gadget` types on a gadget with a
   controller), the listed groups (`SpecificGroup`) or the group world-ability tied the ability to
-  (`AbilityGroupSourceGroup`), or `cur_play_groups`' sets (`CurGalleryControlGroup`,
+  (`AbilityGroupSourceGroup`), the loaded groups with a trigger of that source
+  (`LevelBankZoneContainsGroup`, through `level_bank_groups`), or `cur_play_groups`' sets (`CurGalleryControlGroup`,
   `CurChallengeGroup`, `CurScenePlay`; `CurPlayGroups`, the gallery and battle hooks
   script-world-play installs, and the challenges the world owner watches), which the core's
   `AbilityLuaCall` executor shares.
@@ -144,6 +145,8 @@ and the save parts.
   regions, region vision type lists (filtered by the scene's mutex table), `dummy_region`,
   `hold_eye_point` and `EyeBigRegion` (the big region copy the eye point check reads, so it
   outlives the group's unload).
+- `src/region_ability.rs`: `RegionAbilityGroups`, a region's two ability group lists, lent to the
+  player whose avatar stands inside and taken back on the way out or as the region despawns.
 - `src/scripts/gather_points.rs`: `GatherPoints`, every gather point of a scene's non-dynamic groups
   by `point_type`.
 - `src/scripts/mod.rs`: `SceneScripts`, `SceneGroups` (with its `GatherPoints` and

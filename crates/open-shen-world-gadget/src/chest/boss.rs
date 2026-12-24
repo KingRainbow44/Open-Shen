@@ -525,6 +525,7 @@ mod tests {
     use open_shen_proto::game::SceneEntityAppearNotify;
     use open_shen_types::Vec3;
     use open_shen_world_group::load::{GroupLoadHooks, UnloadReason, unload_group};
+    use open_shen_world_group::records::GroupRecords;
     use open_shen_world_group::spawn_by_config;
     use open_shen_world_group::suite::{ChestRecords, SuiteState, set_suite};
     use open_shen_world_scene::world::{WorldMode, set_mode};
@@ -1061,6 +1062,26 @@ mod tests {
 
         spawn_chest(&mut harness, group);
         assert!(harness.gadget(group, CHEST_CONFIG.0).is_some());
+    }
+
+    #[test]
+    fn a_boss_chest_an_old_save_holds_as_oneoff_dead_comes_again() {
+        let source = source_with("drop_tag = \"low chest\", isOneoff = true", 40);
+        let (mut harness, group) = harness_with(&source);
+        let boss = harness.monster(group, BOSS.0).unwrap();
+        let scene = harness.world.get::<InScene>(boss).unwrap().scene;
+        let mut records = harness.world.get_mut::<GroupRecords>(group).unwrap();
+        records
+            .oneoff_dead
+            .insert((MemberKind::Gadget, CHEST_CONFIG), 0);
+
+        unload_group(&mut harness.world, group, UnloadReason::OutOfRange);
+        harness.settle();
+        let group = harness.load(scene, 7);
+        kill_boss(&mut harness, group);
+        let gadget = spawn_chest(&mut harness, group);
+
+        assert_eq!(chest(&harness, gadget).qualify, BTreeSet::from([OWNER]));
     }
 
     #[test]
