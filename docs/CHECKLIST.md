@@ -134,14 +134,6 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
   The login burst now sends both at rank 2300 after the schedule and the activity login hook sends
   nothing; the trial dungeon index notify moved to the burst the same way (083 and 062, 11-29
   entries). Tests: FUT-12, PRO-308.
-- [ ] **L31-2** (fixed for rerun) After the Imaginarium Theater cast pick the event page read
-  "Currently battling in Act 0" with no opponents: it shows the run's field 7 as the act and
-  builds the opponents from the level at 2, neither of which 312 carried. 312 now carries the
-  round at 7 and the current act's level at 2 (082 and 009, 11-29 L31-2 entries). Continue Combat
-  and End Challenge did send 25643 and 8423; both are now handled as agent picks (082 open
-  question 35): End Challenge sends 20120 with the run-end summary, drops the run and moves the
-  player into the lounge, Continue Combat moves the player into the lounge or restarts the run's
-  act. Tests: FUT-11.
 - [ ] **L32-1** (fixed for rerun) On a new account that never picked a Stygian Onslaught
   artifact domain, the 7.2 client never sent 7624 by itself: every login sent 8055 and 5027 before
   the 5269 detail arrived in `GetActivityInfoRsp`, and its 5027 handler auto-picks only once it
@@ -158,10 +150,6 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
   same blessing cannot be picked again (11-30 L34-2). A retry now enters a fresh dungeon scene
   (`ENTER_DUNGEON`, a new transaction), as a fresh entry was seen to fix it (050 and 070, 11-30
   01:52 entries). Tests: DUN-59, DUN-62.
-- [ ] **L34-3** (fixed for rerun) The Imaginarium Theater act team page showed no Principal
-  Cast: it lists the run's field 12, which 312 did not carry. 312 now lists each own cast member
-  there by its own guid; a trial guest stays off the page until 082 open question 37 is answered
-  (082, 11-30 L34-3 entries). Tests: FUT-11.
 - [ ] **A-2** (fixed for rerun) Spiral Abyss floor 5 chamber 1 showed no monsters and `killall`
   found none: the start device's action refreshes group 233401003 to suite 2, then starts its
   monster tide, and the refresh asked from Lua ran only after the action, removing the tide's first
@@ -650,7 +638,6 @@ queued: builds, client recovery by method, hosts, then server data.
 - [ ] human decision (071 open question 2: load the Crucible's head group 305001001, which official 3.4 never registers; built on the assumed answer behind `[game.groups] mp_play_head_groups`, off by default): FEA-386 (test), FEA-387 (test)
 - [ ] human decision (074 open question 2: count each week's card game reward items for 7.2's weekly cap): GCG-42 (test)
 - [ ] human decision (074 open questions 5 and 6: which 7.2 request opens a journey draft, as the client has neither `JourneyStartPickGameReq` nor `JourneyInvitePickGameReq`; what becomes of a lone draft with no round time whose player never returns; the two-player rejoin built on q364): GCG-104 (test)
-- [ ] human decision (082 open question 9, q362 assumed: the Theater run's state machine as official): FUT-11
 - [ ] human decision (082 open question 37: which guid a trial guest's team page entry carries): FUT-11
 - [ ] human decision (080 B15's seventh row, assumed: R9 adds its begin exec to 7417902's `Recorded` row): QST-299 (test)
 - [ ] human decision (080 open question q253: a finish list of one dialog's branch talks reads `LOGIC_OR`, B8 built on that assumption), and server data (079 "Quest accept data"): QST-276 (test)
@@ -783,7 +770,6 @@ queued: builds, client recovery by method, hosts, then server data.
 - [ ] client recovery (static: which 7.2 UI sends 7120): PRO-334 (test)
 - [ ] client recovery (IDA: 7.2 name map keys the values cannot place, 018's "Entries server plans need"; the dump's shared member names place none of them, 018 Progress 12-06): PLT-287
 - [ ] client recovery (a runtime read of the 7.2 client: the command a running hide and seek play's leave flow sends, `PlayerGetForceQuitBanInfoReq`; no static candidate is left, 009 12-03; noted for lane C 12-06, needs a second player): FEA-331 (test)
-- [ ] client recovery (a runtime read of the 7.2 client: Imaginarium Theater, live traces in 082: whether 20463 (check end) ends the run with 20120, what the run fields 8, 446 and 555 mean, what official does on the event page's Continue Combat (25643) and End Challenge (8423), built as agent picks, what official ends `WAIT_ALL_FINISH` on, whether the run's field 1 is the rounds won or a difficulty id, and the reward dialog's row ids, claimable rows and taken lists, 082 open questions 4, 9, 10 and 35; noted for lane C 12-06): FUT-11
 - [ ] client recovery (a runtime read of the 7.2 client: Stygian Onslaught request-reply pairs and the exit dialog's 158 and 6042 behind the fight context 21710, 083 open questions 2, 9 and 14 with the live trace in 14; the detail's records are sent since the records round, the unlock value's timing within a season is server data; noted for lane C 12-06): FUT-12
 - [ ] client recovery (a runtime read of the 7.2 client: Stygian Onslaught request-reply pairs, the boss's dungeon, and the exit dialog's 158 and 6042 behind the fight context 21710, 083 open questions 2, 9 and 14 with the live trace in 14; the detail's records are sent since the records round, the unlock value since the unlock round, counting past seasons' clears since wave 2, this season's from the next (whether they count at once is still server data); noted for lane C 12-06): FUT-12
 - [ ] client recovery (a runtime read of the 7.2 client: what `GCGSettleNotify`'s Automatic Artistry detail, 7.2 1843, holds in its two uint32s at 1 and 3, read only by the client's scripts; the settle carries none): GCG-65 (test)
@@ -857,7 +843,7 @@ queued: builds, client recovery by method, hosts, then server data.
 - [ ] server data (079 "Home reward event conditions"): HOM-45, HOM-92
 - [ ] server data (079 "Human-dragon phlogiston ball pick"): ACC-306 (test)
 - [ ] server data (079 "Hunting bounty finish type and associated group"): FEA-160, FEA-162, FEA-163
-- [ ] server data (079 "Imaginarium Theater acts and scenes", the acts' places and levels beyond the pack's rows, with the avatars and cards a run offers between acts, which keep 312 sending the pick states as `READY_ENTER_FIGHT`): FUT-11, QST-240
+- [ ] server data (079 "Imaginarium Theater acts and scenes": the inferred opponents, strength and event draw of the Theater's acts): FUT-11, QST-240
 - [ ] server data (079 "Item output limits", the world watcher limit types): QST-292 (the item limits)
 - [ ] server data (079 "Kill-self creature flag"): WLD-422 (test)
 - [ ] server data (079 "Level tag series beyond the client table": the series of the other tags outside the client table, and the initial tags and change cooldowns of the 23 series the live pack carries): WLD-99

@@ -5746,6 +5746,15 @@ another agent's entry except to add a dated line under it. Keep it to what such 
   48001 and that scene's block, so every act group of scenes 48001 to 48003 sits in its scene.
   No act row is added: still missing every other act's place and level, the coin a run opens
   with and what a run offers between acts.
+- [12-23-2026] FUT-11 on `feat/theater-acts`: replaces "Missing" and every act row line above.
+  `Server/RoleCombatAct.json` and `RoleCombatActRoll.json` are gone: the server rolls each round's
+  level from the client's fight rules, and `Server/RoleCombatLevelFight.json` with
+  `Server/RoleCombatRound.json` hold the opponents, stage and strength of every act of every
+  difficulty, most rows inferred (`source` says which). The opening coin, the act coin and the
+  states between acts come from the client. Still missing, each assumed in 082 "The run on 7.3":
+  the true waves, places and countdowns of the inferred levels, the strength of the rounds without
+  a known act, how many alternates a win offers, how the events between acts are drawn and priced,
+  and the lounge's own block script (the pack loads the lounge's group through an inferred one).
 
 ### Stygian Onslaught bosses and rewards
 
