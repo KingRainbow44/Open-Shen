@@ -377,8 +377,8 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
   unlocked (`unlock_finished_pictures` repairs
   them at `Login`, and `restore_finished_open_states` stores the unset lasting open states of
   finished steps), parent fail and cancel that drop the parent, rollback of a rewind step
-  (a live target removed and accepted again, begin exec or not, and left out when its accept is
-  refused),
+  (a live target removed and accepted again; left out when its accept is refused, which a login
+  that finds the main running doesn't ask, nor a failed step going back to one with no begin exec),
   `settle` (official `checkAndUpdateState`), every state change as a content event, and the
   `Login` refresh that refreshes contents, clears the last dungeon settles, rolls each main back
   to its last live rewind step, accepts entrances and children whose conds hold, and

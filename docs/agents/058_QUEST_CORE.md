@@ -2375,3 +2375,31 @@ its permission node).
   gaps start. A step guiding to a place is not refused, since it waits for the player. Tests
   `a_step_that_would_restart_its_main_as_it_starts_never_starts` and, on the pack,
   `a_main_whose_empty_steps_restart_it_waits_for_its_talk`. In-game: QST-85.
+- [12-24-2026] (05:21:19) A login no longer takes a running step whose accept conds fail now. A pack
+  update can change the conds of a step under the player on it: between two 7.3 packs 103 rewind steps
+  did, 34 of them switched off and 44 onto a quest var, an item or a step the player never needed. The
+  login rollback removed such a step, and any step after it, and accepted the rewind step again
+  unforced, so the main was left with nothing live and nothing to start it again.
+  - Neither is official, whose `internalRollbackParentQuest` removes the target and accepts it unforced.
+    It only resets the progress of a target with no begin exec, in a branch it logs as unexpected. Its
+    data doesn't change under a player's feet.
+  - At login the rewind step is accepted past its conds while it, or a step after it, is unfinished.
+    39401's save has neither (39401 finished, 39404 failed), so it is still dropped. A rewind step a GM
+    accepted past its conds, or one with no accept row, now lasts through a relog too, and a lending
+    step lends and locks its team again.
+  - In play a failed step goes back to a rewind step past its conds unless that has a begin exec, as
+    39401 has. Most fails set the var their rewind step asks for first, 8010's do, but 7614740 of 76147
+    and nine targets of the pack before it (1400611, 1500908, 7006532, 7712804 and others) would be
+    refused and the main lost at the first fail. A rollback on a finish still asks, or 79064, 75180,
+    74048 and 76038 would go round for ever.
+  - A step lost before this doesn't come back: its main's book holds only finished steps, as does one
+    that waits for another main or the next day. `quest accept @<uid> <step> force` brings it back.
+  - Tests: `a_login_keeps_a_running_rewind_step_whose_accept_conds_fail_now` (was
+    `a_login_drops_a_gm_accepted_rewind_step_whose_accept_conds_do_not_hold`),
+    `a_login_goes_back_to_a_refused_rewind_step_while_a_step_after_it_runs`,
+    `a_failed_step_goes_back_to_a_rewind_step_whose_conds_refuse_it_now` (was
+    `a_rollback_target_its_conds_refuse_again_leaves_the_book`),
+    `a_rollback_target_with_a_begin_exec_leaves_the_book_as_its_conds_refuse_it` and, on the pack,
+    `logins_keep_each_running_step_whose_new_accept_conds_its_player_never_met` (three logins in a row)
+    and `a_failed_step_and_the_login_after_it_go_back_to_a_rewind_step_refused_now` (801006 to 801020
+    and 7614723 to 7614740). In-game: QST-11.

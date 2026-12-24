@@ -436,12 +436,13 @@ mod tests {
         );
     }
 
-    /// A parent rollback re-accepts unforced, which refuses a rowless step.
+    /// A login rollback accepts a running step past its conds, even with no row to ask.
     #[test]
-    fn a_forced_rewind_step_with_no_accept_row_leaves_at_the_next_login() {
+    fn a_forced_rewind_step_with_no_accept_row_starts_over_at_the_next_login() {
         let harness = force_count_and_relog(ROWLESS_REWIND);
 
-        assert!(harness.book().quest(ROWLESS_REWIND).is_none());
+        let step = harness.book().quest(ROWLESS_REWIND).unwrap();
+        assert_eq!(step.state, QuestState::Unfinished);
     }
 
     #[test]
