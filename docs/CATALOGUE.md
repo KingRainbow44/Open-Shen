@@ -9682,6 +9682,18 @@ Crates: world-dungeon (`revive/mod.rs`, `revive/points.rs`, `handlers.rs`), scri
     - 2026-12-04 A-26: in 5008 the notify carried the murderer and monster 25060101, and `DungeonEndDialog` named no killer.
     - 2026-12-04: in dungeon 8 the murderer's monster id reaches the client, but the 7.2 revive prompt shows "Beware of enemies!" with that monster's tip (21010301 gave the shield hilichurl tip, 21010201 the wooden club one), never its name.
     - 2026-12-04 B-43: in 5008 the last hit came from client bullet 2687501333, whose owner gadget 2687501331 the client had destroyed before the death, so the notify named no murderer; official does the same.
+- [x] **DUN-123** Lower Difficulty: the die prompt's offer in the 55 dungeons that make one
+  (`DUNGEON_DIFFICULTY_TYPE_REDUCE_1`, most story bosses) is kept for good (`world-dungeon/lowered`). The
+  next entry names the reduced type, and the team and each monster hold `SGV_DungeonDifficulty` 1, which the
+  bosses' own abilities read; the entry dialog of a fight is told the type it asks for.
+  - crates: world-dungeon (`difficulty.rs`), world-scene (`InfoHooks::enter_notify`), resources
+  - plan: 102
+  - unit-tested: world-dungeon `a_lowered_dungeon_stays_lowered_and_tells_its_fight`,
+    `a_monster_of_a_lowered_dungeon_holds_the_value_once_seen`,
+    `a_dungeon_without_the_offer_is_refused_and_enters_as_it_is`, `a_lowered_dungeon_survives_a_save`;
+    resources `a_dungeon_with_the_reduced_difficulty_type_can_be_lowered`
+  - [ ] **In-game:** let the team fall in dungeon 2140 or 1001 and pick Lower Difficulty; the client leaves by
+    itself. Enter again: the offer is gone, and the boss deals less damage than before.
 
 ### 8.10 Settle and the result screen
 Crates: world-dungeon (`settle/mod.rs`), game seam (`dungeon/mod.rs` settle route). Plans: 050, 032. Milestones: M7. Records and first pass are ACC 1.38 (ACC-202 to ACC-207).
@@ -10272,6 +10284,18 @@ Crates: player-quest (`notify.rs`, `vars/mod.rs`, `vars/time.rs`, `chapter/mod.r
     the changes, then day 2.
   - [ ] **In-game:** play to day 14 (`quest finish` for each day's main); the ending dialog names an ending,
     the album holds it after a relog, and the page starts again from day 1 with the incentive switch.
+- [x] **QST-326** The Field Notes of the Snezhnayan mines: `SET_WORKER_NOTEBOOK_DATA_VALUE` (14 steps of mains
+  77113, 77114, 77135, 77136, 77146 and 77248) writes an entry and shows it (`WorkerNotebookDataNotify`),
+  the burst lists every entry, and `SetWorkerNotebookDataReq` marks one read. Kept in `ExecState`.
+  - crates: player-quest (`pages/notebook.rs`, `exec/records.rs`)
+  - plan: 102
+  - unit-tested: player-quest `a_quest_writes_an_entry_the_player_can_then_only_read`,
+    `the_burst_lists_the_entries_even_when_there_are_none`
+  - partial: the 14 entries quests write / the other 33 (rescued miners, crystals, the waterfall), which no
+    quest step names (server data, 079 "Field Notes entries of the mines")
+  - [ ] **In-game:** finish step 7724803 of main 77248; the Field Notes hold entry 2010101. Finish 7724807: a toast
+    says new entries were recorded, entry 1010101 shows as new, and stops doing so once read, also after a
+    relog.
 
 ### 9.3 Accept conditions
 Crates: player-quest (`cond/mod.rs`, `cond/`), game (seam `quest/mod.rs` reads). Plans: 059. Milestones: M5, M8 (leaf conds).
@@ -20010,9 +20034,8 @@ Crates: proto, world-dungeon, world-group (challenges), feature-tower, feature-m
 - [x] **PRO-333** `DungeonQuickOpenReq` (24777) is answered on 539 with `FEATURE_CLOSED` (142) and the entry echoed: domain quick open is not built.
   - [ ] **In-game:** open a domain from the handbook's quick open, if the client offers it; `DungeonQuickOpenReq` (24777) is answered on 539 with retcode 142 and the client does not hang.
     - waiting: client recovery (static: which 7.2 UI sends 24777)
-- [x] **PRO-334** `DungeonLowerDifficultyReq` (7120) is answered on 3121 with `FEATURE_CLOSED` (142), the dungeon and its 7.2 field 15 echoed: lowering a domain's difficulty is not built.
-  - [ ] **In-game:** pick the lower difficulty offer in a domain that makes one; `DungeonLowerDifficultyReq` (7120) is answered on 3121 with retcode 142 and the client does not hang.
-    - waiting: client recovery (static: which 7.2 UI sends 7120)
+- [x] **PRO-334** `DungeonLowerDifficultyReq` and `GetDungeonDifficultyTypeReq` are answered from the
+  dungeons the player lowered (DUN-123); a dungeon without the offer is refused with `FEATURE_CLOSED` (142).
 - [x] **PRO-335** `TowerDefenseEnterDungeonReq` (2703) is answered on 3364 with `ACTIVITY_CLOSE` (860), level, skills and restart flag echoed: the tower defense activity has no module.
   - crates: feature-activity (`handlers/stubs.rs`)
   - plan: 062

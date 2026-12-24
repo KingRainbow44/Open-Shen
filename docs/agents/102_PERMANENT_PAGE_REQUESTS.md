@@ -55,9 +55,9 @@ map or gadget page.
 | 8 | Clue and evidence book (254, 3487) | 12 questions of the Fontaine Archon quests and one world quest, which can not go on without it | built, QST-321 |
 | 9 | Scene variable from a dialogue step (1338) | 4 steps in scene 20352 | built with QST-319 |
 | 10 | Sandrone's Tea Party (3372, 29752) | 14 invitations and 17 repeats, 31 mains nothing else starts | built, QST-322 |
-| 11 | Lower a domain's difficulty (20084) | one archon quest fight | open |
-| 12 | Worker notebook (7874) | one world quest's notebook | open |
-| 13 | Train ride report (7096) | the Snezhnaya train's branches | open |
+| 11 | Lower Difficulty (20084, 26343) | 55 dungeons, most of them story bosses | built, DUN-123 |
+| 12 | Field Notes of the mines (7874, notify 20738) | 14 steps of 6 mains | built, QST-326 |
+| 13 | Travel to Target Station (7096) | the player's own train, 28 stations | built, CMB-181 |
 | 14 | Battle report of the Abyss war (20755), quest review tip seen (20488), tracked quest (8304), navmesh links (2303) | no visible effect missing | open |
 
 Outside quests and the world, left for later by the human's order: Serenitea Pot building (22596,
@@ -165,6 +165,24 @@ Assumptions (I):
   (`QuestScheduleStoryEffect`).
 - The incentive mode opens with the first ending. "No big success" is met while it is off.
 - After day 14 the next run starts at once, as the album asks for more endings.
+
+## 10. Field Notes
+
+(C) The first notify after the login is the baseline and shows no toast, so an empty one goes out too
+(0x147A4B0F0). An entry is 1 once written, 2 once read; the page sends the 2 itself (0x1476B97F0).
+
+## 11. Lower Difficulty
+
+(D) 55 dungeons carry `DUNGEON_DIFFICULTY_TYPE_REDUCE_1`. (C) The die prompt sends the request and leaves the
+dungeon by itself; the text says the next attempt starts lowered, for good. A fight's own entry dialog asks for
+the type first (20084). `PlayerEnterSceneNotify` names the type. (D) What it changes is in the bosses' own
+abilities: 22 read `SGV_DungeonDifficulty` on themselves, some on the team, and take a modifier at 1.
+(I) The run goes by the player who opened it.
+
+## 12. Travel to Target Station
+
+(C) The train map finds the path itself and sends the ride: curves per line, the stations picked, the target
+and the start. The reply (4128) echoes them or names the quest that holds the tracks.
 
 ## Quests only a page starts
 

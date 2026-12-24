@@ -7313,6 +7313,18 @@ another agent's entry except to add a dated line under it. Keep it to what such 
 - **Why server-side:** the client data leaves the item list out; only the server reads it.
 - **Recorded:** `[12-14-2026]` plan 099, R3 (`fix/resources-7-3-pack-keys`).
 
+### Field Notes entries of the mines
+
+- **Plans:** `102_PERMANENT_PAGE_REQUESTS.md` (`open-shen-player-quest` `pages/notebook.rs`).
+- **Missing:** what writes 33 of the 47 `WorkerNotebookDataExcelConfigData` entries: 3010101 to 3011601 (the
+  miners), 1020101 to 1030401, 2020101 to 2040101, 3020101, 4010101 to 4020601 and 5010102. Quest steps write
+  the other 14.
+- **Why server-side:** most likely group scripts of the mines, which the client does not ship.
+- **Packets:** `WorkerNotebookDataNotify` (7.3 20738) with what the player did in the second before it.
+- **Derivation:** entry to group: the gadget, monster or talk each player finished right before.
+- **Recoverable:** yes.
+- **Recorded:** `[12-23-2026]` plan 102 (QST-326).
+
 ### Schedule page odds
 
 - **Plans:** `102_PERMANENT_PAGE_REQUESTS.md` (`open-shen-player-quest` `pages/schedule/`); no table.
