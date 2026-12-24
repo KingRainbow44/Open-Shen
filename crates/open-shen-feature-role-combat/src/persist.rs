@@ -60,7 +60,8 @@ fn run_to_bin(run: &Run) -> RunBin {
     let picked = run.picked.and_then(|index| u32::try_from(index + 1).ok());
 
     RunBin {
-        schedule_id: run.schedule.0,
+        schedule_id: run.schedule.id,
+        schedule_repeat: run.schedule.repeat,
         difficulty_id: run.difficulty.0,
         state: run.state as u32,
         coin: run.coin,
@@ -99,7 +100,7 @@ fn run_from_bin(bin: RunBin) -> Option<Run> {
         .filter(|index| *index < events.len());
 
     Some(Run {
-        schedule: ScheduleId(bin.schedule_id),
+        schedule: ScheduleId { id: bin.schedule_id, repeat: bin.schedule_repeat },
         difficulty: DifficultyId(bin.difficulty_id),
         state: RunState::from_wire(bin.state),
         coin: bin.coin,
@@ -254,7 +255,8 @@ fn load_record(cx: &mut LoadCx, bytes: &[u8]) -> Result<(), PartError> {
 
 fn record_to_bin(record: &SeasonRecord) -> SeasonRecordBin {
     SeasonRecordBin {
-        schedule_id: record.schedule.0,
+        schedule_id: record.schedule.id,
+        schedule_repeat: record.schedule.repeat,
         best_round: record.best_round,
         best_difficulty: record.best_difficulty,
         star_rounds: record.star_rounds.clone(),
@@ -270,7 +272,7 @@ fn record_to_bin(record: &SeasonRecord) -> SeasonRecordBin {
 
 fn record_from_bin(bin: SeasonRecordBin) -> SeasonRecord {
     SeasonRecord {
-        schedule: ScheduleId(bin.schedule_id),
+        schedule: ScheduleId { id: bin.schedule_id, repeat: bin.schedule_repeat },
         best_round: bin.best_round,
         best_difficulty: bin.best_difficulty,
         star_rounds: bin.star_rounds,
@@ -355,7 +357,7 @@ mod tests {
     #[test]
     fn a_season_s_record_survives_its_save_part() {
         let record = SeasonRecord {
-            schedule: ScheduleId(31),
+            schedule: ScheduleId { id: 31, repeat: 2 },
             best_round: 6,
             best_difficulty: 126,
             star_rounds: vec![1, 3],

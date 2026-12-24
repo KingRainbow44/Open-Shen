@@ -1042,6 +1042,9 @@ message LeyLineDetailBin {
 message LeyLineClearsCompBin {
   repeated LeyLineClearBin clears = 1;
   repeated LeyLineRunBin runs = 2;
+  // How often the season of `repeated_schedule_id` ran before, 0 on the dates of its row.
+  uint32 repeat = 3;
+  uint32 repeated_schedule_id = 4;
 }
 
 // The battlefields won so far on one difficulty, kept between entries.

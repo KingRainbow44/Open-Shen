@@ -47,6 +47,6 @@ settle, the season's record with its round rewards, and the save parts.
 - `src/run/guest.rs`: `lend_guests`, the run's trial guests lent so the team page can list them.
 - `src/run/mod.rs`: `RunState`, `Fight`, `TarotAct`, `Effects` and `Run`: its start, its next act,
   a won act moving it on, the alternates offered after it; the `RoleCombat` player component.
-- `src/schedule.rs`: `current_schedule`, the season whose window holds now.
+- `src/schedule.rs`: `season_at` and `CurrentSeason`, the shared season rule over the client table.
 - `src/testing.rs`: Test-only Theater tables and `Harness`: one player owning two avatars.
 - `src/wire.rs`: The run (312) and the season (163) as the client reads them.

@@ -8,6 +8,7 @@ mod command_grants;
 mod ids;
 mod math;
 mod permission;
+mod season;
 mod session;
 mod time;
 
@@ -27,5 +28,6 @@ pub use ids::{
 pub use macros::shared_prefix;
 pub use math::{Vec2, Vec3};
 pub use permission::{PermissionError, PermissionNode, PermissionSet};
+pub use season::{LocalWindow, Season, SeasonRow, current_season, next_season};
 pub use session::{ClientSeq, CloseReason};
 pub use time::{TimeZone, UnixMillis, UnknownTimeZone};

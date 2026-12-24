@@ -2593,6 +2593,9 @@ another agent's entry except to add a dated line under it. Keep it to what such 
   weekly or season boundary gives their refresh type. A few days around each reset.
 - **Recoverable:** full for seasons live in the packets.
 - **Recorded:** `[11-19-2026]` plan 079 sweep.
+- [12-23-2026] 103: seasons no longer wait for an operator. The pack dates 7200, and 7100 and 7300
+  by the usual six weeks; later rows follow by rule. Still missing: the real dates of 7300 and of
+  every later season.
 
 ### Mail by reason
 

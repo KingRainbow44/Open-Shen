@@ -1,15 +1,36 @@
 use open_shen_resources::RoleCombatScheduleRow;
-use open_shen_types::{TimeZone, UnixMillis};
+use open_shen_types::{LocalWindow, SeasonRow, TimeZone, UnixMillis, current_season};
 
-/// The row whose window holds `now`, end exclusive as the tower's, the 2099 rows never matching.
-pub(crate) fn current_schedule<'a>(
+use crate::ScheduleId;
+
+/// The season running now.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct CurrentSeason {
+    pub(crate) schedule: ScheduleId,
+    pub(crate) row: RoleCombatScheduleRow,
+    pub(crate) end: UnixMillis,
+}
+
+/// The table's season at `now`, or its last one running again.
+pub(crate) fn season_at<'a>(
     rows: impl IntoIterator<Item = &'a RoleCombatScheduleRow>,
     zone: TimeZone,
     now: UnixMillis,
-) -> Option<&'a RoleCombatScheduleRow> {
-    rows.into_iter()
-        .filter(|row| row.begin_time.in_zone(zone) <= now && now < row.end_time.in_zone(zone))
-        .max_by_key(|row| row.schedule_id)
+) -> Option<CurrentSeason> {
+    let rows: Vec<&RoleCombatScheduleRow> = rows.into_iter().collect();
+    let windows = rows.iter().map(|row| {
+        let window = LocalWindow { begin: row.begin_time.0, end: row.end_time.0 };
+
+        SeasonRow { id: row.schedule_id, window: Some(window) }
+    });
+    let season = current_season(windows, zone, now)?;
+    let row = rows.iter().find(|row| row.schedule_id == season.id)?;
+
+    Some(CurrentSeason {
+        schedule: ScheduleId { id: season.id, repeat: season.repeat },
+        row: (*row).clone(),
+        end: season.end,
+    })
 }
 
 #[cfg(test)]
@@ -41,7 +62,7 @@ mod tests {
 
     fn current_id(now: &str) -> Option<u32> {
         let rows = rows();
-        current_schedule(&rows, TimeZone::default(), at(now)).map(|row| row.schedule_id)
+        season_at(&rows, TimeZone::default(), at(now)).map(|season| season.schedule.id)
     }
 
     #[test]
@@ -51,15 +72,26 @@ mod tests {
     }
 
     #[test]
-    fn no_season_is_current_outside_every_window() {
+    fn no_season_is_current_before_the_first() {
         assert_eq!(current_id("2026-09-01 00:00:00"), None);
-        assert_eq!(current_id("2027-06-01 00:00:00"), None);
     }
 
     #[test]
     fn the_far_future_test_rows_never_match_a_real_date() {
-        assert_eq!(current_id("2026-12-15 00:00:00"), None);
-        assert_eq!(current_id("2099-11-15 00:00:00"), Some(101));
+        assert_eq!(current_id("2098-11-15 00:00:00"), Some(31));
+    }
+
+    #[test]
+    fn past_the_last_row_its_season_runs_again_each_month() {
+        let rows = rows();
+        let season = |now| season_at(&rows, TimeZone::default(), at(now)).unwrap();
+
+        let december = season("2026-12-15 00:00:00");
+        let january = season("2027-01-01 04:00:00");
+
+        assert_eq!(december.schedule, ScheduleId { id: 31, repeat: 1 });
+        assert_eq!(december.end, at("2027-01-01 03:59:59"));
+        assert_eq!(january.schedule, ScheduleId { id: 31, repeat: 2 });
     }
 
     #[test]

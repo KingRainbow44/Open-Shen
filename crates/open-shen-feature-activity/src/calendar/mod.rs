@@ -105,11 +105,11 @@ impl ActivityCalendar {
         self.schedule(schedule).is_some()
     }
 
-    /// The entry of `schedule`, open, ended or still to come.
+    /// The latest entry of `schedule`, open, ended or still to come.
     pub fn schedule(&self, schedule: ActivityScheduleId) -> Option<&ActivityEntry> {
         self.entries
             .iter()
-            .find(|entry| entry.schedule_id == schedule)
+            .rfind(|entry| entry.schedule_id == schedule)
     }
 
     /// Past its end.

@@ -658,7 +658,7 @@ mod tests {
         let mut harness = Harness::new();
         harness.set_tower(skipping_tables());
         set_summary(&mut harness, PREVIOUS_SCHEDULE, full_stars(4));
-        harness.set_now(at("2026-12-20 04:00:00"));
+        harness.set_now(at("2026-12-16 03:59:59"));
 
         let rsp = visit(&mut harness);
 

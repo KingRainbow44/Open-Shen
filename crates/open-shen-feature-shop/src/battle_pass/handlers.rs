@@ -32,7 +32,7 @@ use tracing::warn;
 
 use super::points::add_points;
 use super::purchase;
-use super::schedule::{BattlePassWindows, Season, cycle_at};
+use super::schedule::{Season, cycle_at, season_now};
 use super::{BattlePass, MissionStatus, RewardTag, Track, refresh_code};
 use crate::send_to;
 
@@ -100,10 +100,9 @@ pub(crate) fn send_mission_del(world: &mut World, player: Entity, ids: &[u32]) {
 /// The player's season and its row, when one runs.
 pub(crate) fn current(world: &World, player: Entity) -> Option<(BattlePass, Season)> {
     let pass = world.get::<BattlePass>(player)?.clone();
-    let now = world.resource::<WallClock>().now();
-    let (season_id, season) = world.resource::<BattlePassWindows>().current(now)?;
+    let (season_id, season) = season_now(world)?;
 
-    (pass.season_id == Some(season_id)).then_some((pass, season))
+    pass.runs_in(season_id, season).then_some((pass, season))
 }
 
 /// The pass as the client's schedule message, `None` without a season.

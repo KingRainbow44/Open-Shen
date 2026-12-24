@@ -10,7 +10,6 @@ use open_shen_resources::formula::reward;
 use open_shen_types::{Retcode, RewardId};
 use tracing::{debug, warn};
 
-use crate::ScheduleId;
 use crate::handlers::{notify_detail, page_season};
 use crate::record::{SeasonRecord, record_of};
 
@@ -30,8 +29,7 @@ pub(crate) fn on_take_reward(
         }
     };
 
-    let schedule = ScheduleId(season.schedule_id);
-    let mut record = record_of(world, ctx.player, schedule);
+    let mut record = record_of(world, ctx.player, season.schedule);
     let rounds = record.claimable_rounds(&req.id_list);
     let tarots = record.claimable_tarots(&req.extra_id_list);
     if rounds.is_empty() && tarots.is_empty() {
@@ -43,7 +41,7 @@ pub(crate) fn on_take_reward(
 
     let rows = rounds.iter().map(|round| (*round, 0));
     for (round, tarot) in rows.chain(tarots.iter().map(|tarot| (record.best_round, *tarot))) {
-        grant(world, ctx.player, &season, round, tarot);
+        grant(world, ctx.player, &season.row, round, tarot);
     }
 
     record.taken_rounds.extend(&rounds);
@@ -143,6 +141,7 @@ fn refuse(world: &World, ctx: &HandlerCtx, tab: &str) -> Retcode {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::ScheduleId;
     use crate::testing::*;
 
     fn claim(harness: &mut Harness, rounds: &[u32], tarots: &[u32]) -> RoleCombatTakeRewardRsp {
@@ -157,7 +156,7 @@ mod tests {
     fn recorded() -> Harness {
         let mut harness = Harness::new();
         let record = SeasonRecord {
-            schedule: ScheduleId(SCHEDULE),
+            schedule: FIRST_RUN,
             best_round: 2,
             tarot_count: 1,
             ..SeasonRecord::default()
@@ -188,7 +187,7 @@ mod tests {
         let mut fresh = Harness::new();
         let mut old = recorded();
         let mut record = old.world.get_mut::<SeasonRecord>(old.player).unwrap();
-        record.schedule = ScheduleId(SCHEDULE - 1);
+        record.schedule = ScheduleId { id: SCHEDULE - 1, repeat: 0 };
 
         for harness in [&mut fresh, &mut old] {
             let refused = claim(harness, &[1], &[]);
@@ -202,7 +201,7 @@ mod tests {
         let mut closed = recorded();
         closed.close_theater();
         let mut off_season = recorded();
-        off_season.set_now(at("2027-01-15 12:00:00"));
+        off_season.set_now(at(OFF_SEASON));
         let cases = [
             (closed, Retcode::OPEN_STATE_NOT_OPEN),
             (off_season, Retcode::ROLE_COMBAT_SCHEDULE_NOT_MEET),

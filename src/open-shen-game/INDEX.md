@@ -79,7 +79,7 @@ The game server: world tasks, login and save, offline operations.
   `ConsoleColor` turns the terminal console's colors off with `never`), `SegmentCrcSection`
   (`[game.segment_crc] dir`, unset is off), `DebugSection` (`[game.debug] auto_born`),
   `DailySection` (`[game.daily] timezone`, the host's zone when unset), `ShopSection` (`[game.shop]
-  rotate_anchor` and `free_recharge`, on by default), `[game] echo` (the stub in `src/echo.rs`).
+  rotate_anchor`, `free_recharge` and `automatic_battle_pass`, both on by default), `[game] echo` (the stub in `src/echo.rs`).
 - `src/coop/`: Co-op apply, admission of transfer logins, leave, kick and dissolve, home entry,
   claims and saves, the player search, indexed in `src/coop/INDEX.md`.
 - `src/echo.rs`: `[game] echo`, the gate-only stub `run` serves instead: node presence, ping and

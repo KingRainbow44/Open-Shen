@@ -471,6 +471,8 @@ fn mission(
 fn battle_pass_tables() -> ShopTables {
     let schedule = |id, level_reward_index_id| BattlePassScheduleRow {
         id,
+        begin: None,
+        end: None,
         buy_level_cost_coin_num: LEVEL_COST,
         cycle_list: vec![7, 7, 7],
         level_reward_index_id,
@@ -908,6 +910,25 @@ impl Harness {
             .into_iter()
             .filter_map(|packet| M::try_from(packet).ok())
             .collect()
+    }
+
+    /// Dates the pack's battle pass rows, the others left without a date.
+    pub(crate) fn date_seasons(&mut self, dates: &[(u32, &str, &str)]) {
+        let mut tables = shop_tables();
+        let rows = tables.battle_pass_schedules.iter().map(|row| {
+            let dated = dates.iter().find(|(id, ..)| *id == row.id);
+
+            BattlePassScheduleRow {
+                begin: dated.and_then(|(_, begin, _)| LocalTime::parse(begin)),
+                end: dated.and_then(|(.., end)| LocalTime::parse(end)),
+                ..row.clone()
+            }
+        });
+        tables.battle_pass_schedules = Table::from_rows("schedules", rows.collect()).unwrap();
+
+        let mut pack = test_pack(&[]);
+        pack.set_shop(tables);
+        self.world.resource_mut::<GameData>().0 = Arc::new(pack);
     }
 
     /// Runs `id` from Monday 2026-11-16 04:00 for six weeks.

@@ -46,6 +46,7 @@ message RunBin
   field 20 event_refreshes uint32 implicit
   field 21 chances uint32 repeated
   field 22 effects EffectsBin implicit
+  field 23 schedule_repeat uint32 implicit
 message SeasonRecordBin
   field 1 schedule_id uint32 implicit
   field 2 best_round uint32 implicit
@@ -57,6 +58,7 @@ message SeasonRecordBin
   field 8 taken_tarots uint32 repeated
   field 9 finished_runs uint32 implicit
   field 10 history_round uint32 implicit
+  field 11 schedule_repeat uint32 implicit
 message TarotBin
   field 1 level uint32 implicit
   field 2 is_won bool implicit

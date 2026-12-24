@@ -31,8 +31,12 @@ pub const OPEN_STATE: OpenStateId = OpenStateId(4700);
 /// No 3.4 component, and a test pins it to the game's table.
 const RANK_ROLE_COMBAT: LoginRank = LoginRank(7000);
 
+/// A season: its row, and how often that ran before.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
-pub struct ScheduleId(pub u32);
+pub struct ScheduleId {
+    pub id: u32,
+    pub repeat: u32,
+}
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct DifficultyId(pub u32);

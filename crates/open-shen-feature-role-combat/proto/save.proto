@@ -31,6 +31,8 @@ message RunBin {
   uint32 event_refreshes = 20;
   repeated uint32 chances = 21;
   EffectsBin effects = 22;
+  // How often the season ran before, 0 on the dates its row names.
+  uint32 schedule_repeat = 23;
 }
 
 message CastBin {
@@ -84,4 +86,6 @@ message SeasonRecordBin {
   repeated uint32 taken_tarots = 8;
   uint32 finished_runs = 9;
   uint32 history_round = 10;
+  // As `RunBin.schedule_repeat`.
+  uint32 schedule_repeat = 11;
 }

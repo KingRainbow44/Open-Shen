@@ -8,13 +8,13 @@ use open_shen_player_core::basic;
 use open_shen_resources::RoleCombatTables;
 use open_shen_types::{AvatarId, DungeonId, Retcode};
 
+use crate::OPEN_STATE;
 use crate::fight::level::Act;
 use crate::fight::settle::reset_targets;
 use crate::fight::wave::act_round_key;
-use crate::handlers::{current_row, notify_data};
+use crate::handlers::{current_season, notify_data};
 use crate::run::cast::CastSource;
 use crate::run::{Fight, RoleCombat, Run};
-use crate::{OPEN_STATE, ScheduleId};
 
 /// The act team page's slot count.
 const TEAM_SLOTS: usize = 4;
@@ -55,7 +55,7 @@ pub fn act_dungeon(world: &World, player: Entity) -> Result<DungeonId, Retcode> 
         .get::<RoleCombat>(player)
         .and_then(|role_combat| role_combat.run.as_ref())
         .ok_or(Retcode::FAIL)?;
-    let current = current_row(world).map(|row| ScheduleId(row.schedule_id));
+    let current = current_season(world).map(|season| season.schedule);
     if current != Some(run.schedule) {
         return Err(Retcode::ROLE_COMBAT_SCHEDULE_NOT_MEET);
     }
@@ -79,13 +79,13 @@ fn dungeon_of_act(tables: &RoleCombatTables, run: &Run, act: Act) -> Option<Dung
 
 /// For the game's seam: no season runs, or the player's run belongs to one that no longer does.
 pub fn season_over(world: &World, player: Entity) -> bool {
-    let Some(current) = current_row(world) else {
+    let Some(current) = current_season(world) else {
         return true;
     };
     world
         .get::<RoleCombat>(player)
         .and_then(|role_combat| role_combat.run.as_ref())
-        .is_some_and(|run| run.schedule != ScheduleId(current.schedule_id))
+        .is_some_and(|run| run.schedule != current.schedule)
 }
 
 /// For the game's seam once the player was sent into `dungeon`: the fight starts on arrival.
@@ -196,6 +196,7 @@ pub fn act_team(world: &World, player: Entity) -> Vec<CastSource> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::ScheduleId;
     use crate::run::RunState;
     use crate::testing::*;
 
@@ -247,7 +248,7 @@ mod tests {
         let mut closed = picked();
         closed.close_theater();
         let mut off_season = picked();
-        off_season.set_now(at("2027-01-15 12:00:00"));
+        off_season.set_now(at(OFF_SEASON));
         let mut finished = picked();
         change_run(&mut finished, |run| run.state = RunState::AllFinish);
 
@@ -265,11 +266,13 @@ mod tests {
         let mut harness = picked();
 
         assert!(!season_over(&harness.world, harness.player));
-        change_run(&mut harness, |run| run.schedule = ScheduleId(SCHEDULE - 1));
+        change_run(&mut harness, |run| {
+            run.schedule = ScheduleId { id: SCHEDULE, repeat: 1 }
+        });
         assert!(season_over(&harness.world, harness.player));
 
         let mut off_season = picked();
-        off_season.set_now(at("2027-01-15 12:00:00"));
+        off_season.set_now(at(OFF_SEASON));
         assert!(season_over(&off_season.world, off_season.player));
     }
 

@@ -5,7 +5,7 @@ pub(crate) mod claim;
 use open_shen_ecs::prelude::*;
 
 use crate::ScheduleId;
-use crate::handlers::current_row;
+use crate::handlers::current_season;
 use crate::run::{RoleCombat, Run};
 
 /// Player entity: the best run of the season and the rewards taken for it.
@@ -59,7 +59,7 @@ impl SeasonRecord {
 
 /// Counts the player's ended run, unless its season is over.
 pub(crate) fn close_run(world: &mut World, player: Entity) {
-    let current = current_row(world).map(|row| ScheduleId(row.schedule_id));
+    let current = current_season(world).map(|season| season.schedule);
     let run = world
         .get::<RoleCombat>(player)
         .and_then(|role_combat| role_combat.run.clone());
@@ -116,15 +116,20 @@ mod tests {
     #[test]
     fn a_new_season_starts_over_and_keeps_the_counts_over_all_seasons() {
         let mut record = SeasonRecord {
-            schedule: ScheduleId(30),
+            schedule: ScheduleId { id: 30, repeat: 0 },
             ..SeasonRecord::default()
         };
         record.count(&run(3, &[1]));
         record.taken_rounds = vec![1, 2];
 
-        record.enter_season(ScheduleId(31));
+        let mut again = record.clone();
 
-        assert_eq!((record.best_round, record.taken_rounds.len()), (0, 0));
-        assert_eq!((record.finished_runs, record.history_round), (1, 3));
+        record.enter_season(ScheduleId { id: 31, repeat: 0 });
+        again.enter_season(ScheduleId { id: 30, repeat: 1 });
+
+        for record in [record, again] {
+            assert_eq!((record.best_round, record.taken_rounds.len()), (0, 0));
+            assert_eq!((record.finished_runs, record.history_round), (1, 3));
+        }
     }
 }
