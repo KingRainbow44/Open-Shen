@@ -9,6 +9,7 @@ mod miracle_ring;
 mod place;
 #[cfg(feature = "feature-exploration")]
 mod seeker;
+mod tea_table;
 #[cfg(feature = "feature-exploration")]
 mod toy_crystal;
 #[cfg(feature = "feature-activity")]
@@ -113,6 +114,7 @@ pub(super) fn register(r: &mut Registrar) {
 
 pub(super) fn register_quest(r: &mut Registrar) {
     r.on_event(slots_changed);
+    r.on_event(tea_table::party_began);
     r.init_world(|world, _| install_quest_reads(world));
 }
 
@@ -903,15 +905,27 @@ fn spawn(world: &mut World, player: Entity, uid: Uid, placing: Placing) -> Resul
 
 /// A creator's gadget is swept for distance, a placed one dies at its lasting time.
 fn start_lifetime(world: &mut World, entity: Entity, source: Source, lasting: Option<Duration>) {
-    let (delay, repeat, callback): (Duration, Repeat, TimerFn) = match (source, lasting) {
-        (Source::Creator, _) => (
-            DISTANCE_SWEEP,
-            Repeat::Every(DISTANCE_SWEEP),
-            sweep_far_away,
-        ),
-        (Source::Placed | Source::Bonfire, Some(lasting)) => (lasting, Repeat::Once, lasting_ended),
-        _ => return,
-    };
+    match (source, lasting) {
+        (Source::Creator, _) => {
+            let every = Repeat::Every(DISTANCE_SWEEP);
+            start_timer(world, entity, DISTANCE_SWEEP, every, sweep_far_away);
+        }
+        (Source::Placed | Source::Bonfire, Some(lasting)) => end_after(world, entity, lasting),
+        _ => {}
+    }
+}
+
+fn end_after(world: &mut World, entity: Entity, delay: Duration) {
+    start_timer(world, entity, delay, Repeat::Once, lasting_ended);
+}
+
+fn start_timer(
+    world: &mut World,
+    entity: Entity,
+    delay: Duration,
+    repeat: Repeat,
+    callback: TimerFn,
+) {
     let spec = TimerSpec {
         clock: Clock::Wall,
         delay,
