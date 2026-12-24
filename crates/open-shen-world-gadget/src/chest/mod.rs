@@ -135,7 +135,8 @@ impl Chest {
                 .filter(|id| *id != 0)
                 .map(DropId),
             drop_tag: fixed_tag.or_else(|| script.and_then(|script| script.drop_tag.clone())),
-            level: script.map_or(0, |script| script.level),
+            // A script line without a level reads as 0, below every tag's first row.
+            level: script.map_or(0, |script| script.level.max(1)),
             kind: match script {
                 Some(script) if script.boss_chest.is_some() => ChestKind::Boss,
                 Some(script) if script.is_blossom_chest => ChestKind::Blossom,
@@ -1081,9 +1082,10 @@ mod tests {
     }
 
     #[test]
-    fn a_drop_tag_below_its_lowest_min_level_falls_back_at_level_one() {
+    fn a_chest_without_a_level_pays_its_drop_tag_at_level_one() {
         let (harness, _, chest) = harness_at(0, ", drop_tag = \"low chest\"");
-        assert_eq!(planned_reward(&harness, chest), common_fallback());
+        let level_one = chest_roll(DropId(3001), 1, BIG_WORLD_CHEST);
+        assert_eq!(planned_reward(&harness, chest), level_one);
     }
 
     #[test]
