@@ -716,6 +716,7 @@ fn refused(cx: &ScriptCx, group_id: u32, config_id: u32, error: GadgetError) -> 
         | GadgetError::NotAPlatform(_)
         | GadgetError::NotAGear(_)
         | GadgetError::NotAMonster(_)
+        | GadgetError::NotACurveGadget(_)
         | GadgetError::UnknownRoute(_)
         | GadgetError::FixedRoute(_)
         | GadgetError::Started(_) => {

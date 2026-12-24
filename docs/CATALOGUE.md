@@ -4160,6 +4160,14 @@ Crates: world-group (`region.rs`). Plans: 046. Milestones: M2, M5.
     is two-coloured, the button changes back and both spirits stand at their places again.
   - [ ] **In-game:** touch a yellow or purple arkhe seed in Fontaine; the orb circles the avatar and
     the next normal attack hits with that arkhe. Left alone, the orb is gone after 60 s.
+- [x] **WLD-463** `ScriptLib.MoveGadgetOnCurve` sends a group's `CurveMoveGadget` (a white kuuhenki, a golem)
+  along one of the client's own curves, with the state the Snezhnaya trains get. The pack doesn't
+  need the curve, the client moves the gadget itself.
+  - crates: world-gadget (`snezhnaya_train/curve.rs`), script-world-gadget (`gadget/platform.rs`)
+  - unit-tested: world-gadget `a_curve_gadget_starts_on_the_named_curve_for_who_sees_it`,
+    `a_gadget_of_another_type_stays_where_it_is`
+  - [ ] **In-game:** quest step 7600525 at 1664 204 11130 in scene 3; the kuuhenki flies up to
+    1632 225 11089 in a curve in about five seconds, and on into the mirror once the player is there.
 - [x] **WLD-451** A monster or gadget is born with the `SGV_` values its script line names in
   `server_global_value_config`, before its first appear: thermometers, grass seals, light puzzles,
   tower defence layers and the maglev's boarding points read theirs.
