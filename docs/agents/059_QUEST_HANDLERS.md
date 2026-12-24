@@ -4013,3 +4013,12 @@ under its own feature (QST-214 for `PRESENT_AT_SPECIFIC_SCENE`, and so on).
   Tests `every_exec_that_lends_at_the_start_keeps_its_team_until_the_main_takes_it_back`,
   `a_lent_team_goes_and_its_lock_with_it_as_the_step_fails_or_is_rolled_back` and
   `a_step_started_again_after_a_relog_has_its_locked_team_again`. In-game: QST-69 and QST-76.
+- [12-24-2026] (05:15:00) `PARENT_QUEST_STATE_EQUAL` on `fix/page-quests-in-game`: the 11-29 13:19 reading
+  of state 0 is taken back. A main with no record meets no state; 0 is a main under way.
+  - Seen in game: 7700003 (`FINISH_PLOT` or any of mains 77001 to 77004 in state 0, `LOGIC_OR`) ended as it
+    began, before a player could pick a day. In play it waits for its scene.
+  - 60214 has 0 as its finish and 1 as its fail, so the pair reads "under way" and "over". It waits while
+    main 70102 never started; no other step's accept conds name it, so 602 goes on.
+  - A main's record going away no longer moves the content; its start still does.
+  Tests `a_main_meets_state_0_only_while_it_is_under_way`, `a_step_on_state_0_waits_until_its_main_starts`
+  and `a_main_dropped_moves_no_step_waiting_on_its_state_0`. In-game: QST-286 and QST-323.

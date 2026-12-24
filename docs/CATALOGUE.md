@@ -10252,13 +10252,14 @@ Crates: player-quest (`notify.rs`, `vars/mod.rs`, `vars/time.rs`, `chapter/mod.r
     `a_start_accepts_the_first_step_and_a_finished_story_reads_finished`,
     `a_start_focuses_the_story_where_focus_mode_is_open`,
     `a_story_not_open_running_or_unknown_is_refused`; resources
-    `an_event_archive_reads_its_scrambled_columns`
-  - partial: the state, the start and the focus / the request's own reply, which has no name in 7.3 yet; the
-    accept rows of the first story are inferred
+    `an_event_archive_reads_its_scrambled_columns`; pack test `every_main_a_page_starts_is_startable`
+  - partial: the accept rows of the first story are inferred
   - [ ] **In-game:** with quest 39604 finished and `openstate @<uid> 6017 1`, open the quest menu's Quest
     Overview, Event Quests; the second and third stories show Available. Begin the second; step 4022201
     ("The Realm of Clouds") enters the log, is tracked and has focus mode on, and the entry reads running
     after a relog.
+    - FAIL 2026-12-24 QST-320: Begin on 101002 and 101003 was refused, as their first steps have no accept
+      row; they count as page starts now, to be run again.
 - [x] **QST-321** The book of clues and evidence of the Fontaine trials (events 4001, 4004, 4015, 4021 and
   74113 of `QuestEventsConfigData`): `QuestEventsInfoNotify` lists each event's unlocked entries and its
   questions in the burst and when `UNLOCK_EVENTS_ITEM` adds one. `QuestEventsGiveItemReq` answers a question
@@ -10296,6 +10297,10 @@ Crates: player-quest (`notify.rs`, `vars/mod.rs`, `vars/time.rs`, `chapter/mod.r
   - [ ] **In-game:** with quest 600803 finished, place Sandrone's Portable Tea Table
     (`give @<uid> 220132 1`), write an invitation to Columbina; the notes show it in progress, step 7618002
     enters the log, and the next letter says 20 hours.
+  - [ ] **In-game:** invite Albedo and go to his campsite; at step 7011402 place the table from the quick-use
+    slot, and the party can be started at it.
+    - FAIL 2026-12-24 QST-322: placing the table was refused (684), as its widget class was not known;
+      it places a gadget like the teapot now, to be run again.
   - [ ] **In-game:** finish it, then send the invitation again from the Tea Party Notes; its repeat
     (main 76225 for party 2) starts, and Cancel Quest takes it out of the log.
 - [x] **QST-323** Odette's schedule (mains 77000 to 77013, 77235 to 77237; `QuestSchedule*ExcelConfigData`):
@@ -10308,6 +10313,7 @@ Crates: player-quest (`notify.rs`, `vars/mod.rs`, `vars/time.rs`, `chapter/mod.r
   - crates: player-quest (`pages/schedule/`), resources (`excel/quest/schedule.rs`)
   - plan: 102
   - unit-tested: player-quest `the_opening_quest_opens_the_first_day`,
+    `the_opening_quest_starts_no_day_before_a_pick`,
     `a_picked_schedule_starts_its_quest_and_its_end_brings_the_event`,
     `a_repeated_press_moves_the_day_only_once`,
     `the_last_story_tells_an_ending_and_puts_incentive_mode_in_reach`,
@@ -10326,7 +10332,9 @@ Crates: player-quest (`notify.rs`, `vars/mod.rs`, `vars/time.rs`, `chapter/mod.r
   - partial: the odds of a perfect day are our guess, 20 in 100 (server data, 079 "Schedule page odds")
   - [ ] **In-game:** finish step 7700001; the schedule page opens on day 1 with energy 100. Pick Fan Meeting:
     step 7700101 enters the log; finish its main, and the event dialog opens, then Today's Results with
-    the changes, then day 2.
+    the changes, then day 2. An ordinary result takes 30 energy, a perfect one none.
+    - FAIL 2026-12-24 QST-323: step 7700003 ended as it began and started 7700101 and 7700401 before any
+      pick; it waits for its own scene now, and only a pick starts a day, to be run again.
   - [ ] **In-game:** play to day 14 (`quest finish` for each day's main); the ending dialog names an ending,
     the album holds it after a relog, and the page starts again from day 1 with the incentive switch.
 - [x] **QST-326** The Field Notes of the Snezhnayan mines: `SET_WORKER_NOTEBOOK_DATA_VALUE` (14 steps of mains
@@ -10956,7 +10964,7 @@ Crates: player-quest (`gate/mod.rs`, `gate/report.rs`, `gate/handler.rs`), game 
   - [x] **In-game:** `QUEST_CONTENT_OBTAIN_MATERIAL_WITH_SUBTYPE`: `quest accept @<uid> 40702 force` (main 407, Liyue Game) and obtain a material of 3.4 material type 9 (`give @<uid> 100121 2`); its progress rises by the amount and 40702 finishes on the material alone, without its plot: its finish list is `LOGIC_OR` (official 3.4) between this content and `FINISH_PLOT`.
   - [x] **In-game:** `QUEST_CONTENT_OBTAIN_VARIOUS_ITEM`: `quest accept @<uid> 7165202 force` (main 71652, Mr. Melancholy) and obtain any of the listed items (200201 to 200232); each one moves its progress and 7165202 finishes at its count.
   - [x] **In-game:** `QUEST_CONTENT_PARENT_QUEST_STATE_EQUAL`: `quest accept @<uid> 7604502 force` (main 76045), then finish main 76098 (`quest accept @<uid> 7609801 force`, `quest finish @<uid> 7609801`); 7604502 finishes as 76098 ends.
-  - [x] **In-game:** `QUEST_CONTENT_PARENT_QUEST_STATE_EQUAL` on state 0: never having accepted main 70102, `quest accept @<uid> 60214 force` (main 602); 60214 finishes at once on its `[70102, 0]` content, as a main with no record reads state 0.
+  - [ ] **In-game:** `QUEST_CONTENT_PARENT_QUEST_STATE_EQUAL` on state 0: never having accepted main 70102, `quest accept @<uid> 60214 force` (main 602); 60214 waits, as only a main under way reads state 0. Then `quest accept @<uid> 7010226 force`; 60214 finishes.
   - [x] **In-game:** `QUEST_CONTENT_PRESENT_AT_SPECIFIC_SCENE`: `quest accept @<uid> 49008 force` (main 490, Master's Day Off) and enter scene 1009; 49008 finishes as it loads, and also at once when forced while standing in it.
   - [ ] **In-game:** `QUEST_CONTENT_QUEST_CHECK_EQUAL`: `quest accept @<uid> 1918220 force` (main 19182, Mask) and pass check 1005; 1918220 finishes.
     - waiting: server data (079 "Quest check rolls": the die, the bonuses and the success rule)
@@ -11278,7 +11286,6 @@ Crates: player-quest (`talk/mod.rs`, `persist/tasks.rs`). Plans: 060. Milestone:
   `AnecdoteRefreshNotify` gets the anecdotes again.
   - crates: player-quest (`talk/anecdote/`), resources (`excel/quest/anecdote.rs`)
   - plan: 102
-  - partial: the claim's own reply has no name in 7.3 yet, so the page learns of it from the reward notify
   - unit-tested: player-quest `a_wish_needs_the_guide_quest_and_an_npc_with_an_anecdote`,
     `a_wish_brings_back_a_finished_anecdote_which_then_ends_it`,
     `a_repeated_anecdote_pays_no_second_stamp`, `a_second_wish_waits_out_the_cooldown`,

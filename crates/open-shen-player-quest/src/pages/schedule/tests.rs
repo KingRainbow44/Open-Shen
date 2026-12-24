@@ -80,6 +80,13 @@ fn the_opening_quest_opens_the_first_day() {
 }
 
 #[test]
+fn the_opening_quest_starts_no_day_before_a_pick() {
+    let harness = opened();
+
+    assert!(harness.book().quest(PAGE_QUEST).is_none());
+}
+
+#[test]
 fn a_picked_schedule_starts_its_quest_and_its_end_brings_the_event() {
     let mut harness = opened();
 

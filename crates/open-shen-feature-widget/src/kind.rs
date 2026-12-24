@@ -73,6 +73,8 @@ const RECOVERED_TYPES: &[(&str, &str)] = &[
     ("HFCFOMFPEFM", "ConfigWidgetToyCreateGadgetBase"),
     ("HIPJMEDMBNO", "ConfigWidgetToyMiracleRing"),
     ("HNCFFPEJDPL", "ConfigWidgetToyGadgetBuilder"),
+    // Sandrone's tea table: its placing sends `creator_info` too.
+    ("IGNGDDODCAN", "ConfigWidgetToyTeaTable"),
     ("JPOOPJPKPOC", "ConfigWidgetToyBlessingCamera"),
     ("LAGGOAJNAML", "ConfigWidgetUseAttachAbilityGroup"),
     ("LHBECPIOJCM", "ConfigWidgetToyTreasureMapDetector"),
@@ -94,7 +96,7 @@ pub fn kind_of_type(name: &str) -> Option<WidgetKind> {
         "AnchorPoint" => WidgetKind::AnchorPoint,
         "Bonfire" => WidgetKind::Bonfire,
         "LunchBox" => WidgetKind::LunchBox,
-        "AdeptiAbode" => WidgetKind::GadgetCreator,
+        "AdeptiAbode" | "TeaTable" => WidgetKind::GadgetCreator,
         "GadgetBuilder" => WidgetKind::GadgetBuilder,
         "OpenPage" => WidgetKind::OpenPage,
         "Instrument" => WidgetKind::ToyInstrument,
@@ -271,6 +273,12 @@ mod tests {
     fn the_adepti_abode_is_a_gadget_creator() {
         let abode = row(220040, "ConfigWidgetToyAdeptiAbode", None);
         assert_eq!(kind_of(&abode), Some(WidgetKind::GadgetCreator));
+    }
+
+    #[test]
+    fn the_tea_table_is_a_gadget_creator() {
+        let table = row(220132, "IGNGDDODCAN", None);
+        assert_eq!(kind_of(&table), Some(WidgetKind::GadgetCreator));
     }
 
     #[test]

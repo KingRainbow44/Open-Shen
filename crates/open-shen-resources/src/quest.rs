@@ -264,8 +264,22 @@ impl QuestTables {
         self.entrances.get(&main).map_or(&[], Vec::as_slice)
     }
 
-    /// Only the tea party's menu or the schedule page starts this step.
+    /// The step an ended event's story starts at.
+    pub fn event_story_start(&self, row: &QuestEventArchiveRow) -> Option<QuestId> {
+        let main = row.mains.first()?;
+        self.subs_of(*main).first().copied()
+    }
+
+    /// A page may start this step, whatever its accept conds say.
     pub fn starts_from_page(&self, quest: QuestId) -> bool {
+        let mut stories = self.event_archives.iter();
+        let is_story = stories.any(|row| self.event_story_start(row) == Some(quest));
+
+        is_story || self.starts_only_from_page(quest)
+    }
+
+    /// Only the tea party's menu or the schedule page starts this step.
+    pub fn starts_only_from_page(&self, quest: QuestId) -> bool {
         let tea_party = self
             .tea_parties
             .iter()

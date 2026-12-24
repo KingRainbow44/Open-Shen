@@ -102,12 +102,16 @@ pub(crate) const EVENTS_GIVING: u32 = 400_101;
 /// Made up: its finish opens the schedule page.
 pub(crate) const SCHEDULE_MAIN: MainQuestId = MainQuestId(1990);
 pub(crate) const SCHEDULE_OPENER: QuestId = QuestId(199_001);
-/// Made up: mains only a page starts, their first steps without an accept row as in the pack.
+/// Made up: mains only a page starts. The first has an accept row all the same, as 7700101 does.
 pub(crate) const PAGE_MAIN: MainQuestId = MainQuestId(1991);
 pub(crate) const PAGE_QUEST: QuestId = QuestId(199_101);
 pub(crate) const PAGE_NEXT: QuestId = QuestId(199_102);
 pub(crate) const PAGE_STORY_MAIN: MainQuestId = MainQuestId(1992);
 pub(crate) const PAGE_STORY: QuestId = QuestId(199_201);
+/// Made up: `EVENT_ARCHIVE`'s story, its first step without an accept row as 4022201.
+pub(crate) const STORY_MAIN: MainQuestId = MainQuestId(1993);
+pub(crate) const STORY_QUEST: QuestId = QuestId(199_301);
+pub(crate) const STORY_NEXT: QuestId = QuestId(199_302);
 /// 7.3's fan meeting and rest day of the schedule page.
 pub(crate) const FAN_MEETING: u32 = 1;
 pub(crate) const REST: u32 = 4;
@@ -321,7 +325,7 @@ pub(crate) const ROWLESS_REWIND: QuestId = QuestId(97502);
 /// Accepted only by a GM: shaped like 7604502, it finishes once `MAIN` has finished.
 pub(crate) const PARENT_WAIT_QUEST: QuestId = QuestId(97601);
 const PARENT_WAIT_MAIN: MainQuestId = MainQuestId(976);
-/// Accepted only by a GM: shaped like 60214, it finishes while `MAIN` reads state 0.
+/// Accepted only by a GM: shaped like 60214, it finishes while `MAIN` is under way.
 pub(crate) const PARENT_NONE_QUEST: QuestId = QuestId(97701);
 const PARENT_NONE_MAIN: MainQuestId = MainQuestId(977);
 /// Accepted only by a GM: shaped like 400625, it finishes once events items 10101 and 10107 are.
@@ -1163,6 +1167,7 @@ pub(crate) fn test_tables() -> QuestTables {
         main_row(SCHEDULE_MAIN, PlayMode::All),
         main_row(PAGE_MAIN, PlayMode::All),
         main_row(PAGE_STORY_MAIN, PlayMode::All),
+        main_row(STORY_MAIN, PlayMode::All),
         main_row(SHARER_MAIN, PlayMode::All),
         main_row(WAITER_MAIN, PlayMode::All),
         main_row(SECOND_WAITER_MAIN, PlayMode::All),
@@ -1296,7 +1301,7 @@ pub(crate) fn test_tables() -> QuestTables {
     tables.quick_launches = Table::from_rows("quick launches", launches).unwrap();
     let archive = QuestEventArchiveRow {
         id: EVENT_ARCHIVE,
-        mains: vec![MAIN],
+        mains: vec![STORY_MAIN],
         pre_quest_id_list: vec![PRE_ARCHIVE_QUEST],
         open_states: vec![6017],
     };
@@ -2629,6 +2634,15 @@ fn occupancy_subs(state: &dyn Fn(QuestId, QuestState) -> Vec<QuestCond>) -> Vec<
             state(PAGE_QUEST, QuestState::Finished),
         )
     };
+    let story_next = SubQuestRow {
+        finish_parent: true,
+        ..sub(
+            STORY_NEXT,
+            STORY_MAIN,
+            2,
+            state(STORY_QUEST, QuestState::Finished),
+        )
+    };
     let page_story = SubQuestRow {
         finish_parent: true,
         ..from_page(PAGE_STORY, PAGE_STORY_MAIN)
@@ -2670,9 +2684,19 @@ fn occupancy_subs(state: &dyn Fn(QuestId, QuestState) -> Vec<QuestCond>) -> Vec<
 
     vec![
         opener,
-        from_page(PAGE_QUEST, PAGE_MAIN),
+        SubQuestRow {
+            is_rewind: true,
+            ..sub(
+                PAGE_QUEST,
+                PAGE_MAIN,
+                1,
+                state(SCHEDULE_OPENER, QuestState::Finished),
+            )
+        },
         page_next,
         page_story,
+        from_page(STORY_QUEST, STORY_MAIN),
+        story_next,
         holder,
         sharer,
         waiter,
