@@ -121,7 +121,7 @@ pub fn count_output(world: &mut World, player: Entity, items: &[ItemCount], limi
 pub enum RollError {
     #[error(transparent)]
     Drop(#[from] DropError),
-    #[error("drop {0} refused: the rolls pass its row's counts")]
+    #[error("drop {0} refused by the output control")]
     Refused(DropId),
 }
 
