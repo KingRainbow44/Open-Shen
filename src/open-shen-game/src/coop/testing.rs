@@ -71,13 +71,17 @@ const RECORDER: Plugin = Plugin {
 /// The game's own plugins with the core pair, as a stock build registers them, and a recorder.
 pub(crate) fn owned_registry() -> Registry {
     let mut registrar = Registrar::new();
+    add_game(&mut registrar);
+
+    registrar.finish().unwrap()
+}
+
+pub(crate) fn add_game(registrar: &mut Registrar) {
     registrar.add(crate::login::plugin());
     registrar.add(super::plugin());
     registrar.add(crate::seam::PLUGIN);
     registrar.add(RECORDER);
     registrar.persist(LEVEL);
-
-    registrar.finish().unwrap()
 }
 
 pub(crate) fn registry() -> Arc<Registry> {

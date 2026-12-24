@@ -4029,3 +4029,13 @@ under its own feature (QST-214 for `PRESENT_AT_SPECIFIC_SCENE`, and so on).
   `QuestAbyssWarDataNotify` (7.3 25757). 5011 and 5012 tell the hotspot the
   player picked by it. A server without the kind counts it met, so both branches start there as before.
 
+- [12-24-2026] (00:57:00) `ChangeAvatarByQuest` on `feat/server-ability-actions` (QST-328): the action
+  holds a number from 1 to 4 and quest ids. The fights lend a team of up to four led by the Traveler
+  (601625, 703740, 703705), and the abilities use 1 where their names say player and 2 where they
+  name Anastasya or Nicole, so the number is read as the place in the team. The switch goes out as an
+  ordinary scene team update.
+  `SwitchTrialPlayerElement` (24 uses, 7.3 only) names a depot, 501 to 508 or 701 to 708, for the
+  Gnosis phase of the same main 7037 (dungeon 177). It needs a lent Traveler, so a mirror lock whose
+  second number is 1 (7037, 15036, 15038, 6036) now lends by force, as 3.4 reads that place in
+  `GRANT_TRIAL_AVATAR`; 0 (6016) and 2 (40257, 76173) still compare. Main 76202 releases a lent team but no row lends one, so its fight has
+  nobody at place 2 yet.

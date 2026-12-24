@@ -5,12 +5,13 @@ use open_shen_proto::game::{AvatarSkillDepotChangeNotify, Retcode};
 use open_shen_resources::{AvatarIdentityType, AvatarTables, WorldAreaType};
 use open_shen_types::{ElementType, Guid, SceneId, SceneType, SkillDepotId};
 
+use crate::avatar::trial::TrialAvatar;
 use crate::avatar::{AvatarCore, AvatarDepots, info, props};
 use crate::event::{PlayerEventKind, emit_player};
 use crate::scene_progress::is_area_unlocked;
 use crate::team::facts::WorldFacts;
 
-/// Built only by `check_change_element_to`.
+/// Built only by the checks here.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct DepotPlan {
     avatar: Entity,
@@ -87,6 +88,35 @@ pub fn check_change_element_to(
 
     let depot = element_depot(data.avatar(), &row.cand_skill_depot_ids, element)?;
     if depot == current {
+        return Err(Retcode::SKILL_DEPOT_IS_THE_SAME);
+    }
+
+    Ok(DepotPlan { avatar, depot })
+}
+
+/// A lent Traveler of the team may change to any depot of its own, as a quest fight asks.
+pub fn check_change_trial_depot(
+    world: &World,
+    player: Entity,
+    depot: SkillDepotId,
+) -> Result<DepotPlan, Retcode> {
+    let data = world.resource::<GameData>().0.clone();
+    let holds = |avatar: Entity| {
+        let avatar_id = world.get::<Avatar>(avatar).map(|avatar| avatar.avatar_id);
+        let row = avatar_id.and_then(|avatar_id| data.avatar().avatars.get(avatar_id));
+        row.is_some_and(|row| row.cand_skill_depot_ids.contains(&depot))
+    };
+
+    let team = world.get::<ActiveTeam>(player).ok_or(Retcode::FAIL)?;
+    let lent = team
+        .avatars
+        .iter()
+        .copied()
+        .find(|avatar| world.get::<TrialAvatar>(*avatar).is_some() && holds(*avatar));
+    let avatar = lent.ok_or(Retcode::CAN_NOT_FIND_AVATAR)?;
+
+    let depots = world.get::<AvatarDepots>(avatar).ok_or(Retcode::FAIL)?;
+    if depots.current == depot {
         return Err(Retcode::SKILL_DEPOT_IS_THE_SAME);
     }
 
@@ -206,15 +236,16 @@ fn element_depot(
 #[cfg(test)]
 mod tests {
     use open_shen_proto::game::{ActionReasonType, AvatarSkillInfoNotify};
-    use open_shen_types::{SkillId, Uid};
+    use open_shen_types::{MainQuestId, QuestId, SkillId, Uid};
 
     use super::*;
     use crate::avatar::props::depot_abilities;
     use crate::avatar::skill::TalentId;
+    use crate::avatar::trial::TrialGrant;
     use crate::avatar::{AddNotify, WorldAvatarView, by_id, obtain};
     use crate::basic::born::set_born_data;
     use crate::basic::testing::{
-        AETHER, AETHER_WIND_DEPOT, CAND_DEPOT_AVATAR, Harness, TALENTS, UID,
+        AETHER, AETHER_TRIAL, AETHER_WIND_DEPOT, CAND_DEPOT_AVATAR, Harness, TALENTS, UID,
     };
     use crate::scene_progress::tests::{DUNGEON, OTHER_WORLD, TEYVAT};
     use crate::scene_progress::unlock_area;
@@ -395,6 +426,27 @@ mod tests {
         assert_eq!(notifies.len(), 1);
         assert_eq!(notifies[0].0, Recipient::Player(UID));
         assert_eq!(notifies[0].1.skill_depot_id, AETHER_WIND_DEPOT.0);
+        assert_eq!(again, Err(Retcode::SKILL_DEPOT_IS_THE_SAME));
+    }
+
+    #[test]
+    fn only_a_lent_traveler_changes_to_a_depot_a_quest_fight_names() {
+        let (mut harness, avatar) = born();
+        let player = harness.player;
+        let own = check_change_trial_depot(&harness.world, player, AETHER_WIND_DEPOT);
+
+        let grant = TrialGrant::Quest { main: MainQuestId(7037), quest: QuestId(703740) };
+        let lent = TrialAvatar { trial_id: AETHER_TRIAL, grant };
+        harness.world.entity_mut(avatar).insert(lent);
+        let plan = check_change_trial_depot(&harness.world, player, AETHER_WIND_DEPOT);
+        let foreign = check_change_trial_depot(&harness.world, player, SkillDepotId(702));
+        change_element(&mut harness.world, plan.unwrap());
+
+        assert_eq!(own, Err(Retcode::CAN_NOT_FIND_AVATAR));
+        assert_eq!(foreign, Err(Retcode::CAN_NOT_FIND_AVATAR));
+        let depots = harness.world.get::<AvatarDepots>(avatar).unwrap();
+        assert_eq!(depots.current, AETHER_WIND_DEPOT);
+        let again = check_change_trial_depot(&harness.world, player, AETHER_WIND_DEPOT);
         assert_eq!(again, Err(Retcode::SKILL_DEPOT_IS_THE_SAME));
     }
 

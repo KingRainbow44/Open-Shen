@@ -10813,6 +10813,17 @@ Crates: player-quest (`exec/mod.rs`, `exec/`, `intent.rs`), game (seam `quest/ex
   - [ ] **In-game:** with a levelled, equipped own Traveler on the team, finish 1503607 (main 15036),
     1503802 (15038) or 603605 (6036); the lent Traveler takes the own one's place. After the step that
     unlocks the team the own Traveler is back with the same level, weapon and artifacts.
+- [x] **QST-328** Quest fights that switch the avatar or its element (ability actions `ChangeAvatarByQuest` and `SwitchTrialPlayerElement`, which the 7.3 client only passes on): while one of the action's quests runs, the player's avatar at the action's position (from 1) in the team comes to the front, with no switch cooldown. Used by Dottore's fight in main 6016, the Metatron's in main 7037 and Nicole's in 76202, all on a lent team led by the Traveler. The position is inferred from those teams and the abilities' own names. Only the sender's own team moves; a dead avatar, a missing place or a scene entry leaves it as it is. In the last phase of 7037's fight the lent Traveler takes the skill depot each Gnosis names, its energy emptied first as at a statue; the player's own Traveler never changes.
+  - unit-tested: game `a_running_fight_puts_the_avatar_at_its_position_in_front`, `a_quest_that_does_not_run_switches_nobody`, `a_position_outside_the_team_or_of_a_dead_avatar_switches_nobody`; player-core `only_a_lent_traveler_changes_to_a_depot_a_quest_fight_names`; resources `a_quest_avatar_change_reads_its_position_and_quests_in_both_clients_names`, `a_lent_travelers_element_switch_reads_its_depot`
+  - see also: QST-76
+  - [ ] **In-game:** in main 7037 finish 703705 inside dungeon 177, so the Traveler and trial 10097 are
+    the team, and fight on through 703706 and 703707; the fight brings the Traveler to the front in the
+    first and the other one in the second, without a key press.
+  - [ ] **In-game:** fight Dottore in step 601618 of main 6016; each time he takes a character, the next
+    one of the lent four comes to the front: the fourth, the third, the second, then the Traveler.
+  - [ ] **In-game:** in the last phase of main 7037's fight pick a Gnosis; the Traveler's skill and burst
+    icons change to that element at once and the burst is ready. After the fight the own Traveler still
+    has its old element. Do it on an account whose own Traveler is strong and on the team.
 - [x] **QST-221** The post-3.4 `ENTER_VEHICLE` exec seats the player in a vehicle, built on an assumed reading (059 Progress 11-30): its gadget is summoned as the player's vehicle in its scene at the placed pose or named dummy point (world-gadget's `create_player_vehicle`, an older one of the gadget dying), in the player's own world only, and the player takes the driver seat when standing in that scene within the enter distance (`CONST_VALUE_VEHICLE_CONFIG` slot 0), else stays on foot. A quest-summoned vehicle is never saved.
   - crates: player-quest (`exec/world/vehicle.rs`, `intent.rs`), game (seam `quest/vehicle.rs`), world-gadget (`vehicle/mod.rs`)
   - unit-tested: player-quest `enter_vehicle_summons_at_a_placed_or_named_point_with_the_player_driving`, `a_vehicle_exec_with_a_bad_point_or_outside_the_own_world_asks_for_nothing`; world-gadget `a_quest_vehicle_stays_out_of_the_owners_save`; game `a_driver_past_the_enter_distance_is_not_seated`

@@ -1,5 +1,6 @@
 //! World events into quest triggers and daily progress, and the quest's world reads and intents.
 
+mod avatar_switch;
 pub(super) mod entity;
 pub(super) mod exec;
 pub(super) mod rand_task;
@@ -95,6 +96,9 @@ pub(super) fn register(r: &mut Registrar) {
 
     r.on_intent(register_scene_range);
     r.on_intent(unregister_scene_range);
+    if r.has(open_shen_world_ability::PLUGIN.name) {
+        avatar_switch::register(r);
+    }
 }
 
 #[cfg(feature = "world-play")]
