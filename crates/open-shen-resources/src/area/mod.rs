@@ -44,6 +44,7 @@ use crate::excel::avatar::{
     AvatarWeaponSkinRow, ExpeditionRow, FetterCardRow, FetterLevelRow, FetterRow, ProudSkillRow,
     QualityType, TrialAvatarRow, TrialAvatarTemplateRow, TrialReliquaryRow,
 };
+use crate::excel::char_master::{CharMasterKeyRow, CharMasterLevelRow, CharMasterOverallRow};
 use crate::excel::craft::{
     CombineRow, CompoundBoostRow, CompoundRow, CookBonusRow, CookRecipeRow, ForgeRow,
     ForgeUpdateRow, ReliquaryDecomposeRow,
@@ -130,13 +131,17 @@ use crate::excel::server_message::{SERVER_MESSAGE_EXCEL, ServerMessageRow, Serve
 use crate::excel::tower::{
     TowerBuffRow, TowerFloorRow, TowerLevelRow, TowerRewardRow, TowerScheduleRow, TowerSkipFloorRow,
 };
-use crate::excel::watcher::{CatalogRow, GlobalWatcherRow, PushTipsRow, WorldWatcherRow};
+use crate::excel::watcher::{
+    CatalogRow, GlobalWatcherRow, LocalLegendRewardRow, LocalLegendRow, PushTipsRow,
+    WorldWatcherRow,
+};
 use crate::excel::{UnknownField, warn_unknown};
 use crate::json::{Presence, read_dir, read_json, read_rows};
 use crate::pack::{Depth, PackDir};
 use crate::server::avatar::card_change::AvatarCardChangeRow;
 use crate::server::avatar::exclusive_rule::{ExclusiveRuleRow, ExclusiveRuleType};
 use crate::server::avatar::recommendation::GameplayRecommendationRow;
+use crate::server::challenge::char_master::CharMasterPhaseRow;
 use crate::server::challenge::role_combat::{RoleCombatLevelFightRow, RoleCombatRoundRow};
 use crate::server::challenge::tower::TowerScheduleOverride;
 use crate::server::drop::chest::ChestDrops;
@@ -425,6 +430,8 @@ const GLOBAL_WATCHER_EXCEL: &str = "ExcelBinOutput/GlobalWatcherConfigData.json"
 const PUSH_TIPS_EXCEL: &str = "ExcelBinOutput/PushTipsConfigData.json";
 const CATALOG_EXCEL: &str = "ExcelBinOutput/CatalogExcelConfigData.json";
 const WORLD_WATCHER_EXCEL: &str = "ExcelBinOutput/WorldWatcherConfigData.json";
+const LOCAL_LEGEND_EXCEL: &str = "ExcelBinOutput/LocalLegendExcelConfigData.json";
+const LOCAL_LEGEND_REWARD_EXCEL: &str = "ExcelBinOutput/LocalLegendGroupRewardExcelConfigData.json";
 const ACHIEVEMENT_EXCEL: &str = "ExcelBinOutput/AchievementExcelConfigData.json";
 const ACHIEVEMENT_GOAL_EXCEL: &str = "ExcelBinOutput/AchievementGoalExcelConfigData.json";
 const ANIMAL_CODEX_EXCEL: &str = "ExcelBinOutput/AnimalCodexExcelConfigData.json";
@@ -454,6 +461,9 @@ const ROLE_COMBAT_CHANCE_EFFECT_EXCEL: &str =
 const ROLE_COMBAT_LEVEL_EXCEL: &str = "ExcelBinOutput/RoleCombatLevelExcelConfigData.json";
 const ROLE_COMBAT_TARGET_EXCEL: &str =
     "ExcelBinOutput/RoleCombatExtraLevelTargetExcelConfigData.json";
+const CHAR_MASTER_LEVEL_EXCEL: &str = "ExcelBinOutput/CharMasterLevelExcelConfigData.json";
+const CHAR_MASTER_KEY_EXCEL: &str = "ExcelBinOutput/CharMasterKeyExcelConfigData.json";
+const CHAR_MASTER_OVERALL_EXCEL: &str = "ExcelBinOutput/CharMasterOverallExcelConfigData.json";
 const SCENE_POINT_DIR: &str = "BinOutput/Scene/Point";
 const SCENE_POINT_SUFFIX: &str = "_point.json";
 const WORLD_AREA_DIR: &str = "BinOutput/Scene/WorldArea";
@@ -494,6 +504,7 @@ const POWERUP_WEIGHT_OVERLAY: &str = "Server/ReliquaryPowerupWeight.json";
 const MAIN_PROP_GUARANTEE_OVERLAY: &str = "Server/ReliquaryMainPropGuarantee.json";
 const ROLE_COMBAT_LEVEL_FIGHT_OVERLAY: &str = "Server/RoleCombatLevelFight.json";
 const ROLE_COMBAT_ROUND_OVERLAY: &str = "Server/RoleCombatRound.json";
+const CHAR_MASTER_PHASE_OVERLAY: &str = "Server/CharMasterPhase.json";
 const STRENGTHEN_BASE_POINT_OVERLAY: &str = "Server/StrengthenBasePoint.json";
 const STRENGTHEN_POINT_OVERLAY: &str = "Server/StrengthenPoint.json";
 const CHALLENGE_COUNT_OVERLAY: &str = "Server/ChallengeCount.json";
@@ -764,6 +775,8 @@ pub struct WatcherTables {
     pub push_tips: Table<PushTipsRow>,
     pub catalogs: Table<CatalogRow>,
     pub worlds: Table<WorldWatcherRow>,
+    pub local_legends: Table<LocalLegendRow>,
+    pub local_legend_rewards: Table<LocalLegendRewardRow>,
 }
 
 /// Achievements, their goals and the codex tables the Archive unlocks from.
@@ -826,6 +839,25 @@ pub struct RoleCombatTables {
     pub fights: Table<RoleCombatLevelFightRow>,
     /// The optional `Server/RoleCombatRound.json`, keyed by difficulty, round and arcana index.
     pub rounds: Table<RoleCombatRoundRow>,
+    /// Envisaged Echoes, entered from the Theater's lounge. Each table is optional.
+    pub echoes: CharMasterTables,
+}
+
+/// The Envisaged Echoes stages, the keys that unlock them and the rules both share.
+#[derive(Debug, Default)]
+pub struct CharMasterTables {
+    pub levels: Table<CharMasterLevelRow>,
+    pub keys: Table<CharMasterKeyRow>,
+    pub overall: Table<CharMasterOverallRow>,
+    /// The optional `Server/CharMasterPhase.json`, keyed by stage and phase.
+    pub phases: Table<CharMasterPhaseRow>,
+}
+
+impl CharMasterTables {
+    /// The pack holds one row, so its id is never looked up.
+    pub fn rules(&self) -> Option<&CharMasterOverallRow> {
+        self.overall.iter().next()
+    }
 }
 
 /// Statues, offerings, explore points, city reputation and the handbook.
@@ -1756,6 +1788,8 @@ impl WatcherTables {
             push_tips: load.read_table(PUSH_TIPS_EXCEL),
             catalogs: load.read_table(CATALOG_EXCEL),
             worlds: load.read_table(WORLD_WATCHER_EXCEL),
+            local_legends: load.optional_table(LOCAL_LEGEND_EXCEL),
+            local_legend_rewards: load.optional_table(LOCAL_LEGEND_REWARD_EXCEL),
         };
 
         load.finish(tables)
@@ -1895,6 +1929,12 @@ impl RoleCombatTables {
             chance_effects: load.read_table(ROLE_COMBAT_CHANCE_EFFECT_EXCEL),
             fights: load.optional_table(ROLE_COMBAT_LEVEL_FIGHT_OVERLAY),
             rounds: load.optional_table(ROLE_COMBAT_ROUND_OVERLAY),
+            echoes: CharMasterTables {
+                levels: load.optional_table(CHAR_MASTER_LEVEL_EXCEL),
+                keys: load.optional_table(CHAR_MASTER_KEY_EXCEL),
+                overall: load.optional_table(CHAR_MASTER_OVERALL_EXCEL),
+                phases: load.optional_table(CHAR_MASTER_PHASE_OVERLAY),
+            },
         };
 
         load.finish(tables)
@@ -1913,6 +1953,10 @@ impl RoleCombatTables {
             self.chance_effects.len(),
             self.fights.len(),
             self.rounds.len(),
+            self.echoes.levels.len(),
+            self.echoes.keys.len(),
+            self.echoes.overall.len(),
+            self.echoes.phases.len(),
         ]
     }
 }

@@ -2,6 +2,7 @@ pub(crate) mod ability;
 pub(crate) mod achievement;
 pub(crate) mod activity;
 pub(crate) mod avatar;
+pub(crate) mod char_master;
 pub(crate) mod craft;
 pub(crate) mod dungeon;
 pub(crate) mod exploration;
@@ -24,6 +25,7 @@ pub(crate) mod server_message;
 pub(crate) mod shop;
 pub(crate) mod tower;
 pub(crate) mod watcher;
+pub(crate) mod widget_seeker;
 
 use open_shen_types::{ItemCount, ItemId};
 use serde::{Deserialize, Deserializer};
