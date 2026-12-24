@@ -417,14 +417,15 @@ struct LeyLineClears {
 ///
 /// The client finds a record by schedule id alone, so the id has to be free again.
 fn archive_repeated(world: &mut World, player: Entity, schedule_id: u32, repeat: u32) {
-    let Some(kept) = world.get::<LeyLineClears>(player) else {
-        return;
-    };
+    // A player without any clear is marked too, or its first win here would count as last season's.
+    let mut kept = world
+        .get::<LeyLineClears>(player)
+        .cloned()
+        .unwrap_or_default();
     if repeat == 0 || (kept.repeated_schedule, kept.repeat) == (schedule_id, repeat) {
         return;
     }
 
-    let mut kept = kept.clone();
     let before = schedule_id.saturating_sub(1);
     let again: BTreeSet<u32> = kept
         .clears
@@ -2518,6 +2519,23 @@ mod tests {
         );
         assert_eq!(unlock_value(&again, Some(LEY_LINE_SEASON)), 3);
         assert_eq!(unlock_value(&kept, Some(LEY_LINE_SEASON)), 3);
+    }
+
+    #[test]
+    fn a_player_s_first_wins_in_a_season_running_again_stay_its_own() {
+        let mut harness = Harness::new();
+        let player = harness.player;
+        harness.advance_to(at("2026-12-24 10:00:00"));
+        watch_season(&mut harness.world, player);
+
+        won(&mut harness, 1, 120);
+        watch_season(&mut harness.world, player);
+
+        let clears = kept_clears(&harness.world, player);
+        let seasons: Vec<u32> = clears.iter().map(|clear| clear.schedule_id).collect();
+        assert_eq!(seasons, [LEY_LINE_SEASON]);
+        let runs = &harness.world.get::<LeyLineClears>(player).unwrap().runs;
+        assert_eq!(runs.len(), 1);
     }
 
     #[test]
