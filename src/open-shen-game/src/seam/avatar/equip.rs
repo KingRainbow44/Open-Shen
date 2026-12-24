@@ -1,17 +1,17 @@
 //! Equip wear and takeoff and avatar upgrade requests, behind the on-scene check.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use open_shen_ecs::prelude::*;
 use open_shen_player_core::avatar::props::fight_prop_map;
 use open_shen_player_core::avatar::{AvatarCore, by_guid, upgrade_in_order};
 use open_shen_player_core::equip::{
-    EquipSlot, check_takeoff, check_wear, equip_change_notify, takeoff, wear,
+    EquipSlot, WearPlan, check_takeoff, check_wear, equip_change_notify, takeoff, wear,
 };
 use open_shen_player_core::event::{PlayerEvent, PlayerEventKind};
 use open_shen_proto::game::{
     AvatarUpgradeReq, AvatarUpgradeRsp, Retcode, TakeoffEquipReq, TakeoffEquipRsp, WearEquipReq,
-    WearEquipRsp,
+    WearEquipRsp, WearReliquaryPlanReq, WearReliquaryPlanRsp,
 };
 use open_shen_types::{Guid, ItemId};
 use open_shen_world_scene::enter::{ScenePresence, past_enter_ready};
@@ -22,6 +22,7 @@ use crate::runtime::defer;
 
 pub(in crate::seam) fn register(r: &mut Registrar) {
     r.on_request(wear_equip);
+    r.on_request(wear_reliquary_plan);
     r.on_request(takeoff_equip);
     r.on_request(avatar_upgrade);
     r.on_event(weapon_after_skin);
@@ -66,12 +67,66 @@ fn try_wear(
     rsp.avatar_guid = req.avatar_guid;
 
     let plan = check_wear(world, player, Guid(req.avatar_guid), Guid(req.equip_guid))?;
+    wear_and_send(world, plan);
+
+    Ok(())
+}
+
+fn wear_and_send(world: &mut World, plan: WearPlan) {
     let slot = plan.slot();
     for avatar in wear(world, plan) {
         if slot == EquipSlot::Weapon {
             renew_weapon(world, avatar);
         }
         send_equip_change(world, avatar, slot);
+    }
+}
+
+fn wear_reliquary_plan(
+    world: &mut World,
+    ctx: &HandlerCtx,
+    req: WearReliquaryPlanReq,
+) -> WearReliquaryPlanRsp {
+    let retcode = match try_wear_all(world, ctx.player, &req) {
+        Ok(()) => Retcode::SUCC,
+        Err(retcode) => retcode,
+    };
+
+    WearReliquaryPlanRsp { retcode: retcode.0, ..Default::default() }
+}
+
+/// Wears nothing when one of the artifacts can't be worn.
+fn try_wear_all(
+    world: &mut World,
+    player: Entity,
+    req: &WearReliquaryPlanReq,
+) -> Result<(), Retcode> {
+    if !cur_avatar_on_scene(world, player) {
+        return Err(Retcode::AVATAR_NOT_ON_SCENE);
+    }
+
+    let avatar_guid = Guid(req.avatar_guid);
+    let avatar = by_guid(world, player, avatar_guid).ok_or(Retcode::CAN_NOT_FIND_AVATAR)?;
+    let mut slots = BTreeSet::new();
+    let mut new = Vec::new();
+    for guid in req.equip_guid_list.iter().copied().map(Guid) {
+        // Wearing a worn piece again is refused, so the ones kept are left out.
+        let item = world.resource::<GuidIndex>().get(guid);
+        let worn = item.and_then(|item| world.get::<EquippedBy>(item));
+        if worn == Some(&EquippedBy(avatar)) {
+            continue;
+        }
+
+        let plan = check_wear(world, player, avatar_guid, guid)?;
+        if plan.slot() == EquipSlot::Weapon || !slots.insert(plan.slot()) {
+            return Err(Retcode::FAIL);
+        }
+        new.push(guid);
+    }
+
+    for guid in new {
+        let plan = check_wear(world, player, avatar_guid, guid)?;
+        wear_and_send(world, plan);
     }
 
     Ok(())

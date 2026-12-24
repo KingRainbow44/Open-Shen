@@ -101,6 +101,12 @@ impl PropSources {
         self.0.get(&source)
     }
 
+    /// The same sources with `source` standing in for its own, for a preview.
+    pub fn with(mut self, source: PropSource, props: PropMap) -> Self {
+        self.0.insert(source, props);
+        self
+    }
+
     pub fn iter(&self) -> impl Iterator<Item = (PropSource, &PropMap)> {
         self.0.iter().map(|(source, props)| (*source, props))
     }

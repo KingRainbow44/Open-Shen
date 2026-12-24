@@ -5,7 +5,7 @@ use open_shen_proto::game::{
     Retcode, SetIsAutoUnlockSpecificEquipReq, SetIsAutoUnlockSpecificEquipRsp,
 };
 use open_shen_resources::WeaponRow;
-use open_shen_types::{Guid, ItemId};
+use open_shen_types::{FightProp, Guid, ItemId};
 use tracing::warn;
 
 use super::notify::queue_change;
@@ -34,6 +34,17 @@ pub struct Reliquary {
     pub main_prop: u32,
     /// Affix ids, where a sub stat levelled up repeats its group.
     pub append_props: Vec<u32>,
+}
+
+/// The sub stats picked when the artifact was defined. Absent on every other artifact.
+#[derive(Component, Clone, Debug, PartialEq, Eq)]
+pub struct ChosenProps(pub Vec<FightProp>);
+
+/// Reshaped sub stats waiting for the player to keep them or the old ones.
+#[derive(Component, Clone, Debug, PartialEq, Eq)]
+pub struct PendingReshape {
+    pub append_props: Vec<u32>,
+    pub chosen: Vec<FightProp>,
 }
 
 /// Gear of a trial avatar, `ChildOf` it: outside the bag and its checks, never saved.
@@ -183,6 +194,13 @@ pub(super) fn place_reliquary(
         .insert((relic, EquipLock::Unlocked, summary));
 
     Ok(entity)
+}
+
+pub(super) fn chosen_props(world: &World, relic: Entity) -> Vec<FightProp> {
+    world
+        .get::<ChosenProps>(relic)
+        .map(|chosen| chosen.0.clone())
+        .unwrap_or_default()
 }
 
 /// Gear the trial avatar `avatar` wears.

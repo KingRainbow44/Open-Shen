@@ -1,4 +1,4 @@
-use std::collections::{BTreeSet, HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::sync::Arc;
 
 use open_shen_ecs::prelude::*;
@@ -11,7 +11,7 @@ use open_shen_resources::{
     AvatarRenameRow, AvatarReplaceCostumeRow, AvatarRow, AvatarSkillDepotRow, AvatarSkillRow,
     AvatarTables, AvatarTalentRow, AvatarTraceEffectRow, AvatarWeaponSkinRow, BirthdayMailRow,
     ConstValueRow, ConstValues, CountRange, CraftTables, CurveInfo, DestroyRule, DropCountLimits,
-    DropEntry, DropRow, DropTables, EntityAbility, EquipAffixRow, ExclusivePlatform,
+    DropEntry, DropRow, DropTables, DustThreshold, EntityAbility, EquipAffixRow, ExclusivePlatform,
     ExclusiveRuleRow, ExclusiveRuleType, ExpeditionOpenCond, ExpeditionOpenCondType, ExpeditionRow,
     ExpeditionTimeReward, ExpireRule, ExtraProp, FetterCardRow, FetterCond, FetterCondType,
     FetterLevelRow, FetterRow, ForgeRow, FurnitureRow, FurnitureSuiteRow,
@@ -21,10 +21,11 @@ use open_shen_resources::{
     OpenStateCond, OpenStateCondType, OpenStateRow, OutputLimit, OverflowTransformRow,
     PlayerLevelRow, ProfilePictureRow, ProfilePictureUnlockType, PropGrowCurve, ProudSkillRow,
     QualityType, QuestTables, RecommendedMainProps, RecommendedSkills, RecommendedWeapon,
-    ReliquaryAffixRow, ReliquaryDecomposeRow, ReliquaryLevelRow, ReliquaryMainPropRow,
-    ReliquaryRow, ReliquarySetRow, ResourcePack, RewardControlRow, RewardRow, RoundType,
-    SpecialFurnitureType, Table, TalentMixin, TalentType, TrialAvatarRow, TrialAvatarTemplateRow,
-    TrialReliquaryRow, WeaponLevelRow, WeaponPromoteRow, WeaponProp, WeaponRow, WeaponTables,
+    ReliquaryAffixRow, ReliquaryDecomposeRow, ReliquaryDustRules, ReliquaryLevelRow,
+    ReliquaryMainPropRow, ReliquaryOfferPurchaseRow, ReliquaryOfferRules, ReliquaryRow,
+    ReliquarySetRow, ResourcePack, RewardControlRow, RewardRow, RoundType, SpecialFurnitureType,
+    Table, TalentMixin, TalentType, TrialAvatarRow, TrialAvatarTemplateRow, TrialReliquaryRow,
+    WeaponLevelRow, WeaponPromoteRow, WeaponProp, WeaponRow, WeaponTables,
 };
 use open_shen_types::{
     AvatarId, ClientSeq, DropId, ElementType, EquipType, FightProp, GadgetId, ItemCount, ItemId,
@@ -228,6 +229,15 @@ pub(crate) const SET_BONUS_2: &str = "Relic_Test_Set_2";
 pub(crate) const SET_BONUS_4: &str = "Relic_Test_Set_4";
 /// A made-up artifact whose main props have no weight, so it cannot be rolled.
 pub(crate) const UNWEIGHTED_RELIC: ItemId = ItemId(900_102);
+/// A made-up flower the transmuter defines, starting with three sub stats, then with four.
+pub(crate) const DEFINED_THREE: ItemId = ItemId(900_104);
+pub(crate) const DEFINED_FOUR: ItemId = ItemId(900_105);
+/// The definition row of `DEFINED_THREE` and `DEFINED_FOUR`, which only ever makes the second.
+pub(crate) const DEFINITION: u32 = 1;
+/// The 7.3 Artifact Transmuter, Sanctifying Elixir and Dust of Enlightenment.
+pub(crate) const TRANSMUTER: ItemId = ItemId(220_109);
+pub(crate) const ELIXIR: ItemId = ItemId(105_005);
+pub(crate) const DUST: ItemId = ItemId(105_006);
 /// The 7.2 Wanderer's Advice and Hero's Wit: `ITEM_USE_ADD_EXP` 1000 and 20000.
 pub(crate) const WANDERERS_ADVICE: ItemId = ItemId(104_001);
 pub(crate) const HEROS_WIT: ItemId = ItemId(104_003);
@@ -554,6 +564,9 @@ pub(crate) fn test_pack_with(const_values: ConstValues) -> ResourcePack {
         item_limits: item_limits(),
         miracle_rings: Table::default(),
         miracle_ring_drops: Table::default(),
+        reliquary_offers: Table::from_rows("definitions", vec![definition_row()]).unwrap(),
+        reliquary_offer_rules: Some(reliquary_offer_rules()),
+        reliquary_dust_rules: Some(reliquary_dust_rules()),
     });
 
     pack
@@ -823,7 +836,63 @@ fn reliquary_rows() -> Vec<ReliquaryRow> {
         },
         relic(UNWEIGHTED_RELIC, 9001, EquipType::Bracer),
         relic(RELIC_NECKLACE, 9000, EquipType::Necklace),
+        ReliquaryRow {
+            append_prop_depot_id: 902,
+            append_prop_num: 3,
+            ..relic(DEFINED_THREE, 9000, EquipType::Bracer)
+        },
+        ReliquaryRow {
+            append_prop_depot_id: 902,
+            append_prop_num: 4,
+            ..relic(DEFINED_FOUR, 9000, EquipType::Bracer)
+        },
     ]
+}
+
+fn definition_row() -> ReliquaryOfferPurchaseRow {
+    ReliquaryOfferPurchaseRow {
+        id: DEFINITION,
+        set_id: RELIC_SET,
+        append_num_weight_list: vec![0, 1],
+        bracer_id_list: vec![DEFINED_THREE, DEFINED_FOUR],
+        ..ReliquaryOfferPurchaseRow::default()
+    }
+}
+
+/// The 7.3 constants, for flowers alone and with a table for levels 5 and 21.
+fn reliquary_offer_rules() -> ReliquaryOfferRules {
+    ReliquaryOfferRules {
+        widget: TRANSMUTER,
+        elixir: ELIXIR,
+        chosen_affix_num: 2,
+        set_limit: 2,
+        cost_by_slot: HashMap::from([(EquipType::Bracer, 1)]),
+        guaranteed_rolls: 2,
+        min_rank: 5,
+        min_level: 5,
+        max_offered: 25,
+        half_progress_per_elixir: 200,
+        elixir_limit: 1,
+        half_progress_by_level: BTreeMap::from([(5, 8), (21, 100)]),
+        half_progress_by_material: BTreeMap::from([(UNCTION, 4)]),
+    }
+}
+
+/// The 7.3 constants, for flowers alone.
+fn reliquary_dust_rules() -> ReliquaryDustRules {
+    ReliquaryDustRules {
+        chosen_affix_num: 2,
+        min_level: 21,
+        min_rank: 5,
+        min_initial_affixes: 3,
+        dust: DUST,
+        cost_by_slot: HashMap::from([(EquipType::Bracer, 1)]),
+        progress_by_slot: HashMap::from([(EquipType::Bracer, 1)]),
+        guaranteed_by_type: HashMap::from([(1, 2), (2, 3), (3, 4)]),
+        thresholds: [(6, 2), (12, 2), (18, 3)]
+            .map(|(progress, dust_type)| DustThreshold { progress, dust_type })
+            .to_vec(),
+    }
 }
 
 /// The 7.2 rank 5 level 1 values of the test main props, then the 7.2 exp of levels 2 to 21.
@@ -928,10 +997,19 @@ fn affix_rows() -> Vec<ReliquaryAffixRow> {
         weight: 1,
         upgrade_weight: 1,
     };
+    let transmuted = |id, group_id, prop_type| ReliquaryAffixRow {
+        depot_id: 902,
+        ..affix(id, group_id, prop_type, 1.0)
+    };
     vec![
         affix(901021, 2, FightProp::Hp, 209.13),
         affix(901031, 3, FightProp::HpPercent, 0.0408),
         affix(901051, 5, FightProp::Attack, 13.62),
+        transmuted(902021, 2, FightProp::Hp),
+        transmuted(902051, 5, FightProp::Attack),
+        transmuted(902081, 8, FightProp::Defense),
+        transmuted(902201, 20, FightProp::Critical),
+        transmuted(902221, 22, FightProp::CriticalHurt),
     ]
 }
 
@@ -1149,6 +1227,9 @@ fn material_rows() -> Vec<MaterialRow> {
         weapon_ore(FINE_ORE, "2000"),
         weapon_ore(MYSTIC_ORE, "10000"),
         relic_exp(UNCTION, "2500"),
+        material(TRANSMUTER, 1, false),
+        material(ELIXIR, 99_999, false),
+        material(DUST, 99_999, false),
         MaterialRow {
             destroy_rule: DestroyRule::ReturnMaterial,
             ..material(PROMOTE_ORE, 2000, false)

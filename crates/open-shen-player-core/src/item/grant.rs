@@ -9,7 +9,9 @@ use open_shen_resources::{
 use open_shen_types::{AvatarId, DropId, Guid, ItemCount, ItemId, ItemLimitType, ItemType};
 use tracing::{debug, error, warn};
 
-use super::equipment::{EquipInit, ItemError, spawn_equipment};
+use super::equipment::{
+    ChosenProps, EquipInit, ItemError, Reliquary, place_reliquary, spawn_equipment,
+};
 use super::limits::output::{check_output_limit, limit_output, roll_drop};
 use super::limits::{LegendaryKeyLimit, relic_count, stack_kinds, weapon_count};
 use super::notify::{
@@ -240,6 +242,45 @@ pub fn grant_equipment(
     }
 
     report
+}
+
+/// Adds a defined artifact and hints it, as a rolled one would be.
+///
+/// The bag check is the caller's.
+pub(super) fn grant_defined(
+    world: &mut World,
+    player: Entity,
+    relic: Reliquary,
+    chosen: ChosenProps,
+    reason: ActionReasonType,
+) {
+    let item_id = relic.item_id;
+    let entity = match place_reliquary(world, player, relic) {
+        Ok(entity) => entity,
+        Err(error) => {
+            error!("defined artifact {item_id} not granted: {error}");
+            return;
+        }
+    };
+
+    world.entity_mut(entity).insert(chosen);
+    send_store_change(world, player, entity);
+
+    let mut obtained = [ObtainedItem {
+        item_id,
+        count: 1,
+        guid: world.get::<ObjectGuid>(entity).map(|guid| guid.0),
+        new: false,
+        by_overflow_transform: false,
+    }];
+    mark_new(world, player, &mut obtained);
+    queue_hint(world, player, reason, 0, &obtained);
+    let items = obtained.to_vec();
+    emit_player(
+        world,
+        player,
+        PlayerEventKind::ItemsObtained { items, reason },
+    );
 }
 
 /// Genesis cannot be granted: the check fails and `grant` loses it.
