@@ -441,7 +441,6 @@ fn monster_tables() -> MonsterTables {
         id: MONSTER,
         combat_config_hash: PathHash(2),
         feature_tag_group_id: FEATURE_GROUP,
-        security_level: "BOSS".to_owned(),
         ..MonsterRow::default()
     };
     let affix = |id, name: &str, pre_add| MonsterAffixRow {

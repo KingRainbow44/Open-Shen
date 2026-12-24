@@ -83,6 +83,13 @@ macro_rules! item_limit_types {
     };
 }
 
+impl ItemLimitType {
+    /// Whether a drop row of this source type may roll under `limit`.
+    pub fn admits(self, limit: Self) -> bool {
+        [Self::NONE, Self::GM, self].contains(&limit) || self == Self::NONE
+    }
+}
+
 // The 3.4 codes, unchanged in the 7.2 client's enum, plus four offering types 3.4 lacks.
 item_limit_types! {
     NONE = 0,
@@ -97,10 +104,14 @@ item_limit_types! {
     PUSH_TIPS_REWARD = 9,
     BATTLE_PASS_PAID_REWARD = 13,
     ONEOFF_BIG_WORLD_DROP = 14,
+    GAMEPLAY_NICHE = 15,
     ONEOFF_DUNGEON_DROP = 16,
+    ONEOFF_PLUNDER_DROP = 17,
+    BIG_WORLD_CHEST = 19,
     GACHA_TOKEN_DROP = 20,
     DAILY_BIG_WORLD_DROP = 22,
     DAILY_DUNGEON_DROP = 23,
+    DAILY_PLUNDER_DROP = 24,
     NORMAL_DUNGEON = 27,
     DAILY_TASK = 28,
     DAILY_TASK_SCORE = 29,

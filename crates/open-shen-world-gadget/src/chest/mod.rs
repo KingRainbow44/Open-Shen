@@ -395,16 +395,18 @@ pub(crate) fn opened_start(
 
 #[cfg(test)]
 mod tests {
-    use open_shen_lua::BossChestConfig;
+    use open_shen_lua::{BossChestConfig, ChunkKey, SandboxSpec, ScriptCache, Vm, VmLimits};
     use open_shen_proto::MessageKind;
     use open_shen_proto::game::{
         GadgetBornType, GadgetStateNotify, SceneEntityDisappearNotify, VisionType,
     };
-    use open_shen_types::Vec3;
+    use open_shen_resources::{Area, PackDir, ResourcePack, ResourcesConfig};
+    use open_shen_types::{SceneId, SceneType, Vec3};
     use open_shen_world_group::group::MemberKind;
     use open_shen_world_group::suite::{ChestRecords, set_suite};
 
     use super::*;
+    use crate::gadget::consts::GadgetType;
     use crate::gadget::{GadgetSpawn, spawn_gadget};
     use crate::interact::{InteractEffect, InteractOp, apply, plan};
     use crate::testing::{
@@ -414,7 +416,7 @@ mod tests {
     const AT: Vec3 = Vec3::new(150.0, 0.0, 150.0);
     const OPENABLE: &str = ", chest_drop_id = 1000100";
     /// The `sourceType` of the test pack's `low chest` rows.
-    const BIG_WORLD_CHEST: ItemLimitType = ItemLimitType(19);
+    const BIG_WORLD_CHEST: ItemLimitType = ItemLimitType::BIG_WORLD_CHEST;
 
     fn source(level: u32, fields: &str) -> String {
         source_for(CHEST, level, fields)
@@ -747,6 +749,106 @@ mod tests {
                 assert!(drop.is_some(), "{kind:?} at {level}");
             }
         }
+    }
+
+    /// The common chests of one scene, in groups its blocks list.
+    fn placed_chests(vm: &mut Vm, data: &ResourcePack, scene: SceneId) -> Vec<(GroupId, Chest)> {
+        let is_dungeon = data
+            .scene()
+            .scenes
+            .get(scene)
+            .is_some_and(|row| row.scene_type == SceneType::Dungeon);
+        let Ok(meta) = vm.load_scene(scene) else {
+            return Vec::new();
+        };
+
+        let blocks = meta.blocks.into_iter();
+        let entries: Vec<GroupId> = blocks
+            .filter_map(|block| vm.load_block(scene, block).ok())
+            .flat_map(|block| block.groups.into_iter().map(|entry| entry.id))
+            .collect();
+
+        let mut chests = Vec::new();
+        for group in entries {
+            let Ok(script) = vm.load_group(scene, group) else {
+                continue;
+            };
+
+            vm.unload(&ChunkKey::Group(group));
+            for member in &script.gadgets {
+                let Some(row) = data.gadget().gadgets.get(member.gadget_id) else {
+                    continue;
+                };
+                if GadgetType::from_name(&row.gadget_type) != GadgetType::Chest {
+                    continue;
+                }
+
+                let fix = data
+                    .drops()
+                    .chest_drop_fixes
+                    .get(scene, group, member.config_id);
+                let mut chest = Chest::from_script(Some(member), fix);
+                let spawned_by = SpawnedBy::Script { is_oneoff: member.is_oneoff };
+                chest.item_limit = gadget_limit(
+                    spawned_by,
+                    chest.drop_tag.as_deref(),
+                    chest.level,
+                    &data.drops().chest_drops,
+                    is_dungeon,
+                );
+                chest.fallback = FallbackKind::of(member, &row.json_name);
+                chests.push((group, chest));
+            }
+        }
+
+        chests
+    }
+
+    #[test]
+    fn every_placed_chest_of_the_real_pack_rolls_a_drop_its_limit_admits() {
+        let Some(path) = std::env::var_os("OPEN_SHEN_TEST_PACK") else {
+            eprintln!("skipped: OPEN_SHEN_TEST_PACK is unset");
+            return;
+        };
+
+        let pack = PackDir::open(&ResourcesConfig { path: path.into() }).unwrap();
+        let data =
+            ResourcePack::load_from(&pack, &[Area::Drop, Area::Gadget, Area::Scene]).unwrap();
+        let sandbox = SandboxSpec {
+            constants: [
+                open_shen_world_group::consts::SANDBOX_TABLES,
+                crate::SANDBOX_TABLES,
+            ]
+            .concat(),
+        };
+        let limits = VmLimits { memory_bytes: 1 << 30, ..VmLimits::default() };
+        let cache = ScriptCache::preload(pack.read_scripts().unwrap());
+        let mut vm = Vm::new(cache, &sandbox, limits).unwrap();
+
+        let mut rolled = 0;
+        let mut refused = Vec::new();
+        for scene in pack.read_scene_meta_scripts().unwrap() {
+            for (group, chest) in placed_chests(&mut vm, &data, scene.scene) {
+                let Ok(InteractReward::Drop { drop, owner_items, .. }) =
+                    reward(&chest, chest.level, data.drops())
+                else {
+                    continue;
+                };
+                let ItemLimit::Chest(limit) = owner_items else {
+                    continue;
+                };
+
+                rolled += 1;
+                let source = data.drops().drops.get(drop).unwrap().source_type;
+                if !source.admits(limit) {
+                    refused.push(format!("{group}: drop {drop} of {source} under {limit}"));
+                }
+            }
+        }
+
+        eprintln!("{rolled} placed chests roll a drop");
+        assert!(rolled > 0);
+        assert!(refused.is_empty(), "{} refused: {refused:?}", refused.len());
     }
 
     #[test]

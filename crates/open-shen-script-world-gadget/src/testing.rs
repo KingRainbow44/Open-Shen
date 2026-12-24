@@ -588,6 +588,8 @@ function OnClientExecuteReq(context, a, b, c)
     elseif a == 6 then
         count = count + 1
         Record(context, count)
+    elseif a == 7 and b == 7 then
+        Record(context, 'by ' .. context.uid)
     elseif a == 11 then
         Record(context, ScriptLib.DropSubfield(context, { subfield_name = '' }))
         Record(context, ScriptLib.DropSubfield(context, {}))
