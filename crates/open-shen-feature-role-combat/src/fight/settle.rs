@@ -71,11 +71,15 @@ pub fn on_act_settled(
 }
 
 /// Why the act end page offers no alternate, `NONE` while it does.
+///
+/// The last act needs one too, as the client leaves its text blank on `NONE`.
 fn forbid_reason(run: &Run) -> RoleCombatSelectForbidReason {
-    if !run.offers.is_empty() || run.is_finished() {
+    if !run.offers.is_empty() {
         RoleCombatSelectForbidReason::NONE
     } else if run.alternates.is_empty() {
         RoleCombatSelectForbidReason::ALL_AVATAR_SELECTED
+    } else if run.is_finished() {
+        RoleCombatSelectForbidReason::CANDIDATE_AVATAR_NUM_ZERO
     } else {
         RoleCombatSelectForbidReason::CHANCE_FORBIDDEN
     }
@@ -258,6 +262,7 @@ mod tests {
 
         let info = settle(&mut harness, ActOutcome::Success).unwrap();
 
+        assert_ne!(info.forbid_reason, RoleCombatSelectForbidReason::NONE);
         assert_eq!(
             info.act_result.map(|result| result.difficulty_id),
             Some(DIFFICULTY)

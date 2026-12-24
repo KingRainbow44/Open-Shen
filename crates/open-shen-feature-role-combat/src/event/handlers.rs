@@ -62,7 +62,7 @@ pub(crate) fn on_select_event(
         }
 
         run.settle_avatar_pick();
-        if run.state != RunState::ReadySelectCard {
+        if !run.may_pick_event() {
             return Err(Retcode::FAIL);
         }
 

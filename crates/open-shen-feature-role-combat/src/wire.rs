@@ -24,15 +24,16 @@ const NO_EVENT: i32 = -1;
 pub(crate) fn run_data(world: &World, player: Entity, run: &Run) -> RoleCombatData {
     let tables = world.resource::<GameData>().0.role_combat();
     let alternates = run.alternates.iter();
+    let act = run.shown_act();
 
     RoleCombatData {
         state: run.state.wire(),
         coin: run.coin,
-        level_id: run.act.level,
-        cur_level: (run.act.level != 0).then(|| cur_level(tables, run.act)),
+        level_id: act.level,
+        cur_level: (act.level != 0).then(|| cur_level(tables, act)),
         cur_round: cur_round(run),
         won_round_count: run.won_rounds,
-        is_tarot_level: run.act.is_tarot(),
+        is_tarot_level: act.is_tarot(),
         level_list: tarot_levels(run),
         star_round_list: run.star_rounds.clone(),
         avatar_list: alternates
@@ -101,7 +102,7 @@ fn card_info(
         card_id: *id,
         ..RoleCombatCard::default()
     };
-    let picked = run.picked.and_then(|index| i32::try_from(index).ok());
+    let picked = run.opened().and_then(|index| i32::try_from(index).ok());
 
     RoleCombatCardInfo {
         selected_card_info_list: run.chances.iter().map(chance).collect(),
@@ -122,21 +123,32 @@ fn card_case(
     uid: u64,
     event: &Event,
 ) -> RoleCombatCardCase {
-    let fight = (event.kind == CardKind::Fight).then(|| RoleCombatFightCase {
-        level_list: vec![cur_level(tables, event.act)],
+    let is_fight = event.kind == CardKind::Fight;
+    // The client throws on a case without `fight`, a companion's or a cache's too.
+    let fight = RoleCombatFightCase {
+        level_list: is_fight
+            .then(|| cur_level(tables, event.act))
+            .into_iter()
+            .collect(),
         ..RoleCombatFightCase::default()
+    };
+    // The client takes a battle's level from its card.
+    let battle = is_fight.then(|| RoleCombatCard {
+        kind: CardKind::Fight as u32,
+        card_id: event.act.level,
+        ..RoleCombatCard::default()
     });
+    let cards = event.cards.iter();
 
     RoleCombatCardCase {
         kind: event.kind as u32,
         uid,
         cost: event.cost,
-        fight,
+        fight: Some(fight),
         is_tarot: event.act.is_tarot(),
-        card_list: event
-            .cards
-            .iter()
-            .map(|card| card_entry(world, player, *card))
+        card_list: battle
+            .into_iter()
+            .chain(cards.map(|card| card_entry(world, player, *card)))
             .collect(),
         ..RoleCombatCardCase::default()
     }
@@ -289,7 +301,7 @@ mod tests {
         assert_eq!(data.state, RoleCombatState::READY_SELECT_CARD);
         assert_eq!(
             (data.cur_round, data.level_id, data.coin),
-            (1, 0, OPENING_COIN)
+            (1, FIRST_LEVEL, OPENING_COIN)
         );
         let alternates: Vec<_> = data.avatar_list.iter().map(|one| one.avatar_id).collect();
         assert_eq!(alternates, [ALTERNATE.0]);
@@ -306,6 +318,37 @@ mod tests {
         let cards = data.card_info.unwrap();
         assert!(cards.case_list.is_empty());
         assert_eq!(cards.cur_case_index, NO_EVENT);
+    }
+
+    #[test]
+    fn every_event_carries_a_fight_and_a_battle_its_level_as_a_card() {
+        let mut harness = picked();
+        let act = Act { level: FIRST_LEVEL, round: 1, tarot: 0 };
+        let mut role_combat = harness.world.get_mut::<RoleCombat>(harness.player).unwrap();
+        role_combat.run.as_mut().unwrap().events = vec![Event::fight(act), Event::companion()];
+
+        let cases = data(&harness).card_info.unwrap().case_list;
+
+        let card = &cases[0].card_list[0];
+        assert_eq!((card.kind, card.card_id), (1, FIRST_LEVEL));
+        let levels = &cases[0].fight.as_ref().unwrap().level_list;
+        assert_eq!(levels[0].level_id, FIRST_LEVEL);
+        assert_eq!(cases[1].fight, Some(RoleCombatFightCase::default()));
+        assert!(cases[1].card_list.is_empty());
+    }
+
+    #[test]
+    fn the_page_before_an_act_shows_that_act_and_not_the_one_fought_last() {
+        let mut harness = picked();
+        let mut role_combat = harness.world.get_mut::<RoleCombat>(harness.player).unwrap();
+        let run = role_combat.run.as_mut().unwrap();
+        run.act = Act { level: FIRST_LEVEL, round: 1, tarot: 0 };
+        run.next_level = SECOND_LEVEL;
+
+        let data = data(&harness);
+
+        assert_eq!(data.level_id, SECOND_LEVEL);
+        assert_eq!(data.cur_level.unwrap().level_id, SECOND_LEVEL);
     }
 
     #[test]

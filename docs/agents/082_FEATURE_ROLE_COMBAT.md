@@ -2235,7 +2235,14 @@ Built on `feat/theater-acts`. The 7.3 client and its tables are the source; 7.2 
 - `READY_SELECT_CARD`: the event page asks for its queue with 25191 when 312 carries none. The
   queue is the round's fight, the open arcana fights, then the difficulty's count of events. The
   flag on 25191 rerolls it for one refresh. 6253 picks an event and pays it, 26711 takes a card.
-- `READY_ENTER_FIGHT` is sent only on arriving in an act. `WAIT_ALL_FINISH`, `ALL_FINISH` and the
+- The client builds every entry of the queue through its `fight` and throws on one without it, which
+  leaves the whole page blank, so companions and caches carry an empty one. It takes a battle's
+  level from the entry's first card (kind 1, the level's id), not from `fight`.
+- Picking a battle sends `READY_ENTER_FIGHT` with that act as `level_id` and `cur_level`, and no
+  picked event: the page has no view for a battle at `cur_case_index`. Another event may still be
+  picked until the act is entered. In `READY_SELECT_CARD` both fields name the round's own act,
+  which the team page shows.
+- `READY_ENTER_FIGHT` also stands from arriving in an act until it is won. `WAIT_ALL_FINISH`, `ALL_FINISH` and the
   empty run follow the last win as before.
 - The Principal Cast is the pick's own characters among the season's six opening ones, plus the
   guests. Everyone else is an alternate.
@@ -2247,6 +2254,9 @@ Built on `feat/theater-acts`. The 7.3 client and its tables are the source; 7.2 
 - The season's record keeps the best run (rounds, then stars), the arcana acts won, the taken
   rewards and the counts over all seasons, and fills 163 and 28867. A new season starts it over.
 - 5824 pays each round of the best run once from `RoleCombatReward` (reason 117).
+
+The act end page has no text for `forbid_reason` 0 without alternates to pick, so the last act sends
+3 ("0 Alternate Cast members"), or 1 when everyone has joined.
 
 ### Assumed, each in one place
 
