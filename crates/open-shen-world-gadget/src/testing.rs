@@ -154,6 +154,8 @@ pub(crate) const QUEST_TRAIN: GadgetId = GadgetId(74058007);
 pub(crate) const RIDE_GROUP: u32 = 8;
 const PATH_LEG: u32 = 3;
 const PATH_ON_LEG: u32 = 4;
+/// A Fontaine launcher cannon.
+const CANNON: GadgetId = GadgetId(70330512);
 /// Typed `Vehicle`, the drillhead saurian a player indwells.
 pub(crate) const SAURIAN: GadgetId = GadgetId(45003011);
 const SAURIAN_JSON: &str = "Natsaurus_Drillhead_Vehicle_01";
@@ -560,6 +562,7 @@ fn gadget_tables() -> GadgetTables {
         gadget_row(QUEST_TRAIN, "CurveMoveGadget", "VISION_LEVEL_REMOTE"),
         hp_row(DRILLHEAD, "Vehicle", DRILLHEAD_JSON),
         hp_row(SAURIAN, "Vehicle", SAURIAN_JSON),
+        gadget_row(CANNON, "Gadget", ""),
     ];
     let mut gathers: Vec<GatherRow> = GATHERS
         .iter()

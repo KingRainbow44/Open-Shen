@@ -37,23 +37,85 @@ pub struct PointArrayMove {
     pub client_params: String,
 }
 
-/// The client walks the route, the server only tells it.
+/// One stop of a route no point array holds.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct RouteStop {
+    pub position: Vec3,
+    pub velocity: f32,
+    pub arrive_range: f32,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct FollowRoute {
+    pub uid: Uid,
+    pub stops: Vec<RouteStop>,
+    pub template_id: u32,
+    pub client_params: String,
+}
+
 pub fn move_avatar_by_point_array(
     world: &mut World,
     scene: Entity,
     mv: PointArrayMove,
 ) -> Result<(), Retcode> {
-    let refuse = |why: &str| {
+    let points = array_points(world, scene, &mv).map_err(|why| {
         debug!(
             "{} cannot follow point array {}: {why}",
             mv.uid, mv.point_array_id
         );
         Retcode::FAIL
+    })?;
+
+    walk(
+        world,
+        scene,
+        mv.uid,
+        &points,
+        mv.speed,
+        (mv.template_id, mv.client_params),
+    )
+}
+
+/// `move_avatar_by_point_array` over stops of the caller's own.
+pub fn follow_route(world: &mut World, scene: Entity, route: FollowRoute) -> Result<(), Retcode> {
+    let points: Vec<PlatformPoint> = route
+        .stops
+        .iter()
+        .map(|stop| PlatformPoint {
+            position: stop.position,
+            velocity: stop.velocity,
+            arrive_range: stop.arrive_range,
+            ..PlatformPoint::default()
+        })
+        .collect();
+
+    walk(
+        world,
+        scene,
+        route.uid,
+        &points,
+        0.0,
+        (route.template_id, route.client_params),
+    )
+}
+
+/// The client walks the route, the server only tells it.
+fn walk(
+    world: &mut World,
+    scene: Entity,
+    uid: Uid,
+    points: &[PlatformPoint],
+    speed: f32,
+    (template_id, client_params): (u32, String),
+) -> Result<(), Retcode> {
+    let refuse = |why: &str| {
+        debug!("{uid} cannot follow a route: {why}");
+        Retcode::FAIL
     };
 
     let player = world
         .resource::<PlayerIndex>()
-        .get(mv.uid)
+        .get(uid)
         .filter(|player| {
             world
                 .get::<ScenePresence>(*player)
@@ -69,11 +131,14 @@ pub fn move_avatar_by_point_array(
         return Err(refuse("the avatar is not placed"));
     };
 
-    if mv.points.is_empty() || mv.points.len() > MAX_ROUTE_POINTS {
+    if points.is_empty() || points.len() > MAX_ROUTE_POINTS {
         return Err(refuse("no points, or too many"));
     }
 
-    let route = build_route(world, scene, &mv, transform.pos).map_err(refuse)?;
+    let route = Route {
+        route_points: route_points(transform.pos, points, speed),
+        ..Route::default()
+    };
     let rtt_ms = world.get::<PlayerRtt>(player).map_or(0, |rtt| rtt.0);
     let start = world
         .get::<PausableClock>(scene)
@@ -81,10 +146,10 @@ pub fn move_avatar_by_point_array(
         + u64::from(rtt_ms.min(MAX_START_DELAY_MS));
     let notify = AvatarFollowRouteNotify {
         route: Some(route),
-        client_params: mv.client_params,
+        client_params,
         start_scene_time_ms: u32::try_from(start).unwrap_or(u32::MAX),
         entity_id: in_scene.id.raw(),
-        template_id: mv.template_id,
+        template_id,
         ..AvatarFollowRouteNotify::default()
     };
 
@@ -94,13 +159,12 @@ pub fn move_avatar_by_point_array(
     Ok(())
 }
 
-/// The route over the array's points, refused with the reason it cannot be built.
-fn build_route(
+/// The array's points, refused with the reason they cannot be read.
+fn array_points(
     world: &World,
     scene: Entity,
     mv: &PointArrayMove,
-    from: Vec3,
-) -> Result<Route, &'static str> {
+) -> Result<Vec<PlatformPoint>, &'static str> {
     let scene_id = world.get::<SceneRoot>(scene).ok_or("not a scene")?.id;
 
     let data = world.resource::<GameData>().0.clone();
@@ -109,21 +173,16 @@ fn build_route(
         .point_arrays
         .get(scene_id, mv.point_array_id)
         .ok_or("no such point array")?;
-    let points: Vec<&PlatformPoint> = mv
-        .points
-        .iter()
-        .map(|point_id| array.point(*point_id))
-        .collect::<Option<_>>()
-        .ok_or("a point the array lacks")?;
 
-    Ok(Route {
-        route_points: route_points(from, &points, mv.speed),
-        ..Route::default()
-    })
+    mv.points
+        .iter()
+        .map(|point_id| array.point(*point_id).cloned())
+        .collect::<Option<_>>()
+        .ok_or("a point the array lacks")
 }
 
 /// The array points, each led by a turn to face it.
-fn route_points(from: Vec3, points: &[&PlatformPoint], speed: f32) -> Vec<RoutePoint> {
+fn route_points(from: Vec3, points: &[PlatformPoint], speed: f32) -> Vec<RoutePoint> {
     let mut route = Vec::with_capacity(points.len() * 2);
     let mut previous = from;
     for point in points {
@@ -247,7 +306,7 @@ mod tests {
         let first = point(Vec3::new(3.0, 0.0, 4.0), 3.0, 0.0);
         let second = point(Vec3::new(5.0, 4.0, 8.0), 0.0, 2.0);
 
-        let route = route_points(Vec3::ZERO, &[&first, &second], 0.0);
+        let route = route_points(Vec3::ZERO, &[first.clone(), second.clone()], 0.0);
 
         let expected = [
             (
@@ -300,7 +359,7 @@ mod tests {
         let first = point(Vec3::new(0.0, 0.0, 10.0), 3.0, 0.0);
         let second = point(Vec3::new(10.0, 0.0, 10.0), 0.0, 2.0);
 
-        let route = route_points(Vec3::ZERO, &[&first, &second], 5.0);
+        let route = route_points(Vec3::ZERO, &[first, second], 5.0);
 
         let moves: Vec<_> = route.into_iter().map(|point| point.move_params).collect();
         let velocity = |v| Some(route_point::MoveParams::Velocity(v));

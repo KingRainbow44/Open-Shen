@@ -5644,7 +5644,7 @@ Crates: world-gadget (`chest/blossom.rs`, `chest/boss.rs`, `loot/reward.rs`, `ch
     `a_world_boss_group_reloaded_sooner_keeps_its_suite`; game
     `a_world_boss_defaults_to_the_same_delays_as_the_group_crate`
   - partial: 24 bosses the scripts left without a blossom have an inferred one in the pack / the
-    Icewind Suite (133402002), which a talk starts, and the drop rows of the bosses newer than 3.4
+    drop rows of the bosses newer than 3.4
     - waiting: server data (079 "Boss and blossom chests")
   - see also: WLD-230, WLD-239
   - [ ] **In-game:** defeat the Electro Hypostasis and claim its blossom; it is back in place about
@@ -5654,6 +5654,14 @@ Crates: world-gadget (`chest/blossom.rs`, `chest/boss.rs`, `loot/reward.rs`, `ch
   - [ ] **In-game:** defeat a boss, leave the blossom, teleport away and back after 20 s; the blossom
     still stands and no boss. Claim it, teleport away at once and back after 10 s; the boss is back.
   - [ ] **In-game:** claim Andrius's blossom; he does not return with it.
+- [x] **WLD-445** The Icewind Suite (group 133402002): the researcher's talk picks the dance, the pair
+  of that dance takes the arena, one blossom grows once both are down, and the dolls are back with it
+  gone. The group script is the pack's, inferred from the client's talks.
+  - plan: 100
+  - see also: WLD-439
+  - [ ] **In-game:** `tp @s 3571 445 3788 3`, choose "Dirge of Coppelia"; 24070101 and 24070102 fight
+    under that title, their blossom costs 40 resin and the dolls stand again about 5 s later.
+  - [ ] **In-game:** the same with "Nemesis of Coppelius", 24070201 and 24070202.
 
 ### 4.4 Gathering, trees and ore
 Crates: world-gadget (`gather.rs`, `gadget/death.rs`, `loot/subfield.rs`), game seam (`interact.rs`, `tree.rs`). Plans: 048, 049. Milestones: M2, M3, M8.
@@ -6789,7 +6797,8 @@ Crates: world-gadget (`vehicle/mod.rs`), game seam (`scene/mod.rs`). Plans: 048,
     `only_a_call_no_script_defines_is_raised_as_unscripted`; resources
     `a_lua_call_reads_whose_player_it_is_for_under_either_versions_key`
   - partial: one vehicle per species stays behind where its rider got off / the wiki's four
-    Spiritsconces of any species, and the ejection on entering another tribe's settlement
+    Spiritsconces of any species, and the ejection at another tribe's settlement: the client runs it
+    with the abilities `TeamAbility_Natsaurus_Tribe_*`, granted in areas no client file names
   - see also: ACC-305, ACC-397
   - [ ] **In-game:** `tp @s -1553 78 8362 3`, walk to the Tepetlisaurus of group 133501127 and use the
     transfer skill; you become the saurian, `VehicleInteractRsp` seats you in 45003011 and the
@@ -6810,6 +6819,33 @@ Crates: world-gadget (`vehicle/mod.rs`), game seam (`scene/mod.rs`). Plans: 048,
   - see also: WLD-437
   - [ ] **In-game:** `tp @s 3072 240 -110 3` facing west (group 133004180, three rings) and use the skill
     the ring brings up; you ride the moth and are pulled to the ring, and the skill carries you on to the next.
+- [x] **WLD-443** Fontaine's launcher cannons (70330512 and 70330768, 231 of them): the client loads
+  the avatar and asks for the flight through `SLC_ArkheCannon_Shoot`, which no group script defines,
+  so the server flies the team along the coins that lead away from the barrel, or 57 m straight on
+  where no trail hangs. The barrel is the model's back.
+  - crates: world-gadget (`cannon.rs`), world-scene (`movement/route.rs`); plan: 100
+  - unit-tested: world-gadget `a_barrel_points_away_from_the_models_forward`,
+    `a_flight_follows_its_coins_and_passes_by_the_others`,
+    `a_flight_without_a_trail_goes_straight_on`,
+    `the_team_in_the_cannon_is_flown_along_the_groups_coins`
+  - partial: an inferred path at an assumed 15 m/s / the real paths
+    - waiting: server data (079 "Launcher cannon paths")
+  - [ ] **In-game:** `tp @s 3632 442 4935 3` (group 133401497), use the cannon; the avatar flies the
+    way the barrel points and can glide at the end.
+  - [ ] **In-game:** start the challenge at 3538 465 4830 (group 133401021) and use the cannon at
+    3513 465 4773; the avatar follows the coins and collects them.
+  - [ ] **In-game:** in co-op, the guest uses a cannon; the guest flies, not the host.
+- [x] **WLD-444** Spiritsconces: a boarded one belongs to its rider, so it outlives its group, and its
+  group grows another in the same place after 15 s. A saurian killed in the open world leaves its
+  killer one of its species, unless they ride that species already. A boss leaves none.
+  - crates: world-gadget (`vehicle/transfer.rs`), world-group (`spawn.rs`); plan: 100
+  - unit-tested: world-gadget `a_boarded_spiritsconce_is_its_riders_and_grows_again_in_place`,
+    `a_killed_saurian_leaves_its_killer_one_spiritsconce`
+  - see also: WLD-437
+  - [ ] **In-game:** `tp @s -1182 206 9661 3`, board the Spiritsconce and ride 300 m away; the ride
+    goes on, and 15 s after the boarding another stands at the old place.
+  - [ ] **In-game:** kill the Tepetlisaurus at -1555 76 8362; a Spiritsconce stands there and can be
+    boarded.
 
 ### 4.13 Viewpoints
 Crates: world-gadget (`interact/view.rs`). Plans: 048, 069. Milestones: M8.

@@ -6896,6 +6896,20 @@ another agent's entry except to add a dated line under it. Keep it to what such 
   counts `start_time` on the scene time in ms (045 "Snezhnaya trains"), which calls now send.
   The rest stands.
 
+### Launcher cannon paths
+
+- **Plans:** `100_EXPLORATION_SYSTEMS.md` (world-gadget `cannon.rs`), WLD-443.
+- **Missing:** the flight of each of Fontaine's 231 launcher cannons (gadgets 70330512 and 70330768):
+  the point array, its points and the speed the group's `SLC_ArkheCannon_Shoot` passes. The client's
+  routes (`BinOutput/LevelDesign/Routes`) stop at the ones platforms take. Today the avatar follows
+  the group's coins or flies 57 m along the barrel, at 15 m/s.
+- **Why server-side:** the group script moves the avatar; the client only plays the launch.
+- **Packets:** `AvatarFollowRouteNotify` (down, 7.2 cmd 7558, 7.3 cmd 28820): the route's points, their
+  velocity and arrive range, `client_params` and `template_id`.
+- **Derivation:** the cannon nearest to the first point owns the route.
+- **Recoverable:** full, one shot per cannon.
+- **Recorded:** `[12-23-2026]` plan 100, `feat/exploration-devices` (WLD-443).
+
 ### Human-dragon phlogiston ball pick
 
 - **Plans:** `045_WORLD_ABILITY_ACTIONS.md` "Human-dragon phlogiston ball pick" (world-gadget

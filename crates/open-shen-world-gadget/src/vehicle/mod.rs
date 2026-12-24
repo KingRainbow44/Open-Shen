@@ -549,6 +549,7 @@ pub fn enter(world: &mut World, vehicle: Entity, player: Entity, slot: u32) -> R
         debug!("{uid} boards {vehicle} without its team buff {buff}: {error}");
     }
 
+    transfer::on_boarded(world, vehicle, uid, gadget_id);
     drive(world, vehicle, uid, in_scene.id);
 
     // The client gives up halfway through seating when a position or rotation is missing.

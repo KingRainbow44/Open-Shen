@@ -61,11 +61,15 @@ showed.
 | Go Collect | missing, live | The client's request had no name and no handler. Built (FEA-433) |
 | Dornman Port moth rings | broken, live | As indwelling, through `SLC_TryOnMothSpirit`. Built (WLD-438) |
 | World boss return | broken, live | 300 s, and only on a group reload. Built (WLD-439) |
-| Newer world bosses' blossom | missing, live | 25 groups hold the boss alone, so a kill pays nothing. The pack gives 24 of them a blossom; Icewind Suite's group (133402002) keeps two bosses in suites of its own and waits |
+| Newer world bosses' blossom | missing, live | 25 groups hold the boss alone, so a kill pays nothing. The pack gives 24 of them a blossom; the 25th is the Icewind Suite, below |
 | Diving stamina | missing, live | No rule for the client's diving motion states. Built (CMB-179) |
 | Resume spot after a saurian ride | broken | A saurian's ground states did not count as ground, so a rider's last valid spot stayed where they mounted. Fixed |
 | Arkhe in combat | not checked live | Ordinary client-run ability actions, nothing missing on the server |
-| Arkhe devices in Fontaine | missing | Cannons, collectors and amplifiers call group functions (`SLC_ArkheCannon_Shoot`, `SLC_OpCollector_Done`, `SLC_OpAmplifier_Closed`) that most group scripts lack |
+| Fontaine's launcher cannons, 231 | missing | The group flies the player, and neither the function nor the path is in any file. Built on an inferred path (WLD-443) |
+| Arkhe collectors, 6 | nothing missing found | Their functions only tell the group, and no group placed with one holds anything to open |
+| Arkhe amplifiers, 8 | missing | The group switches one on (`SGV_OPAmp_On`), and it only strengthens monsters. Left off: what turns it off again is not understood |
+| Spiritsconces, 159 | missing | A boarded one stayed its group's: gone when the group unloaded, never back. Fixed (WLD-444) |
+| The Icewind Suite | missing | Its group held two dolls and no boss. The client's talks give the start (WLD-445) |
 | Aranara gadgets in Sumeru | work as far as checked | The lyre plays, live. The sight markers (70330255) sit in a suite a quest switches on |
 
 Warrior's challenges and the creatures in unloaded underwater groups belong to another task.
@@ -138,6 +142,9 @@ client's own ability already sends. No vehicle rule was added to the stamina tim
 - A Go Collect circle takes the points within 100 m of its first one and shows 20 m more.
 - The dive meter also fills on land and while the land stamina drains.
 - One Spiritsconce per species is seated; the wiki names four in all.
+- A cannon without a coin trail flies 57 m, the middle of the 20 flights a trail shows (28 to 146 m).
+  Those 20 also give the barrel: each climbs as steeply as its cannon's back points.
+- A cannon flies at 15 m/s: the client's flight state ends after 15 s.
 
 ## Progress
 
@@ -147,3 +154,8 @@ client's own ability already sends. No vehicle rule was added to the stamina tim
   and diving written with their tests. Pack side: 24 boss blossoms, 23 refills and
   the Embercore Flower's script. Left: `SLC_MothTryOnCurve` (13 small rings) and leaving a saurian at
   a tribe's edge.
+- [12-23-2026] (20:26:37) Launcher cannons, Spiritsconces and the Icewind Suite written. Left, with the reason:
+  `SLC_MothTryOnCurve` needs the level curves of 3 small rings, and the ejection at a tribe's edge
+  needs the settlements' regions; both are the server's, and few players meet either.
+- [12-23-2026] (21:37:55) Level bank Lua calls and the regions' ability groups written ahead of the devices, as the
+  ocean current and Natlan need both (WLD-448, WLD-449).
