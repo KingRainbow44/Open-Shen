@@ -74,6 +74,7 @@ pub struct ActWaves {
     stream: Option<Stream>,
     alive: BTreeSet<ConfigId>,
     brought: u32,
+    total: Option<u32>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -111,6 +112,9 @@ impl ActWaves {
             .map(|wave| wave.iter().map(strengthened).collect())
             .collect();
 
+        let count: usize = waiting.iter().map(Vec::len).sum();
+        let total = u32::try_from(count).ok().filter(|_| !rule.is_endless());
+
         let at_once = usize::try_from(row.at_once).unwrap_or(usize::MAX);
         let stream = (at_once > 0).then(|| Stream {
             monsters: waiting.drain(..).flatten().collect(),
@@ -124,18 +128,13 @@ impl ActWaves {
             stream,
             alive: BTreeSet::new(),
             brought: 0,
+            total,
         }
     }
 
-    /// Every opponent the act holds, `None` when they never run out.
+    /// Every opponent of the act, those already brought in too, `None` when they never run out.
     pub fn total(&self) -> Option<u32> {
-        let count = match &self.stream {
-            Some(stream) if stream.is_endless => return None,
-            Some(stream) => stream.monsters.len(),
-            None => self.waiting.iter().map(Vec::len).sum(),
-        };
-
-        u32::try_from(count).ok()
+        self.total
     }
 
     /// The opponents the act opens with.
@@ -295,8 +294,10 @@ mod tests {
     fn every_opponent_counts_and_carries_the_round_s_affixes() {
         let mut waves = waves(&[&[1, 2], &[3]], 0, ActRule::Clear);
 
+        let opening = waves.open();
+
+        assert_eq!(opening[0].monster.affix_ids, [1031, 1540, 9009]);
         assert_eq!(waves.total(), Some(3));
-        assert_eq!(waves.open()[0].monster.affix_ids, [1031, 1540, 9009]);
     }
 
     #[test]
