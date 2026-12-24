@@ -1213,7 +1213,10 @@ mod tests {
         let again = |begin, end| calendar_entry(5_269_014, LEY_LINE, begin, end);
         let delayed = again("2027-02-03 15:00:00", "2027-03-17 09:59:59");
         let after = again("2027-03-17 10:00:00", "2027-04-28 09:59:59");
-        assert_eq!(missing("2027-01-10 12:00:00"), [delayed.clone()]);
+        assert_eq!(
+            missing("2027-01-10 12:00:00"),
+            std::slice::from_ref(&delayed)
+        );
         assert_eq!(
             missing("2027-02-03 12:00:00"),
             [delayed.clone(), after.clone()]

@@ -12,7 +12,7 @@ use tracing::debug;
 
 use crate::handlers::{change_coin, notify_data, run};
 use crate::run::cast::CastSource;
-use crate::run::{RoleCombat, Run, RunState};
+use crate::run::{RoleCombat, Run};
 use crate::wire::{card_entry, guid_of};
 
 /// The act end page's pick: an offered alternate joins the Principal Cast.
@@ -210,6 +210,7 @@ mod tests {
 
     use super::*;
     use crate::fight::settle::{ActOutcome, ActReport, on_act_settled};
+    use crate::run::RunState;
     use crate::testing::*;
 
     fn ask_events(harness: &mut Harness, flag: bool) -> i32 {
