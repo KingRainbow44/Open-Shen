@@ -768,10 +768,10 @@ calls").
     in a row or a point, fails the gadget area; a repeated id warns and keeps the first row. A
     curve of another scene does not count. With no curve the train stands at the caller's current
     avatar, never on a scene route of that id (below); no pack carries the curves yet, so a call
-    stands the train at the caller. The caller's own train in the scene takes the state and
-    moves its server position there, so the vision pass shows it where it was called, its state
-    in the appear; its viewers get `SnezhnayaTrainStateNotify` (27003) with its entity id. With
-    none, the overall row's gadget spawns there, its appear carrying the state. One train per caller
+    stands the train at the caller. The caller's own train in the scene goes and the overall row's
+    gadget spawns at the new place, its appear carrying the state, as the 7.3 client leaves a train
+    it already shows where it is. A call without route lines, as the station button sends it, gets
+    one line of its own curve. One train per caller
     and scene, not saved; it despawns when its caller leaves the scene (a scene change, a logout or
     leaving co-op), as a client gadget does.
   - The server moves the train on a call, and while it runs by the moves its client sends ("Quest
