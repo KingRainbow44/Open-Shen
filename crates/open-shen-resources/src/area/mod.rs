@@ -5,7 +5,7 @@ pub(crate) mod environment_zone;
 pub(crate) mod weather_area;
 
 use std::cmp::Reverse;
-use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use open_shen_types::{
     DungeonId, ElementType, EquipType, FightProp, GroupId, ItemType, MonsterId, PointId, SceneId,
@@ -114,8 +114,9 @@ use crate::excel::player::{
 };
 use crate::excel::reward::RewardRow;
 use crate::excel::role_combat::{
-    RoleCombatAvatarConfigRow, RoleCombatExtraLevelTargetRow, RoleCombatLevelRow,
-    RoleCombatScheduleRow,
+    RoleCombatAvatarConfigRow, RoleCombatChanceEffectRow, RoleCombatChanceRow,
+    RoleCombatDifficultyRow, RoleCombatExtraLevelTargetRow, RoleCombatFightRuleRow,
+    RoleCombatLevelRow, RoleCombatRewardRow, RoleCombatScheduleRow,
 };
 use crate::excel::scene::{
     AreaTerrainType, CityRow, HexenzirkelTopicRow, LevelTagGroupsRow, LevelTagRow, MapAreaRow,
@@ -134,7 +135,7 @@ use crate::pack::{Depth, PackDir};
 use crate::server::avatar::card_change::AvatarCardChangeRow;
 use crate::server::avatar::exclusive_rule::{ExclusiveRuleRow, ExclusiveRuleType};
 use crate::server::avatar::recommendation::GameplayRecommendationRow;
-use crate::server::challenge::role_combat::{RoleCombatActRollRow, RoleCombatActRow};
+use crate::server::challenge::role_combat::{RoleCombatLevelFightRow, RoleCombatRoundRow};
 use crate::server::challenge::tower::TowerScheduleOverride;
 use crate::server::drop::chest::ChestDrops;
 use crate::server::drop::chest_fix::ChestDropFixes;
@@ -439,6 +440,13 @@ const TOWER_SKIP_FLOOR_EXCEL: &str = "ExcelBinOutput/TowerSkipFloorExcelConfigDa
 const ROLE_COMBAT_SCHEDULE_EXCEL: &str = "ExcelBinOutput/RoleCombatScheduleExcelConfigData.json";
 const ROLE_COMBAT_AVATAR_CONFIG_EXCEL: &str =
     "ExcelBinOutput/RoleCombatAvatarConfigExcelConfigData.json";
+const ROLE_COMBAT_DIFFICULTY_EXCEL: &str =
+    "ExcelBinOutput/RoleCombatDifficultyExcelConfigData.json";
+const ROLE_COMBAT_FIGHT_RULE_EXCEL: &str = "ExcelBinOutput/RoleCombatFightRuleExcelConfigData.json";
+const ROLE_COMBAT_REWARD_EXCEL: &str = "ExcelBinOutput/RoleCombatRewardExcelConfigData.json";
+const ROLE_COMBAT_CHANCE_EXCEL: &str = "ExcelBinOutput/RoleCombatChanceExcelConfigData.json";
+const ROLE_COMBAT_CHANCE_EFFECT_EXCEL: &str =
+    "ExcelBinOutput/RoleCombatChanceEffectExcelConfigData.json";
 const ROLE_COMBAT_LEVEL_EXCEL: &str = "ExcelBinOutput/RoleCombatLevelExcelConfigData.json";
 const ROLE_COMBAT_TARGET_EXCEL: &str =
     "ExcelBinOutput/RoleCombatExtraLevelTargetExcelConfigData.json";
@@ -480,8 +488,8 @@ const MAIN_STAT_WEIGHT_OVERLAY: &str = "Server/ReliquaryMainStatWeight.json";
 const SUB_STAT_WEIGHT_OVERLAY: &str = "Server/ReliquarySubStatWeight.json";
 const POWERUP_WEIGHT_OVERLAY: &str = "Server/ReliquaryPowerupWeight.json";
 const MAIN_PROP_GUARANTEE_OVERLAY: &str = "Server/ReliquaryMainPropGuarantee.json";
-const ROLE_COMBAT_ACT_OVERLAY: &str = "Server/RoleCombatAct.json";
-const ROLE_COMBAT_ACT_ROLL_OVERLAY: &str = "Server/RoleCombatActRoll.json";
+const ROLE_COMBAT_LEVEL_FIGHT_OVERLAY: &str = "Server/RoleCombatLevelFight.json";
+const ROLE_COMBAT_ROUND_OVERLAY: &str = "Server/RoleCombatRound.json";
 const STRENGTHEN_BASE_POINT_OVERLAY: &str = "Server/StrengthenBasePoint.json";
 const STRENGTHEN_POINT_OVERLAY: &str = "Server/StrengthenPoint.json";
 const CHALLENGE_COUNT_OVERLAY: &str = "Server/ChallengeCount.json";
@@ -795,12 +803,17 @@ pub struct TowerTables {
 pub struct RoleCombatTables {
     pub schedules: Table<RoleCombatScheduleRow>,
     pub avatar_configs: Table<RoleCombatAvatarConfigRow>,
+    pub difficulties: Table<RoleCombatDifficultyRow>,
+    pub fight_rules: Table<RoleCombatFightRuleRow>,
     pub levels: Table<RoleCombatLevelRow>,
     pub targets: Table<RoleCombatExtraLevelTargetRow>,
-    /// The optional `Server/RoleCombatAct.json`, keyed by season, difficulty and act index.
-    pub acts: MultiTable<RoleCombatActRow>,
-    /// The optional `Server/RoleCombatActRoll.json`, keyed by season, difficulty and act index.
-    pub act_rolls: Table<RoleCombatActRollRow>,
+    pub rewards: Table<RoleCombatRewardRow>,
+    pub chances: Table<RoleCombatChanceRow>,
+    pub chance_effects: Table<RoleCombatChanceEffectRow>,
+    /// The optional `Server/RoleCombatLevelFight.json`, keyed by preview and level type.
+    pub fights: Table<RoleCombatLevelFightRow>,
+    /// The optional `Server/RoleCombatRound.json`, keyed by difficulty, round and arcana index.
+    pub rounds: Table<RoleCombatRoundRow>,
 }
 
 /// Statues, offerings, explore points, city reputation and the handbook.
@@ -1852,19 +1865,18 @@ impl TowerTables {
 impl RoleCombatTables {
     pub(crate) fn load(pack: &PackDir) -> Result<Self, Vec<PackError>> {
         let mut load = AreaLoad::new(pack);
-        let acts = load.optional_rows(ROLE_COMBAT_ACT_OVERLAY);
-        let acts = unique_act_levels(ROLE_COMBAT_ACT_OVERLAY, acts).unwrap_or_else(|error| {
-            load.errors.push(error);
-            Vec::new()
-        });
-
         let tables = Self {
             schedules: load.read_table(ROLE_COMBAT_SCHEDULE_EXCEL),
             avatar_configs: load.read_table(ROLE_COMBAT_AVATAR_CONFIG_EXCEL),
+            difficulties: load.read_table(ROLE_COMBAT_DIFFICULTY_EXCEL),
+            fight_rules: load.read_table(ROLE_COMBAT_FIGHT_RULE_EXCEL),
             levels: load.read_table(ROLE_COMBAT_LEVEL_EXCEL),
             targets: load.read_table(ROLE_COMBAT_TARGET_EXCEL),
-            acts: MultiTable::from_rows(ROLE_COMBAT_ACT_OVERLAY, acts),
-            act_rolls: load.optional_table(ROLE_COMBAT_ACT_ROLL_OVERLAY),
+            rewards: load.read_table(ROLE_COMBAT_REWARD_EXCEL),
+            chances: load.read_table(ROLE_COMBAT_CHANCE_EXCEL),
+            chance_effects: load.read_table(ROLE_COMBAT_CHANCE_EFFECT_EXCEL),
+            fights: load.optional_table(ROLE_COMBAT_LEVEL_FIGHT_OVERLAY),
+            rounds: load.optional_table(ROLE_COMBAT_ROUND_OVERLAY),
         };
 
         load.finish(tables)
@@ -1874,39 +1886,17 @@ impl RoleCombatTables {
         vec![
             self.schedules.len(),
             self.avatar_configs.len(),
+            self.difficulties.len(),
+            self.fight_rules.len(),
             self.levels.len(),
             self.targets.len(),
-            self.acts.len(),
-            self.act_rolls.len(),
+            self.rewards.len(),
+            self.chances.len(),
+            self.chance_effects.len(),
+            self.fights.len(),
+            self.rounds.len(),
         ]
     }
-}
-
-/// The overlay's key is the act's with its `levelId`.
-///
-/// A level listed twice for one act is refused.
-fn unique_act_levels(
-    path: &str,
-    rows: Vec<RoleCombatActRow>,
-) -> Result<Vec<RoleCombatActRow>, PackError> {
-    let mut seen = HashSet::new();
-    for (index, row) in rows.iter().enumerate() {
-        // `MultiTable` drops these with a warning, so they are no act's repeat.
-        if row.key() == Default::default() {
-            continue;
-        }
-
-        let key = (row.key(), row.level_id);
-        if !seen.insert(key) {
-            return Err(PackError::DuplicateKey {
-                path: path.to_owned(),
-                row: index,
-                key: format!("{key:?}"),
-            });
-        }
-    }
-
-    Ok(rows)
 }
 
 impl ExplorationTables {

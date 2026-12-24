@@ -464,10 +464,11 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   string.
 - `excel/reward.rs`: `RewardRow`, `RewardExcelConfigData`'s item list without its padding, with
   the exp and currency columns (`playerExp`, `scoin`, `hcoin` and the rest) folded in as items.
-- `excel/role_combat.rs`: 082's `RoleCombatScheduleRow` (begin, the obfuscated end time and
-  difficulty ids, cast config), `RoleCombatAvatarConfigRow` (the guests' trial ids),
-  `RoleCombatLevelRow` (an act level's three obfuscated target id lists) and
-  `RoleCombatExtraLevelTargetRow` (a target's type, text params and own coin).
+- `excel/role_combat.rs`: 082's client rows: `RoleCombatScheduleRow`, `RoleCombatAvatarConfigRow`
+  (guests and opening characters), `RoleCombatDifficultyRow`, `RoleCombatFightRuleRow` with its
+  weighted `RoleCombatFightEntry`, `RoleCombatLevelRow`, `RoleCombatExtraLevelTargetRow`,
+  `RoleCombatRewardRow`, `RoleCombatChanceRow` and `RoleCombatChanceEffectRow` (the caches between
+  acts).
 - `excel/scene.rs`: `SceneRow` with type, subtype, `isAllowMapMarkPoint`, `isDeleteMapMarkPoint`,
   `levelEntityConfig`, `safePoint`,
   `specifiedAvatarList`, `maxSpecifiedAvatarNum`, `mpType` (`SceneMpType`) and
@@ -632,12 +633,10 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   season's popular characters; `LeyLineReliquaryDropRow` (with `LeyLineDropItem`) of
   `Server/LeyLineReliquaryDrop.json`, an artifact claim's items per domain and resin cost type.
 - `server/challenge/mod.rs`: Tower, Theater and Stygian Onslaught overlay module list.
-- `server/challenge/role_combat.rs`: `RoleCombatActRow` (with `RoleCombatActWave`,
-  `RoleCombatActMonster` and `RoleCombatActEntry`), a row of the optional
-  `Server/RoleCombatAct.json`: one Imaginarium Theater act of a season and difficulty, its scene,
-  optional dungeon, and optional monster waves and coin. `RoleCombatActRollRow` (with
-  `RoleCombatRollLevel`), a row of the optional `Server/RoleCombatActRoll.json`: the levels one act
-  rolls from, weighted.
+- `server/challenge/role_combat.rs`: `RoleCombatLevelFightRow` (with `RoleCombatFightMonster`), a
+  row of the optional `Server/RoleCombatLevelFight.json`: the opponents and countdown of a Theater
+  level by its preview and type. `RoleCombatRoundRow`, a row of the optional
+  `Server/RoleCombatRound.json`: the dungeon, group and strength affixes of a difficulty's round.
 - `server/challenge/tower.rs`: `TowerScheduleOverride`, a row of the optional
   `Server/TowerScheduleOverride.json` pinning one schedule to a UTC window.
 - `server/daily_task/attendance.rs`: `DailyAttendanceConfig`, the optional

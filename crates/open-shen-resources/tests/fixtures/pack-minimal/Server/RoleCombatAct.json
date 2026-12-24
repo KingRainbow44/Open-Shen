@@ -1,1 +1,0 @@
-[{"scheduleId": 1, "difficultyId": 1, "actIndex": 1, "levelId": 902, "sceneId": 48002}, {"scheduleId": 1, "difficultyId": 1, "actIndex": 1, "levelId": 901, "sceneId": 48001, "dungeonId": 149, "waves": [{"wave": 1, "monsters": [{"groupId": 248001001, "configId": 1001, "monsterId": 21010101, "level": 90, "affixIds": []}]}], "entries": [{"key": 1, "coin": 120}]}]
