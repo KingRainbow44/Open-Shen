@@ -1,4 +1,5 @@
 use std::collections::BTreeSet;
+use std::convert::Infallible;
 use std::num::{NonZeroU16, NonZeroU64};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
@@ -18,7 +19,7 @@ use open_shen_transport::{
 };
 use open_shen_types::{Retcode, Uid, UnixMillis};
 use tokio::sync::{Mutex as AsyncMutex, MutexGuard as AsyncMutexGuard};
-use tracing::{debug, error, warn};
+use tracing::{debug, warn};
 
 use super::global::{self, GlobalMail};
 use super::mailbox::{
@@ -32,6 +33,7 @@ use crate::plugin::Plugins;
 use crate::proto::{GlobalMailBin, MailboxBin};
 use crate::service::{Fail, MultiService};
 use crate::store::blobs::{BlobKind, BlobStore, StoreError, Versioned};
+use crate::store::record::Stored;
 use crate::store::slots::{SlotGuard, Slots};
 
 const CLAIM_TRIES: u32 = 3;
@@ -41,6 +43,19 @@ type Globals = Option<Arc<Vec<GlobalMail>>>;
 struct Refreshed {
     delivered: Vec<MailId>,
     dropped: Vec<MailId>,
+}
+
+impl Stored for Mailbox {
+    type Bin = MailboxBin;
+    const KIND: BlobKind = BlobKind::Mailbox;
+
+    fn to_bin(&self) -> MailboxBin {
+        Mailbox::to_bin(self)
+    }
+
+    fn from_bin(bin: MailboxBin) -> Self {
+        Mailbox::from_bin(bin)
+    }
 }
 
 /// One per process, shared by every mail partition it serves.
@@ -137,11 +152,13 @@ impl MailService {
     pub(crate) async fn list(&self, request: GetMailsReq) -> Result<GetMailsRsp, Fail> {
         let uid = Uid(request.uid);
         let mut guard = self.lock(uid).await?;
-        let mut mailbox = loaded(&guard).clone();
-        let now = self.clock.now();
-        self.refresh(&mut mailbox, UnixMillis(request.created_ms), now)
+        let globals = self.globals().await?;
+        let (created, now) = (UnixMillis(request.created_ms), self.clock.now());
+        let Ok(_) = self
+            .edit(uid, &mut guard, |mailbox| {
+                Ok::<_, Infallible>(self.refresh(mailbox, &globals, created, now))
+            })
             .await?;
-        self.save_if_changed(uid, &mut guard, mailbox).await?;
 
         Ok(GetMailsRsp {
             mails: loaded(&guard).mails().map(Mail::to_bin).collect(),
@@ -163,17 +180,21 @@ impl MailService {
         let ids = mail_ids(&request.mail_ids);
 
         let mut guard = self.lock(uid).await?;
-        let mut mailbox = loaded(&guard).clone();
-        let now = self.clock.now();
-        let refreshed = self
-            .refresh(&mut mailbox, UnixMillis(request.created_ms), now)
+        let globals = self.globals().await?;
+        let (created, now) = (UnixMillis(request.created_ms), self.clock.now());
+        let Ok((refreshed, changed)) = self
+            .edit(uid, &mut guard, |mailbox| {
+                let refreshed = self.refresh(mailbox, &globals, created, now);
+                let changed = match op {
+                    MailUpdate::Delete if self.strict_delete => {
+                        let ids = mailbox.strictly_deletable(&ids);
+                        mailbox.update(op, &ids)
+                    }
+                    _ => mailbox.update(op, &ids),
+                };
+                Ok::<_, Infallible>((refreshed, changed))
+            })
             .await?;
-        let ids = match op {
-            MailUpdate::Delete if self.strict_delete => mailbox.strictly_deletable(&ids),
-            _ => ids,
-        };
-        let changed = mailbox.update(op, &ids);
-        self.save_if_changed(uid, &mut guard, mailbox).await?;
 
         let stored = loaded(&guard);
         let mails = match op {
@@ -197,18 +218,20 @@ impl MailService {
         let ids = mail_ids(&request.mail_ids);
 
         let mut guard = self.lock(uid).await?;
-        let mut mailbox = loaded(&guard).clone();
-        let now = self.clock.now();
-        let refreshed = self
-            .refresh(&mut mailbox, UnixMillis(request.created_ms), now)
+        let globals = self.globals().await?;
+        let (created, now) = (UnixMillis(request.created_ms), self.clock.now());
+        let Ok((refreshed, claims)) = self
+            .edit(uid, &mut guard, |mailbox| {
+                let refreshed = self.refresh(mailbox, &globals, created, now);
+                let mut claims: Vec<Claim> = mailbox
+                    .pending_claims()
+                    .into_iter()
+                    .filter(|claim| claim.claimed.iter().any(|id| ids.contains(id)))
+                    .collect();
+                claims.extend(mailbox.claim(&ids, now, random_request));
+                Ok::<_, Infallible>((refreshed, claims))
+            })
             .await?;
-        let mut claims: Vec<Claim> = mailbox
-            .pending_claims()
-            .into_iter()
-            .filter(|claim| claim.claimed.iter().any(|id| ids.contains(id)))
-            .collect();
-        claims.extend(mailbox.claim(&ids, now, random_request));
-        self.save_if_changed(uid, &mut guard, mailbox).await?;
         let delivered = bins(loaded(&guard), &refreshed.delivered);
 
         let mut mailbox = loaded(&guard).clone();
@@ -275,13 +298,16 @@ impl MailService {
             Err(error) => return Ok(retcode(mail_retcode(&error))),
         };
 
-        let mut mailbox = loaded(&guard).clone();
         let now = self.clock.now();
-        mailbox.expire(now);
-        let inserted = match request.from_offline_op_seq {
-            0 => mailbox.insert(mail, now, self.caps).map(Some),
-            seq => mailbox.insert_from_op(seq, mail, now, self.caps),
-        };
+        let inserted = self
+            .edit(uid, &mut guard, |mailbox| {
+                mailbox.expire(now);
+                match request.from_offline_op_seq {
+                    0 => mailbox.insert(mail.clone(), now, self.caps).map(Some),
+                    seq => mailbox.insert_from_op(seq, mail.clone(), now, self.caps),
+                }
+            })
+            .await?;
         let id = match inserted {
             Ok(Some(id)) => id,
             Ok(None) => {
@@ -290,7 +316,6 @@ impl MailService {
             Err(error) => return Ok(retcode(mail_retcode(&error))),
         };
 
-        self.save(uid, &mut guard, mailbox).await?;
         let mails = bins(loaded(&guard), &[id]);
         drop(guard);
         self.push(uid, mails, &[]).await;
@@ -467,18 +492,18 @@ impl MailService {
         Ok(globals)
     }
 
-    async fn refresh(
+    fn refresh(
         &self,
         mailbox: &mut Mailbox,
+        globals: &[GlobalMail],
         created: UnixMillis,
         now: UnixMillis,
-    ) -> Result<Refreshed, Fail> {
+    ) -> Refreshed {
         mailbox.expire(now);
-        let globals = self.globals().await?;
-        let dropped = mailbox.drop_revoked(&globals);
-        let delivered = mailbox.deliver_global(&globals, created, now, self.caps);
+        let dropped = mailbox.drop_revoked(globals);
+        let delivered = mailbox.deliver_global(globals, created, now, self.caps);
 
-        Ok(Refreshed { delivered, dropped })
+        Refreshed { delivered, dropped }
     }
 
     /// Whether the uid's row exists, which a player has before its first save.
@@ -524,46 +549,21 @@ impl MailService {
 
     /// Loads a mailbox, adding a `Claiming` mail left by a crash mid-claim to the retry set.
     async fn load(&self, uid: Uid) -> Result<Versioned<Mailbox>, StoreError> {
-        let stored = self
-            .store
-            .load::<MailboxBin>(BlobKind::Mailbox, uid.0, 0)
-            .await?;
-        let mailbox = Mailbox::from_bin(stored.value);
-        if mailbox.is_claiming() {
+        let stored: Versioned<Mailbox> = self.store.load_record((uid.0, 0)).await?;
+        if stored.value.is_claiming() {
             self.stick(uid);
         }
 
-        Ok(Versioned { value: mailbox, version: stored.version })
+        Ok(stored)
     }
 
-    /// Write-through: the slot takes `mailbox` only once dbgate stored it. A stale one is evicted.
-    pub(super) async fn save(
+    async fn edit<R, E>(
         &self,
         uid: Uid,
         guard: &mut SlotGuard<Mailbox>,
-        mailbox: Mailbox,
-    ) -> Result<(), Fail> {
-        let version = guard
-            .state
-            .as_ref()
-            .expect("a locked slot is loaded")
-            .version;
-        let mut versioned = Versioned { value: mailbox.to_bin(), version };
-        let saved = self
-            .store
-            .save(BlobKind::Mailbox, uid.0, 0, &mut versioned)
-            .await;
-        if let Err(error) = saved {
-            if matches!(error, StoreError::Stale { .. }) {
-                error!("evicting the mailbox of uid {}: {error}", uid.0);
-                guard.state = None;
-            }
-            return Err(error.into());
-        }
-
-        guard.state = Some(Versioned { value: mailbox, version: versioned.version });
-
-        Ok(())
+        edit: impl Fn(&mut Mailbox) -> Result<R, E>,
+    ) -> Result<Result<R, E>, Fail> {
+        Ok(self.store.edit_record((uid.0, 0), guard, edit).await?)
     }
 
     pub(super) async fn save_if_changed(
@@ -572,11 +572,7 @@ impl MailService {
         guard: &mut SlotGuard<Mailbox>,
         mailbox: Mailbox,
     ) -> Result<(), Fail> {
-        if &mailbox == loaded(guard) {
-            return Ok(());
-        }
-
-        self.save(uid, guard, mailbox).await
+        Ok(self.store.save_record((uid.0, 0), guard, mailbox).await?)
     }
 
     /// Appends each claim's grant under its own request id and settles its mails.
@@ -733,8 +729,10 @@ mod tests {
     use open_shen_transport::{Delivery, ServerId};
 
     use super::*;
-    use crate::mail::fake::{Fixture, broker, item_body, mailbox_rows, online_on_game_four};
+    use crate::mail::fake::{Fixture, broker, item_body, online_on_game_four};
     use crate::mail::mailbox::GrantReason;
+    use crate::store::blobs::SAVE_TRIES;
+    use crate::store::record::MAX_SAVES;
 
     fn claim_request(uid: u32, ids: &[u32]) -> ClaimMailsReq {
         ClaimMailsReq {
@@ -1049,15 +1047,32 @@ mod tests {
     }
 
     #[tokio::test(start_paused = true)]
-    async fn a_stale_blob_evicts_the_slot_and_answers_internal() {
+    async fn a_mail_saved_behind_another_writer_is_added_to_their_mailbox() {
+        let fixture = Fixture::new().await;
+        for _ in 0..2 {
+            fixture
+                .service
+                .send(send_request(7, 0), fixture.game())
+                .await
+                .unwrap();
+            fixture.db().conflicts = 1;
+        }
+
+        let mails = fixture.stored_mailbox(7).mails;
+        let ids: Vec<u32> = mails.iter().map(|mail| mail.id).collect();
+        assert_eq!(ids, [1, 2]);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_mailbox_others_keep_storing_first_answers_internal_and_is_reloaded() {
         let fixture = Fixture::new().await;
         fixture
             .service
             .send(send_request(7, 0), fixture.game())
             .await
             .unwrap();
-        fixture.db().rows.get_mut(&mailbox_rows(7)).unwrap().0 = 9;
 
+        fixture.db().conflicts = MAX_SAVES;
         let stale = fixture
             .service
             .send(send_request(7, 0), fixture.game())
@@ -1069,6 +1084,32 @@ mod tests {
             .await
             .unwrap();
         assert_eq!(reloaded.mail_id, 2);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_mail_whose_save_replies_are_lost_does_not_block_the_next_one() {
+        let fixture = Fixture::new().await;
+        fixture.db().drop_saves = 1;
+        let resent = fixture
+            .service
+            .send(send_request(7, 0), fixture.game())
+            .await
+            .unwrap();
+        fixture.db().drop_saves = SAVE_TRIES;
+        let lost = fixture
+            .service
+            .send(send_request(7, 0), fixture.game())
+            .await;
+        let next = fixture
+            .service
+            .send(send_request(7, 0), fixture.game())
+            .await
+            .unwrap();
+
+        assert_eq!(resent.mail_id, 1);
+        assert_eq!(lost.unwrap_err().status, FailStatus::Unavailable);
+        assert_eq!(next.mail_id, 3);
+        assert_eq!(fixture.stored_mailbox(7).mails.len(), 3);
     }
 
     #[tokio::test(start_paused = true)]

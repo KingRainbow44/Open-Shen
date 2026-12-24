@@ -35,6 +35,8 @@ pub(crate) struct DbState {
     pub(crate) fail_saves: u32,
     /// The next this many saves are stored but never answered, so the caller times out.
     pub(crate) drop_saves: u32,
+    /// Another writer moves the row on right before each of the next this many saves.
+    pub(crate) conflicts: u32,
     /// The next this many loads fail with `Internal`.
     pub(crate) fail_loads: u32,
     /// `(uid, request_id)` of every append dbgate saw, answered or not.
@@ -53,6 +55,7 @@ impl Default for DbState {
             players: BTreeSet::from([7, 9]),
             fail_saves: 0,
             drop_saves: 0,
+            conflicts: 0,
             fail_loads: 0,
             appends: Vec::new(),
             queued: BTreeMap::new(),
@@ -353,6 +356,11 @@ fn save_row(db: &mut DbState, blob: MultiBlob, write: RowWrite) -> Option<SaveMu
     }
 
     let key = (blob.kind, blob.owner, blob.key);
+    if db.conflicts > 0 {
+        db.conflicts -= 1;
+        db.rows.entry(key).or_default().0 += 1;
+    }
+
     let stored = db.rows.get(&key).map(|row| row.0);
     let resent = db.rows.get(&key) == Some(&(blob.data_version, blob.blob.clone()));
     let taken = match write {

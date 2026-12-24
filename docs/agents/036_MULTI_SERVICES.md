@@ -2179,3 +2179,10 @@ MP-56 (two partitions).
   `a_warming_copy_answers_at_once_when_node_drops_the_live_one`, lib
   `two_multis_answer_the_region_services_alike_and_split_the_match_pools`, run
   `two_multis_on_jetstream_share_the_directory_and_split_the_match_pools`.
+- [12-24-2026] (03:55:00) Saves whose answer is lost (`fix/multi-lost-save-reply`, PLT-122). A brief
+  save took the database 12 s: multi gave up after 5, dbgate still wrote version 118, and multi kept
+  117, so the next brief was sent as 118 too and refused as stale. `BlobStore::save` now sends the
+  same bytes again on a timeout, `save_record` evicts the slot of a stale or unanswered save, and
+  `edit_record` reloads and edits again on a conflict; mail and social go through it. The player,
+  block and home saves were sound already: every save has a version of its own, an equal one is
+  written again, and a stale answer at or below the highest version sent counts as saved.
