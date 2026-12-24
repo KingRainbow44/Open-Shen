@@ -4162,6 +4162,13 @@ Crates: world-group (`region.rs`). Plans: 046. Milestones: M2, M5.
     is two-coloured, the button changes back and both spirits stand at their places again.
   - [ ] **In-game:** touch a yellow or purple arkhe seed in Fontaine; the orb circles the avatar and
     the next normal attack hits with that arkhe. Left alone, the orb is gone after 60 s.
+- [x] **WLD-466** `ScriptLib.GetBuiltGadgetId` tells a group what a player built on one of its points, by
+  gadget id, and 0 for nothing. The client only reports that a point is taken.
+  - crates: script-world-gadget (`gadget/mod.rs`)
+  - see also: WLD-456
+  - unit-tested: script-world-gadget `a_point_names_only_what_a_player_built_on_it`
+  - [ ] **In-game:** in the shadow room of quest step 7713112 (group 133710003, 8270.7 502.4 6147.0) build
+    the doll on two points; the shadows of dolls show on both walls. Build the sword instead: swords show.
 - [x] **WLD-464** A level bank also carries a group's own gadget: `ScriptLib.CarryGadget` puts it into the
   context player's bank, and the ability action `SpectacleBuildRecreateGadget` spawns it as the same
   group member again, where the client puts it. The player keeps it while its group isn't loaded.
