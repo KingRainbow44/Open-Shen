@@ -75,6 +75,7 @@ admin-quest-block-no-exhibition-data = l'esposizione { $id } non ha dati
 admin-quest-block-unknown-type = questo server non sa leggere { $name }
 admin-quest-block-unsupported = questo server non esegue { $handler }
 admin-quest-block-needs-plugin = { $handler } richiede il plugin { $plugin }
+admin-quest-block-holds-player = il passo { $quest } non ha dati di accettazione e i passi precedenti bloccano qualcosa che non restituiscono mai
 admin-quest-accepted = Missione { $quest } accettata.
 admin-quest-rewind-no-row = La missione { $quest } è un passo di riavvolgimento senza riga di accettazione, quindi un nuovo accesso o un annullamento la elimina.
 admin-quest-rewind-conds-fail = La missione { $quest } è un passo di riavvolgimento le cui condizioni di accettazione non sono soddisfatte, quindi un nuovo accesso o un annullamento la elimina.

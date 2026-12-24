@@ -1,4 +1,4 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 use std::sync::Arc;
 
@@ -14,6 +14,7 @@ use open_shen_player_quest::analysis::group_scripts::GroupScripts;
 use open_shen_player_quest::analysis::shape::{ShapeFinding, ShapeKind, Strength, shape};
 use open_shen_player_quest::cond::{CondCx, cond_handler};
 use open_shen_player_quest::daily::{ChestTier, chest_tier, set_by_gm};
+use open_shen_player_quest::gate::report::report;
 use open_shen_player_quest::proto::{ParentQuestBin, QuestCompBin};
 use open_shen_player_quest::state::{ParentQuestState, QuestBook, QuestState};
 use open_shen_player_quest::story::personal_line::unlock;
@@ -26,8 +27,8 @@ use open_shen_player_quest::{
 use open_shen_proto::game::ActionReasonType;
 use open_shen_protobuf::Message;
 use open_shen_resources::{
-    Area, LogicType, OverlaySource, QuestCond, QuestCondType, QuestContentType, ResourcePack,
-    ResourcesConfig, TypeName,
+    Area, LogicType, OverlaySource, QuestCond, QuestCondType, QuestContentType, QuestShowType,
+    ResourcePack, ResourcesConfig, TypeName,
 };
 use open_shen_types::{
     AvatarId, EntityId, GadgetId, ItemCount, ItemId, MainQuestId, QuestId, TalkId, Uid, UnixMillis,
@@ -1651,7 +1652,7 @@ fn the_b6_fail_content_mains_report_the_fail_kinds() {
 const B6_ROLLBACK_LOOP_MAINS: [u32; 5] = [75136, 75285, 76096, 76098, 79062];
 
 /// Forcing steps never ends these: another main's var, rowless entrances or no `finishParent`.
-const B6_UNFORCEABLE_MAINS: [u32; 4] = [73524, 76082, 77104, 77242];
+const B6_UNFORCEABLE_MAINS: [u32; 6] = [73524, 75016, 75179, 76082, 77104, 77242];
 
 /// WQ mains 804 to 74014 whose `Inferred` rows apply rules R1 to R4.
 const B6_1_MAINS: [u32; 24] = [
@@ -2384,4 +2385,85 @@ fn a_fresh_account_holds_only_official_or_seeded_steps_through_three_game_days()
         .collect();
 
     assert!(early.is_empty(), "{early:?}");
+}
+
+/// Every quest a login leaves in the book of an account that finished `mains`.
+fn quests_after_login(data: &Arc<ResourcePack>, mains: &[MainQuestId]) -> Vec<QuestId> {
+    let finished = QuestState::Finished.code();
+    let parents = mains.iter().map(|&main| {
+        let steps = data.quest().subs_of(main).iter();
+        ParentQuestBin {
+            main_id: main.0,
+            state: ParentQuestState::Finished.code(),
+            children: steps.map(|step| (step.0, finished)).collect(),
+            total_finish_count: 1,
+            ..ParentQuestBin::default()
+        }
+    });
+    let bin = QuestCompBin {
+        parents: parents.collect(),
+        ..QuestCompBin::default()
+    };
+    let mut bytes = Vec::new();
+    bin.encode(&mut bytes);
+
+    let blob = StoredBlob { schema: QUEST_BOOK.schema, data: bytes.into() };
+    let envelope = SaveEnvelope {
+        components: [(QUEST_BOOK.tag.to_owned(), blob)].into(),
+    };
+
+    let (registry, mut world, mut react) = server(data.clone());
+    let player = registry
+        .restore_player(&mut world, UID, &envelope, WorldRole::Owner)
+        .unwrap();
+    if !mains.is_empty() {
+        set_prop(
+            &mut world,
+            player,
+            PlayerProp::PlayerLevel,
+            ANY_CHAPTER_LEVEL,
+        );
+    }
+
+    registry.run_player_hooks(&mut world, PlayerPhase::Login, player);
+    settled(&mut world, &registry, &mut react);
+
+    let book = world.get::<QuestBook>(player).unwrap();
+    book.quests().map(|quest| quest.id).collect()
+}
+
+/// Nobody can finish its step 99902, so whatever waits on that never runs.
+const NEVER_MAIN: MainQuestId = MainQuestId(999);
+
+#[test]
+fn a_main_with_gaps_starts_at_login_only_where_the_account_meets_a_cond_of_its_own() {
+    let Some(data) = real_pack() else {
+        return;
+    };
+
+    let report = report(&data, &["player-quest"]);
+    let ids = |mains: &[(MainQuestId, Vec<BlockReason>)]| -> BTreeSet<MainQuestId> {
+        mains.iter().map(|(main, _)| *main).collect()
+    };
+    let (incomplete, blocked) = (ids(&report.incomplete), ids(&report.blocked));
+    let mains = data.quest().mains.iter().map(|row| row.id);
+    let finishable: Vec<MainQuestId> = mains
+        .filter(|main| !incomplete.contains(main) && !blocked.contains(main))
+        .filter(|main| *main != NEVER_MAIN)
+        .collect();
+
+    for finished in [Vec::new(), finishable] {
+        let steps = quests_after_login(&data, &finished);
+        let rows = steps
+            .iter()
+            .filter_map(|step| data.quest().subs.get(*step))
+            .filter(|row| incomplete.contains(&row.main));
+        for row in rows.filter(|row| row.show_type != QuestShowType::Hidden) {
+            let accept = row
+                .accept
+                .as_ref()
+                .expect("a login accepts only steps with a row");
+            assert!(!accept.conds.is_empty(), "{} starts for everyone", row.id);
+        }
+    }
 }

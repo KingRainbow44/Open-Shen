@@ -80,6 +80,7 @@ admin-quest-block-no-exhibition-data = exhibition { $id } has no data
 admin-quest-block-unknown-type = this server cannot read { $name }
 admin-quest-block-unsupported = this server does not run { $handler }
 admin-quest-block-needs-plugin = { $handler } needs the { $plugin } plugin
+admin-quest-block-holds-player = step { $quest } has no accept data, and the steps before it lock something they never give back
 admin-quest-accepted = Accepted quest { $quest }.
 admin-quest-rewind-no-row = Quest { $quest } is a rewind step with no accept row, so a relog or rollback drops it.
 admin-quest-rewind-conds-fail = Quest { $quest } is a rewind step whose accept conditions fail, so a relog or rollback drops it.

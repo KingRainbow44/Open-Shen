@@ -955,10 +955,10 @@ mod tests {
     use super::*;
     use crate::aoi::viewers_of;
     use crate::enter::Entering;
-    use crate::events::{LeftQuestSceneRange, MonsterOutOfBounds};
+    use crate::events::{LeftQuestSceneRange, MonsterOutOfBounds, ReachedQuestPlace};
     use crate::invoke::CombatInvokeRoutes;
     use crate::kind::SceneKind;
-    use crate::movement::location::{QuestSceneRange, register_quest_scene_range};
+    use crate::movement::location::{QuestSceneRange, RangeEdge, register_quest_scene_range};
     use crate::testing::{self, Harness};
 
     fn limits() -> SpeedLimits {
@@ -1909,12 +1909,40 @@ mod tests {
     }
 
     #[test]
+    fn reaching_a_quest_place_emits_once_and_drops_it() {
+        let mut harness = testing::harness();
+        let scene = harness.big_world();
+        let avatar = harness.field_avatar(harness.owner, scene, Vec3::ZERO);
+        let place = QuestSceneRange {
+            quest: QuestId(7_411_607),
+            edge: RangeEdge::Reach,
+            scene_id: SceneId(3),
+            center: Vec3::new(20.0, 0.0, 0.0),
+            radius_m: 10.0,
+        };
+
+        register_quest_scene_range(&mut harness.world, harness.owner, place);
+
+        let mut reached = Vec::new();
+        for x in [5.0, 12.0, 13.0] {
+            advance(&mut harness, 1000);
+            let to = Vec3::new(x, 0.0, 0.0);
+            harness.walk(harness.owner, avatar, to, MotionState::WALK);
+            harness.settle();
+            reached.push(harness.events::<ReachedQuestPlace>().len());
+        }
+
+        assert_eq!(reached, [0, 1, 1]);
+    }
+
+    #[test]
     fn leaving_a_quest_scene_range_emits_once_and_drops_it() {
         let mut harness = testing::harness();
         let scene = harness.big_world();
         let avatar = harness.field_avatar(harness.owner, scene, Vec3::ZERO);
         let range = QuestSceneRange {
             quest: QuestId(35_001),
+            edge: RangeEdge::Leave,
             scene_id: SceneId(3),
             center: Vec3::ZERO,
             radius_m: 10.0,

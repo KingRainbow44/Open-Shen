@@ -1,7 +1,7 @@
 //! Contents on where the player is: scenes, quest ranges, level tags, game time, vehicles.
 
 use open_shen_ecs::prelude::*;
-use open_shen_resources::QuestContent;
+use open_shen_resources::{QuestContent, QuestGuide};
 use open_shen_types::{GadgetId, SceneId, Vec3};
 use tracing::warn;
 
@@ -249,6 +249,20 @@ impl SceneRange {
 /// `[3_14832:2449.336,194.600,-2011.861]` (a rotation may follow), or a dummy point's name.
 pub fn scene_range(world: &World, content: &QuestContent) -> Option<SceneRange> {
     range_at(world, &content.params, &content.param_str)
+}
+
+/// How near counts as arrived when a guide marks a bare point, radius 0 or none.
+const POINT_RADIUS_M: i64 = 10;
+
+/// The place a `waits_for_arrival` step guides to.
+pub(crate) fn arrival_range(world: &World, guide: &QuestGuide) -> Option<SceneRange> {
+    let place = guide.params.first()?;
+    let radius = guide.params.get(1).and_then(|radius| radius.parse().ok());
+    let radius = radius
+        .filter(|&radius| radius > 0)
+        .unwrap_or(POINT_RADIUS_M);
+
+    range_at(world, &[i64::from(guide.scene_id.0), radius], place)
 }
 
 fn range_at(world: &World, params: &[i64], point: &str) -> Option<SceneRange> {

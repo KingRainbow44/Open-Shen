@@ -35,6 +35,10 @@ pub enum QuestTrigger {
     LeaveQuestSceneRange {
         quest: QuestId,
     },
+    /// The player got to the place a step with no finish content guides to.
+    ReachQuestPlace {
+        quest: QuestId,
+    },
     /// To the scene owner, with `state` the gadget's new one.
     GadgetState {
         group_id: GroupId,
@@ -263,6 +267,10 @@ pub fn trigger(world: &mut World, player: Entity, trigger: QuestTrigger) {
             if names_region(world, group_id, region_config_id) {
                 accept_by_cond(world, player, QuestCondType::PlayerEnterRegion, None);
             }
+            return;
+        }
+        QuestTrigger::ReachQuestPlace { quest } => {
+            lifecycle::arrive(world, player, quest);
             return;
         }
         QuestTrigger::GcgExpOverflow => {

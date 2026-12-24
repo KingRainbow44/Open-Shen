@@ -153,7 +153,7 @@ and its speed check, areas, weather, scene and level tags, game time and the two
   scene of a call, read before removal and built only while a plugin listens.
 - `src/error.rs`: `SceneError` (tag and level tag refusals included) and its retcodes, pinned
   against the protocol's numbers.
-- `src/events.rs`: `GameTimeChanged`, `GameHourPassed`, `WeatherChanged`, `LeftQuestSceneRange`,
+- `src/events.rs`: `GameTimeChanged`, `GameHourPassed`, `WeatherChanged`, `LeftQuestSceneRange`, `ReachedQuestPlace`,
   `AvatarOutOfBounds`, `MonsterOutOfBounds`, `SpeedKick`, `WorldFullKick`, `TransferGuardKick`, `WorldAreaEntered`, `SceneTagChanged`, `LevelTagChanged`, `CutSceneEnded`,
   `WorldSceneListSent`, `ClimateChanged`, `ClimateAreaChanged`, `ClimateAreaEntered`, `ClimateMeterFull`,
   `ClimateTypeChanged`, and the enter and team events (`EnteredScene` with its enter type, `TransferFinished`,

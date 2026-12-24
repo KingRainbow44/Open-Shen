@@ -83,6 +83,7 @@ admin-quest-block-no-exhibition-data = у экспозиции { $id } нет д
 admin-quest-block-unknown-type = этот сервер не может прочитать { $name }
 admin-quest-block-unsupported = этот сервер не выполняет { $handler }
 admin-quest-block-needs-plugin = { $handler } требует плагин { $plugin }
+admin-quest-block-holds-player = у шага { $quest } нет данных принятия, а предыдущие шаги блокируют то, что потом не возвращают
 admin-quest-accepted = Задание { $quest } принято.
 admin-quest-rewind-no-row = Задание { $quest } является шагом перемотки без строки принятия, поэтому повторный вход или откат его сбросит.
 admin-quest-rewind-conds-fail = Задание { $quest } является шагом перемотки с невыполненными условиями принятия, поэтому повторный вход или откат его сбросит.

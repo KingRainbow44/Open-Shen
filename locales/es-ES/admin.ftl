@@ -75,6 +75,7 @@ admin-quest-block-no-exhibition-data = la exhibición { $id } no tiene datos
 admin-quest-block-unknown-type = este servidor no sabe leer { $name }
 admin-quest-block-unsupported = este servidor no ejecuta { $handler }
 admin-quest-block-needs-plugin = { $handler } necesita el plugin { $plugin }
+admin-quest-block-holds-player = el paso { $quest } no tiene datos de aceptación y los pasos anteriores bloquean algo que nunca devuelven
 admin-quest-accepted = Misión { $quest } aceptada.
 admin-quest-rewind-no-row = La misión { $quest } es un paso de retroceso sin fila de aceptación, así que un reinicio de sesión o una reversión la descarta.
 admin-quest-rewind-conds-fail = La misión { $quest } es un paso de retroceso cuyas condiciones de aceptación no se cumplen, así que un reinicio de sesión o una reversión la descarta.

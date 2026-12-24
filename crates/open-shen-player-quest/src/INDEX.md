@@ -159,7 +159,8 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
   pattern, owned by the step's parent) and `OPEN_CHEST_WITH_GADGET_ID` (scene 3, the city of the
   chest group's area unless `params[0]` is 0, the `param_str` gadget list).
 - `content/world/mod.rs`: World content module list (`dungeon`, `group`, `scene`).
-- `content/world/scene.rs`: `LEAVE_SCENE`, `LEAVE_SCENE_RANGE` with `scene_range` (the centre the
+- `content/world/scene.rs`: `arrival_range` (the place a step with no finish content guides to),
+  `LEAVE_SCENE`, `LEAVE_SCENE_RANGE` with `scene_range` (the centre the
   7.2 `param_str` carries, read by `placed_point`, or the scene dummy point it names),
   `LEAVE_SCENE_RANGE_AND_ROOM` with `room_range` (the dummy point, then the rooms that never
   count as leaving),
@@ -317,16 +318,20 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
   (the plugin names their handlers need), the `UNBUILT_*` names (producers no plugin builds yet,
   which keep their mains refused), `Needs`, `Provenance`, `Handlers` (the tables a world reads,
   tests swap them, with each kind's needs and provenance) and the sorted table lookup.
+- `gate/hold.rs`: `Hold` and `held_at_gap`: what a main's steps before its first step without
+  accept data leave locked.
 - `gate/mod.rs`: `Gate`, `HandlerKind`, `BlockReason` with its `BlockReasonKind`, `Startability`,
-  `startability`, `each_type`; a main quest is blocked while any type it uses has no handler, or
-  needs a plugin this build lacks, or has a step failing on a `RUNNING` scenery (nothing moves one
+  `startability`, `gaps_with`, `each_type`; a main quest is blocked while its first step lacks
+  accept data, it would strand its player (`HoldsPlayer`), a cond or content type it uses has no
+  handler, or it needs a plugin this build lacks, or has a step failing on a `RUNNING` scenery (nothing moves one
   on), or waits on an exhibition the pack has no row for (`NoExhibitionData`); a talk the main
   owns counts its finish execs. The gate holds
   only a main with no live parent: once a parent is live, forced or not, each step answers to its
   own accept conds, as official `canAcceptQuest`. `Startabilities` keeps each main's answer for
   one pack, plugin list and handler table, shared by every world; the world paths and GM talk's quest book read it.
 - `gate/report.rs`: `QuestReport`, `report` (the gate over every main quest row, a main counted once
-  per reason kind, startable mains running recovered handlers, talk execs included),
+  per reason kind, startable mains with gaps, startable mains running recovered handlers, talk
+  execs included),
   `report_live` (plus the process's failed execs from `QuestExecFailures`), `render_lines` (the
   text report's lines with its counts and ids styled), `render_text`, `render_json`,
   `render_main_json` (one main's startability), `describe`.

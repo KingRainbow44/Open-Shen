@@ -65,6 +65,7 @@ admin-quest-block-no-exhibition-data = 展示 { $id } にデータがありま�
 admin-quest-block-unknown-type = このサーバーは { $name } を読み取れません
 admin-quest-block-unsupported = このサーバーは { $handler } を実行しません
 admin-quest-block-needs-plugin = { $handler } には { $plugin } プラグインが必要です
+admin-quest-block-holds-player = ステップ { $quest } に受注データがなく、それより前のステップがロックしたものは解除されません
 admin-quest-accepted = 任務 { $quest } を受注しました。
 admin-quest-rewind-no-row = 任務 { $quest } は受注データ行のない巻き戻しステップのため、再ログインかロールバックで消えます。
 admin-quest-rewind-conds-fail = 任務 { $quest } は受注条件を満たさない巻き戻しステップのため、再ログインかロールバックで消えます。

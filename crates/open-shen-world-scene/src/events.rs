@@ -96,6 +96,14 @@ pub struct LeftQuestSceneRange {
 
 impl Event for LeftQuestSceneRange {}
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ReachedQuestPlace {
+    pub uid: Uid,
+    pub quest: QuestId,
+}
+
+impl Event for ReachedQuestPlace {}
+
 /// The uid's own avatar moved outside the scene's layout.
 ///
 /// World-combat kills the team.

@@ -2736,8 +2736,9 @@ In-game checks live in `docs/CATALOGUE.md` (8, the DUN features) under the featu
   `enterDungeon` refuses only the dungeon the player is already heading into, with `SUCC`.
   `enter_onward(world, player, Jump)` is the pass jump's step on request: off the old run, into the
   new one at the quest's point, `DungeonLeft` emitted. The way out is the entrance asked at when it
-  is outside a dungeon (4025711 asks at scene 3's from inside 1353), else the first one stays. A
-  deviation:
+  is outside a dungeon, else the first one stays. A request that names a quest may name the
+  entrance's scene too (`entry_scene_id`, newer than 3.4): 4025711 asks at scene 3's point 2295 from
+  inside 1353. Without a quest the entrance is always one of the player's own scene. A deviation:
   official takes the new entrance, a point of the dungeon scene, as the way out, which would send
   the player back into a run that is gone. Design first, tests
   `a_dungeon_entered_onward_lands_at_the_arrival_and_quits_to_the_first_entrance`,
