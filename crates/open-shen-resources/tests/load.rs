@@ -1720,6 +1720,7 @@ fn assert_fixture_role_combat_rows(resources: &ResourcePack) {
 
     assert_fixture_role_combat_rewards(role_combat);
     assert_fixture_role_combat_events(role_combat);
+    assert_fixture_role_combat_blessings(role_combat);
 
     let fight = role_combat
         .fights
