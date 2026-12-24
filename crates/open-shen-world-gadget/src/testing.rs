@@ -65,7 +65,7 @@ use crate::gadget::death::GadgetDied;
 use crate::gadget::state::{GadgetStateChanged, InteractEnabled};
 use crate::gather::Gathered;
 use crate::gear::GearTicked;
-use crate::interact::true_ice::TrueIceRefunded;
+use crate::interact::true_ice::{BuiltIceMelted, TrueIceRefunded};
 use crate::interact::view::SceneryViewed;
 use crate::interact::worktop::WorktopSelected;
 use crate::interact::{EnvAnimalCaught, GadgetInteracted};
@@ -354,6 +354,7 @@ const TEST_PLUGIN: Plugin = Plugin {
         r.on_event(record::<SceneryViewed>);
         r.on_event(record::<MonsterDied>);
         r.on_event(record::<TrueIceRefunded>);
+        r.on_event(record::<BuiltIceMelted>);
         r.on_event(record::<BossKilledByHate>);
         r.on_event(record::<GadgetDied>);
         r.on_event(record::<MonsterHpDropped>);

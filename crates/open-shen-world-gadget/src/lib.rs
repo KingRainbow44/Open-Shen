@@ -66,7 +66,7 @@ pub use gadget::{
     leave_dead_as, spawn_gadget,
 };
 pub use gear::{Gear, GearSet, GearTicked, GearValue, gear_value, set_gear_value};
-pub use interact::true_ice::{TrueIceRefunded, TrueIceSkill};
+pub use interact::true_ice::{BuiltIceMelted, PlayerBuilt, TrueIceRefunded, TrueIceSkill};
 pub use interact::view::{SceneryViewed, View};
 pub use interact::worktop::{del_option, set_options};
 pub use loot::reward::{GeneralReward, RewardDrop};

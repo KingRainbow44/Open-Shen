@@ -5,10 +5,11 @@ use std::collections::BTreeSet;
 use open_shen_ecs::prelude::*;
 use open_shen_proto::game::IceCreatureDestroyReq;
 use open_shen_resources::{ActionParams, ConfigAction, KillSelfParams};
-use open_shen_types::{EntityId, LifeState};
+use open_shen_types::{EntityId, Guid, LifeState, Uid};
 use open_shen_world_ability::{ExecCtx, ExecError};
 use open_shen_world_combat::Life;
-use open_shen_world_scene::ids::InScene;
+use open_shen_world_scene::enter::ScenePresence;
+use open_shen_world_scene::ids::{InScene, entity_by_id};
 use tracing::debug;
 
 use crate::ability::kill_self::kill_now;
@@ -24,6 +25,19 @@ pub struct TrueIceRefunded {
 }
 
 impl Event for TrueIceRefunded {}
+
+/// On a gadget a player built from True Ice.
+#[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
+pub struct PlayerBuilt {
+    pub owner: Uid,
+    pub guid: Guid,
+}
+
+/// Its builder melted a built gadget. Raised before the gadget dies.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct BuiltIceMelted(pub PlayerBuilt);
+
+impl Event for BuiltIceMelted {}
 
 /// Does the player hold what melts True Ice?
 #[derive(Resource, Clone, Copy)]
@@ -82,6 +96,10 @@ fn melt(world: &mut World, player: Entity, id: EntityId, is_refund_material: boo
         return debug!("{player}: {id:?} is no True Ice they can melt");
     };
 
+    if let Some(built) = world.get::<PlayerBuilt>(ice).copied() {
+        emit(world, BuiltIceMelted(built));
+    }
+
     kill_now(world, ice, &KillSelfParams::default());
     if is_refund_material && material > 0 {
         emit(world, TrueIceRefunded { player, material });
@@ -107,8 +125,14 @@ pub(crate) fn on_chest_opened(world: &mut World, event: &ChestOpened) {
 
 /// The gadget and the material it gives back, for True Ice the player sees.
 fn true_ice(world: &World, player: Entity, id: EntityId) -> Option<(Entity, u32)> {
-    let gadget = visible_gadget(world, player, id)?;
+    let gadget = visible_gadget(world, player, id).or_else(|| own_built(world, player, id))?;
     let gadget_id = world.get::<Gadget>(gadget)?.gadget_id;
+    let built = world.get::<PlayerBuilt>(gadget);
+    if built
+        .is_some_and(|built| world.get::<PlayerUid>(player).map(|uid| uid.0) != Some(built.owner))
+    {
+        return None;
+    }
     let life = world.get::<Life>(gadget);
     if life.is_some_and(|life| life.state != LifeState::Alive) {
         return None;
@@ -122,6 +146,16 @@ fn true_ice(world: &World, player: Entity, id: EntityId) -> Option<(Entity, u32)
         .get(gadget_id)?;
 
     Some((gadget, row.material))
+}
+
+/// The map melts what its player built anywhere in the scene.
+fn own_built(world: &World, player: Entity, id: EntityId) -> Option<Entity> {
+    let scene = world.get::<ScenePresence>(player)?.scene;
+    let uid = world.get::<PlayerUid>(player)?.0;
+    let gadget = entity_by_id(world, scene, id)?;
+    let built = world.get::<PlayerBuilt>(gadget)?;
+
+    (built.owner == uid).then_some(gadget)
 }
 
 #[cfg(test)]
@@ -290,5 +324,24 @@ mod tests {
         melt_by_request(&mut harness, &[ice], true);
 
         assert_eq!(harness.gadget(group, 1), Some(ice));
+    }
+
+    #[test]
+    fn built_ice_melts_for_its_builder_alone() {
+        let (mut harness, group, ice, other) = loaded();
+        let built = |owner| PlayerBuilt { owner, guid: Guid(1) };
+        harness.world.entity_mut(ice).insert(built(OWNER));
+        harness
+            .world
+            .entity_mut(other)
+            .insert(built(Uid(OWNER.0 + 1)));
+
+        melt_by_request(&mut harness, &[ice, other], true);
+
+        assert_eq!(
+            harness.events::<BuiltIceMelted>(),
+            [BuiltIceMelted(built(OWNER))]
+        );
+        assert_eq!(harness.gadget(group, 2), Some(other));
     }
 }

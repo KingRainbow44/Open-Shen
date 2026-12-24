@@ -31,7 +31,7 @@ pub use exec::actions::{
 pub use exec::mixins::{
     HeldAreaLevel, MixinSlot, MixinSource, MixinState, MixinStates, PhlogistonChange,
     PhlogistonChanged, PhlogistonOverflow, ShieldSourceNumUpdated, VehiclePhlogistonChanged,
-    add_energy as add_snezhnaya_energy, held_area_level,
+    add_energy as add_snezhnaya_energy, held_area_level, held_energy as held_snezhnaya_energy,
 };
 pub use exec::predicates::{
     FeatureTags, GadgetEntityType, PredicateCtx, PredicateFn, run_predicates,

@@ -23,7 +23,7 @@ mod wisp_cage;
 
 use open_shen_ecs::prelude::*;
 use open_shen_player_core::event::PlayerEvent;
-use open_shen_player_quest::event::ParentQuestStateChanged;
+use open_shen_player_quest::event::{ParentQuestStateChanged, QuestStateChanged};
 use open_shen_player_watcher::WatcherProgressed;
 use open_shen_proto::Command;
 
@@ -46,6 +46,7 @@ const RANK_GROUP_LINK: LoginRank = LoginRank(5800);
 const RANK_FISHING: LoginRank = LoginRank(5900);
 const RANK_ARANARA_COLLECTION: LoginRank = LoginRank(6700);
 const RANK_TRIBE: LoginRank = LoginRank(6900);
+const RANK_ICE_CREATURE: LoginRank = LoginRank(6950);
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct CityId(pub u32);
@@ -110,6 +111,8 @@ fn build(registrar: &mut Registrar) {
     registrar.on_event::<PlayerEvent>(city::explore::on_player_event);
     registrar.on_event::<PlayerEvent>(offering::on_player_event);
     registrar.on_event::<PlayerEvent>(ice_creature::on_player_event);
+    registrar.on_event::<PlayerEvent>(ice_creature::build::on_player_event);
+    registrar.on_event::<QuestStateChanged>(ice_creature::build::on_quest_state_changed);
     registrar.on_event::<PlayerEvent>(open_world::region_search::on_player_event);
     registrar.on_event::<PlayerEvent>(open_world::regional_play::on_player_event);
     registrar.on_event::<ParentQuestStateChanged>(
@@ -165,6 +168,8 @@ fn build(registrar: &mut Registrar) {
     registrar.on_notify(investigation::on_read_daily_notify);
     registrar.on_notify(open_world::region_search::on_change_region);
     registrar.on_notify(open_world::region_search::on_get);
+    registrar.on_notify(ice_creature::build::on_get_all);
+    registrar.on_notify(ice_creature::build::on_select);
     registrar.login_notify(RANK_INVESTIGATION, investigation::notify_all);
     registrar.login_notify(RANK_BLOSSOM, open_world::blossom::notify_all);
     registrar.login_notify(RANK_HUNTING, open_world::hunting::notify_ongoing);
@@ -176,6 +181,7 @@ fn build(registrar: &mut Registrar) {
     registrar.login_notify(RANK_FISHING, open_world::fishing::notify_all);
     registrar.login_notify(RANK_ARANARA_COLLECTION, aranara::notify_all);
     registrar.login_notify(RANK_TRIBE, natlan::tribal::notify_all);
+    registrar.login_notify(RANK_ICE_CREATURE, ice_creature::build::notify_all);
     registrar.command(commands::areaexplore());
     registrar.command(commands::grouplink());
 }
@@ -207,6 +213,7 @@ mod tests {
             ("RANK_FISHING", RANK_FISHING),
             ("RANK_ARANARA_COLLECTION", RANK_ARANARA_COLLECTION),
             ("RANK_TRIBE", RANK_TRIBE),
+            ("RANK_ICE_CREATURE", RANK_ICE_CREATURE),
         ] {
             let line = format!("pub const {name}: LoginRank = LoginRank({});", rank.0);
             assert!(burst.contains(&line), "{line}");

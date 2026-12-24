@@ -4885,10 +4885,10 @@ fn the_real_pack_drop_overlays_match_the_seed() {
     let resources = ResourcePack::load(&config, &[Area::Drop]).unwrap();
 
     let drops = resources.drops();
-    // Then strongbox recipes, post-3.4 chests, 29 enemy families by level, gate keys, frozen fruit.
+    // Then strongbox recipes, post-3.4 chests, 29 enemy families by level, gate keys, Snezhnaya ice.
     assert_eq!(
         drops.drops.len(),
-        13823 + 1885 + 1252 + 16 + 92 + 29 * 25 + 70 + 1
+        13823 + 1885 + 1252 + 16 + 92 + 29 * 25 + 70 + 2
     );
     assert!(drops.drops.get(DropId(1000100)).unwrap().entries.is_empty());
 

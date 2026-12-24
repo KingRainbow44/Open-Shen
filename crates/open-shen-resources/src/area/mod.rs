@@ -89,6 +89,7 @@ use crate::excel::gacha::{
     GachaTokenDropRow, GachaWishRow,
 };
 use crate::excel::gadget::fish::{FishBaitRow, FishPoolRow, FishRow, FishStockRow};
+use crate::excel::gadget::ice_creature::IceCreatureTables;
 use crate::excel::gadget::snezhnaya_train::{SnezhnayaTrainTables, first_paths};
 use crate::excel::gadget::{
     DeshretObeliskRow, GadgetChainRow, GadgetCurveRow, GadgetInteractRow, GadgetPropRow, GadgetRow,
@@ -345,6 +346,15 @@ const DESHRET_OBELISK_EXCEL: &str = "ExcelBinOutput/DeshretObeliskArgumentExcelC
 const TREE_DROP_EXCEL: &str = "ExcelBinOutput/TreeDropExcelConfigData.json";
 const TRUE_ICE_EXCEL: &str = "ExcelBinOutput/TrueIceResourceExcelConfigData.json";
 const VEHICLE_EXCEL: &str = "ExcelBinOutput/VehicleExcelConfigData.json";
+const ICE_CREATURE_EXCEL: &str = "ExcelBinOutput/IceCreatureExcelConfigData.json";
+const ICE_CREATURE_GADGET_EXCEL: &str = "ExcelBinOutput/IceCreatureGadgetExcelConfigData.json";
+const ICE_CREATURE_AREA_EXCEL: &str = "ExcelBinOutput/IceCreatureAreaExcelConfigData.json";
+const ICE_CREATURE_DUNGEON_EXCEL: &str = "ExcelBinOutput/IceCreatureDungeonExcelConfigData.json";
+const ICE_CREATURE_MISC_EXCEL: &str = "ExcelBinOutput/IceCreatureMiscExcelConfigData.json";
+const ICE_CREATURE_FREE_ENERGY_EXCEL: &str =
+    "ExcelBinOutput/IceCreatureOverrideEnergyExcelConfigData.json";
+const ICE_CREATURE_UNLOCK_OVERLAY: &str = "Server/IceCreatureUnlock.json";
+const ICE_CREATURE_PROTOTYPE_OVERLAY: &str = "Server/IceCreaturePrototype.json";
 const TRAIN_OVERALL_EXCEL: &str = "ExcelBinOutput/SnezhnayaTrainOverallExcelConfigData.json";
 const TRAIN_TRACK_EXCEL: &str = "ExcelBinOutput/SnezhnayaTrainTrackExcelConfigData.json";
 const TRAIN_CURVE_EXCEL: &str = "ExcelBinOutput/SnezhnayaTrackToCurveConfigData.json";
@@ -694,6 +704,7 @@ pub struct GadgetTables {
     /// Optional: without it no hit tree drops wood.
     pub tree_drops: Table<TreeDropRow>,
     pub true_ice: Table<TrueIceRow>,
+    pub ice_creatures: IceCreatureTables,
     /// Optional: the feature tag vehicle contents read it.
     pub vehicles: Table<VehicleRow>,
     pub snezhnaya_trains: SnezhnayaTrainTables,
@@ -1602,6 +1613,7 @@ impl GadgetTables {
             fish_baits: load.optional_table(FISH_BAIT_EXCEL),
             tree_drops: load.optional_table(TREE_DROP_EXCEL),
             true_ice: load.mode("True Ice", |load| load.optional_table(TRUE_ICE_EXCEL)),
+            ice_creatures: load.mode("the ice creatures", read_ice_creatures),
             vehicles: load.optional_table(VEHICLE_EXCEL),
             snezhnaya_trains: load.mode("the Snezhnaya train", read_trains),
             deshret_obelisks: load.mode("the Deshret obelisks' chests", |load| {
@@ -1630,6 +1642,14 @@ impl GadgetTables {
             self.fish_baits.len(),
             self.tree_drops.len(),
             self.true_ice.len(),
+            self.ice_creatures.creatures.len(),
+            self.ice_creatures.gadgets.len(),
+            self.ice_creatures.areas.len(),
+            self.ice_creatures.dungeons.len(),
+            self.ice_creatures.misc.len(),
+            self.ice_creatures.free_energy.len(),
+            self.ice_creatures.unlocks.len(),
+            self.ice_creatures.prototypes.len(),
             self.vehicles.len(),
             self.snezhnaya_trains.overall.len(),
             self.snezhnaya_trains.tracks.len(),
@@ -1638,6 +1658,19 @@ impl GadgetTables {
             self.snezhnaya_trains.rides.len(),
             self.deshret_obelisks.len(),
         ]
+    }
+}
+
+fn read_ice_creatures(load: &mut AreaLoad) -> IceCreatureTables {
+    IceCreatureTables {
+        creatures: load.optional_table(ICE_CREATURE_EXCEL),
+        gadgets: load.optional_table(ICE_CREATURE_GADGET_EXCEL),
+        areas: load.optional_rows(ICE_CREATURE_AREA_EXCEL),
+        dungeons: load.optional_rows(ICE_CREATURE_DUNGEON_EXCEL),
+        misc: load.optional_rows(ICE_CREATURE_MISC_EXCEL),
+        free_energy: load.optional_rows(ICE_CREATURE_FREE_ENERGY_EXCEL),
+        unlocks: load.optional_table(ICE_CREATURE_UNLOCK_OVERLAY),
+        prototypes: load.optional_table(ICE_CREATURE_PROTOTYPE_OVERLAY),
     }
 }
 

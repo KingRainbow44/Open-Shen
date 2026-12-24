@@ -1,5 +1,8 @@
 //! Snezhnaya's ice creature material on the owner's team entity, and the Kresnik energy balls.
 
+mod blueprint;
+mod build;
+
 use std::collections::BTreeMap;
 
 use open_shen_ecs::prelude::*;
@@ -28,6 +31,8 @@ pub(in crate::seam) fn register(r: &mut Registrar) {
     r.on_event(material_changed);
     r.on_event(item_used);
     r.on_event(ice_refunded);
+    build::register(r);
+    blueprint::register(r);
 }
 
 fn holds_glasses(world: &World, player: Entity) -> bool {
