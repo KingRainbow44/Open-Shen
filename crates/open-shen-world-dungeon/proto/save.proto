@@ -8,6 +8,11 @@ message PersistentDungeonsCompBin {
   repeated PersistentDungeonBin dungeons = 1;
 }
 
+// Tag `world-dungeon/lowered`, scope Player: the dungeons lowered from their die prompt, for good.
+message LoweredDungeonsBin {
+  repeated uint32 dungeon_ids = 1;
+}
+
 message PersistentDungeonBin {
   uint32 dungeon_id = 1;
   map<uint32, GroupSeedBin> groups = 2;

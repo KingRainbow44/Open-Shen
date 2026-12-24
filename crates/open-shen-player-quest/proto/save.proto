@@ -206,6 +206,8 @@ message ExecStateBin {
   map<uint32, uint32> anecdote_repeats = 17;
   // An answered `QuestEventsGivingConfigData` row to the entry that answered it.
   map<uint32, uint32> events_givings = 18;
+  // A `WorkerNotebookDataExcelConfigData` row to its value: 1 written, 2 read.
+  map<uint32, uint32> notebook = 19;
 }
 
 message AnecdoteWishBin {

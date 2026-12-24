@@ -5,8 +5,9 @@ use open_shen_proto::game::{
     AnimatorParameterValueInfoPair, AvatarChangeCostumeNotify, AvatarChangeTraceEffectNotify,
     AvatarEnterSceneInfo, EntityAuthorityInfo, EntityClientData, EntityClientExtraInfo,
     EntityRendererChangedInfo, InterpolateMoveInfo, MPLevelEntityInfo, MotionInfo, MotionState,
-    ProtEntityType, SceneEntityAiInfo, SceneEntityInfo, ScenePlayerLocationNotify, SceneTeamAvatar,
-    TeamEnterSceneInfo, Vector3Int, scene_entity_info, scene_gadget_info,
+    PlayerEnterSceneNotify, ProtEntityType, SceneEntityAiInfo, SceneEntityInfo,
+    ScenePlayerLocationNotify, SceneTeamAvatar, TeamEnterSceneInfo, Vector3Int, scene_entity_info,
+    scene_gadget_info,
 };
 use open_shen_types::{DungeonId, LifeState, SceneId, Vec3};
 
@@ -52,6 +53,8 @@ pub struct InfoHooks {
     pub joined: Vec<fn(&mut World, Entity)>,
     /// Asked for the dungeon of the destination scene of a `PlayerEnterSceneNotify`.
     pub dungeon_id: Vec<fn(&World, Entity) -> Option<DungeonId>>,
+    /// Run on each `PlayerEnterSceneNotify` with its destination scene before it goes out.
+    pub enter_notify: Vec<fn(&World, Entity, &mut PlayerEnterSceneNotify)>,
     /// Asked by a non-avatar force sync. One false refuses it.
     pub movable: Vec<fn(&World, Entity) -> bool>,
     /// One true drops the current avatar's own move.

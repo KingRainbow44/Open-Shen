@@ -34,6 +34,8 @@ pub struct ExecState {
     pub events_items: BTreeSet<(u32, u32)>,
     /// An answered `QuestEventsGivingConfigData` row to the entry that answered it.
     pub events_givings: BTreeMap<u32, u32>,
+    /// A `WorkerNotebookDataExcelConfigData` row to its value: 1 written, 2 read.
+    pub notebook: BTreeMap<u32, u32>,
     pub scene_vars: BTreeMap<(SceneId, Box<str>), i32>,
     pub holy_soil: HolySoil,
     /// Weapon id to its mode, where mode 0 is the default and not kept.
@@ -229,6 +231,7 @@ pub(crate) fn to_bin(state: &ExecState) -> ExecStateBin {
         abyss_war_account: state.abyss_war.account.clone().into_iter().collect(),
         events_items,
         events_givings: state.events_givings.clone().into_iter().collect(),
+        notebook: state.notebook.clone().into_iter().collect(),
         scene_vars,
         holy_soil_running: state.holy_soil.running,
         holy_soil_regions: state.holy_soil.regions.clone().into_iter().collect(),
@@ -270,6 +273,7 @@ pub(crate) fn from_bin(bin: ExecStateBin) -> ExecState {
         },
         events_items,
         events_givings: bin.events_givings.into_iter().collect(),
+        notebook: bin.notebook.into_iter().collect(),
         scene_vars,
         holy_soil: HolySoil {
             running: bin.holy_soil_running,
@@ -375,6 +379,7 @@ mod tests {
             },
             events_items: BTreeSet::from([(4001, 10107)]),
             events_givings: BTreeMap::from([(400_101, 10110)]),
+            notebook: BTreeMap::from([(1_010_101, 2)]),
             scene_vars: BTreeMap::from([((SceneId(3), "Scenevar_GZJR".into()), -2)]),
             holy_soil: HolySoil {
                 running: true,
