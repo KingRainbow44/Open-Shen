@@ -26,7 +26,7 @@ fn move_avatar(
         point_array_id,
         points: point_list(&point_ids)?,
         speed: speed(&params),
-        template_id: 0,
+        template_id: template_of(&client_params),
         client_params,
     };
     Ok(status(
@@ -49,6 +49,19 @@ fn move_avatar_with_template(
     Ok(status(
         move_avatar_by_point_array(cx.world, cx.frame.scene, mv).is_ok(),
     ))
+}
+
+/// The client's route template for an old mark: `TeleportHighway` for 1, `Singularity` for 2.
+///
+/// The 7.3 client reads no mark any more, and a route without a template hides the avatar.
+fn template_of(client_params: &str) -> u32 {
+    if client_params.contains("\"MarkType\":1") {
+        10
+    } else if client_params.contains("\"MarkType\":2") {
+        11
+    } else {
+        0
+    }
 }
 
 fn point_list(point_ids: &Table) -> Result<Vec<u32>, ScriptError> {
@@ -76,6 +89,7 @@ mod tests {
     };
     use open_shen_types::{SceneId, SceneType, Vec3};
 
+    use super::template_of;
     use crate::testing::{Harness, OWNER};
 
     const ROUTE: &str = r#"
@@ -147,6 +161,16 @@ suites = { { regions = { 1 }, triggers = { "enter" }, rand_weight = 100 } }
             .into_iter()
             .filter_map(|sent| AvatarFollowRouteNotify::try_from(sent.packet).ok())
             .collect()
+    }
+
+    #[test]
+    fn an_old_mark_picks_its_template() {
+        let marks = [
+            r#"{"MarkType":1}"#,
+            r#"{"MarkType":2,"IgnoreCollisionWhenEnter":true}"#,
+            "{}",
+        ];
+        assert_eq!(marks.map(template_of), [10, 11, 0]);
     }
 
     #[test]

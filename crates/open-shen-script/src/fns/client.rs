@@ -34,6 +34,9 @@ const PLAIN_CURVE: i64 = 0;
 const ROLLER_COASTER: i64 = 1;
 const OCEAN_CURRENT: i64 = 2;
 
+/// The client's own, in m/s. It takes a 0 as is and the player hangs in the current.
+const OCEAN_CURRENT_SPEED: f32 = 12.0;
+
 pub(super) fn install(lua: &Lua, lib: &Table) -> mlua::Result<()> {
     // The proto enum under its 3.4 names, not the base proto's `KEEP_ROT_TYPE_*`.
     let keep_rot_type = lua.create_table_from([
@@ -749,7 +752,14 @@ fn set_limit_optimization(
 /// takes the vehicle under the avatar with `on_vehicle`.
 fn enter_curve(
     cx: &mut ScriptCx,
-    (uid, curve_id, point_id, kind, on_vehicle): (u32, u32, u32, Option<i64>, Option<bool>),
+    (uid, curve_id, point_id, kind, on_vehicle, speed): (
+        u32,
+        u32,
+        u32,
+        Option<i64>,
+        Option<bool>,
+        Option<f32>,
+    ),
 ) -> Result<i64, ScriptError> {
     if !in_scene(cx.world, cx.frame.scene, Uid(uid)) {
         return Ok(-1);
@@ -762,6 +772,7 @@ fn enter_curve(
             let notify = EnterOceanCurrentNotify {
                 curve_id,
                 point_id,
+                speed: speed.unwrap_or(OCEAN_CURRENT_SPEED),
                 r#type: CurveEnterType::OCEAN_CURRENT,
                 ..EnterOceanCurrentNotify::default()
             };
@@ -779,6 +790,8 @@ fn enter_curve(
             let notify = EnterLevelCurveMoveNotify {
                 curve_id,
                 point_id,
+                // Without one the client takes the curve's own.
+                speed: speed.unwrap_or_default(),
                 is_vehicle: on_vehicle.unwrap_or_default(),
                 ..EnterLevelCurveMoveNotify::default()
             };
@@ -1197,15 +1210,16 @@ gadgets = { { config_id = 5, gadget_id = 5, pos = { x = 150, y = 0, z = 150 }, l
     fn enter_curve_sends_each_kind_its_own_message() {
         let (_, log, sent) = sent(
             "Record(context, ScriptLib.EnterCurve(context, 1, 50101001, 3, OceanCurrent))\n\
-             Record(context, ScriptLib.EnterCurve(context, 1, 10005, 0, CurveKind.OceanCurrent))\n\
+             Record(context, ScriptLib.EnterCurve(context, 1, 10005, 0, CurveKind.OceanCurrent, false, 40))\n\
              Record(context, ScriptLib.EnterCurve(context, 1, 7, 1, CurveKind.RollerCoaster))\n\
              Record(context, ScriptLib.EnterCurve(context, 1, 8, 2, CurveKind.defaultCurveKind, true))",
         );
         assert_eq!(log, ["7 0"; 4]);
 
-        let current = |curve_id, point_id| EnterOceanCurrentNotify {
+        let current = |curve_id, point_id, speed| EnterOceanCurrentNotify {
             curve_id,
             point_id,
+            speed,
             r#type: CurveEnterType::OCEAN_CURRENT,
             ..EnterOceanCurrentNotify::default()
         };
@@ -1223,8 +1237,8 @@ gadgets = { { config_id = 5, gadget_id = 5, pos = { x = 150, y = 0, z = 150 }, l
         assert_eq!(
             sent,
             [
-                to_owner(current(50101001, 3)),
-                to_owner(current(10005, 0)),
+                to_owner(current(50101001, 3, 12.0)),
+                to_owner(current(10005, 0, 40.0)),
                 to_owner(coaster),
                 to_owner(curve),
             ]

@@ -29,8 +29,8 @@ const ARRIVE_RANGE_M: f32 = 2.0;
 const COIN_REACH_M: f32 = 25.0;
 const COIN_TURN_DEG: f32 = 40.0;
 
-/// What the 3.4 scripts pass for a flight.
-const CLIENT_PARAMS: &str = r#"{"MarkType":1}"#;
+/// The client's `ArkheCannon` route template. It shows no avatar on a route without a template.
+const CANNON_TEMPLATE: u32 = 402;
 
 pub(crate) fn on_unscripted_call(world: &mut World, event: &UnscriptedLuaCall) {
     let UnscriptedLuaCall(call) = event;
@@ -46,8 +46,8 @@ pub(crate) fn on_unscripted_call(world: &mut World, event: &UnscriptedLuaCall) {
     let route = FollowRoute {
         uid,
         stops,
-        template_id: 0,
-        client_params: CLIENT_PARAMS.to_owned(),
+        template_id: CANNON_TEMPLATE,
+        client_params: String::new(),
     };
     if let Err(retcode) = follow_route(world, call.scene, route) {
         debug!("{uid} is not shot: {retcode:?}");
@@ -258,5 +258,6 @@ mod tests {
         let points = &sent[0].1.route.as_ref().unwrap().route_points;
         let last = points.last().unwrap().position.as_ref().unwrap();
         assert_eq!((points.len(), last.x), (4, 170.0));
+        assert_eq!(sent[0].1.template_id, CANNON_TEMPLATE);
     }
 }
