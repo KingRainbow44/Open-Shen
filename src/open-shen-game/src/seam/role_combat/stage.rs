@@ -22,12 +22,12 @@ use open_shen_world_group::group::{Group, GroupMembers, MemberKind};
 use open_shen_world_group::spawn::{
     RemoveMode, SpawnSource, remove_member, spawn_member_with_values,
 };
-use open_shen_world_scene::events::EnteredScene;
+use open_shen_world_scene::events::TransferFinished;
 use open_shen_world_scene::scene::scene_entity;
 use tracing::warn;
 
 /// The one challenge an act runs in its group.
-const ACT_CHALLENGE: ChallengeIndex = ChallengeIndex(1);
+pub(super) const ACT_CHALLENGE: ChallengeIndex = ChallengeIndex(1);
 /// `DungeonChallengeConfigData` rows.
 const KILL_ALL: ChallengeId = ChallengeId(1);
 const KILL_ALL_IN_TIME: ChallengeId = ChallengeId(2);
@@ -52,7 +52,7 @@ pub(super) struct ActResult {
 }
 
 pub(super) fn register(r: &mut Registrar) {
-    r.on_event(on_entered);
+    r.on_event(on_arrived);
     r.on_event(on_monster_died);
     r.on_event(on_challenge_finished);
 }
@@ -91,8 +91,8 @@ pub(super) fn stage_act(world: &mut World, player: Entity, scene: Entity) {
     bring_in(world, group, level, &opening);
 }
 
-/// The countdown waits for the client to be in the scene.
-fn on_entered(world: &mut World, event: &EnteredScene) {
+/// A restart stays in its scene, which raises no `EnteredScene`.
+fn on_arrived(world: &mut World, event: &TransferFinished) {
     let Some(scene) = scene_entity(world, event.scene_id) else {
         return;
     };

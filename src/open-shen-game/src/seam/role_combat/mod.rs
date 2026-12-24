@@ -456,6 +456,7 @@ mod tests {
 
     use open_shen_ecs::signal;
     use open_shen_feature_role_combat::{ActFight, ActRule, act_fight};
+    use open_shen_lua::VmLimits;
     use open_shen_player_core::basic::props::{PlayerProp, prop};
     use open_shen_player_core::item;
     use open_shen_player_core::team::specified::is_specified;
@@ -470,26 +471,33 @@ mod tests {
         RoleCombatState, RoleCombatSurrenderRsp, SceneInitFinishReq, SceneInitFinishRsp,
     };
     use open_shen_resources::{
-        CharMasterLevelRow, CharMasterOverallRow, CharMasterTables, DungeonRow, DungeonTables,
-        LocalTime, ResourcePack, RoleCombatAvatarConfigRow, RoleCombatDifficultyRow,
-        RoleCombatExtraLevelTargetRow, RoleCombatFightEntry, RoleCombatFightMonster,
-        RoleCombatFightRuleRow, RoleCombatLevelFightRow, RoleCombatLevelRow, RoleCombatRoundRow,
-        RoleCombatScheduleRow, RoleCombatTables, SceneRow, SceneTables, Table,
+        CharMasterLevelRow, CharMasterOverallRow, CharMasterTables, DungeonChallengeRow,
+        DungeonRow, DungeonTables, LocalTime, ResourcePack, RoleCombatAvatarConfigRow,
+        RoleCombatDifficultyRow, RoleCombatExtraLevelTargetRow, RoleCombatFightEntry,
+        RoleCombatFightMonster, RoleCombatFightRuleRow, RoleCombatLevelFightRow,
+        RoleCombatLevelRow, RoleCombatRoundRow, RoleCombatScheduleRow, RoleCombatTables, SceneRow,
+        SceneTables, Table,
     };
     use open_shen_types::{
-        AvatarId, ClientSeq, DungeonId, GroupId, ItemCount, ItemId, MonsterId, SceneId, SceneType,
-        Uid, UnixMillis,
+        AvatarId, ClientSeq, ConfigId, DungeonId, GroupId, ItemCount, ItemId, MonsterId, SceneId,
+        SceneType, Uid, UnixMillis,
     };
     use open_shen_world_dungeon::{FailReason, ReturnPoint, SettleResult};
     use open_shen_world_group::challenge::{
-        ChallengeFinished, ChallengeId, ChallengeIndex, ChallengeResult,
+        self, ChallengeFinished, ChallengeId, ChallengeIndex, ChallengeResult,
     };
+    use open_shen_world_group::find_group;
+    use open_shen_world_group::group::{FromGroup, MemberKind};
+    use open_shen_world_group::load::GroupLoadConfig;
+    use open_shen_world_group::scripts::MemberLevels;
     use open_shen_world_scene::enter::{Entering, ScenePresence};
     use open_shen_world_scene::kind::SceneKind;
     use open_shen_world_scene::movement::location::PlayerLocation;
     use open_shen_world_scene::scene::{SceneLayouts, get_or_spawn_scene_of_kind, scene_entity};
 
+    use super::stage::ACT_CHALLENGE;
     use super::*;
+    use crate::preset::{group_scripts, vision_table};
     use crate::runtime::testing::{LEVEL, first_team, fixture_pack, scene_three_preset};
 
     const OWNER: Uid = Uid(1);
@@ -521,6 +529,25 @@ mod tests {
     /// The one target of each act, Swirl twice.
     const SWIRL_TARGET: u32 = 1;
     const SWIRL_ROW_COIN: u32 = 20;
+
+    const ACT_SCENE_SCRIPT: &str = "
+scene_config = {
+    begin_pos = { x = 0.0, z = -4096.0 },
+    size = { x = 4096.0, z = 4096.0 },
+    vision_anchor = { x = 0.0, z = -4096.0 }
+}
+blocks = { 1 }
+block_rects = { { min = { x = 0.0, z = -4096.0 }, max = { x = 4096.0, z = 0.0 } } }
+";
+    /// Beside the scene's born position, or no player would keep the group loaded.
+    const ACT_BLOCK: &str =
+        "groups = { { id = 248001001, pos = { x = 2747, y = 194, z = -1719 } } }";
+    const ACT_GROUP_SCRIPT: &str = "
+monsters = {}
+gadgets = {}
+init_config = { suite = 1 }
+suites = { { monsters = {}, gadgets = {}, rand_weight = 100 } }
+";
 
     struct Fixture {
         registry: Arc<Registry>,
@@ -574,6 +601,7 @@ mod tests {
             dungeon(ECHO, ACT_SCENE, "DUNGEON_CHAR_MASTER"),
         ];
         pack.set_dungeon(DungeonTables {
+            challenges: Table::from_rows("challenges", vec![kill_all()]).unwrap(),
             dungeons: Table::from_rows("dungeons", dungeons).unwrap(),
             ..DungeonTables::default()
         });
@@ -590,6 +618,14 @@ mod tests {
         });
 
         pack
+    }
+
+    fn kill_all() -> DungeonChallengeRow {
+        DungeonChallengeRow {
+            id: 1,
+            challenge_type: "CHALLENGE_KILL_COUNT".to_owned(),
+            ..DungeonChallengeRow::default()
+        }
     }
 
     fn echo_tables() -> CharMasterTables {
@@ -1864,6 +1900,69 @@ mod tests {
             assert_eq!(outcome(&fixture, scene), DungeonPhase::Running, "{rule:?}");
             assert_eq!(act_dungeon(&fixture.world, fixture.player), Ok(ACT));
         }
+    }
+
+    /// Gives the act scene its group, without members of its own.
+    fn add_act_group(world: &mut World) {
+        let sources = [
+            ("Scene/1001/scene1001.lua", ACT_SCENE_SCRIPT),
+            ("Scene/1001/scene1001_block1.lua", ACT_BLOCK),
+            ("Scene/1001/scene1001_group248001001.lua", ACT_GROUP_SCRIPT),
+            ("Scene/groups_replacement.lua", "replacements = {}"),
+        ]
+        .map(|(path, source)| (path.to_owned(), source.as_bytes().to_vec()))
+        .to_vec();
+        let scripts = group_scripts(
+            sources,
+            &[ACT_SCENE],
+            &MemberLevels::default(),
+            &vision_table(None).unwrap(),
+            &GroupLoadConfig::default(),
+            VmLimits::default(),
+        )
+        .unwrap();
+        world.insert_resource(scripts.inputs);
+        world.insert_resource(scripts.scenes);
+    }
+
+    fn act_challenge_runs(fixture: &Fixture, scene: Entity) -> bool {
+        find_group(&fixture.world, scene, ACT_GROUP)
+            .is_some_and(|group| challenge::is_running(&fixture.world, group, ACT_CHALLENGE))
+    }
+
+    /// Counts the act's one opponent dead, as its group does when it falls.
+    fn defeat_the_opponent(fixture: &mut Fixture, scene: Entity) {
+        let fallen = FromGroup {
+            group: find_group(&fixture.world, scene, ACT_GROUP).unwrap(),
+            group_id: ACT_GROUP,
+            config_id: ConfigId(1),
+            kind: MemberKind::Monster,
+        };
+        challenge::on_monster_died(&mut fixture.world, fallen);
+        settle_signals(fixture);
+    }
+
+    #[test]
+    fn a_restarted_act_begins_its_challenge_again_and_is_won_by_it() {
+        let mut fixture = in_the_lounge();
+        add_act_group(&mut fixture.world);
+        start_fight_in(&mut fixture);
+        transfer(&mut fixture);
+        let scene = dungeon_of(&fixture.world, fixture.player).unwrap();
+        let first = act_challenge_runs(&fixture, scene);
+
+        notify(&mut fixture, RoleCombatContinueFightReq::default());
+        settle_signals(&mut fixture);
+        let restarting = act_challenge_runs(&fixture, scene);
+        transfer(&mut fixture);
+        let second = act_challenge_runs(&fixture, scene);
+        let phase = outcome(&fixture, scene);
+        defeat_the_opponent(&mut fixture, scene);
+
+        assert_eq!((first, restarting, second), (true, false, true));
+        assert_eq!(phase, DungeonPhase::Running);
+        assert_ne!(outcome(&fixture, scene), DungeonPhase::Running);
+        assert_eq!(act_dungeon(&fixture.world, fixture.player), Ok(SECOND_ACT));
     }
 
     #[test]

@@ -630,8 +630,8 @@ and info hooks, and the moderation callout.
   reaction to a Theater target kind).
 - `role_combat/stage.rs`: With feature-role-combat, a Theater act staged from its `act_fight`: on
   arrival the first opponents (and a defence act's monolith) spawned in the act's group, a rejoin
-  of the same fight keeping them; on `EnteredScene` world-group's challenge for the act's rule
-  begun; on `MonsterDied` the kill counted and the next opponents brought in; on
+  of the same fight keeping them; on `TransferFinished`, a restart's included, world-group's
+  challenge for the act's rule begun; on `MonsterDied` the kill counted and the next opponents brought in; on
   `ChallengeFinished` the time and the monolith's HP kept in `ActResult` and world-dungeon's
   `settle`, a timed act won by its countdown too.
 - `routes.rs`: Event routes: `SpeedKick` and `WorldFullKick` to a kick with no reconnect hold,
