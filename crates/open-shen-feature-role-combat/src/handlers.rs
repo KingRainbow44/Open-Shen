@@ -20,7 +20,7 @@ use crate::fight::check_fight_team;
 use crate::record::{close_run, record_of};
 use crate::run::cast::{Cast, validate_cast};
 use crate::run::guest::lend_guests;
-use crate::run::{RoleCombat, Run};
+use crate::run::{Fight, RoleCombat, Run};
 use crate::schedule::{CurrentSeason, season_at};
 use crate::wire::{run_data, schedule_detail, tarot_levels};
 use crate::{OPEN_STATE, TrialAvatarId};
@@ -390,6 +390,10 @@ fn fight_team(world: &World, player: Entity, team: &[u32]) -> Result<Vec<AvatarI
     let Some(run) = run(world, player) else {
         return Err(Retcode::FAIL);
     };
+    // The win spends the vigor of the team kept here.
+    if run.fight == Fight::UnderWay {
+        return Err(Retcode::FAIL);
+    }
 
     check_fight_team(run, team)
 }
@@ -622,6 +626,23 @@ mod tests {
             (Retcode::SUCC.0, Retcode::CAN_NOT_FIND_AVATAR.0)
         );
         assert_eq!(run_of(&harness).unwrap().team, [GUEST_AVATAR, FURINA]);
+    }
+
+    #[test]
+    fn the_team_of_a_fight_under_way_cannot_be_swapped() {
+        let mut harness = in_act();
+        let player = harness.player;
+        let mut role_combat = harness.world.get_mut::<RoleCombat>(player).unwrap();
+        role_combat.run.as_mut().unwrap().team = vec![FURINA];
+
+        let req = RoleCombatSetFightTeamReq {
+            avatar_id_list: vec![GUEST_AVATAR.0],
+            ..RoleCombatSetFightTeamReq::default()
+        };
+        let rsp: RoleCombatSetFightTeamRsp = harness.request(req);
+
+        assert_eq!(rsp.retcode, Retcode::FAIL.0);
+        assert_eq!(run_of(&harness).unwrap().team, [FURINA]);
     }
 
     #[test]
