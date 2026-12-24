@@ -440,6 +440,8 @@ and info hooks, and the moderation callout.
   and `grant`, or the `drop_id` rolls to the bag when auto-picked and they fit, else dropped at the
   gadget like a chest's, and each `drop_map` drop dropped there; then `pay` and
   `loot::reward::apply`.
+- `legend.rs`: `GetLocalLegendInfoReq`: where each Local Legend stands and whether it is alive, from
+  world-group's `SoughtMember`s.
 - `mod.rs`: `PLUGIN` (`game-seam`), registered last by `GameBuilder`; it also registers login's
   nickname reports, and the game's world commands with the plugins their bodies need.
 - `monster_drop.rs`: The `MonsterDied` subscriber, official `Monster::dropDie`: per drop owner,
@@ -847,6 +849,8 @@ and info hooks, and the moderation callout.
   own scene, scene, the city of the current level 1 area in that scene (with feature-exploration's
   `city_of_area`), the scene's running galleries (with world-play) and the regions holding the
   current avatar.
+- `widget/seeker.rs`: With feature-exploration, the treasure compass's quick use: the player's area and
+  offering level, the area's targets still to find, and feature-widget's `finish_use`.
 - `widget/toy_crystal.rs`: With feature-exploration, the crystal toy's quick use (official
   `WidgetToyCrystal::onQuickUse`): feature-widget's `check_energy` on its meter's value, the
   energy left set through feature-exploration's `set_var` (a refusal is
