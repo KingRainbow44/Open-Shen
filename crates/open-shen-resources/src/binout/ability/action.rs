@@ -828,12 +828,24 @@ pub struct LuaCallParams {
     pub source_name: String,
     pub lua_call_type: LuaCallType,
     pub is_target: bool,
+    #[serde(rename = "NAKCPKGMJHJ", alias = "OODOCFMJLJK")]
+    pub player_from: LuaCallPlayer,
     /// The groups `SpecificGroup` calls.
     pub call_param_list: Vec<u32>,
     pub param_num: u32,
     pub param1: DynamicFloat,
     pub param2: DynamicFloat,
     pub param3: DynamicFloat,
+}
+
+/// Whose player a Lua call is for, inferred from the sites that set it.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
+pub enum LuaCallPlayer {
+    FromSource,
+    FromTarget,
+    #[default]
+    #[serde(other)]
+    Sender,
 }
 
 /// `Other` holds 7.2's additions.
@@ -2603,8 +2615,22 @@ mod tests {
         );
         assert_eq!(hidden.lua_call_type, LuaCallType::Other);
         assert_eq!(event.source_name, "loose");
+        assert_eq!(call.player_from, LuaCallPlayer::Sender);
         assert_eq!(event.lua_call_type, LuaCallType::FromGroup);
         assert_eq!(event.param1, DynamicFloat::Const(2.0));
+    }
+
+    #[test]
+    fn a_lua_call_reads_whose_player_it_is_for_under_either_versions_key() {
+        for key in ["NAKCPKGMJHJ", "OODOCFMJLJK"] {
+            let json = format!(r#"{{ "funcName": "Go", "{key}": "FromTarget" }}"#);
+            let kind = ActionKind::from_type("ServerLuaCall");
+            let ActionParams::Lua(params) = ActionParams::parse(kind, &object(&json)) else {
+                panic!("{key} does not parse");
+            };
+
+            assert_eq!(params.player_from, LuaCallPlayer::FromTarget);
+        }
     }
 
     #[test]
