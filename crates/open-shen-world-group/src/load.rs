@@ -871,7 +871,7 @@ fn spawn_restored(
         scene_id,
         scene_kind,
         block,
-        script,
+        script: script.clone(),
         entry,
         life: GroupLife::Active,
         handling: Handling::Running,
@@ -916,6 +916,7 @@ fn spawn_restored(
 
     if let Some(mut records) = world.get_mut::<GroupRecords>(group) {
         records.expire_oneoff(version);
+        records.forget_boss_chests(&script);
         let kept = saved.then_some((records.is_replaceable, records.replaceable_version));
         (records.is_replaceable, records.replaceable_version) =
             replaceable(entry_replaceable, kept);

@@ -5489,11 +5489,13 @@ Crates: world-gadget (`chest/blossom.rs`, `chest/boss.rs`, `loot/reward.rs`, `ch
     `each_claim_leaves_the_chest_opened_and_the_last_one_destroys_it`,
     `an_unclaimed_chest_goes_at_its_life_time`,
     `a_boss_chest_its_script_calls_oneoff_comes_again_with_the_next_boss`,
+    `a_boss_chest_an_old_save_holds_as_oneoff_dead_comes_again`,
     `a_reloaded_group_brings_its_boss_chest_back_with_its_claims_and_timer`,
     `a_clock_set_back_keeps_a_boss_chest_its_remaining_life_across_a_reload`
   - waiting: server data (079 "Boss and blossom chests": the drop rows of the world bosses newer than 3.4)
   - [ ] **In-game:** defeat the boss of group 133102769 (scene 3) and claim its chest, whose script
     says one-off; defeat it again after its refresh and a new chest stands there to claim.
+  - [ ] **In-game:** the same on an account that claimed that chest on 0.1.7 or before.
   - [x] **In-game:** with at least 40 Original Resin, defeat the Electro Hypostasis (scene 3, group
     133001313); its chest (config 3279) appears, opens for 40 resin, the rewards reach the bag once
     and the chest fades.
