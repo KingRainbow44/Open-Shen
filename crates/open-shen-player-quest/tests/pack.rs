@@ -2379,6 +2379,8 @@ fn forced_play_ends(data: &Arc<ResourcePack>, main: MainQuestId, rowless: &[Ques
     let player = registry
         .restore_player(&mut world, UID, &SaveEnvelope::default(), WorldRole::Owner)
         .unwrap();
+    // Some steps are made for one Traveler only.
+    set_born_data(&mut world, player, AETHER, "Aether").unwrap();
     set_prop(
         &mut world,
         player,

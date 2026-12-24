@@ -442,6 +442,8 @@ struct Writers {
     granted: BTreeMap<u32, BTreeSet<MainQuestId>>,
     /// Every giving a quest exec opens. No 7.2 step hands in to one only an activity opens.
     givings: BTreeSet<u32>,
+    /// Each on demand group's registrars, by the main of the step or talk whose exec does it.
+    registrars: BTreeMap<u32, BTreeSet<MainQuestId>>,
 }
 
 impl Writers {
@@ -466,10 +468,22 @@ impl Writers {
             }
         }
 
+        // A commission registers its groups itself, so no main is named for them.
+        for task in tables.daily.tasks.iter() {
+            for group in &task.new_group_vec {
+                let registrars = writers.registrars.entry(group.0).or_default();
+                registrars.insert(MainQuestId::default());
+            }
+        }
+
         writers
     }
 
     fn quest_exec(&mut self, main: MainQuestId, exec: &QuestExec) {
+        for group in registered_groups(exec) {
+            self.registrars.entry(group).or_default().insert(main);
+        }
+
         let params = ExecParams::of(exec);
         let indexes = match exec.kind.known() {
             Some(
@@ -534,6 +548,18 @@ impl Writers {
     }
 }
 
+/// The groups an exec registers, none for any other exec.
+fn registered_groups(exec: &QuestExec) -> Vec<u32> {
+    let index = match exec.kind.known() {
+        Some(QuestExecType::RegisterDynamicGroupOnly) => 0,
+        Some(QuestExecType::RegisterDynamicGroup) => 1,
+        _ => return Vec::new(),
+    };
+
+    let groups = ExecParams::of(exec).trimmed_list(index, &[',']);
+    groups.unwrap_or_default()
+}
+
 /// What the walk already used: a talk or key fired, a content driven, an accept made.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 enum Spent {
@@ -575,6 +601,8 @@ struct Walk<'a> {
     overdrawn: Option<(QuestId, Box<str>)>,
     /// Groups an ended step's exec unregistered last.
     unregistered: BTreeSet<u32>,
+    /// Groups an exec of this walk registered.
+    registered: BTreeSet<u32>,
 }
 
 /// The pack's group scripts, for `loaded_gadget`.
@@ -688,6 +716,7 @@ impl<'a> Walk<'a> {
             raised: BTreeMap::new(),
             overdrawn: None,
             unregistered: BTreeSet::new(),
+            registered: BTreeSet::new(),
         }
     }
 
@@ -821,28 +850,55 @@ impl<'a> Walk<'a> {
         };
 
         for exec in execs {
-            let params = ExecParams::of(exec);
-            let (groups, unregisters) = match exec.kind.known() {
-                Some(QuestExecType::UnregisterDynamicGroup) => {
-                    (params.trimmed_list(0, &[',']), true)
-                }
-                Some(QuestExecType::RegisterDynamicGroupOnly) => {
-                    (params.trimmed_list(0, &[',']), false)
-                }
-                Some(QuestExecType::RegisterDynamicGroup) => {
-                    (params.trimmed_list(1, &[',']), false)
-                }
-                _ => continue,
-            };
+            for group in registered_groups(exec) {
+                self.registered.insert(group);
+                self.unregistered.remove(&group);
+            }
 
-            for group in groups.unwrap_or_default() {
-                if unregisters {
-                    self.unregistered.insert(group);
-                } else {
-                    self.unregistered.remove(&group);
-                }
+            if exec.kind.known() == Some(QuestExecType::UnregisterDynamicGroup) {
+                let groups = ExecParams::of(exec).trimmed_list(0, &[',']);
+                self.unregistered.extend(groups.unwrap_or_default());
             }
         }
+    }
+
+    /// Whether the group stands in the scene as far as this walk's execs tell.
+    ///
+    /// Another main's register is assumed to have run.
+    fn stands(&self, group: u32) -> bool {
+        if self.unregistered.contains(&group) {
+            return false;
+        }
+
+        let waits = self
+            .check
+            .scripts
+            .as_ref()
+            .is_some_and(|scripts| scripts.waits_for_register(group));
+        if !waits || self.registered.contains(&group) || self.begun_registers(group) {
+            return true;
+        }
+
+        let registrars = self.check.writers.registrars.get(&group);
+        registrars.is_some_and(|mains| mains.iter().any(|&main| main != self.main))
+    }
+
+    /// Whether a step that began here registers the group with its begin exec.
+    fn begun_registers(&self, group: u32) -> bool {
+        self.steps.iter().any(|&step| {
+            let accept = self
+                .data
+                .quest()
+                .subs
+                .get(step)
+                .and_then(|row| row.accept.as_ref());
+            let begins = accept.iter().flat_map(|accept| &accept.begin_exec);
+
+            self.state(step) != QuestState::None
+                && begins
+                    .flat_map(registered_groups)
+                    .any(|registered| registered == group)
+        })
     }
 
     fn progress(&self, quest: QuestId) -> Vec<u32> {
@@ -1077,7 +1133,7 @@ impl<'a> Walk<'a> {
         }
     }
 
-    /// Whether a sender survives the ended steps' unregisters; unnamed keys go by `<group><n>`.
+    /// Whether a group that sends the key stands there; unnamed keys go by `<group><n>`.
     fn can_raise(&self, key: &str) -> bool {
         let named = self
             .check
@@ -1085,7 +1141,7 @@ impl<'a> Walk<'a> {
             .as_ref()
             .map(|scripts| scripts.senders(key));
         if let Some(senders) = named.filter(|senders| !senders.is_empty()) {
-            return !senders.is_subset(&self.unregistered);
+            return senders.iter().any(|&group| self.stands(group));
         }
 
         let digits = key.bytes().all(|byte| byte.is_ascii_digit());
@@ -1993,8 +2049,9 @@ mod tests {
     use open_shen_resources::{
         AcceptData, AvatarTables, CoopChapterRow, CoopPointRow, CoopPointType, CoopTables,
         ItemTables, LogicType, MainCoopConfig, MainQuestRow, OverlaySource, QuestCond,
-        QuestCondType, QuestContent, QuestContentType, QuestExec, QuestGlobalVarRow, SubQuestRow,
-        Table, TalkCond, TalkExec, TalkExecType, TalkRow, TalkTables, TypeName, WeaponTables,
+        QuestCondType, QuestContent, QuestContentType, QuestExec, QuestGlobalVarRow, SceneTables,
+        SubQuestRow, Table, TalkCond, TalkExec, TalkExecType, TalkRow, TalkTables, TypeName,
+        WeaponTables,
     };
 
     use super::*;
@@ -2108,6 +2165,7 @@ mod tests {
         pack.set_avatar(AvatarTables::default());
         pack.set_weapon(WeaponTables::default());
         pack.set_item(ItemTables::default());
+        pack.set_scene(SceneTables::default());
         pack.set_quest(quests);
 
         ChainCheck::new(Arc::new(pack))
@@ -2686,6 +2744,42 @@ mod tests {
         let report = scripted(check(subs, Vec::new()), &[(GROUP, &repeating)]).walk(MAIN);
 
         assert_eq!(report.outcome, key_stall(LAST));
+    }
+
+    fn registers(group: u32) -> QuestExec {
+        QuestExec {
+            kind: TypeName::Known(QuestExecType::RegisterDynamicGroup),
+            params: strings(&["3", &group.to_string()]),
+        }
+    }
+
+    /// The walk of a main ending on `KEY`, whose group its block loads on demand.
+    fn walk_on_demand(first: SubQuestRow) -> Outcome {
+        let subs = vec![first, last(vec![notified()])];
+        let mut scripts = GroupScripts::default();
+        scripts.add_group(GROUP, &sending(Some(0)), &BTreeMap::new());
+        scripts.add_block(&format!("\t{{ id = {GROUP}, dynamic_load = true }},\n"));
+
+        let check = check(subs, Vec::new()).with_scripts(scripts);
+        check.walk(MAIN).outcome
+    }
+
+    #[test]
+    fn a_lua_key_of_an_on_demand_group_nothing_registers_is_never_raised() {
+        let first = step(FIRST, Vec::new(), vec![plot(FIRST)]);
+
+        assert_eq!(walk_on_demand(first), key_stall(LAST));
+    }
+
+    #[test]
+    fn a_lua_key_of_an_on_demand_group_is_raised_once_a_step_registered_it() {
+        let mut ending = step(FIRST, Vec::new(), vec![plot(FIRST)]);
+        ending.finish_exec = vec![registers(GROUP)];
+        let mut beginning = step(FIRST, Vec::new(), vec![plot(FIRST)]);
+        beginning.accept.as_mut().unwrap().begin_exec = vec![registers(GROUP)];
+
+        assert_eq!(walk_on_demand(ending), Outcome::ReachesEnd);
+        assert_eq!(walk_on_demand(beginning), Outcome::ReachesEnd);
     }
 
     /// `1330011` is group 133001's key though no script of it is in the pack.

@@ -1,4 +1,4 @@
-//! What the pack's group scripts hold for the chain walk: gadgets and `AddQuestProgress` sites.
+//! What the pack's group scripts hold for the chain walk: gadgets, `AddQuestProgress` sites and loading.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
@@ -36,6 +36,10 @@ pub struct GroupScripts {
     keys: BTreeMap<Box<str>, KeySites>,
     /// The literal text around a key built at runtime: `"GardenFinish_" .. LevelInfo.QuestId`.
     built: Vec<(Box<str>, Box<str>)>,
+    /// Groups a block marks `dynamic_load`, there only once something registers them.
+    on_demand: BTreeSet<u32>,
+    /// Groups some script registers itself.
+    registered: BTreeSet<u32>,
 }
 
 #[derive(Debug)]
@@ -59,6 +63,11 @@ impl GroupScripts {
 
             for script in fs::read_dir(scene)? {
                 let path = script?.path();
+                if is_block(&path) {
+                    found.add_block(&String::from_utf8_lossy(&fs::read(&path)?));
+                    continue;
+                }
+
                 let Some(group) = group_of(&path) else {
                     continue;
                 };
@@ -76,6 +85,8 @@ impl GroupScripts {
         self.groups.insert(group);
 
         let script = uncommented(script);
+        self.registered.extend(registered_groups(&script));
+
         let gadgets = table_entries(&script, "gadgets");
         let configs = gadgets
             .iter()
@@ -130,6 +141,22 @@ impl GroupScripts {
         if runtime_only {
             self.harvest(group, &texts, &names);
         }
+    }
+
+    /// Reads which groups of a block script load on demand.
+    pub fn add_block(&mut self, script: &str) {
+        let script = uncommented(script);
+        let on_demand = script
+            .lines()
+            .filter(|line| line.contains("dynamic_load = true"));
+        let ids = on_demand.filter_map(|line| line.split_once("id = "));
+        self.on_demand
+            .extend(ids.filter_map(|(_, rest)| leading_number(rest)));
+    }
+
+    /// Whether the group stays away until a quest registers it.
+    pub fn waits_for_register(&self, group: u32) -> bool {
+        self.on_demand.contains(&group) && !self.registered.contains(&group)
     }
 
     /// Every string and `..` chain of a group whose key is built where the scan can't follow.
@@ -559,6 +586,33 @@ fn last_arg(args: &str) -> Option<&str> {
 }
 
 /// The group id of `scene3_group133001.lua`.
+/// The digits a text starts with.
+fn leading_number(text: &str) -> Option<u32> {
+    let end = text
+        .find(|c: char| !c.is_ascii_digit())
+        .unwrap_or(text.len());
+
+    text[..end].parse().ok()
+}
+
+/// The groups named on a script's `RegisterDynamicGroup` lines.
+fn registered_groups(script: &str) -> impl Iterator<Item = u32> {
+    script
+        .lines()
+        .filter(|line| line.contains("ScriptLib.RegisterDynamicGroup"))
+        .flat_map(|line| line.split(|c: char| !c.is_ascii_digit()))
+        .filter(|digits| digits.len() == GROUP_ID_DIGITS)
+        .filter_map(|digits| digits.parse().ok())
+}
+
+const GROUP_ID_DIGITS: usize = 9;
+
+fn is_block(path: &Path) -> bool {
+    path.file_name()
+        .and_then(|name| name.to_str())
+        .is_some_and(|name| name.contains("_block") && name.ends_with(".lua"))
+}
+
 fn group_of(path: &Path) -> Option<u32> {
     let name = path.file_name()?.to_str()?;
     let (_, id) = name.strip_suffix(".lua")?.split_once("_group")?;
@@ -689,6 +743,23 @@ end
         assert!(scripts.has_gadget(GROUP, 1002));
         assert!(!scripts.has_gadget(GROUP, 1004));
         assert!(!scripts.has_gadget(133001002, 1001));
+    }
+
+    #[test]
+    fn a_group_its_block_marks_waits_for_a_register_unless_a_script_makes_it() {
+        let block = "groups = {\n\
+                     \t{ id = 133001001, pos = { x = 0 }, dynamic_load = true },\n\
+                     \t{ id = 133001002, area = 1, dynamic_load = true },\n\
+                     \t{ id = 133001003, area = 1 },\n}\n";
+        let register = "ScriptLib.RegisterDynamicGroup(context, 133001002)\n";
+        let mut scripts = scanned();
+
+        scripts.add_block(block);
+        scripts.add_group(133001003, register, &BTreeMap::new());
+
+        assert!(scripts.waits_for_register(GROUP));
+        assert!(!scripts.waits_for_register(133001002));
+        assert!(!scripts.waits_for_register(133001003));
     }
 
     /// A trigger without `trigger_count` fires once.
