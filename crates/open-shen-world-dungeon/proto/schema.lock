@@ -1,6 +1,8 @@
 # open_shen.world_dungeon; regenerate with OPEN_SHEN_BLESS_LOCK=1 cargo test
 message GroupSeedBin
   field 1 parts map<string,PartBin> repeated
+message LoweredDungeonsBin
+  field 1 dungeon_ids uint32 repeated
 message PartBin
   field 1 schema uint32 implicit
   field 2 data bytes implicit

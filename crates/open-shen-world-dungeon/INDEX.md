@@ -23,6 +23,8 @@ settle and its countdown.
   `ForbidMp` (7.2's scrambled forbid MP column),
   `SettleCountdowns`, `ReviveRule` (one shared pool, absent is 0), `StatueDef`, `SettleShow`,
   official `isSpecialReplayDungeon`, `PlayType::code` (official `DungeonPlayType`).
+- `src/difficulty.rs`: Lower Difficulty: the player's lowered dungeons (`world-dungeon/lowered` save part), both
+  requests, the type in `PlayerEnterSceneNotify`, and `SGV_DungeonDifficulty` on the team and each monster.
 - `src/enter/candidate.rs`: Official `DungeonCandidateTeam`: `CandidateTeam` (a world resource),
   `slot_count`, the create, invite, reply, kick, leave, ready, changing-avatar and change-avatar
   handlers, the leave hooks on `LeftScene`
@@ -87,8 +89,7 @@ settle and its countdown.
 - `src/handlers.rs`: The `PlayerQuitDungeonReq`, `DungeonRestartReq` (`enter/restart_invite.rs`),
   `DungeonRestartInviteReplyReq`, `DungeonDieOptionReq` and `DungeonPlayerDieReq` handlers; the last is official
   `onDungeonPlayerDieReq`, the client's own void-out report: `ABYSS` only, refused during a
-  transfer, the field team down through world-combat's `all_avatar_die`; `DungeonQuickOpenReq`
-  and `DungeonLowerDifficultyReq` refused `FEATURE_CLOSED`.
+  transfer, the field team down through world-combat's `all_avatar_die`; `DungeonQuickOpenReq` refused `FEATURE_CLOSED`.
 - `src/instance/data.rs`: Official `notifyDungeonData`, `notifyReviseLevel` and
   `relaxTimeRestriction`: `DungeonDataNotify` at `SceneInitFinished` (end time, the way points, then foggy
   maze kill count and level config ids), on a counted foggy maze kill and on a relax;

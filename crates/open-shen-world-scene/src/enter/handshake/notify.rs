@@ -68,5 +68,11 @@ pub(crate) fn player_enter_scene_notify(
         notify.prev_pos = Some(to_vector(pos));
     }
 
+    if let Some(scene) = scene {
+        for hook in &world.resource::<InfoHooks>().enter_notify {
+            hook(world, scene, &mut notify);
+        }
+    }
+
     notify
 }
