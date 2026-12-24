@@ -584,7 +584,9 @@ key without that prefix and sends `ServerGlobalValueChangeNotify { entity_id, ke
 to every player in the entity's scene. `seed_server_global_values` is official's create param
 `server_global_value_map` (`setServerGlobalValue` with no notify before the entity enters the
 scene): 046's `spawn_member_with_values` writes the `SGV_` keys onto the entity before its appear,
-which then carries them in `sgv_dynamic_value_map`, and logs any other key as refused.
+which then carries them in `sgv_dynamic_value_map`, and logs any other key as refused. A gadget's or
+monster's own config gives start values too (`globalValue.initServerGlobalValues`, official
+`Gadget::init` and `Monster::init`): `insert_start_values` puts them under what the script set.
 
 ### Invoke stream (`invoke.rs`, `meta.rs`)
 

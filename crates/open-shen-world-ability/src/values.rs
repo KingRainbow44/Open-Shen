@@ -328,6 +328,23 @@ pub fn seed_server_global_values(
     }
 }
 
+/// The config's start values, under any its script already gave.
+pub(crate) fn insert_start_values(
+    world: &mut World,
+    entity: Entity,
+    values: &BTreeMap<String, f32>,
+) {
+    if values.is_empty() {
+        return;
+    }
+
+    let mut entity = world.entity_mut(entity);
+    let mut held = entity.entry::<ServerGlobalValues>().or_default().into_mut();
+    for (key, value) in values {
+        held.0.entry(key_hash(key)).or_insert(*value);
+    }
+}
+
 /// Stores under any key and sends `ServerGlobalValueChangeNotify` to every player in the scene.
 pub(crate) fn write_server_global_value(
     world: &mut World,
