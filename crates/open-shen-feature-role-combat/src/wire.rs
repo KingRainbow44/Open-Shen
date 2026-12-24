@@ -81,6 +81,7 @@ fn cur_level(tables: &RoleCombatTables, act: Act) -> RoleCombatCurLevel {
 
     RoleCombatCurLevel {
         level_id: act.level,
+        coin: level.map_or(0, |level| level.coin),
         target_list: targets
             .iter()
             .map(|id| RoleCombatLevelTarget { target_id: *id, ..RoleCombatLevelTarget::default() })
@@ -358,7 +359,7 @@ mod tests {
     }
 
     #[test]
-    fn an_act_under_way_shows_its_level_and_targets() {
+    fn an_act_under_way_shows_its_level_coin_and_targets() {
         let harness = in_act();
 
         let data = data(&harness);
@@ -366,6 +367,7 @@ mod tests {
         assert_eq!(data.state, RoleCombatState::READY_ENTER_FIGHT);
         let level = data.cur_level.unwrap();
         assert_eq!((data.level_id, level.level_id), (FIRST_LEVEL, FIRST_LEVEL));
+        assert_eq!(level.coin, LEVEL_COIN);
         let targets: Vec<_> = level.target_list.iter().map(|one| one.target_id).collect();
         assert_eq!(targets, [TIME_TARGET, KILL_TARGET, SWIRL_TARGET]);
     }
