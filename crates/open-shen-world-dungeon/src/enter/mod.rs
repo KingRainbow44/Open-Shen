@@ -2,6 +2,7 @@
 
 pub mod candidate;
 pub mod entry;
+pub(crate) mod fresh;
 pub mod restart_invite;
 
 use std::sync::Arc;

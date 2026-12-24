@@ -26,6 +26,7 @@ pub use def::DungeonDef;
 pub use enter::candidate::{
     CandidateChecks, CandidateTeam, CandidateTeamChanged, CandidateTeamStarted,
 };
+pub use enter::fresh::enter_again;
 pub use enter::{
     EnterPlan, EntryLead, Jump, QuitReason, RestartReason, ReturnPoint, check_enter,
     check_enter_led, enter, enter_from, enter_led, enter_onward, in_lone_run, leave_to, quit,

@@ -23,20 +23,19 @@ use open_shen_world_group::challenge::{
 };
 use open_shen_world_group::find_group;
 use open_shen_world_group::group::{GroupMembers, MemberKind};
-use open_shen_world_group::persist::DeadGroups;
 use open_shen_world_scene::enter::{Entering, ScenePresence, is_entering};
 use open_shen_world_scene::entity::Transform;
 use open_shen_world_scene::events::{SceneTeamChanged, TransferFinished};
 use open_shen_world_scene::ids::InScene;
 use open_shen_world_scene::movement::SpeedSamples;
 use open_shen_world_scene::movement::location::PlayerLocation;
-use open_shen_world_scene::scene::{SceneLayouts, reinstate_scene, retire_scene, scene_entity};
+use open_shen_world_scene::scene::{SceneLayouts, scene_entity};
 use open_shen_world_scene::team::current_avatar;
 use tracing::warn;
 
 use crate::combat_end::{self, CombatEnd};
-use crate::def::DungeonDef;
-use crate::enter::{EnterPlan, ReturnPoint, enter};
+use crate::enter::EnterPlan;
+use crate::enter::fresh::{Left, cancel_timers, enter_off, leave, put_back};
 use crate::error::DungeonError;
 use crate::instance::level_config::add_level_config_set;
 use crate::instance::{DungeonPhase, DungeonScene, dungeon_of, scene_ms};
@@ -325,14 +324,6 @@ fn is_open(world: &World, scene: Entity) -> bool {
     })
 }
 
-/// A level left for the next or a retry, taken off its scene so `enter` lets the player go.
-struct Left {
-    scene: Entity,
-    instance: DungeonScene,
-    kind: Option<SceneDungeonType>,
-    back: Option<ReturnPoint>,
-}
-
 fn try_enter(
     world: &mut World,
     player: Entity,
@@ -340,18 +331,6 @@ fn try_enter(
     plan: TowerLevelPlan,
 ) -> Result<Entity, DungeonError> {
     let left = leave_level(world, player);
-    // A new scene is made on entry, so a retry leaves this one for a fresh instance.
-    let retired = left
-        .as_ref()
-        .filter(|left| scene_of(world, plan.dungeon_id) == Some(left.instance.def.scene_id))
-        .map(|left| left.scene);
-    if let Some(scene) = retired {
-        retire_scene(world, scene);
-    }
-
-    // `create` forgets the id's dead groups, which the old level keeps if the retry is refused.
-    let dead = retired.and_then(|_| owner_dead_groups(world));
-
     let entry = EnterPlan {
         dungeon_id: plan.dungeon_id,
         entry_point: plan.entry_point,
@@ -359,37 +338,10 @@ fn try_enter(
         players: vec![player],
     };
 
-    let scene = match enter(world, entry) {
-        Ok(scene) => scene,
-        Err(error) => {
-            undo_leave(world, retired, dead, left);
-            return Err(error);
-        }
-    };
-
+    let (scene, left) = enter_off(world, entry, left)?;
     start_run(world, scene, player, uid, plan, left);
 
     Ok(scene)
-}
-
-/// Puts the level left for a retry back, as a refused entry found it.
-fn undo_leave(
-    world: &mut World,
-    retired: Option<Entity>,
-    dead: Option<(Entity, DeadGroups)>,
-    left: Option<Left>,
-) {
-    if let Some(scene) = retired {
-        reinstate_scene(world, scene);
-    }
-
-    if let Some((owner, dead)) = dead {
-        world.entity_mut(owner).insert(dead);
-    }
-
-    if let Some(left) = left {
-        put_back(world, left);
-    }
 }
 
 /// Retires the level left behind and sets the entered scene up as a tower run.
@@ -427,34 +379,8 @@ fn start_run(
 fn leave_level(world: &mut World, player: Entity) -> Option<Left> {
     let scene = dungeon_of(world, player)?;
     world.get::<TowerRun>(scene)?;
-    let back = world.get::<ReturnPoint>(player).copied();
-    let mut entity = world.entity_mut(scene);
-    let instance = entity.take::<DungeonScene>()?;
-    let kind = entity.take::<SceneDungeonType>();
 
-    Some(Left { scene, instance, kind, back })
-}
-
-fn owner_dead_groups(world: &World) -> Option<(Entity, DeadGroups)> {
-    let owner = world.resource::<WorldOwner>().uid;
-    let player = world.resource::<PlayerIndex>().get(owner)?;
-    let dead = world.get::<DeadGroups>(player)?.clone();
-
-    Some((player, dead))
-}
-
-fn scene_of(world: &World, dungeon_id: DungeonId) -> Option<SceneId> {
-    let def = DungeonDef::resolve(world.resource::<GameData>(), dungeon_id).ok()?;
-    Some(def.scene_id)
-}
-
-fn put_back(world: &mut World, left: Left) {
-    let mut entity = world.entity_mut(left.scene);
-    entity.insert(left.instance);
-
-    if let Some(kind) = left.kind {
-        entity.insert(kind);
-    }
+    leave(world, player)
 }
 
 /// The old level settles as a cancel.
@@ -469,10 +395,7 @@ fn retire(world: &mut World, left: Left) {
         cancel(world, timer);
     }
 
-    let timers = left.instance.timers;
-    for timer in [timers.time_limit, timers.countdown].into_iter().flatten() {
-        cancel(world, timer);
-    }
+    cancel_timers(world, &left.instance.timers);
 
     world.entity_mut(scene).remove::<TowerRun>();
     put_back(world, left);
@@ -1034,6 +957,8 @@ mod tests {
     use open_shen_world_scene::world::{owned_world, owned_world_mut};
 
     use super::*;
+    use crate::enter::ReturnPoint;
+    use crate::enter::fresh::scene_of;
     use crate::enter::{Departure, QuitReason, quit_request};
     use crate::testing::*;
 
