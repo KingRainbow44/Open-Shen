@@ -3,7 +3,7 @@
 use open_shen_ecs::prelude::*;
 use open_shen_player_core::avatar::{
     self,
-    trial::{self, DelNotify, GrantMode, TrialAvatar, TrialId},
+    trial::{self, DelNotify, GrantMode, TrialAvatar, TrialGrant, TrialId},
 };
 use open_shen_player_core::team::lock;
 use open_shen_resources::{QuestExec, QuestExecType};
@@ -64,8 +64,8 @@ pub fn end_dungeon_loan(world: &mut World, player: Entity, dungeon: DungeonId) {
 
 fn lend(cx: &mut ExecCx, exec: &QuestExec, dungeon: Option<DungeonId>) -> Result<(), ExecError> {
     let lists = trial_lists(exec)?;
-    release(cx.world, cx.player, DelNotify::Send);
     if lists.as_slice() == [vec![TrialId(0)]] {
+        release(cx.world, cx.player, DelNotify::Send);
         return lock_team_as_it_stands(cx, dungeon);
     }
 
@@ -80,11 +80,40 @@ fn lend(cx: &mut ExecCx, exec: &QuestExec, dungeon: Option<DungeonId>) -> Result
         .unwrap_or_default()
         .to_vec();
 
-    grant_all_and_lock(cx, lent.iter().copied(), loan_mode(exec))?;
+    release_all_but(cx, &lent);
+    if let Err(error) = grant_all_and_lock(cx, lent.iter().copied(), loan_mode(exec)) {
+        release(cx.world, cx.player, DelNotify::Send);
+        return Err(error);
+    }
+
     let loan = MirrorTeamLoan { main: cx.main, trials: lent, dungeon };
     cx.world.entity_mut(cx.player).insert(loan);
 
     Ok(())
+}
+
+/// The avatars two steps of a main lend in a row stay, with their HP, and join the newer step.
+fn release_all_but(cx: &mut ExecCx, lent: &[TrialId]) {
+    let held = cx.world.get::<MirrorTeamLoan>(cx.player).cloned();
+    let Some(held) = held.filter(|loan| loan.main == cx.main) else {
+        return release(cx.world, cx.player, DelNotify::Send);
+    };
+
+    let grant = TrialGrant::Quest { main: cx.main, quest: cx.quest };
+    for trial_id in held.trials {
+        if !lent.contains(&trial_id) {
+            trial::remove(cx.world, cx.player, trial_id, DelNotify::Send);
+            continue;
+        }
+
+        for (_, avatar) in trial::trial_avatars(cx.world, cx.player) {
+            if let Some(mut trial) = cx.world.get_mut::<TrialAvatar>(avatar)
+                && trial.trial_id == trial_id
+            {
+                trial.grant = grant;
+            }
+        }
+    }
 }
 
 /// Assumed: `params[1]` is 3.4's `is_force_grant`, so a 1 never keeps the player's own avatar.
@@ -250,6 +279,7 @@ mod tests {
     use open_shen_player_core::avatar::{AddNotify, ObtainOutcome};
     use open_shen_player_core::team::init_first_team;
     use open_shen_proto::game::ActionReasonType;
+    use open_shen_types::QuestId;
 
     use super::*;
     use crate::{
@@ -259,7 +289,8 @@ mod tests {
         gate::handler::Handlers,
         ops::{AcceptSource, QuestOp},
         testing::{
-            Harness, MAIN, MIRROR_MAIN, MIRROR_QUEST, NEXT, QUEST, SINGLE, SINGLE_QUEST, run_exec,
+            Harness, MAIN, MIRROR_MAIN, MIRROR_QUEST, NEXT, QUEST, SINGLE, SINGLE_QUEST, UID,
+            run_exec,
         },
     };
 
@@ -427,6 +458,53 @@ mod tests {
         harness.push(QuestOp::Finish { quest: NEXT });
 
         assert!(held);
+        assert!(!lock::is_locked(&harness.world, harness.player));
+    }
+
+    /// Not settled: the rows of these steps lend nobody, so the clean up would take them back.
+    fn lend_as(harness: &mut Harness, quest: QuestId, list: &str) -> Result<(), ExecError> {
+        let params = vec![list.into(), "1".into()];
+        let mut cx = ExecCx {
+            world: &mut harness.world,
+            player: harness.player,
+            uid: UID,
+            quest,
+            main: MAIN,
+        };
+
+        lock_mirror_avatar_team(&mut cx, &QuestExec { params, ..QuestExec::default() })
+    }
+
+    #[test]
+    fn a_later_step_of_the_main_reorders_the_lent_avatars_and_drops_the_rest() {
+        let mut harness = Harness::with_live_quest();
+        lend_as(&mut harness, QUEST, "1,2").unwrap();
+        let first = trial_guids(&harness);
+
+        lend_as(&mut harness, NEXT, "2,1").unwrap();
+        assert_eq!(trial_guids(&harness), first);
+        assert_eq!(locked(&harness), [first[1], first[0]]);
+        let newer = TrialGrant::Quest { main: MAIN, quest: NEXT };
+        for (_, avatar) in trial_avatars(&harness.world, harness.player) {
+            assert_eq!(
+                harness.world.get::<TrialAvatar>(avatar).unwrap().grant,
+                newer
+            );
+        }
+
+        lend_as(&mut harness, NEXT, "1").unwrap();
+        assert_eq!(trial_guids(&harness), [first[0]]);
+        assert_eq!(locked(&harness), [first[0]]);
+    }
+
+    #[test]
+    fn a_lend_that_fails_takes_the_held_team_back() {
+        let mut harness = Harness::with_live_quest();
+        lend_as(&mut harness, QUEST, "1,2").unwrap();
+
+        assert!(lend_as(&mut harness, NEXT, "1,99").is_err());
+
+        assert!(trial_guids(&harness).is_empty());
         assert!(!lock::is_locked(&harness.world, harness.player));
     }
 
