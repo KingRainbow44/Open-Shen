@@ -2879,7 +2879,7 @@ fn the_real_pack_ability_tables_match_the_7_2_data() {
 }
 
 /// The kinds whose site count 7.3 raised, at their 7.3 counts.
-const V73_GROWN_KINDS: [(&str, (usize, usize)); 41] = [
+const V73_GROWN_KINDS: [(&str, (usize, usize)); 42] = [
     ("AttachAbilityStateResistance", (800, 0)),
     ("AvatarCombatMixin", (47, 0)),
     ("AvatarSkillStart", (855, 0)),
@@ -2901,6 +2901,7 @@ const V73_GROWN_KINDS: [(&str, (usize, usize)); 41] = [
     ("HealHP", (763, 0)),
     ("KillSelf", (5_573, 0)),
     ("KillServerGadget", (161, 0)),
+    ("KillTrueIceGadget", (6, 0)),
     ("LoseHP", (578, 0)),
     ("ModifyAvatarSkillCD", (150, 0)),
     ("ModifyDamageCountMixin", (50, 0)),
@@ -3662,7 +3663,7 @@ fn the_real_pack_scene_rows_match_the_7_2_data() {
         (2007, Some(250.0))
     );
     assert_eq!(scene.weathers.get(2207).unwrap().max_height, None);
-    assert_eq!(scene.point_arrays.len(), 1550);
+    assert_eq!(scene.point_arrays.len(), by_client(&resources, 1550, 2094));
 
     let seelie = scene.point_arrays.get(SceneId(3), 300200001).unwrap();
     assert!(!seelie.platform_point_list.is_empty());
@@ -3742,7 +3743,7 @@ fn the_real_pack_gadget_rows_match_the_7_2_data() {
         (level_1.arith.as_str(), level_1.value),
         ("ARITH_MULTI", 5.367859)
     );
-    assert_eq!(gadget.configs.len(), by_client(&resources, 12396, 12397));
+    assert_eq!(gadget.configs.len(), by_client(&resources, 12396, 12613));
 
     let ore = gadget.gadgets.get(GadgetId(70520001)).unwrap();
     assert_eq!(ore.json_name, "SceneObj_Gather_Default_Ore");
