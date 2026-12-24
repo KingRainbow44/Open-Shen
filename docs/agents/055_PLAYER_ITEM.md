@@ -1199,6 +1199,42 @@ the 7.2-only recipes 15, 18, 19, 21, 23, 24, 30 to 33 and 35 to 40 carry 3.4-sha
 recipes 16, 17, 20, 22, 25 to 29 and 34 read 0 and answer `FAIL` at the drop step
 (`079#strongbox-output-pools`). 068 does not register it.
 
+### Artifact crafting (`relic/offer.rs`, `relic/dust.rs`)
+
+None of this is in official 3.4. The rules come from the 7.3 client's constants
+(`CONST_VALUE_COMPOUND_SPE_RELIQUARY_PARAMS_1` to `_3`, `CONST_VALUE_PURCHASE_RELIQUARY_PARAM`,
+`CONST_VALUE_RELIQUARY_DUST_PARAM_1` and `_2`), its `ReliquaryOfferPurchaseExcelConfigData` and the
+code that reads them.
+
+- **Extraction** (`ReliquaryOfferReq`): progress counts in half points, as a Sanctifying Unction
+  gives 0.5. Every 100 points make an elixir while the cycle has one left; the rest is kept across
+  cycles. A request with no elixir left is `RELIQUARY_OFFER_VERSION_TIMES_LIMIT`, an empty one
+  short of 100 `RELIQUARY_OFFER_PROGRESS_NOT_ENOUGH`.
+- **Definition** (`ReliquaryPurchaseReq`): names a row id of the table, the slot, the main affix's
+  and the minor affixes' `FightProp` codes. The row's two pieces per slot start with three and four
+  minor affixes and are drawn by `appendNumWeightList` (6600 and 3400). The picked affixes are rolled
+  first, then the rest, and kept as `ChosenProps`, which `Reliquary.purchased_append_prop_id_list`
+  shows the client (stat codes, despite the name). `add_rolls` gives them their two guaranteed enhancements by forcing the last
+  rolls when they are still short.
+- **Reshaping** (`ReliquaryDustReq`): keeps the first four rolls and draws the enhancements again
+  with the same `add_rolls`. Progress (Hallowed Exegesis) grows by the slot's value; a reshape that
+  reaches 6 or 12 guarantees three, 18 guarantees four and starts over. The client works out the
+  same tier from `ReliquaryPendingDataNotify.cur_progress`.
+
+Assumed, as no reply of the official server was seen (agent):
+
+- A cycle is 42 days from 2024-08-28, the day the transmuter came out, at the daily reset. That is
+  the length of a client version, which the client says the limits follow.
+- What is left past 18 progress is kept, so 17 plus 2 leaves 1.
+- The enhancements a definition or a reshape guarantees are forced into the last rolls. Official
+  may spread them differently; the total is the same.
+- A picked affix's own value is drawn by the same weights as any other.
+- Stats a slot cannot carry answer `RELIQUARY_DECOMPOSE_PARAM_ERROR`, a missing gadget
+  `ITEM_NOT_EXIST`.
+
+Not built: the fourth affix a three affix artifact will get, which the client can show ahead
+(`Reliquary.definite_append_prop_id_list`); it is still rolled at level 4.
+
 ### Item use (`use_item.rs`)
 
 ```rust
@@ -2867,3 +2903,9 @@ Legendary Key limit (a `[game.player.bag]` setting, default 3).
   go through the grant. Still `None`: 121657 and 121737 (their `SET_OPEN_STATE`), the 7.2
   `ADD_MAGNET_POWER` and `ADD_SNEZHNAYA_*` adsorbates. Tests written with the code, not seen failing
   first. In-game: ACC-393, WLD-255 and WLD-256, not run.
+- [12-23-2026] `feat/unanswered-requests`: artifact definition, extraction and reshaping,
+  designed under "Artifact crafting" from the 7.3 client. The messages were unnamed; their
+  names are Open Shen's, after the client's `RET_RELIQUARY_OFFER_*`, `RET_RELIQUARY_PURCHASE_*` and
+  `RET_RELIQUARY_DUST_*` codes. The guaranteed rolls also run in the upgrade. The save part gains
+  the transmuter's counts, the dust progress, and on an artifact its picked affixes and
+  waiting reshape. Features ACC-398 to ACC-400; in-game checks not run.

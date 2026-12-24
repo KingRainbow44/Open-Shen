@@ -5,7 +5,7 @@ use open_shen_proto::game::{
     Retcode, SetIsAutoUnlockSpecificEquipReq, SetIsAutoUnlockSpecificEquipRsp,
 };
 use open_shen_resources::WeaponRow;
-use open_shen_types::{Guid, ItemId};
+use open_shen_types::{FightProp, Guid, ItemId};
 use tracing::warn;
 
 use super::notify::queue_change;
@@ -34,6 +34,17 @@ pub struct Reliquary {
     pub main_prop: u32,
     /// Affix ids, where a sub stat levelled up repeats its group.
     pub append_props: Vec<u32>,
+}
+
+/// The sub stats picked when the artifact was defined. Absent on every other artifact.
+#[derive(Component, Clone, Debug, PartialEq, Eq)]
+pub struct ChosenProps(pub Vec<FightProp>);
+
+/// Reshaped sub stats waiting for the player to keep them or the old ones.
+#[derive(Component, Clone, Debug, PartialEq, Eq)]
+pub struct PendingReshape {
+    pub append_props: Vec<u32>,
+    pub chosen: Vec<FightProp>,
 }
 
 /// Gear of a trial avatar, `ChildOf` it: outside the bag and its checks, never saved.
@@ -160,19 +171,36 @@ fn spawn_reliquary(
     let mut below = |bound| rng.below(bound);
     let (main_prop, append_props) = relic::roll_new(&data, row, &mut guarantees, &mut below)
         .ok_or(ItemError::Unrollable(item_id))?;
-    let guid = next_guid(world, player).ok_or(ItemError::NoGuid)?;
-    let entity = spawn_object(world, player, guid)?;
+    let relic = Reliquary { item_id, level, exp: 0, main_prop, append_props };
+    let entity = spawn_rolled(world, player, relic)?;
     if guarantee::guarantee_depot(data.item(), row).is_some() {
         world.entity_mut(player).insert(guarantees);
     }
 
-    let relic = Reliquary { item_id, level, exp: 0, main_prop, append_props };
+    Ok(entity)
+}
+
+/// Spawns an unlocked artifact whose stats are settled.
+pub(super) fn spawn_rolled(
+    world: &mut World,
+    player: Entity,
+    relic: Reliquary,
+) -> Result<Entity, ItemError> {
+    let guid = next_guid(world, player).ok_or(ItemError::NoGuid)?;
+    let entity = spawn_object(world, player, guid)?;
     let summary = relic_summary(&relic);
     world
         .entity_mut(entity)
         .insert((relic, EquipLock::Unlocked, summary));
 
     Ok(entity)
+}
+
+pub(super) fn chosen_props(world: &World, relic: Entity) -> Vec<FightProp> {
+    world
+        .get::<ChosenProps>(relic)
+        .map(|chosen| chosen.0.clone())
+        .unwrap_or_default()
 }
 
 /// Gear the trial avatar `avatar` wears.

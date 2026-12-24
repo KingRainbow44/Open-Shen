@@ -231,6 +231,19 @@ message ItemCompBin {
   map<uint32, uint32> activity_coins = 16;
   // Items of the 7.2-only unlock ops used on gain; 3.4 has no such ops to name it.
   repeated uint32 used_unlocks = 17;
+  ReliquaryOfferBin reliquary_offer = 18;
+  // Dust of Enlightenment used since the last best reshape.
+  uint32 dust_progress = 19;
+}
+
+// The Artifact Transmuter's cycle, counted in six week steps.
+message ReliquaryOfferBin {
+  uint32 cycle = 1;
+  // In half points, kept across cycles.
+  uint32 half_progress = 2;
+  uint32 elixirs_made = 3;
+  // Set id to the pieces of it defined.
+  map<uint32, uint32> defined = 4;
 }
 
 // Main prop id to its counts.
@@ -300,6 +313,15 @@ message ReliquaryBin {
   uint32 main_prop_id = 5;
   repeated uint32 append_prop_ids = 6;
   bool locked = 7;
+  // `FightProp` codes picked when it was defined.
+  repeated uint32 chosen_props = 8;
+  PendingReshapeBin pending = 9;
+}
+
+// Reshaped sub stats the player has not kept or dropped yet.
+message PendingReshapeBin {
+  repeated uint32 append_prop_ids = 1;
+  repeated uint32 chosen_props = 2;
 }
 
 // The `player-core/teams` part.

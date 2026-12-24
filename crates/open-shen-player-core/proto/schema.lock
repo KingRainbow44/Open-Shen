@@ -130,6 +130,8 @@ message ItemCompBin
   field 15 guarantee_depots map<uint32,GuaranteeDepotBin> repeated
   field 16 activity_coins map<uint32,uint32> repeated
   field 17 used_unlocks uint32 repeated
+  field 18 reliquary_offer ReliquaryOfferBin implicit
+  field 19 dust_progress uint32 implicit
 message ItemLimitCountBin
   field 1 item_type uint32 implicit
   field 2 index_value uint32 implicit
@@ -156,6 +158,9 @@ message MirrorBin
   field 2 source_guid fixed64 implicit
   field 3 weapon WeaponBin implicit
   field 4 relics ReliquaryBin repeated
+message PendingReshapeBin
+  field 1 append_prop_ids uint32 repeated
+  field 2 chosen_props uint32 repeated
 message ProfileBin
   field 1 nickname string implicit
   field 2 signature string implicit
@@ -175,6 +180,13 @@ message ReliquaryBin
   field 5 main_prop_id uint32 implicit
   field 6 append_prop_ids uint32 repeated
   field 7 locked bool implicit
+  field 8 chosen_props uint32 repeated
+  field 9 pending PendingReshapeBin implicit
+message ReliquaryOfferBin
+  field 1 cycle uint32 implicit
+  field 2 half_progress uint32 implicit
+  field 3 elixirs_made uint32 implicit
+  field 4 defined map<uint32,uint32> repeated
 message RenameCooldownBin
   field 1 count uint32 implicit
   field 2 window_end_ms fixed64 implicit

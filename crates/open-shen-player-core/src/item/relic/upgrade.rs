@@ -7,11 +7,11 @@ use open_shen_proto::game::{ActionReasonType, ReliquaryUpgradeReq, ReliquaryUpgr
 use open_shen_resources::{ItemUseOp, MaterialRow, ReliquaryPowerupRow, ResourcePack};
 use open_shen_types::{FightProp, Guid, ItemCount, ItemId};
 
-use super::{affix_depot, pick, roll_append};
+use super::{ChosenRolls, add_rolls, affix_depot, pick};
 use crate::basic::open_state::OpenStateId;
 use crate::event::{PlayerEventKind, emit_player};
 use crate::item::Reliquary;
-use crate::item::equipment::relic_summary;
+use crate::item::equipment::{chosen_props, relic_summary};
 use crate::item::notify::queue_change;
 use crate::item::pay::{Cost, CostToken, check_cost, check_equipment_cost, owned_equipment, pay};
 use crate::item::weapon::{
@@ -240,6 +240,7 @@ pub fn upgrade(world: &mut World, plan: UpgradePlan) -> Upgraded {
         return Upgraded::default();
     };
 
+    let chosen = chosen_props(world, entity);
     let player = cost.player();
     pay(world, cost);
 
@@ -268,12 +269,22 @@ pub fn upgrade(world: &mut World, plan: UpgradePlan) -> Upgraded {
         .map_or(FightProp::Unknown, |main| main.prop_type);
     let depot = affix_depot(&data, row.append_prop_depot_id);
     let mut append_props = before.append_props.clone();
-    for _ in 0..applied.append_rolls {
-        // An exotic depot with nothing left to roll still levels.
-        if let Some(rolled) = roll_append(&depot, main_prop, &append_props, &mut below) {
-            append_props.push(rolled);
-        }
-    }
+    let later_rolls = row.add_prop_levels.iter();
+    let left = later_rolls.filter(|level| **level > before.level).count() as u32;
+    let guaranteed = data
+        .item()
+        .reliquary_offer_rules
+        .as_ref()
+        .map_or(0, |rules| rules.guaranteed_rolls);
+    // An exotic depot with nothing left to roll still levels.
+    add_rolls(
+        &depot,
+        main_prop,
+        &mut append_props,
+        applied.append_rolls,
+        ChosenRolls { chosen: &chosen, guaranteed, left },
+        &mut below,
+    );
 
     let after = Reliquary {
         level: applied.level,
@@ -282,7 +293,15 @@ pub fn upgrade(world: &mut World, plan: UpgradePlan) -> Upgraded {
         ..before.clone()
     };
 
-    store_upgraded(world, player, entity, &before, &after);
+    store_relic(world, player, entity, &after);
+    if let Some(guid) = world.get::<ObjectGuid>(entity).map(|guid| guid.0) {
+        let kind = PlayerEventKind::RelicUpgraded {
+            guid,
+            old_level: before.level,
+            new_level: after.level,
+        };
+        emit_player(world, player, kind);
+    }
 
     Upgraded {
         old_level: before.level,
@@ -293,28 +312,13 @@ pub fn upgrade(world: &mut World, plan: UpgradePlan) -> Upgraded {
     }
 }
 
-fn store_upgraded(
-    world: &mut World,
-    player: Entity,
-    entity: Entity,
-    before: &Reliquary,
-    after: &Reliquary,
-) {
+pub(super) fn store_relic(world: &mut World, player: Entity, entity: Entity, after: &Reliquary) {
     let summary = relic_summary(after);
     world.entity_mut(entity).insert((after.clone(), summary));
     queue_change(world, player, entity);
     if let Some(avatar) = world.get::<EquippedBy>(entity).map(|by| by.0) {
         crate::avatar::props::rebuild_equip(world, avatar);
         crate::avatar::write_scene_info(world, avatar);
-    }
-
-    if let Some(guid) = world.get::<ObjectGuid>(entity).map(|guid| guid.0) {
-        let kind = PlayerEventKind::RelicUpgraded {
-            guid,
-            old_level: before.level,
-            new_level: after.level,
-        };
-        emit_player(world, player, kind);
     }
 }
 

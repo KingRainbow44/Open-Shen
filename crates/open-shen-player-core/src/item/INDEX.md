@@ -136,6 +136,10 @@ artifact entities, granting and paying, bag limits, the store notifies and the i
   history, the cooldowns, the currency debt, the main stat guarantee counts, the expiry batches, the owed delete returns, the
   item limit counts, the drop row, limit type and reward counts, the obtain totals and the
   `UsedUnlocks`; trial gear is not saved.
+- `relic/dust.rs`: Dust of Enlightenment: `ReliquaryDustReq` rerolls a full level artifact's
+  enhancements toward two picked sub stats into a `PendingReshape` on it, `ReliquaryDustConfirmReq`
+  keeps or drops it, `DustProgress` counts toward the better reshapes, and `send_pending` lists
+  what waits (`ReliquaryPendingDataNotify`).
 - `relic/guarantee.rs`: The artifact main stat guarantee, official `generateReliquaryMainPropId`
   past the plain roll: `MainPropGuarantees` (official `reliquary_guarantee_depot_map_`, per
   guarantee depot each guarantee row's `GuaranteeCount`), `guarantee_depot` (a rank 5 artifact whose
@@ -147,6 +151,10 @@ artifact entities, granting and paying, bag limits, the store notifies and the i
   the randomness passed in: `roll_main`, `roll_append` (a new sub stat by group, or a held one past
   three), `initial_appends`, `roll_new` (the main roll through the guarantee), and `rollable`, which `classify` asks: true only when
   every weighted main prop leaves enough weighted sub stat groups for `appendPropNum` rolls.
+- `relic/offer.rs`: The Artifact Transmuter: `ReliquaryOffers` (six week cycle, kept progress,
+  elixirs made, pieces defined per set), `ReliquaryOfferReq` (artifacts and exp materials into
+  elixirs), `ReliquaryPurchaseReq` (elixirs into a piece with picked stats, its `ChosenProps`
+  guaranteed enhancements by `add_rolls`), and `send_offers` (`ReliquaryOfferPurchaseNotify`).
 - `relic/strongbox.rs`: `ReliquaryDecomposeReq`, the artifact strongbox, official
   `processReliquaryDecomposeReq`: open state 1600, the recipe, the guid counts and repeats, each
   artifact in the bag and at the recipe's rank, `check_equipment_cost` (a locked artifact

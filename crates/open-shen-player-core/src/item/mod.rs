@@ -400,6 +400,10 @@ pub(crate) fn register(registrar: &mut Registrar) {
     registrar.on_request(on_mcoin_exchange_hcoin);
     registrar.on_request(on_set_is_auto_unlock_specific_equip);
     registrar.on_request(relic::strongbox::on_reliquary_decompose);
+    registrar.on_request(relic::offer::on_reliquary_offer);
+    registrar.on_request(relic::offer::on_reliquary_purchase);
+    registrar.on_request(relic::dust::on_reliquary_dust);
+    registrar.on_request(relic::dust::on_reliquary_dust_confirm);
     registrar.on_request(on_take_material_delete_return);
     registrar.on_request(star::on_set_food_star_state);
     registrar.on_request(star::on_set_reliquary_star_state);

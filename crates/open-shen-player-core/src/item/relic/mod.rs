@@ -1,6 +1,8 @@
 //! Artifact stat rolls, with the randomness passed in.
 
+pub(super) mod dust;
 pub(super) mod guarantee;
+pub(super) mod offer;
 pub(super) mod strongbox;
 pub(super) mod upgrade;
 
@@ -52,6 +54,64 @@ pub(super) fn roll_append(
 
 /// A new stat is rolled until more than this many are held.
 const MAX_NEW_STATS: usize = 3;
+
+/// Chosen sub stats and how many enhancements they get between them by the last roll.
+#[derive(Clone, Copy)]
+pub(super) struct ChosenRolls<'a> {
+    pub chosen: &'a [FightProp],
+    pub guaranteed: u32,
+    /// Rolls the piece still has, the ones about to be made included.
+    pub left: u32,
+}
+
+/// Adds `count` rolls to `held`.
+///
+/// The last ones must land on a chosen stat while those are short of their guarantee.
+/// A depot with nothing left to roll adds none.
+pub(super) fn add_rolls(
+    depot: &[&ReliquaryAffixRow],
+    main_prop: FightProp,
+    held: &mut Vec<u32>,
+    count: u32,
+    rolls: ChosenRolls,
+    below: &mut dyn FnMut(u32) -> u32,
+) {
+    let chosen: Vec<&ReliquaryAffixRow> = depot
+        .iter()
+        .copied()
+        .filter(|row| rolls.chosen.contains(&row.prop_type))
+        .collect();
+
+    for left in (0..rolls.left).rev().take(count as usize) {
+        let short = rolls
+            .guaranteed
+            .saturating_sub(chosen_enhancements(&chosen, held));
+        let must_hit = held.len() > MAX_NEW_STATS && !chosen.is_empty() && left < short;
+        let rolled = if must_hit {
+            pick(&chosen, |row| row.upgrade_weight, below).map(|row| row.id)
+        } else {
+            roll_append(depot, main_prop, held, below)
+        };
+
+        held.extend(rolled);
+    }
+}
+
+/// The rolls past the first of each chosen stat.
+fn chosen_enhancements(chosen: &[&ReliquaryAffixRow], held: &[u32]) -> u32 {
+    let mut groups = BTreeSet::new();
+    let mut enhancements = 0;
+    for row in held
+        .iter()
+        .filter_map(|id| chosen.iter().find(|row| row.id == *id))
+    {
+        if !groups.insert(row.group_id) {
+            enhancements += 1;
+        }
+    }
+
+    enhancements
+}
 
 /// `count` rolls, each seeing the ones before, `None` if one fails.
 pub(super) fn initial_appends(
@@ -274,6 +334,78 @@ mod tests {
         assert_eq!(roll_append(&depot, main, &held, &mut below), Some(501022));
         assert_eq!(roll_append(&depot, main, &held, &mut below), Some(501031));
         assert_eq!(*bounds.borrow(), [3900; 2]);
+    }
+
+    #[test]
+    fn the_last_rolls_land_on_the_chosen_stats_while_they_are_short() {
+        let rows = sub_stats();
+        let depot: Vec<_> = rows.iter().collect();
+        let start = vec![501021, 501031, 501051, 501071];
+        let rolls = |left| ChosenRolls {
+            chosen: &[FightProp::Critical],
+            guaranteed: 2,
+            left,
+        };
+        // Always the first row of the depot, a flat HP one, unless a chosen stat is forced.
+        let mut first = |_: u32| 0;
+
+        let mut held = start.clone();
+        add_rolls(
+            &depot,
+            FightProp::Attack,
+            &mut held,
+            4,
+            rolls(4),
+            &mut first,
+        );
+        assert_eq!(held[4..], [501021, 501021, 501071, 501071]);
+
+        let mut early = start;
+        add_rolls(
+            &depot,
+            FightProp::Attack,
+            &mut early,
+            2,
+            rolls(5),
+            &mut first,
+        );
+        assert_eq!(early[4..], [501021, 501021]);
+    }
+
+    #[test]
+    fn a_chosen_stat_enhanced_early_frees_the_last_rolls() {
+        let rows = sub_stats();
+        let depot: Vec<_> = rows.iter().collect();
+        let mut held = vec![501021, 501031, 501051, 501071, 501071, 501071];
+        let rolls = ChosenRolls {
+            chosen: &[FightProp::Critical],
+            guaranteed: 2,
+            left: 1,
+        };
+
+        add_rolls(&depot, FightProp::Attack, &mut held, 1, rolls, &mut |_| 0);
+
+        assert_eq!(held.last(), Some(&501021));
+    }
+
+    #[test]
+    fn a_fourth_stat_rolls_new_before_any_guarantee() {
+        let rows = sub_stats();
+        let depot: Vec<_> = rows.iter().collect();
+        let mut held = vec![501021, 501031, 501071];
+        let rolls = ChosenRolls {
+            chosen: &[FightProp::Critical],
+            guaranteed: 1,
+            left: 1,
+        };
+
+        add_rolls(&depot, FightProp::Attack, &mut held, 1, rolls, &mut |_| 0);
+
+        assert_eq!(
+            held.len(),
+            3,
+            "the depot has no fourth stat besides the main one"
+        );
     }
 
     #[test]
