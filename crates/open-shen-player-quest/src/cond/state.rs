@@ -1,10 +1,11 @@
-//! Accept conds on another quest's state.
+//! Accept conds on the state of another quest or an Abyss war level.
 
 use open_shen_resources::QuestCond;
 use open_shen_types::QuestId;
 
 use crate::api::state;
 use crate::cond::CondCx;
+use crate::exec::state::ExecState;
 use crate::state::QuestState;
 
 /// A quest never accepted, or with no row, reads as `None` (0).
@@ -41,11 +42,32 @@ pub(super) fn state_interval(cx: &CondCx, cond: &QuestCond) -> bool {
     started && !ended
 }
 
+/// `[6, 3]` as the content of the same name: a level, then its state, 0 when unset.
+///
+/// The client never reads this one, its evaluator answers false.
+pub(super) fn abyss_war_level_state_equal(cx: &CondCx, cond: &QuestCond) -> bool {
+    let [level, want, ..] = cond.params[..] else {
+        return false;
+    };
+
+    let levels = cx
+        .world
+        .get::<ExecState>(cx.player)
+        .map(|state| &state.abyss_war.levels);
+    let have = u32::try_from(level)
+        .ok()
+        .and_then(|level| levels?.get(&level).copied())
+        .unwrap_or(0);
+
+    i64::from(have) == want
+}
+
 #[cfg(test)]
 mod tests {
     use open_shen_resources::{QuestCondType, TypeName};
 
     use super::*;
+    use crate::exec::state::{ABYSS_WAR_STARTED, exec_state};
     use crate::state::{QuestBook, SubQuest};
     use crate::testing::{Harness, MAIN, NEXT, QUEST};
 
@@ -129,6 +151,34 @@ mod tests {
         set_state(&mut harness, QUEST, QuestState::Unfinished);
         assert!(state_interval(&cx(&harness), &short));
         assert!(!state_interval(&cx(&harness), &empty));
+    }
+
+    #[test]
+    fn a_level_holds_in_the_state_the_player_s_pick_gave_it_and_unset_is_0() {
+        let mut harness = Harness::new();
+        let level = |id: i64, want: i64| QuestCond {
+            kind: TypeName::Known(QuestCondType::AbyssWarLevelStateEqual),
+            params: vec![id, want],
+            ..QuestCond::default()
+        };
+        let running = i64::from(ABYSS_WAR_STARTED);
+        assert!(!abyss_war_level_state_equal(
+            &cx(&harness),
+            &level(6, running)
+        ));
+
+        let state = &mut *exec_state(&mut harness.world, harness.player);
+        state.abyss_war.levels.insert(6, ABYSS_WAR_STARTED);
+
+        assert!(abyss_war_level_state_equal(
+            &cx(&harness),
+            &level(6, running)
+        ));
+        assert!(!abyss_war_level_state_equal(
+            &cx(&harness),
+            &level(7, running)
+        ));
+        assert!(abyss_war_level_state_equal(&cx(&harness), &level(7, 0)));
     }
 
     #[test]
