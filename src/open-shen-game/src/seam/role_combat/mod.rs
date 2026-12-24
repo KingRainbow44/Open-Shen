@@ -1197,7 +1197,7 @@ mod tests {
 
     #[test]
     fn the_act_team_fields_as_mirrors_and_the_player_s_team_comes_back_on_leaving() {
-        let mut fixture = fighting();
+        let mut fixture = started();
         let player = fixture.player;
         set_team(&mut fixture, &[HERO]);
         let own = fixture.world.get::<ActiveTeam>(player).unwrap().clone();
@@ -1850,6 +1850,20 @@ mod tests {
         assert!(rejoined);
         assert!(fixture.world.get::<ActStage>(scene).is_none());
         assert!(act_under_way(&fixture.world, fixture.player));
+    }
+
+    #[test]
+    fn a_restart_settles_nothing_as_the_old_challenge_fails() {
+        for rule in [ActRule::Clear, ActRule::Timed] {
+            let (mut fixture, scene) = in_the_act();
+            stage_by_hand(&mut fixture, scene, rule);
+            restart(&mut fixture.world, fixture.player, RestartReason::Reenter).unwrap();
+
+            finish_challenge(&mut fixture, ChallengeResult::Fail);
+
+            assert_eq!(outcome(&fixture, scene), DungeonPhase::Running, "{rule:?}");
+            assert_eq!(act_dungeon(&fixture.world, fixture.player), Ok(ACT));
+        }
     }
 
     #[test]

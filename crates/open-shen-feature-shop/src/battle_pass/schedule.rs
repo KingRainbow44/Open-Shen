@@ -65,6 +65,13 @@ impl BattlePassWindows {
 
         latest.map(|(&id, &season)| (id, season))
     }
+
+    /// Did this calendar entry end? One an operator removed didn't.
+    fn has_ended(&self, id: u32, now: UnixMillis) -> bool {
+        self.by_season
+            .get(&id)
+            .is_some_and(|season| season.end <= now)
+    }
 }
 
 /// The season running now with its id: a calendar entry first, else the pack's.
@@ -324,7 +331,9 @@ pub(crate) fn refresh(world: &mut World, player: Entity, notify: Notify) {
 
     let mut pass = before.clone();
     let mut changes = Changes::default();
-    refresh_schedule(&data, &mut pass, current, &mut changes);
+    let windows = world.resource::<BattlePassWindows>();
+    let is_over = pass.season_id.is_some_and(|id| windows.has_ended(id, now));
+    refresh_schedule(&data, &mut pass, current, is_over, &mut changes);
     refresh_missions(
         &data,
         &mut pass,
@@ -468,13 +477,14 @@ fn refresh_schedule(
     data: &ResourcePack,
     pass: &mut BattlePass,
     current: Option<(u32, Season)>,
+    is_over: bool,
     changes: &mut Changes,
 ) {
     let Some((id, season)) = current else {
         return;
     };
 
-    if !pass.runs_in(id, season) {
+    if is_over || !pass.runs_in(id, season) {
         if pass.schedule_id.is_some() {
             finish(pass, changes);
         }
@@ -939,6 +949,32 @@ mod tests {
             assert_eq!(kept(&harness.pass()), kept(&old));
             assert_eq!(harness.pass().schedule_id, Some(SCHEDULE));
         }
+    }
+
+    #[test]
+    fn an_entry_that_ended_hands_the_pack_s_season_a_fresh_pass_and_a_removed_one_its_own() {
+        let mut ended = Harness::new();
+        ended.date_seasons(&PACK_DATES);
+        let old = played(SEASON, "2026-11-17 04:00:00");
+        ended.world.entity_mut(ended.player).insert(old.clone());
+        let mut removed = Harness::new();
+        removed.date_seasons(&PACK_DATES);
+        removed.world.entity_mut(removed.player).insert(old.clone());
+        let entry = entry(
+            SEASON,
+            SCHEDULE,
+            "2026-11-10 04:00:00",
+            "2026-11-18 04:00:00",
+        );
+
+        apply_battle_pass_windows(&mut ended.world, 1, [entry]);
+        apply_battle_pass_windows(&mut removed.world, 1, []);
+        ended.settle();
+        removed.settle();
+
+        assert_eq!(kept(&ended.pass()), (0, 0, Track::Free, 0));
+        assert_eq!(ended.pass().season_id, Some(PACK_SEASON | SCHEDULE));
+        assert_eq!(kept(&removed.pass()), kept(&old));
     }
 
     #[test]

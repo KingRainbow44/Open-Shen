@@ -61,9 +61,7 @@ pub(super) fn register(r: &mut Registrar) {
 ///
 /// A rejoin keeps the act's stage until a restart.
 pub(super) fn stage_act(world: &mut World, player: Entity, scene: Entity) {
-    let restarted = world
-        .get::<DungeonScene>(scene)
-        .is_some_and(|instance| instance.reset_ban);
+    let restarted = is_restarting(world, scene);
     let staged = world
         .get::<ActStage>(scene)
         .is_some_and(|stage| stage.player == player);
@@ -231,8 +229,8 @@ fn on_challenge_finished(world: &mut World, event: &ChallengeFinished) {
     }
 
     let (player, group, rule) = (stage.player, stage.group, stage.fight.rule);
-    // Leaving the scene fails the challenge as well, and that settles nothing.
-    let stands_here = dungeon_of(world, player) == Some(scene);
+    // Leaving the scene or restarting it fails the challenge as well, and that settles nothing.
+    let stands_here = dungeon_of(world, player) == Some(scene) && !is_restarting(world, scene);
     if !stands_here || !is_running(world, scene) || !act_under_way(world, player) {
         return;
     }
@@ -284,6 +282,13 @@ fn clear_opponents(world: &mut World, group: Entity) {
     for monster in monsters {
         remove_member(world, monster, RemoveMode::Silent);
     }
+}
+
+/// A restart holds until its players arrive again.
+fn is_restarting(world: &World, scene: Entity) -> bool {
+    world
+        .get::<DungeonScene>(scene)
+        .is_some_and(|instance| instance.reset_ban)
 }
 
 fn is_running(world: &World, scene: Entity) -> bool {

@@ -31,7 +31,10 @@ pub(crate) fn on_take_reward(
 
     let mut record = record_of(world, ctx.player, season.schedule);
     let rounds = record.claimable_rounds(&req.id_list);
-    let tarots = record.claimable_tarots(&req.extra_id_list);
+    let mut tarots = record.claimable_tarots(&req.extra_id_list);
+    // Only round 10 pays them, so an earlier claim must not mark them taken.
+    let round = record.best_round;
+    tarots.retain(|tarot| reward_row(world, &season.row, round, *tarot).is_some());
     if rounds.is_empty() && tarots.is_empty() {
         return RoleCombatTakeRewardRsp {
             retcode: Retcode::ROLE_COMBAT_NOT_RECORD.0,
@@ -88,19 +91,30 @@ fn grant(
     tarot: u32,
 ) {
     let data = world.resource::<GameData>().0.clone();
-    let key = (season.reward_group, round, tarot);
-    let Some(row) = data.role_combat().rewards.get(key) else {
-        warn!("the Theater has no reward row {key:?}");
+    let Some(reward_id) = reward_row(world, season, round, tarot) else {
+        warn!("the Theater has no reward for round {round}, arcana act {tarot}");
         return;
     };
 
-    match reward::items(&data, RewardId(row.reward_id)) {
+    match reward::items(&data, reward_id) {
         Ok(items) => {
             let reason = ActionReason::new(ActionReasonType::ROLE_COMBAT_REWARD);
             item::grant_or_mail(world, player, &items, reason);
         }
-        Err(error) => warn!("Theater reward {} is not granted: {error}", row.reward_id),
+        Err(error) => warn!("Theater reward {reward_id} is not granted: {error}"),
     }
+}
+
+fn reward_row(
+    world: &World,
+    season: &RoleCombatScheduleRow,
+    round: u32,
+    tarot: u32,
+) -> Option<RewardId> {
+    let rewards = &world.resource::<GameData>().0.role_combat().rewards;
+    let row = rewards.get((season.reward_group, round, tarot))?;
+
+    Some(RewardId(row.reward_id))
 }
 
 pub(crate) fn on_take_star_reward(
@@ -180,6 +194,29 @@ mod tests {
         assert_eq!(paid, 3 * REWARD_COUNT);
         assert_eq!(again.retcode, Retcode::ROLE_COMBAT_NOT_RECORD.0);
         assert_eq!(harness.item_count(REWARD_ITEM), paid);
+    }
+
+    #[test]
+    fn an_arcana_reward_asked_for_too_early_stays_to_be_claimed() {
+        let mut harness = recorded();
+        let player = harness.player;
+        harness
+            .world
+            .get_mut::<SeasonRecord>(player)
+            .unwrap()
+            .best_round = 1;
+        let early = claim(&mut harness, &[], &[1]);
+        harness
+            .world
+            .get_mut::<SeasonRecord>(player)
+            .unwrap()
+            .best_round = 2;
+
+        let paid = claim(&mut harness, &[], &[1]);
+
+        assert_eq!(early.retcode, Retcode::ROLE_COMBAT_NOT_RECORD.0);
+        assert_eq!(paid.taken_extra_id_list, [1]);
+        assert_eq!(harness.item_count(REWARD_ITEM), REWARD_COUNT);
     }
 
     #[test]

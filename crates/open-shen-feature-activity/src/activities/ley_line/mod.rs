@@ -19,8 +19,8 @@ use open_shen_proto::game::{
 };
 use open_shen_protobuf::Message;
 use open_shen_resources::{
-    LeyLineDropItem, LeyLineLevelRow, LeyLineReliquaryDropRow, LeyLineScheduleRow, LeyLineTables,
-    LocalTime, NewActivityType, Table, TypeName, WatcherTriggerType,
+    LeyLineDropItem, LeyLineFightRow, LeyLineLevelRow, LeyLineReliquaryDropRow, LeyLineScheduleRow,
+    LeyLineTables, LocalTime, NewActivityType, Table, TypeName, WatcherTriggerType,
 };
 use open_shen_types::{
     AvatarId, DungeonId, ItemCount, LocalWindow, Retcode, Season, SeasonRow, TimeZone, UnixMillis,
@@ -134,7 +134,7 @@ fn moved(rows: &[&LeyLineScheduleRow], season: Season, zone: TimeZone) -> Option
 
 /// The running season and the next one, unless `held` stands for it.
 ///
-/// An entry with the season's id or inside its window does, so an operator's wins.
+/// An entry with the season's id or one begun inside its window does, so an operator's wins.
 pub fn season_entries(
     tables: &LeyLineTables,
     zone: TimeZone,
@@ -153,11 +153,10 @@ pub fn season_entries(
         conditions: Vec::new(),
         payload: Vec::new(),
     };
-    let stands_for = |held: &RawActivityEntry, season: &RawActivityEntry, repeat: u32| {
-        let overlaps = held.begin < season.end && season.begin < held.end;
-        let is_own = repeat == 0 && held.id == season.id;
-        held.ref_id == activity_id && (is_own || overlaps)
-    };
+    let held: Vec<_> = held
+        .iter()
+        .filter(|entry| entry.ref_id == activity_id)
+        .collect();
 
     let schedules = &tables.schedules;
     let running = season_at(schedules.iter(), zone, now);
@@ -166,10 +165,32 @@ pub fn season_entries(
     running
         .into_iter()
         .chain(next)
-        .map(|season| (entry(&season.row), season.repeat))
-        .filter(|(season, repeat)| !held.iter().any(|held| stands_for(held, season, *repeat)))
-        .map(|(season, _)| season)
+        .filter_map(|season| beside(entry(&season.row), season.repeat, &held))
         .collect()
+}
+
+/// The season as it opens beside the activity's own entries, `None` when one stands for it.
+///
+/// An entry still running at its begin delays it: the later begin would close that entry.
+fn beside(
+    mut season: RawActivityEntry,
+    repeat: u32,
+    held: &[&RawActivityEntry],
+) -> Option<RawActivityEntry> {
+    for held in held {
+        let is_own = repeat == 0 && held.id == season.id;
+        let overlaps = held.begin < season.end && season.begin <= held.end;
+        let begins_inside = held.begin >= season.begin;
+        if is_own || overlaps && (begins_inside || held.end >= season.end) {
+            return None;
+        }
+
+        if overlaps {
+            season.begin = held.end.saturating_add(Duration::from_secs(1));
+        }
+    }
+
+    Some(season)
 }
 
 /// The first begin, outbreak end or second after a listed end past `now`.
@@ -396,14 +417,15 @@ struct LeyLineClears {
 ///
 /// The client finds a record by schedule id alone, so the id has to be free again.
 fn archive_repeated(world: &mut World, player: Entity, schedule_id: u32, repeat: u32) {
-    let Some(kept) = world.get::<LeyLineClears>(player) else {
-        return;
-    };
+    // A player without any clear is marked too, or its first win here would count as last season's.
+    let mut kept = world
+        .get::<LeyLineClears>(player)
+        .cloned()
+        .unwrap_or_default();
     if repeat == 0 || (kept.repeated_schedule, kept.repeat) == (schedule_id, repeat) {
         return;
     }
 
-    let mut kept = kept.clone();
     let before = schedule_id.saturating_sub(1);
     let again: BTreeSet<u32> = kept
         .clears
@@ -507,6 +529,14 @@ pub fn start_ley_line(
     let locked = Retcode::LEY_LINE_CHALLENGE_DIFFICULTY_NOT_OPEN;
     let level = level_for(schedule, &tables.levels, req.difficulty).ok_or(locked)?;
 
+    if !has_fights(tables, schedule, req.difficulty) {
+        warn!(
+            "Stygian Onslaught season {} has no opponents in this pack, so nobody can enter",
+            schedule.schedule_id
+        );
+        return Err(not_open);
+    }
+
     let clears = kept_clears(world, player);
     if is_locked(tables, &clears, schedule.schedule_id, req.difficulty) {
         return Err(locked);
@@ -583,11 +613,7 @@ pub(crate) fn dungeon_for(
     schedule: &LeyLineScheduleRow,
     difficulty: u32,
 ) -> Option<DungeonId> {
-    let mut fights = tables.fights.iter().filter(|fight| {
-        fight.schedule_id == schedule.schedule_id && fight.difficulty_id == difficulty
-    });
-
-    let recorded = fights.find_map(|fight| fight.dungeon_id);
+    let recorded = season_fights(tables, schedule, difficulty).find_map(|fight| fight.dungeon_id);
 
     let named = tables.difficulties.get(difficulty);
     let named = named.and_then(|row| row.dungeon_id);
@@ -596,6 +622,24 @@ pub(crate) fn dungeon_for(
         let first = schedule.dungeon_list.first()?;
         tables.dungeons.get(*first).map(|row| row.dungeon_id)
     })
+}
+
+/// A pack older than the season has no row for it, and its arena would stand empty.
+fn has_fights(tables: &LeyLineTables, schedule: &LeyLineScheduleRow, difficulty: u32) -> bool {
+    season_fights(tables, schedule, difficulty).next().is_some()
+}
+
+fn season_fights<'a>(
+    tables: &'a LeyLineTables,
+    schedule: &LeyLineScheduleRow,
+    difficulty: u32,
+) -> impl Iterator<Item = &'a LeyLineFightRow> {
+    let schedule_id = schedule.schedule_id;
+
+    tables
+        .fights
+        .iter()
+        .filter(move |fight| (fight.schedule_id, fight.difficulty_id) == (schedule_id, difficulty))
 }
 
 /// Kept even once the fight's activity closed, true on a new record.
@@ -1004,7 +1048,7 @@ mod tests {
         LeyLineChallengeTeamSlot,
     };
     use open_shen_proto::{MessageKind, Packet};
-    use open_shen_resources::{LeyLineFightRow, LeyLinePopularAvatarRow, LocalTime};
+    use open_shen_resources::{LeyLinePopularAvatarRow, LocalTime};
     use open_shen_types::ItemId;
 
     use super::rounds::RoundRecord;
@@ -1087,18 +1131,21 @@ mod tests {
         }
     }
 
-    fn missing_seasons(now: &str, held: &[RawActivityEntry]) -> Vec<RawActivityEntry> {
+    fn season_tables() -> LeyLineTables {
         let seasons = vec![
             season(5_269_012, "2026-09-30 10:00:00", "2026-11-11 09:59:59"),
             season(5_269_013, "2026-11-11 10:00:00", "2026-12-23 09:59:59"),
             season(5_269_014, "2026-12-23 10:00:00", "2027-02-03 09:59:59"),
         ];
-        let tables = LeyLineTables {
+
+        LeyLineTables {
             schedules: Table::from_rows("seasons", seasons).unwrap(),
             ..ley_line_tables()
-        };
+        }
+    }
 
-        season_entries(&tables, TimeZone::default(), at(now), held)
+    fn missing_seasons(now: &str, held: &[RawActivityEntry]) -> Vec<RawActivityEntry> {
+        season_entries(&season_tables(), TimeZone::default(), at(now), held)
     }
 
     #[test]
@@ -1157,6 +1204,28 @@ mod tests {
         assert_eq!(ids(std::slice::from_ref(&ended)), [5_269_014]);
         assert_eq!(ids(&[own_id]), [5_269_013]);
         assert_eq!(ids(&[other]), [5_269_013, 5_269_014]);
+    }
+
+    #[test]
+    fn a_season_opens_the_second_after_an_entry_that_still_runs_at_its_begin() {
+        // The pack's own row, dated for a server five hours behind this one.
+        let held = calendar_entry(
+            5_269_014,
+            LEY_LINE,
+            "2026-12-23 15:00:00",
+            "2027-02-03 14:59:59",
+        );
+        let missing = |now: &str| missing_seasons(now, std::slice::from_ref(&held));
+
+        let again = |begin, end| calendar_entry(5_269_014, LEY_LINE, begin, end);
+        let delayed = again("2027-02-03 15:00:00", "2027-03-17 09:59:59");
+        let after = again("2027-03-17 10:00:00", "2027-04-28 09:59:59");
+        assert_eq!(missing("2027-01-10 12:00:00"), [delayed.clone()]);
+        assert_eq!(
+            missing("2027-02-03 12:00:00"),
+            [delayed.clone(), after.clone()]
+        );
+        assert_eq!(missing("2027-02-10 12:00:00"), [delayed, after]);
     }
 
     #[test]
@@ -1479,6 +1548,18 @@ mod tests {
             "2027-02-17 09:59:59",
         );
         tables.schedules = Table::from_rows("ley line schedules", vec![later]).unwrap();
+        let harness = opened_with(tables);
+
+        let refused = start(&harness, &confirm(1, &[], &[])).unwrap_err();
+
+        assert_eq!(refused, Retcode::LEY_LINE_CHALLENGE_PLAY_NOT_OPEN);
+    }
+
+    #[test]
+    fn a_confirm_is_refused_as_not_open_without_a_fight_for_the_season() {
+        let mut tables = ley_line_tables();
+        let last_season = fight_row(LEY_LINE_SEASON - 1, 1, 86, None);
+        tables.fights = Table::from_rows("ley line fights", vec![last_season]).unwrap();
         let harness = opened_with(tables);
 
         let refused = start(&harness, &confirm(1, &[], &[])).unwrap_err();
@@ -2472,6 +2553,23 @@ mod tests {
         );
         assert_eq!(unlock_value(&again, Some(LEY_LINE_SEASON)), 3);
         assert_eq!(unlock_value(&kept, Some(LEY_LINE_SEASON)), 3);
+    }
+
+    #[test]
+    fn a_player_s_first_wins_in_a_season_running_again_stay_its_own() {
+        let mut harness = Harness::new();
+        let player = harness.player;
+        harness.advance_to(at("2026-12-24 10:00:00"));
+        watch_season(&mut harness.world, player);
+
+        won(&mut harness, 1, 120);
+        watch_season(&mut harness.world, player);
+
+        let clears = kept_clears(&harness.world, player);
+        let seasons: Vec<u32> = clears.iter().map(|clear| clear.schedule_id).collect();
+        assert_eq!(seasons, [LEY_LINE_SEASON]);
+        let runs = &harness.world.get::<LeyLineClears>(player).unwrap().runs;
+        assert_eq!(runs.len(), 1);
     }
 
     #[test]

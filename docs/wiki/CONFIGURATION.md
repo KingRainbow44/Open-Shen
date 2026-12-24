@@ -158,6 +158,10 @@ The battle pass runs without any setup. The resource pack dates its seasons, and
 continues the series: each season starts six weeks after the one before, and the newest season
 repeats when the pack holds no later one.
 
+> [!NOTE]
+> The automatic season needs the resource pack released with 0.1.9 or a newer one. Older packs carry
+> no season dates, so on them the battle pass runs only with a calendar entry.
+
 ```toml
 [game.shop]
 automatic_battle_pass = true   # the default
@@ -177,8 +181,9 @@ and the end, in RFC 3339. The `eu-cli` alias is described in
 > A new season ID starts the pass over: level, claimed rewards and the purchased track are reset
 > for every player. The same happens when an entry opens in the middle of a season of the pack.
 
-When the entry ends or is removed, the season of the pack takes over. Players who used the pass
-during that season keep their progress.
+When the entry ends, the season of the pack takes over and the pass starts over for every player.
+When the entry is removed before its end, players who used the pass during that season keep their
+progress.
 
 With `automatic_battle_pass = false`, the battle pass runs only while a calendar entry is open, and
 a server without one shows no battle pass.
