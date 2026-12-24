@@ -15,7 +15,7 @@ pub(crate) mod scenery;
 pub(crate) mod schedule;
 pub(crate) mod talk;
 
-use open_shen_types::{ChapterId, MainQuestId, PointId, QuestId, RewardId, SceneId};
+use open_shen_types::{ChapterId, GadgetId, MainQuestId, PointId, QuestId, RewardId, SceneId};
 use serde::{Deserialize, Deserializer};
 
 use crate::binout::quest::QuestShowType;
@@ -256,6 +256,11 @@ pub struct TeaPartyRow {
 pub struct TeaPartyOverallRow {
     /// Hours between two first invitations.
     pub cd_time: u32,
+    /// The table a party sits down at.
+    pub gadget_id: GadgetId,
+    /// Each party's step that ends as Sandrone takes her seat.
+    #[serde(alias = "ODJACJPEAGN")]
+    pub seating_steps: Vec<QuestId>,
 }
 
 /// `QuestEventsConfigData`: a trial or case the client keeps a book of clues for.
@@ -509,6 +514,16 @@ mod tests {
             (QuestId(4024501), vec![1])
         );
         assert_eq!((row.repeats, repeat.repeats), (0, 2));
+    }
+
+    #[test]
+    fn the_tea_party_rules_read_their_table_and_the_steps_it_is_used_at() {
+        let row = r#"{"ODJACJPEAGN": [7618003, 7011402], "cdTime": 20, "gadgetId": 73177007,
+            "itemId": 220132}"#;
+        let row: TeaPartyOverallRow = serde_json::from_str(row).unwrap();
+
+        assert_eq!((row.cd_time, row.gadget_id), (20, GadgetId(73177007)));
+        assert_eq!(row.seating_steps, [QuestId(7618003), QuestId(7011402)]);
     }
 
     #[test]

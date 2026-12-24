@@ -1329,7 +1329,7 @@ pub(crate) fn test_tables() -> QuestTables {
     ];
     tables.schedule = schedule_tables();
     tables.tea_parties = Table::from_rows("tea parties", parties).unwrap();
-    tables.tea_party_rules = TeaPartyOverallRow { cd_time: 20 };
+    tables.tea_party_rules = TeaPartyOverallRow { cd_time: 20, ..TeaPartyOverallRow::default() };
     let events = vec![QuestEventsRow { id: 4001 }];
     tables.events = Table::from_rows("quest events", events).unwrap();
     let giving = QuestEventsGivingRow {
