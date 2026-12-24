@@ -1372,6 +1372,11 @@ Crates: player-core (`team/presets.rs`, `team/mod.rs`, `team/active.rs`), game (
   - plan: 101
   - unit-tested: player-core `a_dragged_team_takes_the_place_and_the_ones_between_close_up`, `the_current_team_is_followed_where_it_is_dragged_and_keeps_the_field`, `a_team_without_a_place_is_not_moved`
   - [ ] **In-game:** name teams 1 to 4 and one custom team, open the team list of the party setup screen and drag team 1 below team 3; the list shows 2, 3, 1, 4 with their names and characters, the selected team stays marked, and all of it is the same after a relog.
+- [x] **ACC-404** Changing the team at a quest dungeon's checkpoint (gadget 70310511, `QuestDungeonSwitchAvatarReq`, 7.3 1385) or a Dreamland one (70310342, `PersistentDungeonSwitchAvatarReq`, 7.3 26915): the picked characters take the field for the rest of that dungeon and the saved teams stay as they were, as official writes only the scene team. Only owned characters, no co-op, no quest lock or transfer; `FAIL` in a dungeon without such checkpoints (not a plot, mirror or Dreamland one).
+  - plan: 101
+  - unit-tested: player-core `a_dungeon_team_takes_the_field_and_leaves_the_saved_team_alone`, `a_dungeon_team_does_not_follow_into_the_next_dungeon`, `a_dungeon_team_is_refused_outside_a_dungeon_in_co_op_or_without_its_lead`; game `only_a_dungeon_with_team_checkpoints_lets_its_team_change`
+  - partial: the Effigy and arena challenge team pages, which send the same request, are refused
+  - [ ] **In-game:** in quest dungeon 1175 (scene 20178, group 220178007), go to the checkpoint (gadget 70310511), change the team there and confirm; the new characters stand on the field, and after leaving the dungeon the party setup screen shows the team from before.
 - [x] **ACC-183** Renaming a team (`ChangeTeamNameReq`): trimmed, refused past 16 characters in the official order, kept across a relog.
   - unit-tested: player-core `a_team_name_over_sixteen_chars_is_refused`, `a_team_name_is_trimmed_and_shown_in_the_team_map`, `a_team_name_is_refused_in_check_order`
   - [x] **In-game:** rename a team on the party setup screen; the new name shows there, also after a relog, and a name of seventeen characters is refused.

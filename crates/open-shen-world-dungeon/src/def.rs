@@ -107,6 +107,15 @@ impl DungeonKind {
         }
     }
 
+    /// The quest and Dreamland dungeons, whose checkpoints offer to change the team.
+    pub fn has_team_checkpoints(&self) -> bool {
+        match self {
+            Self::Plot | Self::Dreamland => true,
+            Self::Other(name) => name == "DUNGEON_BIGWORLD_MIRROR",
+            _ => false,
+        }
+    }
+
     /// `DUNGEON_GCG`, the duel table each player is seated in.
     pub fn is_card_game(&self) -> bool {
         matches!(self, Self::Other(name) if name == "DUNGEON_GCG")
