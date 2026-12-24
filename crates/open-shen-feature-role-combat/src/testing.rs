@@ -18,7 +18,8 @@ use open_shen_resources::{
     OpenStateRow, ResourcePack, RewardRow, RoleCombatAvatarConfigRow, RoleCombatBuildRow,
     RoleCombatBuildTagRow, RoleCombatChanceEffectRow, RoleCombatChanceRow, RoleCombatDifficultyRow,
     RoleCombatExtraLevelTargetRow, RoleCombatFightEntry, RoleCombatFightMonster,
-    RoleCombatFightRuleRow, RoleCombatLevelFightRow, RoleCombatLevelRow, RoleCombatRewardRow,
+    RoleCombatFightRuleRow, RoleCombatLevelFightRow, RoleCombatLevelRow, RoleCombatMedalRewardRow,
+    RoleCombatOneOffRewardRow, RoleCombatOneOffTarotRewardRow, RoleCombatRewardRow,
     RoleCombatRoundRow, RoleCombatScheduleRow, RoleCombatTables, Table, TrialAvatarRow,
     TrialAvatarTemplateRow, WeaponRow, WeaponTables,
 };
@@ -178,6 +179,12 @@ pub(crate) fn role_combat_tables() -> RoleCombatTables {
         levels: table(levels()),
         targets: table(targets()),
         rewards: table(rewards()),
+        medal_rewards: table(vec![medal_reward(3), medal_reward(6)]),
+        one_off_rewards: table(vec![one_off_reward(1), one_off_reward(2)]),
+        one_off_tarot_rewards: table(vec![RoleCombatOneOffTarotRewardRow {
+            tarot_count: 1,
+            reward_id: REWARD.0,
+        }]),
         chances: table(chances()),
         chance_effects: table(chance_effects()),
         build_tags: table(build_tags()),
@@ -344,6 +351,18 @@ fn rewards() -> Vec<RoleCombatRewardRow> {
     };
 
     vec![reward(1, 0), reward(2, 0), reward(2, 1)]
+}
+
+fn medal_reward(medal_count: u32) -> RoleCombatMedalRewardRow {
+    RoleCombatMedalRewardRow {
+        group: REWARD_GROUP,
+        medal_count,
+        reward_id: REWARD.0,
+    }
+}
+
+fn one_off_reward(round: u32) -> RoleCombatOneOffRewardRow {
+    RoleCombatOneOffRewardRow { round, reward_id: REWARD.0 }
 }
 
 fn chances() -> Vec<RoleCombatChanceRow> {

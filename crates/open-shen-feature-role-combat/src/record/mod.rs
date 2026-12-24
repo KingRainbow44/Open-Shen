@@ -16,15 +16,23 @@ pub(crate) struct SeasonRecord {
     pub(crate) best_round: u32,
     pub(crate) best_difficulty: u32,
     pub(crate) star_rounds: Vec<u32>,
+    pub(crate) star_tarots: Vec<u32>,
     pub(crate) medal_count: u32,
     pub(crate) tarot_count: u32,
     pub(crate) taken_rounds: Vec<u32>,
     /// The arcana counts whose extra round reward was taken.
     pub(crate) taken_tarots: Vec<u32>,
+    /// The medal counts whose reward was taken.
+    pub(crate) taken_medals: Vec<u32>,
     /// Runs ended over all seasons.
     pub(crate) finished_runs: u32,
     /// The best round over all seasons.
     pub(crate) history_round: u32,
+    /// The most arcana acts won in one run over all seasons.
+    pub(crate) history_tarots: u32,
+    /// The rounds and arcana counts whose one-off reward was taken, ever.
+    pub(crate) taken_one_offs: Vec<u32>,
+    pub(crate) taken_one_off_tarots: Vec<u32>,
 }
 
 impl SeasonRecord {
@@ -38,6 +46,9 @@ impl SeasonRecord {
             schedule,
             finished_runs: self.finished_runs,
             history_round: self.history_round,
+            history_tarots: self.history_tarots,
+            taken_one_offs: std::mem::take(&mut self.taken_one_offs),
+            taken_one_off_tarots: std::mem::take(&mut self.taken_one_off_tarots),
             ..Self::default()
         };
     }
@@ -47,6 +58,7 @@ impl SeasonRecord {
         self.finished_runs += 1;
         self.history_round = self.history_round.max(run.won_rounds);
         self.tarot_count = self.tarot_count.max(run.won_tarots());
+        self.history_tarots = self.history_tarots.max(run.won_tarots());
 
         let reached = (run.won_rounds, run.medal_count());
         if reached > (self.best_round, self.medal_count) {
@@ -54,6 +66,7 @@ impl SeasonRecord {
             self.best_difficulty = run.difficulty.0;
             self.medal_count = run.medal_count();
             self.star_rounds.clone_from(&run.star_rounds);
+            self.star_tarots = run.star_tarots();
         }
     }
 }
@@ -123,6 +136,8 @@ mod tests {
         };
         record.count(&run(3, &[1]));
         record.taken_rounds = vec![1, 2];
+        record.taken_medals = vec![3];
+        record.taken_one_offs = vec![1];
 
         let mut again = record.clone();
 
@@ -132,6 +147,10 @@ mod tests {
         for record in [record, again] {
             assert_eq!((record.best_round, record.taken_rounds.len()), (0, 0));
             assert_eq!((record.finished_runs, record.history_round), (1, 3));
+            assert_eq!(
+                (record.taken_medals, record.taken_one_offs),
+                (vec![], vec![1])
+            );
         }
     }
 }

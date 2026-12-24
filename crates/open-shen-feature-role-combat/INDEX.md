@@ -47,8 +47,8 @@ settle, the season's record with its round rewards, and the save parts.
   the ids `ScheduleId`, `DifficultyId`, `TrialAvatarId`.
 - `src/persist.rs`: The `feature-role-combat/run` and `feature-role-combat/record` save parts.
 - `src/proto.rs`: The generated save messages and the schema lock test.
-- `src/record/claim.rs`: The round reward claim (5824), paid once per round of the best run; the
-  medal (29629) and one-off (26127) claims, still answered `ROLE_COMBAT_NOT_RECORD`.
+- `src/record/claim.rs`: The reward claims, each paid once: a round of the season's best run (5824),
+  its starred acts (29629), and the first time a round was reached in any season (26127).
 - `src/record/mod.rs`: `SeasonRecord`, the season's best run and taken rewards, and `close_run`,
   which counts an ended run.
 - `src/run/cast.rs`: `CastSource`, `Cast` (Principal and Alternate halves), `Member` with its

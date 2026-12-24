@@ -218,6 +218,62 @@ impl Row for RoleCombatRewardRow {
     }
 }
 
+/// What a number of starred acts in a season pays.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(default)]
+pub struct RoleCombatMedalRewardRow {
+    #[serde(rename = "CMCEJEONCPF")]
+    pub group: u32,
+    #[serde(rename = "CDOELAJJLHF")]
+    pub medal_count: u32,
+    #[serde(rename = "rewardId")]
+    pub reward_id: u32,
+}
+
+impl Row for RoleCombatMedalRewardRow {
+    type Key = (u32, u32);
+
+    fn key(&self) -> (u32, u32) {
+        (self.group, self.medal_count)
+    }
+}
+
+/// What the first time a round is reached pays, once over all seasons.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(default)]
+pub struct RoleCombatOneOffRewardRow {
+    #[serde(rename = "OFPMKAKICMN")]
+    pub round: u32,
+    #[serde(rename = "FAKFLBMKHEM")]
+    pub reward_id: u32,
+}
+
+impl Row for RoleCombatOneOffRewardRow {
+    type Key = u32;
+
+    fn key(&self) -> u32 {
+        self.round
+    }
+}
+
+/// The one-off reward of a number of arcana acts won in one run.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(default)]
+pub struct RoleCombatOneOffTarotRewardRow {
+    #[serde(rename = "FHDFEPCIIHL")]
+    pub tarot_count: u32,
+    #[serde(rename = "rewardId")]
+    pub reward_id: u32,
+}
+
+impl Row for RoleCombatOneOffTarotRewardRow {
+    type Key = u32;
+
+    fn key(&self) -> u32 {
+        self.tarot_count
+    }
+}
+
 /// A Mystery Cache.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
 #[serde(default)]

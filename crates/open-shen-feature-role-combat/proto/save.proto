@@ -96,6 +96,11 @@ message SeasonRecordBin {
   uint32 history_round = 10;
   // As `RunBin.schedule_repeat`.
   uint32 schedule_repeat = 11;
+  repeated uint32 star_tarots = 12;
+  repeated uint32 taken_medals = 13;
+  uint32 history_tarots = 14;
+  repeated uint32 taken_one_offs = 15;
+  repeated uint32 taken_one_off_tarots = 16;
 }
 
 // The `feature-role-combat/echo` part: Envisaged Echoes progress.

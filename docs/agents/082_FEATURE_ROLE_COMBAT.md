@@ -2251,6 +2251,7 @@ Built on `feat/theater-acts`. The 7.3 client and its tables are the source; 7.2 
   at once and the act end page offers the retry. An earlier build waited for a prompt's answer.
 - The act end page opens only on a settle that carries `RoleCombatSettleInfo`, a lost act's too. Its
   retry button sends 22081, the restart; its leave button sends the way back to the lounge.
+  Its "Performance Cast" row lists the guids of field 12 (7.3), the team that fought.
 - A restart loads the scene the player already stands in, which raises no `EnteredScene`; the act's
   challenge begins on `TransferFinished`, which every arrival raises.
 - `fight` also counts an event's cards: 10 (7.3) how many it offers, 5 how many there are. The
@@ -2323,6 +2324,11 @@ The act end page has no text for `forbid_reason` 0 without alternates to pick, s
 | A cast below the difficulty's size | accepted, the client's page checks it | `Cast::split` |
 | A record's better run | more rounds, then more stars | `SeasonRecord::count` |
 
+Rewards, read from the 7.3 client: a medal reward opens with the starred rounds and starred arcana
+acts of the season's best run together, a one-off with `history_round`, an arcana one-off with
+`history_tarot_count`. The taken one-offs are pairs whose key is the id; the client never reads the
+value, so it is left at 0.
+
 Human decisions taken as recommended: the run's states as above (question 9), and End Challenge,
 Continue Combat and check end as the agent picks of question 35.
 
@@ -2342,12 +2348,9 @@ Continue Combat and check end as the agent picks of question 35.
    one element (quality 2).
 2. Wondrous Boons (kind 3) only matter for difficulties 1 to 9, the seasons before blessings, which
    no season rule brings back. Nothing is planned for them.
-3. Medal rewards (29629, reason 131, medal counts 3, 6, 9 and 12) and one-off rewards (26127,
-   reason 118, one per round ever reached, plus the arcana ones). Both still answer
-   `ROLE_COMBAT_NOT_RECORD`.
-4. The run's result page (677's `act_result`) carries the difficulty alone: its `level_list`, the
+3. The run's result page (677's `act_result`) carries the difficulty alone: its `level_list`, the
    arcana acts, has no base name yet. The run-end summary (20120) carries them.
-5. Friend rentals, the personal settings, and the coin an event sometimes gives back.
+4. Friend rentals, the personal settings, and the coin an event sometimes gives back.
 
 ### Tests
 

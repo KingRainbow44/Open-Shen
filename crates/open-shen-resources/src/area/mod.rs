@@ -120,8 +120,9 @@ use crate::excel::reward::RewardRow;
 use crate::excel::role_combat::{
     RoleCombatAvatarConfigRow, RoleCombatBuildRow, RoleCombatBuildTagRow,
     RoleCombatChanceEffectRow, RoleCombatChanceRow, RoleCombatDifficultyRow,
-    RoleCombatExtraLevelTargetRow, RoleCombatFightRuleRow, RoleCombatLevelRow, RoleCombatRewardRow,
-    RoleCombatScheduleRow,
+    RoleCombatExtraLevelTargetRow, RoleCombatFightRuleRow, RoleCombatLevelRow,
+    RoleCombatMedalRewardRow, RoleCombatOneOffRewardRow, RoleCombatOneOffTarotRewardRow,
+    RoleCombatRewardRow, RoleCombatScheduleRow,
 };
 use crate::excel::scene::{
     AreaTerrainType, CityRow, HexenzirkelTopicRow, LevelTagGroupsRow, LevelTagRow, MapAreaRow,
@@ -462,6 +463,12 @@ const ROLE_COMBAT_DIFFICULTY_EXCEL: &str =
     "ExcelBinOutput/RoleCombatDifficultyExcelConfigData.json";
 const ROLE_COMBAT_FIGHT_RULE_EXCEL: &str = "ExcelBinOutput/RoleCombatFightRuleExcelConfigData.json";
 const ROLE_COMBAT_REWARD_EXCEL: &str = "ExcelBinOutput/RoleCombatRewardExcelConfigData.json";
+const ROLE_COMBAT_MEDAL_REWARD_EXCEL: &str =
+    "ExcelBinOutput/RoleCombatMedalRewardExcelConfigData.json";
+const ROLE_COMBAT_ONE_OFF_REWARD_EXCEL: &str =
+    "ExcelBinOutput/RoleCombatOneoffRewardExcelConfigData.json";
+const ROLE_COMBAT_ONE_OFF_TAROT_REWARD_EXCEL: &str =
+    "ExcelBinOutput/RoleCombatOneoffTarotLevelRewardExcelConfigData.json";
 const ROLE_COMBAT_BUILD_EXCEL: &str = "ExcelBinOutput/RoleCombatBuildExcelConfigData.json";
 const ROLE_COMBAT_BUILD_TAG_EXCEL: &str = "ExcelBinOutput/RoleCombatBuildTagExcelConfigData.json";
 const ROLE_COMBAT_CHANCE_EXCEL: &str = "ExcelBinOutput/RoleCombatChanceExcelConfigData.json";
@@ -847,6 +854,9 @@ pub struct RoleCombatTables {
     pub levels: Table<RoleCombatLevelRow>,
     pub targets: Table<RoleCombatExtraLevelTargetRow>,
     pub rewards: Table<RoleCombatRewardRow>,
+    pub medal_rewards: Table<RoleCombatMedalRewardRow>,
+    pub one_off_rewards: Table<RoleCombatOneOffRewardRow>,
+    pub one_off_tarot_rewards: Table<RoleCombatOneOffTarotRewardRow>,
     pub chances: Table<RoleCombatChanceRow>,
     pub chance_effects: Table<RoleCombatChanceEffectRow>,
     pub build_tags: Table<RoleCombatBuildTagRow>,
@@ -1992,6 +2002,9 @@ impl RoleCombatTables {
             levels: load.read_table(ROLE_COMBAT_LEVEL_EXCEL),
             targets: load.read_table(ROLE_COMBAT_TARGET_EXCEL),
             rewards: load.read_table(ROLE_COMBAT_REWARD_EXCEL),
+            medal_rewards: load.read_table(ROLE_COMBAT_MEDAL_REWARD_EXCEL),
+            one_off_rewards: load.read_table(ROLE_COMBAT_ONE_OFF_REWARD_EXCEL),
+            one_off_tarot_rewards: load.read_table(ROLE_COMBAT_ONE_OFF_TAROT_REWARD_EXCEL),
             chances: load.read_table(ROLE_COMBAT_CHANCE_EXCEL),
             chance_effects: load.read_table(ROLE_COMBAT_CHANCE_EFFECT_EXCEL),
             build_tags: load.read_table(ROLE_COMBAT_BUILD_TAG_EXCEL),
@@ -2011,6 +2024,9 @@ impl RoleCombatTables {
             self.levels.len(),
             self.targets.len(),
             self.rewards.len(),
+            self.medal_rewards.len(),
+            self.one_off_rewards.len(),
+            self.one_off_tarot_rewards.len(),
             self.chances.len(),
             self.chance_effects.len(),
             self.build_tags.len(),

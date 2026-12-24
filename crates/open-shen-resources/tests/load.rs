@@ -1644,6 +1644,14 @@ fn assert_fixture_role_combat_rewards(role_combat: &RoleCombatTables) {
     );
 
     assert_eq!(rewards, (700174, 700175));
+
+    let medal = role_combat.medal_rewards.get((4, 3)).unwrap().reward_id;
+    let first_round = role_combat.one_off_rewards.get(1).unwrap().reward_id;
+    let first_tarot = role_combat.one_off_tarot_rewards.get(1).unwrap().reward_id;
+    assert_eq!(
+        (medal, first_round, first_tarot),
+        (705_001, 700_001, 700_015)
+    );
 }
 
 fn assert_fixture_role_combat_events(role_combat: &RoleCombatTables) {
