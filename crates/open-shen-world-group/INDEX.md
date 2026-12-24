@@ -26,7 +26,7 @@ and the save parts.
 - `src/challenge/`: Group challenges (plan 047), official `ChallengeComp`; see its index.
 - `src/consts.rs`: `EventType` (official 3.4 codes), `RegionShape`, `GroupKillPolicy`,
   `FlowSuitePolicy`, the sandbox constant tables (`FatherChallengeProperty`,
-  `ChallengeEventMarkType`, `QuestState`, `ElementType` among them) and `SANDBOX_TABLES`.
+  `ChallengeEventMarkType`, `QuestState`, `ElementType`, `CurveKind` among them) and `SANDBOX_TABLES`.
 - `src/error.rs`: `GroupError`, with the pattern group errors `NoPatternScript`,
   `PatternIdsExhausted` and `PatternGroupExists`.
 - `src/event/ability.rs`: 045's `ServerLuaTriggerEvent` executor (official

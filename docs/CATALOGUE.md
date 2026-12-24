@@ -4109,8 +4109,8 @@ Crates: world-group (`region.rs`). Plans: 046. Milestones: M2, M5.
   - see also: CMB-112
   - unit-tested: script `a_level_bank_call_runs_every_loaded_group_that_defines_it`; world-group
     `a_level_bank_trigger_event_notifies_the_loaded_groups_that_wait_for_it`
-  - partial: the calls are delivered / the group functions of the graffiti, the maglev, the moon
-    current and the arc light, which no group script holds yet
+  - partial: the calls are delivered / the group functions of the arc light and the maglev's
+    notices, which no group script holds yet
   - [ ] **In-game:** quest step 703705, the ocean current: `SLC_HeavenlyPrinciples_OC_StageReady`
     runs as the ride starts and `SLC_HeavenlyPrinciples_ExitOceanCurrent` ends it.
   - [ ] **In-game:** a Natlan graffiti group with its functions: picking a colour spirit runs
@@ -4397,10 +4397,12 @@ Crates: script. Plans: 053. Milestones: M2, M8.
     `more_than_three_params_return_minus_one`
   - [ ] **In-game:** solve a puzzle split over two groups (one group's script calls
     `ExecuteGroupLua` on the other); the second group reacts in the same moment.
-- [x] **WLD-159** The post-3.4 name `EnterCurve` is bound to a neutral fallback: -1 for a uid not in the scene, else 0, sending nothing, as the 7.2 protocol has no message that enters a curve.
-  - unit-tested: script `enter_curve_is_minus_1_for_a_uid_outside_the_scene_and_sends_nothing`
-  - [ ] **In-game:** with the gate trace on, `tp @s 2196 153 4700 50101` (a test scene), swim into ocean current entrance 33001 of group 250101033 (gadget 70330487); the server log holds no `EnterCurve` stub line, nothing is sent back for the call, and the avatar follows the current as the 7.2 client moves it.
-    - waiting: server data (079 "Post-3.4 ScriptLib and region behaviour")
+- [x] **WLD-159** The post-3.4 name `EnterCurve(uid, curve_id, point_id, kind, on_vehicle)` puts a player on a curve of the client's level data through the message its `CurveKind` takes: an ocean current (`EnterOceanCurrentNotify`, also without a kind, as its one official caller passes an unset one), a roller coaster (`EnterRollerCoasterNotify`) or a plain curve (`EnterLevelCurveMoveNotify`), the last with the vehicle under the avatar if asked. -1 for a uid not in the scene; any other kind is refused.
+  - crates: script (`fns/client.rs`), world-group (`consts.rs`); plan: 100
+  - unit-tested: script `enter_curve_sends_each_kind_its_own_message`, `enter_curve_is_minus_1_for_a_uid_outside_the_scene_and_sends_nothing`
+  - [ ] **In-game:** `tp @s 3027 378 4238 3` (group 133401575), touch the current's entrance; the avatar is carried about 150 m along it.
+  - [ ] **In-game:** in scene 102, `tp @s -1296 267 -1812 102` (group 610201025), use the moon launcher; the avatar rides to -1435 404 -2521 under the current's own camera and the launcher works again afterwards.
+  - [ ] **In-game:** on a moth in Dornman Port, hook the small ring at 2944 252 -556 (group 133009198); the moth flies its curve.
 - [x] **WLD-364** The post-3.4 name `TrySetPlayerEyePoint` acts as its Lua twin in the pack's `Common/TD_Lib.lua` (same name and arguments): with the frame player's avatar inside the small region it sets that region's eye point (big region as given), outside the big one it clears it, and between the two it does nothing; on `opt_type` 1 the player's group vision types become the list given, or `{1}` on a clear, whatever the set or clear answered; a nil `opt_type` or list changes no vision type, and a region other than a sphere or a cube is neither inside nor outside.
   - unit-tested: script `try_set_inside_the_small_region_sets_its_point_and_on_opt_1_the_vision_types`, `try_set_outside_the_big_region_clears_and_on_opt_1_resets_the_vision_types`, `try_set_between_the_regions_keeps_the_point_and_the_vision_types`, `try_set_on_opt_0_sets_the_point_and_leaves_the_vision_types`, `try_set_applies_the_vision_types_even_when_the_set_or_clear_fails`, `try_set_takes_a_nil_opt_type_or_vision_list_as_no_vision_change`, `try_set_neither_sets_nor_clears_on_a_region_shape_the_helper_cannot_test`
   - partial: runs as its Lua twin / whether official's native call does more than the twin

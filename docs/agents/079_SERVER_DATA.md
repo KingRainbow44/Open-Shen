@@ -2172,7 +2172,7 @@ another agent's entry except to add a dated line under it. Keep it to what such 
 
 - **Plans:** `046_WORLD_GROUP.md`, `053_SCRIPT_LIB.md` (`open-shen-script`).
 - **Missing:** the server side of ScriptLib functions newer than 3.4 whose meaning is unknown
-  (`EnterCurve`, `TrySetPlayerEyePoint` stay stubs), the server's conversion of a fractional
+  (`TrySetPlayerEyePoint` acts as its Lua twin), the server's conversion of a fractional
   `CreateMonster` `delay_time` (truncated, agent), `GetGadgetAbilityUIntValue`'s cast (reads
   nothing, agent), and the post-3.4 `PlayerControlled` region rules (own category, no reload,
   silent, agent).
@@ -2180,19 +2180,13 @@ another agent's entry except to add a dated line under it. Keep it to what such 
 - **Packets:** whatever follows the call in a group that uses it: `SceneEntityAppearNotify`
   (down, 4469) timing for `CreateMonster`, `ClientScriptEventNotify` (up, 2568) and
   `CombatInvocationsNotify` (up, 5791) around `PlayerControlled` regions, camera and
-  `CutSceneBeginNotify` (down, 21974) traffic for `EnterCurve` and `TrySetPlayerEyePoint`.
+  `CutSceneBeginNotify` (down, 21974) traffic for `TrySetPlayerEyePoint`.
 - **Derivation:** one packet set per function in a group whose 7.1-era script calls it, matched
   against the script's arguments.
 - **Recoverable:** guess only.
 - **Recorded:** `[11-19-2026]` plan 079 sweep.
-- [11-30-2026] WLD-159: `V4_0/Undersea_OceanCurrent` calls `EnterCurve(context, uid, curve_id,
-  point_id, OceanCurrent)` once, as the official 4.0 values have it (the curve and point ids are
-  the gadget's `arguments`); 3.4 has no body and the 7.2 protocol no curve message, so it stays a
-  stub.
-- [11-30-2026] WLD-159: `EnterCurve` is bound to a neutral fallback (-1 for a uid not in the
-  scene, else 0, nothing sent); what official's native call does on top stays missing. A packet set
-  of an ocean current entrance, with what follows its `SLC_EnterOceanCurrent` call, would settle
-  it.
+- [12-23-2026] WLD-159: `EnterCurve` sends the message the 7.3 client has for each kind of curve, so
+  nothing of it is missing.
 - [11-30-2026] WLD-364: `TrySetPlayerEyePoint` acts as its Lua twin of the same name and arguments
   in the pack's `Common/TD_Lib.lua` (also copied into `Activity_ArenaChallengeMain.lua`): set the
   small region's eye point inside it, clear it outside the big one, and on `opt_type` 1 set the

@@ -352,6 +352,20 @@ pub const SEAL_BATTLE_TYPE: ConstTable = ConstTable {
     members: &[("KEEP_ALIVE", 0), ("KILL_MONSTER", 1), ("ENERGY_CHARGE", 2)],
 };
 
+/// 7.3's curve kinds, the values of `CurveKind`.
+pub const CURVE_KIND: ConstTable = ConstTable {
+    name: "CurveKind",
+    members: &[
+        ("defaultCurveKind", 0),
+        ("RollerCoaster", 1),
+        ("OceanCurrent", 2),
+        ("ArcLight", 3),
+        ("Maglev", 4),
+        ("MagJump", 5),
+        ("SnezhnayaTrain", 6),
+    ],
+};
+
 /// 3.4 binds seven of the eleven multistage play type codes.
 pub const MULTISTAGE_PLAY_TYPE: ConstTable = ConstTable {
     name: "MultistagePlayType",
@@ -436,6 +450,7 @@ pub const SANDBOX_TABLES: &[ConstTable] = &[
     CHALLENGE_EVENT_MARK_TYPE,
     QUEST_STATE,
     ELEMENT_TYPE,
+    CURVE_KIND,
     SEAL_BATTLE_TYPE,
     MULTISTAGE_PLAY_TYPE,
     MULTISTAGE,
@@ -614,7 +629,7 @@ mod tests {
 
     #[test]
     fn the_added_tables_hold_the_official_values_and_are_installed() {
-        let official: [(ConstTable, &[(&str, i64)]); 10] = [
+        let official: [(ConstTable, &[(&str, i64)]); 11] = [
             (QUEST_STATE, QUEST_STATE.members),
             (
                 CHALLENGE_EVENT_MARK_TYPE,
@@ -637,6 +652,18 @@ mod tests {
                     ("Ice", 5),
                     ("Wind", 7),
                     ("Rock", 8),
+                ],
+            ),
+            (
+                CURVE_KIND,
+                &[
+                    ("defaultCurveKind", 0),
+                    ("RollerCoaster", 1),
+                    ("OceanCurrent", 2),
+                    ("ArcLight", 3),
+                    ("Maglev", 4),
+                    ("MagJump", 5),
+                    ("SnezhnayaTrain", 6),
                 ],
             ),
             (
