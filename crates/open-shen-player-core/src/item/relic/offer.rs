@@ -13,7 +13,7 @@ use open_shen_resources::{
 use open_shen_types::{EquipType, FightProp, Guid, ItemCount, ItemId, UnixMillis};
 
 use super::{affix_depot, main_depot, pick, roll_append};
-use crate::basic::daily::{DailyRules, boundaries_crossed};
+use crate::basic::daily::{DailyRules, begin_secs_by_open_day, boundaries_crossed};
 use crate::item::equipment::{ChosenProps, EquipInit};
 use crate::item::grant::{grant, grant_defined};
 use crate::item::pay::{Cost, CostToken, check_cost, check_equipment_cost, owned_equipment, pay};
@@ -65,6 +65,11 @@ fn cycle_at(now: UnixMillis, rules: DailyRules) -> u32 {
     boundaries_crossed(FIRST_CYCLE, now, rules) / CYCLE_DAYS + 1
 }
 
+/// The reset that opens the next cycle.
+fn cycle_end_secs(cycle: u32, rules: DailyRules) -> u32 {
+    begin_secs_by_open_day(cycle * CYCLE_DAYS + 1, FIRST_CYCLE, rules)
+}
+
 fn current(world: &World, player: Entity) -> ReliquaryOffers {
     let now = world.resource::<WallClock>().now();
     let rules = *world.resource::<DailyRules>();
@@ -96,6 +101,7 @@ pub(crate) fn send_offers(world: &mut World, player: Entity) {
 
     let notify = ReliquaryOfferPurchaseNotify {
         version_idx: offers.cycle,
+        version_end_time: cycle_end_secs(offers.cycle, *world.resource::<DailyRules>()),
         progress: offers.half_progress / 2,
         progress_fraction: (offers.half_progress % 2) as f32 / 2.0,
         offer_count: offers.elixirs_made,
@@ -119,15 +125,15 @@ pub(crate) fn on_reliquary_offer(
         retcode: retcode.0,
         reliquary_guid_list: req.reliquary_guid_list,
         item_list: req.item_list,
-        material_id: req.material_id,
+        version_idx: req.version_idx,
         ..Default::default()
     }
 }
 
 fn offer(world: &mut World, player: Entity, req: &ReliquaryOfferReq) -> Result<(), Retcode> {
     let data = world.resource::<GameData>().0.clone();
-    let rules = usable_rules(world, player, &data, req.material_id)?;
     let mut offers = current(world, player);
+    let rules = usable_rules(world, player, &data, &offers, req.version_idx)?;
     if offers.elixirs_made >= rules.elixir_limit {
         return Err(Retcode::RELIQUARY_OFFER_VERSION_TIMES_LIMIT);
     }
@@ -154,17 +160,21 @@ fn offer(world: &mut World, player: Entity, req: &ReliquaryOfferReq) -> Result<(
     Ok(())
 }
 
-/// Refused on a pack without the transmuter, or a player without the gadget.
+/// Refused without the transmuter, or from a page opened in an earlier cycle.
 fn usable_rules<'a>(
     world: &World,
     player: Entity,
     data: &'a ResourcePack,
-    widget: u32,
+    offers: &ReliquaryOffers,
+    version: u32,
 ) -> Result<&'a ReliquaryOfferRules, Retcode> {
     let rules = data.item().reliquary_offer_rules.as_ref();
     let rules = rules.ok_or(Retcode::NOT_FOUND_CONFIG)?;
-    if ItemId(widget) != rules.widget || count(world, player, rules.widget) == 0 {
+    if count(world, player, rules.widget) == 0 {
         return Err(Retcode::ITEM_NOT_EXIST);
+    }
+    if version != offers.cycle {
+        return Err(Retcode::RELIQUARY_OFFER_PURCHASE_VERSION_IDX_ERROR);
     }
 
     Ok(rules)
@@ -231,18 +241,18 @@ pub(crate) fn on_reliquary_purchase(
     ReliquaryPurchaseRsp {
         retcode: retcode.0,
         purchase_id: req.purchase_id,
-        material_id: req.material_id,
+        version_idx: req.version_idx,
         ..Default::default()
     }
 }
 
 fn define(world: &mut World, player: Entity, req: &ReliquaryPurchaseReq) -> Result<(), Retcode> {
     let data = world.resource::<GameData>().0.clone();
-    let rules = usable_rules(world, player, &data, req.material_id)?;
+    let mut offers = current(world, player);
+    let rules = usable_rules(world, player, &data, &offers, req.version_idx)?;
     let row = data.item().reliquary_offers.get(req.purchase_id);
     let row = row.ok_or(Retcode::NOT_FOUND_CONFIG)?;
 
-    let mut offers = current(world, player);
     let defined = offers.defined.entry(row.set_id).or_default();
     if *defined >= rules.set_limit {
         return Err(Retcode::RELIQUARY_PURCHASE_SUITE_TIMES_OVER_LIMIT);
@@ -422,7 +432,7 @@ mod tests {
             ..Default::default()
         };
         let req = ReliquaryOfferReq {
-            material_id: TRANSMUTER.0,
+            version_idx: current(&harness.world, harness.player).cycle,
             reliquary_guid_list: guids.to_vec(),
             item_list: (unctions > 0).then_some(materials).into_iter().collect(),
             ..Default::default()
@@ -434,7 +444,7 @@ mod tests {
 
     fn define_flower(harness: &mut Harness, main: u32, chosen: &[u32]) -> i32 {
         let req = ReliquaryPurchaseReq {
-            material_id: TRANSMUTER.0,
+            version_idx: current(&harness.world, harness.player).cycle,
             purchase_id: DEFINITION,
             equip_type: EquipType::Bracer.code(),
             main_prop_type: main,
@@ -583,6 +593,37 @@ mod tests {
         let after = |days: u64| cycle_at(UnixMillis(FIRST_CYCLE.0 + days * day), rules);
 
         assert_eq!((after(0), after(41), after(42), after(84)), (1, 1, 2, 3));
+    }
+
+    #[test]
+    fn a_cycle_ends_at_the_reset_that_opens_the_next() {
+        let rules = DailyRules::default();
+        let at = |secs: u32| cycle_at(UnixMillis(u64::from(secs) * 1000), rules);
+        let end = cycle_end_secs(21, rules);
+
+        assert_eq!((at(end - 1), at(end)), (21, 22));
+    }
+
+    #[test]
+    fn a_page_from_an_earlier_cycle_is_refused_and_costs_nothing() {
+        let mut harness = holding(&[(TRANSMUTER, 1), (UNCTION, 60)]);
+        let materials = ItemParam {
+            item_id: UNCTION.0,
+            count: 60,
+            ..Default::default()
+        };
+        let req = ReliquaryOfferReq {
+            version_idx: current(&harness.world, harness.player).cycle - 1,
+            item_list: vec![materials],
+            ..Default::default()
+        };
+        let ctx = harness.ctx();
+
+        let rsp = on_reliquary_offer(&mut harness.world, &ctx, req);
+
+        let stale = Retcode::RELIQUARY_OFFER_PURCHASE_VERSION_IDX_ERROR;
+        assert_eq!(rsp.retcode, stale.0);
+        assert_eq!(held(&harness, UNCTION), 60);
     }
 
     #[test]
