@@ -14,6 +14,7 @@ use tokio::time::Instant;
 use tokio_util::sync::CancellationToken;
 use tracing::{debug, trace, warn};
 
+use super::repeats::ServerValueWrites;
 use super::stats::{DropReason, count_dropped, throttle};
 use super::{InboundError, InboundPacket, RuntimeEnv, WorldCx, WorldHandle, WorldTaskId};
 use crate::login;
@@ -211,6 +212,7 @@ pub async fn run_tunnel_reader(tunnel: Tunnel, env: RuntimeEnv, stop: Cancellati
         gate: peer.id,
         tunnel: tx,
         leaves: JoinSet::new(),
+        writes: ServerValueWrites::default(),
         env,
     };
 
@@ -243,6 +245,7 @@ struct Reader {
     tunnel: TunnelTx,
     /// World calls that detach a closed session, awaited off the read path.
     leaves: JoinSet<()>,
+    writes: ServerValueWrites,
     env: RuntimeEnv,
 }
 
@@ -271,6 +274,7 @@ impl Reader {
             }
             TunnelEvent::Closed { session, reason } => {
                 let key = self.key(session);
+                self.writes.forget(key);
                 if let Some(closed) = self.env.sessions.close(key, self.id) {
                     trace!("session {} closed: {reason:?}", key.session.get());
                     self.left(closed, reason);
@@ -278,6 +282,7 @@ impl Reader {
             }
             TunnelEvent::Lost(reason) => {
                 debug!("tunnel from gate {} lost: {reason:?}", self.gate.get());
+                self.writes.forget_all();
                 for closed in self.env.sessions.close_reader(self.id) {
                     self.left(closed, CloseReason::Timeout);
                 }
@@ -320,6 +325,14 @@ impl Reader {
             }
         };
 
+        if let Some(ability) = self.env.data.try_ability()
+            && self
+                .writes
+                .is_repeat(key, kind, &body, &ability.server_value_keys)
+        {
+            return count_dropped(DropReason::Repeat);
+        }
+
         let packet = InboundPacket {
             uid,
             client_seq,
@@ -344,6 +357,7 @@ impl Reader {
                     .sessions
                     .kick_session(&session, CloseReason::ServerKick)
                 {
+                    self.writes.forget(key);
                     self.left(Entry { route, session }, CloseReason::ServerKick);
                 }
             }
@@ -401,16 +415,25 @@ fn leave(
 
 #[cfg(test)]
 mod tests {
+    use std::sync::Arc;
+
     use open_shen_ecs::prelude::{
         HandlerCtx, PlayerIndex, PlayerRtt, Registrar, Resource, World, spawn_player,
     };
-    use open_shen_proto::game::PingReq;
+    use open_shen_proto::game::ability_invoke_entry::AbilityData;
+    use open_shen_proto::game::{
+        AbilityInvocationsNotify, AbilityInvokeEntry, AbilityScalarValueEntry, AbilityString,
+        PingReq, ability_string,
+    };
+    use open_shen_resources::AbilityTables;
     use open_shen_transport::tunnel::OutFrame;
     use open_shen_types::ClientSeq;
 
     use super::*;
     use crate::runtime::WorldInput;
-    use crate::runtime::testing::{Link, big, env, in_world, spawn_reader, until, within};
+    use crate::runtime::testing::{
+        Link, big, env, in_world, spawn_reader, test_pack, until, within,
+    };
 
     #[derive(Resource, Default)]
     struct Seen(Vec<(Uid, u32)>);
@@ -554,6 +577,61 @@ mod tests {
             within(inbox.recv()).await,
             Some(WorldInput::Run(_))
         ));
+        env.shutdown.cancel();
+        within(reader).await.unwrap();
+    }
+
+    /// The client's write of server value `name`, as it repeats one it was never given.
+    fn server_value_write(seq: u32, name: &str) -> OutFrame {
+        let key = AbilityString {
+            r#type: Some(ability_string::Type::Str(name.to_owned())),
+            ..AbilityString::default()
+        };
+        let entry = AbilityScalarValueEntry { key: Some(key), ..Default::default() };
+        let invoke = AbilityInvokeEntry {
+            entity_id: 7,
+            ability_data: AbilityData::AbilityMetaGlobalFloatValue(entry),
+            ..AbilityInvokeEntry::default()
+        };
+        let notify = AbilityInvocationsNotify {
+            invokes: vec![invoke],
+            ..AbilityInvocationsNotify::default()
+        };
+
+        OutFrame::encode(&notify.into(), ClientSeq(seq))
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_repeated_server_value_write_takes_one_place_in_the_inbox() {
+        let mut pack = test_pack();
+        pack.set_ability(AbilityTables::default());
+        let env = RuntimeEnv { data: Arc::new(pack), ..env(registry()) };
+        let mut link = Link::new().await;
+        let (gate, game_end) = link.gate(2).await;
+        let reader = spawn_reader(game_end, &env);
+        gate.open(7);
+        until(|| env.sessions.route(gate.key(7)).is_some()).await;
+        let (world, mut inbox) = WorldHandle::unserved(big(10001), 2);
+        let route = Route::InWorld { uid: Uid(10001), world };
+        let session = env.sessions.session(gate.key(7)).unwrap();
+        assert!(env.sessions.set_route(&session, route));
+
+        let mut frames: Vec<OutFrame> = (1..=50)
+            .map(|seq| server_value_write(seq, "SGV_Hat"))
+            .collect();
+        frames.push(ping(51));
+        gate.send(7, &frames);
+
+        let kinds = [MessageKind::AbilityInvocationsNotify, MessageKind::PingReq];
+        for kind in kinds {
+            match within(inbox.recv()).await {
+                Some(WorldInput::Packet(packet)) => assert_eq!(packet.kind, kind),
+                _ => panic!("expected a {} packet", kind.name()),
+            }
+        }
+        assert!(env.sessions.route(gate.key(7)).is_some(), "not kicked");
+        // The reader's detach call would wait for this world's answer forever.
+        drop(inbox);
         env.shutdown.cancel();
         within(reader).await.unwrap();
     }
