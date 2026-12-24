@@ -5775,7 +5775,7 @@ another agent's entry except to add a dated line under it. Keep it to what such 
   difficulty, most rows inferred (`source` says which). The opening coin, the act coin and the
   states between acts come from the client. Still missing, each assumed in 082 "The run on 7.3":
   the true waves, places and countdowns of the inferred levels, the strength of the rounds without
-  a known act, how many alternates a win offers, how the events between acts are drawn and priced,
+  a known act, how often each kind of event and a round's elite act come up between acts,
   and the lounge's own block script (the pack loads the lounge's group through an inferred one).
 
 ### Stygian Onslaught bosses and rewards

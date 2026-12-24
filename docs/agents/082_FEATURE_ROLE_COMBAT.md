@@ -2214,7 +2214,10 @@ Built on `feat/theater-acts`. The 7.3 client and its tables are the source; 7.2 
   on the fifth difficulty, the arcana pool. A round's `RoleCombatFightRule` weights level tags,
   and any `RoleCombatLevel` row with the drawn tag may be the act.
 - So the server rolls each round itself (`fight/level.rs`) and no act table exists. The round
-  after is rolled when the last one is won, as its event has to show it.
+  after is rolled when the last one is won, as its events have to show it.
+- A round offers several acts to choose from: its rule's ordinary levels, up to the difficulty's
+  `FFOGNOJKBIN` (2 or 3), and now and then the rule's elite level in place of one of them. A boss
+  round has a single level.
 - `Server/RoleCombatLevelFight.json` (one row per preview and level type: waves or a stream, time
   limit, seconds per kill) and `Server/RoleCombatRound.json` (one row per difficulty and round:
   dungeon, group, strength affixes) carry the rest. The opponents are the client's own preview of
@@ -2230,11 +2233,17 @@ Built on `feat/theater-acts`. The 7.3 client and its tables are the source; 7.2 
 
 - A won act pays the level's coin, the finished targets' coin and any cache bonus, spends one of
   two vigor of each team member, and gives the round's star when every target is finished.
-- `READY_SELECT_AVATAR`: the act end page offers up to three alternates, and the picked one joins
+- `READY_SELECT_AVATAR`: the act end page offers up to two alternates, and the picked one joins
   the Principal Cast. Starting on without a pick takes the first.
 - `READY_SELECT_CARD`: the event page asks for its queue with 25191 when 312 carries none. The
-  queue is the round's fight, the open arcana fights, then the difficulty's count of events. The
-  flag on 25191 rerolls it for one refresh. 6253 picks an event and pays it, 26711 takes a card.
+  queue is the round's fights, the open arcana fights, then other events until the round's own
+  fights and they number `FFOGNOJKBIN` plus `LHGLDEKBFNA`, five on the last two difficulties. The
+  flag on 25191 rerolls the other events for one refresh. 6253 picks an event and pays it, 26711
+  takes a card.
+- An event's `quality` is the variant the client titles apart: a companion is 1 random, 2 of an
+  element (its `tag_list` holds a `RoleCombatAvatarTag`), 3 an invitation; a Mystery Cache is 1 plain
+  and shows as free with cost 0, 2 rare. The caches' own effect rows name the same numbers: quality,
+  cards, picks and cost, as in `1,2,1,80` and `2,2,15`.
 - The client builds every entry of the queue through its `fight` and throws on one without it, which
   leaves the whole page blank, so companions and caches carry an empty one. It takes a battle's
   level from the entry's first card (kind 1, the level's id), not from `fight`.
@@ -2248,14 +2257,38 @@ Built on `feat/theater-acts`. The 7.3 client and its tables are the source; 7.2 
 - The coin on a battle's card is 13 (7.3) of the current act message, the level row's own coin.
 - Picking a battle sends `READY_ENTER_FIGHT` with that act as `level_id` and `cur_level`, and no
   picked event: the page has no view for a battle at `cur_case_index`. Another event may still be
-  picked until the act is entered. In `READY_SELECT_CARD` both fields name the round's own act,
+  picked until the act is entered. In `READY_SELECT_CARD` both fields name the round's first act,
   which the team page shows.
-- `READY_ENTER_FIGHT` also stands from arriving in an act until it is won. `WAIT_ALL_FINISH`, `ALL_FINISH` and the
+- `READY_ENTER_FIGHT` also stands from arriving in an act until it is won.
+  `WAIT_ALL_FINISH`, `ALL_FINISH` and the
   empty run follow the last win as before.
 - The Principal Cast is the pick's own characters among the season's six opening ones, plus the
   guests. Everyone else is an alternate.
 - Guests are lent as trials in the lounge and on the stage, because the team page looks each
   entry's guid up among the avatars the client holds. That answers open question 37.
+
+### Blessings
+
+Brilliant Blessings, event kind 5. They replaced the Wondrous Boons (kind 3) once difficulties
+named their blessings (`JLAKFOGFEEF`, three `RoleCombatBuildGroupDesc` ids, from difficulty 10 on).
+
+- A blessing has four steps (`RoleCombatBuildTag`, 60 coin each): its origin, one of two paths, its
+  evolution, then one of two ends of the path taken (`AMPECLJDNIC` names the path). An event offers
+  one blessing's next step, its `tag_list` the step's row, its cards the `RoleCombatBuild` rows.
+- 312 lists the builds taken among the selected cards (kind 5), each blessing with its step in
+  `build_level_list`, and the Blessing Level in `total_build_level`. The client computes neither.
+- The Blessing Level is one per build taken, plus `HIHIABHMJNG` (2) for each alternate past the
+  difficulty's count, up to 35.
+- In an act the team entity carries the ability group of each blessing taken and
+  `ActivityAbility_RoleCombat_BlessingRestrain`. The abilities attach `_OnTeam` modifiers to
+  themselves and read their values from the team, so both sit there. The values are the builds' own
+  (`LHCBEKPABNF`, a later build switching an earlier one off), `SGV_RoleCombat_Blessing_TotalLevel`
+  for the level (800 HP, 50 ATK, 50 DEF and 20 Elemental Mastery each) and
+  `SGV_RoleCombat_Blessing_Amount`, one per evolution, which strengthens every base effect.
+- A special guest star (`DJJFLFAGABA` of the season's cast config) also carries
+  `ActivityAbility_RoleCombat_BlessingRestrain_Special`, the level's attributes once more.
+- The values are seeded as the act's team entity spawns; the groups go on when the player joins the
+  act and off when it leaves.
 
 ### Rewards and records
 
@@ -2272,11 +2305,13 @@ The act end page has no text for `forbid_reason` 0 without alternates to pick, s
 |---|---|---|
 | Opponents' waves, places, stream size, countdowns without a known act | inferred per level type | `Server/RoleCombatLevelFight.json` in the pack, marked inferred |
 | Strength affixes of a round without a known act | the nearest known round's | `Server/RoleCombatRound.json`, marked inferred |
-| Alternates offered after a win | 3 | `REWARD_AVATARS` |
-| Events in a queue, free rerolls | the difficulty row's `FFOGNOJKBIN` and `PBGGIJOGJEI` | `excel/role_combat.rs` |
-| Which kind an event is | every kind with something to offer is as likely | `Run::draw_event` |
-| A companion and a cache cost | 80 and 40 coin | `AVATAR_COST`, `CHANCE_COST` |
-| Cards in an opened event | 3 | `CARD_OFFERS` |
+| Alternates offered after a win | 2 | `REWARD_AVATARS` |
+| Acts and events in a queue, free rerolls | the difficulty row's `FFOGNOJKBIN`, `LHGLDEKBFNA` and `PBGGIJOGJEI` | `excel/role_combat.rs` |
+| How often a round offers its elite level | 10 in 100 as the older seasons' rules weight it, 30 on the fifth difficulty | `ELITE_PERCENT`, `ARCANA_ELITE_PERCENT` |
+| Which kind an event is | companion 6, invitation 1, blessing 4, plain cache 2, rare cache 1, among those with something to offer | `COMPANION_WEIGHT` and its neighbours |
+| Cards and cost of an event | companion 2 for 80, invitation 6 for 100, plain cache 2 for free, rare cache 2 for 40 | `COMPANION` and its neighbours |
+| Which caches are rare | tags 200 to 299 and 2000 to 2999 | `is_rare` |
+| The strength value of a blessing | one per evolution taken, up to 3 | `STRENGTH_VALUE` |
 | A cast below the difficulty's size | accepted, the client's page checks it | `Cast::split` |
 | A record's better run | more rounds, then more stars | `SeasonRecord::count` |
 
@@ -2295,11 +2330,10 @@ Continue Combat and check end as the agent picks of question 35.
 
 ### Left to build
 
-1. Blessings (event kind 5): the tables, the draw by step and the ability groups are known. An
-   ability group goes on every fielded avatar, and the blessing's values on the Team entity as the
-   Dreams roguelike does. The pack already carries the ability groups.
-2. Wondrous Boons (kind 3) and the caches with effects `ChanceEffect` doesn't read. Those are never
-   drawn.
+1. The caches with effects `ChanceEffect` doesn't read, which are never drawn, and the companions of
+   one element (quality 2).
+2. Wondrous Boons (kind 3) only matter for difficulties 1 to 9, the seasons before blessings, which
+   no season rule brings back. Nothing is planned for them.
 3. Medal rewards (29629, reason 131, medal counts 3, 6, 9 and 12) and one-off rewards (26127,
    reason 118, one per round ever reached, plus the arcana ones). Both still answer
    `ROLE_COMBAT_NOT_RECORD`.
