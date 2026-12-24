@@ -4148,7 +4148,14 @@ Crates: world-group (`persist.rs`, `records.rs`, `scripts/oneoff_gather.rs`). Pl
   - unit-tested: world-group
     `a_oneoff_killed_outside_the_current_suite_keeps_only_its_oneoff_record`,
     `one_off_gather_points_are_indexed_by_type_and_remote_cell`,
-    `the_dead_one_offs_of_a_group_are_read_loaded_then_saved`
+    `the_dead_one_offs_of_a_group_are_read_loaded_then_saved`,
+    `a_refresh_keeps_loot_taken_before_its_script_said_oneoff`,
+    `an_old_save_recovers_no_oneoffs_where_the_entry_version_forgets_them`; world-gadget
+    `loot_taken_before_its_script_said_oneoff_stays_gone_past_its_respawn`
+  - [ ] **In-game:** on a pack before the chests of the newer regions became one-off, open chest
+    28001 of group 610104028 (scene 101) and pick an oculus of a newer region; switch to the pack
+    where both are one-off, `time shift +3d` and log in; neither is there again, while the camp's
+    monsters are back.
   - [ ] **In-game:** pick an Anemoculus, relog and walk past its spot; it stays gone, while a killed
     hilichurl of a nearby camp is back after its refresh.
 - [x] **WLD-148** A monster a script creates outside its suites (persistent `CreateMonster`) is
