@@ -367,7 +367,8 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
   and quest finish rechecks of personal lines and coop chapters, `QuestUpdateQuestVarReq`,
   `AddQuestContentProgressReq`.
 - `lifecycle/mod.rs`: Accept (official `canAcceptQuest` and `internalAcceptQuest`, the gate skipped
-  for a live parent, a new parent told before its first quest, a finished one kept finished),
+  for a live parent, a new parent told before its first quest, a finished one kept finished, and a
+  step that would end at its start into `ROLLBACK_PARENT_QUEST` refused),
   start (held `Unstarted` under the chapter's level, but not by a GM accept past the gate; scene
   ranges, the content refresh and the parent's var update), finish (the step's gain items as `QUEST_ITEM`, clipped at their stack limit,
   before its finish execs) and fail with

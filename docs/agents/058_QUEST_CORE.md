@@ -2367,3 +2367,11 @@ its permission node).
   no dummy point resolves is only warned about; all 35 resolve. The gate's one block on `NoFinishData` is gone with it. Tests
   `a_step_that_guides_to_a_place_finishes_as_the_player_gets_there`,
   `reaching_a_quest_place_emits_once_and_drops_it`. In-game: QST-85.
+- [12-24-2026] (04:54:17) A step with no finish content whose finish exec is
+  `ROLLBACK_PARENT_QUEST` is refused by every accept but a GM's and a coop point's. It would end
+  as it starts and restart its main for good. Main 75275 is the only one with the shape: 7527502 to
+  7527509 stand for its eight talkers, and 7527510, which hears a talk with any of them, is the
+  step that is played and restarts the main. The gate kept 75275 shut before it let mains with
+  gaps start. A step guiding to a place is not refused, since it waits for the player. Tests
+  `a_step_that_would_restart_its_main_as_it_starts_never_starts` and, on the pack,
+  `a_main_whose_empty_steps_restart_it_waits_for_its_talk`. In-game: QST-85.
