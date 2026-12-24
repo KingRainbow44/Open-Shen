@@ -4,6 +4,7 @@ pub(crate) mod fishing;
 pub(super) mod hunting;
 pub(super) mod material_hint;
 pub(super) mod pari;
+pub(super) mod snezhnaya;
 
 use std::cmp::Reverse;
 use std::collections::BTreeMap;

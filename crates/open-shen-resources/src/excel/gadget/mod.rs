@@ -287,6 +287,9 @@ impl Row for DeshretObeliskRow {
 #[serde(rename_all = "camelCase", default)]
 pub struct TrueIceRow {
     pub gadget_id: GadgetId,
+    /// The ice creature material melting it gives back.
+    #[serde(rename = "KCOAKCNMIPD")]
+    pub material: u32,
 }
 
 impl Row for TrueIceRow {

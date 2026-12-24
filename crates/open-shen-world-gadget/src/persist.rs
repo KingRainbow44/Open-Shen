@@ -1306,10 +1306,44 @@ mod tests {
         };
 
         assert_eq!(after_reload(0, 202), GadgetState::DEFAULT);
-        assert_eq!(after_reload(101, 103), GadgetState::CHEST_LOCKED);
+        assert_eq!(after_reload(101, 103), GadgetState::CHEST_TRAP);
         assert_eq!(after_reload(202, 202), 202);
         assert_eq!(after_reload(101, 0), GadgetState::DEFAULT);
         assert_eq!(after_reload(103, 101), GadgetState::CHEST_LOCKED);
+    }
+
+    /// Official group 133213149: opening one of its three free chests shuts the others in 103.
+    #[test]
+    fn the_chests_a_pick_one_group_shut_stay_shut_after_a_reload() {
+        let chest = |config: u32, x: u32| {
+            format!(
+                "{{ config_id = {config}, gadget_id = {CHEST}, \
+                   pos = {{ x = {x}, y = 0, z = 150 }}, level = 1, persistent = true }}"
+            )
+        };
+        let source = format!(
+            "gadgets = {{ {}, {}, {} }}\n\
+             init_config = {{ suite = 1 }}\n\
+             suites = {{ {{ gadgets = {{ 1, 2, 3 }}, rand_weight = 100 }} }}\n",
+            chest(1, 148),
+            chest(2, 150),
+            chest(3, 152),
+        );
+        let mut harness = Harness::new(&[(7, AT, source.as_str())]);
+        let scene = harness.big_world();
+        let group = harness.load(scene, 7);
+        for shut in [2, 3] {
+            let chest = harness.gadget(group, shut).unwrap();
+            set_state(&mut harness.world, chest, GadgetState::CHEST_TRAP).unwrap();
+        }
+
+        let group = reload(&mut harness, scene, group);
+
+        for shut in [2, 3] {
+            let chest = harness.gadget(group, shut).unwrap();
+            let state = harness.world.get::<GadgetStateComp>(chest).unwrap().0;
+            assert_eq!(state, GadgetState::CHEST_TRAP);
+        }
     }
 
     #[test]

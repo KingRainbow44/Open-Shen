@@ -6,6 +6,7 @@ mod commands;
 mod conds;
 mod daily;
 pub mod events;
+pub mod ice_creature;
 mod intelligence_scan;
 pub mod investigation;
 pub mod material_hint;
@@ -72,6 +73,7 @@ fn build(registrar: &mut Registrar) {
     registrar.persist(persist::REGION_SEARCH_PENDING);
     registrar.persist(persist::DEATH_ZONE);
     registrar.persist(persist::REGIONAL_PLAY);
+    registrar.persist(persist::ICE_CREATURE);
     registrar.init_world(|world, _| {
         conds::register(world);
         watchers::install_refreshes(world);
@@ -107,6 +109,7 @@ fn build(registrar: &mut Registrar) {
     registrar.on_event::<PlayerEvent>(open_world::routine::on_player_event);
     registrar.on_event::<PlayerEvent>(city::explore::on_player_event);
     registrar.on_event::<PlayerEvent>(offering::on_player_event);
+    registrar.on_event::<PlayerEvent>(ice_creature::on_player_event);
     registrar.on_event::<PlayerEvent>(open_world::region_search::on_player_event);
     registrar.on_event::<PlayerEvent>(open_world::regional_play::on_player_event);
     registrar.on_event::<ParentQuestStateChanged>(

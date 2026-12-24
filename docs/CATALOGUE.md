@@ -5359,10 +5359,22 @@ Crates: world-gadget (`chest/mod.rs`, `loot/trifle.rs`), game seam (`interact.rs
 - [ ] **WLD-447** Snezhnaya's True Ice melts: the ice creature skill's `IceCreatureDestroyReq` kills each
   gadget of `TrueIceResourceExcelConfigData` in sight, and its group hears it die.
   - unit-tested: world-gadget `melting_kills_true_ice_and_nothing_else`
-  - partial: the material it refunds (limit 400) isn't counted, and no creature can be built from it.
+  - partial: no creature can be built from its material yet (WLD-453).
   - [ ] **In-game:** melt the ice wall at 7513.0 202.9 8304.7 (group 133700010, main 7011's step
     `701114`); it breaks, the step finishes, and it isn't back after leaving the area.
   - [ ] **In-game:** melt a frozen crude chest and a frost fruit; the chest opens, the fruit drops.
+- [ ] **WLD-453** Ice creature material: melting True Ice gives back its row's amount and an ice material
+  ball its param, up to 400, kept with the player and shown on the team entity; a Kresnik crystal's
+  energy ball adds 100 Kresnik energy.
+  - unit-tested: feature-exploration `material_stops_at_the_limit_and_says_so_once`,
+    `each_material_ball_adds_its_param`, `material_is_saved_with_the_player`, world-gadget
+    `ice_listed_twice_refunds_its_material_once`, world-ability
+    `a_ball_s_energy_survives_a_higher_tick_of_the_same_window`, game
+    `melted_ice_shows_its_material_on_the_owners_team_entity`
+  - partial: the material is not spent, as no ice creature can be built.
+  - [ ] **In-game:** with the glasses, melt a small ice rock (73159005): the ice creature menu shows 15
+    more material, and the same after a relog.
+  - [ ] **In-game:** break a Kresnik crystal at 7607.1 235.1 8268.9; its ball fills the energy bar by 100.
 - [x] **WLD-225** An opened chest stays opened across unloads and relogs, and through kept
   refreshes; a clear refresh closes it again.
   - unit-tested: world-gadget `an_opened_chest_stays_opened_through_kept_refreshes`,
@@ -5376,7 +5388,9 @@ Crates: world-gadget (`chest/mod.rs`, `loot/trifle.rs`), game seam (`interact.rs
     with `ChestRecords::Clear` keeping the chest; it opens again.
 - [ ] **WLD-452** A closed chest saved in a start state its script no longer has takes the script's
   state, so a save from an older pack doesn't keep it shut for good.
-  - unit-tested: world-gadget `a_chest_saved_in_a_start_state_its_script_dropped_starts_anew`
+  - unit-tested: world-gadget `a_chest_saved_in_a_start_state_its_script_dropped_starts_anew`,
+    `the_chests_a_pick_one_group_shut_stay_shut_after_a_reload`
+  - partial: a chest saved in 103 (`ChestTrap`) keeps it, as scripts set that state in play too.
   - [ ] **In-game:** on a save that visited group 133409011 (4240.8 528.6 3952.8, Fontaine) on a pack
     before 7.3.0-17b02b737, open its Luxurious Chest; it opens and gives its loot.
 - [x] **WLD-226** A chest locked by its puzzle answers `CHEST_IS_LOCKED`; a guest cannot open the

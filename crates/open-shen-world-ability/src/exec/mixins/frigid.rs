@@ -255,6 +255,24 @@ fn show(world: &mut World, player: Entity, meter: FrigidMeter, consts: &Consts) 
     }
 }
 
+/// Adds to the player's Kresnik energy, up to its limit.
+pub fn add_energy(world: &mut World, player: Entity, energy: f32) {
+    let data = world.resource::<GameData>().0.clone();
+    let Some(consts) = consts(&data) else {
+        return;
+    };
+
+    // The open window keeps the meter from before it, so a tick in it would drop the gain.
+    if let Some(mut window) = world.get_mut::<FrigidWindow>(player) {
+        let energy = window.before.energy + energy;
+        window.before.energy = energy.clamp(0.0, consts.limits.energy);
+    }
+
+    let held = held_meter(world, player, consts.limits);
+    let meter = held.tick(FrigidCostType::Add, energy, 1.0, consts.limits);
+    show(world, player, meter, &consts);
+}
+
 /// Spawned hook: the 7.2 frigid HUD watches only the keys its team entity held on appearing.
 pub(crate) fn seed_team_meter(world: &mut World, team: Entity, kind: ServerEntity) {
     if kind != ServerEntity::Team {
@@ -756,6 +774,39 @@ mod tests {
         advance(&mut stage, TICK_WINDOW);
         stage.invoke(team, id, SITE, None, Default::default());
         assert_eq!(held(&stage, player), Some(meter(4.0, 0.0)));
+    }
+
+    #[test]
+    fn a_ball_s_energy_survives_a_higher_tick_of_the_same_window() {
+        let mut stage = Stage::new(&[(FightProp::BaseHp, 100.0)]);
+        let team = team(&mut stage);
+        let sites = vec![
+            (SITE, change(1.0)),
+            (OTHER_SITE, ranked_change(3.0, FrigidPriority::Level1)),
+        ];
+        let id = stage.ability(team, sites, &[]);
+        let player = player(&mut stage);
+        hold(&mut stage, player, meter(0.0, 100.0));
+
+        stage.invoke(team, id, SITE, None, Default::default());
+        add_energy(&mut stage.harness.world, player, 100.0);
+        let gained = held(&stage, player);
+        stage.invoke(team, id, OTHER_SITE, None, Default::default());
+
+        assert_eq!(gained, Some(meter(0.0, 199.0)));
+        assert_eq!(held(&stage, player), Some(meter(0.0, 197.0)));
+        assert_eq!(shown(&stage, team, ENERGY_KEY), Some(197.0));
+    }
+
+    #[test]
+    fn a_ball_never_lifts_energy_past_its_limit() {
+        let mut stage = Stage::new(&[(FightProp::BaseHp, 100.0)]);
+        let player = player(&mut stage);
+        hold(&mut stage, player, meter(20.0, 450.0));
+
+        add_energy(&mut stage.harness.world, player, 100.0);
+
+        assert_eq!(held(&stage, player), Some(meter(20.0, 500.0)));
     }
 
     /// `ability` on `holder` with `site` in modifier 0, named `name` and applied as id 3.

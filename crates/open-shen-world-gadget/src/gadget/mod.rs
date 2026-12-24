@@ -659,6 +659,8 @@ fn is_stuck_chest(world: &World, gadget_id: GadgetId, script: u32, saved: u32) -
         GadgetState::DEFAULT,
         GadgetState::CHEST_LOCKED,
         GadgetState::CHEST_OPENED,
+        // A 'pick one' group shuts the chests nobody picked with it.
+        GadgetState::CHEST_TRAP,
         GadgetState::GEAR_START,
     ];
     let row = world
