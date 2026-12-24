@@ -899,13 +899,13 @@ suites = { { monsters = {}, gadgets = {}, rand_weight = 100 } }
     }
 
     #[test]
-    fn a_lost_or_cancelled_act_attaches_nothing() {
+    fn a_lost_act_attaches_the_settle_info_and_a_cancelled_one_nothing() {
         let mut fixture = fighting();
 
         let lost = settle(&mut fixture, ACT, DungeonOutcome::Fail(FailReason::AllDead));
         let quit = settle(&mut fixture, ACT, DungeonOutcome::Cancel);
 
-        assert_eq!(lost, None);
+        assert!(matches!(lost, Some(Detail::RoleCombatSettleInfo(_))));
         assert_eq!(quit, None);
     }
 
