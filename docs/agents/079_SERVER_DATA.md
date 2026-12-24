@@ -5883,7 +5883,14 @@ another agent's entry except to add a dated line under it. Keep it to what such 
   3 and 4, 20000 on 5 and 20002 on 6. Still missing: the other seasons, the fights' challenges, the
   scene groups that run the fights, the popular lists and the claim drops
   (`docs/wave80-unblocks`).
-
+- `[12-23-2026]` 083 (`feat/stygian-fights`): the battles are built, so the entry narrows to what a
+  derived row cannot give. The 7.3 pack has a boss row for every season, difficulty and
+  battlefield, 234 of the 252 derived from the client tables (the resource pack's notes give the
+  rule), and a script for the three arena groups. Still missing: the HP affixes Fearless and Dire
+  add per boss over the shared ones, the stance of the bosses without an older row, whether the
+  glacial wolf's ice half enters with it, the blossom's place, the popular list of each season, the
+  Exalted Ones' boon and the artifact claim's own drops. The clear time is counted from the battle
+  gallery's start to the boss's death, in whole seconds.
 ### Hide and seek reply command ids
 
 - **Plans:** `051_WORLD_PLAY.md` ("Hide and seek roles and single avatar",

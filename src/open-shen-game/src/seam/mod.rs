@@ -194,6 +194,9 @@ fn build(r: &mut Registrar) {
         activity::aster::register(r);
         activity::bounce_conjuring::register(r);
         activity::buoyant_combat::register(r);
+        if r.has(open_shen_world_dungeon::PLUGIN.name) {
+            activity::ley_line::register_battles(r);
+        }
         char_amusement::register_activity(r);
         activity::chess::register(r);
         activity::coin_collect::register(r);

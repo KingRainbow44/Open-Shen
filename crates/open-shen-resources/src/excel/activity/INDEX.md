@@ -97,8 +97,8 @@
   `map_of_dungeon`,
   `map_of_level` and `is_tower_gadget`.
 - `ley_line.rs`: 083's `LeyLineTables`: `LeyLineScheduleRow` (the obfuscated window,
-  dungeon list and outbreak days), `LeyLineLevelRow` (the obfuscated difficulty and bosses,
-  `reviseLevel`), `LeyLineDungeonRow`, `LeyLineDifficultyRow` (the obfuscated dungeon of
+  dungeon list and outbreak days), `LeyLineLevelRow` (the obfuscated difficulty, bosses
+  and medal time, `reviseLevel`), `LeyLineDungeonRow`, `LeyLineDifficultyRow` (the obfuscated dungeon of
   difficulties 1 to 3, the unlock threshold and the exclusive-character and artifact-claim
   flags), `LeyLineReliquaryRow` (an artifact domain's id and dungeon), `LeyLineConstRow` (the
   artifact claim's level), and the three

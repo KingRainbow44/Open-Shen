@@ -1,5 +1,8 @@
 //! Stygian Onslaught: the season, the team confirm's checks and the clear records.
 
+pub mod rounds;
+pub mod run;
+
 use std::collections::BTreeSet;
 use std::time::Duration;
 
@@ -12,7 +15,7 @@ use open_shen_proto::game::{
     LeyLineChallengeAvailableReliquaryNotify, LeyLineChallengeConfirmTeamReq,
     LeyLineChallengeDetailInfo, LeyLineChallengePopularAvatarNotify, LeyLineChallengeRecord,
     LeyLineChallengeResidentInfo, LeyLineChallengeSetReliquaryReq, LeyLineChallengeSetReliquaryRsp,
-    LeyLineChallengeSettleNotify, LeyLineChallengeTeam, LeyLineChallengeTeamRecord, ResinCostType,
+    LeyLineChallengeTeam, LeyLineChallengeTeamRecord, ResinCostType,
 };
 use open_shen_protobuf::Message;
 use open_shen_resources::{
@@ -22,13 +25,18 @@ use open_shen_resources::{
 use open_shen_types::{AvatarId, DungeonId, ItemCount, Retcode, TimeZone, UnixMillis};
 use tracing::warn;
 
+use crate::calendar::RawActivityEntry;
 use crate::dungeon_context::{ActivityDungeon, DungeonStart, opening_of_type};
 use crate::ids::ActivityId;
 use crate::info::send_info;
 use crate::kind::ActivityKind;
-use crate::proto::{LeyLineClearBin, LeyLineClearsCompBin, LeyLineDetailBin, LeyLineTeamBin};
+use crate::proto::{
+    LeyLineClearBin, LeyLineClearsCompBin, LeyLineDetailBin, LeyLineRoundBin, LeyLineRunBin,
+    LeyLineTeamBin,
+};
 use crate::record::{Activities, read_detail, write_detail};
 use crate::send_to;
+use rounds::Rounds;
 
 pub(crate) const KIND: ActivityKind = ActivityKind {
     // 5027 waits for `send_changes`' info, which carries the detail the client picks from.
@@ -64,7 +72,10 @@ pub struct LeyLineFight {
     pub activity: ActivityId,
     pub schedule_id: u32,
     pub difficulty: u32,
+    /// Each battlefield's team, or none before one was picked.
     pub teams: Vec<Vec<AvatarId>>,
+    /// The level's `LeyLineLevelConfigExcelConfigData` ids, one battlefield each.
+    pub bosses: Vec<u32>,
 }
 
 /// End exclusive as the tower's, so a season's last listed second (09:59:59) is in no season.
@@ -75,6 +86,41 @@ pub(crate) fn current_schedule<'a>(
 ) -> Option<&'a LeyLineScheduleRow> {
     rows.into_iter()
         .find(|row| row.begin_time.in_zone(zone) <= now && now < row.end_time.in_zone(zone))
+}
+
+/// The seasons still to end that `held` leaves out, on their own table's windows.
+///
+/// An entry with the season's id or inside its window stands for it, so an operator's wins.
+pub fn season_entries(
+    tables: &LeyLineTables,
+    zone: TimeZone,
+    now: UnixMillis,
+    held: &[RawActivityEntry],
+) -> Vec<RawActivityEntry> {
+    let Some(activity_id) = tables.consts.iter().next().map(|row| row.activity_id) else {
+        return Vec::new();
+    };
+
+    let entry = |row: &LeyLineScheduleRow| RawActivityEntry {
+        id: row.schedule_id,
+        ref_id: activity_id,
+        begin: row.begin_time.in_zone(zone),
+        end: row.end_time.in_zone(zone),
+        conditions: Vec::new(),
+        payload: Vec::new(),
+    };
+    let stands_for = |held: &RawActivityEntry, season: &RawActivityEntry| {
+        let overlaps = held.begin < season.end && season.begin < held.end;
+        held.ref_id == activity_id && (held.id == season.id || overlaps)
+    };
+
+    tables
+        .schedules
+        .iter()
+        .map(entry)
+        .filter(|season| now < season.end)
+        .filter(|season| !held.iter().any(|held| stands_for(held, season)))
+        .collect()
 }
 
 /// The first begin, outbreak end or second after a listed end past `now`.
@@ -220,7 +266,11 @@ pub(crate) struct SeasonRecords {
 }
 
 /// The 7.2 client finds a difficulty's record by difficulty alone, so only `schedule_id`'s go.
-pub(crate) fn season_records(clears: &[LeyLineClearBin], schedule_id: u32) -> SeasonRecords {
+pub(crate) fn season_records(
+    clears: &[LeyLineClearBin],
+    schedule_id: u32,
+    record_of: impl Fn(&LeyLineClearBin) -> LeyLineChallengeRecord,
+) -> SeasonRecords {
     let mut season: Vec<&LeyLineClearBin> = clears
         .iter()
         .filter(|clear| clear.schedule_id == schedule_id)
@@ -230,19 +280,44 @@ pub(crate) fn season_records(clears: &[LeyLineClearBin], schedule_id: u32) -> Se
     SeasonRecords { best: by_difficulty.last().cloned(), by_difficulty }
 }
 
-/// One team record for the whole clear: its time is the only one kept.
-fn record_of(clear: &LeyLineClearBin) -> LeyLineChallengeRecord {
-    let team_record = LeyLineChallengeTeamRecord {
-        is_finished: true,
-        cost_time: clear.cost_time_s,
-        ..LeyLineChallengeTeamRecord::default()
-    };
+fn clear_record(world: &World, player: Entity, clear: &LeyLineClearBin) -> LeyLineChallengeRecord {
+    let tables = &world.resource::<GameData>().0.activity().ley_line;
+
     LeyLineChallengeRecord {
         difficulty: clear.difficulty,
         schedule_id: clear.schedule_id,
-        team_record_list: vec![team_record],
+        team_record_list: clear_records(world, player, clear),
+        is_higher_medal: earns_higher_medal(tables, clear),
         ..LeyLineChallengeRecord::default()
     }
+}
+
+/// Dire cleared within its level's time shows the second medal.
+fn earns_higher_medal(tables: &LeyLineTables, clear: &LeyLineClearBin) -> bool {
+    let schedule = tables.schedules.get(clear.schedule_id);
+    let level = schedule.and_then(|schedule| level_for(schedule, &tables.levels, clear.difficulty));
+    let limit = level.and_then(|level| level.medal_secs.iter().copied().max());
+
+    limit.is_some_and(|limit| clear.cost_time_s <= limit)
+}
+
+/// Its battlefields, or the whole clear's time from before they were timed apart.
+fn clear_records(
+    world: &World,
+    player: Entity,
+    clear: &LeyLineClearBin,
+) -> Vec<LeyLineChallengeTeamRecord> {
+    if clear.rounds.is_empty() {
+        return vec![LeyLineChallengeTeamRecord {
+            is_finished: true,
+            cost_time: clear.cost_time_s,
+            ..LeyLineChallengeTeamRecord::default()
+        }];
+    }
+
+    let rounds = Rounds::from_bins(clear.rounds.len(), &clear.rounds);
+
+    run::team_records(world, player, &rounds)
 }
 
 /// Resident info 14: past seasons' hardest clear counts, this season's from the next.
@@ -255,12 +330,16 @@ pub(crate) fn unlock_value(clears: &[LeyLineClearBin], season: Option<u32>) -> u
 
 /// Per player, not per record: a new season's schedule opens a fresh record and drops its detail.
 #[derive(Component, Clone, Debug, Default, PartialEq)]
-struct LeyLineClears(Vec<LeyLineClearBin>);
+struct LeyLineClears {
+    clears: Vec<LeyLineClearBin>,
+    /// The current season's battlefields, one run per difficulty.
+    runs: Vec<LeyLineRunBin>,
+}
 
 pub(crate) fn kept_clears(world: &World, player: Entity) -> Vec<LeyLineClearBin> {
     world
         .get::<LeyLineClears>(player)
-        .map(|kept| kept.0.clone())
+        .map(|kept| kept.clears.clone())
         .unwrap_or_default()
 }
 
@@ -288,7 +367,8 @@ pub(crate) fn migrate_clears(world: &mut World, player: Entity) {
     }
 
     if !clears.is_empty() {
-        world.entity_mut(player).insert(LeyLineClears(clears));
+        let kept = LeyLineClears { clears, ..LeyLineClears::default() };
+        world.entity_mut(player).insert(kept);
     }
 }
 
@@ -344,7 +424,7 @@ pub fn start_ley_line(
         return Err(locked);
     }
 
-    let teams = teams_of(req);
+    let teams = teams_of(&req.team_list);
     let rules = TeamRules {
         max_teams: level.level_config_ids.len(),
         exclusive_avatars: tables
@@ -363,6 +443,7 @@ pub fn start_ley_line(
         schedule_id: schedule.schedule_id,
         difficulty: req.difficulty,
         teams,
+        bosses: level.level_config_ids.clone(),
     };
 
     Ok(DungeonStart {
@@ -400,12 +481,12 @@ pub(crate) fn popular_is_stale(sent: &[u32], current: &[AvatarId]) -> bool {
 }
 
 /// Avatar id 0 is an empty slot and dropped.
-fn teams_of(req: &LeyLineChallengeConfirmTeamReq) -> Vec<Vec<AvatarId>> {
+pub fn teams_of(teams: &[LeyLineChallengeTeam]) -> Vec<Vec<AvatarId>> {
     let team = |team: &LeyLineChallengeTeam| {
         let slots = team.slot_list.iter().filter(|slot| slot.avatar_id != 0);
         slots.map(|slot| AvatarId(slot.avatar_id)).collect()
     };
-    req.team_list.iter().map(team).collect()
+    teams.iter().map(team).collect()
 }
 
 /// The confirm names no boss, so the lowest boss with a dungeon in the pack, else the tables' pick.
@@ -429,42 +510,17 @@ pub(crate) fn dungeon_for(
     })
 }
 
-/// A won fight: its clear kept unless 0 s, a new record resent in the detail, then 26544.
-pub fn fight_won(world: &mut World, player: Entity, fight: &LeyLineFight, cost_time_s: u32) {
-    // 0 s means the fight's clock never ran, and no later clear could beat it.
-    let is_new_record = cost_time_s > 0 && keep_clear(world, player, fight, cost_time_s);
-    if is_new_record {
-        send_info(world, player, fight.activity);
-    }
-
-    let kind = WatcherTriggerType::LeyLineChallengeFinishDifficulty;
-    let clear = (fight.difficulty, cost_time_s);
-    watcher::report_with(world, player, kind, &clear, cleared);
-
-    let blossom = ReliquaryBlossom { difficulty: fight.difficulty, taken: false };
-    world.entity_mut(player).insert(blossom);
-
-    let team_record = LeyLineChallengeTeamRecord {
-        is_finished: true,
-        cost_time: cost_time_s,
-        ..LeyLineChallengeTeamRecord::default()
-    };
-
-    let notify = LeyLineChallengeSettleNotify {
-        is_succ: true,
-        is_new_record,
-        difficulty: fight.difficulty,
-        team_record: Some(team_record),
-        ..LeyLineChallengeSettleNotify::default()
-    };
-
-    send_to(world, player, notify);
-}
-
 /// Kept even once the fight's activity closed, true on a new record.
-fn keep_clear(world: &mut World, player: Entity, fight: &LeyLineFight, cost_time_s: u32) -> bool {
-    let team_bin = |team: &Vec<AvatarId>| LeyLineTeamBin {
-        avatar_ids: team.iter().map(|avatar_id| avatar_id.0).collect(),
+fn keep_clear(
+    world: &mut World,
+    player: Entity,
+    fight: &LeyLineFight,
+    cost_time_s: u32,
+    rounds: &Rounds,
+) -> bool {
+    let bins = rounds.to_bins();
+    let team_bin = |round: &LeyLineRoundBin| LeyLineTeamBin {
+        avatar_ids: round.avatar_ids.clone(),
         ..LeyLineTeamBin::default()
     };
 
@@ -472,15 +528,19 @@ fn keep_clear(world: &mut World, player: Entity, fight: &LeyLineFight, cost_time
         schedule_id: fight.schedule_id,
         difficulty: fight.difficulty,
         cost_time_s,
-        teams: fight.teams.iter().map(team_bin).collect(),
+        teams: bins.iter().map(team_bin).collect(),
         cleared_at_ms: world.resource::<WallClock>().now().0,
+        rounds: bins,
         ..LeyLineClearBin::default()
     };
 
-    let mut clears = kept_clears(world, player);
-    let is_new_record = record_clear(&mut clears, clear);
+    let mut kept = world
+        .get::<LeyLineClears>(player)
+        .cloned()
+        .unwrap_or_default();
+    let is_new_record = record_clear(&mut kept.clears, clear);
     if is_new_record {
-        world.entity_mut(player).insert(LeyLineClears(clears));
+        world.entity_mut(player).insert(kept);
     }
 
     is_new_record
@@ -490,8 +550,7 @@ fn keep_clear(world: &mut World, player: Entity, fight: &LeyLineFight, cost_time
 fn cleared(config: &WatcherConfig, &(difficulty, cost_time_s): &(u32, u32)) -> Option<Step> {
     let at_least = config.param(0)?;
     let limit = config.param(1).unwrap_or(0);
-    // A 0 s clear never ran its clock, so it proves no time limit.
-    let in_time = limit == 0 || (1..=limit).contains(&cost_time_s);
+    let in_time = limit == 0 || cost_time_s <= limit;
 
     (difficulty >= at_least && in_time).then_some(Step::Add(1))
 }
@@ -510,17 +569,6 @@ pub fn claim_paid(world: &mut World, player: Entity, resin: u32) {
 /// The claim is the fight scene's: 14272 once the player left it or confirmed another fight.
 pub fn end_reliquary_claim(world: &mut World, player: Entity) {
     world.entity_mut(player).remove::<ReliquaryBlossom>();
-}
-
-/// A lost or abandoned fight: 26544 with `is_succ` false, nothing kept.
-pub fn fight_lost(world: &mut World, player: Entity, fight: &LeyLineFight) {
-    world.entity_mut(player).remove::<ReliquaryBlossom>();
-    let notify = LeyLineChallengeSettleNotify {
-        difficulty: fight.difficulty,
-        team_record: Some(LeyLineChallengeTeamRecord::default()),
-        ..LeyLineChallengeSettleNotify::default()
-    };
-    send_to(world, player, notify);
 }
 
 /// 7624: the artifact domain the claim pays from, kept on the record and resent in the detail.
@@ -693,11 +741,8 @@ fn send_available_reliquaries(world: &mut World, player: Entity) {
 ///
 /// Empty without one, as this server pools no clears.
 fn send_popular_avatars(world: &mut World, player: Entity, _: ActivityId) {
-    let tables = &world.resource::<GameData>().0.activity().ley_line;
-    let popular = current_season(world).map(|schedule| season_popular(tables, schedule));
-
     let notify = LeyLineChallengePopularAvatarNotify {
-        popular_avatar_list: popular.into_iter().flatten().map(|id| id.0).collect(),
+        popular_avatar_list: run::popular_avatars(world),
         ..LeyLineChallengePopularAvatarNotify::default()
     };
     send_to(world, player, notify);
@@ -794,7 +839,7 @@ fn detail(world: &World, player: Entity, activity: ActivityId) -> Option<Detail>
     let opening = opening_of_type(world, player, NewActivityType::LeyLineChallenge);
 
     let records = season
-        .map(|season| season_records(&clears, season))
+        .map(|season| season_records(&clears, season, |clear| clear_record(world, player, clear)))
         .unwrap_or_default();
 
     // The 7.2 client hides the page's whole artifact domain group while this is false.
@@ -821,9 +866,14 @@ pub(crate) const LEY_LINE_CLEARS: PersistEntry = PersistEntry {
 };
 
 fn save(cx: &SaveCx, out: &mut Vec<u8>) -> Result<(), PartError> {
-    let clears = cx.root().get::<LeyLineClears>();
+    let kept = cx
+        .root()
+        .get::<LeyLineClears>()
+        .cloned()
+        .unwrap_or_default();
     let bin = LeyLineClearsCompBin {
-        clears: clears.map(|kept| kept.0.clone()).unwrap_or_default(),
+        clears: kept.clears,
+        runs: kept.runs,
         ..LeyLineClearsCompBin::default()
     };
     bin.encode(out);
@@ -835,10 +885,9 @@ fn save(cx: &SaveCx, out: &mut Vec<u8>) -> Result<(), PartError> {
 fn load(cx: &mut LoadCx, bytes: &[u8]) -> Result<(), PartError> {
     let root = cx.root();
     let bin = LeyLineClearsCompBin::decode(bytes)?;
-    if !bin.clears.is_empty() {
-        cx.world()
-            .entity_mut(root)
-            .insert(LeyLineClears(bin.clears));
+    if !bin.clears.is_empty() || !bin.runs.is_empty() {
+        let kept = LeyLineClears { clears: bin.clears, runs: bin.runs };
+        cx.world().entity_mut(root).insert(kept);
     }
 
     Ok(())
@@ -846,11 +895,16 @@ fn load(cx: &mut LoadCx, bytes: &[u8]) -> Result<(), PartError> {
 
 #[cfg(test)]
 mod tests {
-    use open_shen_proto::game::{ActivityInfoNotify, GetActivityInfoReq, LeyLineChallengeTeamSlot};
+    use open_shen_proto::game::{
+        ActivityInfoNotify, GetActivityInfoReq, LeyLineChallengeSettleNotify,
+        LeyLineChallengeTeamSlot,
+    };
     use open_shen_proto::{MessageKind, Packet};
     use open_shen_resources::{LeyLineFightRow, LeyLinePopularAvatarRow, LocalTime};
     use open_shen_types::ItemId;
 
+    use super::rounds::RoundRecord;
+    use super::run::{round_lost, round_won};
     use super::*;
     use crate::testing::*;
 
@@ -916,6 +970,70 @@ mod tests {
         let edge = |now| next_season_edge([&outbreak], TimeZone::default(), at(now));
         assert_eq!(edge("2026-11-12 00:00:00"), Some(at("2026-11-21 10:00:00")));
         assert_eq!(edge("2026-11-21 10:00:00"), Some(at("2026-12-23 10:00:00")));
+    }
+
+    fn calendar_entry(id: u32, ref_id: u32, begin: &str, end: &str) -> RawActivityEntry {
+        RawActivityEntry {
+            id,
+            ref_id,
+            begin: at(begin),
+            end: at(end),
+            conditions: Vec::new(),
+            payload: Vec::new(),
+        }
+    }
+
+    fn missing_seasons(now: &str, held: &[RawActivityEntry]) -> Vec<RawActivityEntry> {
+        let seasons = vec![
+            season(5_269_012, "2026-09-30 10:00:00", "2026-11-11 09:59:59"),
+            season(5_269_013, "2026-11-11 10:00:00", "2026-12-23 09:59:59"),
+            season(5_269_014, "2026-12-23 10:00:00", "2027-02-03 09:59:59"),
+        ];
+        let tables = LeyLineTables {
+            schedules: Table::from_rows("seasons", seasons).unwrap(),
+            ..ley_line_tables()
+        };
+
+        season_entries(&tables, TimeZone::default(), at(now), held)
+    }
+
+    #[test]
+    fn the_seasons_the_calendar_leaves_out_open_on_their_table_windows() {
+        let missing = missing_seasons("2026-11-28 12:00:00", &[]);
+
+        let thirteenth = calendar_entry(
+            5_269_013,
+            LEY_LINE,
+            "2026-11-11 10:00:00",
+            "2026-12-23 09:59:59",
+        );
+        let fourteenth = calendar_entry(
+            5_269_014,
+            LEY_LINE,
+            "2026-12-23 10:00:00",
+            "2027-02-03 09:59:59",
+        );
+        assert_eq!(missing, [thirteenth, fourteenth]);
+    }
+
+    #[test]
+    fn a_calendar_entry_of_the_season_or_inside_its_window_stands_for_it() {
+        let ended = calendar_entry(
+            5_269_013,
+            LEY_LINE,
+            "2026-11-11 10:00:00",
+            "2026-11-12 10:00:00",
+        );
+        let own_id = calendar_entry(1, LEY_LINE, "2027-01-01 00:00:00", "2027-01-02 00:00:00");
+        let other = calendar_entry(2, 5072, "2026-11-11 10:00:00", "2027-02-03 09:59:59");
+        let ids = |held: &[RawActivityEntry]| {
+            let missing = missing_seasons("2026-11-28 12:00:00", held);
+            missing.iter().map(|entry| entry.id).collect::<Vec<_>>()
+        };
+
+        assert_eq!(ids(std::slice::from_ref(&ended)), [5_269_014]);
+        assert_eq!(ids(&[own_id]), [5_269_013]);
+        assert_eq!(ids(&[other]), [5_269_013, 5_269_014]);
     }
 
     #[test]
@@ -1078,10 +1196,39 @@ mod tests {
         }
     }
 
+    fn whole_time(clear: &LeyLineClearBin) -> LeyLineChallengeRecord {
+        record(clear.difficulty, clear.cost_time_s)
+    }
+
+    #[test]
+    fn only_a_clear_within_its_level_s_time_earns_the_second_medal() {
+        let level = |id, difficulty, medal_secs| LeyLineLevelRow {
+            id,
+            difficulty,
+            medal_secs: vec![medal_secs],
+            ..LeyLineLevelRow::default()
+        };
+        let schedule = LeyLineScheduleRow {
+            schedule_id: 13,
+            level_id_list: vec![5, 6],
+            ..LeyLineScheduleRow::default()
+        };
+        let tables = LeyLineTables {
+            schedules: Table::from_rows("seasons", vec![schedule]).unwrap(),
+            levels: Table::from_rows("levels", vec![level(5, 5, 0), level(6, 6, 180)]).unwrap(),
+            ..LeyLineTables::default()
+        };
+
+        assert!(earns_higher_medal(&tables, &clear(13, 6, 180)));
+        assert!(!earns_higher_medal(&tables, &clear(13, 6, 181)));
+        assert!(!earns_higher_medal(&tables, &clear(13, 5, 60)));
+        assert!(!earns_higher_medal(&tables, &clear(12, 6, 60)));
+    }
+
     #[test]
     fn the_season_records_list_each_difficulty_and_the_hardest_of_that_season() {
         let clears = [clear(13, 3, 150), clear(12, 6, 50), clear(13, 1, 90)];
-        let records = season_records(&clears, 13);
+        let records = season_records(&clears, 13, whole_time);
         let expected = SeasonRecords {
             best: Some(record(3, 150)),
             by_difficulty: vec![record(1, 90), record(3, 150)],
@@ -1092,7 +1239,7 @@ mod tests {
     #[test]
     fn a_season_without_a_clear_has_no_record() {
         assert_eq!(
-            season_records(&[clear(12, 6, 50)], 13),
+            season_records(&[clear(12, 6, 50)], 13, whole_time),
             SeasonRecords::default()
         );
     }
@@ -1176,6 +1323,7 @@ mod tests {
             schedule_id: LEY_LINE_SEASON,
             difficulty: 6,
             teams: Vec::new(),
+            bosses: vec![1_013_041, 1_006_043, 1_008_041],
         };
 
         assert_eq!(start.context, ActivityDungeon::LeyLine(fight));
@@ -1291,36 +1439,38 @@ mod tests {
             schedule_id: LEY_LINE_SEASON,
             difficulty,
             teams: vec![team(&[10_000_002, 10_000_003])],
+            bosses: vec![1_013_041],
         }
     }
 
+    /// A one-battlefield challenge won, so its one win clears it.
     fn won(harness: &mut Harness, difficulty: u32, cost_time_s: u32) {
-        let player = harness.player;
-        fight_won(&mut harness.world, player, &fight(difficulty), cost_time_s);
-        harness.settle();
+        won_in(harness, LEY_LINE_SEASON, difficulty, cost_time_s);
     }
 
     fn won_in(harness: &mut Harness, schedule_id: u32, difficulty: u32, cost_time_s: u32) {
         let player = harness.player;
         let fight = LeyLineFight { schedule_id, ..fight(difficulty) };
-        fight_won(&mut harness.world, player, &fight, cost_time_s);
+        let record = RoundRecord { cost_time_s, ..RoundRecord::default() };
+        round_won(&mut harness.world, player, &fight, 1, &record);
         harness.settle();
     }
 
     fn lost(harness: &mut Harness, difficulty: u32) {
         let player = harness.player;
-        fight_lost(&mut harness.world, player, &fight(difficulty));
+        round_lost(&mut harness.world, player, &fight(difficulty), 1);
         harness.settle();
     }
 
+    /// (`is_succ`, `is_new_record`, difficulty, the records' summed time) of each settle notify.
     fn settles(harness: &mut Harness) -> Vec<(bool, bool, u32, u32)> {
         let row = |notify: &LeyLineChallengeSettleNotify| {
-            let record = notify.team_record.clone().unwrap_or_default();
+            let times = notify.team_record_list.iter();
             (
                 notify.is_succ,
                 notify.is_new_record,
                 notify.difficulty,
-                record.cost_time,
+                times.map(|record| record.cost_time).sum(),
             )
         };
         harness
@@ -1384,8 +1534,6 @@ mod tests {
         assert_eq!(cur(&harness), [0, 0]);
         won(&mut harness, 6, 200);
         assert_eq!(cur(&harness), [1, 0]);
-        won(&mut harness, 6, 0);
-        assert_eq!(cur(&harness), [1, 0]);
         won(&mut harness, 6, 180);
         assert_eq!(cur(&harness), [1, 1]);
     }
@@ -1410,12 +1558,12 @@ mod tests {
         won(&mut harness, 1, 120);
         assert_eq!(
             settles(&mut harness),
-            [(true, true, 1, 90), (true, false, 1, 120)]
+            [(true, true, 1, 90), (true, false, 1, 90)]
         );
         harness.relog();
         won(&mut harness, 1, 100);
 
-        assert_eq!(settles(&mut harness), [(true, false, 1, 100)]);
+        assert_eq!(settles(&mut harness), [(true, false, 1, 90)]);
     }
 
     #[test]
@@ -1430,17 +1578,6 @@ mod tests {
     }
 
     #[test]
-    fn a_zero_second_clear_is_sent_but_not_kept() {
-        let mut harness = Harness::open(LEY_LINE);
-        won(&mut harness, 1, 0);
-        won(&mut harness, 1, 120);
-        assert_eq!(
-            settles(&mut harness),
-            [(true, false, 1, 0), (true, true, 1, 120)]
-        );
-    }
-
-    #[test]
     fn a_fight_won_after_the_activity_closed_still_settles_and_keeps_its_clear() {
         let mut harness = Harness::open(LEY_LINE);
         harness.advance_to(UnixMillis(BEGIN.0 + 31 * DAY_MS));
@@ -1451,7 +1588,7 @@ mod tests {
 
         assert_eq!(
             settles(&mut harness),
-            [(true, true, 1, 120), (true, false, 1, 150)]
+            [(true, true, 1, 120), (true, false, 1, 120)]
         );
     }
 
@@ -1462,7 +1599,6 @@ mod tests {
         assert_eq!(profile(&harness), None);
 
         won(&mut harness, 1, 90);
-        won(&mut harness, 3, 0);
         harness.advance_to(UnixMillis(BEGIN.0 + 31 * DAY_MS));
 
         let expected = LeyLineProfile {
@@ -1921,7 +2057,7 @@ mod tests {
     }
 
     #[test]
-    fn a_claim_takes_a_won_fight_from_hard_up_once() {
+    fn a_claim_takes_a_won_battlefield_from_hard_up_once_whatever_is_lost_after_it() {
         let mut harness = with_drops(vec![drop_row(3, ResinCostType::NORMAL)]);
         pick(&mut harness, 3);
         let player = harness.player;
@@ -1937,11 +2073,8 @@ mod tests {
         let easy = Retcode::LEY_LINE_CHALLENGE_DIFFICULTY_CANNOT_REWARD_RELIQUARY;
         assert_eq!(refused(&harness), Some(easy));
         won(&mut harness, 6, 90);
-        assert_eq!(refused(&harness), None);
         lost(&mut harness, 6);
-
-        let no_clear = Retcode::NOT_IN_LEY_LINE_CHALLENGE;
-        assert_eq!(refused(&harness), Some(no_clear));
+        assert_eq!(refused(&harness), None);
     }
 
     #[test]
@@ -2089,13 +2222,6 @@ mod tests {
         assert_eq!(times(&detail), [(1, 90), (6, 150)]);
         let best = detail.best_record.unwrap_or_default();
         assert_eq!((best.schedule_id, best.difficulty), (LEY_LINE_SEASON, 6));
-    }
-
-    #[test]
-    fn a_zero_second_clear_resends_no_detail() {
-        let mut harness = Harness::open(LEY_LINE);
-        won(&mut harness, 1, 0);
-        assert_eq!(resends_and_settles(&harness.sent()), [SETTLE]);
     }
 
     #[test]

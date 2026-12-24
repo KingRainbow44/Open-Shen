@@ -1,31 +1,32 @@
-//! The ley line challenge: team confirm into its dungeon, reliquary claims and settled fights.
+//! The ley line challenge: the team confirm into its arena, the battles and the reliquary claims.
 
+#[cfg(feature = "world-play")]
+mod arena;
+#[cfg(feature = "world-play")]
+mod battle;
+#[cfg(feature = "world-play")]
 mod context;
-
-use std::collections::HashMap;
-use std::time::Duration;
+#[cfg(feature = "world-play")]
+mod kept;
+#[cfg(all(test, feature = "world-play"))]
+mod testing;
 
 use open_shen_ecs::prelude::*;
 use open_shen_feature_activity::ActivityDungeon;
 use open_shen_feature_activity::activities::ley_line::{
-    LeyLineFight, claim_paid, end_reliquary_claim, fight_lost, fight_won, reliquary_claim,
-    roll_reliquary_items, start_ley_line,
+    claim_paid, end_reliquary_claim, reliquary_claim, roll_reliquary_items, start_ley_line,
 };
 use open_shen_player_core::item::{ActionReason, check_loose, flush_item_notifies, grant};
 use open_shen_proto::game::{
     ActionReasonType, ItemParam, LeyLineChallengeConfirmTeamReq, LeyLineChallengeConfirmTeamRsp,
     LeyLineChallengeTakeReliquaryRewardReq, LeyLineChallengeTakeReliquaryRewardRsp, ResinCostType,
 };
-use open_shen_types::{DropId, DungeonId, ItemCount, ItemLimitType, PointId, Retcode};
+use open_shen_types::{DropId, DungeonId, ItemCount, ItemLimitType, PointId, Retcode, Uid};
 use open_shen_world_dungeon::def::StatueDef;
-use open_shen_world_dungeon::{
-    DungeonDef, DungeonOutcome, DungeonPhase, DungeonScene, DungeonSettled, dungeon_of,
-};
+use open_shen_world_dungeon::{DungeonDef, dungeon_of};
 use open_shen_world_gadget::interact::{InteractReward, ItemLimit};
 use open_shen_world_gadget::loot::reward::{CONDENSED_ROLLS, ClaimCost, stand_in_cost};
-use open_shen_world_group::challenge::ChallengeStarted;
 use open_shen_world_scene::info::InfoHooks;
-use open_shen_world_scene::scene::scene_entity;
 use tracing::debug;
 
 use crate::seam::dungeon::enter_activity_dungeon;
@@ -39,27 +40,20 @@ const CLAIM_ITEM_LIMIT: ItemLimitType = ItemLimitType::NORMAL_DUNGEON;
 
 pub(in crate::seam) fn register(r: &mut Registrar) {
     r.init_world(|world, _| {
-        world.init_resource::<DespawnedFights>();
-        // Ahead of world-dungeon's hook, whose settle event arrives once the scene is gone.
         let mut hooks = world.resource_mut::<InfoHooks>();
-        hooks.despawning.insert(0, keep_despawned_fight);
         hooks.player_leaving.push(end_reliquary_claim);
     });
 
     r.on_request(confirm_team);
     r.on_request(take_reliquary_reward);
-    r.on_event(on_challenge_started);
-    r.on_event(on_dungeon_settled);
-    r.on_event(context::on_arrived);
 }
 
-/// The scene clock at the first challenge start of the instance's current attempt.
-#[derive(Component, Clone, Copy, Debug)]
-struct FightStartedMs(u64);
-
-/// Fights of scenes that despawned mid-run, a teleport or logout out, kept for their settle.
-#[derive(Resource, Default)]
-struct DespawnedFights(HashMap<Entity, LeyLineFight>);
+/// The battles, which run on world-play's galleries.
+#[cfg(feature = "world-play")]
+pub(in crate::seam) fn register_battles(r: &mut Registrar) {
+    kept::register(r);
+    battle::register(r);
+}
 
 /// Confirms the team into the dungeon at point 0, so leaving returns where the player stood.
 fn confirm_team(
@@ -72,8 +66,9 @@ fn confirm_team(
     let entered =
         start.and_then(|start| enter_activity_dungeon(world, ctx.player, start, PointId(0)));
     let retcode = match entered {
-        Ok(_) => {
+        Ok(scene) => {
             end_reliquary_claim(world, ctx.player);
+            open_run(world, scene, ctx.uid);
             Retcode::SUCC
         }
         Err(retcode) => {
@@ -90,6 +85,16 @@ fn confirm_team(
         ..LeyLineChallengeConfirmTeamRsp::default()
     }
 }
+
+#[cfg(feature = "world-play")]
+fn open_run(world: &mut World, scene: Entity, owner: Uid) {
+    let run = context::Run::new(world, owner);
+    world.entity_mut(scene).insert(run);
+}
+
+/// The arena stays empty: its battles need world-play's galleries.
+#[cfg(not(feature = "world-play"))]
+fn open_run(_: &mut World, _: Entity, _: Uid) {}
 
 /// Claims the picked domain's artifacts.
 ///
@@ -221,122 +226,30 @@ fn refuse_from_here(world: &World, player: Entity) -> Result<(), Retcode> {
     Ok(())
 }
 
-fn on_challenge_started(world: &mut World, event: &ChallengeStarted) {
-    let Some(scene) = scene_entity(world, event.scene_id) else {
-        return;
-    };
-
-    let context = world.get::<ActivityDungeon>(scene);
-    if !matches!(context, Some(ActivityDungeon::LeyLine(_))) {
-        return;
-    }
-
-    let attempt_ms = world
-        .get::<DungeonScene>(scene)
-        .and_then(|instance| instance.started_ms);
-    let fight_ms = world.get::<FightStartedMs>(scene).map(|started| started.0);
-    // Kept for this attempt; a restart begins a later attempt, which makes the old start stale.
-    if fight_ms.is_some_and(|fight_ms| Some(fight_ms) >= attempt_ms) {
-        return;
-    }
-
-    let now_ms = world
-        .get::<PausableClock>(scene)
-        .map_or(0, PausableClock::now_ms);
-    world.entity_mut(scene).insert(FightStartedMs(now_ms));
-}
-
-/// From the attempt's first challenge start when one was seen, else from the instance start.
-fn clear_time(use_time: Duration, attempt_ms: Option<u64>, fight_ms: Option<u64>) -> Duration {
-    match (attempt_ms, fight_ms) {
-        (Some(attempt_ms), Some(fight_ms)) if fight_ms >= attempt_ms => {
-            use_time.saturating_sub(Duration::from_millis(fight_ms - attempt_ms))
-        }
-        _ => use_time,
-    }
-}
-
-fn keep_despawned_fight(world: &mut World, scene: Entity) {
-    let running = world
-        .get::<DungeonScene>(scene)
-        .is_some_and(|instance| instance.phase == DungeonPhase::Running);
-    let context = world.get::<ActivityDungeon>(scene).filter(|_| running);
-    let Some(ActivityDungeon::LeyLine(fight)) = context.cloned() else {
-        return;
-    };
-
-    world
-        .resource_mut::<DespawnedFights>()
-        .0
-        .insert(scene, fight);
-}
-
-/// Only the confirming player settles until co-op is designed.
-fn on_dungeon_settled(world: &mut World, event: &DungeonSettled) {
-    let kept = world
-        .resource_mut::<DespawnedFights>()
-        .0
-        .remove(&event.scene);
-    let fight = match world.get::<ActivityDungeon>(event.scene) {
-        Some(ActivityDungeon::LeyLine(fight)) => Some(fight.clone()),
-        _ => kept,
-    };
-
-    let Some(fight) = fight else {
-        return;
-    };
-
-    let creator = event.result.creator;
-    let settled = event.players.iter().any(|settle| settle.uid == creator);
-    let player = world.resource::<PlayerIndex>().get(creator);
-    let Some(player) = player.filter(|_| settled) else {
-        return;
-    };
-
-    if event.result.outcome != DungeonOutcome::Success {
-        fight_lost(world, player, &fight);
-        return;
-    }
-
-    let attempt_ms = world
-        .get::<DungeonScene>(event.scene)
-        .and_then(|instance| instance.started_ms);
-    let fight_ms = world
-        .get::<FightStartedMs>(event.scene)
-        .map(|started| started.0);
-    let use_time = clear_time(event.result.use_time, attempt_ms, fight_ms);
-    let cost_time_s = u32::try_from(use_time.as_secs()).unwrap_or(u32::MAX);
-    fight_won(world, player, &fight, cost_time_s);
-    // Republished so a friend's profile shows the new best clear.
-    #[cfg(feature = "feature-social")]
-    crate::multi::social::mark_changed(world, player);
-}
+#[cfg(feature = "world-play")]
+pub(in crate::seam) use battle::team_fell;
 
 #[cfg(test)]
 mod tests {
     use std::sync::Arc;
 
+    use open_shen_feature_activity::activities::ley_line::LeyLineFight;
+    use open_shen_feature_activity::activities::ley_line::rounds::RoundRecord;
+    use open_shen_feature_activity::activities::ley_line::run::round_won;
     use open_shen_feature_activity::{ActivityId, RawActivityEntry, apply_calendar};
     use open_shen_player_core::item;
     use open_shen_proto::Command;
-    use open_shen_proto::game::{
-        LeyLineChallengeContextNotify, LeyLineChallengeSetReliquaryReq,
-        LeyLineChallengeSetReliquaryRsp, LeyLineChallengeSettleNotify, LeyLineChallengeStage,
-    };
+    use open_shen_proto::game::{LeyLineChallengeSetReliquaryReq, LeyLineChallengeSetReliquaryRsp};
     use open_shen_resources::{
         ActivityTables, ConstValueRow, ConstValues, CountRange, DropEntry, DropRow, DropTables,
         DungeonRow, DungeonTables, ItemTables, LeyLineDifficultyRow, LeyLineDropItem,
         LeyLineReliquaryDropRow, LeyLineReliquaryRow, LeyLineScheduleRow, LeyLineTables, LocalTime,
         MaterialRow, NewActivityRow, NewActivityType, ResourcePack, Table, TypeName,
     };
-    use open_shen_types::{ClientSeq, DropId, ItemId, ItemType, SceneId, Uid, UnixMillis};
-    use open_shen_world_dungeon::{
-        DungeonDef, FailReason, PlayerSettle, PlayerStats, SettleResult,
-    };
-    use open_shen_world_scene::enter::{ScenePresence, TransferReason, leave_world};
-    use open_shen_world_scene::events::TransferFinished;
+    use open_shen_types::{ClientSeq, DropId, ItemId, ItemType, Uid, UnixMillis};
+    use open_shen_world_dungeon::{DungeonDef, DungeonScene};
+    use open_shen_world_scene::enter::{ScenePresence, leave_world};
     use open_shen_world_scene::kind::SceneKind;
-    use open_shen_world_scene::scene::despawn_scene;
 
     use super::*;
     use crate::runtime::testing::{LEVEL, fixture_pack};
@@ -385,11 +298,7 @@ mod tests {
             ..ActivityTables::default()
         });
 
-        let dungeon = DungeonRow {
-            id: DUNGEON,
-            dungeon_type: "DUNGEON_LEY_LINE_CHALLENGE".to_owned(),
-            ..DungeonRow::default()
-        };
+        let dungeon = DungeonRow { id: DUNGEON, ..DungeonRow::default() };
         let domain = |id, statue_drop| DungeonRow {
             id,
             statue_cost_id: RESIN,
@@ -495,6 +404,7 @@ mod tests {
             schedule_id: SEASON,
             difficulty: 1,
             teams: Vec::new(),
+            bosses: vec![1],
         }
     }
 
@@ -548,44 +458,6 @@ mod tests {
             .registry
             .restore_player(&mut fixture.world, GUEST, &envelope, WorldRole::Guest)
             .unwrap();
-    }
-
-    fn settled(fixture: &Fixture, outcome: DungeonOutcome, uids: &[Uid]) -> DungeonSettled {
-        let player = |uid: &Uid| PlayerSettle { uid: *uid, stats: PlayerStats::default() };
-        DungeonSettled {
-            scene: fixture.scene,
-            dungeon_id: DUNGEON,
-            result: SettleResult {
-                outcome,
-                use_time: Duration::from_secs(90),
-                close_at: NOW,
-                creator: OWNER,
-                fail_conds: Vec::new(),
-            },
-            players: uids.iter().map(player).collect(),
-        }
-    }
-
-    /// (recipient, `is_succ`, `is_new_record`, `cost_time`) of each settle notify sent.
-    fn settles(fixture: &mut Fixture) -> Vec<(Recipient, bool, bool, u32)> {
-        let sent = fixture.world.resource_mut::<Outbox>().take();
-        let row = |out: Outbound| {
-            let notify = LeyLineChallengeSettleNotify::try_from(out.packet).ok()?;
-            let record = notify.team_record.unwrap_or_default();
-
-            Some((
-                out.to,
-                notify.is_succ,
-                notify.is_new_record,
-                record.cost_time,
-            ))
-        };
-
-        sent.into_iter().filter_map(row).collect()
-    }
-
-    fn to_owner() -> Recipient {
-        Recipient::Player(OWNER)
     }
 
     fn ctx(fixture: &Fixture) -> HandlerCtx {
@@ -642,7 +514,8 @@ mod tests {
         grant(&mut fixture.world, fixture.owner, &[resin], reason);
 
         let hard = LeyLineFight { difficulty: 3, ..fight() };
-        fight_won(&mut fixture.world, fixture.owner, &hard, 90);
+        let record = RoundRecord { cost_time_s: 90, ..RoundRecord::default() };
+        round_won(&mut fixture.world, fixture.owner, &hard, 1, &record);
 
         fixture
     }
@@ -752,89 +625,6 @@ mod tests {
         );
     }
 
-    #[test]
-    fn the_clear_time_runs_from_the_attempt_first_challenge_start() {
-        let use_time = Duration::from_secs(90);
-
-        assert_eq!(
-            clear_time(use_time, Some(1_000), Some(31_000)),
-            Duration::from_secs(60)
-        );
-        assert_eq!(clear_time(use_time, Some(1_000), None), use_time);
-        assert_eq!(clear_time(use_time, Some(1_000), Some(500)), use_time);
-        assert_eq!(clear_time(use_time, None, Some(500)), use_time);
-    }
-
-    #[test]
-    fn a_won_fight_settles_its_creator_with_a_kept_clear() {
-        let mut fixture = fixture();
-        let won = settled(&fixture, DungeonOutcome::Success, &[OWNER]);
-
-        on_dungeon_settled(&mut fixture.world, &won);
-        let first = settles(&mut fixture);
-        on_dungeon_settled(&mut fixture.world, &won);
-        let again = settles(&mut fixture);
-
-        assert_eq!(first, [(to_owner(), true, true, 90)]);
-        assert_eq!(again, [(to_owner(), true, false, 90)]);
-    }
-
-    #[test]
-    fn a_lost_or_left_fight_settles_unsuccessful_and_keeps_nothing() {
-        let mut fixture = fixture();
-        let dead = DungeonOutcome::Fail(FailReason::AllDead);
-
-        for outcome in [dead, DungeonOutcome::Cancel] {
-            let lost = settled(&fixture, outcome, &[OWNER]);
-            on_dungeon_settled(&mut fixture.world, &lost);
-        }
-
-        let lost = settles(&mut fixture);
-        let won = settled(&fixture, DungeonOutcome::Success, &[OWNER]);
-        on_dungeon_settled(&mut fixture.world, &won);
-
-        assert_eq!(
-            lost,
-            [(to_owner(), false, false, 0), (to_owner(), false, false, 0)]
-        );
-        assert_eq!(settles(&mut fixture), [(to_owner(), true, true, 90)]);
-    }
-
-    #[test]
-    fn a_fight_whose_scene_goes_with_its_last_player_settles_unsuccessful() {
-        let mut fixture = fixture();
-        let mut instance = fixture
-            .world
-            .get_mut::<DungeonScene>(fixture.scene)
-            .unwrap();
-        instance.phase = DungeonPhase::Running;
-        instance.players = vec![OWNER];
-        let mut react = fixture.registry.build_react();
-
-        despawn_scene(&mut fixture.world, fixture.scene);
-        let routes = fixture.registry.routes();
-        settle(
-            &mut fixture.world,
-            routes,
-            &mut react,
-            SettleLimits::default(),
-        );
-
-        assert_eq!(settles(&mut fixture), [(to_owner(), false, false, 0)]);
-    }
-
-    #[test]
-    fn a_guest_in_the_fight_is_not_settled() {
-        let mut fixture = fixture();
-        join_guest(&mut fixture);
-        fixture.world.resource_mut::<Outbox>().take();
-        let won = settled(&fixture, DungeonOutcome::Success, &[OWNER, GUEST]);
-
-        on_dungeon_settled(&mut fixture.world, &won);
-
-        assert_eq!(settles(&mut fixture), [(to_owner(), true, true, 90)]);
-    }
-
     fn stand_in_fight(fixture: &mut Fixture) {
         let scene_id = fixture
             .world
@@ -848,62 +638,6 @@ mod tests {
             kind: SceneKind::Dungeon,
         };
         fixture.world.entity_mut(fixture.owner).insert(presence);
-    }
-
-    /// The contexts sent to the owner once a transfer to the scene they stand in is done.
-    fn contexts(fixture: &mut Fixture) -> Vec<LeyLineChallengeContextNotify> {
-        let arrived = TransferFinished {
-            uid: OWNER,
-            scene_id: SceneId(30_002),
-            reason: TransferReason::DungeonEnter,
-        };
-        context::on_arrived(&mut fixture.world, &arrived);
-
-        let sent = fixture.world.resource_mut::<Outbox>().take();
-        let to_owner = sent.into_iter().filter(|out| out.to == to_owner());
-
-        to_owner
-            .filter_map(|out| LeyLineChallengeContextNotify::try_from(out.packet).ok())
-            .collect()
-    }
-
-    #[test]
-    fn every_arrival_in_the_arena_sends_the_context_the_exit_button_reads() {
-        let mut fixture = fixture();
-        stand_in_fight(&mut fixture);
-        let hard = LeyLineFight { difficulty: 3, ..fight() };
-        let scene = fixture.scene;
-        fixture
-            .world
-            .entity_mut(scene)
-            .insert(ActivityDungeon::LeyLine(hard));
-
-        let confirmed = contexts(&mut fixture);
-        let again = contexts(&mut fixture);
-
-        assert_eq!(confirmed.len(), 1);
-        assert_eq!(confirmed[0].stage, LeyLineChallengeStage::PREPARE);
-        assert_eq!(
-            (confirmed[0].difficulty, confirmed[0].owner_uid),
-            (3, OWNER.0)
-        );
-        assert_eq!(confirmed[0].player_list.len(), 1);
-        assert_eq!(again, confirmed);
-    }
-
-    #[test]
-    fn an_arena_without_a_fight_gets_a_context_and_a_place_outside_none() {
-        let mut fixture = fixture();
-        let outside = contexts(&mut fixture);
-        stand_in_fight(&mut fixture);
-        let scene = fixture.scene;
-        fixture.world.entity_mut(scene).remove::<ActivityDungeon>();
-
-        let bare = contexts(&mut fixture);
-
-        assert!(outside.is_empty());
-        let difficulties: Vec<u32> = bare.iter().map(|context| context.difficulty).collect();
-        assert_eq!(difficulties, [1]);
     }
 
     #[test]

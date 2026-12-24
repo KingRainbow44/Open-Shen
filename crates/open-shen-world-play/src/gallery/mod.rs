@@ -275,6 +275,43 @@ pub fn start_for(
     launch(world, scene, row, owner, players)
 }
 
+/// Set by the play over the gallery's row, whose own prepare only waits for a script.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct GalleryTimes {
+    pub prepare_secs: u32,
+    /// 0 runs until it is stopped.
+    pub duration_secs: u32,
+}
+
+/// `start_for` with the prepare and the duration of `times`.
+pub fn start_timed(
+    world: &mut World,
+    scene: Entity,
+    id: GalleryId,
+    players: Vec<Uid>,
+    times: GalleryTimes,
+) -> Result<Entity, PlayError> {
+    let data = world.resource::<GameData>().0.clone();
+    let row = data
+        .dungeon()
+        .galleries
+        .get(id.0)
+        .ok_or(PlayError::UnknownGallery(id))?;
+
+    let owner = check_world_init(world, scene, row, &players)?;
+    let gallery = spawn(world, scene, row, owner, players)?;
+    if let Some(mut held) = world.get_mut::<Gallery>(gallery) {
+        held.duration_s = times.duration_secs;
+    }
+
+    match times.prepare_secs {
+        0 => start_now(world, gallery),
+        secs => pre_start(world, gallery, secs),
+    }
+
+    Ok(gallery)
+}
+
 /// Creates the gallery only: it waits for a `start_for` and holds no player.
 pub fn prepare_for(
     world: &mut World,
@@ -1597,6 +1634,25 @@ mod tests {
         assert_eq!(start_s, pre[0].1.pre_start_end_time);
         assert_eq!(end_s, start_s);
         assert_eq!(harness.sent::<GalleryStartNotify>().len(), 1);
+    }
+
+    #[test]
+    fn a_timed_start_prepares_and_runs_for_the_caller_s_times_over_the_row_s() {
+        let mut harness = Harness::new();
+        harness.load_control_group();
+        let times = GalleryTimes { prepare_secs: 5, duration_secs: 120 };
+        let scene = harness.scene();
+        let gallery = start_timed(&mut harness.world, scene, PREPARED, vec![OWNER], times).unwrap();
+        harness.settle();
+        assert_eq!(harness.sent::<GalleryPreStartNotify>().len(), 1);
+
+        harness.advance(Duration::from_secs(5));
+        let started = harness.sent::<GalleryStartNotify>();
+        let ran = started[0].1.end_time - started[0].1.start_time;
+        assert_eq!(ran, 120);
+
+        harness.advance(Duration::from_secs(120));
+        assert!(harness.world.get_entity(gallery).is_err());
     }
 
     #[test]

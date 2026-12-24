@@ -3181,6 +3181,7 @@ pub(crate) fn ley_line_tables() -> LeyLineTables {
         difficulty,
         revise_level,
         level_config_ids: vec![1_013_041, 1_006_043, 1_008_041],
+        ..LeyLineLevelRow::default()
     };
 
     let dungeon = |id, dungeon_id| LeyLineDungeonRow { id, dungeon_id };

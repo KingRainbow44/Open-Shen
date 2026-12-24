@@ -62,6 +62,9 @@ pub struct LeyLineLevelRow {
     /// The level's bosses, one battlefield and one team each.
     #[serde(rename = "DIBOJPCFGLL")]
     pub level_config_ids: Vec<u32>,
+    /// The clear time its second medal asks for: 180 on Dire, 0 for none.
+    #[serde(rename = "NICGDALFBHE")]
+    pub medal_secs: Vec<u32>,
 }
 
 impl Row for LeyLineLevelRow {
@@ -257,6 +260,7 @@ mod tests {
             (101_306, 6, 109)
         );
         assert_eq!(row.level_config_ids, [1_013_061, 1_006_063, 1_008_061]);
+        assert_eq!(row.medal_secs, [180]);
     }
 
     #[test]
