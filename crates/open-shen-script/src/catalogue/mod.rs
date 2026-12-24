@@ -252,6 +252,7 @@ pub const CATALOGUE: &[CatalogueEntry] = catalogue! {
     "GetBlossomRefreshTypeByGroupId" Activity EXPLORATION Official M8 Zero;
     "GetBlossomScheduleStateByGroupId" Activity EXPLORATION Official M8 Zero;
     "GetBonusTreasureMapSolution" Activity ACTIVITY Official M8 EmptyTable;
+    "GetBuiltGadgetId" Gadget GADGET Recovered M8 Zero;
     "GetChainLevel" Activity CORE Official M8 Zero;
     "GetChallengeTransaction" Challenge CORE Official M2 EmptyString;
     "GetChannellerSlabLoopDungeonLimitTime" Activity ACTIVITY Official M8 MinusOne;
@@ -594,14 +595,14 @@ mod tests {
     }
 
     #[test]
-    fn the_catalogue_holds_the_468_names_of_its_four_origins() {
+    fn the_catalogue_holds_the_469_names_of_its_four_origins() {
         let count = |origin| {
             CATALOGUE
                 .iter()
                 .filter(|entry| entry.origin == origin)
                 .count()
         };
-        assert_eq!(CATALOGUE.len(), 468);
+        assert_eq!(CATALOGUE.len(), 469);
         assert_eq!(
             [
                 count(Official),
@@ -609,7 +610,7 @@ mod tests {
                 count(Recovered),
                 count(Unrecovered)
             ],
-            [455, 6, 7, 0]
+            [455, 6, 8, 0]
         );
     }
 
