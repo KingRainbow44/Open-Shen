@@ -363,6 +363,11 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
 - `excel/item/miracle_ring.rs`: `MiracleRingRow` (`MiracleRingExcelConfigData`: an item's
   `miracleValue` and its real `MiracleTag`s), `MiracleRingDropRow` (a tag's drop, slot 0) and
   `MiracleTag` with its 3.4 code, read into `ItemTables` when present.
+- `excel/item/reliquary_dust.rs`: `ReliquaryDustRules`, the reshape constants
+  (`CONST_VALUE_RELIQUARY_DUST_PARAM_1` and `_2`): costs and progress per slot, the thresholds
+  and the enhancements each reshape guarantees.
+- `excel/item/reliquary_offer.rs`: `ReliquaryOfferPurchaseRow` (the two pieces of each slot a set
+  is defined as, with their weights) and `ReliquaryOfferRules`, the Artifact Transmuter's constants.
 - `excel/item/mod.rs`: `ConstValues` (`ConstValueExcelConfigData` by name, slot parsing),
   `SpeedLimits`, `MaterialRow` (item type, stack limit, `globalItemLimit`, use on gain, drop gadget, `isSplitDrop`,
   `MaterialType` with its 3.4 or 7.2 client code, `rankLevel`, `autoEnterBag` (`None` on a pack without the column), `ItemUse` with `ItemUseOp` (`GainFlycloak`, `MakeGadget`, `AddDungeonCondTime` and `AddAvatarExtraProperty` among them), padding uses dropped, max use
