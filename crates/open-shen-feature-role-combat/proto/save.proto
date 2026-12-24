@@ -7,17 +7,30 @@ message RoleCombatCompBin {
 }
 
 message RunBin {
+  reserved 5, 6, 8;
+
   uint32 schedule_id = 1;
   uint32 difficulty_id = 2;
-  // The run's 7.2 state value, kept even where 312 sends another.
+  // The run's state in the client's values.
   uint32 state = 3;
   uint32 coin = 4;
-  repeated CastBin cast = 5;
-  // The current act, 1-based; 0 in a save from before acts moved on reads as 1.
-  uint32 act = 6;
   repeated uint32 team = 7;
-  // The level rolled for each act, act 1 first; 0 where none was rolled.
-  repeated uint32 levels = 8;
+  repeated CastBin principal = 9;
+  repeated CastBin alternates = 10;
+  uint32 won_rounds = 11;
+  ActBin act = 12;
+  // 0 in a run saved before rounds rolled their own level, which is dropped.
+  uint32 next_level = 13;
+  repeated TarotBin tarots = 14;
+  repeated uint32 star_rounds = 15;
+  repeated CastBin offers = 16;
+  uint32 avatar_refreshes = 17;
+  repeated EventBin events = 18;
+  // The picked event's place from 1, 0 for none.
+  uint32 picked = 19;
+  uint32 event_refreshes = 20;
+  repeated uint32 chances = 21;
+  EffectsBin effects = 22;
 }
 
 message CastBin {
@@ -25,4 +38,50 @@ message CastBin {
     uint32 avatar_id = 1;
     uint32 trial_id = 2;
   }
+  // The character a guest lends.
+  uint32 trial_avatar_id = 3;
+  uint32 used = 4;
+}
+
+message ActBin {
+  uint32 level = 1;
+  uint32 round = 2;
+  uint32 tarot = 3;
+}
+
+message TarotBin {
+  uint32 level = 1;
+  bool is_won = 2;
+  bool has_star = 3;
+}
+
+message EventBin {
+  uint32 kind = 1;
+  uint32 cost = 2;
+  ActBin act = 3;
+  repeated CastBin avatar_cards = 4;
+  repeated uint32 chance_cards = 5;
+}
+
+message EffectsBin {
+  int32 run_coin = 1;
+  int32 act_coin = 2;
+  bool no_avatar = 3;
+  uint32 events = 4;
+  uint32 avatar_offers = 5;
+  uint32 avatar_refreshes = 6;
+}
+
+// The `feature-role-combat/record` part: the season's best run and the rewards taken for it.
+message SeasonRecordBin {
+  uint32 schedule_id = 1;
+  uint32 best_round = 2;
+  uint32 best_difficulty = 3;
+  repeated uint32 star_rounds = 4;
+  uint32 medal_count = 5;
+  uint32 tarot_count = 6;
+  repeated uint32 taken_rounds = 7;
+  repeated uint32 taken_tarots = 8;
+  uint32 finished_runs = 9;
+  uint32 history_round = 10;
 }

@@ -1,0 +1,335 @@
+//! The run and its season as the client reads them.
+
+use open_shen_ecs::prelude::*;
+use open_shen_player_core::avatar::trial::{TrialAvatar, TrialGrant, trial_avatars};
+use open_shen_player_core::avatar::{self, AvatarCore, TrialId};
+use open_shen_proto::game::{
+    RoleCombatAvatar, RoleCombatAvatarType, RoleCombatCard, RoleCombatCardCase, RoleCombatCardInfo,
+    RoleCombatCurLevel, RoleCombatData, RoleCombatFightCase, RoleCombatLevel,
+    RoleCombatLevelTarget, RoleCombatScheduleDetail, RoleCombatTeamAvatar,
+};
+use open_shen_resources::{RoleCombatScheduleRow, RoleCombatTables};
+use open_shen_types::{Guid, TimeZone};
+
+use crate::event::{Card, CardKind, Event};
+use crate::fight::level::Act;
+use crate::record::SeasonRecord;
+use crate::run::cast::{CastSource, Member};
+use crate::run::{Run, RunState};
+
+/// The client's "no event picked".
+const NO_EVENT: i32 = -1;
+
+pub(crate) fn run_data(world: &World, player: Entity, run: &Run) -> RoleCombatData {
+    let tables = world.resource::<GameData>().0.role_combat();
+    let alternates = run.alternates.iter();
+
+    RoleCombatData {
+        state: run.state.wire(),
+        coin: run.coin,
+        level_id: run.act.level,
+        cur_level: (run.act.level != 0).then(|| cur_level(tables, run.act)),
+        cur_round: cur_round(run),
+        won_round_count: run.won_rounds,
+        is_tarot_level: run.act.is_tarot(),
+        level_list: tarot_levels(run),
+        star_round_list: run.star_rounds.clone(),
+        avatar_list: alternates
+            .map(|source| avatar_entry(world, player, *source))
+            .collect(),
+        team_avatar_list: run
+            .principal
+            .iter()
+            .filter_map(|member| team_entry(world, player, *member))
+            .collect(),
+        avatar_guid_list: offer_guids(world, player, run),
+        avatar_refresh_count: run.avatar_refreshes,
+        card_info: Some(card_info(world, player, run, tables)),
+        ..RoleCombatData::default()
+    }
+}
+
+/// The round being fought or chosen for: the one just won until its alternate is picked.
+fn cur_round(run: &Run) -> u32 {
+    match run.state {
+        RunState::None => 0,
+        RunState::ReadySelectAvatar | RunState::WaitAllFinish | RunState::AllFinish => {
+            run.won_rounds
+        }
+        RunState::ReadySelectCard | RunState::ReadyEnterFight => run.next_round(),
+    }
+}
+
+/// The client's act list holds the arcana acts alone, each from the round that opens it.
+pub(crate) fn tarot_levels(run: &Run) -> Vec<RoleCombatLevel> {
+    run.tarots
+        .iter()
+        .map(|act| RoleCombatLevel {
+            level_id: act.level,
+            is_finish: act.is_won,
+            is_star: act.has_star,
+            ..RoleCombatLevel::default()
+        })
+        .collect()
+}
+
+fn cur_level(tables: &RoleCombatTables, act: Act) -> RoleCombatCurLevel {
+    let targets = tables
+        .levels
+        .get(act.level)
+        .map_or(&[][..], |level| &level.target_ids);
+
+    RoleCombatCurLevel {
+        level_id: act.level,
+        target_list: targets
+            .iter()
+            .map(|id| RoleCombatLevelTarget { target_id: *id, ..RoleCombatLevelTarget::default() })
+            .collect(),
+        ..RoleCombatCurLevel::default()
+    }
+}
+
+fn card_info(
+    world: &World,
+    player: Entity,
+    run: &Run,
+    tables: &RoleCombatTables,
+) -> RoleCombatCardInfo {
+    let chance = |id: &u32| RoleCombatCard {
+        kind: CardKind::Chance as u32,
+        card_id: *id,
+        ..RoleCombatCard::default()
+    };
+    let picked = run.picked.and_then(|index| i32::try_from(index).ok());
+
+    RoleCombatCardInfo {
+        selected_card_info_list: run.chances.iter().map(chance).collect(),
+        case_list: (1..)
+            .zip(&run.events)
+            .map(|(uid, event)| card_case(world, player, tables, uid, event))
+            .collect(),
+        refresh_count: run.event_refreshes,
+        cur_case_index: picked.unwrap_or(NO_EVENT),
+        ..RoleCombatCardInfo::default()
+    }
+}
+
+fn card_case(
+    world: &World,
+    player: Entity,
+    tables: &RoleCombatTables,
+    uid: u64,
+    event: &Event,
+) -> RoleCombatCardCase {
+    let fight = (event.kind == CardKind::Fight).then(|| RoleCombatFightCase {
+        level_list: vec![cur_level(tables, event.act)],
+        ..RoleCombatFightCase::default()
+    });
+
+    RoleCombatCardCase {
+        kind: event.kind as u32,
+        uid,
+        cost: event.cost,
+        fight,
+        is_tarot: event.act.is_tarot(),
+        card_list: event
+            .cards
+            .iter()
+            .map(|card| card_entry(world, player, *card))
+            .collect(),
+        ..RoleCombatCardCase::default()
+    }
+}
+
+pub(crate) fn card_entry(world: &World, player: Entity, card: Card) -> RoleCombatCard {
+    let (kind, card_id, guid) = match card {
+        Card::Avatar(source) => {
+            let guid = guid_of(world, player, source).map_or(0, |guid| guid.0);
+
+            (CardKind::Avatar, source.avatar().0, guid)
+        }
+        Card::Chance(id) => (CardKind::Chance, id, 0),
+    };
+
+    RoleCombatCard {
+        kind: kind as u32,
+        card_id,
+        avatar_guid: guid,
+        ..RoleCombatCard::default()
+    }
+}
+
+pub(crate) fn offer_guids(world: &World, player: Entity, run: &Run) -> Vec<u64> {
+    run.offers
+        .iter()
+        .filter_map(|source| guid_of(world, player, *source))
+        .map(|guid| guid.0)
+        .collect()
+}
+
+/// An own avatar's guid, or that of the guest lent while the player is in the Theater.
+pub(crate) fn guid_of(world: &World, player: Entity, source: CastSource) -> Option<Guid> {
+    match source {
+        CastSource::Own(avatar_id) => {
+            let avatar = avatar::by_id(world, player, avatar_id)?;
+
+            world.get::<ObjectGuid>(avatar).map(|guid| guid.0)
+        }
+        CastSource::Trial(trial, _) => {
+            let lent = TrialAvatar {
+                trial_id: TrialId(trial.0),
+                grant: TrialGrant::RoleCombat,
+            };
+
+            trial_avatars(world, player)
+                .into_iter()
+                .find(|(_, avatar)| world.get::<TrialAvatar>(*avatar) == Some(&lent))
+                .map(|(guid, _)| guid)
+        }
+    }
+}
+
+fn wire_type(source: CastSource) -> RoleCombatAvatarType {
+    match source {
+        CastSource::Own(_) => RoleCombatAvatarType::FORMAL_MIRROR,
+        CastSource::Trial(..) => RoleCombatAvatarType::TRIAL_MIRROR,
+    }
+}
+
+/// The team page drops an entry whose guid the client holds no avatar for.
+fn team_entry(world: &World, player: Entity, member: Member) -> Option<RoleCombatTeamAvatar> {
+    let guid = guid_of(world, player, member.source)?;
+
+    Some(RoleCombatTeamAvatar {
+        avatar_guid: guid.0,
+        avatar_type: wire_type(member.source),
+        use_time: member.used,
+        ..RoleCombatTeamAvatar::default()
+    })
+}
+
+fn avatar_entry(world: &World, player: Entity, source: CastSource) -> RoleCombatAvatar {
+    let level = match source {
+        CastSource::Own(avatar_id) => avatar::by_id(world, player, avatar_id)
+            .and_then(|avatar| world.get::<AvatarCore>(avatar))
+            .map_or(0, |core| core.level),
+        CastSource::Trial(trial, _) => {
+            let trials = &world.resource::<GameData>().0.avatar().trials;
+
+            trials.get(trial.0).map_or(0, |row| row.level())
+        }
+    };
+
+    RoleCombatAvatar {
+        avatar_type: wire_type(source),
+        avatar_level: level,
+        avatar_id: source.avatar().0,
+        ..RoleCombatAvatar::default()
+    }
+}
+
+/// The season, what its best run opened and the run going.
+///
+/// The enter page counts down to `end_time` and reads 0 as "This event has finished".
+pub(crate) fn schedule_detail(
+    row: &RoleCombatScheduleRow,
+    zone: TimeZone,
+    record: &SeasonRecord,
+    run: Option<(&Run, u32)>,
+) -> RoleCombatScheduleDetail {
+    let mut detail = RoleCombatScheduleDetail {
+        schedule_id: row.schedule_id,
+        end_time: u32::try_from(row.end_time.in_zone(zone).as_secs()).unwrap_or(0),
+        best_round: record.best_round,
+        max_round: record.best_round,
+        max_difficulty_id: record.best_difficulty,
+        star_count: record.medal_count,
+        star_round_list: record.star_rounds.clone(),
+        taken_round_list: record.taken_rounds.clone(),
+        tarot_count: record.tarot_count,
+        taken_tarot_round_list: record.taken_tarots.clone(),
+        history_round: record.history_round,
+        finished_run_count: record.finished_runs,
+        ..RoleCombatScheduleDetail::default()
+    };
+
+    if let Some((run, rounds)) = run {
+        detail.difficulty_id = run.difficulty.0;
+        detail.cur_round = cur_round(run);
+        detail.run_max_round = rounds;
+    }
+
+    detail
+}
+
+#[cfg(test)]
+mod tests {
+    use open_shen_proto::game::RoleCombatState;
+
+    use super::*;
+    use crate::run::RoleCombat;
+    use crate::testing::*;
+
+    fn data(harness: &Harness) -> RoleCombatData {
+        let role_combat = harness.world.get::<RoleCombat>(harness.player).unwrap();
+
+        run_data(
+            &harness.world,
+            harness.player,
+            role_combat.run.as_ref().unwrap(),
+        )
+    }
+
+    #[test]
+    fn a_new_run_lists_its_two_casts_and_waits_for_its_events() {
+        let harness = picked();
+
+        let data = data(&harness);
+
+        assert_eq!(data.state, RoleCombatState::READY_SELECT_CARD);
+        assert_eq!(
+            (data.cur_round, data.level_id, data.coin),
+            (1, 0, OPENING_COIN)
+        );
+        let alternates: Vec<_> = data.avatar_list.iter().map(|one| one.avatar_id).collect();
+        assert_eq!(alternates, [ALTERNATE.0]);
+        let principal: Vec<_> = data
+            .team_avatar_list
+            .iter()
+            .map(|one| (one.avatar_type, one.avatar_guid != 0))
+            .collect();
+        let expected = [
+            (RoleCombatAvatarType::FORMAL_MIRROR, true),
+            (RoleCombatAvatarType::TRIAL_MIRROR, true),
+        ];
+        assert_eq!(principal, expected);
+        let cards = data.card_info.unwrap();
+        assert!(cards.case_list.is_empty());
+        assert_eq!(cards.cur_case_index, NO_EVENT);
+    }
+
+    #[test]
+    fn an_act_under_way_shows_its_level_and_targets() {
+        let harness = in_act();
+
+        let data = data(&harness);
+
+        assert_eq!(data.state, RoleCombatState::READY_ENTER_FIGHT);
+        let level = data.cur_level.unwrap();
+        assert_eq!((data.level_id, level.level_id), (FIRST_LEVEL, FIRST_LEVEL));
+        let targets: Vec<_> = level.target_list.iter().map(|one| one.target_id).collect();
+        assert_eq!(targets, [TIME_TARGET, KILL_TARGET, SWIRL_TARGET]);
+    }
+
+    #[test]
+    fn the_round_stays_the_won_one_until_its_alternate_is_picked() {
+        let mut run = run_at_start();
+        run.won_rounds = 3;
+
+        run.state = RunState::ReadySelectAvatar;
+        let picking = cur_round(&run);
+        run.state = RunState::ReadySelectCard;
+
+        assert_eq!((picking, cur_round(&run)), (3, 4));
+    }
+}

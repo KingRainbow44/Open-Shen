@@ -1,20 +1,23 @@
-pub(crate) mod between;
 pub(crate) mod cast;
+pub(crate) mod guest;
 
 use open_shen_ecs::prelude::*;
 use open_shen_proto::game::RoleCombatState;
-use open_shen_resources::{MultiTable, RoleCombatActRow};
+use open_shen_resources::{RoleCombatDifficultyRow, RoleCombatTables};
 use open_shen_types::{AvatarId, DungeonId, Retcode};
 
-use crate::fight::act_row;
+use crate::event::{Event, sample};
+use crate::fight::level::{Act, roll_level, roll_rule, tarot_rules};
 use crate::fight::settle::ActOutcome;
 use crate::fight::target::TargetProgress;
-use crate::run::cast::CastSource;
+use crate::run::cast::{Cast, CastSource, Member, VIGOR};
 use crate::{DifficultyId, ScheduleId};
 
-const FIRST_ACT: u32 = 1;
+const FIRST_ROUND: u32 = 1;
+/// How many alternates a won act offers to join the Principal Cast.
+const REWARD_AVATARS: u32 = 3;
 
-/// The 7.2 run state enum, with its wire values.
+/// The client's run state enum, with its wire values.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(crate) enum RunState {
     #[default]
@@ -44,7 +47,7 @@ impl RunState {
             .unwrap_or_default()
     }
 
-    /// 29804 enters from each: nothing is offered to pick yet.
+    /// An act may be entered from each: an avatar pick still open is made for the player.
     pub(crate) const fn is_ready(self) -> bool {
         matches!(
             self,
@@ -55,10 +58,9 @@ impl RunState {
     pub(crate) const fn wire(self) -> RoleCombatState {
         match self {
             Self::None => RoleCombatState::NONE,
-            // Nothing is offered to pick yet, so the client sees the one it can leave.
-            Self::ReadySelectAvatar | Self::ReadySelectCard | Self::ReadyEnterFight => {
-                RoleCombatState::READY_ENTER_FIGHT
-            }
+            Self::ReadySelectAvatar => RoleCombatState::READY_SELECT_AVATAR,
+            Self::ReadySelectCard => RoleCombatState::READY_SELECT_CARD,
+            Self::ReadyEnterFight => RoleCombatState::READY_ENTER_FIGHT,
             Self::AllFinish => RoleCombatState::ALL_FINISH,
             Self::WaitAllFinish => RoleCombatState::WAIT_ALL_FINISH,
         }
@@ -70,60 +72,128 @@ impl RunState {
 pub(crate) enum Fight {
     #[default]
     Idle,
-    /// 29804 entered this dungeon, and the fight starts once the player arrives in it.
-    Entering(DungeonId),
+    /// The start fight request entered this dungeon, and the act starts on arriving in it.
+    Entering(DungeonId, Act),
     UnderWay,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+/// An arcana act the run has opened.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) struct TarotAct {
+    pub(crate) level: u32,
+    pub(crate) is_won: bool,
+    pub(crate) has_star: bool,
+}
+
+/// What the caches a run took change, `act_coin` and `no_avatar` for its next win alone.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) struct Effects {
+    pub(crate) run_coin: i32,
+    pub(crate) act_coin: i32,
+    pub(crate) no_avatar: bool,
+    pub(crate) events: u32,
+    pub(crate) avatar_offers: u32,
+    pub(crate) avatar_refreshes: u32,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub(crate) struct Run {
     pub(crate) schedule: ScheduleId,
     pub(crate) difficulty: DifficultyId,
     pub(crate) state: RunState,
-    pub(crate) cast: Vec<CastSource>,
+    pub(crate) principal: Vec<Member>,
+    pub(crate) alternates: Vec<CastSource>,
     pub(crate) coin: u32,
-    /// 1-based, and a won act moves it on so a won act is never entered again.
-    pub(crate) act: u32,
-    /// The last act team 24372 had accepted, fielded when the act is entered.
+    pub(crate) won_rounds: u32,
+    /// The act entered last, its level 0 before the first.
+    pub(crate) act: Act,
+    /// The level the next round's own act rolled.
+    pub(crate) next_level: u32,
+    pub(crate) tarots: Vec<TarotAct>,
+    pub(crate) star_rounds: Vec<u32>,
+    /// The last act team the page had accepted, fielded when the act is entered.
     pub(crate) team: Vec<AvatarId>,
-    /// The level the cast pick rolled for each act, act 1 first, 0 where nothing was rolled.
-    pub(crate) levels: Vec<u32>,
+    /// The alternates a won act offers, one of which joins.
+    pub(crate) offers: Vec<CastSource>,
+    pub(crate) avatar_refreshes: u32,
+    pub(crate) events: Vec<Event>,
+    pub(crate) picked: Option<usize>,
+    pub(crate) event_refreshes: u32,
+    pub(crate) chances: Vec<u32>,
+    pub(crate) effects: Effects,
     pub(crate) fight: Fight,
-    /// Unsaved: the fight's reaction targets, counted from 0 on each arrival.
+    /// Unsaved: the fight's targets, counted from 0 on each arrival.
     pub(crate) targets: Vec<TargetProgress>,
 }
 
 impl Run {
-    /// The opening coin is server-only data, so a run starts at 0 until it is recovered.
+    /// Each alternate past the difficulty's count opens the run with more coin.
     pub(crate) fn start(
         schedule: ScheduleId,
-        difficulty: DifficultyId,
-        cast: Vec<CastSource>,
+        difficulty: &RoleCombatDifficultyRow,
+        cast: Cast,
     ) -> Self {
+        let alternates = u32::try_from(cast.alternates.len()).unwrap_or(u32::MAX);
+        let extra = alternates
+            .saturating_sub(difficulty.alternate_count)
+            .min(difficulty.extra_alternates);
+
         Self {
             schedule,
-            difficulty,
+            difficulty: DifficultyId(difficulty.difficulty_id),
             state: RunState::ReadySelectCard,
-            cast,
-            coin: 0,
-            act: FIRST_ACT,
-            team: Vec::new(),
-            levels: Vec::new(),
-            fight: Fight::Idle,
-            targets: Vec::new(),
+            principal: cast.principal.into_iter().map(Member::fresh).collect(),
+            alternates: cast.alternates,
+            coin: difficulty.opening_coin + extra * difficulty.extra_alternate_coin,
+            event_refreshes: difficulty.event_refreshes,
+            ..Self::default()
         }
     }
 
-    /// `None` for an act the cast pick rolled nothing for.
-    pub(crate) fn rolled_level(&self, act_index: u32) -> Option<u32> {
-        let index = usize::try_from(act_index.checked_sub(1)?).ok()?;
-        self.levels.get(index).copied().filter(|level| *level != 0)
+    pub(crate) fn roll_next_level(&mut self, tables: &RoleCombatTables, rng: &mut WorldRng) {
+        let pool = tables
+            .difficulties
+            .get(self.difficulty.0)
+            .map_or(0, |row| row.fight_pool_id);
+        self.next_level = roll_level(tables, pool, self.next_round(), rng).unwrap_or(0);
+    }
+
+    pub(crate) fn next_round(&self) -> u32 {
+        self.won_rounds + FIRST_ROUND
+    }
+
+    /// The acts to choose from: the round's own, then every open arcana act.
+    pub(crate) fn fights(&self) -> Vec<Act> {
+        let round = self.next_round();
+        let own = Act { level: self.next_level, round, tarot: 0 };
+        let tarots = (1..)
+            .zip(&self.tarots)
+            .filter(|(_, act)| !act.is_won)
+            .map(|(tarot, act)| Act { level: act.level, round, tarot });
+
+        std::iter::once(own)
+            .filter(|act| act.level != 0)
+            .chain(tarots)
+            .collect()
+    }
+
+    /// The act the start fight request enters: the lost one again, else the one picked.
+    pub(crate) fn next_act(&self) -> Option<Act> {
+        if self.state == RunState::ReadyEnterFight {
+            return Some(self.act);
+        }
+
+        let picked = self.picked.map(|index| self.events[index].act);
+
+        picked
+            .filter(|act| act.level != 0)
+            .or_else(|| self.fights().first().copied())
     }
 
     /// Ends the fight on a win or a quit and returns the act won.
     ///
     /// A loss keeps it for a retry.
-    pub(crate) fn end_act(&mut self, outcome: ActOutcome) -> Option<u32> {
+    pub(crate) fn end_act(&mut self, outcome: ActOutcome) -> Option<Act> {
         if self.fight != Fight::UnderWay {
             return None;
         }
@@ -141,25 +211,189 @@ impl Run {
         }
     }
 
-    /// Past the last act with a row the run is finished, and a cast pick may start a new one.
-    pub(crate) fn move_on(&mut self, acts: &MultiTable<RoleCombatActRow>) {
-        self.act = self.act.saturating_add(1);
-        self.state = match act_row(acts, self, self.act) {
-            Some(_) => RunState::ReadySelectAvatar,
-            None => RunState::WaitAllFinish,
+    /// Counts the won act and lays out what follows it.
+    ///
+    /// The last round's own act finishes the run.
+    pub(crate) fn move_on(
+        &mut self,
+        tables: &RoleCombatTables,
+        has_star: bool,
+        rng: &mut WorldRng,
+    ) {
+        self.spend_vigor();
+        if self.act.is_tarot() {
+            self.win_tarot(has_star);
+        } else {
+            self.won_rounds += 1;
+            if has_star {
+                self.star_rounds.push(self.act.round);
+            }
+        }
+
+        self.events.clear();
+        self.picked = None;
+
+        let forbidden = std::mem::take(&mut self.effects.no_avatar);
+        self.effects.act_coin = 0;
+
+        let rounds = tables
+            .difficulties
+            .get(self.difficulty.0)
+            .map_or(0, |row| row.round_count);
+        if self.won_rounds >= rounds {
+            self.state = RunState::WaitAllFinish;
+            return;
+        }
+
+        self.open_tarots(tables, rng);
+        if !self.act.is_tarot() {
+            self.roll_next_level(tables, rng);
+        }
+
+        self.offer_avatars(forbidden, rng);
+    }
+
+    fn win_tarot(&mut self, has_star: bool) {
+        let index = usize::try_from(self.act.tarot).unwrap_or(usize::MAX) - 1;
+        if let Some(tarot) = self.tarots.get_mut(index) {
+            tarot.is_won = true;
+            tarot.has_star = has_star;
+        }
+    }
+
+    /// An arcana act opens with the round its rule names and stays open.
+    fn open_tarots(&mut self, tables: &RoleCombatTables, rng: &mut WorldRng) {
+        let rules = tarot_rules(tables, self.difficulty.0);
+        for rule in rules.into_iter().skip(self.tarots.len()) {
+            if rule.round > self.next_round() {
+                break;
+            }
+
+            let level = roll_rule(tables, rule, rng).unwrap_or(0);
+            self.tarots.push(TarotAct { level, ..TarotAct::default() });
+        }
+    }
+
+    /// Without an alternate to offer the run goes straight on to its events.
+    fn offer_avatars(&mut self, forbidden: bool, rng: &mut WorldRng) {
+        let count = REWARD_AVATARS + self.effects.avatar_offers;
+        self.avatar_refreshes = self.effects.avatar_refreshes;
+        self.offers = if forbidden {
+            Vec::new()
+        } else {
+            sample(&self.alternates, count, rng)
+        };
+        self.state = if self.offers.is_empty() {
+            RunState::ReadySelectCard
+        } else {
+            RunState::ReadySelectAvatar
         };
     }
 
-    /// The fight 29804 entered starts on arriving in its dungeon.
+    pub(crate) fn reroll_avatars(&mut self, rng: &mut WorldRng) -> Result<(), Retcode> {
+        if self.state != RunState::ReadySelectAvatar {
+            return Err(Retcode::FAIL);
+        }
+
+        let Some(left) = self.avatar_refreshes.checked_sub(1) else {
+            return Err(Retcode::ROLE_COMBAT_REFRESH_COUNT_NOT_ENOUGH);
+        };
+
+        self.offer_avatars(false, rng);
+        self.avatar_refreshes = left;
+
+        Ok(())
+    }
+
+    /// The offered alternate at `index` joins the Principal Cast.
+    pub(crate) fn pick_avatar(&mut self, index: u32) -> Result<CastSource, Retcode> {
+        if self.state != RunState::ReadySelectAvatar {
+            return Err(Retcode::FAIL);
+        }
+
+        let index = usize::try_from(index).map_err(|_| Retcode::FAIL)?;
+        let source = *self.offers.get(index).ok_or(Retcode::FAIL)?;
+
+        self.join(source);
+        self.offers.clear();
+        self.state = RunState::ReadySelectCard;
+
+        Ok(source)
+    }
+
+    /// The first offer joins when the player goes on without picking.
+    pub(crate) fn settle_avatar_pick(&mut self) -> bool {
+        self.pick_avatar(0).is_ok()
+    }
+
+    pub(crate) fn join(&mut self, source: CastSource) {
+        self.alternates.retain(|other| *other != source);
+        self.principal.push(Member::fresh(source));
+    }
+
+    pub(crate) fn join_random(&mut self, count: u32, rng: &mut WorldRng) {
+        for source in sample(&self.alternates, count, rng) {
+            self.join(source);
+        }
+    }
+
+    /// Every member of the act's team spends one vigor.
+    fn spend_vigor(&mut self) {
+        for member in &mut self.principal {
+            if self.team.contains(&member.source.avatar()) {
+                member.used += 1;
+            }
+        }
+    }
+
+    pub(crate) fn restore_vigor(&mut self, members: u32, vigor: u32, rng: &mut WorldRng) {
+        let spent: Vec<AvatarId> = self
+            .principal
+            .iter()
+            .filter(|member| member.used > 0)
+            .map(|member| member.source.avatar())
+            .collect();
+        let picked = sample(&spent, members, rng);
+
+        for member in &mut self.principal {
+            if picked.contains(&member.source.avatar()) {
+                member.used = member.used.saturating_sub(vigor);
+            }
+        }
+    }
+
+    /// Up to `count` members out of vigor go back to the Alternate Cast.
+    pub(crate) fn recall_spent(&mut self, count: u32) {
+        for _ in 0..count {
+            let spent = self
+                .principal
+                .iter()
+                .position(|member| member.used >= VIGOR);
+            let Some(index) = spent else {
+                return;
+            };
+
+            let member = self.principal.remove(index);
+            self.alternates.push(member.source);
+        }
+    }
+
+    /// The fight the start fight request entered starts on arriving in its dungeon.
     ///
     /// A die retry's rejoin keeps it.
     pub(crate) fn arrive(&mut self, dungeon: DungeonId) -> bool {
-        if self.fight != Fight::Entering(dungeon) {
+        let Fight::Entering(entered, act) = self.fight else {
+            return false;
+        };
+        if entered != dungeon {
             return false;
         }
 
         self.fight = Fight::UnderWay;
+        self.act = act;
         self.state = RunState::ReadyEnterFight;
+        self.events.clear();
+        self.picked = None;
 
         true
     }
@@ -183,6 +417,19 @@ impl Run {
 
     pub(crate) fn is_finished(&self) -> bool {
         matches!(self.state, RunState::WaitAllFinish | RunState::AllFinish)
+    }
+
+    /// The run's stars, arcana acts included, which its medals count.
+    pub(crate) fn medal_count(&self) -> u32 {
+        let tarots = self.tarots.iter().filter(|act| act.has_star).count();
+
+        u32::try_from(self.star_rounds.len() + tarots).unwrap_or(u32::MAX)
+    }
+
+    pub(crate) fn won_tarots(&self) -> u32 {
+        let won = self.tarots.iter().filter(|act| act.is_won).count();
+
+        u32::try_from(won).unwrap_or(u32::MAX)
     }
 
     /// The coin after `delta`, `None` when it stays.
@@ -222,71 +469,192 @@ pub(crate) struct RoleCombat {
 
 #[cfg(test)]
 mod tests {
-    use open_shen_types::AvatarId;
-
     use super::*;
+    use crate::testing::*;
+
+    fn rng() -> WorldRng {
+        WorldRng::from_seed(11)
+    }
+
+    /// Wins the act `run` stands in, with its star when `has_star`.
+    fn win(run: &mut Run, tarot: u32, has_star: bool) {
+        run.act = Act { level: FIRST_LEVEL, round: run.next_round(), tarot };
+        run.move_on(&role_combat_tables(), has_star, &mut rng());
+    }
 
     #[test]
-    fn a_new_run_picks_its_cards_for_act_one_with_its_cast_and_no_coin() {
-        let cast = vec![CastSource::Own(AvatarId(10_000_089))];
-
-        let run = Run::start(ScheduleId(31), DifficultyId(127), cast.clone());
+    fn a_new_run_opens_with_its_difficulty_s_coin_and_picks_its_events() {
+        let run = run_at_start();
 
         assert_eq!(run.state, RunState::ReadySelectCard);
         assert_eq!(
-            (run.schedule, run.difficulty),
-            (ScheduleId(31), DifficultyId(127))
+            (run.coin, run.won_rounds, run.act.level),
+            (OPENING_COIN, 0, 0)
         );
-        assert_eq!(run.cast, cast);
-        assert_eq!(run.coin, 0);
-        assert_eq!((run.act, run.team.len(), run.fight), (1, 0, Fight::Idle));
-        assert!(run.levels.is_empty());
+        assert_eq!((run.principal.len(), run.alternates.len()), (2, 1));
     }
 
     #[test]
-    fn an_act_s_rolled_level_is_found_by_its_index_and_a_zero_is_none() {
-        let mut run = run_with_coin(0);
-        run.levels = vec![911, 0];
+    fn each_alternate_past_the_count_opens_with_more_coin_up_to_the_limit() {
+        let tables = role_combat_tables();
+        let row = tables.difficulties.get(DIFFICULTY).unwrap();
+        let opened = |alternates: u32| {
+            let cast = Cast {
+                principal: Vec::new(),
+                alternates: (0..alternates)
+                    .map(|index| CastSource::Own(AvatarId(index)))
+                    .collect(),
+            };
 
-        let rolled = [0, 1, 2, 3].map(|act_index| run.rolled_level(act_index));
+            Run::start(ScheduleId(SCHEDULE), row, cast).coin
+        };
 
-        assert_eq!(rolled, [None, Some(911), None, None]);
+        let extra = EXTRA_ALTERNATE_COIN;
+        assert_eq!(opened(0), OPENING_COIN);
+        assert_eq!(opened(ALTERNATE_COUNT + 1), OPENING_COIN + extra);
+        assert_eq!(opened(ALTERNATE_COUNT + 9), OPENING_COIN + 2 * extra);
     }
 
-    const ACT_DUNGEON: DungeonId = DungeonId(149);
+    #[test]
+    fn a_won_round_counts_its_star_opens_its_arcana_act_and_offers_the_alternates() {
+        let mut run = run_at_start();
+
+        win(&mut run, 0, true);
+
+        assert_eq!((run.won_rounds, &run.star_rounds[..]), (1, &[1][..]));
+        assert_eq!(run.state, RunState::ReadySelectAvatar);
+        assert_eq!(run.offers, [CastSource::Own(ALTERNATE)]);
+        assert_eq!(
+            run.tarots,
+            [TarotAct { level: TAROT_LEVEL, ..TarotAct::default() }]
+        );
+        let acts = [
+            Act { level: SECOND_LEVEL, round: 2, tarot: 0 },
+            Act { level: TAROT_LEVEL, round: 2, tarot: 1 },
+        ];
+        assert_eq!(run.fights(), acts);
+    }
+
+    #[test]
+    fn a_won_arcana_act_counts_apart_and_leaves_the_round_to_be_fought() {
+        let mut run = run_at_start();
+        win(&mut run, 0, false);
+        run.settle_avatar_pick();
+
+        win(&mut run, 1, true);
+
+        assert_eq!(
+            (run.won_rounds, run.won_tarots(), run.medal_count()),
+            (1, 1, 1)
+        );
+        assert_eq!(
+            run.fights(),
+            [Act { level: SECOND_LEVEL, round: 2, tarot: 0 }]
+        );
+    }
+
+    #[test]
+    fn the_last_round_s_win_waits_on_all_finish() {
+        let mut run = run_at_start();
+        win(&mut run, 0, false);
+
+        win(&mut run, 0, false);
+
+        assert_eq!((run.won_rounds, run.state), (2, RunState::WaitAllFinish));
+        assert!(run.is_finished());
+    }
+
+    #[test]
+    fn without_an_alternate_left_a_win_goes_straight_to_the_events() {
+        let mut run = run_at_start();
+        run.alternates.clear();
+
+        win(&mut run, 0, false);
+
+        assert_eq!(run.state, RunState::ReadySelectCard);
+    }
+
+    #[test]
+    fn a_picked_alternate_joins_and_the_run_goes_on_to_its_events() {
+        let mut run = run_at_start();
+        win(&mut run, 0, false);
+
+        assert_eq!(run.pick_avatar(4), Err(Retcode::FAIL));
+        assert_eq!(run.pick_avatar(0), Ok(CastSource::Own(ALTERNATE)));
+
+        assert_eq!(
+            (run.principal.len(), run.state),
+            (3, RunState::ReadySelectCard)
+        );
+        assert!(run.alternates.is_empty() && run.offers.is_empty());
+    }
+
+    #[test]
+    fn a_reroll_of_the_offers_needs_a_refresh() {
+        let mut run = run_at_start();
+        win(&mut run, 0, false);
+        let refused = run.reroll_avatars(&mut rng());
+        run.avatar_refreshes = 1;
+
+        let taken = run.reroll_avatars(&mut rng());
+
+        assert_eq!(refused, Err(Retcode::ROLE_COMBAT_REFRESH_COUNT_NOT_ENOUGH));
+        assert_eq!((taken, run.avatar_refreshes), (Ok(()), 0));
+    }
+
+    #[test]
+    fn a_win_spends_the_team_s_vigor_and_caches_restore_or_recall_it() {
+        let mut run = run_at_start();
+        run.team = vec![FURINA];
+        win(&mut run, 0, false);
+        win(&mut run, 0, false);
+        let used = |run: &Run| -> Vec<u32> { run.principal.iter().map(|m| m.used).collect() };
+        let spent = used(&run);
+        let mut recalled = run.clone();
+
+        run.restore_vigor(2, 1, &mut rng());
+        recalled.recall_spent(1);
+
+        assert_eq!((spent, used(&run)), (vec![2, 0], vec![1, 0]));
+        assert!(recalled.alternates.contains(&CastSource::Own(FURINA)));
+    }
+
+    #[test]
+    fn a_picked_arcana_act_is_entered_and_a_lost_one_is_entered_again() {
+        let mut run = run_at_start();
+        win(&mut run, 0, false);
+        run.settle_avatar_pick();
+        run.draw_events(&role_combat_tables(), &mut rng());
+        run.picked = Some(1);
+
+        let arcana = run.next_act().unwrap();
+        run.fight = Fight::Entering(ACT_DUNGEON, arcana);
+        let started = run.arrive(ACT_DUNGEON);
+        run.end_act(ActOutcome::Fail);
+
+        assert!(started && arcana.is_tarot());
+        assert_eq!(run.next_act(), Some(arcana));
+    }
+
+    #[test]
+    fn the_fight_starts_once_and_only_in_the_dungeon_entered() {
+        let act = Act { level: FIRST_LEVEL, round: 1, tarot: 0 };
+        let mut run = run_at_start();
+        run.fight = Fight::Entering(ACT_DUNGEON, act);
+
+        let elsewhere = run.arrive(DungeonId(999));
+        let there = run.arrive(ACT_DUNGEON);
+        let again = run.arrive(ACT_DUNGEON);
+
+        assert_eq!((elsewhere, there, again), (false, true, false));
+        assert_eq!((run.act, run.state), (act, RunState::ReadyEnterFight));
+    }
 
     fn under_way() -> Run {
-        let mut run = run_with_coin(0);
-        run.fight = Fight::Entering(ACT_DUNGEON);
-        run.arrive(ACT_DUNGEON);
+        let mut run = run_at_start();
+        run.fight = Fight::UnderWay;
 
         run
-    }
-
-    #[test]
-    fn arriving_in_the_entered_act_readies_the_run_for_its_fight_once() {
-        let mut run = run_with_coin(0);
-        run.fight = Fight::Entering(ACT_DUNGEON);
-
-        let started = run.arrive(ACT_DUNGEON);
-        let rejoined = run.arrive(ACT_DUNGEON);
-
-        assert_eq!((started, rejoined), (true, false));
-        assert_eq!(run.state, RunState::ReadyEnterFight);
-    }
-
-    #[test]
-    fn the_fight_starts_on_arriving_in_the_dungeon_29804_entered() {
-        let mut elsewhere = run_with_coin(0);
-        elsewhere.fight = Fight::Entering(ACT_DUNGEON);
-        let mut unentered = run_with_coin(0);
-
-        elsewhere.arrive(DungeonId(150));
-        unentered.arrive(ACT_DUNGEON);
-
-        assert_eq!(under_way().fight, Fight::UnderWay);
-        assert_eq!(elsewhere.fight, Fight::Entering(ACT_DUNGEON));
-        assert_eq!(unentered.fight, Fight::Idle);
     }
 
     #[test]
@@ -296,146 +664,39 @@ mod tests {
         let won = run.end_act(ActOutcome::Success);
         let again = run.end_act(ActOutcome::Success);
 
-        assert_eq!((won, again), (Some(1), None));
-        assert_eq!((run.act, run.fight), (1, Fight::Idle));
+        assert!(won.is_some() && again.is_none());
+        assert_eq!(run.fight, Fight::Idle);
     }
 
     #[test]
-    fn a_lost_act_keeps_the_fight_for_a_retry_until_the_act_is_left() {
-        let mut run = under_way();
+    fn a_lost_act_keeps_the_fight_until_it_is_left_and_a_quit_one_does_not() {
+        let mut lost = under_way();
+        let mut quit = under_way();
 
-        let lost = run.end_act(ActOutcome::Fail);
-        let retried = run.clone().end_act(ActOutcome::Success);
-        run.leave();
+        lost.end_act(ActOutcome::Fail);
+        quit.end_act(ActOutcome::Cancel);
 
-        assert_eq!((lost, retried), (None, Some(1)));
-        assert_eq!((run.act, run.fight), (1, Fight::Idle));
-    }
-
-    #[test]
-    fn a_quit_act_ends_the_fight_and_keeps_the_act() {
-        let mut run = under_way();
-
-        assert_eq!(run.end_act(ActOutcome::Cancel), None);
-        assert_eq!((run.act, run.fight), (1, Fight::Idle));
-    }
-
-    #[test]
-    fn leaving_a_scene_on_the_way_into_the_act_keeps_the_entry() {
-        let mut run = run_with_coin(0);
-        run.fight = Fight::Entering(ACT_DUNGEON);
-
-        run.leave();
-
-        assert_eq!(run.fight, Fight::Entering(ACT_DUNGEON));
-    }
-
-    #[test]
-    fn a_win_with_no_fight_under_way_reports_nothing() {
-        let mut entering = run_with_coin(0);
-        entering.fight = Fight::Entering(ACT_DUNGEON);
-
-        assert_eq!(run_with_coin(0).end_act(ActOutcome::Success), None);
-        assert_eq!(entering.end_act(ActOutcome::Success), None);
-    }
-
-    fn act_rows(count: u32) -> MultiTable<RoleCombatActRow> {
-        let row = |act_index| RoleCombatActRow {
-            schedule_id: 31,
-            difficulty_id: 127,
-            act_index,
-            dungeon_id: Some(ACT_DUNGEON),
-            ..RoleCombatActRow::default()
-        };
-        MultiTable::from_rows("acts", (1..=count).map(row).collect())
-    }
-
-    #[test]
-    fn a_won_act_counts_its_round_and_moves_on_to_pick_an_avatar_while_a_next_row_exists() {
-        let mut run = run_with_coin(0);
-
-        run.move_on(&act_rows(2));
-
-        assert_eq!((run.act, run.state), (2, RunState::ReadySelectAvatar));
-        assert!(!run.is_finished());
-    }
-
-    #[test]
-    fn winning_the_last_act_with_a_row_waits_on_all_finish() {
-        let mut run = run_with_coin(0);
-
-        run.move_on(&act_rows(1));
-
-        assert_eq!((run.act, run.state), (2, RunState::WaitAllFinish));
-        assert!(run.is_finished());
-    }
-
-    #[test]
-    fn the_pick_states_stay_ready_enter_fight_while_nothing_is_offered() {
-        let wire = RunState::ALL.map(RunState::wire);
-
-        let expected = [
-            RoleCombatState::NONE,
-            RoleCombatState::READY_ENTER_FIGHT,
-            RoleCombatState::READY_ENTER_FIGHT,
-            RoleCombatState::READY_ENTER_FIGHT,
-            RoleCombatState::ALL_FINISH,
-            RoleCombatState::WAIT_ALL_FINISH,
-        ];
-        assert_eq!(wire, expected);
+        assert_eq!((lost.fight, quit.fight), (Fight::UnderWay, Fight::Idle));
+        lost.leave();
+        assert_eq!(lost.fight, Fight::Idle);
     }
 
     #[test]
     fn only_a_run_waiting_on_all_finish_finishes_on_leaving_the_act() {
-        let mut waiting = run_with_coin(0);
+        let mut waiting = run_at_start();
         waiting.state = RunState::WaitAllFinish;
-        let mut ready = run_with_coin(0);
 
-        assert!(waiting.finish_waiting());
-        assert!(!waiting.finish_waiting());
-        assert!(!ready.finish_waiting());
-        assert_eq!(
-            (waiting.state, ready.state),
-            (RunState::AllFinish, RunState::ReadySelectCard)
-        );
-    }
-
-    #[test]
-    fn every_ready_state_may_enter_the_act_and_the_rest_may_not() {
-        let ready = RunState::ALL.map(RunState::is_ready);
-
-        assert_eq!(ready, [false, true, true, true, false, false]);
-    }
-
-    fn run_with_coin(coin: u32) -> Run {
-        let cast = vec![CastSource::Own(AvatarId(10_000_089))];
-        let mut run = Run::start(ScheduleId(31), DifficultyId(127), cast);
-        run.coin = coin;
-
-        run
-    }
-
-    #[test]
-    fn a_coin_change_moves_the_coin_and_reports_the_new_amount() {
-        let mut run = run_with_coin(40);
-
-        assert_eq!(run.change_coin(20), Ok(Some(60)));
-        assert_eq!(run.change_coin(-60), Ok(Some(0)));
-        assert_eq!(run.coin, 0);
-    }
-
-    #[test]
-    fn a_zero_change_reports_nothing() {
-        let mut run = run_with_coin(40);
-
-        assert_eq!(run.change_coin(0), Ok(None));
-        assert_eq!(run.coin, 40);
+        assert!(waiting.finish_waiting() && !waiting.finish_waiting());
+        assert!(!run_at_start().finish_waiting());
+        assert_eq!(waiting.state, RunState::AllFinish);
     }
 
     #[test]
     fn a_coin_change_past_either_bound_is_refused_and_leaves_the_coin() {
-        let mut short = run_with_coin(10);
-        let mut full = run_with_coin(u32::MAX);
+        let mut short = run_at_start();
+        short.coin = 10;
+        let mut full = run_at_start();
+        full.coin = u32::MAX;
 
         assert_eq!(
             short.change_coin(-11),
@@ -445,33 +706,23 @@ mod tests {
             full.change_coin(1),
             Err(Retcode::ROLE_COMBAT_COIN_EXCEED_LIMIT)
         );
-        assert_eq!((short.coin, full.coin), (10, u32::MAX));
-    }
-
-    #[test]
-    fn a_delta_past_i64_is_refused_by_its_sign() {
-        let mut run = run_with_coin(10);
-
         assert_eq!(
-            run.change_coin(i64::MAX),
-            Err(Retcode::ROLE_COMBAT_COIN_EXCEED_LIMIT)
-        );
-        assert_eq!(
-            run.change_coin(i64::MIN),
+            short.change_coin(i64::MIN),
             Err(Retcode::ROLE_COMBAT_COIN_NOT_ENOUGH)
         );
-        assert_eq!(run.coin, 10);
+        assert_eq!((short.coin, full.coin), (10, u32::MAX));
+        assert_eq!(
+            (short.change_coin(0), short.change_coin(5)),
+            (Ok(None), Ok(Some(15)))
+        );
     }
 
     #[test]
     fn run_states_round_trip_through_their_wire_values() {
         for state in RunState::ALL {
             assert_eq!(RunState::from_wire(state as u32), state);
+            assert_eq!(state.wire().0, state as i32);
         }
         assert_eq!(RunState::from_wire(99), RunState::None);
-        assert_eq!(
-            RunState::ReadyEnterFight.wire(),
-            RoleCombatState::READY_ENTER_FIGHT
-        );
     }
 }
