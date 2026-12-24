@@ -216,6 +216,10 @@ pub(crate) static CONDS: &[CondHandler] = &[
         items::pack_have_item_with_id,
     ),
     recovered(
+        QuestCondType::AbyssWarLevelStateEqual,
+        state::abyss_war_level_state_equal,
+    ),
+    recovered(
         QuestCondType::GroupGadgetStateEquals,
         player::group_gadget_state_equals,
     ),
@@ -443,8 +447,8 @@ mod tests {
         QuestContentType::PlaceNotOccupied,
     ];
 
-    /// Post-3.4 rows recovered from the 7.2 client's talk cond evaluator.
-    const RECOVERED_CONDS: [QuestCondType; 19] = [
+    /// Post-3.4 rows recovered from the client's talk cond evaluator, or from their content sibling.
+    const RECOVERED_CONDS: [QuestCondType; 20] = [
         QuestCondType::PackHaveAnyItem,
         QuestCondType::StateInterval,
         QuestCondType::ItemNumEqual,
@@ -457,6 +461,7 @@ mod tests {
         QuestCondType::InVehicle,
         QuestCondType::InVehicleByFeaturetag,
         QuestCondType::PackHaveItemWithId,
+        QuestCondType::AbyssWarLevelStateEqual,
         QuestCondType::GroupGadgetStateEquals,
         QuestCondType::WorldLevelReach,
         QuestCondType::PlayerHaveAvatar,

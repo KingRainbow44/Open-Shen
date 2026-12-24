@@ -84,8 +84,9 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
   `PLAYER_*_AVATAR` kinds (an avatar id or a feature tag of the avatar row's tag group; trial and
   mirror avatars count when `params[2]` is positive, fallen team members when `params[3]` is).
 - `cond/state.rs`: `STATE_EQUAL`, `STATE_NOT_EQUAL` (a quest never accepted reads `None`; the
-  recovered `QUEST_STATE_NOT_EQUAL` runs it too) and the recovered `STATE_INTERVAL` (`params[0]`
-  started or finished, `params[1]` not finished or failed).
+  recovered `QUEST_STATE_NOT_EQUAL` runs it too), the recovered `STATE_INTERVAL` (`params[0]`
+  started or finished, `params[1]` not finished or failed) and the assumed
+  `ABYSS_WAR_LEVEL_STATE_EQUAL` (a level's state in `ExecState`).
 - `cond/vars.rs`: `QUEST_VAR_*` on the accepting quest's parent, `QUEST_GLOBAL_VAR_*`, the
   recovered `_NOT_EQUAL` of each included.
 - `config.rs`: `QuestConfig` (`[game.quest]`, inserted by the game): `strict_unsupported_cond`,

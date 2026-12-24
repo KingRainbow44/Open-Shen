@@ -4022,3 +4022,10 @@ under its own feature (QST-214 for `PRESENT_AT_SPECIFIC_SCENE`, and so on).
   - A main's record going away no longer moves the content; its start still does.
   Tests `a_main_meets_state_0_only_while_it_is_under_way`, `a_step_on_state_0_waits_until_its_main_starts`
   and `a_main_dropped_moves_no_step_waiting_on_its_state_0`. In-game: QST-286 and QST-323.
+- [12-24-2026] (05:38:00) `QUEST_COND_ABYSS_WAR_LEVEL_STATE_EQUAL` on `feat/abyss-war-level-cond`: `[level, state]`
+  over the levels in `ExecState`, as its content sibling reads them (I). The 7.3 client can't tell more: its
+  evaluator (0x14E3CB1E0) sends kinds 145 to 147 to the answer false, so only the server reads the kind. The
+  state comes from `QuestAbyssWarStartLevelReq` (7.3 7334, running from then on) and goes out in the level list of
+  `QuestAbyssWarDataNotify` (7.3 25757). 5011 and 5012 tell the hotspot the
+  player picked by it. A server without the kind counts it met, so both branches start there as before.
+
