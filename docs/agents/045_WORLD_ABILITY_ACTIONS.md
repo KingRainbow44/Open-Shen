@@ -772,9 +772,8 @@ calls").
     none, the overall row's gadget spawns there, its appear carrying the state. One train per caller
     and scene, not saved; it despawns when its caller leaves the scene (a scene change, a logout or
     leaving co-op), as a client gadget does.
-  - The server moves the train only on a call. If the 7.2 client sends no move for the train
-    while it runs, a ride further than its remote vision range from the call point drops it
-    from the server's view (CMB-173's riding check).
+  - The server moves the train on a call, and while it runs by the moves its client sends ("Quest
+    trains").
 - Client recovery (static read of the 7.2 client, 12-02):
   - A state's `route_id` is a curve id: the train apply (0x14C807870) loads the
     `MoleMole.Config.ConfigCurve` of that id (0x150A5AC40, the curve containers' id map at
@@ -794,8 +793,7 @@ calls").
     the `SceneTimeNotify` handler (0x1507E0AB0) sets from `scene_time`, in ms, not unix ms.
   - Unrecovered: what a route line holds (the `FOBELMAOAFE` reading above) and which overall
     column is the called train.
-- Not built: the server moving the train entity along its route (the client runs it from the
-  state), the train's server global values (`SGV_SnezhnayaTrain_PlayerCallingStop` and the
+- Not built: the train's server global values (`SGV_SnezhnayaTrain_PlayerCallingStop` and the
   rest) and the other overall columns.
 - Tests: resources (the row shapes, a bad route id, the lookups, the curves absent, written,
   repeated or with an unknown field in a row or a point); world-ability (the action's body);
@@ -804,6 +802,46 @@ calls").
   with its position and viewers, a move out of sight, one train per caller, the despawn on leaving,
   the 24039 handler and its refusal, no train in a domain, a station train's appear); game (the
   switch in the preset). In-game: CMB-173's checks.
+
+### Quest trains
+
+A quest's train is a group gadget of its own id with a station train's model (74058007 in main
+77689's group 133712209). It has to stand on the rails with a train state, leave when the group
+script says so and stay in its rider's view. Static read of the 7.3 client:
+
+- The train runs its route lines in order, and the curves of a line in order, each from its first
+  point to its last. A line that ends leaves the train standing until
+  `SnezhnayaTrainChangeToNextGraph` puts it on the first point of the next one; on the last line
+  that does nothing. The curves carry the speed at each point: about 1 m/s where a leg starts,
+  16 between stations. So the server picks the way by the lines it sends, and no leg runs
+  backwards by itself (one ability mixin can turn a gadget round, no train ability has it).
+- A state is applied as it stands: the train jumps to the route, point and progress it names. Only
+  a `start_time` less than a second old moves it on. So a state sent late has to name the place the
+  train is at.
+- Every 301 ms the client with authority over the train sends its position, rotation and state in
+  the combat invoke `SYNC_TRANSFORM` (`EvtSyncTransform`). World-scene's `on_sync_transform` already
+  moves the entity by it, so the server follows a ride without running one of its own.
+
+Design:
+
+- Resources, `Server/SnezhnayaTrainRide.json` (optional): `{"groupId", "configId", "legs"}`, `legs`
+  being `SnezhnayaTrackToCurveConfigData` ids in run order. It names where a quest's train goes,
+  which nothing in the client's data does. A train listed twice fails the load.
+- World-gadget, `snezhnaya_train/ride.rs`:
+  - At spawn, a group's `CurveMoveGadget` gets a state when its row's legs, or without a row the leg
+    under it, pass within 5 m: one line holding all the curves, so it runs through without a stop
+    between, the nearest point and progress, the speed of the scene's tracks, stopped. A track's
+    own station train without a row stays under `station_train_state`.
+  - A `ServerUpdateGlobalValueNotify` that raises `SnezhnayaTrain_Running_State` on a standing train
+    starts it: `is_started`, `start_time` now, and `SnezhnayaTrainStateNotify` to its viewers.
+    World-ability raises `GlobalValueUpdated` for each such notify.
+  - The appear of a running train names the place on its line nearest to its server position, from
+    now, so a player who comes late or reloads sees it where it is.
+- Tests: the ride rows; the nearest place on a curve, across curves and past its ends; the state
+  with a row, without one, off the rails and on a station train; the start and what doesn't start
+  one; a running train's appear after a move. A real client has to show the ride itself.
+- Not built: `EvtSyncTransform.train_state` is not in our protocol's base message, so a co-op guest
+  gets the train's position but not its place on the curve and follows it by position.
 
 ### Human-dragon phlogiston ball pick
 
