@@ -1778,7 +1778,7 @@ fn the_b6_fail_content_mains_report_the_fail_kinds() {
 }
 
 /// Forced play loops on their rollback execs, as 7011's does.
-const B6_ROLLBACK_LOOP_MAINS: [u32; 5] = [75136, 75285, 76096, 76098, 79062];
+const B6_ROLLBACK_LOOP_MAINS: [u32; 6] = [75136, 75180, 75285, 76096, 76098, 79062];
 
 /// Forcing steps never ends these: another main's var, rowless entrances or no `finishParent`.
 const B6_UNFORCEABLE_MAINS: [u32; 6] = [73524, 75016, 75179, 76082, 77104, 77242];
