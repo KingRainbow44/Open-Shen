@@ -22,10 +22,10 @@ use open_shen_resources::{
     AvatarSkillDepotRow, AvatarSkillRow, AvatarTables, CatalogRow, CatalogType, CityRow,
     DropTables, DungeonEntryRow, DungeonTables, EntityAbility, ExplorationTables,
     FeatureTagGroupRow, FeatureTagGroups, GlobalWatcherRow, InvestigationMonsterRow, ItemTables,
-    MaterialRow, MonsterCategory, PushTipsRow, ReliquaryRow, ResourcePack, RewardRow, ScenePoint,
-    ScenePointKind, ScenePoints, SceneRow, SceneTables, Table, TransPointType, TriggerConfig,
-    TypeName, WatcherPredicate, WatcherPredicateType, WatcherTables, WatcherTriggerType, WeaponRow,
-    WeaponTables, WorldAreaRow, WorldAreaType, WorldWatcherRow,
+    LocalLegendRewardRow, LocalLegendRow, MaterialRow, MonsterCategory, PushTipsRow, ReliquaryRow,
+    ResourcePack, RewardRow, ScenePoint, ScenePointKind, ScenePoints, SceneRow, SceneTables, Table,
+    TransPointType, TriggerConfig, TypeName, WatcherPredicate, WatcherPredicateType, WatcherTables,
+    WatcherTriggerType, WeaponRow, WeaponTables, WorldAreaRow, WorldAreaType, WorldWatcherRow,
 };
 use open_shen_types::{
     AvatarId, ClientSeq, DungeonId, ElementType, EquipType, GadgetId, Guid, ItemCount, ItemId,
@@ -533,6 +533,23 @@ impl Harness {
         let mut pack = test_pack();
         pack.set_watcher(WatcherTables {
             worlds: Table::from_rows("WorldWatcherConfigData.json", rows).unwrap(),
+            ..watcher_tables()
+        });
+
+        Self::with_pack(pack)
+    }
+
+    /// `with_world_watchers` with a Valiant Chronicles table besides.
+    pub fn with_legends(
+        watchers: Vec<WorldWatcherRow>,
+        legends: Vec<LocalLegendRow>,
+        rewards: Vec<LocalLegendRewardRow>,
+    ) -> Self {
+        let mut pack = test_pack();
+        pack.set_watcher(WatcherTables {
+            worlds: Table::from_rows("world watchers", watchers).unwrap(),
+            local_legends: Table::from_rows("legends", legends).unwrap(),
+            local_legend_rewards: Table::from_rows("legend rewards", rewards).unwrap(),
             ..watcher_tables()
         });
 

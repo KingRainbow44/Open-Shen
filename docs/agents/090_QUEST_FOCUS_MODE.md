@@ -191,3 +191,6 @@ Tests:
   (419), a rollback re-accepts a flagged row's step past its conds, focus ends after any drain
   that leaves its main not live (the login refresh included), launches refuse in multiplayer (421)
   and while another main is focused (417), and a step left unstarted answers `FAIL`.
+- [12-23-2026] (19:20:00) The menu's own switch (7.3 7568 and 21496) starts a focus that names the
+  quests in the way, plan 102 (QST-317). A focused main's steps start whoever holds their NPCs, and a
+  quick launch with focus does too.

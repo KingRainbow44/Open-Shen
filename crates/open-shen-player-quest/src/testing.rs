@@ -2,6 +2,7 @@
 
 use std::collections::{BTreeMap, HashMap};
 use std::sync::Arc;
+use std::time::Duration;
 
 use open_shen_ecs::prelude::*;
 use open_shen_ecs::world::WorldInit;
@@ -12,12 +13,12 @@ use open_shen_player_core::intent::TransferPlayer;
 use open_shen_player_core::team::facts::WorldFacts;
 use open_shen_proto::{MessageKind, Packet};
 use open_shen_resources::{
-    AbyssWarLevelRow, AcceptData, AnecdoteAreaRow, AnecdoteRow, AvatarInappropriateNameRow,
-    AvatarRenameRow, AvatarRow, AvatarSkillDepotRow, AvatarSkillRow, AvatarTables, ChapterRow,
-    CheckBonusCondType, CityRow, CityTaskOpenRow, ConstValueRow, ConstValues, CoopCgRow,
-    CoopCgType, CoopChapterRow, CoopCond, CoopCondType, CoopPointRow, CoopPointType, CoopRewardRow,
-    CoopTables, CoopTempVar, DailyAttendanceConfig, DailyFinishType, DailyTaskAction,
-    DailyTaskActionType, DailyTaskCondType, DailyTaskDrop, DailyTaskFinishExecRow,
+    AbyssWarLevelRow, AcceptData, AnecdoteAreaRow, AnecdoteRow, AnecdoteRules,
+    AvatarInappropriateNameRow, AvatarRenameRow, AvatarRow, AvatarSkillDepotRow, AvatarSkillRow,
+    AvatarTables, ChapterRow, CheckBonusCondType, CityRow, CityTaskOpenRow, ConstValueRow,
+    ConstValues, CoopCgRow, CoopCgType, CoopChapterRow, CoopCond, CoopCondType, CoopPointRow,
+    CoopPointType, CoopRewardRow, CoopTables, CoopTempVar, DailyAttendanceConfig, DailyFinishType,
+    DailyTaskAction, DailyTaskActionType, DailyTaskCondType, DailyTaskDrop, DailyTaskFinishExecRow,
     DailyTaskLevelRow, DailyTaskPoolRow, DailyTaskRewardRow, DailyTaskRow, DailyTaskTables,
     DailyTaskType, DropCountLimits, DropTables, DungeonRow, DungeonTables, GadgetTables,
     GcgGameGroupRow, GcgTables, InferenceAction, InferenceActionType, InferenceConclusionRow,
@@ -26,12 +27,13 @@ use open_shen_resources::{
     MapLayerFloorRow, MapLayerGroupRow, MapLayerRow, MaterialRow, MaterialType, MultiTable,
     OpenStateRow, OverlaySource, PersonalLineRow, PlayMode, ProfilePictureRow,
     ProfilePictureUnlockType, QuestCheckBonusCond, QuestCheckBonusRow, QuestCheckRow, QuestCond,
-    QuestCondType, QuestContent, QuestContentType, QuestElemSample, QuestExec, QuestExecType,
-    QuestGlobalVarRow, QuestGuide, QuestResCollectionRow, QuestTables, QuickLaunchRow,
-    RandomElemRow, RandomEntranceRow, RandomQuestCond, RandomQuestContent, RandomQuestElem,
-    RandomQuestRow, RandomTemplateRow, ResourcePack, RewardControlRow, RewardRow, ScenePoint,
-    ScenePointKind, ScenePoints, SceneRow, SceneTables, SceneTagRow, SubQuestRow, Table,
-    TransPointType, TribalChapterRow, TypeName, WeaponTables, WorldAreaRow, WorldAreaType,
+    QuestCondType, QuestContent, QuestContentType, QuestElemSample, QuestEventArchiveRow,
+    QuestEventsGivingRow, QuestEventsRow, QuestExec, QuestExecType, QuestGlobalVarRow, QuestGuide,
+    QuestResCollectionRow, QuestTables, QuickLaunchRow, RandomElemRow, RandomEntranceRow,
+    RandomQuestCond, RandomQuestContent, RandomQuestElem, RandomQuestRow, RandomTemplateRow,
+    ResourcePack, RewardControlRow, RewardRow, ScenePoint, ScenePointKind, ScenePoints, SceneRow,
+    SceneTables, SceneTagRow, SubQuestRow, Table, TransPointType, TribalChapterRow, TypeName,
+    WeaponTables, WorldAreaRow, WorldAreaType,
 };
 use open_shen_types::{
     AvatarId, ChapterId, ClientSeq, ConfigId, DungeonId, ElementType, ItemCount, ItemId, ItemType,
@@ -67,13 +69,16 @@ use crate::{
     ops::{AcceptSource, QuestOp, push},
     reads::WorldReads,
     scripts::{ParentQuestScript, Placement, QuestScript, QuestScripts},
-    state::{ParentQuestState, QuestBook, QuestState},
+    state::{ParentQuest, ParentQuestState, QuestBook, QuestState},
 };
 use open_shen_resources::{
     AbilityTables, BargainRow, FeatureTagGroupRow, FeatureTagGroups, GivingMethod, GivingRow,
     GivingTables, GivingType, HolySoilRegionRow, ItemLimitKey, ItemLimits, NpcRow, NpcTables,
-    OutputLimit, QuestPlaceRow, SubSceneryRow, TalkExec, TalkExecType, TalkRow, TalkTables,
-    TrialAvatarRow, TrialAvatarTemplateRow, VehicleRow, WeaponRow,
+    OutputLimit, QuestPlaceRow, ScheduleBuffRow, ScheduleCond, ScheduleCondType, ScheduleDayKind,
+    ScheduleDayRow, ScheduleEffect, ScheduleEndingRow, ScheduleEventRow, ScheduleOperationRow,
+    ScheduleOption, ScheduleOverallRow, ScheduleStoryRow, ScheduleTables, SubSceneryRow, TalkExec,
+    TalkExecType, TalkRow, TalkTables, TeaPartyOverallRow, TeaPartyRow, TrialAvatarRow,
+    TrialAvatarTemplateRow, VehicleRow, WeaponRow,
 };
 use open_shen_types::{DropId, EntityId, GadgetId, GroupId, ItemLimitType, NpcId, TalkId, Vec3};
 
@@ -90,6 +95,26 @@ pub(crate) const QUEST: QuestId = QuestId(90101);
 /// Accepted once `QUEST` is finished, and finishes the parent.
 pub(crate) const NEXT: QuestId = QuestId(90102);
 pub(crate) const CHAPTER: ChapterId = ChapterId(9001);
+/// 7.3's second event story, here with `MAIN` as its only main.
+pub(crate) const EVENT_ARCHIVE: u32 = 101002;
+/// 7.3's first question of the Fontaine trials, answered by entry 10110 of event 4001.
+pub(crate) const EVENTS_GIVING: u32 = 400_101;
+/// Made up: its finish opens the schedule page.
+pub(crate) const SCHEDULE_MAIN: MainQuestId = MainQuestId(1990);
+pub(crate) const SCHEDULE_OPENER: QuestId = QuestId(199_001);
+/// Made up: mains only a page starts, their first steps without an accept row as in the pack.
+pub(crate) const PAGE_MAIN: MainQuestId = MainQuestId(1991);
+pub(crate) const PAGE_QUEST: QuestId = QuestId(199_101);
+pub(crate) const PAGE_NEXT: QuestId = QuestId(199_102);
+pub(crate) const PAGE_STORY_MAIN: MainQuestId = MainQuestId(1992);
+pub(crate) const PAGE_STORY: QuestId = QuestId(199_201);
+/// 7.3's fan meeting and rest day of the schedule page.
+pub(crate) const FAN_MEETING: u32 = 1;
+pub(crate) const REST: u32 = 4;
+/// 7.3's third tea party and its repeat, here on `PAGE_MAIN` and `PAGE_STORY_MAIN`.
+pub(crate) const TEA_PARTY: u32 = 4;
+pub(crate) const TEA_REPEAT: u32 = 5;
+pub(crate) const PRE_ARCHIVE_QUEST: QuestId = PLACE_WAITER;
 /// Made up: the profile picture `MAIN` unlocks.
 pub(crate) const MAIN_PICTURE: u32 = 990_901;
 /// Made up: `MAIN`'s cutscene key.
@@ -287,13 +312,15 @@ const ABYSS_MAIN: MainQuestId = MainQuestId(986);
 /// 7.2's first two `AnecdoteExcelConfigData` rows, in area 1.
 pub(crate) const ANECDOTE: u32 = 100001;
 pub(crate) const OTHER_ANECDOTE: u32 = 100002;
+/// Whom both are listed under.
+pub(crate) const ANECDOTE_NPC: NpcId = NpcId(9801);
 pub(crate) const ANECDOTE_AREA: u32 = 1;
 /// 7.2's `ANECDOTE_GUIDE_PARENT_QUEST_ID`, which no test main finishes.
 pub(crate) const ANECDOTE_GUIDE: MainQuestId = MainQuestId(72738);
 
 /// Accepted only by a GM, as are the waiters below, and holds `HELD_NPC` and `HELD_PLACE`.
 pub(crate) const HOLDER_QUEST: QuestId = QuestId(98701);
-const HOLDER_MAIN: MainQuestId = MainQuestId(987);
+pub(crate) const HOLDER_MAIN: MainQuestId = MainQuestId(987);
 /// Lists `HELD_NPC` as shared, and is accepted while `SHARE_VAR` is 1.
 pub(crate) const SHARER_QUEST: QuestId = QuestId(98801);
 const SHARER_MAIN: MainQuestId = MainQuestId(988);
@@ -304,7 +331,7 @@ pub(crate) const SECOND_WAITER: QuestId = QuestId(99001);
 const SECOND_WAITER_MAIN: MainQuestId = MainQuestId(990);
 /// Lists `HELD_PLACE` as exclusive.
 pub(crate) const PLACE_WAITER: QuestId = QuestId(99101);
-const PLACE_WAITER_MAIN: MainQuestId = MainQuestId(991);
+pub(crate) const PLACE_WAITER_MAIN: MainQuestId = MainQuestId(991);
 pub(crate) const HELD_NPC: NpcId = NpcId(9870);
 /// `SHARER_QUEST` is accepted while this global var is 1.
 pub(crate) const SHARE_VAR: u32 = 9870;
@@ -1104,6 +1131,9 @@ pub(crate) fn test_tables() -> QuestTables {
         main_row(FAN_AFTER_MAIN, PlayMode::All),
         main_row(COUNTER_MAIN, PlayMode::All),
         main_row(HOLDER_MAIN, PlayMode::All),
+        main_row(SCHEDULE_MAIN, PlayMode::All),
+        main_row(PAGE_MAIN, PlayMode::All),
+        main_row(PAGE_STORY_MAIN, PlayMode::All),
         main_row(SHARER_MAIN, PlayMode::All),
         main_row(WAITER_MAIN, PlayMode::All),
         main_row(SECOND_WAITER_MAIN, PlayMode::All),
@@ -1203,12 +1233,19 @@ pub(crate) fn test_tables() -> QuestTables {
         id,
         area_id: ANECDOTE_AREA,
         places: Vec::new(),
+        lead_npc: ANECDOTE_NPC,
+        npcs: vec![ANECDOTE_NPC],
     });
 
     tables.anecdotes = Table::from_rows("anecdotes", anecdotes.into()).unwrap();
     let area = AnecdoteAreaRow { area_id: ANECDOTE_AREA };
     tables.anecdote_areas = Table::from_rows("anecdote areas", vec![area]).unwrap();
     tables.anecdote_guide = Some(ANECDOTE_GUIDE);
+    tables.anecdote_rules = Some(AnecdoteRules {
+        wish_cooldown: Duration::from_secs(48 * 3600),
+        reward_target: 2,
+        reward: REWARD,
+    });
     let launch = QuickLaunchRow {
         quest_id: QUEST,
         main_quest_id: MAIN,
@@ -1228,6 +1265,35 @@ pub(crate) fn test_tables() -> QuestTables {
         plain_launch(HIGH_QUEST, HIGH_MAIN),
     ];
     tables.quick_launches = Table::from_rows("quick launches", launches).unwrap();
+    let archive = QuestEventArchiveRow {
+        id: EVENT_ARCHIVE,
+        mains: vec![MAIN],
+        pre_quest_id_list: vec![PRE_ARCHIVE_QUEST],
+        open_states: vec![6017],
+    };
+    tables.event_archives = Table::from_rows("event archives", vec![archive]).unwrap();
+    let party = |id, parent_quest_id, start_quest_id, repeats| TeaPartyRow {
+        id,
+        parent_quest_id,
+        start_quest_id,
+        repeats,
+        ..TeaPartyRow::default()
+    };
+    let parties = vec![
+        party(TEA_PARTY, PAGE_MAIN, PAGE_QUEST, 0),
+        party(TEA_REPEAT, PAGE_STORY_MAIN, PAGE_STORY, TEA_PARTY),
+    ];
+    tables.schedule = schedule_tables();
+    tables.tea_parties = Table::from_rows("tea parties", parties).unwrap();
+    tables.tea_party_rules = TeaPartyOverallRow { cd_time: 20 };
+    let events = vec![QuestEventsRow { id: 4001 }];
+    tables.events = Table::from_rows("quest events", events).unwrap();
+    let giving = QuestEventsGivingRow {
+        id: EVENTS_GIVING,
+        event_id: 4001,
+        answers: vec![10110],
+    };
+    tables.events_givings = Table::from_rows("events givings", vec![giving]).unwrap();
     add_random(&mut tables);
 
     tables
@@ -1886,6 +1952,14 @@ pub(crate) const MET_NPC: NpcId = NpcId(501);
 pub(crate) const MET_NPC_FIRST_MET: u32 = 14;
 pub(crate) const UNMET_NPC: NpcId = NpcId(502);
 
+/// Opens anecdotes for the harness player.
+pub(crate) fn finish_anecdote_guide(harness: &mut Harness) {
+    let mut guide = ParentQuest::new(ANECDOTE_GUIDE);
+    guide.state = ParentQuestState::Finished;
+    let mut book = harness.world.get_mut::<QuestBook>(harness.player).unwrap();
+    book.parents.insert(ANECDOTE_GUIDE, guide);
+}
+
 pub(crate) fn test_pack() -> ResourcePack {
     let mut pack = ResourcePack::for_tests("7.2.0");
     let open_state = |id| OpenStateRow { id, ..OpenStateRow::default() };
@@ -2364,8 +2438,142 @@ fn fan_subs(state: &dyn Fn(QuestId, QuestState) -> Vec<QuestCond>) -> Vec<SubQue
     subs
 }
 
+/// 7.3's numbers over three days: a training day, a rest day's story and the last one.
+fn schedule_tables() -> ScheduleTables {
+    let day = |day, kind, story| ScheduleDayRow { day, kind, story };
+    let days = vec![
+        day(1, ScheduleDayKind::TrainingDay, 0),
+        day(2, ScheduleDayKind::RestDay, 1),
+        day(3, ScheduleDayKind::FinalTestDay, 4),
+    ];
+    let operation = |schedule_id, success, failure, perfect| ScheduleOperationRow {
+        schedule_id,
+        parent_quest_id: PAGE_MAIN,
+        start_quest_id: PAGE_QUEST,
+        success,
+        failure,
+        perfect,
+    };
+    let operations = vec![
+        operation(FAN_MEETING, [15, -5, -30], [0, -5, -30], Some([20, 0, 0])),
+        operation(REST, [0, 0, 50], [0; 3], None),
+    ];
+
+    ScheduleTables {
+        overall: ScheduleOverallRow {
+            start_quest: SCHEDULE_OPENER,
+            first_attributes: [0, 40, 0],
+            white_max: 100,
+            black_max: 100,
+            energy_max: 100,
+        },
+        days: Table::from_rows("schedule days", days).unwrap(),
+        operations: Table::from_rows("schedule operations", operations).unwrap(),
+        buffs: Table::from_rows("schedule buffs", schedule_buffs()).unwrap(),
+        events: Table::from_rows("schedule events", schedule_events()).unwrap(),
+        stories: Table::from_rows("schedule stories", schedule_stories()).unwrap(),
+        story_effects: Table::default(),
+        endings: Table::from_rows("schedule endings", schedule_endings()).unwrap(),
+    }
+}
+
+fn schedule_buffs() -> Vec<ScheduleBuffRow> {
+    let buff = |buff_id, effect_type| ScheduleBuffRow {
+        buff_id,
+        schedules: vec![FAN_MEETING],
+        effect_type,
+        uses: 1,
+    };
+
+    vec![
+        buff(1, ScheduleEffect::AlwaysBigSuccess),
+        buff(7, ScheduleEffect::AlwaysFailure),
+    ]
+}
+
+fn schedule_cond(kind: ScheduleCondType, param: &str) -> ScheduleCond {
+    ScheduleCond { kind, param: vec![param.into(), String::new()] }
+}
+
+fn schedule_events() -> Vec<ScheduleEventRow> {
+    let event = |id, schedule: Option<&str>, change: &[i32], is_fallback| ScheduleEventRow {
+        id,
+        conds: schedule
+            .map(|schedule| schedule_cond(ScheduleCondType::Schedule, schedule))
+            .into_iter()
+            .collect(),
+        options: vec![ScheduleOption { change: change.to_vec(), buff_id: 0 }],
+        is_fallback,
+    };
+
+    vec![
+        event(8, Some("1"), &[3, 0, 10], true),
+        event(9, Some("4"), &[0, 0, 0], true),
+        event(17, Some("1"), &[-2, 5, 0, 5], false),
+    ]
+}
+
+fn schedule_stories() -> Vec<ScheduleStoryRow> {
+    let story = |story_id, priority, conds| ScheduleStoryRow {
+        story_id,
+        parent_quest_id: PAGE_STORY_MAIN,
+        start_quest_id: PAGE_STORY,
+        priority,
+        conds,
+        can_skip: story_id != 4,
+        ..ScheduleStoryRow::default()
+    };
+    let recognised = vec![
+        schedule_cond(ScheduleCondType::WhiteGreater, "30"),
+        schedule_cond(ScheduleCondType::Schedule, "1"),
+    ];
+
+    vec![
+        story(1, 0, Vec::new()),
+        story(4, 0, Vec::new()),
+        story(5, 1, recognised),
+    ]
+}
+
+fn schedule_endings() -> Vec<ScheduleEndingRow> {
+    let ending = |id, priority, white, black, stories| ScheduleEndingRow {
+        id,
+        priority,
+        white,
+        black,
+        stories,
+        global_var: 7_701_301,
+        var_value: 0,
+    };
+
+    vec![
+        ending(1, 3, 80, 0, vec![6]),
+        ending(3, 4, 40, 40, Vec::new()),
+        ending(5, 5, 0, 0, Vec::new()),
+    ]
+}
+
 fn occupancy_subs(state: &dyn Fn(QuestId, QuestState) -> Vec<QuestCond>) -> Vec<SubQuestRow> {
     let gm_only = || state(QuestId(4242), QuestState::Finished);
+    let opener = sub(SCHEDULE_OPENER, SCHEDULE_MAIN, 1, gm_only());
+    let from_page = |id, main| SubQuestRow {
+        accept: None,
+        is_rewind: true,
+        ..sub(id, main, 1, Vec::new())
+    };
+    let page_next = SubQuestRow {
+        finish_parent: true,
+        ..sub(
+            PAGE_NEXT,
+            PAGE_MAIN,
+            2,
+            state(PAGE_QUEST, QuestState::Finished),
+        )
+    };
+    let page_story = SubQuestRow {
+        finish_parent: true,
+        ..from_page(PAGE_STORY, PAGE_STORY_MAIN)
+    };
     let mut holder = sub(HOLDER_QUEST, HOLDER_MAIN, 1, gm_only());
     holder.exclusive_npc_list = vec![HELD_NPC];
     holder.exclusive_place_list = vec![HELD_PLACE];
@@ -2402,6 +2610,10 @@ fn occupancy_subs(state: &dyn Fn(QuestId, QuestState) -> Vec<QuestCond>) -> Vec<
     tail.shared_npc_list = vec![CONVERGE_LEFT_NPC, CONVERGE_RIGHT_NPC];
 
     vec![
+        opener,
+        from_page(PAGE_QUEST, PAGE_MAIN),
+        page_next,
+        page_story,
         holder,
         sharer,
         waiter,

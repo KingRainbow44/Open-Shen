@@ -122,44 +122,53 @@ fn dead_of(world: &World, scene: SceneId, group: GroupId, deaths: Deaths) -> BTr
             .copied()
             .filter(|_| deaths == Deaths::Any);
 
-        return gadgets(oneoffs.chain(others));
+        return of_kind(oneoffs.chain(others), MemberKind::Gadget);
     }
 
-    let block = world.get_resource::<SceneScripts>().and_then(|scripts| {
-        let (block, _) = scripts.0.get(&scene)?.entries.get(&group)?;
-        Some(*block)
-    });
-
-    let saved = block.and_then(|block| world.get_resource::<BlockStore>()?.group(block, group));
-
-    saved.map_or_else(BTreeSet::new, |envelope| {
-        saved_dead(envelope, group, deaths)
+    saved_state(world, scene, group).map_or_else(BTreeSet::new, |bin| {
+        saved_dead(&bin, deaths, MemberKind::Gadget)
     })
 }
 
-fn gadgets(members: impl Iterator<Item = (MemberKind, ConfigId)>) -> BTreeSet<ConfigId> {
+/// An unloaded group's save, `None` for a group never visited.
+///
+/// An unreadable one reads as `None` too, which the group's own load reports.
+pub(super) fn saved_state(
+    world: &World,
+    scene: SceneId,
+    group: GroupId,
+) -> Option<GroupStateCompBin> {
+    let scripts = world.get_resource::<SceneScripts>()?;
+    let (block, _) = scripts.0.get(&scene)?.entries.get(&group)?;
+    let envelope = world.get_resource::<BlockStore>()?.group(*block, group)?;
+    let blob = envelope.components.get(GROUP_STATE.tag)?;
+
+    GroupStateCompBin::decode(&blob.data[..])
+        .inspect_err(|error| warn!("group {group}: saved state unreadable: {error}"))
+        .ok()
+}
+
+/// Dead, or a chest opened.
+pub(super) fn saved_gone(bin: &GroupStateCompBin, kind: MemberKind) -> BTreeSet<ConfigId> {
+    let mut gone = saved_dead(bin, Deaths::Any, kind);
+    if kind == MemberKind::Gadget {
+        gone.extend(bin.opened_chests.iter().copied().map(ConfigId));
+    }
+
+    gone
+}
+
+fn of_kind(
+    members: impl Iterator<Item = (MemberKind, ConfigId)>,
+    wanted: MemberKind,
+) -> BTreeSet<ConfigId> {
     members
-        .filter(|(kind, _)| *kind == MemberKind::Gadget)
+        .filter(|(kind, _)| *kind == wanted)
         .map(|(_, config)| config)
         .collect()
 }
 
-/// An unreadable save holds none.
-///
-/// The group's own load reports it.
-fn saved_dead(envelope: &SaveEnvelope, group: GroupId, deaths: Deaths) -> BTreeSet<ConfigId> {
-    let Some(blob) = envelope.components.get(GROUP_STATE.tag) else {
-        return BTreeSet::new();
-    };
-
-    let bin = match GroupStateCompBin::decode(&blob.data[..]) {
-        Ok(bin) => bin,
-        Err(error) => {
-            warn!("group {group}: saved state unreadable, read as nothing dead: {error}");
-            return BTreeSet::new();
-        }
-    };
-
+fn saved_dead(bin: &GroupStateCompBin, deaths: Deaths, kind: MemberKind) -> BTreeSet<ConfigId> {
     let oneoffs = bin
         .oneoff_dead
         .iter()
@@ -170,7 +179,7 @@ fn saved_dead(envelope: &SaveEnvelope, group: GroupId, deaths: Deaths) -> BTreeS
         .filter(|_| deaths == Deaths::Any)
         .filter_map(member_key);
 
-    gadgets(oneoffs.chain(others))
+    of_kind(oneoffs.chain(others), kind)
 }
 
 #[cfg(test)]

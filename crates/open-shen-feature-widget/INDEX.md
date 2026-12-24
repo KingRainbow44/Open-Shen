@@ -132,6 +132,9 @@ and fireworks.
   `value_delivery`, `roll_drop`, `split_reward`, `MiracleRingDataNotify` and the material's cooldown
   notify, its login and open state 1407 notifies.
 - `src/widgets/mod.rs`: Per-kind widget module list.
+- `src/widgets/seeker.rs`: The treasure compass: `search_in` (an area's search at its offering level),
+  `nearest` (the marks in reach, nearest first), `finish_use` (`SeekerDetectorDataNotify` and the group
+  cooldown) and `SeekerDetectorRemoveReq`.
 - `src/widgets/toy_crystal.rs`: The crystal toy (official `WidgetToyCrystal`): `check_energy`, its
   quick use's `strictSubVarValue` check (no meter, a cost not above 0 or a short meter is
   `WIDGET_TOY_CRYSTAL_ENERGY_NOT_ENOUGH`), giving the meter's energy left.

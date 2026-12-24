@@ -1,4 +1,9 @@
 # open_shen.player_watcher; regenerate with OPEN_SHEN_BLESS_LOCK=1 cargo test
+message LegendsBin
+  field 1 seen uint32 repeated
+  field 2 taken_rewards uint32 repeated
+  field 3 viewed uint32 repeated
+  field 4 viewed_rewards uint32 repeated
 message RecordValueBin
   field 1 max_dash_time_ms float implicit
   field 2 max_fly_time_ms float implicit

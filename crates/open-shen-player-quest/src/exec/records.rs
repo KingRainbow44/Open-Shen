@@ -8,6 +8,7 @@ use super::{ExecCx, ExecError, ExecParams};
 use crate::content::ContentEvent;
 use crate::exec::state::exec_state;
 use crate::intent::ChangeCurrentAvatar;
+use crate::pages::events_book;
 use crate::trigger::update;
 
 /// `["4004", "10106,10102"]`: a `QuestEventsConfigData` event, then the entries it unlocks.
@@ -29,6 +30,7 @@ pub(crate) fn unlock_events_item_of(
         state.events_items.insert((event, entry));
     }
 
+    events_book::notify(world, player, event);
     update(world, player, ContentEvent::ExecState);
 
     Ok(())

@@ -169,7 +169,8 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   and heal sets, `camera_scans` from `WidgetCameraScanExcelConfigData`, the fireworks rows by
   material and the launch rows, `WidgetBusinessType` and the `WidgetActiveExcelConfigData` rows as
   `WidgetActive` (`WidgetTables::active`, official `rewriteConfig`'s gallery, region pair, scene
-  and city sets); any file absent loads empty.
+  and city sets); any file absent loads empty. The treasure compasses' `SeekerLevelRow`s and reaches, with `seeker_gadgets` and
+  `sought_gadgets` over the seeker rows.
 - `config.rs`: `ResourcesConfig`, the `[resources]` section with `path`, a directory or `.zip`.
 - `error.rs`: `PackError` (paths relative to the pack root, JSON line and column, `Zip`, `Entry`
   for a bad entry of a keyed file) and `LoadError`.
@@ -200,6 +201,8 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
 - `excel/avatar/rename.rs`: 056's `AvatarRenameRow` (rename id, avatar, quest, item, pre-quest, and
   the server-only audit fail, reset and IP reset mails when the pack seeds them) and
   `AvatarInappropriateNameRow` (the renames a name is refused for), under their 7.2 scrambled keys.
+- `excel/char_master.rs`: Envisaged Echoes: `CharMasterLevelRow`, `CharMasterKeyRow` and
+  `CharMasterOverallRow`.
 - `excel/craft.rs`: The craft area's cook recipe, cook bonus, compound, compound boost, forge,
   forge update and combine rows; `CookFoodType`, `CookMethodType`, `CookBonusType`,
   `CompoundType`, `RecipeType`, and the pack's 3.4-seeded `ForgeUnlockMethod` and
@@ -410,7 +413,8 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
 - `excel/quest/abyss_war.rs`: `AbyssWarLevelRow` (`QuestAbyssWarLevelExcelConfigData`): the level id
   and its limit region (the 7.2 column `BCHJNHHBKMN`); the other 7.2 columns are not read.
 - `excel/quest/anecdote.rs`: `AnecdoteRow` (`AnecdoteExcelConfigData`, the id from the 7.2 column
-  `EPKOBMEGGPJ`) and `AnecdoteAreaRow` (`AnecdoteAreaExcelConfigData`, `areaId`).
+  `EPKOBMEGGPJ`), `AnecdoteAreaRow` (`AnecdoteAreaExcelConfigData`, `areaId`) and `AnecdoteRules` (the
+  wish cooldown, stamp count and reward of `AnecdoteConstExcelConfigData`).
 - `excel/quest/bargain.rs`: `BargainRow`, the fields official `Bargain` reads; its deduction is read
   from one of 7.2's two scrambled keys, equal on every row.
 - `excel/quest/check.rs`: `QuestCheckRow` and `QuestCheckBonusRow` (the 7.2 quest checks and
@@ -461,6 +465,8 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   `RandomElemRow` with `QuestElemSample` (`RandomQuestElemPoolExcelConfigData`).
 - `excel/quest/scenery.rs`: `SubSceneryRow` (`QuestSubSceneryExcelConfigData`): the scrambled id and
   primary scenery columns; the group and suite column is not read.
+- `excel/quest/schedule.rs`: `ScheduleTables`, the nine `QuestSchedule*ExcelConfigData` tables of Odette's
+  schedule page: days, schedules, buffs, events, stories and endings.
 - `excel/quest/talk.rs`: `TalkRow` (owning main quest, `extraLoadMarkId`, finish execs without
   padding, the client's begin conds as `TalkCond` with trailing blank params dropped, and their
   comb),
@@ -521,9 +527,12 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
 - `excel/watcher/mod.rs`: `TriggerConfig` (the shared `triggerConfig`, params padded to five),
   `WatcherPredicate` and `WatcherPredicateType`, `GlobalWatcherRow`, `PushTipsRow` (with its
   `groupId`), `CatalogRow`
-  with `CatalogType` (its 3.4 code), `WorldWatcherRow` (7.2's `WorldWatcherConfigData`).
+  with `CatalogType` (its 3.4 code), `WorldWatcherRow` (7.2's `WorldWatcherConfigData`),
+  `LocalLegendRow` and `LocalLegendRewardRow` (the Valiant Chronicles' legends and group rewards).
 - `excel/watcher/trigger.rs`: `WatcherTriggerType`, every 7.1 client and 7.2 data `TRIGGER_*` name,
   with the 3.4 enum's code where it has one.
+- `excel/widget_seeker.rs`: `WidgetSeekerRow` (`WidgetNewSeekerExcelConfigData`), a kind of target a
+  treasure compass marks, with the gadget states that drop its mark.
 - `formula/accept_cycle.rs`: `accept_cycle::cycles` and `StepEvent`, the step accepts and
   finishes the accept data orders in a loop (official progress only reaches accepted steps).
 - `formula/drop.rs`: `drop::roll`, official `processDropNode` over the drop overlays with the
@@ -634,6 +643,8 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   `reliquaries`, `elementReliquaries`, the 7.2 `weapons`) with `RecommendedSkills`,
   `RecommendedMainProps`, `MainPropShare` and `RecommendedWeapon`, a row of the optional
   `Server/GameplayRecommendation.json` (official 3.4 `GameplayRecommendationAvatarConfig`).
+- `server/challenge/char_master.rs`: `CharMasterPhaseRow` of the optional `Server/CharMasterPhase.json`:
+  the monster waves of one Envisaged Echoes stage phase.
 - `server/challenge/ley_line.rs`: Stygian Onslaught's optional overlays: `LeyLineFightRow` (with
   `LeyLineFightMonster` and `LeyLineFightChallenge`) of `Server/LeyLineFight.json`, one boss of a
   season and difficulty; `LeyLinePopularAvatarRow` of `Server/LeyLinePopularAvatar.json`, a

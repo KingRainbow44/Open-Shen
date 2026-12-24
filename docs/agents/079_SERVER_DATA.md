@@ -7279,3 +7279,35 @@ another agent's entry except to add a dated line under it. Keep it to what such 
   empty list; the version's patch rows carry none for it.
 - **Why server-side:** the client data leaves the item list out; only the server reads it.
 - **Recorded:** `[12-14-2026]` plan 099, R3 (`fix/resources-7-3-pack-keys`).
+
+### Schedule page odds
+
+- **Plans:** `102_PERMANENT_PAGE_REQUESTS.md` (`open-shen-player-quest` `pages/schedule/`); no table.
+- **Missing:** how often a training day of Odette's schedule goes perfectly, and how its event is drawn
+  among those whose conditions fit. We take 20 in 100 and an even draw without repeats.
+- **Why server-side:** the client is told the result (`QuestScheduleAdvanceRsp.result`) and the event
+  (`QuestScheduleSelectRsp.event_id`); its tables hold only what each brings.
+- **Packets:** both replies and `QuestScheduleInfoNotify` (7.3 28825) before them, for the energy, the
+  buffs and the day.
+- **Derivation:** the share of result 1 among days without a buff, and the events per schedule.
+- **Recoverable:** yes, from a few hundred days.
+- **Recorded:** `[12-23-2026]` plan 102, `feat/permanent-page-requests` (QST-323).
+
+### Dialogue group notifies
+
+- **Plans:** `102_PERMANENT_PAGE_REQUESTS.md` (`open-shen-world-group` `event/packet.rs`); `Scripts/Scene`.
+- **Missing:** the group scripts' triggers on event type 6307 and what they do with each param. The 7.3
+  dialogue data holds 307 steps (`ConfigGroupNotifyInterAction`) that tell 125 groups a number, such as
+  1 to 6 for group 133610086: most likely one group action each, a suite change, a gadget shown or a
+  quest progress. The pack holds most of these groups, none with a trigger for it. 5802, 5801, 7003 and
+  7005 are the same for client pages and puzzles.
+- **Why server-side:** the client ships the dialogue step and the page, never the group's script.
+- **Packets:** `ClientGroupEventNotify` (up, 7.3 27837, 7.2 90): `group_id`, `event_type`, `param1`,
+  `source_name`; and what follows within a second in the same scene: `SceneEntityAppearNotify` and
+  `SceneEntityDisappearNotify` of the group's members, `GadgetStateNotify`, `QuestProgressUpdateNotify`,
+  `PlayerQuest` updates.
+- **Derivation:** per group and param, the members that appear, leave or change state right after the
+  event over several players name the suite or state the trigger sets.
+- **Recoverable:** partial: the visible effect of each param; a variable only the script reads is not.
+- **Recorded:** `[12-23-2026]` plan 102, `feat/permanent-page-requests` (WLD-440).
+

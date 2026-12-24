@@ -55,6 +55,8 @@ use crate::suite::ChestRecords;
 
 pub(crate) const OWNER: Uid = Uid(1);
 pub(crate) const BIG_WORLD: SceneId = SceneId(3);
+/// A chest the treasure compasses mark.
+pub(crate) const SOUGHT_GADGET: GadgetId = GadgetId(70211012);
 pub(crate) const DUNGEON: SceneId = SceneId(1001);
 /// The team ability group challenge 15's row grants.
 pub(crate) const TEAM_GROUP: &str = "TeamAbility_Test_Challenge";
@@ -362,6 +364,10 @@ impl Default for Setup<'_> {
                 .gadgets
                 .insert(GadgetId(id), RowLevel::Level(VisionLevel::Normal));
         }
+
+        let normal = RowLevel::Level(VisionLevel::Normal);
+        levels.gadgets.insert(SOUGHT_GADGET, normal);
+        levels.sought.insert((MemberKind::Gadget, SOUGHT_GADGET.0));
 
         Self {
             groups: &[],

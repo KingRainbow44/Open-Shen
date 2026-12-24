@@ -4275,6 +4275,19 @@ Crates: world-group (`event/packet.rs`, `event/ability.rs`), script (`call/abili
   - [ ] **In-game:** at a group scene object whose gadget ability runs a `FromGroup` `ServerLuaCall`
     (a `ServerLuaCall` site of `ConfigAbility_Scene_Gear_*`), trigger the gadget; the server log
     shows the group function's ScriptLib calls and the group reacts (its variable or suite changes).
+- [x] **WLD-440** A dialogue step, a client page or a client puzzle raises an event on the script of
+  the group it names (`ClientGroupEventNotify`, 7.3 27837): `EVENT_GROUP_NOTIFY` (6307) from dialogue,
+  `EVENT_CLIENT_NOTIFY` (5802) and `EVENT_CLIENT_ACTION` (5801) from pages, `EVENT_BROKEN_ICE_TILE`
+  (7003), with the source name and four params. Any other type, and a group not loaded in the player's
+  scene, is dropped.
+  - plan: 102
+  - unit-tested: world-group `a_dialogue_step_reaches_the_script_of_the_group_it_names`,
+    `a_group_event_of_a_server_side_type_or_an_unloaded_group_is_dropped`
+  - partial: the event is raised / no pack group has a trigger for it (server data, 079 "Dialogue group
+    notifies")
+  - [ ] **In-game:** play a talk with such a step (`Q7613315`, group 610207018 in scene 102); the gate
+    trace shows `ClientGroupEventNotify` with event type 6307 and the group id, and the server log shows
+    no undecodable packet and no `not loaded` line.
 
 ### 3.9 ScriptLib core
 Crates: script. Plans: 053. Milestones: M2, M8.
@@ -10064,6 +10077,108 @@ Crates: player-quest (`notify.rs`, `vars/mod.rs`, `vars/time.rs`, `chapter/mod.r
   - partial: the flag, the notifies, the quit and the end with the main / no reconnect into a world without other quests' content (`ClientReconnectNotify` reason 3), no cooldown (field 10), no quit hints (field 12); whether the cond skip flag is also what shows the toggle is untraced
   - [ ] **In-game:** with main 6000 focused by the QST-311 launch, open the quest menu and quit focus mode; `QuestFocusQuitReq` (700) is answered on 27014 with retcode 0, `QuestFocusModeNotify` (5980) clears the flag and the menu no longer shows 6000 as focused.
   - [ ] **In-game:** with main 6000 focused, relog; the quest menu still shows 6000 focused.
+- [x] **QST-317** The focus switch of the quest menu and the map: `QuestFocusCheckReq` answers which
+  quests the focus would pause (those holding an NPC or place a live step needs, and the main focused
+  now) without changing anything; `QuestFocusStartReq` focuses the main, takes the focus from another
+  one, and starts its steps that waited on a held NPC or place. Refused with 424 while
+  `OPEN_STATE_QUEST_FOCUS` is closed, 421 with another player in the world, 420 for a main not running
+  and 417 for the one focused already. A quick launch with focus starts a waiting step too.
+  - crates: player-quest (`focus.rs`, `occupancy.rs`)
+  - plan: 090, 102
+  - unit-tested: player-quest `a_focus_check_names_the_quest_in_the_way_and_changes_nothing`,
+    `a_focus_start_starts_the_step_that_waited_on_a_held_place`,
+    `a_focus_start_takes_the_focus_from_another_main`,
+    `a_focus_start_is_refused_when_closed_when_not_live_and_when_held`
+  - partial: the check, the start and the steps that waited / the other quest keeps its step and its NPC,
+    where official pauses it; no cooldown (416), gallery (422) or trial avatar (423) refusal
+  - [ ] **In-game:** with `openstate @<uid> 4601 1` and two quests of which one waits on an NPC the other
+    holds, turn the focus switch on for the waiting one in the quest menu; the dialog lists the other
+    quest as paused, Enable closes it, the waiting quest's step starts and is tracked.
+  - [ ] **In-game:** turn the switch on for the other quest; the dialog warns that the focus in use will
+    be turned off, and Enable moves it.
+- [x] **QST-320** The Quest Overview's Event Quests: `QuestEventArchiveInfoUpdateNotify` lists the three
+  archived event stories of `QuestEventArchiveExcelConfigData` in the burst and on each change: locked,
+  open once their quests before and open states are done, running, or finished with all their mains.
+  `QuestEventArchiveStartReq` accepts the first step of an open story, which nothing else starts, and
+  turns focus mode on where it is open; the later mains follow by their own accept rows. Refused for a
+  story not open (`FAIL`), an unknown one (`QUEST_NOT_EXIST`) and with another player in the world (421).
+  - crates: player-quest (`pages/event_archive.rs`), resources (`excel/quest/mod.rs`)
+  - plan: 102
+  - unit-tested: player-quest `a_story_opens_with_its_open_state_and_the_quest_before_it`,
+    `a_start_accepts_the_first_step_and_a_finished_story_reads_finished`,
+    `a_start_focuses_the_story_where_focus_mode_is_open`,
+    `a_story_not_open_running_or_unknown_is_refused`; resources
+    `an_event_archive_reads_its_scrambled_columns`
+  - partial: the state, the start and the focus / the request's own reply, which has no name in 7.3 yet; the
+    accept rows of the first story are inferred
+  - [ ] **In-game:** with quest 39604 finished and `openstate @<uid> 6017 1`, open the quest menu's Quest
+    Overview, Event Quests; the second and third stories show Available. Begin the second; step 4022201
+    ("The Realm of Clouds") enters the log, is tracked and has focus mode on, and the entry reads running
+    after a relog.
+- [x] **QST-321** The book of clues and evidence of the Fontaine trials (events 4001, 4004, 4015, 4021 and
+  74113 of `QuestEventsConfigData`): `QuestEventsInfoNotify` lists each event's unlocked entries and its
+  questions in the burst and when `UNLOCK_EVENTS_ITEM` adds one. `QuestEventsGiveItemReq` answers a question
+  with an unlocked entry the giving's row calls right; any other is refused, and the client plays the
+  giving's wrong talk instead of its right one. `QuestEventsViewItemReq` is answered.
+  - crates: player-quest (`pages/events_book.rs`), resources (`excel/quest/mod.rs`)
+  - plan: 102
+  - unit-tested: player-quest `the_burst_lists_an_event_with_its_entries_and_open_questions`,
+    `only_an_unlocked_right_entry_answers_the_question`; resources
+    `an_events_giving_reads_its_event_and_answers`
+  - partial: one right entry finishes a question with several (assumed: the client goes on to the right
+    talk after the first); an entry looked at shows its new mark again after a relog
+  - [ ] **In-game:** on main 4001, reach the question before step 400111 (giving 400101); the book opens
+    with entries 10108, 10109 and 10110 to choose from. Present 10108: the wrong talk (400125) plays and
+    the question comes back. Present 10110: talk 400111 plays and its step finishes.
+- [x] **QST-322** Sandrone's Tea Party: `MarionetteTeaPartyInviteReq` starts the quest of one of the 14 tea
+  parties of `MarionetteTeaTimeQuestExcelConfigData`, which nothing else starts, once the quest and
+  parties before it are done, one at a time and 20 hours after the last; a party held is invited again
+  through its repeat, which ends a repeat under way. `MarionetteTeaPartyCancelReq` drops the quest and
+  keeps the wait. `MarionetteTeaPartyInfoNotify` carries the parties held, both invitations and the time
+  of the next, in the burst and on each change. Saved in `player-quest/tea-parties`.
+  - crates: player-quest (`pages/tea_party.rs`), resources (`excel/quest/mod.rs`)
+  - plan: 102
+  - unit-tested: player-quest `an_invitation_starts_its_quest_and_the_wait_for_the_next`,
+    `a_party_held_is_listed_and_can_be_held_again_only_then`,
+    `a_cancelled_invitation_drops_its_quest_and_keeps_the_wait`,
+    `a_party_starts_only_from_an_invitation_and_a_relog_keeps_its_step`; resources
+    `a_tea_party_reads_what_comes_before_it_and_what_it_repeats`
+  - [ ] **In-game:** with quest 600803 finished, place Sandrone's Portable Tea Table
+    (`give @<uid> 220132 1`), write an invitation to Columbina; the notes show it in progress, step 7618002
+    enters the log, and the next letter says 20 hours.
+  - [ ] **In-game:** finish it, then send the invitation again from the Tea Party Notes; its repeat
+    (main 76225 for party 2) starts, and Cancel Quest takes it out of the log.
+- [x] **QST-323** Odette's schedule (mains 77000 to 77013, 77235 to 77237; `QuestSchedule*ExcelConfigData`):
+  finishing step 7700001 opens 14 days. A training day takes one of four schedules, whose quest plays, goes
+  perfectly, well or badly (badly for want of energy), and brings an event to answer; a story follows when
+  its conditions fit; rest days, the test and the performance are stories of their own. Recognition,
+  self-identity, energy and buffs move by the tables, the last day tells one of 5 endings and gives it to
+  quest variable 7701301, and the next run starts, now with skips and the incentive mode. A reset starts
+  over. Saved in `player-quest/schedule`.
+  - crates: player-quest (`pages/schedule/`), resources (`excel/quest/schedule.rs`)
+  - plan: 102
+  - unit-tested: player-quest `the_opening_quest_opens_the_first_day`,
+    `a_picked_schedule_starts_its_quest_and_its_end_brings_the_event`,
+    `a_repeated_press_moves_the_day_only_once`,
+    `the_last_story_tells_an_ending_and_puts_incentive_mode_in_reach`,
+    `quests_and_stories_can_be_skipped_only_after_a_whole_run`,
+    `a_reset_drops_the_quest_under_way_and_starts_from_the_first_day`,
+    `a_tired_day_fails_and_takes_what_the_failure_row_says`,
+    `incentive_mode_makes_a_perfect_day_that_costs_no_energy`,
+    `a_buff_waits_for_its_own_schedule_and_is_used_up_there`,
+    `an_event_doubles_its_gains_after_a_perfect_day_and_its_losses_after_a_failed_one`,
+    `an_event_comes_once_and_then_leaves_the_plain_one`,
+    `a_story_follows_once_its_attribute_and_schedule_fit`,
+    `the_best_ending_the_attributes_and_stories_reach_is_told`; resources
+    `a_rest_reads_without_a_failure_or_a_perfect_success`,
+    `an_event_reads_its_conditions_and_what_each_answer_brings`,
+    `an_ending_reads_its_thresholds_and_its_quest_variable`
+  - partial: the odds of a perfect day are our guess, 20 in 100 (server data, 079 "Schedule page odds")
+  - [ ] **In-game:** finish step 7700001; the schedule page opens on day 1 with energy 100. Pick Fan Meeting:
+    step 7700101 enters the log; finish its main, and the event dialog opens, then Today's Results with
+    the changes, then day 2.
+  - [ ] **In-game:** play to day 14 (`quest finish` for each day's main); the ending dialog names an ending,
+    the album holds it after a relog, and the page starts again from day 1 with the incentive switch.
 
 ### 9.3 Accept conditions
 Crates: player-quest (`cond/mod.rs`, `cond/`), game (seam `quest/mod.rs` reads). Plans: 059. Milestones: M5, M8 (leaf conds).
@@ -10957,22 +11072,28 @@ Crates: player-quest (`talk/mod.rs`, `persist/tasks.rs`). Plans: 060. Milestone:
   - unit-tested: player-quest `change_openstate_sets_the_open_state_to_its_flag`, `recovered_lists_startable_mains_using_recovered_handlers`
   - [ ] **In-game:** holding avatar 10000125, `quest finish @s 7612206`, then talk to NPC 7167 in Nod-Krai and pick talk 6716708; `OpenStateChangeNotify` carries 6328 at 1 and talk 6716705 is no longer offered.
 - [x] **QST-102** The post-3.4 talk execs `NOTIFY_GROUP_LUA_TALK_FINISH` (a group event 3.4 lacks), `UNLOCK_EVENTS_ITEM` (a table 3.4 lacks), `CHANGE_WEAPON_MODE` (no server weapon mode) and `FINISH_ANECDOTE` (no anecdotes) each have a handler, so no talk using one blocks its main; the last three reach the player only once their states are sent.
-  - partial: built on assumed readings (060 Progress 11-30): `NOTIFY_GROUP_LUA_TALK_FINISH` (each group of its `,` list hears `EVENT_QUEST_FINISH` with the talk id as `param1`, a group with no scene script or out of reach skipped), and `UNLOCK_EVENTS_ITEM` (each event and entry pair, as the quest exec), `CHANGE_WEAPON_MODE` (the weapon's mode, 0 dropping it) and `FINISH_ANECDOTE` (the anecdote finished) recorded in `ExecState`, a bad row of these three logged and skipped, the finished anecdote sent (QST-301) / nothing reads the recorded events items or weapon modes or sends them (client recovery: the base protocol has no message for them)
+  - partial: built on assumed readings (060 Progress 11-30): `NOTIFY_GROUP_LUA_TALK_FINISH` (each group of its `,` list hears `EVENT_QUEST_FINISH` with the talk id as `param1`, a group with no scene script or out of reach skipped), and `UNLOCK_EVENTS_ITEM` (each event and entry pair, as the quest exec), `CHANGE_WEAPON_MODE` (the weapon's mode, 0 dropping it) and `FINISH_ANECDOTE` (the anecdote finished) recorded in `ExecState`, a bad row of these three logged and skipped, the finished anecdote sent (QST-301) / the recorded events items open the evidence book (QST-321), nothing reads or sends the weapon modes (client recovery: the base protocol has no message for them)
   - unit-tested: player-quest `a_talk_exec_with_no_handler_is_a_gap_of_the_main_that_owns_the_talk`, `notify_group_lua_talk_finish_tells_each_listed_group_the_talk_finished`, `notify_group_lua_talk_finish_skips_a_group_with_no_scene_or_out_of_reach`, `finish_anecdote_records_the_anecdote_finished_and_skips_a_bad_one`, `the_talk_unlock_events_item_records_the_pair_and_skips_a_short_one`, `change_weapon_mode_keeps_a_non_default_mode_and_skips_a_short_one`
   - [ ] **In-game:** on main 70116 in scene 3, finish talk 7011602 (`NOTIFY_GROUP_LUA_TALK_FINISH` `["133709185"]`, a group the pack holds) by group 133709185; the talk ends and the quest moves on.
     - waiting: server data (079 "Post-3.4 quest, talk and watcher server types")
   - [ ] **In-game:** on main 75230, finish talk 7523021 (its group 220263001 is in no pack script); the talk ends and 75230 moves on.
     - waiting: server data (079 "Post-3.4 quest, talk and watcher server types")
   - [ ] **In-game:** on main 4002, finish talk 400215 (`UNLOCK_EVENTS_ITEM` `["4001", "10105"]`); the talk ends, and the events book of 4001 shows entry 10105.
-    - waiting: server data (079 "Post-3.4 quest, talk and watcher server types"), client recovery (IDA: no base message carries events items, so nothing is sent)
+    - waiting: server data (079 "Post-3.4 quest, talk and watcher server types")
   - [ ] **In-game:** on main 74179, finish talk 7417902 (`CHANGE_WEAPON_MODE` `["11428", "1"]`); the talk ends, and weapon 11428 shows its second mode until talk 7417903 sets it back.
     - waiting: server data (079 "Post-3.4 quest, talk and watcher server types"), client recovery (IDA: no base message carries a weapon mode, so nothing is sent; the 7.2-only bool of `Weapon` at 5 and `SceneWeaponInfo` at 10 is the likely carrier, unconfirmed, 059 12-06)
   - [ ] **In-game:** with NPC 9801, finish talk 6980101 of anecdote 100001 (`FINISH_ANECDOTE` `["100001"]`); the talk ends, and anecdote 100001 reads finished.
     - waiting: server data (079 "Post-3.4 quest, talk and watcher server types")
     - blocked: server data (079 "Anecdote states and refresh": the refresh rule; QST-301 opens every anecdote until it is recovered)
+- [x] **QST-319** A dialogue step sets a scene variable (`QuestSetSceneVarReq`, 7.3 1338) of a running
+  main, kept where `QUEST_EXEC_SET_SCENE_VAR` keeps its own.
+  - crates: player-quest (`pages/scene_var.rs`)
+  - plan: 102
+  - unit-tested: player-quest `a_dialogue_step_sets_the_scene_var_of_a_running_quest_only`
+  - partial: the value is kept / nothing reads it back, as for the exec
 - [x] **QST-301** Anecdotes: `AnecdoteGetDataReq` is answered, once the guide parent quest (`ANECDOTE_GUIDE_PARENT_QUEST_ID`, 72738) is finished, with every `AnecdoteExcelConfigData` anecdote no started step's place (its `QuestPlaceConfigData` places) holds, at state 2 or, finished, at 3 with one finish, and the areas holding one unlocked; before that it lists none. The guide quest's finish sends the opened anecdotes in `AnecdoteInfoUpdateNotify`, and `FINISH_ANECDOTE` and the client's `AnecdoteFinishReq` (3169, answered with `AnecdoteFinishRsp` 562) record one finished and send it, so the 7.2 client draws the anecdote NPCs (9801 for anecdote 100001) and offers the talks waiting on those states.
-  - crates: player-quest (`talk/anecdote.rs`), resources (`excel/quest/anecdote.rs`), proto
-  - partial: the states 2 and 3 the 7.2 talk conds wait for, the reply with an empty wish and reward, the guide gate, the place gate and the finish update / which anecdotes official opens, its refresh and deletes, wishes and the reward progress (server data, 079 "Anecdote states and refresh"); built on agent fallbacks (the guide gate, then every row a step's place does not hold); the areas the guide quest opens unlock only at the next login (`AnecdoteAreaInfoUpdateNotify` is unmapped), and a step starting or ending is not pushed either
+  - crates: player-quest (`talk/anecdote/mod.rs`), resources (`excel/quest/anecdote.rs`), proto
+  - partial: the states 2 and 3 the 7.2 talk conds wait for, the reply with an empty wish and reward, the guide gate, the place gate and the finish update / which anecdotes official opens, its refresh and deletes (server data, 079 "Anecdote states and refresh"); wishes and the reward are QST-316; built on agent fallbacks (the guide gate, then every row a step's place does not hold); the areas the guide quest opens unlock only at the next login (`AnecdoteAreaInfoUpdateNotify` is unmapped), and a step starting or ending is not pushed either
   - unit-tested: player-quest `nothing_is_listed_before_the_guide_quest_finishes`, `after_the_guide_quest_every_row_lists_but_one_whose_place_a_step_holds`, `only_areas_holding_a_listed_anecdote_unlock_in_table_order`, `a_fresh_player_gets_no_anecdote_and_no_area`, `after_the_guide_quest_the_reply_opens_the_rows_and_unlocks_their_area`, `the_reply_carries_the_wish_and_reward_the_7_2_client_throws_without`, `a_finished_anecdote_reads_finished_once`, `a_finish_sends_only_the_finished_anecdote`, `the_client_finish_request_moves_the_anecdote_past_open_and_answers`, `the_client_finish_request_refuses_an_unknown_anecdote`, `the_guide_quest_finish_sends_the_anecdotes_it_opened`, `finish_anecdote_tells_the_client_the_anecdote_finished`; resources `an_anecdote_reads_its_scrambled_id_area_and_places`, `the_guide_parent_quest_reads_its_constant_and_skips_a_missing_or_bad_one`, `an_anecdote_area_reads_its_area_id`; proto `v72_anecdote_finish_req_is_3169_with_the_anecdote_at_1`, `v72_anecdote_finish_rsp_is_562_with_the_retcode_at_7_and_the_anecdote_at_11`
   - [x] **In-game:** on a fresh account just past the prologue, open the map; no anecdote marker (portrait with a "..." bubble) shows in any region, and the client takes an empty `AnecdoteGetDataRsp` (20976) without an error.
   - [x] **In-game:** finish parent quest 72738 (talk 7273801 with NPC 1034); `AnecdoteInfoUpdateNotify` (7200) lists the opened anecdotes, their markers show, and after a relog their areas are unlocked too.
@@ -10983,6 +11104,36 @@ Crates: player-quest (`talk/mod.rs`, `persist/tasks.rs`). Plans: 060. Milestone:
     - blocked: server data (079 "Anecdote states and refresh": the refresh rule; every anecdote opens at once on the fallback)
   - [ ] **In-game:** with every anecdote open, visit an NPC two anecdotes share (9801 in 100001 and 100002); the client draws it once and offers both opening talks, or shows which one it keeps.
     - blocked: server data (079 "Anecdote states and refresh": which anecdotes official opens together)
+- [x] **QST-316** Anecdote wishes and the stamp reward: `AnecdoteCanWishReq` and
+  `AnecdoteConflictInfoReq` name the quests holding every anecdote of an NPC with their NPCs and places;
+  `AnecdoteMakeWishReq` refuses before the guide quest (14413), inside the 48 hour cooldown (14411) and
+  for an NPC without a free anecdote (14412), else brings back the NPC's finished anecdote seen the
+  fewest times and starts the cooldown. A first finish pays a stamp, shows its toast
+  (`AnecdoteFinishNotify`) and updates the reward; `AnecdoteTakeRewardReq` pays
+  `ANECDOTE_REWARD_ID` once per 10 stamps. A repeat pays no stamp. A dialogue's
+  `AnecdoteRefreshNotify` gets the anecdotes again.
+  - crates: player-quest (`talk/anecdote/`), resources (`excel/quest/anecdote.rs`)
+  - plan: 102
+  - partial: the claim's own reply has no name in 7.3 yet, so the page learns of it from the reward notify
+  - unit-tested: player-quest `a_wish_needs_the_guide_quest_and_an_npc_with_an_anecdote`,
+    `a_wish_brings_back_a_finished_anecdote_which_then_ends_it`,
+    `a_repeated_anecdote_pays_no_second_stamp`, `a_second_wish_waits_out_the_cooldown`,
+    `the_wish_goes_to_the_anecdote_seen_the_fewest_times`,
+    `a_first_finish_moves_the_stamps_toward_the_reward`,
+    `a_reward_short_of_its_stamps_is_refused`,
+    `a_claimed_reward_spends_its_stamps_and_a_second_press_pays_nothing`; resources
+    `the_wish_and_reward_rules_read_their_constants_and_need_them_all`
+  - partial: a wish always comes true, where official raises the odds of meeting the NPC (server data,
+    079 "Anecdote states and refresh")
+  - [ ] **In-game:** with main 72738 finished and one anecdote of an NPC finished, open the anecdote
+    chronicle, pick the NPC and make the wish; the page shows the wish and its countdown (2 days), and
+    the NPC stands at the anecdote's spot again with its opening talk.
+  - [ ] **In-game:** finish an anecdote for the first time; the toast names it as new, and the stamp
+    page counts one more of 10.
+  - [ ] **In-game:** with 10 stamps, claim the reward; the reward window shows its items, the count
+    falls to 0 of 10, and a relog keeps both.
+  - [ ] **In-game:** while a running quest holds an anecdote's place, open the NPC's View involvement
+    information; the page names that quest, and the wish button is off.
 
 ### 9.9 Bargains
 Crates: player-quest (`pages/bargain.rs`). Plans: 060. Milestone: M5.
@@ -11386,6 +11537,25 @@ Crates: player-watcher (`global/mod.rs`, `global/push_tips.rs`, `global/world_wa
   - see also: PRO-322
   - [x] **In-game:** with world watcher 100001001 finished, claim its reward wherever the 7.2 client offers it; reward 221001 is granted once and the entry shows claimed with no Claim button left. The 7.2 page offers no second claim and the proof scripts cannot send a request, so the taken refusal stays with `taking_a_finished_world_watcher_grants_its_reward_once_and_marks_it_taken`.
   - [x] **In-game:** relog after the claim; the burst's `WorldWatcherAllDataNotify` (932) carries 100001001 taken and the page still shows it claimed.
+- [x] **QST-318** Valiant Chronicles: the page lists the Local Legends met, their goals (QST-291) and
+  the group rewards. `SeeLocalLegendReq` records a legend the client met; `TakeLocalLegendRewardReq` pays
+  a group reward once its number of goals is finished (14504 before, 14503 after a claim, a reward the
+  table has not opened `NOT_FOUND_CONFIG`); `ViewLocalLegendReq` clears new marks;
+  `GetLocalLegendInfoReq` tells where each legend stands and whether it is alive. `LocalLegendInfoNotify`
+  carries the state in the burst and on each change, saved in `player-watcher/legends`.
+  - crates: player-watcher (`global/legend.rs`), world-group (`scripts/sought.rs`), game seam
+    (`legend.rs`), resources (`excel/watcher/mod.rs`)
+  - plan: 102
+  - unit-tested: player-watcher `a_met_legend_is_listed_and_an_unknown_one_is_refused`,
+    `a_group_reward_pays_once_when_its_stars_are_earned`,
+    `a_reward_a_later_version_opens_is_refused`, `a_viewed_page_keeps_only_rows_the_pack_has`;
+    resources `a_local_legend_and_its_group_reward_read_their_unnamed_columns`
+  - partial: the time a beaten legend returns is sent as 0: no table names it
+  - [ ] **In-game:** walk up to a Local Legend never met (monster 25600101); its banner shows, and the
+    Valiant Chronicles page lists it as met, also after a relog.
+  - [ ] **In-game:** press the legend's map button on the page; the map opens on its place.
+  - [ ] **In-game:** with 7 goals of a group finished, claim the group's first reward; the reward window
+    shows its items and the row reads claimed after a relog.
 
 ### 9.21 Watcher triggers: characters and equipment
 Crates: player-watcher (`table/avatar/mod.rs`, `table/avatar/equip.rs`, `state/counters.rs`). Plans: 061. Milestones: M5, M8.
@@ -13689,6 +13859,36 @@ Crates: feature-widget, script-feature-widget, game (`seam/widget/mod.rs`, `seam
   - [ ] **In-game:** use the detector 220003 far from any detectable point; the ring counts down
     5 s and the miss text shows (if the 7.2 client sends no `client_detector_info` on a miss, no
     ring shows: record it as a FAIL here).
+- [x] **FEA-434** The treasure compasses of Nod-Krai (220123), the Temple of Space (220130) and
+  Snezhnaya (220136): a quick use searches the area the player stands in at the level of its offering
+  (one target within 200 m, 260 m in Snezhnaya; up to 10 in reach; up to 50 of the whole area) for the
+  row's targets: chests, hidden chests, challenges, Oculi, Mnemonic Clusters and Shadow Wingdrops still
+  to find. The marks go out before the reply (`SeekerDetectorDataNotify`), and the group cooldown starts
+  as a success or a failure. `SeekerDetectorRemoveReq` is answered with the marks to drop. Outside the
+  compass's region or below its first offering level the use is `WIDGET_NOT_ACTIVE`, in another world
+  `NOT_IN_SELF_SCENE`.
+  - crates: feature-widget (`widgets/seeker.rs`), world-group (`scripts/sought.rs`), game seam
+    (`widget/seeker.rs`), resources (`binout/widget.rs`, `excel/widget_seeker.rs`)
+  - plan: 102
+  - unit-tested: feature-widget `the_offering_level_decides_the_search`,
+    `a_compass_finds_nothing_outside_its_region`,
+    `a_first_level_use_marks_the_nearest_target_in_reach_only`,
+    `an_area_search_marks_past_the_reach_nearest_first`; world-group
+    `a_group_never_visited_offers_what_its_first_suite_spawns`,
+    `a_loaded_target_names_its_entity_and_a_dead_one_stays_gone_once_saved`; game
+    `a_standing_chest_is_offered_until_it_is_opened_or_gone`,
+    `a_hidden_row_offers_only_what_its_group_has_yet_to_spawn`; resources
+    `a_compass_row_reads_its_levels_and_reaches`,
+    `a_hidden_seeker_row_stands_for_the_gadgets_of_the_row_before_it`,
+    `a_seeker_row_reads_its_gadgets_and_the_states_that_drop_its_mark`, `an_opened_chest_drops_its_mark`
+  - partial: which number is which reach or count is assumed (102); a mark carries no map layer, so one
+    under the ground shows on the surface map; the marks are gone after a relog
+  - [ ] **In-game:** in Snezhnaya with the area's offering at level 1, slot the Cryo Treasure Compass
+    (`give @<uid> 220136 1`) and use it near a chest; one mark shows on the map at the chest, and opening
+    the chest removes it.
+  - [ ] **In-game:** with the offering at level 5, use it again; marks show across the whole area, with
+    hidden chests under their own icon.
+  - [ ] **In-game:** use it where nothing is left in reach; the client shows "did not detect".
 - [x] **FEA-198** The Kamera: scripts ask `IsWidgetEquipped` for the quick-use slot; a camera scan (`EVENT_USE_WIDGET_TOY_FOX_CAMERA` on the target's group) answers `FAIL`, `ENTITY_NOT_EXIST`, `WIDGET_CAMERA_SCAN_ID_ERROR` or `GROUP_NOT_EXIST` in order; a scan camera's quick use is `FAIL`.
   - unit-tested: feature-widget `a_scan_camera_has_no_quick_use`; script-feature-widget `is_widget_equipped_reads_the_quick_use_slot_of_a_player_in_the_scene`
   - [x] **In-game:** with photograph group 133003101 (scene 3, dynamic, calendar) loaded by its
