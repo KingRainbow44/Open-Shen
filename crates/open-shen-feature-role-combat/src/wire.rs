@@ -46,7 +46,7 @@ pub(crate) fn run_data(world: &World, player: Entity, run: &Run) -> RoleCombatDa
             .collect(),
         avatar_guid_list: offer_guids(world, player, run),
         avatar_refresh_count: run.avatar_refreshes,
-        card_info: Some(card_info(world, player, run, tables)),
+        card_info: Some(card_info(world, player, run)),
         build_level_list: run
             .blessing_steps(tables)
             .into_iter()
@@ -96,12 +96,7 @@ fn cur_level(tables: &RoleCombatTables, act: Act) -> RoleCombatCurLevel {
     }
 }
 
-fn card_info(
-    world: &World,
-    player: Entity,
-    run: &Run,
-    tables: &RoleCombatTables,
-) -> RoleCombatCardInfo {
+fn card_info(world: &World, player: Entity, run: &Run) -> RoleCombatCardInfo {
     let chances = run.chances.iter().map(|id| Card::Chance(*id));
     let builds = run.builds.iter().map(|id| Card::Blessing(*id));
     let picked = run.opened().and_then(|index| i32::try_from(index).ok());
