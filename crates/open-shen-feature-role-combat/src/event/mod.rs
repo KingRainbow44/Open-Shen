@@ -89,7 +89,7 @@ impl Run {
         tables: &RoleCombatTables,
         rng: &mut WorldRng,
     ) -> Result<(), Retcode> {
-        if self.state != RunState::ReadySelectCard || self.opened().is_some() {
+        if !self.may_pick_event() || self.opened().is_some() {
             return Err(Retcode::FAIL);
         }
 
@@ -98,6 +98,7 @@ impl Run {
         };
 
         self.event_refreshes = left;
+        self.state = RunState::ReadySelectCard;
         self.draw_events(tables, rng);
 
         Ok(())
@@ -132,7 +133,7 @@ impl Run {
         index: u32,
         rng: &mut WorldRng,
     ) -> Result<u32, Retcode> {
-        if self.state != RunState::ReadySelectCard || self.opened().is_some() {
+        if !self.may_pick_event() || self.opened().is_some() {
             return Err(Retcode::FAIL);
         }
 
@@ -143,9 +144,17 @@ impl Run {
             return Err(Retcode::ROLE_COMBAT_COIN_NOT_ENOUGH);
         }
 
+        // A fight left as the picked event keeps the client's page blank.
+        if event.kind == CardKind::Fight {
+            self.act = event.act;
+            self.state = RunState::ReadyEnterFight;
+            return Ok(cost);
+        }
+
         let cards = self.lay_out(tables, event, rng);
         self.events[index].cards = cards;
         self.picked = Some(index);
+        self.state = RunState::ReadySelectCard;
 
         Ok(cost)
     }
@@ -220,6 +229,7 @@ pub(crate) fn sample<T: Copy + PartialEq>(items: &[T], count: u32, rng: &mut Wor
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::run::Fight;
     use crate::testing::*;
 
     fn rng() -> WorldRng {
@@ -282,10 +292,26 @@ mod tests {
         let mut run = holding(CardKind::Avatar);
 
         let fight = run.open_event(&tables, 0, &mut rng());
+        let (state, act) = (run.state, run.act);
         let companion = run.open_event(&tables, 1, &mut rng());
 
         assert_eq!((fight, companion), (Ok(0), Ok(40)));
-        assert_eq!(run.opened(), Some(1));
+        assert_eq!((state, act), (RunState::ReadyEnterFight, run.events[0].act));
+        assert_eq!(
+            (run.opened(), run.state),
+            (Some(1), RunState::ReadySelectCard)
+        );
+    }
+
+    #[test]
+    fn no_event_is_picked_while_a_fight_is_under_way() {
+        let tables = role_combat_tables();
+        let mut run = holding(CardKind::Avatar);
+        run.state = RunState::ReadyEnterFight;
+        run.fight = Fight::UnderWay;
+
+        assert_eq!(run.open_event(&tables, 1, &mut rng()), Err(Retcode::FAIL));
+        assert_eq!(run.reroll_events(&tables, &mut rng()), Err(Retcode::FAIL));
     }
 
     #[test]

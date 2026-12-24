@@ -105,7 +105,7 @@ pub(crate) struct Run {
     pub(crate) alternates: Vec<CastSource>,
     pub(crate) coin: u32,
     pub(crate) won_rounds: u32,
-    /// The act entered last, its level 0 before the first.
+    /// The act picked or entered last, its level 0 before the first.
     pub(crate) act: Act,
     /// The level the next round's own act rolled.
     pub(crate) next_level: u32,
@@ -177,17 +177,32 @@ impl Run {
             .collect()
     }
 
-    /// The act the start fight request enters: the lost one again, else the one picked.
+    /// The act the start fight request enters: the one picked or lost, else the round's own.
     pub(crate) fn next_act(&self) -> Option<Act> {
         if self.state == RunState::ReadyEnterFight {
             return Some(self.act);
         }
 
-        let picked = self.picked.map(|index| self.events[index].act);
+        self.fights().first().copied()
+    }
 
-        picked
-            .filter(|act| act.level != 0)
-            .or_else(|| self.fights().first().copied())
+    /// The act the client's team page shows: the next one, once it may be entered.
+    pub(crate) fn shown_act(&self) -> Act {
+        if self.state != RunState::ReadySelectCard {
+            return self.act;
+        }
+
+        self.next_act().unwrap_or_default()
+    }
+
+    /// Is the queue open? A picked act may still be changed for another event until it's entered.
+    pub(crate) fn may_pick_event(&self) -> bool {
+        let is_open = matches!(
+            self.state,
+            RunState::ReadySelectCard | RunState::ReadyEnterFight
+        );
+
+        is_open && self.fight == Fight::Idle
     }
 
     /// Ends the fight on a win or a quit and returns the act won.
@@ -392,7 +407,6 @@ impl Run {
         self.fight = Fight::UnderWay;
         self.act = act;
         self.state = RunState::ReadyEnterFight;
-        self.events.clear();
         self.picked = None;
 
         true
@@ -624,8 +638,9 @@ mod tests {
         let mut run = run_at_start();
         win(&mut run, 0, false);
         run.settle_avatar_pick();
-        run.draw_events(&role_combat_tables(), &mut rng());
-        run.picked = Some(1);
+        let tables = role_combat_tables();
+        run.draw_events(&tables, &mut rng());
+        run.open_event(&tables, 1, &mut rng()).unwrap();
 
         let arcana = run.next_act().unwrap();
         run.fight = Fight::Entering(ACT_DUNGEON, arcana);
