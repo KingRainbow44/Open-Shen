@@ -14,7 +14,7 @@ pub(crate) fn on_scene_enter_done(world: &mut World, done: &SceneEnterDone) {
         let notify = MaglevStateChangeNotify {
             state: UNLOCKED,
             // Its name is wrong, the client reads the line's curve id here.
-            point_index: line.id,
+            curve_id: line.id,
             ..MaglevStateChangeNotify::default()
         };
         send(world, Recipient::Player(done.uid), notify);
@@ -47,7 +47,7 @@ mod tests {
                 .into_iter()
                 .map(|(to, notify)| {
                     assert_eq!(to, Recipient::Player(OWNER));
-                    (notify.point_index, notify.state)
+                    (notify.curve_id, notify.state)
                 })
                 .collect();
             assert_eq!(sent, unlocked, "scene {scene_id}");
