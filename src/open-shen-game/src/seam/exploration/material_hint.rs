@@ -18,7 +18,7 @@ use super::is_player_scene;
 /// Where nearly every specialty grows, for a player standing in a scene without the item.
 const MAIN_WORLD: SceneId = SceneId(3);
 
-pub(super) fn register(r: &mut Registrar) {
+pub(in crate::seam) fn register(r: &mut Registrar) {
     r.on_request(on_material_hint);
     r.on_event(on_gathered);
 }
