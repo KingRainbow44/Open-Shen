@@ -134,7 +134,7 @@ fn moved(rows: &[&LeyLineScheduleRow], season: Season, zone: TimeZone) -> Option
 
 /// The running season and the next one, unless `held` stands for it.
 ///
-/// An entry with the season's id or inside its window does, so an operator's wins.
+/// An entry with the season's id or one begun inside its window does, so an operator's wins.
 pub fn season_entries(
     tables: &LeyLineTables,
     zone: TimeZone,
@@ -153,11 +153,10 @@ pub fn season_entries(
         conditions: Vec::new(),
         payload: Vec::new(),
     };
-    let stands_for = |held: &RawActivityEntry, season: &RawActivityEntry, repeat: u32| {
-        let overlaps = held.begin < season.end && season.begin < held.end;
-        let is_own = repeat == 0 && held.id == season.id;
-        held.ref_id == activity_id && (is_own || overlaps)
-    };
+    let held: Vec<_> = held
+        .iter()
+        .filter(|entry| entry.ref_id == activity_id)
+        .collect();
 
     let schedules = &tables.schedules;
     let running = season_at(schedules.iter(), zone, now);
@@ -166,10 +165,32 @@ pub fn season_entries(
     running
         .into_iter()
         .chain(next)
-        .map(|season| (entry(&season.row), season.repeat))
-        .filter(|(season, repeat)| !held.iter().any(|held| stands_for(held, season, *repeat)))
-        .map(|(season, _)| season)
+        .filter_map(|season| beside(entry(&season.row), season.repeat, &held))
         .collect()
+}
+
+/// The season as it opens beside the activity's own entries, `None` when one stands for it.
+///
+/// An entry still running at its begin delays it: the later begin would close that entry.
+fn beside(
+    mut season: RawActivityEntry,
+    repeat: u32,
+    held: &[&RawActivityEntry],
+) -> Option<RawActivityEntry> {
+    for held in held {
+        let is_own = repeat == 0 && held.id == season.id;
+        let overlaps = held.begin < season.end && season.begin <= held.end;
+        let begins_inside = held.begin >= season.begin;
+        if is_own || overlaps && (begins_inside || held.end >= season.end) {
+            return None;
+        }
+
+        if overlaps {
+            season.begin = held.end.saturating_add(Duration::from_secs(1));
+        }
+    }
+
+    Some(season)
 }
 
 /// The first begin, outbreak end or second after a listed end past `now`.
@@ -1087,18 +1108,21 @@ mod tests {
         }
     }
 
-    fn missing_seasons(now: &str, held: &[RawActivityEntry]) -> Vec<RawActivityEntry> {
+    fn season_tables() -> LeyLineTables {
         let seasons = vec![
             season(5_269_012, "2026-09-30 10:00:00", "2026-11-11 09:59:59"),
             season(5_269_013, "2026-11-11 10:00:00", "2026-12-23 09:59:59"),
             season(5_269_014, "2026-12-23 10:00:00", "2027-02-03 09:59:59"),
         ];
-        let tables = LeyLineTables {
+
+        LeyLineTables {
             schedules: Table::from_rows("seasons", seasons).unwrap(),
             ..ley_line_tables()
-        };
+        }
+    }
 
-        season_entries(&tables, TimeZone::default(), at(now), held)
+    fn missing_seasons(now: &str, held: &[RawActivityEntry]) -> Vec<RawActivityEntry> {
+        season_entries(&season_tables(), TimeZone::default(), at(now), held)
     }
 
     #[test]
@@ -1157,6 +1181,28 @@ mod tests {
         assert_eq!(ids(std::slice::from_ref(&ended)), [5_269_014]);
         assert_eq!(ids(&[own_id]), [5_269_013]);
         assert_eq!(ids(&[other]), [5_269_013, 5_269_014]);
+    }
+
+    #[test]
+    fn a_season_opens_the_second_after_an_entry_that_still_runs_at_its_begin() {
+        // The pack's own row, dated for a server five hours behind this one.
+        let held = calendar_entry(
+            5_269_014,
+            LEY_LINE,
+            "2026-12-23 15:00:00",
+            "2027-02-03 14:59:59",
+        );
+        let missing = |now: &str| missing_seasons(now, std::slice::from_ref(&held));
+
+        let again = |begin, end| calendar_entry(5_269_014, LEY_LINE, begin, end);
+        let delayed = again("2027-02-03 15:00:00", "2027-03-17 09:59:59");
+        let after = again("2027-03-17 10:00:00", "2027-04-28 09:59:59");
+        assert_eq!(missing("2027-01-10 12:00:00"), [delayed.clone()]);
+        assert_eq!(
+            missing("2027-02-03 12:00:00"),
+            [delayed.clone(), after.clone()]
+        );
+        assert_eq!(missing("2027-02-10 12:00:00"), [delayed, after]);
     }
 
     #[test]
