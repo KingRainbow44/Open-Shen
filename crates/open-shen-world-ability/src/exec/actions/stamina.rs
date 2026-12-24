@@ -1,9 +1,16 @@
+use std::collections::BTreeMap;
+use std::time::Duration;
+
 use open_shen_ecs::ids::owner_of;
 use open_shen_ecs::prelude::*;
 use open_shen_ecs::seam::Avatar;
 use open_shen_proto::game::ability_invoke_entry::AbilityData;
 use open_shen_resources::{ActionParams, ConfigAction};
-use open_shen_world_combat::{self as combat, StaminaHooks, StaminaReason, change_stamina};
+use open_shen_types::{Uid, UnixMillis};
+use open_shen_world_combat::{
+    self as combat, StaminaHooks, StaminaReason, change_dive_stamina, change_stamina,
+};
+use open_shen_world_scene::entity::Transform;
 use tracing::debug;
 
 use crate::exec::{ExecCtx, ExecError, eval};
@@ -62,6 +69,77 @@ pub(super) fn deduct_stamina(
     change_avatar_stamina(world, ctx.target, -points, is_swim);
 
     Ok(())
+}
+
+/// How far from the diver its giver may be. The fish's own field is a few metres wide.
+const DIVE_GIVER_RANGE_M: f32 = 20.0;
+/// The fish comes back after a minute, so we take a second gift inside this as a repeat.
+const DIVE_REPEAT: Duration = Duration::from_secs(30);
+
+/// On a giver of dive stamina: when each player last got some.
+#[derive(Component, Debug, Default)]
+struct DiveGifts(BTreeMap<Uid, UnixMillis>);
+
+/// A fish of Fontaine's sea gives its diver points back.
+pub(super) fn manipulate_dive_stamina(
+    world: &mut World,
+    ctx: &ExecCtx,
+    action: &ConfigAction,
+) -> Result<(), ExecError> {
+    let ActionParams::DiveStamina(params) = &action.params else {
+        return Err(ExecError::Invalid(action.type_name.clone()));
+    };
+
+    let value = eval(world, ctx, &action.type_name, &params.value).max(0.0);
+    let points = if params.gives { value } else { -value };
+    let diver = world
+        .get::<Avatar>(ctx.target)
+        .and_then(|_| owner_of(world, ctx.target));
+    let Some((player, uid)) = diver else {
+        return Ok(());
+    };
+
+    if !in_reach(world, ctx.caster, ctx.target) {
+        debug!("{uid}: dive stamina from out of reach refused");
+        return Ok(());
+    }
+
+    if points > 0.0 && !first_gift(world, ctx.caster, uid) {
+        debug!("{uid}: a repeated gift of dive stamina refused");
+        return Ok(());
+    }
+
+    change_dive_stamina(world, player, points);
+
+    Ok(())
+}
+
+fn in_reach(world: &World, giver: Entity, diver: Entity) -> bool {
+    let pos = |entity| {
+        world
+            .get::<Transform>(entity)
+            .map(|transform| transform.pos)
+    };
+    let (Some(from), Some(to)) = (pos(giver), pos(diver)) else {
+        return false;
+    };
+
+    from.distance(to) <= DIVE_GIVER_RANGE_M
+}
+
+fn first_gift(world: &mut World, giver: Entity, uid: Uid) -> bool {
+    let now = world.resource::<WallClock>().now();
+    let mut entity = world.entity_mut(giver);
+    let mut gifts = entity.entry::<DiveGifts>().or_default().into_mut();
+    let repeated = gifts
+        .0
+        .get(&uid)
+        .is_some_and(|last| now < last.saturating_add(DIVE_REPEAT));
+    if !repeated {
+        gifts.0.insert(uid, now);
+    }
+
+    !repeated
 }
 
 /// A value of 0 or below is refused with a log, not a fail notify.
@@ -200,12 +278,14 @@ pub(crate) mod testing {
 #[cfg(test)]
 mod tests {
     use open_shen_proto::game::AbilityActionDeductStamina;
-    use open_shen_resources::{ActionKind, DynamicFloat};
-    use open_shen_types::FightProp;
+    use open_shen_resources::{ActionKind, DiveStaminaParams, DynamicFloat};
+    use open_shen_types::{FightProp, Vec3};
 
     use super::testing::*;
     use super::*;
     use crate::exec::testing::{Stage, action, on_added};
+    use crate::instance::ids::InstancedAbilityId;
+    use crate::testing::OWNER;
 
     #[test]
     fn deduct_and_revive_move_the_players_stamina_in_points() {
@@ -229,6 +309,79 @@ mod tests {
         stage.invoke(avatar, id, on_added(2), None, AbilityData::default());
         stage.invoke(avatar, id, on_added(3), None, AbilityData::default());
         assert_eq!(stamina(&mut stage), 24_000 - 5_500);
+    }
+
+    #[derive(Component)]
+    struct Meter(i32);
+
+    fn meter(stage: &mut Stage) -> i32 {
+        let player = stage.harness.player(OWNER);
+        stage.harness.world.get::<Meter>(player).unwrap().0
+    }
+
+    /// The stage's monster as the giver, with its ability's site 1.
+    fn giver_of(points: f32, gives: bool) -> (Stage, InstancedAbilityId) {
+        let mut stage = Stage::new(&[(FightProp::BaseHp, 100.0)]);
+        let player = stage.harness.player(OWNER);
+        let world = &mut stage.harness.world;
+        world.entity_mut(player).insert(Meter(1_000));
+        world.resource_mut::<StaminaHooks>().change_dive = Some(|world, player, delta| {
+            let mut meter = world.get_mut::<Meter>(player).unwrap();
+            meter.0 = (meter.0 + delta).clamp(0, 12_000);
+        });
+
+        let value = DynamicFloat::Const(points);
+        let params = ActionParams::DiveStamina(DiveStaminaParams { value, gives });
+        let site = action(ActionKind::ManipulateDiveStamina, params);
+        let giver = stage.monster;
+        let id = stage.ability(giver, vec![(on_added(1), site)], &[]);
+
+        (stage, id)
+    }
+
+    fn give(stage: &mut Stage, id: InstancedAbilityId) {
+        let (giver, avatar) = (stage.monster, stage.avatar);
+        stage.invoke(giver, id, on_added(1), Some(avatar), AbilityData::default());
+    }
+
+    fn wait(stage: &mut Stage, secs: u64) {
+        let now = stage.harness.world.resource::<WallClock>().now();
+        let later = now.saturating_add(Duration::from_secs(secs));
+        stage.harness.world.insert_resource(WallClock::new(later));
+    }
+
+    #[test]
+    fn a_fish_gives_dive_points_once_until_it_is_back() {
+        let (mut stage, id) = giver_of(75.0, true);
+
+        give(&mut stage, id);
+        give(&mut stage, id);
+        assert_eq!(meter(&mut stage), 8_500);
+
+        wait(&mut stage, 60);
+        give(&mut stage, id);
+        assert_eq!(meter(&mut stage), 12_000);
+    }
+
+    #[test]
+    fn a_fish_out_of_reach_gives_no_dive_points() {
+        let (mut stage, id) = giver_of(75.0, true);
+        let giver = stage.monster;
+        let mut transform = stage.harness.world.get_mut::<Transform>(giver).unwrap();
+        transform.pos = Vec3::new(500.0, 0.0, 0.0);
+
+        give(&mut stage, id);
+
+        assert_eq!(meter(&mut stage), 1_000);
+    }
+
+    #[test]
+    fn an_action_that_does_not_give_takes_the_dive_points() {
+        let (mut stage, id) = giver_of(4.0, false);
+
+        give(&mut stage, id);
+
+        assert_eq!(meter(&mut stage), 600);
     }
 
     #[test]

@@ -48,7 +48,8 @@ pub use persist::{AVATARS, CooldownRestore};
 pub(crate) use props::extra::add_extra_prop;
 pub use props::extra::{AvatarExtraProps, extra_props};
 pub use skill::depot::{
-    DepotPlan, change_element, check_change_element, check_change_element_to, element,
+    DepotPlan, change_element, check_change_element, check_change_element_to,
+    check_change_trial_depot, element,
 };
 pub use skill::{
     ConstellationError, DepotState, ProudSkillId, SkillPlan, TalentId, TalentPlan,

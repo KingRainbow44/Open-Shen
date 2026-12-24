@@ -516,6 +516,9 @@ and info hooks, and the moderation callout.
   schedule that activated the play, recorded on its `PlayRecord`), refuses a GM win or lose without a running battle and
   routes `ScenePlayOutofRegionNotify` to the open play's born point (an open mp play's is not
   built).
+- `quest/avatar_switch.rs`: The ability actions `ChangeAvatarByQuest` (a running quest fight puts the
+  team's avatar at a given position in front) and `SwitchTrialPlayerElement` (the lent Traveler's
+  element, on player-core's `check_change_trial_depot`).
 - `quest/entity.rs`: The `QuestCreateEntityReq`, `QuestDestroyEntityReq` and `QuestDestroyNpcReq`
   handlers, official `createEntityFromClient` and `destroyEntityFromClient`: an NPC becomes the
   player's quest NPC for its parent (`QuestNpc`); a monster, gadget or item must be listed under

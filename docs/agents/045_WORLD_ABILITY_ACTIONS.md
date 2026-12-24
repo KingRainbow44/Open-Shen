@@ -4200,3 +4200,9 @@ seen failing first: resources `kill_self_reads_its_delay_type_and_drop_bans`,
 - [12-23-2026] Train travel (`feat/train-travel`, CMB-181), designed under "Train travel": the
   player's called train rides to the station picked on the train map. Rides now pass their stations
   on the full speed curves. In-game checks not run.
+- [12-24-2026] (00:57:00) Actions the 7.3 client only passes on (`feat/server-ability-actions`): their
+  classes have an empty body, so the server does them. Built here: `ManipulateDiveStamina` (CMB-182)
+  and `ChangeAvatarByQuest` and `SwitchTrialPlayerElement` (QST-328, in the game's quest seam, design
+  in 059). `RecordGlobalValue` needs nothing: the 7.3 client's `StarSuperconductorAddHurtDeltaMixin`
+  takes the stack count itself as it starts, and nothing reads the recorded names. In-game checks
+  not run.

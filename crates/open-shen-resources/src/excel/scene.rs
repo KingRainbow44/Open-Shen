@@ -436,13 +436,30 @@ pub enum RefreshType {
     Weekly,
     #[serde(rename = "REFRESH_DAYBEGIN_INTERVAL")]
     DayBeginInterval,
-    /// 7.2's `REFRESH_DAY_FOUR_INTERVAL` among them, which 3.4 never refreshes.
+    /// Newer than 3.4: whole days that turn at four in the morning.
+    #[serde(rename = "REFRESH_DAY_FOUR_INTERVAL")]
+    DayFourInterval,
     #[serde(other)]
     Unknown,
 }
 
 const DAY_SECS: i64 = 86_400;
 const WEEK_SECS: i64 = 604_800;
+const FOUR_SECS: i64 = 4 * 3_600;
+
+/// `RefreshCycleExcelConfigData`: how often a player may use an animal's gift.
+#[derive(Debug, Default, Deserialize)]
+#[serde(default)]
+pub struct RefreshCycleRow {
+    pub id: u32,
+    /// Seconds between two uses.
+    pub cd: u32,
+    /// Uses until `refresh_id`'s policy refreshes them.
+    #[serde(rename = "DHGNIFCEIJC", alias = "MFHBMJDHLBO")]
+    pub limit: u32,
+    #[serde(rename = "AEFNNMOIGBN", alias = "KFIPCCBMNJP")]
+    pub refresh_id: u32,
+}
 
 impl RefreshPolicyRow {
     /// The next refresh after `last_secs`, in unix seconds. `None` when it never comes.
@@ -461,6 +478,10 @@ impl RefreshPolicyRow {
                 &self.time, local, week_begin, WEEK_SECS,
             ))),
             RefreshType::DayBeginInterval => Some(instant(day_begin + DAY_SECS * first)),
+            RefreshType::DayFourInterval => {
+                let day = zone.local_day(last, FOUR_SECS * 1000) + first;
+                Some(instant(day * DAY_SECS + FOUR_SECS))
+            }
             RefreshType::None | RefreshType::Unknown => None,
         }
     }
@@ -477,7 +498,9 @@ impl RefreshPolicyRow {
             RefreshType::Interval => Some(first),
             RefreshType::Daily => Some(point_gap(&self.time, local - day_begin, DAY_SECS)),
             RefreshType::Weekly => Some(point_gap(&self.time, local - week_begin, WEEK_SECS)),
-            RefreshType::DayBeginInterval => u32::try_from(i64::from(first) * DAY_SECS).ok(),
+            RefreshType::DayBeginInterval | RefreshType::DayFourInterval => {
+                u32::try_from(i64::from(first) * DAY_SECS).ok()
+            }
             RefreshType::None | RefreshType::Unknown => None,
         }
     }
@@ -634,6 +657,13 @@ impl Row for LevelTagGroupsRow {
 }
 
 impl Row for TriggerRow {
+    type Key = u32;
+    fn key(&self) -> u32 {
+        self.id
+    }
+}
+
+impl Row for RefreshCycleRow {
     type Key = u32;
     fn key(&self) -> u32 {
         self.id
@@ -987,7 +1017,7 @@ mod tests {
         assert_eq!(blank.refresh_type, RefreshType::None);
         assert!(blank.time.is_empty());
 
-        assert_eq!(four.refresh_type, RefreshType::Unknown);
+        assert_eq!(four.refresh_type, RefreshType::DayFourInterval);
 
         let error = serde_json::from_str::<RefreshPolicyRow>(r#"{"time": "soon"}"#).unwrap_err();
         assert!(error.to_string().contains("soon"), "{error}");
@@ -1074,13 +1104,37 @@ mod tests {
     fn a_policy_without_a_known_type_or_points_never_refreshes() {
         let blank = policy(r#"{"id": 999999, "time": ""}"#);
         let empty = policy(r#"{"id": 3, "time": "", "type": "REFRESH_INTERVAL"}"#);
-        let four = policy(r#"{"id": 990110, "time": "1", "type": "REFRESH_DAY_FOUR_INTERVAL"}"#);
+        let newer = policy(r#"{"id": 4, "time": "1", "type": "REFRESH_SOME_DAY"}"#);
 
         assert_eq!(blank.next_refresh(LAST, TimeZone::default()), None);
         assert_eq!(empty.next_refresh(LAST, TimeZone::default()), None);
-        assert_eq!(four.next_refresh(LAST, TimeZone::default()), None);
+        assert_eq!(newer.next_refresh(LAST, TimeZone::default()), None);
         assert_eq!(blank.refresh_interval(LAST, TimeZone::default()), None);
         assert_eq!(empty.refresh_interval(LAST, TimeZone::default()), None);
-        assert_eq!(four.refresh_interval(LAST, TimeZone::default()), None);
+        assert_eq!(newer.refresh_interval(LAST, TimeZone::default()), None);
+    }
+
+    #[test]
+    fn a_day_four_interval_counts_whole_days_that_turn_at_four() {
+        let one = policy(r#"{"id": 990110, "time": "1", "type": "REFRESH_DAY_FOUR_INTERVAL"}"#);
+        let two = policy(r#"{"id": 990120, "time": "2", "type": "REFRESH_DAY_FOUR_INTERVAL"}"#);
+        let four = MIDNIGHT_UTC + FOUR_SECS;
+        let zone = TimeZone::default();
+
+        assert_eq!(one.next_refresh(LAST, zone), Some(four + DAY_SECS));
+        assert_eq!(one.next_refresh(four - 1, zone), Some(four));
+        assert_eq!(two.next_refresh(LAST, zone), Some(four + 2 * DAY_SECS));
+        assert_eq!(two.refresh_interval(LAST, zone), Some(172_800));
+    }
+
+    #[test]
+    fn a_refresh_cycle_reads_its_limit_in_both_clients_names() {
+        for json in [
+            r#"{"AEFNNMOIGBN": 990110, "DHGNIFCEIJC": 10, "cd": 300, "id": 1002, "type": "DROP"}"#,
+            r#"{"KFIPCCBMNJP": 990110, "MFHBMJDHLBO": 10, "cd": 300, "id": 1002, "type": "DROP"}"#,
+        ] {
+            let row: RefreshCycleRow = serde_json::from_str(json).unwrap();
+            assert_eq!((row.cd, row.limit, row.refresh_id), (300, 10, 990110));
+        }
     }
 }

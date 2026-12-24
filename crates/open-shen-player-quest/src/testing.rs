@@ -2117,6 +2117,10 @@ pub(crate) fn test_pack() -> ResourcePack {
         ),
         limit("CONST_VALUE_PERSONAL_LINE_CONFIG", &["3", "8"]),
         limit("CONST_VALUE_OUTPUT_CONTROL_SWITCH", &["1"]),
+        limit(
+            "CONST_VALUE_AVATAR_COMBAT_FORCE_PARAM",
+            &["1,15,25,20000,10000,4000,40,14000,10000"],
+        ),
     ];
     let cricket = |id| MaterialRow {
         id,

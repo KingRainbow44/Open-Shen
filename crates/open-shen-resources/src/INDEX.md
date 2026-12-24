@@ -56,7 +56,7 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   `ChangeTagParams`, `LuaCallParams` with `LuaCallType`, `CreateGadgetParams` with
   `CampTargetType`, `SummonParams`, `KillServerGadgetParams`, `DropEquipPartsParams`,
   `EquipPartParams`, `UseItemParams`, `StateResistanceParams`, `RegionalPlayVarParams`,
-  `CaptureTagsParams` (7.2's `CaptureAnimalByAvatar`), `CreateGadgetOnKillParams` and
+  `CaptureTagsParams` (7.2's `CaptureAnimalByAvatar`), `AvatarByQuestParams`, `DiveStaminaParams`, `TrialElementParams`, `CreateGadgetOnKillParams` and
   `FinishWatcherParams`).
 - `binout/ability/attack.rs`: `AttackInfo` and `AttackProperty` (the attack a
   `DamageByAttackValue` or `TriggerAttackEvent` site deals, `ModifiedBy`), `BulletWane` and
@@ -502,7 +502,9 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   `SceneTagRow` with `isSkipLoading` and `SceneTagCond`, `LevelTagRow`, `LevelTagGroupsRow` and
   `LevelTagGroup` (7.2's obfuscated keys through serde aliases), `TriggerRow`, `WeatherRow` keyed by `areaID` (with
   `maxHeightStr` as `max_height` and its `templateName`), `WeatherTemplateRow` with `probs`, `WorldLevelRow` keyed by world level, `RefreshPolicyRow`
-  and `RefreshType` with `next_refresh` (official `getNextRefreshTimeAndRefreshInterval`).
+  and `RefreshType` with `next_refresh` (official `getNextRefreshTimeAndRefreshInterval`; a
+  `DayFourInterval` turns at four in the morning), `RefreshCycleRow` (an animal's cooldown and daily
+  limit).
 - `excel/server_message.rs`: `ServerMessageRow` with the seeded 3.4 `luaKeys`, `ServerMessages`
   (official `key_to_message_map`, a key on two rows fails), read into
   `SceneTables::server_messages`; absent loads empty.

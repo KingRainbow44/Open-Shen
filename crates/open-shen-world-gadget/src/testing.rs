@@ -23,9 +23,9 @@ use open_shen_resources::{
     HomeTables, HpDrop, InteractAction, InteractCond, ItemTables, ItemUse, ItemUseOp, LocalId,
     MaglevLineRow, MaterialRow, MaterialType, MonsterDropTagLimits, MonsterRelationshipRow,
     MonsterRow, MonsterTables, MultiPlayerProp, NpcRow, NpcTables, PathHash, PathHashIndex,
-    PathHashRow, PhlogistonTarget, PlatformPoint, PointArray, PropGrowCurve, RefreshPolicyRow,
-    RefreshType, ReliquaryRow, ResourcePack, RotType, RouteFile, RouteWaypoint, ScenePointArrays,
-    SceneRoute, SceneRoutes, SceneRow, SceneTables, ServerBuffType, Site, Sites,
+    PathHashRow, PhlogistonTarget, PlatformPoint, PointArray, PropGrowCurve, RefreshCycleRow,
+    RefreshPolicyRow, RefreshType, ReliquaryRow, ResourcePack, RotType, RouteFile, RouteWaypoint,
+    ScenePointArrays, SceneRoute, SceneRoutes, SceneRow, SceneTables, ServerBuffType, Site, Sites,
     SnezhnayaTrackCurveRow, SnezhnayaTrainOverallRow, SnezhnayaTrainPathRow, SnezhnayaTrainRideRow,
     SnezhnayaTrainTables, SnezhnayaTrainTrackRow, SummonTag, Table as ResourceTable, TrueIceRow,
     VehicleConfig, VehicleStamina, VehicleType, WeaponRow, WeaponTables, WorldLevelRow,
@@ -1198,12 +1198,24 @@ pub(crate) fn scene_tables() -> SceneTables {
         routes: routes(),
         world_levels: world_levels(),
         refresh_policies: refresh_policies(),
+        refresh_cycles: refresh_cycles(),
         maglev_lines: ResourceTable::from_rows("Server/MaglevLine.json", vec![line]).unwrap(),
         ..SceneTables::default()
     }
 }
 
-/// The 7.2 gather policies: a 48 h interval, then 1, 2 and 3 day begins.
+/// The wolverine's two digs a day and the reindeer's warmth.
+pub(crate) const DIG_CYCLE: u32 = 1002;
+pub(crate) const WARMTH_CYCLE: u32 = 1001;
+
+fn refresh_cycles() -> ResourceTable<RefreshCycleRow> {
+    let cycle = |id, cd, limit| RefreshCycleRow { id, cd, limit, refresh_id: 990110 };
+    let rows = vec![cycle(WARMTH_CYCLE, 900, 22), cycle(DIG_CYCLE, 300, 2)];
+
+    ResourceTable::from_rows("RefreshCycleExcelConfigData.json", rows).unwrap()
+}
+
+/// The 7.2 gather policies, a 48 h interval, then 1, 2 and 3 day begins, and the cycles' day.
 fn refresh_policies() -> ResourceTable<RefreshPolicyRow> {
     let policy = |id, refresh_type, time| RefreshPolicyRow { id, refresh_type, time: vec![time] };
     let rows = vec![
@@ -1211,6 +1223,7 @@ fn refresh_policies() -> ResourceTable<RefreshPolicyRow> {
         policy(990010, RefreshType::DayBeginInterval, 1),
         policy(990020, RefreshType::DayBeginInterval, 2),
         policy(990030, RefreshType::DayBeginInterval, 3),
+        policy(990110, RefreshType::DayFourInterval, 1),
     ];
 
     ResourceTable::from_rows("RefreshPolicyExcelConfigData.json", rows).unwrap()

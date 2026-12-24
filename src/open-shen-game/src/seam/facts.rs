@@ -662,16 +662,17 @@ pub(crate) mod tests {
     /// The fixture pack plus five elemental hero copies and the resonance and fishing abilities.
     pub(crate) fn resonance_pack() -> Arc<ResourcePack> {
         static PACK: OnceLock<Arc<ResourcePack>> = OnceLock::new();
-        PACK.get_or_init(|| Arc::new(build_resonance_pack()))
+        PACK.get_or_init(|| Arc::new(build_resonance_pack("resonance")))
             .clone()
     }
 
-    fn build_resonance_pack() -> ResourcePack {
+    /// `name` keeps two packs built at once in folders of their own.
+    pub(crate) fn build_resonance_pack(name: &str) -> ResourcePack {
         let fixture = concat!(
             env!("CARGO_MANIFEST_DIR"),
             "/../../crates/open-shen-resources/tests/fixtures/pack-minimal"
         );
-        let name = format!("open-shen-game-resonance-{}", std::process::id());
+        let name = format!("open-shen-game-{name}-{}", std::process::id());
         let root = std::env::temp_dir().join(name);
         copy_dir(Path::new(fixture), &root);
 

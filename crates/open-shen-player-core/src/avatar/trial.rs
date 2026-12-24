@@ -781,7 +781,7 @@ mod tests {
     use crate::proto::AvatarCompBin;
     use crate::team::specified::set_entry_team;
     use crate::team::tests::born;
-    use crate::team::{Teams, change_avatar};
+    use crate::team::{Teams, change_avatar, lock};
     use open_shen_protobuf::Message;
     use open_shen_resources::{Area, ResourcesConfig};
 
@@ -1143,6 +1143,37 @@ mod tests {
             (team.avatars.as_slice(), team.current),
             ([trial].as_slice(), trial)
         );
+    }
+
+    #[test]
+    fn a_stronger_traveler_comes_back_unchanged_with_its_gear_after_a_forced_loan() {
+        let mut harness = Harness::spawned();
+        let traveler = born(&mut harness);
+        level_up(&mut harness, traveler, 20);
+        harness.settle();
+        let player = harness.player;
+        let formal = crate::avatar::by_guid(&harness.world, player, traveler).unwrap();
+        let before = avatar_info(&harness.world, formal).unwrap();
+        let gear = *harness.world.get::<Equipment>(formal).unwrap();
+        assert!(gear.weapon.is_some());
+
+        let world = &mut harness.world;
+        let lent = grant(world, player, AETHER_TRIAL, GRANT, GrantMode::Force);
+        let lent = lent.unwrap().unwrap();
+        lock::lock_guids(world, player, &[lent]).unwrap();
+        harness.settle();
+        remove(&mut harness.world, player, AETHER_TRIAL, DelNotify::Send);
+        lock::unlock(&mut harness.world, player);
+        harness.settle();
+
+        let world = &harness.world;
+        let team = world.get::<ActiveTeam>(player).unwrap();
+        assert_eq!(
+            (team.avatars.as_slice(), team.current),
+            ([formal].as_slice(), formal)
+        );
+        assert_eq!(avatar_info(world, formal).unwrap(), before);
+        assert_eq!(world.get::<Equipment>(formal), Some(&gear));
     }
 
     #[test]

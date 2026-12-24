@@ -91,6 +91,7 @@ pub use share_cd::{
 };
 pub use stats::fight::DungeonFightStatistic;
 pub use stats::mist_trial::{MistTrialStatRaised, MistTrialStats};
+pub use vitals::dive::change_dive_stamina;
 pub use vitals::energy::{
     EnergyGain, EnergyRatios, FieldPosition, add_energy, add_special_energy, ball_energy,
     clear_energy, clear_special_energy, energy_element, item_energy, zero_energy,

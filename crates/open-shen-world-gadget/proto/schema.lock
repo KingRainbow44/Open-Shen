@@ -21,6 +21,9 @@ message CustomTreeNodePartBin
   field 3 slot_identifier string implicit
 message CustomTreePartBin
   field 1 node_list CustomTreeNodePartBin repeated
+message CycleUseBin
+  field 1 count uint32 implicit
+  field 2 last_use_time uint32 implicit
 message EnvAnimalZonesCompBin
   field 1 scenes map<uint32,SceneEnvAnimalPartBin> repeated
 message EnvZonePartBin
@@ -70,6 +73,8 @@ message PlatformPartBin
   field 2 point_index int32 implicit
   field 3 running bool implicit
   field 4 point_id uint32 implicit
+message RefreshCyclesCompBin
+  field 1 cycles map<uint32,CycleUseBin> repeated
 message RewardPartBin
   field 1 drop_id uint32 implicit
   field 2 reward_id uint32 implicit
