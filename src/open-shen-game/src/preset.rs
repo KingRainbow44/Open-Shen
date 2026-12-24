@@ -246,6 +246,7 @@ impl WorldPreset {
             shop: open_shen_feature_shop::ShopRules {
                 rotate_anchor: game.shop.rotate_anchor,
                 free_recharge: game.shop.free_recharge,
+                automatic_battle_pass: game.shop.automatic_battle_pass,
             },
             #[cfg(feature = "feature-craft")]
             craft: open_shen_feature_craft::cook::CookRules {

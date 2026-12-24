@@ -440,11 +440,17 @@ pub struct ShopSection {
     pub rotate_anchor: Option<UnixMillis>,
     /// Client top-ups complete at once for free, and when off they are refused with 661.
     pub free_recharge: bool,
+    /// The pack's battle pass seasons run while no calendar entry does.
+    pub automatic_battle_pass: bool,
 }
 
 impl Default for ShopSection {
     fn default() -> Self {
-        Self { rotate_anchor: None, free_recharge: true }
+        Self {
+            rotate_anchor: None,
+            free_recharge: true,
+            automatic_battle_pass: true,
+        }
     }
 }
 
@@ -1416,6 +1422,13 @@ check_every_ms = 5000
         assert!(load("").unwrap().game.shop.free_recharge);
         let off = load("[game.shop]\nfree_recharge = false\n").unwrap();
         assert!(!off.game.shop.free_recharge);
+    }
+
+    #[test]
+    fn the_battle_pass_runs_by_itself_unless_switched_off() {
+        assert!(load("").unwrap().game.shop.automatic_battle_pass);
+        let off = load("[game.shop]\nautomatic_battle_pass = false\n").unwrap();
+        assert!(!off.game.shop.automatic_battle_pass);
     }
 
     #[test]
