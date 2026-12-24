@@ -67,7 +67,7 @@ use crate::platform::{
 };
 use crate::play::MpPlayRewardPoint;
 use crate::roguelike::RoguelikeOperator;
-use crate::snezhnaya_train::SnezhnayaTrain;
+use crate::snezhnaya_train::ride::shown_state;
 use crate::spawn::amber_wind;
 use crate::vehicle::{Vehicle, start_phlogiston};
 
@@ -563,7 +563,7 @@ fn insert_kind(
         GadgetType::FishPool => crate::fish_pool::attach(world, entity, script),
         GadgetType::CustomGadget => crate::custom_gadget::attach(world, entity, gadget_id),
         GadgetType::CurveMoveGadget => {
-            crate::snezhnaya_train::attach(world, entity, scene, gadget_id)
+            crate::snezhnaya_train::attach(world, entity, scene, gadget_id, script)
         }
         _ => {}
     }
@@ -911,9 +911,7 @@ pub(crate) fn scene_gadget_info(world: &World, entity: Entity, info: &mut SceneE
         mark_flag: gadget.mark_flag,
         draft_id: world.get::<DraftBoard>(entity).map_or(0, |board| board.0),
         platform: platform_info(world, entity),
-        snezhnaya_train_state: world
-            .get::<SnezhnayaTrain>(entity)
-            .map(|train| train.state.clone()),
+        snezhnaya_train_state: shown_state(world, entity),
         content,
         ..SceneGadgetInfo::default()
     };

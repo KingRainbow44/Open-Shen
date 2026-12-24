@@ -63,8 +63,8 @@ pub use modifier::{
 pub use open_shen_resources::{AbilityKey, key_hash};
 pub use sync::{PoseParameters, ability_control_block, ability_sync_state, send_ability_change};
 pub use values::{
-    GlobalValueUpdate, GlobalValues, OverrideMap, ServerDynamicValues, ServerGlobalValues,
-    TeamServerGlobalValueChanged, add_server_global_value, dynamic_value,
+    GlobalValueUpdate, GlobalValueUpdated, GlobalValues, OverrideMap, ServerDynamicValues,
+    ServerGlobalValues, TeamServerGlobalValueChanged, add_server_global_value, dynamic_value,
     seed_server_global_values, send_global_value_update, set_server_dynamic_value,
     set_server_global_value,
 };

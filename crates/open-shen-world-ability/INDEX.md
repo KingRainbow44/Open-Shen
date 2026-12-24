@@ -242,7 +242,7 @@ authorities read.
   held key raises `TeamServerGlobalValueChanged`, official `TeamServerGlobalValueChangeEvent`),
   `dynamic_value` (client values, then server ones, official's single map),
   `send_global_value_update` (a `ServerUpdateGlobalValueNotify` add or set the server does not
-  keep), `ServerDynamicValues` with `set_server_dynamic_value` and `read_dynamic_float`
+  keep, raising `GlobalValueUpdated`), `ServerDynamicValues` with `set_server_dynamic_value` and `read_dynamic_float`
   (official `server_dynamic_value_map_`, never synced) and the server-side global value writes
   the value actions share.
 - `tests/pack.rs`: With `OPEN_SHEN_TEST_PACK`: a 7.2 hilichurl's embryos (the non-humanoid list,

@@ -49,9 +49,9 @@ use crate::instance::{Abilities, DEFAULT_OVERRIDE};
 use crate::modifier::state::AbilityStateChanged;
 use crate::modifier::{AppliedModifier, ModifierScope};
 use crate::{
-    AbilityCookRequested, AbilityStatePassed, AvatarCaptureRequested, AvatarSkillStarted, PLUGIN,
-    PhlogistonChanged, PlayerTrainCalled, ShieldSourceNumUpdated, TeamServerGlobalValueChanged,
-    UseItemFromAbility, VehiclePhlogistonChanged,
+    AbilityCookRequested, AbilityStatePassed, AvatarCaptureRequested, AvatarSkillStarted,
+    GlobalValueUpdated, PLUGIN, PhlogistonChanged, PlayerTrainCalled, ShieldSourceNumUpdated,
+    TeamServerGlobalValueChanged, UseItemFromAbility, VehiclePhlogistonChanged,
 };
 
 pub(crate) const OWNER: Uid = Uid(1);
@@ -755,6 +755,7 @@ const TEST_PLUGIN: Plugin = Plugin {
         r.on_event(record::<AbilityCookRequested>);
         r.on_event(record::<AvatarCaptureRequested>);
         r.on_event(record::<AvatarSkillStarted>);
+        r.on_event(record::<GlobalValueUpdated>);
         r.on_event(record::<PhlogistonChanged>);
         r.on_event(record::<PlayerTrainCalled>);
         r.on_event(record::<ShieldSourceNumUpdated>);

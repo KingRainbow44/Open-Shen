@@ -459,7 +459,7 @@ monster weapons and the monster death pipeline.
 - `src/proto.rs`: Generated `open_shen.world_gadget` messages.
 - `src/roguelike.rs`: `RoguelikeOperator` (official `RoguelikeOperatorComp`): a roguelike room
   operator's room, which `scene_gadget_info` sends as `roguelike_gadget_info`; 062's seam sets it.
-- `src/snezhnaya_train.rs`: 045's Snezhnaya trains: `SnezhnayaTrain` (the state
+- `src/snezhnaya_train/mod.rs`: 045's Snezhnaya trains: `SnezhnayaTrain` (the state
   `SceneGadgetInfo.snezhnaya_train_state` carries, and the caller), a track's station train
   attached at spawn (`CurveMoveGadget`) only under `SnezhnayaTrainRules`
   (`[game.world] station_train_state`), the `SnezhnayaTrainCallReq` handler (emits
@@ -467,6 +467,9 @@ monster weapons and the monster death pipeline.
   `PlayerTrainCalled` answer: the caller's train spawned at the call point (on the pack's train
   curve, else at the caller) or moved there, server position included, with
   `SnezhnayaTrainStateNotify` to its viewers; `LeftScene` despawns the caller's train.
+- `src/snezhnaya_train/ride.rs`: 045's quest trains: a group train's state at spawn on its
+  `Server/SnezhnayaTrainRide.json` legs or the leg under it, the start on
+  `SnezhnayaTrain_Running_State`, and the state a running train appears with.
 - `src/spawn/amber_wind.rs`: Official `getAmberWindNewGadgetId`: a group `AmberWind` gadget in a
   group with an area spawns as the id its city's reached statue level names (`new_gadget_id`), the
   level read through `CityLevelRead`, which the game installs.

@@ -2,7 +2,7 @@
 
 use std::collections::HashSet;
 
-use open_shen_types::{GadgetId, SceneId, Vec3};
+use open_shen_types::{ConfigId, GadgetId, GroupId, SceneId, Vec3};
 use serde::de::Error as _;
 use serde::{Deserialize, Deserializer};
 use tracing::warn;
@@ -92,6 +92,24 @@ impl Row for SnezhnayaTrainPathRow {
     }
 }
 
+/// `Server/SnezhnayaTrainRide.json`: where a group's train goes.
+#[derive(Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct SnezhnayaTrainRideRow {
+    pub group_id: GroupId,
+    pub config_id: ConfigId,
+    /// `SnezhnayaTrackToCurveConfigData` ids, in run order.
+    pub legs: Vec<u32>,
+}
+
+impl Row for SnezhnayaTrainRideRow {
+    type Key = (GroupId, ConfigId);
+
+    fn key(&self) -> (GroupId, ConfigId) {
+        (self.group_id, self.config_id)
+    }
+}
+
 /// `Vec3` takes any key, so a mistyped one would read as a silent 0.
 #[derive(Default, Deserialize)]
 #[serde(default, deny_unknown_fields)]
@@ -138,6 +156,7 @@ pub struct SnezhnayaTrainTables {
     pub tracks: Table<SnezhnayaTrainTrackRow>,
     pub curves: Table<SnezhnayaTrackCurveRow>,
     pub paths: Table<SnezhnayaTrainPathRow>,
+    pub rides: Table<SnezhnayaTrainRideRow>,
 }
 
 impl SnezhnayaTrainTables {
@@ -162,8 +181,14 @@ impl SnezhnayaTrainTables {
     ///
     /// None when a curve is missing.
     pub fn route_lines(&self, track: &SnezhnayaTrainTrackRow) -> Option<Vec<Vec<u32>>> {
-        track
-            .curve_ids
+        self.legs(&track.curve_ids)
+    }
+
+    /// Each leg's route ids, in `leg_ids`' order.
+    ///
+    /// None when a leg is missing.
+    pub fn legs(&self, leg_ids: &[u32]) -> Option<Vec<Vec<u32>>> {
+        leg_ids
             .iter()
             .map(|&id| self.curves.get(id).map(|curve| curve.route_ids.clone()))
             .collect()
@@ -233,6 +258,18 @@ mod tests {
         );
         assert_eq!(track.curve_ids, [6, 7, 4]);
         assert_eq!((curve.id, curve.route_ids), (1, vec![371200008, 371200038]));
+    }
+
+    #[test]
+    fn a_ride_row_reads_its_legs_and_refuses_an_unknown_field() {
+        let ride = r#"{"groupId": 133712209, "configId": 209001, "legs": [2, 10]}"#;
+        let typo = r#"{"groupId": 133712209, "configId": 209001, "legs": [], "speed": 1}"#;
+
+        let row: SnezhnayaTrainRideRow = serde_json::from_str(ride).unwrap();
+
+        assert_eq!(row.key(), (GroupId(133712209), ConfigId(209001)));
+        assert_eq!(row.legs, [2, 10]);
+        assert!(serde_json::from_str::<SnezhnayaTrainRideRow>(typo).is_err());
     }
 
     #[test]

@@ -26,9 +26,9 @@ use open_shen_resources::{
     PhlogistonTarget, PlatformPoint, PointArray, PropGrowCurve, RefreshPolicyRow, RefreshType,
     ReliquaryRow, ResourcePack, RotType, RouteFile, RouteWaypoint, ScenePointArrays, SceneRoute,
     SceneRoutes, SceneRow, SceneTables, ServerBuffType, Site, Sites, SnezhnayaTrackCurveRow,
-    SnezhnayaTrainOverallRow, SnezhnayaTrainPathRow, SnezhnayaTrainTables, SnezhnayaTrainTrackRow,
-    SummonTag, Table as ResourceTable, VehicleConfig, VehicleStamina, VehicleType, WeaponRow,
-    WeaponTables, WorldLevelRow,
+    SnezhnayaTrainOverallRow, SnezhnayaTrainPathRow, SnezhnayaTrainRideRow, SnezhnayaTrainTables,
+    SnezhnayaTrainTrackRow, SummonTag, Table as ResourceTable, VehicleConfig, VehicleStamina,
+    VehicleType, WeaponRow, WeaponTables, WorldLevelRow,
 };
 use open_shen_types::{
     AbilityHash, AvatarId, ConfigId, DropId, EntityCategory, EntityId, FightProp, GadgetId,
@@ -146,6 +146,14 @@ pub(crate) const STATION_TRAIN: GadgetId = GadgetId(73094006);
 pub(crate) const STATION_TRAIN_CURVE_ROUTES: [u32; 2] = [371200008, 371200038];
 /// A scene 3 train curve: (150, 0, 150), then 20 m along z, then 20 m along x.
 pub(crate) const TRAIN_PATH: u32 = 371200099;
+/// The curve after `TRAIN_PATH`, 20 m further along x.
+pub(crate) const TRAIN_PATH_ON: u32 = 371200100;
+/// Typed `CurveMoveGadget`, a quest's copy of a station train that no track names.
+pub(crate) const QUEST_TRAIN: GadgetId = GadgetId(74058007);
+/// The group whose config 1 rides both curves.
+pub(crate) const RIDE_GROUP: u32 = 8;
+const PATH_LEG: u32 = 3;
+const PATH_ON_LEG: u32 = 4;
 /// Typed `Vehicle`, the drillhead saurian a player indwells.
 pub(crate) const SAURIAN: GadgetId = GadgetId(45003011);
 const SAURIAN_JSON: &str = "Natsaurus_Drillhead_Vehicle_01";
@@ -549,6 +557,7 @@ fn gadget_tables() -> GadgetTables {
         hp_row(ROBOT_VACUUM, "Vehicle", "Vehicle_RobotVacuum"),
         gadget_row(PLAYER_TRAIN, "CurveMoveGadget", "VISION_LEVEL_REMOTE"),
         gadget_row(STATION_TRAIN, "CurveMoveGadget", "VISION_LEVEL_REMOTE"),
+        gadget_row(QUEST_TRAIN, "CurveMoveGadget", "VISION_LEVEL_REMOTE"),
         hp_row(DRILLHEAD, "Vehicle", DRILLHEAD_JSON),
         hp_row(SAURIAN, "Vehicle", SAURIAN_JSON),
     ];
@@ -758,6 +767,8 @@ fn snezhnaya_trains() -> SnezhnayaTrainTables {
             route_ids: STATION_TRAIN_CURVE_ROUTES.to_vec(),
         },
         SnezhnayaTrackCurveRow { id: 2, route_ids: vec![371200039] },
+        SnezhnayaTrackCurveRow { id: PATH_LEG, route_ids: vec![TRAIN_PATH] },
+        SnezhnayaTrackCurveRow { id: PATH_ON_LEG, route_ids: vec![TRAIN_PATH_ON] },
     ];
     let path = SnezhnayaTrainPathRow {
         id: TRAIN_PATH,
@@ -768,12 +779,23 @@ fn snezhnaya_trains() -> SnezhnayaTrainTables {
             Vec3::new(170.0, 0.0, 170.0),
         ],
     };
+    let path_on = SnezhnayaTrainPathRow {
+        id: TRAIN_PATH_ON,
+        scene_id: BIG_WORLD,
+        points: vec![Vec3::new(170.0, 0.0, 170.0), Vec3::new(190.0, 0.0, 170.0)],
+    };
+    let ride = SnezhnayaTrainRideRow {
+        group_id: GroupId(RIDE_GROUP),
+        config_id: ConfigId(1),
+        legs: vec![PATH_LEG, PATH_ON_LEG],
+    };
 
     SnezhnayaTrainTables {
         overall: ResourceTable::from_rows("SnezhnayaTrainOverall.json", vec![overall]).unwrap(),
         tracks: ResourceTable::from_rows("SnezhnayaTrainTrack.json", vec![track]).unwrap(),
         curves: ResourceTable::from_rows("SnezhnayaTrackToCurve.json", curves).unwrap(),
-        paths: ResourceTable::from_rows("SnezhnayaTrainCurves.json", vec![path]).unwrap(),
+        paths: ResourceTable::from_rows("SnezhnayaTrainCurves.json", vec![path, path_on]).unwrap(),
+        rides: ResourceTable::from_rows("SnezhnayaTrainRide.json", vec![ride]).unwrap(),
     }
 }
 

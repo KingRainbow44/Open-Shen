@@ -340,8 +340,8 @@ pub use excel::gadget::fish::{
     FishBaitFeature, FishBaitRow, FishPoolRow, FishRow, FishStockLimit, FishStockRow, FishStockType,
 };
 pub use excel::gadget::snezhnaya_train::{
-    SnezhnayaTrackCurveRow, SnezhnayaTrainOverallRow, SnezhnayaTrainPathRow, SnezhnayaTrainTables,
-    SnezhnayaTrainTrackRow,
+    SnezhnayaTrackCurveRow, SnezhnayaTrainOverallRow, SnezhnayaTrainPathRow, SnezhnayaTrainRideRow,
+    SnezhnayaTrainTables, SnezhnayaTrainTrackRow,
 };
 pub use excel::gadget::{
     DeshretObeliskRow, GadgetChainRow, GadgetCurveInfo, GadgetCurveRow, GadgetInteractRow,
