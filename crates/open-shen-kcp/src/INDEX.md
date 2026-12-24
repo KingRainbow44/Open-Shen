@@ -23,8 +23,8 @@ Sources of `open-shen-kcp`. Nothing here opens a socket or reads the clock; time
 - `lib.rs`: Re-exports only.
 - `server/clock.rs`: `millis_since`, an `Instant` as KCP's wrapping u32 millisecond `ts`.
 - `server/control.rs`: `Control`, one session's ARQ state ported from Starlight's `Kcp`: message
-  mode, `nodelay`, no cwnd, push check words enforced as the 7.2 client does, late-ack `LinkState`,
-  a retransmit count.
+  mode, `nodelay`, no cwnd, push check words enforced as the 7.2 client does, the age of
+  the oldest unacked segment, questions instead of resends to a silent peer, a retransmit count.
 - `server/mod.rs`: `KcpServer`, the session table keyed by `Conv`, `ConvShard` (the convs of one
   of several drivers, `conv % count`), `datagram_conv`: connects, limits, pending
   eviction, peer address moves, idle, dead link and wait-send closes, `close_after_flush`, events,

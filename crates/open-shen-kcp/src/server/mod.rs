@@ -11,11 +11,11 @@ use rand::RngExt;
 use rand::rngs::StdRng;
 use tracing::{debug, debug_span};
 
-use crate::config::{DEAD_LINK_GRACE_MS, KcpConfig};
+use crate::config::KcpConfig;
 use crate::error::{KcpError, Rejection};
 use crate::frame::handshake::{HANDSHAKE_LEN, Handshake};
 use crate::frame::segment::{self, HeaderForm};
-use crate::server::control::{Control, LinkState};
+use crate::server::control::Control;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct Conv(NonZeroU32);
@@ -112,7 +112,7 @@ pub enum KcpEvent {
 pub enum CloseCause {
     Peer { code: u32 }, // the client's disconnect frame; `CloseReason::from_code` reads it
     Idle,
-    DeadLink, // dead for `DEAD_LINK_GRACE_MS` without the late ack arriving
+    DeadLink, // the peer talks, but left a segment unacked for `idle_timeout`
     WaitSndMax,
     Evicted, // a pending session closed for a new connect, `evict_oldest_pending` on
     Local(CloseReason),
@@ -157,7 +157,6 @@ struct Session {
     token: Token,
     pending_from: Option<SocketAddr>,
     last_input: Instant,
-    dead_since: Option<Instant>,
     linger: Option<Linger>,
 }
 
@@ -376,7 +375,6 @@ impl KcpServer {
             token,
             pending_from: Some(from),
             last_input: now,
-            dead_since: None,
             linger: None,
         };
 
@@ -560,15 +558,8 @@ impl Session {
             return Some(CloseCause::Idle);
         }
 
-        // The 7.x client can push KCP past its retransmit limit just before a delayed ack.
-        match self.control.state() {
-            LinkState::Dead => {
-                let since = *self.dead_since.get_or_insert(now);
-                if now - since >= Duration::from_millis(DEAD_LINK_GRACE_MS.into()) {
-                    return Some(CloseCause::DeadLink);
-                }
-            }
-            LinkState::Alive => self.dead_since = None,
+        if self.control.unacked_for() >= config.idle_timeout {
+            return Some(CloseCause::DeadLink);
         }
 
         if check_wait_snd && self.control.wait_snd() > config.wait_snd_max {
@@ -975,60 +966,124 @@ mod tests {
         );
     }
 
-    /// Updates every 10 ms until the session's link is dead, returning that time.
-    fn run_until_dead(harness: &mut Harness, conv: Conv) -> (u64, Vec<Vec<u8>>) {
-        harness.server.send(conv, b"unacked").unwrap();
-        let mut ms = 0;
-        while harness.server.sessions[&conv].control.state() == LinkState::Alive {
-            ms += 10;
+    /// Updates every 10 ms up to `until_ms`, returning the segments sent.
+    fn run(harness: &mut Harness, from_ms: u64, until_ms: u64) -> Vec<Vec<u8>> {
+        for ms in (from_ms..=until_ms).step_by(10) {
             harness.update(ms);
         }
 
-        (ms, segments(&harness.transmits()))
+        segments(&harness.transmits())
+    }
+
+    /// One message out and its ack back, so the session knows its round trip. Ends at `rtt_ms`.
+    fn measure_round_trip(harness: &mut Harness, conv: Conv, client: &mut Control, rtt_ms: u64) {
+        harness.server.send(conv, b"ping").unwrap();
+        for push in run(harness, 0, 0) {
+            client.input(&push).unwrap();
+        }
+        harness.server.update(harness.at(rtt_ms));
+        harness.deliver(rtt_ms, A, &flushed(client));
+        harness.transmits();
+        harness.events();
+        client.recv().unwrap();
+
+        let srtt = harness.server.stats(conv).unwrap().srtt;
+        assert_eq!(srtt, Duration::from_millis(rtt_ms));
     }
 
     #[test]
     fn every_resend_of_an_unacked_segment_counts_as_a_retransmit() {
         let mut harness = Harness::new();
         let (conv, _) = harness.connect(A);
-        let (_, pushes) = run_until_dead(&mut harness, conv);
+        harness.server.send(conv, b"unacked").unwrap();
+        let pushes = run(&mut harness, 10, 2_000);
+
+        assert!(pushes.len() > 2);
         assert_eq!(harness.server.retransmits(), pushes.len() as u64 - 1);
     }
 
     #[test]
-    fn dead_link_closes_after_the_one_second_grace() {
+    fn a_client_that_freezes_for_29_seconds_plays_on_at_any_round_trip() {
+        for rtt_ms in [3, 50, 200] {
+            let mut harness = Harness::new();
+            let (conv, mut client) = harness.connected_client(A);
+            measure_round_trip(&mut harness, conv, &mut client, rtt_ms);
+
+            harness.server.send(conv, b"unacked").unwrap();
+            let missed = run(&mut harness, rtt_ms + 10, rtt_ms + 29_000);
+            assert!(harness.events().is_empty(), "closed at {rtt_ms} ms");
+            for datagram in &missed {
+                client.input(datagram).unwrap();
+            }
+            harness.deliver(rtt_ms + 29_000, A, &flushed(&mut client));
+            run(&mut harness, rtt_ms + 29_010, rtt_ms + 40_000);
+
+            assert_eq!(client.recv(), Some(b"unacked".to_vec()));
+            assert!(harness.events().is_empty(), "closed at {rtt_ms} ms");
+            assert_eq!(harness.server.stats(conv).unwrap().wait_snd, 0);
+        }
+    }
+
+    /// 20 transmits and those of the 1 s grace after it, the limit on a silent peer before.
+    #[test]
+    fn a_full_window_to_a_silent_client_costs_no_more_than_24_transmits_each() {
         let mut harness = Harness::new();
-        let (conv, _) = harness.connect(A);
-        let (dead_ms, _) = run_until_dead(&mut harness, conv);
-        harness.events();
-        for ms in (dead_ms..dead_ms + 1000).step_by(10) {
-            harness.update(ms);
-            assert!(harness.events().is_empty(), "closed at {ms} ms");
+        let (conv, mut client) = harness.connected_client(A);
+        measure_round_trip(&mut harness, conv, &mut client, 3);
+        let window = usize::from(KcpConfig::default().send_window);
+        let message = vec![7; 1100];
+        for _ in 0..2 * window {
+            harness.server.send(conv, &message).unwrap();
         }
 
-        harness.update(dead_ms + 1000);
+        let datagrams = run(&mut harness, 13, 30_013);
+
+        let bytes: usize = datagrams.iter().map(Vec::len).sum();
+        let segment = HeaderForm::Checked.header_len() + message.len();
+        assert!(bytes <= 24 * window * segment, "{bytes} bytes");
+    }
+
+    #[test]
+    fn a_silent_client_is_closed_after_the_idle_timeout_at_any_round_trip() {
+        for rtt_ms in [3, 50, 200] {
+            let mut harness = Harness::new();
+            let (conv, mut client) = harness.connected_client(A);
+            measure_round_trip(&mut harness, conv, &mut client, rtt_ms);
+            harness.server.send(conv, b"unacked").unwrap();
+
+            run(&mut harness, rtt_ms + 10, rtt_ms + 29_990);
+            assert!(harness.events().is_empty(), "closed at {rtt_ms} ms");
+            harness.update(rtt_ms + 30_000);
+
+            assert_eq!(harness.events(), [closed(conv, CloseCause::Idle)]);
+            assert!(harness.server.is_empty());
+        }
+    }
+
+    #[test]
+    fn a_client_that_talks_but_never_acks_is_closed_after_the_idle_timeout() {
+        let mut harness = Harness::new();
+        let (conv, mut client) = harness.connected_client(A);
+        harness.server.send(conv, b"unacked").unwrap();
+        harness.update(10);
+        harness.events();
+
+        for ms in (1_000..30_000).step_by(1_000) {
+            harness.deliver(ms, A, &sent(&mut client, b"hello"));
+            harness.update(ms);
+        }
+        let talked = harness.events();
+        harness.update(30_009);
+        let early = harness.events();
+        harness.update(30_010);
+
+        assert_eq!(talked.len(), 29);
+        assert!(early.is_empty());
         assert_eq!(harness.events(), [closed(conv, CloseCause::DeadLink)]);
         assert_eq!(
             disconnect_code(&harness.transmits()),
             Some(CloseReason::Timeout.code())
         );
-    }
-
-    #[test]
-    fn dead_link_recovers_when_the_late_ack_arrives_inside_the_grace() {
-        let mut harness = Harness::new();
-        let (conv, mut client) = harness.connected_client(A);
-        let (dead_ms, pushes) = run_until_dead(&mut harness, conv);
-        harness.events();
-        client.input(pushes.last().unwrap()).unwrap();
-        harness.deliver(dead_ms + 500, A, &flushed(&mut client));
-        for ms in (dead_ms + 500..dead_ms + 3000).step_by(10) {
-            harness.update(ms);
-        }
-
-        assert!(harness.events().is_empty());
-        assert_eq!(harness.server.len(), 1);
-        assert_eq!(client.recv(), Some(b"unacked".to_vec()));
     }
 
     #[test]

@@ -10,6 +10,9 @@ pub struct KcpConfig {
     pub send_window: u16,
     /// Also caps a message we send at `receive_window - 1` fragments.
     pub receive_window: u16,
+    /// Closes a session whose peer sends nothing, or leaves a segment unacked, this long.
+    ///
+    /// The default is the 7.3 client's own.
     pub idle_timeout: Duration,
     pub max_sessions: usize,
     pub connects_per_second_per_ip: u32,
@@ -52,7 +55,6 @@ impl Default for KcpConfig {
 
 pub(crate) const INTERVAL_MS: u32 = 10;
 pub(crate) const FAST_RESEND: u32 = 2;
-/// Transmits of one segment after which the link counts as dead (`KCP_DEADLINK`).
-pub(crate) const DEAD_LINK: u32 = 20;
-/// How long a dead link may wait for a late ack before the session closes.
-pub(crate) const DEAD_LINK_GRACE_MS: u32 = 1000;
+/// Past this much silence a peer gets no data, only a question every `ASK_INTERVAL_MS`.
+pub(crate) const SILENCE_MS: u32 = 2500;
+pub(crate) const ASK_INTERVAL_MS: u32 = 1000;
