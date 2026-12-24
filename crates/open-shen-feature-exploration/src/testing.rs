@@ -35,23 +35,25 @@ use open_shen_resources::{
     GadgetChainRow, GadgetTables, GroupLinkRewardType, GroupLinksBundleRewardRow,
     GroupLinksBundleRow, HuntingClueGatherRow, HuntingClueMonsterRow, HuntingDifficulty,
     HuntingFinishType, HuntingGroupRow, HuntingMonsterRow, HuntingPointType, HuntingRefreshCond,
-    HuntingRefreshCondType, HuntingRefreshRow, HuntingRegionRow, InvestigationMonsterRow,
-    InvestigationRow, InvestigationTargetRow, ItemLimitKey, ItemLimits, ItemTables, ItemUse,
-    ItemUseOp, LogicType, MapMarkConditionType, MapMarkCreateCondition, MapMarkCreateType,
-    MaterialRow, MichiaeAntiErosionRow, MichiaeErosionAreaRow, NatlanBountyBundleRow,
-    NatlanBountyMonsterRow, NatlanBountyRegionRow, NewActivityRow, NewActivityType, OfferingAction,
-    OfferingActionType, OfferingLevelRow, OfferingMaxLevelLimit, OfferingOpenStateRow,
-    OfferingPariRow, OfferingVersionRow, OpenStateRow, OutputLimit, PlaySgvNames, ProudSkillRow,
-    QuestTables, RefreshPolicyRow, RefreshType, RegionSearchCond, RegionSearchCondRow,
-    RegionSearchCondType, RegionSearchRecycleType, RegionSearchRegionRow, RegionSearchRow,
-    RegionalPlayConfig, RegionalPlayConfigs, RegionalPlayType, RegionalPlayVar,
-    RegionalPlayVarType, ReputationCityRow, ReputationEntrance, ReputationEntranceRow,
-    ReputationExploreRow, ReputationLevelRow, ReputationQuestRow, ReputationRequestRow,
-    ResourcePack, ReviseLevelGrowRow, RewardRow, RoutineDetailRow, RoutineFinishContent,
-    RoutineFinishType, RoutineType, RoutineTypeRow, ScenePoint, ScenePointKind, ScenePoints,
-    SceneTables, SubQuestRow, Table, TransPointRewardRow, TribeEntranceRow, TribeExploreRow,
-    TribeLevelRow, TribeQuestRow, TribeRow, TriggerConfig, TypeName, WatcherTables,
-    WatcherTriggerType, WeaponRow, WeaponTables, WorldAreaAction, WorldAreaRow, WorldAreaType,
+    HuntingRefreshCondType, HuntingRefreshRow, HuntingRegionRow, IceCreatureAreaRow,
+    IceCreatureGadgetRow, IceCreatureMiscRow, IceCreatureRow, IceCreatureTables,
+    IceCreatureUnlockRow, InvestigationMonsterRow, InvestigationRow, InvestigationTargetRow,
+    ItemLimitKey, ItemLimits, ItemTables, ItemUse, ItemUseOp, LogicType, MapMarkConditionType,
+    MapMarkCreateCondition, MapMarkCreateType, MaterialRow, MichiaeAntiErosionRow,
+    MichiaeErosionAreaRow, NatlanBountyBundleRow, NatlanBountyMonsterRow, NatlanBountyRegionRow,
+    NewActivityRow, NewActivityType, OfferingAction, OfferingActionType, OfferingLevelRow,
+    OfferingMaxLevelLimit, OfferingOpenStateRow, OfferingPariRow, OfferingVersionRow, OpenStateRow,
+    OutputLimit, PlaySgvNames, ProudSkillRow, QuestTables, RefreshPolicyRow, RefreshType,
+    RegionSearchCond, RegionSearchCondRow, RegionSearchCondType, RegionSearchRecycleType,
+    RegionSearchRegionRow, RegionSearchRow, RegionalPlayConfig, RegionalPlayConfigs,
+    RegionalPlayType, RegionalPlayVar, RegionalPlayVarType, ReputationCityRow, ReputationEntrance,
+    ReputationEntranceRow, ReputationExploreRow, ReputationLevelRow, ReputationQuestRow,
+    ReputationRequestRow, ResourcePack, ReviseLevelGrowRow, RewardRow, RoutineDetailRow,
+    RoutineFinishContent, RoutineFinishType, RoutineType, RoutineTypeRow, ScenePoint,
+    ScenePointKind, ScenePoints, SceneTables, SubQuestRow, Table, TransPointRewardRow,
+    TribeEntranceRow, TribeExploreRow, TribeLevelRow, TribeQuestRow, TribeRow, TriggerConfig,
+    TypeName, WatcherTables, WatcherTriggerType, WeaponRow, WeaponTables, WorldAreaAction,
+    WorldAreaRow, WorldAreaType,
 };
 use open_shen_types::{
     AvatarId, DropId, GadgetId, GroupId, ItemCount, ItemId, ItemLimitType, ItemType, MainQuestId,
@@ -1281,6 +1283,15 @@ pub(crate) const CRYSTAL_DRAIN_ITEM: ItemId = ItemId(900_501);
 pub(crate) const UNKNOWN_VAR_ITEM: ItemId = ItemId(900_502);
 pub(crate) const NO_AMOUNT_ITEM: ItemId = ItemId(900_503);
 pub(crate) const ICE_MATERIAL_ITEM: ItemId = ItemId(2036);
+/// Its gain unlocks `ICE_CUBE_LOOK`.
+pub(crate) const ICE_LOOK_ITEM: ItemId = ItemId(223301);
+pub(crate) const ICE_CUBE: GadgetId = GadgetId(73094010);
+pub(crate) const ICE_CUBE_LOOK: GadgetId = GadgetId(73190019);
+pub(crate) const ICE_HEAT: GadgetId = GadgetId(73094020);
+/// Holds two cubes.
+pub(crate) const ICE_AREA: u32 = 55;
+/// Its end unlocks `ICE_HEAT`.
+pub(crate) const HEAT_QUEST: QuestId = QuestId(701118);
 /// A made-up item adding 60 to 7.2's `MoonFatigueValue` on gain.
 pub(crate) const MOON_FATIGUE_ITEM: ItemId = ItemId(900_504);
 pub(crate) const DARK_PRESSURE_SGV: &str = "SGV_MichiaeMatsuri_DarkPressure";
@@ -1787,6 +1798,14 @@ fn item_tables() -> ItemTables {
             }],
             ..material(ICE_MATERIAL_ITEM)
         },
+        MaterialRow {
+            use_on_gain: true,
+            item_use: vec![ItemUse {
+                use_op: ItemUseOp::UnlockIceCreatureGadget,
+                use_param: vec![ICE_CUBE_LOOK.0.to_string()],
+            }],
+            ..material(ICE_LOOK_ITEM)
+        },
     ];
     let ice_limit = ConstValueRow {
         name: "CONST_VALUE_SNEZHNAYA_ICE_CREATURE_MATERIAL_LIMIT".into(),
@@ -1908,7 +1927,45 @@ fn gadget_tables() -> GadgetTables {
     };
     GadgetTables {
         chains: Table::from_rows("chains", vec![chain]).unwrap(),
+        ice_creatures: ice_creatures(),
         ..GadgetTables::default()
+    }
+}
+
+/// A cube with a second look an item unlocks, and a heat source a quest step unlocks.
+fn ice_creatures() -> IceCreatureTables {
+    let creature = |id, gadgets: &[GadgetId], energy, material| IceCreatureRow {
+        id,
+        gadget_id_list: gadgets.to_vec(),
+        energy,
+        material,
+    };
+    let look = |gadget_id| IceCreatureGadgetRow {
+        gadget_id,
+        is_default_unlocked: gadget_id == ICE_CUBE,
+    };
+    let limit =
+        |creature_id, max_num| IceCreatureAreaRow { area_id: ICE_AREA, creature_id, max_num };
+    let heat = IceCreatureUnlockRow { id: ICE_HEAT, quest_id: HEAT_QUEST };
+
+    IceCreatureTables {
+        creatures: Table::from_rows(
+            "creatures",
+            vec![
+                creature(2, &[ICE_CUBE, ICE_CUBE_LOOK], 25, 20),
+                creature(4, &[ICE_HEAT], 200, 25),
+            ],
+        )
+        .unwrap(),
+        gadgets: Table::from_rows(
+            "looks",
+            [ICE_CUBE, ICE_CUBE_LOOK, ICE_HEAT].map(look).into(),
+        )
+        .unwrap(),
+        areas: vec![limit(2, 2), limit(4, 3)],
+        misc: vec![IceCreatureMiscRow { scene_id_list: vec![SceneId(3)] }],
+        unlocks: Table::from_rows("unlocks", vec![heat]).unwrap(),
+        ..IceCreatureTables::default()
     }
 }
 

@@ -265,7 +265,8 @@ monster weapons and the monster death pipeline.
   within reach or by `IceCreatureDestroyReq`: kills each gadget of `TrueIceResourceExcelConfigData`
   the player sees and emits `TrueIceRefunded` with the material of its row, unless the client asks for
   no refund. `TrueIceSkill` says who can, all until the game sets it. A chest of that table refunds as
-  it opens.
+  it opens. A gadget with `PlayerBuilt` melts for its builder alone, seen or not, after
+  `BuiltIceMelted`.
 - `src/interact/ui.rs`: Official `UIInteractComp` on `UIInteractGadget` gadgets: `UiInteract`,
   `select` (`EVENT_SELECT_UIINTERACT` on the gadget's group with the option as `param1`).
 - `src/interact/view.rs`: Official `GadgetViewComp` on `ViewPoint` gadgets: `View` (its info's

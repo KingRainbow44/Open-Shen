@@ -3,10 +3,13 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use open_shen_ecs::prelude::*;
-use open_shen_proto::game::RegionSearchState;
+use open_shen_proto::game::{IceCreatureAutoReplaceType, RegionSearchState};
 use open_shen_protobuf::Message;
 use open_shen_resources::{HuntingDifficulty, RegionalPlayVarType};
-use open_shen_types::{ConfigId, GroupId, ItemId, MainQuestId, PointId, QuestId};
+use open_shen_types::{
+    ConfigId, GadgetId, GroupId, Guid, ItemId, MainQuestId, PointId, QuestId, SceneId, UnixMillis,
+    Vec3,
+};
 
 use crate::CityId;
 use crate::aranara::AranaraCollections;
@@ -15,6 +18,7 @@ use crate::city::reputation::request::RequestSlot;
 use crate::city::reputation::{CityReputation, Reputation};
 use crate::city::{Cities, CityRecord};
 use crate::ice_creature::IceMaterial;
+use crate::ice_creature::build::{BuiltCreature, IceCreatures, Pick};
 use crate::investigation::{ChapterRecord, Investigations};
 use crate::natlan::bounty::{NatlanBounties, TakenBounty};
 use crate::natlan::donation::{DonationSlot, NatlanDonations};
@@ -32,15 +36,16 @@ use crate::open_world::regional_play::death_zone::DeathZones;
 use crate::open_world::routine::{RoutineProgress, RoutineTypeRecord, Routines};
 use crate::proto::{
     AranaraCompBin, AranaraSuiteBin, AreaBin, AreaTempleBin, BlossomCampBin,
-    BlossomInitialSectionBin, BlossomRefreshBin, BlossomsCompBin, CitiesCompBin, CityBin,
-    CityReputationBin, CityReputationRequestBin, DeathZoneBin, DeathZoneCompBin, ExploreCompBin,
-    FishingCompBin, GroupLinkBundleBin, GroupLinkCompBin, GroupLinkFinishBin, HuntingCompBin,
-    HuntingOfferBin, HuntingPairBin, IceCreatureCompBin, InvestigationBin, InvestigationCompBin,
-    NatlanBountyCompBin, NatlanDonationCompBin, NatlanDonationSlotBin, OfferingBin,
-    OfferingsCompBin, PariPointBin, RegionSearchBin, RegionSearchChangeBin, RegionSearchCompBin,
-    RegionSearchPendingBin, RegionSearchPlayBin, RegionSearchRegionBin, RegionalPlayCompBin,
-    RegionalPlayVarBin, ReputationCompBin, RoutineBin, RoutineCompBin, RoutineTypeBin, TribeBin,
-    TribesCompBin,
+    BlossomInitialSectionBin, BlossomRefreshBin, BlossomsCompBin, BuiltIceCreatureBin,
+    CitiesCompBin, CityBin, CityReputationBin, CityReputationRequestBin, DeathZoneBin,
+    DeathZoneCompBin, ExploreCompBin, FishingCompBin, GroupLinkBundleBin, GroupLinkCompBin,
+    GroupLinkFinishBin, HuntingCompBin, HuntingOfferBin, HuntingPairBin, IceCreatureCompBin,
+    IceCreaturePickBin, InvestigationBin, InvestigationCompBin, NatlanBountyCompBin,
+    NatlanDonationCompBin, NatlanDonationSlotBin, OfferingBin, OfferingsCompBin, PariPointBin,
+    RegionSearchBin, RegionSearchChangeBin, RegionSearchCompBin, RegionSearchPendingBin,
+    RegionSearchPlayBin, RegionSearchRegionBin, RegionalPlayCompBin, RegionalPlayVarBin,
+    ReputationCompBin, RoutineBin, RoutineCompBin, RoutineTypeBin, TribeBin, TribesCompBin,
+    VectorBin,
 };
 
 /// The owner's camps, so a guest neither loads nor overwrites them.
@@ -266,22 +271,80 @@ pub const ICE_CREATURE: PersistEntry = PersistEntry {
     scope: PersistScope::Player,
     schema: SchemaVersion(1),
     steps: &[],
-    changed: |cx| changed_on_root::<IceMaterial>(cx),
+    changed: |cx| changed_on_root::<IceMaterial>(cx) || changed_on_root::<IceCreatures>(cx),
     save: |cx, out| {
         let held = cx.root().get::<IceMaterial>().copied().unwrap_or_default();
-        let bin = IceCreatureCompBin { material: held.0, ..IceCreatureCompBin::default() };
-        bin.encode(out);
+        let creatures = cx.root().get::<IceCreatures>().cloned().unwrap_or_default();
+        ice_creatures_to_bin(held, &creatures).encode(out);
         Ok(())
     },
     load: |cx, bytes| {
         let root = cx.root();
         let bin = IceCreatureCompBin::decode(bytes)?;
-        cx.world()
-            .entity_mut(root)
-            .insert(IceMaterial(bin.material));
+        let loaded = (IceMaterial(bin.material), ice_creatures_from_bin(bin));
+        cx.world().entity_mut(root).insert(loaded);
         Ok(())
     },
 };
+
+/// The ones that go with their builder stay out of the save.
+fn ice_creatures_to_bin(held: IceMaterial, creatures: &IceCreatures) -> IceCreatureCompBin {
+    let vector = |at: Vec3| VectorBin { x: at.x, y: at.y, z: at.z, ..VectorBin::default() };
+    let built = creatures.built.iter().filter(|built| built.is_persistent);
+    let built = built.map(|built| BuiltIceCreatureBin {
+        guid: built.guid.0,
+        gadget_id: built.gadget.0,
+        scene_id: built.scene.0,
+        area_id: built.area,
+        map_layer_id: built.map_layer,
+        pos: Some(vector(built.pos)),
+        rot: Some(vector(built.rot)),
+        built_at_ms: built.built_at.0,
+        ..BuiltIceCreatureBin::default()
+    });
+    let picks = creatures
+        .picks
+        .iter()
+        .map(|(creature, pick)| IceCreaturePickBin {
+            creature_id: *creature,
+            gadget_id: pick.gadget.0,
+            auto_replace: u32::try_from(pick.auto_replace.0).unwrap_or(0),
+            ..IceCreaturePickBin::default()
+        });
+
+    IceCreatureCompBin {
+        material: held.0,
+        built: built.collect(),
+        picks: picks.collect(),
+        ..IceCreatureCompBin::default()
+    }
+}
+
+fn ice_creatures_from_bin(bin: IceCreatureCompBin) -> IceCreatures {
+    let vector =
+        |at: Option<VectorBin>| at.map_or(Vec3::default(), |at| Vec3::new(at.x, at.y, at.z));
+    let built = bin.built.into_iter().map(|built| BuiltCreature {
+        guid: Guid(built.guid),
+        gadget: GadgetId(built.gadget_id),
+        scene: SceneId(built.scene_id),
+        area: built.area_id,
+        map_layer: built.map_layer_id,
+        pos: vector(built.pos),
+        rot: vector(built.rot),
+        built_at: UnixMillis(built.built_at_ms),
+        is_persistent: true,
+    });
+    let picks = bin.picks.into_iter().map(|pick| {
+        let auto_replace = i32::try_from(pick.auto_replace).unwrap_or(0);
+        let picked = Pick {
+            gadget: GadgetId(pick.gadget_id),
+            auto_replace: IceCreatureAutoReplaceType(auto_replace),
+        };
+        (pick.creature_id, picked)
+    });
+
+    IceCreatures { built: built.collect(), picks: picks.collect() }
+}
 
 pub const FISHING: PersistEntry = PersistEntry {
     tag: "feature-exploration/fishing",

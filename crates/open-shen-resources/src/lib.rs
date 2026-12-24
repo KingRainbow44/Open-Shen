@@ -343,6 +343,11 @@ pub use excel::gacha::{
 pub use excel::gadget::fish::{
     FishBaitFeature, FishBaitRow, FishPoolRow, FishRow, FishStockLimit, FishStockRow, FishStockType,
 };
+pub use excel::gadget::ice_creature::{
+    IceCreatureAreaRow, IceCreatureDungeonRow, IceCreatureFreeEnergyRow, IceCreatureGadgetRow,
+    IceCreatureMiscRow, IceCreaturePrototypeRow, IceCreatureRow, IceCreatureTables,
+    IceCreatureUnlockRow,
+};
 pub use excel::gadget::snezhnaya_train::{
     SnezhnayaTrackCurveRow, SnezhnayaTrainOverallRow, SnezhnayaTrainPathRow, SnezhnayaTrainRideRow,
     SnezhnayaTrainTables, SnezhnayaTrainTrackRow,

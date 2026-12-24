@@ -56,7 +56,10 @@ list).
   game seam), `NotifyOfferingGroup`, `NotifyTransPointGroup`, `HuntingAbilityGroup`,
   `RegionSearchAbilityGroup`,
   `NotifyHuntingFinal`, `NatlanBountyMonster`, `DropBundleReward` and `GrantBlossomBagReward`.
-- `src/ice_creature.rs`: `IceMaterial`, what Snezhnaya's ice creatures are built from, saved with
+- `src/ice_creature/build.rs`: `IceCreatures`, what a player built and the look they picked of each
+  creature, saved with them; `check_build` answers a build's cost or its refusal. A look is known by
+  default, by its quest step (`Server/IceCreatureUnlock`), by a used item or by a held `Blueprint`.
+- `src/ice_creature/mod.rs`: `IceMaterial`, what Snezhnaya's ice creatures are built from, saved with
   the player: `add_material` up to `CONST_VALUE_SNEZHNAYA_ICE_CREATURE_MATERIAL_LIMIT` (400) emits
   `IceMaterialChanged`, and an item with `ITEM_USE_ADD_SNEZHNAYA_ICE_CREATURE_MATERIAL` adds its param.
 - `src/intelligence_scan.rs`: `IntelligenceScanReq`, not built: answered `FEATURE_CLOSED`, no

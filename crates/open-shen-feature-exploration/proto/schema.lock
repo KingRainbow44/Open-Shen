@@ -34,6 +34,15 @@ message BlossomsCompBin
   field 1 refreshes BlossomRefreshBin repeated
   field 2 recent_used_sections map<uint32,uint32> repeated
   field 3 initial_sections BlossomInitialSectionBin repeated
+message BuiltIceCreatureBin
+  field 1 guid uint64 implicit
+  field 2 gadget_id uint32 implicit
+  field 3 scene_id uint32 implicit
+  field 4 area_id uint32 implicit
+  field 5 map_layer_id uint32 implicit
+  field 6 pos VectorBin implicit
+  field 7 rot VectorBin implicit
+  field 8 built_at_ms uint64 implicit
 message CitiesCompBin
   field 1 cities CityBin repeated
 message CityBin
@@ -94,6 +103,12 @@ message HuntingPairBin
   field 2 monster_config_id uint32 implicit
 message IceCreatureCompBin
   field 1 material uint32 implicit
+  field 2 built BuiltIceCreatureBin repeated
+  field 3 picks IceCreaturePickBin repeated
+message IceCreaturePickBin
+  field 1 creature_id uint32 implicit
+  field 2 gadget_id uint32 implicit
+  field 3 auto_replace uint32 implicit
 message InvestigationBin
   field 1 id uint32 implicit
   field 2 progress uint32 implicit
@@ -184,3 +199,7 @@ message TribeBin
 message TribesCompBin
   field 1 tribes TribeBin repeated
   field 2 taken_total_rewards uint32 repeated
+message VectorBin
+  field 1 x float implicit
+  field 2 y float implicit
+  field 3 z float implicit

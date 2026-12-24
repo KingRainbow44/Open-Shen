@@ -5428,7 +5428,6 @@ Crates: world-gadget (`chest/mod.rs`, `loot/trifle.rs`), game seam (`interact.rs
   - unit-tested: world-gadget `melting_kills_true_ice_and_nothing_else`,
     `the_skill_melts_its_target_and_refunds_it_once`, `the_skill_s_no_refund_variant_only_melts`,
     `a_player_without_the_skill_melts_nothing`, `opening_a_chest_of_true_ice_refunds_its_material`
-  - partial: no creature can be built from its material yet (WLD-453).
   - [ ] **In-game:** melt the ice wall at 7513.0 202.9 8304.7 (group 133700010, main 7011's step
     `701114`); it breaks, the step finishes, and it isn't back after leaving the area.
     - FAIL 2026-12-24 WLD-447: the wall stays, as the client asks by ability action and not by request.
@@ -5443,10 +5442,35 @@ Crates: world-gadget (`chest/mod.rs`, `loot/trifle.rs`), game seam (`interact.rs
     `ice_listed_twice_refunds_its_material_once`, world-ability
     `a_ball_s_energy_survives_a_higher_tick_of_the_same_window`, game
     `melted_ice_shows_its_material_on_the_owners_team_entity`
-  - partial: the material is not spent, as no ice creature can be built.
   - [ ] **In-game:** with the glasses, melt a small ice rock (73159005): the ice creature menu shows 15
     more material, and the same after a relog.
   - [ ] **In-game:** break a Kresnik crystal at 7607.1 235.1 8268.9; its ball fills the energy bar by 100.
+- [ ] **WLD-456** Building ice creatures: `IceCreatureBuildReq` puts up a look the player knows for its
+  material and Kresnik energy, within the area's or dungeon's limit; one that gives way, melts or
+  breaks refunds its material. Those on firm ground are saved and stand again on return. Looks unlock
+  by quest step, by item or, within 100 m, as a copy of a prototype.
+  - unit-tested: feature-exploration `a_build_costs_its_material_and_its_energy`,
+    `a_build_short_of_material_or_energy_is_refused`,
+    `a_full_area_takes_another_only_where_one_gives_way`,
+    `a_look_builds_once_its_quest_step_its_item_or_a_blueprint_gives_it`,
+    `the_save_keeps_persistent_creatures_and_picks`, world-gadget
+    `built_ice_melts_for_its_builder_alone`, game `a_build_stands_where_asked_and_takes_its_cost`,
+    `a_full_area_swaps_the_creature_that_gives_way_and_refunds_it`,
+    `a_melted_creature_is_forgotten_and_told_gone_once`,
+    `a_persistent_creature_stands_again_as_its_builder_returns`,
+    `a_creature_on_moving_ground_goes_with_its_builder`,
+    `a_copied_blueprint_shows_on_the_team_until_its_owner_leaves`
+  - partial: signs, the ambient bollard's buff and the storage device stand but keep no content; no
+    creatures of other players, likes, daily limits or limit on the total near a player.
+  - [ ] **In-game:** on main 7011's step `701116`, build a cube in front of the door at 7530 204 8326;
+    it takes 20 material and 5% energy, lifts the door and ends the step.
+  - [ ] **In-game:** build eight cubes in one area; the first gives way to the eighth, and the seven
+    left stand after a relog. Remove one on the map; it is gone and gives 20 material.
+  - [ ] **In-game:** after step `701118`, build the heat source and pick up its flame.
+  - [ ] **In-game:** after main 7012, build two link mechanisms and ride between them, then launch off
+    a platform and use the grappling gun.
+  - [ ] **In-game:** copy a prototype (Morozhound, 73189019) and build it; 100 m away the skill offers
+    the cube again.
 - [x] **WLD-225** An opened chest stays opened across unloads and relogs, and through kept
   refreshes; a clear refresh closes it again.
   - unit-tested: world-gadget `an_opened_chest_stays_opened_through_kept_refreshes`,

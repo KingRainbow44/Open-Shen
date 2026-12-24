@@ -38,7 +38,7 @@ use crate::modifier::{AppliedModifier, ModifierKey, ModifierScope, Modifiers};
 
 pub use area_level::{HeldAreaLevel, held_area_level};
 pub(crate) use climate::climate_resist_ratio;
-pub use frigid::add_energy;
+pub use frigid::{add_energy, held_energy};
 pub(crate) use frigid::{meter_owner, seed_team_meter};
 pub(crate) use hold::{hold_by_team, stop_carrying};
 pub(crate) use phlogiston::route as route_phlogiston;

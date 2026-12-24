@@ -1,5 +1,7 @@
 //! The material a player builds Snezhnaya's ice creatures from. Melting True Ice gives it back.
 
+pub mod build;
+
 use open_shen_ecs::prelude::*;
 use open_shen_player_core::event::{PlayerEvent, PlayerEventKind};
 use open_shen_resources::ItemUseOp;

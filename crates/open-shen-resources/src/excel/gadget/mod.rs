@@ -1,4 +1,5 @@
 pub(crate) mod fish;
+pub(crate) mod ice_creature;
 pub(crate) mod snezhnaya_train;
 
 use open_shen_types::{DropId, GadgetId, GroupId, ItemCount, ItemId, Vec3};
