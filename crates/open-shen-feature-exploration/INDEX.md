@@ -56,6 +56,9 @@ list).
   game seam), `NotifyOfferingGroup`, `NotifyTransPointGroup`, `HuntingAbilityGroup`,
   `RegionSearchAbilityGroup`,
   `NotifyHuntingFinal`, `NatlanBountyMonster`, `DropBundleReward` and `GrantBlossomBagReward`.
+- `src/ice_creature.rs`: `IceMaterial`, what Snezhnaya's ice creatures are built from, saved with
+  the player: `add_material` up to `CONST_VALUE_SNEZHNAYA_ICE_CREATURE_MATERIAL_LIMIT` (400) emits
+  `IceMaterialChanged`, and an item with `ITEM_USE_ADD_SNEZHNAYA_ICE_CREATURE_MATERIAL` adds its param.
 - `src/intelligence_scan.rs`: `IntelligenceScanReq`, not built: answered `FEATURE_CLOSED`, no
   scan counted.
 - `src/investigation.rs`: `Investigations` (handbook chapters, targets, watchers),

@@ -14,6 +14,7 @@ use crate::city::explore::{AreaExplore, AreaPoints};
 use crate::city::reputation::request::RequestSlot;
 use crate::city::reputation::{CityReputation, Reputation};
 use crate::city::{Cities, CityRecord};
+use crate::ice_creature::IceMaterial;
 use crate::investigation::{ChapterRecord, Investigations};
 use crate::natlan::bounty::{NatlanBounties, TakenBounty};
 use crate::natlan::donation::{DonationSlot, NatlanDonations};
@@ -34,11 +35,12 @@ use crate::proto::{
     BlossomInitialSectionBin, BlossomRefreshBin, BlossomsCompBin, CitiesCompBin, CityBin,
     CityReputationBin, CityReputationRequestBin, DeathZoneBin, DeathZoneCompBin, ExploreCompBin,
     FishingCompBin, GroupLinkBundleBin, GroupLinkCompBin, GroupLinkFinishBin, HuntingCompBin,
-    HuntingOfferBin, HuntingPairBin, InvestigationBin, InvestigationCompBin, NatlanBountyCompBin,
-    NatlanDonationCompBin, NatlanDonationSlotBin, OfferingBin, OfferingsCompBin, PariPointBin,
-    RegionSearchBin, RegionSearchChangeBin, RegionSearchCompBin, RegionSearchPendingBin,
-    RegionSearchPlayBin, RegionSearchRegionBin, RegionalPlayCompBin, RegionalPlayVarBin,
-    ReputationCompBin, RoutineBin, RoutineCompBin, RoutineTypeBin, TribeBin, TribesCompBin,
+    HuntingOfferBin, HuntingPairBin, IceCreatureCompBin, InvestigationBin, InvestigationCompBin,
+    NatlanBountyCompBin, NatlanDonationCompBin, NatlanDonationSlotBin, OfferingBin,
+    OfferingsCompBin, PariPointBin, RegionSearchBin, RegionSearchChangeBin, RegionSearchCompBin,
+    RegionSearchPendingBin, RegionSearchPlayBin, RegionSearchRegionBin, RegionalPlayCompBin,
+    RegionalPlayVarBin, ReputationCompBin, RoutineBin, RoutineCompBin, RoutineTypeBin, TribeBin,
+    TribesCompBin,
 };
 
 /// The owner's camps, so a guest neither loads nor overwrites them.
@@ -255,6 +257,28 @@ pub const ARANARA: PersistEntry = PersistEntry {
         let root = cx.root();
         let loaded = aranara_from_bin(AranaraCompBin::decode(bytes)?);
         cx.world().entity_mut(root).insert(loaded);
+        Ok(())
+    },
+};
+
+pub const ICE_CREATURE: PersistEntry = PersistEntry {
+    tag: "feature-exploration/ice-creature",
+    scope: PersistScope::Player,
+    schema: SchemaVersion(1),
+    steps: &[],
+    changed: |cx| changed_on_root::<IceMaterial>(cx),
+    save: |cx, out| {
+        let held = cx.root().get::<IceMaterial>().copied().unwrap_or_default();
+        let bin = IceCreatureCompBin { material: held.0, ..IceCreatureCompBin::default() };
+        bin.encode(out);
+        Ok(())
+    },
+    load: |cx, bytes| {
+        let root = cx.root();
+        let bin = IceCreatureCompBin::decode(bytes)?;
+        cx.world()
+            .entity_mut(root)
+            .insert(IceMaterial(bin.material));
         Ok(())
     },
 };

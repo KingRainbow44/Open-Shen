@@ -130,7 +130,7 @@ pub enum ItemClass {
 /// The ops a `useOnGain` material may carry.
 ///
 /// Features run some on `ItemUsed`, and the 7.2-only unlocks are only recorded in `UsedUnlocks`.
-const ON_GAIN_OPS: [ItemUseOp; 29] = [
+const ON_GAIN_OPS: [ItemUseOp; 31] = [
     ItemUseOp::GainNameCard,
     ItemUseOp::UnlockProfilePicture,
     ItemUseOp::GainAvatar,
@@ -151,6 +151,8 @@ const ON_GAIN_OPS: [ItemUseOp; 29] = [
     ItemUseOp::AddRegionalPlayVar,
     ItemUseOp::OpenRandomChest,
     ItemUseOp::AddPhlogiston,
+    ItemUseOp::AddSnezhnayaEnergy,
+    ItemUseOp::AddIceCreatureMaterial,
     ItemUseOp::MusicGameBookUnlockTheme,
     ItemUseOp::UnlockProfileFrame,
     ItemUseOp::AddAlchemySimItem,

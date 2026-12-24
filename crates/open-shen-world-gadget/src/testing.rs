@@ -65,6 +65,7 @@ use crate::gadget::death::GadgetDied;
 use crate::gadget::state::{GadgetStateChanged, InteractEnabled};
 use crate::gather::Gathered;
 use crate::gear::GearTicked;
+use crate::interact::true_ice::TrueIceRefunded;
 use crate::interact::view::SceneryViewed;
 use crate::interact::worktop::WorktopSelected;
 use crate::interact::{EnvAnimalCaught, GadgetInteracted};
@@ -183,6 +184,8 @@ pub(crate) const FIXED_GROUP: u32 = 8;
 pub(crate) const FLOWER_ITEM: ItemId = ItemId(101001);
 /// A `Gadget` whose config gives it 100 HP and lets the client remove it.
 pub(crate) const CRATE: GadgetId = GadgetId(70220013);
+/// What melting a `CRATE` gives back.
+pub(crate) const ICE_MATERIAL: u32 = 50;
 /// A `Gadget` without HP whose config lets the client remove it.
 pub(crate) const REMOVABLE: GadgetId = GadgetId(70000011);
 /// A `Chest` whose config gives it 100 HP.
@@ -348,6 +351,7 @@ const TEST_PLUGIN: Plugin = Plugin {
         r.on_event(record::<GeneralRewardDestroyed>);
         r.on_event(record::<SceneryViewed>);
         r.on_event(record::<MonsterDied>);
+        r.on_event(record::<TrueIceRefunded>);
         r.on_event(record::<BossKilledByHate>);
         r.on_event(record::<GadgetDied>);
         r.on_event(record::<MonsterHpDropped>);
@@ -754,7 +758,7 @@ fn gadget_tables() -> GadgetTables {
         .unwrap(),
         true_ice: ResourceTable::from_rows(
             "TrueIceResourceExcelConfigData.json",
-            vec![TrueIceRow { gadget_id: CRATE }],
+            vec![TrueIceRow { gadget_id: CRATE, material: ICE_MATERIAL }],
         )
         .unwrap(),
         ..GadgetTables::default()

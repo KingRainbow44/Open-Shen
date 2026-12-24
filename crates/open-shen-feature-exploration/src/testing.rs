@@ -66,6 +66,7 @@ use crate::events::{
     NotifyTransPointGroup, OfferingLevelChanged, RegionSearchAbilityGroup, RegionSearchFinished,
     ReputationRequestFinished, RoutineFinished,
 };
+use crate::ice_creature::IceMaterialChanged;
 use crate::offering::{OfferingRecord, Offerings};
 use crate::open_world::blossom::BlossomReads;
 use crate::open_world::group_link::GroupLinkReads;
@@ -1279,6 +1280,7 @@ pub(crate) const CRYSTAL_DRAIN_ITEM: ItemId = ItemId(900_501);
 /// Made-up items whose regional play var op names an unknown var, or lacks its amount.
 pub(crate) const UNKNOWN_VAR_ITEM: ItemId = ItemId(900_502);
 pub(crate) const NO_AMOUNT_ITEM: ItemId = ItemId(900_503);
+pub(crate) const ICE_MATERIAL_ITEM: ItemId = ItemId(2036);
 /// A made-up item adding 60 to 7.2's `MoonFatigueValue` on gain.
 pub(crate) const MOON_FATIGUE_ITEM: ItemId = ItemId(900_504);
 pub(crate) const DARK_PRESSURE_SGV: &str = "SGV_MichiaeMatsuri_DarkPressure";
@@ -1777,7 +1779,19 @@ fn item_tables() -> ItemTables {
         var_item(UNKNOWN_VAR_ITEM, &["Unknown", "60"]),
         var_item(MOON_FATIGUE_ITEM, &["MoonFatigueValue", "60"]),
         var_item(NO_AMOUNT_ITEM, &["LightStoneEnergy"]),
+        MaterialRow {
+            use_on_gain: true,
+            item_use: vec![ItemUse {
+                use_op: ItemUseOp::AddIceCreatureMaterial,
+                use_param: vec!["60".to_owned()],
+            }],
+            ..material(ICE_MATERIAL_ITEM)
+        },
     ];
+    let ice_limit = ConstValueRow {
+        name: "CONST_VALUE_SNEZHNAYA_ICE_CREATURE_MATERIAL_LIMIT".into(),
+        value: vec!["400".to_owned()],
+    };
     let history = ConstValueRow {
         name: "CONST_VALUE_CITY_REPUTATION_PARAM".into(),
         value: ["2", "3", "", "4043", "", ""].map(String::from).to_vec(),
@@ -1830,6 +1844,7 @@ fn item_tables() -> ItemTables {
                 dirty_water,
                 death_zone,
                 natlan,
+                ice_limit,
             ],
         )
         .unwrap(),
@@ -1946,6 +1961,7 @@ const TEST_PLUGIN: Plugin = Plugin {
         registrar.on_intent(record_intent::<GrantBlossomBagReward>);
         registrar.on_event(record_event::<ReputationRequestFinished>);
         registrar.on_event(record_event::<AranaraStateChanged>);
+        registrar.on_event(record_event::<IceMaterialChanged>);
         registrar.on_event(record_event::<RoutineFinished>);
         registrar.on_event(record_event::<HuntingSettled>);
         registrar.on_intent(record_intent::<HuntingAbilityGroup>);

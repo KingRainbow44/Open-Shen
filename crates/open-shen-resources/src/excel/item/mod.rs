@@ -427,6 +427,12 @@ pub enum ItemUseOp {
     /// 7.2 only: param 0 is the phlogiston each ball gives.
     #[serde(rename = "ITEM_USE_ADD_PHLOGISTON")]
     AddPhlogiston,
+    /// Param 0 is the Kresnik energy each ball gives.
+    #[serde(rename = "ITEM_USE_ADD_SNEZHNAYA_ENERGY")]
+    AddSnezhnayaEnergy,
+    /// Param 0 is the ice creature material each ball gives.
+    #[serde(rename = "ITEM_USE_ADD_SNEZHNAYA_ICE_CREATURE_MATERIAL")]
+    AddIceCreatureMaterial,
     #[serde(rename = "ITEM_USE_ADD_CUR_STAMINA")]
     AddCurStamina,
     /// Param 0 is the stamina each use adds to the limit.

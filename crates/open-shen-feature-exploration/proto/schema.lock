@@ -92,6 +92,8 @@ message HuntingOfferBin
 message HuntingPairBin
   field 1 refresh_id uint32 implicit
   field 2 monster_config_id uint32 implicit
+message IceCreatureCompBin
+  field 1 material uint32 implicit
 message InvestigationBin
   field 1 id uint32 implicit
   field 2 progress uint32 implicit
