@@ -20,15 +20,16 @@ use open_shen_resources::{
     DynamicFloat, EntityAbility, EntityMultiPlayerRow, EnvAnimalGatherRow, ExplorationTables,
     FrigidCostType, GadgetCombatProperty, GadgetConfigs, GadgetCurveInfo, GadgetCurveRow,
     GadgetInteractRow, GadgetPropRow, GadgetRow, GadgetTables, GatherRow, GatherSaveType,
-    HomeTables, HpDrop, InteractAction, InteractCond, ItemTables, ItemUse, ItemUseOp, LocalId,
-    MaglevLineRow, MaterialRow, MaterialType, MonsterDropTagLimits, MonsterRelationshipRow,
-    MonsterRow, MonsterTables, MultiPlayerProp, NpcRow, NpcTables, PathHash, PathHashIndex,
-    PathHashRow, PhlogistonTarget, PlatformPoint, PointArray, PropGrowCurve, RefreshCycleRow,
-    RefreshPolicyRow, RefreshType, ReliquaryRow, ResourcePack, RotType, RouteFile, RouteWaypoint,
-    ScenePointArrays, SceneRoute, SceneRoutes, SceneRow, SceneTables, ServerBuffType, Site, Sites,
-    SnezhnayaTrackCurveRow, SnezhnayaTrainOverallRow, SnezhnayaTrainPathRow, SnezhnayaTrainRideRow,
-    SnezhnayaTrainTables, SnezhnayaTrainTrackRow, SummonTag, Table as ResourceTable, TrueIceRow,
-    VehicleConfig, VehicleStamina, VehicleType, WeaponRow, WeaponTables, WorldLevelRow,
+    HomeTables, HpDrop, InteractAction, InteractCond, ItemTables, ItemUse, ItemUseOp, LevelBankRow,
+    LocalId, MaglevLineRow, MaterialRow, MaterialType, MonsterDropTagLimits,
+    MonsterRelationshipRow, MonsterRow, MonsterTables, MultiPlayerProp, NpcRow, NpcTables,
+    PathHash, PathHashIndex, PathHashRow, PhlogistonTarget, PlatformPoint, PointArray,
+    PropGrowCurve, RefreshCycleRow, RefreshPolicyRow, RefreshType, ReliquaryRow, ResourcePack,
+    RotType, RouteFile, RouteWaypoint, ScenePointArrays, SceneRoute, SceneRoutes, SceneRow,
+    SceneTables, ServerBuffType, Site, Sites, SnezhnayaTrackCurveRow, SnezhnayaTrainOverallRow,
+    SnezhnayaTrainPathRow, SnezhnayaTrainRideRow, SnezhnayaTrainTables, SnezhnayaTrainTrackRow,
+    SummonTag, Table as ResourceTable, TrueIceRow, VehicleConfig, VehicleStamina, VehicleType,
+    WeaponRow, WeaponTables, WorldLevelRow,
 };
 use open_shen_types::{
     AbilityHash, AvatarId, ConfigId, DropId, EntityCategory, EntityId, FightProp, GadgetId,
@@ -136,6 +137,8 @@ pub(crate) const OBELISK: GadgetId = GadgetId(70290641);
 pub(crate) const OBELISK_ARGUMENT: u32 = 16;
 /// Typed `UIInteractGadget`, 7.2's balloon gallery record board.
 pub(crate) const UI_BOARD: GadgetId = GadgetId(77307012);
+pub(crate) const CARRY_BANK: u32 = 10004;
+pub(crate) const CARRY_STUFF: &str = "Lotus";
 /// Typed `Vehicle`, 7.2's skiff, with its config's level 30 and 240 stamina.
 pub(crate) const SKIFF: GadgetId = GadgetId(45001001);
 pub(crate) const SKIFF_BUFF: BuffId = BuffId(600201);
@@ -1247,8 +1250,18 @@ pub(crate) fn monster_configs() -> AbilityTables {
         (FRIENDLY_CONFIG.1.to_owned(), friendly),
     ];
 
+    let carried = LevelBankRow {
+        id: 1,
+        bank_id: CARRY_BANK,
+        stuff: CARRY_STUFF.to_owned(),
+        max: Some(1),
+        values: vec!["SGV_Carried".to_owned()],
+        ..LevelBankRow::default()
+    };
+
     AbilityTables {
         entities: entities.into(),
+        level_banks: ResourceTable::from_rows("Server/LevelBank.json", vec![carried]).unwrap(),
         ..AbilityTables::default()
     }
 }

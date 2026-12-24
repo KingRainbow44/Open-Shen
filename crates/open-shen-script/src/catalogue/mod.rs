@@ -148,6 +148,7 @@ pub const CATALOGUE: &[CatalogueEntry] = catalogue! {
     "BeginCameraSceneLook" Scene CORE Official M2 Zero;
     "BeginCameraSceneLookWithTemplate" Scene CORE Official M2 Zero;
     "CancelGroupTimerEvent" Group CORE Official M2 Zero;
+    "CarryGadget" Gadget GADGET Recovered M2 Zero;
     "CauseDungeonFail" Dungeon DUNGEON Official M7 Zero;
     "CauseDungeonSuccess" Dungeon DUNGEON Official M7 Zero;
     "ChangeDeathZone" Activity EXPLORATION Official M8 MinusOne;
@@ -593,14 +594,14 @@ mod tests {
     }
 
     #[test]
-    fn the_catalogue_holds_the_467_names_of_its_four_origins() {
+    fn the_catalogue_holds_the_468_names_of_its_four_origins() {
         let count = |origin| {
             CATALOGUE
                 .iter()
                 .filter(|entry| entry.origin == origin)
                 .count()
         };
-        assert_eq!(CATALOGUE.len(), 467);
+        assert_eq!(CATALOGUE.len(), 468);
         assert_eq!(
             [
                 count(Official),
@@ -608,7 +609,7 @@ mod tests {
                 count(Recovered),
                 count(Unrecovered)
             ],
-            [455, 6, 6, 0]
+            [455, 6, 7, 0]
         );
     }
 

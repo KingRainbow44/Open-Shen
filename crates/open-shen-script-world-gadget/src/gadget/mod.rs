@@ -10,6 +10,7 @@ use open_shen_lua::mlua::{self, Lua, Table, Value};
 use open_shen_player_quest::{QuestTrigger, trigger};
 use open_shen_script::{ScriptCx, ScriptError, bind};
 use open_shen_types::{ConfigId, EntityId, GroupId, SceneId, Vec3};
+use open_shen_world_ability::level_bank;
 use open_shen_world_gadget::gadget::consts::GadgetState;
 use open_shen_world_gadget::gather::Gather;
 use open_shen_world_gadget::interact::worktop::Worktop;
@@ -23,7 +24,7 @@ use open_shen_world_group::records::GroupRecords;
 use open_shen_world_group::spawn::{RemoveMode, SpawnSource, spawn_member_with_values};
 use open_shen_world_group::suite::suite_script;
 use open_shen_world_group::{GroupError, member, remove_by_config, spawn_by_config};
-use open_shen_world_scene::entity::Transform;
+use open_shen_world_scene::entity::{ConfigRef, Transform};
 use open_shen_world_scene::scene::SceneRoot;
 use tracing::debug;
 
@@ -48,6 +49,7 @@ pub(crate) fn install(lua: &Lua, lib: &Table) -> mlua::Result<()> {
         "GetGadgetStateByConfigId",
         get_gadget_state_by_config_id,
     )?;
+    bind(lua, lib, "CarryGadget", carry_gadget)?;
     bind(lua, lib, "ChangeGroupGadget", change_group_gadget)?;
     bind(
         lua,
@@ -386,6 +388,34 @@ fn del_worktop_option_by_group_id(
     let gadget = find_gadget(cx, group_id, config_id)?;
     del_option(cx.world, gadget, option)
         .map_err(|error| refused(cx, group_id, config_id, error))?;
+
+    Ok(0)
+}
+
+/// `(config_id, bank_id, stuff)`: the context player carries the own group's gadget.
+///
+/// The gadget itself stays, its own ability takes it off the ground.
+fn carry_gadget(
+    cx: &mut ScriptCx,
+    (config_id, bank_id, stuff): (u32, u32, String),
+) -> Result<i64, ScriptError> {
+    let Some(uid) = cx.frame.uid else {
+        return Err(ScriptError::BadArgument { name: "context", message: "no uid".into() });
+    };
+
+    let player = cx
+        .world
+        .resource::<PlayerIndex>()
+        .get(uid)
+        .ok_or(ScriptError::NoPlayer(uid))?;
+    let group = cx.frame.group_id;
+    find_gadget(cx, group.0, config_id)?;
+
+    let gadget = ConfigRef { group, config: ConfigId(config_id) };
+    if !level_bank::carry(cx.world, player, (bank_id, &stuff), gadget) {
+        let message = format!("level bank {bank_id} takes no {stuff} now");
+        return Err(ScriptError::BadArgument { name: "stuff", message });
+    }
 
     Ok(0)
 }

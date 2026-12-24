@@ -7,6 +7,7 @@ use open_shen_ecs::prelude::*;
 use open_shen_resources::{LevelBankRow, LuaCallType};
 use open_shen_types::{SceneId, UnixMillis};
 use open_shen_world_scene::enter::{Entering, SameScene};
+use open_shen_world_scene::entity::ConfigRef;
 use tracing::{debug, warn};
 
 use crate::exec::lua::AbilityLuaCall;
@@ -20,6 +21,8 @@ struct Held {
     count: u32,
     /// None keeps it until it is spent.
     until: Option<UnixMillis>,
+    /// The group gadget it was, for the skill that sets it down again.
+    gadget: Option<ConfigRef>,
 }
 
 /// On the player, runtime only: what each bank holds, by bank id then stuff.
@@ -47,7 +50,7 @@ pub(crate) fn add(
     edit(world, player, bank, |held| {
         let before = held.get(stuff).map_or(0, |held| held.count);
         let count = before.saturating_add(count).min(max);
-        held.insert(stuff.to_owned(), Held { count, until });
+        held.insert(stuff.to_owned(), Held { count, until, gadget: None });
     });
 
     if let Some(delay) = lasts {
@@ -55,7 +58,42 @@ pub(crate) fn add(
     }
 }
 
-pub(crate) fn remove(world: &mut World, player: Entity, bank: u32, stuff: &str, count: u32) {
+/// Puts a group's gadget into the bank as one of `stuff`, until a skill sets it down.
+///
+/// False when the bank keeps no such stuff or already has something in it.
+pub fn carry(
+    world: &mut World,
+    player: Entity,
+    (bank, stuff): (u32, &str),
+    gadget: ConfigRef,
+) -> bool {
+    let is_known = rows_of(world, bank).any(|row| row.stuff == stuff);
+    let is_full = world
+        .get::<LevelBanks>(player)
+        .and_then(|banks| banks.0.get(&bank))
+        .is_some_and(|held| !held.is_empty());
+    if !is_known || is_full {
+        return false;
+    }
+
+    edit(world, player, bank, |held| {
+        let gadget = Some(gadget);
+        held.insert(stuff.to_owned(), Held { count: 1, until: None, gadget });
+    });
+
+    true
+}
+
+pub fn carried(world: &World, player: Entity, bank: u32, stuff: &str) -> Option<ConfigRef> {
+    world
+        .get::<LevelBanks>(player)?
+        .0
+        .get(&bank)?
+        .get(stuff)?
+        .gadget
+}
+
+pub fn remove(world: &mut World, player: Entity, bank: u32, stuff: &str, count: u32) {
     edit(world, player, bank, |held| {
         if let Some(left) = held.get_mut(stuff) {
             left.count = left.count.saturating_sub(count);

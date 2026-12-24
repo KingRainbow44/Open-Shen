@@ -6,7 +6,7 @@ pub mod exec;
 pub mod grant;
 pub mod instance;
 pub mod invoke;
-mod level_bank;
+pub mod level_bank;
 pub mod modifier;
 pub mod sync;
 pub mod values;

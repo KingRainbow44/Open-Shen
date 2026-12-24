@@ -2857,6 +2857,7 @@ fn the_real_pack_ability_tables_match_the_7_2_data() {
         ("ShieldBarMixin", (236, 0)),
         ("SingleMagnetMixin", (114, 0)),
         ("SnezhnayaFrigidMixin", (1, 0)),
+        ("SpectacleBuildRecreateGadget", (4, 0)),
         ("Summon", (265, 0)),
         ("SwitchHealToHPDebtsMixin", (2, 0)),
         ("TriggerAttackEvent", (6_913, 0)),

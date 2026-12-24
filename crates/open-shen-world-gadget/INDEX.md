@@ -56,6 +56,8 @@ monster weapons and the monster death pipeline.
   (`ITEM_USE_MAKE_GADGET`, the game seam's item effect).
 - `src/ability/reborn.rs`: The `GadgetReborn` ability action: a group's gadget is removed silently and
   spawned from its script entry again after the delay, a number or one of its server values.
+- `src/ability/set_down.rs`: The `SpectacleBuildRecreateGadget` ability action: the gadget the player
+  carries in a level bank spawns as its group's member again, where the client puts it.
 - `src/ability/system_value.rs`: The `SetSystemValueToOverrideMap` and
   `SetCrystalShieldHpToOverrideMap` ability actions registered in `lib.rs`: a level's
   `ElementCoeffExcelConfigData` value into the running ability's server override map. The level is

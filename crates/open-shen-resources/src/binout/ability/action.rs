@@ -98,6 +98,7 @@ pub enum ActionKind {
     SetRegionalPlayVarValue,
     SetSystemValueToOverrideMap,
     SetTeamFightPropertyToOverrideMapKey,
+    SpectacleBuildRecreateGadget,
     Summon,
     SwitchTrialPlayerElement,
     TriggerAttackEvent,
@@ -113,7 +114,7 @@ pub enum ActionKind {
 impl ActionKind {
     pub const COUNT: usize = Self::Other as usize + 1;
 
-    pub const SERVER: [Self; 77] = [
+    pub const SERVER: [Self; 78] = [
         Self::AddClimateMeter,
         Self::AddHpDebts,
         Self::AddRegionalPlayVarValue,
@@ -182,6 +183,7 @@ impl ActionKind {
         Self::SetRegionalPlayVarValue,
         Self::SetSystemValueToOverrideMap,
         Self::SetTeamFightPropertyToOverrideMapKey,
+        Self::SpectacleBuildRecreateGadget,
         Self::Summon,
         Self::SwitchTrialPlayerElement,
         Self::TriggerAttackEvent,
@@ -270,6 +272,7 @@ impl ActionKind {
             Self::SetRegionalPlayVarValue => "SetRegionalPlayVarValue",
             Self::SetSystemValueToOverrideMap => "SetSystemValueToOverrideMap",
             Self::SetTeamFightPropertyToOverrideMapKey => "SetTeamFightPropertyToOverrideMapKey",
+            Self::SpectacleBuildRecreateGadget => "SpectacleBuildRecreateGadget",
             Self::Summon => "Summon",
             Self::SwitchTrialPlayerElement => "SwitchTrialPlayerElement",
             Self::TriggerAttackEvent => "TriggerAttackEvent",
@@ -1282,7 +1285,8 @@ impl ActionParams {
             ActionKind::ChangePhlogiston => typed(object).map(Self::ChangePhlogiston),
             ActionKind::LevelBankAddStuff
             | ActionKind::LevelBankClearZone
-            | ActionKind::LevelBankRemoveStuff => typed(object).map(Self::LevelBank),
+            | ActionKind::LevelBankRemoveStuff
+            | ActionKind::SpectacleBuildRecreateGadget => typed(object).map(Self::LevelBank),
             ActionKind::ChangeEnviroWeather => typed(object).map(Self::EnviroWeather),
             ActionKind::AttachAbilityStateResistance => typed(object).map(Self::StateResistance),
             ActionKind::AddRegionalPlayVarValue | ActionKind::SetRegionalPlayVarValue => {
@@ -1694,11 +1698,13 @@ pub struct PickPhlogistonBallParams {
     pub ball_gadget: GadgetId,
 }
 
-/// `LevelBankAddStuff`, `LevelBankRemoveStuff` and `LevelBankClearZone`, which names no stuff.
+/// The three `LevelBank` actions and `SpectacleBuildRecreateGadget`.
+///
+/// `LevelBankClearZone` names no stuff.
 #[derive(Clone, Debug, Default, PartialEq, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct LevelBankParams {
-    #[serde(rename = "PIFPKDPGOFG")]
+    #[serde(rename = "PIFPKDPGOFG", alias = "BGIFLPDKEDC")]
     pub bank_id: u32,
     #[serde(rename = "OFKHPDDFDBC")]
     pub stuff: String,
