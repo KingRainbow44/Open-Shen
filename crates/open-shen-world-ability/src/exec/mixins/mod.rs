@@ -7,6 +7,7 @@ pub(crate) mod debt;
 mod debug;
 mod energy;
 mod frigid;
+mod hold;
 mod phlogiston;
 mod recover;
 mod shield;
@@ -39,6 +40,7 @@ pub use area_level::{HeldAreaLevel, held_area_level};
 pub(crate) use climate::climate_resist_ratio;
 pub use frigid::add_energy;
 pub(crate) use frigid::{meter_owner, seed_team_meter};
+pub(crate) use hold::{hold_by_team, stop_carrying};
 pub(crate) use phlogiston::route as route_phlogiston;
 pub use phlogiston::{
     PhlogistonChange, PhlogistonChanged, PhlogistonOverflow, VehiclePhlogistonChanged,
@@ -46,7 +48,12 @@ pub use phlogiston::{
 pub use shield::ShieldSourceNumUpdated;
 
 pub(super) fn register(executors: &mut Executors) {
-    let own: [(MixinKind, MixinHooks); 21] = [
+    let own: [(MixinKind, MixinHooks); 26] = [
+        (MixinKind::AbsorbThrow, invoke_only(hold::absorb_throw)),
+        (
+            MixinKind::AbsorbThrowGadget,
+            invoke_only(hold::absorb_throw_gadget),
+        ),
         (MixinKind::AreaLevelOverride, area_level::HOOKS),
         (MixinKind::AvatarCombat, combat::HOOKS),
         (MixinKind::AvatarSteerByCamera, steer::HOOKS),
@@ -66,9 +73,14 @@ pub(super) fn register(executors: &mut Executors) {
         (MixinKind::GlobalMainShield, shield::GLOBAL_MAIN),
         (MixinKind::GlobalSubShield, shield::GLOBAL_SUB),
         (MixinKind::LimitHpDebtsByTag, debt::LIMIT),
+        (MixinKind::MixedMagnet, invoke_only(hold::mixed_magnet)),
         (
             MixinKind::ModifySkillCdByModifierCount,
             invoke_only(modify_skill_cd_by_modifier_count),
+        ),
+        (
+            MixinKind::PluginMoveAbsorberGadget,
+            invoke_only(hold::plugin_move_absorber),
         ),
         (MixinKind::ResistClimate, climate::HOOKS),
         (MixinKind::ResistSnezhnayaFrigid, frigid::RESIST),
@@ -78,6 +90,7 @@ pub(super) fn register(executors: &mut Executors) {
             invoke_only(energy::revive_elem_energy),
         ),
         (MixinKind::ShieldBar, shield::PLAYER_NUM),
+        (MixinKind::SingleMagnet, invoke_only(hold::single_magnet)),
         (MixinKind::SnezhnayaFrigid, frigid::FRIGID),
         (MixinKind::SwitchHealToHpDebts, debt::SWITCH),
     ];

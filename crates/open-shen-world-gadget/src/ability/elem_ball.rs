@@ -103,8 +103,11 @@ pub(crate) fn generate_elem_ball(
 /// None when it gives no energy per ball.
 fn ball_count(energy: f32, row: &MaterialRow) -> Option<u32> {
     let item_use = row.item_use.first()?;
-    // 7.x only: 3.4 has no phlogiston op and refuses it.
-    let per_ball = if item_use.use_op == ItemUseOp::AddPhlogiston {
+    // 7.x only: 3.4 has neither op and refuses it.
+    let per_ball = if matches!(
+        item_use.use_op,
+        ItemUseOp::AddPhlogiston | ItemUseOp::AddMagnetPower
+    ) {
         item_use.use_param.first()?.trim().parse().ok()?
     } else {
         match item_energy(item_use, 1)? {
@@ -197,6 +200,13 @@ mod tests {
         let phlogiston = material(ItemUseOp::AddPhlogiston, &["20", "", "", "", ""]);
         assert_eq!(ball_count(40.0, &phlogiston), Some(2));
         assert_eq!(ball_count(60.0, &phlogiston), Some(3));
+    }
+
+    #[test]
+    fn a_magnet_generator_lets_one_full_charge_fly() {
+        let charge = material(ItemUseOp::AddMagnetPower, &["100", "", "", "", ""]);
+
+        assert_eq!(ball_count(100.0, &charge), Some(1));
     }
 
     struct Fixture {

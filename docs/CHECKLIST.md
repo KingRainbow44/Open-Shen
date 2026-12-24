@@ -493,7 +493,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **WLD 4.3** Ley line blossoms, boss chests and general rewards (11 tests): WLD-234, WLD-236, WLD-439, WLD-445
 - [ ] **WLD 4.4** Gathering, trees and ore (6 tests): WLD-244, WLD-416, WLD-247, WLD-249, WLD-250, WLD-442
 - [ ] **WLD 4.5** Ground drops and energy particles (6 tests): WLD-253, WLD-254, WLD-255, WLD-256, WLD-257, WLD-252
-- [ ] **WLD 4.6** Client gadgets, ability gadgets and weapons (8 tests): WLD-261, WLD-264, WLD-265, WLD-266, WLD-371, WLD-267
+- [ ] **WLD 4.6** Client gadgets, ability gadgets and weapons (14 tests): WLD-261, WLD-264, WLD-265, WLD-266, WLD-371, WLD-267, WLD-457, WLD-458, WLD-459
 - [ ] **WLD 4.7** Platforms, routes and seelies (11 tests): WLD-271, WLD-272, WLD-273, WLD-274, WLD-277, WLD-278, WLD-275
 - [ ] **WLD 4.8** Worktops (3 tests): WLD-280, WLD-282
 - [ ] **WLD 4.9** Gadget persistence (1 test): WLD-283

@@ -9,6 +9,7 @@ mod hp;
 mod item;
 mod level_bank;
 mod log;
+mod nod_krai;
 mod phlogiston;
 mod regional_play;
 mod skill;
@@ -26,6 +27,8 @@ pub use cook::AbilityCookRequested;
 pub use hp::debt::HpDebtHooks;
 pub(crate) use hp::land_heal;
 pub use item::UseItemFromAbility;
+pub use nod_krai::add_magnet_power;
+pub(crate) use nod_krai::seed_team_power;
 pub use regional_play::RegionalPlayVarHooks;
 pub use skill::AvatarSkillStarted;
 pub(crate) use skill::cooldown::modify_skill_cd_by_modifier_count;
@@ -41,7 +44,7 @@ use open_shen_resources::ActionKind;
 use crate::exec::{ActionFn, Executors};
 
 pub(super) fn register(executors: &mut Executors) {
-    let own: [(ActionKind, ActionFn); 45] = [
+    let own: [(ActionKind, ActionFn); 51] = [
         (ActionKind::AddClimateMeter, climate::add_climate_meter),
         (ActionKind::AddHpDebts, hp::debt::add_hp_debts),
         (
@@ -71,6 +74,7 @@ pub(super) fn register(executors: &mut Executors) {
             ActionKind::ChangeEnviroWeather,
             climate::change_enviro_weather,
         ),
+        (ActionKind::ChangeMagnetPower, nod_krai::change_magnet_power),
         (ActionKind::ChangePhlogiston, phlogiston::change_phlogiston),
         (ActionKind::ChangeTag, tag::change_tag),
         (ActionKind::ClearShareCd, skill::cooldown::clear_share_cd),
@@ -78,6 +82,18 @@ pub(super) fn register(executors: &mut Executors) {
         (ActionKind::DebugLog, log::log),
         (ActionKind::DeductStamina, stamina::deduct_stamina),
         (ActionKind::EquipAffixStart, affix::equip_affix_start),
+        (
+            ActionKind::ForceCancelAbsorbThrow,
+            nod_krai::force_cancel_carry,
+        ),
+        (
+            ActionKind::ForceCancelAbsorbThrowGadget,
+            nod_krai::force_cancel_carry,
+        ),
+        (
+            ActionKind::ForceCancelTeamAbsorbThrow,
+            nod_krai::force_cancel_carry,
+        ),
         (ActionKind::GetFightProperty, values::get_fight_property),
         (
             ActionKind::GetTeamTotalMaxEnergyToOverrideMap,
@@ -121,6 +137,7 @@ pub(super) fn register(executors: &mut Executors) {
             values::set_global_value_to_override_map,
         ),
         (ActionKind::SetGlobalValueV2, values::set_global_value_v2),
+        (ActionKind::SetLunarisLevel, nod_krai::set_lunaris_level),
         (
             ActionKind::SetOverrideMapValue,
             values::set_override_map_value,
@@ -136,6 +153,10 @@ pub(super) fn register(executors: &mut Executors) {
         (
             ActionKind::SetTeamFightPropertyToOverrideMapKey,
             values::set_team_fight_property,
+        ),
+        (
+            ActionKind::TriggerSingleMagnet,
+            nod_krai::trigger_single_magnet,
         ),
         (ActionKind::UseItem, item::use_item),
     ];

@@ -42,6 +42,7 @@ pub enum ActionKind {
     CaptureAnimalByAvatar,
     ChangeEnviroWeather,
     ChangeGadgetState,
+    ChangeMagnetPower,
     ChangePhlogiston,
     ChangeTag,
     ClearShareCd,
@@ -54,6 +55,9 @@ pub enum ActionKind {
     DropSubfield,
     EquipAffixStart,
     ExecuteGadgetLua,
+    ForceCancelAbsorbThrow,
+    ForceCancelAbsorbThrowGadget,
+    ForceCancelTeamAbsorbThrow,
     GadgetReborn,
     GenerateElemBall,
     GetFightProperty,
@@ -84,6 +88,7 @@ pub enum ActionKind {
     SetGlobalValueByTargetDistance,
     SetGlobalValueToOverrideMap,
     SetGlobalValueV2,
+    SetLunarisLevel,
     SetOvergrowDamgeToGlobalValue,
     SetOverrideMapValue,
     SetRandomOverrideMapValue,
@@ -95,6 +100,7 @@ pub enum ActionKind {
     TriggerAttackTargetMapEvent,
     TriggerCreateGadgetToEquipPart,
     TriggerDropEquipParts,
+    TriggerSingleMagnet,
     TriggerThrowEquipPart,
     UseItem,
     Other,
@@ -103,7 +109,7 @@ pub enum ActionKind {
 impl ActionKind {
     pub const COUNT: usize = Self::Other as usize + 1;
 
-    pub const SERVER: [Self; 67] = [
+    pub const SERVER: [Self; 73] = [
         Self::AddClimateMeter,
         Self::AddHpDebts,
         Self::AddRegionalPlayVarValue,
@@ -116,6 +122,7 @@ impl ActionKind {
         Self::CaptureAnimalByAvatar,
         Self::ChangeEnviroWeather,
         Self::ChangeGadgetState,
+        Self::ChangeMagnetPower,
         Self::ChangePhlogiston,
         Self::ChangeTag,
         Self::ClearShareCd,
@@ -128,6 +135,9 @@ impl ActionKind {
         Self::DropSubfield,
         Self::EquipAffixStart,
         Self::ExecuteGadgetLua,
+        Self::ForceCancelAbsorbThrow,
+        Self::ForceCancelAbsorbThrowGadget,
+        Self::ForceCancelTeamAbsorbThrow,
         Self::GadgetReborn,
         Self::GenerateElemBall,
         Self::GetFightProperty,
@@ -158,6 +168,7 @@ impl ActionKind {
         Self::SetGlobalValueByTargetDistance,
         Self::SetGlobalValueToOverrideMap,
         Self::SetGlobalValueV2,
+        Self::SetLunarisLevel,
         Self::SetOvergrowDamgeToGlobalValue,
         Self::SetOverrideMapValue,
         Self::SetRandomOverrideMapValue,
@@ -169,6 +180,7 @@ impl ActionKind {
         Self::TriggerAttackTargetMapEvent,
         Self::TriggerCreateGadgetToEquipPart,
         Self::TriggerDropEquipParts,
+        Self::TriggerSingleMagnet,
         Self::TriggerThrowEquipPart,
         Self::UseItem,
     ];
@@ -194,6 +206,7 @@ impl ActionKind {
             Self::CaptureAnimalByAvatar => "CaptureAnimalByAvatar",
             Self::ChangeEnviroWeather => "ChangeEnviroWeather",
             Self::ChangeGadgetState => "ChangeGadgetState",
+            Self::ChangeMagnetPower => "ChangeMagnetPower",
             Self::ChangePhlogiston => "ChangePhlogiston",
             Self::ChangeTag => "ChangeTag",
             Self::ClearShareCd => "ClearShareCD",
@@ -206,6 +219,9 @@ impl ActionKind {
             Self::DropSubfield => "DropSubfield",
             Self::EquipAffixStart => "EquipAffixStart",
             Self::ExecuteGadgetLua => "ExecuteGadgetLua",
+            Self::ForceCancelAbsorbThrow => "ForceCancelAbsorbThrow",
+            Self::ForceCancelAbsorbThrowGadget => "ForceCancelAbsorbThrowGadget",
+            Self::ForceCancelTeamAbsorbThrow => "ForceCancelTeamAbsorbThrow",
             Self::GadgetReborn => "GadgetReborn",
             Self::GenerateElemBall => "GenerateElemBall",
             Self::GetFightProperty => "GetFightProperty",
@@ -236,6 +252,7 @@ impl ActionKind {
             Self::SetGlobalValueByTargetDistance => "SetGlobalValueByTargetDistance",
             Self::SetGlobalValueToOverrideMap => "SetGlobalValueToOverrideMap",
             Self::SetGlobalValueV2 => "SetGlobalValueV2",
+            Self::SetLunarisLevel => "SetLunarisLevel",
             Self::SetOvergrowDamgeToGlobalValue => "SetOvergrowDamgeToGlobalValue",
             Self::SetOverrideMapValue => "SetOverrideMapValue",
             Self::SetRandomOverrideMapValue => "SetRandomOverrideMapValue",
@@ -247,6 +264,7 @@ impl ActionKind {
             Self::TriggerAttackTargetMapEvent => "TriggerAttackTargetMapEvent",
             Self::TriggerCreateGadgetToEquipPart => "TriggerCreateGadgetToEquipPart",
             Self::TriggerDropEquipParts => "TriggerDropEquipParts",
+            Self::TriggerSingleMagnet => "TriggerSingleMagnet",
             Self::TriggerThrowEquipPart => "TriggerThrowEquipPart",
             Self::UseItem => "UseItem",
             Self::Other => "Other",
@@ -329,6 +347,10 @@ pub enum ActionParams {
     /// `AddRegionalPlayVarValue` and `SetRegionalPlayVarValue`.
     RegionalPlayVar(RegionalPlayVarParams),
     CaptureTags(CaptureTagsParams),
+    MagnetPower(MagnetPowerParams),
+    /// The three `ForceCancel..AbsorbThrow..` actions.
+    Carry(CarryParams),
+    LunarisLevel(LunarisLevelParams),
 }
 
 #[derive(Clone, Debug, PartialEq, Deserialize)]
@@ -1208,11 +1230,17 @@ impl ActionParams {
                 typed(object).map(Self::RegionalPlayVar)
             }
             ActionKind::CaptureAnimalByAvatar => typed(object).map(Self::CaptureTags),
+            ActionKind::ChangeMagnetPower => typed(object).map(Self::MagnetPower),
+            ActionKind::ForceCancelAbsorbThrow
+            | ActionKind::ForceCancelAbsorbThrowGadget
+            | ActionKind::ForceCancelTeamAbsorbThrow => typed(object).map(Self::Carry),
+            ActionKind::SetLunarisLevel => typed(object).map(Self::LunarisLevel),
             ActionKind::DebugLog
             | ActionKind::ServerMonsterLog
             | ActionKind::RequestEscoffierFood
             | ActionKind::CallPlayerSnezhnayaTrain
             | ActionKind::ResetClimateMeter
+            | ActionKind::TriggerSingleMagnet
             | ActionKind::Other => {
                 return Self::None;
             }
@@ -1235,6 +1263,8 @@ fn typed<T: serde::de::DeserializeOwned>(object: &Value) -> Option<T> {
 /// One variant per mixin kind the server runs.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum MixinKind {
+    AbsorbThrow,
+    AbsorbThrowGadget,
     AreaLevelOverride,
     AvatarCombat,
     AvatarSteerByCamera,
@@ -1250,6 +1280,7 @@ pub enum MixinKind {
     GlobalSubShield,
     HumanDragonCollabPickPhlogistonBall,
     LimitHpDebtsByTag,
+    MixedMagnet,
     ModifyBeHitDamage,
     ModifyDamage,
     ModifyDamageCount,
@@ -1257,6 +1288,7 @@ pub enum MixinKind {
     MonsterDefend,
     MoveState,
     OperateEntity,
+    PluginMoveAbsorberGadget,
     ResistClimate,
     ResistSnezhnayaFrigid,
     ReviveElemEnergy,
@@ -1264,6 +1296,7 @@ pub enum MixinKind {
     ServerCreateGadgetOnKill,
     ServerFinishWatcher,
     ShieldBar,
+    SingleMagnet,
     SnezhnayaFrigid,
     SwitchHealToHpDebts,
     WindSeedSpawner,
@@ -1273,7 +1306,9 @@ pub enum MixinKind {
 impl MixinKind {
     pub const COUNT: usize = Self::Other as usize + 1;
 
-    pub const SERVER: [Self; 32] = [
+    pub const SERVER: [Self; 37] = [
+        Self::AbsorbThrow,
+        Self::AbsorbThrowGadget,
         Self::AreaLevelOverride,
         Self::AvatarCombat,
         Self::AvatarSteerByCamera,
@@ -1289,6 +1324,7 @@ impl MixinKind {
         Self::GlobalSubShield,
         Self::HumanDragonCollabPickPhlogistonBall,
         Self::LimitHpDebtsByTag,
+        Self::MixedMagnet,
         Self::ModifyBeHitDamage,
         Self::ModifyDamage,
         Self::ModifyDamageCount,
@@ -1296,6 +1332,7 @@ impl MixinKind {
         Self::MonsterDefend,
         Self::MoveState,
         Self::OperateEntity,
+        Self::PluginMoveAbsorberGadget,
         Self::ResistClimate,
         Self::ResistSnezhnayaFrigid,
         Self::ReviveElemEnergy,
@@ -1303,6 +1340,7 @@ impl MixinKind {
         Self::ServerCreateGadgetOnKill,
         Self::ServerFinishWatcher,
         Self::ShieldBar,
+        Self::SingleMagnet,
         Self::SnezhnayaFrigid,
         Self::SwitchHealToHpDebts,
         Self::WindSeedSpawner,
@@ -1317,6 +1355,8 @@ impl MixinKind {
 
     pub const fn type_name(self) -> &'static str {
         match self {
+            Self::AbsorbThrow => "AbsorbThrowMixin",
+            Self::AbsorbThrowGadget => "AbsorbThrowGadgetMixin",
             Self::AreaLevelOverride => "AreaLevelOverrideMixin",
             Self::AvatarCombat => "AvatarCombatMixin",
             Self::AvatarSteerByCamera => "AvatarSteerByCameraMixin",
@@ -1332,6 +1372,7 @@ impl MixinKind {
             Self::GlobalSubShield => "GlobalSubShieldMixin",
             Self::HumanDragonCollabPickPhlogistonBall => "HumanDragonCollabPickPhlogistonBallMixin",
             Self::LimitHpDebtsByTag => "LimitHpDebtsByTagMixin",
+            Self::MixedMagnet => "MixedMagnetMixin",
             Self::ModifyBeHitDamage => "ModifyBeHitDamageMixin",
             Self::ModifyDamage => "ModifyDamageMixin",
             Self::ModifyDamageCount => "ModifyDamageCountMixin",
@@ -1339,6 +1380,7 @@ impl MixinKind {
             Self::MonsterDefend => "MonsterDefendMixin",
             Self::MoveState => "MoveStateMixin",
             Self::OperateEntity => "OperateEntityMixin",
+            Self::PluginMoveAbsorberGadget => "PluginMoveAbsorberGadgetMixin",
             Self::ResistClimate => "ResistClimateMixin",
             Self::ResistSnezhnayaFrigid => "ResistSnezhnayaFrigidMixin",
             Self::ReviveElemEnergy => "ReviveElemEnergyMixin",
@@ -1346,6 +1388,7 @@ impl MixinKind {
             Self::ServerCreateGadgetOnKill => "ServerCreateGadgetOnKillMixin",
             Self::ServerFinishWatcher => "ServerFinishWatcherMixin",
             Self::ShieldBar => "ShieldBarMixin",
+            Self::SingleMagnet => "SingleMagnetMixin",
             Self::SnezhnayaFrigid => "SnezhnayaFrigidMixin",
             Self::SwitchHealToHpDebts => "SwitchHealToHPDebtsMixin",
             Self::WindSeedSpawner => "WindSeedSpawnerMixin",
@@ -1387,6 +1430,9 @@ pub enum MixinParams {
     ResistFrigid(ResistFrigidParams),
     AreaLevelOverride(AreaLevelOverrideParams),
     PickPhlogistonBall(PickPhlogistonBallParams),
+    Carry(CarryParams),
+    /// `SingleMagnetMixin` and `PluginMoveAbsorberGadgetMixin`.
+    HoldSlot(HoldSlotParams),
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Deserialize)]
@@ -1609,6 +1655,39 @@ pub struct ChangePhlogistonActionParams {
     pub target_type: PhlogistonTarget,
 }
 
+/// `ChangeMagnetPower`: one `value` off or onto the charge of Nod-Krai's magnet skill.
+#[derive(Clone, Debug, Default, PartialEq, Deserialize)]
+#[serde(default)]
+pub struct MagnetPowerParams {
+    pub value: DynamicFloat,
+    #[serde(rename = "MEMACNMBBDG")]
+    pub cost_type: FrigidCostType,
+}
+
+/// What a team carries: `"LunarisThrow"` for a moon plant, empty for a magnet object.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(default)]
+pub struct CarryParams {
+    #[serde(rename = "IMMAELEKFMN", alias = "KOOJPMMLGNF")]
+    pub tag: String,
+}
+
+/// Which hold of its gadget a magnet or a moon plant's stand is, from 1.
+///
+/// No default, so a renamed key fails the parse.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
+pub struct HoldSlotParams {
+    pub id: u32,
+}
+
+/// -1 drained, 0 plain, 1 lit.
+#[derive(Clone, Debug, Default, PartialEq, Deserialize)]
+#[serde(default)]
+pub struct LunarisLevelParams {
+    #[serde(rename = "IINIHLBKECH", alias = "EFJJHAAPEPH")]
+    pub level: DynamicFloat,
+}
+
 /// The 7.2 client's `Auto`, `Self`, `Team` and `Vehicle`.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
 pub enum PhlogistonTarget {
@@ -1700,10 +1779,16 @@ impl MixinParams {
             MixinKind::ModifySkillCdByModifierCount => {
                 typed(object).map(Self::ModifySkillCdByModifierCount)
             }
-            MixinKind::AvatarCombat
+            MixinKind::AbsorbThrow => typed(object).map(Self::Carry),
+            MixinKind::PluginMoveAbsorberGadget | MixinKind::SingleMagnet => {
+                typed(object).map(Self::HoldSlot)
+            }
+            MixinKind::AbsorbThrowGadget
+            | MixinKind::AvatarCombat
             | MixinKind::Debug
             | MixinKind::FieldEntityCountChange
             | MixinKind::GlobalSubShield
+            | MixinKind::MixedMagnet
             | MixinKind::ModifyDamageCount
             | MixinKind::MonsterDefend
             | MixinKind::MoveState
@@ -3019,6 +3104,70 @@ mod tests {
             )
         );
         assert_eq!(frigid, (MixinKind::SnezhnayaFrigid, MixinParams::None));
+    }
+
+    #[test]
+    fn nod_krais_holds_read_their_id_and_their_tag() {
+        let parse = |json: &str| {
+            let object = object(json);
+
+            MixinParams::parse(
+                MixinKind::from_type(object["$type"].as_str().unwrap()),
+                &object,
+            )
+        };
+
+        let magnet = parse(
+            r#"{ "$type": "SingleMagnetMixin", "GDHGCIALKJE": "SGV_NK_SingleMag_OccupyTarget_",
+                 "id": 2 }"#,
+        );
+        let stand = parse(
+            r#"{ "$type": "PluginMoveAbsorberGadgetMixin", "GDHGCIALKJE": "SGV_Occupy_Target",
+                 "id": 1 }"#,
+        );
+        let nameless = parse(r#"{ "$type": "SingleMagnetMixin" }"#);
+        assert_eq!(magnet, MixinParams::HoldSlot(HoldSlotParams { id: 2 }));
+        assert_eq!(stand, MixinParams::HoldSlot(HoldSlotParams { id: 1 }));
+        assert_eq!(nameless, MixinParams::Invalid);
+
+        let skill = parse(r#"{ "$type": "AbsorbThrowMixin", "CNJFGJPKOOI": 0.0 }"#);
+        let moon = parse(r#"{ "$type": "AbsorbThrowMixin", "IMMAELEKFMN": "LunarisThrow" }"#);
+        assert_eq!(skill, MixinParams::Carry(CarryParams::default()));
+        let tag = "LunarisThrow".to_owned();
+        assert_eq!(moon, MixinParams::Carry(CarryParams { tag }));
+    }
+
+    #[test]
+    fn nod_krais_actions_read_their_amounts_and_their_tag() {
+        let parse = |json: &str| {
+            let object = object(json);
+
+            ActionParams::parse(
+                ActionKind::from_type(object["$type"].as_str().unwrap()),
+                &object,
+            )
+        };
+
+        let spent = parse(
+            r#"{ "$type": "ChangeMagnetPower", "FKALNNBHEHM": true, "MEMACNMBBDG": "Set",
+                 "value": 0.0 }"#,
+        );
+        let drained = parse(r#"{ "$type": "SetLunarisLevel", "IINIHLBKECH": -1.0 }"#);
+        let dropped =
+            parse(r#"{ "$type": "ForceCancelTeamAbsorbThrow", "IMMAELEKFMN": "LunarisThrow" }"#);
+
+        let power = MagnetPowerParams {
+            value: DynamicFloat::Const(0.0),
+            cost_type: FrigidCostType::Set,
+        };
+        assert_eq!(spent, ActionParams::MagnetPower(power));
+        let level = DynamicFloat::Const(-1.0);
+        assert_eq!(
+            drained,
+            ActionParams::LunarisLevel(LunarisLevelParams { level })
+        );
+        let tag = "LunarisThrow".to_owned();
+        assert_eq!(dropped, ActionParams::Carry(CarryParams { tag }));
     }
 
     #[test]

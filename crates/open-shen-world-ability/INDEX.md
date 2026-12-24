@@ -50,7 +50,9 @@ authorities read.
   world-combat's share cooldowns; `ModifySkillCDByModifierCountMixin`'s invoke executor, registered
   in `mixins/mod.rs`, and `AttachAbilityStateResistance` (`buff/resistance.rs`: official
   `ConfigBuffDebuffResistance` on the target until its modifier or ability detaches, and
-  `state_duration_ratio`, official `getAbilityStateDurationRatio`).
+  `state_duration_ratio`, official `getAbilityStateDurationRatio`), and Nod-Krai's (`nod_krai.rs`):
+  `ChangeMagnetPower` with `add_magnet_power` on the team's charge, seeded at 0, `TriggerSingleMagnet`,
+  the `ForceCancel..AbsorbThrow..` actions and `SetLunarisLevel`.
 - `src/exec/damage.rs`: S4 behind world-combat's `[game.combat] recompute_damage` (off, every
   hook returns at once): `DamageHooks.attack` (official `fromClient`: the attacker config's anim
   event by `hashed_anim_event_id`, a gadget's damage trigger action, else the hit's
@@ -97,7 +99,9 @@ authorities read.
   the team entity's `SGV_SnezhnayaFrigid` and `SGV_SnezhnayaEnergy`, the highest-priority site
   per tick window acting (`frigid.rs`), 7.2's `ChangePhlogistonMixin` ticks emitting
   `PhlogistonChanged` for the frigid tick's player, `VehiclePhlogistonChanged` for its holder on
-  target `Vehicle` (`phlogiston.rs`),
+  target `Vehicle` (`phlogiston.rs`), Nod-Krai's `SingleMagnetMixin`, `MixedMagnetMixin`,
+  `AbsorbThrowMixin`, `AbsorbThrowGadgetMixin` and `PluginMoveAbsorberGadgetMixin`, whose holds are
+  `SGV_` values on both ends (`hold.rs`),
   `FieldEntityCountChangeMixin` and `ScenePropSyncMixin`,
   kept only for their recover info (`recover.rs`), the
   element, shield bar, elite and global shields (`shield.rs`, with official

@@ -6322,6 +6322,53 @@ Crates: world-gadget (`client.rs`, `ability/mod.rs`, `ability/kill_self.rs`, `ab
     `a_dropped_weapon_stops_following_its_monster`
   - [x] **In-game:** in co-op, let the guest pull a mitachurl away from the host; the mitachurl's
     club swings in step with its arm on both screens.
+- [ ] **WLD-457** Nod-Krai's magnets hold: what a magnet, a carried object or a team holds is kept as
+  server global values on the entities (`SGV_NK_SingleMag_OccupyTarget_<id>_0` and `_1`, the held
+  entity's id in halves, `OccupyMagnetID_<id>`, `OccupyAuth_<id>`), told to everyone in the scene and to
+  whoever joins; two magnets name each other, a push or pull holds one for about a second, and a script
+  reads a hold with `GetGadgetAbilityFloatValue`.
+  - crates: world-ability (`exec/mixins/hold.rs`, `exec/actions/nod_krai.rs`), resources
+  - unit-tested: world-ability `a_pair_of_magnets_name_each_other_and_only_the_sender_watches_the_range`,
+    `a_held_id_goes_out_as_two_halves_with_the_high_one_last`, `letting_go_empties_both_magnets`,
+    `a_magnet_lets_go_of_an_entity_that_is_gone`, `a_new_pair_frees_the_former_partner`,
+    `a_carried_object_sticks_to_a_magnet_until_it_comes_off`,
+    `a_push_holds_the_scanned_magnet_until_its_client_lets_go`,
+    `a_push_leaves_a_magnet_that_holds_something_alone`,
+    `a_team_and_what_it_carries_name_each_other_until_the_throw`,
+    `picking_up_another_object_drops_the_first`, `a_carry_ends_from_the_object_as_well`; resources
+    `nod_krais_holds_read_their_id_and_their_tag`
+  - partial: a hold ends with its world, so after the owner's relog a carried object is back at its place.
+  - [ ] **In-game:** at 3186 206.5 9587 (group 133601106) charge the avatar at a magnetic flower, carry the
+    Identity Card to the generator at 3186.4 207.2 9590.9 and let go: it sticks, the generator goes to
+    201; with the second one the shield falls and the chest opens.
+  - [ ] **In-game:** `quest finish` up to main 76030's step 7603004 and throw the eight minerals onto the
+    eight magnets round 1770 200 10732; each stays, and the step ends with the eighth.
+  - [ ] **In-game:** on main 76650's step 7665003 push the relic stones at 1907.6 235.5 10466.6 and 1914.0
+    235.5 10474.4 one after the other; both rise, the statuette slides over and the step ends.
+  - [ ] **In-game:** in co-op, the host puts an object on a magnet; the guest sees it there, and a guest who
+    joins afterwards does too.
+- [ ] **WLD-458** The magnet skill's charge: a generator's ball (material 2034) fills
+  `SGV_PlayerTeam_MagnetPower` on the player's team by its param, up to
+  `CONST_VALUE_MAGNET_POWER_LIMIT`, and a charged throw or rush empties it (`ChangeMagnetPower`).
+  - crates: world-ability (`exec/actions/nod_krai.rs`), world-gadget (`ability/elem_ball.rs`), game
+    (`seam/exploration/magnet.rs`)
+  - unit-tested: world-ability `the_magnet_charge_fills_to_its_limit_and_a_throw_empties_it`,
+    `a_new_team_entity_shows_an_empty_charge`; world-gadget
+    `a_magnet_generator_lets_one_full_charge_fly`; resources
+    `nod_krais_actions_read_their_amounts_and_their_tag`
+  - partial: a charge is lost on leaving the scene.
+  - [ ] **In-game:** with a glowing (magnetized) avatar walk up to the generator at 3549.8 203.3 9492.5 (group
+    133601049): its ball flies over and the charge ring is full; use the charged throw: the ring is empty.
+- [ ] **WLD-459** Moon plants: a team carries and throws them, an altar holds them
+  (`SGV_CODE_AbsorbThrow_Interact_Target` on team and plant, `SGV_Occupy_Target<id>` on the altar), a cut
+  short carry frees both (`ForceCancelAbsorbThrow` and its gadget and team forms), and `SetLunarisLevel`
+  sets how lit one is (`SGV_CODE_Lunaris_Level`, -1 to 1).
+  - crates: world-ability (`exec/mixins/hold.rs`, `exec/actions/nod_krai.rs`)
+  - unit-tested: world-ability `a_stand_holds_a_moon_plant_until_either_lets_go`,
+    `a_moon_plant_takes_the_level_it_is_set_to`,
+    `a_team_and_what_it_carries_name_each_other_until_the_throw`
+  - [ ] **In-game:** in the Pohjola (areas 73 to 75) pick a moon plant up, throw it at an altar; it stays on
+    the altar and the altar lights up.
 
 ### 4.7 Platforms, routes and seelies
 Crates: world-gadget (`platform/mod.rs`, `platform/route.rs`, `platform/rotation.rs`). Plans: 048. Milestones: M2.
