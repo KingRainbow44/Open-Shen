@@ -8,6 +8,16 @@ message CastBin
   field 2 trial_id uint32 implicit oneof source
   field 3 trial_avatar_id uint32 implicit
   field 4 used uint32 implicit
+message EchoCompBin
+  field 1 keys uint32 implicit
+  field 2 season KeySeasonBin implicit
+  field 3 levels EchoLevelBin repeated
+  field 4 viewed_level_ids uint32 repeated
+  field 5 view_mark uint64 implicit
+message EchoLevelBin
+  field 1 level_id uint32 implicit
+  field 2 cleared_phases uint32 implicit
+  field 3 finished bool implicit
 message EffectsBin
   field 1 run_coin int32 implicit
   field 2 act_coin int32 implicit
@@ -21,6 +31,11 @@ message EventBin
   field 3 act ActBin implicit
   field 4 avatar_cards CastBin repeated
   field 5 chance_cards uint32 repeated
+message KeySeasonBin
+  field 1 schedule_id uint32 implicit
+  field 2 best_act uint32 implicit
+  field 3 taken_key_ids uint32 repeated
+  field 4 schedule_repeat uint32 implicit
 message RoleCombatCompBin
   field 1 run RunBin implicit
 message RunBin

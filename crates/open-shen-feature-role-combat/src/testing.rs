@@ -13,7 +13,8 @@ use open_shen_proto::game::{
 };
 use open_shen_proto::{Command, MessageKind, Packet};
 use open_shen_resources::{
-    AvatarRow, AvatarSkillDepotRow, AvatarTables, DropTables, ItemTables, LocalTime, MaterialRow,
+    AvatarRow, AvatarSkillDepotRow, AvatarTables, CharMasterKeyRow, CharMasterLevelRow,
+    CharMasterOverallRow, CharMasterTables, DropTables, ItemTables, LocalTime, MaterialRow,
     OpenStateRow, ResourcePack, RewardRow, RoleCombatAvatarConfigRow, RoleCombatChanceEffectRow,
     RoleCombatChanceRow, RoleCombatDifficultyRow, RoleCombatExtraLevelTargetRow,
     RoleCombatFightEntry, RoleCombatFightMonster, RoleCombatFightRuleRow, RoleCombatLevelFightRow,
@@ -90,6 +91,14 @@ const REWARD: RewardId = RewardId(700_161);
 pub(crate) const REWARD_ITEM: ItemId = ItemId(104_365);
 pub(crate) const REWARD_COUNT: u32 = 6;
 
+/// A stage of two phases that lends `GUEST` beside Furina.
+pub(crate) const ECHO: u32 = 2;
+/// The alternate's stage, one phase and no companion.
+pub(crate) const SOLO_ECHO: u32 = 3;
+pub(crate) const ECHO_DUNGEON: DungeonId = DungeonId(10002);
+pub(crate) const ECHO_REWARD: u32 = 748_002;
+const ECHO_ITEM: ItemId = ItemId(215_002);
+
 /// An opening character, the one alternate, and `GUEST` opens too.
 pub(crate) const FURINA: AvatarId = AvatarId(10_000_089);
 pub(crate) const ALTERNATE: AvatarId = AvatarId(10_000_032);
@@ -161,7 +170,7 @@ pub(crate) fn role_combat_tables() -> RoleCombatTables {
             round(2, 0, SECOND_ACT_DUNGEON),
             round(2, 1, SECOND_ACT_DUNGEON),
         ]),
-        ..RoleCombatTables::default()
+        echoes: echo_tables(),
     }
 }
 
@@ -247,6 +256,54 @@ fn targets() -> Vec<RoleCombatExtraLevelTargetRow> {
             ["{1}".to_owned(), SWIRL_COUNT.to_string()],
             SWIRL_COIN,
         ),
+    ]
+}
+
+/// Furina's two-phase stage with a companion, the alternate's solo one, and a key at acts 1 and 2.
+fn echo_tables() -> CharMasterTables {
+    let level = |level_id, avatar_id, phase_count, companions: &[u32]| CharMasterLevelRow {
+        level_id,
+        avatar_id,
+        dungeon_id: ECHO_DUNGEON,
+        phase_count,
+        echo_item: ECHO_ITEM,
+        trial_avatar_id_list: companions.to_vec(),
+    };
+    let key = |id, act| CharMasterKeyRow {
+        id,
+        cond_type: "PASS_ROLE_COMBAT_ROUND".to_owned(),
+        params: vec![act],
+        key_count: 1,
+    };
+
+    let levels = vec![
+        level(ECHO, FURINA, 2, &[GUEST]),
+        level(SOLO_ECHO, ALTERNATE, 1, &[]),
+    ];
+    let rules = CharMasterOverallRow {
+        id: 1,
+        max_keys: 4,
+        unlock_cost: 2,
+        min_friendship: 1,
+        min_avatar_level: 1,
+    };
+
+    CharMasterTables {
+        levels: Table::from_rows("echo levels", levels).unwrap(),
+        keys: Table::from_rows("echo keys", vec![key(1, 1), key(2, 2)]).unwrap(),
+        overall: Table::from_rows("echo rules", vec![rules]).unwrap(),
+        phases: Table::default(),
+    }
+}
+
+/// The first row holds the echo with something else, so only the second is an echo's own.
+fn echo_rewards() -> Vec<RewardRow> {
+    let line = |item| ItemCount { item, count: 1 };
+    let reward = |id, items| RewardRow { reward_id: RewardId(id), reward_item_list: items };
+
+    vec![
+        reward(1, vec![line(ECHO_ITEM), line(ItemId(202))]),
+        reward(ECHO_REWARD, vec![line(ECHO_ITEM)]),
     ]
 }
 
@@ -411,13 +468,12 @@ fn test_pack() -> ResourcePack {
         materials: table(vec![material]),
         ..ItemTables::default()
     });
-    pack.set_drops(DropTables {
-        rewards: table(vec![RewardRow {
-            reward_id: REWARD,
-            reward_item_list: vec![ItemCount { item: REWARD_ITEM, count: REWARD_COUNT }],
-        }]),
-        ..DropTables::default()
+    let mut rewards = echo_rewards();
+    rewards.push(RewardRow {
+        reward_id: REWARD,
+        reward_item_list: vec![ItemCount { item: REWARD_ITEM, count: REWARD_COUNT }],
     });
+    pack.set_drops(DropTables { rewards: table(rewards), ..DropTables::default() });
     pack.set_role_combat(role_combat_tables());
 
     pack

@@ -89,3 +89,28 @@ message SeasonRecordBin {
   // As `RunBin.schedule_repeat`.
   uint32 schedule_repeat = 11;
 }
+
+// The `feature-role-combat/echo` part: Envisaged Echoes progress.
+message EchoCompBin {
+  uint32 keys = 1;
+  KeySeasonBin season = 2;
+  repeated EchoLevelBin levels = 3;
+  repeated uint32 viewed_level_ids = 4;
+  // The client's own bits, kept as it sent them.
+  uint64 view_mark = 5;
+}
+
+message KeySeasonBin {
+  uint32 schedule_id = 1;
+  uint32 best_act = 2;
+  repeated uint32 taken_key_ids = 3;
+  // As `RunBin.schedule_repeat`.
+  uint32 schedule_repeat = 4;
+}
+
+// Only unlocked stages are listed.
+message EchoLevelBin {
+  uint32 level_id = 1;
+  uint32 cleared_phases = 2;
+  bool finished = 3;
+}

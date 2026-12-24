@@ -1,5 +1,6 @@
 //! The Theater's acts: entering an act's dungeon with its team, leaving it, and the settle info.
 
+mod echo;
 mod stage;
 
 use open_shen_ecs::prelude::*;
@@ -56,6 +57,7 @@ pub(super) fn register(r: &mut Registrar) {
     r.on_event(on_reaction);
     // A logout's `LeftScene` is queued behind the save, so the act's mirrors go here first.
     r.on_player(PlayerPhase::Leaving, recall);
+    echo::register(r);
     stage::register(r);
 }
 
@@ -261,6 +263,8 @@ fn on_joining(world: &mut World, player: Entity, scene_id: SceneId) {
     } else if is_of_type(world, scene, LOUNGE_DUNGEON) {
         clear_finished_run(world, player);
         lend_guests(world, player);
+    } else if is_of_type(world, scene, echo::ECHO_DUNGEON) {
+        echo::arrive(world, player, scene);
     }
 }
 
@@ -296,13 +300,13 @@ fn field_one(world: &mut World, player: Entity, slot: CastSource) -> Option<Guid
             mirror::mirror_of(world, player, source, MIRROR_KIND)
                 .or_else(|| mirror::snapshot(world, player, source, MIRROR_KIND).ok())
         }
-        CastSource::Trial(trial_id, _) => lend(world, player, TrialId(trial_id.0)),
+        CastSource::Trial(trial_id, _) => lend(world, player, TrialId(trial_id.0), GRANT),
     }
 }
 
-/// A guest already lent for this act is reused.
-fn lend(world: &mut World, player: Entity, trial_id: TrialId) -> Option<Guid> {
-    let lent = TrialAvatar { trial_id, grant: GRANT };
+/// A guest already lent for this fight is reused.
+fn lend(world: &mut World, player: Entity, trial_id: TrialId, grant: TrialGrant) -> Option<Guid> {
+    let lent = TrialAvatar { trial_id, grant };
     let held = trial::trial_avatars(world, player)
         .into_iter()
         .find(|(_, avatar)| world.get::<TrialAvatar>(*avatar) == Some(&lent));
@@ -310,7 +314,7 @@ fn lend(world: &mut World, player: Entity, trial_id: TrialId) -> Option<Guid> {
         return Some(guid);
     }
 
-    trial::grant(world, player, trial_id, GRANT, GrantMode::Force).ok()?
+    trial::grant(world, player, trial_id, grant, GrantMode::Force).ok()?
 }
 
 fn on_left_scene(world: &mut World, event: &LeftScene) {
@@ -407,10 +411,13 @@ pub(crate) fn win_act_by_gm(world: &mut World, player: Entity) -> Result<Dungeon
     Ok(dungeon_id)
 }
 
-/// The creator's act settle, when the dungeon is a Theater one and a run is going.
+/// The creator's act or echo settle, when one is going in the dungeon.
 pub(super) fn settle_detail(world: &mut World, settled: &DungeonSettled) -> Option<Detail> {
     let data = world.resource::<GameData>().0.clone();
     let row = data.dungeon().dungeons.get(settled.dungeon_id)?;
+    if row.dungeon_type == echo::ECHO_DUNGEON {
+        return echo::settle_detail(world, settled);
+    }
     if row.dungeon_type != ROLE_COMBAT_DUNGEON {
         return None;
     }
@@ -455,18 +462,19 @@ mod tests {
     use open_shen_proto::Command;
     use open_shen_proto::game::role_combat_avatar_pick::Detail as PickDetail;
     use open_shen_proto::game::{
-        ActionReasonType, EnterSceneDoneReq, EnterSceneDoneRsp, EnterSceneReadyReq,
-        EnterSceneReadyRsp, PostEnterSceneReq, PostEnterSceneRsp, RoleCombatAvatarPick,
-        RoleCombatDataNotify, RoleCombatScheduleDetailNotify, RoleCombatSelectAvatarReq,
-        RoleCombatSetFightTeamReq, RoleCombatSetFightTeamRsp, RoleCombatState,
-        RoleCombatSurrenderRsp, SceneInitFinishReq, SceneInitFinishRsp,
+        ActionReasonType, CharMasterStartLevelReq, CharMasterStartLevelRsp,
+        CharMasterUnlockLevelReq, CharMasterUnlockLevelRsp, EnterSceneDoneReq, EnterSceneDoneRsp,
+        EnterSceneReadyReq, EnterSceneReadyRsp, PostEnterSceneReq, PostEnterSceneRsp,
+        RoleCombatAvatarPick, RoleCombatDataNotify, RoleCombatScheduleDetailNotify,
+        RoleCombatSelectAvatarReq, RoleCombatSetFightTeamReq, RoleCombatSetFightTeamRsp,
+        RoleCombatState, RoleCombatSurrenderRsp, SceneInitFinishReq, SceneInitFinishRsp,
     };
     use open_shen_resources::{
-        DungeonRow, DungeonTables, LocalTime, ResourcePack, RoleCombatAvatarConfigRow,
-        RoleCombatDifficultyRow, RoleCombatExtraLevelTargetRow, RoleCombatFightEntry,
-        RoleCombatFightMonster, RoleCombatFightRuleRow, RoleCombatLevelFightRow,
-        RoleCombatLevelRow, RoleCombatRoundRow, RoleCombatScheduleRow, RoleCombatTables, SceneRow,
-        SceneTables, Table,
+        CharMasterLevelRow, CharMasterOverallRow, CharMasterTables, DungeonRow, DungeonTables,
+        LocalTime, ResourcePack, RoleCombatAvatarConfigRow, RoleCombatDifficultyRow,
+        RoleCombatExtraLevelTargetRow, RoleCombatFightEntry, RoleCombatFightMonster,
+        RoleCombatFightRuleRow, RoleCombatLevelFightRow, RoleCombatLevelRow, RoleCombatRoundRow,
+        RoleCombatScheduleRow, RoleCombatTables, SceneRow, SceneTables, Table,
     };
     use open_shen_types::{
         AvatarId, ClientSeq, DungeonId, GroupId, ItemCount, ItemId, MonsterId, SceneId, SceneType,
@@ -503,6 +511,9 @@ mod tests {
     const TOWER: DungeonId = DungeonId(3100);
     const TRIAL: DungeonId = DungeonId(2181);
     const PLAIN: DungeonId = DungeonId(2);
+    const ECHO: DungeonId = DungeonId(10_001);
+    /// The hero's stage, free to unlock, with no companion and no waves.
+    const ECHO_LEVEL: u32 = 1;
     const FIGHT_POOL: u32 = 2283;
     const PREVIEW: u32 = 13;
     /// The act scene of the fixture has no such group.
@@ -542,6 +553,7 @@ mod tests {
             targets: Table::from_rows("targets", vec![swirl_target()]).unwrap(),
             fights: Table::from_rows("fights", vec![one_opponent()]).unwrap(),
             rounds: Table::from_rows("rounds", per_round(acts, act_round)).unwrap(),
+            echoes: echo_tables(),
             ..RoleCombatTables::default()
         });
 
@@ -559,6 +571,7 @@ mod tests {
             dungeon(TOWER, ACT_SCENE, "DUNGEON_TOWER"),
             dungeon(TRIAL, ACT_SCENE, "DUNGEON_ACTIVITY"),
             dungeon(PLAIN, LOUNGE_SCENE, "DUNGEON_FIGHT"),
+            dungeon(ECHO, ACT_SCENE, "DUNGEON_CHAR_MASTER"),
         ];
         pack.set_dungeon(DungeonTables {
             dungeons: Table::from_rows("dungeons", dungeons).unwrap(),
@@ -577,6 +590,23 @@ mod tests {
         });
 
         pack
+    }
+
+    fn echo_tables() -> CharMasterTables {
+        let level = CharMasterLevelRow {
+            level_id: ECHO_LEVEL,
+            avatar_id: HERO,
+            dungeon_id: ECHO,
+            phase_count: 1,
+            ..CharMasterLevelRow::default()
+        };
+        let rules = CharMasterOverallRow { id: 1, ..CharMasterOverallRow::default() };
+
+        CharMasterTables {
+            levels: Table::from_rows("echo levels", vec![level]).unwrap(),
+            overall: Table::from_rows("echo rules", vec![rules]).unwrap(),
+            ..CharMasterTables::default()
+        }
     }
 
     /// One row for each round, `acts` being the dungeon each is fought in.
@@ -897,6 +927,36 @@ mod tests {
         let mut player = fixture.world.entity_mut(fixture.player);
         player.remove::<Entering>();
         player.insert(presence);
+    }
+
+    fn start_echo(fixture: &mut Fixture) -> (i32, Option<DungeonId>) {
+        let req = CharMasterStartLevelReq { level_id: ECHO_LEVEL, ..Default::default() };
+        let rsp: CharMasterStartLevelRsp = request(fixture, req);
+
+        (rsp.retcode, heading(fixture))
+    }
+
+    #[test]
+    fn an_unlocked_echo_fields_its_character_and_only_its_win_has_an_end_page() {
+        let mut fixture = fixture();
+        let locked = start_echo(&mut fixture);
+        let unlock = CharMasterUnlockLevelReq { level_id: ECHO_LEVEL, ..Default::default() };
+        let unlocked: CharMasterUnlockLevelRsp = request(&mut fixture, unlock);
+
+        let started = start_echo(&mut fixture);
+        arrive(&mut fixture);
+        on_joining(&mut fixture.world, fixture.player, ACT_SCENE);
+
+        assert_eq!(locked, (Retcode::FAIL.0, None));
+        assert_eq!(unlocked.retcode, Retcode::SUCC.0);
+        assert_eq!(started, (Retcode::SUCC.0, Some(ECHO)));
+        assert!(is_specified(&fixture.world, fixture.player));
+        assert_eq!(settle(&mut fixture, ECHO, DungeonOutcome::Cancel), None);
+        let won = settle(&mut fixture, ECHO, DungeonOutcome::Success);
+        assert!(
+            matches!(won, Some(Detail::CharMasterSettleInfo(_))),
+            "{won:?}"
+        );
     }
 
     #[test]

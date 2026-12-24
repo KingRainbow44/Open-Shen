@@ -1845,6 +1845,34 @@ Events entry, and none goes out while 4700 is closed.
 - Act 1's win is reachable only through `rolecombat win` until the act scenes' group scripts
   land (079).
 
+## Envisaged Echoes
+
+The character challenges behind the canvas in the Theater's lounge, 7.3's `CharMaster` module
+(`IAONJHKOEMH`). Plan 102 holds the audit that found it unanswered.
+
+- **Stages** (`CharMasterLevelExcelConfigData`, 25): one character each, a dungeon of play type
+  `DUNGEON_CHAR_MASTER` (10001 to 10025), the companions it lends, one or more phases, and a reward whose
+  only item is the character's Echo.
+- **Keys**: at most 4 held; two a season, opened by the best act of an ended run (acts 6 and 10,
+  `CharMasterKeyExcelConfigData`). A stage costs 2 keys to unlock and needs its character at level 90 and
+  friendship 8. All from `CharMasterOverallExcelConfigData`.
+- **Requests** (7.3): data 5323, take key 28536, unlock 25073, viewed 6492, marks 5332 and 981, preview
+  9074 and 8211, start 23128, restart 24595, next phase 26064, stage notifies 198 and 24388; the settle's
+  own detail carries the clear time, the first clear and the reward.
+- `src/echo/` holds the keys, stages and rules; the game's seam `role_combat/echo/` the dungeon, the team
+  and the waves.
+
+Assumptions, none read from the client or a table:
+- A key of a season left unclaimed is lost when the season turns.
+- The waves of a phase come from the pack's `CharMasterPhase` overlay, itself inferred from the order of
+  config ids in the stage's groups. A phase without a wave is passed over; a stage without any (1, 2, 4
+  and 5) can be entered and left, not won.
+- No time limit applies, since none is known.
+- Six replies that hold only a retcode are paired by order with their requests: their handlers are equal,
+  so a wrong pair shows no difference.
+
+Missing data: 079 "Envisaged Echoes stage scenes".
+
 ## Progress
 
 - [11-28-2026] (00:36:25) Recovery on `docs/role-combat-recovery`: 101 Theater messages found

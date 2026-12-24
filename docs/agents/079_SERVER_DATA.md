@@ -7341,6 +7341,20 @@ another agent's entry except to add a dated line under it. Keep it to what such 
 - **Recoverable:** yes, from a few hundred days.
 - **Recorded:** `[12-23-2026]` plan 102, `feat/permanent-page-requests` (QST-323).
 
+### Envisaged Echoes stage scenes
+
+- **Plans:** `082_FEATURE_ROLE_COMBAT.md` ("Envisaged Echoes"); the pack's `CharMasterPhase` overlay.
+- **Missing:** for the 25 stages (scenes 49001 to 49025): the monsters of stages 1, 2, 4 and 5, the
+  official wave split of the others, time limits, the target to protect and the first phases'
+  objectives. The overlay's waves are inferred from the group scripts' config ids.
+- **Why server-side:** the client holds each stage's texts, trial team and reward; its scene script runs
+  on the server.
+- **Packets:** `SceneEntityAppearNotify` in those scenes (the monsters and when each comes),
+  `DungeonChallengeBeginNotify` (time limit, objective ids) and `CharMasterStageNotify` (phase changes).
+- **Derivation:** monsters appearing together form a wave; the challenge's param list gives the limit.
+- **Recoverable:** fully, from one cleared run per stage.
+- **Recorded:** `[12-23-2026]` plan 082, `feat/permanent-page-requests` (DUN-122).
+
 ### Dialogue group notifies
 
 - **Plans:** `102_PERMANENT_PAGE_REQUESTS.md` (`open-shen-world-group` `event/packet.rs`); `Scripts/Scene`.

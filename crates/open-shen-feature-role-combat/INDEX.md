@@ -13,6 +13,13 @@ settle, the season's record with its round rewards, and the save parts.
 - `build.rs`: `InternalBuild` over `proto/` into package `open_shen.feature_role_combat`.
 - `proto/save.proto`: Save messages of the run (`RoleCombatCompBin`) and the season's record
   (`SeasonRecordBin`); pinned by `proto/schema.lock`.
+- `src/echo/mod.rs`: Envisaged Echoes: `Echoes` (keys held, the season's best act and claimed keys, each
+  stage's progress) and its rules: opening, claiming and paying keys, `next_phase`, `phases_behind`.
+- `src/echo/handlers.rs`: `CharMasterDataNotify` in the login burst and on each change, the key, unlock,
+  viewed, mark and preview requests, and `on_run_ended`, which `close_run` calls.
+- `src/echo/persist.rs`: The `feature-role-combat/echo` save part.
+- `src/echo/trial.rs`: `EchoRun`, a stage under way: `check_echo`, `begin_echo`, `echo_team`,
+  `echo_waves`, the phase and restart steps, and `on_echo_won`, which pays the first clear.
 - `src/event/chance.rs`: The Mystery Caches: `offered_chances` (the ones whose every effect we
   apply) and `open_chance`, a cache's effects on the run.
 - `src/event/handlers.rs`: The requests between acts, each answered after the 312 it causes: the

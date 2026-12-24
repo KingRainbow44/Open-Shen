@@ -533,6 +533,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **DUN 8.15** Spiral Abyss: teams, entry and blessings (1 test): DUN-59, DUN-60
 - [ ] **DUN 8.16** Spiral Abyss: chamber runtime (1 test): DUN-62, DUN-63, DUN-64, DUN-66
 - [ ] **DUN 8.17** Spiral Abyss: settle, stars and rewards (3 tests): DUN-68, DUN-70, DUN-107
+- [ ] **DUN 8.18** Envisaged Echoes (2 tests): DUN-122
 - [ ] **QST 9.1** The quest lifecycle: accept, start, finish, fail, cancel, rollback (15 tests): QST-3, QST-9, QST-10, QST-314, QST-13, QST-18, QST-16, QST-297, QST-5
 - [ ] **QST 9.2** The quest log, variables and quest notifies (21 tests): QST-20, QST-22, QST-296, QST-27, QST-28, QST-29, QST-311, QST-312, QST-317, QST-320, QST-321, QST-322, QST-323, QST-326
 - [ ] **QST 9.3** Accept conditions (1 test): QST-32, QST-261
@@ -717,6 +718,7 @@ queued: builds, client recovery by method, hosts, then server data.
 - [ ] server data (079 "Crystal link level opens and difficulties": a limited event that never reruns): FEA-255
 - [ ] server data (079 "Custom dungeon tables and stages": no 7.2 packet carries them): FEA-223
 - [ ] server data (079 "Dialogue group notifies"): WLD-440
+- [ ] server data (079 "Envisaged Echoes stage scenes"): DUN-122
 - [ ] server data (079 "Exhibition keys, series and displays": a limited event that never reruns): FEA-345 (test)
 - [ ] server data (079 "Fungus fighter opening execs": a limited event that never reruns): FEA-266
 - [ ] server data (079 "Gallery transfer points and timeout": a limited event that never reruns): FEA-220, MP-7

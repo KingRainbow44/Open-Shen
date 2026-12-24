@@ -54,6 +54,8 @@ pub const RANK_GCG: LoginRank = LoginRank(6800);
 pub const RANK_TRIBE: LoginRank = LoginRank(6900);
 /// No 3.4 component: the Theater came later still.
 pub const RANK_ROLE_COMBAT: LoginRank = LoginRank(7000);
+/// No 3.4 component: Envisaged Echoes came with the Theater's later seasons.
+pub const RANK_CHAR_MASTER: LoginRank = LoginRank(7100);
 
 #[cfg(test)]
 mod tests {
@@ -61,7 +63,7 @@ mod tests {
 
     use super::*;
 
-    const ALL: [LoginRank; 46] = [
+    const ALL: [LoginRank; 47] = [
         RANK_BASIC,
         RANK_ITEM,
         RANK_AVATAR,
@@ -108,6 +110,7 @@ mod tests {
         RANK_GCG,
         RANK_TRIBE,
         RANK_ROLE_COMBAT,
+        RANK_CHAR_MASTER,
     ];
 
     #[derive(Resource, Default)]

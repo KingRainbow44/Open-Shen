@@ -49,6 +49,8 @@ pub enum TrialGrant {
     IrodoriMaster,
     /// The instable spray dungeon's lending, never saved and recalled on leaving the dungeon.
     InstableSpray,
+    /// An Envisaged Echoes stage's companion, never saved and recalled on leaving the stage.
+    CharMaster,
 }
 
 impl TrialGrant {
@@ -67,6 +69,8 @@ impl TrialGrant {
     const BY_IRODORI_MASTER: u32 = 8;
     /// The reason the instable spray activity writes.
     const BY_INSTABLE_SPRAY: u32 = 10;
+    /// Not recovered from the 7.3 client, so its companions claim no reason.
+    const BY_CHAR_MASTER: u32 = 0;
 
     /// `(grant_reason, from_parent_quest_id)`, as on the wire and in the save.
     pub const fn record(self) -> (u32, u32) {
@@ -80,6 +84,7 @@ impl TrialGrant {
             Self::VintageHunting => (Self::BY_VINTAGE_HUNTING, 0),
             Self::IrodoriMaster => (Self::BY_IRODORI_MASTER, 0),
             Self::InstableSpray => (Self::BY_INSTABLE_SPRAY, 0),
+            Self::CharMaster => (Self::BY_CHAR_MASTER, 0),
         }
     }
 
@@ -100,7 +105,8 @@ impl TrialGrant {
             | Self::CrystalLink
             | Self::VintageHunting
             | Self::IrodoriMaster
-            | Self::InstableSpray => None,
+            | Self::InstableSpray
+            | Self::CharMaster => None,
         }
     }
 }
