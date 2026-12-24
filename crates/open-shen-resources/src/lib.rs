@@ -449,7 +449,8 @@ pub use excel::role_combat::{
     RoleCombatAvatarConfigRow, RoleCombatBuildRow, RoleCombatBuildTagRow,
     RoleCombatChanceEffectRow, RoleCombatChanceRow, RoleCombatDifficultyRow,
     RoleCombatExtraLevelTargetRow, RoleCombatFightEntry, RoleCombatFightRuleRow,
-    RoleCombatLevelRow, RoleCombatRewardRow, RoleCombatScheduleRow,
+    RoleCombatLevelRow, RoleCombatMedalRewardRow, RoleCombatOneOffRewardRow,
+    RoleCombatOneOffTarotRewardRow, RoleCombatRewardRow, RoleCombatScheduleRow,
 };
 pub use excel::scene::{
     AreaTerrainType, CityRow, HexenzirkelTopicRow, LevelTagGroup, LevelTagGroupsRow, LevelTagRow,
