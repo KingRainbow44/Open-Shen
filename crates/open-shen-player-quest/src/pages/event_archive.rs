@@ -94,14 +94,22 @@ pub(crate) fn on_parent_quest_changed(world: &mut World, event: &ParentQuestStat
     }
 }
 
-/// Starts a story. We can't name the reply yet, so the state and focus notifies answer for it.
-pub(crate) fn on_start(world: &mut World, ctx: &HandlerCtx, req: wire::QuestEventArchiveStartReq) {
+pub(crate) fn on_start(
+    world: &mut World,
+    ctx: &HandlerCtx,
+    req: wire::QuestEventArchiveStartReq,
+) -> wire::QuestEventArchiveStartRsp {
     let started = start(world, ctx.player, req.quest_event_archive_id);
     if let Err(retcode) = started {
         debug!(
             "{} cannot start event story {}: {retcode}",
             ctx.uid, req.quest_event_archive_id
         );
+    }
+
+    wire::QuestEventArchiveStartRsp {
+        retcode: started.err().unwrap_or(Retcode::SUCC).0,
+        ..Default::default()
     }
 }
 
@@ -122,9 +130,8 @@ fn start(world: &mut World, player: Entity, id: u32) -> Result<(), Retcode> {
 
     // Its first step has no accept conds of its own: this request is what starts it.
     let main = *row.mains.first().ok_or(Retcode::QUEST_NOT_EXIST)?;
-    let entry = *quests
-        .subs_of(main)
-        .first()
+    let entry = quests
+        .event_story_start(row)
         .ok_or(Retcode::QUEST_NOT_EXIST)?;
     api::force_accept(world, player, entry, Gate::Honour).map_err(|error| {
         debug!("event story {id}: its first step {entry} was refused: {error:?}");
@@ -146,7 +153,9 @@ mod tests {
 
     use super::*;
     use crate::ops::{AcceptSource, QuestOp};
-    use crate::testing::{EVENT_ARCHIVE, Harness, MAIN, NEXT, PRE_ARCHIVE_QUEST, QUEST, of};
+    use crate::testing::{
+        EVENT_ARCHIVE, Harness, PRE_ARCHIVE_QUEST, STORY_MAIN, STORY_NEXT, STORY_QUEST, of,
+    };
 
     const STATE: u32 = 6017;
 
@@ -212,11 +221,11 @@ mod tests {
         let mut harness = ready();
 
         assert_eq!(start_story(&mut harness, EVENT_ARCHIVE), Ok(()));
-        assert!(harness.book().quest(QUEST).is_some());
+        assert!(harness.book().quest(STORY_QUEST).is_some());
         assert_eq!(sent_states(&mut harness), [State::RUNNING]);
 
-        harness.push(QuestOp::Finish { quest: QUEST });
-        harness.push(QuestOp::Finish { quest: NEXT });
+        harness.push(QuestOp::Finish { quest: STORY_QUEST });
+        harness.push(QuestOp::Finish { quest: STORY_NEXT });
         assert_eq!(sent_states(&mut harness), [State::FINISH]);
     }
 
@@ -227,7 +236,7 @@ mod tests {
 
         start_story(&mut harness, EVENT_ARCHIVE).unwrap();
 
-        assert_eq!(harness.book().focus, Some(MAIN));
+        assert_eq!(harness.book().focus, Some(STORY_MAIN));
     }
 
     #[test]

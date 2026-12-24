@@ -148,7 +148,7 @@ fn build(registrar: &mut Registrar) {
     registrar.on_request(pages::schedule::on_set_incentive);
     registrar.on_request(pages::tea_party::on_invite);
     registrar.on_request(pages::tea_party::on_cancel);
-    registrar.on_notify(pages::event_archive::on_start);
+    registrar.on_request(pages::event_archive::on_start);
     registrar.on_notify(pages::scene_var::on_set);
     registrar.on_request(pages::notebook::on_set);
     registrar.on_request(pages::abyss_war::on_account);

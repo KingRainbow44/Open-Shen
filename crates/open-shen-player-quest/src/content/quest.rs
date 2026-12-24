@@ -83,10 +83,10 @@ pub(super) fn parent_quest_state_equal(
     (named == main && i64::from(state.code()) == want).then_some(Step::Set(1))
 }
 
-/// A main with no record reads `None`, as a quest without one.
+/// State 0 is a main under way: one that never started meets no state.
 pub(super) fn parent_quest_state_equal_now(cx: &ContentCx, content: &QuestContent) -> Option<u32> {
     let (main, want) = named_main(content)?;
-    let state = parent_state(cx.world, cx.player, main).unwrap_or(ParentQuestState::None);
+    let state = parent_state(cx.world, cx.player, main)?;
 
     (i64::from(state.code()) == want).then_some(1)
 }
@@ -483,7 +483,7 @@ mod tests {
     }
 
     #[test]
-    fn parent_quest_state_equal_reads_an_absent_main_as_state_0() {
+    fn a_main_meets_state_0_only_while_it_is_under_way() {
         let running = content(
             QuestContentType::ParentQuestStateEqual,
             &[i64::from(MAIN.0), 0],
@@ -494,7 +494,7 @@ mod tests {
         );
 
         let fresh = Harness::new();
-        assert_eq!(parent_quest_state_equal_now(&cx(&fresh), &running), Some(1));
+        assert_eq!(parent_quest_state_equal_now(&cx(&fresh), &running), None);
         assert_eq!(parent_quest_state_equal_now(&cx(&fresh), &finished), None);
 
         let live = Harness::with_live_quest();

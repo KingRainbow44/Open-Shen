@@ -1429,12 +1429,15 @@ mod tests {
     }
 
     #[test]
-    fn a_step_on_state_0_of_a_never_accepted_main_finishes_as_it_starts() {
+    fn a_step_on_state_0_waits_until_its_main_starts() {
         let mut harness = Harness::new();
 
         accept_by_gm(&mut harness, PARENT_NONE_QUEST);
         accept_by_gm(&mut harness, PARENT_WAIT_QUEST);
+        let early = state(&harness.world, harness.player, PARENT_NONE_QUEST);
+        accept_by_gm(&mut harness, QUEST);
 
+        assert_eq!(early, QuestState::Unfinished);
         assert_eq!(
             state(&harness.world, harness.player, PARENT_NONE_QUEST),
             QuestState::Finished
@@ -1446,17 +1449,15 @@ mod tests {
     }
 
     #[test]
-    fn a_main_s_record_removed_moves_a_step_waiting_on_its_state_0() {
+    fn a_main_dropped_moves_no_step_waiting_on_its_state_0() {
         let mut harness = Harness::with_finished_parent();
         accept_by_gm(&mut harness, PARENT_NONE_QUEST);
-        let waiting = state(&harness.world, harness.player, PARENT_NONE_QUEST);
 
         harness.push(QuestOp::RemoveParent { main: MAIN });
 
-        assert_eq!(waiting, QuestState::Unfinished);
         assert_eq!(
             state(&harness.world, harness.player, PARENT_NONE_QUEST),
-            QuestState::Finished
+            QuestState::Unfinished
         );
     }
 

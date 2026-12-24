@@ -516,6 +516,46 @@ fn the_bargain_main_is_startable() {
     assert_eq!(found, Startability::Startable);
 }
 
+const PLUGINS: [&str; 8] = [
+    "feature-achievement",
+    "feature-activity",
+    "feature-craft",
+    "feature-exploration",
+    "feature-gcg",
+    "feature-shop",
+    "feature-tower",
+    "feature-widget",
+];
+
+#[test]
+fn every_main_a_page_starts_is_startable() {
+    let Some(data) = real_pack() else {
+        return;
+    };
+
+    let quests = data.quest();
+    let stories = quests.event_archives.iter().flat_map(|row| &row.mains);
+    let parties = quests.tea_parties.iter().map(|row| row.parent_quest_id);
+    let schedule = &quests.schedule;
+    let days = schedule.operations.iter().map(|row| row.parent_quest_id);
+    let tales = schedule.stories.iter().map(|row| row.parent_quest_id);
+    let mains: BTreeSet<MainQuestId> = stories
+        .copied()
+        .chain(parties)
+        .chain(days)
+        .chain(tales)
+        .collect();
+
+    let blocked: Vec<_> = mains
+        .iter()
+        .map(|&main| (main, startability(&data, main, &PLUGINS)))
+        .filter(|(_, found)| *found != Startability::Startable)
+        .collect();
+
+    assert!(mains.len() > 50, "{}", mains.len());
+    assert!(blocked.is_empty(), "{blocked:?}");
+}
+
 /// Mains whose step waits on a producer no plugin builds yet, by the name that refuses them.
 const UNBUILT_PRODUCER_MAINS: [(u32, &str); 3] = [
     (7013, "unbuilt-train-call-gadget"),
@@ -529,20 +569,9 @@ fn a_main_waiting_on_an_unbuilt_producer_stays_refused_with_every_plugin_loaded(
         return;
     };
 
-    let plugins = [
-        "feature-achievement",
-        "feature-activity",
-        "feature-craft",
-        "feature-exploration",
-        "feature-gcg",
-        "feature-shop",
-        "feature-tower",
-        "feature-widget",
-    ];
-
     let mut open = Vec::new();
     for (main, producer) in UNBUILT_PRODUCER_MAINS {
-        let found = startability(&data, MainQuestId(main), &plugins);
+        let found = startability(&data, MainQuestId(main), &PLUGINS);
         let Startability::Blocked(reasons) = found else {
             open.push(main);
             continue;

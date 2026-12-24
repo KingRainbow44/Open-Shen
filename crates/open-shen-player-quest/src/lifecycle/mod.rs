@@ -151,11 +151,11 @@ pub(crate) fn check_accept(
         return Err(QuestError::CondsNotMet(quest));
     }
 
-    if source == AcceptSource::Cond && data.quest().starts_from_page(quest) {
+    let blockable = matches!(source, AcceptSource::Cond | AcceptSource::PostQuest);
+    if blockable && data.quest().starts_only_from_page(quest) {
         return Err(QuestError::CondsNotMet(quest));
     }
 
-    let blockable = matches!(source, AcceptSource::Cond | AcceptSource::PostQuest);
     if blockable && is_start_rollback(world, player, quest) {
         return Err(QuestError::StartRolledBack(quest));
     }
@@ -704,10 +704,6 @@ fn remove_parent(world: &mut World, player: Entity, main: MainQuestId) -> Result
         .remove(&main)
         .ok_or(QuestError::ParentNotLive(main))?;
     random::forget(world, player, main);
-
-    // No event is raised here, but `PARENT_QUEST_STATE_EQUAL` now reads the main as 0.
-    let dropped = ContentEvent::ParentQuestState { main, state: ParentQuestState::None };
-    update(world, player, dropped);
 
     Ok(())
 }
