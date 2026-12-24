@@ -41,7 +41,7 @@ fn the_7_2_widgets_load_with_every_cooldown_group() {
 }
 
 #[test]
-fn the_recovered_and_legacy_names_resolve_108_of_the_7_2_widgets() {
+fn the_recovered_and_legacy_names_resolve_116_of_the_132_widgets() {
     let Some(data) = real_pack() else {
         return;
     };
@@ -50,7 +50,7 @@ fn the_recovered_and_legacy_names_resolve_108_of_the_7_2_widgets() {
 
     let unresolved = kind::unresolved(tables);
 
-    assert_eq!(unresolved.len(), 132 - 108);
+    assert_eq!(unresolved.len(), 132 - 116);
     assert!(
         unresolved.contains(&ItemId(220019)),
         "the blessing camera has no kind"
@@ -66,6 +66,10 @@ fn the_recovered_and_legacy_names_resolve_108_of_the_7_2_widgets() {
     assert_eq!(kind_of(220043), Some(WidgetKind::CaptureAnimal));
     assert_eq!(kind_of(220035), Some(WidgetKind::UseAttachAbilityTrigger));
     assert_eq!(kind_of(220065), Some(WidgetKind::Background));
+    for placed in [220098, 220106, 220121, 220132, 220138] {
+        let kind = kind_of(placed);
+        assert_eq!(kind, Some(WidgetKind::GadgetCreator), "{placed}");
+    }
 }
 
 #[test]
