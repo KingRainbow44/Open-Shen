@@ -1610,7 +1610,7 @@ fn each_b5_main_ends_when_its_live_steps_finish_in_data_order_past_rowless_steps
     assert!(open.is_empty(), "mains left open: {open:?}");
 }
 
-/// 74014's steps fail on its rowless entrance, 74246's on a step the rules co-accept.
+/// 74246 fails on a step the rules co-accept, 74014 on none now that its entrance has a row.
 const B6_FAIL_CONTENT_MAINS: [u32; 2] = [74014, 74246];
 
 #[test]
@@ -1635,11 +1635,13 @@ fn the_b6_fail_content_mains_report_the_fail_kinds() {
         blocking,
     };
 
-    let expected = [
-        fail(74014, 7401414, ShapeKind::FailPastRowless, 7401401, false),
-        fail(74014, 7401417, ShapeKind::FailPastRowless, 7401401, true),
-        fail(74246, 7424602, ShapeKind::FailOnCoAccepted, 7424603, true),
-    ];
+    let expected = [fail(
+        74246,
+        7424602,
+        ShapeKind::FailOnCoAccepted,
+        7424603,
+        true,
+    )];
     assert_eq!(fails, expected.iter().collect::<Vec<_>>());
 }
 
