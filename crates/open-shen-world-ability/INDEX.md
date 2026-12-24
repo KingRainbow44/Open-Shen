@@ -16,7 +16,7 @@ authorities read.
 - `src/exec/actions/`: Stage 1 action executors: `HealHP`, `LoseHP` and `AttackByEnergy`
   (`hp/mod.rs`; a parented `LoseHP` and `AttackByEnergy` name their ability on the `HpChange`), `AvatarSkillStart` (emitting `AvatarSkillStarted`; a burst with a special energy
   start cost spends the gauge unless the site's energy ratio is 0) and `ReviveElemEnergy`
-  (`skill/mod.rs`), `ReviveStamina` (an avatar's player or a vehicle) and `DeductStamina` (`stamina.rs`), the server override map and global value actions
+  (`skill/mod.rs`), `ReviveStamina` (an avatar's player or a vehicle), `DeductStamina` and `ManipulateDiveStamina` (`stamina.rs`), the server override map and global value actions
   (`SetOverrideMapValue`, `SetGlobalValueToOverrideMap`, `SetRandomOverrideMapValue`,
   `SetGlobalValueByTargetDistance`, `GetTeamTotalMaxEnergyToOverridemap`,
   `SetTeamFightPropertyToOverrideMapKey`, `ResetAbilitySpecial`, `SetCrashDamage`,

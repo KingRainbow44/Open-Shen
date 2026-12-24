@@ -106,6 +106,15 @@ fn spend(world: &mut World, player: Entity, points: f32) {
     change(world, player, -hundredths(points));
 }
 
+/// Gives or takes dive points outside a dash. Taking them starts the wait too.
+pub fn change_dive_stamina(world: &mut World, player: Entity, points: f32) {
+    if points < 0.0 {
+        spend(world, player, -points);
+    } else {
+        change(world, player, hundredths(points));
+    }
+}
+
 fn change(world: &mut World, player: Entity, delta: i32) {
     let hook = world
         .get_resource::<StaminaHooks>()

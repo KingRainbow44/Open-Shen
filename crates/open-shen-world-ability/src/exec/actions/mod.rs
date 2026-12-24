@@ -41,7 +41,7 @@ use open_shen_resources::ActionKind;
 use crate::exec::{ActionFn, Executors};
 
 pub(super) fn register(executors: &mut Executors) {
-    let own: [(ActionKind, ActionFn); 45] = [
+    let own: [(ActionKind, ActionFn); 46] = [
         (ActionKind::AddClimateMeter, climate::add_climate_meter),
         (ActionKind::AddHpDebts, hp::debt::add_hp_debts),
         (
@@ -88,6 +88,10 @@ pub(super) fn register(executors: &mut Executors) {
         (ActionKind::LevelBankClearZone, level_bank::clear_zone),
         (ActionKind::LevelBankRemoveStuff, level_bank::remove_stuff),
         (ActionKind::LoseHp, hp::lose_hp),
+        (
+            ActionKind::ManipulateDiveStamina,
+            stamina::manipulate_dive_stamina,
+        ),
         (
             ActionKind::ModifyAvatarSkillCd,
             skill::cooldown::modify_avatar_skill_cd,

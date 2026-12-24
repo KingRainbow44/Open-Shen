@@ -8988,6 +8988,11 @@ Crates: world-combat (`vitals/stamina.rs`), world-ability (`exec/actions/stamina
   - unit-tested: world-ability `deduct_and_revive_move_the_players_stamina_in_points`, `a_swim_deduction_that_empties_stamina_drowns_the_team`, `a_land_deduction_that_empties_stamina_drowns_nobody`, `a_deduction_whose_payload_did_not_decode_is_refused`, `stamina_actions_on_a_monster_do_nothing`, `each_invoke_costs_the_ratio_of_max_stamina_plus_the_delta_per_interval`, `a_swim_cost_that_empties_stamina_drowns_the_team`, `a_land_cost_that_empties_stamina_drowns_nobody`, `a_cost_whose_payload_did_not_decode_is_refused`, `a_skill_start_that_empties_stamina_drowns_nobody`
   - [x] **In-game:** hold a claymore charged attack; stamina drains while held and matches the client's bar after release.
   - [ ] **In-game:** with `open_shen_world_combat=trace`, sprint across deep water with Mona's or Ayaka's alternate sprint until stamina runs out; a stamina line naming `Ability` with the cost reaches 0, the team drowns and reloads at the shore, with no `AbilityInvocationFailNotify`.
+- [x] **CMB-182** Fish of Fontaine's sea give dive stamina back (ability action `ManipulateDiveStamina`, which the 7.3 client only passes on): 75 points, or 94 with Lynette's passive. The giver has to be within 20 m of the diver and gives each player once until it is back a minute later.
+  - unit-tested: world-ability `a_fish_gives_dive_points_once_until_it_is_back`, `a_fish_out_of_reach_gives_no_dive_points`, `an_action_that_does_not_give_takes_the_dive_points`; resources `a_dive_stamina_change_reads_its_points_and_direction_in_both_clients_names`
+  - see also: CMB-59
+  - [ ] **In-game:** dive in Fontaine, dash until the dive meter is almost empty, then swim through a
+    glowing fish; the meter jumps up by more than half and the party heals.
 - [x] **CMB-60** `AvatarSteerByCameraMixin` holds stamina recovery for a second while steering (unless it revives stamina).
   - unit-tested: world-ability `a_steer_holds_stamina_recovery_for_a_second`, `a_steer_out_of_range_or_one_that_revives_stamina_holds_nothing`
   - [ ] **In-game:** steer an ability that holds `AvatarSteerByCameraMixin` (no `canReviveStamina`); stamina does not refill while steering and resumes about a second after.
