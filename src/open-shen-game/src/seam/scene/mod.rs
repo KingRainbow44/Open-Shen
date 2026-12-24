@@ -652,7 +652,12 @@ mod tests {
             ]
             .into(),
         };
-        testing::lay_points(&mut domain.world, testing::DUNGEON_SCENE, points);
+        testing::lay_points(
+            &mut domain.world,
+            testing::DUNGEON_SCENE,
+            SceneType::Dungeon,
+            points,
+        );
         let mut go =
             |scene, point| try_trans_to_virtual_point(&mut domain.world, domain.host, scene, point);
 

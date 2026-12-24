@@ -164,13 +164,14 @@ pub(crate) fn close_co_op(world: &mut World) {
     world.resource_mut::<GameData>().0 = Arc::new(pack);
 }
 
-/// Leaves dungeon scene `scene` as the pack's only one, with the points `file` holds.
-pub(crate) fn lay_points(world: &mut World, scene: SceneId, file: ScenePoints) {
-    let row = SceneRow {
-        id: scene,
-        scene_type: SceneType::Dungeon,
-        ..SceneRow::default()
-    };
+/// Leaves `scene` as the pack's only one, with the points `file` holds.
+pub(crate) fn lay_points(
+    world: &mut World,
+    scene: SceneId,
+    scene_type: SceneType,
+    file: ScenePoints,
+) {
+    let row = SceneRow { id: scene, scene_type, ..SceneRow::default() };
 
     let mut pack = fixture_pack();
     pack.set_scene(SceneTables {
