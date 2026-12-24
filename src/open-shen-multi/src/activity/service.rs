@@ -280,6 +280,7 @@ mod tests {
 
     use super::*;
     use crate::mail::fake::{Fixture, broker};
+    use crate::store::blobs::SAVE_TRIES;
 
     const CALENDAR_ROW: (u32, u32, u32) = (6, 0, 0);
 
@@ -448,7 +449,7 @@ mod tests {
         activity.set(set_request(1, 10)).await.unwrap();
         changed.next().await.unwrap();
 
-        fixture.db().drop_saves = 1;
+        fixture.db().drop_saves = SAVE_TRIES;
         let lost = activity.set(set_request(1, 11)).await.unwrap_err();
         assert_eq!(lost.status, FailStatus::Unavailable);
         let announced = tokio::time::timeout(Duration::from_secs(1), changed.next()).await;

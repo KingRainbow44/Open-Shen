@@ -9,6 +9,7 @@ use open_shen_transport::proto::{
 use open_shen_transport::{Broker, BrokerError, Context, Rpc};
 use open_shen_types::Retcode;
 use open_shen_types::UnixMillis;
+use tracing::debug;
 
 use crate::lease::{FenceError, Owned};
 use crate::metrics;
@@ -16,6 +17,9 @@ use crate::service::MultiService;
 
 /// Refused before sending. A mailbox at the 1000-mail cap is about 300 KiB.
 const MAX_BLOB: usize = 1024 * 1024;
+
+/// How often one save goes out while no answer comes back.
+pub(crate) const SAVE_TRIES: u32 = 3;
 
 /// The `kind` column of `multi_blob`.
 ///
@@ -164,6 +168,7 @@ impl BlobStore {
     /// Writes `version + 1` and bumps `versioned.version` only once dbgate wrote it.
     ///
     /// dbgate stores it only over `version` itself, so a stalled former owner's save is `Stale`.
+    /// Sent again after a timeout: dbgate counts the same bytes at the same version as written.
     pub async fn save<M: Message>(
         &self,
         kind: BlobKind,
@@ -171,8 +176,19 @@ impl BlobStore {
         key: u32,
         versioned: &mut Versioned<M>,
     ) -> Result<(), StoreError> {
-        self.write(&dbgate::MULTI_SAVE, true, kind, owner, key, versioned)
-            .await
+        let mut left = SAVE_TRIES;
+        loop {
+            let saved = self
+                .write(&dbgate::MULTI_SAVE, true, kind, owner, key, versioned)
+                .await;
+            left -= 1;
+            match saved {
+                Err(StoreError::Broker(error @ BrokerError::Timeout { .. })) if left > 0 => {
+                    debug!("save of {kind:?}/{owner}/{key} sent again: {error}");
+                }
+                saved => return saved,
+            }
+        }
     }
 
     /// Like `save`, but a key another writer holds is `Stale` and keeps their record.

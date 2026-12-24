@@ -1,10 +1,10 @@
 use std::collections::{BTreeMap, BTreeSet};
+use std::convert::Infallible;
 use std::num::NonZeroU16;
 use std::time::Duration;
 
 use open_shen_common::proto::{ChatMessageBin, PlayerBrief, ShowAvatarBlobs};
 use open_shen_data::DataVersion;
-use open_shen_protobuf::Message;
 use open_shen_transport::catalogue::{game, multi};
 use open_shen_transport::multi::{Partition, PartitionMap};
 use open_shen_transport::proto::{
@@ -19,7 +19,7 @@ use open_shen_transport::proto::{
 };
 use open_shen_transport::{Broker, BrokerError, ClockOffset, Context, FailStatus};
 use open_shen_types::{Retcode, Uid, UnixMillis};
-use tracing::{debug, error, warn};
+use tracing::{debug, warn};
 
 use super::brief::{self, MAX_BRIEF_UIDS, StoredBrief};
 use super::chat::{self, ChatBody, ChatError, ChatKey, ChatSeq, Conversation};
@@ -30,7 +30,8 @@ use crate::lease::Owned;
 use crate::plugin::Plugins;
 use crate::proto::{BriefBin, ChatBin, SocialBin};
 use crate::service::{Fail, MultiService};
-use crate::store::blobs::{BlobKind, BlobStore, StoreError, Versioned};
+use crate::store::blobs::{BlobKind, BlobStore, StoreError};
+use crate::store::record::Stored;
 use crate::store::slots::{SlotGuard, Slots};
 
 /// Caps a pull's `pull_num`.
@@ -40,20 +41,14 @@ const PEER_TRIES: u32 = 3;
 /// A refusal the client sees as a retcode, or a failure the caller sees as a reply status.
 type Outcome<T> = Result<Result<T, SocialError>, Fail>;
 
+/// The stored brief is newer than the published one.
+struct OlderBrief;
+
 /// A resend's first try may have applied, its reply lost to a timeout.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Attempt {
     First,
     Resend,
-}
-
-/// A record kept in `multi_blob` and cached in slots.
-trait Stored: Clone + PartialEq {
-    type Bin: Message + Default;
-    const KIND: BlobKind;
-
-    fn to_bin(&self) -> Self::Bin;
-    fn from_bin(bin: Self::Bin) -> Self;
 }
 
 impl Stored for SocialRecord {
@@ -201,15 +196,18 @@ impl SocialService {
         self.check_owner(partition, uid)?;
 
         let mut guard = self.record(uid).await?;
-        let mut record = loaded(&guard).clone();
-        if let Err(refused) = record.set_remark(Uid(request.other), request.remark) {
+        let other = Uid(request.other);
+        let remarked = self
+            .edit(&mut guard, (uid.0, 0), |record: &mut SocialRecord| {
+                record.set_remark(other, request.remark.clone())
+            })
+            .await?;
+        if let Err(refused) = remarked {
             return Ok(SetFriendRemarkRsp {
                 retcode: refused.retcode().0,
                 ..SetFriendRemarkRsp::default()
             });
         }
-
-        self.save(uid.0, 0, &mut guard, record).await?;
 
         Ok(SetFriendRemarkRsp::default())
     }
@@ -223,9 +221,12 @@ impl SocialService {
         self.check_owner(partition, uid)?;
 
         let mut guard = self.record(uid).await?;
-        let mut record = loaded(&guard).clone();
-        record.unblock(Uid(request.other));
-        self.save(uid.0, 0, &mut guard, record).await?;
+        let Ok(()) = self
+            .edit(&mut guard, (uid.0, 0), |record: &mut SocialRecord| {
+                record.unblock(Uid(request.other));
+                Ok::<_, Infallible>(())
+            })
+            .await?;
 
         Ok(RemoveBlacklistRsp::default())
     }
@@ -434,13 +435,18 @@ impl SocialService {
         let brief = PlayerBrief { uid: uid.0, ..notify.brief.unwrap_or_default() };
         let show_avatars = notify.show_avatars.map(|blobs| blobs.avatars);
         let mut guard = self.brief(uid).await?;
-        let stored = guard.state.as_ref().expect("a locked slot is loaded");
-        let Some(published) = brief::merge(&stored.value, brief, show_avatars) else {
+        let published = self
+            .edit(&mut guard, (uid.0, 0), |stored: &mut StoredBrief| {
+                let merged = brief::merge(stored, brief.clone(), show_avatars.clone());
+                *stored = merged.ok_or(OlderBrief)?;
+                Ok(())
+            })
+            .await?;
+        if let Err(OlderBrief) = published {
             debug!("brief of uid {} older than the stored one dropped", uid.0);
-            return Ok(());
-        };
+        }
 
-        self.save(uid.0, 0, &mut guard, published).await
+        Ok(())
     }
 
     pub(crate) async fn show_avatars(
@@ -553,11 +559,15 @@ impl SocialService {
         }
 
         let mut guard = self.chat(key).await?;
-        let mut conversation = loaded(&guard).clone();
-        conversation.mark_read(reader, key);
+        let row = (key.low().0, key.high().0);
+        let Ok(()) = self
+            .edit(&mut guard, row, |conversation: &mut Conversation| {
+                conversation.mark_read(reader, key);
+                Ok::<_, Infallible>(())
+            })
+            .await?;
 
-        self.save(key.low().0, key.high().0, &mut guard, conversation)
-            .await
+        Ok(())
     }
 
     /// Copies the chat peers and lets go of the record before reading any conversation.
@@ -665,12 +675,13 @@ impl SocialService {
             }
         }
 
-        let mut record = loaded(&guard).clone();
-        let low_applied = match low_half.map(|half| record.apply(high, half, &self.limits)) {
-            None => Applied::Unchanged,
-            Some(Ok(applied)) => applied,
-            Some(Err(refused)) => return Ok(Err(refused)),
-        };
+        // We try the lower half out before the higher one is stored.
+        if let Some(half) = low_half {
+            let mut record = loaded(&guard).clone();
+            if let Err(refused) = record.apply(high, half, &self.limits) {
+                return Ok(Err(refused));
+            }
+        }
 
         if let Some(half) = high_half {
             match self.apply_half(partition, high, low, half).await? {
@@ -679,7 +690,18 @@ impl SocialService {
             }
         }
 
-        self.save(low.0, 0, &mut guard, record).await?;
+        let mut low_applied = Applied::Unchanged;
+        if let Some(half) = low_half {
+            let applied = self
+                .edit(&mut guard, (low.0, 0), |record: &mut SocialRecord| {
+                    record.apply(high, half, &self.limits)
+                })
+                .await?;
+            match applied {
+                Ok(applied) => low_applied = applied,
+                Err(refused) => return Ok(Err(refused)),
+            }
+        }
 
         if a < b {
             Ok(Ok((low_applied, high_applied)))
@@ -752,19 +774,15 @@ impl SocialService {
         }
 
         let mut guard = self.record(uid).await?;
-        let mut record = loaded(&guard).clone();
-        let applied = match attempt {
-            Attempt::First => record.apply(other, half, &self.limits),
-            Attempt::Resend => record.apply_resent(other, half, &self.limits),
-        };
-        let applied = match applied {
-            Ok(applied) => applied,
-            Err(refused) => return Ok(Err(refused)),
-        };
-
-        self.save(uid.0, 0, &mut guard, record).await?;
-
-        Ok(Ok(applied))
+        self.edit(
+            &mut guard,
+            (uid.0, 0),
+            |record: &mut SocialRecord| match attempt {
+                Attempt::First => record.apply(other, half, &self.limits),
+                Attempt::Resend => record.apply_resent(other, half, &self.limits),
+            },
+        )
+        .await
     }
 
     /// Pushes `FriendRemoved` when either half ended a friendship.
@@ -795,10 +813,12 @@ impl SocialService {
         body: ChatBody,
     ) -> Result<ChatMessageBin, Fail> {
         let mut guard = self.chat(key).await?;
-        let mut conversation = loaded(&guard).clone();
-        let appended = conversation.append(from, body, self.clock.now(), self.chat_history);
-        let message = appended.to_bin();
-        self.save(key.low().0, key.high().0, &mut guard, conversation)
+        let (row, now) = ((key.low().0, key.high().0), self.clock.now());
+        let Ok(message) = self
+            .edit(&mut guard, row, |conversation: &mut Conversation| {
+                let appended = conversation.append(from, body.clone(), now, self.chat_history);
+                Ok::<_, Infallible>(appended.to_bin())
+            })
             .await?;
 
         Ok(message)
@@ -829,9 +849,13 @@ impl SocialService {
             return;
         }
 
-        let mut record = loaded(low).clone();
-        record.chat_peers.insert(key.high());
-        if let Err(fail) = self.save(key.low().0, 0, low, record).await {
+        let added = self
+            .edit(low, (key.low().0, 0), |record: &mut SocialRecord| {
+                record.chat_peers.insert(key.high());
+                Ok::<_, Infallible>(())
+            })
+            .await;
+        if let Err(fail) = added {
             warn!(
                 "chat peer of uid {} not saved for uid {}: {}",
                 key.high().0,
@@ -950,42 +974,17 @@ impl SocialService {
         K: Copy + Eq + std::hash::Hash + Ord,
         T: Stored,
     {
-        let load = || async {
-            let stored = self.store.load::<T::Bin>(T::KIND, owner, key).await?;
-            Ok(Versioned {
-                value: T::from_bin(stored.value),
-                version: stored.version,
-            })
-        };
+        let load = || self.store.load_record((owner, key));
         Ok(slots.lock(slot, load).await?)
     }
 
-    /// Write-through: the slot takes `value` only once dbgate stored it. A stale one is evicted.
-    async fn save<T: Stored>(
+    async fn edit<T: Stored, R, E>(
         &self,
-        owner: u32,
-        key: u32,
         guard: &mut SlotGuard<T>,
-        value: T,
-    ) -> Result<(), Fail> {
-        let stored = guard.state.as_ref().expect("a locked slot is loaded");
-        if stored.value == value {
-            return Ok(());
-        }
-
-        let mut versioned = Versioned { value: value.to_bin(), version: stored.version };
-        let saved = self.store.save(T::KIND, owner, key, &mut versioned).await;
-        if let Err(error) = saved {
-            if matches!(error, StoreError::Stale { .. }) {
-                error!("evicting {:?} {owner}/{key}: {error}", T::KIND);
-                guard.state = None;
-            }
-            return Err(error.into());
-        }
-
-        guard.state = Some(Versioned { value, version: versioned.version });
-
-        Ok(())
+        row: (u32, u32),
+        edit: impl Fn(&mut T) -> Result<R, E>,
+    ) -> Result<Result<R, E>, Fail> {
+        Ok(self.store.edit_record(row, guard, edit).await?)
     }
 }
 
@@ -1015,6 +1014,7 @@ mod tests {
 
     use open_shen_common::SHOW_AVATAR_DETAILS;
     use open_shen_common::proto::BriefStat;
+    use open_shen_protobuf::Message;
     use open_shen_transport::catalogue::node;
     use open_shen_transport::proto::{
         LocatePlayersRsp, PlayerLocation, PlayerPresence, social_push_notify::Push,
@@ -1029,6 +1029,7 @@ mod tests {
     use crate::mail::fake::{Db, DbState, broker, fake_dbgate};
     use crate::service::MultiService;
     use crate::social::serve_partition;
+    use crate::store::blobs::SAVE_TRIES;
 
     const GAME: u32 = 4;
 
@@ -1260,6 +1261,90 @@ mod tests {
             Some(Push::Added(FriendAdded { uid: 9, .. }))
         ));
         assert!(fixture.stored_record(7).1.friends.contains_key(&Uid(9)));
+    }
+
+    /// The stored brief of uid 7 with its version.
+    fn stored_brief(fixture: &Fixture) -> (u32, PlayerBrief) {
+        let (version, bytes) = fixture.db().rows[&(BlobKind::Brief as u32, 7, 0)].clone();
+        (
+            version,
+            BriefBin::decode(&bytes[..]).unwrap().brief.unwrap(),
+        )
+    }
+
+    async fn publish_at(fixture: &Fixture, at: u64) -> Result<(), Fail> {
+        let (service, partition) = fixture.owner(7);
+        let notify = UpdatePlayerBriefNotify {
+            uid: 7,
+            brief: Some(PlayerBrief { last_active_ms: at, ..brief(7) }),
+            ..UpdatePlayerBriefNotify::default()
+        };
+        service.brief_update(partition, notify).await
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_brief_whose_save_reply_is_lost_is_sent_again_and_stored_once() {
+        let fixture = Fixture::new(1, &[0]).await;
+        fixture.db().drop_saves = 1;
+
+        publish_at(&fixture, 1).await.unwrap();
+        assert_eq!(stored_brief(&fixture).0, 1);
+        publish_at(&fixture, 2).await.unwrap();
+
+        let (version, stored) = stored_brief(&fixture);
+        assert_eq!((version, stored.last_active_ms), (2, 2));
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn the_brief_after_one_that_was_stored_unanswered_is_not_stale() {
+        let fixture = Fixture::new(1, &[0]).await;
+        publish_at(&fixture, 1).await.unwrap();
+        fixture.db().drop_saves = SAVE_TRIES;
+
+        let unanswered = publish_at(&fixture, 2).await.unwrap_err();
+        assert_eq!(unanswered.status, FailStatus::Unavailable);
+        assert_eq!(stored_brief(&fixture).0, 2);
+        publish_at(&fixture, 3).await.unwrap();
+
+        let (version, stored) = stored_brief(&fixture);
+        assert_eq!((version, stored.last_active_ms), (3, 3));
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_message_behind_another_writer_s_is_stored_after_theirs() {
+        let fixture = Fixture::new(1, &[0]).await;
+        fixture.put_record(7, &friends(&[9]));
+        fixture.put_record(9, &friends(&[7]));
+        fixture.send(7, 9, "first").await;
+
+        let row = (BlobKind::Chat as u32, 7, 9);
+        let (version, bytes) = fixture.db().rows[&row].clone();
+        let mut theirs = Conversation::from_bin(ChatBin::decode(&bytes[..]).unwrap());
+        theirs.append(Uid(9), ChatBody::Text("theirs".into()), UnixMillis(1), 10);
+        let bytes = theirs.to_bin().encode_to_vec();
+        fixture.db().rows.insert(row, (version + 1, bytes));
+        let sent = fixture.send(7, 9, "second").await;
+
+        assert_eq!((sent.retcode, sent.seq), (0, 3));
+        let (version, bytes) = fixture.db().rows[&row].clone();
+        let stored = Conversation::from_bin(ChatBin::decode(&bytes[..]).unwrap());
+        assert_eq!(version, 3);
+        assert_eq!(stored.page(None, 10).len(), 3);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn an_ask_with_a_conflict_on_either_record_befriends_both() {
+        let fixture = Fixture::new(1, &[0]).await;
+        fixture.publish_brief(7).await;
+        fixture.publish_brief(9).await;
+
+        fixture.db().conflicts = 1;
+        assert_eq!(fixture.ask(7, 9).await, 0);
+        fixture.db().conflicts = 1;
+        assert_eq!(fixture.deal(9, 7, true).await, 0);
+
+        assert!(fixture.stored_record(7).1.friends.contains_key(&Uid(9)));
+        assert!(fixture.stored_record(9).1.friends.contains_key(&Uid(7)));
     }
 
     #[tokio::test(start_paused = true)]

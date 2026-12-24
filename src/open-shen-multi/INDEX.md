@@ -148,9 +148,9 @@ picked by config, the player-keyed ones partitioned by uid over several processe
 - `src/mail/bin.rs`: `Mailbox` and `Mail` to and from `MailboxBin` and `MailBin`, `GlobalMail` from
   `GlobalMailBin`.
 - `src/mail/fake.rs`: Test-only fake dbgate (multi blobs, offline op append, player exists) that
-  refuses callers outside dbgate's lists, with failing saves, refused or unanswered appends, and
-  the `Fixture` around a `MailService`, and `online_on_game_four` (a fake node locating every uid on
-  game 4); the social tests use its dbgate too.
+  refuses callers outside dbgate's lists, with failing, unanswered or conflicting saves, refused or
+  unanswered appends, and the `Fixture` around a `MailService`, and `online_on_game_four` (a fake
+  node locating every uid on game 4); the social tests use its dbgate too.
 - `src/mail/global.rs`: `GlobalMail`, its window, creation filter, revoked tombstone and the
   copy a mailbox takes (expiring at the window's end), and `next_id` (above every stored id,
   never behind the clock).
@@ -239,10 +239,13 @@ picked by config, the player-keyed ones partitioned by uid over several processe
   and its offline players (`Offline`: uid and the login epoch it ended) sent to the `OfflineSinks`
   of the directory, the pools and the duel rooms served right now.
 - `src/store/blobs.rs`: `BlobStore`, the typed client for dbgate's `R.dbgate.multi.*` (load, load
-  all, save at `version + 1`, delete at the version it expects, the 1 MiB cap, each write refused
+  all, save at `version + 1`, sent again up to three times without an answer, delete at the version it expects, the 1 MiB cap, each write refused
   as `Fence` unless its partition is held here; dbgate refuses a stalled former owner's write as
   `Stale`); `BlobKind`, `Versioned`, `StoreError`.
 - `src/store/mod.rs`: Storage module list: the dbgate blob client and the per-key cache over it.
+- `src/store/record.rs`: `Stored`, a record cached in slots, and `BlobStore`'s `load_record`,
+  `save_record` (write-through, a stale or unanswered save evicts the slot) and `edit_record`
+  (reloads and edits again when another writer stored it first, up to three saves).
 - `src/store/slots.rs`: `Slots`, `Slot` and `SlotGuard`: per-key cache with one async lock per key,
   load on miss, `lock_pair` in key order, the idle sweep, `evict` for a partition that moved.
 - `tests/run.rs`: `run` on the in-process broker against a stub node, over the resources
