@@ -1365,6 +1365,7 @@ pub enum MixinKind {
     SingleMagnet,
     SnezhnayaFrigid,
     SwitchHealToHpDebts,
+    VoxelRockIceExcavation,
     WindSeedSpawner,
     Other,
 }
@@ -1372,7 +1373,7 @@ pub enum MixinKind {
 impl MixinKind {
     pub const COUNT: usize = Self::Other as usize + 1;
 
-    pub const SERVER: [Self; 37] = [
+    pub const SERVER: [Self; 38] = [
         Self::AbsorbThrow,
         Self::AbsorbThrowGadget,
         Self::AreaLevelOverride,
@@ -1409,6 +1410,7 @@ impl MixinKind {
         Self::SingleMagnet,
         Self::SnezhnayaFrigid,
         Self::SwitchHealToHpDebts,
+        Self::VoxelRockIceExcavation,
         Self::WindSeedSpawner,
     ];
 
@@ -1457,6 +1459,7 @@ impl MixinKind {
             Self::SingleMagnet => "SingleMagnetMixin",
             Self::SnezhnayaFrigid => "SnezhnayaFrigidMixin",
             Self::SwitchHealToHpDebts => "SwitchHealToHPDebtsMixin",
+            Self::VoxelRockIceExcavation => "VoxelRockIceExcavationMixin",
             Self::WindSeedSpawner => "WindSeedSpawnerMixin",
             Self::Other => "Other",
         }
@@ -1864,6 +1867,7 @@ impl MixinParams {
             | MixinKind::ScenePropSync
             | MixinKind::ShieldBar
             | MixinKind::SnezhnayaFrigid
+            | MixinKind::VoxelRockIceExcavation
             | MixinKind::WindSeedSpawner
             | MixinKind::Other => return Self::None,
         };

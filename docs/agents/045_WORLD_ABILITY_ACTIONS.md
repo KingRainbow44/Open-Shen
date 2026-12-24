@@ -426,6 +426,7 @@ Mixins (all reached through `on_invoke` unless noted):
 | `ServerCreateGadgetOnKillMixin` | 90 | S2 | gadget (048) | `on_owner_killed`: create the configured gadget |
 | `ServerFinishWatcherMixin` | 58 | S2 | gadget (049) | `on_owner_killed`, official `AbilityServerFinishWatcherMixin::onKill`: a monster only, not a `Disappear` kill, its predicates with the killer as target and the kill's attack tag; then `WatcherProgressAdded { uid, watcher_id }` for each player official `getEngagedPlayerOnScene` names (the engaged players and the killer, in the scene), which 032 routes to 061's `add_raw(.., 1)` (official `tryAddWatcherProgress(id, 1)`: one step, not a finish); registered from world-gadget, which owns the engaged players; 7.2's `predicatesForeach` is not read |
 | `FieldEntityCountChangeMixin`, `ScenePropSyncMixin`, `MoveStateMixin`, `WindSeedSpawnerMixin` | 79, 12, 1, 0 | S2 | gadget (048) | field entity counts, scene prop sync, move state, wind seeds |
+| `VoxelRockIceExcavationMixin` | 1 | S2 | gadget (048) | the pieces an ice pickaxe broke off a rock, recovered as a bit mask in `data_list` |
 | `ResistClimateMixin` | 29 | S3 | ability | official `addResistClimateMixin` and `delResistClimateMixin` (also on kill): on an avatar of a player only, a `ClimateResist` (`climateTypes`, `source`, `trend`, `ratio` evaluated once, avatar stage `type`) in the player's `ClimateResists`, 101 at most; `climate_resist_ratio`, installed as 039's `ClimateResistHook`, is official `calcTotalClimateMeterResistRatio`: 1 plus the ratios of the resists of the player's field avatars that count, never below 0; a resist naming a type with no recovered code is not listed (`mixins/climate.rs`) |
 | `FireworksLauncherMixin`, `UGCTimeControlMixin`, `DeathZoneRegionalPlayMixin`, `EraseBrickActivityMixin`, `BreakoutMixin` | 1, 4, 1, 1, 1 | relay only | none | stub-only area (UGC, activities): never executed |
 | `ModifySkillCDByModifierCountMixin` | 2 | S1 | ability | official `handleMixinInvokeEntry`, per client invoke, not behind `recompute_damage` (orchestrator ruling): the skill's oldest charge changed by the evaluated `cdDelta` ("Skill cooldowns") |
@@ -1628,7 +1629,7 @@ TPSSelectNormalPointMixin TPSSteerByCoverPointMixin TailListenerToStaticTransfor
 TeamAvatarEatMixin TileAttackMixin TileComplexManagerMixin TpsActiveTempWeaponMixin
 TpsShowHiddenCombatBarMixin TpsUIExpandMixin TpsWeaponElementUIOverrideMixin
 TriggerBeHitSupportMixin TriggerEffectByOffsetRangeMixin TriggerSkillRadialBlurMixin
-UIInteractOverrideMixin VehicleSpecialClimbMixin VoxelRockIceExcavationMixin
+UIInteractOverrideMixin VehicleSpecialClimbMixin
 WandererUnlimitedStrafeStaminaMixin WeaponAttachMixin WeightDetectRegionMixin
 WidgetLightUpControlMixin
 ```

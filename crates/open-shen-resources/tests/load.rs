@@ -2867,6 +2867,7 @@ fn the_real_pack_ability_tables_match_the_7_2_data() {
         ("TriggerSingleMagnet", (1, 0)),
         ("TriggerThrowEquipPart", (18, 0)),
         ("UseItem", (4, 0)),
+        ("VoxelRockIceExcavationMixin", (1, 0)),
     ];
     let grown: &[(&str, (usize, usize))] = by_client(&resources, &[], &V73_GROWN_KINDS);
     let expected: BTreeMap<String, (usize, usize)> = expected
