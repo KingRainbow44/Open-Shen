@@ -258,7 +258,8 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
   `ABYSS_WAR_STARTED` is the 3 the 7.2 client names running and start).
 - `exec/trial/mirror.rs`: The assumed mirror team execs: `MirrorTeamLoan` (unsaved, the lent trials
   and the lending main), `LOCK_MIRROR_AVATAR_TEAM` (an earlier loan released first, but for
-  the avatars a step of the same main lends again; the `;` list
+  the avatars a step of the same main lends again; `own`, our packs' mark, is the own Traveler; the
+  `;` list
   naming an owned avatar no other list names, else the first, lent as the 3.4 batch grant and
   lock; `0` locks the team as it then stands), `UNLOCK_MIRROR_AVATAR_TEAM` and
   `UNLOCK_DUNGEON_MIRROR_AVATAR_TEAM` (the loan's trials removed and the lock released only when

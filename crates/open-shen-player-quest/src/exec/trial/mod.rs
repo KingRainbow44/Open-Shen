@@ -118,17 +118,19 @@ fn batch_grant_and_lock_from(
     let trial_ids = ExecParams::of(exec).list(first, &[','])?;
     let mode = grant_mode(exec, first + 1)?;
 
-    grant_all_and_lock(cx, trial_ids.into_iter().map(TrialId), mode)?;
+    let guids = grant_all(cx, trial_ids.into_iter().map(TrialId), mode)?;
+    lock::lock_guids(cx.world, cx.player, &guids).map_err(refused)?;
     mark_parent_lock(cx, true);
 
     Ok(())
 }
 
-pub(super) fn grant_all_and_lock(
+/// All of them in order, or none.
+fn grant_all(
     cx: &mut ExecCx,
     trial_ids: impl IntoIterator<Item = TrialId>,
     mode: GrantMode,
-) -> Result<(), ExecError> {
+) -> Result<Vec<Guid>, ExecError> {
     let mut granted = Vec::new();
     let mut guids = Vec::new();
     for trial_id in trial_ids {
@@ -146,7 +148,7 @@ pub(super) fn grant_all_and_lock(
         }
     }
 
-    lock::lock_guids(cx.world, cx.player, &guids).map_err(refused)
+    Ok(guids)
 }
 
 /// Assumed: `params[0]` unread (1 or 2 in 7.2), the rest `LOCK_AVATAR_TEAM`'s params.
