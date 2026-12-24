@@ -272,9 +272,12 @@ impl Fixture {
         Self::with_fights(fights())
     }
 
-    /// A pack that names no boss.
-    pub(super) fn without_bosses() -> Self {
-        Self::with_fights(Vec::new())
+    /// A pack that lacks the first battlefield's boss.
+    pub(super) fn without_the_first_boss() -> Self {
+        let mut fights = fights();
+        fights.retain(|fight| fight.level_config_id != BOSSES[0]);
+
+        Self::with_fights(fights)
     }
 
     fn with_fights(fights: Vec<LeyLineFightRow>) -> Self {

@@ -747,7 +747,7 @@ mod tests {
             round,
             ..LeyLineChallengeStartRoundReq::default()
         };
-        let mut bossless = Fixture::without_bosses();
+        let mut bossless = Fixture::without_the_first_boss();
         bossless.confirm(NORMAL);
         let mut fixture = Fixture::confirmed(NORMAL);
 

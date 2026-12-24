@@ -19,8 +19,8 @@ use open_shen_proto::game::{
 };
 use open_shen_protobuf::Message;
 use open_shen_resources::{
-    LeyLineDropItem, LeyLineLevelRow, LeyLineReliquaryDropRow, LeyLineScheduleRow, LeyLineTables,
-    LocalTime, NewActivityType, Table, TypeName, WatcherTriggerType,
+    LeyLineDropItem, LeyLineFightRow, LeyLineLevelRow, LeyLineReliquaryDropRow, LeyLineScheduleRow,
+    LeyLineTables, LocalTime, NewActivityType, Table, TypeName, WatcherTriggerType,
 };
 use open_shen_types::{
     AvatarId, DungeonId, ItemCount, LocalWindow, Retcode, Season, SeasonRow, TimeZone, UnixMillis,
@@ -529,6 +529,14 @@ pub fn start_ley_line(
     let locked = Retcode::LEY_LINE_CHALLENGE_DIFFICULTY_NOT_OPEN;
     let level = level_for(schedule, &tables.levels, req.difficulty).ok_or(locked)?;
 
+    if !has_fights(tables, schedule, req.difficulty) {
+        warn!(
+            "Stygian Onslaught season {} has no opponents in this pack, so nobody can enter",
+            schedule.schedule_id
+        );
+        return Err(not_open);
+    }
+
     let clears = kept_clears(world, player);
     if is_locked(tables, &clears, schedule.schedule_id, req.difficulty) {
         return Err(locked);
@@ -605,11 +613,7 @@ pub(crate) fn dungeon_for(
     schedule: &LeyLineScheduleRow,
     difficulty: u32,
 ) -> Option<DungeonId> {
-    let mut fights = tables.fights.iter().filter(|fight| {
-        fight.schedule_id == schedule.schedule_id && fight.difficulty_id == difficulty
-    });
-
-    let recorded = fights.find_map(|fight| fight.dungeon_id);
+    let recorded = season_fights(tables, schedule, difficulty).find_map(|fight| fight.dungeon_id);
 
     let named = tables.difficulties.get(difficulty);
     let named = named.and_then(|row| row.dungeon_id);
@@ -618,6 +622,24 @@ pub(crate) fn dungeon_for(
         let first = schedule.dungeon_list.first()?;
         tables.dungeons.get(*first).map(|row| row.dungeon_id)
     })
+}
+
+/// A pack older than the season has no row for it, and its arena would stand empty.
+fn has_fights(tables: &LeyLineTables, schedule: &LeyLineScheduleRow, difficulty: u32) -> bool {
+    season_fights(tables, schedule, difficulty).next().is_some()
+}
+
+fn season_fights<'a>(
+    tables: &'a LeyLineTables,
+    schedule: &LeyLineScheduleRow,
+    difficulty: u32,
+) -> impl Iterator<Item = &'a LeyLineFightRow> {
+    let schedule_id = schedule.schedule_id;
+
+    tables
+        .fights
+        .iter()
+        .filter(move |fight| (fight.schedule_id, fight.difficulty_id) == (schedule_id, difficulty))
 }
 
 /// Kept even once the fight's activity closed, true on a new record.
@@ -1026,7 +1048,7 @@ mod tests {
         LeyLineChallengeTeamSlot,
     };
     use open_shen_proto::{MessageKind, Packet};
-    use open_shen_resources::{LeyLineFightRow, LeyLinePopularAvatarRow, LocalTime};
+    use open_shen_resources::{LeyLinePopularAvatarRow, LocalTime};
     use open_shen_types::ItemId;
 
     use super::rounds::RoundRecord;
@@ -1526,6 +1548,18 @@ mod tests {
             "2027-02-17 09:59:59",
         );
         tables.schedules = Table::from_rows("ley line schedules", vec![later]).unwrap();
+        let harness = opened_with(tables);
+
+        let refused = start(&harness, &confirm(1, &[], &[])).unwrap_err();
+
+        assert_eq!(refused, Retcode::LEY_LINE_CHALLENGE_PLAY_NOT_OPEN);
+    }
+
+    #[test]
+    fn a_confirm_is_refused_as_not_open_without_a_fight_for_the_season() {
+        let mut tables = ley_line_tables();
+        let last_season = fight_row(LEY_LINE_SEASON - 1, 1, 86, None);
+        tables.fights = Table::from_rows("ley line fights", vec![last_season]).unwrap();
         let harness = opened_with(tables);
 
         let refused = start(&harness, &confirm(1, &[], &[])).unwrap_err();
