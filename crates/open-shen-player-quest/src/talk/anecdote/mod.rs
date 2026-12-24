@@ -165,7 +165,8 @@ pub(crate) fn on_finish(
     req: wire::AnecdoteFinishReq,
 ) -> wire::AnecdoteFinishRsp {
     let id = req.anecdote_id;
-    let retcode = if tables(world).quest().anecdotes.contains(id) {
+    let is_open = guide(world, ctx.player) == Guide::Finished;
+    let retcode = if is_open && tables(world).quest().anecdotes.contains(id) {
         finish(world, ctx.player, id);
         Retcode::SUCC
     } else {
@@ -432,8 +433,20 @@ mod tests {
     }
 
     #[test]
+    fn the_client_finish_request_is_refused_before_the_guide_quest_ends() {
+        let mut harness = Harness::new();
+
+        let rsp = finish_req(&mut harness, ANECDOTE);
+
+        assert_eq!(rsp.retcode, Retcode::FAIL.0);
+        let held = exec_state_of(&harness.world, harness.player);
+        assert!(held.finished_anecdotes.is_empty());
+    }
+
+    #[test]
     fn the_client_finish_request_refuses_an_unknown_anecdote() {
         let mut harness = Harness::new();
+        finish_anecdote_guide(&mut harness);
 
         let rsp = finish_req(&mut harness, 100101);
 
