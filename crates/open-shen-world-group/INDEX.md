@@ -142,7 +142,10 @@ and the save parts.
   regions, region vision type lists (filtered by the scene's mutex table), `dummy_region`,
   `hold_eye_point` and `EyeBigRegion` (the big region copy the eye point check reads, so it
   outlives the group's unload).
-- `src/scripts/mod.rs`: `SceneScripts`, `SceneGroups` (with its `OneoffGatherPoints`),
+- `src/scripts/gather_points.rs`: `GatherPoints`, every gather point of a scene's non-dynamic groups
+  by `point_type`.
+- `src/scripts/mod.rs`: `SceneScripts`, `SceneGroups` (with its `GatherPoints` and
+  `OneoffGatherPoints`),
   `GroupLoadMesh` (the official static group load mesh, each group's Normal cells kept as
   rectangles filed by 16-cell tile, `normal_cell` for weather lookups, the
   scene's vision type mutex table, `death_zone_listeners`: the groups with an
@@ -181,3 +184,6 @@ and the save parts.
   while a timer tide is held), `pool_fill_plan`, `start_pool_tide`, `finish_pool_tide`,
   `clear_pool_tide`, `pause_pool_tide`, `resume_pool_tide` (a timer tide's pause does not count
   towards its next fill), pool tide deaths.
+- `src/world_boss.rs`: `WorldBossConfig` (`[game.world.boss]`), `WorldBossRules` (which groups hold a
+  40 resin boss chest, and a co-op chest's countdown) and `reload_interval`, which such a group is
+  refreshed on in place of its refresh policy.

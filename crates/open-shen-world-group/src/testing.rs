@@ -11,10 +11,10 @@ use open_shen_proto::Command;
 use open_shen_proto::game::VisionType;
 use open_shen_resources::{
     AbilityConfigs, AbilityGroup, AbilityGroupTable, AbilityTables, AreaPolygon, AvatarTables,
-    ChallengeCount, ChallengeCountEvent, ChallengeCountRow, ConfigAbility, DungeonChallengeRow,
-    DungeonTables, EntityAbility, ItemTables, NpcBornGroups, RefreshPolicyRow, RefreshType,
-    ResourcePack, SceneRow, SceneTables, Sites, Table as ResourceTable, WeatherAreaShape,
-    WeatherAreaShapes, WeatherRow,
+    ChallengeCount, ChallengeCountEvent, ChallengeCountRow, ConfigAbility, ConstValueRow,
+    ConstValues, DungeonChallengeRow, DungeonTables, EntityAbility, ItemTables, NpcBornGroups,
+    RefreshPolicyRow, RefreshType, ResourcePack, SceneRow, SceneTables, Sites,
+    Table as ResourceTable, WeatherAreaShape, WeatherAreaShapes, WeatherRow,
 };
 use open_shen_types::{
     AbilityHash, AvatarId, ConfigId, EntityCategory, EntityId, FightProp, GadgetId, GroupId, Guid,
@@ -452,7 +452,18 @@ fn pack(npc_born: &[(u32, &[u32])]) -> ResourcePack {
         ..AvatarTables::default()
     });
 
-    pack.set_item(ItemTables::default());
+    let boss_countdown = ConstValueRow {
+        name: "CONST_VALUE_MP_BOSS_CHEST_COUNT_DOWN_PARAM".to_owned(),
+        value: vec!["40".to_owned(), "10".to_owned()],
+    };
+    pack.set_item(ItemTables {
+        const_values: ConstValues::from_rows(
+            "ConstValueExcelConfigData.json",
+            vec![boss_countdown],
+        )
+        .unwrap(),
+        ..ItemTables::default()
+    });
     pack.set_dungeon(DungeonTables {
         challenges: ResourceTable::from_rows("DungeonChallengeConfigData.json", challenges())
             .unwrap(),

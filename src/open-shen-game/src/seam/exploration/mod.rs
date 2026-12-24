@@ -110,6 +110,7 @@ use open_shen_world_group::group::{Group, GroupIndex, GroupMembers, MemberKind};
 use open_shen_world_group::load;
 use open_shen_world_group::scripts::SceneScripts;
 use open_shen_world_group::spawn::RemoveMode;
+use open_shen_world_group::world_boss::reload_interval;
 use open_shen_world_scene::area::play::{
     LastRegionalPlayType, RegionalPlayStatus, on_regional_play_status,
 };
@@ -1596,11 +1597,18 @@ fn group_next_refresh(
     world: &World,
     scene_id: SceneId,
     group_id: GroupId,
+    script: &GroupScript,
     refresh_id: Option<u32>,
 ) -> Option<(i64, u32)> {
+    let last = load::last_refresh(world, scene_id, group_id).as_secs();
+    if let Some(interval) = reload_interval(world, script) {
+        let interval = interval.as_secs();
+        let next = i64::try_from(last.saturating_add(interval)).ok()?;
+        return Some((next, u32::try_from(interval).ok()?));
+    }
+
     let data = &world.resource::<GameData>().0;
     let policy = data.scene().refresh_policies.get(refresh_id?)?;
-    let last = load::last_refresh(world, scene_id, group_id).as_secs();
     let zone = world
         .get_resource::<load::RefreshZone>()
         .copied()
@@ -1665,7 +1673,13 @@ fn candidates(world: &mut World, player: Entity, row: &InvestigationMonsterRow) 
             scene_id,
             group_id,
             area: entry.area,
-            refresh: group_refresh(world, scene_id, group_id, entry.refresh_id, now_secs),
+            refresh: group_refresh(
+                world,
+                (scene_id, group_id),
+                &script,
+                entry.refresh_id,
+                now_secs,
+            ),
         };
 
         let monsters = script
@@ -1697,12 +1711,12 @@ struct GroupRefresh {
 
 fn group_refresh(
     world: &World,
-    scene_id: SceneId,
-    group_id: GroupId,
+    (scene_id, group_id): (SceneId, GroupId),
+    script: &GroupScript,
     refresh_id: Option<u32>,
     now_secs: i64,
 ) -> GroupRefresh {
-    let next_refresh = group_next_refresh(world, scene_id, group_id, refresh_id);
+    let next_refresh = group_next_refresh(world, scene_id, group_id, script, refresh_id);
     GroupRefresh {
         is_due: next_refresh.is_some_and(|(next, _)| now_secs > next),
         // 0 without a policy: u32::MAX counts down as ~694000 hours in the 7.2 client.
@@ -2904,8 +2918,10 @@ suites = {
 
     #[test]
     fn a_group_without_a_refresh_id_or_its_row_has_no_next_refresh() {
-        let harness = Harness::new();
-        let next = |refresh_id| group_next_refresh(&harness.world, BIG_WORLD, CAMP, refresh_id);
+        let mut harness = Harness::new();
+        let script = group_script(&mut harness.world, BIG_WORLD, CAMP).unwrap();
+        let next =
+            |refresh_id| group_next_refresh(&harness.world, BIG_WORLD, CAMP, &script, refresh_id);
 
         assert_eq!((next(None), next(Some(99))), (None, None));
     }

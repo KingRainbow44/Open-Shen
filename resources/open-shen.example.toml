@@ -142,6 +142,10 @@ max_split_count = 30
 respawn_after_ms = 172800000
 check_every_ms = 60000
 
+[game.world.boss]
+respawn_after_ms = 5000
+reload_after_ms = 10000
+
 [game.world.interact_log]
 interval_ms = 60000
 limit = 1
