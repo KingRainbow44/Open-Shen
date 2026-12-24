@@ -22,8 +22,8 @@ settle, the season's record with its round rewards, and the save parts.
   `echo_waves`, the phase and restart steps, and `on_echo_won`, which pays the first clear.
 - `src/event/blessing.rs`: The Brilliant Blessings: `next_steps`, the Blessing Level, and
   `ActBlessings`, the ability groups and server global values the owned ones put on an act's team.
-- `src/event/chance.rs`: The Mystery Caches: `offered_chances` (the plain or rare ones whose every
-  effect we apply) and `open_chance`, a cache's effects on the run.
+- `src/event/chance.rs`: The Mystery Caches: `Run::offered_chances` (the plain or rare ones whose
+  every effect we apply and which would do something now) and `open_chance`, which applies one.
 - `src/event/handlers.rs`: The requests between acts, each answered after the 312 it causes: the
   reward avatar pick (666) and refresh (614), event select (25191), event detail (6253), the card
   pick (26711), draw again (3156) and skip (22557).

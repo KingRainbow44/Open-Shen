@@ -162,21 +162,15 @@ fn pay_card(world: &mut World, ctx: &HandlerCtx, coin: i64) {
     }
 }
 
-/// No event we draw brings a refresh of its cards.
 pub(crate) fn on_redraw_card(
     world: &mut World,
     ctx: &HandlerCtx,
     _req: RoleCombatRedrawCardReq,
 ) -> RoleCombatRedrawCardRsp {
-    let is_open = run(world, ctx.player).is_some_and(|run| run.opened().is_some());
-    let refused = if is_open {
-        Retcode::ROLE_COMBAT_REFRESH_COUNT_NOT_ENOUGH
-    } else {
-        Retcode::FAIL
-    };
+    let redrawn = change_run(world, ctx, Run::redraw_cards);
 
     RoleCombatRedrawCardRsp {
-        retcode: refused.0,
+        retcode: retcode(redrawn),
         ..RoleCombatRedrawCardRsp::default()
     }
 }

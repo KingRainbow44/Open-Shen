@@ -102,7 +102,7 @@ pub(crate) const BLOOM_EVOLUTION: u32 = 12;
 
 /// A rare cache of 20, 60 or 90 coin, a plain one of two rerolls.
 pub(crate) const COIN_CHANCE: u32 = 3101;
-pub(crate) const REFRESH_CHANCE: u32 = 101;
+pub(crate) const REFRESH_CHANCE: u32 = 114;
 
 const REWARD_GROUP: u32 = 4;
 const REWARD: RewardId = RewardId(700_161);
@@ -366,8 +366,13 @@ fn one_off_reward(round: u32) -> RoleCombatOneOffRewardRow {
 }
 
 fn chances() -> Vec<RoleCombatChanceRow> {
-    let chance =
-        |id, tag, effect_ids, takes_one| RoleCombatChanceRow { id, tag, effect_ids, takes_one };
+    let chance = |id, tag, effect_ids, takes_one| RoleCombatChanceRow {
+        id,
+        tag,
+        effect_ids,
+        takes_one,
+        ..RoleCombatChanceRow::default()
+    };
 
     vec![
         chance(COIN_CHANCE, 200, vec![1, 2, 3], true),
@@ -442,7 +447,7 @@ fn chance_effects() -> Vec<RoleCombatChanceEffectRow> {
         effect(2, "AFTER_SELECT_CARD_ADD_COIN", "60"),
         effect(3, "AFTER_SELECT_CARD_ADD_COIN", "90"),
         effect(4, "AFTER_SELECT_CARD_ADD_REFRESH_COUNT", "2"),
-        effect(5, "AFTER_SELECT_CARD_ADD_BUILD_ALL_SGV_VALUE", "1"),
+        effect(5, "LEVEL_END_DOUBLE_EXTRA_COIN", ""),
     ]
 }
 

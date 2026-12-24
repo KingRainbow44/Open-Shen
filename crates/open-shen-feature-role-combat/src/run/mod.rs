@@ -94,6 +94,18 @@ pub(crate) struct Effects {
     pub(crate) events: u32,
     pub(crate) avatar_offers: u32,
     pub(crate) avatar_refreshes: u32,
+    /// What every companion event costs more or less, an invitation's own change on top.
+    pub(crate) companion_cost: i32,
+    pub(crate) invitation_cost: i32,
+    pub(crate) blessing_cost: i32,
+    pub(crate) companion_cards: u32,
+    pub(crate) cache_cards: u32,
+    pub(crate) cache_redraws: u32,
+    /// The cards of the companion every queue has, 0 without one.
+    pub(crate) sure_companion: u32,
+    /// Paid the first time the run has no coin.
+    pub(crate) coin_reserve: u32,
+    pub(crate) blessing_levels: u32,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -351,8 +363,8 @@ impl Run {
         self.principal.push(Member::fresh(source));
     }
 
-    pub(crate) fn join_random(&mut self, count: u32, rng: &mut WorldRng) {
-        for source in sample(&self.alternates, count, rng) {
+    pub(crate) fn join_random(&mut self, from: &[CastSource], count: u32, rng: &mut WorldRng) {
+        for source in sample(from, count, rng) {
             self.join(source);
         }
     }
@@ -460,16 +472,20 @@ impl Run {
         u32::try_from(won).unwrap_or(u32::MAX)
     }
 
-    /// The coin after `delta`, `None` when it stays.
+    /// The coin after `delta`, `None` when it stays. A run left without any gets its reserve.
     pub(crate) fn change_coin(&mut self, delta: i64) -> Result<Option<u32>, Retcode> {
         let next = self.coin_after(delta)?;
         if next == self.coin {
             return Ok(None);
         }
 
-        self.coin = next;
+        self.coin = if next == 0 {
+            std::mem::take(&mut self.effects.coin_reserve)
+        } else {
+            next
+        };
 
-        Ok(Some(next))
+        Ok(Some(self.coin))
     }
 
     /// No limit is known, so only `u32` bounds the coin.

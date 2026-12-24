@@ -200,6 +200,7 @@ fn event_to_bin(event: &Event) -> EventBin {
         quality: event.quality,
         offers: event.offers,
         cost: event.cost,
+        redraws: event.redraws,
         tag: event.tag,
         act: Some(act_to_bin(event.act)),
         ..EventBin::default()
@@ -234,6 +235,7 @@ fn event_from_bin(bin: &EventBin) -> Option<Event> {
         quality: bin.quality.max(PLAIN),
         offers,
         cost: bin.cost,
+        redraws: bin.redraws,
         tag: bin.tag,
         act: act_from_bin(&bin.act.clone().unwrap_or_default()),
         cards: avatars
@@ -252,6 +254,15 @@ fn effects_to_bin(effects: &Effects) -> EffectsBin {
         events: effects.events,
         avatar_offers: effects.avatar_offers,
         avatar_refreshes: effects.avatar_refreshes,
+        companion_cost: effects.companion_cost,
+        invitation_cost: effects.invitation_cost,
+        blessing_cost: effects.blessing_cost,
+        companion_cards: effects.companion_cards,
+        cache_cards: effects.cache_cards,
+        cache_redraws: effects.cache_redraws,
+        sure_companion: effects.sure_companion,
+        coin_reserve: effects.coin_reserve,
+        blessing_levels: effects.blessing_levels,
         ..EffectsBin::default()
     }
 }
@@ -264,6 +275,15 @@ fn effects_from_bin(bin: &EffectsBin) -> Effects {
         events: bin.events,
         avatar_offers: bin.avatar_offers,
         avatar_refreshes: bin.avatar_refreshes,
+        companion_cost: bin.companion_cost,
+        invitation_cost: bin.invitation_cost,
+        blessing_cost: bin.blessing_cost,
+        companion_cards: bin.companion_cards,
+        cache_cards: bin.cache_cards,
+        cache_redraws: bin.cache_redraws,
+        sure_companion: bin.sure_companion,
+        coin_reserve: bin.coin_reserve,
+        blessing_levels: bin.blessing_levels,
     }
 }
 
@@ -348,6 +368,7 @@ mod tests {
                 Card::Blessing(STREAM_ORIGIN),
             ],
             tag: STREAM_BLESSING,
+            redraws: 1,
             ..Event::companion()
         };
         let tarot = TarotAct { level: TAROT_LEVEL, is_won: true, has_star: true };
@@ -371,6 +392,15 @@ mod tests {
                 events: 1,
                 avatar_offers: 2,
                 avatar_refreshes: 3,
+                companion_cost: -10,
+                invitation_cost: -20,
+                blessing_cost: 10,
+                companion_cards: 4,
+                cache_cards: 5,
+                cache_redraws: 6,
+                sure_companion: 7,
+                coin_reserve: 80,
+                blessing_levels: 8,
             },
             ..run_at_start()
         };
@@ -412,7 +442,8 @@ mod tests {
 
         let run = reload(&stuck).unwrap();
 
-        assert_eq!((run.coin, run.picked), (20 + stuck.events[1].cost, None));
+        let cost = stuck.cost(&stuck.events[1]);
+        assert_eq!((run.coin, run.picked), (20 + cost, None));
         assert_eq!(run.events, stuck.events[..1]);
     }
 

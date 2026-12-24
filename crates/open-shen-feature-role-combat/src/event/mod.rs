@@ -8,7 +8,7 @@ use open_shen_ecs::prelude::*;
 use open_shen_resources::{RoleCombatBuildTagRow, RoleCombatTables};
 use open_shen_types::Retcode;
 
-use crate::event::chance::{offered_chances, open_chance};
+use crate::event::chance::open_chance;
 use crate::fight::level::Act;
 use crate::run::cast::CastSource;
 use crate::run::{Run, RunState};
@@ -51,7 +51,7 @@ const COMPANION: Event = Event::of(CardKind::Avatar, PLAIN, PLAIN_OFFERS, 80);
 /// Companion: Invite.
 const COMPANION_INVITATION: Event = Event::of(CardKind::Avatar, INVITATION, 6, 100);
 const CACHE: Event = Event::of(CardKind::Chance, PLAIN, PLAIN_OFFERS, 0);
-const RARE_CACHE: Event = Event::of(CardKind::Chance, RARE, 2, 40);
+pub(crate) const RARE_CACHE: Event = Event::of(CardKind::Chance, RARE, 2, 40);
 
 /// How likely an event is each kind, among those that still have something to offer.
 const COMPANION_WEIGHT: u32 = 6;
@@ -75,6 +75,8 @@ pub(crate) struct Event {
     pub(crate) act: Act,
     /// Empty until it is opened.
     pub(crate) cards: Vec<Card>,
+    /// How often an opened event may still lay its cards out again.
+    pub(crate) redraws: u32,
 }
 
 impl Event {
@@ -87,6 +89,7 @@ impl Event {
             tag: 0,
             act: Act { level: 0, round: 0, tarot: 0 },
             cards: Vec::new(),
+            redraws: 0,
         }
     }
 
@@ -122,11 +125,67 @@ impl Run {
             .get(self.difficulty.0)
             .map_or(0, |row| row.fight_count + row.event_count);
         let fights = u32::try_from(self.next_levels.len()).unwrap_or(u32::MAX);
-        for _ in 0..size.saturating_sub(fights) + self.effects.events {
-            let Some(event) = self.draw_event(tables, rng) else {
+        let others = size.saturating_sub(fights) + self.effects.events;
+        for place in 0..others {
+            let sure = self.sure_companion().filter(|_| place == 0);
+            let Some(event) = sure.or_else(|| self.draw_event(tables, rng)) else {
                 break;
             };
             self.events.push(event);
+        }
+    }
+
+    /// The companion a cache put into every queue, while there is an alternate to join.
+    fn sure_companion(&self) -> Option<Event> {
+        let offers = self.effects.sure_companion;
+
+        (offers > 0 && !self.alternates.is_empty()).then_some(Event { offers, ..COMPANION })
+    }
+
+    /// Puts `event` in the place of a random one of the queue, acts aside.
+    pub(crate) fn replace_event(&mut self, event: Event, rng: &mut WorldRng) {
+        let places: Vec<(usize, u32)> = (0..self.events.len())
+            .filter(|place| self.events[*place].kind != CardKind::Fight)
+            .map(|place| (place, 1))
+            .collect();
+        match rng.pick_weighted(&places) {
+            Some(place) => self.events[*place] = event,
+            None => self.events.push(event),
+        }
+    }
+
+    /// What opening `event` costs after the run's caches.
+    pub(crate) fn cost(&self, event: &Event) -> u32 {
+        let effects = &self.effects;
+        let change = match event.kind {
+            CardKind::Avatar if event.quality == INVITATION => {
+                effects.companion_cost + effects.invitation_cost
+            }
+            CardKind::Avatar => effects.companion_cost,
+            CardKind::Blessing => effects.blessing_cost,
+            CardKind::Fight | CardKind::Chance => 0,
+        };
+
+        event.cost.saturating_add_signed(change)
+    }
+
+    /// How many cards `event` lays out after the run's caches, when there are that many.
+    fn offers(&self, event: &Event) -> u32 {
+        let more = match event.kind {
+            CardKind::Avatar => self.effects.companion_cards,
+            CardKind::Chance => self.effects.cache_cards,
+            CardKind::Fight | CardKind::Blessing => 0,
+        };
+
+        event.offers + more
+    }
+
+    /// How often `event` may lay its cards out again.
+    pub(crate) fn redraws(&self, event: &Event) -> u32 {
+        if event.kind == CardKind::Chance && event.cards.is_empty() {
+            self.effects.cache_redraws
+        } else {
+            event.redraws
         }
     }
 
@@ -169,7 +228,7 @@ impl Run {
         }
 
         for (cache, weight) in [(CACHE, CACHE_WEIGHT), (RARE_CACHE, RARE_CACHE_WEIGHT)] {
-            if !offered_chances(tables, cache.quality).is_empty() {
+            if !self.offered_chances(tables, cache.quality).is_empty() {
                 drawn.push((cache, weight));
             }
         }
@@ -198,7 +257,7 @@ impl Run {
 
         let index = usize::try_from(index).map_err(|_| Retcode::FAIL)?;
         let event = self.events.get(index).ok_or(Retcode::FAIL)?;
-        let cost = event.cost;
+        let cost = self.cost(event);
         if self.coin < cost {
             return Err(Retcode::ROLE_COMBAT_COIN_NOT_ENOUGH);
         }
@@ -216,6 +275,8 @@ impl Run {
             return Err(Retcode::FAIL);
         }
 
+        let redraws = self.redraws(event);
+        self.events[index].redraws = redraws;
         self.events[index].cards = cards;
         self.picked = Some(index);
         self.state = RunState::ReadySelectCard;
@@ -229,13 +290,13 @@ impl Run {
             CardKind::Fight => return (0, 0),
             _ if !event.cards.is_empty() => event.cards.len(),
             CardKind::Avatar => self.alternates.len(),
-            CardKind::Chance => offered_chances(tables, event.quality).len(),
+            CardKind::Chance => self.offered_chances(tables, event.quality).len(),
             CardKind::Blessing => blessing_builds(tables, event.tag).len(),
         };
         let available = u32::try_from(pool).unwrap_or(u32::MAX);
         let laid_out = u32::try_from(event.cards.len()).unwrap_or(u32::MAX);
         // An event saved before events had their own count is opened with more cards than that.
-        let offered = event.offers.max(laid_out);
+        let offered = self.offers(event).max(laid_out);
 
         (offered, available.min(offered))
     }
@@ -250,21 +311,21 @@ impl Run {
             return;
         }
 
-        self.coin = self.coin.saturating_add(event.cost);
+        self.coin = self.coin.saturating_add(self.cost(event));
         self.close_event();
     }
 
     fn lay_out(&self, tables: &RoleCombatTables, event: &Event, rng: &mut WorldRng) -> Vec<Card> {
         match event.kind {
             CardKind::Fight => Vec::new(),
-            CardKind::Avatar => sample(&self.alternates, event.offers, rng)
+            CardKind::Avatar => sample(&self.alternates, self.offers(event), rng)
                 .into_iter()
                 .map(Card::Avatar)
                 .collect(),
             CardKind::Chance => {
-                let chances = offered_chances(tables, event.quality);
+                let chances = self.offered_chances(tables, event.quality);
 
-                sample(&chances, event.offers, rng)
+                sample(&chances, self.offers(event), rng)
                     .into_iter()
                     .map(Card::Chance)
                     .collect()
@@ -274,6 +335,26 @@ impl Run {
                 .map(|build| Card::Blessing(*build))
                 .collect(),
         }
+    }
+
+    /// Lays the opened event's cards out again, at no cost.
+    pub(crate) fn redraw_cards(
+        &mut self,
+        tables: &RoleCombatTables,
+        rng: &mut WorldRng,
+    ) -> Result<(), Retcode> {
+        let opened = self.opened().ok_or(Retcode::FAIL)?;
+        let event = &self.events[opened];
+        let left = event
+            .redraws
+            .checked_sub(1)
+            .ok_or(Retcode::ROLE_COMBAT_REFRESH_COUNT_NOT_ENOUGH)?;
+
+        let cards = self.lay_out(tables, event, rng);
+        self.events[opened].cards = cards;
+        self.events[opened].redraws = left;
+
+        Ok(())
     }
 
     /// Takes a card of the opened event, which leaves the queue.
@@ -427,6 +508,79 @@ mod tests {
         assert_eq!((plain, rare), (Ok(0), Ok(40)));
         assert_eq!(plain_cards, [Card::Chance(REFRESH_CHANCE)]);
         assert_eq!(run.events[0].cards, [Card::Chance(COIN_CHANCE)]);
+    }
+
+    #[test]
+    fn caches_change_what_an_event_costs_and_never_below_nothing() {
+        let mut run = run_at_start();
+        run.effects.companion_cost = -10;
+        run.effects.invitation_cost = -20;
+        run.effects.blessing_cost = -70;
+        let blessing = Event::of(CardKind::Blessing, PLAIN, 1, 60);
+
+        let costs =
+            [COMPANION, COMPANION_INVITATION, blessing, RARE_CACHE].map(|one| run.cost(&one));
+
+        assert_eq!(costs, [70, 70, 0, 40]);
+    }
+
+    #[test]
+    fn a_cache_adds_cards_to_the_events_of_its_kind_alone() {
+        let mut run = run_at_start();
+        run.effects.companion_cards = 1;
+
+        let offers = [COMPANION, CACHE].map(|event| run.offers(&event));
+
+        assert_eq!(offers, [PLAIN_OFFERS + 1, PLAIN_OFFERS]);
+    }
+
+    #[test]
+    fn a_sure_companion_heads_the_other_events_of_every_queue_with_an_alternate() {
+        let tables = role_combat_tables();
+        let mut run = run_at_start();
+        run.effects.sure_companion = 3;
+
+        for seed in 0..8 {
+            run.draw_events(&tables, &mut WorldRng::from_seed(seed));
+            assert_eq!(run.events[1], Event { offers: 3, ..COMPANION });
+        }
+        run.alternates.clear();
+        run.draw_events(&tables, &mut rng());
+
+        let is_companion = |event: &Event| event.kind == CardKind::Avatar;
+        assert!(!run.events.iter().any(is_companion));
+    }
+
+    #[test]
+    fn a_rich_reward_takes_an_event_s_place_never_an_act_s() {
+        let cheap = Event { cost: 15, ..RARE_CACHE };
+        let mut run = holding(CardKind::Avatar);
+        let act = run.events[0].clone();
+
+        run.replace_event(cheap.clone(), &mut rng());
+        let replaced = run.events.clone();
+        run.events.truncate(1);
+        run.replace_event(cheap.clone(), &mut rng());
+
+        assert_eq!(replaced, [act, cheap]);
+        assert_eq!(run.events, replaced);
+    }
+
+    #[test]
+    fn a_cache_s_cards_are_laid_out_again_as_often_as_the_run_may() {
+        let tables = role_combat_tables();
+        let mut run = holding(CardKind::Chance);
+        run.effects.cache_redraws = 1;
+        let closed = run.redraw_cards(&tables, &mut rng());
+
+        run.open_event(&tables, 1, &mut rng()).unwrap();
+        let shown = run.redraws(&run.events[1]);
+        let first = run.redraw_cards(&tables, &mut rng());
+        let second = run.redraw_cards(&tables, &mut rng());
+
+        assert_eq!((closed, shown, first), (Err(Retcode::FAIL), 1, Ok(())));
+        assert_eq!(second, Err(Retcode::ROLE_COMBAT_REFRESH_COUNT_NOT_ENOUGH));
+        assert_eq!(run.events[1].cards.len(), 1);
     }
 
     #[test]
