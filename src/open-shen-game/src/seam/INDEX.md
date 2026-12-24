@@ -121,6 +121,7 @@ and info hooks, and the moderation callout.
   with their unlock and lock notifies on a step's accept and finish and a parent quest's end.
   world-ability's `AbilityCookRequested` is not routed: the cook request answers Escoffier's dish
   alone, with `FAIL` until its 7.2 rule is recovered.
+- `dive.rs`: Sets world-combat's `StaminaHooks::change_dive` to player-core's dive stamina prop.
 - `dungeon/entry.rs`: The `DungeonEntryInfoReq` handler (official `onDungeonEntryInfoReq`): a
   third request within a second is `FREQUENT`, scene 0 is the main scene, and these and a scene
   not live carry no `point_id`; world-dungeon's `enter::entry::entrance_list` (the owner's
@@ -207,6 +208,9 @@ and info hooks, and the moderation callout.
   `open_world::hunting::on_entered_main_scene`, and the `NatlanBountyMonster` executor (the Natlan
   bounty monster spawned in the main scene, removed, its `MonsterDied` to
   `natlan::bounty::on_monster_killed`).
+- `exploration/material_hint.rs`: With feature-exploration and world-gadget, "Go to collect":
+  `MaterialHintReq` answered with the item's areas in `MaterialHintNotify`, sent again as `Gathered`
+  empties them.
 - `exploration/mod.rs`: Explore points from `ChestOpened`, `Gathered`, temple `GadgetInteracted` and
   items obtained in an owned domain, `GetInvestigationMonsterReq` (with a group's next refresh,
   loaded or saved, and a boss chest's resin with the weekly boss discount), `InvestigationMonsterUpdateNotify` to a tracker on `MonsterDied` and `GroupsReplaced`,

@@ -1,0 +1,374 @@
+//! The mounts a client asks for through a Lua call no group script defines.
+
+use std::time::Duration;
+
+use open_shen_ecs::prelude::*;
+use open_shen_proto::game::Retcode;
+use open_shen_types::{ConfigId, GadgetId, Uid};
+use open_shen_world_ability::FeatureTags;
+use open_shen_world_ability::exec::lua::{AbilityLuaCall, UnscriptedLuaCall};
+use open_shen_world_combat::HpReason;
+use open_shen_world_group::group::{FromGroup, Group, MemberKind};
+use open_shen_world_group::spawn::{RemoveMode, remove_member};
+use open_shen_world_group::spawn_by_config;
+use open_shen_world_scene::enter::jump_in_place;
+use open_shen_world_scene::entity::Transform;
+use open_shen_world_scene::ids::{InScene, entity_by_id};
+use open_shen_world_scene::team::current_avatar;
+use tracing::{debug, warn};
+
+use crate::error::VehicleError;
+use crate::is_alive;
+use crate::monster::{Monster, MonsterKind};
+use crate::vehicle::{DRIVER_SEAT, VehicleSpawn, create_player_vehicle, destroy, enter, riding};
+
+const TRANSFER: &str = "SLC_Transfer_Vehicle";
+const TRY_ON_MOTH: &str = "SLC_TryOnMothSpirit";
+
+const MOTH_SPIRIT: GadgetId = GadgetId(45003201);
+
+/// The wiki's respawn time of an indwelt saurian, not read from the client.
+const SAURIAN_RETURNS_AFTER: Duration = Duration::from_secs(60);
+
+/// A saurian's species tag, on its monsters and its vehicles alike.
+struct Saurian {
+    tag: u32,
+    vehicle: GadgetId,
+}
+
+/// The vehicles the client's own ability clears on leaving Natlan.
+const SAURIANS: [Saurian; 6] = [
+    Saurian { tag: 30011, vehicle: GadgetId(45003011) },
+    Saurian { tag: 30012, vehicle: GadgetId(45003021) },
+    Saurian { tag: 30013, vehicle: GadgetId(45003031) },
+    Saurian { tag: 30014, vehicle: GadgetId(45003041) },
+    Saurian { tag: 30015, vehicle: GadgetId(45003051) },
+    Saurian { tag: 30016, vehicle: GadgetId(45003061) },
+];
+
+#[derive(Debug, thiserror::Error)]
+enum MountError {
+    #[error("the call names no player in the world")]
+    NoPlayer,
+    #[error("the player has no avatar in the scene")]
+    NoAvatar,
+    #[error("the source is no living saurian")]
+    NotASaurian,
+    #[error(transparent)]
+    Vehicle(#[from] VehicleError),
+    #[error("the player is not seated: {0:?}")]
+    Refused(Retcode),
+}
+
+pub(crate) fn on_unscripted_call(world: &mut World, event: &UnscriptedLuaCall) {
+    let UnscriptedLuaCall(call) = event;
+    let mounted = match call.function.as_str() {
+        TRANSFER => indwell(world, call),
+        TRY_ON_MOTH => mount_moth(world, call),
+        _ => return,
+    };
+
+    if let Err(error) = mounted {
+        debug!("{} for {:?} did nothing: {error}", call.function, call.uid);
+        show_avatar_again(world, call);
+    }
+}
+
+/// The client hides the avatar before it asks, and only a scene entry brings it back.
+fn show_avatar_again(world: &mut World, call: &AbilityLuaCall) {
+    let Ok((uid, player)) = caller(world, call) else {
+        return;
+    };
+
+    // A repeated call is refused too, and its caller already sits in the saurian.
+    if riding(world, uid).is_some() {
+        return;
+    }
+
+    if let Err(retcode) = jump_in_place(world, player) {
+        debug!("{uid} stays hidden after a refused mount: {retcode:?}");
+    }
+}
+
+/// The saurian leaves without dying: it gives no drops and counts as no kill.
+fn indwell(world: &mut World, call: &AbilityLuaCall) -> Result<(), MountError> {
+    let (uid, player) = caller(world, call)?;
+    let saurian = call
+        .src
+        .and_then(|src| entity_by_id(world, call.scene, src.entity_id))
+        .ok_or(MountError::NotASaurian)?;
+    let gadget_id = vehicle_of(world, saurian).ok_or(MountError::NotASaurian)?;
+    let at = *world
+        .get::<Transform>(saurian)
+        .ok_or(MountError::NotASaurian)?;
+
+    mount(world, call.scene, (uid, player), gadget_id, at)?;
+
+    let from = world.get::<FromGroup>(saurian).copied();
+    remove_member(world, saurian, RemoveMode::Silent);
+    if let Some(from) = from {
+        return_later(world, from);
+    }
+
+    Ok(())
+}
+
+fn mount_moth(world: &mut World, call: &AbilityLuaCall) -> Result<(), MountError> {
+    let (uid, player) = caller(world, call)?;
+    let avatar = current_avatar(world, player)
+        .filter(|&avatar| {
+            world
+                .get::<InScene>(avatar)
+                .is_some_and(|at| at.scene == call.scene)
+        })
+        .ok_or(MountError::NoAvatar)?;
+    let at = *world.get::<Transform>(avatar).ok_or(MountError::NoAvatar)?;
+
+    mount(world, call.scene, (uid, player), MOTH_SPIRIT, at)
+}
+
+fn caller(world: &World, call: &AbilityLuaCall) -> Result<(Uid, Entity), MountError> {
+    let uid = call.uid.ok_or(MountError::NoPlayer)?;
+    let player = world
+        .resource::<PlayerIndex>()
+        .get(uid)
+        .ok_or(MountError::NoPlayer)?;
+
+    Ok((uid, player))
+}
+
+/// A refused seat takes the vehicle away again.
+fn mount(
+    world: &mut World,
+    scene: Entity,
+    (uid, player): (Uid, Entity),
+    gadget_id: GadgetId,
+    at: Transform,
+) -> Result<(), MountError> {
+    let spawn = VehicleSpawn {
+        scene,
+        owner: uid,
+        gadget_id,
+        pos: at.pos,
+        rot: at.rot,
+    };
+    let vehicle = create_player_vehicle(world, spawn)?;
+
+    enter(world, vehicle, player, DRIVER_SEAT).map_err(|retcode| {
+        destroy(world, vehicle, HpReason::AttackByRecycle);
+        MountError::Refused(retcode)
+    })
+}
+
+/// `None` for a boss too: they carry the species tag and nobody indwells them.
+fn vehicle_of(world: &World, saurian: Entity) -> Option<GadgetId> {
+    let monster = world.get::<Monster>(saurian)?;
+    if monster.kind == MonsterKind::Boss || !is_alive(world, saurian) {
+        return None;
+    }
+
+    let tags = world.get::<FeatureTags>(saurian)?;
+    SAURIANS
+        .iter()
+        .find(|species| tags.0.contains(&species.tag))
+        .map(|species| species.vehicle)
+}
+
+/// An unloaded group needs no timer: its next load spawns the saurian, as it holds no death.
+fn return_later(world: &mut World, from: FromGroup) {
+    let timer = TimerSpec {
+        clock: Clock::Wall,
+        delay: SAURIAN_RETURNS_AFTER,
+        repeat: Repeat::Once,
+        owner: from.group,
+        callback: on_return,
+        payload: from.config_id.0.into(),
+    };
+    if let Err(error) = schedule(world, timer) {
+        warn!(
+            "saurian {} of group {} stays away until a reload: {error}",
+            from.config_id, from.group_id
+        );
+    }
+}
+
+fn on_return(world: &mut World, fired: Fired) {
+    if world.get::<Group>(fired.owner).is_none() {
+        return;
+    }
+
+    let Ok(config) = u32::try_from(fired.payload).map(ConfigId) else {
+        return;
+    };
+
+    if let Err(error) = spawn_by_config(world, fired.owner, MemberKind::Monster, config) {
+        debug!("an indwelt saurian does not return: {error}");
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use open_shen_proto::MessageKind;
+    use open_shen_resources::{Area, LuaCallType, PackDir, ResourcePack, ResourcesConfig};
+    use open_shen_types::{EntityId, Vec3};
+    use open_shen_world_ability::exec::lua::LuaCallSrc;
+
+    use super::*;
+    use crate::testing::{HILI, Harness, OWNER, SAURIAN};
+    use crate::vehicle::Vehicle;
+
+    const AT: Vec3 = Vec3::new(150.0, 0.0, 150.0);
+    const TEPETLISAURUS: u32 = 30011;
+
+    struct Stage {
+        harness: Harness,
+        scene: Entity,
+        group: Entity,
+        saurian: Entity,
+        saurian_id: EntityId,
+    }
+
+    /// `OWNER` beside monster 1 of group 7, which carries `tags`.
+    fn stage(tags: &[u32]) -> Stage {
+        let source = format!(
+            "monsters = {{ {{ config_id = 1, monster_id = {HILI}, \
+               pos = {{ x = 150, y = 0, z = 150 }}, level = 1 }} }}\n\
+             init_config = {{ suite = 1 }}\n\
+             suites = {{ {{ monsters = {{ 1 }}, rand_weight = 100 }} }}"
+        );
+        let mut harness = Harness::new(&[(7, AT, &source)]);
+        let scene = harness.big_world();
+        harness.enter(OWNER, scene, AT);
+        let group = harness.load(scene, 7);
+        let saurian = harness.monster(group, 1).unwrap();
+        let tags = FeatureTags(tags.iter().copied().collect());
+        harness.world.entity_mut(saurian).insert(tags);
+
+        let saurian_id = harness.entity_id(saurian);
+
+        Stage { harness, scene, group, saurian, saurian_id }
+    }
+
+    impl Stage {
+        fn call(&mut self, function: &str) {
+            let source_id = self.saurian_id;
+            let src = LuaCallSrc {
+                entity_id: source_id,
+                config: None,
+                gadget_id: None,
+                owner_uid: None,
+            };
+            let call = AbilityLuaCall {
+                call_type: LuaCallType::FromGroup,
+                scene: self.scene,
+                src: Some(src),
+                source_id,
+                target_id: Some(EntityId::from_raw(1)),
+                ability: None,
+                source_group: None,
+                function: function.to_owned(),
+                params: [0.0; 3],
+                param_num: 0,
+                call_param_list: Vec::new(),
+                uid: Some(OWNER),
+            };
+
+            emit(&mut self.harness.world, UnscriptedLuaCall(call));
+            self.harness.settle();
+        }
+
+        fn ridden(&self) -> Option<GadgetId> {
+            let (vehicle, _) = riding(&self.harness.world, OWNER)?;
+            let gadget = self.harness.world.get::<crate::Gadget>(vehicle)?;
+
+            Some(gadget.gadget_id)
+        }
+    }
+
+    #[test]
+    fn indwelling_a_saurian_seats_the_caller_in_its_species_vehicle_where_it_stood() {
+        let mut stage = stage(&[TEPETLISAURUS]);
+
+        stage.call(TRANSFER);
+
+        assert_eq!(stage.ridden(), Some(SAURIAN));
+        let (vehicle, _) = riding(&stage.harness.world, OWNER).unwrap();
+        let world = &stage.harness.world;
+        assert_eq!(world.get::<Transform>(vehicle).unwrap().pos, AT);
+        assert_eq!(world.get::<Vehicle>(vehicle).unwrap().owner, Some(OWNER));
+    }
+
+    #[test]
+    fn an_indwelt_saurian_leaves_alive_and_returns_after_a_minute() {
+        let mut stage = stage(&[TEPETLISAURUS]);
+
+        stage.call(TRANSFER);
+        assert_eq!(stage.harness.monster(stage.group, 1), None);
+        assert!(stage.harness.log().is_empty());
+
+        stage.harness.advance(SAURIAN_RETURNS_AFTER);
+        assert!(stage.harness.monster(stage.group, 1).is_some());
+    }
+
+    #[test]
+    fn a_monster_of_no_saurian_species_is_not_indwelt() {
+        let mut stage = stage(&[1051]);
+
+        stage.call(TRANSFER);
+
+        assert_eq!(stage.ridden(), None);
+        assert!(stage.harness.monster(stage.group, 1).is_some());
+    }
+
+    #[test]
+    fn a_refused_transfer_enters_the_scene_again_to_show_the_avatar() {
+        let mut stage = stage(&[]);
+        stage.harness.sent_kinds();
+
+        stage.call(TRANSFER);
+
+        let sent = stage.harness.sent_kinds();
+        assert!(sent.contains(&MessageKind::PlayerEnterSceneNotify));
+    }
+
+    #[test]
+    fn a_repeated_transfer_leaves_the_rider_seated() {
+        let mut stage = stage(&[TEPETLISAURUS]);
+        stage.call(TRANSFER);
+        stage.harness.sent_kinds();
+
+        stage.call(TRANSFER);
+
+        assert_eq!(stage.ridden(), Some(SAURIAN));
+        let sent = stage.harness.sent_kinds();
+        assert!(!sent.contains(&MessageKind::PlayerEnterSceneNotify));
+    }
+
+    #[test]
+    fn a_boss_saurian_is_not_indwelt() {
+        let mut stage = stage(&[TEPETLISAURUS]);
+        let mut monster = stage.harness.world.get_mut::<Monster>(stage.saurian);
+        monster.as_mut().unwrap().kind = MonsterKind::Boss;
+
+        stage.call(TRANSFER);
+
+        assert_eq!(stage.ridden(), None);
+    }
+
+    #[test]
+    fn every_species_vehicle_carries_its_species_tag_in_the_real_pack() {
+        let Some(path) = std::env::var_os("OPEN_SHEN_TEST_PACK") else {
+            eprintln!("skipped: OPEN_SHEN_TEST_PACK is unset");
+            return;
+        };
+
+        let pack = PackDir::open(&ResourcesConfig { path: path.into() }).unwrap();
+        let data = ResourcePack::load_from(&pack, &[Area::Gadget, Area::Ability]).unwrap();
+
+        for species in SAURIANS {
+            let row = data.gadget().vehicles.get(species.vehicle).unwrap();
+            let tags = data.ability().feature_tags.tags(row.feature_tag_group_id);
+            assert!(tags.contains(&species.tag), "{}", species.vehicle);
+        }
+    }
+}

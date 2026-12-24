@@ -1,7 +1,7 @@
 //! `ServerLuaCall`: the ability half of a Lua call, handed on as an intent.
 
 use open_shen_ecs::prelude::*;
-use open_shen_resources::{ActionParams, ConfigAction, LuaCallType};
+use open_shen_resources::{ActionParams, ConfigAction, LuaCallPlayer, LuaCallType};
 use open_shen_types::{AbilityHash, EntityId, GadgetId, GroupId, Uid};
 use open_shen_world_combat::{KillHooks, original_player};
 use open_shen_world_scene::entity::ConfigRef;
@@ -33,11 +33,17 @@ pub struct AbilityLuaCall {
     pub param_num: u32,
     /// The groups `SpecificGroup` calls.
     pub call_param_list: Vec<u32>,
-    /// The invoke's sender. None from a server hook.
+    /// The player the call is for, else the invoke's sender. None from a server hook.
     pub uid: Option<Uid>,
 }
 
 impl Intent for AbilityLuaCall {}
+
+/// Raised for a call whose function no script defines.
+#[derive(Clone, Debug, PartialEq)]
+pub struct UnscriptedLuaCall(pub AbilityLuaCall);
+
+impl Event for UnscriptedLuaCall {}
 
 /// The entity the script is looked up from.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -127,8 +133,19 @@ fn lua_call(
         params,
         param_num: config.param_num,
         call_param_list: config.call_param_list.clone(),
-        uid: ctx.sender,
+        uid: call_player(world, ctx, config.player_from),
     }))
+}
+
+/// In co-op the sender only holds the entity's authority, so the config may name another player.
+fn call_player(world: &World, ctx: &ExecCtx, from: LuaCallPlayer) -> Option<Uid> {
+    let named = match from {
+        LuaCallPlayer::Sender => None,
+        LuaCallPlayer::FromSource => original_player(world, ctx.entity),
+        LuaCallPlayer::FromTarget => original_player(world, ctx.target),
+    };
+
+    named.or(ctx.sender)
 }
 
 /// `src`, or its owner under the `Owner` types (gadgets only, through world-combat's hook).
@@ -377,6 +394,44 @@ mod tests {
             .unwrap();
 
         assert_eq!(call.src.unwrap().owner_uid, Some(OWNER));
+    }
+
+    #[test]
+    fn a_call_for_its_targets_player_names_them_whoever_sent_it() {
+        let mut stage = Stage::new(&[]);
+        let (avatar, monster) = (stage.avatar, stage.monster);
+        let ctx = ExecCtx {
+            entity: monster,
+            target: avatar,
+            sender: Some(Uid(2)),
+            ..ctx(&mut stage)
+        };
+        let action = call(LuaCallParams {
+            player_from: LuaCallPlayer::FromTarget,
+            ..params(0)
+        });
+
+        let call = lua_call(&stage.harness.world, &ctx, &action)
+            .unwrap()
+            .unwrap();
+
+        assert_eq!(call.uid, Some(OWNER));
+    }
+
+    #[test]
+    fn a_call_for_an_unowned_source_keeps_its_sender() {
+        let mut stage = Stage::new(&[]);
+        let ctx = ExecCtx { entity: stage.monster, ..ctx(&mut stage) };
+        let action = call(LuaCallParams {
+            player_from: LuaCallPlayer::FromSource,
+            ..params(0)
+        });
+
+        let call = lua_call(&stage.harness.world, &ctx, &action)
+            .unwrap()
+            .unwrap();
+
+        assert_eq!(call.uid, Some(OWNER));
     }
 
     #[test]

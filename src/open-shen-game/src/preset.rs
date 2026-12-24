@@ -31,6 +31,7 @@ use open_shen_world_group::group::dynamic::{PatternScripts, load_pattern_scripts
 use open_shen_world_group::load::{GroupLoadConfig, OverlayGroups, RefreshZone};
 use open_shen_world_group::scripts::{MemberLevels, RowLevel, SceneScripts, load_scene_scripts};
 use open_shen_world_group::tide::pool::{MonsterPools, load_monster_pools};
+use open_shen_world_group::world_boss::WorldBossConfig;
 use open_shen_world_scene::aoi::{AoiError, VisionLevel, VisionSpec, VisionTable};
 use open_shen_world_scene::config::{SpeedCheckConfig, WorldSceneConfig};
 use open_shen_world_scene::scene::{
@@ -67,6 +68,7 @@ pub struct WorldPreset {
     callout: AuditCallout,
     groups: GroupLoadConfig,
     gather: GatherConfig,
+    boss: WorldBossConfig,
     drop: DropConfig,
     interact_log: InteractLogLimit,
     projector: ProjectorRules,
@@ -163,6 +165,10 @@ impl WorldPreset {
             },
             callout: AuditCallout::from_section(&game.audit),
             groups: group_load_config(&game.groups),
+            boss: WorldBossConfig {
+                respawn_after: Duration::from_millis(game.world.boss.respawn_after_ms),
+                reload_after: Duration::from_millis(game.world.boss.reload_after_ms),
+            },
             gather: GatherConfig {
                 respawn_after: Duration::from_millis(game.world.gather.respawn_after_ms),
                 check_every: Duration::from_millis(game.world.gather.check_every_ms),
@@ -312,6 +318,7 @@ impl WorldPreset {
         world.insert_resource(self.callout.clone());
         world.insert_resource(self.groups);
         world.insert_resource(self.gather);
+        world.insert_resource(self.boss);
         world.insert_resource(self.drop);
         world.insert_resource(self.interact_log);
         world.insert_resource(self.projector);

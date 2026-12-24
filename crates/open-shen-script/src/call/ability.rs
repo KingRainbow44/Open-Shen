@@ -4,7 +4,7 @@ use open_shen_ecs::prelude::*;
 use open_shen_lua::{CallArg, ChunkKey};
 use open_shen_resources::LuaCallType;
 use open_shen_types::{GroupId, Uid};
-use open_shen_world_ability::exec::lua::{AbilityLuaCall, LuaCallSrc};
+use open_shen_world_ability::exec::lua::{AbilityLuaCall, LuaCallSrc, UnscriptedLuaCall};
 use open_shen_world_group::{cur_play_groups, find_group, find_or_load_group};
 use open_shen_world_scene::ids::entity_by_id;
 use tracing::debug;
@@ -25,7 +25,7 @@ enum Script {
 
 /// Runs `function(context, params...)` on every script the call type names.
 ///
-/// Misses only log.
+/// A function none of them defines is raised as `UnscriptedLuaCall`. Other misses only log.
 pub(crate) fn execute(world: &mut World, call: AbilityLuaCall) {
     let scripts = scripts(world, &call);
     if scripts.is_empty() {
@@ -33,6 +33,7 @@ pub(crate) fn execute(world: &mut World, call: AbilityLuaCall) {
             "ability lua call {:?} has no script to run {}",
             call.call_type, call.function
         );
+        emit(world, UnscriptedLuaCall(call));
         return;
     }
 
@@ -45,6 +46,7 @@ pub(crate) fn execute(world: &mut World, call: AbilityLuaCall) {
         target: call.target_id,
     };
 
+    let mut defined = false;
     for script in scripts {
         let ran = match script {
             Script::Gadget(gadget) => {
@@ -55,12 +57,17 @@ pub(crate) fn execute(world: &mut World, call: AbilityLuaCall) {
                 run_group(world, &call, group, group_id, uid, &args)
             }
         };
+        defined |= !matches!(ran, Ok(None));
         match ran {
             Ok(Some(0)) => {}
             Ok(Some(returned)) => debug!("{} returned {returned}", call.function),
             Ok(None) => debug!("ability lua call has no function {}", call.function),
             Err(error) => debug!("ability lua call {} not run: {error}", call.function),
         }
+    }
+
+    if !defined {
+        emit(world, UnscriptedLuaCall(call));
     }
 }
 
@@ -286,6 +293,18 @@ end
         let uid = OWNER.0;
         assert_eq!(harness.log(), [format!("7 2.5 4.5 11 12 {uid}")]);
         assert_eq!(harness.world.resource::<CallStack>().depth(), 0);
+    }
+
+    #[test]
+    fn only_a_call_no_script_defines_is_raised_as_unscripted() {
+        let (mut harness, gadget) = harness();
+        let scripted = call(&harness, gadget, LuaCallType::FromGroup);
+        let unscripted = AbilityLuaCall { function: "Missing".to_owned(), ..scripted.clone() };
+
+        execute(&mut harness.world, scripted);
+        execute(&mut harness.world, unscripted.clone());
+
+        assert_eq!(harness.unscripted(), [UnscriptedLuaCall(unscripted)]);
     }
 
     #[test]

@@ -37,7 +37,7 @@ mod tests {
     use open_shen_types::FightProp;
 
     use super::*;
-    use crate::exec::mixins::{PhlogistonChanged, VehiclePhlogistonChanged};
+    use crate::exec::mixins::{PhlogistonChanged, PhlogistonOverflow, VehiclePhlogistonChanged};
     use crate::exec::testing::{Stage, action};
     use crate::testing::OWNER;
 
@@ -107,7 +107,11 @@ mod tests {
         let id = stage.ability(vehicle, vec![(SITE, site)], &[]);
         stage.invoke(vehicle, id, SITE, None, AbilityData::default());
 
-        let spent = VehiclePhlogistonChanged { vehicle, change: PhlogistonChange::By(-16.0) };
+        let spent = VehiclePhlogistonChanged {
+            vehicle,
+            change: PhlogistonChange::By(-16.0),
+            overflow: PhlogistonOverflow::Dropped,
+        };
         assert_eq!(stage.harness.events::<PhlogistonChanged>(), []);
         assert_eq!(stage.harness.events::<VehiclePhlogistonChanged>(), [spent]);
     }

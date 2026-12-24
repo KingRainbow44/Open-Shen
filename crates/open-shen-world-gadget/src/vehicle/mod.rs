@@ -4,6 +4,7 @@ pub mod operate;
 pub(crate) mod phlogiston_ball;
 pub(crate) mod riders;
 pub mod save;
+pub(crate) mod transfer;
 
 use std::collections::{BTreeMap, HashSet};
 
@@ -550,7 +551,15 @@ pub fn enter(world: &mut World, vehicle: Entity, player: Entity, slot: u32) -> R
 
     drive(world, vehicle, uid, in_scene.id);
 
-    let rsp = interact_rsp(world, in_scene.id, VehicleInteractType::IN, uid, slot);
+    // The client gives up halfway through seating when a position or rotation is missing.
+    let at = world.get::<Transform>(vehicle).copied().unwrap_or_default();
+    let rsp = VehicleInteractRsp {
+        gadget_id: gadget_id.0,
+        vehicle_type: config.vehicle_type.code().unwrap_or_default(),
+        enter_pos: Some(to_vector(at.pos)),
+        enter_rot: Some(to_vector(at.rot)),
+        ..interact_rsp(world, in_scene.id, VehicleInteractType::IN, uid, slot)
+    };
     let to = Recipient::Scene { scene: in_scene.scene, except: None };
     send(world, to, rsp);
 
@@ -1411,6 +1420,7 @@ mod tests {
     use open_shen_protobuf::{Message, Reader};
     use open_shen_resources::{ChangePhlogistonParams, ConfigTypeName, ConstValueRow, MixinKind};
     use open_shen_types::{AvatarId, PeerId};
+    use open_shen_world_ability::PhlogistonOverflow;
     use open_shen_world_ability::exec::EntityTags;
     use open_shen_world_combat::TeamBuffs;
     use open_shen_world_scene::authority::{Authority, AuthorityLocked};
@@ -1677,8 +1687,11 @@ mod tests {
         let skiff = spawn(&mut harness, scene, OWNER, SKIFF).unwrap();
         let vacuum = spawn(&mut harness, scene, OWNER, ROBOT_VACUUM).unwrap();
 
-        let spent =
-            |vehicle| VehiclePhlogistonChanged { vehicle, change: PhlogistonChange::By(-12.5) };
+        let spent = |vehicle| VehiclePhlogistonChanged {
+            vehicle,
+            change: PhlogistonChange::By(-12.5),
+            overflow: PhlogistonOverflow::Dropped,
+        };
         emit(&mut harness.world, spent(skiff));
         emit(&mut harness.world, spent(vacuum));
         emit(&mut harness.world, spent(avatar));
@@ -1706,7 +1719,11 @@ mod tests {
         harness.enter(OWNER, scene, AT);
         harness.enter(GUEST, scene, AT);
         let skiff = spawn(&mut harness, scene, OWNER, SKIFF).unwrap();
-        let change = |change| VehiclePhlogistonChanged { vehicle: skiff, change };
+        let change = |change| VehiclePhlogistonChanged {
+            vehicle: skiff,
+            change,
+            overflow: PhlogistonOverflow::Dropped,
+        };
 
         emit(&mut harness.world, change(PhlogistonChange::By(-10.0)));
         harness.settle();
@@ -1734,8 +1751,11 @@ mod tests {
         harness.enter(OWNER, scene, AT);
         harness.enter(GUEST, scene, AT);
         let skiff = spawn(&mut harness, scene, OWNER, SKIFF).unwrap();
-        let change =
-            VehiclePhlogistonChanged { vehicle: skiff, change: PhlogistonChange::By(-2.5) };
+        let change = VehiclePhlogistonChanged {
+            vehicle: skiff,
+            change: PhlogistonChange::By(-2.5),
+            overflow: PhlogistonOverflow::Dropped,
+        };
 
         set_operator(&mut harness.world, skiff, operated_by(GUEST));
         harness.sent_kinds();
@@ -1958,8 +1978,13 @@ mod tests {
             ..VehicleMember::default()
         };
 
+        let at = *harness.world.get::<Transform>(skiff).unwrap();
         let entered = VehicleInteractRsp {
             entity_id: id,
+            gadget_id: SKIFF.0,
+            vehicle_type: 2,
+            enter_pos: Some(to_vector(at.pos)),
+            enter_rot: Some(to_vector(at.rot)),
             interact_type: VehicleInteractType::IN,
             member: Some(member),
             ..VehicleInteractRsp::default()

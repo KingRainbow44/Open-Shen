@@ -1,0 +1,149 @@
+# Human - Exploration Systems
+
+The agent was given these instructions. Local-only names and machine paths that tracked files may
+not carry are replaced by bracketed placeholders; nothing else is changed.
+
+"You are "exploration". Read [feature brief] first; it is binding. Branch
+feat/exploration-systems, worktree name exploration-systems."
+
+"Players report whole exploration mechanics as dead (GitHub issue 10, read only): the Natlan
+phlogiston bar never works or refills; saurian indwelling does not turn the player into the
+saurian; the Dornman Port butterfly gliding mechanic does nothing; the "Go Collect" local specialty
+tracking feature does nothing; world bosses take minutes to return. Much of phlogiston is built and
+unit-tested (ACC-304 to ACC-306 and later in docs/CATALOGUE.md; 079 entries on phlogiston), so find
+out for each claim what really happens on a live client and why."
+
+"1. For each mechanic: trace client request, ability or notify, server handler and data. Use
+docs/CATALOGUE.md and the ability code first, then the 7.2/7.3 client code. Write a table in a plan
+file: works, broken (cause), missing."
+
+"2. Fix or build what is broken or missing, most player-visible first: phlogiston gain, drain and
+refill (waypoints, statues, fruit, vents), saurian indwelling (enter, skills, leave), Go Collect
+(which request, which reply: the tracking needs gather point data the server can compute from
+groups), then Dornman Port, then other region mechanics the catalogue lists as unbuilt (Fontaine
+diving stamina and arkhe, Sumeru aranara gadgets, Natlan warriors' challenges) if they are dead."
+
+"3. World boss respawn: 7.3 data says 300 s, players say it is 10 s after claiming and leaving
+since 4.8. 26 world boss groups newer than 3.4 have no refresh_id, so they never refresh on their
+timer: find how they should come back, and make every world boss return after its reward is claimed
+and the player has left, with the delay as data. Cite the client data or patch notes for the
+number."
+
+"Ask for in-game checks early ([test requests]): the claims need a live look before you build much.
+Clients 2 to 4 can run them."
+
+Update from the coordinator, during the task: "Human decision: 7.3 is the only version we target;
+7.2 is backwards compatibility only. Test on the 7.3 pack alone, reverse the 7.3 client first, and
+use 7.2 only as a dictionary for names. Don't break 7.2's codec or version gates, but don't spend
+runs on it."
+
+---
+
+# Agent - Exploration Systems
+
+## Findings
+
+Read statically from the 7.3 pack, the 7.3 client and the server; "live" marks what a 7.3 client
+showed.
+
+| Mechanic | State before | Cause, and what was done |
+|---|---|---|
+| Phlogiston bar shown | broken, live | `PlayerLoginRsp.is_use_ability_hash` was never set, so the client dropped every value key sent as a hash and the bar found no value to show. Fixed on its own branch (CMB-178) |
+| Drain by a character | works once the bar shows, live | ACC-305 |
+| Refill by a picked item | works (ACC-304), live | |
+| Refill at a waypoint or statue | works at 112 of 135 points, live | A hidden gadget (70331538) on the point refills through the client. 23 points had none; the pack adds them (ACC-397) |
+| Refill by an Everflame Seed, wind or fissure | works, live at a seed | ACC-305 |
+| Embercore Flower | broken, live | Its gather row starts with the pick off and no dump holds the script that turns it on. The pack adds one (WLD-442) |
+| A saurian's own 50 points | missing | Only a vehicle with a `Vehicle` target site held any. Built (ACC-305) |
+| Any saurian's skills | broken, live | The three newer vehicle move types have obfuscated names, and a vehicle with an unknown move type got no abilities. Fixed (WLD-437) |
+| Indwelling a Spiritsconce | broken, live | The seat reply left out the position and rotation, and the client stops seating the avatar halfway without them. Fixed (WLD-437) |
+| Indwelling a living saurian | broken, live | No script defines the function the client calls, below. Built (WLD-437) |
+| Go Collect | missing, live | The client's request had no name and no handler. Built (FEA-433) |
+| Dornman Port moth rings | broken, live | As indwelling, through `SLC_TryOnMothSpirit`. Built (WLD-438) |
+| World boss return | broken, live | 300 s, and only on a group reload. Built (WLD-439) |
+| Newer world bosses' blossom | missing, live | 25 groups hold the boss alone, so a kill pays nothing. The pack gives 24 of them a blossom; Icewind Suite's group (133402002) keeps two bosses in suites of its own and waits |
+| Diving stamina | missing, live | No rule for the client's diving motion states. Built (CMB-179) |
+| Resume spot after a saurian ride | broken | A saurian's ground states did not count as ground, so a rider's last valid spot stayed where they mounted. Fixed |
+| Arkhe in combat | not checked live | Ordinary client-run ability actions, nothing missing on the server |
+| Arkhe devices in Fontaine | missing | Cannons, collectors and amplifiers call group functions (`SLC_ArkheCannon_Shoot`, `SLC_OpCollector_Done`, `SLC_OpAmplifier_Closed`) that most group scripts lack |
+| Aranara gadgets in Sumeru | work as far as checked | The lyre plays, live. The sight markers (70330255) sit in a suite a quest switches on |
+
+Warrior's challenges and the creatures in unloaded underwater groups belong to another task.
+
+### The ability Lua calls
+
+`SLC_Transfer_Vehicle` (indwelling) and `SLC_TryOnMothSpirit` (moth rings) are `ServerLuaCall`s
+of type `FromGroup`. A modifier the player's ability puts on the saurian or the ring raises them, so
+the source, and with it the group, is the saurian's own. No group script in the pack defines either
+function, so nothing runs. Of the 1,473 functions 7.3's abilities call, 1,129 have no script.
+
+The post-3.4 key `OODOCFMJLJK` (`FromSource`, `FromTarget` or unset) on 52 of the calls is not a new
+`isTarget`: three calls carry both. Inferred from all 52 sites, it names the entity whose player the
+call is for. A bullet hitting an avatar says `FromTarget`; a gadget aimed at its own caster says
+`FromSource`; both calls above aim at the modifier's applier and say `FromTarget`. The server passes
+the invoke's sender, which in co-op is whoever holds the saurian's authority, not who indwells it.
+
+### World boss return
+
+- Version 4.8 patch notes: open-world bosses except Andrius go "from 5 minutes to 10 seconds
+  (After the respawn timer ends, Travelers need to teleport to another area and return)".
+- Version 5.3 patch notes: after claiming a 40 Original Resin reward "you no longer have to
+  teleport away and wait for the Boss to respawn. Bosses will respawn right away in their original
+  location."
+- Version 6.4 patch notes: a boss whose blossom is not claimed respawns after the blossom
+  disappears.
+
+So 7.3 brings a boss back in place once its blossom is gone, claimed or not. The 10 s stay as the
+interval a group reload is judged on, counted from the kill or the end of the blossom. The client's own `RefreshPolicy` row 1003 still says 300 and
+is shared with 60-odd dungeon and activity groups, so it is not edited.
+
+## Design
+
+1. **Whose call it is** (resources, world-ability): `LuaCallParams` reads the key above and the call's
+   `uid` becomes the player of the entity it names, else the sender as before. The pack maps each
+   version's spelling to one name. Unit test: a saurian's call aimed at a guest names the guest while
+   the host sends it.
+2. **Indwelling** (world-gadget, game seam): a `SLC_Transfer_Vehicle` whose group has no such
+   function runs a built-in. It finds the target monster's saurian tag (30011 to 30016), summons the
+   vehicle of that tag at the monster's place, takes the monster away without drops or a kill, and
+   seats the caller. The monster returns at its place after 60 s. Unit tests: the tag picks the
+   vehicle; a monster of no saurian tag, a dead one, or a caller already driving it changes nothing.
+3. **Saurian meter** (world-gadget, world-ability): every saurian vehicle holds
+   `CONST_VALUE_VEHICLE_PHLOGISTON_LIMIT`; an `Auto` cost takes from the ridden saurian first and
+   the rest from the player. Unit tests on the split.
+4. **Waypoint and statue refill** (pack): the hidden refill gadget on the 23 points that lack it.
+   A server-side refill was written first and dropped, as it would have run twice at the other 112.
+5. **Go Collect** (feature-exploration): `MaterialHintReq` answered by `MaterialHintRsp` and
+   `MaterialHintNotify` with up to three circles over the item's living gather points; a pick
+   lowers the count and an emptied circle moves on. Item 0 stops. Unit tests on the clustering.
+   Waits on the protocol names.
+6. **World bosses** (world-gadget, world-group, pack): a boss blossom's end brings its group back
+   after a configured delay; the newer groups get a blossom and a refresh entry in the pack.
+7. **Moth rings** (as 2): the built-in summons vehicle 45003201 at the caller and seats them.
+
+8. **Diving** (world-combat, game seam): the two dive dashes cost their constants on the stamina
+   timer and at their start; anything else fills the meter after its wait. The meter is player-core's
+   prop, reached through a hook.
+9. **A refused indwelling** (world-gadget) re-enters the scene in place: the client hides the avatar
+   before it asks, and only an entry shows it again.
+
+A saurian has no stamina constant in the client's data, so its dash costs phlogiston alone, which the
+client's own ability already sends. No vehicle rule was added to the stamina timer.
+
+## Assumptions
+
+- The wiki, not the client, gives: a saurian's meter drains before the player's; an indwelt saurian
+  returns after one minute; a claimed boss is back in roughly 5 s.
+- A boss's own spawn is the place of its inferred blossom.
+- A Go Collect circle takes the points within 100 m of its first one and shows 20 m more.
+- The dive meter also fills on land and while the land stamina drains.
+- One Spiritsconce per species is seated; the wiki names four in all.
+
+## Progress
+
+- [12-23-2026] (17:40:11) Findings, design and the first live check request written. No code yet.
+- [12-23-2026] (18:05:00) Ability hashes switched on at login on `fix/ability-hash-login`.
+- [12-23-2026] (18:50:00) Indwelling, saurian meter and skills, moth rings, boss return, Go Collect
+  and diving written with their tests. Pack side: 24 boss blossoms, 23 refills and
+  the Embercore Flower's script. Left: `SLC_MothTryOnCurve` (13 small rings) and leaving a saurian at
+  a tribe's edge.

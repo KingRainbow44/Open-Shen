@@ -90,7 +90,10 @@ monster weapons and the monster death pipeline.
   the boss's level (a missing or empty one taking the boss fallback there) and that dungeon), `apply` (state 102, the last claimer destroys it with
   `ANY_GADGET_DIE` and `VISION_DIE`), the life timer (`on_clock_rewound` moves `dead_time` back by
   a live rewind and restarts it), and the appear's `boss_chest` content. The
-  seam checks the week's takes, pays and grants.
+  seam checks the week's takes, pays and grants. A 40 resin
+  chest outside a dungeon is a world boss's: its end refreshes the group after
+  `WorldBossConfig::respawn_after`, and the first co-op claim cuts its life to the client's
+  countdown.
 - `src/chest/mod.rs`: `Chest` (with the script's `autopick` as `auto_pick`), `ChestKind`,
   `ChestOpened`, the chest check (boss chests refuse, as they claim through `chest::boss`, and so
   do blossom chests `chest::blossom` did not make; official's three group 133104622 chests stay
@@ -478,7 +481,7 @@ monster weapons and the monster death pipeline.
 - `src/vehicle/mod.rs`: `Vehicle` (official `GadgetVehicleComp`, on every excel type `Vehicle`
   gadget: owner, seats, stamina, and phlogiston only on a gadget `PhlogistonVehicles` lists, those
   whose
-  config abilities hold a `Vehicle` target phlogiston site), `create_player_vehicle` (official `createPlayerVehicle`: needs type
+  config abilities hold an `Auto` or `Vehicle` target phlogiston site), `create_player_vehicle` (official `createPlayerVehicle`: needs type
   `Vehicle` and a `BinOutput/Gadget` vehicle block, `VISION_MEET`, the block's level and stamina,
   the config's initial tags, its born pos, with the AI open in its appear,
   an older vehicle of the same owner and gadget dies with `SUB_REPLACE`), `VehicleLimits` (the
@@ -519,6 +522,10 @@ monster weapons and the monster death pipeline.
 - `src/vehicle/save.rs`: Save part `world-gadget/vehicles` (official `SceneBin.vehicle_list`):
   the world owner's vehicles in player scenes but its `QuestVehicle`s, gadget id and pose, kept in
   `SavedVehicles` and made again when their scene spawns (official `initVehicleEntity`).
+- `src/vehicle/transfer.rs`: The mounts asked for by a Lua call no script defines
+  (`UnscriptedLuaCall`): `SLC_Transfer_Vehicle` seats the caller in the vehicle of a living saurian's
+  species tag (`SAURIANS`) and takes the saurian away for a minute, `SLC_TryOnMothSpirit` in the moth
+  spirit where they stand.
 - `src/weapon.rs`: `WeaponGadget` and `sync_field_weapons`, official `AvatarWeaponGadget`: a
   hidden `Weapon` entity, `ChildOf` the avatar, under 041's `OnField.weapon_id` for each field
   avatar whose weapon has an excel row; respawned when the item or the id changes (the seam renews

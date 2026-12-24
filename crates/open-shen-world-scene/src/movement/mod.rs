@@ -86,7 +86,9 @@ pub enum SpeedStep {
 /// Forced positions reset the samples instead of being checked.
 pub fn speed_step(state: MotionState) -> SpeedStep {
     let move_type = match state {
-        MotionState::FORCE_SET_POS | MotionState::QUEST_FORCE_DRAG => return SpeedStep::Reset,
+        MotionState::FORCE_SET_POS
+        | MotionState::QUEST_FORCE_DRAG
+        | MotionState::VEHICLE_QUEST_FORCE_DRAG => return SpeedStep::Reset,
         MotionState::DASH | MotionState::DANGER_DASH => MoveType::Dash,
         MotionState::SWIM_MOVE
         | MotionState::SWIM_IDLE
@@ -933,6 +935,12 @@ fn is_ground_state(state: MotionState) -> bool {
             | MotionState::DASH
             | MotionState::SKIFF_NORMAL
             | MotionState::SKIFF_DASH
+            | MotionState::VEHICLE_STANDBY
+            | MotionState::VEHICLE_RUN
+            | MotionState::VEHICLE_DASH
+            | MotionState::VEHICLE_DANGER_STANDBY
+            | MotionState::VEHICLE_DANGER_RUN
+            | MotionState::VEHICLE_DANGER_DASH
     )
 }
 
@@ -1571,6 +1579,28 @@ mod tests {
         );
         assert_eq!(viewers_of(&harness.world, vehicle), [harness.owner]);
         assert!(harness.sent::<SceneEntityDisappearNotify>().is_empty());
+    }
+
+    #[test]
+    fn a_rider_on_the_ground_moves_the_last_valid_spot_along() {
+        let mut harness = testing::harness();
+        let scene = harness.big_world();
+        harness.field_avatar(harness.owner, scene, Vec3::ZERO);
+        let vehicle = harness.spawn_in(scene, EntityCategory::Gadget, Vec3::ZERO);
+        let player = harness.player(harness.owner);
+        let far = Vec3::new(30.0, 0.0, 4.0);
+
+        for _ in 0..2 {
+            let mut info = vehicle_move(&harness, vehicle, Some(far));
+            info.motion_info.as_mut().unwrap().state = MotionState::VEHICLE_RUN;
+            carry_rider(&mut harness.world, scene, harness.owner, &info);
+            let now = harness.world.resource::<WallClock>().now().0;
+            let later = UnixMillis(now + 2 * LAST_VALID_DELAY_MS + 1);
+            harness.world.resource_mut::<WallClock>().set(later);
+        }
+
+        let location = harness.world.get::<PlayerLocation>(player).unwrap();
+        assert_eq!(location.last_valid_pos, far);
     }
 
     #[test]

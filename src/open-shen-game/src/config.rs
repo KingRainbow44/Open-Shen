@@ -114,6 +114,7 @@ pub struct WorldSection {
     pub speed_check: SpeedCheckSection,
     pub drop: DropSection,
     pub gather: GatherSection,
+    pub boss: BossSection,
     pub interact_log: InteractLogSection,
 }
 
@@ -133,6 +134,7 @@ impl Default for WorldSection {
             speed_check: SpeedCheckSection::default(),
             drop: DropSection::default(),
             gather: GatherSection::default(),
+            boss: BossSection::default(),
             interact_log: InteractLogSection::default(),
         }
     }
@@ -188,6 +190,20 @@ impl Default for GatherSection {
             respawn_after_ms: 48 * 60 * 60 * 1000,
             check_every_ms: 60_000,
         }
+    }
+}
+
+/// When a 40 resin world boss is back: on the spot once its blossom ends, else at a reload.
+#[derive(Clone, Copy, Debug, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct BossSection {
+    pub respawn_after_ms: u64,
+    pub reload_after_ms: u64,
+}
+
+impl Default for BossSection {
+    fn default() -> Self {
+        Self { respawn_after_ms: 5_000, reload_after_ms: 10_000 }
     }
 }
 
@@ -1034,6 +1050,8 @@ fn invalid_runtime(key: &'static str, detail: String) -> ConfigError {
 
 #[cfg(test)]
 mod tests {
+    use open_shen_world_group::world_boss::WorldBossConfig;
+
     use super::*;
 
     const TUNNEL: &str = "[game.tunnel]\nlisten = \"mem\"\n[resources]\npath = \"pack\"\n\
@@ -1349,6 +1367,21 @@ mod tests {
             .world
             .interact_log;
         assert_eq!((log.interval_ms, log.limit), (60_000, 3));
+    }
+
+    #[test]
+    fn a_world_boss_defaults_to_the_same_delays_as_the_group_crate() {
+        let boss = load("").unwrap().game.world.boss;
+        let config = WorldBossConfig::default();
+
+        assert_eq!(
+            Duration::from_millis(boss.respawn_after_ms),
+            config.respawn_after
+        );
+        assert_eq!(
+            Duration::from_millis(boss.reload_after_ms),
+            config.reload_after
+        );
     }
 
     #[test]

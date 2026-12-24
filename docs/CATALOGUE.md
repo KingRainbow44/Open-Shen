@@ -710,8 +710,10 @@ Crates: player-core (`item/use_item/mod.rs`, `item/use_item/cooldown.rs`), game 
   `value` the same way; the 7.2 client sends every run of one as an `ONLY_SERVER` invoke with no
   payload. Target `Vehicle` moves the holding vehicle's own phlogiston instead
   (`Vehicle::cur_phlogiston`, clamped to 0..`CONST_VALUE_VEHICLE_PHLOGISTON_LIMIT`, 50; only a
-  vehicle whose config abilities hold a `Vehicle` target site holds one, player or group, and it
-  starts at the limit; every other vehicle shows 0 as before), told to its driver and its operator
+  vehicle whose config abilities hold an `Auto` or `Vehicle` target site holds one, player or
+  group, and it starts at the limit; every other vehicle shows 0 as before). Target `Auto` on a
+  vehicle, as on every saurian, moves the vehicle first and its driver's bar by the part it cannot
+  pay or hold (assumed from the wiki). Each vehicle change is told to its driver and its operator
   (ACC-306), once each, in `VehiclePhlogistonNotify` on boarding or the start of operating and on
   each change, and shown in the vehicle's appear
   (`VehicleInfo.cur_phlogiston`); a tick that moves nothing, or whose amount
@@ -735,23 +737,18 @@ Crates: player-core (`item/use_item/mod.rs`, `item/use_item/cooldown.rs`), game 
     `a_phlogiston_change_that_is_not_finite_leaves_the_vehicles_value`,
     `a_vehicle_holding_no_phlogiston_takes_no_change`,
     `only_a_vehicle_target_phlogiston_site_marks_its_vehicle`,
+    `a_spend_past_the_vehicles_own_phlogiston_takes_the_rest_from_its_driver`,
     `a_player_vehicle_with_a_vehicle_phlogiston_site_starts_at_the_limit_and_others_hold_none`,
     `a_group_drillhead_appears_with_its_phlogiston_at_the_limit`,
     `a_vehicle_phlogiston_change_moves_only_a_holding_vehicles_value`,
     `a_phlogiston_change_tells_only_the_driver_and_only_when_it_moves`,
     `a_phlogiston_change_tells_the_driver_and_the_operator_once_each`,
     `boarding_tells_the_new_driver_its_vehicles_phlogiston_only_if_it_holds_some`,
-    `the_collaboration_drillheads_hold_their_own_phlogiston_and_the_skiff_does_not` (pack),
+    `every_saurian_holds_its_own_phlogiston_and_the_skiff_does_not` (pack),
     `a_player_vehicle_appears_owned_with_its_config_stamina`,
     `vehicle_limits_read_each_getter_from_its_slot`; resources
     `the_change_phlogiston_mixin_reads_its_speed_cost_type_interval_and_target`,
     `the_change_phlogiston_action_reads_its_value_cost_type_and_target`
-  - partial: a saurian's `Auto` spend (its vehicle abilities' sites) lowers the sender's bar /
-    whether the 7.2 client spends it from the rider's bar or from the saurian's own value
-    (`CONST_VALUE_VEHICLE_PHLOGISTON_LIMIT`) is unconfirmed; the pack only shows the phlogiston
-    wind's `Team` refill applying while the team's `Natsaurus_Curent_Vehicle_Type` is 4
-    - waiting: client recovery (a runtime read of the 7.2 client: which bar a saurian's `Auto`
-      spend lowers)
   - partial: a vehicle's start value is a guess (the collaboration dragon's phlogiston ball pick
     is ACC-306)
     - waiting: server data (079 "Vehicle phlogiston start value")
@@ -792,6 +789,14 @@ Crates: player-core (`item/use_item/mod.rs`, `item/use_item/cooldown.rs`), game 
     phlogiston bar stays on the team's value. The 7.2 client runs `OperateEntityMixin` only on
     the client holding the saurian's authority when the modifier is added, so the guest's client
     must hold it then.
+- [x] **ACC-397** Standing beside a Natlan waypoint or statue refills phlogiston. A hidden gadget
+  (70331538) on the point does it from the client: within 8 m, 16 every 0.2 s to the bar and to a
+  ridden saurian, which also heals. The scripts dump has it on 112 of the 135 points; the pack adds
+  it, inferred, to the other 23.
+  - plan: 100
+  - see also: ACC-305
+  - [ ] **In-game:** in Natlan spend the bar low as Kachina, then stand at the waypoint at -2062 151
+    8669 (point 1184, one of the 23); the bar fills in about two seconds.
 - [x] **ACC-306** A saurian of the 7.2 human-dragon collaboration picks a phlogiston ball: its
   `HumanDragonCollabPickPhlogistonBallMixin` draws in a ball of gadget 70331081 and the client
   sends ability invoke argument 136, `AbilityMixinHumanDragonCollabPickPhlogistonBall`, whose
@@ -5529,6 +5534,35 @@ Crates: world-gadget (`chest/blossom.rs`, `chest/boss.rs`, `loot/reward.rs`, `ch
     it, B presses "Return to Single-Player"; `ChangeWorldToSingleModeRsp` answers 1230 with
     `quit_mp_valid_time` at the chest's appearance plus 30 seconds, A stays, and the same press
     after that time sends A home and turns B's world single.
+- [x] **WLD-439** An open-world boss of 40 Original Resin is back on the spot 5 s after its blossom
+  ends, claimed or withered, and a group that loads again brings it back once 10 s passed since
+  its death or its blossom's end, whichever is later (`[game.world.boss]`): a standing blossom
+  survives a reload unclaimed. In co-op the first claim leaves the others 10 s, the
+  client's `CONST_VALUE_MP_BOSS_CHEST_COUNT_DOWN_PARAM`, whose first slot is the 40. Andrius (60
+  resin) keeps his refresh policy. The 10 s are the 4.8 patch notes', the return on the spot the
+  5.3 notes' and the return of an unclaimed boss the 6.4 notes'; the 5 s are the wiki's measure.
+  - crates: world-group (`world_boss.rs`, `load.rs`), world-gadget (`chest/boss.rs`), game
+    (`config.rs`, `seam/exploration/mod.rs`); plan: 100
+  - unit-tested: world-gadget
+    `a_world_boss_is_back_on_the_spot_soon_after_its_blossom_is_claimed`,
+    `an_unclaimed_world_boss_is_back_once_its_blossom_withers`,
+    `a_reload_brings_a_world_boss_back_only_once_its_blossom_is_gone`,
+    `a_weekly_boss_does_not_come_back_with_its_blossom`,
+    `a_first_co_op_claim_leaves_the_others_the_clients_countdown`; world-group
+    `a_world_boss_group_reloads_refreshed_after_ten_seconds_whatever_its_policy_says`,
+    `a_world_boss_group_reloaded_sooner_keeps_its_suite`; game
+    `a_world_boss_defaults_to_the_same_delays_as_the_group_crate`
+  - partial: 24 bosses the scripts left without a blossom have an inferred one in the pack / the
+    Icewind Suite (133402002), which a talk starts, and the drop rows of the bosses newer than 3.4
+    - waiting: server data (079 "Boss and blossom chests")
+  - see also: WLD-230, WLD-239
+  - [ ] **In-game:** defeat the Electro Hypostasis and claim its blossom; it is back in place about
+    5 s later without a teleport, and can be beaten and claimed again.
+  - [ ] **In-game:** defeat a boss newer than 3.4, such as Gluttonous Yumkasaur Mountain King (group
+    133501079); a blossom grows, 40 resin claim it and the boss is back about 5 s later.
+  - [ ] **In-game:** defeat a boss, leave the blossom, teleport away and back after 20 s; the blossom
+    still stands and no boss. Claim it, teleport away at once and back after 10 s; the boss is back.
+  - [ ] **In-game:** claim Andrius's blossom; he does not return with it.
 
 ### 4.4 Gathering, trees and ore
 Crates: world-gadget (`gather.rs`, `gadget/death.rs`, `loot/subfield.rs`), game seam (`interact.rs`, `tree.rs`). Plans: 048, 049. Milestones: M2, M3, M8.
@@ -5661,6 +5695,12 @@ Crates: world-gadget (`gather.rs`, `gadget/death.rs`, `loot/subfield.rs`), game 
   - see also: ACC-201, HOM-97
   - [x] **In-game:** attack a birch or pine tree near Mondstadt in the open world; one wood log
     drops at the tree and goes to the bag, and a second hit within half a second drops nothing.
+- [x] **WLD-442** Embercore Flower: its gather row starts with the pick off, and its base (70540082)
+  opens the flower for picking when hit, or as it appears already open. The pack carries the base's
+  gadget script, inferred, as the scripts dump lacks it.
+  - plan: 100
+  - [ ] **In-game:** `tp @s -1381 120 8379 3` (group 133501011); the open flower shows its pick
+    prompt and gives item 101251. Hit a closed one; it opens, drops energy and can be picked.
 
 ### 4.5 Ground drops and energy particles
 Crates: world-gadget (`loot/trifle.rs`, `ability/elem_ball.rs`), game seam (`interact.rs`). Plans: 048, 049. Milestones: M3.
@@ -6633,6 +6673,52 @@ Crates: world-gadget (`vehicle/mod.rs`), game seam (`scene/mod.rs`). Plans: 048,
   - [x] **In-game:** summon a Waverider at waypoint 1003 (`tp @<uid> 4887 440 4703 3`), sail it about
     30 m off the summon spot, get off and log out from the menu; log in again; the boat is drawn
     where it was left, and a new summon at the waypoint makes a new boat and the old one goes.
+- [x] **WLD-437** Saurian indwelling: the client's transfer skill asks for a living saurian through
+  the Lua call `SLC_Transfer_Vehicle`, which no group script defines, so the server answers it: the
+  vehicle of the saurian's species tag (30011 to 30016) appears where it stands with the caller in
+  its seat, and the saurian leaves without dying, giving no drops, and is back after a minute (the
+  wiki's time). A boss, a dead one or a monster of no species is refused, and a refused seat takes
+  the vehicle away again. Every refusal re-enters the scene in place, as the client hides the avatar
+  before it asks. The client boards a Spiritsconce itself; the seat reply names the vehicle and where
+  it stands, without which the client seats nobody. The vehicles get their config abilities: their hidden move class is not a non-humanoid one, as the
+  ability ids the 7.3 client sends for them start at their own config.
+  - crates: world-gadget (`vehicle/transfer.rs`), world-ability (`exec/lua.rs`, `grant/mod.rs`),
+    script (`call/ability.rs`), resources; plan: 100
+  - unit-tested: world-gadget
+    `indwelling_a_saurian_seats_the_caller_in_its_species_vehicle_where_it_stood`,
+    `an_indwelt_saurian_leaves_alive_and_returns_after_a_minute`,
+    `a_monster_of_no_saurian_species_is_not_indwelt`, `a_boss_saurian_is_not_indwelt`,
+    `a_refused_transfer_enters_the_scene_again_to_show_the_avatar`,
+    `a_repeated_transfer_leaves_the_rider_seated`,
+    `every_species_vehicle_carries_its_species_tag_in_the_real_pack`; world-ability
+    `a_saurian_gets_its_config_abilities_without_the_non_humanoid_list`,
+    `an_auto_tick_on_a_vehicle_moves_the_vehicle_before_its_driver`,
+    `a_call_for_its_targets_player_names_them_whoever_sent_it`,
+    `a_call_for_an_unowned_source_keeps_its_sender`; script
+    `only_a_call_no_script_defines_is_raised_as_unscripted`; resources
+    `a_lua_call_reads_whose_player_it_is_for_under_either_versions_key`
+  - partial: one vehicle per species stays behind where its rider got off / the wiki's four
+    Spiritsconces of any species, and the ejection on entering another tribe's settlement
+  - see also: ACC-305, ACC-397
+  - [ ] **In-game:** `tp @s -1553 78 8362 3`, walk to the Tepetlisaurus of group 133501127 and use the
+    transfer skill; you become the saurian, `VehicleInteractRsp` seats you in 45003011 and the
+    monster is gone. Burrow with its elemental skill; its own 50 phlogiston drain first
+    (`VehiclePhlogistonNotify`), then the player's bar.
+  - [ ] **In-game:** hold the exit key; you stand beside the Spiritsconce left behind, and a minute
+    after the transfer the Tepetlisaurus is back at its place.
+  - [ ] **In-game:** `tp @s -1182 206 9661 3` and use the skill on the Spiritsconce there; you
+    become a Qucusaurus and can fly.
+  - [ ] **In-game:** in co-op, the guest indwells a saurian the host stands closer to; the guest is
+    seated, not the host.
+- [x] **WLD-438** Dornman Port's moth rings: the skill's `SLC_TryOnMothSpirit` call, which no script
+  defines either, seats the caller in the moth spirit (45003201) where they stand. From there the
+  client flies, hooks from ring to ring and gets off by itself.
+  - crates: world-gadget (`vehicle/transfer.rs`); plan: 100
+  - partial: the mount / `SLC_MothTryOnCurve`, which the small rings (gadget 73110082) ask with, 13
+    of them and nearly all outside the main world
+  - see also: WLD-437
+  - [ ] **In-game:** `tp @s 3072 240 -110 3` facing west (group 133004180, three rings) and use the skill
+    the ring brings up; you ride the moth and are pulled to the ring, and the skill carries you on to the next.
 
 ### 4.13 Viewpoints
 Crates: world-gadget (`interact/view.rs`). Plans: 048, 069. Milestones: M8.
@@ -8644,6 +8730,18 @@ Crates: world-combat (`vitals/stamina.rs`), world-ability (`exec/actions/stamina
 - [x] **CMB-61** `SceneAvatarStaminaStepReq` answers with the rotation and charges the step cost.
   - unit-tested: world-combat `climbing_holds_the_timer_and_a_step_pays_the_slope_cost`
   - [x] **In-game:** reading the gate trace, climb a steep cliff; each `SceneAvatarStaminaStepReq` gets its reply with the rotation, and the wheel drops a step at a time.
+
+- [x] **CMB-179** Diving has its own meter (props 10049 and 10050): a dash underwater or on deep
+  water costs `CONST_VALUE_DIVE_DASH_BS_COST_STAMINA` or its `DIVE_SWIM` twin at its start and the
+  per-second constant after, and the meter fills by `CONST_VALUE_DIVE_STAMINA_RECOVER_VALUE_PER_SECOND`
+  a second once `CONST_VALUE_DIVE_STAMINA_RECOVER_WAIT_TIME` has passed. An empty one drowns nobody.
+  - plan: 100
+  - unit-tested: world-combat `each_dive_dash_takes_its_start_cost_then_its_rate`,
+    `the_meter_fills_once_the_wait_after_a_dash_is_over`, `dive_costs_parse_from_the_7_3_constants`
+  - [ ] **In-game:** `tp @s 4949 417 4876 3`, dash underwater for 3 s; the blue meter loses about 20
+    of 120 (`PlayerPropNotify` for 10050), waits a second and is full again a second later.
+  - [ ] **In-game:** surface in the same water and dash there; the same meter drains, and the land
+    stamina wheel does not.
 
 ### 7.10 Server buffs and satiation
 Crates: world-combat (`buff/mod.rs`, `buff/creature.rs`, `vitals/satiation.rs`, `persist.rs`), world-ability (`exec/actions/buff/mod.rs`, `invoke/meta.rs`). Plans: 043, 045. Milestones: M3, M4.
@@ -12803,6 +12901,27 @@ Crates: feature-exploration (`city/explore.rs`, `investigation.rs`), game (`seam
     marked monster; the map marker moves to the next live place of that enemy, or goes away.
 - [x] **FEA-305** Explore points and handbook chapters are saved in the `feature-exploration/explore` and `/investigation` save parts (relog check: FEA-148's waypoint item).
   - unit-tested: feature-exploration `area_points_round_trip`, `investigations_round_trip`
+- [x] **FEA-433** "Go to collect" on a local specialty's source marks up to three areas on the map,
+  nearest first, each with how many can be picked there. A pick in one lowers its count and the
+  last one there marks the next area. The client asks with `MaterialHintReq` (7.3 cmd 21761), item
+  0 to stop, which it also sends at a scene entry while it tracks nothing.
+  - crates: feature-exploration (`material_hint.rs`), world-group (`scripts/gather_points.rs`), game
+    (`seam/exploration/material_hint.rs`); plan: 100
+  - unit-tested: feature-exploration `nearby_points_share_an_area_that_holds_them_all`,
+    `the_three_nearest_areas_are_marked_nearest_first`,
+    `a_pick_lowers_its_areas_count_and_moves_no_circle`,
+    `an_emptied_area_gives_its_place_to_the_next_nearest`,
+    `a_pick_outside_every_area_changes_nothing`, `an_item_with_no_point_left_marks_no_area`;
+    world-group `a_types_points_are_listed_one_off_or_not`,
+    `a_dynamic_groups_points_are_left_out`
+  - partial: the size of an area is assumed / the map layer of an underground point, and the
+    specialties the pack's scripts place nowhere, most of Natlan's and Nod-Krai's
+  - [ ] **In-game:** on a character's ascension page open Small Lamp Grass's source and press "Go to
+    collect"; the map opens on the nearest of up to three circles, each with its count
+    (`MaterialHintNotify`, 7.3 cmd 23761).
+  - [ ] **In-game:** pick every Small Lamp Grass of one circle; its count falls with each, and at the
+    last one "Collection completed. New collection area marked." shows and another circle appears.
+  - [ ] **In-game:** press "Stop Marking"; the circles go, and none return after a teleport.
 
 ### 10.12 City reputation, requests and bounties
 Crates: feature-exploration (`city/reputation/mod.rs`, `city/reputation/request.rs`, `open_world/hunting.rs`), script-feature-exploration (`open_world/hunting.rs`), game (`seam/exploration/mod.rs`, `seam/exploration/hunting.rs`). Plans: 069, 053, 059, 061. Milestone: M8.

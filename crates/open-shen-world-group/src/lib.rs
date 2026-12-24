@@ -15,6 +15,7 @@ pub mod scripts;
 pub mod spawn;
 pub mod suite;
 pub mod tide;
+pub mod world_boss;
 
 #[cfg(test)]
 mod testing;

@@ -5,7 +5,7 @@ use open_shen_proto::game::ability_invoke_entry::AbilityData;
 use open_shen_resources::{ConfigMixin, ItemUseOp, MixinParams};
 use open_shen_types::{EntityId, GadgetId, Uid};
 use open_shen_world_ability::{
-    ExecCtx, ExecError, MixinSlot, PhlogistonChange, VehiclePhlogistonChanged,
+    ExecCtx, ExecError, MixinSlot, PhlogistonChange, PhlogistonOverflow, VehiclePhlogistonChanged,
 };
 use open_shen_world_scene::aoi::Visibility;
 use open_shen_world_scene::ids::{InScene, entity_by_id};
@@ -58,6 +58,7 @@ pub(crate) fn pick_ball(
     let change = VehiclePhlogistonChanged {
         vehicle: saurian,
         change: PhlogistonChange::By(amount),
+        overflow: PhlogistonOverflow::Dropped,
     };
 
     on_phlogiston_changed(world, &change);
