@@ -359,3 +359,9 @@ can work around. Started together, the four "now" tasks keep four agents busy un
   client only reads the list. An `Unknown` label on a domain is the client's own text for an
   entrance in `to_be_explore_dungeon_entry_list` (its conditions met, not unlocked yet), so an
   account levelled by console shows every such domain; no server change.
+- [12-23-2026] (18:30:00) Map requests the client sends without a name in the protocol, read from
+  its map page, on `fix/profile-map-friends`: 156 the pin multi-delete (ACC-197), 26548 an
+  offering's data for its map tip, answered on 6510 (FEA-141), 8236 the co-op exit onto a map
+  point (MP-77), 21455 the teleports of the quest map of mirror dungeon scene 20374, onto its
+  `VirtualTransPoint`s (DUN-121; its bool, always true, is not recovered). 3041 stays unanswered:
+  it teleports inside a Miliastra Wonderland hall, which is not served. The names are Open Shen's.

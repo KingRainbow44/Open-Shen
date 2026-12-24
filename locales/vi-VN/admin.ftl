@@ -63,6 +63,7 @@ admin-quest-block-no-exhibition-data = mục trưng bày { $id } không có dữ
 admin-quest-block-unknown-type = máy chủ này không đọc được { $name }
 admin-quest-block-unsupported = máy chủ này không chạy { $handler }
 admin-quest-block-needs-plugin = { $handler } cần plugin { $plugin }
+admin-quest-block-holds-player = bước { $quest } không có dữ liệu nhận, và các bước trước đó khóa thứ gì đó mà không bao giờ trả lại
 admin-quest-accepted = Đã nhận nhiệm vụ { $quest }.
 admin-quest-rewind-no-row = Nhiệm vụ { $quest } là bước tua lại không có dòng nhận, nên đăng nhập lại hoặc hoàn tác sẽ bỏ nó.
 admin-quest-rewind-conds-fail = Nhiệm vụ { $quest } là bước tua lại có điều kiện nhận không thỏa mãn, nên đăng nhập lại hoặc hoàn tác sẽ bỏ nó.

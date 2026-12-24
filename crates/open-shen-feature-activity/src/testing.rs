@@ -51,17 +51,17 @@ use open_shen_resources::{
     IrodoriFlowerSlot, IrodoriFlowerThemeRow, IrodoriMasterLevelRow, IrodoriPoetryEntityType,
     IrodoriPoetryLineRow, IrodoriPoetryRow, IrodoriPoetryScanConfig, IrodoriPoetryTables,
     ItemTables, ItemUse, ItemUseOp, LeyLineConstRow, LeyLineDifficultyRow, LeyLineDungeonRow,
-    LeyLineLevelRow, LeyLineReliquaryRow, LeyLineScheduleRow, LeyLineTables, LocalTime, LogicType,
-    LuminanceOverallRow, LuminanceStageRow, MaterialRow, MechanicusDifficultyRow, MultiTable,
-    MusicGameBasicRow, MusicInfoRow, NewActivityActionType, NewActivityCondType, NewActivityRow,
-    NewActivitySaleType, NewActivityType, OpActivityRow, OpActivityTables, PlayerExhibitionRow,
-    QualityType, QuestTables, RankedMatchTables, ResourcePack, RewardRow, SalvageChallengeRow,
-    SalvagePlayType, SalvageStageRow, SalvageTables, ScoreLimitRow, ScoreRewardRow, SignInCond,
-    SignInCondRow, SignInCondType, SignInDayRow, SignInScheduleRow, SlabBuffCostRow,
-    SlabBuffEnergyRow, SlabBuffRow, SlabCampRow, SlabChapterRow, SlabConditionRow,
-    SlabConditionType, SlabLoopDifficultyRow, SlabLoopDungeonRow, SlabLoopPreviewRow,
-    SlabLoopRewardRow, SlabOneoffDungeonRow, SlabPreviewRow, SlabTables, SpecialFurnitureType,
-    SummerTimeFloatSignalRow, SummerTimePreviewRow, SummerTimeRaceRow, Table,
+    LeyLineFightRow, LeyLineLevelRow, LeyLineReliquaryRow, LeyLineScheduleRow, LeyLineTables,
+    LocalTime, LogicType, LuminanceOverallRow, LuminanceStageRow, MaterialRow,
+    MechanicusDifficultyRow, MultiTable, MusicGameBasicRow, MusicInfoRow, NewActivityActionType,
+    NewActivityCondType, NewActivityRow, NewActivitySaleType, NewActivityType, OpActivityRow,
+    OpActivityTables, PlayerExhibitionRow, QualityType, QuestTables, RankedMatchTables,
+    ResourcePack, RewardRow, SalvageChallengeRow, SalvagePlayType, SalvageStageRow, SalvageTables,
+    ScoreLimitRow, ScoreRewardRow, SignInCond, SignInCondRow, SignInCondType, SignInDayRow,
+    SignInScheduleRow, SlabBuffCostRow, SlabBuffEnergyRow, SlabBuffRow, SlabCampRow,
+    SlabChapterRow, SlabConditionRow, SlabConditionType, SlabLoopDifficultyRow, SlabLoopDungeonRow,
+    SlabLoopPreviewRow, SlabLoopRewardRow, SlabOneoffDungeonRow, SlabPreviewRow, SlabTables,
+    SpecialFurnitureType, SummerTimeFloatSignalRow, SummerTimePreviewRow, SummerTimeRaceRow, Table,
     TreasureHuntV4RegionRow, TreasureMapBonusRegionRow, TreasureMapRegionRow, TreasureMapRow,
     TreasureMapTables, TreasureSeelieRegionRow, TrialAvatarActivityDataRow, TrialAvatarActivityRow,
     TrialAvatarActivityTables, TrialAvatarRow, TriggerConfig, TypeName, VintageBargainRow,
@@ -3181,6 +3181,7 @@ pub(crate) fn ley_line_tables() -> LeyLineTables {
         difficulty,
         revise_level,
         level_config_ids: vec![1_013_041, 1_006_043, 1_008_041],
+        ..LeyLineLevelRow::default()
     };
 
     let dungeon = |id, dungeon_id| LeyLineDungeonRow { id, dungeon_id };
@@ -3198,6 +3199,12 @@ pub(crate) fn ley_line_tables() -> LeyLineTables {
     };
 
     let reliquary = |id, dungeon_id| LeyLineReliquaryRow { id, dungeon_id };
+    let fight = |difficulty_id| LeyLineFightRow {
+        schedule_id: LEY_LINE_SEASON,
+        difficulty_id,
+        level_config_id: 1_013_041,
+        ..LeyLineFightRow::default()
+    };
 
     LeyLineTables {
         schedules: Table::from_rows("ley line schedules", vec![schedule]).unwrap(),
@@ -3230,6 +3237,7 @@ pub(crate) fn ley_line_tables() -> LeyLineTables {
         )
         .unwrap(),
         consts: Table::from_rows("ley line consts", vec![consts]).unwrap(),
+        fights: Table::from_rows("ley line fights", vec![fight(1), fight(4), fight(6)]).unwrap(),
         ..LeyLineTables::default()
     }
 }

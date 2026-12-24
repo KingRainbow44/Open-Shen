@@ -1,3 +1,5 @@
+use std::collections::BTreeMap;
+
 use open_shen_ecs::prelude::*;
 use open_shen_feature_exploration::open_world::hunting::{self, ClueSpawn, ClueSpawnKind};
 use open_shen_lua::mlua::{self, Lua, Table};
@@ -153,6 +155,7 @@ fn clue_monster_script(
         guest_ban_drop: 0,
         ban_excel_drop: false,
         climate_area_id: 0,
+        server_global_values: BTreeMap::new(),
         mark_flag: 0,
     }
 }
@@ -216,6 +219,7 @@ fn gather_script(
         fishing_areas: Vec::new(),
         guest_ban_drop: 0,
         crucible_config: None,
+        server_global_values: BTreeMap::new(),
     }
 }
 

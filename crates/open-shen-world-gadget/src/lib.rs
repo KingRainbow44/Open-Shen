@@ -1,6 +1,7 @@
 //! Gadgets: the entity kind, its state machine, interactions, chests, gather points, worktops.
 
 pub mod ability;
+mod cannon;
 pub mod chest;
 pub mod client;
 pub mod commands;
@@ -64,6 +65,7 @@ pub use gadget::{
     leave_dead_as, spawn_gadget,
 };
 pub use gear::{Gear, GearSet, GearTicked, GearValue, gear_value, set_gear_value};
+pub use interact::true_ice::{TrueIceRefunded, TrueIceSkill};
 pub use interact::view::{SceneryViewed, View};
 pub use interact::worktop::{del_option, set_options};
 pub use loot::reward::{GeneralReward, RewardDrop};
@@ -113,9 +115,12 @@ fn build(r: &mut Registrar) {
     r.on_notify(monster::alert::on_alert_change);
     r.on_notify(vehicle::on_interact);
     r.on_notify(snezhnaya_train::on_call);
+    r.on_request(snezhnaya_train::travel::on_set_destination);
+    r.on_notify(interact::true_ice::on_destroy);
     r.on_player(PlayerPhase::Leaving, interact::flush_logs);
     r.on_player(PlayerPhase::Leaving, play::on_player_leaving);
     r.on_player(PlayerPhase::Spawned, play::on_player_spawned);
+    r.on_event(interact::true_ice::on_chest_opened);
     r.on_event(chest::blossom::on_clock_rewound);
     r.on_event(chest::boss::on_clock_rewound);
     r.on_event(gather::on_clock_rewound);
@@ -129,6 +134,7 @@ fn build(r: &mut Registrar) {
     r.on_event(gadget::death::on_creature_died);
     r.on_event(gadget::death::on_gadget_dying);
     r.on_event(snezhnaya_train::on_train_called);
+    r.on_event(snezhnaya_train::ride::on_value_updated);
     r.on_event(client::on_owner_died);
     r.on_event(client::on_left_scene);
     r.on_event(snezhnaya_train::on_left_scene);
@@ -137,12 +143,17 @@ fn build(r: &mut Registrar) {
     r.on_event(ability::kill_self::on_leave);
     r.on_event(vehicle::on_left_scene);
     r.on_event(vehicle::on_phlogiston_changed);
+    r.on_event(cannon::on_unscripted_call);
+    r.on_event(vehicle::transfer::on_unscripted_call);
+    r.on_event(vehicle::transfer::on_monster_died);
     r.on_event(fish_pool::on_creature_hurt);
     r.on_event(env_animal::on_weather_changed);
+    r.on_event(interact::deshret_obelisk::on_scene_init_finished);
     r.persist(persist::GADGET_PARTS);
     r.persist(persist::MONSTER_PARTS);
     r.persist(env_animal::zones::ENV_ANIMAL_ZONES);
     r.persist(vehicle::save::OWNER_VEHICLES);
+    r.persist(interact::deshret_obelisk::MARKED_OBELISK);
     commands::register(r);
 }
 
@@ -249,6 +260,7 @@ fn init(world: &mut World, _: &WorldInit) {
     }
 
     world.init_resource::<interact::InteractLogLimit>();
+    world.init_resource::<TrueIceSkill>();
     world.init_resource::<chest::blossom::PendingBlossomChests>();
     world.init_resource::<chest::reward_point::RewardPoints>();
     world.init_resource::<gather::GatherConfig>();
@@ -290,6 +302,12 @@ fn init(world: &mut World, _: &WorldInit) {
         .expect("one executor per ability action kind");
     executors
         .action(ActionKind::KillSelf, ability::kill_self::kill_self)
+        .expect("one executor per ability action kind");
+    executors
+        .action(
+            ActionKind::KillTrueIceGadget,
+            interact::true_ice::kill_true_ice,
+        )
         .expect("one executor per ability action kind");
     executors
         .action(

@@ -17,7 +17,7 @@ use crate::api::find_or_load_group;
 use crate::challenge::groups_seen_by;
 use crate::consts::EventType;
 use crate::event::{GroupEvent, GroupTarget, raise_now};
-use crate::group::{FromGroup, Group};
+use crate::group::{FromGroup, Group, GroupLife};
 
 /// The current-play group sets world-play holds.
 ///
@@ -53,6 +53,34 @@ pub fn cur_play_groups(
     ids.into_iter()
         .filter_map(|group_id| Some((group_id, find_or_load_group(world, scene, group_id)?)))
         .collect()
+}
+
+/// Every group loaded in the scene, by id: any of them may be in a level bank's zone.
+pub fn level_bank_groups(world: &World, scene: Entity) -> Vec<(GroupId, Entity)> {
+    let Some(mut groups) = world.try_query::<(Entity, &Group)>() else {
+        return Vec::new();
+    };
+
+    let mut loaded: Vec<_> = groups
+        .iter(world)
+        .filter(|(_, held)| held.key.scene == scene && held.life == GroupLife::Active)
+        .map(|(group, held)| (held.key.group, group))
+        .collect();
+    loaded.sort_unstable();
+
+    loaded
+}
+
+/// Whether the script waits for a Lua notify named `source`.
+fn awaits_notify(world: &World, group: Entity, source: &str) -> bool {
+    let event = i64::from(EventType::LuaNotify.code());
+
+    world.get::<Group>(group).is_some_and(|held| {
+        held.script
+            .triggers
+            .iter()
+            .any(|trigger| trigger.event == event && trigger.source == source)
+    })
 }
 
 /// Needs world-ability's `Executors`, which this crate's build adds the plugin for first.
@@ -110,7 +138,7 @@ fn server_lua_trigger_event(
 
 /// The groups the call type names.
 ///
-/// `CurRogueBossGroup` and 7.2's newer types name none.
+/// `CurRogueBossGroup` and the types the client's data hides name none.
 fn target_groups(world: &mut World, config: &LuaCallParams, ctx: &ExecCtx) -> Vec<Entity> {
     let src = if config.is_target {
         ctx.target
@@ -163,6 +191,16 @@ fn target_groups(world: &mut World, config: &LuaCallParams, ctx: &ExecCtx) -> Ve
             let groups = cur_play_groups(world, scene, config.lua_call_type);
 
             groups.into_iter().map(|(_, group)| group).collect()
+        }
+        LuaCallType::LevelBankZoneContainsGroup => {
+            let scene = world.get::<InScene>(ctx.entity).map(|at| at.scene);
+            let groups = scene.map_or_else(Vec::new, |scene| level_bank_groups(world, scene));
+
+            groups
+                .into_iter()
+                .map(|(_, group)| group)
+                .filter(|group| awaits_notify(world, *group, &config.source_name))
+                .collect()
         }
         _ => Vec::new(),
     }
@@ -366,6 +404,28 @@ end
         let log = harness.log();
         assert_eq!(log.len(), 2, "{log:?}");
         assert!(log.contains(&"8 other 4".to_owned()), "{log:?}");
+    }
+
+    #[test]
+    fn a_level_bank_trigger_event_notifies_the_loaded_groups_that_wait_for_it() {
+        let (mut harness, one, two) = stage();
+        let bank = LuaCallParams {
+            call_param_list: vec![10013],
+            ..params(LuaCallType::LevelBankZoneContainsGroup, 1)
+        };
+
+        run(&mut harness, one, two, bank.clone());
+        let log = harness.log();
+        assert_eq!(log.len(), 2, "{log:?}");
+        assert!(log.contains(&"8 other 4".to_owned()), "{log:?}");
+
+        run(
+            &mut harness,
+            one,
+            two,
+            LuaCallParams { source_name: "Bang".to_owned(), ..bank },
+        );
+        assert!(harness.log().is_empty());
     }
 
     /// `SOURCE_GROUP` attached to `OWNER`'s avatar, marked with `source` when one is given.

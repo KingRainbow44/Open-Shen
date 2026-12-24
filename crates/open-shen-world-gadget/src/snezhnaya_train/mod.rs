@@ -1,11 +1,15 @@
 //! The 7.2 Snezhnaya trains: their state in the appear, a player's call and its state notify.
 
+pub(crate) mod ride;
+pub(crate) mod travel;
+
 use open_shen_ecs::prelude::*;
+use open_shen_lua::GadgetScript;
 use open_shen_proto::game::{
     GadgetBornType, SnezhnayaTrainCallReq, SnezhnayaTrainRouteLine, SnezhnayaTrainState,
     SnezhnayaTrainStateNotify,
 };
-use open_shen_resources::SnezhnayaTrainTrackRow;
+use open_shen_resources::{SnezhnayaTrainTables, SnezhnayaTrainTrackRow};
 use open_shen_types::{GadgetId, SceneId, Uid, Vec3};
 use open_shen_world_ability::PlayerTrainCalled;
 use open_shen_world_scene::aoi::viewers_of;
@@ -46,11 +50,15 @@ enum CallRefused {
     Negative,
 }
 
-/// `insert_kind`'s `CurveMoveGadget`: with the switch on, a track's station train gets its state.
-pub(crate) fn attach(world: &mut World, entity: Entity, scene: Entity, gadget_id: GadgetId) {
-    if world.get::<SnezhnayaTrain>(entity).is_some()
-        || !world.resource::<SnezhnayaTrainRules>().station_state
-    {
+/// `insert_kind`'s `CurveMoveGadget`: a quest's train and, with the switch on, a station's.
+pub(crate) fn attach(
+    world: &mut World,
+    entity: Entity,
+    scene: Entity,
+    gadget_id: GadgetId,
+    script: Option<&GadgetScript>,
+) {
+    if world.get::<SnezhnayaTrain>(entity).is_some() {
         return;
     }
 
@@ -60,19 +68,35 @@ pub(crate) fn attach(world: &mut World, entity: Entity, scene: Entity, gadget_id
 
     let data = world.resource::<GameData>().0.clone();
     let trains = &data.gadget().snezhnaya_trains;
-    let Some(track) = trains.track_of(scene_id, gadget_id) else {
-        return;
+    let track = trains.track_of(scene_id, gadget_id);
+    let state = match track.filter(|_| !ride::has_ride(world, entity)) {
+        Some(track) => tracked_state(world, scene, trains, track),
+        None => script.and_then(|script| ride::ride_state(world, entity, scene, script)),
     };
+
+    if let Some(state) = state {
+        world
+            .entity_mut(entity)
+            .insert(SnezhnayaTrain { state, caller: None });
+    }
+}
+
+fn tracked_state(
+    world: &World,
+    scene: Entity,
+    trains: &SnezhnayaTrainTables,
+    track: &SnezhnayaTrainTrackRow,
+) -> Option<SnezhnayaTrainState> {
+    if !world.resource::<SnezhnayaTrainRules>().station_state {
+        return None;
+    }
 
     let Some(lines) = trains.route_lines(track) else {
         debug!("train track {} names a curve the pack lacks", track.id);
-        return;
+        return None;
     };
 
-    let state = station_state(track, lines, scene_time_ms(world, scene));
-    world
-        .entity_mut(entity)
-        .insert(SnezhnayaTrain { state, caller: None });
+    Some(station_state(track, lines, scene_time_ms(world, scene)))
 }
 
 /// A station train stopped at the start of its first line, at its track's speed.
@@ -253,17 +277,24 @@ fn callers_train(world: &mut World, scene: Entity, caller: Uid) -> Option<Entity
 
 /// The server position moves too, so the vision pass shows the train where it was called.
 fn move_train(world: &mut World, train: Entity, pos: Vec3, state: SnezhnayaTrainState) {
-    let Some(at) = world.get::<InScene>(train).copied() else {
-        return;
-    };
-
     if let Some(mut held) = world.get_mut::<SnezhnayaTrain>(train) {
-        held.state = state.clone();
+        held.state = state;
     }
 
     if let Some(mut transform) = world.get_mut::<Transform>(train) {
         transform.pos = pos;
     }
+
+    notify_state(world, train);
+}
+
+fn notify_state(world: &mut World, train: Entity) {
+    let (Some(at), Some(held)) = (
+        world.get::<InScene>(train).copied(),
+        world.get::<SnezhnayaTrain>(train).cloned(),
+    ) else {
+        return;
+    };
 
     let viewers = viewers_of(world, train);
     if viewers.is_empty() {
@@ -271,7 +302,7 @@ fn move_train(world: &mut World, train: Entity, pos: Vec3, state: SnezhnayaTrain
     }
 
     let notify = SnezhnayaTrainStateNotify {
-        train_state: Some(state),
+        train_state: Some(held.state),
         entity_id: at.id.raw(),
         ..SnezhnayaTrainStateNotify::default()
     };

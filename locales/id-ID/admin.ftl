@@ -63,6 +63,7 @@ admin-quest-block-no-exhibition-data = pameran { $id } tidak punya data
 admin-quest-block-unknown-type = server ini tidak bisa membaca { $name }
 admin-quest-block-unsupported = server ini tidak menjalankan { $handler }
 admin-quest-block-needs-plugin = { $handler } memerlukan plugin { $plugin }
+admin-quest-block-holds-player = langkah { $quest } tidak punya data penerimaan, dan langkah sebelumnya mengunci sesuatu yang tidak pernah dilepas
 admin-quest-accepted = Menerima quest { $quest }.
 admin-quest-rewind-no-row = Quest { $quest } adalah langkah putar ulang tanpa baris penerimaan, jadi relog atau rollback akan membuangnya.
 admin-quest-rewind-conds-fail = Quest { $quest } adalah langkah putar ulang yang syarat penerimaannya gagal, jadi relog atau rollback akan membuangnya.

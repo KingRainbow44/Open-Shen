@@ -109,15 +109,13 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
   (`FINISH_PLOT` 7608504) comes during talk 7608502, before 7608504 to 7608506 are accepted, and
   official 3.4 drops such progress as the server does, so their accept waits on server-only data
   (079); 7608503's finish list still reads AND. Tests: QST-94.
-- [ ] **L25-2** (MAIN89, fixed for rerun, needs a pack build) Stygian Onslaught 5269:
-  its cond group 526901 had no row, so 5269001 to 5269005 never met and intro quest 71670's talks
-  took the not-met branch; the resource pack's 7.2.0 overlay now infers it and the other 163
-  missing 7.x groups (079, 11-28 line). A teleport out of the domain sent `DungeonSettleNotify`
-  but no 26544: the settle event ran after the scene had despawned, so the seam now keeps the
-  fight at the despawn (083, 11-28 entry). The five-item dropdown is the client hiding Dire until
-  a Fearless clear (read from the table); the check now expects five. The domain's exit button
-  sent nothing because the client waits for a fight context the server never sent; every arrival
-  sends it now (083 "The exit"). Tests: FUT-12.
+- [ ] **L25-2** (MAIN89, fixed for rerun, needs a pack build) Stygian Onslaught 5269: its cond
+  group 526901 had no row, so 5269001 to 5269005 never met and intro quest 71670's talks took the
+  not-met branch; the resource pack's 7.2.0 overlay now infers it and the other 163 missing 7.x
+  groups (079, 11-28 line). The five-item dropdown is the client hiding Dire until a Fearless clear
+  (read from the table); the check now expects five. The domain's exit button sent nothing because
+  the client waits for a fight context the server never sent; it is sent now, on every arrival and
+  stage change, and the arena has its battles (083 "Battles"). Tests: FUT-12.
 - [ ] **L25-5** (not a code path, waits on the swap decision) On MAIN93 three co-op guest
   rejoins took the host world's `slow_inputs` from 21 to 68. Each slow input was a host packet
   queued behind the guest's `enter of` call (107 and 138 ms, about 7000 major faults each) or a
@@ -130,14 +128,6 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
   The login burst now sends both at rank 2300 after the schedule and the activity login hook sends
   nothing; the trial dungeon index notify moved to the burst the same way (083 and 062, 11-29
   entries). Tests: FUT-12, PRO-308.
-- [ ] **L31-2** (fixed for rerun) After the Imaginarium Theater cast pick the event page read
-  "Currently battling in Act 0" with no opponents: it shows the run's field 7 as the act and
-  builds the opponents from the level at 2, neither of which 312 carried. 312 now carries the
-  round at 7 and the current act's level at 2 (082 and 009, 11-29 L31-2 entries). Continue Combat
-  and End Challenge did send 25643 and 8423; both are now handled as agent picks (082 open
-  question 35): End Challenge sends 20120 with the run-end summary, drops the run and moves the
-  player into the lounge, Continue Combat moves the player into the lounge or restarts the run's
-  act. Tests: FUT-11.
 - [ ] **L32-1** (fixed for rerun) On a new account that never picked a Stygian Onslaught
   artifact domain, the 7.2 client never sent 7624 by itself: every login sent 8055 and 5027 before
   the 5269 detail arrived in `GetActivityInfoRsp`, and its 5027 handler auto-picks only once it
@@ -154,10 +144,6 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
   same blessing cannot be picked again (11-30 L34-2). A retry now enters a fresh dungeon scene
   (`ENTER_DUNGEON`, a new transaction), as a fresh entry was seen to fix it (050 and 070, 11-30
   01:52 entries). Tests: DUN-59, DUN-62.
-- [ ] **L34-3** (fixed for rerun) The Imaginarium Theater act team page showed no Principal
-  Cast: it lists the run's field 12, which 312 did not carry. 312 now lists each own cast member
-  there by its own guid; a trial guest stays off the page until 082 open question 37 is answered
-  (082, 11-30 L34-3 entries). Tests: FUT-11.
 - [ ] **A-2** (fixed for rerun) Spiral Abyss floor 5 chamber 1 showed no monsters and `killall`
   found none: the start device's action refreshes group 233401003 to suite 2, then starts its
   monster tide, and the refresh asked from Lua ran only after the action, removing the tide's first
@@ -412,7 +398,7 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
 
 - [ ] **FUT 16.1** Roadmap milestones (M0-M8, Final): FUT-9, FUT-15, FUT-16, FUT-17, FUT-18, FUT-19, FUT-20, FUT-21, FUT-22, FUT-23, FUT-24, FUT-25
 
-- [ ] **PRO 15.22** The message catalogue: PRO-148 (no field audit re-runs since `scripts/v72/` was removed), PRO-149 (a shared enum number 7.2 lacks is no longer reported apart as additive), PRO-327 (36 requests the grown base added answer nothing, 13 of them sendable by a 7.2 client)
+- [ ] **PRO 15.22** The message catalogue: PRO-148 (no field audit re-runs since `scripts/v72/` was removed), PRO-149 (a shared enum number 7.2 lacks is no longer reported apart as additive), PRO-327 (requests without an answer, the unnamed ones included, ranked in plan 101)
 
 - [ ] **QST 9.25** Watcher kinds reported by other features (M8): QST-181 (every owner on main reports as official, the mp play settles of WLD-352, the fleur fair dungeon mission count with FEA-281's section watchers and the miracle ring kinds of FEA-372 and the roguelike team size, spring and shikigami kinds of FEA-283 included; the kinds left wait on 073's custom dungeons, a play that adds activity score (the GM add of ACC-300 already moves `ACTIVITY_SCORE_EXCEED_VALUE`) and the 062 plays, or the parts of them main lacks, of the other 19 battle pass kinds)
 
@@ -434,7 +420,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **Batch 10** Open-world exploration (statues, blossoms, Archive, handbook) (13 tests): ACC-149, QST-158, QST-167, QST-175, FEA-123, FEA-124, FEA-141, FEA-143, FEA-148, FEA-152, FEA-153, PRO-95, PRO-98
 - [ ] **Batch 11** Achievements and watchers (open world) (26 tests): QST-148, QST-150, QST-151, QST-162, QST-171, QST-175, QST-176, QST-178, QST-179, QST-186, QST-245, QST-246, QST-250, QST-235, QST-253, QST-256, QST-255, FEA-252, FEA-282, PRO-82, PRO-129, QST-270, FEA-195, QST-292
 - [ ] **Batch 12** Galleries, event dungeons, mist trial (11 tests): WLD-173, WLD-184, WLD-327, WLD-330, WLD-339, WLD-381, WLD-382, QST-148, FEA-222, FEA-252, PRO-115
-- [ ] **Batch 13** Gadgets and widgets (11 tests): WLD-154, WLD-169, WLD-179, WLD-182, WLD-187, WLD-188, QST-148, FEA-194, FEA-385, FEA-196, FEA-198, FEA-199, FEA-222, FEA-269, PRO-80, QST-244, FEA-197, WLD-410, FEA-372
+- [ ] **Batch 13** Gadgets and widgets (14 tests): WLD-154, WLD-169, WLD-179, WLD-182, WLD-187, WLD-188, QST-148, FEA-194, FEA-385, FEA-196, FEA-198, FEA-199, FEA-222, FEA-269, PRO-80, QST-244, FEA-197, FEA-434, WLD-410, FEA-372
 - [ ] **Batch 14** Shop, gacha, battle pass (8 tests): FEA-10, FEA-38, FEA-40, FEA-355, PRO-140, QST-255, FEA-376, FEA-378, FEA-379, QST-145, FEA-399, FEA-377, FEA-404, FEA-50, FEA-407, FEA-430
 - [ ] **Batch 15** Open-world group scripts (scene 3 at the named tp) (11 tests): WLD-162, WLD-169, WLD-173, WLD-178, WLD-179, WLD-182, WLD-184, WLD-188, WLD-167, WLD-321, FEA-287, FEA-176, WLD-340, WLD-239, WLD-255, WLD-435
 - [ ] **Batch 16** Other (47 tests): FUT-11, FUT-12, QST-59, QST-148, QST-160, FEA-146, FEA-196, FEA-199, FEA-200, FEA-333, FEA-229, FEA-335, FEA-238, FEA-242, FEA-252, PRO-83, PRO-132, PRO-140, ACC-290, QST-129, CMB-132, ACC-390 (its check runs on the ja-JP machine draft)
@@ -451,7 +437,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **ACC 1.12** The bag: granting items (1 test): ACC-337, ACC-344
 - [ ] **ACC 1.13** Bag limits and overflow (6 tests): ACC-95, ACC-97, ACC-98, ACC-99, ACC-101
 - [ ] **ACC 1.14** Bag notifies and payments (2 tests): ACC-103, ACC-104
-- [ ] **ACC 1.16** Item use and cooldowns (8 tests): ACC-114, ACC-299, ACC-304, ACC-305, ACC-308, ACC-310, ACC-342, ACC-380
+- [ ] **ACC 1.16** Item use and cooldowns (10 tests): ACC-114, ACC-299, ACC-304, ACC-305, ACC-308, ACC-310, ACC-342, ACC-380, ACC-397
 - [ ] **ACC 1.17** Weapons (1 test): ACC-341
 - [ ] **ACC 1.19** Destroying, converting and expiring items (1 test): ACC-264
 - [ ] **ACC 1.20** Obtaining characters (1 test): ACC-126
@@ -491,11 +477,11 @@ Setup batches first, then the rest by sub-area.
 - [ ] **WLD 3.1** Group loading and unloading (12 tests): WLD-107, WLD-109, WLD-111, WLD-112, WLD-114, WLD-116, WLD-119, WLD-120, WLD-121, WLD-122, WLD-108, WLD-106
 - [ ] **WLD 3.2** Suites and flow groups (6 tests): WLD-124, WLD-125, WLD-126, WLD-128, WLD-129
 - [ ] **WLD 3.3** Triggers, events, variables and timers (3 tests): WLD-130, WLD-134, WLD-135
-- [ ] **WLD 3.4** Regions (4 tests): WLD-136, WLD-137, WLD-140, WLD-138
-- [ ] **WLD 3.5** Group members, tides and pool tides (6 tests): WLD-141, WLD-142, WLD-143, WLD-145
+- [ ] **WLD 3.4** Regions (12 tests): WLD-136, WLD-137, WLD-140, WLD-138, WLD-448, WLD-449, WLD-450
+- [ ] **WLD 3.5** Group members, tides and pool tides (8 tests): WLD-141, WLD-451, WLD-142, WLD-143, WLD-145
 - [ ] **WLD 3.6** Group persistence and dead groups (4 tests): WLD-146, WLD-147, WLD-148, WLD-149
 - [ ] **WLD 3.7** Pattern groups (1 test): WLD-150
-- [ ] **WLD 3.8** Client-driven group events (3 tests): WLD-151, WLD-152, WLD-153
+- [ ] **WLD 3.8** Client-driven group events (4 tests): WLD-151, WLD-152, WLD-153, WLD-440
 - [ ] **WLD 3.9** ScriptLib core (1 test): WLD-158
 - [ ] **WLD 3.10** ScriptLib: groups, variables and suites (1 test): WLD-164
 - [ ] **WLD 3.13** ScriptLib: scene, weather, time and cutscenes (1 test): WLD-175
@@ -504,15 +490,15 @@ Setup batches first, then the rest by sub-area.
 - [ ] **WLD 3.16** ScriptLib: monsters and tides (3 tests): WLD-207, WLD-208
 - [ ] **WLD 4.1** Gadget spawn, state and interaction (7 tests): WLD-209, WLD-211, WLD-212, WLD-216, WLD-370, WLD-219
 - [ ] **WLD 4.2** Chests and search points (17 tests): WLD-222, WLD-223, WLD-441, WLD-224, WLD-225, WLD-226, WLD-227, WLD-229, WLD-230
-- [ ] **WLD 4.3** Ley line blossoms, boss chests and general rewards (5 tests): WLD-234, WLD-236
-- [ ] **WLD 4.4** Gathering, trees and ore (5 tests): WLD-244, WLD-416, WLD-247, WLD-249, WLD-250
+- [ ] **WLD 4.3** Ley line blossoms, boss chests and general rewards (11 tests): WLD-234, WLD-236, WLD-439, WLD-445
+- [ ] **WLD 4.4** Gathering, trees and ore (6 tests): WLD-244, WLD-416, WLD-247, WLD-249, WLD-250, WLD-442
 - [ ] **WLD 4.5** Ground drops and energy particles (6 tests): WLD-253, WLD-254, WLD-255, WLD-256, WLD-257, WLD-252
 - [ ] **WLD 4.6** Client gadgets, ability gadgets and weapons (8 tests): WLD-261, WLD-264, WLD-265, WLD-266, WLD-371, WLD-267
 - [ ] **WLD 4.7** Platforms, routes and seelies (11 tests): WLD-271, WLD-272, WLD-273, WLD-274, WLD-277, WLD-278, WLD-275
 - [ ] **WLD 4.8** Worktops (3 tests): WLD-280, WLD-282
 - [ ] **WLD 4.9** Gadget persistence (1 test): WLD-283
 - [ ] **WLD 4.10** Env animals (13 tests): WLD-284, WLD-285, WLD-286
-- [ ] **WLD 4.12** Vehicles (5 tests): WLD-291, WLD-294, WLD-295, WLD-424, WLD-400
+- [ ] **WLD 4.12** Vehicles (17 tests): WLD-291, WLD-460, WLD-294, WLD-295, WLD-424, WLD-400, WLD-437, WLD-438, WLD-443, WLD-444
 - [ ] **WLD 5.1** Monster spawn, names and levels (7 tests): WLD-298, WLD-372, WLD-373, WLD-301, WLD-304, WLD-429, WLD-430, WLD-431, WLD-306
 - [ ] **WLD 5.3** Monster death and drops (9 tests): WLD-311, WLD-312, WLD-314, WLD-317, WLD-318, WLD-319, WLD-411, WLD-315, WLD-433
 - [ ] **WLD 5.5** NPCs (1 test): WLD-322
@@ -525,7 +511,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **CMB 7.4** Server damage recompute (2 tests): CMB-26, CMB-30
 - [ ] **CMB 7.5** Kills, deaths and life state (2 tests): CMB-36, CMB-40, CMB-176
 - [ ] **CMB 7.7** Fall damage (1 test): CMB-46, CMB-47
-- [ ] **CMB 7.9** Stamina (3 tests): CMB-57, CMB-59, CMB-60
+- [ ] **CMB 7.9** Stamina (5 tests): CMB-57, CMB-59, CMB-60, CMB-179
 - [ ] **CMB 7.11** HP debts (Bond of Life) (3 tests): CMB-69, CMB-70, CMB-72
 - [ ] **CMB 7.12** Elemental auras and reactions (1 test): CMB-74
 - [ ] **CMB 7.15** Skill cooldowns and share cooldowns (7 tests): CMB-82, CMB-83, CMB-84, CMB-153
@@ -547,8 +533,9 @@ Setup batches first, then the rest by sub-area.
 - [ ] **DUN 8.15** Spiral Abyss: teams, entry and blessings (1 test): DUN-59, DUN-60
 - [ ] **DUN 8.16** Spiral Abyss: chamber runtime (1 test): DUN-62, DUN-63, DUN-64, DUN-66
 - [ ] **DUN 8.17** Spiral Abyss: settle, stars and rewards (3 tests): DUN-68, DUN-70, DUN-107
+- [ ] **DUN 8.18** Envisaged Echoes (2 tests): DUN-122
 - [ ] **QST 9.1** The quest lifecycle: accept, start, finish, fail, cancel, rollback (15 tests): QST-3, QST-9, QST-10, QST-314, QST-13, QST-18, QST-16, QST-297, QST-5
-- [ ] **QST 9.2** The quest log, variables and quest notifies (12 tests): QST-20, QST-22, QST-296, QST-27, QST-28, QST-29, QST-311, QST-312
+- [ ] **QST 9.2** The quest log, variables and quest notifies (21 tests): QST-20, QST-22, QST-296, QST-27, QST-28, QST-29, QST-311, QST-312, QST-317, QST-320, QST-321, QST-322, QST-323, QST-326
 - [ ] **QST 9.3** Accept conditions (1 test): QST-32, QST-261
 - [ ] **QST 9.4** Quest objectives (contents) (6 tests): QST-42, QST-44, QST-47, QST-50, QST-212, QST-54, QST-55, QST-248, QST-216
 - [ ] **QST 9.5** Quest effects (execs) (15 tests): QST-217, QST-62, QST-219, QST-64, QST-68, QST-69, QST-70, QST-74, QST-75, QST-222, QST-77, QST-71
@@ -556,6 +543,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **QST 9.7** The startability gate and quest accept data (96 tests): QST-87, QST-88, QST-224, QST-225, QST-286, QST-91, QST-92, QST-93, QST-94, QST-276, QST-278, QST-280, QST-284, QST-285, QST-299
 - [ ] **QST 9.8** NPC talks (4 tests): QST-97, QST-99, QST-100, QST-257, QST-294
 - [ ] **QST 9.9** Bargains (3 tests): QST-103, QST-104, QST-105
+- [ ] **QST 9.9** Talks and talk execs: anecdote wishes (4 tests): QST-316
 - [ ] **QST 9.10** Item giving (4 tests): QST-106, QST-107, QST-108
 - [ ] **QST 9.11** Sumeru deduction pages (2 tests): QST-110, QST-111
 - [ ] **QST 9.12** Quest renames (1 test): QST-112
@@ -564,6 +552,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **QST 9.14** Encounter points (4 tests): QST-123, QST-125, QST-231
 - [ ] **QST 9.15** Random tasks (2 tests): QST-128
 - [ ] **QST 9.17** Story quests and story keys (1 test): QST-136
+- [ ] **QST 9.20** World watchers: the Valiant Chronicles (3 tests): QST-318
 - [ ] **QST 9.19** Client-reported watchers (1 test): QST-147
 - [ ] **QST 9.22** Watcher triggers: items, logins, world level and quests (2 tests): QST-165, QST-239
 - [ ] **QST 9.27** The Archive (codex) (4 tests): QST-190, QST-194, QST-268, QST-293
@@ -574,7 +563,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **FEA 10.7** Cooking, processing, forging and crafting (5 tests): FEA-100, FEA-101, FEA-300, FEA-302, FEA-119, FEA-405
 - [ ] **FEA 10.8** Statues of the Seven (2 tests): FEA-122, FEA-127
 - [ ] **FEA 10.9** Ley line blossoms (2 tests): FEA-129, FEA-134, FEA-132
-- [ ] **FEA 10.11** Exploration progress and the Adventurer's Handbook (5 tests): FEA-149, FEA-304, FEA-370
+- [ ] **FEA 10.11** Exploration progress and the Adventurer's Handbook (8 tests): FEA-149, FEA-304, FEA-370, FEA-433
 - [ ] **FEA 10.12** City reputation, requests and bounties (Natlan and Inazuma bounties) (4 tests): FEA-167, FEA-162, FEA-353
 - [ ] **FEA 10.13** Tribal reputation (Natlan) (6 tests): FEA-169, FEA-315, PRO-97
 - [ ] **FEA 10.14** Aranara, group link bundles, region search and death zones (5 tests): FEA-176, FEA-172, FEA-173
@@ -651,7 +640,6 @@ queued: builds, client recovery by method, hosts, then server data.
 - [ ] human decision (071 open question 2: load the Crucible's head group 305001001, which official 3.4 never registers; built on the assumed answer behind `[game.groups] mp_play_head_groups`, off by default): FEA-386 (test), FEA-387 (test)
 - [ ] human decision (074 open question 2: count each week's card game reward items for 7.2's weekly cap): GCG-42 (test)
 - [ ] human decision (074 open questions 5 and 6: which 7.2 request opens a journey draft, as the client has neither `JourneyStartPickGameReq` nor `JourneyInvitePickGameReq`; what becomes of a lone draft with no round time whose player never returns; the two-player rejoin built on q364): GCG-104 (test)
-- [ ] human decision (082 open question 9, q362 assumed: the Theater run's state machine as official): FUT-11
 - [ ] human decision (082 open question 37: which guid a trial guest's team page entry carries): FUT-11
 - [ ] human decision (080 B15's seventh row, assumed: R9 adds its begin exec to 7417902's `Recorded` row): QST-299 (test)
 - [ ] human decision (080 open question q253: a finish list of one dialog's branch talks reads `LOGIC_OR`, B8 built on that assumption), and server data (079 "Quest accept data"): QST-276 (test)
@@ -729,6 +717,8 @@ queued: builds, client recovery by method, hosts, then server data.
 - [ ] server data (079 "Char amusement overall server fields": a limited event that never reruns): WLD-346, FEA-249
 - [ ] server data (079 "Crystal link level opens and difficulties": a limited event that never reruns): FEA-255
 - [ ] server data (079 "Custom dungeon tables and stages": no 7.2 packet carries them): FEA-223
+- [ ] server data (079 "Dialogue group notifies"): WLD-440
+- [ ] server data (079 "Envisaged Echoes stage scenes"): DUN-122
 - [ ] server data (079 "Exhibition keys, series and displays": a limited event that never reruns): FEA-345 (test)
 - [ ] server data (079 "Fungus fighter opening execs": a limited event that never reruns): FEA-266
 - [ ] server data (079 "Gallery transfer points and timeout": a limited event that never reruns): FEA-220, MP-7
@@ -780,12 +770,8 @@ queued: builds, client recovery by method, hosts, then server data.
 - [ ] client recovery (static: which 7.2 avatar or gadget drives the scan manager that sends 8727): FEA-431 (test)
 - [ ] client recovery (static: which 7.2 UI sends 5776): PRO-332 (test)
 - [ ] client recovery (static: which 7.2 UI sends 24777): PRO-333 (test)
-- [ ] client recovery (static: which 7.2 UI sends 7120): PRO-334 (test)
 - [ ] client recovery (IDA: 7.2 name map keys the values cannot place, 018's "Entries server plans need"; the dump's shared member names place none of them, 018 Progress 12-06): PLT-287
 - [ ] client recovery (a runtime read of the 7.2 client: the command a running hide and seek play's leave flow sends, `PlayerGetForceQuitBanInfoReq`; no static candidate is left, 009 12-03; noted for lane C 12-06, needs a second player): FEA-331 (test)
-- [ ] client recovery (a runtime read of the 7.2 client: Imaginarium Theater, live traces in 082: whether 20463 (check end) ends the run with 20120, what the run fields 8, 446 and 555 mean, what official does on the event page's Continue Combat (25643) and End Challenge (8423), built as agent picks, what official ends `WAIT_ALL_FINISH` on, whether the run's field 1 is the rounds won or a difficulty id, and the reward dialog's row ids, claimable rows and taken lists, 082 open questions 4, 9, 10 and 35; noted for lane C 12-06): FUT-11
-- [ ] client recovery (a runtime read of the 7.2 client: Stygian Onslaught request-reply pairs and the exit dialog's 158 and 6042 behind the fight context 21710, 083 open questions 2, 9 and 14 with the live trace in 14; the detail's records are sent since the records round, the unlock value's timing within a season is server data; noted for lane C 12-06): FUT-12
-- [ ] client recovery (a runtime read of the 7.2 client: Stygian Onslaught request-reply pairs, the boss's dungeon, and the exit dialog's 158 and 6042 behind the fight context 21710, 083 open questions 2, 9 and 14 with the live trace in 14; the detail's records are sent since the records round, the unlock value since the unlock round, counting past seasons' clears since wave 2, this season's from the next (whether they count at once is still server data); noted for lane C 12-06): FUT-12
 - [ ] client recovery (a runtime read of the 7.2 client: what `GCGSettleNotify`'s Automatic Artistry detail, 7.2 1843, holds in its two uint32s at 1 and 3, read only by the client's scripts; the settle carries none): GCG-65 (test)
 - [ ] client recovery (a runtime read of the 7.2 client: which brief fields the V2 page the 7.2 Reunion icon opens reads (the 3.4 page opens only from the events overview's entry, 084 12-06), whether a Reunion Gifts task's button claims its EXP and 7064 answers 6352, and the V2 request ids other than Reunion Gifts' (first gift, privilege info, video, 29902), 084): FUT-13
 - [ ] client recovery (a runtime read of the 7.2 client: which brief fields the V2 page the 7.2 Reunion icon opens reads (the 3.4 page opens only from the events overview's entry, 084 12-06), 084 open question 1): DUN-96 (test), WLD-397 (test)
@@ -796,8 +782,7 @@ queued: builds, client recovery by method, hosts, then server data.
 - [ ] client recovery (a runtime read of the 7.2 client: the 7.2 tank config of 373604: its capacity is the wiki's three, `Fishtank.json` unreadable in the dump; asked of lane D 12-06): HOM-56 (test)
 - [ ] client recovery (a runtime read of the 7.2 client: the 7.2 tank config of 373604: its born map, water height, fish scale and pose, `Fishtank.json` unreadable in the dump; asked of lane D 12-06): HOM-56 (test)
 - [ ] client recovery (a runtime read of the 7.2 client: when it sends a vehicle move in `MOTION_DESTROY_VEHICLE`, 048 12-03; asked of lane B 12-06): WLD-421 (test)
-- [ ] client recovery (a runtime read of the 7.2 client: which bar a saurian's `Auto` `ChangePhlogiston` spend lowers, the rider's or its own, 045 12-03; asked of lane B 12-06): ACC-305
-- [ ] client recovery (the Snezhnaya train curves, which no pack carries yet: the 7.2 client's LevelDesign curves written to `BinOutput/LevelDesign/SnezhnayaTrainCurves.json`, which the server reads; statically still unread: what a route line holds and which overall column is the called train, 045 "Snezhnaya trains"; the curve dump asked of lane B 12-06): CMB-173 (test)
+- [ ] client recovery (statically still unread: which overall column of the Snezhnaya train table is the called train, 045 "Snezhnaya trains"): CMB-173 (test)
 - [ ] client recovery (IDA: the name and reply of 7.2 cmd 4804, which the gate drops as
   undecodable; the event page sends it on opening the banner tabs of 5353, 5354, 5356 and 5099,
   a schedule id at 4, a `uint32` at 10 and a `uint64` at 15, 081 "Activities" 30, 12-06): PRO-131
@@ -856,7 +841,7 @@ queued: builds, client recovery by method, hosts, then server data.
 - [ ] server data (079 "Home reward event conditions"): HOM-45, HOM-92
 - [ ] server data (079 "Human-dragon phlogiston ball pick"): ACC-306 (test)
 - [ ] server data (079 "Hunting bounty finish type and associated group"): FEA-160, FEA-162, FEA-163
-- [ ] server data (079 "Imaginarium Theater acts and scenes", the acts' places and levels beyond the pack's rows, with the avatars and cards a run offers between acts, which keep 312 sending the pick states as `READY_ENTER_FIGHT`): FUT-11, QST-240
+- [ ] server data (079 "Imaginarium Theater acts and scenes": the inferred opponents, strength and event draw of the Theater's acts): FUT-11, QST-240
 - [ ] server data (079 "Item output limits", the world watcher limit types): QST-292 (the item limits)
 - [ ] server data (079 "Kill-self creature flag"): WLD-422 (test)
 - [ ] server data (079 "Level tag series beyond the client table": the series of the other tags outside the client table, and the initial tags and change cooldowns of the 23 series the live pack carries): WLD-99

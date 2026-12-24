@@ -65,6 +65,7 @@ admin-quest-block-no-exhibition-data = 전시 { $id }에 데이터가 없습니�
 admin-quest-block-unknown-type = 이 서버는 { $name }을(를) 읽을 수 없습니다
 admin-quest-block-unsupported = 이 서버는 { $handler }을(를) 실행하지 않습니다
 admin-quest-block-needs-plugin = { $handler }에는 { $plugin } 플러그인이 필요합니다
+admin-quest-block-holds-player = 단계 { $quest }에 수락 데이터가 없고, 이전 단계가 잠근 것을 다시 풀지 않습니다
 admin-quest-accepted = 임무 { $quest }을(를) 수락했습니다.
 admin-quest-rewind-no-row = 임무 { $quest }은(는) 수락 행이 없는 되감기 단계라서 재접속이나 롤백 시 사라집니다.
 admin-quest-rewind-conds-fail = 임무 { $quest }은(는) 수락 조건이 충족되지 않는 되감기 단계라서 재접속이나 롤백 시 사라집니다.

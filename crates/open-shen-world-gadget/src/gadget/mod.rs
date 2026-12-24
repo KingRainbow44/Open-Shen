@@ -9,9 +9,9 @@ use std::collections::BTreeSet;
 use open_shen_ecs::prelude::*;
 use open_shen_lua::{GadgetScript, ScriptEvent};
 use open_shen_proto::game::{
-    EchoShellInfo, GadgetBornType, GatherGadgetInfo, LifeStateChangeNotify, OfferingInfo,
-    SceneEntityInfo, SceneGadgetInfo, StatueGadgetInfo, VisionType, WorktopInfo, scene_entity_info,
-    scene_gadget_info,
+    DeshretObeliskGadgetInfo, EchoShellInfo, GadgetBornType, GatherGadgetInfo,
+    LifeStateChangeNotify, OfferingInfo, SceneEntityInfo, SceneGadgetInfo, StatueGadgetInfo,
+    VisionType, WorktopInfo, scene_entity_info, scene_gadget_info,
 };
 use open_shen_resources::{ChestDropFixRow, ConfigCommon, GadgetRow, ResourcePack};
 use open_shen_types::{DropId, EntityCategory, EntityId, GadgetId, LifeState, Uid, Vec3};
@@ -49,6 +49,7 @@ use crate::gadget::consts::{GadgetState, GadgetType};
 use crate::gadget::death::DieDrop;
 use crate::gather::{Gather, created_gadget_id, gather_row_for, start_save_refresh};
 use crate::gear::Gear;
+use crate::interact::deshret_obelisk::DeshretObelisk;
 use crate::interact::echo_shell::EchoShell;
 use crate::interact::projector::Screen;
 use crate::interact::ui::UiInteract;
@@ -66,7 +67,7 @@ use crate::platform::{
 };
 use crate::play::MpPlayRewardPoint;
 use crate::roguelike::RoguelikeOperator;
-use crate::snezhnaya_train::SnezhnayaTrain;
+use crate::snezhnaya_train::ride::shown_state;
 use crate::spawn::amber_wind;
 use crate::vehicle::{Vehicle, start_phlogiston};
 
@@ -538,6 +539,13 @@ fn insert_kind(
             let shell = EchoShell { voice_id: voice_id.unwrap_or(0) };
             world.entity_mut(entity).insert(shell);
         }
+        GadgetType::DeshretObeliskGadget
+            if script.and_then(|script| script.interact_id).is_none() =>
+        {
+            let arguments = script.map(|script| script.arguments.clone());
+            let obelisk = DeshretObelisk(arguments.unwrap_or_default());
+            world.entity_mut(entity).insert(obelisk);
+        }
         GadgetType::UIInteractGadget if script.and_then(|script| script.interact_id).is_none() => {
             world.entity_mut(entity).insert(UiInteract);
         }
@@ -555,7 +563,7 @@ fn insert_kind(
         GadgetType::FishPool => crate::fish_pool::attach(world, entity, script),
         GadgetType::CustomGadget => crate::custom_gadget::attach(world, entity, gadget_id),
         GadgetType::CurveMoveGadget => {
-            crate::snezhnaya_train::attach(world, entity, scene, gadget_id)
+            crate::snezhnaya_train::attach(world, entity, scene, gadget_id, script)
         }
         _ => {}
     }
@@ -602,7 +610,9 @@ pub(crate) fn build_member(
     let mut saved_boss_chest = None;
     if let Some(part) = part {
         let restored = restore_part(world, spec, script, part);
-        (state, interact) = (restored.state, restored.interact);
+        if !is_stuck_chest(world, script.gadget_id, state, restored.state) {
+            (state, interact) = (restored.state, restored.interact);
+        }
         saved_chest = restored.chest;
         saved_boss_chest = restored.boss_chest;
     }
@@ -641,6 +651,28 @@ pub(crate) fn build_member(
     start_member(world, spec, gadget);
 
     Ok(gadget)
+}
+
+/// A chest saved in an old script's start state, which nothing in today's script leads out of.
+fn is_stuck_chest(world: &World, gadget_id: GadgetId, script: u32, saved: u32) -> bool {
+    let played = [
+        GadgetState::DEFAULT,
+        GadgetState::CHEST_LOCKED,
+        GadgetState::CHEST_OPENED,
+        // A 'pick one' group shuts the chests nobody picked with it.
+        GadgetState::CHEST_TRAP,
+        GadgetState::GEAR_START,
+    ];
+    let row = world
+        .resource::<GameData>()
+        .0
+        .gadget()
+        .gadgets
+        .get(gadget_id);
+    let is_chest =
+        row.is_some_and(|row| GadgetType::from_name(&row.gadget_type) == GadgetType::Chest);
+
+    is_chest && saved != script && !played.contains(&saved)
 }
 
 /// What a saved part hands back to the spawn that takes it.
@@ -849,6 +881,12 @@ pub(crate) fn scene_gadget_info(world: &World, entity: Entity, info: &mut SceneE
             shell_id: shell.voice_id,
             ..EchoShellInfo::default()
         }))
+    } else if let Some(obelisk) = world.get::<DeshretObelisk>(entity) {
+        let info = DeshretObeliskGadgetInfo {
+            argument_list: obelisk.0.clone(),
+            ..DeshretObeliskGadgetInfo::default()
+        };
+        Some(scene_gadget_info::Content::DeshretObeliskGadgetInfo(info))
     } else if let Some(screen) = world.get::<Screen>(entity) {
         Some(scene_gadget_info::Content::ScreenInfo(screen.info()))
     } else if let Some(operator) = world.get::<RoguelikeOperator>(entity) {
@@ -897,9 +935,7 @@ pub(crate) fn scene_gadget_info(world: &World, entity: Entity, info: &mut SceneE
         mark_flag: gadget.mark_flag,
         draft_id: world.get::<DraftBoard>(entity).map_or(0, |board| board.0),
         platform: platform_info(world, entity),
-        snezhnaya_train_state: world
-            .get::<SnezhnayaTrain>(entity)
-            .map(|train| train.state.clone()),
+        snezhnaya_train_state: shown_state(world, entity),
         content,
         ..SceneGadgetInfo::default()
     };

@@ -50,6 +50,9 @@ pub enum WidgetEffect {
     DetectTreasureSpots {
         material: ItemId,
     },
+    MarkTargets {
+        material: ItemId,
+    },
     ScanEntity {
         entity_id: u32,
     },
@@ -327,6 +330,8 @@ impl WidgetKind {
             _ if self.toggles_ability_group() => !config.cd_after_trigger,
             // `apply_use` starts it from a 7.2 detection, else `SetClientDetectorCoolDownResult`.
             Self::ClientDetector => false,
+            // `seeker::finish_use` starts it once the seam has searched the world.
+            Self::Seeker => false,
             _ => !retract_only,
         }
     }
@@ -448,6 +453,7 @@ pub fn effect_of(
         (WidgetKind::OneoffGatherPointDetector, _) => WidgetEffect::FindGatherPoint { material },
         (WidgetKind::LightStone, _) => WidgetEffect::FindSkyCrystal { material },
         (WidgetKind::TreasureMapDetector, _) => WidgetEffect::DetectTreasureSpots { material },
+        (WidgetKind::Seeker, _) => WidgetEffect::MarkTargets { material },
         (WidgetKind::AttachAbilityGroup | WidgetKind::CaptureAnimal, _) => {
             attach_group::toggle_effect(config, attached)
         }

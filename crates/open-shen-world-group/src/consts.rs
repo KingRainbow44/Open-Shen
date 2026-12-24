@@ -170,6 +170,11 @@ event_types! {
     CharAmusementDungeonAllPlayerEnter = 3201 => "EVENT_CHAR_AMUSEMENT_DUNGEON_ALL_PLAYER_ENTER",
     TrainingFungusSelectDone = 3202 => "EVENT_TRAINING_FUNGUS_SELECT_DONE",
     GalleryPreStart = 3300 => "EVENT_GALLERY_PRE_START",
+    // Our names from here on: the client has only the numbers.
+    ClientAction = 5801 => "EVENT_CLIENT_ACTION",
+    ClientNotify = 5802 => "EVENT_CLIENT_NOTIFY",
+    GroupNotify = 6307 => "EVENT_GROUP_NOTIFY",
+    BrokenIceTile = 7003 => "EVENT_BROKEN_ICE_TILE",
 }
 
 pub const EVENT_TYPE: ConstTable = ConstTable { name: "EventType", members: EVENT_MEMBERS };
@@ -347,6 +352,20 @@ pub const SEAL_BATTLE_TYPE: ConstTable = ConstTable {
     members: &[("KEEP_ALIVE", 0), ("KILL_MONSTER", 1), ("ENERGY_CHARGE", 2)],
 };
 
+/// 7.3's curve kinds, the values of `CurveKind`.
+pub const CURVE_KIND: ConstTable = ConstTable {
+    name: "CurveKind",
+    members: &[
+        ("defaultCurveKind", 0),
+        ("RollerCoaster", 1),
+        ("OceanCurrent", 2),
+        ("ArcLight", 3),
+        ("Maglev", 4),
+        ("MagJump", 5),
+        ("SnezhnayaTrain", 6),
+    ],
+};
+
 /// 3.4 binds seven of the eleven multistage play type codes.
 pub const MULTISTAGE_PLAY_TYPE: ConstTable = ConstTable {
     name: "MultistagePlayType",
@@ -431,6 +450,7 @@ pub const SANDBOX_TABLES: &[ConstTable] = &[
     CHALLENGE_EVENT_MARK_TYPE,
     QUEST_STATE,
     ELEMENT_TYPE,
+    CURVE_KIND,
     SEAL_BATTLE_TYPE,
     MULTISTAGE_PLAY_TYPE,
     MULTISTAGE,
@@ -533,7 +553,7 @@ mod tests {
 
     #[test]
     fn event_type_codes_match_the_official_table() {
-        assert_eq!(EventType::ALL.len(), 131);
+        assert_eq!(EventType::ALL.len(), 135);
         let pinned = [
             (EventType::None, 0),
             (EventType::AnyMonsterDie, 1),
@@ -548,6 +568,10 @@ mod tests {
             (EventType::GalleryPlayerLeaveScene, 120),
             (EventType::PlatformArrival, 2701),
             (EventType::GalleryPreStart, 3300),
+            (EventType::ClientAction, 5801),
+            (EventType::ClientNotify, 5802),
+            (EventType::GroupNotify, 6307),
+            (EventType::BrokenIceTile, 7003),
         ];
         for (event, code) in pinned {
             assert_eq!(event.code(), code, "{event:?}");
@@ -605,7 +629,7 @@ mod tests {
 
     #[test]
     fn the_added_tables_hold_the_official_values_and_are_installed() {
-        let official: [(ConstTable, &[(&str, i64)]); 10] = [
+        let official: [(ConstTable, &[(&str, i64)]); 11] = [
             (QUEST_STATE, QUEST_STATE.members),
             (
                 CHALLENGE_EVENT_MARK_TYPE,
@@ -628,6 +652,18 @@ mod tests {
                     ("Ice", 5),
                     ("Wind", 7),
                     ("Rock", 8),
+                ],
+            ),
+            (
+                CURVE_KIND,
+                &[
+                    ("defaultCurveKind", 0),
+                    ("RollerCoaster", 1),
+                    ("OceanCurrent", 2),
+                    ("ArcLight", 3),
+                    ("Maglev", 4),
+                    ("MagJump", 5),
+                    ("SnezhnayaTrain", 6),
                 ],
             ),
             (

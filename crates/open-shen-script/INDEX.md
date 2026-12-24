@@ -23,7 +23,8 @@ unbound name.
   `OwnerFromGroup`, `SpecificGroup` and `AbilityGroupSourceGroup` (the call's `source_group`) calls
   on group functions, with the float params, the
   invoking uid and the source and target ids; `CurChallengeGroup`, `CurGalleryControlGroup` and
-  `CurScenePlay` on world-group's `cur_play_groups`; only the types official reads it for need a
+  `CurScenePlay` on world-group's `cur_play_groups`; `LevelBankZoneContainsGroup` on
+  every loaded group that defines the function; only the types official reads it for need a
   source; other call types run nothing.
 - `src/call/exec.rs`: `ExecuteGroupLua` and `ExecuteActiveGroupLua`, the nested call through
   `ENVS_REGISTRY` with a pushed `CallFrame`.
@@ -60,9 +61,10 @@ unbound name.
   `AssignPlayerUidOpNotify` (`NormalUidOpNotify` to each `target_uid_list` uid in the scene; all
   five keys required, as official's one `getTableValue`),
   `SendServerMessageByLuaKey` (always -1, no lua key map), `StopReminder` (0),
-  `SetLimitOptimization` and `EnterCurve` (-1 for a uid not in the scene, else 0), all sending
-  nothing, as the 7.2 client's 4838 handler shows a reminder rather than stopping one and 7.2 has
-  no command for `SetLimitOptimizationNotify` or for entering a curve, `ScenePlaySound`,
+  `SetLimitOptimization` (-1 for a uid not in the scene, else 0), both sending nothing, as the
+  7.2 client's 4838 handler shows a reminder rather than stopping one and 7.2 has no command for
+  `SetLimitOptimizationNotify`, `EnterCurve` (each `CurveKind` through its own message, an ocean
+  current without one), `ScenePlaySound`,
   `NotifyAllPlayerPerformOperation`,
   `SetPlayerInteractOption`, `SetEnvironmentEffectState` and the two camera looks, a delayed
   look waiting as `PendingCameraLook` on the scene, the template look leaving its timing to the

@@ -152,6 +152,42 @@ server's console, or, with `[game.console] chat = true`, send it to the Server c
 from an account holding `command.recharge`, and `command.recharge.others` to target another
 player.
 
+## Battle pass seasons (`[game.shop]`)
+
+The battle pass runs without any setup. The resource pack dates its seasons, and the server
+continues the series: each season starts six weeks after the one before, and the newest season
+repeats when the pack holds no later one.
+
+> [!NOTE]
+> The automatic season needs the resource pack released with 0.1.9 or a newer one. Older packs carry
+> no season dates, so on them the battle pass runs only with a calendar entry.
+
+```toml
+[game.shop]
+automatic_battle_pass = true   # the default
+```
+
+A calendar entry replaces the season of the pack while the entry is open:
+
+```sh
+eu-cli activity calendar set battle-pass 1 7300 2027-01-01T04:00:00Z 2027-02-12T04:00:00Z
+```
+
+The arguments are the season ID, the row ID in `BattlePassScheduleExcelConfigData.json`, the start
+and the end, in RFC 3339. The `eu-cli` alias is described in
+[ADMINISTRATION.md](ADMINISTRATION.md#split-layout-the-cli-service).
+
+> [!IMPORTANT]
+> A new season ID starts the pass over: level, claimed rewards and the purchased track are reset
+> for every player. The same happens when an entry opens in the middle of a season of the pack.
+
+When the entry ends, the season of the pack takes over and the pass starts over for every player.
+When the entry is removed before its end, players who used the pass during that season keep their
+progress.
+
+With `automatic_battle_pass = false`, the battle pass runs only while a calendar entry is open, and
+a server without one shows no battle pass.
+
 ## Quest conditions the server cannot read (`[game.quest]`)
 
 Some quest steps wait on a condition the server cannot evaluate yet: a newer condition type, or

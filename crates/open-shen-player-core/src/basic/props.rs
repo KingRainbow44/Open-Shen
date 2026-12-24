@@ -62,8 +62,10 @@ pub enum PlayerProp {
     IsDiveable = 10048,
     MaxDiveStamina = 10049,
     CurPersistDiveStamina = 10050,
+    IsAutoLockFiveStarReliquary = 10052,
     RoleCombatCoin = 10053,
     CurPhlogiston = 10054,
+    ReliquaryTemporaryExp = 10055,
     MusicGameBookCoin = 10058,
     BeyondCostumeTransCoin = 10061,
     WaitSubBeyondCostumeTransCoin = 10062,
@@ -86,7 +88,7 @@ pub enum PropOwner {
 }
 
 impl PlayerProp {
-    pub const ALL: [Self; 52] = [
+    pub const ALL: [Self; 54] = [
         Self::LastChangeAvatarTime,
         Self::MaxSpringVolume,
         Self::CurSpringVolume,
@@ -130,8 +132,10 @@ impl PlayerProp {
         Self::IsDiveable,
         Self::MaxDiveStamina,
         Self::CurPersistDiveStamina,
+        Self::IsAutoLockFiveStarReliquary,
         Self::RoleCombatCoin,
         Self::CurPhlogiston,
+        Self::ReliquaryTemporaryExp,
         Self::MusicGameBookCoin,
         Self::BeyondCostumeTransCoin,
         Self::WaitSubBeyondCostumeTransCoin,
@@ -201,8 +205,10 @@ impl PlayerProp {
             Self::IsDiveable => "IS_DIVEABLE",
             Self::MaxDiveStamina => "MAX_DIVE_STAMINA",
             Self::CurPersistDiveStamina => "CUR_PERSIST_DIVE_STAMINA",
+            Self::IsAutoLockFiveStarReliquary => "IS_AUTO_LOCK_FIVE_STAR_RELIQUARY",
             Self::RoleCombatCoin => "PLAYER_ROLE_COMBAT_COIN",
             Self::CurPhlogiston => "CUR_PHLOGISTON",
+            Self::ReliquaryTemporaryExp => "RELIQUARY_TEMPORARY_EXP",
             Self::MusicGameBookCoin => "PLAYER_MUSIC_GAME_BOOK_COIN",
             Self::BeyondCostumeTransCoin => "PLAYER_BEYOND_COSTUME_TRANS_COIN",
             Self::WaitSubBeyondCostumeTransCoin => "PLAYER_BEYOND_WAIT_SUB_COSTUME_TRANS_COIN",
@@ -740,8 +746,10 @@ mod tests {
             ("IS_DIVEABLE", 10048),
             ("MAX_DIVE_STAMINA", 10049),
             ("CUR_PERSIST_DIVE_STAMINA", 10050),
+            ("IS_AUTO_LOCK_FIVE_STAR_RELIQUARY", 10052),
             ("PLAYER_ROLE_COMBAT_COIN", 10053),
             ("CUR_PHLOGISTON", 10054),
+            ("RELIQUARY_TEMPORARY_EXP", 10055),
             ("PLAYER_MUSIC_GAME_BOOK_COIN", 10058),
             ("PLAYER_BEYOND_COSTUME_TRANS_COIN", 10061),
             ("PLAYER_BEYOND_WAIT_SUB_COSTUME_TRANS_COIN", 10062),

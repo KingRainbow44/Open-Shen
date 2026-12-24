@@ -16,14 +16,14 @@ use open_shen_proto::game::{
     SetPlayerBornDataReq, VisionType, WorldDataNotify, prop_value,
 };
 use open_shen_proto::{MessageKind, Packet};
-use open_shen_resources::{AvatarTables, OpenStateRow, Table};
+use open_shen_resources::{AvatarTables, OpenStateRow, ScenePoints, SceneRow, SceneTables, Table};
 use open_shen_transport::proto::{
     LocatePlayersReq, LocatePlayersRsp, PlayerLocation as Located, PlayerPresence, SavePlayerRsp,
     SaveResult, TransferTarget, TunnelSessionOpen,
 };
 use open_shen_transport::tunnel::TunnelEvent;
 use open_shen_types::Retcode;
-use open_shen_types::{DungeonId, SceneId, Uid, UnixMillis, Vec3};
+use open_shen_types::{DungeonId, SceneId, SceneType, Uid, UnixMillis, Vec3};
 use open_shen_world_dungeon::def::DungeonKind;
 use open_shen_world_dungeon::{DungeonDef, DungeonScene};
 use open_shen_world_scene::enter::{
@@ -161,6 +161,24 @@ pub(crate) fn close_co_op(world: &mut World) {
 
     let mut pack = fixture_pack();
     pack.set_avatar(avatars);
+    world.resource_mut::<GameData>().0 = Arc::new(pack);
+}
+
+/// Leaves `scene` as the pack's only one, with the points `file` holds.
+pub(crate) fn lay_points(
+    world: &mut World,
+    scene: SceneId,
+    scene_type: SceneType,
+    file: ScenePoints,
+) {
+    let row = SceneRow { id: scene, scene_type, ..SceneRow::default() };
+
+    let mut pack = fixture_pack();
+    pack.set_scene(SceneTables {
+        scenes: Table::from_rows("scenes", vec![row]).unwrap(),
+        points: [(scene, file)].into(),
+        ..SceneTables::default()
+    });
     world.resource_mut::<GameData>().0 = Arc::new(pack);
 }
 

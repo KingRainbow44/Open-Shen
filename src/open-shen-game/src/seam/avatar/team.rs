@@ -5,18 +5,22 @@ use open_shen_player_core::avatar::by_guid_with_trials;
 use open_shen_player_core::team::counters::notify_counters;
 use open_shen_player_core::team::facts::WorldFacts;
 use open_shen_player_core::team::{
-    TeamId, TeamRules, Teams, add_backup, change_avatar, choose_team, del_backup, lock, rename,
-    replace_current, revived_share, set_mp_team, set_mp_team_after_revive, set_up_team, specified,
+    TeamId, TeamRules, Teams, add_backup, change_avatar, choose_team, del_backup, lock, move_team,
+    rename, replace_current, revived_share, set_dungeon_team, set_mp_team,
+    set_mp_team_after_revive, set_up_team, specified,
 };
 use open_shen_proto::game::{
     AddBackupAvatarTeamReq, AddBackupAvatarTeamRsp, ChangeAvatarReq, ChangeAvatarRsp,
     ChangeMpTeamAvatarReq, ChangeMpTeamAvatarRsp, ChangeTeamNameReq, ChangeTeamNameRsp,
     ChooseCurAvatarTeamReq, ChooseCurAvatarTeamRsp, DelBackupAvatarTeamReq, DelBackupAvatarTeamRsp,
-    Retcode, SetUpAvatarTeamReq, SetUpAvatarTeamRsp,
+    MoveTeamReq, MoveTeamRsp, PersistentDungeonSwitchAvatarReq, PersistentDungeonSwitchAvatarRsp,
+    QuestDungeonSwitchAvatarReq, QuestDungeonSwitchAvatarRsp, Retcode, SetUpAvatarTeamReq,
+    SetUpAvatarTeamRsp,
 };
 use open_shen_types::{Guid, LifeState, SceneId};
 use open_shen_world_combat::{Life, saved_view};
-use open_shen_world_dungeon::tower;
+use open_shen_world_dungeon::instance::dungeon_of;
+use open_shen_world_dungeon::{DungeonScene, tower};
 use open_shen_world_scene::enter::{ScenePresence, in_dungeon, is_entering};
 use open_shen_world_scene::events::{SceneInitFinished, SceneTeamChanged};
 use open_shen_world_scene::info::InfoHooks;
@@ -40,8 +44,11 @@ pub(in crate::seam) fn register(r: &mut Registrar) {
     r.on_request(change_avatar_req);
     r.on_request(add_backup_avatar_team);
     r.on_request(del_backup_avatar_team);
+    r.on_request(move_avatar_team);
     r.on_request(change_team_name);
     r.on_request(change_mp_team_avatar);
+    r.on_request(switch_persistent_dungeon_team);
+    r.on_request(switch_quest_dungeon_team);
     r.on_event(counters_after_scene_init);
     r.on_event(counters_after_team_change);
 }
@@ -190,6 +197,16 @@ fn del_backup_avatar_team(
     }
 }
 
+fn move_avatar_team(world: &mut World, ctx: &HandlerCtx, req: MoveTeamReq) -> MoveTeamRsp {
+    let (from, to) = (TeamId(req.from_team_id), TeamId(req.to_team_id));
+    MoveTeamRsp {
+        retcode: retcode(move_team(world, ctx.player, from, to)),
+        from_team_id: req.from_team_id,
+        to_team_id: req.to_team_id,
+        ..MoveTeamRsp::default()
+    }
+}
+
 fn change_team_name(
     world: &mut World,
     ctx: &HandlerCtx,
@@ -235,6 +252,61 @@ fn change_mp_team_avatar(
         retcode: retcode(result),
         ..ChangeMpTeamAvatarRsp::default()
     }
+}
+
+fn switch_persistent_dungeon_team(
+    world: &mut World,
+    ctx: &HandlerCtx,
+    req: PersistentDungeonSwitchAvatarReq,
+) -> PersistentDungeonSwitchAvatarRsp {
+    let lead = req.cur_avatar_guid;
+    let result = switch_dungeon_team(world, ctx.player, &req.avatar_team_guid_list, lead);
+
+    PersistentDungeonSwitchAvatarRsp {
+        avatar_team_guid_list: req.avatar_team_guid_list,
+        cur_avatar_guid: lead,
+        retcode: retcode(result),
+        ..PersistentDungeonSwitchAvatarRsp::default()
+    }
+}
+
+fn switch_quest_dungeon_team(
+    world: &mut World,
+    ctx: &HandlerCtx,
+    req: QuestDungeonSwitchAvatarReq,
+) -> QuestDungeonSwitchAvatarRsp {
+    let lead = req.cur_avatar_guid;
+    let result = switch_dungeon_team(world, ctx.player, &req.avatar_team_guid_list, lead);
+
+    QuestDungeonSwitchAvatarRsp {
+        avatar_team_guid_list: req.avatar_team_guid_list,
+        cur_avatar_guid: lead,
+        retcode: retcode(result),
+        ..QuestDungeonSwitchAvatarRsp::default()
+    }
+}
+
+/// The team page of a dungeon's checkpoint, which leaves the saved teams alone.
+fn switch_dungeon_team(
+    world: &mut World,
+    player: Entity,
+    guids: &[u64],
+    lead: u64,
+) -> Result<(), Retcode> {
+    let has_checkpoints = dungeon_of(world, player)
+        .and_then(|scene| world.get::<DungeonScene>(scene))
+        .is_some_and(|instance| instance.def.kind.has_team_checkpoints());
+    if !has_checkpoints {
+        return Err(Retcode::FAIL);
+    }
+
+    check_free_to_change(world, player)?;
+    let guids: Vec<Guid> = guids.iter().copied().map(Guid).collect();
+    let dead = dead_avatars(world);
+
+    set_dungeon_team(world, player, &guids, Guid(lead), |avatar| {
+        !dead.contains(&avatar)
+    })
 }
 
 /// Adds a revived avatar to the co-op share.
@@ -310,6 +382,11 @@ fn check_safe_state(world: &mut World, player: Entity) -> Result<(), Retcode> {
         return Err(Retcode::IS_IN_DUNGEON);
     }
 
+    check_free_to_change(world, player)
+}
+
+/// `check_safe_state` for a dungeon that lets its team change.
+fn check_free_to_change(world: &mut World, player: Entity) -> Result<(), Retcode> {
     if is_entering(world, player) {
         return Err(Retcode::AVATAR_NOT_ON_SCENE);
     }
@@ -492,6 +569,31 @@ mod tests {
         world.entity_mut(scene).insert(TowerRun::new(HOST, plan));
 
         assert_eq!(check_set_up(&mut world, host), Err(Retcode::IN_TOWER_LEVEL));
+    }
+
+    #[test]
+    fn only_a_dungeon_with_team_checkpoints_lets_its_team_change() {
+        let mirror = DungeonKind::from_name("DUNGEON_BIGWORLD_MIRROR");
+        let cases = [
+            (DungeonKind::Plot, Retcode::AVATAR_NOT_EXIST_IN_TEAM),
+            (DungeonKind::Dreamland, Retcode::AVATAR_NOT_EXIST_IN_TEAM),
+            (mirror, Retcode::AVATAR_NOT_EXIST_IN_TEAM),
+            (DungeonKind::DailyFight, Retcode::FAIL),
+            (DungeonKind::Tower, Retcode::FAIL),
+        ];
+
+        for (kind, code) in cases {
+            let (mut world, host, team) = host_led_by_the_second();
+            set_mode(&mut world, WorldMode::Single);
+            place_field(&mut world, &team, &team, team[1]);
+            testing::into_dungeon(&mut world, host, kind.clone());
+            let facts = WorldFacts { in_dungeon: true, ..WorldFacts::default() };
+            world.entity_mut(host).insert(facts);
+
+            // An empty team gets past the dungeon check and fails on its missing lead.
+            let refused = switch_dungeon_team(&mut world, host, &[], 1);
+            assert_eq!(refused, Err(code), "{kind:?}");
+        }
     }
 
     #[test]

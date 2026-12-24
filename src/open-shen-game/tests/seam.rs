@@ -9,13 +9,15 @@ use open_shen_ecs::seam::{Equipment, EquippedBy};
 use open_shen_lua::{BlockGroupEntry, BossChestConfig, GadgetScript, GroupScript, InitConfig};
 use open_shen_player_core::avatar::{AddNotify, ObtainOutcome, obtain};
 use open_shen_player_core::dungeon_records::dungeon_boss_chest_full;
-use open_shen_player_core::item::{ActionReason, BagLimits, ItemStacks, count, grant};
+use open_shen_player_core::item::{
+    ActionReason, BagLimits, EquipInit, ItemStacks, count, grant, grant_equipment,
+};
 use open_shen_proto::Command;
 use open_shen_proto::game::{
     ActionReasonType, BossChestInfo, GadgetBornType, GadgetInteractReq, GadgetInteractRsp,
     InterOpType, InteractType, Retcode, SceneEntityAppearNotify, UseItemReq, UseItemRsp,
-    VisionType, WearEquipReq, WearEquipRsp, WeeklyBossResinDiscountInfo, scene_entity_info,
-    scene_gadget_info,
+    VisionType, WearEquipReq, WearEquipRsp, WearReliquaryPlanReq, WearReliquaryPlanRsp,
+    WeeklyBossResinDiscountInfo, scene_entity_info, scene_gadget_info,
 };
 use open_shen_resources::{
     Area, CountRange, DropEntry, DropRow, DropTables, PackDir, ResourcePack, ResourcesConfig, Table,
@@ -60,6 +62,9 @@ const BENNETT: AvatarId = AvatarId(10000032);
 const FRIED_EGG: ItemId = ItemId(108300);
 /// Used on gain: 3 energy for a Cryo avatar, 1 for another, before the team ratios.
 const CRYO_PARTICLE: ItemId = ItemId(2022);
+/// Five-star pieces of one set, with three sub stats each.
+const GLADIATOR_FLOWER: ItemId = ItemId(75543);
+const GLADIATOR_PLUME: ItemId = ItemId(75523);
 /// `SceneObj_Chest_Default_Lv1`, typed `Chest`.
 const COMMON_CHEST: GadgetId = GadgetId(70211101);
 /// `GadgetInteractExcelConfigData` row 1: costs one of item 100001.
@@ -288,6 +293,16 @@ impl Field {
         let line = ItemCount { item, count };
         grant(&mut self.world, player, &[line], reason);
         self.settle();
+    }
+
+    fn grant_relic(&mut self, item: ItemId) -> Entity {
+        let player = self.player();
+        let init = EquipInit::NEW_RELIQUARY;
+        let report = grant_equipment(&mut self.world, player, item, init);
+        let guid = report.obtained[0].guid.unwrap();
+        self.settle();
+
+        self.world.resource::<GuidIndex>().get(guid).unwrap()
     }
 
     fn held(&self, item: ItemId) -> u32 {
@@ -578,6 +593,7 @@ fn chest_script(pos: Vec3, drop: DropId) -> GadgetScript {
         fishing_areas: Vec::new(),
         guest_ban_drop: 0,
         crucible_config: None,
+        server_global_values: BTreeMap::new(),
     }
 }
 
@@ -600,6 +616,28 @@ fn wearing_equipment_updates_both_avatars_when_swapping() {
     assert_eq!(field.weapon(bennett), kaeya_sword);
     assert_eq!(field.wearer(bennett_sword), kaeya);
     assert_eq!(field.wearer(kaeya_sword), bennett);
+}
+
+#[test]
+fn a_plan_wears_every_listed_artifact_and_keeps_the_worn_one() {
+    let Some(pack) = pack_dir() else { return };
+    let mut field = Field::new(&pack);
+    let kaeya = field.kaeya;
+    let relics = [GLADIATOR_FLOWER, GLADIATOR_PLUME].map(|item| field.grant_relic(item));
+    let guids = relics.map(|relic| field.guid(relic).0);
+    let avatar_guid = field.guid(kaeya).0;
+    let wear = |guids: &[u64]| WearReliquaryPlanReq {
+        avatar_guid,
+        equip_guid_list: guids.to_vec(),
+        ..WearReliquaryPlanReq::default()
+    };
+
+    let first: WearReliquaryPlanRsp = field.request(wear(&guids[..1]));
+    let both: WearReliquaryPlanRsp = field.request(wear(&guids));
+
+    assert_eq!([first.retcode, both.retcode], [Retcode::SUCC.0; 2]);
+    let worn = field.world.get::<Equipment>(kaeya).unwrap().relics;
+    assert_eq!(worn[..2], relics.map(Some));
 }
 
 #[test]

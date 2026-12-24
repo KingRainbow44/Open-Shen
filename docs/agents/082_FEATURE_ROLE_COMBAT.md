@@ -47,6 +47,10 @@ Theater's dungeons in co-op. The overlay round rolls each act's level at the cas
 Theater's dungeons in co-op. Round 6 handles the client's back to rest request (29278) and maps the
 act settle's extra targets (677's field 5). Rewards, rentals, cards and settings are later rounds.
 
+The 7.3 run ("The run on 7.3" at the end) replaces the act table, the act roll, the refused
+between-acts steps and the refused round rewards above. Where an older section disagrees with it,
+it wins; the older sections stay for their client reads.
+
 ## The client module
 
 The client keeps the Theater in one module class, `KNHOHKIKNEC` (7.2 names, version-specific),
@@ -1429,12 +1433,10 @@ readings stay open (open question 4).
 
 ## Server-only data
 
-The Theater's act scenes and their scripts, the dungeon each act enters, the monster roll per act,
-the opening coin, each act's coin and the rewards actually paid are only on the official server:
-`079#imaginarium-theater-acts-and-scenes`. The dungeon, scene, waves and coin entries per act land
-in `Server/RoleCombatAct.json`; a pack without it enters no act. The levels each act rolls from
-land in `Server/RoleCombatActRoll.json`; without it each act enters its first row. The rewards
-are the client's tables, not server-only (see "Crate and data").
+Which opponents stand where in an act, its stage and its strength are only on the official
+server (`079#imaginarium-theater-acts-and-scenes`). The pack infers them for every season and
+difficulty in `Server/RoleCombatLevelFight.json` and `Server/RoleCombatRound.json`; a pack without
+them enters no act. Levels, coin and rewards are the client's tables.
 
 ## In-game checks
 
@@ -1843,6 +1845,34 @@ Events entry, and none goes out while 4700 is closed.
 - Act 1's win is reachable only through `rolecombat win` until the act scenes' group scripts
   land (079).
 
+## Envisaged Echoes
+
+The character challenges behind the canvas in the Theater's lounge, 7.3's `CharMaster` module
+(`IAONJHKOEMH`). Plan 102 holds the audit that found it unanswered.
+
+- **Stages** (`CharMasterLevelExcelConfigData`, 25): one character each, a dungeon of play type
+  `DUNGEON_CHAR_MASTER` (10001 to 10025), the companions it lends, one or more phases, and a reward whose
+  only item is the character's Echo.
+- **Keys**: at most 4 held; two a season, opened by the best act of an ended run (acts 6 and 10,
+  `CharMasterKeyExcelConfigData`). A stage costs 2 keys to unlock and needs its character at level 90 and
+  friendship 8. All from `CharMasterOverallExcelConfigData`.
+- **Requests** (7.3): data 5323, take key 28536, unlock 25073, viewed 6492, marks 5332 and 981, preview
+  9074 and 8211, start 23128, restart 24595, next phase 26064, stage notifies 198 and 24388; the settle's
+  own detail carries the clear time, the first clear and the reward.
+- `src/echo/` holds the keys, stages and rules; the game's seam `role_combat/echo/` the dungeon, the team
+  and the waves.
+
+Assumptions, none read from the client or a table:
+- A key of a season left unclaimed is lost when the season turns.
+- The waves of a phase come from the pack's `CharMasterPhase` overlay, itself inferred from the order of
+  config ids in the stage's groups. A phase without a wave is passed over; a stage without any (1, 2, 4
+  and 5) can be entered and left, not won.
+- No time limit applies, since none is known.
+- Six replies that hold only a retcode are paired by order with their requests: their handlers are equal,
+  so a wrong pair shows no difference.
+
+Missing data: 079 "Envisaged Echoes stage scenes".
+
 ## Progress
 
 - [11-28-2026] (00:36:25) Recovery on `docs/role-combat-recovery`: 101 Theater messages found
@@ -2122,6 +2152,10 @@ Events entry, and none goes out while 4700 is closed.
   second list is `extra_id_list`, the same 7.2 field. Tests seen failing first. In-game: FUT-11's
   between-acts check reworded, not run.
 
+- [12-24-2026] (00:45:00) First playable run on `feat/theater-acts`, see "The run on 7.3".
+  Tested on the 7.3 pack: feature-role-combat 96, resources 8, game 46 (role combat and index
+  filters). In-game: FUT-11's list is rewritten and none of it has been run.
+
 ## Between acts and the reward claims
 
 Built 12-03-2026 from "The select and claim requests". Every request the event page's flow, the
@@ -2168,3 +2202,148 @@ claim checks.
   `a_coin_change_sends_the_new_coin_with_its_reason_and_in_the_run`,
   `a_coin_change_sends_its_notify_then_the_run`; game's two console win tests read the run's
   coin from 312. No FUT-11 in-game check was ticked, so none is unticked.
+
+## The run on 7.3
+
+Built on `feat/theater-acts`. The 7.3 client and its tables are the source; 7.2 only lends names.
+
+### Acts
+
+- A difficulty row (`RoleCombatDifficultyExcelConfigData`) holds the rounds (3, 6, 8, 10, 10), the
+  opening coin, the least alternates and how many past them pay 30 coin each, the fight pool and,
+  on the fifth difficulty, the arcana pool. A round's `RoleCombatFightRule` weights level tags,
+  and any `RoleCombatLevel` row with the drawn tag may be the act.
+- So the server rolls each round itself (`fight/level.rs`) and no act table exists. The round
+  after is rolled when the last one is won, as its events have to show it.
+- A round offers several acts to choose from: its rule's ordinary levels, up to the difficulty's
+  `FFOGNOJKBIN` (2 or 3), and now and then the rule's elite level in place of one of them. A boss
+  round has a single level.
+- `Server/RoleCombatLevelFight.json` (one row per preview and level type: waves or a stream, time
+  limit, seconds per kill) and `Server/RoleCombatRound.json` (one row per difficulty and round:
+  dungeon, group, strength affixes) carry the rest. The opponents are the client's own preview of
+  the level, so they match what the event page shows.
+- The level type picks the challenge, which the group system judges: every opponent (types 1, 2,
+  5, 11, 12, 13), within a limit (6), the monolith until the countdown ends (3, 4, 7, 8), every
+  opponent or the end of the limit (9, 10), survival (14). The countdown starts once the client is
+  in the scene. A win settles the dungeon by itself.
+- Arcana acts open at the round their rule names and stay open until won. They count apart from
+  the rounds and never end the run.
+
+### Between acts
+
+- A won act pays the level's coin, the finished targets' coin and any cache bonus, spends one of
+  two vigor of each team member, and gives the round's star when every target is finished.
+- `READY_SELECT_AVATAR`: the act end page offers up to two alternates, and the picked one joins
+  the Principal Cast. Starting on without a pick takes the first.
+- `READY_SELECT_CARD`: the event page asks for its queue with 25191 when 312 carries none. The
+  queue is the round's fights, the open arcana fights, then other events until the round's own
+  fights and they number `FFOGNOJKBIN` plus `LHGLDEKBFNA`, five on the last two difficulties. The
+  flag on 25191 rerolls the other events for one refresh. 6253 picks an event and pays it, 26711
+  takes a card.
+- An event's `quality` is the variant the client titles apart: a companion is 1 random, 2 of an
+  element (its `tag_list` holds a `RoleCombatAvatarTag`), 3 an invitation; a Mystery Cache is 1 plain
+  and shows as free with cost 0, 2 rare. The caches' own effect rows name the same numbers: quality,
+  cards, picks and cost, as in `1,2,1,80` and `2,2,15`.
+- The client builds every entry of the queue through its `fight` and throws on one without it, which
+  leaves the whole page blank, so companions and caches carry an empty one. It takes a battle's
+  level from the entry's first card (kind 1, the level's id), not from `fight`.
+- The client drops the die prompt (7907) in an act, dungeon type 83, so a fallen team loses the act
+  at once and the act end page offers the retry. An earlier build waited for a prompt's answer.
+- A restart loads the scene the player already stands in, which raises no `EnteredScene`; the act's
+  challenge begins on `TransferFinished`, which every arrival raises.
+- `fight` also counts an event's cards: 10 (7.3) how many it offers, 5 how many there are. The
+  companion page opens that many card slots, none on 0, and the detail page prints both. An event
+  without a card to take is refused before it is paid, and a save that holds one gets the cost back.
+- The coin on a battle's card is 13 (7.3) of the current act message, the level row's own coin.
+- Picking a battle sends `READY_ENTER_FIGHT` with that act as `level_id` and `cur_level`, and no
+  picked event: the page has no view for a battle at `cur_case_index`. Another event may still be
+  picked until the act is entered. In `READY_SELECT_CARD` both fields name the round's first act,
+  which the team page shows.
+- `READY_ENTER_FIGHT` also stands from arriving in an act until it is won.
+  `WAIT_ALL_FINISH`, `ALL_FINISH` and the
+  empty run follow the last win as before.
+- The Principal Cast is the pick's own characters among the season's six opening ones, plus the
+  guests. Everyone else is an alternate.
+- Guests are lent as trials in the lounge and on the stage, because the team page looks each
+  entry's guid up among the avatars the client holds. That answers open question 37.
+
+### Blessings
+
+Brilliant Blessings, event kind 5. They replaced the Wondrous Boons (kind 3) once difficulties
+named their blessings (`JLAKFOGFEEF`, three `RoleCombatBuildGroupDesc` ids, from difficulty 10 on).
+
+- A blessing has four steps (`RoleCombatBuildTag`, 60 coin each): its origin, one of two paths, its
+  evolution, then one of two ends of the path taken (`AMPECLJDNIC` names the path). An event offers
+  one blessing's next step, its `tag_list` the step's row, its cards the `RoleCombatBuild` rows.
+- 312 lists the builds taken among the selected cards (kind 5), each blessing with its step in
+  `build_level_list`, and the Blessing Level in `total_build_level`. The client computes neither.
+- The Blessing Level is one per build taken, plus `HIHIABHMJNG` (2) for each alternate past the
+  difficulty's count, up to 35.
+- In an act the team entity carries the ability group of each blessing taken and
+  `ActivityAbility_RoleCombat_BlessingRestrain`. The abilities attach `_OnTeam` modifiers to
+  themselves and read their values from the team, so both sit there. The values are the builds' own
+  (`LHCBEKPABNF`, a later build switching an earlier one off), `SGV_RoleCombat_Blessing_TotalLevel`
+  for the level (800 HP, 50 ATK, 50 DEF and 20 Elemental Mastery each) and
+  `SGV_RoleCombat_Blessing_Amount`, one per evolution, which strengthens every base effect.
+- A special guest star (`DJJFLFAGABA` of the season's cast config) also carries
+  `ActivityAbility_RoleCombat_BlessingRestrain_Special`, the level's attributes once more.
+- The values are seeded as the act's team entity spawns; the groups go on when the player joins the
+  act and off when it leaves.
+
+### Rewards and records
+
+- The season's record keeps the best run (rounds, then stars), the arcana acts won, the taken
+  rewards and the counts over all seasons, and fills 163 and 28867. A new season starts it over.
+- 5824 pays each round of the best run once from `RoleCombatReward` (reason 117).
+
+The act end page has no text for `forbid_reason` 0 without alternates to pick, so the last act sends
+3 ("0 Alternate Cast members"), or 1 when everyone has joined.
+
+### Assumed, each in one place
+
+| What | Value | Where |
+|---|---|---|
+| Opponents' waves, places, stream size, countdowns without a known act | inferred per level type | `Server/RoleCombatLevelFight.json` in the pack, marked inferred |
+| Strength affixes of a round without a known act | the nearest known round's | `Server/RoleCombatRound.json`, marked inferred |
+| Alternates offered after a win | 2 | `REWARD_AVATARS` |
+| Acts and events in a queue, free rerolls | the difficulty row's `FFOGNOJKBIN`, `LHGLDEKBFNA` and `PBGGIJOGJEI` | `excel/role_combat.rs` |
+| How often a round offers its elite level | 10 in 100 as the older seasons' rules weight it, 30 on the fifth difficulty | `ELITE_PERCENT`, `ARCANA_ELITE_PERCENT` |
+| Which kind an event is | companion 6, invitation 1, blessing 4, plain cache 2, rare cache 1, among those with something to offer | `COMPANION_WEIGHT` and its neighbours |
+| Cards and cost of an event | companion 2 for 80, invitation 6 for 100, plain cache 2 for free, rare cache 2 for 40 | `COMPANION` and its neighbours |
+| Which caches are rare | tags 200 to 299 and 2000 to 2999 | `is_rare` |
+| The strength value of a blessing | one per evolution taken, up to 3 | `STRENGTH_VALUE` |
+| A cast below the difficulty's size | accepted, the client's page checks it | `Cast::split` |
+| A record's better run | more rounds, then more stars | `SeasonRecord::count` |
+
+Human decisions taken as recommended: the run's states as above (question 9), and End Challenge,
+Continue Combat and check end as the agent picks of question 35.
+
+### Answered open questions
+
+- 4: field 1 is the rounds won, 15 (7.2) the star rounds, 555 marks an arcana act, 8 is the
+  refresh count of the offered alternates.
+- 8: the row's 2, 6, 10, 16 and 22 are the least alternates beside the six opening characters.
+- 24 and 25: the act list holds the arcana acts alone, and its bool at 11 is the act's star.
+- 30: see the season record above; the names are in the protocol's
+  `RoleCombatScheduleDetail`.
+- 37: a guest's own trial guid, once it is lent.
+
+### Left to build
+
+1. The caches with effects `ChanceEffect` doesn't read, which are never drawn, and the companions of
+   one element (quality 2).
+2. Wondrous Boons (kind 3) only matter for difficulties 1 to 9, the seasons before blessings, which
+   no season rule brings back. Nothing is planned for them.
+3. Medal rewards (29629, reason 131, medal counts 3, 6, 9 and 12) and one-off rewards (26127,
+   reason 118, one per round ever reached, plus the arcana ones). Both still answer
+   `ROLE_COMBAT_NOT_RECORD`.
+4. The run's result page (677's `act_result`) carries the difficulty alone: its `level_list`, the
+   arcana acts, has no base name yet. The run-end summary (20120) carries them.
+5. Friend rentals, the personal settings, and the coin an event sometimes gives back.
+
+### Tests
+
+`feature-role-combat` covers the roll, waves, targets, run, events, record, claims and save part;
+the game seam covers which challenge an act begins and how it settles. The resources test
+`every_act_of_every_theater_difficulty_has_a_fight_in_the_real_pack` walks every season of a real
+pack. In-game: FUT-11.

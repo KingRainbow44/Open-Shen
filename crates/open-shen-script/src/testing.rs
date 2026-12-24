@@ -16,6 +16,7 @@ use open_shen_types::{
     AvatarId, EntityCategory, EntityId, GadgetId, GroupId, Guid, ItemId, ItemType, MonsterId,
     SceneId, SceneType, Uid, UnixMillis, Vec2, Vec3,
 };
+use open_shen_world_ability::exec::lua::UnscriptedLuaCall;
 use open_shen_world_group::consts::{EventType, SANDBOX_TABLES};
 use open_shen_world_group::event::{GroupEvent, GroupTarget, PlayerActionMarked, raise};
 use open_shen_world_group::group::{FromGroup, GroupOrigin, MemberKind};
@@ -113,11 +114,21 @@ const TEST_PLUGIN: Plugin = Plugin {
                 arrival_point: |_, _, _| None,
             });
             world.resource_mut::<VmInstallers>().0.push(install_probe);
+            world.init_resource::<Unscripted>();
         });
 
         r.on_event(log_marked_action);
+        r.on_event(record_unscripted);
     },
 };
+
+/// Every `UnscriptedLuaCall` raised so far.
+#[derive(Resource, Default)]
+struct Unscripted(Vec<UnscriptedLuaCall>);
+
+fn record_unscripted(world: &mut World, raised: &UnscriptedLuaCall) {
+    world.resource_mut::<Unscripted>().0.push(raised.clone());
+}
 
 fn log_marked_action(world: &mut World, marked: &PlayerActionMarked) {
     let PlayerActionMarked { uid, group_id, area_id, params } = *marked;
@@ -575,6 +586,11 @@ impl Harness {
                 settle(world, registry.routes(), react, SettleLimits::default());
             });
         }
+    }
+
+    pub fn unscripted(&mut self) -> Vec<UnscriptedLuaCall> {
+        self.settle();
+        std::mem::take(&mut self.world.resource_mut::<Unscripted>().0)
     }
 
     pub fn log(&mut self) -> Vec<String> {

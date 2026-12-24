@@ -9,9 +9,13 @@ use open_shen_proto::game::{
     BossChestActivateNotify, BossChestInfo, Retcode, SceneEntityInfo, scene_entity_info,
     scene_gadget_info,
 };
-use open_shen_types::{ConfigId, DropId, DungeonId, GroupId, ItemLimitType, SceneId, Uid};
+use open_shen_types::{
+    ConfigId, DropId, DungeonId, GroupId, ItemLimitType, SceneId, Uid, UnixMillis,
+};
 use open_shen_world_group::group::{FromGroup, Group, MemberKind};
 use open_shen_world_group::member;
+use open_shen_world_group::suite::{ChestRecords, RefreshRequest, SuiteRef, refresh};
+use open_shen_world_group::world_boss::{WorldBossConfig, WorldBossRules, count_reload_from};
 use open_shen_world_scene::aoi::viewers_of;
 use open_shen_world_scene::ids::{InScene, entity_id_order};
 use open_shen_world_scene::info::InfoHooks;
@@ -181,6 +185,9 @@ pub(crate) fn on_boss_died(world: &mut World, monster: Entity, level: u32, surro
         surround: surround.to_vec(),
     };
 
+    let now = world.resource::<WallClock>().now();
+    count_reload_from(world, from.group, now);
+
     match member(world, from.group, MemberKind::Gadget, chest_config_id) {
         Some(gadget) => activate_live(world, gadget, &death, config),
         None => {
@@ -342,11 +349,42 @@ pub fn apply(world: &mut World, claim: &BossChestClaim) {
 
     if everyone_claimed {
         destroy(world, claim.gadget);
+    } else if claim.dungeon.is_none() {
+        cut_coop_life(world, claim);
     }
+}
+
+/// The rest of the party gets the client's countdown to claim, so the boss is back sooner.
+fn cut_coop_life(world: &mut World, claim: &BossChestClaim) {
+    let Some(rules) = world_boss_rules(world).filter(|rules| rules.covers_resin(claim.resin))
+    else {
+        return;
+    };
+
+    let coop_life = u32::try_from(rules.coop_life.as_secs()).unwrap_or(u32::MAX);
+    let ends = now_s(world).saturating_add(coop_life);
+    let Some(mut chest) = world.get_mut::<BossChest>(claim.gadget) else {
+        return;
+    };
+
+    if ends < chest.dead_time {
+        chest.dead_time = ends;
+        start_life_timer(world, claim.gadget, ends);
+    }
+}
+
+fn world_boss_rules(world: &World) -> Option<WorldBossRules> {
+    WorldBossRules::from_consts(&world.resource::<GameData>().0.item().const_values)
 }
 
 /// A timer of an older `dead_time` finds another and does nothing.
 fn start_life_timer(world: &mut World, gadget: Entity, dead_time: u32) {
+    // A reload must not refresh the group from under a blossom nobody claimed yet.
+    if let Some(from) = world.get::<FromGroup>(gadget).copied() {
+        let ends = UnixMillis(u64::from(dead_time) * 1000);
+        count_reload_from(world, from.group, ends);
+    }
+
     let life = dead_time.saturating_sub(now_s(world)).max(1);
     let timer = TimerSpec {
         clock: Clock::Wall,
@@ -379,9 +417,50 @@ fn destroy(world: &mut World, gadget: Entity) {
     write_interactable(world, gadget, Interactable::Disabled);
     if let Some(from) = world.get::<FromGroup>(gadget).copied() {
         report_death(world, gadget, from, Some(source_eid), None);
+        let now = world.resource::<WallClock>().now();
+        count_reload_from(world, from.group, now);
+        bring_boss_back(world, from.group);
     }
 
     leave_dead(world, gadget);
+}
+
+/// A group that unloads first loses the timer, and refreshes on its next load instead.
+fn bring_boss_back(world: &mut World, group: Entity) {
+    let is_world_boss = world.get::<Group>(group).is_some_and(|held| {
+        held.scene_kind == SceneKind::BigWorld
+            && world_boss_rules(world).is_some_and(|rules| rules.covers(&held.script))
+    });
+    if !is_world_boss {
+        return;
+    }
+
+    let config = world
+        .get_resource::<WorldBossConfig>()
+        .copied()
+        .unwrap_or_default();
+    let timer = TimerSpec {
+        clock: Clock::Wall,
+        delay: config.respawn_after,
+        repeat: Repeat::Once,
+        owner: group,
+        callback: on_boss_due,
+        payload: 0,
+    };
+    if let Err(error) = schedule(world, timer) {
+        warn!("the boss of group {group} is back only after a reload: {error}");
+    }
+}
+
+fn on_boss_due(world: &mut World, fired: Fired) {
+    let request = RefreshRequest {
+        suite: SuiteRef::Next,
+        exclude_current: false,
+        chest_records: ChestRecords::Clear,
+    };
+    if let Err(error) = refresh(world, fired.owner, request) {
+        debug!("the boss of group {} is not back: {error}", fired.owner);
+    }
 }
 
 /// Runs after the gadget's own info, without discounts.
@@ -446,6 +525,7 @@ mod tests {
     use open_shen_proto::game::SceneEntityAppearNotify;
     use open_shen_types::Vec3;
     use open_shen_world_group::load::{GroupLoadHooks, UnloadReason, unload_group};
+    use open_shen_world_group::records::GroupRecords;
     use open_shen_world_group::spawn_by_config;
     use open_shen_world_group::suite::{ChestRecords, SuiteState, set_suite};
     use open_shen_world_scene::world::{WorldMode, set_mode};
@@ -523,6 +603,95 @@ mod tests {
         harness.sent_kinds();
 
         (harness, gadget)
+    }
+
+    fn claim(harness: &mut Harness, uid: Uid, gadget: Entity) {
+        let claim = try_check(harness, uid, gadget).unwrap();
+        apply(&mut harness.world, &claim);
+        harness.settle();
+    }
+
+    #[test]
+    fn a_world_boss_is_back_on_the_spot_soon_after_its_blossom_is_claimed() {
+        let (mut harness, group) = harness();
+        kill_boss(&mut harness, group);
+        let gadget = spawn_chest(&mut harness, group);
+
+        claim(&mut harness, OWNER, gadget);
+        assert_eq!(harness.monster(group, BOSS.0), None);
+        harness.advance(WorldBossConfig::default().respawn_after);
+
+        assert!(harness.monster(group, BOSS.0).is_some());
+    }
+
+    #[test]
+    fn an_unclaimed_world_boss_is_back_once_its_blossom_withers() {
+        let (mut harness, group) = harness();
+        kill_boss(&mut harness, group);
+        spawn_chest(&mut harness, group);
+
+        harness.advance(Duration::from_secs(1799));
+        assert_eq!(harness.monster(group, BOSS.0), None);
+        harness.advance(Duration::from_secs(1) + WorldBossConfig::default().respawn_after);
+
+        assert!(harness.monster(group, BOSS.0).is_some());
+    }
+
+    #[test]
+    fn a_reload_brings_a_world_boss_back_only_once_its_blossom_is_gone() {
+        let (mut harness, group) = harness();
+        let boss = harness.monster(group, BOSS.0).unwrap();
+        let scene = harness.world.get::<InScene>(boss).unwrap().scene;
+        kill_boss(&mut harness, group);
+        let gadget = spawn_chest(&mut harness, group);
+        let reload = |harness: &mut Harness, away: Duration| {
+            let later = harness
+                .world
+                .resource::<WallClock>()
+                .now()
+                .saturating_add(away);
+            harness.world.resource_mut::<WallClock>().set(later);
+            let group = harness.group(scene, 7).unwrap();
+            unload_group(&mut harness.world, group, UnloadReason::OutOfRange);
+            harness.settle();
+            harness.load(scene, 7)
+        };
+
+        let group = reload(&mut harness, Duration::from_secs(60));
+        assert_eq!(harness.monster(group, BOSS.0), None);
+        let blossom = harness.gadget(group, CHEST_CONFIG.0).unwrap();
+        assert_ne!(blossom, gadget);
+
+        claim(&mut harness, OWNER, blossom);
+        let group = reload(&mut harness, Duration::from_secs(10));
+        assert!(harness.monster(group, BOSS.0).is_some());
+    }
+
+    #[test]
+    fn a_weekly_boss_does_not_come_back_with_its_blossom() {
+        let (mut harness, group) = harness_with(&source_with("drop_tag = \"low chest\"", 60));
+        kill_boss(&mut harness, group);
+        let gadget = spawn_chest(&mut harness, group);
+
+        claim(&mut harness, OWNER, gadget);
+        harness.advance(Duration::from_secs(60));
+
+        assert_eq!(harness.monster(group, BOSS.0), None);
+    }
+
+    #[test]
+    fn a_first_co_op_claim_leaves_the_others_the_clients_countdown() {
+        let (mut harness, group) = harness();
+        kill_boss(&mut harness, group);
+        let gadget = spawn_chest(&mut harness, group);
+        edit(&mut harness, gadget, |chest| {
+            chest.qualify.insert(GUEST);
+            chest.remain.insert(GUEST);
+        });
+
+        claim(&mut harness, OWNER, gadget);
+
+        assert_eq!(chest(&harness, gadget).dead_time, now_s(&harness) + 10);
     }
 
     fn now_s(harness: &Harness) -> u32 {
@@ -893,6 +1062,26 @@ mod tests {
 
         spawn_chest(&mut harness, group);
         assert!(harness.gadget(group, CHEST_CONFIG.0).is_some());
+    }
+
+    #[test]
+    fn a_boss_chest_an_old_save_holds_as_oneoff_dead_comes_again() {
+        let source = source_with("drop_tag = \"low chest\", isOneoff = true", 40);
+        let (mut harness, group) = harness_with(&source);
+        let boss = harness.monster(group, BOSS.0).unwrap();
+        let scene = harness.world.get::<InScene>(boss).unwrap().scene;
+        let mut records = harness.world.get_mut::<GroupRecords>(group).unwrap();
+        records
+            .oneoff_dead
+            .insert((MemberKind::Gadget, CHEST_CONFIG), 0);
+
+        unload_group(&mut harness.world, group, UnloadReason::OutOfRange);
+        harness.settle();
+        let group = harness.load(scene, 7);
+        kill_boss(&mut harness, group);
+        let gadget = spawn_chest(&mut harness, group);
+
+        assert_eq!(chest(&harness, gadget).qualify, BTreeSet::from([OWNER]));
     }
 
     #[test]

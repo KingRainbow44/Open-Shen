@@ -58,6 +58,9 @@ message GroupGadgetsCompBin
   field 2 boss_deaths map<uint32,BossDeathPartBin> repeated
 message GroupMonstersCompBin
   field 1 monsters map<uint32,MonsterPartBin> repeated
+message MarkedObeliskCompBin
+  field 1 group_id uint32 implicit
+  field 2 config_id uint32 implicit
 message MonsterPartBin
   field 1 dropped_hp_percent uint32 implicit
 message OwnerVehiclesCompBin

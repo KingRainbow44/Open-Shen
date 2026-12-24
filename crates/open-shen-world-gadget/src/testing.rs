@@ -15,20 +15,20 @@ use open_shen_resources::{
     AvatarCurveRow, BlossomChestRow, BlossomRefreshRow, BlossomRefreshType, BuffRow,
     ChangePhlogistonActionParams, ChestDropFixRow, ChestDropFixes, ChestDropRow, ChestDrops,
     ConfigAbility, ConfigAction, ConfigAiBeta, ConfigEntity, ConfigEntityTags, ConfigTypeName,
-    ConstValueRow, ConstValues, CountRange, CurveInfo, CustomConfigRow, CustomSlotRow, DropEntry,
-    DropRow, DropTables, DungeonChallengeRow, DungeonTables, DynamicFloat, EntityAbility,
-    EntityMultiPlayerRow, EnvAnimalGatherRow, ExplorationTables, FrigidCostType,
-    GadgetCombatProperty, GadgetConfigs, GadgetCurveInfo, GadgetCurveRow, GadgetInteractRow,
-    GadgetPropRow, GadgetRow, GadgetTables, GatherRow, GatherSaveType, HomeTables, HpDrop,
-    InteractAction, InteractCond, ItemTables, ItemUse, ItemUseOp, LocalId, MaterialRow,
-    MaterialType, MonsterDropTagLimits, MonsterRelationshipRow, MonsterRow, MonsterTables,
-    MultiPlayerProp, NpcRow, NpcTables, PathHash, PathHashIndex, PathHashRow, PhlogistonTarget,
-    PlatformPoint, PointArray, PropGrowCurve, RefreshPolicyRow, RefreshType, ReliquaryRow,
-    ResourcePack, RotType, RouteFile, RouteWaypoint, ScenePointArrays, SceneRoute, SceneRoutes,
-    SceneRow, SceneTables, ServerBuffType, Site, Sites, SnezhnayaTrackCurveRow,
-    SnezhnayaTrainOverallRow, SnezhnayaTrainPathRow, SnezhnayaTrainTables, SnezhnayaTrainTrackRow,
-    SummonTag, Table as ResourceTable, VehicleConfig, VehicleStamina, VehicleType, WeaponRow,
-    WeaponTables, WorldLevelRow,
+    ConstValueRow, ConstValues, CountRange, CurveInfo, CustomConfigRow, CustomSlotRow,
+    DeshretObeliskRow, DropEntry, DropRow, DropTables, DungeonChallengeRow, DungeonTables,
+    DynamicFloat, EntityAbility, EntityMultiPlayerRow, EnvAnimalGatherRow, ExplorationTables,
+    FrigidCostType, GadgetCombatProperty, GadgetConfigs, GadgetCurveInfo, GadgetCurveRow,
+    GadgetInteractRow, GadgetPropRow, GadgetRow, GadgetTables, GatherRow, GatherSaveType,
+    HomeTables, HpDrop, InteractAction, InteractCond, ItemTables, ItemUse, ItemUseOp, LocalId,
+    MaterialRow, MaterialType, MonsterDropTagLimits, MonsterRelationshipRow, MonsterRow,
+    MonsterTables, MultiPlayerProp, NpcRow, NpcTables, PathHash, PathHashIndex, PathHashRow,
+    PhlogistonTarget, PlatformPoint, PointArray, PropGrowCurve, RefreshPolicyRow, RefreshType,
+    ReliquaryRow, ResourcePack, RotType, RouteFile, RouteWaypoint, ScenePointArrays, SceneRoute,
+    SceneRoutes, SceneRow, SceneTables, ServerBuffType, Site, Sites, SnezhnayaTrackCurveRow,
+    SnezhnayaTrainOverallRow, SnezhnayaTrainPathRow, SnezhnayaTrainRideRow, SnezhnayaTrainTables,
+    SnezhnayaTrainTrackRow, SummonTag, Table as ResourceTable, TrueIceRow, VehicleConfig,
+    VehicleStamina, VehicleType, WeaponRow, WeaponTables, WorldLevelRow,
 };
 use open_shen_types::{
     AbilityHash, AvatarId, ConfigId, DropId, EntityCategory, EntityId, FightProp, GadgetId,
@@ -65,6 +65,7 @@ use crate::gadget::death::GadgetDied;
 use crate::gadget::state::{GadgetStateChanged, InteractEnabled};
 use crate::gather::Gathered;
 use crate::gear::GearTicked;
+use crate::interact::true_ice::TrueIceRefunded;
 use crate::interact::view::SceneryViewed;
 use crate::interact::worktop::WorktopSelected;
 use crate::interact::{EnvAnimalCaught, GadgetInteracted};
@@ -129,6 +130,9 @@ pub(crate) const SAKURA_CHAIN: u32 = 100002;
 pub(crate) const VIEWPOINT: GadgetId = GadgetId(70800028);
 /// Typed `EchoShell`, 7.2's dream conch.
 pub(crate) const ECHO_CONCH: GadgetId = GadgetId(70500033);
+/// Typed `DeshretObeliskGadget`, and the argument row naming group 7's `CHEST`s.
+pub(crate) const OBELISK: GadgetId = GadgetId(70290641);
+pub(crate) const OBELISK_ARGUMENT: u32 = 16;
 /// Typed `UIInteractGadget`, 7.2's balloon gallery record board.
 pub(crate) const UI_BOARD: GadgetId = GadgetId(77307012);
 /// Typed `Vehicle`, 7.2's skiff, with its config's level 30 and 240 stamina.
@@ -143,6 +147,21 @@ pub(crate) const STATION_TRAIN: GadgetId = GadgetId(73094006);
 pub(crate) const STATION_TRAIN_CURVE_ROUTES: [u32; 2] = [371200008, 371200038];
 /// A scene 3 train curve: (150, 0, 150), then 20 m along z, then 20 m along x.
 pub(crate) const TRAIN_PATH: u32 = 371200099;
+/// The curve after `TRAIN_PATH`, 20 m further along x.
+pub(crate) const TRAIN_PATH_ON: u32 = 371200100;
+pub(crate) const TRAIN_PATH_ON_THROUGH: u32 = 371200101;
+/// Typed `CurveMoveGadget`, a quest's copy of a station train that no track names.
+pub(crate) const QUEST_TRAIN: GadgetId = GadgetId(74058007);
+/// The group whose config 1 rides both curves.
+pub(crate) const RIDE_GROUP: u32 = 8;
+const PATH_LEG: u32 = 3;
+const PATH_ON_LEG: u32 = 4;
+/// A Fontaine launcher cannon.
+const CANNON: GadgetId = GadgetId(70330512);
+/// Typed `Vehicle`, the drillhead saurian a player indwells.
+pub(crate) const SAURIAN: GadgetId = GadgetId(45003011);
+pub(crate) const SAURIAN_TOTEM: GadgetId = GadgetId(70801016);
+const SAURIAN_JSON: &str = "Natsaurus_Drillhead_Vehicle_01";
 /// Typed `Vehicle`, 7.2's collaboration drillhead saurian, placed only by groups.
 pub(crate) const DRILLHEAD: GadgetId = GadgetId(45003012);
 pub(crate) const DRILLHEAD_JSON: &str = "Natsaurus_Drillhead_Vehicle_HumanDragonCollaboration_01";
@@ -166,6 +185,8 @@ pub(crate) const FIXED_GROUP: u32 = 8;
 pub(crate) const FLOWER_ITEM: ItemId = ItemId(101001);
 /// A `Gadget` whose config gives it 100 HP and lets the client remove it.
 pub(crate) const CRATE: GadgetId = GadgetId(70220013);
+/// What melting a `CRATE` gives back.
+pub(crate) const ICE_MATERIAL: u32 = 50;
 /// A `Gadget` without HP whose config lets the client remove it.
 pub(crate) const REMOVABLE: GadgetId = GadgetId(70000011);
 /// A `Chest` whose config gives it 100 HP.
@@ -331,6 +352,7 @@ const TEST_PLUGIN: Plugin = Plugin {
         r.on_event(record::<GeneralRewardDestroyed>);
         r.on_event(record::<SceneryViewed>);
         r.on_event(record::<MonsterDied>);
+        r.on_event(record::<TrueIceRefunded>);
         r.on_event(record::<BossKilledByHate>);
         r.on_event(record::<GadgetDied>);
         r.on_event(record::<MonsterHpDropped>);
@@ -459,6 +481,12 @@ const ROBOT_VACUUM_CONFIG: VehicleConfig = VehicleConfig {
     ..SKIFF_CONFIG
 };
 
+const SAURIAN_CONFIG: VehicleConfig = VehicleConfig {
+    vehicle_type: VehicleType::Natsaurus,
+    server_buff_id: None,
+    ..SKIFF_CONFIG
+};
+
 fn hp_row(id: GadgetId, gadget_type: &str, json_name: &str) -> GadgetRow {
     GadgetRow {
         json_name: json_name.to_owned(),
@@ -511,6 +539,7 @@ fn gadget_tables() -> GadgetTables {
         },
         hp_row(VIEWPOINT, "ViewPoint", "ViewPoint"),
         gadget_row(ECHO_CONCH, "EchoShell", ""),
+        gadget_row(OBELISK, "DeshretObeliskGadget", ""),
         gadget_row(UI_BOARD, "UIInteractGadget", ""),
         hp_row(MONSTER_WEAPON, "MonsterEquip", "MonEquip_Club"),
         hp_row(MONSTER_SPEAR, "MonsterEquip", "MonEquip_Spear"),
@@ -536,7 +565,11 @@ fn gadget_tables() -> GadgetTables {
         hp_row(ROBOT_VACUUM, "Vehicle", "Vehicle_RobotVacuum"),
         gadget_row(PLAYER_TRAIN, "CurveMoveGadget", "VISION_LEVEL_REMOTE"),
         gadget_row(STATION_TRAIN, "CurveMoveGadget", "VISION_LEVEL_REMOTE"),
+        gadget_row(QUEST_TRAIN, "CurveMoveGadget", "VISION_LEVEL_REMOTE"),
         hp_row(DRILLHEAD, "Vehicle", DRILLHEAD_JSON),
+        hp_row(SAURIAN, "Vehicle", SAURIAN_JSON),
+        hp_row(SAURIAN_TOTEM, "Gadget", ""),
+        gadget_row(CANNON, "Gadget", ""),
     ];
     let mut gathers: Vec<GatherRow> = GATHERS
         .iter()
@@ -706,6 +739,7 @@ fn gadget_tables() -> GadgetTables {
         .with_attach_point("MonEquip_Spear", "equip03")
         .with_vehicle("Skiff_Normal_01", SKIFF_CONFIG)
         .with_vehicle("Vehicle_RobotVacuum", ROBOT_VACUUM_CONFIG)
+        .with_vehicle(SAURIAN_JSON, SAURIAN_CONFIG)
         .with_removable_by_client("Crate")
         .with_removable_by_client("Removable")
         .with_custom_slots("Booth", &[("Shed", 41)])
@@ -715,6 +749,20 @@ fn gadget_tables() -> GadgetTables {
         curves: ResourceTable::from_rows("GadgetCurveExcelConfigData.json", vec![level_1_curve()])
             .unwrap(),
         snezhnaya_trains: snezhnaya_trains(),
+        deshret_obelisks: ResourceTable::from_rows(
+            "DeshretObeliskArgumentExcelConfigData.json",
+            vec![DeshretObeliskRow {
+                argument_id: OBELISK_ARGUMENT,
+                group_id_list: vec![GroupId(7)],
+                gadget_id_list: vec![CHEST],
+            }],
+        )
+        .unwrap(),
+        true_ice: ResourceTable::from_rows(
+            "TrueIceResourceExcelConfigData.json",
+            vec![TrueIceRow { gadget_id: CRATE, material: ICE_MATERIAL }],
+        )
+        .unwrap(),
         ..GadgetTables::default()
     }
 }
@@ -732,8 +780,24 @@ fn snezhnaya_trains() -> SnezhnayaTrainTables {
         SnezhnayaTrackCurveRow {
             id: 1,
             route_ids: STATION_TRAIN_CURVE_ROUTES.to_vec(),
+            ..SnezhnayaTrackCurveRow::default()
         },
-        SnezhnayaTrackCurveRow { id: 2, route_ids: vec![371200039] },
+        SnezhnayaTrackCurveRow {
+            id: 2,
+            route_ids: vec![371200039],
+            ..SnezhnayaTrackCurveRow::default()
+        },
+        SnezhnayaTrackCurveRow {
+            id: PATH_LEG,
+            route_ids: vec![TRAIN_PATH],
+            ..SnezhnayaTrackCurveRow::default()
+        },
+        SnezhnayaTrackCurveRow {
+            id: PATH_ON_LEG,
+            route_ids: vec![TRAIN_PATH_ON],
+            first_through: TRAIN_PATH_ON_THROUGH,
+            ..SnezhnayaTrackCurveRow::default()
+        },
     ];
     let path = SnezhnayaTrainPathRow {
         id: TRAIN_PATH,
@@ -744,12 +808,23 @@ fn snezhnaya_trains() -> SnezhnayaTrainTables {
             Vec3::new(170.0, 0.0, 170.0),
         ],
     };
+    let path_on = SnezhnayaTrainPathRow {
+        id: TRAIN_PATH_ON,
+        scene_id: BIG_WORLD,
+        points: vec![Vec3::new(170.0, 0.0, 170.0), Vec3::new(190.0, 0.0, 170.0)],
+    };
+    let ride = SnezhnayaTrainRideRow {
+        group_id: GroupId(RIDE_GROUP),
+        config_id: ConfigId(1),
+        legs: vec![PATH_LEG, PATH_ON_LEG],
+    };
 
     SnezhnayaTrainTables {
         overall: ResourceTable::from_rows("SnezhnayaTrainOverall.json", vec![overall]).unwrap(),
         tracks: ResourceTable::from_rows("SnezhnayaTrainTrack.json", vec![track]).unwrap(),
         curves: ResourceTable::from_rows("SnezhnayaTrackToCurve.json", curves).unwrap(),
-        paths: ResourceTable::from_rows("SnezhnayaTrainCurves.json", vec![path]).unwrap(),
+        paths: ResourceTable::from_rows("SnezhnayaTrainCurves.json", vec![path, path_on]).unwrap(),
+        rides: ResourceTable::from_rows("SnezhnayaTrainRide.json", vec![ride]).unwrap(),
     }
 }
 
@@ -814,6 +889,7 @@ fn const_values() -> ConstValues {
     let rows = vec![
         row("CONST_VALUE_GADGET_INTERACT_CHECK_DISTANCE", &["5", ""]),
         row("CONST_VALUE_DISTANCE_CHECK", &["50", "900"]),
+        row("CONST_VALUE_MP_BOSS_CHEST_COUNT_DOWN_PARAM", &["40", "10"]),
         row(
             "CONST_VALUE_ENV_ANIMAL_REFRESH",
             &["6", "40", "5", "5", "200", ""],
@@ -1974,5 +2050,6 @@ pub(crate) fn gadget_script() -> open_shen_lua::GadgetScript {
         fishing_areas: Vec::new(),
         guest_ban_drop: 0,
         crucible_config: None,
+        server_global_values: BTreeMap::new(),
     }
 }

@@ -3998,3 +3998,34 @@ under its own feature (QST-214 for `PRESENT_AT_SPECIFIC_SCENE`, and so on).
   `change_scene_tag_adds_the_first_list_and_removes_the_second_in_each_tags_scene` and
   `a_dungeon_mirror_lock_lends_only_in_its_dungeon_and_ends_as_the_player_leaves_it`. In-game: QST-76
   and QST-77.
+- [12-24-2026] (03:15:00) Lent teams kept on `fix/trial-team-kept`. The end of a drain took back every
+  trial avatar a running step's begin exec lent, unless the exec was `GRANT_TRIAL_AVATAR`: 32 steps
+  that lend a locked team lost it in the drain that started them (seen in game at 703311).
+  - `is_kept` asks `lends` of each begin exec now: the plain grant, the two `_AND_LOCK_TEAM` grants, their
+    V2 forms and the two mirror locks.
+  - A finished step's team stays, as before, for the step whose exec takes it back: 4007316 lends four
+    that 4007317 removes, 703316 a team that 703317 unlocks.
+  - A step that fails or is rolled back loses its team, and the lock with it: 4007316 and 7726205 fail with
+    no unlock of their own, which left a locked team of nobody.
+  - The lock is unsaved, so a relog in the step unlocks the team; a mirror team leaves with it. The step
+    started again by the login rollback lends again: `grant_for_lock` takes the step's own trial avatar
+    where it is still there, which a second grant refuses.
+  Tests `every_exec_that_lends_at_the_start_keeps_its_team_until_the_main_takes_it_back`,
+  `a_lent_team_goes_and_its_lock_with_it_as_the_step_fails_or_is_rolled_back` and
+  `a_step_started_again_after_a_relog_has_its_locked_team_again`. In-game: QST-69 and QST-76.
+- [12-24-2026] (05:15:00) `PARENT_QUEST_STATE_EQUAL` on `fix/page-quests-in-game`: the 11-29 13:19 reading
+  of state 0 is taken back. A main with no record meets no state; 0 is a main under way.
+  - Seen in game: 7700003 (`FINISH_PLOT` or any of mains 77001 to 77004 in state 0, `LOGIC_OR`) ended as it
+    began, before a player could pick a day. In play it waits for its scene.
+  - 60214 has 0 as its finish and 1 as its fail, so the pair reads "under way" and "over". It waits while
+    main 70102 never started; no other step's accept conds name it, so 602 goes on.
+  - A main's record going away no longer moves the content; its start still does.
+  Tests `a_main_meets_state_0_only_while_it_is_under_way`, `a_step_on_state_0_waits_until_its_main_starts`
+  and `a_main_dropped_moves_no_step_waiting_on_its_state_0`. In-game: QST-286 and QST-323.
+- [12-24-2026] (05:38:00) `QUEST_COND_ABYSS_WAR_LEVEL_STATE_EQUAL` on `feat/abyss-war-level-cond`: `[level, state]`
+  over the levels in `ExecState`, as its content sibling reads them (I). The 7.3 client can't tell more: its
+  evaluator (0x14E3CB1E0) sends kinds 145 to 147 to the answer false, so only the server reads the kind. The
+  state comes from `QuestAbyssWarStartLevelReq` (7.3 7334, running from then on) and goes out in the level list of
+  `QuestAbyssWarDataNotify` (7.3 25757). 5011 and 5012 tell the hotspot the
+  player picked by it. A server without the kind counts it met, so both branches start there as before.
+

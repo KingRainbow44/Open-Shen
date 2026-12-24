@@ -79,6 +79,8 @@ monster weapons and the monster death pipeline.
   the life timer of a chest back from its save; `on_clock_rewound` moves a live rewind's
   `dead_time` back, restarts the timer and resends. The seam pays and grants. `create` records the
   chest's reward point, `apply` takes the claimer off it and the chest's going drops it.
+- `src/cannon.rs`: Fontaine's launcher cannons: answers `SLC_ArkheCannon_Shoot` with a flight along
+  the group's coins, or straight along the barrel.
 - `src/chest/boss.rs`: `BossChest` (official `BossChestComp`, in dungeons too): a boss's
   death (`on_boss_died`, from the monster pipeline) activates its live chest with
   `BossChestActivateNotify`, else waits on the group (`BossDeaths`, saved with the gadget parts,
@@ -90,7 +92,10 @@ monster weapons and the monster death pipeline.
   the boss's level (a missing or empty one taking the boss fallback there) and that dungeon), `apply` (state 102, the last claimer destroys it with
   `ANY_GADGET_DIE` and `VISION_DIE`), the life timer (`on_clock_rewound` moves `dead_time` back by
   a live rewind and restarts it), and the appear's `boss_chest` content. The
-  seam checks the week's takes, pays and grants.
+  seam checks the week's takes, pays and grants. A 40 resin
+  chest outside a dungeon is a world boss's: its end refreshes the group after
+  `WorldBossConfig::respawn_after`, and the first co-op claim cuts its life to the client's
+  countdown.
 - `src/chest/mod.rs`: `Chest` (with the script's `autopick` as `auto_pick`), `ChestKind`,
   `ChestOpened`, the chest check (boss chests refuse, as they claim through `chest::boss`, and so
   do blossom chests `chest::blossom` did not make; official's three group 133104622 chests stay
@@ -99,7 +104,7 @@ monster weapons and the monster death pipeline.
   script level, the first a drop table holds; else the `FallbackKind` tag of 3.4 data that a
   group chest-named gadget, search point or boss chest gets, at its world level lifted level,
   logged at debug with a count; else `FAIL`) and open in
-  official `ChestComp` order (die event, `ChestOpened`,
+  official `ChestComp` order (die event, `ChestOpened` with its `WorldChestOpenNotify`,
   state 102, then dead and gone with `VISION_DIE`), and the
   opened chest record that outranks script and saved state. A `Server/ChestDropFix` row (017's
   `ChestDropFixes`, by scene, group and config id) replaces the script's `chest_drop_id` and
@@ -234,6 +239,9 @@ monster weapons and the monster death pipeline.
 - `src/interact/check.rs`: `InteractDistance` from the const table, `InteractLogLimit`,
   `InteractLogRecord`, the visibility and distance checks, `record_distance` (nothing for a
   trifle, as official skips `INTERACT_TYPE_PICK_ITEM`), `flush_logs`.
+- `src/interact/deshret_obelisk.rs`: Official `DeshretObeliskComp`: `DeshretObelisk` (the script's
+  arguments), `reveal` (the seam's half of the interact: `DeshretObeliskChestInfoNotify` of the
+  chests left, `MarkedObelisk` saved on the world owner) and its resend on each scene entry.
 - `src/interact/echo_shell.rs`: Official `EchoShellComp`: `EchoShell` (the script's first argument,
   shown as `shell_info`), the owner-only check and `ShellAct` (a picked shell dies out of its group,
   a played one raises `EVENT_ECHO_SHELL_INTERACT`); the seam asks the activity in between.
@@ -251,6 +259,11 @@ monster weapons and the monster death pipeline.
   output limit code.
 - `src/interact/projector.rs`: The `ProjectorOptionReq` handler (op 1 raises a projector gadget's
   screen to 201, op 2 lowers it to 0) and `ProjectorRules`, `[game.world] strict_projector_owner`.
+- `src/interact/true_ice.rs`: Melting Snezhnaya's True Ice, by the skill's `KillTrueIceGadget` action
+  within reach or by `IceCreatureDestroyReq`: kills each gadget of `TrueIceResourceExcelConfigData`
+  the player sees and emits `TrueIceRefunded` with the material of its row, unless the client asks for
+  no refund. `TrueIceSkill` says who can, all until the game sets it. A chest of that table refunds as
+  it opens.
 - `src/interact/ui.rs`: Official `UIInteractComp` on `UIInteractGadget` gadgets: `UiInteract`,
   `select` (`EVENT_SELECT_UIINTERACT` on the gadget's group with the option as `param1`).
 - `src/interact/view.rs`: Official `GadgetViewComp` on `ViewPoint` gadgets: `View` (its info's
@@ -453,7 +466,7 @@ monster weapons and the monster death pipeline.
 - `src/proto.rs`: Generated `open_shen.world_gadget` messages.
 - `src/roguelike.rs`: `RoguelikeOperator` (official `RoguelikeOperatorComp`): a roguelike room
   operator's room, which `scene_gadget_info` sends as `roguelike_gadget_info`; 062's seam sets it.
-- `src/snezhnaya_train.rs`: 045's Snezhnaya trains: `SnezhnayaTrain` (the state
+- `src/snezhnaya_train/mod.rs`: 045's Snezhnaya trains: `SnezhnayaTrain` (the state
   `SceneGadgetInfo.snezhnaya_train_state` carries, and the caller), a track's station train
   attached at spawn (`CurveMoveGadget`) only under `SnezhnayaTrainRules`
   (`[game.world] station_train_state`), the `SnezhnayaTrainCallReq` handler (emits
@@ -461,6 +474,11 @@ monster weapons and the monster death pipeline.
   `PlayerTrainCalled` answer: the caller's train spawned at the call point (on the pack's train
   curve, else at the caller) or moved there, server position included, with
   `SnezhnayaTrainStateNotify` to its viewers; `LeftScene` despawns the caller's train.
+- `src/snezhnaya_train/ride.rs`: 045's quest trains: a group train's state at spawn on its
+  `Server/SnezhnayaTrainRide.json` legs or the leg under it, the start on
+  `SnezhnayaTrain_Running_State`, and the state a running train appears with.
+- `src/snezhnaya_train/travel.rs`: 045's `SnezhnayaTrainSetDestinationReq`: the caller's own train
+  leaves on the path the train map sends.
 - `src/spawn/amber_wind.rs`: Official `getAmberWindNewGadgetId`: a group `AmberWind` gadget in a
   group with an area spawns as the id its city's reached statue level names (`new_gadget_id`), the
   level read through `CityLevelRead`, which the game installs.
@@ -478,7 +496,7 @@ monster weapons and the monster death pipeline.
 - `src/vehicle/mod.rs`: `Vehicle` (official `GadgetVehicleComp`, on every excel type `Vehicle`
   gadget: owner, seats, stamina, and phlogiston only on a gadget `PhlogistonVehicles` lists, those
   whose
-  config abilities hold a `Vehicle` target phlogiston site), `create_player_vehicle` (official `createPlayerVehicle`: needs type
+  config abilities hold an `Auto` or `Vehicle` target phlogiston site), `create_player_vehicle` (official `createPlayerVehicle`: needs type
   `Vehicle` and a `BinOutput/Gadget` vehicle block, `VISION_MEET`, the block's level and stamina,
   the config's initial tags, its born pos, with the AI open in its appear,
   an older vehicle of the same owner and gadget dies with `SUB_REPLACE`), `VehicleLimits` (the
@@ -519,6 +537,12 @@ monster weapons and the monster death pipeline.
 - `src/vehicle/save.rs`: Save part `world-gadget/vehicles` (official `SceneBin.vehicle_list`):
   the world owner's vehicles in player scenes but its `QuestVehicle`s, gadget id and pose, kept in
   `SavedVehicles` and made again when their scene spawns (official `initVehicleEntity`).
+- `src/vehicle/transfer.rs`: The mounts asked for by a Lua call no script defines
+  (`UnscriptedLuaCall`): `SLC_Transfer_Vehicle` seats the caller in the vehicle of a living saurian's
+  species tag (`SAURIANS`) or of a totem (`TOTEMS`) and takes the saurian away for a minute, the
+  totem for 15 s, `SLC_TryOnMothSpirit` in the moth
+  spirit where they stand. Also the Spiritsconces: a boarded one leaves its group, which grows
+  another after 15 s, and a killed saurian leaves one.
 - `src/weapon.rs`: `WeaponGadget` and `sync_field_weapons`, official `AvatarWeaponGadget`: a
   hidden `Weapon` entity, `ChildOf` the avatar, under 041's `OnField.weapon_id` for each field
   avatar whose weapon has an excel row; respawned when the item or the id changes (the seam renews

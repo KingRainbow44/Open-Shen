@@ -153,7 +153,7 @@ and its speed check, areas, weather, scene and level tags, game time and the two
   scene of a call, read before removal and built only while a plugin listens.
 - `src/error.rs`: `SceneError` (tag and level tag refusals included) and its retcodes, pinned
   against the protocol's numbers.
-- `src/events.rs`: `GameTimeChanged`, `GameHourPassed`, `WeatherChanged`, `LeftQuestSceneRange`,
+- `src/events.rs`: `GameTimeChanged`, `GameHourPassed`, `WeatherChanged`, `LeftQuestSceneRange`, `ReachedQuestPlace`,
   `AvatarOutOfBounds`, `MonsterOutOfBounds`, `SpeedKick`, `WorldFullKick`, `TransferGuardKick`, `WorldAreaEntered`, `SceneTagChanged`, `LevelTagChanged`, `CutSceneEnded`,
   `WorldSceneListSent`, `ClimateChanged`, `ClimateAreaChanged`, `ClimateAreaEntered`, `ClimateMeterFull`,
   `ClimateTypeChanged`, and the enter and team events (`EnteredScene` with its enter type, `TransferFinished`,
@@ -207,7 +207,7 @@ and its speed check, areas, weather, scene and level tags, game time and the two
 - `src/movement/route.rs`: `PointArrayMove`, `move_avatar_by_point_array` (official
   `internalMoveAvatarByPointArray`: a lead point facing each array point, the script speed over
   each point's velocity, `AvatarFollowRouteNotify` to the avatar's viewers at the scene time plus
-  `min(PlayerRtt, 999)` ms).
+  `min(PlayerRtt, 999)` ms), and `follow_route` for stops no array holds.
 - `src/peer.rs`: `Peer`, `Peers`, `assign_peer`, `release_peer`, `host_peer`, `peer_of`.
 - `src/persist.rs`: `PRESENCE` and `OWNED_WORLD` persist entries; a transient dungeon's tag ops
   are never saved.

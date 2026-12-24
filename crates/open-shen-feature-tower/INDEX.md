@@ -48,7 +48,7 @@ record handbook.
   `full_star_floor_index` (kept on the ended period's summary before the rollover),
   `reset_stale_run` (a run on a schedule floor a rollover marked pending, reset once out of its
   level; runs on entrance floors are kept) and the wall timer at `record::schedule::next_change`.
-- `src/record/schedule.rs`: `current` (override window first, then the highest excel id open),
+- `src/record/schedule.rs`: `current` (override window first, then the shared season rule over the excel),
   `next_change`, `entrance`, `lineup`, `check_floor_enterable` (official order and retcodes),
   `is_finished_entrance_floor`.
 - `src/record/skip.rs`: Official `trySkipFloorAndGrantReward`, a period's first visit: the last

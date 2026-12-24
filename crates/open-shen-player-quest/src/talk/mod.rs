@@ -558,15 +558,14 @@ mod tests {
     use crate::content::CONTENTS;
     use crate::exec::state::ExecState;
     use crate::gate::handler::{Handlers, is_sorted_without_repeats};
-    use crate::gate::{BlockReason, Gate, HandlerKind, Startability, startability_with};
+    use crate::gate::{BlockReason, Gate, HandlerKind, Startability, gaps_with, startability_with};
     use crate::intent::{ScenePoint, SetGameTime};
     use crate::ops::{AcceptSource, QuestOp};
     use crate::state::QuestState;
     use crate::testing::{
-        Harness, MAIN, MET_NPC, MET_NPC_FIRST_MET, NPC, QUEST, TALK_ANY, TALK_BAD,
-        TALK_BLOCKED_MAIN, TALK_FINISH, TALK_GADGET, TALK_LOOSE_GADGET, TALK_NEXT, TALK_QUEST_VAR,
-        TALK_SAVE, TALK_SKIP, TALK_STEP, TALK_WAITED, TALKED_INTO, UID, UNMET_NPC, kinds, of,
-        test_tables,
+        Harness, MAIN, MET_NPC, MET_NPC_FIRST_MET, NPC, QUEST, TALK_ANY, TALK_BAD, TALK_FINISH,
+        TALK_GADGET, TALK_GAPPED_MAIN, TALK_LOOSE_GADGET, TALK_NEXT, TALK_QUEST_VAR, TALK_SAVE,
+        TALK_SKIP, TALK_STEP, TALK_WAITED, TALKED_INTO, UID, UNMET_NPC, kinds, of, test_tables,
     };
     use crate::vars::{quest_global_var, quest_var};
 
@@ -1155,21 +1154,17 @@ mod tests {
     }
 
     #[test]
-    fn a_talk_exec_with_no_handler_blocks_the_main_that_owns_the_talk() {
-        let blocked = startability_with(
-            &test_tables(),
-            None,
-            TALK_BLOCKED_MAIN,
-            &[],
-            &Handlers::BUILT,
-        );
+    fn a_talk_exec_with_no_handler_is_a_gap_of_the_main_that_owns_the_talk() {
+        let tables = test_tables();
+        let main = TALK_GAPPED_MAIN;
+
+        let startability = startability_with(&tables, None, main, &[], &Handlers::BUILT);
+        let gaps = gaps_with(&tables, None, main, &[], &Handlers::BUILT);
 
         let later = BlockReason::UnknownTypeName("TALK_EXEC_LATER".into());
         let none = HandlerKind::TalkExec(TalkExecType::None);
-        assert_eq!(
-            blocked,
-            Startability::Blocked(vec![later, BlockReason::Unsupported(none)])
-        );
+        assert_eq!(startability, Startability::Startable);
+        assert_eq!(gaps, [later, BlockReason::Unsupported(none)]);
     }
 
     fn talks_to_gadgets(harness: &mut Harness) {

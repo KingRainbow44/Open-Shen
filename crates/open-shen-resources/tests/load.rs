@@ -18,10 +18,10 @@ use open_shen_resources::{
     NameMatch, OfferingActionType, Op, OpenStateCondType, OverlaySource, PackDir, PackError,
     PathHash, PlayMode, PredicateKind, PredicateParams, Presence, QualityType, QuestCondType,
     QuestContentType, QuestExecType, QuestTables, REACTION_DAMAGE_SUFFIX, RandomQuestFilterType,
-    RecipeType, RefreshType, ResourcePack, ResourcesConfig, RoutineType, SceneMpType,
-    ScenePointKind, SceneRouteType, ServerBuffType, Site, SpecialFurnitureType,
-    StrengthenPointType, SubfieldEntityType, TalentMixin, TalentType, Token, TypeName,
-    VintageEventKind, VintageMarketEffectType, VintageTraderDemand, WatcherPredicateType,
+    RecipeType, RefreshType, ResourcePack, ResourcesConfig, RoleCombatLevelRow, RoleCombatTables,
+    RoutineType, SceneMpType, ScenePointKind, SceneRouteType, ServerBuffType, Site,
+    SpecialFurnitureType, StrengthenPointType, SubfieldEntityType, TalentMixin, TalentType, Token,
+    TypeName, VintageEventKind, VintageMarketEffectType, VintageTraderDemand, WatcherPredicateType,
     WatcherTriggerType, WorldAreaAction, WorldAreaType, ZONE_AMBUSH_MONSTER, ZONE_ANIMAL, key_hash,
     monster_base_props, read_rows,
 };
@@ -1030,27 +1030,23 @@ fn train_curves_load_their_scene_and_points_by_route_id() {
 }
 
 #[test]
-fn a_train_curve_with_an_unknown_field_fails_the_load() {
-    let rows = r#"[{"id": 371200008, "sceneId": 3, "points": [], "groupId": 1}]"#;
-    let changes = [(
-        "BinOutput/LevelDesign/SnezhnayaTrainCurves.json",
-        Some(rows),
-    )];
-    let pack = TempPack::new("train-curve-typo", &changes);
+fn a_train_curve_with_an_unknown_field_closes_the_train_alone() {
+    let curve = r#"[{"id": 371200008, "sceneId": 3, "points": [], "groupId": 1}]"#;
+    let point = r#"[{"id": 371200008, "sceneId": 3, "points": [{"x": 1.0, "w": 2.0}]}]"#;
 
-    assert!(pack.load_areas(&[Area::Gadget]).is_err());
-}
+    for (name, rows) in [("train-curve-typo", curve), ("train-point-typo", point)] {
+        let changes = [(
+            "BinOutput/LevelDesign/SnezhnayaTrainCurves.json",
+            Some(rows),
+        )];
+        let pack = TempPack::new(name, &changes);
 
-#[test]
-fn a_train_curve_point_with_an_unknown_field_fails_the_load() {
-    let rows = r#"[{"id": 371200008, "sceneId": 3, "points": [{"x": 1.0, "w": 2.0}]}]"#;
-    let changes = [(
-        "BinOutput/LevelDesign/SnezhnayaTrainCurves.json",
-        Some(rows),
-    )];
-    let pack = TempPack::new("train-curve-point-typo", &changes);
+        let resources = pack.load_areas(&[Area::Gadget]).unwrap();
 
-    assert!(pack.load_areas(&[Area::Gadget]).is_err());
+        let trains = &resources.gadget().snezhnaya_trains;
+        assert!(trains.paths.is_empty() && trains.tracks.is_empty());
+        assert!(!resources.gadget().gadgets.is_empty());
+    }
 }
 
 #[test]
@@ -1641,6 +1637,45 @@ fn assert_fixture_achievement_rows(resources: &ResourcePack) {
     assert_eq!((set.suit_id, set.level), (90001, 1));
 }
 
+fn assert_fixture_role_combat_rewards(role_combat: &RoleCombatTables) {
+    let rewards = (
+        role_combat.rewards.get((4, 10, 0)).unwrap().reward_id,
+        role_combat.rewards.get((4, 10, 1)).unwrap().reward_id,
+    );
+
+    assert_eq!(rewards, (700174, 700175));
+}
+
+fn assert_fixture_role_combat_events(role_combat: &RoleCombatTables) {
+    let chance = role_combat.chances.get(3101).unwrap();
+    assert!(chance.takes_one);
+    let effect = role_combat
+        .chance_effects
+        .get(chance.effect_ids[0])
+        .unwrap();
+    assert_eq!(
+        (effect.effect_type.as_str(), effect.params[0].as_str()),
+        ("AFTER_SELECT_CARD_ADD_COIN", "20")
+    );
+}
+
+fn assert_fixture_role_combat_blessings(role_combat: &RoleCombatTables) {
+    let step = role_combat.build_tags.get(4).unwrap();
+    assert_eq!((step.group, step.step, step.cost), (1, 4, 60));
+    assert_eq!(
+        (&step.build_ids[..], &step.needed_build_ids[..]),
+        (&[5, 6][..], &[2][..])
+    );
+
+    let build = role_combat.builds.get(5).unwrap();
+    let values = [
+        ("SGV_RoleCombat_Blessing_Stream_Lv1_A".to_owned(), 0.0),
+        ("SGV_RoleCombat_Blessing_Stream_Lv2_A_01".to_owned(), 1.0),
+    ];
+    assert_eq!(build.team_values, values);
+    assert!(!build.strengthens_all);
+}
+
 fn assert_fixture_role_combat_rows(resources: &ResourcePack) {
     let role_combat = resources.role_combat();
     let schedule = role_combat.schedules.get(1).unwrap();
@@ -1651,22 +1686,52 @@ fn assert_fixture_role_combat_rows(resources: &ResourcePack) {
     assert_eq!(schedule.avatar_config_id, 1);
     assert_eq!(role_combat.avatar_configs.get(1).unwrap().trial_ids, [1001]);
 
-    let acts = role_combat.acts.get((1, 1, 1));
-    let levels: Vec<_> = acts.iter().map(|act| act.level_id).collect();
-    assert_eq!(levels, [902, 901]);
-    assert_eq!(acts[0].dungeon_id, None);
-    assert_eq!(acts[1].dungeon_id, Some(DungeonId(149)));
-    assert_eq!(acts[1].waves[0].monsters[0].monster_id, MonsterId(21010101));
+    assert_eq!(schedule.reward_group, 4);
+    let config = role_combat.avatar_configs.get(1).unwrap();
+    assert_eq!(config.opening_avatar_ids, [10000003]);
+    assert_eq!(config.special_guest_ids, [10000002]);
 
-    let roll = role_combat.act_rolls.get((1, 1, 1)).unwrap();
-    let levels: Vec<_> = roll.levels.iter().map(|l| (l.level_id, l.weight)).collect();
-    assert_eq!(levels, [(901, 3), (902, 1)]);
+    let difficulty = role_combat.difficulties.get(2).unwrap();
+    assert_eq!(
+        (difficulty.round_count, difficulty.alternate_count),
+        (10, 22)
+    );
+    assert_eq!(
+        (difficulty.opening_coin, difficulty.tarot_pool_id),
+        (160, 10015)
+    );
+    assert_eq!((difficulty.fight_count, difficulty.event_count), (3, 2));
+    assert_eq!(difficulty.build_groups, [1, 12, 18]);
+    assert_eq!(difficulty.extra_alternate_levels, 2);
+
+    let rule = role_combat.fight_rules.get(931).unwrap();
+    assert_eq!(
+        (rule.pool_id, rule.round, rule.monster_level),
+        (2295, 1, 84)
+    );
+    assert_eq!(
+        (rule.entries[0].tag_list[0], rule.entries[0].weight),
+        (12, 9999)
+    );
 
     let level = role_combat.levels.get(901).unwrap();
-    assert_eq!(level.first_target_ids, [108]);
-    assert_eq!(level.second_target_ids, [12, 13]);
-    assert_eq!(level.third_target_ids, [50]);
-    assert_eq!(level.target_ids().collect::<Vec<_>>(), [108, 12, 13, 50]);
+    assert_eq!((level.tag, level.level_type, level.coin), (12, 1, 80));
+    assert_eq!(level.target_ids, [108]);
+
+    assert_fixture_role_combat_rewards(role_combat);
+    assert_fixture_role_combat_events(role_combat);
+    assert_fixture_role_combat_blessings(role_combat);
+
+    let fight = role_combat
+        .fights
+        .get((level.preview_id, level.level_type))
+        .unwrap();
+    assert_eq!(fight.waves[0][0].monster_id, MonsterId(21010101));
+    let round = role_combat.rounds.get((2, 1, 0)).unwrap();
+    assert_eq!(
+        (round.dungeon_id, round.group_id),
+        (DungeonId(149), GroupId(248001001))
+    );
 
     let target = role_combat.targets.get(50).unwrap();
     assert_eq!(target.kind, "TRIGGER_ELEMENT_REACTION");
@@ -1674,91 +1739,64 @@ fn assert_fixture_role_combat_rows(resources: &ResourcePack) {
     assert_eq!(target.coin, 20);
 }
 
+/// The Theater's tables as the packs before Open Shen 0.1.9 hold them.
+///
+/// They have no act fights, and the client's own scrambled column names.
+const OLDER_THEATER: [(&str, Option<&str>); 4] = [
+    ("Server/RoleCombatLevelFight.json", None),
+    ("Server/RoleCombatRound.json", None),
+    (
+        "ExcelBinOutput/RoleCombatRewardExcelConfigData.json",
+        Some(
+            r#"[{"CMCEJEONCPF": 1, "CHOCNFJGEBN": 1, "MNHJKDBNKKI": 700161},
+                {"CMCEJEONCPF": 1, "CHOCNFJGEBN": 2, "MNHJKDBNKKI": 700162}]"#,
+        ),
+    ),
+    (
+        "ExcelBinOutput/RoleCombatFightRuleExcelConfigData.json",
+        Some(r#"[{"GKGCNFBEHBM": 931}, {"GKGCNFBEHBM": 932}]"#),
+    ),
+];
+
 #[test]
-fn the_role_combat_act_table_is_optional() {
-    let pack = TempPack::new("no-role-combat-act", &[("Server/RoleCombatAct.json", None)]);
+fn a_pack_from_before_the_theater_acts_loads_every_area_with_the_theater_closed() {
+    let pack = TempPack::new("older-theater", &OLDER_THEATER);
 
-    let resources = pack.load_areas(&[Area::RoleCombat]).unwrap();
+    let resources = pack.load_areas(&Area::ALL).unwrap();
 
-    assert!(resources.role_combat().acts.is_empty());
+    let theater = resources.role_combat();
+    assert!(theater.schedules.is_empty() && theater.rounds.is_empty());
 }
 
 #[test]
-fn the_role_combat_act_roll_table_is_optional() {
-    let changes = [("Server/RoleCombatActRoll.json", None)];
-    let pack = TempPack::new("no-role-combat-act-roll", &changes);
+fn a_table_of_an_optional_mode_in_another_shape_closes_that_mode_alone() {
+    let twice = r#"[{"renamed": 1}, {"id": 5}, {"id": 5}]"#;
+    let misshapen = r#"[{"id": "five", "levelId": "five", "Id": "five"}]"#;
+    let modes = [
+        "ReliquaryOfferPurchase",
+        "TrueIceResource",
+        "DeshretObeliskArgument",
+        "LocalLegend",
+        "LocalLegendGroupReward",
+        "CharMasterLevel",
+        "CharMasterKey",
+        "MarionetteTeaTimeQuest",
+        "QuestEventArchive",
+        "QuestScheduleEvent",
+        "WidgetNewSeeker",
+    ];
 
-    let resources = pack.load_areas(&[Area::RoleCombat]).unwrap();
+    for (index, table) in modes.into_iter().enumerate() {
+        let path = format!("ExcelBinOutput/{table}ExcelConfigData.json");
+        for (shape, rows) in [("twice", twice), ("misshapen", misshapen)] {
+            let changes = [(path.as_str(), Some(rows))];
+            let pack = TempPack::new(&format!("mode-{index}-{shape}"), &changes);
 
-    assert!(resources.role_combat().act_rolls.is_empty());
-}
+            let loaded = pack.load_areas(&Area::ALL);
 
-#[test]
-fn a_role_combat_act_roll_listed_twice_fails_the_load() {
-    let roll = r#"{"scheduleId": 1, "difficultyId": 1, "actIndex": 1, "levels": []}"#;
-    let overlay = format!("[{roll}, {roll}]");
-    let changes = [("Server/RoleCombatActRoll.json", Some(overlay.as_str()))];
-    let pack = TempPack::new("role-combat-act-roll-twice", &changes);
-
-    let errors = pack.load_areas(&[Area::RoleCombat]).unwrap_err();
-
-    assert_eq!(errors.len(), 1);
-    assert!(
-        matches!(&errors[0], PackError::DuplicateKey { path, .. }
-            if path == "Server/RoleCombatActRoll.json"),
-        "{:?}",
-        errors[0]
-    );
-}
-
-#[test]
-fn a_role_combat_act_level_listed_twice_fails_the_load() {
-    let act = r#"{"scheduleId": 1, "difficultyId": 1, "actIndex": 1, "levelId": 901,
-        "sceneId": 48001}"#;
-    let overlay = format!("[{act}, {act}]");
-    let changes = [("Server/RoleCombatAct.json", Some(overlay.as_str()))];
-    let pack = TempPack::new("role-combat-act-twice", &changes);
-
-    let errors = pack.load_areas(&[Area::RoleCombat]).unwrap_err();
-
-    assert_eq!(errors.len(), 1);
-    assert!(
-        matches!(&errors[0], PackError::DuplicateKey { path, row: 1, .. }
-            if path == "Server/RoleCombatAct.json"),
-        "{:?}",
-        errors[0]
-    );
-}
-
-#[test]
-fn all_zero_key_role_combat_acts_are_dropped_not_refused_as_repeats() {
-    let act = r#"{"scheduleId": 0, "difficultyId": 0, "actIndex": 0, "levelId": 0,
-        "sceneId": 0}"#;
-    let overlay = format!("[{act}, {act}]");
-    let changes = [("Server/RoleCombatAct.json", Some(overlay.as_str()))];
-    let pack = TempPack::new("role-combat-act-zero-keys", &changes);
-
-    let resources = pack.load_areas(&[Area::RoleCombat]).unwrap();
-
-    assert!(resources.role_combat().acts.is_empty());
-}
-
-#[test]
-fn a_role_combat_act_roll_with_an_unknown_field_fails_the_load() {
-    let overlay = r#"[{"scheduleId": 1, "difficultyId": 1, "actIndex": 1, "levels": [],
-        "weight": 1}]"#;
-    let changes = [("Server/RoleCombatActRoll.json", Some(overlay))];
-    let pack = TempPack::new("role-combat-act-roll-typo", &changes);
-
-    let errors = pack.load_areas(&[Area::RoleCombat]).unwrap_err();
-
-    assert_eq!(errors.len(), 1);
-    assert!(
-        matches!(&errors[0], PackError::Json { path, .. }
-            if path == "Server/RoleCombatActRoll.json"),
-        "{:?}",
-        errors[0]
-    );
+            assert!(loaded.is_ok(), "{table} {shape}: {:?}", loaded.err());
+        }
+    }
 }
 
 #[test]
@@ -1834,23 +1872,6 @@ fn failed_file(error: &PackError) -> (&'static str, &str) {
         PackError::Json { path, .. } => ("json", path),
         _ => ("other", ""),
     }
-}
-
-#[test]
-fn a_role_combat_act_with_an_unknown_field_fails_the_load() {
-    let overlay = r#"[{"scheduleId": 1, "difficultyId": 1, "actIndex": 1, "levelId": 901,
-        "sceneId": 48001, "dungeonID": 149, "waves": [], "entries": []}]"#;
-    let changes = [("Server/RoleCombatAct.json", Some(overlay))];
-    let pack = TempPack::new("role-combat-act-typo", &changes);
-
-    let errors = pack.load_areas(&[Area::RoleCombat]).unwrap_err();
-
-    assert_eq!(errors.len(), 1);
-    assert!(
-        matches!(&errors[0], PackError::Json { path, .. } if path == "Server/RoleCombatAct.json"),
-        "{:?}",
-        errors[0]
-    );
 }
 
 fn assert_fixture_tower_rows(resources: &ResourcePack) {
@@ -2771,6 +2792,9 @@ fn the_real_pack_ability_tables_match_the_7_2_data() {
         ("HumanDragonCollabPickPhlogistonBallMixin", (2, 0)),
         ("KillSelf", (5_409, 0)),
         ("KillServerGadget", (158, 0)),
+        ("LevelBankAddStuff", (22, 0)),
+        ("LevelBankClearZone", (13, 0)),
+        ("LevelBankRemoveStuff", (23, 0)),
         ("LimitHpDebtsByTagMixin", (1, 0)),
         ("LoseHP", (534, 0)),
         ("ModifyAvatarSkillCD", (145, 0)),
@@ -2855,7 +2879,7 @@ fn the_real_pack_ability_tables_match_the_7_2_data() {
 }
 
 /// The kinds whose site count 7.3 raised, at their 7.3 counts.
-const V73_GROWN_KINDS: [(&str, (usize, usize)); 41] = [
+const V73_GROWN_KINDS: [(&str, (usize, usize)); 42] = [
     ("AttachAbilityStateResistance", (800, 0)),
     ("AvatarCombatMixin", (47, 0)),
     ("AvatarSkillStart", (855, 0)),
@@ -2877,6 +2901,7 @@ const V73_GROWN_KINDS: [(&str, (usize, usize)); 41] = [
     ("HealHP", (763, 0)),
     ("KillSelf", (5_573, 0)),
     ("KillServerGadget", (161, 0)),
+    ("KillTrueIceGadget", (6, 0)),
     ("LoseHP", (578, 0)),
     ("ModifyAvatarSkillCD", (150, 0)),
     ("ModifyDamageCountMixin", (50, 0)),
@@ -3638,7 +3663,7 @@ fn the_real_pack_scene_rows_match_the_7_2_data() {
         (2007, Some(250.0))
     );
     assert_eq!(scene.weathers.get(2207).unwrap().max_height, None);
-    assert_eq!(scene.point_arrays.len(), 1550);
+    assert_eq!(scene.point_arrays.len(), by_client(&resources, 1550, 2094));
 
     let seelie = scene.point_arrays.get(SceneId(3), 300200001).unwrap();
     assert!(!seelie.platform_point_list.is_empty());
@@ -3718,7 +3743,7 @@ fn the_real_pack_gadget_rows_match_the_7_2_data() {
         (level_1.arith.as_str(), level_1.value),
         ("ARITH_MULTI", 5.367859)
     );
-    assert_eq!(gadget.configs.len(), by_client(&resources, 12396, 12397));
+    assert_eq!(gadget.configs.len(), by_client(&resources, 12396, 12613));
 
     let ore = gadget.gadgets.get(GadgetId(70520001)).unwrap();
     assert_eq!(ore.json_name, "SceneObj_Gather_Default_Ore");
@@ -4835,8 +4860,11 @@ fn the_real_pack_drop_overlays_match_the_seed() {
     let resources = ResourcePack::load(&config, &[Area::Drop]).unwrap();
 
     let drops = resources.drops();
-    // Then 16 seeded 7.2 strongbox recipe drops and 92 post-3.4 chest drop trees.
-    assert_eq!(drops.drops.len(), 13823 + 1885 + 1252 + 16 + 92);
+    // Then strongbox recipes, post-3.4 chests, 29 enemy families by level, gate keys, frozen fruit.
+    assert_eq!(
+        drops.drops.len(),
+        13823 + 1885 + 1252 + 16 + 92 + 29 * 25 + 70 + 1
+    );
     assert!(drops.drops.get(DropId(1000100)).unwrap().entries.is_empty());
 
     let empty = drops.drops.iter().filter(|row| row.entries.is_empty());
@@ -4852,7 +4880,8 @@ fn the_real_pack_drop_overlays_match_the_seed() {
             weight: 10000
         }]
     );
-    assert_eq!(drops.chest_drops.len(), 1797);
+    // Then 48 inferred chest tags and 70 of chests that hold a treasure gate key.
+    assert_eq!(drops.chest_drops.len(), 1797 + 48 + 70);
 
     // A Mondstadt common puzzle chest at script level 25 takes its `minLevel` 21 row.
     let puzzle = drops.chest_drops.find("解谜低级蒙德", 25).unwrap();
@@ -4872,7 +4901,8 @@ fn the_real_pack_drop_overlays_match_the_seed() {
         assert!(tag_drops && drop, "{fix:?}");
     }
 
-    assert_eq!(drops.monster_drop_tags.len(), 1150);
+    // Then the 25 level bands of 29 post-3.4 enemy families.
+    assert_eq!(drops.monster_drop_tags.len(), 1150 + 29 * 25);
 
     let hilichurl = drops.monster_drop_tags.find("丘丘人", 1).unwrap();
     assert_eq!(
@@ -5135,6 +5165,91 @@ fn the_real_pack_role_combat_rows_match_the_7_2_data() {
 
     let config = role_combat.avatar_configs.get(101).unwrap();
     assert_eq!(config.trial_ids, [6062, 6076, 6006, 6008, 6079, 6004]);
+}
+
+#[test]
+fn every_act_of_every_theater_difficulty_has_a_fight_in_the_real_pack() {
+    let Some(config) = real_pack() else {
+        return;
+    };
+
+    let resources = ResourcePack::load(&config, &[Area::RoleCombat]).unwrap();
+
+    let role_combat = resources.role_combat();
+    let mut missing = Vec::new();
+    for difficulty in role_combat.difficulties.iter() {
+        let pools = [difficulty.fight_pool_id, difficulty.tarot_pool_id];
+        let rules = role_combat.fight_rules.iter();
+        for rule in rules.filter(|rule| rule.pool_id != 0 && pools.contains(&rule.pool_id)) {
+            let tags: Vec<u32> = rule
+                .entries
+                .iter()
+                .flat_map(|e| e.tag_list.clone())
+                .collect();
+            let levels: Vec<_> = role_combat
+                .levels
+                .iter()
+                .filter(|level| tags.contains(&level.tag))
+                .collect();
+            let fought = |level: &&RoleCombatLevelRow| {
+                let key = (level.preview_id, level.level_type);
+                role_combat.fights.get(key).is_some()
+            };
+
+            if levels.is_empty() || !levels.iter().all(fought) {
+                missing.push((difficulty.difficulty_id, rule.rule_id));
+            }
+        }
+
+        let staged = |round| {
+            role_combat
+                .rounds
+                .get((difficulty.difficulty_id, round, 0))
+                .is_some()
+        };
+        if !(1..=difficulty.round_count).all(staged) {
+            missing.push((difficulty.difficulty_id, 0));
+        }
+    }
+
+    assert_eq!(missing, []);
+}
+
+#[test]
+fn every_blessing_a_theater_difficulty_offers_has_its_steps_and_ability_groups_in_the_real_pack() {
+    let Some(config) = real_pack() else {
+        return;
+    };
+
+    let resources = ResourcePack::load(&config, &[Area::RoleCombat, Area::Avatar]).unwrap();
+
+    let role_combat = resources.role_combat();
+    let ability_groups = &resources.avatar().ability_groups;
+    let offered = role_combat.difficulties.iter().map(|row| &row.build_groups);
+    let groups: BTreeSet<u32> = offered.flatten().copied().collect();
+    assert!(!groups.is_empty());
+
+    for group in groups {
+        let steps = role_combat
+            .build_tags
+            .iter()
+            .filter(|tag| tag.group == group);
+        let steps: Vec<_> = steps.collect();
+        let numbers: BTreeSet<u32> = steps.iter().map(|tag| tag.step).collect();
+        assert_eq!(numbers, BTreeSet::from([1, 2, 3, 4]), "group {group}");
+
+        for id in steps.iter().flat_map(|tag| &tag.build_ids) {
+            let build = role_combat.builds.get(*id).unwrap();
+            assert!(
+                ability_groups.get(&build.ability_group).is_some(),
+                "build {id}"
+            );
+            assert!(
+                build.strengthens_all || !build.team_values.is_empty(),
+                "build {id}"
+            );
+        }
+    }
 }
 
 #[test]
@@ -6514,6 +6629,26 @@ fn the_real_pack_names_a_known_city_on_each_nations_map_tag() {
             .iter()
             .all(|&(city, _)| scene.cities.get(city).is_some())
     );
+}
+
+#[test]
+fn the_real_pack_s_obelisk_rows_name_chest_gadgets() {
+    let Some(config) = real_pack() else {
+        return;
+    };
+
+    let resources = ResourcePack::load(&config, &[Area::Gadget]).unwrap();
+
+    let tables = resources.gadget();
+    let is_chest = |id| {
+        let row = tables.gadgets.get(id);
+        row.is_some_and(|row| row.gadget_type == "Chest")
+    };
+    assert!(!tables.deshret_obelisks.is_empty());
+    for row in tables.deshret_obelisks.iter() {
+        assert!(!row.group_id_list.is_empty(), "{row:?}");
+        assert!(row.gadget_id_list.iter().all(|&id| is_chest(id)), "{row:?}");
+    }
 }
 
 #[test]

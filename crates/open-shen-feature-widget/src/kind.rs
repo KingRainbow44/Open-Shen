@@ -18,6 +18,8 @@ pub enum WidgetKind {
     ClientDetector,
     OneoffGatherPointDetector,
     TreasureMapDetector,
+    /// The treasure compasses of Nod-Krai, the Temple of Space and Snezhnaya.
+    Seeker,
     LightStone,
     ClientCollector,
     Camera,
@@ -58,16 +60,23 @@ const RECOVERED_TYPES: &[(&str, &str)] = &[
     // The teapot's Place sends `widget_creator_info`, which only the creators read.
     ("DIKGGOAFEFN", "ConfigWidgetToyAdeptiAbode"),
     ("DLLBAMHDDOL", "ConfigWidgetCoinCollect"),
+    ("EGOMJBEGMOK", "ConfigWidgetToySeeker"),
+    // A subclass of the creator base without a field of its own.
+    ("EIDINCDAEMB", "ConfigWidgetToyCreateGadgetBase"),
     ("FAJAABMDEJF", "ConfigWidgetAranaraController"),
     ("FBLCMELPKCG", "ConfigWidgetToyCrystal"),
+    ("FDOPJBAOEPN", "ConfigWidgetToySeeker"),
     ("FLKLMICONBL", "ConfigWidgetFishing"),
     ("GBOKAEILIOK", "ConfigWidgetRockBoardDetector"),
     ("GDHOBMCFAHB", "ConfigWidgetWeatherWizard"),
     ("GIKIBABBIPO", "ConfigWidgetToyClintDetector"),
+    ("GJFBJPLDEEE", "ConfigWidgetToySeeker"),
     ("GJKILFFOEKN", "ConfigWidgetToyHitTree"),
     ("HFCFOMFPEFM", "ConfigWidgetToyCreateGadgetBase"),
     ("HIPJMEDMBNO", "ConfigWidgetToyMiracleRing"),
     ("HNCFFPEJDPL", "ConfigWidgetToyGadgetBuilder"),
+    // Sandrone's tea table: its placing sends `creator_info` too.
+    ("IGNGDDODCAN", "ConfigWidgetToyTeaTable"),
     ("JPOOPJPKPOC", "ConfigWidgetToyBlessingCamera"),
     ("LAGGOAJNAML", "ConfigWidgetUseAttachAbilityGroup"),
     ("LHBECPIOJCM", "ConfigWidgetToyTreasureMapDetector"),
@@ -89,7 +98,8 @@ pub fn kind_of_type(name: &str) -> Option<WidgetKind> {
         "AnchorPoint" => WidgetKind::AnchorPoint,
         "Bonfire" => WidgetKind::Bonfire,
         "LunchBox" => WidgetKind::LunchBox,
-        "AdeptiAbode" => WidgetKind::GadgetCreator,
+        // The 7.3 client places the bare base class too, which the 3.4 server built nothing for.
+        "AdeptiAbode" | "CreateGadgetBase" | "TeaTable" => WidgetKind::GadgetCreator,
         "GadgetBuilder" => WidgetKind::GadgetBuilder,
         "OpenPage" => WidgetKind::OpenPage,
         "Instrument" => WidgetKind::ToyInstrument,
@@ -100,6 +110,7 @@ pub fn kind_of_type(name: &str) -> Option<WidgetKind> {
         "ClientDetector" | "ClintDetector" => WidgetKind::ClientDetector,
         "OneoffGatherPointDetector" => WidgetKind::OneoffGatherPointDetector,
         "TreasureMapDetector" => WidgetKind::TreasureMapDetector,
+        "Seeker" => WidgetKind::Seeker,
         "LightStone" => WidgetKind::LightStone,
         "ClientCollector" | "ClintCollector" => WidgetKind::ClientCollector,
         "Camera" => WidgetKind::Camera,
@@ -268,6 +279,21 @@ mod tests {
     }
 
     #[test]
+    fn the_tea_table_is_a_gadget_creator() {
+        let table = row(220132, "IGNGDDODCAN", None);
+        assert_eq!(kind_of(&table), Some(WidgetKind::GadgetCreator));
+    }
+
+    #[test]
+    fn a_widget_of_the_creator_base_is_a_gadget_creator() {
+        let base = row(220121, "HFCFOMFPEFM", None);
+        let fieldless = row(220098, "EIDINCDAEMB", None);
+
+        assert_eq!(kind_of(&base), Some(WidgetKind::GadgetCreator));
+        assert_eq!(kind_of(&fieldless), Some(WidgetKind::GadgetCreator));
+    }
+
+    #[test]
     fn the_7_2_teapot_type_is_a_gadget_creator() {
         let teapot = row(220026, "DIKGGOAFEFN", None);
         assert_eq!(kind_of(&teapot), Some(WidgetKind::GadgetCreator));
@@ -303,12 +329,10 @@ mod tests {
     fn a_class_that_builds_no_widget_has_no_kind() {
         let blessing = row(220019, "JPOOPJPKPOC", None);
         let sorush = row(220076, "MGNMPOBMBOD", None);
-        let gadget_base = row(220106, "HFCFOMFPEFM", None);
 
         assert_eq!(class_core("JPOOPJPKPOC"), Some("BlessingCamera"));
         assert_eq!(kind_of(&blessing), None);
         assert_eq!(kind_of(&sorush), None);
-        assert_eq!(kind_of(&gadget_base), None);
     }
 
     #[test]

@@ -33,6 +33,8 @@ retcodes, session values and permission sets.
 - `permission.rs`: `PermissionNode` grammar, `PermissionSet` with negation, `allows`,
   `allows_under` (the node or one below it), `covers` and the accounts table `to_db_string` form;
   the limits `PermissionNode::MAX_LEN` and `PermissionSet::MAX_NODES`.
+- `season.rs`: `current_season` and `next_season` over a table's `SeasonRow`s: a dated row first,
+  then the undated ones after it, then the newest again (`Season::repeat`), the usual break kept.
 - `session.rs`: `ClientSeq` and `CloseReason` (official `ENET_*` disconnect codes).
 - `time.rs`: `UnixMillis`, wall-clock milliseconds with saturating arithmetic; `TimeZone`, a
   region's IANA zone from `jiff`'s bundled tz database or the host's (`host`), `to_local`,

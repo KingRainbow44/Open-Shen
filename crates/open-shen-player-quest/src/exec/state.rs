@@ -5,11 +5,13 @@ use std::collections::{BTreeMap, BTreeSet};
 use open_shen_ecs::prelude::*;
 use open_shen_protobuf::Message;
 use open_shen_resources::QuestExecType;
-use open_shen_types::{DungeonId, MainQuestId, QuestId, SceneId};
+use open_shen_types::{DungeonId, MainQuestId, NpcId, QuestId, SceneId, UnixMillis};
 use tracing::warn;
 
 use crate::content::ContentEvent;
-use crate::proto::{EventsItemBin, ExecStateBin, HeldExecBin, SceneVarBin, SceneryBin};
+use crate::proto::{
+    AnecdoteWishBin, EventsItemBin, ExecStateBin, HeldExecBin, SceneVarBin, SceneryBin,
+};
 use crate::state::QuestState;
 use crate::trigger::update;
 
@@ -30,17 +32,36 @@ pub struct ExecState {
     pub abyss_war: AbyssWar,
     /// A `QuestEventsConfigData` event, then the entry unlocked in it.
     pub events_items: BTreeSet<(u32, u32)>,
+    /// An answered `QuestEventsGivingConfigData` row to the entry that answered it.
+    pub events_givings: BTreeMap<u32, u32>,
+    /// A `WorkerNotebookDataExcelConfigData` row to its value: 1 written, 2 read.
+    pub notebook: BTreeMap<u32, u32>,
     pub scene_vars: BTreeMap<(SceneId, Box<str>), i32>,
     pub holy_soil: HolySoil,
     /// Weapon id to its mode, where mode 0 is the default and not kept.
     pub weapon_modes: BTreeMap<u32, u32>,
     pub finished_anecdotes: BTreeSet<u32>,
+    /// Each took its stamps, so the finished ones past them are still to claim.
+    pub anecdote_rewards_taken: u32,
+    pub anecdote_wish: Option<AnecdoteWish>,
+    /// Finished ones a wish brought back.
+    pub reopened_anecdotes: BTreeSet<u32>,
+    /// An anecdote to its finishes after the first, which paid no stamp.
+    pub anecdote_repeats: BTreeMap<u32, u32>,
     /// The switch of the bored play.
     pub bored_open: bool,
     /// In hold order, each running once its dungeon is entered.
     pub held: Vec<HeldExec>,
     /// `MiscRenameExcelConfigData` id to the name `QuestRenameMiscReq` gave, trimmed.
     pub misc_names: BTreeMap<u32, String>,
+}
+
+/// The last wish made, still running its cooldown once it came true.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct AnecdoteWish {
+    /// `None` once it came true.
+    pub npc: Option<NpcId>,
+    pub made_at: UnixMillis,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -209,11 +230,17 @@ pub(crate) fn to_bin(state: &ExecState) -> ExecStateBin {
         abyss_war_regions: state.abyss_war.regions.clone().into_iter().collect(),
         abyss_war_account: state.abyss_war.account.clone().into_iter().collect(),
         events_items,
+        events_givings: state.events_givings.clone().into_iter().collect(),
+        notebook: state.notebook.clone().into_iter().collect(),
         scene_vars,
         holy_soil_running: state.holy_soil.running,
         holy_soil_regions: state.holy_soil.regions.clone().into_iter().collect(),
         weapon_modes: state.weapon_modes.clone().into_iter().collect(),
         finished_anecdotes: state.finished_anecdotes.iter().copied().collect(),
+        anecdote_rewards_taken: state.anecdote_rewards_taken,
+        anecdote_wish: state.anecdote_wish.map(wish_to_bin),
+        reopened_anecdotes: state.reopened_anecdotes.iter().copied().collect(),
+        anecdote_repeats: state.anecdote_repeats.clone().into_iter().collect(),
         bored_open: state.bored_open,
         held,
         misc_names: state.misc_names.clone().into_iter().collect(),
@@ -245,6 +272,8 @@ pub(crate) fn from_bin(bin: ExecStateBin) -> ExecState {
             account: bin.abyss_war_account.into_iter().collect(),
         },
         events_items,
+        events_givings: bin.events_givings.into_iter().collect(),
+        notebook: bin.notebook.into_iter().collect(),
         scene_vars,
         holy_soil: HolySoil {
             running: bin.holy_soil_running,
@@ -252,9 +281,28 @@ pub(crate) fn from_bin(bin: ExecStateBin) -> ExecState {
         },
         weapon_modes: bin.weapon_modes.into_iter().collect(),
         finished_anecdotes: bin.finished_anecdotes.into_iter().collect(),
+        anecdote_rewards_taken: bin.anecdote_rewards_taken,
+        anecdote_wish: bin.anecdote_wish.map(wish_from_bin),
+        reopened_anecdotes: bin.reopened_anecdotes.into_iter().collect(),
+        anecdote_repeats: bin.anecdote_repeats.into_iter().collect(),
         bored_open: bin.bored_open,
         held,
         misc_names: bin.misc_names.into_iter().collect(),
+    }
+}
+
+fn wish_to_bin(wish: AnecdoteWish) -> AnecdoteWishBin {
+    AnecdoteWishBin {
+        npc_id: wish.npc.map_or(0, |npc| npc.0),
+        made_at_ms: wish.made_at.0,
+        ..Default::default()
+    }
+}
+
+fn wish_from_bin(bin: AnecdoteWishBin) -> AnecdoteWish {
+    AnecdoteWish {
+        npc: (bin.npc_id != 0).then_some(NpcId(bin.npc_id)),
+        made_at: UnixMillis(bin.made_at_ms),
     }
 }
 
@@ -330,6 +378,8 @@ mod tests {
                 account: BTreeMap::from([(1002, -1200)]),
             },
             events_items: BTreeSet::from([(4001, 10107)]),
+            events_givings: BTreeMap::from([(400_101, 10110)]),
+            notebook: BTreeMap::from([(1_010_101, 2)]),
             scene_vars: BTreeMap::from([((SceneId(3), "Scenevar_GZJR".into()), -2)]),
             holy_soil: HolySoil {
                 running: true,
@@ -337,6 +387,13 @@ mod tests {
             },
             weapon_modes: BTreeMap::from([(11428, 1)]),
             finished_anecdotes: BTreeSet::from([100001]),
+            anecdote_rewards_taken: 2,
+            anecdote_wish: Some(AnecdoteWish {
+                npc: Some(NpcId(9801)),
+                made_at: UnixMillis(1_795_003_200_000),
+            }),
+            reopened_anecdotes: BTreeSet::from([100001]),
+            anecdote_repeats: BTreeMap::from([(100001, 1)]),
             bored_open: true,
             held: vec![held],
             misc_names: BTreeMap::from([(2, "Pebble".to_owned())]),

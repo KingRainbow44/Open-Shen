@@ -6,7 +6,9 @@ use serde::Deserialize;
 
 use crate::error::PackError;
 use crate::excel::fireworks::{FireworksLaunchParam, FireworksLaunchRow, FireworksRow};
+use crate::excel::widget_seeker::{SeekerTarget, WidgetSeekerRow};
 use crate::json::read_json;
+use crate::mode::mode_or_closed;
 use crate::pack::PackDir;
 
 pub(crate) const WIDGET_NEW: &str = "BinOutput/WidgetNew/ConfigWidgetNew.json";
@@ -15,6 +17,7 @@ pub(crate) const WIDGET_CAMERA_SCAN: &str = "ExcelBinOutput/WidgetCameraScanExce
 const FIREWORKS_EXCEL: &str = "ExcelBinOutput/FireworksExcelConfigData.json";
 const FIREWORKS_LAUNCH_EXCEL: &str = "ExcelBinOutput/FireworksLaunchExcelConfigData.json";
 const WIDGET_ACTIVE_EXCEL: &str = "ExcelBinOutput/WidgetActiveExcelConfigData.json";
+const WIDGET_SEEKER_EXCEL: &str = "ExcelBinOutput/WidgetNewSeekerExcelConfigData.json";
 
 /// `ActionPanel` is the quick-use slot, `FlyAttach` the avatar one.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Deserialize)]
@@ -33,6 +36,34 @@ pub enum WidgetBusinessType {
     Activity,
     #[serde(other)]
     Unknown,
+}
+
+/// How a treasure compass looks around, by the level of its region's offering.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "SCREAMING_SNAKE_CASE")]
+pub enum SeekerSearch {
+    /// The nearest target in reach.
+    SingleSearch,
+    /// Every target in reach.
+    RangeSearch,
+    /// Every target of the area.
+    GlobalSearch,
+    #[default]
+    #[serde(other)]
+    Unknown,
+}
+
+/// What a treasure compass finds in one area from an offering level on.
+#[derive(Clone, Debug, Default, PartialEq, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct SeekerLevelRow {
+    pub area_id: u32,
+    pub offering_id: u32,
+    pub level: u32,
+    pub search_type: SeekerSearch,
+    /// `WidgetSeekerRow` ids.
+    #[serde(rename = "GHFGMPOCJDI")]
+    pub seekers: Vec<u32>,
 }
 
 /// The lunch box's heal lists.
@@ -126,6 +157,16 @@ pub struct WidgetRow {
     /// A capture widget's catch unlocks its Archive entry.
     pub is_enter_codex: bool,
     pub heal_materials: HealMaterials,
+    #[serde(rename = "BEKOAALPLDB")]
+    pub seeker_levels: Vec<SeekerLevelRow>,
+    #[serde(rename = "HGAOBPNDMLE")]
+    pub seeker_single_reach: u32,
+    #[serde(rename = "PGIMIDAHHHL")]
+    pub seeker_range_reach: u32,
+    #[serde(rename = "BJGOLGOIDPJ")]
+    pub seeker_range_marks: u32,
+    #[serde(rename = "BGODBLEGPDJ")]
+    pub seeker_area_marks: u32,
 }
 
 /// One `cdGroupConfigMap` entry.
@@ -248,6 +289,16 @@ pub struct WidgetTables {
     pub fireworks: BTreeMap<ItemId, FireworksRow>,
     pub fireworks_launch: Vec<FireworksLaunchRow>,
     pub actives: BTreeMap<ItemId, WidgetActive>,
+    pub seekers: BTreeMap<u32, WidgetSeekerRow>,
+}
+
+/// The gadgets one seeker row stands for.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct SeekerGadgets<'a> {
+    pub row: &'a WidgetSeekerRow,
+    pub gadgets: &'a [GadgetId],
+    /// Marked only while its group has yet to spawn it.
+    pub hidden: bool,
 }
 
 impl WidgetTables {
@@ -262,6 +313,10 @@ impl WidgetTables {
         let launch = optional::<Vec<FireworksLaunchRow>>(pack, FIREWORKS_LAUNCH_EXCEL);
         let actives = optional::<Vec<WidgetActiveRow>>(pack, WIDGET_ACTIVE_EXCEL)
             .and_then(|rows| actives(WIDGET_ACTIVE_EXCEL, rows));
+        let seekers =
+            optional::<Vec<WidgetSeekerRow>>(pack, WIDGET_SEEKER_EXCEL).unwrap_or_else(|error| {
+                mode_or_closed(pack, "the treasure compasses' search", Vec::new(), &[error])
+            });
 
         match (new, legacy, scans, fireworks, launch, actives) {
             (Ok(new), Ok(legacy), Ok(scans), Ok(fireworks), Ok(launch), Ok(actives)) => {
@@ -270,6 +325,7 @@ impl WidgetTables {
                 tables.fireworks = by_material.collect();
                 tables.fireworks_launch = launch;
                 tables.actives = actives;
+                tables.seekers = seekers.into_iter().map(|row| (row.id, row)).collect();
 
                 Ok(tables)
             }
@@ -350,6 +406,25 @@ impl WidgetTables {
         rows.find(|row| row.launch_param_type == kind)
     }
 
+    pub fn seeker_gadgets(&self, seeker: u32) -> Option<SeekerGadgets<'_>> {
+        let row = self.seekers.get(&seeker)?;
+        let hidden = row.target_type == SeekerTarget::VirtualMark;
+        let listing = if hidden && row.gadget_id_list.is_empty() {
+            self.seekers.get(&seeker.checked_sub(1)?)?
+        } else {
+            row
+        };
+
+        Some(SeekerGadgets { row, gadgets: &listing.gadget_id_list, hidden })
+    }
+
+    /// Every gadget any treasure compass marks.
+    pub fn sought_gadgets(&self) -> BTreeSet<GadgetId> {
+        let rows = self.seekers.values();
+        rows.flat_map(|row| row.gadget_id_list.iter().copied())
+            .collect()
+    }
+
     /// Every revive material listed by any row.
     pub fn lunch_box_revive(&self) -> BTreeSet<ItemId> {
         let rows = self.widgets.values();
@@ -414,6 +489,58 @@ fn optional<T: Default + serde::de::DeserializeOwned>(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_compass_row_reads_its_levels_and_reaches() {
+        let new = r#"{"widgetConfigMap": {"220123": {"$type": "GJFBJPLDEEE",
+            "BEKOAALPLDB": [{"GHFGMPOCJDI": [1, 2, 3, 4], "areaId": 70, "level": 3,
+                "offeringId": 10, "searchType": "RANGE_SEARCH"}],
+            "BGODBLEGPDJ": 50, "BJGOLGOIDPJ": 10, "HGAOBPNDMLE": 200, "PGIMIDAHHHL": 260}}}"#;
+        let tables = tables(new, "{}");
+        let row = tables.widget(ItemId(220123)).unwrap();
+
+        let level = SeekerLevelRow {
+            area_id: 70,
+            offering_id: 10,
+            level: 3,
+            search_type: SeekerSearch::RangeSearch,
+            seekers: vec![1, 2, 3, 4],
+        };
+        assert_eq!(row.seeker_levels, [level]);
+        assert_eq!(
+            (row.seeker_single_reach, row.seeker_range_reach),
+            (200, 260)
+        );
+        assert_eq!((row.seeker_range_marks, row.seeker_area_marks), (10, 50));
+    }
+
+    #[test]
+    fn a_hidden_seeker_row_stands_for_the_gadgets_of_the_row_before_it() {
+        let row = |id, target_type, gadgets: &[u32]| {
+            let gadget_id_list = gadgets.iter().copied().map(GadgetId).collect();
+            let row = WidgetSeekerRow {
+                id,
+                target_type,
+                gadget_id_list,
+                ..WidgetSeekerRow::default()
+            };
+            (id, row)
+        };
+        let seekers = BTreeMap::from([
+            row(2, SeekerTarget::ExplicitMark, &[70211012]),
+            row(3, SeekerTarget::VirtualMark, &[]),
+        ]);
+        let tables = WidgetTables { seekers, ..WidgetTables::default() };
+
+        let chests = tables.seeker_gadgets(3).unwrap();
+
+        assert_eq!(
+            (chests.gadgets, chests.hidden),
+            (&[GadgetId(70211012)][..], true)
+        );
+        assert!(!tables.seeker_gadgets(2).unwrap().hidden);
+        assert!(tables.seeker_gadgets(1).is_none());
+    }
 
     fn tables(new: &str, legacy: &str) -> WidgetTables {
         WidgetTables::from_files(

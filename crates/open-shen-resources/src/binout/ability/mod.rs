@@ -30,8 +30,9 @@ use crate::excel::ability::combat::{AttackAttenuations, ElementCoeffs, LevelSupp
 use crate::excel::ability::feature_tag::FeatureTagGroups;
 use crate::excel::ability::prop::AbilityProps;
 use crate::excel::ability::{SpecialOverrides, StateResistanceRow};
-use crate::json::{read_dir, read_json};
+use crate::json::{Presence, read_dir, read_json, read_rows};
 use crate::pack::{Depth, PackDir, join};
+use crate::server::world::level_bank::LevelBankRow;
 use crate::table::Table;
 
 const ABILITY_DIR: &str = "BinOutput/Ability";
@@ -46,6 +47,7 @@ const ELEMENT_COEFF_EXCEL: &str = "ExcelBinOutput/ElementCoeffExcelConfigData.js
 const STATE_RESISTANCE_EXCEL: &str =
     "ExcelBinOutput/AbilityStateResistanceByIDExcelConfigData.json";
 const ABILITY_OVERRIDE_EXCEL: &str = "ExcelBinOutput/AbilityOverrideExcelConfigData.json";
+const LEVEL_BANK_OVERLAY: &str = "Server/LevelBank.json";
 
 /// The ability area: configs, entity ability lists and the global defaults.
 #[derive(Debug, Default)]
@@ -72,6 +74,8 @@ pub struct AbilityTables {
     pub special_overrides: SpecialOverrides,
     /// The hashes of the `SGV_` names in the configs, a client's key carrying no name.
     pub server_value_keys: HashSet<AbilityKey>,
+    /// The optional `Server/LevelBank.json`.
+    pub level_banks: Table<LevelBankRow>,
 }
 
 impl AbilityTables {
@@ -135,6 +139,13 @@ impl AbilityTables {
             HashSet::new()
         });
 
+        let level_banks = read_rows(pack, LEVEL_BANK_OVERLAY, Presence::Optional)
+            .and_then(|rows| Table::from_rows(LEVEL_BANK_OVERLAY, rows))
+            .unwrap_or_else(|error| {
+                errors.push(error);
+                Table::default()
+            });
+
         if !errors.is_empty() {
             return Err(errors);
         }
@@ -155,6 +166,7 @@ impl AbilityTables {
             state_resistances,
             special_overrides,
             server_value_keys,
+            level_banks,
         })
     }
 

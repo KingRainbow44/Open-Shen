@@ -8,6 +8,8 @@ mod light_stone;
 mod miracle_ring;
 mod place;
 #[cfg(feature = "feature-exploration")]
+mod seeker;
+#[cfg(feature = "feature-exploration")]
 mod toy_crystal;
 #[cfg(feature = "feature-activity")]
 mod treasure_detector;
@@ -267,6 +269,10 @@ fn use_quick_effect(
         }
         WidgetEffect::DetectTreasureSpots { .. } => {
             detect::detect_treasure(world, ctx.player, in_own_world, plan)
+        }
+        #[cfg(feature = "feature-exploration")]
+        WidgetEffect::MarkTargets { .. } => {
+            seeker::use_compass(world, ctx.player, in_own_world, &plan)
         }
         #[cfg(feature = "feature-exploration")]
         WidgetEffect::None if plan.kind == WidgetKind::ToyCrystal => {

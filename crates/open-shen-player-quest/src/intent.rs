@@ -11,11 +11,19 @@ use open_shen_types::{
 
 /// Registers a quest scene range when its quest starts.
 ///
-/// The world reports leaving it once, then drops it.
+/// Which crossing of a quest's range the world reports.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum RangeEdge {
+    Leave,
+    Reach,
+}
+
+/// The world reports the edge once, then drops the range.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct RegisterQuestSceneRange {
     pub uid: Uid,
     pub quest: QuestId,
+    pub edge: RangeEdge,
     pub scene_id: SceneId,
     pub center: Vec3,
     pub radius: f32,

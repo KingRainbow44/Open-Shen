@@ -9,7 +9,7 @@ use open_shen_player_core::avatar::{
 };
 use open_shen_player_core::team::lock;
 use open_shen_resources::{QuestExec, QuestExecType};
-use open_shen_types::{AvatarId, Guid, QuestId, Retcode};
+use open_shen_types::{AvatarId, Guid, MainQuestId, QuestId, Retcode};
 use tracing::debug;
 
 use super::{ExecCx, ExecError, ExecParams};
@@ -63,10 +63,14 @@ fn lock_avatar_ids_from(cx: &mut ExecCx, exec: &QuestExec, first: usize) -> Resu
 
 /// Which only a cancel of the parent reads back.
 fn mark_parent_lock(cx: &mut ExecCx, lock_team: bool) {
-    let Some(mut book) = cx.world.get_mut::<QuestBook>(cx.player) else {
+    set_parent_lock(cx.world, cx.player, cx.main, lock_team);
+}
+
+fn set_parent_lock(world: &mut World, player: Entity, main: MainQuestId, lock_team: bool) {
+    let Some(mut book) = world.get_mut::<QuestBook>(player) else {
         return;
     };
-    if let Some(parent) = book.parents.get_mut(&cx.main) {
+    if let Some(parent) = book.parents.get_mut(&main) {
         parent.lock_team = lock_team;
     }
 }
@@ -177,7 +181,13 @@ fn grant_mode(exec: &QuestExec, index: usize) -> Result<GrantMode, ExecError> {
 }
 
 /// The granted trial avatar, or the formal one a `Compare` grant kept.
+///
+/// A step started again after a relog still has its own, which another grant would refuse.
 fn grant_for_lock(cx: &mut ExecCx, trial_id: TrialId, mode: GrantMode) -> Result<Guid, ExecError> {
+    if let Some(guid) = lent_already(cx, trial_id) {
+        return Ok(guid);
+    }
+
     let grant = TrialGrant::Quest { main: cx.main, quest: cx.quest };
     if let Some(guid) = trial::grant(cx.world, cx.player, trial_id, grant, mode).map_err(refused)? {
         return Ok(guid);
@@ -196,6 +206,18 @@ fn grant_for_lock(cx: &mut ExecCx, trial_id: TrialId, mode: GrantMode) -> Result
         .ok_or(ExecError::Refused(Retcode::FAIL))
 }
 
+fn lent_already(cx: &ExecCx, trial_id: TrialId) -> Option<Guid> {
+    let own = TrialAvatar {
+        trial_id,
+        grant: TrialGrant::Quest { main: cx.main, quest: cx.quest },
+    };
+
+    trial::trial_avatars(cx.world, cx.player)
+        .into_iter()
+        .find(|(_, avatar)| cx.world.get::<TrialAvatar>(*avatar) == Some(&own))
+        .map(|(guid, _)| guid)
+}
+
 fn refused(retcode: open_shen_proto::game::Retcode) -> ExecError {
     ExecError::Refused(Retcode(retcode.0))
 }
@@ -204,16 +226,29 @@ fn refused(retcode: open_shen_proto::game::Retcode) -> ExecError {
 pub(crate) fn clear_ended_trials(world: &mut World, player: Entity, notify: DelNotify) {
     mirror::end_loan_of_ended_main(world, player, notify);
 
-    let mut ended: Vec<TrialGrant> = trial::trial_avatars(world, player)
+    let ended: Vec<(Guid, TrialAvatar)> = trial::trial_avatars(world, player)
         .into_iter()
-        .filter_map(|(_, avatar)| world.get::<TrialAvatar>(avatar).copied())
-        .filter(|trial| !is_kept(world, player, *trial))
-        .map(|trial| trial.grant)
+        .filter_map(|(guid, avatar)| Some((guid, *world.get::<TrialAvatar>(avatar)?)))
+        .filter(|(_, trial)| !is_kept(world, player, *trial))
         .collect();
-    ended.dedup();
 
-    for grant in ended {
+    // Not every step that lends a locked team unlocks it as it fails.
+    let locked = lock::locked_guids(world, player).unwrap_or_default();
+    let locking = ended
+        .iter()
+        .find(|(guid, trial)| locked.contains(guid) && lent_by(world, *trial, lends_locked));
+    let locked_by = locking.map(|(_, trial)| trial.grant);
+
+    let mut grants: Vec<TrialGrant> = ended.iter().map(|(_, trial)| trial.grant).collect();
+    grants.dedup();
+    for grant in grants {
         trial::remove_by_grant(world, player, grant, notify);
+    }
+
+    if let Some(TrialGrant::Quest { main, .. }) = locked_by {
+        mirror::forget_loan(world, player);
+        lock::unlock(world, player);
+        set_parent_lock(world, player, main, false);
     }
 }
 
@@ -235,12 +270,13 @@ fn is_kept(world: &World, player: Entity, trial: TrialAvatar) -> bool {
 
     match api::state(world, player, quest) {
         QuestState::Finished => true,
-        QuestState::Unfinished => begins_with_grant(world, quest, trial.trial_id),
+        QuestState::Unfinished => lends_at_start(world, quest, trial.trial_id),
         _ => false,
     }
 }
 
-fn begins_with_grant(world: &World, quest: QuestId, trial_id: TrialId) -> bool {
+/// Whether a begin exec of the step lends the trial avatar.
+fn lends_at_start(world: &World, quest: QuestId, trial_id: TrialId) -> bool {
     let data = tables(world);
     let begin = data
         .quest()
@@ -249,25 +285,67 @@ fn begins_with_grant(world: &World, quest: QuestId, trial_id: TrialId) -> bool {
         .and_then(|row| row.accept.as_ref())
         .map_or(&[][..], |accept| &accept.begin_exec);
 
-    begin.iter().any(|exec| {
-        exec.kind.known() == Some(QuestExecType::GrantTrialAvatar)
-            && ExecParams::of(exec).u32(0).ok() == Some(trial_id.0)
-    })
+    begin.iter().any(|exec| lends(exec, trial_id))
+}
+
+/// Whether any exec of the granting step that `lends` accepts names the trial.
+fn lent_by(world: &World, trial: TrialAvatar, lends: impl Fn(&QuestExec, TrialId) -> bool) -> bool {
+    let Some(quest) = trial.grant.quest() else {
+        return false;
+    };
+
+    let data = tables(world);
+    let Some(row) = data.quest().subs.get(quest) else {
+        return false;
+    };
+
+    let begin = row.accept.iter().flat_map(|accept| &accept.begin_exec);
+    let mut execs = begin.chain(&row.finish_exec).chain(&row.fail_exec);
+
+    execs.any(|exec| lends(exec, trial.trial_id))
+}
+
+/// The exec lends the trial avatar and locks the team to it.
+fn lends_locked(exec: &QuestExec, trial_id: TrialId) -> bool {
+    exec.kind.known() != Some(QuestExecType::GrantTrialAvatar) && lends(exec, trial_id)
+}
+
+fn lends(exec: &QuestExec, trial_id: TrialId) -> bool {
+    use QuestExecType as Kind;
+
+    let listed = |index| {
+        let list = ExecParams::of(exec).list(index, &[',']);
+        list.is_ok_and(|trials| trials.contains(&trial_id.0))
+    };
+
+    match exec.kind.known() {
+        Some(
+            Kind::GrantTrialAvatar
+            | Kind::GrantTrialAvatarAndLockTeam
+            | Kind::GrantTrialAvatarBatchAndLockTeam,
+        ) => listed(0),
+        Some(Kind::GrantTrialAvatarAndLockTeamV2 | Kind::GrantTrialAvatarBatchAndLockTeamV2) => {
+            listed(1)
+        }
+        _ => mirror::lends(exec, trial_id),
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use open_shen_player_core::avatar::trial::{TrialAvatar, trial_avatars};
     use open_shen_proto::MessageKind;
-    use open_shen_types::{MainQuestId, QuestId};
+    use open_shen_types::{DungeonId, MainQuestId, QuestId};
 
     use super::*;
     use crate::gate::Gate;
     use crate::gate::handler::Handlers;
     use crate::ops::{AcceptSource, QuestOp, RewindMove};
+    use crate::reads::WorldReads;
     use crate::testing::{
-        BEGIN_TRIAL, BEGIN_TRIAL_END, Harness, MAIN, NEXT, OTHER_TRIAL, QUEST, REWIND, REWIND_MAIN,
-        SINGLE, SINGLE_QUEST, TRIAL, kinds, run_exec,
+        BEFORE_LENDING, BEGIN_TRIAL, BEGIN_TRIAL_END, Harness, LENDERS, LENDING_DUNGEON,
+        LENDING_MAIN, MAIN, NEXT, OTHER_TRIAL, QUEST, REWIND, REWIND_MAIN, SINGLE, SINGLE_QUEST,
+        TRIAL, kinds, lending_step, run_exec,
     };
 
     fn trials(harness: &Harness) -> Vec<TrialAvatar> {
@@ -687,5 +765,90 @@ mod tests {
         assert!(trials(&harness).is_empty());
         let sent = kinds(&harness.sent());
         assert!(sent.contains(&MessageKind::AvatarDelNotify));
+    }
+
+    /// The step of `LENDERS[index]` running in its dungeon, its begin exec run.
+    fn lending(index: usize) -> Harness {
+        let mut harness = Harness::new();
+        harness.world.resource_mut::<Handlers>().execs = super::super::EXECS;
+        harness.world.insert_resource(WorldReads {
+            cur_dungeon: |_, _| Some(DungeonId(LENDING_DUNGEON)),
+            ..WorldReads::default()
+        });
+
+        for quest in [BEFORE_LENDING, lending_step(index)] {
+            harness.push(QuestOp::Accept {
+                quest,
+                source: AcceptSource::Gm,
+                gate: Gate::Honour,
+            });
+        }
+
+        harness
+    }
+
+    /// The trial avatars held, and whether the team is locked to them.
+    fn lent(harness: &Harness) -> (usize, bool) {
+        (
+            trials(harness).len(),
+            lock::is_locked(&harness.world, harness.player),
+        )
+    }
+
+    #[test]
+    fn every_exec_that_lends_at_the_start_keeps_its_team_until_the_main_takes_it_back() {
+        for (index, (kind, params)) in LENDERS.iter().enumerate() {
+            let team = if params.concat().contains(',') { 2 } else { 1 };
+            let locks = *kind != QuestExecType::GrantTrialAvatar;
+            let mut harness = lending(index);
+            assert_eq!(lent(&harness), (team, locks), "{kind:?} as it starts");
+
+            harness.push(accept(QUEST));
+            assert_eq!(lent(&harness), (team, locks), "{kind:?} after another op");
+
+            harness.push(QuestOp::Finish { quest: lending_step(index) });
+            assert_eq!(lent(&harness), (team, locks), "{kind:?} for the next step");
+        }
+    }
+
+    #[test]
+    fn a_lent_team_goes_and_its_lock_with_it_as_the_step_fails_or_is_rolled_back() {
+        let ends = |index| {
+            [
+                QuestOp::Fail { quest: lending_step(index) },
+                QuestOp::RollbackParent {
+                    main: LENDING_MAIN,
+                    to: BEFORE_LENDING,
+                    mode: RewindMove::Instant,
+                },
+            ]
+        };
+
+        for (index, (kind, _)) in LENDERS.iter().enumerate() {
+            for end in ends(index) {
+                let mut harness = lending(index);
+
+                harness.push(end.clone());
+
+                assert_eq!(lent(&harness), (0, false), "{kind:?} on {end:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn a_login_starts_the_lending_step_over_and_its_team_is_locked_again() {
+        for (index, (kind, _)) in LENDERS.iter().enumerate() {
+            let mut harness = lending(index);
+            let before = lent(&harness);
+            // Neither the lock nor the loan is saved.
+            let player = harness.player;
+            mirror::forget_loan(&mut harness.world, player);
+            lock::unlock(&mut harness.world, player);
+            harness.login();
+
+            if *kind != QuestExecType::GrantTrialAvatar {
+                assert_eq!(lent(&harness), before, "{kind:?} started again");
+            }
+        }
     }
 }

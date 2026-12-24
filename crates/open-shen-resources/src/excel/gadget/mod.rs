@@ -1,7 +1,7 @@
 pub(crate) mod fish;
 pub(crate) mod snezhnaya_train;
 
-use open_shen_types::{DropId, GadgetId, ItemCount, ItemId, Vec3};
+use open_shen_types::{DropId, GadgetId, GroupId, ItemCount, ItemId, Vec3};
 use serde::{Deserialize, Deserializer};
 
 use crate::excel::item_counts;
@@ -264,6 +264,39 @@ fn tree_type_code<'de, D: Deserializer<'de>>(deserializer: D) -> Result<u32, D::
     let index = TREE_TYPES.iter().position(|known| *known == name);
 
     Ok(index.map_or(0, |index| index as u32 + 1))
+}
+
+/// `DeshretObeliskArgumentExcelConfigData`: the chests an obelisk marks, by group and gadget id.
+#[derive(Clone, Debug, Default, PartialEq, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct DeshretObeliskRow {
+    pub argument_id: u32,
+    pub group_id_list: Vec<GroupId>,
+    pub gadget_id_list: Vec<GadgetId>,
+}
+
+impl Row for DeshretObeliskRow {
+    type Key = u32;
+    fn key(&self) -> u32 {
+        self.argument_id
+    }
+}
+
+/// `TrueIceResourceExcelConfigData`: a gadget of True Ice, which Snezhnaya's ice creature skill melts.
+#[derive(Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct TrueIceRow {
+    pub gadget_id: GadgetId,
+    /// The ice creature material melting it gives back.
+    #[serde(rename = "KCOAKCNMIPD")]
+    pub material: u32,
+}
+
+impl Row for TrueIceRow {
+    type Key = GadgetId;
+    fn key(&self) -> GadgetId {
+        self.gadget_id
+    }
 }
 
 /// `VehicleExcelConfigData`: the feature tag group a vehicle gadget carries. 0 is none.

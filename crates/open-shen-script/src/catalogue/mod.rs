@@ -220,7 +220,7 @@ pub const CATALOGUE: &[CatalogueEntry] = catalogue! {
     "EndSceneMultiStagePlay" Play PLAY Official M8 MinusOne;
     "EndSceneMultiStagePlayStage" Play PLAY Official M8 MinusOne;
     "EndTimeAxis" Group CORE Official M2 Zero;
-    "EnterCurve" Player CORE Unrecovered M2 Zero;
+    "EnterCurve" Player CORE Recovered M2 Zero;
     "EnterCustomDungeonOfficialEdit" Activity UGC Official M8 MinusOne;
     "EnterPersistentDungeon" Dungeon DUNGEON Official M7 Zero;
     "EnterRogueCell" Activity ACTIVITY Official M8 MinusOne;
@@ -607,7 +607,7 @@ mod tests {
                 count(Recovered),
                 count(Unrecovered)
             ],
-            [455, 6, 4, 1]
+            [455, 6, 5, 0]
         );
     }
 

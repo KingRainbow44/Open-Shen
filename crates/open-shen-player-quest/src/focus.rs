@@ -14,7 +14,8 @@ use crate::event::ParentQuestStateChanged;
 use crate::gate::Gate;
 use crate::lifecycle::{finished_once, parent_live};
 use crate::notify::{self, audience};
-use crate::ops::AcceptSource;
+use crate::occupancy::mains_in_the_way;
+use crate::ops::{self, AcceptSource, QuestOp};
 use crate::state::{QuestBook, QuestState};
 use crate::{api, tables};
 
@@ -178,20 +179,13 @@ fn launch(world: &mut World, player: Entity, quest: QuestId, focus: bool) -> Res
     }
 
     if !parent_live(book, main) {
-        let accepted = if row.skips_accept_conds {
-            api::force_accept(world, player, quest, Gate::Honour)
-        } else {
-            api::accept(world, player, quest, AcceptSource::Cond)
-        };
-        accepted.map_err(|error| {
-            debug!("quick launch of {quest} refused: {error:?}");
-            Retcode::FAIL
-        })?;
-
-        if !started(world, player, quest) {
-            debug!("quick launch of {quest} left it unstarted");
-            return Err(Retcode::FAIL);
+        // Focused before its accept, else a step on a held NPC never starts.
+        hold_focus(world, player, focus.then_some(main));
+        let accepted = accept_launched(world, player, row);
+        if accepted.is_err() {
+            hold_focus(world, player, None);
         }
+        accepted?;
     }
 
     if let (Some((scene_id, point_id)), Some(uid)) = (row.trans_point(), notify::uid(world, player))
@@ -208,6 +202,33 @@ fn launch(world: &mut World, player: Entity, quest: QuestId, focus: bool) -> Res
     }
 
     Ok(())
+}
+
+fn accept_launched(world: &mut World, player: Entity, row: &QuickLaunchRow) -> Result<(), Retcode> {
+    let quest = row.quest_id;
+    let accepted = if row.skips_accept_conds {
+        api::force_accept(world, player, quest, Gate::Honour)
+    } else {
+        api::accept(world, player, quest, AcceptSource::Cond)
+    };
+    accepted.map_err(|error| {
+        debug!("quick launch of {quest} refused: {error:?}");
+        Retcode::FAIL
+    })?;
+
+    if !started(world, player, quest) {
+        debug!("quick launch of {quest} left it unstarted");
+        return Err(Retcode::FAIL);
+    }
+
+    Ok(())
+}
+
+/// Sets the focus without telling the client.
+fn hold_focus(world: &mut World, player: Entity, focus: Option<MainQuestId>) {
+    if let Some(mut book) = world.get_mut::<QuestBook>(player) {
+        book.focus = focus;
+    }
 }
 
 /// False for a step its accept refused at the drain or its chapter keeps waiting.
@@ -238,6 +259,88 @@ pub(crate) fn on_quick_launch(
     }
 }
 
+/// Whether `main` may take the focus, from any main that has it.
+pub(crate) fn can_focus(world: &World, player: Entity, main: MainQuestId) -> Result<(), Retcode> {
+    if !is_open(world, player, OPEN_STATE_QUEST_FOCUS) {
+        return Err(Retcode::QUEST_FOCUS_OPENSTATE_OFF);
+    }
+
+    if WorldFacts::of(world, player).in_mp() {
+        return Err(Retcode::BAN_OPEARATE_FOCUS);
+    }
+
+    let book = world.get::<QuestBook>(player).ok_or(Retcode::FAIL)?;
+    if !parent_live(book, main) {
+        return Err(Retcode::PARENT_QUEST_NOT_EXIST);
+    }
+
+    if book.focus == Some(main) {
+        return Err(Retcode::QUEST_IN_FOCUS_MODE);
+    }
+
+    Ok(())
+}
+
+/// The focus switch asks first: success opens the dialog naming the quests it would pause.
+pub(crate) fn on_focus_check(
+    world: &mut World,
+    ctx: &HandlerCtx,
+    req: wire::QuestFocusCheckReq,
+) -> wire::QuestFocusCheckRsp {
+    let main = MainQuestId(req.parent_quest_id);
+    let checked = can_focus(world, ctx.player, main);
+
+    let mut affected = mains_in_the_way(world, ctx.player, main);
+    affected.extend(focused(world, ctx.player).filter(|&held| held != main));
+
+    wire::QuestFocusCheckRsp {
+        retcode: checked.err().unwrap_or(Retcode::SUCC).0,
+        parent_quest_id: req.parent_quest_id,
+        is_show_tip: req.is_show_tip,
+        affected_parent_quest_id_list: affected.iter().map(|main| main.0).collect(),
+        ..Default::default()
+    }
+}
+
+/// The dialog's Enable. A main that had the focus loses it, as the dialog warned.
+pub(crate) fn on_focus_start(
+    world: &mut World,
+    ctx: &HandlerCtx,
+    req: wire::QuestFocusStartReq,
+) -> wire::QuestFocusStartRsp {
+    let main = MainQuestId(req.parent_quest_id);
+    let started = can_focus(world, ctx.player, main);
+    match started {
+        Ok(()) => enter(world, ctx.player, main),
+        Err(retcode) => debug!("{} cannot focus main {main}: {retcode}", ctx.uid),
+    }
+
+    wire::QuestFocusStartRsp {
+        retcode: started.err().unwrap_or(Retcode::SUCC).0,
+        parent_quest_id: req.parent_quest_id,
+        ..Default::default()
+    }
+}
+
+/// Focuses `main` and starts its steps that waited on an NPC or place.
+pub(crate) fn enter(world: &mut World, player: Entity, main: MainQuestId) {
+    let before = focused(world, player);
+    set_focus(world, player, main, true);
+    if let Some(before) = before {
+        notify::send_parent_update(world, player, before);
+    }
+
+    let waiting: Vec<QuestId> = world
+        .get::<QuestBook>(player)
+        .into_iter()
+        .flat_map(|book| book.quests())
+        .filter(|live| live.main == main && live.state == QuestState::Unstarted)
+        .map(|live| live.id)
+        .collect();
+    let starts = waiting.into_iter().map(|quest| QuestOp::Start { quest });
+    ops::push_all(world, player, starts);
+}
+
 pub(crate) fn on_focus_quit(
     world: &mut World,
     ctx: &HandlerCtx,
@@ -264,11 +367,11 @@ mod tests {
     use open_shen_types::{PointId, SceneId};
 
     use super::*;
-    use crate::ops::QuestOp;
     use crate::persist::{from_bin, to_bin};
     use crate::testing::{
-        HIGH_QUEST, Harness, MAIN, NEXT, PLAIN_LAUNCH_OPEN_STATE, QUEST, QUICK_LAUNCH_OPEN_STATE,
-        REWIND, TestHandlers, UID, of,
+        HIGH_QUEST, HOLDER_MAIN, HOLDER_QUEST, Harness, MAIN, NEXT, PLACE_WAITER,
+        PLACE_WAITER_MAIN, PLAIN_LAUNCH_OPEN_STATE, QUEST, QUICK_LAUNCH_OPEN_STATE, REWIND,
+        TestHandlers, UID, of,
     };
 
     fn open(harness: &mut Harness, id: u32) {
@@ -326,6 +429,94 @@ mod tests {
             .into_iter()
             .map(|notify| (notify.is_focus_mode, notify.focused_parent_quest_id_list))
             .collect()
+    }
+
+    fn check(harness: &mut Harness, main: MainQuestId) -> wire::QuestFocusCheckRsp {
+        let ctx = harness.ctx();
+        let req = wire::QuestFocusCheckReq {
+            parent_quest_id: main.0,
+            is_show_tip: true,
+            ..Default::default()
+        };
+
+        on_focus_check(&mut harness.world, &ctx, req)
+    }
+
+    fn start(harness: &mut Harness, main: MainQuestId) -> Retcode {
+        let ctx = harness.ctx();
+        let req = wire::QuestFocusStartReq { parent_quest_id: main.0, ..Default::default() };
+        let rsp = on_focus_start(&mut harness.world, &ctx, req);
+        harness.settle();
+
+        Retcode(rsp.retcode)
+    }
+
+    fn accept_as_gm(harness: &mut Harness, quest: QuestId) {
+        let gate = Gate::Honour;
+        harness.push(QuestOp::Accept { quest, source: AcceptSource::Gm, gate });
+    }
+
+    /// `PLACE_WAITER` waits on the place `HOLDER_QUEST` holds, focus open.
+    fn waiting_harness() -> Harness {
+        let mut harness = Harness::new();
+        open(&mut harness, OPEN_STATE_QUEST_FOCUS.0);
+        accept_as_gm(&mut harness, HOLDER_QUEST);
+        accept_as_gm(&mut harness, PLACE_WAITER);
+        harness.sent();
+
+        harness
+    }
+
+    #[test]
+    fn a_focus_check_names_the_quest_in_the_way_and_changes_nothing() {
+        let mut harness = waiting_harness();
+
+        let rsp = check(&mut harness, PLACE_WAITER_MAIN);
+
+        assert_eq!(Retcode(rsp.retcode), Retcode::SUCC);
+        assert_eq!(rsp.affected_parent_quest_id_list, vec![HOLDER_MAIN.0]);
+        assert!(rsp.is_show_tip);
+        assert_eq!(harness.book().focus, None);
+    }
+
+    #[test]
+    fn a_focus_start_starts_the_step_that_waited_on_a_held_place() {
+        let mut harness = waiting_harness();
+        let state = |harness: &Harness| harness.book().quest(PLACE_WAITER).unwrap().state;
+        assert_eq!(state(&harness), QuestState::Unstarted);
+
+        assert_eq!(start(&mut harness, PLACE_WAITER_MAIN), Retcode::SUCC);
+
+        assert_eq!(state(&harness), QuestState::Unfinished);
+        assert_eq!(
+            focus_notifies(&mut harness),
+            vec![(true, vec![PLACE_WAITER_MAIN.0])]
+        );
+    }
+
+    #[test]
+    fn a_focus_start_takes_the_focus_from_another_main() {
+        let mut harness = waiting_harness();
+        start(&mut harness, HOLDER_MAIN);
+
+        let warned = check(&mut harness, PLACE_WAITER_MAIN).affected_parent_quest_id_list;
+        assert_eq!(start(&mut harness, PLACE_WAITER_MAIN), Retcode::SUCC);
+
+        assert_eq!(warned, vec![HOLDER_MAIN.0]);
+        assert_eq!(harness.book().focus, Some(PLACE_WAITER_MAIN));
+    }
+
+    #[test]
+    fn a_focus_start_is_refused_when_closed_when_not_live_and_when_held() {
+        let mut closed = Harness::with_live_quest();
+        let mut harness = focused_harness();
+
+        assert_eq!(start(&mut closed, MAIN), Retcode::QUEST_FOCUS_OPENSTATE_OFF);
+        assert_eq!(start(&mut harness, MAIN), Retcode::QUEST_IN_FOCUS_MODE);
+        assert_eq!(
+            start(&mut harness, HOLDER_MAIN),
+            Retcode::PARENT_QUEST_NOT_EXIST
+        );
     }
 
     #[test]

@@ -9,7 +9,7 @@ use open_shen_player_core::team::lock;
 use open_shen_resources::{QuestExec, QuestExecType};
 use open_shen_types::{AvatarId, DungeonId, Guid, MainQuestId, Retcode};
 
-use super::grant_all_and_lock;
+use super::{grant_all_and_lock, lent_by};
 use crate::exec::{ExecCx, ExecError, ExecParams};
 use crate::reads::WorldReads;
 use crate::state::ParentQuestState;
@@ -127,7 +127,7 @@ pub(crate) fn clear_loan_on_login(world: &mut World, player: Entity) {
     let lent: Vec<TrialId> = trial::trial_avatars(world, player)
         .into_iter()
         .filter_map(|(_, avatar)| world.get::<TrialAvatar>(avatar).copied())
-        .filter(|trial| lent_by_mirror(world, *trial))
+        .filter(|trial| lent_by(world, *trial, lends))
         .map(|trial| trial.trial_id)
         .collect();
 
@@ -136,24 +136,8 @@ pub(crate) fn clear_loan_on_login(world: &mut World, player: Entity) {
     }
 }
 
-/// The granting step holds a mirror lock naming the trial.
-fn lent_by_mirror(world: &World, trial: TrialAvatar) -> bool {
-    let Some(quest) = trial.grant.quest() else {
-        return false;
-    };
-
-    let data = tables(world);
-    let Some(row) = data.quest().subs.get(quest) else {
-        return false;
-    };
-
-    let begin = row.accept.iter().flat_map(|accept| &accept.begin_exec);
-    let mut execs = begin.chain(&row.finish_exec).chain(&row.fail_exec);
-
-    execs.any(|exec| lends(exec, trial.trial_id))
-}
-
-fn lends(exec: &QuestExec, trial_id: TrialId) -> bool {
+/// Whether the exec is a mirror lock naming the trial.
+pub(super) fn lends(exec: &QuestExec, trial_id: TrialId) -> bool {
     let locks = matches!(
         exec.kind.known(),
         Some(QuestExecType::LockMirrorAvatarTeam | QuestExecType::LockDungeonMirrorAvatarTeam)
@@ -206,6 +190,11 @@ fn release_lent_by(world: &mut World, player: Entity, main: MainQuestId) {
     if lent_here {
         release(world, player, DelNotify::Send);
     }
+}
+
+/// Drops the loan alone, the caller takes its trials and lock.
+pub(super) fn forget_loan(world: &mut World, player: Entity) {
+    world.entity_mut(player).remove::<MirrorTeamLoan>();
 }
 
 fn release(world: &mut World, player: Entity, notify: DelNotify) {

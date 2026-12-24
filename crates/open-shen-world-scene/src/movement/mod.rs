@@ -86,7 +86,9 @@ pub enum SpeedStep {
 /// Forced positions reset the samples instead of being checked.
 pub fn speed_step(state: MotionState) -> SpeedStep {
     let move_type = match state {
-        MotionState::FORCE_SET_POS | MotionState::QUEST_FORCE_DRAG => return SpeedStep::Reset,
+        MotionState::FORCE_SET_POS
+        | MotionState::QUEST_FORCE_DRAG
+        | MotionState::VEHICLE_QUEST_FORCE_DRAG => return SpeedStep::Reset,
         MotionState::DASH | MotionState::DANGER_DASH => MoveType::Dash,
         MotionState::SWIM_MOVE
         | MotionState::SWIM_IDLE
@@ -933,6 +935,12 @@ fn is_ground_state(state: MotionState) -> bool {
             | MotionState::DASH
             | MotionState::SKIFF_NORMAL
             | MotionState::SKIFF_DASH
+            | MotionState::VEHICLE_STANDBY
+            | MotionState::VEHICLE_RUN
+            | MotionState::VEHICLE_DASH
+            | MotionState::VEHICLE_DANGER_STANDBY
+            | MotionState::VEHICLE_DANGER_RUN
+            | MotionState::VEHICLE_DANGER_DASH
     )
 }
 
@@ -947,10 +955,10 @@ mod tests {
     use super::*;
     use crate::aoi::viewers_of;
     use crate::enter::Entering;
-    use crate::events::{LeftQuestSceneRange, MonsterOutOfBounds};
+    use crate::events::{LeftQuestSceneRange, MonsterOutOfBounds, ReachedQuestPlace};
     use crate::invoke::CombatInvokeRoutes;
     use crate::kind::SceneKind;
-    use crate::movement::location::{QuestSceneRange, register_quest_scene_range};
+    use crate::movement::location::{QuestSceneRange, RangeEdge, register_quest_scene_range};
     use crate::testing::{self, Harness};
 
     fn limits() -> SpeedLimits {
@@ -1574,6 +1582,28 @@ mod tests {
     }
 
     #[test]
+    fn a_rider_on_the_ground_moves_the_last_valid_spot_along() {
+        let mut harness = testing::harness();
+        let scene = harness.big_world();
+        harness.field_avatar(harness.owner, scene, Vec3::ZERO);
+        let vehicle = harness.spawn_in(scene, EntityCategory::Gadget, Vec3::ZERO);
+        let player = harness.player(harness.owner);
+        let far = Vec3::new(30.0, 0.0, 4.0);
+
+        for _ in 0..2 {
+            let mut info = vehicle_move(&harness, vehicle, Some(far));
+            info.motion_info.as_mut().unwrap().state = MotionState::VEHICLE_RUN;
+            carry_rider(&mut harness.world, scene, harness.owner, &info);
+            let now = harness.world.resource::<WallClock>().now().0;
+            let later = UnixMillis(now + 2 * LAST_VALID_DELAY_MS + 1);
+            harness.world.resource_mut::<WallClock>().set(later);
+        }
+
+        let location = harness.world.get::<PlayerLocation>(player).unwrap();
+        assert_eq!(location.last_valid_pos, far);
+    }
+
+    #[test]
     fn a_vehicle_landing_without_a_position_leaves_its_rider_in_place() {
         let mut harness = testing::harness();
         let scene = harness.big_world();
@@ -1879,12 +1909,40 @@ mod tests {
     }
 
     #[test]
+    fn reaching_a_quest_place_emits_once_and_drops_it() {
+        let mut harness = testing::harness();
+        let scene = harness.big_world();
+        let avatar = harness.field_avatar(harness.owner, scene, Vec3::ZERO);
+        let place = QuestSceneRange {
+            quest: QuestId(7_411_607),
+            edge: RangeEdge::Reach,
+            scene_id: SceneId(3),
+            center: Vec3::new(20.0, 0.0, 0.0),
+            radius_m: 10.0,
+        };
+
+        register_quest_scene_range(&mut harness.world, harness.owner, place);
+
+        let mut reached = Vec::new();
+        for x in [5.0, 12.0, 13.0] {
+            advance(&mut harness, 1000);
+            let to = Vec3::new(x, 0.0, 0.0);
+            harness.walk(harness.owner, avatar, to, MotionState::WALK);
+            harness.settle();
+            reached.push(harness.events::<ReachedQuestPlace>().len());
+        }
+
+        assert_eq!(reached, [0, 1, 1]);
+    }
+
+    #[test]
     fn leaving_a_quest_scene_range_emits_once_and_drops_it() {
         let mut harness = testing::harness();
         let scene = harness.big_world();
         let avatar = harness.field_avatar(harness.owner, scene, Vec3::ZERO);
         let range = QuestSceneRange {
             quest: QuestId(35_001),
+            edge: RangeEdge::Leave,
             scene_id: SceneId(3),
             center: Vec3::ZERO,
             radius_m: 10.0,

@@ -298,3 +298,8 @@ message RegionSearchChangeBin {
   uint32 schedule_id = 4;
   uint32 replaces = 5;
 }
+
+// The `feature-exploration/ice-creature` part.
+message IceCreatureCompBin {
+  uint32 material = 1;
+}

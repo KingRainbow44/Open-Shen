@@ -75,7 +75,9 @@ and info hooks, and the moderation callout.
   team outside a dungeon `TEAM_DEAD` to the quests, then the team
   revive or `WorldPlayerDieNotify` with the murderer's monster or gadget id, and in a
   multiplayer world `rebornTeam` 5 s later (`PendingMpRevive`, cancelled by a revive request),
-  as a 7.2 co-op down screen need not send a revive request; in a dungeon,
+  as a 7.2 co-op down screen need not send a revive request; in a Stygian Onslaught battle the
+  battle's loss alone (`activity/ley_line/battle.rs`'s `team_fell`), in a Theater act its loss
+  (`role_combat/stage.rs`'s `team_fell`); in another dungeon,
   world-dungeon's `revive_by_slip` for a team with HP left, else `on_all_dead` with the last
   death and the murderer's entity id), the
   `WorldPlayerReviveReq` handler (official `rebornTeam`: a held quest `PendingRewindMove`, taken
@@ -121,6 +123,7 @@ and info hooks, and the moderation callout.
   with their unlock and lock notifies on a step's accept and finish and a parent quest's end.
   world-ability's `AbilityCookRequested` is not routed: the cook request answers Escoffier's dish
   alone, with `FAIL` until its 7.2 rule is recovered.
+- `dive.rs`: Sets world-combat's `StaminaHooks::change_dive` to player-core's dive stamina prop.
 - `dungeon/entry.rs`: The `DungeonEntryInfoReq` handler (official `onDungeonEntryInfoReq`): a
   third request within a second is `FREQUENT`, scene 0 is the main scene, and these and a scene
   not live carry no `point_id`; world-dungeon's `enter::entry::entrance_list` (the owner's
@@ -139,7 +142,8 @@ and info hooks, and the moderation callout.
   `DungeonEntryToBeExplored` (official `onTriggerDungeonEntryEvent`).
 - `dungeon/mod.rs`: With world-dungeon, the `PlayerEnterDungeonReq` handler (first official's
   `NOT_IN_SELF_SCENE` without a scene and `FAIL` for a dungeon without a row, then world-dungeon's
-  `enter::entry::dungeon_exists`, official `checkDungeonExists`, on the requester's scene and own
+  `enter::entry::dungeon_exists`, official `checkDungeonExists`, on the requester's scene, or the
+  one a quest's request names (`entry_scene_id`), and own
   quests, its roster leg from player-core's `dungeon_records::roster_dungeons`, then a named
   quest's share config enter-dungeon point as the arrival, official
   `getEnterPosFromQuestConfig`, and from inside another dungeon world-dungeon's `enter_onward`), `enter_by_gm`
@@ -207,6 +211,9 @@ and info hooks, and the moderation callout.
   `open_world::hunting::on_entered_main_scene`, and the `NatlanBountyMonster` executor (the Natlan
   bounty monster spawned in the main scene, removed, its `MonsterDied` to
   `natlan::bounty::on_monster_killed`).
+- `exploration/material_hint.rs`: With feature-exploration and world-gadget, "Go to collect":
+  `MaterialHintReq` answered with the item's areas in `MaterialHintNotify`, sent again as `Gathered`
+  empties them.
 - `exploration/mod.rs`: Explore points from `ChestOpened`, `Gathered`, temple `GadgetInteracted` and
   items obtained in an owned domain, `GetInvestigationMonsterReq` (with a group's next refresh,
   loaded or saved, and a boss chest's resin with the weekly boss discount), `InvestigationMonsterUpdateNotify` to a tracker on `MonsterDied` and `GroupsReplaced`,
@@ -269,6 +276,10 @@ and info hooks, and the moderation callout.
   holds them) and the avatar's main scene position, the same read installed as
   `PariPointsRead` for the offering data's count, and `Gathered` and `GadgetDied` passed to the
   world owner's `point_got` with their gadget id.
+- `exploration/snezhnaya.rs`: With feature-exploration and world-gadget, melted True Ice adds its
+  material, shown on the owner's team entities under the key `CONST_VALUE_SNEZHNAYA_BUILD_MATERIAL_GV`
+  names and seeded on a new one; an item with `ITEM_USE_ADD_SNEZHNAYA_ENERGY` adds Kresnik energy.
+  Only a player who holds the glasses (`CONST_VALUE_SNEZHNAYA_GLASSES_ITEM_ID`) melts any.
 - `facts.rs`: The fact writer for player-core's `WorldFacts` (player count, own world, host,
   scene, dungeon, world mp mode), feature-match's `MatchFacts` (the big world's owner, none in a
   home, the players host first then by uid, in a dungeon, with world-play the enabled scene play
@@ -435,6 +446,8 @@ and info hooks, and the moderation callout.
   and `grant`, or the `drop_id` rolls to the bag when auto-picked and they fit, else dropped at the
   gadget like a chest's, and each `drop_map` drop dropped there; then `pay` and
   `loot::reward::apply`.
+- `legend.rs`: `GetLocalLegendInfoReq`: where each Local Legend stands and whether it is alive, from
+  world-group's `SoughtMember`s.
 - `mod.rs`: `PLUGIN` (`game-seam`), registered last by `GameBuilder`; it also registers login's
   nickname reports, and the game's world commands with the plugins their bodies need.
 - `monster_drop.rs`: The `MonsterDied` subscriber, official `Monster::dropDie`: per drop owner,
@@ -548,7 +561,7 @@ and info hooks, and the moderation callout.
   `DungeonSettled` (`FinishDungeon` or `FailDungeon` per player), `DungeonStatueClaimed`
   (`DungeonOpenStatue` to the claimer), `SkillSucceeded` (not the
   caster's normal attack) and `AvatarSkillStarted` (the owner) as `Skill`,
-  `LeftQuestSceneRange`, `GroupTriggerFired` (the avatar's player, its
+  `LeftQuestSceneRange`, `ReachedQuestPlace`, `GroupTriggerFired` (the avatar's player, its
   `TriggerExcelConfigData` id), `MonsterDied` (`KillMonster`
   to the killer, `MonsterDie` to the owner), `GadgetDied` (`GadgetDestroyed` to the owner),
   `GadgetInteracted` of a quest gadget (`InteractGadget` to its user), world-ability's
@@ -592,6 +605,13 @@ and info hooks, and the moderation callout.
   world-gadget's `ReunionPrivilegeRead` over feature-reunion's `privilege_valid`.
 - `reunion_brief.rs`: The always-built `ReunionBriefInfoReq` fallback (official's no-reunion
   reply, `is_activate` false); feature-reunion's own handler replaces it when registered.
+- `role_combat/blessing.rs`: With feature-role-combat, `act_blessings` on the team that fights an
+  act: its values seeded as the act's team entity spawns, its ability groups attached on joining the
+  act and detached on leaving.
+- `role_combat/echo/mod.rs`: With feature-role-combat, an Envisaged Echoes stage: the start, restart and
+  next phase requests, the character and lent companions fielded and recalled, and the settle's detail.
+- `role_combat/echo/stage.rs`: A phase's waves in its scene: each spawned once the last is gone, the last
+  of them winning the phase or the stage.
 - `role_combat/mod.rs`: With feature-role-combat, `RoleCombatStartFightReq` entering `act_dungeon`'s
   dungeon from where the player stands (from the lounge through world-dungeon's `enter_from`, so
   the act's quits go back into it) and marking it with `begin_act`, `RoleCombatQuitStageReq`
@@ -605,20 +625,19 @@ and info hooks, and the moderation callout.
   avatars (reused over a rejoin) and
   `TrialGrant::RoleCombat` guests (recalled with `leave_act` on leaving any scene, and in a
   `PlayerPhase::Leaving` hook before a logout's save), on joining a `DUNGEON_ROLE_COMBAT_REST`
-  scene feature-role-combat's `clear_finished_run`, `win_act_by_gm` (the console's
+  scene feature-role-combat's `clear_finished_run`, on joining either `lend_guests`,
+  `win_act_by_gm` (the console's
   `rolecombat win`, refused with no act under way) and a `DUNGEON_ROLE_COMBAT` dungeon's settle
-  detail: feature-role-combat's `on_act_settled` for the creator with the dungeon's outcome as an
-  `ActOutcome`, as `RoleCombatSettleInfo` (a won act only), and world-combat's
+  detail: feature-role-combat's `on_act_settled` for the creator with the dungeon's outcome and
+  the act's challenge as an `ActReport`, as `RoleCombatSettleInfo` (a won act only), and world-combat's
   `ElementReactionTriggered` by a player's avatar to `count_reaction` (`theater_kind` maps the
   reaction to a Theater target kind).
-- `role_combat/stage.rs`: With feature-role-combat, a Theater act scene fought from its row's
-  `act_waves`: on arrival (from `role_combat/mod.rs`'s joining hook, a rejoin of the same fight
-  keeping it) the first wave spawned from its group's config entry with the row's monster, level
-  and affixes and, once anything spawned, the scene's group monsters removed (a
-  `GroupLoadHooks::created` hook for groups loading later, a reload respawning the wave's
-  monsters it held, a reset's reload left to the arrival that restages); the next wave once the last one's monsters
-  died or left (an `InfoHooks::leaving` hook), world-dungeon's `settle` as won only after a death
-  ends the last wave, and any `DungeonSettled` dropping the stage.
+- `role_combat/stage.rs`: With feature-role-combat, a Theater act staged from its `act_fight`: on
+  arrival the first opponents (and a defence act's monolith) spawned in the act's group, a rejoin
+  of the same fight keeping them; on `TransferFinished`, a restart's included, world-group's
+  challenge for the act's rule begun; on `MonsterDied` the kill counted and the next opponents brought in; on
+  `ChallengeFinished` the time and the monolith's HP kept in `ActResult` and world-dungeon's
+  `settle`, a timed act won by its countdown too.
 - `routes.rs`: Event routes: `SpeedKick` and `WorldFullKick` to a kick with no reconnect hold,
   `PauseChanged` to world-scene's `set_paused`, `StaminaLimitChanged` to world-combat's
   `set_limit`, and with world-gadget co-op's `PlayerJoinedWorld` and `PlayerLeftWorld` to its
@@ -641,7 +660,8 @@ and info hooks, and the moderation callout.
   another scene only a world or a room, the world owner's unlocks, `begin_transfer` with
   `TransPoint`, then `ANY_MANUAL_TRANSPORT` to the quests; from a domain, official
   `trySettleCurDungeonBeforeTransfer`: a lone running run skips the life check, and world-dungeon's
-  `leave_to` takes the player to the waypoint), `PersonalSceneJumpReq` (without open hours), the
+  `leave_to` takes the player to the waypoint), `TransToVirtualPointReq` (a mirror dungeon's quest
+  map, inside its own scene), `PersonalSceneJumpReq` (without open hours), the
   `GetScenePointReq` and `GetSceneAreaReq` lists of `belong_uid` (with feature-exploration, the
   city levels too), `GetMapAreaReq` from
   player-core's `map_areas` of the world owner, and player-core's `notify_all_marks` on each
@@ -842,6 +862,8 @@ and info hooks, and the moderation callout.
   own scene, scene, the city of the current level 1 area in that scene (with feature-exploration's
   `city_of_area`), the scene's running galleries (with world-play) and the regions holding the
   current avatar.
+- `widget/seeker.rs`: With feature-exploration, the treasure compass's quick use: the player's area and
+  offering level, the area's targets still to find, and feature-widget's `finish_use`.
 - `widget/toy_crystal.rs`: With feature-exploration, the crystal toy's quick use (official
   `WidgetToyCrystal::onQuickUse`): feature-widget's `check_energy` on its meter's value, the
   energy left set through feature-exploration's `set_var` (a refusal is

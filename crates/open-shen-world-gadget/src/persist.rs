@@ -1283,6 +1283,70 @@ mod tests {
     }
 
     #[test]
+    fn a_chest_saved_in_a_start_state_its_script_dropped_starts_anew() {
+        let source = |state: u32| {
+            format!(
+                "gadgets = {{ {{ config_id = 1, gadget_id = {CHEST}, \
+                   pos = {{ x = 150, y = 0, z = 150 }}, level = 1, state = {state}, \
+                   persistent = true }} }}\n\
+                 init_config = {{ suite = 1 }}\n\
+                 suites = {{ {{ gadgets = {{ 1 }}, rand_weight = 100 }} }}\n"
+            )
+        };
+        let after_reload = |script: u32, saved: u32| {
+            let source = source(script);
+            let mut harness = Harness::new(&[(7, AT, source.as_str())]);
+            let scene = harness.big_world();
+            let group = harness.load(scene, 7);
+            let chest = harness.gadget(group, 1).unwrap();
+            set_state(&mut harness.world, chest, saved).unwrap();
+            let group = reload(&mut harness, scene, group);
+
+            gear_state(&harness, group)
+        };
+
+        assert_eq!(after_reload(0, 202), GadgetState::DEFAULT);
+        assert_eq!(after_reload(101, 103), GadgetState::CHEST_TRAP);
+        assert_eq!(after_reload(202, 202), 202);
+        assert_eq!(after_reload(101, 0), GadgetState::DEFAULT);
+        assert_eq!(after_reload(103, 101), GadgetState::CHEST_LOCKED);
+    }
+
+    /// Official group 133213149: opening one of its three free chests shuts the others in 103.
+    #[test]
+    fn the_chests_a_pick_one_group_shut_stay_shut_after_a_reload() {
+        let chest = |config: u32, x: u32| {
+            format!(
+                "{{ config_id = {config}, gadget_id = {CHEST}, \
+                   pos = {{ x = {x}, y = 0, z = 150 }}, level = 1, persistent = true }}"
+            )
+        };
+        let source = format!(
+            "gadgets = {{ {}, {}, {} }}\n\
+             init_config = {{ suite = 1 }}\n\
+             suites = {{ {{ gadgets = {{ 1, 2, 3 }}, rand_weight = 100 }} }}\n",
+            chest(1, 148),
+            chest(2, 150),
+            chest(3, 152),
+        );
+        let mut harness = Harness::new(&[(7, AT, source.as_str())]);
+        let scene = harness.big_world();
+        let group = harness.load(scene, 7);
+        for shut in [2, 3] {
+            let chest = harness.gadget(group, shut).unwrap();
+            set_state(&mut harness.world, chest, GadgetState::CHEST_TRAP).unwrap();
+        }
+
+        let group = reload(&mut harness, scene, group);
+
+        for shut in [2, 3] {
+            let chest = harness.gadget(group, shut).unwrap();
+            let state = harness.world.get::<GadgetStateComp>(chest).unwrap().0;
+            assert_eq!(state, GadgetState::CHEST_TRAP);
+        }
+    }
+
+    #[test]
     fn a_suite_refresh_drops_the_saved_parts() {
         let source = format!(
             "gadgets = {{ {{ config_id = 1, gadget_id = {CHEST}, \
@@ -1490,6 +1554,7 @@ mod tests {
             guest_ban_drop: 0,
             ban_excel_drop: false,
             climate_area_id: 0,
+            server_global_values: BTreeMap::new(),
             mark_flag: 0,
         };
 

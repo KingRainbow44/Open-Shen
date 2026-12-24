@@ -54,7 +54,8 @@ pub use exec::state::EXEC_STATE;
 pub use exec::trial::mirror::end_dungeon_loan;
 pub use gate::handler::{Needs, Provenance};
 pub use gate::{
-    BlockReason, BlockReasonKind, Gate, HandlerKind, Startabilities, Startability, startability,
+    BlockReason, BlockReasonKind, Gate, HandlerKind, Hold, Startabilities, Startability,
+    startability,
 };
 pub use ops::AcceptSource;
 pub use persist::QUEST_BOOK;
@@ -91,6 +92,8 @@ fn build(registrar: &mut Registrar) {
     registrar.persist(RAND_TASKS);
     registrar.persist(COOP);
     registrar.persist(EXEC_STATE);
+    registrar.persist(pages::schedule::SCHEDULE);
+    registrar.persist(pages::tea_party::TEA_PARTIES);
     registrar.on_player(PlayerPhase::Login, exec::clear_ended_trials_on_login);
     registrar.on_player(PlayerPhase::Login, lifecycle::restore_finished_open_states);
     registrar.on_player(PlayerPhase::Login, lifecycle::refresh_on_login);
@@ -102,6 +105,11 @@ fn build(registrar: &mut Registrar) {
     registrar.on_player(PlayerPhase::Leaving, daily::on_leaving);
     registrar.login_notify(BURST_RANK, notify::notify_all);
     registrar.login_notify(BURST_RANK, focus::notify_all);
+    registrar.login_notify(BURST_RANK, pages::event_archive::notify_all);
+    registrar.login_notify(BURST_RANK, pages::notebook::notify_all);
+    registrar.login_notify(BURST_RANK, pages::events_book::notify_all);
+    registrar.login_notify(BURST_RANK, pages::schedule::notify_all);
+    registrar.login_notify(BURST_RANK, pages::tea_party::notify);
     registrar.login_notify(TALK_RANK, talk::notify_all);
     registrar.login_notify(DAILY_TASK_RANK, daily::notify_all);
     registrar.login_notify(GIVING_RANK, giving::notify_all);
@@ -112,6 +120,10 @@ fn build(registrar: &mut Registrar) {
     registrar.on_event::<event::ParentQuestStateChanged>(daily::on_parent_quest_changed);
     registrar.on_event::<event::ParentQuestStateChanged>(talk::anecdote::on_parent_quest_changed);
     registrar.on_event::<event::ParentQuestStateChanged>(focus::on_parent_quest_changed);
+    registrar.on_event(pages::event_archive::on_parent_quest_changed);
+    registrar.on_event(pages::schedule::on_quest_changed);
+    registrar.on_event(pages::schedule::on_parent_quest_changed);
+    registrar.on_event(pages::tea_party::on_parent_quest_changed);
     registrar.on_event::<PlayerEvent>(on_player_event);
     registrar.on_event::<WallClockRewound>(vars::time::on_clock_rewound);
     registrar.on_request(vars::on_update_quest_var);
@@ -119,15 +131,34 @@ fn build(registrar: &mut Registrar) {
     registrar.on_request(handlers::on_add_content_progress_batch);
     registrar.on_request(handlers::on_get_video_key);
     registrar.on_request(handlers::on_get_game_time_locked_quest_list);
+    registrar.on_request(focus::on_focus_check);
     registrar.on_request(focus::on_focus_quit);
+    registrar.on_request(focus::on_focus_start);
     registrar.on_request(focus::on_quick_launch);
     registrar.on_request(handlers::on_unlock_external_system);
     registrar.on_request(occupancy::on_get_lacking_resource);
     registrar.on_notify(pages::abyss_war::on_start_level);
     registrar.on_notify(pages::abyss_war::on_set_limit_region);
+    registrar.on_request(pages::events_book::on_give_item);
+    registrar.on_request(pages::events_book::on_view_item);
+    registrar.on_request(pages::schedule::on_select);
+    registrar.on_request(pages::schedule::on_choose_event);
+    registrar.on_request(pages::schedule::on_advance);
+    registrar.on_request(pages::schedule::on_reset);
+    registrar.on_request(pages::schedule::on_set_incentive);
+    registrar.on_request(pages::tea_party::on_invite);
+    registrar.on_request(pages::tea_party::on_cancel);
+    registrar.on_request(pages::event_archive::on_start);
+    registrar.on_notify(pages::scene_var::on_set);
+    registrar.on_request(pages::notebook::on_set);
     registrar.on_request(pages::abyss_war::on_account);
     registrar.on_request(talk::anecdote::on_get_data);
     registrar.on_request(talk::anecdote::on_finish);
+    registrar.on_notify(talk::anecdote::on_refresh);
+    registrar.on_request(talk::anecdote::reward::on_take_reward);
+    registrar.on_request(talk::anecdote::wish::on_can_wish);
+    registrar.on_request(talk::anecdote::wish::on_conflict_info);
+    registrar.on_request(talk::anecdote::wish::on_make_wish);
     registrar.on_request(pages::rename::on_rename_avatar);
     registrar.on_request(pages::rename::on_rename_misc);
     registrar.on_request(pages::check::on_check);
@@ -186,6 +217,7 @@ fn on_player_event(world: &mut World, event: &PlayerEvent) {
         PlayerEventKind::OpenStateChanged { .. } => {
             trigger::on_player_event(world, event);
             focus::refresh(world, event.player);
+            pages::event_archive::refresh(world, event.player);
         }
         _ => trigger::on_player_event(world, event),
     }

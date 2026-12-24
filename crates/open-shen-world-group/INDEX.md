@@ -26,14 +26,15 @@ and the save parts.
 - `src/challenge/`: Group challenges (plan 047), official `ChallengeComp`; see its index.
 - `src/consts.rs`: `EventType` (official 3.4 codes), `RegionShape`, `GroupKillPolicy`,
   `FlowSuitePolicy`, the sandbox constant tables (`FatherChallengeProperty`,
-  `ChallengeEventMarkType`, `QuestState`, `ElementType` among them) and `SANDBOX_TABLES`.
+  `ChallengeEventMarkType`, `QuestState`, `ElementType`, `CurveKind` among them) and `SANDBOX_TABLES`.
 - `src/error.rs`: `GroupError`, with the pattern group errors `NoPatternScript`,
   `PatternIdsExhausted` and `PatternGroupExists`.
 - `src/event/ability.rs`: 045's `ServerLuaTriggerEvent` executor (official
   `handleAbilityLuaTriggerEvent`): `EVENT_LUA_NOTIFY` with the action's `sourceName` on the
   source's group (`FromGroup`, `OwnerFromGroup`, and `Gadget` types on a gadget with a
   controller), the listed groups (`SpecificGroup`) or the group world-ability tied the ability to
-  (`AbilityGroupSourceGroup`), or `cur_play_groups`' sets (`CurGalleryControlGroup`,
+  (`AbilityGroupSourceGroup`), the loaded groups with a trigger of that source
+  (`LevelBankZoneContainsGroup`, through `level_bank_groups`), or `cur_play_groups`' sets (`CurGalleryControlGroup`,
   `CurChallengeGroup`, `CurScenePlay`; `CurPlayGroups`, the gallery and battle hooks
   script-world-play installs, and the challenges the world owner watches), which the core's
   `AbilityLuaCall` executor shares.
@@ -45,7 +46,8 @@ and the save parts.
 - `src/event/packet.rs`: The `ExecuteGroupTriggerReq` handler (`CLIENT_EXECUTE`, at most once per 5
   s per member, answered with `ExecuteGroupTriggerRsp`'s retcode) and the
   `ClientScriptEventNotify` handler (`CLIENT_EXECUTE`, `AVATAR_NEAR_PLATFORM`, and
-  `PLATFORM_ARRIVAL` for a monster route point `MemberBuilders::arrival_point` accepts).
+  `PLATFORM_ARRIVAL` for a monster route point `MemberBuilders::arrival_point` accepts). `on_client_group_event` raises a dialogue
+  step's or client page's event on the group it names.
 - `src/event/trigger.rs`: `TriggerTable`, `matches_source`, two-phase `evaluate`,
   `add_default_trigger`.
 - `src/group/dynamic.rs`: `DynamicGroups`, `register_dynamic_group` (`dynamic_load` groups only; a
@@ -143,7 +145,12 @@ and the save parts.
   regions, region vision type lists (filtered by the scene's mutex table), `dummy_region`,
   `hold_eye_point` and `EyeBigRegion` (the big region copy the eye point check reads, so it
   outlives the group's unload).
-- `src/scripts/mod.rs`: `SceneScripts`, `SceneGroups` (with its `OneoffGatherPoints`),
+- `src/region_ability.rs`: `RegionAbilityGroups`, a region's two ability group lists, lent to the
+  player whose avatar stands inside and taken back on the way out or as the region despawns.
+- `src/scripts/gather_points.rs`: `GatherPoints`, every gather point of a scene's non-dynamic groups
+  by `point_type`.
+- `src/scripts/mod.rs`: `SceneScripts`, `SceneGroups` (with its `GatherPoints` and
+  `OneoffGatherPoints`),
   `GroupLoadMesh` (the official static group load mesh, each group's Normal cells kept as
   rectangles filed by 16-cell tile, `normal_cell` for weather lookups, the
   scene's vision type mutex table, `death_zone_listeners`: the groups with an
@@ -154,13 +161,16 @@ and the save parts.
   `near` (official `foreachOneoffGatherPointTypeNearPos`), and `dead_oneoff_gadgets` (a group's
   dead one-off gadgets, from its loaded `GroupRecords` or its saved state in the block store)
   and `dead_gadgets` (the same with the gadgets dead but not one-off).
+- `src/scripts/sought.rs`: `SoughtMember`, each gadget or monster of a scene a page or gadget asks for by
+  id (`MemberLevels::sought`), and its `Standing`: up, hidden or gone, from the loaded group, its save or
+  its first suite.
 - `src/scripts/timer.rs`: `ScriptTimers`, group timers and millisecond time axes on the scene clock.
 - `src/scripts/vm.rs`: `ScriptInputs`, `ScriptVm`, `CurrentCall` (with its trigger), `VmInstallers`,
   `ensure_vm`, the condition and action calls and `run_lua_call` (a non-trigger call, marked
   running the same way).
 - `src/spawn.rs`: `SpawnSpec`, `SpawnSource` (pool tide monsters and a script monster's level route included), `MemberBuilders` (048's seam, with gadget state
   get and set), `spawn_member`, `spawn_member_with_values` (server global values seeded before
-  the appear), `remove_member`; regions are built here. Every spawn drops the member's dead
+  the appear, on top of the ones the member's script line names), `remove_member`, `release_member` (out of the group, alive); regions are built here. Every spawn drops the member's dead
   record, as official `createMonster` and `createGadget`, and a monster, gadget or NPC is placed
   in its script `room` (`SpawnRoom` on the placeholder).
 - `src/suite.rs`: `SuiteState`, `refresh_suite_index`, `refresh`, `set_suite`, suite creation,
@@ -182,3 +192,6 @@ and the save parts.
   while a timer tide is held), `pool_fill_plan`, `start_pool_tide`, `finish_pool_tide`,
   `clear_pool_tide`, `pause_pool_tide`, `resume_pool_tide` (a timer tide's pause does not count
   towards its next fill), pool tide deaths.
+- `src/world_boss.rs`: `WorldBossConfig` (`[game.world.boss]`), `WorldBossRules` (which groups hold a
+  40 resin boss chest, and a co-op chest's countdown) and `reload_interval`, which such a group is
+  refreshed on in place of its refresh policy.

@@ -20,6 +20,7 @@ use crate::events::AvatarMotionChanged;
 use crate::hp::HpReason;
 use crate::life::is_alive;
 use crate::life::kill::all_avatar_die;
+use crate::vitals::dive;
 
 /// The period of the player's stamina timer.
 pub const STAMINA_TICK: Duration = Duration::from_millis(200);
@@ -145,6 +146,8 @@ pub struct StaminaHooks {
     /// The player's monster alert count is not 0.
     pub in_monster_alert: Option<fn(&World, Entity) -> bool>,
     pub vehicles: Option<VehicleStaminaHooks>,
+    /// Changes the dive meter by hundredths of a point.
+    pub change_dive: Option<fn(&mut World, Entity, i32)>,
 }
 
 /// world-gadget's vehicles, which this crate can't read.
@@ -322,7 +325,7 @@ fn prop(prop_type: u32, value: StaminaValue) -> PropValue {
 }
 
 /// Points as the hundredths `Stamina` stores.
-fn hundredths(points: f32) -> i32 {
+pub(super) fn hundredths(points: f32) -> i32 {
     (points * 100.0).round() as i32
 }
 
@@ -359,6 +362,7 @@ fn tick_avatar(world: &mut World, player: Entity, avatar: Entity) {
         .copied()
         .unwrap_or_default();
     let tick = STAMINA_TICK.as_secs_f32();
+    dive::tick(world, player, state);
 
     match tick_kind(state) {
         TickKind::Fly => {
@@ -667,6 +671,7 @@ fn apply_motion(
     let left = next.state != prev.state;
     if left {
         next.changed_ms = scene_time;
+        dive::enter_state(world, ctx.player, next.state);
     }
     world.entity_mut(avatar).insert(next);
 
@@ -1096,7 +1101,7 @@ mod tests {
         };
         scene
             .world
-            .insert_resource(StaminaHooks { in_monster_alert: None, vehicles: Some(hooks) });
+            .insert_resource(StaminaHooks { vehicles: Some(hooks), ..StaminaHooks::default() });
 
         tick(&mut scene);
         scene
@@ -1122,7 +1127,7 @@ mod tests {
         scene.world.insert_resource(costs);
         scene.world.insert_resource(StaminaHooks {
             in_monster_alert: Some(|world, player| world.get::<Alerted>(player).is_some()),
-            vehicles: None,
+            ..StaminaHooks::default()
         });
         scene.world.entity_mut(scene.player).insert(Alerted);
     }

@@ -1,6 +1,6 @@
 //! Resources every new world starts with, built once from the config and the pack.
 
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -16,7 +16,7 @@ use open_shen_player_core::basic::profile::audit::AuditRules;
 use open_shen_player_core::item::{BagOverrides, LegendaryKeyLimit, Limit};
 use open_shen_player_core::team::TeamLimits;
 use open_shen_player_quest::{QuestConfig, QuestExecFailures, QuestScripts};
-use open_shen_resources::{Area, GadgetRow, MonsterRow, SceneMetaScript, VisionRows};
+use open_shen_resources::{Area, GadgetRow, MonsterRow, ResourcePack, SceneMetaScript, VisionRows};
 use open_shen_types::SceneId;
 use open_shen_world_ability::AbilityConfig;
 use open_shen_world_combat::{CombatConfig, CombatLimits};
@@ -27,10 +27,12 @@ use open_shen_world_gadget::interact::projector::ProjectorRules;
 use open_shen_world_gadget::loot::trifle::DropConfig;
 use open_shen_world_gadget::snezhnaya_train::SnezhnayaTrainRules;
 use open_shen_world_group::ScriptInputs;
+use open_shen_world_group::group::MemberKind;
 use open_shen_world_group::group::dynamic::{PatternScripts, load_pattern_scripts};
 use open_shen_world_group::load::{GroupLoadConfig, OverlayGroups, RefreshZone};
 use open_shen_world_group::scripts::{MemberLevels, RowLevel, SceneScripts, load_scene_scripts};
 use open_shen_world_group::tide::pool::{MonsterPools, load_monster_pools};
+use open_shen_world_group::world_boss::WorldBossConfig;
 use open_shen_world_scene::aoi::{AoiError, VisionLevel, VisionSpec, VisionTable};
 use open_shen_world_scene::config::{SpeedCheckConfig, WorldSceneConfig};
 use open_shen_world_scene::scene::{
@@ -67,6 +69,7 @@ pub struct WorldPreset {
     callout: AuditCallout,
     groups: GroupLoadConfig,
     gather: GatherConfig,
+    boss: WorldBossConfig,
     drop: DropConfig,
     interact_log: InteractLogLimit,
     projector: ProjectorRules,
@@ -163,6 +166,10 @@ impl WorldPreset {
             },
             callout: AuditCallout::from_section(&game.audit),
             groups: group_load_config(&game.groups),
+            boss: WorldBossConfig {
+                respawn_after: Duration::from_millis(game.world.boss.respawn_after_ms),
+                reload_after: Duration::from_millis(game.world.boss.reload_after_ms),
+            },
             gather: GatherConfig {
                 respawn_after: Duration::from_millis(game.world.gather.respawn_after_ms),
                 check_every: Duration::from_millis(game.world.gather.check_every_ms),
@@ -239,6 +246,7 @@ impl WorldPreset {
             shop: open_shen_feature_shop::ShopRules {
                 rotate_anchor: game.shop.rotate_anchor,
                 free_recharge: game.shop.free_recharge,
+                automatic_battle_pass: game.shop.automatic_battle_pass,
             },
             #[cfg(feature = "feature-craft")]
             craft: open_shen_feature_craft::cook::CookRules {
@@ -312,6 +320,7 @@ impl WorldPreset {
         world.insert_resource(self.callout.clone());
         world.insert_resource(self.groups);
         world.insert_resource(self.gather);
+        world.insert_resource(self.boss);
         world.insert_resource(self.drop);
         world.insert_resource(self.interact_log);
         world.insert_resource(self.projector);
@@ -456,6 +465,18 @@ pub fn member_levels<'a>(
     }
 
     levels
+}
+
+/// What a page or gadget asks the world for by id: compass targets and Local Legends.
+pub fn sought_members(data: &ResourcePack) -> BTreeSet<(MemberKind, u32)> {
+    let gadgets = data.widget().sought_gadgets().into_iter();
+    let legends = data.watcher().local_legends.iter();
+    let monsters = legends.flat_map(|legend| legend.monster_id_list.iter());
+
+    gadgets
+        .map(|gadget| (MemberKind::Gadget, gadget.0))
+        .chain(monsters.map(|monster| (MemberKind::Monster, monster.0)))
+        .collect()
 }
 
 fn row_level(name: &str) -> RowLevel {

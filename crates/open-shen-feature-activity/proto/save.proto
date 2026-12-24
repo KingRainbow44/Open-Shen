@@ -1037,9 +1037,29 @@ message LeyLineDetailBin {
   uint32 reliquary_id = 2;
 }
 
-// The `feature-activity/ley-line-clears` part: the fastest clear of each season and difficulty.
+// The `feature-activity/ley-line-clears` part: the fastest clear of each season and difficulty,
+// and the current season's runs.
 message LeyLineClearsCompBin {
   repeated LeyLineClearBin clears = 1;
+  repeated LeyLineRunBin runs = 2;
+  // How often the season of `repeated_schedule_id` ran before, 0 on the dates of its row.
+  uint32 repeat = 3;
+  uint32 repeated_schedule_id = 4;
+}
+
+// The battlefields won so far on one difficulty, kept between entries.
+message LeyLineRunBin {
+  uint32 schedule_id = 1;
+  uint32 difficulty = 2;
+  repeated LeyLineRoundBin rounds = 3;
+}
+
+message LeyLineRoundBin {
+  // From 1.
+  uint32 round = 1;
+  uint32 cost_time_s = 2;
+  repeated uint32 avatar_ids = 3;
+  repeated uint64 equip_guids = 4;
 }
 
 message LeyLineClearBin {
@@ -1048,6 +1068,8 @@ message LeyLineClearBin {
   uint32 cost_time_s = 3;
   repeated LeyLineTeamBin teams = 4;
   uint64 cleared_at_ms = 5;
+  // Empty on a clear from before the battlefields were timed apart.
+  repeated LeyLineRoundBin rounds = 6;
 }
 
 message LeyLineTeamBin {

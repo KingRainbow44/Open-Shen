@@ -38,7 +38,9 @@ authorities read.
   seam's `RegionalPlayVarHooks`, relayed only without them (`regional_play.rs`),
   `RequestEscoffierFood` emitting `AbilityCookRequested` for the target avatar or the target's
   top owner avatar (`cook.rs`), `CallPlayerSnezhnayaTrain` emitting `PlayerTrainCalled` for the
-  target avatar's player, with the invoke body's train state (`train.rs`), `CaptureAnimalByAvatar` emitting `AvatarCaptureRequested`
+  target avatar's player, with the invoke body's train state (`train.rs`), `LevelBankAddStuff`,
+  `LevelBankRemoveStuff` and `LevelBankClearZone` on the target's player (`level_bank.rs`),
+  `CaptureAnimalByAvatar` emitting `AvatarCaptureRequested`
   for an invoke on the sender's avatar or what it owns, aimed at a target (`capture.rs`), 7.2's
   `ChangePhlogiston` emitting `PhlogistonChanged` by its `value` for the mixin tick's player,
   `VehiclePhlogistonChanged` for its holder on target `Vehicle` (`phlogiston.rs`), skill
@@ -159,13 +161,17 @@ authorities read.
 - `src/grant/team.rs`: `init_server_entity_abilities`, the scene, team and mp level default lists on
   `InfoHooks::spawned`, then the `abilities` of every level config the scene holds, dungeons too,
   and on a team entity the `teamAbilities` of every level config its scene holds, then its
-  owner's team ability groups, then its held zone abilities (`server_entity_wanted`);
+  owner's team ability groups, then its held zone abilities, then its level banks'
+  (`server_entity_wanted`);
   `level_configs_changed` rebuilds the scene entity's list on `InfoHooks::level_configs_changed`.
 - `src/grant/zone.rs`: `sync_zone_abilities`, the `Server/TeamAbilityZone.json` names whose zone
   holds the player's position, kept as `HeldZones` before the area sync; `refresh_zone_abilities`,
   which gives them to its team entities after it (`zone_wanted` skips a name the list already
   holds); and `drop_on_scene_change`, the joining hook that drops them before a new scene's team
   entity builds.
+- `src/level_bank.rs`: `LevelBanks`, what each level bank holds for a player: `add`, `remove` and
+  `clear` move the team's `SGV_` values and its ability by `Server/LevelBank.json`, a timer drops
+  what ran out, `on_lua_call` empties a bank on the call it names, `drop_on_scene_change` all.
 - `src/instance/ids.rs`: `InstancedAbilityId` and `InstancedModifierId`.
 - `src/instance/mod.rs`: `Abilities` (instances by id, the server-owned `Embryo` list client meta
   never touches, `InitState`), `AbilityInstance` (client and server override maps), `Origin`,
@@ -242,7 +248,7 @@ authorities read.
   held key raises `TeamServerGlobalValueChanged`, official `TeamServerGlobalValueChangeEvent`),
   `dynamic_value` (client values, then server ones, official's single map),
   `send_global_value_update` (a `ServerUpdateGlobalValueNotify` add or set the server does not
-  keep), `ServerDynamicValues` with `set_server_dynamic_value` and `read_dynamic_float`
+  keep, raising `GlobalValueUpdated`), `ServerDynamicValues` with `set_server_dynamic_value` and `read_dynamic_float`
   (official `server_dynamic_value_map_`, never synced) and the server-side global value writes
   the value actions share.
 - `tests/pack.rs`: With `OPEN_SHEN_TEST_PACK`: a 7.2 hilichurl's embryos (the non-humanoid list,

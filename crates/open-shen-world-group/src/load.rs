@@ -52,6 +52,7 @@ use crate::suite::{
 };
 use crate::tide::MonsterTides;
 use crate::tide::pool::PoolMonsterTides;
+use crate::world_boss::reload_interval;
 
 /// The codes of `load_strategy`, as block scripts write it.
 const GROUP_LOAD_SINGLE: u32 = 1;
@@ -870,7 +871,7 @@ fn spawn_restored(
         scene_id,
         scene_kind,
         block,
-        script,
+        script: script.clone(),
         entry,
         life: GroupLife::Active,
         handling: Handling::Running,
@@ -915,6 +916,7 @@ fn spawn_restored(
 
     if let Some(mut records) = world.get_mut::<GroupRecords>(group) {
         records.expire_oneoff(version);
+        records.forget_boss_chests(&script);
         let kept = saved.then_some((records.is_replaceable, records.replaceable_version));
         (records.is_replaceable, records.replaceable_version) =
             replaceable(entry_replaceable, kept);
@@ -1082,14 +1084,20 @@ pub(crate) fn load_chunk(world: &mut World, group: Entity) -> Result<(), GroupEr
         .map_err(|error| GroupError::Lua(group_id, error))
 }
 
-/// The script of any scene's block group, by group id alone.
-pub fn block_group_script(world: &mut World, group: GroupId) -> Option<Arc<GroupScript>> {
+/// The scene whose blocks list the group.
+pub fn block_group_scene(world: &World, group: GroupId) -> Option<SceneId> {
     let scripts = world.get_resource::<SceneScripts>()?;
-    let scene = scripts
+
+    scripts
         .0
         .iter()
         .find(|(_, groups)| groups.entries.contains_key(&group))
-        .map(|(scene, _)| *scene)?;
+        .map(|(scene, _)| *scene)
+}
+
+/// The script of any scene's block group, by group id alone.
+pub fn block_group_script(world: &mut World, group: GroupId) -> Option<Arc<GroupScript>> {
+    let scene = block_group_scene(world, group)?;
 
     group_script(world, scene, group).ok()
 }
@@ -1208,12 +1216,20 @@ fn refresh_due(world: &World, group: Entity, script: &GroupScript, state: &Suite
 
 /// Whether the entry's refresh expired, judged on its `refresh_id`.
 ///
-/// An id without a row never expires.
+/// An id without a row never expires. A world boss's group has its own interval.
 fn refresh_expired(world: &World, group: Entity) -> bool {
-    let Some(refresh_id) = world
-        .get::<Group>(group)
-        .and_then(|held| held.entry.refresh_id)
-    else {
+    let Some(held) = world.get::<Group>(group) else {
+        return false;
+    };
+
+    if let Some(interval) = reload_interval(world, &held.script) {
+        let now = world.resource::<WallClock>().now();
+        return world
+            .get::<GroupRecords>(group)
+            .is_none_or(|records| now.saturating_since(records.last_refresh) >= interval);
+    }
+
+    let Some(refresh_id) = held.entry.refresh_id else {
         return false;
     };
 
@@ -3187,6 +3203,41 @@ suites = { { gadgets = { 1, 2, 3, 4 }, rand_weight = 100 } }
         let keys = [(1, "refresh_id = 999")];
         let (mut harness, scene) = saved_in_suite_two_of(REFRESHED, &keys);
         harness.advance(secs(301));
+
+        let group = harness.load(scene, 1);
+
+        assert_eq!(harness.world.get::<SuiteState>(group).unwrap().main, 2);
+    }
+
+    const WORLD_BOSS: &str = r#"
+variables = {
+    { config_id = 1, name = "x", value = 0 },
+    { config_id = 2, name = "kept", value = 0, no_refresh = true },
+}
+gadgets = {
+    { config_id = 1, gadget_id = 1, pos = { x = 150, y = 0, z = 150 },
+      boss_chest = { monster_config_id = 2, resin = 40, life_time = 600, take_num = 100 } },
+}
+init_config = { suite = 1 }
+suites = { { rand_weight = 100 }, { rand_weight = 100 } }
+"#;
+
+    #[test]
+    fn a_world_boss_group_reloads_refreshed_after_ten_seconds_whatever_its_policy_says() {
+        for keys in [&EVERY_FIVE_MINUTES[..], &[]] {
+            let (mut harness, scene) = saved_in_suite_two_of(WORLD_BOSS, keys);
+            harness.advance(secs(10));
+
+            let group = harness.load(scene, 1);
+
+            assert_eq!(harness.world.get::<SuiteState>(group).unwrap().main, 1);
+        }
+    }
+
+    #[test]
+    fn a_world_boss_group_reloaded_sooner_keeps_its_suite() {
+        let (mut harness, scene) = saved_in_suite_two_of(WORLD_BOSS, &EVERY_FIVE_MINUTES);
+        harness.advance(secs(9));
 
         let group = harness.load(scene, 1);
 

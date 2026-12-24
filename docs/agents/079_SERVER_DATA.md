@@ -564,6 +564,12 @@ another agent's entry except to add a dated line under it. Keep it to what such 
   nothing but a fight have none. Still missing: the block and group scripts themselves, as above.
 - [12-23-2026] The chests of the newer groups are marked one-off and persistent, as official 3.4
   marks 97% of its own; their scripts had lost both.
+- [12-23-2026] The newer groups' block entries and members get back, inferred, what they had lost:
+  `refresh_id` on 4,877 groups (camps never came back), the base level of 14,500 monsters (the
+  scripts held levels a world level had lifted), `explore` and `area_id` on 4,230 chests and oculi,
+  and no `dynamic_load` on 892 groups that no quest or activity registers. Still missing: the area of
+  a gadget near a border (the nearest map point's is taken), the refresh of bosses and puzzle props,
+  and `vision_type`, `business` and `related_level_tag_series_list` of every newer entry.
 
 ### Common Lua module bodies
 
@@ -899,6 +905,10 @@ another agent's entry except to add a dated line under it. Keep it to what such 
   `minLevel`, the number of rolls gives `dropCount`. Tens of kills per monster kind per band.
 - **Recoverable:** partial, as for [Drop trees](#drop-trees).
 - **Recorded:** `[11-19-2026]` plan 079 sweep.
+- [12-23-2026] The 7.3 pack infers tags for the 29 enemy families since 3.4
+  (`inferred_monster_<InvestigationMonsterConfigData id>`): the rows of an official tag of the same
+  rank, with the family's own materials. Still missing: the real tags, counts and chances of those
+  families, and the drops of bosses newer than 3.4.
 
 ### Boss and blossom chests
 
@@ -1146,6 +1156,8 @@ another agent's entry except to add a dated line under it. Keep it to what such 
   `LOW`, `MID` and `HIGH` slots 1 to 3 (990010 to 990030, 1 to 3 day begins). A row without a save
   type keeps the flat `respawn_after`. As official, a day-begin point counts from its group's
   time for its save type (`group_refresh_time_map_`), an `OWN` point from its own pick.
+- [12-23-2026] The 7.3 pack gives 11,724 gather objects of the newer groups the `point_type` of their
+  `GatherExcelConfigData` row, so they grow back. For a gadget two rows name, the first is taken.
 
 ### Artifact stat weights
 
@@ -2160,7 +2172,7 @@ another agent's entry except to add a dated line under it. Keep it to what such 
 
 - **Plans:** `046_WORLD_GROUP.md`, `053_SCRIPT_LIB.md` (`open-shen-script`).
 - **Missing:** the server side of ScriptLib functions newer than 3.4 whose meaning is unknown
-  (`EnterCurve`, `TrySetPlayerEyePoint` stay stubs), the server's conversion of a fractional
+  (`TrySetPlayerEyePoint` acts as its Lua twin), the server's conversion of a fractional
   `CreateMonster` `delay_time` (truncated, agent), `GetGadgetAbilityUIntValue`'s cast (reads
   nothing, agent), and the post-3.4 `PlayerControlled` region rules (own category, no reload,
   silent, agent).
@@ -2168,19 +2180,13 @@ another agent's entry except to add a dated line under it. Keep it to what such 
 - **Packets:** whatever follows the call in a group that uses it: `SceneEntityAppearNotify`
   (down, 4469) timing for `CreateMonster`, `ClientScriptEventNotify` (up, 2568) and
   `CombatInvocationsNotify` (up, 5791) around `PlayerControlled` regions, camera and
-  `CutSceneBeginNotify` (down, 21974) traffic for `EnterCurve` and `TrySetPlayerEyePoint`.
+  `CutSceneBeginNotify` (down, 21974) traffic for `TrySetPlayerEyePoint`.
 - **Derivation:** one packet set per function in a group whose 7.1-era script calls it, matched
   against the script's arguments.
 - **Recoverable:** guess only.
 - **Recorded:** `[11-19-2026]` plan 079 sweep.
-- [11-30-2026] WLD-159: `V4_0/Undersea_OceanCurrent` calls `EnterCurve(context, uid, curve_id,
-  point_id, OceanCurrent)` once, as the official 4.0 values have it (the curve and point ids are
-  the gadget's `arguments`); 3.4 has no body and the 7.2 protocol no curve message, so it stays a
-  stub.
-- [11-30-2026] WLD-159: `EnterCurve` is bound to a neutral fallback (-1 for a uid not in the
-  scene, else 0, nothing sent); what official's native call does on top stays missing. A packet set
-  of an ocean current entrance, with what follows its `SLC_EnterOceanCurrent` call, would settle
-  it.
+- [12-23-2026] WLD-159: `EnterCurve` sends the message the 7.3 client has for each kind of curve, so
+  nothing of it is missing.
 - [11-30-2026] WLD-364: `TrySetPlayerEyePoint` acts as its Lua twin of the same name and arguments
   in the pack's `Common/TD_Lib.lua` (also copied into `Activity_ArenaChallengeMain.lua`): set the
   small region's eye point inside it, clear it outside the big one, and on `opt_type` 1 set the
@@ -2581,6 +2587,9 @@ another agent's entry except to add a dated line under it. Keep it to what such 
   weekly or season boundary gives their refresh type. A few days around each reset.
 - **Recoverable:** full for seasons live in the packets.
 - **Recorded:** `[11-19-2026]` plan 079 sweep.
+- [12-23-2026] 103: seasons no longer wait for an operator. The pack dates 7200, and 7100 and 7300
+  by the usual six weeks; later rows follow by rule. Still missing: the real dates of 7300 and of
+  every later season.
 
 ### Mail by reason
 
@@ -5759,6 +5768,15 @@ another agent's entry except to add a dated line under it. Keep it to what such 
   48001 and that scene's block, so every act group of scenes 48001 to 48003 sits in its scene.
   No act row is added: still missing every other act's place and level, the coin a run opens
   with and what a run offers between acts.
+- [12-23-2026] FUT-11 on `feat/theater-acts`: replaces "Missing" and every act row line above.
+  `Server/RoleCombatAct.json` and `RoleCombatActRoll.json` are gone: the server rolls each round's
+  level from the client's fight rules, and `Server/RoleCombatLevelFight.json` with
+  `Server/RoleCombatRound.json` hold the opponents, stage and strength of every act of every
+  difficulty, most rows inferred (`source` says which). The opening coin, the act coin and the
+  states between acts come from the client. Still missing, each assumed in 082 "The run on 7.3":
+  the true waves, places and countdowns of the inferred levels, the strength of the rounds without
+  a known act, how often each kind of event and a round's elite act come up between acts,
+  and the lounge's own block script (the pack loads the lounge's group through an inferred one).
 
 ### Stygian Onslaught bosses and rewards
 
@@ -5896,7 +5914,16 @@ another agent's entry except to add a dated line under it. Keep it to what such 
   3 and 4, 20000 on 5 and 20002 on 6. Still missing: the other seasons, the fights' challenges, the
   scene groups that run the fights, the popular lists and the claim drops
   (`docs/wave80-unblocks`).
-
+- `[12-23-2026]` 083 (`feat/stygian-fights`): the battles are built, so the entry narrows to what a
+  derived row cannot give. The 7.3 pack has a boss row for every season, difficulty and
+  battlefield, 234 of the 252 derived from the client tables (the resource pack's notes give the
+  rule), and a script for the three arena groups. Still missing: the HP affixes Fearless and Dire
+  add per boss over the shared ones, the stance of the bosses without an older row, whether the
+  glacial wolf's ice half enters with it, the blossom's place, the popular list of each season, the
+  Exalted Ones' boon and the artifact claim's own drops. The clear time is counted from the battle
+  gallery's start to the boss's death, in whole seconds.
+- `[12-24-2026]` 083 (`fix/stygian-unlock`): the unlock value is settled: every season's clears count,
+  this one's at once.
 ### Hide and seek reply command ids
 
 - **Plans:** `051_WORLD_PLAY.md` ("Hide and seek roles and single avatar",
@@ -6868,8 +6895,9 @@ another agent's entry except to add a dated line under it. Keep it to what such 
   `Vehicle::cur_phlogiston`), ACC-305.
 - **Missing:** the phlogiston a Natlan saurian vehicle holds when it is made, and whether official
   refills it on its own. The limit is client data (`CONST_VALUE_VEHICLE_PHLOGISTON_LIMIT`, 50);
-  the start value and any refill are the server's. Today a vehicle whose config abilities hold a
-  `Vehicle` target site starts at the limit and only those sites move it.
+  the start value and any refill are the server's. Today a vehicle whose config abilities hold an
+  `Auto` or `Vehicle` target site starts at the limit, and those sites and the refill
+  gadgets (ACC-397) move it.
 - **Why server-side:** the server makes the vehicle and owns its value; the client only shows
   what the server sends.
 - **Packets:** riding a collaboration drillhead saurian (gadget 45003012, 45003013 or 45003015):
@@ -6885,6 +6913,20 @@ another agent's entry except to add a dated line under it. Keep it to what such 
 - `[12-02-2026]` `feat/proto-v72-batch-r95`: the clock is no longer missing; the 7.2 client
   counts `start_time` on the scene time in ms (045 "Snezhnaya trains"), which calls now send.
   The rest stands.
+
+### Launcher cannon paths
+
+- **Plans:** `100_EXPLORATION_SYSTEMS.md` (world-gadget `cannon.rs`), WLD-443.
+- **Missing:** the flight of each of Fontaine's 231 launcher cannons (gadgets 70330512 and 70330768):
+  the point array, its points and the speed the group's `SLC_ArkheCannon_Shoot` passes. The client's
+  routes (`BinOutput/LevelDesign/Routes`) stop at the ones platforms take. Today the avatar follows
+  the group's coins or flies 57 m along the barrel, at 15 m/s.
+- **Why server-side:** the group script moves the avatar; the client only plays the launch.
+- **Packets:** `AvatarFollowRouteNotify` (down, 7.2 cmd 7558, 7.3 cmd 28820): the route's points, their
+  velocity and arrive range, `client_params` and `template_id`.
+- **Derivation:** the cannon nearest to the first point owns the route.
+- **Recoverable:** full, one shot per cannon.
+- **Recorded:** `[12-23-2026]` plan 100, `feat/exploration-devices` (WLD-443).
 
 ### Human-dragon phlogiston ball pick
 
@@ -7269,3 +7311,61 @@ another agent's entry except to add a dated line under it. Keep it to what such 
   empty list; the version's patch rows carry none for it.
 - **Why server-side:** the client data leaves the item list out; only the server reads it.
 - **Recorded:** `[12-14-2026]` plan 099, R3 (`fix/resources-7-3-pack-keys`).
+
+### Field Notes entries of the mines
+
+- **Plans:** `102_PERMANENT_PAGE_REQUESTS.md` (`open-shen-player-quest` `pages/notebook.rs`).
+- **Missing:** what writes 33 of the 47 `WorkerNotebookDataExcelConfigData` entries: 3010101 to 3011601 (the
+  miners), 1020101 to 1030401, 2020101 to 2040101, 3020101, 4010101 to 4020601 and 5010102. Quest steps write
+  the other 14.
+- **Why server-side:** most likely group scripts of the mines, which the client does not ship.
+- **Packets:** `WorkerNotebookDataNotify` (7.3 20738) with what the player did in the second before it.
+- **Derivation:** entry to group: the gadget, monster or talk each player finished right before.
+- **Recoverable:** yes.
+- **Recorded:** `[12-23-2026]` plan 102 (QST-326).
+
+### Schedule page odds
+
+- **Plans:** `102_PERMANENT_PAGE_REQUESTS.md` (`open-shen-player-quest` `pages/schedule/`); no table.
+- **Missing:** how often a training day of Odette's schedule goes perfectly, and how its event is drawn
+  among those whose conditions fit. We take 20 in 100 and an even draw without repeats.
+- **Why server-side:** the client is told the result (`QuestScheduleAdvanceRsp.result`) and the event
+  (`QuestScheduleSelectRsp.event_id`); its tables hold only what each brings.
+- **Packets:** both replies and `QuestScheduleInfoNotify` (7.3 28825) before them, for the energy, the
+  buffs and the day.
+- **Derivation:** the share of result 1 among days without a buff, and the events per schedule.
+- **Recoverable:** yes, from a few hundred days.
+- **Recorded:** `[12-23-2026]` plan 102, `feat/permanent-page-requests` (QST-323).
+
+### Envisaged Echoes stage scenes
+
+- **Plans:** `082_FEATURE_ROLE_COMBAT.md` ("Envisaged Echoes"); the pack's `CharMasterPhase` overlay.
+- **Missing:** for the 25 stages (scenes 49001 to 49025): the monsters of stages 1, 2, 4 and 5, the
+  official wave split of the others, time limits, the target to protect and the first phases'
+  objectives. The overlay's waves are inferred from the group scripts' config ids.
+- **Why server-side:** the client holds each stage's texts, trial team and reward; its scene script runs
+  on the server.
+- **Packets:** `SceneEntityAppearNotify` in those scenes (the monsters and when each comes),
+  `DungeonChallengeBeginNotify` (time limit, objective ids) and `CharMasterStageNotify` (phase changes).
+- **Derivation:** monsters appearing together form a wave; the challenge's param list gives the limit.
+- **Recoverable:** fully, from one cleared run per stage.
+- **Recorded:** `[12-23-2026]` plan 082, `feat/permanent-page-requests` (DUN-122).
+
+### Dialogue group notifies
+
+- **Plans:** `102_PERMANENT_PAGE_REQUESTS.md` (`open-shen-world-group` `event/packet.rs`); `Scripts/Scene`.
+- **Missing:** the group scripts' triggers on event type 6307 and what they do with each param. The 7.3
+  dialogue data holds 307 steps (`ConfigGroupNotifyInterAction`) that tell 125 groups a number, such as
+  1 to 6 for group 133610086: most likely one group action each, a suite change, a gadget shown or a
+  quest progress. The pack holds most of these groups, none with a trigger for it. 5802, 5801, 7003 and
+  7005 are the same for client pages and puzzles.
+- **Why server-side:** the client ships the dialogue step and the page, never the group's script.
+- **Packets:** `ClientGroupEventNotify` (up, 7.3 27837, 7.2 90): `group_id`, `event_type`, `param1`,
+  `source_name`; and what follows within a second in the same scene: `SceneEntityAppearNotify` and
+  `SceneEntityDisappearNotify` of the group's members, `GadgetStateNotify`, `QuestProgressUpdateNotify`,
+  `PlayerQuest` updates.
+- **Derivation:** per group and param, the members that appear, leave or change state right after the
+  event over several players name the suite or state the trigger sets.
+- **Recoverable:** partial: the visible effect of each param; a variable only the script reads is not.
+- **Recorded:** `[12-23-2026]` plan 102, `feat/permanent-page-requests` (WLD-440).
+

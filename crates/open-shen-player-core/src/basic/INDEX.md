@@ -43,6 +43,8 @@ daily reset, registration time, guids, born data, the login burst and the save e
   official `tryGrantBirthdayBenefit`: the birthday mail in effect with its reward, once a year on
   the day, at login, the daily refresh and `SetPlayerBirthdayReq`, and by a midnight timer those
   three set the day before (official `onBirthdayTimer`, which leaves `LoginOnBirthday` alone).
+- `profile/frame.rs`: `ProfileFrameId`, the unlocked frames (the default and each used frame
+  item's) and `SetPlayerHeadFrameReq`.
 - `profile/mod.rs`: `Profile`, `NameLimits`, `DefaultNameCard`, `ProfileError`, the name and
   signature checks, name cards, profile pictures (`unlock_pictures` by the 7.2 unlock type, the
   `Login` repair of the default, owned avatars' and owned costumes' pictures), the `PlayerCard`

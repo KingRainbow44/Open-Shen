@@ -1,8 +1,10 @@
 //! The check and act halves of the `GadgetInteractReq` transaction.
 
 mod check;
+pub mod deshret_obelisk;
 pub mod echo_shell;
 pub mod projector;
+pub(crate) mod true_ice;
 pub mod ui;
 pub mod view;
 pub mod worktop;
@@ -23,13 +25,14 @@ pub use check::{
     DistanceLog, INTERACT_REJECT_FALLBACK_M, InteractDistance, InteractLogLimit, InteractLogRecord,
     flush_logs, record_distance,
 };
-pub(crate) use check::{visible as visible_gadget, within_reach};
+pub(crate) use check::{stands_at, visible as visible_gadget, within_reach};
 
 use crate::chest::{self, Chest};
 use crate::env_animal::gadget::EnvAnimal;
 use crate::gadget::state::set_state;
 use crate::gadget::{Gadget, Interactable, QuestGadget, leave_dead, record_left};
 use crate::gather::{self, Gather};
+use crate::interact::deshret_obelisk::DeshretObelisk;
 use crate::interact::echo_shell::{EchoShell, ShellAct};
 use crate::interact::view::View;
 use crate::loot::trifle::{self, Trifle};
@@ -57,6 +60,7 @@ impl InteractOp {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum InteractKind {
     Consume,
+    DeshretObelisk,
     EchoShell,
     Gather,
     OpenChest,
@@ -73,6 +77,7 @@ impl InteractKind {
         match self {
             Self::EnvAnimal => InteractType::NONE,
             Self::Consume => InteractType::CONSUME,
+            Self::DeshretObelisk => InteractType::DESHRET_OBELISK,
             Self::EchoShell => InteractType::ECHO_SHELL,
             Self::Gather => InteractType::GATHER,
             Self::OpenChest => InteractType::OPEN_CHEST,
@@ -307,6 +312,8 @@ pub fn plan(
         plan.effect = InteractEffect::View;
     } else if world.get::<EchoShell>(gadget).is_some() {
         echo_shell::check(world, uid)?;
+    } else if world.get::<DeshretObelisk>(gadget).is_some() {
+        deshret_obelisk::check(world, uid, gadget)?;
     } else if held.interact_id.is_none() {
         return Err(Retcode::GADGET_INTERACT_COND_NOT_MEET);
     }
@@ -528,6 +535,8 @@ pub(crate) fn kind_of(world: &World, gadget: Entity) -> InteractKind {
         InteractKind::View
     } else if world.get::<EchoShell>(gadget).is_some() {
         InteractKind::EchoShell
+    } else if world.get::<DeshretObelisk>(gadget).is_some() {
+        InteractKind::DeshretObelisk
     } else {
         InteractKind::Consume
     }

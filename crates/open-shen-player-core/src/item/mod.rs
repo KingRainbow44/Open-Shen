@@ -130,7 +130,7 @@ pub enum ItemClass {
 /// The ops a `useOnGain` material may carry.
 ///
 /// Features run some on `ItemUsed`, and the 7.2-only unlocks are only recorded in `UsedUnlocks`.
-const ON_GAIN_OPS: [ItemUseOp; 29] = [
+const ON_GAIN_OPS: [ItemUseOp; 31] = [
     ItemUseOp::GainNameCard,
     ItemUseOp::UnlockProfilePicture,
     ItemUseOp::GainAvatar,
@@ -151,6 +151,8 @@ const ON_GAIN_OPS: [ItemUseOp; 29] = [
     ItemUseOp::AddRegionalPlayVar,
     ItemUseOp::OpenRandomChest,
     ItemUseOp::AddPhlogiston,
+    ItemUseOp::AddSnezhnayaEnergy,
+    ItemUseOp::AddIceCreatureMaterial,
     ItemUseOp::MusicGameBookUnlockTheme,
     ItemUseOp::UnlockProfileFrame,
     ItemUseOp::AddAlchemySimItem,
@@ -403,6 +405,23 @@ pub(crate) fn register(registrar: &mut Registrar) {
     registrar.on_request(on_mcoin_exchange_hcoin);
     registrar.on_request(on_set_is_auto_unlock_specific_equip);
     registrar.on_request(relic::strongbox::on_reliquary_decompose);
+    registrar.on_request(relic::offer::on_reliquary_offer);
+    registrar.on_request(relic::offer::on_reliquary_purchase);
+    registrar.on_request(relic::dust::on_reliquary_dust);
+    registrar.on_request(relic::dust::on_reliquary_dust_confirm);
+    registrar.on_request(relic::salvage::on_reliquary_transfer);
+    registrar.on_request(relic::lock::on_get_setting);
+    registrar.on_request(relic::lock::on_get_plans);
+    registrar.on_notify(relic::lock::on_set_auto_lock);
+    registrar.on_notify(relic::lock::on_set_option);
+    registrar.on_notify(relic::lock::on_set_recommend_plan);
+    registrar.on_request(relic::lock::on_save_plan);
+    registrar.on_notify(relic::lock::on_del_plans);
+    registrar.on_request(relic::lock::on_batch_lock);
+    registrar.on_request(relic::plan::on_get_plans);
+    registrar.on_request(relic::plan::on_save_plan);
+    registrar.on_request(relic::plan::on_reset_plan);
+    registrar.on_request(relic::plan::on_preview);
     registrar.on_request(on_take_material_delete_return);
     registrar.on_request(star::on_set_food_star_state);
     registrar.on_request(star::on_set_reliquary_star_state);

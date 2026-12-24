@@ -769,6 +769,9 @@ fn block_reason(reason: &BlockReason, locale: Locale) -> String {
 
             said(locale, "admin-quest-block-needs-plugin", &args)
         }
+        BlockReason::HoldsPlayer { step, .. } => {
+            said(locale, "admin-quest-block-holds-player", &[("quest", step)])
+        }
     }
 }
 

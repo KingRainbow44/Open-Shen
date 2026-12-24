@@ -188,6 +188,10 @@ elemental energy, in-scene stamina, server buffs, satiation, element auras and s
   every move raises `MistTrialStatRaised`. Only hurts and bursts count after `settle`.
 - `src/stats/mod.rs`: Stats module list.
 - `src/testing.rs`: Test harness: one scene, its owner viewing it, creatures placed by hand.
+- `src/vitals/dive.rs`: `DiveCosts` (the `CONST_VALUE_DIVE_*` stamina constants) and the dive meter's
+  rules on the stamina timer and motion change: what an underwater or surface dash costs, and the
+  fill after the wait. The meter itself is player-core's prop, changed through
+  `StaminaHooks::change_dive`.
 - `src/vitals/energy.rs`: `EnergyGain`, `FieldPosition`, `EnergyRatios`
   (`CONST_VALUE_ENERGY_RECHANGE_RATIO`), `ball_energy`, `energy_element`, `add_energy` (one avatar
   or the scene team, a team gain emitting `ElementEnergyItemUsed`), `item_energy` (the

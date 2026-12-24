@@ -60,6 +60,10 @@ pub enum ActionKind {
     HealHp,
     KillSelf,
     KillServerGadget,
+    KillTrueIceGadget,
+    LevelBankAddStuff,
+    LevelBankClearZone,
+    LevelBankRemoveStuff,
     LoseHp,
     ModifyAvatarSkillCd,
     ReduceHpDebts,
@@ -98,7 +102,7 @@ pub enum ActionKind {
 impl ActionKind {
     pub const COUNT: usize = Self::Other as usize + 1;
 
-    pub const SERVER: [Self; 62] = [
+    pub const SERVER: [Self; 66] = [
         Self::AddClimateMeter,
         Self::AddHpDebts,
         Self::AddRegionalPlayVarValue,
@@ -129,6 +133,10 @@ impl ActionKind {
         Self::HealHp,
         Self::KillSelf,
         Self::KillServerGadget,
+        Self::KillTrueIceGadget,
+        Self::LevelBankAddStuff,
+        Self::LevelBankClearZone,
+        Self::LevelBankRemoveStuff,
         Self::LoseHp,
         Self::ModifyAvatarSkillCd,
         Self::ReduceHpDebts,
@@ -202,6 +210,10 @@ impl ActionKind {
             Self::HealHp => "HealHP",
             Self::KillSelf => "KillSelf",
             Self::KillServerGadget => "KillServerGadget",
+            Self::KillTrueIceGadget => "KillTrueIceGadget",
+            Self::LevelBankAddStuff => "LevelBankAddStuff",
+            Self::LevelBankClearZone => "LevelBankClearZone",
+            Self::LevelBankRemoveStuff => "LevelBankRemoveStuff",
             Self::LoseHp => "LoseHP",
             Self::ModifyAvatarSkillCd => "ModifyAvatarSkillCD",
             Self::ReduceHpDebts => "ReduceHPDebts",
@@ -300,12 +312,14 @@ pub enum ActionParams {
     CreateGadget(Box<CreateGadgetParams>),
     Summon(Box<SummonParams>),
     KillServerGadget(KillServerGadgetParams),
+    KillTrueIceGadget(KillTrueIceGadgetParams),
     DropEquipParts(DropEquipPartsParams),
     /// `TriggerThrowEquipPart` and `TriggerCreateGadgetToEquipPart`.
     EquipPart(EquipPartParams),
     UseItem(UseItemParams),
     ClimateMeter(ClimateMeterParams),
     ChangePhlogiston(ChangePhlogistonActionParams),
+    LevelBank(LevelBankParams),
     EnviroWeather(EnviroWeatherParams),
     StateResistance(StateResistanceParams),
     /// `AddRegionalPlayVarValue` and `SetRegionalPlayVarValue`.
@@ -828,12 +842,24 @@ pub struct LuaCallParams {
     pub source_name: String,
     pub lua_call_type: LuaCallType,
     pub is_target: bool,
+    #[serde(rename = "NAKCPKGMJHJ", alias = "OODOCFMJLJK")]
+    pub player_from: LuaCallPlayer,
     /// The groups `SpecificGroup` calls.
     pub call_param_list: Vec<u32>,
     pub param_num: u32,
     pub param1: DynamicFloat,
     pub param2: DynamicFloat,
     pub param3: DynamicFloat,
+}
+
+/// Whose player a Lua call is for, inferred from the sites that set it.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
+pub enum LuaCallPlayer {
+    FromSource,
+    FromTarget,
+    #[default]
+    #[serde(other)]
+    Sender,
 }
 
 /// `Other` holds 7.2's additions.
@@ -852,6 +878,8 @@ pub enum LuaCallType {
     CurGalleryControlGroup,
     CurRogueBossGroup,
     AbilityGroupSourceGroup,
+    /// `callParamList` names a level bank, which no client table ties to a group.
+    LevelBankZoneContainsGroup,
     #[serde(other)]
     Other,
 }
@@ -930,6 +958,20 @@ fn affix_ids<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Vec<u32>, D::
     let ids = value.iter().filter_map(|id| id.as_u64()?.try_into().ok());
 
     Ok(ids.collect())
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
+#[serde(default)]
+pub struct KillTrueIceGadgetParams {
+    /// Does melting it give its material back?
+    #[serde(rename = "FFHMALAGOJK")]
+    pub is_refund_material: bool,
+}
+
+impl Default for KillTrueIceGadgetParams {
+    fn default() -> Self {
+        Self { is_refund_material: true }
+    }
 }
 
 /// `gadgetInfo.configID`, the gadget id of the target's sub creatures to kill.
@@ -1130,6 +1172,7 @@ impl ActionParams {
                 typed(object).map(|params| Self::CreateGadget(Box::new(params)))
             }
             ActionKind::Summon => typed(object).map(|params| Self::Summon(Box::new(params))),
+            ActionKind::KillTrueIceGadget => typed(object).map(Self::KillTrueIceGadget),
             ActionKind::KillServerGadget => typed(object).map(|raw: KillServerGadgetRaw| {
                 Self::KillServerGadget(KillServerGadgetParams {
                     gadget_id: raw.gadget_info.config_id,
@@ -1142,6 +1185,9 @@ impl ActionParams {
             ActionKind::UseItem => typed(object).map(Self::UseItem),
             ActionKind::AddClimateMeter => typed(object).map(Self::ClimateMeter),
             ActionKind::ChangePhlogiston => typed(object).map(Self::ChangePhlogiston),
+            ActionKind::LevelBankAddStuff
+            | ActionKind::LevelBankClearZone
+            | ActionKind::LevelBankRemoveStuff => typed(object).map(Self::LevelBank),
             ActionKind::ChangeEnviroWeather => typed(object).map(Self::EnviroWeather),
             ActionKind::AttachAbilityStateResistance => typed(object).map(Self::StateResistance),
             ActionKind::AddRegionalPlayVarValue | ActionKind::SetRegionalPlayVarValue => {
@@ -1526,6 +1572,19 @@ pub struct PickPhlogistonBallParams {
     pub ball_gadget: GadgetId,
 }
 
+/// `LevelBankAddStuff`, `LevelBankRemoveStuff` and `LevelBankClearZone`, which names no stuff.
+#[derive(Clone, Debug, Default, PartialEq, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct LevelBankParams {
+    #[serde(rename = "PIFPKDPGOFG")]
+    pub bank_id: u32,
+    #[serde(rename = "OFKHPDDFDBC")]
+    pub stuff: String,
+    pub count: DynamicFloat,
+    /// In seconds, -1 for good.
+    pub duration: DynamicFloat,
+}
+
 /// The 7.2 `ChangePhlogiston` action: one `value` off the bar under `Cost`, onto it under `Add`.
 #[derive(Clone, Debug, Default, PartialEq, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
@@ -1784,6 +1843,16 @@ mod tests {
 
         let spared = ActionParams::parse(ActionKind::LoseHp, &object(r#"{ "lethal": false }"#));
         assert!(matches!(spared, ActionParams::LoseHp(params) if !params.lethal));
+    }
+
+    #[test]
+    fn melting_true_ice_refunds_unless_its_config_says_no() {
+        for (json, is_refund_material) in [("{}", true), (r#"{ "FFHMALAGOJK": false }"#, false)] {
+            let params = ActionParams::parse(ActionKind::KillTrueIceGadget, &object(json));
+
+            let expected = KillTrueIceGadgetParams { is_refund_material };
+            assert_eq!(params, ActionParams::KillTrueIceGadget(expected));
+        }
     }
 
     #[test]
@@ -2572,10 +2641,11 @@ mod tests {
             "ServerLuaCall",
             r#"{ "luaCallType": "AbilityGroupSourceGroup" }"#,
         );
-        let hidden = parse(
+        let bank = parse(
             "ServerLuaCall",
             r#"{ "luaCallType": "LevelBankZoneContainsGroup" }"#,
         );
+        let hidden = parse("ServerLuaCall", r#"{ "luaCallType": "MCNKKJDALNG" }"#);
         let event = parse(
             "ServerLuaTriggerEvent",
             r#"{ "luaCallType": "FromGroup", "sourceName": "loose", "param1": 2.0 }"#,
@@ -2601,10 +2671,25 @@ mod tests {
             source_group.lua_call_type,
             LuaCallType::AbilityGroupSourceGroup
         );
+        assert_eq!(bank.lua_call_type, LuaCallType::LevelBankZoneContainsGroup);
         assert_eq!(hidden.lua_call_type, LuaCallType::Other);
         assert_eq!(event.source_name, "loose");
+        assert_eq!(call.player_from, LuaCallPlayer::Sender);
         assert_eq!(event.lua_call_type, LuaCallType::FromGroup);
         assert_eq!(event.param1, DynamicFloat::Const(2.0));
+    }
+
+    #[test]
+    fn a_lua_call_reads_whose_player_it_is_for_under_either_versions_key() {
+        for key in ["NAKCPKGMJHJ", "OODOCFMJLJK"] {
+            let json = format!(r#"{{ "funcName": "Go", "{key}": "FromTarget" }}"#);
+            let kind = ActionKind::from_type("ServerLuaCall");
+            let ActionParams::Lua(params) = ActionParams::parse(kind, &object(&json)) else {
+                panic!("{key} does not parse");
+            };
+
+            assert_eq!(params.player_from, LuaCallPlayer::FromTarget);
+        }
     }
 
     #[test]

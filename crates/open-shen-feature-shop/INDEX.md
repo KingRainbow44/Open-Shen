@@ -46,7 +46,8 @@ free behind `[game.shop] free_recharge` or granted by admin.
   Gnostic Hymn's paid track; the Chorus and the upgrade add the extra points and reward), and the
   Gnostic Hymn item (`ITEM_USE_UNLOCK_PAID_BATTLE_PASS_NORMAL`): `check_hymn_item` refuses it as a
   purchase is refused, and its `ItemUsed` buys the normal track.
-- `src/battle_pass/schedule.rs`: `BattlePassWindows`, `RawSeasonEntry`,
+- `src/battle_pass/schedule.rs`: `season_now` (an open calendar entry first, else the pack's season),
+  `BattlePass::runs_in` (which season a saved pass belongs to), `BattlePassWindows`, `RawSeasonEntry`,
   `apply_battle_pass_windows`, `cycle_at`, and the season and mission refresh on login, daily
   refresh, open state 1300 opening and every window change, none before the first calendar;
   the daily refresh, the open state and a calendar that moves the running season send the
@@ -86,7 +87,7 @@ free behind `[game.shop] free_recharge` or granted by admin.
   Beyond exchange and realm depot only, stops at its first refusal) and
   `GetActivityShopSheetInfoReq` (`shop/sheets.rs`).
 - `src/shop/mod.rs`: `ShopRecords`, `GoodsRecord`, `ShopRules` (the rotation anchor and
-  `free_recharge`, on by default, which the game's preset sets from `[game.shop]`) and
+  `free_recharge` and `automatic_battle_pass`, both on by default, which the game's preset sets from `[game.shop]`) and
   `HomeReads` (the trust rank, which the game installs).
 - `src/shop/refresh.rs`: Official day, week and month counts at the reset hour, `still_counts`
   (a purchase in a later cycle holds), `next_refresh` and the day, week and wall clock helpers.

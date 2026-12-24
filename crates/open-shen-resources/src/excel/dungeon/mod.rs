@@ -63,6 +63,9 @@ pub struct DungeonRow {
     /// 7.2's `DUNGEON_FORBID_MP_PLOT` or `_ACTIVITY` under a scrambled key. Empty on most rows.
     #[serde(rename = "NLDNHHFINMF")]
     pub forbid_mp_type: String,
+    /// 7.3's `DUNGEON_DIFFICULTY_TYPE_REDUCE_1` under a scrambled key. Empty on most rows.
+    #[serde(rename = "FMKOFKLLKEI")]
+    pub difficulty_type: String,
     /// `DungeonLevelEntityConfigData` ids by weight. One is picked per instance.
     pub level_config_map: BTreeMap<u32, u32>,
 }
@@ -77,6 +80,11 @@ impl DungeonRow {
             return self.first_pass_reward_id;
         }
         self.first_pass_reward_preview_id
+    }
+
+    /// Does its die prompt offer Lower Difficulty?
+    pub fn can_be_lowered(&self) -> bool {
+        self.difficulty_type == "DUNGEON_DIFFICULTY_TYPE_REDUCE_1"
     }
 
     /// A story copy only a quest leads into: any plot, quest or big world mirror type.
@@ -340,6 +348,19 @@ impl Row for DungeonLevelEntityRow {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_dungeon_with_the_reduced_difficulty_type_can_be_lowered() {
+        let row = |json: &str| serde_json::from_str::<DungeonRow>(json).unwrap();
+
+        let story = row(r#"{"FMKOFKLLKEI": "DUNGEON_DIFFICULTY_TYPE_REDUCE_1", "id": 2140}"#);
+        let domain = row(r#"{"id": 5021}"#);
+
+        assert_eq!(
+            (story.can_be_lowered(), domain.can_be_lowered()),
+            (true, false)
+        );
+    }
 
     #[test]
     fn a_challenge_row_reads_its_type_and_record_type_names() {

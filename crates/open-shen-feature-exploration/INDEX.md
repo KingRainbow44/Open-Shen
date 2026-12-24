@@ -56,12 +56,17 @@ list).
   game seam), `NotifyOfferingGroup`, `NotifyTransPointGroup`, `HuntingAbilityGroup`,
   `RegionSearchAbilityGroup`,
   `NotifyHuntingFinal`, `NatlanBountyMonster`, `DropBundleReward` and `GrantBlossomBagReward`.
+- `src/ice_creature.rs`: `IceMaterial`, what Snezhnaya's ice creatures are built from, saved with
+  the player: `add_material` up to `CONST_VALUE_SNEZHNAYA_ICE_CREATURE_MATERIAL_LIMIT` (400) emits
+  `IceMaterialChanged`, and an item with `ITEM_USE_ADD_SNEZHNAYA_ICE_CREATURE_MATERIAL` adds its param.
 - `src/intelligence_scan.rs`: `IntelligenceScanReq`, not built: answered `FEATURE_CLOSED`, no
   scan counted.
 - `src/investigation.rs`: `Investigations` (handbook chapters, targets, watchers),
   `monster_listing`, the tracked enemy and `retrack`, `PlayerInvestigationAllInfoNotify` (rank
   2200), the take reward requests.
 - `src/lib.rs`: `PLUGIN` (`feature-exploration`), `CityId` and the burst ranks.
+- `src/material_hint.rs`: `TrackedSpecialty`, the item a player's map tracks, and its up to three
+  `Area`s over the item's `Spot`s, nearest first; `pick` and `refill` as points are taken.
 - `src/natlan/bounty.rs`: `NatlanBounties`, Natlan's recovered bounty board: one offer per
   `HuntingV2Region` row, `GetHuntingV2OfferReq`, `TakeHuntingV2OfferReq` (the tribe's hunter page)
   and `HuntingV2GiveUpReq`; a new week drops the taken bounty. The fight (`NatlanFight`): the
@@ -79,7 +84,8 @@ list).
   change; the Natlan city total reward (`TakenTotalRewards`, `take_total_reward`, the city info
   `GetCityTribalReputationInfoReq` and the claim `TakeCityReputationTotalRewardReq`).
 - `src/offering/mod.rs`: `Offerings` (official `PlayerOfferingComp`), `PlayerOfferingReq`,
-  `TakeOfferingLevelRewardReq`, `OfferingInteractReq`, `PlayerOfferingDataNotify` (rank 4400),
+  `TakeOfferingLevelRewardReq`, `OfferingInteractReq`, `GetOfferingDataReq` (a map tip's),
+  `PlayerOfferingDataNotify` (rank 4400),
   the routine open and close, `SET_GADGET_CHAIN_LEVEL`, `SET_QUEST_GLOBAL_VAR` and
   `GRANT_UNIQUE_ITEM` actions, and the open state rows' `actionVec`, run when the row's open
   state opens; a pari row's offering carries `OfferingPariDetailData`.

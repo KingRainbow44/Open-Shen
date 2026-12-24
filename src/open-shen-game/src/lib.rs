@@ -573,8 +573,9 @@ async fn load_pack(
         let layouts = preset::scene_layouts(metas, limits)?;
         preset::require_main_scene(&layouts)?;
 
-        let levels =
+        let mut levels =
             preset::member_levels(data.monster().monsters.iter(), data.gadget().gadgets.iter());
+        levels.sought = preset::sought_members(&data);
         let scripts = pack.read_scripts()?;
         let mut scripts =
             preset::group_scripts(scripts, &scenes, &levels, &vision, &groups, limits)?;

@@ -86,6 +86,8 @@ pub(crate) const THEATER: DungeonId = DungeonId(20);
 pub(crate) const PLOT_FORBIDDEN: DungeonId = DungeonId(21);
 /// As `FIGHT`, picking level config `LEVEL_SET` at weight 100 and the unknown 404 at 0.
 pub(crate) const LEVELLED: DungeonId = DungeonId(22);
+/// As `FIGHT` in `SECOND_SCENE`, with the Lower Difficulty offer.
+pub(crate) const LOWERABLE: DungeonId = DungeonId(23);
 /// Level configs `FIRE_LEVEL` then `WATER_LEVEL`.
 pub(crate) const LEVEL_SET: u32 = 1000;
 /// Level config `MONTHLY_LEVEL`.
@@ -358,6 +360,11 @@ fn dungeon_tables() -> DungeonTables {
         },
     ];
     let dungeons = vec![
+        DungeonRow {
+            scene_id: SECOND_SCENE,
+            difficulty_type: "DUNGEON_DIFFICULTY_TYPE_REDUCE_1".to_owned(),
+            ..dungeon(LOWERABLE, "DUNGEON_FIGHT", "INVOLVE_ONLY_SINGLE")
+        },
         DungeonRow {
             revive_max_count: 5,
             revive_interval_time: 10,

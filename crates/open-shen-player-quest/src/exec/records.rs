@@ -8,6 +8,7 @@ use super::{ExecCx, ExecError, ExecParams};
 use crate::content::ContentEvent;
 use crate::exec::state::exec_state;
 use crate::intent::ChangeCurrentAvatar;
+use crate::pages::{events_book, notebook};
 use crate::trigger::update;
 
 /// `["4004", "10106,10102"]`: a `QuestEventsConfigData` event, then the entries it unlocks.
@@ -29,7 +30,21 @@ pub(crate) fn unlock_events_item_of(
         state.events_items.insert((event, entry));
     }
 
+    events_book::notify(world, player, event);
     update(world, player, ContentEvent::ExecState);
+
+    Ok(())
+}
+
+/// `["1010102", "1"]`: an entry of the Field Notes and the value it gets.
+pub(crate) fn set_notebook_value(cx: &mut ExecCx, exec: &QuestExec) -> Result<(), ExecError> {
+    let params = ExecParams::of(exec);
+    let (entry, value) = (params.u32(0)?, params.u32(1)?);
+
+    exec_state(cx.world, cx.player)
+        .notebook
+        .insert(entry, value);
+    notebook::notify(cx.world, cx.player, entry, value);
 
     Ok(())
 }

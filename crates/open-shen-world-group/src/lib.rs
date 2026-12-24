@@ -11,10 +11,12 @@ pub mod persist;
 pub mod proto;
 pub mod records;
 pub mod region;
+pub mod region_ability;
 pub mod scripts;
 pub mod spawn;
 pub mod suite;
 pub mod tide;
+pub mod world_boss;
 
 #[cfg(test)]
 mod testing;
@@ -33,7 +35,7 @@ pub use api::{
     notify_lua, recover_dead_group, remove_by_config, set_group_dead, spawn_by_config,
 };
 pub use error::GroupError;
-pub use event::ability::{CurPlayGroups, cur_play_groups};
+pub use event::ability::{CurPlayGroups, cur_play_groups, level_bank_groups};
 pub use event::trigger::add_default_trigger;
 pub use group::dynamic::{
     PatternPlace, PatternScript, PatternScripts, Unload, clear_unregistered_dynamic_saves,
@@ -94,6 +96,7 @@ fn build(r: &mut Registrar) {
     r.on_request(challenge::interrupt::on_interrupt);
     r.on_request(event::packet::on_execute_group_trigger);
     r.on_notify::<ClientScriptEventNotify>(event::packet::on_client_script_event);
+    r.on_notify(event::packet::on_client_group_event);
     r.persist(challenge::record::CHALLENGE_RECORDS);
     r.persist(persist::GROUP_STATE);
     r.persist(persist::SCENE_GROUPS);

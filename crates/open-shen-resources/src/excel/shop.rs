@@ -564,13 +564,15 @@ impl ActivityShopSheetRow {
     }
 }
 
-/// The begin and end strings are 1998 placeholders in 7.2.
-///
-/// Seasons come from the calendar.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct BattlePassScheduleRow {
     pub id: u32,
+    /// `None` for the client's 1998 placeholder, which has no time of day.
+    #[serde(rename = "beginDateStr", deserialize_with = "real_time")]
+    pub begin: Option<LocalTime>,
+    #[serde(rename = "endDateStr", deserialize_with = "real_time")]
+    pub end: Option<LocalTime>,
     pub buy_level_cost_coin_num: u32,
     /// Day counts of the schedule's cycles, from the Monday of its begin week.
     pub cycle_list: Vec<u32>,
@@ -974,6 +976,10 @@ fn table<R: Row + DeserializeOwned>(
         errors.push(error);
         Table::default()
     })
+}
+
+fn real_time<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Option<LocalTime>, D::Error> {
+    Ok(LocalTime::parse(&String::deserialize(deserializer)?))
 }
 
 /// A name without a code reads as 0, which `Table` drops with a `warn!`.

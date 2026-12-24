@@ -3,6 +3,7 @@
 pub mod combat_end;
 pub mod config;
 pub mod def;
+mod difficulty;
 pub mod enter;
 pub mod error;
 pub mod events;
@@ -17,6 +18,7 @@ pub mod tower;
 mod testing;
 
 use open_shen_ecs::prelude::*;
+use open_shen_world_scene::aoi::ViewHooks;
 use open_shen_world_scene::info::InfoHooks;
 
 pub use config::DungeonConfig;
@@ -24,6 +26,7 @@ pub use def::DungeonDef;
 pub use enter::candidate::{
     CandidateChecks, CandidateTeam, CandidateTeamChanged, CandidateTeamStarted,
 };
+pub use enter::fresh::enter_again;
 pub use enter::{
     EnterPlan, EntryLead, Jump, QuitReason, RestartReason, ReturnPoint, check_enter,
     check_enter_led, enter, enter_from, enter_led, enter_onward, in_lone_run, leave_to, quit,
@@ -57,6 +60,7 @@ fn build(r: &mut Registrar) {
     r.add(open_shen_world_gadget::PLUGIN);
     r.init_world(init);
     r.persist(PERSISTENT_ENTRY);
+    r.persist(difficulty::LOWERED_ENTRY);
     r.on_event(instance::data::on_scene_init_finished);
     r.on_event(instance::on_challenge_finished);
     r.on_event(instance::on_group_monsters_cleared);
@@ -87,7 +91,8 @@ fn build(r: &mut Registrar) {
     r.on_request(enter::candidate::on_set_changing_avatar);
     r.on_request(enter::candidate::on_set_ready);
     r.on_request(handlers::on_die_option);
-    r.on_request(handlers::on_lower_difficulty);
+    r.on_request(difficulty::on_get);
+    r.on_request(difficulty::on_lower);
     r.on_request(handlers::on_player_die);
     r.on_request(handlers::on_quick_open);
     r.on_request(handlers::on_quit);
@@ -104,10 +109,14 @@ fn init(world: &mut World, _: &WorldInit) {
     world.init_resource::<tower::DespawnedLevels>();
     let mut hooks = world.resource_mut::<InfoHooks>();
     hooks.dungeon_id.push(instance::scene_dungeon_id);
+    hooks.enter_notify.push(difficulty::on_enter_notify);
+    hooks.joined.push(difficulty::on_joined);
     // Ahead of world-group's hook, which drops a dungeon's groups unsaved.
     hooks
         .despawning
         .insert(0, instance::persistent::on_scene_despawning);
     // Ahead of the save too, so it keeps what the groups did on hearing the settle.
     hooks.despawning.insert(0, instance::on_scene_despawning);
+    let mut views = world.resource_mut::<ViewHooks>();
+    views.entered.push(difficulty::on_in_view);
 }

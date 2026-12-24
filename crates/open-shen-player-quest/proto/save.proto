@@ -198,6 +198,22 @@ message ExecStateBin {
   repeated HeldExecBin held = 12;
   // Misc rename id to the name the player gave.
   map<uint32, string> misc_names = 13;
+  uint32 anecdote_rewards_taken = 14;
+  AnecdoteWishBin anecdote_wish = 15;
+  // Finished ones a wish brought back.
+  repeated uint32 reopened_anecdotes = 16;
+  // An anecdote to its finishes after the first, which paid no stamp.
+  map<uint32, uint32> anecdote_repeats = 17;
+  // An answered `QuestEventsGivingConfigData` row to the entry that answered it.
+  map<uint32, uint32> events_givings = 18;
+  // A `WorkerNotebookDataExcelConfigData` row to its value: 1 written, 2 read.
+  map<uint32, uint32> notebook = 19;
+}
+
+message AnecdoteWishBin {
+  // 0 once the wish came true, its time still running the cooldown.
+  uint32 npc_id = 1;
+  uint64 made_at_ms = 2;
 }
 
 message SceneryBin {
@@ -225,4 +241,55 @@ message HeldExecBin {
   repeated string params = 5;
   // The quest's `QuestState` when held.
   uint32 quest_state = 6;
+}
+
+// The `player-quest/tea-parties` part.
+message TeaPartiesBin {
+  // Held at least once, ascending.
+  repeated uint32 held = 1;
+  // 0 for none under way.
+  uint32 invited = 2;
+  uint32 repeated_id = 3;
+  uint64 next_invite_ms = 4;
+}
+
+// The `player-quest/schedule` part, missing until the schedule page opens.
+message QuestScheduleBin {
+  ScheduleRunBin run = 1;
+  // `Incentive`: 0 locked, 1 off, 2 on.
+  uint32 incentive = 2;
+  uint32 runs_finished = 3;
+  repeated uint32 schedules_done = 4;
+  repeated uint32 stories_seen = 5;
+  repeated uint32 endings_seen = 6;
+}
+
+message ScheduleRunBin {
+  uint32 day = 1;
+  // `Stage`, the client's numbers.
+  uint32 stage = 2;
+  uint32 white = 3;
+  uint32 black = 4;
+  uint32 energy = 5;
+  // White, black and energy, as the day has moved them.
+  repeated sint32 change = 6;
+  repeated uint32 gained_buffs = 7;
+  uint32 schedule = 8;
+  uint32 event = 9;
+  uint32 option = 10;
+  // `Outcome`, 0 before the day's schedule is done.
+  uint32 outcome = 11;
+  uint32 story = 12;
+  uint32 ending = 13;
+  bool is_new_ending = 14;
+  // One entry a day, 0 for one a story filled.
+  repeated uint32 picks = 15;
+  repeated uint32 events = 16;
+  repeated uint32 stories = 17;
+  repeated HeldScheduleBuffBin buffs = 18;
+}
+
+message HeldScheduleBuffBin {
+  uint32 id = 1;
+  uint32 left = 2;
 }

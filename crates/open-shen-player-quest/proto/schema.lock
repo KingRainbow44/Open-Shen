@@ -1,4 +1,7 @@
 # open_shen.player_quest; regenerate with OPEN_SHEN_BLESS_LOCK=1 cargo test
+message AnecdoteWishBin
+  field 1 npc_id uint32 implicit
+  field 2 made_at_ms uint64 implicit
 message ChapterBin
   field 1 chapter_id uint32 implicit
   field 2 state uint32 implicit
@@ -67,6 +70,12 @@ message ExecStateBin
   field 11 bored_open bool implicit
   field 12 held HeldExecBin repeated
   field 13 misc_names map<uint32,string> repeated
+  field 14 anecdote_rewards_taken uint32 implicit
+  field 15 anecdote_wish AnecdoteWishBin implicit
+  field 16 reopened_anecdotes uint32 repeated
+  field 17 anecdote_repeats map<uint32,uint32> repeated
+  field 18 events_givings map<uint32,uint32> repeated
+  field 19 notebook map<uint32,uint32> repeated
 message GivingCompBin
   field 1 records GivingRecordBin repeated
 message GivingRecordBin
@@ -83,6 +92,9 @@ message HeldExecBin
   field 4 main_id uint32 implicit
   field 5 params string repeated
   field 6 quest_state uint32 implicit
+message HeldScheduleBuffBin
+  field 1 id uint32 implicit
+  field 2 left uint32 implicit
 message InferenceWordBin
   field 1 word_id uint32 implicit
   field 2 unlocked_by uint32 implicit
@@ -129,6 +141,13 @@ message QuestCompBin
   field 5 last_dungeon_settle map<uint32,uint32> repeated
   field 6 pre_open_chapters uint32 repeated
   field 7 focus_main_id uint32 implicit
+message QuestScheduleBin
+  field 1 run ScheduleRunBin implicit
+  field 2 incentive uint32 implicit
+  field 3 runs_finished uint32 implicit
+  field 4 schedules_done uint32 repeated
+  field 5 stories_seen uint32 repeated
+  field 6 endings_seen uint32 repeated
 message RandTaskCompBin
   field 1 reward_num uint32 implicit
   field 2 last_reward_ms uint64 implicit
@@ -139,6 +158,25 @@ message SceneVarBin
 message SceneryBin
   field 1 sub_scenery uint32 implicit
   field 2 state uint32 implicit
+message ScheduleRunBin
+  field 1 day uint32 implicit
+  field 2 stage uint32 implicit
+  field 3 white uint32 implicit
+  field 4 black uint32 implicit
+  field 5 energy uint32 implicit
+  field 6 change sint32 repeated
+  field 7 gained_buffs uint32 repeated
+  field 8 schedule uint32 implicit
+  field 9 event uint32 implicit
+  field 10 option uint32 implicit
+  field 11 outcome uint32 implicit
+  field 12 story uint32 implicit
+  field 13 ending uint32 implicit
+  field 14 is_new_ending bool implicit
+  field 15 picks uint32 repeated
+  field 16 events uint32 repeated
+  field 17 stories uint32 repeated
+  field 18 buffs HeldScheduleBuffBin repeated
 message SubQuestBin
   field 1 quest_id uint32 implicit
   field 2 state uint32 implicit
@@ -150,3 +188,8 @@ message SubQuestBin
 message TalkCompBin
   field 1 finished_talks uint32 repeated
   field 2 met_npcs uint32 repeated
+message TeaPartiesBin
+  field 1 held uint32 repeated
+  field 2 invited uint32 implicit
+  field 3 repeated_id uint32 implicit
+  field 4 next_invite_ms uint64 implicit

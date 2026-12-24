@@ -79,7 +79,7 @@ The game server: world tasks, login and save, offline operations.
   `ConsoleColor` turns the terminal console's colors off with `never`), `SegmentCrcSection`
   (`[game.segment_crc] dir`, unset is off), `DebugSection` (`[game.debug] auto_born`),
   `DailySection` (`[game.daily] timezone`, the host's zone when unset), `ShopSection` (`[game.shop]
-  rotate_anchor` and `free_recharge`, on by default), `[game] echo` (the stub in `src/echo.rs`).
+  rotate_anchor`, `free_recharge` and `automatic_battle_pass`, both on by default), `[game] echo` (the stub in `src/echo.rs`).
 - `src/coop/`: Co-op apply, admission of transfer logins, leave, kick and dissolve, home entry,
   claims and saves, the player search, indexed in `src/coop/INDEX.md`.
 - `src/echo.rs`: `[game] echo`, the gate-only stub `run` serves instead: node presence, ping and
@@ -147,7 +147,8 @@ The game server: world tasks, login and save, offline operations.
   lookup, the region partition and node topics (`mod.rs`), with feature-home 075's `BlueprintCall`
   on the region's `blueprint.*` subjects (`blueprint.rs`), with feature-activity, feature-gacha or
   feature-shop the region calendar (`calendar.rs`: `activity.global.get` split by kind, the
-  `Activity` entries applied through `apply_calendar`, the `GachaBanner` entries
+  `Activity` entries, joined by feature-activity's `season_entries`, applied through
+  `apply_calendar`, the `GachaBanner` entries
   applied through `apply_banner_windows` and the `BattlePassSeason` entries through
   `apply_battle_pass_windows` in each new world and on each spawn, retried with backoff until it
   lands, and, on `activity.changed` and once at start, fetched once and applied in each world of

@@ -1,4 +1,7 @@
-//! Anecdotes: the states the 7.2 client draws their NPCs and offers their talks from.
+//! Anecdotes: the states the client draws their NPCs and offers their talks from.
+
+pub(crate) mod reward;
+pub(crate) mod wish;
 
 use std::collections::BTreeSet;
 
@@ -38,19 +41,46 @@ enum Guide {
     Pending,
 }
 
-fn info(id: u32, finished: &BTreeSet<u32>) -> wire::AnecdoteInfo {
-    let (state, finish_count) = if finished.contains(&id) {
-        (AnecdoteState::Finished, 1)
+/// What a finish of an anecdote amounts to.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Finish {
+    /// Pays a stamp.
+    First,
+    /// Of one a wish brought back.
+    Again,
+    /// The talk's exec and the client's own request both report one finish.
+    Told,
+}
+
+/// An anecdote a wish brought back is open again, its finishes still counted.
+fn info(id: u32, held: &ExecState) -> wire::AnecdoteInfo {
+    let finished = held.finished_anecdotes.contains(&id);
+    let state = if finished && !held.reopened_anecdotes.contains(&id) {
+        AnecdoteState::Finished
     } else {
-        (AnecdoteState::Open, 0)
+        AnecdoteState::Open
     };
+    let repeats = held.anecdote_repeats.get(&id).copied().unwrap_or_default();
 
     wire::AnecdoteInfo {
         id,
         state: state.code(),
-        finish_count,
+        finish_count: u32::from(finished) + repeats,
         ..Default::default()
     }
+}
+
+fn record_finish(held: &mut ExecState, id: u32) -> Finish {
+    if held.finished_anecdotes.insert(id) {
+        return Finish::First;
+    }
+    if !held.reopened_anecdotes.remove(&id) {
+        return Finish::Told;
+    }
+
+    *held.anecdote_repeats.entry(id).or_default() += 1;
+
+    Finish::Again
 }
 
 /// Nothing before the guide quest, then every row no started step's place holds.
@@ -97,11 +127,13 @@ fn listed_for<'a>(world: &World, player: Entity, data: &'a ResourcePack) -> Vec<
 }
 
 fn infos(world: &World, player: Entity, listed: &[&AnecdoteRow]) -> Vec<wire::AnecdoteInfo> {
-    let none = BTreeSet::new();
-    let held = world.get::<ExecState>(player);
-    let finished = held.map_or(&none, |state| &state.finished_anecdotes);
+    let held = exec_state_of(world, player);
 
-    listed.iter().map(|row| info(row.id, finished)).collect()
+    listed.iter().map(|row| info(row.id, &held)).collect()
+}
+
+fn exec_state_of(world: &World, player: Entity) -> ExecState {
+    world.get::<ExecState>(player).cloned().unwrap_or_default()
 }
 
 pub(crate) fn on_get_data(
@@ -118,8 +150,8 @@ pub(crate) fn on_get_data(
         retcode: Retcode::SUCC.0,
         anecdote_info_list,
         anecdote_area_info: Some(wire::AnecdoteAreaInfo { unlock_area_list, ..Default::default() }),
-        anecdote_wish_info: Some(wire::AnecdoteWishInfo::default()),
-        anecdote_reward_info: Some(wire::AnecdoteRewardInfo::default()),
+        anecdote_wish_info: Some(wish::info(world, ctx.player)),
+        anecdote_reward_info: Some(reward::info(world, ctx.player)),
         ..Default::default()
     }
 }
@@ -133,7 +165,8 @@ pub(crate) fn on_finish(
     req: wire::AnecdoteFinishReq,
 ) -> wire::AnecdoteFinishRsp {
     let id = req.anecdote_id;
-    let retcode = if tables(world).quest().anecdotes.contains(id) {
+    let is_open = guide(world, ctx.player) == Guide::Finished;
+    let retcode = if is_open && tables(world).quest().anecdotes.contains(id) {
         finish(world, ctx.player, id);
         Retcode::SUCC
     } else {
@@ -148,16 +181,52 @@ pub(crate) fn on_finish(
 }
 
 /// Records `id` finished and tells the client, which updates only the anecdote it names.
+///
+/// A first finish pays a stamp, and any new one shows its toast and ends a wish it granted.
 pub(crate) fn finish(world: &mut World, player: Entity, id: u32) {
-    exec_state(world, player).finished_anecdotes.insert(id);
+    let finish = record_finish(&mut exec_state(world, player), id);
+    send_infos(world, player, &[id]);
+    if finish == Finish::Told {
+        return;
+    }
 
+    if let Some(to) = audience(world, player) {
+        let finished = wire::AnecdoteFinishInfo {
+            anecdote_id: id,
+            is_new_anecdote: finish == Finish::First,
+            ..Default::default()
+        };
+        let notify = wire::AnecdoteFinishNotify {
+            anecdote_finish_info_list: vec![finished],
+            ..Default::default()
+        };
+        send(world, Recipient::Player(to), notify);
+    }
+
+    if finish == Finish::First {
+        reward::notify(world, player);
+    }
+    wish::grant(world, player, id);
+}
+
+/// A dialogue asks for the anecdotes again once its page may have changed them.
+pub(crate) fn on_refresh(world: &mut World, ctx: &HandlerCtx, _: wire::AnecdoteRefreshNotify) {
+    let data = tables(world);
+    let ids: Vec<u32> = listed_for(world, ctx.player, &data)
+        .iter()
+        .map(|row| row.id)
+        .collect();
+    send_infos(world, ctx.player, &ids);
+}
+
+fn send_infos(world: &mut World, player: Entity, ids: &[u32]) {
     let Some(to) = audience(world, player) else {
         return;
     };
 
-    let finished = BTreeSet::from([id]);
+    let held = exec_state_of(world, player);
     let notify = wire::AnecdoteInfoUpdateNotify {
-        anecdote_info_list: vec![info(id, &finished)],
+        anecdote_info_list: ids.iter().map(|id| info(*id, &held)).collect(),
         ..Default::default()
     };
 
@@ -195,10 +264,11 @@ pub(crate) fn on_parent_quest_changed(world: &mut World, event: &ParentQuestStat
 mod tests {
     use super::*;
     use crate::{
-        exec::state::exec_state,
-        state::{ParentQuest, QuestBook},
         testing::MAIN,
-        testing::{ANECDOTE, ANECDOTE_AREA, ANECDOTE_GUIDE, Harness, OTHER_ANECDOTE, UID, of},
+        testing::{
+            ANECDOTE, ANECDOTE_AREA, ANECDOTE_GUIDE, Harness, OTHER_ANECDOTE, UID,
+            finish_anecdote_guide, of,
+        },
     };
 
     fn anecdote(id: u32, state: AnecdoteState, finish_count: u32) -> wire::AnecdoteInfo {
@@ -211,7 +281,12 @@ mod tests {
     }
 
     fn row(id: u32, area_id: u32, places: &[u32]) -> AnecdoteRow {
-        AnecdoteRow { id, area_id, places: places.to_vec() }
+        AnecdoteRow {
+            id,
+            area_id,
+            places: places.to_vec(),
+            ..AnecdoteRow::default()
+        }
     }
 
     fn ids(rows: &[&AnecdoteRow]) -> Vec<u32> {
@@ -225,13 +300,6 @@ mod tests {
             &ctx,
             wire::AnecdoteGetDataReq::default(),
         )
-    }
-
-    fn finish_guide(harness: &mut Harness) {
-        let mut guide = ParentQuest::new(ANECDOTE_GUIDE);
-        guide.state = ParentQuestState::Finished;
-        let mut book = harness.world.get_mut::<QuestBook>(harness.player).unwrap();
-        book.parents.insert(ANECDOTE_GUIDE, guide);
     }
 
     fn finish_req(harness: &mut Harness, anecdote_id: u32) -> wire::AnecdoteFinishRsp {
@@ -287,7 +355,7 @@ mod tests {
     #[test]
     fn after_the_guide_quest_the_reply_opens_the_rows_and_unlocks_their_area() {
         let mut harness = Harness::new();
-        finish_guide(&mut harness);
+        finish_anecdote_guide(&mut harness);
 
         let rsp = get_data(&mut harness);
 
@@ -315,7 +383,7 @@ mod tests {
     #[test]
     fn a_finished_anecdote_reads_finished_once() {
         let mut harness = Harness::new();
-        finish_guide(&mut harness);
+        finish_anecdote_guide(&mut harness);
         let (world, player) = (&mut harness.world, harness.player);
         exec_state(world, player)
             .finished_anecdotes
@@ -349,7 +417,7 @@ mod tests {
     #[test]
     fn the_client_finish_request_moves_the_anecdote_past_open_and_answers() {
         let mut harness = Harness::new();
-        finish_guide(&mut harness);
+        finish_anecdote_guide(&mut harness);
         harness.sent();
 
         let rsp = finish_req(&mut harness, ANECDOTE);
@@ -365,8 +433,20 @@ mod tests {
     }
 
     #[test]
+    fn the_client_finish_request_is_refused_before_the_guide_quest_ends() {
+        let mut harness = Harness::new();
+
+        let rsp = finish_req(&mut harness, ANECDOTE);
+
+        assert_eq!(rsp.retcode, Retcode::FAIL.0);
+        let held = exec_state_of(&harness.world, harness.player);
+        assert!(held.finished_anecdotes.is_empty());
+    }
+
+    #[test]
     fn the_client_finish_request_refuses_an_unknown_anecdote() {
         let mut harness = Harness::new();
+        finish_anecdote_guide(&mut harness);
 
         let rsp = finish_req(&mut harness, 100101);
 
@@ -378,7 +458,7 @@ mod tests {
     #[test]
     fn the_guide_quest_finish_sends_the_anecdotes_it_opened() {
         let mut harness = Harness::new();
-        finish_guide(&mut harness);
+        finish_anecdote_guide(&mut harness);
         harness.sent();
         let event = |main_id| ParentQuestStateChanged {
             uid: UID,

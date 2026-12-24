@@ -3,24 +3,31 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 use open_shen_ecs::prelude::*;
 use open_shen_protobuf::Message;
 use open_shen_resources::{ItemLimitKey, NewActivityType, TypeName, TypeNamed};
-use open_shen_types::{DropId, Guid, ItemId, ItemLimitType, ItemType, RewardId, UnixMillis};
+use open_shen_types::{
+    DropId, FightProp, Guid, ItemId, ItemLimitType, ItemType, RewardId, UnixMillis,
+};
 use tracing::{error, warn};
 
-use super::equipment::{EquipLock, Reliquary, TrialEquip, Weapon};
+use super::equipment::{ChosenProps, EquipLock, PendingReshape, Reliquary, TrialEquip, Weapon};
 use super::expire::{DeleteReturns, MaterialDeletes};
 use super::limits::drop_count::{
     ActivityCounts, DropCounts, LimitTypeCounts, OutputCounts, RewardCounts,
 };
 use super::limits::obtain_total::ObtainTotals;
 use super::limits::output::{ItemLimitRecord, ItemLimitRecords};
+use super::relic::dust::{self, DustProgress};
 use super::relic::guarantee::{GuaranteeCount, MainPropGuarantees};
+use super::relic::lock::LockAssistance;
+use super::relic::offer::ReliquaryOffers;
+use super::relic::plan::EquipPlans;
 use super::stacks::{
     ActivityCoins, Currency, CurrencyDebt, ItemHistory, ItemStacks, Stack, UsedUnlocks,
 };
 use super::use_item::cooldown::ItemCooldowns;
 use crate::proto::{
     ActivityDropCountsBin, DeleteBatchesBin, DropCountsBin, GuaranteeDepotBin, ItemCompBin,
-    ItemLimitCountBin, ItemLimitRecordBin, MainPropGuaranteeBin, ReliquaryBin, StackBin, WeaponBin,
+    ItemLimitCountBin, ItemLimitRecordBin, MainPropGuaranteeBin, PendingReshapeBin, ReliquaryBin,
+    ReliquaryOfferBin, StackBin, WeaponBin,
 };
 
 pub const ITEMS: PersistEntry = PersistEntry {
@@ -48,8 +55,14 @@ fn changed(cx: &DirtyCx) -> bool {
         || changed_on_root::<ObtainTotals>(cx)
         || changed_on_root::<MainPropGuarantees>(cx)
         || changed_on_root::<UsedUnlocks>(cx)
+        || changed_on_root::<ReliquaryOffers>(cx)
+        || changed_on_root::<DustProgress>(cx)
+        || changed_on_root::<EquipPlans>(cx)
+        || changed_on_root::<LockAssistance>(cx)
         || changed_on_objects::<Weapon>(cx)
         || changed_on_objects::<Reliquary>(cx)
+        || changed_on_objects::<ChosenProps>(cx)
+        || changed_on_objects::<PendingReshape>(cx)
         || changed_on_objects::<EquipLock>(cx)
 }
 
@@ -63,6 +76,7 @@ fn save(cx: &SaveCx, out: &mut Vec<u8>) -> Result<(), PartError> {
         .objects()
         .filter_map(|(guid, object)| reliquary_to_bin(guid, object))
         .collect();
+    let lock = root.get::<LockAssistance>();
     ItemCompBin {
         stacks: root
             .get::<ItemStacks>()
@@ -123,6 +137,18 @@ fn save(cx: &SaveCx, out: &mut Vec<u8>) -> Result<(), PartError> {
             .get::<UsedUnlocks>()
             .map(|unlocks| unlocks.0.iter().map(|id| id.0).collect())
             .unwrap_or_default(),
+        reliquary_offer: root.get::<ReliquaryOffers>().map(offers_to_bin),
+        dust_progress: root
+            .get::<DustProgress>()
+            .map(|progress| progress.0)
+            .unwrap_or_default(),
+        equip_plans: root
+            .get::<EquipPlans>()
+            .map(EquipPlans::to_bins)
+            .unwrap_or_default(),
+        lock_options: lock.map(LockAssistance::open_options).unwrap_or_default(),
+        lock_closed_sets: lock.map(LockAssistance::closed_sets).unwrap_or_default(),
+        lock_plans: lock.map(LockAssistance::to_bins).unwrap_or_default(),
         ..Default::default()
     }
     .encode(out);
@@ -184,6 +210,23 @@ fn load(cx: &mut LoadCx, bytes: &[u8]) -> Result<(), PartError> {
         root.insert(UsedUnlocks(unlocks.collect()));
     }
 
+    if let Some(offer) = bin.reliquary_offer {
+        root.insert(offers_from_bin(offer));
+    }
+
+    if bin.dust_progress > 0 {
+        root.insert(DustProgress(bin.dust_progress));
+    }
+
+    if !bin.equip_plans.is_empty() {
+        root.insert(EquipPlans::from_bins(bin.equip_plans));
+    }
+
+    let lock = LockAssistance::restore(bin.lock_options, bin.lock_closed_sets, bin.lock_plans);
+    if lock != LockAssistance::default() {
+        root.insert(lock);
+    }
+
     load_weapons(cx, bin.weapons, &mut seen)?;
     load_reliquaries(cx, bin.reliquaries, &mut seen)?;
 
@@ -232,7 +275,19 @@ fn load_reliquaries(
         }
 
         let entity = cx.claim(guid)?;
-        cx.world().entity_mut(entity).insert((
+        let mut object = cx.world().entity_mut(entity);
+        if !relic.chosen_props.is_empty() {
+            object.insert(ChosenProps(props_from_bin(&relic.chosen_props)));
+        }
+
+        if let Some(pending) = relic.pending {
+            object.insert(PendingReshape {
+                append_props: pending.append_prop_ids,
+                chosen: props_from_bin(&pending.chosen_props),
+            });
+        }
+
+        object.insert((
             Reliquary {
                 item_id: ItemId(relic.item_id),
                 level: relic.level,
@@ -515,6 +570,33 @@ fn debt_from_bin(bins: &BTreeMap<u32, u32>) -> CurrencyDebt {
     debt
 }
 
+fn offers_to_bin(offers: &ReliquaryOffers) -> ReliquaryOfferBin {
+    ReliquaryOfferBin {
+        cycle: offers.cycle,
+        half_progress: offers.half_progress,
+        elixirs_made: offers.elixirs_made,
+        defined: offers.defined.clone().into_iter().collect(),
+        ..Default::default()
+    }
+}
+
+fn offers_from_bin(bin: ReliquaryOfferBin) -> ReliquaryOffers {
+    ReliquaryOffers {
+        cycle: bin.cycle,
+        half_progress: bin.half_progress,
+        elixirs_made: bin.elixirs_made,
+        defined: bin.defined.into_iter().collect(),
+    }
+}
+
+/// A code this build doesn't know is dropped.
+fn props_from_bin(codes: &[u32]) -> Vec<FightProp> {
+    codes
+        .iter()
+        .filter_map(|&code| FightProp::from_code(code))
+        .collect()
+}
+
 fn reliquary_to_bin(guid: Guid, object: EntityRef) -> Option<ReliquaryBin> {
     let relic = object
         .get::<Reliquary>()
@@ -527,6 +609,17 @@ fn reliquary_to_bin(guid: Guid, object: EntityRef) -> Option<ReliquaryBin> {
         main_prop_id: relic.main_prop,
         append_prop_ids: relic.append_props.clone(),
         locked: object.get::<EquipLock>() == Some(&EquipLock::Locked),
+        chosen_props: object
+            .get::<ChosenProps>()
+            .map(|chosen| dust::codes(&chosen.0))
+            .unwrap_or_default(),
+        pending: object
+            .get::<PendingReshape>()
+            .map(|pending| PendingReshapeBin {
+                append_prop_ids: pending.append_props.clone(),
+                chosen_props: dust::codes(&pending.chosen),
+                ..Default::default()
+            }),
         ..Default::default()
     })
 }

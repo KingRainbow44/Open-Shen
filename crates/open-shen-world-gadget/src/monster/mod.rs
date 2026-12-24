@@ -737,6 +737,8 @@ pub(crate) fn scene_monster_info(world: &World, entity: Entity, info: &mut Scene
 
 #[cfg(test)]
 mod tests {
+    use std::collections::BTreeMap;
+
     use open_shen_proto::game::{
         EntityTagChangeNotify, SceneEntityAppearNotify, SceneEntityDisappearNotify, VisionType,
     };
@@ -836,6 +838,7 @@ mod tests {
             guest_ban_drop: 0,
             ban_excel_drop: false,
             climate_area_id: 0,
+            server_global_values: BTreeMap::new(),
             mark_flag: 0,
         }
     }

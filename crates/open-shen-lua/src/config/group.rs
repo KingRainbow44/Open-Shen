@@ -71,6 +71,8 @@ pub struct MonsterScript {
     ///
     /// 0 without one.
     pub climate_area_id: u32,
+    /// The `SGV_` values it is born with, as `GadgetScript::server_global_values`.
+    pub server_global_values: BTreeMap<String, f32>,
     pub mark_flag: u32,
 }
 
@@ -129,6 +131,8 @@ pub struct GadgetScript {
     pub guest_ban_drop: u32,
     /// Only with a `progress_stage`: the play component exists only then.
     pub crucible_config: Option<CrucibleConfig>,
+    /// `server_global_value_config`: the `SGV_` values it is born with.
+    pub server_global_values: BTreeMap<String, f32>,
 }
 
 /// A gadget play's numbers.
@@ -191,6 +195,10 @@ pub struct RegionScript {
     pub vision_type_list: Vec<u32>,
     /// Entering reloads the scene's groups.
     pub is_trigger_reload_group: bool,
+    /// Ability groups the avatars hold inside.
+    pub ability_group_list: Vec<String>,
+    /// Ability groups the team entity holds inside.
+    pub team_ability_group_list: Vec<String>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -464,6 +472,7 @@ fn monster(reader: &TableReader) -> Result<MonsterScript, LuaError> {
         guest_ban_drop: reader.opt("guest_ban_drop")?.unwrap_or_default(),
         ban_excel_drop: reader.flag("ban_excel_drop")?,
         climate_area_id: reader.opt("climate_area_id")?.unwrap_or_default(),
+        server_global_values: server_global_values(reader)?,
         mark_flag: reader.opt("mark_flag")?.unwrap_or_default(),
     })
 }
@@ -532,7 +541,14 @@ fn gadget(reader: &TableReader) -> Result<GadgetScript, LuaError> {
             warn!("{error}; the gadget gets no play");
             None
         }),
+        server_global_values: server_global_values(reader)?,
     })
+}
+
+fn server_global_values(reader: &TableReader) -> Result<BTreeMap<String, f32>, LuaError> {
+    Ok(reader
+        .opt("server_global_value_config")?
+        .unwrap_or_default())
 }
 
 fn offering_id(reader: &TableReader) -> Result<u32, LuaError> {
@@ -622,6 +638,8 @@ fn region(reader: &TableReader) -> Result<RegionScript, LuaError> {
         area_id: reader.opt("area_id")?,
         vision_type_list: reader.ids("vision_type_list")?,
         is_trigger_reload_group: reader.flag("is_trigger_reload_group")?,
+        ability_group_list: reader.array("ability_group_list")?,
+        team_ability_group_list: reader.array("team_ability_group_list")?,
     })
 }
 
@@ -1008,11 +1026,11 @@ function condition_EVENT_ENTER_REGION_4007(context, evt) return true end
     }
 
     #[test]
-    fn group_extraction_reads_points_and_region_vision_type_lists() {
+    fn group_extraction_reads_points_and_region_lists() {
         let group = load(
             r#"
 regions = {
-	{ config_id = 213001, shape = RegionShape.CYLINDER, radius = 20, pos = { x = 2925.366, y = 269.874, z = -1281.414 }, height = 10.000, vision_type_list = { 1, 201340001 } },
+	{ config_id = 213001, shape = RegionShape.CYLINDER, radius = 20, pos = { x = 2925.366, y = 269.874, z = -1281.414 }, height = 10.000, vision_type_list = { 1, 201340001 }, ability_group_list = { "Fly_Electric_Core_Play" }, team_ability_group_list = { "Firecracker_Play", "Move_Electric_Stake_Play" } },
 	{ config_id = 57001, shape = RegionShape.POLYGON, pos = { x = 2552.927, y = 356.346, z = -1736.421 }, height = 47.625, point_array = { { x = 2554.280, y = -1726.399 }, { x = 2562.313, y = -1731.105 } } },
 	{ config_id = 88001, shape = RegionShape.CUBIC, size = { x = 100.000, y = 50.000, z = 25.000 }, pos = { x = 378.991, y = 616.472, z = -1526.747 } }
 }
@@ -1024,6 +1042,15 @@ init_config = { suite = 1 }
         )
         .unwrap();
         assert_eq!(group.regions[0].vision_type_list, [1, 201340001]);
+        assert_eq!(
+            group.regions[0].ability_group_list,
+            ["Fly_Electric_Core_Play"]
+        );
+        assert_eq!(
+            group.regions[0].team_ability_group_list,
+            ["Firecracker_Play", "Move_Electric_Stake_Play"]
+        );
+        assert!(group.regions[1].team_ability_group_list.is_empty());
         assert_eq!(group.regions[0].height, Some(10.0));
         assert_eq!(
             group.regions[1].point_array,
@@ -1788,6 +1815,23 @@ suites = { { } }
         let group = load(FULL).unwrap();
         assert!(group.monsters[0].is_light_config);
         assert!(!group.monsters[0].is_elite);
+    }
+
+    #[test]
+    fn member_extraction_reads_the_server_values_a_line_names() {
+        let group = load(
+            r#"
+monsters = { { config_id = 1, monster_id = 1, pos = { x = 0, y = 0, z = 0 } } }
+gadgets = { { config_id = 2, gadget_id = 1, pos = { x = 0, y = 0, z = 0 },
+    server_global_value_config = { ["SGV_A"] = 50, ["SGV_B"] = 0.35 } } }
+suites = { { } }
+"#,
+        )
+        .unwrap();
+
+        let named = BTreeMap::from([("SGV_A".to_owned(), 50.0), ("SGV_B".to_owned(), 0.35)]);
+        assert_eq!(group.gadgets[0].server_global_values, named);
+        assert!(group.monsters[0].server_global_values.is_empty());
     }
 
     #[test]

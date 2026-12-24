@@ -14,6 +14,8 @@ message TowerCompBin {
   uint64 daily_offers_cleared_ms = 8;
   // The real avatars' own values while a tower level holds them.
   repeated AvatarStateBin overworld_avatars = 9;
+  // How often the schedule ran before, 0 on the dates its row names.
+  uint32 schedule_repeat = 10;
 }
 
 // Fight statistics; every map is keyed by avatar id.

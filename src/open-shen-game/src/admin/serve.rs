@@ -669,7 +669,7 @@ mod tests {
 
         assert_eq!(
             text[0],
-            "pack 7.2.0: 2 main quests, 1 startable, 1 blocked, 0 recovered"
+            "pack 7.2.0: 2 main quests, 1 startable, 0 of them with gaps, 1 blocked, 0 recovered"
         );
         let failed = "main 901: exec QUEST_EXEC_SET_QUEST_VAR failed 1 times";
         assert!(text.iter().any(|line| line == failed), "{text:?}");
@@ -700,7 +700,7 @@ mod tests {
         assert!(json.contains(r#""failed_execs":[]"#), "{json}");
         assert_eq!(
             running[0],
-            "pack 7.2.0: 1 main quests, 1 startable, 0 blocked, 0 recovered"
+            "pack 7.2.0: 1 main quests, 1 startable, 0 of them with gaps, 0 blocked, 0 recovered"
         );
         assert_eq!(
             running.last().unwrap(),

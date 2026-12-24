@@ -239,7 +239,12 @@ fn placeholder(
         entity.insert(GroupVisionType(vision_type));
     }
 
-    Ok(entity.id())
+    let entity = entity.id();
+    if let Some(values) = values_of(source).filter(|values| !values.is_empty()) {
+        seed_server_global_values(world, entity, values);
+    }
+
+    Ok(entity)
 }
 
 fn build(world: &mut World, spec: SpawnSpec) -> Result<Entity, GroupError> {
@@ -274,6 +279,23 @@ fn build(world: &mut World, spec: SpawnSpec) -> Result<Entity, GroupError> {
     Ok(spawned)
 }
 
+/// Takes a member out of its group alive: the group neither unloads it nor counts its death.
+pub fn release_member(world: &mut World, member: Entity) -> Option<FromGroup> {
+    let from = world.entity_mut(member).take::<FromGroup>()?;
+    leave_members(world, member, from);
+
+    Some(from)
+}
+
+fn leave_members(world: &mut World, member: Entity, from: FromGroup) {
+    let key = (from.kind, from.config_id);
+    if let Some(mut members) = world.get_mut::<GroupMembers>(from.group)
+        && members.0.get(&key) == Some(&member)
+    {
+        members.0.remove(&key);
+    }
+}
+
 /// Drops it from `GroupMembers` first, so a die event raised by the builder sees it gone.
 pub fn remove_member(world: &mut World, member: Entity, mode: RemoveMode) {
     let Some(from) = world.get::<FromGroup>(member).copied() else {
@@ -284,13 +306,7 @@ pub fn remove_member(world: &mut World, member: Entity, mode: RemoveMode) {
         return;
     }
 
-    let key = (from.kind, from.config_id);
-    if let Some(mut members) = world.get_mut::<GroupMembers>(from.group)
-        && members.0.get(&key) == Some(&member)
-    {
-        members.0.remove(&key);
-    }
-
+    leave_members(world, member, from);
     if world.get::<ScriptRegion>(member).is_some() {
         despawn_entities(world, &[member], MISS);
         return;
@@ -366,6 +382,18 @@ fn room_of(source: &SpawnSource) -> u32 {
         SpawnSource::Gadget(script) => script.room,
         SpawnSource::Npc(script) => script.room,
         SpawnSource::Region(_) => 0,
+    }
+}
+
+/// The `SGV_` values the member's own script line names.
+const fn values_of<'a>(source: &SpawnSource<'a>) -> Option<&'a BTreeMap<String, f32>> {
+    match source {
+        SpawnSource::Monster(script)
+        | SpawnSource::ScriptMonster { script, .. }
+        | SpawnSource::TideMonster { script, .. }
+        | SpawnSource::PoolMonster(script) => Some(&script.server_global_values),
+        SpawnSource::Gadget(script) => Some(&script.server_global_values),
+        SpawnSource::Npc(_) | SpawnSource::Region(_) => None,
     }
 }
 
@@ -589,6 +617,37 @@ suites = { { rand_weight = 100 } }
         let value = ability_scalar_value_entry::Value::FloatValue(2.0);
         assert_eq!(sent, [(Some(hash), Some(value))]);
         assert!(harness.sent::<ServerGlobalValueChangeNotify>().is_empty());
+    }
+
+    #[test]
+    fn a_members_own_script_values_are_held_from_its_spawn() {
+        const VALUED: &str = r#"
+monsters = { { config_id = 4, monster_id = 4, pos = { x = 150, y = 0, z = 150 }, level = 1,
+    server_global_value_config = { ["SGV_X"] = 2, ["SGV_Y"] = 0.5 } } }
+gadgets = { { config_id = 5, gadget_id = 5, pos = { x = 150, y = 0, z = 150 }, level = 1,
+    server_global_value_config = { ["SGV_X"] = 3 } } }
+init_config = { suite = 1 }
+suites = { { monsters = { 4 }, gadgets = { 5 }, rand_weight = 100 } }
+"#;
+        let setup = Setup {
+            groups: &[(7, Vec3::new(150.0, 0.0, 150.0), VALUED)],
+            ..Setup::default()
+        };
+        let mut harness = Harness::new(setup);
+        let scene = harness.big_world();
+        let group = harness.load(scene, 7);
+
+        let value = |kind, config, key| {
+            let member = harness.member(group, kind, config).unwrap();
+            let values = harness.world.get::<ServerGlobalValues>(member).unwrap();
+            values
+                .iter()
+                .find(|(held, _)| *held == key_hash(key))
+                .map(|(_, value)| value)
+        };
+        assert_eq!(value(MemberKind::Monster, 4, "SGV_X"), Some(2.0));
+        assert_eq!(value(MemberKind::Monster, 4, "SGV_Y"), Some(0.5));
+        assert_eq!(value(MemberKind::Gadget, 5, "SGV_X"), Some(3.0));
     }
 
     #[derive(Component)]

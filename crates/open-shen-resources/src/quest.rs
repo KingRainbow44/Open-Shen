@@ -10,7 +10,8 @@ use crate::binout::quest::{QuestFile, SubQuestRow};
 use crate::error::PackError;
 use crate::excel::quest::abyss_war::AbyssWarLevelRow;
 use crate::excel::quest::anecdote::{
-    AnecdoteAreaRow, AnecdoteConstRow, AnecdoteRow, guide_parent_quest,
+    AnecdoteAreaRow, AnecdoteConstRow, AnecdoteRow, AnecdoteRules, anecdote_rules,
+    guide_parent_quest,
 };
 use crate::excel::quest::bargain::BargainRow;
 use crate::excel::quest::check::{QuestCheckBonusRow, QuestCheckRow};
@@ -26,13 +27,16 @@ use crate::excel::quest::random::{
     RandomElemRow, RandomEntranceRow, RandomQuestRow, RandomTemplateRow,
 };
 use crate::excel::quest::scenery::SubSceneryRow;
+use crate::excel::quest::schedule::{ScheduleOverallRow, ScheduleTables};
 use crate::excel::quest::talk::TalkTables;
 use crate::excel::quest::{
-    ChapterRow, LogicType, MainQuestRow, QuestExec, QuestGlobalVarRow, QuestResCollectionRow,
-    QuickLaunchRow, TribalChapterRow,
+    ChapterRow, LogicType, MainQuestRow, QuestEventArchiveRow, QuestEventsGivingRow,
+    QuestEventsRow, QuestExec, QuestGlobalVarRow, QuestResCollectionRow, QuickLaunchRow,
+    TeaPartyOverallRow, TeaPartyRow, TribalChapterRow,
 };
 use crate::excel::quest_type::{QuestCondType, QuestContentType, QuestExecType};
 use crate::json::{Presence, read_dir, read_rows};
+use crate::mode::mode_or_closed;
 use crate::pack::PackDir;
 use crate::server::daily_task::attendance::{DailyAttendanceConfig, read_attendance};
 use crate::server::daily_task::finish_exec::read_finish_execs;
@@ -86,6 +90,19 @@ const ANECDOTE_CONST_EXCEL: &str = "ExcelBinOutput/AnecdoteConstExcelConfigData.
 const CHECK_EXCEL: &str = "ExcelBinOutput/QuestCheckExcelConfigData.json";
 const CHECK_BONUS_EXCEL: &str = "ExcelBinOutput/QuestCheckBonusExcelConfigData.json";
 const QUICK_LAUNCH_EXCEL: &str = "ExcelBinOutput/QuestQuickLaunchExcelConfigData.json";
+const SCHEDULE_BUFF_EXCEL: &str = "ExcelBinOutput/QuestScheduleBuffExcelConfigData.json";
+const SCHEDULE_DAY_EXCEL: &str = "ExcelBinOutput/QuestScheduleDayTypeExcelConfigData.json";
+const SCHEDULE_EFFECT_EXCEL: &str = "ExcelBinOutput/QuestScheduleStoryEffectExcelConfigData.json";
+const SCHEDULE_ENDING_EXCEL: &str = "ExcelBinOutput/QuestScheduleEndingExcelConfigData.json";
+const SCHEDULE_EVENT_EXCEL: &str = "ExcelBinOutput/QuestScheduleEventExcelConfigData.json";
+const SCHEDULE_OPERATION_EXCEL: &str = "ExcelBinOutput/QuestScheduleOperationExcelConfigData.json";
+const SCHEDULE_OVERALL_EXCEL: &str = "ExcelBinOutput/QuestScheduleOverallExcelConfigData.json";
+const SCHEDULE_STORY_EXCEL: &str = "ExcelBinOutput/QuestScheduleStoryExcelConfigData.json";
+const TEA_PARTY_EXCEL: &str = "ExcelBinOutput/MarionetteTeaTimeQuestExcelConfigData.json";
+const TEA_PARTY_OVERALL_EXCEL: &str = "ExcelBinOutput/MarionetteTeaTimeOverallExcelConfigData.json";
+const EVENTS_EXCEL: &str = "ExcelBinOutput/QuestEventsConfigData.json";
+const EVENTS_GIVING_EXCEL: &str = "ExcelBinOutput/QuestEventsGivingConfigData.json";
+const EVENT_ARCHIVE_EXCEL: &str = "ExcelBinOutput/QuestEventArchiveExcelConfigData.json";
 const QUEST_DIR: &str = "BinOutput/Quest";
 const ACCEPT_OVERLAY: &str = "Server/QuestAccept.json";
 const VIDEO_KEY_OVERLAY: &str = "Server/QuestVideoKey.json";
@@ -125,11 +142,19 @@ pub struct QuestTables {
     pub anecdote_areas: Table<AnecdoteAreaRow>,
     /// `ANECDOTE_GUIDE_PARENT_QUEST_ID`: no anecdote opens before this parent quest finishes.
     pub anecdote_guide: Option<MainQuestId>,
+    /// `None` closes wishes and the stamp reward.
+    pub anecdote_rules: Option<AnecdoteRules>,
     /// Both optional: a pack without them has no quest check.
     pub checks: Table<QuestCheckRow>,
     pub check_bonuses: Table<QuestCheckBonusRow>,
     /// Optional, keyed by the quest the launch accepts.
     pub quick_launches: Table<QuickLaunchRow>,
+    pub event_archives: Table<QuestEventArchiveRow>,
+    pub events: Table<QuestEventsRow>,
+    pub schedule: ScheduleTables,
+    pub tea_parties: Table<TeaPartyRow>,
+    pub tea_party_rules: TeaPartyOverallRow,
+    pub events_givings: Table<QuestEventsGivingRow>,
     by_main: BTreeMap<MainQuestId, Vec<QuestId>>,
     by_accept_cond: BTreeMap<(QuestCondType, i64), Vec<QuestId>>,
     post_quests: BTreeMap<QuestId, Vec<QuestId>>,
@@ -237,6 +262,30 @@ impl QuestTables {
     /// The steps a main with no parent record may start from.
     pub fn entrances_of(&self, main: MainQuestId) -> &[QuestId] {
         self.entrances.get(&main).map_or(&[], Vec::as_slice)
+    }
+
+    /// The step an ended event's story starts at.
+    pub fn event_story_start(&self, row: &QuestEventArchiveRow) -> Option<QuestId> {
+        let main = row.mains.first()?;
+        self.subs_of(*main).first().copied()
+    }
+
+    /// A page may start this step, whatever its accept conds say.
+    pub fn starts_from_page(&self, quest: QuestId) -> bool {
+        let mut stories = self.event_archives.iter();
+        let is_story = stories.any(|row| self.event_story_start(row) == Some(quest));
+
+        is_story || self.starts_only_from_page(quest)
+    }
+
+    /// Only the tea party's menu or the schedule page starts this step.
+    pub fn starts_only_from_page(&self, quest: QuestId) -> bool {
+        let tea_party = self
+            .tea_parties
+            .iter()
+            .any(|row| row.start_quest_id == quest);
+
+        tea_party || self.schedule.starts(quest)
     }
 
     /// The chapter whose `beginQuestId` belongs to `main`.
@@ -560,16 +609,24 @@ impl QuestTables {
         let anecdotes = read_table_as(pack, ANECDOTE_EXCEL, Presence::Optional, &mut errors);
         let anecdote_areas =
             read_table_as(pack, ANECDOTE_AREA_EXCEL, Presence::Optional, &mut errors);
-        let anecdote_guide =
-            read_rows::<AnecdoteConstRow>(pack, ANECDOTE_CONST_EXCEL, Presence::Optional)
-                .map(|rows| guide_parent_quest(&rows))
-                .unwrap_or_else(|error| {
-                    errors.push(error);
-                    None
-                });
+        let anecdote_consts: Vec<AnecdoteConstRow> =
+            read_rows(pack, ANECDOTE_CONST_EXCEL, Presence::Optional).unwrap_or_else(|error| {
+                errors.push(error);
+                Vec::new()
+            });
 
         let checks = read_table_as(pack, CHECK_EXCEL, Presence::Optional, &mut errors);
         let check_bonuses = read_table_as(pack, CHECK_BONUS_EXCEL, Presence::Optional, &mut errors);
+        let schedule = read_mode(pack, "the quest schedule page", read_schedule);
+        let (tea_parties, tea_party_rules) = read_mode(pack, "the tea party", read_tea_parties);
+        let (events, events_givings, event_archives) =
+            read_mode(pack, "the clue and evidence book", |pack, errors| {
+                (
+                    read_table_as(pack, EVENTS_EXCEL, Presence::Optional, errors),
+                    read_table_as(pack, EVENTS_GIVING_EXCEL, Presence::Optional, errors),
+                    read_table_as(pack, EVENT_ARCHIVE_EXCEL, Presence::Optional, errors),
+                )
+            });
         let quick_launches =
             read_table_as(pack, QUICK_LAUNCH_EXCEL, Presence::Optional, &mut errors);
         let group_var_writers = read_rows(pack, GROUP_VAR_WRITER_OVERLAY, Presence::Optional)
@@ -608,10 +665,17 @@ impl QuestTables {
                 res_collections,
                 anecdotes,
                 anecdote_areas,
-                anecdote_guide,
+                anecdote_guide: guide_parent_quest(&anecdote_consts),
+                anecdote_rules: anecdote_rules(&anecdote_consts),
                 checks,
                 check_bonuses,
                 quick_launches,
+                event_archives,
+                events,
+                schedule,
+                tea_parties,
+                tea_party_rules,
+                events_givings,
                 ..Self::new(mains, subs, chapters, global_vars)
             })
         } else {
@@ -662,6 +726,11 @@ impl QuestTables {
             self.checks.len(),
             self.check_bonuses.len(),
             self.quick_launches.len(),
+            self.event_archives.len(),
+            self.events.len(),
+            self.schedule.events.len(),
+            self.tea_parties.len(),
+            self.events_givings.len(),
         ]
     }
 }
@@ -717,6 +786,52 @@ fn read_rand_task(pack: &PackDir, errors: &mut Vec<PackError>) -> RandTaskTables
         tasks: read_table(pack, RAND_TASK_EXCEL, errors),
         rewards: read_table(pack, RAND_TASK_REWARD_EXCEL, errors),
         levels,
+    }
+}
+
+/// Reads an optional mode's tables, any error of theirs closing the mode alone.
+fn read_mode<T: Default>(
+    pack: &PackDir,
+    mode: &str,
+    read: impl FnOnce(&PackDir, &mut Vec<PackError>) -> T,
+) -> T {
+    let mut errors = Vec::new();
+    let tables = read(pack, &mut errors);
+
+    mode_or_closed(pack, mode, tables, &errors)
+}
+
+fn read_tea_parties(
+    pack: &PackDir,
+    errors: &mut Vec<PackError>,
+) -> (Table<TeaPartyRow>, TeaPartyOverallRow) {
+    let rules: Vec<TeaPartyOverallRow> =
+        read_rows(pack, TEA_PARTY_OVERALL_EXCEL, Presence::Optional).unwrap_or_else(|error| {
+            errors.push(error);
+            Vec::new()
+        });
+    let parties = read_table_as(pack, TEA_PARTY_EXCEL, Presence::Optional, errors);
+
+    (parties, rules.into_iter().next().unwrap_or_default())
+}
+
+/// A pack without the tables leaves the schedule page shut.
+fn read_schedule(pack: &PackDir, errors: &mut Vec<PackError>) -> ScheduleTables {
+    let overall: Vec<ScheduleOverallRow> =
+        read_rows(pack, SCHEDULE_OVERALL_EXCEL, Presence::Optional).unwrap_or_else(|error| {
+            errors.push(error);
+            Vec::new()
+        });
+
+    ScheduleTables {
+        overall: overall.into_iter().next().unwrap_or_default(),
+        days: read_table_as(pack, SCHEDULE_DAY_EXCEL, Presence::Optional, errors),
+        operations: read_table_as(pack, SCHEDULE_OPERATION_EXCEL, Presence::Optional, errors),
+        buffs: read_table_as(pack, SCHEDULE_BUFF_EXCEL, Presence::Optional, errors),
+        events: read_table_as(pack, SCHEDULE_EVENT_EXCEL, Presence::Optional, errors),
+        stories: read_table_as(pack, SCHEDULE_STORY_EXCEL, Presence::Optional, errors),
+        story_effects: read_table_as(pack, SCHEDULE_EFFECT_EXCEL, Presence::Optional, errors),
+        endings: read_table_as(pack, SCHEDULE_ENDING_EXCEL, Presence::Optional, errors),
     }
 }
 

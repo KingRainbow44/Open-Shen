@@ -33,7 +33,8 @@ The `player-core/teams` part: team presets and the active team written into the 
   lent trial, which official's temp set never holds; in co-op a held lock listing the avatar
   takes the lead too), `lead_with`
   (official `syncCurAvatarTeamToSceneTeam`: in co-op the selected team and its trials replace
-  `MpTeam`), the `Spawned` cleanup of preset guids and the official team fallbacks.
+  `MpTeam`), `set_dungeon_team` (`DungeonTeam`, the field team of a dungeon's checkpoint, which goes
+  with the dungeon's scene), the `Spawned` cleanup of preset guids and the official team fallbacks.
 - `counters.rs`: `TeamCounterAvatars` (the moon phase avatars by feature tag 2001, the
   Hexenzirkel avatars by topic, inserted by `insert_lists` when the pack has the ability area),
   `counter_levels` and `notify_counters` (`TeamMoonPhaseChangeNotify` and
@@ -56,7 +57,7 @@ The `player-core/teams` part: team presets and the active team written into the 
   `addAvatar`'s `enter_saved_team`, none under a quest lock, the lead kept), `choose_team`,
   `change_avatar` (with the switch cooldown in `LastAvatarChange`), `replace_current` (official
   `replaceWithAliveAvatar`'s switch, no cooldown and no life check), `rename` (official
-  `checkStrUtf8Len` on the trimmed name), `add_backup` and `del_backup` (backup ids 5 to 20,
+  `checkStrUtf8Len` on the trimmed name), `move_team` (the party setup list's drag), `add_backup` and `del_backup` (backup ids 5 to 20,
   each change sends `AvatarTeamAllDataNotify` with the current team id); the team notifies carry
   the trial avatars' `temp_avatar_guid_list`.
 - `resonance.rs`: `active_resonances` (official `getSatisfiedTeamResonances`), `TeamResonances`

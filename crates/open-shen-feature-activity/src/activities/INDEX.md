@@ -294,13 +294,14 @@ beside them, and folders for activities split across several files.
   `CLOSE_LANTERN_RITE_CONTENT` exec (the held salvage bundles unregistered) and the
   `LanternRiteDoFireworksReformReq` answer. The challenge galleries are not built.
 - `ley_line/mod.rs`: The `LEY_LINE_CHALLENGE` kind (plan 083, Stygian Onslaught):
-  `current_schedule`, `level_for`, `validate_teams`, `popular_is_stale`, `dungeon_for` and
+  `season_at` (the shared season rule over the client table), `level_for`, `validate_teams`, `popular_is_stale`, `dungeon_for` and
   `start_ley_line` (20391's checks, then the lowest boss with a server-only dungeon in
   `Server/LeyLineFight.json`, else the difficulty's dungeon, else the season's first, at the
   level's revise level, `LeyLineFight` on the scene), `record_clear`, `kept_clears` (per player
   in the `feature-activity/ley-line-clears` save part, so a new season's schedule keeps them),
-  `migrate_clears` (the spawn moves a save's older detail clears in), `fight_won` (the best
-  clear, a new one resent in the detail, then 26544) and `fight_lost` (26544 unsuccessful);
+  `migrate_clears` (the spawn moves a save's older detail clears in), `season_entries` (a calendar
+  entry for the running season and the next, unless the calendar has one),
+  `archive_repeated` (the clears of a season running again kept as the season's before it);
   `on_set_reliquary` (7624: the artifact domain pick, any `LeyLineReliquary` row, saved and
   resent, answered on 2624);
   `reliquary_claim` (during the season's outbreak, at the const level, once per won fight from
@@ -312,7 +313,7 @@ beside them, and folders for activities split across several files.
   refresh);
   the activity's watchers: a won fight moves `TRIGGER_LEY_LINE_CHALLENGE_FINISH_DIFFICULTY` (its
   difficulty or a harder one, within the time limit), `claim_paid` the resin one;
-  `unlock_value` (resident info 14, the hardest clear of a past season) and the confirm's
+  `unlock_value` (resident info 14, the hardest clear of any season) and the confirm's
   lock below a difficulty's threshold; `SeasonWatch` and `next_season_edge` (a timer at each
   season edge, re-checked on `WallClockShifted`, cancelled on leaving, resending 8055 and the
   detail);
@@ -322,6 +323,12 @@ beside them, and folders for activities split across several files.
   it follows an info carrying the detail, which the client's auto-pick needs: a
   `GetActivityInfoRsp` carrying the record (`notify_reliquaries_after_info`), the opening's
   `ActivityInfoNotify`, and on a calendar landing after the login a resent detail.
+- `ley_line/rounds.rs`: `Rounds`, a run's battlefields: each one's fastest win, the total once all
+  are won, and from Menacing the win that waits for a commit (another team or gear, or one shared
+  with a battlefield it would wipe).
+- `ley_line/run.rs`: `round_won`, `commit_round` and `round_lost` (the settle notify, the records
+  kept between entries, the clear and its watchers), `change_teams`, `team_records`,
+  and `LeyLineFight`'s boss, team use and time limit.
 - `luminance.rs`: The `LUMINANCE_STONE_CHALLENGE` kind's stage track (official
   `LuminanceStoneChallengeActivity`): the lowest stage on start (and at login or the daily
   refresh for a record still at stage 0), `finish_stage` by the stage's

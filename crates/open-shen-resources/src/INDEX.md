@@ -169,7 +169,8 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   and heal sets, `camera_scans` from `WidgetCameraScanExcelConfigData`, the fireworks rows by
   material and the launch rows, `WidgetBusinessType` and the `WidgetActiveExcelConfigData` rows as
   `WidgetActive` (`WidgetTables::active`, official `rewriteConfig`'s gallery, region pair, scene
-  and city sets); any file absent loads empty.
+  and city sets); any file absent loads empty. The treasure compasses' `SeekerLevelRow`s and reaches, with `seeker_gadgets` and
+  `sought_gadgets` over the seeker rows.
 - `config.rs`: `ResourcesConfig`, the `[resources]` section with `path`, a directory or `.zip`.
 - `error.rs`: `PackError` (paths relative to the pack root, JSON line and column, `Zip`, `Entry`
   for a bad entry of a keyed file) and `LoadError`.
@@ -200,6 +201,8 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
 - `excel/avatar/rename.rs`: 056's `AvatarRenameRow` (rename id, avatar, quest, item, pre-quest, and
   the server-only audit fail, reset and IP reset mails when the pack seeds them) and
   `AvatarInappropriateNameRow` (the renames a name is refused for), under their 7.2 scrambled keys.
+- `excel/char_master.rs`: Envisaged Echoes: `CharMasterLevelRow`, `CharMasterKeyRow` and
+  `CharMasterOverallRow`.
 - `excel/craft.rs`: The craft area's cook recipe, cook bonus, compound, compound boost, forge,
   forge update and combine rows; `CookFoodType`, `CookMethodType`, `CookBonusType`,
   `CompoundType`, `RecipeType`, and the pack's 3.4-seeded `ForgeUnlockMethod` and
@@ -300,13 +303,15 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   defense and their curves), `GadgetCurveRow` by level with `GadgetCurveInfo`, `GadgetChainRow` by
   chain id (with its `buffList`), and `GatherBundleRow` with its `GatherBundlePoint`s (a home tree's
   base gadget and point offsets, padding points kept so indexes match official), `TreeDropRow`
-  keyed by the tree type code `TREE_TYPES` gives each 7.2 `TreeType` name, and `VehicleRow` (a
-  vehicle gadget's feature tag group).
+  keyed by the tree type code `TREE_TYPES` gives each 7.2 `TreeType` name, `VehicleRow` (a
+  vehicle gadget's feature tag group), and `DeshretObeliskRow` (the groups and gadgets of the
+  chests an obelisk marks).
 - `excel/gadget/snezhnaya_train.rs`: 045's `SnezhnayaTrainTables` (`GadgetTables::snezhnaya_trains`,
   each optional): the overall row's player train gadget (`player_train`), the station train
   tracks (`track_of` by scene and gadget), the track curves' route ids (`route_lines`) and the
   7.2 client's train curves (`BinOutput/LevelDesign/SnezhnayaTrainCurves.json`, `path_in`; a
-  repeated id warns and keeps the first row).
+  repeated id warns and keeps the first row), and `Server/SnezhnayaTrainRide.json`, the legs a
+  group's train runs (`rides`, `legs`; `through` gives a station's route its full speed twin).
 - `excel/gcg.rs`: `GcgTables`, `Area::Gcg` in `ResourcePack` (its `load` also runs alone): the
   card game's character, card, skill, deck, rule, reaction, game and cost rows and the optional
   target choice rows (`GcgChooseRow`, `GCGChooseExcelConfigData`, padding dropped) (076) and the deck
@@ -363,6 +368,13 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
 - `excel/item/miracle_ring.rs`: `MiracleRingRow` (`MiracleRingExcelConfigData`: an item's
   `miracleValue` and its real `MiracleTag`s), `MiracleRingDropRow` (a tag's drop, slot 0) and
   `MiracleTag` with its 3.4 code, read into `ItemTables` when present.
+- `excel/item/reliquary_dust.rs`: `ReliquaryDustRules`, the reshape constants
+  (`CONST_VALUE_RELIQUARY_DUST_PARAM_1` and `_2`): costs and progress per slot, the thresholds
+  and the enhancements each reshape guarantees.
+- `excel/item/reliquary_lock.rs`: `ReliquaryLockOptionRow`, the general options of the lock
+  assistance (`ItemTables::reliquary_lock_options`).
+- `excel/item/reliquary_offer.rs`: `ReliquaryOfferPurchaseRow` (the two pieces of each slot a set
+  is defined as, with their weights) and `ReliquaryOfferRules`, the Artifact Transmuter's constants.
 - `excel/item/mod.rs`: `ConstValues` (`ConstValueExcelConfigData` by name, slot parsing),
   `SpeedLimits`, `MaterialRow` (item type, stack limit, `globalItemLimit`, use on gain, drop gadget, `isSplitDrop`,
   `MaterialType` with its 3.4 or 7.2 client code, `rankLevel`, `autoEnterBag` (`None` on a pack without the column), `ItemUse` with `ItemUseOp` (`GainFlycloak`, `MakeGadget`, `AddDungeonCondTime` and `AddAvatarExtraProperty` among them), padding uses dropped, max use
@@ -404,7 +416,8 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
 - `excel/quest/abyss_war.rs`: `AbyssWarLevelRow` (`QuestAbyssWarLevelExcelConfigData`): the level id
   and its limit region (the 7.2 column `BCHJNHHBKMN`); the other 7.2 columns are not read.
 - `excel/quest/anecdote.rs`: `AnecdoteRow` (`AnecdoteExcelConfigData`, the id from the 7.2 column
-  `EPKOBMEGGPJ`) and `AnecdoteAreaRow` (`AnecdoteAreaExcelConfigData`, `areaId`).
+  `EPKOBMEGGPJ`), `AnecdoteAreaRow` (`AnecdoteAreaExcelConfigData`, `areaId`) and `AnecdoteRules` (the
+  wish cooldown, stamp count and reward of `AnecdoteConstExcelConfigData`).
 - `excel/quest/bargain.rs`: `BargainRow`, the fields official `Bargain` reads; its deduction is read
   from one of 7.2's two scrambled keys, equal on every row.
 - `excel/quest/check.rs`: `QuestCheckRow` and `QuestCheckBonusRow` (the 7.2 quest checks and
@@ -455,6 +468,8 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   `RandomElemRow` with `QuestElemSample` (`RandomQuestElemPoolExcelConfigData`).
 - `excel/quest/scenery.rs`: `SubSceneryRow` (`QuestSubSceneryExcelConfigData`): the scrambled id and
   primary scenery columns; the group and suite column is not read.
+- `excel/quest/schedule.rs`: `ScheduleTables`, the nine `QuestSchedule*ExcelConfigData` tables of Odette's
+  schedule page: days, schedules, buffs, events, stories and endings.
 - `excel/quest/talk.rs`: `TalkRow` (owning main quest, `extraLoadMarkId`, finish execs without
   padding, the client's begin conds as `TalkCond` with trailing blank params dropped, and their
   comb),
@@ -464,10 +479,12 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   string.
 - `excel/reward.rs`: `RewardRow`, `RewardExcelConfigData`'s item list without its padding, with
   the exp and currency columns (`playerExp`, `scoin`, `hcoin` and the rest) folded in as items.
-- `excel/role_combat.rs`: 082's `RoleCombatScheduleRow` (begin, the obfuscated end time and
-  difficulty ids, cast config), `RoleCombatAvatarConfigRow` (the guests' trial ids),
-  `RoleCombatLevelRow` (an act level's three obfuscated target id lists) and
-  `RoleCombatExtraLevelTargetRow` (a target's type, text params and own coin).
+- `excel/role_combat.rs`: 082's client rows: `RoleCombatScheduleRow`, `RoleCombatAvatarConfigRow`
+  (guests and opening characters), `RoleCombatDifficultyRow`, `RoleCombatFightRuleRow` with its
+  weighted `RoleCombatFightEntry`, `RoleCombatLevelRow`, `RoleCombatExtraLevelTargetRow`,
+  `RoleCombatRewardRow`, `RoleCombatBuildTagRow` and `RoleCombatBuildRow` (a blessing's steps and
+  their builds), `RoleCombatChanceRow` and `RoleCombatChanceEffectRow` (the caches between
+  acts).
 - `excel/scene.rs`: `SceneRow` with type, subtype, `isAllowMapMarkPoint`, `isDeleteMapMarkPoint`,
   `levelEntityConfig`, `safePoint`,
   `specifiedAvatarList`, `maxSpecifiedAvatarNum`, `mpType` (`SceneMpType`) and
@@ -514,9 +531,12 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
 - `excel/watcher/mod.rs`: `TriggerConfig` (the shared `triggerConfig`, params padded to five),
   `WatcherPredicate` and `WatcherPredicateType`, `GlobalWatcherRow`, `PushTipsRow` (with its
   `groupId`), `CatalogRow`
-  with `CatalogType` (its 3.4 code), `WorldWatcherRow` (7.2's `WorldWatcherConfigData`).
+  with `CatalogType` (its 3.4 code), `WorldWatcherRow` (7.2's `WorldWatcherConfigData`),
+  `LocalLegendRow` and `LocalLegendRewardRow` (the Valiant Chronicles' legends and group rewards).
 - `excel/watcher/trigger.rs`: `WatcherTriggerType`, every 7.1 client and 7.2 data `TRIGGER_*` name,
   with the 3.4 enum's code where it has one.
+- `excel/widget_seeker.rs`: `WidgetSeekerRow` (`WidgetNewSeekerExcelConfigData`), a kind of target a
+  treasure compass marks, with the gadget states that drop its mark.
 - `formula/accept_cycle.rs`: `accept_cycle::cycles` and `StepEvent`, the step accepts and
   finishes the accept data orders in a loop (official progress only reaches accepted steps).
 - `formula/drop.rs`: `drop::roll`, official `processDropNode` over the drop overlays with the
@@ -546,6 +566,8 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   `Lang` to and from the i18n `Locale`.
 - `json.rs`: `read_json`, `read_rows` with `Presence`, and `read_dir` for overlay directories.
 - `lib.rs`: Re-exports only.
+- `mode.rs`: `mode_or_closed`, which closes an optional mode with one warning when its tables do not
+  fit the server, so an older pack still loads.
 - `load.rs`: `ResourcePack`: `load` and `load_from` with one thread per requested area, the path
   index slot read when a requested area needs it, the client codec checked at load, accessors
   (`try_activity` and `try_gcg` for a pack without them), `for_tests` and setters, the fish drop
@@ -627,18 +649,18 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   `reliquaries`, `elementReliquaries`, the 7.2 `weapons`) with `RecommendedSkills`,
   `RecommendedMainProps`, `MainPropShare` and `RecommendedWeapon`, a row of the optional
   `Server/GameplayRecommendation.json` (official 3.4 `GameplayRecommendationAvatarConfig`).
+- `server/challenge/char_master.rs`: `CharMasterPhaseRow` of the optional `Server/CharMasterPhase.json`:
+  the monster waves of one Envisaged Echoes stage phase.
 - `server/challenge/ley_line.rs`: Stygian Onslaught's optional overlays: `LeyLineFightRow` (with
   `LeyLineFightMonster` and `LeyLineFightChallenge`) of `Server/LeyLineFight.json`, one boss of a
   season and difficulty; `LeyLinePopularAvatarRow` of `Server/LeyLinePopularAvatar.json`, a
   season's popular characters; `LeyLineReliquaryDropRow` (with `LeyLineDropItem`) of
   `Server/LeyLineReliquaryDrop.json`, an artifact claim's items per domain and resin cost type.
 - `server/challenge/mod.rs`: Tower, Theater and Stygian Onslaught overlay module list.
-- `server/challenge/role_combat.rs`: `RoleCombatActRow` (with `RoleCombatActWave`,
-  `RoleCombatActMonster` and `RoleCombatActEntry`), a row of the optional
-  `Server/RoleCombatAct.json`: one Imaginarium Theater act of a season and difficulty, its scene,
-  optional dungeon, and optional monster waves and coin. `RoleCombatActRollRow` (with
-  `RoleCombatRollLevel`), a row of the optional `Server/RoleCombatActRoll.json`: the levels one act
-  rolls from, weighted.
+- `server/challenge/role_combat.rs`: `RoleCombatLevelFightRow` (with `RoleCombatFightMonster`), a
+  row of the optional `Server/RoleCombatLevelFight.json`: the opponents and countdown of a Theater
+  level by its preview and type. `RoleCombatRoundRow`, a row of the optional
+  `Server/RoleCombatRound.json`: the dungeon, group and strength affixes of a difficulty's round.
 - `server/challenge/tower.rs`: `TowerScheduleOverride`, a row of the optional
   `Server/TowerScheduleOverride.json` pinning one schedule to a UTC window.
 - `server/daily_task/attendance.rs`: `DailyAttendanceConfig`, the optional
@@ -790,6 +812,9 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
 - `server/world/gadget_controller.rs`: `GadgetControllerRow`, the optional fan-made
   `Server/GadgetController.json` overlay naming each gadget's controller script (official
   `server_script`, which 7.2 lacks); a gadget listed twice fails the load.
+- `server/world/level_bank.rs`: `LevelBankRow`, the optional `Server/LevelBank.json` read as
+  `AbilityTables::level_banks`: one kind of stuff a bank keeps, its most, the team's server values it
+  counts in, the team ability and the Lua calls that empty the bank.
 - `server/world/mod.rs`: Open world overlay module list.
 - `server/world/regional_play.rs`: `RegionalPlayConfigs`, the optional
   `Server/ConfigRegionalPlay.json` (official `regional_play/ConfigRegionalPlay.json`, plays by name:

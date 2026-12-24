@@ -149,18 +149,23 @@ beside it, each behind the extra features it needs.
   `EVENT_IRODORI_MASTER_READY`) and the `GallerySettled` recycle (the group unregistered before
   the owner is looked up), `IrodoriMasterGallerySettleNotify` and 062's `master_settled`.
 - `ley_line/mod.rs`: With feature-activity, the Stygian Onslaught team confirm (20391): 14271
-  from inside the fight and 14283 from a co-op world, then feature-activity's `start_ley_line`
-  and `seam/dungeon/mod.rs`'s `enter_activity_dungeon` at point 0, answered by 28510; the fight's
-  first `ChallengeStarted` on the scene, and a `DungeonSettled` holding `LeyLineFight` for its
-  creator only: `fight_won` timed from that start (`clear_time`), else `fight_lost`; the artifact
-  claim (22026): feature-activity's `reliquary_claim` and `roll_reliquary_items`, or without a drop
-  row the domain statue's drop through `seam/interact.rs`'s `reward_items` (`roll_statue_drop`),
-  priced as the domain's statue (`claim_cost`, `seam/interact.rs`'s `check_claim_cost` and
-  `pay_claim`), answered by 9785; the claim's resin (`claim_rolls` times the statue's) to
-  `claim_paid`; the claim ended on every scene leave and on a confirmed fight
-  (`end_reliquary_claim`).
-- `ley_line/context.rs`: The context notify the client's exit button and Esc wait for, after every
-  arrival in a Stygian Onslaught domain.
+  from inside the arena and 14283 from a co-op world, then feature-activity's `start_ley_line`
+  and `seam/dungeon/mod.rs`'s `enter_activity_dungeon` at point 0, answered by 28510, the run opened
+  on the scene; the artifact claim (22026): feature-activity's `reliquary_claim` and
+  `roll_reliquary_items`, or without a drop row the domain statue's drop through
+  `seam/interact.rs`'s `reward_items` (`roll_statue_drop`), priced as the domain's statue
+  (`claim_cost`, `seam/interact.rs`'s `check_claim_cost` and `pay_claim`), answered by 9785; the
+  claim's resin (`claim_rolls` times the statue's) to `claim_paid`; the claim ended on every scene
+  leave and on a confirmed fight (`end_reliquary_claim`).
+- `ley_line/arena.rs`: With world-play too, the arena of a scene: its prepare and battle galleries,
+  and the key, cage, exit and boss its group script places.
+- `ley_line/battle.rs`: The run's battles (083 "Battles"): the round page's start, restart,
+  terminate, the commit, the team change, the countdown, the boss's death, every loss, and
+  `team_fell` for `seam/avatar/revive.rs`.
+- `ley_line/context.rs`: `Run` and its `Stage` on the scene, and the context notify the client's exit
+  button waits for, a bare one for an arena without a run.
+- `ley_line/kept.rs`: Runs of arenas that went mid-battle, kept for their settle event.
+- `ley_line/testing.rs`: Test only: a confirmed run in a scripted arena.
 - `luminance.rs`: With world-play and feature-activity, a `GallerySettled` carrying 051's
   luminance stone settle goes to 062's `final_gallery_settled` for its player (a client quit as
   official `GALLERY_STOP_CLIENT_INTERRUPT`, home when the world's owner is that player).

@@ -100,6 +100,15 @@ message EquipAffixCdBin
   field 1 id uint32 implicit
   field 2 cd_ms uint32 implicit
   field 3 cd_start_ms fixed64 implicit
+message EquipPlanBin
+  field 1 avatar_id uint32 implicit
+  field 2 element uint32 implicit
+  field 3 index uint32 implicit
+  field 4 is_all bool implicit
+  field 5 set_ids uint32 repeated
+  field 6 main_props uint32 repeated
+  field 7 first_append_props uint32 repeated
+  field 8 second_append_props uint32 repeated
 message ExpeditionBin
   field 1 state uint32 implicit
   field 2 exp_id uint32 implicit
@@ -130,6 +139,12 @@ message ItemCompBin
   field 15 guarantee_depots map<uint32,GuaranteeDepotBin> repeated
   field 16 activity_coins map<uint32,uint32> repeated
   field 17 used_unlocks uint32 repeated
+  field 18 reliquary_offer ReliquaryOfferBin implicit
+  field 19 dust_progress uint32 implicit
+  field 20 equip_plans EquipPlanBin repeated
+  field 21 lock_options uint32 repeated
+  field 22 lock_closed_sets uint32 repeated
+  field 23 lock_plans LockPlanBin repeated
 message ItemLimitCountBin
   field 1 item_type uint32 implicit
   field 2 index_value uint32 implicit
@@ -137,6 +152,17 @@ message ItemLimitCountBin
 message ItemLimitRecordBin
   field 1 last_refresh_ms fixed64 implicit
   field 2 counts ItemLimitCountBin repeated
+message LockCondBin
+  field 1 equip_type uint32 implicit
+  field 2 props uint32 repeated
+  field 3 required uint32 repeated
+  field 4 need_count uint32 implicit
+message LockPlanBin
+  field 1 set_id uint32 implicit
+  field 2 scheme_id uint32 implicit
+  field 3 version uint32 implicit
+  field 4 main LockCondBin repeated
+  field 5 append LockCondBin repeated
 message MainPropGuaranteeBin
   field 1 miss_count uint32 implicit
   field 2 guarantee_count uint32 implicit
@@ -156,6 +182,9 @@ message MirrorBin
   field 2 source_guid fixed64 implicit
   field 3 weapon WeaponBin implicit
   field 4 relics ReliquaryBin repeated
+message PendingReshapeBin
+  field 1 append_prop_ids uint32 repeated
+  field 2 chosen_props uint32 repeated
 message ProfileBin
   field 1 nickname string implicit
   field 2 signature string implicit
@@ -167,6 +196,7 @@ message ProfileBin
   field 8 birthday_day uint32 implicit
   field 9 name_cards uint32 repeated
   field 10 pictures uint32 repeated
+  field 11 head_frame_id uint32 implicit
 message ReliquaryBin
   field 1 guid fixed64 implicit
   field 2 item_id uint32 implicit
@@ -175,6 +205,13 @@ message ReliquaryBin
   field 5 main_prop_id uint32 implicit
   field 6 append_prop_ids uint32 repeated
   field 7 locked bool implicit
+  field 8 chosen_props uint32 repeated
+  field 9 pending PendingReshapeBin implicit
+message ReliquaryOfferBin
+  field 1 cycle uint32 implicit
+  field 2 half_progress uint32 implicit
+  field 3 elixirs_made uint32 implicit
+  field 4 defined map<uint32,uint32> repeated
 message RenameCooldownBin
   field 1 count uint32 implicit
   field 2 window_end_ms fixed64 implicit

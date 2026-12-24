@@ -7,6 +7,7 @@ mod climate;
 mod cook;
 mod hp;
 mod item;
+mod level_bank;
 mod log;
 mod phlogiston;
 mod regional_play;
@@ -40,7 +41,7 @@ use open_shen_resources::ActionKind;
 use crate::exec::{ActionFn, Executors};
 
 pub(super) fn register(executors: &mut Executors) {
-    let own: [(ActionKind, ActionFn); 42] = [
+    let own: [(ActionKind, ActionFn); 45] = [
         (ActionKind::AddClimateMeter, climate::add_climate_meter),
         (ActionKind::AddHpDebts, hp::debt::add_hp_debts),
         (
@@ -83,6 +84,9 @@ pub(super) fn register(executors: &mut Executors) {
             values::get_team_total_max_energy,
         ),
         (ActionKind::HealHp, hp::heal_hp),
+        (ActionKind::LevelBankAddStuff, level_bank::add_stuff),
+        (ActionKind::LevelBankClearZone, level_bank::clear_zone),
+        (ActionKind::LevelBankRemoveStuff, level_bank::remove_stuff),
         (ActionKind::LoseHp, hp::lose_hp),
         (
             ActionKind::ModifyAvatarSkillCd,

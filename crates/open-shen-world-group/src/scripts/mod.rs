@@ -1,4 +1,6 @@
+pub mod gather_points;
 pub mod oneoff_gather;
+pub mod sought;
 pub mod timer;
 pub mod vm;
 
@@ -18,8 +20,11 @@ use open_shen_world_scene::weather::MeshCell;
 use tracing::{debug, warn};
 
 use crate::consts::{EventType, RegionShape};
+use crate::group::MemberKind;
 use crate::load::GroupLoadConfig;
+use crate::scripts::gather_points::GatherPoints;
 use crate::scripts::oneoff_gather::OneoffGatherPoints;
+use crate::scripts::sought::SoughtMember;
 
 /// The mesh origin snaps in steps of this.
 const MESH_UNIT_M: f32 = 1000.0;
@@ -49,7 +54,9 @@ pub struct SceneGroups {
     pub scene: SceneScript,
     pub entries: HashMap<GroupId, (BlockId, BlockGroupEntry)>,
     pub load_mesh: GroupLoadMesh,
+    pub gathers: GatherPoints,
     pub oneoff_gathers: OneoffGatherPoints,
+    pub sought: Vec<SoughtMember>,
     /// From `groups_replacement.lua`: each group and the groups it replaces, cycles dropped.
     pub replaces: HashMap<GroupId, Vec<GroupId>>,
     /// From `scene<N>_vision_type_mutex.lua`.
@@ -78,6 +85,8 @@ pub enum RowLevel {
 pub struct MemberLevels {
     pub monsters: HashMap<MonsterId, RowLevel>,
     pub gadgets: HashMap<GadgetId, RowLevel>,
+    /// The gadget and monster ids `SceneGroups::sought` lists.
+    pub sought: BTreeSet<(MemberKind, u32)>,
 }
 
 /// Normal mesh cells per side of a tile in `GroupLoadMesh::tiles`.
@@ -388,7 +397,9 @@ pub fn load_scene_scripts(
 
         (
             load_mesh,
+            GatherPoints::build(groups),
             oneoff_gathers,
+            sought::build(levels, groups),
             edges,
             death_zone_listeners(groups),
         )
@@ -396,12 +407,14 @@ pub fn load_scene_scripts(
 
     let mut loaded = HashMap::new();
     for ((found, _), built) in scenes.into_iter().zip(built) {
-        let (load_mesh, oneoff_gathers, replaces, death_zone_listeners) = built;
+        let (load_mesh, gathers, oneoff_gathers, sought, replaces, death_zone_listeners) = built;
         let scene_groups = SceneGroups {
             scene: found.scene,
             entries: found.entries,
             load_mesh,
+            gathers,
             oneoff_gathers,
+            sought,
             replaces,
             vision_mutex: found.vision_mutex,
             death_zone_listeners,
@@ -703,6 +716,7 @@ fn bounding_box(points: &[Vec2]) -> Option<(Vec2, Vec2)> {
 
 #[cfg(test)]
 mod tests {
+    use std::collections::BTreeMap;
     use std::time::Duration;
 
     use open_shen_lua::{GadgetScript, NpcScript, SandboxSpec, ScriptCache, VmLimits};
@@ -845,6 +859,7 @@ mod tests {
             fishing_areas: Vec::new(),
             guest_ban_drop: 0,
             crucible_config: None,
+            server_global_values: BTreeMap::new(),
         }
     }
 

@@ -12,10 +12,10 @@ use open_shen_resources::{
     AbilityTables, AvatarRow, AvatarSkillDepotRow, AvatarSkillRow, AvatarTables, BuffRow,
     ClimateConfig, ConfigAbility, ConfigEntity, ConfigMixin, ConfigModifier, ConstValueRow,
     ConstValues, CoolDown, DefaultAbilities, DynamicFloat, EntityAbility, FeatureTagGroupRow,
-    FeatureTagGroups, GadgetRow, GadgetTables, ItemTables, LevelEntity, LocalId, MixinKind,
-    MixinParams, ModifierElement, MonsterAffixRow, MonsterRow, MonsterTables, OpenConfigTable,
-    PathHash, PathHashIndex, PathHashRow, ResourcePack, SceneRow, SceneTables, ServerBuffType,
-    ShareCdRow, Sites, SpecialEnergyType, StateResistanceRow, Table, TalentMixin,
+    FeatureTagGroups, GadgetRow, GadgetTables, ItemTables, LevelBankRow, LevelEntity, LocalId,
+    MixinKind, MixinParams, ModifierElement, MonsterAffixRow, MonsterRow, MonsterTables,
+    OpenConfigTable, PathHash, PathHashIndex, PathHashRow, ResourcePack, SceneRow, SceneTables,
+    ServerBuffType, ShareCdRow, Sites, SpecialEnergyType, StateResistanceRow, Table, TalentMixin,
     TeamAbilityZoneRow, TeamAbilityZones, WorldAreaRow, WorldAreaType, ZonePoint, key_hash,
 };
 use open_shen_types::{
@@ -43,14 +43,15 @@ use open_shen_world_scene::team::{CurrentAvatar, OnField};
 use crate::exec::mixins::MixinSlot;
 use crate::exec::testing::mixin;
 use crate::exec::{ExecCtx, ExecError, Executors, MixinHooks};
+use crate::grant::SAURIAN_MOVE;
 use crate::instance::ids::{InstancedAbilityId, InstancedModifierId};
 use crate::instance::{Abilities, DEFAULT_OVERRIDE};
 use crate::modifier::state::AbilityStateChanged;
 use crate::modifier::{AppliedModifier, ModifierScope};
 use crate::{
-    AbilityCookRequested, AbilityStatePassed, AvatarCaptureRequested, AvatarSkillStarted, PLUGIN,
-    PhlogistonChanged, PlayerTrainCalled, ShieldSourceNumUpdated, TeamServerGlobalValueChanged,
-    UseItemFromAbility, VehiclePhlogistonChanged,
+    AbilityCookRequested, AbilityStatePassed, AvatarCaptureRequested, AvatarSkillStarted,
+    GlobalValueUpdated, PLUGIN, PhlogistonChanged, PlayerTrainCalled, ShieldSourceNumUpdated,
+    TeamServerGlobalValueChanged, UseItemFromAbility, VehiclePhlogistonChanged,
 };
 
 pub(crate) const OWNER: Uid = Uid(1);
@@ -145,8 +146,14 @@ pub(crate) const STILL_GADGET: GadgetId = GadgetId(70000002);
 pub(crate) const DRIVEN_GADGET: GadgetId = GadgetId(70000003);
 /// Moves by an obfuscated 7.2 type, config `Gadget_Hidden`.
 pub(crate) const HIDDEN_MOVE_GADGET: GadgetId = GadgetId(70000004);
+pub(crate) const SAURIAN_GADGET: GadgetId = GadgetId(70000005);
 
-const NAMES: [&str; 30] = [
+/// A level bank of one red, one blue and their total, which `SLC_Shoot` empties.
+pub(crate) const BANK: u32 = 10015;
+pub(crate) const BANK_ABILITY: &str = "Bank_Test_Team";
+
+const NAMES: [&str; 32] = [
+    BANK_ABILITY,
     "Test_Sword",
     "Test_Shield",
     "Test_Granted",
@@ -168,6 +175,7 @@ const NAMES: [&str; 30] = [
     "Gadget_Test_Still",
     "Gadget_Test_Driven",
     "Gadget_Test_Hidden",
+    "Gadget_Test_Saurian",
     "Level_Test_Avatar",
     "Level_Test_Scene",
     "Level_Test_Team",
@@ -279,11 +287,14 @@ pub(crate) fn ability_tables() -> AbilityTables {
     let mut driven = entity(&[("Gadget_Test_Driven", false)]);
     driven.movement.kind = "ConfigMixinDriveMove".to_owned();
     let mut hidden = entity(&[("Gadget_Test_Hidden", false)]);
-    hidden.movement.kind = "OGIPABMABBA".to_owned();
+    hidden.movement.kind = "IHAEEBDNCEP".to_owned();
+    let mut saurian = entity(&[("Gadget_Test_Saurian", false)]);
+    saurian.movement.kind = SAURIAN_MOVE.to_owned();
     let gadgets = HashMap::from([
         ("Gadget_Rolling".to_owned(), rolling),
         ("Gadget_Driven".to_owned(), driven),
         ("Gadget_Hidden".to_owned(), hidden),
+        ("Gadget_Saurian".to_owned(), saurian),
         (
             "Gadget_Still".to_owned(),
             entity(&[("Gadget_Test_Still", false)]),
@@ -353,8 +364,23 @@ pub(crate) fn ability_tables() -> AbilityTables {
         )
         .unwrap(),
         server_value_keys: [key_hash(SERVER_VALUE)].into(),
+        level_banks: level_banks(),
         ..AbilityTables::default()
     }
+}
+
+fn level_banks() -> Table<LevelBankRow> {
+    let row = |id, stuff: &str| LevelBankRow {
+        id,
+        bank_id: BANK,
+        stuff: stuff.to_owned(),
+        max: Some(1),
+        values: vec![format!("SGV_{stuff}"), "SGV_Total".to_owned()],
+        ability: Some(BANK_ABILITY.to_owned()),
+        emptied_by: vec!["SLC_Shoot".to_owned()],
+    };
+
+    Table::from_rows("Server/LevelBank.json", vec![row(1, "Red"), row(2, "Blue")]).unwrap()
 }
 
 /// The one `SGV_` key the test configs name.
@@ -472,6 +498,7 @@ fn gadget_tables() -> GadgetTables {
         row(STILL_GADGET, "Gadget_Still", true),
         row(DRIVEN_GADGET, "Gadget_Driven", true),
         row(HIDDEN_MOVE_GADGET, "Gadget_Hidden", true),
+        row(SAURIAN_GADGET, "Gadget_Saurian", true),
     ];
 
     GadgetTables {
@@ -748,6 +775,7 @@ const TEST_PLUGIN: Plugin = Plugin {
         r.on_event(record::<AbilityCookRequested>);
         r.on_event(record::<AvatarCaptureRequested>);
         r.on_event(record::<AvatarSkillStarted>);
+        r.on_event(record::<GlobalValueUpdated>);
         r.on_event(record::<PhlogistonChanged>);
         r.on_event(record::<PlayerTrainCalled>);
         r.on_event(record::<ShieldSourceNumUpdated>);

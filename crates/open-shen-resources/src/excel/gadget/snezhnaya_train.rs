@@ -2,7 +2,7 @@
 
 use std::collections::HashSet;
 
-use open_shen_types::{GadgetId, SceneId, Vec3};
+use open_shen_types::{ConfigId, GadgetId, GroupId, SceneId, Vec3};
 use serde::de::Error as _;
 use serde::{Deserialize, Deserializer};
 use tracing::warn;
@@ -55,6 +55,27 @@ pub struct SnezhnayaTrackCurveRow {
     pub id: u32,
     #[serde(rename = "FOBELMAOAFE", deserialize_with = "route_ids")]
     pub route_ids: Vec<u32>,
+    /// The first route for a train that comes through without a stop, 0 for none.
+    #[serde(rename = "HLIFGDIHGPG")]
+    pub first_through: u32,
+    /// The last route for a train that goes on without a stop, 0 for none.
+    #[serde(rename = "BDHCHLGODGH")]
+    pub last_through: u32,
+}
+
+impl SnezhnayaTrackCurveRow {
+    /// The full speed twin of a route at the leg's start or end.
+    fn through(&self, route_id: u32) -> Option<u32> {
+        let twin = if self.route_ids.first() == Some(&route_id) {
+            self.first_through
+        } else if self.route_ids.last() == Some(&route_id) {
+            self.last_through
+        } else {
+            0
+        };
+
+        (twin != 0).then_some(twin)
+    }
 }
 
 impl Row for SnezhnayaTrackCurveRow {
@@ -89,6 +110,24 @@ impl Row for SnezhnayaTrainPathRow {
 
     fn key(&self) -> u32 {
         self.id
+    }
+}
+
+/// `Server/SnezhnayaTrainRide.json`: where a group's train goes.
+#[derive(Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct SnezhnayaTrainRideRow {
+    pub group_id: GroupId,
+    pub config_id: ConfigId,
+    /// `SnezhnayaTrackToCurveConfigData` ids, in run order.
+    pub legs: Vec<u32>,
+}
+
+impl Row for SnezhnayaTrainRideRow {
+    type Key = (GroupId, ConfigId);
+
+    fn key(&self) -> (GroupId, ConfigId) {
+        (self.group_id, self.config_id)
     }
 }
 
@@ -138,6 +177,7 @@ pub struct SnezhnayaTrainTables {
     pub tracks: Table<SnezhnayaTrainTrackRow>,
     pub curves: Table<SnezhnayaTrackCurveRow>,
     pub paths: Table<SnezhnayaTrainPathRow>,
+    pub rides: Table<SnezhnayaTrainRideRow>,
 }
 
 impl SnezhnayaTrainTables {
@@ -162,11 +202,25 @@ impl SnezhnayaTrainTables {
     ///
     /// None when a curve is missing.
     pub fn route_lines(&self, track: &SnezhnayaTrainTrackRow) -> Option<Vec<Vec<u32>>> {
-        track
-            .curve_ids
+        self.legs(&track.curve_ids)
+    }
+
+    /// Each leg's route ids, in `leg_ids`' order.
+    ///
+    /// None when a leg is missing.
+    pub fn legs(&self, leg_ids: &[u32]) -> Option<Vec<Vec<u32>>> {
+        leg_ids
             .iter()
             .map(|&id| self.curves.get(id).map(|curve| curve.route_ids.clone()))
             .collect()
+    }
+
+    /// The full speed twin of a route that slows for a station, else the route itself.
+    pub fn through(&self, route_id: u32) -> u32 {
+        self.curves
+            .iter()
+            .find_map(|leg| leg.through(route_id))
+            .unwrap_or(route_id)
     }
 
     /// The points of the curve `route_id` names in `scene`.
@@ -197,7 +251,7 @@ mod tests {
     }
 
     fn curve(id: u32, route_ids: Vec<u32>) -> SnezhnayaTrackCurveRow {
-        SnezhnayaTrackCurveRow { id, route_ids }
+        SnezhnayaTrackCurveRow { id, route_ids, ..SnezhnayaTrackCurveRow::default() }
     }
 
     fn tables() -> SnezhnayaTrainTables {
@@ -232,7 +286,23 @@ mod tests {
             (2, GadgetId(73144074), SceneId(3), 16.0)
         );
         assert_eq!(track.curve_ids, [6, 7, 4]);
+        assert_eq!(
+            (curve.first_through, curve.last_through),
+            (371200068, 371200069)
+        );
         assert_eq!((curve.id, curve.route_ids), (1, vec![371200008, 371200038]));
+    }
+
+    #[test]
+    fn a_ride_row_reads_its_legs_and_refuses_an_unknown_field() {
+        let ride = r#"{"groupId": 133712209, "configId": 209001, "legs": [2, 10]}"#;
+        let typo = r#"{"groupId": 133712209, "configId": 209001, "legs": [], "speed": 1}"#;
+
+        let row: SnezhnayaTrainRideRow = serde_json::from_str(ride).unwrap();
+
+        assert_eq!(row.key(), (GroupId(133712209), ConfigId(209001)));
+        assert_eq!(row.legs, [2, 10]);
+        assert!(serde_json::from_str::<SnezhnayaTrainRideRow>(typo).is_err());
     }
 
     #[test]
@@ -274,6 +344,24 @@ mod tests {
             tables.route_lines(track),
             Some(vec![vec![21], vec![11, 12]])
         );
+    }
+
+    #[test]
+    fn only_a_legs_first_and_last_route_have_a_full_speed_twin() {
+        let twins = SnezhnayaTrackCurveRow {
+            first_through: 91,
+            last_through: 93,
+            ..curve(1, vec![11, 12, 13])
+        };
+        let curves = vec![twins, curve(2, vec![21])];
+        let tables = SnezhnayaTrainTables {
+            curves: Table::from_rows(CURVE_EXCEL, curves).unwrap(),
+            ..SnezhnayaTrainTables::default()
+        };
+
+        let through = [11, 12, 13, 21, 99].map(|route_id| tables.through(route_id));
+
+        assert_eq!(through, [91, 12, 93, 21, 99]);
     }
 
     #[test]

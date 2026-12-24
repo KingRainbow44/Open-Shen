@@ -2,7 +2,7 @@
 
 use open_shen_player_core::basic::daily::DailyRules;
 use open_shen_resources::{TowerLevelRow, TowerScheduleRow, TowerTables};
-use open_shen_types::{Retcode, UnixMillis};
+use open_shen_types::{LocalWindow, Retcode, SeasonRow, UnixMillis, current_season, next_season};
 
 use crate::record::TowerRecords;
 use crate::{TowerFloorId, TowerScheduleId};
@@ -10,6 +10,8 @@ use crate::{TowerFloorId, TowerScheduleId};
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct CurrentSchedule<'a> {
     pub row: &'a TowerScheduleRow,
+    /// How often the row ran before, 0 on its own dates.
+    pub repeat: u32,
     /// The first detail's open time, or the override's start.
     pub start: UnixMillis,
     pub close: UnixMillis,
@@ -33,7 +35,7 @@ impl CurrentSchedule<'_> {
     }
 }
 
-/// The schedule open at `now`: an override window first, else the highest excel id open.
+/// The schedule open at `now`: an override window first, else the excel's season.
 pub fn current(
     tables: &TowerTables,
     rules: DailyRules,
@@ -51,14 +53,12 @@ pub fn current(
         return Some(schedule_at(row, rules, pin.start, pin.end, shift, now));
     }
 
-    let row = tables
-        .schedules
-        .iter()
-        .filter(|row| window(row, rules).is_some_and(|(start, close)| start <= now && now < close))
-        .max_by_key(|row| row.schedule_id)?;
-    let (start, close) = window(row, rules)?;
+    let season = current_season(season_rows(tables), rules.timezone, now)?;
+    let row = tables.schedules.get(season.id)?;
+    let shift = season.begin.0 as i64 - opens(row, rules)[0].0 as i64;
+    let sched = schedule_at(row, rules, season.begin, season.end, shift, now);
 
-    Some(schedule_at(row, rules, start, close, 0, now))
+    Some(CurrentSchedule { repeat: season.repeat, ..sched })
 }
 
 /// Each detail's open instant, in excel order.
@@ -69,12 +69,14 @@ fn opens(row: &TowerScheduleRow, rules: DailyRules) -> Vec<UnixMillis> {
         .collect()
 }
 
-/// The first detail's open and the close.
-///
-/// `None` for a row with no detail.
-fn window(row: &TowerScheduleRow, rules: DailyRules) -> Option<(UnixMillis, UnixMillis)> {
-    let start = *opens(row, rules).first()?;
-    Some((start, row.close_time.in_zone(rules.timezone)))
+/// The first detail's open to the close, a row with no detail left out.
+fn season_rows(tables: &TowerTables) -> impl Iterator<Item = SeasonRow> + '_ {
+    tables.schedules.iter().filter_map(|row| {
+        let begin = row.schedules.first()?.open_time.0;
+        let window = LocalWindow { begin, end: row.close_time.0 };
+
+        Some(SeasonRow { id: row.schedule_id, window: Some(window) })
+    })
 }
 
 /// `shift` moves every detail's open time with an override's start.
@@ -98,21 +100,15 @@ fn schedule_at(
     }
     let open_floors = floors.iter().filter(|(_, open)| *open <= now).count();
 
-    CurrentSchedule { row, start, close, floors, open_floors }
+    CurrentSchedule { row, repeat: 0, start, close, floors, open_floors }
 }
 
 /// The next instant `current` can answer differently: the close, or the next window to start.
 pub fn next_change(tables: &TowerTables, rules: DailyRules, now: UnixMillis) -> Option<UnixMillis> {
     let close = current(tables, rules, now).map(|sched| sched.close);
-    let excel_starts = tables
-        .schedules
-        .iter()
-        .filter_map(|row| window(row, rules).map(|(start, _)| start));
-    let pin_starts = tables.overrides.iter().map(|pin| pin.start);
-    let next_start = excel_starts
-        .chain(pin_starts)
-        .filter(|start| *start > now)
-        .min();
+    let season = next_season(season_rows(tables), rules.timezone, now).map(|season| season.begin);
+    let pins = tables.overrides.iter().map(|pin| pin.start);
+    let next_start = pins.filter(|start| *start > now).chain(season).min();
 
     close.into_iter().chain(next_start).min()
 }
@@ -306,12 +302,22 @@ mod tests {
     }
 
     #[test]
-    fn no_schedule_is_current_after_the_last_close_time() {
+    fn past_the_last_close_the_newest_schedule_starts_over_on_the_same_day() {
         let tables = tower_tables();
+        let gap = at("2026-12-16 03:59:59");
+        let again = at("2026-12-16 04:00:00");
 
-        assert!(current(&tables, utc(), at("2026-12-16 03:59:59")).is_none());
-        assert!(current(&tables, utc(), at("2027-01-01 00:00:00")).is_none());
-        assert_eq!(next_change(&tables, utc(), at("2027-01-01 00:00:00")), None);
+        assert!(current(&tables, utc(), gap).is_none());
+        assert_eq!(next_change(&tables, utc(), gap), Some(again));
+
+        let sched = current(&tables, utc(), at("2027-01-01 00:00:00")).unwrap();
+        assert_eq!((sched.id(), sched.repeat), (TowerScheduleId(SCHEDULE), 1));
+        assert_eq!(
+            (sched.start, sched.close),
+            (again, at("2027-01-16 03:59:59"))
+        );
+        assert_eq!(sched.floors[0].1, again);
+        assert_eq!(sched.open_floors, 2);
     }
 
     #[test]

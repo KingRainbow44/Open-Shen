@@ -58,6 +58,7 @@ message ProfileBin {
   uint32 birthday_day = 8;
   repeated uint32 name_cards = 9;
   repeated uint32 pictures = 10;
+  uint32 head_frame_id = 11;
 }
 
 message ResinRecordBin {
@@ -231,6 +232,54 @@ message ItemCompBin {
   map<uint32, uint32> activity_coins = 16;
   // Items of the 7.2-only unlock ops used on gain; 3.4 has no such ops to name it.
   repeated uint32 used_unlocks = 17;
+  ReliquaryOfferBin reliquary_offer = 18;
+  // Dust of Enlightenment used since the last best reshape.
+  uint32 dust_progress = 19;
+  repeated EquipPlanBin equip_plans = 20;
+  // Lock assistance: the general options on, and the sets whose recommended plan is off.
+  repeated uint32 lock_options = 21;
+  repeated uint32 lock_closed_sets = 22;
+  repeated LockPlanBin lock_plans = 23;
+}
+
+// A set's custom lock plan.
+message LockPlanBin {
+  uint32 set_id = 1;
+  uint32 scheme_id = 2;
+  uint32 version = 3;
+  repeated LockCondBin main = 4;
+  repeated LockCondBin append = 5;
+}
+
+// A slot's picked stats, as `FightProp` codes. A main stat's has only the first two fields.
+message LockCondBin {
+  uint32 equip_type = 1;
+  repeated uint32 props = 2;
+  repeated uint32 required = 3;
+  uint32 need_count = 4;
+}
+
+// A quick equip plan, as the client sent it.
+message EquipPlanBin {
+  uint32 avatar_id = 1;
+  uint32 element = 2;
+  uint32 index = 3;
+  bool is_all = 4;
+  repeated uint32 set_ids = 5;
+  // Slot, then the picked main stat of it, repeated.
+  repeated uint32 main_props = 6;
+  repeated uint32 first_append_props = 7;
+  repeated uint32 second_append_props = 8;
+}
+
+// The Artifact Transmuter's cycle, counted in six week steps.
+message ReliquaryOfferBin {
+  uint32 cycle = 1;
+  // In half points, kept across cycles.
+  uint32 half_progress = 2;
+  uint32 elixirs_made = 3;
+  // Set id to the pieces of it defined.
+  map<uint32, uint32> defined = 4;
 }
 
 // Main prop id to its counts.
@@ -300,6 +349,15 @@ message ReliquaryBin {
   uint32 main_prop_id = 5;
   repeated uint32 append_prop_ids = 6;
   bool locked = 7;
+  // `FightProp` codes picked when it was defined.
+  repeated uint32 chosen_props = 8;
+  PendingReshapeBin pending = 9;
+}
+
+// Reshaped sub stats the player has not kept or dropped yet.
+message PendingReshapeBin {
+  repeated uint32 append_prop_ids = 1;
+  repeated uint32 chosen_props = 2;
 }
 
 // The `player-core/teams` part.

@@ -1,6 +1,7 @@
-//! The startability gate: a main quest runs only when every type it uses has a handler.
+//! The startability gate: which mains the server can start without stranding their player.
 
 pub(crate) mod handler;
+mod hold;
 pub mod report;
 
 use std::collections::{BTreeSet, HashMap};
@@ -17,6 +18,10 @@ use open_shen_types::{MainQuestId, QuestId};
 use crate::exec::state::SceneryState;
 use crate::gate::handler::{Handlers, Needs, UNBUILT_SCENERY_END};
 use crate::{plugins, tables};
+
+pub use hold::Hold;
+
+const EXEC_PREFIXES: [&str; 2] = ["QUEST_EXEC_", "TALK_EXEC_"];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum HandlerKind {
@@ -44,6 +49,11 @@ pub enum BlockReason {
         kind: HandlerKind,
         plugin: &'static str,
     },
+    /// The main can't get past `step`, and its earlier steps never give `hold` back.
+    HoldsPlayer {
+        step: QuestId,
+        hold: Hold,
+    },
 }
 
 /// `BlockReason` without its payload, for counting.
@@ -56,9 +66,29 @@ pub enum BlockReasonKind {
     UnknownTypeName,
     Unsupported,
     NeedsPlugin,
+    HoldsPlayer,
 }
 
 impl BlockReason {
+    /// Whether the gap keeps a main whose first step is `first` from starting at all.
+    ///
+    /// A step with no finish content finishes as it starts, and an exec with no handler is
+    /// skipped, so neither stops a main.
+    fn blocks(&self, first: QuestId) -> bool {
+        match self {
+            Self::NoAcceptData(step) => *step == first,
+            Self::NoFinishData(_) => false,
+            Self::UnknownTypeName(name) => !EXEC_PREFIXES.iter().any(|exec| name.starts_with(exec)),
+            Self::Unsupported(kind) => {
+                !matches!(kind, HandlerKind::Exec(_) | HandlerKind::TalkExec(_))
+            }
+            Self::NoSubQuests
+            | Self::NoExhibitionData(_)
+            | Self::NeedsPlugin { .. }
+            | Self::HoldsPlayer { .. } => true,
+        }
+    }
+
     pub fn kind(&self) -> BlockReasonKind {
         match self {
             Self::NoSubQuests => BlockReasonKind::NoSubQuests,
@@ -68,6 +98,7 @@ impl BlockReason {
             Self::UnknownTypeName(_) => BlockReasonKind::UnknownTypeName,
             Self::Unsupported(_) => BlockReasonKind::Unsupported,
             Self::NeedsPlugin { .. } => BlockReasonKind::NeedsPlugin,
+            Self::HoldsPlayer { .. } => BlockReasonKind::HoldsPlayer,
         }
     }
 }
@@ -82,7 +113,7 @@ pub enum Gate {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Startability {
     Startable,
-    /// Each reason once, sorted.
+    /// Every gap once, sorted, the ones that alone would not block included.
     Blocked(Vec<BlockReason>),
 }
 
@@ -103,13 +134,33 @@ pub(crate) fn startability_with(
     plugins: &[&str],
     handlers: &Handlers,
 ) -> Startability {
-    let subs = tables.subs_of(main);
-    if subs.is_empty() {
+    let Some(&first) = tables.subs_of(main).first() else {
         return Startability::Blocked(vec![BlockReason::NoSubQuests]);
-    }
+    };
 
+    let gaps = gaps_with(tables, exhibitions, main, plugins, handlers);
+
+    if gaps.iter().any(|gap| gap.blocks(first)) {
+        Startability::Blocked(gaps)
+    } else {
+        Startability::Startable
+    }
+}
+
+/// Everything the server lacks for `main`, whether or not it blocks the start, sorted.
+pub(crate) fn gaps_with(
+    tables: &QuestTables,
+    exhibitions: Option<&ExhibitionTables>,
+    main: MainQuestId,
+    plugins: &[&str],
+    handlers: &Handlers,
+) -> Vec<BlockReason> {
+    let subs = tables.subs_of(main);
     let mut reasons = BTreeSet::new();
     for row in subs.iter().filter_map(|&id| tables.subs.get(id)) {
+        if row.accept.is_none() && !tables.starts_from_page(row.id) {
+            reasons.insert(BlockReason::NoAcceptData(row.id));
+        }
         check_row(row, exhibitions, plugins, handlers, &mut reasons);
     }
 
@@ -121,11 +172,15 @@ pub(crate) fn startability_with(
         }
     }
 
-    if reasons.is_empty() {
-        Startability::Startable
-    } else {
-        Startability::Blocked(reasons.into_iter().collect())
+    if let Some((step, holds)) = hold::held_at_gap(tables, main) {
+        reasons.extend(
+            holds
+                .into_iter()
+                .map(|hold| BlockReason::HoldsPlayer { step, hold }),
+        );
     }
+
+    reasons.into_iter().collect()
 }
 
 fn check_row(
@@ -135,11 +190,7 @@ fn check_row(
     handlers: &Handlers,
     reasons: &mut BTreeSet<BlockReason>,
 ) {
-    if row.accept.is_none() {
-        reasons.insert(BlockReason::NoAcceptData(row.id));
-    }
-
-    if row.finish_cond.is_empty() {
+    if row.finish_cond.is_empty() && !row.waits_for_arrival() {
         reasons.insert(BlockReason::NoFinishData(row.id));
     }
 
@@ -308,7 +359,7 @@ mod tests {
     use open_shen_ecs::prelude::GameData;
     use open_shen_resources::{
         AcceptData, ExhibitionKeyType, OverlaySource, PlayerExhibitionRow, QuestCond, QuestContent,
-        QuestExec, Table,
+        QuestExec, QuestGuide, Table,
     };
 
     use super::*;
@@ -390,32 +441,118 @@ mod tests {
         assert_eq!(blocked(&tables(vec![])), [BlockReason::NoSubQuests]);
     }
 
-    #[test]
-    fn a_main_quest_with_a_sub_quest_lacking_accept_data_is_blocked() {
-        let mut bare = accepted(35101, vec![]);
-        bare.accept = None;
-        bare.finish_cond.clear();
+    fn exec(kind: QuestExecType, params: &[&str]) -> QuestExec {
+        QuestExec {
+            kind: TypeName::Known(kind),
+            params: params.iter().map(|&param| param.into()).collect(),
+        }
+    }
 
-        let reasons = blocked(&tables(vec![accepted(35100, vec![]), bare]));
-
-        assert!(reasons.contains(&BlockReason::NoAcceptData(QuestId(35101))));
-        assert!(reasons.contains(&BlockReason::NoFinishData(QuestId(35101))));
-        assert!(!reasons.contains(&BlockReason::NoAcceptData(QuestId(35100))));
+    fn gaps(tables: &QuestTables) -> Vec<BlockReason> {
+        gaps_with(tables, None, MAIN, &[], &TEST_HANDLERS)
     }
 
     #[test]
-    fn an_unknown_type_name_blocks_and_is_named_in_the_reason() {
+    fn an_exec_the_server_cannot_run_is_a_gap_that_blocks_nothing() {
         let mut sub = accepted(35100, vec![]);
         sub.finish_exec.push(QuestExec {
             kind: TypeName::Unknown("QUEST_EXEC_FROM_A_LATER_CLIENT".into()),
             params: Vec::new(),
         });
+        sub.finish_exec
+            .push(exec(QuestExecType::UnlockTpsAvatar, &[]));
+
+        let tables = tables(vec![sub]);
+
+        assert!(blocked(&tables).is_empty());
+        let unbuilt = HandlerKind::Exec(QuestExecType::UnlockTpsAvatar);
+        let unknown = "QUEST_EXEC_FROM_A_LATER_CLIENT".into();
+        assert_eq!(
+            gaps(&tables),
+            [
+                BlockReason::UnknownTypeName(unknown),
+                BlockReason::Unsupported(unbuilt)
+            ]
+        );
+    }
+
+    #[test]
+    fn a_content_of_an_unknown_type_blocks_and_is_named_in_the_reason() {
+        let mut sub = accepted(35100, vec![]);
+        sub.finish_cond.push(QuestContent {
+            kind: TypeName::Unknown("QUEST_CONTENT_FROM_A_LATER_CLIENT".into()),
+            ..QuestContent::default()
+        });
 
         let reasons = blocked(&tables(vec![sub]));
 
-        assert!(reasons.contains(&BlockReason::UnknownTypeName(
-            "QUEST_EXEC_FROM_A_LATER_CLIENT".into()
-        )));
+        let unknown = "QUEST_CONTENT_FROM_A_LATER_CLIENT".into();
+        assert_eq!(reasons, [BlockReason::UnknownTypeName(unknown)]);
+    }
+
+    #[test]
+    fn a_later_step_lacking_accept_data_blocks_nothing_and_the_first_one_does() {
+        let bare = |id| SubQuestRow { accept: None, ..accepted(id, vec![]) };
+
+        let later = tables(vec![accepted(35100, vec![]), bare(35101)]);
+        let first = tables(vec![bare(35100), accepted(35101, vec![])]);
+
+        assert!(blocked(&later).is_empty());
+        assert_eq!(gaps(&later), [BlockReason::NoAcceptData(QuestId(35101))]);
+        assert_eq!(blocked(&first), [BlockReason::NoAcceptData(QuestId(35100))]);
+    }
+
+    #[test]
+    fn a_step_with_no_finish_content_is_a_gap_unless_it_guides_to_a_place() {
+        let empty = |kind: &str, param: &str| {
+            let guide = QuestGuide {
+                kind: kind.into(),
+                params: vec![param.into(), "30".into()],
+                ..QuestGuide::default()
+            };
+            let row = accepted(35101, vec![]);
+            let step = SubQuestRow { finish_cond: Vec::new(), guide, ..row };
+            let tables = tables(vec![accepted(35100, vec![]), step]);
+            assert!(blocked(&tables).is_empty());
+            gaps(&tables)
+        };
+
+        let place = "[3_5663:3030.511,439.557,3351.022]";
+        let gap = [BlockReason::NoFinishData(QuestId(35101))];
+        assert!(empty("QUEST_GUIDE_LOCATION", place).is_empty());
+        assert_eq!(empty("QUEST_GUIDE_NPC", "1409"), gap);
+        assert_eq!(empty("QUEST_GUIDE_LOCATION", ""), gap);
+    }
+
+    #[test]
+    fn a_main_that_strands_its_player_with_something_locked_is_blocked_until_a_step_unlocks_it() {
+        let stranded = |execs: Vec<QuestExec>| {
+            let first = SubQuestRow { finish_exec: execs, ..accepted(35100, vec![]) };
+            let gap = SubQuestRow { accept: None, ..accepted(35101, vec![]) };
+            let held = |reason: BlockReason| match reason {
+                BlockReason::HoldsPlayer { step, hold } => {
+                    assert_eq!(step, QuestId(35101));
+                    Some(hold)
+                }
+                _ => None,
+            };
+            let reasons = blocked(&tables(vec![first, gap]));
+
+            reasons.into_iter().filter_map(held).collect::<Vec<Hold>>()
+        };
+
+        let clock = |locked| exec(QuestExecType::SetIsGameTimeLocked, &[locked]);
+        let lend = || exec(QuestExecType::GrantTrialAvatarAndLockTeam, &["50"]);
+        let hide = || exec(QuestExecType::HideScenePoint, &["3", "1988,1989"]);
+        let show = |points| exec(QuestExecType::UnhideScenePoint, &["3", points]);
+
+        assert_eq!(stranded(vec![clock("1")]), [Hold::GameTime]);
+        assert_eq!(stranded(vec![clock("1"), clock("0")]), []);
+        assert_eq!(stranded(vec![lend()]), [Hold::Team]);
+        let unlock = exec(QuestExecType::UnlockAvatarTeam, &[]);
+        assert_eq!(stranded(vec![lend(), unlock]), []);
+        assert_eq!(stranded(vec![hide(), show("1988")]), [Hold::HiddenWaypoint]);
+        assert_eq!(stranded(vec![hide(), show("1988,1989")]), []);
     }
 
     #[test]

@@ -333,11 +333,24 @@ message LeyLineClearBin
   field 3 cost_time_s uint32 implicit
   field 4 teams LeyLineTeamBin repeated
   field 5 cleared_at_ms uint64 implicit
+  field 6 rounds LeyLineRoundBin repeated
 message LeyLineClearsCompBin
   field 1 clears LeyLineClearBin repeated
+  field 2 runs LeyLineRunBin repeated
+  field 3 repeat uint32 implicit
+  field 4 repeated_schedule_id uint32 implicit
 message LeyLineDetailBin
   field 1 best_clears LeyLineClearBin repeated
   field 2 reliquary_id uint32 implicit
+message LeyLineRoundBin
+  field 1 round uint32 implicit
+  field 2 cost_time_s uint32 implicit
+  field 3 avatar_ids uint32 repeated
+  field 4 equip_guids uint64 repeated
+message LeyLineRunBin
+  field 1 schedule_id uint32 implicit
+  field 2 difficulty uint32 implicit
+  field 3 rounds LeyLineRoundBin repeated
 message LeyLineTeamBin
   field 1 avatar_ids uint32 repeated
 message LuminanceDetailBin

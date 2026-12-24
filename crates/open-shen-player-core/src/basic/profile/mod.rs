@@ -1,5 +1,6 @@
 pub mod audit;
 pub mod birthday;
+pub mod frame;
 
 use std::collections::BTreeSet;
 
@@ -18,12 +19,14 @@ use open_shen_types::{AvatarId, ItemId};
 use super::props::{self, PlayerProp};
 use crate::event::{PlayerEventKind, ProfileField, emit_player};
 use audit::AuditKind;
+use frame::ProfileFrameId;
 
 #[derive(Component, Clone, Debug, Default, PartialEq)]
 pub struct Profile {
     pub nickname: String,
     pub signature: String,
     pub head_image: HeadImage,
+    pub head_frame: ProfileFrameId,
     pub name_card: ItemId,
     pub birthday: Option<Birthday>,
     pub name_cards: BTreeSet<ItemId>,
@@ -356,6 +359,7 @@ pub(crate) fn rebuild_shared(world: &mut World, player: Entity) {
         .get::<PlayerCard>(player)
         .map(|card| card.0.clone())
         .unwrap_or_default();
+    let picture = profile_picture(&profile);
     card = OnlinePlayerInfo {
         uid: uid.0,
         nickname: profile.nickname,
@@ -365,7 +369,7 @@ pub(crate) fn rebuild_shared(world: &mut World, player: Entity) {
         world_level,
         name_card_id: profile.name_card.0,
         signature: profile.signature,
-        profile_picture: Some(profile_picture(profile.head_image)),
+        profile_picture: Some(picture),
         ..card
     };
 
@@ -445,6 +449,7 @@ pub(crate) fn register(registrar: &mut Registrar) {
     registrar.on_request(on_set_birthday);
     registrar.on_request(on_get_all_name_cards);
     registrar.on_request(on_set_head_image);
+    registrar.on_request(frame::on_set_head_frame);
     registrar.on_request(on_get_profile_picture_data);
 }
 
@@ -555,10 +560,9 @@ fn on_set_head_image(
         picture => wear_picture(world, ctx.player, ProfilePictureId(picture)),
     };
     let retcode = result.err().unwrap_or(Retcode::SUCC);
-    let head = current(world, ctx.player).head_image;
 
     SetPlayerHeadImageRsp {
-        profile_picture: Some(profile_picture(head)),
+        profile_picture: Some(profile_picture(&current(world, ctx.player))),
         retcode: retcode.0,
         ..Default::default()
     }
@@ -616,11 +620,14 @@ fn picture_avatar(world: &World, picture: ProfilePictureId) -> Option<AvatarId> 
     (row.unlock_type == ProfilePictureUnlockType::ByAvatar).then_some(AvatarId(row.unlock_param))
 }
 
-fn profile_picture(head: HeadImage) -> ProfilePicture {
+fn profile_picture(profile: &Profile) -> ProfilePicture {
+    let head = profile.head_image;
+
     ProfilePicture {
         avatar_id: head.avatar_id.0,
         costume_id: head.costume_id,
         picture_id: head.picture.0,
+        frame_id: profile.head_frame.0,
         ..Default::default()
     }
 }
@@ -644,6 +651,10 @@ fn on_get_profile_picture_data(
 ) -> GetProfilePictureDataRsp {
     GetProfilePictureDataRsp {
         special_profile_picture_list: special_pictures(world, ctx.player),
+        profile_frame_list: frame::unlocked_frames(world, ctx.player)
+            .into_iter()
+            .map(|frame| frame.0)
+            .collect(),
         ..Default::default()
     }
 }

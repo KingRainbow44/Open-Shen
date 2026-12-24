@@ -56,6 +56,7 @@ pub(crate) fn live_report(
 
 fn only(mut report: QuestReport, main: MainQuestId) -> QuestReport {
     report.blocked.retain(|(id, _)| *id == main);
+    report.incomplete.retain(|(id, _)| *id == main);
     report.recovered.retain(|(id, _)| *id == main);
     if let Some(failed) = &mut report.failed_execs {
         failed.retain(|(id, _), _| *id == main);

@@ -5,7 +5,7 @@ use open_shen_proto::game::{
     Retcode, SetIsAutoUnlockSpecificEquipReq, SetIsAutoUnlockSpecificEquipRsp,
 };
 use open_shen_resources::WeaponRow;
-use open_shen_types::{Guid, ItemId};
+use open_shen_types::{FightProp, Guid, ItemId};
 use tracing::warn;
 
 use super::notify::queue_change;
@@ -34,6 +34,17 @@ pub struct Reliquary {
     pub main_prop: u32,
     /// Affix ids, where a sub stat levelled up repeats its group.
     pub append_props: Vec<u32>,
+}
+
+/// The sub stats picked when the artifact was defined. Absent on every other artifact.
+#[derive(Component, Clone, Debug, PartialEq, Eq)]
+pub struct ChosenProps(pub Vec<FightProp>);
+
+/// Reshaped sub stats waiting for the player to keep them or the old ones.
+#[derive(Component, Clone, Debug, PartialEq, Eq)]
+pub struct PendingReshape {
+    pub append_props: Vec<u32>,
+    pub chosen: Vec<FightProp>,
 }
 
 /// Gear of a trial avatar, `ChildOf` it: outside the bag and its checks, never saved.
@@ -169,7 +180,7 @@ fn spawn_reliquary(
     Ok(entity)
 }
 
-/// Puts an artifact whose stats are already picked in the bag, unlocked.
+/// Puts an artifact whose stats are already picked in the bag, locked if lock assistance says so.
 pub(super) fn place_reliquary(
     world: &mut World,
     player: Entity,
@@ -178,11 +189,17 @@ pub(super) fn place_reliquary(
     let guid = next_guid(world, player).ok_or(ItemError::NoGuid)?;
     let entity = spawn_object(world, player, guid)?;
     let summary = relic_summary(&relic);
-    world
-        .entity_mut(entity)
-        .insert((relic, EquipLock::Unlocked, summary));
+    let lock = relic::lock::lock_at_create(world, player, &relic);
+    world.entity_mut(entity).insert((relic, lock, summary));
 
     Ok(entity)
+}
+
+pub(super) fn chosen_props(world: &World, relic: Entity) -> Vec<FightProp> {
+    world
+        .get::<ChosenProps>(relic)
+        .map(|chosen| chosen.0.clone())
+        .unwrap_or_default()
 }
 
 /// Gear the trial avatar `avatar` wears.

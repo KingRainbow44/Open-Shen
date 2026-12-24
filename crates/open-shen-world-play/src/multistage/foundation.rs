@@ -847,6 +847,7 @@ fn gear_script(config_id: ConfigId, gear: &Gear, pos: Vec3, rot: Vec3) -> Gadget
         fishing_areas: Vec::new(),
         guest_ban_drop: 0,
         crucible_config: None,
+        server_global_values: BTreeMap::new(),
     }
 }
 

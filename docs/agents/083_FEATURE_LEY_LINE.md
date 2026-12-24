@@ -475,11 +475,11 @@ fn clear_time(use_time: Duration, attempt_ms: Option<u64>, fight_ms: Option<u64>
   with `_AVATAR_REPEATED` (14257): the wiki's Menacing-and-up rule, the column that matches it
   being an agent pick.
 - **Difficulty unlock (unlock round, open question 5).** The resident info's 14 is the unlock
-  value: the hardest difficulty the player cleared in a past season, this season's clears counting
-  from the next season (wave 2 fixes; the unlock round counted this season only, q344 banked;
-  see open question 5). The 7.2 client opens a difficulty while it is at least the row's
-  `BIHODGKAKBP` (`LeyLineDifficultyRow.unlock_threshold`, 0 when absent), so a clear of 3 opens 4
-  from the next season. Its check (0x147E26FC0) returns false with no resident info,
+  value: the hardest difficulty the player cleared in any season, this one's at once: the detail
+  that carries a finished clear carries the raised value (settled on 12-24-2026, open question
+  5). The client opens a difficulty while it is at least the row's `BIHODGKAKBP`
+  (`LeyLineDifficultyRow.unlock_threshold`, 0 when absent), so a clear of 3 opens 4 at once. Its
+  check (7.2 0x147E26FC0, 7.3 0x14c1a5f80) returns false with no resident info,
   and with no difficulty row, before any
   compare; the dropdown (0x154169C80) asks it for every row and the difficulty select
   (0x148DFC730) refuses a row it fails. So a detail without a resident info locks every
@@ -522,10 +522,9 @@ fn clear_time(use_time: Duration, attempt_ms: Option<u64>, fight_ms: Option<u64>
   ) -> Option<UnixMillis>;
   ```
 
-- **Overlay round: what stays unread.** The fight rows' `monsters`, `challenges` and
-  `galleryIds` are loaded and not spawned or started: the fight runs from its scenes' group
-  scripts (`079#server-group-block-and-scene-lua`), and which boss a confirm fights is not
-  recovered. The claim drops are read by the claim (claim round).
+- **Overlay round: what stays unread.** The fight rows' `challenges` and `galleryIds`: the arena's
+  galleries are found by scene and type. Their `monsters` are read since the battles round, and the
+  claim drops since the claim round.
 - **Domain pick (7624, domain pick round).** `on_set_reliquary` answers 2624 with the retcode:
   `LEY_LINE_CHALLENGE_PLAY_NOT_OPEN` (14275) when activity 5269 is not opening for the player;
   `LEY_LINE_CHALLENGE_PARAM_ERROR` (14289) for an id that is no `LeyLineReliquary` row, 0
@@ -670,7 +669,7 @@ pub(crate) fn on_set_reliquary(
 ) -> LeyLineChallengeSetReliquaryRsp;
 ```
 
-- **Settle.** On 050's `DungeonSettled` for a scene holding `LeyLineFight`, only the instance's
+- **Settle (rounds 1 to 3, replaced by "Battles").** On 050's `DungeonSettled` for a scene holding `LeyLineFight`, only the instance's
   creator (the confirming player) settles, and only while among the settled players. A success
   records the clear (`record_clear`, under the fight's own activity id, so a clear that settles
   after the activity closed is still kept while its record exists) and sends 26544 with `is_succ`,
@@ -724,26 +723,109 @@ pub(crate) fn on_set_reliquary(
   requests whose replies are not paired (open question 2), so no plain refusal can be answered
   either; they stay unanswered.
 
-### The exit
+### Battles
 
 Read from the 7.3 client (module `GMODFLAEGMJ`, addresses of that version), which is the target;
-7.2 has the same flow under its own ids.
+7.2 has the same flow under its own ids. The names are in the protocol's `names.toml`. The exit
+came first and alone: every arrival in the domain got a context, which the run below now fills.
 
-`LeyLineChallengeContextNotify` (7.3 3815, 7.2 21710) is what the exit button and Esc read in the
-arena. While the client holds none, the exit path (0x14deee190) returns before it opens anything, so
-nothing is sent. With one in `PREPARE` the button opens the record dialog, whose confirm is
-`PlayerQuitDungeonReq` with `is_quit_immediately` (0x1488c94a0), answered since plan 050. With
-activity 5701 missing or finished it is `DungeonDieOptionReq` with option 2, answered too. The dialog
-needs a `difficulty` the season has. `player_list` holds the reader alone, since two entries switch
-the client to the co-op round pages.
+**The context.** `LeyLineChallengeContextNotify` (7.3 3815, 7.2 21710) is what the exit button, the
+key gadget, the exit gadget and the round page read. While the client holds none, the exit path
+(0x14deee190) returns before it opens anything, so nothing is sent. With one:
 
-The server sends it after every transfer that ends in a Stygian Onslaught domain: the confirm's, a
-relog's, a guest's and a GM's `dungeon`, the last at Normal.
+- in `PREPARE`, or for anyone but the owner, the button opens the record dialog, and its confirm is
+  `PlayerQuitDungeonReq` with `is_quit_immediately` (0x1488c94a0), answered since plan 050. With
+  activity 5701 missing or finished it is `DungeonDieOptionReq` with option 2, answered too. The
+  dialog needs a `difficulty` that the season has;
+- in `BATTLE` the owner gets Continue, Restart (solo only, `LeyLineChallengeRestartBattleReq`, 7.3
+  6596) and Terminate (`LeyLineChallengeQuitBattleReq`, 7.3 27135). Terminate ends the battle, not
+  the dungeon: the player is back at `PREPARE` and leaves from there.
+
+The server sends it on every arrival in the arena, a relog's and a guest's included, and to the
+owner at each stage change. An arena entered with no run (a GM's `dungeon`, a run lost to a server
+restart) gets a bare one at Normal, so its exit opens too. `player_list` holds the owner alone: two
+entries switch the client to the co-op round pages.
+
+**A run.** `Run` sits on the arena's scene from the confirm. Its stages:
+
+1. `Prepare`: the prepare gallery runs and the key gadget (73051002) stands in the middle. It opens
+   the client's round page, whose start sends `LeyLineChallengeStartRoundReq` (7.3 24444: the
+   battlefield, and the team unless the difficulty is exclusive).
+2. `Heading`: the player enters the dungeon again as a new scene (`enter_again`, plan 050), with the
+   battlefield's team, healed and without energy. The client has to load the level: the prepare
+   gallery's team ability sets the play mode `ForbidenSkillAndAttack` and nothing in it sets it back.
+   The client keeps its play modes on a level manager (7.3 `PJGHCBJJEOM`) that only a level load makes
+   anew, and `ENTER_GOTO` (0x147f8fb80) loads none, while `ENTER_DUNGEON` (0x147f8b640) does. Official
+   starts a battle so too, with the whole enter info.
+3. `Caged`: on arrival the battle gallery starts its 5 s prepare, the cage gadget (70310054) holding
+   the player at the born point.
+4. `Fighting`: the gallery starts, the cage goes and the boss appears at its row's monster, level and
+   affixes. 600 s up to Hard, 120 s from Menacing (the wiki; no client column holds them).
+5. The boss's death wins. The gallery running out, its client exit, the whole team down, Terminate
+   and leaving the dungeon each lose. Either way 26544's twin (`LeyLineChallengeSettleNotify`)
+   carries every battlefield's record, the arena returns to `Prepare` without a reload and the team
+   stands up healed. Once all three battlefields are won the exit gadget (73051012) appears.
+
+The dungeon itself settles only when the player leaves, as a cancel. Its settle page is never shown.
+
+A lost battlefield no longer ends the artifact claim of the one won before it; leaving still does.
+
+**Records.** `Rounds` keeps each battlefield's fastest win per season and difficulty across entries
+(`LeyLineRunBin`, in the `ley-line-clears` part). The challenge's time is the sum of the three, and
+a clear exists once all three are won. From Menacing up a win whose team or equipment differs from
+the battlefield's record, or shares a character, weapon or artifact with another battlefield, is not
+kept at once: the settle notify offers it in `team_record` with its `round` and lists the
+battlefields it would wipe, the settle page asks, and `LeyLineChallengeCommitRecordReq` (7.3 23344)
+takes it. `LeyLineChallengeChangeTeamReq` (7.3 24017) sets every battlefield's team between battles
+and wipes the records it names. A clear of Dire within its level's 180 s sets `is_higher_medal`.
+
+**Bosses.** `Server/LeyLineFight.json` names each battlefield's boss. The rows were already loaded
+but only their dungeon was read: nothing spawned their monsters, and the three arena groups were
+empty. The boss now takes its monster's entry in the arena's group script, for its stance and AI,
+at the row's config id. The row's level is final, so the dungeon's revise level is taken off before
+the spawn adds it. A battlefield without a row starts nothing.
+
+**Seasons.** A season's window is in the client's own table, so the game adds a calendar entry for
+each season still to end that the calendar has none for (`season_entries`, in the daily reset's
+zone). An entry for 5269 with the season's id or inside its window stands for it, an operator's
+early end included. One stretched past its season's end also keeps the next season out until it is
+removed (`open-shen-cli activity calendar remove activity 5269013`).
+
+**Assumed**, since no client code or table settles it:
+
+- the countdown's 5 s. The client's bar (`KMINNFBAOCH`) shows a waiting text until 3 s are left of
+  the gallery's `pre_start_end_time`, then 3, 2, 1;
+- the battle gallery's end time: official sends none, so what draws the client's time limit is open;
+- `stage_begin_time` in milliseconds (no reader found);
+- the wind wolf alone stands for the glacial wolf, its own ability summoning the ice one;
+- the HP affixes of the derived rows (the resource pack's notes give the rule).
+
+**Left for later rounds**, endgame modes coming after quests and world features:
+
+- [ ] The artifact claim's gadget. The claim itself answers (claim round), but nothing in the arena
+  opens its dialog: the blossom gadget (73051003), waiting from Hard up in the outbreak while a won
+  battlefield's claim is untaken. The client asks for Adventure Rank 45 and a non-empty open domain
+  list (5027). The arena groups of the 7.3 pack hold it at config id 1012, its place a guess.
+- [ ] The popular list of each season (`Server/LeyLinePopularAvatar.json`), without data, so the
+  context, the start and the team change carry an empty one (079).
+- [ ] Co-op: a confirm from a co-op world is still refused with 14283. The client locks a battlefield
+  with `LeyLineChallengeLockRoundReq` (7.3 25188), hears `LeyLineChallengeRoundLockNotify`, and its
+  leader starts with `LeyLineChallengeStartMpRoundReq` (7.3 4806); the context then lists every
+  player in `player_list` and `player_info_list`.
+- [ ] The Exalted Ones' boon and the extra artifact per 120 resin.
+
+The start, restart and terminate requests have replies that only carry a retcode and are not paired,
+so none is sent: the context and the settle notify answer them, and a refusal is only logged.
 
 ### Tests
 
-- Unit (the exit): the game seam's `every_arrival_in_the_arena_sends_the_context_the_exit_button_reads`
-  and `an_arena_without_a_fight_gets_a_context_and_a_place_outside_none`.
+- Unit (battles): feature-activity `rounds.rs` (the fastest win kept, the total, same team, another
+  team or gear, sharing battlefields, the commit, the save) and `run.rs` (the settle notify, the
+  commit reply, a loss, a team change, the boss of a row, the time limits);
+  `season_entries` and the second medal; world-play `start_timed`; the game seam's `battle.rs`
+  through the registered handlers in a scripted arena (the context after a confirm, the cage and the
+  boss, a win, the exit, the time limit, a fallen team, terminate then leave, leaving in and out of a
+  battle, a restart, refused starts, a commit, an arena without a run).
 - Unit (feature-activity `ley_line.rs`): `current_schedule` (inside, before the first, after the
   last, the handover second), `level_for` (each difficulty, another season's, a missing one),
   `validate_teams` (owned, none, a repeat, an unowned avatar, an empty team, five avatars),
@@ -880,8 +962,7 @@ the records round ("Record fields").
 The bosses each level spawns (the three scenes' groups in the pack hold positions only), the
 popular-character list, the artifact claim's own drops, which artifact domains are open (5027's
 list, 11-29 line), when the detail's artifact claim switch (4) is off on an open activity, how
-the clear time is measured and whether the unlock value counts past seasons' clears are only on
-the official server:
+the clear time is measured are only on the official server:
 `079#stygian-onslaught-bosses-and-rewards`. Without its own drops the claim pays the domain's
 statue drop: the drop id is a client column, the tree it rolls is server data (`079#drop-trees`).
 Activity 5269's cond group (526901) is the official server's too; its row is inferred for now:
@@ -974,8 +1055,9 @@ Normal to Hard selectable, and the client auto-picks the lowest domain.
    hardest clear at 14, so this season alone is wrong. Whether this season's clears count at once,
    only from a later season, or after a resident info notify (28464, which this server does not
    send) is still open. Wave 2 built every season's, at once (agent pick); the wave 2 fixes follow
-   the evidence instead: past seasons' clears only, this season's from the next season ("Difficulty
-   unlock").
+   the evidence instead: past seasons' clears only, this season's from the next season. Settled on
+   12-24-2026: official raises the value in the same detail as the finished clear, this season's
+   included, and needs no resident info notify ("Difficulty unlock").
 6. Answered (orchestrator assumption, q272): the popular-character list is sent empty. Overlay
    round: sent from the pack's `Server/LeyLinePopularAvatar.json` row for the season, still
    empty without one.
@@ -1014,7 +1096,9 @@ Normal to Hard selectable, and the client auto-picks the lowest domain.
 13. `SocialDetail` 40, the friend profile's medal flag (the record's bool at 14, which picks
     difficulty 6's second medal): what official sets it from is not recovered (a clear within the
     180 s `TimeLimit` is the likely reading), so it is left unmapped and unsent.
-14. The domain's exit button (`InLevelMainPage/MapInfo/BtnExitDungeon`) sends nothing and opens
+14. Answered (battles round, read from the 7.3 client: "Battles"): 158 terminates the battle and
+    6042 restarts it, and the context is sent. The recovery that led there:
+    The domain's exit button (`InLevelMainPage/MapInfo/BtnExitDungeon`) sends nothing and opens
     no dialog. No dungeon row column marks it, so the 7.2 client likely routes it through the
     mode's own quit flow, which may wait on the fight context (21710) this server never sends;
     the button's enable condition is not read from the client yet. Answered in part (round 5,
@@ -1067,7 +1151,7 @@ Normal to Hard selectable, and the client auto-picks the lowest domain.
     `GGALLPHJMBL` (1139) and `LAKJFOKFHHC` (8502) with `stack` 2; log 21710's stage, owner and
     player list (`HJMKDFPEIPP`) before the press. The handler that fires after each option
     pairs it, and the scene loaded next says what the option does.
-15. Where the 7.2 client's confirm takes its popular list from: 8055's handler or the detail's
+15. (Still open.) Where the 7.2 client's confirm takes its popular list from: 8055's handler or the detail's
     resident info (13), which this server sends on every detail (only once a domain was picked
     before the unlock fixes), without the list;
     official fills both. Until an in-game
@@ -1300,3 +1384,21 @@ Normal to Hard selectable, and the client auto-picks the lowest domain.
   survive a new 5269 calendar entry in the per-player part (endgame batch). The stale "Known gap"
   and "Not built in round 1" lines now say so; the FUT-12 handover check now expects the friend's
   page to hide last season's clear, as the 7.2 client does while 39 is not the current season.
+- [12-23-2026] (18:10:00) Battles round on `feat/stygian-fights` ("Battles"): the exit button waited
+  on the fight context, now sent on every arrival and stage change, with a bare one for an arena
+  without a run; the round page's start, the reload, the cage, the boss, the time limit, restart,
+  terminate, the wipe, each battlefield's kept record, the commit and the in-run team change; the
+  exit gadget; the seasons opened from the client table; the second medal on the
+  detail's records. The requests, their pairs and the context's fields were read from the 7.3
+  client, with 7.2's twins in the protocol. The resource pack derives the 234 missing boss rows and
+  the three arena scripts. Rounds 1 to 3's settle from `DungeonSettled` and its clear time are gone.
+  In-game checks under FUT-12; none of the battles' was run.
+- [12-24-2026] (01:06:14) `fix/stygian-attack`, two faults of the first live fights. No attack, skill or
+  burst in a battle: the restart in place never made the client load the level, so the prepare
+  gallery's lock stayed on; a battle enters the dungeon anew now. No attack in the open world after
+  a reconnect between battles: a gallery's ability groups stayed on the last player out of a scene,
+  whose leave despawns it before `LeftScene` is read; the galleries' despawn hook takes them off,
+  for every gallery and every way out (plan 051).
+- [12-24-2026] (02:10:46) `fix/stygian-unlock`: a clear of Hard left
+  Menacing shut until the next season. Official counts this season's clears at once, so `unlock_value` takes every kept clear (open question 5
+  closed). The wave 2 fixes had read the other way.

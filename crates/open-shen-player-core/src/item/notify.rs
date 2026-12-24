@@ -5,14 +5,15 @@ use open_shen_ecs::prelude::*;
 use open_shen_proto::game::{
     ActionReasonType, CheckAddItemExceedLimitNotify, Equip, Furniture,
     GadgetAutoPickDropInfoNotify, Item, ItemAddHintNotify, ItemHint, Material, PlayerStoreNotify,
-    Reliquary as ReliquaryInfo, ReliquaryPendingDataNotify, StoreItemChangeNotify,
-    StoreItemDelNotify, StoreType, StoreWeightLimitNotify, Weapon as WeaponInfo, equip, item,
+    Reliquary as ReliquaryInfo, StoreItemChangeNotify, StoreItemDelNotify, StoreType,
+    StoreWeightLimitNotify, Weapon as WeaponInfo, equip, item,
 };
 use open_shen_resources::ResourcePack;
 use open_shen_types::{Guid, ItemId, ItemType};
 
-use super::equipment::{EquipLock, Reliquary, Weapon};
+use super::equipment::{EquipLock, Reliquary, Weapon, chosen_props};
 use super::grant::ObtainedItem;
+use super::relic::{dust, offer};
 use super::stacks::{ItemStacks, Stack};
 use super::{ActionReason, BagLimits, ItemClass, classify};
 
@@ -63,7 +64,7 @@ pub fn item_proto(world: &World, entity: Entity) -> Option<Item> {
         Some(weapon) => (weapon.item_id, weapon_detail(world, entity, weapon)?),
         None => {
             let relic = world.get::<Reliquary>(entity)?;
-            (relic.item_id, reliquary_detail(world, relic)?)
+            (relic.item_id, reliquary_detail(world, entity, relic)?)
         }
     };
 
@@ -91,7 +92,7 @@ fn weapon_detail(world: &World, entity: Entity, weapon: &Weapon) -> Option<equip
 }
 
 /// `None` for an id the pack lacks, which is kept but never sent.
-fn reliquary_detail(world: &World, relic: &Reliquary) -> Option<equip::Detail> {
+fn reliquary_detail(world: &World, entity: Entity, relic: &Reliquary) -> Option<equip::Detail> {
     let data = world.resource::<GameData>().0.clone();
     data.item().reliquaries.get(relic.item_id)?;
 
@@ -100,6 +101,7 @@ fn reliquary_detail(world: &World, relic: &Reliquary) -> Option<equip::Detail> {
         exp: relic.exp,
         main_prop_id: relic.main_prop,
         append_prop_id_list: relic.append_props.clone(),
+        purchased_append_prop_id_list: dust::codes(&chosen_props(world, entity)),
         ..Default::default()
     }))
 }
@@ -189,7 +191,7 @@ pub fn auto_pick_drop_info(
     GadgetAutoPickDropInfoNotify { item_list, ..Default::default() }
 }
 
-/// The item part of the login burst: store limits, the store, then the 7.2 unlock guard's table.
+/// The item part of the login burst: store limits, the store, then the artifact crafting state.
 pub fn notify_all(world: &mut World, player: Entity) {
     let Some(uid) = world.get::<PlayerUid>(player).map(|uid| uid.0) else {
         return;
@@ -205,11 +207,8 @@ pub fn notify_all(world: &mut World, player: Entity) {
 
     send(world, Recipient::Player(uid), limits);
     send(world, Recipient::Player(uid), store);
-    send(
-        world,
-        Recipient::Player(uid),
-        ReliquaryPendingDataNotify::default(),
-    );
+    dust::send_pending(world, player);
+    offer::send_offers(world, player);
 }
 
 pub(super) fn send_store_change(world: &mut World, player: Entity, entity: Entity) {
@@ -555,6 +554,7 @@ mod tests {
             MessageKind::StoreWeightLimitNotify,
             MessageKind::PlayerStoreNotify,
             MessageKind::ReliquaryPendingDataNotify,
+            MessageKind::ReliquaryOfferPurchaseNotify,
         ];
         assert_eq!(kinds, expected);
         let store = PlayerStoreNotify::try_from(sent[1].clone()).unwrap();

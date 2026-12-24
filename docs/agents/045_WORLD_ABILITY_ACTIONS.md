@@ -388,6 +388,7 @@ Actions:
 | `DebugLog`, `ServerMonsterLog` | 1,881, 360 | S1 | ability | `trace!` with the entity |
 | `ChangeTag` | 784 | S2 | ability | `EntityTags` on the target, then `EntityTagChangeNotify` to every player in its scene (none off any scene); the config's `entityTags.initTags`, which official inserts at spawn without a notify, are inserted at gadget spawn (048) and not yet at monster spawn (049); 7.2's hidden `LKDEJCOIJIA` flag, true on 55 of 1,062 sites (`PARKOUR_COIN`, `FuelDoor`, `SpiritDoor`), is unread, client recovery |
 | `CreateGadget`, `CreateMovingPlatform`, `Summon`, `KillServerGadget`, `ChangeGadgetState`, `DropSubfield` | 1,847, 2, 65, 65, 1,174, 22 | S2 | gadget (048) | server gadgets and summons, gadget state, subfield drops; `CreateGadget` runs only when `byServer`, `ownerIsTarget` makes the target the owner, `campTargetType` maps Alliance 1, Enemy 2, Self 3, SelfCamp 4, All 5, AllExceptSelf 6, AllianceIncludeSelf 7 (Starlight (kitkat-multiverse), 7.0) |
+| `KillTrueIceGadget` | 6 | S2 | gadget (048) | the target melts when it is True Ice; `FFHMALAGOJK` false gives no material back, absent it does |
 | `TriggerDropEquipParts`, `TriggerThrowEquipPart`, `TriggerCreateGadgetToEquipPart` | 6, 9, 16 | S2 | monster (049) | monster equipment parts |
 | `ExecuteGadgetLua` | 527 | S2 | script (053) | the controller of the ability's own gadget (`ExecCtx::entity`, not the target) `OnClientExecuteReq(param1, param2, modifier owner id)`, registered by `script-world-gadget`, run at once as official `executeGadgetLuaHandler` (agent, inferred: the decompile hides the cast source; 900 of the 7.2 pack's 963 leave `target` unset, the rest name `Applier` 31, `Target` 11, `Caster` 10, `Owner` 9, `SelfAttackTarget` 1, `OriginOwner` 1) |
 | `ServerLuaCall` | 1,761 | S2 | ability | intent `AbilityLuaCall`, resolved as the Lua intents section says (053 runs it); `lua_call_type` `Gadget` (the default when `luaCallType` is absent) and `OwnerGadget` instead run `funcName(context, p1..p_param_num)` on the controller of `src` (the target when `is_target`, else the source; its owner under `OwnerGadget`) with the evaluated float params and a context holding the invoking uid and the source and target entity ids, and read the int it returns, through 053's `call_gadget` on the controller of the captured `LuaCallSrc::gadget_id`, since 41 of the 96 `Gadget`-type sites in the 7.2 pack `KillSelf` later in the same list and `script-world-gadget`'s `gadget_call(Entity)` needs the live `Gadget` (053 lists what `call_gadget` still lacks); `call_param_list` is never passed, as official `Scene::handleAbilityLuaCall` |
@@ -772,9 +773,8 @@ calls").
     none, the overall row's gadget spawns there, its appear carrying the state. One train per caller
     and scene, not saved; it despawns when its caller leaves the scene (a scene change, a logout or
     leaving co-op), as a client gadget does.
-  - The server moves the train only on a call. If the 7.2 client sends no move for the train
-    while it runs, a ride further than its remote vision range from the call point drops it
-    from the server's view (CMB-173's riding check).
+  - The server moves the train on a call, and while it runs by the moves its client sends ("Quest
+    trains").
 - Client recovery (static read of the 7.2 client, 12-02):
   - A state's `route_id` is a curve id: the train apply (0x14C807870) loads the
     `MoleMole.Config.ConfigCurve` of that id (0x150A5AC40, the curve containers' id map at
@@ -792,10 +792,9 @@ calls").
     (AstaPS's Routes hold an unrelated three-point route 371200008), so they are no substitute.
   - `start_time` counts on the scene time: the apply takes the client's clock (0x14E6A16D0), which
     the `SceneTimeNotify` handler (0x1507E0AB0) sets from `scene_time`, in ms, not unix ms.
-  - Unrecovered: what a route line holds (the `FOBELMAOAFE` reading above) and which overall
+  - A route line holds curve ids in run order ("Quest trains"). Unrecovered: which overall
     column is the called train.
-- Not built: the server moving the train entity along its route (the client runs it from the
-  state), the train's server global values (`SGV_SnezhnayaTrain_PlayerCallingStop` and the
+- Not built: the train's server global values (`SGV_SnezhnayaTrain_PlayerCallingStop` and the
   rest) and the other overall columns.
 - Tests: resources (the row shapes, a bad route id, the lookups, the curves absent, written,
   repeated or with an unknown field in a row or a point); world-ability (the action's body);
@@ -804,6 +803,68 @@ calls").
   with its position and viewers, a move out of sight, one train per caller, the despawn on leaving,
   the 24039 handler and its refusal, no train in a domain, a station train's appear); game (the
   switch in the preset). In-game: CMB-173's checks.
+
+### Quest trains
+
+A quest's train is a group gadget of its own id with a station train's model (74058007 in main
+77689's group 133712209). It has to stand on the rails with a train state, leave when the group
+script says so and stay in its rider's view. Static read of the 7.3 client:
+
+- The train runs its route lines in order, and the curves of a line in order, each from its first
+  point to its last. A line that ends leaves the train standing until
+  `SnezhnayaTrainChangeToNextGraph` puts it on the first point of the next one; on the last line
+  that does nothing. The curves carry the speed at each point: about 1 m/s where a leg starts,
+  16 between stations. So the server picks the way by the lines it sends, and no leg runs
+  backwards by itself (one ability mixin can turn a gadget round, no train ability has it).
+- A state is applied as it stands: the train jumps to the route, point and progress it names. Only
+  a `start_time` less than a second old moves it on. So a state sent late has to name the place the
+  train is at.
+- Every 301 ms the client with authority over the train sends its position, rotation and state in
+  the combat invoke `SYNC_TRANSFORM` (`EvtSyncTransform`). World-scene's `on_sync_transform` already
+  moves the entity by it, so the server follows a ride without running one of its own.
+
+Design:
+
+- Resources, `Server/SnezhnayaTrainRide.json` (optional): `{"groupId", "configId", "legs"}`, `legs`
+  being `SnezhnayaTrackToCurveConfigData` ids in run order. It names where a quest's train goes,
+  which nothing in the client's data does. A train listed twice fails the load.
+- World-gadget, `snezhnaya_train/ride.rs`:
+  - At spawn, a group's `CurveMoveGadget` gets a state when its row's legs, or without a row the leg
+    under it, pass within 5 m: one line from the curve under it on, so it runs through without a stop
+    between. As in the client's own lines, the curves in the middle are the full speed twins the
+    leg rows name (`HLIFGDIHGPG` for a leg's first curve, `BDHCHLGODGH` for its last). It has the nearest point and progress, the speed of the scene's tracks, stopped. A track's
+    own station train without a row stays under `station_train_state`.
+  - A `ServerUpdateGlobalValueNotify` that raises `SnezhnayaTrain_Running_State` on a standing train
+    starts it: `is_started`, `start_time` now, and `SnezhnayaTrainStateNotify` to its viewers.
+    World-ability raises `GlobalValueUpdated` for each such notify.
+  - The appear of a running train names the place on its line nearest to its server position, from
+    now, so a player who comes late or reloads sees it where it is.
+- Tests: the ride rows; the nearest place on a curve, across curves and past its ends; the state
+  with a row, without one, off the rails and on a station train; the start and what doesn't start
+  one; a running train's appear after a move. A real client has to show the ride itself.
+- A co-op guest's client follows the train by the state in those same invokes, forwarded whole.
+
+### Train travel
+
+The train map's "Travel to Target Station" sends the player's own train to a station
+(`SnezhnayaTrainSetDestinationReq`, 7.3 7096, answered on 4128). Static read of the 7.3 client:
+
+- The client finds the path itself: one route line per stop picked, the first one opening with the
+  curve the train is on, the stations it passes on their full speed curves.
+- The reply echoes the request. On success the client only waits for the train's state; on a retcode
+  it says the train cannot travel now, or with `ban_quest_id` that a quest occupies the tracks.
+- After a stop, `SGV_MoveToNextGraph` at 1 puts the player train on its next line.
+
+Design, world-gadget `snezhnaya_train/travel.rs`: the caller's train in their scene takes the lines,
+`is_started`, and the place on the first line nearest to it, within 30 m because the straight
+stretches between curve points cut a bend by up to 25 m. Viewers get `SnezhnayaTrainStateNotify`.
+`FAIL` for no train, no line, more than 500 curves, a curve the pack lacks in that scene or a train
+off the first line; the train then stays as it was.
+
+- Tests: the departure and its reply, a turn while under way, each refusal, a guest without a train.
+- Not built: going on after a stop between (when official raises `SGV_MoveToNextGraph` is unknown),
+  so a train with several stops picked waits at the first; the quest ban, which the client checks
+  before it sends the request.
 
 ### Human-dragon phlogiston ball pick
 
@@ -1123,7 +1184,7 @@ the ability files already.
 
 ### Type inventory (7.2)
 
-#### Actions, relay only (624)
+#### Actions, relay only (623)
 
 Used by 100 or more abilities, with the count (83):
 
@@ -1152,7 +1213,7 @@ EnableColliderByName:108 SetGlobalValueListV2:108 EnableHeadControl:107 SetAISki
 ClearEndura:102 EnableHDMesh:100
 ```
 
-Used by 10 to 99 abilities (145):
+Used by 10 to 99 abilities (144):
 
 ```text
 AvatarEnterCameraShot EnableBulletCollisionPluginTrigger ShowExtraAbility ChangePlayMode
@@ -1185,13 +1246,13 @@ ResetCamera SetNeuronEnable SightObstructDetect EnableEntityTouchHand SetSurroun
 ForceTriggerJump GrapplingHookRushMove ModifyCurveBaseVelocity SectorCityManeuver ShowScoreText
 IssueCommand SetEntityScale SetInheritVelocity SetNewElementReactionBaseDamageRatioParam
 ShowClimateInfoDialog TriggerAttackTargetMapEvent AddFrequencyShieldCount FirmamentDeformSetLength
-GadgetReborn IgnoreMoveColToRockCol LevelBankAddStuff MPTriggerAttackEvent
+GadgetReborn IgnoreMoveColToRockCol MPTriggerAttackEvent
 NewElementReactionDamageByAttackValue SetCommandPos SetUICombatBarAsh TPSStartReload
 PostStoryboardEvent ResetAIResistTauntLevel SetMaterialParamVector4ByTransform SetNeuronMute
 SetNyxBarAnimatorTrigger ShowProgressBarAction TPSAvatarWeaponAimRaycast TriggerAISkillGroupCD
 ```
 
-Used by 2 to 9 abilities (212):
+Used by 2 to 9 abilities (209):
 
 ```text
 AddAISpecialAlertTemperature AddGlobalValueToTarget AttachBulletAimPoint AvatarQuickTransmit
@@ -1202,12 +1263,12 @@ AttachLineEffect AvatarEnterCameraShotByDistance BroadcastNeuronStimulate ClearT
 DoWatcherSystemStageAction DungeonFogSpecialEffects ModifyVehicleSkillCD PhysicsAddForce
 ResetBornPoint SendEffectTriggerToLineEffect SetGlobalValueByTargetConfigID
 TriggerGadgetInteractive TryEndPluginMove VehicleParamMoveEnterDrop ActionsQueueOnMultiBorn
-DestroyTile DisableAffectedByWorld GetHealAmountToGlobalValue LevelBankRemoveStuff
+DestroyTile DisableAffectedByWorld GetHealAmountToGlobalValue
 SetAnimatorParamToGlobalValue SetLunarisLevel SetSameElementCountToGlobalValue ShowTextMap
 TriggerGadgetInteract TryTriggerTrampolineJump ActivityBreakoutClearSpawnedBricks
 ActivityBreakoutSpawnBrickSuite ActivityBreakoutTeleport ChangeMoonOvergrowValue
 ConfigAudioPositionedEventOp EnableImitationPushColliderName EnablePositionSynchronization
-FireFishingEvent ForceAirStateFly GetDamage LevelBankClearZone MonsterChessChangeLevel
+FireFishingEvent ForceAirStateFly GetDamage MonsterChessChangeLevel
 PlayCutscene RegisterAIActionPoint ReleaseAIActionPoint RogueBallSplitBall
 SetEffectPluginPlacementDetectValidLayer SetEffectPosCheckerArgument SetMPBParamFloat
 SetUICombatBarSpark SetValueToTargetKey TriggerPhlogistonBarFocus TriggerVehicleOn
@@ -1219,7 +1280,7 @@ ShowGadgetBubble SpecialChangeAvatar StartAbsorb TPSMonsterRefreshAim TriggerTPS
 TriggerVoxelRockAttack TryDestoryIceCreature UnlockSkill UpdateWeatherWizardEnergy
 ActivityDigV2ShowScoreJumpWord AddDamageShieldValue ChangeMagnetPower DrawPlayClearBrush
 DrawPlayTriggerSave EnterLevelCurveMove FireGainCrystalSeedEvent ForceTriggerSprintBS HitAir
-KillTrueIceGadget ModifyExtraSkillCD NotifyMagnetOccupiedTarget NotifyUIQte
+ModifyExtraSkillCD NotifyMagnetOccupiedTarget NotifyUIQte
 ReflectBulletByCollisionPlugin SetAiCommandTarget SetGlobalValueByExtraInfo SetWeaponBindState
 ShowMainPageCoverEffect TPSSupplyAmmo TriggerSetShadowRamp TriggerUGCGadgetMove
 TryTriggerPlatformStartMove VehicleExitCurveMove ActivityBreakoutChangeWallLevel
@@ -4130,3 +4191,11 @@ seen failing first: resources `kill_self_reads_its_delay_type_and_drop_bans`,
 - [12-07-2026] (19:50:51) On `feat/game-answered-gameplay-decisions-2`: the human kept the
   cooling affix resend after a full entry (answered 11-28-2026: keep it, cooldowns survive scene
   entry), though not official. No code change.
+- [12-23-2026] Quest trains (`feat/quest-trains`, CMB-180), designed under "Quest trains" from a
+  static read of the 7.3 client: the ride rows, the state at spawn, the send-off by the running
+  state value and a running train's appear. The rides of main 77689: from Snezhnograd Central by
+  legs 2, 10, 8 and 9 to Rankova, whose last curve passes 6 m from the step's goal. In-game checks
+  not run.
+- [12-23-2026] Train travel (`feat/train-travel`, CMB-181), designed under "Train travel": the
+  player's called train rides to the station picked on the train map. Rides now pass their stations
+  on the full speed curves. In-game checks not run.

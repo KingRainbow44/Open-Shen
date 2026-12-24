@@ -12,6 +12,7 @@ pub(crate) mod place;
 pub(crate) mod rand_task;
 pub(crate) mod random;
 pub(crate) mod scenery;
+pub(crate) mod schedule;
 pub(crate) mod talk;
 
 use open_shen_types::{ChapterId, MainQuestId, PointId, QuestId, RewardId, SceneId};
@@ -230,6 +231,66 @@ impl QuickLaunchRow {
     }
 }
 
+/// `MarionetteTeaTimeQuestExcelConfigData`: one of Sandrone's tea parties, a quest of its own.
+#[derive(Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct TeaPartyRow {
+    #[serde(alias = "IDLNBPPGIOE")]
+    pub id: u32,
+    pub parent_quest_id: MainQuestId,
+    pub start_quest_id: QuestId,
+    /// 0 for a party open from the start.
+    #[serde(alias = "CALCHDGEBHK")]
+    pub pre_quest: QuestId,
+    /// The parties held before it.
+    #[serde(alias = "NGFPHJNFLKI")]
+    pub pre_parties: Vec<u32>,
+    /// The party this one holds again, 0 for a first invitation.
+    #[serde(alias = "NGLPMDCNFMO")]
+    pub repeats: u32,
+}
+
+/// `MarionetteTeaTimeOverallExcelConfigData`, a single row.
+#[derive(Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct TeaPartyOverallRow {
+    /// Hours between two first invitations.
+    pub cd_time: u32,
+}
+
+/// `QuestEventsConfigData`: a trial or case the client keeps a book of clues for.
+#[derive(Debug, Default, Deserialize)]
+#[serde(default)]
+pub struct QuestEventsRow {
+    pub id: u32,
+}
+
+/// `QuestEventsGivingConfigData`: a question an event's clue or evidence answers.
+#[derive(Debug, Default, Deserialize)]
+#[serde(default)]
+pub struct QuestEventsGivingRow {
+    pub id: u32,
+    #[serde(alias = "LNKIOAONKFC")]
+    pub event_id: u32,
+    /// Any one of them is right.
+    #[serde(alias = "OHDKLGLKHJJ")]
+    pub answers: Vec<u32>,
+}
+
+/// `QuestEventArchiveExcelConfigData`: an ended event's story, played again from the menu.
+#[derive(Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct QuestEventArchiveRow {
+    #[serde(alias = "PKHLCFGOEDC")]
+    pub id: u32,
+    /// In story order, each waiting for the one before it.
+    #[serde(alias = "FHNODCPKPCF")]
+    pub mains: Vec<MainQuestId>,
+    pub pre_quest_id_list: Vec<QuestId>,
+    #[serde(alias = "FBHIJHFKGIG")]
+    pub open_states: Vec<u32>,
+}
+
 /// `QuestGlobalVarConfigData`.
 ///
 /// Most 7.2 rows carry no `defaultValue`, so they start at 0.
@@ -390,6 +451,34 @@ impl Row for QuickLaunchRow {
     }
 }
 
+impl Row for TeaPartyRow {
+    type Key = u32;
+    fn key(&self) -> u32 {
+        self.id
+    }
+}
+
+impl Row for QuestEventsRow {
+    type Key = u32;
+    fn key(&self) -> u32 {
+        self.id
+    }
+}
+
+impl Row for QuestEventsGivingRow {
+    type Key = u32;
+    fn key(&self) -> u32 {
+        self.id
+    }
+}
+
+impl Row for QuestEventArchiveRow {
+    type Key = u32;
+    fn key(&self) -> u32 {
+        self.id
+    }
+}
+
 impl Row for QuestGlobalVarRow {
     type Key = u32;
     fn key(&self) -> u32 {
@@ -404,6 +493,45 @@ mod tests {
 
     const T: bool = true;
     const F: bool = false;
+
+    #[test]
+    fn a_tea_party_reads_what_comes_before_it_and_what_it_repeats() {
+        let row = r#"{"CALCHDGEBHK": 4024501, "IDLNBPPGIOE": 2, "NGFPHJNFLKI": [1],
+            "parentQuestId": 76182, "startQuestId": 7618201}"#;
+        let repeat = r#"{"IDLNBPPGIOE": 32, "NGLPMDCNFMO": 2, "parentQuestId": 76225,
+            "startQuestId": 7622501}"#;
+        let row: TeaPartyRow = serde_json::from_str(row).unwrap();
+        let repeat: TeaPartyRow = serde_json::from_str(repeat).unwrap();
+
+        assert_eq!((row.id, row.start_quest_id), (2, QuestId(7618201)));
+        assert_eq!(
+            (row.pre_quest, row.pre_parties),
+            (QuestId(4024501), vec![1])
+        );
+        assert_eq!((row.repeats, repeat.repeats), (0, 2));
+    }
+
+    #[test]
+    fn an_events_giving_reads_its_event_and_answers() {
+        let row = r#"{"IIANEGCODJI": "Clues", "ILAEKPELLAA": 400201, "JPBNJGGPLBO": [10111, 10108],
+            "KMBGCFBJLNP": 400225, "LNKIOAONKFC": 4001, "OHDKLGLKHJJ": [10110, 10111],
+            "id": 400201}"#;
+        let row: QuestEventsGivingRow = serde_json::from_str(row).unwrap();
+
+        assert_eq!((row.id, row.event_id), (400201, 4001));
+        assert_eq!(row.answers, [10110, 10111]);
+    }
+
+    #[test]
+    fn an_event_archive_reads_its_scrambled_columns() {
+        let row = r#"{"FBHIJHFKGIG": [6017], "FHNODCPKPCF": [40222, 40223, 40224, 71162],
+            "PKHLCFGOEDC": 101002, "preQuestIdList": [39604]}"#;
+        let row: QuestEventArchiveRow = serde_json::from_str(row).unwrap();
+
+        assert_eq!((row.id, row.mains[0]), (101002, MainQuestId(40222)));
+        assert_eq!(row.pre_quest_id_list, [QuestId(39604)]);
+        assert_eq!(row.open_states, [6017]);
+    }
 
     #[test]
     fn logic_none_reads_as_and() {

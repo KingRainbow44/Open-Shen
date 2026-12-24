@@ -273,6 +273,46 @@ pub fn del_backup(world: &mut World, player: Entity, team: TeamId) -> Result<(),
     Ok(())
 }
 
+/// Drags `from` to the place of `to`, the teams between move up or down one.
+///
+/// A place keeps its id, so the teams swap ids and the current one is followed.
+pub fn move_team(
+    world: &mut World,
+    player: Entity,
+    from: TeamId,
+    to: TeamId,
+) -> Result<(), Retcode> {
+    let default_teams = world.resource::<TeamRules>().default_teams;
+    let mut held = world.get_mut::<Teams>(player).ok_or(Retcode::FAIL)?;
+    let teams = &mut *held;
+    let backups = teams.backup_order.iter().copied();
+    let places: Vec<TeamId> = (1..=default_teams).map(TeamId).chain(backups).collect();
+    let place_of = |team| places.iter().position(|place| *place == team);
+    let (Some(start), Some(end)) = (place_of(from), place_of(to)) else {
+        return Err(Retcode::CAN_NOT_FIND_TEAM);
+    };
+
+    let mut order = places.clone();
+    let moved = order.remove(start);
+    order.insert(end, moved);
+
+    let mut presets = std::mem::take(&mut teams.presets);
+    let current = teams.current;
+    for (place, team) in places.into_iter().zip(order) {
+        if let Some(preset) = presets.remove(&team) {
+            teams.presets.insert(place, preset);
+        }
+
+        if team == current {
+            teams.current = place;
+        }
+    }
+
+    send_all_data(world, player);
+
+    Ok(())
+}
+
 /// Switching to the current avatar always passes.
 pub(super) fn check_change_current(
     world: &World,
@@ -784,6 +824,73 @@ mod tests {
         assert_eq!(last.cur_avatar_team_id, 1);
         assert_eq!(last.avatar_team_map.len(), 20);
         assert_eq!(last.avatar_team_map[&1].avatar_guid_list, [traveler.0]);
+    }
+
+    /// Teams 1 to 4 and backups 5 and 6 under names `a` to `f`, team 2 current.
+    fn six_named_teams() -> Harness {
+        let (mut harness, _) = party();
+        let (world, player) = (&mut harness.world, harness.player);
+        add_backup(world, player).unwrap();
+        add_backup(world, player).unwrap();
+        for (team, name) in (1..=6).zip(["a", "b", "c", "d", "e", "f"]) {
+            rename(world, player, TeamId(team), name).unwrap();
+        }
+        world.get_mut::<Teams>(player).unwrap().current = TeamId(2);
+        harness.sent();
+
+        harness
+    }
+
+    fn names(harness: &Harness) -> String {
+        let teams = teams(harness);
+
+        teams.presets.values().map(|preset| &*preset.name).collect()
+    }
+
+    #[test]
+    fn a_dragged_team_takes_the_place_and_the_ones_between_close_up() {
+        for (from, to, order, current) in [(1, 3, "bcadef", 1), (5, 2, "aebcdf", 3)] {
+            let mut harness = six_named_teams();
+
+            let moved = move_team(&mut harness.world, harness.player, TeamId(from), TeamId(to));
+
+            assert_eq!(moved, Ok(()));
+            assert_eq!(names(&harness), order, "{from} to {to}");
+            assert_eq!(teams(&harness).current, TeamId(current));
+            assert_eq!(teams(&harness).backup_order, [TeamId(5), TeamId(6)]);
+            let sent = harness.sent();
+            let all = AvatarTeamAllDataNotify::try_from(sent[0].clone()).unwrap();
+            assert_eq!(all.cur_avatar_team_id, current);
+            assert_eq!(
+                all.avatar_team_map[&to].team_name,
+                ["a", "e"][from as usize / 5]
+            );
+        }
+    }
+
+    #[test]
+    fn the_current_team_is_followed_where_it_is_dragged_and_keeps_the_field() {
+        let mut harness = six_named_teams();
+        let on_field = current(&harness);
+
+        move_team(&mut harness.world, harness.player, TeamId(2), TeamId(6)).unwrap();
+
+        assert_eq!(names(&harness), "acdefb");
+        assert_eq!(teams(&harness).current, TeamId(6));
+        assert_eq!(current(&harness), on_field);
+    }
+
+    #[test]
+    fn a_team_without_a_place_is_not_moved() {
+        let mut harness = six_named_teams();
+
+        for (from, to) in [(7, 1), (1, 7), (0, 1)] {
+            let refused = move_team(&mut harness.world, harness.player, TeamId(from), TeamId(to));
+            assert_eq!(refused, Err(Retcode::CAN_NOT_FIND_TEAM));
+        }
+
+        assert_eq!(names(&harness), "abcdef");
+        assert!(harness.sent().is_empty());
     }
 
     #[test]

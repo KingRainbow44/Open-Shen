@@ -586,8 +586,26 @@ read a changed field.
 
 ### Startability gate and the validation command (`gate.rs`, `report.rs`)
 
-A main quest is startable when all of these hold; otherwise every accept of one of its sub
-quests is refused with `QuestError::Blocked` and logged once per main quest at `debug!`:
+The gate lists what the server lacks for a main (its gaps) and refuses the main only for a gap
+that keeps it from starting or strands the player; any other gap starts, and `quest-report` lists
+the main under `incomplete`. A refused main answers every accept of one of its steps with
+`QuestError::Blocked`:
+
+| Gap | Blocks |
+|---|---|
+| `NoSubQuests` | yes |
+| `NoAcceptData` | only at the main's first step, by `order` |
+| `NoFinishData` | no: a step with an empty finish list finishes as it starts, as on official 3.4 |
+| `Unsupported` or `UnknownTypeName`, an accept, finish or fail type | yes |
+| the same, a quest or talk exec | no: the exec is skipped with a debug line |
+| `NeedsPlugin`, `NoExhibitionData` | yes |
+| `HoldsPlayer` | yes: a later step can't be accepted, and the steps before it lock the clock, the team, a world scene or a waypoint and never give it back |
+
+Until 12-23 every gap blocked, a single step's included. The one reason this plan recorded is that a
+blocked quest stalls on its first unsupported step (`force_accept`, below); official has no such
+gate. The human answer of 11-20 kept the 4,395 mains then without accept data behind it. With most
+rows in, it hid 1,348 of 7.3's 4,572 mains, some for one hidden helper step, so the orchestrator
+approved the table above on 12-23, `HoldsPlayer` being its guard for a quest that hangs.
 
 ```rust
 pub enum Startability { Startable, Blocked(Vec<BlockReason>) }
@@ -599,7 +617,7 @@ pub enum BlockReason {
     UnknownTypeName(Box<str>),          // a type string this build cannot parse
     Unsupported(HandlerKind),           // no official and no recovered handler (059)
     NeedsPlugin { kind: HandlerKind, plugin: &'static str },   // a leaf not in this build
-    NoRandomEntrance,                   // a random main whose every entrance has a filter
+    HoldsPlayer { step: QuestId, hold: Hold },  // stuck before `step` with something locked
 }
 pub enum HandlerKind { Cond(QuestCondType), Content(QuestContentType), Exec(QuestExecType),
                        TalkExec(TalkExecType) }
@@ -613,6 +631,8 @@ pub struct QuestReport {
     pub startable: u32,
     pub blocked: Vec<(MainQuestId, Vec<BlockReason>)>,
     pub by_reason: BTreeMap<BlockReasonKind, u32>,   // main quests blocked by each kind
+    /// Startable mains the server still lacks something for.
+    pub incomplete: Vec<(MainQuestId, Vec<BlockReason>)>,
     /// Startable mains that run at least one recovered handler, with those handlers.
     pub recovered: Vec<(MainQuestId, Vec<HandlerKind>)>,
     /// Live reports only: 059's failed-exec counters of the running process.
@@ -621,7 +641,7 @@ pub struct QuestReport {
 /// `BlockReason` without its payload, for counting.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum BlockReasonKind { NoSubQuests, NoAcceptData, NoFinishData, UnknownTypeName, Unsupported,
-    NeedsPlugin, NoRandomEntrance }
+    NeedsPlugin, HoldsPlayer }
 impl BlockReason { pub fn kind(&self) -> BlockReasonKind; }
 pub fn report(tables: &QuestTables, plugins: &[&str]) -> QuestReport;
 /// `report` plus the process's failed-exec counters (059 `QuestExecFailures`).
@@ -1061,7 +1081,7 @@ Unit tests:
   `a_client_var_request_moves_neither_the_sequence_nor_the_client`,
   `an_unset_global_var_reads_its_row_default`,
   `the_time_var_timer_targets_the_earliest_deadline`.
-- `gate.rs`: `a_main_quest_with_a_sub_quest_lacking_accept_data_is_blocked`,
+- `gate.rs`: `a_later_step_lacking_accept_data_blocks_nothing_and_the_first_one_does`,
   `an_unknown_type_name_blocks_and_is_named_in_the_reason`,
   `a_leaf_cond_blocks_only_when_its_plugin_is_absent`,
   `a_post_3_4_type_with_a_recovered_handler_does_not_block`,
@@ -1158,7 +1178,8 @@ its permission node).
 
 - Answered (human, 11-20-2026): quest 0 placeholder accept lists (4,926 sub quests) stay
   excluded, as built, so 4,395 of 4,507 main quests are `NoAcceptData` and the gate blocks them
-  (GM accept needs `--force`).
+  (GM accept needs `--force`). Narrowed on 12-23: only a missing first step blocks (Design,
+  "Startability gate and the validation command").
 - Answered (human, 11-20-2026): the `BinOutput/Quest/` fill for the 13 excel quest 0 placeholders
   outside mains 351 and 363 (listed in Data) stays, as built, so those entrance steps auto-accept
   on their `BinOutput` conds.
@@ -2326,3 +2347,59 @@ its permission node).
     any main. Only 7 more pairs of mains can wait on each other for an NPC (2,424 before).
   - A relog inside a quest dungeon returns to the entrance, the step rolls back to its entry step,
     and the quest leads in again. A rewind point inside a dungeon moves only a player still there.
+- [12-24-2026] (00:10:00) The gate blocks less (Design, "Startability gate and the validation
+  command"; QST-85 to QST-87). On the 7.3 pack 331 of the 1,348 blocked mains start; 976 of the rest
+  lack their first step's accept data, 36 have no steps, 4 wait on a cond or content with no
+  handler, and `HoldsPlayer` keeps 77260 (the clock locked at 7726005, 7726010 out of reach).
+  - Login, with the quest plugin alone: a fresh account gains no shown quest, only the hidden mains
+    21011 and 71013, both on official rows. An account that finished every main the old gate let
+    through gains 40 shown mains at once, each on a cond of its own.
+  - Old saves: an accept reads a finished main's steps from its record (`QuestBook::state`), so a
+    main past its conds starts at the next login, as 303's statues did. The gate only ever adds an
+    accept: it is not asked about a live parent, so nothing live is failed or rolled back.
+- [12-24-2026] (01:10:00) Arrival steps, not official. A step with no finish content whose guide
+  marks a place (`QUEST_GUIDE_LOCATION`, 35 steps of the 7.3 pack) finishes as the player gets
+  there instead of as it starts, which would skip the walk. This frees 21 mains. The place and its radius are
+  the guide's; a radius of 0 or none reads as 10 m, an agent pick. The quest range the leave
+  contents use gains an edge: `RegisterQuestSceneRange { edge: Reach }`, reported once by
+  `QuestTrigger::ReachQuestPlace`. A guest arriving, or a host with a guest on a single-mode quest,
+  finishes nothing, as with every content (`held_back`), and the place is registered again. A place
+  no dummy point resolves is only warned about; all 35 resolve. The gate's one block on `NoFinishData` is gone with it. Tests
+  `a_step_that_guides_to_a_place_finishes_as_the_player_gets_there`,
+  `reaching_a_quest_place_emits_once_and_drops_it`. In-game: QST-85.
+- [12-24-2026] (04:54:17) A step with no finish content whose finish exec is
+  `ROLLBACK_PARENT_QUEST` is refused by every accept but a GM's and a coop point's. It would end
+  as it starts and restart its main for good. Main 75275 is the only one with the shape: 7527502 to
+  7527509 stand for its eight talkers, and 7527510, which hears a talk with any of them, is the
+  step that is played and restarts the main. The gate kept 75275 shut before it let mains with
+  gaps start. A step guiding to a place is not refused, since it waits for the player. Tests
+  `a_step_that_would_restart_its_main_as_it_starts_never_starts` and, on the pack,
+  `a_main_whose_empty_steps_restart_it_waits_for_its_talk`. In-game: QST-85.
+- [12-24-2026] (05:21:19) A login no longer takes a running step whose accept conds fail now. A pack
+  update can change the conds of a step under the player on it: between two 7.3 packs 103 rewind steps
+  did, 34 of them switched off and 44 onto a quest var, an item or a step the player never needed. The
+  login rollback removed such a step, and any step after it, and accepted the rewind step again
+  unforced, so the main was left with nothing live and nothing to start it again.
+  - Neither is official, whose `internalRollbackParentQuest` removes the target and accepts it unforced.
+    It only resets the progress of a target with no begin exec, in a branch it logs as unexpected. Its
+    data doesn't change under a player's feet.
+  - At login the rewind step is accepted past its conds while it, or a step after it, is unfinished.
+    39401's save has neither (39401 finished, 39404 failed), so it is still dropped. A rewind step a GM
+    accepted past its conds, or one with no accept row, now lasts through a relog too, and a lending
+    step lends and locks its team again.
+  - In play a failed step goes back to a rewind step past its conds unless that has a begin exec, as
+    39401 has. Most fails set the var their rewind step asks for first, 8010's do, but 7614740 of 76147
+    and nine targets of the pack before it (1400611, 1500908, 7006532, 7712804 and others) would be
+    refused and the main lost at the first fail. A rollback on a finish still asks, or 79064, 75180,
+    74048 and 76038 would go round for ever.
+  - A step lost before this doesn't come back: its main's book holds only finished steps, as does one
+    that waits for another main or the next day. `quest accept @<uid> <step> force` brings it back.
+  - Tests: `a_login_keeps_a_running_rewind_step_whose_accept_conds_fail_now` (was
+    `a_login_drops_a_gm_accepted_rewind_step_whose_accept_conds_do_not_hold`),
+    `a_login_goes_back_to_a_refused_rewind_step_while_a_step_after_it_runs`,
+    `a_failed_step_goes_back_to_a_rewind_step_whose_conds_refuse_it_now` (was
+    `a_rollback_target_its_conds_refuse_again_leaves_the_book`),
+    `a_rollback_target_with_a_begin_exec_leaves_the_book_as_its_conds_refuse_it` and, on the pack,
+    `logins_keep_each_running_step_whose_new_accept_conds_its_player_never_met` (three logins in a row)
+    and `a_failed_step_and_the_login_after_it_go_back_to_a_rewind_step_refused_now` (801006 to 801020
+    and 7614723 to 7614740). In-game: QST-11.

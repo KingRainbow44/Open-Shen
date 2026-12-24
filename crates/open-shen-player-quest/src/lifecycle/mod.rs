@@ -21,13 +21,13 @@ use tracing::{debug, warn};
 
 use crate::chapter;
 use crate::cond::{CondCx, eval_conds};
-use crate::content::world::scene::{room_range, scene_range};
+use crate::content::world::scene::{arrival_range, room_range, scene_range};
 use crate::content::{self, ContentEvent};
 use crate::error::QuestError;
 use crate::event::{ParentQuestStateChanged, QuestStateChanged};
 use crate::exec::{drop_held, run_execs};
 use crate::gate::{Gate, Startabilities, Startability};
-use crate::intent::{RegisterQuestSceneRange, UnregisterQuestSceneRange};
+use crate::intent::{RangeEdge, RegisterQuestSceneRange, UnregisterQuestSceneRange};
 use crate::notify::{self, Refreshing};
 use crate::occupancy;
 use crate::ops::{
@@ -152,6 +152,14 @@ pub(crate) fn check_accept(
     }
 
     let blockable = matches!(source, AcceptSource::Cond | AcceptSource::PostQuest);
+    if blockable && data.quest().starts_only_from_page(quest) {
+        return Err(QuestError::CondsNotMet(quest));
+    }
+
+    if restarts_main_at_start(&row) {
+        return Err(QuestError::CondsNotMet(quest));
+    }
+
     if blockable && is_start_rollback(world, player, quest) {
         return Err(QuestError::StartRolledBack(quest));
     }
@@ -171,6 +179,23 @@ pub(crate) fn check_rerun(world: &World, player: Entity, quest: QuestId) -> Resu
     }
 
     Ok(())
+}
+
+/// What refuses the start of a main dropped first, asked before the drop.
+pub(crate) fn check_restart(
+    world: &World,
+    player: Entity,
+    quest: QuestId,
+) -> Result<(), QuestError> {
+    check_rerun(world, player, quest)?;
+
+    let data = tables(world);
+    let row = random::sub_row(world, player, data.quest(), quest)
+        .ok_or(QuestError::UnknownQuest(quest))?;
+    match Startabilities::of(world).get(row.main) {
+        Startability::Startable => Ok(()),
+        Startability::Blocked(reasons) => Err(QuestError::Blocked(row.main, reasons)),
+    }
 }
 
 /// The gate only holds a main back.
@@ -389,6 +414,14 @@ fn run_start(world: &mut World, player: Entity, quest: QuestId, main: MainQuestI
     }
 }
 
+/// Nothing holds `row` open, so its start would restart the main, forever.
+fn restarts_main_at_start(row: &SubQuestRow) -> bool {
+    let mut execs = row.finish_exec.iter();
+    let restarts = execs.any(|exec| exec.kind.known() == Some(QuestExecType::RollbackParentQuest));
+
+    restarts && row.finish_cond.is_empty() && !row.waits_for_arrival()
+}
+
 /// The start refresh would end `row` at once, into a `ROLLBACK_QUEST` of its own.
 fn rolls_back_at_start(world: &World, player: Entity, row: &SubQuestRow) -> bool {
     let execs = match settle(row, &content::start_progress(world, player, row)) {
@@ -429,7 +462,7 @@ pub(crate) fn retry_start_rollbacks(world: &mut World, player: Entity) {
     push_all(world, player, accepts);
 }
 
-/// One range per `LEAVE_SCENE_RANGE` and room content.
+/// One range per `LEAVE_SCENE_RANGE` and room content, and the place an arrival step waits for.
 fn register_scene_ranges(world: &mut World, player: Entity, quest: QuestId) {
     let Some(uid) = notify::uid(world, player) else {
         return;
@@ -458,15 +491,50 @@ fn register_scene_ranges(world: &mut World, player: Entity, quest: QuestId) {
         }
     }
 
-    for range in ranges {
+    let mut ranges: Vec<_> = ranges
+        .into_iter()
+        .map(|range| (RangeEdge::Leave, range))
+        .collect();
+    if row.waits_for_arrival() {
+        match arrival_range(world, &row.guide) {
+            Some(place) => ranges.push((RangeEdge::Reach, place)),
+            None => warn!(
+                "quest {quest}: no place at {:?}, not registered",
+                row.guide.params
+            ),
+        }
+    }
+
+    for (edge, range) in ranges {
         let register = RegisterQuestSceneRange {
             uid,
             quest,
+            edge,
             scene_id: range.scene_id,
             center: range.center,
             radius: range.radius,
         };
         request(world, register);
+    }
+}
+
+/// The player got to the place `quest` guides to.
+pub(crate) fn arrive(world: &mut World, player: Entity, quest: QuestId) {
+    let data = tables(world);
+    let main = world
+        .get::<QuestBook>(player)
+        .and_then(|book| book.quest(quest))
+        .filter(|live| live.state == QuestState::Unfinished)
+        .map(|live| live.main);
+    let Some(main) = main else {
+        return;
+    };
+
+    if content::held_back(world, player, data.quest(), main) {
+        // The report dropped the range, and the guests may leave with the player still here.
+        register_scene_ranges(world, player, quest);
+    } else {
+        push(world, player, QuestOp::Finish { quest });
     }
 }
 
@@ -482,7 +550,7 @@ pub(crate) fn rearm_scene_ranges(world: &mut World, player: Entity) {
     }
 }
 
-/// Running quests holding a `LEAVE_SCENE_RANGE` or room content, so a range to register.
+/// Running quests with a range to register: to leave, or to arrive in.
 fn ranged_quests(quests: &QuestTables, book: &QuestBook) -> Vec<QuestId> {
     let has_range = |quest| quests.subs.get(quest).is_some_and(holds_range);
     book.quests()
@@ -497,13 +565,14 @@ fn holds_range(row: &SubQuestRow) -> bool {
         QuestContentType::LeaveSceneRangeAndRoom,
     ];
     let mut contents = row.finish_cond.iter().chain(&row.fail_cond);
-
-    contents.any(|content| {
+    let leaves = contents.any(|content| {
         content
             .kind
             .known()
             .is_some_and(|kind| ranged.contains(&kind))
-    })
+    });
+
+    leaves || row.waits_for_arrival()
 }
 
 /// Every quest whose accept cond reads this one's state.
@@ -664,10 +733,6 @@ fn remove_parent(world: &mut World, player: Entity, main: MainQuestId) -> Result
         .remove(&main)
         .ok_or(QuestError::ParentNotLive(main))?;
     random::forget(world, player, main);
-
-    // No event is raised here, but `PARENT_QUEST_STATE_EQUAL` now reads the main as 0.
-    let dropped = ContentEvent::ParentQuestState { main, state: ParentQuestState::None };
-    update(world, player, dropped);
 
     Ok(())
 }
@@ -886,6 +951,16 @@ fn rollback_parent(
 
     let (later, target) = rollback_span(world, player, main, to);
     let nothing_after = later.is_empty();
+    let book = world.get::<QuestBook>(player);
+    let has_any = |state| {
+        let mut states = later.iter().chain([&to]).map(|&quest| book?.quest(quest));
+        states.any(|live| live.is_some_and(|live| live.state == state))
+    };
+    // A new pack's conds mustn't end a main its player is in the middle of.
+    let forced = match rollback {
+        Rollback::Login => has_any(QuestState::Unfinished),
+        Rollback::InPlay => has_any(QuestState::Failed) && !has_begin_exec(world, to),
+    };
     let removes = later.into_iter().map(|quest| QuestOp::Remove {
         quest,
         tell: Tell::Client,
@@ -902,7 +977,7 @@ fn rollback_parent(
     // At login a done step with nothing live after it stays done, so it isn't offered again.
     let done = target == Some(QuestState::Finished) && !has_begin_exec(world, to);
     if !(rollback == Rollback::Login && nothing_after && done) {
-        accept_again(world, player, to);
+        accept_again(world, player, to, forced);
     }
 
     rewind::restore_vars(world, player, main, to);
@@ -919,15 +994,14 @@ fn has_begin_exec(world: &World, quest: QuestId) -> bool {
         .is_some_and(|accept| !accept.begin_exec.is_empty())
 }
 
-/// Removes and re-accepts the target, so its begin exec and accept conds run again.
-fn accept_again(world: &mut World, player: Entity, to: QuestId) {
-    // Quick launch skips this step's accept conds, so we skip them on its rollback too.
-    let launched = tables(world)
-        .quest()
-        .quick_launches
-        .get(to)
-        .is_some_and(|row| row.skips_accept_conds);
-    let source = if launched {
+/// Removes and re-accepts the target, begin exec and all. Asks its conds unless `forced`.
+fn accept_again(world: &mut World, player: Entity, to: QuestId, forced: bool) {
+    // A quick launch or a page skips this step's accept conds, so its rollback skips them too.
+    let data = tables(world);
+    let quests = data.quest();
+    let launch = quests.quick_launches.get(to);
+    let launched = launch.is_some_and(|row| row.skips_accept_conds);
+    let source = if forced || launched || quests.starts_from_page(to) {
         AcceptSource::Gm
     } else {
         AcceptSource::Exec
@@ -1026,11 +1100,12 @@ pub(crate) fn check_state(world: &mut World, player: Entity, quest: QuestId) {
 
 /// Finish wins when both hold.
 pub(crate) fn settle(row: &SubQuestRow, quest: &SubQuest) -> Settle {
-    if holds(
+    let finished = holds(
         row.finish_cond_comb,
         &row.finish_cond,
         &quest.finish_progress,
-    ) {
+    );
+    if finished && !row.waits_for_arrival() {
         Settle::Finish
     } else if !row.fail_cond.is_empty()
         && holds(row.fail_cond_comb, &row.fail_cond, &quest.fail_progress)
@@ -1256,17 +1331,18 @@ mod tests {
         scripts::rewind::{PendingRewindMove, take_rewind_move},
         scripts::{AvatarScript, ParentQuestScript, QuestScript, ScriptPoint},
         testing::{
-            AFTER_FAIL, BLOCKED_QUEST, BOUNCE_BACK, BOUNCE_STEP, BOUNCE_VAR, CHAPTER, CLOSED,
-            COMMISSION_END, COMMISSION_MAIN, COMMISSION_SIBLING, COMMISSION_TASK, DEAD_FIGHT,
-            DEAD_RETURN, DEAD_VAR, ENTRANCE, FORCED_ENTRANCE, FORCED_NEXT, FORCED_SIDE,
-            FREE_REFRESH_QUEST, GAIN_QUEST, GRANT_MAIN, GRANT_STEP, GRANTED, HELD_REFRESH_QUEST,
-            HIGH_CHAPTER, HIGH_LEVEL, HIGH_QUEST, Harness, LEAVE_DOOR, LEAVE_ENTRANCE,
-            LEAVE_ESCAPE, LEAVE_MAIN, LEAVE_ROOM, LEAVE_ROOM_SCENE, LEAVE_SIDE, LEAVE_VAR, MAIN,
-            MAIN_PICTURE, MATERIAL, MIDDLE, NEXT, PARALLEL, PLACED, QUEST, RANGE_QUEST,
-            REFRESH_VAR, REOPENED, REPEAT_MAIN, REWIND, REWIND_MAIN, REWIND_NEXT,
-            ROLLBACK_ENTRANCE, ROLLBACK_FIGHT, ROLLBACK_MAIN, ROLLBACK_VAR, ROOM_QUEST,
-            SEEDED_COMMISSION_MAIN, SINGLE, SINGLE_QUEST, STARTED_COMMISSION_MAIN, STEP, TOGGLED,
-            TestHandlers, UID, WATCH_REWIND, WATCH_SINGLE, commission_step, kinds, of, test_tables,
+            AFTER_FAIL, ARRIVAL_QUEST, BLOCKED_QUEST, BOUNCE_BACK, BOUNCE_STEP, BOUNCE_VAR,
+            CHAPTER, CLOSED, COMMISSION_END, COMMISSION_MAIN, COMMISSION_SIBLING, COMMISSION_TASK,
+            DEAD_FIGHT, DEAD_RETURN, DEAD_VAR, ENCORE_EMPTY, ENCORE_OPEN, ENCORE_TALK, ENCORE_VAR,
+            ENTRANCE, FORCED_ENTRANCE, FORCED_NEXT, FORCED_SIDE, FREE_REFRESH_QUEST, GAIN_QUEST,
+            GRANT_MAIN, GRANT_STEP, GRANTED, HELD_REFRESH_QUEST, HIGH_CHAPTER, HIGH_LEVEL,
+            HIGH_QUEST, Harness, LEAVE_DOOR, LEAVE_ENTRANCE, LEAVE_ESCAPE, LEAVE_MAIN, LEAVE_ROOM,
+            LEAVE_ROOM_SCENE, LEAVE_SIDE, LEAVE_VAR, MAIN, MAIN_PICTURE, MATERIAL, MIDDLE, NEXT,
+            PARALLEL, PLACED, QUEST, RANGE_QUEST, REFRESH_VAR, REOPENED, REPEAT_MAIN, REWIND,
+            REWIND_MAIN, REWIND_NEXT, ROLLBACK_ENTRANCE, ROLLBACK_FIGHT, ROLLBACK_MAIN,
+            ROLLBACK_VAR, ROOM_QUEST, SEEDED_COMMISSION_MAIN, SINGLE, SINGLE_QUEST,
+            STARTED_COMMISSION_MAIN, STEP, TOGGLED, TestHandlers, UID, WATCH_REWIND, WATCH_SINGLE,
+            commission_step, kinds, of, test_tables,
         },
         trigger::{Entered, QuestTrigger, trigger},
         vars::quest_global_var,
@@ -2067,6 +2143,57 @@ mod tests {
     }
 
     #[test]
+    fn a_step_that_guides_to_a_place_finishes_as_the_player_gets_there() {
+        let mut harness = Harness::new();
+        harness.push(QuestOp::Accept {
+            quest: ARRIVAL_QUEST,
+            source: AcceptSource::Gm,
+            gate: Gate::Skip,
+        });
+
+        let place = RegisterQuestSceneRange {
+            uid: UID,
+            quest: ARRIVAL_QUEST,
+            edge: RangeEdge::Reach,
+            scene_id: SceneId(3),
+            center: Vec3::new(3030.5, 439.5, 3351.0),
+            radius: 30.0,
+        };
+        let place = format!("{place:?}");
+        let armed = |harness: &Harness| {
+            let intents = harness.intents();
+            intents.iter().filter(|&intent| *intent == place).count()
+        };
+        assert_eq!(armed(&harness), 1);
+        let state = |harness: &Harness| harness.book().quest(ARRIVAL_QUEST).unwrap().state;
+        assert_eq!(state(&harness), QuestState::Unfinished);
+
+        let reached = QuestTrigger::ReachQuestPlace { quest: ARRIVAL_QUEST };
+        let guest = WorldFacts {
+            in_own_world: false,
+            players: 2,
+            ..WorldFacts::default()
+        };
+        harness.world.entity_mut(harness.player).insert(guest);
+        trigger(&mut harness.world, harness.player, reached);
+        harness.settle();
+        assert_eq!(state(&harness), QuestState::Unfinished);
+        assert_eq!(armed(&harness), 2);
+
+        harness.set_players(1);
+        trigger(&mut harness.world, harness.player, reached);
+        harness.settle();
+        assert_eq!(state(&harness), QuestState::Finished);
+    }
+
+    #[test]
+    fn a_step_with_no_finish_content_finishes_as_it_starts() {
+        let step = SubQuestRow::default();
+
+        assert_eq!(settle(&step, &SubQuest::default()), Settle::Finish);
+    }
+
+    #[test]
     fn finish_wins_over_fail_when_both_hold_in_one_update() {
         let harness = Harness::new();
         let data = harness.data();
@@ -2226,8 +2353,9 @@ mod tests {
         assert_eq!(deleted(&sent), [ROLLBACK_FIGHT.0, ROLLBACK_ENTRANCE.0]);
     }
 
+    /// 76147 after a pack update: a fail goes back to a step whose var was never set.
     #[test]
-    fn a_rollback_target_its_conds_refuse_again_leaves_the_book() {
+    fn a_failed_step_goes_back_to_a_rewind_step_whose_conds_refuse_it_now() {
         let mut harness = rollback_harness();
         let player = harness.player;
         let mut book = harness.world.get_mut::<QuestBook>(player).unwrap();
@@ -2235,12 +2363,28 @@ mod tests {
 
         harness.push(QuestOp::Fail { quest: ROLLBACK_FIGHT });
 
+        let entrance = live(&harness, ROLLBACK_ENTRANCE);
+        assert_eq!(entrance, Some(QuestState::Unfinished));
+        assert_eq!(live(&harness, ROLLBACK_FIGHT), None);
+    }
+
+    /// 39401's branch: official removes a target with a begin exec and accepts it unforced.
+    #[test]
+    fn a_rollback_target_with_a_begin_exec_leaves_the_book_as_its_conds_refuse_it() {
+        let mut harness = Harness::new();
+        harness.push(accept_op(REWIND, AcceptSource::Cond));
+        harness.push(QuestOp::Finish { quest: REWIND });
+        harness.handlers(TestHandlers::Refuse);
+        harness.sent();
+        let mode = RewindMove::Instant;
+
+        harness.push(QuestOp::RollbackParent { main: REWIND_MAIN, to: REWIND, mode });
+
         let book = harness.book();
-        assert!(book.quest(ROLLBACK_FIGHT).is_none());
-        assert!(book.quest(ROLLBACK_ENTRANCE).is_none());
-        assert!(book.parent(ROLLBACK_MAIN).is_some());
-        let sent = harness.sent();
-        assert_eq!(deleted(&sent), [ROLLBACK_FIGHT.0, ROLLBACK_ENTRANCE.0]);
+        assert!(book.quest(REWIND).is_none());
+        assert!(book.quest(REWIND_NEXT).is_none());
+        assert!(book.parent(REWIND_MAIN).is_some());
+        assert_eq!(deleted(&harness.sent()), [REWIND_NEXT.0, REWIND.0]);
     }
 
     fn real_handlers_in_scene(harness: &mut Harness, scene: SceneId) {
@@ -2372,6 +2516,28 @@ mod tests {
         assert_eq!(fails_of(&harness, DEAD_FIGHT), 1);
         assert_eq!(live(&harness, DEAD_RETURN), Some(QuestState::Finished));
         assert_eq!(live(&harness, DEAD_FIGHT), Some(QuestState::Unfinished));
+    }
+
+    /// 75275: eight talkers' steps have no content, only the step that hears them all does.
+    #[test]
+    fn a_step_that_would_restart_its_main_as_it_starts_never_starts() {
+        let mut harness = Harness::new();
+        real_handlers_in_scene(&mut harness, SceneId(3));
+        let player = harness.player;
+        let mut book = harness.world.get_mut::<QuestBook>(player).unwrap();
+        book.global_vars.insert(ENCORE_VAR, 1);
+
+        harness.push(accept_op(ENCORE_OPEN, AcceptSource::Cond));
+        harness.push(QuestOp::Finish { quest: ENCORE_OPEN });
+
+        assert_eq!(live(&harness, ENCORE_OPEN), Some(QuestState::Finished));
+        assert_eq!(live(&harness, ENCORE_EMPTY), None);
+        assert_eq!(live(&harness, ENCORE_TALK), Some(QuestState::Unfinished));
+
+        harness.push(QuestOp::Finish { quest: ENCORE_TALK });
+
+        assert_eq!(live(&harness, ENCORE_OPEN), Some(QuestState::Unfinished));
+        assert_eq!(live(&harness, ENCORE_TALK), None);
     }
 
     /// A rollback target finishing at its start accepts the step back as a post quest.
@@ -2528,17 +2694,30 @@ mod tests {
         assert_eq!(state, Some(QuestState::Unfinished));
     }
 
-    /// A parent rollback re-accepts unforced, so a GM accept's skip is lost.
+    /// A pack update can change a step's accept conds under a player who is on it.
     #[test]
-    fn a_login_drops_a_gm_accepted_rewind_step_whose_accept_conds_do_not_hold() {
+    fn a_login_keeps_a_running_rewind_step_whose_accept_conds_fail_now() {
         let mut harness = Harness::new();
+        harness.push(accept_op(REWIND, AcceptSource::Cond));
         harness.handlers(TestHandlers::Refuse);
-        harness.push(accept_op(REWIND, AcceptSource::Gm));
-        assert!(harness.book().quest(REWIND).is_some());
 
         harness.login();
 
-        assert!(harness.book().quest(REWIND).is_none());
+        assert_eq!(live(&harness, REWIND), Some(QuestState::Unfinished));
+    }
+
+    #[test]
+    fn a_login_goes_back_to_a_refused_rewind_step_while_a_step_after_it_runs() {
+        let mut harness = Harness::new();
+        harness.push(accept_op(REWIND, AcceptSource::Cond));
+        harness.push(QuestOp::Finish { quest: REWIND });
+        assert_eq!(live(&harness, REWIND_NEXT), Some(QuestState::Unfinished));
+        harness.handlers(TestHandlers::Refuse);
+
+        harness.login();
+
+        assert_eq!(live(&harness, REWIND), Some(QuestState::Unfinished));
+        assert_eq!(live(&harness, REWIND_NEXT), None);
     }
 
     #[test]

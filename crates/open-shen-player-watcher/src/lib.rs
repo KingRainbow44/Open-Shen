@@ -21,6 +21,7 @@ pub use api::{
     report_with, report_with_cx, saved_progress, set_leaf_refresh,
 };
 pub use event::{PushTipsChanged, WatcherProgressed};
+pub use global::legend::LEGENDS;
 pub use global::{on_current_avatar_changed, on_gcg_level_up};
 pub use input::{ChallengeSuccess, SceneClass, WatcherEvent, WeeklyBoss, feed};
 pub use persist::WATCHERS;
@@ -34,6 +35,7 @@ const BURST_RANK: LoginRank = LoginRank(2400);
 fn build(registrar: &mut Registrar) {
     registrar.add(open_shen_player_core::PLUGIN);
     registrar.persist(WATCHERS);
+    registrar.persist(LEGENDS);
     registrar.on_player(PlayerPhase::Spawned, global::world_watcher::on_spawned);
     registrar.on_player(PlayerPhase::Login, input::stats::start_interval);
     registrar.login_notify(BURST_RANK, login_burst);
@@ -47,6 +49,9 @@ fn build(registrar: &mut Registrar) {
     registrar.on_event::<WatcherProgressed>(global::world_watcher::on_progressed);
     registrar.on_request(global::world_watcher::on_take);
     registrar.on_request(global::world_watcher::on_take_batch);
+    registrar.on_request(global::legend::on_see);
+    registrar.on_request(global::legend::on_take_reward);
+    registrar.on_request(global::legend::on_view);
 }
 
 /// After every owner's `Login` hook re-added its watchers, so the lists are complete.
@@ -71,6 +76,7 @@ fn login_burst(world: &mut World, player: Entity) {
     send(world, Recipient::Player(uid), tips);
     send(world, Recipient::Player(uid), catalogs);
     send(world, Recipient::Player(uid), world_watchers);
+    global::legend::notify(world, player);
 }
 
 #[cfg(test)]

@@ -1,5 +1,6 @@
 pub(crate) mod trigger;
 
+use open_shen_types::{MonsterId, RewardId};
 use serde::{Deserialize, Deserializer};
 
 use super::quest_type::TypeName;
@@ -110,6 +111,51 @@ impl Row for WorldWatcherRow {
     }
 }
 
+/// `LocalLegendExcelConfigData`: a strong monster of the open world, listed in the
+/// Valiant Chronicles.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct LocalLegendRow {
+    pub id: u32,
+    #[serde(rename = "EHDJGFPDALB")]
+    pub group: u32,
+    /// Several fight together.
+    pub monster_id_list: Vec<MonsterId>,
+    /// World watchers, each finished one a star.
+    pub watcher_id_list: Vec<u32>,
+}
+
+impl Row for LocalLegendRow {
+    type Key = u32;
+
+    fn key(&self) -> u32 {
+        self.id
+    }
+}
+
+/// `LocalLegendGroupRewardExcelConfigData`: what a legend group's stars pay.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct LocalLegendRewardRow {
+    pub id: u32,
+    #[serde(rename = "EHDJGFPDALB")]
+    pub group: u32,
+    #[serde(rename = "DPGHEDCHHDE")]
+    pub stars: u32,
+    /// Off for a reward a later version opens.
+    #[serde(rename = "PMMEDFMFNOE")]
+    pub is_open: bool,
+    pub reward_id: RewardId,
+}
+
+impl Row for LocalLegendRewardRow {
+    type Key = u32;
+
+    fn key(&self) -> u32 {
+        self.id
+    }
+}
+
 #[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct PushTipsRow {
@@ -178,6 +224,24 @@ impl Row for CatalogRow {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_local_legend_and_its_group_reward_read_their_unnamed_columns() {
+        let legend = r#"{"EHDJGFPDALB": 2, "id": 205, "monsterIdList": [25133101, 25133001],
+            "watcherIdList": [100102051, 100102052, 100102053]}"#;
+        let reward = r#"{"DPGHEDCHHDE": 7, "EHDJGFPDALB": 1, "PMMEDFMFNOE": true, "id": 101,
+            "rewardId": 320001}"#;
+        let legend: LocalLegendRow = serde_json::from_str(legend).unwrap();
+        let reward: LocalLegendRewardRow = serde_json::from_str(reward).unwrap();
+
+        assert_eq!((legend.id, legend.group), (205, 2));
+        assert_eq!(
+            legend.monster_id_list,
+            [MonsterId(25133101), MonsterId(25133001)]
+        );
+        assert_eq!((reward.group, reward.stars, reward.is_open), (1, 7, true));
+        assert_eq!(reward.reward_id, RewardId(320001));
+    }
 
     #[test]
     fn a_catalog_row_reads_its_type_and_sync_watchers() {

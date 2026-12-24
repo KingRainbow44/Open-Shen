@@ -1,4 +1,4 @@
-//! What the pack's group scripts hold for the chain walk: gadgets and `AddQuestProgress` sites.
+//! What the pack's group scripts hold for the chain walk: gadgets, `AddQuestProgress` sites and loading.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
@@ -36,6 +36,10 @@ pub struct GroupScripts {
     keys: BTreeMap<Box<str>, KeySites>,
     /// The literal text around a key built at runtime: `"GardenFinish_" .. LevelInfo.QuestId`.
     built: Vec<(Box<str>, Box<str>)>,
+    /// Groups a block marks `dynamic_load`, there only once something registers them.
+    on_demand: BTreeSet<u32>,
+    /// Groups some script registers itself.
+    registered: BTreeSet<u32>,
 }
 
 #[derive(Debug)]
@@ -59,6 +63,11 @@ impl GroupScripts {
 
             for script in fs::read_dir(scene)? {
                 let path = script?.path();
+                if is_block(&path) {
+                    found.add_block(&String::from_utf8_lossy(&fs::read(&path)?));
+                    continue;
+                }
+
                 let Some(group) = group_of(&path) else {
                     continue;
                 };
@@ -76,6 +85,8 @@ impl GroupScripts {
         self.groups.insert(group);
 
         let script = uncommented(script);
+        self.registered.extend(registered_groups(&script));
+
         let gadgets = table_entries(&script, "gadgets");
         let configs = gadgets
             .iter()
@@ -113,7 +124,16 @@ impl GroupScripts {
                 }
 
                 let parts = names.eval(key, 0);
-                runtime_only |= parts.iter().all(Option::is_none);
+                let known = literal_len(&parts);
+                if (1..MIN_BUILT_TEXT).contains(&known) && parts.iter().any(Option::is_none) {
+                    let (prefix, suffix) = text_around(&parts);
+                    for id in texts.iter().flat_map(|text| ids_in(text)) {
+                        self.add_key(group, &format!("{prefix}{id}{suffix}"), sends);
+                    }
+                    continue;
+                }
+
+                runtime_only |= known == 0;
                 self.add_site(group, &parts, sends);
             }
         }
@@ -121,6 +141,22 @@ impl GroupScripts {
         if runtime_only {
             self.harvest(group, &texts, &names);
         }
+    }
+
+    /// Reads which groups of a block script load on demand.
+    pub fn add_block(&mut self, script: &str) {
+        let script = uncommented(script);
+        let on_demand = script
+            .lines()
+            .filter(|line| line.contains("dynamic_load = true"));
+        let ids = on_demand.filter_map(|line| line.split_once("id = "));
+        self.on_demand
+            .extend(ids.filter_map(|(_, rest)| leading_number(rest)));
+    }
+
+    /// Whether the group stays away until a quest registers it.
+    pub fn waits_for_register(&self, group: u32) -> bool {
+        self.on_demand.contains(&group) && !self.registered.contains(&group)
     }
 
     /// Every string and `..` chain of a group whose key is built where the scan can't follow.
@@ -136,8 +172,7 @@ impl GroupScripts {
 
             let expr = line.rsplit_once('=').map_or(line, |(_, expr)| expr);
             let parts = names.eval(expr.trim().trim_end_matches([',', ';']), 0);
-            let known: usize = parts.iter().flatten().map(String::len).sum();
-            if known >= MIN_BUILT_TEXT && parts.iter().any(Option::is_none) {
+            if literal_len(&parts) >= MIN_BUILT_TEXT && parts.iter().any(Option::is_none) {
                 self.add_site(group, &parts, Sends::Unlimited);
             }
         }
@@ -158,10 +193,7 @@ impl GroupScripts {
             return;
         }
 
-        let prefix: String = parts.iter().map_while(Option::as_deref).collect();
-        let mut suffix: Vec<&str> = parts.iter().rev().map_while(Option::as_deref).collect();
-        suffix.reverse();
-        let suffix = suffix.concat();
+        let (prefix, suffix) = text_around(parts);
 
         // A key built from nothing literal is taken to start with its group's id.
         let built = if prefix.is_empty() && suffix.is_empty() {
@@ -206,8 +238,29 @@ impl GroupScripts {
     }
 }
 
-/// Shorter literal text, like `"Q" .. id`, would match the keys of unrelated quests.
+/// Less literal text, like `"Q" .. id`, matches only the ids the group names itself.
 const MIN_BUILT_TEXT: usize = 4;
+
+fn literal_len(parts: &[Option<String>]) -> usize {
+    parts.iter().flatten().map(String::len).sum()
+}
+
+/// The literal text before the first unknown part and after the last.
+fn text_around(parts: &[Option<String>]) -> (String, String) {
+    let prefix = parts.iter().map_while(Option::as_deref).collect();
+    let mut suffix: Vec<&str> = parts.iter().rev().map_while(Option::as_deref).collect();
+    suffix.reverse();
+
+    (prefix, suffix.concat())
+}
+
+/// Every number of a script long enough to be a quest's id.
+fn ids_in(text: &str) -> impl Iterator<Item = &str> {
+    const MIN_ID_LEN: usize = 5;
+
+    text.split(|c: char| !c.is_ascii_digit())
+        .filter(|digits| digits.len() >= MIN_ID_LEN)
+}
 
 /// The names a group's script and its `Common` give literal values or simple expressions.
 #[derive(Default)]
@@ -533,6 +586,33 @@ fn last_arg(args: &str) -> Option<&str> {
 }
 
 /// The group id of `scene3_group133001.lua`.
+/// The digits a text starts with.
+fn leading_number(text: &str) -> Option<u32> {
+    let end = text
+        .find(|c: char| !c.is_ascii_digit())
+        .unwrap_or(text.len());
+
+    text[..end].parse().ok()
+}
+
+/// The groups named on a script's `RegisterDynamicGroup` lines.
+fn registered_groups(script: &str) -> impl Iterator<Item = u32> {
+    script
+        .lines()
+        .filter(|line| line.contains("ScriptLib.RegisterDynamicGroup"))
+        .flat_map(|line| line.split(|c: char| !c.is_ascii_digit()))
+        .filter(|digits| digits.len() == GROUP_ID_DIGITS)
+        .filter_map(|digits| digits.parse().ok())
+}
+
+const GROUP_ID_DIGITS: usize = 9;
+
+fn is_block(path: &Path) -> bool {
+    path.file_name()
+        .and_then(|name| name.to_str())
+        .is_some_and(|name| name.contains("_block") && name.ends_with(".lua"))
+}
+
 fn group_of(path: &Path) -> Option<u32> {
     let name = path.file_name()?.to_str()?;
     let (_, id) = name.strip_suffix(".lua")?.split_once("_group")?;
@@ -665,6 +745,23 @@ end
         assert!(!scripts.has_gadget(133001002, 1001));
     }
 
+    #[test]
+    fn a_group_its_block_marks_waits_for_a_register_unless_a_script_makes_it() {
+        let block = "groups = {\n\
+                     \t{ id = 133001001, pos = { x = 0 }, dynamic_load = true },\n\
+                     \t{ id = 133001002, area = 1, dynamic_load = true },\n\
+                     \t{ id = 133001003, area = 1 },\n}\n";
+        let register = "ScriptLib.RegisterDynamicGroup(context, 133001002)\n";
+        let mut scripts = scanned();
+
+        scripts.add_block(block);
+        scripts.add_group(133001003, register, &BTreeMap::new());
+
+        assert!(scripts.waits_for_register(GROUP));
+        assert!(!scripts.waits_for_register(133001002));
+        assert!(!scripts.waits_for_register(133001003));
+    }
+
     /// A trigger without `trigger_count` fires once.
     #[test]
     fn a_key_s_sites_add_up_by_their_trigger_s_count() {
@@ -690,6 +787,20 @@ end
 
         assert_eq!(scripts.sends("GardenFinish_7310602"), Sends::Unlimited);
         assert_eq!(scripts.sends("GardenStart_7310602"), Sends::Times(0));
+    }
+
+    #[test]
+    fn a_key_built_around_too_little_text_matches_only_the_ids_its_group_names() {
+        let script = "local quests = { 4008514 }\n\
+                      function action_done(context, evt)\n\
+                      \tScriptLib.AddQuestProgress(context, \"Q\" .. current .. \"1\")\n\
+                      end\n";
+        let mut scripts = GroupScripts::default();
+
+        scripts.add_group(GROUP, script, &BTreeMap::new());
+
+        assert_eq!(scripts.sends("Q40085141"), Sends::Unlimited);
+        assert_eq!(scripts.sends("Q7414401"), Sends::Times(0));
     }
 
     #[test]

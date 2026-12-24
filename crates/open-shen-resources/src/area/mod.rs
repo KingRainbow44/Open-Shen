@@ -5,7 +5,7 @@ pub(crate) mod environment_zone;
 pub(crate) mod weather_area;
 
 use std::cmp::Reverse;
-use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use open_shen_types::{
     DungeonId, ElementType, EquipType, FightProp, GroupId, ItemType, MonsterId, PointId, SceneId,
@@ -44,6 +44,7 @@ use crate::excel::avatar::{
     AvatarWeaponSkinRow, ExpeditionRow, FetterCardRow, FetterLevelRow, FetterRow, ProudSkillRow,
     QualityType, TrialAvatarRow, TrialAvatarTemplateRow, TrialReliquaryRow,
 };
+use crate::excel::char_master::{CharMasterKeyRow, CharMasterLevelRow, CharMasterOverallRow};
 use crate::excel::craft::{
     CombineRow, CompoundBoostRow, CompoundRow, CookBonusRow, CookRecipeRow, ForgeRow,
     ForgeUpdateRow, ReliquaryDecomposeRow,
@@ -90,10 +91,13 @@ use crate::excel::gacha::{
 use crate::excel::gadget::fish::{FishBaitRow, FishPoolRow, FishRow, FishStockRow};
 use crate::excel::gadget::snezhnaya_train::{SnezhnayaTrainTables, first_paths};
 use crate::excel::gadget::{
-    GadgetChainRow, GadgetCurveRow, GadgetInteractRow, GadgetPropRow, GadgetRow, GatherBundleRow,
-    GatherRow, TreeDropRow, VehicleRow,
+    DeshretObeliskRow, GadgetChainRow, GadgetCurveRow, GadgetInteractRow, GadgetPropRow, GadgetRow,
+    GatherBundleRow, GatherRow, TreeDropRow, TrueIceRow, VehicleRow,
 };
 use crate::excel::item::miracle_ring::{MiracleRingDropRow, MiracleRingRow};
+use crate::excel::item::reliquary_dust::ReliquaryDustRules;
+use crate::excel::item::reliquary_lock::ReliquaryLockOptionRow;
+use crate::excel::item::reliquary_offer::{ReliquaryOfferPurchaseRow, ReliquaryOfferRules};
 use crate::excel::item::weapon::{WeaponCurveRow, WeaponLevelRow, WeaponPromoteRow, WeaponRow};
 use crate::excel::item::{
     BuffRow, ConstValues, EquipAffixRow, FurnitureRow, MaterialRow, ReliquaryAffixRow,
@@ -114,7 +118,9 @@ use crate::excel::player::{
 };
 use crate::excel::reward::RewardRow;
 use crate::excel::role_combat::{
-    RoleCombatAvatarConfigRow, RoleCombatExtraLevelTargetRow, RoleCombatLevelRow,
+    RoleCombatAvatarConfigRow, RoleCombatBuildRow, RoleCombatBuildTagRow,
+    RoleCombatChanceEffectRow, RoleCombatChanceRow, RoleCombatDifficultyRow,
+    RoleCombatExtraLevelTargetRow, RoleCombatFightRuleRow, RoleCombatLevelRow, RoleCombatRewardRow,
     RoleCombatScheduleRow,
 };
 use crate::excel::scene::{
@@ -127,14 +133,19 @@ use crate::excel::server_message::{SERVER_MESSAGE_EXCEL, ServerMessageRow, Serve
 use crate::excel::tower::{
     TowerBuffRow, TowerFloorRow, TowerLevelRow, TowerRewardRow, TowerScheduleRow, TowerSkipFloorRow,
 };
-use crate::excel::watcher::{CatalogRow, GlobalWatcherRow, PushTipsRow, WorldWatcherRow};
+use crate::excel::watcher::{
+    CatalogRow, GlobalWatcherRow, LocalLegendRewardRow, LocalLegendRow, PushTipsRow,
+    WorldWatcherRow,
+};
 use crate::excel::{UnknownField, warn_unknown};
 use crate::json::{Presence, read_dir, read_json, read_rows};
+use crate::mode::mode_or_closed;
 use crate::pack::{Depth, PackDir};
 use crate::server::avatar::card_change::AvatarCardChangeRow;
 use crate::server::avatar::exclusive_rule::{ExclusiveRuleRow, ExclusiveRuleType};
 use crate::server::avatar::recommendation::GameplayRecommendationRow;
-use crate::server::challenge::role_combat::{RoleCombatActRollRow, RoleCombatActRow};
+use crate::server::challenge::char_master::CharMasterPhaseRow;
+use crate::server::challenge::role_combat::{RoleCombatLevelFightRow, RoleCombatRoundRow};
 use crate::server::challenge::tower::TowerScheduleOverride;
 use crate::server::drop::chest::ChestDrops;
 use crate::server::drop::chest_fix::ChestDropFixes;
@@ -328,12 +339,15 @@ const GADGET_EXCEL: &str = "ExcelBinOutput/GadgetExcelConfigData.json";
 const GATHER_EXCEL: &str = "ExcelBinOutput/GatherExcelConfigData.json";
 const GATHER_BUNDLE_EXCEL: &str = "ExcelBinOutput/GatherBundleExcelConfigData.json";
 const GADGET_INTERACT_EXCEL: &str = "ExcelBinOutput/GadgetInteractExcelConfigData.json";
+const DESHRET_OBELISK_EXCEL: &str = "ExcelBinOutput/DeshretObeliskArgumentExcelConfigData.json";
 const TREE_DROP_EXCEL: &str = "ExcelBinOutput/TreeDropExcelConfigData.json";
+const TRUE_ICE_EXCEL: &str = "ExcelBinOutput/TrueIceResourceExcelConfigData.json";
 const VEHICLE_EXCEL: &str = "ExcelBinOutput/VehicleExcelConfigData.json";
 const TRAIN_OVERALL_EXCEL: &str = "ExcelBinOutput/SnezhnayaTrainOverallExcelConfigData.json";
 const TRAIN_TRACK_EXCEL: &str = "ExcelBinOutput/SnezhnayaTrainTrackExcelConfigData.json";
 const TRAIN_CURVE_EXCEL: &str = "ExcelBinOutput/SnezhnayaTrackToCurveConfigData.json";
 const TRAIN_PATH_BINOUT: &str = "BinOutput/LevelDesign/SnezhnayaTrainCurves.json";
+const TRAIN_RIDE_OVERLAY: &str = "Server/SnezhnayaTrainRide.json";
 const BUFF_EXCEL: &str = "ExcelBinOutput/BuffExcelConfigData.json";
 const SHARE_CD_EXCEL: &str = "ExcelBinOutput/ShareCDExcelConfigData.json";
 const GADGET_PROP_EXCEL: &str = "ExcelBinOutput/GadgetPropExcelConfigData.json";
@@ -421,6 +435,8 @@ const GLOBAL_WATCHER_EXCEL: &str = "ExcelBinOutput/GlobalWatcherConfigData.json"
 const PUSH_TIPS_EXCEL: &str = "ExcelBinOutput/PushTipsConfigData.json";
 const CATALOG_EXCEL: &str = "ExcelBinOutput/CatalogExcelConfigData.json";
 const WORLD_WATCHER_EXCEL: &str = "ExcelBinOutput/WorldWatcherConfigData.json";
+const LOCAL_LEGEND_EXCEL: &str = "ExcelBinOutput/LocalLegendExcelConfigData.json";
+const LOCAL_LEGEND_REWARD_EXCEL: &str = "ExcelBinOutput/LocalLegendGroupRewardExcelConfigData.json";
 const ACHIEVEMENT_EXCEL: &str = "ExcelBinOutput/AchievementExcelConfigData.json";
 const ACHIEVEMENT_GOAL_EXCEL: &str = "ExcelBinOutput/AchievementGoalExcelConfigData.json";
 const ANIMAL_CODEX_EXCEL: &str = "ExcelBinOutput/AnimalCodexExcelConfigData.json";
@@ -440,9 +456,21 @@ const TOWER_SKIP_FLOOR_EXCEL: &str = "ExcelBinOutput/TowerSkipFloorExcelConfigDa
 const ROLE_COMBAT_SCHEDULE_EXCEL: &str = "ExcelBinOutput/RoleCombatScheduleExcelConfigData.json";
 const ROLE_COMBAT_AVATAR_CONFIG_EXCEL: &str =
     "ExcelBinOutput/RoleCombatAvatarConfigExcelConfigData.json";
+const ROLE_COMBAT_DIFFICULTY_EXCEL: &str =
+    "ExcelBinOutput/RoleCombatDifficultyExcelConfigData.json";
+const ROLE_COMBAT_FIGHT_RULE_EXCEL: &str = "ExcelBinOutput/RoleCombatFightRuleExcelConfigData.json";
+const ROLE_COMBAT_REWARD_EXCEL: &str = "ExcelBinOutput/RoleCombatRewardExcelConfigData.json";
+const ROLE_COMBAT_BUILD_EXCEL: &str = "ExcelBinOutput/RoleCombatBuildExcelConfigData.json";
+const ROLE_COMBAT_BUILD_TAG_EXCEL: &str = "ExcelBinOutput/RoleCombatBuildTagExcelConfigData.json";
+const ROLE_COMBAT_CHANCE_EXCEL: &str = "ExcelBinOutput/RoleCombatChanceExcelConfigData.json";
+const ROLE_COMBAT_CHANCE_EFFECT_EXCEL: &str =
+    "ExcelBinOutput/RoleCombatChanceEffectExcelConfigData.json";
 const ROLE_COMBAT_LEVEL_EXCEL: &str = "ExcelBinOutput/RoleCombatLevelExcelConfigData.json";
 const ROLE_COMBAT_TARGET_EXCEL: &str =
     "ExcelBinOutput/RoleCombatExtraLevelTargetExcelConfigData.json";
+const CHAR_MASTER_LEVEL_EXCEL: &str = "ExcelBinOutput/CharMasterLevelExcelConfigData.json";
+const CHAR_MASTER_KEY_EXCEL: &str = "ExcelBinOutput/CharMasterKeyExcelConfigData.json";
+const CHAR_MASTER_OVERALL_EXCEL: &str = "ExcelBinOutput/CharMasterOverallExcelConfigData.json";
 const SCENE_POINT_DIR: &str = "BinOutput/Scene/Point";
 const SCENE_POINT_SUFFIX: &str = "_point.json";
 const WORLD_AREA_DIR: &str = "BinOutput/Scene/WorldArea";
@@ -481,12 +509,16 @@ const MAIN_STAT_WEIGHT_OVERLAY: &str = "Server/ReliquaryMainStatWeight.json";
 const SUB_STAT_WEIGHT_OVERLAY: &str = "Server/ReliquarySubStatWeight.json";
 const POWERUP_WEIGHT_OVERLAY: &str = "Server/ReliquaryPowerupWeight.json";
 const MAIN_PROP_GUARANTEE_OVERLAY: &str = "Server/ReliquaryMainPropGuarantee.json";
-const ROLE_COMBAT_ACT_OVERLAY: &str = "Server/RoleCombatAct.json";
-const ROLE_COMBAT_ACT_ROLL_OVERLAY: &str = "Server/RoleCombatActRoll.json";
+const ROLE_COMBAT_LEVEL_FIGHT_OVERLAY: &str = "Server/RoleCombatLevelFight.json";
+const ROLE_COMBAT_ROUND_OVERLAY: &str = "Server/RoleCombatRound.json";
+const CHAR_MASTER_PHASE_OVERLAY: &str = "Server/CharMasterPhase.json";
 const STRENGTHEN_BASE_POINT_OVERLAY: &str = "Server/StrengthenBasePoint.json";
 const STRENGTHEN_POINT_OVERLAY: &str = "Server/StrengthenPoint.json";
 const CHALLENGE_COUNT_OVERLAY: &str = "Server/ChallengeCount.json";
 const MATERIAL_DELETE_OVERLAY: &str = "Server/MaterialDelete.json";
+const RELIQUARY_LOCK_OPTION_EXCEL: &str =
+    "ExcelBinOutput/ReliquaryLockGeneralOptionExcelConfigData.json";
+const RELIQUARY_OFFER_EXCEL: &str = "ExcelBinOutput/ReliquaryOfferPurchaseExcelConfigData.json";
 const MIRACLE_RING_EXCEL: &str = "ExcelBinOutput/MiracleRingExcelConfigData.json";
 const MIRACLE_RING_DROP_EXCEL: &str = "ExcelBinOutput/MiracleRingDropExcelConfigData.json";
 const ITEM_LIMIT_OVERLAY: &str = "Server/ItemLimit.json";
@@ -600,6 +632,12 @@ pub struct ItemTables {
     /// What each item delivered to the miracle ring is worth. Absent loads empty.
     pub miracle_rings: Table<MiracleRingRow>,
     pub miracle_ring_drops: Table<MiracleRingDropRow>,
+    /// The sets the Artifact Transmuter defines. A pack older than it has none.
+    pub reliquary_offers: Table<ReliquaryOfferPurchaseRow>,
+    pub reliquary_lock_options: Table<ReliquaryLockOptionRow>,
+    pub reliquary_offer_rules: Option<ReliquaryOfferRules>,
+    /// `None` on a pack older than Dust of Enlightenment.
+    pub reliquary_dust_rules: Option<ReliquaryDustRules>,
 }
 
 #[derive(Debug, Default)]
@@ -645,9 +683,12 @@ pub struct GadgetTables {
     pub fish_baits: Table<FishBaitRow>,
     /// Optional: without it no hit tree drops wood.
     pub tree_drops: Table<TreeDropRow>,
+    pub true_ice: Table<TrueIceRow>,
     /// Optional: the feature tag vehicle contents read it.
     pub vehicles: Table<VehicleRow>,
     pub snezhnaya_trains: SnezhnayaTrainTables,
+    /// Optional: without it no Deshret obelisk marks a chest.
+    pub deshret_obelisks: Table<DeshretObeliskRow>,
 }
 
 #[derive(Debug, Default)]
@@ -745,6 +786,8 @@ pub struct WatcherTables {
     pub push_tips: Table<PushTipsRow>,
     pub catalogs: Table<CatalogRow>,
     pub worlds: Table<WorldWatcherRow>,
+    pub local_legends: Table<LocalLegendRow>,
+    pub local_legend_rewards: Table<LocalLegendRewardRow>,
 }
 
 /// Achievements, their goals and the codex tables the Archive unlocks from.
@@ -796,12 +839,38 @@ pub struct TowerTables {
 pub struct RoleCombatTables {
     pub schedules: Table<RoleCombatScheduleRow>,
     pub avatar_configs: Table<RoleCombatAvatarConfigRow>,
+    pub difficulties: Table<RoleCombatDifficultyRow>,
+    pub fight_rules: Table<RoleCombatFightRuleRow>,
     pub levels: Table<RoleCombatLevelRow>,
     pub targets: Table<RoleCombatExtraLevelTargetRow>,
-    /// The optional `Server/RoleCombatAct.json`, keyed by season, difficulty and act index.
-    pub acts: MultiTable<RoleCombatActRow>,
-    /// The optional `Server/RoleCombatActRoll.json`, keyed by season, difficulty and act index.
-    pub act_rolls: Table<RoleCombatActRollRow>,
+    pub rewards: Table<RoleCombatRewardRow>,
+    pub chances: Table<RoleCombatChanceRow>,
+    pub chance_effects: Table<RoleCombatChanceEffectRow>,
+    pub build_tags: Table<RoleCombatBuildTagRow>,
+    pub builds: Table<RoleCombatBuildRow>,
+    /// The optional `Server/RoleCombatLevelFight.json`, keyed by preview and level type.
+    pub fights: Table<RoleCombatLevelFightRow>,
+    /// The optional `Server/RoleCombatRound.json`, keyed by difficulty, round and arcana index.
+    pub rounds: Table<RoleCombatRoundRow>,
+    /// Envisaged Echoes, entered from the Theater's lounge. Each table is optional.
+    pub echoes: CharMasterTables,
+}
+
+/// The Envisaged Echoes stages, the keys that unlock them and the rules both share.
+#[derive(Debug, Default)]
+pub struct CharMasterTables {
+    pub levels: Table<CharMasterLevelRow>,
+    pub keys: Table<CharMasterKeyRow>,
+    pub overall: Table<CharMasterOverallRow>,
+    /// The optional `Server/CharMasterPhase.json`, keyed by stage and phase.
+    pub phases: Table<CharMasterPhaseRow>,
+}
+
+impl CharMasterTables {
+    /// The pack holds one row, so its id is never looked up.
+    pub fn rules(&self) -> Option<&CharMasterOverallRow> {
+        self.overall.iter().next()
+    }
 }
 
 /// Statues, offerings, explore points, city reputation and the handbook.
@@ -989,6 +1058,14 @@ impl<'a> AreaLoad<'a> {
     fn optional_table<R: Row + DeserializeOwned>(&mut self, path: &str) -> Table<R> {
         let rows = self.optional_rows(path);
         self.table(path, rows)
+    }
+
+    /// Reads an optional mode's tables, any error of theirs closing the mode alone.
+    fn mode<T: Default>(&self, mode: &str, read: impl FnOnce(&mut AreaLoad) -> T) -> T {
+        let mut load = AreaLoad::new(self.pack);
+        let tables = read(&mut load);
+
+        mode_or_closed(self.pack, mode, tables, &load.errors)
     }
 
     fn finish<T>(self, tables: T) -> Result<T, Vec<PackError>> {
@@ -1330,6 +1407,14 @@ impl ItemTables {
         });
 
         let tables = Self {
+            reliquary_offers: load.mode("the Artifact Transmuter", |load| {
+                load.optional_table(RELIQUARY_OFFER_EXCEL)
+            }),
+            reliquary_lock_options: load.mode("the lock assistance's options", |load| {
+                load.optional_table(RELIQUARY_LOCK_OPTION_EXCEL)
+            }),
+            reliquary_offer_rules: ReliquaryOfferRules::from_const_values(&const_values),
+            reliquary_dust_rules: ReliquaryDustRules::from_const_values(&const_values),
             const_values,
             materials: load.table(MATERIAL_EXCEL, materials),
             reliquaries: load.table(RELIQUARY_EXCEL, reliquaries),
@@ -1478,11 +1563,6 @@ impl GadgetTables {
                 Table::default()
             });
 
-        let train_paths = load.optional_rows(TRAIN_PATH_BINOUT);
-        let train_paths = load.table(
-            TRAIN_PATH_BINOUT,
-            first_paths(TRAIN_PATH_BINOUT, train_paths),
-        );
         let tables = Self {
             gadgets: load.read_table(GADGET_EXCEL),
             gathers: load.read_table(GATHER_EXCEL),
@@ -1504,13 +1584,12 @@ impl GadgetTables {
             fish_stocks: load.optional_table(FISH_STOCK_EXCEL),
             fish_baits: load.optional_table(FISH_BAIT_EXCEL),
             tree_drops: load.optional_table(TREE_DROP_EXCEL),
+            true_ice: load.mode("True Ice", |load| load.optional_table(TRUE_ICE_EXCEL)),
             vehicles: load.optional_table(VEHICLE_EXCEL),
-            snezhnaya_trains: SnezhnayaTrainTables {
-                overall: load.optional_table(TRAIN_OVERALL_EXCEL),
-                tracks: load.optional_table(TRAIN_TRACK_EXCEL),
-                curves: load.optional_table(TRAIN_CURVE_EXCEL),
-                paths: train_paths,
-            },
+            snezhnaya_trains: load.mode("the Snezhnaya train", read_trains),
+            deshret_obelisks: load.mode("the Deshret obelisks' chests", |load| {
+                load.optional_table(DESHRET_OBELISK_EXCEL)
+            }),
         };
 
         load.finish(tables)
@@ -1533,12 +1612,28 @@ impl GadgetTables {
             self.fish_stocks.len(),
             self.fish_baits.len(),
             self.tree_drops.len(),
+            self.true_ice.len(),
             self.vehicles.len(),
             self.snezhnaya_trains.overall.len(),
             self.snezhnaya_trains.tracks.len(),
             self.snezhnaya_trains.curves.len(),
             self.snezhnaya_trains.paths.len(),
+            self.snezhnaya_trains.rides.len(),
+            self.deshret_obelisks.len(),
         ]
+    }
+}
+
+fn read_trains(load: &mut AreaLoad) -> SnezhnayaTrainTables {
+    let paths = load.optional_rows(TRAIN_PATH_BINOUT);
+    let paths = load.table(TRAIN_PATH_BINOUT, first_paths(TRAIN_PATH_BINOUT, paths));
+
+    SnezhnayaTrainTables {
+        overall: load.optional_table(TRAIN_OVERALL_EXCEL),
+        tracks: load.optional_table(TRAIN_TRACK_EXCEL),
+        curves: load.optional_table(TRAIN_CURVE_EXCEL),
+        paths,
+        rides: load.optional_table(TRAIN_RIDE_OVERLAY),
     }
 }
 
@@ -1722,11 +1817,19 @@ impl WorldSpawnTables {
 impl WatcherTables {
     pub(crate) fn load(pack: &PackDir) -> Result<Self, Vec<PackError>> {
         let mut load = AreaLoad::new(pack);
+        let (local_legends, local_legend_rewards) = load.mode("the Local Legends", |load| {
+            (
+                load.optional_table(LOCAL_LEGEND_EXCEL),
+                load.optional_table(LOCAL_LEGEND_REWARD_EXCEL),
+            )
+        });
         let tables = Self {
             globals: load.read_table(GLOBAL_WATCHER_EXCEL),
             push_tips: load.read_table(PUSH_TIPS_EXCEL),
             catalogs: load.read_table(CATALOG_EXCEL),
             worlds: load.read_table(WORLD_WATCHER_EXCEL),
+            local_legends,
+            local_legend_rewards,
         };
 
         load.finish(tables)
@@ -1852,63 +1955,67 @@ impl TowerTables {
 }
 
 impl RoleCombatTables {
+    /// Never fails: a pack from before the acts were rolled leaves the mode closed.
     pub(crate) fn load(pack: &PackDir) -> Result<Self, Vec<PackError>> {
-        let mut load = AreaLoad::new(pack);
-        let acts = load.optional_rows(ROLE_COMBAT_ACT_OVERLAY);
-        let acts = unique_act_levels(ROLE_COMBAT_ACT_OVERLAY, acts).unwrap_or_else(|error| {
-            load.errors.push(error);
-            Vec::new()
+        let load = AreaLoad::new(pack);
+        let echoes = load.mode("Envisaged Echoes", |load| CharMasterTables {
+            levels: load.optional_table(CHAR_MASTER_LEVEL_EXCEL),
+            keys: load.optional_table(CHAR_MASTER_KEY_EXCEL),
+            overall: load.optional_table(CHAR_MASTER_OVERALL_EXCEL),
+            phases: load.optional_table(CHAR_MASTER_PHASE_OVERLAY),
         });
+        let theater = load.mode("the Imaginarium Theater", Self::read_theater);
 
-        let tables = Self {
+        load.finish(Self { echoes, ..theater })
+    }
+
+    fn read_theater(load: &mut AreaLoad) -> Self {
+        let rounds = load.read_table(ROLE_COMBAT_ROUND_OVERLAY);
+        let fights = load.read_table(ROLE_COMBAT_LEVEL_FIGHT_OVERLAY);
+        // An older pack names the client tables' columns otherwise, so we don't even read them.
+        if !load.errors.is_empty() {
+            return Self::default();
+        }
+
+        Self {
             schedules: load.read_table(ROLE_COMBAT_SCHEDULE_EXCEL),
             avatar_configs: load.read_table(ROLE_COMBAT_AVATAR_CONFIG_EXCEL),
+            difficulties: load.read_table(ROLE_COMBAT_DIFFICULTY_EXCEL),
+            fight_rules: load.read_table(ROLE_COMBAT_FIGHT_RULE_EXCEL),
             levels: load.read_table(ROLE_COMBAT_LEVEL_EXCEL),
             targets: load.read_table(ROLE_COMBAT_TARGET_EXCEL),
-            acts: MultiTable::from_rows(ROLE_COMBAT_ACT_OVERLAY, acts),
-            act_rolls: load.optional_table(ROLE_COMBAT_ACT_ROLL_OVERLAY),
-        };
-
-        load.finish(tables)
+            rewards: load.read_table(ROLE_COMBAT_REWARD_EXCEL),
+            chances: load.read_table(ROLE_COMBAT_CHANCE_EXCEL),
+            chance_effects: load.read_table(ROLE_COMBAT_CHANCE_EFFECT_EXCEL),
+            build_tags: load.read_table(ROLE_COMBAT_BUILD_TAG_EXCEL),
+            builds: load.read_table(ROLE_COMBAT_BUILD_EXCEL),
+            fights,
+            rounds,
+            echoes: CharMasterTables::default(),
+        }
     }
 
     pub(crate) fn row_counts(&self) -> Vec<usize> {
         vec![
             self.schedules.len(),
             self.avatar_configs.len(),
+            self.difficulties.len(),
+            self.fight_rules.len(),
             self.levels.len(),
             self.targets.len(),
-            self.acts.len(),
-            self.act_rolls.len(),
+            self.rewards.len(),
+            self.chances.len(),
+            self.chance_effects.len(),
+            self.build_tags.len(),
+            self.builds.len(),
+            self.fights.len(),
+            self.rounds.len(),
+            self.echoes.levels.len(),
+            self.echoes.keys.len(),
+            self.echoes.overall.len(),
+            self.echoes.phases.len(),
         ]
     }
-}
-
-/// The overlay's key is the act's with its `levelId`.
-///
-/// A level listed twice for one act is refused.
-fn unique_act_levels(
-    path: &str,
-    rows: Vec<RoleCombatActRow>,
-) -> Result<Vec<RoleCombatActRow>, PackError> {
-    let mut seen = HashSet::new();
-    for (index, row) in rows.iter().enumerate() {
-        // `MultiTable` drops these with a warning, so they are no act's repeat.
-        if row.key() == Default::default() {
-            continue;
-        }
-
-        let key = (row.key(), row.level_id);
-        if !seen.insert(key) {
-            return Err(PackError::DuplicateKey {
-                path: path.to_owned(),
-                row: index,
-                key: format!("{key:?}"),
-            });
-        }
-    }
-
-    Ok(rows)
 }
 
 impl ExplorationTables {

@@ -23,7 +23,8 @@ map pins, gadget chain levels, tree hits and seen monsters a player owns.
   `map_layer_scenes` and `map_layer_group_scenes` (every layer scene, with its unlocked layers,
   and with the asked-for groups and those of the unlocked layers).
 - `marks/mod.rs`: `MapMarks`, `MapMark` (positions compared by bits), `MarkOp`, `mark_map` (official
-  `onMarkMapReq` without the word filter, `MAX_MAP_MARKS` 350), the `MarkMapReq` handler,
+  `onMarkMapReq` without the word filter, `MAX_MAP_MARKS` 350), the `MarkMapReq` and
+  `DeleteMapMarkListReq` handlers,
   `notify_all_marks` (`AllMarkPointNotify`, which the seam sends on each scene entry) and the
   login hook clearing pins on scenes whose row deletes them.
 - `marks/tips.rs`: `element_trial_points` (each element trial dungeon's entrance point, once) and

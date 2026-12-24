@@ -20,7 +20,7 @@ pub struct PointArray {
     pub is_simulate_temp_route_by_time: bool,
 }
 
-#[derive(Debug, Default, Deserialize)]
+#[derive(Clone, Debug, Default, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct PlatformPoint {
     pub point_id: u32,

@@ -2,10 +2,10 @@
 
 use open_shen_ecs::prelude::*;
 use open_shen_proto::game::{
-    DungeonDieOptionReq, DungeonDieOptionRsp, DungeonLowerDifficultyReq, DungeonLowerDifficultyRsp,
-    DungeonPlayerDieReq, DungeonPlayerDieRsp, DungeonQuickOpenReq, DungeonQuickOpenRsp,
-    DungeonRestartInviteReplyReq, DungeonRestartInviteReplyRsp, DungeonRestartReq,
-    DungeonRestartRsp, PlayerDieType, PlayerQuitDungeonReq, PlayerQuitDungeonRsp,
+    DungeonDieOptionReq, DungeonDieOptionRsp, DungeonPlayerDieReq, DungeonPlayerDieRsp,
+    DungeonQuickOpenReq, DungeonQuickOpenRsp, DungeonRestartInviteReplyReq,
+    DungeonRestartInviteReplyRsp, DungeonRestartReq, DungeonRestartRsp, PlayerDieType,
+    PlayerQuitDungeonReq, PlayerQuitDungeonRsp,
 };
 use open_shen_types::Retcode;
 use open_shen_world_combat::{HpReason, all_avatar_die};
@@ -125,20 +125,6 @@ pub(crate) fn on_quick_open(
         retcode: Retcode::FEATURE_CLOSED.0,
         dungeon_entry_config_id: req.dungeon_entry_config_id,
         ..DungeonQuickOpenRsp::default()
-    }
-}
-
-/// Refuses the offer: no dungeon keeps a lowered difficulty.
-pub(crate) fn on_lower_difficulty(
-    _: &mut World,
-    _: &HandlerCtx,
-    req: DungeonLowerDifficultyReq,
-) -> DungeonLowerDifficultyRsp {
-    DungeonLowerDifficultyRsp {
-        retcode: Retcode::FEATURE_CLOSED.0,
-        dungeon_id: req.dungeon_id,
-        unknown_1: req.unknown_1,
-        ..DungeonLowerDifficultyRsp::default()
     }
 }
 

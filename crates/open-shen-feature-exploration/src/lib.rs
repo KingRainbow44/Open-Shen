@@ -6,8 +6,10 @@ mod commands;
 mod conds;
 mod daily;
 pub mod events;
+pub mod ice_creature;
 mod intelligence_scan;
 pub mod investigation;
+pub mod material_hint;
 pub mod natlan;
 pub mod offering;
 pub mod open_world;
@@ -71,6 +73,7 @@ fn build(registrar: &mut Registrar) {
     registrar.persist(persist::REGION_SEARCH_PENDING);
     registrar.persist(persist::DEATH_ZONE);
     registrar.persist(persist::REGIONAL_PLAY);
+    registrar.persist(persist::ICE_CREATURE);
     registrar.init_world(|world, _| {
         conds::register(world);
         watchers::install_refreshes(world);
@@ -106,6 +109,7 @@ fn build(registrar: &mut Registrar) {
     registrar.on_event::<PlayerEvent>(open_world::routine::on_player_event);
     registrar.on_event::<PlayerEvent>(city::explore::on_player_event);
     registrar.on_event::<PlayerEvent>(offering::on_player_event);
+    registrar.on_event::<PlayerEvent>(ice_creature::on_player_event);
     registrar.on_event::<PlayerEvent>(open_world::region_search::on_player_event);
     registrar.on_event::<PlayerEvent>(open_world::regional_play::on_player_event);
     registrar.on_event::<ParentQuestStateChanged>(
@@ -125,6 +129,7 @@ fn build(registrar: &mut Registrar) {
     registrar.on_request(offering::on_offering);
     registrar.on_request(offering::on_take_level_reward);
     registrar.on_request(offering::on_interact);
+    registrar.on_request(offering::on_get_data);
     registrar.on_request(city::explore::on_get_area_explore_point);
     registrar.on_request(city::explore::on_get_multi_area_explore_percent);
     registrar.on_request(city::reputation::on_get_info);

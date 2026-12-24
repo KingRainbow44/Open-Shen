@@ -99,6 +99,7 @@ fn to_bin(
 
     TowerCompBin {
         schedule_id: records.schedule.map_or(0, |id| id.0),
+        schedule_repeat: records.repeat,
         floors,
         summaries,
         first_interact_done: records.first_interact_done,
@@ -281,6 +282,7 @@ fn from_bin(bin: TowerCompBin) -> (TowerRecords, TowerProgress, OverworldAvatars
 
     let records = TowerRecords {
         schedule: (bin.schedule_id != 0).then_some(TowerScheduleId(bin.schedule_id)),
+        repeat: bin.schedule_repeat,
         floors,
         summaries,
         first_interact_done: bin.first_interact_done,
@@ -369,6 +371,7 @@ mod tests {
 
         let records = TowerRecords {
             schedule: Some(TowerScheduleId(125)),
+            repeat: 2,
             floors: BTreeMap::from([
                 (TowerFloorId(1001), floor.clone()),
                 (TowerFloorId(1134), floor),

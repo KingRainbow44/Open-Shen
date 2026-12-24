@@ -1,4 +1,4 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 use std::sync::Arc;
 
@@ -14,6 +14,7 @@ use open_shen_player_quest::analysis::group_scripts::GroupScripts;
 use open_shen_player_quest::analysis::shape::{ShapeFinding, ShapeKind, Strength, shape};
 use open_shen_player_quest::cond::{CondCx, cond_handler};
 use open_shen_player_quest::daily::{ChestTier, chest_tier, set_by_gm};
+use open_shen_player_quest::gate::report::report;
 use open_shen_player_quest::proto::{ParentQuestBin, QuestCompBin};
 use open_shen_player_quest::state::{ParentQuestState, QuestBook, QuestState};
 use open_shen_player_quest::story::personal_line::unlock;
@@ -21,13 +22,13 @@ use open_shen_player_quest::talk::on_talk;
 use open_shen_player_quest::vars::{VarOp, VarWrite, write_quest_vars};
 use open_shen_player_quest::{
     BlockReason, Gate, HandlerKind, PLUGIN, QUEST_BOOK, QuestTrigger, Startability, WorldReads,
-    force_accept, force_finish, set_global_var, startability, state, trigger,
+    force_accept, force_fail, force_finish, set_global_var, startability, state, trigger,
 };
 use open_shen_proto::game::ActionReasonType;
 use open_shen_protobuf::Message;
 use open_shen_resources::{
-    Area, LogicType, OverlaySource, QuestCond, QuestCondType, QuestContentType, ResourcePack,
-    ResourcesConfig, TypeName,
+    Area, LogicType, OverlaySource, QuestCond, QuestCondType, QuestContentType, QuestShowType,
+    ResourcePack, ResourcesConfig, TypeName,
 };
 use open_shen_types::{
     AvatarId, EntityId, GadgetId, ItemCount, ItemId, MainQuestId, QuestId, TalkId, Uid, UnixMillis,
@@ -147,9 +148,9 @@ fn the_chain_check_walks_every_main_and_some_3_4_main_reaches_its_end() {
     assert!(ended > 0);
 }
 
-/// The 7.2 client lists group 610301006 against global var 7006702, which no exec writes.
+/// Group 610301006 sends the key as its Keepers die, nothing writes 7006731's global var.
 #[test]
-fn main_70067_waits_on_group_lua_for_global_var_7006702_not_on_a_never_set_var() {
+fn main_70067_ends_on_its_group_s_key_not_on_a_never_set_var() {
     let Some(data) = real_pack() else {
         return;
     };
@@ -158,22 +159,17 @@ fn main_70067_waits_on_group_lua_for_global_var_7006702_not_on_a_never_set_var()
 
     let report = check.walk(MainQuestId(70067));
 
-    let written = Touchpoint {
+    let sent = Touchpoint {
         quest: QuestId(7006731),
-        touch: Touch::GroupVar { var: 7006702, groups: [610301006].into() },
+        touch: Touch::LuaNotify("Q7006700901".into()),
     };
 
     assert!(
-        report.server_data.contains(&written),
+        report.touchpoints.contains(&sent),
         "{:?}",
-        report.server_data
+        report.touchpoints
     );
-    let never_set = Stall::GlobalVarNeverSet(7006702);
-    assert!(
-        !matches!(&report.outcome, Outcome::Stalls { stall, .. } if *stall == never_set),
-        "{:?}",
-        report.outcome
-    );
+    assert_eq!(report.outcome, Outcome::ReachesEnd);
 }
 
 /// Each walks past a talk gadget, plot or Lua key the pack's scripts provide.
@@ -331,6 +327,109 @@ fn a_shipped_step_of_each_recovered_post_3_4_content_moves() {
     assert_eq!(now(LEAVE_DRILLHEAD), QuestState::Finished);
     assert_eq!(now(AFTER_SCHEDULE), QuestState::Finished);
     assert_eq!(now(VARS_NOT_ONE), QuestState::Finished);
+}
+
+/// Rewind steps on a quest var or a begin exec, and one the pack has switched off.
+const HELD_AT_AN_UPDATE: [u32; 5] = [801020, 801114, 7402629, 7500415, 7414401];
+/// A step, then the rewind step its fail goes back to: 8010 sets that one's var first, 76147 doesn't.
+const FAILS_BACK: [(u32, u32); 2] = [(801006, 801020), (7614723, 7614740)];
+const RELOGS: usize = 3;
+
+/// A player of any chapter's level, put on `step` past its accept conds.
+fn held_on(data: &Arc<ResourcePack>, step: QuestId) -> (Arc<Registry>, World, Schedule, Entity) {
+    let (registry, mut world, mut react) = server(data.clone());
+    let player = registry
+        .restore_player(&mut world, UID, &SaveEnvelope::default(), WorldRole::Owner)
+        .unwrap();
+    set_prop(
+        &mut world,
+        player,
+        PlayerProp::PlayerLevel,
+        ANY_CHAPTER_LEVEL,
+    );
+    force_accept(&mut world, player, step, Gate::Skip).unwrap();
+    settled(&mut world, &registry, &mut react);
+    assert_eq!(
+        state(&world, player, step),
+        QuestState::Unfinished,
+        "{step}"
+    );
+
+    (registry, world, react, player)
+}
+
+#[test]
+fn logins_keep_each_running_step_whose_new_accept_conds_its_player_never_met() {
+    let Some(data) = real_pack() else {
+        return;
+    };
+
+    for step in HELD_AT_AN_UPDATE.map(QuestId) {
+        let (registry, mut world, mut react, player) = held_on(&data, step);
+
+        for login in 1..=RELOGS {
+            registry.run_player_hooks(&mut world, PlayerPhase::Login, player);
+            settled(&mut world, &registry, &mut react);
+
+            let now = state(&world, player, step);
+            assert_eq!(now, QuestState::Unfinished, "{step} lost at login {login}");
+        }
+    }
+}
+
+#[test]
+fn a_failed_step_and_the_login_after_it_go_back_to_a_rewind_step_refused_now() {
+    let Some(data) = real_pack() else {
+        return;
+    };
+
+    for (step, back) in FAILS_BACK.map(|(step, back)| (QuestId(step), QuestId(back))) {
+        let (registry, mut world, mut react, player) = held_on(&data, step);
+
+        force_fail(&mut world, player, step).unwrap();
+        settled(&mut world, &registry, &mut react);
+        assert_eq!(
+            state(&world, player, back),
+            QuestState::Unfinished,
+            "{back} after the fail"
+        );
+
+        for login in 1..=RELOGS {
+            registry.run_player_hooks(&mut world, PlayerPhase::Login, player);
+            settled(&mut world, &registry, &mut react);
+
+            let now = state(&world, player, back);
+            assert_eq!(now, QuestState::Unfinished, "{back} lost at login {login}");
+        }
+    }
+}
+
+/// 75275: talkers' steps without finish content, each restarting the main as it finishes.
+const TALKERS_OPEN: QuestId = QuestId(7527501);
+const TALKERS_HEARD: QuestId = QuestId(7527510);
+
+#[test]
+fn a_main_whose_empty_steps_restart_it_waits_for_its_talk() {
+    let Some(data) = real_pack() else {
+        return;
+    };
+
+    let (registry, mut world, mut react) = server(data);
+    let player = registry
+        .restore_player(&mut world, UID, &SaveEnvelope::default(), WorldRole::Owner)
+        .unwrap();
+    force_accept(&mut world, player, TALKERS_OPEN, Gate::Honour).unwrap();
+    settled(&mut world, &registry, &mut react);
+
+    force_finish(&mut world, player, TALKERS_OPEN).unwrap();
+    settled(&mut world, &registry, &mut react);
+
+    let now = |quest| state(&world, player, quest);
+    assert_eq!(now(TALKERS_OPEN), QuestState::Finished);
+    assert_eq!(now(TALKERS_HEARD), QuestState::Unfinished);
+    for step in TALKERS_OPEN.0 + 1..TALKERS_HEARD.0 {
+        assert_eq!(now(QuestId(step)), QuestState::None, "{step}");
+    }
 }
 
 #[test]
@@ -520,6 +619,46 @@ fn the_bargain_main_is_startable() {
     assert_eq!(found, Startability::Startable);
 }
 
+const PLUGINS: [&str; 8] = [
+    "feature-achievement",
+    "feature-activity",
+    "feature-craft",
+    "feature-exploration",
+    "feature-gcg",
+    "feature-shop",
+    "feature-tower",
+    "feature-widget",
+];
+
+#[test]
+fn every_main_a_page_starts_is_startable() {
+    let Some(data) = real_pack() else {
+        return;
+    };
+
+    let quests = data.quest();
+    let stories = quests.event_archives.iter().flat_map(|row| &row.mains);
+    let parties = quests.tea_parties.iter().map(|row| row.parent_quest_id);
+    let schedule = &quests.schedule;
+    let days = schedule.operations.iter().map(|row| row.parent_quest_id);
+    let tales = schedule.stories.iter().map(|row| row.parent_quest_id);
+    let mains: BTreeSet<MainQuestId> = stories
+        .copied()
+        .chain(parties)
+        .chain(days)
+        .chain(tales)
+        .collect();
+
+    let blocked: Vec<_> = mains
+        .iter()
+        .map(|&main| (main, startability(&data, main, &PLUGINS)))
+        .filter(|(_, found)| *found != Startability::Startable)
+        .collect();
+
+    assert!(mains.len() > 50, "{}", mains.len());
+    assert!(blocked.is_empty(), "{blocked:?}");
+}
+
 /// Mains whose step waits on a producer no plugin builds yet, by the name that refuses them.
 const UNBUILT_PRODUCER_MAINS: [(u32, &str); 3] = [
     (7013, "unbuilt-train-call-gadget"),
@@ -533,20 +672,9 @@ fn a_main_waiting_on_an_unbuilt_producer_stays_refused_with_every_plugin_loaded(
         return;
     };
 
-    let plugins = [
-        "feature-achievement",
-        "feature-activity",
-        "feature-craft",
-        "feature-exploration",
-        "feature-gcg",
-        "feature-shop",
-        "feature-tower",
-        "feature-widget",
-    ];
-
     let mut open = Vec::new();
     for (main, producer) in UNBUILT_PRODUCER_MAINS {
-        let found = startability(&data, MainQuestId(main), &plugins);
+        let found = startability(&data, MainQuestId(main), &PLUGINS);
         let Startability::Blocked(reasons) = found else {
             open.push(main);
             continue;
@@ -1614,7 +1742,7 @@ fn each_b5_main_ends_when_its_live_steps_finish_in_data_order_past_rowless_steps
     assert!(open.is_empty(), "mains left open: {open:?}");
 }
 
-/// 74014's steps fail on its rowless entrance, 74246's on a step the rules co-accept.
+/// 74246 fails on a step the rules co-accept, 74014 on none now that its entrance has a row.
 const B6_FAIL_CONTENT_MAINS: [u32; 2] = [74014, 74246];
 
 #[test]
@@ -1639,11 +1767,13 @@ fn the_b6_fail_content_mains_report_the_fail_kinds() {
         blocking,
     };
 
-    let expected = [
-        fail(74014, 7401414, ShapeKind::FailPastRowless, 7401401, false),
-        fail(74014, 7401417, ShapeKind::FailPastRowless, 7401401, true),
-        fail(74246, 7424602, ShapeKind::FailOnCoAccepted, 7424603, true),
-    ];
+    let expected = [fail(
+        74246,
+        7424602,
+        ShapeKind::FailOnCoAccepted,
+        7424603,
+        true,
+    )];
     assert_eq!(fails, expected.iter().collect::<Vec<_>>());
 }
 
@@ -1651,7 +1781,7 @@ fn the_b6_fail_content_mains_report_the_fail_kinds() {
 const B6_ROLLBACK_LOOP_MAINS: [u32; 5] = [75136, 75285, 76096, 76098, 79062];
 
 /// Forcing steps never ends these: another main's var, rowless entrances or no `finishParent`.
-const B6_UNFORCEABLE_MAINS: [u32; 4] = [73524, 76082, 77104, 77242];
+const B6_UNFORCEABLE_MAINS: [u32; 6] = [73524, 75016, 75179, 76082, 77104, 77242];
 
 /// WQ mains 804 to 74014 whose `Inferred` rows apply rules R1 to R4.
 const B6_1_MAINS: [u32; 24] = [
@@ -2050,17 +2180,17 @@ const B14_ANCHOR_MAINS: [u32; 13] = [
     40113, 75001, 75086, 75262, 75268, 75270, 76029, 76038, 76093, 76197, 77014, 77159, 77208,
 ];
 
-/// Mains whose split `subIdSet` sets R10 co-accepts, no other rule involved.
-const B14_SUB_ID_SET_MAINS: [u32; 120] = [
-    4004, 4006, 4007, 4008, 4018, 4019, 4024, 5001, 5010, 5014, 5033, 6016, 6018, 6020, 6035, 7005,
-    7007, 7011, 7019, 11028, 13037, 14005, 14006, 14007, 14009, 14021, 14022, 14027, 14028, 14037,
-    14038, 14046, 15009, 15010, 15020, 15022, 15043, 16009, 19078, 19096, 19182, 19185, 24003,
-    24004, 24006, 24014, 24021, 25035, 40100, 40108, 40113, 40123, 40129, 40133, 40135, 40139,
-    40140, 40158, 40162, 40163, 40191, 40203, 40211, 40219, 40230, 40236, 40238, 40240, 40245,
-    40247, 70120, 70828, 71100, 71103, 71106, 71110, 71114, 71115, 73312, 73315, 73329, 73334,
-    74002, 74003, 74005, 74006, 74011, 74040, 74053, 74077, 74085, 74091, 74113, 74116, 74217,
-    75132, 75136, 75158, 75230, 75252, 76000, 76005, 76016, 76076, 76089, 76090, 76096, 76098,
-    76099, 76100, 77107, 77129, 77148, 77210, 77233, 77650, 79041, 79044, 79062, 79081,
+/// Mains whose split `subIdSet` sets R10 co-accepts, bar 6035 and 7011, which go one by one.
+const B14_SUB_ID_SET_MAINS: [u32; 118] = [
+    4004, 4006, 4007, 4008, 4018, 4019, 4024, 5001, 5010, 5014, 5033, 6016, 6018, 6020, 7005, 7007,
+    7019, 11028, 13037, 14005, 14006, 14007, 14009, 14021, 14022, 14027, 14028, 14037, 14038,
+    14046, 15009, 15010, 15020, 15022, 15043, 16009, 19078, 19096, 19182, 19185, 24003, 24004,
+    24006, 24014, 24021, 25035, 40100, 40108, 40113, 40123, 40129, 40133, 40135, 40139, 40140,
+    40158, 40162, 40163, 40191, 40203, 40211, 40219, 40230, 40236, 40238, 40240, 40245, 40247,
+    70120, 70828, 71100, 71103, 71106, 71110, 71114, 71115, 73312, 73315, 73329, 73334, 74002,
+    74003, 74005, 74006, 74011, 74040, 74053, 74077, 74085, 74091, 74113, 74116, 74217, 75132,
+    75136, 75158, 75230, 75252, 76000, 76005, 76016, 76076, 76089, 76090, 76096, 76098, 76099,
+    76100, 77107, 77129, 77148, 77210, 77233, 77650, 79041, 79044, 79062, 79081,
 ];
 
 /// Forced play never ends these: 5001's set waits on main 5000, the rest stayed open before B14.
@@ -2249,6 +2379,8 @@ fn forced_play_ends(data: &Arc<ResourcePack>, main: MainQuestId, rowless: &[Ques
     let player = registry
         .restore_player(&mut world, UID, &SaveEnvelope::default(), WorldRole::Owner)
         .unwrap();
+    // Some steps are made for one Traveler only.
+    set_born_data(&mut world, player, AETHER, "Aether").unwrap();
     set_prop(
         &mut world,
         player,
@@ -2384,4 +2516,85 @@ fn a_fresh_account_holds_only_official_or_seeded_steps_through_three_game_days()
         .collect();
 
     assert!(early.is_empty(), "{early:?}");
+}
+
+/// Every quest a login leaves in the book of an account that finished `mains`.
+fn quests_after_login(data: &Arc<ResourcePack>, mains: &[MainQuestId]) -> Vec<QuestId> {
+    let finished = QuestState::Finished.code();
+    let parents = mains.iter().map(|&main| {
+        let steps = data.quest().subs_of(main).iter();
+        ParentQuestBin {
+            main_id: main.0,
+            state: ParentQuestState::Finished.code(),
+            children: steps.map(|step| (step.0, finished)).collect(),
+            total_finish_count: 1,
+            ..ParentQuestBin::default()
+        }
+    });
+    let bin = QuestCompBin {
+        parents: parents.collect(),
+        ..QuestCompBin::default()
+    };
+    let mut bytes = Vec::new();
+    bin.encode(&mut bytes);
+
+    let blob = StoredBlob { schema: QUEST_BOOK.schema, data: bytes.into() };
+    let envelope = SaveEnvelope {
+        components: [(QUEST_BOOK.tag.to_owned(), blob)].into(),
+    };
+
+    let (registry, mut world, mut react) = server(data.clone());
+    let player = registry
+        .restore_player(&mut world, UID, &envelope, WorldRole::Owner)
+        .unwrap();
+    if !mains.is_empty() {
+        set_prop(
+            &mut world,
+            player,
+            PlayerProp::PlayerLevel,
+            ANY_CHAPTER_LEVEL,
+        );
+    }
+
+    registry.run_player_hooks(&mut world, PlayerPhase::Login, player);
+    settled(&mut world, &registry, &mut react);
+
+    let book = world.get::<QuestBook>(player).unwrap();
+    book.quests().map(|quest| quest.id).collect()
+}
+
+/// Nobody can finish its step 99902, so whatever waits on that never runs.
+const NEVER_MAIN: MainQuestId = MainQuestId(999);
+
+#[test]
+fn a_main_with_gaps_starts_at_login_only_where_the_account_meets_a_cond_of_its_own() {
+    let Some(data) = real_pack() else {
+        return;
+    };
+
+    let report = report(&data, &["player-quest"]);
+    let ids = |mains: &[(MainQuestId, Vec<BlockReason>)]| -> BTreeSet<MainQuestId> {
+        mains.iter().map(|(main, _)| *main).collect()
+    };
+    let (incomplete, blocked) = (ids(&report.incomplete), ids(&report.blocked));
+    let mains = data.quest().mains.iter().map(|row| row.id);
+    let finishable: Vec<MainQuestId> = mains
+        .filter(|main| !incomplete.contains(main) && !blocked.contains(main))
+        .filter(|main| *main != NEVER_MAIN)
+        .collect();
+
+    for finished in [Vec::new(), finishable] {
+        let steps = quests_after_login(&data, &finished);
+        let rows = steps
+            .iter()
+            .filter_map(|step| data.quest().subs.get(*step))
+            .filter(|row| incomplete.contains(&row.main));
+        for row in rows.filter(|row| row.show_type != QuestShowType::Hidden) {
+            let accept = row
+                .accept
+                .as_ref()
+                .expect("a login accepts only steps with a row");
+            assert!(!accept.conds.is_empty(), "{} starts for everyone", row.id);
+        }
+    }
 }

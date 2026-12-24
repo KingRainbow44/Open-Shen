@@ -4,8 +4,8 @@ pub(super) mod tips;
 
 use open_shen_ecs::prelude::*;
 use open_shen_proto::game::{
-    AllMarkPointNotify, MapMarkFromType, MapMarkPoint, MapMarkPointType, MarkMapReq, MarkMapRsp,
-    Retcode, Vector, mark_map_req::Operation,
+    AllMarkPointNotify, DeleteMapMarkListReq, MapMarkFromType, MapMarkPoint, MapMarkPointType,
+    MarkMapReq, MarkMapRsp, Retcode, Vector, mark_map_req::Operation,
 };
 use open_shen_types::{SceneId, Vec3};
 
@@ -116,6 +116,30 @@ pub fn mark_map(world: &mut World, player: Entity, op: MarkOp) -> Result<Vec<Map
     world.entity_mut(player).insert(marks);
 
     Ok(all)
+}
+
+/// Deletes each held mark of `picked` and answers what is left.
+fn delete_marks(world: &mut World, player: Entity, picked: &[MapMark]) -> Vec<MapMark> {
+    let mut marks = world.get::<MapMarks>(player).cloned().unwrap_or_default();
+    let held = marks.0.len();
+    marks.0.retain(|mark| !picked.contains(mark));
+    if marks.0.len() != held {
+        world.entity_mut(player).insert(marks.clone());
+    }
+
+    marks.0
+}
+
+/// The map's multi-delete, answered as a mark op since it has no reply of its own.
+pub(super) fn on_delete_mark_list(world: &mut World, ctx: &HandlerCtx, req: DeleteMapMarkListReq) {
+    let picked: Vec<MapMark> = req.mark_list.into_iter().map(from_point).collect();
+    let marks = delete_marks(world, ctx.player, &picked);
+    let rsp = MarkMapRsp {
+        mark_list: marks.into_iter().map(to_point).collect(),
+        ..MarkMapRsp::default()
+    };
+
+    world.resource_mut::<Outbox>().respond(ctx, rsp);
 }
 
 /// Drops the saved marks of scenes that delete their marks, at login.
@@ -337,6 +361,31 @@ mod tests {
         assert_eq!(missing_old, Err(Retcode::MARK_NOT_EXISTS));
         assert_eq!(moved, Err(Retcode::MARK_NOT_EXISTS));
         assert_eq!(deleted, Ok(Vec::new()));
+    }
+
+    #[test]
+    fn a_multi_delete_drops_the_held_marks_and_answers_the_rest() {
+        let mut harness = Harness::spawned();
+        let ctx = harness.ctx();
+        for (name, x) in [("a", 0.0), ("b", 1.0), ("c", 2.0)] {
+            mark_map(&mut harness.world, ctx.player, MarkOp::Add(mark(name, x))).unwrap();
+        }
+
+        harness.sent();
+        let picked = [mark("a", 0.0), mark("c", 2.0), mark("gone", 9.0)];
+        let req = DeleteMapMarkListReq {
+            mark_list: picked.map(to_point).into(),
+            ..DeleteMapMarkListReq::default()
+        };
+        on_delete_mark_list(&mut harness.world, &ctx, req);
+
+        let marks = harness.world.get::<MapMarks>(ctx.player).unwrap();
+        assert_eq!(marks.0, [mark("b", 1.0)]);
+        let answer = MarkMapRsp {
+            mark_list: vec![to_point(mark("b", 1.0))],
+            ..MarkMapRsp::default()
+        };
+        assert_eq!(harness.sent(), [answer.into()]);
     }
 
     #[test]

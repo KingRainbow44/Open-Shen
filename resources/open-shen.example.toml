@@ -142,6 +142,10 @@ max_split_count = 30
 respawn_after_ms = 172800000
 check_every_ms = 60000
 
+[game.world.boss]
+respawn_after_ms = 5000
+reload_after_ms = 10000
+
 [game.world.interact_log]
 interval_ms = 60000
 limit = 1
@@ -204,6 +208,9 @@ legendary_key_limit = 3
 # Crystal packs, the Welkin Moon and the battle pass are granted at once and cost nothing.
 # Off, a purchase is refused (retcode 661); the admin product grant still works.
 free_recharge = true
+# Run the battle pass seasons of the pack while no calendar entry runs one. Off, the pass only runs
+# on calendar entries.
+automatic_battle_pass = true
 
 [game.gacha]
 # Refuse a wish past its banner type's daily limit (retcode 1410), as official's switch does.

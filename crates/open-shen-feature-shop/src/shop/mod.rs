@@ -34,6 +34,8 @@ pub struct ShopRules {
     pub rotate_anchor: Option<UnixMillis>,
     /// A client purchase completes at once and for free, and when off it is refused with 661.
     pub free_recharge: bool,
+    /// The pack's battle pass seasons run while no calendar entry does.
+    pub automatic_battle_pass: bool,
 }
 
 /// The trust rank the realm depot reads, which is 0 until the seam installs it.
@@ -44,6 +46,10 @@ pub struct HomeReads {
 
 impl Default for ShopRules {
     fn default() -> Self {
-        Self { rotate_anchor: None, free_recharge: true }
+        Self {
+            rotate_anchor: None,
+            free_recharge: true,
+            automatic_battle_pass: true,
+        }
     }
 }

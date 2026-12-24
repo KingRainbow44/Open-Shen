@@ -11,10 +11,10 @@ use open_shen_proto::Command;
 use open_shen_proto::game::VisionType;
 use open_shen_resources::{
     AbilityConfigs, AbilityGroup, AbilityGroupTable, AbilityTables, AreaPolygon, AvatarTables,
-    ChallengeCount, ChallengeCountEvent, ChallengeCountRow, ConfigAbility, DungeonChallengeRow,
-    DungeonTables, EntityAbility, ItemTables, NpcBornGroups, RefreshPolicyRow, RefreshType,
-    ResourcePack, SceneRow, SceneTables, Sites, Table as ResourceTable, WeatherAreaShape,
-    WeatherAreaShapes, WeatherRow,
+    ChallengeCount, ChallengeCountEvent, ChallengeCountRow, ConfigAbility, ConstValueRow,
+    ConstValues, DungeonChallengeRow, DungeonTables, EntityAbility, ItemTables, NpcBornGroups,
+    RefreshPolicyRow, RefreshType, ResourcePack, SceneRow, SceneTables, Sites,
+    Table as ResourceTable, WeatherAreaShape, WeatherAreaShapes, WeatherRow,
 };
 use open_shen_types::{
     AbilityHash, AvatarId, ConfigId, EntityCategory, EntityId, FightProp, GadgetId, GroupId, Guid,
@@ -55,6 +55,8 @@ use crate::suite::ChestRecords;
 
 pub(crate) const OWNER: Uid = Uid(1);
 pub(crate) const BIG_WORLD: SceneId = SceneId(3);
+/// A chest the treasure compasses mark.
+pub(crate) const SOUGHT_GADGET: GadgetId = GadgetId(70211012);
 pub(crate) const DUNGEON: SceneId = SceneId(1001);
 /// The team ability group challenge 15's row grants.
 pub(crate) const TEAM_GROUP: &str = "TeamAbility_Test_Challenge";
@@ -363,6 +365,10 @@ impl Default for Setup<'_> {
                 .insert(GadgetId(id), RowLevel::Level(VisionLevel::Normal));
         }
 
+        let normal = RowLevel::Level(VisionLevel::Normal);
+        levels.gadgets.insert(SOUGHT_GADGET, normal);
+        levels.sought.insert((MemberKind::Gadget, SOUGHT_GADGET.0));
+
         Self {
             groups: &[],
             entry_keys: &[],
@@ -452,7 +458,18 @@ fn pack(npc_born: &[(u32, &[u32])]) -> ResourcePack {
         ..AvatarTables::default()
     });
 
-    pack.set_item(ItemTables::default());
+    let boss_countdown = ConstValueRow {
+        name: "CONST_VALUE_MP_BOSS_CHEST_COUNT_DOWN_PARAM".to_owned(),
+        value: vec!["40".to_owned(), "10".to_owned()],
+    };
+    pack.set_item(ItemTables {
+        const_values: ConstValues::from_rows(
+            "ConstValueExcelConfigData.json",
+            vec![boss_countdown],
+        )
+        .unwrap(),
+        ..ItemTables::default()
+    });
     pack.set_dungeon(DungeonTables {
         challenges: ResourceTable::from_rows("DungeonChallengeConfigData.json", challenges())
             .unwrap(),

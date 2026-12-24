@@ -10,7 +10,7 @@ use open_shen_types::MainQuestId;
 use crate::exec::QuestExecFailures;
 use crate::gate::handler::{Handlers, Provenance};
 use crate::gate::{
-    BlockReason, BlockReasonKind, HandlerKind, Startability, each_type, exhibitions_of,
+    BlockReason, BlockReasonKind, HandlerKind, Startability, each_type, exhibitions_of, gaps_with,
     startability_with,
 };
 
@@ -23,6 +23,8 @@ pub struct QuestReport {
     pub blocked: Vec<(MainQuestId, Vec<BlockReason>)>,
     /// Main quests blocked by each kind, a main counted once per kind.
     pub by_reason: BTreeMap<BlockReasonKind, u32>,
+    /// Startable mains the server still lacks something for, with all of it.
+    pub incomplete: Vec<(MainQuestId, Vec<BlockReason>)>,
     /// Startable mains that run at least one recovered handler, with those handlers.
     pub recovered: Vec<(MainQuestId, Vec<HandlerKind>)>,
     /// Live reports only: the process's failed execs since it started.
@@ -46,6 +48,7 @@ pub(crate) fn report_with(
         startable: 0,
         blocked: Vec::new(),
         by_reason: BTreeMap::new(),
+        incomplete: Vec::new(),
         recovered: Vec::new(),
         failed_execs: None,
     };
@@ -55,6 +58,11 @@ pub(crate) fn report_with(
         match startability_with(tables, exhibitions, main.id, plugins, handlers) {
             Startability::Startable => {
                 report.startable += 1;
+                let gaps = gaps_with(tables, exhibitions, main.id, plugins, handlers);
+                if !gaps.is_empty() {
+                    report.incomplete.push((main.id, gaps));
+                }
+
                 let recovered = recovered_kinds(pack, main.id, handlers);
 
                 if !recovered.is_empty() {
@@ -123,7 +131,7 @@ fn recovered_kinds(
     kinds.into_iter().collect()
 }
 
-/// One summary line, the count per reason kind, then a line per blocked and recovered main.
+/// A summary line, the count per reason kind, then a line per blocked, gapped and recovered main.
 pub fn render_text(report: &QuestReport, out: &mut String) {
     for line in render_lines(report) {
         let _ = writeln!(out, "{line}");
@@ -135,10 +143,12 @@ pub fn render_lines(report: &QuestReport) -> Vec<Text> {
     let QuestReport { mains, startable, .. } = report;
     let mut lines = vec![text!(
         "pack {version}: {mains:value} main quests, {startable:value} startable, \
-         {blocked:value} blocked, {recovered:value} recovered",
+         {incomplete:value} of them with gaps, {blocked:value} blocked, \
+         {recovered:value} recovered",
         version = &report.pack_version,
         mains,
         startable,
+        incomplete = report.incomplete.len(),
         blocked = report.blocked.len(),
         recovered = report.recovered.len()
     )];
@@ -156,6 +166,15 @@ pub fn render_lines(report: &QuestReport) -> Vec<Text> {
             "main {main:value}: {reasons}",
             main,
             reasons = reasons.join(", ")
+        ));
+    }
+
+    for (main, gaps) in &report.incomplete {
+        let gaps: Vec<String> = gaps.iter().map(describe).collect();
+        lines.push(text!(
+            "main {main:value} starts with gaps: {gaps}",
+            main,
+            gaps = gaps.join(", ")
         ));
     }
 
@@ -190,14 +209,12 @@ pub fn render_json(report: &QuestReport) -> String {
         .iter()
         .map(|(kind, &count)| (format!("{kind:?}"), count.into()))
         .collect();
-    let blocked: Vec<serde_json::Value> = report
-        .blocked
-        .iter()
-        .map(|(main, reasons)| {
-            let reasons: Vec<String> = reasons.iter().map(describe).collect();
-            serde_json::json!({ "main": main.0, "reasons": reasons })
-        })
-        .collect();
+    let listed = |(main, reasons): &(MainQuestId, Vec<BlockReason>)| {
+        let reasons: Vec<String> = reasons.iter().map(describe).collect();
+        serde_json::json!({ "main": main.0, "reasons": reasons })
+    };
+    let blocked: Vec<serde_json::Value> = report.blocked.iter().map(listed).collect();
+    let incomplete: Vec<serde_json::Value> = report.incomplete.iter().map(listed).collect();
     let recovered: Vec<serde_json::Value> = report
         .recovered
         .iter()
@@ -213,6 +230,7 @@ pub fn render_json(report: &QuestReport) -> String {
         "startable": report.startable,
         "by_reason": by_reason,
         "blocked": blocked,
+        "incomplete": incomplete,
         "recovered": recovered,
     });
 
@@ -253,6 +271,7 @@ pub fn describe(reason: &BlockReason) -> String {
         BlockReason::UnknownTypeName(raw) => format!("UnknownTypeName({raw})"),
         BlockReason::Unsupported(kind) => format!("Unsupported({kind:?})"),
         BlockReason::NeedsPlugin { kind, plugin } => format!("NeedsPlugin({kind:?}, {plugin})"),
+        BlockReason::HoldsPlayer { step, hold } => format!("HoldsPlayer({step}, {hold:?})"),
     }
 }
 
@@ -455,7 +474,7 @@ mod tests {
         render_text(&report, &mut text);
 
         assert!(
-            text.contains("4 main quests, 2 startable, 2 blocked"),
+            text.contains("4 main quests, 2 startable, 0 of them with gaps, 2 blocked"),
             "{text}"
         );
         assert!(text.contains("main 3: NoAcceptData(302)"), "{text}");
@@ -469,10 +488,12 @@ mod tests {
         let lines = render_lines(&report);
 
         let summary = text!(
-            "pack 7.2.0: {mains:value} main quests, {startable:value} startable, {blocked:value} \
-             blocked, {recovered:value} recovered",
+            "pack 7.2.0: {mains:value} main quests, {startable:value} startable, \
+             {incomplete:value} of them with gaps, {blocked:value} blocked, \
+             {recovered:value} recovered",
             mains = 4,
             startable = 2,
+            incomplete = 0,
             blocked = 2,
             recovered = 1
         );

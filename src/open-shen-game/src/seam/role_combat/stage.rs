@@ -1,161 +1,305 @@
-//! A Theater act's monsters, wave by wave from its act row, and its win after the last wave.
+//! A Theater act's opponents and the challenge that judges it, from its fight.
 
 use std::collections::BTreeMap;
 
 use open_shen_ecs::prelude::*;
-use open_shen_feature_role_combat::{ActWaves, NextWave, act_under_way, act_waves};
+use open_shen_feature_role_combat::{
+    ActFight, ActMonster, ActRule, act_fight, act_under_way, count_kill,
+};
 use open_shen_lua::MonsterScript;
 use open_shen_proto::game::MonsterBornType;
-use open_shen_resources::RoleCombatActMonster;
-use open_shen_types::{ConfigId, GroupId};
-use open_shen_world_dungeon::{DungeonOutcome, DungeonPhase, DungeonScene, DungeonSettled, settle};
+use open_shen_types::{ConfigId, Vec3};
+use open_shen_world_combat::FightProps;
+use open_shen_world_dungeon::{
+    DungeonOutcome, DungeonPhase, DungeonScene, FailReason, dungeon_of, settle,
+};
 use open_shen_world_gadget::MonsterDied;
+use open_shen_world_group::challenge::{
+    self, ChallengeFinished, ChallengeId, ChallengeIndex, ChallengeResult,
+};
 use open_shen_world_group::find_or_load_group;
-use open_shen_world_group::group::{FromGroup, Group, GroupLife, GroupMembers, MemberKind};
-use open_shen_world_group::load::GroupLoadHooks;
+use open_shen_world_group::group::{Group, GroupMembers, MemberKind};
 use open_shen_world_group::spawn::{
     RemoveMode, SpawnSource, remove_member, spawn_member_with_values,
 };
-use open_shen_world_scene::ids::InScene;
-use open_shen_world_scene::info::InfoHooks;
-use tracing::warn;
+use open_shen_world_scene::events::TransferFinished;
+use open_shen_world_scene::scene::scene_entity;
+use tracing::{debug, warn};
 
-/// Scene entity of an act fought from its row's waves: its groups' own monsters never stay.
+use super::{ROLE_COMBAT_DUNGEON, is_of_type};
+
+/// The one challenge an act runs in its group.
+pub(super) const ACT_CHALLENGE: ChallengeIndex = ChallengeIndex(1);
+/// `DungeonChallengeConfigData` rows.
+const KILL_ALL: ChallengeId = ChallengeId(1);
+const KILL_ALL_IN_TIME: ChallengeId = ChallengeId(2);
+const SURVIVE: ChallengeId = ChallengeId(3);
+const GUARD: ChallengeId = ChallengeId(251);
+/// The monolith a defence act guards, in every act group.
+const MONOLITH: ConfigId = ConfigId(1900);
+
+/// Scene entity of an act until it settles: its fight, and how its challenge ended.
 #[derive(Component, Debug)]
 pub(super) struct ActStage {
     pub(super) player: Entity,
-    /// Counts the waves that fought, so a monster of an earlier one is told apart.
-    pub(super) wave: u32,
-    pub(super) waves: ActWaves,
+    pub(super) group: Entity,
+    pub(super) fight: ActFight,
+    pub(super) result: Option<ActResult>,
 }
-
-/// On a monster a wave spawned, with that wave's count.
-#[derive(Component, Clone, Copy, Debug)]
-pub(super) struct WaveMonster(pub(super) u32);
-
-/// Queued behind the `MonsterDied` of a death, so only a monster gone without one counts.
-#[derive(Clone, Copy, Debug)]
-struct WaveMonsterLeft {
-    scene: Entity,
-    wave: u32,
-    group_id: GroupId,
-    config_id: ConfigId,
-}
-
-impl Event for WaveMonsterLeft {}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Gone {
-    Died,
-    Left,
+pub(super) struct ActResult {
+    pub(super) use_time: u32,
+    pub(super) guard_hp: u32,
 }
 
 pub(super) fn register(r: &mut Registrar) {
-    r.init_world(|world, _| {
-        world
-            .resource_mut::<GroupLoadHooks>()
-            .created
-            .push(on_group_created);
-        world.resource_mut::<InfoHooks>().leaving.push(on_leaving);
-    });
-
+    r.on_event(on_arrived);
     r.on_event(on_monster_died);
-    r.on_event(on_wave_monster_left);
-    r.on_event(on_settled);
+    r.on_event(on_challenge_finished);
 }
 
-/// On arriving with the fight under way.
+/// On arriving with the fight under way: its first opponents stand before the player loads in.
 ///
-/// A rejoin keeps the act's stage until a reset.
+/// A rejoin keeps the act's stage until a restart.
 pub(super) fn stage_act(world: &mut World, player: Entity, scene: Entity) {
-    let rejoin = !reset_unarrived(world, scene)
-        && world
-            .get::<ActStage>(scene)
-            .is_some_and(|stage| stage.player == player);
-    if rejoin {
+    let restarted = is_restarting(world, scene);
+    let staged = world
+        .get::<ActStage>(scene)
+        .is_some_and(|stage| stage.player == player);
+    if staged && !restarted {
         return;
     }
 
     world.entity_mut(scene).remove::<ActStage>();
 
-    let Some(waves) = act_waves(world, player) else {
+    let Some(mut fight) = act_fight(world, player) else {
+        warn!("the Theater act has no fight, so nothing is staged");
+        return;
+    };
+    let Some(group) = find_or_load_group(world, scene, fight.group) else {
+        warn!("the Theater act scene has no group {}", fight.group);
         return;
     };
 
-    let mut stage = ActStage { player, wave: 0, waves };
-    if fight_next_wave(world, scene, &mut stage) == NextWave::AllCleared {
-        warn!("no Theater act wave spawned anything, so the act stays unstaged");
-        return;
+    if fight.rule == ActRule::Guard {
+        spawn_monolith(world, group, fight.monster_level);
     }
 
+    let opening = fight.waves.open();
+    let level = fight.monster_level;
+    let stage = ActStage { player, group, fight, result: None };
     world.entity_mut(scene).insert(stage);
-    clear_scene_monsters(world, scene);
+    bring_in(world, group, level, &opening);
 }
 
-/// True from a reset until its arrival ends, so over its group reloads and joining hooks.
-fn reset_unarrived(world: &World, scene: Entity) -> bool {
-    world
-        .get::<DungeonScene>(scene)
-        .is_some_and(|instance| instance.reset_ban)
-}
-
-fn fight_next_wave(world: &mut World, scene: Entity, stage: &mut ActStage) -> NextWave {
-    let wave = stage.wave + 1;
-    let next = stage
-        .waves
-        .next_wave(|monster| spawn(world, scene, monster, wave));
-    if next == NextWave::Fighting {
-        stage.wave = wave;
-    }
-
-    next
-}
-
-/// A group loading while the act is staged: a reload gets back the wave's monsters it held.
-fn on_group_created(world: &mut World, group: Entity) {
-    let Some(held) = world.get::<Group>(group) else {
+/// A restart stays in its scene, which raises no `EnteredScene`.
+fn on_arrived(world: &mut World, event: &TransferFinished) {
+    let Some(scene) = scene_entity(world, event.scene_id) else {
         return;
     };
-
-    let (scene, group_id) = (held.key.scene, held.key.group);
-    if reset_unarrived(world, scene) {
-        return;
-    }
-
     let Some(stage) = world.get::<ActStage>(scene) else {
         return;
     };
 
-    let (wave, again) = (stage.wave, stage.waves.alive_in(group_id));
-    clear_monsters(world, group);
-    for monster in &again {
-        spawn_in(world, group, monster, wave);
+    let group = stage.group;
+    if challenge::is_running(world, group, ACT_CHALLENGE) {
+        return;
+    }
+
+    let (id, params) = act_challenge(&stage.fight);
+    if let Err(error) = challenge::begin(world, group, ACT_CHALLENGE, id, params) {
+        warn!("the Theater act's challenge {id:?} did not begin: {error}");
     }
 }
 
-fn clear_scene_monsters(world: &mut World, scene: Entity) {
-    let loaded: Vec<Entity> = world
-        .query::<(Entity, &Group)>()
-        .iter(world)
-        .filter(|(_, group)| group.key.scene == scene)
-        .map(|(entity, _)| entity)
-        .collect();
-    for group in loaded {
-        clear_monsters(world, group);
+/// The challenge row of an act and its params, which must follow the row's own order.
+fn act_challenge(fight: &ActFight) -> (ChallengeId, Vec<u32>) {
+    let (group, time) = (fight.group.0, fight.time_limit);
+    let count = fight.waves.total().unwrap_or(0);
+
+    match fight.rule {
+        ActRule::Clear if time == 0 => (KILL_ALL, vec![group, count]),
+        ActRule::Clear | ActRule::Timed => (KILL_ALL_IN_TIME, vec![time, group, count]),
+        ActRule::Guard => (GUARD, vec![time, group, MONOLITH.0, 0, fight.kill_time]),
+        ActRule::Survive => (SURVIVE, vec![time, fight.kill_time]),
     }
 }
 
-/// The group's own monsters.
+fn spawn_monolith(world: &mut World, group: Entity, level: u32) {
+    let script = world.get::<Group>(group).and_then(|held| {
+        held.script
+            .gadgets
+            .iter()
+            .find(|script| script.config_id == MONOLITH)
+            .cloned()
+    });
+    let Some(script) = script else {
+        warn!("the Theater act's group has no monolith {MONOLITH}");
+        return;
+    };
+
+    let source = SpawnSource::Gadget(&script);
+    if let Err(error) = spawn_member_with_values(world, group, level, source, &BTreeMap::new()) {
+        warn!("the Theater act's monolith: {error}");
+    }
+}
+
+/// An opponent that cannot spawn leaves its act to `rolecombat win`, so it is never quiet.
+fn bring_in(world: &mut World, group: Entity, level: u32, monsters: &[ActMonster]) {
+    for monster in monsters {
+        let script = monster_script(monster, level);
+        let source = SpawnSource::ScriptMonster {
+            script: &script,
+            born: MonsterBornType::NONE,
+            level_route_id: 0,
+        };
+        if let Err(error) = spawn_member_with_values(world, group, level, source, &BTreeMap::new())
+        {
+            warn!("Theater act opponent {}: {error}", script.monster_id);
+        }
+    }
+}
+
+fn monster_script(monster: &ActMonster, level: u32) -> MonsterScript {
+    let row = &monster.monster;
+    let [x, y, z] = row.pos;
+
+    MonsterScript {
+        config_id: monster.config_id,
+        monster_id: row.monster_id,
+        pos: Vec3::new(x, y, z),
+        rot: Vec3::new(0.0, row.yaw, 0.0),
+        level,
+        area_id: None,
+        room: 0,
+        drop_id: None,
+        drop_tag: None,
+        pose_id: row.pose_id,
+        affix: row.affix_ids.clone(),
+        is_oneoff: false,
+        persistent: false,
+        disable_wander: false,
+        is_elite: false,
+        is_light_config: false,
+        title_id: row.title_id,
+        special_name_id: row.special_name_id,
+        ai_config_id: None,
+        vision_level: None,
+        tag: 0,
+        kill_score: 0,
+        guest_ban_drop: 0,
+        ban_excel_drop: true,
+        climate_area_id: 0,
+        server_global_values: BTreeMap::new(),
+        mark_flag: 0,
+    }
+}
+
+/// Counts the kill for the act's targets and brings in who follows.
+fn on_monster_died(world: &mut World, event: &MonsterDied) {
+    let Some(mut stage) = world.get_mut::<ActStage>(event.scene) else {
+        return;
+    };
+    if event.group_id != stage.fight.group || !stage.fight.waves.is_alive(event.config_id) {
+        return;
+    }
+
+    let next = stage.fight.waves.gone(event.config_id);
+    let (player, group) = (stage.player, stage.group);
+    let level = stage.fight.monster_level;
+    count_kill(world, player);
+    if is_running(world, event.scene) {
+        bring_in(world, group, level, &next);
+    }
+}
+
+/// The act settles as its challenge ended: a timed act is won by its countdown too.
+fn on_challenge_finished(world: &mut World, event: &ChallengeFinished) {
+    if event.index != ACT_CHALLENGE || event.result == ChallengeResult::Pause {
+        return;
+    }
+
+    let Some(scene) = scene_entity(world, event.scene_id) else {
+        return;
+    };
+    let Some(stage) = world.get::<ActStage>(scene) else {
+        return;
+    };
+    if stage.fight.group != event.group_id {
+        return;
+    }
+
+    let (player, group, rule) = (stage.player, stage.group, stage.fight.rule);
+    // Leaving the scene or restarting it fails the challenge as well, and that settles nothing.
+    let stands_here = dungeon_of(world, player) == Some(scene) && !is_restarting(world, scene);
+    if !stands_here || !is_running(world, scene) || !act_under_way(world, player) {
+        return;
+    }
+
+    let result = ActResult {
+        use_time: event.time_cost_s,
+        guard_hp: guard_hp(world, group),
+    };
+    if let Some(mut stage) = world.get_mut::<ActStage>(scene) {
+        stage.result = Some(result);
+    }
+
+    if event.result == ChallengeResult::Success || rule == ActRule::Timed {
+        clear_opponents(world, group);
+        settle(world, scene, DungeonOutcome::Success);
+    } else {
+        settle(world, scene, DungeonOutcome::Fail(FailReason::Challenge));
+    }
+}
+
+/// The whole team fell in an act, which is lost: the client shows no die prompt there.
 ///
-/// Those a wave spawned stay.
-fn clear_monsters(world: &mut World, group: Entity) {
+/// False elsewhere, where the dungeon's own prompt answers.
+pub(in crate::seam) fn team_fell(world: &mut World, player: Entity) -> bool {
+    let Some(scene) = dungeon_of(world, player) else {
+        return false;
+    };
+    if !is_of_type(world, scene, ROLE_COMBAT_DUNGEON) {
+        return false;
+    }
+
+    // Before its challenge stops, as a timed act would be won by that.
+    settle(world, scene, DungeonOutcome::Fail(FailReason::AllDead));
+    if let Some(group) = world.get::<ActStage>(scene).map(|stage| stage.group)
+        && let Err(error) = challenge::stop(world, group, ACT_CHALLENGE, false)
+    {
+        debug!("a fallen team's act had no challenge to stop: {error}");
+    }
+
+    true
+}
+
+/// The monolith's percent left, 0 without one.
+fn guard_hp(world: &World, group: Entity) -> u32 {
+    let monolith = world
+        .get::<GroupMembers>(group)
+        .and_then(|members| members.get(MemberKind::Gadget, MONOLITH));
+    let Some(props) = monolith.and_then(|monolith| world.get::<FightProps>(monolith)) else {
+        return 0;
+    };
+
+    let max = props.max_hp();
+    if max <= 0.0 {
+        return 0;
+    }
+
+    (props.cur_hp() / max * 100.0).clamp(0.0, 100.0) as u32
+}
+
+/// Whoever still stands once a countdown wins the act leaves.
+fn clear_opponents(world: &mut World, group: Entity) {
     let monsters: Vec<Entity> = world
         .get::<GroupMembers>(group)
         .map(|members| {
             members
                 .of_kind(MemberKind::Monster)
                 .map(|(_, member)| member)
-                .filter(|member| world.get::<WaveMonster>(*member).is_none())
                 .collect()
         })
         .unwrap_or_default();
@@ -164,142 +308,53 @@ fn clear_monsters(world: &mut World, group: Entity) {
     }
 }
 
-fn spawn(world: &mut World, scene: Entity, monster: &RoleCombatActMonster, wave: u32) -> bool {
-    let Some(group) = find_or_load_group(world, scene, monster.group_id) else {
-        warn!("the Theater act scene has no group {}", monster.group_id);
-        return false;
-    };
-
-    spawn_in(world, group, monster, wave)
+/// A restart holds until its players arrive again.
+fn is_restarting(world: &World, scene: Entity) -> bool {
+    world
+        .get::<DungeonScene>(scene)
+        .is_some_and(|instance| instance.reset_ban)
 }
 
-/// The group's own entry for the spot, with the row's monster, level and affixes.
-fn spawn_in(world: &mut World, group: Entity, monster: &RoleCombatActMonster, wave: u32) -> bool {
-    let entry = world.get::<Group>(group).and_then(|held| {
-        held.script
-            .monsters
-            .iter()
-            .find(|script| script.config_id == monster.config_id)
-            .cloned()
-    });
-    let Some(mut script) = entry else {
-        warn!(
-            "group {} has no monster {} for the Theater act",
-            monster.group_id, monster.config_id
-        );
-        return false;
-    };
-
-    script.monster_id = monster.monster_id;
-    script.level = monster.level;
-    script.affix.clone_from(&monster.affix_ids);
-
-    if let Some(existing) = world
-        .get::<GroupMembers>(group)
-        .and_then(|members| members.get(MemberKind::Monster, monster.config_id))
-    {
-        remove_member(world, existing, RemoveMode::Silent);
-    }
-
-    let source = source(&script);
-    match spawn_member_with_values(world, group, script.level, source, &BTreeMap::new()) {
-        Ok(spawned) => {
-            world.entity_mut(spawned).insert(WaveMonster(wave));
-            true
-        }
-        Err(error) => {
-            warn!("Theater act monster {}: {error}", monster.config_id);
-            false
-        }
-    }
-}
-
-fn source(script: &MonsterScript) -> SpawnSource<'_> {
-    SpawnSource::ScriptMonster {
-        script,
-        born: MonsterBornType::NONE,
-        level_route_id: 0,
-    }
-}
-
-/// A wave monster's group unloading keeps it in the wave, for the reload to bring it back.
-fn on_leaving(world: &mut World, entity: Entity) {
-    let (Some(&WaveMonster(wave)), Some(from), Some(in_scene)) = (
-        world.get::<WaveMonster>(entity),
-        world.get::<FromGroup>(entity),
-        world.get::<InScene>(entity),
-    ) else {
-        return;
-    };
-
-    let unloading = world
-        .get::<Group>(from.group)
-        .is_some_and(|group| group.life == GroupLife::Unloading);
-    if unloading {
-        return;
-    }
-
-    let left = WaveMonsterLeft {
-        scene: in_scene.scene,
-        wave,
-        group_id: from.group_id,
-        config_id: from.config_id,
-    };
-    emit(world, left);
-}
-
-fn on_monster_died(world: &mut World, event: &MonsterDied) {
-    let Some(mut stage) = world.get_mut::<ActStage>(event.scene) else {
-        return;
-    };
-    if stage.waves.gone(event.group_id, event.config_id) {
-        after_wave(world, event.scene, Gone::Died);
-    }
-}
-
-fn on_wave_monster_left(world: &mut World, event: &WaveMonsterLeft) {
-    let Some(mut stage) = world.get_mut::<ActStage>(event.scene) else {
-        return;
-    };
-    if stage.wave == event.wave && stage.waves.gone(event.group_id, event.config_id) {
-        after_wave(world, event.scene, Gone::Left);
-    }
-}
-
-/// Only a death can win the act.
-///
-/// A last wave that left without one leaves it unsettled.
-fn after_wave(world: &mut World, scene: Entity, last: Gone) {
-    let Some(mut stage) = world.entity_mut(scene).take::<ActStage>() else {
-        return;
-    };
-    if fight_next_wave(world, scene, &mut stage) == NextWave::Fighting {
-        world.entity_mut(scene).insert(stage);
-        clear_scene_monsters(world, scene);
-        return;
-    }
-
-    match last {
-        Gone::Died => win(world, scene, stage.player),
-        Gone::Left => warn!("the Theater act's last wave left without dying, so it is not won"),
-    }
-}
-
-/// As `rolecombat win`: only a fight still under way in a dungeon not settled yet.
-fn win(world: &mut World, scene: Entity, player: Entity) {
-    let running = world.get::<DungeonScene>(scene).is_some_and(|instance| {
+fn is_running(world: &World, scene: Entity) -> bool {
+    world.get::<DungeonScene>(scene).is_some_and(|instance| {
         matches!(
             instance.phase,
             DungeonPhase::Created | DungeonPhase::Running
         )
-    });
-    if running && act_under_way(world, player) {
-        settle(world, scene, DungeonOutcome::Success);
-    }
+    })
 }
 
-fn on_settled(world: &mut World, event: &DungeonSettled) {
-    if let Ok(mut scene) = world.get_entity_mut(event.scene) {
-        scene.remove::<ActStage>();
+#[cfg(test)]
+mod tests {
+    use super::super::tests::{ACT_GROUP, first_fight};
+    use super::*;
+
+    fn challenge_of(rule: ActRule, time_limit: u32) -> (ChallengeId, Vec<u32>) {
+        let fight = ActFight { rule, time_limit, kill_time: 15, ..first_fight() };
+
+        act_challenge(&fight)
+    }
+
+    #[test]
+    fn each_kind_of_act_begins_the_challenge_that_judges_it() {
+        let group = ACT_GROUP.0;
+
+        assert_eq!(challenge_of(ActRule::Clear, 0), (KILL_ALL, vec![group, 1]));
+        assert_eq!(
+            challenge_of(ActRule::Clear, 180),
+            (KILL_ALL_IN_TIME, vec![180, group, 1])
+        );
+        assert_eq!(
+            challenge_of(ActRule::Timed, 120),
+            (KILL_ALL_IN_TIME, vec![120, group, 1])
+        );
+        assert_eq!(
+            challenge_of(ActRule::Guard, 200),
+            (GUARD, vec![200, group, MONOLITH.0, 0, 15])
+        );
+        assert_eq!(
+            challenge_of(ActRule::Survive, 360),
+            (SURVIVE, vec![360, 15])
+        );
     }
 }

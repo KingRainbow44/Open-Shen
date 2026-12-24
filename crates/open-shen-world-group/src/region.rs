@@ -21,6 +21,7 @@ use crate::consts::{EventType, RegionShape};
 use crate::event::{GroupEvent, GroupTarget, PlayerEnteredRegion, RegionMove, raise};
 use crate::group::{FromGroup, Group};
 use crate::load::{GroupReload, scene_groups};
+use crate::region_ability::{RegionAbilityGroups, drop_gone_regions, lend, take_back};
 
 #[derive(Component, Clone, Debug, PartialEq)]
 pub struct ScriptRegion {
@@ -35,6 +36,7 @@ pub struct ScriptRegion {
     pub reload_groups: bool,
     /// The script's `vision_type_list`, held by a player while its avatar stands inside.
     pub vision_types: BTreeSet<u32>,
+    pub ability_groups: RegionAbilityGroups,
 }
 
 /// A non-avatar entity a player drives.
@@ -88,6 +90,7 @@ impl ScriptRegion {
             points: script.point_array.clone(),
             reload_groups: script.is_trigger_reload_group,
             vision_types: script.vision_type_list.iter().copied().collect(),
+            ability_groups: RegionAbilityGroups::from_script(script),
         })
     }
 
@@ -158,6 +161,7 @@ pub fn update_regions(
     let released = std::mem::take(&mut world.resource_mut::<ReleasedControls>().0);
     drop_departed(world, &released);
     drop_gone_vision_regions(world);
+    drop_gone_regions(world);
     if candidates.is_empty() {
         return;
     }
@@ -307,6 +311,18 @@ fn move_vision_types(world: &mut World, region: Entity, avatar: Entity, movement
     match movement {
         RegionMove::Enter => add_region_group_vision_types(world, player, region, types, mutex),
         RegionMove::Leave => del_region_group_vision_types(world, player, region, mutex),
+    }
+}
+
+/// Avatars only. A switched avatar hands over without a move, so the groups stay.
+fn move_ability_groups(world: &mut World, region: Entity, avatar: Entity, movement: RegionMove) {
+    let Some((player, _)) = owner_of(world, avatar) else {
+        return;
+    };
+
+    match movement {
+        RegionMove::Enter => lend(world, player, region),
+        RegionMove::Leave => take_back(world, player, region),
     }
 }
 
@@ -463,6 +479,7 @@ fn update_membership(
     let avatar = candidate.kind == EntityCategory::Avatar;
     if avatar {
         move_vision_types(world, region, candidate.entity, movement);
+        move_ability_groups(world, region, candidate.entity, movement);
     }
 
     let reloads = world
@@ -591,6 +608,7 @@ mod tests {
             ],
             reload_groups: false,
             vision_types: BTreeSet::new(),
+            ability_groups: RegionAbilityGroups::default(),
         }
     }
 

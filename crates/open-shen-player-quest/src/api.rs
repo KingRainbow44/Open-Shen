@@ -546,11 +546,11 @@ pub fn is_quest_finished(world: &World, player: Entity, quest: QuestId) -> bool 
 
 /// A rewind step with no accept row: a rollback to it, at a login too, removes it for good.
 pub fn rollback_removes(world: &World, quest: QuestId) -> bool {
-    tables(world)
-        .quest()
-        .subs
-        .get(quest)
-        .is_some_and(|row| row.is_rewind && row.accept.is_none())
+    let data = tables(world);
+    let quests = data.quest();
+    let row = quests.subs.get(quest);
+
+    row.is_some_and(|row| row.is_rewind && row.accept.is_none()) && !quests.starts_from_page(quest)
 }
 
 /// A rewind step whose accept conds fail now.

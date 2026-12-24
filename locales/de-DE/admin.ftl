@@ -75,6 +75,7 @@ admin-quest-block-no-exhibition-data = Ausstellung { $id } hat keine Daten
 admin-quest-block-unknown-type = dieser Server kann { $name } nicht lesen
 admin-quest-block-unsupported = dieser Server führt { $handler } nicht aus
 admin-quest-block-needs-plugin = { $handler } braucht das Plugin { $plugin }
+admin-quest-block-holds-player = Schritt { $quest } hat keine Annahmedaten, und die Schritte davor sperren etwas, das sie nie wieder freigeben
 admin-quest-accepted = Auftrag { $quest } angenommen.
 admin-quest-rewind-no-row = Auftrag { $quest } ist ein Rücksprung-Schritt ohne Annahmezeile, daher verwirft ihn ein erneuter Login oder ein Zurücksetzen.
 admin-quest-rewind-conds-fail = Auftrag { $quest } ist ein Rücksprung-Schritt, dessen Annahmebedingungen nicht erfüllt sind, daher verwirft ihn ein erneuter Login oder ein Zurücksetzen.

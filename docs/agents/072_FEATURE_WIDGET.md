@@ -2040,3 +2040,8 @@ In-game checks live in `docs/CATALOGUE.md` (10, the FEA features) under the feat
   (0x150EDF4D0) that the quick slot list reply handler (0x14CCAFBF0) feeds its list and
   `EHHHNEBOJIL`, so `AllWidgetDataNotify.EHHHNEBOJIL` is mapped at 340 and the relogged
   wheel gets `quick_list_extra` back.
+- [12-24-2026] (07:00:00) On `fix/placed-widgets`: `ToyCreateGadgetBase` is a gadget creator now, against
+  the 12-03 entry. The 7.3 client's placing widget (`DJBKOLMFNLM`, 0x14B58E5F0) takes any config of that
+  class or one under it; the 3.4 server's missing widget says nothing about these later items. So 220098
+  (`EIDINCDAEMB`, a subclass with no field), 220106, 220121 and 220138 are placed as the teapot is.
+  220088 stays without a kind: its `doBagType` is `None`. In-game: FEA-189.
