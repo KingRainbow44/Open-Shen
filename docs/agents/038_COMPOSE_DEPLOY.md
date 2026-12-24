@@ -125,7 +125,7 @@ those files.
   password logins from one tester lock out password logins for all of them (agent).
 - No health check sets `start_interval`: it needs Docker Engine 25 or later, and the files keep
   to what any Compose 2 release reads (Depends on).
-- The game's health check has `start_period: 60s`: its ping answers only once the pack is loaded.
+- The game's health check has `start_period: 180s`: its ping answers only once the pack is loaded.
 - The dockerignore also drops `data/` and `pack/`, the example config's SQLite and pack folders,
   so a pack inside the checkout never enters the build context.
 - The `docker compose config -q` step lives in `.github/workflows/ci.yml` (CI gate below) and
