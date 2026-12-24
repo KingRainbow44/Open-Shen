@@ -11,6 +11,7 @@ pub mod persist;
 pub mod proto;
 pub mod records;
 pub mod region;
+pub mod region_ability;
 pub mod scripts;
 pub mod spawn;
 pub mod suite;

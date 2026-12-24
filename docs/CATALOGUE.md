@@ -4087,6 +4087,20 @@ Crates: world-group (`region.rs`). Plans: 046. Milestones: M2, M5.
     `leaving_the_big_region_clears_the_eye_point_after_its_group_unloads`
   - [ ] **In-game:** during an eye point puzzle (group 133304042, scene 3), walk the avatar out of
     the big region; the view snaps back to the avatar at once.
+- [x] **WLD-448** A region lends the ability groups its `ability_group_list` and
+  `team_ability_group_list` name while the player's avatar stands inside, as official
+  `Region::procAbilityGroups`: a switch inside keeps them, a despawned region takes them back, and so
+  does leaving unless another region around the avatar lists the same group. One another system held
+  first stays.
+  - crates: world-group (`region_ability.rs`), lua; plan: 100
+  - unit-tested: world-group `a_regions_ability_groups_are_held_only_inside`,
+    `a_group_two_regions_list_stays_until_the_last_is_left`,
+    `a_group_held_before_the_region_outlives_it`, `a_despawned_region_takes_its_groups_back`; lua
+    `group_extraction_reads_points_and_region_lists`
+  - [ ] **In-game:** `tp @s 691 281 6137 3` (group 133316045); the team holds
+    `Team_TMHY_Drum_Play` inside the region and loses it on walking out, and an avatar switch inside
+    keeps it.
+  - [ ] **In-game:** play the drum there; its notes show and the puzzle answers.
 - [x] **WLD-449** Ability Lua calls of type `LevelBankZoneContainsGroup` reach every loaded group of
   the scene: a `ServerLuaCall` runs in those that define the function, a `ServerLuaTriggerEvent`
   notifies those with a trigger of that source. No client table ties a level bank to its groups, and

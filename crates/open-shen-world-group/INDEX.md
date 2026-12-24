@@ -144,6 +144,8 @@ and the save parts.
   regions, region vision type lists (filtered by the scene's mutex table), `dummy_region`,
   `hold_eye_point` and `EyeBigRegion` (the big region copy the eye point check reads, so it
   outlives the group's unload).
+- `src/region_ability.rs`: `RegionAbilityGroups`, a region's two ability group lists, lent to the
+  player whose avatar stands inside and taken back on the way out or as the region despawns.
 - `src/scripts/gather_points.rs`: `GatherPoints`, every gather point of a scene's non-dynamic groups
   by `point_type`.
 - `src/scripts/mod.rs`: `SceneScripts`, `SceneGroups` (with its `GatherPoints` and
