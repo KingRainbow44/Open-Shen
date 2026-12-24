@@ -18,7 +18,7 @@ thiserror = { workspace = true }
 tracing = { workspace = true }
 
 [dev-dependencies]
-open-shen-proto = { workspace = true, features = ["v72"] }
+open-shen-proto = { workspace = true, features = ["v72", "v73"] }
 
 [lints]
 workspace = true

@@ -101,7 +101,8 @@ authorities read.
   `PhlogistonChanged` for the frigid tick's player, `VehiclePhlogistonChanged` for its holder on
   target `Vehicle` (`phlogiston.rs`), Nod-Krai's `SingleMagnetMixin`, `MixedMagnetMixin`,
   `AbsorbThrowMixin`, `AbsorbThrowGadgetMixin` and `PluginMoveAbsorberGadgetMixin`, whose holds are
-  `SGV_` values on both ends (`hold.rs`),
+  `SGV_` values on both ends, and `LunarisLinkManagerMixin`, whose links are values on each tied
+  plant (`hold.rs`),
   `FieldEntityCountChangeMixin` and `ScenePropSyncMixin`,
   kept only for their recover info (`recover.rs`), the
   element, shield bar, elite and global shields (`shield.rs`, with official

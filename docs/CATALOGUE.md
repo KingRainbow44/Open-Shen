@@ -6432,6 +6432,16 @@ Crates: world-gadget (`client.rs`, `ability/mod.rs`, `ability/kill_self.rs`, `ab
     `a_team_and_what_it_carries_name_each_other_until_the_throw`
   - [ ] **In-game:** in the Pohjola (areas 73 to 75) pick a moon plant up, throw it at an altar; it stays on
     the altar and the altar lights up.
+- [x] **WLD-467** Moon plants and firefly trees tied to each other: each one keeps which plant comes
+  before it in the chain (`SGV_LunarisLink_LastLinkTarget_0` and `_1`, its id in halves), that one's
+  point (`SGV_LunarisLink_LastLinkPoint_Index`) and its own (`SGV_LunarisLink_SelfLinkPoint_Index`);
+  the first and a cut one name none. Everyone in the scene is told, and a script reads a link with
+  `GetGadgetAbilityFloatValue`.
+  - crates: world-ability (`exec/mixins/hold.rs`), resources
+  - unit-tested: world-ability `a_tied_moon_plant_names_the_one_before_it_until_it_is_cut`,
+    `a_7_3_link_names_the_plant_before_it_not_the_one_after`, `a_chain_past_the_limit_ties_nothing`
+  - [ ] **In-game:** with step 7609812 running, tie the firefly trees at 5194 11 9822 and 5217 12 9829
+    to each other; the line between them stays, the way opens and the step ends.
 
 ### 4.7 Platforms, routes and seelies
 Crates: world-gadget (`platform/mod.rs`, `platform/route.rs`, `platform/rotation.rs`). Plans: 048. Milestones: M2.

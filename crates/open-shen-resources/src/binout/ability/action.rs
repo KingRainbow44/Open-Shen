@@ -1346,6 +1346,7 @@ pub enum MixinKind {
     GlobalSubShield,
     HumanDragonCollabPickPhlogistonBall,
     LimitHpDebtsByTag,
+    LunarisLinkManager,
     MixedMagnet,
     ModifyBeHitDamage,
     ModifyDamage,
@@ -1373,7 +1374,7 @@ pub enum MixinKind {
 impl MixinKind {
     pub const COUNT: usize = Self::Other as usize + 1;
 
-    pub const SERVER: [Self; 38] = [
+    pub const SERVER: [Self; 39] = [
         Self::AbsorbThrow,
         Self::AbsorbThrowGadget,
         Self::AreaLevelOverride,
@@ -1391,6 +1392,7 @@ impl MixinKind {
         Self::GlobalSubShield,
         Self::HumanDragonCollabPickPhlogistonBall,
         Self::LimitHpDebtsByTag,
+        Self::LunarisLinkManager,
         Self::MixedMagnet,
         Self::ModifyBeHitDamage,
         Self::ModifyDamage,
@@ -1440,6 +1442,7 @@ impl MixinKind {
             Self::GlobalSubShield => "GlobalSubShieldMixin",
             Self::HumanDragonCollabPickPhlogistonBall => "HumanDragonCollabPickPhlogistonBallMixin",
             Self::LimitHpDebtsByTag => "LimitHpDebtsByTagMixin",
+            Self::LunarisLinkManager => "LunarisLinkManagerMixin",
             Self::MixedMagnet => "MixedMagnetMixin",
             Self::ModifyBeHitDamage => "ModifyBeHitDamageMixin",
             Self::ModifyDamage => "ModifyDamageMixin",
@@ -1859,6 +1862,7 @@ impl MixinParams {
             | MixinKind::Debug
             | MixinKind::FieldEntityCountChange
             | MixinKind::GlobalSubShield
+            | MixinKind::LunarisLinkManager
             | MixinKind::MixedMagnet
             | MixinKind::ModifyDamageCount
             | MixinKind::MonsterDefend

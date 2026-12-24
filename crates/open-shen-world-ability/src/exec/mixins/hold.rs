@@ -1,4 +1,4 @@
-//! What Nod-Krai's magnets, carried objects and moon plant stands hold, kept as `SGV_` values.
+//! What Nod-Krai's magnets, carried objects, stands and tied moon plants hold, as `SGV_` values.
 
 use open_shen_ecs::prelude::*;
 use open_shen_proto::game::ability_invoke_entry::AbilityData;
@@ -21,6 +21,13 @@ const OCCUPY_MAGNET_ID: &str = "SGV_NK_SingleMag_OccupyMagnetID_";
 const OCCUPY_AUTH: &str = "SGV_NK_SingleMag_OccupyAuth_";
 /// On a moon plant's stand, followed by the stand's id.
 const STAND_TARGET: &str = "SGV_Occupy_Target";
+
+/// On a moon plant tied into a chain: the plant before it, that one's point and its own.
+const LINK_TARGET: &str = "SGV_LunarisLink_LastLinkTarget";
+const LINK_TARGET_POINT: &str = "SGV_LunarisLink_LastLinkPoint_Index";
+const LINK_OWN_POINT: &str = "SGV_LunarisLink_SelfLinkPoint_Index";
+/// More than any chain, whose plants have 20 points at most.
+const MAX_LINKS: usize = 64;
 
 const LUNARIS_TAG: &str = "LunarisThrow";
 const LUNARIS_CARRY: CarryKeys = CarryKeys {
@@ -268,6 +275,33 @@ pub(super) fn plugin_move_absorber(
     Ok(())
 }
 
+/// A client tied moon plants into a chain, or cut one: the first and a cut one follow nothing.
+pub(super) fn lunaris_link(
+    world: &mut World,
+    ctx: &ExecCtx,
+    mixin: &ConfigMixin,
+    _: MixinSlot,
+) -> Result<(), ExecError> {
+    let AbilityData::AbilityMixinLunarisLinkManager(payload) = ctx.payload else {
+        return Ok(());
+    };
+    if payload.link_info_list.len() > MAX_LINKS {
+        return Err(ExecError::Invalid(mixin.type_name.clone()));
+    }
+
+    for link in &payload.link_info_list {
+        let Some(plant) = neighbour(world, ctx.entity, link.source_entity_id) else {
+            continue;
+        };
+        let (own_point, last_point) = (link.source_point_index, link.last_point_index);
+        write_value(world, plant, LINK_OWN_POINT, own_point as f32);
+        write_entity_id(world, plant, LINK_TARGET, link.last_entity_id);
+        write_value(world, plant, LINK_TARGET_POINT, last_point as f32);
+    }
+
+    Ok(())
+}
+
 /// Ends a carry from either end: the team's, or the carried object's.
 pub(crate) fn stop_carrying(world: &mut World, end: Entity, tag: &str) {
     let keys = CarryKeys::of(tag);
@@ -407,10 +441,12 @@ fn forget_entity_id(world: &mut World, entity: Entity, key: &str, entity_id: u32
 #[cfg(test)]
 mod tests {
     use open_shen_proto::game::{
-        AbilityMixinAbilityPluginMoveAbsorberGadget, AbilityMixinAbsorbThrow,
-        AbilityMixinAbsorbThrowGadget, AbilityMixinMixedMagnet, AbilityMixinSingleMagnet,
-        ServerGlobalValueChangeNotify,
+        AbilityInvocationsNotify, AbilityMixinAbilityPluginMoveAbsorberGadget,
+        AbilityMixinAbsorbThrow, AbilityMixinAbsorbThrowGadget, AbilityMixinLunarisLinkManager,
+        AbilityMixinMixedMagnet, AbilityMixinSingleMagnet, ServerGlobalValueChangeNotify,
+        ability_mixin_lunaris_link_manager as lunaris,
     };
+    use open_shen_proto::{MessageKind, Version};
     use open_shen_resources::{CarryParams, LocalId, MixinKind, Site};
 
     use super::*;
@@ -514,6 +550,29 @@ mod tests {
             self.carry_op(team, tag, ability_mixin_absorb_throw::Op::ThrowOp(op));
         }
 
+        fn link(&mut self, manager: Entity, links: Vec<lunaris::LinkInfo>) {
+            let payload = AbilityMixinLunarisLinkManager {
+                link_info_list: links,
+                ..AbilityMixinLunarisLinkManager::default()
+            };
+            self.send(
+                manager,
+                mixin(MixinKind::LunarisLinkManager, MixinParams::None),
+                AbilityData::AbilityMixinLunarisLinkManager(payload),
+            );
+        }
+
+        /// The plant before `plant` in its chain, that one's point and its own.
+        fn linked(&self, plant: Entity) -> (u32, f32, f32) {
+            let world = &self.stage.harness.world;
+
+            (
+                read_entity_id(world, plant, LINK_TARGET),
+                read_value(world, plant, LINK_TARGET_POINT),
+                read_value(world, plant, LINK_OWN_POINT),
+            )
+        }
+
         fn held(&self, entity: Entity, key: &str) -> u32 {
             read_entity_id(&self.stage.harness.world, entity, key)
         }
@@ -525,6 +584,96 @@ mod tests {
 
     fn slot(kind: MixinKind, id: u32) -> Site {
         mixin(kind, MixinParams::HoldSlot(HoldSlotParams { id }))
+    }
+
+    fn first_link(id: u32) -> lunaris::LinkInfo {
+        lunaris::LinkInfo {
+            source_entity_id: id,
+            source_point_index: 2,
+            ..lunaris::LinkInfo::default()
+        }
+    }
+
+    fn link_after(last_id: u32, id: u32) -> lunaris::LinkInfo {
+        lunaris::LinkInfo {
+            source_point_index: 16,
+            last_entity_id: last_id,
+            last_point_index: 8,
+            ..first_link(id)
+        }
+    }
+
+    #[test]
+    fn a_tied_moon_plant_names_the_one_before_it_until_it_is_cut() {
+        let mut holds = Holds::new();
+        let (manager, first, second) = (holds.thing(), holds.thing(), holds.thing());
+        let (first_id, second_id) = (holds.id(first), holds.id(second));
+
+        holds.link(
+            manager,
+            vec![first_link(first_id), link_after(first_id, second_id)],
+        );
+        assert_eq!(holds.linked(first), (0, 0.0, 2.0));
+        assert_eq!(holds.linked(second), (first_id, 8.0, 16.0));
+
+        holds.link(manager, vec![first_link(second_id)]);
+        assert_eq!(holds.linked(second), (0, 0.0, 2.0));
+    }
+
+    /// One `uint32` field as it stands on the wire.
+    fn field(tag: u8, mut value: u32) -> Vec<u8> {
+        let mut bytes = vec![tag << 3];
+        while value > 0x7F {
+            bytes.push(value as u8 | 0x80);
+            value >>= 7;
+        }
+        bytes.push(value as u8);
+
+        bytes
+    }
+
+    fn nested(tag: u8, content: &[u8]) -> Vec<u8> {
+        let len = u8::try_from(content.len()).unwrap();
+
+        [&[tag << 3 | 2, len], content].concat()
+    }
+
+    #[test]
+    fn a_7_3_link_names_the_plant_before_it_not_the_one_after() {
+        let mut holds = Holds::new();
+        let (manager, before) = (holds.thing(), holds.thing());
+        let (plant, after) = (holds.thing(), holds.thing());
+        let link = [
+            field(5, holds.id(plant)),
+            field(1, 16),
+            field(11, holds.id(before)),
+            field(8, 6),
+            field(12, holds.id(after)),
+            field(15, 4),
+        ];
+        let links = [nested(9, &link.concat()), field(2, 2)].concat();
+        let entry = [field(7, 157), nested(14, &links)].concat();
+
+        let kind = MessageKind::AbilityInvocationsNotify;
+        let cmd_id = Version::V73.cmd_id(kind).unwrap();
+        let packet = Version::V73.decode(cmd_id, &nested(12, &entry)).unwrap();
+        let mut notify = AbilityInvocationsNotify::try_from(packet).unwrap();
+        let payload = notify.invokes.remove(0).ability_data;
+        let site = mixin(MixinKind::LunarisLinkManager, MixinParams::None);
+        holds.send(manager, site, payload);
+
+        assert_eq!(holds.linked(plant), (holds.id(before), 6.0, 16.0));
+    }
+
+    #[test]
+    fn a_chain_past_the_limit_ties_nothing() {
+        let mut holds = Holds::new();
+        let (first, second) = (holds.thing(), holds.thing());
+        let link = link_after(holds.id(first), holds.id(second));
+
+        holds.link(first, vec![link; MAX_LINKS + 1]);
+
+        assert_eq!(holds.linked(second), (0, 0.0, 0.0));
     }
 
     #[test]

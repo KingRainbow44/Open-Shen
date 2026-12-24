@@ -48,7 +48,7 @@ pub use phlogiston::{
 pub use shield::ShieldSourceNumUpdated;
 
 pub(super) fn register(executors: &mut Executors) {
-    let own: [(MixinKind, MixinHooks); 27] = [
+    let own: [(MixinKind, MixinHooks); 28] = [
         (MixinKind::AbsorbThrow, invoke_only(hold::absorb_throw)),
         (
             MixinKind::AbsorbThrowGadget,
@@ -73,6 +73,10 @@ pub(super) fn register(executors: &mut Executors) {
         (MixinKind::GlobalMainShield, shield::GLOBAL_MAIN),
         (MixinKind::GlobalSubShield, shield::GLOBAL_SUB),
         (MixinKind::LimitHpDebtsByTag, debt::LIMIT),
+        (
+            MixinKind::LunarisLinkManager,
+            invoke_only(hold::lunaris_link),
+        ),
         (MixinKind::MixedMagnet, invoke_only(hold::mixed_magnet)),
         (
             MixinKind::ModifySkillCdByModifierCount,
