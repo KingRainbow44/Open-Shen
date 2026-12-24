@@ -1,5 +1,6 @@
 //! The Imaginarium Theater ("role combat" in the client), player side: seasons, casts, the run.
 
+mod echo;
 mod event;
 mod fight;
 mod handlers;
@@ -15,6 +16,11 @@ mod wire;
 use open_shen_ecs::prelude::*;
 use open_shen_player_core::basic::open_state::OpenStateId;
 
+pub use echo::EchoLevelId;
+pub use echo::trial::{
+    EchoEntry, EchoTeam, arrive_in_echo, begin_echo, check_echo, clear_echo_phase, echo_team,
+    echo_waves, leave_echo, next_echo_phase, on_echo_won, restart_echo,
+};
 pub use fight::settle::{ActOutcome, ActReport, on_act_settled};
 pub use fight::target::{ReactionKind, count_kill, count_reaction};
 pub use fight::wave::{ActFight, ActMonster, ActRule, ActWaves, act_fight};
@@ -30,6 +36,8 @@ pub const OPEN_STATE: OpenStateId = OpenStateId(4700);
 
 /// No 3.4 component, and a test pins it to the game's table.
 const RANK_ROLE_COMBAT: LoginRank = LoginRank(7000);
+/// Behind the Theater, pinned like it.
+const RANK_CHAR_MASTER: LoginRank = LoginRank(7100);
 
 /// A season: its row, and how often that ran before.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -51,6 +59,7 @@ fn build(r: &mut Registrar) {
     r.add(open_shen_player_core::PLUGIN);
     r.persist(persist::RUN);
     r.persist(persist::RECORD);
+    r.persist(echo::persist::ECHO);
     r.on_player(PlayerPhase::Login, handlers::on_login);
     r.on_request(handlers::on_open_page);
     r.on_request(handlers::on_trial_avatar_preview);
@@ -67,9 +76,15 @@ fn build(r: &mut Registrar) {
     r.on_request(record::claim::on_take_star_reward);
     r.on_request(record::claim::on_take_reward);
     r.on_request(record::claim::on_take_one_off_reward);
+    r.on_request(echo::handlers::on_take_key);
+    r.on_request(echo::handlers::on_unlock_level);
+    r.on_request(echo::handlers::on_view_level);
+    r.on_request(echo::handlers::on_view_mark);
+    r.on_request(echo::handlers::on_preview);
     r.on_request_fallback(handlers::on_start_fight);
     r.on_request_fallback(handlers::on_quit_stage);
     r.login_notify(RANK_ROLE_COMBAT, handlers::notify_login);
+    r.login_notify(RANK_CHAR_MASTER, echo::handlers::notify_data);
 }
 
 #[cfg(test)]

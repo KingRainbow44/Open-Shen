@@ -600,6 +600,10 @@ and info hooks, and the moderation callout.
   world-gadget's `ReunionPrivilegeRead` over feature-reunion's `privilege_valid`.
 - `reunion_brief.rs`: The always-built `ReunionBriefInfoReq` fallback (official's no-reunion
   reply, `is_activate` false); feature-reunion's own handler replaces it when registered.
+- `role_combat/echo/mod.rs`: With feature-role-combat, an Envisaged Echoes stage: the start, restart and
+  next phase requests, the character and lent companions fielded and recalled, and the settle's detail.
+- `role_combat/echo/stage.rs`: A phase's waves in its scene: each spawned once the last is gone, the last
+  of them winning the phase or the stage.
 - `role_combat/mod.rs`: With feature-role-combat, `RoleCombatStartFightReq` entering `act_dungeon`'s
   dungeon from where the player stands (from the lounge through world-dungeon's `enter_from`, so
   the act's quits go back into it) and marking it with `begin_act`, `RoleCombatQuitStageReq`

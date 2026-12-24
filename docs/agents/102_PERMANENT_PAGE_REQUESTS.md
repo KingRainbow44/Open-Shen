@@ -192,8 +192,7 @@ it, and a relog's rollback puts it back without them (`QuestTables::starts_from_
 
 ## Envisaged Echoes and the level-up plan
 
-The Echoes (`CharMaster*`) are written and wait for their port to the rebuilt Theater; their tables are read
-already. The level-up plan is decoded and named, not built: a plan per
+Echoes are in 082 "Envisaged Echoes". The level-up plan is decoded and named, not built: a plan per
 character (character level, weapon level, talent levels where 0 is automatic, skills), at most 4
 (`TrainingGuideGlobalExcelConfigData` `CBMPPPNEOPF`), sent whole at login and on each change.
 

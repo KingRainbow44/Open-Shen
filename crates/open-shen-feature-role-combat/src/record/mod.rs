@@ -5,6 +5,7 @@ pub(crate) mod claim;
 use open_shen_ecs::prelude::*;
 
 use crate::ScheduleId;
+use crate::echo;
 use crate::handlers::current_season;
 use crate::run::{RoleCombat, Run};
 
@@ -70,6 +71,7 @@ pub(crate) fn close_run(world: &mut World, player: Entity) {
     let mut record = record_of(world, player, run.schedule);
     record.count(&run);
     world.entity_mut(player).insert(record);
+    echo::handlers::on_run_ended(world, player, run.schedule, run.won_rounds);
 }
 
 /// The record as `schedule` sees it.

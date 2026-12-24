@@ -9951,6 +9951,31 @@ Crates: feature-tower (`settle/mod.rs`, `settle/reward.rs`, `watchers.rs`), game
   - [x] **In-game:** clear floor 2 chamber 3 without any avatar taking damage; achievement 82047 shows as complete. Clear it again after taking a hit on an account without it; it stays open.
   - [x] **In-game:** clear floor 2 chamber 2 with the guarded gadget never hit; achievement 82050 shows as complete.
 
+### 8.18 Envisaged Echoes
+Crates: feature-role-combat (`echo/`), game seam (`role_combat/echo/`). Plans: 082, 102. Milestones: M8.
+- [x] **DUN-122** Envisaged Echoes, the character challenges of the Theater's lounge: an ended run's best
+  act opens the season's two keys, a key is claimed up to 4 held, 2 keys unlock a stage, and a stage takes
+  its character (level 90, friendship 8) with the companions it lends into its dungeon, through its phases
+  and waves; the first clear pays the character's Echo. Again and a stage left between two phases go on
+  from the phase reached until the first clear. Saved in `feature-role-combat/echo`.
+  - unit-tested: feature-role-combat `a_key_opens_at_its_act_and_is_taken_once`,
+    `a_key_past_the_held_limit_is_refused_and_stays_untaken`,
+    `a_new_season_forgets_the_old_one_s_acts_and_unclaimed_keys`, `a_worse_run_keeps_the_season_s_best_act`,
+    `unlocking_a_stage_pays_its_keys_once`, `a_stage_resumes_after_its_cleared_phase_until_its_first_clear`,
+    `a_phase_without_waves_is_passed_over_unless_the_stage_has_none`, `a_locked_stage_cannot_be_entered`,
+    `a_character_below_the_level_or_friendship_needed_cannot_enter`,
+    `a_stage_fields_its_character_and_the_companions_it_lends`,
+    `the_first_clear_pays_the_reward_that_gives_only_the_echo`,
+    `a_surrendered_run_opens_the_keys_its_acts_reach`, `echo_progress_survives_its_save_part`; game
+    `an_unlocked_echo_fields_its_character_and_only_its_win_has_an_end_page`
+  - partial: 21 of 25 stages can be won, on inferred waves and without a time limit (server data, 079
+    "Envisaged Echoes stage scenes")
+  - [ ] **In-game:** end a Theater run at act 6 or later, open the canvas in the lounge and claim the key;
+    the key count rises by one with its item hint, and a relog keeps it.
+  - [ ] **In-game:** with 2 keys and Kazuha at level 90 and friendship 8, unlock stage 9 and start it; the
+    loading screen clears into dungeon 10009 with Kazuha and the lent companions, the waves come, the
+    banner between the phases leads into the second, and the end page shows the clear time and the Echo as a first clear.
+
 ## 9. Quests, talks, commissions, watchers and achievements
 Crates: player-quest, script-player-quest, player-watcher, feature-achievement, game (seam `quest/mod.rs`, `quest/entity.rs`, `quest/exec.rs`, `quest/transmit.rs`, `watcher.rs`, `achievement.rs`). Plans: 058, 059, 060, 061, 067, 080 (053 for the quest `ScriptLib` bindings, 032 for the seam). Milestones: M5 (quests, talks, commissions, watchers), M7 (domain watcher kinds), M8 and later (achievements, the Archive, the later handler and watcher stages).
 
