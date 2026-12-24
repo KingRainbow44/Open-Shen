@@ -3998,3 +3998,18 @@ under its own feature (QST-214 for `PRESENT_AT_SPECIFIC_SCENE`, and so on).
   `change_scene_tag_adds_the_first_list_and_removes_the_second_in_each_tags_scene` and
   `a_dungeon_mirror_lock_lends_only_in_its_dungeon_and_ends_as_the_player_leaves_it`. In-game: QST-76
   and QST-77.
+- [12-24-2026] (03:15:00) Lent teams kept on `fix/trial-team-kept`. The end of a drain took back every
+  trial avatar a running step's begin exec lent, unless the exec was `GRANT_TRIAL_AVATAR`: 32 steps
+  that lend a locked team lost it in the drain that started them (seen in game at 703311).
+  - `is_kept` asks `lends` of each begin exec now: the plain grant, the two `_AND_LOCK_TEAM` grants, their
+    V2 forms and the two mirror locks.
+  - A finished step's team stays, as before, for the step whose exec takes it back: 4007316 lends four
+    that 4007317 removes, 703316 a team that 703317 unlocks.
+  - A step that fails or is rolled back loses its team, and the lock with it: 4007316 and 7726205 fail with
+    no unlock of their own, which left a locked team of nobody.
+  - The lock is unsaved, so a relog in the step unlocks the team; a mirror team leaves with it. The step
+    started again by the login rollback lends again: `grant_for_lock` takes the step's own trial avatar
+    where it is still there, which a second grant refuses.
+  Tests `every_exec_that_lends_at_the_start_keeps_its_team_until_the_main_takes_it_back`,
+  `a_lent_team_goes_and_its_lock_with_it_as_the_step_fails_or_is_rolled_back` and
+  `a_step_started_again_after_a_relog_has_its_locked_team_again`. In-game: QST-69 and QST-76.

@@ -193,6 +193,33 @@ pub(crate) const BEGIN_TRIAL: QuestId = QuestId(91601);
 const BEGIN_TRIAL_MAIN: MainQuestId = MainQuestId(916);
 /// Accepted once `BEGIN_TRIAL` finished, and its finish exec removes `TRIAL`.
 pub(crate) const BEGIN_TRIAL_END: QuestId = QuestId(91602);
+/// In front of the `lending_step`s of its main, all accepted only by a GM.
+pub(crate) const BEFORE_LENDING: QuestId = QuestId(98201);
+pub(crate) const LENDING_MAIN: MainQuestId = MainQuestId(982);
+/// The dungeon the dungeon mirror lock of `LENDERS` names.
+pub(crate) const LENDING_DUNGEON: u32 = 177;
+/// Each exec that can lend trial avatars as a step starts, with its params.
+pub(crate) const LENDERS: [(QuestExecType, &[&str]); 7] = [
+    (QuestExecType::GrantTrialAvatar, &["1", "1"]),
+    (QuestExecType::GrantTrialAvatarAndLockTeam, &["1", "1"]),
+    (
+        QuestExecType::GrantTrialAvatarAndLockTeamV2,
+        &["1", "1", "1"],
+    ),
+    (
+        QuestExecType::GrantTrialAvatarBatchAndLockTeam,
+        &["1,2", "1"],
+    ),
+    (
+        QuestExecType::GrantTrialAvatarBatchAndLockTeamV2,
+        &["1", "1,2", "1"],
+    ),
+    (QuestExecType::LockMirrorAvatarTeam, &["1,2", "1", "3"]),
+    (
+        QuestExecType::LockDungeonMirrorAvatarTeam,
+        &["1,2", "1", "1", "1", "177"],
+    ),
+];
 /// Accepted only by a GM: its finish exec lends `TRIAL` as 601623 lends 187 and 188.
 pub(crate) const MIRROR_QUEST: QuestId = QuestId(92301);
 pub(crate) const MIRROR_MAIN: MainQuestId = MainQuestId(923);
@@ -824,6 +851,7 @@ pub(crate) fn test_tables() -> QuestTables {
     subs.extend(dungeon_subs(&state, &level));
     subs.extend(begin_trial_subs(&state));
     subs.push(mirror_sub(&state));
+    subs.extend(lending_subs(&state));
     subs.extend(task_subs(&state, &level));
     subs.extend(rollback_subs(&state));
     subs.extend(leave_scene_subs(&state));
@@ -1088,6 +1116,7 @@ pub(crate) fn test_tables() -> QuestTables {
         main_row(DUNGEON_AFTER_MAIN, PlayMode::All),
         main_row(BEGIN_TRIAL_MAIN, PlayMode::All),
         main_row(MIRROR_MAIN, PlayMode::All),
+        main_row(LENDING_MAIN, PlayMode::All),
         main_row(GAIN_MAIN, PlayMode::All),
         main_row(PRESENT_MAIN, PlayMode::All),
         main_row(LUA_MAIN, PlayMode::All),
@@ -2400,6 +2429,36 @@ fn begin_trial_subs(state: &dyn Fn(QuestId, QuestState) -> Vec<QuestCond>) -> Ve
     remove.finish_exec = vec![trial_exec(QuestExecType::RemoveTrialAvatar)];
 
     vec![grant, remove]
+}
+
+/// The step whose begin exec is `LENDERS[index]`.
+pub(crate) fn lending_step(index: usize) -> QuestId {
+    QuestId(BEFORE_LENDING.0 + 1 + index as u32)
+}
+
+fn lending_subs(state: &dyn Fn(QuestId, QuestState) -> Vec<QuestCond>) -> Vec<SubQuestRow> {
+    let gm_only = || state(QuestId(4242), QuestState::Finished);
+    let mut before = sub(BEFORE_LENDING, LENDING_MAIN, 1, gm_only());
+    before.is_rewind = true;
+    let mut subs = vec![before];
+    for (index, (kind, params)) in LENDERS.iter().enumerate() {
+        let mut step = sub(
+            lending_step(index),
+            LENDING_MAIN,
+            2 + index as u32,
+            gm_only(),
+        );
+        if let Some(accept) = &mut step.accept {
+            accept.begin_exec = vec![QuestExec {
+                kind: TypeName::Known(*kind),
+                params: params.iter().map(|param| Box::from(*param)).collect(),
+            }];
+        }
+        step.is_rewind = true;
+        subs.push(step);
+    }
+
+    subs
 }
 
 fn mirror_sub(state: &dyn Fn(QuestId, QuestState) -> Vec<QuestCond>) -> SubQuestRow {

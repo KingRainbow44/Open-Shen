@@ -275,8 +275,8 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
   sibling's; the table runs `UNLOCK_AVATAR_TEAM` for `UNLOCK_AVATAR_TEAM_V2`), and
   `clear_ended_trials` (official
   `checkAndClearInvalidTrialAvatar`: a trial avatar stays while its granting step is finished in
-  a running main, or unfinished when its begin exec granted it; a mirror loan of an ended main
-  released first), run with notifies after each quest op drain and silently at `Login`, after
+  a running main, or unfinished when a begin exec of any lending kind lent it; the team lock of one
+  that goes is released too, and a mirror loan of an ended main first), run with notifies after each quest op drain and silently at `Login`, after
   `clear_loan_on_login`.
 - `exec/world/deferred.rs`: The assumed dungeon-bound execs: the five `DEFERRED_DUNGEON_*` execs (a
   dungeon, then the params of the group suite, weather area, group Lua or scene tag exec) and
