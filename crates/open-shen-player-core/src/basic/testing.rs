@@ -285,6 +285,7 @@ pub(crate) const ROWLESS_TRIAL: TrialId = TrialId(903);
 pub(crate) const LUMINE_TRIAL: TrialId = TrialId(904);
 /// Made up: Aether on the chosen traveler's current depot, as 7.2's `trialSkillDepotId` of the id.
 pub(crate) const TRAVELER_DEPOT_TRIAL: TrialId = TrialId(905);
+pub(crate) const TRAVELER_ELEMENT_TRIAL: TrialId = TrialId(909);
 /// `OTHER_AVATAR` at 5 with the 3.4 server columns: its own weapon, artifact, talents and skills.
 pub(crate) const SEEDED_TRIAL: TrialId = TrialId(906);
 /// `SEEDED_TRIAL`'s columns at 20 without its artifact, every list flagged to take the template.
@@ -750,6 +751,10 @@ fn trial_rows() -> Vec<TrialAvatarRow> {
         trial_skill_depot_id: AETHER.0,
         ..trial(TRAVELER_DEPOT_TRIAL, AETHER, 5, false)
     };
+    let traveler_element = TrialAvatarRow {
+        trial_skill_depot_id: 2,
+        ..trial(TRAVELER_ELEMENT_TRIAL, AETHER, 5, false)
+    };
 
     let seeded = |id| TrialAvatarRow {
         trial_weapon_param_list: vec![FAVONIUS_SWORD.0, 5],
@@ -783,6 +788,7 @@ fn trial_rows() -> Vec<TrialAvatarRow> {
         trial(ROWLESS_TRIAL, AvatarId(10_000_999), 5, false),
         trial(LUMINE_TRIAL, LUMINE, 5, false),
         traveler_depot,
+        traveler_element,
         seeded(SEEDED_TRIAL),
         templated,
         dynamic,
