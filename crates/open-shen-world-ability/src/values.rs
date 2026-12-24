@@ -86,6 +86,18 @@ impl GlobalValues {
 pub struct ServerGlobalValues(BTreeMap<AbilityKey, f32>);
 
 impl ServerGlobalValues {
+    /// Takes only `SGV_` names.
+    pub fn of_names(values: impl IntoIterator<Item = (String, f32)>) -> Self {
+        let values = values.into_iter();
+        let server = values.filter(|(name, _)| name.starts_with(SERVER_GLOBAL_PREFIX));
+
+        Self(
+            server
+                .map(|(name, value)| (key_hash(&name), value))
+                .collect(),
+        )
+    }
+
     pub fn get(&self, key: AbilityKey) -> Option<f32> {
         self.0.get(&key).copied()
     }

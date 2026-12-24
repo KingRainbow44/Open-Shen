@@ -9452,10 +9452,10 @@ Crates: world-ability (`exec/`, `values.rs`). Plans: 045 (S1 to S3). Milestones:
   - see also: CMB-173, CMB-180
   - [ ] **In-game:** call the train at a call point of Snezhnograd Central, board it, open the train map, pick Rankova and press Travel to Target Station; the train leaves without a jump, carries you there and stops at the platform.
   - [ ] **In-game:** on the way, pick another station; the train goes on to the new one without a jump.
-- [x] **CMB-184** A gadget or monster starts with the `SGV_` server values of its config (`globalValue.initServerGlobalValues`), as official sets them when it creates one: 1,337 gadgets and 48 monsters of 7.3 have one that isn't 0, such as Nod-Krai's magnets, targets with a hit limit and the cabins of a train. A value the group's script names wins (WLD-451).
+- [x] **CMB-184** A gadget or monster starts with the `SGV_` server values of its config (`globalValue.initServerGlobalValues`), as official sets them when it creates one: 1,337 gadgets and 48 monsters of 7.3 have one that isn't 0, such as Nod-Krai's magnets, targets with a hit limit and the cabins of a train. A value the group's script names wins (WLD-451), and so does one the ability that creates the gadget hands it, such as a train door's number or a calamity crystal's size.
   - plan: 044
-  - crates: resources (`binout/entity/mod.rs`), world-ability (`values.rs`, `grant/mod.rs`)
-  - unit-tested: resources `a_gadget_config_reads_the_server_values_it_starts_with`; world-ability `a_gadget_and_a_monster_start_with_their_configs_server_values`, `a_scripts_server_value_beats_the_configs`
+  - crates: resources (`binout/entity/mod.rs`), world-ability (`values.rs`, `grant/mod.rs`), world-gadget (`ability/mod.rs`)
+  - unit-tested: resources `a_gadget_config_reads_the_server_values_it_starts_with`; world-ability `a_gadget_and_a_monster_start_with_their_configs_server_values`, `a_scripts_server_value_beats_the_configs`; world-gadget `create_gadget_hands_its_values_over_the_configs_and_skips_what_nothing_holds`
   - [ ] **In-game:** call the train in Snezhnaya, board it and go to the cab; the steering panel, worktop and tables stand there, and the panel's prompt opens the train map with "Travel to Target Station" (CMB-181).
   - [ ] **In-game:** in Nod-Krai, go to a magnet puzzle; its magnets pull and push as they are coloured, and the same after a relog.
 - [x] **CMB-112** `ServerLuaCall` is the ability half of official `handleAbilityLuaCall`: an `AbilityLuaCall` intent for the script side with the resolved source (or target, or its gadget owner), group, config and gadget ids, and up to three evaluated params.
