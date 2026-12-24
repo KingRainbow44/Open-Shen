@@ -64,7 +64,7 @@ unbound name.
   `SetLimitOptimization` (-1 for a uid not in the scene, else 0), both sending nothing, as the
   7.2 client's 4838 handler shows a reminder rather than stopping one and 7.2 has no command for
   `SetLimitOptimizationNotify`, `EnterCurve` (each `CurveKind` through its own message, an ocean
-  current without one), `ScenePlaySound`,
+  current without one and at 12 m/s without a speed), `ScenePlaySound`,
   `NotifyAllPlayerPerformOperation`,
   `SetPlayerInteractOption`, `SetEnvironmentEffectState` and the two camera looks, a delayed
   look waiting as `PendingCameraLook` on the scene, the template look leaving its timing to the

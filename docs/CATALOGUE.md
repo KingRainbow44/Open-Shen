@@ -4164,10 +4164,10 @@ Crates: world-group (`region.rs`). Plans: 046. Milestones: M2, M5.
   `server_global_value_config`, before its first appear: thermometers, grass seals, light puzzles,
   tower defence layers and the maglev's boarding points read theirs.
   - crates: lua (`config/group.rs`), world-group (`spawn.rs`); plan: 100
+  - partial: read and seeded / the values of the regions newer than official 4.0
+    - waiting: server data (079 "Start values of placed gadgets")
   - unit-tested: lua `member_extraction_reads_the_server_values_a_line_names`; world-group
     `a_members_own_script_values_are_held_from_its_spawn`
-  - [ ] **In-game:** `tp @s 3225 362 9958 3` (group 133601154), board the maglev point with T; the
-    avatar rides the line of curve 360100016 to its end.
   - [ ] **In-game:** the thermometer of group 133001051 (`tp @s 1768 200 -1511 3`) shows its needle
     at 50 of 100.
 
@@ -4419,10 +4419,11 @@ Crates: script. Plans: 053. Milestones: M2, M8.
     `more_than_three_params_return_minus_one`
   - [ ] **In-game:** solve a puzzle split over two groups (one group's script calls
     `ExecuteGroupLua` on the other); the second group reacts in the same moment.
-- [x] **WLD-159** The post-3.4 name `EnterCurve(uid, curve_id, point_id, kind, on_vehicle)` puts a player on a curve of the client's level data through the message its `CurveKind` takes: an ocean current (`EnterOceanCurrentNotify`, also without a kind, as its one official caller passes an unset one), a roller coaster (`EnterRollerCoasterNotify`) or a plain curve (`EnterLevelCurveMoveNotify`), the last with the vehicle under the avatar if asked. -1 for a uid not in the scene; any other kind is refused.
+- [x] **WLD-159** The post-3.4 name `EnterCurve(uid, curve_id, point_id, kind, on_vehicle, speed)` puts a player on a curve of the client's level data through the message its `CurveKind` takes: an ocean current (`EnterOceanCurrentNotify`, also without a kind, as its one official caller passes an unset one), a roller coaster (`EnterRollerCoasterNotify`) or a plain curve (`EnterLevelCurveMoveNotify`), the last with the vehicle under the avatar if asked. An ocean current goes at the client's own 12 m/s unless the script names a speed, as the client stands still at the 0 of an unset one. -1 for a uid not in the scene; any other kind is refused.
   - crates: script (`fns/client.rs`), world-group (`consts.rs`); plan: 100
   - unit-tested: script `enter_curve_sends_each_kind_its_own_message`, `enter_curve_is_minus_1_for_a_uid_outside_the_scene_and_sends_nothing`
   - [ ] **In-game:** `tp @s 3027 378 4238 3` (group 133401575), touch the current's entrance; the avatar is carried about 150 m along it.
+    - FAIL 12-24-2026 WLD-159: sent without a speed, the player hung at the ring until a teleport.
   - [ ] **In-game:** in scene 102, `tp @s -1296 267 -1812 102` (group 610201025), use the moon launcher; the avatar rides to -1435 404 -2521 under the current's own camera and the launcher works again afterwards.
   - [ ] **In-game:** on a moth in Dornman Port, hook the small ring at 2944 252 -556 (group 133009198); the moth flies its curve.
 - [x] **WLD-364** The post-3.4 name `TrySetPlayerEyePoint` acts as its Lua twin in the pack's `Common/TD_Lib.lua` (same name and arguments): with the frame player's avatar inside the small region it sets that region's eye point (big region as given), outside the big one it clears it, and between the two it does nothing; on `opt_type` 1 the player's group vision types become the list given, or `{1}` on a clear, whatever the set or clear answered; a nil `opt_type` or list changes no vision type, and a region other than a sphere or a cube is neither inside nor outside.
@@ -4772,10 +4773,11 @@ Crates: script (`fns/scene/mod.rs`, `fns/scene/level_tag.rs`, `fns/scene/force.r
     `UnhideScenePoint` for points 34 and 36 and both show on the map.
     - 2026-12-05 A18: the map draws Enkanomiya icons only once the area is lit (Inscribed Map); unlit, it shows none.
 - [x] **WLD-183** Avatar route calls move the avatar along a point array, with or without a
-  template (`MoveAvatarByPointArray`, `MoveAvatarByPointArrayWithTemplate`).
+  template (`MoveAvatarByPointArray`, `MoveAvatarByPointArrayWithTemplate`). An old `MarkType` 1 or 2 sends
+  the route template that took its place in the client, 10 or 11.
   - unit-tested: script `both_variants_send_the_route_with_their_template_and_params`,
-    `an_unknown_point_or_another_uid_answers_minus_one`
-  - [x] **In-game:** in scene 3 at group 133217262 (near x -4406, z -3807), step into a region whose
+    `an_unknown_point_or_another_uid_answers_minus_one`, `an_old_mark_picks_its_template`
+  - [ ] **In-game:** in scene 3 at group 133217262 (near x -4406, z -3807), step into a region whose
     enter action calls `MoveAvatarByPointArray`; the avatar travels the point array facing its way
     and stops at the last point.
 - [x] **WLD-184** Eye point and group vision calls (`SetPlayerEyePoint`, `SetPlayerEyePointStream`,
@@ -6898,6 +6900,16 @@ Crates: world-gadget (`vehicle/mod.rs`), game seam (`scene/mod.rs`). Plans: 048,
     become a Qucusaurus and can fly.
   - [ ] **In-game:** in co-op, the guest indwells a saurian the host stands closer to; the guest is
     seated, not the host.
+- [x] **WLD-461** Nod-Krai's maglev: as a player's scene entry ends the server unlocks the lines the
+  optional pack file `Server/MaglevLine.json` lists for the scene, one `MaglevStateChangeNotify` each.
+  The client offers a ride only on an unlocked line, at the boarding point that names it, and rides it
+  alone.
+  - crates: resources (`server/world/maglev_line.rs`), world-gadget (`maglev.rs`); plan: 100
+  - see also: WLD-451
+  - unit-tested: world-gadget `entering_a_scene_unlocks_its_lines`
+  - partial: every line is open from the start / which quests official opens them with
+  - [ ] **In-game:** `tp @s 3429 363 9835 3` (group 133601174); T shows at the line and the avatar
+    rides it to 3396 364 9844.
 - [x] **WLD-460** Natlan's totems: the six saurian totems (70801015 to 70801020) and the Paint Seelie's
   (73021067, 73021091), 633 placed in 433 groups, ask like a living saurian does and turn the player
   into the vehicle whose ability each preloads. The totem leaves and stands there again after 15 s;
@@ -6940,6 +6952,9 @@ Crates: world-gadget (`vehicle/mod.rs`), game seam (`scene/mod.rs`). Plans: 048,
   - [ ] **In-game:** the level cannon of group 133401472, near 3621 455 4736 in scene 3; the avatar
     clears the rising ground in front of it.
     - FAIL 12-23-2026 WLD-443: moved 3 to 5 m and stood still, on the build without the 10 degrees.
+  - [ ] **In-game:** watch the avatar during any flight; it is visible, in the client's `ArkheCannon`
+    pose (route template 402).
+    - FAIL 12-24-2026 WLD-443: invisible until the route ends, sent without a template.
   - [ ] **In-game:** in co-op, the guest uses a cannon; the guest flies, not the host.
 - [x] **WLD-444** Spiritsconces: a boarded one belongs to its rider, so it outlives its group, and its
   group grows another in the same place after 15 s. A saurian killed in the open world leaves its

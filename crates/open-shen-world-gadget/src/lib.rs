@@ -14,6 +14,7 @@ pub mod gather;
 pub mod gear;
 pub mod interact;
 pub mod loot;
+mod maglev;
 pub mod monster;
 pub mod npc;
 pub mod persist;
@@ -127,6 +128,7 @@ fn build(r: &mut Registrar) {
     r.on_event(monster::alert::on_ai_sync_alerts);
     r.on_event(monster::alert::on_left_scene);
     r.on_event(monster::alert::on_scene_init_finished);
+    r.on_event(maglev::on_scene_enter_done);
     r.on_event(ability::on_creature_died);
     r.on_event(vehicle::on_creature_died);
     r.on_event(monster::death::on_creature_died);

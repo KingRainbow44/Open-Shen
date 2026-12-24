@@ -172,6 +172,13 @@ client's own ability already sends. No vehicle rule was added to the stamina tim
   read them, though 745 lines of the pack carry some. A maglev point names its line in two of them, as
   the client puts the id together from its lower and upper 16 bits.
 - [12-23-2026] (23:55:00) `EnterCurve` written (WLD-159): ocean and moon currents and the small moth
-  rings enter their curves through it. A maglev line needs no message, its point's values are enough.
+  rings enter their curves through it. A maglev line is boarded without one.
 - [12-24-2026] The saurian and Paint Seelie totems answered (WLD-460), after content found that nobody can
   paint. Whether official refuses a transformation in co-op isn't known, so it isn't refused.
+- [12-24-2026] First rides, by testers: every ocean current held the player at its ring, as `EnterCurve`
+  sent no speed and the client takes the 0 as it is. It sends 12 m/s now, the client's own. In a cannon
+  flight the avatar was invisible: the 7.3 client picks a flight's look by a route template and has none
+  numbered 0. Cannons send 402, `ArkheCannon`, and the scripts' old marks their successors, 10 and 11.
+- [12-24-2026] A tester found no prompt at five maglev points. The client boards a line only in the state
+  Unlocked, which the server sends; 30 of the 85 lines start in it by their own data. Built as WLD-461, all
+  lines open.

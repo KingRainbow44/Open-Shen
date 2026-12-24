@@ -21,14 +21,14 @@ use open_shen_resources::{
     FrigidCostType, GadgetCombatProperty, GadgetConfigs, GadgetCurveInfo, GadgetCurveRow,
     GadgetInteractRow, GadgetPropRow, GadgetRow, GadgetTables, GatherRow, GatherSaveType,
     HomeTables, HpDrop, InteractAction, InteractCond, ItemTables, ItemUse, ItemUseOp, LocalId,
-    MaterialRow, MaterialType, MonsterDropTagLimits, MonsterRelationshipRow, MonsterRow,
-    MonsterTables, MultiPlayerProp, NpcRow, NpcTables, PathHash, PathHashIndex, PathHashRow,
-    PhlogistonTarget, PlatformPoint, PointArray, PropGrowCurve, RefreshPolicyRow, RefreshType,
-    ReliquaryRow, ResourcePack, RotType, RouteFile, RouteWaypoint, ScenePointArrays, SceneRoute,
-    SceneRoutes, SceneRow, SceneTables, ServerBuffType, Site, Sites, SnezhnayaTrackCurveRow,
-    SnezhnayaTrainOverallRow, SnezhnayaTrainPathRow, SnezhnayaTrainRideRow, SnezhnayaTrainTables,
-    SnezhnayaTrainTrackRow, SummonTag, Table as ResourceTable, TrueIceRow, VehicleConfig,
-    VehicleStamina, VehicleType, WeaponRow, WeaponTables, WorldLevelRow,
+    MaglevLineRow, MaterialRow, MaterialType, MonsterDropTagLimits, MonsterRelationshipRow,
+    MonsterRow, MonsterTables, MultiPlayerProp, NpcRow, NpcTables, PathHash, PathHashIndex,
+    PathHashRow, PhlogistonTarget, PlatformPoint, PointArray, PropGrowCurve, RefreshPolicyRow,
+    RefreshType, ReliquaryRow, ResourcePack, RotType, RouteFile, RouteWaypoint, ScenePointArrays,
+    SceneRoute, SceneRoutes, SceneRow, SceneTables, ServerBuffType, Site, Sites,
+    SnezhnayaTrackCurveRow, SnezhnayaTrainOverallRow, SnezhnayaTrainPathRow, SnezhnayaTrainRideRow,
+    SnezhnayaTrainTables, SnezhnayaTrainTrackRow, SummonTag, Table as ResourceTable, TrueIceRow,
+    VehicleConfig, VehicleStamina, VehicleType, WeaponRow, WeaponTables, WorldLevelRow,
 };
 use open_shen_types::{
     AbilityHash, AvatarId, ConfigId, DropId, EntityCategory, EntityId, FightProp, GadgetId,
@@ -85,6 +85,7 @@ use crate::vehicle::{
 pub(crate) const OWNER: Uid = Uid(1);
 pub(crate) const GUEST: Uid = Uid(2);
 pub(crate) const BIG_WORLD: SceneId = SceneId(3);
+pub(crate) const MAGLEV_LINE: u32 = 360100018;
 pub(crate) const ROOM: SceneId = SceneId(1001);
 const START: UnixMillis = UnixMillis(1_700_000_000_000);
 
@@ -1189,12 +1190,15 @@ pub(crate) fn scene_tables() -> SceneTables {
         ..SceneRow::default()
     };
 
+    let line = MaglevLineRow { id: MAGLEV_LINE, scene_id: BIG_WORLD };
+
     SceneTables {
         scenes: ResourceTable::from_rows("SceneExcelConfigData.json", vec![scene, room]).unwrap(),
         point_arrays: point_arrays(),
         routes: routes(),
         world_levels: world_levels(),
         refresh_policies: refresh_policies(),
+        maglev_lines: ResourceTable::from_rows("Server/MaglevLine.json", vec![line]).unwrap(),
         ..SceneTables::default()
     }
 }

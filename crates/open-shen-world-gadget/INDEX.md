@@ -318,6 +318,8 @@ monster weapons and the monster death pipeline.
   `spawn_world_drops` (owner-only, official scatter ring, `scatter`), `spawn_trifle` (one trifle of the
   item's or the default material gadget, `trifle_gadget` content, an optional lifetime), pickup
   and the 600 s expiry of drops and element balls, both dead then `VISION_DIE`.
+- `src/maglev.rs`: `on_scene_enter_done` unlocks the scene's `SceneTables::maglev_lines` for the player who
+  entered, one `MaglevStateChangeNotify` each.
 - `src/monster/alert.rs`: `MonsterAlert`, the alerted avatars, and `on_alert_change`, official
   `onMonsterAlertChangeNotify`: only the monster's authority client changes the set, and an add to
   an empty set raises `MONSTER_BATTLE` to the group; `on_ai_sync_alerts`, official

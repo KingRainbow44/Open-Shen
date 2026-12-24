@@ -815,6 +815,8 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
 - `server/world/level_bank.rs`: `LevelBankRow`, the optional `Server/LevelBank.json` read as
   `AbilityTables::level_banks`: one kind of stuff a bank keeps, its most, the team's server values it
   counts in, the team ability and the Lua calls that empty the bank.
+- `server/world/maglev_line.rs`: `MaglevLineRow`, the optional `Server/MaglevLine.json` read as
+  `SceneTables::maglev_lines`: the maglev curves of a scene players may ride.
 - `server/world/mod.rs`: Open world overlay module list.
 - `server/world/regional_play.rs`: `RegionalPlayConfigs`, the optional
   `Server/ConfigRegionalPlay.json` (official `regional_play/ConfigRegionalPlay.json`, plays by name:
