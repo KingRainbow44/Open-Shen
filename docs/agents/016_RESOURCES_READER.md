@@ -266,7 +266,7 @@ Rules:
    start past the 5 s budget.
 7. **Scripts.** `read_scripts` lists `Scripts/` with `Depth::All` and `.lua`, then reads each
    file; a pack without `Scripts/` is valid and reads as no scripts, with a `warn!` (human).
-   `read_scene_meta_scripts` reads a missing `Scripts/Scene/` the same way (agent), so the game
+   `scene_meta_scripts` finds none without `Scripts/Scene/` in the same way (agent), so the game
    server's start then fails on its own clear error: no scene 3 layout.
    `ScriptCache::preload` takes the result (019), so open-shen-lua does no file I/O and needs no
    dependency on this crate. A non-UTF-8 file name in a directory pack is `Io` with
@@ -586,3 +586,17 @@ A pack of another format major is server startup behaviour, covered by
   - STALE, the 2 `**In-game:**` items of the Tests list: copies of the checks `docs/CATALOGUE.md`
     holds under PLT-165, where their state lives (both unticked; none was run in this task). The
     list now names the catalogue feature.
+- [12-24-2026] (18:30:00) A faster start on `fix/faster-start`. On hosts with network storage the game spent
+  about 50 s between its tables and its first quest script: 57,592 scripts, read one after another.
+  - `read_scripts` reads a directory's files on 32 threads, a zip's on one, as it unpacks one entry at a time.
+    The game reads them while `ResourcePack::load_from` runs.
+  - `list` takes a file's type from the directory listing and asks the file only for a symbolic link.
+  - `scene_meta_scripts` picks the scene scripts from what `read_scripts` returned, in place of
+    `read_scene_meta_scripts` and its second read.
+  - Release build, 4 cores, median of three runs: 6.1 s to 5.2 s with every file cached, 8.4 s to 5.8 s with
+    the page cache dropped. With 0.85 ms added per opened file, as network storage has it, 67.6 s to 12.1 s.
+    Peak memory rises by about 110 MB, the scripts held beside the tables.
+  - Left as it is: the areas read their own small files one at a time, 9 s with that delay.
+  Tests `many_scripts_read_side_by_side_keep_their_own_source`,
+  `a_script_that_vanishes_after_the_listing_fails_the_read_by_its_name` and
+  `a_linked_folder_or_file_is_listed_like_its_target`.
