@@ -1,4 +1,4 @@
-//! Mixins that only keep their invokes for the recover info: field counts and scene props.
+//! Mixins that only keep their invokes for the recover info: field counts, scene props, dug rocks.
 
 use std::collections::BTreeMap;
 
@@ -13,6 +13,8 @@ use crate::exec::{ExecCtx, ExecError, MixinHooks};
 
 /// The whole map is cleared past this many ids, after logging it.
 const MAX_MASSIVE_IDS: usize = 6000;
+/// Far past any rock of 7.3, so a made-up index can't grow the mask.
+const MAX_PIECES: u32 = 1 << 16;
 
 pub(super) const FIELD_ENTITY_COUNT: MixinHooks = MixinHooks {
     on_invoke: Some(field_entity_count),
@@ -120,6 +122,50 @@ fn scene_prop_sync(
     Ok(())
 }
 
+/// The pieces dug off an ice rock, which the client asks back for whoever sees it next.
+pub(super) fn voxel_rock(
+    world: &mut World,
+    ctx: &ExecCtx,
+    _: &ConfigMixin,
+    slot: MixinSlot,
+) -> Result<(), ExecError> {
+    let AbilityData::AbilityMixinVoxelRockExcavation(msg) = ctx.payload else {
+        debug!("{}: ice digging invoke without its payload", ctx.entity);
+        return Ok(());
+    };
+
+    // The rock first only declares how many pieces it has.
+    if msg.index_list.is_empty() {
+        return Ok(());
+    }
+
+    let mut broken = match world
+        .get::<MixinStates>(ctx.entity)
+        .and_then(|held| held.get(slot))
+    {
+        Some(MixinState::BrokenPieces(broken)) => broken,
+        _ => Vec::new(),
+    };
+    for piece in msg.index_list.iter().filter(|piece| **piece < MAX_PIECES) {
+        let word = (piece / u32::BITS) as usize;
+        if broken.len() <= word {
+            broken.resize(word + 1, 0);
+        }
+        broken[word] |= 1 << (piece % u32::BITS);
+    }
+
+    let state = MixinState::BrokenPieces(broken);
+    set_state(
+        world,
+        ctx.entity,
+        slot,
+        MixinKind::VoxelRockIceExcavation,
+        state,
+    );
+
+    Ok(())
+}
+
 /// A prop replaces the held one of its type only with a higher `sync_flag`.
 fn merge(held: &mut BTreeMap<i32, MassivePropParam>, props: &[MassivePropParam]) {
     for prop in props {
@@ -152,7 +198,10 @@ pub(super) fn massive_props(props: &MassiveProps) -> Option<AbilityMixinRecoverI
 
 #[cfg(test)]
 mod tests {
-    use open_shen_proto::game::{AbilityMixinFieldEntityCountChange, AbilityMixinScenePropSync};
+    use open_shen_proto::game::{
+        AbilityMixinFieldEntityCountChange, AbilityMixinScenePropSync,
+        AbilityMixinVoxelRockExcavation,
+    };
     use open_shen_resources::{LocalId, MixinParams};
     use open_shen_types::FightProp;
 
@@ -238,6 +287,29 @@ mod tests {
         assert_eq!(infos.len(), 1);
         assert!(infos[0].data_list.is_empty());
         assert_eq!(infos[0].massive_prop_list, expected);
+    }
+
+    #[test]
+    fn a_dug_rock_recovers_its_broken_pieces_as_a_bit_mask() {
+        let mut stage = Stage::new(&[(FightProp::BaseHp, 100.0)]);
+        let rock = stage.avatar;
+        let site = mixin(MixinKind::VoxelRockIceExcavation, MixinParams::None);
+        let id = stage.ability(rock, vec![(SITE, site)], &[]);
+        let dug = |index_list: &[u32]| {
+            AbilityData::AbilityMixinVoxelRockExcavation(AbilityMixinVoxelRockExcavation {
+                index_list: index_list.to_vec(),
+                total_num: 70,
+                ..AbilityMixinVoxelRockExcavation::default()
+            })
+        };
+
+        stage.invoke(rock, id, SITE, None, dug(&[]));
+        assert!(recover_infos(&stage.harness.world, rock).is_empty());
+        stage.invoke(rock, id, SITE, None, dug(&[1, 33]));
+        stage.invoke(rock, id, SITE, None, dug(&[3, u32::MAX]));
+
+        let infos = recover_infos(&stage.harness.world, rock);
+        assert_eq!(infos[0].data_list, [0b1010, 0b10]);
     }
 
     #[test]

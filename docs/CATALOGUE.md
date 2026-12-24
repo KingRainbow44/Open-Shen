@@ -6000,6 +6000,13 @@ Crates: world-gadget (`client.rs`, `ability/mod.rs`, `ability/kill_self.rs`, `ab
     drop it; it is back at its place, and nothing of its group reacts.
   - [ ] **In-game:** pull the ice cloud 85012 of group 133708085 (8468.2 254.0 7752.7) away with the
     grappling gun; past its reach it stands at its start again.
+- [ ] **WLD-465** Ice digging: the pieces an ice pickaxe breaks off a rock stay off for whoever sees the
+  rock next, as long as its group is loaded; the rock drops its ore the first time it is dug.
+  - unit-tested: world-ability `a_dug_rock_recovers_its_broken_pieces_as_a_bit_mask`
+  - partial: an unloaded group forgets a half dug rock. The `VoxelRock_Loop` and `VoxelRock_Mitya_*`
+    drops have no row.
+  - [ ] **In-game:** dig half of rock 79038 of group 133721079 (10011.9 -311.6 4428.7) and have a
+    guest walk up to it; the guest sees the same hole, and one ore drop lay by the rock.
 - [x] **WLD-258** Client-announced gadgets (arrows, bullets, fields from `EvtCreateGadgetNotify`)
   spawn under the client's id, appear to every viewer but their creator, and only the creator
   destroys them (`EvtDestroyGadgetNotify`); leaving the scene or a by-owner owner's death removes

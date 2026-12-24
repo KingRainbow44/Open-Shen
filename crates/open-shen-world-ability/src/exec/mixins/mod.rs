@@ -48,7 +48,7 @@ pub use phlogiston::{
 pub use shield::ShieldSourceNumUpdated;
 
 pub(super) fn register(executors: &mut Executors) {
-    let own: [(MixinKind, MixinHooks); 26] = [
+    let own: [(MixinKind, MixinHooks); 27] = [
         (MixinKind::AbsorbThrow, invoke_only(hold::absorb_throw)),
         (
             MixinKind::AbsorbThrowGadget,
@@ -93,6 +93,10 @@ pub(super) fn register(executors: &mut Executors) {
         (MixinKind::SingleMagnet, invoke_only(hold::single_magnet)),
         (MixinKind::SnezhnayaFrigid, frigid::FRIGID),
         (MixinKind::SwitchHealToHpDebts, debt::SWITCH),
+        (
+            MixinKind::VoxelRockIceExcavation,
+            invoke_only(recover::voxel_rock),
+        ),
     ];
     for (kind, hooks) in own {
         executors
@@ -164,6 +168,8 @@ pub enum MixinState {
     FieldEntityCount(u32),
     /// `ScenePropSyncMixin`: each prop by its type, under the prop's id.
     MassiveProps(BTreeMap<i64, BTreeMap<i32, MassivePropParam>>),
+    /// `VoxelRockIceExcavationMixin`: bit `i % 32` of word `i / 32` is broken piece `i`.
+    BrokenPieces(Vec<u32>),
 }
 
 /// Held stateful mixins in `MixinSource` order.
@@ -536,6 +542,7 @@ fn recover_data(kind: MixinKind, state: &MixinState) -> Option<AbilityMixinRecov
         }
         (MixinKind::AvatarCombat, MixinState::InCombat(flag)) => vec![u32::from(*flag)],
         (MixinKind::FieldEntityCountChange, MixinState::FieldEntityCount(count)) => vec![*count],
+        (MixinKind::VoxelRockIceExcavation, MixinState::BrokenPieces(broken)) => broken.clone(),
         (MixinKind::ScenePropSync, MixinState::MassiveProps(props)) => {
             return recover::massive_props(props);
         }
