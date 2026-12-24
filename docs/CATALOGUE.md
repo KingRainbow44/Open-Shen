@@ -5374,6 +5374,11 @@ Crates: world-gadget (`chest/mod.rs`, `loot/trifle.rs`), game seam (`interact.rs
     (`ChestRecords::Keep`); the chest comes back opened and cannot be opened again.
   - [ ] **In-game:** open a chest, have its script refresh the group with `ChestRecords::Keep`, then
     with `ChestRecords::Clear` keeping the chest; it opens again.
+- [ ] **WLD-452** A closed chest saved in a start state its script no longer has takes the script's
+  state, so a save from an older pack doesn't keep it shut for good.
+  - unit-tested: world-gadget `a_chest_saved_in_a_start_state_its_script_dropped_starts_anew`
+  - [ ] **In-game:** on a save that visited group 133409011 (4240.8 528.6 3952.8, Fontaine) on a pack
+    before 7.3.0-17b02b737, open its Luxurious Chest; it opens and gives its loot.
 - [x] **WLD-226** A chest locked by its puzzle answers `CHEST_IS_LOCKED`; a guest cannot open the
   host's chest; official's three chests of group 133104622 (configs 622005, 622018, 622019) stay
   locked until Liyue's Statue of The Seven reaches level 10.
