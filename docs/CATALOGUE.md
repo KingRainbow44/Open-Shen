@@ -8993,6 +8993,16 @@ Crates: world-combat (`vitals/stamina.rs`), world-ability (`exec/actions/stamina
   - see also: CMB-59
   - [ ] **In-game:** dive in Fontaine, dash until the dive meter is almost empty, then swim through a
     glowing fish; the meter jumps up by more than half and the party heals.
+- [x] **CMB-183** Refresh cycles (ability action `RefreshCycleDropSubfield`, which the 7.3 client only passes on): the wolverine's dig drops its find once per 5 minutes and 10 times a day, the reindeer's warmth counts once per 15 minutes and 22 times a day (`RefreshCycleExcelConfigData`). The uses are counted per player, saved, and start again at four in the morning in the region's time zone (`REFRESH_DAY_FOUR_INTERVAL`, now read as whole days that turn at 4:00). `RefreshCycleDataNotify` tells the client its uses after each one, also a refused one, and on each scene entry; the client decides by it whether the animal still gives. An animal over 50 m from the player's avatar counts nothing.
+  - partial: the wolverine's drop point (gadget 48021402) needs a row with `WolverineDrop_01` in the pack's `Server/EntityDropSubfield.json`; without it the dig counts and drops nothing. A day that turns while the player stays in one scene reaches the client with the next use or scene entry.
+  - crates: world-gadget (`loot/cycle.rs`), resources
+  - unit-tested: world-gadget `a_dig_drops_once_per_cooldown_and_the_client_hears_the_count`, `a_used_up_cycle_starts_again_at_four_in_the_morning`, `a_cycle_without_a_subfield_counts_and_drops_nothing`, `an_animal_out_of_reach_or_an_unknown_cycle_counts_nothing`, `the_uses_are_saved_and_sent_again_as_the_player_enters_a_scene`; resources `a_refresh_cycle_drop_reads_its_cycle_in_both_clients_names`, `a_refresh_cycle_reads_its_limit_in_both_clients_names`, `a_day_four_interval_counts_whole_days_that_turn_at_four`
+  - [ ] **In-game:** in Snezhnaya let a reindeer warm the party; the party heals and
+    `RefreshCycleDataNotify` holds cycle 1001 with 1 use. The same or another reindeer gives nothing
+    for the next 15 minutes, also after a relog.
+  - [ ] **In-game:** follow a wolverine to the place where it digs; its find lies on the ground and
+    `RefreshCycleDataNotify` holds cycle 1002 with 1 use.
+    - waiting: the pack's drop row of gadget 48021402
 - [x] **CMB-60** `AvatarSteerByCameraMixin` holds stamina recovery for a second while steering (unless it revives stamina).
   - unit-tested: world-ability `a_steer_holds_stamina_recovery_for_a_second`, `a_steer_out_of_range_or_one_that_revives_stamina_holds_nothing`
   - [ ] **In-game:** steer an ability that holds `AvatarSteerByCameraMixin` (no `canReviveStamina`); stamina does not refill while steering and resumes about a second after.

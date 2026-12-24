@@ -4425,3 +4425,9 @@ In-game checks live in `docs/CATALOGUE.md` (4, World: gadgets) under the feature
   `WorldChestOpenNotify` goes out for every opened chest, before its state change; the 7.3 client
   takes the chest's mark away on it. Not sent: the chest's `map_layer_id`, which base lacks. In-game
   check not run.
+- [12-24-2026] (04:45:00) Refresh cycles on `feat/server-ability-actions` (CMB-183). The 7.3 client's
+  `RefreshCycleDropSubfield` has an empty body; it keeps a list of uses that
+  `RefreshCycleDataNotify` clears and refills, and lets an animal give while the cooldown is over and
+  the count is under the limit. The server counts the uses per player in `loot/cycle.rs` and refuses
+  by the same two rules. The cycles refresh by policy 990110, a `REFRESH_DAY_FOUR_INTERVAL` of 1,
+  read as daily at 4:00 by its name. In-game checks not run.

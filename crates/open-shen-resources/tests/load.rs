@@ -2808,6 +2808,7 @@ fn the_real_pack_ability_tables_match_the_7_2_data() {
         ("MoveStateMixin", (1, 0)),
         ("OperateEntityMixin", (8, 0)),
         ("ReduceHPDebts", (1, 0)),
+        ("RefreshCycleDropSubfield", (2, 0)),
         ("RemoveServerBuff", (40, 0)),
         ("RequestEscoffierFood", (1, 0)),
         ("ResistClimateMixin", (48, 0)),

@@ -35,8 +35,8 @@ pub use binout::ability::action::{
     ChangeFrigidParams, ChangePhlogistonActionParams, ChangePhlogistonParams, ChangeTagParams,
     ClearShareCdParams, ClimateMeterParams, ClimateSourceType, ClimateTrendType, ConfigAction,
     ConfigMixin, ConfigTypeName, CopyGlobalValueParams, CostStaminaParams, CrashDamageParams,
-    CreateGadgetOnKillParams, CreateGadgetParams, CrystalShieldHpParams, DiveStaminaParams,
-    DropElemBallType, DropEquipPartsParams, ElemBallParams, ElementShieldParams,
+    CreateGadgetOnKillParams, CreateGadgetParams, CrystalShieldHpParams, CycleSubfieldParams,
+    DiveStaminaParams, DropElemBallType, DropEquipPartsParams, ElemBallParams, ElementShieldParams,
     EnviroWeatherParams, EquipPartParams, FightPropSource, FightPropertyParams,
     FinishWatcherParams, FrigidCostType, FrigidPriority, GadgetLuaParams, GadgetRebornParams,
     GadgetStateParams, GlobalValueToOverrideMapParams, GlobalValueV2Params, HealHpParams,
@@ -453,8 +453,8 @@ pub use excel::role_combat::{
 pub use excel::scene::{
     AreaTerrainType, CityRow, HexenzirkelTopicRow, LevelTagGroup, LevelTagGroupsRow, LevelTagRow,
     MapAreaRow, MapAreaState, MapLayerFloorRow, MapLayerGroupRow, MapLayerRow, MapTagRow,
-    RefreshPolicyRow, RefreshType, SceneMpType, SceneRow, SceneTagCond, SceneTagRow,
-    TeamResonanceCond, TeamResonanceRow, TransPointRewardRow, TriggerRow, WeatherRow,
+    RefreshCycleRow, RefreshPolicyRow, RefreshType, SceneMpType, SceneRow, SceneTagCond,
+    SceneTagRow, TeamResonanceCond, TeamResonanceRow, TransPointRewardRow, TriggerRow, WeatherRow,
     WeatherTemplateRow, WorldAreaRow, WorldAreaType, WorldLevelRow, WorldRow,
 };
 pub use excel::server_message::{ServerMessageRow, ServerMessages};

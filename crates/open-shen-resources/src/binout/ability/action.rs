@@ -70,6 +70,7 @@ pub enum ActionKind {
     ManipulateDiveStamina,
     ModifyAvatarSkillCd,
     ReduceHpDebts,
+    RefreshCycleDropSubfield,
     RemoveServerBuff,
     RequestEscoffierFood,
     ResetAbilitySpecial,
@@ -106,7 +107,7 @@ pub enum ActionKind {
 impl ActionKind {
     pub const COUNT: usize = Self::Other as usize + 1;
 
-    pub const SERVER: [Self; 70] = [
+    pub const SERVER: [Self; 71] = [
         Self::AddClimateMeter,
         Self::AddHpDebts,
         Self::AddRegionalPlayVarValue,
@@ -147,6 +148,7 @@ impl ActionKind {
         Self::ManipulateDiveStamina,
         Self::ModifyAvatarSkillCd,
         Self::ReduceHpDebts,
+        Self::RefreshCycleDropSubfield,
         Self::RemoveServerBuff,
         Self::RequestEscoffierFood,
         Self::ResetAbilitySpecial,
@@ -228,6 +230,7 @@ impl ActionKind {
             Self::ManipulateDiveStamina => "ManipulateDiveStamina",
             Self::ModifyAvatarSkillCd => "ModifyAvatarSkillCD",
             Self::ReduceHpDebts => "ReduceHPDebts",
+            Self::RefreshCycleDropSubfield => "RefreshCycleDropSubfield",
             Self::RemoveServerBuff => "RemoveServerBuff",
             Self::RequestEscoffierFood => "RequestEscoffierFood",
             Self::ResetAbilitySpecial => "ResetAbilitySpecial",
@@ -290,6 +293,7 @@ pub enum ActionParams {
     GadgetState(GadgetStateParams),
     GadgetLua(GadgetLuaParams),
     Subfield(SubfieldParams),
+    CycleSubfield(CycleSubfieldParams),
     HpDebts(HpDebtsParams),
     ElemBall(ElemBallParams),
     GadgetReborn(GadgetRebornParams),
@@ -489,6 +493,15 @@ pub struct GadgetLuaParams {
 #[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct SubfieldParams {
+    pub subfield_name: String,
+}
+
+/// `RefreshCycleDropSubfield`: a use of the cycle, with a drop when it names a subfield.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct CycleSubfieldParams {
+    #[serde(rename = "BMCPBBHFGIO", alias = "JDBHPGGNOJO")]
+    pub cycle_id: u32,
     pub subfield_name: String,
 }
 
@@ -1172,6 +1185,7 @@ impl ActionParams {
             ActionKind::ChangeGadgetState => typed(object).map(Self::GadgetState),
             ActionKind::ExecuteGadgetLua => typed(object).map(Self::GadgetLua),
             ActionKind::DropSubfield => typed(object).map(Self::Subfield),
+            ActionKind::RefreshCycleDropSubfield => typed(object).map(Self::CycleSubfield),
             ActionKind::AddHpDebts | ActionKind::ReduceHpDebts => typed(object).map(Self::HpDebts),
             ActionKind::GadgetReborn => typed(object).map(Self::GadgetReborn),
             ActionKind::GenerateElemBall => typed(object).map(Self::ElemBall),
@@ -1796,6 +1810,20 @@ mod tests {
 
         let expected = TrialElementParams { depot: SkillDepotId(502) };
         assert_eq!(params, ActionParams::TrialElement(expected));
+    }
+
+    #[test]
+    fn a_refresh_cycle_drop_reads_its_cycle_in_both_clients_names() {
+        let expected = ActionParams::CycleSubfield(CycleSubfieldParams {
+            cycle_id: 1002,
+            subfield_name: "WolverineDrop_01".into(),
+        });
+
+        for key in ["BMCPBBHFGIO", "JDBHPGGNOJO"] {
+            let json = format!(r#"{{ "{key}": 1002, "subfieldName": "WolverineDrop_01" }}"#);
+            let params = ActionParams::parse(ActionKind::RefreshCycleDropSubfield, &object(&json));
+            assert_eq!(params, expected);
+        }
     }
 
     #[test]

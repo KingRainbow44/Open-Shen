@@ -18,8 +18,8 @@ monster weapons and the monster death pipeline.
   counts each script that fails to load; stops on a Lua memory failure.
 - `proto/save.proto`: Save parts `GroupGadgetsCompBin` (with the fish pool's `FishPoolPartBin`,
   105, and a custom gadget's `CustomTreePartBin`, 109; field 2 the group's `BossDeathPartBin`s),
-  `GroupMonstersCompBin` and the world owner's `EnvAnimalZonesCompBin` and
-  `OwnerVehiclesCompBin`; pinned by `proto/schema.lock`.
+  `GroupMonstersCompBin`, the world owner's `EnvAnimalZonesCompBin` and
+  `OwnerVehiclesCompBin` and each player's `RefreshCyclesCompBin`; pinned by `proto/schema.lock`.
 - `src/ability/elem_ball.rs`: The `GenerateElemBall` ability action registered in `lib.rs`, official
   `generateElemBallHandler`: `ceil(baseEnergy * ratio / per_ball)` balls of the material (a 7.x
   phlogiston ball's `per_ball` is its param 0, after Starlight (kitkat-multiverse) 7.0), more
@@ -277,6 +277,9 @@ monster weapons and the monster death pipeline.
   saved only when the gadget is `persistent` and the config `is_persistent`.
 - `src/lib.rs`: Module list, re-exports, `PLUGIN` (`world-gadget`; its init installs the
   `KillHooks` and `LuaCallHooks` gadget hooks) and the `MemberBuilders` dispatch by kind, `is_alive` (monsters live until killed, gadgets while `Life` is alive).
+- `src/loot/cycle.rs`: The `RefreshCycleDropSubfield` ability action: `RefreshCycles`, a player's
+  saved uses of each `RefreshCycleRow` with its cooldown and daily limit, the subfield drop of the
+  one that names it, and `RefreshCycleDataNotify` after each use and on each scene entry.
 - `src/loot/guest_ban.rs`: Official `guest_ban_drop_`: `GuestBanDrop` (a group monster's or gadget's
   nonzero script bits, with the official bit constants) and `drop_players`, the death, activity,
   HP and subfield drops' owner-only swap (the world owner if in the entity's scene, else nobody).

@@ -125,9 +125,9 @@ use crate::excel::role_combat::{
 };
 use crate::excel::scene::{
     AreaTerrainType, CityRow, HexenzirkelTopicRow, LevelTagGroupsRow, LevelTagRow, MapAreaRow,
-    MapLayerFloorRow, MapLayerGroupRow, MapLayerRow, MapTagRow, RefreshPolicyRow, SceneRow,
-    SceneTagRow, TeamResonanceRow, TransPointRewardRow, TriggerRow, WeatherRow, WeatherTemplateRow,
-    WorldAreaRow, WorldAreaType, WorldLevelRow, WorldRow,
+    MapLayerFloorRow, MapLayerGroupRow, MapLayerRow, MapTagRow, RefreshCycleRow, RefreshPolicyRow,
+    SceneRow, SceneTagRow, TeamResonanceRow, TransPointRewardRow, TriggerRow, WeatherRow,
+    WeatherTemplateRow, WorldAreaRow, WorldAreaType, WorldLevelRow, WorldRow,
 };
 use crate::excel::server_message::{SERVER_MESSAGE_EXCEL, ServerMessageRow, ServerMessages};
 use crate::excel::tower::{
@@ -386,6 +386,7 @@ const CITY_EXCEL: &str = "ExcelBinOutput/CityConfigData.json";
 const WORLD_LEVEL_EXCEL: &str = "ExcelBinOutput/WorldLevelExcelConfigData.json";
 const TEAM_RESONANCE_EXCEL: &str = "ExcelBinOutput/TeamResonanceExcelConfigData.json";
 const HEXENZIRKEL_TOPIC_EXCEL: &str = "ExcelBinOutput/HexenzirkelTopicExcelConfigData.json";
+const REFRESH_CYCLE_EXCEL: &str = "ExcelBinOutput/RefreshCycleExcelConfigData.json";
 const REFRESH_POLICY_EXCEL: &str = "ExcelBinOutput/RefreshPolicyExcelConfigData.json";
 const TRIGGER_EXCEL: &str = "ExcelBinOutput/TriggerExcelConfigData.json";
 const MONSTER_EXCEL: &str = "ExcelBinOutput/MonsterExcelConfigData.json";
@@ -1012,6 +1013,8 @@ pub struct SceneTables {
     pub hexenzirkel_topics: Table<HexenzirkelTopicRow>,
     /// Keyed by a block entry's `refresh_id`.
     pub refresh_policies: Table<RefreshPolicyRow>,
+    /// Optional: 3.4 has no such animals.
+    pub refresh_cycles: Table<RefreshCycleRow>,
     /// Viewpoints one-off against their script. Empty when the pack has none.
     pub viewpoint_oneoffs: ViewpointOneoffs,
     /// Empty when the pack has no `Server/TeamAbilityZone.json`.
@@ -2350,6 +2353,7 @@ impl SceneTables {
         let team_resonances = load.read_table(TEAM_RESONANCE_EXCEL);
         let hexenzirkel_topics = load.read_table(HEXENZIRKEL_TOPIC_EXCEL);
         let refresh_policies = load.read_table(REFRESH_POLICY_EXCEL);
+        let refresh_cycles = load.optional_table(REFRESH_CYCLE_EXCEL);
         let vision_rows = read_rows(pack, VISION_OVERLAY, Presence::Optional)
             .and_then(|rows| VisionRows::from_rows(VISION_OVERLAY, rows))
             .unwrap_or_else(|error| {
@@ -2444,6 +2448,7 @@ impl SceneTables {
             team_resonances,
             hexenzirkel_topics,
             refresh_policies,
+            refresh_cycles,
             viewpoint_oneoffs,
             team_ability_zones,
             maglev_lines,
@@ -2507,6 +2512,7 @@ impl SceneTables {
             self.team_resonances.len(),
             self.hexenzirkel_topics.len(),
             self.refresh_policies.len(),
+            self.refresh_cycles.len(),
             self.viewpoint_oneoffs.len(),
             self.team_ability_zones.len(),
             self.maglev_lines.len(),

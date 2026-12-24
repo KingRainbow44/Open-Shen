@@ -151,6 +151,18 @@ message MarkedObeliskCompBin {
   uint32 config_id = 2;
 }
 
+// Tag `world-gadget/refresh-cycles`, scope Player, on the player's root: by cycle id.
+message RefreshCyclesCompBin {
+  map<uint32, CycleUseBin> cycles = 1;
+}
+
+// A cycle's uses since it last refreshed.
+message CycleUseBin {
+  uint32 count = 1;
+  // Unix seconds.
+  uint32 last_use_time = 2;
+}
+
 // Tag `world-gadget/vehicles`, scope WorldOwner, on the owner's root: by scene id.
 message OwnerVehiclesCompBin {
   map<uint32, SceneVehiclesPartBin> scenes = 1;
