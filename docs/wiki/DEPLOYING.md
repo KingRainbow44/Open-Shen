@@ -1069,6 +1069,14 @@ that moves NATS to the `open_shen` user is the exception:
    docker compose --env-file resources/compose/infra.env up -d
    ```
 
+The servers and the resource pack can be updated in either order. While one of them is older, the
+game server starts, but a mode whose tables do not fit it stays closed, and the game server's log
+names the mode and the release its pack comes from:
+
+```text
+the Imaginarium Theater stays closed: the resource pack built <time> does not fit this server.
+```
+
 > [!WARNING]
 > Update through `docker compose` only. Each server reads its configuration from a Compose
 > `configs:` entry, which Compose writes into the container when it creates it. A tool that
