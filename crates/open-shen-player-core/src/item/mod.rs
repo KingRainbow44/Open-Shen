@@ -404,6 +404,10 @@ pub(crate) fn register(registrar: &mut Registrar) {
     registrar.on_request(relic::offer::on_reliquary_purchase);
     registrar.on_request(relic::dust::on_reliquary_dust);
     registrar.on_request(relic::dust::on_reliquary_dust_confirm);
+    registrar.on_request(relic::plan::on_get_plans);
+    registrar.on_request(relic::plan::on_save_plan);
+    registrar.on_request(relic::plan::on_reset_plan);
+    registrar.on_request(relic::plan::on_preview);
     registrar.on_request(on_take_material_delete_return);
     registrar.on_request(star::on_set_food_star_state);
     registrar.on_request(star::on_set_reliquary_star_state);

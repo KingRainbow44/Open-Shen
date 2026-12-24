@@ -620,6 +620,34 @@ pub(crate) fn rebuild_equip(world: &mut World, avatar: Entity) {
     GrantedTalents::set(&mut granted, AbilitySource::EquipAffix, talents);
 }
 
+/// The fight prop map `avatar` would have wearing `relics` with its own weapon.
+pub(crate) fn fight_props_wearing(
+    world: &World,
+    avatar: Entity,
+    relics: &[Option<Entity>],
+) -> BTreeMap<u32, f32> {
+    let relics: Vec<&Reliquary> = relics
+        .iter()
+        .flatten()
+        .filter_map(|relic| world.get::<Reliquary>(*relic))
+        .collect();
+    let equipment = world.get::<Equipment>(avatar).copied().unwrap_or_default();
+    let weapon = equipment
+        .weapon
+        .and_then(|weapon| world.get::<Weapon>(weapon));
+    let platform = world
+        .get::<ChildOf>(avatar)
+        .and_then(|owner| world.get::<LoginPlatform>(owner.parent()))
+        .copied()
+        .unwrap_or_default();
+    let data = &world.resource::<GameData>().0;
+
+    let sources = world.get::<PropSources>(avatar).cloned();
+    let equip = equip_props(data, weapon, &relics, platform);
+
+    fight_prop_map(&sources.unwrap_or_default().with(PropSource::Equip, equip))
+}
+
 /// Refreshes weapon affixes, trials and mirrors too, built before the platform.
 pub(super) fn refresh_weapon_affixes(world: &mut World, player: Entity) {
     let lent = super::trial::trial_avatars(world, player)

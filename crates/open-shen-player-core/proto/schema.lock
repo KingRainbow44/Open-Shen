@@ -100,6 +100,15 @@ message EquipAffixCdBin
   field 1 id uint32 implicit
   field 2 cd_ms uint32 implicit
   field 3 cd_start_ms fixed64 implicit
+message EquipPlanBin
+  field 1 avatar_id uint32 implicit
+  field 2 element uint32 implicit
+  field 3 index uint32 implicit
+  field 4 is_all bool implicit
+  field 5 set_ids uint32 repeated
+  field 6 main_props uint32 repeated
+  field 7 first_append_props uint32 repeated
+  field 8 second_append_props uint32 repeated
 message ExpeditionBin
   field 1 state uint32 implicit
   field 2 exp_id uint32 implicit
@@ -132,6 +141,7 @@ message ItemCompBin
   field 17 used_unlocks uint32 repeated
   field 18 reliquary_offer ReliquaryOfferBin implicit
   field 19 dust_progress uint32 implicit
+  field 20 equip_plans EquipPlanBin repeated
 message ItemLimitCountBin
   field 1 item_type uint32 implicit
   field 2 index_value uint32 implicit

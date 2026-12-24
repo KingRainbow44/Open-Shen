@@ -1220,6 +1220,8 @@ code that reads them.
   with the same `add_rolls`. Progress (Hallowed Exegesis) grows by the slot's value; a reshape that
   reaches 6 or 12 guarantees three, 18 guarantees four and starts over. The client works out the
   same tier from `ReliquaryPendingDataNotify.cur_progress`.
+- **Fast Equip** (`relic/plan.rs`): plans are stored as sent, since only the client's own search
+  reads them. The preview is `fight_props_wearing` with the listed artifacts.
 
 Assumed, as no reply of the official server was seen (agent):
 
@@ -1231,6 +1233,7 @@ Assumed, as no reply of the official server was seen (agent):
 - A picked affix's own value is drawn by the same weights as any other.
 - Stats a slot cannot carry answer `RELIQUARY_DECOMPOSE_PARAM_ERROR`, a missing gadget
   `ITEM_NOT_EXIST`.
+- A Fast Equip that lists one artifact which can't be worn wears none.
 
 Not built: the fourth affix a three affix artifact will get, which the client can show ahead
 (`Reliquary.definite_append_prop_id_list`); it is still rolled at level 4.
@@ -2903,9 +2906,9 @@ Legendary Key limit (a `[game.player.bag]` setting, default 3).
   go through the grant. Still `None`: 121657 and 121737 (their `SET_OPEN_STATE`), the 7.2
   `ADD_MAGNET_POWER` and `ADD_SNEZHNAYA_*` adsorbates. Tests written with the code, not seen failing
   first. In-game: ACC-393, WLD-255 and WLD-256, not run.
-- [12-23-2026] `feat/unanswered-requests`: artifact definition, extraction and reshaping,
-  designed under "Artifact crafting" from the 7.3 client. The messages were unnamed; their
+- [12-23-2026] `feat/unanswered-requests`: artifact definition, extraction, reshaping and Fast
+  Equip, designed under "Artifact crafting" from the 7.3 client. The messages were unnamed; their
   names are Open Shen's, after the client's `RET_RELIQUARY_OFFER_*`, `RET_RELIQUARY_PURCHASE_*` and
   `RET_RELIQUARY_DUST_*` codes. The guaranteed rolls also run in the upgrade. The save part gains
-  the transmuter's counts, the dust progress, and on an artifact its picked affixes and
-  waiting reshape. Features ACC-398 to ACC-400; in-game checks not run.
+  the transmuter's counts, the dust progress, the plans, and on an artifact its picked affixes and
+  waiting reshape. Features ACC-398 to ACC-401; in-game checks not run.

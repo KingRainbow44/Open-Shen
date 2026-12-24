@@ -49,6 +49,7 @@ creates, tied to the page that calls it. Nothing here was seen in-game unless it
 | Card game deck import by sharing code | 6474 | GCG-114 |
 | Artifact Transmuter, definition and extraction | 23804, 27350 | ACC-398, ACC-399 |
 | Artifact reshaping | 27753, 28859 | ACC-400 |
+| Fast Equip | 25860, 333, 1496, 1613, 737 | ACC-401 |
 
 ## Left, in order
 
@@ -96,4 +97,4 @@ activity; these groups are numbered after their area.
 ## Progress
 
 - [12-23-2026] Audit made for 7.2, then again for 7.3. Deck import, artifact definition,
-  extraction and reshaping built. In-game checks not run.
+  extraction, reshaping and Fast Equip built. In-game checks not run.

@@ -234,6 +234,20 @@ message ItemCompBin {
   ReliquaryOfferBin reliquary_offer = 18;
   // Dust of Enlightenment used since the last best reshape.
   uint32 dust_progress = 19;
+  repeated EquipPlanBin equip_plans = 20;
+}
+
+// A quick equip plan, as the client sent it.
+message EquipPlanBin {
+  uint32 avatar_id = 1;
+  uint32 element = 2;
+  uint32 index = 3;
+  bool is_all = 4;
+  repeated uint32 set_ids = 5;
+  // Slot, then the picked main stat of it, repeated.
+  repeated uint32 main_props = 6;
+  repeated uint32 first_append_props = 7;
+  repeated uint32 second_append_props = 8;
 }
 
 // The Artifact Transmuter's cycle, counted in six week steps.

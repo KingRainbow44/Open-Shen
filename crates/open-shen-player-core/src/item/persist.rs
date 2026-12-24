@@ -18,6 +18,7 @@ use super::limits::output::{ItemLimitRecord, ItemLimitRecords};
 use super::relic::dust::{self, DustProgress};
 use super::relic::guarantee::{GuaranteeCount, MainPropGuarantees};
 use super::relic::offer::ReliquaryOffers;
+use super::relic::plan::EquipPlans;
 use super::stacks::{
     ActivityCoins, Currency, CurrencyDebt, ItemHistory, ItemStacks, Stack, UsedUnlocks,
 };
@@ -55,6 +56,7 @@ fn changed(cx: &DirtyCx) -> bool {
         || changed_on_root::<UsedUnlocks>(cx)
         || changed_on_root::<ReliquaryOffers>(cx)
         || changed_on_root::<DustProgress>(cx)
+        || changed_on_root::<EquipPlans>(cx)
         || changed_on_objects::<Weapon>(cx)
         || changed_on_objects::<Reliquary>(cx)
         || changed_on_objects::<ChosenProps>(cx)
@@ -137,6 +139,10 @@ fn save(cx: &SaveCx, out: &mut Vec<u8>) -> Result<(), PartError> {
             .get::<DustProgress>()
             .map(|progress| progress.0)
             .unwrap_or_default(),
+        equip_plans: root
+            .get::<EquipPlans>()
+            .map(EquipPlans::to_bins)
+            .unwrap_or_default(),
         ..Default::default()
     }
     .encode(out);
@@ -204,6 +210,10 @@ fn load(cx: &mut LoadCx, bytes: &[u8]) -> Result<(), PartError> {
 
     if bin.dust_progress > 0 {
         root.insert(DustProgress(bin.dust_progress));
+    }
+
+    if !bin.equip_plans.is_empty() {
+        root.insert(EquipPlans::from_bins(bin.equip_plans));
     }
 
     load_weapons(cx, bin.weapons, &mut seen)?;

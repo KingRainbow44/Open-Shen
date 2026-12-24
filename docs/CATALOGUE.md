@@ -990,6 +990,12 @@ Crates: player-core (`item/destroy.rs`, `item/exchange.rs`, `item/expire.rs`), r
   - unit-tested: player-core `a_reshape_keeps_the_first_rolls_and_enhances_the_picked_stats_twice`, `keeping_the_new_stats_replaces_the_old_ones_and_dropping_them_does_not`, `a_reshape_is_listed_with_its_picked_stats_and_the_progress_it_made`, `a_second_reshape_waits_for_the_first_to_be_settled`, `only_two_different_held_stats_can_be_picked`, `a_defined_artifact_reshapes_only_toward_its_own_stats`, `an_artifact_below_full_level_is_not_reshaped`, `a_waiting_reshape_and_its_progress_survive_a_relog`; resources `a_reshape_that_reaches_a_threshold_guarantees_more`, `the_last_threshold_guarantees_most_and_starts_the_progress_over`
   - [ ] **In-game:** `give @s 105006 4`, open a level 20 five star flower's reshape page, pick two minor affixes and confirm; the result dialog shows the old and new affixes, the dust is spent, and keeping the new ones changes the artifact, also after a relog.
   - [ ] **In-game:** reshape again and close the game on the result dialog; after a login the same choice is offered.
+- [x] **ACC-401** Fast Equip: the page's plans (`GetReliquaryEquipPlanReq` 7.3 25860, `SaveReliquaryEquipPlanReq` 333, `ResetReliquaryEquipPlanReq` 1496), the stat preview of each result (`ReliquaryEquipPreviewReq` 1613) and its equip button (`WearReliquaryPlanReq` 737, answered on 26735), which wears every listed artifact, swapping with other wearers, or none when one can't be worn.
+  - plan: 055
+  - crates: player-core (`item/relic/plan.rs`), game (`seam/avatar/equip.rs`)
+  - unit-tested: player-core `a_saved_plan_is_listed_for_its_character_and_element_until_it_is_reset`, `a_plan_survives_a_relog`, `a_plan_with_a_strange_character_element_or_tab_is_refused`, `a_preview_adds_the_listed_artifact_and_wears_nothing`; game `a_plan_wears_every_listed_artifact_and_keeps_the_worn_one`
+  - [ ] **In-game:** with a spare artifact for each slot, open a character's Artifacts page, Fast Equip; the result page lists artifacts with their stat changes, and its equip button puts them on and closes the page.
+  - [ ] **In-game:** on the custom tab edit the plan's sets and affixes and save; after a relog the page shows the same plan, and resetting it brings the recommended one back.
 
 ### 1.20 Obtaining characters
 Crates: player-core (`avatar/obtain.rs`, `avatar/mod.rs`). Plans: 056, 059, 063. Milestones: M1, M4, M5.
