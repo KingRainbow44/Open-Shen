@@ -10380,10 +10380,12 @@ Crates: player-quest (`notify.rs`, `vars/mod.rs`, `vars/time.rs`, `chapter/mod.r
   - [ ] **In-game:** with quest 600803 finished, place Sandrone's Portable Tea Table
     (`give @<uid> 220132 1`), write an invitation to Columbina; the notes show it in progress, step 7618002
     enters the log, and the next letter says 20 hours.
-  - [ ] **In-game:** invite Albedo and go to his campsite; at step 7011402 place the table from the quick-use
-    slot, and the party can be started at it.
+  - [ ] **In-game:** `avatar add @<uid> 10000133` (Sandrone) and put her in the team. Invite Albedo and go to
+    his campsite; at step 7011402 place the table from the quick-use slot and sit down as Sandrone. The
+    party begins, 7011402 finishes, and the table goes away about a second later.
     - FAIL 2026-12-24 QST-322: placing the table was refused (684), as its widget class was not known;
-      it places a gadget like the teapot now, to be run again.
+      it places a gadget like the teapot now, to be run again. 2026-12-24, second run: it is placed and
+      moved, but another character sat down, which starts nothing.
   - [ ] **In-game:** finish it, then send the invitation again from the Tea Party Notes; its repeat
     (main 76225 for party 2) starts, and Cancel Quest takes it out of the log.
 - [x] **QST-323** Odette's schedule (mains 77000 to 77013, 77235 to 77237; `QuestSchedule*ExcelConfigData`):

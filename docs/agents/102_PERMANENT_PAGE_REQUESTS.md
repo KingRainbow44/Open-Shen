@@ -146,7 +146,10 @@ every entry of `JPBNJGGPLBO` to be unlocked (0x14AA4B4D0). Talks 400105 and 4002
 keeps it. (I) The wait starts when the letter is sent. A repeat's main is dropped before it starts, as it
 is not marked repeatable. Which quest opens the notes as a whole (7621803, by the overall row) is left to
 the client. The table (item 220132, gadget 73177007 by the overall row) is a widget class of its own,
-`IGNGDDODCAN`, and placing it sends `creator_info` as the teapot does.
+`IGNGDDODCAN`, and placing it sends `creator_info` as the teapot does. (D) Only Sandrone (10000133) begins a
+party, by sitting down: the step's progress guide says so ("Use Sandrone to take a seat and begin the tea
+party"), and the client then reports the plot. The table goes when its player leaves the scene, so at a
+relog too (`isLeaveSceneDestroy` of its row).
 
 ## 9. Odette's schedule
 
