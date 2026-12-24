@@ -149,7 +149,9 @@ the client. The table (item 220132, gadget 73177007 by the overall row) is a wid
 `IGNGDDODCAN`, and placing it sends `creator_info` as the teapot does. (D) Only Sandrone (10000133) begins a
 party, by sitting down: the step's progress guide says so ("Use Sandrone to take a seat and begin the tea
 party"), and the client then reports the plot. The table goes when its player leaves the scene, so at a
-relog too (`isLeaveSceneDestroy` of its row).
+relog too (`isLeaveSceneDestroy` of its row). It also goes about a second after the party has begun. The
+client asks for nothing, and its code never reads the overall row's `ODJACJPEAGN`, the seating step of each
+party, so (I) that list is what the server goes by.
 
 ## 9. Odette's schedule
 

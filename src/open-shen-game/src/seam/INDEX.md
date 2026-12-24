@@ -864,6 +864,7 @@ and info hooks, and the moderation callout.
   current avatar.
 - `widget/seeker.rs`: With feature-exploration, the treasure compass's quick use: the player's area and
   offering level, the area's targets still to find, and feature-widget's `finish_use`.
+- `widget/tea_table.rs`: Sandrone's tea table, ended a second after a party's seating step finishes.
 - `widget/toy_crystal.rs`: With feature-exploration, the crystal toy's quick use (official
   `WidgetToyCrystal::onQuickUse`): feature-widget's `check_energy` on its meter's value, the
   energy left set through feature-exploration's `set_var` (a refusal is

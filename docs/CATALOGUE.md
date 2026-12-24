@@ -10366,23 +10366,28 @@ Crates: player-quest (`notify.rs`, `vars/mod.rs`, `vars/time.rs`, `chapter/mod.r
 - [x] **QST-322** Sandrone's Tea Party: `MarionetteTeaPartyInviteReq` starts the quest of one of the 14 tea
   parties of `MarionetteTeaTimeQuestExcelConfigData`, which nothing else starts, once the quest and
   parties before it are done, one at a time and 20 hours after the last; a party held is invited again
-  through its repeat, which ends a repeat under way. `MarionetteTeaPartyCancelReq` drops the quest and
+  through its repeat, which ends a repeat under way. The table goes a second after a party's seating step. `MarionetteTeaPartyCancelReq` drops the quest and
   keeps the wait. `MarionetteTeaPartyInfoNotify` carries the parties held, both invitations and the time
   of the next, in the burst and on each change. Saved in `player-quest/tea-parties`.
-  - crates: player-quest (`pages/tea_party.rs`), resources (`excel/quest/mod.rs`)
+  - crates: player-quest (`pages/tea_party.rs`), resources (`excel/quest/mod.rs`), game seam
+    (`widget/tea_table.rs`)
   - plan: 102
   - unit-tested: player-quest `an_invitation_starts_its_quest_and_the_wait_for_the_next`,
     `a_party_held_is_listed_and_can_be_held_again_only_then`,
     `a_refused_repeat_leaves_the_one_under_way`,
     `a_cancelled_invitation_drops_its_quest_and_keeps_the_wait`,
     `a_party_starts_only_from_an_invitation_and_a_relog_keeps_its_step`; resources
-    `a_tea_party_reads_what_comes_before_it_and_what_it_repeats`
+    `a_tea_party_reads_what_comes_before_it_and_what_it_repeats`,
+    `the_tea_party_rules_read_their_table_and_the_steps_it_is_used_at`; game
+    `only_a_step_a_party_begins_at_takes_the_table`
   - [ ] **In-game:** with quest 600803 finished, place Sandrone's Portable Tea Table
     (`give @<uid> 220132 1`), write an invitation to Columbina; the notes show it in progress, step 7618002
     enters the log, and the next letter says 20 hours.
   - [ ] **In-game:** `avatar add @<uid> 10000133` (Sandrone) and put her in the team. Invite Albedo and go to
     his campsite; at step 7011402 place the table from the quick-use slot and sit down as Sandrone. The
     party begins, 7011402 finishes, and the table goes away about a second later.
+    - 2026-12-24 QST-322: with Sandrone the party plays to its end; the table stayed until the player left.
+      It goes a second after the step now, to be run again.
     - FAIL 2026-12-24 QST-322: placing the table was refused (684), as its widget class was not known;
       it places a gadget like the teapot now, to be run again. 2026-12-24, second run: it is placed and
       moved, but another character sat down, which starts nothing.
