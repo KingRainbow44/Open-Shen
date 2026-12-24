@@ -1,6 +1,7 @@
 //! Gadgets: the entity kind, its state machine, interactions, chests, gather points, worktops.
 
 pub mod ability;
+mod cannon;
 pub mod chest;
 pub mod client;
 pub mod commands;
@@ -137,6 +138,7 @@ fn build(r: &mut Registrar) {
     r.on_event(ability::kill_self::on_leave);
     r.on_event(vehicle::on_left_scene);
     r.on_event(vehicle::on_phlogiston_changed);
+    r.on_event(cannon::on_unscripted_call);
     r.on_event(vehicle::transfer::on_unscripted_call);
     r.on_event(vehicle::transfer::on_monster_died);
     r.on_event(fish_pool::on_creature_hurt);

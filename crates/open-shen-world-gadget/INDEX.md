@@ -79,6 +79,8 @@ monster weapons and the monster death pipeline.
   the life timer of a chest back from its save; `on_clock_rewound` moves a live rewind's
   `dead_time` back, restarts the timer and resends. The seam pays and grants. `create` records the
   chest's reward point, `apply` takes the claimer off it and the chest's going drops it.
+- `src/cannon.rs`: Fontaine's launcher cannons: answers `SLC_ArkheCannon_Shoot` with a flight along
+  the group's coins, or straight along the barrel.
 - `src/chest/boss.rs`: `BossChest` (official `BossChestComp`, in dungeons too): a boss's
   death (`on_boss_died`, from the monster pipeline) activates its live chest with
   `BossChestActivateNotify`, else waits on the group (`BossDeaths`, saved with the gadget parts,
@@ -525,7 +527,8 @@ monster weapons and the monster death pipeline.
 - `src/vehicle/transfer.rs`: The mounts asked for by a Lua call no script defines
   (`UnscriptedLuaCall`): `SLC_Transfer_Vehicle` seats the caller in the vehicle of a living saurian's
   species tag (`SAURIANS`) and takes the saurian away for a minute, `SLC_TryOnMothSpirit` in the moth
-  spirit where they stand.
+  spirit where they stand. Also the Spiritsconces: a boarded one leaves its group, which grows
+  another after 15 s, and a killed saurian leaves one.
 - `src/weapon.rs`: `WeaponGadget` and `sync_field_weapons`, official `AvatarWeaponGadget`: a
   hidden `Weapon` entity, `ChildOf` the avatar, under 041's `OnField.weapon_id` for each field
   avatar whose weapon has an excel row; respawned when the item or the id changes (the seam renews
