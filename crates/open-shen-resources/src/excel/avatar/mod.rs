@@ -388,7 +388,7 @@ pub struct TrialAvatarRow {
     pub is_dynamic_level: bool,
     /// 0 wears the default outfit.
     pub specified_costume_id: u32,
-    /// 0 for the avatar row's depot. The avatar id itself means the traveler's current one.
+    /// 0 for the avatar row's depot, the avatar id for the traveler's current one, 2 to 8 for the n-th.
     pub trial_skill_depot_id: u32,
     /// `[weapon_id, level]`. Empty on a row the seed never reached, which takes the template.
     pub trial_weapon_param_list: Vec<u32>,
