@@ -26,6 +26,7 @@ use open_shen_types::{
     ClientSeq, ConfigId, DungeonId, GroupId, MonsterId, Retcode, SceneId, SceneType, Uid,
     UnixMillis, Vec3,
 };
+use open_shen_world_ability::{AbilityGroups, GroupTarget};
 use open_shen_world_dungeon::dungeon_of;
 use open_shen_world_group::find_group;
 use open_shen_world_group::group::{GroupMembers, MemberKind};
@@ -53,6 +54,8 @@ pub(super) const ARENA: DungeonId = DungeonId(20_000);
 const ARENA_SCENE: SceneId = SceneId(30_002);
 const GROUP: GroupId = GroupId(230_002_001);
 const BOSS: ConfigId = ConfigId(1003);
+/// The prepare gallery's team ability group, no attack or skill between battles.
+const LOCK: &str = "ActivityAbility_LeyLineChallenge_Skill_Forbidden_TeamAbility";
 /// The minimal pack's only monster.
 const MONSTER: MonsterId = MonsterId(21_010_101);
 
@@ -126,6 +129,16 @@ fn pack_with_curves() -> ResourcePack {
     monsters[0]["equips"] = serde_json::json!([]);
     fs::write(&path, serde_json::to_vec(&monsters).unwrap()).unwrap();
 
+    let lock = serde_json::json!({
+        LOCK: {
+            "abilityGroupTargetType": "ABILITY_GROUP_TARGET_TEAM",
+            "targetAbilities": [{ "abilityID": "Lock", "abilityName": "Lock" }],
+        }
+    });
+    let groups = root.join("BinOutput/AbilityGroup");
+    fs::create_dir_all(&groups).unwrap();
+    fs::write(groups.join("AbilityGroup_Lock.json"), lock.to_string()).unwrap();
+
     let config = ResourcesConfig { path: root.clone() };
     let pack = ResourcePack::load_from(&PackDir::open(&config).unwrap(), &Area::ALL).unwrap();
     fs::remove_dir_all(&root).unwrap();
@@ -153,8 +166,12 @@ fn pack(fights: Vec<LeyLineFightRow>) -> ResourcePack {
         control_group_id: GROUP,
         ..GalleryRow::default()
     };
+    let prepare = GalleryRow {
+        team_ability_group_list: vec![LOCK.to_owned()],
+        ..gallery(83_301, "GALLERY_TYPE_LEY_LINE_CHALLENGE_PREPARE")
+    };
     let galleries = vec![
-        gallery(83_301, "GALLERY_TYPE_LEY_LINE_CHALLENGE_PREPARE"),
+        prepare,
         gallery(83_302, "GALLERY_TYPE_LEY_LINE_CHALLENGE_BATTLE"),
     ];
     let arena = DungeonRow {
@@ -452,6 +469,12 @@ impl Fixture {
 
         let decode = |out: Outbound| M::try_from(out.packet).ok();
         Vec::into_iter(wanted).filter_map(decode).collect()
+    }
+
+    /// Whether the prepare gallery's lock is on the team.
+    pub(super) fn is_locked(&self) -> bool {
+        let held = self.world.get::<AbilityGroups>(self.player);
+        held.is_some_and(|groups| groups.held(GroupTarget::Team).contains(LOCK))
     }
 
     pub(super) fn is_entering(&self) -> bool {

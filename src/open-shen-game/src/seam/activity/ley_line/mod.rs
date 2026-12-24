@@ -26,6 +26,7 @@ use open_shen_world_dungeon::def::StatueDef;
 use open_shen_world_dungeon::{DungeonDef, dungeon_of};
 use open_shen_world_gadget::interact::{InteractReward, ItemLimit};
 use open_shen_world_gadget::loot::reward::{CONDENSED_ROLLS, ClaimCost, stand_in_cost};
+use open_shen_world_scene::enter::{Entering, ScenePresence};
 use open_shen_world_scene::info::InfoHooks;
 use tracing::debug;
 
@@ -41,11 +42,24 @@ const CLAIM_ITEM_LIMIT: ItemLimitType = ItemLimitType::NORMAL_DUNGEON;
 pub(in crate::seam) fn register(r: &mut Registrar) {
     r.init_world(|world, _| {
         let mut hooks = world.resource_mut::<InfoHooks>();
-        hooks.player_leaving.push(end_reliquary_claim);
+        hooks.player_leaving.push(end_claim_outside);
     });
 
     r.on_request(confirm_team);
     r.on_request(take_reliquary_reward);
+}
+
+/// The next battle's arena is a new scene under the same id, so the claim outlasts that move.
+fn end_claim_outside(world: &mut World, player: Entity) {
+    let here = world
+        .get::<ScenePresence>(player)
+        .map(|presence| presence.scene_id);
+    let heading = world
+        .get::<Entering>(player)
+        .map(|entering| entering.dest.scene_id);
+    if heading.is_none() || heading != here {
+        end_reliquary_claim(world, player);
+    }
 }
 
 /// The battles, which run on world-play's galleries.

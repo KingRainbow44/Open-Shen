@@ -751,8 +751,12 @@ entries switch the client to the co-op round pages.
 1. `Prepare`: the prepare gallery runs and the key gadget (73051002) stands in the middle. It opens
    the client's round page, whose start sends `LeyLineChallengeStartRoundReq` (7.3 24444: the
    battlefield, and the team unless the difficulty is exclusive).
-2. `Heading`: the instance restarts in place (`RestartReason::Reenter`), so the client reloads the
-   arena with the battlefield's team, healed and without energy.
+2. `Heading`: the player enters the dungeon again as a new scene (`enter_again`, plan 050), with the
+   battlefield's team, healed and without energy. The client has to load the level: the prepare
+   gallery's team ability sets the play mode `ForbidenSkillAndAttack` and nothing in it sets it back.
+   The client keeps its play modes on a level manager (7.3 `PJGHCBJJEOM`) that only a level load makes
+   anew, and `ENTER_GOTO` (0x147f8fb80) loads none, while `ENTER_DUNGEON` (0x147f8b640) does. Official
+   starts a battle so too, with the whole enter info.
 3. `Caged`: on arrival the battle gallery starts its 5 s prepare, the cage gadget (70310054) holding
    the player at the born point.
 4. `Fighting`: the gallery starts, the cage goes and the boss appears at its row's monster, level and
@@ -789,7 +793,9 @@ removed (`open-shen-cli activity calendar remove activity 5269013`).
 
 **Assumed**, since no client code or table settles it:
 
-- the countdown's 5 s and that the battle gallery's end time drives the client's timer;
+- the countdown's 5 s. The client's bar (`KMINNFBAOCH`) shows a waiting text until 3 s are left of
+  the gallery's `pre_start_end_time`, then 3, 2, 1;
+- the battle gallery's end time: official sends none, so what draws the client's time limit is open;
 - `stage_begin_time` in milliseconds (no reader found);
 - the wind wolf alone stands for the glacial wolf, its own ability summoning the ice one;
 - the HP affixes of the derived rows (the resource pack's notes give the rule).
@@ -1387,3 +1393,9 @@ Normal to Hard selectable, and the client auto-picks the lowest domain.
   client, with 7.2's twins in the protocol. The resource pack derives the 234 missing boss rows and
   the three arena scripts. Rounds 1 to 3's settle from `DungeonSettled` and its clear time are gone.
   In-game checks under FUT-12; none of the battles' was run.
+- [12-24-2026] (01:06:14) `fix/stygian-attack`, two faults of the first live fights. No attack, skill or
+  burst in a battle: the restart in place never made the client load the level, so the prepare
+  gallery's lock stayed on; a battle enters the dungeon anew now. No attack in the open world after
+  a reconnect between battles: a gallery's ability groups stayed on the last player out of a scene,
+  whose leave despawns it before `LeftScene` is read; the galleries' despawn hook takes them off,
+  for every gallery and every way out (plan 051).
