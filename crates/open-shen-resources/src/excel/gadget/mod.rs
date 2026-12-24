@@ -282,6 +282,20 @@ impl Row for DeshretObeliskRow {
     }
 }
 
+/// `TrueIceResourceExcelConfigData`: a gadget of True Ice, which Snezhnaya's ice creature skill melts.
+#[derive(Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct TrueIceRow {
+    pub gadget_id: GadgetId,
+}
+
+impl Row for TrueIceRow {
+    type Key = GadgetId;
+    fn key(&self) -> GadgetId {
+        self.gadget_id
+    }
+}
+
 /// `VehicleExcelConfigData`: the feature tag group a vehicle gadget carries. 0 is none.
 #[derive(Debug, Default, Deserialize)]
 #[serde(rename_all = "camelCase", default)]

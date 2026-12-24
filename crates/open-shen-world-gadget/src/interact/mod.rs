@@ -4,6 +4,7 @@ mod check;
 pub mod deshret_obelisk;
 pub mod echo_shell;
 pub mod projector;
+pub(crate) mod true_ice;
 pub mod ui;
 pub mod view;
 pub mod worktop;

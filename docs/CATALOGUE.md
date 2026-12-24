@@ -5312,6 +5312,13 @@ Crates: world-gadget (`chest/mod.rs`, `loot/trifle.rs`), game seam (`interact.rs
     the tag's first row at level 1; every 7.2 common chest's tag has a row from level 1); the
     console answers `Chest 344 of group 133007023 now drops 解谜低级蒙德.`, and opening the chest
     refuses (`FAIL`) and leaves it closed.
+- [ ] **WLD-447** Snezhnaya's True Ice melts: the ice creature skill's `IceCreatureDestroyReq` kills each
+  gadget of `TrueIceResourceExcelConfigData` in sight, and its group hears it die.
+  - unit-tested: world-gadget `melting_kills_true_ice_and_nothing_else`
+  - partial: the material it refunds (limit 400) isn't counted, and no creature can be built from it.
+  - [ ] **In-game:** melt the ice wall at 7513.0 202.9 8304.7 (group 133700010, main 7011's step
+    `701114`); it breaks, the step finishes, and it isn't back after leaving the area.
+  - [ ] **In-game:** melt a frozen crude chest and a frost fruit; the chest opens, the fruit drops.
 - [x] **WLD-225** An opened chest stays opened across unloads and relogs, and through kept
   refreshes; a clear refresh closes it again.
   - unit-tested: world-gadget `an_opened_chest_stays_opened_through_kept_refreshes`,

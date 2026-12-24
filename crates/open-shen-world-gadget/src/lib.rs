@@ -113,6 +113,7 @@ fn build(r: &mut Registrar) {
     r.on_notify(monster::alert::on_alert_change);
     r.on_notify(vehicle::on_interact);
     r.on_notify(snezhnaya_train::on_call);
+    r.on_notify(interact::true_ice::on_destroy);
     r.on_player(PlayerPhase::Leaving, interact::flush_logs);
     r.on_player(PlayerPhase::Leaving, play::on_player_leaving);
     r.on_player(PlayerPhase::Spawned, play::on_player_spawned);
