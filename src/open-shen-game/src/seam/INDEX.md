@@ -848,7 +848,7 @@ and info hooks, and the moderation callout.
   crystal toy's to `widget/toy_crystal.rs`, and
   the world gets feature-exploration's `LightStoneLimit` over feature-widget's
   `slotted_energy_limit`. Widget gadget lifetime, on timers owned by the gadget: a placed gadget
-  dies at its lasting time (a bonfire leaves with `MISS`), a fight starting closer than the
+  goes at its lasting time, every one with `MISS`, a fight starting closer than the
   bonfire row's `combatDestroyDistance` to the fighter's avatar takes this world's bonfires
   (`MISS`), a creator gadget goes when its owner's scene differs or the avatar is past
   `distanceDestroyDistance` (every 5 s) or starts fighting within `combatDestroyDistance`

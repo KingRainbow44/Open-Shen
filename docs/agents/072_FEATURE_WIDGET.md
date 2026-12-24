@@ -842,7 +842,7 @@ World checks before `apply_use` (pure functions, tested):
   `CONST_VALUE_DISTANCE_CHECK`, world-gadget's `InteractDistance::reject_m`) from the avatar,
   `NaN` included, `DISTANCE_LONG`, and the scene's live gadgets of its id at `max_in_scene` or the
   player's at `max_by_player` `GADGET_BUILDER_EXCEED_MAX_COUNT`. Nothing is retracted to make
-  room; gadgets past their lasting time go (vision `DIE`) before the count, as well as on their
+  room; gadgets past their lasting time go (vision `MISS`) before the count, as well as on their
   own timer (below). These checks run after the player
   side's cooldown and stock checks, where official runs them first.
 - `RetractGadget`: only a gadget the player's creator made (official `onRetract` knows no
@@ -894,7 +894,8 @@ interactable, tagged `WidgetGadget { owner, scene, pos, placed, end, source }` (
 an anchor id or a plain placement, as official keeps three lists); a creator's spawn sends
 `WidgetGadgetDataNotify` with the player's creator entities of that gadget (official
 `createGadgetAndEnterScene`). A retract (official `destroyGadgetAndLeaveScene`) despawns with
-vision `DIE` and, for a creator's gadget, sends `WidgetGadgetDestroyNotify` then
+vision `MISS` (official sends `DIE`, on which the 7.3 client keeps a gadget no
+`LifeStateChangeNotify` called dead) and, for a creator's gadget, sends `WidgetGadgetDestroyNotify` then
 `WidgetGadgetDataNotify`. The buff toy's buff goes where its row's `serverBuffType` says (official
 `PlayerAvatarComp::addServerBuff`): `AddAvatarBuff` to the current avatar (world-combat
 `add_avatar_buff`), `AddTeamBuff` to the team (`add_team_buff`), both on the buff's own time;
@@ -915,11 +916,10 @@ Widget gadget lifetime, each rule a timer or hook on the gadget entity, so a des
 drops its own timer:
 
 - Lasting time (official `refreshGadgetBuilders` on the `refreshAllWidgets` timer): a placed
-  gadget with a lasting time dies (vision `DIE`) at its end. Official's bonfire
-  (`refreshBonfires`) leaves with `MISS` instead.
+  gadget with a lasting time goes at its end.
   Anchor gadgets follow their anchor point (above), not this timer.
 - Distance (official `tryStartTimer`, every 5 s, and `destroyGadgetFarAway`): a creator's gadget
-  whose `gadgetConfigMap` row has `isDistanceDestroy` goes (`DIE`, with the creator notifies) when
+  whose `gadgetConfigMap` row has `isDistanceDestroy` goes (`MISS`, with the creator notifies) when
   the player's scene is another or the current avatar stands farther than
   `distanceDestroyDistance` from where it was placed; with no current avatar nothing goes.
 - Combat (official `onEnterCombat` and `destroyGadgetCombatNearBy`): when a player's current
