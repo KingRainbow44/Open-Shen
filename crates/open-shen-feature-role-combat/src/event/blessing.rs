@@ -69,7 +69,7 @@ impl Run {
             .collect()
     }
 
-    /// The Blessing Level: one per build, more for each alternate past the difficulty's count.
+    /// One per build, more for each alternate past the difficulty's count, and what caches add.
     pub(crate) fn blessing_level(&self, tables: &RoleCombatTables) -> u32 {
         let per_alternate = tables
             .difficulties
@@ -78,7 +78,7 @@ impl Run {
         let builds = u32::try_from(self.builds.len()).unwrap_or(u32::MAX);
 
         (self.extra_alternates * per_alternate)
-            .saturating_add(builds)
+            .saturating_add(builds + self.effects.blessing_levels)
             .min(MAX_LEVEL)
     }
 
@@ -118,14 +118,19 @@ impl Run {
 
     /// The special guest stars of the act's team.
     fn special_guests(&self, tables: &RoleCombatTables) -> Vec<AvatarId> {
-        let config = tables
-            .schedules
-            .get(self.schedule.id)
-            .and_then(|season| tables.avatar_configs.get(season.avatar_config_id));
-        let guests = config.map_or(&[][..], |config| &config.special_guest_ids);
+        let guests = self.season_guests(tables);
         let team = self.team.iter().copied();
 
         team.filter(|avatar| guests.contains(&avatar.0)).collect()
+    }
+
+    /// The avatar ids of the season's special guest stars.
+    pub(crate) fn season_guests<'a>(&self, tables: &'a RoleCombatTables) -> &'a [u32] {
+        tables
+            .schedules
+            .get(self.schedule.id)
+            .and_then(|season| tables.avatar_configs.get(season.avatar_config_id))
+            .map_or(&[], |config| &config.special_guest_ids)
     }
 
     fn build_groups<'a>(&self, tables: &'a RoleCombatTables) -> &'a [u32] {

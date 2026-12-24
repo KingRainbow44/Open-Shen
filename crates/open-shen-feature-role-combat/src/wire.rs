@@ -149,7 +149,8 @@ fn card_case(
         quality: event.quality,
         tag_list: (event.tag != 0).then_some(event.tag).into_iter().collect(),
         uid,
-        cost: event.cost,
+        cost: run.cost(event),
+        card_refresh_count: run.redraws(event),
         fight: Some(fight),
         is_tarot: event.act.is_tarot(),
         card_list: battle

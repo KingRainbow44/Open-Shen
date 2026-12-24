@@ -2320,6 +2320,11 @@ The act end page has no text for `forbid_reason` 0 without alternates to pick, s
 | Which kind an event is | companion 6, invitation 1, blessing 4, plain cache 2, rare cache 1, among those with something to offer | `COMPANION_WEIGHT` and its neighbours |
 | Cards and cost of an event | companion 2 for 80, invitation 6 for 100, plain cache 2 for free, rare cache 2 for 40 | `COMPANION` and its neighbours |
 | Which caches are rare | tags 200 to 299 and 2000 to 2999 | `is_rare` |
+| Which caches are drawn | all since the fourth season with effects we apply; of two with one title only the later; none its own condition greys out; a lasting one once per run | `Run::offered_chances` |
+| When a cost change starts | at once, for the queue that stands too, as the texts say "after selecting this" | `Run::cost` |
+| "One of the selectable events will be replaced" | at once, a random one that is no act | `Run::replace_event` |
+| Floral Reserve | 80 coin as the last coin is spent, or at once in a run without any | `Run::change_coin` |
+| "Brilliant Blessing level increased by 1" | the Blessing Level, as if one build more were taken | `Run::blessing_level` |
 | The strength value of a blessing | one per evolution taken, up to 3 | `STRENGTH_VALUE` |
 | A cast below the difficulty's size | accepted, the client's page checks it | `Cast::split` |
 | A record's better run | more rounds, then more stars | `SeasonRecord::count` |
@@ -2344,8 +2349,10 @@ Continue Combat and check end as the agent picks of question 35.
 
 ### Left to build
 
-1. The caches with effects `ChanceEffect` doesn't read, which are never drawn, and the companions of
-   one element (quality 2).
+1. Four caches are never drawn. 104 (tag 999) has a tag no other cache has. 1101 and 1102 put an
+   ability on the team that no client data holds. 1105 marks a character, which the client only
+   shows on the notify of a cache's results, a message without a base name yet. The companions of
+   one element (quality 2) wait too, as neither their cost nor their share of the draws is known.
 2. Wondrous Boons (kind 3) only matter for difficulties 1 to 9, the seasons before blessings, which
    no season rule brings back. Nothing is planned for them.
 3. The run's result page (677's `act_result`) carries the difficulty alone: its `level_list`, the

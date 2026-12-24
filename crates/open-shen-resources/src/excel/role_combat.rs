@@ -286,6 +286,11 @@ pub struct RoleCombatChanceRow {
     /// Does it take one of its effects at random, instead of all of them?
     #[serde(rename = "PLJKMEDOBOH")]
     pub takes_one: bool,
+    /// What keeps it from being taken, empty on most.
+    #[serde(rename = "BAMPMGJCNNE")]
+    pub cond: String,
+    #[serde(rename = "AJGPAFEGCOE")]
+    pub cond_params: Vec<String>,
 }
 
 impl Row for RoleCombatChanceRow {
