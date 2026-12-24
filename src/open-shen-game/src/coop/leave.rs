@@ -386,12 +386,15 @@ mod tests {
     use open_shen_proto::game::player_apply_enter_mp_result_notify::Reason;
     use open_shen_proto::game::player_pre_enter_mp_notify::State;
     use open_shen_proto::game::{
-        EnterSceneReadyReq, PlayerApplyEnterMpReq, PlayerLogoutReq, SceneInitFinishReq,
+        EnterSceneReadyReq, PlayerApplyEnterMpReq, PlayerLoginReq, PlayerLogoutReq,
+        SceneInitFinishReq, scene_entity_info,
     };
     use open_shen_resources::{ScenePoint, ScenePoints};
     use open_shen_types::{ClientSeq, EntityCategory, EntityId, SceneType, UnixMillis, Vec3};
-    use open_shen_world_scene::movement::location::SavedPresence;
+    use open_shen_world_scene::ids::InScene;
+    use open_shen_world_scene::movement::location::{PlayerLocation, SavedPresence};
 
+    use std::collections::BTreeSet;
     use std::sync::Arc;
     use std::time::Duration;
 
@@ -1157,6 +1160,81 @@ mod tests {
         assert_eq!(coop.harness.world(GUEST.0).key(), big(HOST));
         assert_eq!(mode(&coop).await, WorldMode::Multi);
         coop.shutdown().await;
+    }
+
+    /// The guest's player, its team on the field, the ids of those shown in sight and its spot.
+    fn guest_here(world: &mut World) -> (Entity, Vec<Entity>, Vec<u32>, Vec3) {
+        let guest = world.resource::<PlayerIndex>().get(GUEST).unwrap();
+        let team = on_field(world, guest);
+        let shown = team
+            .iter()
+            .filter(|avatar| world.get::<CurrentAvatar>(**avatar).is_some())
+            .map(|avatar| world.get::<InScene>(*avatar).unwrap().id.raw())
+            .collect();
+        let pos = world.get::<PlayerLocation>(guest).unwrap().pos;
+
+        (guest, team, shown, pos)
+    }
+
+    /// A game that crashed leaves its session open until KCP's idle timeout.
+    #[tokio::test(start_paused = true)]
+    async fn a_guest_logging_in_over_its_open_session_is_seen_once_where_it_stood() {
+        let mut coop = Coop::joined().await;
+        let stood = Vec3::new(4.0, 5.0, 6.0);
+        let before = coop.on(HOST, move |world| {
+            let guest = world.resource::<PlayerIndex>().get(GUEST).unwrap();
+            let mut location = world.get_mut::<PlayerLocation>(guest).unwrap();
+            (location.pos, location.last_valid_pos) = (stood, stood);
+            guest_here(world)
+        });
+        let before = before.await;
+        let mut seen = BTreeSet::from_iter(before.2.clone());
+
+        coop.harness.gate.open_login(10, GUEST.0, 10);
+        let login = PlayerLoginReq { client_token: 10, ..PlayerLoginReq::default() };
+        coop.harness.gate.send_packet(10, login.into(), 0);
+        coop.harness.node.commit().await;
+        let mut old_session = None;
+        let mut retcode = None;
+        loop {
+            match coop.harness.gate.next_sent().await {
+                Sent::Closed(9, reason) => old_session = Some(reason),
+                Sent::Packet(7, packet, _) => watch_guest(&mut seen, packet),
+                Sent::Packet(10, Packet::PlayerLoginRsp(rsp), _) => retcode = Some(rsp.retcode),
+                Sent::Packet(10, Packet::PlayerEnterSceneNotify(notify), _) => {
+                    coop.send_entry(10, notify.enter_scene_token);
+                }
+                Sent::Packet(10, Packet::PostEnterSceneRsp(_), _) => break,
+                _ => {}
+            }
+        }
+        let after = coop.on(HOST, guest_here).await;
+
+        assert_eq!(retcode, Some(Retcode::SUCC.0));
+        assert_eq!(old_session, Some(CloseReason::ServerRelogin));
+        assert_eq!((after.0, after.1, after.3), (before.0, before.1, stood));
+        assert_eq!(after.2.len(), 1);
+        assert_eq!(seen, BTreeSet::from_iter(after.2));
+        coop.shutdown().await;
+    }
+
+    /// Keeps `seen` to the guest's avatars the host's client still shows.
+    fn watch_guest(seen: &mut BTreeSet<u32>, packet: Packet) {
+        match packet {
+            Packet::SceneEntityDisappearNotify(notify) => {
+                seen.retain(|id| !notify.entity_list.contains(id));
+            }
+            Packet::SceneEntityAppearNotify(notify) => {
+                for entity in notify.entity_list {
+                    if let Some(scene_entity_info::Entity::Avatar(avatar)) = entity.entity
+                        && avatar.uid == GUEST.0
+                    {
+                        seen.insert(entity.entity_id);
+                    }
+                }
+            }
+            _ => {}
+        }
     }
 
     #[tokio::test(start_paused = true)]
