@@ -1,8 +1,8 @@
 # Quest steps with no accept data
 
 1195 of the 34249 sub quests in the next pack, the one with plan 080 C2's rows (7.2.0-wave63 has
-1847), in 1039 main quests, have no row in `Server/QuestAccept.json`. The quest gate blocks every main quest listed below
-(`NoAcceptData`), so none of its steps is ever accepted.
+1847), in 1039 main quests, have no row in `Server/QuestAccept.json`. A step listed below is never accepted, and the
+quest gate blocks a main quest when its first step is one of them (`NoAcceptData`).
 
 **Why it is missing:** accept conds and begin execs are server-only, so the 7.2 client data has
 none. The pack seeds them from AstaPS-Resource, the only older source with them: a step gets no

@@ -2067,6 +2067,13 @@ mod tests {
     }
 
     #[test]
+    fn a_step_with_no_finish_content_finishes_as_it_starts() {
+        let step = SubQuestRow::default();
+
+        assert_eq!(settle(&step, &SubQuest::default()), Settle::Finish);
+    }
+
+    #[test]
     fn finish_wins_over_fail_when_both_hold_in_one_update() {
         let harness = Harness::new();
         let data = harness.data();

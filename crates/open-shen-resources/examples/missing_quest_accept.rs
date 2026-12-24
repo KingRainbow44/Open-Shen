@@ -57,8 +57,8 @@ fn render(data: &ResourcePack) -> String {
         "# Quest steps with no accept data
 
 {steps} of the {total} sub quests in the pack, in {mains} main quests, have no row in
-`Server/QuestAccept.json`. The quest gate blocks every main quest listed below
-(`NoAcceptData`), so none of its steps is ever accepted.
+`Server/QuestAccept.json`. A step listed below is never accepted, and the quest gate
+blocks a main quest when its first step is one of them (`NoAcceptData`).
 
 **Why it is missing:** accept conds and begin execs are server-only, so the 7.2 client data has
 none. The pack seeds them from AstaPS-Resource, the only older source with them: a step gets no

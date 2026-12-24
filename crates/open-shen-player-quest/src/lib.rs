@@ -54,7 +54,8 @@ pub use exec::state::EXEC_STATE;
 pub use exec::trial::mirror::end_dungeon_loan;
 pub use gate::handler::{Needs, Provenance};
 pub use gate::{
-    BlockReason, BlockReasonKind, Gate, HandlerKind, Startabilities, Startability, startability,
+    BlockReason, BlockReasonKind, Gate, HandlerKind, Hold, Startabilities, Startability,
+    startability,
 };
 pub use ops::AcceptSource;
 pub use persist::QUEST_BOOK;

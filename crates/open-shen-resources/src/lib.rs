@@ -78,7 +78,7 @@ pub use binout::entity::{
     CombatProperty, ConfigAiBeta, ConfigCombat, ConfigCommon, ConfigEntity, ConfigEntityTags,
     ConfigMove, ConfigSummon, EntityAbility, SummonTag,
 };
-pub use binout::quest::{QuestBanGroup, QuestShowType, SubQuestRow};
+pub use binout::quest::{QuestBanGroup, QuestGuide, QuestShowType, SubQuestRow};
 pub use binout::scene::level_layout::LevelLayout;
 pub use binout::scene::npc_born::{NpcBorn, NpcBornGroups};
 pub use binout::scene::point::{

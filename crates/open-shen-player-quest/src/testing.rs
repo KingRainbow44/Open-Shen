@@ -484,7 +484,7 @@ pub(crate) const GIVE_QUEST: QuestId = QuestId(93301);
 const BARGAIN_MAIN: MainQuestId = MainQuestId(934);
 pub(crate) const BARGAIN_QUEST: QuestId = QuestId(93401);
 /// Owns `TALK_SKIP`, whose execs block it.
-pub(crate) const TALK_BLOCKED_MAIN: MainQuestId = MainQuestId(935);
+pub(crate) const TALK_GAPPED_MAIN: MainQuestId = MainQuestId(935);
 /// Saves itself, then sets global var 9001 to 1 and adds 2.
 pub(crate) const TALK_SAVE: TalkId = TalkId(93111);
 /// Sets `MAIN`'s quest var 1 to 5 and adds 2.
@@ -1038,7 +1038,7 @@ pub(crate) fn test_tables() -> QuestTables {
         main_row(TALKED_MAIN, PlayMode::All),
         main_row(GIVE_MAIN, PlayMode::All),
         main_row(BARGAIN_MAIN, PlayMode::All),
-        main_row(TALK_BLOCKED_MAIN, PlayMode::All),
+        main_row(TALK_GAPPED_MAIN, PlayMode::All),
         main_row(PROGRESS_MAIN, PlayMode::All),
         main_row(DUNGEON_MAIN, PlayMode::All),
         main_row(DUNGEON_AFTER_MAIN, PlayMode::All),
@@ -1639,7 +1639,7 @@ fn task_subs(
         content(QuestContentType::BargainFail, &bargain),
         content(QuestContentType::ItemLessThanBargain, &bargain),
     ];
-    let blocked = sub(QuestId(93501), TALK_BLOCKED_MAIN, 1, level());
+    let blocked = sub(QuestId(93501), TALK_GAPPED_MAIN, 1, level());
     let daily_start = cond(QuestCondType::DailyTaskStart, &[i64::from(DAILY_QUEST)]);
     let daily = sub(DAILY_QUEST_STEP, DAILY_MAIN, 1, vec![daily_start]);
     let city = sub(DAILY_CITY_QUEST, DAILY_CITY_MAIN, 1, by_gm());
@@ -1742,7 +1742,7 @@ fn test_talks() -> TalkTables {
         ),
         talk(
             TALK_SKIP,
-            TALK_BLOCKED_MAIN,
+            TALK_GAPPED_MAIN,
             vec![exec(TalkExecType::None, &[]), later, set_global("6")],
         ),
         talk(TALK_FINISH, TALK_MAIN, Vec::new()),

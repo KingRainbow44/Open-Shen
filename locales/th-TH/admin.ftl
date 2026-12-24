@@ -65,6 +65,7 @@ admin-quest-block-no-exhibition-data = นิทรรศการ { $id } ไ�
 admin-quest-block-unknown-type = เซิร์ฟเวอร์นี้อ่าน { $name } ไม่ได้
 admin-quest-block-unsupported = เซิร์ฟเวอร์นี้ไม่รัน { $handler }
 admin-quest-block-needs-plugin = { $handler } ต้องใช้ปลั๊กอิน { $plugin }
+admin-quest-block-holds-player = ขั้นตอน { $quest } ไม่มีข้อมูลการรับ และขั้นตอนก่อนหน้าล็อกบางอย่างไว้โดยไม่ปลดคืน
 admin-quest-accepted = รับเควสต์ { $quest } แล้ว
 admin-quest-rewind-no-row = เควสต์ { $quest } เป็นขั้นย้อนกลับที่ไม่มีแถวการรับ การล็อกอินใหม่หรือการย้อนกลับจึงทำให้หายไป
 admin-quest-rewind-conds-fail = เควสต์ { $quest } เป็นขั้นย้อนกลับที่เงื่อนไขการรับไม่เป็นจริง การล็อกอินใหม่หรือการย้อนกลับจึงทำให้หายไป

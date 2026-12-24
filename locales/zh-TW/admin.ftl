@@ -65,6 +65,7 @@ admin-quest-block-no-exhibition-data = 展示 { $id } 沒有資料
 admin-quest-block-unknown-type = 此伺服器無法讀取 { $name }
 admin-quest-block-unsupported = 此伺服器不執行 { $handler }
 admin-quest-block-needs-plugin = { $handler } 需要 { $plugin } 外掛
+admin-quest-block-holds-player = 步驟 { $quest } 沒有接取資料，而之前的步驟鎖定的內容不會再解除
 admin-quest-accepted = 已接取任務 { $quest }。
 admin-quest-rewind-no-row = 任務 { $quest } 是沒有接取資料列的回溯步驟，因此重新登入或回溯會將其捨棄。
 admin-quest-rewind-conds-fail = 任務 { $quest } 是接取條件不成立的回溯步驟，因此重新登入或回溯會將其捨棄。

@@ -50,6 +50,7 @@ pub struct SubQuestRow {
     pub is_rewind: bool,
     pub is_mp_block: bool,
     pub ban_type: Option<QuestBanGroup>,
+    pub guide: QuestGuide,
     /// No 7.2 binout row has it, the accept overlay does.
     #[serde(skip)]
     pub is_refresh_single_mode_only: bool,
@@ -61,6 +62,24 @@ pub struct SubQuestRow {
     pub shared_npc_list: Vec<NpcId>,
     pub exclusive_place_list: Vec<u32>,
     pub exclusive_npc_priority: u32,
+}
+
+/// `{"type": "QUEST_GUIDE_LOCATION", "param": ["[3_5663:3030.511,439.557,3351.022]", "30"]}`.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(default)]
+pub struct QuestGuide {
+    #[serde(rename = "type")]
+    pub kind: String,
+    #[serde(rename = "param")]
+    pub params: Vec<String>,
+}
+
+impl QuestGuide {
+    /// Whether the guide leads to a place on the map, not to an NPC or a gadget.
+    pub fn names_a_place(&self) -> bool {
+        let place = self.params.first().is_some_and(|place| !place.is_empty());
+        self.kind == "QUEST_GUIDE_LOCATION" && place
+    }
 }
 
 /// `showType`.

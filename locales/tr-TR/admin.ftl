@@ -63,6 +63,7 @@ admin-quest-block-no-exhibition-data = sergi { $id } için veri yok
 admin-quest-block-unknown-type = bu sunucu { $name } okuyamıyor
 admin-quest-block-unsupported = bu sunucu { $handler } çalıştırmıyor
 admin-quest-block-needs-plugin = { $handler } için { $plugin } eklentisi gerekiyor
+admin-quest-block-holds-player = { $quest } adımının kabul verisi yok ve önceki adımlar kilitledikleri bir şeyi hiç geri vermiyor
 admin-quest-accepted = Görev { $quest } kabul edildi.
 admin-quest-rewind-no-row = Görev { $quest } kabul satırı olmayan bir geri sarma adımı, bu yüzden yeniden giriş veya geri alma onu düşürür.
 admin-quest-rewind-conds-fail = Görev { $quest } kabul koşulları sağlanmayan bir geri sarma adımı, bu yüzden yeniden giriş veya geri alma onu düşürür.

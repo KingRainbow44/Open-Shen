@@ -75,6 +75,7 @@ admin-quest-block-no-exhibition-data = l'exposition { $id } n'a pas de données
 admin-quest-block-unknown-type = ce serveur ne sait pas lire { $name }
 admin-quest-block-unsupported = ce serveur n'exécute pas { $handler }
 admin-quest-block-needs-plugin = { $handler } nécessite le plugin { $plugin }
+admin-quest-block-holds-player = l'étape { $quest } n'a pas de données d'acceptation, et les étapes précédentes bloquent quelque chose sans jamais le rendre
 admin-quest-accepted = Quête { $quest } acceptée.
 admin-quest-rewind-no-row = La quête { $quest } est une étape de retour sans ligne d'acceptation, une reconnexion ou une annulation la supprime donc.
 admin-quest-rewind-conds-fail = La quête { $quest } est une étape de retour dont les conditions d'acceptation échouent, une reconnexion ou une annulation la supprime donc.
