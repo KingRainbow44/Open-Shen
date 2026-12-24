@@ -179,16 +179,23 @@ fn set_var(cx: &mut ExecCx, index: u32, value: i32) -> Result<(), ExecError> {
     write_quest_vars(cx.world, cx.player, cx.main, &[write]).map_err(ExecError::Refused)
 }
 
-/// Key, then value, for the quest and talk execs alike.
+/// Keys, then values, for the quest and talk execs alike: `"1504101,1504301"`, `"1,0"`.
 pub(crate) fn change_global_var(
     world: &mut World,
     player: Entity,
     params: ExecParams,
     compute: fn(i32, i32) -> i32,
 ) -> Result<(), ExecError> {
-    let (key, value) = (params.u32(0)?, params.i32(1)?);
-    let current = quest_global_var(world, player, key);
-    set_global_var(world, player, key, compute(current, value));
+    let keys = params.list(0, &[','])?;
+    let values = params.signed_list(1, &[','])?;
+    if keys.len() != values.len() {
+        return Err(params.bad(1, "one value per key"));
+    }
+
+    for (key, value) in keys.into_iter().zip(values) {
+        let current = quest_global_var(world, player, key);
+        set_global_var(world, player, key, compute(current, value));
+    }
 
     Ok(())
 }
@@ -351,6 +358,32 @@ mod tests {
         assert!(matches!(refused, Err(ExecError::Refused(_))));
         let var = |index| quest_var(&harness.world, harness.player, MAIN, index);
         assert_eq!((var(0), var(1), var(2)), (Some(6), Some(0), Some(0)));
+    }
+
+    /// 1504123 sets two vars with one exec, and the painters of 15043 wait on the second.
+    #[test]
+    fn a_global_var_exec_sets_each_var_of_its_list() {
+        let mut harness = Harness::new();
+
+        run_exec(
+            &mut harness,
+            QUEST,
+            MAIN,
+            set_quest_global_var,
+            &["9001,9002", "4,-3"],
+        )
+        .unwrap();
+        let uneven = run_exec(
+            &mut harness,
+            QUEST,
+            MAIN,
+            set_quest_global_var,
+            &["9001,9002", "7"],
+        );
+
+        assert!(matches!(uneven, Err(ExecError::BadParam { index: 1, .. })));
+        let global = |key| quest_global_var(&harness.world, harness.player, key);
+        assert_eq!((global(9001), global(9002)), (4, -3));
     }
 
     #[test]
