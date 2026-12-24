@@ -677,12 +677,12 @@ send to joining viewers.
 
 - `ClientAbilityInitBeginNotify { entity_id }`: `init = Begun`; drop any client-origin state left
   from a previous authority.
-- `ClientAbilityInitFinishNotify { entity_id, invokes }`: at most 50 invokes (500 for a team
-  entity, 200 for a boss; Starlight (kitkat-multiverse), 7.0), each through
+- `ClientAbilityInitFinishNotify { entity_id, invokes }`: at most 200 invokes (500 for a team
+  entity; official 3.4 takes 50 from an entity that is no boss, 7.3 gadgets send up to 57), each through
   `dispatch_entry` (no forwarding per entry), `init = Finished`, then the whole notify is sent
   once to official's `getCreatureNotifyPlayerUid` set with the authority check, minus the sender.
 - `ClientAbilitiesInitFinishCombineNotify`: the same per contained entity, at most 50 entities
-  of 50 invokes each (Starlight (kitkat-multiverse), 7.0).
+  of 200 invokes each.
 - `ClientAbilityChangeNotify { entity_id, invokes, is_init_hash }`: accepted only for avatar and
   team entities; the first 500 invokes are dispatched, the rest skipped with a `warn!`, then
   `init = Finished` and the whole notify goes to every other player of the scene (official
@@ -2280,3 +2280,7 @@ In-game checks live in `docs/CATALOGUE.md` under the feature each proves:
     (`a_7_2_list_absent_from_a_config_keeps_the_id_another_config_gives_it` and
     `a_config_read_before_another_shows_a_7_2_list_takes_that_lists_id`) now use an unrecovered
     type, as `HPDebtsMixin` takes the client's order. In-game: CMB-101's check, reworded.
+- [12-23-2026] (18:58:00) On `fix/world-exploration`, CMB-95: an entity's init finish is cut at 200
+  invokes, combined or not, whatever its `securityLevel`. Official 3.4 cuts an entity that is no
+  boss at 50, but gadgets of Nod-Krai send up to 57 to a 7.3 server, and the ones past the cut were
+  lost. The cut stays to bound one notify. A co-op client still gets the whole notify, as before.

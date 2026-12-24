@@ -230,8 +230,9 @@ the suggested order of work, so put a new blocker where its fan-out puts it.
 - [ ] **C-45** (reworded for rerun) `quest accept @<uid> 102001 force` below Adventure Rank 28 began
   chapter 1103 instead of naming its level lock: the forced accept skips the chapter's level gate.
   The check now accepts without `force`. Tests: PRO-164.
-- [ ] **C-46** Group 133004163 (`dynamic_load` in block 3004) never loaded on a walk or a teleport
-  onto it, so its `mark_flag` monster never appeared. Tests: WLD-430.
+- [ ] **C-46** (reworded for rerun) Group 133004163 (`dynamic_load` in block 3004) never loaded on a
+  walk or a teleport onto it, so its `mark_flag` monster never appeared. No server change: official
+  3.4 marks it so too and nothing registers it; the check now does. Tests: WLD-430.
 - [ ] **C-47** (waiting: pack script) Eula gained no Energy from Icetide Vortex or her Normal
   Attack with no Lightfall Sword out, so her Burst never unlocked. The 7.2 rows of skills 11061
   and 11062 give no `energyRecharge`, so their scripts must charge her; the pack's
@@ -499,10 +500,10 @@ Setup batches first, then the rest by sub-area.
 - [ ] **WLD 3.10** ScriptLib: groups, variables and suites (1 test): WLD-164
 - [ ] **WLD 3.13** ScriptLib: scene, weather, time and cutscenes (1 test): WLD-175
 - [ ] **WLD 3.14** ScriptLib: players, chains and challenges (1 test): WLD-186
-- [ ] **WLD 3.15** ScriptLib: gadgets and gadget controllers (9 tests): WLD-190, WLD-191, WLD-192, WLD-197, WLD-198, WLD-199, WLD-200, WLD-201, WLD-195
+- [ ] **WLD 3.15** ScriptLib: gadgets and gadget controllers (12 tests): WLD-190, WLD-191, WLD-192, WLD-197, WLD-198, WLD-199, WLD-200, WLD-201, WLD-195
 - [ ] **WLD 3.16** ScriptLib: monsters and tides (3 tests): WLD-207, WLD-208
 - [ ] **WLD 4.1** Gadget spawn, state and interaction (8 tests): WLD-209, WLD-211, WLD-212, WLD-216, WLD-370, WLD-219
-- [ ] **WLD 4.2** Chests and search points (15 tests): WLD-222, WLD-223, WLD-224, WLD-225, WLD-226, WLD-227, WLD-229, WLD-230
+- [ ] **WLD 4.2** Chests and search points (17 tests): WLD-222, WLD-223, WLD-441, WLD-224, WLD-225, WLD-226, WLD-227, WLD-229, WLD-230
 - [ ] **WLD 4.3** Ley line blossoms, boss chests and general rewards (5 tests): WLD-234, WLD-236
 - [ ] **WLD 4.4** Gathering, trees and ore (5 tests): WLD-244, WLD-416, WLD-247, WLD-249, WLD-250
 - [ ] **WLD 4.5** Ground drops and energy particles (6 tests): WLD-253, WLD-254, WLD-255, WLD-256, WLD-257, WLD-252
@@ -529,7 +530,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **CMB 7.12** Elemental auras and reactions (1 test): CMB-74
 - [ ] **CMB 7.15** Skill cooldowns and share cooldowns (7 tests): CMB-82, CMB-83, CMB-84, CMB-153
 - [ ] **CMB 7.16** Fight statistics (3 tests): CMB-85, CMB-86
-- [ ] **CMB 7.17** Ability runtime: instances, grants and embryos (6 tests): CMB-88, CMB-91, CMB-95, CMB-166, CMB-169, CMB-97, CMB-98
+- [ ] **CMB 7.17** Ability runtime: instances, grants and embryos (7 tests): CMB-88, CMB-91, CMB-95, CMB-166, CMB-169, CMB-97, CMB-98
 - [ ] **CMB 7.18** Ability actions and values (8 tests): CMB-104, CMB-105, CMB-111, CMB-112, CMB-173
 - [ ] **CMB 7.19** Climate meters, weather and Snezhnaya frigid (6 tests): CMB-114, CMB-115, CMB-116
 - [ ] **CMB 7.20** Ability ScriptLib bindings (2 tests): CMB-117, CMB-118, CMB-119

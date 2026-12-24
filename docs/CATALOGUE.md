@@ -4786,6 +4786,7 @@ Crates: script (`call/gadget.rs`), script-world-gadget. Plans: 048, 053. Milesto
     `execute_gadget_lua_without_a_controller_or_its_function_fails`,
     `the_client_request_answers_the_call_or_a_missing_entity`,
     `the_ability_action_runs_the_entity_controller_with_the_modifier_owner_as_param3`,
+    `the_controller_sees_the_uid_whose_client_asked`,
     `a_dead_gadget_runs_its_controller_on_die_without_a_group`,
     `a_hurt_gadget_runs_on_be_hurt_with_its_element_host_flag_and_attacker_uid`,
     `a_gear_runs_its_controller_on_timer_each_second_without_a_group`,
@@ -4798,6 +4799,13 @@ Crates: script (`call/gadget.rs`), script-world-gadget. Plans: 048, 053. Milesto
   - [x] **In-game:** go to group 133001360 (scene 3, near x 1418, y 236, z -1472) and hit the unlit
     torch 360001 (`ImmortalFire`, not a monument) with a Hydro attack, then a Pyro one; Hydro does
     nothing, Pyro lights it (`GearStart`) and chest 360004 appears.
+  - [ ] **In-game:** with a 7.3 pack, put out the Natlan fire basin (gadget 70331421) at -1919 52
+    9023 in scene 3 with Hydro, then hit it with Pyro; it burns again (`GadgetStateNotify` 201).
+  - [ ] **In-game:** press "Enter" at the snowball launcher of group 133705086 (gadget 73172047,
+    scene 3, 7820 189 7978); a snowball vehicle (45008003) appears, the avatar rides it and it can
+    be aimed and fired.
+  - [ ] **In-game:** operate the undersea fish cannon of group 133402745 (gadget 70291515, scene 3,
+    3820 440 3020); each direction button turns it one step, up to its end stops.
 - [x] **WLD-196** Elemental monuments light only on their own element (their `OnBeHurt` controller),
   and a set of lit monuments opens its chest.
   - unit-tested: script-world-gadget `the_pack_fire_controller_lights_its_monument_on_pyro_only`,
@@ -5213,6 +5221,17 @@ Crates: world-gadget (`chest/mod.rs`, `loot/trifle.rs`), game seam (`interact.rs
     10,000 to 20,000 Mora (the mora chest fallback).
   - [ ] **In-game:** open a common chest in Natlan whose group script names no drop; it opens and
     its loot (the common chest fallback) holds 2 Primogems.
+- [x] **WLD-441** A chest's drop rolls under its own limit type: the `sourceType` of its drop tag's
+  row, else one-off or daily for a chest without a tag, as official. A drop row of another source
+  refuses it, so a `Server/ChestDropFix` row names a chest, search point or shrine drop by tag.
+  - unit-tested: world-gadget
+    `every_placed_chest_of_the_real_pack_rolls_a_drop_its_limit_admits`,
+    `a_script_gadget_with_a_drop_tag_takes_its_rows_source_type_at_its_level`,
+    `a_script_gadget_without_a_drop_tag_takes_the_scenes_limit_by_its_oneoff`
+  - [ ] **In-game:** open the chests at 7960.7 208.3 7157.4 (Snezhnaya, group 133705102),
+    2139.6 202.2 9574.4 (Nod-Krai, group 133604005) and 3435.6 516.9 3490.7 (Fontaine, group
+    133402517) in scene 3; each opens (`GadgetInteractRsp` retcode 0) and hands out its loot.
+  - [ ] **In-game:** relog after opening them, then refresh one of their groups; none comes back.
   - [ ] **In-game:** pick the Radiant Spincrystal at scene 3 group 133009360 config 360001, which
     has neither `chest_drop_id` nor `drop_tag`; it refuses (`FAIL`) and stays.
   - [ ] **In-game:** at the level 21 common Mondstadt chest of scene 3 group 133007023 config 344
@@ -6737,8 +6756,8 @@ Crates: world-gadget (`monster/mod.rs`, `monster/level.rs`). Plans: 049, 042, 05
   `SceneMonsterInfo.mark_flag`), 0 when the script sets none.
   - unit-tested: world-gadget `a_group_monster_appears_with_its_script_mark_flag`; lua
     `monster_extraction_reads_mark_flag_and_zero_without_one`
-  - [ ] **In-game:** walk to group 133004163 (scene 3) until config 163001 (monster 28023001)
-    appears; its `SceneEntityAppearNotify` carries `mark_flag` 1.
+  - [ ] **In-game:** run `dynamicgroup reg @<uid> 133004163` (it loads on demand only, as in
+    official 3.4), then walk to it (scene 3) until config 163001 (monster 28023001) appears; its `SceneEntityAppearNotify` carries `mark_flag` 1.
     - FAIL 2026-12-06 C-46: on a walk (and a teleport) onto group 133004163 nothing loaded it (`dynamic_load = true` in block 3004): no log line names the group, no appear carries config 163001 and no 28023001 shows on the client.
 - [x] **WLD-431** A monster appears with the attack target its authority client last set (official
   `SceneMonsterInfo.attack_target_id`), 0 before any.
@@ -8815,9 +8834,9 @@ Crates: world-ability (`instance/mod.rs`, `grant/mod.rs`, `grant/team.rs`, `invo
   - [x] **In-game:** reading the gate trace, in co-op with two Pyro characters split across both players, let the guest join after the host's team is set; the guest's `ClientAbilityChangeNotify` adds `TeamResonance_Fire_Lv2` with `TeamResonance_Fire_Lv2_AttackRatio` 0.25 to each of its own field avatars, as the host's does.
 - [x] **CMB-94** Modifiers (official bounds): id 0 and ids above 2000 refused (`[game.ability] max_instanced_modifier_id` raises the bound), server buff modifiers in their own id space; the code switch `expire_modifiers` (off, no config key, so no in-game check) removes a modifier one second past its duration.
   - unit-tested: world-ability `server_buff_modifiers_use_their_own_id_space`, `a_modifier_id_above_2000_is_refused_by_default`, `a_raised_bound_accepts_a_larger_modifier_id`, `a_modifier_past_its_duration_and_grace_is_expired`, `modifiers_never_expire_by_default`, `modifier_id_zero_is_rejected`
-- [x] **CMB-95** Client ability init (`ClientAbilityInitFinishNotify`, the combine notify, `ClientAbilityChangeNotify`) is dispatched with official caps (an init finish handles 50 invokes, 200 for a monster whose row's `securityLevel` is `BOSS`, 500 for a team entity), finishes init and is forwarded once to the other players; an avatar leaving its scene clears its abilities, and entering rebuilds them for the new scene; a change notify with `is_init_hash` on an already inited avatar (the 7.2 client's re-init on a revival, which drops every modifier stored on the avatar, other parents' too, and re-adds what still applies under new ids) first drops its client modifiers, so one it never re-adds stops acting; a team entity keeps its modifiers.
-  - unit-tested: world-ability `init_finish_dispatches_then_forwards_once`, `init_finish_caps_invokes_by_entity_kind`, `a_boss_monster_s_init_finish_handles_200_invokes`, `init_finish_from_a_non_authority_is_ignored`, `combined_init_finishes_every_entity_and_forwards_once`, `a_team_entity_init_finish_reaches_the_other_players`, `a_team_entity_change_notify_reaches_every_other_scene_player`, `a_change_notify_handles_its_first_500_invokes_and_finishes_init`, `removals_sent_while_a_reload_begins_leave_the_avatar_whole`, `an_avatar_leaving_its_scene_drops_its_ability_state_but_keeps_global_values`, `a_change_notify_for_a_monster_is_ignored`, `finishing_an_entity_an_invoke_despawned_is_a_no_op`, `a_reinit_of_an_inited_avatar_drops_its_client_modifiers_but_not_server_buffs`, `a_first_init_hash_or_a_plain_change_keeps_the_modifiers`, `a_reinit_of_an_inited_team_entity_keeps_its_modifiers`, `a_warmth_the_client_dropped_at_its_revival_reinit_stops_holding_the_meter`
-  - [x] **In-game:** with `open_shen_world_ability=debug`, fight a world boss (the Electro Hypostasis); the server log has no "init of ... only 50 handled" line for it.
+- [x] **CMB-95** Client ability init (`ClientAbilityInitFinishNotify`, the combine notify, `ClientAbilityChangeNotify`) is dispatched with official caps (an init finish handles 200 invokes, official's boss cap, since 7.3 gadgets send more than its 50 for the rest, and 500 for a team entity), finishes init and is forwarded once to the other players; an avatar leaving its scene clears its abilities, and entering rebuilds them for the new scene; a change notify with `is_init_hash` on an already inited avatar (the 7.2 client's re-init on a revival, which drops every modifier stored on the avatar, other parents' too, and re-adds what still applies under new ids) first drops its client modifiers, so one it never re-adds stops acting; a team entity keeps its modifiers.
+  - unit-tested: world-ability `init_finish_dispatches_then_forwards_once`, `init_finish_caps_invokes_by_entity_kind`, `init_finish_from_a_non_authority_is_ignored`, `combined_init_finishes_every_entity_and_forwards_once`, `a_team_entity_init_finish_reaches_the_other_players`, `a_team_entity_change_notify_reaches_every_other_scene_player`, `a_change_notify_handles_its_first_500_invokes_and_finishes_init`, `removals_sent_while_a_reload_begins_leave_the_avatar_whole`, `an_avatar_leaving_its_scene_drops_its_ability_state_but_keeps_global_values`, `a_change_notify_for_a_monster_is_ignored`, `finishing_an_entity_an_invoke_despawned_is_a_no_op`, `a_reinit_of_an_inited_avatar_drops_its_client_modifiers_but_not_server_buffs`, `a_first_init_hash_or_a_plain_change_keeps_the_modifiers`, `a_reinit_of_an_inited_team_entity_keeps_its_modifiers`, `a_warmth_the_client_dropped_at_its_revival_reinit_stops_holding_the_meter`
+  - [ ] **In-game:** with `open_shen_world_ability=debug`, fight a world boss (the Electro Hypostasis); the server log has no "init of ... only 200 handled" line for it.
   - see also: WLD-83
   - [ ] **In-game:** B alone in its world, A asks to join and B accepts; after B's reload, B's Kaeya normal attacks and casts his skill, and so does B's Traveler after a switch.
   - [x] **In-game:** in co-op, the guest walks up to a hilichurl camp the host already sees; the guest's monsters play their idle and attack abilities in sync with the host's.
