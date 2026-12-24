@@ -191,6 +191,7 @@ fn monster_script(monster: &ActMonster, level: u32) -> MonsterScript {
         guest_ban_drop: 0,
         ban_excel_drop: true,
         climate_area_id: 0,
+        server_global_values: BTreeMap::new(),
         mark_flag: 0,
     }
 }

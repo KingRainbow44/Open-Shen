@@ -4138,6 +4138,16 @@ Crates: world-group (`region.rs`). Plans: 046. Milestones: M2, M5.
     is two-coloured, the button changes back and both spirits stand at their places again.
   - [ ] **In-game:** touch a yellow or purple arkhe seed in Fontaine; the orb circles the avatar and
     the next normal attack hits with that arkhe. Left alone, the orb is gone after 60 s.
+- [x] **WLD-451** A monster or gadget is born with the `SGV_` values its script line names in
+  `server_global_value_config`, before its first appear: thermometers, grass seals, light puzzles,
+  tower defence layers and the maglev's boarding points read theirs.
+  - crates: lua (`config/group.rs`), world-group (`spawn.rs`); plan: 100
+  - unit-tested: lua `member_extraction_reads_the_server_values_a_line_names`; world-group
+    `a_members_own_script_values_are_held_from_its_spawn`
+  - [ ] **In-game:** `tp @s 3225 362 9958 3` (group 133601154), board the maglev point with T; the
+    avatar rides the line of curve 360100016 to its end.
+  - [ ] **In-game:** the thermometer of group 133001051 (`tp @s 1768 200 -1511 3`) shows its needle
+    at 50 of 100.
 
 ### 3.5 Group members, tides and pool tides
 Crates: world-group (`spawn.rs`, `tide/mod.rs`, `tide/pool.rs`, `group/origin.rs`). Plans: 046, 049. Milestones: M2, M3.

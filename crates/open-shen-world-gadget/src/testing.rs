@@ -2048,5 +2048,6 @@ pub(crate) fn gadget_script() -> open_shen_lua::GadgetScript {
         fishing_areas: Vec::new(),
         guest_ban_drop: 0,
         crucible_config: None,
+        server_global_values: BTreeMap::new(),
     }
 }

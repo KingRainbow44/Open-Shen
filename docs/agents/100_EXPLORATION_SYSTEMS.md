@@ -164,3 +164,6 @@ client's own ability already sends. No vehicle rule was added to the stamina tim
   ocean current and Natlan need both (WLD-448, WLD-449).
 - [12-23-2026] (22:05:00) Level banks written (WLD-450). The graffiti skill, the arkhe seeds and the lamp
   batteries all waited on them.
+- [12-23-2026] (22:40:00) Script members are born with the server values their line names (WLD-451); nothing
+  read them, though 745 lines of the pack carry some. A maglev point names its line in two of them, as
+  the client puts the id together from its lower and upper 16 bits.

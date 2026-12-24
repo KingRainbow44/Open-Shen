@@ -146,6 +146,7 @@ fn monster(spawn: &WorldSpawn) -> Option<MonsterScript> {
         guest_ban_drop: 0,
         ban_excel_drop: false,
         climate_area_id: 0,
+        server_global_values: BTreeMap::new(),
         mark_flag: 0,
     })
 }
@@ -191,6 +192,7 @@ fn gadget(spawn: &WorldSpawn) -> Option<GadgetScript> {
         fishing_areas: Vec::new(),
         guest_ban_drop: 0,
         crucible_config: None,
+        server_global_values: BTreeMap::new(),
     })
 }
 

@@ -716,6 +716,7 @@ fn bounding_box(points: &[Vec2]) -> Option<(Vec2, Vec2)> {
 
 #[cfg(test)]
 mod tests {
+    use std::collections::BTreeMap;
     use std::time::Duration;
 
     use open_shen_lua::{GadgetScript, NpcScript, SandboxSpec, ScriptCache, VmLimits};
@@ -858,6 +859,7 @@ mod tests {
             fishing_areas: Vec::new(),
             guest_ban_drop: 0,
             crucible_config: None,
+            server_global_values: BTreeMap::new(),
         }
     }
 

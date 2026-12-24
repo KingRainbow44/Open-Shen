@@ -593,6 +593,7 @@ fn chest_script(pos: Vec3, drop: DropId) -> GadgetScript {
         fishing_areas: Vec::new(),
         guest_ban_drop: 0,
         crucible_config: None,
+        server_global_values: BTreeMap::new(),
     }
 }
 

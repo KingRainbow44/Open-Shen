@@ -71,6 +71,8 @@ pub struct MonsterScript {
     ///
     /// 0 without one.
     pub climate_area_id: u32,
+    /// The `SGV_` values it is born with, as `GadgetScript::server_global_values`.
+    pub server_global_values: BTreeMap<String, f32>,
     pub mark_flag: u32,
 }
 
@@ -129,6 +131,8 @@ pub struct GadgetScript {
     pub guest_ban_drop: u32,
     /// Only with a `progress_stage`: the play component exists only then.
     pub crucible_config: Option<CrucibleConfig>,
+    /// `server_global_value_config`: the `SGV_` values it is born with.
+    pub server_global_values: BTreeMap<String, f32>,
 }
 
 /// A gadget play's numbers.
@@ -468,6 +472,7 @@ fn monster(reader: &TableReader) -> Result<MonsterScript, LuaError> {
         guest_ban_drop: reader.opt("guest_ban_drop")?.unwrap_or_default(),
         ban_excel_drop: reader.flag("ban_excel_drop")?,
         climate_area_id: reader.opt("climate_area_id")?.unwrap_or_default(),
+        server_global_values: server_global_values(reader)?,
         mark_flag: reader.opt("mark_flag")?.unwrap_or_default(),
     })
 }
@@ -536,7 +541,14 @@ fn gadget(reader: &TableReader) -> Result<GadgetScript, LuaError> {
             warn!("{error}; the gadget gets no play");
             None
         }),
+        server_global_values: server_global_values(reader)?,
     })
+}
+
+fn server_global_values(reader: &TableReader) -> Result<BTreeMap<String, f32>, LuaError> {
+    Ok(reader
+        .opt("server_global_value_config")?
+        .unwrap_or_default())
 }
 
 fn offering_id(reader: &TableReader) -> Result<u32, LuaError> {
@@ -1803,6 +1815,23 @@ suites = { { } }
         let group = load(FULL).unwrap();
         assert!(group.monsters[0].is_light_config);
         assert!(!group.monsters[0].is_elite);
+    }
+
+    #[test]
+    fn member_extraction_reads_the_server_values_a_line_names() {
+        let group = load(
+            r#"
+monsters = { { config_id = 1, monster_id = 1, pos = { x = 0, y = 0, z = 0 } } }
+gadgets = { { config_id = 2, gadget_id = 1, pos = { x = 0, y = 0, z = 0 },
+    server_global_value_config = { ["SGV_A"] = 50, ["SGV_B"] = 0.35 } } }
+suites = { { } }
+"#,
+        )
+        .unwrap();
+
+        let named = BTreeMap::from([("SGV_A".to_owned(), 50.0), ("SGV_B".to_owned(), 0.35)]);
+        assert_eq!(group.gadgets[0].server_global_values, named);
+        assert!(group.monsters[0].server_global_values.is_empty());
     }
 
     #[test]

@@ -21,7 +21,8 @@ reader read, and a `Vm` only loads bytecode from memory.
   `suite_disk`, `GroupMonsterPool` entries of `monster_pools`, `pos_follow` from the monsters',
   gadgets' and regions' `follow_entity`); suite and duplicate id cleanup;
   `MonsterPoolScript` from a scene's `monster.pool.lua`; a gadget's `CrucibleConfig`, read only
-  with a `progress_stage`, and its `offering_config` offering id.
+  with a `progress_stage`, its `offering_config` offering id, and a member's
+  `server_global_value_config`.
 - `config/mod.rs`: Declares the script config readers `extract`, `group` and `scene`.
 - `config/scene.rs`: `SceneScript` (with `born_point_list` as `born_points`), `DummyPointScript` (a `scene<N>_dummy_points.lua` entry),
   `BlockScript`, `BlockGroupEntry`, `Replaceable`, `VisionTypeMutex` (a
