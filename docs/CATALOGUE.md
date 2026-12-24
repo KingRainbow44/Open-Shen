@@ -9671,8 +9671,8 @@ Crates: world-dungeon (`revive/mod.rs`, `revive/points.rs`, `handlers.rs`), scri
 - [x] **DUN-119** A whole party with no HP left after the run has settled gets no die prompt: the player quits the dungeon at once (official `procAfterAvatarDie`'s `quitCurDungeon(ALL_DIED)`).
   - unit-tested: world-dungeon `an_all_dead_team_in_a_settled_run_quits_without_a_prompt`
   - [x] **In-game:** on a pack edit giving dungeon 4069 a `DUNGEON_COND_IN_TIME` pass cond, `dungeon @<uid> 4069` with `godmode @<uid> off`, let the timer fail the run with the party alive (about 61 s after entry; no challenge needs starting), then type `kill @<uid> self` before the quit countdown ends; no die prompt shows and the loading screen takes the player to the entrance.
-- [x] **DUN-121** The quest map of a mirror dungeon (scene 20374) teleports within it (`TransToVirtualPointReq`): onto a `VirtualTransPoint` of the current scene only, with a living avatar and without settling the run. The client asks no reply, so a refusal is only logged.
-  - unit-tested: game `a_dungeons_virtual_point_moves_the_player_inside_it_without_settling_the_run`
+- [x] **DUN-121** The quest map of a mirror dungeon (scene 20374) teleports within it (`TransToVirtualPointReq`): onto a `VirtualTransPoint` of the current scene only, with a living avatar and without settling the run. Outside a dungeon the point has to be unlocked. The client asks no reply, so a refusal is only logged.
+  - unit-tested: game `a_dungeons_virtual_point_moves_the_player_inside_it_without_settling_the_run`, `a_virtual_point_of_the_open_world_has_to_be_unlocked`
   - see also: WLD-13
   - [ ] **In-game:** during quests 7009801 to 7013902 in scene 20374, open the quest map and pick a
     teleport mark; the avatar lands on that spot in the same scene and the quest goes on.
