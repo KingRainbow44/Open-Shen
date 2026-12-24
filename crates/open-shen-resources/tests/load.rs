@@ -2814,6 +2814,7 @@ fn the_real_pack_ability_tables_match_the_7_2_data() {
         ("LevelBankRemoveStuff", (23, 0)),
         ("LimitHpDebtsByTagMixin", (1, 0)),
         ("LoseHP", (534, 0)),
+        ("LunarisLinkManagerMixin", (1, 0)),
         ("MixedMagnetMixin", (1, 0)),
         ("ManipulateDiveStamina", (4, 0)),
         ("ModifyAvatarSkillCD", (145, 0)),
