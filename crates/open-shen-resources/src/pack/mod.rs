@@ -17,7 +17,6 @@ use crate::pack::archive::ZipPack;
 use crate::pack::manifest::{MANIFEST_PATH, PackManifest};
 
 const SCRIPTS_DIR: &str = "Scripts";
-const SCENE_SCRIPTS_DIR: &str = "Scripts/Scene";
 /// Not the core count: on network storage a reader mostly waits.
 const READERS: usize = 32;
 
