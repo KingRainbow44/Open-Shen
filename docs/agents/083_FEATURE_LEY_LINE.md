@@ -475,11 +475,11 @@ fn clear_time(use_time: Duration, attempt_ms: Option<u64>, fight_ms: Option<u64>
   with `_AVATAR_REPEATED` (14257): the wiki's Menacing-and-up rule, the column that matches it
   being an agent pick.
 - **Difficulty unlock (unlock round, open question 5).** The resident info's 14 is the unlock
-  value: the hardest difficulty the player cleared in a past season, this season's clears counting
-  from the next season (wave 2 fixes; the unlock round counted this season only, q344 banked;
-  see open question 5). The 7.2 client opens a difficulty while it is at least the row's
-  `BIHODGKAKBP` (`LeyLineDifficultyRow.unlock_threshold`, 0 when absent), so a clear of 3 opens 4
-  from the next season. Its check (0x147E26FC0) returns false with no resident info,
+  value: the hardest difficulty the player cleared in any season, this one's at once: the detail
+  that carries a finished clear carries the raised value (settled on 12-24-2026, open question
+  5). The client opens a difficulty while it is at least the row's `BIHODGKAKBP`
+  (`LeyLineDifficultyRow.unlock_threshold`, 0 when absent), so a clear of 3 opens 4 at once. Its
+  check (7.2 0x147E26FC0, 7.3 0x14c1a5f80) returns false with no resident info,
   and with no difficulty row, before any
   compare; the dropdown (0x154169C80) asks it for every row and the difficulty select
   (0x148DFC730) refuses a row it fails. So a detail without a resident info locks every
@@ -962,8 +962,7 @@ the records round ("Record fields").
 The bosses each level spawns (the three scenes' groups in the pack hold positions only), the
 popular-character list, the artifact claim's own drops, which artifact domains are open (5027's
 list, 11-29 line), when the detail's artifact claim switch (4) is off on an open activity, how
-the clear time is measured and whether the unlock value counts past seasons' clears are only on
-the official server:
+the clear time is measured are only on the official server:
 `079#stygian-onslaught-bosses-and-rewards`. Without its own drops the claim pays the domain's
 statue drop: the drop id is a client column, the tree it rolls is server data (`079#drop-trees`).
 Activity 5269's cond group (526901) is the official server's too; its row is inferred for now:
@@ -1056,8 +1055,9 @@ Normal to Hard selectable, and the client auto-picks the lowest domain.
    hardest clear at 14, so this season alone is wrong. Whether this season's clears count at once,
    only from a later season, or after a resident info notify (28464, which this server does not
    send) is still open. Wave 2 built every season's, at once (agent pick); the wave 2 fixes follow
-   the evidence instead: past seasons' clears only, this season's from the next season ("Difficulty
-   unlock").
+   the evidence instead: past seasons' clears only, this season's from the next season. Settled on
+   12-24-2026: official raises the value in the same detail as the finished clear, this season's
+   included, and needs no resident info notify ("Difficulty unlock").
 6. Answered (orchestrator assumption, q272): the popular-character list is sent empty. Overlay
    round: sent from the pack's `Server/LeyLinePopularAvatar.json` row for the season, still
    empty without one.
@@ -1399,3 +1399,6 @@ Normal to Hard selectable, and the client auto-picks the lowest domain.
   a reconnect between battles: a gallery's ability groups stayed on the last player out of a scene,
   whose leave despawns it before `LeftScene` is read; the galleries' despawn hook takes them off,
   for every gallery and every way out (plan 051).
+- [12-24-2026] (02:10:46) `fix/stygian-unlock`: a clear of Hard left
+  Menacing shut until the next season. Official counts this season's clears at once, so `unlock_value` takes every kept clear (open question 5
+  closed). The wave 2 fixes had read the other way.
