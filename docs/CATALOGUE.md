@@ -4164,6 +4164,8 @@ Crates: world-group (`region.rs`). Plans: 046. Milestones: M2, M5.
   `server_global_value_config`, before its first appear: thermometers, grass seals, light puzzles,
   tower defence layers and the maglev's boarding points read theirs.
   - crates: lua (`config/group.rs`), world-group (`spawn.rs`); plan: 100
+  - partial: read and seeded / the values of the regions newer than official 4.0
+    - waiting: server data (079 "Start values of placed gadgets")
   - unit-tested: lua `member_extraction_reads_the_server_values_a_line_names`; world-group
     `a_members_own_script_values_are_held_from_its_spawn`
   - [ ] **In-game:** the thermometer of group 133001051 (`tp @s 1768 200 -1511 3`) shows its needle

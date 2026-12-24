@@ -6914,6 +6914,22 @@ another agent's entry except to add a dated line under it. Keep it to what such 
   counts `start_time` on the scene time in ms (045 "Snezhnaya trains"), which calls now send.
   The rest stands.
 
+### Start values of placed gadgets
+
+- **Plans:** `046_WORLD_GROUP.md`, `100_EXPLORATION_SYSTEMS.md` (world-group `spawn.rs`), WLD-451.
+- **Missing:** `server_global_value_config` on the gadget lines of the regions newer than official 4.0. About
+  14,900 placed gadgets in 3,923 groups have abilities that read an `SGV_` value no line names. Fontaine's
+  water wheels don't know how far they turn or which door they drive, and the nodes a player carries to nine
+  of them are never handed out; the maglev points far from every known line don't know theirs; ice creatures,
+  Nod-Krai's robots and the paint puzzles run on their defaults.
+- **Why server-side:** the values are a group script's, set as the server spawns the member.
+- **Packets:** `SceneEntityAppearNotify` (down, 7.2 4469): each group member's ability sync state, its server
+  global value map.
+- **Derivation:** hash the `SGV_` names of the ability configs, match the keys, and write each value on the
+  line of its group and config id. A value that differs between players is no start value.
+- **Recoverable:** full, one sight of each member.
+- **Recorded:** `[12-24-2026]` plan 100, `feat/maglev-lines` (WLD-451).
+
 ### Launcher cannon paths
 
 - **Plans:** `100_EXPLORATION_SYSTEMS.md` (world-gadget `cannon.rs`), WLD-443.
