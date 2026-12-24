@@ -274,6 +274,23 @@ fn build(world: &mut World, spec: SpawnSpec) -> Result<Entity, GroupError> {
     Ok(spawned)
 }
 
+/// Takes a member out of its group alive: the group neither unloads it nor counts its death.
+pub fn release_member(world: &mut World, member: Entity) -> Option<FromGroup> {
+    let from = world.entity_mut(member).take::<FromGroup>()?;
+    leave_members(world, member, from);
+
+    Some(from)
+}
+
+fn leave_members(world: &mut World, member: Entity, from: FromGroup) {
+    let key = (from.kind, from.config_id);
+    if let Some(mut members) = world.get_mut::<GroupMembers>(from.group)
+        && members.0.get(&key) == Some(&member)
+    {
+        members.0.remove(&key);
+    }
+}
+
 /// Drops it from `GroupMembers` first, so a die event raised by the builder sees it gone.
 pub fn remove_member(world: &mut World, member: Entity, mode: RemoveMode) {
     let Some(from) = world.get::<FromGroup>(member).copied() else {
@@ -284,13 +301,7 @@ pub fn remove_member(world: &mut World, member: Entity, mode: RemoveMode) {
         return;
     }
 
-    let key = (from.kind, from.config_id);
-    if let Some(mut members) = world.get_mut::<GroupMembers>(from.group)
-        && members.0.get(&key) == Some(&member)
-    {
-        members.0.remove(&key);
-    }
-
+    leave_members(world, member, from);
     if world.get::<ScriptRegion>(member).is_some() {
         despawn_entities(world, &[member], MISS);
         return;

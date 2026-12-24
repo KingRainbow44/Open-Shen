@@ -166,7 +166,7 @@ and the save parts.
   running the same way).
 - `src/spawn.rs`: `SpawnSpec`, `SpawnSource` (pool tide monsters and a script monster's level route included), `MemberBuilders` (048's seam, with gadget state
   get and set), `spawn_member`, `spawn_member_with_values` (server global values seeded before
-  the appear), `remove_member`; regions are built here. Every spawn drops the member's dead
+  the appear), `remove_member`, `release_member` (out of the group, alive); regions are built here. Every spawn drops the member's dead
   record, as official `createMonster` and `createGadget`, and a monster, gadget or NPC is placed
   in its script `room` (`SpawnRoom` on the placeholder).
 - `src/suite.rs`: `SuiteState`, `refresh_suite_index`, `refresh`, `set_suite`, suite creation,

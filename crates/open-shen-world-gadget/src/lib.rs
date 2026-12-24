@@ -138,6 +138,7 @@ fn build(r: &mut Registrar) {
     r.on_event(vehicle::on_left_scene);
     r.on_event(vehicle::on_phlogiston_changed);
     r.on_event(vehicle::transfer::on_unscripted_call);
+    r.on_event(vehicle::transfer::on_monster_died);
     r.on_event(fish_pool::on_creature_hurt);
     r.on_event(env_animal::on_weather_changed);
     r.persist(persist::GADGET_PARTS);

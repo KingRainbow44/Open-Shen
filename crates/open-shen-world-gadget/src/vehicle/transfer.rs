@@ -1,4 +1,4 @@
-//! The mounts a client asks for through a Lua call no group script defines.
+//! Saurians to ride: the transfer into a living one, and the Spiritsconces they leave.
 
 use std::time::Duration;
 
@@ -9,18 +9,25 @@ use open_shen_world_ability::FeatureTags;
 use open_shen_world_ability::exec::lua::{AbilityLuaCall, UnscriptedLuaCall};
 use open_shen_world_combat::HpReason;
 use open_shen_world_group::group::{FromGroup, Group, MemberKind};
-use open_shen_world_group::spawn::{RemoveMode, remove_member};
+use open_shen_world_group::spawn::{RemoveMode, release_member, remove_member};
 use open_shen_world_group::spawn_by_config;
 use open_shen_world_scene::enter::jump_in_place;
 use open_shen_world_scene::entity::Transform;
 use open_shen_world_scene::ids::{InScene, entity_by_id};
+use open_shen_world_scene::kind::SceneKind;
+use open_shen_world_scene::scene::SceneRoot;
 use open_shen_world_scene::team::current_avatar;
 use tracing::{debug, warn};
 
 use crate::error::VehicleError;
+use crate::gadget::Gadget;
 use crate::is_alive;
+use crate::monster::death::MonsterDied;
 use crate::monster::{Monster, MonsterKind};
-use crate::vehicle::{DRIVER_SEAT, VehicleSpawn, create_player_vehicle, destroy, enter, riding};
+use crate::vehicle::{
+    DRIVER_SEAT, Vehicle, VehicleSpawn, create_player_vehicle, destroy, enter, replace_older,
+    riding,
+};
 
 const TRANSFER: &str = "SLC_Transfer_Vehicle";
 const TRY_ON_MOTH: &str = "SLC_TryOnMothSpirit";
@@ -29,6 +36,9 @@ const MOTH_SPIRIT: GadgetId = GadgetId(45003201);
 
 /// The wiki's respawn time of an indwelt saurian, not read from the client.
 const SAURIAN_RETURNS_AFTER: Duration = Duration::from_secs(60);
+
+/// The wiki's respawn time of a boarded Spiritsconce, not read from the client.
+const SPIRITSCONCE_RETURNS_AFTER: Duration = Duration::from_secs(15);
 
 /// A saurian's species tag, on its monsters and its vehicles alike.
 struct Saurian {
@@ -96,6 +106,7 @@ fn indwell(world: &mut World, call: &AbilityLuaCall) -> Result<(), MountError> {
     let saurian = call
         .src
         .and_then(|src| entity_by_id(world, call.scene, src.entity_id))
+        .filter(|&saurian| is_alive(world, saurian))
         .ok_or(MountError::NotASaurian)?;
     let gadget_id = vehicle_of(world, saurian).ok_or(MountError::NotASaurian)?;
     let at = *world
@@ -107,7 +118,7 @@ fn indwell(world: &mut World, call: &AbilityLuaCall) -> Result<(), MountError> {
     let from = world.get::<FromGroup>(saurian).copied();
     remove_member(world, saurian, RemoveMode::Silent);
     if let Some(from) = from {
-        return_later(world, from);
+        return_later(world, from, SAURIAN_RETURNS_AFTER);
     }
 
     Ok(())
@@ -160,10 +171,65 @@ fn mount(
     })
 }
 
+/// A boarded Spiritsconce is its rider's, and its group grows another in the same place.
+pub(super) fn on_boarded(world: &mut World, vehicle: Entity, uid: Uid, gadget_id: GadgetId) {
+    if !SAURIANS.iter().any(|species| species.vehicle == gadget_id) {
+        return;
+    }
+
+    let Some(from) = release_member(world, vehicle) else {
+        return;
+    };
+    if let Some(mut held) = world.get_mut::<Vehicle>(vehicle) {
+        held.owner = Some(uid);
+    }
+
+    replace_older(world, vehicle, uid, gadget_id);
+    return_later(world, from, SPIRITSCONCE_RETURNS_AFTER);
+}
+
+/// A killed saurian leaves its killer a Spiritsconce.
+pub(crate) fn on_monster_died(world: &mut World, died: &MonsterDied) {
+    let in_open_world = world
+        .get::<SceneRoot>(died.scene)
+        .is_some_and(|root| root.kind == SceneKind::BigWorld);
+    let Some(owner) = died.killer.filter(|_| in_open_world) else {
+        return;
+    };
+    let Some(gadget_id) = entity_by_id(world, died.scene, died.entity_id)
+        .and_then(|saurian| vehicle_of(world, saurian))
+    else {
+        return;
+    };
+
+    // The new one would replace the saurian of that species the killer sits in.
+    let rides_one = riding(world, owner).is_some_and(|(vehicle, _)| {
+        world
+            .get::<Gadget>(vehicle)
+            .is_some_and(|gadget| gadget.gadget_id == gadget_id)
+    });
+    if rides_one {
+        return;
+    }
+
+    let spawn = VehicleSpawn {
+        scene: died.scene,
+        owner,
+        gadget_id,
+        pos: died.pos,
+        rot: died.rot,
+    };
+    if let Err(error) = create_player_vehicle(world, spawn) {
+        debug!(
+            "saurian {} leaves no Spiritsconce: {error}",
+            died.monster_id
+        );
+    }
+}
+
 /// `None` for a boss too: they carry the species tag and nobody indwells them.
 fn vehicle_of(world: &World, saurian: Entity) -> Option<GadgetId> {
-    let monster = world.get::<Monster>(saurian)?;
-    if monster.kind == MonsterKind::Boss || !is_alive(world, saurian) {
+    if world.get::<Monster>(saurian)?.kind == MonsterKind::Boss {
         return None;
     }
 
@@ -174,11 +240,11 @@ fn vehicle_of(world: &World, saurian: Entity) -> Option<GadgetId> {
         .map(|species| species.vehicle)
 }
 
-/// An unloaded group needs no timer: its next load spawns the saurian, as it holds no death.
-fn return_later(world: &mut World, from: FromGroup) {
+/// An unloaded group needs no timer: its next load spawns the member, as it holds no death.
+fn return_later(world: &mut World, from: FromGroup, delay: Duration) {
     let timer = TimerSpec {
         clock: Clock::Wall,
-        delay: SAURIAN_RETURNS_AFTER,
+        delay,
         repeat: Repeat::Once,
         owner: from.group,
         callback: on_return,
@@ -186,23 +252,28 @@ fn return_later(world: &mut World, from: FromGroup) {
     };
     if let Err(error) = schedule(world, timer) {
         warn!(
-            "saurian {} of group {} stays away until a reload: {error}",
+            "{} of group {} stays away until a reload: {error}",
             from.config_id, from.group_id
         );
     }
 }
 
 fn on_return(world: &mut World, fired: Fired) {
-    if world.get::<Group>(fired.owner).is_none() {
-        return;
-    }
-
-    let Ok(config) = u32::try_from(fired.payload).map(ConfigId) else {
+    let (Some(group), Ok(config)) = (
+        world.get::<Group>(fired.owner),
+        u32::try_from(fired.payload).map(ConfigId),
+    ) else {
         return;
     };
 
-    if let Err(error) = spawn_by_config(world, fired.owner, MemberKind::Monster, config) {
-        debug!("an indwelt saurian does not return: {error}");
+    let monsters = &group.script.monsters;
+    let kind = if monsters.iter().any(|monster| monster.config_id == config) {
+        MemberKind::Monster
+    } else {
+        MemberKind::Gadget
+    };
+    if let Err(error) = spawn_by_config(world, fired.owner, kind, config) {
+        debug!("a boarded {config} does not return: {error}");
     }
 }
 
@@ -214,8 +285,8 @@ mod tests {
     use open_shen_world_ability::exec::lua::LuaCallSrc;
 
     use super::*;
+    use crate::monster::death::kill_monster;
     use crate::testing::{HILI, Harness, OWNER, SAURIAN};
-    use crate::vehicle::Vehicle;
 
     const AT: Vec3 = Vec3::new(150.0, 0.0, 150.0);
     const TEPETLISAURUS: u32 = 30011;
@@ -342,6 +413,49 @@ mod tests {
         assert_eq!(stage.ridden(), Some(SAURIAN));
         let sent = stage.harness.sent_kinds();
         assert!(!sent.contains(&MessageKind::PlayerEnterSceneNotify));
+    }
+
+    #[test]
+    fn a_boarded_spiritsconce_is_its_riders_and_grows_again_in_place() {
+        let source = format!(
+            "gadgets = {{ {{ config_id = 1, gadget_id = {SAURIAN}, \
+               pos = {{ x = 150, y = 0, z = 150 }} }} }}\n\
+             init_config = {{ suite = 1 }}\n\
+             suites = {{ {{ gadgets = {{ 1 }}, rand_weight = 100 }} }}"
+        );
+        let mut harness = Harness::new(&[(7, AT, &source)]);
+        let scene = harness.big_world();
+        harness.enter(OWNER, scene, AT);
+        let player = harness.player(OWNER);
+        let group = harness.load(scene, 7);
+        let ridden = harness.gadget(group, 1).unwrap();
+
+        enter(&mut harness.world, ridden, player, DRIVER_SEAT).unwrap();
+        harness.settle();
+        assert_eq!(harness.gadget(group, 1), None);
+        let held = harness.world.get::<Vehicle>(ridden).unwrap();
+        assert_eq!(held.owner, Some(OWNER));
+
+        harness.advance(SPIRITSCONCE_RETURNS_AFTER);
+        assert_ne!(harness.gadget(group, 1), None);
+        assert_eq!(riding(&harness.world, OWNER).unwrap().0, ridden);
+    }
+
+    #[test]
+    fn a_killed_saurian_leaves_its_killer_one_spiritsconce() {
+        for (tag, left) in [(TEPETLISAURUS, 1), (1051, 0)] {
+            let mut stage = stage(&[tag]);
+
+            kill_monster(&mut stage.harness.world, stage.saurian, Some(OWNER));
+            stage.harness.settle();
+
+            let mut vehicles = stage.harness.world.query::<&Vehicle>();
+            let owners: Vec<_> = vehicles
+                .iter(&stage.harness.world)
+                .map(|vehicle| vehicle.owner)
+                .collect();
+            assert_eq!(owners, vec![Some(OWNER); left]);
+        }
     }
 
     #[test]
