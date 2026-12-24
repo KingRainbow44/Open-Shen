@@ -86,8 +86,8 @@ pub(crate) fn run(world: &mut World, player: Entity, op: QuestOp) {
             occupancy::release(world, player, quest);
             Ok(())
         }
-        QuestOp::NotifyOccupied { ref npcs, ref places } => {
-            occupancy::notify_occupied(world, player, npcs, places);
+        QuestOp::NotifyOccupied => {
+            occupancy::notify_occupied(world, player);
             Ok(())
         }
     };
@@ -585,13 +585,9 @@ fn trigger_post(world: &mut World, player: Entity, quest: QuestId) {
 
     // Queued after the accepts, so a sibling step takes the freed NPC before another parent.
     if occupancy::frees_resources(world, player, quest) {
-        let lists = occupancy::quest_npcs(world, player, quest).unwrap_or_default();
-        let notify = QuestOp::NotifyOccupied { npcs: lists.exclusive, places: lists.places };
-        push_all(
-            world,
-            player,
-            [QuestOp::UnregisterResource { quest }, notify],
-        );
+        occupancy::will_tell(world, player, quest);
+        let release = QuestOp::UnregisterResource { quest };
+        push_all(world, player, [release, QuestOp::NotifyOccupied]);
     }
 }
 

@@ -408,7 +408,8 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
   `HeldNpcs`: `resources_free` (the start gate), `hold`, `hold_unfinished` (at load),
   `frees_resources`, `release_on_rollback`, `release` (the `UnregisterResource` op, which queues
   the freed steps' starts at the queue's front), `rollback_shared` (official
-  `tryRollbackSharedQuests`) and `notify_occupied` (the `NotifyOccupied` op); a daily NPC the
+  `tryRollbackSharedQuests`) and `will_tell` with `notify_occupied` (the `NotifyOccupied`
+  op: the steps the queued releases concern, each told once by the last); a daily NPC the
   share config does not place reads its scene born positions. `on_get_lacking_resource`
   answers `GetQuestLackingResourceReq` from the quest's own row whatever its state (official
   `calcQuestLackingResource`), -1 for a quest with no row; `sent_lacking` gives an unstarted
