@@ -143,7 +143,8 @@ follows: retcode 0 the giving's `KMBGCFBJLNP`, anything else its `ILAEKPELLAA` (
 (C) The client sends the repeat's own id, shows the wait's end from the info, and warns that cancelling
 keeps it. (I) The wait starts when the letter is sent. A repeat's main is dropped before it starts, as it
 is not marked repeatable. Which quest opens the notes as a whole (7621803, by the overall row) is left to
-the client.
+the client. The table (item 220132, gadget 73177007 by the overall row) is a widget class of its own,
+`IGNGDDODCAN`, and placing it sends `creator_info` as the teapot does.
 
 ## 9. Odette's schedule
 
@@ -166,6 +167,9 @@ Assumptions (I):
 - The incentive mode opens with the first ending. "No big success" is met while it is off.
 - After day 14 the next run starts at once, as the album asks for more endings.
 
+Step 7700003 ends on its own scene: its other four contents want main 77001 to 77004 in state 0, under
+way, and none is before the first pick. A perfect day costs no energy, as `LHCJCGIKDPB` of its row says.
+
 ## 10. Field Notes
 
 (C) The first notify after the login is the baseline and shows no toast, so an empty one goes out too
@@ -186,9 +190,11 @@ and the start. The reply (4128) echoes them or names the quest that holds the tr
 
 ## Quests only a page starts
 
-The first steps of the tea parties and of the schedule's quests have no accept row in the client data. The
-server counts such a step as startable, never starts it by its conds, even when the pack holds a row for
-it, and a relog's rollback puts it back without them (`QuestTables::starts_from_page`).
+The first steps of the archived event stories, the tea parties and the schedule's quests have no accept row
+in the client data. The server counts such a step as startable, and a relog's rollback puts it back without
+its conds (`QuestTables::starts_from_page`). A tea party's or a schedule's is never started by its conds
+or by the step before it, even when the pack holds a row for it (`starts_only_from_page`). The first
+archived story may follow from main 15046 too.
 
 ## Envisaged Echoes and the level-up plan
 
@@ -210,4 +216,6 @@ toasts are in-game checks in the catalogue.
 - [12-23-2026] (19:20:00) `AnecdoteTakeRewardRsp` and the reply to `QuestEventArchiveStartReq` can not be
   told from the other plain replies of their module, so 7.3 has no name for either and neither is sent. Left open: ranks 11 to 14, and everything outside quests and the
   world.
-
+- [12-24-2026] (05:20:00) Both replies have their 7.3 names now, the story start's by elimination, and both
+  are sent. Fixed after the first play: the archived stories' start, the tea table's kind, and step 7700003
+  with the days it started by itself (059, 12-24 05:15).
