@@ -77,8 +77,10 @@ impl EquipPlans {
             reliquary_set_id_list: bin.set_ids,
             main_prop_list: bin
                 .main_props
-                .chunks_exact(2)
-                .map(|pair| Uint32Pair { key: pair[0], value: pair[1], ..Default::default() })
+                .as_chunks()
+                .0
+                .iter()
+                .map(|&[key, value]| Uint32Pair { key, value, ..Default::default() })
                 .collect(),
             first_append_prop_type_list: bin.first_append_props,
             second_append_prop_type_list: bin.second_append_props,
