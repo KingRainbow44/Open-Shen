@@ -176,6 +176,16 @@ pub enum GlobalValueUpdate {
     Set(f32),
 }
 
+/// A `ServerUpdateGlobalValueNotify` went out for `entity`.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct GlobalValueUpdated {
+    pub entity: Entity,
+    pub key: AbilityKey,
+    pub update: GlobalValueUpdate,
+}
+
+impl Event for GlobalValueUpdated {}
+
 /// The client applies it and the server keeps nothing.
 ///
 /// False for an entity outside a scene.
@@ -205,6 +215,7 @@ pub fn send_global_value_update(
     };
 
     send(world, to, notify);
+    emit(world, GlobalValueUpdated { entity, key, update });
 
     true
 }
@@ -650,6 +661,11 @@ mod tests {
         assert_eq!(fields(&sent[0].1), (id, key.0.0, UpdateType::ADD, 2.0, 0.0));
         assert_eq!(fields(&sent[1].1), (id, key.0.0, UpdateType::SET, 0.0, 5.0));
         assert_eq!(dynamic_value(&harness.world, team, key), None);
+        harness.settle();
+        let raised = harness.events::<GlobalValueUpdated>();
+        let expected = [GlobalValueUpdate::Add(2.0), GlobalValueUpdate::Set(5.0)]
+            .map(|update| GlobalValueUpdated { entity: team, key, update });
+        assert_eq!(raised, expected);
     }
 
     #[test]
