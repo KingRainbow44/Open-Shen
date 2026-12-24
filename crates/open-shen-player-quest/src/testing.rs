@@ -29,11 +29,11 @@ use open_shen_resources::{
     ProfilePictureUnlockType, QuestCheckBonusCond, QuestCheckBonusRow, QuestCheckRow, QuestCond,
     QuestCondType, QuestContent, QuestContentType, QuestElemSample, QuestEventArchiveRow,
     QuestEventsGivingRow, QuestEventsRow, QuestExec, QuestExecType, QuestGlobalVarRow, QuestGuide,
-    QuestResCollectionRow, QuestTables, QuickLaunchRow, RandomElemRow, RandomEntranceRow,
-    RandomQuestCond, RandomQuestContent, RandomQuestElem, RandomQuestRow, RandomTemplateRow,
-    ResourcePack, RewardControlRow, RewardRow, ScenePoint, ScenePointKind, ScenePoints, SceneRow,
-    SceneTables, SceneTagRow, SubQuestRow, Table, TransPointType, TribalChapterRow, TypeName,
-    WeaponTables, WorldAreaRow, WorldAreaType,
+    QuestResCollectionRow, QuestShowType, QuestTables, QuickLaunchRow, RandomElemRow,
+    RandomEntranceRow, RandomQuestCond, RandomQuestContent, RandomQuestElem, RandomQuestRow,
+    RandomTemplateRow, ResourcePack, RewardControlRow, RewardRow, ScenePoint, ScenePointKind,
+    ScenePoints, SceneRow, SceneTables, SceneTagRow, SubQuestRow, Table, TransPointType,
+    TribalChapterRow, TypeName, WeaponTables, WorldAreaRow, WorldAreaType,
 };
 use open_shen_types::{
     AvatarId, ChapterId, ClientSeq, ConfigId, DungeonId, ElementType, ItemCount, ItemId, ItemType,
@@ -158,6 +158,12 @@ pub(crate) const MAIN_COLLECTION: u32 = 1001;
 pub(crate) const PAIR_COLLECTION: u32 = 1002;
 pub(crate) const EMPTY_COLLECTION: u32 = 1003;
 pub(crate) const IN_ACTIVITY_LEVEL: u32 = 20;
+/// Begins and ends with a hidden main, as 101203.
+pub(crate) const HIDDEN_CHAPTER: ChapterId = ChapterId(9006);
+/// Begins with that hidden main and ends with one the player sees, as the prologue's 1001.
+pub(crate) const HALF_HIDDEN_CHAPTER: ChapterId = ChapterId(9007);
+const HIDDEN_QUEST: QuestId = QuestId(98301);
+const HIDDEN_MAIN: MainQuestId = MainQuestId(983);
 /// Made up: no chapter row, only the Tribal Chronicles row `TRIBAL_ROW`.
 pub(crate) const TRIBAL_CHAPTER: ChapterId = ChapterId(9005);
 pub(crate) const TRIBAL_ROW: u32 = 1;
@@ -1073,6 +1079,12 @@ pub(crate) fn test_tables() -> QuestTables {
         &[i64::from(CHECK), 1],
     )];
     subs.push(checked);
+    subs.push(sub(
+        HIDDEN_QUEST,
+        HIDDEN_MAIN,
+        1,
+        state(QuestId(4242), QuestState::Finished),
+    ));
     subs.extend(glider_subs(&state));
     subs.extend(loop_subs(&state));
     subs.extend(grant_subs(&state));
@@ -1111,6 +1123,10 @@ pub(crate) fn test_tables() -> QuestTables {
         },
         main_row(SINGLE, PlayMode::Single),
         main_row(MainQuestId(904), PlayMode::All),
+        MainQuestRow {
+            show_type: QuestShowType::Hidden,
+            ..main_row(HIDDEN_MAIN, PlayMode::All)
+        },
         main_row(REWIND_MAIN, PlayMode::All),
         main_row(HIGH_MAIN, PlayMode::All),
         repeat,
@@ -1222,6 +1238,18 @@ pub(crate) fn test_tables() -> QuestTables {
             need_player_level: HIGH_LEVEL,
             activity_id: HIGH_ACTIVITY,
             in_activity_need_player_level: IN_ACTIVITY_LEVEL,
+            ..ChapterRow::default()
+        },
+        ChapterRow {
+            id: HIDDEN_CHAPTER,
+            begin_quest_id: HIDDEN_QUEST,
+            end_quest_id: HIDDEN_QUEST,
+            ..ChapterRow::default()
+        },
+        ChapterRow {
+            id: HALF_HIDDEN_CHAPTER,
+            begin_quest_id: HIDDEN_QUEST,
+            end_quest_id: BLOCKED_QUEST,
             ..ChapterRow::default()
         },
     ];
