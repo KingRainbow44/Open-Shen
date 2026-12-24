@@ -166,6 +166,7 @@ mod tests {
     use open_shen_ecs::persist::WorldRole;
 
     use super::*;
+    use crate::enter::{QuitReason, quit};
     use crate::testing::*;
 
     fn lower(harness: &mut Harness, dungeon: DungeonId) -> DungeonLowerDifficultyRsp {
@@ -195,6 +196,18 @@ mod tests {
         dynamic_value(&harness.world, team, key_hash(DIFFICULTY_VALUE))
     }
 
+    fn monster_value(harness: &mut Harness, scene: Entity) -> Option<f32> {
+        harness.group(scene, MONSTER_GROUP_ID);
+        let mut monsters = harness.world.query::<(Entity, &InScene)>();
+        let monster = monsters
+            .iter(&harness.world)
+            .find(|(_, at)| at.scene == scene && at.id.category() == Some(EntityCategory::Monster))
+            .map(|(monster, _)| monster)
+            .unwrap();
+
+        dynamic_value(&harness.world, monster, key_hash(DIFFICULTY_VALUE))
+    }
+
     #[test]
     fn a_lowered_dungeon_stays_lowered_and_tells_its_fight() {
         let mut harness = Harness::new();
@@ -217,17 +230,23 @@ mod tests {
         let mut harness = Harness::new();
         lower(&mut harness, LOWERABLE);
         let scene = harness.enter(OWNER, LOWERABLE);
-        harness.group(scene, MONSTER_GROUP_ID);
 
-        let mut monsters = harness.world.query::<(Entity, &InScene)>();
-        let monster = monsters
-            .iter(&harness.world)
-            .find(|(_, at)| at.id.category() == Some(EntityCategory::Monster))
-            .map(|(monster, _)| monster)
-            .unwrap();
+        assert_eq!(monster_value(&mut harness, scene), Some(1.0));
+    }
 
-        let value = dynamic_value(&harness.world, monster, key_hash(DIFFICULTY_VALUE));
-        assert_eq!(value, Some(1.0));
+    #[test]
+    fn a_dungeon_lowered_after_a_defeat_weakens_the_next_try_alone() {
+        let mut harness = Harness::new();
+        let scene = harness.enter(OWNER, LOWERABLE);
+        assert_eq!(monster_value(&mut harness, scene), None);
+
+        lower(&mut harness, LOWERABLE);
+        let player = harness.player(OWNER);
+        quit(&mut harness.world, player, QuitReason::Client).unwrap();
+        harness.arrive(OWNER);
+        let retry = harness.enter(OWNER, LOWERABLE);
+
+        assert_eq!(monster_value(&mut harness, retry), Some(1.0));
     }
 
     #[test]

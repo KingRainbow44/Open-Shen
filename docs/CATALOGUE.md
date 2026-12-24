@@ -9883,15 +9883,19 @@ Crates: world-dungeon (`revive/mod.rs`, `revive/points.rs`, `handlers.rs`), scri
 - [x] **DUN-123** Lower Difficulty: the die prompt's offer in the 55 dungeons that make one
   (`DUNGEON_DIFFICULTY_TYPE_REDUCE_1`, most story bosses) is kept for good (`world-dungeon/lowered`). The
   next entry names the reduced type, and the team and each monster hold `SGV_DungeonDifficulty` 1, which the
-  bosses' own abilities read; the entry dialog of a fight is told the type it asks for.
+  bosses' own abilities and the difficulty affixes of the group scripts read; the entry dialog of a fight is
+  told the type it asks for. Affix `1061` has no known values (079 "Lower Difficulty ratios of affix 1061").
   - crates: world-dungeon (`difficulty.rs`), world-scene (`InfoHooks::enter_notify`), resources
   - plan: 102
   - unit-tested: world-dungeon `a_lowered_dungeon_stays_lowered_and_tells_its_fight`,
     `a_monster_of_a_lowered_dungeon_holds_the_value_once_seen`,
+    `a_dungeon_lowered_after_a_defeat_weakens_the_next_try_alone`,
     `a_dungeon_without_the_offer_is_refused_and_enters_as_it_is`, `a_lowered_dungeon_survives_a_save`;
     resources `a_dungeon_with_the_reduced_difficulty_type_can_be_lowered`
   - [ ] **In-game:** let the team fall in dungeon 2140 or 1001 and pick Lower Difficulty; the client leaves by
     itself. Enter again: the offer is gone, and the boss deals less damage than before.
+  - [ ] **In-game:** the same in dungeon 1118; on the second entry the Raiden Shogun has half the max HP and
+    half the attack of the first.
 
 ### 8.10 Settle and the result screen
 Crates: world-dungeon (`settle/mod.rs`), game seam (`dungeon/mod.rs` settle route). Plans: 050, 032. Milestones: M7. Records and first pass are ACC 1.38 (ACC-202 to ACC-207).
