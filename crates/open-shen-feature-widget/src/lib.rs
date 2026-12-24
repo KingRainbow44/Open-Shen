@@ -87,6 +87,7 @@ fn build(r: &mut Registrar) {
     r.on_request(widgets::fireworks::on_reform);
     r.on_request(widgets::fireworks::on_launch);
     r.on_request(widgets::attach_group::on_update_extra_cd);
+    r.on_request(widgets::seeker::on_remove_marks);
     r.on_event(widgets::anchor::on_clock_rewound);
     r.on_event(cooldown::on_clock_rewound);
     r.on_event(widgets::weather_wizard::on_player_event);

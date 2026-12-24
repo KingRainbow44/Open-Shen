@@ -1,6 +1,6 @@
 //! Resources every new world starts with, built once from the config and the pack.
 
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -16,7 +16,7 @@ use open_shen_player_core::basic::profile::audit::AuditRules;
 use open_shen_player_core::item::{BagOverrides, LegendaryKeyLimit, Limit};
 use open_shen_player_core::team::TeamLimits;
 use open_shen_player_quest::{QuestConfig, QuestExecFailures, QuestScripts};
-use open_shen_resources::{Area, GadgetRow, MonsterRow, SceneMetaScript, VisionRows};
+use open_shen_resources::{Area, GadgetRow, MonsterRow, ResourcePack, SceneMetaScript, VisionRows};
 use open_shen_types::SceneId;
 use open_shen_world_ability::AbilityConfig;
 use open_shen_world_combat::{CombatConfig, CombatLimits};
@@ -27,6 +27,7 @@ use open_shen_world_gadget::interact::projector::ProjectorRules;
 use open_shen_world_gadget::loot::trifle::DropConfig;
 use open_shen_world_gadget::snezhnaya_train::SnezhnayaTrainRules;
 use open_shen_world_group::ScriptInputs;
+use open_shen_world_group::group::MemberKind;
 use open_shen_world_group::group::dynamic::{PatternScripts, load_pattern_scripts};
 use open_shen_world_group::load::{GroupLoadConfig, OverlayGroups, RefreshZone};
 use open_shen_world_group::scripts::{MemberLevels, RowLevel, SceneScripts, load_scene_scripts};
@@ -463,6 +464,18 @@ pub fn member_levels<'a>(
     }
 
     levels
+}
+
+/// What a page or gadget asks the world for by id: compass targets and Local Legends.
+pub fn sought_members(data: &ResourcePack) -> BTreeSet<(MemberKind, u32)> {
+    let gadgets = data.widget().sought_gadgets().into_iter();
+    let legends = data.watcher().local_legends.iter();
+    let monsters = legends.flat_map(|legend| legend.monster_id_list.iter());
+
+    gadgets
+        .map(|gadget| (MemberKind::Gadget, gadget.0))
+        .chain(monsters.map(|monster| (MemberKind::Monster, monster.0)))
+        .collect()
 }
 
 fn row_level(name: &str) -> RowLevel {

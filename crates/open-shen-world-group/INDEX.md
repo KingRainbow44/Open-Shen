@@ -45,7 +45,8 @@ and the save parts.
 - `src/event/packet.rs`: The `ExecuteGroupTriggerReq` handler (`CLIENT_EXECUTE`, at most once per 5
   s per member, answered with `ExecuteGroupTriggerRsp`'s retcode) and the
   `ClientScriptEventNotify` handler (`CLIENT_EXECUTE`, `AVATAR_NEAR_PLATFORM`, and
-  `PLATFORM_ARRIVAL` for a monster route point `MemberBuilders::arrival_point` accepts).
+  `PLATFORM_ARRIVAL` for a monster route point `MemberBuilders::arrival_point` accepts). `on_client_group_event` raises a dialogue
+  step's or client page's event on the group it names.
 - `src/event/trigger.rs`: `TriggerTable`, `matches_source`, two-phase `evaluate`,
   `add_default_trigger`.
 - `src/group/dynamic.rs`: `DynamicGroups`, `register_dynamic_group` (`dynamic_load` groups only; a
@@ -157,6 +158,9 @@ and the save parts.
   `near` (official `foreachOneoffGatherPointTypeNearPos`), and `dead_oneoff_gadgets` (a group's
   dead one-off gadgets, from its loaded `GroupRecords` or its saved state in the block store)
   and `dead_gadgets` (the same with the gadgets dead but not one-off).
+- `src/scripts/sought.rs`: `SoughtMember`, each gadget or monster of a scene a page or gadget asks for by
+  id (`MemberLevels::sought`), and its `Standing`: up, hidden or gone, from the loaded group, its save or
+  its first suite.
 - `src/scripts/timer.rs`: `ScriptTimers`, group timers and millisecond time axes on the scene clock.
 - `src/scripts/vm.rs`: `ScriptInputs`, `ScriptVm`, `CurrentCall` (with its trigger), `VmInstallers`,
   `ensure_vm`, the condition and action calls and `run_lua_call` (a non-trigger call, marked
