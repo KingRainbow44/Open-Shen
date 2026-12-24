@@ -928,6 +928,9 @@ pub struct CreateGadgetParams {
     pub life_by_owner_v2: bool,
     pub sight_group_with_owner: bool,
     pub enable_rotation_offset: bool,
+    /// The `SGV_` values the gadget starts with, over its config's.
+    #[serde(rename = "PFNAPOHLIJJ")]
+    pub start_values: BTreeMap<String, DynamicFloat>,
 }
 
 /// The camp a created gadget takes against its owner.
@@ -2888,7 +2891,8 @@ mod tests {
 
         let gadget = parse(
             "CreateGadget",
-            r#"{ "gadgetID": 42115003, "campID": 1001, "campTargetType": "Enemy",
+            r#"{ "PFNAPOHLIJJ": { "SGV_Door": 31.0, "SGV_Size": "SGV_Own" },
+                 "gadgetID": 42115003, "campID": 1001, "campTargetType": "Enemy",
                  "byServer": true, "ownerIsTarget": true, "lifeByOwnerIsAlive": true,
                  "lifeByOwnerV2": true, "sightGroupWithOwner": true,
                  "born": { "$type": "ConfigBornBySelf" }, "ADADIMJGCNE": true }"#,
@@ -2929,6 +2933,14 @@ mod tests {
             life_by_owner_v2: true,
             sight_group_with_owner: true,
             enable_rotation_offset: false,
+            start_values: [
+                ("SGV_Door".to_owned(), DynamicFloat::Const(31.0)),
+                (
+                    "SGV_Size".to_owned(),
+                    DynamicFloat::Key(key_hash("SGV_Own")),
+                ),
+            ]
+            .into(),
         };
 
         assert_eq!(gadget, ActionParams::CreateGadget(Box::new(expected)));

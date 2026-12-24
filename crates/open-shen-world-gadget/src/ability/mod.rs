@@ -6,6 +6,8 @@ pub(crate) mod kill_self;
 pub(crate) mod reborn;
 pub(crate) mod system_value;
 
+use std::collections::BTreeMap;
+
 use bevy_ecs::bundle::Bundle;
 use open_shen_ecs::prelude::*;
 use open_shen_proto::game::ability_invoke_entry::AbilityData;
@@ -14,11 +16,14 @@ use open_shen_proto::game::{
     scene_gadget_info,
 };
 use open_shen_resources::{
-    ActionParams, CampTargetType, ConfigAction, ConfigMixin, CreateGadgetParams, MixinParams,
+    ActionParams, CampTargetType, ConfigAction, ConfigMixin, CreateGadgetParams, DynamicFloat,
+    MixinParams,
 };
 use open_shen_types::{EntityCategory, EntityId, GadgetId, LifeState, PeerId, Vec3};
-use open_shen_world_ability::exec::owner_killed;
-use open_shen_world_ability::{ExecCtx, ExecError, MixinSlot, init_gadget_abilities};
+use open_shen_world_ability::exec::{eval, owner_killed, try_eval};
+use open_shen_world_ability::{
+    ExecCtx, ExecError, MixinSlot, ServerGlobalValues, dynamic_value, init_gadget_abilities,
+};
 use open_shen_world_combat::{CreatureDied, HpOutcome, HpReason, Life, init_gadget_props, kill};
 use open_shen_world_scene::aoi::{GroupVisionType, SpawnRoom, room_of};
 use open_shen_world_scene::authority::{Authority, AuthorityRule, AuthoritySeed};
@@ -111,11 +116,32 @@ pub(crate) fn create_gadget(
         alive_by_owner: params.life_by_owner_is_alive || params.life_by_owner_v2,
     };
 
-    if let Err(error) = create(world, created, (ability, sub)) {
+    let values = handed_values(world, ctx, action, &params.start_values);
+
+    if let Err(error) = create(world, created, (ability, sub, values)) {
         debug!("{}: CreateGadget failed: {error}", ctx.entity);
     }
 
     Ok(())
+}
+
+/// What the creator hands the gadget, a value nothing holds being left to the gadget's config.
+fn handed_values(
+    world: &World,
+    ctx: &ExecCtx,
+    action: &ConfigAction,
+    values: &BTreeMap<String, DynamicFloat>,
+) -> ServerGlobalValues {
+    let read = |value: &DynamicFloat| match value {
+        DynamicFloat::Key(key) => dynamic_value(world, ctx.caster, *key)
+            .or_else(|| try_eval(world, ctx, &action.type_name, value)),
+        _ => Some(eval(world, ctx, &action.type_name, value)),
+    };
+    let handed = values
+        .iter()
+        .filter_map(|(name, value)| Some((name.clone(), read(value)?)));
+
+    ServerGlobalValues::of_names(handed)
 }
 
 /// Creates a moving platform at the source: an `Ability` platform with camp info.
@@ -495,8 +521,6 @@ fn payload_place(payload: &AbilityData) -> Option<(Vec3, Vec3, u32)> {
 
 #[cfg(test)]
 mod tests {
-    use std::collections::BTreeMap;
-
     use open_shen_proto::MessageKind;
     use open_shen_proto::game::{
         AbilityActionCreateGadget, AbilityGadgetInfo, EntityAuthorityChangeNotify, MathQuaternion,
@@ -505,11 +529,13 @@ mod tests {
     };
     use open_shen_resources::{
         AbilityConfigs, AbilityTables, ActionKind, ActionTarget, CampTargetType, ConfigAbility,
-        ConfigCommon, ConfigEntity, ConfigTypeName, CreateGadgetOnKillParams, KillSelfParams,
-        KillServerGadgetParams, LocalId, MixinKind, MixinParams, Site,
+        ConfigCommon, ConfigEntity, ConfigGlobalValue, ConfigTypeName, CreateGadgetOnKillParams,
+        KillSelfParams, KillServerGadgetParams, LocalId, MixinKind, MixinParams, Site, key_hash,
     };
     use open_shen_types::{AbilityHash, AvatarId, Vec3};
-    use open_shen_world_ability::{DEFAULT_OVERRIDE, InstancedAbilityId, Origin, add_ability};
+    use open_shen_world_ability::{
+        DEFAULT_OVERRIDE, InstancedAbilityId, Origin, add_ability, set_server_global_value,
+    };
     use open_shen_world_combat::{FightProps, HpReason, kill};
     use open_shen_world_scene::aoi::{SceneSight, Visibility};
     use open_shen_world_scene::authority::{Authority, AuthorityPrefs};
@@ -772,6 +798,50 @@ mod tests {
         let prefs = fixture.harness.world.get::<AuthorityPrefs>(created[0].0);
         let closest = AuthorityPrefs { to_scene_owner: false, closest: true };
         assert_eq!(prefs, Some(&closest));
+    }
+
+    #[test]
+    fn create_gadget_hands_its_values_over_the_configs_and_skips_what_nothing_holds() {
+        let mut ability = on_kill_tables(vec![PLAIN], false);
+        let start = ["SGV_Door", "SGV_Size", "SGV_Left"].map(|name| (name.to_owned(), 1.0));
+        let global_value = ConfigGlobalValue { init_server_global_values: start.into() };
+        let config = ConfigEntity { global_value, ..ConfigEntity::default() };
+        ability.gadgets.insert("Crate".to_owned(), config);
+        let mut data = pack();
+        data.set_ability(ability);
+        let mut fixture = fixture_with(data);
+        let avatar = fixture.avatar;
+        set_server_global_value(&mut fixture.harness.world, avatar, "SGV_Own_Size", 3.0);
+
+        let action = create(CRATE, |params| {
+            params.start_values = [
+                ("SGV_Door".to_owned(), DynamicFloat::Const(31.0)),
+                (
+                    "SGV_Size".to_owned(),
+                    DynamicFloat::Key(key_hash("SGV_Own_Size")),
+                ),
+                (
+                    "SGV_Left".to_owned(),
+                    DynamicFloat::Key(key_hash("SGV_Nowhere")),
+                ),
+            ]
+            .into();
+        });
+        fixture.run(
+            create_gadget,
+            (avatar, avatar),
+            &action,
+            &payload(AHEAD, Vec3::ZERO),
+        );
+
+        let gadget = fixture.created()[0].0;
+        let values = fixture
+            .harness
+            .world
+            .get::<ServerGlobalValues>(gadget)
+            .unwrap();
+        let held = ["SGV_Door", "SGV_Size", "SGV_Left"].map(|name| values.get(key_hash(name)));
+        assert_eq!(held, [Some(31.0), Some(3.0), Some(1.0)]);
     }
 
     #[test]

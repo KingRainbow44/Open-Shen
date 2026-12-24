@@ -26,7 +26,7 @@ use crate::instance::ids::InstancedAbilityId;
 use crate::instance::{Abilities, DEFAULT_OVERRIDE, Embryo, InitState, Origin, remove_ability};
 use crate::modifier::state::TalentParams;
 use crate::sync::send_ability_change;
-use crate::values::OverrideMap;
+use crate::values::{OverrideMap, insert_start_values};
 
 /// One wanted embryo.
 ///
@@ -328,6 +328,20 @@ pub struct MonsterEmbryos<'a> {
 pub fn init_monster_abilities(world: &mut World, monster: Entity, embryos: &MonsterEmbryos) {
     let data = world.resource::<GameData>().0.clone();
     tag_monster(world, monster, &data, embryos.monster_id);
+    let config = data
+        .monster()
+        .monsters
+        .get(embryos.monster_id)
+        .and_then(|row| data.path_hashes().path(row.combat_config_hash))
+        .and_then(|path| data.ability().entities.get(path));
+    if let Some(config) = config {
+        insert_start_values(
+            world,
+            monster,
+            &config.global_value.init_server_global_values,
+        );
+    }
+
     let Some(non_humanoid) = non_humanoid_list(&data) else {
         return;
     };
@@ -346,13 +360,7 @@ pub fn init_monster_abilities(world: &mut World, monster: Entity, embryos: &Mons
 
     let mut wanted = default_wanted(affix_names(true));
     wanted.extend(default_wanted(non_humanoid));
-    if let Some(config) = data
-        .monster()
-        .monsters
-        .get(embryos.monster_id)
-        .and_then(|row| data.path_hashes().path(row.combat_config_hash))
-        .and_then(|path| data.ability().entities.get(path))
-    {
+    if let Some(config) = config {
         let kept = config
             .abilities
             .iter()
@@ -425,6 +433,12 @@ pub fn init_gadget_abilities(world: &mut World, gadget: Entity, gadget_id: Gadge
     let Some(config) = data.ability().gadgets.get(&row.json_name) else {
         return;
     };
+
+    insert_start_values(
+        world,
+        gadget,
+        &config.global_value.init_server_global_values,
+    );
 
     let mut wanted = Vec::new();
     let kind = config.movement.kind.as_str();
@@ -660,6 +674,7 @@ mod tests {
         OWNER, POST_AFFIX, PRE_AFFIX, ROLLING_GADGET, SAURIAN_GADGET, SHIELD, STILL_GADGET, SWORD,
         SeenOnAdd, watch_guarded_adds,
     };
+    use crate::values::{ServerGlobalValues, seed_server_global_values};
 
     const LIMBO_RATIO: AbilityKey = AbilityKey(AbilityHash::of("LimboHPRatio"));
 
@@ -1241,6 +1256,58 @@ mod tests {
         init_gadget_abilities(&mut harness.world, entity, HIDDEN_MOVE_GADGET);
 
         assert_eq!(embryo_names(&harness, entity), None);
+    }
+
+    /// Gives every config the start values `SGV_Cabin` 1 and `SGV_Door` 13.
+    fn name_start_values(harness: &mut Harness) {
+        let mut tables = testing::ability_tables();
+        let values = [("SGV_Cabin".to_owned(), 1.0), ("SGV_Door".to_owned(), 13.0)];
+        let configs = tables
+            .gadgets
+            .values_mut()
+            .chain(tables.entities.values_mut());
+        for config in configs {
+            config.global_value.init_server_global_values = values.clone().into();
+        }
+
+        let mut pack = testing::pack();
+        pack.set_ability(tables);
+        harness.world.insert_resource(GameData(Arc::new(pack)));
+    }
+
+    fn server_value(harness: &Harness, entity: Entity, name: &str) -> Option<f32> {
+        let values = harness.world.get::<ServerGlobalValues>(entity)?;
+
+        values.get(key_hash(name))
+    }
+
+    #[test]
+    fn a_gadget_and_a_monster_start_with_their_configs_server_values() {
+        let mut harness = Harness::new();
+        name_start_values(&mut harness);
+        let gadget = harness.world.spawn_empty().id();
+        let creature = harness.world.spawn_empty().id();
+
+        init_gadget_abilities(&mut harness.world, gadget, HIDDEN_MOVE_GADGET);
+        init_monster_abilities(&mut harness.world, creature, &monster(false, false));
+
+        for entity in [gadget, creature] {
+            assert_eq!(server_value(&harness, entity, "SGV_Cabin"), Some(1.0));
+        }
+    }
+
+    #[test]
+    fn a_scripts_server_value_beats_the_configs() {
+        let mut harness = Harness::new();
+        name_start_values(&mut harness);
+        let gadget = harness.world.spawn_empty().id();
+        let script = [("SGV_Cabin".to_owned(), 3.0)].into();
+        seed_server_global_values(&mut harness.world, gadget, &script);
+
+        init_gadget_abilities(&mut harness.world, gadget, STILL_GADGET);
+
+        assert_eq!(server_value(&harness, gadget, "SGV_Cabin"), Some(3.0));
+        assert_eq!(server_value(&harness, gadget, "SGV_Door"), Some(13.0));
     }
 
     #[test]

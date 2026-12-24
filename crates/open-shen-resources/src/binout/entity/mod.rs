@@ -1,7 +1,7 @@
 pub(crate) mod gadget;
 pub(crate) mod level;
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 
 use serde::{Deserialize, Deserializer};
 use serde_json::Value;
@@ -24,6 +24,14 @@ pub struct ConfigEntity {
     #[serde(rename = "aibeta")]
     pub ai: ConfigAiBeta,
     pub common: ConfigCommon,
+    pub global_value: ConfigGlobalValue,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct ConfigGlobalValue {
+    /// The `SGV_` values a gadget or monster starts with.
+    pub init_server_global_values: BTreeMap<String, f32>,
 }
 
 /// The `common` flags handed to a monster's or gadget's authority.
@@ -241,6 +249,18 @@ mod tests {
         )
         .unwrap();
         assert_eq!(config.entity_tags.init_tags, ["Is_Fish", "CannonTarget"]);
+    }
+
+    #[test]
+    fn a_gadget_config_reads_the_server_values_it_starts_with() {
+        let config: ConfigEntity = serde_json::from_str(
+            r#"{ "globalValue": { "initServerGlobalValues": { "SGV_CabinIndex": 1.0 },
+                 "serverGlobalValues": ["SGV_CabinIndex"] } }"#,
+        )
+        .unwrap();
+
+        let values = &config.global_value.init_server_global_values;
+        assert_eq!(values["SGV_CabinIndex"], 1.0);
     }
 
     #[test]

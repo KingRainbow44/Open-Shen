@@ -79,7 +79,7 @@ pub use binout::entity::gadget::{
 pub use binout::entity::level::LevelEntity;
 pub use binout::entity::{
     CombatProperty, ConfigAiBeta, ConfigCombat, ConfigCommon, ConfigEntity, ConfigEntityTags,
-    ConfigMove, ConfigSummon, EntityAbility, SummonTag,
+    ConfigGlobalValue, ConfigMove, ConfigSummon, EntityAbility, SummonTag,
 };
 pub use binout::quest::{QuestBanGroup, QuestGuide, QuestShowType, SubQuestRow};
 pub use binout::scene::level_layout::LevelLayout;

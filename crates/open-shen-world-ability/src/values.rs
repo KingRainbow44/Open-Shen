@@ -86,6 +86,18 @@ impl GlobalValues {
 pub struct ServerGlobalValues(BTreeMap<AbilityKey, f32>);
 
 impl ServerGlobalValues {
+    /// Takes only `SGV_` names.
+    pub fn of_names(values: impl IntoIterator<Item = (String, f32)>) -> Self {
+        let values = values.into_iter();
+        let server = values.filter(|(name, _)| name.starts_with(SERVER_GLOBAL_PREFIX));
+
+        Self(
+            server
+                .map(|(name, value)| (key_hash(&name), value))
+                .collect(),
+        )
+    }
+
     pub fn get(&self, key: AbilityKey) -> Option<f32> {
         self.0.get(&key).copied()
     }
@@ -325,6 +337,23 @@ pub fn seed_server_global_values(
         } else {
             debug!("server global value {key:?} is not an SGV_ key, refused");
         }
+    }
+}
+
+/// The config's start values, under any its script already gave.
+pub(crate) fn insert_start_values(
+    world: &mut World,
+    entity: Entity,
+    values: &BTreeMap<String, f32>,
+) {
+    if values.is_empty() {
+        return;
+    }
+
+    let mut entity = world.entity_mut(entity);
+    let mut held = entity.entry::<ServerGlobalValues>().or_default().into_mut();
+    for (key, value) in values {
+        held.0.entry(key_hash(key)).or_insert(*value);
     }
 }
 
