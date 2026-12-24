@@ -144,7 +144,7 @@ fn build(r: &mut Registrar) {
     r.on_event(monster::hp_drop::on_hp_ratio_changed);
     r.on_event(monster::hp_drop::on_hp_percent_changed);
     r.on_event(ability::kill_self::on_leave);
-    r.on_event(ability::reborn::on_due);
+    r.on_event(ability::reborn::on_asked);
     r.on_event(vehicle::on_left_scene);
     r.on_event(vehicle::on_phlogiston_changed);
     r.on_event(cannon::on_unscripted_call);

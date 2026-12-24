@@ -5990,16 +5990,18 @@ Crates: world-gadget (`loot/trifle.rs`, `ability/elem_ball.rs`), game seam (`int
 
 ### 4.6 Client gadgets, ability gadgets and weapons
 Crates: world-gadget (`client.rs`, `ability/mod.rs`, `ability/kill_self.rs`, `ability/reborn.rs`, `ability/equip_parts.rs`, `weapon.rs`). Plans: 045, 048, 049. Milestones: M1, M3, M6.
-- [ ] **WLD-462** `GadgetReborn`: a script's object carried or thrown too far leaves without a death and
-  stands again at its script place, after the action's delay.
+- [ ] **WLD-462** `GadgetReborn`: a script's object carried or thrown too far, or a used healing ball,
+  leaves without a death and stands again at its script place after the action's delay.
   - unit-tested: world-gadget `an_object_carried_off_is_back_at_its_place_without_dying`,
-    `a_delayed_rebirth_leaves_the_object_where_it_is_until_then`, resources
+    `a_used_object_is_gone_for_the_delay_its_server_value_holds`, resources
     `a_rebirth_reads_its_delay_as_a_number_or_a_value_s_name`
   - partial: the bool `HIJIGMFBEEJ` Nod-Krai's magnet objects set is unread, its meaning unknown.
   - [ ] **In-game:** carry the Identity Card 53003 of group 133601053 (2914.4 203.0 9945.9) far off and
     drop it; it is back at its place, and nothing of its group reacts.
   - [ ] **In-game:** pull the ice cloud 85012 of group 133708085 (8468.2 254.0 7752.7) away with the
     grappling gun; past its reach it stands at its start again.
+  - [ ] **In-game:** walk into the healing ball 34001 of group 133726034 (10282.1 470.0 5497.3) hurt; it
+    heals once, is gone, and is back 10 s later.
 - [x] **WLD-258** Client-announced gadgets (arrows, bullets, fields from `EvtCreateGadgetNotify`)
   spawn under the client's id, appear to every viewer but their creator, and only the creator
   destroys them (`EvtDestroyGadgetNotify`); leaving the scene or a by-owner owner's death removes
