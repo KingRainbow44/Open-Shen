@@ -1004,7 +1004,7 @@ Crates: player-core (`item/destroy.rs`, `item/exchange.rs`, `item/expire.rs`), r
 - [x] **ACC-401** Fast Equip: the page's plans (`GetReliquaryEquipPlanReq` 7.3 25860, `SaveReliquaryEquipPlanReq` 333, `ResetReliquaryEquipPlanReq` 1496), the stat preview of each result (`ReliquaryEquipPreviewReq` 1613) and its equip button (`WearReliquaryPlanReq` 737, answered on 26735), which wears every listed artifact, swapping with other wearers, or none when one can't be worn.
   - plan: 055
   - crates: player-core (`item/relic/plan.rs`), game (`seam/avatar/equip.rs`)
-  - unit-tested: player-core `a_saved_plan_is_listed_for_its_character_and_element_until_it_is_reset`, `a_plan_survives_a_relog`, `a_plan_with_a_strange_character_element_or_tab_is_refused`, `a_preview_adds_the_listed_artifact_and_wears_nothing`; game `a_plan_wears_every_listed_artifact_and_keeps_the_worn_one`
+  - unit-tested: player-core `a_saved_plan_is_listed_for_its_character_and_element_until_it_is_reset`, `a_plan_survives_a_relog`, `a_plan_with_a_strange_character_element_or_tab_is_refused`, `a_plan_with_too_many_picks_or_an_unknown_set_is_refused`, `a_player_with_all_the_plans_there_may_be_can_only_replace_one`, `a_preview_adds_the_listed_artifact_and_wears_nothing`; game `a_plan_wears_every_listed_artifact_and_keeps_the_worn_one`
   - [ ] **In-game:** with a spare artifact for each slot, open a character's Artifacts page, Fast Equip; the result page lists artifacts with their stat changes, and its equip button puts them on and closes the page.
   - [ ] **In-game:** on the custom tab edit the plan's sets and affixes and save; after a relog the page shows the same plan, and resetting it brings the recommended one back.
 

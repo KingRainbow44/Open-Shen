@@ -20,8 +20,10 @@ use crate::proto::EquipPlanBin;
 
 /// The client numbers a character's plans from 0 and shows far fewer than this.
 const MAX_PLAN_INDEX: u32 = 9;
-/// More than there are sets, slots or stats to pick on the page.
-const MAX_PICKED: usize = 100;
+/// As many as the main stats of all slots together, the page's longest list.
+const MAX_PICKED: usize = 25;
+/// Several for every character, and still a third of what a player save may hold.
+const MAX_PLANS: usize = 500;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub struct PlanKey {
@@ -135,9 +137,17 @@ fn acceptable(world: &World, player: Entity, plan: &ReliquaryEquipPlan) -> bool 
         plan.second_append_prop_type_list.len(),
     ];
 
-    plan.index <= MAX_PLAN_INDEX
+    let sets = &world.resource::<GameData>().0.item().reliquary_sets;
+    let mut set_ids = plan.reliquary_set_id_list.iter();
+    let has_room = world
+        .get::<EquipPlans>(player)
+        .is_none_or(|plans| plans.0.len() < MAX_PLANS || plans.0.contains_key(&PlanKey::of(plan)));
+
+    has_room
+        && plan.index <= MAX_PLAN_INDEX
         && ElementType::from_code(plan.avatar_element_type).is_some()
         && picked.iter().all(|count| *count <= MAX_PICKED)
+        && set_ids.all(|set_id| sets.contains(*set_id))
         && by_id(world, player, AvatarId(plan.avatar_id)).is_some()
 }
 
@@ -226,7 +236,7 @@ fn relic_index(world: &World, item: Entity) -> Option<usize> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::basic::testing::{AETHER, Harness, NOW, RELIC};
+    use crate::basic::testing::{AETHER, Harness, NOW, RELIC, RELIC_SET};
     use crate::item::{EquipInit, grant_equipment};
 
     fn plan(index: u32) -> ReliquaryEquipPlan {
@@ -235,7 +245,7 @@ mod tests {
             avatar_element_type: 4,
             index,
             is_all: true,
-            reliquary_set_id_list: vec![15001],
+            reliquary_set_id_list: vec![RELIC_SET],
             main_prop_list: vec![Uint32Pair { key: 3, value: 23, ..Default::default() }],
             first_append_prop_type_list: vec![20, 22],
             second_append_prop_type_list: vec![6],
@@ -312,6 +322,36 @@ mod tests {
             save(&mut harness, plan(MAX_PLAN_INDEX + 1)),
             Retcode::FAIL.0
         );
+    }
+
+    #[test]
+    fn a_plan_with_too_many_picks_or_an_unknown_set_is_refused() {
+        let mut harness = with_aether();
+        let long = ReliquaryEquipPlan {
+            first_append_prop_type_list: vec![20; MAX_PICKED + 1],
+            ..plan(1)
+        };
+        let unknown = ReliquaryEquipPlan { reliquary_set_id_list: vec![999_999], ..plan(1) };
+
+        assert_eq!(save(&mut harness, long), Retcode::FAIL.0);
+        assert_eq!(save(&mut harness, unknown), Retcode::FAIL.0);
+    }
+
+    #[test]
+    fn a_player_with_all_the_plans_there_may_be_can_only_replace_one() {
+        let mut harness = with_aether();
+        let others = (1..MAX_PLANS).map(|avatar| {
+            let avatar_id = u32::try_from(avatar).unwrap();
+            let held = ReliquaryEquipPlan { avatar_id, ..plan(0) };
+
+            (PlanKey::of(&held), held)
+        });
+        let plans = EquipPlans(others.collect());
+        harness.world.entity_mut(harness.player).insert(plans);
+
+        assert_eq!(save(&mut harness, plan(1)), Retcode::SUCC.0, "the last");
+        assert_eq!(save(&mut harness, plan(1)), Retcode::SUCC.0, "the same");
+        assert_eq!(save(&mut harness, plan(2)), Retcode::FAIL.0, "one more");
     }
 
     #[test]
