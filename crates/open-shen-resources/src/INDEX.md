@@ -310,7 +310,8 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   each optional): the overall row's player train gadget (`player_train`), the station train
   tracks (`track_of` by scene and gadget), the track curves' route ids (`route_lines`) and the
   7.2 client's train curves (`BinOutput/LevelDesign/SnezhnayaTrainCurves.json`, `path_in`; a
-  repeated id warns and keeps the first row).
+  repeated id warns and keeps the first row), and `Server/SnezhnayaTrainRide.json`, the legs a
+  group's train runs (`rides`, `legs`).
 - `excel/gcg.rs`: `GcgTables`, `Area::Gcg` in `ResourcePack` (its `load` also runs alone): the
   card game's character, card, skill, deck, rule, reaction, game and cost rows and the optional
   target choice rows (`GcgChooseRow`, `GCGChooseExcelConfigData`, padding dropped) (076) and the deck
