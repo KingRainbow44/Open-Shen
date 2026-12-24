@@ -880,6 +880,22 @@ mod tests {
     }
 
     #[test]
+    fn a_boss_chest_its_script_calls_oneoff_comes_again_with_the_next_boss() {
+        let source = source_with("drop_tag = \"low chest\", isOneoff = true", 40);
+        let (mut harness, group) = harness_with(&source);
+        kill_boss(&mut harness, group);
+        let gadget = spawn_chest(&mut harness, group);
+
+        let claim = try_check(&harness, OWNER, gadget).unwrap();
+        apply(&mut harness.world, &claim);
+        harness.settle();
+        assert!(harness.gadget(group, CHEST_CONFIG.0).is_none());
+
+        spawn_chest(&mut harness, group);
+        assert!(harness.gadget(group, CHEST_CONFIG.0).is_some());
+    }
+
+    #[test]
     fn a_reloaded_group_brings_its_boss_chest_back_with_its_claims_and_timer() {
         let (mut harness, gadget) = activated();
         edit(&mut harness, gadget, |chest| {

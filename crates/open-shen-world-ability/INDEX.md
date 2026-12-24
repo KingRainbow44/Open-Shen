@@ -235,7 +235,7 @@ authorities read.
   `Test_Guarded`'s added hooks see in `SeenOnAdd`.
 - `src/values.rs`: `OverrideMap`, `KeyNames` (override keys by the names clients sent them),
   `GlobalValues`, `ServerGlobalValues`, `key_of`,
-  `set_global_value` (client writes to `SGV_` keys are ignored, a 7.2 entry without a float
+  `set_global_value` (client writes to `SGV_` keys are ignored, hashed ones too, a 7.2 entry without a float
   is 0), `set_server_global_value`
   (`SGV_` keys only, sent to every player in the scene), `seed_server_global_values` (the same
   keys on an entity not yet shown, no notify), `add_server_global_value` (an add to a team's

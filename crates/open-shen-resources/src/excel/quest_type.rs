@@ -571,5 +571,8 @@ quest_type! {
         DeferredDungeonNotifyGroupLua = 148 => "QUEST_EXEC_DEFERRED_DUNGEON_NOTIFY_GROUP_LUA",
         DeferredDungeonAddSceneTag = 149 => "QUEST_EXEC_DEFERRED_DUNGEON_ADD_SCENE_TAG",
         DeferredDungeonDelSceneTag = 150 => "QUEST_EXEC_DEFERRED_DUNGEON_DEL_SCENE_TAG",
+        ChangeSceneTag = 153 => "QUEST_EXEC_CHANGE_SCENE_TAG",
+        BatchChangeMapArea = 154 => "QUEST_EXEC_BATCH_CHANGE_MAP_AREA",
+        DeferredDungeonBatchChangeSceneTag = 155 => "QUEST_EXEC_DEFERRED_DUNGEON_BATCH_CHANGE_SCENE_TAG",
     }
 }

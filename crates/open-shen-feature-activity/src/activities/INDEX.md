@@ -293,7 +293,7 @@ beside them, and folders for activities split across several files.
   `updateSalveBundleTrackingMark`, `UpdateSalvageBundleMarkReq`), the
   `CLOSE_LANTERN_RITE_CONTENT` exec (the held salvage bundles unregistered) and the
   `LanternRiteDoFireworksReformReq` answer. The challenge galleries are not built.
-- `ley_line.rs`: The `LEY_LINE_CHALLENGE` kind (plan 083, Stygian Onslaught):
+- `ley_line/mod.rs`: The `LEY_LINE_CHALLENGE` kind (plan 083, Stygian Onslaught):
   `current_schedule`, `level_for`, `validate_teams`, `popular_is_stale`, `dungeon_for` and
   `start_ley_line` (20391's checks, then the lowest boss with a server-only dungeon in
   `Server/LeyLineFight.json`, else the difficulty's dungeon, else the season's first, at the

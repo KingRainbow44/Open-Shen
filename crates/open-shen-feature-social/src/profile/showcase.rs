@@ -30,6 +30,7 @@ pub struct Showcase {
     pub avatars: Vec<AvatarId>,
     pub avatar_details: Visibility,
     pub name_cards: Vec<ItemId>,
+    pub constellations: Visibility,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -123,11 +124,13 @@ pub(crate) fn on_update_show_avatars(
     let mut showcase = showcase_mut(world, ctx.player);
     showcase.avatars = ids;
     showcase.avatar_details = Visibility::from_flag(req.is_show_avatar);
+    showcase.constellations = Visibility::from_flag(req.is_show_constellation_num);
     emit(world, ShowcaseChanged { uid: ctx.uid });
 
     UpdatePlayerShowAvatarListRsp {
         show_avatar_id_list: req.show_avatar_id_list,
         is_show_avatar: req.is_show_avatar,
+        is_show_constellation_num: req.is_show_constellation_num,
         ..UpdatePlayerShowAvatarListRsp::default()
     }
 }

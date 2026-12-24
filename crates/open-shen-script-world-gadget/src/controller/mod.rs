@@ -11,7 +11,7 @@ use open_shen_script::{
     GadgetCall, MonsterCall, ScriptCx, ScriptError, bind_function, call_gadget,
     call_gadget_in_call, call_monster, current_frame,
 };
-use open_shen_types::{ElementType, EntityId};
+use open_shen_types::{ElementType, EntityId, Uid};
 use open_shen_world_ability::{ExecCtx, ExecError};
 use open_shen_world_combat::CreatureHurt;
 use open_shen_world_gadget::{Gadget, GearTicked, Monster, MonsterWeapon};
@@ -55,14 +55,21 @@ pub(crate) fn gadget_call(world: &World, gadget: Entity) -> Option<GadgetCall> {
     })
 }
 
-/// Runs the gadget's controller.
+/// Runs the gadget's controller for `uid`, whose client asked.
 ///
 /// Answers `SUCC` once it ran, `FAIL` without one or its function.
-pub(crate) fn execute_gadget_lua(world: &mut World, gadget: Entity, params: [i64; 3]) -> Retcode {
+pub(crate) fn execute_gadget_lua(
+    world: &mut World,
+    gadget: Entity,
+    uid: Option<Uid>,
+    params: [i64; 3],
+) -> Retcode {
     let Some(call) = gadget_call(world, gadget) else {
         debug!("{gadget} has no gadget controller to run {ON_CLIENT_EXECUTE_REQ}");
         return Retcode::FAIL;
     };
+
+    let call = GadgetCall { uid, ..call };
 
     match call_gadget(
         world,
@@ -93,7 +100,7 @@ pub(crate) fn on_execute_gadget_lua_req(
 ) -> ExecuteGadgetLuaRsp {
     let params = [req.param1, req.param2, req.param3].map(i64::from);
     let retcode = match requested_gadget(world, ctx.player, req.source_entity_id) {
-        Ok(gadget) => execute_gadget_lua(world, gadget, params),
+        Ok(gadget) => execute_gadget_lua(world, gadget, Some(ctx.uid), params),
         Err(retcode) => retcode,
     };
 
@@ -136,7 +143,7 @@ pub(crate) fn execute_gadget_lua_action(
         .and_then(|_| world.get::<InScene>(ctx.entity))
         .map_or(0, |in_scene| i64::from(in_scene.id));
     let params = [params.param1.into(), params.param2.into(), owner];
-    execute_gadget_lua(world, ctx.entity, params);
+    execute_gadget_lua(world, ctx.entity, ctx.sender, params);
 
     Ok(())
 }
@@ -363,10 +370,18 @@ mod tests {
     fn execute_gadget_lua_runs_on_client_execute_req_in_the_gadget_group() {
         let (mut harness, group) = controller_harness("");
         let plain = harness.gadget(group, 1).unwrap();
-        let retcode = execute_gadget_lua(&mut harness.world, plain, [7, 8, 9]);
+        let retcode = execute_gadget_lua(&mut harness.world, plain, None, [7, 8, 9]);
         assert_eq!(retcode, Retcode::SUCC);
         assert_eq!(harness.log(), ["exec 7 8 9 7"]);
         assert!(harness.world.resource::<CallStack>().top().is_none());
+    }
+
+    #[test]
+    fn the_controller_sees_the_uid_whose_client_asked() {
+        let (mut harness, group) = controller_harness("");
+        let plain = harness.gadget(group, 1).unwrap();
+        execute_gadget_lua(&mut harness.world, plain, Some(OWNER), [7, 7, 0]);
+        assert_eq!(harness.log(), [format!("by {OWNER}")]);
     }
 
     #[test]
@@ -374,12 +389,12 @@ mod tests {
         let (mut harness, group) = controller_harness("");
         for config in [3, 4] {
             let gadget = harness.gadget(group, config).unwrap();
-            let retcode = execute_gadget_lua(&mut harness.world, gadget, [7, 8, 9]);
+            let retcode = execute_gadget_lua(&mut harness.world, gadget, None, [7, 8, 9]);
             assert_eq!(retcode, Retcode::FAIL);
         }
 
         assert_eq!(
-            execute_gadget_lua(&mut harness.world, group, [7, 8, 9]),
+            execute_gadget_lua(&mut harness.world, group, None, [7, 8, 9]),
             Retcode::FAIL
         );
         assert!(harness.log().is_empty());
@@ -643,7 +658,7 @@ mod tests {
         );
         let plain = harness.gadget(group, 1).unwrap();
         for _ in 0..2 {
-            execute_gadget_lua(&mut harness.world, plain, [6, 0, 0]);
+            execute_gadget_lua(&mut harness.world, plain, None, [6, 0, 0]);
         }
 
         harness.raise(group, EventType::LuaNotify, ScriptEvent::default());

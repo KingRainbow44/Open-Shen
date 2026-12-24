@@ -353,3 +353,9 @@ can work around. Started together, the four "now" tasks keep four agents busy un
   `world-ability`'s list of damage mixins with no 3.4 hook (7.3 adds none).
   R3: the tests of the crates this branch touches pass on the 7.2 and the 7.3 pack, the real-pack
   ones included.
+- [12-23-2026] (18:00:00) Map, on `fix/profile-map-friends`. The region switcher shows a nation
+  only while its `MapTagDataConfigData` id is in `PlayerWorldSceneInfoListNotify`'s second list,
+  which was never sent. The unlock rule (any area of the nation's city unlocked) is inferred: the
+  client only reads the list. An `Unknown` label on a domain is the client's own text for an
+  entrance in `to_be_explore_dungeon_entry_list` (its conditions met, not unlocked yet), so an
+  account levelled by console shows every such domain; no server change.

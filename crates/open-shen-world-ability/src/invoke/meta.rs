@@ -727,6 +727,14 @@ mod tests {
         }
     }
 
+    /// What a client told to use ability hashes sends for `name`.
+    fn hashed(name: &str) -> AbilityString {
+        AbilityString {
+            r#type: Some(ability_string::Type::Hash(key_hash(name).0.0)),
+            ..AbilityString::default()
+        }
+    }
+
     fn scalar(name: &str, value: f32) -> AbilityScalarValueEntry {
         AbilityScalarValueEntry {
             key: Some(named(name)),
@@ -1038,6 +1046,26 @@ mod tests {
         .unwrap();
 
         assert_eq!(meta.modifier(3).unwrap().state, None);
+    }
+
+    #[test]
+    fn modifier_change_without_an_instance_finds_a_config_named_by_hash() {
+        let mut meta = Meta::new();
+        let change = AbilityMetaModifierChange {
+            parent_ability_name: Some(hashed("Test_Guarded")),
+            parent_ability_override: Some(hashed("Default")),
+            ..AbilityMetaModifierChange::default()
+        };
+
+        meta.run(
+            on_modifier(3),
+            AbilityData::AbilityMetaModifierChange(change),
+        )
+        .unwrap();
+
+        let modifier = meta.modifier(3).unwrap();
+        assert_eq!(modifier.parent_name, AbilityHash::of("Test_Guarded"));
+        assert_eq!(modifier.parent_override, DEFAULT_OVERRIDE);
     }
 
     #[test]
@@ -1441,6 +1469,30 @@ mod tests {
         assert_eq!(meta.instance(41).config.hash, SHIELD);
         let names = meta.harness.world.resource::<KeyNames>();
         assert_eq!(names.get(key_hash("Range")), Some("Range"));
+    }
+
+    #[test]
+    fn add_new_ability_reads_its_name_and_overrides_by_hash_too() {
+        let mut meta = Meta::new();
+        let range = AbilityScalarValueEntry { key: Some(hashed("Range")), ..scalar("Range", 2.0) };
+        let added = AbilityMetaAddAbility {
+            ability: Some(AbilityAppliedAbility {
+                ability_name: Some(hashed("Test_Shield")),
+                ability_override: Some(hashed("Default")),
+                override_map: vec![range],
+                instanced_ability_id: 40,
+                ..AbilityAppliedAbility::default()
+            }),
+            ..AbilityMetaAddAbility::default()
+        };
+
+        meta.run(on(0), AbilityData::AbilityMetaAddNewAbility(added))
+            .unwrap();
+
+        let instance = meta.instance(40);
+        assert_eq!(instance.config.hash, SHIELD);
+        assert_eq!(instance.override_name, DEFAULT_OVERRIDE);
+        assert_eq!(instance.overrides.get(key_hash("Range")), Some(2.0));
     }
 
     #[test]

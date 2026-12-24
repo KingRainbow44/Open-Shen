@@ -45,7 +45,8 @@ game's chat commands talk through.
   `GetRecentMpPlayerListReq`, `PlayerReportReq` and `GetBeyondPlayerSocialInfoReq` (`param`
   echoed) answered empty.
 - `src/lib.rs`: `PLUGIN` (`feature-social`).
-- `src/profile/mod.rs`: `brief` (the `PlayerBrief` the game publishes, `SHOW_AVATAR_DETAILS` stat),
+- `src/profile/mod.rs`: `brief` (the `PlayerBrief` the game publishes), `BriefHooks` (the figures of
+  crates above, each a `BriefStat`),
   briefs to `FriendBrief` and `SocialDetail` (`is_mp_mode_available` from the brief's
   `mp_available`, the own detail's from the `IsMpModeAvailable` prop), `GetPlayerSocialDetailReq`
   (own, the contact's at level 60 and world level 8 with its head avatar's picture, or multi's

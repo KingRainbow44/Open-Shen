@@ -182,7 +182,7 @@ mod tests {
         let (mut harness, group) = controller_harness("");
         let plain = harness.gadget(group, 1).unwrap();
         assert_eq!(
-            execute_gadget_lua(&mut harness.world, plain, [1, 0, 0]),
+            execute_gadget_lua(&mut harness.world, plain, None, [1, 0, 0]),
             Retcode::SUCC
         );
         let begin = state_begin_time(&harness.world, plain).unwrap();
@@ -197,14 +197,14 @@ mod tests {
     fn set_keeps_the_state_clock_and_reset_restarts_it() {
         let (mut harness, group) = controller_harness("");
         let plain = harness.gadget(group, 1).unwrap();
-        execute_gadget_lua(&mut harness.world, plain, [2, 0, 0]);
+        execute_gadget_lua(&mut harness.world, plain, None, [2, 0, 0]);
         assert_eq!(harness.log(), ["0", "201"]);
         let set_at = state_begin_time(&harness.world, plain).unwrap();
 
         harness.advance(Duration::from_secs(5));
-        execute_gadget_lua(&mut harness.world, plain, [2, 0, 0]);
+        execute_gadget_lua(&mut harness.world, plain, None, [2, 0, 0]);
         assert_eq!(state_begin_time(&harness.world, plain), Some(set_at));
-        execute_gadget_lua(&mut harness.world, plain, [3, 0, 0]);
+        execute_gadget_lua(&mut harness.world, plain, None, [3, 0, 0]);
         assert_eq!(gadget_state(&harness.world, plain), Some(201));
         assert_eq!(state_begin_time(&harness.world, plain), Some(set_at + 5));
     }
@@ -224,7 +224,7 @@ mod tests {
         harness.world.entity_mut(player).insert(presence);
         let plain = harness.gadget(group, 1).unwrap();
 
-        execute_gadget_lua(&mut harness.world, plain, [11, 0, 0]);
+        execute_gadget_lua(&mut harness.world, plain, None, [11, 0, 0]);
         assert_eq!(harness.log(), ["-1", "-1", "0", "-1"]);
         assert_eq!(
             harness.world.get::<SubfieldDropCount>(plain),
@@ -240,7 +240,7 @@ mod tests {
         let (mut harness, group) = controller_harness("");
         let plain = harness.gadget(group, 1).unwrap();
 
-        execute_gadget_lua(&mut harness.world, plain, [11, 0, 0]);
+        execute_gadget_lua(&mut harness.world, plain, None, [11, 0, 0]);
         assert_eq!(harness.log(), ["-1", "-1", "0", "0"]);
         assert_eq!(harness.world.get::<SubfieldDropCount>(plain), None);
     }
@@ -251,9 +251,9 @@ mod tests {
         let gear = harness.gadget(group, 2).unwrap();
         let plain = harness.gadget(group, 1).unwrap();
         harness.world.get_mut::<Gear>(gear).unwrap().max_start_value = 5;
-        execute_gadget_lua(&mut harness.world, gear, [4, 3, 0]);
+        execute_gadget_lua(&mut harness.world, gear, None, [4, 3, 0]);
         assert_eq!(harness.log(), ["0", "3", "1", "0"]);
-        execute_gadget_lua(&mut harness.world, plain, [4, 3, 1]);
+        execute_gadget_lua(&mut harness.world, plain, None, [4, 3, 1]);
         assert_eq!(harness.log(), ["0", "0", "0", "0"]);
     }
 

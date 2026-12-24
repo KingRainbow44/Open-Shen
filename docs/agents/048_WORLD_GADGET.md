@@ -4407,3 +4407,14 @@ In-game checks live in `docs/CATALOGUE.md` (4, World: gadgets) under the feature
   on a landing at 0, and a landing with a position is applied as sent, so the seated rider stays
   on the boat whichever the 7.2 client sends. The check now records the state and the x and z
   from the gate trace instead of waiting on a runtime read.
+- [12-23-2026] (18:58:00) On `fix/world-exploration`, WLD-441: 1,597 `Server/ChestDropFix` rows named
+  a drop whose `sourceType` the chest's limit type doesn't match, so the output control refused the
+  roll and the chest answered -1. The rule is official's (`getGadgetItemLimitType`, then the drop
+  count check): a chest without a drop tag rolls under 14 or 22, a tagged one under its tag row's
+  type. The client's enum names the types those rows carry: 15 `GAMEPLAY_NICHE` (shrines), 17
+  `ONEOFF_PLUNDER_DROP`, 19 `BIG_WORLD_CHEST` and 24 `DAILY_PLUNDER_DROP` (search points). The rows
+  now name tags in the pack, and `ItemLimitType::admits` is the one rule the check and the pack test
+  share. A refused roll no longer blames the row's counts.
+- [12-23-2026] (18:58:00) A controller's `OnClientExecuteReq` sees the uid whose client sent the
+  ability action or the request in `context.uid`, 0 before. Official 3.4 passes none, but a
+  controller of a newer gadget can need it, as the snowball launcher's does for `CreateVehicle`.

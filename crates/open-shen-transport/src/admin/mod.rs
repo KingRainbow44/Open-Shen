@@ -16,11 +16,11 @@ use open_shen_types::{PermissionError, PermissionNode, PermissionSet, Retcode, U
 pub use crate::proto::{
     AdminCommandReq, AdminCommandRsp, AdminErrorCode, AdminOp, AnnounceOp, CallerInfo, ClockOp,
     CommandStatus, CommandSuggestion, CustomOp, ExportedBlock, ExportedPlayer, GodmodeOp,
-    GrantItemsOp, GrantProductOp, HealOp, KickOp, OnlineCountOp, ProductKind, QuestAction,
-    QuestContentList, QuestOp, QuestReportOp, QuestStepState, RunCommandReq, RunCommandRsp,
-    SendMailOp, ServerAnnounce, SetPropOp, SpawnKind, SpawnOp, StyledLine, SuggestCommandReq,
-    SuggestCommandRsp, TeleportOp, TeleportToPlayerOp, UnlockMapCategory, UnlockMapOp,
-    WorldMembersOp, admin_op, caller_info, clock_op,
+    GrantItemsOp, GrantProductOp, GrantWeaponOp, HealOp, KickOp, OnlineCountOp, ProductKind,
+    QuestAction, QuestContentList, QuestOp, QuestReportOp, QuestStepState, RunCommandReq,
+    RunCommandRsp, SendMailOp, ServerAnnounce, SetPropOp, SpawnKind, SpawnOp, StyledLine,
+    SuggestCommandReq, SuggestCommandRsp, TeleportOp, TeleportToPlayerOp, UnlockMapCategory,
+    UnlockMapOp, WorldMembersOp, admin_op, caller_info, clock_op,
 };
 pub use audit::audit_outcome;
 pub use nodes::{AdminNode, check_grant, flag_node, op_node, required_nodes};

@@ -96,6 +96,9 @@ fn scene_info_list(
 
     PlayerWorldSceneInfoListNotify {
         info_list,
+        unlocked_map_tag_id_list: facts
+            .map(|facts| facts.map_tags.iter().copied().collect())
+            .unwrap_or_default(),
         ..PlayerWorldSceneInfoListNotify::default()
     }
 }
@@ -134,6 +137,8 @@ pub struct SceneUnlockFacts {
     pub map_layers: BTreeMap<SceneId, BTreeSet<u32>>,
     /// The same scenes, with the map layer groups each shows.
     pub map_layer_groups: BTreeMap<SceneId, BTreeSet<u32>>,
+    /// The nations the map's region switcher lists.
+    pub map_tags: BTreeSet<u32>,
 }
 
 /// The unlocked forces of a scene no save keeps.
@@ -343,11 +348,12 @@ pub(crate) fn resend_unlock_facts(
     let shown = shown.unwrap_or_default().0;
     world.entity_mut(player).insert(ShownUnlocks(now.clone()));
 
-    // Resent only on scene (un)locks, not entry or force; 7.2 layers ride along.
+    // Resent only on scene (un)locks, not entry or force; layers and map tags ride along.
     let big = world.resource::<WorldOwner>().kind == WorldKind::Big;
     let moved = now.unlocked_scenes != shown.unlocked_scenes
         || now.map_layers != shown.map_layers
-        || now.map_layer_groups != shown.map_layer_groups;
+        || now.map_layer_groups != shown.map_layer_groups
+        || now.map_tags != shown.map_tags;
     if big && !first && moved {
         let except = world
             .get::<ScenePresence>(player)
@@ -970,6 +976,27 @@ mod tests {
         assert_eq!(lists.len(), 2);
         assert_eq!(main(0).unlock_map_layer_list, [3701]);
         assert_eq!(main(1).unlock_map_layer_group_list, [37]);
+    }
+
+    #[test]
+    fn a_newly_reached_nation_resends_the_scene_list_with_every_map_tag() {
+        let mut harness = testing::harness();
+        let owner = harness.entered_owner();
+        let facts = SceneUnlockFacts {
+            map_tags: [4].into(),
+            ..SceneUnlockFacts::default()
+        };
+        harness.world.entity_mut(owner).insert(facts);
+        harness.settle();
+        harness.clear_sent();
+
+        let mut facts = harness.world.get_mut::<SceneUnlockFacts>(owner).unwrap();
+        facts.map_tags.insert(5);
+        harness.settle();
+
+        let lists = harness.sent::<PlayerWorldSceneInfoListNotify>();
+        assert_eq!(lists.len(), 1);
+        assert_eq!(lists[0].1.unlocked_map_tag_id_list, [4, 5]);
     }
 
     #[test]

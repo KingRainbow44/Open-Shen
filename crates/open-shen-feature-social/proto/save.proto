@@ -6,6 +6,7 @@ message ShowcaseCompBin {
   repeated uint32 avatars = 1;
   bool show_avatar_details = 2;
   repeated uint32 name_cards = 3;
+  bool show_constellations = 4;
 }
 
 // The `feature-social/emoji-collection` part, in client order.

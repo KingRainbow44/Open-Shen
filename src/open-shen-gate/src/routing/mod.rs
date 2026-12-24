@@ -5,6 +5,7 @@ pub(crate) mod forward;
 mod hooks;
 pub(crate) mod kick;
 pub(crate) mod login;
+mod no_game;
 pub(crate) mod refuse;
 pub(crate) mod report;
 pub(crate) mod router;
@@ -18,6 +19,7 @@ use std::time::Duration;
 
 use bytes::Bytes;
 use open_shen_crypto::{RsaKeys, SeedRules};
+use open_shen_i18n::Locale;
 #[cfg(feature = "plugins")]
 use open_shen_plugin_host::wit::packets::Direction;
 use open_shen_proto::game::{GetPlayerTokenReq, GetPlayerTokenRsp, PlayerLoginReq};
@@ -243,6 +245,8 @@ pub(crate) struct Routing {
     pending: Option<StepFuture>,
     deadline: Option<Instant>,
     issued: Option<Issued>,
+    /// The client's text language, from its token request.
+    locale: Locale,
     login: Option<CachedLogin>,
     parked: Vec<(Packet, ClientHead)>,
     /// One trace for every broker message this session's login sends. The uid joins once found.
@@ -262,6 +266,7 @@ impl Routing {
             pending: None,
             deadline: None,
             issued: None,
+            locale: Locale::default(),
             login: None,
             parked: Vec::new(),
             context: Context::new_trace(),

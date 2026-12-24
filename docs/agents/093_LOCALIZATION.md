@@ -163,6 +163,7 @@ For the agents moving strings into `.ftl` files after this.
   - `admin-server`: `open-shen-admin`.
   - `operator`: `open-shen-cli`, with `operator-cli-` ids.
   - `transport`: `AdminError`, with `transport-admin-` ids.
+  - `gate`: `open-shen-gate`, the dialog of a refused login.
   - `gm-talk`, `sdk`: not started.
 - **Ids** are kebab-case and start with the area: `command-gacha-reloaded`. A command's summary is
   `<area>-summary`, a subcommand's `<area>-<literal...>-summary`, a named parameter's

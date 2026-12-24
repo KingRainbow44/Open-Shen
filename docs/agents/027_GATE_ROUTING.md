@@ -331,13 +331,21 @@ node's arbitration needs the uid to pick one.
    |---|---|---|
    | a second `PlayerLoginReq` while node is asked or the tunnel opens (during a transfer it is dropped like any client packet) | `REPEAT_LOGIN` | "wait for redis result" |
    | token mismatch, non-zero `target_uid` | `FAIL` | "token not fit", "target_uid is not 0" |
-   | `NODE_RECOVERING` | `FAIL` | status lookup failed |
-   | `NO_GAME_SERVER` | `FAIL` | "find gameserver_id failed" |
+   | `NODE_RECOVERING` | `STOP_SERVER` with `stop_server_info` ("No game server", below) | `FAIL`, status lookup failed |
+   | `NO_GAME_SERVER` | `STOP_SERVER` with `stop_server_info` | `FAIL`, "find gameserver_id failed" |
    | `HELD` (an admin import holds the uid, 028) | `WAIT_OTHER_LOGIN` | none; the hold is Open Shen's (agent) |
-   | broker `Timeout`, `NoResponders`, `Remote` | `FAIL` | status lookup failed |
-   | tunnel `get` fails (any `TunnelError`, `Refused(TunnelOpenRefusal)` logged with its refusal) | `FAIL`, and `LoginAbortNotify { uid, epoch }` | `sendPacketToTargetService` failed |
+   | broker `Timeout`, `NoResponders`, `Remote` | `STOP_SERVER` with `stop_server_info` | `FAIL`, status lookup failed |
+   | tunnel `get` fails (any `TunnelError`, `Refused(TunnelOpenRefusal)` logged with its refusal) | `STOP_SERVER` with `stop_server_info`, and `LoginAbortNotify { uid, epoch }` | `sendPacketToTargetService` failed |
 
-   Which prompt the 7.2 client shows for each is an in-game check.
+   Which prompt the client shows for each is an in-game check. Every refusal of a pending login
+   starts a new `login_deadline_ms`, so the session is not closed under the prompt.
+
+   No game server: the 7.3 client leaves the login screen as soon as the token reply succeeds, so
+   the token step asks first. Beside dbgate's uid lookup it asks `R.node.server.list` for games,
+   again each second for up to 5 s, and with no `LIVE` one refuses with `STOP_SERVER`, `msg` (the
+   dialog's title) and `stop_server { stop_begin_time, stop_end_time, content_msg }`. Official 3.4
+   refuses a token request with the same code and fields inside a stop window. A full game counts
+   as live, since node sends a returning player to the game that still holds it.
 
 4. `GRANTED { game_server_id, login_epoch }`: phase `Opening`, `handle.set_game(Some(game))` so a
    node down notice for that game reaches the session, then `connector.get(game)`. A `GRANTED`
@@ -1040,3 +1048,25 @@ proves:
 - [12-02-2026] (22:40:00) On `feat/dbgate-finished-res-collection-column` (QST-295): dbgate now
   fills `GetPlayerUidRsp.finish_collection_id_list` from the player row the game saves (029); no
   gate change.
+- [12-23-2026] (18:00:00) On `fix/gate-login-while-loading`: a login with no game server up gets the
+  client's stop dialog on the login screen (PLT-372, "No game server" in the login flow).
+  - Cause, from the server log of 7.3 logins during a slow start: the token reply succeeded, the
+    client moved to its loading screen, and `PlayerLoginRsp` with -1 came one second before the
+    session's own deadline, which then closed the session with `LoginUnfinished` (8). The 7.3
+    client reconnects by itself after close reasons 0, 3, 10 and 11 (5 times) and 8 (3 times), so
+    one client logged in again on the half-left loading screen and hung there.
+  - What the 7.3 client does with a refusal, read in its reply handlers. `GetPlayerTokenRsp`: 25,
+    26, 21, 40, 41, 43 and 45 have branches of their own, 11 opens the stop dialog from `msg` and
+    `stop_server`, anything else the generic popup (`<retcode>-4301`). `PlayerLoginRsp`: 25, 48, 39
+    and 42 have branches, 11 opens the same dialog from `stop_server_info`, anything else the
+    popup (`<retcode>-4302`). The dialog throws on an absent stop info. Its button returns to the
+    login screen after either reply; for a stop answered by dispatch it quits the client when the
+    region list holds one region, and the client keeps the region answer between door clicks, so
+    dispatch is the wrong place for this.
+  - A game lost after it was sent the login closes the session with `ServerShutdown` (6), which the
+    client never reconnects on: it shows its disconnect prompt. Unchanged.
+  - Assumed: the 5 s wait, and the dialog's end time 5 minutes after the refusal (the dialog always
+    prints one). Whether both dialogs draw over the loading screen is PLT-372's in-game check.
+  - Waiting: `PlayerLoginRsp` has no `msg` in the base schema yet (both versions name it), so the
+    dialog after the login reply has no title of ours, only its text.
+  - Text in `locales/en-US/gate.ftl`, in the token request's `lang` once translated.

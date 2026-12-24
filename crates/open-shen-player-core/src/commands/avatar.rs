@@ -1,4 +1,4 @@
-//! `avatar` and `talent`: hand a player an avatar, level it or unlock its constellations.
+//! `avatar` and `talent`: hand a player an avatar, set its levels or unlock its constellations.
 
 use open_shen_commands::text::counted;
 use open_shen_commands::{
@@ -9,8 +9,9 @@ use open_shen_proto::game::ActionReasonType;
 use open_shen_types::{AvatarId, Uid};
 
 use crate::avatar::{
-    AddNotify, AvatarCore, ConstellationError, GmLevelError, ObtainOutcome, by_id, count, obtain,
-    set_level_by_gm, unlock_constellations,
+    AddNotify, AvatarCore, ConstellationError, GmLevelError, GmSkillError, ObtainOutcome,
+    SkillLevels, by_id, count, obtain, set_level_by_gm, set_skill_levels_by_gm,
+    unlock_constellations,
 };
 
 /// A 7.2 skill depot lists six talents.
@@ -19,10 +20,14 @@ const MAX_CONSTELLATIONS: i64 = 6;
 pub(super) fn avatar() -> WorldCommand {
     let add: WorldExec = add;
     let level: WorldExec = level;
+    let skill: WorldExec = skill;
+    let skill_level = |name| arg(name, ArgType::int(1, i64::from(u32::MAX)));
+    let burst = skill_level("burst").runs(skill);
+    let levels = skill_level("normal").then(skill_level("elemental").then(burst));
     let avatar = || arg("avatar", ArgType::lookup(LookupKey::Avatar));
 
     command("avatar", "command.avatar")
-        .summary("Give a player an avatar, or set the level of one they own.")
+        .summary("command-avatar-summary")
         .target(TargetRule::Online)
         .then(
             literal("add")
@@ -35,6 +40,11 @@ pub(super) fn avatar() -> WorldCommand {
                 .then(player().then(
                     avatar().then(arg("level", ArgType::int(1, i64::from(u32::MAX))).runs(level)),
                 )),
+        )
+        .then(
+            literal("skill")
+                .summary("command-avatar-skill-summary")
+                .then(player().then(avatar().then(levels))),
         )
 }
 
@@ -122,6 +132,44 @@ fn level(world: &mut World, player: Entity, args: &Args) -> Result<Reply, Failur
         level,
         promote_level
     )))
+}
+
+/// Base levels of the current depot, constellation levels left on top.
+fn skill(world: &mut World, player: Entity, args: &Args) -> Result<Reply, Failure> {
+    let id = AvatarId(args.id("avatar")?);
+    let uid = target_uid(world, player)?;
+    let avatar = owned(world, player, uid, id)?;
+    let levels = SkillLevels {
+        normal: args.u32("normal")?,
+        elemental: args.u32("elemental")?,
+        burst: args.u32("burst")?,
+    };
+
+    let locale = args.locale();
+    set_skill_levels_by_gm(world, avatar, levels).map_err(|error| match error {
+        GmSkillError::NoSkills => {
+            Failure::refused(locale.format("command-avatar-skill-none", &[("avatar", id.0.into())]))
+        }
+        GmSkillError::OutOfRange(top) => Failure::invalid(
+            locale.format("command-avatar-skill-out-of-range", &[("top", top.into())]),
+        ),
+        GmSkillError::Ascension { level, needed } => {
+            let args = [("level", level.into()), ("ascension", needed.into())];
+            Failure::refused(locale.format("command-avatar-skill-ascension", &args))
+        }
+    })?;
+
+    let args = [
+        ("avatar", id.0.into()),
+        ("uid", uid.0.into()),
+        ("normal", levels.normal.into()),
+        ("elemental", levels.elemental.into()),
+        ("burst", levels.burst.into()),
+    ];
+
+    Ok(Reply::success(
+        locale.format("command-avatar-skill-set", &args),
+    ))
 }
 
 /// Unlocks the first `count` talents of the avatar's current skill depot.
@@ -301,6 +349,32 @@ mod tests {
         assert_eq!((core.level, core.promote_level), (30, 1));
         let reply = "Avatar 10000901 of player 10001 is now level 30, at ascension 1.";
         assert_eq!(set, Ok(reply.to_owned()));
+    }
+
+    #[test]
+    fn avatar_skill_sets_all_three_levels_or_words_why_not() {
+        let mut harness = with_other();
+        let mut set = |avatar: AvatarId, normal| {
+            let args = [
+                ("avatar", ArgValue::Id(avatar.0)),
+                ("normal", ArgValue::Int(normal)),
+                ("elemental", ArgValue::Int(1)),
+                ("burst", ArgValue::Int(1)),
+            ];
+            ran(&mut harness, skill, &args.into_iter().collect())
+        };
+
+        let reply = "Avatar 10000901 of player 10001 now has skill levels 2, 1 and 1.";
+        assert_eq!(set(OTHER_AVATAR, 2), Ok(reply.to_owned()));
+        let ascension = "Skill level 3 needs ascension 1.";
+        assert_eq!(set(OTHER_AVATAR, 3), Err(ascension.to_owned()));
+        let past = "This skill takes a level from 1 to 3.";
+        assert_eq!(set(OTHER_AVATAR, 4), Err(past.to_owned()));
+        let one_skill = "Avatar 10000005 does not have all three combat skills in its current \
+                         element, so their levels cannot be set.";
+        assert_eq!(set(AETHER, 1), Err(one_skill.to_owned()));
+        let unowned = set(AvatarId(10_000_002), 1).unwrap_err();
+        assert!(unowned.ends_with("does not own avatar 10000002."));
     }
 
     #[test]

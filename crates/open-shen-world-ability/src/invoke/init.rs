@@ -11,22 +11,19 @@ use open_shen_world_scene::team::entities::TeamEntity;
 use tracing::{debug, trace, warn};
 
 use crate::exec::mixins::detach_ability;
-use crate::grant::{MonsterConfigId, avatar_wanted, insert_avatar_inputs, reconcile};
+use crate::grant::{avatar_wanted, insert_avatar_inputs, reconcile};
 use crate::instance::ids::InstancedAbilityId;
 use crate::instance::{Abilities, InitState};
 use crate::invoke::{can_handle, dispatch, invoke_ctx, notify_players, resolve};
 use crate::modifier::{AppliedModifier, ModifierKey, ModifierScope, Modifiers, remove_modifier};
 use crate::sync::PoseParameters;
 
-/// Caps a client ability init finish notify.
+/// Caps one entity's init finish, combined or not.
 ///
-/// A boss is a `securityLevel` BOSS row.
-const INIT_INVOKES: usize = 50;
-const BOSS_INIT_INVOKES: usize = 200;
+/// 3.4 keeps 200 for bosses and takes 50 from the rest, but Nod-Krai gadgets send 57.
+const INIT_INVOKES: usize = 200;
 const TEAM_INIT_INVOKES: usize = 500;
-/// Caps a combined init finish notify, per notify and per entity.
 const COMBINED_ENTITIES: usize = 50;
-const COMBINED_INVOKES: usize = 50;
 /// A change notify stops at index 499 and still forwards the whole notify.
 const CHANGE_INVOKES: usize = 500;
 
@@ -41,8 +38,6 @@ pub(crate) fn on_init_finish(
 
     let cap = if world.get::<TeamEntity>(entity).is_some() {
         TEAM_INIT_INVOKES
-    } else if is_boss(world, entity) {
-        BOSS_INIT_INVOKES
     } else {
         INIT_INVOKES
     };
@@ -98,7 +93,7 @@ pub(crate) fn on_init_finish_combine(
             world,
             &sender,
             entity,
-            combined.invokes.iter().take(COMBINED_INVOKES),
+            combined.invokes.iter().take(INIT_INVOKES),
         );
         finish_init(world, entity);
         for uid in others(notify_players(world, &sender, Some(entity), true), ctx.uid) {
@@ -267,18 +262,6 @@ pub(crate) fn rebuild_abilities(world: &mut World, avatar: Entity) {
     reconcile(world, avatar, &wanted);
 }
 
-fn is_boss(world: &World, entity: Entity) -> bool {
-    let Some(MonsterConfigId(id)) = world.get::<MonsterConfigId>(entity) else {
-        return false;
-    };
-    let data = &world.resource::<GameData>().0;
-
-    data.monster()
-        .monsters
-        .get(*id)
-        .is_some_and(|row| row.security_level == "BOSS")
-}
-
 /// An invoke in the same notify may have killed and despawned the entity.
 fn finish_init(world: &mut World, entity: Entity) {
     let Ok(mut entity) = world.get_entity_mut(entity) else {
@@ -303,7 +286,7 @@ mod tests {
     use crate::instance::{DEFAULT_OVERRIDE, Origin, add_ability};
     use crate::modifier::apply_modifier;
     use crate::modifier::state::{AbilityStateChanged, AbilityStates, StateChange};
-    use crate::testing::{self, GUARDED, GUEST, Harness, MONSTER, OWNER};
+    use crate::testing::{self, GUARDED, GUEST, Harness, OWNER};
     use crate::values::GlobalValues;
 
     const MISS: VisionContext = VisionContext { kind: VisionType::MISS, param: 0 };
@@ -380,35 +363,6 @@ mod tests {
         let team = harness.team_entity(OWNER, scene);
         let ctx = harness.ctx(OWNER);
         for (entity, cap) in [(avatar, INIT_INVOKES), (team, TEAM_INIT_INVOKES)] {
-            let id = harness.entity_id(entity);
-            let invokes = (0..=cap)
-                .map(|index| global(id, &format!("K{index}")))
-                .collect();
-            let msg = ClientAbilityInitFinishNotify {
-                entity_id: id,
-                invokes,
-                ..ClientAbilityInitFinishNotify::default()
-            };
-
-            on_init_finish(&mut harness.world, &ctx, msg);
-
-            assert_eq!(globals(&harness, entity), cap);
-        }
-    }
-
-    #[test]
-    fn a_boss_monster_s_init_finish_handles_200_invokes() {
-        let mut harness = Harness::new();
-        let scene = harness.big_world();
-        harness.enter(OWNER, scene, Vec3::ZERO);
-        let boss = harness.monster(scene, OWNER);
-        harness
-            .world
-            .entity_mut(boss)
-            .insert(MonsterConfigId(MONSTER));
-        let plain = harness.monster(scene, OWNER);
-        let ctx = harness.ctx(OWNER);
-        for (entity, cap) in [(boss, BOSS_INIT_INVOKES), (plain, INIT_INVOKES)] {
             let id = harness.entity_id(entity);
             let invokes = (0..=cap)
                 .map(|index| global(id, &format!("K{index}")))

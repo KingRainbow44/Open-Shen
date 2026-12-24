@@ -141,6 +141,25 @@ pub fn upgrade_skill(world: &mut World, plan: SkillPlan) -> u32 {
     *level += 1;
     let new_level = *level;
     world.entity_mut(avatar).insert(depots);
+    let change = SkillChange { skill, old_level, new_level };
+    announce_skill_changes(world, avatar, current, &[change]);
+
+    new_level
+}
+
+struct SkillChange {
+    skill: SkillId,
+    old_level: u32,
+    new_level: u32,
+}
+
+/// Rebuilds the avatar, then a notify for each change and `SkillUpgraded` for each level gained.
+fn announce_skill_changes(
+    world: &mut World,
+    avatar: Entity,
+    depot: SkillDepotId,
+    changes: &[SkillChange],
+) {
     props::rebuild_talent(world, avatar);
     info::write_scene_info(world, avatar);
 
@@ -148,24 +167,140 @@ pub fn upgrade_skill(world: &mut World, plan: SkillPlan) -> u32 {
         owner_of(world, avatar),
         world.get::<ObjectGuid>(avatar).map(|guid| guid.0),
     ) else {
-        return new_level;
+        return;
     };
 
-    let notify = AvatarSkillChangeNotify {
-        avatar_guid: guid.0,
-        entity_id: info::entity_id(world, avatar),
-        skill_depot_id: current.0,
-        avatar_skill_id: skill.0,
-        old_level,
-        cur_level: new_level,
-        ..Default::default()
+    for &SkillChange { skill, old_level, new_level } in changes {
+        let notify = AvatarSkillChangeNotify {
+            avatar_guid: guid.0,
+            entity_id: info::entity_id(world, avatar),
+            skill_depot_id: depot.0,
+            avatar_skill_id: skill.0,
+            old_level,
+            cur_level: new_level,
+            ..Default::default()
+        };
+
+        send(world, Recipient::Player(uid), notify);
+        for level in old_level + 1..=new_level {
+            let kind = PlayerEventKind::SkillUpgraded { guid, skill, level };
+            emit_player(world, player, kind);
+        }
+    }
+}
+
+/// Base levels, without what constellations add.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct SkillLevels {
+    pub normal: u32,
+    pub elemental: u32,
+    pub burst: u32,
+}
+
+impl SkillLevels {
+    /// Each level with its skill, `None` for a depot without the three slots.
+    fn by_skill(self, depot: &AvatarSkillDepotRow) -> Option<[(SkillId, u32); 3]> {
+        // A filled third slot is an alternate sprint.
+        let &[normal, elemental, ..] = depot.skills.as_slice() else {
+            return None;
+        };
+
+        Some([
+            (normal, self.normal),
+            (elemental, self.elemental),
+            (depot.energy_skill, self.burst),
+        ])
+    }
+}
+
+#[derive(Debug, thiserror::Error, PartialEq, Eq)]
+pub(crate) enum GmSkillError {
+    #[error("the current skill depot lacks one of the three combat skills")]
+    NoSkills,
+    #[error("skill levels must be in 1..={0}")]
+    OutOfRange(u32),
+    #[error("skill level {level} needs ascension {needed}")]
+    Ascension { level: u32, needed: u32 },
+}
+
+/// Sets the current depot's three skills for free, or none of them when one is refused.
+pub(crate) fn set_skill_levels_by_gm(
+    world: &mut World,
+    avatar: Entity,
+    levels: SkillLevels,
+) -> Result<(), GmSkillError> {
+    let (Some(core), Some(mut depots)) = (
+        world.get::<AvatarCore>(avatar).copied(),
+        world.get::<AvatarDepots>(avatar).cloned(),
+    ) else {
+        return Err(GmSkillError::NoSkills);
     };
 
-    send(world, Recipient::Player(uid), notify);
-    let kind = PlayerEventKind::SkillUpgraded { guid, skill, level: new_level };
-    emit_player(world, player, kind);
+    let data = world.resource::<GameData>().0.clone();
+    let tables = data.avatar();
+    let depot = depots.current;
+    let targets = tables
+        .skill_depots
+        .get(depot)
+        .and_then(|row| levels.by_skill(row))
+        .ok_or(GmSkillError::NoSkills)?;
+    let state = depots
+        .depots
+        .get_mut(&depot)
+        .ok_or(GmSkillError::NoSkills)?;
 
-    new_level
+    let max_level = active_skill_max_level(world);
+    let mut changes = Vec::new();
+    for (skill, new_level) in targets {
+        let held = state
+            .skill_levels
+            .get_mut(&skill)
+            .ok_or(GmSkillError::NoSkills)?;
+        check_gm_level(tables, skill, new_level, max_level, core.promote_level)?;
+
+        let old_level = std::mem::replace(held, new_level);
+        if old_level != new_level {
+            changes.push(SkillChange { skill, old_level, new_level });
+        }
+    }
+
+    if !changes.is_empty() {
+        world.entity_mut(avatar).insert(depots);
+        announce_skill_changes(world, avatar, depot, &changes);
+    }
+
+    Ok(())
+}
+
+fn check_gm_level(
+    tables: &AvatarTables,
+    skill: SkillId,
+    level: u32,
+    max_level: u32,
+    promote_level: u32,
+) -> Result<(), GmSkillError> {
+    let row = tables.skills.get(skill).ok_or(GmSkillError::NoSkills)?;
+    let steps: Vec<_> = tables
+        .proud_skills
+        .iter()
+        .filter(|step| step.proud_skill_group_id == row.proud_skill_group_id)
+        .collect();
+    // Rows run past the cap for constellation levels.
+    let top = steps.iter().map(|step| step.level).max();
+    let top = top.unwrap_or(1).min(max_level);
+    if !(1..=top).contains(&level) {
+        return Err(GmSkillError::OutOfRange(top));
+    }
+
+    let needed = steps
+        .iter()
+        .find(|step| step.level == level)
+        .map_or(0, |step| step.break_level);
+    if promote_level < needed {
+        return Err(GmSkillError::Ascension { level, needed });
+    }
+
+    Ok(())
 }
 
 /// Its checks before the payment.
@@ -724,6 +859,20 @@ mod tests {
     }
 
     #[test]
+    fn the_burst_level_goes_to_ayaka_s_burst_past_her_sprint() {
+        let tables = tables();
+        let ayaka = tables.skill_depots.get(SkillDepotId(201)).unwrap();
+        let levels = SkillLevels { normal: 6, elemental: 8, burst: 10 };
+
+        let by_skill = levels.by_skill(ayaka).unwrap();
+
+        assert_eq!(
+            by_skill.map(|(skill, level)| (skill.0, level)),
+            [(10024, 6), (10018, 8), (10019, 10)]
+        );
+    }
+
+    #[test]
     fn ayaka_s_depot_opens_four_skills_and_her_promote_zero_passive() {
         let mut state = DepotState::default();
         open_depot(&tables(), SkillDepotId(201), 0, &mut state);
@@ -866,6 +1015,85 @@ mod tests {
             unlock_talent(&mut harness.world, plan);
 
             Ok(())
+        }
+
+        const RAISED: SkillLevels = SkillLevels { normal: 2, elemental: 1, burst: 1 };
+
+        fn gm_set(
+            harness: &mut Harness,
+            avatar: Entity,
+            levels: SkillLevels,
+        ) -> Result<(), GmSkillError> {
+            set_skill_levels_by_gm(&mut harness.world, avatar, levels)
+        }
+
+        #[test]
+        fn a_gm_skill_level_goes_up_and_down_for_free_beside_the_constellation_bonus() {
+            let (mut harness, avatar, _) = with_avatar();
+            unlock_constellations(&mut harness.world, avatar, 2).unwrap();
+            harness.sent();
+
+            gm_set(&mut harness, avatar, RAISED).unwrap();
+            let scene = &harness.world.get::<AvatarSceneInfo>(avatar).unwrap().0;
+            assert_eq!(scene.skill_level_map[&ATTACK.0], 2);
+            assert_eq!(scene.skill_level_map[&SECOND.0], 1);
+            assert_eq!(scene.proud_skill_extra_level_map[&9302], 3);
+
+            let lowered = SkillLevels { normal: 1, ..RAISED };
+            gm_set(&mut harness, avatar, lowered).unwrap();
+            assert_eq!(level_of(&harness, avatar, ATTACK), 1);
+            let changes: Vec<_> = harness
+                .sent()
+                .into_iter()
+                .filter_map(|packet| AvatarSkillChangeNotify::try_from(packet).ok())
+                .map(|change| (change.avatar_skill_id, change.old_level, change.cur_level))
+                .collect();
+            assert_eq!(changes, [(ATTACK.0, 1, 2), (ATTACK.0, 2, 1)]);
+        }
+
+        #[test]
+        fn only_a_skill_level_gained_by_gm_counts_as_an_upgrade() {
+            let (mut harness, avatar, guid) = with_avatar();
+            let core = harness.world.get::<AvatarCore>(avatar).copied().unwrap();
+            let ascended = AvatarCore { promote_level: 1, ..core };
+            harness.world.entity_mut(avatar).insert(ascended);
+
+            let top = SkillLevels { normal: 3, ..RAISED };
+            for levels in [top, top, SkillLevels { normal: 1, ..RAISED }] {
+                gm_set(&mut harness, avatar, levels).unwrap();
+            }
+            harness.settle();
+
+            let events = harness.events();
+            let upgrades: Vec<_> = events
+                .iter()
+                .filter(|event| matches!(event, PlayerEventKind::SkillUpgraded { .. }))
+                .collect();
+            let gained = |level| PlayerEventKind::SkillUpgraded { guid, skill: ATTACK, level };
+            assert_eq!(upgrades, [&gained(2), &gained(3)]);
+        }
+
+        #[test]
+        fn one_refused_gm_skill_level_leaves_all_three() {
+            use GmSkillError::{Ascension, OutOfRange};
+
+            let (mut harness, avatar, _) = with_avatar();
+            let before = harness.world.get::<AvatarDepots>(avatar).unwrap().clone();
+            let cases = [
+                (SkillLevels { normal: 0, ..RAISED }, OutOfRange(3)),
+                (SkillLevels { normal: 4, ..RAISED }, OutOfRange(3)),
+                (
+                    SkillLevels { normal: 3, ..RAISED },
+                    Ascension { level: 3, needed: 1 },
+                ),
+                (SkillLevels { burst: 2, ..RAISED }, OutOfRange(1)),
+            ];
+
+            for (levels, error) in cases {
+                assert_eq!(gm_set(&mut harness, avatar, levels), Err(error));
+                assert_eq!(harness.world.get::<AvatarDepots>(avatar), Some(&before));
+            }
+            assert!(harness.sent().is_empty());
         }
 
         #[test]

@@ -12,7 +12,7 @@ use open_shen_types::{
     AvatarId, Guid, ItemLimitType, MainQuestId, PointId, QuestId, RewardId, SceneId,
 };
 
-use super::{AvatarCore, PhotographPoseId, Wardrobe, by_guid, is_formal};
+use super::{AvatarCore, PhotographPoseId, Wardrobe, avatars, by_guid, is_formal};
 use crate::basic::cond::{self, CondKey, CondKind};
 use crate::basic::profile::birthday::LoginOnBirthday;
 use crate::event::{PlayerEvent, PlayerEventKind, emit_player};
@@ -128,6 +128,25 @@ pub fn add_exp(world: &mut World, avatar: Entity, exp: u32) -> bool {
     }
 
     true
+}
+
+/// How many of the player's avatars reached the top friendship level.
+pub fn max_level_count(world: &World, player: Entity) -> u32 {
+    let levels = &world.resource::<GameData>().0.avatar().fetter_levels;
+    let Some(max_level) = levels.iter().map(|row| row.fetter_level).max() else {
+        return 0;
+    };
+
+    let maxed = |avatar: &Entity| {
+        world
+            .get::<AvatarFetter>(*avatar)
+            .is_some_and(|fetter| fetter.level == max_level)
+    };
+
+    avatars(world, player)
+        .iter()
+        .filter(|avatar| maxed(avatar))
+        .count() as u32
 }
 
 /// Raised after the walk, so once however many levels the add passed.
@@ -566,6 +585,19 @@ mod tests {
             level_ups,
             [PlayerEventKind::FetterLevelUp { guid, level: 3 }]
         );
+    }
+
+    #[test]
+    fn only_avatars_at_the_top_friendship_level_count_as_maxed() {
+        let (mut harness, avatar, _) = with_avatar();
+        let player = harness.player;
+        let to_ten: u32 = FETTER_EXP_7_2[..9].iter().sum();
+
+        add_exp(&mut harness.world, avatar, to_ten - 1);
+        assert_eq!(max_level_count(&harness.world, player), 0);
+
+        add_exp(&mut harness.world, avatar, 1);
+        assert_eq!(max_level_count(&harness.world, player), 1);
     }
 
     #[test]

@@ -47,7 +47,7 @@ and its speed check, areas, weather, scene and level tags, game time and the two
   `reset_instance_forces` (a dungeon's or home's forces, kept on the scene entity),
   `scene_forces`, `world_scene_info_list` (`PlayerWorldSceneInfoListNotify`, each layer scene's
   `MapLayerInfo` with its layers and groups from the facts, empty ones included; a layer or
-  group change resends it) and
+  group change resends it, and so does a new nation of the region switcher) and
   `broadcast_world_scene_list` (a big world's players, then `WorldSceneListSent` for the home).
 - `src/area/play.rs`: `AreaPlay` (official `last_area_play_type_`, saved with the presence part),
   `on_climate_area_changed` and `on_climate_type_changed` (official `onChangeClimateArea`,

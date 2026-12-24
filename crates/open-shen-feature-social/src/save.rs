@@ -75,6 +75,7 @@ fn to_bin(showcase: &Showcase) -> ShowcaseCompBin {
         avatars: showcase.avatars.iter().map(|id| id.0).collect(),
         show_avatar_details: showcase.avatar_details == Visibility::Shown,
         name_cards: showcase.name_cards.iter().map(|id| id.0).collect(),
+        show_constellations: showcase.constellations == Visibility::Shown,
         ..ShowcaseCompBin::default()
     }
 }
@@ -84,6 +85,7 @@ fn from_bin(bin: ShowcaseCompBin) -> Showcase {
         avatars: bin.avatars.into_iter().map(AvatarId).collect(),
         avatar_details: Visibility::from_flag(bin.show_avatar_details),
         name_cards: bin.name_cards.into_iter().map(ItemId).collect(),
+        constellations: Visibility::from_flag(bin.show_constellations),
     }
 }
 
@@ -91,13 +93,15 @@ fn from_bin(bin: ShowcaseCompBin) -> Showcase {
 mod tests {
     use super::*;
 
-    const GOLDEN: &[u8] = b"\x0a\x08\x82\xad\xe2\x04\x87\xad\xe2\x04\x10\x01\x1a\x03\xd1\xe8\x0c";
+    const GOLDEN: &[u8] =
+        b"\x0a\x08\x82\xad\xe2\x04\x87\xad\xe2\x04\x10\x01\x1a\x03\xd1\xe8\x0c\x20\x01";
 
     fn showcase() -> Showcase {
         Showcase {
             avatars: vec![AvatarId(10_000_002), AvatarId(10_000_007)],
             avatar_details: Visibility::Shown,
             name_cards: vec![ItemId(210_001)],
+            constellations: Visibility::Shown,
         }
     }
 

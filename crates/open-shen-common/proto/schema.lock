@@ -102,6 +102,8 @@ message ShowAvatar
   field 1 avatar_id uint32 implicit
   field 2 level uint32 implicit
   field 3 costume_id uint32 implicit
+  field 4 constellations uint32 implicit
+  field 5 element uint32 implicit
 message ShowAvatarBlobs
   field 1 avatars bytes repeated
 message VecBin

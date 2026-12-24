@@ -190,7 +190,7 @@ fn copy_deltas(
 }
 
 /// The max level over the non-zero skill affixes, 0 when there are none.
-fn max_refinement(pack: &ResourcePack, row: &WeaponRow) -> u32 {
+pub(in crate::item) fn max_refinement(pack: &ResourcePack, row: &WeaponRow) -> u32 {
     let mut max = 0;
     for affix in row.skill_affix.iter().filter(|affix| **affix != 0) {
         for level in pack

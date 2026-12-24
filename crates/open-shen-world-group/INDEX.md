@@ -134,8 +134,9 @@ and the save parts.
   (official `isGroupReplaceable`'s save and entry rule; an applied entry stores its version + 1,
   as `loadGroupFromContext`), `DeathKind`, `on_member_died`, `record_deleted` (official
   `addDeletedEntityRecord`: only a current-suite monster or gadget stays dead),
-  `record_oneoff_death`, `group_cleared`; a gadget 017's `ViewpointOneoffs` lists counts as
-  `isOneoff` (048's every-viewpoint-one-off deviation).
+  `record_oneoff_death`, `recover_oneoff_loot` (at load, opened chests and picked points of a save
+  from before their script said `isOneoff`), `group_cleared`; a gadget 017's `ViewpointOneoffs`
+  lists counts as `isOneoff` (048's every-viewpoint-one-off deviation).
 - `src/region.rs`: `ScriptRegion` containment per shape, `RegionMembers`, `PlayerControlled`,
   `update_regions` for current avatars and player-controlled entities (a hidden one stands in
   no region), `leave_on_disappear` (a hidden or departing avatar leaves at once), reload

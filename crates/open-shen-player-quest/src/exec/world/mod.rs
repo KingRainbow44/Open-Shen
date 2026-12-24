@@ -358,6 +358,34 @@ pub(super) fn del_scene_tag(cx: &mut ExecCx, exec: &QuestExec) -> Result<(), Exe
     scene_tag(cx, exec, TagOp::Del)
 }
 
+/// Recovered: `"2153,2289;2152,2191"`, the scene tags to add, then those to take away.
+///
+/// The param names no scene, so each tag's row does.
+pub(super) fn change_scene_tag(cx: &mut ExecCx, exec: &QuestExec) -> Result<(), ExecError> {
+    let params = ExecParams::of(exec);
+    let lists = params.list_of_lists(0, ';')?;
+    let [added, removed] = lists.as_slice() else {
+        return Err(params.bad(0, "the tags to add and the tags to remove"));
+    };
+
+    let data = tables(cx.world);
+    let added = added.iter().map(|tag| (*tag, TagOp::Add));
+    let removed = removed.iter().map(|tag| (*tag, TagOp::Del));
+
+    for (tag, op) in added.chain(removed) {
+        let Some(row) = data.scene().scene_tags.get(tag) else {
+            debug!("scene tag {tag} has no row, skipped");
+            continue;
+        };
+        request(
+            cx.world,
+            SetSceneTag { uid: cx.uid, scene_id: row.scene_id, tag, op },
+        );
+    }
+
+    Ok(())
+}
+
 pub(super) fn change_scene_level_tag(cx: &mut ExecCx, exec: &QuestExec) -> Result<(), ExecError> {
     let level_tag = ExecParams::of(exec).u32(0)?;
     request(cx.world, ChangeLevelTag { uid: cx.uid, level_tag });
@@ -755,6 +783,23 @@ mod tests {
             Err(ExecError::BadParam { index: 1, .. })
         ));
         assert!(matches!(no_pair, Err(ExecError::BadParam { index: 0, .. })));
+    }
+
+    #[test]
+    fn change_scene_tag_adds_the_first_list_and_removes_the_second_in_each_tags_scene() {
+        let mut harness = Harness::new();
+        let change = change_scene_tag;
+
+        run_exec(&mut harness, QUEST, MAIN, change, &["2153,404;2152"]).unwrap();
+        let half = run_exec(&mut harness, QUEST, MAIN, change, &["2153"]);
+
+        let set = |tag, op| SetSceneTag { uid: UID, scene_id: SceneId(3), tag, op };
+        let wanted = [set(2153, TagOp::Add), set(2152, TagOp::Del)];
+        assert_eq!(
+            harness.intents(),
+            wanted.map(|intent| format!("{intent:?}"))
+        );
+        assert!(matches!(half, Err(ExecError::BadParam { index: 0, .. })));
     }
 
     #[test]

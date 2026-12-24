@@ -17,7 +17,7 @@ rewards, codex unlocks, kill counts, viewed marks and the login notifies.
   official `getMergedItemParamVec`.
 - `src/achievement/mod.rs`: Achievement module list.
 - `src/achievement/state.rs`: `Achievements` (entries and taken goals), `AchievementId`, `GoalId`,
-  `Status`, `Entry`.
+  `Status`, `Entry`, `finished_count`.
 - `src/achievement/watch.rs`: `StageWatchers` (a stage chain on one trigger shares its root's
   watcher), the watchers added on spawn, finishing on `WatcherProgressed`,
   `AchievementUpdateNotify`, `AchievementAllDataNotify` (login rank 3400), `status_code` (the

@@ -6492,6 +6492,31 @@ fn the_real_pack_places_every_map_layer_in_one_world_scene() {
 }
 
 #[test]
+fn the_real_pack_names_a_known_city_on_each_nations_map_tag() {
+    let Some(config) = real_pack() else {
+        return;
+    };
+
+    let resources = ResourcePack::load(&config, &[Area::Scene]).unwrap();
+
+    let scene = resources.scene();
+    let nations: Vec<(u32, u32)> = scene
+        .map_tags
+        .iter()
+        .filter(|tag| tag.city_id != 0)
+        .map(|tag| (tag.city_id, tag.id))
+        .collect();
+
+    assert!(nations.contains(&(1, 4)));
+    assert!(nations.contains(&(7, 22)));
+    assert!(
+        nations
+            .iter()
+            .all(|&(city, _)| scene.cities.get(city).is_some())
+    );
+}
+
+#[test]
 fn the_real_pack_material_delete_rows_load_from_the_seed() {
     let Some(config) = real_pack() else {
         return;

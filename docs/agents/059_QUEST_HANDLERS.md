@@ -3980,3 +3980,21 @@ under its own feature (QST-214 for `PRESENT_AT_SPECIFIC_SCENE`, and so on).
   - The refusals are wiring with a fixed retcode: no unit tests, an in-game check each (PRO).
   - No 7.2 cmd id, left: `AnecdoteCanWishReq`, `AnecdoteConflictInfoReq`, `AnecdoteMakeWishReq`,
     `AnecdoteTakeRewardReq`.
+- [12-23-2026] (23:25:00) Three execs 7.3 uses on `fix/quest-dungeon-entry`. The 7.3 client names
+  `CHANGE_SCENE_TAG` 153 and `BATCH_CHANGE_MAP_AREA` 154 (and `DEFERRED_DUNGEON_BATCH_CHANGE_SCENE_TAG`
+  155, which no quest uses and which stays unbuilt), 3.4 none of them, so all are `Recovered`:
+  - `BATCH_CHANGE_MAP_AREA` (`"158,1;159,0"`): each pair a `CHANGE_MAP_AREA_STATE`. An unknown area
+    refuses the exec after the others changed.
+  - `CHANGE_SCENE_TAG` (`"2153,2289;2152,2191"`): the first list adds, the second removes. Read off
+    the order the Snezhnaya mains run them in: 703361 adds 2191 and 703418 has it in the second
+    list, as it has the default tags 2152 and 2160; 2289 is in the first list of 703418 and the
+    second of 703608. The param names no scene, so the tag's own row does.
+  - `LOCK_DUNGEON_MIRROR_AVATAR_TEAM` (`["10565,236;10566,236", "2", "1", "1", "1353"]`):
+    `LOCK_MIRROR_AVATAR_TEAM` with the dungeon last. Every use runs while the player stands in that
+    dungeon, and 7037's fail lists give no unlock when the player leaves, so the loan is refused
+    outside the dungeon and ends as the player leaves it (`end_dungeon_loan`, from the seam's
+    `DungeonLeft`). What `"2", "1", "1"` say is unread, as for the plain lock.
+  Tests `batch_change_map_area_sets_every_pair_even_past_an_unknown_area`,
+  `change_scene_tag_adds_the_first_list_and_removes_the_second_in_each_tags_scene` and
+  `a_dungeon_mirror_lock_lends_only_in_its_dungeon_and_ends_as_the_player_leaves_it`. In-game: QST-76
+  and QST-77.

@@ -5,6 +5,7 @@ use std::time::Duration;
 
 use metrics::counter;
 use open_shen_crypto::{KeyId, ServerSeed, SessionSeed, session_pad};
+use open_shen_i18n::Locale;
 use open_shen_proto::Packet;
 use open_shen_proto::game::{GetPlayerTokenReq, GetPlayerTokenRsp};
 use open_shen_transport::catalogue::{dbgate, sdk};
@@ -16,7 +17,7 @@ use tracing::{Span, debug, info, warn};
 
 use crate::metrics::TOKEN_REQUESTS;
 use crate::routing::refuse::Refusal;
-use crate::routing::{Issued, Phase, Routing, RoutingDeps, Step, refuse};
+use crate::routing::{Issued, Phase, Routing, RoutingDeps, Step, no_game, refuse};
 use crate::session::Flush;
 use crate::session::cipher::OutboundKey;
 use crate::session::outbound::Outbound;
@@ -64,6 +65,7 @@ impl Routing {
 
         // Set before sdk is asked, so a ban committed during the check still finds the session.
         let _ = out.handle().account.set(account);
+        self.locale = no_game::locale(request.lang);
         let (deps, context) = (self.deps.clone(), self.context.clone());
         let token = request.account_token.clone();
         self.pending = Some(Box::pin(async move {
@@ -93,9 +95,9 @@ impl Routing {
             .account_updated_at
             .store(updated_at_ms, Ordering::Relaxed);
 
-        let (deps, context) = (self.deps.clone(), self.context.clone());
+        let (deps, context, locale) = (self.deps.clone(), self.context.clone(), self.locale);
         self.pending = Some(Box::pin(async move {
-            Step::UidFound(find_uid(&deps, &context, account).await)
+            Step::UidFound(find_uid_with_game(&deps, &context, account, locale).await)
         }));
 
         None
@@ -218,6 +220,7 @@ fn refusal_response(refusal: Refusal) -> GetPlayerTokenRsp {
         uid: refusal.uid,
         black_uid_end_time: refusal.black_uid_end_time,
         msg: refusal.msg,
+        stop_server: refusal.stop_server,
         ..GetPlayerTokenRsp::default()
     }
 }
@@ -339,6 +342,20 @@ pub(crate) struct FoundUid {
     pub finish_collection_id_list: Vec<u32>,
 }
 
+/// Asks for the uid and for a live game at once, so a ready region waits for neither twice.
+async fn find_uid_with_game(
+    deps: &RoutingDeps,
+    context: &Context,
+    account: AccountId,
+    locale: Locale,
+) -> Result<FoundUid, Refusal> {
+    let uid = find_uid(deps, context, account);
+    let game = no_game::wait_for_game(deps, context, locale);
+    let (found, ()) = tokio::try_join!(uid, game)?;
+
+    Ok(found)
+}
+
 async fn find_uid(
     deps: &RoutingDeps,
     context: &Context,
@@ -383,12 +400,14 @@ pub(super) fn broker_failed(failed: &Throttle, error: &BrokerError) {
 
 #[cfg(test)]
 mod tests {
+    use std::sync::atomic::AtomicUsize;
+
     use open_shen_proto::game::GetPlayerTokenRsp;
     use open_shen_proto::{Message, Packet};
     use open_shen_transport::catalogue::{dbgate, node, sdk};
     use open_shen_transport::proto::{
-        AccountInfo, GetPlayerUidReq, GetPlayerUidRsp, LoginBeginRsp, LoginOutcome, VerifyTokenReq,
-        VerifyTokenRsp,
+        AccountInfo, GetPlayerUidReq, GetPlayerUidRsp, ListServersReq, ListServersRsp,
+        LoginBeginRsp, LoginOutcome, ServerInfo, ServerStatus, VerifyTokenReq, VerifyTokenRsp,
     };
     use open_shen_transport::{
         Broker, Delivery, FailStatus, InProcessBus, QueueGroup, Route, ServerId, ServiceKind,
@@ -436,6 +455,28 @@ mod tests {
                 ban_reason: if banned { "spam" } else { "" }.into(),
                 finish_collection_id_list: vec![3001, 3002],
                 ..GetPlayerUidRsp::default()
+            }
+        })
+        .await
+    }
+
+    /// Node listing one live game from its `from`th answer on, none before.
+    async fn node_listing_a_game(bus: &InProcessBus, from: usize) -> JoinHandle<()> {
+        let node = broker(bus, ServiceKind::Node, ServerId::new(9).unwrap());
+        let route = node.route(&node::SERVER_LIST);
+        let asked = AtomicUsize::new(0);
+        answer(&node, route, move |request: ListServersReq| {
+            assert_eq!(request.kind, ServiceKind::Game as u32);
+            let game = ServerInfo {
+                kind: request.kind,
+                server_id: 1,
+                status: ServerStatus::LIVE,
+                ..ServerInfo::default()
+            };
+            let listed = asked.fetch_add(1, Ordering::Relaxed) + 1 >= from;
+            ListServersRsp {
+                servers: if listed { vec![game] } else { Vec::new() },
+                ..ListServersRsp::default()
             }
         })
         .await
@@ -522,6 +563,7 @@ mod tests {
         let (deps, _events) = deps(bus);
         let _sdk = sdk(bus, Retcode::SUCC, 7).await;
         let _dbgate = dbgate(bus, Retcode::SUCC).await;
+        let _node = node_listing_a_game(bus, 1).await;
         let mut harness = Harness::new(&deps);
         assert_eq!(harness.client(request("combo"), ClientSeq(4)), None);
         assert_eq!(harness.step().await, None);
@@ -648,6 +690,7 @@ mod tests {
         let bus = InProcessBus::new();
         let (deps, _events) = deps(&bus);
         let _dbgate = dbgate(&bus, Retcode::SUCC).await;
+        let _node = node_listing_a_game(&bus, 1).await;
         let late = bus.clone();
         let late_sdk = tokio::spawn(async move {
             tokio::time::sleep(Duration::from_secs(3)).await;
@@ -714,6 +757,7 @@ mod tests {
         let deps = Arc::into_inner(deps).unwrap().with_plugins(fixtures.load());
         let _sdk = sdk(&bus, Retcode::SUCC, 7).await;
         let _dbgate = dbgate(&bus, Retcode::SUCC).await;
+        let _node = node_listing_a_game(&bus, 1).await;
         let mut harness = Harness::new(&Arc::new(deps));
 
         assert_eq!(harness.client(request("combo"), ClientSeq(4)), None);
@@ -781,6 +825,7 @@ mod tests {
         let bus = InProcessBus::new();
         let (deps, _events) = deps(&bus);
         let _dbgate = dbgate(&bus, Retcode::SUCC).await;
+        let _node = node_listing_a_game(&bus, 1).await;
         let mut harness = Harness::new(&deps);
         let Packet::GetPlayerTokenReq(mut unknown) = request("combo") else {
             unreachable!();
@@ -801,6 +846,7 @@ mod tests {
         let bus = InProcessBus::new();
         let (deps, _events) = deps(&bus);
         let _dbgate = dbgate(&bus, Retcode::SUCC).await;
+        let _node = node_listing_a_game(&bus, 1).await;
         let mut harness = Harness::new(&deps);
         let Packet::GetPlayerTokenReq(mut known) = request("combo") else {
             unreachable!();
@@ -846,6 +892,64 @@ mod tests {
         let (response, _) = only_response(harness.packets().await);
         assert_eq!(response.retcode, Retcode::FAIL.0);
         assert_eq!(response.uid, 0);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_token_request_without_a_live_game_gets_the_stop_dialog_and_no_uid() {
+        let bus = InProcessBus::new();
+        let (deps, _events) = deps(&bus);
+        let _dbgate = dbgate(&bus, Retcode::SUCC).await;
+        let _node = node_listing_a_game(&bus, usize::MAX).await;
+        let mut harness = Harness::new(&deps);
+        let asked = Instant::now();
+
+        assert_eq!(token_flow(&mut harness, request("combo")).await, None);
+
+        assert!(asked.elapsed() <= Duration::from_secs(6));
+        assert_eq!(harness.handle().uid.get(), None);
+        let refused = refused_response(&mut harness).await;
+        assert_eq!(Retcode(refused.retcode), Retcode::STOP_SERVER);
+        assert!(refused.stop_server.is_some());
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_token_request_waits_out_a_game_about_to_register() {
+        let bus = InProcessBus::new();
+        let (deps, _events) = deps(&bus);
+        let _dbgate = dbgate(&bus, Retcode::SUCC).await;
+        let _node = node_listing_a_game(&bus, 3).await;
+        let mut harness = Harness::new(&deps);
+
+        assert_eq!(token_flow(&mut harness, request("combo")).await, None);
+
+        let (response, _) = only_response(harness.packets().await);
+        assert_eq!((response.retcode, response.uid), (0, UID));
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn an_unreachable_node_gets_the_stop_dialog() {
+        let bus = InProcessBus::new();
+        let (deps, _events) = deps(&bus);
+        let _dbgate = dbgate(&bus, Retcode::SUCC).await;
+        let mut harness = Harness::new(&deps);
+
+        assert_eq!(token_flow(&mut harness, request("combo")).await, None);
+
+        assert_eq!(refusal(&mut harness).await, Retcode::STOP_SERVER);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_banned_uid_gets_its_ban_at_once_without_a_live_game() {
+        let bus = InProcessBus::new();
+        let (deps, _events) = deps(&bus);
+        let _dbgate = dbgate(&bus, Retcode::BLACK_UID).await;
+        let mut harness = Harness::new(&deps);
+        let asked = Instant::now();
+
+        assert_eq!(token_flow(&mut harness, request("combo")).await, None);
+
+        assert_eq!(refusal(&mut harness).await, Retcode::BLACK_UID);
+        assert!(asked.elapsed() < Duration::from_secs(1));
     }
 
     #[tokio::test]
@@ -970,6 +1074,7 @@ mod tests {
         };
         let checked = answer_once(&sdk, sdk.route(&sdk::TOKEN_VERIFY), verified).await;
         let _dbgate = dbgate(&bus, Retcode::SUCC).await;
+        let _node = node_listing_a_game(&bus, 1).await;
         let node = broker(&bus, ServiceKind::Node, ServerId::new(9).unwrap());
         let refused = LoginBeginRsp {
             outcome: LoginOutcome::NO_GAME_SERVER,

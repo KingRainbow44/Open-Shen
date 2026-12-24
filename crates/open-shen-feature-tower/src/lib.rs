@@ -15,6 +15,8 @@ use open_shen_player_core::basic::open_state::OpenStateId;
 use open_shen_player_core::event::{PlayerEvent, PlayerEventKind};
 
 /// The 7.2 open state table has no row for it.
+pub use handlers::{TowerProfile, tower_profile};
+
 pub const OPEN_STATE: OpenStateId = OpenStateId(42);
 
 /// The game's burst rank, which a test pins to its table.

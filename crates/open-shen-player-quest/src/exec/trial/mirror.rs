@@ -7,10 +7,11 @@ use open_shen_player_core::avatar::{
 };
 use open_shen_player_core::team::lock;
 use open_shen_resources::{QuestExec, QuestExecType};
-use open_shen_types::{AvatarId, Guid, MainQuestId, Retcode};
+use open_shen_types::{AvatarId, DungeonId, Guid, MainQuestId, Retcode};
 
 use super::grant_all_and_lock;
 use crate::exec::{ExecCx, ExecError, ExecParams};
+use crate::reads::WorldReads;
 use crate::state::ParentQuestState;
 use crate::{api, tables};
 
@@ -21,6 +22,8 @@ use crate::{api, tables};
 struct MirrorTeamLoan {
     main: MainQuestId,
     trials: Vec<TrialId>,
+    /// The dungeon the loan ends with, for a dungeon lock's.
+    dungeon: Option<DungeonId>,
 }
 
 /// `"10035,10031;10035,10032"`: the list naming an owned traveler is lent.
@@ -30,10 +33,40 @@ pub(in crate::exec) fn lock_mirror_avatar_team(
     cx: &mut ExecCx,
     exec: &QuestExec,
 ) -> Result<(), ExecError> {
+    lend(cx, exec, None)
+}
+
+/// `params[4]` the dungeon the plain lock's team is lent in.
+///
+/// Refused outside it, and leaving it ends the loan.
+pub(in crate::exec) fn lock_dungeon_mirror_avatar_team(
+    cx: &mut ExecCx,
+    exec: &QuestExec,
+) -> Result<(), ExecError> {
+    let dungeon = DungeonId(ExecParams::of(exec).u32(4)?);
+    let here = (WorldReads::of(cx.world).cur_dungeon)(cx.world, cx.player);
+    if here != Some(dungeon) {
+        return Err(ExecError::Refused(Retcode::FAIL));
+    }
+
+    lend(cx, exec, Some(dungeon))
+}
+
+/// Ends the loan a dungeon lock made for `dungeon`, as the player leaves it.
+pub fn end_dungeon_loan(world: &mut World, player: Entity, dungeon: DungeonId) {
+    let lent_there = world
+        .get::<MirrorTeamLoan>(player)
+        .is_some_and(|loan| loan.dungeon == Some(dungeon));
+    if lent_there {
+        release(world, player, DelNotify::Send);
+    }
+}
+
+fn lend(cx: &mut ExecCx, exec: &QuestExec, dungeon: Option<DungeonId>) -> Result<(), ExecError> {
     let lists = trial_lists(exec)?;
     release(cx.world, cx.player, DelNotify::Send);
     if lists.as_slice() == [vec![TrialId(0)]] {
-        return lock_team_as_it_stands(cx);
+        return lock_team_as_it_stands(cx, dungeon);
     }
 
     let data = tables(cx.world);
@@ -48,7 +81,7 @@ pub(in crate::exec) fn lock_mirror_avatar_team(
         .to_vec();
 
     grant_all_and_lock(cx, lent.iter().copied(), GrantMode::Compare)?;
-    let loan = MirrorTeamLoan { main: cx.main, trials: lent };
+    let loan = MirrorTeamLoan { main: cx.main, trials: lent, dungeon };
     cx.world.entity_mut(cx.player).insert(loan);
 
     Ok(())
@@ -121,7 +154,11 @@ fn lent_by_mirror(world: &World, trial: TrialAvatar) -> bool {
 }
 
 fn lends(exec: &QuestExec, trial_id: TrialId) -> bool {
-    if exec.kind.known() != Some(QuestExecType::LockMirrorAvatarTeam) {
+    let locks = matches!(
+        exec.kind.known(),
+        Some(QuestExecType::LockMirrorAvatarTeam | QuestExecType::LockDungeonMirrorAvatarTeam)
+    );
+    if !locks {
         return false;
     }
 
@@ -144,7 +181,7 @@ fn trial_lists(exec: &QuestExec) -> Result<Vec<Vec<TrialId>>, ExecError> {
 }
 
 /// Read after the release, so a held loan's avatars are off the team first.
-fn lock_team_as_it_stands(cx: &mut ExecCx) -> Result<(), ExecError> {
+fn lock_team_as_it_stands(cx: &mut ExecCx, dungeon: Option<DungeonId>) -> Result<(), ExecError> {
     let team = cx.world.get::<ActiveTeam>(cx.player);
     let guids: Vec<Guid> = team
         .map(|team| team.avatars.as_slice())
@@ -156,7 +193,7 @@ fn lock_team_as_it_stands(cx: &mut ExecCx) -> Result<(), ExecError> {
 
     lock::lock_guids(cx.world, cx.player, &guids)
         .map_err(|retcode| ExecError::Refused(Retcode(retcode.0)))?;
-    let loan = MirrorTeamLoan { main: cx.main, trials: Vec::new() };
+    let loan = MirrorTeamLoan { main: cx.main, trials: Vec::new(), dungeon };
     cx.world.entity_mut(cx.player).insert(loan);
 
     Ok(())
@@ -300,6 +337,32 @@ mod tests {
 
         assert!(matches!(missing, Err(ExecError::MissingParam { index: 0 })));
         assert_eq!(kept, 1);
+        assert!(trial_guids(&harness).is_empty());
+        assert!(!lock::is_locked(&harness.world, harness.player));
+    }
+
+    #[test]
+    fn a_dungeon_mirror_lock_lends_only_in_its_dungeon_and_ends_as_the_player_leaves_it() {
+        const HERE: DungeonId = DungeonId(177);
+        let mut harness = Harness::with_live_quest();
+        harness.world.insert_resource(WorldReads {
+            cur_dungeon: |_, _| Some(HERE),
+            ..WorldReads::default()
+        });
+        let player = harness.player;
+        let run = lock_dungeon_mirror_avatar_team;
+        let params = |dungeon| ["1,2", "1", "1", "3", dungeon];
+
+        let elsewhere = run_exec(&mut harness, QUEST, MAIN, run, &params("1353"));
+        let lent_elsewhere = trial_guids(&harness).len();
+        run_exec(&mut harness, QUEST, MAIN, run, &params("177")).unwrap();
+        let lent = trial_guids(&harness).len();
+        end_dungeon_loan(&mut harness.world, player, DungeonId(1353));
+        let kept = trial_guids(&harness).len();
+        end_dungeon_loan(&mut harness.world, player, HERE);
+
+        assert!(matches!(elsewhere, Err(ExecError::Refused(Retcode::FAIL))));
+        assert_eq!((lent_elsewhere, lent, kept), (0, 2, 2));
         assert!(trial_guids(&harness).is_empty());
         assert!(!lock::is_locked(&harness.world, harness.player));
     }

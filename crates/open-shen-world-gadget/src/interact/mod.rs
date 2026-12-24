@@ -9,6 +9,7 @@ pub mod worktop;
 
 use open_shen_ecs::prelude::*;
 use open_shen_proto::game::{InterOpType, InteractType, Retcode};
+use open_shen_resources::InteractCond;
 use open_shen_types::{
     ConfigId, DropId, EntityId, GadgetId, GroupId, ItemCount, ItemLimitType, Uid, Vec3,
 };
@@ -221,6 +222,7 @@ pub struct EnvAnimalCaught {
 impl Event for EnvAnimalCaught {}
 
 const STATE_ACTION: &str = "INTERACT_ACTION_STATE";
+const PLAYER_LEVEL_COND: &str = "INTERACT_COND_PLAYER_LEVEL_GREATER_EQUAL_THAN";
 const CHAIN_BUFF_ACTION: &str = "INTERACT_ACTION_SET_GADGET_CHAIN_BUFF";
 
 /// Checks before any comp: unseen is `ENTITY_NOT_EXIST`, far `DISTANCE_LONG`.
@@ -310,7 +312,7 @@ pub fn plan(
     }
 
     if let Some(interact_id) = held.interact_id {
-        interact_row(world, uid, interact_id, &mut plan)?;
+        interact_row(world, player, interact_id, &mut plan)?;
     }
 
     // Start checks the row's cost too; the seam pays it only on Finish.
@@ -360,10 +362,20 @@ fn pick_up_plan(
     }
 }
 
+/// Refuses every kind but the player's level, which beats granting what one may deny.
+fn cond_met(cond: &InteractCond, level: u32) -> bool {
+    let needed = cond
+        .param
+        .first()
+        .and_then(|level| level.parse::<u32>().ok());
+
+    cond.cond_type == PLAYER_LEVEL_COND && needed.is_some_and(|needed| level >= needed)
+}
+
 /// Checks an interact row past the cost, which the seam checks.
 fn interact_row(
     world: &World,
-    uid: Uid,
+    player: Entity,
     interact_id: u32,
     plan: &mut InteractPlan,
 ) -> Result<(), Retcode> {
@@ -378,12 +390,12 @@ fn interact_row(
         return Err(Retcode::MP_IN_MP_MODE);
     }
 
-    if !row.is_guest_interact && is_guest(world, uid) {
+    if !row.is_guest_interact && is_guest(world, plan.uid) {
         return Err(Retcode::NOT_IN_SELF_SCENE);
     }
 
-    // No interact condition is evaluated yet; refusing beats granting what one may deny.
-    if !row.cond_list.is_empty() {
+    let level = world.get::<PlayerLevel>(player).map_or(0, |level| level.0);
+    if !row.cond_list.iter().all(|cond| cond_met(cond, level)) {
         return Err(Retcode::GADGET_INTERACT_COND_NOT_MEET);
     }
 
@@ -558,9 +570,11 @@ mod tests {
                   level = 1, interact_id = 4 }},\n\
                {{ config_id = 9, gadget_id = {GEAR}, pos = {{ x = 150, y = 0, z = 150 }}, \
                   level = 1, interact_id = 4 }},\n\
+               {{ config_id = 10, gadget_id = {GEAR}, pos = {{ x = 150, y = 0, z = 150 }}, \
+                  level = 1, interact_id = 5 }},\n\
              }}\n\
              init_config = {{ suite = 1 }}\n\
-             suites = {{ {{ gadgets = {{ 1, 2, 3, 4, 5, 6, 7, 8, 9 }}, rand_weight = 100 }} }}\n"
+             suites = {{ {{ gadgets = {{ 1, 2, 3, 4, 5, 6, 7, 8, 9, 10 }}, rand_weight = 100 }} }}\n"
         )
     }
 
@@ -668,6 +682,25 @@ mod tests {
         let fixture = fixture();
         let refused = fixture.plan(3, InteractOp::Finish).unwrap_err();
         assert_eq!(refused, Retcode::GADGET_INTERACT_COND_NOT_MEET);
+    }
+
+    #[test]
+    fn a_player_level_condition_opens_at_its_level() {
+        let mut fixture = fixture();
+        let player = fixture.harness.player(OWNER);
+        let mut effect_at = |level| {
+            fixture
+                .harness
+                .world
+                .entity_mut(player)
+                .insert(PlayerLevel(level));
+
+            fixture.plan(10, InteractOp::Finish).map(|plan| plan.effect)
+        };
+
+        assert_eq!(effect_at(44), Err(Retcode::GADGET_INTERACT_COND_NOT_MEET));
+        let opened = Ok(InteractEffect::SetState(GadgetState::GEAR_START));
+        assert_eq!(effect_at(45), opened);
     }
 
     #[test]

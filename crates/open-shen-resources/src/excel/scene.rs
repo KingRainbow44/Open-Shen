@@ -251,6 +251,16 @@ pub struct MapLayerGroupRow {
     pub area_id_list: Vec<u32>,
 }
 
+/// `MapTagDataConfigData`: one entry of the world map's region switcher.
+#[derive(Debug, Default, Deserialize)]
+#[serde(default)]
+pub struct MapTagRow {
+    pub id: u32,
+    /// 0 on an entry the client lists by its scene's lock instead.
+    #[serde(rename = "cityID")]
+    pub city_id: u32,
+}
+
 /// Rows without a `mapAreaState` start closed.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
 pub enum MapAreaState {
@@ -568,6 +578,13 @@ impl Row for MapLayerFloorRow {
 }
 
 impl Row for MapLayerGroupRow {
+    type Key = u32;
+    fn key(&self) -> u32 {
+        self.id
+    }
+}
+
+impl Row for MapTagRow {
     type Key = u32;
     fn key(&self) -> u32 {
         self.id

@@ -4,17 +4,18 @@ pub mod showcase;
 
 use open_shen_common::proto::{BriefStat, PlayerBrief, ShowAvatar};
 use open_shen_common::{
-    LEY_LINE_BEST_TIME_S, LEY_LINE_DIFFICULTY, LEY_LINE_SCHEDULE_ID, SHOW_AVATAR_DETAILS,
-    shows_avatar_details,
+    FINISHED_ACHIEVEMENTS, LEY_LINE_BEST_TIME_S, LEY_LINE_DIFFICULTY, LEY_LINE_SCHEDULE_ID,
+    MAX_FRIENDSHIP_AVATARS, SHOW_AVATAR_DETAILS, SHOW_CONSTELLATIONS, TOWER_FLOOR, TOWER_LEVEL,
+    TOWER_STARS, brief_stat, shows_avatar_details,
 };
 use open_shen_ecs::prelude::*;
-use open_shen_player_core::avatar::{self, AvatarCore};
+use open_shen_player_core::avatar::{self, AvatarCore, fetter};
 use open_shen_player_core::basic::daily::{DailyRules, boundaries_crossed};
 use open_shen_player_core::basic::profile::Profile;
 use open_shen_player_core::basic::props::{self, PlayerProp};
 use open_shen_proto::game::{
-    Birthday, FriendBrief, FriendOnlineState, GetPlayerSocialDetailReq, GetPlayerSocialDetailRsp,
-    ProfilePicture, SocialDetail, SocialShowAvatarInfo,
+    Birthday, FriendBrief, FriendEnterHomeOption, FriendOnlineState, GetPlayerSocialDetailReq,
+    GetPlayerSocialDetailRsp, ProfilePicture, SocialDetail, SocialShowAvatarInfo, social_detail,
 };
 use open_shen_resources::ProfilePictureUnlockType;
 use open_shen_types::{AvatarId, Retcode, Uid, UnixMillis};
@@ -28,6 +29,12 @@ const MAX_DAYS_OFFLINE: u32 = 31;
 const CONTACT_LEVEL: u32 = 60;
 const CONTACT_WORLD_LEVEL: u32 = 8;
 
+pub type AddFigures = fn(&World, Entity, &mut PlayerBrief);
+
+/// Figures of the crates above this one, added to every brief in registration order.
+#[derive(Resource, Default)]
+pub struct BriefHooks(pub Vec<AddFigures>);
+
 /// What multi stores and other players see of `player`.
 ///
 /// The game publishes it on each change.
@@ -40,13 +47,12 @@ pub fn brief(world: &World, player: Entity) -> PlayerBrief {
     let mp_setting = world
         .get::<PlayerCard>(player)
         .map_or(0, |card| card.0.mp_setting_type.0);
-    let details = BriefStat {
-        kind: SHOW_AVATAR_DETAILS,
-        value: u32::from(showcase.avatar_details == Visibility::Shown),
-        ..BriefStat::default()
-    };
+    let shown = |visibility| u32::from(visibility == Visibility::Shown);
+    let max_friendship = world
+        .get_resource::<GameData>()
+        .map_or(0, |_| fetter::max_level_count(world, player));
 
-    PlayerBrief {
+    let mut brief = PlayerBrief {
         uid,
         level,
         world_level,
@@ -62,9 +68,25 @@ pub fn brief(world: &World, player: Entity) -> PlayerBrief {
         birthday_day: profile.birthday.map_or(0, |birthday| birthday.day()),
         last_active_ms: world.resource::<WallClock>().now().0,
         mp_setting: u32::try_from(mp_setting).unwrap_or(0),
-        stats: vec![details],
+        stats: vec![
+            stat(SHOW_AVATAR_DETAILS, shown(showcase.avatar_details)),
+            stat(SHOW_CONSTELLATIONS, shown(showcase.constellations)),
+            stat(MAX_FRIENDSHIP_AVATARS, max_friendship),
+        ],
         ..PlayerBrief::default()
+    };
+
+    if let Some(hooks) = world.get_resource::<BriefHooks>() {
+        for add in &hooks.0 {
+            add(world, player, &mut brief);
+        }
     }
+
+    brief
+}
+
+pub fn stat(kind: u32, value: u32) -> BriefStat {
+    BriefStat { kind, value, ..BriefStat::default() }
 }
 
 /// Display order, leaving out an avatar the roster hides (the pack lacks it).
@@ -82,6 +104,8 @@ fn show_avatars(world: &World, player: Entity, ids: &[AvatarId]) -> Vec<ShowAvat
             avatar_id: avatar_id.0,
             level,
             costume_id,
+            constellations: avatar::talent_count(world, avatar),
+            element: avatar::element(world, avatar) as u32,
             ..ShowAvatar::default()
         });
     }
@@ -112,6 +136,7 @@ pub(crate) fn friend_brief(
         profile_picture: Some(picture(brief)),
         is_game_source: true,
         is_mp_mode_available: brief.mp_available,
+        friend_enter_home_option: enter_home_option(brief),
         ..FriendBrief::default()
     }
 }
@@ -172,16 +197,26 @@ pub(crate) fn social_detail(world: &World, entry: &BriefEntry) -> SocialDetail {
         show_name_card_id_list: brief.show_name_cards.clone(),
         profile_picture: Some(picture(brief)),
         is_mp_mode_available: brief.mp_available,
-        ley_line_challenge_last_difficulty: stat(brief, LEY_LINE_DIFFICULTY),
-        ley_line_challenge_last_best_time: stat(brief, LEY_LINE_BEST_TIME_S),
-        ley_line_challenge_last_schedule_id: stat(brief, LEY_LINE_SCHEDULE_ID),
+        friend_enter_home_option: enter_home_option(brief),
+        is_show_constellation_num: brief_stat(brief, SHOW_CONSTELLATIONS) != 0,
+        finish_achievement_num: brief_stat(brief, FINISHED_ACHIEVEMENTS),
+        friendship_max_count: brief_stat(brief, MAX_FRIENDSHIP_AVATARS),
+        tower_floor_index: brief_stat(brief, TOWER_FLOOR),
+        tower_level_index: brief_stat(brief, TOWER_LEVEL),
+        tower_star_count: brief_stat(brief, TOWER_STARS),
+        // The client shows "--" for the friendship count of a versionless detail.
+        data_version: social_detail::Version::V57,
+        ley_line_challenge_last_difficulty: brief_stat(brief, LEY_LINE_DIFFICULTY),
+        ley_line_challenge_last_best_time: brief_stat(brief, LEY_LINE_BEST_TIME_S),
+        ley_line_challenge_last_schedule_id: brief_stat(brief, LEY_LINE_SCHEDULE_ID),
         ..SocialDetail::default()
     }
 }
 
-fn stat(brief: &PlayerBrief, kind: u32) -> u32 {
-    let found = brief.stats.iter().find(|stat| stat.kind == kind);
-    found.map_or(0, |stat| stat.value)
+fn enter_home_option(brief: &PlayerBrief) -> FriendEnterHomeOption {
+    let option = brief.home.as_ref().map_or(0, |home| home.enter_option);
+
+    FriendEnterHomeOption(i32::try_from(option).unwrap_or(0))
 }
 
 pub(crate) fn on_get_social_detail(
@@ -195,7 +230,7 @@ pub(crate) fn on_get_social_detail(
         own.mp_available = props::prop(world, ctx.player, PlayerProp::IsMpModeAvailable) != 0;
         let own = BriefEntry { brief: own, online: true, ..BriefEntry::default() };
 
-        return respond(world, ctx, Ok(social_detail(world, &own)));
+        return respond(world, ctx, req.param, Ok(social_detail(world, &own)));
     }
 
     if let Some(profile) = world
@@ -205,16 +240,18 @@ pub(crate) fn on_get_social_detail(
         let picture_id = avatar_picture(world, profile.head_avatar_id);
         let detail = contact_detail(profile, picture_id);
 
-        return respond(world, ctx, Ok(detail));
+        return respond(world, ctx, req.param, Ok(detail));
     }
 
-    let request = SocialRequest::Briefs { uids: vec![uid], purpose: BriefPurpose::Detail };
+    let purpose = BriefPurpose::Detail { param: req.param };
+    let request = SocialRequest::Briefs { uids: vec![uid], purpose };
     call::call(world, ctx, request);
 }
 
 pub(crate) fn on_detail_brief(
     world: &mut World,
     ctx: Option<HandlerCtx>,
+    param: u32,
     entries: Result<Vec<BriefEntry>, Retcode>,
 ) {
     let Some(ctx) = ctx else {
@@ -225,16 +262,19 @@ pub(crate) fn on_detail_brief(
         found.ok_or(Retcode::PLAYER_NOT_EXIST)
     });
 
-    respond(world, &ctx, detail);
+    respond(world, &ctx, param, detail);
 }
 
-fn respond(world: &mut World, ctx: &HandlerCtx, detail: Result<SocialDetail, Retcode>) {
+/// The client drops a reply whose `param` isn't its request's.
+fn respond(world: &mut World, ctx: &HandlerCtx, param: u32, detail: Result<SocialDetail, Retcode>) {
     let rsp = match detail {
         Ok(detail) => GetPlayerSocialDetailRsp {
+            param,
             detail_data: Some(detail),
             ..GetPlayerSocialDetailRsp::default()
         },
         Err(retcode) => GetPlayerSocialDetailRsp {
+            param,
             retcode: retcode.0,
             ..GetPlayerSocialDetailRsp::default()
         },
@@ -292,6 +332,8 @@ fn show_avatar_infos(brief: &PlayerBrief) -> Vec<SocialShowAvatarInfo> {
         avatar_id: shown.avatar_id,
         level: shown.level,
         costume_id: shown.costume_id,
+        talent_level: shown.constellations,
+        avatar_element_type: shown.element,
         ..SocialShowAvatarInfo::default()
     };
     brief.show_avatars.iter().map(info).collect()
@@ -318,6 +360,7 @@ fn online_state(online: bool) -> FriendOnlineState {
 mod tests {
     use std::sync::Arc;
 
+    use open_shen_common::proto::PlayerHomeBrief;
     use open_shen_player_core::basic::profile::{
         Birthday as ProfileBirthday, HeadImage, ProfilePictureId,
     };
@@ -325,7 +368,7 @@ mod tests {
     use open_shen_player_core::basic::set_prop;
     use open_shen_proto::Packet;
     use open_shen_resources::{AvatarTables, ProfilePictureRow, ResourcePack, Table};
-    use open_shen_types::ItemId;
+    use open_shen_types::{ElementType, ItemId};
 
     use super::*;
     use crate::call::{SocialReply, on_social_reply};
@@ -359,6 +402,7 @@ mod tests {
             avatars: Vec::new(),
             avatar_details: Visibility::Shown,
             name_cards: vec![ItemId(210_003), ItemId(210_001), ItemId(210_002)],
+            constellations: Visibility::Hidden,
         };
 
         world
@@ -420,6 +464,7 @@ mod tests {
         let other = Uid(100_000_002);
         let req = GetPlayerSocialDetailReq {
             uid: other.0,
+            param: 5,
             ..GetPlayerSocialDetailReq::default()
         };
 
@@ -437,9 +482,12 @@ mod tests {
         let reply = Ok(SocialReply::Briefs(vec![found]));
         on_social_reply(&mut world, player, call.ctx, call.request.clone(), reply);
 
-        let expected = SocialRequest::Briefs { uids: vec![other], purpose: BriefPurpose::Detail };
+        let purpose = BriefPurpose::Detail { param: 5 };
+        let expected = SocialRequest::Briefs { uids: vec![other], purpose };
         assert_eq!(call.request, expected);
-        let detail = detail_rsp(&mut world).detail_data.unwrap();
+        let rsp = detail_rsp(&mut world);
+        assert_eq!(rsp.param, 5);
+        let detail = rsp.detail_data.unwrap();
         assert_eq!((detail.uid, detail.nickname.as_str()), (other.0, "Aether"));
         assert_eq!(
             (detail.is_friend, detail.remark_name.as_str()),
@@ -624,10 +672,65 @@ mod tests {
     }
 
     #[test]
+    fn a_detail_carries_the_published_profile_figures() {
+        let (world, _) = world_with_player();
+        let mut found = entry(100_000_002, "Aether", true);
+        found.brief.stats = vec![
+            stat(SHOW_CONSTELLATIONS, 1),
+            stat(FINISHED_ACHIEVEMENTS, 431),
+            stat(TOWER_FLOOR, 12),
+            stat(TOWER_LEVEL, 3),
+            stat(TOWER_STARS, 36),
+            stat(MAX_FRIENDSHIP_AVATARS, 17),
+        ];
+        found.brief.home = Some(PlayerHomeBrief {
+            enter_option: FriendEnterHomeOption::DIRECT.0 as u32,
+            ..PlayerHomeBrief::default()
+        });
+        found.brief.show_avatars = vec![ShowAvatar {
+            avatar_id: 10_000_021,
+            constellations: 2,
+            element: ElementType::Fire as u32,
+            ..ShowAvatar::default()
+        }];
+
+        let detail = social_detail(&world, &found);
+
+        assert!(detail.is_show_constellation_num);
+        assert_eq!(detail.finish_achievement_num, 431);
+        assert_eq!(
+            (detail.tower_floor_index, detail.tower_level_index),
+            (12, 3)
+        );
+        assert_eq!(detail.tower_star_count, 36);
+        assert_eq!(detail.friendship_max_count, 17);
+        assert_eq!(
+            detail.friend_enter_home_option,
+            FriendEnterHomeOption::DIRECT
+        );
+        let shown = &detail.show_avatar_info_list[0];
+        assert_eq!((shown.talent_level, shown.avatar_element_type), (2, 1));
+    }
+
+    #[test]
+    fn a_registered_hook_reaches_the_players_own_detail() {
+        let (mut world, player) = world_with_player();
+        let add = |_: &World, _: Entity, brief: &mut PlayerBrief| {
+            brief.stats.push(stat(FINISHED_ACHIEVEMENTS, 9));
+        };
+        world.insert_resource(BriefHooks(vec![add]));
+
+        let own = GetPlayerSocialDetailReq { uid: UID.0, ..GetPlayerSocialDetailReq::default() };
+        on_get_social_detail(&mut world, &ctx(player), own);
+
+        let detail = detail_rsp(&mut world).detail_data.unwrap();
+        assert_eq!(detail.finish_achievement_num, 9);
+    }
+
+    #[test]
     fn a_detail_carries_the_published_stygian_onslaught_record() {
         let (world, _) = world_with_player();
         let mut found = entry(100_000_002, "Aether", true);
-        let stat = |kind, value| BriefStat { kind, value, ..BriefStat::default() };
         found.brief.stats = vec![
             stat(SHOW_AVATAR_DETAILS, 1),
             stat(LEY_LINE_SCHEDULE_ID, 5_269_013),
@@ -662,7 +765,7 @@ mod tests {
         let (mut world, player) = world_with_player();
         let request = SocialRequest::Briefs {
             uids: vec![Uid(100_000_009)],
-            purpose: BriefPurpose::Detail,
+            purpose: BriefPurpose::Detail { param: 0 },
         };
 
         let empty = Ok(SocialReply::Briefs(Vec::new()));

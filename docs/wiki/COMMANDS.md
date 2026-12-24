@@ -90,16 +90,31 @@ Targets an online player.
 
 Permissions: `command.areaexplore`, `command.areaexplore.others`.
 
-## avatar
+## artifact
 
-Give a player an avatar, or set the level of one they own.
+Give a player an artifact with chosen stats.
 
-- `avatar add <player> <avatar>`: Give the player an avatar they do not own yet.
-- `avatar level <player> <avatar> <level>`: Set an owned avatar's level, raising its ascension as needed.
+- `artifact give <player> <artifact> <main_stat> [sub_stats...] [lv=<level>]`: Give one artifact with a main stat id and one sub stat id for each roll, upgrades included.
+
+Named parameters:
+
+- `lv=<level>` or `level=<level>`: The level shown in the bag. Defaults to 0.
 
 Targets an online player.
 
-Permissions: `command.avatar`, `command.avatar.add`, `command.avatar.level`, `command.avatar.others`.
+Permissions: `command.artifact`, `command.artifact.give`, `command.artifact.others`.
+
+## avatar
+
+Give a player an avatar, or set the levels of one they own.
+
+- `avatar add <player> <avatar>`: Give the player an avatar they do not own yet.
+- `avatar level <player> <avatar> <level>`: Set an owned avatar's level, raising its ascension as needed.
+- `avatar skill <player> <avatar> <normal> <elemental> <burst>`: Set an owned avatar's normal attack, elemental skill and burst levels for free.
+
+Targets an online player.
+
+Permissions: `command.avatar`, `command.avatar.add`, `command.avatar.level`, `command.avatar.skill`, `command.avatar.others`.
 
 ## chatban
 
@@ -281,7 +296,13 @@ Permissions: `command.gcg`, `command.gcg.week`, `command.gcg.level`, `command.gc
 
 Give an item to a player.
 
-- `give <player> <item> [count]`
+- `give <player> <item> [count] [lv=<level>] [asc=<ascension>] [r=<refinement>]`
+
+Named parameters:
+
+- `lv=<level>` or `level=<level>`: The level of a given weapon, whose player must be online. Defaults to 1.
+- `asc=<ascension>` or `ascension=<ascension>`: The ascension of a given weapon. Defaults to the lowest that allows its level.
+- `r=<refinement>` or `refinement=<refinement>`: The refinement rank of a given weapon. Defaults to 1.
 
 Aliases: `g`.
 

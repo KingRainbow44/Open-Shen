@@ -4,15 +4,21 @@ use std::sync::{Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
 use bevy_ecs::query::QueryState;
-#[cfg(feature = "feature-activity")]
-use open_shen_common::proto::BriefStat;
-use open_shen_common::proto::{PlayerBrief, PlayerHomeBrief, ShowAvatarBlobs};
+#[cfg(feature = "feature-achievement")]
+use open_shen_common::FINISHED_ACHIEVEMENTS;
+#[cfg(feature = "feature-home")]
+use open_shen_common::proto::PlayerHomeBrief;
+use open_shen_common::proto::{PlayerBrief, ShowAvatarBlobs};
 #[cfg(feature = "feature-activity")]
 use open_shen_common::{LEY_LINE_BEST_TIME_S, LEY_LINE_DIFFICULTY, LEY_LINE_SCHEDULE_ID};
+#[cfg(feature = "feature-tower")]
+use open_shen_common::{TOWER_FLOOR, TOWER_LEVEL, TOWER_STARS};
 use open_shen_ecs::prelude::{
     Component, Entity, IntoScheduleConfigs, Phase, PlayerIndex, PlayerPhase, PlayerUid, Registrar,
     With, World,
 };
+#[cfg(feature = "feature-achievement")]
+use open_shen_feature_achievement::{AchievementMoved, achievement::state::finished_count};
 #[cfg(feature = "feature-activity")]
 use open_shen_feature_activity::activities::ley_line::ley_line_profile;
 #[cfg(feature = "feature-activity")]
@@ -27,8 +33,10 @@ use open_shen_feature_social::call::{
     self as social, BriefEntry, ChatBody, Deal, FriendRecord, RecentChat, SocialCall, SocialPush,
     SocialReply, SocialRequest,
 };
-use open_shen_feature_social::profile;
 use open_shen_feature_social::profile::showcase::{self, ShowcaseChanged};
+use open_shen_feature_social::profile::{self, AddFigures, BriefHooks, stat};
+#[cfg(feature = "feature-tower")]
+use open_shen_feature_tower::tower_profile;
 use open_shen_player_core::basic::props::PlayerProp;
 use open_shen_player_core::event::{PlayerEvent, PlayerEventKind};
 use open_shen_proto::game::ShowAvatarInfo;
@@ -60,7 +68,13 @@ pub(crate) fn register(r: &mut Registrar) {
         r.on_intent(fetch_friend_briefs);
     }
 
+    r.init_world(|world, _| {
+        world.resource_mut::<BriefHooks>().0.extend(brief_hooks());
+    });
+
     r.on_event::<ShowcaseChanged>(on_showcase_changed);
+    #[cfg(feature = "feature-achievement")]
+    r.on_event::<AchievementMoved>(on_achievement_moved);
     r.on_event::<PlayerEvent>(on_player_event);
     #[cfg(feature = "feature-home")]
     r.on_event::<FriendEnterHomeOptionChanged>(on_friend_option_changed);
@@ -445,12 +459,25 @@ fn on_showcase_changed(world: &mut World, changed: &ShowcaseChanged) {
     }
 }
 
+#[cfg(feature = "feature-achievement")]
+fn on_achievement_moved(world: &mut World, moved: &AchievementMoved) {
+    if let Some(player) = world.resource::<PlayerIndex>().get(moved.uid) {
+        mark_changed(world, player);
+    }
+}
+
 fn on_player_event(world: &mut World, event: &PlayerEvent) {
     let republish = matches!(
         event.kind,
         PlayerEventKind::ProfileChanged { .. }
             | PlayerEventKind::LevelUp { .. }
             | PlayerEventKind::WorldLevelChanged { .. }
+            | PlayerEventKind::AvatarLevelUp { .. }
+            | PlayerEventKind::TalentUnlocked { .. }
+            | PlayerEventKind::ElementChanged { .. }
+            | PlayerEventKind::FetterLevelUp { .. }
+            | PlayerEventKind::CostumeChanged { .. }
+            | PlayerEventKind::DungeonFinished { .. }
             | PlayerEventKind::PropChanged {
                 prop: PlayerProp::MpSettingType | PlayerProp::IsMpModeAvailable,
                 ..
@@ -526,14 +553,40 @@ fn publish_brief(world: &mut World, player: Entity) {
 
 /// Fills the mp brief, reading the mode availability at publish time.
 fn brief_of(world: &World, player: Entity) -> PlayerBrief {
-    let mut brief = PlayerBrief {
+    PlayerBrief {
         mp_available: mp_mode_available(world, player).is_ok(),
-        home: home_brief(world, player),
         ..profile::brief(world, player)
-    };
-    add_ley_line_stats(world, player, &mut brief);
+    }
+}
 
-    brief
+/// The figures of the features built in.
+fn brief_hooks() -> Vec<AddFigures> {
+    vec![
+        #[cfg(feature = "feature-achievement")]
+        add_achievement_stat,
+        #[cfg(feature = "feature-tower")]
+        add_tower_stats,
+        #[cfg(feature = "feature-activity")]
+        add_ley_line_stats,
+        #[cfg(feature = "feature-home")]
+        add_home_brief,
+    ]
+}
+
+#[cfg(feature = "feature-achievement")]
+fn add_achievement_stat(world: &World, player: Entity, brief: &mut PlayerBrief) {
+    let finished = finished_count(world, player);
+    brief.stats.push(stat(FINISHED_ACHIEVEMENTS, finished));
+}
+
+#[cfg(feature = "feature-tower")]
+fn add_tower_stats(world: &World, player: Entity, brief: &mut PlayerBrief) {
+    let tower = tower_profile(world, player);
+    brief.stats.extend([
+        stat(TOWER_FLOOR, tower.floor_index),
+        stat(TOWER_LEVEL, tower.level_index),
+        stat(TOWER_STARS, tower.stars),
+    ]);
 }
 
 /// The Stygian Onslaught record a friend's `SocialDetail` carries at 37 to 39.
@@ -542,7 +595,6 @@ fn add_ley_line_stats(world: &World, player: Entity, brief: &mut PlayerBrief) {
     let Some(record) = ley_line_profile(world, player) else {
         return;
     };
-    let stat = |kind, value| BriefStat { kind, value, ..BriefStat::default() };
     brief.stats.extend([
         stat(LEY_LINE_DIFFICULTY, record.difficulty),
         stat(LEY_LINE_BEST_TIME_S, record.best_time_s),
@@ -550,26 +602,18 @@ fn add_ley_line_stats(world: &World, player: Entity, brief: &mut PlayerBrief) {
     ]);
 }
 
-#[cfg(not(feature = "feature-activity"))]
-fn add_ley_line_stats(_: &World, _: Entity, _: &mut PlayerBrief) {}
-
 /// Fills the home brief, as far as an offline owner's visit reads it.
 #[cfg(feature = "feature-home")]
-fn home_brief(world: &World, player: Entity) -> Option<PlayerHomeBrief> {
+fn add_home_brief(world: &World, player: Entity, brief: &mut PlayerBrief) {
     let unlock = world.get::<HomeUnlock>(player);
     let option = unlock
         .map(|unlock| unlock.friend_option)
         .unwrap_or_default();
 
-    Some(PlayerHomeBrief {
+    brief.home = Some(PlayerHomeBrief {
         enter_option: option.0 as u32,
         ..PlayerHomeBrief::default()
-    })
-}
-
-#[cfg(not(feature = "feature-home"))]
-fn home_brief(_: &World, _: Entity) -> Option<PlayerHomeBrief> {
-    None
+    });
 }
 
 /// Multi keeps the brief latest in login epoch, then count, whatever the clock says.
@@ -645,6 +689,7 @@ mod tests {
 
         let registry = testing::registry();
         let mut world = testing::world(&registry, HOST);
+        world.insert_resource(BriefHooks(brief_hooks()));
         let host = testing::player(&mut world, &registry, HOST, SceneKind::BigWorld);
         let direct = FriendEnterHomeOption::DIRECT;
         let unlock = HomeUnlock { friend_option: direct, ..HomeUnlock::default() };
@@ -693,7 +738,7 @@ mod tests {
             SocialRequest::Remark { other: LOW, remark: String::new() },
             SocialRequest::Briefs {
                 uids: vec![LOW],
-                purpose: open_shen_feature_social::call::BriefPurpose::Detail,
+                purpose: open_shen_feature_social::call::BriefPurpose::Detail { param: 0 },
             },
             SocialRequest::PullRecent,
         ];

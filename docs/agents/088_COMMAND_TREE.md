@@ -1819,3 +1819,13 @@ booth`, `wintercamp snowman`), an amount or percent (`areaexplore <points|N%>`),
 - [12-10-2026] (13:13:11) `feat/quest-state-verbs` adds `tp <player> scene <scene>` (the scene's
   born point, `TeleportOp.born = 6`, leaving field 5 to `to_uid`). The `<location>` rewrite of `tp`
   keeps the `scene` literal beside it.
+- [12-23-2026] (17:46:00) `feat/contributed-changes` adds three console forms. `give` takes the named
+  `lv`, `asc` and `r` for a weapon and then builds a `GrantWeaponOp` (an op of its own, since a game
+  older than it would give the item without the stats; the router asks for an update instead). It
+  needs an online player, as an offline grant carries no stats. `artifact give <player> <artifact>
+  <main_stat> [sub_stats...] [lv=]` and `avatar skill <player> <avatar> <normal> <elemental>
+  <burst>` are player-core world commands, so they need no op. All three refuse what the game could
+  not produce, all or nothing. New nodes: `command.artifact.give`, `command.avatar.skill`; `give`
+  keeps `command.give`. Their text is in `command-give.ftl`, `command-artifact.ftl`,
+  `command-avatar.ftl` and `admin.ftl`. Unit tests cover the rules (`item/exact.rs`,
+  `avatar/skill/mod.rs`); the bag and talents pages are ACC-394 to ACC-396.

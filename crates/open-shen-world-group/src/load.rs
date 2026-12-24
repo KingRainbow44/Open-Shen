@@ -42,7 +42,7 @@ use crate::persist::{
     respawn_saved_monsters,
 };
 use crate::proto::GroupStateCompBin;
-use crate::records::{GroupRecords, replaceable};
+use crate::records::{GroupRecords, recover_oneoff_loot, replaceable};
 use crate::scripts::timer::{cancel_group_timers, has_group_timer};
 use crate::scripts::vm::{RunningLua, ScriptVm, lua_running, with_vm};
 use crate::scripts::{GroupLoadMesh, SceneGroups, SceneScripts};
@@ -923,6 +923,7 @@ fn spawn_restored(
         }
     }
 
+    recover_oneoff_loot(world, group);
     let restored = world.resource::<GroupLoadHooks>().restored.clone();
     for hook in restored {
         hook(world, group);
@@ -3088,6 +3089,55 @@ suites = { { rand_weight = 100 }, { rand_weight = 100, ban_refresh = true } }
                 .last_refresh,
             now
         );
+    }
+
+    const ONEOFF_LOOT: &str = r#"
+gadgets = {
+    { config_id = 1, gadget_id = 1, pos = { x = 150, y = 0, z = 150 }, level = 1, isOneoff = true },
+    { config_id = 2, gadget_id = 1, pos = { x = 150, y = 0, z = 150 }, level = 1, isOneoff = true },
+    { config_id = 3, gadget_id = 1, pos = { x = 150, y = 0, z = 150 }, level = 1 },
+    { config_id = 4, gadget_id = 1, pos = { x = 150, y = 0, z = 150 }, level = 1, isOneoff = true },
+}
+init_config = { suite = 1 }
+suites = { { gadgets = { 1, 2, 3, 4 }, rand_weight = 100 } }
+"#;
+
+    /// Refreshes a save with chests 1 and 3 opened, 2 picked and 4 removed by a script.
+    ///
+    /// Answers its one-off records.
+    fn oneoffs_of_an_old_save(entry: &str) -> Vec<u32> {
+        let groups = [(1, NEAR, ONEOFF_LOOT)];
+        let (mut harness, scene) = harness(&groups, &[(1, entry)], GroupLoadConfig::default());
+        let group = harness.load(scene, 1);
+        let now = harness.world.resource::<WallClock>().now();
+        let mut records = harness.world.get_mut::<GroupRecords>(group).unwrap();
+        records.opened_chests.extend([ConfigId(1), ConfigId(3)]);
+        records.gather_refresh.insert(ConfigId(2), now);
+        let gone = [1, 2, 3, 4].map(|config| (MemberKind::Gadget, ConfigId(config)));
+        records.dead.extend(gone);
+        unload_group(&mut harness.world, group, UnloadReason::OutOfRange);
+        harness.settle();
+        harness.advance(secs(301));
+
+        let group = harness.load(scene, 1);
+
+        let records = harness.world.get::<GroupRecords>(group).unwrap();
+        assert!(records.dead.is_empty() && records.opened_chests.is_empty());
+        let oneoffs = records.oneoff_dead.keys();
+
+        oneoffs.map(|(_, config)| config.0).collect()
+    }
+
+    #[test]
+    fn a_refresh_keeps_loot_taken_before_its_script_said_oneoff() {
+        assert_eq!(oneoffs_of_an_old_save("refresh_id = 1"), [1, 2]);
+    }
+
+    #[test]
+    fn an_old_save_recovers_no_oneoffs_where_the_entry_version_forgets_them() {
+        let entry = "refresh_id = 1, \
+            is_replaceable = { value = true, version = 1, new_bin_only = false }";
+        assert!(oneoffs_of_an_old_save(entry).is_empty());
     }
 
     #[test]

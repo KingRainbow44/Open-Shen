@@ -352,9 +352,13 @@ pub(crate) fn ability_tables() -> AbilityTables {
             }],
         )
         .unwrap(),
+        server_value_keys: [key_hash(SERVER_VALUE)].into(),
         ..AbilityTables::default()
     }
 }
+
+/// The one `SGV_` key the test configs name.
+pub(crate) const SERVER_VALUE: &str = "SGV_Test_Charge";
 
 /// The feature tag group of the test avatar and monster rows.
 pub(crate) const FEATURE_GROUP: u32 = 10_000_002;
@@ -437,7 +441,6 @@ fn monster_tables() -> MonsterTables {
         id: MONSTER,
         combat_config_hash: PathHash(2),
         feature_tag_group_id: FEATURE_GROUP,
-        security_level: "BOSS".to_owned(),
         ..MonsterRow::default()
     };
     let affix = |id, name: &str, pre_add| MonsterAffixRow {

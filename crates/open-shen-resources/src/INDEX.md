@@ -477,7 +477,8 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   key), `TransPointRewardRow`
   (`TransPointRewardConfigData`, keyed by scene and point, with its groups and unlock areas),
   `MapAreaRow` and `MapAreaState`, the 7.2 `MapLayerRow` (its floor), `MapLayerFloorRow` (its group)
-  and `MapLayerGroupRow` (its area list),
+  and `MapLayerGroupRow` (its area list), `MapTagRow` (`MapTagDataConfigData`, a region switcher
+  entry and its city),
   `TeamResonanceRow` with `min_counts` and `TeamResonanceCond`, `HexenzirkelTopicRow` keyed by
   avatar id,
   `SceneTagRow` with `isSkipLoading` and `SceneTagCond`, `LevelTagRow`, `LevelTagGroupsRow` and

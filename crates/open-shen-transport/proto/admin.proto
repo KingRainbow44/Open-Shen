@@ -21,6 +21,15 @@ message GrantItemsOp {
   repeated open_shen.common.ItemCount items = 1;
 }
 
+// An op of its own, as a game older than it would give the item without the stats
+message GrantWeaponOp {
+  uint32 item_id = 1;
+  uint32 count = 2;
+  uint32 level = 3;
+  optional uint32 ascension = 4;  // unset: the lowest that allows the level
+  uint32 refinement_rank = 5;     // as shown, from 1
+}
+
 // scene_id 0: the current scene; born: the scene's born point, x, y and z unread
 message TeleportOp {
   uint32 scene_id = 1;
@@ -191,6 +200,7 @@ message AdminOp {
     ResetAvatarRename reset_avatar_rename = 20;               // appended as an offline op
     WorldMembersOp world_members = 21;                        // what @w means, read by the router
     TeleportToPlayerOp teleport_to_player = 22;
+    GrantWeaponOp grant_weapon = 23;
   }
 }
 

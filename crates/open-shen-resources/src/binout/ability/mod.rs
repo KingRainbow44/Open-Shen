@@ -5,9 +5,10 @@ pub(crate) mod global_combat;
 pub(crate) mod group;
 mod non_action;
 pub(crate) mod predicate;
+mod server_keys;
 pub(crate) mod site;
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::mem;
 use std::sync::Arc;
 
@@ -69,6 +70,8 @@ pub struct AbilityTables {
     /// By `resistanceListID`.
     pub state_resistances: Table<StateResistanceRow>,
     pub special_overrides: SpecialOverrides,
+    /// The hashes of the `SGV_` names in the configs, a client's key carrying no name.
+    pub server_value_keys: HashSet<AbilityKey>,
 }
 
 impl AbilityTables {
@@ -127,6 +130,11 @@ impl AbilityTables {
             SpecialOverrides::from_rows(ABILITY_OVERRIDE_EXCEL, rows)
         });
 
+        let server_value_keys = server_keys::load(pack).unwrap_or_else(|error| {
+            errors.push(error);
+            HashSet::new()
+        });
+
         if !errors.is_empty() {
             return Err(errors);
         }
@@ -146,6 +154,7 @@ impl AbilityTables {
             element_coeffs,
             state_resistances,
             special_overrides,
+            server_value_keys,
         })
     }
 

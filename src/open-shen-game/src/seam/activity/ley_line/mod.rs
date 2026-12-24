@@ -1,5 +1,7 @@
 //! The ley line challenge: team confirm into its dungeon, reliquary claims and settled fights.
 
+mod context;
+
 use std::collections::HashMap;
 use std::time::Duration;
 
@@ -48,6 +50,7 @@ pub(in crate::seam) fn register(r: &mut Registrar) {
     r.on_request(take_reliquary_reward);
     r.on_event(on_challenge_started);
     r.on_event(on_dungeon_settled);
+    r.on_event(context::on_arrived);
 }
 
 /// The scene clock at the first challenge start of the instance's current attempt.
@@ -317,8 +320,8 @@ mod tests {
     use open_shen_player_core::item;
     use open_shen_proto::Command;
     use open_shen_proto::game::{
-        LeyLineChallengeSetReliquaryReq, LeyLineChallengeSetReliquaryRsp,
-        LeyLineChallengeSettleNotify,
+        LeyLineChallengeContextNotify, LeyLineChallengeSetReliquaryReq,
+        LeyLineChallengeSetReliquaryRsp, LeyLineChallengeSettleNotify, LeyLineChallengeStage,
     };
     use open_shen_resources::{
         ActivityTables, ConstValueRow, ConstValues, CountRange, DropEntry, DropRow, DropTables,
@@ -326,11 +329,12 @@ mod tests {
         LeyLineReliquaryDropRow, LeyLineReliquaryRow, LeyLineScheduleRow, LeyLineTables, LocalTime,
         MaterialRow, NewActivityRow, NewActivityType, ResourcePack, Table, TypeName,
     };
-    use open_shen_types::{ClientSeq, DropId, ItemId, ItemType, Uid, UnixMillis};
+    use open_shen_types::{ClientSeq, DropId, ItemId, ItemType, SceneId, Uid, UnixMillis};
     use open_shen_world_dungeon::{
         DungeonDef, FailReason, PlayerSettle, PlayerStats, SettleResult,
     };
-    use open_shen_world_scene::enter::{ScenePresence, leave_world};
+    use open_shen_world_scene::enter::{ScenePresence, TransferReason, leave_world};
+    use open_shen_world_scene::events::TransferFinished;
     use open_shen_world_scene::kind::SceneKind;
     use open_shen_world_scene::scene::despawn_scene;
 
@@ -381,7 +385,11 @@ mod tests {
             ..ActivityTables::default()
         });
 
-        let dungeon = DungeonRow { id: DUNGEON, ..DungeonRow::default() };
+        let dungeon = DungeonRow {
+            id: DUNGEON,
+            dungeon_type: "DUNGEON_LEY_LINE_CHALLENGE".to_owned(),
+            ..DungeonRow::default()
+        };
         let domain = |id, statue_drop| DungeonRow {
             id,
             statue_cost_id: RESIN,
@@ -840,6 +848,62 @@ mod tests {
             kind: SceneKind::Dungeon,
         };
         fixture.world.entity_mut(fixture.owner).insert(presence);
+    }
+
+    /// The contexts sent to the owner once a transfer to the scene they stand in is done.
+    fn contexts(fixture: &mut Fixture) -> Vec<LeyLineChallengeContextNotify> {
+        let arrived = TransferFinished {
+            uid: OWNER,
+            scene_id: SceneId(30_002),
+            reason: TransferReason::DungeonEnter,
+        };
+        context::on_arrived(&mut fixture.world, &arrived);
+
+        let sent = fixture.world.resource_mut::<Outbox>().take();
+        let to_owner = sent.into_iter().filter(|out| out.to == to_owner());
+
+        to_owner
+            .filter_map(|out| LeyLineChallengeContextNotify::try_from(out.packet).ok())
+            .collect()
+    }
+
+    #[test]
+    fn every_arrival_in_the_arena_sends_the_context_the_exit_button_reads() {
+        let mut fixture = fixture();
+        stand_in_fight(&mut fixture);
+        let hard = LeyLineFight { difficulty: 3, ..fight() };
+        let scene = fixture.scene;
+        fixture
+            .world
+            .entity_mut(scene)
+            .insert(ActivityDungeon::LeyLine(hard));
+
+        let confirmed = contexts(&mut fixture);
+        let again = contexts(&mut fixture);
+
+        assert_eq!(confirmed.len(), 1);
+        assert_eq!(confirmed[0].stage, LeyLineChallengeStage::PREPARE);
+        assert_eq!(
+            (confirmed[0].difficulty, confirmed[0].owner_uid),
+            (3, OWNER.0)
+        );
+        assert_eq!(confirmed[0].player_list.len(), 1);
+        assert_eq!(again, confirmed);
+    }
+
+    #[test]
+    fn an_arena_without_a_fight_gets_a_context_and_a_place_outside_none() {
+        let mut fixture = fixture();
+        let outside = contexts(&mut fixture);
+        stand_in_fight(&mut fixture);
+        let scene = fixture.scene;
+        fixture.world.entity_mut(scene).remove::<ActivityDungeon>();
+
+        let bare = contexts(&mut fixture);
+
+        assert!(outside.is_empty());
+        let difficulties: Vec<u32> = bare.iter().map(|context| context.difficulty).collect();
+        assert_eq!(difficulties, [1]);
     }
 
     #[test]

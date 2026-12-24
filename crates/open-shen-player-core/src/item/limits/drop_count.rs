@@ -208,7 +208,7 @@ where
         return Some(format!("limit type {limit} handed out its count"));
     }
 
-    if !source_admits(control.source, limit) {
+    if !control.source.admits(limit) {
         let source = control.source;
         return Some(format!("given under {limit}, its row's source is {source}"));
     }
@@ -332,12 +332,6 @@ fn add_all<K: Hash + Eq + Copy + Send + Sync + 'static>(
     if let Some(held) = activity.and_then(|kind| counts.activities.get_mut(kind)) {
         add(&mut held.counts, key, rolls);
     }
-}
-
-/// Whether the source may hand out the limit type, and a roll under none passes.
-fn source_admits(source: ItemLimitType, limit: ItemLimitType) -> bool {
-    [ItemLimitType::NONE, ItemLimitType::GM, source].contains(&limit)
-        || source == ItemLimitType::NONE
 }
 
 /// The first begin after `last` has been reached.

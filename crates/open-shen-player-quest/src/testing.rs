@@ -30,8 +30,8 @@ use open_shen_resources::{
     QuestGlobalVarRow, QuestResCollectionRow, QuestTables, QuickLaunchRow, RandomElemRow,
     RandomEntranceRow, RandomQuestCond, RandomQuestContent, RandomQuestElem, RandomQuestRow,
     RandomTemplateRow, ResourcePack, RewardControlRow, RewardRow, ScenePoint, ScenePointKind,
-    ScenePoints, SceneRow, SceneTables, SubQuestRow, Table, TransPointType, TribalChapterRow,
-    TypeName, WeaponTables, WorldAreaRow, WorldAreaType,
+    ScenePoints, SceneRow, SceneTables, SceneTagRow, SubQuestRow, Table, TransPointType,
+    TribalChapterRow, TypeName, WeaponTables, WorldAreaRow, WorldAreaType,
 };
 use open_shen_types::{
     AvatarId, ChapterId, ClientSeq, ConfigId, DungeonId, ElementType, ItemCount, ItemId, ItemType,
@@ -2727,11 +2727,18 @@ fn scene_tables() -> SceneTables {
         map_areas: Table::from_rows("map areas", vec![map_area]).unwrap(),
         world_areas: Table::from_rows("world areas", vec![city_area]).unwrap(),
         cities: Table::from_rows("cities", vec![city]).unwrap(),
+        scene_tags: Table::from_rows("scene tags", scene_tag_rows()).unwrap(),
         map_layers: Table::from_rows("map layers", map_layer_rows()).unwrap(),
         map_layer_floors: Table::from_rows("floors", vec![map_layer_floor()]).unwrap(),
         map_layer_groups: Table::from_rows("groups", vec![map_layer_group()]).unwrap(),
         ..SceneTables::default()
     }
+}
+
+/// Tags 2153 and 2152 in the big world.
+fn scene_tag_rows() -> Vec<SceneTagRow> {
+    let tag = |id| SceneTagRow { id, scene_id: SceneId(3), ..SceneTagRow::default() };
+    vec![tag(2153), tag(2152)]
 }
 
 fn map_layer_rows() -> Vec<MapLayerRow> {

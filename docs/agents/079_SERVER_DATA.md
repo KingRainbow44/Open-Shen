@@ -558,6 +558,12 @@ another agent's entry except to add a dated line under it. Keep it to what such 
   133611645, so all 26 groups whose Lua writes a global var have a script, and 133403169 (block
   3403, on demand); scene 20302 gains its listed block 20302. Still missing: 133403174 and the new
   groups' triggers, regions and variables.
+- [12-23-2026] The 7.3 pack takes the scene files the scripts lack from the 7.3 client, which has
+  one per scene: scene 3 now lists every block its groups sit in (3719, 3720, 3722, 3723 and 3746 of
+  eastern Snezhnaya were left out, so 627 groups never loaded), and only scenes whose dungeons are
+  nothing but a fight have none. Still missing: the block and group scripts themselves, as above.
+- [12-23-2026] The chests of the newer groups are marked one-off and persistent, as official 3.4
+  marks 97% of its own; their scripts had lost both.
 
 ### Common Lua module bodies
 
@@ -711,6 +717,13 @@ another agent's entry except to add a dated line under it. Keep it to what such 
   of group 133601030 (placed at state 0, The Chef's Tale) opens nothing (QST-286). To confirm
   each, hit the unlit pot with Pyro and read `GadgetStateNotify` (down, 4303) to 201: one hit per
   gadget id. The Fontaine stoves 70330521 and 70330585 have no lighting action and need no row.
+- `[12-23-2026]` The 7.3 pack infers the controller of 62 newer gadgets from the values their
+  abilities send: fire basins, bonfires and stoves (73176045, 73176095 to 73176098, 70331421), the
+  gather crystals 70540087, 70540089 and 70590084, the sponge plants, Snezhnaya's snowball
+  launchers, the undersea fish cannon and the relic ball receivers. Still missing, because the
+  values say too little: the relic balls themselves (70801005, 70801008 to 70801010), the
+  reposition triggers (70801038), the moon towers (`SceneObj_Pohjola_Property_Ani_Prop_MoonTowerPrefab_01`),
+  the flytrap 73045189 and the battle golems (70292225, 70292303, 73019109, 73019120, 73019163).
 
 ### Vision level grid widths and ranges
 

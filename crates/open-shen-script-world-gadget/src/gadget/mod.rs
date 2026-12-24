@@ -1319,9 +1319,9 @@ mod tests {
         let tree = harness.gadget(loaded, 1).unwrap();
         let picked = harness.gadget(loaded, 3).unwrap();
 
-        execute_gadget_lua(&mut harness.world, tree, [0, 0, 0]);
+        execute_gadget_lua(&mut harness.world, tree, None, [0, 0, 0]);
         set_state(&mut harness.world, picked, 201).unwrap();
-        execute_gadget_lua(&mut harness.world, tree, [0, 0, 0]);
+        execute_gadget_lua(&mut harness.world, tree, None, [0, 0, 0]);
 
         assert_eq!(harness.log(), ["2,3", "2"]);
     }

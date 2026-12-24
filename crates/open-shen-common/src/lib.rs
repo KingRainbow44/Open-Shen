@@ -132,12 +132,25 @@ pub const LEY_LINE_DIFFICULTY: u32 = 2;
 pub const LEY_LINE_BEST_TIME_S: u32 = 3;
 pub const LEY_LINE_SCHEDULE_ID: u32 = 4;
 
+/// `BriefStat` kind of the showcase's constellation counts: 1 shown, 0 hidden.
+pub const SHOW_CONSTELLATIONS: u32 = 5;
+
+/// `BriefStat` kinds of the lifetime and Spiral Abyss figures a friend's profile shows.
+pub const FINISHED_ACHIEVEMENTS: u32 = 6;
+pub const TOWER_FLOOR: u32 = 7;
+pub const TOWER_LEVEL: u32 = 8;
+pub const TOWER_STARS: u32 = 9;
+pub const MAX_FRIENDSHIP_AVATARS: u32 = 10;
+
+/// The figure of a kind, 0 when the brief carries none.
+pub fn brief_stat(brief: &proto::PlayerBrief, kind: u32) -> u32 {
+    let found = brief.stats.iter().find(|stat| stat.kind == kind);
+
+    found.map_or(0, |stat| stat.value)
+}
+
 pub fn shows_avatar_details(brief: &proto::PlayerBrief) -> bool {
-    let stat = brief
-        .stats
-        .iter()
-        .find(|stat| stat.kind == SHOW_AVATAR_DETAILS);
-    stat.is_some_and(|stat| stat.value != 0)
+    brief_stat(brief, SHOW_AVATAR_DETAILS) != 0
 }
 
 impl From<Vec3> for proto::VecBin {

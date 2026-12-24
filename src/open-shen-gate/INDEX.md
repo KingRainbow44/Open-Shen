@@ -58,7 +58,7 @@ detection, the per-version decode and encode, limits and the operator protocol c
   check skipped).
 - `src/routing/login.rs`: `PlayerLoginReq`: token and `target_uid` checks, the session's fields
   overwritten (the client's transfer fields pass unless `zero_fresh_transfer_fields`), node's
-  `login.begin`, the open batch (`TunnelSessionOpen` with uid, account, epoch, current peer
+  `login.begin`, a refusal with a new deadline, the open batch (`TunnelSessionOpen` with uid, account, epoch, current peer
   address, the ticket's client version, the detected protocol version's name, the hash of the
   session's combo token as `operator_key` and the session's trace, the login, then parked
   packets),
@@ -68,10 +68,12 @@ detection, the per-version decode and encode, limits and the operator protocol c
   or transfer deadline, the cached token response and login, parked packets), `RoutingDeps`
   (broker, connector, keys, every tunnel handed out per game until its own `Lost`, the last lost
   incarnation for node's DOWN), `TunnelInput`, `Grant`; test harness.
+- `src/routing/no_game.rs`: The token step's wait of up to 5 s for node to list a live game, the
+  `STOP_SERVER` refusal with the client's stop dialog in its language, and that language's `Locale`.
 - `src/routing/refuse.rs`: `Refusal`; sdk's ban to `BLACK_UID` and its other refusals, failure
   and unreadable replies to `ACCOUNT_VEIRFY_ERROR`, a ban's end time and reason from sdk or dbgate
   (`ban_end_time`, a permanent ban 50 years out), which broker errors are retried, dbgate's
-  deleted player to `ACCOUNT_VEIRFY_ERROR`, node outcomes to `PlayerLoginRsp` retcodes, KCP close
+  deleted player to `ACCOUNT_VEIRFY_ERROR`, node outcomes to `PlayerLoginRsp` refusals, KCP close
   causes to the reason the game is told, metric labels.
 - `src/routing/report.rs`: `follow_load` (session count and `Draining` into the presence load
   report), `watch_presence` (shut down when superseded), the `drain` hook (`GoAway`, presence
@@ -83,8 +85,9 @@ detection, the per-version decode and encode, limits and the operator protocol c
   depth sampled each second.
 - `src/routing/token.rs`: `GetPlayerTokenReq`: field checks, the claimed account set on the
   session, sdk's `G.sdk.token.verify` (an unreached sdk asked again every second, `FAIL` once
-  the retry window ends, before KCP's idle close), dbgate's uid, the seed exchange or plain
-  seed, the response, the key switch, repeats answered from the cached response.
+  the retry window ends, before KCP's idle close), dbgate's uid beside `no_game`'s wait, the
+  seed exchange or plain seed, the response, the key switch, repeats answered from the cached
+  response.
 - `src/routing/transfer.rs`: `SessionTransfer`: node's `login.begin` for the host or home owner
   (a fresh login back to one's own uid) retried while the old game is still online, the open on
   the target game with the cached login replayed, `TransferFailed` at 30 s.
