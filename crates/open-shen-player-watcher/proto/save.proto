@@ -19,6 +19,15 @@ message WatcherCompBin {
   repeated uint32 taken_world_watcher = 9;
 }
 
+// The `player-watcher/legends` part, every list ascending ids.
+message LegendsBin {
+  repeated uint32 seen = 1;
+  repeated uint32 taken_rewards = 2;
+  // What the page showed once, so it draws no new mark again.
+  repeated uint32 viewed = 3;
+  repeated uint32 viewed_rewards = 4;
+}
+
 message WatcherProgressBin {
   // The `WatcherKind` code.
   uint32 kind = 1;

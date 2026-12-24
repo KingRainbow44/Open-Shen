@@ -1,5 +1,6 @@
 //! Global watchers: this crate's own rows, live while their predicates hold.
 
+pub mod legend;
 pub mod push_tips;
 pub(crate) mod world_watcher;
 

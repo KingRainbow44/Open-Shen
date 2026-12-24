@@ -38,6 +38,9 @@ Sources of `open-shen-player-watcher`. Owners add their watchers on `Login`; the
   stage is in `params[1]`, then sets progress to the lowest (`params[2]` 1, AND) or highest (2, OR)
   stage count; another logic code keeps the count only.
 - `event.rs`: `WatcherProgressed`, `PushTipsChanged`.
+- `global/legend.rs`: The Valiant Chronicles: the Local Legends met, `TakeLocalLegendRewardReq` against a
+  group's finished world watchers, `ViewLocalLegendReq`, `LocalLegendInfoNotify` and the
+  `player-watcher/legends` save part.
 - `global/mod.rs`: Global watchers: the login pass (official `onLogin`, every predicate kind as
   `checkGlobalWatcherPredicateConfig`), `on_quest_finished`, `on_current_avatar_changed` and
   `on_gcg_level_up` (official `onFinishQuest`, `onChangeAvatar`, `onGCGLevelUp`), `finish`
