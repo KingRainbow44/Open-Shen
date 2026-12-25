@@ -5573,6 +5573,9 @@ another agent's entry except to add a dated line under it. Keep it to what such 
   or region fills the map (racing group 420010001: worktop 1004 follows gadget 1001, region
   1005 gadget 1002), until a packet set confirms the key; a refuted pair or an unkeyed coinciding
   pair changes the loader's key.
+- [12-25-2026] The key is confirmed for gadgets: in the groups 420010002, 420020001 and 420020002 the
+  follower stands within 1 mm of the gadget `follow_entity` names, five times out of five, and no
+  other pair of members coincides. A region that follows stays unseen.
 
 ### Home blueprint cooldown slots
 
