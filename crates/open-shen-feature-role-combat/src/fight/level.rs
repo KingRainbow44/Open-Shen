@@ -48,7 +48,7 @@ pub(crate) fn roll_fights(
 
     let count = difficulty.fight_count.max(1);
     let mut fights = sample(&ordinary, count, rng);
-    if rng.chance(ELITE_PERCENT, 100) {
+    if rng.chance(ELITE_PERCENT, 100) && !elites.is_empty() {
         let others = usize::try_from(count - 1).unwrap_or(usize::MAX);
         fights.truncate(others);
         fights.extend(sample(&elites, 1, rng));
@@ -164,6 +164,18 @@ mod tests {
                 vec![OTHER_FIRST_LEVEL, ELITE_LEVEL],
             ])
         );
+    }
+
+    #[test]
+    fn a_round_without_an_elite_level_keeps_its_only_act() {
+        let tables = role_combat_tables();
+        let row = tables.difficulties.get(DIFFICULTY).unwrap();
+        let row = RoleCombatDifficultyRow { fight_count: 1, ..row.clone() };
+
+        for seed in 0..256 {
+            let fights = roll_fights(&tables, &row, 2, &mut WorldRng::from_seed(seed));
+            assert_eq!(fights, [SECOND_LEVEL], "seed {seed}");
+        }
     }
 
     #[test]
