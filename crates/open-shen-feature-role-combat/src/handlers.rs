@@ -16,6 +16,8 @@ use open_shen_resources::RoleCombatScheduleRow;
 use open_shen_types::{AvatarId, Retcode};
 use tracing::{debug, warn};
 
+use crate::event::chance::reserve_result;
+use crate::event::popup::{notify_effects, notify_results};
 use crate::fight::check_fight_team;
 use crate::record::{close_run, record_of};
 use crate::run::cast::{Cast, validate_cast};
@@ -40,9 +42,10 @@ pub(crate) fn notify_data(world: &mut World, player: Entity) {
     send(world, Recipient::Player(uid), notify);
 }
 
-/// The login burst's run, then the current season's detail (163).
+/// The login burst's run with its caches' effects, then the current season's detail (163).
 pub(crate) fn notify_login(world: &mut World, player: Entity) {
     notify_data(world, player);
+    notify_effects(world, player);
     notify_detail(world, player);
 }
 
@@ -369,6 +372,7 @@ pub(crate) fn change_coin(
     let Some(coin) = run.change_coin(delta)? else {
         return Ok(());
     };
+    let reserve = run.take_reserve();
 
     role_combat.set_changed();
 
@@ -382,6 +386,17 @@ pub(crate) fn change_coin(
     }
 
     notify_data(world, player);
+
+    reserve.map_or(Ok(()), |reserve| pay_reserve(world, player, reserve))
+}
+
+fn pay_reserve(world: &mut World, player: Entity, coin: u32) -> Result<(), Retcode> {
+    let reason = RoleCombatCoinChangeReason::CHANCE_EFFECT;
+    change_coin(world, player, i64::from(coin), reason)?;
+
+    let data = world.resource::<GameData>().0.clone();
+    let result = run(world, player).and_then(|run| reserve_result(run, data.role_combat(), coin));
+    notify_results(world, player, result.as_slice());
 
     Ok(())
 }

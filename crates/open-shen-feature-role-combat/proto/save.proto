@@ -90,6 +90,8 @@ message EffectsBin {
   uint32 sure_companion = 13;
   uint32 coin_reserve = 14;
   uint32 blessing_levels = 15;
+  uint32 marked = 16;
+  uint32 marked_coin = 17;
 }
 
 // The `feature-role-combat/record` part: the season's best run and the rewards taken for it.

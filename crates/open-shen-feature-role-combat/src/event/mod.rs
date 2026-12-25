@@ -3,12 +3,14 @@
 pub(crate) mod blessing;
 pub(crate) mod chance;
 pub(crate) mod handlers;
+pub(crate) mod popup;
 
 use open_shen_ecs::prelude::*;
 use open_shen_resources::{RoleCombatBuildTagRow, RoleCombatTables};
 use open_shen_types::Retcode;
 
 use crate::event::chance::open_chance;
+use crate::event::popup::CacheResult;
 use crate::fight::level::Act;
 use crate::run::cast::CastSource;
 use crate::run::{Run, RunState};
@@ -54,11 +56,14 @@ const CACHE: Event = Event::of(CardKind::Chance, PLAIN, PLAIN_OFFERS, 0);
 pub(crate) const RARE_CACHE: Event = Event::of(CardKind::Chance, RARE, 2, 40);
 
 /// How likely an event is each kind, among those that still have something to offer.
-const COMPANION_WEIGHT: u32 = 6;
+const COMPANION_WEIGHT: u32 = 15;
 const INVITATION_WEIGHT: u32 = 1;
-const BLESSING_WEIGHT: u32 = 4;
-const CACHE_WEIGHT: u32 = 2;
+const BLESSING_WEIGHT: u32 = 6;
+const CACHE_WEIGHT: u32 = 4;
 const RARE_CACHE_WEIGHT: u32 = 1;
+
+/// One paid companion event in this many gets External Audience Support.
+const SUPPORT_ODDS: u32 = 8;
 
 /// One event of the queue.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -284,6 +289,24 @@ impl Run {
         Ok(cost)
     }
 
+    /// The offered alternate that brings External Audience Support to the companion just opened.
+    pub(crate) fn roll_support(&self, rng: &mut WorldRng) -> Option<CastSource> {
+        let event = &self.events[self.opened()?];
+        let offered: Vec<_> = event
+            .cards
+            .iter()
+            .filter_map(|card| match card {
+                Card::Avatar(source) => Some((*source, 1)),
+                Card::Chance(_) | Card::Blessing(_) => None,
+            })
+            .collect();
+        if offered.is_empty() || !rng.chance(1, SUPPORT_ODDS) {
+            return None;
+        }
+
+        rng.pick_weighted(&offered).copied()
+    }
+
     /// How many cards `event` offers, and how many of them there are.
     pub(crate) fn candidates(&self, tables: &RoleCombatTables, event: &Event) -> (u32, u32) {
         let pool = match event.kind {
@@ -359,32 +382,32 @@ impl Run {
 
     /// Takes a card of the opened event, which leaves the queue.
     ///
-    /// Returns the card and the coin it adds or takes.
+    /// Returns the card and what it did, the coin still to pay.
     pub(crate) fn take_card(
         &mut self,
         tables: &RoleCombatTables,
         index: u32,
         rng: &mut WorldRng,
-    ) -> Result<(Card, i64), Retcode> {
+    ) -> Result<(Card, Vec<CacheResult>), Retcode> {
         let opened = self.opened().ok_or(Retcode::FAIL)?;
         let index = usize::try_from(index).map_err(|_| Retcode::FAIL)?;
         let card = *self.events[opened].cards.get(index).ok_or(Retcode::FAIL)?;
 
         self.close_event();
 
-        let coin = match card {
+        let results = match card {
             Card::Avatar(source) => {
                 self.join(source);
-                0
+                Vec::new()
             }
             Card::Chance(chance) => open_chance(self, tables, chance, rng),
             Card::Blessing(build) => {
                 self.builds.push(build);
-                0
+                Vec::new()
             }
         };
 
-        Ok((card, coin))
+        Ok((card, results))
     }
 
     /// Drops the opened event, its cost with it.
@@ -654,9 +677,10 @@ mod tests {
         let mut run = holding(CardKind::Avatar);
         run.open_event(&tables, 1, &mut rng()).unwrap();
 
-        let (card, coin) = run.take_card(&tables, 0, &mut rng()).unwrap();
+        let (card, results) = run.take_card(&tables, 0, &mut rng()).unwrap();
 
-        assert_eq!((card, coin), (Card::Avatar(CastSource::Own(ALTERNATE)), 0));
+        assert_eq!(card, Card::Avatar(CastSource::Own(ALTERNATE)));
+        assert!(results.is_empty());
         assert!(run.alternates.is_empty());
         assert!(
             run.principal
@@ -664,6 +688,21 @@ mod tests {
                 .any(|member| member.source == CastSource::Own(ALTERNATE))
         );
         assert_eq!((run.events.len(), run.opened()), (1, None));
+    }
+
+    #[test]
+    fn support_comes_now_and_then_from_an_offered_alternate_of_an_opened_companion() {
+        let tables = role_combat_tables();
+        let mut run = holding(CardKind::Avatar);
+        let mut rng = rng();
+        let closed = run.roll_support(&mut rng);
+        run.open_event(&tables, 1, &mut rng).unwrap();
+
+        let rolls: Vec<_> = (0..200).map(|_| run.roll_support(&mut rng)).collect();
+
+        assert_eq!(closed, None);
+        assert!(rolls.contains(&None));
+        assert!(rolls.contains(&Some(CastSource::Own(ALTERNATE))));
     }
 
     #[test]

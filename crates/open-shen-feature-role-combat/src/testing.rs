@@ -653,13 +653,17 @@ impl Harness {
     }
 
     /// Runs the registered request handler as the player sent it, settles, decodes the answer.
-    pub fn request<Q: Command, P: Command>(&mut self, req: Q) -> P {
-        let ctx = HandlerCtx {
+    pub fn ctx(&self) -> HandlerCtx {
+        HandlerCtx {
             uid: UID,
             player: self.player,
             client_seq: ClientSeq(1),
             sent_ms: None,
-        };
+        }
+    }
+
+    pub fn request<Q: Command, P: Command>(&mut self, req: Q) -> P {
+        let ctx = self.ctx();
 
         let registry = self.registry.clone();
         let Some(Handler::Request(handler)) = registry.handler(Q::KIND) else {

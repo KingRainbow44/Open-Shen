@@ -314,6 +314,9 @@ pub struct RoleCombatChanceEffectRow {
     /// `ROLE_COMBAT_ROUND_TIMING_TYPE_LASTING` outlives the act it is taken in.
     #[serde(rename = "DCJDJCHHCEH")]
     pub timing: String,
+    /// Empty when nothing has to hold for it.
+    #[serde(rename = "condType")]
+    pub cond: String,
 }
 
 impl Row for RoleCombatChanceEffectRow {

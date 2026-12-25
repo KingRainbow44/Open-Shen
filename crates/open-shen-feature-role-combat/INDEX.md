@@ -23,12 +23,15 @@ settle, the season's record with its round rewards, and the save parts.
 - `src/event/blessing.rs`: The Brilliant Blessings: `next_steps`, the Blessing Level, and
   `ActBlessings`, the ability groups and server global values the owned ones put on an act's team.
 - `src/event/chance.rs`: The Mystery Caches: `Run::offered_chances` (the plain or rare ones whose
-  every effect we apply and which would do something now) and `open_chance`, which applies one.
+  every effect we apply and which would do something now) and `open_chance`, which applies one and
+  returns its results.
 - `src/event/handlers.rs`: The requests between acts, each answered after the 312 it causes: the
   reward avatar pick (666) and refresh (614), event select (25191), event detail (6253), the card
   pick (26711), draw again (3156) and skip (22557).
 - `src/event/mod.rs`: `Event`, `CardKind` and `Card`; the queue a run draws, opening an event for
   its cost and taking one of its cards; `sample`, a few different items at random.
+- `src/event/popup.rs`: `CacheResult`, what an effect of a cache did, and the notifies behind the
+  client's popups: the effect list, a cache's results and an event's refund.
 - `src/fight/level.rs`: `Act`, the levels a round offers from its fight rule (`roll_fights`), the
   arcana rules and an act's opponent level.
 - `src/fight/mod.rs`: For the game's seam: `act_dungeon`, `begin_act`, `arrive_in_act`,
