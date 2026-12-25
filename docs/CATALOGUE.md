@@ -4188,16 +4188,15 @@ Crates: world-group (`region.rs`). Plans: 046. Milestones: M2, M5.
     both light up and it can be taken again.
   - [ ] **In-game:** in that quest step, take the lotus, fly out of its sight for half a minute and come
     back; it stands at its first place again, your hands are free and it can be taken again.
-  - [ ] **In-game:** at the broken water wheel of group 133404198, pick a node up and wait 15 s; it lies
+  - [x] **In-game:** at the broken water wheel of group 133404198, pick a node up and wait 15 s; it lies
     in its place again and can be picked up at once, without a relog.
-    - FAIL 2026-12-25 WLD-464: refused until a relog, the node still filled the player's hands; it no longer does, to be run again.
 - [x] **WLD-463** `ScriptLib.MoveGadgetOnCurve` sends a group's `CurveMoveGadget` (a white kuuhenki, a golem)
   along one of the client's own curves, with the state the Snezhnaya trains get. The pack doesn't
   need the curve, the client moves the gadget itself.
   - crates: world-gadget (`snezhnaya_train/curve.rs`), script-world-gadget (`gadget/platform.rs`)
   - unit-tested: world-gadget `a_curve_gadget_starts_on_the_named_curve_for_who_sees_it`,
     `a_gadget_of_another_type_stays_where_it_is`
-  - [ ] **In-game:** quest step 7600525 at 1664 204 11130 in scene 3; the kuuhenki flies up to
+  - [x] **In-game:** quest step 7600525 at 1664 204 11130 in scene 3; the kuuhenki flies up to
     1632 225 11089 in a curve in about five seconds, and on into the mirror once the player is there.
 - [x] **WLD-451** A monster or gadget is born with the `SGV_` values its script line names in
   `server_global_value_config`, before its first appear: thermometers, grass seals, light puzzles,
@@ -6056,6 +6055,7 @@ Crates: world-gadget (`client.rs`, `ability/mod.rs`, `ability/kill_self.rs`, `ab
     grappling gun; past its reach it stands at its start again.
   - [ ] **In-game:** walk into the healing ball 34001 of group 133726034 (10282.1 470.0 5497.3) hurt; it
     heals once, is gone, and is back 10 s later.
+    - FAIL 2026-12-25 WLD-462: gone and back after 10 s, but it healed 0; `HealHP` reads the server value that names its amount as 0.
 - [ ] **WLD-465** Ice digging: the pieces an ice pickaxe breaks off a rock stay off for whoever sees the
   rock next, as long as its group is loaded; the rock drops its ore the first time it is dug.
   - unit-tested: world-ability `a_dug_rock_recovers_its_broken_pieces_as_a_bit_mask`
@@ -9548,9 +9548,8 @@ Crates: world-ability (`exec/`, `values.rs`). Plans: 045 (S1 to S3). Milestones:
   - unit-tested: world-gadget `the_callers_train_leaves_from_where_it_stands_on_the_requested_lines`, `a_train_under_way_turns_to_a_new_line_from_the_place_it_has_reached`, `a_path_the_train_cannot_take_is_refused_and_leaves_it_standing`, `a_path_padded_with_empty_lines_is_refused`, `a_player_sends_only_their_own_train`, `a_call_tells_the_map_the_station_its_last_curve_ends_at`, `a_call_to_a_station_with_a_siding_parks_the_train_there`, `a_ride_reports_each_station_and_stops_at_the_target`, `a_ride_past_a_station_counts_it_as_passed`, `a_station_listed_twice_in_a_row_is_reported_once`, `stations_close_together_are_reported_once_per_place_in_the_list`, `the_caller_hears_of_the_train_again_after_the_scene_loaded`
   - partial: with several stops picked the train waits at the first one (the server never raises `SGV_MoveToNextGraph`)
   - see also: CMB-173, CMB-180
-  - [ ] **In-game:** call the train at a call point of Snezhnograd Central, board it, open the train map, pick Rankova and press Travel to Target Station; the train leaves without a jump, carries you there and stops at the platform.
-    - FAIL 2026-12-24 CMB-181: at every station "Cannot perform this action on unconnected tracks"; the map hears of the train now, to be run again.
-  - [ ] **In-game:** after that ride, open the map on board and pick a third station; the train leaves from Rankova.
+  - [x] **In-game:** call the train at a call point of Snezhnograd Central, board it, open the train map, pick Rankova and press Travel to Target Station; the train leaves without a jump, carries you there and stops at the platform.
+  - [x] **In-game:** after that ride, open the map on board and pick a third station; the train leaves from Rankova.
   - [ ] **In-game:** call the train at Lysoy Gore's station (id 5) or Nachalo (id 1); it waits on the siding by the platform, can be boarded there, and travels to a station picked on the map.
     - FAIL 2026-12-25 CMB-181: station 1's train rolled in from 74 m off again after every scene load; it stands at the siding's end now, to be run again.
   - [ ] **In-game:** on the way, pick another station; the train goes on to the new one without a jump.
@@ -10993,10 +10992,10 @@ Crates: player-quest (`exec/mod.rs`, `exec/`, `intent.rs`), game (seam `quest/ex
   - [ ] **In-game:** in main 76202 enter dungeon 1319 with step 7620211 running; the team is Nicole and the
     Traveler, from 7620205 on the Traveler leads, and in the fight of 7620207 Nicole comes to the front
     without a key press, with the HP she had. After 7620210 the own team is back.
-  - [ ] **In-game:** in main 7037 finish 703705 inside dungeon 177, so the Traveler and trial 10097 are
+  - [x] **In-game:** in main 7037 finish 703705 inside dungeon 177, so the Traveler and trial 10097 are
     the team, and fight on through 703706 and 703707; the fight brings the Traveler to the front in the
     first and the other one in the second, without a key press.
-  - [ ] **In-game:** fight Dottore in step 601618 of main 6016; each time he takes a character, the next
+  - [x] **In-game:** fight Dottore in step 601618 of main 6016; each time he takes a character, the next
     one of the lent four comes to the front: the fourth, the third, the second, then the Traveler.
   - [ ] **In-game:** in the last phase of main 7037's fight pick a Gnosis; the Traveler's skill and burst
     icons change to that element at once and the burst is ready. After the fight the own Traveler still
