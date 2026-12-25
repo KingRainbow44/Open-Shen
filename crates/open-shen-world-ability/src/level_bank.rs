@@ -93,6 +93,25 @@ pub fn carried(world: &World, player: Entity, bank: u32, stuff: &str) -> Option<
         .gadget
 }
 
+/// Takes a group's gadget out of every bank, for one that is back in its place.
+pub fn put_back(world: &mut World, gadget: ConfigRef) {
+    let mut banks = world.query::<(Entity, &LevelBanks)>();
+    let mut carriers = Vec::new();
+    for (player, held) in banks.iter(world) {
+        for (&bank, stuff) in &held.0 {
+            if stuff.values().any(|held| held.gadget == Some(gadget)) {
+                carriers.push((player, bank));
+            }
+        }
+    }
+
+    for (player, bank) in carriers {
+        edit(world, player, bank, |held| {
+            held.retain(|_, held| held.gadget != Some(gadget));
+        });
+    }
+}
+
 pub fn remove(world: &mut World, player: Entity, bank: u32, stuff: &str, count: u32) {
     edit(world, player, bank, |held| {
         if let Some(left) = held.get_mut(stuff) {
