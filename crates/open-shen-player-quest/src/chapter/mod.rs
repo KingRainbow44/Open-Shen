@@ -182,20 +182,20 @@ fn send_chapter(world: &mut World, player: Entity, chapter: ChapterId) {
     send(world, Recipient::Player(uid), notify);
 }
 
-/// Is `chapter` hidden from its first quest to its last? The client would show its banner anyway.
+/// Is all of `chapter` one hidden main? The client would show its banner anyway.
 fn is_hidden(quests: &QuestTables, chapter: ChapterId) -> bool {
     let Some(row) = quests.chapters.get(chapter) else {
         return false;
     };
 
-    // The prologue's chapter only begins with a hidden main, so we look at both ends.
-    [row.begin_quest_id, row.end_quest_id].iter().all(|&quest| {
-        let main = quests
-            .subs
-            .get(quest)
-            .and_then(|step| quests.mains.get(step.main));
-        main.is_some_and(|main| main.show_type == QuestShowType::Hidden)
-    })
+    // The prologue's chapter begins and ends hidden too, but in two mains with the story between.
+    let main_of = |quest| quests.subs.get(quest).map(|step| step.main);
+    let first = main_of(row.begin_quest_id);
+
+    first == main_of(row.end_quest_id)
+        && first
+            .and_then(|main| quests.mains.get(main))
+            .is_some_and(|main| main.show_type == QuestShowType::Hidden)
 }
 
 /// The level lock is named only while the chapter cannot begin.
@@ -229,7 +229,7 @@ mod tests {
     use crate::ops::{AcceptSource, QuestOp};
     use crate::state::QuestState;
     use crate::testing::{
-        CHAPTER, HALF_HIDDEN_CHAPTER, HIDDEN_CHAPTER, HIGH_CHAPTER, HIGH_LEVEL, HIGH_MAIN,
+        CHAPTER, HIDDEN_CHAPTER, HIDDEN_ENDS_CHAPTER, HIGH_CHAPTER, HIGH_LEVEL, HIGH_MAIN,
         HIGH_QUEST, Harness, IN_ACTIVITY_LEVEL,
     };
 
@@ -288,14 +288,14 @@ mod tests {
     }
 
     #[test]
-    fn a_chapter_that_only_begins_hidden_is_told() {
+    fn a_chapter_hidden_only_at_its_ends_is_told() {
         let mut harness = Harness::new();
         let (world, player) = (&mut harness.world, harness.player);
 
-        set_state(world, player, HALF_HIDDEN_CHAPTER, ChapterState::Begin);
+        set_state(world, player, HIDDEN_ENDS_CHAPTER, ChapterState::Begin);
 
         let notify: wire::ChapterStateNotify = harness.only_sent();
-        assert_eq!(notify.chapter_id, HALF_HIDDEN_CHAPTER.0);
+        assert_eq!(notify.chapter_id, HIDDEN_ENDS_CHAPTER.0);
     }
 
     #[test]

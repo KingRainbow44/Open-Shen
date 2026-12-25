@@ -174,12 +174,14 @@ pub(crate) const MAIN_COLLECTION: u32 = 1001;
 pub(crate) const PAIR_COLLECTION: u32 = 1002;
 pub(crate) const EMPTY_COLLECTION: u32 = 1003;
 pub(crate) const IN_ACTIVITY_LEVEL: u32 = 20;
-/// Begins and ends with a hidden main, as 101203.
+/// One hidden main, as 101203.
 pub(crate) const HIDDEN_CHAPTER: ChapterId = ChapterId(9006);
-/// Begins with that hidden main and ends with one the player sees, as the prologue's 1001.
-pub(crate) const HALF_HIDDEN_CHAPTER: ChapterId = ChapterId(9007);
+/// Hidden at both ends with the story between them, as the prologue's 1001.
+pub(crate) const HIDDEN_ENDS_CHAPTER: ChapterId = ChapterId(9007);
 const HIDDEN_QUEST: QuestId = QuestId(98301);
 const HIDDEN_MAIN: MainQuestId = MainQuestId(983);
+const LAST_HIDDEN_QUEST: QuestId = QuestId(98401);
+const LAST_HIDDEN_MAIN: MainQuestId = MainQuestId(984);
 /// Made up: no chapter row, only the Tribal Chronicles row `TRIBAL_ROW`.
 pub(crate) const TRIBAL_CHAPTER: ChapterId = ChapterId(9005);
 pub(crate) const TRIBAL_ROW: u32 = 1;
@@ -1098,12 +1100,13 @@ pub(crate) fn test_tables() -> QuestTables {
         &[i64::from(CHECK), 1],
     )];
     subs.push(checked);
-    subs.push(sub(
-        HIDDEN_QUEST,
-        HIDDEN_MAIN,
-        1,
-        state(QuestId(4242), QuestState::Finished),
-    ));
+    for (quest, main) in [
+        (HIDDEN_QUEST, HIDDEN_MAIN),
+        (LAST_HIDDEN_QUEST, LAST_HIDDEN_MAIN),
+    ] {
+        let never = state(QuestId(4242), QuestState::Finished);
+        subs.push(sub(quest, main, 1, never));
+    }
     subs.extend(glider_subs(&state));
     subs.extend(loop_subs(&state));
     subs.extend(grant_subs(&state));
@@ -1145,6 +1148,10 @@ pub(crate) fn test_tables() -> QuestTables {
         MainQuestRow {
             show_type: QuestShowType::Hidden,
             ..main_row(HIDDEN_MAIN, PlayMode::All)
+        },
+        MainQuestRow {
+            show_type: QuestShowType::Hidden,
+            ..main_row(LAST_HIDDEN_MAIN, PlayMode::All)
         },
         main_row(REWIND_MAIN, PlayMode::All),
         main_row(HIGH_MAIN, PlayMode::All),
@@ -1266,9 +1273,9 @@ pub(crate) fn test_tables() -> QuestTables {
             ..ChapterRow::default()
         },
         ChapterRow {
-            id: HALF_HIDDEN_CHAPTER,
+            id: HIDDEN_ENDS_CHAPTER,
             begin_quest_id: HIDDEN_QUEST,
-            end_quest_id: BLOCKED_QUEST,
+            end_quest_id: LAST_HIDDEN_QUEST,
             ..ChapterRow::default()
         },
     ];
