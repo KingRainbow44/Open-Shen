@@ -6234,13 +6234,14 @@ Crates: world-gadget (`client.rs`, `ability/mod.rs`, `ability/kill_self.rs`, `ab
     summon fields, the HP drop ban, the summoner's sight group under `sightGroupWithOwner` and its
     group vision type), the two recover-only mixins, alive-by-owner gadgets and
     summons leaving in their owner's disappear, `ITEM_USE_MAKE_GADGET`, and the summon's
-    `affixList` joining the summoned monster's affixes, and an `isElite` summon spawning elite
-    built / no 7.2 row is known to set `hasDrop` or `isElite`, so a 7.2 summon drops no HP drops
+    `affixList` joining the summoned monster's affixes, its start values (`PFNAPOHLIJJ`) and an
+    `isElite` summon spawning elite built / no 7.2 row is known to set `hasDrop` or `isElite`, so a 7.2 summon drops no HP drops
     and is not elite, which is also the 7.2 behaviour (079)
   - unit-tested: world-gadget
     `spawn_at_avatar_places_the_gadget_a_metre_ahead_of_the_current_avatar`,
     `a_summon_never_drops_below_level_one`, `a_summon_takes_its_actions_affixes`,
     `a_summon_appears_at_the_payload_naming_its_summoner_and_tag`,
+    `a_summon_starts_with_the_values_its_summoner_hands_it`,
     `a_summon_with_its_owners_sight_group_is_seen_exactly_with_the_summoner`,
     `a_summon_takes_its_summoners_group_vision_type`,
     `the_summoners_appear_lists_every_configured_tag_with_its_count`,
@@ -6264,6 +6265,8 @@ Crates: world-gadget (`client.rs`, `ability/mod.rs`, `ability/kill_self.rs`, `ab
     small slimes; the gate trace's `SceneEntityAppearNotify` for each summoned 20010102 or
     20010306 lists affix 1030 (its combat `Summon`'s `affixList`) in its monster info, and not
     5656, which only the `Slimes_PreCombat` summons of a moon slime in pose 1002 carry.
+  - [ ] **In-game:** fight the Doctor (weekly boss, dungeon 169) until his shadows come; each uses its
+    own attack instead of standing still.
   - [x] **In-game:** in co-op, fight a Cryo Cicin Mage until she summons her cicins; at most three
     cicins (summon tag 26060301) appear where she casts, on both clients, and fly at the avatar,
     and the server log has no "ability Summon not implemented" line.

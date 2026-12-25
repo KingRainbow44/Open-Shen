@@ -977,7 +977,7 @@ pub enum CampTargetType {
 }
 
 /// 7.2 hides `hasDrop` and `isElite`: both read false.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct SummonParams {
     #[serde(rename = "monsterID")]
@@ -994,6 +994,9 @@ pub struct SummonParams {
     pub level_delta: i32,
     #[serde(alias = "DBHGLFOFDIE", deserialize_with = "affix_ids")]
     pub affix_list: Vec<u32>,
+    /// The `SGV_` values the summon starts with, over its config's.
+    #[serde(rename = "PFNAPOHLIJJ")]
+    pub start_values: BTreeMap<String, DynamicFloat>,
 }
 
 /// A `%key` or any non-number reads 0, as no ability value resolves it here.
@@ -3032,7 +3035,8 @@ mod tests {
         let summon = parse(
             "Summon",
             r#"{ "monsterID": 24811102, "summonTag": 24811102, "bornSlotIndex": 2,
-                 "sightGroupWithOwner": true, "PJEGBFJJDOB": true, "faceToTarget": "Self" }"#,
+                 "sightGroupWithOwner": true, "PJEGBFJJDOB": true, "faceToTarget": "Self",
+                 "PFNAPOHLIJJ": { "SGV_Shadow": 1.0 } }"#,
         );
         let kill = parse(
             "KillServerGadget",
@@ -3088,6 +3092,7 @@ mod tests {
             born_slot_index: 2,
             sight_group_with_owner: true,
             alive_by_owner: true,
+            start_values: [("SGV_Shadow".to_owned(), DynamicFloat::Const(1.0))].into(),
             ..SummonParams::default()
         };
 
