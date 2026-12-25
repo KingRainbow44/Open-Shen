@@ -4186,8 +4186,8 @@ Crates: world-group (`region.rs`). Plans: 046. Milestones: M2, M5.
   - [ ] **In-game:** `tp @s 2352 331 1687 3` during quest step 7110213: take the lotus with T; it
     vanishes and E turns into setting it down. Set it down between two dark lights; it lands there,
     both light up and it can be taken again.
-  - [ ] **In-game:** take the lotus, fly out of its sight for half a minute and come back; set it down
-    and only the one you put down stands there, with your hands free.
+  - [ ] **In-game:** in that quest step, take the lotus, fly out of its sight for half a minute and come
+    back; it stands at its first place again, your hands are free and it can be taken again.
   - [ ] **In-game:** at the broken water wheel of group 133404198, pick a node up and wait 15 s; it lies
     in its place again and can be picked up at once, without a relog.
     - FAIL 2026-12-25 WLD-464: refused until a relog, the node still filled the player's hands; it no longer does, to be run again.
