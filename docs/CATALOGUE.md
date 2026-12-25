@@ -5478,18 +5478,21 @@ Crates: world-gadget (`chest/mod.rs`, `loot/trifle.rs`), game seam (`interact.rs
   - [ ] **In-game:** break a Kresnik crystal at 7607.1 235.1 8268.9; its ball fills the energy bar by 100.
 - [ ] **WLD-456** Building ice creatures: `IceCreatureBuildReq` puts up a look the player knows for its
   material and Kresnik energy, within the area's or dungeon's limit; one that gives way, melts or
-  breaks refunds its material. Those on firm ground are saved and stand again on return. Looks unlock
+  breaks refunds its material. Those on firm ground are saved and stand again on return. The ones 0.1.11
+  saved should have gone with their builder, so the next login refunds them. Looks unlock
   by quest step, by item or, within 100 m, as a copy of a prototype.
   - unit-tested: feature-exploration `a_build_costs_its_material_and_its_energy`,
     `a_build_short_of_material_or_energy_is_refused`,
     `a_full_area_takes_another_only_where_one_gives_way`,
     `a_look_builds_once_its_quest_step_its_item_or_a_blueprint_gives_it`,
-    `the_save_keeps_persistent_creatures_and_picks`, world-gadget
+    `the_save_keeps_persistent_creatures_and_picks`,
+    `an_ice_creature_saved_before_its_flag_loads_as_one_that_goes`, world-gadget
     `built_ice_melts_for_its_builder_alone`, game `a_build_stands_where_asked_and_takes_its_cost`,
     `a_full_area_swaps_the_creature_that_gives_way_and_refunds_it`,
     `a_melted_creature_is_forgotten_and_told_gone_once`,
     `a_persistent_creature_stands_again_as_its_builder_returns`,
     `a_creature_on_moving_ground_goes_with_its_builder`,
+    `a_creature_left_behind_by_an_older_save_goes_for_its_material`,
     `a_copied_blueprint_shows_on_the_team_until_its_owner_leaves`
   - partial: signs, the ambient bollard's buff and the storage device stand but keep no content; no
     creatures of other players, likes, daily limits or limit on the total near a player.

@@ -286,7 +286,8 @@ and info hooks, and the moderation callout.
   owner its `Blueprint`, shown as two team values, until they are 100 m off or leave the scene.
 - `exploration/snezhnaya/build.rs`: `IceCreatureBuildReq`: the site, feature-exploration's
   `check_build`, the gadget with `PlayerBuilt`, the cost and the info notifies; a creature's end by
-  melting, by its death or by leaving, and its gadget back on return.
+  melting, by its death or by leaving, its gadget back on return, and the refund of one 0.1.11 saved by
+  mistake.
 - `exploration/snezhnaya/journal.rs`: `SnezhnayaBookGreyAreaNotify`, the Shadow Realm page of the Snezhnaya
   Adventure Journal: which places are open and the Shadow Wingdrops picked and placed around each.
 - `exploration/snezhnaya/mod.rs`: With feature-exploration and world-gadget, melted True Ice adds its

@@ -282,6 +282,7 @@ fn scene_entered(world: &mut World, event: &TransferFinished) {
         return;
     };
 
+    clear_left_behind(world, uid, player);
     let data = world.resource::<GameData>().0.clone();
     if !data.gadget().ice_creatures.allows_scene(event.scene_id) {
         return;
@@ -292,6 +293,19 @@ fn scene_entered(world: &mut World, event: &TransferFinished) {
     };
     respawn(world, uid, player, scene, event.scene_id);
     notify_all(world, uid, player);
+}
+
+/// Refunds what 0.1.11 saved although it should have gone with its builder.
+fn clear_left_behind(world: &mut World, uid: Uid, player: Entity) {
+    let standing = gadgets(world, uid);
+    let left_behind: Vec<Guid> = built_by(world, player)
+        .iter()
+        .filter(|creature| !creature.is_persistent && !standing.contains_key(&creature.guid))
+        .map(|creature| creature.guid)
+        .collect();
+    for guid in left_behind {
+        take_down(world, uid, player, guid, true);
+    }
 }
 
 fn respawn(world: &mut World, uid: Uid, player: Entity, scene: Entity, scene_id: SceneId) {
@@ -584,6 +598,24 @@ mod tests {
         harness.raise(LeftScene { uid: OWNER, scene_id: SceneId(3) });
 
         assert_eq!(harness.standing(), []);
+        assert_eq!(material(&harness.world, harness.player), 100);
+    }
+
+    #[test]
+    fn a_creature_left_behind_by_an_older_save_goes_for_its_material() {
+        let mut harness = Harness::new();
+        let guid = harness.build(false, &[]).gadget_info.unwrap().guid;
+        let gadget = gadgets(&mut harness.world, OWNER)[&Guid(guid)];
+        despawn_entities(&mut harness.world, &[gadget], DIE);
+
+        harness.raise(TransferFinished {
+            uid: OWNER,
+            scene_id: SceneId(3),
+            reason: TransferReason::Login,
+        });
+
+        assert_eq!(harness.standing(), []);
+        assert!(built_by(&harness.world, harness.player).is_empty());
         assert_eq!(material(&harness.world, harness.player), 100);
     }
 
