@@ -13759,13 +13759,14 @@ Crates: feature-exploration (`city/explore.rs`, `investigation.rs`), game (`seam
   - [ ] **In-game:** press "Stop Marking"; the circles go, and none return after a teleport.
 - [x] **FEA-436** The Shadow Realm page of the Snezhnaya Adventure Journal: `SnezhnayaBookGreyAreaNotify` tells which of eight
   places are open and how many of the Shadow Wingdrops there are picked, in the burst and as a place
-  opens or a wingdrop is picked. Two places open with the quest step the page names, the others with their
-  waypoint, the Ice Quarry with its region's statue.
+  opens or a wingdrop is picked. Two places open with the quest step the page names, also when its
+  finished main skipped the step, the others with their waypoint, the Ice Quarry with its region's statue.
   - crates: resources (`excel/quest/snezhnaya_journal.rs`), game (`seam/exploration/snezhnaya/journal.rs`);
     plan: 102
   - unit-tested: resources `a_place_without_a_waypoint_stands_at_its_region_s_statue`; game
     `a_waypoint_opens_its_place_but_not_one_that_waits_for_a_quest`,
-    `a_wingdrop_counts_at_the_nearest_place_in_reach`
+    `a_wingdrop_counts_at_the_nearest_place_in_reach`; player-quest
+    `a_step_is_passed_once_its_main_finished_without_it`
   - partial: the counts of five places, by distance, and when a place opens, both assumed / the wingdrops of
     the Maintenance Center, the Ruins and the Floating Base, which no group of the pack places (server data,
     079 "Shadow Realm places of the Snezhnaya journal"); the ninth place, the Edge of Survival, is the

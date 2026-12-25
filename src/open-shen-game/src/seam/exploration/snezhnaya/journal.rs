@@ -6,7 +6,7 @@ use open_shen_ecs::prelude::*;
 use open_shen_player_core::event::{PlayerEvent, PlayerEventKind};
 use open_shen_player_core::scene_progress::is_point_unlocked;
 use open_shen_player_quest::event::QuestStateChanged;
-use open_shen_player_quest::is_quest_finished;
+use open_shen_player_quest::is_quest_passed;
 use open_shen_player_quest::state::QuestState;
 use open_shen_proto::game::{SnezhnayaBookGreyAreaInfo, SnezhnayaBookGreyAreaNotify};
 use open_shen_resources::{ResourcePack, ShadowRealmRow};
@@ -60,7 +60,7 @@ fn rows(data: &ResourcePack) -> impl Iterator<Item = &ShadowRealmRow> {
 
 fn is_open(world: &World, player: Entity, row: &ShadowRealmRow) -> bool {
     if row.quest.0 != 0 {
-        return is_quest_finished(world, player, row.quest);
+        return is_quest_passed(world, player, row.quest);
     }
 
     is_point_unlocked(world, player, MAIN_WORLD, row.point())

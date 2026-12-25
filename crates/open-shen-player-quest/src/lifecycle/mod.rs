@@ -904,7 +904,7 @@ fn is_record(exec: &QuestExec) -> bool {
 }
 
 /// A finished main counts each step up to its first end, as a GM jump left some unfinished.
-fn counts_finished(quests: &QuestTables, book: &QuestBook, row: &SubQuestRow) -> bool {
+pub(crate) fn counts_finished(quests: &QuestTables, book: &QuestBook, row: &SubQuestRow) -> bool {
     let parent = book.parent(row.main).map(|parent| parent.state);
     if parent == Some(ParentQuestState::Finished) {
         return quests

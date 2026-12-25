@@ -35,7 +35,8 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
   GM `QUEST FINISH FATHER`), `force_fail`, `cancel_parent`,
   `clear_parent` (official GM `QUEST CLEAR FATHER`), `rollback_parent`, `restart_parent` (the GM
   `ROLLBACK_PARENT_QUEST` of a running main), `check_state`, `state`,
-  `parent_state`, `is_quest_finished`, `finished_res_collections` (official
+  `parent_state`, `is_quest_finished`, `is_quest_passed` (a step a finished main skipped counts
+  too), `finished_res_collections` (official
   `getAllFinishQuestResCollection`), and the player-core evaluators for `QuestFinished` and
   `MainQuestFinished`. A `force_finish` that ends its main runs the `SET_IS_FLYABLE` finish exec of
   each step it skipped (35604 of main 356); a `force_finish_parent` that ends its main opens the
