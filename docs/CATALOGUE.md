@@ -10942,7 +10942,9 @@ Crates: player-quest (`exec/mod.rs`, `exec/`, `intent.rs`), game (seam `quest/ex
     - [12-04-2026] pack `7.2.0-wave102` carries the fix: the scripts of groups 133004148, 133004149 and 133001244 pass the entering avatar (`evt.target_eid`, or the challenge's `evt.source_eid`) to `GetQuestState` instead of entity 0; the check needs a rerun on that pack
     - [12-04-2026] the rerun needs a pack whose groups 133004148, 133004149 and 133001244 test `evt.param2 == EntityType.AVATAR` there instead; region enters and leaves now log their event args at debug (`EnterRegion for group 133004148: param1 148200 param2 1 ...`).
   - [x] **In-game:** in main quest 6004, finish talk 600403; step 600404 starts, its begin exec registers group 133507034 and its two monsters 24090101 spawn by the guide point; defeating both finishes 600404 through the group's `ANY_MONSTER_DIE` trigger and 600405 starts.
-- [x] **QST-72** Scene tag execs: `ADD_SCENE_TAG`, `DEL_SCENE_TAG` and `CHANGE_SCENE_LEVEL_TAG`, in the player's own world (the level tag switch is WLD-98).
+- [x] **QST-72** Scene tag execs: `ADD_SCENE_TAG`, `DEL_SCENE_TAG` and `CHANGE_SCENE_LEVEL_TAG`, in the player's own world (the level tag switch is WLD-98). A tag padded with spaces, as 601011 writes it, is still changed.
+  - unit-tested: player-quest `a_padded_level_tag_is_still_changed`
+  - [ ] **In-game:** finish step 601011 (`quest accept @s 601011 force`, then its talk); level tag 144 is set and the scene reloads with it.
   - [ ] **In-game:** once main 3021 runs, finish step 302115 (`CHANGE_SCENE_LEVEL_TAG` 69, scene 3, removing scene tag 1168); the area's terrain switches to the new layout without a reload.
     - waiting: server data (079 "Quest accept data")
 - [x] **QST-73** Weather execs: `SET_WEATHER_GADGET` and `MODIFY_WEATHER_AREA` (any non-zero state opens) open and close weather areas on their row's world or room scene.
