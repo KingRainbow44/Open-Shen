@@ -386,7 +386,8 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
   child states recorded, every config child removed, live or not, and its profile pictures
   unlocked (`unlock_finished_pictures` repairs
   them at `Login`, `restore_finished_open_states` stores the unset lasting open states of
-  finished steps, and `rerun_record_execs` runs their `RECORD_EXECS` again for an older save), parent
+  finished steps, and `rerun_record_execs` runs their `RECORD_EXECS` again for an older save; a main
+  that finishes runs those of the steps it skipped), parent
   fail and cancel that drop the parent, rollback of a rewind step
   (a live target removed and accepted again; left out when its accept is refused, which a login
   that finds the main running doesn't ask, nor a failed step going back to one with no begin exec),

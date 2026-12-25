@@ -10674,7 +10674,8 @@ Crates: player-quest (`notify.rs`, `vars/mod.rs`, `vars/time.rs`, `chapter/mod.r
 - [x] **QST-330** The chat of the glasses' page: `SET_TPS_GLASSES_CHAT_PROGRESS` (15 steps of 13 mains) opens a topic,
   `TpsGlassesChatDataNotify` lists every open one in the burst and after each change, and
   `TpsGlassesChatUpdateReq` keeps how far the player read and what they answered. Steps finished before the
-  server knew the exec open their topics at the next login. Saved in `player-quest/glasses-chat`.
+  server knew the exec open their topics at the next login, and a main that finishes opens those of the
+  steps it skipped. Saved in `player-quest/glasses-chat`.
   - crates: player-quest (`pages/glasses_chat.rs`, `exec/records.rs`), resources
     (`excel/quest/glasses_chat.rs`)
   - plan: 102
@@ -10684,15 +10685,20 @@ Crates: player-quest (`notify.rs`, `vars/mod.rs`, `vars/time.rs`, `chapter/mod.r
     `a_topic_not_open_and_steps_or_answers_it_lacks_are_refused`,
     `a_page_left_late_takes_back_nothing_a_quest_showed_since`,
     `the_topics_round_trip_through_the_save`,
-    `login_opens_the_glasses_topic_of_a_step_finished_before_only_in_the_burst`; resources
+    `login_opens_the_glasses_topic_of_a_step_finished_before_only_in_the_burst`,
+    `a_main_that_ends_opens_the_glasses_topic_of_a_step_it_skipped`; resources
     `a_topic_ends_at_its_last_message`
   - partial: the 14 topics quests open / 15 more no quest step names (server data, 079 "Openers of the
-    glasses' chat topics")
-  - [ ] **In-game:** finish step 7712301 of main 77123, then open the glasses' Chat page; "Regarding the giant
-    figure by the sea..." is listed as new. Open it, pick the answer and read to the end; it is no longer new, and
-    after a relog the talk stands there with the answer given.
+    glasses' chat topics"), and the accept conditions of 7712301, so main 77123 never starts by itself, and of
+    7724307, so topics 3 and 4 only open as main 77243 ends
+  - waiting: server data (079 "Quest accept data")
+  - [ ] **In-game:** `quest accept @s 7712301 force`, then `quest finish @s 7712301` (main 77123), and open the
+    glasses' Chat page; "Regarding the giant figure by the sea..." is listed as new. Open it, pick the answer
+    and read to the end; it is no longer new, and after a relog the talk stands there with the answer given.
   - [ ] **In-game:** on an account past main 77243, log in and open the Chat page; two talks of an "Unknown
     Signal" are there from their first message to their last.
+  - [ ] **In-game:** `quest accept @s 7724302 force`, then `quest finish @s 7724302` (main 77243) and open the Chat
+    page without a relog; the same two talks are listed as new.
 
 ### 9.3 Accept conditions
 Crates: player-quest (`cond/mod.rs`, `cond/`), game (seam `quest/mod.rs` reads). Plans: 059. Milestones: M5, M8 (leaf conds).

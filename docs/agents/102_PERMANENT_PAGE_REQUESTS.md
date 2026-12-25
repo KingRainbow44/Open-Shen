@@ -238,7 +238,8 @@ toasts are in-game checks in the catalogue.
     topic 5. `update_time` is when the messages last moved on.
   - Design: `pages/glasses_chat.rs` holds the topics in its own save part, sends them in the burst and
     on each change, and refuses a topic that is not open, a step past its end and an answer of another
-    topic. A login runs the exec again for steps finished before it had a handler. Unit tests: opening,
+    topic. A login runs the exec again for steps finished before it had a handler, and a main that
+    finishes for the steps it skipped, as 77243 skips 7724307 and 7724308. Unit tests: opening,
     the capped step, reading, the refusals, a page left late, the save and the login; the page itself
     is an in-game check.
   - Open: 15 topics with messages (6, 7, 9, 13, 19, 23, 24, 28, 43 and 45 to 50) that no quest step opens, 079

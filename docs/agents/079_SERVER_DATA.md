@@ -1688,6 +1688,8 @@ another agent's entry except to add a dated line under it. Keep it to what such 
 - [12-05-2026] plan 074 (GCG-3): the live pack carries accept rows for 7066604, 7066704, 7066801
   and 7066901 (`QUEST_COND_GCG_EXP_OVERFLOW` on the lock's level), so the 11-23 and 11-26 lines
   above no longer hold for them and feature-gcg skips none of the four level locks.
+- [12-25-2026] plan 102: 7712301, the only step of main 77123, and 7724307 of main 77243 have no row, so 77123
+  never starts by itself and 7724307 is skipped. Both open topics of the glasses' chat (QST-330).
 
 ### Post-3.4 quest, talk and watcher server types
 
