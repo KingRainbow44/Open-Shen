@@ -581,6 +581,7 @@ suites = { { monsters = {}, gadgets = {}, rand_weight = 100 } }
             difficulty_ids: vec![DIFFICULTY],
             avatar_config_id: 1,
             reward_group: 0,
+            medal_group: 0,
         };
 
         let config = RoleCombatAvatarConfigRow {
