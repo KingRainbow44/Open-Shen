@@ -234,9 +234,7 @@ pub(crate) fn on_call(
     SnezhnayaTrainCallRsp::default()
 }
 
-/// A call with a state brings the caller's train there, a new one each time.
-///
-/// The client leaves a train it already shows where it is.
+/// A call with a state brings the caller's train there: spawned once, then moved.
 pub(crate) fn on_train_called(world: &mut World, event: &PlayerTrainCalled) {
     let Some(requested) = &event.state else {
         return;
@@ -263,13 +261,30 @@ pub(crate) fn on_train_called(world: &mut World, event: &PlayerTrainCalled) {
         return;
     };
 
-    if let Some(train) = callers_train(world, presence.scene, event.uid) {
-        despawn_entities(world, &[train], MISS);
-    }
+    let train = match callers_train(world, presence.scene, event.uid) {
+        Some(train) => {
+            move_train(world, train, pos, state);
+            Some(train)
+        }
+        None => spawn_train(world, presence.scene, pos, event.uid, state),
+    };
 
-    if let Some(train) = spawn_train(world, presence.scene, pos, event.uid, state) {
+    if let Some(train) = train {
         station::stand(world, train, &called);
     }
+}
+
+/// The server position moves too, so whoever only now has it in sight gets it in its appear.
+fn move_train(world: &mut World, train: Entity, pos: Vec3, state: SnezhnayaTrainState) {
+    if let Some(mut held) = world.get_mut::<SnezhnayaTrain>(train) {
+        held.state = state;
+    }
+
+    if let Some(mut transform) = world.get_mut::<Transform>(train) {
+        transform.pos = pos;
+    }
+
+    notify_state(world, train);
 }
 
 /// The call's place on its curve, else the caller's avatar.
@@ -679,33 +694,34 @@ mod tests {
     }
 
     #[test]
-    fn a_second_call_brings_a_new_train_and_takes_the_first_off_the_clients() {
+    fn a_second_call_moves_the_same_train_and_tells_only_those_who_see_it() {
         let mut harness = entered();
+        let scene = harness.big_world();
+        harness.add_guest();
+        harness.enter(GUEST, scene, FAR);
         call(&mut harness, OWNER, Some(requested(TRAIN_PATH, 0, 0.0)));
         let (first, _) = trains(&mut harness)[0].clone();
-        let first = harness.entity_id(first).raw();
+        harness.sent::<SnezhnayaTrainStateNotify>();
         harness.sent::<SceneEntityDisappearNotify>();
 
         call(&mut harness, OWNER, Some(requested(TRAIN_PATH, 0, 0.75)));
 
         let trains = trains(&mut harness);
         let [(train, held)] = trains.as_slice() else {
-            panic!("the second call replaces the first train");
+            panic!("the second call moves the first train");
         };
 
-        assert_eq!(held.state.route_progress, 0.75);
+        assert_eq!((*train, held.state.route_progress), (first, 0.75));
         let at = harness.world.get::<Transform>(*train).unwrap().pos;
         assert_eq!(at, Vec3::new(150.0, 0.0, 165.0));
-        let gone = harness.sent::<SceneEntityDisappearNotify>();
-        let gone: Vec<u32> = gone
-            .into_iter()
-            .flat_map(|(_, gone)| gone.entity_list)
-            .collect();
-        assert_eq!(gone, [first]);
-        assert_eq!(
-            appeared_state(&mut harness, *train),
-            Some(held.state.clone())
-        );
+        assert!(harness.sent::<SceneEntityDisappearNotify>().is_empty());
+        let sent = harness.sent::<SnezhnayaTrainStateNotify>();
+        let [(Recipient::Players(viewers), notify)] = sent.as_slice() else {
+            panic!("one notify to the train's viewers: {sent:?}");
+        };
+        assert_eq!(viewers, &[OWNER]);
+        assert_eq!(notify.entity_id, harness.entity_id(*train).raw());
+        assert_eq!(notify.train_state.as_ref(), Some(&held.state));
     }
 
     #[test]
@@ -722,7 +738,7 @@ mod tests {
 
         let trains = trains(&mut harness);
         let [(train, held)] = trains.as_slice() else {
-            panic!("the second call replaces the first train");
+            panic!("the second call moves the first train");
         };
 
         assert_eq!(harness.world.get::<Transform>(*train).unwrap().pos, FAR);
