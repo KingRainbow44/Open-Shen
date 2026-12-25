@@ -7413,3 +7413,18 @@ another agent's entry except to add a dated line under it. Keep it to what such 
 - **Recoverable:** unknown. One lowered entry settles whether the foe comes with an override; if it does,
   full, from one lowered and one normal entry per dungeon.
 - **Recorded:** `[12-24-2026]` plan 102, `chore/lower-difficulty-retry` (DUN-123).
+
+### Openers of the glasses' chat topics
+
+- **Plans:** `102_PERMANENT_PAGE_REQUESTS.md` (`open-shen-player-quest` `pages/glasses_chat.rs`).
+- **Missing:** what opens 15 of the 29 topics of the chat in play: 6, 7, 9, 13, 19, 23, 24, 28, 43 and 45 to
+  50. Quest steps open the other 14; these stay out of the page.
+- **Why server-side:** no quest, talk or client table names them, so most likely a group script, an open
+  state or a rule of the page does.
+- **Packets:** `TpsGlassesChatDataNotify` (7.3 29564) at the login and on each new topic, with what the
+  player did in the second before it: `QuestListUpdateNotify`, `OpenStateChangeNotify`,
+  `GadgetStateNotify`, `ScenePointUnlockNotify`.
+- **Derivation:** a topic to what every player who got it had just finished; a topic a fresh login lists
+  without a cause gives its open state or quest by comparing players who have it with those who don't.
+- **Recoverable:** yes.
+- **Recorded:** `[12-25-2026]` plan 102 (QST-330).

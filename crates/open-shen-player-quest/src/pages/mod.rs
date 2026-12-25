@@ -6,6 +6,7 @@ pub mod bargain;
 pub(crate) mod check;
 pub(crate) mod event_archive;
 pub(crate) mod events_book;
+pub(crate) mod glasses_chat;
 pub mod inference;
 pub(crate) mod notebook;
 pub(crate) mod rename;

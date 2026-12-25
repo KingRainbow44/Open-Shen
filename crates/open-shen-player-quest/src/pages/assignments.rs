@@ -64,7 +64,7 @@ fn load(cx: &mut LoadCx, bytes: &[u8]) -> Result<(), PartError> {
     Ok(())
 }
 
-fn now_secs(world: &World) -> u32 {
+pub(super) fn now_secs(world: &World) -> u32 {
     let now = world.resource::<WallClock>().now();
     u32::try_from(now.0 / 1000).unwrap_or(u32::MAX)
 }

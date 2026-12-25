@@ -13,8 +13,8 @@ use open_shen_player_core::team::facts::WorldFacts;
 use open_shen_player_core::team::lock;
 use open_shen_proto::game::ActionReasonType;
 use open_shen_resources::{
-    LogicType, PlayMode, ProfilePictureUnlockType, QuestContent, QuestContentType, QuestExecType,
-    QuestTables, SubQuestRow,
+    LogicType, PlayMode, ProfilePictureUnlockType, QuestContent, QuestContentType, QuestExec,
+    QuestExecType, QuestTables, SubQuestRow,
 };
 use open_shen_types::{ItemLimitType, MainQuestId, QuestId};
 use tracing::{debug, warn};
@@ -44,6 +44,9 @@ use crate::{pages::inference, random, story::coop};
 
 /// A parent's own execs run under no quest.
 const PARENT_EXEC_QUEST: QuestId = QuestId(0);
+
+/// Execs that only set a record of the player's, so a second run changes nothing.
+const RECORD_EXECS: &[QuestExecType] = &[QuestExecType::SetTpsGlassesChatProgress];
 
 /// What happens once the counters moved.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -842,6 +845,37 @@ pub(crate) fn restore_finished_open_states(world: &mut World, player: Entity) {
     open_state::set_on_login(world, player, missing);
 }
 
+/// Runs the record execs of finished steps again, for a save older than their handlers.
+pub(crate) fn rerun_record_execs(world: &mut World, player: Entity) {
+    let data = tables(world);
+    let quests = data.quest();
+    let Some(book) = world.get::<QuestBook>(player) else {
+        return;
+    };
+
+    let mut due = Vec::new();
+    for row in quests.subs.iter() {
+        let records = row.finish_exec.iter().filter(|exec| is_record(exec));
+        let records: Vec<QuestExec> = records.cloned().collect();
+        if !records.is_empty() && counts_finished(quests, book, row) {
+            due.push((row.id, row.main, records));
+        }
+    }
+
+    // The burst tells the client what they wrote.
+    world.entity_mut(player).insert(Refreshing);
+    for (quest, main, execs) in due {
+        run_execs(world, player, quest, main, &execs);
+    }
+    world.entity_mut(player).remove::<Refreshing>();
+}
+
+fn is_record(exec: &QuestExec) -> bool {
+    exec.kind
+        .known()
+        .is_some_and(|kind| RECORD_EXECS.contains(&kind))
+}
+
 /// A finished main counts each step up to its first end, as a GM jump left some unfinished.
 fn counts_finished(quests: &QuestTables, book: &QuestBook, row: &SubQuestRow) -> bool {
     let parent = book.parent(row.main).map(|parent| parent.state);
@@ -1323,9 +1357,11 @@ mod tests {
         exec::EXECS,
         exec::{ExecCx, ExecError, ExecHandler},
         gate::handler::{Handlers, Needs, Provenance},
+        pages::glasses_chat,
         persist::{from_bin, to_bin},
         scripts::rewind::{PendingRewindMove, take_rewind_move},
         scripts::{AvatarScript, ParentQuestScript, QuestScript, ScriptPoint},
+        testing::GLASSES_TOPIC,
         testing::{
             AFTER_FAIL, ARRIVAL_QUEST, BLOCKED_QUEST, BOUNCE_BACK, BOUNCE_STEP, BOUNCE_VAR,
             CHAPTER, CLOSED, COMMISSION_END, COMMISSION_MAIN, COMMISSION_SIBLING, COMMISSION_TASK,
@@ -1676,6 +1712,21 @@ mod tests {
 
         assert_eq!(before, [0; 4]);
         assert_eq!(granted_states(&harness), [1, 1, 0, 0]);
+    }
+
+    #[test]
+    fn login_opens_the_glasses_topic_of_a_step_finished_before_only_in_the_burst() {
+        let mut harness = Harness::new();
+        grant_parent(&mut harness, ParentQuestState::None, &[GRANT_STEP]);
+        harness.login();
+        let before_burst = of::<wire::TpsGlassesChatDataNotify>(&harness.sent());
+
+        glasses_chat::notify_all(&mut harness.world, harness.player);
+
+        let burst: wire::TpsGlassesChatDataNotify = harness.only_sent();
+        let topics = burst.data.unwrap().topic_list;
+        assert!(before_burst.is_empty());
+        assert_eq!((topics.len(), topics[0].topic_id), (1, GLASSES_TOPIC));
     }
 
     #[test]

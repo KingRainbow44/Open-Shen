@@ -87,6 +87,14 @@ message GivingRecordBin
   field 4 group_id uint32 implicit
   field 5 config_id uint32 implicit
   field 6 materials map<uint32,uint32> repeated
+message GlassesChatBin
+  field 1 topics GlassesTopicBin repeated
+message GlassesTopicBin
+  field 1 topic_id uint32 implicit
+  field 2 progress uint32 implicit
+  field 3 viewed uint32 implicit
+  field 4 options uint32 repeated
+  field 5 updated_secs uint32 implicit
 message HeldExecBin
   field 1 dungeon_id uint32 implicit
   field 2 kind uint32 implicit

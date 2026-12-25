@@ -226,3 +226,21 @@ toasts are in-game checks in the catalogue.
 - [12-24-2026] (05:20:00) Both replies have their 7.3 names now, the story start's by elimination, and both
   are sent. Fixed after the first play: the archived stories' start, the tea table's kind, and step 7700003
   with the days it started by itself (059, 12-24 05:15).
+- [12-25-2026] (05:55:00) The chat of the glasses' page on `feat/glasses-and-journal` (QST-330).
+  - (C) `TpsGlassesChatDataNotify` (7.3 29564) replaces every topic the client holds, so it always goes out
+    whole. A topic is new while `viewed_progress` is under `progress`. As a topic is left the page sends
+    `TpsGlassesChatUpdateReq` (8814) with the step it got to, that step again as the viewed one, and
+    the answers given; the reply only carries an error.
+  - (D) `progress` is a step of `TpsGlassesChatMessageExcelConfigData`, and an answer belongs to the step
+    that asks for it. `SET_TPS_GLASSES_CHAT_PROGRESS` names a topic and a step: 1 on 13 of its 15
+    steps, 32 and 34 on 7724307 and 7724308, whose topics 3 and 4 end at 18 and 20.
+  - (I) A step past the end shows the whole talk. An exec never takes messages back, as two quests open
+    topic 5. `update_time` is when the messages last moved on.
+  - Design: `pages/glasses_chat.rs` holds the topics in its own save part, sends them in the burst and
+    on each change, and refuses a topic that is not open, a step past its end and an answer of another
+    topic. A login runs the exec again for steps finished before it had a handler. Unit tests: opening,
+    the capped step, reading, the refusals, a page left late, the save and the login; the page itself
+    is an in-game check.
+  - Open: 15 topics with messages (6, 7, 9, 13, 19, 23, 24, 28, 43 and 45 to 50) that no quest step opens, 079
+    "Openers of the glasses' chat topics". Topics 1 and 2 have no message, 1001 and 1002 are the tables' own
+    test talks.

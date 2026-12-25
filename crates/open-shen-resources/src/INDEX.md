@@ -441,6 +441,8 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   point `attendance` config and the common pool's `pool` rows.
 - `excel/quest/giving.rs`: `GivingRow` (`GivingMethod`, `GivingType`, exact items without padding,
   groups, the scrambled `isReset`), `GivingGroupRow`, and `GivingTables` holding both.
+- `excel/quest/glasses_chat.rs`: `GlassesChatTables`, the messages and answers of the glasses' chat topics
+  (`TpsGlassesChatMessage` and `TpsGlassesChatOptionExcelConfigData`), and a topic's last step.
 - `excel/quest/holy_soil.rs`: `HolySoilRegionRow` (`HolySoilMapRegionExcelConfigData`): a region and
   its scrambled starts-enabled flag.
 - `excel/quest/inference.rs`: `InferencePageRow`, `InferenceWordRow` (with its `InferenceAction`s

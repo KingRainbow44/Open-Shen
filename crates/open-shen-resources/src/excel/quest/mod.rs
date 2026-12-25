@@ -6,6 +6,7 @@ pub(crate) mod check;
 pub(crate) mod coop;
 pub(crate) mod daily_task;
 pub(crate) mod giving;
+pub(crate) mod glasses_chat;
 pub(crate) mod holy_soil;
 pub(crate) mod inference;
 pub(crate) mod personal_line;

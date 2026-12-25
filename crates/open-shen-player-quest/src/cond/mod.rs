@@ -533,7 +533,7 @@ mod tests {
         QuestExecType::InactiveActivityCondState,
     ];
 
-    const RECOVERED_EXECS: [QuestExecType; 47] = [
+    const RECOVERED_EXECS: [QuestExecType; 48] = [
         QuestExecType::ShowMapLayerGroup,
         QuestExecType::ClearVehicle,
         QuestExecType::ClearFeatureTagVehicle,
@@ -555,6 +555,7 @@ mod tests {
         QuestExecType::BatchSetOpenState,
         QuestExecType::UnlockEventsItem,
         QuestExecType::SetWorkerNotebookDataValue,
+        QuestExecType::SetTpsGlassesChatProgress,
         QuestExecType::ClearQuestCheckData,
         QuestExecType::InheritFinishedParentQuestSceneTempResource,
         QuestExecType::DelSceneTempRes,

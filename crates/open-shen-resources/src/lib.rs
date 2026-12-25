@@ -425,6 +425,7 @@ pub use excel::quest::daily_task::{
     DailyTaskRow, DailyTaskTables, DailyTaskType,
 };
 pub use excel::quest::giving::{GivingGroupRow, GivingMethod, GivingRow, GivingTables, GivingType};
+pub use excel::quest::glasses_chat::{GlassesChatTables, GlassesMessageRow, GlassesOptionRow};
 pub use excel::quest::holy_soil::HolySoilRegionRow;
 pub use excel::quest::inference::{
     InferenceAction, InferenceActionType, InferenceConclusionRow, InferencePageRow,

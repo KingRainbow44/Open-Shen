@@ -8,7 +8,7 @@ use super::{ExecCx, ExecError, ExecParams};
 use crate::content::ContentEvent;
 use crate::exec::state::exec_state;
 use crate::intent::ChangeCurrentAvatar;
-use crate::pages::{events_book, notebook};
+use crate::pages::{events_book, glasses_chat, notebook};
 use crate::trigger::update;
 
 /// `["4004", "10106,10102"]`: a `QuestEventsConfigData` event, then the entries it unlocks.
@@ -47,6 +47,17 @@ pub(crate) fn set_notebook_value(cx: &mut ExecCx, exec: &QuestExec) -> Result<()
     notebook::notify(cx.world, cx.player, entry, value);
 
     Ok(())
+}
+
+/// `["17", "1"]`: a topic of the glasses' chat and the step it is shown up to.
+pub(crate) fn set_glasses_chat_progress(
+    cx: &mut ExecCx,
+    exec: &QuestExec,
+) -> Result<(), ExecError> {
+    let params = ExecParams::of(exec);
+    let (topic, step) = (params.u32(0)?, params.u32(1)?);
+
+    glasses_chat::show(cx.world, cx.player, topic, step).map_err(ExecError::Refused)
 }
 
 /// No 7.2 row.
