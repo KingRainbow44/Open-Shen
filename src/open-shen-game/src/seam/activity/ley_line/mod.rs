@@ -26,7 +26,9 @@ use open_shen_types::{DropId, DungeonId, ItemCount, ItemLimitType, PointId, Retc
 use open_shen_world_dungeon::def::StatueDef;
 use open_shen_world_dungeon::{DungeonDef, dungeon_of};
 use open_shen_world_gadget::interact::{InteractReward, ItemLimit};
-use open_shen_world_gadget::loot::reward::{CONDENSED_ROLLS, ClaimCost, stand_in_cost};
+use open_shen_world_gadget::loot::reward::{
+    CONDENSED_ROLLS, ClaimCost, claim_times, stand_in_cost,
+};
 use open_shen_world_scene::enter::{Entering, ScenePresence};
 use open_shen_world_scene::info::InfoHooks;
 use tracing::debug;
@@ -128,7 +130,7 @@ fn take_reliquary_reward(
     req: LeyLineChallengeTakeReliquaryRewardReq,
 ) -> LeyLineChallengeTakeReliquaryRewardRsp {
     let claimed = claimed_resin(world, ctx.player);
-    let items = match claim_reliquary(world, ctx.player, req.resin_cost_type) {
+    let items = match claim_reliquary(world, ctx.player, req.resin_cost_type, req.claim_times) {
         Ok(items) => items,
         Err(retcode) => {
             debug!(
@@ -160,9 +162,13 @@ fn claim_reliquary(
     world: &mut World,
     player: Entity,
     cost_type: ResinCostType,
+    times: u32,
 ) -> Result<Vec<ItemCount>, Retcode> {
     let claim = reliquary_claim(world, player, cost_type)?;
-    let statue = domain_statue(world, claim.dungeon_id)?;
+    let times =
+        claim_times(cost_type, times).map_err(|_| Retcode::LEY_LINE_CHALLENGE_PARAM_ERROR)?;
+    let mut statue = domain_statue(world, claim.dungeon_id)?;
+    statue.cost_count *= times;
     let cost = claim_cost(world, statue, cost_type)?;
     let payment =
         check_claim_cost(world, player, cost, CLAIM_REASON).map_err(|code| Retcode(code.0))?;
@@ -170,9 +176,11 @@ fn claim_reliquary(
     let items = match &claim.drops {
         Some(drops) => {
             let mut rng = world.resource_mut::<WorldRng>();
-            roll_reliquary_items(drops, |bound| rng.below(bound))
+            let roll = |_| roll_reliquary_items(drops, |bound| rng.below(bound));
+
+            merged((0..times).flat_map(roll))
         }
-        None => roll_statue_drop(world, player, statue.drop, cost_type)?,
+        None => roll_statue_drop(world, player, statue.drop, times * claim_rolls(cost_type))?,
     };
 
     if items.is_empty() {
@@ -199,6 +207,19 @@ fn claim_reliquary(
     Ok(items)
 }
 
+/// One line per item, in the order they first came.
+fn merged(rolled: impl Iterator<Item = ItemCount>) -> Vec<ItemCount> {
+    let mut lines: Vec<ItemCount> = Vec::new();
+    for line in rolled {
+        match lines.iter_mut().find(|known| known.item == line.item) {
+            Some(known) => known.count += line.count,
+            None => lines.push(line),
+        }
+    }
+
+    lines
+}
+
 /// A five star artifact of the claim's own domain.
 fn roll_extra_artifact(world: &mut World, player: Entity, drop: DropId) -> Option<ItemCount> {
     let data = world.resource::<GameData>().0.clone();
@@ -209,7 +230,7 @@ fn roll_extra_artifact(world: &mut World, player: Entity, drop: DropId) -> Optio
     };
 
     (0..EXTRA_ROLLS).find_map(|_| {
-        let rolled = roll_statue_drop(world, player, drop, ResinCostType::NORMAL).ok()?;
+        let rolled = roll_statue_drop(world, player, drop, 1).ok()?;
         let line = rolled.into_iter().find(|line| is_extra(line))?;
 
         Some(ItemCount { count: 1, ..line })
@@ -233,18 +254,14 @@ fn claim_cost(
     }
 }
 
-/// Without a pack row: the domain statue's own roll, once, or `CONDENSED_ROLLS` for a stand-in.
+/// Without a pack row: the domain statue's own rolls.
 fn roll_statue_drop(
     world: &mut World,
     player: Entity,
     drop: DropId,
-    cost_type: ResinCostType,
+    count: u32,
 ) -> Result<Vec<ItemCount>, Retcode> {
-    let roll = InteractReward::Drop {
-        drop,
-        count: claim_rolls(cost_type),
-        owner_items: ItemLimit::None,
-    };
+    let roll = InteractReward::Drop { drop, count, owner_items: ItemLimit::None };
     reward_items(world, player, &roll).map_err(|code| Retcode(code.0))
 }
 
@@ -577,8 +594,17 @@ mod tests {
         fixture: &mut Fixture,
         cost_type: ResinCostType,
     ) -> LeyLineChallengeTakeReliquaryRewardRsp {
+        take_times(fixture, cost_type, 1)
+    }
+
+    fn take_times(
+        fixture: &mut Fixture,
+        cost_type: ResinCostType,
+        claim_times: u32,
+    ) -> LeyLineChallengeTakeReliquaryRewardRsp {
         let req = LeyLineChallengeTakeReliquaryRewardReq {
             resin_cost_type: cost_type,
+            claim_times,
             ..LeyLineChallengeTakeReliquaryRewardReq::default()
         };
         let ctx = ctx(fixture);
@@ -630,6 +656,34 @@ mod tests {
         assert_eq!((rsp.retcode, rsp.item_list), (0, vec![ore(5)]));
         assert_eq!(held(&fixture, RESIN), 10);
         assert_eq!(held(&fixture, ORE), 5);
+    }
+
+    #[test]
+    fn a_double_claim_charges_rolls_and_counts_twice() {
+        for (reliquary, each) in [(RELIQUARY, 12), (RELIQUARY_WITHOUT_ROWS, 5)] {
+            let mut fixture = with_resin(50);
+            pick(&mut fixture, reliquary);
+
+            let rsp = take_times(&mut fixture, ResinCostType::NORMAL, 2);
+
+            assert_eq!((rsp.retcode, rsp.item_list), (0, vec![ore(2 * each)]));
+            assert_eq!(held(&fixture, RESIN), 10);
+            assert_eq!(claimed_resin(&fixture.world, fixture.owner).total, 40);
+        }
+    }
+
+    #[test]
+    fn a_double_claim_short_of_resin_or_a_count_we_do_not_offer_pays_nothing() {
+        let mut fixture = with_resin(39);
+        pick(&mut fixture, RELIQUARY);
+
+        let short = take_times(&mut fixture, ResinCostType::NORMAL, 2);
+        let many = take_times(&mut fixture, ResinCostType::NORMAL, u32::MAX);
+
+        assert_ne!(short.retcode, 0);
+        assert_eq!(many.retcode, Retcode::LEY_LINE_CHALLENGE_PARAM_ERROR.0);
+        assert_eq!(held(&fixture, RESIN), 39);
+        assert_eq!(held(&fixture, ORE), 0);
     }
 
     #[test]
