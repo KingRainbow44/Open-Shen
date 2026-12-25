@@ -837,7 +837,11 @@ fn snezhnaya_trains() -> SnezhnayaTrainTables {
     let siding = SnezhnayaTrainPathRow {
         id: SIDING,
         scene_id: BIG_WORLD,
-        points: vec![Vec3::new(150.0, 0.0, 130.0), Vec3::new(160.0, 0.0, 130.0)],
+        points: vec![
+            Vec3::new(150.0, 0.0, 130.0),
+            Vec3::new(160.0, 0.0, 130.0),
+            Vec3::new(160.0, 0.0, 145.0),
+        ],
     };
     let station = |id, arrival: u32, siding| SnezhnayaTrainStationRow {
         id,

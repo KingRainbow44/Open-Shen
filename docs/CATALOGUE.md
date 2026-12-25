@@ -9543,6 +9543,7 @@ Crates: world-ability (`exec/`, `values.rs`). Plans: 045 (S1 to S3). Milestones:
     - FAIL 2026-12-24 CMB-181: at every station "Cannot perform this action on unconnected tracks"; the map hears of the train now, to be run again.
   - [ ] **In-game:** after that ride, open the map on board and pick a third station; the train leaves from Rankova.
   - [ ] **In-game:** call the train at Lysoy Gore's station (id 5) or Nachalo (id 1); it waits on the siding by the platform, can be boarded there, and travels to a station picked on the map.
+    - FAIL 2026-12-25 CMB-181: station 1's train rolled in from 74 m off again after every scene load; it stands at the siding's end now, to be run again.
   - [ ] **In-game:** on the way, pick another station; the train goes on to the new one without a jump.
 - [x] **CMB-184** A gadget or monster starts with the `SGV_` server values of its config (`globalValue.initServerGlobalValues`), as official sets them when it creates one: 1,337 gadgets and 48 monsters of 7.3 have one that isn't 0, such as Nod-Krai's magnets, targets with a hit limit and the cabins of a train. A value the group's script names wins (WLD-451), and so does one the ability that creates the gadget hands it, such as a train door's number or a calamity crystal's size.
   - plan: 044
