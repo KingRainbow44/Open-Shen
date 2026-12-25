@@ -3,6 +3,7 @@
 use open_shen_ecs::prelude::*;
 use open_shen_resources::{RoleCombatChanceEffectRow, RoleCombatChanceRow, RoleCombatTables};
 
+use crate::event::popup::{CacheChange, CacheResult};
 use crate::event::{CardKind, Event, RARE, RARE_CACHE};
 use crate::run::Run;
 use crate::run::cast::CastSource;
@@ -14,6 +15,8 @@ const CHANCE_SERIES: u32 = 1000;
 const TWINS: [u32; 6] = [100, 101, 102, 103, 1104, 2101];
 
 const LASTING: &str = "ROLE_COMBAT_ROUND_TIMING_TYPE_LASTING";
+/// The act was won with the character the same cache marked.
+const WITH_MARKED: &str = "USE_CHANCE_MARK_AVATAR_CUR_ROUND";
 
 /// `RoleCombatAvatarTag` rows.
 const EVERY_ALTERNATE: u32 = 1;
@@ -43,6 +46,10 @@ pub(crate) enum ChanceEffect {
         coin: i32,
         is_lasting: bool,
     },
+    /// Marks a random member with vigor left.
+    MarkMember,
+    /// Coin for winning the act with the marked member.
+    MarkedCoin(u32),
     MoreEvents(u32),
     MoreAvatarOffers(u32),
     AvatarRefreshes(u32),
@@ -102,6 +109,10 @@ impl ChanceEffect {
             }
             "AFTER_SELECT_CARD_RECALL_UNAVAILABLE_AVATAR" => number(0).map(Self::Recall),
             "SELECT_AVATAR_FORBIDDEN" => Some(Self::ForbidAvatar),
+            "AFTER_SELECT_CARD_MARK_AVAILABLE_AVATAR" if number(0) == Some(1) => {
+                Some(Self::MarkMember)
+            }
+            "LEVEL_END_ADD_COIN" if row.cond == WITH_MARKED => number(0).map(Self::MarkedCoin),
             "LEVEL_END_ADD_COIN" => coin(1),
             "LEVEL_END_SUB_REWARD_COIN" => coin(-1),
             "REFRESH_ADD_QUEUE_SIZE" => number(0).map(Self::MoreEvents),
@@ -199,24 +210,24 @@ fn lasts(tables: &RoleCombatTables, chance: &RoleCombatChanceRow) -> bool {
         .any(|effect| effect.timing == LASTING)
 }
 
-/// `None` when one of them is an effect we don't apply.
-fn effects(tables: &RoleCombatTables, chance: u32) -> Option<Vec<ChanceEffect>> {
+/// Each with its row's id, `None` when one of them is an effect we don't apply.
+fn effects(tables: &RoleCombatTables, chance: u32) -> Option<Vec<(u32, ChanceEffect)>> {
     let chance = tables.chances.get(chance)?;
 
     chance
         .effect_ids
         .iter()
-        .map(|id| ChanceEffect::of(tables.chance_effects.get(*id)?))
+        .map(|id| Some((*id, ChanceEffect::of(tables.chance_effects.get(*id)?)?)))
         .collect()
 }
 
-/// Applies a cache to the run, returning the coin it adds or takes.
+/// Applies a cache to the run. The coin among its results is left to pay.
 pub(crate) fn open_chance(
     run: &mut Run,
     tables: &RoleCombatTables,
     chance: u32,
     rng: &mut WorldRng,
-) -> i64 {
+) -> Vec<CacheResult> {
     let mut effects = effects(tables, chance).unwrap_or_default();
     let takes_one = tables.chances.get(chance).is_some_and(|row| row.takes_one);
     if takes_one {
@@ -224,34 +235,81 @@ pub(crate) fn open_chance(
         effects = rng.pick_weighted(&weighted).copied().into_iter().collect();
     }
 
-    if !effects.contains(&ChanceEffect::ForgetCache) {
+    let is_kept = !effects
+        .iter()
+        .any(|(_, effect)| *effect == ChanceEffect::ForgetCache);
+    if is_kept {
         run.chances.push(chance);
     }
 
     effects
         .into_iter()
-        .map(|effect| apply(run, tables, effect, rng))
-        .sum()
+        .filter_map(|(effect, change)| {
+            let change = apply(run, tables, change, rng)?;
+
+            Some(CacheResult { chance, effect, change })
+        })
+        .collect()
 }
 
+/// The coin of a reserve the run just used up, as that cache's result.
+pub(crate) fn reserve_result(
+    run: &Run,
+    tables: &RoleCombatTables,
+    coin: u32,
+) -> Option<CacheResult> {
+    let (chance, effect) = run.chances.iter().find_map(|chance| {
+        let effects = effects(tables, *chance)?;
+        let reserve = effects
+            .iter()
+            .find(|(_, effect)| matches!(effect, ChanceEffect::CoinReserve(_)))?;
+
+        Some((*chance, reserve.0))
+    })?;
+
+    Some(CacheResult {
+        chance,
+        effect,
+        change: CacheChange::Coin(i64::from(coin)),
+    })
+}
+
+/// What the client tells in a popup, `None` for an effect that only shows later.
 fn apply(
     run: &mut Run,
     tables: &RoleCombatTables,
     effect: ChanceEffect,
     rng: &mut WorldRng,
-) -> i64 {
+) -> Option<CacheChange> {
     match effect {
-        ChanceEffect::AddCoin(coin) => return i64::from(coin),
-        ChanceEffect::LoseAllCoin => return -i64::from(run.coin),
-        ChanceEffect::CoinReserve(coin) if run.coin == 0 => return i64::from(coin),
+        ChanceEffect::AddCoin(coin) => return Some(CacheChange::Coin(i64::from(coin))),
+        ChanceEffect::LoseAllCoin => return Some(CacheChange::Coin(-i64::from(run.coin))),
+        ChanceEffect::CoinReserve(coin) if run.coin == 0 => {
+            return Some(CacheChange::Coin(i64::from(coin)));
+        }
         ChanceEffect::CoinReserve(coin) => run.effects.coin_reserve += coin,
         ChanceEffect::AddRefreshes(count) => run.event_refreshes += count,
         ChanceEffect::AddAvatars { tag, count } => {
             let tagged = run.tagged_alternates(tables, tag);
-            run.join_random(&tagged, count, rng);
+
+            return Some(CacheChange::Joined(run.join_random(&tagged, count, rng)));
         }
-        ChanceEffect::RestoreVigor { members, vigor } => run.restore_vigor(members, vigor, rng),
-        ChanceEffect::Recall(count) => run.recall_spent(count),
+        ChanceEffect::RestoreVigor { members, vigor } => {
+            return Some(CacheChange::Restored(
+                run.restore_vigor(members, vigor, rng),
+            ));
+        }
+        ChanceEffect::Recall(count) => {
+            return Some(CacheChange::Recalled(run.recall_spent(count)));
+        }
+        ChanceEffect::MarkMember => {
+            run.mark_member(rng);
+
+            return Some(CacheChange::Marked(
+                run.effects.marked.into_iter().collect(),
+            ));
+        }
+        ChanceEffect::MarkedCoin(coin) => run.effects.marked_coin += coin,
         ChanceEffect::ForbidAvatar => run.effects.no_avatar = true,
         ChanceEffect::ActCoin { coin, is_lasting: true } => run.effects.run_coin += coin,
         ChanceEffect::ActCoin { coin, is_lasting: false } => run.effects.act_coin += coin,
@@ -278,7 +336,7 @@ fn apply(
         ChanceEffect::ForgetCache => {}
     }
 
-    0
+    None
 }
 
 #[cfg(test)]
@@ -324,6 +382,18 @@ mod tests {
     }
 
     #[test]
+    fn coin_for_the_marked_member_is_not_the_coin_of_any_win() {
+        let row = RoleCombatChanceEffectRow {
+            effect_type: "LEVEL_END_ADD_COIN".to_owned(),
+            params: vec!["20".to_owned()],
+            cond: WITH_MARKED.to_owned(),
+            ..RoleCombatChanceEffectRow::default()
+        };
+
+        assert_eq!(ChanceEffect::of(&row), Some(ChanceEffect::MarkedCoin(20)));
+    }
+
+    #[test]
     fn an_effect_on_the_events_reads_their_kind_quality_cards_and_cost() {
         let cost = "REFRESH_CHANGE_CARD_EVENT_CASE_COST";
         let cards = "OPEN_ADD_CARD_CANDIDIATE_NUM";
@@ -360,7 +430,7 @@ mod tests {
         assert_eq!(read, wanted.map(Some));
     }
 
-    fn applied(run: &mut Run, effect: ChanceEffect) -> i64 {
+    fn applied(run: &mut Run, effect: ChanceEffect) -> Option<CacheChange> {
         let tables = role_combat_tables();
 
         apply(run, &tables, effect, &mut WorldRng::from_seed(3))
@@ -372,11 +442,27 @@ mod tests {
         let kept = applied(&mut run, ChanceEffect::CoinReserve(80));
         let spent = -i64::from(run.coin);
 
-        let saved = run.change_coin(spent).unwrap();
-        let broke = run.change_coin(-80).unwrap();
+        run.change_coin(spent).unwrap();
+        let saved = (run.take_reserve(), run.take_reserve());
         let at_once = applied(&mut run, ChanceEffect::CoinReserve(80));
 
-        assert_eq!((kept, saved, broke, at_once), (0, Some(80), Some(0), 80));
+        assert_eq!((kept, saved), (None, (Some(80), None)));
+        assert_eq!(at_once, Some(CacheChange::Coin(80)));
+    }
+
+    #[test]
+    fn a_mark_pays_once_and_only_in_a_team_with_the_marked_member() {
+        let mut run = run_at_start();
+
+        let marked = applied(&mut run, ChanceEffect::MarkMember);
+        applied(&mut run, ChanceEffect::MarkedCoin(20));
+        let member = run.effects.marked.unwrap();
+        let without = run.take_marked_coin();
+        run.team = vec![member];
+        let with = (run.take_marked_coin(), run.take_marked_coin());
+
+        assert_eq!(marked, Some(CacheChange::Marked(vec![member])));
+        assert_eq!((without, with), (0, (20, 0)));
     }
 
     #[test]
@@ -469,9 +555,10 @@ mod tests {
         let tables = role_combat_tables();
         let mut run = run_at_start();
 
-        let coin = open_chance(&mut run, &tables, COIN_CHANCE, &mut WorldRng::from_seed(3));
+        let results = open_chance(&mut run, &tables, COIN_CHANCE, &mut WorldRng::from_seed(3));
 
-        assert!([20, 60, 90].contains(&coin), "{coin}");
+        let coins: Vec<_> = results.iter().map(|result| result.change.coin()).collect();
+        assert!(matches!(coins[..], [20 | 60 | 90]), "{coins:?}");
         assert_eq!(run.chances, [COIN_CHANCE]);
     }
 
@@ -481,13 +568,13 @@ mod tests {
         let mut run = run_at_start();
         let before = run.event_refreshes;
 
-        let coin = open_chance(
+        let results = open_chance(
             &mut run,
             &tables,
             REFRESH_CHANCE,
             &mut WorldRng::from_seed(3),
         );
 
-        assert_eq!((coin, run.event_refreshes), (0, before + 2));
+        assert_eq!((results, run.event_refreshes), (vec![], before + 2));
     }
 }

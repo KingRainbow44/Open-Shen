@@ -106,6 +106,9 @@ pub(crate) struct Effects {
     /// Paid the first time the run has no coin.
     pub(crate) coin_reserve: u32,
     pub(crate) blessing_levels: u32,
+    /// The member a cache marked, and what winning this round with it pays.
+    pub(crate) marked: Option<AvatarId>,
+    pub(crate) marked_coin: u32,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -267,6 +270,9 @@ impl Run {
 
         let forbidden = std::mem::take(&mut self.effects.no_avatar);
         self.effects.act_coin = 0;
+        if !self.act.is_tarot() {
+            self.forget_mark();
+        }
 
         let rounds = tables
             .difficulties
@@ -363,10 +369,48 @@ impl Run {
         self.principal.push(Member::fresh(source));
     }
 
-    pub(crate) fn join_random(&mut self, from: &[CastSource], count: u32, rng: &mut WorldRng) {
-        for source in sample(from, count, rng) {
-            self.join(source);
+    /// Returns who joined.
+    pub(crate) fn join_random(
+        &mut self,
+        from: &[CastSource],
+        count: u32,
+        rng: &mut WorldRng,
+    ) -> Vec<CastSource> {
+        let joined = sample(from, count, rng);
+        for source in &joined {
+            self.join(*source);
         }
+
+        joined
+    }
+
+    /// Marks a random member that may still fight.
+    pub(crate) fn mark_member(&mut self, rng: &mut WorldRng) {
+        let able: Vec<(AvatarId, u32)> = self
+            .principal
+            .iter()
+            .filter(|member| member.used < VIGOR)
+            .map(|member| (member.source.avatar(), 1))
+            .collect();
+        self.effects.marked = rng.pick_weighted(&able).copied();
+    }
+
+    fn forget_mark(&mut self) {
+        self.effects.marked = None;
+        self.effects.marked_coin = 0;
+    }
+
+    /// What a win with the marked member pays, once.
+    pub(crate) fn take_marked_coin(&mut self) -> u32 {
+        let fights = |marked: AvatarId| self.team.contains(&marked);
+        if !self.effects.marked.is_some_and(fights) {
+            return 0;
+        }
+
+        let coin = self.effects.marked_coin;
+        self.forget_mark();
+
+        coin
     }
 
     /// Every member of the act's team spends one vigor.
@@ -378,36 +422,48 @@ impl Run {
         }
     }
 
-    pub(crate) fn restore_vigor(&mut self, members: u32, vigor: u32, rng: &mut WorldRng) {
-        let spent: Vec<AvatarId> = self
+    /// Returns the members that have vigor again.
+    pub(crate) fn restore_vigor(
+        &mut self,
+        members: u32,
+        vigor: u32,
+        rng: &mut WorldRng,
+    ) -> Vec<CastSource> {
+        let spent: Vec<CastSource> = self
             .principal
             .iter()
             .filter(|member| member.used > 0)
-            .map(|member| member.source.avatar())
+            .map(|member| member.source)
             .collect();
         let picked = sample(&spent, members, rng);
 
         for member in &mut self.principal {
-            if picked.contains(&member.source.avatar()) {
+            if picked.contains(&member.source) {
                 member.used = member.used.saturating_sub(vigor);
             }
         }
+
+        picked
     }
 
-    /// Up to `count` members out of vigor go back to the Alternate Cast.
-    pub(crate) fn recall_spent(&mut self, count: u32) {
+    /// Up to `count` members out of vigor go back to the Alternate Cast, returned.
+    pub(crate) fn recall_spent(&mut self, count: u32) -> Vec<CastSource> {
+        let mut recalled = Vec::new();
         for _ in 0..count {
             let spent = self
                 .principal
                 .iter()
                 .position(|member| member.used >= VIGOR);
             let Some(index) = spent else {
-                return;
+                break;
             };
 
             let member = self.principal.remove(index);
             self.alternates.push(member.source);
+            recalled.push(member.source);
         }
+
+        recalled
     }
 
     /// The fight the start fight request entered starts on arriving in its dungeon.
@@ -472,20 +528,25 @@ impl Run {
         u32::try_from(won).unwrap_or(u32::MAX)
     }
 
-    /// The coin after `delta`, `None` when it stays. A run left without any gets its reserve.
+    /// The coin after `delta`, `None` when it stays.
     pub(crate) fn change_coin(&mut self, delta: i64) -> Result<Option<u32>, Retcode> {
         let next = self.coin_after(delta)?;
         if next == self.coin {
             return Ok(None);
         }
 
-        self.coin = if next == 0 {
-            std::mem::take(&mut self.effects.coin_reserve)
-        } else {
-            next
-        };
+        self.coin = next;
 
-        Ok(Some(self.coin))
+        Ok(Some(next))
+    }
+
+    /// What a run without any coin gets once from its cache.
+    pub(crate) fn take_reserve(&mut self) -> Option<u32> {
+        if self.coin > 0 || self.effects.coin_reserve == 0 {
+            return None;
+        }
+
+        Some(std::mem::take(&mut self.effects.coin_reserve))
     }
 
     /// No limit is known, so only `u32` bounds the coin.

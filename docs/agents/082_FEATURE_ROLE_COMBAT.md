@@ -2276,6 +2276,25 @@ Built on `feat/theater-acts`. The 7.3 client and its tables are the source; 7.2 
 - Guests are lent as trials in the lounge and on the stage, because the team page looks each
   entry's guid up among the avatars the client holds. That answers open question 37.
 
+### Cache results and the act's coin
+
+- Taking a cache sends the run (312), every effect of the run's caches
+  (`RoleCombatChanceEffectNotify`), the coin it moved, one popup per result
+  (`RoleCombatChanceResultNotify`), then the reply. A popup looks its title up in the effect list, so
+  the list goes first; it goes out at login too. The client leaves out a result without coin or
+  characters.
+- The five results are coin, a card, characters that joined or went back, characters with vigor again
+  and the marked one. `is_add` picks the gain or the loss look. Effects that only change what comes
+  later, a cost or a card count, have no popup.
+- The act's own coin (`LEVEL_REWARD`, or `TAROT_LEVEL_REWARD`) is what its level row and finished
+  targets pay, less what a cache takes of it. The act end page shows it without that loss. What a cache
+  adds, the lasting 15 and the marked character's 20, comes after it, each as its own
+  `CHANCE_EFFECT` change. So does the Floral Reserve after the change that left no coin.
+- External Audience Support: right after a companion event is paid, 25 coin come back as
+  `BONUS_REBATE`, with a popup that shows the character (`RoleCombatBonusRebateNotify`).
+- The settle of the run's last act sets `is_run_finished`: only then the end page reads `act_result`
+  and shows the button to the run's summary.
+
 ### Blessings
 
 Brilliant Blessings, event kind 5. They replaced the Wondrous Boons (kind 3) once difficulties
@@ -2316,14 +2335,16 @@ The act end page has no text for `forbid_reason` 0 without alternates to pick, s
 | Strength affixes of a round without a known act | the nearest known round's | `Server/RoleCombatRound.json`, marked inferred |
 | Alternates offered after a win | 2 | `REWARD_AVATARS` |
 | Acts and events in a queue, free rerolls | the difficulty row's `FFOGNOJKBIN`, `LHGLDEKBFNA` and `PBGGIJOGJEI` | `excel/role_combat.rs` |
-| How often a round offers its elite level | 10 in 100 as the older seasons' rules weight it, 30 on the fifth difficulty | `ELITE_PERCENT`, `ARCANA_ELITE_PERCENT` |
-| Which kind an event is | companion 6, invitation 1, blessing 4, plain cache 2, rare cache 1, among those with something to offer | `COMPANION_WEIGHT` and its neighbours |
+| How often a round offers its elite level | 20 in 100 on every difficulty, inferred | `ELITE_PERCENT` |
+| Which kind an event is | companion 15, invitation 1, blessing 6, plain cache 4, rare cache 1, among those with something to offer, inferred | `COMPANION_WEIGHT` and its neighbours |
+| External Audience Support | 25 coin back on one companion event in eight, by one of the characters it offers | `SUPPORT_ODDS`, `SUPPORT_COIN` |
+| The marked character of "Character Combat" | a member with vigor left; it counts until the round is won, arcana acts included, and pays once | `Run::mark_member`, `Run::take_marked_coin` |
 | Cards and cost of an event | companion 2 for 80, invitation 6 for 100, plain cache 2 for free, rare cache 2 for 40 | `COMPANION` and its neighbours |
 | Which caches are rare | tags 200 to 299 and 2000 to 2999 | `is_rare` |
 | Which caches are drawn | all since the fourth season with effects we apply; of two with one title only the later; none its own condition greys out; a lasting one once per run | `Run::offered_chances` |
 | When a cost change starts | at once, for the queue that stands too, as the texts say "after selecting this" | `Run::cost` |
 | "One of the selectable events will be replaced" | at once, a random one that is no act | `Run::replace_event` |
-| Floral Reserve | 80 coin as the last coin is spent, or at once in a run without any | `Run::change_coin` |
+| Floral Reserve | 80 coin as the last coin is spent, or at once in a run without any | `Run::take_reserve` |
 | "Brilliant Blessing level increased by 1" | the Blessing Level, as if one build more were taken | `Run::blessing_level` |
 | The strength value of a blessing | one per evolution taken, up to 3 | `STRENGTH_VALUE` |
 | A cast below the difficulty's size | accepted, the client's page checks it | `Cast::split` |
@@ -2349,15 +2370,19 @@ Continue Combat and check end as the agent picks of question 35.
 
 ### Left to build
 
-1. Four caches are never drawn. 104 (tag 999) has a tag no other cache has. 1101 and 1102 put an
-   ability on the team that no client data holds. 1105 marks a character, which the client only
-   shows on the notify of a cache's results, a message without a base name yet. The companions of
-   one element (quality 2) wait too, as neither their cost nor their share of the draws is known.
+1. Three caches are never drawn. 104 (tag 999) has a tag no other cache has. 1101 and 1102 put an
+   ability on the team that no client data holds. The companions of one element (quality 2) wait
+   too, as neither their cost nor their share of the draws is known.
 2. Wondrous Boons (kind 3) only matter for difficulties 1 to 9, the seasons before blessings, which
    no season rule brings back. Nothing is planned for them.
 3. The run's result page (677's `act_result`) carries the difficulty alone: its `level_list`, the
    arcana acts, has no base name yet. The run-end summary (20120) carries them.
-4. Friend rentals, the personal settings, and the coin an event sometimes gives back.
+4. Friend rentals and the personal settings.
+5. An owned cache's text can count the acts it still lasts for ("{0} Acts remaining"). The effect list
+   has a limit, a count, a flag and the round for it, all without a base name, so none is sent.
+6. Not settled by anything we have: which cards an event lays out (the caches in the pool, the
+   element of a companion), what a popup shows beside its own cache, and the round's waves of the
+   next season, whose levels 19 of 24 rows only infer.
 
 ### Tests
 

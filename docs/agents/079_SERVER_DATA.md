@@ -5777,6 +5777,9 @@ another agent's entry except to add a dated line under it. Keep it to what such 
   the true waves, places and countdowns of the inferred levels, the strength of the rounds without
   a known act, how often each kind of event and a round's elite act come up between acts,
   and the lounge's own block script (the pack loads the lounge's group through an inferred one).
+- [12-24-2026] FUT-11 on `feat/theater-results`: season 32 is settled, all 24 levels of its five
+  difficulties with their opponents, waves, strength and countdowns. Still missing: the 19 inferred
+  levels of season 33, which cards an event lays out, and how often each kind of event comes up.
 
 ### Stygian Onslaught bosses and rewards
 

@@ -263,6 +263,8 @@ fn effects_to_bin(effects: &Effects) -> EffectsBin {
         sure_companion: effects.sure_companion,
         coin_reserve: effects.coin_reserve,
         blessing_levels: effects.blessing_levels,
+        marked: effects.marked.map_or(0, |avatar| avatar.0),
+        marked_coin: effects.marked_coin,
         ..EffectsBin::default()
     }
 }
@@ -284,6 +286,8 @@ fn effects_from_bin(bin: &EffectsBin) -> Effects {
         sure_companion: bin.sure_companion,
         coin_reserve: bin.coin_reserve,
         blessing_levels: bin.blessing_levels,
+        marked: (bin.marked != 0).then_some(AvatarId(bin.marked)),
+        marked_coin: bin.marked_coin,
     }
 }
 
@@ -401,6 +405,8 @@ mod tests {
                 sure_companion: 7,
                 coin_reserve: 80,
                 blessing_levels: 8,
+                marked: Some(FURINA),
+                marked_coin: 20,
             },
             ..run_at_start()
         };
