@@ -609,7 +609,7 @@ mod tests {
             Some(&Interactable::Enabled)
         );
         let options = &harness.world.get::<Worktop>(worktop).unwrap().options;
-        assert_eq!(options, &BTreeSet::from([5, 9]));
+        assert_eq!(options, &BTreeSet::from([5]));
     }
 
     #[test]

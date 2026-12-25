@@ -58,14 +58,14 @@ pub struct WorktopSelected {
 
 impl Event for WorktopSelected {}
 
-/// Appends.
+/// Takes the place of the options before, an empty list clears them.
 ///
 /// One notify when the set changed.
 pub fn set_options(world: &mut World, gadget: Entity, options: &[u32]) -> Result<(), GadgetError> {
     let mut worktop = worktop_mut(world, gadget)?;
-    let before = worktop.options.len();
-    worktop.options.extend(options);
-    if worktop.options.len() != before {
+    let options = options.iter().copied().collect();
+    if worktop.options != options {
+        worktop.options = options;
         notify_options(world, gadget);
     }
 
@@ -297,11 +297,11 @@ mod tests {
     }
 
     #[test]
-    fn set_options_appends_and_notifies_once() {
+    fn set_options_replaces_and_notifies_once() {
         let (mut harness, worktop, _) = harness();
         set_options(&mut harness.world, worktop, &[2]).unwrap();
         set_options(&mut harness.world, worktop, &[1, 2]).unwrap();
-        set_options(&mut harness.world, worktop, &[1]).unwrap();
+        set_options(&mut harness.world, worktop, &[2, 1]).unwrap();
         let sent = harness.sent::<WorktopOptionNotify>();
         assert_eq!(sent.len(), 2);
         assert_eq!(sent[1].1.option_list, [1, 2]);
@@ -310,6 +310,10 @@ mod tests {
         let sent = harness.sent::<WorktopOptionNotify>();
         assert_eq!(sent.len(), 1);
         assert_eq!(sent[0].1.option_list, [1]);
+        set_options(&mut harness.world, worktop, &[]).unwrap();
+        let sent = harness.sent::<WorktopOptionNotify>();
+        assert_eq!(sent.len(), 1);
+        assert!(sent[0].1.option_list.is_empty());
     }
 
     #[test]
