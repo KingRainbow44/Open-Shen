@@ -1830,6 +1830,33 @@ suites = { { monsters = {}, gadgets = {}, rand_weight = 100 } }
     }
 
     #[test]
+    fn checking_the_end_after_the_last_win_answers_20120_and_heads_into_the_lounge() {
+        let mut fixture = started_with(&[ACT]);
+        let player = fixture.player;
+        set_team(&mut fixture, &[HERO]);
+        let plan = EnterPlan {
+            dungeon_id: REST,
+            entry_point: None,
+            arrival: None,
+            players: vec![player],
+        };
+
+        enter(&mut fixture.world, plan).unwrap();
+        transfer(&mut fixture);
+        start_fight_in(&mut fixture);
+        transfer(&mut fixture);
+        win_act_by_gm(&mut fixture.world, player).unwrap();
+        settle_signals(&mut fixture);
+        surrender_retcodes(&mut fixture);
+
+        notify(&mut fixture, RoleCombatCheckEndReq::default());
+
+        assert_eq!(surrender_retcodes(&mut fixture), [Retcode::SUCC.0]);
+        assert_eq!(destination(&fixture), Some((LOUNGE_SCENE, Some(REST))));
+        assert!(!has_run(&fixture.world, player));
+    }
+
+    #[test]
     fn checking_the_end_without_a_run_answers_20120_with_fail_and_moves_nothing() {
         let mut fixture = fixture();
 

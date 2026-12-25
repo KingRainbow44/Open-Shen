@@ -318,9 +318,9 @@ pub fn surrender(world: &mut World, player: Entity) -> bool {
         return false;
     };
 
-    let summary = run(world, player)
-        .filter(|run| !run.is_finished())
-        .map(run_summary);
+    let current = run(world, player);
+    let is_counted = current.is_some_and(Run::is_finished);
+    let summary = current.map(run_summary);
     let ended = summary.is_some();
     let rsp = summary.unwrap_or_else(|| RoleCombatSurrenderRsp {
         retcode: Retcode::FAIL.0,
@@ -330,7 +330,10 @@ pub fn surrender(world: &mut World, player: Entity) -> bool {
     send(world, Recipient::Player(uid), rsp);
 
     if ended {
-        close_run(world, player);
+        // The last win closed its run already.
+        if !is_counted {
+            close_run(world, player);
+        }
         reset_run(world, player);
         notify_detail(world, player);
     } else {
@@ -598,6 +601,27 @@ mod tests {
         );
         let record = harness.world.get::<SeasonRecord>(player).unwrap();
         assert_eq!((record.best_round, record.finished_runs), (1, 1));
+    }
+
+    #[test]
+    fn ending_a_run_the_last_win_finished_sends_its_summary_and_counts_it_once() {
+        let mut harness = picked();
+        let player = harness.player;
+        let mut role_combat = harness.world.get_mut::<RoleCombat>(player).unwrap();
+        let run = role_combat.run.as_mut().unwrap();
+        (run.won_rounds, run.state) = (1, RunState::WaitAllFinish);
+        close_run(&mut harness.world, player);
+
+        let ended = surrender(&mut harness.world, player);
+
+        let summary = harness.sent_of::<RoleCombatSurrenderRsp>();
+        assert_eq!(
+            (summary[0].retcode, summary[0].won_round_count),
+            (Retcode::SUCC.0, 1)
+        );
+        assert!(ended && run_of(&harness).is_none());
+        let record = harness.world.get::<SeasonRecord>(player).unwrap();
+        assert_eq!(record.finished_runs, 1);
     }
 
     #[test]
