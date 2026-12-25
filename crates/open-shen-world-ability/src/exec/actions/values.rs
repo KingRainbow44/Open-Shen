@@ -177,7 +177,9 @@ pub(super) fn set_random_override_map_value(
         _ => 0.0,
     };
 
-    let range = params.value_range_min..=params.value_range_max;
+    // Lauma's rows write their range high to low.
+    let (min, max) = (params.value_range_min, params.value_range_max);
+    let range = min.min(max)..=min.max(max);
     if !range.contains(&roll) {
         debug!(
             "{}: random override {roll} outside {range:?}, refused",
@@ -652,35 +654,37 @@ mod tests {
 
     #[test]
     fn a_random_override_value_outside_the_range_is_refused() {
-        let mut stage = Stage::new(&BASE);
-        let avatar = stage.avatar;
-        let params = RandomOverrideMapValueParams {
-            override_map_key: "Roll".to_owned(),
-            value_range_min: -0.5,
-            value_range_max: 1.0,
-        };
+        for (value_range_min, value_range_max) in [(-0.5, 1.0), (1.0, -0.5)] {
+            let mut stage = Stage::new(&BASE);
+            let avatar = stage.avatar;
+            let params = RandomOverrideMapValueParams {
+                override_map_key: "Roll".to_owned(),
+                value_range_min,
+                value_range_max,
+            };
 
-        let site = action(
-            ActionKind::SetRandomOverrideMapValue,
-            ActionParams::RandomOverrideMapValue(Box::new(params)),
-        );
-        let id = stage.ability(avatar, vec![(on_added(1), site)], &[]);
-        let roll = |random_value| {
-            AbilityData::AbilityActionSetRandomOverrideMapValue(
-                AbilityActionSetRandomOverrideMapValue {
-                    random_value,
-                    ..AbilityActionSetRandomOverrideMapValue::default()
-                },
-            )
-        };
+            let site = action(
+                ActionKind::SetRandomOverrideMapValue,
+                ActionParams::RandomOverrideMapValue(Box::new(params)),
+            );
+            let id = stage.ability(avatar, vec![(on_added(1), site)], &[]);
+            let roll = |random_value| {
+                AbilityData::AbilityActionSetRandomOverrideMapValue(
+                    AbilityActionSetRandomOverrideMapValue {
+                        random_value,
+                        ..AbilityActionSetRandomOverrideMapValue::default()
+                    },
+                )
+            };
 
-        stage.invoke(avatar, id, on_added(1), None, roll(0.5));
-        stage.invoke(avatar, id, on_added(1), None, roll(2.0));
-        assert_eq!(server_override(&stage, id, "Roll"), Some(0.5));
-        stage.invoke(avatar, id, on_added(1), None, AbilityData::default());
+            stage.invoke(avatar, id, on_added(1), None, roll(0.5));
+            stage.invoke(avatar, id, on_added(1), None, roll(2.0));
+            assert_eq!(server_override(&stage, id, "Roll"), Some(0.5));
+            stage.invoke(avatar, id, on_added(1), None, AbilityData::default());
 
-        // An empty payload reads 0.
-        assert_eq!(server_override(&stage, id, "Roll"), Some(0.0));
+            // An empty payload reads 0.
+            assert_eq!(server_override(&stage, id, "Roll"), Some(0.0));
+        }
     }
 
     #[test]
