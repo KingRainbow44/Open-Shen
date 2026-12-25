@@ -3777,7 +3777,7 @@ fn the_real_pack_gadget_rows_match_the_7_2_data() {
         (level_1.arith.as_str(), level_1.value),
         ("ARITH_MULTI", 5.367859)
     );
-    assert_eq!(gadget.configs.len(), by_client(&resources, 12396, 12613));
+    assert_eq!(gadget.configs.len(), by_client(&resources, 12396, 12958));
 
     let ore = gadget.gadgets.get(GadgetId(70520001)).unwrap();
     assert_eq!(ore.json_name, "SceneObj_Gather_Default_Ore");
