@@ -746,20 +746,24 @@ fn set_limit_optimization(
     Ok(if here { 0 } else { -1 })
 }
 
+/// Uid, curve, point, kind, on a vehicle, speed and template.
+type CurveArgs = (
+    u32,
+    u32,
+    u32,
+    Option<i64>,
+    Option<bool>,
+    Option<f32>,
+    Option<u32>,
+);
+
 /// Puts the player on a curve of the client's level data.
 ///
 /// -1 for a uid not in the scene. An unset `kind` is an ocean current; only a plain curve
-/// takes the vehicle under the avatar with `on_vehicle`.
+/// takes the vehicle under the avatar with `on_vehicle`, and only with a speed and a template.
 fn enter_curve(
     cx: &mut ScriptCx,
-    (uid, curve_id, point_id, kind, on_vehicle, speed): (
-        u32,
-        u32,
-        u32,
-        Option<i64>,
-        Option<bool>,
-        Option<f32>,
-    ),
+    (uid, curve_id, point_id, kind, on_vehicle, speed, template_id): CurveArgs,
 ) -> Result<i64, ScriptError> {
     if !in_scene(cx.world, cx.frame.scene, Uid(uid)) {
         return Ok(-1);
@@ -787,12 +791,24 @@ fn enter_curve(
             send(cx.world, to, notify);
         }
         Some(PLAIN_CURVE) => {
+            let is_vehicle = on_vehicle.unwrap_or_default();
+            let speed = speed.unwrap_or_default();
+            let template_id = template_id.unwrap_or_default();
+            // The client stops at 0 where a curve has no speed of its own.
+            if is_vehicle && speed <= 0.0 {
+                return Err(ScriptError::BadArgument { name: "speed", message: speed.to_string() });
+            }
+            // Only the template lets a rider off before the end.
+            if is_vehicle && template_id == 0 {
+                return Err(ScriptError::BadArgument { name: "template_id", message: "0".into() });
+            }
+
             let notify = EnterLevelCurveMoveNotify {
                 curve_id,
                 point_id,
-                // Without one the client takes the curve's own.
-                speed: speed.unwrap_or_default(),
-                is_vehicle: on_vehicle.unwrap_or_default(),
+                speed,
+                template_id,
+                is_vehicle,
                 ..EnterLevelCurveMoveNotify::default()
             };
             send(cx.world, to, notify);
@@ -1212,7 +1228,7 @@ gadgets = { { config_id = 5, gadget_id = 5, pos = { x = 150, y = 0, z = 150 }, l
             "Record(context, ScriptLib.EnterCurve(context, 1, 50101001, 3, OceanCurrent))\n\
              Record(context, ScriptLib.EnterCurve(context, 1, 10005, 0, CurveKind.OceanCurrent, false, 40))\n\
              Record(context, ScriptLib.EnterCurve(context, 1, 7, 1, CurveKind.RollerCoaster))\n\
-             Record(context, ScriptLib.EnterCurve(context, 1, 8, 2, CurveKind.defaultCurveKind, true))",
+             Record(context, ScriptLib.EnterCurve(context, 1, 8, 2, CurveKind.defaultCurveKind, true, 9, 5202))",
         );
         assert_eq!(log, ["7 0"; 4]);
 
@@ -1231,6 +1247,8 @@ gadgets = { { config_id = 5, gadget_id = 5, pos = { x = 150, y = 0, z = 150 }, l
         let curve = EnterLevelCurveMoveNotify {
             curve_id: 8,
             point_id: 2,
+            speed: 9.0,
+            template_id: 5202,
             is_vehicle: true,
             ..EnterLevelCurveMoveNotify::default()
         };
@@ -1243,6 +1261,22 @@ gadgets = { { config_id = 5, gadget_id = 5, pos = { x = 150, y = 0, z = 150 }, l
                 to_owner(curve),
             ]
         );
+    }
+
+    #[test]
+    fn a_vehicle_enters_no_curve_it_would_be_stuck_on() {
+        let (_, _, sent) = sent(
+            "pcall(ScriptLib.EnterCurve, context, 1, 8, 0, CurveKind.defaultCurveKind, true)\n\
+             pcall(ScriptLib.EnterCurve, context, 1, 8, 0, CurveKind.defaultCurveKind, true, 0, 5202)\n\
+             pcall(ScriptLib.EnterCurve, context, 1, 8, 0, CurveKind.defaultCurveKind, true, 9)\n\
+             ScriptLib.EnterCurve(context, 1, 8, 0, CurveKind.defaultCurveKind)",
+        );
+
+        let on_foot = EnterLevelCurveMoveNotify {
+            curve_id: 8,
+            ..EnterLevelCurveMoveNotify::default()
+        };
+        assert_eq!(sent, [to_owner(on_foot)]);
     }
 
     #[test]
