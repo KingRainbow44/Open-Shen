@@ -3,10 +3,10 @@
 use std::time::Duration;
 
 use open_shen_ecs::prelude::*;
-use open_shen_resources::{ActionParams, ConfigAction, DynamicFloat};
+use open_shen_resources::{ActionParams, ConfigAction};
 use open_shen_types::ConfigId;
 use open_shen_world_ability::exec::eval;
-use open_shen_world_ability::{ExecCtx, ExecError, dynamic_value};
+use open_shen_world_ability::{ExecCtx, ExecError};
 use open_shen_world_group::api::spawn_by_config;
 use open_shen_world_group::group::{FromGroup, MemberKind};
 use open_shen_world_group::spawn::{RemoveMode, remove_member};
@@ -38,12 +38,7 @@ pub(crate) fn gadget_reborn(
         return Ok(());
     }
 
-    // `eval` reads a server value as 0, and the healing balls keep their delay in one.
-    let held = match &params.delay {
-        DynamicFloat::Key(key) => dynamic_value(world, gadget, *key),
-        _ => None,
-    };
-    let seconds = held.unwrap_or_else(|| eval(world, ctx, &action.type_name, &params.delay));
+    let seconds = eval(world, ctx, &action.type_name, &params.delay);
     let delay = Duration::try_from_secs_f32(seconds).unwrap_or_default();
     emit(world, RebornAsked { gadget, delay });
 
@@ -98,7 +93,7 @@ fn place(world: &mut World, group: Entity, config: ConfigId) {
 mod tests {
     use open_shen_proto::game::ability_invoke_entry::AbilityData;
     use open_shen_resources::{
-        ActionKind, ActionTarget, ConfigTypeName, GadgetRebornParams, key_hash,
+        ActionKind, ActionTarget, ConfigTypeName, DynamicFloat, GadgetRebornParams, key_hash,
     };
     use open_shen_types::Vec3;
     use open_shen_world_ability::{InstancedAbilityId, set_server_global_value};

@@ -557,9 +557,10 @@ key in official `evaluateFloatSpecial` order: server overrides under the switch,
 map, the holder's dynamic value when evaluating a level element or global value ability's
 modifier `elementDurability` or `duration` (official `addModifierOnIndex`, 043's 11-28 entry),
 the ability's `abilitySpecials` entry (as adjusted by talent `ModifyAbility`), the entity's
-dynamic value (held when a global or server global value is; the client's value, or the server
-global value under official `is_use_server_dynamic_value`, off by default), fight props by name,
-else 0. Under that switch official also reads 0 for a key the server map lacks whose name ends
+dynamic value (the client's value, else the server global value, which goes first under official
+`is_use_server_dynamic_value`, off by default), fight props by name, else 0. Official 3.4 reads 0
+for a key only the server holds, but 7.3's configs heal, hurt and time by such keys. Under that
+switch official also reads 0 for a key the server map lacks whose name ends
 with `ElementDefine.SUFFIX_REACTION_DAMAGE`; the suffix is server config the 7.2 pack does not
 carry and keys are held as hashes, so that rule is not built (switch off by default).
 A `%key` string reads `key` and a string that parses as a number is that constant
@@ -1032,8 +1033,7 @@ Unit tests:
   `adding_to_an_sgv_key_held_as_a_dynamic_value_sums_the_single_map`.
 - `exec/mod.rs`: `a_key_reads_the_override_then_the_special_then_global_values_then_a_fight_prop`,
   `a_malformed_expression_evaluates_to_zero_and_fails_nothing`,
-  `a_server_global_value_is_read_only_under_the_switch`,
-  `a_key_held_only_as_a_server_global_value_reads_zero_by_default`,
+  `a_server_global_value_gives_way_to_the_clients_except_under_the_switch`,
   `lose_hp_runs_the_lose_hp_site_of_the_modifier`,
   `lose_hp_without_a_parent_instance_runs_the_named_config_on_fixed_values`,
   `lose_hp_without_a_parent_ignores_a_same_id_instance_on_the_holder`,
@@ -1345,11 +1345,9 @@ In-game checks live in `docs/CATALOGUE.md` under the feature each proves:
     plain key; 3.4 infix strings do not occur in 7.2 and are not built. Tests
     `a_percent_string_is_the_key_without_its_prefix`, `a_numeric_string_is_a_constant`.
   - `eval_with` as official `evaluateFloatSpecial`: a key held in `GlobalValues` or
-    `ServerGlobalValues` reads the client value (0 if only the server holds it), or the server
-    value when `AbilitySwitches::use_server_dynamic_value` (official `is_use_server_dynamic_value`,
+    `ServerGlobalValues` reads the client value, else the server value, which goes first when `AbilitySwitches::use_server_dynamic_value` (official `is_use_server_dynamic_value`,
     off like `use_server_override_map`; `[game.ability]` wiring is left to the 022/030 owner).
-    Tests `a_server_global_value_is_read_only_under_the_switch`,
-    `a_key_held_only_as_a_server_global_value_reads_zero_by_default`.
+    Test `a_server_global_value_gives_way_to_the_clients_except_under_the_switch`.
   - `props.rs` (official `ActorModifier::addProperties`, `AbilityComp::addProperty`,
     `PileValue::updateValue`, the `AbilityDataMgr` constructor, `AbilityClampFightPropValue`):
     `AppliedModifier.ability_properties` holds each config property official's 3.4 table maps to a

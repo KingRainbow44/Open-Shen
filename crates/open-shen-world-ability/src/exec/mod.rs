@@ -572,12 +572,8 @@ impl<'a> KeySources<'a> {
             .get::<ServerGlobalValues>(entity)
             .and_then(|values| values.get(key));
 
-        (client.is_some() || server.is_some()).then(|| {
-            server
-                .filter(|_| self.server_dynamic)
-                .or(client)
-                .unwrap_or(0.0)
-        })
+        // Official 3.4 reads 0 for one only the server holds, but 7.3 heals and hurts by those.
+        server.filter(|_| self.server_dynamic).or(client).or(server)
     }
 }
 
@@ -1004,12 +1000,15 @@ mod tests {
     }
 
     #[test]
-    fn a_server_global_value_is_read_only_under_the_switch() {
+    fn a_server_global_value_gives_way_to_the_clients_except_under_the_switch() {
         let mut stage = Stage::new(&BASE);
         let avatar = stage.avatar;
         set_server_global_value(&mut stage.harness.world, avatar, "SGV_Level", 3.0);
+        assert_eq!(eval_out(&mut stage, "SGV_Level"), Some(3.0));
 
-        assert_eq!(eval_out(&mut stage, "SGV_Level"), Some(0.0));
+        set_dynamic_value(&mut stage.harness.world, avatar, key_hash("SGV_Level"), 5.0);
+        assert_eq!(eval_out(&mut stage, "SGV_Level"), Some(5.0));
+
         stage.harness.world.insert_resource(AbilitySwitches {
             use_server_dynamic_value: true,
             ..AbilitySwitches::default()
@@ -1033,19 +1032,6 @@ mod tests {
         });
 
         assert_eq!(eval_out(&mut stage, "_Damage"), Some(7.0));
-    }
-
-    #[test]
-    fn a_key_held_only_as_a_server_global_value_reads_zero_by_default() {
-        let mut stage = Stage::new(&BASE);
-        let avatar = stage.avatar;
-        assert_eq!(eval_out(&mut stage, "FIGHT_PROP_MAX_HP"), Some(1000.0));
-
-        let max_hp = "FIGHT_PROP_MAX_HP";
-        let world = &mut stage.harness.world;
-        crate::values::write_server_global_value(world, avatar, key_hash(max_hp), 3.0);
-
-        assert_eq!(eval_out(&mut stage, max_hp), Some(0.0));
     }
 
     #[test]
