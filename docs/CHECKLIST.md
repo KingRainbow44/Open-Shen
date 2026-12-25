@@ -450,7 +450,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **ACC 1.29** Trial and mirror characters (2 tests): ACC-169, ACC-171, ACC-172
 - [ ] **ACC 1.30** Renames and recommendations (3 tests): ACC-174, ACC-176, ACC-177
 - [ ] **ACC 1.31** Party setup (2 tests): ACC-178, ACC-179
-- [ ] **ACC 1.34** Elemental resonance and team counters (8 tests): ACC-190, ACC-191, ACC-298
+- [ ] **ACC 1.34** Elemental resonance and team counters (10 tests): ACC-190, ACC-191, ACC-298
 - [ ] **ACC 1.35** Waypoints, areas, world scenes and forces (7 tests): ACC-193, ACC-195, ACC-392
 - [ ] **ACC 1.36** Map pins and map areas (2 tests): ACC-290, ACC-293
 - [ ] **ACC 1.39** Consoles, targets and permissions (9 tests): ACC-208, ACC-209, ACC-210, ACC-211, ACC-212, ACC-214, ACC-347, ACC-349, ACC-350, ACC-351, ACC-363, ACC-386

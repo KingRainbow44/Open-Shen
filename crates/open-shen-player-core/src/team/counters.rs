@@ -10,8 +10,6 @@ use open_shen_proto::game::{
 use open_shen_resources::{FeatureTagGroups, HexenzirkelTopicRow, Table};
 use open_shen_types::AvatarId;
 
-use super::active_avatars;
-
 /// `MOON_PHASE_CONST_VALUE_FEATURE_TAG_ID`: an avatar's feature tag group holds it.
 const MOON_PHASE_FEATURE_TAG: u32 = 2001;
 
@@ -118,13 +116,18 @@ pub(super) fn insert_lists(world: &mut World, _: &WorldInit) {
     world.insert_resource(lists);
 }
 
-/// Tells the player both counters and returns the moon phase it told.
+/// Tells the player the counters of their field and returns the moon phase it told.
 ///
 /// 7.2 sums the Hexenzirkel info's two counts, so the level goes in the first alone.
-pub fn notify_counters(world: &mut World, player: Entity, blessing: Blessing) -> MoonPhase {
-    let team: Vec<AvatarId> = active_avatars(world, player)
-        .into_iter()
-        .filter_map(|avatar| world.get::<Avatar>(avatar).map(|avatar| avatar.avatar_id))
+pub fn notify_counters(
+    world: &mut World,
+    player: Entity,
+    field: &[Entity],
+    blessing: Blessing,
+) -> MoonPhase {
+    let team: Vec<AvatarId> = field
+        .iter()
+        .filter_map(|avatar| world.get::<Avatar>(*avatar).map(|avatar| avatar.avatar_id))
         .collect();
     let lists = world
         .get_resource::<TeamCounterAvatars>()
@@ -169,6 +172,7 @@ mod tests {
     use crate::basic::born::set_born_data;
     use crate::basic::testing::{AETHER, Harness, NOW, test_pack};
     use crate::scene_progress::tests::HEXENZIRKEL_AVATAR;
+    use crate::team::active_avatars;
 
     const MOON: AvatarId = AvatarId(10000116);
     const WITCH: AvatarId = AvatarId(10000022);
@@ -181,6 +185,11 @@ mod tests {
         }
     }
 
+    fn notify_team(harness: &mut Harness, blessing: Blessing) {
+        let team = active_avatars(&harness.world, harness.player);
+        notify_counters(&mut harness.world, harness.player, &team, blessing);
+    }
+
     fn moon_phase_notifies(harness: &mut Harness) -> Vec<TeamMoonPhaseChangeNotify> {
         harness
             .sent()
@@ -190,20 +199,20 @@ mod tests {
     }
 
     #[test]
-    fn the_moon_phase_notify_counts_the_active_team_s_moon_phase_avatars() {
+    fn the_moon_phase_notify_counts_the_field_s_moon_phase_avatars() {
         let mut harness = Harness::spawned();
         set_born_data(&mut harness.world, harness.player, AETHER, "Aether").unwrap();
         harness.settle();
         harness.sent();
 
-        notify_counters(&mut harness.world, harness.player, Blessing::None);
+        notify_team(&mut harness, Blessing::None);
         let without = moon_phase_notifies(&mut harness);
         harness.world.insert_resource(TeamCounterAvatars {
             moon_phase: BTreeSet::from([AETHER]),
             hexenzirkel: BTreeSet::new(),
         });
 
-        notify_counters(&mut harness.world, harness.player, Blessing::None);
+        notify_team(&mut harness, Blessing::None);
         let with = moon_phase_notifies(&mut harness);
 
         let notify = |moon_phase_level| TeamMoonPhaseChangeNotify {
@@ -231,7 +240,7 @@ mod tests {
         let mut harness = Harness::spawned();
         harness.sent();
 
-        notify_counters(&mut harness.world, harness.player, Blessing::RanOut);
+        notify_team(&mut harness, Blessing::RanOut);
 
         let sent = moon_phase_notifies(&mut harness);
         let faded = TeamMoonPhaseChangeNotify {
@@ -243,7 +252,7 @@ mod tests {
     }
 
     #[test]
-    fn the_hexenzirkel_notify_counts_the_active_team_s_hexenzirkel_avatars() {
+    fn the_hexenzirkel_notify_counts_the_field_s_hexenzirkel_avatars() {
         let mut harness = Harness::spawned();
         set_born_data(&mut harness.world, harness.player, AETHER, "Aether").unwrap();
         harness.settle();
@@ -253,7 +262,7 @@ mod tests {
             hexenzirkel: BTreeSet::from([AETHER]),
         });
 
-        notify_counters(&mut harness.world, harness.player, Blessing::None);
+        notify_team(&mut harness, Blessing::None);
 
         let sent: Vec<TeamHexenzirkelChangeNotify> = harness
             .sent()

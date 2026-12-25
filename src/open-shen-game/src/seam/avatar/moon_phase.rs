@@ -11,6 +11,7 @@ use open_shen_world_ability::{
 };
 use open_shen_world_scene::events::{SceneInitFinished, SceneTeamChanged};
 use open_shen_world_scene::team::entities::TeamEntity;
+use open_shen_world_scene::team::on_field;
 
 /// `MOON_PHASE_CONST_VALUE_MOON_PHASE_TYPE_SGV_KEY` and `_LEVEL_SGV_KEY`, on the team entity.
 const TYPE_KEY: &str = "SGV_MoonPhaseType";
@@ -66,7 +67,9 @@ fn tell(world: &mut World, player: Entity, otherwise: Blessing) {
         is_moon_blessed(world, player) && teams.iter().any(|team| on_blessed_ground(world, *team));
     let blessing = if works { Blessing::Working } else { otherwise };
 
-    let phase = notify_counters(world, player, blessing);
+    // `ActiveTeam` still lists the avatars co-op cut from the field.
+    let field = on_field(world, player);
+    let phase = notify_counters(world, player, &field, blessing);
     for team in teams {
         set_changed(world, team, TYPE_KEY, phase.kind as f32);
         set_changed(world, team, LEVEL_KEY, phase.level as f32);
@@ -84,10 +87,16 @@ fn set_changed(world: &mut World, team: Entity, key: &str, value: f32) {
 mod tests {
     use std::sync::Arc;
 
+    use open_shen_player_core::team::active_avatars;
+    use open_shen_player_core::team::counters::TeamCounterAvatars;
     use open_shen_types::{SceneId, Uid, UnixMillis};
+    use open_shen_world_scene::kind::SceneKind;
+    use open_shen_world_scene::team::OnField;
 
     use super::*;
+    use crate::coop::testing;
     use crate::runtime::testing::{LEVEL, fixture_pack, scene_three_preset};
+    use crate::seam::facts::tests::{ANEMO, ELECTRO, HYDRO, PYRO, field_team, resonance_pack};
 
     const OWNER: Uid = Uid(1);
 
@@ -126,5 +135,34 @@ mod tests {
         let values = world.get::<ServerGlobalValues>(team).unwrap();
         let shown = [TYPE_KEY, LEVEL_KEY].map(|key| values.get(key_hash(key)));
         assert_eq!(shown, [Some(10000.0), Some(0.0)]);
+    }
+
+    #[test]
+    fn a_team_cut_for_co_op_counts_only_the_avatars_left_on_the_field() {
+        let registry = testing::registry();
+        let mut world = testing::world(&registry, OWNER);
+        world.insert_resource(GameData(resonance_pack()));
+        let player = testing::player(&mut world, &registry, OWNER, SceneKind::BigWorld);
+        let ids = [PYRO, HYDRO, ELECTRO, ANEMO];
+        let team = field_team(&mut world, &registry, player, &ids);
+        world.insert_resource(TeamCounterAvatars {
+            moon_phase: [ELECTRO, ANEMO].into(),
+            ..TeamCounterAvatars::default()
+        });
+        let entity = world.spawn(TeamEntity { owner: OWNER }).id();
+        let level = |world: &World| {
+            let values = world.get::<ServerGlobalValues>(entity).unwrap();
+            values.get(key_hash(LEVEL_KEY))
+        };
+
+        scene_team_changed(&mut world, &SceneTeamChanged { uid: OWNER });
+        let whole = level(&world);
+        for cut in &team[2..] {
+            world.entity_mut(*cut).remove::<OnField>();
+        }
+        scene_team_changed(&mut world, &SceneTeamChanged { uid: OWNER });
+
+        assert_eq!(active_avatars(&world, player), team);
+        assert_eq!([whole, level(&world)], [Some(2.0), Some(0.0)]);
     }
 }
