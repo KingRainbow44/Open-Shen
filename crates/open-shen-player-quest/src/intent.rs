@@ -433,6 +433,24 @@ pub struct ChangeCurrentAvatar {
 
 impl Intent for ChangeCurrentAvatar {}
 
+/// `CHANGE_PLAYER_TRAIN_FIGURE_SGV`: a figure of the player's own train shows or goes.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ShowTrainFigure {
+    pub uid: Uid,
+    pub figure: u32,
+    pub is_shown: bool,
+}
+
+impl Intent for ShowTrainFigure {}
+
+/// `ACTIVE_DAMSELETTE_FREE_MOON_PHASE`: the party's moon phase is worked out again.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct RefreshMoonPhase {
+    pub uid: Uid,
+}
+
+impl Intent for RefreshMoonPhase {}
+
 /// Run by the seam on feature-exploration's Aranara records.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct SetAranaraCollection {

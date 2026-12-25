@@ -2,6 +2,7 @@
 
 mod blueprint;
 mod build;
+mod journal;
 
 use std::collections::BTreeMap;
 
@@ -33,6 +34,7 @@ pub(in crate::seam) fn register(r: &mut Registrar) {
     r.on_event(ice_refunded);
     build::register(r);
     blueprint::register(r);
+    journal::register(r);
 }
 
 fn holds_glasses(world: &World, player: Entity) -> bool {

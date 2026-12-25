@@ -3,6 +3,7 @@
 mod abyss_war;
 mod holy_soil;
 mod items;
+pub mod moon_blessing;
 mod player;
 mod quest;
 mod records;
@@ -28,9 +29,9 @@ use trial::mirror;
 use world::{deferred, scene, vehicle};
 
 pub(crate) use quest::{change_global_var, restart_parent};
-#[cfg(test)]
-pub(crate) use records::set_notebook_value;
 pub(crate) use records::unlock_events_item_of;
+#[cfg(test)]
+pub(crate) use records::{set_glasses_chat_progress, set_notebook_value};
 pub(crate) use trial::{clear_ended_trials, clear_ended_trials_on_login};
 pub(crate) use world::deferred::{drop_held, run_held};
 pub(crate) use world::request_game_time;
@@ -491,10 +492,18 @@ pub(crate) static EXECS: &[ExecHandler] = &[
     ),
     recovered(QuestExecType::SetOpenStateV2, player::set_open_state_v2),
     recovered(
+        QuestExecType::ActiveDamseletteFreeMoonPhase,
+        moon_blessing::active_damselette_free_moon_phase,
+    ),
+    recovered(
         QuestExecType::ChangeCurrentAvatar,
         records::change_current_avatar,
     ),
     recovered(QuestExecType::ActivateScenery, scene::activate_scenery),
+    recovered(
+        QuestExecType::ChangeAvatarCostume,
+        player::change_avatar_costume,
+    ),
     recovered(
         QuestExecType::BatchSetOpenState,
         player::batch_set_open_state,
@@ -504,6 +513,10 @@ pub(crate) static EXECS: &[ExecHandler] = &[
         deferred::modify_dungeon_exit_point,
     ),
     recovered(QuestExecType::SetSceneVar, scene::set_scene_var),
+    recovered(
+        QuestExecType::SetTpsGlassesChatProgress,
+        records::set_glasses_chat_progress,
+    ),
     recovered(
         QuestExecType::LockDungeonMirrorAvatarTeam,
         mirror::lock_dungeon_mirror_avatar_team,
@@ -518,6 +531,10 @@ pub(crate) static EXECS: &[ExecHandler] = &[
     ),
     recovered(QuestExecType::BeginHolySoil, holy_soil::begin_holy_soil),
     recovered(QuestExecType::FinishHolySoil, holy_soil::finish_holy_soil),
+    recovered(
+        QuestExecType::ChangePlayerTrainFigureSgv,
+        records::change_player_train_figure,
+    ),
     recovered(
         QuestExecType::DeferredDungeonRefreshGroupSuite,
         deferred::deferred_dungeon_refresh_group_suite,

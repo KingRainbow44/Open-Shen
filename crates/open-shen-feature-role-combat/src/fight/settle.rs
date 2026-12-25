@@ -11,6 +11,7 @@ use crate::fight::{act_team, act_under_way};
 use crate::handlers::{change_coin, notify_data, notify_detail, run};
 use crate::record::close_run;
 use crate::run::{RoleCombat, Run, RunState};
+use crate::watchers::report_won_round;
 use crate::wire::{guid_of, offer_guids};
 
 /// How an act's dungeon ended, as the game's seam reads it from the dungeon settle.
@@ -33,6 +34,8 @@ pub struct ActReport {
 }
 
 struct WonAct {
+    /// `None` for an arcana act, which is no round.
+    round: Option<u32>,
     /// What the act itself pays, as its page shows it.
     coin: i64,
     /// What the run's caches take of it.
@@ -63,6 +66,9 @@ pub fn on_act_settled(
     pay(world, player, won.coin + won.loss, won.reason);
     for bonus in won.bonuses {
         pay_bonus(world, player, bonus);
+    }
+    if let Some(round) = won.round {
+        report_won_round(world, player, round);
     }
     if run(world, player).is_some_and(Run::is_finished) {
         close_run(world, player);
@@ -153,6 +159,7 @@ fn end_act(world: &mut World, player: Entity, report: &ActReport) -> Option<WonA
         ];
         let targets = settled_targets(&run.targets, report);
         run.move_on(tables, has_star, &mut rng);
+        let round = (!act.is_tarot()).then_some(run.won_rounds);
         role_combat.set_changed();
 
         let reason = if act.is_tarot() {
@@ -161,7 +168,7 @@ fn end_act(world: &mut World, player: Entity, report: &ActReport) -> Option<WonA
             RoleCombatCoinChangeReason::LEVEL_REWARD
         };
 
-        Some(WonAct { coin, loss, bonuses, reason, targets })
+        Some(WonAct { round, coin, loss, bonuses, reason, targets })
     })
 }
 

@@ -10,10 +10,10 @@ use open_shen_proto::game::{
     BeyondRenameCostumeSetReq, BeyondRenameCostumeSetRsp, Retcode,
 };
 use open_shen_resources::{ExclusiveRuleType, ProfilePictureUnlockType};
-use open_shen_types::Guid;
+use open_shen_types::{AvatarId, Guid};
 use tracing::warn;
 
-use crate::avatar::{AvatarFashion, Wardrobe, by_guid, info};
+use crate::avatar::{AvatarFashion, Wardrobe, by_guid, by_id, info};
 use crate::basic::LoginPlatform;
 use crate::basic::open_state::OpenStateId;
 use crate::basic::profile;
@@ -111,11 +111,19 @@ pub fn check_change_costume(
         return Err(Retcode::OPEN_STATE_NOT_OPEN);
     }
 
-    let plan = CostumePlan { player, avatar, costume };
-    let Some(costume) = costume else {
-        return Ok(plan);
-    };
+    match costume {
+        Some(costume) => owned_costume(world, player, avatar, costume),
+        None => Ok(CostumePlan { player, avatar, costume }),
+    }
+}
 
+/// A costume the player owns, on the avatar it is made for.
+fn owned_costume(
+    world: &World,
+    player: Entity,
+    avatar: Entity,
+    costume: CostumeId,
+) -> Result<CostumePlan, Retcode> {
     let data = &world.resource::<GameData>().0;
     let row = data
         .avatar()
@@ -134,7 +142,25 @@ pub fn check_change_costume(
         return Err(Retcode::COSTUME_AVATAR_ERROR);
     }
 
-    Ok(plan)
+    Ok(CostumePlan { player, avatar, costume: Some(costume) })
+}
+
+/// A quest dresses an avatar, in a domain and in a fight too.
+pub fn wear_by_quest(
+    world: &mut World,
+    player: Entity,
+    avatar_id: AvatarId,
+    costume: CostumeId,
+) -> Result<(), Retcode> {
+    let avatar = by_id(world, player, avatar_id).ok_or(Retcode::AVATAR_ID_ERROR)?;
+    let plan = owned_costume(world, player, avatar, costume)?;
+    change_costume(world, plan);
+
+    if let Some(guid) = world.get::<ObjectGuid>(avatar).map(|guid| guid.0) {
+        emit_player(world, player, PlayerEventKind::CostumeChanged { guid });
+    }
+
+    Ok(())
 }
 
 /// World-scene shows it on the field.
@@ -508,6 +534,25 @@ mod tests {
         unlock_costume(&mut harness.world, player, AETHER_COSTUME);
         let foreign = check_change_costume(&harness.world, player, guid, Some(AETHER_COSTUME));
         assert_eq!(foreign.unwrap_err(), Retcode::COSTUME_AVATAR_ERROR);
+    }
+
+    #[test]
+    fn a_quest_dresses_an_avatar_in_a_dungeon_but_only_in_a_costume_owned() {
+        let (mut harness, avatar, guid) = with_avatar();
+        let player = harness.player;
+        let in_dungeon = WorldFacts { in_dungeon: true, ..WorldFacts::default() };
+        harness.world.entity_mut(player).insert(in_dungeon);
+        let dress = |world: &mut World| wear_by_quest(world, player, OTHER_AVATAR, OTHER_COSTUME);
+
+        let unowned = dress(&mut harness.world);
+        unlock_costume(&mut harness.world, player, OTHER_COSTUME);
+        let owned = dress(&mut harness.world);
+
+        assert_eq!((unowned, owned), (Err(Retcode::NOT_HAS_COSTUME), Ok(())));
+        assert_eq!(worn_costume(&harness.world, avatar), OTHER_COSTUME.0);
+        harness.settle();
+        let told = PlayerEventKind::CostumeChanged { guid };
+        assert!(harness.events().contains(&told));
     }
 
     #[test]

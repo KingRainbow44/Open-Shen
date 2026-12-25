@@ -88,6 +88,10 @@ and info hooks, and the moderation callout.
   `ReviveHooks::set_current` (the entry revive's swap, through `replace_current`), world-combat's `KillHooks::monster_is_boss` (a `MONSTER_BOSS` monster
   or one with no excel row neither drowns nor dies out of bounds), and the `TransferFinished` route starting the die invincibility after an
   all-dead entry.
+- `avatar/moon_phase.rs`: The party's moon phase and Hexenzirkel counters, told after a scene entry, a team change,
+  a step onto or off the Damselette's ground and player-quest's `RefreshMoonPhase`; the phase also goes on the
+  team entity as `SGV_MoonPhaseType` and `SGV_MoonPhaseLevel`. A blessing that ran out is told once, a
+  player away or loading hearing of it as their transfer finishes.
 - `avatar/team.rs`: The `SetUpAvatarTeamReq`, `ChooseCurAvatarTeamReq`, `ChangeAvatarReq`,
   `AddBackupAvatarTeamReq` and `DelBackupAvatarTeamReq` handlers: a team set up in a tower level
   refused with `IN_TOWER_LEVEL` first (official `onSetUpAvatarTeamReq`), official
@@ -105,8 +109,7 @@ and info hooks, and the moderation callout.
   safe state check. `ChangeAvatarReq` first needs the avatar
   on the field (official `isMyAvatarInSceneTeam`, so only the co-op share, trial avatars
   included), and none during a transfer; `change_on_field_avatar` holds those checks for the
-  quest exec too. `ChangeTeamNameReq` goes straight to player-core's `rename`. World-scene's
-  `SceneInitFinished` and `SceneTeamChanged` run player-core's `notify_counters` for that player.
+  quest exec too. `ChangeTeamNameReq` goes straight to player-core's `rename`.
 - `char_amusement.rs`: With world-play, 051's char amusement trial avatars (official
   `createAvatarsAndSetToScene`, `initEnterSceneAvatar`, `recallInDungeonAvatars`): each slot's
   trial ids lent through player-core's reason 13 `TrialGrant::Activity` (a held trial avatar of
@@ -283,7 +286,10 @@ and info hooks, and the moderation callout.
   owner its `Blueprint`, shown as two team values, until they are 100 m off or leave the scene.
 - `exploration/snezhnaya/build.rs`: `IceCreatureBuildReq`: the site, feature-exploration's
   `check_build`, the gadget with `PlayerBuilt`, the cost and the info notifies; a creature's end by
-  melting, by its death or by leaving, and its gadget back on return.
+  melting, by its death or by leaving, its gadget back on return, and the refund of one 0.1.11 saved by
+  mistake.
+- `exploration/snezhnaya/journal.rs`: `SnezhnayaBookGreyAreaNotify`, the Shadow Realm page of the Snezhnaya
+  Adventure Journal: which places are open and the Shadow Wingdrops picked and placed around each.
 - `exploration/snezhnaya/mod.rs`: With feature-exploration and world-gadget, melted True Ice adds its
   material, shown on the owner's team entities under the key `CONST_VALUE_SNEZHNAYA_BUILD_MATERIAL_GV`
   names and seeded on a new one; an item with `ITEM_USE_ADD_SNEZHNAYA_ENERGY` adds Kresnik energy.
@@ -604,7 +610,8 @@ and info hooks, and the moderation callout.
   `ClientTransmit` transfer, out of a dungeon too; a point that never resolved, in the other
   world kind, in a dungeon scene the player is not in, or any refusal answers `FAIL`, a refused
   transfer its own retcode.
-- `quest/vehicle.rs`: Executors of player-quest's assumed vehicle intents, with world-gadget, in
+- `quest/vehicle.rs`: `ShowTrainFigure` and world-gadget's `TrainFigures` read of `ExecState`, then the
+  executors of player-quest's assumed vehicle intents, with world-gadget, in
   the player's own world only: `SpawnVehicle` (world-gadget's `create_player_vehicle` on the
   loaded scene at the placed pose or the named dummy point's, marked `QuestVehicle` so never
   saved, then `enter` the `DRIVER_SEAT` for `Driver` when the player stands in that scene within

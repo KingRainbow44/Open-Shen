@@ -450,7 +450,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **ACC 1.29** Trial and mirror characters (2 tests): ACC-169, ACC-171, ACC-172
 - [ ] **ACC 1.30** Renames and recommendations (3 tests): ACC-174, ACC-176, ACC-177
 - [ ] **ACC 1.31** Party setup (2 tests): ACC-178, ACC-179
-- [ ] **ACC 1.34** Elemental resonance and team counters (6 tests): ACC-190, ACC-191, ACC-298
+- [ ] **ACC 1.34** Elemental resonance and team counters (10 tests): ACC-190, ACC-191, ACC-298
 - [ ] **ACC 1.35** Waypoints, areas, world scenes and forces (7 tests): ACC-193, ACC-195, ACC-392
 - [ ] **ACC 1.36** Map pins and map areas (2 tests): ACC-290, ACC-293
 - [ ] **ACC 1.39** Consoles, targets and permissions (9 tests): ACC-208, ACC-209, ACC-210, ACC-211, ACC-212, ACC-214, ACC-347, ACC-349, ACC-350, ACC-351, ACC-363, ACC-386
@@ -535,10 +535,10 @@ Setup batches first, then the rest by sub-area.
 - [ ] **DUN 8.17** Spiral Abyss: settle, stars and rewards (3 tests): DUN-68, DUN-70, DUN-107
 - [ ] **DUN 8.18** Envisaged Echoes (2 tests): DUN-122
 - [ ] **QST 9.1** The quest lifecycle: accept, start, finish, fail, cancel, rollback (15 tests): QST-3, QST-9, QST-10, QST-314, QST-13, QST-18, QST-16, QST-297, QST-5
-- [ ] **QST 9.2** The quest log, variables and quest notifies (24 tests): QST-20, QST-22, QST-25, QST-296, QST-27, QST-28, QST-29, QST-311, QST-312, QST-317, QST-320, QST-321, QST-322, QST-323, QST-326, QST-329
+- [ ] **QST 9.2** The quest log, variables and quest notifies (27 tests): QST-20, QST-22, QST-25, QST-296, QST-27, QST-28, QST-29, QST-311, QST-312, QST-317, QST-320, QST-321, QST-322, QST-323, QST-326, QST-329, QST-330
 - [ ] **QST 9.3** Accept conditions (1 test): QST-32, QST-261
 - [ ] **QST 9.4** Quest objectives (contents) (6 tests): QST-42, QST-44, QST-47, QST-50, QST-212, QST-54, QST-55, QST-248, QST-216
-- [ ] **QST 9.5** Quest effects (execs) (15 tests): QST-217, QST-62, QST-219, QST-64, QST-68, QST-69, QST-70, QST-74, QST-75, QST-222, QST-77, QST-71
+- [ ] **QST 9.5** Quest effects (execs) (20 tests): QST-217, QST-62, QST-219, QST-64, QST-68, QST-69, QST-70, QST-74, QST-75, QST-222, QST-77, QST-71, QST-331, QST-332, QST-333
 - [ ] **QST 9.6** Quest entities, quest teleports and world routes (6 tests): QST-79, QST-81, QST-82, QST-84
 - [ ] **QST 9.7** The startability gate and quest accept data (96 tests): QST-87, QST-88, QST-224, QST-225, QST-286, QST-91, QST-92, QST-93, QST-94, QST-276, QST-278, QST-280, QST-284, QST-285, QST-299
 - [ ] **QST 9.8** NPC talks (4 tests): QST-97, QST-99, QST-100, QST-257, QST-294
@@ -555,6 +555,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **QST 9.20** World watchers: the Valiant Chronicles (3 tests): QST-318
 - [ ] **QST 9.19** Client-reported watchers (1 test): QST-147
 - [ ] **QST 9.22** Watcher triggers: items, logins, world level and quests (2 tests): QST-165, QST-239
+- [ ] **QST 9.25** Watcher kinds reported by other features (1 test): QST-334
 - [ ] **QST 9.27** The Archive (codex) (4 tests): QST-190, QST-194, QST-268, QST-293
 - [ ] **FEA 10.1** Wishes (6 tests): FEA-15, FEA-17, FEA-19
 - [ ] **FEA 10.4** Top-up and recharge (1 test): FEA-295
@@ -563,7 +564,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **FEA 10.7** Cooking, processing, forging and crafting (5 tests): FEA-100, FEA-101, FEA-300, FEA-302, FEA-119, FEA-405
 - [ ] **FEA 10.8** Statues of the Seven (2 tests): FEA-122, FEA-127
 - [ ] **FEA 10.9** Ley line blossoms (2 tests): FEA-129, FEA-134, FEA-132
-- [ ] **FEA 10.11** Exploration progress and the Adventurer's Handbook (8 tests): FEA-149, FEA-304, FEA-370, FEA-433
+- [ ] **FEA 10.11** Exploration progress and the Adventurer's Handbook (10 tests): FEA-149, FEA-304, FEA-370, FEA-433, FEA-436
 - [ ] **FEA 10.12** City reputation, requests and bounties (Natlan and Inazuma bounties) (4 tests): FEA-167, FEA-162, FEA-353
 - [ ] **FEA 10.13** Tribal reputation (Natlan) (6 tests): FEA-169, FEA-315, PRO-97
 - [ ] **FEA 10.14** Aranara, group link bundles, region search and death zones (5 tests): FEA-176, FEA-172, FEA-173
@@ -735,6 +736,7 @@ queued: builds, client recovery by method, hosts, then server data.
 - [ ] server data (079 "Server group, block and scene Lua": the Electrohercules battle and Aster camp groups, a limited event that never reruns): FEA-285 (test)
 - [ ] server data (079 "Spice stage opens"), with no 7.2 `SpiceActivityFinishMakeSpiceReq` to reach it (PRO-181): FEA-285 (test)
 ### Waiting
+- [ ] build (a base name for the end time in `TeamMoonPhaseChangeNotify`, 7.3 field 2): QST-333
 - [ ] build (a Wonderland play that reports its finishes): QST-145 (test)
 - [ ] build (a server debug log of each hit's client number beside both creatures' fight props, levels and attack site, which only the server holds; then record a 7.2 session of hits for the golden test, 043 12-06): CMB-31
 - [ ] build (the run the `ABC` page's start and pick ask for with `GCGAutoBattleCardChooseReq`, 7.2 7097, refused `FEATURE_CLOSED` until then; what follows it is server data, 079 "Automatic Artistry runs", 074 12-09): GCG-65 (test), PRO-319 (test)
@@ -851,6 +853,7 @@ queued: builds, client recovery by method, hosts, then server data.
 - [ ] server data (079 "Natlan bounty fights and rewards"): FEA-352 (test)
 - [ ] server data (079 "On-gain chest drops"): ACC-303
 - [ ] server data (079 "Offering gadget ids"): FEA-140 (test)
+- [ ] server data (079 "Openers of the glasses' chat topics"): QST-330
 - [ ] server data (079 "Pari search hint gadgets"): FEA-173 (test)
 - [ ] server data (079 "Phlogiston wind refill": the 7.2 client applies none of an `Add` tick): ACC-305 (test)
 - [ ] server data (079 "Photo positions of later photo activities"): FEA-397
@@ -860,7 +863,7 @@ queued: builds, client recovery by method, hosts, then server data.
 - [ ] server data (079 "Post-3.4 quest, talk and watcher server types"): QST-39 (test), QST-59 (test), QST-76 (test), QST-221 (test), QST-77 (test), QST-102 (test), QST-145 (test), QST-286 (test), QST-71
 - [ ] server data (079 "Quest accept data"): QST-36 (test), QST-40, QST-210 (test), QST-43 (test), QST-211 (test), QST-48 (test), QST-214 (test), QST-215 (test), QST-56 (test), QST-57 (test), QST-63 (test), QST-65 (test), QST-67 (test), QST-72 (test), QST-75 (test), QST-87 (test), QST-95, QST-98 (test), QST-101 (test), QST-109 (test), QST-112 (test), FEA-159, FEA-306, FEA-307, FEA-176 (test), FEA-232 (test), GCG-1 (test), PLT-174, PRO-96 (test)
 - [ ] server data (079 "Quest accept data"): WLD-334, QST-36 (test), QST-40 (test), QST-210 (test), QST-43 (test), QST-211 (test), QST-48 (test), QST-214 (test), QST-215 (test), QST-56 (test), QST-57 (test), QST-63 (test), QST-65 (test), QST-67 (test), QST-72 (test), QST-75 (test), QST-87 (test), QST-95, QST-98 (test), QST-101 (test), QST-109 (test), QST-112 (test), FEA-159, FEA-306, FEA-307, FEA-176 (test), FEA-232 (test), GCG-1 (test), PLT-174, PRO-96 (test)
-- [ ] server data (079 "Quest accept data"): WLD-334, QST-36 (test), QST-40, QST-210 (test), QST-43 (test), QST-211 (test), QST-48 (test), QST-214 (test), QST-215 (test), QST-56 (test), QST-57 (test), QST-63 (test), QST-65 (test), QST-67 (test), QST-72 (test), QST-75 (test), QST-87 (test), QST-91 (test), QST-92 (test), QST-93 (test), QST-94 (test), QST-278 (test), QST-280 (test), QST-281 (test), QST-284 (test), QST-285 (test), QST-98 (test), QST-101 (test), QST-109 (test), QST-112 (test), FEA-159, FEA-306, FEA-307, FEA-176 (test), FEA-232 (test), GCG-1 (test), PLT-174, PRO-96 (test)
+- [ ] server data (079 "Quest accept data"): WLD-334, QST-36 (test), QST-40, QST-210 (test), QST-43 (test), QST-211 (test), QST-48 (test), QST-214 (test), QST-215 (test), QST-56 (test), QST-57 (test), QST-63 (test), QST-65 (test), QST-67 (test), QST-72 (test), QST-75 (test), QST-87 (test), QST-91 (test), QST-92 (test), QST-93 (test), QST-94 (test), QST-278 (test), QST-280 (test), QST-281 (test), QST-284 (test), QST-285 (test), QST-330, QST-98 (test), QST-101 (test), QST-109 (test), QST-112 (test), FEA-159, FEA-306, FEA-307, FEA-176 (test), FEA-232 (test), GCG-1 (test), PLT-174, PRO-96 (test)
 - [ ] server data (079 "Quest accept data"), server data (079 "Server group, block and scene Lua"): QST-93 (test)
 - [ ] server data (079 "Quest check rolls"): QST-59 (test), QST-286 (test)
 - [ ] server data (079 "Random tasks and encounter quests", the steps' exclusive and shared NPC lists): QST-297 (test)
@@ -870,6 +873,7 @@ queued: builds, client recovery by method, hosts, then server data.
 - [ ] server data (079 "Scene nav data"): WLD-105
 - [ ] server data (079 "Scene point arrays"): WLD-102, WLD-103, WLD-275
 - [ ] server data (079 "Server group, block and scene Lua"): WLD-106, WLD-118, WLD-324, QST-205, PLT-164 (test), CMB-83 (test), DUN-12 (test), FEA-377 (test), FEA-402 (test)
+- [ ] server data (079 "Shadow Realm places of the Snezhnaya journal"): FEA-436
 - [ ] server data (079 "Sign-in, bonus and op activity schedules", every window but bonus activities 50001 to 50003): FEA-243, FEA-364, WLD-397 (test), PRO-128
 - [ ] server data (079 "Snezhnaya frigid"): CMB-116 (test), WLD-417 (test)
 - [ ] server data (079 "Snezhnaya train calls"): CMB-173 (test)

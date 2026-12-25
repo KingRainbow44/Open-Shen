@@ -92,6 +92,7 @@ authorities read.
   scene, whose last held entries are `held_area_level` (`area_level.rs`), `AvatarCombatMixin` writing
   world-combat's `InCombat` (`combat.rs`),
   `ModifySkillCDByModifierCountMixin` (executor in `actions/skill/cooldown.rs`),
+  `DamseletteMoonPhaseAreaMixin` (`on_blessed_ground` and `BlessedGroundChanged`, `moon_phase.rs`),
   `CostStaminaMixin` (an avatar's player or a vehicle, `stamina.rs`), `DebugMixin`, `ResistClimateMixin` into the player's
   `ClimateResists` and `climate_resist_ratio`, world-scene's `ClimateResistHook` (`climate.rs`),
   `ReviveElemEnergyMixin` (`energy.rs`), Snezhnaya's `ChangeSnezhnayaFrigidVarMixin` ticks,

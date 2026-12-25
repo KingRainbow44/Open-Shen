@@ -1,14 +1,14 @@
 //! Execs on the player's own state: scene points and areas, open states, props and elements.
 
 use open_shen_ecs::prelude::*;
-use open_shen_player_core::avatar;
+use open_shen_player_core::avatar::{self, CostumeId};
 use open_shen_player_core::basic::open_state::{self, OpenStateId};
 use open_shen_player_core::basic::props::PlayerProp;
 use open_shen_player_core::basic::set_prop;
 use open_shen_player_core::basic::time::{GameTimeLock, set_game_time_locked};
 use open_shen_player_core::scene_progress::{self, ForceState, PointVisibility};
 use open_shen_resources::QuestExec;
-use open_shen_types::{ElementType, PointId, Retcode, SceneId};
+use open_shen_types::{AvatarId, ElementType, PointId, Retcode, SceneId};
 
 use super::{ExecCx, ExecError, ExecParams};
 use crate::intent::{
@@ -116,6 +116,15 @@ pub(super) fn change_avatar_elemet(cx: &mut ExecCx, exec: &QuestExec) -> Result<
     request(cx.world, ChangeAvatarElement { uid: cx.uid, plan });
 
     Ok(())
+}
+
+/// `["10000005", "200501"]`: the avatar and the outfit the quest puts on it.
+pub(super) fn change_avatar_costume(cx: &mut ExecCx, exec: &QuestExec) -> Result<(), ExecError> {
+    let params = ExecParams::of(exec);
+    let (avatar_id, costume) = (AvatarId(params.u32(0)?), CostumeId(params.u32(1)?));
+
+    avatar::wear_by_quest(cx.world, cx.player, avatar_id, costume)
+        .map_err(|retcode| ExecError::Refused(Retcode(retcode.0)))
 }
 
 pub(super) fn lock_force(cx: &mut ExecCx, exec: &QuestExec) -> Result<(), ExecError> {
@@ -480,6 +489,21 @@ mod tests {
         assert!(matches!(no_avatar, Err(ExecError::Refused(Retcode::FAIL))));
         assert!(matches!(bad, Err(ExecError::BadParam { index: 0, .. })));
         assert!(matches!(unknown, Err(ExecError::Refused(Retcode::FAIL))));
+    }
+
+    #[test]
+    fn change_avatar_costume_needs_an_avatar_the_player_has_and_a_costume_id() {
+        let mut harness = Harness::new();
+        let change = change_avatar_costume;
+
+        let absent = run_exec(&mut harness, QUEST, MAIN, change, &["10000005", "200501"]);
+        let short = run_exec(&mut harness, QUEST, MAIN, change, &["10000005"]);
+
+        assert!(matches!(
+            absent,
+            Err(ExecError::Refused(Retcode::AVATAR_ID_ERROR))
+        ));
+        assert!(matches!(short, Err(ExecError::MissingParam { index: 1 })));
     }
 
     #[test]

@@ -1,6 +1,7 @@
 //! The 7.2 Snezhnaya trains: their state in the appear, a player's call and its state notify.
 
 pub(crate) mod curve;
+pub mod figures;
 pub(crate) mod ride;
 pub(crate) mod station;
 pub(crate) mod travel;
@@ -357,6 +358,8 @@ fn spawn_train(
 
     let train = SnezhnayaTrain { state, caller: Some(caller) };
     let entity = world.spawn(train).id();
+    figures::furnish(world, entity, caller);
+
     let spawn = GadgetSpawn {
         entity: Some(entity),
         scene,
@@ -412,6 +415,11 @@ mod tests {
         SceneEntityAppearNotify, SceneEntityDisappearNotify, SceneEntityInfo, scene_entity_info,
     };
 
+    use std::collections::BTreeSet;
+
+    use open_shen_world_ability::{ServerGlobalValues, key_hash};
+
+    use super::figures::{TrainFigures, show_figure};
     use super::*;
     use crate::gadget::scene_gadget_info;
     use crate::testing::{
@@ -659,6 +667,24 @@ mod tests {
         assert_eq!(held.caller, Some(OWNER));
         assert!(held.state.is_started);
         assert_eq!(appeared_state(&mut harness, train), Some(held.state));
+    }
+
+    #[test]
+    fn a_called_train_carries_its_callers_figures_and_takes_a_new_one() {
+        let mut harness = entered();
+        let figures = TrainFigures(|_, _| BTreeSet::from([2, 18]));
+        harness.world.insert_resource(figures);
+
+        call(&mut harness, OWNER, Some(requested(TRAIN_PATH, 0, 0.5)));
+        let player = harness.player(OWNER);
+        show_figure(&mut harness.world, player, 5, true);
+        show_figure(&mut harness.world, player, 2, false);
+
+        let (train, _) = trains(&mut harness)[0].clone();
+        let shown = harness.world.get::<ServerGlobalValues>(train).unwrap();
+        let shown = ["02", "05", "12", "01"]
+            .map(|number| shown.get(key_hash(&format!("SGV_TrainCollection_{number}"))));
+        assert_eq!(shown, [Some(0.0), Some(1.0), Some(1.0), None]);
     }
 
     #[test]

@@ -8,6 +8,7 @@ mod debug;
 mod energy;
 mod frigid;
 mod hold;
+mod moon_phase;
 mod phlogiston;
 mod recover;
 mod shield;
@@ -41,6 +42,7 @@ pub(crate) use climate::climate_resist_ratio;
 pub use frigid::{add_energy, held_energy};
 pub(crate) use frigid::{meter_owner, seed_team_meter};
 pub(crate) use hold::{hold_by_team, stop_carrying};
+pub use moon_phase::{BlessedGroundChanged, on_blessed_ground};
 pub(crate) use phlogiston::route as route_phlogiston;
 pub use phlogiston::{
     PhlogistonChange, PhlogistonChanged, PhlogistonOverflow, VehiclePhlogistonChanged,
@@ -48,7 +50,7 @@ pub use phlogiston::{
 pub use shield::ShieldSourceNumUpdated;
 
 pub(super) fn register(executors: &mut Executors) {
-    let own: [(MixinKind, MixinHooks); 28] = [
+    let own: [(MixinKind, MixinHooks); 29] = [
         (MixinKind::AbsorbThrow, invoke_only(hold::absorb_throw)),
         (
             MixinKind::AbsorbThrowGadget,
@@ -63,6 +65,7 @@ pub(super) fn register(executors: &mut Executors) {
         ),
         (MixinKind::ChangeSnezhnayaFrigidVar, frigid::CHANGE),
         (MixinKind::CostStamina, invoke_only(stamina::cost_stamina)),
+        (MixinKind::DamseletteMoonPhaseArea, moon_phase::HOOKS),
         (MixinKind::Debug, debug::HOOKS),
         (MixinKind::ElementShield, shield::PLAYER_NUM),
         (MixinKind::EliteShield, shield::ELITE),

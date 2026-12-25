@@ -350,7 +350,7 @@ pub use excel::gadget::ice_creature::{
 };
 pub use excel::gadget::snezhnaya_train::{
     SnezhnayaTrackCurveRow, SnezhnayaTrainOverallRow, SnezhnayaTrainPathRow, SnezhnayaTrainRideRow,
-    SnezhnayaTrainStationRow, SnezhnayaTrainTables, SnezhnayaTrainTrackRow,
+    SnezhnayaTrainStationRow, SnezhnayaTrainTables, SnezhnayaTrainTrackRow, train_figure_key,
 };
 pub use excel::gadget::{
     DeshretObeliskRow, GadgetChainRow, GadgetCurveInfo, GadgetCurveRow, GadgetInteractRow,
@@ -425,6 +425,7 @@ pub use excel::quest::daily_task::{
     DailyTaskRow, DailyTaskTables, DailyTaskType,
 };
 pub use excel::quest::giving::{GivingGroupRow, GivingMethod, GivingRow, GivingTables, GivingType};
+pub use excel::quest::glasses_chat::{GlassesChatTables, GlassesMessageRow, GlassesOptionRow};
 pub use excel::quest::holy_soil::HolySoilRegionRow;
 pub use excel::quest::inference::{
     InferenceAction, InferenceActionType, InferenceConclusionRow, InferencePageRow,
@@ -445,6 +446,7 @@ pub use excel::quest::schedule::{
     ScheduleDayRow, ScheduleEffect, ScheduleEndingRow, ScheduleEventRow, ScheduleOperationRow,
     ScheduleOption, ScheduleOverallRow, ScheduleStoryEffectRow, ScheduleStoryRow, ScheduleTables,
 };
+pub use excel::quest::snezhnaya_journal::{ShadowRealmRow, SnezhnayaJournalTables};
 pub use excel::quest::talk::{TalkCond, TalkExec, TalkExecType, TalkRow, TalkTables};
 pub use excel::quest::{
     ChapterRow, LogicType, MainQuestRow, MainQuestType, PlayMode, QuestCond, QuestContent,

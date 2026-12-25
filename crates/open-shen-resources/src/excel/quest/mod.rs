@@ -6,6 +6,7 @@ pub(crate) mod check;
 pub(crate) mod coop;
 pub(crate) mod daily_task;
 pub(crate) mod giving;
+pub(crate) mod glasses_chat;
 pub(crate) mod holy_soil;
 pub(crate) mod inference;
 pub(crate) mod personal_line;
@@ -14,6 +15,7 @@ pub(crate) mod rand_task;
 pub(crate) mod random;
 pub(crate) mod scenery;
 pub(crate) mod schedule;
+pub(crate) mod snezhnaya_journal;
 pub(crate) mod talk;
 
 use open_shen_types::{ChapterId, GadgetId, MainQuestId, PointId, QuestId, RewardId, SceneId};

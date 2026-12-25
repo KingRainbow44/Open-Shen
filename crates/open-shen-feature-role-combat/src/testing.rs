@@ -21,7 +21,7 @@ use open_shen_resources::{
     RoleCombatFightRuleRow, RoleCombatLevelFightRow, RoleCombatLevelRow, RoleCombatMedalRewardRow,
     RoleCombatOneOffRewardRow, RoleCombatOneOffTarotRewardRow, RoleCombatRewardRow,
     RoleCombatRoundRow, RoleCombatScheduleRow, RoleCombatTables, Table, TrialAvatarRow,
-    TrialAvatarTemplateRow, WeaponRow, WeaponTables,
+    TrialAvatarTemplateRow, WatcherTables, WeaponRow, WeaponTables,
 };
 use open_shen_types::{
     AvatarId, ClientSeq, DungeonId, GroupId, Guid, ItemCount, ItemId, ItemType, MonsterId,
@@ -558,6 +558,7 @@ fn avatar_tables() -> AvatarTables {
 fn test_pack() -> ResourcePack {
     let mut pack = ResourcePack::for_tests("7.2.0");
     pack.set_avatar(avatar_tables());
+    pack.set_watcher(WatcherTables::default());
     let blade = WeaponRow { id: BLADE, ..WeaponRow::default() };
     pack.set_weapon(WeaponTables {
         weapons: Table::from_rows("weapons", vec![blade]).unwrap(),

@@ -35,7 +35,8 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
   GM `QUEST FINISH FATHER`), `force_fail`, `cancel_parent`,
   `clear_parent` (official GM `QUEST CLEAR FATHER`), `rollback_parent`, `restart_parent` (the GM
   `ROLLBACK_PARENT_QUEST` of a running main), `check_state`, `state`,
-  `parent_state`, `is_quest_finished`, `finished_res_collections` (official
+  `parent_state`, `is_quest_finished`, `is_quest_passed` (a step a finished main skipped counts
+  too), `finished_res_collections` (official
   `getAllFinishQuestResCollection`), and the player-core evaluators for `QuestFinished` and
   `MainQuestFinished`. A `force_finish` that ends its main runs the `SET_IS_FLYABLE` finish exec of
   each step it skipped (35604 of main 356); a `force_finish_parent` that ends its main opens the
@@ -224,7 +225,11 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
   with the talk transfer), the official 3.4 `EXECS` table, `exec_handler`, `run_execs` (data order, a
   failing or unsupported exec is skipped), `QuestExecFailures` and the
   `open_shen_game_quest_exec_failures_total` counter.
-- `exec/player.rs`: `UNLOCK_POINT`, `LOCK_POINT` (player-core's `lock_points`, one notify),
+- `exec/moon_blessing.rs`: `ACTIVE_DAMSELETTE_FREE_MOON_PHASE`: the blessing's end in `ExecState`,
+  `is_moon_blessed` and `take_ended_blessing` for the seam, and the refresh at the daily reset it ends
+  at (`RefreshMoonPhase`).
+- `exec/player.rs`: `CHANGE_AVATAR_COSTUME` (player-core's `wear_by_quest`), `UNLOCK_POINT`, `LOCK_POINT`
+  (player-core's `lock_points`, one notify),
   `UNLOCK_AREA`, `CHANGE_MAP_AREA_STATE` (player-core's `change_map_area`), `HIDE_SCENE_POINT`
   and `UNHIDE_SCENE_POINT` (player-core's `set_points_hidden`, one notify per list),
   `SET_OPEN_STATE`, the recovered `SET_OPEN_STATE_V2` and `BATCH_SET_OPEN_STATE` (any value, a
@@ -250,9 +255,12 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
   values, each pair a `SET_QUEST_VAR` with its own notify, the first refusal ending it).
 - `exec/records.rs`: The assumed `UNLOCK_EVENTS_ITEM` (each entry of its `,` list;
   `unlock_events_item_of`, shared with the talk exec), `CHANGE_CURRENT_AVATAR` (`ChangeCurrentAvatar`), `CLEAR_QUEST_CHECK_DATA` (`pages::check::clear`
-  on the exec's parent) and the official `OPEN_BORED` (the saved bored play switch).
+  on the exec's parent), `SET_WORKER_NOTEBOOK_DATA_VALUE`, `SET_TPS_GLASSES_CHAT_PROGRESS` (a topic and a
+  step into `pages/glasses_chat.rs`), `CHANGE_PLAYER_TRAIN_FIGURE_SGV` (a decoration kept in `ExecState`, then
+  `ShowTrainFigure`) and the official `OPEN_BORED` (the saved bored play switch).
 - `exec/state.rs`: `ExecState` (sceneries, the Abyss war maps, events items, scene vars, holy
-  soil, weapon modes, finished anecdotes with their wish, repeats and rewards, the bored play switch, held dungeon execs, misc rename names),
+  soil, weapon modes, finished anecdotes with their wish, repeats and rewards, the bored play switch, held dungeon execs, misc rename names,
+  train figures, the end of the Damselette's blessing),
   `EXEC_STATE`, its `player-quest/exec-state` save part, and `set_abyss_war_state` (levels or a
   limit region to a state, telling the client, then moving the steps reading it;
   `ABYSS_WAR_STARTED` is the 3 the 7.2 client names running and start).
@@ -378,8 +386,10 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
   post quests and the chapter end, remove (its scene range dropped), parent finish with the
   child states recorded, every config child removed, live or not, and its profile pictures
   unlocked (`unlock_finished_pictures` repairs
-  them at `Login`, and `restore_finished_open_states` stores the unset lasting open states of
-  finished steps), parent fail and cancel that drop the parent, rollback of a rewind step
+  them at `Login`, `restore_finished_open_states` stores the unset lasting open states of
+  finished steps, and `rerun_record_execs` runs their `RECORD_EXECS` again for an older save; a main
+  that finishes runs those of the steps it skipped), parent
+  fail and cancel that drop the parent, rollback of a rewind step
   (a live target removed and accepted again; left out when its accept is refused, which a login
   that finds the main running doesn't ask, nor a failed step going back to one with no begin exec),
   `settle` (official `checkAndUpdateState`), every state change as a content event, and the
@@ -447,6 +457,9 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
   `QuestEventArchiveInfoUpdateNotify`, and `QuestEventArchiveStartReq`, which accepts its first step.
 - `pages/events_book.rs`: The clue and evidence book of the Fontaine trials: `QuestEventsInfoNotify`, and
   `QuestEventsGiveItemReq`, whose retcode picks the talk the client goes on with.
+- `pages/glasses_chat.rs`: The chat of the glasses' page: `show` (a topic up to a step, for the exec),
+  `TpsGlassesChatDataNotify` with every open topic, `TpsGlassesChatUpdateReq` and the
+  `player-quest/glasses-chat` save part.
 - `pages/inference.rs`: Sumeru deduction pages after official `ParentQuest`: `init` opens the
   `defaultUnlock` words on the parent's first accept, `interpret`, `associate` (7.2's associate
   list, the linked partner kept and sent as `associate_word_id`), `submit` (the word's conclusion,
@@ -454,7 +467,7 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
   `clear` on finish, and the three request handlers `on_interpret`, `on_associate`, `on_submit`
   for `handlers.rs` to register.
 - `pages/mod.rs`: Quest page module list: Abyss war, assignments, bargains, checks, event stories, the evidence book,
-  deductions, renames, scene variables and tea parties.
+  the glasses' chat, deductions, renames, scene variables and tea parties.
 - `pages/rename.rs`: `QuestRenameAvatarReq` (official `onQuestRenameAvatarReq`: `check` refuses in
   `checkQuestAvatarRename`'s order, `is_check` only checks, the response echoes the untrimmed
   name, the quest moves before `AvatarRenameInfoNotify`) and `AVATAR_RENAME_COMPLETE` on

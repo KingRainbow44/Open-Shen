@@ -1441,12 +1441,14 @@ Crates: player-core (`team/resonance.rs`, `team/counters.rs`, `team/talents.rs`)
   - [ ] **In-game:** with Klee (her map passive) in the team and another avatar on the field, open the map near Mondstadt; the Mondstadt local specialties show on the minimap, and with Klee out of the team they do not.
   - [ ] **In-game:** in co-op, the host holds Xiao and the guest climbs with their own avatar; the guest's stamina drains at the normal rate.
   - [ ] **In-game:** with Childe (any ascension: his party passive opens with his skill depot) and another avatar in the team, open the other avatar's talents page; its normal attack shows one level above its own with the bonus marked, and with Childe out of the team it does not.
-- [x] **ACC-191** The team counters for the moon phase and Hexenzirkel avatars reach the client.
-  - crates: player-core (`team/counters.rs`), resources (`load.rs`), game seam `avatar/team.rs`
-  - unit-tested: player-core `counter_levels_count_only_listed_team_avatars`, `the_counter_lists_come_from_the_feature_tags_and_topics`, `the_moon_phase_notify_counts_the_active_team_s_moon_phase_avatars`, `the_hexenzirkel_notify_counts_the_active_team_s_hexenzirkel_avatars`, `a_world_lists_the_pack_s_moon_phase_and_hexenzirkel_avatars`
-  - [x] **In-game:** with two moon phase avatars in the team, enter a scene; the gate trace shows `TeamMoonPhaseChangeNotify` on 29960 with type 10000 and a non-zero level, never not-in-version, and the party's moonsign shows.
-  - [x] **In-game:** with Venti and Klee (two Hexenzirkel topic avatars) in the team, enter a scene; the gate trace shows `TeamHexenzirkelChangeNotify` on 25838 with `hexenzirkel_level` 2 in its info, never not-in-version, and the party's Hexenzirkel indicator shows. Swap Klee out; the next notify carries 1.
-  - [ ] **In-game:** in co-op, the host and guest each hold two moon phase avatars (and two Hexenzirkel avatars); the gate trace shows each player's notify and the party indicators show whether the real client counts only the player's own team or the other player's avatars too; the server counts the own team only.
+- [x] **ACC-191** The team counters for the moon phase and Hexenzirkel avatars reach the client, each player's own on the field. The moon phase, at most 2, also stands on the team entity as `SGV_MoonPhaseType` and `SGV_MoonPhaseLevel`, which the abilities read.
+  - crates: player-core (`team/counters.rs`), resources (`load.rs`), game seam `avatar/moon_phase.rs`
+  - unit-tested: player-core `counter_levels_count_only_listed_team_avatars`, `the_counter_lists_come_from_the_feature_tags_and_topics`, `the_moon_phase_notify_counts_the_field_s_moon_phase_avatars`, `the_hexenzirkel_notify_counts_the_field_s_hexenzirkel_avatars`, `a_world_lists_the_pack_s_moon_phase_and_hexenzirkel_avatars`, `a_phase_is_full_at_two_moonsign_avatars_or_under_the_blessing`; game `a_scene_entry_puts_the_party_s_own_phase_on_its_team_entity`, `a_team_cut_for_co_op_counts_only_the_avatars_left_on_the_field`
+  - [ ] **In-game:** with two moon phase avatars in the team, enter a scene; the gate trace shows `TeamMoonPhaseChangeNotify` on 29960 with type 10000 and a non-zero level, never not-in-version, and the party's moonsign shows.
+  - [ ] **In-game:** with Flins and one other Moonsign character in the team, enter a scene; the team entity's `SGV_MoonPhaseLevel` reads 2 on the client, and a Lunar reaction of a third character without a moonsign hits harder than with only one Moonsign character in the team.
+  - [ ] **In-game:** with Venti and Klee (two Hexenzirkel topic avatars) in the team, enter a scene; the gate trace shows `TeamHexenzirkelChangeNotify` on 25838 with `hexenzirkel_level` 2 in its info, never not-in-version, and the party's Hexenzirkel indicator shows. Swap Klee out; the next notify carries 1.
+  - [ ] **In-game:** in co-op, the host and guest each hold two moon phase avatars (and two Hexenzirkel avatars); the gate trace shows each player's notify and the party indicators show whether the real client counts only the player's own team or the other player's avatars too; the server counts the own avatars on the field only.
+  - [ ] **In-game:** as the host of a co-op world with one guest, lead with a character without a moonsign and keep two Moonsign characters last in the preset; both leave the field, the party's moonsign goes and the team entity's `SGV_MoonPhaseLevel` reads 0 on the client. Once the guest leaves, both are back and it reads 2.
 
 ### 1.35 Waypoints, areas, world scenes and forces
 Crates: player-core (`scene_progress/mod.rs`), game (seam `scene/mod.rs`, `facts.rs`, console `unlockmap`). Plans: 057, 032, 034. Milestones: M4, M5.
@@ -5476,18 +5478,21 @@ Crates: world-gadget (`chest/mod.rs`, `loot/trifle.rs`), game seam (`interact.rs
   - [ ] **In-game:** break a Kresnik crystal at 7607.1 235.1 8268.9; its ball fills the energy bar by 100.
 - [ ] **WLD-456** Building ice creatures: `IceCreatureBuildReq` puts up a look the player knows for its
   material and Kresnik energy, within the area's or dungeon's limit; one that gives way, melts or
-  breaks refunds its material. Those on firm ground are saved and stand again on return. Looks unlock
+  breaks refunds its material. Those on firm ground are saved and stand again on return. The ones 0.1.11
+  saved should have gone with their builder, so the next login refunds them. Looks unlock
   by quest step, by item or, within 100 m, as a copy of a prototype.
   - unit-tested: feature-exploration `a_build_costs_its_material_and_its_energy`,
     `a_build_short_of_material_or_energy_is_refused`,
     `a_full_area_takes_another_only_where_one_gives_way`,
     `a_look_builds_once_its_quest_step_its_item_or_a_blueprint_gives_it`,
-    `the_save_keeps_persistent_creatures_and_picks`, world-gadget
+    `the_save_keeps_persistent_creatures_and_picks`,
+    `an_ice_creature_saved_before_its_flag_loads_as_one_that_goes`, world-gadget
     `built_ice_melts_for_its_builder_alone`, game `a_build_stands_where_asked_and_takes_its_cost`,
     `a_full_area_swaps_the_creature_that_gives_way_and_refunds_it`,
     `a_melted_creature_is_forgotten_and_told_gone_once`,
     `a_persistent_creature_stands_again_as_its_builder_returns`,
     `a_creature_on_moving_ground_goes_with_its_builder`,
+    `a_creature_left_behind_by_an_older_save_goes_for_its_material`,
     `a_copied_blueprint_shows_on_the_team_until_its_owner_leaves`
   - partial: signs, the ambient bollard's buff and the storage device stand but keep no content; no
     creatures of other players, likes, daily limits or limit on the total near a player.
@@ -10669,6 +10674,34 @@ Crates: player-quest (`notify.rs`, `vars/mod.rs`, `vars/time.rs`, `chapter/mod.r
     assignments come in up to 7 days, and 7766501 isn't in the log, also after a relog.
   - [ ] **In-game:** then set the server clock past Monday 04:00; 7766501 enters the log without a relog and
     the page shows it.
+- [x] **QST-330** The chat of the glasses' page: `SET_TPS_GLASSES_CHAT_PROGRESS` (15 steps of 13 mains) opens a topic,
+  `TpsGlassesChatDataNotify` lists every open one in the burst and after each change, and
+  `TpsGlassesChatUpdateReq` keeps how far the player read and what they answered. Steps finished before the
+  server knew the exec open their topics at the next login, and a main that finishes opens those of the
+  steps it skipped. Saved in `player-quest/glasses-chat`.
+  - crates: player-quest (`pages/glasses_chat.rs`, `exec/records.rs`), resources
+    (`excel/quest/glasses_chat.rs`)
+  - plan: 102
+  - unit-tested: player-quest `a_quest_opens_a_topic_the_burst_then_lists`,
+    `a_step_past_the_last_message_shows_the_whole_talk`,
+    `a_topic_read_to_its_end_keeps_its_answer_when_a_quest_opens_it_again`,
+    `a_topic_not_open_and_steps_or_answers_it_lacks_are_refused`,
+    `a_page_left_late_takes_back_nothing_a_quest_showed_since`,
+    `the_topics_round_trip_through_the_save`,
+    `login_opens_the_glasses_topic_of_a_step_finished_before_only_in_the_burst`,
+    `a_main_that_ends_opens_the_glasses_topic_of_a_step_it_skipped`; resources
+    `a_topic_ends_at_its_last_message`
+  - partial: the 14 topics quests open / 15 more no quest step names (server data, 079 "Openers of the
+    glasses' chat topics"), and the accept conditions of 7712301, so main 77123 never starts by itself, and of
+    7724307, so topics 3 and 4 only open as main 77243 ends
+  - waiting: server data (079 "Quest accept data")
+  - [ ] **In-game:** `quest accept @s 7712301 force`, then `quest finish @s 7712301` (main 77123), and open the
+    glasses' Chat page; "Regarding the giant figure by the sea..." is listed as new. Open it, pick the answer
+    and read to the end; it is no longer new, and after a relog the talk stands there with the answer given.
+  - [ ] **In-game:** on an account past main 77243, log in and open the Chat page; two talks of an "Unknown
+    Signal" are there from their first message to their last.
+  - [ ] **In-game:** `quest accept @s 7724302 force`, then `quest finish @s 7724302` (main 77243) and open the Chat
+    page without a relog; the same two talks are listed as new.
 
 ### 9.3 Accept conditions
 Crates: player-quest (`cond/mod.rs`, `cond/`), game (seam `quest/mod.rs` reads). Plans: 059. Milestones: M5, M8 (leaf conds).
@@ -11031,6 +11064,45 @@ Crates: player-quest (`exec/mod.rs`, `exec/`, `intent.rs`), game (seam `quest/ex
   - [ ] **In-game:** in the last phase of main 7037's fight pick a Gnosis; the Traveler's skill and burst
     icons change to that element at once and the burst is ready. After the fight the own Traveler still
     has its old element. Do it on an account whose own Traveler is strong and on the team.
+- [x] **QST-331** `CHANGE_PLAYER_TRAIN_FIGURE_SGV` (11 steps): the decorations quests leave in the player's own train. Each is
+  kept in `player-quest/exec-state`, stands in a train called later and appears at once in one already there.
+  Steps finished before the server knew the exec count at the next login.
+  - crates: player-quest (`exec/records.rs`), resources (`excel/gadget/snezhnaya_train.rs`), world-gadget
+    (`snezhnaya_train/figures.rs`), game (seam `quest/vehicle.rs`)
+  - unit-tested: player-quest `a_train_figure_is_kept_and_shown_once_until_a_quest_takes_it_back`; resources
+    `a_train_figure_names_its_decoration_past_the_gap_in_the_numbers`; world-gadget
+    `a_called_train_carries_its_callers_figures_and_takes_a_new_one`
+  - [ ] **In-game:** finish step 700917 (main 7009), then call the train and look around its head car; decoration 2 stands
+    there, also after a relog and a new call. With the train standing, finish 7711204 (main 77112); decoration 6
+    appears without a new call.
+- [x] **QST-332** `CHANGE_AVATAR_COSTUME` (601714 and 601715 of main 6017): the quest puts "As Heaven and Earth Are Made
+  Anew" on the Traveler, inside the step's dungeon, once the reward of 6031 or 6032 gave it.
+  - crates: player-quest (`exec/player.rs`), player-core (`avatar/skin/fashion.rs`)
+  - unit-tested: player-core `a_quest_dresses_an_avatar_in_a_dungeon_but_only_in_a_costume_owned`; player-quest
+    `change_avatar_costume_needs_an_avatar_the_player_has_and_a_costume_id`
+  - [ ] **In-game:** play main 6017 through talk 601720 in scene 20324; the Traveler wears the new outfit from then on,
+    in the scene, on the character page and after a relog.
+- [x] **QST-333** `ACTIVE_DAMSELETTE_FREE_MOON_PHASE` (28 steps): for seven daily resets the party has moon phase 20000 at
+  level 2 (Ascendant Gleam) in Nod-Krai and on the Moon, whoever is in it, told by `TeamMoonPhaseChangeNotify`
+  and on the team entity (ACC-191). A blessing given again starts over. The reset it ends at says so, or the next login of a
+  player who was away.
+  - crates: player-quest (`exec/moon_blessing.rs`), player-core (`team/counters.rs`), world-ability
+    (`exec/mixins/moon_phase.rs`), game (seam `avatar/moon_phase.rs`)
+  - unit-tested: player-quest `a_blessing_lasts_until_the_seventh_reset_and_ends_once`; player-core
+    `a_phase_is_full_at_two_moonsign_avatars_or_under_the_blessing`,
+    `a_blessing_that_ran_out_is_told_with_the_party_s_own_phase`; world-ability
+    `a_team_stands_on_blessed_ground_as_long_as_it_holds_the_area_s_ability`; game
+    `a_blessing_that_ran_out_offline_is_told_once_the_player_stands_in_the_scene`
+  - partial: the phase, its ground and its end / the popup as it starts and the time left, whose end time
+    the base message has no field for
+  - waiting: build (a base name for the end time in `TeamMoonPhaseChangeNotify`, 7.3 field 2)
+  - [ ] **In-game:** with no Moonsign character in the team, stand in Nod-Krai and finish step 7602902 (main 76029); the
+    party's moonsign turns to Ascendant Gleam. Teleport to Mondstadt; it goes. Teleport back; it returns, also
+    after a relog.
+  - [ ] **In-game:** then `time shift +7d` and stay online over the daily reset in Nod-Krai; "The Moon Maiden's blessing has
+    faded..." shows and the moonsign goes.
+  - [ ] **In-game:** bless the party again, log out, `time shift +7d` and log in; "The Moon Maiden's blessing has faded..."
+    shows once the loading screen is gone, and not again after a relog.
 - [x] **QST-221** The post-3.4 `ENTER_VEHICLE` exec seats the player in a vehicle, built on an assumed reading (059 Progress 11-30): its gadget is summoned as the player's vehicle in its scene at the placed pose or named dummy point (world-gadget's `create_player_vehicle`, an older one of the gadget dying), in the player's own world only, and the player takes the driver seat when standing in that scene within the enter distance (`CONST_VALUE_VEHICLE_CONFIG` slot 0), else stays on foot. A quest-summoned vehicle is never saved.
   - crates: player-quest (`exec/world/vehicle.rs`, `intent.rs`), game (seam `quest/vehicle.rs`), world-gadget (`vehicle/mod.rs`)
   - unit-tested: player-quest `enter_vehicle_summons_at_a_placed_or_named_point_with_the_player_driving`, `a_vehicle_exec_with_a_bad_point_or_outside_the_own_world_asks_for_nothing`; world-gadget `a_quest_vehicle_stays_out_of_the_owners_save`; game `a_driver_past_the_enter_distance_is_not_seated`
@@ -12286,6 +12358,20 @@ Crates: player-watcher (`table/mod.rs`), with the owning feature crates. Plans: 
   - crates: feature-role-combat (`fight/target.rs`, `fight/mod.rs`, `fight/settle.rs`), resources (`excel/role_combat.rs`), game (`seam/role_combat/mod.rs`)
   - see also: FUT-11
   - [ ] **In-game:** with a run going, start an act whose event page lists a reaction target (reroll by `rolecombat reset @<uid>` and a new cast pick if none does), trigger that reaction its count of times and win the act; the act end page shows the target as done with its coin added, and one short of the count shows it not done with no coin for it. Then reach the count in an act, lose it, retry and win with fewer reactions; the target reads not done.
+- [x] **QST-334** `ROLE_COMBAT_FINISH_ROUND`: a round of the Imaginarium Theater won counts at once for the three "Opening Night"
+  achievements (82210 to 82212, rounds 3, 6 and 8), and for the battle pass's Theater mission of each season
+  ("Complete the Act 8 Performance Challenge in Imaginarium Theater and finalize") as a run that won 8 rounds
+  ends, by its last act or by "End Performance".
+  - crates: player-watcher (`table/mod.rs`), feature-role-combat (`watchers.rs`)
+  - plan: 082
+  - unit-tested: feature-role-combat
+    `a_won_round_counts_at_once_and_for_the_battle_pass_once_the_run_ends`,
+    `a_run_ended_short_of_the_round_or_past_it_counts_only_when_it_got_there`
+  - partial: the second param read as "once the run ends" / the third, 1 on the passes since 6.2, whose text is
+    the same, isn't read
+  - [ ] **In-game:** with battle pass season 7300 running, on a difficulty of 10 acts, win acts 1 to 8 (`rolecombat win
+    @<uid>` in each); achievement "Opening Night" completes and mission 40412 stays open. End the performance; the
+    mission reads 1/1.
 
 ### 9.26 Achievements
 Crates: feature-achievement (`achievement/`), player-watcher. Plans: 067. Milestone: M8.
@@ -13674,6 +13760,24 @@ Crates: feature-exploration (`city/explore.rs`, `investigation.rs`), game (`seam
   - [ ] **In-game:** pick every Small Lamp Grass of one circle; its count falls with each, and at the
     last one "Collection completed. New collection area marked." shows and another circle appears.
   - [ ] **In-game:** press "Stop Marking"; the circles go, and none return after a teleport.
+- [x] **FEA-436** The Shadow Realm page of the Snezhnaya Adventure Journal: `SnezhnayaBookGreyAreaNotify` tells which of eight
+  places are open and how many of the Shadow Wingdrops there are picked, in the burst and as a place
+  opens or a wingdrop is picked. Two places open with the quest step the page names, also when its
+  finished main skipped the step, the others with their waypoint, the Ice Quarry with its region's statue.
+  - crates: resources (`excel/quest/snezhnaya_journal.rs`), game (`seam/exploration/snezhnaya/journal.rs`);
+    plan: 102
+  - unit-tested: resources `a_place_without_a_waypoint_stands_at_its_region_s_statue`; game
+    `a_waypoint_opens_its_place_but_not_one_that_waits_for_a_quest`,
+    `a_wingdrop_counts_at_the_nearest_place_in_reach`; player-quest
+    `a_step_is_passed_once_its_main_finished_without_it`
+  - partial: the counts of five places, by distance, and when a place opens, both assumed / the wingdrops of
+    the Maintenance Center, the Ruins and the Floating Base, which no group of the pack places (server data,
+    079 "Shadow Realm places of the Snezhnaya journal"); the ninth place, the Edge of Survival, is the
+    client's own and stays shut until the shooting range is built
+  - [ ] **In-game:** with waypoint 2187 of scene 3 locked, open the Journal's Shadow Realm page; the Facility reads
+    "Continue exploring to unlock". Unlock the waypoint; the Facility shows its text and 6 remaining Shadow
+    Wingdrops. Pick one there (group 133726014); the page shows 5, also after a relog.
+  - [ ] **In-game:** finish step 7719213 of main 77192; the Hallowed Plain Rift opens on the page.
 
 ### 10.12 City reputation, requests and bounties
 Crates: feature-exploration (`city/reputation/mod.rs`, `city/reputation/request.rs`, `open_world/hunting.rs`), script-feature-exploration (`open_world/hunting.rs`), game (`seam/exploration/mod.rs`, `seam/exploration/hunting.rs`). Plans: 069, 053, 059, 061. Milestone: M8.

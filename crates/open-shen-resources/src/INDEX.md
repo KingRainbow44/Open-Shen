@@ -313,7 +313,8 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   7.2 client's train curves (`BinOutput/LevelDesign/SnezhnayaTrainCurves.json`, `path_in`; a
   repeated id warns and keeps the first row), and `Server/SnezhnayaTrainRide.json`, the legs a
   group's train runs (`rides`, `legs`; `through` gives a station's route its full speed twin), and
-  the train map's stations (`station_on` by the curve that ends there, its siding).
+  the train map's stations (`station_on` by the curve that ends there, its siding); `train_figure_key`,
+  the server global value a quest's figure number stands for.
 - `excel/gcg.rs`: `GcgTables`, `Area::Gcg` in `ResourcePack` (its `load` also runs alone): the
   card game's character, card, skill, deck, rule, reaction, game and cost rows and the optional
   target choice rows (`GcgChooseRow`, `GCGChooseExcelConfigData`, padding dropped) (076) and the deck
@@ -441,6 +442,8 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   point `attendance` config and the common pool's `pool` rows.
 - `excel/quest/giving.rs`: `GivingRow` (`GivingMethod`, `GivingType`, exact items without padding,
   groups, the scrambled `isReset`), `GivingGroupRow`, and `GivingTables` holding both.
+- `excel/quest/glasses_chat.rs`: `GlassesChatTables`, the messages and answers of the glasses' chat topics
+  (`TpsGlassesChatMessage` and `TpsGlassesChatOptionExcelConfigData`), and a topic's last step.
 - `excel/quest/holy_soil.rs`: `HolySoilRegionRow` (`HolySoilMapRegionExcelConfigData`): a region and
   its scrambled starts-enabled flag.
 - `excel/quest/inference.rs`: `InferencePageRow`, `InferenceWordRow` (with its `InferenceAction`s
@@ -474,6 +477,8 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   primary scenery columns; the group and suite column is not read.
 - `excel/quest/schedule.rs`: `ScheduleTables`, the nine `QuestSchedule*ExcelConfigData` tables of Odette's
   schedule page: days, schedules, buffs, events, stories and endings.
+- `excel/quest/snezhnaya_journal.rs`: `SnezhnayaJournalTables`, the Shadow Realm page of the Snezhnaya Adventure
+  Journal: its places (`SnezBookTheGreyExcelConfigData`) and the Shadow Wingdrop gadgets.
 - `excel/quest/talk.rs`: `TalkRow` (owning main quest, `extraLoadMarkId`, finish execs without
   padding, the client's begin conds as `TalkCond` with trailing blank params dropped, and their
   comb),

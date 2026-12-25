@@ -54,6 +54,10 @@ pub struct ExecState {
     pub held: Vec<HeldExec>,
     /// `MiscRenameExcelConfigData` id to the name `QuestRenameMiscReq` gave, trimmed.
     pub misc_names: BTreeMap<u32, String>,
+    /// The figures quests put in the player's own train.
+    pub train_figures: BTreeSet<u32>,
+    /// When the Damselette's blessing ends, 0 for none.
+    pub moon_blessing_until: UnixMillis,
 }
 
 /// The last wish made, still running its cooldown once it came true.
@@ -244,6 +248,8 @@ pub(crate) fn to_bin(state: &ExecState) -> ExecStateBin {
         bored_open: state.bored_open,
         held,
         misc_names: state.misc_names.clone().into_iter().collect(),
+        train_figures: state.train_figures.iter().copied().collect(),
+        moon_blessing_until_ms: state.moon_blessing_until.0,
         ..Default::default()
     }
 }
@@ -288,6 +294,8 @@ pub(crate) fn from_bin(bin: ExecStateBin) -> ExecState {
         bored_open: bin.bored_open,
         held,
         misc_names: bin.misc_names.into_iter().collect(),
+        train_figures: bin.train_figures.into_iter().collect(),
+        moon_blessing_until: UnixMillis(bin.moon_blessing_until_ms),
     }
 }
 
@@ -397,6 +405,8 @@ mod tests {
             bored_open: true,
             held: vec![held],
             misc_names: BTreeMap::from([(2, "Pebble".to_owned())]),
+            train_figures: BTreeSet::from([2, 18]),
+            moon_blessing_until: UnixMillis(1_795_608_000_000),
         };
 
         let mut bytes = Vec::new();

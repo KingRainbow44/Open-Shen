@@ -59,7 +59,7 @@ pub use skill::{
 pub(crate) use skill::{GmSkillError, SkillLevels, set_skill_levels_by_gm};
 pub use skin::fashion::{
     CostumeId, CostumePlan, FlycloakId, FlycloakPlan, change_costume, check_change_costume,
-    check_wear_flycloak, unlock_costume, unlock_flycloak, wear_flycloak,
+    check_wear_flycloak, unlock_costume, unlock_flycloak, wear_by_quest, wear_flycloak,
 };
 pub(crate) use skin::fashion::{owned_costumes, owned_flycloaks, worn_costume, worn_flycloak};
 pub use skin::{

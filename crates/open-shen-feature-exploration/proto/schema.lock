@@ -43,6 +43,7 @@ message BuiltIceCreatureBin
   field 6 pos VectorBin implicit
   field 7 rot VectorBin implicit
   field 8 built_at_ms uint64 implicit
+  field 9 is_persistent bool implicit
 message CitiesCompBin
   field 1 cities CityBin repeated
 message CityBin

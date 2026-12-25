@@ -12,7 +12,8 @@ use crate::error::QuestError;
 use crate::exec::run_execs;
 use crate::gate::{Gate, Startabilities, Startability};
 use crate::lifecycle::{
-    accept_by_cond, check_accept, check_rerun, children_of, emit_state, finished_once, parent_live,
+    accept_by_cond, check_accept, check_rerun, children_of, counts_finished, emit_state,
+    finished_once, parent_live,
 };
 use crate::ops::{AcceptSource, QuestOp, RemoveKind, RewindMove, Tell, push, push_all};
 use crate::state::{ParentQuestState, QuestBook, QuestState};
@@ -544,6 +545,21 @@ pub fn is_quest_finished(world: &World, player: Entity, quest: QuestId) -> bool 
     state(world, player, quest) == QuestState::Finished
 }
 
+/// Finished, or skipped by a main that has since finished.
+pub fn is_quest_passed(world: &World, player: Entity, quest: QuestId) -> bool {
+    if is_quest_finished(world, player, quest) {
+        return true;
+    }
+
+    let data = tables(world);
+    let quests = data.quest();
+    let (Some(book), Some(row)) = (world.get::<QuestBook>(player), quests.subs.get(quest)) else {
+        return false;
+    };
+
+    counts_finished(quests, book, row)
+}
+
 /// A rewind step with no accept row: a rollback to it, at a login too, removes it for good.
 pub fn rollback_removes(world: &World, quest: QuestId) -> bool {
     let data = tables(world);
@@ -641,6 +657,24 @@ mod tests {
         parent.total_finish_count = 1;
         let mut book = harness.world.get_mut::<QuestBook>(harness.player).unwrap();
         book.parents.insert(main, parent);
+    }
+
+    #[test]
+    fn a_step_is_passed_once_its_main_finished_without_it() {
+        let mut harness = Harness::new();
+        let player = harness.player;
+        force_accept(&mut harness.world, player, GRANT_END, Gate::Skip).unwrap();
+        harness.settle();
+        let running = is_quest_passed(&harness.world, player, GRANT_STEP);
+
+        force_finish(&mut harness.world, player, GRANT_END).unwrap();
+        harness.settle();
+
+        let world = &harness.world;
+        assert!(!running && !is_quest_finished(world, player, GRANT_STEP));
+        let passed = [GRANT_STEP, GRANT_END, GRANT_LAST];
+        let passed = passed.map(|step| is_quest_passed(world, player, step));
+        assert_eq!(passed, [true, true, false]);
     }
 
     #[test]

@@ -208,6 +208,10 @@ message ExecStateBin {
   map<uint32, uint32> events_givings = 18;
   // A `WorkerNotebookDataExcelConfigData` row to its value: 1 written, 2 read.
   map<uint32, uint32> notebook = 19;
+  // Figures shown in the player's own train, by the quests' numbers.
+  repeated uint32 train_figures = 20;
+  // 0 for no blessing.
+  uint64 moon_blessing_until_ms = 21;
 }
 
 message AnecdoteWishBin {
@@ -257,6 +261,21 @@ message TeaPartiesBin {
 message AssignmentsBin {
   // Unix seconds from which the next assignment may come.
   uint32 next_refresh_secs = 1;
+}
+
+// The `player-quest/glasses-chat` part.
+message GlassesChatBin {
+  // Open topics, by ascending id.
+  repeated GlassesTopicBin topics = 1;
+}
+
+// `progress` and `viewed` are steps of the topic's messages.
+message GlassesTopicBin {
+  uint32 topic_id = 1;
+  uint32 progress = 2;
+  uint32 viewed = 3;
+  repeated uint32 options = 4;
+  uint32 updated_secs = 5;
 }
 
 // The `player-quest/schedule` part, missing until the schedule page opens.

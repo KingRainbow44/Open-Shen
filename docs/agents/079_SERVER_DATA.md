@@ -1688,6 +1688,8 @@ another agent's entry except to add a dated line under it. Keep it to what such 
 - [12-05-2026] plan 074 (GCG-3): the live pack carries accept rows for 7066604, 7066704, 7066801
   and 7066901 (`QUEST_COND_GCG_EXP_OVERFLOW` on the lock's level), so the 11-23 and 11-26 lines
   above no longer hold for them and feature-gcg skips none of the four level locks.
+- [12-25-2026] plan 102: 7712301, the only step of main 77123, and 7724307 of main 77243 have no row, so 77123
+  never starts by itself and 7724307 is skipped. Both open topics of the glasses' chat (QST-330).
 
 ### Post-3.4 quest, talk and watcher server types
 
@@ -7413,3 +7415,33 @@ another agent's entry except to add a dated line under it. Keep it to what such 
 - **Recoverable:** unknown. One lowered entry settles whether the foe comes with an override; if it does,
   full, from one lowered and one normal entry per dungeon.
 - **Recorded:** `[12-24-2026]` plan 102, `chore/lower-difficulty-retry` (DUN-123).
+
+### Openers of the glasses' chat topics
+
+- **Plans:** `102_PERMANENT_PAGE_REQUESTS.md` (`open-shen-player-quest` `pages/glasses_chat.rs`).
+- **Missing:** what opens 15 of the 29 topics of the chat in play: 6, 7, 9, 13, 19, 23, 24, 28, 43 and 45 to
+  50. Quest steps open the other 14; these stay out of the page.
+- **Why server-side:** no quest, talk or client table names them, so most likely a group script, an open
+  state or a rule of the page does.
+- **Packets:** `TpsGlassesChatDataNotify` (7.3 29564) at the login and on each new topic, with what the
+  player did in the second before it: `QuestListUpdateNotify`, `OpenStateChangeNotify`,
+  `GadgetStateNotify`, `ScenePointUnlockNotify`.
+- **Derivation:** a topic to what every player who got it had just finished; a topic a fresh login lists
+  without a cause gives its open state or quest by comparing players who have it with those who don't.
+- **Recoverable:** yes.
+- **Recorded:** `[12-25-2026]` plan 102 (QST-330).
+
+### Shadow Realm places of the Snezhnaya journal
+
+- **Plans:** `102_PERMANENT_PAGE_REQUESTS.md` (game seam `exploration/snezhnaya/journal.rs`).
+- **Missing:** what opens each of the eight places of the journal's Shadow Realm page, which Shadow Wingdrops
+  each one counts, and the wingdrops of 1002, 1003 and 1005, which no group of the pack places. We open a place
+  with the quest step or the point the page names, and count a wingdrop at the nearest place.
+- **Why server-side:** the client is told both the flag and the two counts.
+- **Packets:** `SnezhnayaBookGreyAreaNotify` (7.3 28637) at the login and on each change, with what the player
+  did in the second before it: `ScenePointUnlockNotify`, `QuestListUpdateNotify`, `GadgetInteractRsp` on gadget
+  73168009 or 73168017, entering an area. `SceneEntityAppearNotify` of those two gadgets gives the missing groups.
+- **Derivation:** `max_num` is each place's whole count; `cur_num` going up by one right after a pick ties that
+  wingdrop to its place; `is_unlocked` turning true right after an event names the event.
+- **Recoverable:** full.
+- **Recorded:** `[12-25-2026]` plan 102 (FEA-436).

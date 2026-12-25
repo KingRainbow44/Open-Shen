@@ -153,6 +153,19 @@ impl Row for SnezhnayaTrainRideRow {
     }
 }
 
+/// The server global value that shows a figure in the player's train.
+///
+/// Quests number twelve decorations 1 to 6 and 13 to 18, and none names one in between.
+pub fn train_figure_key(figure: u32) -> Option<String> {
+    let decoration = match figure {
+        1..=6 => figure,
+        13..=18 => figure - 6,
+        _ => return None,
+    };
+
+    Some(format!("SGV_TrainCollection_{decoration:02}"))
+}
+
 /// `Vec3` takes any key, so a mistyped one would read as a silent 0.
 #[derive(Default, Deserialize)]
 #[serde(default, deny_unknown_fields)]
@@ -321,6 +334,25 @@ mod tests {
             (371200068, 371200069)
         );
         assert_eq!((curve.id, curve.route_ids), (1, vec![371200008, 371200038]));
+    }
+
+    #[test]
+    fn a_train_figure_names_its_decoration_past_the_gap_in_the_numbers() {
+        let keys = [1, 6, 7, 12, 14, 18, 19].map(train_figure_key);
+
+        let decoration = |number: &str| Some(format!("SGV_TrainCollection_{number}"));
+        assert_eq!(
+            keys,
+            [
+                decoration("01"),
+                decoration("06"),
+                None,
+                None,
+                decoration("08"),
+                decoration("12"),
+                None
+            ]
+        );
     }
 
     #[test]

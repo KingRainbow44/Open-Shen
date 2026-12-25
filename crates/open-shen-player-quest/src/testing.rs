@@ -48,7 +48,7 @@ use crate::{
         GadgetGivingChanged, MainCoopSaved, MainCoopVarSet, ParentQuestStateChanged,
         PersonalLineUnlocked, QuestStateChanged,
     },
-    exec::{ExecCx, ExecError, ExecHandler},
+    exec::{ExecCx, ExecError, ExecHandler, set_glasses_chat_progress},
     focus::OPEN_STATE_QUEST_FOCUS,
     gate::Gate,
     gate::handler::ACTIVITY,
@@ -58,12 +58,12 @@ use crate::{
     intent::{
         ChangeAvatarElement, ChangeCurrentAvatar, ChangeLevelTag, ClearVehicle, CreatePatternGroup,
         ExitVehicle, FillCurAvatarEnergy, LockGameTime, LockWeather, NotifyGroupLua,
-        RefreshGroupMonster, RefreshGroupSuite, RefreshWorldQuestFlowSuite,
+        RefreshGroupMonster, RefreshGroupSuite, RefreshMoonPhase, RefreshWorldQuestFlowSuite,
         RegisterDailyTaskGroups, RegisterDynamicGroup, RegisterQuestSceneRange, ReloadTerrain,
         RemovePatternGroup, ResetPersistentDungeon, ReviveTeam, SetActivityCondState,
         SetAranaraCollection, SetClimateArea, SetDungeonExitPoint, SetDungeonWeatherArea,
-        SetGadgetTalkState, SetGameTime, SetSceneTag, SetWeatherArea, SpawnVehicle,
-        TransferToScenePoint, UnregisterDailyTaskGroups, UnregisterDynamicGroup,
+        SetGadgetTalkState, SetGameTime, SetSceneTag, SetWeatherArea, ShowTrainFigure,
+        SpawnVehicle, TransferToScenePoint, UnregisterDailyTaskGroups, UnregisterDynamicGroup,
         UnregisterQuestSceneRange,
     },
     ops::{AcceptSource, QuestOp, push},
@@ -74,12 +74,13 @@ use crate::{
 use open_shen_resources::{
     AbilityTables, AssignmentRow, AssignmentRules, AssignmentStageRow, AssignmentTables,
     BargainRow, FeatureTagGroupRow, FeatureTagGroups, GivingMethod, GivingRow, GivingTables,
-    GivingType, HolySoilRegionRow, ItemLimitKey, ItemLimits, NpcRow, NpcTables, OutputLimit,
-    QuestPlaceRow, RefreshPolicyRow, RefreshType, ScheduleBuffRow, ScheduleCond, ScheduleCondType,
-    ScheduleDayKind, ScheduleDayRow, ScheduleEffect, ScheduleEndingRow, ScheduleEventRow,
-    ScheduleOperationRow, ScheduleOption, ScheduleOverallRow, ScheduleStoryRow, ScheduleTables,
-    SubSceneryRow, TalkExec, TalkExecType, TalkRow, TalkTables, TeaPartyOverallRow, TeaPartyRow,
-    TrialAvatarRow, TrialAvatarTemplateRow, VehicleRow, WeaponRow,
+    GivingType, GlassesChatTables, GlassesMessageRow, GlassesOptionRow, HolySoilRegionRow,
+    ItemLimitKey, ItemLimits, NpcRow, NpcTables, OutputLimit, QuestPlaceRow, RefreshPolicyRow,
+    RefreshType, ScheduleBuffRow, ScheduleCond, ScheduleCondType, ScheduleDayKind, ScheduleDayRow,
+    ScheduleEffect, ScheduleEndingRow, ScheduleEventRow, ScheduleOperationRow, ScheduleOption,
+    ScheduleOverallRow, ScheduleStoryRow, ScheduleTables, SubSceneryRow, TalkExec, TalkExecType,
+    TalkRow, TalkTables, TeaPartyOverallRow, TeaPartyRow, TrialAvatarRow, TrialAvatarTemplateRow,
+    VehicleRow, WeaponRow,
 };
 use open_shen_types::{DropId, EntityId, GadgetId, GroupId, ItemLimitType, NpcId, TalkId, Vec3};
 
@@ -120,6 +121,9 @@ pub(crate) const ASSIGNMENT_PART: u32 = 9101;
 pub(crate) const ASSIGNMENT_AWAY: u32 = 9102;
 pub(crate) const ASSIGNMENT_BACK: u32 = 9103;
 const ASSIGNMENT_REFRESH: u32 = 200_006;
+/// 7.3's topic about the figure by the sea, and the answer it asks for at step 2.
+pub(crate) const GLASSES_TOPIC: u32 = 5;
+pub(crate) const GLASSES_OPTION: u32 = 5002;
 /// Made up: `EVENT_ARCHIVE`'s story, its first step without an accept row as 4022201.
 pub(crate) const STORY_MAIN: MainQuestId = MainQuestId(1993);
 pub(crate) const STORY_QUEST: QuestId = QuestId(199_301);
@@ -475,6 +479,8 @@ pub(crate) const LOOP_LAST: QuestId = QuestId(99703);
 /// In `HIGH_CHAPTER`, so a GM walk leaves `GRANT_STEP` waiting on the level, as 5034's 503405.
 pub(crate) const GRANT_MAIN: MainQuestId = MainQuestId(981);
 /// Order 1: opens `GRANTED`, `REOPENED` and `TOGGLED`, closes `CLOSED`, sets `REFRESH_VAR` to 7.
+///
+/// Opens `GLASSES_TOPIC` too.
 pub(crate) const GRANT_STEP: QuestId = QuestId(98101);
 /// Order 2, ends the parent: closes `TOGGLED`.
 pub(crate) const GRANT_END: QuestId = QuestId(98102);
@@ -1383,6 +1389,7 @@ pub(crate) fn test_tables() -> QuestTables {
     ];
     tables.schedule = schedule_tables();
     tables.assignments = assignment_tables();
+    tables.glasses_chat = glasses_chat_tables();
     tables.tea_parties = Table::from_rows("tea parties", parties).unwrap();
     tables.tea_party_rules = TeaPartyOverallRow { cd_time: 20, ..TeaPartyOverallRow::default() };
     let events = vec![QuestEventsRow { id: 4001 }];
@@ -2750,6 +2757,25 @@ fn assignment_tables() -> AssignmentTables {
     }
 }
 
+fn glasses_chat_tables() -> GlassesChatTables {
+    let message = |step| GlassesMessageRow {
+        id: GLASSES_TOPIC * 1000 + step,
+        topic: GLASSES_TOPIC,
+        step,
+    };
+    let option = |id, topic, step| GlassesOptionRow { id, topic, step };
+    let messages = [1, 3, 4, 5, 6, 7, 8].map(message).into();
+    let options = vec![
+        option(GLASSES_OPTION, GLASSES_TOPIC, 2),
+        option(1_001_011, 1001, 2),
+    ];
+
+    GlassesChatTables {
+        messages: Table::from_rows("glasses messages", messages).unwrap(),
+        options: Table::from_rows("glasses options", options).unwrap(),
+    }
+}
+
 fn assignment_subs() -> [SubQuestRow; 3] {
     ASSIGNMENTS_IN_ORDER.map(|(id, quest, main)| {
         let given = cond(QuestCondType::ReputationSnezTaskActive, &[i64::from(id)]);
@@ -2950,6 +2976,14 @@ fn grant_subs(state: &dyn Fn(QuestId, QuestState) -> Vec<QuestCond>) -> Vec<SubQ
         exec(QuestExecType::SetQuestGlobalVar, [var.as_str(), value])
     };
 
+    let glasses_topic = || {
+        let topic = GLASSES_TOPIC.to_string();
+        exec(
+            QuestExecType::SetTpsGlassesChatProgress,
+            [topic.as_str(), "1"],
+        )
+    };
+
     let mut step = sub(GRANT_STEP, GRANT_MAIN, 1, gm_only());
     step.finish_exec = vec![
         set_open_state(GRANTED, "1"),
@@ -2957,6 +2991,7 @@ fn grant_subs(state: &dyn Fn(QuestId, QuestState) -> Vec<QuestCond>) -> Vec<SubQ
         set_open_state(REOPENED, "1"),
         set_open_state(TOGGLED, "1"),
         refresh_var("7"),
+        glasses_topic(),
     ];
 
     let mut end = sub(GRANT_END, GRANT_MAIN, 2, gm_only());
@@ -3287,12 +3322,20 @@ static REFUSE_CONDS: &[CondHandler] = &[
     cond_entry(QuestCondType::PlayerLevelEqualGreater, level_refused),
 ];
 
-static EXECS: &[ExecHandler] = &[ExecHandler {
-    kind: QuestExecType::SetQuestGlobalVar,
-    needs: Needs::Core,
-    provenance: Provenance::Official,
-    run: set_global,
-}];
+static EXECS: &[ExecHandler] = &[
+    ExecHandler {
+        kind: QuestExecType::SetQuestGlobalVar,
+        needs: Needs::Core,
+        provenance: Provenance::Official,
+        run: set_global,
+    },
+    ExecHandler {
+        kind: QuestExecType::SetTpsGlassesChatProgress,
+        needs: Needs::Core,
+        provenance: Provenance::Recovered,
+        run: set_glasses_chat_progress,
+    },
+];
 
 #[derive(Resource, Default)]
 struct StateLog {
@@ -3400,6 +3443,8 @@ const TEST_PLUGIN: Plugin = Plugin {
         registrar.on_intent(log_intent::<SetDungeonExitPoint>);
         registrar.on_intent(log_intent::<SetDungeonWeatherArea>);
         registrar.on_intent(log_intent::<ChangeCurrentAvatar>);
+        registrar.on_intent(log_intent::<ShowTrainFigure>);
+        registrar.on_intent(log_intent::<RefreshMoonPhase>);
     },
 };
 

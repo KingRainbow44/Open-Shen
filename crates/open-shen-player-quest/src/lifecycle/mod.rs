@@ -13,8 +13,8 @@ use open_shen_player_core::team::facts::WorldFacts;
 use open_shen_player_core::team::lock;
 use open_shen_proto::game::ActionReasonType;
 use open_shen_resources::{
-    LogicType, PlayMode, ProfilePictureUnlockType, QuestContent, QuestContentType, QuestExecType,
-    QuestTables, SubQuestRow,
+    LogicType, PlayMode, ProfilePictureUnlockType, QuestContent, QuestContentType, QuestExec,
+    QuestExecType, QuestTables, SubQuestRow,
 };
 use open_shen_types::{ItemLimitType, MainQuestId, QuestId};
 use tracing::{debug, warn};
@@ -44,6 +44,12 @@ use crate::{pages::inference, random, story::coop};
 
 /// A parent's own execs run under no quest.
 const PARENT_EXEC_QUEST: QuestId = QuestId(0);
+
+/// Execs that only set a record of the player's, so a second run changes nothing.
+const RECORD_EXECS: &[QuestExecType] = &[
+    QuestExecType::SetTpsGlassesChatProgress,
+    QuestExecType::ChangePlayerTrainFigureSgv,
+];
 
 /// What happens once the counters moved.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -778,6 +784,7 @@ fn finish_parent(world: &mut World, player: Entity, main: MainQuestId) -> Result
     inference::clear(parent);
 
     run_end_execs(world, player, main, ParentQuestState::Finished);
+    run_skipped_records(world, player, main);
     notify::send_parent_update(world, player, main);
     reward::grant(world, player, main);
     unlock_picture(world, player, main);
@@ -842,8 +849,62 @@ pub(crate) fn restore_finished_open_states(world: &mut World, player: Entity) {
     open_state::set_on_login(world, player, missing);
 }
 
+/// Runs the record execs of finished steps again, for a save older than their handlers.
+pub(crate) fn rerun_record_execs(world: &mut World, player: Entity) {
+    let data = tables(world);
+
+    // The burst tells the client what they wrote.
+    world.entity_mut(player).insert(Refreshing);
+    run_record_execs(world, player, data.quest().subs.iter());
+    world.entity_mut(player).remove::<Refreshing>();
+}
+
+/// Runs the record execs of a finished main's steps, the ones it skipped too.
+fn run_skipped_records(world: &mut World, player: Entity, main: MainQuestId) {
+    let data = tables(world);
+    let quests = data.quest();
+    let steps = quests.subs_of(main).iter();
+
+    run_record_execs(
+        world,
+        player,
+        steps.filter_map(|step| quests.subs.get(*step)),
+    );
+}
+
+fn run_record_execs<'a>(
+    world: &mut World,
+    player: Entity,
+    rows: impl Iterator<Item = &'a SubQuestRow>,
+) {
+    let data = tables(world);
+    let quests = data.quest();
+    let Some(book) = world.get::<QuestBook>(player) else {
+        return;
+    };
+
+    let mut due = Vec::new();
+    for row in rows {
+        let records = row.finish_exec.iter().filter(|exec| is_record(exec));
+        let records: Vec<QuestExec> = records.cloned().collect();
+        if !records.is_empty() && counts_finished(quests, book, row) {
+            due.push((row.id, row.main, records));
+        }
+    }
+
+    for (quest, main, execs) in due {
+        run_execs(world, player, quest, main, &execs);
+    }
+}
+
+fn is_record(exec: &QuestExec) -> bool {
+    exec.kind
+        .known()
+        .is_some_and(|kind| RECORD_EXECS.contains(&kind))
+}
+
 /// A finished main counts each step up to its first end, as a GM jump left some unfinished.
-fn counts_finished(quests: &QuestTables, book: &QuestBook, row: &SubQuestRow) -> bool {
+pub(crate) fn counts_finished(quests: &QuestTables, book: &QuestBook, row: &SubQuestRow) -> bool {
     let parent = book.parent(row.main).map(|parent| parent.state);
     if parent == Some(ParentQuestState::Finished) {
         return quests
@@ -1317,25 +1378,28 @@ mod tests {
 
     use super::*;
     use crate::{
+        api,
         cond::CONDS,
         content::CONTENTS,
         daily::{DailyTask, DailyTasks},
         exec::EXECS,
         exec::{ExecCx, ExecError, ExecHandler},
         gate::handler::{Handlers, Needs, Provenance},
+        pages::glasses_chat,
         persist::{from_bin, to_bin},
         scripts::rewind::{PendingRewindMove, take_rewind_move},
         scripts::{AvatarScript, ParentQuestScript, QuestScript, ScriptPoint},
+        testing::GLASSES_TOPIC,
         testing::{
             AFTER_FAIL, ARRIVAL_QUEST, BLOCKED_QUEST, BOUNCE_BACK, BOUNCE_STEP, BOUNCE_VAR,
             CHAPTER, CLOSED, COMMISSION_END, COMMISSION_MAIN, COMMISSION_SIBLING, COMMISSION_TASK,
             DEAD_FIGHT, DEAD_RETURN, DEAD_VAR, ENCORE_EMPTY, ENCORE_OPEN, ENCORE_TALK, ENCORE_VAR,
             ENTRANCE, FORCED_ENTRANCE, FORCED_NEXT, FORCED_SIDE, FREE_REFRESH_QUEST, GAIN_QUEST,
-            GRANT_MAIN, GRANT_STEP, GRANTED, HELD_REFRESH_QUEST, HIGH_CHAPTER, HIGH_LEVEL,
-            HIGH_QUEST, Harness, LEAVE_DOOR, LEAVE_ENTRANCE, LEAVE_ESCAPE, LEAVE_MAIN, LEAVE_ROOM,
-            LEAVE_ROOM_SCENE, LEAVE_SIDE, LEAVE_VAR, MAIN, MAIN_PICTURE, MATERIAL, MIDDLE, NEXT,
-            PARALLEL, PLACED, QUEST, RANGE_QUEST, REFRESH_VAR, REOPENED, REPEAT_MAIN, REWIND,
-            REWIND_MAIN, REWIND_NEXT, ROLLBACK_ENTRANCE, ROLLBACK_FIGHT, ROLLBACK_MAIN,
+            GRANT_END, GRANT_MAIN, GRANT_STEP, GRANTED, HELD_REFRESH_QUEST, HIGH_CHAPTER,
+            HIGH_LEVEL, HIGH_QUEST, Harness, LEAVE_DOOR, LEAVE_ENTRANCE, LEAVE_ESCAPE, LEAVE_MAIN,
+            LEAVE_ROOM, LEAVE_ROOM_SCENE, LEAVE_SIDE, LEAVE_VAR, MAIN, MAIN_PICTURE, MATERIAL,
+            MIDDLE, NEXT, PARALLEL, PLACED, QUEST, RANGE_QUEST, REFRESH_VAR, REOPENED, REPEAT_MAIN,
+            REWIND, REWIND_MAIN, REWIND_NEXT, ROLLBACK_ENTRANCE, ROLLBACK_FIGHT, ROLLBACK_MAIN,
             ROLLBACK_VAR, ROOM_QUEST, SEEDED_COMMISSION_MAIN, SINGLE, SINGLE_QUEST,
             STARTED_COMMISSION_MAIN, STEP, TOGGLED, TestHandlers, UID, WATCH_REWIND, WATCH_SINGLE,
             commission_step, kinds, of, test_tables,
@@ -1676,6 +1740,35 @@ mod tests {
 
         assert_eq!(before, [0; 4]);
         assert_eq!(granted_states(&harness), [1, 1, 0, 0]);
+    }
+
+    #[test]
+    fn login_opens_the_glasses_topic_of_a_step_finished_before_only_in_the_burst() {
+        let mut harness = Harness::new();
+        grant_parent(&mut harness, ParentQuestState::None, &[GRANT_STEP]);
+        harness.login();
+        let before_burst = of::<wire::TpsGlassesChatDataNotify>(&harness.sent());
+
+        glasses_chat::notify_all(&mut harness.world, harness.player);
+
+        let burst: wire::TpsGlassesChatDataNotify = harness.only_sent();
+        let topics = burst.data.unwrap().topic_list;
+        assert!(before_burst.is_empty());
+        assert_eq!((topics.len(), topics[0].topic_id), (1, GLASSES_TOPIC));
+    }
+
+    #[test]
+    fn a_main_that_ends_opens_the_glasses_topic_of_a_step_it_skipped() {
+        let mut harness = Harness::new();
+        api::force_accept(&mut harness.world, harness.player, GRANT_END, Gate::Skip).unwrap();
+        harness.settle();
+        harness.sent();
+
+        harness.push(QuestOp::Finish { quest: GRANT_END });
+
+        let shown: Vec<wire::TpsGlassesChatDataNotify> = of(&harness.sent());
+        let topics = shown.last().unwrap().data.as_ref().unwrap();
+        assert_eq!(topics.topic_list[0].topic_id, GLASSES_TOPIC);
     }
 
     #[test]

@@ -19,6 +19,7 @@ use crate::excel::quest::check::{QuestCheckBonusRow, QuestCheckRow};
 use crate::excel::quest::coop::{CoopPointRow, CoopTables, MainCoopRow};
 use crate::excel::quest::daily_task::DailyTaskTables;
 use crate::excel::quest::giving::GivingTables;
+use crate::excel::quest::glasses_chat::GlassesChatTables;
 use crate::excel::quest::holy_soil::HolySoilRegionRow;
 use crate::excel::quest::inference::InferenceTables;
 use crate::excel::quest::personal_line::PersonalLineRow;
@@ -29,6 +30,7 @@ use crate::excel::quest::random::{
 };
 use crate::excel::quest::scenery::SubSceneryRow;
 use crate::excel::quest::schedule::{ScheduleOverallRow, ScheduleTables};
+use crate::excel::quest::snezhnaya_journal::{SnezhnayaJournalRow, SnezhnayaJournalTables};
 use crate::excel::quest::talk::TalkTables;
 use crate::excel::quest::{
     ChapterRow, LogicType, MainQuestRow, QuestEventArchiveRow, QuestEventsGivingRow,
@@ -102,6 +104,10 @@ const SCHEDULE_STORY_EXCEL: &str = "ExcelBinOutput/QuestScheduleStoryExcelConfig
 const ASSIGNMENT_EXCEL: &str = "ExcelBinOutput/ReputationSnezQuestExcelConfigData.json";
 const ASSIGNMENT_STAGE_EXCEL: &str = "ExcelBinOutput/ReputationSnezStageExcelConfigData.json";
 const ASSIGNMENT_CONST_EXCEL: &str = "ExcelBinOutput/ReputationSnezOverallExcelConfigData.json";
+const GLASSES_MESSAGE_EXCEL: &str = "ExcelBinOutput/TpsGlassesChatMessageExcelConfigData.json";
+const GLASSES_OPTION_EXCEL: &str = "ExcelBinOutput/TpsGlassesChatOptionExcelConfigData.json";
+const SHADOW_REALM_EXCEL: &str = "ExcelBinOutput/SnezBookTheGreyExcelConfigData.json";
+const SNEZHNAYA_JOURNAL_EXCEL: &str = "ExcelBinOutput/SnezBookOverallExcelConfigData.json";
 const TEA_PARTY_EXCEL: &str = "ExcelBinOutput/MarionetteTeaTimeQuestExcelConfigData.json";
 const TEA_PARTY_OVERALL_EXCEL: &str = "ExcelBinOutput/MarionetteTeaTimeOverallExcelConfigData.json";
 const EVENTS_EXCEL: &str = "ExcelBinOutput/QuestEventsConfigData.json";
@@ -157,6 +163,8 @@ pub struct QuestTables {
     pub events: Table<QuestEventsRow>,
     pub schedule: ScheduleTables,
     pub assignments: AssignmentTables,
+    pub glasses_chat: GlassesChatTables,
+    pub snezhnaya_journal: SnezhnayaJournalTables,
     pub tea_parties: Table<TeaPartyRow>,
     pub tea_party_rules: TeaPartyOverallRow,
     pub events_givings: Table<QuestEventsGivingRow>,
@@ -624,6 +632,13 @@ impl QuestTables {
         let check_bonuses = read_table_as(pack, CHECK_BONUS_EXCEL, Presence::Optional, &mut errors);
         let schedule = read_mode(pack, "the quest schedule page", read_schedule);
         let assignments = read_mode(pack, "the Tsaritsa's assignments", read_assignments);
+        let glasses_chat = read_mode(pack, "the glasses' chat", |pack, errors| {
+            GlassesChatTables {
+                messages: read_table_as(pack, GLASSES_MESSAGE_EXCEL, Presence::Optional, errors),
+                options: read_table_as(pack, GLASSES_OPTION_EXCEL, Presence::Optional, errors),
+            }
+        });
+        let snezhnaya_journal = read_mode(pack, "the Snezhnaya journal", read_journal);
         let (tea_parties, tea_party_rules) = read_mode(pack, "the tea party", read_tea_parties);
         let (events, events_givings, event_archives) =
             read_mode(pack, "the clue and evidence book", |pack, errors| {
@@ -680,6 +695,8 @@ impl QuestTables {
                 events,
                 schedule,
                 assignments,
+                glasses_chat,
+                snezhnaya_journal,
                 tea_parties,
                 tea_party_rules,
                 events_givings,
@@ -819,6 +836,19 @@ fn read_assignments(pack: &PackDir, errors: &mut Vec<PackError>) -> AssignmentTa
         quests: read_table_as(pack, ASSIGNMENT_EXCEL, Presence::Optional, errors),
         stages: read_table_as(pack, ASSIGNMENT_STAGE_EXCEL, Presence::Optional, errors),
         rules: AssignmentRules::from_rows(&consts),
+    }
+}
+
+fn read_journal(pack: &PackDir, errors: &mut Vec<PackError>) -> SnezhnayaJournalTables {
+    let overall: Vec<SnezhnayaJournalRow> =
+        read_rows(pack, SNEZHNAYA_JOURNAL_EXCEL, Presence::Optional).unwrap_or_else(|error| {
+            errors.push(error);
+            Vec::new()
+        });
+
+    SnezhnayaJournalTables {
+        shadow_realms: read_table_as(pack, SHADOW_REALM_EXCEL, Presence::Optional, errors),
+        wingdrops: overall.into_iter().flat_map(|row| row.wingdrops).collect(),
     }
 }
 

@@ -2791,6 +2791,7 @@ fn the_real_pack_ability_tables_match_the_7_2_data() {
         ("CreateGadget", (4_422, 0)),
         ("CreateMovingPlatform", (2, 0)),
         ("DamageByAttackValue", (1_652, 0)),
+        ("DamseletteMoonPhaseAreaMixin", (1, 0)),
         ("DebugLog", (5_603, 0)),
         ("DebugMixin", (1, 0)),
         ("DeductStamina", (11, 0)),

@@ -300,6 +300,7 @@ fn ice_creatures_to_bin(held: IceMaterial, creatures: &IceCreatures) -> IceCreat
         pos: Some(vector(built.pos)),
         rot: Some(vector(built.rot)),
         built_at_ms: built.built_at.0,
+        is_persistent: built.is_persistent,
         ..BuiltIceCreatureBin::default()
     });
     let picks = creatures
@@ -332,7 +333,7 @@ fn ice_creatures_from_bin(bin: IceCreatureCompBin) -> IceCreatures {
         pos: vector(built.pos),
         rot: vector(built.rot),
         built_at: UnixMillis(built.built_at_ms),
-        is_persistent: true,
+        is_persistent: built.is_persistent,
     });
     let picks = bin.picks.into_iter().map(|pick| {
         let auto_replace = i32::try_from(pick.auto_replace).unwrap_or(0);
@@ -1553,6 +1554,14 @@ mod tests {
     fn a_var_saved_twice_fails_the_load() {
         let loaded = regional_plays_from_bin(saved_vars(&[(9999, 1.0), (9999, 2.0)]));
         assert!(matches!(loaded, Err(PartError::Invalid(_))));
+    }
+
+    #[test]
+    fn an_ice_creature_saved_before_its_flag_loads_as_one_that_goes() {
+        let row = BuiltIceCreatureBin { guid: 7, ..BuiltIceCreatureBin::default() };
+        let bin = IceCreatureCompBin { built: vec![row], ..IceCreatureCompBin::default() };
+
+        assert!(!ice_creatures_from_bin(bin).built[0].is_persistent);
     }
 
     #[test]

@@ -2155,6 +2155,14 @@ Missing data: 079 "Envisaged Echoes stage scenes".
 - [12-24-2026] (00:45:00) First playable run on `feat/theater-acts`, see "The run on 7.3".
   Tested on the 7.3 pack: feature-role-combat 96, resources 8, game 46 (role combat and index
   filters). In-game: FUT-11's list is rewritten and none of it has been run.
+- [12-25-2026] (06:17:00) `ROLE_COMBAT_FINISH_ROUND` on `feat/glasses-and-journal` (QST-334). (D) 20 battle pass missions carry
+  it, one a season, and three achievements. An achievement has the round alone, "Complete Act 3 ... on any
+  difficulty"; a mission has the round and 1, "Complete the Act 8 Performance Challenge ... and finalize". (I) So
+  the 1 means it waits for the run to end. The missions of 6.2 and later add a third 1 to the same text, which
+  isn't read. Design: `watchers.rs` reports a won round from the act settle and an ended run from
+  `close_run`, so a run of a season that is over counts for neither the record nor the mission. Unit tests on both; the
+  battle pass page is an in-game check. The other Theater kinds (`PASS_LEVEL_BY_*`, 10 achievements) and
+  `TAROT_CARD_TYPE_NUM_REACH` (3) still have no reporter.
 
 ## Between acts and the reward claims
 

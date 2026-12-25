@@ -1341,6 +1341,7 @@ pub enum MixinKind {
     ChangeSnezhnayaFrigidVar,
     ClampDamageReceived,
     CostStamina,
+    DamseletteMoonPhaseArea,
     Debug,
     ElementShield,
     EliteShield,
@@ -1377,7 +1378,7 @@ pub enum MixinKind {
 impl MixinKind {
     pub const COUNT: usize = Self::Other as usize + 1;
 
-    pub const SERVER: [Self; 39] = [
+    pub const SERVER: [Self; 40] = [
         Self::AbsorbThrow,
         Self::AbsorbThrowGadget,
         Self::AreaLevelOverride,
@@ -1387,6 +1388,7 @@ impl MixinKind {
         Self::ChangeSnezhnayaFrigidVar,
         Self::ClampDamageReceived,
         Self::CostStamina,
+        Self::DamseletteMoonPhaseArea,
         Self::Debug,
         Self::ElementShield,
         Self::EliteShield,
@@ -1437,6 +1439,7 @@ impl MixinKind {
             Self::ChangeSnezhnayaFrigidVar => "ChangeSnezhnayaFrigidVarMixin",
             Self::ClampDamageReceived => "ClampDamageReceivedMixin",
             Self::CostStamina => "CostStaminaMixin",
+            Self::DamseletteMoonPhaseArea => "DamseletteMoonPhaseAreaMixin",
             Self::Debug => "DebugMixin",
             Self::ElementShield => "ElementShieldMixin",
             Self::EliteShield => "EliteShieldMixin",
@@ -1862,6 +1865,7 @@ impl MixinParams {
             }
             MixinKind::AbsorbThrowGadget
             | MixinKind::AvatarCombat
+            | MixinKind::DamseletteMoonPhaseArea
             | MixinKind::Debug
             | MixinKind::FieldEntityCountChange
             | MixinKind::GlobalSubShield

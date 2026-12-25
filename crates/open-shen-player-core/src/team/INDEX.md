@@ -38,7 +38,8 @@ The `player-core/teams` part: team presets and the active team written into the 
 - `counters.rs`: `TeamCounterAvatars` (the moon phase avatars by feature tag 2001, the
   Hexenzirkel avatars by topic, inserted by `insert_lists` when the pack has the ability area),
   `counter_levels` and `notify_counters` (`TeamMoonPhaseChangeNotify` and
-  `TeamHexenzirkelChangeNotify`, the Hexenzirkel level in the info's first count).
+  `TeamHexenzirkelChangeNotify`, the Hexenzirkel level in the info's first count), which returns the
+  `MoonPhase` it told: the party's own, or the Damselette's under a working `Blessing`.
 - `facts.rs`: `WorldFacts` (written per player by the seam, read here) and `FieldAvatars`.
 - `lock.rs`: `QuestTeamLock` (unsaved, as official), `lock_avatar_ids` (official
   `lockTeamAvatarByQuest`: formal or stronger trial avatar per id, else the born avatar), its own

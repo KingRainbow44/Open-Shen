@@ -10,13 +10,49 @@ use open_shen_proto::game::{
 use open_shen_resources::{FeatureTagGroups, HexenzirkelTopicRow, Table};
 use open_shen_types::AvatarId;
 
-use super::active_avatars;
-
 /// `MOON_PHASE_CONST_VALUE_FEATURE_TAG_ID`: an avatar's feature tag group holds it.
 const MOON_PHASE_FEATURE_TAG: u32 = 2001;
 
 /// `MOON_PHASE_CONST_VALUE_MOON_PHASE_TEAM_ID`: the party's own moonsign.
 const MOON_PHASE_TEAM_TYPE: u32 = 10000;
+
+/// `MOON_PHASE_CONST_VALUE_MOON_PHASE_DAMSELETTE_ID`: the moonsign the Damselette lends.
+const MOON_PHASE_DAMSELETTE_TYPE: u32 = 20000;
+
+/// `MOON_PHASE_CONST_VALUE_LEVEL_RANGE`: "Ascendant Gleam", which the blessing always gives.
+const FULL_MOON_PHASE: u32 = 2;
+
+/// What the Damselette's blessing does for the party now.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Blessing {
+    None,
+    Working,
+    /// Just over, which the client tells the player.
+    RanOut,
+}
+
+/// The party's phase, a `MoonPhaseTypeExcelConfigData` row and its level.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct MoonPhase {
+    pub kind: u32,
+    pub level: u32,
+}
+
+impl MoonPhase {
+    fn of(moonsign_avatars: u32, blessing: Blessing) -> Self {
+        if blessing == Blessing::Working {
+            return Self {
+                kind: MOON_PHASE_DAMSELETTE_TYPE,
+                level: FULL_MOON_PHASE,
+            };
+        }
+
+        Self {
+            kind: MOON_PHASE_TEAM_TYPE,
+            level: moonsign_avatars.min(FULL_MOON_PHASE),
+        }
+    }
+}
 
 #[derive(Resource, Clone, Debug, Default, PartialEq, Eq)]
 pub struct TeamCounterAvatars {
@@ -80,25 +116,34 @@ pub(super) fn insert_lists(world: &mut World, _: &WorldInit) {
     world.insert_resource(lists);
 }
 
+/// Tells the player the counters of their field and returns the moon phase it told.
+///
 /// 7.2 sums the Hexenzirkel info's two counts, so the level goes in the first alone.
-pub fn notify_counters(world: &mut World, player: Entity) {
-    let Some(uid) = world.get::<PlayerUid>(player).map(|uid| uid.0) else {
-        return;
-    };
-
-    let team: Vec<AvatarId> = active_avatars(world, player)
-        .into_iter()
-        .filter_map(|avatar| world.get::<Avatar>(avatar).map(|avatar| avatar.avatar_id))
+pub fn notify_counters(
+    world: &mut World,
+    player: Entity,
+    field: &[Entity],
+    blessing: Blessing,
+) -> MoonPhase {
+    let team: Vec<AvatarId> = field
+        .iter()
+        .filter_map(|avatar| world.get::<Avatar>(*avatar).map(|avatar| avatar.avatar_id))
         .collect();
     let lists = world
         .get_resource::<TeamCounterAvatars>()
         .cloned()
         .unwrap_or_default();
     let levels = counter_levels(&lists, &team);
+    let phase = MoonPhase::of(levels.moon_phase, blessing);
+    let Some(uid) = world.get::<PlayerUid>(player).map(|uid| uid.0) else {
+        return phase;
+    };
 
+    // The flag without an end time is what shows "the blessing has faded".
     let moon_phase = TeamMoonPhaseChangeNotify {
-        moon_phase_type: MOON_PHASE_TEAM_TYPE,
-        moon_phase_level: levels.moon_phase,
+        moon_phase_type: phase.kind,
+        moon_phase_level: phase.level,
+        is_activate_damselette_free_moon_phase: blessing == Blessing::RanOut,
         ..TeamMoonPhaseChangeNotify::default()
     };
 
@@ -115,6 +160,8 @@ pub fn notify_counters(world: &mut World, player: Entity) {
     };
 
     send(world, Recipient::Player(uid), hexenzirkel);
+
+    phase
 }
 
 #[cfg(test)]
@@ -125,6 +172,7 @@ mod tests {
     use crate::basic::born::set_born_data;
     use crate::basic::testing::{AETHER, Harness, NOW, test_pack};
     use crate::scene_progress::tests::HEXENZIRKEL_AVATAR;
+    use crate::team::active_avatars;
 
     const MOON: AvatarId = AvatarId(10000116);
     const WITCH: AvatarId = AvatarId(10000022);
@@ -137,6 +185,11 @@ mod tests {
         }
     }
 
+    fn notify_team(harness: &mut Harness, blessing: Blessing) {
+        let team = active_avatars(&harness.world, harness.player);
+        notify_counters(&mut harness.world, harness.player, &team, blessing);
+    }
+
     fn moon_phase_notifies(harness: &mut Harness) -> Vec<TeamMoonPhaseChangeNotify> {
         harness
             .sent()
@@ -146,20 +199,20 @@ mod tests {
     }
 
     #[test]
-    fn the_moon_phase_notify_counts_the_active_team_s_moon_phase_avatars() {
+    fn the_moon_phase_notify_counts_the_field_s_moon_phase_avatars() {
         let mut harness = Harness::spawned();
         set_born_data(&mut harness.world, harness.player, AETHER, "Aether").unwrap();
         harness.settle();
         harness.sent();
 
-        notify_counters(&mut harness.world, harness.player);
+        notify_team(&mut harness, Blessing::None);
         let without = moon_phase_notifies(&mut harness);
         harness.world.insert_resource(TeamCounterAvatars {
             moon_phase: BTreeSet::from([AETHER]),
             hexenzirkel: BTreeSet::new(),
         });
 
-        notify_counters(&mut harness.world, harness.player);
+        notify_team(&mut harness, Blessing::None);
         let with = moon_phase_notifies(&mut harness);
 
         let notify = |moon_phase_level| TeamMoonPhaseChangeNotify {
@@ -173,7 +226,33 @@ mod tests {
     }
 
     #[test]
-    fn the_hexenzirkel_notify_counts_the_active_team_s_hexenzirkel_avatars() {
+    fn a_phase_is_full_at_two_moonsign_avatars_or_under_the_blessing() {
+        let own = [0, 1, 2, 4].map(|avatars| MoonPhase::of(avatars, Blessing::None));
+        let blessed = MoonPhase::of(0, Blessing::Working);
+
+        let party = |level| MoonPhase { kind: 10000, level };
+        assert_eq!(own, [party(0), party(1), party(2), party(2)]);
+        assert_eq!(blessed, MoonPhase { kind: 20000, level: 2 });
+    }
+
+    #[test]
+    fn a_blessing_that_ran_out_is_told_with_the_party_s_own_phase() {
+        let mut harness = Harness::spawned();
+        harness.sent();
+
+        notify_team(&mut harness, Blessing::RanOut);
+
+        let sent = moon_phase_notifies(&mut harness);
+        let faded = TeamMoonPhaseChangeNotify {
+            moon_phase_type: MOON_PHASE_TEAM_TYPE,
+            is_activate_damselette_free_moon_phase: true,
+            ..TeamMoonPhaseChangeNotify::default()
+        };
+        assert_eq!(sent, [faded]);
+    }
+
+    #[test]
+    fn the_hexenzirkel_notify_counts_the_field_s_hexenzirkel_avatars() {
         let mut harness = Harness::spawned();
         set_born_data(&mut harness.world, harness.player, AETHER, "Aether").unwrap();
         harness.settle();
@@ -183,7 +262,7 @@ mod tests {
             hexenzirkel: BTreeSet::from([AETHER]),
         });
 
-        notify_counters(&mut harness.world, harness.player);
+        notify_team(&mut harness, Blessing::None);
 
         let sent: Vec<TeamHexenzirkelChangeNotify> = harness
             .sent()
