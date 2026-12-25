@@ -258,6 +258,7 @@ mod tests {
     #[test]
     fn a_player_sends_only_their_own_train() {
         let (mut harness, train) = called();
+        let before = state(&harness, train);
         let scene = harness.big_world();
         harness.add_guest();
         harness.enter(GUEST, scene, AT);
@@ -265,6 +266,6 @@ mod tests {
         let rsp = set_destination(&mut harness, GUEST, vec![line(&[TRAIN_PATH])]);
 
         assert_eq!(rsp.retcode, Retcode::FAIL.0);
-        assert!(!state(&harness, train).is_started);
+        assert_eq!(state(&harness, train), before);
     }
 }

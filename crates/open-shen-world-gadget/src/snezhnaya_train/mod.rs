@@ -157,7 +157,7 @@ fn line_cap(world: &World, scene_id: SceneId) -> usize {
         .sum()
 }
 
-/// The call's state from `now_ms`, stopped, as assumed.
+/// The call's state from `now_ms`, under way, as the client only moves a started train.
 fn called_state(
     requested: &SnezhnayaTrainState,
     line_cap: usize,
@@ -191,7 +191,7 @@ fn called_state(
     Ok(SnezhnayaTrainState {
         start_time: now_ms,
         route_progress: requested.route_progress.min(1.0),
-        is_started: false,
+        is_started: true,
         route_line_list,
         ..requested.clone()
     })
@@ -481,11 +481,11 @@ mod tests {
     }
 
     #[test]
-    fn a_called_train_stands_stopped_at_the_requested_point_from_now() {
+    fn a_called_train_drives_in_from_the_requested_point_from_now() {
         let called = called_state(&requested(ALONG_X, 0, 0.25), LINE_CAP, NOW_MS).unwrap();
         let expected = SnezhnayaTrainState {
             start_time: NOW_MS,
-            is_started: false,
+            is_started: true,
             ..requested(ALONG_X, 0, 0.25)
         };
         assert_eq!(called, expected);
@@ -642,7 +642,7 @@ mod tests {
         let at = harness.world.get::<Transform>(train).unwrap().pos;
         assert_eq!(at, Vec3::new(150.0, 0.0, 160.0));
         assert_eq!(held.caller, Some(OWNER));
-        assert!(!held.state.is_started);
+        assert!(held.state.is_started);
         assert_eq!(appeared_state(&mut harness, train), Some(held.state));
     }
 
