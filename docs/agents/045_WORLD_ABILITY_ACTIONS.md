@@ -863,6 +863,15 @@ stretches between curve points cut a bend by up to 25 m. Viewers get `SnezhnayaT
 `FAIL` for no train, no line, more than 500 curves, a curve the pack lacks in that scene or a train
 off the first line; the train then stays as it was.
 
+The map knows the player's train only from `SnezhnayaTrainTravelNotify` (7.3 6819, 7.2 26355), never
+from the train's state; without it the start station is 0 and every station is refused as on
+unconnected tracks. `snezhnaya_train/station.rs` sends it to the caller: `STOPPED` with the station
+whose arrival curve (`SnezhnayaTrainStationMapConfigData`) the call ends with, `RUNNING` with the
+stations of the request once the train leaves, the one it leaves first and as passed, each station
+it comes within 30 m of, `STOPPED` at the target, and the last one again after `SceneInitFinished`,
+since the client drops it with the scene. A call to a station with a siding (1, 5 and 9) puts the
+train on the siding's second point, without lines, as official does.
+
 - Tests: the departure and its reply, a turn while under way, each refusal, a guest without a train.
 - Not built: going on after a stop between (when official raises `SGV_MoveToNextGraph` is unknown),
   so a train with several stops picked waits at the first; the quest ban, which the client checks

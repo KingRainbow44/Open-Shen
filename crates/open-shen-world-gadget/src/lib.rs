@@ -106,6 +106,7 @@ fn build(r: &mut Registrar) {
                 .before(CombatSet::Recalc),
         );
         schedule.add_systems(gadget::death::finish_stranded.in_set(Phase::World));
+        schedule.add_systems(snezhnaya_train::station::follow_rides.in_set(Phase::World));
     });
 
     r.on_request(interact::projector::on_projector_option);
@@ -116,7 +117,7 @@ fn build(r: &mut Registrar) {
     r.on_notify(platform::on_ability_platform);
     r.on_notify(monster::alert::on_alert_change);
     r.on_notify(vehicle::on_interact);
-    r.on_notify(snezhnaya_train::on_call);
+    r.on_request(snezhnaya_train::on_call);
     r.on_request(snezhnaya_train::travel::on_set_destination);
     r.on_notify(interact::true_ice::on_destroy);
     r.on_player(PlayerPhase::Leaving, interact::flush_logs);
@@ -154,6 +155,7 @@ fn build(r: &mut Registrar) {
     r.on_event(env_animal::on_weather_changed);
     r.on_event(interact::deshret_obelisk::on_scene_init_finished);
     r.on_event(loot::cycle::on_scene_init_finished);
+    r.on_event(snezhnaya_train::station::on_scene_init_finished);
     r.persist(persist::GADGET_PARTS);
     r.persist(persist::MONSTER_PARTS);
     r.persist(env_animal::zones::ENV_ANIMAL_ZONES);

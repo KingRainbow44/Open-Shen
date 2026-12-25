@@ -358,6 +358,7 @@ const ICE_CREATURE_PROTOTYPE_OVERLAY: &str = "Server/IceCreaturePrototype.json";
 const TRAIN_OVERALL_EXCEL: &str = "ExcelBinOutput/SnezhnayaTrainOverallExcelConfigData.json";
 const TRAIN_TRACK_EXCEL: &str = "ExcelBinOutput/SnezhnayaTrainTrackExcelConfigData.json";
 const TRAIN_CURVE_EXCEL: &str = "ExcelBinOutput/SnezhnayaTrackToCurveConfigData.json";
+const TRAIN_STATION_EXCEL: &str = "ExcelBinOutput/SnezhnayaTrainStationMapConfigData.json";
 const TRAIN_PATH_BINOUT: &str = "BinOutput/LevelDesign/SnezhnayaTrainCurves.json";
 const TRAIN_RIDE_OVERLAY: &str = "Server/SnezhnayaTrainRide.json";
 const BUFF_EXCEL: &str = "ExcelBinOutput/BuffExcelConfigData.json";
@@ -1656,6 +1657,7 @@ impl GadgetTables {
             self.snezhnaya_trains.curves.len(),
             self.snezhnaya_trains.paths.len(),
             self.snezhnaya_trains.rides.len(),
+            self.snezhnaya_trains.stations.len(),
             self.deshret_obelisks.len(),
         ]
     }
@@ -1684,6 +1686,7 @@ fn read_trains(load: &mut AreaLoad) -> SnezhnayaTrainTables {
         curves: load.optional_table(TRAIN_CURVE_EXCEL),
         paths,
         rides: load.optional_table(TRAIN_RIDE_OVERLAY),
+        stations: load.optional_table(TRAIN_STATION_EXCEL),
     }
 }
 

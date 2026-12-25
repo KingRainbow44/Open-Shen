@@ -27,9 +27,9 @@ use open_shen_resources::{
     PropGrowCurve, RefreshCycleRow, RefreshPolicyRow, RefreshType, ReliquaryRow, ResourcePack,
     RotType, RouteFile, RouteWaypoint, ScenePointArrays, SceneRoute, SceneRoutes, SceneRow,
     SceneTables, ServerBuffType, Site, Sites, SnezhnayaTrackCurveRow, SnezhnayaTrainOverallRow,
-    SnezhnayaTrainPathRow, SnezhnayaTrainRideRow, SnezhnayaTrainTables, SnezhnayaTrainTrackRow,
-    SummonTag, Table as ResourceTable, TrueIceRow, VehicleConfig, VehicleStamina, VehicleType,
-    WeaponRow, WeaponTables, WorldLevelRow,
+    SnezhnayaTrainPathRow, SnezhnayaTrainRideRow, SnezhnayaTrainStationRow, SnezhnayaTrainTables,
+    SnezhnayaTrainTrackRow, SummonTag, Table as ResourceTable, TrueIceRow, VehicleConfig,
+    VehicleStamina, VehicleType, WeaponRow, WeaponTables, WorldLevelRow,
 };
 use open_shen_types::{
     AbilityHash, AvatarId, ConfigId, DropId, EntityCategory, EntityId, FightProp, GadgetId,
@@ -154,6 +154,15 @@ pub(crate) const TRAIN_PATH: u32 = 371200099;
 /// The curve after `TRAIN_PATH`, 20 m further along x.
 pub(crate) const TRAIN_PATH_ON: u32 = 371200100;
 pub(crate) const TRAIN_PATH_ON_THROUGH: u32 = 371200101;
+/// The curve after `TRAIN_PATH_ON`, 100 m long.
+pub(crate) const TRAIN_PATH_FAR: u32 = 371200102;
+/// The end of `TRAIN_PATH`, of `TRAIN_PATH_FAR`, and one with a siding.
+pub(crate) const MID_STATION: u32 = 2;
+pub(crate) const FAR_STATION: u32 = 3;
+pub(crate) const SIDING_STATION: u32 = 5;
+pub(crate) const SIDING: u32 = 371200115;
+/// Leads into `SIDING_STATION`, but has no points.
+pub(crate) const SIDING_ARRIVAL: u32 = 371200045;
 /// Typed `CurveMoveGadget`, a quest's copy of a station train that no track names.
 pub(crate) const QUEST_TRAIN: GadgetId = GadgetId(74058007);
 /// The group whose config 1 rides both curves.
@@ -818,6 +827,27 @@ fn snezhnaya_trains() -> SnezhnayaTrainTables {
         scene_id: BIG_WORLD,
         points: vec![Vec3::new(170.0, 0.0, 170.0), Vec3::new(190.0, 0.0, 170.0)],
     };
+    let path_far = SnezhnayaTrainPathRow {
+        id: TRAIN_PATH_FAR,
+        scene_id: BIG_WORLD,
+        points: vec![Vec3::new(190.0, 0.0, 170.0), Vec3::new(290.0, 0.0, 170.0)],
+    };
+    let siding = SnezhnayaTrainPathRow {
+        id: SIDING,
+        scene_id: BIG_WORLD,
+        points: vec![Vec3::new(150.0, 0.0, 130.0), Vec3::new(160.0, 0.0, 130.0)],
+    };
+    let station = |id, arrival: u32, siding| SnezhnayaTrainStationRow {
+        id,
+        scene_id: BIG_WORLD,
+        siding,
+        arrival_curves: vec![arrival],
+    };
+    let stations = vec![
+        station(MID_STATION, TRAIN_PATH, 0),
+        station(FAR_STATION, TRAIN_PATH_FAR, 0),
+        station(SIDING_STATION, SIDING_ARRIVAL, SIDING),
+    ];
     let ride = SnezhnayaTrainRideRow {
         group_id: GroupId(RIDE_GROUP),
         config_id: ConfigId(1),
@@ -828,7 +858,12 @@ fn snezhnaya_trains() -> SnezhnayaTrainTables {
         overall: ResourceTable::from_rows("SnezhnayaTrainOverall.json", vec![overall]).unwrap(),
         tracks: ResourceTable::from_rows("SnezhnayaTrainTrack.json", vec![track]).unwrap(),
         curves: ResourceTable::from_rows("SnezhnayaTrackToCurve.json", curves).unwrap(),
-        paths: ResourceTable::from_rows("SnezhnayaTrainCurves.json", vec![path, path_on]).unwrap(),
+        paths: ResourceTable::from_rows(
+            "SnezhnayaTrainCurves.json",
+            vec![path, path_on, path_far, siding],
+        )
+        .unwrap(),
+        stations: ResourceTable::from_rows("SnezhnayaTrainStationMap.json", stations).unwrap(),
         rides: ResourceTable::from_rows("SnezhnayaTrainRide.json", vec![ride]).unwrap(),
     }
 }

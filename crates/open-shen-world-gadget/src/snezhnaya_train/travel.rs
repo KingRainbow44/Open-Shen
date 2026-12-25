@@ -10,7 +10,7 @@ use open_shen_world_scene::entity::Transform;
 use tracing::debug;
 
 use super::ride::{nearest_place, state_at};
-use super::{SnezhnayaTrain, callers_train, notify_state, scene_time_ms};
+use super::{SnezhnayaTrain, callers_train, notify_state, scene_time_ms, station};
 
 /// Straight stretches cut a bend by 25 m at most, so a running train may be this far off.
 const MAX_OFF_LINE_M: f32 = 30.0;
@@ -33,7 +33,7 @@ pub(crate) fn on_set_destination(
     ctx: &HandlerCtx,
     req: SnezhnayaTrainSetDestinationReq,
 ) -> SnezhnayaTrainSetDestinationRsp {
-    let retcode = match travel(world, ctx, &req.route_line_list) {
+    let retcode = match travel(world, ctx, &req) {
         Ok(()) => Retcode::SUCC,
         Err(refused) => {
             debug!("{}: train travel refused: {refused:?}", ctx.uid);
@@ -54,17 +54,22 @@ pub(crate) fn on_set_destination(
 fn travel(
     world: &mut World,
     ctx: &HandlerCtx,
-    lines: &[SnezhnayaTrainRouteLine],
+    req: &SnezhnayaTrainSetDestinationReq,
 ) -> Result<(), TravelRefused> {
+    if req.station_id_list.len() > MAX_CURVES {
+        return Err(TravelRefused::TooLong);
+    }
+
     let presence = world.get::<ScenePresence>(ctx.player).copied();
     let presence = presence.ok_or(TravelRefused::OutOfScene)?;
     let train = callers_train(world, presence.scene, ctx.uid).ok_or(TravelRefused::NoTrain)?;
-    let state = travel_state(world, train, presence, lines)?;
+    let state = travel_state(world, train, presence, &req.route_line_list)?;
 
     if let Some(mut held) = world.get_mut::<SnezhnayaTrain>(train) {
         held.state = state;
     }
     notify_state(world, train);
+    station::set_off(world, train, req);
 
     Ok(())
 }

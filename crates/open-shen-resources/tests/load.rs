@@ -2362,6 +2362,11 @@ fn the_real_pack_names_the_player_train_and_every_station_trains_route_lines() {
 
     let station = trains.track_of(SceneId(3), GadgetId(73094006));
     assert_eq!(station.map(|track| track.speed), Some(16.0));
+
+    let central = trains.station_on(SceneId(3), 371200072).unwrap();
+    assert_eq!((central.id, central.siding), (3, 0));
+    let parked = trains.station_on(SceneId(3), 371200115).unwrap();
+    assert_eq!((parked.id, parked.siding), (5, 371200115));
 }
 
 #[test]

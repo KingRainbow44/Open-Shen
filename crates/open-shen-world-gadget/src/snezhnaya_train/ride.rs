@@ -20,8 +20,8 @@ const MAX_OFF_RAIL_M: f32 = 5.0;
 /// Where a position falls on a curve: `progress` of the way from a point to the next.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(super) struct RailPlace {
-    route_id: u32,
-    point_index: u32,
+    pub(super) route_id: u32,
+    pub(super) point_index: u32,
     progress: f32,
     pub(super) distance: f32,
 }
@@ -192,7 +192,12 @@ pub(crate) fn shown_state(world: &World, train: Entity) -> Option<SnezhnayaTrain
     })
 }
 
-fn running_place(world: &World, train: Entity, state: &SnezhnayaTrainState) -> Option<RailPlace> {
+/// Where a train is on its lines, `None` for one without any.
+pub(super) fn running_place(
+    world: &World,
+    train: Entity,
+    state: &SnezhnayaTrainState,
+) -> Option<RailPlace> {
     let scene_id = scene_id_of(world, world.get::<InScene>(train)?.scene)?;
     let pos = world.get::<Transform>(train)?.pos;
     let trains = &world.resource::<GameData>().0.gadget().snezhnaya_trains;
