@@ -41,8 +41,8 @@ use crate::excel::avatar::{
     AddProp, AvatarCostumeRow, AvatarCurveRow, AvatarExtraLevelRow, AvatarExtraPropRow,
     AvatarFlycloakRow, AvatarLevelRow, AvatarPromoteRow, AvatarReplaceCostumeRow, AvatarRow,
     AvatarSkillDepotRow, AvatarSkillRow, AvatarTalentRow, AvatarTraceEffectRow,
-    AvatarWeaponSkinRow, ExpeditionRow, FetterCardRow, FetterLevelRow, FetterRow, ProudSkillRow,
-    QualityType, TrialAvatarRow, TrialAvatarTemplateRow, TrialReliquaryRow,
+    AvatarWeaponSkinRow, CurveInfo, ExpeditionRow, FetterCardRow, FetterLevelRow, FetterRow,
+    ProudSkillRow, QualityType, TrialAvatarRow, TrialAvatarTemplateRow, TrialReliquaryRow,
 };
 use crate::excel::char_master::{CharMasterKeyRow, CharMasterLevelRow, CharMasterOverallRow};
 use crate::excel::craft::{
@@ -92,8 +92,8 @@ use crate::excel::gadget::fish::{FishBaitRow, FishPoolRow, FishRow, FishStockRow
 use crate::excel::gadget::ice_creature::IceCreatureTables;
 use crate::excel::gadget::snezhnaya_train::{SnezhnayaTrainTables, first_paths};
 use crate::excel::gadget::{
-    DeshretObeliskRow, GadgetChainRow, GadgetCurveRow, GadgetInteractRow, GadgetPropRow, GadgetRow,
-    GatherBundleRow, GatherRow, TreeDropRow, TrueIceRow, VehicleRow,
+    DeshretObeliskRow, GadgetChainRow, GadgetCurveInfo, GadgetCurveRow, GadgetInteractRow,
+    GadgetPropRow, GadgetRow, GatherBundleRow, GatherRow, TreeDropRow, TrueIceRow, VehicleRow,
 };
 use crate::excel::item::miracle_ring::{MiracleRingDropRow, MiracleRingRow};
 use crate::excel::item::reliquary_dust::ReliquaryDustRules;
@@ -1690,6 +1690,23 @@ fn read_trains(load: &mut AreaLoad) -> SnezhnayaTrainTables {
     }
 }
 
+/// Allies grow on `GROW_CURVE_DEFENDING`, which only the gadgets' table has.
+fn add_gadget_curves(curves: &mut [MonsterCurveRow], gadgets: Vec<GadgetCurveRow>) {
+    let mut by_level: HashMap<u32, Vec<GadgetCurveInfo>> = gadgets
+        .into_iter()
+        .map(|row| (row.level, row.curve_infos))
+        .collect();
+
+    for row in curves {
+        for info in by_level.remove(&row.level).unwrap_or_default() {
+            if row.value(&info.grow_curve).is_none() {
+                row.curve_infos
+                    .push(CurveInfo { grow_curve: info.grow_curve, value: info.value });
+            }
+        }
+    }
+}
+
 impl MonsterTables {
     pub(crate) fn load(pack: &PackDir) -> Result<Self, Vec<PackError>> {
         let mut load = AreaLoad::new(pack);
@@ -1725,9 +1742,12 @@ impl MonsterTables {
             load.errors.push(error);
         }
 
+        let mut curves: Vec<MonsterCurveRow> = load.rows(MONSTER_CURVE_EXCEL);
+        add_gadget_curves(&mut curves, load.optional_rows(GADGET_CURVE_EXCEL));
+
         let tables = Self {
             monsters: load.table(MONSTER_EXCEL, monsters),
-            curves: load.read_table(MONSTER_CURVE_EXCEL),
+            curves: load.table(MONSTER_CURVE_EXCEL, curves),
             describes: load.read_table(MONSTER_DESCRIBE_EXCEL),
             special_names: MultiTable::from_rows(
                 MONSTER_SPECIAL_NAME_EXCEL,
