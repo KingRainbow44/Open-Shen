@@ -33,9 +33,12 @@ pub struct RoleCombatScheduleRow {
     #[serde(rename = "OAAHLKHCGIO")]
     pub difficulty_ids: Vec<u32>,
     pub avatar_config_id: u32,
-    /// Names the season's round and medal reward rows.
+    /// Names the season's round reward rows.
     #[serde(rename = "CMCEJEONCPF")]
     pub reward_group: u32,
+    /// Names the season's medal reward rows, 0 for the seasons before there were any.
+    #[serde(rename = "LOOBMELEPHG")]
+    pub medal_group: u32,
 }
 
 impl Row for RoleCombatScheduleRow {

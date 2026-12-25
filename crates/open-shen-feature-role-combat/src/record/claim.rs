@@ -135,7 +135,7 @@ pub(crate) fn on_take_star_reward(
     let mut record = record_of(world, ctx.player, season.schedule);
     let asked = claimable(&req.id_list, record.medal_count, &record.taken_medals);
     let medals = &tables(world).medal_rewards;
-    let group = season.row.reward_group;
+    let group = season.row.medal_group;
     let (counts, rewards) = payable(asked, |count| {
         medals.get((group, count)).map(|row| row.reward_id)
     });

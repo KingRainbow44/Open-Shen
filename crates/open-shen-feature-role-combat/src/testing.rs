@@ -105,6 +105,7 @@ pub(crate) const COIN_CHANCE: u32 = 3101;
 pub(crate) const REFRESH_CHANCE: u32 = 114;
 
 const REWARD_GROUP: u32 = 4;
+const MEDAL_GROUP: u32 = 2;
 const REWARD: RewardId = RewardId(700_161);
 pub(crate) const REWARD_ITEM: ItemId = ItemId(104_365);
 pub(crate) const REWARD_COUNT: u32 = 6;
@@ -219,6 +220,7 @@ fn schedules() -> Vec<RoleCombatScheduleRow> {
         difficulty_ids: vec![DIFFICULTY - 1, DIFFICULTY],
         avatar_config_id: 1,
         reward_group: REWARD_GROUP,
+        medal_group: MEDAL_GROUP,
     };
 
     vec![
@@ -355,7 +357,7 @@ fn rewards() -> Vec<RoleCombatRewardRow> {
 
 fn medal_reward(medal_count: u32) -> RoleCombatMedalRewardRow {
     RoleCombatMedalRewardRow {
-        group: REWARD_GROUP,
+        group: MEDAL_GROUP,
         medal_count,
         reward_id: REWARD.0,
     }

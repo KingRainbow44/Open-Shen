@@ -1645,7 +1645,7 @@ fn assert_fixture_role_combat_rewards(role_combat: &RoleCombatTables) {
 
     assert_eq!(rewards, (700174, 700175));
 
-    let medal = role_combat.medal_rewards.get((4, 3)).unwrap().reward_id;
+    let medal = role_combat.medal_rewards.get((2, 3)).unwrap().reward_id;
     let first_round = role_combat.one_off_rewards.get(1).unwrap().reward_id;
     let first_tarot = role_combat.one_off_tarot_rewards.get(1).unwrap().reward_id;
     assert_eq!(
@@ -1694,7 +1694,7 @@ fn assert_fixture_role_combat_rows(resources: &ResourcePack) {
     assert_eq!(schedule.avatar_config_id, 1);
     assert_eq!(role_combat.avatar_configs.get(1).unwrap().trial_ids, [1001]);
 
-    assert_eq!(schedule.reward_group, 4);
+    assert_eq!((schedule.reward_group, schedule.medal_group), (4, 2));
     let config = role_combat.avatar_configs.get(1).unwrap();
     assert_eq!(config.opening_avatar_ids, [10000003]);
     assert_eq!(config.special_guest_ids, [10000002]);
@@ -5219,6 +5219,13 @@ fn the_real_pack_role_combat_rows_match_the_7_2_data() {
     assert_eq!((schedule.begin_time, schedule.end_time), (begin, end));
     assert_eq!(schedule.difficulty_ids, [125, 126, 127, 128, 129]);
     assert_eq!(schedule.avatar_config_id, 29);
+
+    let paying = role_combat.schedules.iter();
+    for season in paying.filter(|season| season.medal_group != 0) {
+        let first = role_combat.medal_rewards.get((season.medal_group, 3));
+        assert!(first.is_some(), "season {}", season.schedule_id);
+    }
+    assert_eq!(schedule.medal_group, 2);
 
     let config = role_combat.avatar_configs.get(101).unwrap();
     assert_eq!(config.trial_ids, [6062, 6076, 6006, 6008, 6079, 6004]);
