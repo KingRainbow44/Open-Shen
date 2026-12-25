@@ -533,7 +533,7 @@ mod tests {
         QuestExecType::InactiveActivityCondState,
     ];
 
-    const RECOVERED_EXECS: [QuestExecType; 48] = [
+    const RECOVERED_EXECS: [QuestExecType; 51] = [
         QuestExecType::ShowMapLayerGroup,
         QuestExecType::ClearVehicle,
         QuestExecType::ClearFeatureTagVehicle,
@@ -556,6 +556,9 @@ mod tests {
         QuestExecType::UnlockEventsItem,
         QuestExecType::SetWorkerNotebookDataValue,
         QuestExecType::SetTpsGlassesChatProgress,
+        QuestExecType::ActiveDamseletteFreeMoonPhase,
+        QuestExecType::ChangeAvatarCostume,
+        QuestExecType::ChangePlayerTrainFigureSgv,
         QuestExecType::ClearQuestCheckData,
         QuestExecType::InheritFinishedParentQuestSceneTempResource,
         QuestExecType::DelSceneTempRes,

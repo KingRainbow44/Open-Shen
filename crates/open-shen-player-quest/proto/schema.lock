@@ -78,6 +78,8 @@ message ExecStateBin
   field 17 anecdote_repeats map<uint32,uint32> repeated
   field 18 events_givings map<uint32,uint32> repeated
   field 19 notebook map<uint32,uint32> repeated
+  field 20 train_figures uint32 repeated
+  field 21 moon_blessing_until_ms uint64 implicit
 message GivingCompBin
   field 1 records GivingRecordBin repeated
 message GivingRecordBin

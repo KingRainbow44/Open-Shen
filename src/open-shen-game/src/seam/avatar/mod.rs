@@ -2,6 +2,7 @@
 
 pub(super) mod equip;
 pub(super) mod item;
+pub(super) mod moon_phase;
 pub(super) mod revive;
 pub(super) mod team;
 

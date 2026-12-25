@@ -1,13 +1,13 @@
 //! Post-3.4 execs on player records with no system on main, and `OPEN_BORED`.
 
 use open_shen_ecs::prelude::*;
-use open_shen_resources::QuestExec;
+use open_shen_resources::{QuestExec, train_figure_key};
 use open_shen_types::AvatarId;
 
 use super::{ExecCx, ExecError, ExecParams};
 use crate::content::ContentEvent;
-use crate::exec::state::exec_state;
-use crate::intent::ChangeCurrentAvatar;
+use crate::exec::state::{ExecState, exec_state};
+use crate::intent::{ChangeCurrentAvatar, ShowTrainFigure};
 use crate::pages::{events_book, glasses_chat, notebook};
 use crate::trigger::update;
 
@@ -60,6 +60,37 @@ pub(crate) fn set_glasses_chat_progress(
     glasses_chat::show(cx.world, cx.player, topic, step).map_err(ExecError::Refused)
 }
 
+/// `["3", "2", "1"]`: the train's scene, unread, a figure in the train and 1 to show it.
+pub(super) fn change_player_train_figure(
+    cx: &mut ExecCx,
+    exec: &QuestExec,
+) -> Result<(), ExecError> {
+    let params = ExecParams::of(exec);
+    let (figure, is_shown) = (params.u32(1)?, params.flag(2)?);
+    if train_figure_key(figure).is_none() {
+        return Err(params.bad(1, "a figure of the player's train"));
+    }
+
+    let was_shown = cx
+        .world
+        .get::<ExecState>(cx.player)
+        .is_some_and(|state| state.train_figures.contains(&figure));
+    if was_shown == is_shown {
+        return Ok(());
+    }
+
+    let mut state = exec_state(cx.world, cx.player);
+    if is_shown {
+        state.train_figures.insert(figure);
+    } else {
+        state.train_figures.remove(&figure);
+    }
+
+    request(cx.world, ShowTrainFigure { uid: cx.uid, figure, is_shown });
+
+    Ok(())
+}
+
 /// No 7.2 row.
 ///
 /// An avatar id, whose team member the world makes current as a `ChangeAvatarReq`.
@@ -93,7 +124,6 @@ mod tests {
 
     use super::*;
     use crate::api;
-    use crate::exec::state::ExecState;
     use crate::gate::Gate;
     use crate::ops::{AcceptSource, QuestOp};
     use crate::state::QuestState;
@@ -195,6 +225,28 @@ mod tests {
         let change = ChangeCurrentAvatar { uid: UID, avatar_id: AvatarId(10000005) };
         assert_eq!(harness.intents(), [format!("{change:?}")]);
         assert!(matches!(bad, Err(ExecError::BadParam { index: 0, .. })));
+    }
+
+    #[test]
+    fn a_train_figure_is_kept_and_shown_once_until_a_quest_takes_it_back() {
+        let mut harness = Harness::new();
+        let change = change_player_train_figure;
+
+        for value in ["1", "1"] {
+            run_exec(&mut harness, QUEST, MAIN, change, &["3", "18", value]).unwrap();
+        }
+        let kept = state(&harness).train_figures;
+        run_exec(&mut harness, QUEST, MAIN, change, &["3", "18", "0"]).unwrap();
+        let unknown = run_exec(&mut harness, QUEST, MAIN, change, &["3", "19", "1"]);
+
+        assert_eq!(kept, BTreeSet::from([18]));
+        assert!(state(&harness).train_figures.is_empty());
+        let told = [true, false].map(|is_shown| {
+            let show = ShowTrainFigure { uid: UID, figure: 18, is_shown };
+            format!("{show:?}")
+        });
+        assert_eq!(harness.intents(), told);
+        assert!(matches!(unknown, Err(ExecError::BadParam { index: 1, .. })));
     }
 
     #[test]

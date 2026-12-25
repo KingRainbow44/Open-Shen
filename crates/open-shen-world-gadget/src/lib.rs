@@ -274,6 +274,7 @@ fn init(world: &mut World, _: &WorldInit) {
     world.init_resource::<gather::GatherConfig>();
     world.init_resource::<interact::projector::ProjectorRules>();
     world.init_resource::<snezhnaya_train::SnezhnayaTrainRules>();
+    world.init_resource::<snezhnaya_train::figures::TrainFigures>();
     world.init_resource::<loot::trifle::DropConfig>();
     world.init_resource::<gadget::death::GadgetDieHooks>();
     world.init_resource::<monster::death::MonsterDieHooks>();

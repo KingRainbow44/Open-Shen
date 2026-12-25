@@ -350,7 +350,7 @@ pub use excel::gadget::ice_creature::{
 };
 pub use excel::gadget::snezhnaya_train::{
     SnezhnayaTrackCurveRow, SnezhnayaTrainOverallRow, SnezhnayaTrainPathRow, SnezhnayaTrainRideRow,
-    SnezhnayaTrainStationRow, SnezhnayaTrainTables, SnezhnayaTrainTrackRow,
+    SnezhnayaTrainStationRow, SnezhnayaTrainTables, SnezhnayaTrainTrackRow, train_figure_key,
 };
 pub use excel::gadget::{
     DeshretObeliskRow, GadgetChainRow, GadgetCurveInfo, GadgetCurveRow, GadgetInteractRow,

@@ -224,7 +224,10 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
   with the talk transfer), the official 3.4 `EXECS` table, `exec_handler`, `run_execs` (data order, a
   failing or unsupported exec is skipped), `QuestExecFailures` and the
   `open_shen_game_quest_exec_failures_total` counter.
-- `exec/player.rs`: `UNLOCK_POINT`, `LOCK_POINT` (player-core's `lock_points`, one notify),
+- `exec/moon_blessing.rs`: `ACTIVE_DAMSELETTE_FREE_MOON_PHASE`: the blessing's end in `ExecState`,
+  `is_moon_blessed` for the seam, and its end at a daily reset (`RefreshMoonPhase`).
+- `exec/player.rs`: `CHANGE_AVATAR_COSTUME` (player-core's `wear_by_quest`), `UNLOCK_POINT`, `LOCK_POINT`
+  (player-core's `lock_points`, one notify),
   `UNLOCK_AREA`, `CHANGE_MAP_AREA_STATE` (player-core's `change_map_area`), `HIDE_SCENE_POINT`
   and `UNHIDE_SCENE_POINT` (player-core's `set_points_hidden`, one notify per list),
   `SET_OPEN_STATE`, the recovered `SET_OPEN_STATE_V2` and `BATCH_SET_OPEN_STATE` (any value, a
@@ -251,9 +254,11 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
 - `exec/records.rs`: The assumed `UNLOCK_EVENTS_ITEM` (each entry of its `,` list;
   `unlock_events_item_of`, shared with the talk exec), `CHANGE_CURRENT_AVATAR` (`ChangeCurrentAvatar`), `CLEAR_QUEST_CHECK_DATA` (`pages::check::clear`
   on the exec's parent), `SET_WORKER_NOTEBOOK_DATA_VALUE`, `SET_TPS_GLASSES_CHAT_PROGRESS` (a topic and a
-  step into `pages/glasses_chat.rs`) and the official `OPEN_BORED` (the saved bored play switch).
+  step into `pages/glasses_chat.rs`), `CHANGE_PLAYER_TRAIN_FIGURE_SGV` (a decoration kept in `ExecState`, then
+  `ShowTrainFigure`) and the official `OPEN_BORED` (the saved bored play switch).
 - `exec/state.rs`: `ExecState` (sceneries, the Abyss war maps, events items, scene vars, holy
-  soil, weapon modes, finished anecdotes with their wish, repeats and rewards, the bored play switch, held dungeon execs, misc rename names),
+  soil, weapon modes, finished anecdotes with their wish, repeats and rewards, the bored play switch, held dungeon execs, misc rename names,
+  train figures, the end of the Damselette's blessing),
   `EXEC_STATE`, its `player-quest/exec-state` save part, and `set_abyss_war_state` (levels or a
   limit region to a state, telling the client, then moving the steps reading it;
   `ABYSS_WAR_STARTED` is the 3 the 7.2 client names running and start).

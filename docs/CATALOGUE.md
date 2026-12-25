@@ -1441,10 +1441,11 @@ Crates: player-core (`team/resonance.rs`, `team/counters.rs`, `team/talents.rs`)
   - [ ] **In-game:** with Klee (her map passive) in the team and another avatar on the field, open the map near Mondstadt; the Mondstadt local specialties show on the minimap, and with Klee out of the team they do not.
   - [ ] **In-game:** in co-op, the host holds Xiao and the guest climbs with their own avatar; the guest's stamina drains at the normal rate.
   - [ ] **In-game:** with Childe (any ascension: his party passive opens with his skill depot) and another avatar in the team, open the other avatar's talents page; its normal attack shows one level above its own with the bonus marked, and with Childe out of the team it does not.
-- [x] **ACC-191** The team counters for the moon phase and Hexenzirkel avatars reach the client.
-  - crates: player-core (`team/counters.rs`), resources (`load.rs`), game seam `avatar/team.rs`
-  - unit-tested: player-core `counter_levels_count_only_listed_team_avatars`, `the_counter_lists_come_from_the_feature_tags_and_topics`, `the_moon_phase_notify_counts_the_active_team_s_moon_phase_avatars`, `the_hexenzirkel_notify_counts_the_active_team_s_hexenzirkel_avatars`, `a_world_lists_the_pack_s_moon_phase_and_hexenzirkel_avatars`
-  - [x] **In-game:** with two moon phase avatars in the team, enter a scene; the gate trace shows `TeamMoonPhaseChangeNotify` on 29960 with type 10000 and a non-zero level, never not-in-version, and the party's moonsign shows.
+- [x] **ACC-191** The team counters for the moon phase and Hexenzirkel avatars reach the client. The moon phase, at most 2, also stands on the team entity as `SGV_MoonPhaseType` and `SGV_MoonPhaseLevel`, which the abilities read.
+  - crates: player-core (`team/counters.rs`), resources (`load.rs`), game seam `avatar/moon_phase.rs`
+  - unit-tested: player-core `counter_levels_count_only_listed_team_avatars`, `the_counter_lists_come_from_the_feature_tags_and_topics`, `the_moon_phase_notify_counts_the_active_team_s_moon_phase_avatars`, `the_hexenzirkel_notify_counts_the_active_team_s_hexenzirkel_avatars`, `a_world_lists_the_pack_s_moon_phase_and_hexenzirkel_avatars`, `a_phase_is_full_at_two_moonsign_avatars_or_under_the_blessing`; game `a_scene_entry_puts_the_party_s_own_phase_on_its_team_entity`
+  - [ ] **In-game:** with two moon phase avatars in the team, enter a scene; the gate trace shows `TeamMoonPhaseChangeNotify` on 29960 with type 10000 and a non-zero level, never not-in-version, and the party's moonsign shows.
+  - [ ] **In-game:** with Flins and one other Moonsign character in the team, enter a scene; the team entity's `SGV_MoonPhaseLevel` reads 2 on the client, and a Lunar reaction of a third character without a moonsign hits harder than with only one Moonsign character in the team.
   - [x] **In-game:** with Venti and Klee (two Hexenzirkel topic avatars) in the team, enter a scene; the gate trace shows `TeamHexenzirkelChangeNotify` on 25838 with `hexenzirkel_level` 2 in its info, never not-in-version, and the party's Hexenzirkel indicator shows. Swap Klee out; the next notify carries 1.
   - [ ] **In-game:** in co-op, the host and guest each hold two moon phase avatars (and two Hexenzirkel avatars); the gate trace shows each player's notify and the party indicators show whether the real client counts only the player's own team or the other player's avatars too; the server counts the own team only.
 
@@ -11053,6 +11054,41 @@ Crates: player-quest (`exec/mod.rs`, `exec/`, `intent.rs`), game (seam `quest/ex
   - [ ] **In-game:** in the last phase of main 7037's fight pick a Gnosis; the Traveler's skill and burst
     icons change to that element at once and the burst is ready. After the fight the own Traveler still
     has its old element. Do it on an account whose own Traveler is strong and on the team.
+- [x] **QST-331** `CHANGE_PLAYER_TRAIN_FIGURE_SGV` (11 steps): the decorations quests leave in the player's own train. Each is
+  kept in `player-quest/exec-state`, stands in a train called later and appears at once in one already there.
+  Steps finished before the server knew the exec count at the next login.
+  - crates: player-quest (`exec/records.rs`), resources (`excel/gadget/snezhnaya_train.rs`), world-gadget
+    (`snezhnaya_train/figures.rs`), game (seam `quest/vehicle.rs`)
+  - unit-tested: player-quest `a_train_figure_is_kept_and_shown_once_until_a_quest_takes_it_back`; resources
+    `a_train_figure_names_its_decoration_past_the_gap_in_the_numbers`; world-gadget
+    `a_called_train_carries_its_callers_figures_and_takes_a_new_one`
+  - [ ] **In-game:** finish step 700917 (main 7009), then call the train and look around its head car; decoration 2 stands
+    there, also after a relog and a new call. With the train standing, finish 7711204 (main 77112); decoration 6
+    appears without a new call.
+- [x] **QST-332** `CHANGE_AVATAR_COSTUME` (601714 and 601715 of main 6017): the quest puts "As Heaven and Earth Are Made
+  Anew" on the Traveler, inside the step's dungeon, once the reward of 6031 or 6032 gave it.
+  - crates: player-quest (`exec/player.rs`), player-core (`avatar/skin/fashion.rs`)
+  - unit-tested: player-core `a_quest_dresses_an_avatar_in_a_dungeon_but_only_in_a_costume_owned`; player-quest
+    `change_avatar_costume_needs_an_avatar_the_player_has_and_a_costume_id`
+  - [ ] **In-game:** play main 6017 through talk 601720 in scene 20324; the Traveler wears the new outfit from then on,
+    in the scene, on the character page and after a relog.
+- [x] **QST-333** `ACTIVE_DAMSELETTE_FREE_MOON_PHASE` (28 steps): for seven daily resets the party has moon phase 20000 at
+  level 2 (Ascendant Gleam) in Nod-Krai and on the Moon, whoever is in it, told by `TeamMoonPhaseChangeNotify`
+  and on the team entity (ACC-191). A blessing given again starts over, and the reset it ends at says so.
+  - crates: player-quest (`exec/moon_blessing.rs`), player-core (`team/counters.rs`), world-ability
+    (`exec/mixins/moon_phase.rs`), game (seam `avatar/moon_phase.rs`)
+  - unit-tested: player-quest `a_blessing_lasts_until_the_seventh_reset_and_ends_once`; player-core
+    `a_phase_is_full_at_two_moonsign_avatars_or_under_the_blessing`,
+    `a_blessing_that_ran_out_is_told_with_the_party_s_own_phase`; world-ability
+    `a_team_stands_on_blessed_ground_as_long_as_it_holds_the_area_s_ability`
+  - partial: the phase, its ground and its end / the popup as it starts and the time left, whose end time
+    the base message has no field for
+  - waiting: build (a base name for the end time in `TeamMoonPhaseChangeNotify`, 7.3 field 2)
+  - [ ] **In-game:** with no Moonsign character in the team, stand in Nod-Krai and finish step 7602902 (main 76029); the
+    party's moonsign turns to Ascendant Gleam. Teleport to Mondstadt; it goes. Teleport back; it returns, also
+    after a relog.
+  - [ ] **In-game:** then `time shift +7d` and stay online over the daily reset in Nod-Krai; "The Moon Maiden's blessing has
+    faded..." shows and the moonsign goes.
 - [x] **QST-221** The post-3.4 `ENTER_VEHICLE` exec seats the player in a vehicle, built on an assumed reading (059 Progress 11-30): its gadget is summoned as the player's vehicle in its scene at the placed pose or named dummy point (world-gadget's `create_player_vehicle`, an older one of the gadget dying), in the player's own world only, and the player takes the driver seat when standing in that scene within the enter distance (`CONST_VALUE_VEHICLE_CONFIG` slot 0), else stays on foot. A quest-summoned vehicle is never saved.
   - crates: player-quest (`exec/world/vehicle.rs`, `intent.rs`), game (seam `quest/vehicle.rs`), world-gadget (`vehicle/mod.rs`)
   - unit-tested: player-quest `enter_vehicle_summons_at_a_placed_or_named_point_with_the_player_driving`, `a_vehicle_exec_with_a_bad_point_or_outside_the_own_world_asks_for_nothing`; world-gadget `a_quest_vehicle_stays_out_of_the_owners_save`; game `a_driver_past_the_enter_distance_is_not_seated`

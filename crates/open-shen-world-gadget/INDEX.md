@@ -486,6 +486,8 @@ monster weapons and the monster death pipeline.
   `SnezhnayaTrainStateNotify` to its viewers; `LeftScene` despawns the caller's train.
 - `src/snezhnaya_train/curve.rs`: `send_along_curve`: a group's own `CurveMoveGadget` (kuuhenki, golems) sent
   along one of the client's curves, by the same state as the trains.
+- `src/snezhnaya_train/figures.rs`: The decorations quests put in a player's own train: `TrainFigures`, the seam's
+  read of them, seeded as a called train spawns, and `show_figure` for one that changes.
 - `src/snezhnaya_train/ride.rs`: 045's quest trains: a group train's state at spawn on its
   `Server/SnezhnayaTrainRide.json` legs or the leg under it, the start on
   `SnezhnayaTrain_Running_State`, and the state a running train appears with.

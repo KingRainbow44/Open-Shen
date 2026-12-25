@@ -208,6 +208,10 @@ message ExecStateBin {
   map<uint32, uint32> events_givings = 18;
   // A `WorkerNotebookDataExcelConfigData` row to its value: 1 written, 2 read.
   map<uint32, uint32> notebook = 19;
+  // Figures shown in the player's own train, by the quests' numbers.
+  repeated uint32 train_figures = 20;
+  // 0 for no blessing.
+  uint64 moon_blessing_until_ms = 21;
 }
 
 message AnecdoteWishBin {

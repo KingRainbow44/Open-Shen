@@ -3,6 +3,7 @@
 mod abyss_war;
 mod holy_soil;
 mod items;
+pub mod moon_blessing;
 mod player;
 mod quest;
 mod records;
@@ -491,10 +492,18 @@ pub(crate) static EXECS: &[ExecHandler] = &[
     ),
     recovered(QuestExecType::SetOpenStateV2, player::set_open_state_v2),
     recovered(
+        QuestExecType::ActiveDamseletteFreeMoonPhase,
+        moon_blessing::active_damselette_free_moon_phase,
+    ),
+    recovered(
         QuestExecType::ChangeCurrentAvatar,
         records::change_current_avatar,
     ),
     recovered(QuestExecType::ActivateScenery, scene::activate_scenery),
+    recovered(
+        QuestExecType::ChangeAvatarCostume,
+        player::change_avatar_costume,
+    ),
     recovered(
         QuestExecType::BatchSetOpenState,
         player::batch_set_open_state,
@@ -522,6 +531,10 @@ pub(crate) static EXECS: &[ExecHandler] = &[
     ),
     recovered(QuestExecType::BeginHolySoil, holy_soil::begin_holy_soil),
     recovered(QuestExecType::FinishHolySoil, holy_soil::finish_holy_soil),
+    recovered(
+        QuestExecType::ChangePlayerTrainFigureSgv,
+        records::change_player_train_figure,
+    ),
     recovered(
         QuestExecType::DeferredDungeonRefreshGroupSuite,
         deferred::deferred_dungeon_refresh_group_suite,

@@ -180,7 +180,8 @@ the avatar save part and the avatar login notifies.
   the same way at each login (a fresh login drops their notify; the burst's `owned_costume_list`
   carries them), `check_change_costume` and `change_costume` with the `AvatarChangeCostumeReq`
   handler (official `avatarChangeCostume` retcodes, refused in a dungeon and while the current
-  avatar fights, 0 the default outfit, the head image following), the
+  avatar fights, 0 the default outfit, the head image following), `wear_by_quest` (an owned outfit,
+  anywhere), the
   owned and worn costume readers; a successful change raises `CostumeChanged`, on which the game
   sends the avatar's cooling skills after the response (official `notifySkillInfo`). Wind gliders:
   `FlycloakId`, `unlock_flycloak` (official `addFlycloak`, `AvatarGainFlycloakNotify`, the

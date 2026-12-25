@@ -1,10 +1,14 @@
-//! The assumed post-3.4 vehicle exec intents, run on world-gadget's player vehicles.
+//! The assumed post-3.4 vehicle and train exec intents, run on world-gadget's gadgets.
+
+use std::collections::BTreeSet;
 
 use open_shen_ecs::prelude::*;
+use open_shen_player_quest::exec::state::ExecState;
 use open_shen_player_quest::intent::{
-    Boarding, ClearVehicle, ExitVehicle, ScenePoint, SpawnVehicle,
+    Boarding, ClearVehicle, ExitVehicle, ScenePoint, ShowTrainFigure, SpawnVehicle,
 };
 use open_shen_types::Vec3;
+use open_shen_world_gadget::snezhnaya_train::figures::{TrainFigures, show_figure};
 use open_shen_world_gadget::vehicle::{
     DRIVER_SEAT, QuestVehicle, clear_owned_vehicles, enter, exit, riding,
 };
@@ -26,6 +30,20 @@ pub(in crate::seam) fn register(r: &mut Registrar) {
     r.on_intent(spawn_vehicle);
     r.on_intent(exit_vehicle);
     r.on_intent(clear_vehicle);
+    r.on_intent(show_train_figure);
+    r.init_world(|world, _| {
+        world.insert_resource(TrainFigures(|world, player| {
+            let state = world.get::<ExecState>(player);
+            state.map_or_else(BTreeSet::new, |state| state.train_figures.clone())
+        }));
+    });
+}
+
+/// The player's own train, whoever's world they called it in.
+fn show_train_figure(world: &mut World, intent: ShowTrainFigure) {
+    if let Some(player) = world.resource::<PlayerIndex>().get(intent.uid) {
+        show_figure(world, player, intent.figure, intent.is_shown);
+    }
 }
 
 /// Boarding needs the player within the enter distance.

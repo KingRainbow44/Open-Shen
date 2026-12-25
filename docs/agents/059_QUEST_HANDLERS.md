@@ -4048,3 +4048,26 @@ under its own feature (QST-214 for `PRESENT_AT_SPECIFIC_SCENE`, and so on).
   76173) might be it, but nothing shows those steps in play, so it keeps its reading. Our packs write
   `own` in the list. It isn't a number, so a server without this refuses the lend before it touches
   the team. In-game check not run.
+- [12-25-2026] (06:13:00) Three post-3.4 execs on `feat/glasses-and-journal`. Addresses are the 7.3 client's.
+  - `CHANGE_PLAYER_TRAIN_FIGURE_SGV` (`["3", "2", "1"]`, 11 steps): (D) the player's own train (73094085) carries
+    `SGV_TrainCollection_01` to `_12` and `SGV_CarriageWallpaper_01` to `_06`, and its head car shows a decoration
+    while its value is 1. The steps name 1 to 6 and 14 to 18. (I) They are numbered as they came: six
+    decorations, six wallpapers, six more decorations, so 13 to 18 are `_07` to `_12`. The first number is the
+    train's scene and isn't read. Design: `ExecState` keeps the figures, world-gadget reads them as a called
+    train spawns, and one changed later goes to the train that stands. A login runs the exec again for steps
+    finished before.
+  - `CHANGE_AVATAR_COSTUME` (`["10000005", "200501"]`, 601714 and 601715): the outfit goes on that avatar, in the
+    dungeon the steps play in, where the outfit page refuses. It has to be owned: the reward of 6031 or 6032,
+    which the steps wait for, holds it.
+  - `ACTIVE_DAMSELETTE_FREE_MOON_PHASE` (no params, 28 steps): (D) `MoonPhaseTypeExcelConfigData` 20000 lends the
+    party level 2, whoever is in it. `DamseletteMoonPhaseAreaMixin`, on the team abilities of areas 70 to 76
+    of scene 3 and of scene 102, marks where it works. (C) The client's own texts say the same ("in Nod-Krai
+    or the Frost Moon region") and count down a time left. It lasts until the seventh daily reset, by the
+    wiki, as the refresh policy the client names (200001) is in no table. Design: `ExecState` keeps the end,
+    world-ability tells when a team comes onto that ground, and the game's seam works out the phase, tells the
+    client and puts it on the team entity.
+  - Found on the way: `SGV_MoonPhaseType` and `SGV_MoonPhaseLevel` were never set on the team entity, and 117
+    places in the abilities of Nod-Krai's characters read the level, so none of their moonsign bonuses worked.
+    Both are set with every phase now (ACC-191).
+  - Open: the end time has no base name in `TeamMoonPhaseChangeNotify`, so the client shows neither the
+    popup nor the time left.

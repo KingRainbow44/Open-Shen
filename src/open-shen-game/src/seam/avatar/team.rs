@@ -2,7 +2,6 @@
 
 use open_shen_ecs::prelude::*;
 use open_shen_player_core::avatar::by_guid_with_trials;
-use open_shen_player_core::team::counters::notify_counters;
 use open_shen_player_core::team::facts::WorldFacts;
 use open_shen_player_core::team::{
     TeamId, TeamRules, Teams, add_backup, change_avatar, choose_team, del_backup, lock, move_team,
@@ -22,7 +21,6 @@ use open_shen_world_combat::{Life, saved_view};
 use open_shen_world_dungeon::instance::dungeon_of;
 use open_shen_world_dungeon::{DungeonScene, tower};
 use open_shen_world_scene::enter::{ScenePresence, in_dungeon, is_entering};
-use open_shen_world_scene::events::{SceneInitFinished, SceneTeamChanged};
 use open_shen_world_scene::info::InfoHooks;
 use open_shen_world_scene::team::{
     Host, OnField, allowed_avatars_now, current_avatar, field_players_counting, on_field,
@@ -49,8 +47,6 @@ pub(in crate::seam) fn register(r: &mut Registrar) {
     r.on_request(change_mp_team_avatar);
     r.on_request(switch_persistent_dungeon_team);
     r.on_request(switch_quest_dungeon_team);
-    r.on_event(counters_after_scene_init);
-    r.on_event(counters_after_team_change);
 }
 
 /// A co-op entry led by its share's first, the team's lead outside it, hands the lead over.
@@ -69,18 +65,6 @@ fn lead_with_the_entry(world: &mut World, player: Entity) {
 
     if let Err(retcode) = replace_current(world, player, lead) {
         debug!("{player} could not lead with {lead} on entry: {retcode:?}");
-    }
-}
-
-fn counters_after_scene_init(world: &mut World, event: &SceneInitFinished) {
-    if let Some(player) = world.resource::<PlayerIndex>().get(event.uid) {
-        notify_counters(world, player);
-    }
-}
-
-fn counters_after_team_change(world: &mut World, event: &SceneTeamChanged) {
-    if let Some(player) = world.resource::<PlayerIndex>().get(event.uid) {
-        notify_counters(world, player);
     }
 }
 

@@ -77,6 +77,7 @@ fn build(r: &mut Registrar) {
     scene::register(r);
     scene::pathfinding::register(r);
     avatar::team::register(r);
+    avatar::moon_phase::register(r);
     avatar::revive::register(r);
     spring::register(r);
     avatar::item::register(r);

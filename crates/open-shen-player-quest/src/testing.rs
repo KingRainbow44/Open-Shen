@@ -58,12 +58,12 @@ use crate::{
     intent::{
         ChangeAvatarElement, ChangeCurrentAvatar, ChangeLevelTag, ClearVehicle, CreatePatternGroup,
         ExitVehicle, FillCurAvatarEnergy, LockGameTime, LockWeather, NotifyGroupLua,
-        RefreshGroupMonster, RefreshGroupSuite, RefreshWorldQuestFlowSuite,
+        RefreshGroupMonster, RefreshGroupSuite, RefreshMoonPhase, RefreshWorldQuestFlowSuite,
         RegisterDailyTaskGroups, RegisterDynamicGroup, RegisterQuestSceneRange, ReloadTerrain,
         RemovePatternGroup, ResetPersistentDungeon, ReviveTeam, SetActivityCondState,
         SetAranaraCollection, SetClimateArea, SetDungeonExitPoint, SetDungeonWeatherArea,
-        SetGadgetTalkState, SetGameTime, SetSceneTag, SetWeatherArea, SpawnVehicle,
-        TransferToScenePoint, UnregisterDailyTaskGroups, UnregisterDynamicGroup,
+        SetGadgetTalkState, SetGameTime, SetSceneTag, SetWeatherArea, ShowTrainFigure,
+        SpawnVehicle, TransferToScenePoint, UnregisterDailyTaskGroups, UnregisterDynamicGroup,
         UnregisterQuestSceneRange,
     },
     ops::{AcceptSource, QuestOp, push},
@@ -3443,6 +3443,8 @@ const TEST_PLUGIN: Plugin = Plugin {
         registrar.on_intent(log_intent::<SetDungeonExitPoint>);
         registrar.on_intent(log_intent::<SetDungeonWeatherArea>);
         registrar.on_intent(log_intent::<ChangeCurrentAvatar>);
+        registrar.on_intent(log_intent::<ShowTrainFigure>);
+        registrar.on_intent(log_intent::<RefreshMoonPhase>);
     },
 };
 

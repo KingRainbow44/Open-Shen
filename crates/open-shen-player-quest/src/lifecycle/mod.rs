@@ -46,7 +46,10 @@ use crate::{pages::inference, random, story::coop};
 const PARENT_EXEC_QUEST: QuestId = QuestId(0);
 
 /// Execs that only set a record of the player's, so a second run changes nothing.
-const RECORD_EXECS: &[QuestExecType] = &[QuestExecType::SetTpsGlassesChatProgress];
+const RECORD_EXECS: &[QuestExecType] = &[
+    QuestExecType::SetTpsGlassesChatProgress,
+    QuestExecType::ChangePlayerTrainFigureSgv,
+];
 
 /// What happens once the counters moved.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
