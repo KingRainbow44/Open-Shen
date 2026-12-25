@@ -995,6 +995,8 @@ public static class Packets
     public static readonly Packet GetBeyondActivityInfoReq = new("get_beyond_activity_info_req", 2209);
     public static readonly Packet GetBeyondActivityInfoRsp = new("get_beyond_activity_info_rsp", 2210);
     public static readonly Packet GetBeyondActivityScheduleRsp = new("get_beyond_activity_schedule_rsp", 2211);
+    public static readonly Packet GetBeyondCreatorContestInfoReq = new("get_beyond_creator_contest_info_req", 2507);
+    public static readonly Packet GetBeyondCreatorContestInfoRsp = new("get_beyond_creator_contest_info_rsp", 2508);
     public static readonly Packet GetBeyondGachaInfoReq = new("get_beyond_gacha_info_req", 2212);
     public static readonly Packet GetBeyondGachaInfoRsp = new("get_beyond_gacha_info_rsp", 2213);
     public static readonly Packet GetBeyondPlayerDetailReq = new("get_beyond_player_detail_req", 2214);
@@ -1064,6 +1066,8 @@ public static class Packets
     public static readonly Packet GetMapMarkTipsRsp = new("get_map_mark_tips_rsp", 724);
     public static readonly Packet GetMultiAreaExplorePercentReq = new("get_multi_area_explore_percent_req", 2107);
     public static readonly Packet GetMultiAreaExplorePercentRsp = new("get_multi_area_explore_percent_rsp", 2108);
+    public static readonly Packet GetMultistagePlayInfoReq = new("get_multistage_play_info_req", 2504);
+    public static readonly Packet GetMultistagePlayInfoRsp = new("get_multistage_play_info_rsp", 2505);
     public static readonly Packet GetNextResourceInfoRsp = new("get_next_resource_info_rsp", 725);
     public static readonly Packet GetOfferingDataReq = new("get_offering_data_req", 2421);
     public static readonly Packet GetOfferingDataRsp = new("get_offering_data_rsp", 2422);
@@ -1392,9 +1396,17 @@ public static class Packets
     public static readonly Packet LeyLineChallengeConfirmTeamReq = new("ley_line_challenge_confirm_team_req", 1889);
     public static readonly Packet LeyLineChallengeConfirmTeamRsp = new("ley_line_challenge_confirm_team_rsp", 1890);
     public static readonly Packet LeyLineChallengeContextNotify = new("ley_line_challenge_context_notify", 2358);
+    public static readonly Packet LeyLineChallengeGetAvailableReliquaryReq = new("ley_line_challenge_get_available_reliquary_req", 2515);
+    public static readonly Packet LeyLineChallengeGetFriendDataReq = new("ley_line_challenge_get_friend_data_req", 2510);
+    public static readonly Packet LeyLineChallengeGetFriendDataRsp = new("ley_line_challenge_get_friend_data_rsp", 2511);
+    public static readonly Packet LeyLineChallengeGetPopularAvatarReq = new("ley_line_challenge_get_popular_avatar_req", 2516);
+    public static readonly Packet LeyLineChallengeGetPopularAvatarRsp = new("ley_line_challenge_get_popular_avatar_rsp", 2517);
+    public static readonly Packet LeyLineChallengeGetResidentInfoReq = new("ley_line_challenge_get_resident_info_req", 2512);
+    public static readonly Packet LeyLineChallengeGetResidentInfoRsp = new("ley_line_challenge_get_resident_info_rsp", 2513);
     public static readonly Packet LeyLineChallengeLockRoundReq = new("ley_line_challenge_lock_round_req", 2366);
     public static readonly Packet LeyLineChallengePopularAvatarNotify = new("ley_line_challenge_popular_avatar_notify", 1892);
     public static readonly Packet LeyLineChallengeQuitBattleReq = new("ley_line_challenge_quit_battle_req", 2361);
+    public static readonly Packet LeyLineChallengeResidentInfoNotify = new("ley_line_challenge_resident_info_notify", 2514);
     public static readonly Packet LeyLineChallengeRestartBattleReq = new("ley_line_challenge_restart_battle_req", 2360);
     public static readonly Packet LeyLineChallengeRoundLockNotify = new("ley_line_challenge_round_lock_notify", 2368);
     public static readonly Packet LeyLineChallengeSetReliquaryReq = new("ley_line_challenge_set_reliquary_req", 1908);
@@ -1411,6 +1423,7 @@ public static class Packets
     public static readonly Packet LikeUgcDungeonRsp = new("like_ugc_dungeon_rsp", 2091);
     public static readonly Packet LiveStartNotify = new("live_start_notify", 1695);
     public static readonly Packet LocalLegendInfoNotify = new("local_legend_info_notify", 2436);
+    public static readonly Packet LockStepV2RecoverReq = new("lock_step_v2_recover_req", 2506);
     public static readonly Packet LuaEnvironmentEffectNotify = new("lua_environment_effect_notify", 956);
     public static readonly Packet LuaSetOptionNotify = new("lua_set_option_notify", 957);
     public static readonly Packet LuminanceStoneChallengeSettleNotify = new("luminance_stone_challenge_settle_notify", 958);
@@ -1516,6 +1529,7 @@ public static class Packets
     public static readonly Packet MusicGameBookStartRsp = new("music_game_book_start_rsp", 2273);
     public static readonly Packet MusicGameSettleRsp = new("music_game_settle_rsp", 1018);
     public static readonly Packet MusicGameThemeUnlockNotify = new("music_game_theme_unlock_notify", 2274);
+    public static readonly Packet NavMeshLinkModifyNotify = new("nav_mesh_link_modify_notify", 2509);
     public static readonly Packet NicknameAuditConfigNotify = new("nickname_audit_config_notify", 1699);
     public static readonly Packet NightCrowGadgetObservationMatchReq = new("night_crow_gadget_observation_match_req", 1019);
     public static readonly Packet NormalUidOpNotify = new("normal_uid_op_notify", 1020);
@@ -1861,6 +1875,7 @@ public static class Packets
     public static readonly Packet RoguelikeRuneRecordUpdateNotify = new("roguelike_rune_record_update_notify", 1252);
     public static readonly Packet RoguelikeSelectAvatarAndEnterDungeonReq = new("roguelike_select_avatar_and_enter_dungeon_req", 1253);
     public static readonly Packet RoleCombatBackToRestReq = new("role_combat_back_to_rest_req", 1907);
+    public static readonly Packet RoleCombatBonusRebateNotify = new("role_combat_bonus_rebate_notify", 2519);
     public static readonly Packet RoleCombatCardNotify = new("role_combat_card_notify", 2038);
     public static readonly Packet RoleCombatChanceEffectNotify = new("role_combat_chance_effect_notify", 2501);
     public static readonly Packet RoleCombatChanceResultNotify = new("role_combat_chance_result_notify", 2500);
@@ -2030,6 +2045,7 @@ public static class Packets
     public static readonly Packet ServerTimeNotify = new("server_time_notify", 1347);
     public static readonly Packet ServerTryCancelGeneralMatchNotify = new("server_try_cancel_general_match_notify", 1713);
     public static readonly Packet ServerUpdateGlobalValueNotify = new("server_update_global_value_notify", 1348);
+    public static readonly Packet SetActivityViewMarkReq = new("set_activity_view_mark_req", 2518);
     public static readonly Packet SetAvatarTrainingPlanReq = new("set_avatar_training_plan_req", 2409);
     public static readonly Packet SetAvatarTrainingPlanRsp = new("set_avatar_training_plan_rsp", 2418);
     public static readonly Packet SetBattlePassViewedReq = new("set_battle_pass_viewed_req", 1349);
@@ -2394,6 +2410,7 @@ public static class Packets
     public static readonly Packet UseTreasureKeyRsp = new("use_treasure_key_rsp", 2337);
     public static readonly Packet UseWidgetCreateGadgetReq = new("use_widget_create_gadget_req", 1581);
     public static readonly Packet UseWidgetCreateGadgetRsp = new("use_widget_create_gadget_rsp", 1721);
+    public static readonly Packet UseWidgetRetractGadgetReq = new("use_widget_retract_gadget_req", 2520);
     public static readonly Packet UseWidgetRetractGadgetRsp = new("use_widget_retract_gadget_rsp", 1722);
     public static readonly Packet VehicleInteractReq = new("vehicle_interact_req", 1582);
     public static readonly Packet VehicleInteractRsp = new("vehicle_interact_rsp", 1583);
