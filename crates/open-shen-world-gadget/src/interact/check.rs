@@ -217,7 +217,12 @@ pub(crate) fn within_reach(world: &World, player: Entity, gadget: Entity) -> Res
 
 /// Closer than `within_reach`, for what a client can ask in another player's name.
 pub(crate) fn stands_at(world: &World, player: Entity, entity: Entity) -> bool {
-    distance_to(world, player, entity).is_some_and(|distance_m| distance_m <= STANDS_AT_M)
+    stands_within(world, player, entity, 0.0)
+}
+
+/// `stands_at` for an entity the client reaches from `reach_m` away.
+pub(crate) fn stands_within(world: &World, player: Entity, entity: Entity, reach_m: f32) -> bool {
+    distance_to(world, player, entity).is_some_and(|distance_m| distance_m <= reach_m + STANDS_AT_M)
 }
 
 /// Called with each `GadgetInteractReq`, after `plan`, to fold the distance logs.

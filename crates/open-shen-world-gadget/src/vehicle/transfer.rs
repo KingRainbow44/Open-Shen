@@ -21,7 +21,7 @@ use tracing::{debug, warn};
 
 use crate::error::VehicleError;
 use crate::gadget::{Gadget, GadgetStateComp};
-use crate::interact::stands_at;
+use crate::interact::{stands_at, stands_within};
 use crate::is_alive;
 use crate::monster::death::MonsterDied;
 use crate::monster::{Monster, MonsterKind};
@@ -34,6 +34,9 @@ const TRANSFER: &str = "SLC_Transfer_Vehicle";
 const TRY_ON_MOTH: &str = "SLC_TryOnMothSpirit";
 
 const MOTH_SPIRIT: GadgetId = GadgetId(45003201);
+
+/// The rings' own `SGV_QuickMove_ScanMaxDistance`: the client hooks one from this far.
+const MOTH_RING_M: f32 = 40.0;
 
 /// The wiki's respawn time of an indwelt saurian, not read from the client.
 const SAURIAN_RETURNS_AFTER: Duration = Duration::from_secs(60);
@@ -114,7 +117,10 @@ fn is_called_there(world: &World, call: &AbilityLuaCall) -> bool {
         .filter(|&mount| {
             world.get::<Monster>(mount).is_some() || world.get::<Gadget>(mount).is_some()
         })
-        .is_some_and(|mount| stands_at(world, player, mount))
+        .is_some_and(|mount| match call.function.as_str() {
+            TRY_ON_MOTH => stands_within(world, player, mount, MOTH_RING_M),
+            _ => stands_at(world, player, mount),
+        })
 }
 
 /// The client hides the avatar before it asks, and only a scene entry brings it back.
@@ -487,6 +493,27 @@ mod tests {
 
         let sent = stage.harness.sent_kinds();
         assert!(!sent.contains(&MessageKind::PlayerEnterSceneNotify));
+    }
+
+    #[test]
+    fn a_moth_ring_seats_a_caller_from_its_scan_distance_but_no_farther() {
+        for (distance_m, ridden) in [(25.0, Some(MOTH_SPIRIT)), (60.0, None)] {
+            let mut stage = stage(&[TEPETLISAURUS]);
+            let avatar = {
+                let world = &stage.harness.world;
+                current_avatar(world, stage.harness.player(OWNER)).unwrap()
+            };
+            stage
+                .harness
+                .world
+                .get_mut::<Transform>(avatar)
+                .unwrap()
+                .pos = AT + Vec3::new(distance_m, 0.0, 0.0);
+
+            stage.call(TRY_ON_MOTH);
+
+            assert_eq!(stage.ridden(), ridden, "{distance_m} m");
+        }
     }
 
     #[test]
