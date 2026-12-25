@@ -203,7 +203,7 @@ pub struct BossSection {
 
 impl Default for BossSection {
     fn default() -> Self {
-        Self { respawn_after_ms: 5_000, reload_after_ms: 10_000 }
+        Self { respawn_after_ms: 8_000, reload_after_ms: 10_000 }
     }
 }
 

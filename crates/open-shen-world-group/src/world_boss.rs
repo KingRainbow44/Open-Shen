@@ -25,10 +25,10 @@ pub struct WorldBossConfig {
 }
 
 impl Default for WorldBossConfig {
-    /// The 4.8 patch notes give the reload 10 s. The wiki measured roughly 5 s on the spot.
+    /// The 4.8 patch notes give the reload 10 s, the 8 s on the spot are measured.
     fn default() -> Self {
         Self {
-            respawn_after: Duration::from_secs(5),
+            respawn_after: Duration::from_secs(8),
             reload_after: Duration::from_secs(10),
         }
     }

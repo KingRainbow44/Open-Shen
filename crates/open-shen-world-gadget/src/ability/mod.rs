@@ -126,8 +126,8 @@ pub(crate) fn create_gadget(
     Ok(())
 }
 
-/// What the creator hands the gadget, a value nothing holds being left to the gadget's config.
-fn handed_values(
+/// What the creator hands its creation, a value nothing holds being left to that one's config.
+pub(crate) fn handed_values(
     world: &World,
     ctx: &ExecCtx,
     action: &ConfigAction,

@@ -452,10 +452,11 @@ fn bring_boss_back(world: &mut World, group: Entity) {
     }
 }
 
+/// A boss of several forms never takes the same one twice in a row.
 fn on_boss_due(world: &mut World, fired: Fired) {
     let request = RefreshRequest {
         suite: SuiteRef::Next,
-        exclude_current: false,
+        exclude_current: true,
         chest_records: ChestRecords::Clear,
     };
     if let Err(error) = refresh(world, fired.owner, request) {
@@ -622,6 +623,28 @@ mod tests {
         harness.advance(WorldBossConfig::default().respawn_after);
 
         assert!(harness.monster(group, BOSS.0).is_some());
+    }
+
+    #[test]
+    fn a_world_boss_of_two_forms_changes_form_each_time_it_is_back() {
+        let two_forms = source()
+            .replace(
+                "init_config = { suite = 1 }",
+                "init_config = { suite = 1, rand_suite = true }",
+            )
+            .replace("gadgets = { 1 }, ", "");
+        let (mut harness, group) = harness_with(&two_forms);
+        let form = |harness: &Harness| harness.world.get::<SuiteState>(group).unwrap().main;
+
+        for _ in 0..8 {
+            let before = form(&harness);
+            kill_boss(&mut harness, group);
+            let gadget = spawn_chest(&mut harness, group);
+            claim(&mut harness, OWNER, gadget);
+            harness.advance(WorldBossConfig::default().respawn_after);
+
+            assert_ne!(form(&harness), before);
+        }
     }
 
     #[test]

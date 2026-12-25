@@ -5776,17 +5776,18 @@ Crates: world-gadget (`chest/blossom.rs`, `chest/boss.rs`, `loot/reward.rs`, `ch
     it, B presses "Return to Single-Player"; `ChangeWorldToSingleModeRsp` answers 1230 with
     `quit_mp_valid_time` at the chest's appearance plus 30 seconds, A stays, and the same press
     after that time sends A home and turns B's world single.
-- [x] **WLD-439** An open-world boss of 40 Original Resin is back on the spot 5 s after its blossom
-  ends, claimed or withered, and a group that loads again brings it back once 10 s passed since
+- [x] **WLD-439** An open-world boss of 40 Original Resin is back on the spot 8 s after its blossom
+  ends, claimed or withered, in another form if it has several, and a group that loads again brings it back once 10 s passed since
   its death or its blossom's end, whichever is later (`[game.world.boss]`): a standing blossom
   survives a reload unclaimed. In co-op the first claim leaves the others 10 s, the
   client's `CONST_VALUE_MP_BOSS_CHEST_COUNT_DOWN_PARAM`, whose first slot is the 40. Andrius (60
   resin) keeps his refresh policy. The 10 s are the 4.8 patch notes', the return on the spot the
-  5.3 notes' and the return of an unclaimed boss the 6.4 notes'; the 5 s are the wiki's measure.
+  5.3 notes' and the return of an unclaimed boss the 6.4 notes'; the 8 s are measured.
   - crates: world-group (`world_boss.rs`, `load.rs`), world-gadget (`chest/boss.rs`), game
     (`config.rs`, `seam/exploration/mod.rs`); plan: 100
   - unit-tested: world-gadget
     `a_world_boss_is_back_on_the_spot_soon_after_its_blossom_is_claimed`,
+    `a_world_boss_of_two_forms_changes_form_each_time_it_is_back`,
     `an_unclaimed_world_boss_is_back_once_its_blossom_withers`,
     `a_reload_brings_a_world_boss_back_only_once_its_blossom_is_gone`,
     `a_weekly_boss_does_not_come_back_with_its_blossom`,
@@ -5799,9 +5800,11 @@ Crates: world-gadget (`chest/blossom.rs`, `chest/boss.rs`, `loot/reward.rs`, `ch
     - waiting: server data (079 "Boss and blossom chests")
   - see also: WLD-230, WLD-239
   - [ ] **In-game:** defeat the Electro Hypostasis and claim its blossom; it is back in place about
-    5 s later without a teleport, and can be beaten and claimed again.
+    8 s later without a teleport, and can be beaten and claimed again.
   - [ ] **In-game:** defeat a boss newer than 3.4, such as Gluttonous Yumkasaur Mountain King (group
-    133501079); a blossom grows, 40 resin claim it and the boss is back about 5 s later.
+    133501079); a blossom grows, 40 resin claim it and the boss is back about 8 s later.
+  - [ ] **In-game:** defeat and claim a boss of several forms three times over; it never comes back in
+    the form that was just beaten.
   - [ ] **In-game:** defeat a boss, leave the blossom, teleport away and back after 20 s; the blossom
     still stands and no boss. Claim it, teleport away at once and back after 10 s; the boss is back.
   - [ ] **In-game:** claim Andrius's blossom; he does not return with it.
@@ -5811,7 +5814,7 @@ Crates: world-gadget (`chest/blossom.rs`, `chest/boss.rs`, `loot/reward.rs`, `ch
   - plan: 100
   - see also: WLD-439
   - [ ] **In-game:** `tp @s 3571 445 3788 3`, choose "Dirge of Coppelia"; 24070101 and 24070102 fight
-    under that title, their blossom costs 40 resin and the dolls stand again about 5 s later.
+    under that title, their blossom costs 40 resin and the dolls stand again about 8 s later.
   - [ ] **In-game:** the same with "Nemesis of Coppelius", 24070201 and 24070202.
 
 ### 4.4 Gathering, trees and ore
@@ -6237,13 +6240,14 @@ Crates: world-gadget (`client.rs`, `ability/mod.rs`, `ability/kill_self.rs`, `ab
     summon fields, the HP drop ban, the summoner's sight group under `sightGroupWithOwner` and its
     group vision type), the two recover-only mixins, alive-by-owner gadgets and
     summons leaving in their owner's disappear, `ITEM_USE_MAKE_GADGET`, and the summon's
-    `affixList` joining the summoned monster's affixes, and an `isElite` summon spawning elite
-    built / no 7.2 row is known to set `hasDrop` or `isElite`, so a 7.2 summon drops no HP drops
+    `affixList` joining the summoned monster's affixes, its start values (`PFNAPOHLIJJ`) and an
+    `isElite` summon spawning elite built / no 7.2 row is known to set `hasDrop` or `isElite`, so a 7.2 summon drops no HP drops
     and is not elite, which is also the 7.2 behaviour (079)
   - unit-tested: world-gadget
     `spawn_at_avatar_places_the_gadget_a_metre_ahead_of_the_current_avatar`,
     `a_summon_never_drops_below_level_one`, `a_summon_takes_its_actions_affixes`,
     `a_summon_appears_at_the_payload_naming_its_summoner_and_tag`,
+    `a_summon_starts_with_the_values_its_summoner_hands_it`,
     `a_summon_with_its_owners_sight_group_is_seen_exactly_with_the_summoner`,
     `a_summon_takes_its_summoners_group_vision_type`,
     `the_summoners_appear_lists_every_configured_tag_with_its_count`,
@@ -6267,6 +6271,8 @@ Crates: world-gadget (`client.rs`, `ability/mod.rs`, `ability/kill_self.rs`, `ab
     small slimes; the gate trace's `SceneEntityAppearNotify` for each summoned 20010102 or
     20010306 lists affix 1030 (its combat `Summon`'s `affixList`) in its monster info, and not
     5656, which only the `Slimes_PreCombat` summons of a moon slime in pose 1002 carry.
+  - [ ] **In-game:** fight the Doctor (weekly boss, dungeon 169) until his shadows come; each uses its
+    own attack instead of standing still.
   - [x] **In-game:** in co-op, fight a Cryo Cicin Mage until she summons her cicins; at most three
     cicins (summon tag 26060301) appear where she casts, on both clients, and fly at the avatar,
     and the server log has no "ability Summon not implemented" line.

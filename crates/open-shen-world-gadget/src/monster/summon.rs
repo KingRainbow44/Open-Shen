@@ -17,7 +17,7 @@ use open_shen_world_scene::ids::InScene;
 use open_shen_world_scene::movement::{valid_pos, valid_rot};
 use tracing::debug;
 
-use crate::ability::{MEET, owner_group_vision};
+use crate::ability::{MEET, handed_values, owner_group_vision};
 use crate::gadget::Gadget;
 use crate::monster::{Monster, MonsterSpawn, spawn_monster_as};
 
@@ -101,6 +101,8 @@ pub(crate) fn summon(
         .get::<Monster>(summoner)
         .map_or(0, |monster| monster.level);
     let entity = spawn_link(world, ctx, summoner, params);
+    let values = handed_values(world, ctx, action, &params.start_values);
+    world.entity_mut(entity).insert(values);
     let spawn = MonsterSpawn {
         entity: Some(entity),
         scene,
@@ -311,9 +313,11 @@ mod tests {
         scene_entity_info,
     };
     use open_shen_resources::SummonParams;
-    use open_shen_resources::{ActionKind, ActionParams, ActionTarget, ConfigTypeName};
+    use open_shen_resources::{
+        ActionKind, ActionParams, ActionTarget, ConfigTypeName, DynamicFloat,
+    };
     use open_shen_types::{MonsterId, Vec3};
-    use open_shen_world_ability::InstancedAbilityId;
+    use open_shen_world_ability::{InstancedAbilityId, ServerGlobalValues, key_hash};
     use open_shen_world_combat::{CreatureDied, HpReason};
     use open_shen_world_group::spawn::RemoveMode;
     use open_shen_world_scene::aoi::{GroupVisionType, SceneSight, Visibility};
@@ -435,6 +439,18 @@ mod tests {
             Some(scene_entity_info::Entity::Monster(monster)) => monster.clone(),
             other => panic!("{other:?}"),
         }
+    }
+
+    #[test]
+    fn a_summon_starts_with_the_values_its_summoner_hands_it() {
+        let mut fixture = fixture(2);
+        let shadow = ("SGV_Shadow".to_owned(), DynamicFloat::Const(4.0));
+
+        fixture.summon(&action(|params| params.start_values = [shadow].into()));
+
+        let summon = fixture.summons()[0];
+        let values = fixture.harness.world.get::<ServerGlobalValues>(summon);
+        assert_eq!(values.unwrap().get(key_hash("SGV_Shadow")), Some(4.0));
     }
 
     #[test]
