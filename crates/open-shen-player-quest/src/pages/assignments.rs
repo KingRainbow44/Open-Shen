@@ -125,18 +125,18 @@ fn board(world: &World, player: Entity) -> Board {
         return Board {
             stage: last.map_or(0, |last| last + 1),
             finished,
-            lock: LockReason::LOCK_REASON_NO_AVAILABLE_TASK,
+            lock: LockReason::NO_AVAILABLE_TASK,
             ..Board::default()
         };
     };
 
     let away = var_is_set(rows.rules.leave_var) && !var_is_set(rows.rules.back_var);
     let lock = if away {
-        LockReason::LOCK_REASON_DAMESELETTE_LEAVE
+        LockReason::DAMESELETTE_LEAVE
     } else if stage.open_var != 0 && !var_is_set(stage.open_var) {
-        LockReason::LOCK_REASON_NO_AVAILABLE_TASK
+        LockReason::NO_AVAILABLE_TASK
     } else {
-        LockReason::LOCK_REASON_NONE
+        LockReason::NONE
     };
 
     let next = world.get::<NextAssignment>(player).copied();
@@ -146,7 +146,7 @@ fn board(world: &World, player: Entity) -> Board {
         .0
         .min(refresh_after_now(world, &data));
     let waits = under_way.is_none() && now_secs(world) < next_refresh;
-    let given = lock == LockReason::LOCK_REASON_NONE && !waits;
+    let given = lock == LockReason::NONE && !waits;
 
     Board {
         stage: stage.stage_id,
@@ -297,7 +297,7 @@ mod tests {
 
         assert!(is_live(&harness, 0) && !is_live(&harness, 1));
         assert_eq!((page.current_stage_id, page.current_task_id), (1, 101));
-        assert_eq!(page.lock_reason, LockReason::LOCK_REASON_NONE);
+        assert_eq!(page.lock_reason, LockReason::NONE);
         assert_ne!(page.uid, 0);
     }
 
@@ -344,7 +344,7 @@ mod tests {
         turn_day_at(&mut harness, NEXT_WEEK + WEEK);
 
         let shut = page(&mut harness);
-        assert_eq!(shut.lock_reason, LockReason::LOCK_REASON_NO_AVAILABLE_TASK);
+        assert_eq!(shut.lock_reason, LockReason::NO_AVAILABLE_TASK);
         assert_eq!((shut.current_stage_id, shut.current_task_id), (2, 0));
 
         set_var(&mut harness, ASSIGNMENT_PART);
@@ -360,7 +360,7 @@ mod tests {
         turn_day_at(&mut harness, NEXT_WEEK);
 
         let away = page(&mut harness);
-        assert_eq!(away.lock_reason, LockReason::LOCK_REASON_DAMESELETTE_LEAVE);
+        assert_eq!(away.lock_reason, LockReason::DAMESELETTE_LEAVE);
         assert!(!is_live(&harness, 1));
 
         set_var(&mut harness, ASSIGNMENT_BACK);
@@ -381,7 +381,7 @@ mod tests {
 
         assert_eq!(page.finished_task_id_list, [101, 102, 107]);
         assert_eq!((page.current_stage_id, page.current_task_id), (3, 0));
-        assert_eq!(page.lock_reason, LockReason::LOCK_REASON_NO_AVAILABLE_TASK);
+        assert_eq!(page.lock_reason, LockReason::NO_AVAILABLE_TASK);
     }
 
     #[test]

@@ -392,7 +392,8 @@ mod tests {
                 line(ItemId(ARTIFACT.0 - 100), 1),
                 line(ARTIFACT, 1),
             ],
-            ..statue_drop.clone()
+            random_type: 1,
+            ..DropRow::default()
         };
 
         pack.set_drops(DropTables {

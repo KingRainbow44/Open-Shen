@@ -1106,7 +1106,7 @@ mod tests {
         LeyLineChallengeGetResidentInfoRsp, LeyLineChallengeSettleNotify, LeyLineChallengeTeamSlot,
     };
     use open_shen_proto::{MessageKind, Packet};
-    use open_shen_resources::{LeyLinePopularAvatarRow, LocalTime};
+    use open_shen_resources::{LeyLineDungeonRow, LeyLinePopularAvatarRow, LocalTime};
     use open_shen_types::ItemId;
 
     use super::rounds::RoundRecord;
@@ -1622,7 +1622,11 @@ mod tests {
     #[test]
     fn a_confirm_is_refused_as_not_open_without_a_fight_for_the_season() {
         let mut tables = ley_line_tables();
-        let last_season = fight_row(LEY_LINE_SEASON - 1, 1, 86, None);
+        let last_season = LeyLineFightRow {
+            schedule_id: LEY_LINE_SEASON - 1,
+            difficulty_id: 1,
+            ..LeyLineFightRow::default()
+        };
         tables.fights = Table::from_rows("ley line fights", vec![last_season]).unwrap();
         let harness = opened_with(tables);
 

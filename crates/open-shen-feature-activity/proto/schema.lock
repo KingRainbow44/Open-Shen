@@ -342,6 +342,7 @@ message LeyLineClearsCompBin
 message LeyLineDetailBin
   field 1 best_clears LeyLineClearBin repeated
   field 2 reliquary_id uint32 implicit
+  field 3 claimed_resin uint32 implicit
 message LeyLineRoundBin
   field 1 round uint32 implicit
   field 2 cost_time_s uint32 implicit
