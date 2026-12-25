@@ -6,7 +6,7 @@ use tracing::debug;
 
 use crate::binout::entity::EntityAbility;
 use crate::error::PackError;
-use crate::json::read_json;
+use crate::json::read_each;
 use crate::pack::{Depth, PackDir, join};
 
 const ABILITY_GROUP_DIR: &str = "BinOutput/AbilityGroup";
@@ -86,9 +86,12 @@ impl AbilityGroupTable {
 
         let mut files = Vec::new();
         let mut errors = Vec::new();
-        for name in names {
-            let path = join(ABILITY_GROUP_DIR, &name);
-            match read_json(pack, &path).and_then(|file| file_groups(&path, file)) {
+        let paths: Vec<String> = names
+            .iter()
+            .map(|name| join(ABILITY_GROUP_DIR, name))
+            .collect();
+        for (path, read) in paths.iter().zip(read_each(pack, &paths)) {
+            match read.and_then(|file| file_groups(path, file)) {
                 Ok(groups) => files.push(groups),
                 Err(error) => errors.push(error),
             }

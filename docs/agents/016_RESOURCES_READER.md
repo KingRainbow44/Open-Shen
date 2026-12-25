@@ -600,3 +600,13 @@ A pack of another format major is server startup behaviour, covered by
   Tests `many_scripts_read_side_by_side_keep_their_own_source`,
   `a_script_that_vanishes_after_the_listing_fails_the_read_by_its_name` and
   `a_linked_folder_or_file_is_listed_like_its_target`.
+- [12-25-2026] (04:20:00) The areas' own small files side by side too, on `fix/faster-tables`. Each area read and
+  parsed its files, about 15,000 in all, one after another, over a minute with cold pages and slow storage simulated.
+  - `PackDir::side_by_side` runs a read over many names on up to 32 threads and keeps their order. `read_scripts`,
+    `read_dir` and the new `read_each` go through it, so a folder still reports every bad file.
+  - The ability, talent, ability group, scene script JSON and card game loaders use it, and so does the second
+    read of the ability folders for their `SGV_` keys.
+  - Single runs on a busy machine, 4 cores: with 0.85 ms added per opened file and cold pages the tables take
+    9.8 s for 75.7 s. With every file cached there is no gain (3.3 s for 2.5 s, load 64 against 34).
+  - Open: peak memory in that cached run was 1,650 MB for 1,260 MB, as up to 25 areas start 32 threads each.
+    One reader per 256 files should bring most of it back; that and quiet, repeated timings are still to do.

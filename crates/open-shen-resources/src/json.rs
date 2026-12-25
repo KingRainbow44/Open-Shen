@@ -17,6 +17,14 @@ pub fn read_json<T: DeserializeOwned>(pack: &PackDir, relative: &str) -> Result<
     serde_json::from_slice(&bytes).map_err(|error| json_error(relative, &error))
 }
 
+/// `read_json` of each path side by side, in the order of `paths`.
+pub(crate) fn read_each<T: DeserializeOwned + Send>(
+    pack: &PackDir,
+    paths: &[String],
+) -> Vec<Result<T, PackError>> {
+    pack.side_by_side(paths, |path| read_json(pack, path))
+}
+
 /// An Optional file that is absent yields an empty Vec and one warn! naming the file.
 pub fn read_rows<R: DeserializeOwned>(
     pack: &PackDir,
@@ -35,7 +43,7 @@ pub fn read_rows<R: DeserializeOwned>(
 }
 
 /// Every `*.json` directly in `relative`, sorted by file name, each parsed independently.
-pub fn read_dir<T: DeserializeOwned>(
+pub fn read_dir<T: DeserializeOwned + Send>(
     pack: &PackDir,
     relative: &str,
 ) -> Result<Vec<(String, T)>, Vec<PackError>> {
@@ -45,10 +53,12 @@ pub fn read_dir<T: DeserializeOwned>(
         .map_err(|error| vec![error])?;
     names.sort();
 
+    let paths: Vec<String> = names.iter().map(|name| join(directory, name)).collect();
+
     let mut files = Vec::with_capacity(names.len());
     let mut errors = Vec::new();
-    for name in names {
-        match read_json(pack, &join(directory, &name)) {
+    for (name, read) in names.into_iter().zip(read_each(pack, &paths)) {
+        match read {
             Ok(value) => files.push((name, value)),
             Err(error) => errors.push(error),
         }

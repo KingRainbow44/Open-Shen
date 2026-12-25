@@ -30,7 +30,7 @@ use crate::excel::ability::combat::{AttackAttenuations, ElementCoeffs, LevelSupp
 use crate::excel::ability::feature_tag::FeatureTagGroups;
 use crate::excel::ability::prop::AbilityProps;
 use crate::excel::ability::{SpecialOverrides, StateResistanceRow};
-use crate::json::{Presence, read_dir, read_json, read_rows};
+use crate::json::{Presence, read_dir, read_each, read_json, read_rows};
 use crate::pack::{Depth, PackDir, join};
 use crate::server::world::level_bank::LevelBankRow;
 use crate::table::Table;
@@ -220,7 +220,7 @@ fn optional_table<Row: DeserializeOwned, T: Default>(
 /// Every `.json` under `dir`, in path order, by pack path.
 ///
 /// A missing folder reads empty.
-fn read_tree<T: serde::de::DeserializeOwned>(
+fn read_tree<T: serde::de::DeserializeOwned + Send>(
     pack: &PackDir,
     dir: &str,
 ) -> Result<Vec<(String, T)>, Vec<PackError>> {
@@ -232,12 +232,13 @@ fn read_tree<T: serde::de::DeserializeOwned>(
         .list(dir, ".json", Depth::All)
         .map_err(|error| vec![error])?;
     names.sort();
+    let paths: Vec<String> = names.iter().map(|name| join(dir, name)).collect();
 
     let mut files = Vec::with_capacity(names.len());
     let mut errors = Vec::new();
-    for name in names {
-        let path = join(dir, &name);
-        match read_json(pack, &path) {
+    for (path, read) in paths.iter().zip(read_each(pack, &paths)) {
+        let path = path.clone();
+        match read {
             Ok(value) => files.push((path, value)),
             Err(error) => errors.push(error),
         }
@@ -557,8 +558,9 @@ impl AbilityConfigs {
 
         let mut loaded = Loaded::default();
         let mut errors = Vec::new();
-        for name in names {
-            match read_json::<AbilityFile>(pack, &join(ABILITY_DIR, &name)) {
+        let paths: Vec<String> = names.iter().map(|name| join(ABILITY_DIR, name)).collect();
+        for read in read_each::<AbilityFile>(pack, &paths) {
+            match read {
                 Ok(file) => loaded.add(file),
                 Err(error) => errors.push(error),
             }

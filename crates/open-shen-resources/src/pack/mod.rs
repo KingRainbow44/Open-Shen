@@ -98,42 +98,47 @@ impl PackDir {
     /// Every `Scripts/**/*.lua`, keyed by its `/`-separated path under `Scripts/`. None without it.
     pub fn read_scripts(&self) -> Result<Vec<(String, Vec<u8>)>, PackError> {
         let names = self.list_scripts(SCRIPTS_DIR)?;
-        let sources = self.read_all(SCRIPTS_DIR, &names)?;
+        let sources = self.side_by_side(&names, |name| self.read(&join(SCRIPTS_DIR, name)));
+        let sources = sources.into_iter().collect::<Result<Vec<_>, _>>()?;
 
         Ok(names.into_iter().zip(sources).collect())
     }
 
-    /// Every named file of `directory`, in the order of `names`, read side by side.
-    fn read_all(&self, directory: &str, names: &[String]) -> Result<Vec<Vec<u8>>, PackError> {
+    /// `read` of every name on many threads, the results in the order of `names`.
+    pub(crate) fn side_by_side<T: Send>(
+        &self,
+        names: &[String],
+        read: impl Fn(&str) -> T + Sync,
+    ) -> Vec<T> {
         let next = AtomicUsize::new(0);
         let drain = || {
-            let mut read = Vec::new();
+            let mut done = Vec::new();
             loop {
                 let index = next.fetch_add(1, Ordering::Relaxed);
                 let Some(name) = names.get(index) else {
-                    return read;
+                    return done;
                 };
-                read.push((index, self.read(&join(directory, name))));
+                done.push((index, read(name)));
             }
         };
 
-        let mut read = thread::scope(|scope| {
+        let mut done = thread::scope(|scope| {
             let readers = self.source.readers().min(names.len());
             // One that fails to start only leaves more to the others.
             let started: Vec<_> = (1..readers)
                 .map_while(|_| thread::Builder::new().spawn_scoped(scope, drain).ok())
                 .collect();
-            let mut read = drain();
+            let mut done = drain();
             for reader in started {
                 let rest = reader.join();
-                read.extend(rest.unwrap_or_else(|panic| panic::resume_unwind(panic)));
+                done.extend(rest.unwrap_or_else(|panic| panic::resume_unwind(panic)));
             }
 
-            read
+            done
         });
-        read.sort_unstable_by_key(|(index, _)| *index);
+        done.sort_unstable_by_key(|(index, _)| *index);
 
-        read.into_iter().map(|(_, source)| source).collect()
+        done.into_iter().map(|(_, result)| result).collect()
     }
 
     /// A missing `directory` is no scripts: a pack may ship tables alone.
@@ -445,11 +450,12 @@ mod tests {
     fn a_script_that_vanishes_after_the_listing_fails_the_read_by_its_name() {
         let dir = TempPath::new("vanished-script-dir");
         let pack = dir_pack(&dir, &[("Scripts/Common/Kept.lua", b"kept = 1")]);
-        let names = ["Common/Kept.lua", "Common/Gone.lua"].map(str::to_owned);
+        let names = ["Scripts/Common/Kept.lua", "Scripts/Common/Gone.lua"].map(str::to_owned);
 
-        let error = pack.read_all(SCRIPTS_DIR, &names).unwrap_err();
+        let read = pack.side_by_side(&names, |name| pack.read(name));
 
-        assert!(matches!(error, PackError::Io { path, .. } if path == "Scripts/Common/Gone.lua"));
+        assert_eq!(read[0].as_deref().unwrap(), b"kept = 1");
+        assert!(matches!(&read[1], Err(PackError::Io { path, .. }) if *path == names[1]));
     }
 
     #[cfg(unix)]

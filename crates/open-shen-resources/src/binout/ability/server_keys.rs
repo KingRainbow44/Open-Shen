@@ -18,9 +18,15 @@ pub(super) fn load(pack: &PackDir) -> Result<HashSet<AbilityKey>, PackError> {
             continue;
         }
 
-        for name in pack.list(dir, ".json", Depth::All)? {
-            let bytes = pack.read(&join(dir, &name))?;
+        let names = pack.list(dir, ".json", Depth::All)?;
+        let read = pack.side_by_side(&names, |name| {
+            let bytes = pack.read(&join(dir, name))?;
+            let mut keys = HashSet::new();
             collect(&String::from_utf8_lossy(&bytes), &mut keys);
+            Ok::<_, PackError>(keys)
+        });
+        for found in read {
+            keys.extend(found?);
         }
     }
 

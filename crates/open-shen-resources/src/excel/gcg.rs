@@ -1778,9 +1778,10 @@ fn raw_files(
     };
 
     let mut files = BTreeMap::new();
-    for name in names {
+    let read = pack.side_by_side(&names, |name| pack.read(&join(dir, name)));
+    for (name, read) in names.iter().zip(read) {
         let stem = name.trim_end_matches(extension).to_owned();
-        match pack.read(&join(dir, &name)) {
+        match read {
             Ok(bytes) => {
                 files.insert(stem, bytes.into_boxed_slice());
             }
@@ -1810,9 +1811,12 @@ fn declared_values(
     };
 
     let mut sets = BTreeMap::new();
-    for name in names {
+    let read = pack.side_by_side(&names, |name| {
+        read_json::<GcgDeclaredValueFile>(pack, &join(DECLARED_VALUE_DIR, name))
+    });
+    for (name, read) in names.iter().zip(read) {
         let stem = name.trim_end_matches(".json").to_owned();
-        match read_json::<GcgDeclaredValueFile>(pack, &join(DECLARED_VALUE_DIR, &name)) {
+        match read {
             Ok(file) => {
                 sets.insert(stem, file.declared_value_map);
             }
