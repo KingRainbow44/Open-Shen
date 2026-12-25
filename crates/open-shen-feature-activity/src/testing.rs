@@ -3172,7 +3172,7 @@ pub(crate) fn ley_line_tables() -> LeyLineTables {
         begin_time: LocalTime::parse("2026-11-11 10:00:00").unwrap(),
         end_time: LocalTime::parse("2026-12-23 09:59:59").unwrap(),
         level_id_list: vec![101_301, 101_304, 101_306],
-        dungeon_list: vec![1, 2],
+        dungeon_list: vec![1],
         outbreak_days: 10,
     };
 

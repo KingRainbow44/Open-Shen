@@ -399,11 +399,12 @@ pub(crate) fn validate_teams(
     owned: impl Fn(AvatarId) -> bool,
 ) -> Result<(), Retcode>;
 
-/// The difficulty row's dungeon, else the season's first `LeyLineDungeon` row's.
+/// One of the season's `LeyLineDungeon` arenas at random, else the difficulty row's dungeon.
 pub(crate) fn dungeon_for(
     tables: &LeyLineTables,
     schedule: &LeyLineScheduleRow,
     difficulty: u32,
+    rng: &mut WorldRng,
 ) -> Option<DungeonId>;
 
 /// Keeps the faster clear of its season and difficulty; true when `clear` is a new record.
@@ -412,7 +413,8 @@ pub(crate) fn record_clear(detail: &mut LeyLineDetailBin, clear: LeyLineClearBin
 /// Records round: `schedule_id`'s best clear per difficulty, ascending (12), and the hardest (2).
 pub(crate) fn season_records(clears: &[LeyLineClearBin], schedule_id: u32) -> SeasonRecords;
 
-pub fn start_ley_line(world: &World, player: Entity, req: &LeyLineChallengeConfirmTeamReq)
+pub fn start_ley_line(world: &World, player: Entity, req: &LeyLineChallengeConfirmTeamReq,
+    rng: &mut WorldRng)
     -> Result<DungeonStart, Retcode>;
 pub fn fight_won(world: &mut World, player: Entity, fight: &LeyLineFight, cost_time_s: u32);
 pub fn fight_lost(world: &mut World, player: Entity, fight: &LeyLineFight);
@@ -461,13 +463,11 @@ fn clear_time(use_time: Duration, attempt_ms: Option<u64>, fight_ms: Option<u64>
   avatar the player does not own;
   `NOT_FOUND_CONFIG` when no dungeon is found. A confirm with no team at all passes: the 7.2
   client sends one from a second path (0x14BF26E40), and the player enters with the current team.
-  On success the player enters the dungeon the `LeyLineDifficulty` row names (`JNNKOLOIOMP`:
-  20003 to 20005 on difficulties 1 to 3), else the season's first `LeyLineDungeon` row's (20000
-  in every season); from the overlay round a `Server/LeyLineFight.json` row of the season and
-  difficulty naming a dungeon comes first, the lowest `levelConfigId`'s (agent pick, open
-  question 9), through 050 at point 0, with the level's `reviseLevel`, and `LeyLineFight` on
-  the scene. The reply is 28510 with the retcode. Which dungeon each boss runs in is not
-  recovered (the confirm names no boss), so the first is an agent pick; the confirmed teams are
+  On success the player enters one of the season's three arenas (`DOOBEAIAEHK`, 20000 to 20002) at
+  random, whatever the difficulty and the bosses, and keeps it for the whole run; a season that
+  names none falls back to the dungeon of the `LeyLineDifficulty` row (`JNNKOLOIOMP`). It goes
+  through 050 at point 0, with the level's `reviseLevel`, and `LeyLineFight` on
+  the scene. The reply is 28510 with the retcode. The confirmed teams are
   kept for the record, not fielded. Wave 2 (open question 10): more teams than the level's
   bosses (`DIBOJPCFGLL`, three: one battlefield each) is refused with
   `DUNGEON_TEAM_BUILDER_TEAM_NUMBER_INVALID` (14258) before the per-team checks, and on a
@@ -704,8 +704,9 @@ pub(crate) fn on_set_reliquary(
   claim reports `TRIGGER_LEY_LINE_CHALLENGE_CONSUME_RESIN` (1526911, 1200) with the original resin
   it is worth: the statue's cost (20) times its rolls, so 20 for original resin and 60 for a
   stand-in (the wiki's Dire Prestige, which names 60 for condensed; the client tutorial's 40 for
-  condensed predates the triple claim, agent pick). The extra artifact every 120 prestige is not
-  built: its pool is server data. The watchers finish once per activity record, so they renew
+  condensed predates the triple claim, agent pick). Every 120 of it in a season brings one more
+  artifact, always of five stars and of the claimed domain's sets, under reason 1203; the detail
+  carries the count and the part already rewarded. The watchers finish once per activity record, so they renew
   only with a new 5269 schedule: the pack's calendar (`Server/ActivitySchedule.json`) lists 5269
   under the current season's own schedule id (5269013), so each season takes its own entry and
   opens a fresh record. That fresh record starts with an empty detail, so the clears live in the
@@ -800,19 +801,19 @@ removed (`open-shen-cli activity calendar remove activity 5269013`).
 - the wind wolf alone stands for the glacial wolf, its own ability summoning the ice one;
 - the HP affixes of the derived rows (the resource pack's notes give the rule).
 
+The claim's blossom (gadget 73051003, config id 1002, east of the key) stands from Hard up in the
+outbreak while the last win's artifacts are untaken. The client's dialog on it wants Adventure Rank 45
+and a non-empty open domain list (5027). A claim opens it (state 1), and it goes five seconds later.
+
 **Left for later rounds**, endgame modes coming after quests and world features:
 
-- [ ] The artifact claim's gadget. The claim itself answers (claim round), but nothing in the arena
-  opens its dialog: the blossom gadget (73051003), waiting from Hard up in the outbreak while a won
-  battlefield's claim is untaken. The client asks for Adventure Rank 45 and a non-empty open domain
-  list (5027). The arena groups of the 7.3 pack hold it at config id 1012, its place a guess.
-- [ ] The popular list of each season (`Server/LeyLinePopularAvatar.json`), without data, so the
-  context, the start and the team change carry an empty one (079).
+- [ ] The popular list of the seasons before 5269013 (`Server/LeyLinePopularAvatar.json`), without
+  data, so the context, the start and the team change carry an empty one there (079).
 - [ ] Co-op: a confirm from a co-op world is still refused with 14283. The client locks a battlefield
   with `LeyLineChallengeLockRoundReq` (7.3 25188), hears `LeyLineChallengeRoundLockNotify`, and its
   leader starts with `LeyLineChallengeStartMpRoundReq` (7.3 4806); the context then lists every
   player in `player_list` and `player_info_list`.
-- [ ] The Exalted Ones' boon and the extra artifact per 120 resin.
+- [ ] The Exalted Ones' boon.
 
 The start, restart and terminate requests have replies that only carry a retcode and are not paired,
 so none is sent: the context and the settle notify answer them, and a refusal is only logged.
@@ -839,8 +840,7 @@ so none is sent: the context and the settle notify answer them, and a refusal is
   sent list, a missing or an extra character); a confirm carrying the season's list or none
   passes and a past season's is refused with 14293; 8055 at login, at the daily refresh and on a
   mid-session opening carries the current season's list, and stays empty without a row; a confirm
-  enters the lowest boss's server-only dungeon over the tables, a difficulty without a server-only
-  dungeon and another season's rows keep the tables' pick. 017: the three overlays' fixture rows,
+  enters any of the season's arenas, or the difficulty's dungeon in a season without one. 017: the three overlays' fixture rows,
   their absence, a repeated key and an unknown field.
 - Unit (domain pick round): feature-activity
   `a_picked_domain_is_resent_in_the_detail_and_kept_through_a_relog`,

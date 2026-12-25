@@ -83,7 +83,7 @@ gadgets = {
       rot = { x = 0, y = 0, z = 0 }, level = 1 },
     { config_id = 1011, gadget_id = 70220001, pos = { x = 490, y = 249, z = 500 }, \
       rot = { x = 0, y = 0, z = 0 }, level = 1 },
-    { config_id = 1012, gadget_id = 70220001, pos = { x = 495, y = 249, z = 500 }, \
+    { config_id = 1002, gadget_id = 70220001, pos = { x = 495, y = 249, z = 500 }, \
       rot = { x = 0, y = 0, z = 0 }, level = 1 },
 }
 init_config = { suite = 1 }

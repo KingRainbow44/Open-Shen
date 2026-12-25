@@ -7,6 +7,7 @@ use open_shen_proto::game::MonsterBornType;
 use open_shen_resources::LeyLineFightMonster;
 use open_shen_types::{ConfigId, GroupId, SceneId, Uid};
 use open_shen_world_gadget::SceneReviseLevel;
+use open_shen_world_gadget::gadget::state::set_state;
 use open_shen_world_group::error::GroupError;
 use open_shen_world_group::find_or_load_group;
 use open_shen_world_group::group::{Group, GroupMembers, MemberKind};
@@ -26,6 +27,9 @@ const BATTLE_GALLERY: &str = "GALLERY_TYPE_LEY_LINE_CHALLENGE_BATTLE";
 /// The cage's countdown before the boss appears.
 const COUNTDOWN_SECS: u32 = 5;
 
+/// The gadget state of a claimed blossom.
+const OPENED: u32 = 1;
+
 /// The arena's own config ids, the same in all three groups.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Prop {
@@ -35,6 +39,8 @@ pub(super) enum Prop {
     Cage,
     /// Out once every battlefield is won.
     Exit,
+    /// Opens the artifact claim a win still owes.
+    Blossom,
 }
 
 impl Prop {
@@ -43,6 +49,7 @@ impl Prop {
             Self::Key => 1001,
             Self::Cage => 1007,
             Self::Exit => 1011,
+            Self::Blossom => 1002,
         })
     }
 }
@@ -151,11 +158,23 @@ impl Arena {
     }
 
     pub(super) fn take(self, world: &mut World, scene: Entity, prop: Prop) {
-        let group = open_shen_world_group::find_group(world, scene, self.group);
-        let placed =
-            group.and_then(|group| member(world, group, MemberKind::Gadget, prop.config_id()));
-        if let Some(placed) = placed {
+        if let Some(placed) = self.placed(world, scene, prop) {
             remove_member(world, placed, RemoveMode::Silent);
+        }
+    }
+
+    fn placed(self, world: &mut World, scene: Entity, prop: Prop) -> Option<Entity> {
+        let group = open_shen_world_group::find_group(world, scene, self.group)?;
+
+        member(world, group, MemberKind::Gadget, prop.config_id())
+    }
+
+    pub(super) fn open_blossom(self, world: &mut World, scene: Entity) {
+        let Some(blossom) = self.placed(world, scene, Prop::Blossom) else {
+            return;
+        };
+        if let Err(error) = set_state(world, blossom, OPENED) {
+            warn!("the claimed blossom doesn't open: {error}");
         }
     }
 
