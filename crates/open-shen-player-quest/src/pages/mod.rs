@@ -1,6 +1,7 @@
 //! The client pages a parent quest opens mid-quest.
 
 pub(crate) mod abyss_war;
+pub(crate) mod assignments;
 pub mod bargain;
 pub(crate) mod check;
 pub(crate) mod event_archive;

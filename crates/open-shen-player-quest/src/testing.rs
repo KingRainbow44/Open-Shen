@@ -72,13 +72,14 @@ use crate::{
     state::{ParentQuest, ParentQuestState, QuestBook, QuestState},
 };
 use open_shen_resources::{
-    AbilityTables, BargainRow, FeatureTagGroupRow, FeatureTagGroups, GivingMethod, GivingRow,
-    GivingTables, GivingType, HolySoilRegionRow, ItemLimitKey, ItemLimits, NpcRow, NpcTables,
-    OutputLimit, QuestPlaceRow, ScheduleBuffRow, ScheduleCond, ScheduleCondType, ScheduleDayKind,
-    ScheduleDayRow, ScheduleEffect, ScheduleEndingRow, ScheduleEventRow, ScheduleOperationRow,
-    ScheduleOption, ScheduleOverallRow, ScheduleStoryRow, ScheduleTables, SubSceneryRow, TalkExec,
-    TalkExecType, TalkRow, TalkTables, TeaPartyOverallRow, TeaPartyRow, TrialAvatarRow,
-    TrialAvatarTemplateRow, VehicleRow, WeaponRow,
+    AbilityTables, AssignmentRow, AssignmentRules, AssignmentStageRow, AssignmentTables,
+    BargainRow, FeatureTagGroupRow, FeatureTagGroups, GivingMethod, GivingRow, GivingTables,
+    GivingType, HolySoilRegionRow, ItemLimitKey, ItemLimits, NpcRow, NpcTables, OutputLimit,
+    QuestPlaceRow, RefreshPolicyRow, RefreshType, ScheduleBuffRow, ScheduleCond, ScheduleCondType,
+    ScheduleDayKind, ScheduleDayRow, ScheduleEffect, ScheduleEndingRow, ScheduleEventRow,
+    ScheduleOperationRow, ScheduleOption, ScheduleOverallRow, ScheduleStoryRow, ScheduleTables,
+    SubSceneryRow, TalkExec, TalkExecType, TalkRow, TalkTables, TeaPartyOverallRow, TeaPartyRow,
+    TrialAvatarRow, TrialAvatarTemplateRow, VehicleRow, WeaponRow,
 };
 use open_shen_types::{DropId, EntityId, GadgetId, GroupId, ItemLimitType, NpcId, TalkId, Vec3};
 
@@ -108,6 +109,17 @@ pub(crate) const PAGE_QUEST: QuestId = QuestId(199_101);
 pub(crate) const PAGE_NEXT: QuestId = QuestId(199_102);
 pub(crate) const PAGE_STORY_MAIN: MainQuestId = MainQuestId(1992);
 pub(crate) const PAGE_STORY: QuestId = QuestId(199_201);
+/// Made up, by 7.3's ids: two assignments of the first part, one of a second part that waits.
+pub(crate) const ASSIGNMENTS_IN_ORDER: [(u32, QuestId, MainQuestId); 3] = [
+    (101, QuestId(198_701), MainQuestId(1987)),
+    (102, QuestId(198_801), MainQuestId(1988)),
+    (107, QuestId(198_901), MainQuestId(1989)),
+];
+/// Made up: the vars that open the second part, send the envoy away and bring her back.
+pub(crate) const ASSIGNMENT_PART: u32 = 9101;
+pub(crate) const ASSIGNMENT_AWAY: u32 = 9102;
+pub(crate) const ASSIGNMENT_BACK: u32 = 9103;
+const ASSIGNMENT_REFRESH: u32 = 200_006;
 /// Made up: `EVENT_ARCHIVE`'s story, its first step without an accept row as 4022201.
 pub(crate) const STORY_MAIN: MainQuestId = MainQuestId(1993);
 pub(crate) const STORY_QUEST: QuestId = QuestId(199_301);
@@ -879,6 +891,7 @@ pub(crate) fn test_tables() -> QuestTables {
     subs.extend(fan_subs(&state));
     subs.extend(counter_subs(&state));
     subs.extend(occupancy_subs(&state));
+    subs.extend(assignment_subs());
     let mut city = sub(
         CITY_QUEST,
         CITY_MAIN,
@@ -1115,7 +1128,7 @@ pub(crate) fn test_tables() -> QuestTables {
         ..main_row(id, PlayMode::All)
     };
 
-    let mains = vec![
+    let mut mains = vec![
         MainQuestRow {
             video_key: VIDEO_KEY,
             aes_key: AES_KEY.into(),
@@ -1274,7 +1287,20 @@ pub(crate) fn test_tables() -> QuestTables {
             default_value: 0,
             ..QuestGlobalVarRow::default()
         },
+        QuestGlobalVarRow {
+            id: ASSIGNMENT_PART,
+            ..QuestGlobalVarRow::default()
+        },
+        QuestGlobalVarRow {
+            id: ASSIGNMENT_AWAY,
+            ..QuestGlobalVarRow::default()
+        },
+        QuestGlobalVarRow {
+            id: ASSIGNMENT_BACK,
+            ..QuestGlobalVarRow::default()
+        },
     ];
+    mains.extend(ASSIGNMENTS_IN_ORDER.map(|(_, _, main)| main_row(main, PlayMode::All)));
     let mut tables = QuestTables::new(
         Table::from_rows("mains", mains).unwrap(),
         Table::from_rows("subs", subs).unwrap(),
@@ -1356,6 +1382,7 @@ pub(crate) fn test_tables() -> QuestTables {
         party(TEA_REPEAT, PAGE_STORY_MAIN, PAGE_STORY, TEA_PARTY),
     ];
     tables.schedule = schedule_tables();
+    tables.assignments = assignment_tables();
     tables.tea_parties = Table::from_rows("tea parties", parties).unwrap();
     tables.tea_party_rules = TeaPartyOverallRow { cd_time: 20, ..TeaPartyOverallRow::default() };
     let events = vec![QuestEventsRow { id: 4001 }];
@@ -2701,6 +2728,38 @@ fn schedule_endings() -> Vec<ScheduleEndingRow> {
     ]
 }
 
+fn assignment_tables() -> AssignmentTables {
+    let quests = ASSIGNMENTS_IN_ORDER
+        .map(|(id, start_quest_id, _)| AssignmentRow { id, start_quest_id })
+        .into();
+    let stage =
+        |stage_id, assignments, open_var| AssignmentStageRow { stage_id, assignments, open_var };
+    let stages = vec![
+        stage(1, vec![101, 102], 0),
+        stage(2, vec![107], ASSIGNMENT_PART),
+    ];
+
+    AssignmentTables {
+        quests: Table::from_rows("assignments", quests).unwrap(),
+        stages: Table::from_rows("assignment parts", stages).unwrap(),
+        rules: AssignmentRules {
+            leave_var: ASSIGNMENT_AWAY,
+            back_var: ASSIGNMENT_BACK,
+            refresh_id: ASSIGNMENT_REFRESH,
+        },
+    }
+}
+
+fn assignment_subs() -> [SubQuestRow; 3] {
+    ASSIGNMENTS_IN_ORDER.map(|(id, quest, main)| {
+        let given = cond(QuestCondType::ReputationSnezTaskActive, &[i64::from(id)]);
+        SubQuestRow {
+            finish_parent: true,
+            ..sub(quest, main, 1, vec![given])
+        }
+    })
+}
+
 fn occupancy_subs(state: &dyn Fn(QuestId, QuestState) -> Vec<QuestCond>) -> Vec<SubQuestRow> {
     let gm_only = || state(QuestId(4242), QuestState::Finished);
     let opener = sub(SCHEDULE_OPENER, SCHEDULE_MAIN, 1, gm_only());
@@ -3118,7 +3177,14 @@ fn scene_tables() -> SceneTables {
         },
     ];
 
+    let weekly = RefreshPolicyRow {
+        id: ASSIGNMENT_REFRESH,
+        refresh_type: RefreshType::Weekly,
+        time: vec![14_400],
+    };
+
     SceneTables {
+        refresh_policies: Table::from_rows("policies", vec![weekly]).unwrap(),
         scenes: Table::from_rows("scenes", scenes).unwrap(),
         points: HashMap::from([(SceneId(3), points)]),
         map_areas: Table::from_rows("map areas", vec![map_area]).unwrap(),
@@ -3208,6 +3274,10 @@ static ACCEPT_CONDS: &[CondHandler] = &[
     cond_entry(
         QuestCondType::TimeVarPassDay,
         crate::vars::time::time_var_pass_day_cond,
+    ),
+    cond_entry(
+        QuestCondType::ReputationSnezTaskActive,
+        crate::pages::assignments::is_given,
     ),
 ];
 

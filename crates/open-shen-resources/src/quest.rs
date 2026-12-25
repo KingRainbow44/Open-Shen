@@ -13,6 +13,7 @@ use crate::excel::quest::anecdote::{
     AnecdoteAreaRow, AnecdoteConstRow, AnecdoteRow, AnecdoteRules, anecdote_rules,
     guide_parent_quest,
 };
+use crate::excel::quest::assignment::{AssignmentConstRow, AssignmentRules, AssignmentTables};
 use crate::excel::quest::bargain::BargainRow;
 use crate::excel::quest::check::{QuestCheckBonusRow, QuestCheckRow};
 use crate::excel::quest::coop::{CoopPointRow, CoopTables, MainCoopRow};
@@ -98,6 +99,9 @@ const SCHEDULE_EVENT_EXCEL: &str = "ExcelBinOutput/QuestScheduleEventExcelConfig
 const SCHEDULE_OPERATION_EXCEL: &str = "ExcelBinOutput/QuestScheduleOperationExcelConfigData.json";
 const SCHEDULE_OVERALL_EXCEL: &str = "ExcelBinOutput/QuestScheduleOverallExcelConfigData.json";
 const SCHEDULE_STORY_EXCEL: &str = "ExcelBinOutput/QuestScheduleStoryExcelConfigData.json";
+const ASSIGNMENT_EXCEL: &str = "ExcelBinOutput/ReputationSnezQuestExcelConfigData.json";
+const ASSIGNMENT_STAGE_EXCEL: &str = "ExcelBinOutput/ReputationSnezStageExcelConfigData.json";
+const ASSIGNMENT_CONST_EXCEL: &str = "ExcelBinOutput/ReputationSnezOverallExcelConfigData.json";
 const TEA_PARTY_EXCEL: &str = "ExcelBinOutput/MarionetteTeaTimeQuestExcelConfigData.json";
 const TEA_PARTY_OVERALL_EXCEL: &str = "ExcelBinOutput/MarionetteTeaTimeOverallExcelConfigData.json";
 const EVENTS_EXCEL: &str = "ExcelBinOutput/QuestEventsConfigData.json";
@@ -152,6 +156,7 @@ pub struct QuestTables {
     pub event_archives: Table<QuestEventArchiveRow>,
     pub events: Table<QuestEventsRow>,
     pub schedule: ScheduleTables,
+    pub assignments: AssignmentTables,
     pub tea_parties: Table<TeaPartyRow>,
     pub tea_party_rules: TeaPartyOverallRow,
     pub events_givings: Table<QuestEventsGivingRow>,
@@ -618,6 +623,7 @@ impl QuestTables {
         let checks = read_table_as(pack, CHECK_EXCEL, Presence::Optional, &mut errors);
         let check_bonuses = read_table_as(pack, CHECK_BONUS_EXCEL, Presence::Optional, &mut errors);
         let schedule = read_mode(pack, "the quest schedule page", read_schedule);
+        let assignments = read_mode(pack, "the Tsaritsa's assignments", read_assignments);
         let (tea_parties, tea_party_rules) = read_mode(pack, "the tea party", read_tea_parties);
         let (events, events_givings, event_archives) =
             read_mode(pack, "the clue and evidence book", |pack, errors| {
@@ -673,6 +679,7 @@ impl QuestTables {
                 event_archives,
                 events,
                 schedule,
+                assignments,
                 tea_parties,
                 tea_party_rules,
                 events_givings,
@@ -799,6 +806,20 @@ fn read_mode<T: Default>(
     let tables = read(pack, &mut errors);
 
     mode_or_closed(pack, mode, tables, &errors)
+}
+
+fn read_assignments(pack: &PackDir, errors: &mut Vec<PackError>) -> AssignmentTables {
+    let consts: Vec<AssignmentConstRow> =
+        read_rows(pack, ASSIGNMENT_CONST_EXCEL, Presence::Optional).unwrap_or_else(|error| {
+            errors.push(error);
+            Vec::new()
+        });
+
+    AssignmentTables {
+        quests: read_table_as(pack, ASSIGNMENT_EXCEL, Presence::Optional, errors),
+        stages: read_table_as(pack, ASSIGNMENT_STAGE_EXCEL, Presence::Optional, errors),
+        rules: AssignmentRules::from_rows(&consts),
+    }
 }
 
 fn read_tea_parties(

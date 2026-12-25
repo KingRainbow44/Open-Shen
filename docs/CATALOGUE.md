@@ -10646,6 +10646,29 @@ Crates: player-quest (`notify.rs`, `vars/mod.rs`, `vars/time.rs`, `chapter/mod.r
   - [ ] **In-game:** finish step 7724803 of main 77248; the Field Notes hold entry 2010101. Finish 7724807: a toast
     says new entries were recorded, entry 1010101 shows as new, and stops doing so once read, also after a
     relog.
+- [ ] **QST-329** The Secret Tsarist Assignments (18 quests, mains 77664 to 77669, 77681 to 77686 and 77689 to
+  77694; `ReputationSnez*ExcelConfigData`): one at a time, the next at the first weekly refresh (policy 200006)
+  after the last was finished, part after part. The third part waits for quest global var 703701, and none is
+  given between 703301 and 703702, while the envoy is away. `ReputationSnezInfoNotify` carries the page:
+  part, assignment, the ones finished and the wait, in the burst and on each change. The accept cond
+  `REPUTATION_SNEZ_TASK_ACTIVE` holds for the assignment given. Saved in `player-quest/assignments`.
+  - crates: player-quest (`pages/assignments.rs`), resources (`excel/quest/assignment.rs`)
+  - unit-tested: player-quest `the_first_assignment_is_there_at_once_and_the_second_is_not`,
+    `a_finished_assignment_brings_the_next_one_with_the_new_week`,
+    `a_week_that_turned_offline_brings_its_assignment_at_the_login`,
+    `a_part_waits_for_its_story_and_opens_without_a_new_week`,
+    `nothing_is_given_while_the_envoy_is_away`,
+    `the_last_assignment_leaves_a_page_with_every_part_behind`,
+    `a_clock_set_back_leaves_no_more_than_the_usual_wait`; resources
+    `an_assignment_and_its_part_read_their_tables`, `the_rules_read_their_values_by_name`
+  - waiting: build (the base messages `ReputationSnezInfoNotify` and `ReputationSnezInfo`, and a first test run)
+  - partial: an assignment under way goes on while the envoy is away, where official stops it too; a guest
+    sees no page of the host's
+  - [ ] **In-game:** finish step 701715; 7766401 "A Letter From Zapolyarny Palace" enters the log. Open the
+    Reputation page (Secret Tsarist Assignment): Part I shows it under way. Finish main 77664; the page says new
+    assignments come in up to 7 days, and 7766501 isn't in the log, also after a relog.
+  - [ ] **In-game:** then set the server clock past Monday 04:00; 7766501 enters the log without a relog and
+    the page shows it.
 
 ### 9.3 Accept conditions
 Crates: player-quest (`cond/mod.rs`, `cond/`), game (seam `quest/mod.rs` reads). Plans: 059. Milestones: M5, M8 (leaf conds).

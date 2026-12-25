@@ -1,5 +1,6 @@
 pub(crate) mod abyss_war;
 pub(crate) mod anecdote;
+pub(crate) mod assignment;
 pub(crate) mod bargain;
 pub(crate) mod check;
 pub(crate) mod coop;

@@ -93,11 +93,13 @@ fn build(registrar: &mut Registrar) {
     registrar.persist(COOP);
     registrar.persist(EXEC_STATE);
     registrar.persist(pages::schedule::SCHEDULE);
+    registrar.persist(pages::assignments::ASSIGNMENTS);
     registrar.persist(pages::tea_party::TEA_PARTIES);
     registrar.on_player(PlayerPhase::Login, exec::clear_ended_trials_on_login);
     registrar.on_player(PlayerPhase::Login, lifecycle::restore_finished_open_states);
     registrar.on_player(PlayerPhase::Login, lifecycle::refresh_on_login);
     registrar.on_player(PlayerPhase::Login, vars::time::on_login);
+    registrar.on_player(PlayerPhase::Login, pages::assignments::on_login);
     registrar.on_player(PlayerPhase::Login, lifecycle::unlock_finished_pictures);
     registrar.on_player(PlayerPhase::Login, daily::on_login);
     registrar.on_player(PlayerPhase::Login, story::personal_line::on_login);
@@ -110,6 +112,7 @@ fn build(registrar: &mut Registrar) {
     registrar.login_notify(BURST_RANK, pages::events_book::notify_all);
     registrar.login_notify(BURST_RANK, pages::schedule::notify_all);
     registrar.login_notify(BURST_RANK, pages::tea_party::notify);
+    registrar.login_notify(BURST_RANK, pages::assignments::notify);
     registrar.login_notify(TALK_RANK, talk::notify_all);
     registrar.login_notify(DAILY_TASK_RANK, daily::notify_all);
     registrar.login_notify(GIVING_RANK, giving::notify_all);
@@ -124,6 +127,9 @@ fn build(registrar: &mut Registrar) {
     registrar.on_event(pages::schedule::on_quest_changed);
     registrar.on_event(pages::schedule::on_parent_quest_changed);
     registrar.on_event(pages::tea_party::on_parent_quest_changed);
+    registrar.on_event(pages::assignments::on_parent_quest_changed);
+    registrar.on_event(pages::assignments::on_global_var_changed);
+    registrar.on_event(pages::assignments::on_player_event);
     registrar.on_event::<PlayerEvent>(on_player_event);
     registrar.on_event::<WallClockRewound>(vars::time::on_clock_rewound);
     registrar.on_request(vars::on_update_quest_var);

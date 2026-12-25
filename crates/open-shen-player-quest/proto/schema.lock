@@ -2,6 +2,8 @@
 message AnecdoteWishBin
   field 1 npc_id uint32 implicit
   field 2 made_at_ms uint64 implicit
+message AssignmentsBin
+  field 1 next_refresh_secs uint32 implicit
 message ChapterBin
   field 1 chapter_id uint32 implicit
   field 2 state uint32 implicit
