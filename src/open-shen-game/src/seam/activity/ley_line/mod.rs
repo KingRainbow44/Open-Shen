@@ -296,7 +296,8 @@ mod tests {
         ActivityTables, ConstValueRow, ConstValues, CountRange, DropEntry, DropRow, DropTables,
         DungeonRow, DungeonTables, ItemTables, LeyLineDifficultyRow, LeyLineDropItem,
         LeyLineReliquaryDropRow, LeyLineReliquaryRow, LeyLineScheduleRow, LeyLineTables, LocalTime,
-        MaterialRow, NewActivityRow, NewActivityType, ReliquaryRow, ResourcePack, Table, TypeName,
+        MaterialRow, NewActivityRow, NewActivityType, ReliquaryMainPropRow, ReliquaryRow,
+        ResourcePack, Table, TypeName,
     };
     use open_shen_types::{ClientSeq, DropId, ItemId, ItemType, Uid, UnixMillis};
     use open_shen_world_dungeon::{DungeonDef, DungeonScene};
@@ -417,12 +418,25 @@ mod tests {
             value: ["220007", "20", "", "", "", ""].map(String::from).to_vec(),
         };
 
-        let artifact = |id, rank_level| ReliquaryRow { id, rank_level, ..ReliquaryRow::default() };
+        // An artifact without a main stat to roll would refuse the whole drop.
+        let main_prop = ReliquaryMainPropRow {
+            id: 1,
+            prop_depot_id: 1,
+            weight: 1,
+            ..ReliquaryMainPropRow::default()
+        };
+        let artifact = |id, rank_level| ReliquaryRow {
+            id,
+            rank_level,
+            main_prop_depot_id: 1,
+            ..ReliquaryRow::default()
+        };
         let artifacts = vec![artifact(ItemId(ARTIFACT.0 - 100), 4), artifact(ARTIFACT, 5)];
 
         ItemTables {
             materials: Table::from_rows("materials", materials).unwrap(),
             reliquaries: Table::from_rows("artifacts", artifacts).unwrap(),
+            reliquary_main_props: Table::from_rows("main props", vec![main_prop]).unwrap(),
             const_values: ConstValues::from_rows("consts", vec![condense]).unwrap(),
             ..ItemTables::default()
         }
