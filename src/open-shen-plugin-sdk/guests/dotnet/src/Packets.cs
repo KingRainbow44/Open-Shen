@@ -2109,9 +2109,11 @@ public static class Packets
     public static readonly Packet SingleStartBrickBreakerReq = new("single_start_brick_breaker_req", 1716);
     public static readonly Packet SkyCrystalDetectorDataUpdateNotify = new("sky_crystal_detector_data_update_notify", 1400);
     public static readonly Packet SnezhnayaTrainCallReq = new("snezhnaya_train_call_req", 2017);
+    public static readonly Packet SnezhnayaTrainCallRsp = new("snezhnaya_train_call_rsp", 2503);
     public static readonly Packet SnezhnayaTrainSetDestinationReq = new("snezhnaya_train_set_destination_req", 2465);
     public static readonly Packet SnezhnayaTrainSetDestinationRsp = new("snezhnaya_train_set_destination_rsp", 2466);
     public static readonly Packet SnezhnayaTrainStateNotify = new("snezhnaya_train_state_notify", 2018);
+    public static readonly Packet SnezhnayaTrainTravelNotify = new("snezhnaya_train_travel_notify", 2502);
     public static readonly Packet SnowRaceHideSettleNotify = new("snow_race_hide_settle_notify", 2310);
     public static readonly Packet SorushTrialHitmanGallerySettleNotify = new("sorush_trial_hitman_gallery_settle_notify", 1401);
     public static readonly Packet SorushTrialPhotoMatchGallerySettleNotify = new("sorush_trial_photo_match_gallery_settle_notify", 1402);
