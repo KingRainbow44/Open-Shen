@@ -753,8 +753,9 @@ lua call here and the `ServerLuaTriggerEvent` executor use it, as official
 `handleAbilityLuaTriggerEvent` builds its groups with the same `getLuaCallScriptAndCtxVec`. A home
 gallery's control group is the furniture group its kind's `init` puts on the gallery (official
 `BaseHomeGallery::getControlGroupId`), so home galleries need nothing more.
-`CurRogueBossGroup` (the rogue event dungeons) and 7.2's `CurSceneMainControlGroup` and
-`LevelBankZoneContainsGroup` (no official 3.4 rule) still log and run nothing.
+`CurRogueBossGroup` (the rogue event dungeons) and 7.2's `CurSceneMainControlGroup` (no official
+3.4 rule) still log and run nothing. `LevelBankZoneContainsGroup` runs in every loaded group of the
+scene that defines the function (WLD-449).
 
 Tests, each seen failing on a `todo!()` stub first: resources
 `an_mp_play_group_row_reads_its_scrambled_groups_and_points_in_the_3_4_order` (the column);
