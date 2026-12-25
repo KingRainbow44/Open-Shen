@@ -156,10 +156,13 @@ pub(crate) const TRAIN_PATH_ON: u32 = 371200100;
 pub(crate) const TRAIN_PATH_ON_THROUGH: u32 = 371200101;
 /// The curve after `TRAIN_PATH_ON`, 100 m long.
 pub(crate) const TRAIN_PATH_FAR: u32 = 371200102;
+/// Ends at `NEAR_STATION`, 10 m past the end of `TRAIN_PATH`.
+pub(crate) const TRAIN_PATH_NEAR: u32 = 371200103;
 /// The end of `TRAIN_PATH`, of `TRAIN_PATH_FAR`, and one with a siding.
 pub(crate) const MID_STATION: u32 = 2;
 pub(crate) const FAR_STATION: u32 = 3;
 pub(crate) const SIDING_STATION: u32 = 5;
+pub(crate) const NEAR_STATION: u32 = 6;
 pub(crate) const SIDING: u32 = 371200115;
 /// Leads into `SIDING_STATION`, but has no points.
 pub(crate) const SIDING_ARRIVAL: u32 = 371200045;
@@ -834,6 +837,11 @@ fn snezhnaya_trains() -> SnezhnayaTrainTables {
         scene_id: BIG_WORLD,
         points: vec![Vec3::new(190.0, 0.0, 170.0), Vec3::new(290.0, 0.0, 170.0)],
     };
+    let path_near = SnezhnayaTrainPathRow {
+        id: TRAIN_PATH_NEAR,
+        scene_id: BIG_WORLD,
+        points: vec![Vec3::new(170.0, 0.0, 170.0), Vec3::new(180.0, 0.0, 170.0)],
+    };
     let siding = SnezhnayaTrainPathRow {
         id: SIDING,
         scene_id: BIG_WORLD,
@@ -853,6 +861,7 @@ fn snezhnaya_trains() -> SnezhnayaTrainTables {
         station(MID_STATION, TRAIN_PATH, 0),
         station(FAR_STATION, TRAIN_PATH_FAR, 0),
         station(SIDING_STATION, SIDING_ARRIVAL, SIDING),
+        station(NEAR_STATION, TRAIN_PATH_NEAR, 0),
     ];
     let ride = SnezhnayaTrainRideRow {
         group_id: GroupId(RIDE_GROUP),
@@ -866,7 +875,7 @@ fn snezhnaya_trains() -> SnezhnayaTrainTables {
         curves: ResourceTable::from_rows("SnezhnayaTrackToCurve.json", curves).unwrap(),
         paths: ResourceTable::from_rows(
             "SnezhnayaTrainCurves.json",
-            vec![path, path_on, path_far, siding],
+            vec![path, path_on, path_far, path_near, siding],
         )
         .unwrap(),
         stations: ResourceTable::from_rows("SnezhnayaTrainStationMap.json", stations).unwrap(),

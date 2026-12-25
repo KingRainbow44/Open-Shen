@@ -4171,13 +4171,14 @@ Crates: world-group (`region.rs`). Plans: 046. Milestones: M2, M5.
     the doll on two points; the shadows of dolls show on both walls. Build the sword instead: swords show.
 - [x] **WLD-464** A level bank also carries a group's own gadget: `ScriptLib.CarryGadget` puts it into the
   context player's bank, and the ability action `SpectacleBuildRecreateGadget` spawns it as the same
-  group member again, where the client puts it. The player keeps it while its group isn't loaded.
+  group member again, where the client puts it, in place of one a reload brought back. The player
+  keeps it while its group isn't loaded.
   `ScriptLib.PutBackGadget` frees the hands of whoever carries it, also from a timer or an unload.
   - crates: world-ability (`level_bank.rs`), world-gadget (`ability/set_down.rs`),
     script-world-gadget (`gadget/mod.rs`)
   - see also: WLD-450
   - unit-tested: world-gadget `a_carried_gadget_stands_in_its_group_again_where_the_client_puts_it`,
-    `a_gadget_still_on_the_ground_stays_where_it_is`,
+    `a_carried_gadget_replaces_the_one_that_stands_in_its_group_again`,
     `a_gadget_put_back_frees_the_hands_of_whoever_carries_it_and_no_others`; script-world-gadget
     `put_back_gadget_needs_no_player_and_answers_0_for_one_nobody_carries`
   - partial: the lotus / the scenery parts and the talking statues of Chenyu Vale, which no group
@@ -4185,6 +4186,8 @@ Crates: world-group (`region.rs`). Plans: 046. Milestones: M2, M5.
   - [ ] **In-game:** `tp @s 2352 331 1687 3` during quest step 7110213: take the lotus with T; it
     vanishes and E turns into setting it down. Set it down between two dark lights; it lands there,
     both light up and it can be taken again.
+  - [ ] **In-game:** in that quest step, take the lotus, fly out of its sight for half a minute and come
+    back; it stands at its first place again, your hands are free and it can be taken again.
   - [ ] **In-game:** at the broken water wheel of group 133404198, pick a node up and wait 15 s; it lies
     in its place again and can be picked up at once, without a relog.
     - FAIL 2026-12-25 WLD-464: refused until a relog, the node still filled the player's hands; it no longer does, to be run again.
@@ -9542,7 +9545,7 @@ Crates: world-ability (`exec/`, `values.rs`). Plans: 045 (S1 to S3). Milestones:
 - [x] **CMB-181** The train map's "Travel to Target Station" (`SnezhnayaTrainSetDestinationReq`, 7.3 7096, answered on 4128) sends the player's called train to the picked station: it leaves from where it stands, or from where it is when it already runs, on the path the client found, and the client drives it as in CMB-180. The map learns where the train stands from `SnezhnayaTrainTravelNotify`: on a call, at each station of a ride, at its end and after loading a scene. Without a called train, or on a path the train isn't on or the pack doesn't know, the reply is `FAIL` and the client says the train cannot travel now.
   - plan: 045 ("Train travel")
   - crates: world-gadget (`snezhnaya_train/travel.rs`, `snezhnaya_train/station.rs`)
-  - unit-tested: world-gadget `the_callers_train_leaves_from_where_it_stands_on_the_requested_lines`, `a_train_under_way_turns_to_a_new_line_from_the_place_it_has_reached`, `a_path_the_train_cannot_take_is_refused_and_leaves_it_standing`, `a_path_padded_with_empty_lines_is_refused`, `a_player_sends_only_their_own_train`, `a_call_tells_the_map_the_station_its_last_curve_ends_at`, `a_call_to_a_station_with_a_siding_parks_the_train_there`, `a_ride_reports_each_station_and_stops_at_the_target`, `a_ride_past_a_station_counts_it_as_passed`, `the_caller_hears_of_the_train_again_after_the_scene_loaded`
+  - unit-tested: world-gadget `the_callers_train_leaves_from_where_it_stands_on_the_requested_lines`, `a_train_under_way_turns_to_a_new_line_from_the_place_it_has_reached`, `a_path_the_train_cannot_take_is_refused_and_leaves_it_standing`, `a_path_padded_with_empty_lines_is_refused`, `a_player_sends_only_their_own_train`, `a_call_tells_the_map_the_station_its_last_curve_ends_at`, `a_call_to_a_station_with_a_siding_parks_the_train_there`, `a_ride_reports_each_station_and_stops_at_the_target`, `a_ride_past_a_station_counts_it_as_passed`, `a_station_listed_twice_in_a_row_is_reported_once`, `stations_close_together_are_reported_once_per_place_in_the_list`, `the_caller_hears_of_the_train_again_after_the_scene_loaded`
   - partial: with several stops picked the train waits at the first one (the server never raises `SGV_MoveToNextGraph`)
   - see also: CMB-173, CMB-180
   - [ ] **In-game:** call the train at a call point of Snezhnograd Central, board it, open the train map, pick Rankova and press Travel to Target Station; the train leaves without a jump, carries you there and stops at the platform.

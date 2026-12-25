@@ -144,6 +144,8 @@ pub(crate) fn on_scene_init_finished(world: &mut World, event: &SceneInitFinishe
 }
 
 /// The first station not yet passed whose curve ends where the train is, and that end.
+///
+/// The station it passed last may be listed again, and we don't report it twice.
 fn reached_station(
     world: &World,
     scene_id: SceneId,
@@ -152,12 +154,15 @@ fn reached_station(
     pos: Vec3,
 ) -> Option<(u32, Vec3)> {
     let trains = &world.resource::<GameData>().0.gadget().snezhnaya_trains;
-    let stations = &travel.station_id_list;
-    let passed = last_station(travel);
-    let passed = passed.and_then(|last| stations.iter().position(|id| *id == last));
-    let ahead = stations.iter().skip(passed.map_or(0, |at| at + 1));
+    let last = last_station(travel);
 
-    ahead.copied().find_map(|id| {
+    // Each report uses up its place in the list, or two close stations take turns forever.
+    let mut ahead = travel.station_id_list.iter().copied();
+    for passed in &travel.passed_station_id_list {
+        ahead.find(|id| id == passed);
+    }
+
+    ahead.filter(|id| Some(*id) != last).find_map(|id| {
         let stop = stop_on(trains, scene_id, trains.stations.get(id)?, state)?;
 
         (stop.distance(pos) <= AT_STATION_M).then_some((id, stop))
@@ -239,8 +244,8 @@ mod tests {
     use crate::snezhnaya_train::ride::shown_state;
     use crate::snezhnaya_train::travel::on_set_destination;
     use crate::testing::{
-        BIG_WORLD, FAR_STATION, GUEST, Harness, MID_STATION, OWNER, SIDING, SIDING_ARRIVAL,
-        SIDING_STATION, TRAIN_PATH, TRAIN_PATH_FAR, TRAIN_PATH_ON,
+        BIG_WORLD, FAR_STATION, GUEST, Harness, MID_STATION, NEAR_STATION, OWNER, SIDING,
+        SIDING_ARRIVAL, SIDING_STATION, TRAIN_PATH, TRAIN_PATH_FAR, TRAIN_PATH_NEAR, TRAIN_PATH_ON,
     };
 
     const AT: Vec3 = Vec3::new(150.0, 0.0, 150.0);
@@ -282,7 +287,10 @@ mod tests {
             sent_ms: None,
         };
         let req = SnezhnayaTrainSetDestinationReq {
-            route_line_list: vec![line(&[TRAIN_PATH, TRAIN_PATH_ON, TRAIN_PATH_FAR])],
+            route_line_list: vec![
+                line(&[TRAIN_PATH, TRAIN_PATH_ON, TRAIN_PATH_FAR]),
+                line(&[TRAIN_PATH_NEAR]),
+            ],
             station_id_list: stations.to_vec(),
             target_station_id: FAR_STATION,
             source_id: 3,
@@ -386,6 +394,52 @@ mod tests {
         let at_the_middle: &[u32] = &[MID_STATION];
         assert_eq!(passed, [&[], at_the_middle]);
         assert_eq!(sent[1].1.state, SnezhnayaTrainTravelState::RUNNING);
+    }
+
+    #[test]
+    fn a_station_listed_twice_in_a_row_is_reported_once() {
+        let (mut harness, train) = called_on(TRAIN_PATH_ON);
+        harness.sent::<SnezhnayaTrainTravelNotify>();
+
+        ride_to_the_far_station(&mut harness, &[MID_STATION, MID_STATION, FAR_STATION]);
+        drive(&mut harness, train, MID_STOP);
+        harness.tick();
+
+        let sent = harness.sent::<SnezhnayaTrainTravelNotify>();
+        let passed: Vec<&[u32]> = sent
+            .iter()
+            .map(|(_, notify)| notify.passed_station_id_list.as_slice())
+            .collect();
+        let at_the_middle: &[u32] = &[MID_STATION];
+        assert_eq!(passed, [&[], at_the_middle]);
+    }
+
+    #[test]
+    fn stations_close_together_are_reported_once_per_place_in_the_list() {
+        let (mut harness, train) = called_on(TRAIN_PATH_ON);
+        harness.sent::<SnezhnayaTrainTravelNotify>();
+        let listed = [MID_STATION, NEAR_STATION, MID_STATION, FAR_STATION];
+
+        ride_to_the_far_station(&mut harness, &listed);
+        drive(&mut harness, train, MID_STOP);
+        for _ in &listed {
+            harness.tick();
+        }
+
+        let sent = harness.sent::<SnezhnayaTrainTravelNotify>();
+        let passed: Vec<&[u32]> = sent
+            .iter()
+            .map(|(_, notify)| notify.passed_station_id_list.as_slice())
+            .collect();
+        assert_eq!(passed, [&[], &listed[..1], &listed[..2], &listed[..3]]);
+
+        drive(&mut harness, train, FAR_STOP);
+        let arrived = (
+            SnezhnayaTrainTravelState::STOPPED,
+            FAR_STATION,
+            listed.to_vec(),
+        );
+        assert_eq!(told(&mut harness), arrived);
     }
 
     #[test]
