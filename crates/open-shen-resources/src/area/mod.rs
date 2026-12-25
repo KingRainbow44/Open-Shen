@@ -140,7 +140,7 @@ use crate::excel::watcher::{
     WorldWatcherRow,
 };
 use crate::excel::{UnknownField, warn_unknown};
-use crate::json::{Presence, read_dir, read_json, read_rows};
+use crate::json::{Presence, read_dir, read_each, read_rows};
 use crate::mode::mode_or_closed;
 use crate::pack::{Depth, PackDir};
 use crate::server::avatar::card_change::AvatarCardChangeRow;
@@ -2747,7 +2747,10 @@ fn scene_points(load: &mut AreaLoad) -> ScenePointFiles {
 }
 
 /// Every `Scripts/Scene/**/scene<N><suffix>` file by scene. None without `Scripts/Scene`.
-fn scene_files<T: DeserializeOwned>(load: &mut AreaLoad, suffix: &str) -> HashMap<SceneId, T> {
+fn scene_files<T: DeserializeOwned + Send>(
+    load: &mut AreaLoad,
+    suffix: &str,
+) -> HashMap<SceneId, T> {
     let mut files = HashMap::new();
     if !load.pack.exists(SCENE_SCRIPTS_DIR) {
         debug!("{SCENE_SCRIPTS_DIR}: not in the pack, no scene<N>{suffix} files");
@@ -2762,14 +2765,20 @@ fn scene_files<T: DeserializeOwned>(load: &mut AreaLoad, suffix: &str) -> HashMa
             Vec::new()
         });
 
-    for name in names {
-        let file = name.rsplit('/').next().unwrap_or(&name);
-        let Some(scene) = scene_of_file(file, suffix) else {
-            warn!("{SCENE_SCRIPTS_DIR}/{name}: not scene<N>{suffix}, skipped");
-            continue;
-        };
+    let (scenes, paths): (Vec<SceneId>, Vec<String>) = names
+        .iter()
+        .filter_map(|name| {
+            let file = name.rsplit('/').next().unwrap_or(name);
+            let scene = scene_of_file(file, suffix);
+            if scene.is_none() {
+                warn!("{SCENE_SCRIPTS_DIR}/{name}: not scene<N>{suffix}, skipped");
+            }
 
-        match read_json(load.pack, &format!("{SCENE_SCRIPTS_DIR}/{name}")) {
+            Some((scene?, format!("{SCENE_SCRIPTS_DIR}/{name}")))
+        })
+        .unzip();
+    for (scene, read) in scenes.into_iter().zip(read_each(load.pack, &paths)) {
+        match read {
             Ok(parsed) => {
                 files.insert(scene, parsed);
             }

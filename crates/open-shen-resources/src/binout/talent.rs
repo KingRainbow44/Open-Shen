@@ -5,7 +5,7 @@ use serde::Deserialize;
 use tracing::debug;
 
 use crate::error::PackError;
-use crate::json::read_json;
+use crate::json::read_each;
 use crate::pack::{Depth, PackDir, join};
 
 const TALENT_DIR: &str = "BinOutput/Talent";
@@ -172,8 +172,9 @@ impl OpenConfigTable {
 
         let mut files = Vec::new();
         let mut errors = Vec::new();
-        for name in names {
-            match read_json(pack, &join(TALENT_DIR, &name)) {
+        let paths: Vec<String> = names.iter().map(|name| join(TALENT_DIR, name)).collect();
+        for read in read_each(pack, &paths) {
+            match read {
                 Ok(file) => files.push(file),
                 Err(error) => errors.push(error),
             }

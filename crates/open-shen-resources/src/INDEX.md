@@ -568,7 +568,8 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   language, else its least alias), `prefixed` (every name of a kind by prefix, for completion);
   rows of an unknown kind are dropped, and a pack before `format_minor` 25 logs a warning;
   `Lang` to and from the i18n `Locale`.
-- `json.rs`: `read_json`, `read_rows` with `Presence`, and `read_dir` for overlay directories.
+- `json.rs`: `read_json`, `read_rows` with `Presence`, `read_each` for many files side by side, and
+  `read_dir` for overlay directories.
 - `lib.rs`: Re-exports only.
 - `mode.rs`: `mode_or_closed`, which closes an optional mode with one warning when its tables do not
   fit the server, so an older pack still loads.
@@ -583,7 +584,8 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
 - `pack/manifest.rs`: `PackManifest` and `PACK_FORMAT`, the `pack.toml` format major pin; parse
   errors carry line and column. `ClientCodec`, a `client_version`'s protocol codec name (`v72`).
 - `pack/mod.rs`: `PackDir` over `PackSource` (directory or zip): opens and validates the pack,
-  `exists`, `read_scripts` (side by side from a directory; a missing folder reads as none) and
+  `exists`, `side_by_side` (many files on many threads, in order; one thread for a zip),
+  `read_scripts` through it (a missing folder reads as none) and
   `scene_meta_scripts` (only `Scene/<id>/scene<id>.lua` of those, as `SceneMetaScript`), file reads and listings that refuse
   paths leaving the pack root and read the plugin overlays under `Server/`.
 - `quest.rs`: `QuestTables` and its loader: `subs_of`, `accept_candidates`,
