@@ -5495,6 +5495,8 @@ Crates: world-gadget (`chest/mod.rs`, `loot/trifle.rs`), game seam (`interact.rs
     it takes 20 material and 5% energy, lifts the door and ends the step.
   - [ ] **In-game:** build eight cubes in one area; the first gives way to the eighth, and the seven
     left stand after a relog. Remove one on the map; it is gone and gives 20 material.
+    - FAIL 2026-12-25 tester-4: 0 of 4 cubes stood after a relog, all refunded. The server read the
+      request's flag the wrong way round: the 7.3 client sets it for a build that does not stay.
   - [ ] **In-game:** after step `701118`, build the heat source and pick up its flame.
   - [ ] **In-game:** after main 7012, build two link mechanisms and ride between them, then launch off
     a platform and use the grappling gun.

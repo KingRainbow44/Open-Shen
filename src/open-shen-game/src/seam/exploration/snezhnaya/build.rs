@@ -100,7 +100,8 @@ fn build(
         pos,
         rot,
         built_at: world.resource::<WallClock>().now(),
-        is_persistent: req.is_persistent && site.dungeon.is_none(),
+        // Misnamed on the wire: the client sets it for a build that does *not* stay.
+        is_persistent: !req.is_persistent && site.dungeon.is_none(),
     };
 
     let follow = follow_values(&req.server_global_value_list);
@@ -267,7 +268,7 @@ fn info(
         creator_nickname: card.nickname,
         creator_profile_picture: card.profile_picture,
         create_time: u32::try_from(creature.built_at.0 / 1000).unwrap_or(u32::MAX),
-        is_persistent: creature.is_persistent,
+        is_persistent: !creature.is_persistent,
         ..IceCreatureGadgetInfo::default()
     }
 }
@@ -427,7 +428,7 @@ mod tests {
                 pos: Some(to_vector(AT)),
                 rot: Some(to_vector(Vec3::default())),
                 replaced_guid_list: replaced.to_vec(),
-                is_persistent,
+                is_persistent: !is_persistent,
                 ..IceCreatureBuildReq::default()
             };
 
@@ -559,7 +560,9 @@ mod tests {
     #[test]
     fn a_persistent_creature_stands_again_as_its_builder_returns() {
         let mut harness = Harness::new();
-        let guid = Guid(harness.build(true, &[]).gadget_info.unwrap().guid);
+        let info = harness.build(true, &[]).gadget_info.unwrap();
+        assert!(!info.is_persistent, "the wire flag is set on passing ones");
+        let guid = Guid(info.guid);
         let gadget = gadgets(&mut harness.world, OWNER)[&guid];
         harness.raise(LeftScene { uid: OWNER, scene_id: SceneId(3) });
         assert_eq!(harness.standing(), [guid]);
