@@ -61,4 +61,5 @@ settle, the season's record with its round rewards, and the save parts.
   a won act moving it on, the alternates offered after it; the `RoleCombat` player component.
 - `src/schedule.rs`: `season_at` and `CurrentSeason`, the shared season rule over the client table.
 - `src/testing.rs`: Test-only Theater tables and `Harness`: one player owning two avatars.
+- `src/watchers.rs`: `ROLE_COMBAT_FINISH_ROUND` for player-watcher, at each won round and as a run ends.
 - `src/wire.rs`: The run (312) and the season (163) as the client reads them.

@@ -963,6 +963,7 @@ pub(crate) static HANDLERS: &[TriggerHandler] = &[
     recovered_leaf(T::GcgPveInfiniteScroeReach),
     recovered_leaf(T::GcgPvePuzzleWin),
     recovered_client(T::RoleCombatOpenShop),
+    recovered_leaf(T::RoleCombatFinishRound),
     recovered_client(T::RoleCombatOpenBuildEventDetail),
     recovered_client(T::CharMasterOpenDetailPage),
     recovered_client(T::OpenTeamSideSelectDialog),

@@ -555,6 +555,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **QST 9.20** World watchers: the Valiant Chronicles (3 tests): QST-318
 - [ ] **QST 9.19** Client-reported watchers (1 test): QST-147
 - [ ] **QST 9.22** Watcher triggers: items, logins, world level and quests (2 tests): QST-165, QST-239
+- [ ] **QST 9.25** Watcher kinds reported by other features (1 test): QST-334
 - [ ] **QST 9.27** The Archive (codex) (4 tests): QST-190, QST-194, QST-268, QST-293
 - [ ] **FEA 10.1** Wishes (6 tests): FEA-15, FEA-17, FEA-19
 - [ ] **FEA 10.4** Top-up and recharge (1 test): FEA-295

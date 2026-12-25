@@ -12344,6 +12344,20 @@ Crates: player-watcher (`table/mod.rs`), with the owning feature crates. Plans: 
   - crates: feature-role-combat (`fight/target.rs`, `fight/mod.rs`, `fight/settle.rs`), resources (`excel/role_combat.rs`), game (`seam/role_combat/mod.rs`)
   - see also: FUT-11
   - [ ] **In-game:** with a run going, start an act whose event page lists a reaction target (reroll by `rolecombat reset @<uid>` and a new cast pick if none does), trigger that reaction its count of times and win the act; the act end page shows the target as done with its coin added, and one short of the count shows it not done with no coin for it. Then reach the count in an act, lose it, retry and win with fewer reactions; the target reads not done.
+- [x] **QST-334** `ROLE_COMBAT_FINISH_ROUND`: a round of the Imaginarium Theater won counts at once for the three "Opening Night"
+  achievements (82210 to 82212, rounds 3, 6 and 8), and for the battle pass's Theater mission of each season
+  ("Complete the Act 8 Performance Challenge in Imaginarium Theater and finalize") as a run that won 8 rounds
+  ends, by its last act or by "End Performance".
+  - crates: player-watcher (`table/mod.rs`), feature-role-combat (`watchers.rs`)
+  - plan: 082
+  - unit-tested: feature-role-combat
+    `a_won_round_counts_at_once_and_for_the_battle_pass_once_the_run_ends`,
+    `a_run_ended_short_of_the_round_or_past_it_counts_only_when_it_got_there`
+  - partial: the second param read as "once the run ends" / the third, 1 on the passes since 6.2, whose text is
+    the same, isn't read
+  - [ ] **In-game:** with battle pass season 7300 running, on a difficulty of 10 acts, win acts 1 to 8 (`rolecombat win
+    @<uid>` in each); achievement "Opening Night" completes and mission 40412 stays open. End the performance; the
+    mission reads 1/1.
 
 ### 9.26 Achievements
 Crates: feature-achievement (`achievement/`), player-watcher. Plans: 067. Milestone: M8.

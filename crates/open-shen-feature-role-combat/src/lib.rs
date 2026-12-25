@@ -11,6 +11,7 @@ mod run;
 mod schedule;
 #[cfg(test)]
 mod testing;
+mod watchers;
 mod wire;
 
 use open_shen_ecs::prelude::*;
@@ -59,6 +60,7 @@ pub const PLUGIN: Plugin = Plugin { name: "feature-role-combat", api: 1, build }
 
 fn build(r: &mut Registrar) {
     r.add(open_shen_player_core::PLUGIN);
+    r.add(open_shen_player_watcher::PLUGIN);
     r.persist(persist::RUN);
     r.persist(persist::RECORD);
     r.persist(echo::persist::ECHO);
