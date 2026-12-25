@@ -432,6 +432,8 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
   nothing), `on_account` (`QuestAbyssWarAccountReq`, the account values in
   `QuestAbyssWarAccountRsp`), and `QuestAbyssWarDataNotify` with the state and account lists whole,
   in the login burst (`notify_all`) and after each write (`notify_changed`).
+- `pages/assignments.rs`: The Secret Tsarist Assignments: which of the 18 a player may take, the wait for the next week,
+  the page's `ReputationSnezInfoNotify` and the `player-quest/assignments` save part.
 - `pages/bargain.rs`: Bargains after official `Bargain`, runtime only: `Bargains`, `start` (expected
   price and mood drawn from the row, `BargainStartNotify`), `stop`, pure `offer` (official
   `offerPrice`), `BargainOfferPriceReq` (404, 405, the item paid on a win, content `BARGAIN_SUCC` or
@@ -451,7 +453,7 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
   407 when it has none), the unlock word action, `ParentQuestInferenceDataNotify`, `pages_proto`,
   `clear` on finish, and the three request handlers `on_interpret`, `on_associate`, `on_submit`
   for `handlers.rs` to register.
-- `pages/mod.rs`: Quest page module list: Abyss war, bargains, checks, event stories, the evidence book,
+- `pages/mod.rs`: Quest page module list: Abyss war, assignments, bargains, checks, event stories, the evidence book,
   deductions, renames, scene variables and tea parties.
 - `pages/rename.rs`: `QuestRenameAvatarReq` (official `onQuestRenameAvatarReq`: `check` refuses in
   `checkQuestAvatarRename`'s order, `is_check` only checks, the response echoes the untrimmed

@@ -253,6 +253,12 @@ message TeaPartiesBin {
   uint64 next_invite_ms = 4;
 }
 
+// The `player-quest/assignments` part.
+message AssignmentsBin {
+  // Unix seconds from which the next assignment may come.
+  uint32 next_refresh_secs = 1;
+}
+
 // The `player-quest/schedule` part, missing until the schedule page opens.
 message QuestScheduleBin {
   ScheduleRunBin run = 1;

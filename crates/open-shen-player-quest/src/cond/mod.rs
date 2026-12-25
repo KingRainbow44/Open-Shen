@@ -241,6 +241,10 @@ pub(crate) static CONDS: &[CondHandler] = &[
         QuestCondType::PlayerTeamNotContainsAvatar,
         player::player_team_not_contains_avatar,
     ),
+    recovered(
+        QuestCondType::ReputationSnezTaskActive,
+        crate::pages::assignments::is_given,
+    ),
 ];
 
 pub fn cond_handler(kind: QuestCondType) -> Option<&'static CondHandler> {
@@ -448,7 +452,7 @@ mod tests {
     ];
 
     /// Post-3.4 rows recovered from the client's talk cond evaluator, or from their content sibling.
-    const RECOVERED_CONDS: [QuestCondType; 20] = [
+    const RECOVERED_CONDS: [QuestCondType; 21] = [
         QuestCondType::PackHaveAnyItem,
         QuestCondType::StateInterval,
         QuestCondType::ItemNumEqual,
@@ -469,6 +473,7 @@ mod tests {
         QuestCondType::PlayerCurrentNotAvatar,
         QuestCondType::PlayerTeamContainsAvatar,
         QuestCondType::PlayerTeamNotContainsAvatar,
+        QuestCondType::ReputationSnezTaskActive,
     ];
 
     /// Rows over feature-exploration's records.

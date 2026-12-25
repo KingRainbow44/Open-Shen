@@ -420,6 +420,8 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
 - `excel/quest/anecdote.rs`: `AnecdoteRow` (`AnecdoteExcelConfigData`, the id from the 7.2 column
   `EPKOBMEGGPJ`), `AnecdoteAreaRow` (`AnecdoteAreaExcelConfigData`, `areaId`) and `AnecdoteRules` (the
   wish cooldown, stamp count and reward of `AnecdoteConstExcelConfigData`).
+- `excel/quest/assignment.rs`: `AssignmentTables`, the three `ReputationSnez*ExcelConfigData` tables of the
+  Secret Tsarist Assignments: the quests, their parts, and `AssignmentRules` (two story vars, the refresh policy).
 - `excel/quest/bargain.rs`: `BargainRow`, the fields official `Bargain` reads; its deduction is read
   from one of 7.2's two scrambled keys, equal on every row.
 - `excel/quest/check.rs`: `QuestCheckRow` and `QuestCheckBonusRow` (the 7.2 quest checks and

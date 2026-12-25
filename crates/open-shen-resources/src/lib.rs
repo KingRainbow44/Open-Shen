@@ -409,6 +409,9 @@ pub use excel::player::{
 };
 pub use excel::quest::abyss_war::AbyssWarLevelRow;
 pub use excel::quest::anecdote::{AnecdoteAreaRow, AnecdoteRow, AnecdoteRules};
+pub use excel::quest::assignment::{
+    AssignmentRow, AssignmentRules, AssignmentStageRow, AssignmentTables,
+};
 pub use excel::quest::bargain::BargainRow;
 pub use excel::quest::check::{
     CheckBonusCondType, QuestCheckBonusCond, QuestCheckBonusRow, QuestCheckRow,
