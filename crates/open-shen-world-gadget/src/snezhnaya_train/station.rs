@@ -17,28 +17,28 @@ use super::{SnezhnayaTrain, callers_train, scene_id_of};
 
 /// A train this close to the end of a station's curve has reached the station.
 const AT_STATION_M: f32 = 30.0;
-/// Official parks a train at the second point of a siding.
-const SIDING_POINT: u32 = 1;
 
 /// The last word the caller's client got, which it forgets with the scene.
 #[derive(Component, Clone, Debug, PartialEq)]
 pub(super) struct TrainTravel(SnezhnayaTrainTravelNotify);
 
-/// The state of a train called to a station with a siding, where it waits off the line.
+/// The state of a train called to a station with a siding, at rest at its end.
+///
+/// Official lets it roll in, but its client reports no place on a siding.
 pub(super) fn on_siding(
     trains: &SnezhnayaTrainTables,
     scene_id: SceneId,
     called: &SnezhnayaTrainState,
 ) -> Option<SnezhnayaTrainState> {
     let station = trains.station_on(scene_id, last_curve(called))?;
-    if station.siding == 0 {
-        return None;
-    }
+    let points = trains.path_in(scene_id, station.siding)?;
+    let last_stretch = points.len().checked_sub(2)?;
 
     Some(SnezhnayaTrainState {
         start_time: called.start_time,
         route_id: station.siding,
-        point_index: SIDING_POINT,
+        point_index: u32::try_from(last_stretch).ok()?,
+        route_progress: 1.0,
         is_started: true,
         ..SnezhnayaTrainState::default()
     })
@@ -97,18 +97,19 @@ pub(super) fn set_off(world: &mut World, train: Entity, req: &SnezhnayaTrainSetD
 pub(crate) fn follow_rides(world: &mut World) {
     let mut trains = world.query::<(Entity, &SnezhnayaTrain, &TrainTravel, &Transform, &InScene)>();
     let running = SnezhnayaTrainTravelState::RUNNING;
-    let reached: Vec<(Entity, u32)> = trains
+    let reached: Vec<(Entity, u32, Vec3)> = trains
         .iter(world)
         .filter(|(_, _, travel, ..)| travel.0.state == running)
         .filter_map(|(entity, train, travel, at, scene)| {
             let scene_id = scene_id_of(world, scene.scene)?;
-            let station = reached_station(world, scene_id, &train.state, &travel.0, at.pos)?;
+            let (station, stop) =
+                reached_station(world, scene_id, &train.state, &travel.0, at.pos)?;
 
-            Some((entity, station))
+            Some((entity, station, stop))
         })
         .collect();
 
-    for (train, station) in reached {
+    for (train, station, stop) in reached {
         let Some(before) = world.get::<TrainTravel>(train).cloned() else {
             continue;
         };
@@ -118,11 +119,11 @@ pub(crate) fn follow_rides(world: &mut World) {
 
         let before = before.0;
         let has_arrived = station == before.target_station_id;
-        notify.state = if has_arrived {
-            SnezhnayaTrainTravelState::STOPPED
-        } else {
-            running
-        };
+        notify.state = running;
+        if has_arrived {
+            notify.state = SnezhnayaTrainTravelState::STOPPED;
+            notify.pos = Some(to_vector(stop));
+        }
         notify.station_id_list = before.station_id_list;
         notify.passed_station_id_list = before.passed_station_id_list;
         notify.passed_station_id_list.push(station);
@@ -142,25 +143,24 @@ pub(crate) fn on_scene_init_finished(world: &mut World, event: &SceneInitFinishe
     }
 }
 
-/// The first station not yet passed whose curve ends where the train is.
+/// The first station not yet passed whose curve ends where the train is, and that end.
 fn reached_station(
     world: &World,
     scene_id: SceneId,
     state: &SnezhnayaTrainState,
     travel: &SnezhnayaTrainTravelNotify,
     pos: Vec3,
-) -> Option<u32> {
+) -> Option<(u32, Vec3)> {
     let trains = &world.resource::<GameData>().0.gadget().snezhnaya_trains;
     let stations = &travel.station_id_list;
     let passed = last_station(travel);
     let passed = passed.and_then(|last| stations.iter().position(|id| *id == last));
     let ahead = stations.iter().skip(passed.map_or(0, |at| at + 1));
 
-    ahead.copied().find(|id| {
-        let station = trains.stations.get(*id);
-        let stop = station.and_then(|station| stop_on(trains, scene_id, station, state));
+    ahead.copied().find_map(|id| {
+        let stop = stop_on(trains, scene_id, trains.stations.get(id)?, state)?;
 
-        stop.is_some_and(|stop| stop.distance(pos) <= AT_STATION_M)
+        (stop.distance(pos) <= AT_STATION_M).then_some((id, stop))
     })
 }
 
@@ -236,6 +236,7 @@ mod tests {
     use open_shen_world_ability::PlayerTrainCalled;
 
     use super::*;
+    use crate::snezhnaya_train::ride::shown_state;
     use crate::snezhnaya_train::travel::on_set_destination;
     use crate::testing::{
         BIG_WORLD, FAR_STATION, GUEST, Harness, MID_STATION, OWNER, SIDING, SIDING_ARRIVAL,
@@ -244,6 +245,7 @@ mod tests {
 
     const AT: Vec3 = Vec3::new(150.0, 0.0, 150.0);
     const MID_STOP: Vec3 = Vec3::new(170.0, 0.0, 170.0);
+    const SIDING_END: Vec3 = Vec3::new(160.0, 0.0, 145.0);
     const FAR_STOP: Vec3 = Vec3::new(290.0, 0.0, 170.0);
 
     fn line(route_ids: &[u32]) -> SnezhnayaTrainRouteLine {
@@ -326,10 +328,12 @@ mod tests {
         let state = harness.world.get::<SnezhnayaTrain>(train).unwrap();
         let state = state.state.clone();
         assert_eq!((state.route_id, state.point_index), (SIDING, 1));
+        assert_eq!(state.route_progress, 1.0);
         assert!(state.is_started && state.route_line_list.is_empty());
         let at = harness.world.get::<Transform>(train).unwrap().pos;
-        assert_eq!(at, Vec3::new(160.0, 0.0, 130.0));
+        assert_eq!(at, SIDING_END);
         assert_eq!(told(&mut harness).1, SIDING_STATION);
+        assert_eq!(shown_state(&harness.world, train), Some(state));
     }
 
     #[test]
@@ -353,10 +357,15 @@ mod tests {
         drive(&mut harness, train, MID_STOP);
         assert!(harness.sent::<SnezhnayaTrainTravelNotify>().is_empty());
 
-        drive(&mut harness, train, FAR_STOP);
-        let passed = vec![MID_STATION, FAR_STATION];
-        let arrived = (SnezhnayaTrainTravelState::STOPPED, FAR_STATION, passed);
-        assert_eq!(told(&mut harness), arrived);
+        drive(&mut harness, train, FAR_STOP - Vec3::new(25.0, 0.0, 0.0));
+        let sent = harness.sent::<SnezhnayaTrainTravelNotify>();
+        let [(_, arrived)] = sent.as_slice() else {
+            panic!("one notify at the end: {sent:?}");
+        };
+        assert_eq!(arrived.state, SnezhnayaTrainTravelState::STOPPED);
+        assert_eq!(arrived.target_station_id, FAR_STATION);
+        assert_eq!(arrived.passed_station_id_list, [MID_STATION, FAR_STATION]);
+        assert_eq!(arrived.pos, Some(to_vector(FAR_STOP)));
 
         harness.tick();
         assert!(harness.sent::<SnezhnayaTrainTravelNotify>().is_empty());

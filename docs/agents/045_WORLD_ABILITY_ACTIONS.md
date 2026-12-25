@@ -870,7 +870,8 @@ whose arrival curve (`SnezhnayaTrainStationMapConfigData`) the call ends with, `
 stations of the request once the train leaves, the one it leaves first and as passed, each station
 it comes within 30 m of, `STOPPED` at the target, and the last one again after `SceneInitFinished`,
 since the client drops it with the scene. A call to a station with a siding (1, 5 and 9) puts the
-train on the siding's second point, without lines, as official does.
+train at the siding's end, without lines. Official puts it on the second point and lets it roll in,
+but the client reports no place while it rolls there, so it would roll in again after each load.
 
 - Tests: the departure and its reply, a turn while under way, each refusal, a guest without a train.
 - Not built: going on after a stop between (when official raises `SGV_MoveToNextGraph` is unknown),
