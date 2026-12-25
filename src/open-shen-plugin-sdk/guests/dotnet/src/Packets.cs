@@ -1843,6 +1843,7 @@ public static class Packets
     public static readonly Packet RemoveRandTaskInfoNotify = new("remove_rand_task_info_notify", 1228);
     public static readonly Packet ReplayCustomDungeonReq = new("replay_custom_dungeon_req", 1962);
     public static readonly Packet ReplayCustomDungeonRsp = new("replay_custom_dungeon_rsp", 1963);
+    public static readonly Packet ReputationSnezInfoNotify = new("reputation_snez_info_notify", 2521);
     public static readonly Packet RequestLiveInfoRsp = new("request_live_info_rsp", 1229);
     public static readonly Packet ReserveRogueDiaryAvatarReq = new("reserve_rogue_diary_avatar_req", 1230);
     public static readonly Packet ResetReliquaryEquipPlanReq = new("reset_reliquary_equip_plan_req", 2387);
@@ -2124,6 +2125,7 @@ public static class Packets
     public static readonly Packet SingleRestartBrickBreakerReq = new("single_restart_brick_breaker_req", 1399);
     public static readonly Packet SingleStartBrickBreakerReq = new("single_start_brick_breaker_req", 1716);
     public static readonly Packet SkyCrystalDetectorDataUpdateNotify = new("sky_crystal_detector_data_update_notify", 1400);
+    public static readonly Packet SnezhnayaBookGreyAreaNotify = new("snezhnaya_book_grey_area_notify", 2522);
     public static readonly Packet SnezhnayaTrainCallReq = new("snezhnaya_train_call_req", 2017);
     public static readonly Packet SnezhnayaTrainCallRsp = new("snezhnaya_train_call_rsp", 2503);
     public static readonly Packet SnezhnayaTrainSetDestinationReq = new("snezhnaya_train_set_destination_req", 2465);
@@ -2305,6 +2307,9 @@ public static class Packets
     public static readonly Packet TowerSurrenderRsp = new("tower_surrender_rsp", 1516);
     public static readonly Packet TowerTeamSelectReq = new("tower_team_select_req", 1517);
     public static readonly Packet TowerTeamSelectRsp = new("tower_team_select_rsp", 1518);
+    public static readonly Packet TpsGlassesChatDataNotify = new("tps_glasses_chat_data_notify", 2523);
+    public static readonly Packet TpsGlassesChatUpdateReq = new("tps_glasses_chat_update_req", 2524);
+    public static readonly Packet TpsGlassesChatUpdateRsp = new("tps_glasses_chat_update_rsp", 2525);
     public static readonly Packet TransToVirtualPointReq = new("trans_to_virtual_point_req", 2441);
     public static readonly Packet TreasureMapBonusChallengeNotify = new("treasure_map_bonus_challenge_notify", 1519);
     public static readonly Packet TreasureMapDetectorDataNotify = new("treasure_map_detector_data_notify", 1520);
