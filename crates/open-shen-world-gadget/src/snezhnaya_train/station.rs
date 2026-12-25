@@ -144,6 +144,8 @@ pub(crate) fn on_scene_init_finished(world: &mut World, event: &SceneInitFinishe
 }
 
 /// The first station not yet passed whose curve ends where the train is, and that end.
+///
+/// The station it passed last may be listed again, and we don't report it twice.
 fn reached_station(
     world: &World,
     scene_id: SceneId,
@@ -153,11 +155,12 @@ fn reached_station(
 ) -> Option<(u32, Vec3)> {
     let trains = &world.resource::<GameData>().0.gadget().snezhnaya_trains;
     let stations = &travel.station_id_list;
-    let passed = last_station(travel);
-    let passed = passed.and_then(|last| stations.iter().position(|id| *id == last));
+    let last = last_station(travel);
+    let passed = last.and_then(|last| stations.iter().position(|id| *id == last));
     let ahead = stations.iter().skip(passed.map_or(0, |at| at + 1));
+    let mut ahead = ahead.copied().filter(|id| Some(*id) != last);
 
-    ahead.copied().find_map(|id| {
+    ahead.find_map(|id| {
         let stop = stop_on(trains, scene_id, trains.stations.get(id)?, state)?;
 
         (stop.distance(pos) <= AT_STATION_M).then_some((id, stop))
@@ -386,6 +389,24 @@ mod tests {
         let at_the_middle: &[u32] = &[MID_STATION];
         assert_eq!(passed, [&[], at_the_middle]);
         assert_eq!(sent[1].1.state, SnezhnayaTrainTravelState::RUNNING);
+    }
+
+    #[test]
+    fn a_station_listed_twice_in_a_row_is_reported_once() {
+        let (mut harness, train) = called_on(TRAIN_PATH_ON);
+        harness.sent::<SnezhnayaTrainTravelNotify>();
+
+        ride_to_the_far_station(&mut harness, &[MID_STATION, MID_STATION, FAR_STATION]);
+        drive(&mut harness, train, MID_STOP);
+        harness.tick();
+
+        let sent = harness.sent::<SnezhnayaTrainTravelNotify>();
+        let passed: Vec<&[u32]> = sent
+            .iter()
+            .map(|(_, notify)| notify.passed_station_id_list.as_slice())
+            .collect();
+        let at_the_middle: &[u32] = &[MID_STATION];
+        assert_eq!(passed, [&[], at_the_middle]);
     }
 
     #[test]
