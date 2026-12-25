@@ -198,7 +198,6 @@ mod tests {
         };
         let points = ScenePoints {
             points: [CENTER_WAYPOINT, MINES_WAYPOINT].map(waypoint).into(),
-            ..ScenePoints::default()
         };
 
         let mut pack = fixture_pack();
@@ -251,10 +250,10 @@ mod tests {
         );
 
         let sent = world.resource_mut::<Outbox>().take();
-        let pages = sent
+        let mut pages = sent
             .into_iter()
             .filter_map(|sent| SnezhnayaBookGreyAreaNotify::try_from(sent.packet).ok());
-        let page = pages.last().unwrap().grey_area_list;
+        let page = pages.next_back().unwrap().grey_area_list;
         let open: Vec<_> = page
             .iter()
             .map(|info| (info.id, info.is_unlocked))
