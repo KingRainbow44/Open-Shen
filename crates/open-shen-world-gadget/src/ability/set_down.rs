@@ -10,8 +10,8 @@ use open_shen_types::Vec3;
 use open_shen_world_ability::{ExecCtx, ExecError, level_bank};
 use open_shen_world_combat::original_player;
 use open_shen_world_group::group::{Group, GroupIndex, GroupKey, MemberKind};
-use open_shen_world_group::member;
-use open_shen_world_group::spawn::{SpawnSource, spawn_member_with_values};
+use open_shen_world_group::remove_by_config;
+use open_shen_world_group::spawn::{RemoveMode, SpawnSource, spawn_member_with_values};
 use open_shen_world_scene::entity::ConfigRef;
 use open_shen_world_scene::ids::InScene;
 use open_shen_world_scene::movement::{valid_pos, valid_rot};
@@ -56,11 +56,15 @@ pub(crate) fn set_down(
     }
 
     let carried = level_bank::carried(world, player, params.bank_id, &params.stuff);
-    let Some((group, script)) = carried.and_then(|gadget| absent_member(world, scene, gadget))
+    let Some((group, script)) = carried.and_then(|gadget| member_script(world, scene, gadget))
     else {
         debug!("{}: no {} to set down", ctx.entity, params.stuff);
         return Ok(());
     };
+
+    // A reloaded group may have brought the gadget back while it was carried.
+    let config = script.config_id;
+    remove_by_config(world, group, MemberKind::Gadget, config, RemoveMode::Silent);
 
     if let Err(error) = spawn_at(world, group, script, pos, rot) {
         debug!("{}: {} not set down: {error}", ctx.entity, params.stuff);
@@ -72,18 +76,14 @@ pub(crate) fn set_down(
     Ok(())
 }
 
-/// The gadget's loaded group and script entry, unless it stands there already.
-fn absent_member(
+/// The gadget's loaded group and script entry.
+fn member_script(
     world: &World,
     scene: Entity,
     gadget: ConfigRef,
 ) -> Option<(Entity, GadgetScript)> {
     let key = GroupKey { scene, group: gadget.group };
     let group = world.resource::<GroupIndex>().get(key)?;
-    if member(world, group, MemberKind::Gadget, gadget.config).is_some() {
-        return None;
-    }
-
     let gadgets = &world.get::<Group>(group)?.script.gadgets;
     let script = gadgets
         .iter()
@@ -164,12 +164,12 @@ mod tests {
     impl Carried {
         fn pick_up(&mut self) {
             let world = &mut self.harness.world;
-            let is_removed = open_shen_world_group::remove_by_config(
+            let is_removed = remove_by_config(
                 world,
                 self.group,
                 MemberKind::Gadget,
                 LOTUS.config,
-                open_shen_world_group::spawn::RemoveMode::Silent,
+                RemoveMode::Silent,
             );
             assert!(is_removed);
             self.harness.settle();
@@ -253,17 +253,16 @@ mod tests {
     }
 
     #[test]
-    fn a_gadget_still_on_the_ground_stays_where_it_is() {
+    fn a_carried_gadget_replaces_the_one_that_stands_in_its_group_again() {
         let mut carried = carried();
+        let standing = carried.harness.gadget(carried.group, 1).expect("spawned");
 
         carried.set_down(NEXT);
 
-        let gadget = carried
-            .harness
-            .gadget(carried.group, 1)
-            .expect("never left");
+        let gadget = carried.harness.gadget(carried.group, 1).expect("set down");
         let at = carried.harness.world.get::<Transform>(gadget).unwrap().pos;
-        assert_eq!(at, AT);
-        assert!(carried.is_carried());
+        assert_eq!(at, NEXT);
+        assert!(carried.harness.world.get_entity(standing).is_err());
+        assert!(!carried.is_carried());
     }
 }
