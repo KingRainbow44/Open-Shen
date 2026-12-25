@@ -2,14 +2,15 @@
 
 use open_shen_ecs::prelude::*;
 use open_shen_player_core::team::counters::{Blessing, notify_counters};
-use open_shen_player_quest::exec::moon_blessing::is_moon_blessed;
-use open_shen_player_quest::intent::{MoonBlessing, RefreshMoonPhase};
+use open_shen_player_quest::exec::moon_blessing::{is_moon_blessed, take_ended_blessing};
+use open_shen_player_quest::intent::RefreshMoonPhase;
 use open_shen_resources::key_hash;
 use open_shen_world_ability::grant::group::teams_of;
 use open_shen_world_ability::{
     BlessedGroundChanged, ServerGlobalValues, on_blessed_ground, set_server_global_value,
 };
-use open_shen_world_scene::events::{SceneInitFinished, SceneTeamChanged};
+use open_shen_world_scene::enter::{ScenePresence, is_entering};
+use open_shen_world_scene::events::{SceneInitFinished, SceneTeamChanged, TransferFinished};
 use open_shen_world_scene::team::entities::TeamEntity;
 use open_shen_world_scene::team::on_field;
 
@@ -20,6 +21,7 @@ const LEVEL_KEY: &str = "SGV_MoonPhaseLevel";
 pub(in crate::seam) fn register(r: &mut Registrar) {
     r.on_event(scene_init_finished);
     r.on_event(scene_team_changed);
+    r.on_event(transfer_finished);
     r.on_event(blessed_ground_changed);
     r.on_intent(refresh_moon_phase);
 }
@@ -33,6 +35,17 @@ fn scene_init_finished(world: &mut World, event: &SceneInitFinished) {
 fn scene_team_changed(world: &mut World, event: &SceneTeamChanged) {
     if let Some(player) = world.resource::<PlayerIndex>().get(event.uid) {
         tell(world, player, Blessing::None);
+    }
+}
+
+/// Tells of a blessing that ran out while the player was away or on a loading screen.
+fn transfer_finished(world: &mut World, event: &TransferFinished) {
+    let Some(player) = world.resource::<PlayerIndex>().get(event.uid) else {
+        return;
+    };
+
+    if take_ended_blessing(world, player) {
+        tell(world, player, Blessing::RanOut);
     }
 }
 
@@ -53,9 +66,12 @@ fn refresh_moon_phase(world: &mut World, intent: RefreshMoonPhase) {
         return;
     };
 
-    let otherwise = match intent.blessing {
-        MoonBlessing::Given => Blessing::None,
-        MoonBlessing::RanOut => Blessing::RanOut,
+    let is_in_scene = world.get::<ScenePresence>(player).is_some() && !is_entering(world, player);
+    let ran_out = is_in_scene && take_ended_blessing(world, player);
+    let otherwise = if ran_out {
+        Blessing::RanOut
+    } else {
+        Blessing::None
     };
     tell(world, player, otherwise);
 }
@@ -87,9 +103,13 @@ fn set_changed(world: &mut World, team: Entity, key: &str, value: f32) {
 mod tests {
     use std::sync::Arc;
 
+    use open_shen_player_core::event::{PlayerEventKind, emit_player};
     use open_shen_player_core::team::active_avatars;
     use open_shen_player_core::team::counters::TeamCounterAvatars;
+    use open_shen_player_quest::exec::state::ExecState;
+    use open_shen_proto::Packet;
     use open_shen_types::{SceneId, Uid, UnixMillis};
+    use open_shen_world_scene::enter::TransferReason;
     use open_shen_world_scene::kind::SceneKind;
     use open_shen_world_scene::team::OnField;
 
@@ -164,5 +184,60 @@ mod tests {
 
         assert_eq!(active_avatars(&world, player), team);
         assert_eq!([whole, level(&world)], [Some(2.0), Some(0.0)]);
+    }
+
+    /// How often the client was told that the blessing has faded.
+    fn told_faded(world: &mut World) -> usize {
+        let sent = testing::sent(world).into_iter();
+        let faded = sent.filter(|(_, packet)| match packet {
+            Packet::TeamMoonPhaseChangeNotify(notify) => {
+                notify.is_activate_damselette_free_moon_phase
+            }
+            _ => false,
+        });
+
+        faded.count()
+    }
+
+    #[test]
+    fn a_blessing_that_ran_out_offline_is_told_once_the_player_stands_in_the_scene() {
+        let registry = testing::registry();
+        let mut world = testing::world(&registry, OWNER);
+        let envelope = SaveEnvelope::default();
+        let player = registry
+            .restore_player(&mut world, OWNER, &envelope, WorldRole::Owner)
+            .unwrap();
+        world.entity_mut(player).insert(ExecState {
+            moon_blessing_until: UnixMillis(1),
+            ..ExecState::default()
+        });
+        let mut react = registry.build_react();
+        let mut settled = |world: &mut World| {
+            settle(
+                world,
+                registry.routes(),
+                &mut react,
+                SettleLimits::default(),
+            );
+            told_faded(world)
+        };
+
+        emit_player(
+            &mut world,
+            player,
+            PlayerEventKind::DailyRefresh { boundaries: 1 },
+        );
+        let loading = settled(&mut world);
+        let entered = [(); 2].map(|()| {
+            let finished = TransferFinished {
+                uid: OWNER,
+                scene_id: SceneId(3),
+                reason: TransferReason::Login,
+            };
+            emit(&mut world, finished);
+            settled(&mut world)
+        });
+
+        assert_eq!((loading, entered), (0, [1, 0]));
     }
 }

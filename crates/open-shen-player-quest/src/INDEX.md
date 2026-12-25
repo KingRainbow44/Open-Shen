@@ -225,7 +225,8 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
   failing or unsupported exec is skipped), `QuestExecFailures` and the
   `open_shen_game_quest_exec_failures_total` counter.
 - `exec/moon_blessing.rs`: `ACTIVE_DAMSELETTE_FREE_MOON_PHASE`: the blessing's end in `ExecState`,
-  `is_moon_blessed` for the seam, and its end at a daily reset (`RefreshMoonPhase`).
+  `is_moon_blessed` and `take_ended_blessing` for the seam, and the refresh at the daily reset it ends
+  at (`RefreshMoonPhase`).
 - `exec/player.rs`: `CHANGE_AVATAR_COSTUME` (player-core's `wear_by_quest`), `UNLOCK_POINT`, `LOCK_POINT`
   (player-core's `lock_points`, one notify),
   `UNLOCK_AREA`, `CHANGE_MAP_AREA_STATE` (player-core's `change_map_area`), `HIDE_SCENE_POINT`

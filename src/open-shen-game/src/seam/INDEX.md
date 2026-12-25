@@ -90,7 +90,8 @@ and info hooks, and the moderation callout.
   all-dead entry.
 - `avatar/moon_phase.rs`: The party's moon phase and Hexenzirkel counters, told after a scene entry, a team change,
   a step onto or off the Damselette's ground and player-quest's `RefreshMoonPhase`; the phase also goes on the
-  team entity as `SGV_MoonPhaseType` and `SGV_MoonPhaseLevel`.
+  team entity as `SGV_MoonPhaseType` and `SGV_MoonPhaseLevel`. A blessing that ran out is told once, a
+  player away or loading hearing of it as their transfer finishes.
 - `avatar/team.rs`: The `SetUpAvatarTeamReq`, `ChooseCurAvatarTeamReq`, `ChangeAvatarReq`,
   `AddBackupAvatarTeamReq` and `DelBackupAvatarTeamReq` handlers: a team set up in a tower level
   refused with `IN_TOWER_LEVEL` first (official `onSetUpAvatarTeamReq`), official

@@ -11075,13 +11075,15 @@ Crates: player-quest (`exec/mod.rs`, `exec/`, `intent.rs`), game (seam `quest/ex
     in the scene, on the character page and after a relog.
 - [x] **QST-333** `ACTIVE_DAMSELETTE_FREE_MOON_PHASE` (28 steps): for seven daily resets the party has moon phase 20000 at
   level 2 (Ascendant Gleam) in Nod-Krai and on the Moon, whoever is in it, told by `TeamMoonPhaseChangeNotify`
-  and on the team entity (ACC-191). A blessing given again starts over, and the reset it ends at says so.
+  and on the team entity (ACC-191). A blessing given again starts over. The reset it ends at says so, or the next login of a
+  player who was away.
   - crates: player-quest (`exec/moon_blessing.rs`), player-core (`team/counters.rs`), world-ability
     (`exec/mixins/moon_phase.rs`), game (seam `avatar/moon_phase.rs`)
   - unit-tested: player-quest `a_blessing_lasts_until_the_seventh_reset_and_ends_once`; player-core
     `a_phase_is_full_at_two_moonsign_avatars_or_under_the_blessing`,
     `a_blessing_that_ran_out_is_told_with_the_party_s_own_phase`; world-ability
-    `a_team_stands_on_blessed_ground_as_long_as_it_holds_the_area_s_ability`
+    `a_team_stands_on_blessed_ground_as_long_as_it_holds_the_area_s_ability`; game
+    `a_blessing_that_ran_out_offline_is_told_once_the_player_stands_in_the_scene`
   - partial: the phase, its ground and its end / the popup as it starts and the time left, whose end time
     the base message has no field for
   - waiting: build (a base name for the end time in `TeamMoonPhaseChangeNotify`, 7.3 field 2)
@@ -11090,6 +11092,8 @@ Crates: player-quest (`exec/mod.rs`, `exec/`, `intent.rs`), game (seam `quest/ex
     after a relog.
   - [ ] **In-game:** then `time shift +7d` and stay online over the daily reset in Nod-Krai; "The Moon Maiden's blessing has
     faded..." shows and the moonsign goes.
+  - [ ] **In-game:** bless the party again, log out, `time shift +7d` and log in; "The Moon Maiden's blessing has faded..."
+    shows once the loading screen is gone, and not again after a relog.
 - [x] **QST-221** The post-3.4 `ENTER_VEHICLE` exec seats the player in a vehicle, built on an assumed reading (059 Progress 11-30): its gadget is summoned as the player's vehicle in its scene at the placed pose or named dummy point (world-gadget's `create_player_vehicle`, an older one of the gadget dying), in the player's own world only, and the player takes the driver seat when standing in that scene within the enter distance (`CONST_VALUE_VEHICLE_CONFIG` slot 0), else stays on foot. A quest-summoned vehicle is never saved.
   - crates: player-quest (`exec/world/vehicle.rs`, `intent.rs`), game (seam `quest/vehicle.rs`), world-gadget (`vehicle/mod.rs`)
   - unit-tested: player-quest `enter_vehicle_summons_at_a_placed_or_named_point_with_the_player_driving`, `a_vehicle_exec_with_a_bad_point_or_outside_the_own_world_asks_for_nothing`; world-gadget `a_quest_vehicle_stays_out_of_the_owners_save`; game `a_driver_past_the_enter_distance_is_not_seated`

@@ -447,16 +447,9 @@ impl Intent for ShowTrainFigure {}
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct RefreshMoonPhase {
     pub uid: Uid,
-    pub blessing: MoonBlessing,
 }
 
 impl Intent for RefreshMoonPhase {}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum MoonBlessing {
-    Given,
-    RanOut,
-}
 
 /// Run by the seam on feature-exploration's Aranara records.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
