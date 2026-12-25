@@ -3696,7 +3696,7 @@ fn the_real_pack_scene_rows_match_the_7_2_data() {
         (2007, Some(250.0))
     );
     assert_eq!(scene.weathers.get(2207).unwrap().max_height, None);
-    assert_eq!(scene.point_arrays.len(), by_client(&resources, 1550, 2094));
+    assert_eq!(scene.point_arrays.len(), by_client(&resources, 1550, 2363));
 
     let seelie = scene.point_arrays.get(SceneId(3), 300200001).unwrap();
     assert!(!seelie.platform_point_list.is_empty());
@@ -4919,14 +4919,13 @@ fn the_real_pack_drop_overlays_match_the_seed() {
 
     let drops = resources.drops();
     // Then strongbox recipes, post-3.4 chests, 29 enemy families by level, gate keys, Snezhnaya ice.
-    assert_eq!(
-        drops.drops.len(),
-        13823 + 1885 + 1252 + 16 + 92 + 29 * 25 + 70 + 2
-    );
+    let seeded = 13823 + 1885 + 1252 + 16 + 92 + 29 * 25 + 70 + 2;
+    // Then the chests of 37 bosses, and the drops of 68 enemy families at world level 9.
+    assert_eq!(drops.drops.len(), seeded + 7616 + 68);
     assert!(drops.drops.get(DropId(1000100)).unwrap().entries.is_empty());
 
     let empty = drops.drops.iter().filter(|row| row.entries.is_empty());
-    assert_eq!(empty.count(), 1464);
+    assert_eq!(empty.count(), 1464 + 37 * 8);
 
     // A row the seed leaves empty, filled from a later drop snapshot.
     let filled = drops.drops.get(DropId(382000000)).unwrap();
@@ -4938,8 +4937,8 @@ fn the_real_pack_drop_overlays_match_the_seed() {
             weight: 10000
         }]
     );
-    // Then 48 inferred chest tags and 70 of chests that hold a treasure gate key.
-    assert_eq!(drops.chest_drops.len(), 1797 + 48 + 70);
+    // Then 48 inferred chest tags, 70 of chests with a gate key and 25 levels of 37 boss chests.
+    assert_eq!(drops.chest_drops.len(), 1797 + 48 + 70 + 37 * 25);
 
     // A Mondstadt common puzzle chest at script level 25 takes its `minLevel` 21 row.
     let puzzle = drops.chest_drops.find("解谜低级蒙德", 25).unwrap();
@@ -4959,8 +4958,8 @@ fn the_real_pack_drop_overlays_match_the_seed() {
         assert!(tag_drops && drop, "{fix:?}");
     }
 
-    // Then the 25 level bands of 29 post-3.4 enemy families.
-    assert_eq!(drops.monster_drop_tags.len(), 1150 + 29 * 25);
+    // Then the 25 level bands of 29 post-3.4 enemy families, and 68 bands for world level 9.
+    assert_eq!(drops.monster_drop_tags.len(), 1150 + 29 * 25 + 68);
 
     let hilichurl = drops.monster_drop_tags.find("丘丘人", 1).unwrap();
     assert_eq!(
