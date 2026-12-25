@@ -5774,17 +5774,18 @@ Crates: world-gadget (`chest/blossom.rs`, `chest/boss.rs`, `loot/reward.rs`, `ch
     it, B presses "Return to Single-Player"; `ChangeWorldToSingleModeRsp` answers 1230 with
     `quit_mp_valid_time` at the chest's appearance plus 30 seconds, A stays, and the same press
     after that time sends A home and turns B's world single.
-- [x] **WLD-439** An open-world boss of 40 Original Resin is back on the spot 5 s after its blossom
-  ends, claimed or withered, and a group that loads again brings it back once 10 s passed since
+- [x] **WLD-439** An open-world boss of 40 Original Resin is back on the spot 8 s after its blossom
+  ends, claimed or withered, in another form if it has several, and a group that loads again brings it back once 10 s passed since
   its death or its blossom's end, whichever is later (`[game.world.boss]`): a standing blossom
   survives a reload unclaimed. In co-op the first claim leaves the others 10 s, the
   client's `CONST_VALUE_MP_BOSS_CHEST_COUNT_DOWN_PARAM`, whose first slot is the 40. Andrius (60
   resin) keeps his refresh policy. The 10 s are the 4.8 patch notes', the return on the spot the
-  5.3 notes' and the return of an unclaimed boss the 6.4 notes'; the 5 s are the wiki's measure.
+  5.3 notes' and the return of an unclaimed boss the 6.4 notes'; the 8 s are measured.
   - crates: world-group (`world_boss.rs`, `load.rs`), world-gadget (`chest/boss.rs`), game
     (`config.rs`, `seam/exploration/mod.rs`); plan: 100
   - unit-tested: world-gadget
     `a_world_boss_is_back_on_the_spot_soon_after_its_blossom_is_claimed`,
+    `a_world_boss_of_two_forms_changes_form_each_time_it_is_back`,
     `an_unclaimed_world_boss_is_back_once_its_blossom_withers`,
     `a_reload_brings_a_world_boss_back_only_once_its_blossom_is_gone`,
     `a_weekly_boss_does_not_come_back_with_its_blossom`,
@@ -5797,9 +5798,11 @@ Crates: world-gadget (`chest/blossom.rs`, `chest/boss.rs`, `loot/reward.rs`, `ch
     - waiting: server data (079 "Boss and blossom chests")
   - see also: WLD-230, WLD-239
   - [ ] **In-game:** defeat the Electro Hypostasis and claim its blossom; it is back in place about
-    5 s later without a teleport, and can be beaten and claimed again.
+    8 s later without a teleport, and can be beaten and claimed again.
   - [ ] **In-game:** defeat a boss newer than 3.4, such as Gluttonous Yumkasaur Mountain King (group
-    133501079); a blossom grows, 40 resin claim it and the boss is back about 5 s later.
+    133501079); a blossom grows, 40 resin claim it and the boss is back about 8 s later.
+  - [ ] **In-game:** defeat and claim a boss of several forms three times over; it never comes back in
+    the form that was just beaten.
   - [ ] **In-game:** defeat a boss, leave the blossom, teleport away and back after 20 s; the blossom
     still stands and no boss. Claim it, teleport away at once and back after 10 s; the boss is back.
   - [ ] **In-game:** claim Andrius's blossom; he does not return with it.
@@ -5809,7 +5812,7 @@ Crates: world-gadget (`chest/blossom.rs`, `chest/boss.rs`, `loot/reward.rs`, `ch
   - plan: 100
   - see also: WLD-439
   - [ ] **In-game:** `tp @s 3571 445 3788 3`, choose "Dirge of Coppelia"; 24070101 and 24070102 fight
-    under that title, their blossom costs 40 resin and the dolls stand again about 5 s later.
+    under that title, their blossom costs 40 resin and the dolls stand again about 8 s later.
   - [ ] **In-game:** the same with "Nemesis of Coppelius", 24070201 and 24070202.
 
 ### 4.4 Gathering, trees and ore
