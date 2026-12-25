@@ -554,7 +554,7 @@ fn the_post_3_4_multi_content_fail_lists_read_logic_or() {
 }
 
 #[test]
-fn a_forced_1403406_fails_off_its_branch_while_1403407_on_it_stays() {
+fn a_forced_1403406_fails_off_its_branch_and_starts_1403407_on_it() {
     let Some(data) = real_pack() else {
         return;
     };
@@ -572,10 +572,8 @@ fn a_forced_1403406_fails_off_its_branch_while_1403407_on_it_stays() {
     set_global_var(&mut world, player, BRANCH_VAR, 2);
     set_global_var(&mut world, player, SIDE_VAR, 1);
 
-    for quest in [BRANCH_AT_0, BRANCH_AT_1] {
-        force_accept(&mut world, player, quest, Gate::Skip).unwrap();
-    }
-
+    // The one off the branch fails, and that starts the other.
+    force_accept(&mut world, player, BRANCH_AT_0, Gate::Skip).unwrap();
     settled(&mut world, &registry, &mut react);
 
     assert_eq!(state(&world, player, BRANCH_AT_0), QuestState::Failed);
@@ -1683,13 +1681,7 @@ fn the_b4_mains_keep_no_derived_finding() {
         return;
     };
 
-    let found = shape(data.quest());
-
-    let left: Vec<&ShapeFinding> = found
-        .iter()
-        .filter(|finding| B4_MAINS.contains(&finding.main.0))
-        .filter(|finding| finding.kind.strength() == Strength::Derived)
-        .collect();
+    let left = derived_findings_in(&data, &B4_MAINS);
     assert!(left.is_empty(), "{left:#?}");
 }
 
@@ -2193,8 +2185,8 @@ const B14_SUB_ID_SET_MAINS: [u32; 118] = [
     76100, 77107, 77129, 77148, 77210, 77233, 77650, 79041, 79044, 79062, 79081,
 ];
 
-/// Forced play never ends these: 5001's set waits on main 5000, the rest stayed open before B14.
-const B14_UNFORCEABLE_MAINS: [u32; 5] = [5001, 7011, 75158, 76089, 77208];
+/// Forced play never ends these: 5001's set waits on main 5000, 76038 starts over every day.
+const B14_UNFORCEABLE_MAINS: [u32; 6] = [5001, 7011, 75158, 76038, 76089, 77208];
 
 #[test]
 fn the_b14_mains_keep_no_derived_finding() {
@@ -2341,6 +2333,9 @@ fn b6_forceable(main: &MainQuestId) -> bool {
     !B6_ROLLBACK_LOOP_MAINS.contains(&main.0) && !B6_UNFORCEABLE_MAINS.contains(&main.0)
 }
 
+/// Play starts these at another moment than the derived rules would, and their mains end.
+const RECORDED_STARTS: [u32; 4] = [1400610, 1501104, 1504401, 7609930];
+
 /// Derived shape findings left in `mains`.
 fn derived_findings_in(data: &ResourcePack, mains: &[u32]) -> Vec<ShapeFinding> {
     let found = shape(data.quest());
@@ -2348,6 +2343,7 @@ fn derived_findings_in(data: &ResourcePack, mains: &[u32]) -> Vec<ShapeFinding> 
     found
         .into_iter()
         .filter(|finding| mains.contains(&finding.main.0))
+        .filter(|finding| !RECORDED_STARTS.contains(&finding.quest.0))
         .filter(|finding| finding.kind.strength() == Strength::Derived)
         .collect()
 }
@@ -2372,9 +2368,26 @@ fn left_open_after_forced_play(
         .collect()
 }
 
-/// Forces each live step of `main` in data order, and each of `rowless` once nothing is live.
+/// Should `step` be started for the test, as each quest it waits on belongs to another main?
+fn waits_on_other_mains(data: &ResourcePack, step: QuestId, steps: &[QuestId]) -> bool {
+    let state_equal = TypeName::Known(QuestCondType::StateEqual);
+    let accept = data.quest().subs.get(step).unwrap().accept.as_ref();
+    let waits: Vec<_> = accept
+        .iter()
+        .flat_map(|accept| &accept.conds)
+        .filter(|cond| cond.kind == state_equal)
+        .collect();
+
+    let own = |id: i64| steps.iter().any(|step| i64::from(step.0) == id);
+    !waits.is_empty() && !waits.iter().any(|cond| own(cond.params[0]))
+}
+
+/// Forces each live step of `main` in data order, and each no step of it starts once nothing is live.
 fn forced_play_ends(data: &Arc<ResourcePack>, main: MainQuestId, rowless: &[QuestId]) -> bool {
     let steps = data.quest().subs_of(main).to_vec();
+    let foreign = steps.iter().copied();
+    let foreign = foreign.filter(|&step| waits_on_other_mains(data, step, &steps));
+    let unled: Vec<QuestId> = rowless.iter().copied().chain(foreign).collect();
     let (registry, mut world, mut react) = server(data.clone());
     let player = registry
         .restore_player(&mut world, UID, &SaveEnvelope::default(), WorldRole::Owner)
@@ -2406,7 +2419,7 @@ fn forced_play_ends(data: &Arc<ResourcePack>, main: MainQuestId, rowless: &[Ques
 
         if let Some(step) = first_live(&world, player, &steps) {
             force_finish(&mut world, player, step).unwrap();
-        } else if let Some(step) = first_unstarted(&world, player, rowless) {
+        } else if let Some(step) = first_unstarted(&world, player, &unled) {
             force_accept(&mut world, player, step, Gate::Skip).unwrap();
         } else {
             break;
