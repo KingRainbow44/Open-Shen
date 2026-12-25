@@ -264,6 +264,8 @@ pub(crate) fn level_for<'a>(
 }
 
 const MAX_TEAM_SIZE: usize = 4;
+/// Every this much claimed resin brings one more artifact.
+const EXTRA_ARTIFACT_RESIN: u32 = 120;
 
 /// What a difficulty's level allows of the confirmed teams.
 #[derive(Clone, Copy, Debug)]
@@ -508,11 +510,12 @@ pub fn ley_line_profile(world: &World, player: Entity) -> Option<LeyLineProfile>
     profile_record(&kept_clears(world, player))
 }
 
-/// The team confirm's checks, then the difficulty's dungeon at the level's revise level.
+/// The team confirm's checks, then one of the season's arenas at the level's revise level.
 pub fn start_ley_line(
     world: &World,
     player: Entity,
     req: &LeyLineChallengeConfirmTeamReq,
+    rng: &mut WorldRng,
 ) -> Result<DungeonStart, Retcode> {
     let not_open = Retcode::LEY_LINE_CHALLENGE_PLAY_NOT_OPEN;
     let (activity, _) =
@@ -552,7 +555,7 @@ pub fn start_ley_line(
     let owned: BTreeSet<AvatarId> = avatar::ids(world, player).into_iter().collect();
     validate_teams(&teams, rules, |avatar_id| owned.contains(&avatar_id))?;
     let dungeon_id =
-        dungeon_for(tables, schedule, req.difficulty).ok_or(Retcode::NOT_FOUND_CONFIG)?;
+        dungeon_for(tables, schedule, req.difficulty, rng).ok_or(Retcode::NOT_FOUND_CONFIG)?;
 
     let fight = LeyLineFight {
         activity,
@@ -600,21 +603,22 @@ pub fn teams_of(teams: &[LeyLineChallengeTeam]) -> Vec<Vec<AvatarId>> {
     teams.iter().map(team).collect()
 }
 
-/// The confirm names no boss, so the lowest boss with a dungeon in the pack, else the tables' pick.
+/// One of the season's arenas at random, else the one the difficulty's row names.
 pub(crate) fn dungeon_for(
     tables: &LeyLineTables,
     schedule: &LeyLineScheduleRow,
     difficulty: u32,
+    rng: &mut WorldRng,
 ) -> Option<DungeonId> {
-    let recorded = season_fights(tables, schedule, difficulty).find_map(|fight| fight.dungeon_id);
+    let arenas: Vec<(DungeonId, u32)> = schedule
+        .dungeon_list
+        .iter()
+        .filter_map(|id| tables.dungeons.get(*id))
+        .map(|row| (row.dungeon_id, 1))
+        .collect();
+    let named = || tables.difficulties.get(difficulty)?.dungeon_id;
 
-    let named = tables.difficulties.get(difficulty);
-    let named = named.and_then(|row| row.dungeon_id);
-
-    recorded.or(named).or_else(|| {
-        let first = schedule.dungeon_list.first()?;
-        tables.dungeons.get(*first).map(|row| row.dungeon_id)
-    })
+    rng.pick_weighted(&arenas).copied().or_else(named)
 }
 
 /// A pack older than the season has no row for it, and its arena would stand empty.
@@ -680,15 +684,56 @@ fn cleared(config: &WatcherConfig, &(difficulty, cost_time_s): &(u32, u32)) -> O
     (difficulty >= at_least && in_time).then_some(Step::Add(1))
 }
 
+/// Original resin's worth of a season's artifact claims.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct ClaimedResin {
+    pub total: u32,
+}
+
+impl ClaimedResin {
+    /// The part of it that gave its extra artifacts.
+    pub const fn rewarded(self) -> u32 {
+        self.total - self.total % EXTRA_ARTIFACT_RESIN
+    }
+
+    /// How many extra artifacts a claim of `resin` more brings.
+    pub const fn extras(self, resin: u32) -> u32 {
+        (self.total - self.rewarded() + resin) / EXTRA_ARTIFACT_RESIN
+    }
+}
+
+pub fn claimed_resin(world: &World, player: Entity) -> ClaimedResin {
+    let opening = opening_of_type(world, player, NewActivityType::LeyLineChallenge);
+    let saved =
+        opening.and_then(|(activity, _)| read_detail::<LeyLineDetailBin>(world, player, activity));
+
+    ClaimedResin {
+        total: saved.map_or(0, |saved| saved.claimed_resin),
+    }
+}
+
 /// A paid claim takes its clear's blossom.
 ///
-/// Its resin, original resin's worth, moves the watcher.
+/// Its resin, original resin's worth, moves the watcher and the season's count.
 pub fn claim_paid(world: &mut World, player: Entity, resin: u32) {
+    count_resin(world, player, resin);
     if let Some(mut blossom) = world.get_mut::<ReliquaryBlossom>(player) {
         blossom.taken = true;
     }
     let kind = WatcherTriggerType::LeyLineChallengeConsumeResin;
     watcher::report(world, player, kind, 0, resin);
+}
+
+fn count_resin(world: &mut World, player: Entity, resin: u32) {
+    let opening = opening_of_type(world, player, NewActivityType::LeyLineChallenge);
+    let Some((activity, _)) = opening else {
+        return;
+    };
+
+    let mut saved = read_detail::<LeyLineDetailBin>(world, player, activity).unwrap_or_default();
+    saved.claimed_resin = saved.claimed_resin.saturating_add(resin);
+    write_detail(world, player, activity, &saved);
+    send_info(world, player, activity);
 }
 
 /// The claim is the fight scene's: 14272 once the player left it or confirmed another fight.
@@ -763,6 +808,12 @@ pub fn reliquary_claim(
         dungeon_id: reliquary.dungeon_id,
         drops: drops.cloned(),
     })
+}
+
+/// Does the last win still owe its artifacts?
+pub fn owes_claim(world: &World, player: Entity) -> bool {
+    opening_of_type(world, player, NewActivityType::LeyLineChallenge)
+        .is_some_and(|(activity, _)| claimable(world, player, activity).is_ok())
 }
 
 /// The wiki's rules: during the outbreak, at the claim's level, once per clear from Hard up.
@@ -976,8 +1027,12 @@ fn detail(world: &World, player: Entity, activity: ActivityId) -> Option<Detail>
         .map(|season| season_records(&clears, season, |clear| clear_record(world, player, clear)))
         .unwrap_or_default();
 
+    let claimed = ClaimedResin { total: saved.claimed_resin };
+
     // The 7.2 client hides the page's whole artifact domain group while this is false.
     let detail = LeyLineChallengeDetailInfo {
+        cost_resin_count: claimed.total,
+        rewarded_resin_count: claimed.rewarded(),
         resident_info: Some(resident_info),
         is_reliquary_reward_open: opening.is_some_and(|(open, _)| open == activity)
             && outbreak_now(world),
@@ -1484,7 +1539,9 @@ mod tests {
         harness: &Harness,
         req: &LeyLineChallengeConfirmTeamReq,
     ) -> Result<DungeonStart, Retcode> {
-        start_ley_line(&harness.world, harness.player, req)
+        let mut rng = WorldRng::from_seed(1);
+
+        start_ley_line(&harness.world, harness.player, req, &mut rng)
     }
 
     /// `LEY_LINE` open with `tables` in place of the fixture's, everything sent so far dropped.
@@ -1516,8 +1573,11 @@ mod tests {
     }
 
     #[test]
-    fn a_confirm_enters_the_dungeon_its_difficulty_row_names() {
-        let harness = Harness::open(LEY_LINE);
+    fn a_season_without_arenas_enters_the_dungeon_the_difficulty_row_names() {
+        let mut tables = ley_line_tables();
+        tables.dungeons = Table::default();
+        let harness = opened_with(tables);
+
         let start = start(&harness, &confirm(1, &[], &[])).unwrap();
         assert_eq!(start.dungeon_id, LEY_LINE_DIFFICULTY_DUNGEON);
         assert_eq!(start.revise_level, Some(39));
@@ -1701,6 +1761,26 @@ mod tests {
     }
 
     #[test]
+    fn every_120_claimed_resin_brings_one_extra_artifact_and_shows_in_the_detail() {
+        let mut harness = Harness::open(LEY_LINE);
+        let player = harness.player;
+        let extra = |harness: &Harness, resin| claimed_resin(&harness.world, player).extras(resin);
+
+        claim_paid(&mut harness.world, player, 80);
+        let short = extra(&harness, 20);
+        let reached = extra(&harness, 60);
+        claim_paid(&mut harness.world, player, 60);
+        let after = extra(&harness, 60);
+
+        assert_eq!((short, reached, after), (0, 1, 0));
+        let detail = detail_info(&harness);
+        assert_eq!(
+            (detail.cost_resin_count, detail.rewarded_resin_count),
+            (140, 120)
+        );
+    }
+
+    #[test]
     fn a_confirm_from_menacing_up_refuses_a_character_in_two_teams_or_a_fourth_team() {
         let mut harness = Harness::open(LEY_LINE);
         won_in(&mut harness, LEY_LINE_SEASON - 1, 3, 90);
@@ -1845,8 +1925,8 @@ mod tests {
         let none = start(&harness, &confirm(1, &[], &[]));
         let past = start(&harness, &confirm(1, &[], &[10_000_002])).unwrap_err();
 
-        assert_eq!(current.unwrap().dungeon_id, LEY_LINE_DIFFICULTY_DUNGEON);
-        assert_eq!(none.unwrap().dungeon_id, LEY_LINE_DIFFICULTY_DUNGEON);
+        assert!(current.is_ok());
+        assert!(none.is_ok());
         assert_eq!(past, Retcode::LEY_LINE_CHALLENGE_POPULAR_AVATAR_CHANGED);
     }
 
@@ -1907,39 +1987,25 @@ mod tests {
         assert_eq!(sent, [season_popular_notify()]);
     }
 
-    fn fight_row(
-        schedule_id: u32,
-        difficulty: u32,
-        boss: u32,
-        dungeon: Option<u32>,
-    ) -> LeyLineFightRow {
-        LeyLineFightRow {
-            schedule_id,
-            difficulty_id: difficulty,
-            level_config_id: boss,
-            dungeon_id: dungeon.map(DungeonId),
-            ..LeyLineFightRow::default()
-        }
-    }
-
     #[test]
-    fn a_confirm_enters_the_lowest_boss_with_a_recorded_dungeon_over_the_tables() {
+    fn a_confirm_enters_any_of_the_season_s_arenas() {
+        let arena = |id, dungeon_id| LeyLineDungeonRow { id, dungeon_id };
+        let arenas = [LEY_LINE_DUNGEON, DungeonId(20_001)];
         let mut tables = ley_line_tables();
-        let rows = vec![
-            fight_row(LEY_LINE_SEASON, 1, 87, Some(20_002)),
-            fight_row(LEY_LINE_SEASON, 1, 86, None),
-            fight_row(LEY_LINE_SEASON, 1, 88, Some(20_001)),
-            fight_row(LEY_LINE_SEASON, 6, 85, None),
-            fight_row(LEY_LINE_SEASON - 1, 6, 85, Some(20_001)),
-        ];
-        tables.fights = Table::from_rows("ley line fights", rows).unwrap();
-        let harness = opened_with(tables);
+        let schedule = tables.schedules.iter().next().cloned().unwrap();
+        let schedule = LeyLineScheduleRow { dungeon_list: vec![1, 2], ..schedule };
+        tables.dungeons = Table::from_rows(
+            "ley line dungeons",
+            vec![arena(1, arenas[0]), arena(2, arenas[1])],
+        )
+        .unwrap();
+        let mut rng = WorldRng::from_seed(1);
 
-        let recorded = start(&harness, &confirm(1, &[], &[])).unwrap();
-        let unrecorded = start(&harness, &confirm(6, &[], &[])).unwrap();
+        let entered: BTreeSet<_> = (0..50)
+            .filter_map(|_| dungeon_for(&tables, &schedule, 1, &mut rng))
+            .collect();
 
-        assert_eq!(recorded.dungeon_id, DungeonId(20_002));
-        assert_eq!(unrecorded.dungeon_id, LEY_LINE_DUNGEON);
+        assert_eq!(entered, BTreeSet::from(arenas));
     }
 
     #[test]

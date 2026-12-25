@@ -5924,6 +5924,12 @@ another agent's entry except to add a dated line under it. Keep it to what such 
   gallery's start to the boss's death, in whole seconds.
 - `[12-24-2026]` 083 (`fix/stygian-unlock`): the unlock value is settled: every season's clears count,
   this one's at once.
+- `[12-24-2026]` 083 (`fix/ley-line-arena`): settled for seasons 5269013 and 5269014: the HP affixes of
+  Fearless and Dire, the popular characters, any of the three arenas for a run, and that the glacial
+  wolf enters alone, its ice half some seconds after it. For every season: the blossom's place, the
+  claim's rolls (the domain statue's, three for a stand-in) and the extra artifact per 120 resin.
+  Still missing: the HP affixes and popular characters of the older seasons, the stance of their
+  bosses and the Exalted Ones' boon.
 ### Hide and seek reply command ids
 
 - **Plans:** `051_WORLD_PLAY.md` ("Hide and seek roles and single avatar",

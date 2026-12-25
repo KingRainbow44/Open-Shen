@@ -155,12 +155,14 @@ beside it, each behind the extra features it needs.
   `roll_reliquary_items`, or without a drop row the domain statue's drop through
   `seam/interact.rs`'s `reward_items` (`roll_statue_drop`), priced as the domain's statue
   (`claim_cost`, `seam/interact.rs`'s `check_claim_cost` and `pay_claim`), answered by 9785; the
-  claim's resin (`claim_rolls` times the statue's) to `claim_paid`; the claim ended on every scene
+  claim's resin (`claim_rolls` times the statue's) to `claim_paid`, and its extra five star artifact
+  (`roll_extra_artifact`); the claim ended on every scene
   leave and on a confirmed fight (`end_reliquary_claim`).
 - `ley_line/arena.rs`: With world-play too, the arena of a scene: its prepare and battle galleries,
-  and the key, cage, exit and boss its group script places.
+  and the key, cage, exit, claim blossom and boss its group script places.
 - `ley_line/battle.rs`: The run's battles (083 "Battles"): the round page's start, restart,
-  terminate, the commit, the team change, the countdown, the boss's death, every loss, and
+  terminate, the commit, the team change, the countdown, the boss's death, every loss, the claimed
+  blossom, and
   `team_fell` for `seam/avatar/revive.rs`.
 - `ley_line/context.rs`: `Run` and its `Stage` on the scene, and the context notify the client's exit
   button waits for, a bare one for an arena without a run.

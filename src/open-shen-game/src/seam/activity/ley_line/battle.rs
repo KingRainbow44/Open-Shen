@@ -1,5 +1,7 @@
 //! A run's battles: the round page's start, the boss, the win, the loss and the way back.
 
+use std::time::Duration;
+
 use open_shen_ecs::prelude::*;
 use open_shen_feature_activity::ActivityDungeon;
 use open_shen_feature_activity::activities::ley_line::LeyLineFight;
@@ -7,7 +9,7 @@ use open_shen_feature_activity::activities::ley_line::rounds::{RoundRecord, Roun
 use open_shen_feature_activity::activities::ley_line::run::{
     change_teams, check_teams, commit_round, popular_avatars, round_lost, round_won, rounds,
 };
-use open_shen_feature_activity::activities::ley_line::teams_of;
+use open_shen_feature_activity::activities::ley_line::{owes_claim, teams_of};
 use open_shen_player_core::avatar;
 use open_shen_player_core::team::specified::set_entry_team;
 use open_shen_proto::game::{
@@ -401,6 +403,7 @@ fn on_monster_died(world: &mut World, event: &MonsterDied) {
 }
 
 const SECOND_MS: u64 = 1_000;
+const BLOSSOM_FADE: Duration = Duration::from_secs(5);
 
 fn win(world: &mut World, scene: Entity, started_ms: u64) {
     let (Some(player), Some(fight)) = (owner_of(world, scene), fight_of(world, scene)) else {
@@ -513,12 +516,49 @@ fn prepare(world: &mut World, scene: Entity) {
     }
 
     let cleared = rounds(world, player, &fight).total_s().is_some();
-    let shown = [(Prop::Key, true), (Prop::Exit, cleared)];
+    let shown = [
+        (Prop::Key, true),
+        (Prop::Exit, cleared),
+        (Prop::Blossom, owes_claim(world, player)),
+    ];
     for (prop, shown) in shown {
         match shown {
             true => arena.place(world, scene, prop),
             false => arena.take(world, scene, prop),
         }
+    }
+}
+
+/// The claimed blossom opens, then goes.
+pub(super) fn claimed(world: &mut World, player: Entity) {
+    let Some(scene) = run_of(world, player) else {
+        return;
+    };
+    if let Some(arena) = arena_of(world, scene) {
+        arena.open_blossom(world, scene);
+    }
+
+    let fade = TimerSpec {
+        clock: Clock::Wall,
+        delay: BLOSSOM_FADE,
+        repeat: Repeat::Once,
+        owner: player,
+        callback: |world, fired| fade_blossom(world, fired.owner),
+        payload: 0,
+    };
+    if let Err(error) = schedule(world, fade) {
+        warn!("the claimed blossom stays: {error}");
+    }
+}
+
+/// A win in the meantime has a blossom of its own.
+fn fade_blossom(world: &mut World, player: Entity) {
+    if owes_claim(world, player) {
+        return;
+    }
+    let scene = run_of(world, player);
+    if let Some((scene, arena)) = scene.and_then(|scene| Some((scene, arena_of(world, scene)?))) {
+        arena.take(world, scene, Prop::Blossom);
     }
 }
 
@@ -566,7 +606,7 @@ fn on_dungeon_settled(world: &mut World, event: &DungeonSettled) {
 mod tests {
     use std::time::Duration;
 
-    use open_shen_feature_activity::activities::ley_line::reliquary_claim;
+    use open_shen_feature_activity::activities::ley_line::{claim_paid, reliquary_claim};
     use open_shen_proto::game::{
         EnterType, LeyLineChallengeContextNotify, LeyLineChallengeSettleNotify,
         LeyLineChallengeStage, PlayerEnterSceneNotify, PlayerQuitDungeonReq, PlayerQuitDungeonRsp,
@@ -798,6 +838,28 @@ mod tests {
         // No domain is picked here, so an open claim lacks only that.
         assert_eq!(before, Some(Retcode::LEY_LINE_CHALLENGE_PARAM_ERROR));
         assert_eq!(claim(&fixture), before);
+    }
+
+    #[test]
+    fn a_blossom_stands_while_a_win_owes_its_artifacts_and_goes_once_claimed() {
+        let mut easy = Fixture::confirmed(NORMAL);
+        easy.fight(1);
+        kill_boss(&mut easy);
+        let mut fixture = Fixture::confirmed(MENACING);
+        let before = fixture.stands(Prop::Blossom);
+        fixture.fight(1);
+        kill_boss(&mut fixture);
+        let owed = fixture.stands(Prop::Blossom);
+
+        let player = fixture.player;
+        claim_paid(&mut fixture.world, player, 20);
+        claimed(&mut fixture.world, player);
+        let opened = fixture.stands(Prop::Blossom);
+        fixture.advance(BLOSSOM_FADE);
+
+        assert!(!easy.stands(Prop::Blossom));
+        assert_eq!((before, owed, opened), (false, true, true));
+        assert!(!fixture.stands(Prop::Blossom));
     }
 
     #[test]

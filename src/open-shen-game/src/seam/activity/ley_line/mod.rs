@@ -14,7 +14,8 @@ mod testing;
 use open_shen_ecs::prelude::*;
 use open_shen_feature_activity::ActivityDungeon;
 use open_shen_feature_activity::activities::ley_line::{
-    claim_paid, end_reliquary_claim, reliquary_claim, roll_reliquary_items, start_ley_line,
+    claim_paid, claimed_resin, end_reliquary_claim, reliquary_claim, roll_reliquary_items,
+    start_ley_line,
 };
 use open_shen_player_core::item::{ActionReason, check_loose, flush_item_notifies, grant};
 use open_shen_proto::game::{
@@ -34,6 +35,11 @@ use crate::seam::dungeon::enter_activity_dungeon;
 use crate::seam::interact::{check_claim_cost, pay_claim, reward_items};
 
 const CLAIM_REASON: ActionReasonType = ActionReasonType::LEY_LINE_CHALLENGE;
+/// The extra artifact for every 120 resin claimed.
+const EXTRA_REASON: ActionReasonType = ActionReasonType(1203);
+const EXTRA_RANK: u32 = 5;
+/// How often we roll the statue for an artifact of that rank before giving up.
+const EXTRA_ROLLS: u32 = 20;
 /// The domain statue's limit type.
 ///
 /// The claim's own is not known.
@@ -75,8 +81,11 @@ fn confirm_team(
     ctx: &HandlerCtx,
     req: LeyLineChallengeConfirmTeamReq,
 ) -> LeyLineChallengeConfirmTeamRsp {
-    let start =
-        refuse_from_here(world, ctx.player).and_then(|()| start_ley_line(world, ctx.player, &req));
+    let start = refuse_from_here(world, ctx.player).and_then(|()| {
+        world.resource_scope(|world, mut rng: Mut<WorldRng>| {
+            start_ley_line(world, ctx.player, &req, &mut rng)
+        })
+    });
     let entered =
         start.and_then(|start| enter_activity_dungeon(world, ctx.player, start, PointId(0)));
     let retcode = match entered {
@@ -118,6 +127,7 @@ fn take_reliquary_reward(
     ctx: &HandlerCtx,
     req: LeyLineChallengeTakeReliquaryRewardReq,
 ) -> LeyLineChallengeTakeReliquaryRewardRsp {
+    let claimed = claimed_resin(world, ctx.player);
     let items = match claim_reliquary(world, ctx.player, req.resin_cost_type) {
         Ok(items) => items,
         Err(retcode) => {
@@ -139,6 +149,8 @@ fn take_reliquary_reward(
 
     LeyLineChallengeTakeReliquaryRewardRsp {
         item_list: items.iter().map(item_param).collect(),
+        cost_resin_count: claimed.total,
+        rewarded_resin_count: claimed.rewarded(),
         ..LeyLineChallengeTakeReliquaryRewardRsp::default()
     }
 }
@@ -167,15 +179,41 @@ fn claim_reliquary(
         return Err(Retcode::FAIL);
     }
 
+    let resin = statue.cost_count * claim_rolls(cost_type);
+    let extra: Vec<ItemCount> = (0..claimed_resin(world, player).extras(resin))
+        .filter_map(|_| roll_extra_artifact(world, player, statue.drop))
+        .collect();
+
     let reason = ActionReason::limited(CLAIM_REASON, CLAIM_ITEM_LIMIT);
-    check_loose(world, player, &items, reason).map_err(|code| Retcode(code.0))?;
+    let all = [items.clone(), extra.clone()].concat();
+    check_loose(world, player, &all, reason).map_err(|code| Retcode(code.0))?;
 
     pay_claim(world, player, payment);
     grant(world, player, &items, reason);
+    grant(world, player, &extra, ActionReason::new(EXTRA_REASON));
     flush_item_notifies(world, player);
-    claim_paid(world, player, statue.cost_count * claim_rolls(cost_type));
+    claim_paid(world, player, resin);
+    #[cfg(feature = "world-play")]
+    battle::claimed(world, player);
 
     Ok(items)
+}
+
+/// A five star artifact of the claim's own domain.
+fn roll_extra_artifact(world: &mut World, player: Entity, drop: DropId) -> Option<ItemCount> {
+    let data = world.resource::<GameData>().0.clone();
+    let is_extra = |line: &ItemCount| {
+        let row = data.item().reliquaries.get(line.item);
+
+        row.is_some_and(|row| row.rank_level == EXTRA_RANK)
+    };
+
+    (0..EXTRA_ROLLS).find_map(|_| {
+        let rolled = roll_statue_drop(world, player, drop, ResinCostType::NORMAL).ok()?;
+        let line = rolled.into_iter().find(|line| is_extra(line))?;
+
+        Some(ItemCount { count: 1, ..line })
+    })
 }
 
 /// The domain's statue cost in original resin, or the stand-in its cost type replaces it with.
@@ -258,7 +296,7 @@ mod tests {
         ActivityTables, ConstValueRow, ConstValues, CountRange, DropEntry, DropRow, DropTables,
         DungeonRow, DungeonTables, ItemTables, LeyLineDifficultyRow, LeyLineDropItem,
         LeyLineReliquaryDropRow, LeyLineReliquaryRow, LeyLineScheduleRow, LeyLineTables, LocalTime,
-        MaterialRow, NewActivityRow, NewActivityType, ResourcePack, Table, TypeName,
+        MaterialRow, NewActivityRow, NewActivityType, ReliquaryRow, ResourcePack, Table, TypeName,
     };
     use open_shen_types::{ClientSeq, DropId, ItemId, ItemType, Uid, UnixMillis};
     use open_shen_world_dungeon::{DungeonDef, DungeonScene};
@@ -287,6 +325,9 @@ mod tests {
     const ORE: ItemId = ItemId(900_001);
     /// Always five ore.
     const STATUE_DROP: DropId = DropId(9_000_000);
+    /// Five ore, a four star and a five star artifact.
+    const ARTIFACT_DROP: DropId = DropId(9_000_002);
+    const ARTIFACT: ItemId = ItemId(49_513);
     /// 2026-11-18 03:00 UTC.
     const NOW: UnixMillis = UnixMillis(1_794_970_800_000);
     const DAY_MS: u64 = 86_400_000;
@@ -331,21 +372,31 @@ mod tests {
             ..DungeonTables::default()
         });
         pack.set_item(item_tables());
-        let ore = DropEntry {
-            id: ORE.0,
-            count: CountRange::Fixed(5),
+        let line = |id: ItemId, count| DropEntry {
+            id: id.0,
+            count: CountRange::Fixed(count),
             weight: 10_000,
         };
 
         let statue_drop = DropRow {
             id: STATUE_DROP,
             random_type: 1,
-            entries: vec![ore],
+            entries: vec![line(ORE, 5)],
             ..DropRow::default()
         };
 
+        let artifact_drop = DropRow {
+            id: ARTIFACT_DROP,
+            entries: vec![
+                line(ORE, 5),
+                line(ItemId(ARTIFACT.0 - 100), 1),
+                line(ARTIFACT, 1),
+            ],
+            ..statue_drop.clone()
+        };
+
         pack.set_drops(DropTables {
-            drops: Table::from_rows("drops", vec![statue_drop]).unwrap(),
+            drops: Table::from_rows("drops", vec![statue_drop, artifact_drop]).unwrap(),
             ..DropTables::default()
         });
 
@@ -365,8 +416,12 @@ mod tests {
             value: ["220007", "20", "", "", "", ""].map(String::from).to_vec(),
         };
 
+        let artifact = |id, rank_level| ReliquaryRow { id, rank_level, ..ReliquaryRow::default() };
+        let artifacts = vec![artifact(ItemId(ARTIFACT.0 - 100), 4), artifact(ARTIFACT, 5)];
+
         ItemTables {
             materials: Table::from_rows("materials", materials).unwrap(),
+            reliquaries: Table::from_rows("artifacts", artifacts).unwrap(),
             const_values: ConstValues::from_rows("consts", vec![condense]).unwrap(),
             ..ItemTables::default()
         }
@@ -575,6 +630,18 @@ mod tests {
         assert_eq!((rsp.retcode, rsp.item_list), (0, vec![ore(15)]));
         assert_eq!(held(&fixture, CONDENSED_RESIN), 0);
         assert_eq!(held(&fixture, RESIN), 30);
+    }
+
+    #[test]
+    fn an_extra_artifact_is_one_of_five_stars_from_the_statue_s_own_drop() {
+        let mut fixture = with_resin(0);
+        let owner = fixture.owner;
+
+        let extra = roll_extra_artifact(&mut fixture.world, owner, ARTIFACT_DROP);
+        let none = roll_extra_artifact(&mut fixture.world, owner, STATUE_DROP);
+
+        assert_eq!(extra, Some(ItemCount { item: ARTIFACT, count: 1 }));
+        assert_eq!(none, None);
     }
 
     #[test]
