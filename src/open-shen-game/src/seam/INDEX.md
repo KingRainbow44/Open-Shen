@@ -284,6 +284,8 @@ and info hooks, and the moderation callout.
 - `exploration/snezhnaya/build.rs`: `IceCreatureBuildReq`: the site, feature-exploration's
   `check_build`, the gadget with `PlayerBuilt`, the cost and the info notifies; a creature's end by
   melting, by its death or by leaving, and its gadget back on return.
+- `exploration/snezhnaya/journal.rs`: `SnezhnayaBookGreyAreaNotify`, the Shadow Realm page of the Snezhnaya
+  Adventure Journal: which places are open and the Shadow Wingdrops picked and placed around each.
 - `exploration/snezhnaya/mod.rs`: With feature-exploration and world-gadget, melted True Ice adds its
   material, shown on the owner's team entities under the key `CONST_VALUE_SNEZHNAYA_BUILD_MATERIAL_GV`
   names and seeded on a new one; an item with `ITEM_USE_ADD_SNEZHNAYA_ENERGY` adds Kresnik energy.

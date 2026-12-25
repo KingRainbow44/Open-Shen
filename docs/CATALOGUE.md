@@ -13696,6 +13696,23 @@ Crates: feature-exploration (`city/explore.rs`, `investigation.rs`), game (`seam
   - [ ] **In-game:** pick every Small Lamp Grass of one circle; its count falls with each, and at the
     last one "Collection completed. New collection area marked." shows and another circle appears.
   - [ ] **In-game:** press "Stop Marking"; the circles go, and none return after a teleport.
+- [x] **FEA-436** The Shadow Realm page of the Snezhnaya Adventure Journal: `SnezhnayaBookGreyAreaNotify` tells which of eight
+  places are open and how many of the Shadow Wingdrops there are picked, in the burst and as a place
+  opens or a wingdrop is picked. Two places open with the quest step the page names, the others with their
+  waypoint, the Ice Quarry with its region's statue.
+  - crates: resources (`excel/quest/snezhnaya_journal.rs`), game (`seam/exploration/snezhnaya/journal.rs`);
+    plan: 102
+  - unit-tested: resources `a_place_without_a_waypoint_stands_at_its_region_s_statue`; game
+    `a_waypoint_opens_its_place_but_not_one_that_waits_for_a_quest`,
+    `a_wingdrop_counts_at_the_nearest_place_in_reach`
+  - partial: the counts of five places, by distance, and when a place opens, both assumed / the wingdrops of
+    the Maintenance Center, the Ruins and the Floating Base, which no group of the pack places (server data,
+    079 "Shadow Realm places of the Snezhnaya journal"); the ninth place, the Edge of Survival, is the
+    client's own and stays shut until the shooting range is built
+  - [ ] **In-game:** with waypoint 2187 of scene 3 locked, open the Journal's Shadow Realm page; the Facility reads
+    "Continue exploring to unlock". Unlock the waypoint; the Facility shows its text and 6 remaining Shadow
+    Wingdrops. Pick one there (group 133726014); the page shows 5, also after a relog.
+  - [ ] **In-game:** finish step 7719213 of main 77192; the Hallowed Plain Rift opens on the page.
 
 ### 10.12 City reputation, requests and bounties
 Crates: feature-exploration (`city/reputation/mod.rs`, `city/reputation/request.rs`, `open_world/hunting.rs`), script-feature-exploration (`open_world/hunting.rs`), game (`seam/exploration/mod.rs`, `seam/exploration/hunting.rs`). Plans: 069, 053, 059, 061. Milestone: M8.

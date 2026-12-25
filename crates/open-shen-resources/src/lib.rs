@@ -446,6 +446,7 @@ pub use excel::quest::schedule::{
     ScheduleDayRow, ScheduleEffect, ScheduleEndingRow, ScheduleEventRow, ScheduleOperationRow,
     ScheduleOption, ScheduleOverallRow, ScheduleStoryEffectRow, ScheduleStoryRow, ScheduleTables,
 };
+pub use excel::quest::snezhnaya_journal::{ShadowRealmRow, SnezhnayaJournalTables};
 pub use excel::quest::talk::{TalkCond, TalkExec, TalkExecType, TalkRow, TalkTables};
 pub use excel::quest::{
     ChapterRow, LogicType, MainQuestRow, MainQuestType, PlayMode, QuestCond, QuestContent,

@@ -7428,3 +7428,18 @@ another agent's entry except to add a dated line under it. Keep it to what such 
   without a cause gives its open state or quest by comparing players who have it with those who don't.
 - **Recoverable:** yes.
 - **Recorded:** `[12-25-2026]` plan 102 (QST-330).
+
+### Shadow Realm places of the Snezhnaya journal
+
+- **Plans:** `102_PERMANENT_PAGE_REQUESTS.md` (game seam `exploration/snezhnaya/journal.rs`).
+- **Missing:** what opens each of the eight places of the journal's Shadow Realm page, which Shadow Wingdrops
+  each one counts, and the wingdrops of 1002, 1003 and 1005, which no group of the pack places. We open a place
+  with the quest step or the point the page names, and count a wingdrop at the nearest place.
+- **Why server-side:** the client is told both the flag and the two counts.
+- **Packets:** `SnezhnayaBookGreyAreaNotify` (7.3 28637) at the login and on each change, with what the player
+  did in the second before it: `ScenePointUnlockNotify`, `QuestListUpdateNotify`, `GadgetInteractRsp` on gadget
+  73168009 or 73168017, entering an area. `SceneEntityAppearNotify` of those two gadgets gives the missing groups.
+- **Derivation:** `max_num` is each place's whole count; `cur_num` going up by one right after a pick ties that
+  wingdrop to its place; `is_unlocked` turning true right after an event names the event.
+- **Recoverable:** full.
+- **Recorded:** `[12-25-2026]` plan 102 (FEA-436).

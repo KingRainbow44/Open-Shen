@@ -244,3 +244,21 @@ toasts are in-game checks in the catalogue.
   - Open: 15 topics with messages (6, 7, 9, 13, 19, 23, 24, 28, 43 and 45 to 50) that no quest step opens, 079
     "Openers of the glasses' chat topics". Topics 1 and 2 have no message, 1001 and 1002 are the tables' own
     test talks.
+- [12-25-2026] (06:11:00) The Shadow Realm page of the Snezhnaya Adventure Journal (FEA-436).
+  - (C) `SnezhnayaBookGreyAreaNotify` (7.3 28637) lists the places. A place left out reads as locked. An open
+    one shows `max_num - cur_num` as "Remaining Shadow Wingdrop", and "All Shadow Wingdrops collected" at 0.
+    "Explore" leads to the place's waypoint once that is unlocked, else to the region's statue. The client
+    works out the ninth place, the Edge of Survival, from the shooting range's own state.
+  - (D) `SnezBookTheGreyExcelConfigData` names a quest step for two places (2001: 7711317, 2003: 7719213),
+    a waypoint for seven and a statue for all eight. 7719213 is also the step that unlocks 2003's
+    waypoint. `SnezBookOverallExcelConfigData` names the wingdrop gadgets, 73168009 and 73168017.
+  - (I) A place opens with its quest step, else with its waypoint, and the Ice Quarry (1001), which has
+    neither, with its statue. A wingdrop belongs to the nearest place at most 1000 m from it. In the
+    7.3 pack this gives 13 to 1001, 6 to 1004, 6 to 2001, 3 to 2002 and 6 to 2003, each group whole at one place;
+    15 of the 49 lie farther than 1300 m from every place and count nowhere.
+  - Design: the game's seam counts (`exploration/snezhnaya/journal.rs`), as only it sees scripts, points and
+    quests together. It sends the page in the burst, on a wingdrop picked, a point unlocked and a step
+    finished, and only in the player's own world. Unit tests: which places open and where a wingdrop
+    counts; the page is an in-game check.
+  - Open: 1002, 1003 and 1005 have no wingdrop in the pack, so an open one reads "all collected", 079 "Shadow
+    Realm places of the Snezhnaya journal".

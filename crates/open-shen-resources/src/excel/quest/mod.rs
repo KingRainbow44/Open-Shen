@@ -15,6 +15,7 @@ pub(crate) mod rand_task;
 pub(crate) mod random;
 pub(crate) mod scenery;
 pub(crate) mod schedule;
+pub(crate) mod snezhnaya_journal;
 pub(crate) mod talk;
 
 use open_shen_types::{ChapterId, GadgetId, MainQuestId, PointId, QuestId, RewardId, SceneId};

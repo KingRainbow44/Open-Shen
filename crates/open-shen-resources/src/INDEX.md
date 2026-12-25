@@ -476,6 +476,8 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   primary scenery columns; the group and suite column is not read.
 - `excel/quest/schedule.rs`: `ScheduleTables`, the nine `QuestSchedule*ExcelConfigData` tables of Odette's
   schedule page: days, schedules, buffs, events, stories and endings.
+- `excel/quest/snezhnaya_journal.rs`: `SnezhnayaJournalTables`, the Shadow Realm page of the Snezhnaya Adventure
+  Journal: its places (`SnezBookTheGreyExcelConfigData`) and the Shadow Wingdrop gadgets.
 - `excel/quest/talk.rs`: `TalkRow` (owning main quest, `extraLoadMarkId`, finish execs without
   padding, the client's begin conds as `TalkCond` with trailing blank params dropped, and their
   comb),
