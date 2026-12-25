@@ -2261,10 +2261,10 @@ const C2_FILLED_MAINS: [u32; 213] = [
     77906,
 ];
 
-/// Forced play left these open before C2 too.
-const C2_UNFORCEABLE_MAINS: [u32; 18] = [
-    7038, 7043, 70081, 71139, 74101, 74108, 75198, 75220, 76082, 76096, 76101, 76155, 76228, 77121,
-    77160, 77226, 77227, 77680,
+/// Forced play left these open before C2 too, but 74048 and 77161: another main starts their steps.
+const C2_UNFORCEABLE_MAINS: [u32; 20] = [
+    7038, 7043, 70081, 71139, 74048, 74101, 74108, 75198, 75220, 76082, 76096, 76101, 76155, 76228,
+    77121, 77160, 77161, 77226, 77227, 77680,
 ];
 
 #[test]
