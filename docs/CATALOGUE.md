@@ -4172,16 +4172,22 @@ Crates: world-group (`region.rs`). Plans: 046. Milestones: M2, M5.
 - [x] **WLD-464** A level bank also carries a group's own gadget: `ScriptLib.CarryGadget` puts it into the
   context player's bank, and the ability action `SpectacleBuildRecreateGadget` spawns it as the same
   group member again, where the client puts it. The player keeps it while its group isn't loaded.
+  `ScriptLib.PutBackGadget` frees the hands of whoever carries it, also from a timer or an unload.
   - crates: world-ability (`level_bank.rs`), world-gadget (`ability/set_down.rs`),
     script-world-gadget (`gadget/mod.rs`)
   - see also: WLD-450
   - unit-tested: world-gadget `a_carried_gadget_stands_in_its_group_again_where_the_client_puts_it`,
-    `a_gadget_still_on_the_ground_stays_where_it_is`
+    `a_gadget_still_on_the_ground_stays_where_it_is`,
+    `a_gadget_put_back_frees_the_hands_of_whoever_carries_it_and_no_others`; script-world-gadget
+    `put_back_gadget_needs_no_player_and_answers_0_for_one_nobody_carries`
   - partial: the lotus / the scenery parts and the talking statues of Chenyu Vale, which no group
     script hands out yet
   - [ ] **In-game:** `tp @s 2352 331 1687 3` during quest step 7110213: take the lotus with T; it
     vanishes and E turns into setting it down. Set it down between two dark lights; it lands there,
     both light up and it can be taken again.
+  - [ ] **In-game:** at the broken water wheel of group 133404198, pick a node up and wait 15 s; it lies
+    in its place again and can be picked up at once, without a relog.
+    - FAIL 2026-12-25 WLD-464: refused until a relog, the node still filled the player's hands; it no longer does, to be run again.
 - [x] **WLD-463** `ScriptLib.MoveGadgetOnCurve` sends a group's `CurveMoveGadget` (a white kuuhenki, a golem)
   along one of the client's own curves, with the state the Snezhnaya trains get. The pack doesn't
   need the curve, the client moves the gadget itself.

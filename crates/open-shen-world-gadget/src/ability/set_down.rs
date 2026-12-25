@@ -121,7 +121,7 @@ mod tests {
     use open_shen_world_scene::team::current_avatar;
 
     use super::*;
-    use crate::testing::{CARRY_BANK, CARRY_STUFF, Harness, OWNER, UI_BOARD};
+    use crate::testing::{CARRY_BANK, CARRY_STUFF, GUEST, Harness, OWNER, UI_BOARD};
 
     const AT: Vec3 = Vec3::new(150.0, 0.0, 150.0);
     const NEXT: Vec3 = Vec3::new(156.0, 0.0, 152.0);
@@ -228,6 +228,28 @@ mod tests {
         let at = carried.harness.world.get::<Transform>(gadget).unwrap().pos;
         assert_eq!(at, NEXT);
         assert!(!carried.is_carried());
+    }
+
+    #[test]
+    fn a_gadget_put_back_frees_the_hands_of_whoever_carries_it_and_no_others() {
+        let mut carried = carried();
+        let scene = carried.harness.big_world();
+        carried.harness.add_guest();
+        carried.harness.enter(GUEST, scene, AT);
+        let guest = carried.harness.player(GUEST);
+        let other = ConfigRef { config: ConfigId(2), ..LOTUS };
+        let bank = (CARRY_BANK, CARRY_STUFF);
+        let world = &mut carried.harness.world;
+        assert!(level_bank::carry(world, guest, bank, other));
+
+        level_bank::put_back(world, LOTUS);
+
+        let held = level_bank::carried(world, guest, CARRY_BANK, CARRY_STUFF);
+        assert_eq!(held, Some(other));
+        assert!(level_bank::carry(world, carried.player, bank, LOTUS));
+
+        level_bank::put_back(world, other);
+        assert!(level_bank::carry(world, guest, bank, other));
     }
 
     #[test]

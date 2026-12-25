@@ -54,6 +54,7 @@ pub(crate) fn install(lua: &Lua, lib: &Table) -> mlua::Result<()> {
         get_gadget_state_by_config_id,
     )?;
     bind(lua, lib, "CarryGadget", carry_gadget)?;
+    bind(lua, lib, "PutBackGadget", put_back_gadget)?;
     bind(lua, lib, "GetBuiltGadgetId", get_built_gadget_id)?;
     bind(lua, lib, "ChangeGroupGadget", change_group_gadget)?;
     bind(
@@ -421,6 +422,19 @@ fn carry_gadget(
         let message = format!("level bank {bank_id} takes no {stuff} now");
         return Err(ScriptError::BadArgument { name: "stuff", message });
     }
+
+    Ok(0)
+}
+
+/// `(config_id)`: whoever carries the own group's gadget has their hands free again.
+///
+/// Needs no player, as a timer or an unload puts a gadget back too.
+fn put_back_gadget(cx: &mut ScriptCx, config_id: u32) -> Result<i64, ScriptError> {
+    let gadget = ConfigRef {
+        group: cx.frame.group_id,
+        config: ConfigId(config_id),
+    };
+    level_bank::put_back(cx.world, gadget);
 
     Ok(0)
 }
@@ -1123,6 +1137,16 @@ mod tests {
         harness.notify(own);
 
         assert_eq!(harness.log(), [PLAIN.to_string().as_str(), "0", "-1"]);
+    }
+
+    #[test]
+    fn put_back_gadget_needs_no_player_and_answers_0_for_one_nobody_carries() {
+        let mut harness = harness("Record(context, ScriptLib.PutBackGadget(context, 1))");
+        let own = harness.load(7);
+
+        harness.notify(own);
+
+        assert_eq!(harness.log(), ["0"]);
     }
 
     #[test]

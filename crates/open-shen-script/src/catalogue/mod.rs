@@ -444,6 +444,7 @@ pub const CATALOGUE: &[CatalogueEntry] = catalogue! {
     "PrintContextLog" Log CORE Official M2 Zero;
     "PrintGroupWarning" Log CORE Official M2 Zero;
     "PrintLog" Log CORE Official M2 Zero;
+    "PutBackGadget" Gadget GADGET Recovered M2 Zero;
     "RecieveAllAranaraCollectionByType" Activity EXPLORATION Official M8 Zero;
     "RecoverDeadGroup" Group CORE Official M2 Zero;
     "RefreshBlossomDropRewardByGroupId" Activity EXPLORATION Official M8 Zero;
@@ -595,14 +596,14 @@ mod tests {
     }
 
     #[test]
-    fn the_catalogue_holds_the_469_names_of_its_four_origins() {
+    fn the_catalogue_holds_the_470_names_of_its_four_origins() {
         let count = |origin| {
             CATALOGUE
                 .iter()
                 .filter(|entry| entry.origin == origin)
                 .count()
         };
-        assert_eq!(CATALOGUE.len(), 469);
+        assert_eq!(CATALOGUE.len(), 470);
         assert_eq!(
             [
                 count(Official),
@@ -610,7 +611,7 @@ mod tests {
                 count(Recovered),
                 count(Unrecovered)
             ],
-            [455, 6, 8, 0]
+            [455, 6, 9, 0]
         );
     }
 
