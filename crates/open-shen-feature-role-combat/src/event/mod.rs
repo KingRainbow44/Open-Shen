@@ -513,7 +513,7 @@ mod tests {
         let taken = run.take_card(&tables, 0, &mut rng());
 
         assert_eq!(paid, Ok(60));
-        assert_eq!(taken, Ok((Card::Blessing(STREAM_ORIGIN), 0)));
+        assert_eq!(taken, Ok((Card::Blessing(STREAM_ORIGIN), Vec::new())));
         assert_eq!(run.builds, [STREAM_ORIGIN]);
     }
 

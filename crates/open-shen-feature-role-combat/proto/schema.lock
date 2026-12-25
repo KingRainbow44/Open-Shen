@@ -34,6 +34,8 @@ message EffectsBin
   field 13 sure_companion uint32 implicit
   field 14 coin_reserve uint32 implicit
   field 15 blessing_levels uint32 implicit
+  field 16 marked uint32 implicit
+  field 17 marked_coin uint32 implicit
 message EventBin
   field 1 kind uint32 implicit
   field 2 cost uint32 implicit

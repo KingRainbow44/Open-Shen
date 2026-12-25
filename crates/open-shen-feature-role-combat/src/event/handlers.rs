@@ -301,6 +301,14 @@ mod tests {
         assert_eq!(run_of(&harness).event_refreshes, EVENT_REFRESHES - 1);
     }
 
+    /// The coin External Audience Support gave back of a companion's 80, by the world's own dice.
+    fn supported(harness: &Harness) -> u32 {
+        let back = run_of(harness).coin - (OPENING_COIN - 80);
+        assert!([0, SUPPORT_COIN].contains(&back), "{back} coin back");
+
+        back
+    }
+
     #[test]
     fn a_companion_is_paid_then_picked() {
         let mut harness = picked();
@@ -311,10 +319,10 @@ mod tests {
 
         let req = RoleCombatEventDetailReq { index: 1, ..RoleCombatEventDetailReq::default() };
         let opened: RoleCombatEventDetailRsp = harness.request(req);
-        let paid = run_of(&harness).coin;
+        supported(&harness);
         let card: RoleCombatSelectCardRsp = harness.request(RoleCombatSelectCardReq::default());
 
-        assert_eq!((opened.retcode, paid), (Retcode::SUCC.0, OPENING_COIN - 80));
+        assert_eq!(opened.retcode, Retcode::SUCC.0);
         assert_eq!(
             card.card.map(|card| card.avatar_guid),
             Some(harness.guid(ALTERNATE).0)
@@ -425,8 +433,9 @@ mod tests {
         assert_eq!((battle.0, battle.1.len()), (0, 1));
         let state = battle.1[0].data.as_ref().map(|data| data.state);
         assert_eq!(state, Some(RoleCombatState::READY_ENTER_FIGHT));
-        // The data, and once more with the coin paid.
-        assert_eq!((companion.0, companion.1.len()), (2, 0));
+        // The data, once more with the coin paid, and once more if some of it came back.
+        let coin_back = usize::from(supported(&harness) > 0);
+        assert_eq!((companion.0, companion.1.len()), (2 + coin_back, 0));
     }
 
     #[test]
