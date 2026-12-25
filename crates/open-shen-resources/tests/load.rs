@@ -3868,6 +3868,31 @@ fn the_real_pack_story_dvalin_keeps_its_flat_bases_at_any_level() {
 }
 
 #[test]
+fn every_real_pack_monster_has_base_props_at_the_world_levels() {
+    let Some(config) = real_pack() else {
+        return;
+    };
+
+    let resources = ResourcePack::load(&config, &[Area::Monster]).unwrap();
+    let monster = resources.monster();
+    let without: Vec<_> = monster
+        .monsters
+        .iter()
+        .filter(|row| {
+            [1, 68, 90]
+                .map(|level| monster_base_props(monster, row.id, level))
+                .contains(&None)
+        })
+        .map(|row| row.id.0)
+        .collect();
+    assert_eq!(without, [0; 0]);
+
+    // The wigeon ally of the Oceanid grows on the gadgets' GROW_CURVE_DEFENDING.
+    let ally = monster_base_props(monster, MonsterId(30050601), 90).unwrap();
+    assert!(ally.hp > 2260.8, "{}", ally.hp);
+}
+
+#[test]
 fn the_real_pack_finds_every_monsters_mp_prop_among_the_entity_multi_player_rows() {
     let Some(config) = real_pack() else {
         return;

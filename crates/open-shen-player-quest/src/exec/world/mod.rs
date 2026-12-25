@@ -387,8 +387,10 @@ pub(super) fn change_scene_tag(cx: &mut ExecCx, exec: &QuestExec) -> Result<(), 
 }
 
 pub(super) fn change_scene_level_tag(cx: &mut ExecCx, exec: &QuestExec) -> Result<(), ExecError> {
-    let level_tag = ExecParams::of(exec).u32(0)?;
-    request(cx.world, ChangeLevelTag { uid: cx.uid, level_tag });
+    // 601011 writes " 144".
+    for level_tag in ExecParams::of(exec).trimmed_list(0, &[','])? {
+        request(cx.world, ChangeLevelTag { uid: cx.uid, level_tag });
+    }
 
     Ok(())
 }
@@ -931,6 +933,16 @@ mod tests {
         assert_eq!(harness.intents(), [format!("{refresh:?}")]);
         assert!(matches!(padded, Err(ExecError::BadParam { index: 0, .. })));
         assert!(matches!(missing, Err(ExecError::MissingParam { index: 0 })));
+    }
+
+    #[test]
+    fn a_padded_level_tag_is_still_changed() {
+        let mut harness = Harness::new();
+
+        run_exec(&mut harness, QUEST, MAIN, change_scene_level_tag, &[" 144"]).unwrap();
+
+        let change = ChangeLevelTag { uid: UID, level_tag: 144 };
+        assert_eq!(harness.intents(), [format!("{change:?}")]);
     }
 
     fn with_rescue_point() -> Harness {
