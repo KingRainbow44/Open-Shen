@@ -143,6 +143,9 @@ fn build(r: &mut Registrar) {
     r.on_request(handlers::on_banner_clear);
     r.on_request(handlers::on_select_avatar_card);
     r.on_request(activities::ley_line::on_set_reliquary);
+    r.on_request(activities::ley_line::pages::on_resident_info);
+    r.on_request(activities::ley_line::pages::on_popular_avatars);
+    r.on_request(activities::ley_line::pages::on_friend_data);
     r.on_request(activities::rogue_diary::on_start_play);
     r.on_request(activities::roguelike::on_equip_rune);
     r.on_request(activities::roguelike::on_upgrade_shikigami);

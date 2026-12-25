@@ -179,7 +179,7 @@ mod tests {
 
     const SCHEMA: &str = include_str!("../../../open-shen-proto/base/proto/cmd_activity.proto");
     /// The last twenty-four are the game seam's: dungeon starts, plays, the arena, rewards, picks.
-    const HANDLED: [&str; 72] = [
+    const HANDLED: [&str; 75] = [
         "ActivityBannerClearReq",
         "ActivitySelectAvatarCardReq",
         "ActivityTakeAllScoreRewardReq",
@@ -213,6 +213,9 @@ mod tests {
         "GetExpeditionAssistInfoListReq",
         "LanternRiteDoFireworksReformReq",
         "LeyLineChallengeSetReliquaryReq",
+        "LeyLineChallengeGetResidentInfoReq",
+        "LeyLineChallengeGetPopularAvatarReq",
+        "LeyLineChallengeGetFriendDataReq",
         "SalesmanDeliverItemReq",
         "SalesmanTakeRewardReq",
         "SalesmanTakeSpecialRewardReq",

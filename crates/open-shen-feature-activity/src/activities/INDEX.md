@@ -323,6 +323,7 @@ beside them, and folders for activities split across several files.
   it follows an info carrying the detail, which the client's auto-pick needs: a
   `GetActivityInfoRsp` carrying the record (`notify_reliquaries_after_info`), the opening's
   `ActivityInfoNotify`, and on a calendar landing after the login a resent detail.
+- `ley_line/pages.rs`: Answers what the Stygian Onslaught pages ask for before they open.
 - `ley_line/rounds.rs`: `Rounds`, a run's battlefields: each one's fastest win, the total once all
   are won, and from Menacing the win that waits for a commit (another team or gear, or one shared
   with a battlefield it would wipe).

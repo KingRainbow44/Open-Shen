@@ -1,5 +1,6 @@
 //! Stygian Onslaught: the season, the team confirm's checks and the clear records.
 
+pub(crate) mod pages;
 pub mod rounds;
 pub mod run;
 
@@ -958,18 +959,24 @@ pub(crate) fn watch_season(world: &mut World, player: Entity) {
     world.entity_mut(player).insert(watch);
 }
 
+fn resident_info(
+    world: &World,
+    player: Entity,
+    activity: ActivityId,
+) -> LeyLineChallengeResidentInfo {
+    let saved = read_detail::<LeyLineDetailBin>(world, player, activity).unwrap_or_default();
+
+    LeyLineChallengeResidentInfo {
+        reliquary_id: saved.reliquary_id,
+        unlock_value: unlock_value(&kept_clears(world, player)),
+        ..LeyLineChallengeResidentInfo::default()
+    }
+}
+
 /// The picked domain, the claim switch and the current season's records.
 fn detail(world: &World, player: Entity, activity: ActivityId) -> Option<Detail> {
-    let saved = read_detail::<LeyLineDetailBin>(world, player, activity).unwrap_or_default();
     let clears = kept_clears(world, player);
     let season = current_season(world).map(|season| season.row.schedule_id);
-    // Always sent: without one the 7.2 client locks every difficulty, Normal included.
-    let resident_info = LeyLineChallengeResidentInfo {
-        reliquary_id: saved.reliquary_id,
-        unlock_value: unlock_value(&clears),
-        ..LeyLineChallengeResidentInfo::default()
-    };
-
     let opening = opening_of_type(world, player, NewActivityType::LeyLineChallenge);
 
     let records = season
@@ -978,7 +985,8 @@ fn detail(world: &World, player: Entity, activity: ActivityId) -> Option<Detail>
 
     // The 7.2 client hides the page's whole artifact domain group while this is false.
     let detail = LeyLineChallengeDetailInfo {
-        resident_info: Some(resident_info),
+        // Always sent: without one the 7.2 client locks every difficulty, Normal included.
+        resident_info: Some(resident_info(world, player, activity)),
         is_reliquary_reward_open: opening.is_some_and(|(open, _)| open == activity)
             && outbreak_now(world),
         best_record: records.best,
@@ -1037,8 +1045,9 @@ fn load(cx: &mut LoadCx, bytes: &[u8]) -> Result<(), PartError> {
 #[cfg(test)]
 mod tests {
     use open_shen_proto::game::{
-        ActivityInfoNotify, GetActivityInfoReq, LeyLineChallengeSettleNotify,
-        LeyLineChallengeTeamSlot,
+        ActivityInfoNotify, GetActivityInfoReq, LeyLineChallengeGetPopularAvatarReq,
+        LeyLineChallengeGetPopularAvatarRsp, LeyLineChallengeGetResidentInfoReq,
+        LeyLineChallengeGetResidentInfoRsp, LeyLineChallengeSettleNotify, LeyLineChallengeTeamSlot,
     };
     use open_shen_proto::{MessageKind, Packet};
     use open_shen_resources::{LeyLinePopularAvatarRow, LocalTime};
@@ -1983,6 +1992,23 @@ mod tests {
             .into_iter()
             .map(pick)
             .collect()
+    }
+
+    #[test]
+    fn the_pages_get_the_pick_and_the_popular_characters_they_ask_for() {
+        let row = popular_row(LEY_LINE_SEASON, &[10_000_089, 10_000_096]);
+        let mut harness = with_popular(vec![row]);
+        let reliquary_id = ley_line_tables().reliquaries.iter().next().unwrap().id;
+        assert_eq!(pick(&mut harness, reliquary_id), Retcode::SUCC);
+
+        let resident: LeyLineChallengeGetResidentInfoRsp =
+            harness.request(LeyLineChallengeGetResidentInfoReq::default().into());
+        let popular: LeyLineChallengeGetPopularAvatarRsp =
+            harness.request(LeyLineChallengeGetPopularAvatarReq::default().into());
+
+        assert_eq!(resident.retcode, Retcode::SUCC.0);
+        assert_eq!(resident.resident_info.unwrap().reliquary_id, reliquary_id);
+        assert_eq!(popular.popular_avatar_list, [10_000_089, 10_000_096]);
     }
 
     #[test]
