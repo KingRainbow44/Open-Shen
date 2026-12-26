@@ -10,9 +10,9 @@ use crate::error::QuestError;
 use crate::ops::AcceptSource;
 use crate::{api, tables};
 
-/// Starts the quest of a menu's character.
+/// Starts a character's quest from its menu.
 ///
-/// Assumed: these menus send this request, and its unlock type names the menu.
+/// Assumed: the client sends this request from these menus.
 pub(crate) fn on_start(
     world: &mut World,
     ctx: &HandlerCtx,
@@ -110,7 +110,7 @@ mod tests {
         harness.settle();
     }
 
-    /// The quest the topic's accept row waits on, as the menu's guide quest.
+    /// Finishes the quest the topic waits on, as the menu's guide quest does in play.
     fn finish_opener(harness: &mut Harness) {
         let (world, player) = (&mut harness.world, harness.player);
         api::force_accept(world, player, SCHEDULE_OPENER, Gate::Honour).unwrap();

@@ -236,14 +236,13 @@ impl QuickLaunchRow {
     }
 }
 
-/// `AvatarEnhanceTopicExcelConfigData`: a character's quest in the Witch's Homework or Witch's
-/// Revelation menu.
+/// `AvatarEnhanceTopicExcelConfigData`: a character's quest in one of the two Witch menus.
 #[derive(Debug, Default, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct AvatarTopicRow {
     pub quest_id: QuestId,
     pub avatar_id: AvatarId,
-    /// The character level the menu asks for. Scrambled in 7.2.
+    /// Scrambled in 7.2 and 7.3.
     #[serde(alias = "OJCKEJLDJPP")]
     pub need_avatar_level: u32,
 }
