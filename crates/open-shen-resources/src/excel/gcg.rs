@@ -575,6 +575,8 @@ pub struct GcgGameRow {
     pub is_ignore_deck_shuffle: bool,
     #[serde(alias = "PPJGIDMKFIE")]
     pub is_ignore_redraw: bool,
+    /// The player's opening character, counted from 1; 0 lets the player choose.
+    pub init_onstage_character_index: u32,
 }
 
 impl Row for GcgGameRow {
@@ -1949,6 +1951,15 @@ mod tests {
         assert!(guide.is_ignore_redraw);
         assert!(!plain.is_ignore_deck_shuffle);
         assert!(!plain.is_ignore_redraw);
+    }
+
+    #[test]
+    fn a_game_row_reads_its_preset_opening_character() {
+        let json = r#"{"cardGroupId": 30002, "id": 30102, "initOnstageCharacterIndex": 2}"#;
+
+        let preset: GcgGameRow = serde_json::from_str(json).unwrap();
+
+        assert_eq!(preset.init_onstage_character_index, 2);
     }
 
     #[test]

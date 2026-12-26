@@ -99,6 +99,9 @@ fn seat_bin(seat: &SeatSetup) -> proto::SeatSetupBin {
         fixed_deck: seat.kind == SeatKind::Fixed,
         intentions: seat.intentions.iter().map(planned_intention_bin).collect(),
         reserve: seat.reserve.iter().map(reserve_card_bin).collect(),
+        opening: seat.opening.map_or(0, |slot| {
+            u32::try_from(slot + 1).expect("a character slot fits u32")
+        }),
         ..Default::default()
     }
 }
@@ -143,6 +146,7 @@ fn seat_setup(bin: proto::SeatSetupBin) -> SeatSetup {
         hp_override: bin.hp_override,
         intentions: bin.intentions.into_iter().map(planned_intention).collect(),
         reserve: bin.reserve.into_iter().map(reserve_card).collect(),
+        opening: bin.opening.checked_sub(1).map(|slot| slot as usize),
     }
 }
 
@@ -305,6 +309,7 @@ mod tests {
             hp_override: Vec::new(),
             intentions: Vec::new(),
             reserve: Vec::new(),
+            opening: None,
         };
         let fixed = SeatSetup {
             kind: SeatKind::Fixed,
@@ -315,6 +320,7 @@ mod tests {
             hp_override: vec![0, 20],
             intentions: Vec::new(),
             reserve: Vec::new(),
+            opening: None,
         };
 
         DuelSetup {
@@ -380,6 +386,17 @@ mod tests {
             keep_deck_order: true,
             ..DuelMode::default()
         };
+
+        let bytes = setup.to_bin().encode_to_vec();
+
+        let decoded = proto::DuelSetupBin::decode(bytes.as_slice()).unwrap();
+        assert_eq!(DuelSetup::from_bin(decoded), Ok(setup));
+    }
+
+    #[test]
+    fn a_preset_opening_slot_round_trips_through_the_setup_bin() {
+        let mut setup = golden_setup();
+        setup.seats[0].opening = Some(0);
 
         let bytes = setup.to_bin().encode_to_vec();
 

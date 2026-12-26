@@ -121,7 +121,6 @@ impl Duel {
     ///
     /// A second call returns nothing.
     pub fn start(&mut self, catalog: &CardCatalog, now: DuelTime) -> Vec<Pack> {
-        let _ = catalog;
         if self.phase != Phase::Start || self.awaiting != Awaiting::Nothing {
             return Vec::new();
         }
@@ -160,7 +159,7 @@ impl Duel {
 
         self.set_clocks(|timers| timers.start_bonus_ms);
         if redrawing.is_empty() {
-            self.finish_redraw();
+            self.finish_redraw(catalog);
             return self.take_log();
         }
 
@@ -343,13 +342,23 @@ impl Duel {
         self.emit(Msg::UpdateController { allowed: Vec::new() });
     }
 
-    /// Both opening hands are kept.
+    /// Opens the opening choice for each side without a preset character.
     ///
-    /// Every opening choice is in.
-    pub(crate) fn finish_redraw(&mut self) {
+    /// Both opening hands are kept.
+    pub(crate) fn finish_redraw(&mut self, catalog: &CardCatalog) {
+        let choosing: BTreeSet<Controller> = Controller::ALL
+            .into_iter()
+            .filter(|side| self.opening[side.index()].is_none())
+            .collect();
+
         self.open_pack(ActionKind::NextPhase, None);
-        self.change_phase_in_pack(Phase::OnStage, Controller::ALL.to_vec());
-        self.wait(Awaiting::SelectOnStage { who: both() });
+        self.change_phase_in_pack(Phase::OnStage, choosing.iter().copied().collect());
+
+        if choosing.is_empty() {
+            self.reveal_opening(catalog);
+        } else {
+            self.wait(Awaiting::SelectOnStage { who: choosing });
+        }
     }
 
     /// The round's dice: both rolls, then one reroll each.
@@ -1184,6 +1193,56 @@ mod tests {
         assert_eq!(allowed, Some(vec![Controller::B]));
         assert!(refused.is_err());
         assert_eq!(duel.awaiting(), &Awaiting::SelectOnStage { who: both() });
+    }
+
+    fn preset_opening_setup() -> DuelSetup {
+        let mut setup = card_less_setup();
+        setup.seats[0].opening = Some(1);
+
+        setup
+    }
+
+    #[test]
+    fn a_side_with_a_preset_opening_character_makes_no_choice() {
+        let catalog = CardCatalog::for_tests().build();
+        let mut duel = Duel::new(&catalog, preset_opening_setup(), 1).unwrap();
+
+        let packs = duel.start(&catalog, T0);
+
+        let allowed = msgs(&packs).into_iter().find_map(|msg| match msg {
+            Msg::PhaseChange { after: Phase::OnStage, allowed, .. } => Some(allowed.clone()),
+            _ => None,
+        });
+        assert_eq!(allowed, Some(vec![Controller::B]));
+        assert!(duel.awaiting().waits_for(Controller::B));
+        assert!(!duel.awaiting().waits_for(Controller::A));
+    }
+
+    #[test]
+    fn a_preset_opening_character_goes_on_stage_once_the_other_side_chose() {
+        let catalog = CardCatalog::for_tests().build();
+        let mut duel = Duel::new(&catalog, preset_opening_setup(), 1).unwrap();
+        duel.start(&catalog, T0);
+
+        let character = duel.field(Controller::B).characters[0];
+        let choice = Operation::SelectOnStage { character, dice: Vec::new() };
+        duel.apply(&catalog, Controller::B, choice, T0).unwrap();
+
+        let preset = duel.field(Controller::A).characters[1];
+        assert_eq!(duel.active(Controller::A), Some(preset));
+        assert_eq!(duel.phase(), Phase::Dice);
+    }
+
+    #[test]
+    fn two_preset_opening_characters_go_straight_to_the_dice() {
+        let catalog = CardCatalog::for_tests().build();
+        let mut setup = preset_opening_setup();
+        setup.seats[1].opening = Some(0);
+        let mut duel = Duel::new(&catalog, setup, 1).unwrap();
+
+        duel.start(&catalog, T0);
+
+        assert_eq!(duel.phase(), Phase::Dice);
     }
 
     #[test]

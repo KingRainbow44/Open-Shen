@@ -266,7 +266,7 @@ impl Duel {
         if !opening {
             self.hand_turn(catalog);
         } else if !self.awaiting.waits_for(who.other()) {
-            self.finish_redraw();
+            self.finish_redraw(catalog);
         }
 
         Ok(())
@@ -308,10 +308,15 @@ impl Duel {
 
         self.opening[who.index()] = Some(slot);
         self.done_waiting(who);
-        if self.awaiting.waits_for(who.other()) {
-            return Ok(());
+        if !self.awaiting.waits_for(who.other()) {
+            self.reveal_opening(catalog);
         }
 
+        Ok(())
+    }
+
+    /// Puts both opening characters on stage and rolls round 1's dice.
+    pub(crate) fn reveal_opening(&mut self, catalog: &CardCatalog) {
         self.open_pack(ActionKind::SelectOnStage, None);
         for controller in Controller::ALL {
             let slot = self.opening[controller.index()].expect("both chose");
@@ -325,8 +330,6 @@ impl Duel {
         self.open_pack(ActionKind::SendMessage, None);
         self.emit(Msg::DuelDataChange { round: self.round });
         self.enter_dice(catalog);
-
-        Ok(())
     }
 
     /// The character's slot on `who`'s side, if it lives there and is alive.
