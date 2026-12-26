@@ -10608,7 +10608,9 @@ Crates: player-quest (`notify.rs`, `vars/mod.rs`, `vars/time.rs`, `chapter/mod.r
   character is owned and at the level the row asks (70) and the quest's accept conds hold.
   - crates: player-quest (`pages/avatar_topic.rs`), resources (`excel/quest/mod.rs`, `quest.rs`)
   - unit-tested: player-quest `a_topic_quest_does_not_start_by_itself_once_its_conds_hold`,
-    `the_menu_starts_a_topic_quest_once`, `a_topic_below_its_level_is_refused`,
+    `the_menu_starts_a_topic_quest_once`, `a_relog_keeps_a_started_topic`,
+    `a_character_topic_lacking_accept_data_blocks_as_its_menu_checks_the_conds`,
+    `a_topic_below_its_level_is_refused`,
     `a_topic_of_a_character_not_owned_is_refused`, `a_topic_whose_accept_conds_fail_is_refused`,
     `a_main_outside_the_menus_is_refused`; resources
     `an_avatar_topic_reads_its_quest_and_its_scrambled_level`

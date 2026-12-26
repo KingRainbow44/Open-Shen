@@ -154,6 +154,18 @@ mod tests {
     }
 
     #[test]
+    fn a_relog_keeps_a_started_topic() {
+        let mut harness = Harness::new();
+        own_avatar_at(&mut harness, TOPIC_LEVEL);
+        finish_opener(&mut harness);
+        start(&mut harness, TOPIC_MAIN);
+
+        harness.login();
+
+        assert!(is_live(&harness));
+    }
+
+    #[test]
     fn a_topic_below_its_level_is_refused() {
         let mut harness = Harness::new();
         own_avatar_at(&mut harness, TOPIC_LEVEL - 1);
