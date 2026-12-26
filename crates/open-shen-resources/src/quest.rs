@@ -291,17 +291,23 @@ impl QuestTables {
         let mut stories = self.event_archives.iter();
         let is_story = stories.any(|row| self.event_story_start(row) == Some(quest));
 
-        is_story || self.starts_only_from_page(quest)
+        is_story || self.starts_from_party_or_schedule(quest)
     }
 
     /// Only a character topic, the tea party's menu or the schedule page starts this step.
+    ///
+    /// Not all of these are in `starts_from_page`: a topic's menu checks the accept conds.
     pub fn starts_only_from_page(&self, quest: QuestId) -> bool {
+        self.avatar_topics.contains(quest) || self.starts_from_party_or_schedule(quest)
+    }
+
+    fn starts_from_party_or_schedule(&self, quest: QuestId) -> bool {
         let tea_party = self
             .tea_parties
             .iter()
             .any(|row| row.start_quest_id == quest);
 
-        tea_party || self.avatar_topics.contains(quest) || self.schedule.starts(quest)
+        tea_party || self.schedule.starts(quest)
     }
 
     /// The chapter whose `beginQuestId` belongs to `main`.
