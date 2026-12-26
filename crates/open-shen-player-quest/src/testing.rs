@@ -15,17 +15,17 @@ use open_shen_proto::{MessageKind, Packet};
 use open_shen_resources::{
     AbyssWarLevelRow, AcceptData, AnecdoteAreaRow, AnecdoteRow, AnecdoteRules,
     AvatarInappropriateNameRow, AvatarRenameRow, AvatarRow, AvatarSkillDepotRow, AvatarSkillRow,
-    AvatarTables, ChapterRow, CheckBonusCondType, CityRow, CityTaskOpenRow, ConstValueRow,
-    ConstValues, CoopCgRow, CoopCgType, CoopChapterRow, CoopCond, CoopCondType, CoopPointRow,
-    CoopPointType, CoopRewardRow, CoopTables, CoopTempVar, DailyAttendanceConfig, DailyFinishType,
-    DailyTaskAction, DailyTaskActionType, DailyTaskCondType, DailyTaskDrop, DailyTaskFinishExecRow,
-    DailyTaskLevelRow, DailyTaskPoolRow, DailyTaskRewardRow, DailyTaskRow, DailyTaskTables,
-    DailyTaskType, DropCountLimits, DropTables, DungeonRow, DungeonTables, GadgetTables,
-    GcgGameGroupRow, GcgTables, InferenceAction, InferenceActionType, InferenceConclusionRow,
-    InferencePageRow, InferenceTables, InferenceWordRow, ItemTables, LevelLockRow, LogicType,
-    MainCoopConfig, MainCoopRow, MainQuestRow, MainQuestType, MapAreaRow, MapAreaState,
-    MapLayerFloorRow, MapLayerGroupRow, MapLayerRow, MaterialRow, MaterialType, MultiTable,
-    OpenStateRow, OverlaySource, PersonalLineRow, PlayMode, ProfilePictureRow,
+    AvatarTables, AvatarTopicRow, ChapterRow, CheckBonusCondType, CityRow, CityTaskOpenRow,
+    ConstValueRow, ConstValues, CoopCgRow, CoopCgType, CoopChapterRow, CoopCond, CoopCondType,
+    CoopPointRow, CoopPointType, CoopRewardRow, CoopTables, CoopTempVar, DailyAttendanceConfig,
+    DailyFinishType, DailyTaskAction, DailyTaskActionType, DailyTaskCondType, DailyTaskDrop,
+    DailyTaskFinishExecRow, DailyTaskLevelRow, DailyTaskPoolRow, DailyTaskRewardRow, DailyTaskRow,
+    DailyTaskTables, DailyTaskType, DropCountLimits, DropTables, DungeonRow, DungeonTables,
+    GadgetTables, GcgGameGroupRow, GcgTables, InferenceAction, InferenceActionType,
+    InferenceConclusionRow, InferencePageRow, InferenceTables, InferenceWordRow, ItemTables,
+    LevelLockRow, LogicType, MainCoopConfig, MainCoopRow, MainQuestRow, MainQuestType, MapAreaRow,
+    MapAreaState, MapLayerFloorRow, MapLayerGroupRow, MapLayerRow, MaterialRow, MaterialType,
+    MultiTable, OpenStateRow, OverlaySource, PersonalLineRow, PlayMode, ProfilePictureRow,
     ProfilePictureUnlockType, QuestCheckBonusCond, QuestCheckBonusRow, QuestCheckRow, QuestCond,
     QuestCondType, QuestContent, QuestContentType, QuestElemSample, QuestEventArchiveRow,
     QuestEventsGivingRow, QuestEventsRow, QuestExec, QuestExecType, QuestGlobalVarRow, QuestGuide,
@@ -124,6 +124,11 @@ const ASSIGNMENT_REFRESH: u32 = 200_006;
 /// 7.3's topic about the figure by the sea, and the answer it asks for at step 2.
 pub(crate) const GLASSES_TOPIC: u32 = 5;
 pub(crate) const GLASSES_OPTION: u32 = 5002;
+/// Made up: a character topic, its accept row waiting on `SCHEDULE_OPENER` alone.
+pub(crate) const TOPIC_MAIN: MainQuestId = MainQuestId(1994);
+pub(crate) const TOPIC_QUEST: QuestId = QuestId(199_401);
+pub(crate) const TOPIC_AVATAR: AvatarId = AvatarId(10000021);
+pub(crate) const TOPIC_LEVEL: u32 = 70;
 /// Made up: `EVENT_ARCHIVE`'s story, its first step without an accept row as 4022201.
 pub(crate) const STORY_MAIN: MainQuestId = MainQuestId(1993);
 pub(crate) const STORY_QUEST: QuestId = QuestId(199_301);
@@ -1220,6 +1225,7 @@ pub(crate) fn test_tables() -> QuestTables {
         main_row(PAGE_MAIN, PlayMode::All),
         main_row(PAGE_STORY_MAIN, PlayMode::Single),
         main_row(STORY_MAIN, PlayMode::All),
+        main_row(TOPIC_MAIN, PlayMode::Single),
         main_row(SHARER_MAIN, PlayMode::All),
         main_row(WAITER_MAIN, PlayMode::All),
         main_row(SECOND_WAITER_MAIN, PlayMode::All),
@@ -1376,6 +1382,12 @@ pub(crate) fn test_tables() -> QuestTables {
         plain_launch(HIGH_QUEST, HIGH_MAIN),
     ];
     tables.quick_launches = Table::from_rows("quick launches", launches).unwrap();
+    let topic = AvatarTopicRow {
+        quest_id: TOPIC_QUEST,
+        avatar_id: TOPIC_AVATAR,
+        need_avatar_level: TOPIC_LEVEL,
+    };
+    tables.avatar_topics = Table::from_rows("avatar topics", vec![topic]).unwrap();
     let archive = QuestEventArchiveRow {
         id: EVENT_ARCHIVE,
         mains: vec![STORY_MAIN],
@@ -2873,6 +2885,12 @@ fn occupancy_subs(state: &dyn Fn(QuestId, QuestState) -> Vec<QuestCond>) -> Vec<
         page_story,
         from_page(STORY_QUEST, STORY_MAIN),
         story_next,
+        sub(
+            TOPIC_QUEST,
+            TOPIC_MAIN,
+            1,
+            state(SCHEDULE_OPENER, QuestState::Finished),
+        ),
         holder,
         sharer,
         waiter,

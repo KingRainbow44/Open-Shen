@@ -637,12 +637,15 @@ fn every_main_a_page_starts_is_startable() {
     let quests = data.quest();
     let stories = quests.event_archives.iter().flat_map(|row| &row.mains);
     let parties = quests.tea_parties.iter().map(|row| row.parent_quest_id);
+    let topics = quests.avatar_topics.iter();
+    let topics = topics.map(|row| quests.subs.get(row.quest_id).unwrap().main);
     let schedule = &quests.schedule;
     let days = schedule.operations.iter().map(|row| row.parent_quest_id);
     let tales = schedule.stories.iter().map(|row| row.parent_quest_id);
     let mains: BTreeSet<MainQuestId> = stories
         .copied()
         .chain(parties)
+        .chain(topics)
         .chain(days)
         .chain(tales)
         .collect();

@@ -449,9 +449,10 @@ pub use excel::quest::schedule::{
 pub use excel::quest::snezhnaya_journal::{ShadowRealmRow, SnezhnayaJournalTables};
 pub use excel::quest::talk::{TalkCond, TalkExec, TalkExecType, TalkRow, TalkTables};
 pub use excel::quest::{
-    ChapterRow, LogicType, MainQuestRow, MainQuestType, PlayMode, QuestCond, QuestContent,
-    QuestEventArchiveRow, QuestEventsGivingRow, QuestEventsRow, QuestExec, QuestGlobalVarRow,
-    QuestResCollectionRow, QuickLaunchRow, TeaPartyOverallRow, TeaPartyRow, TribalChapterRow,
+    AvatarTopicRow, ChapterRow, LogicType, MainQuestRow, MainQuestType, PlayMode, QuestCond,
+    QuestContent, QuestEventArchiveRow, QuestEventsGivingRow, QuestEventsRow, QuestExec,
+    QuestGlobalVarRow, QuestResCollectionRow, QuickLaunchRow, TeaPartyOverallRow, TeaPartyRow,
+    TribalChapterRow,
 };
 pub use excel::quest_type::{QuestCondType, QuestContentType, QuestExecType, TypeName, TypeNamed};
 pub use excel::reward::RewardRow;
