@@ -63,6 +63,9 @@ pub const DRIVER_SEAT: u32 = 0;
 /// One recovery step is capped at this many points.
 const MAX_RECOVER_STEP: f32 = 100_000.0;
 
+/// The client's own getting-on modifier lasts this long.
+const CLIMB_IN_S: u32 = 3;
+
 /// The top owner search gives up past this many owners.
 const MAX_OWNER_HOPS: usize = 10;
 
@@ -951,6 +954,10 @@ pub(crate) fn check_ride_distance(
         return keep;
     };
 
+    if is_climbing_in(world, vehicle, ctx.uid) {
+        return keep;
+    }
+
     // 3.4 had no seatless vehicles; a 7.2 remote-control one may leave its avatar far behind.
     if vehicle_config(world, vehicle).is_none_or(|(_, config)| !config.has_seats) {
         return keep;
@@ -976,6 +983,17 @@ pub(crate) fn check_ride_distance(
     }
 
     keep
+}
+
+/// Until then the client still sends the avatar from where the player pressed the key.
+fn is_climbing_in(world: &World, vehicle: Entity, uid: Uid) -> bool {
+    let now = now_s(world);
+
+    world.get::<Vehicle>(vehicle).is_some_and(|held| {
+        held.seats
+            .values()
+            .any(|rider| rider.uid == uid && now.saturating_sub(rider.entered_s) < CLIMB_IN_S)
+    })
 }
 
 /// Whether a move state gets the ride check.
@@ -2335,6 +2353,35 @@ mod tests {
         }
     }
 
+    fn finish_climbing_in(harness: &mut Harness) {
+        let climbed_in = harness
+            .world
+            .resource::<WallClock>()
+            .now()
+            .saturating_add(Duration::from_secs(CLIMB_IN_S.into()));
+        harness.world.resource_mut::<WallClock>().set(climbed_in);
+    }
+
+    #[test]
+    fn a_rider_still_climbing_in_from_afar_stays_seated() {
+        let mut harness = Harness::new(&[]);
+        let scene = harness.big_world();
+        let avatar = harness.enter(OWNER, scene, AT);
+        let skiff = spawn(&mut harness, scene, OWNER, SKIFF).unwrap();
+        board(&mut harness, OWNER, skiff);
+        let ctx = InvokeCtx {
+            uid: OWNER,
+            player: harness.player(OWNER),
+            scene,
+            peer: PeerId(1),
+        };
+
+        let mut from_afar = rider_move(&harness, avatar, Vec3::new(AT.x + 14.0, 0.0, AT.z));
+        check_ride_distance(&mut harness.world, &ctx, &mut from_afar);
+
+        assert_eq!(seats(&harness, skiff), [(0, OWNER)]);
+    }
+
     #[test]
     fn a_rider_whose_avatar_moves_past_the_ride_distance_gets_off() {
         let mut harness = Harness::new(&[]);
@@ -2342,6 +2389,7 @@ mod tests {
         let avatar = harness.enter(OWNER, scene, AT);
         let skiff = spawn(&mut harness, scene, OWNER, SKIFF).unwrap();
         board(&mut harness, OWNER, skiff);
+        finish_climbing_in(&mut harness);
         let ctx = InvokeCtx {
             uid: OWNER,
             player: harness.player(OWNER),
@@ -2382,6 +2430,7 @@ mod tests {
         let avatar = harness.enter(OWNER, scene, AT);
         let skiff = spawn(&mut harness, scene, OWNER, SKIFF).unwrap();
         board(&mut harness, OWNER, skiff);
+        finish_climbing_in(&mut harness);
         let ctx = InvokeCtx {
             uid: OWNER,
             player: harness.player(OWNER),
@@ -2408,6 +2457,7 @@ mod tests {
         let avatar = harness.enter(OWNER, scene, AT);
         let skiff = spawn(&mut harness, scene, OWNER, SKIFF).unwrap();
         board(&mut harness, OWNER, skiff);
+        finish_climbing_in(&mut harness);
         let ctx = InvokeCtx {
             uid: OWNER,
             player: harness.player(OWNER),
@@ -2450,6 +2500,7 @@ mod tests {
         let avatar = harness.enter(OWNER, scene, AT);
         let robot = spawn(&mut harness, scene, OWNER, ROBOT_VACUUM).unwrap();
         board(&mut harness, OWNER, robot);
+        finish_climbing_in(&mut harness);
         let ctx = InvokeCtx {
             uid: OWNER,
             player: harness.player(OWNER),
@@ -2470,6 +2521,7 @@ mod tests {
         harness.enter(OWNER, scene, AT);
         let skiff = spawn(&mut harness, scene, OWNER, SKIFF).unwrap();
         board(&mut harness, OWNER, skiff);
+        finish_climbing_in(&mut harness);
         let ctx = InvokeCtx {
             uid: OWNER,
             player: harness.player(OWNER),

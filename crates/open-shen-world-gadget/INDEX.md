@@ -520,7 +520,7 @@ monster weapons and the monster death pipeline.
   `CONST_VALUE_VEHICLE_CONFIG` slots: the enter distance's slot 0, the other four guessed),
   `check_create` and `start_create_cooldown` (the summon's distance from its point and the
   player's cooldown, `LastVehicleCreate`), `check_ride_distance` (an `ENTITY_MOVE` route: a rider
-  whose own avatar moves too far from its vehicle gets off), `exit_on_far_transfer` (an
+  whose own avatar moves too far from its vehicle gets off, not while it still climbs in), `exit_on_far_transfer` (an
   `avatar_hidden` hook: a same-scene teleport ending too far from the vehicle gets the rider off),
   `QuestVehicle` (a quest summon's marker, kept out of the save), `clear_owned_vehicles` (the
   quest `CLEAR_VEHICLE`'s assumed reading: an owner's vehicles of one gadget in a scene die with

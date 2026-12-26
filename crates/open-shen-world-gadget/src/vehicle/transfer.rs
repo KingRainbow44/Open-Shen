@@ -21,7 +21,7 @@ use tracing::{debug, warn};
 
 use crate::error::VehicleError;
 use crate::gadget::{Gadget, GadgetStateComp};
-use crate::interact::{stands_at, stands_within};
+use crate::interact::stands_within;
 use crate::is_alive;
 use crate::monster::death::MonsterDied;
 use crate::monster::{Monster, MonsterKind};
@@ -37,6 +37,9 @@ const MOTH_SPIRIT: GadgetId = GadgetId(45003201);
 
 /// The rings' own `SGV_QuickMove_ScanMaxDistance`: the client hooks one from this far.
 const MOTH_RING_M: f32 = 40.0;
+
+/// The client offers the key up to here.
+const SAURIAN_M: f32 = 15.0;
 
 /// The wiki's respawn time of an indwelt saurian, not read from the client.
 const SAURIAN_RETURNS_AFTER: Duration = Duration::from_secs(60);
@@ -119,7 +122,7 @@ fn is_called_there(world: &World, call: &AbilityLuaCall) -> bool {
         })
         .is_some_and(|mount| match call.function.as_str() {
             TRY_ON_MOTH => stands_within(world, player, mount, MOTH_RING_M),
-            _ => stands_at(world, player, mount),
+            _ => stands_within(world, player, mount, SAURIAN_M),
         })
 }
 
@@ -465,7 +468,7 @@ mod tests {
 
     #[test]
     fn a_player_named_from_afar_or_by_no_mount_stays_undisturbed() {
-        let far = AT + Vec3::new(20.0, 0.0, 0.0);
+        let far = AT + Vec3::new(40.0, 0.0, 0.0);
         let mut stage = stage(&[TEPETLISAURUS]);
         let avatar = {
             let world = &stage.harness.world;
