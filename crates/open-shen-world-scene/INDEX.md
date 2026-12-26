@@ -196,6 +196,7 @@ and its speed check, areas, weather, scene and level tags, game time and the two
   avatar takes its vehicle's applied move, speed checked, with the player location, so the sight
   centre follows the vehicle), `landing_pos` (official `Entity::setMotionInfo`: an avatar's
   `FALL_ON_GROUND` at x and z below `f32::EPSILON` keeps its x and z),
+  `Parkable` (on every vehicle: with no driver or operator, only a holder nearby moves it),
   `set_last_valid` (the script `UpdatePlayerValidPos` checks), `AvatarOutOfBounds` for an own
   avatar's move out of the layout or to `die_y` and below (official `Avatar::checkPosition`, the
   team killed in world-combat; none during a transfer), `MonsterOutOfBounds` for a monster's
