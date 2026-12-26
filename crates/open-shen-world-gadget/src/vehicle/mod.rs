@@ -23,7 +23,10 @@ use open_shen_resources::{
     ResourcePack, Site, VehicleConfig, VehicleStamina, VehicleType,
 };
 use open_shen_types::{EntityCategory, EntityId, GadgetId, LifeState, SceneId, Uid, Vec3};
-use open_shen_world_ability::{PhlogistonChange, VehiclePhlogistonChanged, init_gadget_abilities};
+use open_shen_world_ability::{
+    PhlogistonChange, PhlogistonChanged, PhlogistonOverflow, VehiclePhlogistonChanged,
+    init_gadget_abilities,
+};
 use open_shen_world_combat::{
     Blocked, BuffId, CreatureDied, FightProps, HpOutcome, HpReason, Life, add_team_buff,
     adjust_monster_level, del_team_buff_id, init_gadget_props, kill,
@@ -73,9 +76,9 @@ pub struct Vehicle {
     /// The seat slot to its rider.
     pub seats: BTreeMap<u32, Rider>,
     pub cur_stamina: f32,
-    /// `None` without a `Vehicle` target site.
+    /// `None` without an `Auto` or `Vehicle` target site.
     ///
-    /// Whether it ties to the rider's bar is unread.
+    /// An `Auto` one spends it before the rider's bar.
     pub cur_phlogiston: Option<f32>,
     /// Scene ms of the last cost.
     ///
@@ -226,6 +229,16 @@ impl Vehicle {
         self.cur_phlogiston = Some(next);
 
         next != old
+    }
+
+    /// The part of `change` past 0..`limit`, which the vehicle can't pay or hold.
+    fn phlogiston_rest(&self, change: PhlogistonChange, limit: f32) -> f32 {
+        let (Some(held), PhlogistonChange::By(delta)) = (self.cur_phlogiston, change) else {
+            return 0.0;
+        };
+        let wanted = held + delta;
+
+        wanted - wanted.clamp(0.0, limit)
     }
 
     /// Processes stamina over `interval`: a dash costs, else recovery after the wait.
@@ -690,7 +703,7 @@ fn notify_stamina(world: &mut World, vehicle: Entity) {
     send(world, Recipient::Player(driver), notify);
 }
 
-/// Vehicle gadgets whose config abilities hold a `Vehicle` target phlogiston site.
+/// Vehicle gadgets whose config abilities hold an `Auto` or `Vehicle` target phlogiston site.
 #[derive(Resource, Clone, Debug, Default, PartialEq, Eq)]
 pub struct PhlogistonVehicles(HashSet<GadgetId>);
 
@@ -736,7 +749,7 @@ fn spends_vehicle_phlogiston(site: &Site) -> bool {
         _ => return false,
     };
 
-    target == PhlogistonTarget::Vehicle
+    matches!(target, PhlogistonTarget::Auto | PhlogistonTarget::Vehicle)
 }
 
 /// A guess for a holder, the start value being server data.
@@ -755,7 +768,9 @@ pub(crate) fn start_phlogiston(world: &World, gadget_id: GadgetId) -> Option<f32
         .and_then(|limits| limits.phlogiston_limit)
 }
 
-/// World-ability's `Vehicle` target spend or a ball's refill, told to the driver and operator.
+/// A spend or refill of the vehicle's own phlogiston, told to the driver and operator.
+///
+/// What the vehicle can't pay or hold goes to its driver, if the event says so.
 pub(crate) fn on_phlogiston_changed(world: &mut World, event: &VehiclePhlogistonChanged) {
     let Some(limit) = world
         .get_resource::<VehicleLimits>()
@@ -772,9 +787,27 @@ pub(crate) fn on_phlogiston_changed(world: &mut World, event: &VehiclePhlogiston
         return;
     };
 
+    let rest = held.phlogiston_rest(event.change, limit);
     if held.change_phlogiston(event.change, limit) {
         notify_phlogiston(world, event.vehicle);
     }
+
+    if event.overflow == PhlogistonOverflow::ToDriver && rest != 0.0 {
+        change_drivers_phlogiston(world, event.vehicle, rest);
+    }
+}
+
+fn change_drivers_phlogiston(world: &mut World, vehicle: Entity, points: f32) {
+    let driver = world
+        .get::<Vehicle>(vehicle)
+        .and_then(|held| held.seats.get(&DRIVER_SEAT))
+        .and_then(|rider| world.resource::<PlayerIndex>().get(rider.uid));
+    let Some(player) = driver else {
+        return;
+    };
+
+    let change = PhlogistonChange::By(points);
+    emit(world, PhlogistonChanged { player, change });
 }
 
 /// Notifies the phlogiston to the driver, and to its operator too.
@@ -1424,7 +1457,6 @@ mod tests {
     use open_shen_protobuf::{Message, Reader};
     use open_shen_resources::{ChangePhlogistonParams, ConfigTypeName, ConstValueRow, MixinKind};
     use open_shen_types::{AvatarId, PeerId};
-    use open_shen_world_ability::PhlogistonOverflow;
     use open_shen_world_ability::exec::EntityTags;
     use open_shen_world_combat::TeamBuffs;
     use open_shen_world_scene::authority::{Authority, AuthorityLocked};
@@ -1620,7 +1652,7 @@ mod tests {
     }
 
     #[test]
-    fn only_a_vehicle_target_phlogiston_site_marks_its_vehicle() {
+    fn only_a_vehicle_or_auto_target_phlogiston_site_marks_its_vehicle() {
         let mixin = |target_type| {
             let params =
                 ChangePhlogistonParams { target_type, ..ChangePhlogistonParams::default() };
@@ -1634,7 +1666,41 @@ mod tests {
 
         assert!(spends_vehicle_phlogiston(&mixin(PhlogistonTarget::Vehicle)));
         assert!(!spends_vehicle_phlogiston(&mixin(PhlogistonTarget::Team)));
-        assert!(!spends_vehicle_phlogiston(&mixin(PhlogistonTarget::Auto)));
+        assert!(spends_vehicle_phlogiston(&mixin(PhlogistonTarget::Auto)));
+    }
+
+    #[test]
+    fn a_spend_past_the_vehicles_own_phlogiston_takes_the_rest_from_its_driver() {
+        let data = phlogiston_pack(&["Skiff_Normal_01"]);
+        let mut harness = Harness::with_data(&[], data);
+        let scene = harness.big_world();
+        harness.enter(OWNER, scene, AT);
+        let skiff = spawn(&mut harness, scene, OWNER, SKIFF).unwrap();
+        board(&mut harness, OWNER, skiff);
+        let changes = [
+            (-45.0, PhlogistonOverflow::ToDriver),
+            (-12.5, PhlogistonOverflow::ToDriver),
+            (-10.0, PhlogistonOverflow::Dropped),
+            (60.0, PhlogistonOverflow::ToDriver),
+        ];
+        for (points, overflow) in changes {
+            let change = PhlogistonChange::By(points);
+            let changed = VehiclePhlogistonChanged { vehicle: skiff, change, overflow };
+            emit(&mut harness.world, changed);
+        }
+        harness.settle();
+
+        let driver = harness.player(OWNER);
+        let moved = |delta| PhlogistonChanged {
+            player: driver,
+            change: PhlogistonChange::By(delta),
+        };
+        assert_eq!(
+            harness.events::<PhlogistonChanged>(),
+            [moved(-7.5), moved(10.0)]
+        );
+        let held = harness.world.get::<Vehicle>(skiff).unwrap();
+        assert_eq!(held.cur_phlogiston, Some(VEHICLE_PHLOGISTON));
     }
 
     #[test]

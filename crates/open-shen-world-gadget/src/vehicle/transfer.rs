@@ -346,7 +346,8 @@ mod tests {
 
     use super::*;
     use crate::monster::death::kill_monster;
-    use crate::testing::{GUEST, HILI, Harness, OWNER, SAURIAN, SAURIAN_TOTEM};
+    use crate::testing::{GUEST, HILI, Harness, OWNER, SAURIAN, SAURIAN_TOTEM, SKIFF};
+    use crate::vehicle::PhlogistonVehicles;
 
     const AT: Vec3 = Vec3::new(150.0, 0.0, 150.0);
     const TEPETLISAURUS: u32 = 30011;
@@ -657,5 +658,23 @@ mod tests {
             assert!(data.gadget().gadgets.contains(totem), "{totem}");
             assert!(data.gadget().vehicles.contains(vehicle), "{vehicle}");
         }
+    }
+
+    #[test]
+    fn every_saurian_holds_its_own_phlogiston_and_the_skiff_does_not() {
+        let Some(path) = std::env::var_os("OPEN_SHEN_TEST_PACK") else {
+            eprintln!("skipped: OPEN_SHEN_TEST_PACK is unset");
+            return;
+        };
+
+        let pack = PackDir::open(&ResourcesConfig { path: path.into() }).unwrap();
+        let data = ResourcePack::load_from(&pack, &[Area::Gadget, Area::Ability]).unwrap();
+        let holders = PhlogistonVehicles::from_pack(&data);
+
+        for species in SAURIANS {
+            assert!(holders.holds(species.vehicle), "{}", species.vehicle);
+        }
+
+        assert!(!holders.holds(SKIFF));
     }
 }

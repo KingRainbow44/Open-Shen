@@ -36,7 +36,7 @@ use open_shen_types::{
     GroupId, Guid, ItemCount, ItemId, ItemLimitType, ItemType, LifeState, MonsterId, NpcId,
     SceneId, SceneType, Uid, UnixMillis, Vec2, Vec3,
 };
-use open_shen_world_ability::{InstancedModifierId, ModifierScope};
+use open_shen_world_ability::{InstancedModifierId, ModifierScope, PhlogistonChanged};
 use open_shen_world_combat::{BuffId, FightProps, HpGuards, Life, refresh};
 use open_shen_world_group::consts::SANDBOX_TABLES;
 use open_shen_world_group::event::GroupMonstersCleared;
@@ -364,6 +364,7 @@ const TEST_PLUGIN: Plugin = Plugin {
         r.on_event(record::<WorktopSelected>);
         r.on_event(record::<GadgetInteracted>);
         r.on_event(record::<EnvAnimalCaught>);
+        r.on_event(record::<PhlogistonChanged>);
         r.on_event(record::<TriflePicked>);
         r.on_event(record::<GeneralRewardTaken>);
         r.on_event(record::<GeneralRewardDestroyed>);

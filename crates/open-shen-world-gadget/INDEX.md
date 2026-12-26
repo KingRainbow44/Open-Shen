@@ -538,7 +538,8 @@ monster weapons and the monster death pipeline.
   (`change_stamina`, `proc_stamina`, `set_motion`; world-combat's `VehicleStaminaHooks` and an
   `ENTITY_MOVE` route), `VehicleKilled` (official `VehicleKilledEvent`) and the
   `ScenePlayerLocationNotify` `vehicle_loc_list`, `on_phlogiston_changed` (a spend or a ball
-  pick's refill, capped at `CONST_VALUE_VEHICLE_PHLOGISTON_LIMIT`). No distance or cooldown
+  pick's refill, capped at `CONST_VALUE_VEHICLE_PHLOGISTON_LIMIT`; the rest of an `Auto` spend goes
+  to the driver). No distance or cooldown
   check: the `CONST_VALUE_VEHICLE_CONFIG` slot order is unrecovered.
 - `src/vehicle/operate.rs`: 7.2's `OperateEntityMixin` hooks: the player whose invoke added its
   modifier (`AppliedModifier::added_by`) becomes the entity's `Operator`, one entity per player,
