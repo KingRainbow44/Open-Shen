@@ -637,15 +637,12 @@ fn every_main_a_page_starts_is_startable() {
     let quests = data.quest();
     let stories = quests.event_archives.iter().flat_map(|row| &row.mains);
     let parties = quests.tea_parties.iter().map(|row| row.parent_quest_id);
-    let topics = quests.avatar_topics.iter();
-    let topics = topics.map(|row| quests.subs.get(row.quest_id).unwrap().main);
     let schedule = &quests.schedule;
     let days = schedule.operations.iter().map(|row| row.parent_quest_id);
     let tales = schedule.stories.iter().map(|row| row.parent_quest_id);
     let mains: BTreeSet<MainQuestId> = stories
         .copied()
         .chain(parties)
-        .chain(topics)
         .chain(days)
         .chain(tales)
         .collect();
@@ -658,6 +655,23 @@ fn every_main_a_page_starts_is_startable() {
 
     assert!(mains.len() > 50, "{}", mains.len());
     assert!(blocked.is_empty(), "{blocked:?}");
+}
+
+#[test]
+fn a_character_topic_is_startable_exactly_when_the_pack_has_its_accept_row() {
+    let Some(data) = real_pack() else {
+        return;
+    };
+
+    let quests = data.quest();
+    assert!(!quests.avatar_topics.is_empty());
+
+    for topic in quests.avatar_topics.iter() {
+        let step = quests.subs.get(topic.quest_id).unwrap();
+        let found = startability(&data, step.main, &PLUGINS);
+        let startable = found == Startability::Startable;
+        assert_eq!(startable, step.accept.is_some(), "{}: {found:?}", step.id);
+    }
 }
 
 /// Mains whose step waits on a producer no plugin builds yet, by the name that refuses them.

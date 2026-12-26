@@ -10613,14 +10613,16 @@ Crates: player-quest (`notify.rs`, `vars/mod.rs`, `vars/time.rs`, `chapter/mod.r
     `a_topic_below_its_level_is_refused`,
     `a_topic_of_a_character_not_owned_is_refused`, `a_topic_whose_accept_conds_fail_is_refused`,
     `a_main_outside_the_menus_is_refused`; resources
-    `an_avatar_topic_reads_its_quest_and_its_scrambled_level`
+    `an_avatar_topic_reads_its_quest_and_its_scrambled_level`,
+    `an_avatar_topic_without_its_level_is_refused`
   - partial: the start and its refusals / that the menus send `UnlockExternalSystemQuestReq` (PRO-332) is
     assumed; a quest an older build started too early stays in the log
-  - [ ] **In-game:** own Venti (10000022) below level 70 without quest 1000701, then finish step 7007001; no
-    character's homework quest joins the log, and the Witch's Homework menu does not let Venti's start.
-  - [ ] **In-game:** raise Venti to level 70 and accept the quest in the Witch's Homework menu; step 1000701
+  - [ ] **In-game:** on a 7.3 pack, which has the accept rows of all 19, own Venti (10000022) below level 70
+    without quest 1000701, then finish step 7007001; no character's homework quest joins the log, and the
+    Witch's Homework menu does not let Venti's start.
+  - [ ] **In-game:** on a 7.3 pack, raise Venti to level 70 and accept the quest in the Witch's Homework menu; step 1000701
     joins the log. Relog; it is still there.
-  - [ ] **In-game:** finish step 7469101 ("Revelations by Chance") owning Diona (10000039) at level 70; step
+  - [ ] **In-game:** on a 7.3 pack, finish step 7469101 ("Revelations by Chance") owning Diona (10000039) at level 70; step
     7469201 joins the log only after it is accepted in the Witch's Revelation menu.
 - [x] **QST-323** Odette's schedule (mains 77000 to 77013, 77235 to 77237; `QuestSchedule*ExcelConfigData`):
   finishing step 7700001 opens 14 days. A training day takes one of four schedules, whose quest plays, goes
@@ -20395,7 +20397,7 @@ Crates: proto, player-quest, player-watcher, feature-achievement, game (quest se
   - [ ] **In-game:** with the gate trace on and `openstate @<uid> 5014 1` (`OPEN_STATE_QUEST_QUICKLAUNCH_NATLAN`), relog and press the quick launch of quest 500001 (main 5000) in the quest menu; the login burst carries `QuestQuickLaunchUpdateNotify` (4893) listing 500001, and `QuestQuickLaunchReq` (20326) is answered on 1657 with retcode 0, none undecodable.
 - [x] **PRO-332** `UnlockExternalSystemQuestReq` (5776) is answered on 21513, both ids echoed, with retcode 0 once the character's quest it names has started. Behaviour: QST-335.
   - partial: the start and the echo / that the Witch's Homework and Witch's Revelation menus send it is assumed
-  - [ ] **In-game:** with the gate trace on, accept a character's quest in the Witch's Homework menu; `UnlockExternalSystemQuestReq` (7.2 5776, 7.3 459) carries the quest's main and is answered with retcode 0.
+  - [ ] **In-game:** on a 7.3 pack with the gate trace on, accept a character's quest in the Witch's Homework menu; `UnlockExternalSystemQuestReq` (7.2 5776, 7.3 459) carries the quest's main and is answered with retcode 0.
 
 ### 15.13 Map, exploration, reputation and commissions
 Crates: proto, feature-exploration, script-feature-exploration, player-core, player-quest, world-play, game. Plans: 009, 060, 069, 051. Milestones: M5, M8.

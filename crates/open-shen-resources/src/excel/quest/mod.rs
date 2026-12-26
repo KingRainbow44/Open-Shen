@@ -238,11 +238,11 @@ impl QuickLaunchRow {
 
 /// `AvatarEnhanceTopicExcelConfigData`: a character's quest in one of the two Witch menus.
 #[derive(Debug, Default, Deserialize)]
-#[serde(rename_all = "camelCase", default)]
+#[serde(rename_all = "camelCase")]
 pub struct AvatarTopicRow {
     pub quest_id: QuestId,
     pub avatar_id: AvatarId,
-    /// Scrambled in 7.2 and 7.3.
+    /// Scrambled in 7.2 and 7.3. No default: a renamed column would let any level pass.
     #[serde(alias = "OJCKEJLDJPP")]
     pub need_avatar_level: u32,
 }
@@ -533,6 +533,13 @@ mod tests {
             (row.avatar_id, row.need_avatar_level),
             (AvatarId(10000131), 70)
         );
+    }
+
+    #[test]
+    fn an_avatar_topic_without_its_level_is_refused() {
+        let row = r#"{"avatarId": 10000131, "questId": 7615901}"#;
+
+        assert!(serde_json::from_str::<AvatarTopicRow>(row).is_err());
     }
 
     #[test]
