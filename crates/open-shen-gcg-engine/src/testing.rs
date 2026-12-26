@@ -581,6 +581,7 @@ mod duels {
             hp_override: Vec::new(),
             intentions: Vec::new(),
             reserve: Vec::new(),
+            opening: None,
         };
 
         DuelSetup {

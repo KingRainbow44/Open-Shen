@@ -4414,3 +4414,11 @@ proves; 037 (duel play) and 074 (player side) have their own:
   a skill frame, so their `EFFECT` HP changes are applied and stay as they are; GCG-72 gains an
   unticked check for each. In-game: the GCG-81 Horned Crocodile check is reworded for a rerun,
   not run.
+- [12-26-2026] `fix/gcg-engine-preset-opening`: guide level 30102 could not be finished when the
+  player opened with Diluc. Its 7.3 client script (`GcgGuide_Tutorial_1_2`) has no opening choice
+  step, starts on Kaeya's skill 11032 and then asks for a switch to Diluc. `SeatSetup::opening`
+  (seat bin field 10) now presets a side's opening character: `OnStage` allows only the sides
+  without one, and both characters go on stage together as before. Multi fills it for the player
+  from the game row's `initOnstageCharacterIndex`, a server-only column the pack infers for 30102
+  and 30104 (`079#gcg-game-opening-setup`). `RULES_REVISION` stays 29, since a stored setup without
+  the field plays as before. Tests seen failing first. In-game checks under GCG-113, not run.

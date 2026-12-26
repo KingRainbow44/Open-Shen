@@ -14,6 +14,8 @@ pub enum SetupError {
     TooManyCopies(Controller, CardId, usize, usize),
     #[error("seat {0:?}: unknown card {1:?}")]
     UnknownCard(Controller, CardId),
+    #[error("seat {0:?}: no character in opening slot {1}")]
+    OpeningSlot(Controller, usize),
     #[error("seat {0:?}: cards not playable yet: {1:?}")]
     Unplayable(Controller, Vec<CardId>),
     #[error("mode cards not playable yet: {0:?}")]

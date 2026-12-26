@@ -7197,6 +7197,10 @@ another agent's entry except to add a dated line under it. Keep it to what such 
   side left out of the phase's allowed list, gives its index plus 1. One start per game id.
 - **Recoverable:** full, one start per game id.
 - **Recorded:** `[12-04-2026]` plan 076, `fix/feature-gcg-guide-redraw` (GCG-113).
+- `[12-26-2026]` `fix/gcg-engine-preset-opening`: the player's index is inferred for two games from
+  the client's tutorial scripts (`BinOutput/GCG/Gcg_Guide`), whose steps skip the opening choice and
+  start on one character's skill: 30102 is 2 (Kaeya), 30104 is 1 (Diluc). The pack carries both as
+  `initOnstageCharacterIndex`. The enemy's index and the starting field cards are still missing.
 
 ### Snezhnaya energy open state
 

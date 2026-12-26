@@ -1016,6 +1016,7 @@ pub(crate) mod tests {
             hp_override: Vec::new(),
             intentions: Vec::new(),
             reserve: Vec::new(),
+            opening: None,
         }
     }
 

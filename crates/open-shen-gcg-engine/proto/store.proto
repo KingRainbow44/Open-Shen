@@ -36,6 +36,8 @@ message SeatSetupBin {
   repeated PlannedIntentionBin intentions = 8;
   // An Endless Swarm side's reserve lineup, in entry order.
   repeated ReserveCardBin reserve = 9;
+  // The preset opening character's slot plus 1; 0 leaves the choice to the side.
+  uint32 opening = 10;
 }
 
 message ReserveCardBin {

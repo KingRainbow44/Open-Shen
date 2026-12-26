@@ -256,7 +256,7 @@ pub struct Duel {
     pub(crate) rng: DuelRng,
     pub(crate) result_seq: u32,
     pub(crate) awaiting: Awaiting,
-    /// The opening choices, revealed together once both are in.
+    /// The preset or chosen opening slots, revealed together once both are in.
     pub(crate) opening: [Option<usize>; 2],
     /// Sides still to replace a fallen active character, first fallen first.
     pub(crate) die_queue: Vec<Controller>,
@@ -373,7 +373,7 @@ impl Duel {
             rng: DuelRng::new(seed),
             result_seq: 0,
             awaiting: Awaiting::Nothing,
-            opening: [None, None],
+            opening: setup.seats.each_ref().map(|seat| seat.opening),
             die_queue: Vec::new(),
             fresh_defeats: Vec::new(),
             reserve_after_pick: None,
@@ -839,6 +839,12 @@ fn check_seat(
     let limits = catalog.limits();
     check_seat_size(limits, controller, seat)?;
     check_known_cards(catalog, controller, seat)?;
+    if let Some(slot) = seat.opening
+        && slot >= seat.deck.characters.len()
+    {
+        return Err(SetupError::OpeningSlot(controller, slot));
+    }
+
     if seat.kind == SeatKind::Built {
         check_copies(limits, controller, &seat.deck)?;
     }
@@ -1104,6 +1110,21 @@ mod tests {
         assert!(duel.field(Controller::A).hand.is_empty());
         let only_b = Awaiting::Redraw { who: BTreeSet::from([Controller::B]) };
         assert_eq!(duel.awaiting(), &only_b);
+    }
+
+    #[test]
+    fn a_preset_opening_slot_past_the_deck_s_characters_is_refused_at_setup() {
+        let catalog = CardCatalog::for_tests().build();
+        let mut setup = crate::testing::setup();
+        let past_the_end = setup.seats[0].deck.characters.len();
+        setup.seats[0].opening = Some(past_the_end);
+
+        let refused = Duel::new(&catalog, setup, 1).unwrap_err();
+
+        assert_eq!(
+            refused,
+            SetupError::OpeningSlot(Controller::A, past_the_end)
+        );
     }
 
     #[test]

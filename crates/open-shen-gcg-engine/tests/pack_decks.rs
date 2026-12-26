@@ -213,6 +213,7 @@ fn seat(kind: SeatKind, deck: DeckList) -> SeatSetup {
         hp_override: Vec::new(),
         intentions: Vec::new(),
         reserve: Vec::new(),
+        opening: None,
     }
 }
 

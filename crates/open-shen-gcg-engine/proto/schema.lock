@@ -74,6 +74,7 @@ message SeatSetupBin
   field 7 fixed_deck bool implicit
   field 8 intentions PlannedIntentionBin repeated
   field 9 reserve ReserveCardBin repeated
+  field 10 opening uint32 implicit
 message SelectOnStageBin
   field 1 character uint32 implicit
   field 2 dice uint32 repeated

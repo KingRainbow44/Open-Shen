@@ -63,6 +63,7 @@ fn seat(characters: [u32; 3]) -> SeatSetup {
         hp_override: Vec::new(),
         intentions: Vec::new(),
         reserve: Vec::new(),
+        opening: None,
     }
 }
 

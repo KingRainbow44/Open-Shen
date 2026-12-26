@@ -78,7 +78,10 @@ pub(crate) fn plan(
                 last_round = stage_rounds(data.tables, game_id);
             }
 
-            [player_seat(one, sender)?, ai]
+            let (seat, show, mut setup) = player_seat(one, sender)?;
+            setup.opening = preset_opening(game);
+
+            [(seat, show, setup), ai]
         }
         [one, two] if one.uid != two.uid => [player_seat(one, sender)?, player_seat(two, sender)?],
         _ => return Err(Retcode::FAIL),
@@ -206,6 +209,7 @@ pub(crate) fn setup_retcode(error: &SetupError, seats: &[Seat; 2]) -> Retcode {
         | SetupError::CharacterCount(seat, ..)
         | SetupError::TooManyCopies(seat, ..)
         | SetupError::UnknownCard(seat, ..)
+        | SetupError::OpeningSlot(seat, ..)
         | SetupError::Unplayable(seat, ..) => Some(*seat),
         SetupError::UnknownRule(_)
         | SetupError::UnrunnableReactions(..)
@@ -300,6 +304,12 @@ fn first_hand(game: &GcgGameRow) -> FirstHand {
     }
 }
 
+/// The slot of the character the game opens the player's side with, `None` when they choose.
+fn preset_opening(game: &GcgGameRow) -> Option<usize> {
+    let slot = game.init_onstage_character_index.checked_sub(1)?;
+    Some(slot as usize)
+}
+
 fn deck_list(player: &GcgPlayerData) -> DeckList {
     DeckList {
         characters: player.characters.iter().copied().map(CardId).collect(),
@@ -328,6 +338,7 @@ fn player_setup(player: &GcgPlayerData) -> SeatSetup {
         hp_override: Vec::new(),
         intentions: Vec::new(),
         reserve: Vec::new(),
+        opening: None,
     }
 }
 
@@ -341,6 +352,7 @@ fn fixed(deck: DeckList) -> SeatSetup {
         hp_override: Vec::new(),
         intentions: Vec::new(),
         reserve: Vec::new(),
+        opening: None,
     }
 }
 
@@ -421,6 +433,7 @@ mod tests {
     const PRACTICE_GAME: u32 = 22;
     const REINFORCEMENTS_GAME: u32 = 23;
     const TACTICAL_GAME: u32 = 24;
+    const PRESET_OPENING_GAME: u32 = 30_102;
     const AI_GAME_MATCH: u32 = 1;
     const PLAIN_MATCH: u32 = 2;
 
@@ -467,6 +480,10 @@ mod tests {
             enemy_card_group_id: 0,
             ..game(TACTICAL_GAME)
         };
+        let preset_opening = GcgGameRow {
+            init_onstage_character_index: 2,
+            ..game(PRESET_OPENING_GAME)
+        };
         let games = vec![
             game(1101),
             game(10),
@@ -474,6 +491,7 @@ mod tests {
             practice,
             reinforcements,
             tactical,
+            preset_opening,
         ];
         tables.games = Table::from_rows("games", games).unwrap();
         let intention = |game_id, round, character_index, skill_ids| GcgPveIntentionRow {
@@ -824,6 +842,20 @@ mod tests {
             ..DuelMode::default()
         };
         assert_eq!(mode, Ok(expected));
+    }
+
+    #[test]
+    fn a_game_s_opening_character_index_presets_the_player_s_side_only() {
+        let preset = request(PRESET_OPENING_GAME, vec![player(1)]);
+        let plain = request(1101, vec![player(1)]);
+
+        let openings = |request| {
+            let setup = planned(request, &GcgConfig::default()).unwrap().setup;
+            setup.seats.map(|seat| seat.opening)
+        };
+
+        assert_eq!(openings(&preset), [Some(1), None]);
+        assert_eq!(openings(&plain), [None, None]);
     }
 
     #[test]
