@@ -120,20 +120,6 @@ pub(crate) fn on_get_game_time_locked_quest_list(
     wire::GetGameTimeLockedQuestListRsp { retcode: Retcode::SUCC.0, ..Default::default() }
 }
 
-/// Refuses every unlock: no external system unlocks quests.
-pub(crate) fn on_unlock_external_system(
-    _: &mut World,
-    _: &HandlerCtx,
-    req: wire::UnlockExternalSystemQuestReq,
-) -> wire::UnlockExternalSystemQuestRsp {
-    wire::UnlockExternalSystemQuestRsp {
-        retcode: Retcode::FEATURE_CLOSED.0,
-        external_system_unlock_type: req.external_system_unlock_type,
-        parent_quest_id: req.parent_quest_id,
-        ..Default::default()
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use open_shen_types::QuestId;

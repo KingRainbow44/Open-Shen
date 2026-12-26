@@ -657,6 +657,23 @@ fn every_main_a_page_starts_is_startable() {
     assert!(blocked.is_empty(), "{blocked:?}");
 }
 
+#[test]
+fn a_character_topic_is_startable_exactly_when_the_pack_has_its_accept_row() {
+    let Some(data) = real_pack() else {
+        return;
+    };
+
+    let quests = data.quest();
+    assert!(!quests.avatar_topics.is_empty());
+
+    for topic in quests.avatar_topics.iter() {
+        let step = quests.subs.get(topic.quest_id).unwrap();
+        let found = startability(&data, step.main, &PLUGINS);
+        let startable = found == Startability::Startable;
+        assert_eq!(startable, step.accept.is_some(), "{}: {found:?}", step.id);
+    }
+}
+
 /// Mains whose step waits on a producer no plugin builds yet, by the name that refuses them.
 const UNBUILT_PRODUCER_MAINS: [(u32, &str); 3] = [
     (7013, "unbuilt-train-call-gadget"),

@@ -456,7 +456,8 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   `QuestResCollectionRow` (`QuestResCollectionExcelConfigData`, its id), `TribalChapterRow` (a Tribal Chronicles row
   and its quest chapter), `QuickLaunchRow` (`QuestQuickLaunchExcelConfigData`: the step, its main,
   the open state name, the accept cond skip flag, the scrambled 7.2 `NONGFANODMO`, and the scene
-  and point, the scrambled 7.2 `KBKANJBFLHG`), `QuestGlobalVarRow` (`groups`, the scrambled 7.2 `HHPODGKCNCF`), `QuestCond` (at least five params, a blank one 0,
+  and point, the scrambled 7.2 `KBKANJBFLHG`), `AvatarTopicRow` (`AvatarEnhanceTopicExcelConfigData`: a character's
+  quest and level, the scrambled 7.2 `OJCKEJLDJPP`), `QuestGlobalVarRow` (`groups`, the scrambled 7.2 `HHPODGKCNCF`), `QuestCond` (at least five params, a blank one 0,
   as official's loader),
   `QuestContent` (`target`, the scrambled 7.2 `param_str`), `QuestExec`, `MainQuestType`,
   `PlayMode`, and `LogicType` with `eval`, official `evaluateLogicComb`, and `excel_name`.
@@ -608,7 +609,7 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   `random_templates`, `random_elems`, `random_subs_of` and `elem_pool` (official `findElemPoolVec`),
   `group_var_writers`, the sub scenery, holy soil region, quest place, Abyss war level and quest
   resource collection tables and the anecdote and anecdote area tables (the last five optional,
-  absent reads empty), the optional quest check, check bonus and quick launch tables, and
+  absent reads empty), the optional quest check, check bonus, quick launch and character topic tables, and
   `mains_of_res_collection` (official `findParentQuestIdSetByResCollection`).
 - `server/activity/bonus_schedule.rs`: `BonusActivityScheduleRow`, a row of the optional
   `Server/BonusActivitySchedule.json` (`bonusActivityId`, `beginTime`, `endTime` in UTC).

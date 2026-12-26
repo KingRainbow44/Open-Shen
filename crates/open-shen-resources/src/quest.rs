@@ -33,9 +33,9 @@ use crate::excel::quest::schedule::{ScheduleOverallRow, ScheduleTables};
 use crate::excel::quest::snezhnaya_journal::{SnezhnayaJournalRow, SnezhnayaJournalTables};
 use crate::excel::quest::talk::TalkTables;
 use crate::excel::quest::{
-    ChapterRow, LogicType, MainQuestRow, QuestEventArchiveRow, QuestEventsGivingRow,
-    QuestEventsRow, QuestExec, QuestGlobalVarRow, QuestResCollectionRow, QuickLaunchRow,
-    TeaPartyOverallRow, TeaPartyRow, TribalChapterRow,
+    AvatarTopicRow, ChapterRow, LogicType, MainQuestRow, QuestEventArchiveRow,
+    QuestEventsGivingRow, QuestEventsRow, QuestExec, QuestGlobalVarRow, QuestResCollectionRow,
+    QuickLaunchRow, TeaPartyOverallRow, TeaPartyRow, TribalChapterRow,
 };
 use crate::excel::quest_type::{QuestCondType, QuestContentType, QuestExecType};
 use crate::json::{Presence, read_dir, read_rows};
@@ -108,6 +108,7 @@ const GLASSES_MESSAGE_EXCEL: &str = "ExcelBinOutput/TpsGlassesChatMessageExcelCo
 const GLASSES_OPTION_EXCEL: &str = "ExcelBinOutput/TpsGlassesChatOptionExcelConfigData.json";
 const SHADOW_REALM_EXCEL: &str = "ExcelBinOutput/SnezBookTheGreyExcelConfigData.json";
 const SNEZHNAYA_JOURNAL_EXCEL: &str = "ExcelBinOutput/SnezBookOverallExcelConfigData.json";
+const AVATAR_TOPIC_EXCEL: &str = "ExcelBinOutput/AvatarEnhanceTopicExcelConfigData.json";
 const TEA_PARTY_EXCEL: &str = "ExcelBinOutput/MarionetteTeaTimeQuestExcelConfigData.json";
 const TEA_PARTY_OVERALL_EXCEL: &str = "ExcelBinOutput/MarionetteTeaTimeOverallExcelConfigData.json";
 const EVENTS_EXCEL: &str = "ExcelBinOutput/QuestEventsConfigData.json";
@@ -159,6 +160,8 @@ pub struct QuestTables {
     pub check_bonuses: Table<QuestCheckBonusRow>,
     /// Optional, keyed by the quest the launch accepts.
     pub quick_launches: Table<QuickLaunchRow>,
+    /// Optional, keyed by the first step the menu accepts.
+    pub avatar_topics: Table<AvatarTopicRow>,
     pub event_archives: Table<QuestEventArchiveRow>,
     pub events: Table<QuestEventsRow>,
     pub schedule: ScheduleTables,
@@ -288,11 +291,17 @@ impl QuestTables {
         let mut stories = self.event_archives.iter();
         let is_story = stories.any(|row| self.event_story_start(row) == Some(quest));
 
-        is_story || self.starts_only_from_page(quest)
+        is_story || self.starts_from_party_or_schedule(quest)
     }
 
-    /// Only the tea party's menu or the schedule page starts this step.
+    /// Only a character topic, the tea party's menu or the schedule page starts this step.
+    ///
+    /// Not all of these are in `starts_from_page`: a topic's menu checks the accept conds.
     pub fn starts_only_from_page(&self, quest: QuestId) -> bool {
+        self.avatar_topics.contains(quest) || self.starts_from_party_or_schedule(quest)
+    }
+
+    fn starts_from_party_or_schedule(&self, quest: QuestId) -> bool {
         let tea_party = self
             .tea_parties
             .iter()
@@ -650,6 +659,8 @@ impl QuestTables {
             });
         let quick_launches =
             read_table_as(pack, QUICK_LAUNCH_EXCEL, Presence::Optional, &mut errors);
+        let avatar_topics =
+            read_table_as(pack, AVATAR_TOPIC_EXCEL, Presence::Optional, &mut errors);
         let group_var_writers = read_rows(pack, GROUP_VAR_WRITER_OVERLAY, Presence::Optional)
             .and_then(|rows| group_var_writers(GROUP_VAR_WRITER_OVERLAY, rows))
             .unwrap_or_else(|error| {
@@ -691,6 +702,7 @@ impl QuestTables {
                 checks,
                 check_bonuses,
                 quick_launches,
+                avatar_topics,
                 event_archives,
                 events,
                 schedule,
@@ -750,6 +762,7 @@ impl QuestTables {
             self.checks.len(),
             self.check_bonuses.len(),
             self.quick_launches.len(),
+            self.avatar_topics.len(),
             self.event_archives.len(),
             self.events.len(),
             self.schedule.events.len(),

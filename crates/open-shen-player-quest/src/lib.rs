@@ -144,7 +144,7 @@ fn build(registrar: &mut Registrar) {
     registrar.on_request(focus::on_focus_quit);
     registrar.on_request(focus::on_focus_start);
     registrar.on_request(focus::on_quick_launch);
-    registrar.on_request(handlers::on_unlock_external_system);
+    registrar.on_request(pages::avatar_topic::on_start);
     registrar.on_request(occupancy::on_get_lacking_resource);
     registrar.on_notify(pages::abyss_war::on_start_level);
     registrar.on_notify(pages::abyss_war::on_set_limit_region);

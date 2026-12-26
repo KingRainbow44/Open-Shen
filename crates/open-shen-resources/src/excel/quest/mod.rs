@@ -18,7 +18,9 @@ pub(crate) mod schedule;
 pub(crate) mod snezhnaya_journal;
 pub(crate) mod talk;
 
-use open_shen_types::{ChapterId, GadgetId, MainQuestId, PointId, QuestId, RewardId, SceneId};
+use open_shen_types::{
+    AvatarId, ChapterId, GadgetId, MainQuestId, PointId, QuestId, RewardId, SceneId,
+};
 use serde::{Deserialize, Deserializer};
 
 use crate::binout::quest::QuestShowType;
@@ -232,6 +234,17 @@ impl QuickLaunchRow {
 
         Some((SceneId(scene), PointId(point)))
     }
+}
+
+/// `AvatarEnhanceTopicExcelConfigData`: a character's quest in one of the two Witch menus.
+#[derive(Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AvatarTopicRow {
+    pub quest_id: QuestId,
+    pub avatar_id: AvatarId,
+    /// Scrambled in 7.2 and 7.3. No default: a renamed column would let any level pass.
+    #[serde(alias = "OJCKEJLDJPP")]
+    pub need_avatar_level: u32,
 }
 
 /// `MarionetteTeaTimeQuestExcelConfigData`: one of Sandrone's tea parties, a quest of its own.
@@ -459,6 +472,13 @@ impl Row for QuickLaunchRow {
     }
 }
 
+impl Row for AvatarTopicRow {
+    type Key = QuestId;
+    fn key(&self) -> QuestId {
+        self.quest_id
+    }
+}
+
 impl Row for TeaPartyRow {
     type Key = u32;
     fn key(&self) -> u32 {
@@ -501,6 +521,26 @@ mod tests {
 
     const T: bool = true;
     const F: bool = false;
+
+    #[test]
+    fn an_avatar_topic_reads_its_quest_and_its_scrambled_level() {
+        let row = r#"{"LFHPNLONGMK": "Hexenzirkel", "OJCKEJLDJPP": 70, "avatarId": 10000131,
+            "questId": 7615901}"#;
+        let row: AvatarTopicRow = serde_json::from_str(row).unwrap();
+
+        assert_eq!(row.quest_id, QuestId(7615901));
+        assert_eq!(
+            (row.avatar_id, row.need_avatar_level),
+            (AvatarId(10000131), 70)
+        );
+    }
+
+    #[test]
+    fn an_avatar_topic_without_its_level_is_refused() {
+        let row = r#"{"avatarId": 10000131, "questId": 7615901}"#;
+
+        assert!(serde_json::from_str::<AvatarTopicRow>(row).is_err());
+    }
 
     #[test]
     fn a_tea_party_reads_what_comes_before_it_and_what_it_repeats() {

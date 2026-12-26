@@ -361,7 +361,7 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
   (official `getVideoKeyByParentQuestId`: a running parent's key and AES key text, 0 and empty
   when its main has none, -1 for a parent not running or a main without a row); 7.2's
   `GetGameTimeLockedQuestListReq`, always an empty list, so the Paimon menu clock opens;
-  `AddQuestContentProgressBatchReq`, up to 32 plot entries; external unlock, refused.
+  `AddQuestContentProgressBatchReq`, up to 32 plot entries.
 - `intent.rs`: `RegisterQuestSceneRange`, `UnregisterQuestSceneRange` and the exec intents
   `RefreshGroupSuite`, `RefreshGroupMonster`, `CreatePatternGroup`, `RemovePatternGroup`,
   `RegisterDynamicGroup` with `InitSuite`,
@@ -444,6 +444,8 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
   in the login burst (`notify_all`) and after each write (`notify_changed`).
 - `pages/assignments.rs`: The Secret Tsarist Assignments: which of the 18 a player may take, the wait for the next week,
   the page's `ReputationSnezInfoNotify` and the `player-quest/assignments` save part.
+- `pages/avatar_topic.rs`: The Witch's Homework and Witch's Revelation menus: `UnlockExternalSystemQuestReq` starts a
+  character's quest at the level its row asks; that these menus send it is assumed.
 - `pages/bargain.rs`: Bargains after official `Bargain`, runtime only: `Bargains`, `start` (expected
   price and mood drawn from the row, `BargainStartNotify`), `stop`, pure `offer` (official
   `offerPrice`), `BargainOfferPriceReq` (404, 405, the item paid on a win, content `BARGAIN_SUCC` or
@@ -466,8 +468,8 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
   407 when it has none), the unlock word action, `ParentQuestInferenceDataNotify`, `pages_proto`,
   `clear` on finish, and the three request handlers `on_interpret`, `on_associate`, `on_submit`
   for `handlers.rs` to register.
-- `pages/mod.rs`: Quest page module list: Abyss war, assignments, bargains, checks, event stories, the evidence book,
-  the glasses' chat, deductions, renames, scene variables and tea parties.
+- `pages/mod.rs`: Quest page module list: Abyss war, assignments, character topics, bargains, checks, event stories,
+  the evidence book, the glasses' chat, deductions, renames, scene variables and tea parties.
 - `pages/rename.rs`: `QuestRenameAvatarReq` (official `onQuestRenameAvatarReq`: `check` refuses in
   `checkQuestAvatarRename`'s order, `is_check` only checks, the response echoes the untrimmed
   name, the quest moves before `AvatarRenameInfoNotify`) and `AVATAR_RENAME_COMPLETE` on
