@@ -624,7 +624,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **PRO 15.3** Scene entry and transfer (1 test): PRO-26
 - [ ] **PRO 15.4** Entities, AI and movement (2 tests): PRO-36, PRO-37
 - [ ] **PRO 15.7** Party and avatars (1 test): PRO-56
-- [ ] **PRO 15.12** Quests, talks, watchers and the codex (7 tests): PRO-87, PRO-89, PRO-92, PRO-164, PRO-324, PRO-330, PRO-331
+- [ ] **PRO 15.12** Quests, talks, watchers and the codex (8 tests): PRO-87, PRO-89, PRO-92, PRO-164, PRO-324, PRO-330, PRO-331, PRO-332
 - [ ] **PRO 15.13** Map, exploration, reputation and commissions (2 tests): PRO-168, PRO-167
 - [ ] **PRO 15.14** Gadget wheel and portable waypoints (2 tests): PRO-104
 - [ ] **PRO 15.15** Dungeons, tower and matching (5 tests): PRO-113
@@ -777,7 +777,6 @@ queued: builds, client recovery by method, hosts, then server data.
 - [ ] client recovery (static: which 7.2 talk carries a change scene tag action, the only 9987 sender): WLD-434 (test)
 - [ ] client recovery (a runtime read of the 7.2 client: quest 7030's talk action 535 carries sceneTagId 2143, which must sit at config +0x60 for field 6 to be the tag): WLD-434 (test)
 - [ ] client recovery (static: which of the quest module's six retcode-only replies is SceneChangeTagRsp): WLD-434 (test)
-- [ ] client recovery (static: which 7.2 UI sends 5776): PRO-332 (test)
 - [ ] client recovery (IDA: 7.2 name map keys the values cannot place, 018's "Entries server plans need"; the dump's shared member names place none of them, 018 Progress 12-06): PLT-287
 - [ ] client recovery (a runtime read of the 7.2 client: the command a running hide and seek play's leave flow sends, `PlayerGetForceQuitBanInfoReq`; no static candidate is left, 009 12-03; noted for lane C 12-06, needs a second player): FEA-331 (test)
 - [ ] client recovery (a runtime read of the 7.2 client: what `GCGSettleNotify`'s Automatic Artistry detail, 7.2 1843, holds in its two uint32s at 1 and 3, read only by the client's scripts; the settle carries none): GCG-65 (test)
