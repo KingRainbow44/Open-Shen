@@ -744,7 +744,7 @@ Crates: player-core (`item/use_item/mod.rs`, `item/use_item/cooldown.rs`), game 
     `vehicle_phlogiston_stays_between_zero_and_its_limit_and_a_set_takes_the_value`,
     `a_phlogiston_change_that_is_not_finite_leaves_the_vehicles_value`,
     `a_vehicle_holding_no_phlogiston_takes_no_change`,
-    `only_a_vehicle_target_phlogiston_site_marks_its_vehicle`,
+    `only_a_vehicle_or_auto_target_phlogiston_site_marks_its_vehicle`,
     `a_spend_past_the_vehicles_own_phlogiston_takes_the_rest_from_its_driver`,
     `a_player_vehicle_with_a_vehicle_phlogiston_site_starts_at_the_limit_and_others_hold_none`,
     `a_group_drillhead_appears_with_its_phlogiston_at_the_limit`,
@@ -772,6 +772,8 @@ Crates: player-core (`item/use_item/mod.rs`, `item/use_item/cooldown.rs`), game 
     `ServerGlobalValueChangeNotify` lowers `SGV_PlayerTeam_Phlogiston` by 0.3 times the riding
     site's speed (7.7 or 5), the bar drains smoothly, and after a relog the bar shows the spent
     value.
+  - [x] **In-game:** burrow and climb as a Tepetlisaurus with prop 10054 at 100;
+    `VehiclePhlogistonNotify` takes its own bar from 50 to 0, then prop 10054 and the bar go down.
   - [ ] **In-game:** keep spending until the bar is empty; prop 10054 stops at 0, the bar stays
     empty and the skill's spend ends as the bar runs out, with no value below 0 sent.
   - [ ] **In-game:** sprint on Mavuika's Flamestrider, then with Iansan and Xilonen in their
@@ -805,6 +807,8 @@ Crates: player-core (`item/use_item/mod.rs`, `item/use_item/cooldown.rs`), game 
   - see also: ACC-305
   - [ ] **In-game:** in Natlan spend the bar low as Kachina, then stand at the waypoint at -2062 151
     8669 (point 1184, one of the 23); the bar fills in about two seconds.
+  - [x] **In-game:** stand at the waypoint at -2521 241 8292 with a low bar, it is full after a second;
+    burrow there as a Tepetlisaurus, each spend is back to 50 with the next tick.
 - [x] **ACC-306** A saurian of the 7.2 human-dragon collaboration picks a phlogiston ball: its
   `HumanDragonCollabPickPhlogistonBallMixin` draws in a ball of gadget 70331081 and the client
   sends ability invoke argument 136, `AbilityMixinHumanDragonCollabPickPhlogistonBall`, whose
@@ -860,6 +864,10 @@ Crates: player-core (`item/use_item/mod.rs`, `item/use_item/cooldown.rs`), game 
     beside it, then the host walks out of its sight and back; the saurian's authority stays on
     the guest's peer (no `EntityAuthorityChangeNotify` moves it away while the guest operates),
     and the guest keeps steering it throughout.
+  - [ ] **In-game:** with 7500213 finished, go to the saurian at -1543 -70 8024 and press T; you move
+    the saurian, burrowing lowers its own bar by 0.15 a tick, and T brings you back. The key needs
+    the team ability `TeamAbility_Natsaurus_Human_Dragon_Collaboration`.
+    - waiting: build (the pack's groups of main 75002 lending that ability)
 - [x] **ACC-308** Selector chests (official `internalUseItem`): `UseItemReq.option_idx` picks one
   entry of param 0's comma list, 1-based (0 takes the first); the 7.2 client leaves it unset and
   sends its pick as the first entry of `option_idx_list`, which `UseItemRsp` echoes.
@@ -7031,6 +7039,7 @@ Crates: world-gadget (`vehicle/mod.rs`), game seam (`scene/mod.rs`). Plans: 048,
     `a_repeated_transfer_leaves_the_rider_seated`,
     `a_player_named_from_afar_or_by_no_mount_stays_undisturbed`,
     `getting_off_a_saurian_keeps_the_place_it_ran_to`,
+    `a_rider_still_climbing_in_from_afar_stays_seated`,
     `every_species_vehicle_carries_its_species_tag_in_the_real_pack`; world-ability
     `a_saurian_gets_its_config_abilities_without_the_non_humanoid_list`,
     `an_auto_tick_on_a_vehicle_moves_the_vehicle_before_its_driver`,
@@ -7038,6 +7047,11 @@ Crates: world-gadget (`vehicle/mod.rs`), game seam (`scene/mod.rs`). Plans: 048,
     `a_call_for_an_unowned_source_keeps_its_sender`; script
     `only_a_call_no_script_defines_is_raised_as_unscripted`; resources
     `a_lua_call_reads_whose_player_it_is_for_under_either_versions_key`
+  - The key: the client offers it (T, activity skill 20092) while a saurian, a Spiritsconce or a
+    totem with the scan mixin is within 15 m and its icon near the middle of the screen, under the
+    area's team ability `TeamAbility_Natsaurus_Transfer_Vehicle_Skill` (WLD-409). A small saurian has
+    no scan mixin, so it gives none. Getting on takes 3 s, in which the avatar's old place no longer
+    counts as riding too far from the vehicle.
   - partial: one vehicle per species stays behind where its rider got off / the wiki's four
     Spiritsconces of any species, and the ejection at another tribe's settlement: the client runs it
     with the abilities `TeamAbility_Natsaurus_Tribe_*`, granted in areas no client file names
@@ -7046,10 +7060,15 @@ Crates: world-gadget (`vehicle/mod.rs`), game seam (`scene/mod.rs`). Plans: 048,
     transfer skill; you become the saurian, `VehicleInteractRsp` seats you in 45003011 and the
     monster is gone. Burrow with its elemental skill; its own 50 phlogiston drain first
     (`VehiclePhlogistonNotify`), then the player's bar.
-  - [ ] **In-game:** hold the exit key; you stand beside the Spiritsconce left behind, and a minute
+  - [x] **In-game:** hold the exit key; you stand beside the Spiritsconce left behind, and a minute
     after the transfer the Tepetlisaurus is back at its place.
-  - [ ] **In-game:** `tp @s -1182 206 9661 3` and use the skill on the Spiritsconce there; you
+  - [x] **In-game:** `tp @s -1182 206 9661 3` and use the skill on the Spiritsconce there; you
     become a Qucusaurus and can fly.
+  - [x] **In-game:** use the skill from 12 m away; you stay seated.
+  - [x] **In-game:** press another character's key while riding; only the client's tip shows. Log out
+    and in; you stand on foot beside the Spiritsconce and can board it again.
+  - [x] **In-game:** walk an Iktomisaurus into deep water; it dies, you swim on at full HP and no
+    Spiritsconce is left.
   - [ ] **In-game:** in co-op, the guest indwells a saurian the host stands closer to; the guest is
     seated, not the host.
 - [x] **WLD-461** Nod-Krai's maglev: as a player's scene entry ends the server unlocks the lines the
@@ -7062,6 +7081,20 @@ Crates: world-gadget (`vehicle/mod.rs`), game seam (`scene/mod.rs`). Plans: 048,
   - partial: every line is open from the start / which quests official opens them with
   - [ ] **In-game:** `tp @s 3429 363 9835 3` (group 133601174); T shows at the line and the avatar
     rides it to 3396 364 9844.
+- [x] **WLD-468** A vehicle nobody drives or operates keeps its place while its holder's avatar is more
+  than 60 m away: the client takes the ground away out there, lets it fall and reports the fall, which
+  is refused. If the client still has it elsewhere as the avatar comes back, it is shown again where it
+  stands. The collaboration saurian (45003012) needs this most, as it is seen from 1000 m.
+  - crates: world-scene (`movement/mod.rs`), world-gadget (`vehicle/mod.rs`)
+  - unit-tested: world-scene
+    `a_parked_vehicle_falls_for_a_player_beside_it_but_not_for_one_far_away`,
+    `a_parked_vehicle_that_fell_unseen_is_shown_again_as_its_player_comes_back`
+  - see also: WLD-437
+  - [ ] **In-game:** with 7500213 finished, `tp @s -1544 -69 8026 3`, then to `-1250 140 8500` for ten
+    seconds and back; the quest's saurian stands where it stood.
+  - [ ] **In-game:** with a saurian of the quest about 150 m away, fallen a floor lower in the client,
+    walk or fly to it; it stands in its place as you come near.
+
 - [x] **WLD-460** Natlan's totems: the six saurian totems (70801015 to 70801020) and the Paint Seelie's
   (73021067, 73021091), 633 placed in 433 groups, ask like a living saurian does and turn the player
   into the vehicle whose ability each preloads. The totem leaves and stands there again after 15 s;
@@ -7074,8 +7107,10 @@ Crates: world-gadget (`vehicle/mod.rs`), game seam (`scene/mod.rs`). Plans: 048,
   - [ ] **In-game:** `tp @s 774 222 14096 3` (group 133520089), use the transfer skill on the Paint
     Seelie totem; you become the Paint Seelie (45004101), its brush paints a surface, and 15 s later
     the totem stands there again.
-  - [ ] **In-game:** `tp @s -1760 145 8628 3` (group 133501116), the same on the saurian totem 70801015;
-    you become the saurian of vehicle 45003021.
+  - [x] **In-game:** `tp @s -1799 127 8722 3` (group 133501695), the same on the saurian totem 70801015;
+    you become the saurian of vehicle 45003021, and 15 s later the totem stands there again.
+  - [x] **In-game:** `tp @s 707 204 14066 3`, the same on the Paint Seelie totem; you become the Paint
+    Seelie and fly off.
 - [x] **WLD-438** Dornman Port's moth rings: the skill's `SLC_TryOnMothSpirit` call, which no script
   defines either, seats the caller in the moth spirit (45003201) where they stand. From there the
   client flies, hooks from ring to ring and gets off by itself.
