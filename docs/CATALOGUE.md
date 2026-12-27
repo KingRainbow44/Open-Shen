@@ -6157,23 +6157,26 @@ Crates: world-gadget (`client.rs`, `ability/mod.rs`, `ability/kill_self.rs`, `ab
   joins its owner's sight group and a by-owner one marks its owner (the 7.2 create carries both at
   8 and 1817, the bool set for a `V2` or `V3` `life_by_owner_type`, which official 3.4 does not
   read); the owner-left notify's `life_by_owners` stays empty as official 3.4 sends it; the owner
-  lookup finds no hidden avatar; the dungeon revise level is WLD-302's; an avatar owner switched
-  out, or hidden by a same-scene re-entry, says nothing, so its summons stay on the field, and
-  tells the scene once when it leaves the scene or the team; a same-scene re-entry destroys no
-  client gadget (official 3.4 destroys them only on a scene change); a client gadget of a monster or gadget owner is held by the owner's holder
-  unless the 7.2 create sets `is_peer_id_from_player` (914), which the appear echoes; an
+  lookup finds a hidden avatar only for a by-owner gadget, which then joins no sight group; the
+  dungeon revise level is WLD-302's; an avatar owner switched out, or hidden by a same-scene
+  re-entry, says nothing, so its summons stay on the field, and tells the scene once when it leaves
+  the scene or the team; a same-scene re-entry destroys no client gadget (official 3.4 destroys
+  them only on a scene change); a client gadget of a monster or gadget owner is held by the owner's
+  holder unless the 7.2 create sets `is_peer_id_from_player` (914), which the appear echoes; an
   `EvtDestroyServerGadgetNotify` (7.2 29377) kills a gadget whose config sets `canRemoveByClient`
   with `CHANGE_HP_SUB_KILL_SERVER_GADGET` and takes it away with `VISION_DIE`.
   - unit-tested: resources `a_gadget_config_reads_can_remove_by_client`; world-gadget
     `a_client_gadget_is_held_by_its_monster_owners_holder_unless_the_sender_claims_it`,
     `a_client_gadget_appears_to_every_viewer_but_its_creator`,
-    `a_switched_out_avatar_is_neither_owner_nor_prop_owner_of_a_new_gadget`,
+    `a_switched_out_avatar_owns_the_by_owner_gadget_it_makes`,
+    `a_switched_out_avatar_is_neither_owner_nor_prop_owner_of_an_until_destroyed_gadget`,
     `a_sight_group_gadget_is_seen_exactly_with_its_owner`,
     `a_sight_group_gadget_owned_by_a_member_joins_the_members_group`,
+    `a_sight_group_gadget_of_a_switched_out_avatar_is_seen_by_range`,
     `a_sight_group_gadget_without_an_owner_is_seen_by_range`,
     `a_by_owner_client_gadget_outlasts_its_avatar_owners_switch_out`,
     `a_switched_out_avatar_owner_leaving_the_scene_tells_the_scene_once`,
-    `a_by_owner_gadget_made_by_a_switched_out_avatar_ends_when_it_leaves_the_scene`,
+    `a_switched_out_avatar_leaving_the_scene_tells_it_of_a_by_owner_gadget_made_since`,
     `a_removable_gadget_the_client_destroys_dies_then_leaves`,
     `a_removable_gadget_without_hp_leaves_with_die`,
     `a_gadget_the_config_keeps_or_a_monster_is_not_destroyed_by_the_client`; world-scene

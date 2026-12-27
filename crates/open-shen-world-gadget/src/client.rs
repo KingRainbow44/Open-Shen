@@ -183,30 +183,25 @@ fn bind_owner_life(
     scene: Entity,
     notify: &EvtCreateGadgetNotify,
 ) -> (Option<Entity>, ClientGadgetLife) {
-    let owner = find(world, scene, notify.owner_entity_id);
-    let life = if notify.is_true_life_time_by_owner {
-        ClientGadgetLife::ByOwner
-    } else {
-        ClientGadgetLife::UntilDestroyed
-    };
-
-    if life == ClientGadgetLife::ByOwner {
-        let owner_id = EntityId::from_raw(notify.owner_entity_id);
-        let living_owner =
-            entity_by_id(world, scene, owner_id).filter(|owner| is_alive(world, *owner));
-        match living_owner {
-            Some(owner) => {
-                let marked = LocalGadgetOwner { scene, id: owner_id };
-                world.entity_mut(owner).insert(marked);
-            }
-            None if notify.owner_entity_id != 0 => {
-                notify_owner_left(&mut world.resource_mut::<Outbox>(), scene, owner_id);
-            }
-            None => {}
-        }
+    if !notify.is_true_life_time_by_owner {
+        let owner = find(world, scene, notify.owner_entity_id);
+        return (owner, ClientGadgetLife::UntilDestroyed);
     }
 
-    (owner, life)
+    let owner_id = EntityId::from_raw(notify.owner_entity_id);
+    let owner = entity_by_id(world, scene, owner_id);
+    match owner.filter(|owner| is_alive(world, *owner)) {
+        Some(owner) => {
+            let marked = LocalGadgetOwner { scene, id: owner_id };
+            world.entity_mut(owner).insert(marked);
+        }
+        None if notify.owner_entity_id != 0 => {
+            notify_owner_left(&mut world.resource_mut::<Outbox>(), scene, owner_id);
+        }
+        None => {}
+    }
+
+    (owner, ClientGadgetLife::ByOwner)
 }
 
 /// Creates the entity under the client's own id, with its spawn spec.
@@ -247,7 +242,9 @@ fn create_client_gadget(
     init_props(world, entity, gadget_id, ctx.player, owner);
     init_gadget_abilities(world, entity, gadget_id);
 
-    let grouped_with = owner.filter(|_| notify.sight_group_with_owner);
+    // A hidden owner's sight group is seen by nobody.
+    let grouped_with =
+        owner.filter(|owner| notify.sight_group_with_owner && !is_hidden(world, *owner));
     let holder = holder_of(world, ctx.uid, owner, notify.is_peer_id_from_player);
     let spec = SpawnSpec {
         scene,
@@ -510,7 +507,11 @@ fn find(world: &World, scene: Entity, raw_id: u32) -> Option<Entity> {
     }
 
     entity_by_id(world, scene, EntityId::from_raw(raw_id))
-        .filter(|entity| world.get::<Visibility>(*entity) != Some(&Visibility::Hidden))
+        .filter(|entity| !is_hidden(world, *entity))
+}
+
+fn is_hidden(world: &World, entity: Entity) -> bool {
+    world.get::<Visibility>(entity) == Some(&Visibility::Hidden)
 }
 
 /// A creature without HP counts as alive.
@@ -1407,7 +1408,7 @@ mod tests {
     }
 
     #[test]
-    fn a_by_owner_gadget_made_by_a_switched_out_avatar_ends_when_it_leaves_the_scene() {
+    fn a_switched_out_avatar_leaving_the_scene_tells_it_of_a_by_owner_gadget_made_since() {
         let mut field = field();
         hide_avatar(&mut field.harness.world, field.avatar, REPLACE);
         field.harness.settle();
@@ -1421,17 +1422,29 @@ mod tests {
     }
 
     #[test]
-    fn a_switched_out_avatar_is_neither_owner_nor_prop_owner_of_a_new_gadget() {
+    fn a_switched_out_avatar_owns_the_by_owner_gadget_it_makes() {
+        let mut field = field();
+        hide_avatar(&mut field.harness.world, field.avatar, REPLACE);
+        field.harness.settle();
+
+        field.avatar_owned_arrow();
+
+        let arrow = field.gadget(ARROW).expect("the arrow is in the scene");
+        let gadget = field.harness.world.get::<Gadget>(arrow).unwrap();
+        assert_eq!(gadget.owner, Some(field.avatar));
+    }
+
+    #[test]
+    fn a_switched_out_avatar_is_neither_owner_nor_prop_owner_of_an_until_destroyed_gadget() {
         let mut field = field();
         let avatar = field.harness.entity_id(field.avatar).raw();
         hide_avatar(&mut field.harness.world, field.avatar, REPLACE);
         field.harness.settle();
-        let mut by_owner = field.arrow(ARROW);
-        by_owner.is_true_life_time_by_owner = true;
-        by_owner.owner_entity_id = avatar;
-        by_owner.prop_owner_entity_id = avatar;
+        let mut arrow = field.arrow(ARROW);
+        arrow.owner_entity_id = avatar;
+        arrow.prop_owner_entity_id = avatar;
 
-        field.harness.notify(OWNER, by_owner);
+        field.harness.notify(OWNER, arrow);
 
         let arrow = field.gadget(ARROW).expect("the arrow is in the scene");
         let world = &field.harness.world;
@@ -1682,6 +1695,23 @@ mod tests {
             field.harness.world.get::<Visibility>(second),
             Some(&Visibility::WithOwner(field.monster))
         );
+    }
+
+    #[test]
+    fn a_sight_group_gadget_of_a_switched_out_avatar_is_seen_by_range() {
+        let mut field = field();
+        hide_avatar(&mut field.harness.world, field.avatar, REPLACE);
+        field.harness.settle();
+        let mut grouped = field.arrow(ARROW);
+        grouped.sight_group_with_owner = true;
+        grouped.is_true_life_time_by_owner = true;
+        grouped.owner_entity_id = field.harness.entity_id(field.avatar).raw();
+
+        field.harness.notify(OWNER, grouped);
+
+        let arrow = field.gadget(ARROW).unwrap();
+        let visibility = field.harness.world.get::<Visibility>(arrow);
+        assert!(matches!(visibility, Some(Visibility::Range(_))));
     }
 
     #[test]

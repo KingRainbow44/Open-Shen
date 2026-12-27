@@ -1517,7 +1517,9 @@ fn on_owner_died(world: &mut World, died: &CreatureDied);   // ByOwner gadgets
    judges every sender by 0x7E00000, as before.
 3. The owner is looked up among the living entities of the scene (`entity_by_id`; a die record
    has no entity to own it), leaving out a hidden (switched-out) avatar, which official
-   `findEntity` does not find off the scene. `is_true_life_time_by_owner` sets `ByOwner`; a
+   `findEntity` does not find off the scene. A `ByOwner` gadget does find it, since its life
+   outlasts a switch-out, but joins no sight group with it, as nobody sees a hidden owner's group.
+   `is_true_life_time_by_owner` sets `ByOwner`; a
    living owner of a `ByOwner` gadget gets `LocalGadgetOwner` (official
    `setIsLocalGadgetOwner`), and when a non-zero owner id is missing or not alive, push
    `EvtLocalGadgetOwnerLeaveSceneNotify { entity_id }` to the scene's players (official). The
@@ -4437,11 +4439,11 @@ In-game checks live in `docs/CATALOGUE.md` (4, World: gadgets) under the feature
   after a switch, so a by-owner life ends with the owner's death or leave, not its switch-out. The
   notify made the client destroy them. `on_avatar_hidden` is gone, a hidden avatar leaving the
   scene or the team now sends the notify, and a by-owner gadget created by a switched-out avatar
-  marks it instead of reporting it gone. This replaces what "Client gadgets" above says of a
-  hidden owner. Odette's partner (41150002) carries neither config flag, but the 7.3 client creates
-  it with `is_true_life_time_by_owner` and a `V3` `life_by_owner_type`; its pack action sets the
-  obfuscated `ADADIMJGCNE`, which is likely the `V3` flag. Tests seen failing first. In-game,
-  Odette's summon stayed after a switch and the gate trace shows it destroyed by the client 22 s
-  after its create, with no owner-left notify naming her. Furina's and Ineffa's stayed too and
-  left when their duration ended, and Furina's vanished when she left the team. The co-op checks
-  are not run.
+  marks it instead of reporting it gone, and is stored with it as owner. Such a gadget is seen by
+  range even with `sight_group_with_owner`. Odette's partner (41150002) carries neither config flag,
+  but the 7.3 client creates it with `is_true_life_time_by_owner` and a `V3` `life_by_owner_type`;
+  its pack action sets the obfuscated `ADADIMJGCNE`, which is likely the `V3` flag. Tests seen
+  failing first. In-game, Odette's summon stayed after a switch and the gate trace shows it
+  destroyed by the client 22 s after its create, with no owner-left notify naming her. Furina's and
+  Ineffa's stayed too and left when their duration ended, and Furina's vanished when she left the
+  team. The co-op checks are not run.
