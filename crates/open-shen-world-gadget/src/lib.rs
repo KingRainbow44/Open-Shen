@@ -207,7 +207,6 @@ fn init(world: &mut World, _: &WorldInit) {
         fish_pool::fish_info,
     ]);
     info_hooks.avatar_left.push(client::on_avatar_left);
-    info_hooks.avatar_hidden.push(client::on_avatar_hidden);
     info_hooks.avatar_hidden.push(vehicle::exit_on_far_transfer);
     info_hooks.player_leaving.push(vehicle::on_leaving);
     info_hooks.player_leaving.push(vehicle::operate::on_leaving);

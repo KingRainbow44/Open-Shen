@@ -131,8 +131,8 @@ monster weapons and the monster death pipeline.
   with no appear to its creator (official `exclude_uid`), forwarded by `forward_type`;
   `EvtDestroyGadgetNotify` from the creator only (forwarded even once gone, official), the
   creator's `LeftScene`, and a `ByOwner` gadget's owner dying despawn them. `LocalGadgetOwner`
-  marks a `ByOwner` gadget's owner; its death, its despawn, an avatar owner leaving the scene in
-  view or each hiding of one (`InfoHooks::avatar_hidden`) sends the scene
+  marks a `ByOwner` gadget's owner; its death, its despawn or an avatar owner leaving the scene
+  or the team (`InfoHooks::avatar_left`), but not its switch-out, sends the scene
   `EvtLocalGadgetOwnerLeaveSceneNotify`. The gadget gets its fight props at the
   config's `levelOption` level (`client_gadget_level`: owner's `CreatureLevel`, which an avatar
   lacks so it reads 1, sender's world level, sender's dungeon revise level or config). An id must

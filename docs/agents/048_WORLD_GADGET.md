@@ -4431,3 +4431,17 @@ In-game checks live in `docs/CATALOGUE.md` (4, World: gadgets) under the feature
   the count is under the limit. The server counts the uses per player in `loot/cycle.rs` and refuses
   by the same two rules. The cycles refresh by policy 990110, a `REFRESH_DAY_FOUR_INTERVAL` of 1,
   read as daily at 4:00 by its name. In-game checks not run.
+- [12-27-2026] (11:56:39) `fix/world-gadget-switched-out-summons` (WLD-262, WLD-263): a switch-out no
+  longer sends `EvtLocalGadgetOwnerLeaveSceneNotify`. The 7.3 pack creates Furina's, Ineffa's and
+  Fischl's summons with `lifeByOwnerV2` or `lifeByOwnerIsAlive`, and all three stay on the field
+  after a switch, so a by-owner life ends with the owner's death or leave, not its switch-out. The
+  notify made the client destroy them. `on_avatar_hidden` is gone, a hidden avatar leaving the
+  scene or the team now sends the notify, and a by-owner gadget created by a switched-out avatar
+  marks it instead of reporting it gone. This replaces what "Client gadgets" above says of a
+  hidden owner. Odette's partner (41150002) carries neither config flag, but the 7.3 client creates
+  it with `is_true_life_time_by_owner` and a `V3` `life_by_owner_type`; its pack action sets the
+  obfuscated `ADADIMJGCNE`, which is likely the `V3` flag. Tests seen failing first. In-game,
+  Odette's summon stayed after a switch and the gate trace shows it destroyed by the client 22 s
+  after its create, with no owner-left notify naming her. Furina's and Ineffa's stayed too and
+  left when their duration ended, and Furina's vanished when she left the team. The co-op checks
+  are not run.

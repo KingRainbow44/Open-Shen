@@ -6151,16 +6151,16 @@ Crates: world-gadget (`client.rs`, `ability/mod.rs`, `ability/kill_self.rs`, `ab
     `a_by_owner_gadgets_owner_leaving_the_scene_tells_the_scene_once`,
     `an_owner_of_only_until_destroyed_gadgets_leaves_silently`,
     `a_by_owner_gadget_with_a_missing_owner_notifies_owner_left_scene`
-  - [x] **In-game:** in co-op, the guest casts a skill that leaves a lingering field, then leaves
+  - [ ] **In-game:** in co-op, the guest casts a skill that leaves a lingering field, then leaves
     the world; the field vanishes on the host's screen.
 - [x] **WLD-263** The rest of official client gadget handling: a `sight_group_with_owner` gadget
   joins its owner's sight group and a by-owner one marks its owner (the 7.2 create carries both at
   8 and 1817, the bool set for a `V2` or `V3` `life_by_owner_type`, which official 3.4 does not
   read); the owner-left notify's `life_by_owners` stays empty as official 3.4 sends it; the owner
   lookup finds no hidden avatar; the dungeon revise level is WLD-302's; an avatar owner switched
-  out, or hidden by a same-scene re-entry, tells the scene each time and a hidden one leaving says
-  nothing more; a same-scene re-entry destroys no client gadget (official 3.4 destroys them only
-  on a scene change); a client gadget of a monster or gadget owner is held by the owner's holder
+  out, or hidden by a same-scene re-entry, says nothing, so its summons stay on the field, and
+  tells the scene once when it leaves the scene or the team; a same-scene re-entry destroys no
+  client gadget (official 3.4 destroys them only on a scene change); a client gadget of a monster or gadget owner is held by the owner's holder
   unless the 7.2 create sets `is_peer_id_from_player` (914), which the appear echoes; an
   `EvtDestroyServerGadgetNotify` (7.2 29377) kills a gadget whose config sets `canRemoveByClient`
   with `CHANGE_HP_SUB_KILL_SERVER_GADGET` and takes it away with `VISION_DIE`.
@@ -6171,18 +6171,24 @@ Crates: world-gadget (`client.rs`, `ability/mod.rs`, `ability/kill_self.rs`, `ab
     `a_sight_group_gadget_is_seen_exactly_with_its_owner`,
     `a_sight_group_gadget_owned_by_a_member_joins_the_members_group`,
     `a_sight_group_gadget_without_an_owner_is_seen_by_range`,
-    `a_switched_out_avatar_owner_tells_the_scene_each_time_it_leaves_view`,
-    `a_switched_out_avatar_owner_leaving_the_scene_stays_silent`,
+    `a_by_owner_client_gadget_outlasts_its_avatar_owners_switch_out`,
+    `a_switched_out_avatar_owner_leaving_the_scene_tells_the_scene_once`,
+    `a_by_owner_gadget_made_by_a_switched_out_avatar_ends_when_it_leaves_the_scene`,
     `a_removable_gadget_the_client_destroys_dies_then_leaves`,
     `a_removable_gadget_without_hp_leaves_with_die`,
     `a_gadget_the_config_keeps_or_a_monster_is_not_destroyed_by_the_client`; world-scene
     `switching_runs_the_avatar_hidden_hooks_on_the_old_avatar`,
     `a_same_scene_transfer_runs_the_avatar_hidden_hooks_on_the_current_avatar`,
     `a_same_scene_transfer_emits_neither_left_nor_entered_scene`
-  - [x] **In-game:** in co-op, the host casts a skill whose client gadget lives by its owner, then
-    switches to another avatar; the guest's gate trace shows `EvtLocalGadgetOwnerLeaveSceneNotify`
-    naming the old avatar right after its `REPLACE` disappear, and the gadget vanishes on the
-    guest's screen too.
+  - [x] **In-game:** cast Odette's elemental skill, then switch to another avatar; the summon stays
+    on the field and leaves when its duration ends.
+  - [x] **In-game:** cast Furina's and Ineffa's elemental skills in turn, switching to another
+    avatar after each; the summon stays on the field, keeps attacking and leaves when its duration
+    ends.
+  - [x] **In-game:** with Furina's summons out and another avatar on the field, take Furina out of
+    the team in Party Setup; the summons vanish.
+  - [ ] **In-game:** in co-op, the host casts Furina's elemental skill, then switches to another
+    avatar; the summons stay on both screens until their duration ends.
   - [ ] **In-game:** in co-op, the host casts a skill whose `EvtCreateGadgetNotify` the gate trace
     shows with `sight_group_with_owner` set, then walks the avatar out of the guest's view and
     back; the gadget leaves and reappears on the guest's screen together with the avatar.
