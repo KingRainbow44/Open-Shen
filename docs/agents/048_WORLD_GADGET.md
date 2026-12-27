@@ -1517,14 +1517,14 @@ fn on_owner_died(world: &mut World, died: &CreatureDied);   // ByOwner gadgets
    judges every sender by 0x7E00000, as before.
 3. The owner is looked up among the living entities of the scene (`entity_by_id`; a die record
    has no entity to own it), leaving out a hidden (switched-out) avatar, which official
-   `findEntity` does not find off the scene. A `ByOwner` gadget does find it, since its life
-   outlasts a switch-out, but joins no sight group with it, as nobody sees a hidden owner's group.
-   `is_true_life_time_by_owner` sets `ByOwner`; a
-   living owner of a `ByOwner` gadget gets `LocalGadgetOwner` (official
-   `setIsLocalGadgetOwner`), and when a non-zero owner id is missing or not alive, push
-   `EvtLocalGadgetOwnerLeaveSceneNotify { entity_id }` to the scene's players (official). The
-   prop owner is looked up the same way and kept, and `ClientGadgetEcho` keeps what official
-   `GadgetClientComp` copies for the appear: `target_entity_id`, `target_entity_id_list`,
+   `findEntity` does not find off the scene. A `ByOwner` gadget does find it while it lives, since
+   its life outlasts a switch-out, but joins no sight group with it, as nobody sees a hidden owner's
+   group. `is_true_life_time_by_owner` sets `ByOwner`; a living owner of a `ByOwner` gadget gets
+   `LocalGadgetOwner` (official `setIsLocalGadgetOwner`), and when a non-zero owner id is missing or
+   not alive, push `EvtLocalGadgetOwnerLeaveSceneNotify { entity_id }` to the scene's players
+   (official). The prop owner is looked up too, never a hidden avatar, and kept, and
+   `ClientGadgetEcho` keeps what official `GadgetClientComp` copies for the appear:
+   `target_entity_id`, `target_entity_id_list`,
    `camp_id`, `camp_type`, `is_async_load` and `is_peer_id_from_player`, and
    `target_lock_point_index_list` (agent), which official 3.4's `ClientGadgetInfo` lacks and the
    7.2 one carries at 9 under the create field's obfuscated name (009).
@@ -4446,4 +4446,5 @@ In-game checks live in `docs/CATALOGUE.md` (4, World: gadgets) under the feature
   failing first. In-game, Odette's summon stayed after a switch and the gate trace shows it
   destroyed by the client 22 s after its create, with no owner-left notify naming her. Furina's and
   Ineffa's stayed too and left when their duration ended, and Furina's vanished when she left the
-  team. The co-op checks are not run.
+  team. The co-op checks are not run. The test list and checklist above keep the names and the
+  switch-out rule of 11-26-2026; WLD-263 in the catalogue has the current ones.

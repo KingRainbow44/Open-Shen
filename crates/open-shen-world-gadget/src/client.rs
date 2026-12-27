@@ -189,7 +189,9 @@ fn bind_owner_life(
     }
 
     let owner_id = EntityId::from_raw(notify.owner_entity_id);
-    let owner = entity_by_id(world, scene, owner_id);
+    // A dead owner in view still takes the credit for its gadget's kills.
+    let owner = entity_by_id(world, scene, owner_id)
+        .filter(|owner| is_alive(world, *owner) || !is_hidden(world, *owner));
     match owner.filter(|owner| is_alive(world, *owner)) {
         Some(owner) => {
             let marked = LocalGadgetOwner { scene, id: owner_id };
@@ -1432,6 +1434,22 @@ mod tests {
         let arrow = field.gadget(ARROW).expect("the arrow is in the scene");
         let gadget = field.harness.world.get::<Gadget>(arrow).unwrap();
         assert_eq!(gadget.owner, Some(field.avatar));
+    }
+
+    #[test]
+    fn a_dead_switched_out_avatar_does_not_own_the_by_owner_gadget_it_makes() {
+        let mut field = field();
+        hide_avatar(&mut field.harness.world, field.avatar, REPLACE);
+        field.harness.settle();
+        let mut life = field.harness.world.get_mut::<Life>(field.avatar).unwrap();
+        life.state = LifeState::Dead;
+
+        let avatar = field.avatar_owned_arrow();
+
+        assert_eq!(field.owner_left(), [avatar]);
+        let arrow = field.gadget(ARROW).expect("the arrow is in the scene");
+        let gadget = field.harness.world.get::<Gadget>(arrow).unwrap();
+        assert_eq!(gadget.owner, None);
     }
 
     #[test]
