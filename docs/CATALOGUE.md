@@ -6190,6 +6190,9 @@ Crates: world-gadget (`client.rs`, `ability/mod.rs`, `ability/kill_self.rs`, `ab
     ends.
   - [x] **In-game:** with Furina's summons out and another avatar on the field, take Furina out of
     the team in Party Setup; the summons vanish.
+  - [x] **In-game:** cast Furina's elemental skill, switch to another avatar, then teleport to a
+    waypoint of the same scene; the attacking summons follow, the healing one stays where it was
+    cast, and each leaves when its duration ends.
   - [ ] **In-game:** in co-op, the host casts Furina's elemental skill, then switches to another
     avatar; the summons stay on both screens until their duration ends.
   - [ ] **In-game:** in co-op, the host casts a skill whose `EvtCreateGadgetNotify` the gate trace
