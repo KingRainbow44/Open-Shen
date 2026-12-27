@@ -458,6 +458,7 @@ pub(crate) enum Action {
    phase if an active character fell. The engine checks per action, official per skill, so one
    skill that defeats both sides' last characters (a self-hit after the lethal one) draws
    officially and goes to the first hit here (agent); no pack script does that.
+   A skill or reaction the lethal hit cut short still sends its end, before `CharDie`.
 6. More than 4,096 actions in one resolve ends the duel with `EndReason::Effect` and an
    `error!` naming the last card (agent): an infinite trigger loop is a content bug.
 
@@ -4448,3 +4449,10 @@ proves; 037 (duel play) and 074 (player side) have their own:
   monsters and bosses of the `PVE` decks, and skips a pack without the boss scripts.
   `tests/pack_monsters.rs` expects 411 games to start and fails on such a pack; the other 11 field
   card 3309. Tests seen failing first; in-game checks not run.
+- [12-27-2026] `fix/gcg-lethal-hit-animation`: a hit that defeated a side's last character faded
+  the card with no attack. The win check runs per action, so it dropped the queued `SkillEnd`, and
+  the client holds a skill's hits until its `UseSkillEnd` (the C-44 entry above).
+  `end_open_skills` now ends the running skills and reactions before `CharDie`, energy gain
+  included, as official checks for the win only at a skill's end. A reaction that had not begun
+  gets no end. Test seen failing first. In-game checks under GCG-115 passed
+  in the duel against Sucrose (30111).
