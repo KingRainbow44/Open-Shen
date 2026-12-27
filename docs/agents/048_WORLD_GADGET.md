@@ -1577,10 +1577,10 @@ through the component's `on_remove` hook, or an avatar owner leaving the scene o
 039's `InfoHooks::avatar_left`) sends `EvtLocalGadgetOwnerLeaveSceneNotify` to the scene's players
 once (official `notifyLocalGadgetOwnerLeaveScene` from `Scene::entityDisappear`). An avatar owner
 hidden while staying in the scene (switched out, or the current avatar at a same-scene re-entry's
-`EnterSceneReadyReq`, official `changeCurAvatar` and `disappearInCurScene`) sends it through 039's
-`InfoHooks::avatar_hidden` and keeps the mark, as official never clears the flag, so it sends
-again each time it leaves view; a hidden avatar then leaving the scene or the team sends nothing,
-since official has it off the scene already. Every client gadget of a player
+`EnterSceneReadyReq`) sends nothing and keeps the mark, so it still sends when it then leaves the
+scene or the team. Official 3.4 sends it on each hide instead (`changeCurAvatar`,
+`disappearInCurScene`), which made the 7.3 client destroy summons that fight on off field. Every
+client gadget of a player
 is despawned on that player's `LeftScene`, which a disconnect also emits (official destroy-on-leave
 and destroy-on-disconnect lists); a scene's teardown despawns the rest. A same-scene re-entry
 destroys none: official `setCurScene` runs `destroyEntityWhenLeaveScene` only when the scene
