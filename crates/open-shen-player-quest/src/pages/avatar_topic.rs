@@ -137,7 +137,6 @@ mod tests {
     fn a_topic_quest_does_not_start_by_itself_once_its_conds_hold() {
         let mut harness = Harness::new();
         own_avatar_at(&mut harness, TOPIC_LEVEL);
-
         finish_opener(&mut harness);
 
         assert!(!is_live(&harness));
