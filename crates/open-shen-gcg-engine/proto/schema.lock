@@ -85,9 +85,13 @@ message SeatSetupBin
   field 10 opening uint32 implicit
   field 11 fixed_rolls FixedRollBin repeated
   field 12 pve_rule PveRuleBin implicit
+  field 13 starting_cards StartingCardBin repeated
 message SelectOnStageBin
   field 1 character uint32 implicit
   field 2 dice uint32 repeated
+message StartingCardBin
+  field 1 card uint32 implicit
+  field 2 slot uint32 implicit
 message SurrenderBin
 message TuneBin
   field 1 card uint32 implicit

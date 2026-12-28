@@ -374,8 +374,8 @@ pub use excel::gcg::{
     GcgProficiencyRewardRow, GcgPveAffixRow, GcgPveChallengeRow, GcgPveInfiniteScoreRow,
     GcgPveLevel, GcgPveRewardRow, GcgPveStageRow, GcgQuestLevelRow, GcgReactionRow, GcgRowToken,
     GcgRuleRow, GcgSceneConstNpcRow, GcgSceneDistributionRow, GcgScenePointRow, GcgSkillRow,
-    GcgSkillTag, GcgTables, GcgWeekLevelCond, GcgWeekLevelRow, GcgWeekNpcRefresh, GcgWeekNpcType,
-    GcgWeekRefreshRow, GcgWorldLevelRow,
+    GcgSkillTag, GcgStartingTalentRow, GcgTables, GcgWeekLevelCond, GcgWeekLevelRow,
+    GcgWeekNpcRefresh, GcgWeekNpcType, GcgWeekRefreshRow, GcgWorldLevelRow,
 };
 pub use excel::home::{
     CustomConfigRow, CustomSlotRow, DefaultArrangement, DefaultBlock, DefaultDjinn,

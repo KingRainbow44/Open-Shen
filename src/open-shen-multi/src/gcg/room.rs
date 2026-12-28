@@ -1018,6 +1018,7 @@ pub(crate) mod tests {
             reserve: Vec::new(),
             opening: None,
             fixed_rolls: Vec::new(),
+            starting_cards: Vec::new(),
         }
     }
 
