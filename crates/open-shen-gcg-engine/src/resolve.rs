@@ -442,6 +442,7 @@ impl Duel {
         catalog: &CardCatalog,
         pending: impl Iterator<Item = &'a Action>,
     ) {
+        // A reaction whose begin is still queued never started, so skip its end.
         let mut not_begun = 0;
         for action in pending {
             match *action {
