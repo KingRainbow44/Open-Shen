@@ -1141,7 +1141,7 @@ fn accept_again(world: &mut World, player: Entity, to: QuestId, forced: bool) {
     let quests = data.quest();
     let launch = quests.quick_launches.get(to);
     let launched = launch.is_some_and(|row| row.skips_accept_conds);
-    let source = if forced || launched || quests.starts_from_page(to) {
+    let source = if forced || launched || quests.page_start_skips_conds(to) {
         AcceptSource::Gm
     } else {
         AcceptSource::Exec

@@ -287,7 +287,7 @@ impl QuestTables {
     }
 
     /// A page may start this step, whatever its accept conds say.
-    pub fn starts_from_page(&self, quest: QuestId) -> bool {
+    pub fn page_start_skips_conds(&self, quest: QuestId) -> bool {
         let mut stories = self.event_archives.iter();
         let is_story = stories.any(|row| self.event_story_start(row) == Some(quest));
 
@@ -296,7 +296,7 @@ impl QuestTables {
 
     /// Only a character topic, the tea party's menu or the schedule page starts this step.
     ///
-    /// Not all of these are in `starts_from_page`: a topic's menu checks the accept conds.
+    /// Not all of these are in `page_start_skips_conds`: a topic's menu checks the accept conds.
     pub fn starts_only_from_page(&self, quest: QuestId) -> bool {
         self.avatar_topics.contains(quest) || self.starts_from_party_or_schedule(quest)
     }

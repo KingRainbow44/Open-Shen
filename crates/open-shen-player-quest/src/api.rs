@@ -566,7 +566,8 @@ pub fn rollback_removes(world: &World, quest: QuestId) -> bool {
     let quests = data.quest();
     let row = quests.subs.get(quest);
 
-    row.is_some_and(|row| row.is_rewind && row.accept.is_none()) && !quests.starts_from_page(quest)
+    row.is_some_and(|row| row.is_rewind && row.accept.is_none())
+        && !quests.page_start_skips_conds(quest)
 }
 
 /// A rewind step whose accept conds fail now.
