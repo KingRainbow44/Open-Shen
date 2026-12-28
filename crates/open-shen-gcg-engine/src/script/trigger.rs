@@ -418,6 +418,12 @@ impl Duel {
             actions.push(Action::Consume { card, count: trigger.consume });
         }
 
+        // The client animates a card's skill only between its `UseSkill` and `UseSkillEnd`.
+        if !trigger.then.is_empty() && !self.skill_open && self.in_play(card) {
+            self.open_skill(card, skill);
+            actions.push(Action::CardSkillEnd { card, skill });
+        }
+
         actions
     }
 
@@ -1133,7 +1139,7 @@ mod tests {
     use crate::testing::{
         T0, TestCatalog, create, give_omni, in_main, msgs, pass_round, run, set_hp, with_card,
     };
-    use crate::view::output::{ActionKind, Msg};
+    use crate::view::output::{ActionKind, Msg, Pack};
 
     const CARD: u32 = 900_001;
     const OTHER: u32 = 900_002;
@@ -1497,6 +1503,52 @@ mod tests {
             .iter()
             .position(|msg| matches!(msg, Msg::UseSkillEnd { .. }));
         assert!(last_hit < end);
+    }
+
+    /// The skill messages and hits of `packs`, as `(kind, skill)`.
+    fn skill_frames(packs: &[Pack]) -> Vec<(&'static str, u32)> {
+        msgs(packs)
+            .iter()
+            .filter_map(|msg| match msg {
+                Msg::UseSkill { skill, .. } => Some(("use", skill.0)),
+                Msg::SkillResult { skill, .. } => Some(("hit", skill.0)),
+                Msg::UseSkillEnd { skill, .. } => Some(("end", skill.0)),
+                _ => None,
+            })
+            .collect()
+    }
+
+    #[test]
+    fn a_card_s_hit_outside_a_skill_is_framed_as_its_skill() {
+        let body = r#""usage": {"count": 1}, "triggers": [{"point": "EndPhase", "consume": 1,
+            "then": [{"type": "Damage", "element": "Piercing", "amount": 1,
+                "target": "OpponentActive"}]}]"#;
+        let catalog = holding(GcgCardType::Summon, body);
+        let mut duel = in_main(&catalog, [0, 0]);
+        let summon = Place::Summon { side: Side::Own };
+        create(&mut duel, &catalog, Controller::A, CARD, summon);
+
+        let packs = pass_round(&catalog, &mut duel);
+
+        let frames = skill_frames(&packs);
+        let skill = frames[0].1;
+        assert_eq!(frames, [("use", skill), ("hit", skill), ("end", skill)]);
+    }
+
+    #[test]
+    fn a_card_s_hit_during_a_skill_opens_no_frame_inside_it() {
+        let body = r#""triggers": [{"point": "AfterSkill", "then": [{"type": "Damage",
+            "element": "Piercing", "amount": 3, "target": "OpponentActive"}]}]"#;
+        let catalog = holding(GcgCardType::State, body);
+        let mut duel = in_main(&catalog, [0, 0]);
+        give_omni(&mut duel, Controller::A, 8);
+        create(&mut duel, &catalog, Controller::A, CARD, ON_CHARACTER);
+
+        let normal = Operation::Attack { skill: SkillId(11011), dice: vec![0, 1, 2] };
+        let packs = duel.apply(&catalog, Controller::A, normal, T0).unwrap();
+
+        let kinds: Vec<&str> = skill_frames(&packs).iter().map(|(kind, _)| *kind).collect();
+        assert_eq!(kinds, ["use", "hit", "hit", "end"]);
     }
 
     #[test]

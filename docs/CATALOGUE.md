@@ -18304,6 +18304,10 @@ Crates: feature-gcg (`duel.rs`, `intent.rs`), game (`multi/gcg.rs`), multi (`gcg
   - unit-tested: gcg-engine `a_hit_that_ends_the_duel_still_ends_its_skill_before_the_character_dies`
   - [x] **In-game:** defeat the opponent's last character with a skill; the attack and its damage play in full, then the card dies and the duel ends.
   - [x] **In-game:** defeat an opposing character that is not the last one with a skill; the attack and its damage play in full, then the card dies and the opponent picks its next one.
+- [x] **GCG-117** A summon, status or support whose trigger runs outside a character's skill sends its own `UseSkill` and `UseSkillEnd` around its effects, so the client plays its animation.
+  - unit-tested: gcg-engine `a_card_s_hit_outside_a_skill_is_framed_as_its_skill`, `a_card_s_hit_during_a_skill_opens_no_frame_inside_it`
+  - [x] **In-game:** use Kaeya's Glacial Waltz, then switch characters; Icicle's animation plays with its damage.
+  - [x] **In-game:** use Sucrose's Elemental Burst, then end the round; the Large Wind Spirit's animation plays with its damage.
 - [x] **GCG-96** Every shown card (new, updated, turned by a henshin, and in the asked board) lists its tags as the client's `GCGTagType` values, ascending, as official `GCGCardDetailInfo::toClient`.
   - unit-tested: gcg-engine `tags_take_the_client_enum_values_and_an_unknown_name_takes_none`; multi `a_shown_card_lists_its_tags_in_client_order_live_and_when_asked`
   - partial: skills and tags / `skill_limits_list` stays empty: the engine keeps no notified skill limits (7.2's `GCGLimitsInfo` maps `limit_type` 4 and `limit_value` 13)

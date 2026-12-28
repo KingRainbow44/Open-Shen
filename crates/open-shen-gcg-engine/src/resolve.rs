@@ -51,6 +51,11 @@ pub(crate) enum Action {
         source: CardGuid,
         skill: SkillId,
     },
+    /// The `UseSkillEnd` of a card's trigger.
+    CardSkillEnd {
+        card: CardGuid,
+        skill: SkillId,
+    },
     /// Queued just before the reaction skill.
     ReactionBegin {
         card: CardGuid,
@@ -150,6 +155,10 @@ impl Duel {
             Action::Damage(damage) => self.deal(catalog, damage),
             Action::SkillEnd { source, skill } => {
                 self.end_skill(catalog, source, skill);
+                Vec::new()
+            }
+            Action::CardSkillEnd { card, skill } => {
+                self.close_skill(card, skill);
                 Vec::new()
             }
             Action::ReactionBegin { card, skill } => {
@@ -256,7 +265,7 @@ impl Duel {
         }
 
         if use_kind != SkillUse::Effect {
-            self.emit(Msg::UseSkill { card: source, skill });
+            self.open_skill(source, skill);
             let owner = self.owner(source).index();
             let uses = &mut self.fields[owner].round_vars.skill_uses;
             *uses.entry((source, skill)).or_default() += 1;
@@ -345,7 +354,17 @@ impl Duel {
             }
         }
 
-        self.emit(Msg::UseSkillEnd { card: source, skill });
+        self.close_skill(source, skill);
+    }
+
+    pub(crate) fn open_skill(&mut self, card: CardGuid, skill: SkillId) {
+        self.skill_open = true;
+        self.emit(Msg::UseSkill { card, skill });
+    }
+
+    fn close_skill(&mut self, card: CardGuid, skill: SkillId) {
+        self.skill_open = false;
+        self.emit(Msg::UseSkillEnd { card, skill });
     }
 
     /// Defeats, removals, then reserves if `reserve`, held for any pick due.
@@ -447,6 +466,7 @@ impl Duel {
         for action in pending {
             match *action {
                 Action::SkillEnd { source, skill } => self.end_skill(catalog, source, skill),
+                Action::CardSkillEnd { card, skill } => self.close_skill(card, skill),
                 Action::ReactionBegin { .. } => not_begun += 1,
                 Action::ReactionEnd { .. } if not_begun > 0 => not_begun -= 1,
                 Action::ReactionEnd { skill } => self.emit(Msg::ReactionEnd { skill }),

@@ -1566,7 +1566,13 @@ impl Duel {
         state.hp = hp.min(state.max_hp);
         let after = state.hp;
         if before != after {
-            self.emit_token(character, TokenKey::HP, before, after, Reason::Effect);
+            self.emit_token(
+                character,
+                TokenKey::HP,
+                before,
+                after,
+                Reason::RefreshLifeToken,
+            );
         }
     }
 
