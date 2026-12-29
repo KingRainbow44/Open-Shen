@@ -155,13 +155,19 @@ fn spawn_vehicle(
 ) -> Result<EntityId, Retcode> {
     let point = PointId(req.scene_point_id);
     let point_pos = point_pos(world, presence.scene_id, point).ok_or(Retcode::FAIL)?;
+    let gadget_id = GadgetId(req.vehicle_id);
+    if !summons(world, presence.scene_id, point, gadget_id) {
+        debug!("{} asks point {point} for vehicle {gadget_id}", ctx.uid);
+        return Err(Retcode::FAIL);
+    }
+
     let pos = req.pos.as_ref().map(from_vector).unwrap_or_default();
     check_create(world, ctx.player, point_pos, pos)?;
 
     let spawn = VehicleSpawn {
         scene: presence.scene,
         owner: ctx.uid,
-        gadget_id: GadgetId(req.vehicle_id),
+        gadget_id,
         pos,
         rot: req.rot.as_ref().map(from_vector).unwrap_or_default(),
     };
@@ -441,6 +447,15 @@ fn point_pos(world: &World, scene: SceneId, point: PointId) -> Option<Vec3> {
     Some(config.pos)
 }
 
+/// A summon point calls one vehicle, the only one its client asks for.
+fn summons(world: &World, scene: SceneId, point: PointId, vehicle: GadgetId) -> bool {
+    let data = &world.resource::<GameData>().0;
+    let points = data.scene().points.get(&scene);
+    let config = points.and_then(|points| points.get(point));
+
+    config.is_some_and(|config| config.summons(vehicle))
+}
+
 fn point_kind(world: &World, scene: SceneId, point: PointId) -> Option<ScenePointKind> {
     let data = &world.resource::<GameData>().0;
     let config = data.scene().points.get(&scene)?.get(point)?;
@@ -505,6 +520,7 @@ mod tests {
     use open_shen_types::DungeonId;
     use open_shen_world_dungeon::def::DungeonKind;
     use open_shen_world_dungeon::{DungeonOutcome, DungeonPhase, DungeonScene, ReturnPoint};
+    use open_shen_world_gadget::vehicle::VehicleLimits;
     use open_shen_world_scene::enter::Entering;
     use open_shen_world_scene::team::{CurrentAvatar, OnField};
 
@@ -665,6 +681,44 @@ mod tests {
         assert_eq!(go(locked), Err(Retcode::POINT_NOT_UNLOCKED));
         // The host has no avatar out, the next check after the point's.
         assert_eq!(go(open), Err(Retcode::AVATAR_NOT_ALIVE));
+    }
+
+    #[test]
+    fn a_vehicle_request_for_another_than_the_points_own_is_refused() {
+        let (point, own) = (PointId(8), GadgetId(45001001));
+        let registry = testing::registry();
+        let mut world = testing::world(&registry, HOST);
+        let host = testing::player(&mut world, &registry, HOST, SceneKind::BigWorld);
+        let summon = ScenePoint {
+            kind: ScenePointKind::SceneVehicleSummonPoint,
+            unlocked: true,
+            vehicle_gadget_id: own,
+            ..ScenePoint::default()
+        };
+        let points = PointFile { points: [(point, summon)].into() };
+        testing::lay_points(&mut world, SceneId(3), SceneType::World, points);
+        world.insert_resource(VehicleLimits { create_m: Some(10.0), ..VehicleLimits::default() });
+
+        let ctx = HandlerCtx {
+            uid: HOST,
+            player: host,
+            client_seq: Default::default(),
+            sent_ms: None,
+        };
+        let far_off = to_vector(Vec3::new(50.0, 0.0, 0.0));
+        let mut summon = |vehicle: GadgetId| {
+            let req = CreateVehicleReq {
+                vehicle_id: vehicle.0,
+                scene_point_id: point.0,
+                pos: Some(far_off.clone()),
+                ..CreateVehicleReq::default()
+            };
+            create_vehicle(&mut world, &ctx, req).retcode
+        };
+
+        assert_eq!(summon(GadgetId(45001002)), Retcode::FAIL.0);
+        // The spot is too far from the point, the next check after the vehicle's.
+        assert_eq!(summon(own), Retcode::CREATE_VEHICLE_POS_INVALID.0);
     }
 
     #[test]
