@@ -222,7 +222,12 @@ pub(crate) fn stands_at(world: &World, player: Entity, entity: Entity) -> bool {
 
 /// `stands_at` for an entity the client reaches from `reach_m` away.
 pub(crate) fn stands_within(world: &World, player: Entity, entity: Entity, reach_m: f32) -> bool {
-    distance_to(world, player, entity).is_some_and(|distance_m| distance_m <= reach_m + STANDS_AT_M)
+    is_within(world, player, entity, reach_m + STANDS_AT_M)
+}
+
+/// Is the player's avatar at most `max_m` from the entity, with no room for lag on top?
+pub(crate) fn is_within(world: &World, player: Entity, entity: Entity, max_m: f32) -> bool {
+    distance_to(world, player, entity).is_some_and(|distance_m| distance_m <= max_m)
 }
 
 /// Called with each `GadgetInteractReq`, after `plan`, to fold the distance logs.

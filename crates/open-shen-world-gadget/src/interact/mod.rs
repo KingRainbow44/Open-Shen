@@ -25,7 +25,9 @@ pub use check::{
     DistanceLog, INTERACT_REJECT_FALLBACK_M, InteractDistance, InteractLogLimit, InteractLogRecord,
     flush_logs, record_distance,
 };
-pub(crate) use check::{stands_at, stands_within, visible as visible_gadget, within_reach};
+pub(crate) use check::{
+    is_within, stands_at, stands_within, visible as visible_gadget, within_reach,
+};
 
 use crate::chest::{self, Chest};
 use crate::env_animal::gadget::EnvAnimal;

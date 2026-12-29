@@ -21,7 +21,7 @@ use tracing::{debug, warn};
 
 use crate::error::VehicleError;
 use crate::gadget::{Gadget, GadgetStateComp};
-use crate::interact::stands_within;
+use crate::interact::{is_within, stands_within};
 use crate::is_alive;
 use crate::monster::death::MonsterDied;
 use crate::monster::{Monster, MonsterKind};
@@ -38,8 +38,8 @@ const MOTH_SPIRIT: GadgetId = GadgetId(45003201);
 /// The rings' own `SGV_QuickMove_ScanMaxDistance`: the client hooks one from this far.
 const MOTH_RING_M: f32 = 40.0;
 
-/// The client offers the key up to here.
-const SAURIAN_M: f32 = 15.0;
+/// The client offers the key from 15 m, and both may still move until the call is here.
+const SAURIAN_M: f32 = 19.5;
 
 /// The wiki's respawn time of an indwelt saurian, not read from the client.
 const SAURIAN_RETURNS_AFTER: Duration = Duration::from_secs(60);
@@ -122,7 +122,7 @@ fn is_called_there(world: &World, call: &AbilityLuaCall) -> bool {
         })
         .is_some_and(|mount| match call.function.as_str() {
             TRY_ON_MOTH => stands_within(world, player, mount, MOTH_RING_M),
-            _ => stands_within(world, player, mount, SAURIAN_M),
+            _ => is_within(world, player, mount, SAURIAN_M),
         })
 }
 
@@ -412,6 +412,16 @@ mod tests {
             self.harness.settle();
         }
 
+        /// Puts the caller's avatar `distance_m` from the saurian.
+        fn stand_off(&mut self, distance_m: f32) -> Entity {
+            let world = &mut self.harness.world;
+            let player = world.resource::<PlayerIndex>().get(OWNER).unwrap();
+            let avatar = current_avatar(world, player).unwrap();
+            world.get_mut::<Transform>(avatar).unwrap().pos = AT + Vec3::new(distance_m, 0.0, 0.0);
+
+            avatar
+        }
+
         fn ridden(&self) -> Option<GadgetId> {
             let (vehicle, _) = riding(&self.harness.world, OWNER)?;
             let gadget = self.harness.world.get::<crate::Gadget>(vehicle)?;
@@ -468,29 +478,14 @@ mod tests {
 
     #[test]
     fn a_player_named_from_afar_or_by_no_mount_stays_undisturbed() {
-        let far = AT + Vec3::new(40.0, 0.0, 0.0);
         let mut stage = stage(&[TEPETLISAURUS]);
-        let avatar = {
-            let world = &stage.harness.world;
-            current_avatar(world, stage.harness.player(OWNER)).unwrap()
-        };
-        stage
-            .harness
-            .world
-            .get_mut::<Transform>(avatar)
-            .unwrap()
-            .pos = far;
+        stage.stand_off(20.0);
         stage.harness.sent_kinds();
 
         stage.call(TRANSFER);
         assert_eq!(stage.ridden(), None);
 
-        stage
-            .harness
-            .world
-            .get_mut::<Transform>(avatar)
-            .unwrap()
-            .pos = AT;
+        let avatar = stage.stand_off(0.0);
         stage.saurian_id = stage.harness.entity_id(avatar);
         stage.call(TRANSFER);
         assert_eq!(stage.ridden(), None);
@@ -500,19 +495,22 @@ mod tests {
     }
 
     #[test]
+    fn a_saurian_seats_a_caller_from_as_far_as_the_client_asks_but_no_farther() {
+        for (distance_m, ridden) in [(14.0, Some(SAURIAN)), (19.0, Some(SAURIAN)), (20.0, None)] {
+            let mut stage = stage(&[TEPETLISAURUS]);
+            stage.stand_off(distance_m);
+
+            stage.call(TRANSFER);
+
+            assert_eq!(stage.ridden(), ridden, "{distance_m} m");
+        }
+    }
+
+    #[test]
     fn a_moth_ring_seats_a_caller_from_its_scan_distance_but_no_farther() {
         for (distance_m, ridden) in [(25.0, Some(MOTH_SPIRIT)), (60.0, None)] {
             let mut stage = stage(&[TEPETLISAURUS]);
-            let avatar = {
-                let world = &stage.harness.world;
-                current_avatar(world, stage.harness.player(OWNER)).unwrap()
-            };
-            stage
-                .harness
-                .world
-                .get_mut::<Transform>(avatar)
-                .unwrap()
-                .pos = AT + Vec3::new(distance_m, 0.0, 0.0);
+            stage.stand_off(distance_m);
 
             stage.call(TRY_ON_MOTH);
 
