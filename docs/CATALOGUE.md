@@ -1100,6 +1100,10 @@ Crates: player-core (`avatar/skill/mod.rs`, `avatar/props/mod.rs`). Plans: 056. 
 - [x] **ACC-136** A depot opens its skills and reached passives (the born traveler only its normal attack).
   - unit-tested: player-core `the_born_traveler_depot_opens_only_its_normal_attack`, `ayaka_s_depot_opens_four_skills_and_her_promote_zero_passive`, `opening_again_keeps_raised_levels_and_adds_reached_passives`
   - [x] **In-game:** finish the born screen with a fresh account; the client leaves the loading screen and the traveler's talents page shows the normal attack at level 1.
+- [x] **ACC-407** A character's special proud skill (`specialProudSkillOpens`, Witch's Homework and the traveler's) opens with its quest: at the quest's end for every character that waits on it, else at login, at the character's gain or at an element change, never for a trial character. It counts like a passive on the server, and the client gets it in `special_proud_skill_list`, or in `ProudSkillChangeNotify` when it opens live.
+  - unit-tested: resources `a_skill_depot_keeps_its_zero_skill_slots_and_drops_padding`; player-core `a_finished_quest_opens_the_special_proud_skill_that_waited_on_it`, `a_new_avatar_lists_the_special_proud_skill_of_a_finished_quest_apart`, `a_login_opens_the_special_proud_skill_of_a_quest_finished_long_ago`, `only_the_player_s_own_traveler_opens_a_special_proud_skill_at_an_element_change`
+  - [x] **In-game:** with Wriothesley (10000086) and quest 7469504 not finished, open his talents page; the last passive is locked. Finish 7469504 (`quest accept @<uid> 7469504 force`, `quest finish @<uid> 7469504`); the page shows it unlocked without a relog, once, and still after one.
+  - [ ] **In-game:** with quest 7469804 finished, give Yae Miko (10000058) by command; her talents page lists her special passive as unlocked at once.
 - [x] **ACC-137** Raising a talent (`AvatarSkillUpgradeReq`) pays its proud skill row, needs its break level, stops at the active max, and swaps the skill's proud skill in the talent source so damage follows at once.
   - unit-tested: player-core `a_skill_upgrade_charges_the_next_proud_skill_row`, `a_skill_needs_the_break_level_of_its_row`, `a_skill_at_the_active_max_level_is_proud_skill_max_level`, `a_skill_short_of_its_cost_is_refused_and_pays_nothing`, `a_skill_upgrade_swaps_its_proud_skill_in_the_talent_source`
   - [x] **In-game:** raise an avatar's normal attack talent with its books and Mora; the talents page shows level 2 and the materials and Mora leave the bag.
@@ -1108,6 +1112,7 @@ Crates: player-core (`avatar/skill/mod.rs`, `avatar/props/mod.rs`). Plans: 056. 
   - unit-tested: player-core `talents_unlock_only_after_their_previous_one`, `unlocking_a_talent_pays_its_item_and_tells_the_world`, `the_second_constellation_adds_three_levels_to_its_skill_group`, `a_constellation_s_skill_point_sends_the_new_max_charge_count`, `unlocking_a_talent_rebuilds_the_talent_source`
   - see also: CMB-81
   - [x] **In-game:** unlock an avatar's first three constellations; the constellation screen lights each one, and after the third the boosted talent shows +3 on the talents page.
+  - [x] **In-game:** get a new character, open its page, then give one of its constellation items and unlock the first; the constellation tab has a red dot only while an item is held, without switching characters. The client works the dot out itself at `AvatarAddNotify`, `ItemAddHintNotify` and `AvatarUnlockTalentNotify`, so the paid item's `StoreItemDelNotify` goes out before the last.
   - [x] **In-game:** unlock Sucrose's first constellation with her on the field; her elemental skill shows two charges without a relog.
   - [x] **In-game:** unlock the anemo traveler's second constellation; the attributes page shows Energy Recharge 16% higher than before.
 
@@ -1353,6 +1358,11 @@ Crates: player-core (`avatar/rename/mod.rs`, `avatar/recommend.rs`). Plans: 056.
   - unit-tested: player-core `the_batch_answer_echoes_the_request_and_answers_each_avatar_in_order`
   - [ ] **In-game:** open the character screen and switch between several avatars, the traveler among them; the gate trace shows both requests answered and no undecodable frame.
   - [x] **In-game:** open the Adventurer's Handbook, Domains tab, Training Guide entry, and press its Training Guide button; the guide opens on the party and lists each avatar's talent and level-up materials instead of dropping back to the Paimon menu.
+- [x] **ACC-408** The Training Guide's level-up plan (`AddAvatarTrainingPlanReq`, `SetAvatarTrainingPlanReq`, `RemoveAvatarTrainingPlanReq`) keeps up to four characters (`TrainingGuideGlobalExcelConfigData`) with their target levels, saved, and sends the whole plan (`AvatarTrainingPlanNotify`) in the burst and after each change.
+  - crates: player-core (`avatar/training.rs`), resources (`excel/avatar/training.rs`); plan: 102
+  - unit-tested: player-core `a_planned_character_keeps_its_targets_through_a_relog`, `a_removed_character_leaves_an_empty_plan_for_the_client`, `a_character_the_player_lacks_or_never_planned_is_refused`, `a_full_plan_takes_no_more_characters_but_keeps_a_planned_one`
+  - [ ] **In-game:** open the handbook's Training Guide, add a character to the level-up plan and set its target level, weapon level and one talent; close and reopen the guide, then relog: the character and its targets are still there, and the guide lists the materials it lacks.
+  - [x] **In-game:** take the character out of the plan; it is gone from the guide, also after a relog.
 - [x] **ACC-177** Recommendations show real skill orders, artifact stats and sets, and weapons.
   - partial: official 3.4's skill order and artifact main stats from `Server/GameplayRecommendation.json`: the skill order on the single request and the Training Guide batch; the main stats on the character screen's `GetReliquaryRecommendationRsp` (9326: an entry per slot at 5, or per slot of the asked element at 14 for the two travelers, the only avatars the 7.2 client reads 14 for, 056 12-09) and on 28383's reliquary responses, each share with `main_prop_id` at 9 and `permillage` at 2 (009, 11-30) / the 7.2 request's set and weapon variants (802, 1929, 1901, 989) answer `SUCC` in 3.4's shape (agent pick, 056 12-01): weapons from the row's `weapons` with availability `NONE`, sets with no entries, on which the 7.2 client builds its sets from its own `AvatarRecommendDataExcelConfigData` as it does on a refusal, with no usage figure (056 12-09); sets with usage figures need server data; official 3.4 has no set or weapon data; the live pack's rows carry main stats and some avatars' weapons, no skill orders or sets
   - unit-tested: player-core `the_batch_answer_echoes_the_request_and_answers_each_avatar_in_order`, `a_depot_or_slot_without_config_answers_succ_with_nothing`, `a_slot_answers_its_main_props_plain_or_for_its_element`, `a_request_without_a_detail_is_refused_with_minus_one`, `the_character_screen_gets_the_plain_slots_for_anyone_but_a_traveler`, `the_character_screen_gets_a_travelers_slots_for_the_asked_element`, `the_character_screen_gets_an_empty_answer_for_an_avatar_without_a_row`, `the_set_variants_answer_succ_with_no_sets_and_echo_the_element`, `the_weapon_variants_list_the_rows_weapons_plain_or_for_their_element`; resources `a_recommendation_row_reads_its_skill_orders_and_main_props`, `a_recommendation_row_reads_its_weapons_plain_and_per_element`
@@ -2229,14 +2239,21 @@ Crates: world-scene (`enter/`), game seam (`scene/mod.rs`). Plans: 041, 057. Mil
   (official `trySettleCurDungeonBeforeTransfer`), landing on its `tranPos`, else its own position.
   A lone run still going settles as cancelled, even with the whole team down; any other run (co-op,
   settled or won) is left unsettled after the life check. No run takes its pass jump or its way
-  back to the lounge. Point 0 and the domain's own scene are refused there.
+  back to the lounge. Point 0 and the domain's own scene are refused there. The client's map sends a quit
+  in the same moment; when that has started its own transfer, the waypoint replaces it.
   - unit-tested: game `a_lone_running_domain_settles_cancelled_and_lands_on_the_waypoint`,
     `a_won_pass_jump_run_or_a_quit_to_run_still_goes_to_the_waypoint`,
     `a_refused_transfer_leaves_the_lone_run_unsettled`,
-    `a_dead_avatar_in_a_co_op_domain_is_not_alive`, `a_domain_refuses_point_zero_and_its_own_scene`
+    `a_dead_avatar_in_a_co_op_domain_is_not_alive`, `a_domain_refuses_point_zero_and_its_own_scene`,
+    `a_fallen_team_that_quits_for_a_waypoint_gets_there`; world-dungeon
+    `a_point_chosen_with_the_quit_takes_over_its_transfer_and_the_run_ends_once`,
+    `a_point_chosen_with_the_quit_of_a_won_run_skips_its_jump_dungeon`
   - [ ] **In-game:** enter a domain alone, open the map and teleport to an unlocked waypoint in
     Teyvat; the domain ends without rewards, the loading screen clears on the chosen waypoint and
     the domain entrance can be entered again.
+  - [x] **In-game:** in the Imaginarium Theater's lounge open the map, pick a Mondstadt waypoint and
+    press Teleport; the player stands at that waypoint, and still does after a logout and login.
+    - FAIL 2026-12-29 tester-DD: `SceneTransToPointRsp` 170, back where the lounge was entered from. Fixed, not rerun.
 - [x] **WLD-354** A teleport to a waypoint the world owner has not unlocked is refused
   (`POINT_NOT_UNLOCKED`).
   - [ ] **In-game:** open the map and try a waypoint never activated; the client shows it as locked
@@ -3495,10 +3512,15 @@ Crates: world-scene (`scene/tags.rs`). Plans: 039, 053, 059. Milestones: M1, M5.
     account shows is there, those of default tags with a cond included.
 - [x] **WLD-96** Adding or removing a scene tag notifies the scene and the world
   (`SceneDataNotify`); a loading tag reloads the terrain by jumping each scene player in place, a
-  skip-loading one reloads nothing.
+  skip-loading one reloads nothing. Each entry sends the scene's tags again with `SceneInitFinishReq`, one into the
+  scene the player stands in too, so a change made while the client loads isn't lost. An entry notify
+  that has not gone out yet takes the change as well, as a restarted dungeon's groups set their tags after it is built.
   - unit-tested: world-scene `setting_a_scene_tag_notifies_the_scene_and_the_world`,
+    `a_same_scene_burst_has_only_the_scene_rows_and_its_tags`,
     `a_loading_tag_jumps_each_scene_player_in_place`, `a_skip_loading_tag_reloads_nothing`,
-    `a_player_already_entering_is_not_reloaded`, `a_tag_of_another_scene_is_refused`
+    `a_player_already_entering_is_not_reloaded`, `a_tag_of_another_scene_is_refused`,
+    `an_entry_notify_not_sent_yet_takes_the_tags_its_scene_got_since`,
+    `an_entry_notify_into_another_scene_keeps_that_scenes_tags`
   - [ ] **In-game:** in scene 3, finish sub quest 7213402 (its finish adds scene tag 111 `Ruinup`,
     which loads); a short loading screen plays, the avatar stands on the same spot facing the same
     way, and the changed terrain shows without a relog.
@@ -3951,18 +3973,21 @@ Crates: world-group (`suite.rs`). Plans: 046. Milestones: M2.
   - [x] **In-game:** after opening quest 382's chest at the Dadaupa camp spot (step 38202, group
     133001249, scene 3, near x 1212, z -1696), walk away until group 133001249 unloads and return;
     the opened quest chest 2883 is gone and the world chest 2884 stands alone at the spot.
-- [x] **WLD-126** Extra suites add and remove members (members another suite holds stay), killing an
-  extra suite kills its monsters and gadgets, those without HP too, and removes its NPCs; killed
-  extra-suite monsters stay dead over an unload; the main suite added again brings back its dead
-  monsters and gadgets, but not its one-offs.
-  - unit-tested: world-group `remove_extra_suite_keeps_members_another_suite_holds`,
+- [x] **WLD-126** Extra suites add and remove members, killing an extra suite kills its monsters and
+  gadgets, those without HP too, and removes its NPCs; killed extra-suite monsters stay dead over an
+  unload; a suite added again brings back its dead monsters and gadgets, but not its one-offs. As
+  official, a removed or killed suite takes all it lists, whichever other suite lists it too, the
+  main one included. Unlike official, the main suite keeps the triggers and regions it lists itself.
+  - unit-tested: world-group `remove_extra_suite_takes_what_the_main_suite_lists_too`,
+    `a_removed_suite_leaves_the_main_suite_its_rules_and_regions`,
+    `the_main_suite_can_be_removed_and_its_members_stay_away_at_load`,
     `kill_extra_suite_kills_its_gadgets_and_removes_npcs`,
     `adding_the_main_suite_again_brings_back_its_dead_but_not_its_one_offs`,
-    `adding_another_suite_leaves_the_main_suites_dead_away`,
+    `adding_another_suite_brings_back_only_the_dead_it_lists`,
     `an_extra_suite_monster_killed_before_an_unload_stays_dead_at_load`,
     `a_monster_killed_by_kill_extra_suite_is_not_recorded_and_still_clears_the_group`; world-gadget
     `a_killed_gadget_comes_back_once_its_main_suite_is_added_again`
-  - [x] **In-game:** enter dungeon 1153 (scene 20147) and light projector 9001 of group 220147009
+  - [ ] **In-game:** enter dungeon 1153 (scene 20147) and light projector 9001 of group 220147009
     (`tp @s 20147 748 97 367`): it goes and three more stand up. Light 9004, 9003, then 9002, the wrong
     order; the three go and 9001 is back unlit. Light it again, then 9002, 9003 and 9004; the way opens.
   - [ ] **In-game:** at a group whose script adds a monster suite as an extra suite, kill one of its
@@ -3971,6 +3996,30 @@ Crates: world-group (`suite.rs`). Plans: 046. Milestones: M2.
   - [ ] **In-game:** at a camp whose script adds a monster suite as an extra suite again once its
     monsters die (a wave camp), kill a wave and let the script add it again; its monsters appear
     again.
+- [x] **WLD-471** `GoToGroupSuite` goes on to another suite as official does: what stands stays, the
+  variables, challenges and tides too; only the triggers change, and what the suite lists and isn't
+  there is created, its dead included. It raises no refresh. A group with random suites and the suite
+  the group is in already are refused with -1. A group without an `end_suite` is refreshed to the
+  suite, chest records kept: official 3.4 refuses, but in play such groups swap their members.
+  - plan: 046
+  - unit-tested: world-group `going_to_a_suite_keeps_who_stands_and_brings_who_is_missing`,
+    `going_to_a_suite_brings_back_the_dead_it_lists`,
+    `without_an_end_suite_going_to_a_suite_refreshes_the_group_to_it`,
+    `a_group_goes_neither_to_its_own_suite_nor_anywhere_among_random_ones`; game, on the real pack,
+    `the_sleeping_guards_outlive_the_suite_change_that_wakes_them`,
+    `a_save_without_its_guards_gets_them_back_once`, `a_group_without_an_end_suite_swaps_its_members`
+  - [ ] **In-game:** quest 70141 (In the Mountains): `quest accept @s 7014121 force`, solve the five
+    cryo monuments at 1172 286 -549 in scene 3 and open the Precious Chest; the two sleeping Ruin
+    Guards of group 133008048 (48013, 48015) wake and attack, with both dead the Ruin Grader (48014)
+    wakes, and its death finishes 7014121 and opens the barrier. Log out once with one guard dead: only
+    the other is there after the login.
+  - [ ] **In-game:** the same quest with a save that got stuck on 0.1.16 or before (the chest is open and no
+    Ruin Guard stands there): log in at 1172 286 -549, two awake Ruin Guards stand there, and with
+    both dead the Ruin Grader wakes.
+  - [ ] **In-game:** groups without an `end_suite`: after quest step 7322008 and a login, three foes and a
+    locked chest stand at -593 39 5737 in scene 3, and after 7310338 the camp at -113 70 5306 is gone.
+  - [ ] **In-game:** a camp fight of the world that goes on suite by suite still ends with its chest:
+    the ambush of group 133101202 in scene 3, all of its waves, and no wave stands there twice.
 - [x] **WLD-127** `GoBackGroupSuite` returns to the init suite, refusing random or endless groups.
   - unit-tested: world-group
     `go_back_suite_returns_to_the_init_suite_and_refuses_random_or_endless_groups`
@@ -9247,9 +9296,11 @@ Crates: world-combat (`vitals/energy.rs`), world-ability (`exec/actions/skill/mo
 - [x] **CMB-49** Energy items (`ITEM_USE_ADD_ELEM_ENERGY`, `ITEM_USE_ADD_ALL_ENERGY`) use energy recharge and the field ratio, times the used count; a dead avatar gets none, and each gain tells the watchers once.
   - unit-tested: world-combat `an_elem_energy_item_reads_element_same_and_other_times_count`, `an_all_energy_item_reads_param_zero`, `an_all_energy_item_uses_charge_efficiency_and_the_field_ratio`, `an_item_amount_is_multiplied_by_the_used_count`, `a_full_energy_avatar_gets_a_zero_change`, `a_dead_avatar_gets_no_item_energy`, `each_energy_gain_of_a_used_item_tells_the_watchers_once`
   - [x] **In-game:** eat a dish that restores energy to the whole team, once with a high energy recharge avatar on the field; the on-field bar rises more than the off-field ones and the high recharge avatar gains more than the others.
-- [x] **CMB-50** A burst start (`AvatarSkillStart`) empties the energy bar on the server too, with the skill start reason; `ReviveElemEnergy` and `ReviveElemEnergyMixin` add energy up to max.
-  - unit-tested: world-ability `a_burst_start_drains_the_energy_and_a_charged_skill_costs_stamina`, `revived_energy_is_added_up_to_the_max`, `each_invoke_revives_base_energy_times_ratio`; world-combat `clearing_energy_sends_the_skill_start_reason`
-  - [x] **In-game:** fill a burst, then use it; the energy bar empties when the burst starts and refills from particles afterwards.
+- [x] **CMB-50** A skill start (`AvatarSkillStart`) spends the skill's energy cost times its ratio on the server too, with the skill start reason, so a full burst empties the bar and a cheaper one (Flins 11209, Varesa 11116, 30 energy) leaves the rest; `ReviveElemEnergy` and `ReviveElemEnergyMixin` add energy up to max.
+  - unit-tested: world-ability `a_burst_start_drains_the_energy_and_a_charged_skill_costs_stamina`, `a_burst_cheaper_than_the_gauge_leaves_the_rest_of_the_energy`, `revived_energy_is_added_up_to_the_max`, `each_invoke_revives_base_energy_times_ratio`; world-combat `spending_energy_sends_the_skill_start_reason`
+  - [ ] **In-game:** fill a burst, then use it; the energy bar empties when the burst starts and refills from particles afterwards.
+  - [x] **In-game:** with Flins on the field, type `energy @<uid>`, use his skill, then his 30-energy burst (11209); the bar falls from 80 to 50, holds 50 after a swap to another avatar and back, and his full burst afterwards still needs 80.
+  - [x] **In-game:** with Varesa in her Fiery Passion state and her bar at 70, use the 30-energy burst (11116); the bar falls to 40.
   - [x] **In-game:** use a skill or burst whose config holds `ReviveElemEnergyMixin`; the energy bar fills while it lasts and holds the same value after swapping avatars.
 - [x] **CMB-51** Special gauges (Mavuika's Fighting Spirit, Skirk's Serpent's Subtlety) take the 7.2 client's `ReviveSpecialEnergy` deltas (argument 25) clamped into their size, are never reached by particles, items or `ReviveElemEnergy`, are spent whole by a burst start unless free, and are saved as the avatar's energy; the `energy` command fills them.
   - unit-tested: world-combat `a_special_gauge_takes_deltas_clamped_into_its_size`, `element_energy_never_reaches_a_special_gauge`, `an_avatar_without_a_gauge_takes_no_special_energy`, `clearing_a_special_gauge_sends_the_skill_start_reason`, `a_special_gauge_is_the_burst_pool_but_no_element_energy`; world-ability `a_special_burst_start_spends_the_whole_gauge_unless_it_is_free`, `a_special_energy_delta_moves_the_gauge_within_its_size`
@@ -10001,11 +10052,32 @@ Crates: world-dungeon (`enter/entry.rs`), game seam (`dungeon/entry.rs`, `dungeo
 
 ### 8.6 The handbook's Domains tab
 Crates: world-dungeon (`enter/entry.rs`), game seam (`dungeon/entry.rs`). Plans: 050, 032. Milestones: M7.
-- [x] **DUN-22** `GetDailyDungeonEntryInfoReq` lists the unlocked handbook entrances by config id from any world (the home included), each with its recommendation for the requester, `is_explorable` from its explore conditions, and the day's dungeons for the reward previews.
-  - unit-tested: world-dungeon `only_the_handbook_entrances_are_listed_in_config_id_order`, `an_entrance_the_player_has_not_unlocked_is_left_out`, `each_entrance_recommends_from_the_days_dungeons_by_the_players_level`, `each_entrance_lists_the_days_dungeons_for_its_reward_previews`, `an_unlocked_entrance_that_is_no_entrance_point_of_the_scene_is_an_error`, `a_locked_entrance_is_skipped_before_its_point_is_looked_up`, `a_default_open_entrance_is_explorable_with_only_padding`, `an_or_entrance_is_explorable_at_its_level_or_after_its_quest`, `an_and_entrance_needs_every_condition_but_not_its_trailing_padding`, `without_a_comb_only_the_first_condition_counts_and_none_never_holds`, `an_unknown_condition_type_or_comb_never_holds`, `each_listed_entrance_carries_whether_it_is_explorable`, `a_handbook_trial_recommends_from_its_open_pool`, `the_handbook_lists_its_fifty_one_entrances_and_recommends_by_level`, `every_handbook_entrance_is_explorable_at_level_10_and_only_the_default_open_ones_below`
-  - [x] **In-game:** at adventure rank 10 or above, open the Adventurer's Handbook, Domains tab, then Artifacts; each row's "Potential Rewards" shows its artifact set icons. Weapon Ascension and Talent Ascension rows show today's material icons.
-  - [x] **In-game:** at adventure rank 10 or above, open the Adventurer's Handbook, Domains tab, then each of Artifacts, Weapon Ascension and Talent Ascension; each page lists its domains instead of staying blank. Below rank 10 with quest 35802 unfinished, only the default open domain (scene 3 point 48) and the trials list as open.
-  - [x] **In-game:** in the Serenitea Pot, open the Adventurer's Handbook, Domains tab; the same domains list as in Teyvat.
+- [x] **DUN-124** Quick Challenge: from Adventure Rank 40 a weekly boss whose entrance is still locked is
+  fought from the handbook (`DungeonEntryExcelConfigData.quickOpenLevel`, 13 bosses). `DungeonQuickOpenReq`
+  (7.3 23052) turns it on for good, `PlayerQuickEnterDungeonReq` (20596, answered on 4608) enters it and the way
+  out leads back to where the player stood. Refused in co-op, inside a domain and below the rank. Known
+  limit: it fails from the Serenitea Pot, whose world has no domains.
+  - crates: player-core (`dungeon_records/`), game seam (`dungeon/quick.rs`), resources, proto
+  - unit-tested: game `a_quick_challenge_opens_from_its_adventure_rank_and_stays_open`,
+    `a_low_rank_co_op_and_an_entrance_without_one_open_no_quick_challenge`,
+    `a_boss_whose_quick_challenge_is_not_open_is_not_entered`,
+    `a_quick_challenge_enters_the_boss_and_leads_back_to_where_the_player_stood`,
+    `the_handbook_hears_which_entrance_is_unlocked_and_which_quick_opened`; resources
+    `the_real_pack_offers_a_quick_challenge_of_thirteen_weekly_bosses_from_rank_40`; proto
+    `a_quick_challenge_has_its_own_entry_request_and_answer`,
+    `v73_handbook_entrances_say_whether_they_are_open_and_quick_opened`
+  - [x] **In-game:** at rank 40 with the Golden House (scene 3 point 218) locked, open the handbook's Domains
+    tab, Trounce Domains, and press Quick Challenge on Childe; after the confirmation the domain's page
+    opens, Start leads into scene 20034, and leaving it puts the player back where they stood.
+  - [ ] **In-game:** the same with the whole map unlocked (`unlockmap @s`): the row leads to its
+    entrance on the map instead of asking for a Quick Challenge, and the domains of the other three
+    pages do so too.
+  - [ ] **In-game:** at rank 39 the row says that rank 40 is needed, and in co-op the start is refused.
+- [x] **DUN-22** `GetDailyDungeonEntryInfoReq` lists the unlocked handbook entrances and the locked ones with a Quick Challenge by config id from any world (the home included), each with its recommendation for the requester, `is_explorable` from its explore conditions, and the day's dungeons for the reward previews.
+  - unit-tested: world-dungeon `only_the_handbook_entrances_are_listed_in_config_id_order`, `an_entrance_the_player_has_not_unlocked_is_left_out`, `a_locked_entrance_with_a_quick_challenge_is_listed_as_locked`, `each_entrance_recommends_from_the_days_dungeons_by_the_players_level`, `each_entrance_lists_the_days_dungeons_for_its_reward_previews`, `an_unlocked_entrance_that_is_no_entrance_point_of_the_scene_is_an_error`, `a_locked_entrance_is_skipped_before_its_point_is_looked_up`, `a_default_open_entrance_is_explorable_with_only_padding`, `an_or_entrance_is_explorable_at_its_level_or_after_its_quest`, `an_and_entrance_needs_every_condition_but_not_its_trailing_padding`, `without_a_comb_only_the_first_condition_counts_and_none_never_holds`, `an_unknown_condition_type_or_comb_never_holds`, `each_listed_entrance_carries_whether_it_is_explorable`, `a_handbook_trial_recommends_from_its_open_pool`, `the_handbook_lists_its_fifty_one_entrances_and_recommends_by_level`, `every_handbook_entrance_is_explorable_at_level_10_and_only_the_default_open_ones_below`
+  - [ ] **In-game:** at adventure rank 10 or above, open the Adventurer's Handbook, Domains tab, then Artifacts; each row's "Potential Rewards" shows its artifact set icons. Weapon Ascension and Talent Ascension rows show today's material icons.
+  - [ ] **In-game:** at adventure rank 10 or above, open the Adventurer's Handbook, Domains tab, then each of Artifacts, Weapon Ascension and Talent Ascension; each page lists its domains instead of staying blank. Below rank 10 with quest 35802 unfinished, only the default open domain (scene 3 point 48) and the trials list as open.
+  - [ ] **In-game:** in the Serenitea Pot, open the Adventurer's Handbook, Domains tab; the same domains list as in Teyvat.
 
 ### 8.7 Entering, quitting and restarting a dungeon
 Crates: world-dungeon (`enter/mod.rs`, `handlers.rs`, `enter/restart_invite.rs`), game seam (`dungeon/mod.rs`). Plans: 050, 032. Milestones: M7.
@@ -10229,6 +10301,10 @@ Crates: world-dungeon (`settle/statue.rs`), world-gadget (statue claims), game s
   - unit-tested: world-gadget `a_chest_in_a_dungeon_group_activates_and_its_claim_names_the_dungeon`, `a_qualified_guest_below_the_hosts_world_level_claims_in_a_dungeon`, `a_chest_in_a_dungeon_scene_no_dungeon_runs_in_refuses_with_the_week_limit`; player-core `a_dungeon_take_fills_its_serial_for_each_of_its_dungeons_without_the_world_count`, `a_serial_taken_in_an_earlier_week_starts_over`, `a_dungeon_without_a_row_a_serial_or_its_serial_row_is_full_and_counts_nothing`, `serial_boss_chest_takes_encode_to_the_golden_bytes`, `dungeon_records_round_trip`; game `a_dungeon_boss_chest_claim_pays_the_discount_grants_the_roll_and_fills_its_serial`, `a_dungeon_boss_chest_refuses_its_taken_serial_before_the_resin_and_charges_nothing`, `a_weekly_boss_chest_in_its_domain_appears_with_the_owners_discount`, `a_boss_chest_claim_in_its_domain_pays_the_discount_and_fills_the_domains_serial`
   - partial: the weekly boss domains up to 3.4 claim (Dvalin, Childe, Azhdaha, Signora, Raiden, Scaramouche), and so does scene 20179 (dungeons 139 to 142), whose script names Scaramouche's `「正机之神」` tag and claims with its rows / the newer ones have no drop rows and claim the weekly boss fallback (Childe's rows at the boss's level) for their resin (WLD-224)
   - waiting: server data (079 "Boss and blossom chests": the drop rows of the weekly bosses newer than 3.4)
+  - [ ] **In-game:** fight The Knave by hand (dungeon 152, scene 20214) down to a tenth of her HP: the cutscene plays, her first form is gone, the second stands there alone, and the arena's wall is still up. Fall there and try again: the first form stands in its own scenery, the sky no longer red.
+    - FAIL 2026-12-29 tester-DD: the first form is back, but the sky stays red. The tag was changed back while the client loaded, and an entry into the same scene never sent the tags again.
+    - FAIL 2026-12-29 tester-DD: still red with the tags sent again. The client loads the scene by `PlayerEnterSceneNotify`, which still carried tag 1435. Fixed (WLD-96), not rerun.
+  - [x] **In-game:** fight Dr. Data by hand (dungeon 173, scene 20342): at 1% of his HP the cutscene starts by itself and his second form takes the first one's place. Fall there and try again: the first form stands in its own scenery.
   - [ ] **In-game:** with at least 60 Original Resin, defeat The Knave in her weekly boss domain (scene 20214) and touch the reward chest; the claim takes the resin its dialog shows (60 Original Resin, or 30 under the weekly discount) and grants the weekly boss fallback; after clearing the domain again that week the chest refuses with the weekly limit message, charging nothing.
   - [ ] **In-game:** with at least 60 Original Resin, defeat Childe in his weekly boss domain (scene 20034) and touch the reward chest; its dialog shows the weekly discount, the claim takes 30 Original Resin (a week's first three discounted claims, 60 after) and grants Childe's drop, and after clearing the domain again that week the chest refuses with the weekly limit message, charging nothing.
 - [x] **DUN-96** Reward tree claims under a Reunion privilege or an op activity bonus (`REUNION_PRIVILEGE`, `OP_ACTIVITY`); Stellar Reunion itself is FUT-13.
@@ -10588,8 +10664,8 @@ Crates: player-quest (`lifecycle/mod.rs`, `ops.rs`, `api.rs`, `state.rs`, `persi
 - [x] **QST-17** A login registers a quest's dynamic groups again and restarts the time-var check timer, as official 3.4: the login rollback re-accepts each main's last live rewind step, whose begin exec registers its groups again, and the owner's login then clears the dynamic saves nothing registered (QST-71); official has no spawn-time re-registration.
   - unit-tested: player-quest `login_runs_the_begin_exec_of_the_live_rewind_step_again`, `login_rolls_a_parent_back_to_its_last_live_rewind_step`, `the_check_timer_starts_at_login_only_when_a_parent_holds_a_time_var`; world-group `a_login_clears_the_save_of_a_dynamic_group_left_unregistered`
   - [x] **In-game:** in main 427 at step 42702 (group 133004148 of scene 3 loaded), relog; the group is still there after the login and 42702 is still the current step.
-- [x] **QST-18** Quest share config types (`scripts/mod.rs`): avatar points, NPCs, monsters, gadgets, items, transmit points and quest vars of each `Q<main>ShareConfig.lua`, read and resolved against the dummy points at startup, so a rollback restores its rewind vars and moves the player to its rewind avatar point (at once from `ROLLBACK_QUEST` with a live avatar, else held for the next login entry or revive: a login enters a big-world point through the return location and a room point as the saved scene, and a revive in the point's scene stands the team up there, official `findRebornPositionRotation`). The seam's quest entities and quest teleports (QST-79, QST-82) read the same startup-loaded configs, and a dungeon entry naming a quest (`PlayerEnterDungeonReq.enter_pos_info`) lands at that quest's enter-dungeon point while its parent runs (official `getEnterPosFromQuestConfig`), any miss refused with `FAIL`.
-  - unit-tested: player-quest `a_point_resolves_by_name_in_its_scene_or_from_its_placed_form`, `an_unresolved_point_stays_unplaced`, `rewind_lookups_read_rewind_data_only`, `an_enter_dungeon_point_is_found_in_quest_data_only`, `rollback_restores_the_rewind_vars_keeping_the_negative_ones`, `rollback_without_rewind_vars_moves_no_sequence`, `an_instant_rollback_moves_the_player_to_the_rewind_avatar_point`, `a_deferred_rollback_keeps_the_first_pending_move`, `a_dungeon_rewind_point_moves_only_inside_its_offline_dungeon`, `a_rollback_to_an_unstarted_target_restores_nothing`, `rollback_quest_defers_the_move_while_the_avatar_is_dead`, `a_login_drops_a_gm_accepted_rewind_step_whose_accept_conds_do_not_hold`, `a_login_accepts_a_gm_accepted_rewind_step_again_while_its_accept_conds_hold`; game `a_share_config_reads_every_list_under_its_quest`, `the_real_pack_share_configs_all_read`, `a_login_resumes_at_a_pending_big_world_rewind_point`, `a_login_enters_a_pending_room_rewind_point_keeping_the_return_location`, `the_login_rollback_enters_the_rewind_steps_room_point_not_the_saved_spot`, `a_lower_mains_rewind_point_takes_the_login_before_a_later_mains_room_point`, `a_revive_takes_a_held_rewind_move_in_its_scene`, `a_revive_in_another_scene_drops_the_held_rewind_move`, `a_quest_entry_lands_at_the_quest_point_of_its_live_parent`, `a_quest_entry_is_refused_unless_the_live_parent_names_the_point_for_that_dungeon`
+- [x] **QST-18** Quest share config types (`scripts/mod.rs`): avatar points, NPCs, monsters, gadgets, items, transmit points and quest vars of each `Q<main>ShareConfig.lua`, read and resolved against the dummy points at startup, so a rollback restores its rewind vars and moves the player to its rewind avatar point (at once from `ROLLBACK_QUEST` with a live avatar, else held for the next login entry or revive: a login enters a big-world point through the return location and a room point as the saved scene, and a revive in the point's scene stands the team up there, official `findRebornPositionRotation`). The seam's quest entities and quest teleports (QST-79, QST-82) read the same startup-loaded configs, and a dungeon entry naming a quest (`PlayerEnterDungeonReq.enter_pos_info`) lands at that quest's enter-dungeon point while its parent runs (official `getEnterPosFromQuestConfig`), any miss refused with `FAIL`. A dungeon page's button, "Back to Story" included (`is_continue`), lands at the running step's own enter-dungeon point, else at the dungeon's start.
+  - unit-tested: player-quest `a_point_resolves_by_name_in_its_scene_or_from_its_placed_form`, `an_unresolved_point_stays_unplaced`, `rewind_lookups_read_rewind_data_only`, `an_enter_dungeon_point_is_found_in_quest_data_only`, `the_story_goes_on_at_the_running_steps_spot_in_that_dungeon`, `of_several_running_steps_the_last_to_start_says_where_the_story_goes_on`, `rollback_restores_the_rewind_vars_keeping_the_negative_ones`, `rollback_without_rewind_vars_moves_no_sequence`, `an_instant_rollback_moves_the_player_to_the_rewind_avatar_point`, `a_deferred_rollback_keeps_the_first_pending_move`, `a_dungeon_rewind_point_moves_only_inside_its_offline_dungeon`, `a_rollback_to_an_unstarted_target_restores_nothing`, `rollback_quest_defers_the_move_while_the_avatar_is_dead`, `a_login_drops_a_gm_accepted_rewind_step_whose_accept_conds_do_not_hold`, `a_login_accepts_a_gm_accepted_rewind_step_again_while_its_accept_conds_hold`; game `a_share_config_reads_every_list_under_its_quest`, `the_real_pack_share_configs_all_read`, `a_login_resumes_at_a_pending_big_world_rewind_point`, `a_login_enters_a_pending_room_rewind_point_keeping_the_return_location`, `the_login_rollback_enters_the_rewind_steps_room_point_not_the_saved_spot`, `a_lower_mains_rewind_point_takes_the_login_before_a_later_mains_room_point`, `a_revive_takes_a_held_rewind_move_in_its_scene`, `a_revive_in_another_scene_drops_the_held_rewind_move`, `a_quest_entry_lands_at_the_quest_point_of_its_live_parent`, `a_quest_entry_is_refused_unless_the_live_parent_names_the_point_for_that_dungeon`
     - FAIL 2026-12-04 B-49: after the relog the player stood at `Q100015Player`, but the login re-accept of 100009 was refused (`accept conds of 100009 do not hold`) and the step left the log; 100009 had been accepted with `force`.
       Not a bug: official 3.4 `internalRollbackParentQuest` re-accepts the step through an
       unforced `acceptQuest`, which checks its accept cond, so a GM-accepted 100009 leaves the
@@ -10606,6 +10682,8 @@ Crates: player-quest (`lifecycle/mod.rs`, `ops.rs`, `api.rs`, `state.rs`, `persi
     - FAIL 2026-12-23: no request came, 4025703 had no accept row and never ran. Fixed in the pack, not rerun.
   - [ ] **In-game:** fail a quest step whose fail exec rolls back to a checkpoint with a rewind avatar point while the avatar is alive; the player is moved to the checkpoint's position at once.
   - [ ] **In-game:** with main 14014 accepted and 1401401 its current step, enter dungeon 1188 from the quest's own entry; the player arrives at the quest's point near (-6.4, -2.9, 51.2) of scene 20201, facing about 178 degrees, not at the dungeon's usual start.
+  - [x] **In-game:** with main 7012 at 701226 (its fight on the train), leave dungeon 2222 by the menu, then press "Back to Story" at its entrance (point 2117 of scene 3); the player stands near (569, -802, 109) in scene 51327, not at the start near (502, -786, 662). Again with 701248 running: near (466, -784, -409). Again after a logout and login.
+  - [x] **In-game:** with 603508 running, leave the mirror dungeon 1314 and go back in from its entrance's page; the player stands near (-2283, 473, 5476) in scene 20343, not at the start near (-293, 242, 2873).
   - [x] **In-game:** in 35101, let the whole team die and press revive on the death screen; the team stands up at 35100's rewind point `Q351PlayerRewind1` in scene 3, not at the nearest waypoint, and 35101 runs again.
   - [x] **In-game:** in main 375 with 37503 as its current step and no lower-numbered main on a live rewind step (finish 351 with `quest accept @<uid> 35102 force` and `quest finish @<uid> 35102` if the revive check above left it live; `quest clear @<uid> 351` re-accepts 35104 and the login rolls it back to 35100), stand in Mondstadt, log out and log back in; the player loads into room 1005 at its rewind point `PlayerPos`. Then `quest finish @<uid> 37503`, walk out of the room, enter a domain, log out inside it and log back in; the login lands in Mondstadt by the domain's entrance, not in room 1005.
 
@@ -10682,10 +10760,11 @@ Crates: player-quest (`notify.rs`, `vars/mod.rs`, `vars/time.rs`, `chapter/mod.r
   - unit-tested: player-quest `a_quest_only_a_talk_holds_back_is_offered`, `a_step_of_a_forced_main_is_offered`, `the_talk_that_accepts_the_quest_withdraws_the_offer`, `a_quest_checked_again_behind_a_queued_check_is_judged_by_the_last_one`, `a_one_off_main_finished_before_is_not_offered_again`, `a_login_rebuilds_the_set_silently_and_the_burst_sends_it_whole`, `a_talk_that_changes_no_offer_sends_nothing`, `a_quest_never_offered_is_never_listed_as_dropped`
   - [ ] **In-game:** on an account that never took world quest 70901, walk to NPC 2002; it shows the quest marker and offers talk 7090101 (7090101's only accept cond is that talk), finishing the talk accepts 7090101 and the marker goes.
   - [x] **In-game:** after login, talk twice to an NPC whose talk changes no quest offer (any town NPC's idle chat); the gate log shows no `ServerCondMeetQuestListUpdateNotify` (27761) after either talk, and the quest markers stay as they were.
-- [x] **QST-28** Encrypted cutscenes get their video key: `GetParentQuestVideoKeyReq` answers a running parent's key (0 when its main has none, -1 for a parent not running), and a running `ParentQuest` carries the key as decimal text (`video_key_text`), each beside the main's AES key text (`aes_key_text`) when it has one.
-  - unit-tested: player-quest `a_running_parent_gets_its_main_s_video_key`, `a_running_parent_without_a_key_gets_zero`, `an_unknown_or_finished_parent_is_refused_without_a_key`, `only_a_running_parent_carries_its_video_and_aes_keys`, `a_running_parent_whose_main_has_only_a_video_key_sends_no_aes_key_text`, `a_video_key_goes_out_as_decimal_text_and_no_key_as_empty_text`
+- [x] **QST-28** Encrypted cutscenes get their video key: `GetParentQuestVideoKeyReq` answers the key of a parent the player has or had (0 when its main has none, -1 for one never accepted), and every `ParentQuest`, finished ones at login included, carries the key as decimal text (`video_key_text`), each beside the main's AES key text (`aes_key_text`) when it has one.
+  - unit-tested: player-quest `a_running_parent_gets_its_main_s_video_key`, `a_running_parent_without_a_key_gets_zero`, `a_finished_parent_gets_its_video_key`, `a_parent_never_accepted_is_refused_without_a_key`, `a_running_and_a_finished_parent_carry_their_video_and_aes_keys`, `a_running_parent_whose_main_has_only_a_video_key_sends_no_aes_key_text`, `a_video_key_goes_out_as_decimal_text_and_no_key_as_empty_text`
   - [ ] **In-game:** accept a main quest whose key the pack's `Server/QuestVideoKey.json` holds (any but 7017, 7019, 7020, 7023, 7025 and 7031, whose `aesKey` the next test covers) in session and play up to its encrypted cutscene; the gate log shows `GetParentQuestVideoKeyReq` (2974) answered by 9768 with the key text, and the cutscene plays instead of being skipped or hanging.
   - [ ] **In-game:** play 7017 up to its cutscene (the live pack's `Server/QuestVideoKey.json` gives it its `aesKey`); the gate log shows 9768 carrying the AES key text at 3 beside the key text at 4, and the cutscene plays without the client logging "Invalid video key" or "Invalid audio key".
+  - [ ] **In-game:** finish main 7020 (`quest accept 702013 force`, `quest finish-parent 7020`), restart the client, log in and play its videos in the Travel Log; each plays with picture and sound instead of being skipped.
   - [ ] **In-game:** with such a main quest running, relog and play up to its encrypted cutscene; it plays, and the gate log shows no `GetParentQuestVideoKeyReq` (2974), the key having come with the login `FinishedParentQuestNotify`.
 - [x] **QST-29** The client may report plot progress itself (`AddQuestContentProgressReq`), for plot content types only.
   - unit-tested: player-quest `only_plot_contents_are_accepted_from_the_client`
@@ -11235,7 +11314,7 @@ Crates: player-quest (`exec/mod.rs`, `exec/`, `intent.rs`), game (seam `quest/ex
   - [ ] **In-game:** in Act I's 353, reach the step that asks for the burst; the burst icon is already charged when the step starts.
   - [ ] **In-game:** once main 3028 is startable, finish step 302825 with one party member fallen and the others hurt; the fallen one stands up and every field member's HP bar is full.
     - waiting: server data (079 "Quest accept data")
-- [x] **QST-76** Mirror avatar team execs (`LOCK_MIRROR_AVATAR_TEAM`, `UNLOCK_MIRROR_AVATAR_TEAM`, `LOCK_DUNGEON_MIRROR_AVATAR_TEAM`, which lends only inside its dungeon, `UNLOCK_DUNGEON_MIRROR_AVATAR_TEAM`), built on assumed readings (059 Progress 11-30): the lock lends the trial avatars of its `,` list (of the `;` lists, the one naming an owned avatar no other list names) as a locked team, a second number of 1 also over a stronger own avatar (3.4's `is_force_grant` in that place), `0` locking the team as it stands once an earlier loan is released, its other numbers unread; an avatar the next step of the same main lends again stays, with its HP (76202 lends Nicole and the Traveler in five steps); `own` in a list, a mark of our packs that no client row uses, puts the player's own Traveler at that place, also from the bench and with its own element; either unlock releases only the loan its own main lent and leaves a 3.4 quest lock alone. The loan ends when its main finishes, fails or is cancelled. Nothing is saved: a relog ends the loan and takes back the trial avatars it lent.
+- [x] **QST-76** Mirror avatar team execs (`LOCK_MIRROR_AVATAR_TEAM`, `UNLOCK_MIRROR_AVATAR_TEAM`, `LOCK_DUNGEON_MIRROR_AVATAR_TEAM`, which lends only inside its dungeon and again at each entry while its step runs, `UNLOCK_DUNGEON_MIRROR_AVATAR_TEAM`), built on assumed readings (059 Progress 11-30): the lock lends the trial avatars of its `,` list (of the `;` lists, the one naming an owned avatar no other list names) as a locked team, a second number of 1 also over a stronger own avatar (3.4's `is_force_grant` in that place), `0` locking the team as it stands once an earlier loan is released, its other numbers unread; an avatar the next step of the same main lends again stays, with its HP (76202 lends Nicole and the Traveler in five steps); `own` in a list, a mark of our packs that no client row uses, puts the player's own Traveler at that place, also from the bench and with its own element; either unlock releases only the loan its own main lent and leaves a 3.4 quest lock alone. The loan ends when its main finishes, fails or is cancelled. Nothing is saved: a relog ends the loan and takes back the trial avatars it lent.
   - unit-tested: player-core `a_stronger_traveler_comes_back_unchanged_with_its_gear_after_a_forced_loan`; player-quest `a_forced_lock_lends_over_the_own_avatar_and_a_compared_one_keeps_it`, `only_a_second_param_of_1_lends_over_the_players_own_avatar`, `a_later_step_of_the_main_reorders_the_lent_avatars_and_drops_the_rest`, `a_lend_that_fails_takes_the_held_team_back`, `the_own_traveler_stands_at_its_place_among_the_lent_avatars`, `an_own_traveler_on_the_bench_joins_the_lent_team_and_goes_back_after_it`, `the_own_traveler_keeps_its_element_in_a_lent_team`, `the_own_traveler_is_the_twin_the_player_chose`, `a_player_without_a_traveler_is_lent_nobody_beside_it`, `the_mirror_lock_lends_the_listed_trials_until_the_unlock`, `a_zero_mirror_lock_locks_the_team_as_it_stands`, `the_mirror_unlock_leaves_a_3_4_lock_alone`, `the_mirror_unlocks_release_only_a_loan_their_own_main_lent`, `a_mirror_loan_ends_with_the_main_that_lent_it`, `a_relog_takes_back_what_a_mirror_loan_lent_so_it_can_lend_it_again`, `a_zero_mirror_lock_over_a_loan_that_was_the_whole_team_locks_nothing`, `a_bad_mirror_list_lends_nothing`, `a_dungeon_mirror_lock_lends_only_in_its_dungeon_and_ends_as_the_player_leaves_it`, `the_list_naming_an_owned_avatar_no_other_list_names_is_picked`
   - [ ] **In-game:** in dungeon 1353 with 4025705 running, `quest finish @s 4025705` (`LOCK_DUNGEON_MIRROR_AVATAR_TEAM` `["10565,236;10566,236", "2", "1", "1", "1353"]`); the team becomes the own traveler's trial and Noelle's, locked. Leave the dungeon: the own team is back and can be changed.
   - [ ] **In-game:** `quest accept @s 1503607 force`, then `quest finish @s 1503607` (its finish runs `LOCK_MIRROR_AVATAR_TEAM` `["10035,10031;10035,10032", "1", "3"]`); the team is the trial characters of 10035 and the own traveler's trial, and cannot be changed. `quest accept @s 1503804 force` and `quest finish @s 1503804` (its finish runs `UNLOCK_MIRROR_AVATAR_TEAM`); the trial characters leave and the own team is back.
@@ -11254,6 +11333,66 @@ Crates: player-quest (`exec/mod.rs`, `exec/`, `intent.rs`), game (seam `quest/ex
   - [ ] **In-game:** with a levelled, equipped own Traveler on the team, finish 1503607 (main 15036),
     1503802 (15038) or 603605 (6036); the lent Traveler takes the own one's place. After the step that
     unlocks the team the own Traveler is back with the same level, weapon and artifacts.
+- [x] **QST-336** The shooter of Archon main 7012: as `701215` ends (`UNLOCK_TPS_AVATAR`) the player gets the Traveler
+  with a gun (10000134, 10000135 for Lumine) at level 20 and the Ice Gun (item 224001), both once, and fights with
+  that character alone to the end of `701217`. The shooter is in no team, count or expedition. The mode follows the
+  running step: leaving dungeon 2222, a relog or the end of the steps brings the usual team back, and entering the
+  dungeon again brings the shooter back, alive. The two characters `701212` to `701215` lend come back the same way,
+  as do those of every other step that lends a dungeon's team. The client takes each shot off the stock; the server
+  fills it up with each lend and each scene entry.
+  - crates: player-core (`avatar/shooter.rs`, `item/weapon/tps.rs`), player-quest (`exec/trial/mirror.rs`),
+    world-scene, world-gadget, world-ability
+  - plan: 104
+  - partial: main 7012 / the other quests and places of the mode, choosing guns and accessories, keeping the
+    count of rounds, the Mercenaries
+  - unit-tested: player-core `the_shooter_and_its_gun_are_given_once_and_only_once`,
+    `the_gun_reaches_the_bag_before_the_shooter_that_carries_it`,
+    `the_shooter_carries_its_gun_and_the_gun_s_abilities`, `the_shooter_and_its_gun_come_back_with_the_save`,
+    `the_shooter_is_in_no_count_no_team_and_no_scene_s_list`,
+    `a_shooter_an_older_server_put_in_a_team_leaves_it_and_gets_its_gun`,
+    `a_shooter_earned_on_a_newer_client_is_kept_from_an_older_one`,
+    `a_save_with_both_shooters_plays_the_one_the_player_was_born_as`,
+    `only_a_fielded_shooter_enters_a_scene_with_new_ammunition`,
+    `the_shooter_s_own_weapon_is_kept_from_every_other_avatar`; world-ability `after_a_fall_the_gun_is_sent_as_new`,
+    `after_a_revive_the_gun_is_sent_as_new_though_the_client_set_it_up_on_the_way`; player-quest
+    `the_shooter_waits_for_the_dungeon_and_comes_back_with_each_entry`,
+    `a_shooter_step_fields_the_shooter_through_the_next_and_no_longer`,
+    `a_step_that_fails_brings_the_usual_team_back`, `a_relog_ends_the_loan_until_the_player_enters_again`,
+    `a_shooter_that_died_is_revived_as_it_takes_the_field_again`, `co_op_fields_no_shooter`,
+    `a_dungeon_lock_lends_its_trials_again_on_the_next_entry`,
+    `main_7012_is_fought_as_the_shooter_until_701217_ends`; world-scene
+    `a_shooter_s_guns_each_show_an_id_of_their_own_until_it_leaves_the_field`; world-gadget
+    `a_shooter_s_gun_has_an_entity_with_its_gadget_s_abilities_beside_the_weapon`; game
+    `the_shooter_takes_the_field_gun_in_hand_and_leaves_it_to_the_usual_team`,
+    `an_apple_heals_a_lent_character_and_the_shooter`
+  - [x] **In-game:** in dungeon 2222 finish the talk of `701215`; the Traveler stands there with the gun, alone on the
+    team, and the gun is in the bag.
+  - [x] **In-game:** aim and fire with that character; the shots leave the gun and hit, the magazine counts down from 45,
+    and a reload fills it again.
+  - [x] **In-game:** look at hook 2002 of group 251327002 and use it; the character is pulled there.
+  - [x] **In-game:** ride the ziplines to `701226` and `701247`, and stand on the jump board on the way to `701236`; the
+    character is carried along and thrown up.
+  - [x] **In-game:** in `701255` open the ice creature skill, aim at the grapple beside the cannon and melt it; the step
+    ends, the platform goes past the second grapple and stops where the character can step into the next car.
+  - [x] **In-game:** in `701248` walk into the next car; it tilts for some seven seconds and stays so, and the character
+    slides down to the car below. Log in after that step and enter again: the car stands tilted.
+  - [x] **In-game:** from the tilted car step onto the platform below; it leaves only then. Step off in mid-ride, walk
+    down the car again and ride; then the same after leaving the dungeon and entering again in `701242`.
+  - [x] **In-game:** step off the platform of the melted grapple in mid-ride and take the ziplines back; it waits there
+    and leaves with the character.
+  - [x] **In-game:** eat a healing dish as the shooter; it gains HP.
+  - [x] **In-game:** win the fights of `701237`, `701239` and `701228`; the enemies lose HP to the gun.
+  - [x] **In-game:** finish `701217`; the usual team is back at once, and the shooter is in no list of the party setup
+    screen.
+  - [ ] **In-game:** between `701229` and `701217`, once each: relog, leave the dungeon by the pause menu, and
+    teleport out on the map. The usual team is back outside; enter dungeon 2222 again and the character with the gun
+    stands there, alone.
+  - [x] **In-game:** die in one of the fights and revive, then fall off the train; each time the gun shows its rounds,
+    fires and reloads, and a zipline carries the character.
+  - [ ] **In-game:** die, leave the dungeon and enter it again: the character is alive.
+  - [ ] **In-game:** with an account that stands in `701229` or later from an older pack, enter dungeon 2222; the gun and
+    the character are there.
+  - [ ] **In-game:** in dungeon 2222 with `701213` running, leave and enter again; the two lent characters are back.
 - [x] **QST-328** Quest fights that switch the avatar or its element (ability actions `ChangeAvatarByQuest` and `SwitchTrialPlayerElement`, which the 7.3 client only passes on): while one of the action's quests runs, the player's avatar at the action's position (from 1) in the team comes to the front, with no switch cooldown. Used by Dottore's fight in main 6016, the Metatron's in main 7037 and Nicole's in 76202, all on a lent team led by the Traveler. The position is inferred from those teams, 76202's among them, and the abilities' own names. Only the sender's own team moves; a dead avatar, a missing place or a scene entry leaves it as it is. In the last phase of 7037's fight the lent Traveler takes the skill depot each Gnosis names, its energy emptied first as at a statue; the player's own Traveler never changes.
   - unit-tested: game `a_running_fight_puts_the_avatar_at_its_position_in_front`, `a_quest_that_does_not_run_switches_nobody`, `a_position_outside_the_team_or_of_a_dead_avatar_switches_nobody`; player-core `only_a_lent_traveler_changes_to_a_depot_a_quest_fight_names`; resources `a_quest_avatar_change_reads_its_position_and_quests_in_both_clients_names`, `a_lent_travelers_element_switch_reads_its_depot`
   - see also: QST-76
@@ -12055,8 +12194,10 @@ Crates: player-quest (`daily/mod.rs`, `daily/attendance.rs`), game (seam `quest/
   - unit-tested: player-quest `points_past_the_daily_max_go_to_the_long_term_store`, `a_chest_takes_its_level_and_one_without_a_known_level_counts_as_common`, `a_finished_parent_quest_earns_points_but_a_commission_quest_does_not`, on a real pack `the_lv4_chest_70211121_reads_precious`
   - [x] **In-game:** with `Server/DailyTaskPool.json` in the pack, open chests and finish a world quest, then reopen the page; the bar fills by the points earned.
   - [ ] **In-game:** with the commission page open and the default amounts, open an exquisite (`_Lv3`) chest, then the precious (`_Lv4`) chest 70211121 the client labels "Precious Chest"; the first fills a quarter stage (100 points) of the encounter point bar, the second half a stage (200 points).
-- [x] **QST-124** A full stage is claimed on the page (`DailyAttendanceTakeRewardReq`, or the flagged score claim): one commission reward per stage, claimed stages counting toward the commission reward cap and the score reward.
-  - unit-tested: player-quest `a_stage_is_reached_at_each_share_of_the_daily_max`, `stages_and_commission_rewards_share_the_daily_cap`, `taking_claims_every_reached_stage_once`, `taking_at_the_shared_cap_is_refused_with_reward_max`, `a_claim_grants_one_commission_drop_per_stage`, `claimed_stages_count_toward_the_commission_reward_cap`, `claimed_stages_count_toward_the_score_reward`, `the_claim_request_answers_with_the_items_and_the_new_bar`, `the_flagged_score_claim_takes_open_stages_before_the_score_reward`
+- [x] **QST-124** A full stage is claimed on the page (`DailyAttendanceTakeRewardReq`, or the flagged score claim): one commission reward per stage, claimed stages counting toward the commission reward cap and the score reward. The client hears each as a finished commission (`DailyTaskDataNotify` after the claim), and each moves the battle pass's commission mission and the story key counter. The last reward is paid once a day at the player's level, also on a day that issued no commission, whose reset still clears the client's count.
+  - unit-tested: player-quest `a_stage_is_reached_at_each_share_of_the_daily_max`, `stages_and_commission_rewards_share_the_daily_cap`, `taking_claims_every_reached_stage_once`, `taking_at_the_shared_cap_is_refused_with_reward_max`, `a_claim_grants_one_commission_drop_per_stage`, `claimed_stages_count_toward_the_commission_reward_cap`, `claimed_stages_count_toward_the_score_reward`, `the_claim_request_answers_with_the_items_and_the_new_bar`, `the_flagged_score_claim_takes_open_stages_before_the_score_reward`, `claimed_stages_reach_the_client_as_finished_commissions`, `a_claim_sends_the_bar_before_the_new_count_and_counts_a_commission_per_stage`, `a_daily_reset_that_issues_no_commission_clears_the_client_s_finished_count`, `a_day_without_commissions_pays_the_score_reward_once_even_over_a_relog`, `commissions_issued_after_the_score_reward_do_not_pay_it_again_that_day`
+  - [ ] **In-game:** past adventure rank 24 with no commission finished today, fill the bar (four world quests or `chest`es) and claim all four stages on the page; it shows 4/4, the battle pass's "complete 4 commissions" mission is done, and Katheryne (or the page) gives the last reward once. After a relog it still shows 4/4.
+  - [ ] **In-game:** on an account that finished no city's commission quest (2003202, 2211102, 7280801, 7380201), `openstate @<uid> 4104 1`, fill the bar with chests, claim all four stages and take the last reward; its items land in the bag, and the page offers it no more, also after a relog. Then `time shift +1d` while online; the page shows 0/4 without a relog.
   - [x] **In-game:** with `Server/DailyTaskPool.json` in the pack and a full stage, claim it on the page; one commission reward lands in the bag and the stage shows as claimed.
 - [x] **QST-125** Spending resin releases the long-term store onto the bar, one stage per 30 resin, no more than the store holds or the bar has room for.
   - unit-tested: player-quest `spent_resin_moves_one_stage_per_resin_price_from_the_store`, `spent_resin_moves_no_more_than_the_store_holds_or_the_bar_has_room_for`, `spent_resin_draws_stored_points_onto_the_bar_and_tells_the_client`
@@ -12126,6 +12267,15 @@ Crates: player-quest (`story/coop.rs`), game (seam `watcher.rs`). Plans: 060. Mi
 ### 9.17 Story quests and story keys
 Crates: player-quest (`story/personal_line.rs`). Plans: 060. Milestone: M5.
 
+- [x] **QST-438** Amber's gliding exams (steps 48002, 42702 and 42705, groups 133001244, 133004148 and 133004149): the
+  challenge counts the rings, which stand there one after the other, and its end finishes or fails the step.
+  - crates: none, scripts of the pack
+  - [ ] **In-game:** `quest accept @s 48002 force`, stand at 1723 263 -1311 in scene 3 and glide through all six
+    rings; one ring stands at a time, the count goes up with each, and the last finishes 48002.
+  - [ ] **In-game:** after the last ring of 42702 the wind currents still blow and carry the player towards
+    2244 258 -774, where the last exam starts.
+  - [ ] **In-game:** the same with 42702 at 2350 260 -700 (four rings) and 42705 at 2244 258 -774 (seven rings, one
+    minute); let the time run out once, the step fails and can be tried again.
 - [x] **QST-136** The Story Quests page (`PersonalLineAllDataReq`) sorts lines into unlockable, ongoing and locked by start time, chapter level and pre quests (repairing a line whose start quest was accepted), with the key count and the day's rewarded commissions; a new line is told once (`PersonalLineNewUnlockNotify`) on a pre quest finish or the level-up that opens lines.
   - unit-tested: player-quest `all_data_sorts_started_lines_by_what_holds_them`, `a_line_whose_start_quest_was_accepted_is_repaired_into_ongoing`, `a_pre_quest_in_no_chapter_never_holds_a_line_back`, `finishing_a_pre_quest_tells_the_client_once_of_the_new_line`, `a_level_up_that_opens_the_lines_tells_only_lines_seen_locked`, `personal_lines_round_trip`
   - [ ] **In-game:** at adventure rank 45 with no story key, open Story Quests; Albedo's line (9) is listed as available, a locked line shows its level or quest requirement, and the key count reads 0.
@@ -13953,16 +14103,21 @@ Crates: feature-exploration (`city/explore.rs`, `investigation.rs`), game (`seam
     `a_pick_lowers_its_areas_count_and_moves_no_circle`,
     `an_emptied_area_gives_its_place_to_the_next_nearest`,
     `a_pick_outside_every_area_changes_nothing`, `an_item_with_no_point_left_marks_no_area`;
-    world-group `a_types_points_are_listed_one_off_or_not`,
+    game `an_item_is_marked_where_the_player_is_then_in_the_main_world`,
+    `a_main_world_picked_clean_marks_no_other_scene`,
+    `an_item_the_main_world_never_grows_is_marked_where_it_does`; world-group `a_types_points_are_listed_one_off_or_not`,
     `a_dynamic_groups_points_are_left_out`
   - partial: the size of an area is assumed / the map layer of an underground point, and the
-    specialties the pack's scripts place nowhere, most of Natlan's and Nod-Krai's
+    specialties no gather point gives: Scarab (101225), Subdetection Unit (101239) and Etherwing
+    Moth (101272)
   - [ ] **In-game:** on a character's ascension page open Small Lamp Grass's source and press "Go to
     collect"; the map opens on the nearest of up to three circles, each with its count
     (`MaterialHintNotify`, 7.3 cmd 23761).
   - [ ] **In-game:** pick every Small Lamp Grass of one circle; its count falls with each, and at the
     last one "Collection completed. New collection area marked." shows and another circle appears.
   - [ ] **In-game:** press "Stop Marking"; the circles go, and none return after a teleport.
+  - [x] **In-game:** in Mondstadt, press "Go to collect" on the source of Teardrop of the Moon
+    (101270), which grows only in scene 102; the map opens on that scene with its circles.
 - [x] **FEA-436** The Shadow Realm page of the Snezhnaya Adventure Journal: `SnezhnayaBookGreyAreaNotify` tells which of eight
   places are open and how many of the Shadow Wingdrops there are picked, in the burst and as a place
   opens or a wingdrop is picked. Two places open with the quest step the page names, also when its
@@ -20798,9 +20953,8 @@ Crates: proto, world-dungeon, world-group (challenges), feature-tower, feature-m
   - [ ] **In-game:** run `open-shen-cli activity calendar set activity 5111001 5111 2026-11-01T00:00:00Z 2027-01-01T00:00:00Z`; four accounts each start matching for hide and seek (match 1001, four players, FEA-382); at the prompt three accept and one declines; every account sees `PlayerGeneralMatchConfirmNotify` (26973) for each answer, the decline with `is_agree` false, then `PlayerGeneralMatchDismissNotify` (26019), none undecodable.
 - [x] **PRO-262** The rest of the gallery draft messages decode on their 7.2 ids: `DraftGuestReplyInviteNotify` (25009), `DraftGuestReplyTwiceConfirmNotify` (27137), `DraftOwnerInviteNotify` (26352), `DraftOwnerStartInviteReq` (27831), `DraftOwnerStartInviteRsp` (6369), `DraftOwnerTwiceConfirmNotify` (9495). Behaviour: FEA-218.
   - [ ] **In-game:** in co-op, the host starts a gallery draft; the gate trace shows `DraftOwnerStartInviteReq` (27831) answered on 6369, `DraftOwnerInviteNotify` (26352) and `DraftGuestReplyInviteNotify` (25009), none undecodable.
-- [x] **PRO-333** `DungeonQuickOpenReq` (24777) is answered on 539 with `FEATURE_CLOSED` (142) and the entry echoed: domain quick open is not built.
-  - [ ] **In-game:** open a domain from the handbook's quick open, if the client offers it; `DungeonQuickOpenReq` (24777) is answered on 539 with retcode 142 and the client does not hang.
-    - waiting: client recovery (static: which 7.2 UI sends 24777)
+- [x] **PRO-333** `DungeonQuickOpenReq` (7.2 24777, 7.3 23052) and `PlayerQuickEnterDungeonReq` (27671, 20596) with their
+  replies (539 and 8054, 22532 and 4608). Behaviour: DUN-124.
 - [x] **PRO-334** `DungeonLowerDifficultyReq` and `GetDungeonDifficultyTypeReq` are answered from the
   dungeons the player lowered (DUN-123); a dungeon without the offer is refused with `FEATURE_CLOSED` (142).
 - [x] **PRO-335** `TowerDefenseEnterDungeonReq` (2703) is answered on 3364 with `ACTIVITY_CLOSE` (860), level, skills and restart flag echoed: the tower defense activity has no module.
@@ -21321,6 +21475,7 @@ Plans: 002 (After the roadmap), 079. Taken up only once every milestone is close
     - FAIL 2026-12-24 tester-2 0.1.9c: nothing showed for 80 seconds. Fixed on `fix/theater-restart`: the client ignores the die prompt in an act, so the server ends it as lost.
     - FAIL 2026-12-24 tester-2 0.1.9rc: the act is lost, but no end page opens and the lounge loads 30 seconds later. Fixed on `fix/theater-page-texts`: the settle of a lost act carries the Theater's info too.
   - [ ] **In-game:** leave an act through the stage's exit; the lounge loads without an error popup, the run is kept, and no copy or guest is left in the character list outside the Theater.
+  - [ ] **In-game:** from the open world, with point 2 of scene 1004 unlocked (quest step 7067602 or `unlockmap @s`), press the way to the Imaginarium Theater on the map or on the handbook's Theater page; the client sends `RoleCombatBackToRestReq` (7.3 5127) instead of a teleport, the lounge loads, and leaving it puts the player back where they stood. With the point locked nothing loads. The icon at the top of the map is dead (`--` as its time) while point 1218 of scene 3, the Theater's marker, is hidden: a login shows it again for whoever finished 70045, unit-tested in game `a_login_shows_the_theaters_marker_again_once_the_theater_was_announced`. Known limit: nothing loads from the Serenitea Pot either, whose world has no domains.
   - [ ] **In-game:** End Challenge on the event page: 8423 is answered with 20120, the lounge loads again, and the summary shows the difficulty, the rounds won and the stars.
   - [ ] **In-game:** check end on the act end page: 20463 is answered with 20120, the lounge loads, the summary opens, and the Theater's buttons respond again.
   - [ ] **In-game:** Continue Combat: in the lounge it loads the lounge again and keeps the run; on the act end page after a loss it restarts the act.

@@ -442,13 +442,13 @@ Setup batches first, then the rest by sub-area.
 - [ ] **ACC 1.19** Destroying, converting and expiring items (1 test): ACC-264
 - [ ] **ACC 1.20** Obtaining characters (1 test): ACC-126
 - [ ] **ACC 1.21** Character level, ascension and levels 95 to 100 (1 test): ACC-307
-- [ ] **ACC 1.22** Talents and constellations (1 test): ACC-137, ACC-138
+- [ ] **ACC 1.22** Talents and constellations (4 tests): ACC-407, ACC-137, ACC-138
 - [ ] **ACC 1.24** Character stats and the character screen (4 tests): ACC-146, ACC-296
 - [ ] **ACC 1.26** Outfits, gliders, weapon skins and trace effects (4 tests): ACC-156, ACC-158, ACC-265, ACC-285
 - [ ] **ACC 1.27** Friendship (1 test): ACC-160, ACC-336
 - [ ] **ACC 1.28** Expeditions (3 tests): ACC-162, ACC-166, ACC-168
 - [ ] **ACC 1.29** Trial and mirror characters (2 tests): ACC-169, ACC-171, ACC-172
-- [ ] **ACC 1.30** Renames and recommendations (3 tests): ACC-174, ACC-176, ACC-177
+- [ ] **ACC 1.30** Renames and recommendations (5 tests): ACC-174, ACC-176, ACC-408, ACC-177
 - [ ] **ACC 1.31** Party setup (2 tests): ACC-178, ACC-179
 - [ ] **ACC 1.34** Elemental resonance and team counters (10 tests): ACC-190, ACC-191, ACC-298
 - [ ] **ACC 1.35** Waypoints, areas, world scenes and forces (7 tests): ACC-193, ACC-195, ACC-392
@@ -461,7 +461,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **ACC 1.44** Feature commands (28 tests): ACC-241, ACC-242, ACC-243, ACC-244, ACC-276, ACC-277, ACC-289, ACC-311, ACC-312, ACC-313, ACC-317, ACC-318, ACC-319, ACC-320, ACC-323, ACC-345, ACC-278, ACC-300
 - [ ] **ACC 1.45** The seam: routes, facts and intents (1 test): ACC-283
 - [ ] **WLD 2.1** Scene entry and login placement (6 tests): WLD-3, WLD-4, WLD-5, WLD-12, WLD-10
-- [ ] **WLD 2.2** Teleports, waypoints and revive points (7 tests): WLD-13, WLD-353, WLD-354, WLD-15, WLD-16, WLD-21, WLD-432
+- [ ] **WLD 2.2** Teleports, waypoints and revive points (8 tests): WLD-13, WLD-353, WLD-354, WLD-15, WLD-16, WLD-21, WLD-432
 - [ ] **WLD 2.3** World and scene membership (2 tests): WLD-23, WLD-28, WLD-414
 - [ ] **WLD 2.4** Scene team and field avatars (3 tests): WLD-32, WLD-33
 - [ ] **WLD 2.5** Entity ids and the scene entity (3 tests): WLD-39, WLD-401, WLD-356
@@ -475,7 +475,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **WLD 2.13** Scene tags, level tags and terrain reloads (2 tests): WLD-96, WLD-97
 - [ ] **WLD 2.14** Cutscenes and avatar routes (2 tests): WLD-101, WLD-103
 - [ ] **WLD 3.1** Group loading and unloading (12 tests): WLD-107, WLD-109, WLD-111, WLD-112, WLD-114, WLD-116, WLD-119, WLD-120, WLD-121, WLD-122, WLD-108, WLD-106
-- [ ] **WLD 3.2** Suites and flow groups (7 tests): WLD-124, WLD-125, WLD-126, WLD-128, WLD-129
+- [ ] **WLD 3.2** Suites and flow groups (12 tests): WLD-124, WLD-125, WLD-126, WLD-128, WLD-129, WLD-471
 - [ ] **WLD 3.3** Triggers, events, variables and timers (3 tests): WLD-130, WLD-134, WLD-135
 - [ ] **WLD 3.4** Regions (14 tests): WLD-136, WLD-137, WLD-140, WLD-138, WLD-448, WLD-449, WLD-450, WLD-464
 - [ ] **WLD 3.5** Group members, tides and pool tides (14 tests): WLD-141, WLD-451, WLD-142, WLD-143, WLD-145, WLD-463
@@ -511,6 +511,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **CMB 7.4** Server damage recompute (2 tests): CMB-26, CMB-30
 - [ ] **CMB 7.5** Kills, deaths and life state (2 tests): CMB-36, CMB-40, CMB-176
 - [ ] **CMB 7.7** Fall damage (1 test): CMB-46, CMB-47
+- [ ] **CMB 7.8** Elemental energy and special gauges (3 tests): CMB-50
 - [ ] **CMB 7.9** Stamina (5 tests): CMB-57, CMB-59, CMB-60, CMB-179
 - [ ] **CMB 7.11** HP debts (Bond of Life) (3 tests): CMB-69, CMB-70, CMB-72
 - [ ] **CMB 7.12** Elemental auras and reactions (1 test): CMB-74
@@ -525,8 +526,9 @@ Setup batches first, then the rest by sub-area.
 - [ ] **DUN 8.3** Father and child challenges (3 tests): DUN-13, DUN-14, DUN-15, DUN-111
 - [ ] **DUN 8.4** Challenge records (1 test): DUN-16
 - [ ] **DUN 8.5** Domain entrances and the entry panel (1 test): DUN-17, DUN-18
+- [ ] **DUN 8.6** The handbook's Domains tab (6 tests): DUN-22, DUN-124
 - [ ] **DUN 8.8** Dungeon instances, levels and pass rules (1 test): DUN-31, DUN-32, DUN-89, DUN-114
-- [ ] **DUN 8.11** Reward tree (statue) claims (2 tests): DUN-44
+- [ ] **DUN 8.11** Reward tree (statue) claims (4 tests): DUN-44
 - [ ] **DUN 8.12** Co-op domains: candidate teams (4 tests): DUN-46, DUN-49, DUN-50
 - [ ] **DUN 8.13** Persistent dungeons (1 test): DUN-51
 - [ ] **DUN 8.14** Spiral Abyss: schedule, menu and records (13 tests): DUN-53, DUN-54, DUN-102, DUN-55, DUN-115
@@ -534,11 +536,11 @@ Setup batches first, then the rest by sub-area.
 - [ ] **DUN 8.16** Spiral Abyss: chamber runtime (1 test): DUN-62, DUN-63, DUN-64, DUN-66
 - [ ] **DUN 8.17** Spiral Abyss: settle, stars and rewards (3 tests): DUN-68, DUN-70, DUN-107
 - [ ] **DUN 8.18** Envisaged Echoes (2 tests): DUN-122
-- [ ] **QST 9.1** The quest lifecycle: accept, start, finish, fail, cancel, rollback (18 tests): QST-3, QST-9, QST-10, QST-314, QST-13, QST-18, QST-16, QST-297, QST-5, QST-335
-- [ ] **QST 9.2** The quest log, variables and quest notifies (27 tests): QST-20, QST-22, QST-25, QST-296, QST-27, QST-28, QST-29, QST-311, QST-312, QST-317, QST-320, QST-321, QST-322, QST-323, QST-326, QST-329, QST-330
+- [ ] **QST 9.1** The quest lifecycle: accept, start, finish, fail, cancel, rollback (20 tests): QST-3, QST-9, QST-10, QST-314, QST-13, QST-18, QST-16, QST-297, QST-5, QST-335
+- [ ] **QST 9.2** The quest log, variables and quest notifies (28 tests): QST-20, QST-22, QST-25, QST-296, QST-27, QST-28, QST-29, QST-311, QST-312, QST-317, QST-320, QST-321, QST-322, QST-323, QST-326, QST-329, QST-330
 - [ ] **QST 9.3** Accept conditions (1 test): QST-32, QST-261
 - [ ] **QST 9.4** Quest objectives (contents) (6 tests): QST-42, QST-44, QST-47, QST-50, QST-212, QST-54, QST-55, QST-248, QST-216
-- [ ] **QST 9.5** Quest effects (execs) (20 tests): QST-217, QST-62, QST-219, QST-64, QST-68, QST-69, QST-70, QST-74, QST-75, QST-222, QST-77, QST-71, QST-331, QST-332, QST-333
+- [ ] **QST 9.5** Quest effects (execs) (29 tests): QST-217, QST-62, QST-219, QST-64, QST-68, QST-69, QST-70, QST-74, QST-75, QST-222, QST-77, QST-71, QST-331, QST-332, QST-333, QST-336
 - [ ] **QST 9.6** Quest entities, quest teleports and world routes (6 tests): QST-79, QST-81, QST-82, QST-84
 - [ ] **QST 9.7** The startability gate and quest accept data (96 tests): QST-87, QST-88, QST-224, QST-225, QST-286, QST-91, QST-92, QST-93, QST-94, QST-276, QST-278, QST-280, QST-284, QST-285, QST-299
 - [ ] **QST 9.8** NPC talks (4 tests): QST-97, QST-99, QST-100, QST-257, QST-294
@@ -549,9 +551,9 @@ Setup batches first, then the rest by sub-area.
 - [ ] **QST 9.12** Quest renames (1 test): QST-112
 - [ ] **QST 9.13** Daily commissions (3 tests): QST-117, QST-120, QST-275
 - [ ] **QST 9.16** Story co-op (hangouts) (7 tests): QST-130, QST-135, QST-232, QST-134, QST-298
-- [ ] **QST 9.14** Encounter points (4 tests): QST-123, QST-125, QST-231
+- [ ] **QST 9.14** Encounter points (6 tests): QST-123, QST-124, QST-125, QST-231
 - [ ] **QST 9.15** Random tasks (2 tests): QST-128
-- [ ] **QST 9.17** Story quests and story keys (1 test): QST-136
+- [ ] **QST 9.17** Story quests and story keys (4 tests): QST-136, QST-438
 - [ ] **QST 9.20** World watchers: the Valiant Chronicles (3 tests): QST-318
 - [ ] **QST 9.19** Client-reported watchers (1 test): QST-147
 - [ ] **QST 9.22** Watcher triggers: items, logins, world level and quests (2 tests): QST-165, QST-239
@@ -564,7 +566,7 @@ Setup batches first, then the rest by sub-area.
 - [ ] **FEA 10.7** Cooking, processing, forging and crafting (5 tests): FEA-100, FEA-101, FEA-300, FEA-302, FEA-119, FEA-405
 - [ ] **FEA 10.8** Statues of the Seven (2 tests): FEA-122, FEA-127
 - [ ] **FEA 10.9** Ley line blossoms (2 tests): FEA-129, FEA-134, FEA-132
-- [ ] **FEA 10.11** Exploration progress and the Adventurer's Handbook (10 tests): FEA-149, FEA-304, FEA-370, FEA-433, FEA-436
+- [ ] **FEA 10.11** Exploration progress and the Adventurer's Handbook (11 tests): FEA-149, FEA-304, FEA-370, FEA-433, FEA-436
 - [ ] **FEA 10.12** City reputation, requests and bounties (Natlan and Inazuma bounties) (4 tests): FEA-167, FEA-162, FEA-353
 - [ ] **FEA 10.13** Tribal reputation (Natlan) (6 tests): FEA-169, FEA-315, PRO-97
 - [ ] **FEA 10.14** Aranara, group link bundles, region search and death zones (5 tests): FEA-176, FEA-172, FEA-173
@@ -770,7 +772,6 @@ queued: builds, client recovery by method, hosts, then server data.
 - [ ] client recovery (static: which of the quest module's six retcode-only replies is SceneChangeTagRsp): WLD-434 (test)
 - [ ] client recovery (static: which 7.2 avatar or gadget drives the scan manager that sends 8727): FEA-431 (test)
 - [ ] client recovery (static: which 7.2 UI sends 5776): PRO-332 (test)
-- [ ] client recovery (static: which 7.2 UI sends 24777): PRO-333 (test)
 - [ ] client recovery (IDA: 7.2 name map keys the values cannot place, 018's "Entries server plans need"; the dump's shared member names place none of them, 018 Progress 12-06): PLT-287
 - [ ] client recovery (a runtime read of the 7.2 client: the command a running hide and seek play's leave flow sends, `PlayerGetForceQuitBanInfoReq`; no static candidate is left, 009 12-03; noted for lane C 12-06, needs a second player): FEA-331 (test)
 - [ ] client recovery (a runtime read of the 7.2 client: what `GCGSettleNotify`'s Automatic Artistry detail, 7.2 1843, holds in its two uint32s at 1 and 3, read only by the client's scripts; the settle carries none): GCG-65 (test)
