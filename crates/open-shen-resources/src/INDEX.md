@@ -397,7 +397,8 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   `BuffStackType`), `ShareCdRow` (`ShareCDExcelConfigData`: `CoolDown` list, `maxChargeNum`,
   `isUseRealTime` under its 7.2 key).
 - `excel/item/weapon.rs`: Weapon (with its weapon type, `enhanceRule`, `DestroyRule` and `globalItemLimit`), weapon
-  curve, weapon promote (cost, cap, player level) and weapon level rows.
+  curve, weapon promote (cost, cap, player level) and weapon level rows; the shooter's guns
+  (`TpsWeaponRow`) and ammunition (`TpsAmmunitionRow`).
 - `excel/item/wisp_cage.rs`: `WispCageRules`, the Crystalfly Trap: the energy of each ore, what it
   needs, how long it collects and the fixed counts of its reward preview.
 - `excel/mail.rs`: `MailRow` (`MailExcelConfigData`: a template's `rewardId`, `expireDays` and `isStar`),

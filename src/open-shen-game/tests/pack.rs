@@ -10,27 +10,32 @@ use open_shen_ecs::prelude::*;
 use open_shen_game::preset::group_scripts;
 use open_shen_lua::mlua::Table;
 use open_shen_lua::{ScriptEvent, VmLimits};
+use open_shen_player_core::avatar::shooter;
+use open_shen_player_core::basic::guid::next_guid;
 use open_shen_player_core::basic::props::PlayerProp;
-use open_shen_player_core::basic::set_prop;
+use open_shen_player_core::basic::{set_born_data, set_prop};
+use open_shen_player_core::intent::ReviveAvatar;
+use open_shen_player_core::team::lock;
 use open_shen_player_quest::intent::{
     InitSuite, NotifyGroupLua, QuestLuaEvent, RefreshGroupSuite, RegisterDynamicGroup,
 };
 use open_shen_player_quest::state::QuestState;
 use open_shen_player_quest::{Gate, force_accept, state};
-use open_shen_proto::Command;
 use open_shen_proto::game::{
     CreateEntityInfo, CreateGadgetInfo, GadgetBornType, GadgetInteractReq, GadgetInteractRsp,
     MonsterBornType, QuestCreateEntityReq, QuestCreateEntityRsp, QuestDestroyEntityReq,
     QuestDestroyEntityRsp, QuestDestroyNpcReq, QuestDestroyNpcRsp, QuestTransmitReq,
-    QuestTransmitRsp, Retcode, SceneEntityDrownReq, SceneEntityDrownRsp, Vector, VisionType,
-    create_entity_info, create_gadget_info,
+    QuestTransmitRsp, Retcode, SceneEntityDrownReq, SceneEntityDrownRsp, SceneTeamUpdateNotify,
+    Vector, VisionType, create_entity_info, create_gadget_info, scene_entity_info,
 };
+use open_shen_proto::{Command, Packet};
 use open_shen_resources::{Area, PackDir, ResourcePack, ResourcesConfig};
 use open_shen_types::{
-    ClientSeq, ConfigId, EntityCategory, EntityId, GroupId, Guid, ItemId, LifeState, MonsterId,
-    QuestId, SceneId, Uid, UnixMillis, Vec2, Vec3,
+    AbilityHash, AvatarId, ClientSeq, ConfigId, EntityCategory, EntityId, FightProp, GroupId, Guid,
+    ItemId, LifeState, MonsterId, QuestId, SceneId, Uid, UnixMillis, Vec2, Vec3,
 };
-use open_shen_world_combat::Life;
+use open_shen_world_ability::Abilities;
+use open_shen_world_combat::{DieInfo, FightProps, Life, set_life_state};
 use open_shen_world_gadget::monster::{MonsterSpawn, spawn_monster};
 use open_shen_world_group::consts::EventType;
 use open_shen_world_group::event::{GroupEvent, GroupTarget, raise};
@@ -49,7 +54,7 @@ use open_shen_world_scene::kind::SceneKind;
 use open_shen_world_scene::scene::{
     SceneLayout, SceneLayouts, SceneRoot, get_or_spawn_scene_of_kind,
 };
-use open_shen_world_scene::team::{CurrentAvatar, OnField};
+use open_shen_world_scene::team::{CurrentAvatar, OnField, on_field};
 
 const OWNER: Uid = Uid(1);
 const BIG_WORLD: SceneId = SceneId(3);
@@ -1263,4 +1268,111 @@ fn registering_a_dynamic_group_at_its_init_suite_loads_it() {
     prologue.settle();
 
     assert!(prologue.group(DYNAMIC_CAMP).is_some());
+}
+
+const AETHER: AvatarId = AvatarId(10000005);
+/// The Ice Gun, whose gadget holds the shots and whose affix gives its carrier the rest.
+const ICE_GUN: ItemId = ItemId(224001);
+const ICE_GUN_SHOT: &str = "TPS_Weapon_AutoWeapon_AssaultRifle_01_Innate_Ability";
+/// Three of the shooter's own abilities, the hook's among them, then every one the gun gives.
+const SHOOTER_ABILITIES: [&str; 13] = [
+    "Avatar_TPS_Innate_Ability",
+    "Avatar_TPS_Grappling_Hook",
+    "GrapplingHookSkill_Ability",
+    "Avatar_TPS_IceGun_PressAim",
+    "Avatar_TPS_Ammo_Manager",
+    "Avatar_TPS_IceGun_PressShoot",
+    "Avatar_TPS_IceGun_Switch_FireMode",
+    "Avatar_TPS_Ammo_Reload",
+    "Avatar_TPS_IceGun_Normal_WeaponAdd_OnFire",
+    "Avatar_TPS_IceGun_Normal_WeaponAdd_OnFire_IceLaser",
+    "Avatar_TPS_IceGun_SkillShot_Fire",
+    "TPS_IceGun_Accessory_Manager",
+    "Avatar_TPS_IceGun_DamageHandler",
+];
+
+/// The team updates sent so far.
+fn team_updates(world: &mut World) -> Vec<SceneTeamUpdateNotify> {
+    let sent = world.resource_mut::<Outbox>().take().into_iter();
+    sent.filter_map(|outbound| match outbound.packet {
+        Packet::SceneTeamUpdateNotify(update) => Some(*update),
+        _ => None,
+    })
+    .collect()
+}
+
+#[test]
+fn the_shooter_takes_the_field_gun_in_hand_and_leaves_it_to_the_usual_team() {
+    let Some(pack) = pack_dir() else {
+        return;
+    };
+    let mut prologue = Prologue::new(&pack);
+    if (prologue.world.resource::<GameData>().0.weapon().tps_weapons).is_empty() {
+        eprintln!("skipped: the pack has no shooter");
+        return;
+    }
+
+    let player = prologue.player();
+    // `spawn_avatar` took the first guid without asking for it.
+    next_guid(&mut prologue.world, player).unwrap();
+    set_born_data(&mut prologue.world, player, AETHER, "Aether").unwrap();
+    prologue.settle();
+    let usual = on_field(&prologue.world, player);
+    team_updates(&mut prologue.world);
+
+    let guid = shooter::give(&mut prologue.world, player).unwrap();
+    prologue.settle();
+    lock::lock_guids(&mut prologue.world, player, &[guid]).unwrap();
+    prologue.settle();
+
+    let update = team_updates(&mut prologue.world).pop().unwrap();
+    let [avatar] = &update.scene_team_avatar_list[..] else {
+        panic!("the shooter alone expected, got {update:?}");
+    };
+    assert_eq!(avatar.avatar_guid, guid.0);
+    let info = avatar.scene_entity_info.as_ref().unwrap();
+    let Some(scene_entity_info::Entity::Avatar(shown)) = &info.entity else {
+        panic!("no avatar info: {info:?}");
+    };
+    assert_eq!(info.life_state, LifeState::Alive.code());
+    let max_hp = FightProp::MaxHp.code();
+    let mut props = info.fight_prop_list.iter();
+    assert!(props.any(|prop| prop.prop_type == max_hp && prop.prop_value > 1000.0));
+
+    let gun = &shown.tps_weapon_list[0];
+    assert_eq!((gun.item_id, gun.gadget_id), (ICE_GUN.0, 50016001));
+    assert_eq!(gun.affix_map, [(224001, 0)].into());
+
+    let block = avatar.ability_control_block.as_ref().unwrap();
+    let given: BTreeSet<u32> = block
+        .ability_embryo_list
+        .iter()
+        .map(|embryo| embryo.ability_name_hash)
+        .collect();
+    for name in SHOOTER_ABILITIES {
+        assert!(given.contains(&AbilityHash::of(name).0), "{name}");
+    }
+
+    let entity = prologue.in_scene(gun.entity_id).unwrap();
+    let abilities = prologue.world.get::<Abilities>(entity).unwrap();
+    let shot = AbilityHash::of(ICE_GUN_SHOT);
+    assert!(abilities.iter().any(|held| held.config.hash == shot));
+
+    // One that died before the player left the dungeon stands up as the next lend asks for it.
+    let shooter = on_field(&prologue.world, player)[0];
+    let dead = DieInfo::default();
+    set_life_state(&mut prologue.world, shooter, LifeState::Dead, dead).unwrap();
+    prologue.settle();
+    let revive = ReviveAvatar { avatar: guid, hp_ratio: 1.0 };
+    request(&mut prologue.world, revive);
+    prologue.settle();
+    let props = prologue.world.get::<FightProps>(shooter).unwrap();
+    assert!(props.cur_hp() > 1000.0);
+    let life = prologue.world.get::<Life>(shooter).unwrap();
+    assert_ne!(life.state, LifeState::Dead);
+
+    lock::unlock(&mut prologue.world, player);
+    prologue.settle();
+    assert_eq!(on_field(&prologue.world, player), usual);
+    assert!(prologue.in_scene(gun.entity_id).is_none());
 }

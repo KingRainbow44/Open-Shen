@@ -2,23 +2,29 @@
 
 use open_shen_ecs::prelude::*;
 use open_shen_player_core::avatar::{
-    self,
+    self, shooter,
     trial::{self, DelNotify, GrantMode, TrialAvatar, TrialGrant, TrialId},
 };
+use open_shen_player_core::intent::ReviveAvatar;
+use open_shen_player_core::team::facts::WorldFacts;
 use open_shen_player_core::team::lock;
 use open_shen_resources::{QuestExec, QuestExecType};
-use open_shen_types::{AvatarId, DungeonId, Guid, MainQuestId, Retcode};
+use open_shen_types::{AvatarId, DungeonId, Guid, MainQuestId, QuestId, Retcode};
+use tracing::debug;
 
 use super::{grant_all, lent_by, refused};
-use crate::exec::{ExecCx, ExecError, ExecParams};
+use crate::exec::{ExecCx, ExecError, ExecParams, run_execs};
 use crate::reads::WorldReads;
-use crate::state::ParentQuestState;
+use crate::state::{ParentQuestState, QuestBook, QuestState};
 use crate::{api, tables};
 
 /// Our packs' mark for the player's own Traveler in a list, no client row uses it.
 ///
 /// Not a number, so a server that doesn't know it refuses the whole lend.
 const OWN_TRAVELER: &str = "own";
+
+/// Our packs' mark for the player's shooter, which a dungeon lock lends alone.
+const SHOOTER_MARK: &str = "shooter";
 
 /// One of the `;` lists of a mirror lock.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -37,6 +43,14 @@ struct MirrorTeamLoan {
     trials: Vec<TrialId>,
     /// The dungeon the loan ends with, for a dungeon lock's.
     dungeon: Option<DungeonId>,
+    lent: Lent,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Lent {
+    Trials,
+    /// The shooter, only while a running step of the main names it.
+    Shooter,
 }
 
 /// `"10035,10031;10035,10032"`: the list naming an owned traveler is lent.
@@ -49,20 +63,43 @@ pub(in crate::exec) fn lock_mirror_avatar_team(
     lend(cx, exec, None)
 }
 
-/// `params[4]` the dungeon the plain lock's team is lent in.
+/// `params[4]` the dungeon the plain lock's team is lent in, and leaving it ends the loan.
 ///
-/// Refused outside it, and leaving it ends the loan.
+/// Outside it a running step's lock waits for the player to enter, any other is refused.
 pub(in crate::exec) fn lock_dungeon_mirror_avatar_team(
     cx: &mut ExecCx,
     exec: &QuestExec,
 ) -> Result<(), ExecError> {
-    let dungeon = DungeonId(ExecParams::of(exec).u32(4)?);
+    let dungeon = lent_in(exec)?;
     let here = (WorldReads::of(cx.world).cur_dungeon)(cx.world, cx.player);
     if here != Some(dungeon) {
-        return Err(ExecError::Refused(Retcode::FAIL));
+        return match api::state(cx.world, cx.player, cx.quest) {
+            QuestState::Unfinished => Ok(()),
+            _ => Err(ExecError::Refused(Retcode::FAIL)),
+        };
     }
 
-    lend(cx, exec, Some(dungeon))
+    if names_shooter(exec) {
+        lend_shooter(cx, dungeon)
+    } else {
+        lend(cx, exec, Some(dungeon))
+    }
+}
+
+/// Runs the locks the running steps have for `dungeon`, as the player enters it in their own world.
+pub(crate) fn begin_dungeon_loans(world: &mut World, player: Entity, dungeon: DungeonId) {
+    let own = world
+        .get::<PlayerUid>(player)
+        .is_some_and(|uid| (WorldReads::of(world).own_world)(world, uid.0));
+    if !own {
+        return;
+    }
+
+    for waiting in waiting_locks(world, player) {
+        if lent_in(&waiting.exec).is_ok_and(|names| names == dungeon) {
+            run_execs(world, player, waiting.quest, waiting.main, &[waiting.exec]);
+        }
+    }
 }
 
 /// Ends the loan a dungeon lock made for `dungeon`, as the player leaves it.
@@ -73,6 +110,98 @@ pub fn end_dungeon_loan(world: &mut World, player: Entity, dungeon: DungeonId) {
     if lent_there {
         release(world, player, DelNotify::Send);
     }
+}
+
+/// A dungeon lock among the begin execs of a running step.
+struct WaitingLock {
+    quest: QuestId,
+    main: MainQuestId,
+    exec: QuestExec,
+}
+
+fn waiting_locks(world: &World, player: Entity) -> Vec<WaitingLock> {
+    let Some(book) = world.get::<QuestBook>(player) else {
+        return Vec::new();
+    };
+
+    let data = tables(world);
+    let mut waiting = Vec::new();
+    for step in book.quests() {
+        if step.state != QuestState::Unfinished {
+            continue;
+        }
+
+        let row = data.quest().subs.get(step.id);
+        let begin = row.and_then(|row| row.accept.as_ref());
+        for exec in begin.iter().flat_map(|accept| &accept.begin_exec) {
+            if exec.kind.known() == Some(QuestExecType::LockDungeonMirrorAvatarTeam) {
+                let (quest, main) = (step.id, step.main);
+                waiting.push(WaitingLock { quest, main, exec: exec.clone() });
+            }
+        }
+    }
+
+    waiting
+}
+
+fn lent_in(exec: &QuestExec) -> Result<DungeonId, ExecError> {
+    ExecParams::of(exec).u32(4).map(DungeonId)
+}
+
+fn names_shooter(exec: &QuestExec) -> bool {
+    exec.params
+        .first()
+        .is_some_and(|list| &**list == SHOOTER_MARK)
+}
+
+/// Fields the shooter alone, given first to a player who earned it on an older pack.
+///
+/// A client that doesn't know it keeps the usual team.
+fn lend_shooter(cx: &mut ExecCx, dungeon: DungeonId) -> Result<(), ExecError> {
+    if !shooter::client_knows(cx.world, cx.player) {
+        release(cx.world, cx.player, DelNotify::Send);
+        return Ok(());
+    }
+
+    if WorldFacts::of(cx.world, cx.player).in_mp() {
+        return Err(ExecError::Refused(Retcode::FAIL));
+    }
+
+    let held = cx.world.get::<MirrorTeamLoan>(cx.player);
+    let fielded = held.is_some_and(|loan| loan.lent == Lent::Shooter);
+    release_all_but(cx, &[]);
+    let Some(guid) = shooter::give(cx.world, cx.player) else {
+        release(cx.world, cx.player, DelNotify::Send);
+        return Err(ExecError::Refused(Retcode::FAIL));
+    };
+
+    if !fielded {
+        // One that died before the player left would take the field dead, with nobody beside it.
+        request(cx.world, ReviveAvatar { avatar: guid, hp_ratio: 1.0 });
+    }
+
+    shooter::send_ammunition(cx.world, cx.player);
+    lock::lock_guids(cx.world, cx.player, &[guid]).map_err(refused)?;
+    let loan = MirrorTeamLoan {
+        main: cx.main,
+        trials: Vec::new(),
+        dungeon: Some(dungeon),
+        lent: Lent::Shooter,
+    };
+    cx.world.entity_mut(cx.player).insert(loan);
+
+    Ok(())
+}
+
+/// Exec 135, without params: the shooter and its first gun, once.
+pub(in crate::exec) fn unlock_tps_avatar(cx: &mut ExecCx, _: &QuestExec) -> Result<(), ExecError> {
+    if !shooter::client_knows(cx.world, cx.player) {
+        debug!("the client of {} knows no shooter, none given", cx.uid);
+        return Ok(());
+    }
+
+    let given = shooter::give(cx.world, cx.player);
+    given.map(drop).ok_or(ExecError::Refused(Retcode::FAIL))
 }
 
 fn lend(cx: &mut ExecCx, exec: &QuestExec, dungeon: Option<DungeonId>) -> Result<(), ExecError> {
@@ -100,7 +229,12 @@ fn lend(cx: &mut ExecCx, exec: &QuestExec, dungeon: Option<DungeonId>) -> Result
         return Err(error);
     }
 
-    let loan = MirrorTeamLoan { main: cx.main, trials: lent.trials, dungeon };
+    let loan = MirrorTeamLoan {
+        main: cx.main,
+        trials: lent.trials,
+        dungeon,
+        lent: Lent::Trials,
+    };
     cx.world.entity_mut(cx.player).insert(loan);
 
     Ok(())
@@ -181,11 +315,18 @@ pub(in crate::exec) fn unlock_dungeon_mirror_avatar_team(
 }
 
 /// Widens the parent cancel's unlock: a loan ends once its main stops running.
+///
+/// The shooter's ends with the last running step that names it.
 pub(crate) fn end_loan_of_ended_main(world: &mut World, player: Entity, notify: DelNotify) {
-    let Some(main) = world.get::<MirrorTeamLoan>(player).map(|loan| loan.main) else {
+    let Some(loan) = world.get::<MirrorTeamLoan>(player) else {
         return;
     };
-    if api::parent_state(world, player, main) != Some(ParentQuestState::None) {
+
+    let (main, lent) = (loan.main, loan.lent);
+    let runs = api::parent_state(world, player, main) == Some(ParentQuestState::None);
+    let names_it = |lock: WaitingLock| lock.main == main && names_shooter(&lock.exec);
+    let is_named = || waiting_locks(world, player).into_iter().any(names_it);
+    if !runs || (lent == Lent::Shooter && !is_named()) {
         release(world, player, notify);
     }
 }
@@ -259,7 +400,12 @@ fn lock_team_as_it_stands(cx: &mut ExecCx, dungeon: Option<DungeonId>) -> Result
 
     lock::lock_guids(cx.world, cx.player, &guids)
         .map_err(|retcode| ExecError::Refused(Retcode(retcode.0)))?;
-    let loan = MirrorTeamLoan { main: cx.main, trials: Vec::new(), dungeon };
+    let loan = MirrorTeamLoan {
+        main: cx.main,
+        trials: Vec::new(),
+        dungeon,
+        lent: Lent::Trials,
+    };
     cx.world.entity_mut(cx.player).insert(loan);
 
     Ok(())
@@ -325,6 +471,7 @@ mod tests {
     use open_shen_player_core::avatar::trial::trial_avatars;
     use open_shen_player_core::avatar::{AddNotify, AvatarDepots, ChooseAvatar, ObtainOutcome};
     use open_shen_player_core::team::{TeamId, Teams, init_first_team};
+    use open_shen_proto::MessageKind;
     use open_shen_proto::game::ActionReasonType;
     use open_shen_types::QuestId;
 
@@ -336,9 +483,11 @@ mod tests {
         gate::handler::Handlers,
         ops::{AcceptSource, QuestOp},
         testing::{
-            Harness, MAIN, MIRROR_MAIN, MIRROR_QUEST, NEXT, OWNED, QUEST, SINGLE, SINGLE_QUEST,
-            TRAVELER, TWIN, UID, WIND_DEPOT, run_exec,
+            Harness, LENDERS, LENDING_DUNGEON, MAIN, MIRROR_MAIN, MIRROR_QUEST, NEXT, OWNED, QUEST,
+            SHOOTER, SHOOTER_MAIN, SHOOTER_STEPS, SINGLE, SINGLE_QUEST, TRAVELER, TWIN, UID,
+            WIND_DEPOT, lending_step, run_exec,
         },
+        trigger::{QuestTrigger, trigger},
     };
 
     /// Whose avatar trial 1 lends.
@@ -487,10 +636,223 @@ mod tests {
         let kept = trial_guids(&harness).len();
         end_dungeon_loan(&mut harness.world, player, HERE);
 
-        assert!(matches!(elsewhere, Err(ExecError::Refused(Retcode::FAIL))));
+        assert!(elsewhere.is_ok());
         assert_eq!((lent_elsewhere, lent, kept), (0, 2, 2));
         assert!(trial_guids(&harness).is_empty());
         assert!(!lock::is_locked(&harness.world, harness.player));
+    }
+
+    /// The dungeon the player of a shooter test stands in.
+    #[derive(Resource, Clone, Copy)]
+    struct StandsIn(Option<DungeonId>);
+
+    const DUNGEON: DungeonId = DungeonId(LENDING_DUNGEON);
+
+    fn enter(harness: &mut Harness, dungeon: DungeonId) {
+        harness.world.insert_resource(StandsIn(Some(dungeon)));
+        let entered = QuestTrigger::EnterDungeon { dungeon_id: dungeon };
+        trigger(&mut harness.world, harness.player, entered);
+    }
+
+    fn leave(harness: &mut Harness, dungeon: DungeonId) {
+        harness.world.insert_resource(StandsIn(None));
+        end_dungeon_loan(&mut harness.world, harness.player, dungeon);
+    }
+
+    /// A player outside any dungeon with their Traveler as the usual team, and that team.
+    fn outside() -> (Harness, Vec<Entity>) {
+        let mut harness = Harness::new();
+        harness.world.resource_mut::<Handlers>().execs = EXECS;
+        harness.world.insert_resource(StandsIn(None));
+        harness.world.insert_resource(WorldReads {
+            cur_dungeon: |world, _| world.resource::<StandsIn>().0,
+            ..WorldReads::default()
+        });
+        born(&mut harness, TRAVELER);
+        let team = fielded(&harness);
+
+        (harness, team)
+    }
+
+    /// `outside`, then in the dungeon with the first shooter step running.
+    fn shooting() -> (Harness, Vec<Entity>) {
+        let (mut harness, team) = outside();
+        enter(&mut harness, DUNGEON);
+        accept_by_gm(&mut harness, SHOOTER_STEPS[0]);
+        assert_eq!(fielded_ids(&harness), [SHOOTER]);
+
+        (harness, team)
+    }
+
+    fn accept_by_gm(harness: &mut Harness, quest: QuestId) {
+        let source = AcceptSource::Gm;
+        harness.push(QuestOp::Accept { quest, source, gate: Gate::Honour });
+    }
+
+    fn fielded(harness: &Harness) -> Vec<Entity> {
+        let team = harness.world.get::<ActiveTeam>(harness.player).unwrap();
+        team.avatars.clone()
+    }
+
+    fn fielded_ids(harness: &Harness) -> Vec<AvatarId> {
+        let avatars = fielded(harness).into_iter();
+        avatars
+            .map(|avatar| harness.world.get::<Avatar>(avatar).unwrap().avatar_id)
+            .collect()
+    }
+
+    #[test]
+    fn the_shooter_exec_gives_one_shooter_and_leaves_the_team_alone() {
+        let (mut harness, team) = outside();
+
+        run_exec(&mut harness, QUEST, MAIN, unlock_tps_avatar, &[]).unwrap();
+        run_exec(&mut harness, QUEST, MAIN, unlock_tps_avatar, &[]).unwrap();
+
+        let added = harness.sent().into_iter();
+        let added = added.filter(|packet| packet.kind() == MessageKind::AvatarAddNotify);
+        assert_eq!(added.count(), 1);
+        assert_eq!(fielded(&harness), team);
+    }
+
+    #[test]
+    fn a_shooter_step_fields_the_shooter_through_the_next_and_no_longer() {
+        let (mut harness, team) = shooting();
+
+        harness.push(QuestOp::Finish { quest: SHOOTER_STEPS[0] });
+        assert_eq!(fielded_ids(&harness), [SHOOTER]);
+
+        harness.push(QuestOp::Finish { quest: SHOOTER_STEPS[1] });
+        assert_eq!(
+            api::state(&harness.world, harness.player, SHOOTER_STEPS[2]),
+            QuestState::Unfinished
+        );
+        assert_eq!(fielded(&harness), team);
+        assert!(!lock::is_locked(&harness.world, harness.player));
+    }
+
+    #[test]
+    fn the_shooter_waits_for_the_dungeon_and_comes_back_with_each_entry() {
+        let (mut harness, team) = outside();
+        accept_by_gm(&mut harness, SHOOTER_STEPS[0]);
+        assert_eq!(fielded(&harness), team);
+
+        for _ in 0..2 {
+            enter(&mut harness, DungeonId(1353));
+            assert_eq!(fielded(&harness), team);
+
+            enter(&mut harness, DUNGEON);
+            assert_eq!(fielded_ids(&harness), [SHOOTER]);
+
+            leave(&mut harness, DUNGEON);
+            assert_eq!(fielded(&harness), team);
+        }
+    }
+
+    #[test]
+    fn a_shooter_that_died_is_revived_as_it_takes_the_field_again() {
+        let (mut harness, _) = shooting();
+        harness.push(QuestOp::Finish { quest: SHOOTER_STEPS[0] });
+        leave(&mut harness, DUNGEON);
+        enter(&mut harness, DUNGEON);
+        harness.settle();
+
+        let shooter = fielded(&harness)[0];
+        let avatar = harness.world.get::<ObjectGuid>(shooter).unwrap().0;
+        let revive = format!("{:?}", ReviveAvatar { avatar, hp_ratio: 1.0 });
+        let asked = harness.intents().into_iter();
+        // Once for each entry, not again for the step in between.
+        assert_eq!(asked.filter(|intent| *intent == revive).count(), 2);
+    }
+
+    #[test]
+    fn a_step_that_fails_brings_the_usual_team_back() {
+        let (mut harness, team) = shooting();
+
+        harness.push(QuestOp::Fail { quest: SHOOTER_STEPS[0] });
+
+        assert_eq!(fielded(&harness), team);
+        assert!(!lock::is_locked(&harness.world, harness.player));
+    }
+
+    #[test]
+    fn a_relog_ends_the_loan_until_the_player_enters_again() {
+        let (mut harness, team) = shooting();
+        harness.world.insert_resource(StandsIn(None));
+
+        harness.login();
+        assert_eq!(fielded(&harness), team);
+
+        enter(&mut harness, DUNGEON);
+        assert_eq!(fielded_ids(&harness), [SHOOTER]);
+    }
+
+    #[test]
+    fn the_shooter_takes_the_place_of_the_characters_a_step_before_lent() {
+        let (mut harness, _) = outside();
+        enter(&mut harness, DUNGEON);
+        let lent = ["1,2", "1", "1", "1", "177"];
+        accept_by_gm(&mut harness, SHOOTER_STEPS[0]);
+        let step = (SHOOTER_STEPS[0], SHOOTER_MAIN);
+        run_unsettled(&mut harness, step, &lent).unwrap();
+        assert_eq!(trial_guids(&harness).len(), 2);
+
+        let shooter = [SHOOTER_MARK, "1", "1", "1", "177"];
+        run_unsettled(&mut harness, step, &shooter).unwrap();
+
+        assert!(trial_guids(&harness).is_empty());
+        assert_eq!(fielded_ids(&harness), [SHOOTER]);
+    }
+
+    #[test]
+    fn a_client_that_knows_no_shooter_keeps_the_usual_team() {
+        let (mut harness, team) = outside();
+        let client = ProtocolVersion("v70".to_owned());
+        harness.world.entity_mut(harness.player).insert(client);
+        enter(&mut harness, DUNGEON);
+
+        accept_by_gm(&mut harness, SHOOTER_STEPS[0]);
+        let given = run_exec(&mut harness, QUEST, MAIN, unlock_tps_avatar, &[]);
+
+        assert!(given.is_ok());
+        assert_eq!(fielded(&harness), team);
+        assert!(!lock::is_locked(&harness.world, harness.player));
+        let kinds = harness.sent().into_iter().map(|packet| packet.kind());
+        assert!(
+            !kinds
+                .into_iter()
+                .any(|kind| kind == MessageKind::AvatarAddNotify)
+        );
+    }
+
+    #[test]
+    fn co_op_fields_no_shooter() {
+        let (mut harness, _) = outside();
+        harness.set_players(2);
+        enter(&mut harness, DUNGEON);
+
+        accept_by_gm(&mut harness, SHOOTER_STEPS[0]);
+
+        assert!(!lock::is_locked(&harness.world, harness.player));
+        assert!(!fielded_ids(&harness).contains(&SHOOTER));
+    }
+
+    #[test]
+    fn a_dungeon_lock_lends_its_trials_again_on_the_next_entry() {
+        let (mut harness, _) = outside();
+        let lender = LENDERS
+            .iter()
+            .position(|(kind, _)| *kind == QuestExecType::LockDungeonMirrorAvatarTeam);
+        accept_by_gm(&mut harness, lending_step(lender.unwrap()));
+        assert!(trial_guids(&harness).is_empty());
+
+        for _ in 0..2 {
+            enter(&mut harness, DUNGEON);
+            assert_eq!(trial_guids(&harness).len(), 2);
+            assert_eq!(locked(&harness), trial_guids(&harness));
+
+            leave(&mut harness, DUNGEON);
+            assert!(trial_guids(&harness).is_empty());
+        }
     }
 
     #[test]
@@ -621,6 +983,24 @@ mod tests {
         };
 
         lock_mirror_avatar_team(&mut cx, &QuestExec { params, ..QuestExec::default() })
+    }
+
+    /// The dungeon lock run without the clean up behind it, as by a drain that goes on.
+    fn run_unsettled(
+        harness: &mut Harness,
+        (quest, main): (QuestId, MainQuestId),
+        params: &[&str],
+    ) -> Result<(), ExecError> {
+        let params = params.iter().map(|raw| Box::from(*raw)).collect();
+        let mut cx = ExecCx {
+            world: &mut harness.world,
+            player: harness.player,
+            uid: UID,
+            quest,
+            main,
+        };
+
+        lock_dungeon_mirror_avatar_team(&mut cx, &QuestExec { params, ..QuestExec::default() })
     }
 
     #[test]

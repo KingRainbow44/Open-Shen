@@ -1,10 +1,10 @@
-//! Avatar weapon entities: the hidden `Weapon` entity behind each field avatar's weapon id.
+//! Avatar weapon entities: the hidden `Weapon` entity behind each weapon id of a field avatar.
 
 use std::sync::atomic::{AtomicU32, Ordering};
 
 use bevy_ecs::query::QueryState;
 use open_shen_ecs::prelude::*;
-use open_shen_types::{EntityCategory, EntityId, GadgetId, Uid};
+use open_shen_types::{EntityCategory, EntityId, GadgetId, Guid, Uid};
 use open_shen_world_ability::init_gadget_abilities;
 use open_shen_world_combat::init_gadget_props;
 use open_shen_world_scene::aoi::Visibility;
@@ -13,13 +13,13 @@ use open_shen_world_scene::entity::{
     SpawnId, SpawnSpec, Transform, despawn_entities, spawn_entities,
 };
 use open_shen_world_scene::ids::InScene;
-use open_shen_world_scene::team::OnField;
+use open_shen_world_scene::team::{GunIds, OnField};
 use tracing::debug;
 
 use crate::ability::MEET;
 use crate::gadget::DIE;
 
-/// The field avatar's weapon, `ChildOf(holder)`, never saved.
+/// A weapon or gun of a field avatar, `ChildOf(holder)`, never saved.
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
 pub struct WeaponGadget {
     pub item: Entity,
@@ -27,7 +27,7 @@ pub struct WeaponGadget {
     pub holder: Entity,
 }
 
-/// The weapon entity a field avatar should have right now.
+/// A weapon entity a field avatar should have right now.
 struct Wanted {
     weapon: WeaponGadget,
     scene: Entity,
@@ -36,7 +36,7 @@ struct Wanted {
     uid: Uid,
 }
 
-/// React system: spawns, respawns or despawns field weapons to match `OnField` and `Equipment`.
+/// React system: spawns, respawns or despawns field weapons to match what each field avatar holds.
 pub(crate) fn sync_field_weapons(
     world: &mut World,
     held: &mut QueryState<(Entity, &WeaponGadget)>,
@@ -49,7 +49,7 @@ pub(crate) fn sync_field_weapons(
     let mut kept = Vec::with_capacity(held.len());
     for (entity, weapon) in held {
         if matches_wanted(world, entity, weapon) {
-            kept.push(weapon.holder);
+            kept.push(weapon);
         } else {
             remove(world, entity);
         }
@@ -57,16 +57,50 @@ pub(crate) fn sync_field_weapons(
 
     let fielded: Vec<Entity> = fielded.iter(world).collect();
     for avatar in fielded {
-        if kept.contains(&avatar) {
-            continue;
-        }
-        if let Some(wanted) = wanted(world, avatar) {
-            spawn(world, wanted);
+        for wanted in wanted(world, avatar) {
+            if !kept.contains(&wanted.weapon) {
+                spawn(world, wanted);
+            }
         }
     }
 }
 
-fn wanted(world: &World, avatar: Entity) -> Option<Wanted> {
+/// The guns of a shooter, then the weapon every avatar has.
+fn wanted(world: &World, avatar: Entity) -> Vec<Wanted> {
+    let mut wanted = wanted_guns(world, avatar).unwrap_or_default();
+    wanted.extend(wanted_weapon(world, avatar));
+
+    wanted
+}
+
+/// Each gun the scene info lists, under the id reserved for it.
+fn wanted_guns(world: &World, avatar: Entity) -> Option<Vec<Wanted>> {
+    let ids = &world.get::<GunIds>(avatar)?.0;
+    let guns = &world.get::<AvatarSceneInfo>(avatar)?.0.tps_weapon_list;
+    let scene = world.get::<InScene>(avatar)?.scene;
+    let (_, uid) = owner_of(world, avatar)?;
+
+    let transform = world.get::<Transform>(avatar).copied().unwrap_or_default();
+    let guids = world.resource::<GuidIndex>();
+    let mut wanted = Vec::new();
+    for (gun, id) in guns.iter().zip(ids) {
+        let Some(item) = guids.get(Guid(gun.guid)) else {
+            continue;
+        };
+        let gadget_id = GadgetId(gun.gadget_id);
+        wanted.push(Wanted {
+            weapon: WeaponGadget { item, gadget_id, holder: avatar },
+            scene,
+            id: *id,
+            transform,
+            uid,
+        });
+    }
+
+    Some(wanted)
+}
+
+fn wanted_weapon(world: &World, avatar: Entity) -> Option<Wanted> {
     let field = world.get::<OnField>(avatar)?;
     let in_scene = world.get::<InScene>(avatar)?;
     let item = world.get::<Equipment>(avatar)?.weapon?;
@@ -89,13 +123,13 @@ fn wanted(world: &World, avatar: Entity) -> Option<Wanted> {
 }
 
 fn matches_wanted(world: &World, entity: Entity, weapon: WeaponGadget) -> bool {
-    let Some(wanted) = wanted(world, weapon.holder) else {
-        return false;
-    };
     let in_scene = world.get::<InScene>(entity);
+    let mut wanted = wanted(world, weapon.holder).into_iter();
 
-    wanted.weapon == weapon
-        && in_scene.is_some_and(|at| at.scene == wanted.scene && at.id == wanted.id)
+    wanted.any(|wanted| {
+        wanted.weapon == weapon
+            && in_scene.is_some_and(|at| at.scene == wanted.scene && at.id == wanted.id)
+    })
 }
 
 /// Removes the weapon, hidden so no viewer hears of it.
@@ -386,6 +420,51 @@ mod tests {
         let in_scene = fixture.harness.world.get::<InScene>(weapon).unwrap();
         assert_eq!(in_scene.id, fixture.weapon_id());
         assert!(fixture.harness.sent::<AvatarEquipChangeNotify>().is_empty());
+    }
+
+    #[test]
+    fn a_shooter_s_gun_has_an_entity_with_its_gadget_s_abilities_beside_the_weapon() {
+        use open_shen_proto::game::{SceneAvatarInfo, SceneWeaponInfo};
+        use open_shen_types::Guid;
+        use open_shen_world_scene::team::GunIds;
+
+        const GUN: Guid = Guid(77);
+        let mut fixture = Fixture::with_pack(sword_ability_pack());
+        fixture.equip(BOW);
+        let id = reserve_weapon_id(&mut fixture.harness.world, fixture.scene);
+        let world = &mut fixture.harness.world;
+        let (player, _) = owner_of(world, fixture.avatar).unwrap();
+        let item = spawn_object(world, player, GUN).unwrap();
+        let gun = SceneWeaponInfo {
+            guid: GUN.0,
+            gadget_id: SWORD_DROP.0,
+            ..SceneWeaponInfo::default()
+        };
+        let info = SceneAvatarInfo {
+            tps_weapon_list: vec![gun],
+            ..SceneAvatarInfo::default()
+        };
+        let mut avatar = world.entity_mut(fixture.avatar);
+        avatar.insert((AvatarSceneInfo(info), GunIds(vec![id])));
+
+        fixture.harness.settle();
+        fixture.harness.settle();
+
+        assert_eq!(fixture.weapons().len(), 2);
+        let world = &fixture.harness.world;
+        let gun = entity_by_id(world, fixture.scene, id).unwrap();
+        assert_eq!(world.get::<WeaponGadget>(gun).unwrap().item, item);
+        let abilities = world.get::<Abilities>(gun).unwrap();
+        let hashes: Vec<AbilityHash> = abilities
+            .iter()
+            .map(|instance| instance.config.hash)
+            .collect();
+        assert_eq!(hashes, [AbilityHash::of(SWORD_ABILITY)]);
+
+        let world = &mut fixture.harness.world;
+        world.entity_mut(fixture.avatar).remove::<GunIds>();
+        fixture.harness.settle();
+        assert_eq!(fixture.weapons().len(), 1);
     }
 
     #[test]

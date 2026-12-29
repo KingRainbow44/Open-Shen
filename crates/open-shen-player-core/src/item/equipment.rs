@@ -12,6 +12,7 @@ use super::notify::queue_change;
 use super::pay::owned_equipment;
 use super::relic;
 use super::relic::guarantee::{self, MainPropGuarantees};
+use super::weapon::tps::{self, TpsWeapon};
 use crate::basic::guid::next_guid;
 use crate::basic::props::{PlayerProp, prop, set_prop_and_notify};
 
@@ -298,6 +299,12 @@ pub(crate) fn write_summaries(world: &mut World, player: Entity) {
                 continue;
             }
             relic_summary(relic)
+        } else if let Some(gun) = world.get::<TpsWeapon>(child).copied() {
+            let Some(summary) = tps::summary(&data, gun) else {
+                missing.insert(gun.item_id);
+                continue;
+            };
+            summary
         } else {
             continue;
         };

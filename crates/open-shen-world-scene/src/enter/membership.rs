@@ -27,7 +27,7 @@ use crate::scene::{
 };
 use crate::team::entities::{ensure_mp_level, spawn_team_entity, team_entity};
 use crate::team::{
-    CurrentAvatar, OnField, Unentered, allowed_avatars_now, entry_field, field_in_mp,
+    CurrentAvatar, GunIds, OnField, Unentered, allowed_avatars_now, entry_field, field_in_mp,
     field_players, on_field, resize_fields, send_team_change, world_host,
 };
 use crate::weather::{enter_weather, leave_weather};
@@ -300,6 +300,7 @@ fn spawn_joining(
         world
             .entity_mut(*avatar)
             .insert(OnField { slot: 0, weapon_id });
+        reserve_gun_ids(world, scene, *avatar)?;
     }
 
     Ok(())
@@ -363,6 +364,22 @@ pub(crate) fn reserve_weapon_ids(
     world.entity_mut(scene).insert(alloc);
 
     Ok(ids)
+}
+
+/// An id for each gun the avatar's scene info lists, nothing for an avatar without one.
+pub(crate) fn reserve_gun_ids(
+    world: &mut World,
+    scene: Entity,
+    avatar: Entity,
+) -> Result<(), SceneError> {
+    let info = world.get::<AvatarSceneInfo>(avatar);
+    let guns = info.map_or(0, |info| info.0.tps_weapon_list.len());
+    if guns > 0 {
+        let ids = reserve_weapon_ids(world, scene, guns)?;
+        world.entity_mut(avatar).insert(GunIds(ids));
+    }
+
+    Ok(())
 }
 
 fn field_vision() -> VisionContext {
@@ -489,8 +506,12 @@ pub(crate) fn take_off_field(world: &mut World, avatar: Entity, scene: Entity) {
         return;
     };
 
+    let guns = world.entity_mut(avatar).take::<GunIds>();
     if let Some(mut alloc) = world.get_mut::<EntityIdAlloc>(scene) {
         alloc.release(field.weapon_id.index());
+        for gun in guns.iter().flat_map(|guns| &guns.0) {
+            alloc.release(gun.index());
+        }
     }
 }
 

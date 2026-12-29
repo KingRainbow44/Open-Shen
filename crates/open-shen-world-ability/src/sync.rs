@@ -12,7 +12,7 @@ use open_shen_proto::game::{
     scene_entity_info,
 };
 use open_shen_resources::AbilityKey;
-use open_shen_types::{Uid, UnixMillis};
+use open_shen_types::{EntityId, Uid, UnixMillis};
 use open_shen_world_scene::enter::ScenePresence;
 use open_shen_world_scene::events::TransferFinished;
 use open_shen_world_scene::ids::{InScene, SCENE_ENTITY_ID, entity_by_id};
@@ -228,6 +228,9 @@ pub(crate) fn entity_info(world: &World, entity: Entity, info: &mut SceneEntityI
         && let Some(weapon) = avatar.weapon.as_mut()
     {
         weapon.ability_info = Some(weapon_sync_state(world, entity));
+        for gun in &mut avatar.tps_weapon_list {
+            gun.ability_info = Some(gun_sync_state(world, entity, gun.entity_id));
+        }
     }
 }
 
@@ -235,13 +238,31 @@ pub(crate) fn entity_info(world: &World, entity: Entity, info: &mut SceneEntityI
 ///
 /// Empty until the weapon has spawned.
 fn weapon_sync_state(world: &World, avatar: Entity) -> AbilitySyncStateInfo {
-    let (Some(field), Some(in_scene)) =
-        (world.get::<OnField>(avatar), world.get::<InScene>(avatar))
-    else {
-        return AbilitySyncStateInfo::default();
-    };
+    let field = world.get::<OnField>(avatar);
+    field.map_or_else(AbilitySyncStateInfo::default, |field| {
+        held_sync_state(world, avatar, field.weapon_id.raw())
+    })
+}
 
-    entity_by_id(world, in_scene.scene, field.weapon_id)
+/// A gun's sync state, empty while its holder's death has its modifiers off.
+///
+/// The client gives a gun none if we send it as inited, and it then never loads or fires.
+fn gun_sync_state(world: &World, avatar: Entity, entity_id: u32) -> AbilitySyncStateInfo {
+    let state = held_sync_state(world, avatar, entity_id);
+    if state.applied_modifiers.is_empty() {
+        return AbilitySyncStateInfo::default();
+    }
+
+    state
+}
+
+/// `weapon_sync_state` of any weapon entity in the avatar's scene.
+fn held_sync_state(world: &World, avatar: Entity, entity_id: u32) -> AbilitySyncStateInfo {
+    let in_scene = world.get::<InScene>(avatar);
+    let weapon = in_scene
+        .and_then(|in_scene| entity_by_id(world, in_scene.scene, EntityId::from_raw(entity_id)));
+
+    weapon
         .map(|weapon| ability_sync_state(world, weapon))
         .unwrap_or_default()
 }
@@ -484,6 +505,7 @@ fn modifier_add(
 
 #[cfg(test)]
 mod tests {
+    use open_shen_proto::game::{SceneAvatarInfo, SceneWeaponInfo};
     use open_shen_resources::key_hash;
     use open_shen_types::{AbilityHash, SceneId, UnixMillis, Vec3};
     use open_shen_world_scene::enter::TransferReason;
@@ -491,7 +513,7 @@ mod tests {
     use super::*;
     use crate::instance::ids::InstancedAbilityId;
     use crate::instance::{Origin, add_ability};
-    use crate::modifier::apply_modifier;
+    use crate::modifier::{apply_modifier, remove_modifier};
     use crate::testing::{self, Harness, OWNER, SHIELD, SWORD};
     use crate::values::{KeyNames, set_global_value};
 
@@ -942,8 +964,6 @@ mod tests {
 
     #[test]
     fn an_avatars_appear_carries_its_weapon_entitys_sync_state() {
-        use open_shen_proto::game::{SceneAvatarInfo, SceneWeaponInfo};
-
         let mut harness = Harness::new();
         let scene = harness.big_world();
         let avatar = harness.enter(OWNER, scene, Vec3::ZERO);
@@ -976,6 +996,116 @@ mod tests {
         let expected = ability_sync_state(&harness.world, weapon);
         assert!(expected.is_inited);
         assert_eq!(shown.weapon.unwrap().ability_info, Some(expected));
+    }
+
+    /// A shooter whose gun its client has set up, and that gun.
+    fn shooter() -> (Harness, Entity, Entity) {
+        let mut harness = Harness::new();
+        let scene = harness.big_world();
+        let avatar = harness.enter(OWNER, scene, Vec3::ZERO);
+        let gun = harness.field_weapon(avatar, OWNER);
+        let held = SceneWeaponInfo {
+            entity_id: harness.entity_id(gun),
+            ..SceneWeaponInfo::default()
+        };
+        let shown = SceneAvatarInfo {
+            weapon: Some(SceneWeaponInfo::default()),
+            tps_weapon_list: vec![held],
+            ..SceneAvatarInfo::default()
+        };
+
+        let world = &mut harness.world;
+        world.entity_mut(avatar).insert(AvatarSceneInfo(shown));
+        add_ability(world, gun, SWORD, DEFAULT_OVERRIDE, Origin::Config).unwrap();
+        world.get_mut::<Abilities>(gun).unwrap().init = InitState::Finished;
+        let shots = testing::modifier(gun, InstancedAbilityId(1), 4);
+        apply_modifier(world, gun, shots).unwrap();
+
+        (harness, avatar, gun)
+    }
+
+    fn gun_state(harness: &Harness, avatar: Entity) -> AbilitySyncStateInfo {
+        let info = open_shen_world_scene::info::build_entity_info(&harness.world, avatar);
+        let Some(scene_entity_info::Entity::Avatar(shown)) = info.entity else {
+            panic!("the avatar appears as no avatar");
+        };
+
+        shown.tps_weapon_list[0].ability_info.clone().unwrap()
+    }
+
+    /// The client takes a gun's modifiers off as its holder dies.
+    fn holder_dies(harness: &mut Harness, gun: Entity) {
+        let modifiers = harness.world.get::<Modifiers>(gun).unwrap();
+        let held: Vec<_> = modifiers.iter().map(AppliedModifier::key).collect();
+        for key in held {
+            remove_modifier(&mut harness.world, gun, key);
+        }
+    }
+
+    #[test]
+    fn a_gun_in_use_is_sent_with_its_state() {
+        let (harness, avatar, gun) = shooter();
+
+        let state = gun_state(&harness, avatar);
+
+        assert!(state.is_inited);
+        assert_eq!(state, ability_sync_state(&harness.world, gun));
+    }
+
+    #[test]
+    fn after_a_fall_the_gun_is_sent_as_new() {
+        let (mut harness, avatar, gun) = shooter();
+
+        holder_dies(&mut harness, gun);
+
+        let new = AbilitySyncStateInfo::default();
+        assert_eq!(gun_state(&harness, avatar), new);
+    }
+
+    #[test]
+    fn after_a_revive_the_gun_is_sent_as_new_though_the_client_set_it_up_on_the_way() {
+        use open_shen_proto::game::{ClientAbilityInitFinishNotify, EnterType, VisionType};
+        use open_shen_world_scene::enter::{
+            self, Destination, EnterState, EnterToken, Entering, SameScene,
+        };
+        use open_shen_world_scene::entity::VisionContext;
+        use open_shen_world_scene::kind::SceneKind;
+
+        use crate::invoke::init::on_init_finish;
+
+        let (mut harness, avatar, gun) = shooter();
+        holder_dies(&mut harness, gun);
+        let player = owner_of(&harness.world, avatar).unwrap().0;
+        let entering = Entering {
+            token: EnterToken(1000),
+            state: EnterState::Notified,
+            dest: Destination {
+                scene_id: SceneId(3),
+                kind: SceneKind::BigWorld,
+                pos: Vec3::ZERO,
+                rot: Vec3::ZERO,
+                dungeon: None,
+            },
+            reason: TransferReason::Revival,
+            enter_type: EnterType::ENTER_GOTO,
+            origin: enter::Origin::InWorld {
+                scene_id: SceneId(3),
+                pos: Vec3::ZERO,
+                same_scene: SameScene::Yes,
+            },
+            vision: VisionContext { kind: VisionType::MEET, param: 0 },
+        };
+        harness.world.entity_mut(player).insert(entering);
+
+        let finished = ClientAbilityInitFinishNotify {
+            entity_id: harness.entity_id(gun),
+            ..ClientAbilityInitFinishNotify::default()
+        };
+        let ctx = harness.ctx(OWNER);
+        on_init_finish(&mut harness.world, &ctx, finished);
+
+        let new = AbilitySyncStateInfo::default();
+        assert_eq!(gun_state(&harness, avatar), new);
     }
 
     #[test]

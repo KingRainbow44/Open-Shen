@@ -244,7 +244,8 @@ authorities read.
   `PoseParameters` (replayed in `name_id` order in `pose_para_list`), and the entity, avatar enter,
   team avatar, team enter and mp level enter info hooks (the entity and team avatar ones send an
   avatar's state not inited, so a peer's 7.2 client builds it from the embryos; the entity one
-  also fills an avatar appear's `SceneWeaponInfo.ability_info` from its weapon entity), and
+  also fills an avatar appear's `SceneWeaponInfo.ability_info` from its weapon entity, and each
+  gun's of a shooter, as new while the gun has no modifiers), and
   `on_transfer_finished` (to an arriving player, peers' team entity abilities as their owners'
   init adds, then their override maps by name, then their live modifiers as their owners' adds).
 - `src/testing.rs`: Test harness with a small ability pack; `watch_guarded_adds` records what

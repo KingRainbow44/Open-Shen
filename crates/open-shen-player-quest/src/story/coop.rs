@@ -4,6 +4,7 @@ use std::collections::btree_map::Entry;
 use std::collections::{BTreeMap, BTreeSet};
 
 use open_shen_ecs::prelude::*;
+use open_shen_player_core::avatar;
 use open_shen_player_core::basic::props::level;
 use open_shen_player_core::item::{
     ActionReason, Cost, check_and_record_reward, check_cost, check_grant, grant, pay,
@@ -18,7 +19,7 @@ use open_shen_types::{ItemCount, ItemLimitType, MainQuestId, QuestId, Retcode};
 use tracing::{debug, warn};
 
 use crate::api::{is_quest_finished, parent_state};
-use crate::cond::{CondCx, born_male};
+use crate::cond::CondCx;
 use crate::content::{ContentCx, ContentEvent, Step, first_is};
 use crate::event::{MainCoopSaved, MainCoopVarSet};
 use crate::exec::{ExecCx, ExecError};
@@ -346,7 +347,7 @@ pub fn check_picture(world: &World, player: Entity, cg: u32) -> Result<(), Retco
     let chapter = book(world, player).and_then(|book| book.chapters.get(&row.chapter_id));
     let unlocked = chapter.is_some_and(|chapter| chapter.cgs.contains(&cg));
 
-    picture_fits(row.cg_type, born_male(world, player), unlocked)
+    picture_fits(row.cg_type, avatar::born_male(world, player), unlocked)
 }
 
 /// The picture check past its row.

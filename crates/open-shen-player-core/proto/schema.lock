@@ -147,6 +147,7 @@ message ItemCompBin
   field 21 lock_options uint32 repeated
   field 22 lock_closed_sets uint32 repeated
   field 23 lock_plans LockPlanBin repeated
+  field 24 tps_weapons TpsWeaponBin repeated
 message ItemLimitCountBin
   field 1 item_type uint32 implicit
   field 2 index_value uint32 implicit
@@ -261,6 +262,9 @@ message TeamPresetBin
   field 1 avatars fixed64 repeated
   field 2 name string implicit
   field 3 last_current fixed64 implicit
+message TpsWeaponBin
+  field 1 guid fixed64 implicit
+  field 2 item_id uint32 implicit
 message TrainingPlanBin
   field 1 avatar_id uint32 implicit
   field 2 avatar_level uint32 implicit

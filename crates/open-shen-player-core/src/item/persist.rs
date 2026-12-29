@@ -24,10 +24,11 @@ use super::stacks::{
     ActivityCoins, Currency, CurrencyDebt, ItemHistory, ItemStacks, Stack, UsedUnlocks,
 };
 use super::use_item::cooldown::ItemCooldowns;
+use super::weapon::tps::TpsWeapon;
 use crate::proto::{
     ActivityDropCountsBin, DeleteBatchesBin, DropCountsBin, GuaranteeDepotBin, ItemCompBin,
     ItemLimitCountBin, ItemLimitRecordBin, MainPropGuaranteeBin, PendingReshapeBin, ReliquaryBin,
-    ReliquaryOfferBin, StackBin, WeaponBin,
+    ReliquaryOfferBin, StackBin, TpsWeaponBin, WeaponBin,
 };
 
 pub const ITEMS: PersistEntry = PersistEntry {
@@ -61,6 +62,7 @@ fn changed(cx: &DirtyCx) -> bool {
         || changed_on_root::<LockAssistance>(cx)
         || changed_on_objects::<Weapon>(cx)
         || changed_on_objects::<Reliquary>(cx)
+        || changed_on_objects::<TpsWeapon>(cx)
         || changed_on_objects::<ChosenProps>(cx)
         || changed_on_objects::<PendingReshape>(cx)
         || changed_on_objects::<EquipLock>(cx)
@@ -75,6 +77,10 @@ fn save(cx: &SaveCx, out: &mut Vec<u8>) -> Result<(), PartError> {
     let reliquaries = cx
         .objects()
         .filter_map(|(guid, object)| reliquary_to_bin(guid, object))
+        .collect();
+    let tps_weapons = cx
+        .objects()
+        .filter_map(|(guid, object)| tps_weapon_to_bin(guid, object))
         .collect();
     let lock = root.get::<LockAssistance>();
     ItemCompBin {
@@ -149,6 +155,7 @@ fn save(cx: &SaveCx, out: &mut Vec<u8>) -> Result<(), PartError> {
         lock_options: lock.map(LockAssistance::open_options).unwrap_or_default(),
         lock_closed_sets: lock.map(LockAssistance::closed_sets).unwrap_or_default(),
         lock_plans: lock.map(LockAssistance::to_bins).unwrap_or_default(),
+        tps_weapons,
         ..Default::default()
     }
     .encode(out);
@@ -229,6 +236,27 @@ fn load(cx: &mut LoadCx, bytes: &[u8]) -> Result<(), PartError> {
 
     load_weapons(cx, bin.weapons, &mut seen)?;
     load_reliquaries(cx, bin.reliquaries, &mut seen)?;
+    load_tps_weapons(cx, &bin.tps_weapons, &mut seen)?;
+
+    Ok(())
+}
+
+fn load_tps_weapons(
+    cx: &mut LoadCx,
+    guns: &[TpsWeaponBin],
+    seen: &mut BTreeSet<Guid>,
+) -> Result<(), PartError> {
+    for gun in guns {
+        let guid = Guid(gun.guid);
+        if !seen.insert(guid) {
+            error!("gun guid {guid} is saved twice; keeping the first");
+            continue;
+        }
+
+        let entity = cx.claim(guid)?;
+        let gun = TpsWeapon { item_id: ItemId(gun.item_id) };
+        cx.world().entity_mut(entity).insert(gun);
+    }
 
     Ok(())
 }
@@ -620,6 +648,15 @@ fn reliquary_to_bin(guid: Guid, object: EntityRef) -> Option<ReliquaryBin> {
                 chosen_props: dust::codes(&pending.chosen),
                 ..Default::default()
             }),
+        ..Default::default()
+    })
+}
+
+fn tps_weapon_to_bin(guid: Guid, object: EntityRef) -> Option<TpsWeaponBin> {
+    let gun = object.get::<TpsWeapon>()?;
+    Some(TpsWeaponBin {
+        guid: guid.0,
+        item_id: gun.item_id.0,
         ..Default::default()
     })
 }

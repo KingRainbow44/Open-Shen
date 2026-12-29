@@ -32,6 +32,7 @@ pub(crate) use quest::{change_global_var, restart_parent};
 pub(crate) use records::unlock_events_item_of;
 #[cfg(test)]
 pub(crate) use records::{set_glasses_chat_progress, set_notebook_value};
+pub(crate) use trial::mirror::begin_dungeon_loans;
 pub(crate) use trial::{clear_ended_trials, clear_ended_trials_on_login};
 pub(crate) use world::deferred::{drop_held, run_held};
 pub(crate) use world::request_game_time;
@@ -517,6 +518,7 @@ pub(crate) static EXECS: &[ExecHandler] = &[
         QuestExecType::SetTpsGlassesChatProgress,
         records::set_glasses_chat_progress,
     ),
+    recovered(QuestExecType::UnlockTpsAvatar, mirror::unlock_tps_avatar),
     recovered(
         QuestExecType::LockDungeonMirrorAvatarTeam,
         mirror::lock_dungeon_mirror_avatar_team,

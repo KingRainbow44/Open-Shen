@@ -145,6 +145,7 @@ pub fn avatar_info(world: &World, avatar: Entity) -> Option<AvatarInfo> {
             .get::<team::resonance::TeamResonances>(avatar)
             .map(|ids| ids.0.clone())
             .unwrap_or_default(),
+        tps_weapon_list: super::shooter::info_guns(world, avatar),
         ..Default::default()
     };
 
@@ -294,6 +295,7 @@ fn all_avatars(world: &World, player: Entity) -> Vec<Entity> {
         .flat_map(|roster| roster.0.values().copied())
         .chain(trials.iter().map(|(_, avatar)| *avatar))
         .chain(mirrors.iter().map(|(_, avatar)| *avatar))
+        .chain(super::shooter::shown(world, player))
         .collect()
 }
 
@@ -335,6 +337,10 @@ pub fn notify_all(world: &mut World, player: Entity) {
 
     let data = avatar_data_notify(world, player);
     send(world, Recipient::Player(uid), data);
+    if super::shooter::shown(world, player).is_some() {
+        super::shooter::send_ammunition(world, player);
+    }
+
     let skins = super::skin::weapon_skin_data(world, player);
     send(world, Recipient::Player(uid), skins);
     if let Some(expeditions) = super::expedition::all_data_notify(world, player) {
@@ -389,6 +395,7 @@ pub(crate) fn write_scene_info(world: &mut World, avatar: Entity) {
         anim_hash: info.anim_hash,
         wearing_flycloak_id: info.wearing_flycloak_id,
         born_time: info.born_time,
+        tps_weapon_list: super::shooter::scene_guns(world, avatar),
         ..Default::default()
     };
 

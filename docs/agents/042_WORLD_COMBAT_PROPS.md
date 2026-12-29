@@ -81,7 +81,7 @@ crates/open-shen-world-combat/src/
   hp.rs             HpChange, HpReason, HealAmount, change_hp, heal, set_hp_ratio
   guard.rs          Pile, HpGuards
   life.rs           Life, DieInfo, set_life_state, revive, ReviveHp, events
-  energy.rs         EnergyGain, add_energy, clear_energy, ball_energy, energy_element
+  energy.rs         EnergyGain, add_energy, spend_energy, ball_energy, energy_element
   stamina.rs        StaminaRecovery, StaminaMotion, StaminaCosts, StaminaHooks, change_stamina,
                     set_limit, stamina_tick (200 ms timer), the ENTITY_MOVE and stamina step
                     handlers
@@ -432,7 +432,7 @@ pub struct EnergyRatios(pub [(f32, f32); 4]);
 
 pub fn add_energy(world: &mut World, avatar: Entity, gain: EnergyGain, reason: PropChangeReason,
     params: &[u32]) -> f32;   // energy actually added after the clamp; params: the item id
-pub fn clear_energy(world: &mut World, avatar: Entity);   // CHANGE_ENERGY_REASON_SKILL_START
+pub fn spend_energy(world: &mut World, avatar: Entity, amount: f32);   // CHANGE_ENERGY_REASON_SKILL_START
 ```
  `add_energy` writes `CUR_<element>_ENERGY` clamped to `[0, max]`, sends the one-prop diff and an
 `EntityFightPropChangeReasonNotify` with `reason` and `change_energy_reason`. `Ball` and `All`
@@ -444,7 +444,7 @@ goes out). For each other avatar the amount is `same` when its element is the ba
 size, the avatar is the current one). Team size is the count of the player's avatars in the scene
 team (041's `OnField`), the current one is 041's `CurrentAvatar`. Both item kinds use reason
 `PROP_CHANGE_REASON_ENERGY_BALL` with the item id. Max energy comes from the player side in
-`PropSource::Base` (the energy skill's `costElemVal`, 056). `clear_energy` is called by 045's
+`PropSource::Base` (the energy skill's `costElemVal`, 056). `spend_energy` is called by 045's
 `AvatarSkillStart` action when the skill costs energy.
 
 ### Stamina (`stamina.rs`)
@@ -841,7 +841,7 @@ proves:
 - [x] `guard.rs` and `hp.rs`: tests, then `change_hp`, `heal`, `set_hp_ratio`.
 - [x] `life.rs`: tests, then the state machine.
 - [x] 017 additions: `ConstValueRow`, `GadgetCurveRow`, monster flat props; accessor tests.
-- [x] `energy.rs`: formula tests, then `add_energy`, `clear_energy`.
+- [x] `energy.rs`: formula tests, then `add_energy`, `spend_energy`.
 - [x] `stamina.rs`: tests, then `StaminaRecovery`, `change_stamina`, `drain_stamina`, the limit
   clamp; the `world-combat/stamina` part in `persist.rs`.
 - [x] `props/init.rs`: tests, then the init functions (the gadget init lives in `props/gadget.rs`).

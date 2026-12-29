@@ -250,6 +250,7 @@ message ItemCompBin {
   repeated uint32 lock_options = 21;
   repeated uint32 lock_closed_sets = 22;
   repeated LockPlanBin lock_plans = 23;
+  repeated TpsWeaponBin tps_weapons = 24;
 }
 
 // A set's custom lock plan.
@@ -337,6 +338,11 @@ message StackBin {
   uint32 item_id = 1;
   fixed64 guid = 2;
   uint32 count = 3;
+}
+
+message TpsWeaponBin {
+  fixed64 guid = 1;
+  uint32 item_id = 2;
 }
 
 message WeaponBin {

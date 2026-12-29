@@ -387,7 +387,8 @@ pub use excel::item::reliquary_dust::{DustReshape, DustThreshold, ReliquaryDustR
 pub use excel::item::reliquary_lock::{ReliquaryLockOptionRow, ReliquaryLockType};
 pub use excel::item::reliquary_offer::{ReliquaryOfferPurchaseRow, ReliquaryOfferRules};
 pub use excel::item::weapon::{
-    WeaponCurveRow, WeaponLevelRow, WeaponPromoteRow, WeaponProp, WeaponRow,
+    TpsAmmunitionRow, TpsWeaponRow, WeaponCurveRow, WeaponLevelRow, WeaponPromoteRow, WeaponProp,
+    WeaponRow,
 };
 pub use excel::item::wisp_cage::WispCageRules;
 pub use excel::item::{

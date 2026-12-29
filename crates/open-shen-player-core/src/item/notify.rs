@@ -15,7 +15,9 @@ use super::equipment::{EquipLock, Reliquary, Weapon, chosen_props};
 use super::grant::ObtainedItem;
 use super::relic::{dust, offer};
 use super::stacks::{ItemStacks, Stack};
+use super::weapon::tps::{self, TpsWeapon};
 use super::{ActionReason, BagLimits, ItemClass, classify};
+use crate::avatar::shooter;
 
 /// Which bag check refused, where `is_drop` is set only for the loose one.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -59,6 +61,15 @@ impl Exceeded {
 /// `None` for anything that is not equipment the pack knows.
 pub fn item_proto(world: &World, entity: Entity) -> Option<Item> {
     let guid = world.get::<ObjectGuid>(entity)?.0;
+    if let Some(gun) = world.get::<TpsWeapon>(entity) {
+        return Some(Item {
+            item_id: gun.item_id.0,
+            guid: guid.0,
+            detail: Some(tps::detail(world, entity)?),
+            ..Default::default()
+        });
+    }
+
     let lock = world.get::<EquipLock>(entity).copied().unwrap_or_default();
     let (item_id, detail) = match world.get::<Weapon>(entity) {
         Some(weapon) => (weapon.item_id, weapon_detail(world, entity, weapon)?),
@@ -418,6 +429,7 @@ fn store_items(world: &World, player: Entity) -> Vec<Item> {
         .get::<Children>(player)
         .into_iter()
         .flat_map(|children| children.iter())
+        .filter(|child| !shooter::hides(world, player, **child))
         .filter_map(|child| item_proto(world, *child))
         .collect();
     let data = world.resource::<GameData>().0.clone();

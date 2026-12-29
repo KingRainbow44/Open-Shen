@@ -273,7 +273,9 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
   lock; `0` locks the team as it then stands), `UNLOCK_MIRROR_AVATAR_TEAM` and
   `UNLOCK_DUNGEON_MIRROR_AVATAR_TEAM` (the loan's trials removed and the lock released only when
   their own main lent it), `LOCK_DUNGEON_MIRROR_AVATAR_TEAM` (the same loan, only inside its
-  dungeon, ended by `end_dungeon_loan` as the player leaves), the loan ending with its main
+  dungeon, ended by `end_dungeon_loan` as the player leaves and lent again by
+  `begin_dungeon_loans` as they enter while the step runs; `shooter`, our packs' mark, fields the
+  player's shooter alone while a running step names it), `UNLOCK_TPS_AVATAR`, the loan ending with its main
   (`end_loan_of_ended_main`, from
   `clear_ended_trials`) and `clear_loan_on_login` (the trials a mirror lock in their granting
   step names, removed silently with the loan).

@@ -13,6 +13,7 @@ mod persist;
 pub mod props;
 mod recommend;
 pub mod rename;
+pub mod shooter;
 pub(crate) mod skill;
 mod skin;
 mod training;
@@ -48,6 +49,7 @@ pub use obtain::{
 pub use persist::{AVATARS, CooldownRestore};
 pub(crate) use props::extra::add_extra_prop;
 pub use props::extra::{AvatarExtraProps, extra_props};
+pub use shooter::ShooterAvatar;
 pub use skill::depot::{
     DepotPlan, change_element, check_change_element, check_change_element_to,
     check_change_trial_depot, element,
@@ -105,6 +107,9 @@ impl AvatarDepots {
 #[derive(Component, Clone, Debug, Default, PartialEq, Eq)]
 pub struct Roster(BTreeMap<AvatarId, Entity>);
 
+/// The born avatar decides a player's gender, and only 10000005 is male.
+const MALE_TRAVELER: AvatarId = AvatarId(10_000_005);
+
 /// Player entity: set once at born and never moved.
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ChooseAvatar(pub Guid);
@@ -121,11 +126,14 @@ pub fn by_guid(world: &World, player: Entity, guid: Guid) -> Option<Entity> {
     by_id(world, player, avatar_id).filter(|found| *found == avatar)
 }
 
-/// `by_guid`, or one of this player's trial avatars or mirrors: the avatars a team can field.
+/// `by_guid`, or one of this player's trial avatars, mirrors or the shooter.
+///
+/// These are the avatars a team can field.
 pub fn by_guid_with_trials(world: &World, player: Entity, guid: Guid) -> Option<Entity> {
     by_guid(world, player, guid)
         .or_else(|| trial::by_guid(world, player, guid))
         .or_else(|| mirror::by_guid(world, player, guid))
+        .or_else(|| shooter::by_guid(world, player, guid))
 }
 
 /// Formal avatars, 0 meaning the born screen has not been passed yet.
@@ -167,6 +175,14 @@ pub(crate) fn is_formal(world: &World, avatar: Entity) -> bool {
 
 pub fn choose_avatar(world: &World, player: Entity) -> Option<Guid> {
     world.get::<ChooseAvatar>(player).map(|choose| choose.0)
+}
+
+/// `None` before the born avatar is chosen.
+pub fn born_male(world: &World, player: Entity) -> Option<bool> {
+    let born = by_guid(world, player, choose_avatar(world, player)?)?;
+    world
+        .get::<Avatar>(born)
+        .map(|born| born.avatar_id == MALE_TRAVELER)
 }
 
 pub(crate) fn register(registrar: &mut Registrar) {
@@ -225,6 +241,7 @@ fn on_spawned(world: &mut World, player: Entity) {
     let mut loaded = loaded_avatars(world, player);
     loaded.sort_unstable_by_key(|(guid, ..)| *guid);
     let mut roster = Roster::default();
+    let mut shooters = Vec::new();
     for (guid, avatar_id, avatar) in loaded {
         if !data.avatar().avatars.contains(avatar_id) {
             warn!("avatar {guid} has id {}, which the pack lacks", avatar_id.0);
@@ -236,7 +253,12 @@ fn on_spawned(world: &mut World, player: Entity) {
             continue;
         }
 
-        roster.0.insert(avatar_id, avatar);
+        if shooter::is_shooter_id(&data, avatar_id) {
+            shooters.push((avatar_id, avatar));
+        } else {
+            roster.0.insert(avatar_id, avatar);
+        }
+
         if world.get::<AvatarFetter>(avatar).is_none() {
             world.entity_mut(avatar).insert(AvatarFetter::default());
         }
@@ -252,6 +274,7 @@ fn on_spawned(world: &mut World, player: Entity) {
     }
 
     world.entity_mut(player).insert(roster);
+    shooter::keep_own(world, player, &shooters);
     trial::rebuild_loaded(world, player);
     mirror::rebuild_loaded(world, player);
 }

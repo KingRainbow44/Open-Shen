@@ -1,7 +1,7 @@
 //! Player-core's item requests behind the world's on-scene check.
 
 use open_shen_ecs::prelude::*;
-use open_shen_player_core::avatar::{by_guid, choose_avatar};
+use open_shen_player_core::avatar::{by_guid, by_guid_with_trials, choose_avatar};
 use open_shen_player_core::intent::UseGainedItem;
 use open_shen_player_core::item::{
     EquipLock, ItemEffect, UsePlan, UseTarget, UseTargets, check_use, consume, gained_effects,
@@ -248,7 +248,7 @@ fn use_targets(world: &World, player: Entity, chosen: Guid) -> UseTargets {
             .filter_map(target)
             .collect(),
         current: current_avatar(world, player).and_then(target),
-        chosen: by_guid(world, player, chosen).and_then(target),
+        chosen: by_guid_with_trials(world, player, chosen).and_then(target),
         player_avatar: choose_avatar(world, player)
             .and_then(|guid| by_guid(world, player, guid))
             .and_then(target),
@@ -349,7 +349,7 @@ fn current_avatar(world: &World, player: Entity) -> Option<Entity> {
 fn entities(world: &World, player: Entity, avatars: &[Guid]) -> Vec<Entity> {
     avatars
         .iter()
-        .filter_map(|guid| by_guid(world, player, *guid))
+        .filter_map(|guid| by_guid_with_trials(world, player, *guid))
         .collect()
 }
 

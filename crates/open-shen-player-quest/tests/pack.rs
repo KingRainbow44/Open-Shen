@@ -33,7 +33,8 @@ use open_shen_resources::{
     ResourcePack, ResourcesConfig, TypeName,
 };
 use open_shen_types::{
-    AvatarId, EntityId, GadgetId, ItemCount, ItemId, MainQuestId, QuestId, TalkId, Uid, UnixMillis,
+    AvatarId, DungeonId, EntityId, GadgetId, ItemCount, ItemId, MainQuestId, QuestId, TalkId, Uid,
+    UnixMillis,
 };
 
 const UID: Uid = Uid(10001);
@@ -2684,4 +2685,67 @@ fn a_main_with_gaps_starts_at_login_only_where_the_account_meets_a_cond_of_its_o
             assert!(!accept.conds.is_empty(), "{} starts for everyone", row.id);
         }
     }
+}
+
+/// The steps of 7012 fought with the gun, in the order they follow each other.
+const SHOOTER_STEPS: [u32; 27] = [
+    701229, 701230, 701243, 701222, 701231, 701232, 701233, 701234, 701226, 701247, 701223, 701255,
+    701235, 701236, 701245, 701237, 701248, 701249, 701242, 701238, 701244, 701239, 701246, 701227,
+    701228, 701216, 701217,
+];
+/// Its finish exec gives the shooter.
+const BEFORE_THE_GUN: QuestId = QuestId(701215);
+const AFTER_THE_GUN: QuestId = QuestId(701218);
+const SHOOTER: AvatarId = AvatarId(10000134);
+
+fn fielded(world: &World, player: Entity) -> Vec<AvatarId> {
+    let team = world.get::<ActiveTeam>(player).unwrap();
+    let avatars = team.avatars.iter();
+    avatars
+        .map(|avatar| world.get::<Avatar>(*avatar).unwrap().avatar_id)
+        .collect()
+}
+
+#[test]
+fn main_7012_is_fought_as_the_shooter_until_701217_ends() {
+    let Some(data) = real_pack() else {
+        return;
+    };
+    if data.weapon().tps_weapons.is_empty() {
+        eprintln!("skipped: the pack has no shooter");
+        return;
+    }
+
+    let (registry, mut world, mut react) = server(data);
+    let player = registry
+        .restore_player(&mut world, UID, &SaveEnvelope::default(), WorldRole::Owner)
+        .unwrap();
+    world.insert_resource(WorldReads {
+        cur_dungeon: |_, _| Some(DungeonId(2222)),
+        ..WorldReads::default()
+    });
+    set_born_data(&mut world, player, AETHER, "Aether").unwrap();
+    set_prop(&mut world, player, PlayerProp::PlayerLevel, 60);
+
+    force_accept(&mut world, player, BEFORE_THE_GUN, Gate::Skip).unwrap();
+    settled(&mut world, &registry, &mut react);
+    assert!(!fielded(&world, player).contains(&SHOOTER));
+    force_finish(&mut world, player, BEFORE_THE_GUN).unwrap();
+    settled(&mut world, &registry, &mut react);
+
+    for step in SHOOTER_STEPS.map(QuestId) {
+        assert_eq!(
+            state(&world, player, step),
+            QuestState::Unfinished,
+            "{step}"
+        );
+        assert_eq!(fielded(&world, player), [SHOOTER], "{step}");
+
+        force_finish(&mut world, player, step).unwrap();
+        settled(&mut world, &registry, &mut react);
+    }
+
+    let after = state(&world, player, AFTER_THE_GUN);
+    assert_eq!(after, QuestState::Unfinished);
+    assert_eq!(fielded(&world, player), [AETHER]);
 }

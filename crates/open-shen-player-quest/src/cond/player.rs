@@ -14,9 +14,6 @@ use crate::content::world::scene::vehicle_has_tag;
 use crate::reads::WorldReads;
 use crate::tables;
 
-/// The born avatar decides, and only 10000005 is male.
-const MALE_TRAVELER: AvatarId = AvatarId(10000005);
-
 pub(super) fn player_level_equal_greater(cx: &CondCx, cond: &QuestCond) -> bool {
     let Some(&level) = cond.params.first() else {
         return false;
@@ -57,19 +54,11 @@ pub(super) fn player_choose_male(cx: &CondCx, cond: &QuestCond) -> bool {
     let Some(&want) = cond.params.first() else {
         return false;
     };
-    match (want, born_male(cx.world, cx.player)) {
+    match (want, avatar::born_male(cx.world, cx.player)) {
         (1, Some(male)) => male,
         (0, Some(male)) => !male,
         _ => false,
     }
-}
-
-/// `None` before the born avatar is chosen.
-pub(crate) fn born_male(world: &World, player: Entity) -> Option<bool> {
-    let born = avatar::choose_avatar(world, player)
-        .and_then(|guid| avatar::by_guid(world, player, guid))
-        .and_then(|entity| world.get::<Avatar>(entity))?;
-    Some(born.avatar_id == MALE_TRAVELER)
 }
 
 /// `params[0]` is the current avatar's element.

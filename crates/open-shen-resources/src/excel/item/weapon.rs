@@ -70,6 +70,24 @@ pub struct WeaponLevelRow {
     pub required_exps: Vec<u32>,
 }
 
+/// `TpsWeaponExcelConfigData`: a gun or grenade of the shooter, an `ITEM_TPS_WEAPON`.
+#[derive(Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct TpsWeaponRow {
+    pub id: ItemId,
+    pub gadget_id: GadgetId,
+    /// `EquipAffixExcelConfigData` ids, whose open configs give the wearer the gun's abilities.
+    pub skill_affix: Vec<u32>,
+}
+
+/// `TpsAmmunitionExcelConfigData`: a kind of ammunition and the most a player holds of it.
+#[derive(Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct TpsAmmunitionRow {
+    pub id: u32,
+    pub max_count: u32,
+}
+
 impl Row for WeaponRow {
     type Key = ItemId;
     fn key(&self) -> ItemId {
@@ -88,6 +106,20 @@ impl Row for WeaponLevelRow {
     type Key = u32;
     fn key(&self) -> u32 {
         self.level
+    }
+}
+
+impl Row for TpsWeaponRow {
+    type Key = ItemId;
+    fn key(&self) -> ItemId {
+        self.id
+    }
+}
+
+impl Row for TpsAmmunitionRow {
+    type Key = u32;
+    fn key(&self) -> u32 {
+        self.id
     }
 }
 
@@ -142,5 +174,20 @@ mod tests {
                 .unwrap();
         assert_eq!(rows[0].key(), 1);
         assert_eq!(rows[0].required_exps, [125, 175, 275, 400, 600]);
+    }
+
+    #[test]
+    fn the_shooter_rows_read_a_gun_s_gadget_and_affix_and_an_ammunition_s_most() {
+        let guns: Vec<TpsWeaponRow> = serde_json::from_str(
+            r#"[{"id": 224001, "gadgetId": 50016001, "skillAffix": [224001]}]"#,
+        )
+        .unwrap();
+        assert_eq!(guns[0].key(), ItemId(224001));
+        assert_eq!(guns[0].gadget_id, GadgetId(50016001));
+        assert_eq!(guns[0].skill_affix, [224001]);
+
+        let ammunition: Vec<TpsAmmunitionRow> =
+            serde_json::from_str(r#"[{"id": 1002, "maxCount": 90}]"#).unwrap();
+        assert_eq!((ammunition[0].key(), ammunition[0].max_count), (1002, 90));
     }
 }

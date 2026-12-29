@@ -14,8 +14,8 @@ use open_shen_types::{DungeonId, LifeState, SceneId, Vec3};
 use crate::entity::{BornPos, EntityKind, Motion, Transform};
 use crate::ids::InScene;
 use crate::peer::Peer;
-use crate::team::OnField;
 use crate::team::notify::scene_team_update;
+use crate::team::{GunIds, OnField};
 
 pub type EntityInfoFn = fn(&World, Entity, &mut SceneEntityInfo);
 
@@ -116,6 +116,15 @@ pub fn build_entity_info(world: &World, entity: Entity) -> SceneEntityInfo {
         if let (Some(weapon), Some(field)) = (avatar.weapon.as_mut(), world.get::<OnField>(entity))
         {
             weapon.entity_id = field.weapon_id.raw();
+        }
+
+        let guns = world.get::<GunIds>(entity).into_iter();
+        for (gun, id) in avatar
+            .tps_weapon_list
+            .iter_mut()
+            .zip(guns.flat_map(|guns| &guns.0))
+        {
+            gun.entity_id = id.raw();
         }
 
         info.entity = Some(scene_entity_info::Entity::Avatar(avatar));
@@ -418,6 +427,49 @@ mod tests {
         };
 
         assert_eq!(shown.weapon.unwrap().entity_id, weapon_id.raw());
+    }
+
+    /// The entity id of each gun the avatar's info shows.
+    fn shown_guns(world: &World, avatar: Entity) -> Vec<u32> {
+        let info = build_entity_info(world, avatar);
+        let Some(scene_entity_info::Entity::Avatar(shown)) = info.entity else {
+            panic!("no avatar info");
+        };
+
+        shown
+            .tps_weapon_list
+            .iter()
+            .map(|gun| gun.entity_id)
+            .collect()
+    }
+
+    #[test]
+    fn a_shooter_s_guns_each_show_an_id_of_their_own_until_it_leaves_the_field() {
+        use open_shen_proto::game::SceneWeaponInfo;
+        use open_shen_types::Vec3;
+
+        use crate::enter::membership::{reserve_gun_ids, take_off_field};
+        use crate::ids::EntityIdAlloc;
+
+        let mut harness = testing::harness();
+        let scene = harness.big_world();
+        let avatar = harness.field_avatar(harness.owner, scene, Vec3::ZERO);
+        let gun = |guid| SceneWeaponInfo { guid, ..SceneWeaponInfo::default() };
+        let mut info = harness.world.get_mut::<AvatarSceneInfo>(avatar).unwrap();
+        info.0.tps_weapon_list = vec![gun(5), gun(6)];
+        let weapon = harness.world.get::<OnField>(avatar).unwrap().weapon_id;
+
+        reserve_gun_ids(&mut harness.world, scene, avatar).unwrap();
+
+        let shown = shown_guns(&harness.world, avatar);
+        assert_eq!(shown.len(), 2);
+        assert!(!shown.contains(&0) && !shown.contains(&weapon.raw()));
+        assert_ne!(shown[0], shown[1]);
+
+        take_off_field(&mut harness.world, avatar, scene);
+        assert_eq!(shown_guns(&harness.world, avatar), [0, 0]);
+        let alloc = harness.world.get::<EntityIdAlloc>(scene).unwrap();
+        assert_eq!(alloc.reserved_len(), 0);
     }
 
     #[test]

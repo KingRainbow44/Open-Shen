@@ -460,12 +460,12 @@ mod tests {
             params: Vec::new(),
         });
         sub.finish_exec
-            .push(exec(QuestExecType::UnlockTpsAvatar, &[]));
+            .push(exec(QuestExecType::UnlockSceneMp, &[]));
 
         let tables = tables(vec![sub]);
 
         assert!(blocked(&tables).is_empty());
-        let unbuilt = HandlerKind::Exec(QuestExecType::UnlockTpsAvatar);
+        let unbuilt = HandlerKind::Exec(QuestExecType::UnlockSceneMp);
         let unknown = "QUEST_EXEC_FROM_A_LATER_CLIENT".into();
         assert_eq!(
             gaps(&tables),

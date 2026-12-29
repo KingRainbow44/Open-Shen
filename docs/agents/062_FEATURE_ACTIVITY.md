@@ -9255,7 +9255,7 @@ most need an operator calendar entry, set through admin:
   `meet_cond_list` at 3 and `expire_cond_list` at 12, and `ActivityCondStateChangeNotify` carries
   them at 11 and 6 (the activity apply and the notify handler pass both lists to one cond setter),
   so cond-gated parts can show their state on 7.2. Fungus fighter requests stay unrecovered: the
-  7.2 `EnterFungusFighterTrainingDungeonRsp` (8054) is handled by the generic dungeon module, not a
+  7.2 `EnterFungusFighterTrainingDungeonRsp` (8054, since 12-29 `PlayerQuickEnterDungeonRsp`) is handled by the generic dungeon module, not a
   fungus one; 27671 (a single uint32 at 8) is a generic dungeon entry candidate whose only sender
   is a team page shared by many dungeon kinds, so it is not pinned to the fungus training entry;
   the 6.7 `FungusCultivateReq` shape (eight uint32s) has no command class in 7.2, and no rename,

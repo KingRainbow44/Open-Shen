@@ -1,7 +1,7 @@
 //! Team requests: player-core edits the presets, the scene team follows `ActiveTeam`.
 
 use open_shen_ecs::prelude::*;
-use open_shen_player_core::avatar::by_guid_with_trials;
+use open_shen_player_core::avatar::{by_guid_with_trials, shooter};
 use open_shen_player_core::team::facts::WorldFacts;
 use open_shen_player_core::team::{
     TeamId, TeamRules, Teams, add_backup, change_avatar, choose_team, del_backup, lock, move_team,
@@ -34,6 +34,7 @@ pub(in crate::seam) fn register(r: &mut Registrar) {
         let mut hooks = world.resource_mut::<InfoHooks>();
         hooks.may_enter.push(may_enter_scene);
         hooks.joining.push(specified::enter_scene);
+        hooks.joining.push(refill_shooter);
         hooks.joined.push(lead_with_the_entry);
     });
 
@@ -47,6 +48,10 @@ pub(in crate::seam) fn register(r: &mut Registrar) {
     r.on_request(change_mp_team_avatar);
     r.on_request(switch_persistent_dungeon_team);
     r.on_request(switch_quest_dungeon_team);
+}
+
+fn refill_shooter(world: &mut World, player: Entity, _: SceneId) {
+    shooter::refill_fielded(world, player);
 }
 
 /// A co-op entry led by its share's first, the team's lead outside it, hands the lead over.

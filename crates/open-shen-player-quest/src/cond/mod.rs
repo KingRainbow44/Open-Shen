@@ -9,8 +9,6 @@ mod player;
 mod state;
 mod vars;
 
-pub(crate) use player::born_male;
-
 use std::collections::BTreeSet;
 use std::sync::{Mutex, PoisonError};
 
@@ -533,7 +531,7 @@ mod tests {
         QuestExecType::InactiveActivityCondState,
     ];
 
-    const RECOVERED_EXECS: [QuestExecType; 51] = [
+    const RECOVERED_EXECS: [QuestExecType; 52] = [
         QuestExecType::ShowMapLayerGroup,
         QuestExecType::ClearVehicle,
         QuestExecType::ClearFeatureTagVehicle,
@@ -556,6 +554,7 @@ mod tests {
         QuestExecType::UnlockEventsItem,
         QuestExecType::SetWorkerNotebookDataValue,
         QuestExecType::SetTpsGlassesChatProgress,
+        QuestExecType::UnlockTpsAvatar,
         QuestExecType::ActiveDamseletteFreeMoonPhase,
         QuestExecType::ChangeAvatarCostume,
         QuestExecType::ChangePlayerTrainFigureSgv,

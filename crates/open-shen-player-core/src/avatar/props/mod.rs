@@ -469,13 +469,30 @@ fn equip_affix_grants(
     let mut set_ids = active_set_affixes(&set_counts(pack, relics), &pack.item().reliquary_sets);
     set_ids.sort_unstable();
 
+    affix_grants(pack, weapon_ids.into_iter().chain(set_ids))
+}
+
+/// `skillAffix * 10 + refinement` of the shooter's guns, in the order it carries them.
+fn gun_affixes(world: &World, avatar: Entity) -> Vec<u32> {
+    let guns = super::shooter::guns(world, avatar).into_iter();
+    let summaries = guns.filter_map(|gun| world.get::<EquipSummary>(gun));
+    summaries
+        .flat_map(|summary| &summary.affixes)
+        .map(|(affix, refinement)| affix * 10 + refinement)
+        .collect()
+}
+
+/// What the affixes' open configs give, in the order of `affix_ids`.
+fn affix_grants(
+    pack: &ResourcePack,
+    affix_ids: impl IntoIterator<Item = u32>,
+) -> (Vec<GrantedTalent>, Vec<AbilityHash>) {
     let open_configs = &pack.avatar().open_configs;
     let mut talents = Vec::new();
     let mut abilities = Vec::new();
-    for row in weapon_ids
-        .iter()
-        .chain(&set_ids)
-        .filter_map(|id| pack.item().equip_affixes.get(*id))
+    for row in affix_ids
+        .into_iter()
+        .filter_map(|id| pack.item().equip_affixes.get(id))
         .filter(|row| !row.open_config.is_empty())
     {
         for mixin in open_configs.get(&row.open_config) {
@@ -609,7 +626,11 @@ pub(crate) fn rebuild_equip(world: &mut World, avatar: Entity) {
         .unwrap_or_default();
     let data = world.resource::<GameData>().0.clone();
     let props = equip_props(&data, weapon.as_ref(), &relics, platform);
-    let (talents, abilities) = equip_affix_grants(&data, weapon.as_ref(), &relics, platform);
+    let (mut talents, mut abilities) =
+        equip_affix_grants(&data, weapon.as_ref(), &relics, platform);
+    let (gun_talents, gun_abilities) = affix_grants(&data, gun_affixes(world, avatar));
+    talents.extend(gun_talents);
+    abilities.extend(gun_abilities);
 
     let mut entity = world.entity_mut(avatar);
     let mut sources = entity.entry::<PropSources>().or_default().into_mut();

@@ -9,7 +9,7 @@ use open_shen_ecs::world::WorldInit;
 use open_shen_player_core::avatar::trial::TrialId;
 use open_shen_player_core::basic::props::PlayerProp;
 use open_shen_player_core::basic::set_prop;
-use open_shen_player_core::intent::TransferPlayer;
+use open_shen_player_core::intent::{ReviveAvatar, TransferPlayer};
 use open_shen_player_core::team::facts::WorldFacts;
 use open_shen_proto::{MessageKind, Packet};
 use open_shen_resources::{
@@ -32,8 +32,8 @@ use open_shen_resources::{
     QuestResCollectionRow, QuestShowType, QuestTables, QuickLaunchRow, RandomElemRow,
     RandomEntranceRow, RandomQuestCond, RandomQuestContent, RandomQuestElem, RandomQuestRow,
     RandomTemplateRow, ResourcePack, RewardControlRow, RewardRow, ScenePoint, ScenePointKind,
-    ScenePoints, SceneRow, SceneTables, SceneTagRow, SubQuestRow, Table, TransPointType,
-    TribalChapterRow, TypeName, WeaponTables, WorldAreaRow, WorldAreaType,
+    ScenePoints, SceneRow, SceneTables, SceneTagRow, SubQuestRow, Table, TpsWeaponRow,
+    TransPointType, TribalChapterRow, TypeName, WeaponTables, WorldAreaRow, WorldAreaType,
 };
 use open_shen_types::{
     AvatarId, ChapterId, ClientSeq, ConfigId, DungeonId, ElementType, ItemCount, ItemId, ItemType,
@@ -248,6 +248,11 @@ pub(crate) const LENDERS: [(QuestExecType, &[&str]); 7] = [
         &["1,2", "1", "1", "1", "177"],
     ),
 ];
+/// Three steps in a row, the first two lending the shooter in `LENDING_DUNGEON`, the first by GM.
+pub(crate) const SHOOTER_STEPS: [QuestId; 3] = [QuestId(98501), QuestId(98502), QuestId(98503)];
+pub(crate) const SHOOTER_MAIN: MainQuestId = MainQuestId(985);
+/// The shooter of a player born as `TRAVELER`.
+pub(crate) const SHOOTER: AvatarId = AvatarId(10000134);
 /// Accepted only by a GM: its finish exec lends `TRIAL` as 601623 lends 187 and 188.
 pub(crate) const MIRROR_QUEST: QuestId = QuestId(92301);
 pub(crate) const MIRROR_MAIN: MainQuestId = MainQuestId(923);
@@ -908,6 +913,7 @@ pub(crate) fn test_tables() -> QuestTables {
     subs.extend(begin_trial_subs(&state));
     subs.push(mirror_sub(&state));
     subs.extend(lending_subs(&state));
+    subs.extend(shooter_subs(&state));
     subs.extend(task_subs(&state, &level));
     subs.extend(rollback_subs(&state));
     subs.extend(leave_scene_subs(&state));
@@ -1192,6 +1198,7 @@ pub(crate) fn test_tables() -> QuestTables {
         main_row(BEGIN_TRIAL_MAIN, PlayMode::All),
         main_row(MIRROR_MAIN, PlayMode::All),
         main_row(LENDING_MAIN, PlayMode::All),
+        main_row(SHOOTER_MAIN, PlayMode::All),
         main_row(GAIN_MAIN, PlayMode::All),
         main_row(PRESENT_MAIN, PlayMode::All),
         main_row(LUA_MAIN, PlayMode::All),
@@ -2128,6 +2135,13 @@ pub(crate) fn test_pack() -> ResourcePack {
     };
 
     let (mut avatars, depot, trials) = trial_tables();
+    let shooter = AvatarRow {
+        id: SHOOTER,
+        skill_depot_id: depot.id,
+        initial_weapon: TRIAL_WEAPON,
+        ..AvatarRow::default()
+    };
+    avatars.push(shooter);
     avatars.extend(travelers);
     depots.push(depot);
     let template = TrialAvatarTemplateRow {
@@ -2151,8 +2165,10 @@ pub(crate) fn test_pack() -> ResourcePack {
     });
 
     let weapon = WeaponRow { id: TRIAL_WEAPON, ..WeaponRow::default() };
+    let gun = TpsWeaponRow { id: ItemId(224_001), ..TpsWeaponRow::default() };
     pack.set_weapon(WeaponTables {
         weapons: Table::from_rows("weapons", vec![weapon]).unwrap(),
+        tps_weapons: Table::from_rows("shooter weapons", vec![gun]).unwrap(),
         ..WeaponTables::default()
     });
 
@@ -2186,6 +2202,10 @@ pub(crate) fn test_pack() -> ResourcePack {
         ),
         limit("CONST_VALUE_PERSONAL_LINE_CONFIG", &["3", "8"]),
         limit("CONST_VALUE_OUTPUT_CONTROL_SWITCH", &["1"]),
+        limit("CONST_VALUE_TPS_AVATAR_CONFIG_ID_MALE", &["10000134"]),
+        limit("CONST_VALUE_TPS_AVATAR_CONFIG_ID_FEMALE", &["10000135"]),
+        limit("CONST_VALUE_INIT_TPS_WEAPON_ID", &["224001"]),
+        limit("CONST_VALUE_TPS_AVATAR_INIT_LEVEL", &["20"]),
         limit(
             "CONST_VALUE_AVATAR_COMBAT_FORCE_PARAM",
             &["1,15,25,20000,10000,4000,40,14000,10000"],
@@ -2676,6 +2696,30 @@ fn lending_subs(state: &dyn Fn(QuestId, QuestState) -> Vec<QuestCond>) -> Vec<Su
     }
 
     subs
+}
+
+fn shooter_subs(state: &dyn Fn(QuestId, QuestState) -> Vec<QuestCond>) -> Vec<SubQuestRow> {
+    let [first, second, last] = SHOOTER_STEPS;
+    let after = |quest| state(quest, QuestState::Finished);
+    let lending = |quest, order, conds| {
+        let mut step = sub(quest, SHOOTER_MAIN, order, conds);
+        let dungeon = LENDING_DUNGEON.to_string();
+        if let Some(accept) = &mut step.accept {
+            accept.begin_exec = vec![QuestExec {
+                kind: TypeName::Known(QuestExecType::LockDungeonMirrorAvatarTeam),
+                params: ["shooter", "1", "1", "1", &dungeon].map(Box::from).into(),
+            }];
+        }
+        step.is_rewind = true;
+
+        step
+    };
+
+    vec![
+        lending(first, 1, after(QuestId(4242))),
+        lending(second, 2, after(first)),
+        sub(last, SHOOTER_MAIN, 3, after(second)),
+    ]
 }
 
 fn mirror_sub(state: &dyn Fn(QuestId, QuestState) -> Vec<QuestCond>) -> SubQuestRow {
@@ -3525,6 +3569,7 @@ const TEST_PLUGIN: Plugin = Plugin {
         registrar.on_intent(log_intent::<ChangeAvatarElement>);
         registrar.on_intent(log_intent::<RegisterDailyTaskGroups>);
         registrar.on_intent(log_intent::<UnregisterDailyTaskGroups>);
+        registrar.on_intent(log_intent::<ReviveAvatar>);
         registrar.on_intent(log_intent::<ReviveTeam>);
         registrar.on_intent(log_intent::<TransferToScenePoint>);
         registrar.on_intent(log_intent::<TransferPlayer>);

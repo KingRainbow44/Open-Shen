@@ -93,9 +93,9 @@ the avatar save part and the avatar login notifies.
   (off the team, despawned in `Phase::Player` with one `AvatarDelNotify`), the `Spawned` redress
   of loaded mirrors. The mist trial and the crystal link (062) lend them.
 - `mod.rs`: `register`, `AvatarCore`, `AvatarDepots`, `Roster`, `ChooseAvatar`, `by_id`, `by_guid`,
-  `by_guid_with_trials` (trial avatars and mirrors too), `ids`, `avatars`, `count`, `talent_count`, `choose_avatar`, the burst rank, the
+  `by_guid_with_trials` (trial avatars, mirrors and the shooter too), `born_male`, `ids`, `avatars`, `count`, `talent_count`, `choose_avatar`, the burst rank, the
   `Spawned` rebuild of the item summaries, roster, depots, scene info and prop sources, which hides
-  avatars the pack lacks and repeated avatar ids.
+  avatars the pack lacks and repeated avatar ids and keeps the shooter out of the roster.
 - `obtain.rs`: `obtain`, `ObtainOutcome`, `AddNotify`, `AvatarAddNotify` (a sent one joins a
   current team of three or fewer outside co-op and a quest lock, `is_in_team` set), the initial
   weapon granted and worn, the avatar's profile pictures unlocked, `constellation_item` and
@@ -155,6 +155,11 @@ the avatar save part and the avatar login notifies.
   `ItemRenameAvatarReq` handler (a running cooldown answers `AVATAR_RENAME_IN_CD` with `cd_time`)
   with `check_item_rename` (official order, `AVATAR_RENAME_IN_AUDIT` while one waits) and
   `rename_with_item` (one rename item paid, then parked for a verdict or set at once).
+- `shooter.rs`: The shooter (7.0's 10000134 or 10000135): `ShooterAvatar` on the player, never in
+  `Roster`; `give` (it and its first gun, once, by the pack's `CONST_VALUE_TPS_*` rows),
+  `client_knows` (not 6.5, 6.6 and 7.0, whose login lists leave both out), the guns of
+  `AvatarInfo` and the scene info, `send_ammunition` (the whole stock, the client counts
+  its shots), `refill_fielded`, `keep_own` (of two in a save the one the player was born as).
 - `skill/depot.rs`: `check_change_element` (official `avatarChangeElementType`: the world scene the
   player is in, an area the world owner unlocked, its level 1 row's element, the traveler only),
   `check_change_trial_depot` (a quest fight's change of a lent Traveler, by depot),

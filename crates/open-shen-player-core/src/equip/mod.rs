@@ -4,7 +4,7 @@ use open_shen_ecs::prelude::*;
 use open_shen_proto::game::{AvatarEquipChangeNotify, Retcode};
 use open_shen_types::{EquipType, Guid};
 
-use crate::avatar::{by_guid, props, scene_relic, scene_weapon, write_scene_info};
+use crate::avatar::{ShooterAvatar, by_guid, props, scene_relic, scene_weapon, write_scene_info};
 use crate::event::{PlayerEventKind, emit_player};
 use crate::item::{Reliquary, Weapon};
 
@@ -105,6 +105,12 @@ pub fn check_wear(
         .map(|by| by.0)
         .filter(|wearer| *wearer != avatar);
     if slot == EquipSlot::Weapon && other_avatar.is_some() && previous.is_none() {
+        return Err(Retcode::FAIL);
+    }
+
+    // Its weapon is a common sword, and a swap would arm the shooter with the player's.
+    let shooter = world.get::<ShooterAvatar>(player).map(|shooter| shooter.0);
+    if other_avatar.is_some() && other_avatar == shooter {
         return Err(Retcode::FAIL);
     }
 
@@ -300,7 +306,7 @@ mod tests {
 
     use super::*;
     use crate::avatar::mirror::{SnapshotKind, snapshot};
-    use crate::avatar::{AddNotify, by_id, obtain};
+    use crate::avatar::{AddNotify, ChooseAvatar, by_guid_with_trials, by_id, obtain, shooter};
     use crate::basic::LoginPlatform;
     use crate::basic::testing::{
         AETHER, AQUILA_AFFIX, AQUILA_FAVONIA, DULL_BLADE, HUNTERS_BOW, Harness, OTHER_AVATAR,
@@ -537,6 +543,27 @@ mod tests {
         let blade = party.equipment(party.first).weapon.unwrap();
         let blade = party.guid(blade);
         assert_eq!(party.wear(party.first, blade).unwrap_err(), Retcode::FAIL);
+    }
+
+    #[test]
+    fn the_shooter_s_own_weapon_is_kept_from_every_other_avatar() {
+        let mut party = Party::new();
+        let player = party.harness.player;
+        let born = ChooseAvatar(party.guid(party.second));
+        let world = &mut party.harness.world;
+        world.entity_mut(player).insert(born);
+        let shooter = shooter::give(world, player).unwrap();
+        party.harness.settle();
+        let shooter = by_guid_with_trials(&party.harness.world, player, shooter).unwrap();
+        let own = party.equipment(shooter).weapon.unwrap();
+        let blade = party.equipment(party.first).weapon.unwrap();
+
+        let own_guid = party.guid(own);
+        let refused = party.wear(party.first, own_guid);
+
+        assert_eq!(refused.unwrap_err(), Retcode::FAIL);
+        assert_eq!(party.equipment(shooter).weapon, Some(own));
+        assert_eq!(party.equipment(party.first).weapon, Some(blade));
     }
 
     #[test]

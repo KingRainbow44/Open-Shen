@@ -24,8 +24,9 @@ use open_shen_resources::{
     ReliquaryAffixRow, ReliquaryDecomposeRow, ReliquaryDustRules, ReliquaryLevelRow,
     ReliquaryMainPropRow, ReliquaryOfferPurchaseRow, ReliquaryOfferRules, ReliquaryRow,
     ReliquarySetRow, ResourcePack, RewardControlRow, RewardRow, RoundType, SpecialFurnitureType,
-    SpecialProudSkillOpen, Table, TalentMixin, TalentType, TrialAvatarRow, TrialAvatarTemplateRow,
-    TrialReliquaryRow, WeaponLevelRow, WeaponPromoteRow, WeaponProp, WeaponRow, WeaponTables,
+    SpecialProudSkillOpen, Table, TalentMixin, TalentType, TpsAmmunitionRow, TpsWeaponRow,
+    TrialAvatarRow, TrialAvatarTemplateRow, TrialReliquaryRow, WeaponLevelRow, WeaponPromoteRow,
+    WeaponProp, WeaponRow, WeaponTables,
 };
 use open_shen_types::{
     AvatarId, ClientSeq, DropId, ElementType, EquipType, FightProp, GadgetId, ItemCount, ItemId,
@@ -65,6 +66,13 @@ pub(crate) const UNARMED_AVATAR: AvatarId = AvatarId(10_000_902);
 pub(crate) const CAND_DEPOT_AVATAR: AvatarId = AvatarId(10_000_903);
 /// The 7.2 traveler's `hpBase`, which every test avatar shares.
 pub(crate) const TRAVELER_HP: f32 = 911.791;
+/// The shooter of a player born as Aether, and of one born as Lumine.
+pub(crate) const SHOOTER: AvatarId = AvatarId(10_000_134);
+pub(crate) const SHOOTER_TWIN: AvatarId = AvatarId(10_000_135);
+/// What the shooter holds as an avatar's weapon, which the bag shows as any other.
+pub(crate) const CROSSBOW: ItemId = ItemId(10012);
+pub(crate) const ICE_GUN: ItemId = ItemId(224_001);
+pub(crate) const ICE_GUN_ABILITY: &str = "Test_TPS_IceGun_PressShoot";
 /// The 7.2 Dull Blade, every test avatar's `initialWeapon`.
 pub(crate) const DULL_BLADE: ItemId = ItemId(11101);
 /// The 7.2 Aquila Favonia: one skill affix, starts locked.
@@ -982,6 +990,11 @@ fn equip_affix_rows() -> Vec<EquipAffixRow> {
         affix(1_114_134, 111_413, 4, Vec::new()),
         talent(two_pieces, SET_BONUS_2, &[0.18]),
         talent(four_pieces, SET_BONUS_4, &[]),
+        talent(
+            affix(2_240_010, 224_001, 0, Vec::new()),
+            ICE_GUN_ABILITY,
+            &[],
+        ),
     ]
 }
 
@@ -1750,7 +1763,17 @@ fn avatar_rows() -> Vec<AvatarRow> {
         ..avatar(CAND_DEPOT_AVATAR, 9001)
     };
 
-    vec![aether, avatar(LUMINE, 9002), other, unarmed, cand_depots]
+    let shooter = |id| AvatarRow { initial_weapon: CROSSBOW, ..avatar(id, 9003) };
+
+    vec![
+        aether,
+        avatar(LUMINE, 9002),
+        other,
+        unarmed,
+        cand_depots,
+        shooter(SHOOTER),
+        shooter(SHOOTER_TWIN),
+    ]
 }
 
 /// Travelers' depots are shaped like 7.2's 501.
@@ -2001,6 +2024,7 @@ fn open_configs() -> OpenConfigTable {
         (AQUILA_AFFIX.to_owned(), vec![add(AQUILA_AFFIX)]),
         (SET_BONUS_2.to_owned(), vec![add(SET_BONUS_2)]),
         (SET_BONUS_4.to_owned(), vec![add(SET_BONUS_4)]),
+        (ICE_GUN_ABILITY.to_owned(), vec![add(ICE_GUN_ABILITY)]),
     ];
 
     OpenConfigTable::from_files(vec![file.into_iter().collect()])
@@ -2116,7 +2140,23 @@ fn weapon_tables() -> WeaponTables {
         .zip(WEAPON_EXP_5_STAR_7_2)
         .map(|(level, exp)| WeaponLevelRow { level, required_exps: vec![0, 0, 0, 0, exp] })
         .collect();
-    let weapons = vec![dull_blade, aquila, favonius, psn_sword, bow, unfeedable];
+    // The shooter's row says crossbow, the weapon it is made with is a sword.
+    let crossbow = WeaponRow {
+        id: CROSSBOW,
+        weapon_type: WeaponType::SwordOneHand,
+        rank_level: 1,
+        ..Default::default()
+    };
+    let weapons = vec![
+        dull_blade, aquila, favonius, psn_sword, bow, unfeedable, crossbow,
+    ];
+    let ice_gun = TpsWeaponRow {
+        id: ICE_GUN,
+        gadget_id: GadgetId(50_016_001),
+        skill_affix: vec![224_001],
+    };
+    let ammunition =
+        [(1001, 2000), (1002, 90)].map(|(id, max_count)| TpsAmmunitionRow { id, max_count });
 
     WeaponTables {
         weapons: Table::from_rows("weapons", weapons).unwrap(),
@@ -2133,6 +2173,8 @@ fn weapon_tables() -> WeaponTables {
             vec![promote(11101), promote(11401), promote(11501), aquila_first],
         ),
         levels: Table::from_rows("weapon levels", levels).unwrap(),
+        tps_weapons: Table::from_rows("shooter weapons", vec![ice_gun]).unwrap(),
+        tps_ammunition: Table::from_rows("shooter ammunition", ammunition.into()).unwrap(),
     }
 }
 
@@ -2433,6 +2475,10 @@ fn const_rows() -> Vec<ConstValueRow> {
             &["1", "", "", "", "", ""],
         ),
         row("CONST_VALUE_PLAYER_PHLOGISTON_LIMIT", &["100"]),
+        row("CONST_VALUE_TPS_AVATAR_CONFIG_ID_MALE", &["10000134"]),
+        row("CONST_VALUE_TPS_AVATAR_CONFIG_ID_FEMALE", &["10000135"]),
+        row("CONST_VALUE_INIT_TPS_WEAPON_ID", &["224001"]),
+        row("CONST_VALUE_TPS_AVATAR_INIT_LEVEL", &["20"]),
     ]
 }
 

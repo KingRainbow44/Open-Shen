@@ -293,6 +293,7 @@ pub fn trigger(world: &mut World, player: Entity, trigger: QuestTrigger) {
         QuestTrigger::EnterDungeon { dungeon_id } => {
             set_unsettled(world, player, Some(dungeon_id));
             exec::run_held(world, player, dungeon_id);
+            exec::begin_dungeon_loans(world, player, dungeon_id);
         }
         QuestTrigger::FinishDungeon { dungeon_id } => {
             set_unsettled(world, player, None);

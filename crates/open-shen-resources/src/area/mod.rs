@@ -100,7 +100,9 @@ use crate::excel::item::miracle_ring::{MiracleRingDropRow, MiracleRingRow};
 use crate::excel::item::reliquary_dust::ReliquaryDustRules;
 use crate::excel::item::reliquary_lock::ReliquaryLockOptionRow;
 use crate::excel::item::reliquary_offer::{ReliquaryOfferPurchaseRow, ReliquaryOfferRules};
-use crate::excel::item::weapon::{WeaponCurveRow, WeaponLevelRow, WeaponPromoteRow, WeaponRow};
+use crate::excel::item::weapon::{
+    TpsAmmunitionRow, TpsWeaponRow, WeaponCurveRow, WeaponLevelRow, WeaponPromoteRow, WeaponRow,
+};
 use crate::excel::item::wisp_cage::WispCageRules;
 use crate::excel::item::{
     BuffRow, ConstValues, EquipAffixRow, FurnitureRow, MaterialRow, ReliquaryAffixRow,
@@ -342,6 +344,8 @@ const WEAPON_EXCEL: &str = "ExcelBinOutput/WeaponExcelConfigData.json";
 const WEAPON_CURVE_EXCEL: &str = "ExcelBinOutput/WeaponCurveExcelConfigData.json";
 const WEAPON_PROMOTE_EXCEL: &str = "ExcelBinOutput/WeaponPromoteExcelConfigData.json";
 const WEAPON_LEVEL_EXCEL: &str = "ExcelBinOutput/WeaponLevelExcelConfigData.json";
+const TPS_WEAPON_EXCEL: &str = "ExcelBinOutput/TpsWeaponExcelConfigData.json";
+const TPS_AMMUNITION_EXCEL: &str = "ExcelBinOutput/TpsAmmunitionExcelConfigData.json";
 const GADGET_EXCEL: &str = "ExcelBinOutput/GadgetExcelConfigData.json";
 const GATHER_EXCEL: &str = "ExcelBinOutput/GatherExcelConfigData.json";
 const GATHER_BUNDLE_EXCEL: &str = "ExcelBinOutput/GatherBundleExcelConfigData.json";
@@ -633,6 +637,9 @@ pub struct WeaponTables {
     pub promotes: MultiTable<WeaponPromoteRow>,
     /// Keyed by level.
     pub levels: Table<WeaponLevelRow>,
+    /// Read optionally, as `tps_ammunition`: a pack without them has no shooter.
+    pub tps_weapons: Table<TpsWeaponRow>,
+    pub tps_ammunition: Table<TpsAmmunitionRow>,
 }
 
 #[derive(Debug, Default)]
@@ -1366,6 +1373,8 @@ impl WeaponTables {
             curves: load.read_table(WEAPON_CURVE_EXCEL),
             promotes: MultiTable::from_rows(WEAPON_PROMOTE_EXCEL, promotes),
             levels: load.read_table(WEAPON_LEVEL_EXCEL),
+            tps_weapons: load.optional_table(TPS_WEAPON_EXCEL),
+            tps_ammunition: load.optional_table(TPS_AMMUNITION_EXCEL),
         };
 
         load.finish(tables)
@@ -1377,6 +1386,8 @@ impl WeaponTables {
             self.curves.len(),
             self.promotes.len(),
             self.levels.len(),
+            self.tps_weapons.len(),
+            self.tps_ammunition.len(),
         ]
     }
 }

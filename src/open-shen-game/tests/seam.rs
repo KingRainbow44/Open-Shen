@@ -7,7 +7,10 @@ use open_shen_ecs::persist::WorldRole;
 use open_shen_ecs::prelude::*;
 use open_shen_ecs::seam::{Equipment, EquippedBy};
 use open_shen_lua::{BlockGroupEntry, BossChestConfig, GadgetScript, GroupScript, InitConfig};
-use open_shen_player_core::avatar::{AddNotify, ObtainOutcome, obtain};
+use open_shen_player_core::avatar::trial::{self, GrantMode, TrialGrant, TrialId};
+use open_shen_player_core::avatar::{
+    AddNotify, ChooseAvatar, ObtainOutcome, by_guid_with_trials, obtain, shooter,
+};
 use open_shen_player_core::dungeon_records::dungeon_boss_chest_full;
 use open_shen_player_core::item::{
     ActionReason, BagLimits, EquipInit, ItemStacks, count, grant, grant_equipment,
@@ -24,9 +27,9 @@ use open_shen_resources::{
 };
 use open_shen_types::{
     AvatarId, BlockId, ClientSeq, ConfigId, DropId, DungeonId, EntityCategory, EntityId, GadgetId,
-    GroupId, Guid, ItemCount, ItemId, SceneId, Uid, UnixMillis, Vec2, Vec3,
+    GroupId, Guid, ItemCount, ItemId, MainQuestId, QuestId, SceneId, Uid, UnixMillis, Vec2, Vec3,
 };
-use open_shen_world_combat::FightProps;
+use open_shen_world_combat::{FightProps, set_hp_ratio};
 use open_shen_world_dungeon::{DungeonDef, DungeonScene};
 #[cfg(feature = "feature-tower")]
 use open_shen_world_dungeon::{TowerLevelPlan, TowerRun};
@@ -58,6 +61,7 @@ const NEAR: Vec3 = Vec3::new(2748.6, 194.6, -1719.0);
 /// Both wield one-handed swords, so either can wear the other's.
 const KAEYA: AvatarId = AvatarId(10000015);
 const BENNETT: AvatarId = AvatarId(10000032);
+const AETHER: AvatarId = AvatarId(10000005);
 /// Teyvat Fried Egg: revives a fallen avatar, so a living one refuses it.
 const FRIED_EGG: ItemId = ItemId(108300);
 /// Used on gain: 3 energy for a Cryo avatar, 1 for another, before the team ratios.
@@ -677,6 +681,51 @@ fn a_gained_energy_particle_fills_the_team_and_is_not_stored() {
     assert!(on_field > off_field, "{on_field} against {off_field}");
     assert!(off_field > 0.0);
     assert_eq!(field.held(CRYO_PARTICLE), 0);
+}
+
+/// An apple's flat heal.
+const APPLE_HP: f32 = 300.0;
+/// Main 7012 lends him before it fields the shooter.
+const LENT_TRAVELER: TrialId = TrialId(10072);
+
+#[test]
+fn an_apple_heals_a_lent_character_and_the_shooter() {
+    let Some(pack) = pack_dir() else { return };
+    let mut field = Field::new(&pack);
+    let player = field.player();
+    let aether = obtained(&mut field.world, player, AETHER);
+    let born = ChooseAvatar(field.guid(aether));
+    field.world.entity_mut(player).insert(born);
+    let by_quest = TrialGrant::Quest { main: MainQuestId(7012), quest: QuestId(701213) };
+    let lent = trial::grant(
+        &mut field.world,
+        player,
+        LENT_TRAVELER,
+        by_quest,
+        GrantMode::Force,
+    );
+    let shooter = shooter::give(&mut field.world, player);
+    field.settle();
+
+    for guid in [lent.unwrap(), shooter].map(Option::unwrap) {
+        let avatar = by_guid_with_trials(&field.world, player, guid).unwrap();
+        assert_ne!(avatar, aether);
+        set_hp_ratio(&mut field.world, avatar, 0.5);
+        field.settle();
+        let hurt = field.cur_hp(avatar);
+        field.grant(COST_ITEM, 1);
+
+        let used: UseItemRsp = field.request(UseItemReq {
+            guid: field.stack_guid(COST_ITEM).0,
+            count: 1,
+            target_guid: guid.0,
+            ..UseItemReq::default()
+        });
+
+        assert_eq!(used.retcode, Retcode::SUCC.0);
+        assert_eq!(field.held(COST_ITEM), 0);
+        assert_eq!(field.cur_hp(avatar), hurt + APPLE_HP);
+    }
 }
 
 #[cfg(feature = "feature-tower")]

@@ -615,7 +615,8 @@ named where the 7.2 key is obfuscated or absent (rule 3: until then the field re
   (empty names dropped), `leader_talent` and `skill_depot_ability_group` (7.2's
   `skillDepotAbilityGroup`, 056's `abilityGroup`). The id lists keep the dump's 0 slots, since a
   slot's position is its meaning (7.2 depot 10501's `skills` is `[30501, 30502, 0, 30506]`). The
-  special proud skill list (`LHFOOPMJHBN`) is not read (rule 3). `AvatarSkillRow`
+  special proud skill list (`LHFOOPMJHBN`) reads as `special_proud_skill_opens`, a proud skill
+  group and the quests it waits on. `AvatarSkillRow`
   `proud_skill_group_id`, `ability_name`, `cost_elem_type` (an `ElementType`), `cost_elem_val`
   (the energy skill's max energy, official `getMaxElemEnergy`) and `max_charge_num` (the
   `skill_map` charge count); `AvatarCostumeRow` `character_id`, `item_id` and `is_default`;

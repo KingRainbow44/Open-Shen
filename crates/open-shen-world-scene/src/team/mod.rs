@@ -12,7 +12,7 @@ use tracing::debug;
 use crate::aoi::{Eye, SceneSight, Visibility, set_visibility};
 use crate::authority::AuthorityRule;
 use crate::enter::ScenePresence;
-use crate::enter::membership::{reserve_weapon_ids, take_off_field};
+use crate::enter::membership::{reserve_gun_ids, reserve_weapon_ids, take_off_field};
 use crate::enter::transfer::Entering;
 use crate::entity::{
     Motion, SpawnId, SpawnSpec, Transform, VisionContext, despawn_entities, hide_avatar,
@@ -32,6 +32,10 @@ pub struct OnField {
     pub slot: u8,
     pub weapon_id: EntityId,
 }
+
+/// The entity ids of a fielded shooter's guns, in the order its scene info lists them.
+#[derive(Component, Clone, Debug, PartialEq, Eq)]
+pub struct GunIds(pub Vec<EntityId>);
 
 /// The avatar the player controls: the only one of its team shown in sight.
 #[derive(Component, Clone, Copy, Debug)]
@@ -512,6 +516,7 @@ fn field_joiners(
         world
             .entity_mut(*avatar)
             .insert((motion, OnField { slot: u8::MAX, weapon_id }));
+        reserve_gun_ids(world, scene, *avatar)?;
     }
 
     Ok(())

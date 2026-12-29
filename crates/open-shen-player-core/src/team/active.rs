@@ -11,7 +11,7 @@ use super::presets::{
     check_can_take_field, check_change_current, check_new_current, current_avatar, refresh_active,
 };
 use super::{TeamId, TeamPreset, TeamRules, Teams, lock, specified};
-use crate::avatar;
+use crate::avatar::{self, ShooterAvatar};
 use crate::event::{PlayerEventKind, emit_player};
 
 /// Which list `ActiveTeam` shows, ranked by `mode`.
@@ -687,6 +687,7 @@ fn is_avatar_of(world: &World, player: Entity, guid: Guid) -> bool {
         .and_then(|index| index.get(guid))
         .is_some_and(|avatar| {
             world.get::<Avatar>(avatar).is_some()
+                && world.get::<ShooterAvatar>(player) != Some(&ShooterAvatar(avatar))
                 && world.get::<ChildOf>(avatar).map(ChildOf::parent) == Some(player)
         })
 }

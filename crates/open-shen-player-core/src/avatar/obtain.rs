@@ -4,18 +4,23 @@ use open_shen_ecs::prelude::*;
 use open_shen_proto::game::{
     ActionReasonType, AddNoGachaAvatarCardNotify, AddNoGachaAvatarCardTransferItem, AvatarAddNotify,
 };
-use open_shen_resources::{AvatarTables, ProfilePictureUnlockType, QualityType, ResourcePack};
+use open_shen_resources::{
+    AvatarRow, AvatarTables, ProfilePictureUnlockType, QualityType, ResourcePack,
+};
 use open_shen_types::{AvatarId, Guid, ItemCount, ItemId, SkillDepotId};
 use tracing::{error, warn};
 
 use super::level::raise_to_level;
-use super::{AvatarCore, AvatarDepots, AvatarFetter, Roster, avatar_info, by_id, info, props};
+use super::{
+    AvatarCore, AvatarDepots, AvatarFetter, Roster, avatar_info, by_id, info, props, shooter,
+};
 use crate::basic::guid::next_guid;
 use crate::basic::profile;
 use crate::event::{PlayerEventKind, emit_player};
 use crate::item::{EquipInit, grant, grant_equipment};
 use crate::team;
 
+const FIRST_LEVEL: u32 = 1;
 const RARE_GROWTH_PARAM: &str = "CONST_VALUE_RARE_GROWTH_PARAM";
 
 #[derive(Debug, PartialEq, Eq)]
@@ -27,7 +32,7 @@ pub enum ObtainOutcome {
     Converted {
         items: Vec<ItemCount>,
     },
-    /// No avatar row for the id.
+    /// No avatar row for the id, or the shooter's, which only `shooter::give` gives.
     Unknown,
     /// No guid left for this player, the guid is taken, or the initial weapon was not granted.
     Failed,
@@ -67,37 +72,19 @@ fn obtain_by_card(
         return ObtainOutcome::Unknown;
     };
 
+    if shooter::is_shooter_id(&data, avatar_id) {
+        warn!("avatar {} is only a quest's to give", avatar_id.0);
+        return ObtainOutcome::Unknown;
+    }
+
     if by_id(world, player, avatar_id).is_some() {
         return convert_duplicate(world, player, avatar_id, card, reason);
     }
 
-    let Some(guid) = next_guid(world, player) else {
+    let Some((avatar, guid)) = create(world, player, row, FIRST_LEVEL) else {
         return ObtainOutcome::Failed;
     };
 
-    let Some(avatar) = spawn_avatar(world, player, guid, avatar_id) else {
-        return ObtainOutcome::Failed;
-    };
-
-    let born = world.resource::<WallClock>().now();
-    world.entity_mut(avatar).insert((
-        Avatar { avatar_id },
-        AvatarCore { level: 1, exp: 0, promote_level: 0, born },
-        fresh_depots(&data, row.skill_depot_id),
-        AvatarFetter::default(),
-    ));
-    // Fails without its initial weapon.
-    let Some(weapon) = grant_initial_weapon(world, player, row.initial_weapon) else {
-        error!(
-            "avatar {} not obtained without its initial weapon",
-            avatar_id.0
-        );
-        world.despawn(avatar);
-
-        return ObtainOutcome::Failed;
-    };
-
-    wear_initial_weapon(world, avatar, weapon);
     register_avatar(world, player, avatar, avatar_id);
 
     if notify == AddNotify::Send {
@@ -111,6 +98,41 @@ fn obtain_by_card(
     );
 
     ObtainOutcome::Created { guid }
+}
+
+/// Spawns an avatar at `level` in its initial weapon, in no roster yet.
+///
+/// Fails without that weapon.
+pub(super) fn create(
+    world: &mut World,
+    player: Entity,
+    row: &AvatarRow,
+    level: u32,
+) -> Option<(Entity, Guid)> {
+    let guid = next_guid(world, player)?;
+    let avatar = spawn_avatar(world, player, guid, row.id)?;
+
+    let data = world.resource::<GameData>().0.clone();
+    let born = world.resource::<WallClock>().now();
+    world.entity_mut(avatar).insert((
+        Avatar { avatar_id: row.id },
+        AvatarCore { level, exp: 0, promote_level: 0, born },
+        fresh_depots(&data, row.skill_depot_id),
+        AvatarFetter::default(),
+    ));
+    let Some(weapon) = grant_initial_weapon(world, player, row.initial_weapon) else {
+        error!(
+            "avatar {} not obtained without its initial weapon",
+            row.id.0
+        );
+        world.despawn(avatar);
+
+        return None;
+    };
+
+    wear_initial_weapon(world, avatar, weapon);
+
+    Some((avatar, guid))
 }
 
 /// Spawns the avatar object, logging the failure.
@@ -227,7 +249,7 @@ fn wear_initial_weapon(world: &mut World, avatar: Entity, weapon: Entity) {
     world.entity_mut(weapon).insert(EquippedBy(avatar));
 }
 
-fn send_add_notify(world: &mut World, player: Entity, avatar: Entity, is_in_team: bool) {
+pub(super) fn send_add_notify(world: &mut World, player: Entity, avatar: Entity, is_in_team: bool) {
     let (Some(uid), Some(info)) = (
         world.get::<PlayerUid>(player).map(|uid| uid.0),
         avatar_info(world, avatar),
