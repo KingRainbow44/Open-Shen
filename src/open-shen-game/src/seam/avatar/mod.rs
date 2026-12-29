@@ -10,7 +10,7 @@ use open_shen_ecs::prelude::{Entity, HandlerCtx, PlayerIndex, Registrar, World, 
 use open_shen_player_core::avatar::fetter::{FetterFact, refresh_related};
 use open_shen_player_core::avatar::{
     AvatarCore, WorldAvatarView, avatar_info, by_guid, change_element, check_change_element,
-    level_prop_pair, notify_skill_info, skill_info_notify,
+    level_prop_pair, notify_skill_info, open_special_prouds, skill_info_notify,
 };
 use open_shen_player_core::event::{PlayerEvent, PlayerEventKind};
 use open_shen_player_quest::event::{ParentQuestStateChanged, QuestStateChanged};
@@ -59,6 +59,7 @@ pub(super) fn register(r: &mut Registrar) {
     r.on_event(skill_info_after_entry);
     r.on_event(affix_cooldowns_after_entry);
     r.on_event(fetters_after_quest);
+    r.on_event(special_prouds_after_quest);
     r.on_event(fetters_after_parent_quest);
     r.on_event(hp_full_after_level_up);
     r.on_notify(change_element_type);
@@ -88,6 +89,16 @@ fn fetters_after_quest(world: &mut World, event: &QuestStateChanged) {
     }
     if let Some(player) = world.resource::<PlayerIndex>().get(event.uid) {
         refresh_related(world, player, FetterFact::Quest(event.quest_id));
+    }
+}
+
+/// Opens the special proud skills tied to a quest once it finishes.
+fn special_prouds_after_quest(world: &mut World, event: &QuestStateChanged) {
+    if event.state != QuestState::Finished {
+        return;
+    }
+    if let Some(player) = world.resource::<PlayerIndex>().get(event.uid) {
+        open_special_prouds(world, player, event.quest_id);
     }
 }
 

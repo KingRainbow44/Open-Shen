@@ -55,7 +55,8 @@ and info hooks, and the moderation callout.
   (`fill_info_props`), and the same life state alone for
   player-core's expedition check. Both use `appear_map`, so ability buffs
   stay out but for max HP and max energy, as official. `DamageHooks::avatar_level`: the
-  avatar's level from `AvatarCore`, for world-combat's damage recompute. On player-core's
+  avatar's level from `AvatarCore`, for world-combat's damage recompute. A finished quest refreshes
+  the fetters and opens the special proud skills that waited on it. On player-core's
   `AvatarLevelUp` and `AvatarPromoted` it fills a living, summed avatar's HP (official
   `setCurHpFull`). The `InfoHooks::avatar_entered` hook: player-core's `notify_skill_info` for
   each avatar joining a
@@ -216,7 +217,8 @@ and info hooks, and the moderation callout.
   bounty monster spawned in the main scene, removed, its `MonsterDied` to
   `natlan::bounty::on_monster_killed`).
 - `exploration/material_hint.rs`: With feature-exploration and world-gadget, "Go to collect":
-  `MaterialHintReq` answered with the item's areas in `MaterialHintNotify`, sent again as `Gathered`
+  `MaterialHintReq` answered with the item's areas in `MaterialHintNotify` (the player's scene, then
+  the main world, another only for an item the main world never grows), sent again as `Gathered`
   empties them.
 - `exploration/mod.rs`: Explore points from `ChestOpened`, `Gathered`, temple `GadgetInteracted` and
   items obtained in an owned domain, `GetInvestigationMonsterReq` (with a group's next refresh,
