@@ -11,7 +11,7 @@ use open_shen_feature_match::match_state::{
     MatchTarget, RemoveReason, on_member_joined, on_member_left, on_team_started,
 };
 use open_shen_feature_match::request::{
-    CancelMatch, ConfirmMatch, MatchPlayer, MultiReply, ReportMatchMember, StartMatch,
+    CancelMatch, CoOpCheck, ConfirmMatch, MatchPlayer, MultiReply, ReportMatchMember, StartMatch,
     SyncMatchUnit, on_match_reply,
 };
 use open_shen_protobuf::Message;
@@ -32,7 +32,7 @@ use tracing::{debug, warn};
 use super::calls;
 #[cfg(feature = "feature-gcg")]
 use super::gcg::match_deck as card_game_deck;
-use super::mp::blacklist;
+use super::mp::{blacklist, own_scene_open};
 use crate::coop::{PlayerJoinedWorld, PlayerLeftWorld, has_pre_entered};
 use crate::runtime::RuntimeEnv;
 
@@ -45,6 +45,10 @@ static FAILURES: AtomicU32 = AtomicU32::new(0);
 struct StartedPools(HashMap<Uid, u32>);
 
 pub(crate) fn register(r: &mut Registrar) {
+    r.init_world(|world, _| {
+        world.insert_resource(CoOpCheck { check: Some(own_scene_open) });
+    });
+
     r.on_intent(start_match);
     r.on_intent(cancel_match);
     r.on_intent(confirm_match);
@@ -557,6 +561,8 @@ mod tests {
     use std::sync::Arc;
 
     use open_shen_ecs::prelude::Registry;
+    use open_shen_feature_match::request::check_start;
+    use open_shen_proto::game::{MatchType, PlayerStartMatchReq};
     use open_shen_transport::proto::{
         MatchAgreed, MatchDismissed, MatchGuestAgreed, MatchGuestOffered, MatchHost, MatchRemoved,
         MatchRequeued, MatchStarted, MatchTeamConfirm, MatchTeamFormed,
@@ -645,6 +651,30 @@ mod tests {
         coop::player(&mut world, &registry, coop::HOST, SceneKind::BigWorld);
 
         (registry, world)
+    }
+
+    #[test]
+    fn a_player_in_a_closed_scene_starts_no_match_until_its_quest_opens_it() {
+        let mut registrar = Registrar::new();
+        registrar.add(open_shen_feature_match::PLUGIN);
+        coop::add_game(&mut registrar);
+        let registry = Arc::new(registrar.finish().unwrap());
+        let mut world = coop::world(&registry, coop::HOST);
+        let host = coop::player(&mut world, &registry, coop::HOST, SceneKind::BigWorld);
+        coop::into_firmament(&mut world, host);
+        crate::seam::refresh_facts(&mut world);
+        let unknown_dungeon = PlayerStartMatchReq {
+            match_type: MatchType::DUNGEON,
+            ..PlayerStartMatchReq::default()
+        };
+
+        let closed = check_start(&world, host, &unknown_dungeon);
+        coop::open_firmament(&mut world, host);
+        let opened = check_start(&world, host, &unknown_dungeon);
+
+        let locked = Retcode::MP_SCENE_MP_IS_LOCKED_FIRMAMENT;
+        assert_eq!(closed, Err(locked.into()));
+        assert_eq!(opened, Err(Retcode::FAIL.into()));
     }
 
     #[test]

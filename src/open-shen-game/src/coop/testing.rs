@@ -10,13 +10,16 @@ use open_shen_ecs::prelude::{
 };
 use open_shen_player_core::basic::props::PlayerProp;
 use open_shen_player_core::basic::set_prop;
+use open_shen_player_quest::exec::state::ExecState;
 use open_shen_proto::game::{
     EnterSceneDoneReq, EnterSceneReadyReq, EnterType, JoinPlayerSceneReq, MpSettingType,
     PlayerApplyEnterMpReq, PlayerLoginReq, PostEnterSceneReq, SceneInitFinishReq,
     SetPlayerBornDataReq, VisionType, WorldDataNotify, prop_value,
 };
 use open_shen_proto::{MessageKind, Packet};
-use open_shen_resources::{AvatarTables, OpenStateRow, ScenePoints, SceneRow, SceneTables, Table};
+use open_shen_resources::{
+    AvatarTables, OpenStateRow, SceneMpType, ScenePoints, SceneRow, SceneTables, Table,
+};
 use open_shen_transport::proto::{
     LocatePlayersReq, LocatePlayersRsp, PlayerLocation as Located, PlayerPresence, SavePlayerRsp,
     SaveResult, TransferTarget, TunnelSessionOpen,
@@ -195,6 +198,40 @@ pub(crate) fn into_dungeon(world: &mut World, player: Entity, kind: DungeonKind)
     let scene = world.spawn(DungeonScene::new(def, HOST, None)).id();
     let presence = ScenePresence { scene, scene_id, kind: SceneKind::Dungeon };
     world.entity_mut(player).insert(presence);
+}
+
+pub(crate) const SINGLE_PLAYER_ROOM: SceneId = SceneId(1068);
+
+/// Stands `player` in the pack's only scene, a big world one closed as `mp_type` says.
+pub(crate) fn into_scene(world: &mut World, player: Entity, id: SceneId, mp_type: SceneMpType) {
+    let row = SceneRow {
+        id,
+        scene_type: SceneType::World,
+        mp_type,
+        ..SceneRow::default()
+    };
+
+    let mut pack = fixture_pack();
+    pack.set_scene(SceneTables {
+        scenes: Table::from_rows("scenes", vec![row]).unwrap(),
+        ..SceneTables::default()
+    });
+    world.resource_mut::<GameData>().0 = Arc::new(pack);
+    world.get_mut::<ScenePresence>(player).unwrap().scene_id = id;
+}
+
+pub(crate) const FIRMAMENT: SceneId = SceneId(103);
+
+/// Stands `player` in the Firmament, closed to co-op until `open_firmament`.
+pub(crate) fn into_firmament(world: &mut World, player: Entity) {
+    into_scene(world, player, FIRMAMENT, SceneMpType::SingleUntilUnlocked);
+}
+
+pub(crate) fn open_firmament(world: &mut World, player: Entity) {
+    world.entity_mut(player).insert(ExecState {
+        co_op_scenes: BTreeSet::from([FIRMAMENT]),
+        ..ExecState::default()
+    });
 }
 
 pub(crate) const DUNGEON_SCENE: SceneId = SceneId(1001);

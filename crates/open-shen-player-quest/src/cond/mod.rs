@@ -531,7 +531,7 @@ mod tests {
         QuestExecType::InactiveActivityCondState,
     ];
 
-    const RECOVERED_EXECS: [QuestExecType; 52] = [
+    const RECOVERED_EXECS: [QuestExecType; 54] = [
         QuestExecType::ShowMapLayerGroup,
         QuestExecType::ClearVehicle,
         QuestExecType::ClearFeatureTagVehicle,
@@ -584,6 +584,8 @@ mod tests {
         QuestExecType::LockDungeonMirrorAvatarTeam,
         QuestExecType::ChangeSceneTag,
         QuestExecType::BatchChangeMapArea,
+        QuestExecType::UniqueRandomQuestVar,
+        QuestExecType::UnlockSceneMp,
     ];
 
     const TALK_EXECS: [QuestExecType; 4] = [

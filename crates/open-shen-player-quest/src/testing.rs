@@ -31,9 +31,10 @@ use open_shen_resources::{
     QuestEventsGivingRow, QuestEventsRow, QuestExec, QuestExecType, QuestGlobalVarRow, QuestGuide,
     QuestResCollectionRow, QuestShowType, QuestTables, QuickLaunchRow, RandomElemRow,
     RandomEntranceRow, RandomQuestCond, RandomQuestContent, RandomQuestElem, RandomQuestRow,
-    RandomTemplateRow, ResourcePack, RewardControlRow, RewardRow, ScenePoint, ScenePointKind,
-    ScenePoints, SceneRow, SceneTables, SceneTagRow, SubQuestRow, Table, TpsWeaponRow,
-    TransPointType, TribalChapterRow, TypeName, WeaponTables, WorldAreaRow, WorldAreaType,
+    RandomTemplateRow, ResourcePack, RewardControlRow, RewardRow, SceneMpType, ScenePoint,
+    ScenePointKind, ScenePoints, SceneRow, SceneTables, SceneTagRow, SubQuestRow, Table,
+    TpsWeaponRow, TransPointType, TribalChapterRow, TypeName, WeaponTables, WorldAreaRow,
+    WorldAreaType,
 };
 use open_shen_types::{
     AvatarId, ChapterId, ClientSeq, ConfigId, DungeonId, ElementType, ItemCount, ItemId, ItemType,
@@ -48,7 +49,7 @@ use crate::{
         GadgetGivingChanged, MainCoopSaved, MainCoopVarSet, ParentQuestStateChanged,
         PersonalLineUnlocked, QuestStateChanged,
     },
-    exec::{ExecCx, ExecError, ExecHandler, set_glasses_chat_progress},
+    exec::{ExecCx, ExecError, ExecHandler, co_op::unlock_scene_mp, set_glasses_chat_progress},
     focus::OPEN_STATE_QUEST_FOCUS,
     gate::Gate,
     gate::handler::ACTIVITY,
@@ -214,6 +215,8 @@ const DUNGEON_MAIN: MainQuestId = MainQuestId(914);
 /// Accepted once `DUNGEON_QUEST` finished and the level cond holds, and finishes on dungeon 1001.
 pub(crate) const DUNGEON_AFTER: QuestId = QuestId(91501);
 const DUNGEON_AFTER_MAIN: MainQuestId = MainQuestId(915);
+/// Closed to co-op until `GRANT_STEP` opens it.
+pub(crate) const FIRMAMENT: SceneId = SceneId(103);
 pub(crate) const DAILY_DUNGEON: DungeonId = DungeonId(5001);
 pub(crate) const WEEKLY_DUNGEON: DungeonId = DungeonId(5002);
 /// Accepted only by a GM: its begin exec grants `TRIAL`, as 20101's 2010102 grants trial 11.
@@ -505,7 +508,7 @@ pub(crate) const LOOP_LAST: QuestId = QuestId(99703);
 pub(crate) const GRANT_MAIN: MainQuestId = MainQuestId(981);
 /// Order 1: opens `GRANTED`, `REOPENED` and `TOGGLED`, closes `CLOSED`, sets `REFRESH_VAR` to 7.
 ///
-/// Opens `GLASSES_TOPIC` too.
+/// Opens `GLASSES_TOPIC` too, and `FIRMAMENT` to co-op.
 pub(crate) const GRANT_STEP: QuestId = QuestId(98101);
 /// Order 2, ends the parent: closes `TOGGLED`.
 pub(crate) const GRANT_END: QuestId = QuestId(98102);
@@ -3114,6 +3117,11 @@ fn grant_subs(state: &dyn Fn(QuestId, QuestState) -> Vec<QuestCond>) -> Vec<SubQ
         exec(QuestExecType::SetQuestGlobalVar, [var.as_str(), value])
     };
 
+    let co_op_scene = QuestExec {
+        kind: TypeName::Known(QuestExecType::UnlockSceneMp),
+        params: vec![FIRMAMENT.0.to_string().into()],
+    };
+
     let glasses_topic = || {
         let topic = GLASSES_TOPIC.to_string();
         exec(
@@ -3130,6 +3138,7 @@ fn grant_subs(state: &dyn Fn(QuestId, QuestState) -> Vec<QuestCond>) -> Vec<SubQ
         set_open_state(TOGGLED, "1"),
         refresh_var("7"),
         glasses_topic(),
+        co_op_scene,
     ];
 
     let mut end = sub(GRANT_END, GRANT_MAIN, 2, gm_only());
@@ -3341,6 +3350,10 @@ fn scene_tables() -> SceneTables {
     let scene = |id, scene_type| SceneRow { id: SceneId(id), scene_type, ..SceneRow::default() };
     let scenes = vec![
         scene(3, SceneType::World),
+        SceneRow {
+            mp_type: SceneMpType::SingleUntilUnlocked,
+            ..scene(FIRMAMENT.0, SceneType::World)
+        },
         scene(1080, SceneType::Room),
         scene(2001, SceneType::HomeWorld),
         scene(20299, SceneType::Dungeon),
@@ -3466,6 +3479,12 @@ static EXECS: &[ExecHandler] = &[
         needs: Needs::Core,
         provenance: Provenance::Official,
         run: set_global,
+    },
+    ExecHandler {
+        kind: QuestExecType::UnlockSceneMp,
+        needs: Needs::Core,
+        provenance: Provenance::Recovered,
+        run: unlock_scene_mp,
     },
     ExecHandler {
         kind: QuestExecType::SetTpsGlassesChatProgress,

@@ -69,7 +69,7 @@ pub fn check_invite(
         return check_skip_match(world, player, play_id).map_err(StartRefusal::from);
     }
 
-    request::check_availability(world, player)
+    request::check_co_op(world, player)
         .map_err(|retcode| StartRefusal { retcode, wrong_uid: Some(uid) })
 }
 
@@ -157,7 +157,7 @@ fn end_invite_flow(world: &mut World, owner: Entity, uid: Uid, play_id: u32, is_
         return;
     }
 
-    if let Err(retcode) = request::check_availability(world, owner) {
+    if let Err(retcode) = request::check_co_op(world, owner) {
         debug!("scene play {play_id}: {uid}'s match refused ({retcode:?})");
         return;
     }

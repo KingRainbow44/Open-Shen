@@ -50,6 +50,7 @@ const PARENT_EXEC_QUEST: QuestId = QuestId(0);
 const RECORD_EXECS: &[QuestExecType] = &[
     QuestExecType::SetTpsGlassesChatProgress,
     QuestExecType::ChangePlayerTrainFigureSgv,
+    QuestExecType::UnlockSceneMp,
 ];
 
 /// What happens once the counters moved.
@@ -1447,12 +1448,14 @@ mod tests {
         content::CONTENTS,
         daily::{DailyTask, DailyTasks},
         exec::EXECS,
+        exec::co_op,
         exec::{ExecCx, ExecError, ExecHandler},
         gate::handler::{Handlers, Needs, Provenance},
         pages::glasses_chat,
         persist::{from_bin, to_bin},
         scripts::rewind::{PendingRewindMove, take_rewind_move},
         scripts::{AvatarScript, ParentQuestScript, QuestScript, ScriptPoint},
+        testing::FIRMAMENT,
         testing::GLASSES_TOPIC,
         testing::{
             AFTER_FAIL, ARRIVAL_QUEST, BLOCKED_QUEST, BOUNCE_BACK, BOUNCE_STEP, BOUNCE_VAR,
@@ -1821,6 +1824,20 @@ mod tests {
         let topics = burst.data.unwrap().topic_list;
         assert!(before_burst.is_empty());
         assert_eq!((topics.len(), topics[0].topic_id), (1, GLASSES_TOPIC));
+    }
+
+    #[test]
+    fn login_opens_the_co_op_scene_of_a_step_finished_before_only_in_the_burst() {
+        let mut harness = Harness::new();
+        grant_parent(&mut harness, ParentQuestState::Finished, &[]);
+        harness.login();
+        let before_burst = of::<wire::SceneMpUnlockNotify>(&harness.sent());
+
+        co_op::notify_all(&mut harness.world, harness.player);
+
+        let burst: wire::SceneMpUnlockNotify = harness.only_sent();
+        assert!(before_burst.is_empty());
+        assert_eq!(burst.unlocked_scene_id_list, [FIRMAMENT.0]);
     }
 
     #[test]

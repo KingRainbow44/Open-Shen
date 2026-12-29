@@ -58,6 +58,8 @@ pub struct ExecState {
     pub train_figures: BTreeSet<u32>,
     /// When the Damselette's blessing ends, 0 for none.
     pub moon_blessing_until: UnixMillis,
+    /// Scenes closed to co-op until a quest opened them.
+    pub co_op_scenes: BTreeSet<SceneId>,
 }
 
 /// The last wish made, still running its cooldown once it came true.
@@ -250,6 +252,7 @@ pub(crate) fn to_bin(state: &ExecState) -> ExecStateBin {
         misc_names: state.misc_names.clone().into_iter().collect(),
         train_figures: state.train_figures.iter().copied().collect(),
         moon_blessing_until_ms: state.moon_blessing_until.0,
+        co_op_scenes: state.co_op_scenes.iter().map(|scene| scene.0).collect(),
         ..Default::default()
     }
 }
@@ -296,6 +299,7 @@ pub(crate) fn from_bin(bin: ExecStateBin) -> ExecState {
         misc_names: bin.misc_names.into_iter().collect(),
         train_figures: bin.train_figures.into_iter().collect(),
         moon_blessing_until: UnixMillis(bin.moon_blessing_until_ms),
+        co_op_scenes: bin.co_op_scenes.into_iter().map(SceneId).collect(),
     }
 }
 
@@ -407,6 +411,7 @@ mod tests {
             misc_names: BTreeMap::from([(2, "Pebble".to_owned())]),
             train_figures: BTreeSet::from([2, 18]),
             moon_blessing_until: UnixMillis(1_795_608_000_000),
+            co_op_scenes: BTreeSet::from([SceneId(103)]),
         };
 
         let mut bytes = Vec::new();

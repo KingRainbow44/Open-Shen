@@ -4071,3 +4071,25 @@ under its own feature (QST-214 for `PRESENT_AT_SPECIFIC_SCENE`, and so on).
     Both are set with every phase now (ACC-191).
   - Open: the end time has no base name in `TeamMoonPhaseChangeNotify`, so the client shows neither the
     popup nor the time left.
+- [12-29-2026] (12:25:00) The five execs of the 7.3 data without a handler. Two are built, three stay out. Addresses
+  are the 7.3 client's.
+  - `UNLOCK_SCENE_MP` (`["103"]`, step 7609623): (D) scene 103 is the only one with `mpType`
+    `SCENE_MP_DEFAULT_SINGLE_CAN_UNLOCK_MP`. (C) Its map page asks `FKNNMLFGEPI` (0x717F990): in co-op the host can't
+    travel to such a scene unless the list of `SceneMpUnlockNotify` (27304) holds it, and each notify replaces the list.
+    (C) The client's texts for 1274 (`MP_SCENE_MP_IS_LOCKED_FIRMAMENT`, the player's own scene) and 1275 (`MP_HOST_...`,
+    the host's) say co-op is unavailable in this area until "A Long Day in the Mountains" is completed, so it is closed
+    to joiners too, not with scene 1068's 1248. (I) Which answers carry 1274. Design: `ExecState` keeps the scenes, the
+    exec is one of the record execs a login runs again, the burst carries the list. Tested: the write, the refusal,
+    the login, the join check. The client's side is checked in-game (MP-78).
+  - `UNIQUE_RANDOM_QUEST_VAR` (`["1,2,3", "1", "6"]`, step 2503601): (D) each of the three vars picks one of six
+    talks, by the values 1 to 6, so both ends count. (I) No two are alike, by the name, or Keita would tell the
+    same story twice. Without it the vars stay 0, no talk follows, and commission 44100 never ends.
+  - `SET_LIMIT_REGION_STATE` (`["31001001", "0"]`, step 1504301), not built: (C) a region with share type
+    `CREATOR` is in force only while `limited_region_info` lists it (unnamed in 7.3: field 10 of
+    `PlayerWorldSceneInfo`, 12 of `SceneDataNotify`, 1606 of `PlayerEnterSceneNotify`; read at 0xD6E8F00). We never
+    send that list, so the region is already off, which is all this step asks for. It is worth building only with the
+    other five such regions, all of scene 100.
+  - `ENTER_AQUARIUM_DIVING_DUNGEON` (7470001) and `ADD_ALCHEMY_SIM_CROP` (4014402, 4016001), not built: activities
+    2049 and 2029 are over and nothing here runs their dungeons, farm or shop.
+  - "Open Door" (option 944 in scene 20180) needs no script function: its group raises the key `220180009` or
+    `220180010`, which fails 801401 or 801501, and the client's script of that step asks for the dungeon itself.

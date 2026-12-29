@@ -156,7 +156,8 @@ The game server: world tasks, login and save, offline operations.
   at once when its own is older, so a new world's login burst already sees the running season),
   the co-op directory publish (`mp.rs`:
   each owner's `MpListingBin` at login, on change and every 60 s while official
-  `checkMpSceneEnterable` passes as built (1248 for a single player scene first), held
+  `checkMpSceneEnterable` passes as built (1248 for a single player scene first, then 1275 for
+  one still closed to co-op, `in_closed_scene`), held
   unrefreshed on `NO_ENTER` whatever fails after,
   unlisted on any other failure (1210 while held for reconnect with no session, 1215 only when
   bound for another owner's world, 1235 while a draft invite is out, and with world-play 1227
@@ -168,7 +169,8 @@ The game server: world tasks, login and save, offline operations.
   executors, durable
   append and offline op relay
   (`mail/mod.rs`), the mailbox executors (`mail/mailbox.rs`, mailed equipment shown at the levels
-  its grant gives), with feature-match registered the match
+  its grant gives), with feature-match registered its
+  `CoOpCheck` hook (`own_scene_open`) and the match
   intent executors on the partition of the unit's match id (its match state's target, else its
   last start's; with `feature-gcg` a card game start runs 074's
   `check_can_match` and carries its seat, a refused or timed out card game match is punished and

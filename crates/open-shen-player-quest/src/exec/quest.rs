@@ -156,6 +156,29 @@ pub(super) fn random_closed_quest_var(cx: &mut ExecCx, exec: &QuestExec) -> Resu
     set_var(cx, index, value as i32)
 }
 
+/// Recovered: `"1,2,3"` between `1` and `6`, both included, and no two vars alike.
+pub(super) fn unique_random_quest_var(cx: &mut ExecCx, exec: &QuestExec) -> Result<(), ExecError> {
+    let params = ExecParams::of(exec);
+    let indexes = params.list(0, &[','])?;
+    let mut values: Vec<u32> = (params.u32(1)?..=params.u32(2)?).collect();
+    if values.len() < indexes.len() {
+        return Err(params.bad(2, "a value for each var"));
+    }
+
+    let mut rng = cx.world.resource_mut::<WorldRng>();
+    let mut writes = Vec::with_capacity(indexes.len());
+    for index in indexes {
+        let drawn = rng.below(values.len() as u32) as usize;
+        writes.push(VarWrite {
+            index: index as usize,
+            value: values.swap_remove(drawn) as i32,
+            op: VarOp::Set,
+        });
+    }
+
+    write_quest_vars(cx.world, cx.player, cx.main, &writes).map_err(ExecError::Refused)
+}
+
 /// Both ends included, reversed ends swapped.
 fn random_between(rng: &mut WorldRng, first: u32, second: u32) -> u32 {
     rng.range(first.min(second)..=first.max(second))
@@ -461,6 +484,34 @@ mod tests {
 
         assert_eq!(open, BTreeSet::from([1, 2]));
         assert_eq!(closed, BTreeSet::from([1, 2, 3]));
+    }
+
+    #[test]
+    fn unique_random_quest_vars_differ_and_reach_both_ends() {
+        let mut harness = Harness::with_live_quest();
+        let mut drawn = BTreeSet::new();
+
+        for _ in 0..100 {
+            let params = &["1,2,3", "1", "6"];
+            run_exec(&mut harness, QUEST, MAIN, unique_random_quest_var, params).unwrap();
+            let values =
+                [1, 2, 3].map(|var| quest_var(&harness.world, harness.player, MAIN, var).unwrap());
+            assert_eq!(BTreeSet::from(values).len(), 3);
+            drawn.extend(values);
+        }
+
+        assert_eq!(drawn, BTreeSet::from([1, 2, 3, 4, 5, 6]));
+    }
+
+    #[test]
+    fn unique_random_quest_vars_need_a_value_each() {
+        let mut harness = Harness::with_live_quest();
+
+        let params = &["1,2,3", "1", "2"];
+        let short = run_exec(&mut harness, QUEST, MAIN, unique_random_quest_var, params);
+
+        assert!(matches!(short, Err(ExecError::BadParam { index: 2, .. })));
+        assert_eq!(quest_var(&harness.world, harness.player, MAIN, 1), Some(0));
     }
 
     #[test]

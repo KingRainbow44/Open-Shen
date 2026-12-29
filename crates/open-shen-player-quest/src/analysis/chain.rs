@@ -493,7 +493,9 @@ impl Writers {
                 | QuestExecType::RandomQuestVar
                 | QuestExecType::RandomClosedQuestVar,
             ) => params.u32(0).map(|index| vec![index]),
-            Some(QuestExecType::BatchSetQuestVar) => params.list(0, &[',']),
+            Some(QuestExecType::BatchSetQuestVar | QuestExecType::UniqueRandomQuestVar) => {
+                params.list(0, &[','])
+            }
             Some(QuestExecType::ActiveItemGiving) => {
                 if let Ok(giving) = params.u32(0) {
                     self.givings.insert(giving);
@@ -1858,6 +1860,7 @@ fn declines(tables: &QuestTables, step: QuestId) -> bool {
                 | QuestExecType::BatchSetQuestVar
                 | QuestExecType::RandomQuestVar
                 | QuestExecType::RandomClosedQuestVar
+                | QuestExecType::UniqueRandomQuestVar
                 | QuestExecType::SetQuestGlobalVar
                 | QuestExecType::IncQuestGlobalVar
                 | QuestExecType::DecQuestGlobalVar

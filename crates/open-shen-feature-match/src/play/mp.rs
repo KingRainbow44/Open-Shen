@@ -129,7 +129,7 @@ pub fn check_invite(
     let checked = if is_skip_match {
         check_skip_match(world, player, play_id)
     } else {
-        request::check_availability(world, player)
+        request::check_co_op(world, player)
     };
 
     checked.map_err(|retcode| StartRefusal { retcode, wrong_uid: Some(uid) })
@@ -234,7 +234,7 @@ fn start_play(
         return Retcode::SUCC;
     }
 
-    if let Err(retcode) = request::check_availability(world, owner) {
+    if let Err(retcode) = request::check_co_op(world, owner) {
         return retcode;
     }
 

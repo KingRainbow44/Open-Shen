@@ -29,6 +29,7 @@ use super::apply::after;
 use super::chat::{Hint, hint};
 use super::judge::{MAX_WORLD_PLAYERS, host_takes_guests};
 use super::{CoopTimes, PlayerJoinedWorld, Target};
+use crate::multi::mp::in_closed_scene;
 use crate::runtime::{RuntimeEnv, WorldHandle, WorldKey, defer};
 use crate::save::{LeaveReason, leave_world};
 
@@ -388,6 +389,10 @@ pub(crate) fn rejoin(world: &mut World, player: Entity) -> Option<Arrival> {
     }
 
     let host = world.resource::<PlayerIndex>().get(owner)?;
+    if in_closed_scene(world, host) {
+        return None;
+    }
+
     let guest = world.get::<PlayerUid>(player)?.0;
     let dest = match char_amusement_dest(world, host, guest) {
         Some(dest) => dest.ok()?,
@@ -966,6 +971,33 @@ mod tests {
         single_player_scene(&mut world, testing::DUNGEON_SCENE);
         world.entity_mut(host).remove::<ScenePresence>();
         assert_eq!(host_admits(&mut world, GUEST).map(|_| ()), single);
+    }
+
+    #[test]
+    fn a_host_that_entered_a_closed_scene_since_the_apply_fails_the_join() {
+        let (_, mut world, host) = host_world();
+        allow(&mut world, GUEST, NOW.0 + 60_000);
+        testing::into_firmament(&mut world, host);
+
+        let closed = host_admits(&mut world, GUEST).map(|_| ());
+        testing::open_firmament(&mut world, host);
+
+        assert_eq!(closed, Err(Retcode::MP_HOST_SCENE_MP_IS_LOCKED_FIRMAMENT));
+        assert!(host_admits(&mut world, GUEST).is_ok());
+    }
+
+    #[test]
+    fn a_guests_relogin_before_its_first_entry_does_not_arrive_in_a_closed_scene() {
+        let (registry, mut world, host) = host_world();
+        let guest = testing::player(&mut world, &registry, GUEST, SceneKind::BigWorld);
+        world.entity_mut(guest).remove::<ScenePresence>();
+        testing::into_firmament(&mut world, host);
+
+        let closed = rejoin(&mut world, guest);
+        testing::open_firmament(&mut world, host);
+
+        assert_eq!(closed, None);
+        assert!(rejoin(&mut world, guest).is_some());
     }
 
     #[test]

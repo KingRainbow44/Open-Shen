@@ -37,7 +37,7 @@ use super::judge::{
     mp_block_end, mp_mode_available,
 };
 use super::{CoopTimes, Target};
-use crate::multi::mp::blacklist;
+use crate::multi::mp::{blacklist, in_closed_scene};
 use crate::runtime::{RuntimeEnv, WorldCx, defer};
 use crate::save::{LeaveReason, leave_world};
 
@@ -191,8 +191,9 @@ fn on_apply_result(
         return PlayerApplyEnterMpResultRsp { param: end, ..rsp(Retcode::MP_IS_BLOCK) };
     }
 
+    let closed = in_closed_scene(world, ctx.player);
     // Answers 0 and judges nothing, so the apply runs out with `SYSTEM_JUDGE`.
-    if mp_mode_available(world, ctx.player).is_err() {
+    if !closed && mp_mode_available(world, ctx.player).is_err() {
         return rsp(Retcode::SUCC);
     }
 
@@ -209,7 +210,8 @@ fn on_apply_result(
     };
 
     let now = world.resource::<WallClock>().now();
-    if req.is_agreed {
+    let locked = req.is_agreed && closed;
+    if req.is_agreed && !locked {
         // Any refusal answers `MP_PLAYER_NOT_ENTERABLE`, whatever the inner code was.
         let fits = host_takes_guests(world, ctx.player)
             .map_err(|_| Retcode::MP_PLAYER_NOT_ENTERABLE)
@@ -224,20 +226,28 @@ fn on_apply_result(
             .allow(applicant, until);
     }
 
+    // The host entered a closed scene after the apply, so we refuse and name the scene.
+    let (retcode, reason) = if locked {
+        let retcode = Retcode::MP_SCENE_MP_IS_LOCKED_FIRMAMENT;
+        (retcode, Reason::SCENE_CANNOT_ENTER)
+    } else {
+        (Retcode::SUCC, Reason::PLAYER_JUDGE)
+    };
+
     world.resource_mut::<ApplyBook>().0.remove(&applicant);
     let result = MpApplyResultNotify {
         kind: pending.kind,
         applicant_uid: applicant.0,
         target_uid: ctx.uid.0,
-        agreed: req.is_agreed,
-        reason: reason_code(Reason::PLAYER_JUDGE),
+        agreed: req.is_agreed && !locked,
+        reason: reason_code(reason),
         target_nickname: nickname(world, ctx.player),
         ..MpApplyResultNotify::default()
     };
 
     publish_later(world, pending.reply_game, result);
 
-    rsp(Retcode::SUCC)
+    rsp(retcode)
 }
 
 /// Dropped after `apply_ttl` with a refusal, on the world root so a host's leave can't strand it.
@@ -911,6 +921,54 @@ mod tests {
         assert_eq!(answered_by(&mut world, HOST, false), Retcode::SUCC);
         assert!(still_pending(&world));
         assert_eq!(allowed(&world), 0);
+    }
+
+    #[test]
+    fn a_host_in_a_closed_scene_can_still_decline() {
+        let (_, mut world, host) = booked();
+        testing::into_firmament(&mut world, host);
+
+        assert_eq!(answered_by(&mut world, HOST, false), Retcode::SUCC);
+        assert!(!still_pending(&world));
+        assert_eq!(allowed(&world), 0);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn agreeing_in_a_closed_scene_tells_both_players_why_nobody_joins() {
+        let mut coop = Coop::pair(MpSettingType::ENTER_AFTER_APPLY).await;
+        assert_eq!(applied(&mut coop).await, Retcode::SUCC.0);
+        asked(&mut coop).await;
+        coop.on(HOST, |world| {
+            let host = world.resource::<PlayerIndex>().get(HOST).unwrap();
+            testing::into_firmament(world, host);
+        })
+        .await;
+
+        let locked = Retcode::MP_SCENE_MP_IS_LOCKED_FIRMAMENT;
+        assert_eq!(answer(&mut coop, true).await, locked.0);
+
+        let told = result(&mut coop).await;
+        assert!(!told.is_agreed);
+        assert_eq!(told.reason, Reason::SCENE_CANNOT_ENTER);
+        assert_eq!(coop.on(HOST, |world| allowed(world)).await, 0);
+        coop.shutdown().await;
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn an_enter_freely_host_in_a_closed_scene_refuses_before_the_guest_leaves() {
+        let mut coop = Coop::pair(MpSettingType::ENTER_FREELY).await;
+        coop.on(HOST, |world| {
+            let host = world.resource::<PlayerIndex>().get(HOST).unwrap();
+            testing::into_firmament(world, host);
+        })
+        .await;
+
+        assert_eq!(applied(&mut coop).await, Retcode::SUCC.0);
+
+        let told = result(&mut coop).await;
+        assert!(!told.is_agreed);
+        assert_eq!(told.reason, Reason::SCENE_CANNOT_ENTER);
+        coop.shutdown().await;
     }
 
     #[tokio::test(start_paused = true)]

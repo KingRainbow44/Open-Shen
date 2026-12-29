@@ -771,8 +771,8 @@ Technique through `Attack`; its target list is dropped, since no Technique scrip
 `Selected` (agent). `Discover` is `Operation::Discover`. `DiscoverRefresh` and
 `ChangeCharacterIndex` stay `WireError::Unsupported` until the client recovery below lands.
 
-PvE intentions: `plan` fills the AI seat's `SeatSetup.intentions` from the game's
-`GcgTables::pve_intentions` rows (076 "PvE intentions"); a player seat gets none. `wire.rs` maps
+PvE intentions: `plan` gives the AI seat of a game whose `gameType` is `PVE` its deck's
+`SeatSetup.pve_rule` (076 "PvE intentions"); every other seat gets none. `wire.rs` maps
 `Msg::PveIntentionInfo` to `GCGMsgPVEIntentionInfo` (the map keyed by card guid, each value
 naming its guid again) and `Msg::PveIntentionChange` to `GCGMsgPVEIntentionChange`
 (`GCG_INTENTION_CHANGE_TYPE_RM`), and `duel_snapshot` fills `GCGDuel.intention_list` from
@@ -1197,8 +1197,8 @@ each proves:
    `GCGMonsterController`, which its controller factory never creates (it makes player and AI
    controllers only), and it needs the deck's adventure rule and the adventure rule table, which
    the 7.2 client does not carry (GCG-68).~~ Answered (human, 11-26-2026): build them from server
-   data and the 7.2 client. The AI seat of a game with `Server/Gcg/PveIntention.json` rows carries
-   them into the engine (076 "PvE intentions"); `079#gcg-pve-intentions`.
+   data and the 7.2 client. The AI seat of a `PVE` game carries its deck's rule into the engine,
+   which plans them (076 "PvE intentions"); `079#gcg-pve-intentions`.
 
 ## Progress
 

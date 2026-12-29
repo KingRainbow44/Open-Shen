@@ -60,7 +60,7 @@ pushes, general match bans, drafts, the mp play and scene play records and their
 - `src/punish.rs`: `MatchPunish`, `punish` (the force quit hook for the plays), `ban_end`,
   `refresh`, `DAILY_RECOVER`, `PlayerGetForceQuitBanInfoReq` (the running hide and seek play's
   match through the game's `HideAndSeekMatch`, and the next ban's length).
-- `src/request.rs`: `check_availability` (official `checkMatchAvailability`), `check_start` (a card game start through the game's `CardGameCheck` hook, a `CardGameCheckFn`; a chess dungeon through `ChessMatchCheck`, a `ChessMatchCheckFn`, else closed; an activity's general match through `ActivityMatchCheck`, an `ActivityMatchCheckFn` answering an `ActivityMatch` of the unit's params, else closed, `MP_MATCH_LIMIT` when a limited one met none),
+- `src/request.rs`: `check_availability` (official `checkMatchAvailability`), `check_co_op` (the same, then the game's `CoOpCheck` hook, a `CoOpCheckFn`, for every match but a card game), `check_start` (a card game start through the game's `CardGameCheck` hook, a `CardGameCheckFn`; a chess dungeon through `ChessMatchCheck`, a `ChessMatchCheckFn`, else closed; an activity's general match through `ActivityMatchCheck`, an `ActivityMatchCheckFn` answering an `ActivityMatch` of the unit's params, else closed, `MP_MATCH_LIMIT` when a limited one met none),
   `MatchRefusal` (retcode and `punish_end_time`), `PlayerStartMatchReq` (answered before multi
   is called), `PlayerCancelMatchReq`, `PlayerConfirmMatchReq`, the intents `StartMatch`, `CancelMatch`,
   `ConfirmMatch`, `ReportMatchMember`, `SyncMatchUnit`, `MatchPlayer`, `MultiReply` and

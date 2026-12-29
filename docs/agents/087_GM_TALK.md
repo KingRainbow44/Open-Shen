@@ -219,3 +219,5 @@ built against that document.
   an `@` nickname is false too). A caller without `.others` is checked against the table as last
   fetched, never waiting on node, so their row is false before the first fetch. The panel
   inserts the quoted name when `unique`, else the id.
+- [12-29-2026] (12:25:00) The server runs `QUEST_EXEC_UNIQUE_RANDOM_QUEST_VAR` now (QST-67). The `quest_chain` edges it
+  makes stay as designed.

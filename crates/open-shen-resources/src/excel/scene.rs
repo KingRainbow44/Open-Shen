@@ -122,6 +122,8 @@ pub enum SceneMpType {
     Default,
     #[serde(rename = "SCENE_MP_SINGLE_PLAYER_SINGLE_MODE")]
     SinglePlayerSingleMode,
+    #[serde(rename = "SCENE_MP_DEFAULT_SINGLE_CAN_UNLOCK_MP")]
+    SingleUntilUnlocked,
     #[serde(other)]
     Unknown,
 }
@@ -896,7 +898,8 @@ mod tests {
     fn a_scene_row_reads_its_mp_type_and_defaults_without_one() {
         let rows: Vec<SceneRow> = serde_json::from_str(
             r#"[{"id": 1068, "type": "SCENE_ROOM", "mpType": "SCENE_MP_SINGLE_PLAYER_SINGLE_MODE"},
-                {"id": 3, "type": "SCENE_WORLD", "mpType": "SCENE_MP_DEFAULT_SINGLE_CAN_UNLOCK_MP"},
+                {"id": 103, "type": "SCENE_WORLD", "mpType": "SCENE_MP_DEFAULT_SINGLE_CAN_UNLOCK_MP"},
+                {"id": 104, "type": "SCENE_WORLD", "mpType": "SCENE_MP_FROM_A_LATER_CLIENT"},
                 {"id": 4, "type": "SCENE_WORLD"}]"#,
         )
         .unwrap();
@@ -904,6 +907,7 @@ mod tests {
         let types: Vec<SceneMpType> = rows.iter().map(|row| row.mp_type).collect();
         let expected = [
             SceneMpType::SinglePlayerSingleMode,
+            SceneMpType::SingleUntilUnlocked,
             SceneMpType::Unknown,
             SceneMpType::Default,
         ];

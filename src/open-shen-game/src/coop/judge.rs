@@ -22,7 +22,7 @@ use open_shen_world_scene::world::{WorldMode, WorldState};
 use super::admit::AllowedGuests;
 use super::apply::{Applying, times};
 use super::availability::QuestBlockUnlocked;
-use crate::multi::mp::{blacklist, scenes_enterable};
+use crate::multi::mp::{blacklist, in_closed_scene, own_scene_open, scenes_enterable};
 use crate::proto::MpBlockBin;
 
 /// The open state that gates multiplayer.
@@ -181,7 +181,7 @@ pub(crate) struct MpRefusal {
     pub params: Vec<u32>,
 }
 
-/// Refuses co-op while an operator block, a quest or the player's dungeon does.
+/// Refuses co-op while an operator block, a quest, or the player's scene or dungeon does.
 pub(crate) fn mp_mode_available(world: &World, player: Entity) -> Result<(), MpRefusal> {
     if let Some(end) = mp_block_end(world, player) {
         return Err(MpRefusal { retcode: Retcode::MP_IS_BLOCK, params: vec![end] });
@@ -200,6 +200,8 @@ pub(crate) fn mp_mode_available(world: &World, player: Entity) -> Result<(), MpR
             params: blocking,
         });
     }
+
+    own_scene_open(world, player).map_err(|retcode| MpRefusal { retcode, params: Vec::new() })?;
 
     let dungeon = dungeon_of(world, player).and_then(|scene| world.get::<DungeonScene>(scene));
     let refusal = dungeon.and_then(dungeon_refusal);
@@ -270,7 +272,7 @@ pub(crate) fn host_judges(
         return Judgement::Refuse(Reason::HOST_IS_BLOCKED);
     }
 
-    if !in_own_main_world(world, player) {
+    if !in_own_main_world(world, player) || in_closed_scene(world, player) {
         return Judgement::Refuse(Reason::SCENE_CANNOT_ENTER);
     }
 
@@ -449,9 +451,10 @@ mod tests {
 
     use open_shen_ecs::prelude::Registry;
     use open_shen_feature_match::match_state::MatchTarget;
-    use open_shen_types::{ConfigId, GroupId, QuestId};
+    use open_shen_resources::SceneMpType;
+    use open_shen_types::{ConfigId, GroupId, QuestId, SceneId, Vec3};
     use open_shen_world_gadget::chest::reward_point::RewardPoints;
-    use open_shen_world_scene::enter::{LeavingWorld, ScenePresence};
+    use open_shen_world_scene::enter::{Destination, LeavingWorld, ScenePresence};
     use open_shen_world_scene::kind::SceneKind;
 
     use open_shen_world_scene::world::set_mode;
@@ -705,6 +708,79 @@ mod tests {
             host_judges(&world, HOST, GUEST, &card(&[]), NOW),
             Judgement::Refuse(Reason::SCENE_CANNOT_ENTER)
         );
+    }
+
+    #[test]
+    fn a_host_in_a_closed_scene_refuses_an_apply_until_its_quest_opens_the_scene() {
+        let (_, mut world, host) = host_world();
+        testing::into_firmament(&mut world, host);
+        let closed = Judgement::Refuse(Reason::SCENE_CANNOT_ENTER);
+
+        for setting in [
+            MpSettingType::ENTER_FREELY,
+            MpSettingType::ENTER_AFTER_APPLY,
+        ] {
+            set_mp_setting(&mut world, HOST, setting);
+            let judged = host_judges(&world, HOST, GUEST, &card(&[]), NOW);
+            assert_eq!(judged, closed, "{setting:?}");
+        }
+
+        testing::open_firmament(&mut world, host);
+        let judged = host_judges(&world, HOST, GUEST, &card(&[]), NOW);
+        assert_eq!(judged, Judgement::AskHost);
+    }
+
+    #[test]
+    fn a_host_bound_for_a_closed_scene_refuses_an_apply() {
+        let (_, mut world, host) = host_world();
+        testing::into_firmament(&mut world, host);
+        let dest = Destination {
+            scene_id: testing::FIRMAMENT,
+            kind: SceneKind::BigWorld,
+            pos: Vec3::default(),
+            rot: Vec3::default(),
+            dungeon: None,
+        };
+        world.get_mut::<ScenePresence>(host).unwrap().scene_id = SceneId(3);
+        testing::bound_for(&mut world, host, dest);
+
+        let judged = host_judges(&world, HOST, GUEST, &card(&[]), NOW);
+
+        assert_eq!(judged, Judgement::Refuse(Reason::SCENE_CANNOT_ENTER));
+    }
+
+    #[test]
+    fn a_scene_of_any_other_mp_type_leaves_the_apply_and_the_mp_mode_alone() {
+        let (_, mut world, host) = host_world();
+        set_mp_setting(&mut world, HOST, MpSettingType::ENTER_FREELY);
+
+        for mp_type in [
+            SceneMpType::Default,
+            SceneMpType::SinglePlayerSingleMode,
+            SceneMpType::Unknown,
+        ] {
+            testing::into_scene(&mut world, host, testing::SINGLE_PLAYER_ROOM, mp_type);
+            let judged = host_judges(&world, HOST, GUEST, &card(&[]), NOW);
+            assert_eq!(judged, Judgement::Accept, "{mp_type:?}");
+            assert_eq!(mp_mode_available(&world, host), Ok(()), "{mp_type:?}");
+        }
+    }
+
+    #[test]
+    fn a_closed_scene_makes_the_mp_mode_of_its_worlds_host_unavailable() {
+        let (registry, mut world, host) = host_world();
+        testing::into_firmament(&mut world, host);
+        let guest = testing::player(&mut world, &registry, GUEST, SceneKind::BigWorld);
+        world.get_mut::<ScenePresence>(guest).unwrap().scene_id = testing::FIRMAMENT;
+        let locked = Retcode::MP_SCENE_MP_IS_LOCKED_FIRMAMENT;
+        let closed = MpRefusal { retcode: locked, params: Vec::new() };
+
+        assert_eq!(mp_mode_available(&world, host), Err(closed));
+        assert_eq!(apply(&world, host, GUEST), Err(locked));
+        assert_eq!(mp_mode_available(&world, guest), Ok(()));
+
+        testing::open_firmament(&mut world, host);
+        assert_eq!(mp_mode_available(&world, host), Ok(()));
     }
 
     #[test]

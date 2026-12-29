@@ -116,6 +116,7 @@ fn build(registrar: &mut Registrar) {
     registrar.login_notify(BURST_RANK, pages::tea_party::notify);
     registrar.login_notify(BURST_RANK, pages::assignments::notify);
     registrar.login_notify(BURST_RANK, pages::glasses_chat::notify_all);
+    registrar.login_notify(BURST_RANK, exec::co_op::notify_all);
     registrar.login_notify(TALK_RANK, talk::notify_all);
     registrar.login_notify(DAILY_TASK_RANK, daily::notify_all);
     registrar.login_notify(GIVING_RANK, giving::notify_all);

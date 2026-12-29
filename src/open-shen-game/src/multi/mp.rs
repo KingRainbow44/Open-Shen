@@ -12,6 +12,7 @@ use open_shen_ecs::prelude::{
 };
 use open_shen_feature_match::draft::invite::ActiveInvite;
 use open_shen_player_core::basic::is_open;
+use open_shen_player_quest::exec::co_op::is_open_to_co_op;
 use open_shen_proto::game::MpSettingType;
 use open_shen_protobuf::Message;
 use open_shen_resources::SceneMpType;
@@ -213,19 +214,17 @@ fn direct_battle_running(_: &World) -> bool {
 
 /// Reads the current and the destination scene.
 pub(crate) fn scenes_enterable(world: &World, player: Entity) -> Result<(), Retcode> {
-    let current = world
-        .get::<ScenePresence>(player)
-        .map(|presence| presence.scene_id);
-    let dest = world
-        .get::<Entering>(player)
-        .map(|entering| entering.dest.scene_id);
-    let scenes = [current, dest];
+    let scenes = current_scenes(world, player);
     let single = scenes
         .into_iter()
         .flatten()
-        .any(|id| single_player(world, id));
+        .any(|id| mp_type(world, id) == SceneMpType::SinglePlayerSingleMode);
     if single {
         return Err(Retcode::MP_OWNER_IN_SINGLE_SCENE);
+    }
+
+    if in_closed_scene(world, player) {
+        return Err(Retcode::MP_HOST_SCENE_MP_IS_LOCKED_FIRMAMENT);
     }
 
     if scenes == [None, None] {
@@ -235,11 +234,50 @@ pub(crate) fn scenes_enterable(world: &World, player: Entity) -> Result<(), Retc
     Ok(())
 }
 
-fn single_player(world: &World, scene_id: SceneId) -> bool {
-    let scenes = &world.resource::<GameData>().0.scene().scenes;
-    let row = scenes.get(scene_id);
+/// The scene the player is in, then the one it is bound for.
+fn current_scenes(world: &World, player: Entity) -> [Option<SceneId>; 2] {
+    let current = world
+        .get::<ScenePresence>(player)
+        .map(|presence| presence.scene_id);
+    let dest = world
+        .get::<Entering>(player)
+        .map(|entering| entering.dest.scene_id);
 
-    row.is_some_and(|row| row.mp_type == SceneMpType::SinglePlayerSingleMode)
+    [current, dest]
+}
+
+fn mp_type(world: &World, scene_id: SceneId) -> SceneMpType {
+    let scenes = &world.resource::<GameData>().0.scene().scenes;
+
+    scenes
+        .get(scene_id)
+        .map_or(SceneMpType::Default, |row| row.mp_type)
+}
+
+/// Is the host in, or bound for, a scene its quests haven't opened to co-op?
+///
+/// Never true for a guest: the host's quests decide for its whole world.
+pub(crate) fn in_closed_scene(world: &World, player: Entity) -> bool {
+    let owner = world.resource::<WorldState>().owner;
+    if world.get::<PlayerUid>(player).map(|uid| uid.0) != Some(owner) {
+        return false;
+    }
+
+    let mut scenes = current_scenes(world, player).into_iter().flatten();
+
+    scenes.any(|id| {
+        mp_type(world, id) == SceneMpType::SingleUntilUnlocked
+            && !is_open_to_co_op(world, player, id)
+    })
+}
+
+/// Refuses a player whose own scene is closed to co-op.
+pub(crate) fn own_scene_open(world: &World, player: Entity) -> Result<(), Retcode> {
+    if in_closed_scene(world, player) {
+        return Err(Retcode::MP_SCENE_MP_IS_LOCKED_FIRMAMENT);
+    }
+
+    Ok(())
 }
 
 /// Whether the own world is enterable.
@@ -533,13 +571,12 @@ pub(super) async fn in_turn<T>(
 mod tests {
     use std::sync::{Arc, Mutex};
 
-    use open_shen_ecs::prelude::{GameData, WallClock, fire_due};
+    use open_shen_ecs::prelude::{WallClock, fire_due};
     use open_shen_feature_match::draft::invite::{InviteFlow, Stage};
     use open_shen_player_core::basic::open_state;
     use open_shen_proto::game::PlayerLogoutReq;
-    use open_shen_resources::{SceneRow, SceneTables, Table};
     use open_shen_transport::tunnel::{CloseReason, OutboundBatch};
-    use open_shen_types::{SceneType, UnixMillis};
+    use open_shen_types::UnixMillis;
     use open_shen_world_dungeon::def::DungeonKind;
     use open_shen_world_scene::enter::{
         CrossWorldDest, ScenePresence, TransferDest, TransferReason,
@@ -787,39 +824,32 @@ mod tests {
         assert_eq!(verdict(&world, host), Verdict::Hold);
     }
 
-    /// A pack whose only scene is 7.2's single player 1068.
-    fn single_player_room(world: &mut World) {
-        let room = SceneRow {
-            id: SINGLE_PLAYER_ROOM,
-            scene_type: SceneType::Room,
-            mp_type: SceneMpType::SinglePlayerSingleMode,
-            ..SceneRow::default()
-        };
-
-        let scenes = SceneTables {
-            scenes: Table::from_rows("scenes", vec![room]).unwrap(),
-            ..SceneTables::default()
-        };
-
-        let mut pack = fixture_pack();
-        pack.set_scene(scenes);
-        world.resource_mut::<GameData>().0 = Arc::new(pack);
-    }
-
-    const SINGLE_PLAYER_ROOM: SceneId = SceneId(1068);
-
     #[test]
     fn a_player_in_a_single_player_scene_is_unlisted() {
         let registry = testing::registry();
         let mut world = testing::world(&registry, HOST);
         let host = testing::player(&mut world, &registry, HOST, SceneKind::BigWorld);
-        single_player_room(&mut world);
+        let mp_type = SceneMpType::SinglePlayerSingleMode;
 
-        world.get_mut::<ScenePresence>(host).unwrap().scene_id = SINGLE_PLAYER_ROOM;
+        testing::into_scene(&mut world, host, testing::SINGLE_PLAYER_ROOM, mp_type);
         let single = Err(Retcode::MP_OWNER_IN_SINGLE_SCENE);
         assert_eq!(enterable(&world, host), single);
         set_mp_setting(&mut world, HOST, MpSettingType::NO_ENTER);
         assert_eq!(verdict(&world, host), Verdict::Unlist);
+    }
+
+    #[test]
+    fn a_player_in_a_scene_closed_to_co_op_is_unlisted_until_a_quest_opens_it() {
+        let registry = testing::registry();
+        let mut world = testing::world(&registry, HOST);
+        let host = testing::player(&mut world, &registry, HOST, SceneKind::BigWorld);
+        testing::into_firmament(&mut world, host);
+
+        let closed = enterable(&world, host);
+        testing::open_firmament(&mut world, host);
+
+        assert_eq!(closed, Err(Retcode::MP_HOST_SCENE_MP_IS_LOCKED_FIRMAMENT));
+        assert_eq!(enterable(&world, host), Ok(()));
     }
 
     #[test]
@@ -880,7 +910,7 @@ mod tests {
     #[cfg(feature = "world-play")]
     #[test]
     fn an_owner_running_a_direct_scene_play_battle_is_unlisted_before_its_draft_counts() {
-        use open_shen_resources::{DungeonTables, MpPlayGroupRow};
+        use open_shen_resources::{DungeonTables, MpPlayGroupRow, Table};
         use open_shen_world_play::scene_play::{BattleKind, ScenePlayRef, enable, interrupt};
 
         let registry = testing::registry();

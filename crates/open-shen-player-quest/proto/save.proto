@@ -212,6 +212,8 @@ message ExecStateBin {
   repeated uint32 train_figures = 20;
   // 0 for no blessing.
   uint64 moon_blessing_until_ms = 21;
+  // Scenes closed to co-op until a quest opened them.
+  repeated uint32 co_op_scenes = 22;
 }
 
 message AnecdoteWishBin {

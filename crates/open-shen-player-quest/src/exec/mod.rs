@@ -1,6 +1,7 @@
 //! Begin, finish and fail exec handlers, keyed by `QuestExecType`.
 
 mod abyss_war;
+pub mod co_op;
 mod holy_soil;
 mod items;
 pub mod moon_blessing;
@@ -462,6 +463,10 @@ pub(crate) static EXECS: &[ExecHandler] = &[
         vehicle::clear_feature_tag_vehicle,
     ),
     recovered(
+        QuestExecType::UniqueRandomQuestVar,
+        quest::unique_random_quest_var,
+    ),
+    recovered(
         QuestExecType::SetAbyssWarLevelState,
         abyss_war::set_abyss_war_level_state,
     ),
@@ -509,6 +514,7 @@ pub(crate) static EXECS: &[ExecHandler] = &[
         QuestExecType::BatchSetOpenState,
         player::batch_set_open_state,
     ),
+    recovered(QuestExecType::UnlockSceneMp, co_op::unlock_scene_mp),
     recovered(
         QuestExecType::ModifyDungeonExitPoint,
         deferred::modify_dungeon_exit_point,

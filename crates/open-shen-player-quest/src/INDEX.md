@@ -216,6 +216,8 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
   `ADD_ABYSS_WAR_ACCOUNT_DATA` (a draw between a range's ends, then the notify; the four-param
   form logged and skipped), `CLEAR_ABYSS_WAR_DATA` and `FINISH_ABYSS_WAR_ACCOUNT_PERFORMANCE`
   (the notify).
+- `exec/co_op.rs`: `UNLOCK_SCENE_MP`: the scenes a quest opened to co-op, in `ExecState`, with
+  `SceneMpUnlockNotify` (at login too) and `is_open_to_co_op` for the game's join checks.
 - `exec/holy_soil.rs`: The assumed holy soil execs on `ExecState`: `BEGIN_HOLY_SOIL`,
   `FINISH_HOLY_SOIL` and the map region enable and disable, kept only where they differ from the
   region row's starting state.
@@ -253,7 +255,8 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
   (official `tryResetParentQuest`), `UPDATE_PARENT_QUEST_REWARD_INDEX`, the quest var and global var
   execs (`change_global_var` shared with the talk execs), `RANDOM_QUEST_VAR` (max excluded),
   `RANDOM_CLOSED_QUEST_VAR` and the recovered `BATCH_SET_QUEST_VAR` (`,` lists of indexes and
-  values, each pair a `SET_QUEST_VAR` with its own notify, the first refusal ending it).
+  values, each pair a `SET_QUEST_VAR` with its own notify, the first refusal ending it) and
+  `UNIQUE_RANDOM_QUEST_VAR` (both ends included, no two vars alike).
 - `exec/records.rs`: The assumed `UNLOCK_EVENTS_ITEM` (each entry of its `,` list;
   `unlock_events_item_of`, shared with the talk exec), `CHANGE_CURRENT_AVATAR` (`ChangeCurrentAvatar`), `CLEAR_QUEST_CHECK_DATA` (`pages::check::clear`
   on the exec's parent), `SET_WORKER_NOTEBOOK_DATA_VALUE`, `SET_TPS_GLASSES_CHAT_PROGRESS` (a topic and a
@@ -261,7 +264,7 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
   `ShowTrainFigure`) and the official `OPEN_BORED` (the saved bored play switch).
 - `exec/state.rs`: `ExecState` (sceneries, the Abyss war maps, events items, scene vars, holy
   soil, weapon modes, finished anecdotes with their wish, repeats and rewards, the bored play switch, held dungeon execs, misc rename names,
-  train figures, the end of the Damselette's blessing),
+  train figures, the end of the Damselette's blessing, the scenes opened to co-op),
   `EXEC_STATE`, its `player-quest/exec-state` save part, and `set_abyss_war_state` (levels or a
   limit region to a state, telling the client, then moving the steps reading it;
   `ABYSS_WAR_STARTED` is the 3 the 7.2 client names running and start).

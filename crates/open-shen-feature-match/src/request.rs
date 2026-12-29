@@ -107,6 +107,15 @@ pub type ActivityMatchCheckFn = fn(&World, Entity, &str, &[u32]) -> ActivityMatc
 
 pub type ActivityMatchResult = Result<ActivityMatch, Retcode>;
 
+/// Set by the game to refuse a match that joins players' worlds, none being refused.
+#[derive(Resource, Clone, Copy, Default)]
+pub struct CoOpCheck {
+    pub check: Option<CoOpCheckFn>,
+}
+
+/// The player, where `Err` refuses the match.
+pub type CoOpCheckFn = fn(&World, Entity) -> Result<(), Retcode>;
+
 /// An activity's answer: the unit's params.
 ///
 /// `limited` refuses a start that met none of them.
@@ -225,6 +234,17 @@ pub(crate) fn check_availability(world: &World, player: Entity) -> Result<(), Re
     Ok(())
 }
 
+/// `check_availability` for a match that joins players' worlds, through the game's hook.
+pub(crate) fn check_co_op(world: &World, player: Entity) -> Result<(), Retcode> {
+    check_availability(world, player)?;
+
+    let hook = world
+        .get_resource::<CoOpCheck>()
+        .and_then(|hook| hook.check);
+
+    hook.map_or(Ok(()), |check| check(world, player))
+}
+
 /// Runs the start request's checks, then the availability checks.
 pub fn check_start(
     world: &World,
@@ -240,7 +260,12 @@ fn check_unit(
     player: Entity,
     req: &PlayerStartMatchReq,
 ) -> Result<(MatchTarget, Vec<u32>), MatchRefusal> {
-    check_availability(world, player)?;
+    match req.match_type {
+        // A duel leaves both players' worlds alone.
+        MatchType::GCG => check_availability(world, player)?,
+        _ => check_co_op(world, player)?,
+    }
+
     let facts = world.get::<MatchFacts>(player).ok_or(Retcode::FAIL)?;
     if facts.world_members.len() >= MAX_WORLD_PLAYERS {
         return Err(Retcode::MP_WORLD_IS_FULL.into());
@@ -657,6 +682,22 @@ mod tests {
         let rsp = refused(&mut harness, MatchType::DUNGEON);
 
         assert_eq!(rsp.retcode, Retcode::MATCH_INCORRECT_SCENE.0);
+    }
+
+    #[test]
+    fn a_player_closed_to_co_op_starts_only_a_card_game() {
+        let mut harness = Harness::alone();
+        let closed = Retcode::MP_SCENE_MP_IS_LOCKED_FIRMAMENT;
+        let check: CoOpCheckFn = |_, _| Err(Retcode::MP_SCENE_MP_IS_LOCKED_FIRMAMENT);
+        harness
+            .world
+            .insert_resource(CoOpCheck { check: Some(check) });
+
+        for match_type in [MatchType::DUNGEON, MatchType::GENERAL] {
+            assert_eq!(refused(&mut harness, match_type).retcode, closed.0);
+        }
+
+        assert_eq!(start(&mut harness, MatchType::GCG).len(), 1);
     }
 
     #[test]

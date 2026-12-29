@@ -8,6 +8,7 @@ use open_shen_ecs::prelude::{
 };
 use open_shen_player_core::basic::props::PlayerProp;
 use open_shen_player_core::basic::{set_prop, set_prop_and_notify};
+use open_shen_player_quest::exec::state::ExecState;
 use open_shen_player_quest::state::QuestBook;
 use open_shen_world_scene::enter::ScenePresence;
 
@@ -60,7 +61,12 @@ fn refresh(world: &mut World, player: Entity) {
 }
 
 /// The book, not quest events: removing or rolling back a sub quest raises none.
-type RefreshFilter = Or<(Changed<ScenePresence>, Changed<QuestBook>, Changed<MpBlock>)>;
+type RefreshFilter = Or<(
+    Changed<ScenePresence>,
+    Changed<QuestBook>,
+    Changed<ExecState>,
+    Changed<MpBlock>,
+)>;
 
 fn refresh_changed(world: &mut World, changed: &mut QueryState<Entity, RefreshFilter>) {
     let changed: Vec<Entity> = changed.iter(world).collect();
@@ -243,6 +249,21 @@ mod tests {
         assert_eq!(host.sent(), [0]);
 
         host.world.entity_mut(host.player).insert(big_world);
+        host.settle();
+        assert_eq!(host.sent(), [1]);
+    }
+
+    #[test]
+    fn a_closed_scene_flips_mp_mode_off_until_its_quest_opens_it() {
+        let mut host = Host::logged_in();
+        host.settle();
+        host.sent();
+
+        testing::into_firmament(&mut host.world, host.player);
+        host.settle();
+        assert_eq!(host.sent(), [0]);
+
+        testing::open_firmament(&mut host.world, host.player);
         host.settle();
         assert_eq!(host.sent(), [1]);
     }

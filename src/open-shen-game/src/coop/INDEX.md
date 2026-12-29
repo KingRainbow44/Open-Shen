@@ -14,9 +14,9 @@ and the world chat channel.
   transfer login enters: the own world as owner, a `Target::Own` return with its own reason and
   `ArrivalFrom`, the host's or a home as guest, else the own world
   with a `JoinPlayerFailNotify` or `JoinHomeWorldFailNotify` retcode), `host_admits` (rechecks the
-  host, joins a host in a dungeon where it left the big world, and a char amusement dungeon's
+  host, 1275 for one in a closed scene, joins a host in a dungeon where it left the big world, and a char amusement dungeon's
   teammate inside it, refusing anyone else), `rejoin` (a held guest's relogin
-  re-enters its unfinished entry, where it stands, else the host's join, each as a relogin), `CoopReason` and
+  re-enters its unfinished entry, where it stands, else the host's join unless it stands in a closed scene, each as a relogin), `CoopReason` and
   `coop_reason`, `arrived` (a guest's slot filled with its nickname, the guest marked world-scene's
   `Unentered`, the others sent `PlayerPreEnterMpNotify`, and its slot opened with the 300 s timer,
   `slot_expired`, that sends the others the TIMEOUT and a guest still unentered home),
@@ -37,7 +37,8 @@ and the world chat channel.
   `REASON_TARGET_SCENE_CANNOT_ENTER`), and the guest's `answered`, which moves it on a success.
 - `apply/mod.rs`: `PlayerApplyEnterMpReq`, `PlayerApplyEnterMpResultReq` and
   `GetPlayerMpModeAvailabilityReq` handlers (a blocked applicant or answering host gets 1226 with
-  its block end), the `JoinPlayerSceneReq` handler (`FAIL` for a
+  its block end; agreeing from a scene closed to co-op gets 1274 and refuses the guest with
+  `REASON_SCENE_CANNOT_ENTER`), the `JoinPlayerSceneReq` handler (`FAIL` for a
   self target, else official's other-server branch: `JOIN_OTHER_WAIT`, then the guest's
   transfer), `Applying`,
   `ApplyBook`, the applying window and apply expiry timers, `serve_apply` (`mp.apply` on the
@@ -49,7 +50,7 @@ and the world chat channel.
   with `RET_MP_NOT_PS_PLAYER` and the target id or flag echoed, as official answers a
   non-PlayStation player; base commands only, the 7.2 client sends neither.
 - `availability.rs`: Prop `IS_MP_MODE_AVAILABLE` (10018) after official `PlayerMpComp`: the
-  login burst send at `RANK_MP`, the refresh on a changed scene presence, quest book or `MpBlock`
+  login burst send at `RANK_MP`, the refresh on a changed scene presence, quest book, `ExecState` or `MpBlock`
   and when a block runs out, sent only when it flips; `QuestBlockUnlocked`, `unlock_quest_block` and `normal_quest_block`, the
   GM `QUEST BLOCK UNLOCK|NORMAL` that `judge.rs`'s co-op check reads.
 - `chat/mod.rs`: `Hint` and `hint`, the world chat channel's enter and leave system lines (official
@@ -109,13 +110,13 @@ and the world chat channel.
   `AfterAck::ReleaseHome`), `redirty`.
 - `judge.rs`: The official guest and host apply checks (`guest_can_apply`, `host_judges`,
   `agree_slots`, `host_takes_guests`; `host_judges` refuses `HOST_IS_BLOCKED` after the
-  blacklist), `guest_can_still_join` (the matched recheck,
+  blacklist, and a host in a closed scene as one outside its main world), `guest_can_still_join` (the matched recheck,
   without the blacklist), `in_mp_mode` (official `isInMpMode`), `can_kick` (a guest a reward point holds is
   `MP_GUEST_HAS_REWARD_REMAINED`), `quit_mp_valid_time`, `can_back` (a multiplayer host's
   `BackMyWorldReq` or `ChangeWorldToSingleModeReq` asks for single mode; anyone in a home quits it),
   `quit_mp` and `QuitMp` (official `changeMyWorldToSingleMode`'s checks), `mp_mode_available` and
   its `MpRefusal` (official `checkMpModeAvailability` as far as built: an operator `MpBlock` refuses
-  with its end, a started `isMpBlock` sub quest with the quest ids, then a plot, dreamland or `isBanMpModeDungeon` dungeon with its
+  with its end, a started `isMpBlock` sub quest with the quest ids, a scene closed to co-op with 1274, then a plot, dreamland or `isBanMpModeDungeon` dungeon with its
   id), `blocking_quests` (those started sub quests, which the home entry refuses on too),
   `in_match` (official `isInMatch`, the host's `REASON_HOST_IN_MATCH` here and in the home apply);
   `MpBlock`, its saved part `MP_BLOCK` (`game/mp-block`) and `mp_block_end` (the operator co-op
