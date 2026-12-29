@@ -26,7 +26,7 @@ use open_shen_types::{
     EntityId, GadgetId, LifeState, PointId, Retcode as SharedRetcode, SceneId, SceneType, Uid, Vec3,
 };
 use open_shen_world_combat::life::Life;
-use open_shen_world_dungeon::{in_lone_run, leave_to};
+use open_shen_world_dungeon::{in_lone_run, is_on_the_way_out, leave_to};
 use open_shen_world_gadget::env_animal::zones::reset_env_animal_zones;
 use open_shen_world_gadget::vehicle::{check_create, start_create_cooldown};
 use open_shen_world_gadget::{VehicleSpawn, create_player_vehicle};
@@ -253,8 +253,8 @@ fn try_trans_to_point(
     }
 
     // A lone run settles before the life check, so a fallen team still leaves.
-    let settles = in_dungeon && in_lone_run(world, player);
-    if !settles && !current_avatar_alive(world, player) {
+    let leaves = in_dungeon && (in_lone_run(world, player) || is_on_the_way_out(world, player));
+    if !leaves && !current_avatar_alive(world, player) {
         return Err(Retcode::AVATAR_NOT_ALIVE);
     }
 
@@ -519,7 +519,9 @@ mod tests {
     use open_shen_resources::{ScenePoint, ScenePoints as PointFile};
     use open_shen_types::DungeonId;
     use open_shen_world_dungeon::def::DungeonKind;
-    use open_shen_world_dungeon::{DungeonOutcome, DungeonPhase, DungeonScene, ReturnPoint};
+    use open_shen_world_dungeon::{
+        DungeonOutcome, DungeonPhase, DungeonScene, QuitReason, ReturnPoint, quit,
+    };
     use open_shen_world_gadget::vehicle::VehicleLimits;
     use open_shen_world_scene::enter::Entering;
     use open_shen_world_scene::team::{CurrentAvatar, OnField};
@@ -573,6 +575,12 @@ mod tests {
 
         fn teleport(&mut self, scene: SceneId, point: PointId) -> Result<(), Retcode> {
             try_trans_to_point(&mut self.world, self.host, scene, point)
+        }
+
+        fn kill_the_avatar(&mut self) {
+            let avatar = current_avatar(&self.world, self.host).unwrap();
+            let dead = Life { state: LifeState::Dead, ..Life::ALIVE };
+            self.world.entity_mut(avatar).insert(dead);
         }
 
         fn instance(&self) -> &DungeonScene {
@@ -638,11 +646,21 @@ mod tests {
     }
 
     #[test]
+    fn a_fallen_team_that_quits_for_a_waypoint_gets_there() {
+        let mut domain = Domain::new(&[HOST], DungeonPhase::Running);
+        domain.kill_the_avatar();
+        quit(&mut domain.world, domain.host, QuitReason::Client).unwrap();
+
+        let teleported = domain.teleport(SceneId(3), WAYPOINT);
+
+        assert_eq!(teleported, Ok(()));
+        assert!(domain.left_the_waypoint(), "{:?}", domain.heading());
+    }
+
+    #[test]
     fn a_dead_avatar_in_a_co_op_domain_is_not_alive() {
         let mut domain = Domain::new(&[HOST, GUEST], DungeonPhase::Running);
-        let avatar = current_avatar(&domain.world, domain.host).unwrap();
-        let dead = Life { state: LifeState::Dead, ..Life::ALIVE };
-        domain.world.entity_mut(avatar).insert(dead);
+        domain.kill_the_avatar();
 
         let teleported = domain.teleport(SceneId(3), WAYPOINT);
 

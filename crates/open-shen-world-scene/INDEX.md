@@ -240,7 +240,8 @@ and its speed check, areas, weather, scene and level tags, game time and the two
   owner is in it, a persistent one only once it has an `OwnedWorld.scenes` record),
   `set_scene_tag` and `change_level_tag` (only the target's series subgroup gives way, a tag in
   no series removes none, and only the new tag's scene tag lists apply) with their
-  `SceneDataNotify` and `LevelTagDataNotify`, `current_level_tags` (the changed tags plus each
+  `SceneDataNotify` and `LevelTagDataNotify` (an entry notify still queued takes the new tags too),
+  `current_level_tags` (the changed tags plus each
   untouched subgroup's initial tag), `SceneChangeTagReq` (the owner's own world, a quest the owner
   runs through `QuestTalkHook`, the tag row's scene, `UnknownTag` for no row), and the terrain
   reload (each scene player jumps in place) after an op on a tag without `isSkipLoading`;

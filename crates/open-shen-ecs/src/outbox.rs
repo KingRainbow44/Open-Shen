@@ -60,6 +60,11 @@ impl Outbox {
         std::mem::take(&mut self.0)
     }
 
+    /// What this pass has queued so far, for a change a queued packet has to carry too.
+    pub fn packets_mut(&mut self) -> impl Iterator<Item = &mut Packet> {
+        self.0.iter_mut().map(|entry| &mut entry.packet)
+    }
+
     pub fn len(&self) -> usize {
         self.0.len()
     }

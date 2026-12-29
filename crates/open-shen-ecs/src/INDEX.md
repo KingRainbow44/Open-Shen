@@ -20,7 +20,7 @@ are for the tick and react schedules only.
   and `listened`, its test alone.
 - `motion.rs`: `is_gliding`, official `FLY` plus the 7.2 client's `FLY_IDLE`, `FLY_SLOW` and
   `FLY_FAST`.
-- `outbox.rs`: `Outbox`, `Outbound`, `Recipient`, `send`, `respond`, `truncate`.
+- `outbox.rs`: `Outbox` (`packets_mut` for what is queued), `Outbound`, `Recipient`, `send`, `respond`, `truncate`.
 - `persist/`: Persistence registry, dirty tracking, restore and moves, indexed in `persist/INDEX.md`.
 - `plugin.rs`: `PLUGIN_API`, `Plugin`, `Registrar` (`command` registers a `WorldCommand`, run by a
   `WorldExec` on the target's world; `target_uid` its target's uid; `permission` lists a

@@ -1,6 +1,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use open_shen_ecs::prelude::*;
+use open_shen_proto::Packet;
 use open_shen_proto::game::{
     LevelTagDataNotify, SceneChangeTagReq, SceneChangeTagRsp, SceneDataNotify,
 };
@@ -427,11 +428,14 @@ fn apply_scene_tag_ops(
             reload_terrain(world, scene, jump.map(|(_, jump)| jump));
         }
 
+        let tags: Vec<u32> = active_scene_tags(world, *scene_id)
+            .into_iter()
+            .map(|tag| tag.0)
+            .collect();
+        retag_queued_entries(world, *scene_id, &tags);
+
         let notify = SceneDataNotify {
-            scene_tag_id_list: active_scene_tags(world, *scene_id)
-                .into_iter()
-                .map(|tag| tag.0)
-                .collect(),
+            scene_tag_id_list: tags,
             level_config_name_list: notified_level_configs(world, scene),
             ..SceneDataNotify::default()
         };
@@ -457,6 +461,17 @@ fn apply_scene_tag_ops(
     for &(scene_id, op) in ops {
         let changed = SceneTagChanged { scene_id, tag: op.tag, op: op.op };
         emit(world, changed);
+    }
+}
+
+/// The client loads a scene by its entry notify's tags, later ones don't change its look.
+fn retag_queued_entries(world: &mut World, scene_id: SceneId, tags: &[u32]) {
+    for packet in world.resource_mut::<Outbox>().packets_mut() {
+        if let Packet::PlayerEnterSceneNotify(entry) = packet
+            && entry.scene_id == scene_id.0
+        {
+            entry.scene_tag_id_list = tags.to_vec();
+        }
     }
 }
 
@@ -693,6 +708,45 @@ mod tests {
                 op: TagOp::Add,
             }]
         );
+    }
+
+    /// A restarted dungeon loads its groups again only after the entry notify is built.
+    #[test]
+    fn an_entry_notify_not_sent_yet_takes_the_tags_its_scene_got_since() {
+        let mut harness = testing::harness();
+        let owner = harness.entered_owner();
+        harness.clear_sent();
+        let again = TransferDest::Born { scene_id: SceneId(3) };
+        begin_transfer(&mut harness.world, owner, again, TransferReason::Gm).unwrap();
+
+        let added = op(testing::OPTIONAL_TAG.0, TagOp::Add);
+        set_scene_tag(&mut harness.world, SceneId(3), added).unwrap();
+
+        let entries = harness.sent::<PlayerEnterSceneNotify>();
+        assert_eq!(entries.len(), 1);
+        let tags = &entries[0].1.scene_tag_id_list;
+        assert!(tags.contains(&testing::OPTIONAL_TAG.0));
+    }
+
+    #[test]
+    fn an_entry_notify_into_another_scene_keeps_that_scenes_tags() {
+        let mut harness = testing::harness();
+        let owner = harness.entered_owner();
+        harness.clear_sent();
+        let dungeon = TransferDest::Pos {
+            scene_id: testing::DUNGEON,
+            pos: Vec3::ZERO,
+            rot: None,
+        };
+        begin_transfer(&mut harness.world, owner, dungeon, TransferReason::Gm).unwrap();
+
+        let added = op(testing::OPTIONAL_TAG.0, TagOp::Add);
+        set_scene_tag(&mut harness.world, SceneId(3), added).unwrap();
+
+        let entries = harness.sent::<PlayerEnterSceneNotify>();
+        assert_eq!(entries.len(), 1);
+        let tags = &entries[0].1.scene_tag_id_list;
+        assert!(!tags.contains(&testing::OPTIONAL_TAG.0));
     }
 
     #[test]

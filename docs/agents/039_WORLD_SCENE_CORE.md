@@ -3140,3 +3140,10 @@ the feature each proves:
   dungeon reloads its groups between `PlayerEnterSceneNotify` and `EnterSceneReadyReq`: that notify held the old tags,
   the change after it reached a client still loading, and the world rows, which hold the tags, are left out of a
   same-scene entry. Test seen failing first. Not run in the game.
+- [12-29-2026] (07:05:00) That was not enough (WLD-96): the client loads the scene by the tags in
+  `PlayerEnterSceneNotify` and later ones don't change its look. A restart in place builds that notify before the
+  groups load again and their `GROUP_LOAD` sets the first phase's tag, though both happen in one pass, before anything
+  is sent. A tag change now also rewrites the entry notifies into that scene still in the outbox
+  (`Outbox::packets_mut`), so the order of the restart stays and tags set by quest steps are left alone. Tests
+  `an_entry_notify_not_sent_yet_takes_the_tags_its_scene_got_since`, seen failing first, and
+  `an_entry_notify_into_another_scene_keeps_that_scenes_tags`. Not run in the game.

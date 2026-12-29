@@ -2751,3 +2751,12 @@ In-game checks live in `docs/CATALOGUE.md` (8, the DUN features) under the featu
   player stands in as a new scene, for a play whose client must load the level (083). It shares the
   tower retry's way off the old instance, moved there from `tower.rs`; unlike the tower's, the old
   run is dropped unsettled. A run with more than one player is refused.
+- [12-29-2026] (07:05:00) A waypoint picked on the map inside a dungeon (WLD-432): the 7.3 client sends
+  `PlayerQuitDungeonReq` and `SceneTransToPointReq` in the same moment. Where the quit leaves at once (a run already
+  settled, as the Theater's lounge) its transfer was running, and `leave_to` answered `IN_TRANSFER`, since it used the
+  plain `begin_transfer`. A player already off the run it stands in (`is_on_the_way_out`) now has the quit's entry
+  replaced by `begin_transfer_replacing`: no second settle or `DungeonLeft`, no `ReturnPoint` left, and out of the
+  next dungeon's list when the quit was a pass jump or `quit_to`. A fallen team that quit goes too. Tests, each seen
+  failing first: `a_point_chosen_with_the_quit_takes_over_its_transfer_and_the_run_ends_once`,
+  `a_point_chosen_with_the_quit_of_a_won_run_skips_its_jump_dungeon` and the seam's
+  `a_fallen_team_that_quits_for_a_waypoint_gets_there`. Not run in the game.

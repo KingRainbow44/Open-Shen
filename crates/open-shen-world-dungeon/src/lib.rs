@@ -29,8 +29,8 @@ pub use enter::candidate::{
 pub use enter::fresh::enter_again;
 pub use enter::{
     EnterPlan, EntryLead, Jump, QuitReason, RestartReason, ReturnPoint, check_enter,
-    check_enter_led, enter, enter_from, enter_led, enter_onward, in_lone_run, leave_to, quit,
-    replace_rule, restart, set_exit_point,
+    check_enter_led, enter, enter_from, enter_led, enter_onward, in_lone_run, is_on_the_way_out,
+    leave_to, quit, replace_rule, restart, set_exit_point,
 };
 pub use error::DungeonError;
 pub use events::{DungeonLeft, DungeonStarted, DungeonStatueClaimed};
