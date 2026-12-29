@@ -30,9 +30,9 @@ pub use exec::actions::{
 };
 pub use exec::mixins::{
     BlessedGroundChanged, HeldAreaLevel, MixinSlot, MixinSource, MixinState, MixinStates,
-    PhlogistonChange, PhlogistonChanged, PhlogistonOverflow, ShieldSourceNumUpdated,
+    PaintBoard, PhlogistonChange, PhlogistonChanged, PhlogistonOverflow, ShieldSourceNumUpdated,
     VehiclePhlogistonChanged, add_energy as add_snezhnaya_energy, held_area_level,
-    held_energy as held_snezhnaya_energy, on_blessed_ground,
+    held_energy as held_snezhnaya_energy, on_blessed_ground, synced_paint,
 };
 pub use exec::predicates::{
     FeatureTags, GadgetEntityType, PredicateCtx, PredicateFn, run_predicates,

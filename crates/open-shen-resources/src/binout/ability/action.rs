@@ -1370,6 +1370,7 @@ pub enum MixinKind {
     CostStamina,
     DamseletteMoonPhaseArea,
     Debug,
+    DrawPlaySync,
     ElementShield,
     EliteShield,
     FieldEntityCountChange,
@@ -1405,7 +1406,7 @@ pub enum MixinKind {
 impl MixinKind {
     pub const COUNT: usize = Self::Other as usize + 1;
 
-    pub const SERVER: [Self; 40] = [
+    pub const SERVER: [Self; 41] = [
         Self::AbsorbThrow,
         Self::AbsorbThrowGadget,
         Self::AreaLevelOverride,
@@ -1417,6 +1418,7 @@ impl MixinKind {
         Self::CostStamina,
         Self::DamseletteMoonPhaseArea,
         Self::Debug,
+        Self::DrawPlaySync,
         Self::ElementShield,
         Self::EliteShield,
         Self::FieldEntityCountChange,
@@ -1468,6 +1470,7 @@ impl MixinKind {
             Self::CostStamina => "CostStaminaMixin",
             Self::DamseletteMoonPhaseArea => "DamseletteMoonPhaseAreaMixin",
             Self::Debug => "DebugMixin",
+            Self::DrawPlaySync => "DrawPlaySyncMixin",
             Self::ElementShield => "ElementShieldMixin",
             Self::EliteShield => "EliteShieldMixin",
             Self::FieldEntityCountChange => "FieldEntityCountChangeMixin",
@@ -2968,6 +2971,42 @@ mod tests {
             };
 
             assert_eq!(params.player_from, LuaCallPlayer::FromTarget);
+        }
+    }
+
+    #[test]
+    fn a_state_change_reads_its_state_list_by_the_mode_beside_it() {
+        // The states it starts from, of 0 and 202. 7.2 spells the mode's key another way.
+        let cases = [
+            (
+                r#""HNKGPPNPIBK": "WhiteList", "fromStates": [0]"#,
+                [true, false],
+            ),
+            (
+                r#""EAKPMPCKEAG": "WhiteList", "fromStates": [0]"#,
+                [true, false],
+            ),
+            (
+                r#""HNKGPPNPIBK": "BlackList", "fromStates": [0]"#,
+                [false, true],
+            ),
+            (r#""fromStates": [0]"#, [true, true]),
+            (r#""HNKGPPNPIBK": "WhiteList""#, [true, true]),
+        ];
+
+        for (fields, starts) in cases {
+            let json = format!(r#"{{ {fields}, "state": 201 }}"#);
+            let change = ActionParams::parse(ActionKind::ChangeGadgetState, &object(&json));
+            let ActionParams::GadgetState(params) = change else {
+                panic!("not a state change: {change:?}");
+            };
+
+            assert_eq!(params.state, 201, "{fields}");
+            assert_eq!(
+                [0, 202].map(|state| params.starts_from(state)),
+                starts,
+                "{fields}"
+            );
         }
     }
 

@@ -2795,6 +2795,7 @@ fn the_real_pack_ability_tables_match_the_7_2_data() {
         ("DebugLog", (5_603, 0)),
         ("DebugMixin", (1, 0)),
         ("DeductStamina", (11, 0)),
+        ("DrawPlaySyncMixin", (11, 0)),
         ("DropSubfield", (35, 0)),
         ("ElementShieldMixin", (249, 0)),
         ("EliteShieldMixin", (11, 0)),

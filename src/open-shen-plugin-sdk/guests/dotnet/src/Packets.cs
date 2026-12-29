@@ -931,6 +931,10 @@ public static class Packets
     public static readonly Packet GadgetChainLevelUpdateNotify = new("gadget_chain_level_update_notify", 629);
     public static readonly Packet GadgetChangeLevelTagReq = new("gadget_change_level_tag_req", 630);
     public static readonly Packet GadgetCustomTreeInfoNotify = new("gadget_custom_tree_info_notify", 631);
+    public static readonly Packet GadgetDrawPlayLoadReq = new("gadget_draw_play_load_req", 2526);
+    public static readonly Packet GadgetDrawPlayLoadRsp = new("gadget_draw_play_load_rsp", 2527);
+    public static readonly Packet GadgetDrawPlaySaveReq = new("gadget_draw_play_save_req", 2528);
+    public static readonly Packet GadgetDrawPlaySaveRsp = new("gadget_draw_play_save_rsp", 2529);
     public static readonly Packet GadgetGeneralRewardInfoNotify = new("gadget_general_reward_info_notify", 632);
     public static readonly Packet GadgetInteractReq = new("gadget_interact_req", 633);
     public static readonly Packet GadgetInteractRsp = new("gadget_interact_rsp", 634);

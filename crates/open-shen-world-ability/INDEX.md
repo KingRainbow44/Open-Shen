@@ -105,7 +105,8 @@ authorities read.
   `SGV_` values on both ends, and `LunarisLinkManagerMixin`, whose links are values on each tied
   plant (`hold.rs`),
   `FieldEntityCountChangeMixin` and `ScenePropSyncMixin`,
-  kept only for their recover info (`recover.rs`), the
+  kept only for their recover info (`recover.rs`), `DrawPlaySyncMixin`'s `PaintBoard` of an object's
+  shots, read with `synced_paint` (`paint.rs`), the
   element, shield bar, elite and global shields (`shield.rs`, with official
   `shield_ability_name_map_`: an avatar's sub, element and elite shield mixins per ability, and
   `ShieldSourceNumUpdated` with their ability count on each add), `AvatarSteerByCameraMixin`'s

@@ -9,6 +9,7 @@ mod energy;
 mod frigid;
 mod hold;
 mod moon_phase;
+mod paint;
 mod phlogiston;
 mod recover;
 mod shield;
@@ -43,6 +44,7 @@ pub use frigid::{add_energy, held_energy};
 pub(crate) use frigid::{meter_owner, seed_team_meter};
 pub(crate) use hold::{hold_by_team, stop_carrying};
 pub use moon_phase::{BlessedGroundChanged, on_blessed_ground};
+pub use paint::{PaintBoard, synced_paint};
 pub(crate) use phlogiston::route as route_phlogiston;
 pub use phlogiston::{
     PhlogistonChange, PhlogistonChanged, PhlogistonOverflow, VehiclePhlogistonChanged,
@@ -50,7 +52,7 @@ pub use phlogiston::{
 pub use shield::ShieldSourceNumUpdated;
 
 pub(super) fn register(executors: &mut Executors) {
-    let own: [(MixinKind, MixinHooks); 29] = [
+    let own: [(MixinKind, MixinHooks); 30] = [
         (MixinKind::AbsorbThrow, invoke_only(hold::absorb_throw)),
         (
             MixinKind::AbsorbThrowGadget,
@@ -67,6 +69,7 @@ pub(super) fn register(executors: &mut Executors) {
         (MixinKind::CostStamina, invoke_only(stamina::cost_stamina)),
         (MixinKind::DamseletteMoonPhaseArea, moon_phase::HOOKS),
         (MixinKind::Debug, debug::HOOKS),
+        (MixinKind::DrawPlaySync, paint::HOOKS),
         (MixinKind::ElementShield, shield::PLAYER_NUM),
         (MixinKind::EliteShield, shield::ELITE),
         (
@@ -177,6 +180,8 @@ pub enum MixinState {
     MassiveProps(BTreeMap<i64, BTreeMap<i32, MassivePropParam>>),
     /// `VoxelRockIceExcavationMixin`: bit `i % 32` of word `i / 32` is broken piece `i`.
     BrokenPieces(Vec<u32>),
+    /// `DrawPlaySyncMixin`: the shots of paint on the object.
+    Paint(PaintBoard),
 }
 
 /// Held stateful mixins in `MixinSource` order.
@@ -553,6 +558,7 @@ fn recover_data(kind: MixinKind, state: &MixinState) -> Option<AbilityMixinRecov
         (MixinKind::ScenePropSync, MixinState::MassiveProps(props)) => {
             return recover::massive_props(props);
         }
+        (MixinKind::DrawPlaySync, MixinState::Paint(board)) => return paint::recovered(board),
         _ => return None,
     };
     Some(AbilityMixinRecoverInfo {
