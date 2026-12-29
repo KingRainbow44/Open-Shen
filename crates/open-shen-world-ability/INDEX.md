@@ -106,7 +106,8 @@ authorities read.
   plant (`hold.rs`),
   `FieldEntityCountChangeMixin` and `ScenePropSyncMixin`,
   kept only for their recover info (`recover.rs`), `DrawPlaySyncMixin`'s `PaintBoard` of an object's
-  shots, read with `synced_paint` (`paint.rs`), the
+  shots, read with `synced_paint` (`paint.rs`), `PartMoveMixin`'s `PartMove`, where a moving part
+  started, when and whether it arrived, for who sees it later (`part_move.rs`), the
   element, shield bar, elite and global shields (`shield.rs`, with official
   `shield_ability_name_map_`: an avatar's sub, element and elite shield mixins per ability, and
   `ShieldSourceNumUpdated` with their ability count on each add), `AvatarSteerByCameraMixin`'s
@@ -199,7 +200,8 @@ authorities read.
   element or global value ability, as official `addModifierOnIndex`; an applied one with a
   `server_buff_uid` marks that buff added through world-combat's `record_modifier_added`, and
   every applied one passes `modifier/reaction_source.rs`), lose
-  HP, special float argument, override params, global values, one or a batch, add and remove ability (the
+  HP, special float argument, override params, global values, one or a batch (dropped past
+  `MAX_BATCH_VALUES`), add and remove ability (the
   client's echo of a held embryo only replaces its client override map, an add of another
   ability at an embryo id is refused while the embryo's instance is live), modifier apply entity and durability (one with both named floats 0, as every 7.2 one is, keeps
   the stored durability), pose parameter, element reaction (world-combat's `record_reaction`),

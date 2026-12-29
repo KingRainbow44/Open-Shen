@@ -36,6 +36,9 @@ use crate::modifier::{
 use crate::sync::PoseParameters;
 use crate::values::{KeyNames, clear_global_value, float_of, key_of, set_global_value};
 
+/// Well past the longest list of the 7.3 configs, so an honest client never meets it.
+pub(super) const MAX_BATCH_VALUES: usize = 64;
+
 /// Every argument not matched here is relayed only.
 pub(crate) fn handle(
     world: &mut World,
@@ -77,10 +80,9 @@ fn handle_state(
         AbilityData::AbilityMetaGlobalFloatValue(value) => {
             set_global_value(world, entity, value).map(drop)
         }
-        AbilityData::AbilityMetaBatchGlobalFloatValue(batch) => batch
-            .value_list
-            .iter()
-            .try_for_each(|value| set_global_value(world, entity, value).map(drop)),
+        AbilityData::AbilityMetaBatchGlobalFloatValue(batch) => {
+            set_batch(world, entity, &batch.value_list)
+        }
         AbilityData::AbilityMetaClearGlobalFloatValue(key) => {
             clear_global_value(world, entity, key)
         }
@@ -130,6 +132,25 @@ fn handle_state(
         }
         _ => Ok(()),
     }
+}
+
+/// A list past the cap is dropped whole.
+fn set_batch(
+    world: &mut World,
+    entity: Entity,
+    values: &[AbilityScalarValueEntry],
+) -> Result<(), AbilityError> {
+    if values.len() > MAX_BATCH_VALUES {
+        debug!(
+            "{entity}: {} global values in one batch, dropped",
+            values.len()
+        );
+        return Ok(());
+    }
+
+    values
+        .iter()
+        .try_for_each(|value| set_global_value(world, entity, value).map(drop))
 }
 
 fn special_float_argument(

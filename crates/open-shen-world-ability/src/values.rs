@@ -329,7 +329,7 @@ pub(crate) fn clear_global_value(
 /// False for a key without the `SGV_` prefix.
 pub fn set_server_global_value(world: &mut World, entity: Entity, key: &str, value: f32) -> bool {
     if !key.starts_with(SERVER_GLOBAL_PREFIX) {
-        debug!("{entity}: server global value {key:?} is not an SGV_ key, refused");
+        debug!("{entity}: server global value {key:?} is not an SGV_ key, not kept");
         return false;
     }
 

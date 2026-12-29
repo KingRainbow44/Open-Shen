@@ -287,6 +287,7 @@ mod tests {
     use super::*;
     use crate::instance::ids::InstancedModifierId;
     use crate::instance::{DEFAULT_OVERRIDE, Origin, add_ability};
+    use crate::invoke::meta::MAX_BATCH_VALUES;
     use crate::modifier::apply_modifier;
     use crate::modifier::state::{AbilityStateChanged, AbilityStates, StateChange};
     use crate::testing::{self, GUARDED, GUEST, Harness, OWNER};
@@ -497,6 +498,27 @@ mod tests {
             .unwrap();
         assert_eq!(guest, host);
         assert_eq!(synced(&guest, FIELD_TYPE), Some(0.0));
+    }
+
+    #[test]
+    fn a_batch_far_past_any_list_of_the_configs_writes_nothing() {
+        let (mut harness, _, ruin) = seen_ruin();
+        let id = harness.entity_id(ruin);
+        let names: Vec<String> = (0..=MAX_BATCH_VALUES).map(|n| format!("GV_{n}")).collect();
+        let values: Vec<(&str, f32)> = names.iter().map(|name| (name.as_str(), 1.0)).collect();
+        let (full, last) = (&values[..MAX_BATCH_VALUES], &values[MAX_BATCH_VALUES]);
+
+        for sent in [&values[..], full] {
+            let msg = AbilityInvocationsNotify {
+                invokes: vec![batch(id, sent)],
+                ..AbilityInvocationsNotify::default()
+            };
+            harness.ability_invoke(OWNER, msg);
+        }
+
+        let state = appear_state(build_entity_info(&harness.world, ruin));
+        assert_eq!(synced(&state, last.0), None);
+        assert_eq!(synced(&state, full[0].0), Some(1.0));
     }
 
     #[test]

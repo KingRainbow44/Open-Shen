@@ -10,6 +10,7 @@ mod frigid;
 mod hold;
 mod moon_phase;
 mod paint;
+mod part_move;
 mod phlogiston;
 mod recover;
 mod shield;
@@ -45,6 +46,7 @@ pub(crate) use frigid::{meter_owner, seed_team_meter};
 pub(crate) use hold::{hold_by_team, stop_carrying};
 pub use moon_phase::{BlessedGroundChanged, on_blessed_ground};
 pub use paint::{PaintBoard, synced_paint};
+pub use part_move::PartMove;
 pub(crate) use phlogiston::route as route_phlogiston;
 pub use phlogiston::{
     PhlogistonChange, PhlogistonChanged, PhlogistonOverflow, VehiclePhlogistonChanged,
@@ -52,7 +54,7 @@ pub use phlogiston::{
 pub use shield::ShieldSourceNumUpdated;
 
 pub(super) fn register(executors: &mut Executors) {
-    let own: [(MixinKind, MixinHooks); 30] = [
+    let own: [(MixinKind, MixinHooks); 31] = [
         (MixinKind::AbsorbThrow, invoke_only(hold::absorb_throw)),
         (
             MixinKind::AbsorbThrowGadget,
@@ -88,6 +90,7 @@ pub(super) fn register(executors: &mut Executors) {
             MixinKind::ModifySkillCdByModifierCount,
             invoke_only(modify_skill_cd_by_modifier_count),
         ),
+        (MixinKind::PartMove, invoke_only(part_move::sync)),
         (
             MixinKind::PluginMoveAbsorberGadget,
             invoke_only(hold::plugin_move_absorber),
@@ -182,6 +185,8 @@ pub enum MixinState {
     BrokenPieces(Vec<u32>),
     /// `DrawPlaySyncMixin`: the shots of paint on the object.
     Paint(PaintBoard),
+    /// `PartMoveMixin`: where the part started and how far it is.
+    PartMove(PartMove),
 }
 
 /// Held stateful mixins in `MixinSource` order.
@@ -558,6 +563,7 @@ fn recover_data(kind: MixinKind, state: &MixinState) -> Option<AbilityMixinRecov
         (MixinKind::ScenePropSync, MixinState::MassiveProps(props)) => {
             return recover::massive_props(props);
         }
+        (MixinKind::PartMove, MixinState::PartMove(part)) => part.recover_data(),
         (MixinKind::DrawPlaySync, MixinState::Paint(board)) => return paint::recovered(board),
         _ => return None,
     };

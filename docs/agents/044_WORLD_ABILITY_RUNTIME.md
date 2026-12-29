@@ -2307,3 +2307,8 @@ In-game checks live in `docs/CATALOGUE.md` under the feature each proves:
   are the client's), and `is_inited` false once nobody views the object (its `onAdded` would run
   again over a moved platform or a carried object, and official keeps the state). `GlobalValues`
   still takes no `SGV_` key from a batch.
+- [12-27-2026] (06:15:00) On `feat/server-0116`, CMB-186 and CMB-185: argument 155 is kept.
+  `PartMoveMixin` reports the part's place and rotation as it starts, then only a time and a state (0
+  waits, 1 moves, 2 has arrived). The 7.3 client recovers a part from nine numbers: the time's two
+  halves, the state, and place and rotation times 1000. Arguments 24 and 28 stay relayed only. A
+  batch of values is dropped past 64 entries; the longest list of the configs has 23.
