@@ -12,7 +12,7 @@ use open_shen_types::{
 };
 
 use crate::content::world::scene::placed_point;
-use crate::state::ParentQuestState;
+use crate::state::{ParentQuestState, QuestBook, QuestState};
 
 /// Filled once by the game, shared by every world.
 #[derive(Resource, Clone, Debug, Default)]
@@ -176,6 +176,45 @@ impl QuestScripts {
             .find(|point| point.point_id == point_id)
     }
 
+    /// Where a running step picks the story up again inside a dungeon.
+    ///
+    /// The step that started last wins, then the higher id.
+    pub fn story_point(
+        &self,
+        book: &QuestBook,
+        dungeon_id: DungeonId,
+    ) -> Option<&EnterDungeonPointScript> {
+        let running = book
+            .quests()
+            .filter(|step| step.state == QuestState::Unfinished);
+        let mut newest = None;
+        for step in running {
+            let Some(point) = self.point_into(step.main, step.id, dungeon_id) else {
+                continue;
+            };
+            let started = (step.start_time_secs, step.id);
+            if newest.is_none_or(|(latest, _)| started > latest) {
+                newest = Some((started, point));
+            }
+        }
+
+        newest.map(|(_, point)| point)
+    }
+
+    /// `quest_data` only, the first point into the dungeon.
+    fn point_into(
+        &self,
+        main: MainQuestId,
+        quest: QuestId,
+        dungeon_id: DungeonId,
+    ) -> Option<&EnterDungeonPointScript> {
+        let script = self.0.get(&main)?.quest.get(&quest)?;
+        script
+            .enter_dungeon_points
+            .iter()
+            .find(|point| point.dungeon_id == dungeon_id)
+    }
+
     fn rewind(&self, main: MainQuestId, quest: QuestId) -> Option<&QuestScript> {
         self.0.get(&main)?.rewind.get(&quest)
     }
@@ -211,6 +250,8 @@ fn place(
 
 #[cfg(test)]
 mod tests {
+    use crate::state::SubQuest;
+
     use super::*;
 
     const MAIN: MainQuestId = MainQuestId(381);
@@ -370,5 +411,83 @@ mod tests {
             scripts.enter_dungeon_point(MAIN, QuestId(38102), PointId(1)),
             None
         );
+    }
+
+    const NEXT_STEP: QuestId = QuestId(38102);
+    const TRAIN: DungeonId = DungeonId(2222);
+    const CAVE: DungeonId = DungeonId(1188);
+
+    fn entry(point_id: u32, dungeon_id: DungeonId, pos: &str) -> EnterDungeonPointScript {
+        EnterDungeonPointScript {
+            point_id: PointId(point_id),
+            dungeon_id,
+            pos: pos.into(),
+        }
+    }
+
+    /// `STEP` has a spot in both dungeons, `NEXT_STEP` in the train only.
+    fn train_scripts() -> QuestScripts {
+        let script =
+            |enter_dungeon_points| QuestScript { enter_dungeon_points, ..QuestScript::default() };
+        let quest = BTreeMap::from([
+            (
+                STEP,
+                script(vec![entry(2, CAVE, "cave"), entry(1, TRAIN, "front")]),
+            ),
+            (NEXT_STEP, script(vec![entry(1, TRAIN, "rear")])),
+        ]);
+        let parent = ParentQuestScript { quest, ..ParentQuestScript::default() };
+
+        QuestScripts::resolve(HashMap::from([(MAIN, parent)]), known).0
+    }
+
+    fn step(id: QuestId, state: QuestState, start_time_secs: u32) -> SubQuest {
+        SubQuest {
+            id,
+            main: MAIN,
+            state,
+            start_time_secs,
+            ..SubQuest::default()
+        }
+    }
+
+    fn story_spot(steps: Vec<SubQuest>, dungeon_id: DungeonId) -> Option<String> {
+        let book = QuestBook::default().with_live(steps, []);
+        let scripts = train_scripts();
+
+        scripts
+            .story_point(&book, dungeon_id)
+            .map(|point| point.pos.to_string())
+    }
+
+    #[test]
+    fn the_story_goes_on_at_the_running_steps_spot_in_that_dungeon() {
+        let steps = || {
+            vec![
+                step(STEP, QuestState::Finished, 10),
+                step(NEXT_STEP, QuestState::Unfinished, 20),
+            ]
+        };
+
+        assert_eq!(story_spot(steps(), TRAIN).as_deref(), Some("rear"));
+        assert_eq!(story_spot(steps(), CAVE), None);
+        assert_eq!(story_spot(Vec::new(), TRAIN), None);
+        let unstarted = vec![step(STEP, QuestState::Unstarted, 0)];
+        assert_eq!(story_spot(unstarted, CAVE), None);
+    }
+
+    #[test]
+    fn of_several_running_steps_the_last_to_start_says_where_the_story_goes_on() {
+        let started = |first, second| {
+            vec![
+                step(STEP, QuestState::Unfinished, first),
+                step(NEXT_STEP, QuestState::Unfinished, second),
+            ]
+        };
+
+        assert_eq!(story_spot(started(20, 10), TRAIN).as_deref(), Some("front"));
+        assert_eq!(story_spot(started(10, 20), TRAIN).as_deref(), Some("rear"));
+        assert_eq!(story_spot(started(10, 10), TRAIN).as_deref(), Some("rear"));
+        assert_eq!(story_spot(started(10, 20), CAVE).as_deref(), Some("cave"));
     }
 }

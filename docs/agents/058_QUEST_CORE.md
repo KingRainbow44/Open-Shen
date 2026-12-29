@@ -467,6 +467,17 @@ Consumers, each official 3.4:
   `a_quest_entry_lands_at_the_quest_point_of_its_live_parent`,
   `a_quest_entry_is_refused_unless_the_live_parent_names_the_point_for_that_dungeon`. In-game:
   QST-18.
+- Back to Story (game seam, newer than 3.4): a request with `is_continue` and no quest enters at the
+  first enter-dungeon point into that dungeon of the player's running step
+  (`QuestScripts::story_point`). The 7.3 client sets the flag on the start button of every dungeon
+  page, "Back to Story" or not, so a player with no such step starts at the born point as before.
+  Neither the last position nor the last waypoint counts. Without the flag the born point stays.
+  - One rule for all kinds of dungeon, mirrors (`DUNGEON_BIGWORLD_MIRROR`) included. A main whose
+    share config has no enter-dungeon points (6037) still starts at the born point.
+  - Inferred: of several running steps with a point there, the one that started last wins, then the
+    higher id; and a point that cannot be placed logs a warning and starts at the born point.
+  - The asking player's own book decides, in co-op too, and a run that is still open is joined at
+    that point.
 
 Tests: `scripts.rs` `a_point_resolves_by_name_in_its_scene_or_from_its_placed_form`,
 `an_unresolved_point_stays_unplaced`, `rewind_lookups_read_rewind_data_only`; `lifecycle.rs`
@@ -2438,3 +2449,10 @@ its permission node).
   Tests: `a_step_whose_content_already_holds_ends_before_the_next_sibling_starts`, seen failing first, and
   `branches_a_rollback_offers_again_forget_how_the_last_round_ended`, which held already. Not run in the
   game.
+- [12-29-2026] (06:50:00) "Back to Story" sent everyone to the dungeon's start: `is_continue` of
+  `PlayerEnterDungeonReq` had no base field, so the server never saw it. Official puts the player at the
+  running step's enter-dungeon point. Built as "Back to Story" above. Tests, each seen failing first:
+  `the_story_goes_on_at_the_running_steps_spot_in_that_dungeon`,
+  `of_several_running_steps_the_last_to_start_says_where_the_story_goes_on` and, on the pack,
+  `back_to_story_boards_the_train_where_the_running_step_goes_on` (701226, 701236, 701248). Not run in
+  the game (QST-18).

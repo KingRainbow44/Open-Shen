@@ -126,10 +126,15 @@ fn enter_as_asked(
     }
     let scene_id = found?;
 
+    let mut arrival = quest_arrival(world, player, dungeon_id, req.enter_pos_info.as_ref())?;
+    if arrival.is_none() && req.is_continue {
+        arrival = story_arrival(world, player, dungeon_id);
+    }
+
     let plan = EnterPlan {
         dungeon_id,
         entry_point: (point_id != PointId(0)).then_some((scene_id, point_id)),
-        arrival: quest_arrival(world, player, dungeon_id, req.enter_pos_info.as_ref())?,
+        arrival,
         players: vec![player],
     };
 
@@ -238,6 +243,24 @@ fn quest_arrival(
     };
 
     Ok(Some((placed.pos, placed.rot)))
+}
+
+/// Where a dungeon page's button enters: at the running step's spot.
+///
+/// The client sets `is_continue` on every page, so no such step means the born point.
+fn story_arrival(world: &World, player: Entity, dungeon_id: DungeonId) -> Option<(Vec3, Vec3)> {
+    let scripts = world.get_resource::<QuestScripts>()?;
+    let book = world.get::<QuestBook>(player)?;
+    let point = scripts.story_point(book, dungeon_id)?;
+    let Some(placed) = place_in_dungeon(world, point) else {
+        warn!(
+            "the story's spot {} in dungeon {dungeon_id} has no place",
+            point.pos
+        );
+        return None;
+    };
+
+    Some((placed.pos, placed.rot))
 }
 
 fn quest_enter_point(

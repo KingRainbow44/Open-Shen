@@ -23,10 +23,11 @@ use open_shen_player_quest::state::QuestState;
 use open_shen_player_quest::{Gate, force_accept, state};
 use open_shen_proto::game::{
     CreateEntityInfo, CreateGadgetInfo, GadgetBornType, GadgetInteractReq, GadgetInteractRsp,
-    MonsterBornType, QuestCreateEntityReq, QuestCreateEntityRsp, QuestDestroyEntityReq,
-    QuestDestroyEntityRsp, QuestDestroyNpcReq, QuestDestroyNpcRsp, QuestTransmitReq,
-    QuestTransmitRsp, Retcode, SceneEntityDrownReq, SceneEntityDrownRsp, SceneTeamUpdateNotify,
-    Vector, VisionType, create_entity_info, create_gadget_info, scene_entity_info,
+    MonsterBornType, PlayerEnterDungeonReq, PlayerEnterDungeonRsp, QuestCreateEntityReq,
+    QuestCreateEntityRsp, QuestDestroyEntityReq, QuestDestroyEntityRsp, QuestDestroyNpcReq,
+    QuestDestroyNpcRsp, QuestTransmitReq, QuestTransmitRsp, Retcode, SceneEntityDrownReq,
+    SceneEntityDrownRsp, SceneTeamUpdateNotify, Vector, VisionType, create_entity_info,
+    create_gadget_info, scene_entity_info,
 };
 use open_shen_proto::{Command, Packet};
 use open_shen_resources::{Area, PackDir, ResourcePack, ResourcesConfig};
@@ -81,6 +82,19 @@ const STORMTERROR_SHARE: &str = "Quest/Share/Q357ShareConfig.lua";
 /// Point 1 of its share config is the placed `[3_340100040:x,y,z,...]` form.
 const PLACED_POINT_STEP: QuestId = QuestId(400428);
 const PLACED_POINT_SHARE: &str = "Quest/Share/Q4004ShareConfig.lua";
+/// Main 7012's fight along a train of about 1,500 m.
+const TRAIN_SHARE: &str = "Quest/Share/Q7012ShareConfig.lua";
+const TRAIN_DUNGEON: u32 = 2222;
+const TRAIN_SCENE: SceneId = SceneId(51327);
+/// A point of scene 3.
+const TRAIN_ENTRANCE: u32 = 2117;
+const TRAIN_BORN: Vec3 = Vec3::new(502.322, -785.735, 662.079);
+/// Steps of the fight, and where each goes on.
+const TRAIN_SPOTS: [(QuestId, Vec3); 3] = [
+    (QuestId(701226), Vec3::new(568.742, -802.339, 109.253)),
+    (QuestId(701236), Vec3::new(520.62, -802.448, -114.824)),
+    (QuestId(701248), Vec3::new(465.959, -784.108, -408.659)),
+];
 const SCENE_3_DUMMY_POINTS: &str = "Scene/3/scene3_dummy_points.lua";
 /// 38003's quest actor asks for chest 70211021 by the statue, and its drop 1010500 holds this tear.
 const STATUE_CHEST: QuestId = QuestId(38003);
@@ -191,6 +205,7 @@ impl Prologue {
             Area::Monster,
             Area::Npc,
             Area::Drop,
+            Area::Dungeon,
         ];
         let data = ResourcePack::load_from(pack, &areas).unwrap();
         let sources = pack.read_scripts().unwrap().into_iter();
@@ -203,6 +218,7 @@ impl Prologue {
                     STORMTERROR_SHARE,
                     PLACED_POINT_SHARE,
                     STATUE_CHEST_SHARE,
+                    TRAIN_SHARE,
                     SCENE_3_DUMMY_POINTS,
                 ]
                 .contains(&name.as_str())
@@ -220,6 +236,7 @@ impl Prologue {
         .unwrap();
 
         let mut registrar = Registrar::new();
+        registrar.add(open_shen_world_dungeon::PLUGIN);
         registrar.add(open_shen_script_world_gadget::PLUGIN);
         registrar.add(open_shen_script_player_quest::PLUGIN);
         registrar.add(open_shen_game::seam::PLUGIN);
@@ -247,7 +264,9 @@ impl Prologue {
             world.insert_resource(scripts.dummy_points.clone());
             world.insert_resource(scripts.quest_scripts.clone());
             world.insert_resource(config);
-            world.insert_resource(SceneLayouts(Arc::new([(BIG_WORLD, layout)].into())));
+            let train = SceneLayout { born_pos: TRAIN_BORN, ..layout };
+            let layouts = [(BIG_WORLD, layout), (TRAIN_SCENE, train)];
+            world.insert_resource(SceneLayouts(Arc::new(layouts.into())));
         });
 
         let mut world = parts.world;
@@ -909,6 +928,40 @@ fn the_stormterror_win_transmits_to_35722s_point_in_mondstadt() {
     assert_eq!(entering.dest.pos, Q35707_PLAYER);
     assert_eq!(entering.dest.rot, Vec3::new(0.0, 251.073, 0.0));
     assert_eq!(entering.reason, TransferReason::ClientTransmit);
+}
+
+/// Asks at the train's entrance and tells where the player is on the way to.
+fn board_the_train(prologue: &mut Prologue, is_continue: bool) -> Vec3 {
+    let rsp: PlayerEnterDungeonRsp = prologue.request(PlayerEnterDungeonReq {
+        point_id: TRAIN_ENTRANCE,
+        dungeon_id: TRAIN_DUNGEON,
+        is_continue,
+        ..PlayerEnterDungeonReq::default()
+    });
+    assert_eq!(rsp.retcode, Retcode::SUCC.0);
+
+    let entering = prologue.world.get::<Entering>(prologue.player()).unwrap();
+    assert_eq!(entering.dest.scene_id, TRAIN_SCENE);
+
+    entering.dest.pos
+}
+
+#[test]
+fn back_to_story_boards_the_train_where_the_running_step_goes_on() {
+    let Some(pack) = pack_dir() else { return };
+    for (step, spot) in TRAIN_SPOTS {
+        let mut prologue = Prologue::new(&pack);
+        prologue.accept(step);
+        assert_eq!(board_the_train(&mut prologue, true), spot, "step {step}");
+    }
+}
+
+#[test]
+fn a_train_entry_that_does_not_go_on_with_the_story_starts_at_the_front() {
+    let Some(pack) = pack_dir() else { return };
+    let mut prologue = Prologue::new(&pack);
+    prologue.accept(TRAIN_SPOTS[0].0);
+    assert_eq!(board_the_train(&mut prologue, false), TRAIN_BORN);
 }
 
 #[test]

@@ -151,7 +151,8 @@ and info hooks, and the moderation callout.
   quest's request names (`entry_scene_id`), and own
   quests, its roster leg from player-core's `dungeon_records::roster_dungeons`, then a named
   quest's share config enter-dungeon point as the arrival, official
-  `getEnterPosFromQuestConfig`, and from inside another dungeon world-dungeon's `enter_onward`), `enter_by_gm`
+  `getEnterPosFromQuestConfig`, or for a dungeon page's button (`is_continue`) the running step's
+  own point, `QuestScripts::story_point`, and from inside another dungeon world-dungeon's `enter_onward`), `enter_by_gm`
   (the console's `dungeon`: the same entry without that check, point 0) and the `EnterDungeon`
   intent executor (into the dungeon the player is already in, world-dungeon's `restart` with
   `Reenter`, as a card game restart enters a fresh duel table; otherwise player-core's `dungeon_records::check_enter`, world-dungeon's `check_enter`
@@ -683,7 +684,8 @@ and info hooks, and the moderation callout.
   another scene only a world or a room, the world owner's unlocks, `begin_transfer` with
   `TransPoint`, then `ANY_MANUAL_TRANSPORT` to the quests; from a domain, official
   `trySettleCurDungeonBeforeTransfer`: a lone running run skips the life check, and world-dungeon's
-  `leave_to` takes the player to the waypoint), `TransToVirtualPointReq` (a mirror dungeon's quest
+  `leave_to` takes the player to the waypoint, also when the quit the client's map sends along has
+  just started), `TransToVirtualPointReq` (a mirror dungeon's quest
   map, inside its own scene), `PersonalSceneJumpReq` (without open hours), the
   `GetScenePointReq` and `GetSceneAreaReq` lists of `belong_uid` (with feature-exploration, the
   city levels too), `GetMapAreaReq` from

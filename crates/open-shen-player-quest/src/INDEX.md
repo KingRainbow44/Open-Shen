@@ -518,7 +518,8 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
 - `scripts/mod.rs`: `QuestScripts` (official `ParentQuestScriptConfig` per main: `rewind_data` and
   `quest_data` with avatar, NPC, transmit and enter-dungeon points, monsters, items, gadgets and
   quest vars), `resolve` (official `rewriteQuestScript`), `rewind_vars`, `rewind_avatar`,
-  `end_execs`, `enter_dungeon_point` and `EnterDungeonPointScript::place`.
+  `end_execs`, `enter_dungeon_point`, `story_point` (where a running step goes on in a dungeon) and
+  `EnterDungeonPointScript::place`.
 - `scripts/rewind.rs`: What a rollback restores from the share config: `restore_vars` (official
   `rollbackQuestVar`), `move_player` (official `movePosAfterRollbackQuest`, at once or kept as
   `PendingRewindMove`) and `take_rewind_move`, which the seam's login entry calls.
