@@ -4910,18 +4910,20 @@ Crates: script (`fns/player/mod.rs`, `fns/chain.rs`, `fns/challenge.rs`). Plans:
     x from the script's point).
 - [x] **WLD-186** Player queries and marks: item count (`GetPlayerItemNum`), transmittable
   (`IsPlayerTransmittable`), all avatars dead (`IsPlayerAllAvatarDie`), vehicle type
-  (`GetPlayerVehicleType`, 0), valid position (`UpdatePlayerValidPos`), marked player and group
+  (`GetPlayerVehicleType`: 1 ship, 2 Waverider, 3 Sorush, 4 saurian, 0 on foot), valid position (`UpdatePlayerValidPos`), marked player and group
   actions (`MarkPlayerAction`, `MarkGroupLuaAction`).
   - unit-tested: script
     `get_player_item_num_is_minus_one_for_an_absent_player_or_an_item_in_no_table`,
     `a_player_in_the_scene_is_transmittable_until_a_transfer_starts`,
     `all_avatars_are_dead_for_a_player_away_or_with_no_living_scene_avatar`,
-    `a_player_in_the_scene_rides_no_vehicle`,
     `update_player_valid_pos_writes_a_valid_position_and_refuses_the_rest`,
     `mark_player_action_tells_the_owner_with_the_group_s_block_area`,
-    `mark_player_action_names_area_0_for_a_group_without_one`
+    `mark_player_action_names_area_0_for_a_group_without_one`;
+    script-world-gadget `the_vehicle_type_is_what_the_player_rides_0_on_foot_and_minus_1_off_the_scene`
   - [ ] **In-game:** at a puzzle that hands out an item and checks it (`GetPlayerItemNum`), hold the
     item and interact; the puzzle accepts it, and without it refuses.
+  - [ ] **In-game:** in the Golden Apple Archipelago (scene 9), start a boat race at its board on foot, then
+    from a Waverider; on foot a reminder asks for a Waverider, on one the race starts.
 - [x] **WLD-187** Co-op getters: uid and entity ids both ways (`GetUidByAvatarEntityId`,
   `GetAvatarEntityIdByUid`, `GetUidByTeamEntityId`, `GetTeamEntityIdByUid`,
   `GetTeamUidByEntityId`), `CheckIsInMpMode`, `GetSurroundUidList`.
@@ -12424,17 +12426,9 @@ Crates: player-watcher (`table/world/scene.rs`, `table/world/mod.rs`, `table/wor
 - [x] **QST-171** Vehicle kinds (boarding is WLD-292 and WLD-293): `ENTER_VEHICLE` (the vehicle type, on boarding), `VEHICLE_DURATION` (the type, then the fewest seconds seated before getting off), stepped before a rider leaving the world is saved, `VEHICLE_FRIENDS` (the type; boarding the vehicle of a player who rides one you own counts for both of you) and `VEHICLE_DASH` (the type, then the fewest seconds; the rider's avatar, or the vehicle it drives, leaving a skiff dash it held that long by the client's scene clock).
   - unit-tested: player-watcher `enter_vehicle_counts_each_boarding_of_its_type`, `vehicle_duration_needs_its_type_seated_at_least_its_seconds`, `vehicle_friends_counts_each_swap_of_its_type`, `vehicle_dash_needs_its_type_dashing_at_least_its_seconds`; world-combat `a_change_tells_how_long_the_state_it_left_was_kept_by_the_scene_clock`; world-gadget `a_rider_s_vehicle_type_is_its_vehicle_s_and_none_on_foot`, `a_kept_move_off_a_skiff_dash_credits_its_driver_with_its_whole_seconds`, `a_driver_s_move_off_a_dash_raises_the_dash_for_the_driver`; game `only_boarding_the_vehicle_of_an_owner_riding_yours_is_a_swap`, `only_leaving_a_skiff_dash_tells_its_whole_seconds`
   - [x] **In-game:** on an account without achievements 81074 and 81075, summon a Waverider at waypoint 1003 (`tp @<uid> 4887 440 4703 3`), board it, sail for over three minutes, then get off; 81074 completes on boarding and 81075 on getting off.
-  - [ ] **In-game:** add material 220076 (the Sorush widget), slot it and quick-use it; the client sends `QuickUseWidgetReq` with `sorush_info`, then boards the Sorush with its own `VehicleInteractReq` `IN`, and hidden achievement 81335 (`ENTER_VEHICLE` type 3) completes.
+  - [ ] **In-game:** on an account without achievement 81335, call Sorush by her widget as FEA-437 says; hidden achievement 81335 (`ENTER_VEHICLE` type 3) completes on boarding.
     - FAIL 2026-12-03 B-26: console-spawned Sorush has empty vehicle_info (no owner); no F prompt, no VehicleInteractReq. Fixed for rerun: `spawn gadget` of a vehicle gadget now creates the target's own vehicle, as `CreateVehicleReq` does, so its `vehicle_info` names the owner.
     - FAIL 2026-12-04 B-36: the console Sorush now carries `vehicle_info` with the owner, but F sends no `VehicleInteractReq` and shows no prompt; one try ended in a client error -1-4302 dialog.
-    - waiting: client recovery (runtime; static read 12-04, 072 Progress: the 7.2 client boards a
-      Sorush through its widget's ability, not the F prompt, sending `VehicleInteractReq` `IN`
-      itself, and reads only the retcode of `QuickUseWidgetRsp`. A console Sorush is not that
-      path, so it shows no prompt. Runtime read to settle the server half: add material 220076,
-      slot it and quick-use it; the gate trace's `QuickUseWidgetReq` shows `sorush_info` with the
-      field numbers of its three unknown bools, and the client's next requests, with the server
-      answering `INVALID_WIDGET_MATERIAL_ID`, show whether it waits for a vehicle it did not
-      create. The -1-4302 popup is the client's generic one for a retcode -1 reply)
   - [x] **In-game:** in co-op, on two accounts without achievement 81076, each player summons a Waverider; the host boards the guest's, then the guest boards the host's; 81076 completes for both players on the guest's boarding.
   - [x] **In-game:** with hidden achievement 81078 (`VEHICLE_DASH` 2, 15) open, board a Waverider and hold its dash for over 15 seconds, then let go; 81078 completes. A dash under 15 seconds leaves it.
 - [x] **QST-172** Domain kinds: `FINISH_DUNGEON` (any run or the listed dungeons), `TAKE_DUNGEON_FIRST_PASS_REWARD` (its refresh reads the passed dungeons), `MP_DUNGEON_TIMES` (co-op runs), `WEEKLY_BOSS_KILL` (any weekly boss domain run, or a listed open-world boss) and `WORLD_BOSS_REWARD` (each open-world boss chest take; with trace back its refresh starts at the lifetime takes).
@@ -14460,12 +14454,24 @@ Crates: game (`seam/exploration/fishing.rs`), feature-exploration (`open_world/f
 Crates: feature-widget, script-feature-widget, game (`seam/widget/mod.rs`, `seam/widget/capture/mod.rs`, `seam/widget/detect.rs`), world-gadget. Plans: 072, 053, 059, 061, 034. Milestone: M8.
 
 - [x] **FEA-181** Widget kinds resolve from the 25 recovered 7.2 `$type` names, then 3.4 and legacy class names (legacy `AttachAvatar` as the ability group generator, the Adepti Abode and the 7.2 teapot as gadget creators); a material with no known kind is an invalid material.
-  - unit-tested: feature-widget `kind_of_reads_the_recovered_type_name`, `an_obfuscated_type_falls_back_to_the_legacy_name`, `a_recovered_name_that_disagrees_with_the_old_config_has_no_kind`, `the_legacy_attach_avatar_is_the_ability_group_generator`, `the_adepti_abode_is_a_gadget_creator`, `the_7_2_teapot_type_is_a_gadget_creator`, `recovered_types_are_sorted_and_read_as_their_class`, `a_7_2_type_with_no_legacy_row_reads_its_recovered_class`, `a_material_with_no_known_kind_has_no_kind`, `a_row_becomes_its_config`, `an_unknown_tag_takes_no_slot_and_zero_fields_read_as_absent`, `the_7_2_widgets_load_with_every_cooldown_group`, `the_recovered_and_legacy_names_resolve_116_of_the_132_widgets`
+  - unit-tested: feature-widget `kind_of_reads_the_recovered_type_name`, `an_obfuscated_type_falls_back_to_the_legacy_name`, `a_recovered_name_that_disagrees_with_the_old_config_has_no_kind`, `the_legacy_attach_avatar_is_the_ability_group_generator`, `the_adepti_abode_is_a_gadget_creator`, `the_7_2_teapot_type_is_a_gadget_creator`, `recovered_types_are_sorted_and_read_as_their_class`, `a_7_2_type_with_no_legacy_row_reads_its_recovered_class`, `a_material_with_no_known_kind_has_no_kind`, `a_row_becomes_its_config`, `an_unknown_tag_takes_no_slot_and_zero_fields_read_as_absent`, `the_7_2_widgets_load_with_every_cooldown_group`, `the_recovered_and_legacy_names_resolve_118_of_the_132_widgets`
   - [x] **In-game:** `give @<uid> 220008 1` (the lunch box, `$type` `OPDOKGCHLGG`, no legacy row), slot it
     and set a heal food; quick use is accepted instead of refused as an invalid material.
 - [x] **FEA-182** The 20 remaining 7.2 widget `$type` names (the background widgets among those still read through aliases or unresolved).
-  - partial: 37 of 45 named from the 7.2 client's runtime widget table and official class names, `BPNGHEGFPJL` corrected to `ConfigWidgetToyInstrument`, the fishing widget read as a background one; the live pack resolves 116 of 132 / the other classes have no official name and stay without a kind, as do the blessing camera and Sorush, which the 3.4 server builds no widget for (072 12-03-2026)
-  - unit-tested: feature-widget `the_runtime_read_types_take_their_class_kind`, `a_class_that_builds_no_widget_has_no_kind`, `the_recovered_and_legacy_names_resolve_116_of_the_132_widgets`
+  - partial: 37 of 45 named from the 7.2 client's runtime widget table and official class names, `BPNGHEGFPJL` corrected to `ConfigWidgetToyInstrument`, the fishing widget read as a background one; the live pack resolves 118 of 132 / the other classes have no official name and stay without a kind, as does the blessing camera, which the 3.4 server builds no widget for (072 12-03-2026)
+  - unit-tested: feature-widget `the_runtime_read_types_take_their_class_kind`, `a_class_that_builds_no_widget_has_no_kind`, `the_recovered_and_legacy_names_resolve_118_of_the_132_widgets`
+- [x] **FEA-437** Sorush (220076, and 220079 with her crown), the flying companion of the Girdle of the Sands: slotted in quick use she is usable in the level 1 areas 30 and 31 of Teyvat and in her plot dungeons (`DUNGEON_SORUSH_PLOT`), in co-op too. The quick use makes her where the client asks and seats the player at once; a second use gets off, on the spot or back at the place of boarding, and she is gone. Her held skill puts the rider off too, but she stays to finish it, until the player calls her again, leaves the scene or loses sight of her. Each use starts her 3 s cooldown, a call refused for its distance too. The flight also ends when the widget is put away, when the rider leaves her area, teleports, moves too far from her or logs out; she is never saved, and a login puts the player back where they boarded.
+  - plan: 072
+  - crates: feature-widget (`widgets/sorush.rs`, `slot/active.rs`), world-gadget (`vehicle/mod.rs`), game (`seam/widget/sorush.rs`)
+  - unit-tested: feature-widget `she_comes_in_the_girdle_of_the_sands_and_her_plot_dungeons_alone`, `a_call_names_the_place_she_comes_to`, `getting_off_says_whether_to_go_back_and_whether_she_leaves`, `calling_sorush_boards_her_at_the_named_place_and_starts_her_cooldown`, `slotting_sorush_gives_the_team_her_group_once`; world-gadget `a_vehicle_that_leaves_unridden_goes_with_its_rider_and_no_other_does`, `a_ridden_vehicle_that_leaves_unridden_stays_out_of_the_owners_save`, `a_mount_left_working_stays_until_its_owner_loses_sight_of_it`, `a_mount_left_working_goes_with_the_next_one_and_with_its_owners_scene`, `a_mount_boarded_again_goes_with_that_rider`, `a_rider_shown_again_keeps_the_place_it_is_taken_back_to`; game `a_call_seats_the_player_and_names_the_place_they_stood`, `a_second_use_gets_off_with_its_reason_and_she_is_gone`, `a_call_and_an_exit_share_one_cooldown`, `a_request_that_does_not_match_the_seat_is_refused`, `a_call_from_too_far_away_leaves_no_sorush_behind`, `the_rider_can_still_get_off_with_the_widget_put_away`, `putting_the_widget_away_ends_the_flight`, `leaving_her_area_ends_the_flight`, `a_quest_s_sorush_keeps_her_rider_without_the_widget`, `her_held_skill_leaves_her_there_until_the_next_call`, `crossing_the_border_ends_the_flight_and_forbids_a_call`, `the_place_names_the_dungeon_type_inside_a_dungeon_alone`
+  - partial: her stamina isn't spent on a sprint, as no move of hers is known to cost it; her moving hooks and the fireflies do nothing, as no script answers their calls (`SLC_HookpointBeHit`, `SLC_Refresh_Hookpoint_By_Leave_Region`, `SLC_FireFlyBlink`).
+  - [ ] **In-game:** `give @<uid> 220076 1`, slot her and `tp @<uid> 700 311 6300 3`; the gadget button lights up, a press seats you on Sorush and she flies. In the Hypostyle Desert the button stays crossed out.
+  - [ ] **In-game:** on Sorush, press the gadget button close to where you called her, then call her again, fly over 100 m and press it; the first time you are back where you stood, the second time you either get off in the air or are taken back as well, and both times she vanishes and can be called again after 3 s.
+  - [ ] **In-game:** on Sorush, hold her skill; you get off, she hovers where she is and sends a wave every 1.5 s. Call her again: the hovering one goes. Hold it once more and walk 200 m away; when you come back she is gone.
+  - [ ] **In-game:** on Sorush, use the get-off button of the flight controls instead of the gadget; you get off, and no Sorush without a rider is left unless she hovers at a held skill.
+  - [ ] **In-game:** call Sorush at the feather of group 133316163 and fly through it; it scatters its sparks, and the last one brings the plume.
+  - [ ] **In-game:** log out in mid-air on Sorush and log in; you stand where you called her, on foot, and she can be called again.
+  - [ ] **In-game:** in co-op, the guest calls Sorush in the Girdle of the Sands; the host sees both, and after the guest gets off no Sorush is left.
 - [x] **FEA-183** Slots (`GetWidgetSlotReq`, `SetWidgetSlotReq`, the 7.2 `GetWidgetQuickSlotListReq` and `SetWidgetQuickSlotListReq`): the config's tags pick the quick-use or attach-avatar slot, an owned widget with a config is needed, and the slot survives a relog (`AllWidgetDataNotify` in the login burst).
   - unit-tested: feature-widget `setting_quick_use_needs_an_owned_widget_with_a_config`, `an_activity_widget_still_takes_its_slot`, `detaching_clears_the_slot_and_an_empty_slot_detaches_silently`, `the_slot_list_names_both_slots_in_order`, `the_quick_slot_list_is_answered_and_kept_as_sent`, `the_login_burst_sends_all_widget_data_and_fireworks_at_their_own_ranks`, `the_burst_ranks_match_the_game_table`
   - see also: PRO-103
