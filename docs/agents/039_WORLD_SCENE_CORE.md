@@ -3136,3 +3136,7 @@ the feature each proves:
   048's ride check treat both as a landing. Whether a vehicle landing's x and z are 0 stays on a
   runtime read. Test `a_7_2_vehicle_landing_at_zero_keeps_its_riders_x_and_z`, seen failing
   first. In-game check under WLD-400, not run.
+- [12-29-2026] (05:40:00) `scene_init_burst` sends `SceneDataNotify` on a same-scene entry too (WLD-96). A restarted
+  dungeon reloads its groups between `PlayerEnterSceneNotify` and `EnterSceneReadyReq`: that notify held the old tags,
+  the change after it reached a client still loading, and the world rows, which hold the tags, are left out of a
+  same-scene entry. Test seen failing first. Not run in the game.

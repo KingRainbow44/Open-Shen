@@ -21,7 +21,7 @@ use crate::world::{WORLD_PROP_IS_MP, WORLD_PROP_LEVEL, WorldMode, WorldState, wo
 
 /// The 7.2 init burst.
 ///
-/// World rows go out only on a new scene or relog.
+/// World rows go out only on a new scene or relog, the scene's tags always.
 pub(crate) fn scene_init_burst(
     world: &World,
     player: Entity,
@@ -36,8 +36,10 @@ pub(crate) fn scene_init_burst(
 
     let me = Recipient::Player(uid);
     let mut burst: Vec<(Recipient, Packet)> = Vec::new();
-    if same_scene == SameScene::No {
-        burst.extend(world_rows(world, player, &me, presence));
+    match same_scene {
+        SameScene::No => burst.extend(world_rows(world, player, &me, presence)),
+        // A restarted dungeon may have changed them while the client was loading.
+        SameScene::Yes => burst.push((me, scene_data(world, presence).into())),
     }
 
     let scene_players = players_in_scene(world, presence.scene);
@@ -87,15 +89,6 @@ fn world_rows(
         ..ServerTimeNotify::default()
     };
 
-    let scene_data = SceneDataNotify {
-        scene_tag_id_list: active_scene_tags(world, presence.scene_id)
-            .into_iter()
-            .map(|tag| tag.0)
-            .collect(),
-        level_config_name_list: notified_level_configs(world, presence.scene),
-        ..SceneDataNotify::default()
-    };
-
     let mut rows: Vec<Packet> = vec![
         server_time.into(),
         world_player_info(world).into(),
@@ -118,7 +111,11 @@ fn world_rows(
         rows.push(level_tags.into());
     }
 
-    rows.extend([forces.into(), host_player(world).into(), scene_data.into()]);
+    rows.extend([
+        forces.into(),
+        host_player(world).into(),
+        scene_data(world, presence).into(),
+    ]);
     if let Some(scene_time) = scene_time_notify(world, presence.scene) {
         rows.push(scene_time.into());
     }
@@ -128,6 +125,17 @@ fn world_rows(
     rows.push(player_enter_scene_info(world, player).into());
 
     rows.into_iter().map(|row| (me.clone(), row)).collect()
+}
+
+fn scene_data(world: &World, presence: ScenePresence) -> SceneDataNotify {
+    SceneDataNotify {
+        scene_tag_id_list: active_scene_tags(world, presence.scene_id)
+            .into_iter()
+            .map(|tag| tag.0)
+            .collect(),
+        level_config_name_list: notified_level_configs(world, presence.scene),
+        ..SceneDataNotify::default()
+    }
 }
 
 /// A home world is always multiplayer and sends no level.
@@ -508,13 +516,22 @@ mod tests {
     }
 
     #[test]
-    fn a_same_scene_burst_has_only_the_scene_rows() {
+    fn a_same_scene_burst_has_only_the_scene_rows_and_its_tags() {
         let mut harness = testing::harness();
         let owner = harness.initialized_owner();
         let burst = scene_init_burst(&harness.world, owner, SameScene::Yes);
+        assert_eq!(burst[0].0, Recipient::Player(harness.owner));
+        let Packet::SceneDataNotify(data) = &burst[0].1 else {
+            panic!("the scene's tags come first");
+        };
+        assert_eq!(
+            data.scene_tag_id_list,
+            [testing::DEFAULT_TAG.0, testing::COND_TAG.0]
+        );
         assert_eq!(
             kinds(&burst),
             [
+                SceneDataNotify::KIND,
                 ScenePlayerInfoNotify::KIND,
                 SceneTeamUpdateNotify::KIND,
                 SyncTeamEntityNotify::KIND,
