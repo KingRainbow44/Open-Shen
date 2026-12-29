@@ -7,5 +7,6 @@ pub mod hit_tree;
 pub mod light_stone;
 pub mod miracle_ring;
 pub mod seeker;
+pub mod sorush;
 pub mod toy_crystal;
 pub mod weather_wizard;

@@ -238,6 +238,7 @@ fn ability_effect(data: &ResourcePack, change: SlotChange) -> Option<WidgetEffec
                     | WidgetKind::UseAttachAbilityTrigger
                     | WidgetKind::QuickHitTree
                     | WidgetKind::ToyCrystal
+                    | WidgetKind::Sorush
             )
         ),
     };
@@ -522,6 +523,25 @@ mod tests {
         assert_eq!(
             (last.op, last.slot.clone().unwrap().material_id),
             (WidgetSlotOp::DETACH, 0)
+        );
+    }
+
+    #[test]
+    fn slotting_sorush_gives_the_team_her_group_once() {
+        let mut harness = Harness::new();
+        harness.give(SORUSH, 1);
+
+        for op in [WidgetSlotOp::ATTACH, WidgetSlotOp::DETACH] {
+            set_slot_req(&mut harness.world, harness.player, &req(SORUSH, op));
+        }
+
+        let (group, scope) = (SORUSH_ABILITY.to_owned(), AbilityScope::Team);
+        assert_eq!(
+            harness.effects(),
+            [
+                WidgetEffect::AttachAbility { group: group.clone(), scope },
+                WidgetEffect::DetachAbility { group, scope },
+            ]
         );
     }
 

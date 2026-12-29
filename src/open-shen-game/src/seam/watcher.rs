@@ -1537,7 +1537,12 @@ mod tests {
     }
 
     fn vehicle_of(world: &mut World, owner: Uid, rider: Option<Uid>) {
-        let seated = rider.map(|uid| (0, Rider { uid, entered_at: UnixMillis(0) }));
+        let seated = rider.map(|uid| {
+            (
+                0,
+                Rider { uid, entered_at: UnixMillis(0), returns_to: None },
+            )
+        });
         let vehicle = Vehicle {
             owner: Some(owner),
             seats: seated.into_iter().collect(),

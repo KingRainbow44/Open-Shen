@@ -79,6 +79,11 @@ pub(crate) const CRYSTAL_SCENE: SceneId = SceneId(7);
 pub(crate) const CRYSTAL_ABILITY: &str = "DynamicAbility_MichiaeMatsuri_Crystal";
 /// `CRYSTAL` again, taking both slots.
 pub(crate) const BOTH_SLOTS_CRYSTAL: ItemId = ItemId(220076);
+/// An activity widget with no active row.
+pub(crate) const SORUSH: ItemId = ItemId(220079);
+pub(crate) const SORUSH_GADGET: GadgetId = GadgetId(45002002);
+pub(crate) const SORUSH_ABILITY: &str = "DynamicAbility_Toys_Sorush_Hat";
+pub(crate) const SORUSH_GROUP: u32 = 36;
 pub(crate) const SCAN_CAMERA: ItemId = ItemId(220062);
 pub(crate) const UNRESOLVED: ItemId = ItemId(220026);
 pub(crate) const WAYPOINT: ItemId = ItemId(220005);
@@ -283,6 +288,19 @@ fn widget_tables() -> WidgetTables {
         )
     };
 
+    let sorush = WidgetRow {
+        business_type: WidgetBusinessType::Activity,
+        gadget_id: SORUSH_GADGET,
+        ability_group_name: SORUSH_ABILITY.to_owned(),
+        is_team: true,
+        ..row(
+            SORUSH,
+            "ConfigWidgetSorush",
+            SORUSH_GROUP,
+            &[ActionPanel, FlyAttach],
+        )
+    };
+
     let unresolved = WidgetRow {
         legacy_type: None,
         ..row(UNRESOLVED, "", 12, &[ActionPanel])
@@ -357,6 +375,7 @@ fn widget_tables() -> WidgetTables {
         ring,
         crystal,
         both_slots_crystal,
+        sorush,
         unresolved,
         waypoint,
         buff_toy,
@@ -409,6 +428,7 @@ fn widget_tables() -> WidgetTables {
         (FEATHER_GROUP, group(2.0, 0.0)),
         (TRIGGER_GROUP, group(2.0, 0.0)),
         (HIT_TREE_GROUP, group(5.0, 0.0)),
+        (SORUSH_GROUP, group(3.0, 3.0)),
     ]);
     tables.fireworks.insert(FIREWORKS, fireworks_row());
     tables.fireworks_launch = fireworks_launch_rows();

@@ -17,6 +17,7 @@ use crate::kind::WidgetKind;
 use crate::report;
 use crate::slot::{WidgetSlots, check_usable};
 use crate::state::WidgetState;
+use crate::widgets::sorush::SorushAsk;
 use crate::widgets::{anchor, attach_group, light_stone};
 
 /// What a successful use asks the world for.
@@ -82,6 +83,12 @@ pub enum WidgetEffect {
         rot: Vec3,
         retract: Retract,
     },
+    /// A vehicle for the player alone, seated at once.
+    BoardVehicle {
+        gadget: GadgetId,
+        pos: Vec3,
+        rot: Vec3,
+    },
     /// The client's entity id, which the seam checks names the player's own widget gadget.
     RetractGadget {
         entity_id: u32,
@@ -141,6 +148,7 @@ pub enum UseParam {
     ClientDetection {
         found: bool,
     },
+    Sorush(SorushAsk),
     Other,
 }
 
@@ -155,6 +163,7 @@ impl UseParam {
             Some(Param::ClientDetectorInfo(info)) => {
                 Self::ClientDetection { found: !info.config_id_list.is_empty() }
             }
+            Some(Param::SorushInfo(_)) => SorushAsk::of(req).map_or(Self::Other, Self::Sorush),
             Some(_) => Self::Other,
         }
     }
@@ -295,9 +304,7 @@ fn check_use(
     };
 
     if !ignore_cd && !retract_only {
-        let now = cooldown::now_of(world, player, data.widget(), group);
-        let cooldowns = world.get::<Cooldowns>(player).cloned().unwrap_or_default();
-        cooldown::check(&cooldowns, data.widget(), group, now)?;
+        check_group(world, player, group)?;
     }
 
     if kind == WidgetKind::ClientCollector && report::points(world, player, material) == 0 {
@@ -318,6 +325,14 @@ fn check_use(
         anchor: None,
         starts_group,
     })
+}
+
+pub fn check_group(world: &World, player: Entity, group: CdGroupId) -> Result<(), Retcode> {
+    let tables = world.resource::<GameData>().0.widget();
+    let now = cooldown::now_of(world, player, tables, group);
+    let cooldowns = world.get::<Cooldowns>(player).cloned().unwrap_or_default();
+
+    cooldown::check(&cooldowns, tables, group, now)
 }
 
 impl WidgetKind {
@@ -450,6 +465,14 @@ pub fn effect_of(
         (WidgetKind::GadgetCreator, UseParam::Creator { op, entity_id, pos, rot }) => {
             creator_effect(config, op, entity_id, pos, rot)?
         }
+        (WidgetKind::Sorush, UseParam::Sorush(SorushAsk::Board { pos, rot })) => {
+            WidgetEffect::BoardVehicle {
+                gadget: config.gadget.ok_or(Retcode::NOT_FOUND_CONFIG)?,
+                pos,
+                rot,
+            }
+        }
+        (WidgetKind::Sorush, _) => return Err(Retcode::WIDGET_QUICK_USE_REQ_PARAM_ERROR),
         (WidgetKind::OneoffGatherPointDetector, _) => WidgetEffect::FindGatherPoint { material },
         (WidgetKind::LightStone, _) => WidgetEffect::FindSkyCrystal { material },
         (WidgetKind::TreasureMapDetector, _) => WidgetEffect::DetectTreasureSpots { material },
@@ -617,11 +640,12 @@ pub fn on_detect_failed(world: &mut World, player: Entity, material: ItemId) {
 mod tests {
     use open_shen_proto::game::{
         AnchorPointDataNotify, Vector, WidgetCameraInfo, WidgetClientDetectorInfo,
-        WidgetCoolDownData, WidgetCoolDownNotify, WidgetThunderBirdFeatherInfo,
+        WidgetCoolDownData, WidgetCoolDownNotify, WidgetSorushInfo, WidgetThunderBirdFeatherInfo,
     };
     use open_shen_types::UnixMillis;
 
     use super::*;
+    use crate::slot::active::{WidgetPlace, WidgetPlaceRead};
     use crate::testing::*;
 
     fn location(pos: Vec3) -> quick_use_widget_req::Param {
@@ -693,6 +717,41 @@ mod tests {
     fn check_bag(harness: &Harness, req: &WidgetDoBagReq) -> Result<WidgetUsePlan, Retcode> {
         let permissions = PermissionSet::empty();
         check_bag_use(&harness.world, harness.player, req, &context(&permissions))
+    }
+
+    #[test]
+    fn calling_sorush_boards_her_at_the_named_place_and_starts_her_cooldown() {
+        let mut harness = Harness::new();
+        harness.world.insert_resource(WidgetPlaceRead(|_, _| {
+            Some(WidgetPlace { area: 30, ..WidgetPlace::default() })
+        }));
+        harness.give(SORUSH, 1);
+        harness.slot(SORUSH);
+        let call = WidgetSorushInfo {
+            pos: Some(to_vector(AVATAR_POS)),
+            rot: Some(to_vector(AVATAR_ROT)),
+            is_enter_vehicle: true,
+            ..WidgetSorushInfo::default()
+        };
+        let req = quick(Some(quick_use_widget_req::Param::SorushInfo(call)));
+
+        let plan = check(&harness, &req).unwrap();
+        let effect = apply_use(&mut harness.world, harness.player, plan);
+
+        let expected = WidgetEffect::BoardVehicle {
+            gadget: SORUSH_GADGET,
+            pos: AVATAR_POS,
+            rot: AVATAR_ROT,
+        };
+        assert_eq!(effect, expected);
+        assert_eq!(
+            check(&harness, &req).unwrap_err(),
+            Retcode::ITEM_IN_COOLDOWN
+        );
+        assert_eq!(
+            check(&harness, &quick(None)).unwrap_err(),
+            Retcode::ITEM_IN_COOLDOWN
+        );
     }
 
     #[test]

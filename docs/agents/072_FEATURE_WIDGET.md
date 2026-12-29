@@ -1384,6 +1384,7 @@ In-game checks live in `docs/CATALOGUE.md` (10, the FEA features) under the feat
   client boards and leaves through `VehicleInteractReq` on its own and reads only the retcode of
   `QuickUseWidgetRsp`; still open are which entity the server creates for the request (the
   widget row names gadget 45002001) and the field numbers of the request's three extra bools.
+  Answered and built 12-27 (Progress): the server seats the player itself.
 
 ## Progress
 
@@ -2045,3 +2046,27 @@ In-game checks live in `docs/CATALOGUE.md` (10, the FEA features) under the feat
   class or one under it; the 3.4 server's missing widget says nothing about these later items. So 220098
   (`EIDINCDAEMB`, a subclass with no field), 220106, 220121 and 220138 are placed as the teapot is.
   220088 stays without a kind: its `doBagType` is `None`. In-game: FEA-189.
+- [12-27-2026] (03:10:00) On `feat/server-0115`, FEA-437: Sorush's widget is usable. Static read of the 7.3
+  client:
+  - The widget's use (0x14882ED10) sends `sorush_info` with `pos` and `rot`, 1 m before and 2 m above
+    the avatar, slot 0 and `is_enter_vehicle`. Corrects 12-04: the client sends no
+    `VehicleInteractReq` `IN` for her, the server makes the vehicle and seats the player with its
+    `VehicleInteractRsp`.
+  - On her the same button asks to get off with `is_destroy_vehicle`. Near the place of boarding a page
+    fades the screen (0x14FC6C370) and asks with `is_can_shot_transfer` too; the client then moves the
+    avatar back itself, to the `enter_pos` and `enter_rot` of the boarding reply, so for her these
+    hold the avatar's place and not the vehicle's. The exits come with `USE_WIDGET_TP` and
+    `USE_WIDGET_NOT_TP`.
+  - Both uses start cooldown group 36: no use follows another within 3 s.
+  - She flies in the level 1 areas 30 and 31 of scene 3 and in the three `DUNGEON_SORUSH_PLOT`
+    dungeons, the one type the client's widget rows let her into. No table names the areas for her, so
+    `widgets/sorush.rs` does. An active row in the pack still wins.
+  - Her ability group, on the team while she is slotted, shows her beside the avatar and greys her
+    out in a fight. A pack without `DynamicAbility_Toys_Sorush` only lacks that.
+  - `SorushWidgetData.is_need_destroy` turns on the client's leash (0x14882E250): a mark at the place of
+    boarding and a warning on the way to the row's `destroyDistance` of 80 m. When the official
+    server sets it is unknown, so it stays off and nothing binds her to that place.
+  - `is_destroy_vehicle` clear, or `VehicleInteractReq.is_need_destroy`, leaves her there without her rider:
+    her held skill gets off that way and sends its waves on. She goes with the next call, with her
+    owner's scene or once the owner loses sight of her, which is past `destroyDistance`.
+  - Ending the flight outside her area and with the widget put away is our choice.

@@ -6,12 +6,14 @@ use std::time::Duration;
 use open_shen_ecs::prelude::*;
 use open_shen_proto::game::{WidgetActiveChangeNotify, WidgetSlotData};
 use open_shen_resources::{ResourcePack, WidgetActive, WidgetBusinessType};
-use open_shen_types::{ConfigId, GroupId, ItemId, SceneId};
+use open_shen_types::{ConfigId, GroupId, ItemId, SceneId, Uid};
 use tracing::warn;
 
 use crate::config::WidgetConfig;
+use crate::kind::{WidgetKind, kind_of};
 use crate::send_to;
 use crate::slot::{WidgetSlots, tag_to_client};
+use crate::widgets::sorush;
 
 /// How often a slotted activity widget is checked.
 pub const CHECK_PERIOD: Duration = Duration::from_secs(1);
@@ -22,8 +24,12 @@ pub struct WidgetPlace {
     /// The scene's owner is the player.
     pub own_scene: bool,
     pub scene: SceneId,
+    /// The current level 1 area, 0 in none.
+    pub area: u32,
     /// 0 outside any city.
     pub city: u32,
+    /// Empty outside a dungeon.
+    pub dungeon_type: String,
     pub started_galleries: BTreeSet<u32>,
     /// The regions holding the current avatar, as group and config.
     pub regions: BTreeSet<(GroupId, ConfigId)>,
@@ -41,9 +47,19 @@ impl Default for WidgetPlaceRead {
     }
 }
 
+/// A slotted activity widget was found usable, or no longer.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct WidgetActiveFlipped {
+    pub uid: Uid,
+    pub material: ItemId,
+    pub is_active: bool,
+}
+
+impl Event for WidgetActiveFlipped {}
+
 /// A resident widget always is.
 ///
-/// An activity one needs its active row and a matching place.
+/// An activity one needs a place its active row matches, or without a row its kind.
 pub fn is_active(world: &World, player: Entity, data: &ResourcePack, material: ItemId) -> bool {
     let Some(row) = data.widget().widget(material) else {
         return false;
@@ -57,12 +73,14 @@ pub fn is_active(world: &World, player: Entity, data: &ResourcePack, material: I
         .get_resource::<WidgetPlaceRead>()
         .copied()
         .unwrap_or_default();
-    let place = (read.0)(world, player);
-    let active = data.widget().active(material);
+    let Some(place) = (read.0)(world, player) else {
+        return false;
+    };
 
-    active
-        .zip(place.as_ref())
-        .is_some_and(|(active, place)| place_matches(active, place))
+    match data.widget().active(material) {
+        Some(active) => place_matches(active, &place),
+        None => kind_of(row) == Some(WidgetKind::Sorush) && sorush::may_fly(&place),
+    }
 }
 
 /// Runtime only: the slotted activity widgets last found active.
@@ -167,6 +185,9 @@ fn check(world: &mut World, player: Entity) {
         };
 
         send_to(world, player, notify);
+        if let Some(uid) = world.get::<PlayerUid>(player).map(|uid| uid.0) {
+            emit(world, WidgetActiveFlipped { uid, material, is_active });
+        }
     }
 }
 
@@ -241,6 +262,7 @@ mod tests {
             city: 1,
             started_galleries: BTreeSet::from([1]),
             regions: BTreeSet::from([(GroupId(133315035), ConfigId(35002))]),
+            ..WidgetPlace::default()
         }
     }
 

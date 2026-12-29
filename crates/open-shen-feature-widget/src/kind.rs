@@ -33,6 +33,7 @@ pub enum WidgetKind {
     WeatherWizard,
     Background,
     FireworksLauncher,
+    Sorush,
     /// Activity-only kinds such as the miracle ring and water sprite: answered, never built.
     Activity,
 }
@@ -126,6 +127,7 @@ pub fn kind_of_type(name: &str) -> Option<WidgetKind> {
         // Fishing is a background widget with its own type index only.
         "Background" | "Fishing" => WidgetKind::Background,
         "FireworksLauncher" => WidgetKind::FireworksLauncher,
+        "Sorush" => WidgetKind::Sorush,
         "ActivityGacha" | "AranaraController" | "CoinCollect" | "DigScanner"
         | "RockBoardDetector" | "MiracleRing" | "WaterSprite" | "WaterSpriteToy" => {
             WidgetKind::Activity
@@ -316,6 +318,7 @@ mod tests {
         let fishing = row(220065, "FLKLMICONBL", None);
         let fireworks = row(220047, "OGGDFHPOGDO", None);
         let aranara = row(220053, "FAJAABMDEJF", None);
+        let sorush = row(220076, "MGNMPOBMBOD", None);
 
         assert_eq!(kind_of(&trigger), Some(WidgetKind::UseAttachAbilityTrigger));
         assert_eq!(kind_of(&page), Some(WidgetKind::OpenPage));
@@ -323,16 +326,15 @@ mod tests {
         assert_eq!(kind_of(&fishing), Some(WidgetKind::Background));
         assert_eq!(kind_of(&fireworks), Some(WidgetKind::FireworksLauncher));
         assert_eq!(kind_of(&aranara), Some(WidgetKind::Activity));
+        assert_eq!(kind_of(&sorush), Some(WidgetKind::Sorush));
     }
 
     #[test]
     fn a_class_that_builds_no_widget_has_no_kind() {
         let blessing = row(220019, "JPOOPJPKPOC", None);
-        let sorush = row(220076, "MGNMPOBMBOD", None);
 
         assert_eq!(class_core("JPOOPJPKPOC"), Some("BlessingCamera"));
         assert_eq!(kind_of(&blessing), None);
-        assert_eq!(kind_of(&sorush), None);
     }
 
     #[test]

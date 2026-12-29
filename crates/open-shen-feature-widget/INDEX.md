@@ -54,8 +54,9 @@ and fireworks.
   `notifyAllOneoffGatherPointDetectorData`).
 - `src/slot/active.rs`: Official `checkIsWidgetActive`: `WidgetPlace`, the `WidgetPlaceRead` the
   seam installs, `is_active` (a resident widget always, an activity one by its active row: own scene
-  or the guest flag, then a started gallery, region, scene or city); the 1 s check of a slotted
-  activity widget (`arm` on slot changes and spawn, `record`, `WidgetActiveChangeNotify` on a flip)
+  or the guest flag, then a started gallery, region, scene or city; without a row only Sorush, by
+  `sorush::may_fly`); the 1 s check of a slotted
+  activity widget (`arm` on slot changes and spawn, `record`, `WidgetActiveChangeNotify` and `WidgetActiveFlipped` on a flip)
   and `shown_active`, the slot data's `is_active`.
 - `src/slot/mod.rs`: `WidgetSlots`, `check_usable` (official `commonCheckWidgetBeforeUse`, ending in
   `is_active`), `set_slot`
@@ -135,6 +136,8 @@ and fireworks.
 - `src/widgets/seeker.rs`: The treasure compass: `search_in` (an area's search at its offering level),
   `nearest` (the marks in reach, nearest first), `finish_use` (`SeekerDetectorDataNotify` and the group
   cooldown) and `SeekerDetectorRemoveReq`.
+- `src/widgets/sorush.rs`: Sorush: `SorushAsk` (board, or get off with or without the way back), the areas
+  and dungeon type she may fly in, `widget_of` her gadget, `may_stay`.
 - `src/widgets/toy_crystal.rs`: The crystal toy (official `WidgetToyCrystal`): `check_energy`, its
   quick use's `strictSubVarValue` check (no meter, a cost not above 0 or a short meter is
   `WIDGET_TOY_CRYSTAL_ENERGY_NOT_ENOUGH`), giving the meter's energy left.
@@ -142,7 +145,7 @@ and fireworks.
   team entity's `levelSGVKey` (`WidgetEffect::SetTeamGlobalValue`) when slotted, on its chain's
   level change and through `refresh` after a scene entry, which also sends its shield.
 - `tests/pack.rs`: Skipped unless `OPEN_SHEN_TEST_PACK` names a pack: the 7.2 widget and
-  cooldown group counts, the 26 kinds the legacy names and the teapot resolve, the 18 fireworks
+  cooldown group counts, the 118 kinds the names resolve, the 18 fireworks
   and four launch rows, 220029's second group, the gadget builder's config, the Sumeru detector and capture nets left without a kind, the glasses 220133 in quick use with no kind, the teapot 220026's
   kind, row and gadget config, the quick hit tree's reach and tree limit, the miracle ring's rules
   and its 349 value and 6 drop rows.

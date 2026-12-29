@@ -9,6 +9,7 @@ mod miracle_ring;
 mod place;
 #[cfg(feature = "feature-exploration")]
 mod seeker;
+mod sorush;
 mod tea_table;
 #[cfg(feature = "feature-exploration")]
 mod toy_crystal;
@@ -37,6 +38,7 @@ use open_shen_feature_widget::use_plan::{
 };
 use open_shen_feature_widget::widgets::anchor::{AnchorOp, anchor_config, on_anchor_op};
 use open_shen_feature_widget::widgets::attach_group;
+use open_shen_feature_widget::widgets::sorush::SorushAsk;
 use open_shen_feature_widget::widgets::weather_wizard;
 use open_shen_feature_widget::{AnchorPointsExpired, ApplyWidgetEffect, WidgetSlotsChanged};
 use open_shen_player_quest::{QuestTrigger, WorldReads, trigger};
@@ -76,6 +78,7 @@ pub(super) fn register(r: &mut Registrar) {
     r.on_request(capture::on_capture_animal);
     r.on_request(hit_tree::on_quick_hit_tree);
     miracle_ring::register(r);
+    sorush::register(r);
     r.on_intent(apply_widget_effect);
     r.on_event(left_scene);
     r.on_event(detect::gathered);
@@ -213,6 +216,10 @@ fn quick_use(
         return Err(Retcode::FLOAT_ERROR);
     }
 
+    if let Some(SorushAsk::GetOff { to_boarding_place, takes_her_away }) = SorushAsk::of(req) {
+        return sorush::get_off(world, ctx, to_boarding_place, takes_her_away);
+    }
+
     let permissions = grants(world, ctx.player);
     let cx = context(world, ctx.player, ctx.uid, &permissions);
     let plan = check_quick_use(world, ctx.player, req, &cx)?;
@@ -284,6 +291,7 @@ fn use_quick_effect(
             apply_use(world, ctx.player, plan);
             Ok(())
         }
+        WidgetEffect::BoardVehicle { .. } => sorush::board(world, ctx, plan),
         _ => use_widget(world, ctx.player, ctx.uid, plan),
     }
 }
