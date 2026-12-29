@@ -736,9 +736,11 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
 - `server/dungeon/strengthen.rs`: `StrengthenBasePointRow` and `StrengthenPointRow`, rows of the
   optional `Server/StrengthenBasePoint.json` and `Server/StrengthenPoint.json` (official 3.4's), and
   `StrengthenPointType`.
-- `server/gcg/ai.rs`: `GcgDeckAiRow`, `GcgCardAiRow`, `GcgRuleAiRow`, `GcgSkillAiRow`, the
-  optional `Server/Gcg/DeckAi.json`, `CardAi.json`, `RuleAi.json` and `SkillAi.json` (official
-  3.4's AI columns, the rule's optional `monsterThinkMs`); an unknown field fails the load.
+- `server/gcg/ai.rs`: `GcgDeckAiRow`, `GcgCardAiRow`, `GcgRuleAiRow`, `GcgSkillAiRow`,
+  `GcgCharacterAiRow` and `GcgPveRuleRow` (with its `GcgDiceCurve`), the optional
+  `Server/Gcg/DeckAi.json`, `CardAi.json`, `RuleAi.json`, `SkillAi.json`, `CharacterAi.json` (skills
+  a monster may plan per round) and `PveRule.json` (what an enemy deck plans its rounds with), with
+  the rule's optional `monsterThinkMs`; an unknown field fails the load.
 - `server/gcg/card_limit.rs`: `GcgCardLimitRow`, the optional `Server/Gcg/CardLimit.json`
   (`{"cardId", "limit"}`, 3.4's server-only deck card copy limit) read as
   `GcgTables::card_limits`; a repeated card or unknown field fails the load.
@@ -754,9 +756,6 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   and optional duration, the candidate source and count) read as `GcgTables::pick_drafts`; a
   repeated key, an unknown field or rounds that cannot finish (`check`: in order, each seat 1
   to `PICK_SEAT_CHARACTERS_MAX` picks, no more than `count`) fail the load.
-- `server/gcg/pve_intention.rs`: `GcgPveIntentionRow`, the optional `Server/Gcg/PveIntention.json`
-  (server-only PvE intentions by game, round and character slot) read as
-  `GcgTables::pve_intentions`; a repeated game, round and slot or an unknown field fails the load.
 - `server/group_link_default.rs`: The optional `Server/GroupLinksBundleDefault.json` overlay
   (`bundleId`, `isDefaultActivate`), written onto the group link bundle rows; a bundle the excel
   lacks, or one listed twice, fails the load.

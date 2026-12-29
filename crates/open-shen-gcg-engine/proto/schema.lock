@@ -4,6 +4,10 @@ message AttackBin
   field 2 dice uint32 repeated
 message ChangeCharacterIndexBin
   field 1 characters uint32 repeated
+message DiceCurveBin
+  field 1 first uint32 implicit
+  field 2 growth uint32 implicit
+  field 3 growth_max uint32 implicit
 message DiscoverBin
   field 1 card uint32 implicit
 message DiscoverRefreshBin
@@ -48,15 +52,16 @@ message PhaseTimersBin
   field 2 start_bonus_ms uint64 implicit
   field 3 roll_bonus_ms uint64 implicit
   field 4 round_bonus_ms uint64 implicit
-message PlannedIntentionBin
-  field 1 round uint32 implicit
-  field 2 slot uint32 implicit
-  field 3 skills uint32 repeated
 message PlayCardBin
   field 1 card uint32 implicit
   field 2 dice uint32 repeated
   field 3 targets uint32 repeated
   field 4 replace uint32 implicit
+message PveRuleBin
+  field 1 element_dice DiceCurveBin implicit
+  field 2 any_dice DiceCurveBin implicit
+  field 3 unaligned_priority int32 implicit
+  field 4 energy_priority int32 implicit
 message RedrawBin
   field 1 cards uint32 repeated
 message RerollBin
@@ -72,8 +77,9 @@ message SeatSetupBin
   field 5 field_show uint32 implicit
   field 6 hp_override uint32 repeated
   field 7 fixed_deck bool implicit
-  field 8 intentions PlannedIntentionBin repeated
+  reserved 8
   field 9 reserve ReserveCardBin repeated
+  field 12 pve_rule PveRuleBin implicit
 message SelectOnStageBin
   field 1 character uint32 implicit
   field 2 dice uint32 repeated

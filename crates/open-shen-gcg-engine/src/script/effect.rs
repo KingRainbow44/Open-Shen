@@ -1322,7 +1322,7 @@ impl Duel {
     }
 
     /// `owner`'s characters from the active one on, in switch order.
-    fn switch_order_from_active(&self, owner: Controller) -> Vec<CardGuid> {
+    pub(crate) fn switch_order_from_active(&self, owner: Controller) -> Vec<CardGuid> {
         let field = &self.fields[owner.index()];
         let start = field.active.or(field.vacated).unwrap_or(0);
         let count = field.characters.len();

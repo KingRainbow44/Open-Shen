@@ -12,14 +12,14 @@ use crate::excel::tower::{LocalTime, local_time};
 use crate::json::{Presence, read_json, read_rows};
 use crate::pack::{Depth, PackDir, join};
 use crate::server::gcg::ai::{
-    CARD_AI_OVERLAY, DECK_AI_OVERLAY, GcgCardAiRow, GcgDeckAiRow, GcgRuleAiRow, GcgSkillAiRow,
-    RULE_AI_OVERLAY, SKILL_AI_OVERLAY,
+    CARD_AI_OVERLAY, CHARACTER_AI_OVERLAY, DECK_AI_OVERLAY, GcgCardAiRow, GcgCharacterAiRow,
+    GcgDeckAiRow, GcgPveRuleRow, GcgRuleAiRow, GcgSkillAiRow, PVE_RULE_OVERLAY, RULE_AI_OVERLAY,
+    SKILL_AI_OVERLAY,
 };
 use crate::server::gcg::card_limit::{CARD_LIMIT_OVERLAY, GcgCardLimitRow};
 use crate::server::gcg::card_preview::{CARD_PREVIEW_OVERLAY, GcgCardPreviewRow};
 use crate::server::gcg::match_name::{GcgMatchNameRow, MATCH_NAME_OVERLAY};
 use crate::server::gcg::pick_draft::{GcgPickDraftRow, PICK_DRAFT_OVERLAY};
-use crate::server::gcg::pve_intention::{GcgPveIntentionRow, PVE_INTENTION_OVERLAY};
 use crate::table::{Row, Table};
 
 const CHAR_EXCEL: &str = "ExcelBinOutput/GCGCharExcelConfigData.json";
@@ -1492,8 +1492,6 @@ pub struct GcgTables {
     pub card_limits: Table<GcgCardLimitRow>,
     /// The optional `Server/Gcg/CardPreview.json`. A card without a row is never previewed.
     pub card_previews: Table<GcgCardPreviewRow>,
-    /// The optional `Server/Gcg/PveIntention.json`. A game without rows sends no intentions.
-    pub pve_intentions: Table<GcgPveIntentionRow>,
     /// The optional `Server/GCGPickDraft.json`. A journey stage without a row has no draft.
     pub pick_drafts: Table<GcgPickDraftRow>,
     /// The optional `Server/Gcg/DeckAi.json`. A deck without a row plays the default AI tree.
@@ -1504,6 +1502,10 @@ pub struct GcgTables {
     pub rule_ais: Table<GcgRuleAiRow>,
     /// The optional `Server/Gcg/SkillAi.json`. A skill without a row is never held back.
     pub skill_ais: Table<GcgSkillAiRow>,
+    /// The optional `Server/Gcg/CharacterAi.json`.
+    pub character_ais: Table<GcgCharacterAiRow>,
+    /// The optional `Server/Gcg/PveRule.json`, by enemy deck.
+    pub pve_rules: Table<GcgPveRuleRow>,
     /// Raw `Server/Gcg/Ai/<name>.xml` behaviour trees by file stem. Empty without the folder.
     pub ai_trees: BTreeMap<String, Box<[u8]>>,
     /// Raw `Server/Gcg/Skill/<skillJson>.json` files by `skillJson`. Empty without the folder.
@@ -1564,12 +1566,13 @@ impl GcgTables {
             limits: limits(pack, &mut load.errors),
             card_limits: load.optional_table(CARD_LIMIT_OVERLAY),
             card_previews: load.optional_table(CARD_PREVIEW_OVERLAY),
-            pve_intentions: load.optional_table(PVE_INTENTION_OVERLAY),
             pick_drafts: pick_drafts(&mut load),
             deck_ais: load.optional_table(DECK_AI_OVERLAY),
             card_ais: load.optional_table(CARD_AI_OVERLAY),
             rule_ais: load.optional_table(RULE_AI_OVERLAY),
             skill_ais: load.optional_table(SKILL_AI_OVERLAY),
+            character_ais: load.optional_table(CHARACTER_AI_OVERLAY),
+            pve_rules: load.optional_table(PVE_RULE_OVERLAY),
             ai_trees: raw_files(pack, AI_TREE_DIR, ".xml", &mut load.errors).unwrap_or_default(),
             scripts: scripts(pack, &mut load.errors),
             declared_values: declared_values(pack, &mut load.errors),

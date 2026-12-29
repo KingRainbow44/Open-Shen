@@ -1465,7 +1465,7 @@ puzzle stages" below).
     affixes ride on the plan to the settle (below).
   - A 7.2 pack whose challenge rows lack `DBHGLFOFDIE` fails the load, as the arena value row's
     scrambled keys do; a 3.4 pack has no PvE table and loads it empty.
-- The enemy side is a PvE monster side: its intentions come from `Server/Gcg/PveIntention.json`
+- The enemy side is a PvE monster side: the engine plans its intentions each round
   (076 "PvE intentions", built).
 - Settle (built 11-28-2026). Official 3.4 has no PvE activity: no `GCGPVEActivitySettle`, and
   its `GCGSettleNotify` has no detail oneof, so the shape follows the 7.2 client (recovery
@@ -1746,11 +1746,9 @@ scrambled key, each with a repeat count.
     sends none. An `ActiveOrChosen` status held for a fallen active one goes to the pick. A side
     whose characters are all defeated loses only once its reserve is spent, as official
     `onCardDie`; no card enters in a skill preview or once the other side has lost.
-  - A monster seat (world level 115's game 15302) has intention rows only for its starting
-    slots, and official's `PVEIntentionMgr::genIntention` that plans a joined card is server
-    logic whose input is server config (079 "GCG PvE intentions": a joined card's intentions);
-    while a joined reserve card is its active character the seat plays its deck's tree instead
-    (agent pick), so it still acts once only reserve cards live.
+  - A reserve card that joins a monster seat (world level 115's game 15302) plans as its side's
+    next turn opens, with the virtual dice the round's plan left, and like any other character
+    from the next round on (076 "PvE intentions").
   - The 7.2 `GCGPlayerField.waiting_list` (12, `GCGWaitingCharacter` card id 9 and
     `cond_count` 11) carries each side's whole reserve in `GCGAskDuelRsp`'s duel; 7.2 has no
     `cur_waiting_index`, so the entered count reaches the client only through

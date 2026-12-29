@@ -1,6 +1,6 @@
 use std::collections::BTreeMap;
 
-use crate::ids::{CardId, Controller, RuleId, SkillId};
+use crate::ids::{CardId, Controller, RuleId};
 
 /// Three characters and 30 cards when built.
 ///
@@ -37,10 +37,10 @@ pub struct SeatSetup {
     ///
     /// Empty for built decks.
     pub hp_override: Vec<u32>,
-    /// A PvE monster side's intentions from the pack.
+    /// What a PvE monster side plans its intentions with.
     ///
-    /// Empty for every other seat.
-    pub intentions: Vec<PlannedIntention>,
+    /// `None` for every other seat.
+    pub pve_rule: Option<PveRule>,
     /// An AI deck's reserve lineup, its waiting zone.
     ///
     /// Empty for a seat with no deck.
@@ -57,12 +57,46 @@ pub struct ReserveCard {
     pub cond_count: u32,
 }
 
-/// The character in starting slot `slot` intends to use `skills` in `round`.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct PlannedIntention {
-    pub round: u32,
-    pub slot: usize,
-    pub skills: Vec<SkillId>,
+/// The virtual dice a monster side pays its planned skills with, and what it prefers.
+///
+/// The default is the commonest rule of the official decks.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct PveRule {
+    /// Pay any cost.
+    pub element_dice: DiceCurve,
+    /// Pay unaligned and matching costs only.
+    pub any_dice: DiceCurve,
+    /// Added to a skill's priority per unaligned die it costs.
+    pub unaligned_priority: i32,
+    /// Added per energy it costs.
+    pub energy_priority: i32,
+}
+
+impl Default for PveRule {
+    fn default() -> Self {
+        Self {
+            element_dice: DiceCurve { first: 4, growth: 1, growth_max: 3 },
+            any_dice: DiceCurve { first: 2, growth: 0, growth_max: 0 },
+            unaligned_priority: 1,
+            energy_priority: 3,
+        }
+    }
+}
+
+/// `first` dice in round 1, then `growth` more a round, up to `growth_max` more in all.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct DiceCurve {
+    pub first: u32,
+    pub growth: u32,
+    pub growth_max: u32,
+}
+
+impl DiceCurve {
+    pub(crate) fn at(self, round: u32) -> u32 {
+        let growth = self.growth.saturating_mul(round.saturating_sub(1));
+
+        self.first.saturating_add(growth.min(self.growth_max))
+    }
 }
 
 /// Each wait gets `turn_ms` plus what is left of its phase's pool.

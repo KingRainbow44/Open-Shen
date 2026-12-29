@@ -142,8 +142,9 @@ during a replay fails the replay.
 A replay is only meaningful under the rules that logged it, so the catalog carries a rules
 fingerprint that 037 stores with each room; a room whose stored fingerprint differs from the
 running catalog's is not replayed but settled (human ruling; 037 settles it as it settles a
-replay failure). The fingerprint hashes the catalog's rows, its skill scripts and declared values
-in their `BTreeMap` order, and `RULES_REVISION`, a constant bumped whenever an engine change
+replay failure). The fingerprint hashes the catalog's rows, its skill scripts, declared values and
+what a monster side plans with (`max_intentions`, each `SkillAi`'s blocking cards and count), in
+their `BTreeMap` order, and `RULES_REVISION`, a constant bumped whenever an engine change
 alters the outcome of some operation list.
 
 ### State
@@ -2595,9 +2596,9 @@ pub played: BTreeMap<CardId, u32>,   // official `round_play_card_count_map_`
 - Skill AI columns (official 3.4 `GCGSkillExcelConfig`, read by `GCGSkill::setConfig`) come
   from the optional `Server/Gcg/SkillAi.json`: `GcgSkillAiRow { skill_id, blocking_card_ids,
   blocking_card_count, blocking_summon_count, not_in_skill_limit }`, kept as the catalog's
-  `SkillAi` (`CardCatalog::skill_ai`, left out of `fingerprint` as `card_ai` is). The attack and
-  switch-to-attack plans skip a skill official `checkAICanUseSkill` refuses (its side holds
-  `blocking_summon_count` activated summons or more; 0 is no limit) or official
+  `SkillAi` (`CardCatalog::skill_ai`; only the blocking cards and count enter `fingerprint`). The
+  attack and switch-to-attack plans skip a skill official `checkAICanUseSkill` refuses (its side
+  holds `blocking_summon_count` activated summons or more; 0 is no limit) or official
   `checkSkillIntentionNeedBlock` blocks (its side's own cards on the table with an id in
   `blocking_card_ids` number `blocking_card_count` or more; an empty list blocks nothing). A
   used skill counts toward the trees' per-round skill limit (`round_vars.skills`, official
@@ -2756,22 +2757,32 @@ own and sends the whole map again. When the monster attacks it sends `GCGMsgPVEI
 `RM` with that character and the one skill used; a character that dies, or whose attack an
 attack-blocking modify stops, has its remaining skills removed the same way. A snapshot carries
 them in `GCGDuel.intention_list`. The 7.2 client draws them (`PveIntentionUpdate`,
-`RefreshDetailPVEIntention`). The generator itself reads the deck's adventure rule and the
-adventure rule table, neither of which the 7.2 client carries, so Open Shen replays server-only ones
-(human, 11-26-2026: build PvE intentions from server data and the 7.2 client).
+`RefreshDetailPVEIntention`). Every game whose `gameType` is `PVE` has such a side, an `AI` game
+never does. The generator reads the deck's rule and the rule table, neither of which the client
+carries; the plan is worked out anew each round, not a fixed cycle.
 
-- Data: `Server/Gcg/PveIntention.json` (017, `GcgTables::pve_intentions`), one row per game,
-  round and character slot: `{"gameId": 60111, "round": 1, "characterIndex": 0, "skillIds":
-  [3302001]}`, keyed by all three. `characterIndex` is the slot in the side's character zone at
-  the start, so two copies of one monster stay apart; a row follows its character when a swap
-  (rule 3's Overloaded, op 3) moves it. Server data: `079#gcg-pve-intentions`.
-- Setup: `SeatSetup.intentions: Vec<PlannedIntention { round, character, skills }>`, filled by
-  multi for the AI seat of a game with rows (037) and stored in `SeatSetupBin` field 8. A player
-  seat's list is always empty.
-- State: `Field.intentions: BTreeMap<CardGuid, Vec<SkillId>>`, set at the end of `enter_dice` from
-  the seat's rows for the new round (rows of a dead character skipped), replacing the last
-  round's. `Msg::PveIntentionInfo { intentions }` goes out with every current intention of that
-  side, after both rolls, only when the side has any.
+- Generator, as official `genIntention` (`ai/planner.rs`): the side has virtual dice apart from
+  its real ones, element dice that pay any cost and "any" dice that pay unaligned and matching
+  costs first. Each kind starts at the rule's `first` and gains `growth` a round, up to
+  `growth_max` in all. Over and over, the affordable skill of the highest priority is planned and
+  paid, until none is affordable. Candidates are the direct skills of each living character that
+  can attack, has the energy left for it, plans fewer than its `max_intentions` skills, and has
+  too few of the skill's `SkillAi` blocking cards in play. A priority sums 3 per element die, 2 per
+  matching die, the rule's `unaligned_priority` and `energy_priority` per unaligned die and
+  energy, -1000 per skill the character already plans, -100 per living character ahead of it in
+  switch order from the active one, and -20 per planned skill of the same tag. A Burst is exempt
+  from that last one, so two characters with full energy both plan theirs.
+- Data: `Server/Gcg/PveRule.json` (`GcgTables::pve_rules`) by enemy deck and
+  `Server/Gcg/CharacterAi.json` (`GcgTables::character_ais`) by character, both optional. A deck
+  without a row takes `PveRule::default()`, the commonest rule of the official decks (4 element
+  dice, +1 a round up to 7, and 2 any dice), a character without one plans up to 2 skills and one
+  with 0 has no limit. A pack without `PveRule.json` is named once in a warning at the load, as any
+  absent optional table. Server data: `079#gcg-pve-intentions`.
+- Setup: `SeatSetup.pve_rule: Option<PveRule>`, filled by multi for the AI seat of a `PVE` game
+  (037) and stored in `SeatSetupBin` field 12. Every other seat has none.
+- State: `Field.intentions: BTreeMap<CardGuid, Vec<SkillId>>` and `Field.virtual_dice`, set at the
+  end of `enter_dice`, replacing the last round's. `Msg::PveIntentionInfo { intentions }` goes out
+  with every current intention of that side, after both rolls.
 - Use: an `Attack` by a character whose intention list holds the skill removes its first copy and
   emits `Msg::PveIntentionChange { removed: [(card, [skill])] }` (`RM`, the only 7.2 change type)
   before the skill's `UseSkill` (an `Active` use; prepared skills and Techniques do not count). A `CharDie` removes the character's remaining skills with one such change.
@@ -2779,8 +2790,7 @@ adventure rule table, neither of which the 7.2 client carries, so Open Shen repl
 - Newcomers, as official `genOperation(false)`: `Field.round_planned` holds the characters that
   had their turn at an intention this round, the living ones at the roll. Each time the planned
   side's `Main` turn opens (`hand_turn`, after the cost notify), every living character outside
-  it joins it and takes its starting slot's row for the round, if one exists (the server-only data
-  keeps a revived monster's intention under the same round and slot); when one joined, a
+  it (revived, or a reserve card) joins it and plans with the virtual dice left; when one joined, a
   `SendMessage` pack carries `PveIntentionInfo` with every current intention of that side, as
   official sends the whole map again even when the newcomer got nothing.
 - Blocking, as official `onCardModifiedBlockAttackCard` (`GCGModifyZone::onAddCard`): a card
@@ -2788,30 +2798,29 @@ adventure rule table, neither of which the 7.2 client carries, so Open Shen repl
   character, created as its status, moved onto it or equipped, drops that character's remaining
   intention as a defeat does. Official checks the tag alone, so `IMMUNE_CONTROL` does not stop
   it. The character stays in `round_planned`, so it gets no new one until the next roll.
-- Monster seat, as official `GCGMonsterController`: a seat with a plan. Its attacks and switches
+- Monster seat, as official `GCGMonsterController`: a seat with a rule. Its attacks and switches
   ignore the operation's dice and pay none (official `setNoNeedCost`, read only by
   `GCGPhaseMain::attack` and `selectOnstage`); energy is still paid and cards still cost dice.
   `ai::decide` runs no tree for it (official `onTick`): in `Main`, its active character, when it
   can attack, uses the first intended skill whose unrevised energy cost it holds
   (`isAttackOpValid`), as an `Attack` with no dice; failing that, the first backstage character in
-  zone order that can attack and holds such a skill is switched in (`findValidCardGuid`); failing
+  switch order from the active one that can attack and holds such a skill is switched in
+  (`findValidCardGuid`); failing
   that, the default operation (pass). A forced choice after a defeat takes the same backstage
   pick, else the default; every other wait plays the default operation (`doDefaultOp`).
-- Agent picks: the monster is the seat with a plan, since official makes every `PVE` game's NPC
-  one but Open Shen has no generator; a game without rows keeps the tree. A round past the last
-  server-only row gives the monster no intention, so it passes, as official with none (open
-  question 5).
+- Agent picks: a skill that costs no dice is never planned.
 - Not built: official empties the monster's deck when the game starts (`GCGCardZone::reset` in
   `onGameStart`); one 7.2 `PVE` deck holds cards, and the monster never plays its hand anyway.
   Official also sends an empty removal when a character whose skills were all used is defeated
   or blocked; the engine sends none. Official skips a monster's switch cost revision
   (`getReviseOnStageChangeCost`), so its cost modifiers keep their usages; the engine still
   spends them.
-- Unit tests: a seat with rows for round 1 sends the info after both rolls with the guids of the
-  listed slots; a round with no rows sends nothing; using an intended skill emits the removal of
-  that skill before `UseSkill` and leaves the rest; a defeated character's remaining skills are
-  removed; the setup bin round-trips the plan. A character revived after the roll gets its row
-  when its side's turn opens, and one living at the roll gets none again; a forbidden-attack
+- Unit tests: the plan of a round by dice, order, energy, tags, limits and blocking cards; a
+  monster seat sends the info after both rolls and plans every round anew; using an intended
+  skill emits the removal of that skill before `UseSkill` and leaves the rest; a defeated
+  character's remaining skills are removed; the setup bin round-trips the rule. A character
+  revived after the roll plans with the dice left when its side's turn opens, and one living at
+  the roll does not plan again; a forbidden-attack
   status drops the holder's rest, even through `IMMUNE_CONTROL`, and no new one comes that round;
   a monster attacks and switches without dice and still pays energy; `decide` for a monster
   uses the first intended skill it has energy for, else switches to a backstage character that
@@ -2991,6 +3000,7 @@ Unit tests:
 - `a_replay_entry_apply_refuses_fails_the_replay`
 - `the_fingerprint_is_stable_across_two_loads_of_the_same_tables`, against a golden value
 - `changing_a_row_a_script_or_the_rules_revision_changes_the_fingerprint`
+- `changing_what_a_monster_plans_with_changes_the_fingerprint`
 - `duel_setup_and_operation_store_bins_match_their_golden_bytes_and_round_trip`
 - `schema_matches_the_lock_file`
 - `ai_never_returns_an_operation_apply_rejects` (property test over seeded random duels)
@@ -3186,7 +3196,8 @@ proves; 037 (duel play) and 074 (player side) have their own:
 5. A PvE monster follows only its server-only intentions (official `GCGMonsterController`), and a
    round past its last server-only row gives it none, so it passes every turn of that round, as
    official would with an empty intention. Should a monster with no row for the round play the AI
-   tree instead (dice still free), or keep passing until more runs are recorded?
+   tree instead (dice still free), or keep passing until it has one? Moot since
+   12-29-2026: the engine plans every round itself.
 6. The engine reads official 3.4's `card_ai` XML with `quick-xml`, a dependency new to the
    workspace, next to the JSON node schema the built-in `default.json` keeps, so two readers
    exist. Should the local pack tool convert the XML to that JSON schema instead and the engine
@@ -4414,3 +4425,9 @@ proves; 037 (duel play) and 074 (player side) have their own:
   a skill frame, so their `EFFECT` HP changes are applied and stay as they are; GCG-72 gains an
   unticked check for each. In-game: the GCG-81 Horned Crocodile check is reworded for a rerun,
   not run.
+- [12-29-2026] PvE intentions are planned, not replayed (`fix/s18-cards`, GCG-68). An opponent with
+  rows idled in every round without one, and the other `PVE` games showed no intention.
+  `ai/planner.rs` is official `PVEIntentionMgr::genIntention`; a `PVE` game's AI seat always is a
+  monster (`SeatSetup.pve_rule`), reserve cards included, and `PlannedIntention` with its rows is
+  gone. `RULES_REVISION` is 30, and the fingerprint covers what the planner reads of the
+  `CharacterAi` and `SkillAi` rows. Tests seen failing first; in-game checks not run.

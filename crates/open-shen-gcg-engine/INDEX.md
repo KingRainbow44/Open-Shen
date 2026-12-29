@@ -10,8 +10,8 @@ and operations in, ordered message packs and an outcome out. No I/O, clock or EC
 ---
 
 - `build.rs`: `InternalBuild` over `proto/` into package `open_shen.gcg_engine`.
-- `proto/store.proto`: Room snapshot messages `DuelSetupBin`, `SeatSetupBin`, `PhaseTimersBin`,
-  `OperationBin` and one message per operation; pinned by `proto/schema.lock`.
+- `proto/store.proto`: Room snapshot messages `DuelSetupBin`, `SeatSetupBin`, `PveRuleBin`,
+  `PhaseTimersBin`, `OperationBin` and one message per operation; pinned by `proto/schema.lock`.
 - `src/ai/default.json`: The built-in `default` AI tree: redraw, reroll and onstage choice
   outside Main; attack, card, switch-to-attack and tune plans in Main; else pass.
 - `src/ai/mod.rs`: `decide`, the NPC's operation for a duel wait (a PvE monster's from its
@@ -24,6 +24,9 @@ and operations in, ordered message packs and an outcome out. No I/O, clock or EC
 - `src/ai/nodes.rs`: `AiAction`, the official `card_ai` action nodes and their parameter blocks
   (`CandidateParams`, `SkillPlanParams`, `CardPlanParams`, `ChangeParams`, `RebootParams`,
   `HandDiceParams`, `HandCardParams`).
+- `src/ai/planner.rs`: `plan_skills`, a monster side's intentions as official
+  `PVEIntentionMgr::genIntention`: `VirtualDice` spent on the living characters' skills, the
+  highest priority first.
 - `src/ai/plans.rs`: The plan manager: `Plan`, `PlanRevise`, cost pricing (`calculatePriority`,
   `calculatePayPriority`), dice choice (`payPlan`, `calSelectDiceSet`) and the plan generators,
   card plans checked against the `CardAi` row and the per-tag round limit, skill plans against
@@ -109,12 +112,11 @@ and operations in, ordered message packs and an outcome out. No I/O, clock or EC
   attachments' `ABC_ATK_*` tokens (live, else the row's), `mastery_of`, a side's Elemental
   Mastery (sent at the battle start and after each automatic turn when it changed), and the
   `Effect_ABC_Damage*` hits.
-- `src/pve/intention.rs`: PvE intentions from a seat's `PlannedIntention`s: each round's living
-  characters' skills after both rolls (`PveIntentionInfo`), a character living since then given
-  its row as its side's turn opens, and a used intended skill, or the rest of a defeated or
-  attack-blocked character, taken off (`PveIntentionChange`); the monster seat (a seat with a
-  plan), whose attacks and switches pay no dice and whose tree plays while a reserve card is
-  its active one.
+- `src/pve/intention.rs`: PvE intentions of a seat with a `PveRule`: each round's plan after both
+  rolls (`PveIntentionInfo`), a character living since then planned with the virtual dice left
+  as its side's turn opens, and a used intended skill, or the rest of a defeated or
+  attack-blocked character, taken off (`PveIntentionChange`); `is_monster`, the seat whose
+  attacks and switches pay no dice.
 - `src/pve/mod.rs`: PvE module list: Automatic Artistry and seat intentions.
 - `src/resolve.rs`: The action queue: skills, effects, triggers first, usages, defeats with their
   `CharacterDefeated` triggers, `isRemoveAfterDie` characters leaving the zone, reserve cards
@@ -146,9 +148,9 @@ and operations in, ordered message packs and an outcome out. No I/O, clock or EC
 - `src/script/trigger.rs`: `Event`, `ScriptCtx`, board order, trigger collection and runs,
   `Condition` checks and `Value` reads.
 - `src/setup.rs`: `DuelSetup`, `SeatSetup` with `SeatKind` (`Built` or `Fixed`), `DeckList`,
-  `FirstHand`, `PhaseTimers` (official turn time and bonus pools), `PlannedIntention` (a PvE
-  seat's server-only intentions), `ReserveCard` (an Endless Swarm reserve entry), `DuelMode` (the
-  game row's Heated Battle Mode combat and character statuses, `isIgnoreDicePhase`,
+  `FirstHand`, `PhaseTimers` (official turn time and bonus pools), `PveRule` with its
+  `DiceCurve`s (what a monster seat plans with), `ReserveCard` (an Endless Swarm reserve entry),
+  `DuelMode` (the game row's Heated Battle Mode combat and character statuses, `isIgnoreDicePhase`,
   `isIgnoreRedraw` and `isIgnoreDeckShuffle`) and
   `DuelSetup::last_round`.
 - `src/state.rs`: `Duel` and its board: `Zone`, `Field`, `CharacterState`, `CardState`,
@@ -182,3 +184,5 @@ and operations in, ordered message packs and an outcome out. No I/O, clock or EC
   card, and the starter deck plays four rounds against each, and against itself, over three
   seeds; each deck's official AI tree plays alone with no refused choice, and each `ai_easy_1`
   deck holding equipment plays some.
+- `tests/pack_monsters.rs`: Under `OPEN_SHEN_TEST_PACK`: every `PVE` game's opponent attacks in each
+  of eight rounds.

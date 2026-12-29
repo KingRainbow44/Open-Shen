@@ -552,14 +552,16 @@ pub use server::dungeon::challenge_count::{
 pub use server::dungeon::strengthen::{
     StrengthenBasePointRow, StrengthenBaseScore, StrengthenPointRow, StrengthenPointType,
 };
-pub use server::gcg::ai::{GcgCardAiRow, GcgDeckAiRow, GcgRuleAiRow, GcgSkillAiRow};
+pub use server::gcg::ai::{
+    GcgCardAiRow, GcgCharacterAiRow, GcgDeckAiRow, GcgDiceCurve, GcgPveRuleRow, GcgRuleAiRow,
+    GcgSkillAiRow,
+};
 pub use server::gcg::card_limit::GcgCardLimitRow;
 pub use server::gcg::card_preview::GcgCardPreviewRow;
 pub use server::gcg::match_name::GcgMatchNameRow;
 pub use server::gcg::pick_draft::{
     GcgPickCandidates, GcgPickDraftRow, GcgPickRoundRow, GcgPickSeen, GcgPickSource, GcgPicker,
 };
-pub use server::gcg::pve_intention::GcgPveIntentionRow;
 pub use server::home::auto_gen::HomeBlockCenter;
 pub use server::home::group::HomeGroupConfig;
 pub use server::item::limit::{ItemLimitKey, ItemLimitRefresh, ItemLimits, OutputLimit};

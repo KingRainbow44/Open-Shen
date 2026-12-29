@@ -51,18 +51,16 @@ fn usable_skill(
     })
 }
 
-/// The first backstage character with a usable intended skill.
+/// The first backstage character after the active one with a usable intended skill.
 fn standby_with_usable_skill(
     duel: &Duel,
     catalog: &CardCatalog,
     who: Controller,
 ) -> Option<CardGuid> {
     let active = duel.active(who);
-    let characters = &duel.field(who).characters;
 
-    characters
-        .iter()
-        .copied()
+    duel.living_from_active(who)
+        .into_iter()
         .find(|card| Some(*card) != active && usable_skill(duel, catalog, who, *card).is_some())
 }
 
@@ -70,32 +68,33 @@ fn standby_with_usable_skill(
 mod tests {
     use crate::CardCatalog;
     use crate::ai::{AiTree, decide};
-    use crate::ids::{CardGuid, CardId, Controller, SkillId};
+    use crate::ids::{CardGuid, Controller, SkillId};
     use crate::ops::Operation;
-    use crate::setup::{DuelSetup, PlannedIntention, ReserveCard};
+    use crate::setup::{DuelSetup, PveRule};
     use crate::state::Duel;
     use crate::testing::{T0, give_omni, set_hp, setup, started, to_main};
 
-    /// B planned with `rows` for round 1, on A's first turn.
-    fn planned_duel(catalog: &CardCatalog, rows: &[(usize, &[u32])]) -> Duel {
+    /// B a monster whose slots intend `plan` in round 1, on A's first turn.
+    fn planned_duel(catalog: &CardCatalog, plan: &[(usize, &[u32])]) -> Duel {
         let mut setup: DuelSetup = setup();
-        setup.seats[Controller::B.index()].intentions = rows
-            .iter()
-            .map(|(slot, skills)| PlannedIntention {
-                round: 1,
-                slot: *slot,
-                skills: skills.iter().copied().map(SkillId).collect(),
-            })
-            .collect();
+        setup.seats[Controller::B.index()].pve_rule = Some(PveRule::default());
         let mut duel = started(catalog, setup, 1);
         to_main(catalog, &mut duel, [0, 0]);
+        let intentions = plan
+            .iter()
+            .map(|(at, skills)| {
+                let skills = skills.iter().copied().map(SkillId).collect();
+                (slot(&duel, *at), skills)
+            })
+            .collect();
+        duel.fields[Controller::B.index()].intentions = intentions;
 
         duel
     }
 
     /// `planned_duel` on B's first turn, with no dice and no energy.
-    fn monster_turn(catalog: &CardCatalog, rows: &[(usize, &[u32])]) -> Duel {
-        let mut duel = planned_duel(catalog, rows);
+    fn monster_turn(catalog: &CardCatalog, plan: &[(usize, &[u32])]) -> Duel {
+        let mut duel = planned_duel(catalog, plan);
         duel.apply(catalog, Controller::A, Operation::Pass, T0)
             .unwrap();
         give_omni(&mut duel, Controller::B, 0);
@@ -144,35 +143,15 @@ mod tests {
     }
 
     #[test]
-    fn a_monster_whose_active_joined_from_its_reserve_falls_back_to_the_tree_and_acts() {
+    fn a_monster_switches_to_the_next_character_after_its_active_one() {
         let catalog = CardCatalog::for_tests().build();
-        let rows: &[(usize, &[u32])] = &[(1, &[12011])];
-        let mut setup: DuelSetup = setup();
-        setup.seats[Controller::B.index()].reserve =
-            vec![ReserveCard { id: CardId(1701), cond_count: 2 }];
-        setup.seats[Controller::B.index()].intentions = rows
-            .iter()
-            .map(|(slot, skills)| PlannedIntention {
-                round: 1,
-                slot: *slot,
-                skills: skills.iter().copied().map(SkillId).collect(),
-            })
-            .collect();
-        let mut duel = started(&catalog, setup, 1);
-        to_main(&catalog, &mut duel, [0, 0]);
-        let fallen = slot(&duel, 1);
-        set_hp(&mut duel, fallen, 0);
-        duel.fresh_defeats.push(fallen);
-        duel.resolve(&catalog, Vec::new());
-        duel.fields[Controller::B.index()].active = Some(3);
-        duel.apply(&catalog, Controller::A, Operation::Pass, T0)
-            .unwrap();
-        give_omni(&mut duel, Controller::B, 8);
+        let mut duel = monster_turn(&catalog, &[(0, &[11011]), (2, &[13011])]);
+        duel.fields[Controller::B.index()].active = Some(1);
 
         let op = monster_decides(&duel, &catalog);
 
-        assert_eq!(duel.card(slot(&duel, 3)).unwrap().id, CardId(1701));
-        assert_ne!(op, Operation::Pass);
+        let expected = Operation::SelectOnStage { character: slot(&duel, 2), dice: Vec::new() };
+        assert_eq!(op, expected);
     }
 
     #[test]

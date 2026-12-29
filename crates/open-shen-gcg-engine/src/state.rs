@@ -1,5 +1,6 @@
 use std::collections::{BTreeMap, BTreeSet};
 
+use crate::ai::VirtualDice;
 use crate::catalog::{CardCatalog, CharacterDef, DeckLimits, RuleConfig};
 use crate::damage::DamageElement;
 use crate::damage::reaction::{Aura, attach_token};
@@ -12,7 +13,7 @@ use crate::script::effect::Created;
 use crate::script::trigger::ScriptCtx;
 use crate::script::{CardMark, Place};
 use crate::setup::{
-    DeckList, DuelMode, DuelSetup, FirstHand, PhaseTimers, PlannedIntention, ReserveCard, SeatKind,
+    DeckList, DuelMode, DuelSetup, FirstHand, PhaseTimers, PveRule, ReserveCard, SeatKind,
     SeatSetup,
 };
 use crate::view::output::{ActionKind, CardSnapshot, Msg, Pack, Reason};
@@ -138,6 +139,8 @@ pub struct Field {
     pub intentions: BTreeMap<CardGuid, Vec<SkillId>>,
     /// Characters already dealt this round's intention: those living at the roll, or since.
     pub round_planned: BTreeSet<CardGuid>,
+    /// What this round's plan left, for the characters that join later.
+    pub(crate) virtual_dice: VirtualDice,
     /// Discover offers this side may still redraw.
     ///
     /// Only Automatic Artistry grants any.
@@ -209,14 +212,10 @@ pub(crate) struct Seat {
     pub(crate) card_faces: BTreeMap<CardId, u32>,
     pub(crate) card_back: u32,
     pub(crate) field_show: u32,
-    pub(crate) intentions: Vec<PlannedIntention>,
+    pub(crate) pve_rule: Option<PveRule>,
     pub(crate) reserve: Vec<ReserveCard>,
     /// Reserve cards that have entered so far.
     pub(crate) reserve_taken: usize,
-    /// The seat's characters in their starting slots, which plan rows name.
-    ///
-    /// A swap leaves these alone.
-    pub(crate) starting_characters: Vec<CardGuid>,
 }
 
 /// A wait's start and its end, set only while a duration is configured.
@@ -356,10 +355,9 @@ impl Duel {
                 card_faces: seat.card_faces,
                 card_back: seat.card_back,
                 field_show: seat.field_show,
-                intentions: seat.intentions,
+                pve_rule: seat.pve_rule,
                 reserve: seat.reserve,
                 reserve_taken: 0,
-                starting_characters: Vec::new(),
             }),
             first_hand: setup.first,
             round: 1,
@@ -503,9 +501,6 @@ impl Duel {
 
             let guid = self.add_character(def, controller, hp);
             self.fields[controller.index()].characters.push(guid);
-            self.seats[controller.index()]
-                .starting_characters
-                .push(guid);
         }
     }
 

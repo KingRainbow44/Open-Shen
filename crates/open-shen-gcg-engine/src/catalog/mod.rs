@@ -5,9 +5,10 @@ mod tag;
 use std::collections::{BTreeMap, BTreeSet};
 
 use open_shen_resources::{
-    GcgCardAiRow, GcgCardRow, GcgCardType, GcgCharRow, GcgChooseCamp, GcgChooseCond, GcgChooseRow,
-    GcgChooseSortType, GcgCost, GcgCostType, GcgDeclaredValue, GcgElement, GcgLimits, GcgRowToken,
-    GcgRuleRow, GcgSkillAiRow, GcgSkillRow, GcgSkillTag, GcgTables, Table,
+    GcgCardAiRow, GcgCardRow, GcgCardType, GcgCharRow, GcgCharacterAiRow, GcgChooseCamp,
+    GcgChooseCond, GcgChooseRow, GcgChooseSortType, GcgCost, GcgCostType, GcgDeclaredValue,
+    GcgElement, GcgLimits, GcgRowToken, GcgRuleRow, GcgSkillAiRow, GcgSkillRow, GcgSkillTag,
+    GcgTables, Table,
 };
 use serde::Deserialize;
 
@@ -20,7 +21,10 @@ use crate::script::{CardTag, DeclaredValues, SkillScript};
 use crate::setup::{DeckList, PhaseTimers};
 
 /// Bump when an engine change alters the outcome of some operation list, so 037 settles rooms.
-pub const RULES_REVISION: u32 = 29;
+pub const RULES_REVISION: u32 = 30;
+
+/// A monster character without an AI row, as most rows say.
+const DEFAULT_MAX_INTENTIONS: usize = 2;
 
 /// The `chooseTargetList` entry for one of the owner's defeated characters (Teyvat Fried Egg).
 const CHOOSE_DEFEATED: u32 = 105;
@@ -262,7 +266,9 @@ pub struct CardCatalog {
     declared: BTreeMap<String, DeclaredValues>,
     /// Left out of `fingerprint`, as is `choose`: AI moves are replayed, never re-decided.
     card_ai: BTreeMap<CardId, CardAi>,
+    /// Only its blocking cards enter `fingerprint`: a replay plans intentions anew.
     skill_ai: BTreeMap<SkillId, SkillAi>,
+    max_intentions: BTreeMap<CardId, usize>,
     /// Cards flagged for preview, left out of `fingerprint` since previews change nothing.
     previewed: BTreeSet<CardId>,
     /// Each card's `chooseTargetList` resolved, with no entry for a card without one.
@@ -324,6 +330,7 @@ impl CardCatalog {
             declared,
             card_ai: tables.card_ais.iter().map(card_ai).collect(),
             skill_ai: tables.skill_ais.iter().map(skill_ai).collect(),
+            max_intentions: tables.character_ais.iter().map(max_intentions).collect(),
             previewed: tables
                 .card_previews
                 .iter()
@@ -483,6 +490,14 @@ impl CardCatalog {
         self.skill_ai.get(&id)
     }
 
+    /// How many skills a monster character may plan for one round, `usize::MAX` for no limit.
+    pub(crate) fn max_intentions(&self, id: CardId) -> usize {
+        self.max_intentions
+            .get(&id)
+            .copied()
+            .unwrap_or(DEFAULT_MAX_INTENTIONS)
+    }
+
     /// The hand card's play is previewed as its turn opens.
     pub fn needs_preview(&self, id: CardId) -> bool {
         self.previewed.contains(&id)
@@ -521,6 +536,7 @@ impl CardCatalog {
         self.write_decks(&mut out);
         self.write_scripts(&mut out);
         self.write_declared(&mut out);
+        self.write_planning(&mut out);
 
         xxhash_rust::xxh3::xxh3_64(&out)
     }
@@ -630,6 +646,21 @@ impl CardCatalog {
             for (key, value) in &values.0 {
                 put_all(out, &[key.cast_unsigned(), value.cast_unsigned()]);
             }
+        }
+    }
+
+    fn write_planning(&self, out: &mut Vec<u8>) {
+        put_len(out, self.max_intentions.len());
+        for (id, max) in &self.max_intentions {
+            put(out, id.0);
+            put_len(out, *max);
+        }
+
+        put_len(out, self.skill_ai.len());
+        for (id, ai) in &self.skill_ai {
+            put(out, id.0);
+            put_ids(out, ai.blocking.iter().map(|card| card.0));
+            put(out, ai.blocking_count);
         }
     }
 }
@@ -986,6 +1017,15 @@ fn card_ai(row: &GcgCardAiRow) -> (CardId, CardAi) {
     };
 
     (CardId(row.card_id), ai)
+}
+
+fn max_intentions(row: &GcgCharacterAiRow) -> (CardId, usize) {
+    let max = match row.max_intentions {
+        0 => usize::MAX,
+        max => usize::try_from(max).unwrap_or(usize::MAX),
+    };
+
+    (CardId(row.character_id), max)
 }
 
 fn skill_ai(row: &GcgSkillAiRow) -> (SkillId, SkillAi) {
@@ -1546,7 +1586,7 @@ mod tests {
         assert!(support.is_playable(TestCatalog::UNWRITTEN));
     }
 
-    const GOLDEN_FINGERPRINT: u64 = 0x75a3_60f3_6750_e82b;
+    const GOLDEN_FINGERPRINT: u64 = 0x7907_0364_9995_933c;
 
     #[test]
     fn the_fingerprint_is_stable_across_two_loads_of_the_same_tables() {
@@ -1609,5 +1649,36 @@ mod tests {
         for (index, fingerprint) in fingerprints.iter().enumerate() {
             assert!(!fingerprints[..index].contains(fingerprint), "{index}");
         }
+    }
+
+    #[test]
+    fn changing_what_a_monster_plans_with_changes_the_fingerprint() {
+        let limited = |max| {
+            CardCatalog::for_tests()
+                .max_intentions(1101, max)
+                .build()
+                .fingerprint()
+        };
+
+        let held_back = |card: CardId, count| {
+            let row = GcgSkillAiRow {
+                skill_id: 11012,
+                blocking_card_ids: vec![card.0],
+                blocking_card_count: count,
+                ..GcgSkillAiRow::default()
+            };
+            CardCatalog::for_tests().skill_ai(row).build().fingerprint()
+        };
+
+        let fingerprints = BTreeSet::from([
+            CardCatalog::for_tests().build().fingerprint(),
+            limited(1),
+            limited(3),
+            held_back(TestCatalog::SUPPORT, 1),
+            held_back(TestCatalog::SUPPORT, 2),
+            held_back(TestCatalog::EVENT, 1),
+        ]);
+
+        assert_eq!(fingerprints.len(), 6);
     }
 }

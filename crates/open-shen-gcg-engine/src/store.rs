@@ -5,8 +5,8 @@ use crate::ops::Operation;
 use crate::ops::gm::GmChange;
 use crate::proto::{self, operation_bin::Op};
 use crate::setup::{
-    DeckList, DuelMode, DuelSetup, FirstHand, PhaseTimers, PlannedIntention, ReserveCard, SeatKind,
-    SeatSetup,
+    DeckList, DiceCurve, DuelMode, DuelSetup, FirstHand, PhaseTimers, PveRule, ReserveCard,
+    SeatKind, SeatSetup,
 };
 
 impl DuelSetup {
@@ -97,7 +97,7 @@ fn seat_bin(seat: &SeatSetup) -> proto::SeatSetupBin {
         field_show: seat.field_show,
         hp_override: seat.hp_override.clone(),
         fixed_deck: seat.kind == SeatKind::Fixed,
-        intentions: seat.intentions.iter().map(planned_intention_bin).collect(),
+        pve_rule: seat.pve_rule.as_ref().map(pve_rule_bin),
         reserve: seat.reserve.iter().map(reserve_card_bin).collect(),
         ..Default::default()
     }
@@ -111,11 +111,21 @@ fn reserve_card_bin(card: &ReserveCard) -> proto::ReserveCardBin {
     }
 }
 
-fn planned_intention_bin(planned: &PlannedIntention) -> proto::PlannedIntentionBin {
-    proto::PlannedIntentionBin {
-        round: planned.round,
-        slot: u32::try_from(planned.slot).expect("a character slot fits u32"),
-        skills: planned.skills.iter().map(|skill| skill.0).collect(),
+fn pve_rule_bin(rule: &PveRule) -> proto::PveRuleBin {
+    proto::PveRuleBin {
+        element_dice: Some(dice_curve_bin(rule.element_dice)),
+        any_dice: Some(dice_curve_bin(rule.any_dice)),
+        unaligned_priority: rule.unaligned_priority,
+        energy_priority: rule.energy_priority,
+        ..Default::default()
+    }
+}
+
+fn dice_curve_bin(curve: DiceCurve) -> proto::DiceCurveBin {
+    proto::DiceCurveBin {
+        first: curve.first,
+        growth: curve.growth,
+        growth_max: curve.growth_max,
         ..Default::default()
     }
 }
@@ -141,7 +151,7 @@ fn seat_setup(bin: proto::SeatSetupBin) -> SeatSetup {
         card_back: bin.card_back,
         field_show: bin.field_show,
         hp_override: bin.hp_override,
-        intentions: bin.intentions.into_iter().map(planned_intention).collect(),
+        pve_rule: bin.pve_rule.map(pve_rule),
         reserve: bin.reserve.into_iter().map(reserve_card).collect(),
     }
 }
@@ -150,11 +160,20 @@ fn reserve_card(bin: proto::ReserveCardBin) -> ReserveCard {
     ReserveCard { id: CardId(bin.card), cond_count: bin.cond_count }
 }
 
-fn planned_intention(bin: proto::PlannedIntentionBin) -> PlannedIntention {
-    PlannedIntention {
-        round: bin.round,
-        slot: bin.slot as usize,
-        skills: bin.skills.into_iter().map(SkillId).collect(),
+fn pve_rule(bin: proto::PveRuleBin) -> PveRule {
+    PveRule {
+        element_dice: dice_curve(bin.element_dice.unwrap_or_default()),
+        any_dice: dice_curve(bin.any_dice.unwrap_or_default()),
+        unaligned_priority: bin.unaligned_priority,
+        energy_priority: bin.energy_priority,
+    }
+}
+
+fn dice_curve(bin: proto::DiceCurveBin) -> DiceCurve {
+    DiceCurve {
+        first: bin.first,
+        growth: bin.growth,
+        growth_max: bin.growth_max,
     }
 }
 
@@ -281,7 +300,7 @@ mod tests {
     use crate::error::OpError;
     use crate::ids::{CardGuid, CardId, Controller, DuelTime, RuleId, SkillId};
     use crate::setup::{
-        DeckList, DuelMode, FirstHand, PhaseTimers, PlannedIntention, SeatKind, SeatSetup,
+        DeckList, DiceCurve, DuelMode, FirstHand, PhaseTimers, PveRule, SeatKind, SeatSetup,
     };
     use crate::state::Duel;
     use crate::testing::{T0, timed};
@@ -303,7 +322,7 @@ mod tests {
             card_back: 2,
             field_show: 3,
             hp_override: Vec::new(),
-            intentions: Vec::new(),
+            pve_rule: None,
             reserve: Vec::new(),
         };
         let fixed = SeatSetup {
@@ -313,7 +332,7 @@ mod tests {
             card_back: 0,
             field_show: 0,
             hp_override: vec![0, 20],
-            intentions: Vec::new(),
+            pve_rule: None,
             reserve: Vec::new(),
         };
 
@@ -339,16 +358,14 @@ mod tests {
         \x22\x06\x08\xe8\x07\x18\xac\x02";
 
     #[test]
-    fn a_planned_seats_intentions_round_trip_through_the_setup_bin() {
+    fn a_monster_seat_s_rule_round_trips_through_the_setup_bin() {
         let mut setup = golden_setup();
-        setup.seats[1].intentions = vec![
-            PlannedIntention {
-                round: 1,
-                slot: 0,
-                skills: vec![SkillId(33021), SkillId(33022)],
-            },
-            PlannedIntention { round: 2, slot: 1, skills: vec![SkillId(33031)] },
-        ];
+        setup.seats[1].pve_rule = Some(PveRule {
+            element_dice: DiceCurve { first: 6, growth: 1, growth_max: 2 },
+            any_dice: DiceCurve { first: 4, growth: 2, growth_max: 3 },
+            unaligned_priority: 7,
+            energy_priority: -1000,
+        });
 
         let bytes = setup.to_bin().encode_to_vec();
 

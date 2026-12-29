@@ -33,9 +33,11 @@ message SeatSetupBin {
   repeated uint32 hp_override = 6;
   // A table deck: the deck limits are not checked.
   bool fixed_deck = 7;
-  repeated PlannedIntentionBin intentions = 8;
+  reserved 8;
   // An Endless Swarm side's reserve lineup, in entry order.
   repeated ReserveCardBin reserve = 9;
+  // A monster side's intention rule; absent for every other seat.
+  PveRuleBin pve_rule = 12;
 }
 
 message ReserveCardBin {
@@ -43,10 +45,17 @@ message ReserveCardBin {
   uint32 cond_count = 2;
 }
 
-message PlannedIntentionBin {
-  uint32 round = 1;
-  uint32 slot = 2;
-  repeated uint32 skills = 3;
+message PveRuleBin {
+  DiceCurveBin element_dice = 1;
+  DiceCurveBin any_dice = 2;
+  int32 unaligned_priority = 3;
+  int32 energy_priority = 4;
+}
+
+message DiceCurveBin {
+  uint32 first = 1;
+  uint32 growth = 2;
+  uint32 growth_max = 3;
 }
 
 message PhaseTimersBin {

@@ -2,6 +2,7 @@
 
 mod monster;
 mod nodes;
+mod planner;
 mod plans;
 mod targets;
 mod tree;
@@ -16,6 +17,7 @@ pub use nodes::{
     AiAction, CandidateParams, CardPlanParams, ChangeParams, ChangeSort, HandCardParams,
     HandDiceParams, HandSort, OnstageRevise, RebootParams, SkillPlanParams,
 };
+pub(crate) use planner::{VirtualDice, plan_skills};
 pub use plans::PlanRevise;
 pub(crate) use targets::{choose_accepts, free_play_targets};
 pub use tree::{AiNode, AiTree, AiTrees, PhaseKind};
@@ -34,7 +36,7 @@ static REFUSED: AtomicU32 = AtomicU32::new(0);
 /// Never one `apply` would refuse then.
 pub fn decide(duel: &Duel, catalog: &CardCatalog, tree: &AiTree, who: Controller) -> Operation {
     let fallback = duel.default_operation(who);
-    let choice = match duel.plays_intentions(who) {
+    let choice = match duel.is_monster(who) {
         true => monster::monster_choice(duel, catalog, who),
         false => tree_choice(duel, catalog, tree, who),
     };

@@ -6,6 +6,8 @@ pub(crate) const DECK_AI_OVERLAY: &str = "Server/Gcg/DeckAi.json";
 pub(crate) const CARD_AI_OVERLAY: &str = "Server/Gcg/CardAi.json";
 pub(crate) const RULE_AI_OVERLAY: &str = "Server/Gcg/RuleAi.json";
 pub(crate) const SKILL_AI_OVERLAY: &str = "Server/Gcg/SkillAi.json";
+pub(crate) const CHARACTER_AI_OVERLAY: &str = "Server/Gcg/CharacterAi.json";
+pub(crate) const PVE_RULE_OVERLAY: &str = "Server/Gcg/PveRule.json";
 
 /// 3.4's `GCGDeckExcelConfig` AI columns.
 ///
@@ -95,6 +97,50 @@ impl Row for GcgSkillAiRow {
     }
 }
 
+/// How many skills a monster character may plan for one round.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct GcgCharacterAiRow {
+    pub character_id: u32,
+    /// 0 is no limit.
+    pub max_intentions: u32,
+}
+
+impl Row for GcgCharacterAiRow {
+    type Key = u32;
+    fn key(&self) -> u32 {
+        self.character_id
+    }
+}
+
+/// Virtual dice of one kind: `first` in round 1, then `growth` more a round, `growthMax` in all.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct GcgDiceCurve {
+    pub first: u32,
+    pub growth: u32,
+    pub growth_max: u32,
+}
+
+/// What a monster deck of a `PVE` game plans its rounds with.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct GcgPveRuleRow {
+    pub deck_id: u32,
+    pub element_dice: GcgDiceCurve,
+    pub any_dice: GcgDiceCurve,
+    /// A skill's priority per unaligned die it costs.
+    pub unaligned_priority: i32,
+    pub energy_priority: i32,
+}
+
+impl Row for GcgPveRuleRow {
+    type Key = u32;
+    fn key(&self) -> u32 {
+        self.deck_id
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -163,6 +209,26 @@ mod tests {
         assert_eq!(row.blocking_card_ids, [122011, 122012, 122013]);
         assert_eq!((row.blocking_card_count, row.blocking_summon_count), (3, 4));
         assert!(!row.not_in_skill_limit);
+    }
+
+    #[test]
+    fn a_pve_rule_row_keys_its_dice_curves_by_deck_id() {
+        let rows: Vec<GcgPveRuleRow> = serde_json::from_str(
+            r#"[{"deckId": 11001, "elementDice": {"first": 6, "growth": 1, "growthMax": 2},
+                 "anyDice": {"first": 4, "growth": 0, "growthMax": 0},
+                 "unalignedPriority": 1, "energyPriority": -1000}]"#,
+        )
+        .unwrap();
+
+        let table = Table::from_rows(PVE_RULE_OVERLAY, rows).unwrap();
+
+        let row = table.get(11001).unwrap();
+        assert_eq!(
+            row.element_dice,
+            GcgDiceCurve { first: 6, growth: 1, growth_max: 2 }
+        );
+        assert_eq!(row.any_dice.first, 4);
+        assert_eq!((row.unaligned_priority, row.energy_priority), (1, -1000));
     }
 
     #[test]

@@ -391,7 +391,7 @@ impl Duel {
             });
         }
 
-        self.plan_intentions();
+        self.plan_intentions(catalog);
         if self.skip_reroll {
             return self.enter_main(catalog);
         }
@@ -478,7 +478,7 @@ impl Duel {
         self.emit(Msg::UpdateController { allowed: vec![self.current] });
         self.wait(Awaiting::Action { who: self.current });
         self.notify_cost(catalog);
-        self.plan_newcomers(self.current);
+        self.plan_newcomers(catalog, self.current);
     }
 
     /// True when the duel ended or a wait was set, so the turn is not handed over yet.

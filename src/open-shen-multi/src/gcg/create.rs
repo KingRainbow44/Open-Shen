@@ -2,10 +2,10 @@ use std::collections::BTreeMap;
 use std::time::Duration;
 
 use open_shen_gcg_engine::{
-    CardCatalog, CardId, Controller, DeckId, DeckList, DuelMode, DuelSetup, FirstHand, PhaseTimers,
-    PlannedIntention, ReserveCard, RuleId, SeatKind, SeatSetup, SetupError, SkillId,
+    CardCatalog, CardId, Controller, DeckId, DeckList, DiceCurve, DuelMode, DuelSetup, FirstHand,
+    PhaseTimers, PveRule, ReserveCard, RuleId, SeatKind, SeatSetup, SetupError,
 };
-use open_shen_resources::{GcgFestivalMode, GcgGameRow, GcgInitHand, GcgTables};
+use open_shen_resources::{GcgDiceCurve, GcgFestivalMode, GcgGameRow, GcgInitHand, GcgTables};
 use open_shen_transport::ServerId;
 use open_shen_transport::proto::{CreateGcgDuelReq, GcgPlayerData};
 use open_shen_types::{Retcode, Uid};
@@ -27,6 +27,8 @@ const REINFORCEMENTS: CardId = CardId(510_301);
 const SPRINTING_STRATAGEMS: CardId = CardId(510_401);
 /// The `gameType` of Automatic Artistry, rule 3's only game.
 const AUTOMATIC_ARTISTRY: &str = "PVE_ABC";
+/// The `gameType` whose opponent shows its intentions and pays no dice.
+const MONSTER_GAME: &str = "PVE";
 /// Discover refreshes each Automatic Artistry side starts with. No pack column names it.
 const ARTISTRY_DISCOVER_REFRESHES: u32 = 1;
 
@@ -73,7 +75,7 @@ pub(crate) fn plan(
         (second_seat, second_show, second_setup),
     ] = match request.players.as_slice() {
         [one] => {
-            let ai = ai_seat(request, game, game_id, data)?;
+            let ai = ai_seat(request, game, data)?;
             if endless_swarm {
                 last_round = stage_rounds(data.tables, game_id);
             }
@@ -144,11 +146,10 @@ fn phase_timers(config: &GcgConfig) -> Option<PhaseTimers> {
     })
 }
 
-/// The AI side of a one-player duel: its drafted or catalog deck, intentions, reserve and HP.
+/// The AI side of a one-player duel: its drafted or catalog deck, PvE rule, reserve and HP.
 fn ai_seat(
     request: &CreateGcgDuelReq,
     game: &GcgGameRow,
-    game_id: u32,
     data: &CreateData<'_>,
 ) -> Result<(Seat, SeatShow, SeatSetup), Retcode> {
     let (deck, list) = match &request.ai_seat {
@@ -156,7 +157,7 @@ fn ai_seat(
         None => ai_deck(request, game, data.catalog)?,
     };
     let mut setup = fixed(list);
-    setup.intentions = planned_intentions(data.tables, game_id);
+    setup.pve_rule = (game.game_type == MONSTER_GAME).then(|| pve_rule(data.tables, deck));
     setup.reserve = reserve(data.tables, deck);
     if request.ai_hp_bonus > 0 {
         setup.hp_override = bonus_hp(&setup.deck, data.catalog, request.ai_hp_bonus);
@@ -326,7 +327,7 @@ fn player_setup(player: &GcgPlayerData) -> SeatSetup {
         card_back: player.card_back_id,
         field_show: player.field_id,
         hp_override: Vec::new(),
-        intentions: Vec::new(),
+        pve_rule: None,
         reserve: Vec::new(),
     }
 }
@@ -339,7 +340,7 @@ fn fixed(deck: DeckList) -> SeatSetup {
         card_back: 0,
         field_show: 0,
         hp_override: Vec::new(),
-        intentions: Vec::new(),
+        pve_rule: None,
         reserve: Vec::new(),
     }
 }
@@ -378,18 +379,26 @@ fn stage_rounds(tables: &GcgTables, game_id: u32) -> Option<u32> {
         .map(|stage| stage.rounds)
 }
 
-/// The game's PvE intentions from the pack, for its NPC side.
-fn planned_intentions(tables: &GcgTables, game_id: u32) -> Vec<PlannedIntention> {
-    tables
-        .pve_intentions
-        .iter()
-        .filter(|row| row.game_id == game_id)
-        .map(|row| PlannedIntention {
-            round: row.round,
-            slot: row.character_index as usize,
-            skills: row.skill_ids.iter().copied().map(SkillId).collect(),
-        })
-        .collect()
+/// The deck's own rule for its intentions, or the default one.
+fn pve_rule(tables: &GcgTables, deck: DeckId) -> PveRule {
+    let Some(row) = tables.pve_rules.get(deck.0) else {
+        return PveRule::default();
+    };
+
+    PveRule {
+        element_dice: dice_curve(row.element_dice),
+        any_dice: dice_curve(row.any_dice),
+        unaligned_priority: row.unaligned_priority,
+        energy_priority: row.energy_priority,
+    }
+}
+
+fn dice_curve(row: GcgDiceCurve) -> DiceCurve {
+    DiceCurve {
+        first: row.first,
+        growth: row.growth,
+        growth_max: row.growth_max,
+    }
 }
 
 fn show(player: &GcgPlayerData) -> SeatShow {
@@ -408,8 +417,8 @@ mod tests {
     use open_shen_gcg_engine::TestCatalog;
     use open_shen_proto::game::GCGGameBusinessType;
     use open_shen_resources::{
-        GcgDeckReserveRow, GcgDeckRow, GcgMatchRow, GcgPickGroupRow, GcgPveIntentionRow,
-        GcgPveStageRow, GcgRuleAiRow, Table,
+        GcgDeckReserveRow, GcgDeckRow, GcgMatchRow, GcgPickGroupRow, GcgPveRuleRow, GcgPveStageRow,
+        GcgRuleAiRow, Table,
     };
 
     use super::*;
@@ -421,6 +430,8 @@ mod tests {
     const PRACTICE_GAME: u32 = 22;
     const REINFORCEMENTS_GAME: u32 = 23;
     const TACTICAL_GAME: u32 = 24;
+    const MONSTER_DECK_GAME: u32 = 25;
+    const DEFAULT_RULE_GAME: u32 = 26;
     const AI_GAME_MATCH: u32 = 1;
     const PLAIN_MATCH: u32 = 2;
 
@@ -467,6 +478,15 @@ mod tests {
             enemy_card_group_id: 0,
             ..game(TACTICAL_GAME)
         };
+        let monster = GcgGameRow {
+            game_type: "PVE".to_owned(),
+            ..game(MONSTER_DECK_GAME)
+        };
+        let default_rule = GcgGameRow {
+            game_type: "PVE".to_owned(),
+            enemy_card_group_id: ENEMY_WITHOUT_RESERVE,
+            ..game(DEFAULT_RULE_GAME)
+        };
         let games = vec![
             game(1101),
             game(10),
@@ -474,20 +494,18 @@ mod tests {
             practice,
             reinforcements,
             tactical,
+            monster,
+            default_rule,
         ];
         tables.games = Table::from_rows("games", games).unwrap();
-        let intention = |game_id, round, character_index, skill_ids| GcgPveIntentionRow {
-            game_id,
-            round,
-            character_index,
-            skill_ids,
+        let rule = GcgPveRuleRow {
+            deck_id: ENEMY,
+            element_dice: GcgDiceCurve { first: 6, growth: 1, growth_max: 2 },
+            any_dice: GcgDiceCurve { first: 4, growth: 0, growth_max: 0 },
+            unaligned_priority: 1,
+            energy_priority: -1000,
         };
-        let intentions = vec![
-            intention(1101, 1, 0, vec![11011]),
-            intention(1101, 2, 2, vec![13011, 13012]),
-            intention(10, 1, 0, vec![12011]),
-        ];
-        tables.pve_intentions = Table::from_rows("intentions", intentions).unwrap();
+        tables.pve_rules = Table::from_rows("rules", vec![rule]).unwrap();
         let matches = vec![
             GcgMatchRow {
                 id: AI_GAME_MATCH,
@@ -630,19 +648,21 @@ mod tests {
     }
 
     #[test]
-    fn the_ai_seat_carries_its_games_recorded_intentions_and_a_player_seat_none() {
-        let planned = planned(&request(1101, vec![player(1)]), &GcgConfig::default()).unwrap();
+    fn only_the_ai_seat_of_a_pve_game_carries_a_rule_its_decks_own_or_the_default() {
+        let rules = |game| {
+            let planned = planned(&request(game, vec![player(1)]), &GcgConfig::default());
+            planned.unwrap().setup.seats.map(|seat| seat.pve_rule)
+        };
 
-        let expected = [
-            PlannedIntention { round: 1, slot: 0, skills: vec![SkillId(11011)] },
-            PlannedIntention {
-                round: 2,
-                slot: 2,
-                skills: vec![SkillId(13011), SkillId(13012)],
-            },
-        ];
-        assert_eq!(planned.setup.seats[1].intentions, expected);
-        assert!(planned.setup.seats[0].intentions.is_empty());
+        let own = PveRule {
+            element_dice: DiceCurve { first: 6, growth: 1, growth_max: 2 },
+            any_dice: DiceCurve { first: 4, growth: 0, growth_max: 0 },
+            unaligned_priority: 1,
+            energy_priority: -1000,
+        };
+        assert_eq!(rules(MONSTER_DECK_GAME), [None, Some(own)]);
+        assert_eq!(rules(DEFAULT_RULE_GAME), [None, Some(PveRule::default())]);
+        assert_eq!(rules(1101), [None, None]);
     }
 
     #[test]
@@ -721,17 +741,6 @@ mod tests {
 
         assert_eq!(swarm.setup.last_round, Some(4));
         assert_eq!(plain.setup.last_round, None);
-    }
-
-    #[test]
-    fn a_duel_of_two_players_carries_no_intentions() {
-        let planned = planned(
-            &request(10, vec![player(1), player(2)]),
-            &GcgConfig::default(),
-        );
-
-        let setup = planned.unwrap().setup;
-        assert!(setup.seats.iter().all(|seat| seat.intentions.is_empty()));
     }
 
     #[test]

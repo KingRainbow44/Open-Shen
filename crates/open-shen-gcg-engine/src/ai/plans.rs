@@ -5,7 +5,7 @@ use serde::Deserialize;
 
 use super::nodes::{CardPlanParams, ChangeParams, ChangeSort, RebootParams, SkillPlanParams};
 use super::{Tick, take_one};
-use crate::catalog::{CardKind, SkillRun, SkillTag};
+use crate::catalog::{CardKind, SkillDef, SkillRun, SkillTag};
 use crate::dice::{Cost, CostKind, DieFace, Element};
 use crate::ids::{CardGuid, CardId, SkillId};
 use crate::ops::Operation;
@@ -362,7 +362,7 @@ impl<'a> Tick<'a> {
         self.duel.life(character) == Some(Life::Alive)
     }
 
-    fn has_energy(&self, character: CardGuid, need: u32) -> bool {
+    pub(super) fn has_energy(&self, character: CardGuid, need: u32) -> bool {
         need == 0
             || self
                 .duel
@@ -397,8 +397,8 @@ impl<'a> Tick<'a> {
         def.map(|def| def.tags.as_slice()).unwrap_or_default()
     }
 
-    /// The character's skills the AI may use, with their revised costs.
-    fn usable_skills(&self, character: CardGuid, tags: &[SkillTag]) -> Vec<(SkillId, CostCounts)> {
+    /// The skills the character could use directly now, with their printed costs.
+    pub(super) fn direct_skills(&self, character: CardGuid) -> Vec<(&'a SkillDef, &'a Cost)> {
         let id = self.duel.cards[&character].id;
         let Some(def) = self.catalog.character(id) else {
             return Vec::new();
@@ -418,17 +418,28 @@ impl<'a> Tick<'a> {
                 continue;
             };
 
-            let usable = skill_def.tag != Some(SkillTag::Passive)
+            let direct = skill_def.tag != Some(SkillTag::Passive)
                 && skill_def.run != SkillRun::Unwritten
                 && !skill_def.not_active
-                && self.duel.may_use(self.catalog, character, *skill)
-                && self.skill_ai_allows(*skill);
-            let tagged = tags.is_empty() || skill_def.tag.is_some_and(|tag| tags.contains(&tag));
-            if usable && tagged {
+                && self.duel.may_use(self.catalog, character, *skill);
+            if direct {
+                skills.push((skill_def, cost));
+            }
+        }
+
+        skills
+    }
+
+    /// The character's skills the AI may use, with their revised costs.
+    fn usable_skills(&self, character: CardGuid, tags: &[SkillTag]) -> Vec<(SkillId, CostCounts)> {
+        let mut skills = Vec::new();
+        for (def, cost) in self.direct_skills(character) {
+            let tagged = tags.is_empty() || def.tag.is_some_and(|tag| tags.contains(&tag));
+            if tagged && self.skill_ai_allows(def.id) {
                 let revised = self
                     .duel
-                    .skill_cost(self.catalog, self.who, character, *skill, cost);
-                skills.push((*skill, CostCounts::of(Some(&revised.cost))));
+                    .skill_cost(self.catalog, self.who, character, def.id, cost);
+                skills.push((def.id, CostCounts::of(Some(&revised.cost))));
             }
         }
 
@@ -605,10 +616,19 @@ impl<'a> Tick<'a> {
 
         let summons = self.in_zone_count(|card| card.zone == Zone::Summon);
         let summoned_out = ai.blocking_summons != 0 && summons >= ai.blocking_summons;
-        let blocking = self.in_zone_count(|card| on_table(card) && ai.blocking.contains(&card.id));
-        let blocked = !ai.blocking.is_empty() && blocking >= ai.blocking_count;
 
-        !summoned_out && !blocked
+        !summoned_out && !self.held_back_by_cards(skill)
+    }
+
+    /// Its side has enough of the skill's blocking cards in play.
+    pub(super) fn held_back_by_cards(&self, skill: SkillId) -> bool {
+        let Some(ai) = self.catalog.skill_ai(skill) else {
+            return false;
+        };
+
+        let blocking = self.in_zone_count(|card| on_table(card) && ai.blocking.contains(&card.id));
+
+        !ai.blocking.is_empty() && blocking >= ai.blocking_count
     }
 
     /// Own cards that `counts`, read off the zones.

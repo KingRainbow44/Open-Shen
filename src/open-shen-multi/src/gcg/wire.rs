@@ -1093,7 +1093,7 @@ fn enum_value(wire: u32) -> i32 {
 mod tests {
     use open_shen_gcg_engine::{
         ActionKind, CardId, CostItem, DamageDetail, DuelMode, DuelSetup, Element, FirstHand,
-        GmChange, PlannedIntention, ReserveCard, SeatKind, SkillTag, TestCatalog, TokenKey,
+        GmChange, PveRule, ReserveCard, SeatKind, SkillTag, TestCatalog, TokenKey,
     };
     use open_shen_proto::game::{
         GCGOperationAttack, GCGOperationChangeCharacterIndex, GCGOperationDiscover,
@@ -1553,8 +1553,7 @@ mod tests {
     fn the_snapshot_lists_the_current_intentions_of_a_pve_side() {
         let catalog = test_catalog();
         let mut opponent = seat_setup(SeatKind::Fixed);
-        opponent.intentions =
-            vec![PlannedIntention { round: 1, slot: 1, skills: vec![SkillId(12011)] }];
+        opponent.pve_rule = Some(PveRule::default());
         let setup = DuelSetup {
             rule: TestCatalog::RULE,
             first: FirstHand::Fixed(Controller::A),
@@ -1577,13 +1576,17 @@ mod tests {
 
         let list = intention_list(&duel);
 
-        let card = duel.field(Controller::B).characters[1];
-        let [intention] = list.as_slice() else {
-            panic!("{list:?}");
-        };
+        let characters = &duel.field(Controller::B).characters;
+        let listed: Vec<_> = list
+            .into_iter()
+            .map(|intention| (intention.card_guid, intention.skill_id_list))
+            .collect();
         assert_eq!(
-            (intention.card_guid, intention.skill_id_list.clone()),
-            (card.get(), vec![12011])
+            listed,
+            [
+                (characters[0].get(), vec![11012]),
+                (characters[1].get(), vec![12011])
+            ]
         );
     }
 
