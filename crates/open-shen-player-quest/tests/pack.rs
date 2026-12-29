@@ -1,6 +1,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 use std::sync::Arc;
+use std::time::{Duration, Instant};
 
 use open_shen_ecs::prelude::*;
 use open_shen_ecs::world::WorldInit;
@@ -402,6 +403,50 @@ fn a_failed_step_and_the_login_after_it_go_back_to_a_rewind_step_refused_now() {
             assert_eq!(now, QuestState::Unfinished, "{back} lost at login {login}");
         }
     }
+}
+
+/// 74000: `RAN_AHEAD` finished while `STILL_OPEN` runs fails its next steps back to it.
+const OPENS_IT: QuestId = QuestId(7402807);
+const RAN_AHEAD: QuestId = QuestId(7400001);
+const STILL_OPEN: QuestId = QuestId(7400005);
+const STORY_FROM_THERE: [u32; 7] = [
+    7400005, 7400020, 7400006, 7400008, 7400009, 7400011, 7400015,
+];
+
+#[test]
+fn main_74000_stops_going_round_as_7400001_finishes_too_early() {
+    let Some(data) = real_pack() else {
+        return;
+    };
+
+    let (registry, mut world, mut react, player) = held_on(&data, OPENS_IT);
+    force_finish(&mut world, player, OPENS_IT).unwrap();
+    settled(&mut world, &registry, &mut react);
+    for step in [STILL_OPEN, RAN_AHEAD] {
+        if state(&world, player, step) == QuestState::None {
+            force_accept(&mut world, player, step, Gate::Skip).unwrap();
+            settled(&mut world, &registry, &mut react);
+        }
+    }
+
+    let started = Instant::now();
+    force_finish(&mut world, player, RAN_AHEAD).unwrap();
+    settled(&mut world, &registry, &mut react);
+
+    let took = started.elapsed();
+    assert!(took < Duration::from_secs(1), "one finish took {took:?}");
+    assert_eq!(state(&world, player, STILL_OPEN), QuestState::Unfinished);
+
+    for step in STORY_FROM_THERE.map(QuestId) {
+        let now = state(&world, player, step);
+        assert_eq!(now, QuestState::Unfinished, "{step} waits for good");
+        force_finish(&mut world, player, step).unwrap();
+        settled(&mut world, &registry, &mut react);
+    }
+
+    let book = world.get::<QuestBook>(player).unwrap();
+    let main = book.parent(MainQuestId(74000)).unwrap();
+    assert_eq!(main.state, ParentQuestState::Finished);
 }
 
 /// 75275: talkers' steps without finish content, each restarting the main as it finishes.

@@ -882,6 +882,28 @@ pub(crate) fn start_progress(world: &World, player: Entity, row: &SubQuestRow) -
     quest
 }
 
+/// [`start_progress`] plus the quest vars, which only an update reads.
+pub(crate) fn first_progress(world: &World, player: Entity, row: &SubQuestRow) -> SubQuest {
+    let mut quest = start_progress(world, player, row);
+    let handlers = Handlers::of(world);
+    let cx = ContentCx {
+        world,
+        player,
+        quest: row.id,
+        main: row.main,
+        start_game_minutes: quest.start_game_minutes,
+    };
+
+    let vars = ContentEvent::QuestVar { main: row.main };
+    let finish_steps = matched(&cx, &handlers, &row.finish_cond, &vars);
+    let fail_steps = matched(&cx, &handlers, &row.fail_cond, &vars);
+    quest.finish_progress =
+        stepped_progress(&quest.finish_progress, row.finish_cond.len(), finish_steps);
+    quest.fail_progress = stepped_progress(&quest.fail_progress, row.fail_cond.len(), fail_steps);
+
+    quest
+}
+
 /// `unfinished` cut to `readers` and the rolled random steps, whose rows the tables lack.
 fn unfinished_of(
     world: &World,

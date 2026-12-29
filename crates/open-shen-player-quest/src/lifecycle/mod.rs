@@ -25,14 +25,15 @@ use crate::content::world::scene::{arrival_range, room_range, scene_range};
 use crate::content::{self, ContentEvent};
 use crate::error::QuestError;
 use crate::event::{ParentQuestStateChanged, QuestStateChanged};
-use crate::exec::{drop_held, run_execs};
+use crate::exec::{ExecParams, drop_held, run_execs};
 use crate::gate::{Gate, Startabilities, Startability};
 use crate::intent::{RangeEdge, RegisterQuestSceneRange, UnregisterQuestSceneRange};
 use crate::notify::{self, Refreshing};
 use crate::occupancy;
 use crate::ops::{
-    AcceptSource, QuestOp, RemoveKind, RewindMove, Tell, hold_start_rollback, is_start_rollback,
-    push, push_all, push_next, refuse_start_rollback, take_start_refused,
+    AcceptSource, QuestOp, RemoveKind, RewindMove, Tell, admit_rollback, give_back,
+    hold_start_rollback, is_given_back, is_rollback_spent, is_start_rollback, push, push_all,
+    push_next, refuse_start_rollback, take_given_back, take_start_refused,
 };
 use crate::reads::WorldReads;
 use crate::scripts::QuestScripts;
@@ -76,7 +77,11 @@ pub(crate) fn run(world: &mut World, player: Entity, op: QuestOp) {
             drop_parent(world, player, main, ParentQuestState::Canceled)
         }
         QuestOp::RollbackParent { main, to, mode } => {
-            rollback_parent(world, player, main, to, mode, Rollback::InPlay)
+            if admit_rollback(world, player, main, to) {
+                rollback_parent(world, player, main, to, mode, Rollback::InPlay)
+            } else {
+                give_back_failed(world, player, main, to)
+            }
         }
         QuestOp::LoginRollback { main, to } => {
             let mode = RewindMove::Deferred;
@@ -166,11 +171,18 @@ pub(crate) fn check_accept(
         return Err(QuestError::CondsNotMet(quest));
     }
 
-    if blockable && is_start_rollback(world, player, quest) {
+    if blockable && (is_start_rollback(world, player, quest) || spins(world, player, &row)) {
         return Err(QuestError::StartRolledBack(quest));
     }
 
     Ok(())
+}
+
+/// Whether a step given back after its rollback was refused would go round again.
+fn spins(world: &World, player: Entity, row: &SubQuestRow) -> bool {
+    is_given_back(world, player, row.id)
+        && (is_rollback_spent(world, player, row.main)
+            || settle(row, &content::first_progress(world, player, row)) == Settle::Fail)
 }
 
 /// The GM rerun's refusals, checked before it removes anything.
@@ -226,7 +238,9 @@ fn accept(
     gate: Gate,
 ) -> Result<(), QuestError> {
     if let Err(error) = check_accept(world, player, quest, source, gate) {
-        if matches!(error, QuestError::StartRolledBack(_)) {
+        if is_start_rollback(world, player, quest)
+            && matches!(error, QuestError::StartRolledBack(_))
+        {
             refuse_start_rollback(world, player, quest);
         }
         return Err(error);
@@ -250,6 +264,7 @@ fn accept(
         chapter::set_state(world, player, chapter, ChapterState::UnableToBegin);
     }
 
+    take_given_back(world, player, quest);
     insert_unstarted(world, player, &row, now)?;
     chapter::record_pre_open(world, player, row.main);
 
@@ -1047,6 +1062,53 @@ fn rollback_parent(
     Ok(())
 }
 
+/// Takes the failed steps a refused rollback left behind out of the book.
+///
+/// Failed in the book, a step is never offered again and the steps after it wait for good.
+fn give_back_failed(
+    world: &mut World,
+    player: Entity,
+    main: MainQuestId,
+    to: QuestId,
+) -> Result<(), QuestError> {
+    check_rollback(world, player, main, to)?;
+
+    let data = tables(world);
+    let (later, _) = rollback_span(world, player, main, to);
+    let failed: Vec<QuestId> = later
+        .into_iter()
+        .filter(|&quest| {
+            let live = world
+                .get::<QuestBook>(player)
+                .and_then(|book| book.quest(quest));
+            let row = data.quest().subs.get(quest);
+
+            live.is_some_and(|live| live.state == QuestState::Failed)
+                && row.is_some_and(|row| fails_back_to(row, to))
+        })
+        .collect();
+
+    for &quest in &failed {
+        give_back(world, player, quest);
+    }
+
+    let removes = failed.into_iter().map(|quest| QuestOp::Remove {
+        quest,
+        tell: Tell::Client,
+        kind: RemoveKind::Rollback,
+    });
+    push_all(world, player, removes);
+
+    Ok(())
+}
+
+fn fails_back_to(row: &SubQuestRow, to: QuestId) -> bool {
+    row.fail_exec.iter().any(|exec| {
+        exec.kind.known() == Some(QuestExecType::RollbackQuest)
+            && ExecParams::of(exec).u32(0).is_ok_and(|step| step == to.0)
+    })
+}
+
 fn has_begin_exec(world: &World, quest: QuestId) -> bool {
     let data = tables(world);
     let row = data.quest().subs.get(quest);
@@ -1403,12 +1465,13 @@ mod tests {
             MIDDLE, NEXT, PARALLEL, PLACED, QUEST, RANGE_QUEST, REFRESH_VAR, REOPENED, REPEAT_MAIN,
             REWIND, REWIND_MAIN, REWIND_NEXT, ROLLBACK_ENTRANCE, ROLLBACK_FIGHT, ROLLBACK_MAIN,
             ROLLBACK_VAR, ROOM_QUEST, ROUND_AGAIN, ROUND_LEFT, ROUND_OPEN, ROUND_RIGHT, ROUND_SEEN,
-            ROUND_VAR, SEEDED_COMMISSION_MAIN, SINGLE, SINGLE_QUEST, STARTED_COMMISSION_MAIN, STEP,
-            TOGGLED, TestHandlers, UID, WATCH_REWIND, WATCH_SINGLE, commission_step, kinds, of,
-            test_tables,
+            ROUND_VAR, SEEDED_COMMISSION_MAIN, SINGLE, SINGLE_QUEST, SPIN_BACK, SPIN_MAIN,
+            SPIN_STEP, SPIN_VAR, STARTED_COMMISSION_MAIN, STEP, TOGGLED, TestHandlers, UID,
+            WATCH_REWIND, WATCH_SINGLE, commission_step, kinds, of, test_tables,
         },
         trigger::{Entered, QuestTrigger, trigger},
         vars::quest_global_var,
+        vars::{VarOp, VarWrite, write_quest_vars},
     };
 
     fn accept_op(quest: QuestId, source: AcceptSource) -> QuestOp {
@@ -2818,6 +2881,25 @@ mod tests {
         let state = live(&harness, ROLLBACK_ENTRANCE);
         assert_eq!(state, Some(QuestState::Finished));
         assert!(!harness.quest_states().contains(&accepted_again));
+    }
+
+    #[test]
+    fn a_step_that_fails_on_a_var_its_rollback_keeps_stops_going_round() {
+        let mut harness = Harness::new();
+        harness
+            .world
+            .insert_resource(Handlers { conds: CONDS, contents: CONTENTS, execs: EXECS });
+        let player = harness.player;
+        let mut book = harness.world.get_mut::<QuestBook>(player).unwrap();
+        book.global_vars.insert(SPIN_VAR, 1);
+        harness.push(accept_op(SPIN_BACK, AcceptSource::Cond));
+        assert_eq!(live(&harness, SPIN_STEP), Some(QuestState::Unfinished));
+
+        let write = VarWrite { index: 0, value: 2, op: VarOp::Set };
+        write_quest_vars(&mut harness.world, player, SPIN_MAIN, &[write]).unwrap();
+
+        assert_eq!(live(&harness, SPIN_BACK), Some(QuestState::Unfinished));
+        assert_eq!(live(&harness, SPIN_STEP), None);
     }
 
     /// 77191's loop: a later step's rollback runs again after the first round removed it.

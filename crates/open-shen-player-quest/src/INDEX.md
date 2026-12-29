@@ -434,7 +434,8 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
   `is_accept_queued`, `is_remove_queued`, `hold_start_rollback` and `is_start_rollback` (a step
   its start refresh ended into its own rollback stays out of its conds' accepts for the rest of
   the drain), `refuse_start_rollback` and `take_start_refused` (the refused ones, unsaved, for
-  the next scene entry), the official `QuestOperator` queue and guard, with official's 1,000,000
+  the next scene entry), `admit_rollback` (64 rollbacks of a main to one step in a drain), `give_back` and `is_given_back` (a
+  failed step the refused rollback took out of the book), the official `QuestOperator` queue and guard, with official's 1,000,000
   op drain cap (cleared and logged past it, where official asserts) and a warning once a drain
   passes 10,000.
 - `pages/abyss_war.rs`: The 7.2 Abyss war map: `on_start_level` (`QuestAbyssWarStartLevelReq`, a

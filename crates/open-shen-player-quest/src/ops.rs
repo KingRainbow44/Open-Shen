@@ -14,6 +14,9 @@ pub(crate) const DRAIN_CAP: usize = 1_000_000;
 /// Well past the largest real burst (2143 accepts), so a runaway shows long before the cap.
 const DRAIN_WARN: usize = 10_000;
 
+/// Past the widest main, whose 38 steps can all fail into one rollback at once.
+pub(crate) const ROLLBACK_CAP: u32 = 64;
+
 /// Why a quest is being accepted.
 ///
 /// `Gm` and `Coop` (forced) skip the accept conds.
@@ -134,6 +137,10 @@ pub(crate) struct QuestOps {
     start_rollbacks: BTreeSet<QuestId>,
     /// Steps refused for a start rollback, tried again at the next scene entry. Not saved.
     start_refused: BTreeSet<QuestId>,
+    /// How often this drain rolled a main back to a step.
+    rollbacks: BTreeMap<(MainQuestId, QuestId), u32>,
+    /// Failed steps taken out of the book as a drain refused their rollback. Not saved.
+    given_back: BTreeSet<QuestId>,
 }
 
 pub(crate) type RunOp = fn(&mut World, Entity, QuestOp);
@@ -242,6 +249,61 @@ pub(crate) fn take_start_refused(world: &mut World, player: Entity) -> BTreeSet<
         .unwrap_or_default()
 }
 
+/// Counts a rollback of `main` to `to`.
+///
+/// False past the cap of a drain, as steps that fail again on each accept would go round for ever.
+pub(crate) fn admit_rollback(
+    world: &mut World,
+    player: Entity,
+    main: MainQuestId,
+    to: QuestId,
+) -> bool {
+    let Some(mut ops) = world.get_mut::<QuestOps>(player) else {
+        return true;
+    };
+
+    let count = ops.rollbacks.entry((main, to)).or_default();
+    *count += 1;
+    if *count == ROLLBACK_CAP + 1 {
+        warn!(
+            "main quest {main} rolled back to {to} {ROLLBACK_CAP} times in one drain for {player}, \
+             no more until it ends"
+        );
+    }
+
+    *count <= ROLLBACK_CAP
+}
+
+/// Marks `quest` as one whose rollback was refused.
+///
+/// Its conds may offer it again only once it wouldn't fail right away, or the loop starts over.
+pub(crate) fn give_back(world: &mut World, player: Entity, quest: QuestId) {
+    if let Some(mut ops) = world.get_mut::<QuestOps>(player) {
+        ops.given_back.insert(quest);
+    }
+}
+
+/// Forgets a given back step as it is accepted again.
+pub(crate) fn take_given_back(world: &mut World, player: Entity, quest: QuestId) {
+    if let Some(mut ops) = world.get_mut::<QuestOps>(player) {
+        ops.given_back.remove(&quest);
+    }
+}
+
+/// Whether this drain has refused a rollback of `main`.
+pub(crate) fn is_rollback_spent(world: &World, player: Entity, main: MainQuestId) -> bool {
+    world.get::<QuestOps>(player).is_some_and(|ops| {
+        let mut rollbacks = ops.rollbacks.iter();
+        rollbacks.any(|(&(rolled, _), &count)| rolled == main && count > ROLLBACK_CAP)
+    })
+}
+
+pub(crate) fn is_given_back(world: &World, player: Entity, quest: QuestId) -> bool {
+    world
+        .get::<QuestOps>(player)
+        .is_some_and(|ops| ops.given_back.contains(&quest))
+}
+
 /// Whether `op` still waits in the queue of the drain now running.
 pub(crate) fn is_queued(world: &World, player: Entity, op: QuestOp) -> bool {
     world
@@ -320,6 +382,7 @@ pub(crate) fn push_with(
         queue.draining = Draining::Idle;
         queue.restarts.clear();
         queue.start_rollbacks.clear();
+        queue.rollbacks.clear();
     }
 }
 
@@ -431,6 +494,35 @@ mod tests {
             forever,
         );
         assert_eq!(world.resource::<Ran>().0.len(), DRAIN_CAP + 1);
+    }
+
+    /// Rolls back again as long as it may.
+    fn spin(world: &mut World, player: Entity, op: QuestOp) {
+        let QuestOp::RollbackParent { main, to, .. } = op else {
+            return;
+        };
+
+        if admit_rollback(world, player, main, to) {
+            world.resource_mut::<Ran>().0.push(op.clone());
+            push_with(world, player, [op], spin);
+        }
+    }
+
+    #[test]
+    fn a_main_that_rolls_back_to_one_step_for_ever_stops_until_the_next_drain() {
+        let (mut world, player) = world();
+        let rollback = QuestOp::RollbackParent {
+            main: MainQuestId(1),
+            to: QuestId(101),
+            mode: RewindMove::Instant,
+        };
+        let cap = usize::try_from(ROLLBACK_CAP).unwrap();
+
+        for drain in 1..=2 {
+            push_with(&mut world, player, [rollback.clone()], spin);
+
+            assert_eq!(world.resource::<Ran>().0.len(), drain * cap);
+        }
     }
 
     #[test]

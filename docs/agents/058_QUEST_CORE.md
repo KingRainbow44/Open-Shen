@@ -2426,9 +2426,15 @@ its permission node).
     the first is accepted again, so a branch starts with its siblings' ends forgotten. Its nine branch
     steps can combine their fail conds by OR. 401567 then needs 401504 unfinished beside 401501
     finished, or it starts and fails in a round that already chose.
-  - Still open: a step that fails on a quest var (no start refresh) into a rollback whose target leaves
-    the var alone, while its accept conds still hold, loops until the drain cap. Main 74000 does, if
+  - A step that fails on a quest var (no start refresh) into a rollback whose target leaves the var
+    alone, while its accept conds still hold, would go round until the drain cap. Main 74000 does, if
     7400001 finishes while 7400005 runs, which the story never does. Official 3.4 would loop as well.
+    `admit_rollback` stops it: 64 rollbacks of a main to one step in one drain (`ROLLBACK_CAP`), then
+    one warning and no more until the drain ends. The widest main has 38 steps that fail into one.
+    The refused rollback takes the failed step out of the book (`give_back_failed`), or it would never be
+    offered again and the steps after it wait for good (7400015 and 7400016 on 7400017). Its conds offer it
+    again once its fail contents, quest vars included, no longer hold: sooner, the next step's end would
+    start the loop over. The mark isn't saved, so a relog in between can go round 64 times once more.
   Tests: `a_step_whose_content_already_holds_ends_before_the_next_sibling_starts`, seen failing first, and
   `branches_a_rollback_offers_again_forget_how_the_last_round_ended`, which held already. Not run in the
   game.

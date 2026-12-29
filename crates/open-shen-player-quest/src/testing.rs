@@ -313,6 +313,12 @@ pub(crate) const ROUND_RIGHT: QuestId = QuestId(92804);
 pub(crate) const ROUND_AGAIN: QuestId = QuestId(92805);
 const ROUND_MAIN: MainQuestId = MainQuestId(928);
 pub(crate) const ROUND_VAR: u32 = 9128;
+/// 74000's shape: `SPIN_VAR` 1 accepts it, and its start opens `SPIN_STEP`.
+pub(crate) const SPIN_BACK: QuestId = QuestId(92901);
+/// Fails while quest var 0 is 2, rolling back to `SPIN_BACK`.
+pub(crate) const SPIN_STEP: QuestId = QuestId(92902);
+pub(crate) const SPIN_MAIN: MainQuestId = MainQuestId(929);
+pub(crate) const SPIN_VAR: u32 = 9129;
 /// Accepted only by a GM: finishes once `TIME_MAIN`'s time var 0 is an hour old.
 pub(crate) const TIME_QUEST: QuestId = QuestId(91701);
 pub(crate) const TIME_MAIN: MainQuestId = MainQuestId(917);
@@ -909,6 +915,7 @@ pub(crate) fn test_tables() -> QuestTables {
     subs.extend(bounce_subs(&state));
     subs.extend(encore_subs(&state));
     subs.extend(round_subs(&state));
+    subs.extend(spin_subs(&state));
     subs.extend(fan_subs(&state));
     subs.extend(counter_subs(&state));
     subs.extend(occupancy_subs(&state));
@@ -1194,6 +1201,7 @@ pub(crate) fn test_tables() -> QuestTables {
         main_row(BOUNCE_MAIN, PlayMode::All),
         main_row(ENCORE_MAIN, PlayMode::All),
         main_row(ROUND_MAIN, PlayMode::All),
+        main_row(SPIN_MAIN, PlayMode::All),
         main_row(TIME_MAIN, PlayMode::All),
         MainQuestRow {
             kind: MainQuestType::Daily,
@@ -2427,6 +2435,25 @@ fn rollback_subs(state: &dyn Fn(QuestId, QuestState) -> Vec<QuestCond>) -> Vec<S
     }];
 
     vec![entrance, fight]
+}
+
+fn spin_subs(state: &dyn Fn(QuestId, QuestState) -> Vec<QuestCond>) -> Vec<SubQuestRow> {
+    let var_set = vec![cond(
+        QuestCondType::QuestGlobalVarEqual,
+        &[i64::from(SPIN_VAR), 1],
+    )];
+    let mut back = sub(SPIN_BACK, SPIN_MAIN, 1, var_set);
+    back.is_rewind = true;
+
+    let running = state(SPIN_BACK, QuestState::Unfinished);
+    let mut step = sub(SPIN_STEP, SPIN_MAIN, 2, running);
+    step.fail_cond = vec![content(QuestContentType::QuestVarEqual, &[0, 2])];
+    step.fail_exec = vec![QuestExec {
+        kind: TypeName::Known(QuestExecType::RollbackQuest),
+        params: vec![SPIN_BACK.0.to_string().into()],
+    }];
+
+    vec![back, step]
 }
 
 fn leave_scene_subs(state: &dyn Fn(QuestId, QuestState) -> Vec<QuestCond>) -> Vec<SubQuestRow> {
