@@ -3,16 +3,16 @@ pub(super) mod cooldown;
 use open_shen_ecs::prelude::*;
 use open_shen_ecs::seam::Avatar;
 use open_shen_proto::game::PropChangeReason;
-use open_shen_resources::{ActionParams, ConfigAction, SkillStartParams};
+use open_shen_resources::{ActionParams, ConfigAction};
 use open_shen_types::SkillId;
-use open_shen_world_combat::{EnergyGain, add_energy, clear_energy, clear_special_energy};
+use open_shen_world_combat::{EnergyGain, add_energy, clear_special_energy, spend_energy};
 use tracing::debug;
 
 use crate::exec::actions::change_avatar_stamina;
 use crate::exec::actions::skill::cooldown::start_skill_cd;
 use crate::exec::{ExecCtx, ExecError, eval};
 
-/// A skill spends no energy below this `cost_elem_val`.
+/// A skill spends no energy below this cost.
 const NO_ENERGY_COST: f32 = 1e-7;
 
 /// A skill start, which the avatar's owner hears.
@@ -56,30 +56,19 @@ pub(super) fn avatar_skill_start(
 
     let ratio = eval(world, ctx, &action.type_name, &params.cost_stamina_ratio);
     change_avatar_stamina(world, avatar, -(skill.cost_stamina * ratio), false);
-    if skill.cost_elem_val > NO_ENERGY_COST {
-        clear_energy(world, avatar);
+
+    let ratio = eval(world, ctx, &action.type_name, &params.cost_energy_ratio);
+    let energy = skill.cost_elem_val * ratio;
+    if energy > NO_ENERGY_COST {
+        spend_energy(world, avatar, energy);
     }
 
-    if spends_special_energy(world, ctx, action, params, skill.special_energy_cost_start) {
+    // A special gauge is spent whole: its cost is only what the burst needs to start.
+    if skill.special_energy_cost_start > NO_ENERGY_COST && ratio > NO_ENERGY_COST {
         clear_special_energy(world, avatar);
     }
 
     Ok(())
-}
-
-/// A burst with a special cost spends the whole gauge unless the site's energy ratio is 0.
-fn spends_special_energy(
-    world: &World,
-    ctx: &ExecCtx,
-    action: &ConfigAction,
-    params: &SkillStartParams,
-    cost_start: f32,
-) -> bool {
-    if cost_start <= NO_ENERGY_COST {
-        return false;
-    }
-
-    eval(world, ctx, &action.type_name, &params.cost_energy_ratio) > NO_ENERGY_COST
 }
 
 /// Revives the avatar's elemental energy.
@@ -107,14 +96,14 @@ pub(super) fn revive_elem_energy(
 #[cfg(test)]
 mod tests {
     use open_shen_proto::game::ability_invoke_entry::AbilityData;
-    use open_shen_resources::{ActionKind, DynamicFloat, Site};
+    use open_shen_resources::{ActionKind, DynamicFloat, Site, SkillStartParams};
     use open_shen_types::FightProp;
     use open_shen_world_combat::{FightProps, add_special_energy};
 
     use super::*;
     use crate::exec::actions::stamina::testing::{alive, drowned, full_stamina, stamina};
     use crate::exec::testing::{Stage, action, on_added};
-    use crate::testing::{BURST_SKILL, SPECIAL_BURST_SKILL, STAMINA_SKILL};
+    use crate::testing::{BURST_SKILL, SMALL_BURST_SKILL, SPECIAL_BURST_SKILL, STAMINA_SKILL};
 
     const BASE: [(FightProp, f32); 2] =
         [(FightProp::BaseHp, 100.0), (FightProp::MaxFireEnergy, 60.0)];
@@ -186,6 +175,30 @@ mod tests {
         assert_eq!(stamina(&mut stage), 24_000);
         stage.invoke(avatar, id, on_added(3), None, AbilityData::default());
         assert_eq!(stamina(&mut stage), 24_000 - 1_000);
+    }
+
+    #[test]
+    fn a_burst_cheaper_than_the_gauge_leaves_the_rest_of_the_energy() {
+        let mut stage = Stage::new(&BASE);
+        let avatar = stage.avatar;
+        let refill = action(
+            ActionKind::ReviveElemEnergy,
+            ActionParams::Value(DynamicFloat::Const(50.0)),
+        );
+        let sites = vec![
+            (on_added(1), refill),
+            (on_added(2), start(SMALL_BURST_SKILL, 1.0)),
+            (on_added(3), free_start(SMALL_BURST_SKILL)),
+        ];
+        let id = stage.ability(avatar, sites, &[]);
+
+        stage.invoke(avatar, id, on_added(1), None, AbilityData::default());
+        stage.invoke(avatar, id, on_added(2), None, AbilityData::default());
+        assert_eq!(energy(&stage), 20.0);
+        stage.invoke(avatar, id, on_added(3), None, AbilityData::default());
+        assert_eq!(energy(&stage), 20.0);
+        stage.invoke(avatar, id, on_added(2), None, AbilityData::default());
+        assert_eq!(energy(&stage), 0.0);
     }
 
     fn gauge(stage: &Stage) -> f32 {

@@ -254,13 +254,13 @@ fn use_param<T: FromStr + Default>(params: &[String], index: usize) -> Option<T>
     param.parse().ok()
 }
 
-/// `CHANGE_ENERGY_REASON_SKILL_START`, for a skill that costs energy.
-pub fn clear_energy(world: &mut World, avatar: Entity) {
+/// `CHANGE_ENERGY_REASON_SKILL_START`, for a skill that costs `amount` of energy.
+pub fn spend_energy(world: &mut World, avatar: Entity, amount: f32) {
     change_energy(
         world,
         avatar,
         Pool::Element,
-        Change::Clear,
+        Change::Add(-amount),
         PropChangeReason::NONE,
         ChangeEnergyReason::SKILL_START,
         &[],
@@ -673,7 +673,7 @@ mod tests {
     }
 
     #[test]
-    fn clearing_energy_sends_the_skill_start_reason() {
+    fn spending_energy_sends_the_skill_start_reason() {
         let mut scene = Scene::new();
         let avatar = scene.avatar(charged(60.0, 1.0));
         scene.show(avatar);
@@ -686,9 +686,9 @@ mod tests {
         );
         scene.clear();
 
-        clear_energy(&mut scene.world, avatar);
+        spend_energy(&mut scene.world, avatar, 45.0);
 
-        assert_eq!(energy(&scene, avatar), 0.0);
+        assert_eq!(energy(&scene, avatar), 15.0);
         let kinds = scene.kinds();
         assert_eq!(
             kinds.last(),
@@ -699,7 +699,7 @@ mod tests {
             .try_into()
             .unwrap();
         assert_eq!(reason.change_energy_reason, ChangeEnergyReason::SKILL_START);
-        assert_eq!(reason.prop_delta, -60.0);
+        assert_eq!(reason.prop_delta, -45.0);
         let [(_, own)] = scene
             .sent::<open_shen_proto::game::AvatarFightPropUpdateNotify>()
             .try_into()

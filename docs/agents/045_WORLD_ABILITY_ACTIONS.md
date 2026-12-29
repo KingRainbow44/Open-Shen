@@ -44,7 +44,7 @@ play and logic state (activities, stub-only, blocked).
   from `open-shen-resources` `binout/ability.rs` (044 puts it there, re-exported by
   world-ability); 020's `GrantedTalents` for talent mixins.
 - 042 and 043: `change_hp`, `HpChange`, `HpReason`, `heal`, `HealAmount`, `revive`, `ReviveHp`,
-  `add_energy`, `EnergyGain`, `clear_energy`, `change_stamina`, `kill`, `DieReason`,
+  `add_energy`, `EnergyGain`, `spend_energy`, `change_stamina`, `kill`, `DieReason`,
   `add_server_buff`, `del_server_buff`, `BuffId`, `try_start_share_cd`, `ShareCdId`,
   `change_hp_debts`, `set_hp_debt_limit`, `clear_hp_debt_limit`, `heal_paying_debts`, `FightProps`,
   `ElementAura`, `HpGuards`, `Life`, `InCombat` (042's component, written here),
@@ -367,7 +367,7 @@ Actions:
 
 | Kind | Abilities | Stage | Owner | Server behaviour |
 |---|---|---|---|---|
-| `AvatarSkillStart` | 647 | S1 | ability | energy skill: `clear_energy`; stamina cost `costStamina * costStaminaRatio` through 043's `change_avatar_stamina` with `force_zero_die` false; the skill cooldown ("Skill cooldowns") |
+| `AvatarSkillStart` | 647 | S1 | ability | energy skill: `spend_energy` of its cost times the site's energy ratio; stamina cost `costStamina * costStaminaRatio` through 043's `change_avatar_stamina` with `force_zero_die` false; the skill cooldown ("Skill cooldowns") |
 | `HealHP` | 432 | S1 | ability | sum of `amount`, ratios of target max HP, caster max HP and attack; times `1 + HEAL_ADD + HEALED_ADD` unless `ignoreAbilityProperty`, times `healRatio`; nothing for a dead target or under the target's `lock_heal` (official `healHPHandler`); on an avatar, a matching `SwitchHealToHPDebtsMixin` first, else 043's `heal_paying_debts` with `muteHealEffect` through `HpDebtHooks.heal_paying` (043's packet order; 043's call takes no heal tag); other creatures `heal` and `EvtBeingHealedNotify` to viewers |
 | `AddHPDebts`, `ReduceHPDebts` | 22, 1 | S1 | ability | 043 `change_hp_debts` on an avatar target with `+value` or `-value` and `hpDebtTag`, through `HpDebtHooks.change`; unimplemented while the hook is empty; 7.2 still obfuscates `hpDebtTag` (`MCGBHGCGDMN`), so it reads empty until 018 names it |
 | `LoseHP` | 305 | S1 | ability | same amount fields, `amount` alone floored at 0 first; a `lethal: false` loss that would kill loses nothing (official sets it to 0); `change_hp` with `SubAbility` |

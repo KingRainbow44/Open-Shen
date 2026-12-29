@@ -66,6 +66,8 @@ pub(crate) const AVATAR: AvatarId = AvatarId(10000007);
 pub(crate) const AVATAR_CONFIG: &str = "BinOutput/Avatar/ConfigAvatar_Test.json";
 
 pub(crate) const BURST_SKILL: SkillId = SkillId(10075);
+/// Flins's second burst: 30 energy of a bigger gauge.
+pub(crate) const SMALL_BURST_SKILL: SkillId = SkillId(11209);
 pub(crate) const STAMINA_SKILL: SkillId = SkillId(10071);
 /// Skirk's burst: a 100 gauge, 50 to start.
 pub(crate) const SPECIAL_BURST_SKILL: SkillId = SkillId(11145);
@@ -403,6 +405,13 @@ fn skills() -> Vec<AvatarSkillRow> {
         ..AvatarSkillRow::default()
     };
 
+    let small_burst = AvatarSkillRow {
+        id: SMALL_BURST_SKILL,
+        cost_elem_type: ElementType::Fire,
+        cost_elem_val: 30.0,
+        ..AvatarSkillRow::default()
+    };
+
     let special = AvatarSkillRow {
         id: SPECIAL_BURST_SKILL,
         cost_elem_type: ElementType::Ice,
@@ -432,7 +441,7 @@ fn skills() -> Vec<AvatarSkillRow> {
 
     let energy = cooling(ENERGY_CD_SKILL, 15.0, 2, 0);
 
-    vec![stamina, burst, special, skill, sub, energy]
+    vec![stamina, burst, small_burst, special, skill, sub, energy]
 }
 
 fn cd_depot() -> AvatarSkillDepotRow {

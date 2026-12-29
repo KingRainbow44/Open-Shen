@@ -195,7 +195,7 @@ elemental energy, in-scene stamina, server buffs, satiation, element auras and s
 - `src/vitals/energy.rs`: `EnergyGain`, `FieldPosition`, `EnergyRatios`
   (`CONST_VALUE_ENERGY_RECHANGE_RATIO`), `ball_energy`, `energy_element`, `add_energy` (one avatar
   or the scene team, a team gain emitting `ElementEnergyItemUsed`), `item_energy` (the
-  `ITEM_USE_ADD_ELEM_ENERGY` and `ITEM_USE_ADD_ALL_ENERGY` uses as an `EnergyGain`), `clear_energy`,
+  `ITEM_USE_ADD_ELEM_ENERGY` and `ITEM_USE_ADD_ALL_ENERGY` uses as an `EnergyGain`), `spend_energy`,
   `zero_energy` (on an avatar's death, and before the quest element change swaps its depot),
   `add_special_energy` and `clear_special_energy` (Mavuika's and Skirk's gauge, which no particle,
   item or `ReviveElemEnergy` reaches).
