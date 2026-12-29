@@ -6935,12 +6935,18 @@ another agent's entry except to add a dated line under it. Keep it to what such 
   14,900 placed gadgets in 3,923 groups have abilities that read an `SGV_` value no line names. Fontaine's
   water wheels don't know how far they turn or which door they drive, and the nodes a player carries to nine
   of them are never handed out; the maglev points far from every known line don't know theirs; ice creatures,
-  Nod-Krai's robots and the paint puzzles run on their defaults.
+  Nod-Krai's robots and the paint puzzles run on their defaults. No line of a paint puzzle's object says
+  `persistent` either, so a finished one starts over once its group unloads.
 - **Why server-side:** the values are a group script's, set as the server spawns the member.
 - **Packets:** `SceneEntityAppearNotify` (down, 7.2 4469): each group member's ability sync state, its server
   global value map.
 - **Derivation:** hash the `SGV_` names of the ability configs, match the keys, and write each value on the
-  line of its group and config id. A value that differs between players is no start value.
+  line of its group and config id. A value that differs between players is no start value. A paint puzzle's
+  object wants "at least" (`SGV_ColorScore_CompareType` 1) of the color that hit it right before it went from
+  state 0 to 201. That isn't red (0) for all: the Paint Seelie of vehicle 45004105 throws blue (4), and paint
+  bombs color in orange (1). One that changed with no hit on it was changed by a script, a challenge or a
+  quest step and tells no color. How much of a wall (`SplashDraw_01_*`) it takes
+  (`SGV_ColorScore_CheckValue`) shows only in the packet.
 - **Recoverable:** full, one sight of each member.
 - **Recorded:** `[12-24-2026]` plan 100, `feat/maglev-lines` (WLD-451).
 
