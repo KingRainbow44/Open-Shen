@@ -255,7 +255,7 @@ inserts 040's `GroupVisionType(spec.vision_type)` before step 3 when it is non-z
 script start it takes the group's saved part (persist below), so the part reaches only the
 first spawn after load, then a chest recorded in `opened_chests` (`ChestOpened`, disabled), all
 before step 3 so the appear already carries them; then it raises
-`GADGET_CREATE { param1: config_id, source_eid }` to the group.
+`GADGET_CREATE { param1: config_id, param2: gadget_id, source_eid }` to the group.
 
 `MemberBuilders::remove` despawns with `VISION_MISS` (`Silent`) or with `VISION_DIE` (`Kill`).
 A kill records the death and raises `ANY_GADGET_DIE` only for a gadget `killable` accepts, none

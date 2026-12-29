@@ -742,6 +742,7 @@ fn start_member(world: &mut World, spec: &MemberSpec, gadget: Entity) {
     crate::loot::reward::start(world, gadget);
     let evt = ScriptEvent {
         param1: spec.config_id.0.into(),
+        param2: lua_gadget_id(world, gadget).map_or(0, |id| id.0.into()),
         source_eid: world.get::<InScene>(gadget).map(|in_scene| in_scene.id),
         ..ScriptEvent::default()
     };
@@ -1542,7 +1543,7 @@ mod tests {
     }
 
     #[test]
-    fn spawning_raises_gadget_create_with_the_config_id() {
+    fn spawning_raises_gadget_create_with_the_config_and_gadget_id() {
         let source = format!(
             "gadgets = {{ {{ config_id = 1, gadget_id = {PLAIN}, \
                pos = {{ x = 150, y = 0, z = 150 }}, level = 1 }} }}\n\
@@ -1551,10 +1552,11 @@ mod tests {
                action = \"action_created\", trigger_count = 0 }} }}\n\
              init_config = {{ suite = 1 }}\n\
              suites = {{ {{ gadgets = {{ 1 }}, triggers = {{ \"created\" }}, rand_weight = 100 }} }}\n\
-             function action_created(context, evt) Record(context, \"created \" .. evt.param1) end\n"
+             function action_created(context, evt) \
+               Record(context, evt.param1 .. \" \" .. evt.param2) end\n"
         );
         let (mut harness, _, _) = loaded(&source);
-        assert_eq!(harness.log(), ["7 created 1"]);
+        assert_eq!(harness.log(), [format!("7 1 {PLAIN}")]);
     }
 
     #[test]
