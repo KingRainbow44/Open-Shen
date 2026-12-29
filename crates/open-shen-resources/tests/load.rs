@@ -20,10 +20,10 @@ use open_shen_resources::{
     QuestContentType, QuestExecType, QuestTables, REACTION_DAMAGE_SUFFIX, RandomQuestFilterType,
     RecipeType, RefreshType, ResourcePack, ResourcesConfig, RoleCombatLevelRow, RoleCombatTables,
     RoutineType, SceneMpType, ScenePointKind, SceneRouteType, ServerBuffType, Site,
-    SpecialFurnitureType, StrengthenPointType, SubfieldEntityType, TalentMixin, TalentType, Token,
-    TypeName, VintageEventKind, VintageMarketEffectType, VintageTraderDemand, WatcherPredicateType,
-    WatcherTriggerType, WorldAreaAction, WorldAreaType, ZONE_AMBUSH_MONSTER, ZONE_ANIMAL, key_hash,
-    monster_base_props, read_rows,
+    SpecialFurnitureType, StateListMode, StrengthenPointType, SubfieldEntityType, TalentMixin,
+    TalentType, Token, TypeName, VintageEventKind, VintageMarketEffectType, VintageTraderDemand,
+    WatcherPredicateType, WatcherTriggerType, WorldAreaAction, WorldAreaType, ZONE_AMBUSH_MONSTER,
+    ZONE_ANIMAL, key_hash, monster_base_props, read_rows,
 };
 use open_shen_types::{
     AbilityHash, AvatarId, ChapterId, ConfigId, DropId, DungeonId, ElementType, EquipType,
@@ -3032,6 +3032,40 @@ fn the_real_pack_heal_tags_and_revive_switch_match_the_7_2_data() {
             "{list:?}"
         );
     }
+}
+
+#[test]
+fn every_state_change_of_the_real_pack_but_the_stove_s_names_the_mode_of_its_list() {
+    let Some(config) = real_pack() else {
+        return;
+    };
+
+    let resources = ResourcePack::load(&config, &[Area::Ability]).unwrap();
+
+    let mut lists = 0;
+    let mut without_mode = Vec::new();
+    for config in resources.ability().configs.iter() {
+        for (_, site) in config.sites.iter() {
+            let Site::Action(action) = site else {
+                continue;
+            };
+            let ActionParams::GadgetState(change) = &action.params else {
+                continue;
+            };
+            if change.from_states.is_empty() {
+                continue;
+            }
+
+            lists += 1;
+            if change.from_states_mode == StateListMode::None {
+                without_mode.push(config.name.clone());
+            }
+        }
+    }
+
+    assert!(lists > 0, "no state change lists its states");
+    assert_eq!(without_mode.len(), 1, "{without_mode:?}");
+    assert!(without_mode[0].contains("Campingstove"), "{without_mode:?}");
 }
 
 /// Every heal tag check's list in `predicates`, nested lists included.

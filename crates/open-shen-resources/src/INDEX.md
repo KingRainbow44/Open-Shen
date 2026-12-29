@@ -55,6 +55,7 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   Nod-Krai's `HoldSlotParams`, `CarryParams`, `MagnetPowerParams` and `LunarisLevelParams`,
   `ChangeTagParams`, `LuaCallParams` with `LuaCallType`, `CreateGadgetParams` with
   `CampTargetType`, `SummonParams`, `KillServerGadgetParams`, `DropEquipPartsParams`,
+  `GadgetStateParams` with `StateListMode`,
   `EquipPartParams`, `UseItemParams`, `StateResistanceParams`, `RegionalPlayVarParams`,
   `CaptureTagsParams` (7.2's `CaptureAnimalByAvatar`), `AvatarByQuestParams`, `DiveStaminaParams`, `TrialElementParams`, `CreateGadgetOnKillParams` and
   `FinishWatcherParams`).

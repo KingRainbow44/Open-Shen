@@ -55,14 +55,31 @@ pub(crate) fn change_gadget_state(
     ctx: &ExecCtx,
     action: &ConfigAction,
 ) -> Result<(), ExecError> {
-    let ActionParams::GadgetState(params) = action.params else {
+    let ActionParams::GadgetState(params) = &action.params else {
         return Err(ExecError::Invalid(action.type_name.clone()));
     };
+
+    let refused = match gadget_state(world, ctx.target) {
+        Some(held) if !params.starts_from(held) => Some("its config does not start from there"),
+        _ => None,
+    };
+    if let Some(reason) = refused {
+        note_refused(world, ctx.target, params.state, reason);
+        return Ok(());
+    }
+
     if let Err(error) = set_state(world, ctx.target, params.state) {
         debug!("ability gadget state: {error}");
     }
 
     Ok(())
+}
+
+fn note_refused(world: &World, gadget: Entity, state: u32, reason: &str) {
+    let gadget_id = world.get::<Gadget>(gadget).map_or(0, |it| it.gadget_id.0);
+    let held = gadget_state(world, gadget).unwrap_or_default();
+
+    debug!("{gadget}, gadget {gadget_id}: state {held} to {state} refused, {reason}");
 }
 
 /// The current state is a no-op: a state change event fires on change only.
@@ -336,7 +353,7 @@ mod tests {
         AbilityInvocationsNotify, AbilityInvokeArgument, AbilityInvokeEntry,
         AbilityInvokeEntryHead, ForwardType, SceneEntityDisappearNotify, VisionType,
     };
-    use open_shen_resources::{ActionKind, ConfigTypeName, GadgetStateParams, Site};
+    use open_shen_resources::{ActionKind, ConfigTypeName, GadgetStateParams, Site, StateListMode};
     use open_shen_types::Vec3;
     use open_shen_world_ability::{Abilities, InstancedAbilityId};
     use open_shen_world_group::group::Group;
@@ -497,7 +514,10 @@ mod tests {
             type_name: ConfigTypeName("ChangeGadgetState".into()),
             target: open_shen_resources::ActionTarget::SelfEntity,
             predicates: Vec::new(),
-            params: ActionParams::GadgetState(GadgetStateParams { state: GadgetState::GEAR_START }),
+            params: ActionParams::GadgetState(GadgetStateParams {
+                state: GadgetState::GEAR_START,
+                ..GadgetStateParams::default()
+            }),
         };
 
         let payload = AbilityData::default();
@@ -523,6 +543,57 @@ mod tests {
             gadget_state(&harness.world, gear),
             Some(GadgetState::GEAR_START)
         );
+    }
+
+    #[test]
+    fn the_ability_action_changes_only_the_states_its_config_starts_from() {
+        let (mut harness, group) = harness();
+        let gear = harness.gadget(group, 1).unwrap();
+        let payload = AbilityData::default();
+        let ctx = ExecCtx {
+            entity: gear,
+            caster: gear,
+            target: gear,
+            ability: InstancedAbilityId(1),
+            modifier: None,
+            payload: &payload,
+            sender: None,
+        };
+        let from = |from_states_mode, from_states| ConfigAction {
+            kind: ActionKind::ChangeGadgetState,
+            type_name: ConfigTypeName("ChangeGadgetState".into()),
+            target: open_shen_resources::ActionTarget::SelfEntity,
+            predicates: Vec::new(),
+            params: ActionParams::GadgetState(GadgetStateParams {
+                state: GadgetState::DEFAULT,
+                from_states,
+                from_states_mode,
+            }),
+        };
+
+        let elsewhere = vec![GadgetState::GEAR_START];
+        let here = vec![GadgetState::GEAR_START, GadgetState::GEAR_STOP];
+        let refused = [
+            from(StateListMode::WhiteList, elsewhere.clone()),
+            from(StateListMode::BlackList, here.clone()),
+        ];
+        for action in refused {
+            change_gadget_state(&mut harness.world, &ctx, &action).unwrap();
+            let held = gadget_state(&harness.world, gear);
+            assert_eq!(held, Some(GadgetState::GEAR_STOP), "{action:?}");
+        }
+
+        let allowed = [
+            from(StateListMode::WhiteList, here),
+            from(StateListMode::BlackList, elsewhere.clone()),
+            from(StateListMode::None, elsewhere),
+        ];
+        for action in allowed {
+            set_state(&mut harness.world, gear, GadgetState::GEAR_STOP).unwrap();
+            change_gadget_state(&mut harness.world, &ctx, &action).unwrap();
+            let held = gadget_state(&harness.world, gear);
+            assert_eq!(held, Some(GadgetState::DEFAULT), "{action:?}");
+        }
     }
 
     #[test]
@@ -805,7 +876,7 @@ mod tests {
             .iter()
             .find_map(|(local_id, site)| match site {
                 Site::Action(ConfigAction {
-                    params: ActionParams::GadgetState(GadgetStateParams { state: 201 }),
+                    params: ActionParams::GadgetState(GadgetStateParams { state: 201, .. }),
                     ..
                 }) => Some(local_id),
                 _ => None,

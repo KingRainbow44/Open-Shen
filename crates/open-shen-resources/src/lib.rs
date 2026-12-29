@@ -48,10 +48,10 @@ pub use binout::ability::action::{
     REACTION_DAMAGE_SUFFIX, RandomOverrideMapValueParams, RegionalPlayVarParams,
     ResetAbilitySpecialParams, ResistClimateParams, ResistFrigidParams, ReviveDeadParams,
     ReviveElemEnergyParams, ServerBuffParams, SetOverrideMapValueParams, ShareCdSkillStartParams,
-    ShieldParams, SkillStartParams, StateResistanceParams, SteerParams, SubfieldParams,
-    SummonParams, SwitchHealParams, SystemValueParams, SystemValueType, TargetDistanceParams,
-    TeamFightPropertyParams, TeamMaxEnergyParams, TeamPropPick, TeamType, TrialElementParams,
-    UseItemParams,
+    ShieldParams, SkillStartParams, StateListMode, StateResistanceParams, SteerParams,
+    SubfieldParams, SummonParams, SwitchHealParams, SystemValueParams, SystemValueType,
+    TargetDistanceParams, TeamFightPropertyParams, TeamMaxEnergyParams, TeamPropPick, TeamType,
+    TrialElementParams, UseItemParams,
 };
 pub use binout::ability::attack::{
     AttackInfo, AttackProperty, BulletWane, ClampDamageParams, DamageClampType, DamageWane,

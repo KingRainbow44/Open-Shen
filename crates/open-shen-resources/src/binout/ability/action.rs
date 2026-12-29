@@ -496,10 +496,37 @@ pub struct SetOverrideMapValueParams {
     pub max_value: DynamicFloat,
 }
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
-#[serde(default)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
 pub struct GadgetStateParams {
     pub state: u32,
+    /// The states `from_states_mode` is about, no limit when empty.
+    pub from_states: Vec<u32>,
+    #[serde(rename = "HNKGPPNPIBK", alias = "EAKPMPCKEAG")]
+    pub from_states_mode: StateListMode,
+}
+
+impl GadgetStateParams {
+    pub fn starts_from(&self, state: u32) -> bool {
+        let listed = self.from_states.contains(&state);
+
+        self.from_states.is_empty()
+            || match self.from_states_mode {
+                StateListMode::None => true,
+                StateListMode::WhiteList => listed,
+                StateListMode::BlackList => !listed,
+            }
+    }
+}
+
+/// How `ChangeGadgetState` reads its `fromStates`.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
+pub enum StateListMode {
+    /// The list doesn't count.
+    #[default]
+    None,
+    WhiteList,
+    BlackList,
 }
 
 /// `ExecuteGadgetLua`.
@@ -1867,6 +1894,7 @@ impl MixinParams {
             | MixinKind::AvatarCombat
             | MixinKind::DamseletteMoonPhaseArea
             | MixinKind::Debug
+            | MixinKind::DrawPlaySync
             | MixinKind::FieldEntityCountChange
             | MixinKind::GlobalSubShield
             | MixinKind::LunarisLinkManager
