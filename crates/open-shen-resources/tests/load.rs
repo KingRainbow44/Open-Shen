@@ -3784,7 +3784,7 @@ fn the_real_pack_scene_rows_match_the_7_2_data() {
         (2007, Some(250.0))
     );
     assert_eq!(scene.weathers.get(2207).unwrap().max_height, None);
-    assert_eq!(scene.point_arrays.len(), by_client(&resources, 1550, 2382));
+    assert_eq!(scene.point_arrays.len(), by_client(&resources, 1550, 2412));
 
     let seelie = scene.point_arrays.get(SceneId(3), 300200001).unwrap();
     assert!(!seelie.platform_point_list.is_empty());
@@ -5009,8 +5009,8 @@ fn the_real_pack_drop_overlays_match_the_seed() {
     let drops = resources.drops();
     // Then strongbox recipes, post-3.4 chests, 29 enemy families by level, gate keys, Snezhnaya ice.
     let seeded = 13823 + 1885 + 1252 + 16 + 92 + 29 * 25 + 70 + 2;
-    // Then the chests of 39 bosses, 68 enemy families at world level 9, a domain and 8 animals.
-    assert_eq!(drops.drops.len(), seeded + 8052 + 68 + 58 + 8);
+    // Then chests of 39 bosses, 68 enemy families at world level 9, a domain, 8 animals, a dish.
+    assert_eq!(drops.drops.len(), seeded + 8052 + 68 + 58 + 8 + 1);
     assert!(drops.drops.get(DropId(1000100)).unwrap().entries.is_empty());
 
     let empty = drops.drops.iter().filter(|row| row.entries.is_empty());
