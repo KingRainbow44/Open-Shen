@@ -238,11 +238,16 @@ impl Vehicle {
         next != old
     }
 
-    /// The part of `change` past 0..`limit`, which the vehicle can't pay or hold.
+    /// The part of `change` past 0..`limit`, or all of it for a vehicle that holds none.
     fn phlogiston_rest(&self, change: PhlogistonChange, limit: f32) -> f32 {
-        let (Some(held), PhlogistonChange::By(delta)) = (self.cur_phlogiston, change) else {
+        let PhlogistonChange::By(delta) = change else {
             return 0.0;
         };
+
+        let Some(held) = self.cur_phlogiston else {
+            return delta;
+        };
+
         let wanted = held + delta;
 
         wanted - wanted.clamp(0.0, limit)
@@ -1726,6 +1731,26 @@ mod tests {
         );
         let held = harness.world.get::<Vehicle>(skiff).unwrap();
         assert_eq!(held.cur_phlogiston, Some(VEHICLE_PHLOGISTON));
+    }
+
+    #[test]
+    fn a_vehicle_without_its_own_phlogiston_leaves_the_whole_spend_to_its_driver() {
+        let mut harness = Harness::new(&[]);
+        let scene = harness.big_world();
+        harness.enter(OWNER, scene, AT);
+        let skiff = spawn(&mut harness, scene, OWNER, SKIFF).unwrap();
+        board(&mut harness, OWNER, skiff);
+
+        let change = PhlogistonChange::By(-12.5);
+        for overflow in [PhlogistonOverflow::ToDriver, PhlogistonOverflow::Dropped] {
+            let changed = VehiclePhlogistonChanged { vehicle: skiff, change, overflow };
+            emit(&mut harness.world, changed);
+        }
+        harness.settle();
+
+        let player = harness.player(OWNER);
+        let paid = PhlogistonChanged { player, change };
+        assert_eq!(harness.events::<PhlogistonChanged>(), [paid]);
     }
 
     #[test]
