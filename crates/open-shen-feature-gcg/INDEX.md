@@ -84,7 +84,7 @@ Invokation level and exp, level challenges and the settle, the duel link to mult
   (a formed random match's duel, on the game its brief names, else the default PvP game),
   `on_invite_formed` (an accepted invite's `Pvp` duel; a failed create drops the `Creating`
   link), `brief_running_duel` (the relog brief, sent on each scene entry outside the duel
-  dungeon), `GCGOperationReq` forwarding, `on_push` (the pushed
+  dungeon; a guide duel is given up instead), `GCGOperationReq` forwarding, `on_push` (the pushed
   packets, then multi's answer as the request's `GCGOperationRsp`, as official), `apply_settle`
   (a week duel settles through its guest; `GCGLevelChallengeFinishNotify` for the newly finished
   challenges; notifies the challenges forbidden at the start, which

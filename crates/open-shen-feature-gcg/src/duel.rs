@@ -1040,6 +1040,8 @@ fn begin_duel(
 }
 
 /// Briefs a relogging player on a running duel, for an entry outside the duel dungeon.
+///
+/// A tutorial duel is given up instead.
 pub fn brief_running_duel(world: &mut World, player: Entity) {
     let entity = world.entity(player);
     let (Some(uid), Some(active)) = (entity.get::<PlayerUid>(), entity.get::<GcgActiveDuel>())
@@ -1048,6 +1050,12 @@ pub fn brief_running_duel(world: &mut World, player: Entity) {
     };
 
     let uid = uid.0;
+    // The client starts a tutorial over on a login and then refuses every move.
+    if active.business == BusinessType::GuideGroup {
+        give_up_active(world, player, uid);
+        return;
+    }
+
     let notify = relog_brief(active);
 
     send(world, Recipient::Player(uid), notify);
@@ -2699,6 +2707,23 @@ pub(crate) mod tests {
         let brief = briefs[0].gcg_brief_data.clone().unwrap();
         assert_eq!(brief.game_id, 1);
         assert_eq!(brief.business_type, BusinessType::WorldChallenge.wire());
+    }
+
+    #[test]
+    fn a_tutorial_duel_is_given_up_on_a_scene_entry_instead_of_briefed() {
+        let mut harness = Harness::new();
+        let player = harness.player;
+        let tutorial = GcgActiveDuel { business: BusinessType::GuideGroup, ..active(5) };
+        harness.world.entity_mut(player).insert(tutorial);
+
+        brief_running_duel(&mut harness.world, player);
+        harness.settle();
+
+        assert!(harness.sent_of::<GCGGameBriefDataNotify>().is_empty());
+        assert!(harness.world.get::<GcgActiveDuel>(player).is_none());
+        let give_ups = std::mem::take(&mut harness.captured().give_ups);
+        let given_up: Vec<u32> = give_ups.iter().map(|give_up| give_up.duel_id).collect();
+        assert_eq!(given_up, [5]);
     }
 
     #[test]
