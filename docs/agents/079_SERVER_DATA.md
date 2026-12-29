@@ -5435,10 +5435,11 @@ another agent's entry except to add a dated line under it. Keep it to what such 
 ### GCG PvE intentions
 
 - **Plans:** `076_GCG_ENGINE.md` ("PvE intentions"), `037_MULTI_MATCH_MP.md` (`gcg/create.rs`),
-  `017_RESOURCES_TABLES.md` (`Server/Gcg/PveIntention.json`, `GcgTables::pve_intentions`).
-- **Missing:** which skills each monster of a PvE game (`gameType` `PVE`) intends to use in each
-  round. Official generates them from the deck's adventure rule and the adventure rule table
-  (`PVEIntentionMgr`); without rows the server sends no intention and the 7.2 client shows none.
+  `017_RESOURCES_TABLES.md` (`Server/Gcg/PveRule.json`, `CharacterAi.json`).
+- **Missing:** the rule by which each newer monster deck (`gameType` `PVE`) plans its rounds, and
+  how many skills each newer monster character may plan per round. The engine plans as official
+  `PVEIntentionMgr` does (076), with the commonest rule and 2 skills where a row is missing, so an
+  opponent acts every round but may plan more or fewer skills than on the official server.
 - **Why server-side:** the adventure rule id and table are server config; the 7.2 client only
   draws what `GCGMsgPVEIntentionInfo` gives it.
 - **Packets:**
@@ -5448,13 +5449,17 @@ another agent's entry except to add a dated line under it. Keep it to what such 
   - `GCGMessagePackNotify` (down, 24089) through the whole duel: `GCGMsgDuelDataChange` (round),
     `GCGMsgPVEIntentionInfo` (`pve_intention_info`, GCGMessage case 1667: card guid to skill ids)
     and `GCGMsgPVEIntentionChange` (case 1569, `RM`), carried for any PvE activity level.
-- **Derivation:** for each `GCGMsgPVEIntentionInfo`, the round is the last `DuelDataChange`
+- **Derivation of a rule:** the rule is the one whose virtual dice give the deck's intentions in
+  every round when the generator is run with it; rounds 1 to 5 with two or more living characters
+  tell most rules apart.
+- **Derivation of the rounds:** for each `GCGMsgPVEIntentionInfo`, the round is the last `DuelDataChange`
   round; each entry's guid maps to its slot in the monster side's character zone (`characterIndex`)
   and becomes the row `{gameId, round, characterIndex, skillIds}`. The first info of a round wins;
   a later one in the same round adds only slots the first lacked. Intentions depend on the
   monster's dice, so one packet set per game gives one plausible run; several fill rounds a short
   duel never reached.
-- **Recoverable:** partial (one observed run per game, not the generator).
+- **Recoverable:** partial (the generator is built; several rules can fit the same rounds, so a
+  deck's rule can stay a guess).
 - **Recorded:** `[11-26-2026]` plans 076 and 037, `feat/feature-gcg-arena-pve-pick-design`.
 - [12-01-2026] GCG-68: the pack's `Server/Gcg/PveIntention.json` holds rows for the world and
   tutorial PvE games 11001, 12306, 12309, 14201, 15302, 15303, 30101, 30102, 30104, 30105 and
@@ -5466,6 +5471,10 @@ another agent's entry except to add a dated line under it. Keep it to what such 
   no starting slot, so no row can name its intentions; a row keyed by its reserve entry (the
   `GCGMsgAddCards` of the joining card gives its guid) would settle it. Until then the seat
   plays its deck's tree while such a card is active (074 "Endless Swarm duel rules").
+- [12-29-2026] GCG-68: the engine plans intentions itself, joined reserve cards included, and no
+  longer reads `Server/Gcg/PveIntention.json`. The pack needs `PveRule.json` (82 decks, 7 of them
+  inferred: 12306, 15001, 15002, 15302, 15303, 50101 and 61041) and `CharacterAi.json` (19
+  characters); the other monster decks play the default rule until their own is known.
 
 ### Hide and seek end transfer positions
 
