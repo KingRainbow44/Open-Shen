@@ -13,15 +13,20 @@ use open_shen_feature_role_combat::{
 use open_shen_player_core::avatar::mirror::{self, SnapshotKind};
 use open_shen_player_core::avatar::trial::{self, DelNotify, GrantMode, TrialAvatar, TrialGrant};
 use open_shen_player_core::avatar::{self, TrialId};
-use open_shen_player_core::scene_progress::is_point_unlocked;
+use open_shen_player_core::scene_progress::{
+    PointVisibility, is_point_unlocked, scene_points, set_points_hidden,
+};
 use open_shen_player_core::team::specified::{set_entry_team, set_scene_team};
+use open_shen_player_quest::api::parent_state;
+use open_shen_player_quest::state::ParentQuestState;
 use open_shen_proto::game::dungeon_settle_notify::Detail;
 use open_shen_proto::game::{
     RoleCombatBackToRestReq, RoleCombatCheckEndReq, RoleCombatContinueFightReq,
     RoleCombatQuitStageReq, RoleCombatQuitStageRsp, RoleCombatStartFightReq,
     RoleCombatStartFightRsp, RoleCombatSurrenderReq,
 };
-use open_shen_types::{DungeonId, Guid, PointId, Retcode, SceneId};
+use open_shen_resources::ScenePoint;
+use open_shen_types::{DungeonId, Guid, MainQuestId, PointId, Retcode, SceneId};
 use open_shen_world_combat::{ElementReactionTriggered, ReactionType};
 use open_shen_world_dungeon::{
     DungeonOutcome, DungeonPhase, DungeonScene, DungeonSettled, EnterPlan, QuitReason,
@@ -32,6 +37,7 @@ use open_shen_world_scene::info::InfoHooks;
 use open_shen_world_scene::scene::scene_entity;
 use tracing::{debug, warn};
 
+use super::dungeon::entry::world_main_scene;
 pub(in crate::seam) use stage::team_fell;
 use stage::{ActStage, stage_act};
 
@@ -39,6 +45,10 @@ const ROLE_COMBAT_DUNGEON: &str = "DUNGEON_ROLE_COMBAT";
 const LOUNGE_DUNGEON: &str = "DUNGEON_ROLE_COMBAT_REST";
 /// The entrance's scene and point, then the lounge's own.
 const THEATER_POINT: &str = "CONST_VALUE_ROLE_COMBAT_POINT";
+/// The rank and the main quest that open the Theater.
+const OPEN_LIMIT: &str = "CONST_VALUE_ROLE_COMBAT_OPEN_LIMIT";
+/// `dungeonEntryType` of the Theater's marker.
+const ENTRY_TYPE: &str = "RoleCombat";
 const GRANT: TrialGrant = TrialGrant::RoleCombat;
 const NOT_IN_AN_ACT: &str =
     "The player is in no Imaginarium Theater act. Enter one from the Theater lounge first.";
@@ -62,9 +72,39 @@ pub(super) fn register(r: &mut Registrar) {
     r.on_event(on_reaction);
     // A logout's `LeftScene` is queued behind the save, so the act's mirrors go here first.
     r.on_player(PlayerPhase::Leaving, recall);
+    r.on_player(PlayerPhase::Login, show_marker);
     blessing::register(r);
     echo::register(r);
     stage::register(r);
+}
+
+/// Shows the Theater on the map again, without its marker the button there is dead.
+fn show_marker(world: &mut World, player: Entity) {
+    let data = world.resource::<GameData>().0.clone();
+    let opening = data.item().const_values.u32_at(OPEN_LIMIT, 1);
+    let state = opening.and_then(|main| parent_state(world, player, MainQuestId(main)));
+    if state != Some(ParentQuestState::Finished) {
+        return;
+    }
+
+    let scene = world_main_scene(world);
+    let (Some(points), Some(seen)) = (
+        data.scene().points.get(&scene),
+        scene_points(world, player, scene),
+    ) else {
+        return;
+    };
+
+    let is_marker = |point: &ScenePoint| point.dungeon_entry_type == ENTRY_TYPE;
+    let hidden: Vec<PointId> = points
+        .points
+        .iter()
+        .filter(|(id, point)| is_marker(point) && seen.hidden.contains(id))
+        .map(|(id, _)| *id)
+        .collect();
+    if !hidden.is_empty() {
+        set_points_hidden(world, player, scene, &hidden, PointVisibility::Shown);
+    }
 }
 
 /// Enters the act's dungeon, which feature-role-combat names, at its born point.
@@ -491,8 +531,9 @@ mod tests {
     use open_shen_lua::VmLimits;
     use open_shen_player_core::basic::props::{PlayerProp, prop};
     use open_shen_player_core::item;
-    use open_shen_player_core::scene_progress::unlock_point;
+    use open_shen_player_core::scene_progress::{set_point_hidden, unlock_point};
     use open_shen_player_core::team::specified::is_specified;
+    use open_shen_player_quest::state::{ParentQuest, QuestBook};
     use open_shen_proto::Command;
     use open_shen_proto::game::role_combat_avatar_pick::Detail as PickDetail;
     use open_shen_proto::game::{
@@ -511,7 +552,7 @@ mod tests {
         RoleCombatBuildRow, RoleCombatBuildTagRow, RoleCombatDifficultyRow,
         RoleCombatExtraLevelTargetRow, RoleCombatFightEntry, RoleCombatFightMonster,
         RoleCombatFightRuleRow, RoleCombatLevelFightRow, RoleCombatLevelRow, RoleCombatRoundRow,
-        RoleCombatScheduleRow, RoleCombatTables, ScenePoint, ScenePointKind, ScenePoints, SceneRow,
+        RoleCombatScheduleRow, RoleCombatTables, ScenePointKind, ScenePoints, SceneRow,
         SceneTables, Table, key_hash,
     };
     use open_shen_types::{
@@ -557,6 +598,10 @@ mod tests {
     const LOUNGE_SCENE: SceneId = SceneId(48_000);
     const REST: DungeonId = DungeonId(156);
     const THEATER: (SceneId, PointId) = (SceneId(1004), PointId(2));
+    /// Its marker on the map of scene 3.
+    const MARKER: PointId = PointId(1218);
+    /// Parent of the step that shows the marker, at rank 35.
+    const OPENING: MainQuestId = MainQuestId(70_045);
     const TOWER: DungeonId = DungeonId(3100);
     const TRIAL: DungeonId = DungeonId(2181);
     const PLAIN: DungeonId = DungeonId(2);
@@ -668,10 +713,18 @@ suites = { { monsters = {}, gadgets = {}, rand_weight = 100 } }
             dungeon_ids: vec![REST],
             ..ScenePoint::default()
         };
-        let points = ScenePoints { points: [(THEATER.1, theater)].into() };
+        let marker = ScenePoint {
+            kind: ScenePointKind::DungeonEntry,
+            dungeon_entry_type: ENTRY_TYPE.to_owned(),
+            ..ScenePoint::default()
+        };
+        let alone = |id, point| ScenePoints { points: [(id, point)].into() };
         pack.set_scene(SceneTables {
             scenes: Table::from_rows("scenes", scenes).unwrap(),
-            points: HashMap::from([(THEATER.0, points)]),
+            points: HashMap::from([
+                (THEATER.0, alone(THEATER.1, theater)),
+                (SceneId(3), alone(MARKER, marker)),
+            ]),
             ..SceneTables::default()
         });
 
@@ -1730,6 +1783,33 @@ suites = { { monsters = {}, gadgets = {}, rand_weight = 100 } }
         ));
         notify(&mut fixture, RoleCombatBackToRestReq::default());
         assert_eq!(heading(&fixture), Some(REST));
+    }
+
+    #[test]
+    fn a_login_shows_the_theaters_marker_again_once_the_theater_was_announced() {
+        let mut fixture = fixture();
+        let player = fixture.player;
+        let scene = SceneId(3);
+        set_point_hidden(
+            &mut fixture.world,
+            player,
+            scene,
+            MARKER,
+            PointVisibility::Hidden,
+        );
+        let login = |fixture: &mut Fixture| {
+            let registry = fixture.registry.clone();
+            registry.run_player_hooks(&mut fixture.world, PlayerPhase::Login, player);
+            let points = scene_points(&fixture.world, player, scene).unwrap();
+            points.hidden.contains(&MARKER)
+        };
+        assert!(login(&mut fixture), "below rank 35 it stays hidden");
+
+        let mut opening = ParentQuest::new(OPENING);
+        opening.state = ParentQuestState::Finished;
+        let book = QuestBook::with_parents([opening]);
+        fixture.world.entity_mut(player).insert(book);
+        assert!(!login(&mut fixture));
     }
 
     #[test]

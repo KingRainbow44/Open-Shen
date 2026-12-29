@@ -390,6 +390,10 @@ other reference is the method table) and opens it. Every way to the page goes th
   70350510 (`UI/open_RoleCombat_Entry`, shown on `ROLE_COMBAT_OPEN` and `SINGLE`): it enters the
   lounge, not the page. Scene 3's point 1218 is the Theater's map marker, with its interaction
   disabled. `CONST_VALUE_ROLE_COMBAT_POINT` (1004 2, 48000 2) names both points the client uses.
+  The icon at the top of the map gets its click and its time only from a mark of type 4701 (7.3 0x14F2CD5F0, called
+  from 0x14F3308E0), so with 1218 hidden it shows `--` and does nothing. Quest 7005101 hides 1218 at the account's
+  creation, 7004501 shows it at rank 35. Run the other way round, they leave 1218 hidden for good, so
+  the seam's login hook (`show_marker`) shows it again once 70045 is finished.
 - **The Events entry.** The Theater's entry is the client's own: entry 6007 of
   `NewActivityEntryConfigData` (`NEW_ACTIVITY_ROLE_COMBAT_RESET`, 4704), added by the activity
   module (`FAGDKPJILCF.CMKLAAPJHKE`, 0x14997C590) without any `ActivityInfo` or activity row. It

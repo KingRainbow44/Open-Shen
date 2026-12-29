@@ -8,5 +8,6 @@
   { "name": "CONST_VALUE_GCG_CARD_LIMIT", "value": ["2", "", "", "", "", ""] },
   { "name": "CONST_VALUE_GCG_ROUND_LIMIT", "value": ["15", "", "", "", "", ""] },
   { "name": "CONST_VALUE_MP_REWARD_RESERVED_TIME_CONFIG", "value": ["30", "", "", "", "", ""] },
+  { "name": "CONST_VALUE_ROLE_COMBAT_OPEN_LIMIT", "value": ["35", "70045", "", "", "", ""] },
   { "name": "CONST_VALUE_ROLE_COMBAT_POINT", "value": ["1004", "2", "48000", "2", "", ""] }
 ]

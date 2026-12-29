@@ -57,7 +57,7 @@ pub(in crate::seam) fn register(r: &mut Registrar) {
 }
 
 /// The big world's main scene, whichever world the player stands in.
-fn world_main_scene(world: &World) -> SceneId {
+pub(in crate::seam) fn world_main_scene(world: &World) -> SceneId {
     default_main_scene(&world.resource::<GameData>().0)
 }
 

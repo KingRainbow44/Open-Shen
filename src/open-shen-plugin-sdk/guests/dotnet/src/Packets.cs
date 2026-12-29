@@ -1661,6 +1661,8 @@ public static class Packets
     public static readonly Packet PlayerPropChangeNotify = new("player_prop_change_notify", 1129);
     public static readonly Packet PlayerPropChangeReasonNotify = new("player_prop_change_reason_notify", 1130);
     public static readonly Packet PlayerPropNotify = new("player_prop_notify", 1131);
+    public static readonly Packet PlayerQuickEnterDungeonReq = new("player_quick_enter_dungeon_req", 2534);
+    public static readonly Packet PlayerQuickEnterDungeonRsp = new("player_quick_enter_dungeon_rsp", 2535);
     public static readonly Packet PlayerQuitDungeonReq = new("player_quit_dungeon_req", 1132);
     public static readonly Packet PlayerQuitDungeonRsp = new("player_quit_dungeon_rsp", 1133);
     public static readonly Packet PlayerQuitFromHomeNotify = new("player_quit_from_home_notify", 1134);
@@ -2311,6 +2313,7 @@ public static class Packets
     public static readonly Packet TowerSurrenderRsp = new("tower_surrender_rsp", 1516);
     public static readonly Packet TowerTeamSelectReq = new("tower_team_select_req", 1517);
     public static readonly Packet TowerTeamSelectRsp = new("tower_team_select_rsp", 1518);
+    public static readonly Packet TpsAmmunitionDataNotify = new("tps_ammunition_data_notify", 2536);
     public static readonly Packet TpsGlassesChatDataNotify = new("tps_glasses_chat_data_notify", 2523);
     public static readonly Packet TpsGlassesChatUpdateReq = new("tps_glasses_chat_update_req", 2524);
     public static readonly Packet TpsGlassesChatUpdateRsp = new("tps_glasses_chat_update_rsp", 2525);

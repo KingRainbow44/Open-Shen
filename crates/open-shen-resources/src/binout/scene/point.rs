@@ -86,6 +86,8 @@ pub struct ScenePoint {
     pub trans_type: TransPointType,
     /// On a `DungeonEntry`: the dungeons its panel lists, in panel order.
     pub dungeon_ids: Vec<DungeonId>,
+    /// `RoleCombat` on the Theater's entrance and its marker on the map.
+    pub dungeon_entry_type: String,
     /// On a daily domain's `DungeonEntry`: `DailyDungeonConfigData` ids, listed after `dungeonIds`.
     pub dungeon_random_list: Vec<u32>,
     /// On a weekly trial's `DungeonEntry`: `DungeonRosterConfigData` ids, listed after the rest.
