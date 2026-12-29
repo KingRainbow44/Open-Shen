@@ -534,18 +534,17 @@ Conventions, matching the official functions' observed returns (agent where unob
   0). So `InitTimeAxis(context, 'a', { 'x' }, false)` is -1. Only an unbound name returns the
   catalogue `Fallback`. `ExecuteGroupLua` and `ExecuteActiveGroupLua` do the same through
   `bind.rs`'s helpers. `PrintLog` takes any arguments.
-- `KillGroupEntity` with a kill policy: official kills a member only while it is `LIFE_ALIVE`,
-  and a gadget without HP never is, so chests, operators and markers stay. The policy path
-  removes monsters and gadgets with 046's `RemoveMode::KillIfAlive`, which 048 answers by leaving
-  every gadget (none has HP before 042). The list path removes listed monsters with
-  `KillIfAlive` (official lambda 5 checks `LIFE_ALIVE`) and listed gadgets with `Kill`. Official
+- `KillGroupEntity` with a kill policy removes monsters and gadgets with 046's
+  `RemoveMode::KillIfAlive`. Official 3.4 kills a member only while it is `LIFE_ALIVE`, which a
+  gadget without HP never is, but in 7.3 those die too, so 048 kills them (12-26-2026). The list path
+  removes listed monsters with `KillIfAlive` (official lambda 5 checks `LIFE_ALIVE`) and listed
+  gadgets with `Kill`. Official
   lambda 6 kills a `LIFE_ALIVE` gadget through `Gadget::onDie` and gives a `LIFE_NONE` one only
   the `VISION_DIE` virtual call, which never reaches `onGroupGadgetDieEvent`. 048 answers `Kill`
   the same way: an HP-less gadget is despawned with `VISION_DIE`, raises no `ANY_GADGET_DIE` and
-  leaves no dead or one-off record. `KillEntityByConfigId` uses `KillIfAlive`: official
-  `killEntity` only calls `subCurHpToZero`, which does nothing to a member without HP.
-  `KillExtraGroupSuite` goes through 046's `kill_extra_suite`, which uses `KillIfAlive` as
-  official `Group::killExtraGroupSuite` does.
+  leaves no dead or one-off record. `KillEntityByConfigId` uses `KillIfAlive`, and so does
+  `KillExtraGroupSuite` through 046's `kill_extra_suite`; a gadget without HP dies to both, with its
+  `ANY_GADGET_DIE` and its records, where 3.4's `subCurHpToZero` did nothing to it.
 - `ShowReminder` and `ShowReminderRadius` read the reminder id as a Lua integer and wrap it to
   `u32`, as official's `unsigned int` cast does: generated scripts pass ids above `i32::MAX` as
   negative numbers.
@@ -1966,7 +1965,7 @@ Each follows official 3.4 `script_lib.cpp`; failures are -1 unless said.
   an empty grid axis or more gadgets than cells. Then each suite gadget is killed if alive
   (`KillIfAlive`, official `subCurHpToZero`) and created again at 048's `wave_layout` cell, in
   ascending config order, with the centre gadget's rotation; a failed create only logs. One still
-  in the group (a gadget without HP survives the kill) or a dead one-off is not created again
+  in the group or a dead one-off is not created again
   (official `createGadget`). `offset_y` is official's `uint32_t` read back signed, so a negative
   offset lowers the wave. 0.
 - Left as stubs: `TrySetPlayerEyePoint` and `EnterCurve` (post-3.4, `Unrecovered`: no official
@@ -4550,3 +4549,9 @@ the feature each proves:
   player; they need `evt.target_eid`, a pack change.
 - [12-23-2026] `feat/enter-curve` (WLD-159): `EnterCurve` sends, and `CurveKind` is installed with the
   client's seven names. The fifth argument, the vehicle, is ours: the moth rings need it.
+- [12-26-2026] (17:40:00) On `feat/server-0114` (WLD-167, WLD-211, WLD-317): `KillEntityByConfigId`, a
+  kill policy of `KillGroupEntity` and `KillExtraGroupSuite` kill gadgets without HP too, as the 7.3
+  game does and the scripts expect: group 133301394's sealed door only opens by its policy kill, and
+  group 133315089 waits for `ANY_GADGET_DIE` of a door without HP it kills itself. A `KillGroupEntity`
+  list, `RemoveEntityByConfigId`, `RemoveExtraGroupSuite`, `GoToGroupSuite`, a refresh and a group's
+  end are unchanged. Tests seen failing first. In-game checks not run.

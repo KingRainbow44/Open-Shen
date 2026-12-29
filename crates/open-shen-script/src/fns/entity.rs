@@ -128,7 +128,7 @@ fn transform(cx: &ScriptCx, entity_id: u32) -> Option<Transform> {
 
 /// Takes `{config_id, group_id = 0, entity_type = GADGET}`.
 ///
-/// Only the living die, none is still success.
+/// A gadget without HP dies too, none to kill is still success.
 fn kill_entity_by_config_id(cx: &mut ScriptCx, params: Table) -> Result<i64, ScriptError> {
     let read = |name: &'static str| -> Result<Option<u32>, ScriptError> {
         params
@@ -202,9 +202,9 @@ fn del_all_sub_entity_by_origin_owner_config_id(
     Ok(0)
 }
 
-/// Kills only `LIFE_ALIVE` creatures.
+/// A policy kills every monster and gadget it names.
 ///
-/// A listed HP-less gadget leaves with no death.
+/// A listed gadget without HP only leaves, with no death.
 fn kill_group_entity(cx: &mut ScriptCx, params: Table) -> Result<i64, ScriptError> {
     let group_id: Option<u32> = params
         .get("group_id")
@@ -360,7 +360,7 @@ npcs = { { config_id = 4, npc_id = 4, pos = { x = 150, y = 0, z = 150 } } }
     }
 
     #[test]
-    fn kill_entity_by_config_id_kills_only_a_living_member_of_the_own_group() {
+    fn kill_entity_by_config_id_kills_the_member_of_the_named_kind_in_the_own_group() {
         let log = run(
             "Record(context, ScriptLib.KillEntityByConfigId(context, { config_id = 1 }))\n\
              Record(context, ScriptLib.KillEntityByConfigId(context, { config_id = 3, entity_type = EntityType.MONSTER }))\n\
@@ -370,7 +370,15 @@ npcs = { { config_id = 4, npc_id = 4, pos = { x = 150, y = 0, z = 150 } } }
         );
         assert_eq!(
             log,
-            ["7 0", "remove KillIfAlive 3", "7 0", "7 0", "7 -1", "7 -1"]
+            [
+                "remove KillIfAlive 1",
+                "7 0",
+                "remove KillIfAlive 3",
+                "7 0",
+                "7 0",
+                "7 -1",
+                "7 -1"
+            ]
         );
     }
 
@@ -385,14 +393,21 @@ npcs = { { config_id = 4, npc_id = 4, pos = { x = 150, y = 0, z = 150 } } }
     }
 
     #[test]
-    fn kill_group_entity_kills_living_creatures_and_removes_npcs_by_policy() {
+    fn kill_group_entity_kills_monsters_and_gadgets_and_removes_npcs_by_policy() {
         let log = run(
             "Record(context, ScriptLib.KillGroupEntity(context, { group_id = 7, kill_policy = GroupKillPolicy.GROUP_KILL_GADGET }))\n\
              Record(context, ScriptLib.KillGroupEntity(context, { kill_policy = GroupKillPolicy.GROUP_KILL_ALL }))",
         );
         assert_eq!(
             log,
-            ["7 0", "remove KillIfAlive 3", "remove Silent 4", "7 0"]
+            [
+                "remove KillIfAlive 1",
+                "remove KillIfAlive 2",
+                "7 0",
+                "remove KillIfAlive 3",
+                "remove Silent 4",
+                "7 0"
+            ]
         );
     }
 

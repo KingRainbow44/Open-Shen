@@ -108,7 +108,7 @@ const TEST_PLUGIN: Plugin = Plugin {
                 spawn: test_spawn,
                 revert: |_, _, _| true,
                 remove: test_remove,
-                alive: test_alive,
+                killable: test_killable,
                 state: |_, _| None,
                 set_state: |_, _, _| {},
                 arrival_point: |_, _, _| None,
@@ -165,15 +165,17 @@ fn test_spawn(world: &mut World, spec: &SpawnSpec) -> Result<Entity, SpawnError>
 
 fn test_remove(world: &mut World, entity: Entity, mode: RemoveMode) {
     let from = world.get::<FromGroup>(entity).copied();
-    let alive = test_alive(world, entity);
     if let Some(from) = from {
         let line = format!("remove {mode:?} {}", from.config_id);
         world.resource_mut::<Log>().0.push(line);
     }
 
-    let killed =
-        from.filter(|_| matches!(mode, RemoveMode::Kill | RemoveMode::KillIfAlive) && alive);
-    if let Some(from) = killed {
+    let killed = from.filter(|from| match mode {
+        RemoveMode::KillIfAlive => test_killable(world, entity),
+        RemoveMode::Kill => from.kind == MemberKind::Monster,
+        RemoveMode::Silent | RemoveMode::Refresh => false,
+    });
+    if let Some(from) = killed.filter(|from| from.kind == MemberKind::Monster) {
         open_shen_world_group::challenge::on_monster_died(world, from);
     }
 
@@ -183,11 +185,11 @@ fn test_remove(world: &mut World, entity: Entity, mode: RemoveMode) {
     }
 }
 
-/// Monsters live, gadgets have no HP.
-fn test_alive(world: &World, entity: Entity) -> bool {
+/// No test gadget has HP, and it dies all the same.
+fn test_killable(world: &World, entity: Entity) -> bool {
     world
         .get::<FromGroup>(entity)
-        .is_some_and(|from| from.kind == MemberKind::Monster)
+        .is_some_and(|from| matches!(from.kind, MemberKind::Monster | MemberKind::Gadget))
 }
 
 /// `Record(context, value)` logs `"<context.group_id> <value>"`, the value through `tostring`.

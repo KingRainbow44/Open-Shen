@@ -86,7 +86,7 @@ const TEST_PLUGIN: Plugin = Plugin {
                 spawn: test_spawn,
                 revert: |_, _, _| true,
                 remove: |world, entity, _| despawn_entities(world, &[entity], MEET),
-                alive: |_, _| true,
+                killable: |_, _| true,
                 state: |_, _| None,
                 set_state: |_, _, _| {},
                 arrival_point: |_, _, _| None,

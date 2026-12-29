@@ -254,7 +254,7 @@ mod tests {
     use std::panic::{AssertUnwindSafe, catch_unwind};
     use std::sync::Arc;
 
-    use open_shen_proto::game::{SceneEntityDisappearNotify, VisionType};
+    use open_shen_proto::game::{LifeStateChangeNotify, SceneEntityDisappearNotify, VisionType};
     use open_shen_resources::{ConfigAbility, Sites};
     use open_shen_types::{AbilityHash, LifeState};
     use open_shen_world_combat::{
@@ -264,13 +264,13 @@ mod tests {
     use open_shen_world_group::group::{Group, MemberKind};
     use open_shen_world_group::load::{UnloadReason, unload_group};
     use open_shen_world_group::spawn::{RemoveMode, remove_member};
-    use open_shen_world_group::suite::{ChestRecords, set_suite};
+    use open_shen_world_group::suite::{ChestRecords, add_extra_suite, set_suite};
     use open_shen_world_scene::team::current_avatar;
 
     use super::*;
     use crate::gather::Gathered;
     use crate::testing::{
-        CRATE, GUEST, HP_CHEST, Harness, Log, ORE_VEIN, ORE_VEIN_POINT, OWNER, Sequence,
+        CRATE, GUEST, HP_CHEST, Harness, Log, ORE_VEIN, ORE_VEIN_POINT, OWNER, PLAIN, Sequence,
     };
 
     const AT: Vec3 = Vec3::new(150.0, 0.0, 150.0);
@@ -456,10 +456,33 @@ mod tests {
     }
 
     #[test]
+    fn a_script_kill_of_a_gadget_without_hp_is_a_death_of_its_own() {
+        let (mut harness, group, gadget) = loaded(&format!("gadget_id = {PLAIN}"));
+        let entity_id = harness.world.get::<InScene>(gadget).unwrap().id.raw();
+
+        remove_member(&mut harness.world, gadget, RemoveMode::KillIfAlive);
+        harness.settle();
+
+        assert!(harness.world.get_entity(gadget).is_err());
+        assert_eq!(harness.gadget(group, 1), None);
+        assert_eq!(harness.log(), ["7 died 1 0"]);
+
+        let states = harness.sent::<LifeStateChangeNotify>();
+        let [(_, state)] = states.as_slice() else {
+            panic!("one death notify expected, got {states:?}");
+        };
+        assert_eq!(state.entity_id, entity_id);
+        assert_eq!(state.life_state, LifeState::Dead.code());
+        let left = harness.sent::<SceneEntityDisappearNotify>();
+        assert_eq!(left.len(), 1);
+        assert_eq!(left[0].1.disappear_type, VisionType::DIE);
+    }
+
+    #[test]
     fn a_persistent_gadget_killed_by_config_stays_dead_after_its_group_reloads() {
-        for killed in [true, false] {
+        for (gadget_id, killed) in [(CRATE, true), (CRATE, false), (PLAIN, true)] {
             let (mut harness, group, _) =
-                loaded(&format!("gadget_id = {CRATE}, persistent = true"));
+                loaded(&format!("gadget_id = {gadget_id}, persistent = true"));
             let config = ConfigId(1);
 
             if killed {
@@ -476,8 +499,32 @@ mod tests {
             assert_eq!(
                 harness.gadget(group, 1).is_some(),
                 !killed,
-                "killed: {killed}"
+                "{gadget_id} killed: {killed}"
             );
+        }
+    }
+
+    #[test]
+    fn a_killed_gadget_comes_back_once_its_main_suite_is_added_again() {
+        for relogs in [false, true] {
+            let (mut harness, mut group, killed) = loaded(&format!("gadget_id = {PLAIN}"));
+            let (kind, config) = (MemberKind::Gadget, ConfigId(1));
+            let mode = RemoveMode::KillIfAlive;
+            remove_by_config(&mut harness.world, group, kind, config, mode);
+            harness.settle();
+            assert_eq!(harness.gadget(group, 1), None);
+
+            add_extra_suite(&mut harness.world, group, 1).unwrap();
+            harness.settle();
+            if relogs {
+                let scene = harness.world.get::<Group>(group).unwrap().key.scene;
+                unload_group(&mut harness.world, group, UnloadReason::OutOfRange);
+                harness.settle();
+                group = harness.load(scene, 7);
+            }
+
+            let back = harness.gadget(group, 1);
+            assert!(back.is_some_and(|back| back != killed), "{relogs}");
         }
     }
 

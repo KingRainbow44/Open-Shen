@@ -1068,7 +1068,7 @@ feature each proves:
   `Area::WorldSpawns`, are this plan's to add under 017's rule (017 and 046 now name 049).
 - [11-18-2026] (19:27:56) M2 build: 017's monster, npc and world level rows; `monster/mod.rs` (spawn, weapons,
   builder with `ANY_MONSTER_LIVE`, `SceneMonsterInfo` with the AI opened), `monster/death.rs`
-  (`kill_monster`, `MonsterDied`) and `npc/mod.rs`; `MemberBuilders::alive` answers for monsters
+  (`kill_monster`, `MonsterDied`) and `npc/mod.rs`; `MemberBuilders::killable` (then `alive`) answers for monsters
   only; the game fills `MemberLevels.monsters`. Design corrections from official 3.4: the affix
   list is a sorted set, and `MONSTER_DIE_BEFORE_LEAVE_SCENE` carries the killer uid and monster
   type. Not built: `level.rs` (042, 050), `alert.rs` (hate list and alert, M3), quest-scoped NPCs

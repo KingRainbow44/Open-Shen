@@ -206,7 +206,7 @@ pub fn remove_by_config(
 
     let from = world.get::<FromGroup>(entity).copied();
     remove_member(world, entity, mode);
-    // Kill-if-alive skips a member that is not alive, and it stays listed.
+    // `KillIfAlive` skips a region and an NPC, which stay listed.
     if let Some(from) = from
         && member(world, group, kind, config).is_none()
     {

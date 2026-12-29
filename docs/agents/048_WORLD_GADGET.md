@@ -258,12 +258,14 @@ before step 3 so the appear already carries them; then it raises
 `GADGET_CREATE { param1: config_id, source_eid }` to the group.
 
 `MemberBuilders::remove` despawns with `VISION_MISS` (`Silent`) or with `VISION_DIE` (`Kill`).
-A kill records the death and raises `ANY_GADGET_DIE` only for a gadget `alive` accepts, none
+A kill records the death and raises `ANY_GADGET_DIE` only for a gadget `killable` accepts, none
 before 042: official KillGroupEntity gives a `LIFE_NONE` gadget only the `VISION_DIE` call, and
 `onGroupGadgetDieEvent` runs from `Gadget::onDie` alone. No drops either way.
-`MemberBuilders::alive` answers false for every gadget,
-since none has HP before 042, so 046's `RemoveMode::KillIfAlive` leaves gadgets in their group,
-as official's `LIFE_ALIVE` policy lambdas do; it answers true for anything else (049's monsters).
+`MemberBuilders::killable` answers true for a gadget until it is dead, with or without HP, so 046's
+`RemoveMode::KillIfAlive` kills it; it answers true for 049's monsters and false for NPCs. One kind
+differs in the 7.3 game: the quest guide marker 70300203 (`SceneObj_Quest_QuestGuide_Position`, group
+133308287) only leaves, with no death. Nothing in its row or config sets it apart and no script waits
+for its death, so it dies here like the rest.
 
 `scene_gadget_info` fills `gadget_id`, `group_id`, `config_id`, `owner_entity_id`,
 `born_type`, `gadget_state`, `gadget_type` (excel type code), `gadget_talk_state` (`TalkState`,
@@ -1947,8 +1949,9 @@ pub fn stand_in_cost(world: &World, cost_type: ResinCostType, original: Option<I
 A gadget with HP dies through 042: a hit takes its HP to zero, or a script kill
 (`KillEntityByConfigId`, `KillIfAlive`, a suite kill) does it with `HpReason::SubScript`, as
 official `ScriptLib::killEntity` calls `subCurHpToZero`. There is no `die` or `DieCause`: an
-interaction death (chest, gather, trifle, env animal) keeps its own path, and a script kill of an
-HP-less gadget, or one whose kill 042 blocks, despawns it with `VISION_DIE` and no event.
+interaction death (chest, gather, trifle, env animal) keeps its own path. A `KillIfAlive` of an
+HP-less gadget sends its dead state and runs the same pipeline from `die_by_script`; a `Kill` of one,
+or a kill 042 blocks, despawns it with `VISION_DIE` and no event.
 
 ```rust
 pub struct GadgetDied { pub scene: Entity, pub entity_id: EntityId, pub pos: Vec3, pub rot: Vec3,
@@ -4438,6 +4441,9 @@ In-game checks live in `docs/CATALOGUE.md` (4, World: gadgets) under the feature
   the count is under the limit. The server counts the uses per player in `loot/cycle.rs` and refuses
   by the same two rules. The cycles refresh by policy 990110, a `REFRESH_DAY_FOUR_INTERVAL` of 1,
   read as daily at 4:00 by its name. In-game checks not run.
+- [12-26-2026] (17:40:00) On `feat/server-0114` (WLD-211, WLD-317): a `KillIfAlive` of a gadget without
+  HP is a death: the dead state to its viewers, `GadgetDied`, `ANY_GADGET_DIE`, `VISION_DIE` and the
+  records that keep it away (053, same date). Tests seen failing first. In-game checks not run.
 - [12-26-2026] (22:40:00) Off-field summons (WLD-262, WLD-263): a change of character no longer sends
   `EvtLocalGadgetOwnerLeaveSceneNotify`, seen in the game to end the character's summons on every
   switch; with the client's handler for it blocked they stayed. A switched-out owner is found for the

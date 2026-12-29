@@ -1237,19 +1237,15 @@ mod tests {
         );
 
         let plain = harness.gadget(own, 3).unwrap();
-        let first = harness.world.get::<Transform>(plain).unwrap().pos;
         let gear = harness.gadget(own, 5).unwrap();
         harness.give_hp(gear, 10.0);
         harness.notify(own);
         harness.log();
-        let respawned = harness
-            .gadget(own, 5)
-            .expect("wave respawns the killed gear");
-        assert_ne!(respawned, gear);
-        assert_eq!(members_of(&mut harness, own, 5), 1);
-        assert_eq!(harness.gadget(own, 3), Some(plain));
-        assert_eq!(harness.world.get::<Transform>(plain).unwrap().pos, first);
-        assert_eq!(members_of(&mut harness, own, 3), 1);
+        for (config, killed) in [(3, plain), (5, gear)] {
+            let respawned = harness.gadget(own, config).expect("in the next wave");
+            assert_ne!(respawned, killed);
+            assert_eq!(members_of(&mut harness, own, config), 1);
+        }
     }
 
     fn two_gadget_wave(offset_y: i32) -> String {
@@ -1429,7 +1425,7 @@ mod tests {
     }
 
     #[test]
-    fn a_policy_kill_keeps_a_suite_gadget_leaving_without_a_death_dead() {
+    fn a_policy_kill_keeps_a_suites_gadgets_dead_with_or_without_hp() {
         let mut harness = harness(
             "ScriptLib.KillGroupEntity(context, { kill_policy = GroupKillPolicy.GROUP_KILL_GADGET })",
         );
@@ -1439,11 +1435,12 @@ mod tests {
 
         harness.notify(own);
 
-        assert_eq!(harness.gadget(own, 1), None);
-        assert!(harness.gadget(own, 2).is_some());
         let records = harness.world.get::<GroupRecords>(own).unwrap();
-        let dead: Vec<_> = records.dead.iter().copied().collect();
-        assert_eq!(dead, [(MemberKind::Gadget, ConfigId(1))]);
+        for config in [1, 2] {
+            assert_eq!(harness.gadget(own, config), None);
+            let dead = (MemberKind::Gadget, ConfigId(config));
+            assert!(records.dead.contains(&dead), "{config}");
+        }
     }
 
     /// Group 133001565's barrel challenge: `script_kill` takes the worktop, then the gear starts.

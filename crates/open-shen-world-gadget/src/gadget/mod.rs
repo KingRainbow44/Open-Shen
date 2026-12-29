@@ -751,7 +751,9 @@ fn start_member(world: &mut World, spec: &MemberSpec, gadget: Entity) {
     start_save_refresh(world, spec.group, gadget);
 }
 
-/// `MemberBuilders::remove`: a kill takes a living gadget's HP to zero, else only leaves dying.
+/// `MemberBuilders::remove`: a kill takes a living gadget's HP to zero.
+///
+/// Without HP, `KillIfAlive` is a death all the same and `Kill` only leaves dying.
 pub(crate) fn remove_member(world: &mut World, entity: Entity, mode: RemoveMode) {
     if mode == RemoveMode::Refresh {
         despawn_entities(world, &[entity], REFRESH);
@@ -770,6 +772,10 @@ pub(crate) fn remove_member(world: &mut World, entity: Entity, mode: RemoveMode)
             crate::gadget::death::die_by_script(world, entity, HpReason::SubScript, -real_delta);
             return;
         }
+    } else if mode == RemoveMode::KillIfAlive {
+        notify_dead(world, entity);
+        crate::gadget::death::die_by_script(world, entity, HpReason::SubScript, 0.0);
+        return;
     }
 
     despawn_entities(world, &[entity], DIE);
@@ -1596,22 +1602,6 @@ mod tests {
         record_left(&mut harness.world, gadget);
 
         assert_eq!(harness.gadget(group, 1), None);
-        let records = harness.world.get::<GroupRecords>(group).unwrap();
-        assert!(records.dead.is_empty());
-    }
-
-    #[test]
-    fn kill_if_alive_leaves_a_gadget_without_hp_in_its_group() {
-        let source = group(&format!(
-            "{{ config_id = 1, gadget_id = {PLAIN}, pos = {{ x = 150, y = 0, z = 150 }}, level = 1 }}"
-        ));
-        let (mut harness, _, gadget) = loaded(&source);
-        let group = harness.world.get::<FromGroup>(gadget).unwrap().group;
-        let mode = RemoveMode::KillIfAlive;
-        open_shen_world_group::spawn::remove_member(&mut harness.world, gadget, mode);
-        harness.settle();
-        assert!(harness.world.get_entity(gadget).is_ok());
-        assert_eq!(harness.gadget(group, 1), Some(gadget));
         let records = harness.world.get::<GroupRecords>(group).unwrap();
         assert!(records.dead.is_empty());
     }

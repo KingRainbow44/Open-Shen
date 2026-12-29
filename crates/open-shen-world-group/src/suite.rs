@@ -489,9 +489,18 @@ fn member_source(
     }
 }
 
+/// Adds a suite beside the main one.
+///
+/// The main suite added again brings back its dead, but not its one-offs.
 pub fn add_extra_suite(world: &mut World, group: Entity, suite: u32) -> Result<(), GroupError> {
-    let (script, _) = script_and_state(world, group)?;
+    let (script, state) = script_and_state(world, group)?;
     check_suite(&script, suite)?;
+    if suite == state.main
+        && let Some(mut records) = world.get_mut::<GroupRecords>(group)
+    {
+        records.dead.clear();
+    }
+
     if let Some(mut state) = world.get_mut::<SuiteState>(group) {
         state.extra.insert(suite);
     }
@@ -506,7 +515,7 @@ pub fn remove_extra_suite(world: &mut World, group: Entity, suite: u32) -> Resul
     drop_extra_suite(world, group, suite, RemoveMode::Silent)
 }
 
-/// Kills an extra suite's members, where only `LIFE_ALIVE` creatures die.
+/// Kills an extra suite's monsters and gadgets.
 pub fn kill_extra_suite(world: &mut World, group: Entity, suite: u32) -> Result<(), GroupError> {
     drop_extra_suite(world, group, suite, RemoveMode::KillIfAlive)
 }
@@ -762,7 +771,7 @@ pub fn remove_extra_flow_suite(
     Ok(())
 }
 
-/// Triggers go first, then monsters and gadgets die if alive.
+/// Triggers go first, then monsters and gadgets die.
 pub fn kill_extra_flow_suite(
     world: &mut World,
     group: Entity,
@@ -1325,6 +1334,61 @@ function action_refreshed(context, evt) Record(context, "refreshed") end
         assert!(spawned < refreshed, "{log:?}");
     }
 
+    const READDED: &str = r#"
+monsters = {
+    { config_id = 1, monster_id = 1, pos = { x = 150, y = 0, z = 150 } },
+    { config_id = 2, monster_id = 1, pos = { x = 150, y = 0, z = 150 }, isOneoff = true },
+}
+gadgets = { { config_id = 3, gadget_id = 1, pos = { x = 150, y = 0, z = 150 } } }
+init_config = { suite = 1 }
+suites = {
+    { monsters = { 1, 2 }, gadgets = { 3 }, rand_weight = 100 },
+    { gadgets = { 3 }, rand_weight = 100 },
+}
+"#;
+
+    /// `READDED` with every member of its main suite killed.
+    fn killed_main_suite() -> (Harness, Entity) {
+        let setup = Setup {
+            groups: &[(7, Vec3::new(150.0, 0.0, 150.0), READDED)],
+            ..Setup::default()
+        };
+
+        let mut harness = Harness::new(setup);
+        let scene = harness.big_world();
+        let group = harness.load(scene, 7);
+        for (kind, config) in [
+            (MemberKind::Monster, 1),
+            (MemberKind::Monster, 2),
+            (MemberKind::Gadget, 3),
+        ] {
+            let member = harness.member(group, kind, config).unwrap();
+            remove_member(&mut harness.world, member, RemoveMode::KillIfAlive);
+        }
+        harness.settle();
+
+        (harness, group)
+    }
+
+    #[test]
+    fn adding_the_main_suite_again_brings_back_its_dead_but_not_its_one_offs() {
+        let (mut harness, group) = killed_main_suite();
+
+        add_extra_suite(&mut harness.world, group, 1).unwrap();
+        harness.settle();
+
+        assert!(harness.member(group, MemberKind::Monster, 1).is_some());
+        assert!(harness.member(group, MemberKind::Monster, 2).is_none());
+        assert!(harness.member(group, MemberKind::Gadget, 3).is_some());
+    }
+
+    #[test]
+    fn adding_another_suite_leaves_the_main_suites_dead_away() {
+        let (mut harness, group) = killed_main_suite();
+        add_extra_suite(&mut harness.world, group, 2).unwrap();
+        assert!(harness.member(group, MemberKind::Gadget, 3).is_none());
+    }
+
     #[test]
     fn remove_extra_suite_keeps_members_another_suite_holds() {
         let (mut harness, group) = loaded();
@@ -1340,7 +1404,7 @@ function action_refreshed(context, evt) Record(context, "refreshed") end
     }
 
     #[test]
-    fn kill_extra_suite_spares_a_gadget_without_hp_and_removes_npcs() {
+    fn kill_extra_suite_kills_its_gadgets_and_removes_npcs() {
         let (mut harness, group) = loaded();
 
         add_extra_suite(&mut harness.world, group, 3).unwrap();
@@ -1351,7 +1415,7 @@ function action_refreshed(context, evt) Record(context, "refreshed") end
         kill_extra_suite(&mut harness.world, group, 3).unwrap();
         harness.settle();
 
-        assert_eq!(harness.member(group, MemberKind::Gadget, 4), Some(four));
+        assert!(harness.member(group, MemberKind::Gadget, 4).is_none());
         assert!(harness.member(group, MemberKind::Npc, 6).is_none());
 
         let log = harness.log();
@@ -1359,7 +1423,11 @@ function action_refreshed(context, evt) Record(context, "refreshed") end
             .iter()
             .filter(|line| line.starts_with("remove"))
             .collect();
-        assert_eq!(removed, [&format!("remove Silent {npc}")]);
+        let expected = [
+            format!("remove KillIfAlive {four}"),
+            format!("remove Silent {npc}"),
+        ];
+        assert_eq!(removed, expected.each_ref());
     }
 
     #[test]
@@ -1624,7 +1692,7 @@ function action_refreshed(context, evt) Record(context, "refreshed " .. evt.para
     }
 
     #[test]
-    fn kill_extra_flow_suite_kills_its_monsters_and_drops_its_triggers() {
+    fn kill_extra_flow_suite_kills_its_members_and_drops_its_triggers() {
         let (mut harness, group) = flow();
         add_extra_flow_suite(&mut harness.world, group, 3, FlowSuitePolicy::Default).unwrap();
         let two = harness.member(group, MemberKind::Monster, 2).unwrap();
@@ -1633,7 +1701,7 @@ function action_refreshed(context, evt) Record(context, "refreshed " .. evt.para
         harness.settle();
         assert!(harness.member(group, MemberKind::Monster, 2).is_none());
         assert!(harness.log().contains(&format!("remove KillIfAlive {two}")));
-        assert!(harness.member(group, MemberKind::Gadget, 5).is_some());
+        assert!(harness.member(group, MemberKind::Gadget, 5).is_none());
         assert_eq!(triggers(&harness, group), ["first"]);
     }
 

@@ -101,10 +101,10 @@ pub struct MemberBuilders {
     /// It is rebuilt.
     pub revert: fn(&mut World, Entity, &GadgetScript) -> bool,
     pub remove: fn(&mut World, Entity, RemoveMode),
-    /// Whether `KillIfAlive` kills it.
+    /// Does `KillIfAlive` kill it?
     ///
-    /// Only a `LIFE_ALIVE` creature with HP dies.
-    pub alive: fn(&World, Entity) -> bool,
+    /// It does a gadget without HP, but never an NPC.
+    pub killable: fn(&World, Entity) -> bool,
     /// A gadget's state, `None` for anything else.
     pub state: fn(&World, Entity) -> Option<u32>,
     /// The current state is a no-op.
@@ -118,11 +118,11 @@ pub enum RemoveMode {
     Silent,
     /// `Silent`, but leaving with `VISION_REFRESH`.
     Refresh,
-    /// Dies when `MemberBuilders::alive` says so, no drops.
+    /// A monster, or a gadget with HP, dies, no drops.
     ///
     /// Anything else leaves, no death.
     Kill,
-    /// `Kill` when `MemberBuilders::alive` says so.
+    /// Dies when `MemberBuilders::killable` says so.
     ///
     /// Anything else stays in its group.
     KillIfAlive,
@@ -302,7 +302,7 @@ pub fn remove_member(world: &mut World, member: Entity, mode: RemoveMode) {
         return;
     };
 
-    if mode == RemoveMode::KillIfAlive && !is_alive(world, member) {
+    if mode == RemoveMode::KillIfAlive && !is_killable(world, member) {
         return;
     }
 
@@ -318,14 +318,14 @@ pub fn remove_member(world: &mut World, member: Entity, mode: RemoveMode) {
     }
 }
 
-/// Regions never live.
+/// Regions are never killed.
 ///
-/// Without builders nothing does.
-fn is_alive(world: &World, member: Entity) -> bool {
+/// Without builders nothing is.
+fn is_killable(world: &World, member: Entity) -> bool {
     world.get::<ScriptRegion>(member).is_none()
         && world
             .get_resource::<MemberBuilders>()
-            .is_some_and(|builders| (builders.alive)(world, member))
+            .is_some_and(|builders| (builders.killable)(world, member))
 }
 
 /// Once per process: a server without a gadget plugin loads triggers and regions only.
@@ -495,7 +495,7 @@ suites = { { monsters = { 1 }, gadgets = { 2 }, npcs = { 3 }, rand_weight = 100 
     }
 
     #[test]
-    fn kill_if_alive_kills_a_living_member_and_leaves_the_rest_in_its_group() {
+    fn kill_if_alive_kills_monsters_and_gadgets_and_leaves_a_region_in_its_group() {
         let setup = Setup {
             groups: &[(7, Vec3::new(150.0, 0.0, 150.0), GROUP)],
             ..Setup::default()
@@ -513,9 +513,10 @@ suites = { { monsters = { 1 }, gadgets = { 2 }, npcs = { 3 }, rand_weight = 100 
         }
 
         harness.settle();
-        assert_eq!(harness.log(), [format!("remove KillIfAlive {monster}")]);
+        let killed = [monster, gadget].map(|member| format!("remove KillIfAlive {member}"));
+        assert_eq!(harness.log(), killed);
         assert!(harness.member(group, MemberKind::Monster, 1).is_none());
-        assert_eq!(harness.member(group, MemberKind::Gadget, 2), Some(gadget));
+        assert!(harness.member(group, MemberKind::Gadget, 2).is_none());
         assert_eq!(harness.member(group, MemberKind::Region, 3), Some(region));
         let records = harness.world.get::<GroupRecords>(group).unwrap();
         assert!(records.dead.contains(&(MemberKind::Monster, ConfigId(1))));

@@ -286,7 +286,8 @@ monster weapons and the monster death pipeline.
   `WorktopSelected`. Options start as the script's `worktop_config.init_options`, and are
   saved only when the gadget is `persistent` and the config `is_persistent`.
 - `src/lib.rs`: Module list, re-exports, `PLUGIN` (`world-gadget`; its init installs the
-  `KillHooks` and `LuaCallHooks` gadget hooks) and the `MemberBuilders` dispatch by kind, `is_alive` (monsters live until killed, gadgets while `Life` is alive).
+  `KillHooks` and `LuaCallHooks` gadget hooks) and the `MemberBuilders` dispatch by kind, `is_alive` (monsters live until killed, gadgets while `Life` is alive), and `is_killable` for its
+  `killable` hook (a gadget without HP too).
 - `src/loot/cycle.rs`: The `RefreshCycleDropSubfield` ability action: `RefreshCycles`, a player's
   saved uses of each `RefreshCycleRow` with its cooldown and daily limit, the subfield drop of the
   one that names it, and `RefreshCycleDataNotify` after each use and on each scene entry.

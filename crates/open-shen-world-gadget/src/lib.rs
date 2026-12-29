@@ -172,7 +172,7 @@ fn init(world: &mut World, _: &WorldInit) {
         spawn: build_member,
         revert: gadget::state::revert_to_script,
         remove: remove_member,
-        alive: is_alive,
+        killable: is_killable,
         state: gadget::state::gadget_state,
         set_state: set_member_state,
         arrival_point: monster::route::arrival_point,
@@ -437,7 +437,14 @@ fn remove_member(world: &mut World, entity: Entity, mode: RemoveMode) {
     }
 }
 
-/// `MemberBuilders::alive`: a monster lives until killed, a gadget while its HP keeps it alive.
+/// `MemberBuilders::killable`: a gadget without HP dies to a script's kill too.
+fn is_killable(world: &World, entity: Entity) -> bool {
+    let without_hp = world.get::<Gadget>(entity).is_some() && world.get::<Life>(entity).is_none();
+
+    without_hp || is_alive(world, entity)
+}
+
+/// A monster lives until killed, a gadget while its HP keeps it alive.
 pub(crate) fn is_alive(world: &World, entity: Entity) -> bool {
     world.get::<Monster>(entity).is_some()
         || world
