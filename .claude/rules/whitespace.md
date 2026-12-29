@@ -119,7 +119,9 @@ pub(crate) fn assemble(self) -> Result<Built, BuildError> {
 - Gather: `commands` and `offline_ops` join the loop that fills the last of them.
 
 ```rust
-/// Returns the live task for `key`, or spawns one; a stopped or stopping handle is replaced.
+/// Returns the live task for `key`, or spawns one.
+///
+/// A stopped or stopping handle is replaced.
 pub fn get_or_start(&self, key: WorldKey, env: &RuntimeEnv) -> WorldHandle {
     let mut worlds = self.worlds();
     if let Some(handle) = hand_out(&mut worlds, key) {

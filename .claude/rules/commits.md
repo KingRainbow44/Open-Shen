@@ -11,9 +11,9 @@ Before writing any message, run:
 git log --oneline -50
 ```
 
-The existing history is the governing authority for scope names, subject phrasing, tense and body
-length. Everything below is the default for when the history is silent or does not exist yet. When
-the history and this file disagree, the history wins and this file is out of date.
+The history is the authority for scope names, and a guide to how subjects are phrased here. This
+file is the authority for everything else: types, tense, subject and body length. An older commit
+that breaks a rule below is not a precedent.
 
 Do not import scopes or phrasing from another repository. A scope that is idiomatic elsewhere can
 be meaningless here.
@@ -41,6 +41,7 @@ be meaningless here.
 | `fix`      | A bug fix, including a comment a refactor made inaccurate (see below).           |
 | `docs`     | Documentation-only changes: Markdown, `INDEX.md` files, agent docs.              |
 | `refactor` | Moving files or lines of code without changing behaviour.                        |
+| `test`     | Adding or changing tests only. Tests for a change go in that change's commit.    |
 | `chore`    | Supporting work: formatting, linting, dependency bumps, CI, comment trimming.    |
 | `misc`     | Grab-bag changes that fit nowhere else. Use sparingly.                           |
 
@@ -153,4 +154,4 @@ Bulk comment trimming with no behaviour change is `chore:`.
 - Commit only files your task changed. A modified file you don't recognise is another agent's.
 - Stage files by name. Do not `git add -A` blindly; check `git status` for stray files, local
   settings and build output.
-- Make sure the tree passes the same gate CI runs (format, lint, tests) for the languages touched.
+- Make sure the tree passes the gate of each language touched (`rust.md`, `typescript.md`).
