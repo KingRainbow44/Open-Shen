@@ -5,12 +5,13 @@ use std::time::Duration;
 use open_shen_ecs::prelude::*;
 use open_shen_resources::{ActionParams, ConfigAction, KillSelfParams, KillSelfType};
 use open_shen_types::LifeState;
-use open_shen_world_ability::{ExecCtx, ExecError};
+use open_shen_world_ability::{Abilities, ExecCtx, ExecError};
 use open_shen_world_combat::{FightProps, HpChange, HpOutcome, HpReason, Life, change_hp};
 use open_shen_world_group::group::FromGroup;
 use open_shen_world_group::spawn::{RemoveMode, remove_member};
 use open_shen_world_scene::entity::despawn_entities;
 use open_shen_world_scene::ids::InScene;
+use open_shen_world_scene::movement::parked::is_misplaced;
 use tracing::warn;
 
 use crate::client::ClientGadget;
@@ -25,6 +26,9 @@ const TYPE_MASK: u64 = 0xFF;
 const BAN_DROP_BIT: u64 = 1 << 8;
 const BAN_HP_PERCENTAGE_DROP_BIT: u64 = 1 << 9;
 
+/// Kills a vehicle its client sees in deep water.
+const DROWNS: &str = "Vehicle_Natsaurus_Common_Drowned_KillSelf";
+
 /// Kills at once, or after `duration` on a wall timer the target owns.
 pub(crate) fn kill_self(
     world: &mut World,
@@ -37,6 +41,10 @@ pub(crate) fn kill_self(
 
     // A client gadget waits for its creator's destroy; its hits in the same union need it.
     if world.get::<ClientGadget>(ctx.target).is_some() {
+        return Ok(());
+    }
+
+    if drowns_out_of_sight(world, ctx) {
         return Ok(());
     }
 
@@ -61,6 +69,19 @@ pub(crate) fn kill_self(
     }
 
     Ok(())
+}
+
+/// Did only a client that let the parked vehicle fall see it reach the water?
+fn drowns_out_of_sight(world: &mut World, ctx: &ExecCtx) -> bool {
+    let drowns = world
+        .get::<Abilities>(ctx.caster)
+        .and_then(|abilities| abilities.get(ctx.ability))
+        .is_some_and(|instance| instance.config.name == DROWNS);
+    let sender = ctx
+        .sender
+        .and_then(|uid| world.resource::<PlayerIndex>().get(uid));
+
+    drowns && sender.is_some_and(|player| is_misplaced(world, player, ctx.target))
 }
 
 fn on_timer(world: &mut World, fired: Fired) {
@@ -187,7 +208,10 @@ mod tests {
     use crate::gadget::{GadgetSpawn, Interactable, spawn_gadget};
     use crate::monster::death::{MonsterDieHooks, MonsterDied};
     use crate::monster::hp_drop::MonsterHpDropped;
-    use crate::testing::{CRATE, HILI, Harness, Log, OWNER, PLAIN, SLIME, SLIME_HP_DROPS};
+    use crate::testing::{
+        CRATE, HILI, Harness, Log, OWNER, PLAIN, SKIFF, SLIME, SLIME_HP_DROPS, ability_pack,
+    };
+    use crate::vehicle::{VehicleSpawn, create_player_vehicle};
 
     const AT: Vec3 = Vec3::new(150.0, 0.0, 150.0);
     /// A 7.2 client gadget's id as the client sends it: category 4 under the client's top bit.
@@ -251,6 +275,65 @@ mod tests {
             sender: None,
         };
         kill_self(&mut harness.world, &ctx, &action).unwrap();
+    }
+
+    fn kill_self_action() -> ConfigAction {
+        ConfigAction {
+            kind: ActionKind::KillSelf,
+            type_name: ConfigTypeName("KillSelf".into()),
+            target: open_shen_resources::ActionTarget::SelfEntity,
+            predicates: Vec::new(),
+            params: ActionParams::KillSelf(KillSelfParams::default()),
+        }
+    }
+
+    /// Does `ability` of a parked skiff kill it when a player `away_m` off says so?
+    fn is_killed_from(away_m: f32, ability: &str) -> bool {
+        let data = ability_pack(&["Skiff_Normal_01"], ability, kill_self_action());
+        let mut harness = Harness::with_data(&[], data);
+        let scene = harness.big_world();
+        harness.enter(OWNER, scene, AT + Vec3::new(away_m, 0.0, 0.0));
+        let spawn = VehicleSpawn {
+            scene,
+            owner: OWNER,
+            gadget_id: SKIFF,
+            pos: AT,
+            rot: Vec3::ZERO,
+        };
+        let skiff = create_player_vehicle(&mut harness.world, spawn).unwrap();
+        harness.give_hp(skiff, 1_000.0);
+
+        let abilities = harness.world.get::<Abilities>(skiff).unwrap();
+        let held = abilities
+            .iter()
+            .find(|instance| instance.config.name == ability)
+            .unwrap()
+            .id;
+        let payload = AbilityData::default();
+        let ctx = ExecCtx {
+            entity: skiff,
+            caster: skiff,
+            target: skiff,
+            ability: held,
+            modifier: None,
+            payload: &payload,
+            sender: Some(OWNER),
+        };
+        kill_self(&mut harness.world, &ctx, &kill_self_action()).unwrap();
+        harness.settle();
+
+        harness.world.get::<InScene>(skiff).is_none()
+    }
+
+    #[test]
+    fn a_parked_vehicle_drowns_for_a_player_beside_it_but_not_for_one_far_away() {
+        assert!(is_killed_from(0.0, DROWNS));
+        assert!(!is_killed_from(100.0, DROWNS));
+    }
+
+    #[test]
+    fn a_vehicle_left_behind_still_goes_when_its_time_is_up() {
+        assert!(is_killed_from(100.0, "Vehicle_Natsaurus_Common_01"));
     }
 
     #[test]

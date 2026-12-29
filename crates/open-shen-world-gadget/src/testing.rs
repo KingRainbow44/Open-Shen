@@ -1402,6 +1402,42 @@ pub(crate) fn operated_by(uid: Uid) -> Operator {
 
 const PHLOGISTON_ABILITY: &str = "Vehicle_Test_SpendOwnPhlogiston";
 
+/// `pack` with each of `json_names`' gadget configs holding `ability` with `action` in it.
+pub(crate) fn ability_pack(
+    json_names: &[&str],
+    ability: &str,
+    action: ConfigAction,
+) -> ResourcePack {
+    let site = LocalId::AbilityAction { config: 0, action: 0 };
+    let config = ConfigAbility {
+        name: ability.to_owned(),
+        hash: AbilityHash::of(ability),
+        is_dynamic: false,
+        modifiers: Vec::new(),
+        specials: BTreeMap::new(),
+        sites: [(site, Site::Action(action))].into_iter().collect(),
+    };
+
+    let gadget = ConfigEntity {
+        abilities: vec![EntityAbility {
+            ability_name: ability.to_owned(),
+            ..EntityAbility::default()
+        }],
+        ..ConfigEntity::default()
+    };
+
+    let mut tables = monster_configs();
+    tables.configs = AbilityConfigs::from_configs("test", [config]).unwrap();
+    for name in json_names {
+        tables.gadgets.insert((*name).to_owned(), gadget.clone());
+    }
+
+    let mut data = pack();
+    data.set_ability(tables);
+
+    data
+}
+
 /// `pack` with each of `json_names`' gadget configs spending their own `Vehicle` phlogiston.
 pub(crate) fn phlogiston_pack(json_names: &[&str]) -> ResourcePack {
     let params = ChangePhlogistonActionParams {
@@ -1410,42 +1446,15 @@ pub(crate) fn phlogiston_pack(json_names: &[&str]) -> ResourcePack {
         target_type: PhlogistonTarget::Vehicle,
     };
 
-    let spend = Site::Action(ConfigAction {
+    let spend = ConfigAction {
         kind: ActionKind::ChangePhlogiston,
         type_name: ConfigTypeName("ChangePhlogiston".into()),
         target: ActionTarget::SelfEntity,
         predicates: Vec::new(),
         params: ActionParams::ChangePhlogiston(params),
-    });
-
-    let site = LocalId::AbilityAction { config: 0, action: 0 };
-    let config = ConfigAbility {
-        name: PHLOGISTON_ABILITY.to_owned(),
-        hash: AbilityHash::of(PHLOGISTON_ABILITY),
-        is_dynamic: false,
-        modifiers: Vec::new(),
-        specials: BTreeMap::new(),
-        sites: [(site, spend)].into_iter().collect(),
     };
 
-    let gadget = ConfigEntity {
-        abilities: vec![EntityAbility {
-            ability_name: PHLOGISTON_ABILITY.to_owned(),
-            ..EntityAbility::default()
-        }],
-        ..ConfigEntity::default()
-    };
-
-    let mut ability = monster_configs();
-    ability.configs = AbilityConfigs::from_configs("test", [config]).unwrap();
-    for name in json_names {
-        ability.gadgets.insert((*name).to_owned(), gadget.clone());
-    }
-
-    let mut data = pack();
-    data.set_ability(ability);
-
-    data
+    ability_pack(json_names, PHLOGISTON_ABILITY, spend)
 }
 
 fn tagged_config(tags: &[&str]) -> ConfigEntity {
