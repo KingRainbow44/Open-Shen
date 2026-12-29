@@ -987,8 +987,8 @@ Handled: `AddQuestContentProgressReq`, `QuestUpdateQuestVarReq`, `InterpretInfer
 (= `quest_id`, random quests aside), `start_game_time`, `accept_time`, `finish_progress_list`,
 `fail_progress_list`; `ParentQuest` fields: `parent_quest_id`, `parent_quest_state`,
 `child_quest_list`, `quest_var`, `quest_var_seq`, `time_var_map`, `is_finished`, `accept_time`,
-`inference_page_list`, `random_info`, `video_key` (while the parent runs, from 017's
-`Server/QuestVideoKey.json`; 7.2 maps no such field). Orderings are in the Design section.
+`inference_page_list`, `random_info`, `video_key` (running or finished, from 017's
+`Server/QuestVideoKey.json`). Orderings are in the Design section.
 
 ## Data
 

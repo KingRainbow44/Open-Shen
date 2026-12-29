@@ -199,8 +199,9 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
   `on_parent_quest_changed` (a finished non-commission parent), `on_items_lost` (spent resin
   releases the long-term store), `take_attendance_reward` (1334, 1335, a row 2 commission drop
   per stage, action reason 116), claimed stages counted in the commission reward cap and the
-  score reward, `DailyAttendanceDataNotify` (page open) in the burst, at the reset and after each
-  change, and the `DailyAttendanceTakeRewardReq` and `TakeDailyTaskScoreRewardReq` handlers.
+  score reward, whose taken flag resets with the bar's day, `DailyAttendanceDataNotify` (page open)
+  in the burst, at the reset and after each change, `DailyTaskDataNotify` after a claim and at the
+  reset, and the `DailyAttendanceTakeRewardReq` and `TakeDailyTaskScoreRewardReq` handlers.
 - `daily/refresh.rs`: Pure `generate` in official `generateDailyTask` order (custom pool by
   refresh count, the sure pool, the front possible pool, then the common pool over
   `Server/DailyTaskPool.json` rows: satisfied, outside the exclude tags, cycle not spent, by
@@ -358,8 +359,8 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
   `ITEM_GIVING_ACTIVED` and `ITEM_GIVING_FINISHED` conds, the `FINISH_ITEM_GIVING` content, the
   `ACTIVE_ITEM_GIVING` and `DEACTIVE_ITEM_GIVING` execs and `GivingRecordNotify`.
 - `handlers.rs`: `AddQuestContentProgressReq`, plot types only; `GetParentQuestVideoKeyReq`
-  (official `getVideoKeyByParentQuestId`: a running parent's key and AES key text, 0 and empty
-  when its main has none, -1 for a parent not running or a main without a row); 7.2's
+  (official `getVideoKeyByParentQuestId`: the key and AES key text of a parent the player has or
+  had, 0 and empty when its main has none, -1 for one never accepted or a main without a row); 7.2's
   `GetGameTimeLockedQuestListReq`, always an empty list, so the Paimon menu clock opens;
   `AddQuestContentProgressBatchReq`, up to 32 plot entries; external unlock, refused.
 - `intent.rs`: `RegisterQuestSceneRange`, `UnregisterQuestSceneRange` and the exec intents
@@ -402,7 +403,7 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
   `rewardIdList[reward_index]` through player-core's grant as `QUEST_REWARD`, after the finished
   parent update.
 - `notify.rs`: `quest_proto` (`quest_wire` adds a random step's row id and an unstarted step's
-  lacking lists), `parent_proto` (with its time vars, accept time and, while it runs, its video key and AES key text; `parent_wire` adds the focus flag), the `Refreshing` marker that silences every quest
+  lacking lists), `parent_proto` (with its time vars, accept time, video key and AES key text, a finished one's too; `parent_wire` adds the focus flag), the `Refreshing` marker that silences every quest
   notify during the `Login` refresh, the list update, delete, finished parent update and cancel
   finished parent notifies, and `notify_all`, the quest login burst (`FinishedParentQuestNotify`,
   `QuestListNotify`, `QuestGlobalVarNotify`, unsent chapters, the tribal chapter list, the Abyss

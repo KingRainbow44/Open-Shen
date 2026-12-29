@@ -5,7 +5,7 @@ use open_shen_proto::game as wire;
 use open_shen_resources::QuestTables;
 use open_shen_types::{MainQuestId, QuestId, Uid};
 
-use crate::state::{ParentQuest, ParentQuestState, QuestBook, SubQuest};
+use crate::state::{ParentQuest, QuestBook, SubQuest};
 use crate::tables;
 use crate::{focus, occupancy, pages::inference, random};
 
@@ -47,12 +47,12 @@ pub fn parent_proto(parent: &ParentQuest, quest: &QuestTables) -> wire::ParentQu
             ..Default::default()
         })
         .collect();
-    let (video_key, aes_key_text) = match quest.mains.get(parent.id) {
-        Some(main) if parent.state == ParentQuestState::None => {
-            (main.video_key, main.aes_key.to_string())
-        }
-        _ => (0, String::new()),
-    };
+    // A finished one too: the travel log replays its videos after a relog.
+    let (video_key, aes_key_text) = quest
+        .mains
+        .get(parent.id)
+        .map(|main| (main.video_key, main.aes_key.to_string()))
+        .unwrap_or_default();
 
     wire::ParentQuest {
         parent_quest_id: parent.id.0,
@@ -230,7 +230,7 @@ mod tests {
     use open_shen_resources::{MainQuestRow, Table};
 
     use super::*;
-    use crate::state::QuestState;
+    use crate::state::{ParentQuestState, QuestState};
 
     #[test]
     fn a_quest_reaches_the_client_with_its_progress_and_times() {
@@ -306,7 +306,7 @@ mod tests {
     }
 
     #[test]
-    fn only_a_running_parent_carries_its_video_and_aes_keys() {
+    fn a_running_and_a_finished_parent_carry_their_video_and_aes_keys() {
         let main = MainQuestRow {
             id: MainQuestId(351),
             video_key: 1_099_511_627_781,
@@ -318,18 +318,14 @@ mod tests {
         let quest = QuestTables::new(mains, Table::default(), Table::default(), Table::default());
         let mut parent = ParentQuest::new(MainQuestId(351));
 
-        let running = parent_proto(&parent, &quest);
-        parent.state = ParentQuestState::Finished;
-        let finished = parent_proto(&parent, &quest);
+        for state in [ParentQuestState::None, ParentQuestState::Finished] {
+            parent.state = state;
+            let sent = parent_proto(&parent, &quest);
 
-        assert_eq!(
-            (running.video_key, finished.video_key),
-            (1_099_511_627_781, 0)
-        );
-        assert_eq!(running.video_key_text, "1099511627781");
-        assert_eq!(finished.video_key_text, "");
-        assert_eq!(running.aes_key_text, "00112233445566778899aabbccddeeff");
-        assert_eq!(finished.aes_key_text, "");
+            assert_eq!(sent.video_key, 1_099_511_627_781);
+            assert_eq!(sent.video_key_text, "1099511627781");
+            assert_eq!(sent.aes_key_text, "00112233445566778899aabbccddeeff");
+        }
     }
 
     #[test]

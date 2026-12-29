@@ -535,9 +535,11 @@ told apart and the statue does not wait for it, so a refusal is logged. The new 
 constellations, as `AvatarBin.depot_map` does. Sends `AvatarSkillDepotChangeNotify`, rebuilds
 `SkillDepot` and `Talent` sources, emits `SkillDepotChanged`. As official `clearSkill`, it drops
 every `SkillCooldowns` entry, then sends `AvatarSkillInfoNotify` after the depot notify when the
-new depot lists a skill (`notify_skill_info`). A depot's special proud skills, opened by a
-finished sub quest (`LHFOOPMJHBN`, located by 018 on 11-27-2026), are not granted: the opens are
-post-3.4, so no official rule says when or in which list they are sent (Open questions).
+new depot lists a skill (`notify_skill_info`). A depot's special proud skills (`LHFOOPMJHBN`), each
+opened by a finished sub quest, join `inherent_proud` in `open_depots` (login, gain, element change; never a trial avatar's)
+and at the quest's end (`open_special_prouds`). The 7.3 client keeps them in a list of its own: it
+fills it from `special_proud_skill_list` in `AvatarInfo` and `AvatarSkillDepotChangeNotify`, and
+live from `ProudSkillChangeNotify`, whose one list it sorts by `proudSkillType`, 5 for these.
 
 ### Costumes and wings (`fashion.rs`)
 
@@ -1613,11 +1615,8 @@ feature each proves:
 - Should the statue let 7.2's normal avatars with candidate depots (10000117, 10000118) change
   element? Official 3.4 `avatarChangeElementType` refuses any avatar but
   `AVATAR_IDENTITY_MASTER`, and `check_change_element` does too.
-- How are a depot's special proud skills granted? 7.2's `AvatarSkillDepotExcelConfigData` lists
-  them (`LHFOOPMJHBN`), each opened by finished sub quests, and `AvatarInfo`, `SceneAvatarInfo`
-  and `AvatarSkillDepotChangeNotify` carry a `special_proud_skill_list`, but official 3.4 has
-  neither, so when the server adds one (at the quest's finish, at login, at a depot change) and
-  whether it also goes in `inherent_proud_skill_list` is undecided.
+- Answered (12-29-2026, from the 7.3 client): a depot's special proud skills go in
+  `special_proud_skill_list` alone, see `skill/depot.rs` above.
 - Answered (human, "recover now statically"): the 7.2 client sends `AvatarExpeditionAllDataReq`
   on 8434, `AvatarExpeditionCallBackReq` on 6802 and the reward request on 20594 (the dump's
   25701 label is wrong), all mapped in 009. Still open: `AvatarChangeElementTypeRsp`, since its

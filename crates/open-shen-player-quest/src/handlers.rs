@@ -7,7 +7,7 @@ use open_shen_types::{MainQuestId, Retcode};
 
 use crate::content::ContentEvent;
 use crate::notify::video_key_text;
-use crate::state::{ParentQuestState, QuestBook};
+use crate::state::QuestBook;
 use crate::tables;
 use crate::trigger::update;
 
@@ -68,17 +68,16 @@ pub(crate) fn on_add_content_progress_batch(
     wire::AddQuestContentProgressBatchRsp { retcode: retcode.0, ..Default::default() }
 }
 
-/// A running parent's keys, 0 and empty when it has none.
+/// The keys of a parent the player has or had, 0 and empty when it has none.
 fn parent_video_keys(
     world: &World,
     player: Entity,
     main: MainQuestId,
 ) -> Result<(u64, String), Retcode> {
-    let running = world
+    let accepted = world
         .get::<QuestBook>(player)
-        .and_then(|book| book.parent(main))
-        .is_some_and(|parent| parent.state == ParentQuestState::None);
-    if !running {
+        .is_some_and(|book| book.parent(main).is_some());
+    if !accepted {
         return Err(Retcode::FAIL);
     }
 
@@ -293,15 +292,23 @@ mod tests {
     }
 
     #[test]
-    fn an_unknown_or_finished_parent_is_refused_without_a_key() {
+    fn a_finished_parent_gets_its_video_key() {
         let mut harness = Harness::with_finished_parent();
+
+        let rsp = ask(&mut harness, MAIN);
+
+        assert_eq!((rsp.retcode, rsp.video_key), (Retcode::SUCC.0, VIDEO_KEY));
+        assert_eq!(rsp.aes_key_text, AES_KEY);
+    }
+
+    #[test]
+    fn a_parent_never_accepted_is_refused_without_a_key() {
+        let mut harness = Harness::with_live_quest();
         let never_accepted = MainQuestId(1);
 
-        let finished = ask(&mut harness, MAIN);
         let unknown = ask(&mut harness, never_accepted);
 
-        assert_eq!((finished.retcode, finished.video_key), (Retcode::FAIL.0, 0));
-        assert_eq!(finished.aes_key_text, "");
+        assert_eq!(unknown.video_key, 0);
         assert_eq!(
             (unknown.retcode, unknown.parent_quest_id),
             (Retcode::FAIL.0, never_accepted.0)

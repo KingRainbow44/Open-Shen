@@ -86,7 +86,7 @@ impl Attendance {
         reached.min(rules.stages)
     }
 
-    /// The 7.2 client's rule: stage `i` is open while `i + 1 <= taken + stages - finished_num`.
+    /// The 7.2 client's rule: finished commissions close the stages from the last one down.
     pub(crate) fn claimable(&self, rules: Rules, finished_num: u32) -> u32 {
         let open = rules.stages.saturating_sub(finished_num);
         self.reached(rules).min(open).saturating_sub(self.taken)

@@ -213,7 +213,7 @@ fn on_player_event(world: &mut World, event: &PlayerEvent) {
         PlayerEventKind::DailyRefresh { .. } => {
             refresh_today_finish_count(world, event.player);
             daily::try_refresh(world, event.player, daily::Tell::Client);
-            daily::on_daily_reset(world, event.player);
+            daily::renew_attendance(world, event.player);
             exec::moon_blessing::on_daily_refresh(world, event.player);
         }
         PlayerEventKind::ItemsLost { .. } => {

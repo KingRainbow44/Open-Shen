@@ -420,7 +420,7 @@ mod tests {
     }
 
     fn commission(harness: &mut Harness, rewarded: bool) {
-        let event = DailyTaskFinished { uid: UID, task_id: 1, rewarded };
+        let event = DailyTaskFinished { uid: UID, rewarded };
         on_daily_task_finished(&mut harness.world, &event);
     }
 

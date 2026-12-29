@@ -1150,12 +1150,12 @@ under its own feature (QST-214 for `PRESENT_AT_SPECIFIC_SCENE`, and so on).
 - [x] Record the in-game items; full gate. Recorded under the QST features of
   `docs/CATALOGUE.md` (9.4, 9.5).
 - [x] `GetParentQuestVideoKeyReq` in `handlers.rs`, official 3.4 `getVideoKeyByParentQuestId`:
-  the player's parent record must be running (`ParentQuestState::None`) and its main row present,
-  else -1; the answer echoes `parent_quest_id` and carries the main's `video_key` from 017's
+  the player must have or have had the parent (the travel log replays a finished one's videos) and
+  its main row be present, else -1; the answer echoes `parent_quest_id` and carries the main's `video_key` from 017's
   `Server/QuestVideoKey.json` overlay, 0 for a main the overlay leaves out, as official's default
   (`079#parent-quest-video-keys`). Random parents, which official also refuses, are not built.
-  058's `parent_proto` carries the same key while the parent runs, as official
-  `ParentQuest::toClient`; 7.2's `ParentQuest` maps no such field, so 7.2 drops it. Base gives the
+  058's `parent_proto` carries the same key, for a finished parent too, as official
+  `ParentQuest::toClient`; the client reads it as text (next item). Base gives the
   request stable command 1776. Neither message has a 7.2 cmd id (7.0 numbered the response 28560):
   client recovery in 009, so a 7.2 client cannot reach the handler yet. Tests: a running parent
   with and without a key, a finished and an unknown parent, the parent proto's key.

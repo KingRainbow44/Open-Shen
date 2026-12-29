@@ -68,11 +68,10 @@ pub struct BargainFinished {
     pub succeeded: bool,
 }
 
-/// Once per player a finished task rewarded or withheld.
+/// Once per player a finished task rewarded or withheld, and per claimed encounter stage.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct DailyTaskFinished {
     pub uid: Uid,
-    pub task_id: u32,
     pub rewarded: bool,
 }
 

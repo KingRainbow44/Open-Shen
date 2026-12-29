@@ -352,7 +352,8 @@ pub fn take_attendance_reward(world: &mut World, player: Entity)
 - State: `DailyTasks.attendance`, saved in `DailyTaskCompBin` fields 11 to 15. It keeps its own
   day stamp and resets `points`, `taken` and `resin_carry` on the first use past 054's daily
   boundary, never in the commission refresh (which runs again on every call of a day that issued
-  no task).
+  no task). `score_taken` resets with them, so the last reward is paid once a day on such a day
+  too, at the level the clear stamps in `score_level`.
 - Amounts: every one comes from the optional `Server/DailyAttendanceConfig.json` (018, as
   `DailyTaskTables::attendance`), with built-in defaults when the file or a key is absent. One
   stage is `dailyMaxPoint / stages`, the client's own division, so the stage size is tweaked
@@ -386,8 +387,13 @@ pub fn take_attendance_reward(world: &mut World, player: Entity)
   claimable is `FAIL`; else every claimable stage at once (the client's confirm text claims "{0}
   rewards" together), each the commission drop of `DailyTaskRewardExcelConfigData` row 2 (the
   reward most commissions carry; the client names none) for the player's level band, granted
-  with action reason 116, counted in `total_reward_num`. No `DailyTaskFinished`: whether a stage
-  feeds story keys is unknown.
+  with action reason 116, counted in `total_reward_num`. Each claimed stage emits
+  `DailyTaskFinished`, as it moves the battle pass's commission mission; it counts
+  toward a story key too, since the client's text asks for commission rewards, not commissions.
+- The client's finished count (`DailyTaskDataNotify.finished_num`,
+  `WorldOwnerDailyTaskNotify.finished_daily_task_num`) is `finished_num + taken`. It opens the last
+  reward, so `DailyTaskDataNotify` goes out after a claim too, and at a daily reset that issues
+  no commission.
 - Shared cap: a finished commission is rewarded while `finished_num + taken <= PARAM[3]`, and the
   score reward needs `finished_num + taken >= PARAM[1]`, so stages stand in for commissions.
 - Messages: `DailyAttendanceDataNotify` goes out, only with the page open, in the login burst

@@ -86,6 +86,13 @@ pub struct DailyTasks {
     pub(crate) cycle_counts: BTreeMap<u32, u32>,
 }
 
+impl DailyTasks {
+    /// Today's finished commissions and claimed encounter stages, which the client counts as one.
+    fn day_rewards(&self) -> u32 {
+        self.finished_num + self.attendance.taken
+    }
+}
+
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(crate) struct DailyTask {
     pub progress: u32,
@@ -253,7 +260,7 @@ pub fn set_by_gm(world: &mut World, player: Entity, ids: &[u32]) -> Result<(), S
     let now = world.resource::<WallClock>().now();
     if let Some(mut tasks) = world.get_mut::<DailyTasks>(player) {
         tasks.tasks = held;
-        tasks.score_level = player_level;
+        tasks.score_taken = false;
         // `CLEAR` zeroes it, so the next login would draw a new day over these.
         tasks.last_refresh = now;
     }
@@ -299,14 +306,17 @@ fn is_owner(world: &World, player: Entity) -> bool {
 }
 
 /// Scene groups go, quest tasks' parents are cancelled, vars stay.
+///
+/// `score_taken` stays too: a day that issues nothing clears at every claim.
 fn clear(world: &mut World, player: Entity) {
+    let player_level = level(world, player);
     let Some(mut tasks) = world.get_mut::<DailyTasks>(player) else {
         return;
     };
 
     let old = std::mem::take(&mut tasks.tasks);
-    tasks.score_level = 0;
-    tasks.score_taken = false;
+    // Claimed stages open the last reward on a day with no commission too.
+    tasks.score_level = player_level;
     tasks.finished_num = 0;
     tasks.random_city = 0;
 
@@ -400,7 +410,7 @@ fn draw_tasks(world: &mut World, player: Entity) -> Option<Generated> {
     Some(generate(&input, &mut |bound| rng.below(bound)))
 }
 
-/// Issues the drawn tasks and updates the pools, resets and score level.
+/// Issues the drawn tasks and updates the pools and resets.
 fn apply_generated(world: &mut World, player: Entity, generated: Generated) -> bool {
     let data = tables(world);
     let daily = &data.quest().daily;
@@ -425,9 +435,6 @@ fn apply_generated(world: &mut World, player: Entity, generated: Generated) -> b
             held.cycle_counts.remove(&row.id);
         }
     }
-
-    held.score_level = player_level;
-    held.score_taken = false;
 
     !held.tasks.is_empty()
 }
@@ -668,7 +675,7 @@ fn add_progress(world: &mut World, player: Entity, row: &DailyTaskRow) {
             held.progress = finish;
         }
 
-        take_task_reward(world, player, row.id, task.drop_id);
+        take_task_reward(world, player, task.drop_id);
         exec_finish_actions(world, player, row.id);
         count_cycle(world, player, row);
         delay_unregister(world, player, row);
@@ -799,14 +806,8 @@ fn guests(world: &World, player: Entity) -> Vec<Uid> {
 }
 
 /// The host, then each guest, with the host's drop.
-fn take_task_reward(world: &mut World, player: Entity, task: u32, drop_id: DropId) {
-    reward_one(
-        world,
-        player,
-        task,
-        drop_id,
-        ActionReasonType::DAILY_TASK_HOST,
-    );
+fn take_task_reward(world: &mut World, player: Entity, drop_id: DropId) {
+    reward_one(world, player, drop_id, ActionReasonType::DAILY_TASK_HOST);
     let guests: Vec<Entity> = {
         let index = world.resource::<PlayerIndex>();
         let others = index.iter().filter(|&(_, entity)| entity != player);
@@ -815,26 +816,14 @@ fn take_task_reward(world: &mut World, player: Entity, task: u32, drop_id: DropI
     };
 
     for guest in guests {
-        reward_one(
-            world,
-            guest,
-            task,
-            drop_id,
-            ActionReasonType::DAILY_TASK_GUEST,
-        );
+        reward_one(world, guest, drop_id, ActionReasonType::DAILY_TASK_GUEST);
     }
 }
 
 /// The grant, counted even when withheld.
 ///
 /// Claimed encounter stages share the cap.
-fn reward_one(
-    world: &mut World,
-    player: Entity,
-    task: u32,
-    drop_id: DropId,
-    reason: ActionReasonType,
-) {
+fn reward_one(world: &mut World, player: Entity, drop_id: DropId, reason: ActionReasonType) {
     let reward_max = DailyConsts::of(&tables(world)).reward_max;
     roll_attendance(world, player);
     let Some(mut tasks) = world.get_mut::<DailyTasks>(player) else {
@@ -843,7 +832,7 @@ fn reward_one(
 
     tasks.finished_num += 1;
     tasks.total_reward_num += 1;
-    let under_max = tasks.finished_num + tasks.attendance.taken <= reward_max;
+    let under_max = tasks.day_rewards() <= reward_max;
     let Some(uid) = uid(world, player) else {
         return;
     };
@@ -860,7 +849,7 @@ fn reward_one(
         send(world, Recipient::Player(uid), message);
     }
 
-    emit(world, DailyTaskFinished { uid, task_id: task, rewarded });
+    emit(world, DailyTaskFinished { uid, rewarded });
 }
 
 /// Rolls and grants a drop without checking the bag, so a failed roll gives nothing.
@@ -1043,7 +1032,7 @@ pub(crate) fn take_score_reward(
     let finish_num = DailyConsts::of(&tables(world)).finish_num;
     roll_attendance(world, player);
     let mut tasks = world.get_mut::<DailyTasks>(player).ok_or(Retcode::FAIL)?;
-    if tasks.finished_num + tasks.attendance.taken < finish_num {
+    if tasks.day_rewards() < finish_num {
         return Err(Retcode::DAILY_TASK_NOT_FINISH);
     }
 
@@ -1190,6 +1179,13 @@ pub fn take_attendance_reward(
     }
 
     send_attendance(world, player);
+    if let Some(uid) = uid(world, player) {
+        // The page counts its finished commissions from here, claimed stages included.
+        send_day(world, player, uid);
+        for _ in 0..count {
+            emit(world, DailyTaskFinished { uid, rewarded: true });
+        }
+    }
 
     Ok(items)
 }
@@ -1228,10 +1224,16 @@ fn attendance_rules(data: &ResourcePack) -> Rules {
     }
 }
 
-/// Tells the client only when the reset ended a day the bar had started.
-pub(crate) fn on_daily_reset(world: &mut World, player: Entity) {
-    if roll_attendance(world, player) {
-        send_attendance(world, player);
+/// Tells the client only when a day the bar had started is over.
+pub(crate) fn renew_attendance(world: &mut World, player: Entity) {
+    if !roll_attendance(world, player) {
+        return;
+    }
+
+    send_attendance(world, player);
+    if let Some(uid) = uid(world, player) {
+        // A day with no commission to issue has no other notify to clear the count.
+        send_day(world, player, uid);
     }
 }
 
@@ -1280,7 +1282,7 @@ fn item_params(items: &[ItemCount]) -> Vec<wire::ItemParam> {
     params.collect()
 }
 
-/// Its own day, not the commission refresh, which reruns all day when it issued nothing.
+/// The bar's and last reward's day, as the refresh reruns all day when it issued nothing.
 fn roll_attendance(world: &mut World, player: Entity) -> bool {
     let now = world.resource::<WallClock>().now();
     let rules = world
@@ -1299,6 +1301,7 @@ fn roll_attendance(world: &mut World, player: Entity) -> bool {
     }
 
     tasks.attendance.new_day(now);
+    tasks.score_taken = false;
 
     started
 }
@@ -1461,7 +1464,6 @@ pub(crate) fn notify_all(world: &mut World, player: Entity) {
 
     notify_cities(world, player);
     send_data(world, player, uid);
-    roll_attendance(world, player);
     send_attendance(world, player);
 }
 
@@ -1490,6 +1492,20 @@ fn broadcast(world: &mut World, player: Entity) {
 
 /// `DailyTaskDataNotify`, then every var.
 fn send_data(world: &mut World, player: Entity, uid: Uid) {
+    if roll_attendance(world, player) {
+        send_attendance(world, player);
+    }
+    send_day(world, player, uid);
+
+    let Some(tasks) = world.get::<DailyTasks>(player) else {
+        return;
+    };
+
+    let keys: Vec<u32> = tasks.vars.keys().copied().collect();
+    notify_vars(world, player, &keys);
+}
+
+fn send_day(world: &mut World, player: Entity, uid: Uid) {
     let Some(tasks) = world.get::<DailyTasks>(player) else {
         return;
     };
@@ -1499,14 +1515,11 @@ fn send_data(world: &mut World, player: Entity, uid: Uid) {
     let notify = wire::DailyTaskDataNotify {
         score_reward_id: score.map_or(0, |row| row.score_preview_reward_id.0),
         is_taken_score_reward: tasks.score_taken,
-        finished_num: tasks.finished_num,
+        finished_num: tasks.day_rewards(),
         ..Default::default()
     };
 
-    let keys: Vec<u32> = tasks.vars.keys().copied().collect();
-
     send(world, Recipient::Player(uid), notify);
-    notify_vars(world, player, &keys);
 }
 
 /// Heard before a level loads, the 7.2 client marks no map.
@@ -1521,7 +1534,7 @@ pub fn world_notify(world: &World, owner: Entity) -> Option<wire::WorldOwnerDail
 
     Some(wire::WorldOwnerDailyTaskNotify {
         task_list: task_list.collect(),
-        finished_daily_task_num: tasks.finished_num,
+        finished_daily_task_num: tasks.day_rewards(),
         filter_city_id: tasks.filter_city,
         ..Default::default()
     })
@@ -1711,12 +1724,13 @@ mod tests {
     use open_shen_player_core::basic::open_state;
     use open_shen_player_core::event::{PlayerEvent, PlayerEventKind};
     use open_shen_player_core::item::{count, count_output};
-    use open_shen_proto::Packet;
+    use open_shen_proto::{MessageKind, Packet};
     use open_shen_resources::{PlayMode, TypeName};
 
     use super::*;
     use crate::gate::Gate;
     use crate::ops::{AcceptSource, QuestOp};
+    use crate::story::personal_line::PersonalLines;
     use crate::testing::{
         DAILY_CITY_QUEST, DAILY_COMMON, DAILY_GROUP, DAILY_MAIN, DAILY_PREVIEW, DAILY_QUEST,
         DAILY_QUEST_STEP, DAILY_REVISE_LEVEL, DAILY_SCENE, DAILY_SCORE_TALK, Harness, MAIN,
@@ -1724,6 +1738,7 @@ mod tests {
     };
 
     const HOST: Uid = Uid(99);
+    const PERSONAL_LINES_OPEN: OpenStateId = OpenStateId(57);
 
     /// The groups in scene 3, the city quest live.
     fn city_harness() -> Harness {
@@ -2115,6 +2130,144 @@ mod tests {
     }
 
     #[test]
+    fn claimed_stages_reach_the_client_as_finished_commissions() {
+        let mut harness = refreshed();
+        let player = harness.player;
+        open_page(&mut harness);
+        earn(&mut harness, PointSource::Quest, 4);
+        harness
+            .world
+            .get_mut::<DailyTasks>(player)
+            .unwrap()
+            .finished_num = 1;
+        harness.sent();
+
+        take_attendance_reward(&mut harness.world, player).unwrap();
+
+        let sent = harness.sent();
+        let told = of::<wire::DailyTaskDataNotify>(&sent);
+        assert_eq!(told.last().map(|data| data.finished_num), Some(3));
+        let owner = world_notify(&harness.world, player).unwrap();
+        assert_eq!(owner.finished_daily_task_num, 3);
+        assert_eq!(tasks(&harness).finished_num, 1);
+    }
+
+    #[test]
+    fn a_claim_sends_the_bar_before_the_new_count_and_counts_a_commission_per_stage() {
+        let mut harness = refreshed();
+        let player = harness.player;
+        open_page(&mut harness);
+        open_state::set(&mut harness.world, player, PERSONAL_LINES_OPEN, 1);
+        earn(&mut harness, PointSource::Quest, 4);
+        harness.settle();
+        harness.sent();
+
+        take_attendance_reward(&mut harness.world, player).unwrap();
+        let sent = kinds(&harness.sent());
+        harness.settle();
+
+        let bar = MessageKind::DailyAttendanceDataNotify;
+        let count = MessageKind::DailyTaskDataNotify;
+        assert!(sent.ends_with(&[bar, count]), "{sent:?}");
+        let lines = harness.world.get::<PersonalLines>(player).unwrap();
+        assert_eq!(lines.finished_daily_tasks, 2);
+    }
+
+    /// No city open, so no day issues a commission.
+    fn without_commissions() -> Harness {
+        let mut harness = Harness::new();
+        open_page(&mut harness);
+        harness.login();
+        harness.sent();
+
+        harness
+    }
+
+    fn claim_stages(harness: &mut Harness) {
+        earn(harness, PointSource::Quest, 8);
+        take_attendance_reward(&mut harness.world, harness.player).unwrap();
+    }
+
+    /// Out of the world and back in from the save.
+    fn relog(harness: &mut Harness) {
+        let registry = harness.registry.clone();
+        let world = &mut harness.world;
+        let envelope = registry.extract_player(world, UID).unwrap();
+        harness.player = registry
+            .restore_player(world, UID, &envelope, WorldRole::Owner)
+            .unwrap();
+
+        harness.login();
+    }
+
+    fn take_score(harness: &mut Harness) -> i32 {
+        let ctx = harness.ctx();
+
+        on_take_score_reward(&mut harness.world, &ctx, Default::default()).retcode
+    }
+
+    fn pass_a_day(harness: &mut Harness) {
+        let tomorrow = UnixMillis(harness.world.resource::<WallClock>().now().0 + 86_400_000);
+        harness.world.resource_mut::<WallClock>().set(tomorrow);
+        reset_day(harness);
+    }
+
+    #[test]
+    fn a_daily_reset_that_issues_no_commission_clears_the_client_s_finished_count() {
+        let mut harness = without_commissions();
+        claim_stages(&mut harness);
+        harness.sent();
+
+        pass_a_day(&mut harness);
+
+        assert!(tasks(&harness).tasks.is_empty());
+        let sent = harness.sent();
+        let told = of::<wire::DailyTaskDataNotify>(&sent);
+        assert_eq!(told.len(), 1, "{:?}", kinds(&sent));
+        assert_eq!(told[0].finished_num, 0);
+    }
+
+    #[test]
+    fn a_day_without_commissions_pays_the_score_reward_once_even_over_a_relog() {
+        let mut harness = without_commissions();
+        claim_stages(&mut harness);
+        let claimed = count(&harness.world, harness.player, MATERIAL);
+
+        let first = take_score(&mut harness);
+        let again = take_score(&mut harness);
+        relog(&mut harness);
+        let after_login = take_score(&mut harness);
+
+        assert_eq!(first, Retcode::SUCC.0);
+        let taken = Retcode::DAILY_TAKS_HAS_TAKEN.0;
+        assert_eq!((again, after_login), (taken, taken));
+        let paid = count(&harness.world, harness.player, MATERIAL) - claimed;
+        assert_eq!(paid, 1);
+
+        pass_a_day(&mut harness);
+        claim_stages(&mut harness);
+        assert_eq!(take_score(&mut harness), Retcode::SUCC.0);
+    }
+
+    #[test]
+    fn commissions_issued_after_the_score_reward_do_not_pay_it_again_that_day() {
+        let mut harness = without_commissions();
+        claim_stages(&mut harness);
+        take_score(&mut harness);
+        harness.push(QuestOp::Accept {
+            quest: DAILY_CITY_QUEST,
+            source: AcceptSource::Gm,
+            gate: Gate::Skip,
+        });
+        harness.push(QuestOp::Finish { quest: DAILY_CITY_QUEST });
+
+        let again = take_score(&mut harness);
+
+        assert!(!tasks(&harness).tasks.is_empty());
+        assert_eq!(again, Retcode::DAILY_TAKS_HAS_TAKEN.0);
+    }
+
+    #[test]
     fn claimed_stages_count_toward_the_commission_reward_cap() {
         assert!(rewarded_after(0, 3));
         assert!(!rewarded_after(0, 4));
@@ -2198,12 +2351,12 @@ mod tests {
             .attendance
             .day = later;
 
-        on_daily_reset(&mut harness.world, player);
+        renew_attendance(&mut harness.world, player);
         let held = tasks(&harness).attendance;
         let quiet = harness.sent().is_empty();
         let day_after = UnixMillis(later.0 + 86_400_000);
         harness.world.resource_mut::<WallClock>().set(day_after);
-        on_daily_reset(&mut harness.world, player);
+        renew_attendance(&mut harness.world, player);
 
         assert!(quiet);
         assert_eq!((held.points, held.day), (earned, later));
@@ -2271,8 +2424,10 @@ mod tests {
 
         assert_eq!(rsp.retcode, Retcode::SUCC.0);
         assert_eq!(rsp.item_list.len(), 1);
-        let notify = harness.last_sent::<wire::DailyAttendanceDataNotify>();
-        assert_eq!((notify.point, notify.taken_reward_num), (400, 1));
+        let sent = harness.sent();
+        let bars = of::<wire::DailyAttendanceDataNotify>(&sent);
+        let bar = bars.last().unwrap();
+        assert_eq!((bar.point, bar.taken_reward_num), (400, 1));
     }
 
     #[test]
