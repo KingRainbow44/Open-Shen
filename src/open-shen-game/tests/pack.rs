@@ -1083,12 +1083,13 @@ fn refreshing_the_loaded_camp_to_suite_1_spawns_its_hilichurls() {
     }
 }
 
-/// The fire balloons of layout 7, then the magnet bridge of layout 8.
-const LAYOUT_GROUPS: [GroupId; 4] = [
+/// The fire balloons of layout 7, the magnet bridge of layout 8, the light bridges of layout 9.
+const LAYOUT_GROUPS: [GroupId; 5] = [
     GroupId(420_075_000),
     GroupId(420_075_001),
     GroupId(420_075_002),
     GroupId(420_085_000),
+    GroupId(420_095_000),
 ];
 
 #[test]
@@ -1117,7 +1118,7 @@ fn only_the_known_groups_stand_in_a_home_scene_for_good() {
         .map(|(id, _)| *id)
         .collect();
 
-    // Older packs lack some of the four.
+    // Older packs lack some of them.
     let unknown: Vec<_> = own
         .iter()
         .filter(|id| !LAYOUT_GROUPS.contains(id))
