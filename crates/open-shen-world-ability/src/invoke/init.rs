@@ -274,12 +274,15 @@ fn finish_init(world: &mut World, entity: Entity) {
 mod tests {
     use open_shen_proto::game::{
         AbilityInvocationsNotify, AbilityInvokeArgument, AbilityInvokeEntryHead,
-        AbilityScalarValueEntry, AbilityString, EntityAbilityInvokeEntry, ForwardType, VisionType,
-        ability_invoke_entry::AbilityData, ability_scalar_value_entry, ability_string,
+        AbilityMetaBatchGlobalFloatValue, AbilityScalarValueEntry, AbilityString,
+        AbilitySyncStateInfo, EntityAbilityInvokeEntry, ForwardType, SceneEntityAppearNotify,
+        SceneEntityInfo, VisionType, ability_invoke_entry::AbilityData, ability_scalar_value_entry,
+        ability_string,
     };
-    use open_shen_resources::AbilityState;
+    use open_shen_resources::{AbilityState, key_hash};
     use open_shen_types::Vec3;
     use open_shen_world_scene::entity::{VisionContext, despawn_entities};
+    use open_shen_world_scene::info::build_entity_info;
 
     use super::*;
     use crate::instance::ids::InstancedModifierId;
@@ -353,6 +356,177 @@ mod tests {
         let sent = harness.sent::<ClientAbilityInitFinishNotify>();
         assert_eq!(sent, [(Recipient::Players(vec![GUEST]), msg)]);
         assert!(harness.sent::<AbilityInvocationsNotify>().is_empty());
+    }
+
+    fn scalar(key: &str, value: f32) -> AbilityScalarValueEntry {
+        // The client sends hashes and leaves a zero out.
+        let sent = (value != 0.0).then_some(ability_scalar_value_entry::Value::FloatValue(value));
+        AbilityScalarValueEntry {
+            key: Some(AbilityString {
+                r#type: Some(ability_string::Type::Hash(key_hash(key).0.0)),
+                ..AbilityString::default()
+            }),
+            value: sent,
+            ..AbilityScalarValueEntry::default()
+        }
+    }
+
+    fn batch(entity_id: u32, values: &[(&str, f32)]) -> AbilityInvokeEntry {
+        let values = AbilityMetaBatchGlobalFloatValue {
+            value_list: values
+                .iter()
+                .map(|&(key, value)| scalar(key, value))
+                .collect(),
+            ..AbilityMetaBatchGlobalFloatValue::default()
+        };
+        AbilityInvokeEntry {
+            entity_id,
+            forward_type: ForwardType::TO_ALL_EXCEPT_CUR,
+            ability_data: AbilityData::AbilityMetaBatchGlobalFloatValue(values),
+            ..AbilityInvokeEntry::default()
+        }
+    }
+
+    const POLE: &str = "GV_NK_SingleMag_Pole_1";
+    const FIELD_TYPE: &str = "GV_NK_SingleMag_FieldType_1";
+    const SCALE_LENGTH: &str = "GV_NK_SingleMag_ScaleLength_1";
+    const HOST_ONLY: &str = "GV_NK_SingleMag_HostOnly";
+    const IS_RUIN: &str = "_Is_MagneticRuin";
+
+    /// What a client reports of a blue magnetic ruin, gadget 73045045, at first sight.
+    fn ruin_init(entity_id: u32) -> ClientAbilityInitFinishNotify {
+        let host_only = AbilityInvokeEntry {
+            entity_id,
+            ability_data: AbilityData::AbilityMetaGlobalFloatValue(scalar(HOST_ONLY, 0.0)),
+            ..AbilityInvokeEntry::default()
+        };
+
+        ClientAbilityInitFinishNotify {
+            entity_id,
+            invokes: vec![
+                batch(entity_id, &[(POLE, 2.0), (FIELD_TYPE, 0.0)]),
+                batch(entity_id, &[(SCALE_LENGTH, 1.0)]),
+                host_only,
+                global(entity_id, IS_RUIN),
+            ],
+            ..ClientAbilityInitFinishNotify::default()
+        }
+    }
+
+    /// The host's world with a ruin its client has initialised.
+    fn seen_ruin() -> (Harness, Entity, Entity) {
+        let mut harness = Harness::new();
+        let scene = harness.big_world();
+        harness.enter(OWNER, scene, Vec3::ZERO);
+        let ruin = harness.gadget(scene, OWNER);
+        let msg = ruin_init(harness.entity_id(ruin));
+        let ctx = harness.ctx(OWNER);
+        on_init_finish(&mut harness.world, &ctx, msg);
+        harness.clear_sent();
+
+        (harness, scene, ruin)
+    }
+
+    /// The value the state gives a client that sees the entity again.
+    fn synced(state: &AbilitySyncStateInfo, name: &str) -> Option<f32> {
+        let key = Some(ability_string::Type::Hash(key_hash(name).0.0));
+        let mut entries = state.dynamic_value_map.iter();
+        let entry = entries.find(|entry| entry.key.as_ref().is_some_and(|k| k.r#type == key))?;
+        match entry.value {
+            Some(ability_scalar_value_entry::Value::FloatValue(value)) => Some(value),
+            _ => None,
+        }
+    }
+
+    fn appear_state(info: SceneEntityInfo) -> AbilitySyncStateInfo {
+        info.entity_authority_info.unwrap().ability_info.unwrap()
+    }
+
+    #[test]
+    fn a_ruin_seen_again_carries_every_value_its_abilities_copied() {
+        let (harness, _, ruin) = seen_ruin();
+
+        let state = appear_state(build_entity_info(&harness.world, ruin));
+
+        assert!(state.is_inited);
+        let expected = [
+            (POLE, 2.0),
+            (FIELD_TYPE, 0.0),
+            (SCALE_LENGTH, 1.0),
+            (HOST_ONLY, 0.0),
+            (IS_RUIN, 1.0),
+        ];
+        for (name, value) in expected {
+            assert_eq!(synced(&state, name), Some(value), "{name}");
+        }
+        assert_eq!(state.dynamic_value_map.len(), expected.len());
+    }
+
+    #[test]
+    fn a_copied_value_changed_since_is_seen_again_as_changed() {
+        let (mut harness, _, ruin) = seen_ruin();
+        let mut switched = global(harness.entity_id(ruin), POLE);
+        switched.ability_data = AbilityData::AbilityMetaGlobalFloatValue(scalar(POLE, 1.0));
+        let msg = AbilityInvocationsNotify {
+            invokes: vec![switched],
+            ..AbilityInvocationsNotify::default()
+        };
+
+        harness.ability_invoke(OWNER, msg);
+
+        let state = appear_state(build_entity_info(&harness.world, ruin));
+        assert_eq!(synced(&state, POLE), Some(1.0));
+        assert_eq!(synced(&state, SCALE_LENGTH), Some(1.0));
+    }
+
+    #[test]
+    fn a_guest_who_comes_later_sees_the_ruin_as_the_host_does() {
+        let (mut harness, scene, ruin) = seen_ruin();
+        let host = appear_state(build_entity_info(&harness.world, ruin));
+
+        harness.enter(GUEST, scene, Vec3::ZERO);
+
+        let id = harness.entity_id(ruin);
+        let appears = harness.sent::<SceneEntityAppearNotify>();
+        let guest = appears
+            .into_iter()
+            .filter(|(to, _)| *to == Recipient::Player(GUEST))
+            .flat_map(|(_, notify)| notify.entity_list)
+            .find(|info| info.entity_id == id)
+            .map(appear_state)
+            .unwrap();
+        assert_eq!(guest, host);
+        assert_eq!(synced(&guest, FIELD_TYPE), Some(0.0));
+    }
+
+    #[test]
+    fn a_batch_never_writes_a_server_value() {
+        let (mut harness, _, ruin) = seen_ruin();
+        let id = harness.entity_id(ruin);
+        let key = "SGV_Test";
+        let mut named = scalar(key, 5.0);
+        named.key = Some(AbilityString {
+            r#type: Some(ability_string::Type::Str(key.to_owned())),
+            ..AbilityString::default()
+        });
+        let values = AbilityMetaBatchGlobalFloatValue {
+            value_list: vec![named, scalar(SCALE_LENGTH, 3.0)],
+            ..AbilityMetaBatchGlobalFloatValue::default()
+        };
+        let mut entry = batch(id, &[]);
+        entry.ability_data = AbilityData::AbilityMetaBatchGlobalFloatValue(values);
+
+        harness.ability_invoke(
+            OWNER,
+            AbilityInvocationsNotify {
+                invokes: vec![entry],
+                ..AbilityInvocationsNotify::default()
+            },
+        );
+
+        let state = appear_state(build_entity_info(&harness.world, ruin));
+        assert_eq!(synced(&state, key), None);
+        assert_eq!(synced(&state, SCALE_LENGTH), Some(3.0));
     }
 
     #[test]

@@ -77,6 +77,10 @@ fn handle_state(
         AbilityData::AbilityMetaGlobalFloatValue(value) => {
             set_global_value(world, entity, value).map(drop)
         }
+        AbilityData::AbilityMetaBatchGlobalFloatValue(batch) => batch
+            .value_list
+            .iter()
+            .try_for_each(|value| set_global_value(world, entity, value).map(drop)),
         AbilityData::AbilityMetaClearGlobalFloatValue(key) => {
             clear_global_value(world, entity, key)
         }

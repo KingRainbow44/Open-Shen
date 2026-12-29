@@ -650,10 +650,11 @@ Meta arguments the server handles, everything else is forward-only:
 | 20 `MetaTriggerElementReaction` | `AbilityMetaTriggerElementReaction` | 043 `record_reaction` |
 | 21 `MetaLoseHp` | `AbilityMetaLoseHp` | run the `LoseHP` action at `lose_hp_config_idx` of the modifier's parent instance, else its named config (fixed values only, no caster terms), through 045 |
 | 22 `MetaDurabilityIsZero` | `AbilityMetaDurabilityIsZero` | mark the modifier durability zero |
+| 27 `MetaBatchGlobalFloatValue` | `AbilityMetaBatchGlobalFloatValue` | row 7 for each value: post-3.4, what a `CopyGlobalValueList` or `SetGlobalValueListV2` wrote |
 
-Forward-only metas and arguments: 0, 2, 10, 12, 17, 23 to 49, and every action (50 to 66) and
-mixin (100 to 127) argument that arrives with `local_id == 0`. With a non-zero `local_id` the
-argument type only tells which `AbilityData` variant the entry carries.
+Forward-only metas and arguments: 0, 2, 10, 12, 17, 23 to 49 but 25 (045) and 27, and every
+action (50 to 66) and mixin (100 to 127) argument that arrives with `local_id == 0`. With a
+non-zero `local_id` the argument type only tells which `AbilityData` variant the entry carries.
 
 The payloads arrive already transcoded to base encoding by the gate and leave the same way;
 forwarded entries are sent as they arrived, and the gate re-encodes per receiver.
@@ -2296,3 +2297,13 @@ In-game checks live in `docs/CATALOGUE.md` under the feature each proves:
   invokes, combined or not, whatever its `securityLevel`. Official 3.4 cuts an entity that is no
   boss at 50, but gadgets of Nod-Krai send up to 57 to a 7.3 server, and the ones past the cut were
   lost. The cut stays to bound one notify. A co-op client still gets the whole notify, as before.
+- [12-26-2026] (20:45:00) On `feat/server-0114`, CMB-185: argument 27 is kept. The 7.3 client reports what
+  a `CopyGlobalValueList` or `SetGlobalValueListV2` wrote as one `AbilityMetaBatchGlobalFloatValue`,
+  its zeros too; the server knew no payload for it and only relayed it. The object still counted as
+  `Finished`, so the next `SceneEntityAppearNotify` said `is_inited` with a `dynamic_value_map` short
+  of those values, and the client runs no `onAdded` for an inited object. A magnetic ruin seen twice
+  offered no push. A single copy or set that changes nothing is never sent, so the map holds all the
+  client has. Not chosen: running the lists on the server too (their predicates and later changes
+  are the client's), and `is_inited` false once nobody views the object (its `onAdded` would run
+  again over a moved platform or a carried object, and official keeps the state). `GlobalValues`
+  still takes no `SGV_` key from a batch.

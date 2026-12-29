@@ -932,18 +932,27 @@ impl Harness {
 
     /// A monster seen by everyone in the scene, whose authority is `uid`'s peer.
     pub fn monster(&mut self, scene: Entity, uid: Uid) -> Entity {
+        self.seen_by_all(scene, uid, EntityCategory::Monster)
+    }
+
+    /// A gadget seen by everyone in the scene, whose authority is `uid`'s peer.
+    pub fn gadget(&mut self, scene: Entity, uid: Uid) -> Entity {
+        self.seen_by_all(scene, uid, EntityCategory::Gadget)
+    }
+
+    fn seen_by_all(&mut self, scene: Entity, uid: Uid, category: EntityCategory) -> Entity {
         let spec = SpawnSpec {
             scene,
-            category: EntityCategory::Monster,
+            category,
             transform: Transform::default(),
             visibility: Visibility::Always,
             authority: AuthorityRule::Owner(uid),
             id: SpawnId::Allocate,
         };
-        let monster = spawn_entities(&mut self.world, vec![(None, spec)], meet()).unwrap()[0];
+        let entity = spawn_entities(&mut self.world, vec![(None, spec)], meet()).unwrap()[0];
         self.tick();
 
-        monster
+        entity
     }
 
     /// A hidden party member of `uid` beside its current avatar.
