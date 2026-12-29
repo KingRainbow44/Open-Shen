@@ -254,7 +254,6 @@ fn dungeon_born_point(world: &World, scene_id: SceneId) -> Option<DummyPoint> {
     points.0.get(&scene_id).copied()
 }
 
-/// `tran_pos` and `tran_rot` when the point has them, else `pos` and `rot`.
 fn point(
     world: &World,
     scene_id: SceneId,
@@ -274,11 +273,9 @@ fn point(
     } else {
         scene_id
     };
-    if point.tran_pos == Vec3::ZERO {
-        Ok((target, point.pos, point.rot))
-    } else {
-        Ok((target, point.tran_pos, point.tran_rot))
-    }
+    let (pos, rot) = point.arrival();
+
+    Ok((target, pos, rot))
 }
 
 /// The last valid spot an entering player resumes at.

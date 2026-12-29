@@ -40,7 +40,7 @@ const FALLBACK_SCENE: SceneId = SceneId(3);
 #[derive(Clone, Debug, PartialEq)]
 pub struct EnterPlan {
     pub dungeon_id: DungeonId,
-    /// The entrance's scene and point, whose `tranPos` is where quit and a logout return to.
+    /// The entrance's scene and point, whose way out is where quit and a logout return to.
     pub entry_point: Option<(SceneId, PointId)>,
     /// Position and rotation to arrive at, else the scene's born point.
     pub arrival: Option<(Vec3, Vec3)>,
@@ -385,7 +385,7 @@ fn put_dungeon_type(world: &mut World, scene: Entity, id: DungeonId) {
     }
 }
 
-/// A scene point, its `tranPos` when set, becomes the run's way out and the owner's logout spot.
+/// A scene point's way out becomes the run's and the owner's logout spot.
 pub fn set_exit_point(
     world: &mut World,
     player: Entity,
@@ -416,7 +416,7 @@ pub(crate) fn save_return_point(world: &mut World, player: Entity, back: ReturnP
     set_return_location(world, player, back.scene_id, back.pos, back.rot);
 }
 
-/// The entrance's `tranPos` when given, else where the player stands.
+/// The entrance's way out when given, else where the player stands.
 fn return_point(
     world: &World,
     player: Entity,
@@ -424,17 +424,12 @@ fn return_point(
 ) -> Result<ReturnPoint, Retcode> {
     if let Some((scene_id, point_id)) = entry_point {
         let data = &world.resource::<GameData>().0;
-        let point = data
+        let (pos, rot) = data
             .scene()
             .points
             .get(&scene_id)
-            .and_then(|points| points.get(point_id))
+            .and_then(|points| points.way_out(point_id))
             .ok_or(Retcode::NOT_FOUND_CONFIG)?;
-        let (pos, rot) = if point.tran_pos == Vec3::ZERO {
-            (point.pos, point.rot)
-        } else {
-            (point.tran_pos, point.tran_rot)
-        };
 
         return Ok(ReturnPoint { scene_id, pos, rot });
     }

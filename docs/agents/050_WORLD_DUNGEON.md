@@ -323,7 +323,8 @@ row's `levelRevise` (official `DungeonScene` adds it to every group member's lev
 over (046 `reset_instance_groups`; slice B's persistent dungeons then `load_instance_groups` with
 the stored seeds),
 `set_team_override` per player when a `DungeonTeam` is given, store `ReturnPoint` on each player
-(its current scene position, or the entry point's `tranPos` when given, then also
+(its current scene position, or `ScenePoints::way_out` of the entry point when given: the
+`DungeonExit` that names it, else its own `tranPos`, or `pos` when that lies in the room, then also
 `set_return_location` so a logout returns there; not for a guest, whose saved spot stays the one
 in its own world, as official `recordMySceneInfo` records only the player's own scene), then
 `begin_transfer(TransferDest::Dungeon { .. }, DungeonEnter)` for each player, the requester first:
