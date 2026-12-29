@@ -50,7 +50,8 @@ the core's `ScriptLib` through `open-shen-script`'s binding API.
   `GadgetPlay` (0 for `GetGadgetPlayUidValue`), and `on_stage_changed`, the controller's
   `OnPlayStageChange` on `GadgetPlayStageChanged`. No 7.2 group carries a crucible config.
 - `src/gadget/vehicle.rs`: `CreateVehicle(context, uid, vehicle_id, pos, rot)`, world-gadget's
-  `create_player_vehicle` for a player in the frame's scene: the gadget id, or 0 for any refusal.
+  `create_player_vehicle` for a player in the frame's scene: the gadget id, or 0 for any refusal;
+  `GetPlayerVehicleType`, the type code of what the player rides, 0 on foot.
 - `src/hp.rs`: `SetGadgetHp`, `SetMonsterHp` (world-combat's `change_hp` by `ByLua`, -1 below
   `FLT_EPSILON`; a kill runs world-gadget's `die_by_script`), `GetGadgetHpPercent` (float, -1.0 on a miss), `GetMonsterHpPercent`,
   `GetMonsterHp` (both ceiled), `LockMonsterHp` and `UnlockMonsterHp` (the `Base` slot of

@@ -34,7 +34,6 @@ pub(super) fn install(lua: &Lua, lib: &Table) -> mlua::Result<()> {
     bind(lua, lib, "GetPlayerItemNum", get_player_item_num)?;
     bind(lua, lib, "IsPlayerTransmittable", is_player_transmittable)?;
     bind(lua, lib, "IsPlayerAllAvatarDie", is_player_all_avatar_die)?;
-    bind(lua, lib, "GetPlayerVehicleType", get_player_vehicle_type)?;
     bind(lua, lib, "UpdatePlayerValidPos", update_player_valid_pos)?;
     bind(lua, lib, "TransPlayerToPos", trans_player_to_pos)?;
     bind(lua, lib, "MovePlayerToPos", trans_player_to_pos)?;
@@ -174,13 +173,6 @@ fn is_player_all_avatar_die(cx: &mut ScriptCx, uid: u32) -> Result<bool, ScriptE
     });
 
     Ok(!alive)
-}
-
-/// Answers 0 off a vehicle, and no vehicle is built yet.
-fn get_player_vehicle_type(cx: &mut ScriptCx, uid: u32) -> Result<i64, ScriptError> {
-    scene_player(cx, uid)
-        .map(|_| 0)
-        .ok_or(ScriptError::NoPlayer(Uid(uid)))
 }
 
 /// Moves up to four players of the frame's scene, the n-th to the n-th spot around `pos`.
@@ -676,22 +668,6 @@ mod tests {
             harness.log(),
             ["7 true", "7 true", "7 false", "7 true", "7 true", "7 true"]
         );
-    }
-
-    #[test]
-    fn a_player_in_the_scene_rides_no_vehicle() {
-        let script = calls(&format!(
-            "Record(context, ScriptLib.GetPlayerVehicleType(context, {owner}))\n\
-             Record(context, ScriptLib.GetPlayerVehicleType(context, 99))",
-            owner = OWNER.0
-        ));
-        let mut harness = Harness::new(&[(7, &script)]);
-        let group = harness.load(7);
-        harness.notify(group);
-        harness.enter_owner();
-        harness.notify(group);
-
-        assert_eq!(harness.log(), ["7 -1", "7 -1", "7 0", "7 -1"]);
     }
 
     fn entity_id(harness: &Harness, entity: Entity) -> String {

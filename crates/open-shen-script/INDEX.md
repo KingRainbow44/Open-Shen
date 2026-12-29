@@ -88,7 +88,7 @@ unbound name.
   owner, with the group's block area), `MarkGroupLuaAction` (telemetry, `trace!`),
   `GetPlayerItemNum` (player-core's `item::count`, -1 for an id in no item table),
   `IsPlayerTransmittable` (in the scene and not entering), `IsPlayerAllAvatarDie` (world-combat's
-  `Life` over the scene team), `GetPlayerVehicleType` (0, no vehicle is built),
+  `Life` over the scene team),
   `UpdatePlayerValidPos` (world-scene's `set_last_valid`), `TransPlayerToPos` and `MovePlayerToPos`
   (world-scene's `begin_transfer` to four spots around `pos`, another scene only a world or room
   this world has spawned, saved or set as its main scene), the M6 uid and entity getters

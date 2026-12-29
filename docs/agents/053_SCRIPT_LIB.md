@@ -1389,8 +1389,8 @@ owner when in the scene (official `getHostPlayer`), else nobody (0 all the same)
   and a `pos` or `rot` without all three axes, as official.
 - `IsPlayerAllAvatarDie` is true for a player not in the frame's scene (official `findPlayer`),
   else whether no avatar of the player's scene team is `LIFE_ALIVE`; an avatar without a 042
-  `Life` yet counts as alive. `GetPlayerVehicleType` is -1 off the scene, else 0: no vehicle is
-  built, and official `getCurVehicleType` is 0 without one.
+  `Life` yet counts as alive. `GetPlayerVehicleType` is -1 off the scene, else the
+  type code of what the player rides, 0 on foot (script-world-gadget's).
 - `UpdatePlayerValidPos { uid, pos, rot }` is -1 for a missing field, a player not in the scene
   or entering one, a position outside the scene layout (official `isPosValid`) or a rotation
   outside -1 to 361; else 039's `set_last_valid` writes the player's last valid location. Official

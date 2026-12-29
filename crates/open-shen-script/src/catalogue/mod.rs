@@ -353,7 +353,7 @@ pub const CATALOGUE: &[CatalogueEntry] = catalogue! {
     "GetPlatformPointArray" Gadget GADGET Official M2 EmptyTable;
     "GetPlayerGroupVisionType" Player CORE Official M6 EmptyTable;
     "GetPlayerItemNum" Player CORE Official M2 MinusOne;
-    "GetPlayerVehicleType" Player CORE Official M2 MinusOne;
+    "GetPlayerVehicleType" Player GADGET Official M2 MinusOne;
     "GetPosByEntityId" Entity CORE Official M2 ZeroVector;
     "GetPotionDungeonAffixParams" Activity ACTIVITY Official M8 EmptyTable;
     "GetQuestState" Quest QUEST Official M5 MinusOne;
