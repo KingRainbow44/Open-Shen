@@ -18,15 +18,15 @@ use open_shen_resources::{
     ConstValueRow, ConstValues, CountRange, CurveInfo, CustomConfigRow, CustomSlotRow,
     DeshretObeliskRow, DropEntry, DropRow, DropTables, DungeonChallengeRow, DungeonTables,
     DynamicFloat, EntityAbility, EntityMultiPlayerRow, EnvAnimalGatherRow, ExplorationTables,
-    FrigidCostType, GadgetCombatProperty, GadgetConfigs, GadgetCurveInfo, GadgetCurveRow,
-    GadgetInteractRow, GadgetPropRow, GadgetRow, GadgetTables, GatherRow, GatherSaveType,
-    HomeTables, HpDrop, InteractAction, InteractCond, ItemTables, ItemUse, ItemUseOp, LevelBankRow,
-    LocalId, MaglevLineRow, MaterialRow, MaterialType, MonsterDropTagLimits,
-    MonsterRelationshipRow, MonsterRow, MonsterTables, MultiPlayerProp, NpcRow, NpcTables,
-    PathHash, PathHashIndex, PathHashRow, PhlogistonTarget, PlatformPoint, PointArray,
-    PropGrowCurve, RefreshCycleRow, RefreshPolicyRow, RefreshType, ReliquaryRow, ResourcePack,
-    ResourcesConfig, RotType, RouteFile, RouteWaypoint, ScenePointArrays, SceneRoute, SceneRoutes,
-    SceneRow, SceneTables, ServerBuffType, Site, Sites, SnezhnayaTrackCurveRow,
+    FrigidCostType, GadgetCombatProperty, GadgetConfigs, GadgetCurveInfo, GadgetCurvePathRow,
+    GadgetCurveRow, GadgetInteractRow, GadgetPropRow, GadgetRow, GadgetTables, GatherRow,
+    GatherSaveType, HomeTables, HpDrop, InteractAction, InteractCond, ItemTables, ItemUse,
+    ItemUseOp, LevelBankRow, LocalId, MaglevLineRow, MaterialRow, MaterialType,
+    MonsterDropTagLimits, MonsterRelationshipRow, MonsterRow, MonsterTables, MultiPlayerProp,
+    NpcRow, NpcTables, PathHash, PathHashIndex, PathHashRow, PhlogistonTarget, PlatformPoint,
+    PointArray, PropGrowCurve, RefreshCycleRow, RefreshPolicyRow, RefreshType, ReliquaryRow,
+    ResourcePack, ResourcesConfig, RotType, RouteFile, RouteWaypoint, ScenePointArrays, SceneRoute,
+    SceneRoutes, SceneRow, SceneTables, ServerBuffType, Site, Sites, SnezhnayaTrackCurveRow,
     SnezhnayaTrainOverallRow, SnezhnayaTrainPathRow, SnezhnayaTrainRideRow,
     SnezhnayaTrainStationRow, SnezhnayaTrainTables, SnezhnayaTrainTrackRow, SummonTag,
     Table as ResourceTable, TrueIceRow, VehicleConfig, VehicleStamina, VehicleType, WeaponRow,
@@ -152,6 +152,8 @@ pub(crate) const STATION_TRAIN: GadgetId = GadgetId(73094006);
 pub(crate) const STATION_TRAIN_CURVE_ROUTES: [u32; 2] = [371200008, 371200038];
 /// A scene 3 train curve: (150, 0, 150), then 20 m along z, then 20 m along x.
 pub(crate) const TRAIN_PATH: u32 = 371200099;
+/// `Server/GadgetCurves.json`'s, numbered as each scene numbers its own.
+pub(crate) const GADGET_CURVE: u32 = 10001;
 /// The curve after `TRAIN_PATH`, 20 m further along x.
 pub(crate) const TRAIN_PATH_ON: u32 = 371200100;
 pub(crate) const TRAIN_PATH_ON_THROUGH: u32 = 371200101;
@@ -770,6 +772,7 @@ fn gadget_tables() -> GadgetTables {
         curves: ResourceTable::from_rows("GadgetCurveExcelConfigData.json", vec![level_1_curve()])
             .unwrap(),
         snezhnaya_trains: snezhnaya_trains(),
+        curve_paths: ResourceTable::from_rows("GadgetCurves.json", vec![gadget_curve()]).unwrap(),
         deshret_obelisks: ResourceTable::from_rows(
             "DeshretObeliskArgumentExcelConfigData.json",
             vec![DeshretObeliskRow {
@@ -785,6 +788,20 @@ fn gadget_tables() -> GadgetTables {
         )
         .unwrap(),
         ..GadgetTables::default()
+    }
+}
+
+/// 40 m around a corner.
+fn gadget_curve() -> GadgetCurvePathRow {
+    GadgetCurvePathRow {
+        scene_id: BIG_WORLD,
+        curve_id: GADGET_CURVE,
+        points: vec![
+            Vec3::new(150.0, 0.0, 150.0),
+            Vec3::new(150.0, 0.0, 170.0),
+            Vec3::new(170.0, 0.0, 170.0),
+        ],
+        ..GadgetCurvePathRow::default()
     }
 }
 

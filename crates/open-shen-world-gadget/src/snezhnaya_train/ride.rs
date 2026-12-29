@@ -22,7 +22,7 @@ const MAX_OFF_RAIL_M: f32 = 5.0;
 pub(super) struct RailPlace {
     pub(super) route_id: u32,
     pub(super) point_index: u32,
-    progress: f32,
+    pub(super) progress: f32,
     pub(super) distance: f32,
 }
 
@@ -124,7 +124,7 @@ pub(super) fn nearest_place(
         .min_by(|near, far| near.distance.total_cmp(&far.distance))
 }
 
-fn nearest_on(route_id: u32, points: &[Vec3], pos: Vec3) -> Option<RailPlace> {
+pub(super) fn nearest_on(route_id: u32, points: &[Vec3], pos: Vec3) -> Option<RailPlace> {
     points
         .windows(2)
         .zip(0..)
@@ -192,7 +192,7 @@ pub(crate) fn shown_state(world: &World, train: Entity) -> Option<SnezhnayaTrain
     })
 }
 
-/// Where a train is on its lines, `None` for one without any.
+/// Where a train is on its lines, or another gadget on its curve. `None` where the pack has none.
 pub(super) fn running_place(
     world: &World,
     train: Entity,
@@ -200,14 +200,20 @@ pub(super) fn running_place(
 ) -> Option<RailPlace> {
     let scene_id = scene_id_of(world, world.get::<InScene>(train)?.scene)?;
     let pos = world.get::<Transform>(train)?.pos;
-    let trains = &world.resource::<GameData>().0.gadget().snezhnaya_trains;
+    let gadgets = world.resource::<GameData>().0.gadget();
     let route_ids: Vec<u32> = state
         .route_line_list
         .iter()
         .flat_map(|line| line.route_id_list.iter().copied())
         .collect();
 
-    nearest_place(trains, scene_id, &route_ids, pos)
+    let on_rails = nearest_place(&gadgets.snezhnaya_trains, scene_id, &route_ids, pos);
+
+    on_rails.or_else(|| {
+        let curve = gadgets.curve_paths.get((scene_id, state.route_id))?;
+
+        nearest_on(state.route_id, &curve.points, pos)
+    })
 }
 
 #[cfg(test)]

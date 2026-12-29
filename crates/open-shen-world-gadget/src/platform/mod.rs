@@ -31,6 +31,7 @@ use crate::error::GadgetError;
 use crate::gadget::Gadget;
 use crate::gadget::consts::GadgetType;
 use crate::platform::route::{Pose, SimRoute, Simulated, next_check_ms, simulate, temp_delay_ms};
+use crate::snezhnaya_train::curve;
 
 /// The most points a route holds.
 const MAX_ROUTE_POINTS: usize = 1000;
@@ -435,8 +436,12 @@ fn begin(world: &mut World, gadget: Entity, route: &SimRoute, notify_start: bool
     check_reach_and_stop(world, gadget, route, &simulated, false);
 }
 
-/// The platform stops where the simulation puts it.
+/// The platform stops where the simulation puts it, a gadget on a curve where it is.
 pub fn stop(world: &mut World, gadget: Entity) -> Result<(), GadgetError> {
+    if curve::stop_ride(world, gadget) {
+        return Ok(());
+    }
+
     let route = route(world, gadget)?;
     let now = scene_time(world, gadget);
     let at = pose(world, gadget);

@@ -1030,6 +1030,58 @@ fn train_curves_load_their_scene_and_points_by_route_id() {
 }
 
 #[test]
+fn a_gadget_curve_is_found_by_its_scene_and_id_and_may_lack_speeds() {
+    let rows = r#"[
+        {"sceneId": 2007, "curveId": 10001, "speeds": [1.0, 12.5], "points": [
+            {"x": 1.5, "y": 2.0, "z": 3.0}, {"x": 4.0, "z": 6.5}
+        ]},
+        {"sceneId": 20274, "curveId": 10001, "points": [{"x": 7.0}]}
+    ]"#;
+    let changes = [("Server/GadgetCurves.json", Some(rows))];
+    let pack = TempPack::new("gadget-curves", &changes);
+
+    let resources = pack.load_areas(&[Area::Gadget]).unwrap();
+
+    let curves = &resources.gadget().curve_paths;
+    let balloon = curves.get((SceneId(2007), 10001)).unwrap();
+    assert_eq!(
+        balloon.points,
+        [Vec3::new(1.5, 2.0, 3.0), Vec3::new(4.0, 0.0, 6.5)]
+    );
+    assert_eq!(balloon.speeds, [1.0, 12.5]);
+    let other = curves.get((SceneId(20274), 10001)).unwrap();
+    assert_eq!(other.points, [Vec3::new(7.0, 0.0, 0.0)]);
+    assert!(other.speeds.is_empty());
+}
+
+#[test]
+fn a_pack_without_gadget_curves_loads_them_empty() {
+    let pack = TempPack::new("no-gadget-curves", &[]);
+
+    let resources = pack.load_areas(&[Area::Gadget]).unwrap();
+
+    assert!(resources.gadget().curve_paths.is_empty());
+}
+
+#[test]
+fn a_bad_gadget_curve_row_closes_the_curves_alone() {
+    let unknown = r#"[{"sceneId": 2007, "curveId": 10001, "points": [], "loop": true}]"#;
+    let repeated = r#"[
+        {"sceneId": 2007, "curveId": 10001, "points": []},
+        {"sceneId": 2007, "curveId": 10001, "points": []}
+    ]"#;
+
+    for (name, rows) in [("curve-unknown", unknown), ("curve-repeated", repeated)] {
+        let changes = [("Server/GadgetCurves.json", Some(rows))];
+        let pack = TempPack::new(name, &changes);
+
+        let resources = pack.load_areas(&[Area::Gadget]).unwrap();
+
+        assert!(resources.gadget().curve_paths.is_empty(), "{name}");
+    }
+}
+
+#[test]
 fn a_train_curve_with_an_unknown_field_closes_the_train_alone() {
     let curve = r#"[{"id": 371200008, "sceneId": 3, "points": [], "groupId": 1}]"#;
     let point = r#"[{"id": 371200008, "sceneId": 3, "points": [{"x": 1.0, "w": 2.0}]}]"#;

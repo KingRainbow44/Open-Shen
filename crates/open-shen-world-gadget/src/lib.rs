@@ -107,6 +107,7 @@ fn build(r: &mut Registrar) {
         );
         schedule.add_systems(gadget::death::finish_stranded.in_set(Phase::World));
         schedule.add_systems(snezhnaya_train::station::follow_rides.in_set(Phase::World));
+        schedule.add_systems(snezhnaya_train::curve::follow_curves.in_set(Phase::World));
     });
 
     r.on_request(gadget::paint::on_load);

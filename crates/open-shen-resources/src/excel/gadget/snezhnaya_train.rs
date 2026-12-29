@@ -175,7 +175,9 @@ struct CurvePoint {
     z: f32,
 }
 
-fn curve_points<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Vec<Vec3>, D::Error> {
+pub(crate) fn curve_points<'de, D: Deserializer<'de>>(
+    deserializer: D,
+) -> Result<Vec<Vec3>, D::Error> {
     let points = Vec::<CurvePoint>::deserialize(deserializer)?;
 
     Ok(points
