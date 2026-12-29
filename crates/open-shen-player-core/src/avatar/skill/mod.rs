@@ -11,13 +11,14 @@ use open_shen_proto::game::{
     ProudSkillExtraLevelNotify, Retcode, UnlockAvatarTalentReq, UnlockAvatarTalentRsp,
 };
 use open_shen_resources::{AvatarSkillDepotRow, AvatarTables, TalentMixin, TalentType};
-use open_shen_types::{Guid, ItemCount, SkillDepotId, SkillId, Uid};
+use open_shen_types::{Guid, ItemCount, QuestId, SkillDepotId, SkillId, Uid};
 
 use super::level::MORA;
 use super::{AvatarCore, AvatarDepots, by_guid, info, props};
+use crate::basic::cond::{self, CondKey, CondKind};
 use crate::basic::open_state::OpenStateId;
 use crate::event::{PlayerEventKind, emit_player};
-use crate::item::{Cost, CostToken, check_cost, pay};
+use crate::item::{Cost, CostToken, check_cost, flush_item_notifies, pay};
 
 const ACTIVE_SKILL_MAX_LEVEL: &str = "CONST_VALUE_ACTIVE_SKILL_MAX_LEVEL";
 const OPEN_STATE_AVATAR_TALENT: OpenStateId = OpenStateId(4);
@@ -35,6 +36,7 @@ pub struct TalentId(pub u32);
 pub struct DepotState {
     pub skill_levels: BTreeMap<SkillId, u32>,
     pub talents: BTreeSet<TalentId>,
+    /// The special ones quests opened included, which the client lists apart.
     pub inherent_proud: BTreeSet<ProudSkillId>,
 }
 
@@ -408,6 +410,11 @@ pub fn unlock_constellations(
 pub fn unlock_talent(world: &mut World, plan: TalentPlan) {
     let TalentPlan { avatar, talent, cost } = plan;
     pay(world, cost);
+    // The client counts the items left as it hears of the unlock, for its red dot.
+    if let Some((player, _)) = owner_of(world, avatar) {
+        flush_item_notifies(world, player);
+    }
+
     add_talent(world, avatar, talent);
 }
 
@@ -752,6 +759,32 @@ pub(super) fn open_depot(
             state.inherent_proud.insert(proud);
         }
     }
+}
+
+/// The depot's special proud skills whose quests are all finished.
+pub(super) fn finished_special_prouds(
+    world: &World,
+    player: Entity,
+    tables: &AvatarTables,
+    depot: SkillDepotId,
+) -> Vec<ProudSkillId> {
+    let Some(row) = tables.skill_depots.get(depot) else {
+        return Vec::new();
+    };
+
+    let finished = |quest: &QuestId| {
+        let key = CondKey {
+            kind: CondKind::QuestFinished,
+            params: [quest.0, 0],
+        };
+        cond::eval(world, player, key)
+    };
+
+    row.special_proud_skill_opens
+        .iter()
+        .filter(|open| open.quest_ids.iter().all(finished))
+        .filter_map(|open| first_level(tables, open.proud_skill_group_id))
+        .collect()
 }
 
 pub(super) fn first_level(tables: &AvatarTables, group: u32) -> Option<ProudSkillId> {
@@ -1220,7 +1253,11 @@ mod tests {
             assert_eq!(count(&harness.world, player, CONSTELLATION), 0);
             let outbound = harness.world.resource_mut::<Outbox>().take();
             let kinds: Vec<_> = outbound.iter().map(|out| out.packet.kind()).collect();
-            assert_eq!(kinds.last(), Some(&MessageKind::AvatarUnlockTalentNotify));
+            let paid = [
+                MessageKind::StoreItemDelNotify,
+                MessageKind::AvatarUnlockTalentNotify,
+            ];
+            assert!(kinds.ends_with(&paid), "{kinds:?}");
             let notify = outbound.last().unwrap();
             assert_eq!(notify.to, Recipient::World { except: None });
             let unlocked = AvatarUnlockTalentNotify::try_from(notify.packet.clone()).unwrap();

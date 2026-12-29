@@ -12,7 +12,7 @@ use open_shen_resources::{
     AvatarPromoteRow, AvatarTables, ConstValues, ItemUseOp, MaterialRow, MaterialType, QualityType,
     reward,
 };
-use open_shen_types::{AvatarId, Guid, ItemCount, ItemId, ItemLimitType, RewardId};
+use open_shen_types::{AvatarId, Guid, ItemCount, ItemId, ItemLimitType, QuestId, RewardId};
 
 use super::{AvatarCore, AvatarDepots, by_guid, info, props, skill};
 use crate::basic::open_state::OpenStateId;
@@ -383,6 +383,32 @@ fn set_promote_level(world: &mut World, avatar: Entity, before: AvatarCore, prom
     emit_promoted(world, avatar, promote_level);
 }
 
+/// Opens the special proud skills that waited on `quest`, now finished.
+pub fn open_special_prouds(world: &mut World, player: Entity, quest: QuestId) {
+    let data = world.resource::<GameData>().0.clone();
+    for avatar in super::avatars(world, player) {
+        let depot = world
+            .get::<AvatarDepots>(avatar)
+            .and_then(|depots| data.avatar().skill_depots.get(depots.current));
+        if !depot.is_some_and(|row| row.waits_on(quest)) {
+            continue;
+        }
+
+        let proud_before = inherent_proud(world, avatar);
+        let extra_before = skill::extra_index_of(world, avatar);
+        super::open_depots(world, avatar, data.avatar());
+        if inherent_proud(world, avatar) == proud_before {
+            continue;
+        }
+
+        props::rebuild_talent(world, avatar);
+        info::write_scene_info(world, avatar);
+        send_proud_skill_change(world, avatar);
+        skill::notify_extra_levels(world, avatar, &extra_before);
+    }
+}
+
+/// The special ones included.
 pub(crate) fn inherent_proud(world: &World, avatar: Entity) -> Vec<u32> {
     world
         .get::<AvatarDepots>(avatar)
@@ -403,6 +429,7 @@ fn send_proud_skill_change(world: &mut World, avatar: Entity) {
     ) else {
         return;
     };
+    // The message has no special list: the client sorts these by each row's type.
     let notify = ProudSkillChangeNotify {
         proud_skill_list: inherent_proud(world, avatar),
         skill_depot_id: depot.0,
@@ -680,8 +707,8 @@ mod tests {
     use crate::avatar::{AddNotify, ObtainOutcome, WorldAvatarView, by_id, obtain};
     use crate::basic::props::{PlayerProp, set_prop};
     use crate::basic::testing::{
-        AVATAR_EXP_7_2, GEM, HEROS_WIT, Harness, NOW, ORE, OTHER_AVATAR, PROMOTE_REWARD, STELLA,
-        WANDERERS_ADVICE, avatar_tables, test_pack,
+        AVATAR_EXP_7_2, GEM, HEROS_WIT, Harness, NOW, ORE, OTHER_AVATAR, PROMOTE_REWARD,
+        SPECIAL_PROUD_QUEST, STELLA, WANDERERS_ADVICE, avatar_tables, test_pack,
     };
     use crate::item::{count, grant};
 
@@ -1019,6 +1046,29 @@ mod tests {
         assert!(harness.events().contains(&promoted));
         let scene = &harness.world.get::<AvatarSceneInfo>(avatar).unwrap().0;
         assert_eq!(scene.inherent_proud_skill_list, [903_101, 903_201]);
+    }
+
+    #[test]
+    fn a_finished_quest_opens_the_special_proud_skill_that_waited_on_it() {
+        let (mut harness, avatar, _) = with_avatar();
+        let player = harness.player;
+        harness.sent();
+        open_special_prouds(&mut harness.world, player, SPECIAL_PROUD_QUEST);
+        assert!(harness.sent().is_empty());
+
+        harness.finish_quest(SPECIAL_PROUD_QUEST.0);
+        open_special_prouds(&mut harness.world, player, SPECIAL_PROUD_QUEST);
+        open_special_prouds(&mut harness.world, player, SPECIAL_PROUD_QUEST);
+
+        let sent = harness.sent();
+        let [change] = &sent[..] else {
+            panic!("{sent:?}");
+        };
+        let change = ProudSkillChangeNotify::try_from(change.clone()).unwrap();
+        assert_eq!(change.proud_skill_list, [903_101, 903_501]);
+        let scene = &harness.world.get::<AvatarSceneInfo>(avatar).unwrap().0;
+        assert_eq!(scene.inherent_proud_skill_list, [903_101]);
+        assert_eq!(scene.special_proud_skill_list, [903_501]);
     }
 
     #[test]

@@ -37,6 +37,7 @@ use crate::excel::achievement::{
     PushTipsCodexRow, QuestCodexRow, ReliquaryCodexRow, ViewCodexRow, WeaponCodexRow,
 };
 use crate::excel::avatar::rename::{AvatarInappropriateNameRow, AvatarRenameRow};
+use crate::excel::avatar::training::TrainingGuideGlobalRow;
 use crate::excel::avatar::{
     AddProp, AvatarCostumeRow, AvatarCurveRow, AvatarExtraLevelRow, AvatarExtraPropRow,
     AvatarFlycloakRow, AvatarLevelRow, AvatarPromoteRow, AvatarReplaceCostumeRow, AvatarRow,
@@ -275,6 +276,7 @@ const EXCLUSIVE_RULE_OVERLAY: &str = "Server/ExclusiveRule.json";
 const GAMEPLAY_RECOMMENDATION_OVERLAY: &str = "Server/GameplayRecommendation.json";
 const AVATAR_INAPPROPRIATE_NAME_EXCEL: &str =
     "ExcelBinOutput/AvatarInappropriateNameExcelConfigData.json";
+const TRAINING_GUIDE_EXCEL: &str = "ExcelBinOutput/TrainingGuideGlobalExcelConfigData.json";
 /// Merged into one fetter list.
 const FETTER_EXCELS: [&str; 5] = [
     "ExcelBinOutput/FettersExcelConfigData.json",
@@ -618,6 +620,8 @@ pub struct AvatarTables {
     pub recommendations: Table<GameplayRecommendationRow>,
     /// Optional, server-only: without it a duplicate falls back to 7.2's rule.
     pub card_changes: Table<AvatarCardChangeRow>,
+    /// Optional: without it a level-up plan has the client's own default room.
+    pub training_guide: Table<TrainingGuideGlobalRow>,
 }
 
 #[derive(Debug, Default)]
@@ -1268,6 +1272,7 @@ impl AvatarTables {
             expeditions: load.read_table(EXPEDITION_EXCEL),
             renames: load.optional_table(AVATAR_RENAME_EXCEL),
             misc_renames: load.optional_table(MISC_RENAME_EXCEL),
+            training_guide: load.optional_table(TRAINING_GUIDE_EXCEL),
             inappropriate_names: load.optional_table(AVATAR_INAPPROPRIATE_NAME_EXCEL),
             exclusive_rules: load.optional_table(EXCLUSIVE_RULE_OVERLAY),
             recommendations: load.optional_table(GAMEPLAY_RECOMMENDATION_OVERLAY),
@@ -1309,6 +1314,7 @@ impl AvatarTables {
             self.expeditions.len(),
             self.renames.len(),
             self.misc_renames.len(),
+            self.training_guide.len(),
             self.inappropriate_names.len(),
             self.exclusive_rules.len(),
             self.recommendations.len(),

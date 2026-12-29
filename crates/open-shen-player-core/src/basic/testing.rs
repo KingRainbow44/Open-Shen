@@ -24,8 +24,8 @@ use open_shen_resources::{
     ReliquaryAffixRow, ReliquaryDecomposeRow, ReliquaryDustRules, ReliquaryLevelRow,
     ReliquaryMainPropRow, ReliquaryOfferPurchaseRow, ReliquaryOfferRules, ReliquaryRow,
     ReliquarySetRow, ResourcePack, RewardControlRow, RewardRow, RoundType, SpecialFurnitureType,
-    Table, TalentMixin, TalentType, TrialAvatarRow, TrialAvatarTemplateRow, TrialReliquaryRow,
-    WeaponLevelRow, WeaponPromoteRow, WeaponProp, WeaponRow, WeaponTables,
+    SpecialProudSkillOpen, Table, TalentMixin, TalentType, TrialAvatarRow, TrialAvatarTemplateRow,
+    TrialReliquaryRow, WeaponLevelRow, WeaponPromoteRow, WeaponProp, WeaponRow, WeaponTables,
 };
 use open_shen_types::{
     AvatarId, ClientSeq, DropId, ElementType, EquipType, FightProp, GadgetId, ItemCount, ItemId,
@@ -57,6 +57,8 @@ pub(crate) const AETHER_WIND_ABILITIES: [&str; 2] =
     ["Test_PlayerBoy_ExtraAttack_Wind", "Test_Player_UziExplode"];
 /// Made up, as are the depot ids below.
 pub(crate) const OTHER_AVATAR: AvatarId = AvatarId(10_000_901);
+/// `OTHER_AVATAR`'s depot and the wind depot open the special proud skill 903501 with it.
+pub(crate) const SPECIAL_PROUD_QUEST: QuestId = QuestId(90351);
 /// Made up, with an `initialWeapon` no weapon row has.
 pub(crate) const UNARMED_AVATAR: AvatarId = AvatarId(10_000_902);
 /// A normal avatar with the traveler's candidate depots, as 7.2's 10000117.
@@ -1767,6 +1769,11 @@ fn depot_rows() -> Vec<AvatarSkillDepotRow> {
         need_avatar_promote_level,
     };
 
+    let special_open = || SpecialProudSkillOpen {
+        proud_skill_group_id: 9035,
+        quest_ids: vec![SPECIAL_PROUD_QUEST],
+    };
+
     let other = AvatarSkillDepotRow {
         id: SkillDepotId(9003),
         skills: vec![SkillId(90031), SkillId(90032), SkillId(0), SkillId(0)],
@@ -1774,11 +1781,13 @@ fn depot_rows() -> Vec<AvatarSkillDepotRow> {
         energy_skill: SkillId(90033),
         talents: vec![TALENTS[0], TALENTS[1], TALENTS[2], 0, 0, 0],
         inherent_proud_skill_opens: vec![open(9031, 0), open(9032, 1)],
+        special_proud_skill_opens: vec![special_open()],
         ..Default::default()
     };
 
     let wind = AvatarSkillDepotRow {
         energy_skill: SkillId(90041),
+        special_proud_skill_opens: vec![special_open()],
         ..traveler(AETHER_WIND_DEPOT.0, 90011, "Test_AbilityGroup_Boy_Wind")
     };
 
@@ -1875,6 +1884,7 @@ fn proud_rows() -> Vec<ProudSkillRow> {
             effective_for_team: true,
             ..proud(903_301, 9033, 1)
         },
+        ProudSkillRow { proud_skill_type: 5, ..proud(903_501, 9035, 1) },
         proud(930_101, 9301, 1),
         ProudSkillRow {
             coin_cost: 125,

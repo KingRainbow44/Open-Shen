@@ -7,6 +7,7 @@ use open_shen_proto::game::{
     AvatarSkillInfo, AvatarSkillInfoNotify, AvatarType, EntityRendererChangedInfo, PropPair,
     PropValue, SceneAvatarInfo, SceneReliquaryInfo, SceneWeaponInfo, prop_value,
 };
+use open_shen_resources::ProudSkillRow;
 use open_shen_types::{EntityId, LifeState, SkillDepotId, SkillId};
 
 use super::{AvatarCore, AvatarDepots, DepotState, Roster, TrialAvatar, props};
@@ -77,6 +78,16 @@ pub fn avatar_info(world: &World, avatar: Entity) -> Option<AvatarInfo> {
     let guid = world.get::<ObjectGuid>(avatar)?.0;
     let depots = world.get::<AvatarDepots>(avatar);
     let depot = depots.and_then(AvatarDepots::current_state);
+    let data = world.get_resource::<GameData>();
+    let is_special = |proud: &u32| {
+        data.and_then(|data| data.0.avatar().proud_skills.get(*proud))
+            .is_some_and(ProudSkillRow::is_special)
+    };
+    let (special_proud_skill_list, inherent_proud_skill_list) =
+        super::inherent_proud(world, avatar)
+            .into_iter()
+            .partition(is_special);
+
     let mut info = AvatarInfo {
         avatar_id: avatar_id.0,
         guid: guid.0,
@@ -92,11 +103,8 @@ pub fn avatar_info(world: &World, avatar: Entity) -> Option<AvatarInfo> {
             .flat_map(|depot| &depot.skill_levels)
             .map(|(skill, level)| (skill.0, *level))
             .collect(),
-        inherent_proud_skill_list: depot
-            .into_iter()
-            .flat_map(|depot| &depot.inherent_proud)
-            .map(|proud| proud.0)
-            .collect(),
+        inherent_proud_skill_list,
+        special_proud_skill_list,
         talent_id_list: depot
             .into_iter()
             .flat_map(|depot| &depot.talents)
@@ -343,6 +351,10 @@ pub fn notify_all(world: &mut World, player: Entity) {
         Recipient::Player(uid),
         AvatarPriorityListNotify::default(),
     );
+
+    if let Some(plans) = super::training::plans_notify(world, player) {
+        send(world, Recipient::Player(uid), plans);
+    }
 }
 
 /// `AvatarSceneInfo` from the player-owned avatar components.
@@ -366,6 +378,7 @@ pub(crate) fn write_scene_info(world: &mut World, avatar: Entity) {
         talent_id_list: info.talent_id_list,
         core_proud_skill_level: info.core_proud_skill_level,
         inherent_proud_skill_list: info.inherent_proud_skill_list,
+        special_proud_skill_list: info.special_proud_skill_list,
         skill_level_map: info.skill_level_map,
         proud_skill_extra_level_map: info.proud_skill_extra_level_map,
         unlocked_skill_depot_id_list: info.unlocked_skill_depot_id_list,
@@ -515,7 +528,8 @@ mod tests {
         count, obtain, unlock_talent,
     };
     use crate::basic::testing::{
-        CONSTELLATION, DULL_BLADE, Harness, NOW, OTHER_AVATAR, TALENTS, TRAVELER_HP, TRIAL, UID,
+        CONSTELLATION, DULL_BLADE, Harness, NOW, OTHER_AVATAR, SPECIAL_PROUD_QUEST, TALENTS,
+        TRAVELER_HP, TRIAL, UID,
     };
     use crate::item::Weapon;
     use crate::proto::AvatarCompBin;
@@ -783,6 +797,35 @@ mod tests {
         assert_eq!(energy, 60.0);
         let attack = info.fight_prop_map[&FightProp::CurAttack.code()];
         assert!((attack - (17.808 + 23.245)).abs() < 1e-4, "{attack}");
+    }
+
+    #[test]
+    fn a_new_avatar_lists_the_special_proud_skill_of_a_finished_quest_apart() {
+        let mut harness = Harness::spawned();
+        harness.finish_quest(SPECIAL_PROUD_QUEST.0);
+
+        let avatar = obtain_other(&mut harness);
+        let info = avatar_info(&harness.world, avatar).unwrap();
+
+        assert_eq!(info.inherent_proud_skill_list, [903_101]);
+        assert_eq!(info.special_proud_skill_list, [903_501]);
+    }
+
+    #[test]
+    fn a_login_opens_the_special_proud_skill_of_a_quest_finished_long_ago() {
+        let mut harness = Harness::spawned();
+        obtain_other(&mut harness);
+        let registry = harness.registry.clone();
+        let envelope = registry.extract_player(&mut harness.world, UID).unwrap();
+
+        harness.finish_quest(SPECIAL_PROUD_QUEST.0);
+        let player = registry
+            .restore_player(&mut harness.world, UID, &envelope, WorldRole::Owner)
+            .unwrap();
+        let avatar = by_id(&harness.world, player, OTHER_AVATAR).unwrap();
+        let info = avatar_info(&harness.world, avatar).unwrap();
+
+        assert_eq!(info.special_proud_skill_list, [903_501]);
     }
 
     #[test]

@@ -16,14 +16,15 @@ use open_shen_resources::{
     ItemLimitRefresh, ItemUseOp, ItemUseTarget, Lang, LimitHpDebtsParams, LocalId, LocalTime,
     LogicType, MaterialType, MistTrialStatType, MixinKind, MixinParams, MonsterCategory, NameKind,
     NameMatch, OfferingActionType, Op, OpenStateCondType, OverlaySource, PackDir, PackError,
-    PathHash, PlayMode, PredicateKind, PredicateParams, Presence, QualityType, QuestCondType,
-    QuestContentType, QuestExecType, QuestTables, REACTION_DAMAGE_SUFFIX, RandomQuestFilterType,
-    RecipeType, RefreshType, ResourcePack, ResourcesConfig, RoleCombatLevelRow, RoleCombatTables,
-    RoutineType, SceneMpType, ScenePointKind, SceneRouteType, ServerBuffType, Site,
-    SpecialFurnitureType, StateListMode, StrengthenPointType, SubfieldEntityType, TalentMixin,
-    TalentType, Token, TypeName, VintageEventKind, VintageMarketEffectType, VintageTraderDemand,
-    WatcherPredicateType, WatcherTriggerType, WorldAreaAction, WorldAreaType, ZONE_AMBUSH_MONSTER,
-    ZONE_ANIMAL, key_hash, monster_base_props, read_rows,
+    PathHash, PlayMode, PredicateKind, PredicateParams, Presence, ProudSkillRow, QualityType,
+    QuestCondType, QuestContentType, QuestExecType, QuestTables, REACTION_DAMAGE_SUFFIX,
+    RandomQuestFilterType, RecipeType, RefreshType, ResourcePack, ResourcesConfig,
+    RoleCombatLevelRow, RoleCombatTables, RoutineType, SceneMpType, ScenePointKind, SceneRouteType,
+    ServerBuffType, Site, SpecialFurnitureType, StateListMode, StrengthenPointType,
+    SubfieldEntityType, TalentMixin, TalentType, Token, TypeName, VintageEventKind,
+    VintageMarketEffectType, VintageTraderDemand, WatcherPredicateType, WatcherTriggerType,
+    WorldAreaAction, WorldAreaType, ZONE_AMBUSH_MONSTER, ZONE_ANIMAL, key_hash, monster_base_props,
+    read_rows,
 };
 use open_shen_types::{
     AbilityHash, AvatarId, ChapterId, ConfigId, DropId, DungeonId, ElementType, EquipType,
@@ -4429,6 +4430,23 @@ fn the_real_pack_avatar_rows_match_the_7_2_data() {
         .map(|row| row.inherent_proud_skill_opens.len())
         .sum();
     assert_eq!(opens, by_client(&resources, 477, 485));
+
+    let guide = avatar.training_guide.get(1).unwrap();
+    assert_eq!(guide.max_plans, 4);
+
+    let special: Vec<_> = avatar
+        .skill_depots
+        .iter()
+        .flat_map(|row| &row.special_proud_skill_opens)
+        .collect();
+    assert_eq!(special.len(), 33);
+    for open in special {
+        let first = avatar
+            .proud_skills
+            .iter()
+            .find(|row| row.proud_skill_group_id == open.proud_skill_group_id);
+        assert!(first.is_some_and(ProudSkillRow::is_special), "{open:?}");
+    }
 
     assert!(
         avatar

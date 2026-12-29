@@ -1,8 +1,9 @@
 pub(crate) mod rename;
+pub(crate) mod training;
 
 use open_shen_types::{
-    AvatarId, DropId, ElementType, FightProp, ItemCount, ItemId, RewardId, SkillDepotId, SkillId,
-    WeaponType,
+    AvatarId, DropId, ElementType, FightProp, ItemCount, ItemId, QuestId, RewardId, SkillDepotId,
+    SkillId, WeaponType,
 };
 use serde::{Deserialize, Deserializer};
 
@@ -132,6 +133,9 @@ pub struct AvatarSkillDepotRow {
     pub talents: Vec<u32>,
     #[serde(deserialize_with = "proud_skill_opens")]
     pub inherent_proud_skill_opens: Vec<InherentProudSkillOpen>,
+    /// 7.2 and 7.3 scramble the key. Located by its values.
+    #[serde(alias = "LHFOOPMJHBN", deserialize_with = "special_proud_skill_opens")]
+    pub special_proud_skill_opens: Vec<SpecialProudSkillOpen>,
     #[serde(deserialize_with = "non_empty_names")]
     pub extra_abilities: Vec<String>,
     pub leader_talent: u32,
@@ -156,6 +160,13 @@ impl AvatarSkillDepotRow {
             .filter(|(skill, _)| skill.0 != 0)
             .collect()
     }
+
+    /// Whether a special proud skill opens once `quest` is finished.
+    pub fn waits_on(&self, quest: QuestId) -> bool {
+        self.special_proud_skill_opens
+            .iter()
+            .any(|open| open.quest_ids.contains(&quest))
+    }
 }
 
 /// `{"proudSkillGroupId": 222, "needAvatarPromoteLevel": 4}`.
@@ -172,6 +183,26 @@ fn proud_skill_opens<'de, D: Deserializer<'de>>(
 ) -> Result<Vec<InherentProudSkillOpen>, D::Error> {
     let mut opens = Vec::<InherentProudSkillOpen>::deserialize(deserializer)?;
     opens.retain(|open| open.proud_skill_group_id != 0);
+
+    Ok(opens)
+}
+
+/// `{"proudSkillGroupId": 8651, "IPCOMNMKAGB": [7469504]}`, opened by finished quests.
+#[derive(Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct SpecialProudSkillOpen {
+    pub proud_skill_group_id: u32,
+    /// The first key is 7.2's, the second 7.3's.
+    #[serde(alias = "HGNPCIHMABD", alias = "IPCOMNMKAGB")]
+    pub quest_ids: Vec<QuestId>,
+}
+
+/// Drops the `{}` padding, and any entry whose quests the pack doesn't name.
+fn special_proud_skill_opens<'de, D: Deserializer<'de>>(
+    deserializer: D,
+) -> Result<Vec<SpecialProudSkillOpen>, D::Error> {
+    let mut opens = Vec::<SpecialProudSkillOpen>::deserialize(deserializer)?;
+    opens.retain(|open| open.proud_skill_group_id != 0 && !open.quest_ids.is_empty());
 
     Ok(opens)
 }
@@ -470,11 +501,18 @@ pub struct ProudSkillRow {
 
 /// No 7.2 row has it.
 const PROUD_SKILL_CORE: u32 = 1;
+/// The rows `specialProudSkillOpens` names, and no others.
+const PROUD_SKILL_SPECIAL: u32 = 5;
 
 impl ProudSkillRow {
     /// It also reaches the owner's other scene team avatars.
     pub fn is_team_talent(&self) -> bool {
         self.proud_skill_type == PROUD_SKILL_CORE || self.effective_for_team
+    }
+
+    /// A quest opened it, and the client keeps it in a list of its own.
+    pub fn is_special(&self) -> bool {
+        self.proud_skill_type == PROUD_SKILL_SPECIAL
     }
 }
 
@@ -975,7 +1013,8 @@ mod tests {
                 "talents": [0, 0, 0, 0, 0, 0], "extraAbilities": ["", "Fixture_Ability", ""],
                 "inherentProudSkillOpens": [{"needAvatarPromoteLevel": 1, "proudSkillGroupId": 9921},
                                             {"proudSkillGroupId": 9923}, {}, {}, {}],
-                "LHFOOPMJHBN": [{}, {}]}"#,
+                "LHFOOPMJHBN": [{"HAMCONMOAJK": "SPECIAL_PROUD_SKILL_OPEN_CONDITION_TYPE_QUEST_FINISH",
+                                 "IPCOMNMKAGB": [990201], "proudSkillGroupId": 9951}, {}]}"#,
         )
         .unwrap();
 
@@ -993,6 +1032,11 @@ mod tests {
             .map(|open| (open.proud_skill_group_id, open.need_avatar_promote_level))
             .collect();
         assert_eq!(opens, [(9921, 1), (9923, 0)]);
+        let [special] = &row.special_proud_skill_opens[..] else {
+            panic!("{:?}", row.special_proud_skill_opens);
+        };
+        assert_eq!(special.proud_skill_group_id, 9951);
+        assert_eq!(special.quest_ids, [QuestId(990201)]);
         assert_eq!(row.leader_talent, 0);
     }
 

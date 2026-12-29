@@ -55,14 +55,14 @@ the avatar save part and the avatar login notifies.
 - `force/strengthen.rs`: `strengthen_point` (official `Avatar::getStrengthenPoint`: quality and
   level, weapon, worn artifacts and current depot skill levels from 017's strengthen rows) and
   `strengthen_point_data` (official `getDungeonStrengthenPointData` over a chosen team).
-- `info.rs`: `avatar_info` (prop map, fight props, life state, skill levels, inherent proud skills,
+- `info.rs`: `avatar_info` (prop map, fight props, life state, skill levels, inherent and, apart, special proud skills,
   talents, core proud skill level, extra skill levels, the `skill_map` charges of
   `ModifySkillPoint` merged with the cooldowns of the seam's `SkillCooldowns`, the worn trace effect and weapon skin, the focus flag and anim hash, equip guids, the
   `team_resonance_list` of team's `TeamResonances`, then the game's
   `WorldAvatarView` fill of the world-owned fields; its `life_state` read, alive without one),
   `avatar_data_notify` (team fields from
   `team::fill_avatar_data`, the renames), `notify_all` (the `AvatarDataNotify` burst part, trial avatars and mirrors after
-  the roster, then `AvatarWeaponSkinDataNotify`, then `AvatarExpeditionDataNotify`), the trial type and `trial_avatar_info`, `write_scene_info` for `AvatarSceneInfo` with its artifacts and
+  the roster, then `AvatarWeaponSkinDataNotify`, then `AvatarExpeditionDataNotify`, last the level-up plan), the trial type and `trial_avatar_info`, `write_scene_info` for `AvatarSceneInfo` with its artifacts and
   its weapon (gadget id from the weapon row, empty ability and renderer blocks),
   `level_prop_pair` (the `PROP_LEVEL` pair of `SceneEntityInfo.prop_list`), `send_changed_props`
   (`AvatarPropNotify` with the level, exp and promote level that changed), `WorldAvatarView` (the
@@ -75,7 +75,8 @@ the avatar save part and the avatar login notifies.
   from the quality's cost ratio, a feed that reaches the cap without one book refused),
   `upgrade_in_order` (both per item, the first refusal stopping the rest),
   `check_promote`, `promote` and the `AvatarPromoteReq` handler (official
-  `checkUpgradePromoteLevel` retcodes), `TakenPromoteRewards`, `take_promote_reward` with the
+  `checkUpgradePromoteLevel` retcodes), `open_special_prouds` (a finished quest's special proud
+  skills, sent in `ProudSkillChangeNotify`), `TakenPromoteRewards`, `take_promote_reward` with the
   `AvatarPromoteGetRewardReq` handler (official `takeAvatarPromoteReward`) and the pending
   promote reward list, `max_level`, `raise_to_level` (a card's initial level),
   `check_extra_level`, `extra_level` and the 7.2 `AvatarExtraLevelUpgradeReq` handler (levels 95
@@ -166,7 +167,8 @@ the avatar save part and the avatar login notifies.
   `getCurElementType` of any avatar entity, a copy included).
 - `skill/mod.rs`: `DepotState` (skill levels, unlocked talents, inherent proud skills),
   `ProudSkillId`, `TalentId`, `open_depot` (the skills and inherent proud skills a depot opens,
-  official `checkOpenSkillDepot`), `check_skill_upgrade` and `upgrade_skill` (which rebuilds
+  official `checkOpenSkillDepot`), `finished_special_prouds` (the special ones whose quests are
+  finished, which `open_depots` adds), `check_skill_upgrade` and `upgrade_skill` (which rebuilds
   `Talent`) with the `AvatarSkillUpgradeReq` handler (official `upgradeAvatarSkill`),
   `set_skill_levels_by_gm` (the depot's three `SkillLevels`, free, all or none),
   `check_unlock_talent` and `unlock_talent` with the
@@ -200,6 +202,8 @@ the avatar save part and the avatar login notifies.
   `AvatarChangeWeaponSkinReq` handler (formal avatars of the skin's `weaponType`,
   `WeaponSkinChanged` once per avatar on success, a guid listed twice counted once), and
   `weapon_skin_data`, the `AvatarWeaponSkinDataNotify` sent on unlock, on wear and in the burst.
+- `training.rs`: `TrainingPlans`, the Training Guide's level-up plan: the add, set and remove
+  handlers, each sending the whole plan, which the burst sends too.
 - `trial.rs`: Official trial avatars: `TrialId`, `TrialGrant` (main and granting sub quest, or
   `Activity`, reason 13, `MistTrial`, reason 4, `TrialAvatarActivity`, reason 2, `RoleCombat`, reason 0, `CrystalLink`, reason 7, `VintageHunting`, reason 12, `IrodoriMaster`, reason 8, or `InstableSpray`, reason 10, all never saved), `TrialAvatar`, `GrantMode`, `DelNotify`, `trial_avatars`,
   `grant` (official `setUpTrialAvatarInTeam` without the lock team: a fielded formal avatar of the

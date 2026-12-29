@@ -6,7 +6,7 @@ use open_shen_resources::{AvatarIdentityType, AvatarTables, WorldAreaType};
 use open_shen_types::{ElementType, Guid, SceneId, SceneType, SkillDepotId};
 
 use crate::avatar::trial::TrialAvatar;
-use crate::avatar::{AvatarCore, AvatarDepots, info, props};
+use crate::avatar::{AvatarDepots, info, open_depots, props};
 use crate::event::{PlayerEventKind, emit_player};
 use crate::scene_progress::is_area_unlocked;
 use crate::team::facts::WorldFacts;
@@ -134,21 +134,18 @@ impl DepotPlan {
 /// The caller zeroes the old element's energy first.
 pub fn change_element(world: &mut World, plan: DepotPlan) {
     let avatar = plan.avatar;
-    let (Some(mut depots), Some(core)) = (
-        world.get::<AvatarDepots>(avatar).cloned(),
-        world.get::<AvatarCore>(avatar).copied(),
-    ) else {
+    let Some(mut depots) = world.get::<AvatarDepots>(avatar).cloned() else {
         return;
     };
 
     let data = world.resource::<GameData>().0.clone();
     let old = depot_element(data.avatar(), depots.current);
     depots.current = plan.depot;
-    depots.open_current(data.avatar(), core.promote_level);
     world
         .entity_mut(avatar)
         .insert(depots)
         .remove::<SkillCooldowns>();
+    open_depots(world, avatar, data.avatar());
 
     props::rebuild_base(world, avatar);
     props::rebuild_talent(world, avatar);
@@ -166,6 +163,7 @@ pub fn change_element(world: &mut World, plan: DepotPlan) {
         entity_id: info::entity_id(world, avatar),
         skill_depot_id: plan.depot.0,
         proud_skill_list: avatar_info.inherent_proud_skill_list,
+        special_proud_skill_list: avatar_info.special_proud_skill_list,
         skill_level_map: avatar_info.skill_level_map,
         proud_skill_extra_level_map: avatar_info.proud_skill_extra_level_map,
         talent_id_list: avatar_info.talent_id_list,
@@ -245,7 +243,8 @@ mod tests {
     use crate::avatar::{AddNotify, WorldAvatarView, by_id, obtain};
     use crate::basic::born::set_born_data;
     use crate::basic::testing::{
-        AETHER, AETHER_TRIAL, AETHER_WIND_DEPOT, CAND_DEPOT_AVATAR, Harness, TALENTS, UID,
+        AETHER, AETHER_TRIAL, AETHER_WIND_DEPOT, CAND_DEPOT_AVATAR, Harness, SPECIAL_PROUD_QUEST,
+        TALENTS, UID,
     };
     use crate::scene_progress::tests::{DUNGEON, OTHER_WORLD, TEYVAT};
     use crate::scene_progress::unlock_area;
@@ -448,6 +447,32 @@ mod tests {
         assert_eq!(depots.current, AETHER_WIND_DEPOT);
         let again = check_change_trial_depot(&harness.world, player, AETHER_WIND_DEPOT);
         assert_eq!(again, Err(Retcode::SKILL_DEPOT_IS_THE_SAME));
+    }
+
+    /// The special proud skills of the wind depot its owner finished `SPECIAL_PROUD_QUEST` for.
+    fn wind_specials(harness: &mut Harness, avatar: Entity) -> Vec<u32> {
+        harness.finish_quest(SPECIAL_PROUD_QUEST.0);
+        let plan = check_change_element_to(&harness.world, harness.player, ElementType::Wind);
+        change_element(&mut harness.world, plan.unwrap());
+
+        info::avatar_info(&harness.world, avatar)
+            .unwrap()
+            .special_proud_skill_list
+    }
+
+    #[test]
+    fn only_the_player_s_own_traveler_opens_a_special_proud_skill_at_an_element_change() {
+        let (mut harness, avatar) = born();
+        let own = wind_specials(&mut harness, avatar);
+
+        let (mut harness, avatar) = born();
+        let grant = TrialGrant::Quest { main: MainQuestId(7037), quest: QuestId(703740) };
+        let lent = TrialAvatar { trial_id: AETHER_TRIAL, grant };
+        harness.world.entity_mut(avatar).insert(lent);
+        let lent = wind_specials(&mut harness, avatar);
+
+        assert_eq!(own, [903_501]);
+        assert!(lent.is_empty(), "{lent:?}");
     }
 
     #[test]

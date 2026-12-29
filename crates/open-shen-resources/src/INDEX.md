@@ -191,7 +191,8 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   with `AnimalCodexCountType` and its official codes, and the weapon, material, quest, view, push
   tip, books and reliquary (set and rank) codex rows.
 - `excel/activity/`: `ActivityTables` and the per-activity excel tables it loads; see its index.
-- `excel/avatar/mod.rs`: Avatar, skill depot (`skill_slots`, official `initSkillDepot`'s slots),
+- `excel/avatar/mod.rs`: Avatar, skill depot (`skill_slots`, official `initSkillDepot`'s slots, and
+  the `special_proud_skill_opens` quests open),
   skill
   (with its cooldown columns, 7.2's scrambled `shareCDID` and `needStore`), curve, level exp, promote (with its cost and
   level caps), costume, glider (`AvatarFlycloakRow`, its id under a scrambled key), proud skill (with its life effect type and params, and `is_team_talent` from `proudSkillType` and `effectiveForTeam`), talent (with `addProps`), 7.2 trace
@@ -204,6 +205,7 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
 - `excel/avatar/rename.rs`: 056's `AvatarRenameRow` (rename id, avatar, quest, item, pre-quest, and
   the server-only audit fail, reset and IP reset mails when the pack seeds them) and
   `AvatarInappropriateNameRow` (the renames a name is refused for), under their 7.2 scrambled keys.
+- `excel/avatar/training.rs`: `TrainingGuideGlobalRow`: how many characters a level-up plan holds.
 - `excel/char_master.rs`: Envisaged Echoes: `CharMasterLevelRow`, `CharMasterKeyRow` and
   `CharMasterOverallRow`.
 - `excel/craft.rs`: The craft area's cook recipe, cook bonus, compound, compound boost, forge,

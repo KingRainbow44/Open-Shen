@@ -148,6 +148,8 @@ fn announce_added(world: &mut World, player: Entity, avatar: Entity, guid: Guid)
 
 /// Builds the props and scene info, joins the roster and unlocks the avatar's pictures.
 fn register_avatar(world: &mut World, player: Entity, avatar: Entity, avatar_id: AvatarId) {
+    let data = world.resource::<GameData>().0.clone();
+    super::open_depots(world, avatar, data.avatar());
     props::rebuild_base(world, avatar);
     props::rebuild_equip(world, avatar);
     props::rebuild_talent(world, avatar);

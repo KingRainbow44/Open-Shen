@@ -205,9 +205,11 @@ archived story may follow from main 15046 too.
 
 ## Envisaged Echoes and the level-up plan
 
-Echoes are in 082 "Envisaged Echoes". The level-up plan is decoded and named, not built: a plan per
-character (character level, weapon level, talent levels where 0 is automatic, skills), at most 4
-(`TrainingGuideGlobalExcelConfigData` `CBMPPPNEOPF`), sent whole at login and on each change.
+Echoes are in 082 "Envisaged Echoes". The level-up plan (player-core `avatar/training.rs`, ACC-408)
+is a plan per character (character level, weapon level, talent levels where 0 is automatic), at most 4
+(`TrainingGuideGlobalExcelConfigData` `CBMPPPNEOPF`, 7.2's `ONPEHLJONLC`, 2 without the row), sent whole at login and on
+each change. (C) The page keeps nothing itself: only `AvatarTrainingPlanNotify` fills its list, and
+the replies are not read. The skill list may stay empty, the page then takes the character's own.
 
 ## Tests
 

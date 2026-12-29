@@ -12,6 +12,7 @@ use super::mirror::{MirrorAvatar, PendingGear, Removing, SnapshotKind};
 use super::props::extra::AvatarExtraProps;
 use super::rename::audit::RenameCooldown;
 use super::rename::{AvatarRename, AvatarRenames, RenameAudit};
+use super::training::TrainingPlans;
 use super::{
     AvatarCore, AvatarDepots, AvatarFashion, AvatarFetter, ChooseAvatar, CostumeId, DepotState,
     FlycloakId, PhotographPoseId, ProudSkillId, TakenPromoteRewards, TalentId, TraceEffectId,
@@ -57,6 +58,7 @@ fn changed(cx: &DirtyCx) -> bool {
         || changed_on_root::<ChooseAvatar>(cx)
         || changed_on_root::<AvatarRenames>(cx)
         || changed_on_root::<RenameCooldown>(cx)
+        || changed_on_root::<TrainingPlans>(cx)
         || changed_on_objects::<TrialAvatar>(cx)
         || changed_on_objects::<TakenPromoteRewards>(cx)
         || changed_on_objects::<AvatarFetter>(cx)
@@ -132,6 +134,7 @@ fn save(cx: &SaveCx, out: &mut Vec<u8>) -> Result<(), PartError> {
         .map(|(avatar, rename)| rename_to_bin(*avatar, rename))
         .collect();
     let rename_cooldown = cx.root().get::<RenameCooldown>().map(cooldown_to_bin);
+    let training_plans = cx.root().get::<TrainingPlans>();
     AvatarCompBin {
         avatars,
         costumes,
@@ -143,6 +146,9 @@ fn save(cx: &SaveCx, out: &mut Vec<u8>) -> Result<(), PartError> {
         renames,
         rename_cooldown,
         photograph_poses,
+        training_plans: training_plans
+            .map(TrainingPlans::to_bins)
+            .unwrap_or_default(),
         ..Default::default()
     }
     .encode(out);
@@ -187,6 +193,12 @@ fn load(cx: &mut LoadCx, bytes: &[u8]) -> Result<(), PartError> {
         let root = cx.root();
         let renames = bin.renames.into_iter().map(rename_from_bin).collect();
         cx.world().entity_mut(root).insert(AvatarRenames(renames));
+    }
+
+    if !bin.training_plans.is_empty() {
+        let root = cx.root();
+        let plans = TrainingPlans::from_bins(bin.training_plans);
+        cx.world().entity_mut(root).insert(plans);
     }
 
     if let Some(cooldown) = bin.rename_cooldown {

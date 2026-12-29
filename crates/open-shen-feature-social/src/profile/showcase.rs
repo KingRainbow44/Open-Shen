@@ -204,6 +204,7 @@ pub(crate) fn show_avatar_info(
         skill_depot_id: info.skill_depot_id,
         core_proud_skill_level: info.core_proud_skill_level,
         inherent_proud_skill_list: info.inherent_proud_skill_list,
+        special_proud_skill_list: info.special_proud_skill_list,
         skill_level_map: info.skill_level_map,
         proud_skill_extra_level_map: info.proud_skill_extra_level_map,
         equip_list: show_equips(world, avatar),

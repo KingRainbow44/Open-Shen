@@ -36,6 +36,7 @@ message AvatarCompBin
   field 8 renames AvatarRenameBin repeated
   field 9 rename_cooldown RenameCooldownBin implicit
   field 10 photograph_poses uint32 repeated
+  field 11 training_plans TrainingPlanBin repeated
 message AvatarRenameAuditBin
   field 1 name string implicit
   field 2 submit_time_ms fixed64 implicit
@@ -259,6 +260,11 @@ message TeamPresetBin
   field 1 avatars fixed64 repeated
   field 2 name string implicit
   field 3 last_current fixed64 implicit
+message TrainingPlanBin
+  field 1 avatar_id uint32 implicit
+  field 2 avatar_level uint32 implicit
+  field 3 weapon_level uint32 implicit
+  field 4 skill_levels uint32 repeated
 message TrialAvatarBin
   field 1 guid fixed64 implicit
   field 2 trial_id uint32 implicit

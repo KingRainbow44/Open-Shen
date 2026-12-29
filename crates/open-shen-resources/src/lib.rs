@@ -269,6 +269,7 @@ pub use excel::activity::{
     VintagePresentRow, VintageTraderDemand,
 };
 pub use excel::avatar::rename::{AvatarInappropriateNameRow, AvatarRenameRow};
+pub use excel::avatar::training::TrainingGuideGlobalRow;
 pub use excel::avatar::{
     AddProp, AvatarCostumeRow, AvatarCurveRow, AvatarExtraLevelRow, AvatarExtraPropRow,
     AvatarFlycloakRow, AvatarIdentityType, AvatarLevelRow, AvatarPromoteRow,
@@ -276,8 +277,8 @@ pub use excel::avatar::{
     AvatarTraceEffectRow, AvatarUseType, AvatarWeaponSkinRow, CurveInfo, ExpeditionOpenCond,
     ExpeditionOpenCondType, ExpeditionRow, ExpeditionTimeReward, ExtraProp, FetterCardRow,
     FetterCond, FetterCondType, FetterLevelRow, FetterRow, InherentProudSkillOpen, PropGrowCurve,
-    ProudSkillRow, QualityType, SpecialEnergyType, TrialAvatarRow, TrialAvatarTemplateRow,
-    TrialReliquaryRow,
+    ProudSkillRow, QualityType, SpecialEnergyType, SpecialProudSkillOpen, TrialAvatarRow,
+    TrialAvatarTemplateRow, TrialReliquaryRow,
 };
 pub use excel::char_master::{CharMasterKeyRow, CharMasterLevelRow, CharMasterOverallRow};
 pub use excel::craft::{

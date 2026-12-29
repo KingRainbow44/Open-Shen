@@ -15,6 +15,7 @@ mod recommend;
 pub mod rename;
 pub(crate) mod skill;
 mod skin;
+mod training;
 pub mod trial;
 
 use std::collections::BTreeMap;
@@ -36,8 +37,8 @@ pub(crate) use info::{scene_relic, scene_weapon, write_scene_info};
 pub(crate) use level::inherent_proud;
 pub use level::{
     AvatarExpOutcome, ExtraLevelPlan, GmLevelError, PromotePlan, TakenPromoteRewards, UpgradePlan,
-    add_exp, check_extra_level, check_promote, check_upgrade, extra_level, max_level, promote,
-    set_level_by_gm, take_promote_reward, upgrade, upgrade_in_order,
+    add_exp, check_extra_level, check_promote, check_upgrade, extra_level, max_level,
+    open_special_prouds, promote, set_level_by_gm, take_promote_reward, upgrade, upgrade_in_order,
 };
 pub(crate) use obtain::gain_from_card;
 pub use obtain::{
@@ -204,6 +205,9 @@ pub(crate) fn register(registrar: &mut Registrar) {
     registrar.on_request(recommend::on_get_avatar_recommendation);
     registrar.on_request(recommend::on_get_reliquary_recommendation);
     registrar.on_request(rename::on_item_rename);
+    registrar.on_request(training::on_add_plan);
+    registrar.on_request(training::on_remove_plan);
+    registrar.on_request(training::on_set_plan);
     registrar.on_request(skin::on_avatar_change_trace_effect);
     registrar.on_request(skin::on_avatar_change_weapon_skin);
     registrar.react(|schedule| {
@@ -262,6 +266,14 @@ pub(super) fn open_depots(world: &mut World, avatar: Entity, tables: &AvatarTabl
 
     let mut opened = depots.clone();
     opened.open_current(tables, core.promote_level);
+    let lent = world.get::<TrialAvatar>(avatar).is_some();
+    // A lent avatar keeps its trial row's skills, whatever its player finished.
+    if let Some((player, _)) = owner_of(world, avatar).filter(|_| !lent) {
+        let special = skill::finished_special_prouds(world, player, tables, opened.current);
+        let state = opened.depots.entry(opened.current).or_default();
+        state.inherent_proud.extend(special);
+    }
+
     if world.get::<AvatarDepots>(avatar) != Some(&opened) {
         world.entity_mut(avatar).insert(opened);
     }
