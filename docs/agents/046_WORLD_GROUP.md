@@ -865,13 +865,18 @@ the suites; `cleanBin` forgets the list. A change to `GroupMembers` dirties the 
 monster created or removed after a periodic save is saved again. A monster's `dropped_hp_percent` is not saved (049).
 
 Extra suites: `add_extra_suite` creates the suite's members and triggers without removing
-anything, and the main suite added again forgets its `GroupRecords::dead` first, so a script brings
-back what it killed (one-offs stay away); `remove_extra_suite` removes members and triggers that no other active suite holds,
-silently; `kill_extra_suite` does the same with `RemoveMode::KillIfAlive` (die events raised, no
+anything, and forgets that suite's `GroupRecords::dead` first, so a script brings
+back what it killed (one-offs stay away); `remove_extra_suite` removes every member and trigger the suite lists, silently,
+those another active suite or the main one lists too, and a current-suite member it takes is recorded as dead. The
+triggers and regions the main suite lists stay, unless it is the one removed: official takes them, but the waves of
+older packs list them and would leave the group deaf. `kill_extra_suite` does the same with `RemoveMode::KillIfAlive` (die events raised, no
 drops), which kills monsters and gadgets, those without HP too. Regions and NPCs leave silently in
-both, as official gives them a bare vision die. `go_to_suite` is the official rand-suite variant: when `n` is
-the current suite it drops and re-adds that suite's triggers and recreates its missing members;
-otherwise it is `set_suite(n, Keep)` without `GROUP_WILL_REFRESH`.
+both, as official gives them a bare vision die. `go_to_suite` is no refresh: it drops
+the triggers suite `n` lacks, forgets the deaths of what `n` lists, creates what is missing and moves the index. Members,
+variables, challenges and tides stay, and no event is raised. It refuses random groups and the current suite, as official
+`goToGroupSuite`. Official refuses groups without an `end_suite` too, but in play the few such groups that call it
+(133313079, 133314271) swap all their members, and some 570 groups of older packs do so. They get `set_suite(n, Keep)`
+without `GROUP_WILL_REFRESH`, as before.
 
 ### Spawning members (`spawn.rs`)
 
@@ -2927,3 +2932,10 @@ In-game checks live in `docs/CATALOGUE.md` under the feature each proves:
   to be members of one group. Param3 is the group's id, which the
   pack's `V3_0/DeathZoneObservation` prints. Tests seen passing on the first run, there was no handler to
   see fail. Not run in the game.
+- [12-29-2026] (02:50:00) On `fix/s17-bosses` (WLD-126, WLD-471): `go_to_suite` and the suite removals follow official
+  `goToGroupSuite`, `removeExtraGroupSuite` and `killExtraGroupSuite`, see "Extra suites". The scripts agree: all but
+  eight of some 1,500 calls of `GoToGroupSuite` stand in groups with an `end_suite`, their editor calls it a change of the group's
+  progress, 16 groups wake, kill or move a member the new suite doesn't list behind the call (133008048), and 71 calls
+  remove the suite their group starts with. Before, `go_to_suite` cleaned the group and reset its variables, and a removal
+  spared what the main suite listed. Two things stay as before, for older packs and for what play shows: the refresh of a
+  group without an `end_suite`, and the main suite's triggers and regions through a removal. Tests replaced where they pinned that. Not run in the game.

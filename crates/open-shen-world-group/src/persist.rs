@@ -473,6 +473,7 @@ mod tests {
     use crate::load::{UnloadReason, unload_group};
     use crate::proto::SCHEMA_LOCK;
     use crate::spawn::RemoveMode;
+    use crate::suite::{ChestRecords, set_suite};
     use crate::testing::{BIG_WORLD, Harness, OWNER, Setup};
 
     const GROUP: &str = r#"
@@ -759,7 +760,7 @@ suites = { { monsters = { 1 }, rand_weight = 100 }, { monsters = { 2, 3 }, rand_
         let mut harness = Harness::new(setup);
         let scene = harness.big_world();
         let group = harness.load(scene, 7);
-        crate::suite::go_to_suite(&mut harness.world, group, 2).unwrap();
+        set_suite(&mut harness.world, group, 2, ChestRecords::Keep).unwrap();
         harness.settle();
 
         assert!(harness.member(group, MemberKind::Monster, 1).is_none());
@@ -767,7 +768,7 @@ suites = { { monsters = { 1 }, rand_weight = 100 }, { monsters = { 2, 3 }, rand_
         assert!(records.dead.is_empty());
         unload(&mut harness, group);
         let group = harness.load(scene, 7);
-        crate::suite::go_to_suite(&mut harness.world, group, 1).unwrap();
+        set_suite(&mut harness.world, group, 1, ChestRecords::Keep).unwrap();
         assert!(harness.member(group, MemberKind::Monster, 1).is_some());
     }
 

@@ -23,8 +23,6 @@ pub struct TriggerTable {
 #[derive(Debug)]
 pub struct TriggerSlot {
     pub script: Arc<TriggerScript>,
-    /// Suites that hold it.
-    pub suites: BTreeSet<u32>,
     pub count: u32,
 }
 
@@ -51,10 +49,9 @@ impl TriggerTable {
         self.slots.is_empty()
     }
 
-    /// A second suite holding the trigger only adds itself to `suites`.
-    pub(crate) fn add(&mut self, script: &TriggerScript, suite: u32, count: u32) {
-        if let Some(slot) = self.slots.get_mut(&script.name) {
-            slot.suites.insert(suite);
+    /// A trigger another suite already brought keeps its count.
+    pub(crate) fn add(&mut self, script: &TriggerScript, count: u32) {
+        if self.slots.contains_key(&script.name) {
             return;
         }
 
@@ -77,47 +74,12 @@ impl TriggerTable {
             }
         }
 
-        let slot = TriggerSlot {
-            script: Arc::new(script.clone()),
-            suites: BTreeSet::from([suite]),
-            count,
-        };
+        let slot = TriggerSlot { script: Arc::new(script.clone()), count };
 
         self.slots.insert(script.name.clone(), slot);
     }
 
-    /// Drops `suite` from every slot.
-    ///
-    /// A slot no suite holds any more goes.
-    pub(crate) fn remove_suite(&mut self, suite: u32) {
-        let mut gone = Vec::new();
-        for (name, slot) in &mut self.slots {
-            slot.suites.remove(&suite);
-            if slot.suites.is_empty() {
-                gone.push(name.clone());
-            }
-        }
-
-        for name in gone {
-            self.remove(&name);
-        }
-    }
-
-    /// Deletes triggers by name, so a default one `keep` refuses stops being held.
-    pub(crate) fn drop_defaults(&mut self, keep: impl Fn(&str) -> bool) {
-        let mut gone = Vec::new();
-        for (name, slot) in &mut self.slots {
-            if !keep(name) && slot.suites.remove(&NO_SUITE) && slot.suites.is_empty() {
-                gone.push(name.clone());
-            }
-        }
-
-        for name in gone {
-            self.remove(&name);
-        }
-    }
-
-    /// Deletes a trigger by name, whichever suites hold it.
+    /// Deletes a trigger by name.
     pub(crate) fn delete(&mut self, name: &str) {
         self.remove(name);
     }
@@ -182,13 +144,10 @@ pub fn add_default_trigger(world: &mut World, group: Entity, name: &str) -> Resu
         return Err(GroupError::TriggerExists { group: group_id, name: name.to_owned() });
     }
 
-    table.add(&script, NO_SUITE, 0);
+    table.add(&script, 0);
 
     Ok(())
 }
-
-/// The suite a default trigger is held by: none, so it goes only by name (`drop_defaults`).
-const NO_SUITE: u32 = 0;
 
 /// Whether the event matches a trigger or region source.
 pub(crate) fn matches_source(kind: EventType, source: &str, evt: &ScriptEvent) -> bool {

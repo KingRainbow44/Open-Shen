@@ -26,6 +26,10 @@ pub enum GroupError {
     SameFlowSuite { group: GroupId, suite: u32 },
     #[error("group {0} has random suites or no end suite, so it cannot go back")]
     NoGoingBack(GroupId),
+    #[error("group {group} is already in suite {suite}")]
+    SameSuite { group: GroupId, suite: u32 },
+    #[error("group {0} has random suites, so it goes to none by index")]
+    RandomSuites(GroupId),
     #[error("group {group}: variable {name} is not declared")]
     NoSuchVariable { group: GroupId, name: String },
     #[error("group {group}: variable {name} already exists")]

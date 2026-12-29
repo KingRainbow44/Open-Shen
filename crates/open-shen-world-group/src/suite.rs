@@ -6,8 +6,9 @@ use open_shen_lua::{
     SubFlowType, SuiteDiskScript, SuiteScript,
 };
 use open_shen_types::{ConfigId, GroupId};
-use tracing::warn;
+use tracing::{debug, warn};
 
+use crate::api::remove_by_config;
 use crate::challenge::FinishReason;
 use crate::consts::{EventType, FlowSuitePolicy};
 use crate::error::GroupError;
@@ -455,7 +456,7 @@ fn add_triggers(world: &mut World, group: Entity, script: &GroupScript, suite: u
             .and_then(|mut records| records.trigger_counts.remove(&trigger.config_id))
             .unwrap_or_default();
         if let Some(mut table) = world.get_mut::<TriggerTable>(group) {
-            table.add(trigger, suite, count);
+            table.add(trigger, count);
         }
     }
 }
@@ -491,26 +492,38 @@ fn member_source(
 
 /// Adds a suite beside the main one.
 ///
-/// The main suite added again brings back its dead, but not its one-offs.
+/// Its dead come back, but not its one-offs.
 pub fn add_extra_suite(world: &mut World, group: Entity, suite: u32) -> Result<(), GroupError> {
-    let (script, state) = script_and_state(world, group)?;
+    let (script, _) = script_and_state(world, group)?;
     check_suite(&script, suite)?;
-    if suite == state.main
-        && let Some(mut records) = world.get_mut::<GroupRecords>(group)
-    {
-        records.dead.clear();
-    }
-
     if let Some(mut state) = world.get_mut::<SuiteState>(group) {
         state.extra.insert(suite);
     }
 
+    forget_deaths(world, group, &script, suite);
     create(world, group, suite);
     notify_suite(world, group);
 
     Ok(())
 }
 
+/// Forgets the deaths of a suite's monsters and gadgets, one-offs aside.
+fn forget_deaths(world: &mut World, group: Entity, script: &GroupScript, suite: u32) {
+    let Some(suite) = suite_script(script, suite) else {
+        return;
+    };
+    let Some(mut records) = world.get_mut::<GroupRecords>(group) else {
+        return;
+    };
+
+    records.dead.retain(|(kind, config)| match kind {
+        MemberKind::Monster => !suite.monsters.contains(config),
+        MemberKind::Gadget => !suite.gadgets.contains(config),
+        MemberKind::Region | MemberKind::Npc => true,
+    });
+}
+
+/// Removes a suite's members and triggers, the main suite too.
 pub fn remove_extra_suite(world: &mut World, group: Entity, suite: u32) -> Result<(), GroupError> {
     drop_extra_suite(world, group, suite, RemoveMode::Silent)
 }
@@ -520,18 +533,17 @@ pub fn kill_extra_suite(world: &mut World, group: Entity, suite: u32) -> Result<
     drop_extra_suite(world, group, suite, RemoveMode::KillIfAlive)
 }
 
-/// Drops what no other active suite holds.
+/// Drops all a suite lists, whichever other suite lists it too.
 ///
-/// Regions and NPCs go silently whatever `mode` says.
+/// Regions and NPCs go silently whatever `mode` says. The main suite keeps its rules and regions.
 fn drop_extra_suite(
     world: &mut World,
     group: Entity,
     suite: u32,
     mode: RemoveMode,
 ) -> Result<(), GroupError> {
-    let (script, mut state) = script_and_state(world, group)?;
+    let (script, state) = script_and_state(world, group)?;
     check_suite(&script, suite)?;
-    state.extra.remove(&suite);
     if let Some(mut held) = world.get_mut::<SuiteState>(group) {
         held.extra.remove(&suite);
     }
@@ -540,38 +552,30 @@ fn drop_extra_suite(
         return Ok(());
     };
 
+    // Official takes these too, but waves of older packs list the main suite's.
+    let main = suite_script(&script, state.main).filter(|_| suite != state.main);
+    let keeps_rule = |name: &String| main.is_some_and(|main| main.triggers.contains(name));
+    let keeps_region = |config: &ConfigId| main.is_some_and(|main| main.regions.contains(config));
+
     if let Some(mut table) = world.get_mut::<TriggerTable>(group) {
-        table.remove_suite(suite);
-        table.drop_defaults(|name| !dropped.triggers.iter().any(|listed| listed == name));
+        for trigger in dropped.triggers.iter().filter(|name| !keeps_rule(name)) {
+            table.delete(trigger);
+        }
     }
 
-    let still_held = held_members(&script, &state);
     let lists = [
-        (MemberKind::Monster, &dropped.monsters),
-        (MemberKind::Gadget, &dropped.gadgets),
-        (MemberKind::Region, &dropped.regions),
-        (MemberKind::Npc, &dropped.npcs),
+        (MemberKind::Monster, &dropped.monsters, mode),
+        (MemberKind::Gadget, &dropped.gadgets, mode),
+        (MemberKind::Region, &dropped.regions, RemoveMode::Silent),
+        (MemberKind::Npc, &dropped.npcs, RemoveMode::Silent),
     ];
-    for (kind, configs) in lists {
+    for (kind, configs, mode) in lists {
         for config in configs {
-            if still_held.contains(&(kind, *config)) {
+            if kind == MemberKind::Region && keeps_region(config) {
                 continue;
             }
 
-            let Some(entity) = world
-                .get::<GroupMembers>(group)
-                .and_then(|members| members.get(kind, *config))
-            else {
-                continue;
-            };
-
-            let member_mode = if matches!(kind, MemberKind::Region | MemberKind::Npc) {
-                RemoveMode::Silent
-            } else {
-                mode
-            };
-
-            remove_member(world, entity, member_mode);
+            remove_by_config(world, group, kind, *config, mode);
         }
     }
 
@@ -580,20 +584,41 @@ fn drop_extra_suite(
     Ok(())
 }
 
-/// The current suite is re-armed, another one set without will-refresh.
+/// Goes on to another suite, never to the current one.
+///
+/// What stands stays, the variables too: only the triggers change and what's missing is created.
 pub fn go_to_suite(world: &mut World, group: Entity, suite: u32) -> Result<(), GroupError> {
     let (script, state) = script_and_state(world, group)?;
-    check_suite(&script, suite)?;
+    let next = suite_script(&script, suite).ok_or_else(|| no_such_suite(script.id, suite))?;
     if suite == state.main {
-        if let Some(mut table) = world.get_mut::<TriggerTable>(group) {
-            table.remove_suite(suite);
-        }
-        create(world, group, suite);
+        return Err(GroupError::SameSuite { group: script.id, suite });
+    }
+    if script.init_config.rand_suite {
+        return Err(GroupError::RandomSuites(script.id));
+    }
 
+    // Official 3.4 refuses here, but in play these groups swap all their members.
+    if script.init_config.end_suite == 0 {
+        debug!(
+            "group {} has no end suite, refreshed to suite {suite}",
+            script.id
+        );
+        finish_refresh(world, group, suite, ChestRecords::Keep);
         return Ok(());
     }
 
-    finish_refresh(world, group, suite, ChestRecords::Keep);
+    if let Some(mut table) = world.get_mut::<TriggerTable>(group) {
+        table.retain(|name| next.triggers.iter().any(|listed| listed == name));
+    }
+
+    if let Some(mut state) = world.get_mut::<SuiteState>(group) {
+        state.main = suite;
+        state.extra.clear();
+    }
+
+    forget_deaths(world, group, &script, suite);
+    create(world, group, suite);
+    notify_suite(world, group);
 
     Ok(())
 }
@@ -949,22 +974,6 @@ fn drop_flow_members(
             remove_member(world, entity, mode);
         }
     }
-}
-
-fn held_members(script: &GroupScript, state: &SuiteState) -> BTreeSet<(MemberKind, ConfigId)> {
-    let mut held = BTreeSet::new();
-    for suite in std::iter::once(state.main).chain(state.extra.iter().copied()) {
-        let Some(config) = suite_script(script, suite) else {
-            continue;
-        };
-
-        held.extend(config.monsters.iter().map(|id| (MemberKind::Monster, *id)));
-        held.extend(config.gadgets.iter().map(|id| (MemberKind::Gadget, *id)));
-        held.extend(config.regions.iter().map(|id| (MemberKind::Region, *id)));
-        held.extend(config.npcs.iter().map(|id| (MemberKind::Npc, *id)));
-    }
-
-    held
 }
 
 /// Whether leaving a `ban_refresh` suite waits, unless `to` is the target.
@@ -1383,24 +1392,187 @@ suites = {
     }
 
     #[test]
-    fn adding_another_suite_leaves_the_main_suites_dead_away() {
+    fn adding_another_suite_brings_back_only_the_dead_it_lists() {
         let (mut harness, group) = killed_main_suite();
         add_extra_suite(&mut harness.world, group, 2).unwrap();
-        assert!(harness.member(group, MemberKind::Gadget, 3).is_none());
+        assert!(harness.member(group, MemberKind::Gadget, 3).is_some());
+        assert!(harness.member(group, MemberKind::Monster, 1).is_none());
     }
 
     #[test]
-    fn remove_extra_suite_keeps_members_another_suite_holds() {
+    fn remove_extra_suite_takes_what_the_main_suite_lists_too() {
         let (mut harness, group) = loaded();
         add_extra_suite(&mut harness.world, group, 2).unwrap();
-        let four = harness.member(group, MemberKind::Gadget, 4).unwrap();
-        let three = harness.member(group, MemberKind::Gadget, 3).unwrap();
+
         remove_extra_suite(&mut harness.world, group, 2).unwrap();
-        assert_eq!(harness.member(group, MemberKind::Gadget, 3), Some(three));
+
+        assert!(harness.member(group, MemberKind::Gadget, 3).is_none());
         assert!(harness.member(group, MemberKind::Gadget, 4).is_none());
-        assert!(harness.world.get_entity(four).is_err());
+        assert!(harness.member(group, MemberKind::Gadget, 2).is_some());
+    }
+
+    /// A wave that lists the main suite's rule and region, as the waves of older packs do.
+    const SHARED: &str = r#"
+regions = {
+    { config_id = 1, shape = RegionShape.SPHERE, radius = 5, pos = { x = 150, y = 0, z = 150 } },
+    { config_id = 2, shape = RegionShape.SPHERE, radius = 5, pos = { x = 150, y = 0, z = 150 } },
+}
+triggers = {
+    { config_id = 11, name = "shared", event = EventType.EVENT_LUA_NOTIFY, source = "", action = "", trigger_count = 0 },
+    { config_id = 12, name = "wave", event = EventType.EVENT_LUA_NOTIFY, source = "", action = "", trigger_count = 0 },
+}
+init_config = { suite = 1 }
+suites = {
+    { regions = { 1 }, triggers = { "shared" }, rand_weight = 100 },
+    { regions = { 1, 2 }, triggers = { "shared", "wave" }, rand_weight = 100 },
+}
+"#;
+
+    #[test]
+    fn a_removed_suite_leaves_the_main_suite_its_rules_and_regions() {
+        let setup = Setup {
+            groups: &[(7, Vec3::new(150.0, 0.0, 150.0), SHARED)],
+            ..Setup::default()
+        };
+        let mut harness = Harness::new(setup);
+        let scene = harness.big_world();
+        let group = harness.load(scene, 7);
+        let held = |harness: &Harness| {
+            let table = harness.world.get::<TriggerTable>(group).unwrap();
+            let rules = ["shared", "wave"].map(|name| table.slot(name).is_some());
+            let regions = [1, 2].map(|id| harness.member(group, MemberKind::Region, id).is_some());
+
+            (rules, regions)
+        };
+
+        add_extra_suite(&mut harness.world, group, 2).unwrap();
+        assert_eq!(held(&harness), ([true, true], [true, true]));
+
+        remove_extra_suite(&mut harness.world, group, 2).unwrap();
+        assert_eq!(held(&harness), ([true, false], [true, false]));
+
+        remove_extra_suite(&mut harness.world, group, 1).unwrap();
+        assert_eq!(held(&harness), ([false, false], [false, false]));
+    }
+
+    #[test]
+    fn the_main_suite_can_be_removed_and_its_members_stay_away_at_load() {
+        let (mut harness, group) = loaded();
+
+        remove_extra_suite(&mut harness.world, group, 1).unwrap();
+        let present = |harness: &Harness, kind, config| harness.member(group, kind, config);
+
+        assert_eq!(present(&harness, MemberKind::Monster, 5), None);
+        assert_eq!(present(&harness, MemberKind::Gadget, 2), None);
+        let records = harness.world.get::<GroupRecords>(group).unwrap();
+        assert!(records.is_dead(MemberKind::Monster, ConfigId(5)));
+        assert!(records.is_dead(MemberKind::Gadget, ConfigId(2)));
+    }
+
+    /// Suite 1's sleeping guard, whom only `woken` in suite 2 wakes, as on Dragonspine.
+    const GUARDED: &str = r#"
+monsters = {
+    { config_id = 1, monster_id = 1, pos = { x = 150, y = 0, z = 150 } },
+    { config_id = 2, monster_id = 1, pos = { x = 150, y = 0, z = 150 } },
+}
+gadgets = { { config_id = 3, gadget_id = 1, pos = { x = 150, y = 0, z = 150 } } }
+variables = { { config_id = 1, name = "x", value = 1 } }
+triggers = {
+    { config_id = 11, name = "opened", event = EventType.EVENT_LUA_NOTIFY, source = "", action = "action_opened", trigger_count = 0 },
+    { config_id = 12, name = "refreshed", event = EventType.EVENT_GROUP_REFRESH, source = "", action = "action_opened", trigger_count = 0 },
+    { config_id = 13, name = "woken", event = EventType.EVENT_LUA_NOTIFY, source = "", action = "action_opened", trigger_count = 0 },
+}
+init_config = { suite = 1, end_suite = 3, rand_suite = false }
+suites = {
+    { monsters = { 1 }, gadgets = { 3 }, triggers = { "opened", "refreshed" }, rand_weight = 100 },
+    { monsters = { 2 }, triggers = { "woken", "refreshed" }, rand_weight = 100 },
+    { monsters = { 1, 2 }, rand_weight = 100 },
+}
+function action_opened(context, evt) Record(context, "ran") end
+"#;
+
+    fn guarded() -> (Harness, Entity) {
+        let setup = Setup {
+            groups: &[(7, Vec3::new(150.0, 0.0, 150.0), GUARDED)],
+            ..Setup::default()
+        };
+
+        let mut harness = Harness::new(setup);
+        let scene = harness.big_world();
+        let group = harness.load(scene, 7);
+        harness.log();
+
+        (harness, group)
+    }
+
+    #[test]
+    fn going_to_a_suite_keeps_who_stands_and_brings_who_is_missing() {
+        let (mut harness, group) = guarded();
+        let guard = harness.member(group, MemberKind::Monster, 1).unwrap();
+        let brazier = harness.member(group, MemberKind::Gadget, 3).unwrap();
+        crate::group::variable::set_variable(&mut harness.world, group, "x", 9).unwrap();
+
+        go_to_suite(&mut harness.world, group, 2).unwrap();
+        harness.settle();
+
+        assert_eq!(harness.member(group, MemberKind::Monster, 1), Some(guard));
+        assert_eq!(harness.member(group, MemberKind::Gadget, 3), Some(brazier));
+        assert!(harness.member(group, MemberKind::Monster, 2).is_some());
+        assert_eq!(variable(&harness.world, group, "x"), Some(9));
+        assert_eq!(harness.log(), ["spawn monster 2"]);
+        assert_eq!(main_and_target(&harness, group), (2, 0));
         let table = harness.world.get::<TriggerTable>(group).unwrap();
-        assert!(table.slot("refreshed").is_some());
+        let held = ["opened", "refreshed", "woken"].map(|name| table.slot(name).is_some());
+        assert_eq!(held, [false, true, true]);
+    }
+
+    #[test]
+    fn going_to_a_suite_brings_back_the_dead_it_lists() {
+        let (mut harness, group) = guarded();
+        let guard = harness.member(group, MemberKind::Monster, 1).unwrap();
+        remove_member(&mut harness.world, guard, RemoveMode::KillIfAlive);
+        harness.settle();
+
+        go_to_suite(&mut harness.world, group, 2).unwrap();
+        assert!(harness.member(group, MemberKind::Monster, 1).is_none());
+
+        go_to_suite(&mut harness.world, group, 3).unwrap();
+        assert!(harness.member(group, MemberKind::Monster, 1).is_some());
+    }
+
+    #[test]
+    fn a_group_goes_neither_to_its_own_suite_nor_anywhere_among_random_ones() {
+        let (mut harness, group) = guarded();
+        let same = go_to_suite(&mut harness.world, group, 1);
+        assert!(matches!(same, Err(GroupError::SameSuite { .. })));
+
+        let random = GUARDED.replace("rand_suite = false", "rand_suite = true");
+        let setup = Setup {
+            groups: &[(7, Vec3::new(150.0, 0.0, 150.0), &random)],
+            ..Setup::default()
+        };
+        let mut harness = Harness::new(setup);
+        let scene = harness.big_world();
+        let group = harness.load(scene, 7);
+        let elsewhere = main_and_target(&harness, group).0 % 3 + 1;
+        let refused = go_to_suite(&mut harness.world, group, elsewhere);
+        assert!(matches!(refused, Err(GroupError::RandomSuites(_))));
+    }
+
+    #[test]
+    fn without_an_end_suite_going_to_a_suite_refreshes_the_group_to_it() {
+        let (mut harness, group) = loaded();
+        crate::group::variable::set_variable(&mut harness.world, group, "x", 9).unwrap();
+
+        go_to_suite(&mut harness.world, group, 2).unwrap();
+        harness.settle();
+
+        assert_eq!(main_and_target(&harness, group), (2, 0));
+        assert!(harness.member(group, MemberKind::Monster, 5).is_none());
+        assert!(harness.member(group, MemberKind::Gadget, 2).is_none());
+        assert!(harness.member(group, MemberKind::Gadget, 4).is_some());
+        assert_eq!(variable(&harness.world, group, "x"), Some(1));
+        assert!(harness.log().contains(&"7 refreshed".to_owned()));
     }
 
     #[test]
