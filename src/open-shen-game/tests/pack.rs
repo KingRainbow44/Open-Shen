@@ -39,7 +39,7 @@ use open_shen_world_group::load::{GroupLoadConfig, load_group};
 use open_shen_world_group::scripts::MemberLevels;
 use open_shen_world_group::scripts::vm::ScriptVm;
 use open_shen_world_group::suite::SuiteState;
-use open_shen_world_group::{find_group, member};
+use open_shen_world_group::{find_group, is_piece_group, member};
 use open_shen_world_scene::aoi::{Visibility, VisionLevel, VisionSpec, VisionTable, activate_view};
 use open_shen_world_scene::authority::AuthorityRule;
 use open_shen_world_scene::enter::{Entering, ScenePresence, TransferReason};
@@ -1081,6 +1081,49 @@ fn refreshing_the_loaded_camp_to_suite_1_spawns_its_hilichurls() {
         );
         assert!(hilichurl.is_some(), "hilichurl {config} missing");
     }
+}
+
+/// The fire balloons of layout 7, then the magnet bridge of layout 8.
+const LAYOUT_GROUPS: [GroupId; 4] = [
+    GroupId(420_075_000),
+    GroupId(420_075_001),
+    GroupId(420_075_002),
+    GroupId(420_085_000),
+];
+
+#[test]
+fn only_the_known_groups_stand_in_a_home_scene_for_good() {
+    let Some(pack) = pack_dir() else {
+        return;
+    };
+
+    let homes: Vec<SceneId> = (2001..2300).map(SceneId).collect();
+    let folders: Vec<String> = homes.iter().map(|home| format!("Scene/{home}/")).collect();
+    let sources = pack.read_scripts().unwrap().into_iter();
+    let sources = sources.filter(|(name, _)| folders.iter().any(|home| name.starts_with(home)));
+    let scripts = group_scripts(
+        sources.collect(),
+        &homes,
+        &MemberLevels::default(),
+        &vision_table(),
+        &GroupLoadConfig::default(),
+        VmLimits::default(),
+    )
+    .unwrap();
+
+    let groups = scripts.scenes.0.values().flat_map(|scene| &scene.entries);
+    let own: BTreeSet<GroupId> = groups
+        .filter(|(id, (_, entry))| !entry.dynamic_load && !is_piece_group(**id))
+        .map(|(id, _)| *id)
+        .collect();
+
+    // Older packs lack some of the four.
+    let unknown: Vec<_> = own
+        .iter()
+        .filter(|id| !LAYOUT_GROUPS.contains(id))
+        .collect();
+    assert!(unknown.is_empty(), "{unknown:?}");
+    assert!(!scripts.scenes.0.is_empty());
 }
 
 #[test]

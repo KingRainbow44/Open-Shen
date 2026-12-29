@@ -42,7 +42,7 @@ pub(crate) fn is_home_scene(world: &World, scene: Entity) -> bool {
 
 /// The groups of the layout itself, which stand whatever the owner places.
 ///
-/// A dynamic one waits for whoever registers it.
+/// A dynamic one never loads: nothing registers it in a home scene.
 fn layout_groups(world: &World, scene: Entity) -> BTreeSet<GroupId> {
     let Some(groups) = scene_groups(world, scene) else {
         return BTreeSet::new();

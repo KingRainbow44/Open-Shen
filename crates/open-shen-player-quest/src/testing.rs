@@ -301,6 +301,18 @@ pub(crate) const ENCORE_EMPTY: QuestId = QuestId(92702);
 pub(crate) const ENCORE_TALK: QuestId = QuestId(92703);
 const ENCORE_MAIN: MainQuestId = MainQuestId(927);
 pub(crate) const ENCORE_VAR: u32 = 9127;
+/// 4015's shape: `ROUND_VAR` 1 accepts it, and its start opens the next three.
+pub(crate) const ROUND_OPEN: QuestId = QuestId(92801);
+/// Its finish content holds as it starts.
+pub(crate) const ROUND_SEEN: QuestId = QuestId(92802);
+/// Fails once `ROUND_RIGHT` or `ROUND_AGAIN` ends.
+pub(crate) const ROUND_LEFT: QuestId = QuestId(92803);
+/// Fails once `ROUND_LEFT` or `ROUND_AGAIN` ends.
+pub(crate) const ROUND_RIGHT: QuestId = QuestId(92804);
+/// Opened by `ROUND_LEFT`, its finish rolls the main back to `ROUND_OPEN`.
+pub(crate) const ROUND_AGAIN: QuestId = QuestId(92805);
+const ROUND_MAIN: MainQuestId = MainQuestId(928);
+pub(crate) const ROUND_VAR: u32 = 9128;
 /// Accepted only by a GM: finishes once `TIME_MAIN`'s time var 0 is an hour old.
 pub(crate) const TIME_QUEST: QuestId = QuestId(91701);
 pub(crate) const TIME_MAIN: MainQuestId = MainQuestId(917);
@@ -896,6 +908,7 @@ pub(crate) fn test_tables() -> QuestTables {
     subs.extend(team_dead_subs(&state));
     subs.extend(bounce_subs(&state));
     subs.extend(encore_subs(&state));
+    subs.extend(round_subs(&state));
     subs.extend(fan_subs(&state));
     subs.extend(counter_subs(&state));
     subs.extend(occupancy_subs(&state));
@@ -1180,6 +1193,7 @@ pub(crate) fn test_tables() -> QuestTables {
         main_row(DEAD_MAIN, PlayMode::All),
         main_row(BOUNCE_MAIN, PlayMode::All),
         main_row(ENCORE_MAIN, PlayMode::All),
+        main_row(ROUND_MAIN, PlayMode::All),
         main_row(TIME_MAIN, PlayMode::All),
         MainQuestRow {
             kind: MainQuestType::Daily,
@@ -2536,6 +2550,52 @@ fn encore_subs(state: &dyn Fn(QuestId, QuestState) -> Vec<QuestCond>) -> Vec<Sub
     empty.finish_cond.clear();
 
     vec![open, empty, after_open(ENCORE_TALK, 3)]
+}
+
+fn round_subs(state: &dyn Fn(QuestId, QuestState) -> Vec<QuestCond>) -> Vec<SubQuestRow> {
+    let var_set = vec![cond(
+        QuestCondType::QuestGlobalVarEqual,
+        &[i64::from(ROUND_VAR), 1],
+    )];
+    let mut open = sub(ROUND_OPEN, ROUND_MAIN, 1, var_set);
+    open.is_rewind = true;
+
+    let opened = |id, order| {
+        let running = state(ROUND_OPEN, QuestState::Unfinished);
+        sub(id, ROUND_MAIN, order, running)
+    };
+    let ends = |quest: QuestId, end: QuestState| {
+        let params = [i64::from(quest.0), i64::from(end.code())];
+        content(QuestContentType::QuestStateEqual, &params)
+    };
+
+    let mut seen = opened(ROUND_SEEN, 2);
+    seen.finish_cond = vec![ends(ROUND_OPEN, QuestState::Unfinished)];
+
+    let branch = |id, order, other| {
+        let mut row = opened(id, order);
+        row.fail_cond_comb = LogicType::Or;
+        row.fail_cond = vec![
+            ends(other, QuestState::Finished),
+            ends(ROUND_AGAIN, QuestState::Finished),
+        ];
+        row
+    };
+
+    let left_done = state(ROUND_LEFT, QuestState::Finished);
+    let mut again = sub(ROUND_AGAIN, ROUND_MAIN, 5, left_done);
+    again.finish_exec = vec![QuestExec {
+        kind: TypeName::Known(QuestExecType::RollbackQuest),
+        params: vec![ROUND_OPEN.0.to_string().into()],
+    }];
+
+    vec![
+        open,
+        seen,
+        branch(ROUND_LEFT, 3, ROUND_RIGHT),
+        branch(ROUND_RIGHT, 4, ROUND_LEFT),
+        again,
+    ]
 }
 
 fn begin_trial_subs(state: &dyn Fn(QuestId, QuestState) -> Vec<QuestCond>) -> Vec<SubQuestRow> {

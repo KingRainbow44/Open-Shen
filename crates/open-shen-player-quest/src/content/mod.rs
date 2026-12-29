@@ -821,8 +821,14 @@ fn naming(quests: &QuestTables, event: &ContentEvent, id: u32) -> Option<Vec<Que
     Some(listed.copied().collect())
 }
 
-/// The progress notify goes out even when nothing moved.
+/// [`refresh_progress`], then ends the quest if its counters say so.
 pub(crate) fn refresh_quest(world: &mut World, player: Entity, quest: QuestId) {
+    refresh_progress(world, player, quest);
+    check_state(world, player, quest);
+}
+
+/// The progress notify goes out even when nothing moved.
+pub(crate) fn refresh_progress(world: &mut World, player: Entity, quest: QuestId) {
     let data = tables(world);
     let handlers = Handlers::of(world);
     let Some(row) = random::sub_row(world, player, data.quest(), quest) else {
@@ -848,7 +854,6 @@ pub(crate) fn refresh_quest(world: &mut World, player: Entity, quest: QuestId) {
 
     write_progress(world, player, quest, (finish, fail));
     send_progress(world, player, quest);
-    check_state(world, player, quest);
 }
 
 /// The counters `row`'s start refresh would give it, live or not, left unwritten.

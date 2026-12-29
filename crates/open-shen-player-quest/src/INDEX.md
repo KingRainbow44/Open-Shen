@@ -121,8 +121,8 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
   official 3.4 `CONTENTS` table, `apply_update` (official `internalUpdateQuestContentProgress`:
   guests and single-mode quests in multiplayer skipped, no cap, notify before the finish check;
   a quest state, parent state or quest var event tries only the steps `content_kinds` can move,
-  as official `event_quest_map_`), `refresh_quest` (official `refreshProgress`, on start and at
-  login), `start_progress` (the counters a start refresh would give, unwritten) and `reach` (one
+  as official `event_quest_map_`), `refresh_progress` (official `refreshProgress`, on start) and
+  `refresh_quest` (with the check after it, at login), `start_progress` (the counters a start refresh would give, unwritten) and `reach` (one
   content set to its count, the chain check's assumed event).
 - `content/player.rs`: `PLAYER_LEVEL_UP`, `NICK_NAME`, `SKILL`, `TEAM_DEAD`,
   `UNLOCK_TRANS_POINT`, `UNLOCK_AREA`, `CITY_LEVEL_UP` (feature-exploration's city level
@@ -427,7 +427,8 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
   `calcQuestLackingResource`), -1 for a quest with no row; `sent_lacking` gives an unstarted
   quest's lists to every sent quest (official `calcLackingNpcList` and `calcLackingPlaceList`).
 - `ops.rs`: `QuestOp` (`Update` queues a content event), `AcceptSource`, `Tell`, `RemoveKind`,
-  `QuestOps`, `push`, `push_front` (official `startQuestImm`) and `push_all` (the trial cleanup
+  `QuestOps`, `push`, `push_front` (official `startQuestImm`), `push_next` (ahead of what waits, for
+  a step that ends at its start) and `push_all` (the trial cleanup
   once the outermost drain ends, official `afterQuestOpProcessed`), `guarded`,
   `claim_rollbacks` (a start skips the sharers in its own restart chain), `is_queued`,
   `is_accept_queued`, `is_remove_queued`, `hold_start_rollback` and `is_start_rollback` (a step

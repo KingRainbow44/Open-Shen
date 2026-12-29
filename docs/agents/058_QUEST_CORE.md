@@ -254,7 +254,8 @@ without `--force` keeps both waits (fail D-22):
 3. Run `beginExec` in data order (059).
 4. Emit `QuestStateChanged`.
 5. Register the quest's scene ranges (059 intent `RegisterQuestSceneRange`).
-6. Push `Refresh` so state-driven contents (quest state, vars, items held) are evaluated at once.
+6. Refresh the state-driven contents (quest state, vars, items held) at once. A step they end is
+   ended next, ahead of every op that waits (`push_next`), so before the next sibling is accepted.
 7. If the quest is its chapter's `beginQuestId`, set the chapter `Begin` (`isChapterBeginQuest`).
 8. If the quest is still `Unfinished`, push the post quest accepts (`triggerPostQuest`), so a step
    waiting on this one being unfinished is accepted at once.
@@ -2411,3 +2412,23 @@ its permission node).
   - The rounds in between can't be dropped without the last: a step that starts among them takes an NPC,
     and the waiting step's `lacking_resource_info` has to name it.
   Test `a_main_that_ends_tells_a_waiting_quest_once_who_holds_its_npc_now`. In-game: QST-297.
+- [12-26-2026] (23:50:00) Steps that start or end in the same moment (QST-335), on `feat/server-0114`:
+  - Order after a step ends: its own state, then its post quests by id, each accepted and started before
+    the next, then the steps that watch its state, by id, finished or failed. Built so already.
+  - A step whose contents hold as it starts ends before the next sibling is accepted. Ours ended it
+    after the last one, so `run_start` now puts its finish or fail at the front (`push_next`). What its
+    end leads to (execs, post quests, a rollback) still queues at the back. Official 3.4 queues the end
+    itself at the back too; the 7.3 order is the one built.
+    A step waiting on it being unfinished is then not accepted, as official doesn't either.
+  - After a finished plot, official settles the watching steps before the post quests. Not built: in none
+    of the pack's 396 such pairs do the two touch the same thing in a way the order could change.
+  - Main 4015 reads no stale state: the rollback from 401516 to 401504 removes every later step before
+    the first is accepted again, so a branch starts with its siblings' ends forgotten. Its nine branch
+    steps can combine their fail conds by OR. 401567 then needs 401504 unfinished beside 401501
+    finished, or it starts and fails in a round that already chose.
+  - Still open: a step that fails on a quest var (no start refresh) into a rollback whose target leaves
+    the var alone, while its accept conds still hold, loops until the drain cap. Main 74000 does, if
+    7400001 finishes while 7400005 runs, which the story never does. Official 3.4 would loop as well.
+  Tests: `a_step_whose_content_already_holds_ends_before_the_next_sibling_starts`, seen failing first, and
+  `branches_a_rollback_offers_again_forget_how_the_last_round_ended`, which held already. Not run in the
+  game.

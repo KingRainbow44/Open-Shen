@@ -32,7 +32,7 @@ use crate::notify::{self, Refreshing};
 use crate::occupancy;
 use crate::ops::{
     AcceptSource, QuestOp, RemoveKind, RewindMove, Tell, hold_start_rollback, is_start_rollback,
-    push, push_all, refuse_start_rollback, take_start_refused,
+    push, push_all, push_next, refuse_start_rollback, take_start_refused,
 };
 use crate::reads::WorldReads;
 use crate::scripts::QuestScripts;
@@ -412,7 +412,11 @@ fn run_start(world: &mut World, player: Entity, quest: QuestId, main: MainQuestI
         hold_start_rollback(world, player, quest);
     }
 
-    content::refresh_quest(world, player, quest);
+    content::refresh_progress(world, player, quest);
+    // Official ends a step whose contents hold already before it accepts the next sibling.
+    if let Some(end) = settled_op(world, player, quest) {
+        push_next(world, player, end);
+    }
     quest_var_changed(world, player, main);
 
     if let Some(chapter) = chapter::begun_by_quest(data.quest(), main, quest) {
@@ -1132,26 +1136,24 @@ fn rollback_span(
 
 /// Updates a live quest whose counters moved.
 pub(crate) fn check_state(world: &mut World, player: Entity, quest: QuestId) {
+    if let Some(end) = settled_op(world, player, quest) {
+        push(world, player, end);
+    }
+}
+
+/// The finish or fail an unfinished quest's counters call for.
+fn settled_op(world: &World, player: Entity, quest: QuestId) -> Option<QuestOp> {
     let data = tables(world);
-    let Some(row) = random::sub_row(world, player, data.quest(), quest) else {
-        return;
-    };
-
-    let Some(live) = world
-        .get::<QuestBook>(player)
-        .and_then(|book| book.quest(quest))
-    else {
-        return;
-    };
-
+    let row = random::sub_row(world, player, data.quest(), quest)?;
+    let live = world.get::<QuestBook>(player)?.quest(quest)?;
     if live.state != QuestState::Unfinished {
-        return;
+        return None;
     }
 
     match settle(&row, live) {
-        Settle::Finish => push(world, player, QuestOp::Finish { quest }),
-        Settle::Fail => push(world, player, QuestOp::Fail { quest }),
-        Settle::Stay => {}
+        Settle::Finish => Some(QuestOp::Finish { quest }),
+        Settle::Fail => Some(QuestOp::Fail { quest }),
+        Settle::Stay => None,
     }
 }
 
@@ -1400,9 +1402,10 @@ mod tests {
             LEAVE_ROOM, LEAVE_ROOM_SCENE, LEAVE_SIDE, LEAVE_VAR, MAIN, MAIN_PICTURE, MATERIAL,
             MIDDLE, NEXT, PARALLEL, PLACED, QUEST, RANGE_QUEST, REFRESH_VAR, REOPENED, REPEAT_MAIN,
             REWIND, REWIND_MAIN, REWIND_NEXT, ROLLBACK_ENTRANCE, ROLLBACK_FIGHT, ROLLBACK_MAIN,
-            ROLLBACK_VAR, ROOM_QUEST, SEEDED_COMMISSION_MAIN, SINGLE, SINGLE_QUEST,
-            STARTED_COMMISSION_MAIN, STEP, TOGGLED, TestHandlers, UID, WATCH_REWIND, WATCH_SINGLE,
-            commission_step, kinds, of, test_tables,
+            ROLLBACK_VAR, ROOM_QUEST, ROUND_AGAIN, ROUND_LEFT, ROUND_OPEN, ROUND_RIGHT, ROUND_SEEN,
+            ROUND_VAR, SEEDED_COMMISSION_MAIN, SINGLE, SINGLE_QUEST, STARTED_COMMISSION_MAIN, STEP,
+            TOGGLED, TestHandlers, UID, WATCH_REWIND, WATCH_SINGLE, commission_step, kinds, of,
+            test_tables,
         },
         trigger::{Entered, QuestTrigger, trigger},
         vars::quest_global_var,
@@ -2627,6 +2630,55 @@ mod tests {
 
         assert_eq!(live(&harness, ENCORE_OPEN), Some(QuestState::Unfinished));
         assert_eq!(live(&harness, ENCORE_TALK), None);
+    }
+
+    fn round_harness() -> Harness {
+        let mut harness = Harness::new();
+        real_handlers_in_scene(&mut harness, SceneId(3));
+        let mut book = harness.world.get_mut::<QuestBook>(harness.player).unwrap();
+        book.global_vars.insert(ROUND_VAR, 1);
+
+        harness
+    }
+
+    /// 7321103: a step with nothing left to do ends before 7321104 is accepted.
+    #[test]
+    fn a_step_whose_content_already_holds_ends_before_the_next_sibling_starts() {
+        let mut harness = round_harness();
+        harness.sent();
+
+        harness.push(accept_op(ROUND_OPEN, AcceptSource::Cond));
+
+        let told: Vec<(u32, u32)> = [
+            (ROUND_OPEN, 1),
+            (ROUND_OPEN, 2),
+            (ROUND_SEEN, 1),
+            (ROUND_SEEN, 2),
+            (ROUND_SEEN, 3),
+            (ROUND_LEFT, 1),
+            (ROUND_LEFT, 2),
+            (ROUND_RIGHT, 1),
+            (ROUND_RIGHT, 2),
+        ]
+        .map(|(quest, state)| (quest.0, state))
+        .into();
+        assert_eq!(updates(&harness.sent()), told);
+    }
+
+    /// 4015: each day offers the branches again that failed on one another the day before.
+    #[test]
+    fn branches_a_rollback_offers_again_forget_how_the_last_round_ended() {
+        let mut harness = round_harness();
+        harness.push(accept_op(ROUND_OPEN, AcceptSource::Cond));
+        harness.push(QuestOp::Finish { quest: ROUND_LEFT });
+        assert_eq!(live(&harness, ROUND_RIGHT), Some(QuestState::Failed));
+
+        harness.push(QuestOp::Finish { quest: ROUND_AGAIN });
+
+        assert_eq!(live(&harness, ROUND_AGAIN), None);
+        assert_eq!(live(&harness, ROUND_LEFT), Some(QuestState::Unfinished));
+        assert_eq!(live(&harness, ROUND_RIGHT), Some(QuestState::Unfinished));
+        assert_eq!(fails_of(&harness, ROUND_RIGHT), 1);
     }
 
     /// A rollback target finishing at its start accepts the step back as a post quest.

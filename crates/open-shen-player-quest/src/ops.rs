@@ -143,6 +143,12 @@ pub(crate) fn push(world: &mut World, player: Entity, op: QuestOp) {
     push_all(world, player, [op]);
 }
 
+/// [`push`], but ahead of every op that waits already.
+pub(crate) fn push_next(world: &mut World, player: Entity, op: QuestOp) {
+    push_front(world, player, std::iter::once(op));
+    push_all(world, player, []);
+}
+
 /// Every op is queued before the first one runs.
 pub(crate) fn push_all(world: &mut World, player: Entity, ops: impl IntoIterator<Item = QuestOp>) {
     push_with(world, player, ops, crate::lifecycle::run);
