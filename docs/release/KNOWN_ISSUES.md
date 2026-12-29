@@ -11,16 +11,12 @@ Each issue is one entry under its area: what goes wrong, then the workaround, or
 - **<What goes wrong, as the player sees it.>** <What to do instead, or "None yet.">
 ```
 
-Areas not part of this playtest may not work at all: limited-time events, the Serenitea Pot,
-minigames, fishing, gadgets, expeditions, top-up, user-generated content, Imaginarium Theater,
-Stygian Onslaught and Stellar Reunion.
+Some areas are mostly untested and may not work: limited-time events, the Imaginarium Theater,
+Stygian Onslaught, minigames (those of the Serenitea Pot too), Stellar Reunion and user-generated
+content.
 
 ### Account and login
 
-- **With a client patch older than the next release, an old "Server restarting" message can pop
-  up again minutes after you are back in the world after a server restart, and confirming it
-  returns you to the login screen.** Update the client patch. Until then, close the game and start
-  it again after a server restart; if the message shows anyway, confirm it and log in again.
 - **On a new account, the Paimon menu shows no Shop and no Party Setup until the story opens
   them**, as on the live game. Play on through the story. A server operator can open them at once
   with `openstate` (open states 1 and 900).
@@ -34,23 +30,22 @@ Stygian Onslaught and Stellar Reunion.
 - **Some elite enemies a world puzzle raises, such as the Eye of the Storm by the Windwail Highland
   ruins, show a plain red HP bar instead of their named bar.** None needed: the fight is the same.
 - **A few open-world monsters in areas the game loads only on demand never appear.** None yet.
-- **Chests and investigation points in regions added after version 3.4, such as Natlan, give
-  Sumeru chest rewards instead of their own.** None needed: each chest still gives the right
-  Primogems for its rarity, and crude chests give Mora.
+- **Some chests in regions added after version 3.4 give Sumeru chest rewards instead of their
+  own.** None needed: each chest still gives the right Primogems for its rarity, and crude chests
+  give Mora.
 
 ### Characters, combat and upgrades
 
 - **The new character pop-up shows no level or ascension.** The character itself joins at the
   level the card grants; check it on the character screen.
-- **The Traveler's Pyro and Hydro elements may lack some of their abilities.** Use another element.
-- **The Training Guide and the recommended artifacts are empty for characters released after
-  version 3.4.** None yet.
+- **The Training Guide and the recommended artifacts show no usage figures, and some characters
+  have no recommended weapons.** None yet.
 - **A team-wide buff shows no icon on the party list.** The buff still applies.
 - **On a new account, the Statues of The Seven show as locked waypoints with no statue.** Play the
   Prologue: its statue step still works.
 - **A Statue of The Seven's healing pool refills, and its manual heal restores, by placeholder
   amounts.** None yet.
-- **Snezhnaya's cold and the Snezhnaya train calls may not behave as on the live game.** None yet.
+- **Snezhnaya's cold may not behave as on the live game.** None yet.
 - **The Artifact Strongbox refuses to turn artifacts into some sets; no artifact is taken.** None
   yet.
 - **Artifact main and sub stats roll with close to, not exactly, the live game's odds.** None
@@ -58,33 +53,22 @@ Stygian Onslaught and Stellar Reunion.
 
 ### Quests and commissions
 
-- **About one main quest in five is never offered on its own**, mostly world quests, Hangout
-  Events and story quests added after version 3.4. None yet.
+- **About one world quest in twenty is never offered on its own**, mostly ones added after version
+  3.4. None yet.
 - **A quest added after version 3.4 may stop at a step and not move on.** Note the quest and its
   step and report them.
-- **A character's Story Quest added after version 3.4 takes the Story Key but does not start.** Do
-  not unlock those.
-- **A Hangout Event added after version 3.4 may not record the ending you reach.** None yet.
-- **Every anecdote is open at once, and they do not rotate.** None yet.
-- **Two random quests that need the same NPC can run at the same time. Other quests now wait
-  for the NPC or place to be free, but this has not yet been confirmed in play.** Finish one
-  before taking the other.
+- **Some Hangout Events added after version 3.4 do not record the ending you reach.** None yet.
+- **Every anecdote opens at once after the quest that introduces them, and they do not rotate.**
+  None yet.
+- **Two random quests that need the same NPC can run at the same time.** Finish one before taking
+  the other.
 - **A locked story chapter shows no level or date requirement, and Tribal Chronicles show no
   locked chapters.** None yet.
-- **Commissions tied to events or achievements are never drawn.** None yet.
-- **After you finish a commission and log in again at once, its objects can show up again at its
-  marker.** None needed: the commission stays finished and its reward is kept.
 
 ### Domains, bosses and the Spiral Abyss
 
 - **An arena challenge event's selector opens no page when you press F, so its levels cannot be
   started.** None yet.
-- **Weekly bosses added after version 3.4, such as The Knave, give Childe's rewards instead of
-  their own.** None yet. Dvalin, Childe, Azhdaha, La Signora, the Raiden Shogun and the Balladeer
-  give their own.
-- **Most world bosses added after version 3.4 give the Electro Hypostasis's rewards instead of
-  their own.** None yet.
-- **Some ley line reward chests won't open, mostly in regions added after version 3.4.** None yet.
 - **The sandworm dodging challenges in Sumeru show no prompt, so they can't be started.** A
   server operator can start one for you with `worktop <config_id> <option> @<uid>` while you
   stand beside its starter. Once started, it shows only its countdown, not its challenge panel.
@@ -103,38 +87,29 @@ Stygian Onslaught and Stellar Reunion.
 - **The weekly guest page's Lucky Coin progress bar stays empty.** None yet.
 - **Heated Battle Mode can't be played alone: when the match against the AI is found, Accept on
   the prompt does nothing and the match is dismissed.** Queue at the same time as another player.
-- **Eula's Elemental Burst can't be used: her Elemental Skill and Normal Attack give her no
-  Energy.** Build your deck around other characters for now.
-- **Against the card game guest Maruf, the Abyss Lector comes back at 4 HP without its Aegis of
-  Abyssal Flame.** None needed: the duel can still be won.
-- **Your Invokation level can stay at 2 with a full experience bar until the card game quest that
-  raises it (quest 70666) ends, so the deck slots and rewards of later levels stay locked.** Ask
-  the server operator to run `quest finish-parent 70666`.
 
 ### Wishes, shop, battle pass and mail
 
 - **Only the standard wish and Beginners' Wish show unless the server operator has opened an
   event wish.** Ask the server operator. The Chronicled Wish, Mitya's wish and a few five-star
   weapon wishes can't be opened at all yet.
-- **The two character event wishes and the weapon event wish of banners 316 to 318 never show,
-  even when the server operator opens them: the game lacks their banner art.** None yet.
-- **The Battle Pass stays closed unless the server operator has started a season.** Ask the server
-  operator.
+- **On a 7.2 client, the two character event wishes and the weapon event wish of banners 316 to
+  318 never show, even when the server operator opens them: that client lacks their banner art.**
+  Use a 7.3 client.
 - **Pick-one shop goods that need the treasure hunt regions finished can't be bought.** None yet.
 - **A mail the server operator withdraws while you are entering or leaving someone's world in
   co-op can stay in your mailbox.** Log in again and it is gone.
-- **A Music Game book theme, profile frame or ice creature you buy or receive still shows as
-  locked.** None needed: the server keeps it, and it will show once supported.
+- **A Music Game book theme you buy or receive still shows as locked.** None needed: the server
+  keeps it, and it will show once supported.
 
 ### Exploration, achievements and the Archive
 
 - **After an offering at the Fountain of Lucine, the open panel keeps the old level and sigil
   count.** Close the panel and open it again; the new level shows and its reward can be claimed.
-- **The Adventurer's Handbook shows no claims-left line for a world boss's reward.** None yet.
+- **The Adventurer's Handbook shows no claims-left line for a world boss's reward.** None needed:
+  only Andrius's reward has a weekly limit.
 - **An achievement added after version 3.4, or one tied to an event, may not count your
   progress.** None yet.
-- **The seat in the hands of Mondstadt's Statue of the Anemo Archon offers no Sit prompt, so its
-  hidden achievement can't be earned.** None yet.
 - **Riding a wind current doesn't add its tip to the tips list.** None needed.
 - **The Miliastra Wonderland pages hold nothing, so no level can be subscribed or edited.** None
   yet.
@@ -152,10 +127,6 @@ Stygian Onslaught and Stellar Reunion.
 - **Request to Join does nothing after the host accepts while you are in the middle of some story
   quest steps**, parts of the Prologue among them. The game keeps you in your own world during
   those steps. Finish the step, then join; others can still join you.
-
-### Resin and crafting
-
-- **Escoffier's elemental skill never cooks a dish.** Cook at a cooking pot instead.
 
 ### Server operators
 

@@ -1429,6 +1429,8 @@ another agent's entry except to add a dated line under it. Keep it to what such 
   unlock: the `QuestGlobalVarNotify` (down, 2810) state before the `UnlockPersonalLineRsp` (down,
   27915). Official accepts inside the request handler, so the step's `QuestListUpdateNotify`
   (down, 24303) goes out just before the reply, not after it.
+- [12-26-2026] plan 060 (QST-137): the 7.3 pack has a step waiting on the unlock of every line, 30 to
+  50 and 26 too, each `Inferred`. Still missing: the official rows of 26 to 50.
 - [11-26-2026] plan 080 ("Accept cycles", `formula::accept_cycle`): an accept cycle is a set of
   step accepts and finishes each of which official reaches only after another of the set, so its
   main stops for good. Rule: a step's accept comes before its finish; a required state cond
@@ -4254,39 +4256,32 @@ another agent's entry except to add a dated line under it. Keep it to what such 
 
 ### Escoffier cook drops
 
-- **Plans:** `068_FEATURE_CRAFT.md` (`open-shen-feature-craft` `cook.rs`, `ability_cook`).
-- **Missing:** the drop trees 21600016, 21600017 and 21600018 that the 7.2
-  `ConstValueExcelConfigData` row `CONST_VALUE_AVATAR_ESCOFFIER_SKILL_COOK_DROP_PARAM` names beside
-  60, 30 and 10, presumably the chance of each. Neither the pack's `Server/DropTable.json` nor any
-  allowed source has the three ids. Without them `ability_cook` grants nothing and answers `FAIL`.
+- **Plans:** `068_FEATURE_CRAFT.md` (`open-shen-feature-craft` `cook/mod.rs`, `ability_cook`).
+- **Missing:** tree 21600018, the rarest of the three drop trees that the `ConstValueExcelConfigData`
+  row `CONST_VALUE_AVATAR_ESCOFFIER_SKILL_COOK_DROP_PARAM` names beside their shares, 60, 30 and 10.
+  Until a pack has it, a cook rolls among the other two.
 - **Why server-side:** drop trees live in the server's drop excel (`079#drop-trees`); the client
   holds only the ids in the const row.
 - **Packets:**
-  - `AvatarEscoffierSkillCookReq` (up, 2787, no field): sent when Escoffier's held skill fills
-    its cook progress.
-  - `AvatarEscoffierSkillCookRsp` (down, 2713): `item_list` (10) holds the dish and its count,
-    `retcode` (14) a refusal; two unmapped uint32s at 11 and 8 go to the skill's state.
-  - `AvatarEscoffierSkillCookDataNotify` (down, 9613): uint32s at 5 and 8 fill the same two
-    values, unmapped (AstaPS: the last refresh time and the finished weekly cook count).
-- **Derivation:** each reply with retcode 0 is one draw. The dish ids seen (the 7.2 ability
-  config waits on 108558, 108606, 108822, 108823, 108824 and 108825) and their counts give the
-  leaves; splitting them into three trees needs the 60, 30 and 10 shares to show in the
-  frequencies, so a few hundred draws. Replies with a nonzero retcode and the notify's two values
-  give the weekly limit and its reset.
-- **Recoverable:** partial: dish lists and counts; which dish belongs to which tree and the
-  weights inside a tree are estimates.
+  - `AvatarEscoffierSkillCookReq` (up, 2787, 7.3 25906, no field): sent when Escoffier's held skill
+    fills its cook progress.
+  - `AvatarEscoffierSkillCookRsp` (down, 2713, 7.3 3698): `item_list` holds the dish and its count,
+    `finished_weekly_cook_num` (11, 7.3 13) the week's cooks with this one,
+    `last_refresh_time` (8, 7.3 6) when that count last started again, `retcode` a refusal.
+  - `AvatarEscoffierSkillCookDataNotify` (down, 9613, 7.3 24915): the same count (5, 7.3 10) and time
+    (8, 7.3 13), at login and as the week turns.
+- **Derivation:** each reply with retcode 0 is one draw. The shares fit 108558, 108606 and 108823 in
+  tree 21600016, 108822 and 108825 in 21600017 and 108824 alone in 21600018, equal inside a tree.
+- **Recoverable:** full: the dishes are known, their weights inside a tree are estimates.
 - **Recorded:** `[11-23-2026]` plan 068, `feat/feature-craft-escoffier-and-video-key-text`.
-- [11-30-2026] The data holds no 2713 reply with a dish, only `AvatarEscoffierSkillCookDataNotify`
-  with 0 at 5 and a time at 8. 068 picks a tree by the const row's weights and rolls it (FEA-106,
-  on the assumed answer to 068 Q3), so the three trees are missing, and so is the weekly cap:
-  Open Shen refuses a cook with `ESCOFFIER_SKILL_COOK_OVER_LIMIT` (14241) once the week's count
-  reaches `[game.craft] escoffier_weekly_cook_cap`, whose default 0 refuses every cook. The cap is
-  the count a 14241 reply stands at, with the notify's count beside it; the reset is the week
-  start at which that count returns to 0.
 - [12-03-2026] FEA-106: pack `7.2.0-wave98` holds tree 21600016 (dishes 108558 and 108823,
-  weight 5000 each). Still missing: trees 21600017 and 21600018 and the weekly cap.
+  weight 5000 each).
 - [12-04-2026] FEA-106: pack `7.2.0-wave101` holds tree 21600017 too (dishes 108822 at weight
-  3333 and 108825 at 6666). Still missing: tree 21600018 and the weekly cap.
+  3333 and 108825 at 6666).
+- [12-26-2026] FEA-106: the weekly cap is settled at 10, the default of `[game.craft]
+  escoffier_weekly_cook_cap`; the count starts again with the week. The shares 60, 30 and 10 hold for
+  the three trees. Still missing: tree 21600018, and dish 108606 in 21600016; the next pack brings
+  both.
 
 ### Fish catch drops
 
