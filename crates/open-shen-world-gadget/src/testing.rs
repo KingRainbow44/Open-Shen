@@ -11,7 +11,7 @@ use open_shen_lua::{LuaError, SandboxSpec, ScriptCache, Vm, VmLimits, host};
 use open_shen_proto::game::{LifeStateChangeNotify, SceneEntityDisappearNotify, VisionType};
 use open_shen_proto::{Command, MessageKind};
 use open_shen_resources::{
-    AbilityConfigs, AbilityTables, ActionKind, ActionParams, ActionTarget, AnimalEntity,
+    AbilityConfigs, AbilityTables, ActionKind, ActionParams, ActionTarget, AnimalEntity, Area,
     AvatarCurveRow, BlossomChestRow, BlossomRefreshRow, BlossomRefreshType, BuffRow,
     ChangePhlogistonActionParams, ChestDropFixRow, ChestDropFixes, ChestDropRow, ChestDrops,
     ConfigAbility, ConfigAction, ConfigAiBeta, ConfigEntity, ConfigEntityTags, ConfigTypeName,
@@ -25,11 +25,12 @@ use open_shen_resources::{
     MonsterRelationshipRow, MonsterRow, MonsterTables, MultiPlayerProp, NpcRow, NpcTables,
     PathHash, PathHashIndex, PathHashRow, PhlogistonTarget, PlatformPoint, PointArray,
     PropGrowCurve, RefreshCycleRow, RefreshPolicyRow, RefreshType, ReliquaryRow, ResourcePack,
-    RotType, RouteFile, RouteWaypoint, ScenePointArrays, SceneRoute, SceneRoutes, SceneRow,
-    SceneTables, ServerBuffType, Site, Sites, SnezhnayaTrackCurveRow, SnezhnayaTrainOverallRow,
-    SnezhnayaTrainPathRow, SnezhnayaTrainRideRow, SnezhnayaTrainStationRow, SnezhnayaTrainTables,
-    SnezhnayaTrainTrackRow, SummonTag, Table as ResourceTable, TrueIceRow, VehicleConfig,
-    VehicleStamina, VehicleType, WeaponRow, WeaponTables, WorldLevelRow,
+    ResourcesConfig, RotType, RouteFile, RouteWaypoint, ScenePointArrays, SceneRoute, SceneRoutes,
+    SceneRow, SceneTables, ServerBuffType, Site, Sites, SnezhnayaTrackCurveRow,
+    SnezhnayaTrainOverallRow, SnezhnayaTrainPathRow, SnezhnayaTrainRideRow,
+    SnezhnayaTrainStationRow, SnezhnayaTrainTables, SnezhnayaTrainTrackRow, SummonTag,
+    Table as ResourceTable, TrueIceRow, VehicleConfig, VehicleStamina, VehicleType, WeaponRow,
+    WeaponTables, WorldLevelRow,
 };
 use open_shen_types::{
     AbilityHash, AvatarId, ConfigId, DropId, EntityCategory, EntityId, FightProp, GadgetId,
@@ -2097,6 +2098,32 @@ impl Harness {
             })
             .collect()
     }
+}
+
+/// What a `Harness` over the real pack needs loaded.
+pub(crate) const HARNESS_AREAS: [Area; 10] = [
+    Area::Avatar,
+    Area::Weapon,
+    Area::Item,
+    Area::Scene,
+    Area::Monster,
+    Area::Gadget,
+    Area::Npc,
+    Area::Ability,
+    Area::Drop,
+    Area::Dungeon,
+];
+
+/// Loads the real pack, None while `OPEN_SHEN_TEST_PACK` is unset.
+pub(crate) fn test_pack(areas: &[Area]) -> Option<ResourcePack> {
+    let Some(path) = std::env::var_os("OPEN_SHEN_TEST_PACK") else {
+        eprintln!("skipped: OPEN_SHEN_TEST_PACK is unset");
+        return None;
+    };
+
+    let config = ResourcesConfig { path: path.into() };
+
+    Some(ResourcePack::load(&config, areas).expect("a pack that loads"))
 }
 
 /// A plain gadget entry, for the fields a test overrides.

@@ -510,7 +510,7 @@ monster weapons and the monster death pipeline.
   from the box over the gadget size, official's selection sampling then a shuffle, each cell's
   centre with official's float y; `MAX_WAVE_GADGETS` (80).
 - `src/testing.rs`: Test harness: a world from the real plugins, a small pack (or any pack through
-  `Harness::with_data`), Lua probes.
+  `Harness::with_data`), Lua probes, and `test_pack`, the real pack `OPEN_SHEN_TEST_PACK` names.
 - `src/vehicle/mod.rs`: `Vehicle` (official `GadgetVehicleComp`, on every excel type `Vehicle`
   gadget: owner, seats, stamina, and phlogiston only on a gadget `PhlogistonVehicles` lists, those
   whose

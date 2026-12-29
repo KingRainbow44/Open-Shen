@@ -429,7 +429,7 @@ mod tests {
     use crate::gadget::{GadgetSpawn, spawn_gadget};
     use crate::interact::{InteractEffect, InteractOp, apply, plan};
     use crate::testing::{
-        AUDIO_SEARCH_POINT, CHEST, CRUDE_CHEST, FIXED_GROUP, GUEST, Harness, OWNER, pack,
+        AUDIO_SEARCH_POINT, CHEST, CRUDE_CHEST, FIXED_GROUP, GUEST, Harness, OWNER, pack, test_pack,
     };
 
     const AT: Vec3 = Vec3::new(150.0, 0.0, 150.0);
@@ -744,13 +744,10 @@ mod tests {
 
     #[test]
     fn every_fallback_tag_rolls_from_level_one_in_the_real_pack() {
-        let Some(path) = std::env::var_os("OPEN_SHEN_TEST_PACK") else {
-            eprintln!("skipped: OPEN_SHEN_TEST_PACK is unset");
+        let Some(pack) = test_pack(&[Area::Drop]) else {
             return;
         };
-        let config = open_shen_resources::ResourcesConfig { path: path.into() };
-        let areas = [open_shen_resources::Area::Drop];
-        let pack = open_shen_resources::ResourcePack::load(&config, &areas).unwrap();
+
         let kinds = [
             FallbackKind::Common,
             FallbackKind::Exquisite,

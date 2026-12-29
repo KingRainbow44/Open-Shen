@@ -343,13 +343,13 @@ fn on_return(world: &mut World, fired: Fired) {
 #[cfg(test)]
 mod tests {
     use open_shen_proto::MessageKind;
-    use open_shen_resources::{Area, LuaCallType, PackDir, ResourcePack, ResourcesConfig};
+    use open_shen_resources::{Area, LuaCallType};
     use open_shen_types::{EntityId, Vec3};
     use open_shen_world_ability::exec::lua::LuaCallSrc;
 
     use super::*;
     use crate::monster::death::kill_monster;
-    use crate::testing::{GUEST, HILI, Harness, OWNER, SAURIAN, SAURIAN_TOTEM, SKIFF};
+    use crate::testing::{GUEST, HILI, Harness, OWNER, SAURIAN, SAURIAN_TOTEM, SKIFF, test_pack};
     use crate::vehicle::PhlogistonVehicles;
 
     const AT: Vec3 = Vec3::new(150.0, 0.0, 150.0);
@@ -641,13 +641,9 @@ mod tests {
 
     #[test]
     fn every_species_vehicle_carries_its_species_tag_in_the_real_pack() {
-        let Some(path) = std::env::var_os("OPEN_SHEN_TEST_PACK") else {
-            eprintln!("skipped: OPEN_SHEN_TEST_PACK is unset");
+        let Some(data) = test_pack(&[Area::Gadget, Area::Ability]) else {
             return;
         };
-
-        let pack = PackDir::open(&ResourcesConfig { path: path.into() }).unwrap();
-        let data = ResourcePack::load_from(&pack, &[Area::Gadget, Area::Ability]).unwrap();
 
         for species in SAURIANS {
             let row = data.gadget().vehicles.get(species.vehicle).unwrap();
@@ -663,13 +659,10 @@ mod tests {
 
     #[test]
     fn every_saurian_holds_its_own_phlogiston_and_the_skiff_does_not() {
-        let Some(path) = std::env::var_os("OPEN_SHEN_TEST_PACK") else {
-            eprintln!("skipped: OPEN_SHEN_TEST_PACK is unset");
+        let Some(data) = test_pack(&[Area::Gadget, Area::Ability]) else {
             return;
         };
 
-        let pack = PackDir::open(&ResourcesConfig { path: path.into() }).unwrap();
-        let data = ResourcePack::load_from(&pack, &[Area::Gadget, Area::Ability]).unwrap();
         let holders = PhlogistonVehicles::from_pack(&data);
 
         for species in SAURIANS {

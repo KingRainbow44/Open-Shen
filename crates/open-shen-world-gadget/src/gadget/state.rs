@@ -336,9 +336,7 @@ mod tests {
         AbilityInvocationsNotify, AbilityInvokeArgument, AbilityInvokeEntry,
         AbilityInvokeEntryHead, ForwardType, SceneEntityDisappearNotify, VisionType,
     };
-    use open_shen_resources::{
-        ActionKind, Area, ConfigTypeName, GadgetStateParams, ResourcePack, ResourcesConfig, Site,
-    };
+    use open_shen_resources::{ActionKind, ConfigTypeName, GadgetStateParams, Site};
     use open_shen_types::Vec3;
     use open_shen_world_ability::{Abilities, InstancedAbilityId};
     use open_shen_world_group::group::Group;
@@ -348,7 +346,8 @@ mod tests {
     use crate::gadget::consts::GadgetState;
     use crate::interact::worktop::Worktop;
     use crate::testing::{
-        CHEST, FLOWER, GEAR, Harness, OWNER, PLAIN, PLATFORM, SHY_PLANT, VIEWPOINT, WORKTOP,
+        CHEST, FLOWER, GEAR, HARNESS_AREAS, Harness, OWNER, PLAIN, PLATFORM, SHY_PLANT, VIEWPOINT,
+        WORKTOP, test_pack,
     };
 
     const AT: Vec3 = Vec3::new(150.0, 0.0, 150.0);
@@ -761,24 +760,7 @@ mod tests {
 
     /// Config 6001 of group 7. None while `OPEN_SHEN_TEST_PACK` is unset.
     fn widget_harness(gadget_id: u32, state: u32) -> Option<(Harness, Entity)> {
-        let Some(path) = std::env::var_os("OPEN_SHEN_TEST_PACK") else {
-            eprintln!("skipped: OPEN_SHEN_TEST_PACK is unset");
-            return None;
-        };
-
-        let areas = [
-            Area::Avatar,
-            Area::Weapon,
-            Area::Item,
-            Area::Scene,
-            Area::Monster,
-            Area::Gadget,
-            Area::Npc,
-            Area::Ability,
-            Area::Drop,
-            Area::Dungeon,
-        ];
-        let data = ResourcePack::load(&ResourcesConfig { path: path.into() }, &areas).unwrap();
+        let data = test_pack(&HARNESS_AREAS)?;
         let source = format!(
             "gadgets = {{\n\
                {{ config_id = 6001, gadget_id = {gadget_id}, \

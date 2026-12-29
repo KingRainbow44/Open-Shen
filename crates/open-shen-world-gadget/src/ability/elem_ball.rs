@@ -138,8 +138,8 @@ mod tests {
         ability_string,
     };
     use open_shen_resources::{
-        ActionKind, Area, ConfigTypeName, DropElemBallType, DynamicFloat, ElemBallParams, ItemUse,
-        ItemUseOp, LocalId, ResourcePack, ResourcesConfig,
+        ActionKind, ConfigTypeName, DropElemBallType, DynamicFloat, ElemBallParams, ItemUse,
+        ItemUseOp, LocalId,
     };
     use open_shen_types::{AvatarId, EntityCategory, ItemId, SkillId, Uid, Vec3};
     use open_shen_world_ability::{AvatarSkillStarted, InstancedAbilityId};
@@ -152,7 +152,7 @@ mod tests {
 
     use super::*;
     use crate::loot::trifle::Trifle;
-    use crate::testing::{GUEST, Harness, OWNER, PARTICLE};
+    use crate::testing::{GUEST, HARNESS_AREAS, Harness, OWNER, PARTICLE, test_pack};
 
     const AT: Vec3 = Vec3::new(150.0, 7.0, 150.0);
 
@@ -386,26 +386,7 @@ mod tests {
     ///
     /// None while `OPEN_SHEN_TEST_PACK` is unset.
     fn real_harness() -> Option<Harness> {
-        let Some(path) = std::env::var_os("OPEN_SHEN_TEST_PACK") else {
-            eprintln!("skipped: OPEN_SHEN_TEST_PACK is unset");
-            return None;
-        };
-
-        let areas = [
-            Area::Avatar,
-            Area::Weapon,
-            Area::Item,
-            Area::Scene,
-            Area::Monster,
-            Area::Gadget,
-            Area::Npc,
-            Area::Ability,
-            Area::Drop,
-            Area::Dungeon,
-        ];
-        let data = ResourcePack::load(&ResourcesConfig { path: path.into() }, &areas).unwrap();
-
-        Some(Harness::with_data(&[], data))
+        test_pack(&HARNESS_AREAS).map(|data| Harness::with_data(&[], data))
     }
 
     fn entry(
