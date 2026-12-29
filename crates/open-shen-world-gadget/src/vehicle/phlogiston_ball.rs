@@ -166,7 +166,11 @@ mod tests {
                 rot: Vec3::ZERO,
             };
             let vehicle = create_player_vehicle(&mut self.harness.world, spawn).unwrap();
-            let rider = Rider { uid: driver, entered_at: UnixMillis(0) };
+            let rider = Rider {
+                uid: driver,
+                entered_at: UnixMillis(0),
+                returns_to: None,
+            };
             self.vehicle_mut(vehicle).seats.insert(DRIVER_SEAT, rider);
 
             vehicle

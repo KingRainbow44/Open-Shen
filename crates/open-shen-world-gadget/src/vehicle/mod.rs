@@ -101,12 +101,28 @@ pub struct Vehicle {
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
 pub struct QuestVehicle;
 
-/// A rider and its seat.
+/// Gone once nobody rides it, unless it `Hovers`, so never saved.
+#[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
+pub struct LeavesUnridden;
+
+/// Its rider got off and left it working: gone once its owner loses sight of it or calls another.
+#[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
+struct Hovers;
+
+/// A `LeavesUnridden` vehicle has no rider and nothing left to do.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct LeftUnridden(Entity);
+
+impl Event for LeftUnridden {}
+
+/// A rider and its seat.
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Rider {
     pub uid: Uid,
     /// On the wall clock, not in scene time.
     pub entered_at: UnixMillis,
+    /// Where the client takes the rider back to, on a vehicle that can.
+    pub returns_to: Option<Transform>,
 }
 
 /// The rider's last valid place on boarding.
@@ -451,6 +467,22 @@ fn destroy(world: &mut World, vehicle: Entity, reason: HpReason) {
     }
 }
 
+/// The vehicle dies, its riders off first.
+pub fn take_away(world: &mut World, vehicle: Entity) {
+    destroy(world, vehicle, HpReason::AttackByRecycle);
+}
+
+/// Someone may have boarded it again, or it may be gone already.
+pub(crate) fn on_left_unridden(world: &mut World, left: &LeftUnridden) {
+    let LeftUnridden(vehicle) = *left;
+    let stands_empty = world
+        .get::<Vehicle>(vehicle)
+        .is_some_and(|held| held.seats.is_empty());
+    if stands_empty {
+        take_away(world, vehicle);
+    }
+}
+
 const VEHICLE_CONFIG: &str = "CONST_VALUE_VEHICLE_CONFIG";
 const PHLOGISTON_LIMIT: &str = "CONST_VALUE_VEHICLE_PHLOGISTON_LIMIT";
 
@@ -546,7 +578,8 @@ pub fn enter(world: &mut World, vehicle: Entity, player: Entity, slot: u32) -> R
     let avatar = current_avatar(world, player)
         .filter(|avatar| is_alive(world, *avatar))
         .ok_or(Retcode::AVATAR_NOT_ALIVE)?;
-    if !within_enter_distance(world, avatar, vehicle) {
+    let vehicle_pos = world.get::<Transform>(vehicle).map(|at| at.pos);
+    if !vehicle_pos.is_some_and(|pos| within_enter_distance(world, avatar, pos)) {
         return Err(Retcode::FAIL);
     }
 
@@ -563,7 +596,11 @@ pub fn enter(world: &mut World, vehicle: Entity, player: Entity, slot: u32) -> R
     }
 
     let entered_at = world.resource::<WallClock>().now();
-    let rider = Rider { uid, entered_at };
+    let returns_to = (config.vehicle_type == VehicleType::Sorush)
+        .then(|| world.get::<Transform>(avatar).copied())
+        .flatten();
+    let rider = Rider { uid, entered_at, returns_to };
+    world.entity_mut(vehicle).remove::<Hovers>();
     if let Some(mut held) = world.get_mut::<Vehicle>(vehicle) {
         held.seats.insert(slot, rider);
     }
@@ -582,7 +619,9 @@ pub fn enter(world: &mut World, vehicle: Entity, player: Entity, slot: u32) -> R
     drive(world, vehicle, uid, in_scene.id);
 
     // The client gives up halfway through seating when a position or rotation is missing.
-    let at = world.get::<Transform>(vehicle).copied().unwrap_or_default();
+    let at = returns_to
+        .or_else(|| world.get::<Transform>(vehicle).copied())
+        .unwrap_or_default();
     let rsp = VehicleInteractRsp {
         gadget_id: gadget_id.0,
         vehicle_type: config.vehicle_type.code().unwrap_or_default(),
@@ -599,22 +638,22 @@ pub fn enter(world: &mut World, vehicle: Entity, player: Entity, slot: u32) -> R
     Ok(())
 }
 
-fn within_enter_distance(world: &World, avatar: Entity, vehicle: Entity) -> bool {
+/// Can the player board something at `pos` from where its avatar stands?
+pub fn in_enter_reach(world: &World, player: Entity, pos: Vec3) -> bool {
+    current_avatar(world, player).is_some_and(|avatar| within_enter_distance(world, avatar, pos))
+}
+
+fn within_enter_distance(world: &World, avatar: Entity, pos: Vec3) -> bool {
     let Some(max) = world
         .get_resource::<VehicleLimits>()
         .and_then(|limits| limits.enter_m)
     else {
         return true;
     };
-    let pos = |entity| {
-        world
-            .get::<Transform>(entity)
-            .map(|transform| transform.pos)
-    };
 
-    pos(avatar)
-        .zip(pos(vehicle))
-        .is_some_and(|(avatar, vehicle)| avatar.distance(vehicle) <= max)
+    world
+        .get::<Transform>(avatar)
+        .is_some_and(|avatar| avatar.pos.distance(pos) <= max)
 }
 
 /// Seats the driver in slot 0.
@@ -1149,7 +1188,7 @@ pub fn exit(world: &mut World, vehicle: Entity, uid: Uid) -> Result<(), Retcode>
 }
 
 /// Exits, naming why in the reply as 7.2 tags a forced exit.
-fn exit_for(
+pub fn exit_for(
     world: &mut World,
     vehicle: Entity,
     uid: Uid,
@@ -1194,7 +1233,38 @@ fn exit_for(
         }
     }
 
+    if world.get::<LeavesUnridden>(vehicle).is_some() && world.get::<Hovers>(vehicle).is_none() {
+        emit(world, LeftUnridden(vehicle));
+    }
+
     Ok(())
+}
+
+/// Exits a `LeavesUnridden` vehicle that stays to finish its work.
+pub fn exit_and_leave_it(
+    world: &mut World,
+    vehicle: Entity,
+    uid: Uid,
+    reason: VehicleInteractReason,
+) -> Result<(), Retcode> {
+    let rides = world
+        .get::<Vehicle>(vehicle)
+        .is_some_and(|held| held.slot_of(uid).is_some());
+    if rides && world.get::<LeavesUnridden>(vehicle).is_some() {
+        world.entity_mut(vehicle).insert(Hovers);
+    }
+
+    exit_for(world, vehicle, uid, reason)
+}
+
+/// A view hook: whoever left it hovering is too far off to need it.
+pub(crate) fn on_exited_view(world: &mut World, uid: Uid, entities: &[Entity]) {
+    for &vehicle in entities {
+        let owner = world.get::<Vehicle>(vehicle).and_then(|held| held.owner);
+        if owner == Some(uid) && world.get::<Hovers>(vehicle).is_some() {
+            emit(world, LeftUnridden(vehicle));
+        }
+    }
 }
 
 /// Keeps the player's location for the exit.
@@ -1331,8 +1401,10 @@ pub(crate) fn on_interact(world: &mut World, ctx: &HandlerCtx, req: VehicleInter
 
     let result = if req.interact_type == VehicleInteractType::IN {
         enter(world, vehicle, ctx.player, req.pos)
-    } else {
+    } else if req.is_need_destroy {
         exit(world, vehicle, ctx.uid)
+    } else {
+        exit_and_leave_it(world, vehicle, ctx.uid, VehicleInteractReason::NONE)
     };
 
     let Err(retcode) = result else {
@@ -1392,18 +1464,17 @@ fn get_off(world: &mut World, uid: Uid) {
     }
 }
 
-/// A guest's vehicles die with `SUB_PLAYER_LEAVE`.
+/// A guest's vehicles die with `SUB_PLAYER_LEAVE`, the world owner's only if they leave unridden.
 pub(crate) fn on_left_scene(world: &mut World, left: &LeftScene) {
-    if left.uid == world.resource::<WorldOwner>().uid {
-        return;
-    }
-
+    let is_owner = left.uid == world.resource::<WorldOwner>().uid;
     let Some(scene) = scene_entity(world, left.scene_id) else {
         return;
     };
 
     for (vehicle, _) in owned_vehicles(world, scene, left.uid) {
-        destroy(world, vehicle, HpReason::SubPlayerLeave);
+        if !is_owner || world.get::<LeavesUnridden>(vehicle).is_some() {
+            destroy(world, vehicle, HpReason::SubPlayerLeave);
+        }
     }
 }
 
@@ -1452,9 +1523,12 @@ pub(crate) fn avatar_vehicle_info(world: &World, entity: Entity, info: &mut Scen
         return;
     };
 
+    let returns_to = world
+        .get::<Vehicle>(vehicle)
+        .and_then(|held| held.seats.get(&slot)?.returns_to);
     let (Some(in_scene), Some(at)) = (
         world.get::<InScene>(vehicle),
-        world.get::<Transform>(vehicle),
+        returns_to.or_else(|| world.get::<Transform>(vehicle).copied()),
     ) else {
         return;
     };
@@ -1543,7 +1617,7 @@ mod tests {
     }
 
     fn rider(uid: Uid) -> Rider {
-        Rider { uid, entered_at: UnixMillis(0) }
+        Rider { uid, entered_at: UnixMillis(0), returns_to: None }
     }
 
     const TICK: Duration = Duration::from_millis(200);
@@ -2619,6 +2693,111 @@ mod tests {
         exit_on_far_transfer(&mut harness.world, avatar);
 
         assert_eq!(seats(&harness, skiff), [(0, OWNER)]);
+    }
+
+    #[test]
+    fn a_vehicle_that_leaves_unridden_goes_with_its_rider_and_no_other_does() {
+        for leaves in [true, false] {
+            let mut harness = Harness::new(&[]);
+            let scene = harness.big_world();
+            harness.enter(OWNER, scene, AT);
+            let mount = spawn(&mut harness, scene, OWNER, SKIFF).unwrap();
+            if leaves {
+                harness.world.entity_mut(mount).insert(LeavesUnridden);
+            }
+            board(&mut harness, OWNER, mount);
+
+            exit(&mut harness.world, mount, OWNER).unwrap();
+            harness.settle();
+
+            assert_eq!(stands(&harness, mount), !leaves);
+        }
+    }
+
+    /// `OWNER` got off a mount that leaves unridden, and left it working.
+    fn left_hovering() -> (Harness, Entity, Entity) {
+        let mut harness = Harness::new(&[]);
+        let scene = harness.big_world();
+        harness.enter(OWNER, scene, AT);
+        let mount = spawn(&mut harness, scene, OWNER, SKIFF).unwrap();
+        harness.world.entity_mut(mount).insert(LeavesUnridden);
+        board(&mut harness, OWNER, mount);
+
+        let off = request(&harness, mount, VehicleInteractType::OUT, 0);
+        assert!(!off.is_need_destroy);
+        harness.notify(OWNER, off);
+        harness.settle();
+
+        (harness, scene, mount)
+    }
+
+    fn stands(harness: &Harness, vehicle: Entity) -> bool {
+        harness.world.get::<InScene>(vehicle).is_some()
+    }
+
+    #[test]
+    fn a_mount_left_working_stays_until_its_owner_loses_sight_of_it() {
+        let (mut harness, _, mount) = left_hovering();
+        assert!(stands(&harness, mount));
+        assert!(seats(&harness, mount).is_empty());
+
+        on_exited_view(&mut harness.world, GUEST, &[mount]);
+        harness.settle();
+        assert!(stands(&harness, mount), "a guest's sight decides nothing");
+
+        on_exited_view(&mut harness.world, OWNER, &[mount]);
+        harness.settle();
+        assert!(!stands(&harness, mount));
+    }
+
+    #[test]
+    fn a_mount_left_working_goes_with_the_next_one_and_with_its_owners_scene() {
+        let (mut harness, scene, mount) = left_hovering();
+        spawn(&mut harness, scene, OWNER, SKIFF).unwrap();
+        harness.settle();
+        assert!(!stands(&harness, mount));
+
+        let (mut harness, _, mount) = left_hovering();
+        left(&mut harness, OWNER);
+        assert!(!stands(&harness, mount));
+    }
+
+    #[test]
+    fn a_mount_boarded_again_goes_with_that_rider() {
+        let (mut harness, _, mount) = left_hovering();
+
+        board(&mut harness, OWNER, mount);
+        exit(&mut harness.world, mount, OWNER).unwrap();
+        harness.settle();
+
+        assert!(!stands(&harness, mount));
+    }
+
+    #[test]
+    fn a_rider_shown_again_keeps_the_place_it_is_taken_back_to() {
+        let mut harness = Harness::new(&[]);
+        let scene = harness.big_world();
+        let avatar = harness.enter(OWNER, scene, AT);
+        let skiff = spawn(&mut harness, scene, OWNER, SKIFF).unwrap();
+        board(&mut harness, OWNER, skiff);
+        let stood = Transform { pos: AT, rot: Vec3::new(0.0, 90.0, 0.0) };
+        let mut held = harness.world.get_mut::<Vehicle>(skiff).unwrap();
+        held.seats.get_mut(&DRIVER_SEAT).unwrap().returns_to = Some(stood);
+        let mut at = harness.world.get_mut::<Transform>(skiff).unwrap();
+        at.pos = Vec3::new(AT.x + 300.0, 80.0, AT.z);
+
+        let mut info = SceneEntityInfo {
+            entity: Some(scene_entity_info::Entity::Avatar(SceneAvatarInfo::default())),
+            ..SceneEntityInfo::default()
+        };
+        avatar_vehicle_info(&harness.world, avatar, &mut info);
+        let Some(scene_entity_info::Entity::Avatar(shown)) = info.entity else {
+            panic!("the avatar is no avatar any more");
+        };
+        let shown = shown.cur_vehicle_info.unwrap();
+
+        assert_eq!(shown.enter_pos, Some(to_vector(stood.pos)));
+        assert_eq!(shown.enter_rot, Some(to_vector(stood.rot)));
     }
 
     #[test]

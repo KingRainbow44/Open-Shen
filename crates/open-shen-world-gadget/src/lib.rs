@@ -150,6 +150,7 @@ fn build(r: &mut Registrar) {
     r.on_event(ability::kill_self::on_leave);
     r.on_event(ability::reborn::on_asked);
     r.on_event(vehicle::on_left_scene);
+    r.on_event(vehicle::on_left_unridden);
     r.on_event(vehicle::on_phlogiston_changed);
     r.on_event(cannon::on_unscripted_call);
     r.on_event(vehicle::transfer::on_unscripted_call);
@@ -227,6 +228,7 @@ fn init(world: &mut World, _: &WorldInit) {
     let mut view_hooks = world.resource_mut::<ViewHooks>();
     view_hooks.entered.push(platform::on_entered_view);
     view_hooks.exited.push(platform::on_exited_view);
+    view_hooks.exited.push(vehicle::on_exited_view);
     let mut kill_hooks = world.resource_mut::<KillHooks>();
     kill_hooks.gadget_owner = Some(gadget::owner);
     kill_hooks.gadget_type = Some(gadget::gadget_type);

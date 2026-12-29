@@ -7,7 +7,6 @@ use open_shen_proto::game::Retcode;
 use open_shen_types::{ConfigId, GadgetId, Uid};
 use open_shen_world_ability::FeatureTags;
 use open_shen_world_ability::exec::lua::{AbilityLuaCall, UnscriptedLuaCall};
-use open_shen_world_combat::HpReason;
 use open_shen_world_group::group::{FromGroup, Group, MemberKind};
 use open_shen_world_group::spawn::{RemoveMode, release_member, remove_member};
 use open_shen_world_group::spawn_by_config;
@@ -26,8 +25,8 @@ use crate::is_alive;
 use crate::monster::death::MonsterDied;
 use crate::monster::{Monster, MonsterKind};
 use crate::vehicle::{
-    DRIVER_SEAT, Vehicle, VehicleSpawn, create_player_vehicle, destroy, enter, replace_older,
-    riding,
+    DRIVER_SEAT, Vehicle, VehicleSpawn, create_player_vehicle, enter, replace_older, riding,
+    take_away,
 };
 
 const TRANSFER: &str = "SLC_Transfer_Vehicle";
@@ -212,7 +211,7 @@ fn mount(
     let vehicle = create_player_vehicle(world, spawn)?;
 
     enter(world, vehicle, player, DRIVER_SEAT).map_err(|retcode| {
-        destroy(world, vehicle, HpReason::AttackByRecycle);
+        take_away(world, vehicle);
         MountError::Refused(retcode)
     })
 }

@@ -14,7 +14,7 @@ use tracing::debug;
 
 use crate::gadget::Gadget;
 use crate::proto::{OwnerVehiclesCompBin, SceneVehiclePartBin, SceneVehiclesPartBin};
-use crate::vehicle::{QuestVehicle, Vehicle, VehicleSpawn, create_player_vehicle};
+use crate::vehicle::{LeavesUnridden, QuestVehicle, Vehicle, VehicleSpawn, create_player_vehicle};
 
 pub const OWNER_VEHICLES: PersistEntry = PersistEntry {
     tag: "world-gadget/vehicles",
@@ -116,7 +116,10 @@ fn live_vehicles(world: &World, owner: Uid) -> Vec<(SceneId, Entity)> {
     let mut live: Vec<(SceneId, Entity)> = vehicles
         .iter(world)
         .filter(|(_, vehicle, _)| vehicle.owner == Some(owner))
-        .filter(|(entity, _, _)| world.get::<QuestVehicle>(*entity).is_none())
+        .filter(|(entity, _, _)| {
+            world.get::<QuestVehicle>(*entity).is_none()
+                && world.get::<LeavesUnridden>(*entity).is_none()
+        })
         .filter_map(|(entity, _, in_scene)| {
             let root = world.get::<SceneRoot>(in_scene.scene)?;
             root.kind.is_player_scene().then_some((root.id, entity))
@@ -229,7 +232,7 @@ fn from_bin(bin: OwnerVehiclesCompBin) -> SavedVehicles {
 mod tests {
     use super::*;
     use crate::testing::{BIG_WORLD, GUEST, Harness, OWNER, SKIFF};
-    use crate::vehicle::clear_owned_vehicles;
+    use crate::vehicle::{DRIVER_SEAT, clear_owned_vehicles, enter};
 
     const SUMMONED_AT: Vec3 = Vec3::new(150.0, 0.0, 150.0);
     const SAILED_TO: Vec3 = Vec3::new(180.0, 1.0, 160.0);
@@ -316,6 +319,25 @@ mod tests {
         let scene = harness.big_world();
         let skiff = summon(&mut harness, scene, OWNER);
         harness.world.entity_mut(skiff).insert(QuestVehicle);
+
+        let envelope = harness.log_out_saved(OWNER);
+        let mut reloaded = Harness::new(&[]);
+        reloaded.restore_owner(&envelope);
+
+        let owner = reloaded.player(OWNER);
+        let saved = reloaded.world.get::<SavedVehicles>(owner);
+        assert!(saved.is_none_or(|saved| saved.0.is_empty()));
+    }
+
+    #[test]
+    fn a_ridden_vehicle_that_leaves_unridden_stays_out_of_the_owners_save() {
+        let mut harness = Harness::new(&[]);
+        let scene = harness.big_world();
+        harness.enter(OWNER, scene, SUMMONED_AT);
+        let mount = summon(&mut harness, scene, OWNER);
+        harness.world.entity_mut(mount).insert(LeavesUnridden);
+        let owner = harness.player(OWNER);
+        enter(&mut harness.world, mount, owner, DRIVER_SEAT).unwrap();
 
         let envelope = harness.log_out_saved(OWNER);
         let mut reloaded = Harness::new(&[]);

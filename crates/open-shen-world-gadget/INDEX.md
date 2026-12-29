@@ -534,7 +534,10 @@ monster weapons and the monster death pipeline.
   whose own avatar moves too far from its vehicle gets off, not in the 4 s it may still climb in),
   `exit_on_far_transfer` (an
   `avatar_hidden` hook: a same-scene teleport ending too far from the vehicle gets the rider off),
-  `QuestVehicle` (a quest summon's marker, kept out of the save), `clear_owned_vehicles` (the
+  `QuestVehicle` (a quest summon's marker, kept out of the save), `LeavesUnridden` (gone once nobody
+  rides it, so never saved: Sorush; `exit_and_leave_it` lets it hover until its owner's next one, scene
+  change or loss of sight), `take_away`, `exit_for` (an exit naming its reason), `in_enter_reach`,
+  `clear_owned_vehicles` (the
   quest `CLEAR_VEHICLE`'s assumed reading: an owner's vehicles of one gadget in a scene die with
   `ATTACK_BY_RECYCLE`, as official `clearVehicleByUidAndConfigid`, and the saved ones of that
   scene are forgotten), the public `DRIVER_SEAT`, `enter`, `exit`,
@@ -565,7 +568,7 @@ monster weapons and the monster death pipeline.
   each rider of a vehicle with the vehicle's applied move, or kills the vehicle (`SubKillSelf`) on a
   `MOTION_DESTROY_VEHICLE` one (official `processVehicleExtraMove`).
 - `src/vehicle/save.rs`: Save part `world-gadget/vehicles` (official `SceneBin.vehicle_list`):
-  the world owner's vehicles in player scenes but its `QuestVehicle`s, gadget id and pose, kept in
+  the world owner's vehicles in player scenes but its `QuestVehicle`s and `LeavesUnridden`s, gadget id and pose, kept in
   `SavedVehicles` and made again when their scene spawns (official `initVehicleEntity`).
 - `src/vehicle/transfer.rs`: The mounts asked for by a Lua call no script defines
   (`UnscriptedLuaCall`): `SLC_Transfer_Vehicle` seats the caller in the vehicle of a living saurian's
