@@ -1139,7 +1139,8 @@ fn a_pack_without_ability_files_loads_the_ability_area_empty() {
 }
 
 const SWORD_ABILITIES: &str = r#"[
-    { "Default": { "abilityName": "Avatar_Sword", "modifiers": { "Sword_B": {}, "Sword_A": { "state": "LockHP" } } } }
+    { "Default": { "abilityName": "Avatar_Sword", "modifiers": { "Sword_B": {}, "Sword_A": { "state": "LockHP" } },
+        "abilityMixins": [{ "$type": "ServerUpdateGlobalValueMixin", "key": "_Sword_Hits" }] } }
 ]"#;
 const TEMP_ABILITIES: &str = r#"[
     { "Default": { "abilityName": "Avatar_Sword", "isDynamicAbility": true } },
@@ -1219,6 +1220,7 @@ fn ability_configs_entity_lists_and_defaults_load_from_the_pack() {
         "Beyond sorts before Temp, so its copy is kept"
     );
     assert_eq!(sword.modifier(0).unwrap().state, Some(AbilityState::LockHP));
+    assert_eq!(ability.updated_value_keys, [key_hash("_Sword_Hits")].into());
 
     assert!(ability.configs.get("Temp_Debug").is_some());
 
@@ -2884,6 +2886,7 @@ fn the_real_pack_ability_tables_match_the_7_2_data() {
         ("MonsterDefendMixin", (68, 0)),
         ("MoveStateMixin", (1, 0)),
         ("OperateEntityMixin", (8, 0)),
+        ("PartMoveMixin", (134, 0)),
         ("PluginMoveAbsorberGadgetMixin", (6, 0)),
         ("ReduceHPDebts", (1, 0)),
         ("RefreshCycleDropSubfield", (2, 0)),
@@ -2902,6 +2905,7 @@ fn the_real_pack_ability_tables_match_the_7_2_data() {
         ("ServerLuaCall", (3_074, 0)),
         ("ServerLuaTriggerEvent", (883, 0)),
         ("ServerMonsterLog", (743, 0)),
+        ("ServerUpdateGlobalValueMixin", (692, 0)),
         ("SetCrashDamage", (1, 0)),
         ("SetCrystalShieldHpToOverrideMap", (4, 0)),
         ("SetGlobalValueByTargetDistance", (81, 0)),
@@ -2965,7 +2969,7 @@ fn the_real_pack_ability_tables_match_the_7_2_data() {
 }
 
 /// The kinds whose site count 7.3 raised, at their 7.3 counts.
-const V73_GROWN_KINDS: [(&str, (usize, usize)); 43] = [
+const V73_GROWN_KINDS: [(&str, (usize, usize)); 45] = [
     ("AttachAbilityStateResistance", (800, 0)),
     ("AvatarCombatMixin", (47, 0)),
     ("AvatarSkillStart", (855, 0)),
@@ -2993,6 +2997,7 @@ const V73_GROWN_KINDS: [(&str, (usize, usize)); 43] = [
     ("ModifyDamageCountMixin", (50, 0)),
     ("ModifyDamageMixin", (1_715, 0)),
     ("MonsterDefendMixin", (69, 0)),
+    ("PartMoveMixin", (139, 0)),
     ("ReviveDeadAvatar", (31, 0)),
     ("ReviveElemEnergy", (367, 0)),
     ("ReviveStamina", (78, 0)),
@@ -3000,6 +3005,7 @@ const V73_GROWN_KINDS: [(&str, (usize, usize)); 43] = [
     ("ServerLuaCall", (3_159, 0)),
     ("ServerLuaTriggerEvent", (914, 0)),
     ("ServerMonsterLog", (768, 0)),
+    ("ServerUpdateGlobalValueMixin", (696, 0)),
     ("SetGlobalValueByTargetDistance", (87, 0)),
     ("SetGlobalValueToOverrideMap", (1_920, 0)),
     ("SetGlobalValueV2", (15_590, 0)),
@@ -3784,7 +3790,7 @@ fn the_real_pack_scene_rows_match_the_7_2_data() {
         (2007, Some(250.0))
     );
     assert_eq!(scene.weathers.get(2207).unwrap().max_height, None);
-    assert_eq!(scene.point_arrays.len(), by_client(&resources, 1550, 2419));
+    assert_eq!(scene.point_arrays.len(), by_client(&resources, 1550, 2540));
 
     let seelie = scene.point_arrays.get(SceneId(3), 300200001).unwrap();
     assert!(!seelie.platform_point_list.is_empty());

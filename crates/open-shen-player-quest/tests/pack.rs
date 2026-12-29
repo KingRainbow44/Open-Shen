@@ -9,7 +9,7 @@ use open_shen_player_core::basic::level::add_exp;
 use open_shen_player_core::basic::open_state::{self, OpenStateId, OpenStates};
 use open_shen_player_core::basic::props::{PlayerProp, level, prop};
 use open_shen_player_core::basic::{set_born_data, set_prop};
-use open_shen_player_core::item::{ActionReason, grant};
+use open_shen_player_core::item::{ActionReason, count, grant};
 use open_shen_player_quest::analysis::chain::{ChainCheck, Era, Outcome, Stall, Touch, Touchpoint};
 use open_shen_player_quest::analysis::group_scripts::GroupScripts;
 use open_shen_player_quest::analysis::shape::{ShapeFinding, ShapeKind, Strength, shape};
@@ -23,7 +23,8 @@ use open_shen_player_quest::talk::on_talk;
 use open_shen_player_quest::vars::{VarOp, VarWrite, write_quest_vars};
 use open_shen_player_quest::{
     BlockReason, Gate, HandlerKind, PLUGIN, QUEST_BOOK, QuestTrigger, Startability, WorldReads,
-    force_accept, force_fail, force_finish, set_global_var, startability, state, trigger,
+    force_accept, force_fail, force_finish, lua_notify, set_global_var, startability, state,
+    trigger,
 };
 use open_shen_proto::game::ActionReasonType;
 use open_shen_protobuf::Message;
@@ -447,6 +448,34 @@ fn main_74000_stops_going_round_as_7400001_finishes_too_early() {
     let book = world.get::<QuestBook>(player).unwrap();
     let main = book.parent(MainQuestId(74000)).unwrap();
     assert_eq!(main.state, ParentQuestState::Finished);
+}
+
+/// The undersea gear: its step gives one, then rolls back the plot step that opens it.
+const BEFORE_GEARS: QuestId = QuestId(401202);
+const GEAR_PLOT: QuestId = QuestId(7407101);
+const GEAR_TAKEN: QuestId = QuestId(7407102);
+const GEAR: ItemId = ItemId(120323);
+
+#[test]
+fn every_gear_a_script_reports_taken_gives_one_and_opens_the_step_for_the_next() {
+    let Some(data) = real_pack() else {
+        return;
+    };
+
+    let (registry, mut world, mut react, player) = held_on(&data, BEFORE_GEARS);
+    force_finish(&mut world, player, BEFORE_GEARS).unwrap();
+    settled(&mut world, &registry, &mut react);
+    for held in 1..=3 {
+        force_finish(&mut world, player, GEAR_PLOT).unwrap();
+        settled(&mut world, &registry, &mut react);
+        assert_eq!(state(&world, player, GEAR_TAKEN), QuestState::Unfinished);
+
+        lua_notify(&mut world, player, "7407102");
+        settled(&mut world, &registry, &mut react);
+
+        assert_eq!(count(&world, player, GEAR), held);
+        assert_eq!(state(&world, player, GEAR_PLOT), QuestState::Unfinished);
+    }
 }
 
 /// 75275: talkers' steps without finish content, each restarting the main as it finishes.
