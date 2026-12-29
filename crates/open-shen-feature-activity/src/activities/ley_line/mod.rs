@@ -902,16 +902,21 @@ pub(crate) fn notify_reliquaries_after_info(
     }
 }
 
+fn send_available_reliquaries(world: &mut World, player: Entity) {
+    let notify = available_reliquaries(world);
+    send_to(world, player, notify);
+}
+
 /// Every `LeyLineReliquary` row, the set 7624 accepts.
 ///
 /// The 7.2 client sorts the list itself.
-fn send_available_reliquaries(world: &mut World, player: Entity) {
+fn available_reliquaries(world: &World) -> LeyLineChallengeAvailableReliquaryNotify {
     let tables = &world.resource::<GameData>().0.activity().ley_line;
-    let notify = LeyLineChallengeAvailableReliquaryNotify {
+
+    LeyLineChallengeAvailableReliquaryNotify {
         reliquary_id_list: tables.reliquaries.iter().map(|row| row.id).collect(),
         ..LeyLineChallengeAvailableReliquaryNotify::default()
-    };
-    send_to(world, player, notify);
+    }
 }
 
 /// The current season's list from the pack.
@@ -1101,9 +1106,10 @@ fn load(cx: &mut LoadCx, bytes: &[u8]) -> Result<(), PartError> {
 #[cfg(test)]
 mod tests {
     use open_shen_proto::game::{
-        ActivityInfoNotify, GetActivityInfoReq, LeyLineChallengeGetPopularAvatarReq,
-        LeyLineChallengeGetPopularAvatarRsp, LeyLineChallengeGetResidentInfoReq,
-        LeyLineChallengeGetResidentInfoRsp, LeyLineChallengeSettleNotify, LeyLineChallengeTeamSlot,
+        ActivityInfoNotify, GetActivityInfoReq, LeyLineChallengeGetAvailableReliquaryReq,
+        LeyLineChallengeGetPopularAvatarReq, LeyLineChallengeGetPopularAvatarRsp,
+        LeyLineChallengeGetResidentInfoReq, LeyLineChallengeGetResidentInfoRsp,
+        LeyLineChallengeSettleNotify, LeyLineChallengeTeamSlot,
     };
     use open_shen_proto::{MessageKind, Packet};
     use open_shen_resources::{LeyLineDungeonRow, LeyLinePopularAvatarRow, LocalTime};
@@ -2080,6 +2086,21 @@ mod tests {
         assert_eq!(resident.retcode, Retcode::SUCC.0);
         assert_eq!(resident.resident_info.unwrap().reliquary_id, reliquary_id);
         assert_eq!(popular.popular_avatar_list, [10_000_089, 10_000_096]);
+    }
+
+    #[test]
+    fn the_domain_list_asked_for_holds_every_domain_a_pick_accepts() {
+        let ask = LeyLineChallengeGetAvailableReliquaryReq::default();
+        let mut harness = Harness::open(LEY_LINE);
+        let mut closed = Harness::open(BANNER);
+
+        let open: LeyLineChallengeAvailableReliquaryNotify = harness.request(ask.clone().into());
+        let refused: LeyLineChallengeAvailableReliquaryNotify = closed.request(ask.into());
+
+        assert_eq!(open, available(&[1, 3]));
+        let not_open = Retcode::LEY_LINE_CHALLENGE_PLAY_NOT_OPEN.0;
+        assert_eq!(refused.retcode, not_open);
+        assert!(refused.reliquary_id_list.is_empty());
     }
 
     #[test]

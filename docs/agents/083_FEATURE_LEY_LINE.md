@@ -282,7 +282,8 @@ Read statically from the 7.2 client for the domain pick round:
 - **The open list (5027, `KCGMPOCIJEA`).** Cmd id getter 0x14A910E00; the parser (0x14A910D10)
   reads tag 32 (4) into the int32 retcode at 0x20 and tags 72 or 74 (9, packed or not) into the
   uint32 list at 0x18. The handler shows a non-zero retcode's text and returns, and keeps no
-  request state, so 5027 may arrive unasked. Its request is still unpaired (open question 2);
+  request state, so 5027 may arrive unasked. The 7.3 client asks for it with
+  `LeyLineChallengeGetAvailableReliquaryReq` (2967, no field; open question 2);
   which domains official lists is server-side (079).
 - **The claim (22026, `OJIHGNOBEJC`).** Cmd id getter 0x14AD96620. The module's sender
   (0x1529206B0) allocates it through the handle its clone (0x14AD96930) loads and stores its two
@@ -692,8 +693,7 @@ pub(crate) fn on_set_reliquary(
   season, so a past season's record needs no check here. The own uid's detail is built from
   feature-social's `brief` alone, as its home and co-op parts are, so it carries none; the 7.2
   own profile reads its own data, not that detail.
-- Not built in the domain pick round: 5027's request (open question 2) and the resident info's
-  other fields. Built in the claim round: 5027 sent unasked and the artifact claim.
+- Not built in the domain pick round: the resident info's other fields. Built in the claim round: 5027 sent unasked and the artifact claim.
 - **Watchers (wave 2).** Both 7.2 trigger types are player-watcher leaves (recovered). A won
   fight reports `TRIGGER_LEY_LINE_CHALLENGE_FINISH_DIFFICULTY` (1526901 to 1526907) with its
   difficulty and clear time: a watcher moves when the difficulty is its param 0 or harder (the
@@ -1014,6 +1014,8 @@ Normal to Hard selectable, and the client auto-picks the lowest domain.
    evidence. Answered for sending (q334 assumed): its handler keeps no request state, so the
    server sends it unasked at login, on the record's opening and after `GetActivityInfoRsp`
    (L32-1 fix, "Auto-pick after the info reply": outside the burst always after a detail).
+   Paired in 7.3 (12-26-2026): the relic dialog, which the end screen opens too, sends 2967 with no
+   field and waits for `AvailableReliquaryUpdate`, which only 20741, 7.3's 5027, raises.
    Claim round: 22026 and 9785 are
    paired by shape alone (a resin cost type up, items down). Records round: 8502's handler
    (0x1529193A0) shows any non-zero retcode but 14293, which it drops silently, so 8502 answers a
@@ -1402,3 +1404,7 @@ Normal to Hard selectable, and the client auto-picks the lowest domain.
 - [12-24-2026] (02:10:46) `fix/stygian-unlock`: a clear of Hard left
   Menacing shut until the next season. Official counts this season's clears at once, so `unlock_value` takes every kept clear (open question 5
   closed). The wave 2 fixes had read the other way.
+- [12-26-2026] (17:40:00) On `feat/server-0114` (FUT-12): `LeyLineChallengeGetAvailableReliquaryReq`
+  (7.3 2967) is answered by the open domain list, 14275 while the activity is closed. It asks which
+  domains a claim may pay from and says nothing of a claim itself, so a player without one gets the
+  same list. Test seen failing first. In-game check under FUT-12, not run.
