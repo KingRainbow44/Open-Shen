@@ -17,9 +17,10 @@ monster weapons and the monster death pipeline.
   the empty drop rows by table, and the script gadgets with no level the server refuses. Prints and
   counts each script that fails to load; stops on a Lua memory failure.
 - `proto/save.proto`: Save parts `GroupGadgetsCompBin` (with the fish pool's `FishPoolPartBin`,
-  105, and a custom gadget's `CustomTreePartBin`, 109; field 2 the group's `BossDeathPartBin`s),
-  `GroupMonstersCompBin`, the world owner's `EnvAnimalZonesCompBin` and
-  `OwnerVehiclesCompBin` and each player's `RefreshCyclesCompBin`; pinned by `proto/schema.lock`.
+  105, a custom gadget's `CustomTreePartBin`, 109, and an object's `PaintPartBin`, 110; field 2
+  the group's `BossDeathPartBin`s), `GroupMonstersCompBin`, the world owner's
+  `EnvAnimalZonesCompBin` and `OwnerVehiclesCompBin` and each player's `RefreshCyclesCompBin`;
+  pinned by `proto/schema.lock`.
 - `src/ability/elem_ball.rs`: The `GenerateElemBall` ability action registered in `lib.rs`, official
   `generateElemBallHandler`: `ceil(baseEnergy * ratio / per_ball)` balls of the material (a 7.x
   phlogiston or magnet ball's `per_ball` is its param 0, after Starlight (kitkat-multiverse) 7.0), more
@@ -221,6 +222,10 @@ monster weapons and the monster death pipeline.
   `Offering`, an `OfferingGadget`'s script `offering_config` id, official `OfferingComp`)
   and the `KillHooks::gadget_owner` and `gadget_type` hooks, `lua_gadget_id`, 045's
   `LuaCallHooks::gadget_id`, and `movable`, 039's `InfoHooks::movable`.
+- `src/gadget/paint.rs`: Objects that take paint: `GadgetDrawPlayLoadReq` and `GadgetDrawPlaySaveReq`
+  of a player who sees them, over `SavedPaint` (saved with a persistent gadget's part) and the
+  synced board, and `allows_state`, which refuses the finished state of the score ability while no
+  shot has the wanted color. All but one of its tests run on the real pack.
 - `src/gadget/state.rs`: `set_state`, `reset_state` (official `is_update_start_time`),
   `state_begin_time`, `set_interactable` (`InteractEnabled` when it turns the flag on, official
   `GadgetInteractableEvent`), `set_talk_state` (`GadgetTalkChangeNotify` on a

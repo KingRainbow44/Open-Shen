@@ -34,6 +34,14 @@ message GadgetPartBin {
   // Not its original 102, which `platform` took first, and 106 and 107 stay unused.
   BossChestPartBin boss_chest = 108;
   CustomTreePartBin custom_tree = 109;
+  PaintPartBin paint = 110;
+}
+
+// An object's shots of paint, packed as the client packs them.
+message PaintPartBin {
+  repeated uint32 shot_list = 1;
+  // How many of the shots each receiver of the object holds, in order.
+  repeated uint32 receiver_count_list = 2;
 }
 
 // A shared reward gadget; `item_param` and `open_state_list` are not saved.

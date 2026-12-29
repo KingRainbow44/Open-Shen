@@ -2,6 +2,7 @@
 
 pub mod consts;
 pub mod death;
+pub(crate) mod paint;
 pub mod state;
 
 use std::collections::BTreeSet;
@@ -725,6 +726,10 @@ fn restore_part(
 
     if let Some(reward) = part.general_reward {
         world.entity_mut(spec.entity).insert(reward);
+    }
+
+    if let Some(paint) = part.paint {
+        world.entity_mut(spec.entity).insert(paint);
     }
 
     restored

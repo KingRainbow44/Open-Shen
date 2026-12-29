@@ -3,7 +3,7 @@ use open_shen_lua::{GadgetScript, ScriptEvent};
 use open_shen_proto::game::{GadgetStateNotify, GadgetTalkChangeNotify};
 use open_shen_resources::{ActionParams, ConfigAction};
 use open_shen_types::{ConfigId, GadgetId, GroupId};
-use open_shen_world_ability::{ExecCtx, ExecError};
+use open_shen_world_ability::{ExecCtx, ExecError, synced_paint};
 use open_shen_world_group::consts::EventType;
 use open_shen_world_group::event::{GroupEvent, GroupTarget, raise};
 use open_shen_world_group::group::FromGroup;
@@ -15,6 +15,7 @@ use crate::chest::{Chest, ChestKind, opened_start};
 use crate::error::GadgetError;
 use crate::gadget::consts::GadgetType;
 use crate::gadget::death::Dying;
+use crate::gadget::paint;
 use crate::gadget::{
     Gadget, GadgetStateComp, Interactable, StateBeginTime, TalkState, now_s, script_start,
 };
@@ -61,6 +62,7 @@ pub(crate) fn change_gadget_state(
 
     let refused = match gadget_state(world, ctx.target) {
         Some(held) if !params.starts_from(held) => Some("its config does not start from there"),
+        Some(_) if !paint::allows_state(world, ctx) => Some("its paint does not allow it"),
         _ => None,
     };
     if let Some(reason) = refused {
@@ -272,6 +274,8 @@ fn comps_accept_revert(world: &World, gadget: Entity, script: &GadgetScript) -> 
     let extra = held.interact_id.is_some_and(|id| id != 0)
         || script.crucible_config.is_some()
         || world.get::<Platform>(gadget).is_some()
+        // A rebuild takes the paint off. It loses the state a revert keeps in a flow group.
+        || synced_paint(world, gadget).is_some()
         || script.point_type.is_some_and(|point_type| point_type != 0);
     if extra {
         return false;

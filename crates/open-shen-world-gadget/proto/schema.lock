@@ -49,6 +49,7 @@ message GadgetPartBin
   field 105 fish_pool FishPoolPartBin implicit
   field 108 boss_chest BossChestPartBin implicit
   field 109 custom_tree CustomTreePartBin implicit
+  field 110 paint PaintPartBin implicit
 message GeneralRewardPartBin
   field 2 resin uint32 implicit
   field 3 dead_time uint32 implicit
@@ -68,6 +69,9 @@ message MonsterPartBin
   field 1 dropped_hp_percent uint32 implicit
 message OwnerVehiclesCompBin
   field 1 scenes map<uint32,SceneVehiclesPartBin> repeated
+message PaintPartBin
+  field 1 shot_list uint32 repeated
+  field 2 receiver_count_list uint32 repeated
 message PlatformPartBin
   field 1 route_id uint32 implicit
   field 2 point_index int32 implicit

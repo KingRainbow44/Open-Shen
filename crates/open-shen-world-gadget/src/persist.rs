@@ -4,12 +4,13 @@ use open_shen_ecs::prelude::*;
 use open_shen_protobuf::Message;
 use open_shen_resources::FishStockType;
 use open_shen_types::{ConfigId, DropId, ItemLimitType, RewardId, Uid};
+use open_shen_world_ability::PaintBoard;
 use open_shen_world_group::group::{FromGroup, Group, GroupMembers, MemberKind};
 use open_shen_world_group::records::GroupRecords;
 use open_shen_world_group::suite::{SuiteState, suite_script};
 use open_shen_world_group::tide::pool::FromMonsterPool;
 use open_shen_world_group::{member, spawn_by_config};
-use tracing::debug;
+use tracing::{debug, warn};
 
 use crate::chest::Chest;
 use crate::chest::blossom::BlossomChest;
@@ -18,6 +19,7 @@ use crate::custom_gadget::CustomGadgetTree;
 use crate::custom_gadget::tree::TreeNode;
 use crate::fish_pool::{FishPoolSave, FishStock};
 use crate::gadget::consts::GadgetType;
+use crate::gadget::paint::SavedPaint;
 use crate::gadget::{GadgetStateComp, Interactable, TalkState};
 use crate::interact::worktop::Worktop;
 use crate::loot::reward::{GeneralReward, RewardDrop};
@@ -26,8 +28,8 @@ use crate::platform::{Platform, PlatformKind, PlatformPart, PlatformRun};
 use crate::proto::{
     BlossomChestPartBin, BossChestPartBin, BossDeathPartBin, CustomTreeNodePartBin,
     CustomTreePartBin, FishPoolPartBin, FishStockPartBin, GadgetPartBin, GeneralRewardPartBin,
-    GroupGadgetsCompBin, GroupMonstersCompBin, MonsterPartBin, PlatformPartBin, RewardPartBin,
-    WorktopPartBin,
+    GroupGadgetsCompBin, GroupMonstersCompBin, MonsterPartBin, PaintPartBin, PlatformPartBin,
+    RewardPartBin, WorktopPartBin,
 };
 
 pub const GADGET_PARTS: PersistEntry = PersistEntry {
@@ -69,6 +71,7 @@ pub struct GadgetPart {
     pub fish_pool: Option<FishPoolSave>,
     pub custom_tree: Option<Vec<TreeNode>>,
     pub general_reward: Option<GeneralReward>,
+    pub paint: Option<SavedPaint>,
 }
 
 /// On the group root: each saved monster's `DroppedHpPercent`, taken like `SavedGadgets`.
@@ -104,6 +107,7 @@ pub(crate) fn keep_part(world: &World, gadget: Entity) -> Option<(ConfigId, Gadg
             .get::<CustomGadgetTree>(gadget)
             .map(|tree| tree.0.clone()),
         general_reward: world.get::<GeneralReward>(gadget).cloned(),
+        paint: world.get::<SavedPaint>(gadget).cloned(),
     };
 
     Some((from.config_id, part))
@@ -210,6 +214,7 @@ fn parts_changed(cx: &DirtyCx) -> bool {
     let fish_pool = changed_on_entities::<FishPoolSave>(cx, &members);
     let custom_tree = changed_on_entities::<CustomGadgetTree>(cx, &members);
     let general_reward = changed_on_entities::<GeneralReward>(cx, &members);
+    let paint = changed_on_entities::<SavedPaint>(cx, &members);
     let boss_deaths = changed_on_root::<BossDeaths>(cx);
     let moving = members
         .iter()
@@ -225,6 +230,7 @@ fn parts_changed(cx: &DirtyCx) -> bool {
         | fish_pool
         | custom_tree
         | general_reward
+        | paint
         | boss_deaths
         | moving
 }
@@ -366,8 +372,26 @@ fn part_bin(part: GadgetPart) -> GadgetPartBin {
         fish_pool: part.fish_pool.map(fish_pool_bin),
         custom_tree: part.custom_tree.map(custom_tree_bin),
         general_reward: part.general_reward.map(general_reward_bin),
+        paint: part.paint.map(paint_bin),
         ..GadgetPartBin::default()
     }
+}
+
+fn paint_bin(SavedPaint(board): SavedPaint) -> PaintPartBin {
+    PaintPartBin {
+        shot_list: board.shots().to_vec(),
+        receiver_count_list: board.receiver_counts().to_vec(),
+        ..PaintPartBin::default()
+    }
+}
+
+fn paint_from_bin(bin: PaintPartBin) -> Option<SavedPaint> {
+    let board = PaintBoard::new(bin.shot_list, bin.receiver_count_list);
+    if board.is_none() {
+        warn!("a saved paint board is past the limits, dropped");
+    }
+
+    board.map(SavedPaint)
 }
 
 /// Builds each qualified player's reward and drop, with `drop` already folded in.
@@ -585,6 +609,7 @@ fn from_bin(bin: GadgetPartBin) -> GadgetPart {
         fish_pool: bin.fish_pool.map(fish_pool_from_bin),
         custom_tree: bin.custom_tree.map(custom_tree_from_bin),
         general_reward: bin.general_reward.map(general_reward_from_bin),
+        paint: bin.paint.and_then(paint_from_bin),
     }
 }
 
@@ -682,6 +707,36 @@ mod tests {
         );
         let options = &harness.world.get::<Worktop>(worktop).unwrap().options;
         assert_eq!(options.iter().copied().collect::<Vec<_>>(), [3, 7]);
+    }
+
+    #[test]
+    fn a_persistent_object_comes_back_with_its_paint_and_any_other_without() {
+        let source = format!(
+            "gadgets = {{\n\
+               {{ config_id = 1, gadget_id = {GEAR}, pos = {{ x = 150, y = 0, z = 150 }}, \
+                  level = 1, persistent = true }},\n\
+               {{ config_id = 2, gadget_id = {GEAR}, pos = {{ x = 151, y = 0, z = 150 }}, \
+                  level = 1 }},\n\
+             }}\n\
+             init_config = {{ suite = 1 }}\n\
+             suites = {{ {{ gadgets = {{ 1, 2 }}, rand_weight = 100 }} }}\n"
+        );
+        let mut harness = Harness::new(&[(7, AT, source.as_str())]);
+        let scene = harness.big_world();
+        let group = harness.load(scene, 7);
+        let board = PaintBoard::new(vec![0x01EC_1800, 0x01FB_F7E7], vec![1, 1]);
+        let paint = SavedPaint(board.expect("two receivers with a shot each"));
+        for config in [1, 2] {
+            let gadget = harness.gadget(group, config).unwrap();
+            harness.world.entity_mut(gadget).insert(paint.clone());
+        }
+
+        let group = reload(&mut harness, scene, group);
+        let held = [1, 2].map(|config| {
+            let gadget = harness.gadget(group, config).unwrap();
+            harness.world.get::<SavedPaint>(gadget).cloned()
+        });
+        assert_eq!(held, [Some(paint), None]);
     }
 
     #[test]
@@ -1399,6 +1454,7 @@ mod tests {
             fish_pool: None,
             custom_tree: None,
             general_reward: None,
+            paint: None,
         };
 
         let saved = SavedGadgets(BTreeMap::from([(ConfigId(1), part)]));

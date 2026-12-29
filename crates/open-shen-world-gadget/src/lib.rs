@@ -109,6 +109,8 @@ fn build(r: &mut Registrar) {
         schedule.add_systems(snezhnaya_train::station::follow_rides.in_set(Phase::World));
     });
 
+    r.on_request(gadget::paint::on_load);
+    r.on_request(gadget::paint::on_save);
     r.on_request(interact::projector::on_projector_option);
     r.on_request(interact::worktop::select_option);
     r.on_notify(client::on_create);
