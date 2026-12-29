@@ -442,7 +442,7 @@ pub fn transaction(world: &World, group: Entity, index: ChallengeIndex) -> Optio
         .map(|challenge| challenge.trans_no.clone())
 }
 
-/// Runs before the despawn, whose view exit can fail the challenge.
+/// Counts a kill, ahead of the monster's despawn.
 pub fn on_monster_died(world: &mut World, from: FromGroup) {
     if from.kind != MemberKind::Monster {
         return;
@@ -468,12 +468,35 @@ pub(crate) fn on_trigger_fired(world: &mut World, group: Entity, event: i64, tag
     });
 }
 
+pub(crate) fn trans_nos(world: &World, group: Entity) -> Vec<String> {
+    slots(world, group).map_or_else(Vec::new, |slots| {
+        let challenges = slots.challenges.values();
+        challenges
+            .map(|challenge| challenge.trans_no.clone())
+            .collect()
+    })
+}
+
+/// The group's challenges that are none of `earlier`, by `trans_no`.
+pub(crate) fn begun_since(world: &World, group: Entity, earlier: &[String]) -> Vec<ChallengeIndex> {
+    slots(world, group).map_or_else(Vec::new, |slots| {
+        let challenges = slots.challenges.values();
+        challenges
+            .filter(|challenge| !earlier.contains(&challenge.trans_no))
+            .map(|challenge| challenge.index)
+            .collect()
+    })
+}
+
 /// Handles a player leaving the group's view, where `viewers` still counts `uid`.
+///
+/// The challenges in `spared` run on.
 pub(crate) fn on_group_exit_player_view(
     world: &mut World,
     group: Entity,
     uid: Uid,
     viewers: usize,
+    spared: &[ChallengeIndex],
 ) {
     if all_indices(world, group).is_empty() {
         return;
@@ -483,7 +506,7 @@ pub(crate) fn on_group_exit_player_view(
         if keeps_on_exit_view(world, group, uid) {
             notify_guest_exit(world, group, uid);
         } else {
-            clear(world, group, FinishReason::ExitView);
+            clear_but(world, group, FinishReason::ExitView, spared);
         }
         return;
     }
@@ -497,6 +520,7 @@ pub(crate) fn on_group_exit_player_view(
                     challenge.is_child()
                         && challenge.start_ms.is_some()
                         && challenge.settle_on_related_exit
+                        && !spared.contains(&challenge.index)
                         && is_last_related_viewer(world, group, challenge, uid)
                 })
                 .map(|challenge| challenge.index)
@@ -537,6 +561,12 @@ fn keeps_on_exit_view(world: &World, group: Entity, uid: Uid) -> bool {
 
 /// A player's first sight of the group.
 pub(crate) fn on_group_enter_player_view(world: &mut World, group: Entity, uid: Uid) {
+    show_running(world, group, uid);
+    record::notify_records(world, group, uid, None);
+}
+
+/// Shows the player the running challenges not shown to them yet.
+pub(crate) fn show_running(world: &mut World, group: Entity, uid: Uid) {
     let Some(group_id) = group_id(world, group) else {
         return;
     };
@@ -547,6 +577,7 @@ pub(crate) fn on_group_enter_player_view(world: &mut World, group: Entity, uid: 
                 .challenges
                 .values()
                 .filter(|challenge| challenge.start_ms.is_some() && challenge.shown_to(uid))
+                .filter(|challenge| !challenge.viewers.contains(&uid))
                 .cloned()
                 .collect()
         })
@@ -569,13 +600,20 @@ pub(crate) fn on_group_enter_player_view(world: &mut World, group: Entity, uid: 
 
         team_ability::change(world, group, &challenge, &[uid], Change::Grant);
     }
-
-    record::notify_records(world, group, uid, None);
 }
 
 /// Clears the group: every challenge fails with its events, then the timer goes.
 pub(crate) fn clear(world: &mut World, group: Entity, reason: FinishReason) {
+    clear_but(world, group, reason, &[]);
+}
+
+/// `clear`, but the challenges in `spared` run on.
+fn clear_but(world: &mut World, group: Entity, reason: FinishReason, spared: &[ChallengeIndex]) {
     for index in all_indices(world, group) {
+        if spared.contains(&index) {
+            continue;
+        }
+
         if slots(world, group).is_some_and(|slots| slots.challenges.contains_key(&index)) {
             let _ = finish(
                 world,
@@ -589,10 +627,12 @@ pub(crate) fn clear(world: &mut World, group: Entity, reason: FinishReason) {
     }
 
     if let Some(mut slots) = world.get_mut::<ChallengeSlots>(group) {
-        slots.challenges.clear();
+        slots.challenges.retain(|index, _| spared.contains(index));
     }
 
-    stop_timer(world, group);
+    if all_indices(world, group).is_empty() {
+        stop_timer(world, group);
+    }
 }
 
 pub(crate) fn on_life_state_changed(world: &mut World, changed: &LifeStateChanged) {
@@ -978,9 +1018,10 @@ fn on_challenge_begin(world: &mut World, group: Entity, index: ChallengeIndex) {
         return;
     };
 
+    // A player whose exit is queued sees it with the group's next member instead.
     let shown: Vec<Uid> = group_viewers(world, group)
         .into_iter()
-        .filter(|uid| challenge.shown_to(*uid))
+        .filter(|uid| challenge.shown_to(*uid) && sees_member(world, group, *uid))
         .collect();
     if !shown.is_empty() {
         let begin = begin_notify(&challenge, group_id);
@@ -1057,7 +1098,8 @@ fn notify_guest_exit(world: &mut World, group: Entity, uid: Uid) {
             slots
                 .challenges
                 .values()
-                .filter(|challenge| challenge.start_ms.is_some() && challenge.shown_to(uid))
+                .filter(|challenge| challenge.start_ms.is_some())
+                .filter(|challenge| challenge.viewers.contains(&uid))
                 .cloned()
                 .collect()
         })
@@ -1482,6 +1524,13 @@ fn group_viewers(world: &World, group: Entity) -> Vec<Uid> {
         .unwrap_or_default()
 }
 
+fn sees_member(world: &World, group: Entity, uid: Uid) -> bool {
+    world
+        .get::<GroupViewers>(group)
+        .and_then(|viewers| viewers.0.get(&uid))
+        .is_some_and(|seen| *seen != 0)
+}
+
 fn scene_ms(world: &World, group: Entity) -> u64 {
     world
         .get::<Group>(group)
@@ -1531,6 +1580,7 @@ mod tests {
     use open_shen_types::{Guid, Retcode, Vec3};
     use open_shen_world_ability::{AbilityGroups, GroupTarget};
     use open_shen_world_combat::{Life, ReactionReport, ReactionType, record_reaction};
+    use open_shen_world_scene::entity::despawn_entities;
     use open_shen_world_scene::scene::SceneRoot;
 
     use super::father::{ChildPoints, attach_child, create_father, modify_father, start_father};
@@ -1538,10 +1588,11 @@ mod tests {
     use super::*;
     use crate::challenge::cond::CondState;
     use crate::challenge::record::ChallengeRecords;
+    use crate::event::raise;
     use crate::event::trigger::TriggerTable;
     use crate::load::{UnloadReason, unload_group};
     use crate::spawn::MISS;
-    use crate::suite::ChestRecords;
+    use crate::suite::{ChestRecords, add_extra_suite};
     use crate::testing::{
         DUNGEON, Harness, OWNER, Setup, TEAM_GROUP, TEAM_GROUP_ABILITY, TestOwner,
     };
@@ -1580,7 +1631,11 @@ function action_tagged(context, evt) return 0 end
     }
 
     fn world() -> World7 {
-        let setup = Setup { groups: &[(7, SPOT, GROUP)], ..Setup::default() };
+        world_of(GROUP)
+    }
+
+    fn world_of(script: &str) -> World7 {
+        let setup = Setup { groups: &[(7, SPOT, script)], ..Setup::default() };
         let mut harness = Harness::new(setup);
         let scene = harness.big_world();
         harness.enter(OWNER, scene, SPOT);
@@ -1990,6 +2045,173 @@ function action_tagged(context, evt) return 0 end
         world.harness.tick();
 
         avatar
+    }
+
+    /// A race down to its last orb, whose starter is out of sight already.
+    const RACE: &str = r#"
+gadgets = {
+    { config_id = 3, gadget_id = 1, pos = { x = 150, y = 0, z = 150 }, level = 1 },
+    { config_id = 4, gadget_id = 1, pos = { x = 151, y = 0, z = 150 }, level = 1 },
+}
+triggers = {
+    { config_id = 11, name = "won", event = EventType.EVENT_CHALLENGE_SUCCESS, source = "", action = "action_won", trigger_count = 0 },
+    { config_id = 12, name = "lost", event = EventType.EVENT_CHALLENGE_FAIL, source = "", action = "action_lost", trigger_count = 0 },
+    { config_id = 13, name = "orb", event = EventType.EVENT_ANY_GADGET_DIE, source = "", action = "", trigger_count = 0, tag = "5" },
+}
+init_config = { suite = 1 }
+suites = {
+    { gadgets = { 3 }, triggers = { "won", "lost", "orb" }, rand_weight = 100 },
+    { gadgets = { 4 }, rand_weight = 100 },
+}
+function action_won(context, evt) Record(context, "won") return 0 end
+function action_lost(context, evt) Record(context, "lost") return 0 end
+"#;
+
+    impl World7 {
+        /// A death as world-gadget runs it: the orb leaves with its event still queued.
+        fn orb_dies(&mut self) {
+            let orb = self.harness.member(self.group, MemberKind::Gadget, 3);
+            let target = crate::event::GroupTarget::Group(self.group);
+            let died = GroupEvent::new(EventType::AnyGadgetDie, target, ScriptEvent::default());
+            raise(&mut self.harness.world, died);
+            despawn_entities(&mut self.harness.world, &[orb.unwrap()], MISS);
+        }
+
+        fn viewers(&self) -> Vec<Uid> {
+            group_viewers(&self.harness.world, self.group)
+        }
+    }
+
+    #[test]
+    fn a_race_is_won_for_all_its_viewers_by_the_last_orb_they_see() {
+        let mut world = world_of(RACE);
+        with_guest(&mut world);
+        world.begin(3, 3, &[0, 5, 1]).unwrap();
+        world.finishes();
+
+        world.orb_dies();
+        world.harness.settle();
+
+        assert_eq!(world.harness.log(), ["7 won"]);
+        let finished = world.finishes();
+        assert_eq!(finished.len(), 1);
+        assert_eq!(finished[0].0, Recipient::Players(vec![OWNER, GUEST]));
+        assert!(finished[0].1.is_success);
+        assert!(world.viewers().is_empty());
+    }
+
+    #[test]
+    fn a_race_short_of_its_goal_is_lost_with_the_last_orb_in_sight() {
+        let mut world = world_of(RACE);
+        with_guest(&mut world);
+        world.begin(3, 3, &[0, 5, 2]).unwrap();
+
+        world.orb_dies();
+        world.harness.settle();
+
+        assert_eq!(world.harness.log(), ["7 lost"]);
+        assert!(!world.running(3));
+        assert!(world.viewers().is_empty());
+    }
+
+    #[test]
+    fn an_orb_that_appears_as_the_last_one_dies_keeps_the_race_until_its_viewer_leaves() {
+        let mut world = world_of(RACE);
+        world.begin(3, 3, &[0, 5, 2]).unwrap();
+        world.harness.sent::<DungeonChallengeBeginNotify>();
+
+        world.orb_dies();
+        add_extra_suite(&mut world.harness.world, world.group, 2).unwrap();
+        world.harness.settle();
+
+        assert!(world.running(3));
+        assert_eq!(world.viewers(), [OWNER]);
+        let begun = world.harness.sent::<DungeonChallengeBeginNotify>();
+        assert!(begun.is_empty(), "the race never left sight");
+
+        world.harness.log();
+        world
+            .harness
+            .walk(world.avatar, Vec3::new(1900.0, 0.0, 1900.0));
+        assert_eq!(world.harness.log(), ["7 lost"]);
+    }
+
+    /// What the action of the orb's death does, with the exit of its viewer already queued.
+    fn begin_next_race_as_the_orb_dies(world: &mut World7) {
+        world.begin(3, 3, &[0, 5, 2]).unwrap();
+        world.harness.sent::<DungeonChallengeBeginNotify>();
+        world.orb_dies();
+        let (index, id) = (ChallengeIndex(4), ChallengeId(3));
+        let next = vec![0, 5, 2];
+        begin(&mut world.harness.world, world.group, index, id, next).unwrap();
+    }
+
+    fn begun(world: &mut World7) -> Vec<u32> {
+        let begun = world.harness.sent::<DungeonChallengeBeginNotify>();
+        let index = |(_, notify): (_, DungeonChallengeBeginNotify)| notify.challenge_index;
+
+        begun.into_iter().map(index).collect()
+    }
+
+    #[test]
+    fn a_challenge_begun_by_the_last_death_runs_on_and_shows_with_the_next_member() {
+        let mut world = world_of(RACE);
+        begin_next_race_as_the_orb_dies(&mut world);
+        world.harness.settle();
+
+        assert_eq!(world.harness.log(), ["7 lost"]);
+        assert_eq!((world.running(3), world.running(4)), (false, true));
+        assert_eq!(world.finishes().len(), 1);
+        assert!(world.viewers().is_empty());
+        assert!(begun(&mut world).is_empty(), "nobody sees the group yet");
+
+        add_extra_suite(&mut world.harness.world, world.group, 2).unwrap();
+        world.harness.settle();
+        assert_eq!(begun(&mut world), [4]);
+    }
+
+    #[test]
+    fn a_challenge_begun_by_the_last_death_shows_at_once_with_a_member_of_the_same_action() {
+        let mut world = world_of(RACE);
+        begin_next_race_as_the_orb_dies(&mut world);
+        add_extra_suite(&mut world.harness.world, world.group, 2).unwrap();
+        world.harness.settle();
+
+        assert_eq!((world.running(3), world.running(4)), (true, true));
+        assert_eq!(begun(&mut world), [4]);
+    }
+
+    #[test]
+    fn a_race_whose_exit_a_queue_clear_dropped_is_still_lost() {
+        let mut world = world_of(RACE);
+        world.begin(3, 3, &[0, 5, 1]).unwrap();
+
+        world.orb_dies();
+        world.harness.world.resource_mut::<SignalQueue>().clear();
+        world.harness.settle();
+
+        assert_eq!(world.harness.log(), ["7 lost"]);
+        assert!(!world.running(3));
+        assert!(world.viewers().is_empty());
+    }
+
+    #[test]
+    fn a_group_that_unloads_in_sight_takes_its_race_down() {
+        let mut world = world_of(RACE);
+        world.begin(3, 3, &[0, 5, 1]).unwrap();
+        world.finishes();
+
+        unload_group(
+            &mut world.harness.world,
+            world.group,
+            UnloadReason::Replaced,
+        );
+        world.harness.settle();
+
+        let finished = world.finishes();
+        assert_eq!(finished.len(), 1);
+        assert_eq!(finished[0].0, Recipient::Players(vec![OWNER]));
+        assert!(!finished[0].1.is_success);
     }
 
     #[test]

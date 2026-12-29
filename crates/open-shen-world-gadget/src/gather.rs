@@ -166,7 +166,7 @@ pub(crate) fn gather(world: &mut World, gadget: Entity, uid: Uid, items: &[ItemC
         }
     }
 
-    leave_dead(world, gadget);
+    // Ahead of the leave, which may queue the end of a challenge these still win.
     if let Some(from) = from {
         report_death(world, gadget, from, source_eid, None);
         let evt = ScriptEvent {
@@ -178,6 +178,8 @@ pub(crate) fn gather(world: &mut World, gadget: Entity, uid: Uid, items: &[ItemC
         let target = GroupTarget::Group(from.group);
         raise(world, GroupEvent::new(EventType::Gather, target, evt));
     }
+
+    leave_dead(world, gadget);
 
     let gathered = Gathered {
         uid,
@@ -525,7 +527,7 @@ mod tests {
     use crate::interact::{InteractEffect, InteractOp, InteractReward, ItemLimit, apply, plan};
     use crate::testing::{
         EXTRA_ITEM, EXTRA_POINT, FLOWER, FLOWER_ITEM, GUEST, HIGH_POINT, Harness, LOW_POINT,
-        OWN_POINT, OWNER,
+        OWN_POINT, OWNER, race,
     };
 
     const AT: Vec3 = Vec3::new(150.0, 0.0, 150.0);
@@ -834,6 +836,21 @@ mod tests {
         let (mut harness, _, flower) = harness(1001);
         pick(&mut harness, OWNER, flower).unwrap();
         assert_eq!(harness.log(), ["7 died 1", "7 gathered 1"]);
+    }
+
+    #[test]
+    fn the_last_point_in_sight_counts_for_a_race_by_its_death_or_its_gathering() {
+        let point = format!("gadget_id = {FLOWER}, point_type = 1001");
+        for death in [EventType::AnyGadgetDie, EventType::Gather] {
+            let source = race("gadgets", &point, death);
+            let groups = [(7, AT, source.as_str())];
+            let (mut harness, group, flower) = load_for_owner(Harness::new(&groups));
+            harness.begin_race(group, death);
+
+            pick(&mut harness, OWNER, flower).unwrap();
+
+            assert_eq!(harness.log(), ["7 won"], "{death:?}");
+        }
     }
 
     #[test]

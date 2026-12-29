@@ -79,6 +79,7 @@ fn build(r: &mut Registrar) {
 
     r.react(|schedule| {
         schedule.add_systems(event::end_loops.in_set(Phase::World));
+        schedule.add_systems(group::finish_dropped_exits.in_set(Phase::World));
     });
 
     r.on_event(challenge::on_ability_state_changed);
@@ -88,6 +89,7 @@ fn build(r: &mut Registrar) {
     r.on_event(challenge::on_life_state_changed);
     r.on_event(challenge::on_shield_absorbed);
     r.on_event(event::on_dispatch);
+    r.on_event(group::on_last_sight_gone);
     r.on_event(load::on_finish_unload);
     r.on_event(load::on_load_chunk);
     r.on_event(load::on_reload_scene);

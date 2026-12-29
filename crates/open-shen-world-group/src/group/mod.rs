@@ -7,12 +7,16 @@ use std::collections::{BTreeMap, HashMap};
 use std::sync::Arc;
 
 use bevy_ecs::lifecycle::HookContext;
+use bevy_ecs::query::QueryState;
+use bevy_ecs::system::Local;
 use bevy_ecs::world::DeferredWorld;
 use open_shen_ecs::prelude::*;
 use open_shen_lua::{BlockGroupEntry, GroupScript};
 use open_shen_types::{BlockId, ConfigId, GroupId, SceneId, Uid};
 use open_shen_world_scene::entity::ConfigRef;
 use open_shen_world_scene::kind::SceneKind;
+
+use crate::challenge::ChallengeIndex;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct GroupKey {
@@ -153,6 +157,8 @@ fn unindex_group(mut world: DeferredWorld, context: HookContext) {
 }
 
 /// Players viewing at least one member, with counts.
+///
+/// 0 while a [`LastSightGone`] is queued: they still hear how a challenge ends.
 #[derive(Component, Debug, Default)]
 pub struct GroupViewers(pub(crate) BTreeMap<Uid, u32>);
 
@@ -228,16 +234,30 @@ pub(crate) fn on_members_entered_view(world: &mut World, uid: Uid, entities: &[E
             continue;
         };
 
-        let seen = viewers.0.entry(uid).or_default();
-        let first = *seen == 0;
-        *seen += count;
-        if first {
-            crate::challenge::on_group_enter_player_view(world, group, uid);
+        let seen = viewers.0.get(&uid).copied();
+        *viewers.0.entry(uid).or_default() += count;
+        match seen {
+            None => crate::challenge::on_group_enter_player_view(world, group, uid),
+            Some(0) => crate::challenge::show_running(world, group, uid),
+            Some(_) => {}
         }
     }
 }
 
+/// A player saw the last of the group as that member left the world, not on their way off.
+#[derive(Clone, Debug)]
+pub(crate) struct LastSightGone {
+    group: Entity,
+    uid: Uid,
+    /// The `trans_no`s at the loss, as the death's own action may begin another challenge.
+    challenges: Vec<String>,
+}
+
+impl Event for LastSightGone {}
+
 /// The uid leaves `GroupViewers` once its last member left that view.
+///
+/// A dead member leaves ahead of its die event, which may still win a challenge, so that waits.
 pub(crate) fn on_members_left_view(world: &mut World, uid: Uid, entities: &[Entity]) {
     for (group, count) in groups_of(world, entities) {
         let Some(mut viewers) = world.get_mut::<GroupViewers>(group) else {
@@ -253,11 +273,86 @@ pub(crate) fn on_members_left_view(world: &mut World, uid: Uid, entities: &[Enti
             continue;
         }
 
-        let before = viewers.0.len();
-        crate::challenge::on_group_exit_player_view(world, group, uid, before);
-        if let Some(mut viewers) = world.get_mut::<GroupViewers>(group) {
-            viewers.0.remove(&uid);
+        if entities.iter().any(|entity| is_gone(world, group, *entity)) {
+            let challenges = crate::challenge::trans_nos(world, group);
+            emit(world, LastSightGone { group, uid, challenges });
+        } else {
+            exit_view(world, group, uid, &[]);
         }
+    }
+}
+
+/// Whether `entity` was a member of `group` that already left it, as a despawn does first.
+fn is_gone(world: &World, group: Entity, entity: Entity) -> bool {
+    let from = world.get::<FromGroup>(entity);
+    let Some(from) = from.filter(|from| from.group == group) else {
+        return false;
+    };
+    let listed = world
+        .get::<GroupMembers>(group)
+        .and_then(|members| members.get(from.kind, from.config_id));
+
+    listed != Some(entity)
+}
+
+pub(crate) fn on_last_sight_gone(world: &mut World, gone: &LastSightGone) {
+    let begun_since = crate::challenge::begun_since(world, gone.group, &gone.challenges);
+    exit_view(world, gone.group, gone.uid, &begun_since);
+}
+
+/// React: runs the exits whose event a signal queue clear dropped.
+pub(crate) fn finish_dropped_exits(
+    world: &mut World,
+    groups: &mut QueryState<(Entity, &Group, &GroupViewers)>,
+    mut handled_clears: Local<u64>,
+) {
+    let queue = world.resource::<SignalQueue>();
+    let clears = queue.clears();
+    // An exit queued since the clear still comes by its event.
+    if *handled_clears == clears || !queue.is_empty() {
+        return;
+    }
+
+    *handled_clears = clears;
+    let mut waiting: Vec<(SceneId, GroupId, Entity)> = groups
+        .iter(world)
+        .filter(|(_, _, viewers)| viewers.0.values().any(|seen| *seen == 0))
+        .map(|(entity, group, _)| (group.scene_id, group.key.group, entity))
+        .collect();
+    // The exits raise events, whose order can't be the query's.
+    waiting.sort_unstable();
+    for (_, _, group) in waiting {
+        finish_exits(world, group);
+    }
+}
+
+/// Runs the exits of a group that no event will, as before it unloads.
+pub(crate) fn finish_exits(world: &mut World, group: Entity) {
+    let viewers: Vec<Uid> = world
+        .get::<GroupViewers>(group)
+        .map(|viewers| viewers.uids().collect())
+        .unwrap_or_default();
+    for uid in viewers {
+        exit_view(world, group, uid, &[]);
+    }
+}
+
+/// Does nothing for a player who sees a member of the group again.
+///
+/// The challenges in `spared` run on.
+fn exit_view(world: &mut World, group: Entity, uid: Uid, spared: &[ChallengeIndex]) {
+    let Some(viewers) = world.get::<GroupViewers>(group) else {
+        return;
+    };
+
+    if viewers.0.get(&uid) != Some(&0) {
+        return;
+    }
+
+    let before = viewers.0.len();
+    crate::challenge::on_group_exit_player_view(world, group, uid, before, spared);
+    if let Some(mut viewers) = world.get_mut::<GroupViewers>(group) {
+        viewers.0.remove(&uid);
     }
 }
 

@@ -1393,3 +1393,20 @@ each proves:
   - No field the server sends was found to add it. The checks start the challenge with
     `worktop 102001 177 @<uid>` (ACC-328); the client read that names the deciding data stays in
     `docs/CHECKLIST.md`, and `docs/release/KNOWN_ISSUES.md` gives players the workaround.
+- [12-27-2026] (07:15:00) On `feat/server-0116`, DUN-4: a race is won by its last orb though nothing
+  else of the group is in sight. A dying gadget or monster leaves the world ahead of its
+  `ANY_GADGET_DIE` or `ANY_MONSTER_DIE`, as scripts expect it gone, and that leaving cleared the
+  challenge as lost before the event could count. Groups 133503223, 133401632, 133401513, 133314286
+  and 133301543 were lost that way.
+  - A member gone from its group, not one its player walked away from, now queues `LastSightGone`
+    behind the die event. Until then the player stays in `GroupViewers` with a count of 0 and gets
+    the win. Seeing a member again before it runs keeps them there.
+  - Leaving by teleport, on foot or by logout ends the challenge at once, as before. An unload runs
+    the queued exits itself before the group goes, and `finish_dropped_exits` those whose event a
+    clear of the signal queue dropped.
+  - `LastSightGone` carries the `trans_no`s there were at the loss, so a challenge the death's own
+    action begins runs on. Its viewer to be, whose exit is queued, gets the banner with the next
+    member in sight.
+  - A gather point and a monster without HP report their death before they leave, as chests do.
+  - A win that needs a second event of the group's own after the die event, such as a changed
+    variable, still comes too late when nothing else is in sight.

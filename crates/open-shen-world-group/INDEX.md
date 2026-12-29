@@ -80,7 +80,9 @@ and the save parts.
 - `src/group/mod.rs`: `Group`, `GroupKey`, `GroupOrigin` (`Pattern` for pattern groups),
   `GroupIndex` and `PatternGroupIndex` (pattern groups and each scene's last id) kept by hooks,
   `FromGroup`, `GroupMembers`,
-  `GroupViewers` counted through 040's `ViewHooks`, `lua_member`, 045's
+  `GroupViewers` counted through 040's `ViewHooks` (a player whose last member died leaves them at
+  `LastSightGone`, behind the die event, with the group's unload, or in `finish_dropped_exits` after
+  a signal queue clear), `lua_member`, 045's
   `LuaCallHooks::group_member` (a member's group and config id from `FromGroup`), and
   `on_member_leaving`, 039's `InfoHooks::leaving` (a still-listed member leaving its scene is
   unlisted and recorded dead, as official `Group::delEntity`).

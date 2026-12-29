@@ -39,7 +39,8 @@ use open_shen_types::{
 };
 use open_shen_world_ability::{InstancedModifierId, ModifierScope, PhlogistonChanged};
 use open_shen_world_combat::{BuffId, FightProps, HpGuards, Life, refresh};
-use open_shen_world_group::consts::SANDBOX_TABLES;
+use open_shen_world_group::challenge::{ChallengeId, ChallengeIndex, begin};
+use open_shen_world_group::consts::{EventType, SANDBOX_TABLES};
 use open_shen_world_group::event::GroupMonstersCleared;
 use open_shen_world_group::group::{Group, GroupIndex, GroupKey, GroupOrigin, MemberKind};
 use open_shen_world_group::load::{GroupLoadConfig, load_group};
@@ -1557,8 +1558,15 @@ pub(crate) fn pack() -> ResourcePack {
         ..DungeonChallengeRow::default()
     };
 
+    let triggers = DungeonChallengeRow {
+        id: 2,
+        challenge_type: "CHALLENGE_TRIGGER_COUNT".to_owned(),
+        ..DungeonChallengeRow::default()
+    };
+
+    let challenges = vec![kills, triggers];
     pack.set_dungeon(DungeonTables {
-        challenges: ResourceTable::from_rows("DungeonChallengeConfigData.json", vec![kills])
+        challenges: ResourceTable::from_rows("DungeonChallengeConfigData.json", challenges)
             .unwrap(),
         ..DungeonTables::default()
     });
@@ -1792,6 +1800,31 @@ pub(crate) struct Harness {
     unread: Vec<Outbound>,
 }
 
+const RACE_TAG: u32 = 218;
+
+/// A group of one member, whose `death` event counts for the race and which logs its end.
+///
+/// `kind` is `"gadgets"` or `"monsters"`, `member` its other fields.
+pub(crate) fn race(kind: &str, member: &str, death: EventType) -> String {
+    let death = death.lua_name();
+    format!(
+        "{kind} = {{ {{ config_id = 1, {member}, \
+           pos = {{ x = 150, y = 0, z = 150 }}, level = 1 }} }}\n\
+         triggers = {{ \
+           {{ config_id = 11, name = \"won\", event = EventType.EVENT_CHALLENGE_SUCCESS, \
+             source = \"\", action = \"action_won\", trigger_count = 0 }}, \
+           {{ config_id = 12, name = \"lost\", event = EventType.EVENT_CHALLENGE_FAIL, \
+             source = \"\", action = \"action_lost\", trigger_count = 0 }}, \
+           {{ config_id = 13, name = \"counted\", event = EventType.{death}, \
+             source = \"\", action = \"\", trigger_count = 0, tag = \"{RACE_TAG}\" }} }}\n\
+         init_config = {{ suite = 1 }}\n\
+         suites = {{ {{ {kind} = {{ 1 }}, triggers = {{ \"won\", \"lost\", \"counted\" }}, \
+           rand_weight = 100 }} }}\n\
+         function action_won(context, evt) Record(context, \"won\") end\n\
+         function action_lost(context, evt) Record(context, \"lost\") end\n"
+    )
+}
+
 impl Harness {
     /// Groups by id, block entry position and script source.
     pub fn new(groups: &[(u32, Vec3, &str)]) -> Self {
@@ -2007,6 +2040,21 @@ impl Harness {
 
     pub fn entity_id(&self, entity: Entity) -> EntityId {
         self.world.get::<InScene>(entity).unwrap().id
+    }
+
+    /// Starts a race in `group` that one death of a member of `race` wins.
+    pub fn begin_race(&mut self, group: Entity, death: EventType) {
+        let (index, id) = (ChallengeIndex(666), ChallengeId(2));
+        begin(
+            &mut self.world,
+            group,
+            index,
+            id,
+            vec![death.code(), RACE_TAG, 1],
+        )
+        .unwrap();
+        self.settle();
+        self.log();
     }
 
     pub fn log(&mut self) -> Vec<String> {

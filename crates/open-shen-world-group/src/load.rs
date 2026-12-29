@@ -35,7 +35,7 @@ use crate::group::home::{HomeGroups, is_home_scene, overridden, reload_home};
 use crate::group::variable::{TempValues, Variables, reset_variables};
 use crate::group::{
     Group, GroupIndex, GroupKey, GroupLife, GroupMembers, GroupOrigin, GroupViewers, Handling,
-    MemberKind, PatternGroupIndex,
+    MemberKind, PatternGroupIndex, finish_exits,
 };
 use crate::persist::{
     BlockStore, DeadGroups, GROUP_STATE, GroupSeeds, InstanceSeeds, SavedMonsters, member_key,
@@ -1389,6 +1389,7 @@ pub(crate) fn on_finish_unload(world: &mut World, finish: &FinishUnload) {
     }
 
     remove_members(world, group);
+    finish_exits(world, group);
 
     let viewers = active_viewers(world, key.scene);
     if has_npcs && !viewers.is_empty() {

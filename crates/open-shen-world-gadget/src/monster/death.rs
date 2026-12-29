@@ -334,20 +334,19 @@ fn die(world: &mut World, monster: Entity, death: Death, when: Leave) {
         challenge::on_monster_died(world, from);
     }
 
+    if let Some(from) = from {
+        let died = ScriptEvent { uid: killer, ..event(kill_self_type.code().into()) };
+        let target = GroupTarget::Group(from.group);
+        raise(
+            world,
+            GroupEvent::new(EventType::AnyMonsterDie, target, died),
+        );
+    }
+
+    // Last: it may queue the end of a challenge the death still wins.
     if when == Leave::Now {
         leave(world, monster, from);
     }
-
-    let Some(from) = from else {
-        return;
-    };
-
-    let died = ScriptEvent { uid: killer, ..event(kill_self_type.code().into()) };
-    let target = GroupTarget::Group(from.group);
-    raise(
-        world,
-        GroupEvent::new(EventType::AnyMonsterDie, target, died),
-    );
 }
 
 /// Out of the scene with its weapons, then out of its group's records and tides.
@@ -453,6 +452,7 @@ mod tests {
     use crate::monster::alert::MonsterAlert;
     use crate::testing::{
         GUEST, HILI, HILI_KILL_DROP, Harness, MONSTER_WEAPON, OWNER, Sequence, WEAPON_HILI, pack,
+        race,
     };
 
     const AT: Vec3 = Vec3::new(150.0, 0.0, 150.0);
@@ -1136,6 +1136,24 @@ mod tests {
         harness.log();
         kill_monster(&mut harness.world, monster, None);
         harness.settle();
+        assert_eq!(harness.log(), ["7 won"]);
+    }
+
+    #[test]
+    fn the_last_monster_in_sight_counts_for_a_race_even_without_hp() {
+        let hili = format!("monster_id = {HILI}");
+        let source = race("monsters", &hili, EventType::AnyMonsterDie);
+        let mut harness = Harness::new(&[(7, AT, source.as_str())]);
+        let scene = harness.big_world();
+        harness.enter(OWNER, scene, AT);
+        let group = harness.group(scene, 7).expect("loaded around the anchor");
+        let monster = harness.monster(group, 1).expect("spawned by the builder");
+        harness.begin_race(group, EventType::AnyMonsterDie);
+
+        let death = Death::by_script(None, HpReason::SubScript);
+        die(&mut harness.world, monster, death, Leave::Now);
+        harness.settle();
+
         assert_eq!(harness.log(), ["7 won"]);
     }
 

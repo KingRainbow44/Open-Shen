@@ -261,6 +261,7 @@ mod tests {
         CreatureLevel, FightProps, HpChange, HpOutcome, HpReason, Life, change_hp, kill,
     };
     use open_shen_world_group::api::{remove_by_config, spawn_by_config};
+    use open_shen_world_group::consts::EventType;
     use open_shen_world_group::group::{Group, MemberKind};
     use open_shen_world_group::load::{UnloadReason, unload_group};
     use open_shen_world_group::spawn::{RemoveMode, remove_member};
@@ -271,6 +272,7 @@ mod tests {
     use crate::gather::Gathered;
     use crate::testing::{
         CRATE, GUEST, HP_CHEST, Harness, Log, ORE_VEIN, ORE_VEIN_POINT, OWNER, PLAIN, Sequence,
+        race,
     };
 
     const AT: Vec3 = Vec3::new(150.0, 0.0, 150.0);
@@ -669,6 +671,23 @@ mod tests {
             .filter(|step| steps.contains(step))
             .collect();
         assert_eq!(seen, steps);
+    }
+
+    #[test]
+    fn a_race_counts_its_last_orb_though_its_player_then_sees_nothing_of_the_group() {
+        let orb = format!("gadget_id = {CRATE}");
+        let source = race("gadgets", &orb, EventType::AnyGadgetDie);
+        let mut harness = Harness::new(&[(7, AT, source.as_str())]);
+        let scene = harness.big_world();
+        harness.enter(OWNER, scene, AT);
+        let group = harness.group(scene, 7).expect("loaded around the anchor");
+        let orb = harness.gadget(group, 1).expect("spawned by the builder");
+        harness.begin_race(group, EventType::AnyGadgetDie);
+
+        kill(&mut harness.world, orb, HpReason::SubAvatar, None);
+        harness.settle();
+
+        assert_eq!(harness.log(), ["7 won"]);
     }
 
     fn config_die_hook(world: &mut World, gadget: Entity) {
