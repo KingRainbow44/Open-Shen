@@ -35,14 +35,14 @@ use open_shen_transport::admin::{
     TeleportOp, UnlockMapCategory, UnlockMapOp, admin_op,
 };
 use open_shen_types::{
-    GadgetId, ItemCount, ItemId, ItemLimitType, LifeState, MainQuestId, MonsterId, QuestId,
-    Retcode, SceneId, Uid, Vec3,
+    DungeonId, GadgetId, ItemCount, ItemId, ItemLimitType, LifeState, MainQuestId, MonsterId,
+    QuestId, Retcode, SceneId, SceneType, Uid, Vec3,
 };
 use open_shen_world_combat::{
     GmInvincible, HealAmount, HpReason, Life, ReviveHp, StaminaReason, change_avatar_stamina,
     change_stamina, heal, revive, set_temporary_stamina,
 };
-use open_shen_world_dungeon::replace_rule;
+use open_shen_world_dungeon::{DungeonScene, dungeon_of, replace_rule};
 use open_shen_world_gadget::{
     GadgetSpawn, Interactable, Monster, MonsterSpawn, SpawnError, VehicleError, VehicleSpawn,
     create_player_vehicle, spawn_gadget, spawn_monster,
@@ -360,6 +360,12 @@ fn teleport(
         _ => {}
     }
 
+    if scene_id != presence.scene_id
+        && let Some(refusal) = dungeon_scene_refusal(world, uid, scene_id, locale)
+    {
+        return Err(ExecError::Custom(refusal));
+    }
+
     let started =
         begin_transfer_replacing(world, player, dest, TransferReason::Gm, replace_rule(world))
             .map_err(ExecError::Rejected)?;
@@ -381,6 +387,47 @@ fn teleport(
     ];
 
     Ok(vec![styled(locale, "admin-teleported", &args)])
+}
+
+/// Names the `dungeon` line to use for a dungeon's scene.
+///
+/// Without its dungeon the scene has no quest states, and its scripts do nothing.
+fn dungeon_scene_refusal(
+    world: &World,
+    uid: Uid,
+    scene_id: SceneId,
+    locale: Locale,
+) -> Option<String> {
+    let data = &world.resource::<GameData>().0;
+    let scene = data.scene().scenes.get(scene_id)?;
+    if scene.scene_type != SceneType::Dungeon {
+        return None;
+    }
+
+    let rows = data.dungeon().dungeons.iter();
+    let dungeons = rows.filter(|row| row.scene_id == scene_id);
+    let dungeons: Vec<String> = dungeons.map(|row| row.id.to_string()).collect();
+    let id = match dungeons.as_slice() {
+        [] => return None,
+        [_] => "admin-teleport-dungeon-scene",
+        _ => "admin-teleport-dungeon-scene-shared",
+    };
+    let args: [(&str, &dyn Display); 3] = [
+        ("scene", &scene_id),
+        ("dungeons", &dungeons.join(", ")),
+        ("uid", &uid),
+    ];
+
+    Some(said(locale, id, &args))
+}
+
+/// The dungeon the player is inside.
+pub(crate) fn inside_dungeon(world: &World, player: Entity) -> Option<DungeonId> {
+    let scene = dungeon_of(world, player)?;
+
+    world
+        .get::<DungeonScene>(scene)
+        .map(|dungeon| dungeon.def.id)
 }
 
 /// Why a player's spot can't be read on this process.
@@ -1212,10 +1259,10 @@ mod tests {
     use open_shen_proto::game::{ChangeHpReason, MotionState};
     use open_shen_resources::{
         AbilityConfigs, AbilityTables, AcceptData, AvatarTables, ConfigAbility, DefaultAbilities,
-        ItemTables, LogicType, MainQuestRow, MaterialRow, MonsterAffixRow, MonsterRow,
-        MonsterTables, OverlaySource, QuestCond, QuestCondType, QuestContent, QuestContentType,
-        QuestGlobalVarRow, QuestTables, ResourcePack, Sites, SubQuestRow, Table, TalkExec,
-        TalkExecType, TalkRow, TalkTables, TypeName, WeaponTables,
+        DungeonRow, DungeonTables, ItemTables, LogicType, MainQuestRow, MaterialRow,
+        MonsterAffixRow, MonsterRow, MonsterTables, OverlaySource, QuestCond, QuestCondType,
+        QuestContent, QuestContentType, QuestGlobalVarRow, QuestTables, ResourcePack, Sites,
+        SubQuestRow, Table, TalkExec, TalkExecType, TalkRow, TalkTables, TypeName, WeaponTables,
     };
     use open_shen_resources::{
         GadgetConfigs, GadgetRow, GadgetTables, VehicleConfig, VehicleStamina, VehicleType,
@@ -1229,7 +1276,7 @@ mod tests {
         AbilityHash, EntityCategory, EntityId, FightProp, Guid, ItemId, ItemType, MainQuestId,
         PlayerDieType, TalkId, Uid, UnixMillis,
     };
-    use open_shen_types::{PointId, SceneType, Vec2};
+    use open_shen_types::{PointId, Vec2};
     use open_shen_world_ability::Abilities;
     use open_shen_world_combat::StaminaRecovery;
     use open_shen_world_combat::vitals::stamina::StaminaMotion;
@@ -2825,7 +2872,12 @@ mod tests {
         assert!(world.get::<LeavingWorld>(player).is_none());
     }
 
-    /// The host's big world over scene 3 and dungeon scene 1001, both laid out, with `uid` in 3.
+    const EMPTY_DUNGEON_SCENE: u32 = 1002;
+    const SINGLE_DUNGEON_SCENE: u32 = 1003;
+
+    /// The host's big world with `uid` in scene 3.
+    ///
+    /// Dungeons 7 and 8 share scene 1001, 9 has 1003 and none uses 1002.
     fn co_op_world(uid: Uid) -> (World, Entity) {
         use crate::coop::testing::{DUNGEON_SCENE, HOST};
 
@@ -2836,11 +2888,24 @@ mod tests {
         let scenes = vec![
             scene(3, SceneType::World),
             scene(DUNGEON_SCENE.0, SceneType::Dungeon),
+            scene(EMPTY_DUNGEON_SCENE, SceneType::Dungeon),
+            scene(SINGLE_DUNGEON_SCENE, SceneType::Dungeon),
         ];
+        let single = SceneId(SINGLE_DUNGEON_SCENE);
+        let dungeons = [(7, DUNGEON_SCENE), (8, DUNGEON_SCENE), (9, single)];
+        let dungeons = dungeons.map(|(id, scene_id)| DungeonRow {
+            id: DungeonId(id),
+            scene_id,
+            ..DungeonRow::default()
+        });
         let mut pack = fixture_pack();
         pack.set_scene(SceneTables {
             scenes: Table::from_rows("scenes", scenes).unwrap(),
             ..SceneTables::default()
+        });
+        pack.set_dungeon(DungeonTables {
+            dungeons: Table::from_rows("dungeons", dungeons.into()).unwrap(),
+            ..DungeonTables::default()
         });
         world.insert_resource(GameData(Arc::new(pack)));
 
@@ -2851,7 +2916,9 @@ mod tests {
             born_rot: Vec3::ZERO,
             die_y: -1000.0,
         };
-        let layouts = HashMap::from([(SceneId(3), layout), (DUNGEON_SCENE, layout)]);
+        let empty = SceneId(EMPTY_DUNGEON_SCENE);
+        let scenes = [SceneId(3), DUNGEON_SCENE, empty, single];
+        let layouts = HashMap::from(scenes.map(|scene| (scene, layout)));
         world.insert_resource(SceneLayouts(Arc::new(layouts)));
 
         if uid != HOST {
@@ -2895,21 +2962,58 @@ mod tests {
     }
 
     #[test]
-    fn the_host_can_teleport_into_a_dungeon_scene_of_their_own_world() {
+    fn a_teleport_into_a_dungeons_scene_names_the_dungeon_command_instead() {
         use crate::coop::testing::{DUNGEON_SCENE, HOST};
+
+        let (mut world, host) = co_op_world(HOST);
+        let shared = "Scene 1001 belongs to several dungeons, which a teleport does not start. \
+                      Enter it with dungeon @20001 and one of: 7, 8";
+        let single = "Scene 1003 belongs to dungeon 9, which a teleport does not start. Enter it \
+                      with: dungeon @20001 9";
+
+        for (scene, text) in [(DUNGEON_SCENE.0, shared), (SINGLE_DUNGEON_SCENE, single)] {
+            for born in [false, true] {
+                let ran = exec(&mut world, host, &teleport_to(scene, born), Lang::En);
+
+                assert_eq!(ran, Err(ExecError::Custom(text.to_owned())), "born {born}");
+                assert!(world.get::<Entering>(host).is_none(), "born {born}");
+            }
+        }
+    }
+
+    #[test]
+    fn a_player_in_a_dungeons_scene_can_still_teleport_within_it() {
+        use crate::coop::testing::{DUNGEON_SCENE, HOST};
+
+        let (mut world, host) = co_op_world(HOST);
+        world.get_mut::<ScenePresence>(host).unwrap().scene_id = DUNGEON_SCENE;
+
+        let ran = exec(
+            &mut world,
+            host,
+            &teleport_to(DUNGEON_SCENE.0, false),
+            Lang::En,
+        );
+
+        assert!(ran.is_ok(), "{ran:?}");
+    }
+
+    #[test]
+    fn a_dungeon_scene_no_dungeon_uses_stays_open_to_a_teleport() {
+        use crate::coop::testing::HOST;
 
         let (mut world, host) = co_op_world(HOST);
 
         let ran = exec(
             &mut world,
             host,
-            &teleport_to(DUNGEON_SCENE.0, true),
+            &teleport_to(EMPTY_DUNGEON_SCENE, true),
             Lang::En,
         );
 
         assert!(ran.is_ok(), "{ran:?}");
         let dest = world.get::<Entering>(host).unwrap().dest;
-        assert_eq!(dest.scene_id, DUNGEON_SCENE);
+        assert_eq!(dest.scene_id, SceneId(EMPTY_DUNGEON_SCENE));
     }
 
     #[test]

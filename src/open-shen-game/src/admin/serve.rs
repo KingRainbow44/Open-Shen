@@ -1,11 +1,12 @@
 //! The game's admin subjects: ops for its players, raw lines and their completion, announcements.
 
+use std::fmt::Display;
 use std::sync::Arc;
 use std::time::Duration;
 
 use open_shen_command_dispatch::{Line, Remembers};
 use open_shen_commands::{HelpLayout, Origin, PlayerSpec, Reply, Status, Suggestion, render};
-use open_shen_ecs::prelude::{PlayerIndex, Recipient, send};
+use open_shen_ecs::prelude::{Entity, PlayerIndex, Recipient, World, send};
 use open_shen_i18n::Locale;
 use open_shen_proto::game::{AnnounceData, ServerAnnounceNotify};
 use open_shen_resources::Lang;
@@ -23,7 +24,7 @@ use tokio_util::sync::CancellationToken;
 use tokio_util::task::TaskTracker;
 use tracing::{debug, warn};
 
-use crate::admin::exec::{Unplaced, exec, origin};
+use crate::admin::exec::{Unplaced, exec, inside_dungeon, origin};
 use crate::admin::recheck::recheck;
 use crate::admin::said;
 use crate::commands;
@@ -186,7 +187,21 @@ async fn with_destination(
     };
 
     let to = Uid(teleport.to_uid);
-    let teleport = to_player(uid, to, origin_of(env, to).await, locale)?;
+    let there = origin_of(env, to).await;
+    if let Ok(there) = there
+        && let Ok(Some(dungeon)) = read_player(env, to, inside_dungeon).await
+        && !origin_of(env, uid)
+            .await
+            .is_ok_and(|here| here.scene == there.scene)
+    {
+        let args: [(&str, &dyn Display); 3] =
+            [("target", &to), ("uid", &uid), ("dungeon", &dungeon)];
+        let refused = said(locale, "admin-teleport-target-in-dungeon", &args);
+
+        return Err(AdminError::BadArgument(refused));
+    }
+
+    let teleport = to_player(uid, to, there, locale)?;
 
     Ok(AdminOp { op: Some(admin_op::Op::Teleport(teleport)), ..op })
 }
@@ -224,19 +239,29 @@ fn to_player(
 
 /// Where `uid` stands, read on the world of this process that holds them.
 pub(crate) async fn origin_of(env: &RuntimeEnv, uid: Uid) -> Result<Origin, Unplaced> {
+    read_player(env, uid, origin).await?
+}
+
+/// What `read` says of `uid` on the world of this process that holds them.
+async fn read_player<T: Send + 'static>(
+    env: &RuntimeEnv,
+    uid: Uid,
+    read: fn(&World, Entity) -> T,
+) -> Result<T, Unplaced> {
     let world = env.login.locator.world_of(uid).ok_or(Unplaced::Away)?;
-    let read = world
+    let answer = world
         .run(move |cx| {
             let player = cx
                 .world
                 .resource::<PlayerIndex>()
                 .get(uid)
                 .ok_or(Unplaced::Loading)?;
-            origin(cx.world, player)
+
+            Ok(read(cx.world, player))
         })
         .await;
 
-    read.unwrap_or(Err(Unplaced::Away))
+    answer.unwrap_or(Err(Unplaced::Away))
 }
 
 /// Needs no player: the router sends it with uid 0.
@@ -432,6 +457,7 @@ pub(crate) fn announce_notify(announce: &ServerAnnounce, now: UnixMillis) -> Ser
 #[cfg(test)]
 mod tests {
     use open_shen_commands::Text;
+    use open_shen_ecs::prelude::GameData;
     use open_shen_proto::Packet;
     use open_shen_resources::{
         AcceptData, Lang, LogicType, MainQuestRow, OverlaySource, QuestContent, QuestContentType,
@@ -442,10 +468,18 @@ mod tests {
         AdminOp, CallerInfo, CommandStatus, GrantItemsOp, StyledLine, TeleportToPlayerOp, admin_op,
     };
     use open_shen_types::QuestId;
+    use open_shen_world_dungeon::def::DungeonKind;
+    use open_shen_world_scene::movement::location::PlayerLocation;
 
     use super::*;
     use crate::config::LoginSaveConfig;
-    use crate::runtime::testing::{Harness, Sent, empty_registry, env, login_registry, within};
+    use crate::coop::testing::into_dungeon;
+    use crate::runtime::testing::{
+        Harness, Sent, empty_registry, env, fixture_pack, login_registry, within,
+    };
+
+    const LUMINE: Uid = Uid(100_000_001);
+    const AETHER: Uid = Uid(100_000_002);
 
     /// The op's lines as the plain `output` the router reads.
     async fn command(
@@ -586,6 +620,40 @@ mod tests {
         let sentence = "Player 100000002 is offline or on another game server, so player \
                         100000001 cannot be teleported to them.";
         assert_eq!(refused, Err(AdminError::BadArgument(sentence.to_owned())));
+    }
+
+    #[tokio::test]
+    async fn a_teleport_to_a_player_inside_a_dungeon_names_that_dungeon() {
+        let mut harness = Harness::new(login_registry(), LoginSaveConfig::default()).await;
+        harness.log_in_new(1, LUMINE.0).await;
+        harness.log_in_new(2, AETHER.0).await;
+        let world = harness.env.login.locator.world_of(AETHER).unwrap();
+        world
+            .run(|cx| {
+                let player = cx.world.resource::<PlayerIndex>().get(AETHER).unwrap();
+                cx.world.insert_resource(GameData(Arc::new(fixture_pack())));
+                into_dungeon(cx.world, player, DungeonKind::Fight);
+                cx.world
+                    .entity_mut(player)
+                    .insert(PlayerLocation::default());
+            })
+            .await
+            .unwrap();
+
+        let to = |uid: Uid| AdminOp {
+            op: Some(admin_op::Op::TeleportToPlayer(TeleportToPlayerOp {
+                to_uid: uid.0,
+                ..TeleportToPlayerOp::default()
+            })),
+            ..AdminOp::default()
+        };
+        let refused = with_destination(&harness.env, LUMINE, to(AETHER), Locale::EnUs).await;
+        let own = with_destination(&harness.env, AETHER, to(AETHER), Locale::EnUs).await;
+
+        let sentence = "Player 100000002 is inside dungeon 1, which a teleport does not enter, \
+                        so player 100000001 cannot be teleported to them.";
+        assert_eq!(refused, Err(AdminError::BadArgument(sentence.to_owned())));
+        assert!(own.is_ok(), "{own:?}");
     }
 
     #[tokio::test]

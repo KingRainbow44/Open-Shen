@@ -2239,3 +2239,13 @@ None.
   guest's position and born teleports into a dungeon scene are refused with the reply, the host's
   own works, a guest's position teleport in the current scene works. A new unticked check under
   ACC-222; not run.
+- [12-27-2026] (00:32:00) On `feat/server-0114`: `tp` from outside into a dungeon's scene is refused
+  with `admin-teleport-dungeon-scene`, which names the dungeon and the `dungeon` line to use, or with
+  `admin-teleport-dungeon-scene-shared` and all the ids where several share the scene. To a player inside
+  a dungeon it is `admin-teleport-target-in-dungeon`, unless both stand in that scene. The scene
+  loads without its dungeon's instance, so quest states can't be read there and its scripts do nothing.
+  Only a scene of type `SCENE_DUNGEON` that a dungeon row names counts: the pack's other dungeon scenes
+  have no dungeon to enter, and scenes 20261 (a world scene) and 50020 (a room) are entered as before.
+  Within the scene `tp` works, after the guest rule. Only `en-US` has the message, the other languages
+  fall back to it. Tests in `admin/exec.rs`; the checks under ACC-222 that went to such a scene by `tp`
+  alone now enter the dungeon first. Not run in the game.
