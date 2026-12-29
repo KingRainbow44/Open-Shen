@@ -42,6 +42,8 @@ pub struct DungeonRecords {
     pub daily: BTreeMap<DungeonId, u32>,
     pub weekly_boss: WeeklyBoss,
     pub boss_chests: BossChestTakes,
+    /// `DungeonEntryExcelConfigData` ids whose Quick Challenge the player has turned on.
+    pub quick_opened: BTreeSet<u32>,
 }
 
 /// Open-world boss chest takes, and the per-serial ones of a dungeon.

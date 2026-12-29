@@ -442,6 +442,8 @@ message DungeonRecordsCompBin {
   uint32 total_boss_chest_takes = 6;
   // Dungeon serial id to its boss chest takes.
   map<uint32, SerialBossChestBin> serial_boss_chests = 7;
+  // Dungeon entry config ids.
+  repeated uint32 quick_opened = 8;
 }
 
 // Scene boss chests, the group and config maps flattened.

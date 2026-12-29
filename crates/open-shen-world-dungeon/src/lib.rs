@@ -94,7 +94,6 @@ fn build(r: &mut Registrar) {
     r.on_request(difficulty::on_get);
     r.on_request(difficulty::on_lower);
     r.on_request(handlers::on_player_die);
-    r.on_request(handlers::on_quick_open);
     r.on_request(handlers::on_quit);
     r.on_request(handlers::on_restart);
     r.on_request(handlers::on_restart_invite_reply);

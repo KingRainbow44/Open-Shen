@@ -146,6 +146,8 @@ pub struct DungeonEntryRow {
     pub satisfied_cond: Vec<DungeonEntryCond>,
     /// Granted when the entrance's point unlocks. 0 on most rows.
     pub reward_data_id: RewardId,
+    /// The adventure rank from which the locked entrance takes a Quick Challenge. 0: never.
+    pub quick_open_level: u32,
 }
 
 impl DungeonEntryRow {
@@ -527,6 +529,7 @@ mod tests {
         let rows: Vec<DungeonEntryRow> = serde_json::from_str(
             r#"[{"cooldownTipsDungeonId": [103, 104], "dungeonEntryId": 218, "id": 1016,
                 "isDefaultOpen": true, "isShowInAdvHandbook": true, "sceneId": 3,
+                "quickOpenLevel": 40,
                 "type": "DUNGEON_ENTRY_TYPE_TRIAL", "satisfiedCond": [{}, {}],
                 "HPPLFMIGPAN": 456002}]"#,
         )
@@ -544,6 +547,7 @@ mod tests {
         );
         assert!(row.is_default_open);
         assert!(row.is_show_in_adv_handbook);
+        assert_eq!(row.quick_open_level, 40);
         assert!(!row.is_daily_refresh);
         assert_eq!(row.cond_comb, LogicType::None);
         assert!(

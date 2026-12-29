@@ -1,11 +1,10 @@
-//! World-only dungeon requests: quit, restart, void-out, die option, quick open, lower difficulty.
+//! World-only dungeon requests: quit, restart, void-out, die option.
 
 use open_shen_ecs::prelude::*;
 use open_shen_proto::game::{
     DungeonDieOptionReq, DungeonDieOptionRsp, DungeonPlayerDieReq, DungeonPlayerDieRsp,
-    DungeonQuickOpenReq, DungeonQuickOpenRsp, DungeonRestartInviteReplyReq,
-    DungeonRestartInviteReplyRsp, DungeonRestartReq, DungeonRestartRsp, PlayerDieType,
-    PlayerQuitDungeonReq, PlayerQuitDungeonRsp,
+    DungeonRestartInviteReplyReq, DungeonRestartInviteReplyRsp, DungeonRestartReq,
+    DungeonRestartRsp, PlayerDieType, PlayerQuitDungeonReq, PlayerQuitDungeonRsp,
 };
 use open_shen_types::Retcode;
 use open_shen_world_combat::{HpReason, all_avatar_die};
@@ -112,19 +111,6 @@ pub(crate) fn on_player_die(
     DungeonPlayerDieRsp {
         retcode: retcode.0,
         ..DungeonPlayerDieRsp::default()
-    }
-}
-
-/// Refuses opening a domain from afar, which isn't built.
-pub(crate) fn on_quick_open(
-    _: &mut World,
-    _: &HandlerCtx,
-    req: DungeonQuickOpenReq,
-) -> DungeonQuickOpenRsp {
-    DungeonQuickOpenRsp {
-        retcode: Retcode::FEATURE_CLOSED.0,
-        dungeon_entry_config_id: req.dungeon_entry_config_id,
-        ..DungeonQuickOpenRsp::default()
     }
 }
 

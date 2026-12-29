@@ -14,6 +14,8 @@ pub struct DailyEntrance {
     pub config_id: u32,
     pub point_id: PointId,
     pub recommend: Option<DungeonId>,
+    /// Without it the Domains page offers a Quick Challenge or nothing, never the entrance.
+    pub unlocked: bool,
     /// The 7.2 Domains page lists an entrance as open only with this or `isDefaultOpen`.
     pub explorable: bool,
     /// The 7.2 Domains row merges these dungeons' reward previews into its reward icons.
@@ -225,7 +227,7 @@ pub fn recommend(
         .map(|&(_, dungeon)| dungeon)
 }
 
-/// Unlocked `isShowInAdvHandbook` entrances in config id order.
+/// `isShowInAdvHandbook` entrances in config id order: the unlocked and those to Quick Challenge.
 ///
 /// Err: a point off the scene.
 pub fn daily_entrances(
@@ -239,8 +241,13 @@ pub fn daily_entrances(
 ) -> Result<Vec<DailyEntrance>, PointId> {
     let rows = data.dungeon().entries.iter();
     let mut listed = Vec::new();
-    for row in rows.filter(|row| row.is_show_in_adv_handbook && unlocked(row.dungeon_entry_id)) {
+    for row in rows.filter(|row| row.is_show_in_adv_handbook) {
         let point_id = row.dungeon_entry_id;
+        let unlocked = unlocked(point_id);
+        if !unlocked && row.quick_open_level == 0 {
+            continue;
+        }
+
         let mut point =
             point_dungeons(data, scene_id, point_id, week_day, &roster).ok_or(point_id)?;
         // 3.4 sends no list, so the 7.2 one skips the gate the recommendation takes.
@@ -253,6 +260,7 @@ pub fn daily_entrances(
             config_id: row.id,
             point_id,
             recommend: recommend(data, &point.into_list(), progress.level),
+            unlocked,
             explorable: is_explorable(row, progress.level, &finished),
             dungeons,
         });
@@ -838,6 +846,32 @@ mod tests {
     }
 
     #[test]
+    fn a_locked_entrance_with_a_quick_challenge_is_listed_as_locked() {
+        let quick = DungeonEntryRow {
+            quick_open_level: 40,
+            ..entrance(2, ENTRANCE, true)
+        };
+        let data = handbook(vec![quick, entrance(11, DAILY_DOMAIN, true)]);
+
+        let listed = daily_entrances(
+            &data,
+            SCENE,
+            MONDAY,
+            fresh(35),
+            |point| point == DAILY_DOMAIN,
+            nothing_finished,
+            closed,
+        );
+
+        let locks: Vec<(u32, bool)> = listed
+            .unwrap()
+            .iter()
+            .map(|daily| (daily.config_id, daily.unlocked))
+            .collect();
+        assert_eq!(locks, [(2, false), (11, true)]);
+    }
+
+    #[test]
     fn each_entrance_recommends_from_the_days_dungeons_by_the_players_level() {
         let data = handbook(vec![
             entrance(2, ENTRANCE, true),
@@ -949,6 +983,7 @@ mod tests {
                 config_id: 11,
                 point_id: DAILY_DOMAIN,
                 recommend: Some(DungeonId(2)),
+                unlocked: true,
                 explorable: false,
                 dungeons: vec![DungeonId(1), DungeonId(2), DungeonId(3)],
             }])

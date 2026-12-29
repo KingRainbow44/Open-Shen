@@ -13,6 +13,7 @@ use open_shen_feature_role_combat::{
 use open_shen_player_core::avatar::mirror::{self, SnapshotKind};
 use open_shen_player_core::avatar::trial::{self, DelNotify, GrantMode, TrialAvatar, TrialGrant};
 use open_shen_player_core::avatar::{self, TrialId};
+use open_shen_player_core::scene_progress::is_point_unlocked;
 use open_shen_player_core::team::specified::{set_entry_team, set_scene_team};
 use open_shen_proto::game::dungeon_settle_notify::Detail;
 use open_shen_proto::game::{
@@ -20,7 +21,7 @@ use open_shen_proto::game::{
     RoleCombatQuitStageReq, RoleCombatQuitStageRsp, RoleCombatStartFightReq,
     RoleCombatStartFightRsp, RoleCombatSurrenderReq,
 };
-use open_shen_types::{DungeonId, Guid, Retcode, SceneId};
+use open_shen_types::{DungeonId, Guid, PointId, Retcode, SceneId};
 use open_shen_world_combat::{ElementReactionTriggered, ReactionType};
 use open_shen_world_dungeon::{
     DungeonOutcome, DungeonPhase, DungeonScene, DungeonSettled, EnterPlan, QuitReason,
@@ -36,6 +37,8 @@ use stage::{ActStage, stage_act};
 
 const ROLE_COMBAT_DUNGEON: &str = "DUNGEON_ROLE_COMBAT";
 const LOUNGE_DUNGEON: &str = "DUNGEON_ROLE_COMBAT_REST";
+/// The entrance's scene and point, then the lounge's own.
+const THEATER_POINT: &str = "CONST_VALUE_ROLE_COMBAT_POINT";
 const GRANT: TrialGrant = TrialGrant::RoleCombat;
 const NOT_IN_AN_ACT: &str =
     "The player is in no Imaginarium Theater act. Enter one from the Theater lounge first.";
@@ -121,7 +124,18 @@ fn quit_stage(
 }
 
 /// Leaves an act, or the lounge to its entrance once the season is over, and is never answered.
+///
+/// The client sends it instead of a teleport to the Theater too, from anywhere in the open world.
 fn back_to_rest(world: &mut World, ctx: &HandlerCtx, _req: RoleCombatBackToRestReq) {
+    if dungeon_of(world, ctx.player).is_none() {
+        if is_theater_unlocked(world, ctx.player) {
+            enter_lounge(world, ctx);
+        } else {
+            debug!("{} has not unlocked the Theater", ctx.uid);
+        }
+        return;
+    }
+
     if !stands_in(world, ctx.player, LOUNGE_DUNGEON) {
         leave_dungeon(world, ctx, ROLE_COMBAT_DUNGEON);
         return;
@@ -180,6 +194,18 @@ fn restart_act(world: &mut World, ctx: &HandlerCtx, dungeon_id: DungeonId) {
 /// The lounge restarts in place.
 ///
 /// From another dungeon its way out stays the first entrance's.
+/// Is the Theater's entrance unlocked? The client asks for the lounge without looking.
+fn is_theater_unlocked(world: &World, player: Entity) -> bool {
+    let consts = &world.resource::<GameData>().0.item().const_values;
+    let slot = |slot| consts.u32_at(THEATER_POINT, slot);
+    let (Some(scene), Some(point)) = (slot(0), slot(1)) else {
+        warn!("the pack has no {THEATER_POINT}, so the Theater stays shut");
+        return false;
+    };
+
+    is_point_unlocked(world, player, SceneId(scene), PointId(point))
+}
+
 fn enter_lounge(world: &mut World, ctx: &HandlerCtx) {
     let Some(lounge) = lounge_dungeon(world) else {
         warn!(
@@ -456,6 +482,7 @@ pub(super) fn settle_detail(world: &mut World, settled: &DungeonSettled) -> Opti
 
 #[cfg(test)]
 mod tests {
+    use std::collections::HashMap;
     use std::sync::Arc;
     use std::time::Duration;
 
@@ -464,6 +491,7 @@ mod tests {
     use open_shen_lua::VmLimits;
     use open_shen_player_core::basic::props::{PlayerProp, prop};
     use open_shen_player_core::item;
+    use open_shen_player_core::scene_progress::unlock_point;
     use open_shen_player_core::team::specified::is_specified;
     use open_shen_proto::Command;
     use open_shen_proto::game::role_combat_avatar_pick::Detail as PickDetail;
@@ -483,11 +511,12 @@ mod tests {
         RoleCombatBuildRow, RoleCombatBuildTagRow, RoleCombatDifficultyRow,
         RoleCombatExtraLevelTargetRow, RoleCombatFightEntry, RoleCombatFightMonster,
         RoleCombatFightRuleRow, RoleCombatLevelFightRow, RoleCombatLevelRow, RoleCombatRoundRow,
-        RoleCombatScheduleRow, RoleCombatTables, SceneRow, SceneTables, Table, key_hash,
+        RoleCombatScheduleRow, RoleCombatTables, ScenePoint, ScenePointKind, ScenePoints, SceneRow,
+        SceneTables, Table, key_hash,
     };
     use open_shen_types::{
-        AvatarId, ClientSeq, ConfigId, DungeonId, GroupId, ItemCount, ItemId, MonsterId, SceneId,
-        SceneType, Uid, UnixMillis,
+        AvatarId, ClientSeq, ConfigId, DungeonId, GroupId, ItemCount, ItemId, MonsterId, PointId,
+        SceneId, SceneType, Uid, UnixMillis,
     };
     use open_shen_world_ability::grant::group::teams_of;
     use open_shen_world_ability::{AbilityGroups, GroupTarget, ServerGlobalValues};
@@ -527,6 +556,7 @@ mod tests {
     const ACT_SCENE: SceneId = SceneId(1001);
     const LOUNGE_SCENE: SceneId = SceneId(48_000);
     const REST: DungeonId = DungeonId(156);
+    const THEATER: (SceneId, PointId) = (SceneId(1004), PointId(2));
     const TOWER: DungeonId = DungeonId(3100);
     const TRIAL: DungeonId = DungeonId(2181);
     const PLAIN: DungeonId = DungeonId(2);
@@ -633,8 +663,15 @@ suites = { { monsters = {}, gadgets = {}, rand_weight = 100 } }
             scene(ACT_SCENE, SceneType::Dungeon),
             scene(LOUNGE_SCENE, SceneType::Dungeon),
         ];
+        let theater = ScenePoint {
+            kind: ScenePointKind::DungeonEntry,
+            dungeon_ids: vec![REST],
+            ..ScenePoint::default()
+        };
+        let points = ScenePoints { points: [(THEATER.1, theater)].into() };
         pack.set_scene(SceneTables {
             scenes: Table::from_rows("scenes", scenes).unwrap(),
+            points: HashMap::from([(THEATER.0, points)]),
             ..SceneTables::default()
         });
 
@@ -1678,7 +1715,25 @@ suites = { { monsters = {}, gadgets = {}, rand_weight = 100 } }
     }
 
     #[test]
-    fn back_to_rest_outside_an_act_moves_nothing() {
+    fn back_to_rest_in_the_open_world_heads_into_the_lounge_once_the_theater_is_unlocked() {
+        let mut fixture = started();
+
+        notify(&mut fixture, RoleCombatBackToRestReq::default());
+        assert_eq!(heading(&fixture), None);
+
+        let (scene, point) = THEATER;
+        assert!(unlock_point(
+            &mut fixture.world,
+            fixture.player,
+            scene,
+            point
+        ));
+        notify(&mut fixture, RoleCombatBackToRestReq::default());
+        assert_eq!(heading(&fixture), Some(REST));
+    }
+
+    #[test]
+    fn back_to_rest_in_another_dungeon_moves_nothing() {
         let mut fixture = started();
         stand_in(&mut fixture, PLAIN);
 

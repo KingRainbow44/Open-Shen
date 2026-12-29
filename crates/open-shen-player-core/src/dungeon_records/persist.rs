@@ -44,6 +44,7 @@ fn save(cx: &SaveCx, out: &mut Vec<u8>) -> Result<(), PartError> {
             .iter()
             .map(|(id, serial)| (*id, serial_bin(*serial)))
             .collect(),
+        quick_opened: records.quick_opened.iter().copied().collect(),
         ..Default::default()
     }
     .encode(out);
@@ -133,6 +134,7 @@ fn load(cx: &mut LoadCx, bytes: &[u8]) -> Result<(), PartError> {
                 .collect(),
             ..boss_chests_from_bin(bin.boss_chests, bin.total_boss_chest_takes)
         },
+        quick_opened: bin.quick_opened.into_iter().collect(),
     };
 
     let root = cx.root();
@@ -224,6 +226,7 @@ mod tests {
                 total: 5,
                 serials: BTreeMap::from([(1003, SerialBossChest { takes: 1, last_take: NOW })]),
             },
+            quick_opened: [1016].into(),
         };
 
         harness

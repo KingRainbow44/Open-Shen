@@ -1,7 +1,7 @@
 # Index of `dungeon_records/`
 
 The `player-core/dungeon-records` part: the dungeons a player passed, today's successes, the
-weekly boss resin discount and the boss chest takes.
+weekly boss resin discount, the boss chest takes and the entrances with a Quick Challenge on.
 
 ## Notes
 

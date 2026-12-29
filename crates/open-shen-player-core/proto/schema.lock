@@ -97,6 +97,7 @@ message DungeonRecordsCompBin
   field 5 boss_chests map<uint32,SceneBossChestsBin> repeated
   field 6 total_boss_chest_takes uint32 implicit
   field 7 serial_boss_chests map<uint32,SerialBossChestBin> repeated
+  field 8 quick_opened uint32 repeated
 message EquipAffixCdBin
   field 1 id uint32 implicit
   field 2 cd_ms uint32 implicit

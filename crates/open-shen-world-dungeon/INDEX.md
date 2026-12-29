@@ -48,7 +48,7 @@ settle and its countdown.
   open pools of its `dungeonRosterList` from a caller's `roster`, those with a row),
   `dungeon_exists` (official `checkDungeonExists` for the seam's `PlayerEnterDungeonReq`: a live
   quest's dungeon or one `dungeons_at` lists, roster leg included) and `recommend` (official
-  `getLevelDungeonRecommendDungeonId`); `daily_entrances` (the unlocked `isShowInAdvHandbook`
+  `getLevelDungeonRecommendDungeonId`); `daily_entrances` (the unlocked or quick challenge `isShowInAdvHandbook`
   entrances by config id, each with its `recommend` of the day, `explorable` and the day's
   `dungeons`) for its `GetDailyDungeonEntryInfoReq`; `is_explorable` (official
   `checkDungeonEntryCanBeExplore`: `isDefaultOpen`, else the level and quest conditions by
@@ -91,7 +91,7 @@ settle and its countdown.
 - `src/handlers.rs`: The `PlayerQuitDungeonReq`, `DungeonRestartReq` (`enter/restart_invite.rs`),
   `DungeonRestartInviteReplyReq`, `DungeonDieOptionReq` and `DungeonPlayerDieReq` handlers; the last is official
   `onDungeonPlayerDieReq`, the client's own void-out report: `ABYSS` only, refused during a
-  transfer, the field team down through world-combat's `all_avatar_die`; `DungeonQuickOpenReq` refused `FEATURE_CLOSED`.
+  transfer, the field team down through world-combat's `all_avatar_die`.
 - `src/instance/data.rs`: Official `notifyDungeonData`, `notifyReviseLevel` and
   `relaxTimeRestriction`: `DungeonDataNotify` at `SceneInitFinished` (end time, the way points, then foggy
   maze kill count and level config ids), on a counted foggy maze kill and on a relax;

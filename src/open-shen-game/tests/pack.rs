@@ -34,12 +34,12 @@ use open_shen_world_combat::Life;
 use open_shen_world_gadget::monster::{MonsterSpawn, spawn_monster};
 use open_shen_world_group::consts::EventType;
 use open_shen_world_group::event::{GroupEvent, GroupTarget, raise};
-use open_shen_world_group::group::{GroupOrigin, MemberKind};
-use open_shen_world_group::load::{GroupLoadConfig, load_group};
+use open_shen_world_group::group::{GroupMembers, GroupOrigin, MemberKind};
+use open_shen_world_group::load::{GroupLoadConfig, UnloadReason, load_group, unload_group};
 use open_shen_world_group::scripts::MemberLevels;
 use open_shen_world_group::scripts::vm::ScriptVm;
 use open_shen_world_group::suite::SuiteState;
-use open_shen_world_group::{find_group, is_piece_group, member};
+use open_shen_world_group::{find_group, is_piece_group, member, set_variable};
 use open_shen_world_scene::aoi::{Visibility, VisionLevel, VisionSpec, VisionTable, activate_view};
 use open_shen_world_scene::authority::AuthorityRule;
 use open_shen_world_scene::enter::{Entering, ScenePresence, TransferReason};
@@ -99,6 +99,17 @@ const HILICHURL_CAMP: GroupId = GroupId(133003136);
 /// A `dynamic_load` group of block 3003, about 420 m from where the owner stands.
 const DYNAMIC_CAMP: GroupId = GroupId(133003007);
 /// Groups the quest exec tests load, each in block 3003 with the prologue group.
+const SLEEPING_GUARDS: GroupId = GroupId(133008048);
+const ENDLESS_CAMP: GroupId = GroupId(133313079);
+/// Brings back whom older servers took away.
+const LEFT_BEHIND: &str = "Common/Inferred/LeftBehind.lua";
+const SUITE_SCRIPTS: [&str; 5] = [
+    LEFT_BEHIND,
+    "Scene/3/scene3_block3008.lua",
+    "Scene/3/scene3_block3313.lua",
+    "Scene/3/scene3_group133008048.lua",
+    "Scene/3/scene3_group133313079.lua",
+];
 const QUEST_GROUP_SCRIPTS: [&str; 4] = [
     "Scene/3/scene3_group133003007.lua",
     "Scene/3/scene3_group133003136.lua",
@@ -181,6 +192,7 @@ impl Prologue {
         let sources = sources.filter(|(name, _)| {
             PROLOGUE_SCRIPTS.contains(&name.as_str())
                 || QUEST_GROUP_SCRIPTS.contains(&name.as_str())
+                || SUITE_SCRIPTS.contains(&name.as_str())
                 || [
                     FOREST_RENDEZVOUS_SHARE,
                     STORMTERROR_SHARE,
@@ -406,6 +418,40 @@ impl Prologue {
         let refresh = RefreshGroupSuite { uid: OWNER, scene_id: BIG_WORLD, group_id, suite };
         request(&mut self.world, refresh);
         self.settle();
+    }
+
+    fn load(&mut self, group_id: GroupId) -> Entity {
+        let scene = self.scene();
+        let group = load_group(&mut self.world, scene, group_id, GroupOrigin::Block).unwrap();
+        self.settle();
+
+        group
+    }
+
+    /// What a logout and the next login do to a group.
+    fn reload(&mut self, group_id: GroupId) -> Entity {
+        let group = self.group(group_id).unwrap();
+        assert!(unload_group(
+            &mut self.world,
+            group,
+            UnloadReason::OutOfRange
+        ));
+        self.settle();
+        assert!(self.group(group_id).is_none());
+
+        self.load(group_id)
+    }
+
+    /// The configs of the group's living monsters, ascending.
+    fn foes(&self, group: Entity) -> Vec<u32> {
+        let members = self.world.get::<GroupMembers>(group).unwrap();
+        let mut foes: Vec<u32> = members
+            .of_kind(MemberKind::Monster)
+            .map(|(config, _)| config.0)
+            .collect();
+        foes.sort_unstable();
+
+        foes
     }
 
     fn settle(&mut self) {
@@ -1081,6 +1127,75 @@ fn refreshing_the_loaded_camp_to_suite_1_spawns_its_hilichurls() {
         );
         assert!(hilichurl.is_some(), "hilichurl {config} missing");
     }
+}
+
+#[test]
+fn the_sleeping_guards_outlive_the_suite_change_that_wakes_them() {
+    let Some(pack) = pack_dir() else {
+        return;
+    };
+
+    let mut prologue = Prologue::new(&pack);
+    let group = prologue.load(SLEEPING_GUARDS);
+    prologue.refresh_group_suite(SLEEPING_GUARDS, 1);
+    assert_eq!(prologue.foes(group), [48013, 48014, 48015]);
+
+    // The last of the monuments is solved.
+    set_variable(&mut prologue.world, group, "count", 4).unwrap();
+    prologue.settle();
+    assert_eq!(prologue.world.get::<SuiteState>(group).unwrap().main, 3);
+    assert_eq!(prologue.foes(group), [48013, 48014, 48015]);
+
+    // At a login each guard makes way for its copy that is awake.
+    let group = prologue.reload(SLEEPING_GUARDS);
+    assert_eq!(prologue.foes(group), [48002, 48003, 48014]);
+    let group = prologue.reload(SLEEPING_GUARDS);
+    assert_eq!(prologue.foes(group), [48002, 48003, 48014]);
+}
+
+#[test]
+fn a_save_without_its_guards_gets_them_back_once() {
+    let Some(pack) = pack_dir() else {
+        return;
+    };
+    let scripts = pack.read_scripts().unwrap();
+    if !scripts.iter().any(|(name, _)| name == LEFT_BEHIND) {
+        eprintln!("skipped: the pack is older than {LEFT_BEHIND}");
+        return;
+    }
+
+    let mut prologue = Prologue::new(&pack);
+    let group = prologue.load(SLEEPING_GUARDS);
+    // What the older servers made of the suite change.
+    prologue.refresh_group_suite(SLEEPING_GUARDS, 3);
+    assert_eq!(prologue.foes(group), [48014]);
+
+    let group = prologue.reload(SLEEPING_GUARDS);
+    assert_eq!(prologue.foes(group), [48002, 48003, 48014]);
+    let group = prologue.reload(SLEEPING_GUARDS);
+    assert_eq!(prologue.foes(group), [48002, 48003, 48014]);
+}
+
+#[test]
+fn a_group_without_an_end_suite_swaps_its_members() {
+    let Some(pack) = pack_dir() else {
+        return;
+    };
+
+    let mut prologue = Prologue::new(&pack);
+    let group = prologue.load(ENDLESS_CAMP);
+    let gadget = |prologue: &Prologue, group, config| {
+        member(&prologue.world, group, MemberKind::Gadget, ConfigId(config)).is_some()
+    };
+    assert!(gadget(&prologue, group, 79001));
+    assert!(prologue.foes(group).is_empty());
+
+    // Quest step 7322008 is over.
+    set_variable(&mut prologue.world, group, "exist", 1).unwrap();
+    let group = prologue.reload(ENDLESS_CAMP);
+
+    assert_eq!(prologue.foes(group), [79004, 79005, 79011]);
+    assert!(!gadget(&prologue, group, 79001) && gadget(&prologue, group, 79002));
 }
 
 /// The fire balloons of layout 7, the magnet bridge of layout 8, the light bridges of layout 9.

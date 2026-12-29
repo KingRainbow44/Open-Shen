@@ -1103,7 +1103,10 @@ pub fn on_act_settled(world: &mut World, player: Entity, outcome: ActOutcome, us
   (`DUNGEON_ROLE_COMBAT_REST`) it quits the lounge the same way, back to where the player entered
   it, the Theater's entrance in scene 1004 (open question 28, q333 assumed), but only once the
   season is over: no season is current, or the run's season is no longer the current one
-  (`season_over`). Any other 29278 in the lounge moves nothing. Elsewhere nothing moves. The run
+  (`season_over`). Any other 29278 in the lounge moves nothing. From the open world it enters the
+  lounge, once that point is unlocked: the client sends it in place of a teleport to `CONST_VALUE_ROLE_COMBAT_POINT`
+  (7.3 0x147F8D7B0), and its teleport function asks for the forbidding states alone, not for the unlock.
+  In another dungeon nothing moves. The run
   is kept. 666 (the next act) and the page's other requests stay unanswered;
   4666 is never sent while Open Shen leaves 555 unset.
 

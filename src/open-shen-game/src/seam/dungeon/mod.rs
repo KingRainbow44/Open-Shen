@@ -1,6 +1,7 @@
 //! The dungeon crossings: `PlayerEnterDungeonReq`, `EnterDungeon`, the settle and team notifies.
 
 pub(super) mod entry;
+pub(super) mod quick;
 #[cfg(feature = "feature-tower")]
 pub(super) mod tower;
 

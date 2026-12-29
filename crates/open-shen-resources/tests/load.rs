@@ -2498,6 +2498,22 @@ fn the_real_pack_waypoint_and_domain_entrance_unlock_rewards_load() {
 }
 
 #[test]
+fn the_real_pack_offers_a_quick_challenge_of_thirteen_weekly_bosses_from_rank_40() {
+    let Some(config) = real_pack() else {
+        return;
+    };
+
+    let resources = ResourcePack::load(&config, &[Area::Dungeon]).unwrap();
+
+    let entries = resources.dungeon().entries.iter();
+    let ranks: Vec<u32> = entries
+        .map(|row| row.quick_open_level)
+        .filter(|rank| *rank != 0)
+        .collect();
+    assert_eq!(ranks, vec![40; by_client(&resources, 0, 13)]);
+}
+
+#[test]
 fn the_real_pack_carries_the_pond_and_scene_point_fish_born_points() {
     let Some(config) = real_pack() else {
         return;

@@ -2724,6 +2724,7 @@ In-game checks live in `docs/CATALOGUE.md` (8, the DUN features) under the featu
   `Ready` entry now. DUN-45's two-client check is unticked for a rerun.
 - [12-09-2026] (02:26:19) `feat/player-quest-unanswered-requests`, PRO-327's dungeon requests
   that a 7.2 client can send (design):
+  - Since 12-29 `DungeonQuickOpenReq` is built in the game's seam (DUN-124).
   - `DungeonQuickOpenReq` (7.2 24777, reply 539) and `DungeonLowerDifficultyReq` (7120, reply
     3121) belong to features newer than 3.4 with no source for what they do, and the server keeps
     no lowered difficulty. Both answer `FEATURE_CLOSED` (142) with the request's ids echoed, from

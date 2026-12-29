@@ -110,6 +110,7 @@ fn build(r: &mut Registrar) {
         r.command(crate::commands::dungeonteam());
         dungeon::register(r);
         dungeon::entry::register(r);
+        dungeon::quick::register(r);
         if r.has(open_shen_player_quest::PLUGIN.name) {
             dungeon::register_quest(r);
         }

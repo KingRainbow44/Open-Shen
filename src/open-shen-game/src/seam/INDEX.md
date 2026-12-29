@@ -140,7 +140,7 @@ and info hooks, and the moderation callout.
   level, point unlocks and finished quests, each recommendation filled by
   `dungeon_records::entry_info` for the requester, the 7.2 `is_explorable` set from the
   entrance's explore conditions and `dungeon_id_list` the entrance's dungeons of the day, whose
-  reward previews the 7.2 row shows. Each login holds the main world's `enter::entry::unexplorable`
+  reward previews the 7.2 row shows, and `is_unlocked`, `is_quick_open` for the row's button. Each login holds the main world's `enter::entry::unexplorable`
   entrances in player-core; a level up or a finished quest releases each
   `enter::entry::newly_explorable` one, sends `DungeonEntryToBeExploreNotify` and feeds the player
   `DungeonEntryToBeExplored` (official `onTriggerDungeonEntryEvent`).
@@ -175,6 +175,8 @@ and info hooks, and the moderation callout.
   `SetDungeonExitPoint` (world-dungeon's `set_exit_point`) exec intents.
   The `ItemUsed` of an `ITEM_USE_ADD_DUNGEON_COND_TIME` item goes to world-dungeon's `relax_time`
   with its play type and seconds times the count (`cond_time_relaxes`).
+- `dungeon/quick.rs`: `DungeonQuickOpenReq` and `PlayerQuickEnterDungeonReq`: the Quick Challenge of a
+  weekly boss whose entrance is still locked, kept in player-core's `DungeonRecords::quick_opened`.
 - `dungeon/tower.rs`: With feature-tower and world-dungeon, `TowerEnterLevelReq` (official
   `enterTowerLevelDungeon`: 070's checks, then 050's entry from 070's `EnterTowerLevel`, whose
   refusal retcode the Rsp carries; 050's `TowerLevelPlan` takes star conditions from the level
@@ -636,7 +638,8 @@ and info hooks, and the moderation callout.
   dungeon from where the player stands (from the lounge through world-dungeon's `enter_from`, so
   the act's quits go back into it) and marking it with `begin_act`, `RoleCombatQuitStageReq`
   and the unanswered `RoleCombatBackToRestReq` quitting an act's dungeon (the latter also the
-  lounge to where it was entered from, only once `season_over` holds), the unanswered
+  lounge to where it was entered from, only once `season_over` holds, and from the open world into
+  the lounge once the Theater's point is unlocked, as the client's own way there), the unanswered
   `RoleCombatSurrenderReq` and `RoleCombatCheckEndReq` (feature-role-combat's `surrender`, then
   into the lounge) and `RoleCombatContinueFightReq` (nothing without a run (`has_run`), the run's
   act restarted in place, else into the lounge; a lounge

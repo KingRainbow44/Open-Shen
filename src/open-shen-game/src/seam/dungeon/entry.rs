@@ -431,12 +431,17 @@ fn daily_info(
 ) -> DailyDungeonEntryInfo {
     let recommended = entrance.recommend.unwrap_or(DungeonId(0));
     let recommended = dungeon_records::entry_info(world, player, rules, &[recommended]).pop();
+    let is_quick_open = world
+        .get::<DungeonRecords>(player)
+        .is_some_and(|records| records.quick_opened.contains(&entrance.config_id));
 
     DailyDungeonEntryInfo {
         dungeon_entry_config_id: entrance.config_id,
         dungeon_entry_id: entrance.point_id.0,
         recommend_dungeon_entry_info: recommended,
         is_explorable: entrance.explorable,
+        is_unlocked: entrance.unlocked,
+        is_quick_open,
         dungeon_id_list: entrance.dungeons.iter().map(|dungeon| dungeon.0).collect(),
         ..DailyDungeonEntryInfo::default()
     }
