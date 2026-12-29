@@ -1516,8 +1516,8 @@ fn on_owner_died(world: &mut World, died: &CreatureDied);   // ByOwner gadgets
    mark (v65, v66, v70: no allocator on record) accepts any free `Gadget` id. A 7.2-only build
    judges every sender by 0x7E00000, as before.
 3. The owner is looked up among the living entities of the scene (`entity_by_id`; a die record
-   has no entity to own it), leaving out a hidden (switched-out) avatar, which official
-   `findEntity` does not find off the scene. `is_true_life_time_by_owner` sets `ByOwner`; a
+   has no entity to own it), a hidden (switched-out) avatar included, whose summons go on creating
+   gadgets; official 3.4 does not find one off the scene. `is_true_life_time_by_owner` sets `ByOwner`; a
    living owner of a `ByOwner` gadget gets `LocalGadgetOwner` (official
    `setIsLocalGadgetOwner`), and when a non-zero owner id is missing or not alive, push
    `EvtLocalGadgetOwnerLeaveSceneNotify { entity_id }` to the scene's players (official). The
@@ -1558,7 +1558,8 @@ fn on_owner_died(world: &mut World, died: &CreatureDied);   // ByOwner gadgets
    false. Its Beyond pair at 2006 and 2028 (`ClientGadgetInfo` 10 and 11 in 7.2) has no base name
    and stays unmapped. Combat and ability entries about the gadget reach its viewers, the creator
    included, and a server-side despawn sends them all the disappear.
-   Under `sight_group_with_owner` with an owner found, the gadget joins the owner's sight group
+   Under `sight_group_with_owner` with an owner found and not switched out, the gadget joins the
+   owner's sight group
    (official `getOrCreateSightGroup`): `Visibility::WithOwner(owner)`, or the owner's own root when
    the owner is itself a member, so it is seen exactly while the group's owner is. The 7.2 create
    carries the flag at 8 (009).
@@ -1570,15 +1571,19 @@ fn on_owner_died(world: &mut World, died: &CreatureDied);   // ByOwner gadgets
 `VISION_MISS` through `despawn_entities_except`, the creator excluded (official), and forward by its
 `forward_type`. An id already gone is still forwarded (official forwards whether or not it found the
 entity), so peers hear a destroy for a gadget the server despawned first. A `ByOwner` gadget is
-despawned on its owner's `CreatureDied`. Removing `LocalGadgetOwner` (the owner's death, its despawn
+despawned on its owner's `CreatureDied` and as an avatar owner leaves the scene or the team.
+Removing `LocalGadgetOwner` (the owner's death, its despawn
 through the component's `on_remove` hook, or an avatar owner leaving the scene or the team through
 039's `InfoHooks::avatar_left`) sends `EvtLocalGadgetOwnerLeaveSceneNotify` to the scene's players
-once (official `notifyLocalGadgetOwnerLeaveScene` from `Scene::entityDisappear`). An avatar owner
-hidden while staying in the scene (switched out, or the current avatar at a same-scene re-entry's
-`EnterSceneReadyReq`, official `changeCurAvatar` and `disappearInCurScene`) sends it through 039's
-`InfoHooks::avatar_hidden` and keeps the mark, as official never clears the flag, so it sends
-again each time it leaves view; a hidden avatar then leaving the scene or the team sends nothing,
-since official has it off the scene already. Every client gadget of a player
+once (official `notifyLocalGadgetOwnerLeaveScene` from `Scene::entityDisappear`). A change of
+character sends nothing: the 7.3 client kills all it keeps for the owner the notify names, a second
+or two later, so Furina's Salon Members, Emilie's case and Escoffier's machine went with every
+switch. Official 3.4 does send it there (`changeCurAvatar`), so this departs from it. At a same-scene
+re-entry's `EnterSceneReadyReq` (039's `InfoHooks::avatar_hidden` with an `Entering` of the same
+scene) it goes out for each marked avatar of the team, the ones off the field too, and the marks
+stay. A hidden avatar leaving the scene or the team tells like any other. The server holds no limit
+on a player's summons and no lifetime of its own for them: the creator's client ends each with
+`EvtDestroyGadgetNotify`, whoever is on the field. Every client gadget of a player
 is despawned on that player's `LeftScene`, which a disconnect also emits (official destroy-on-leave
 and destroy-on-disconnect lists); a scene's teardown despawns the rest. A same-scene re-entry
 destroys none: official `setCurScene` runs `destroyEntityWhenLeaveScene` only when the scene
@@ -2430,9 +2435,11 @@ Unit tests:
 - `client.rs` sight groups and hidden owners: `a_sight_group_gadget_is_seen_exactly_with_its_owner`,
   `a_sight_group_gadget_owned_by_a_member_joins_the_members_group`,
   `a_sight_group_gadget_without_an_owner_is_seen_by_range`,
-  `a_switched_out_avatar_owner_tells_the_scene_each_time_it_leaves_view`,
-  `a_switched_out_avatar_owner_leaving_the_scene_stays_silent`,
-  `a_switched_out_avatar_is_neither_owner_nor_prop_owner_of_a_new_gadget`. 039 adds
+  `a_change_of_character_tells_nobody_and_keeps_its_summons`,
+  `an_owner_leaving_the_team_from_off_the_field_takes_its_summons`,
+  `an_owner_dying_off_the_field_takes_its_summons`,
+  `a_same_scene_teleport_tells_the_scene_of_each_owner_in_the_team`,
+  `a_switched_out_avatar_owns_what_its_summons_create`. 039 adds
   `switching_runs_the_avatar_hidden_hooks_on_the_old_avatar` and
   `a_same_scene_transfer_runs_the_avatar_hidden_hooks_on_the_current_avatar`.
 - `client.rs` server gadget destroy: `a_removable_gadget_the_client_destroys_dies_then_leaves`,
@@ -4431,3 +4438,9 @@ In-game checks live in `docs/CATALOGUE.md` (4, World: gadgets) under the feature
   the count is under the limit. The server counts the uses per player in `loot/cycle.rs` and refuses
   by the same two rules. The cycles refresh by policy 990110, a `REFRESH_DAY_FOUR_INTERVAL` of 1,
   read as daily at 4:00 by its name. In-game checks not run.
+- [12-26-2026] (22:40:00) Off-field summons (WLD-262, WLD-263): a change of character no longer sends
+  `EvtLocalGadgetOwnerLeaveSceneNotify`, seen in the game to end the character's summons on every
+  switch; with the client's handler for it blocked they stayed. A switched-out owner is found for the
+  gadgets its summons create, else the first of them would send the notify after all. Leaving the team
+  from off the field now tells and takes the by-owner gadgets along. Tests seen failing first but for
+  the owner's death off the field, which held already. In-game checks not run.
