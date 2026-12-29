@@ -13,6 +13,8 @@ use open_shen_world_scene::ids::InScene;
 use open_shen_world_scene::scene::SceneRoot;
 use open_shen_world_scene::team::entities::TeamEntity;
 
+use crate::update::set_updated_value;
+
 pub(crate) fn install(lua: &Lua, lib: &Table) -> mlua::Result<()> {
     bind(
         lua,
@@ -165,10 +167,10 @@ fn ability_value(cx: &ScriptCx, entity: Entity, key: &str) -> FloatOrZero {
 }
 
 fn set(cx: &mut ScriptCx, creature: Entity, key: &str, value: f32) -> Result<i64, ScriptError> {
-    if !set_server_global_value(cx.world, creature, key, value) {
-        return Err(not_server_key(key));
-    }
-    Ok(0)
+    let is_set = set_server_global_value(cx.world, creature, key, value)
+        || set_updated_value(cx, creature, key, value);
+
+    is_set.then_some(0).ok_or_else(|| not_server_key(key))
 }
 
 fn not_server_key(key: &str) -> ScriptError {

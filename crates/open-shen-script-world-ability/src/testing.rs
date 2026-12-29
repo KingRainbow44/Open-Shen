@@ -16,6 +16,7 @@ use open_shen_types::{
     ConfigId, EntityCategory, GadgetId, GroupId, MonsterId, SceneId, SceneType, Uid, UnixMillis,
     Vec2, Vec3,
 };
+use open_shen_world_ability::key_hash;
 use open_shen_world_group::consts::{EventType, SANDBOX_TABLES};
 use open_shen_world_group::event::{GroupEvent, GroupTarget, raise};
 use open_shen_world_group::group::{GroupOrigin, MemberKind};
@@ -39,6 +40,8 @@ use open_shen_world_scene::team::entities::TeamEntity;
 use crate::PLUGIN;
 
 pub(crate) const OWNER: Uid = Uid(1);
+/// A name a `ServerUpdateGlobalValueMixin` takes.
+pub(crate) const UPDATED_VALUE: &str = "_Ability_FistTarget_HitResult";
 const GROUP: u32 = 7;
 const BIG_WORLD: SceneId = SceneId(3);
 const OTHER_WORLD: SceneId = SceneId(4);
@@ -146,7 +149,10 @@ fn table() -> VisionTable {
 
 fn pack() -> ResourcePack {
     let mut pack = ResourcePack::for_tests("7.2.0");
-    pack.set_ability(AbilityTables::default());
+    pack.set_ability(AbilityTables {
+        updated_value_keys: [key_hash(UPDATED_VALUE)].into(),
+        ..AbilityTables::default()
+    });
     pack.set_item(ItemTables::default());
     pack.set_weapon(WeaponTables::default());
     let scenes = [BIG_WORLD, OTHER_WORLD].map(|id| SceneRow {

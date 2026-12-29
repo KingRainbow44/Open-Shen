@@ -19,11 +19,13 @@ and global value update `ScriptLib` functions, bound into the core's `ScriptLib`
 - `src/update.rs`: `AddEntityGlobalFloatValueByConfigId` and `ByEntityId` (to each creature's
   authority player in the frame's scene), `AddTeamEntityGlobalFloatValue` and
   `SetTeamEntityGlobalFloatValue` (to each named player, on its team entity):
-  `ServerUpdateGlobalValueNotify` only, the server keeps nothing.
+  `ServerUpdateGlobalValueNotify` only, the server keeps nothing. `set_updated_value` does the
+  same for a set of a key some `ServerUpdateGlobalValueMixin` of the pack names.
 - `src/values.rs`: `SetEntityServerGlobalValueByConfigId` (a monster or gadget of the own group),
   `SetEntityServerGlobalValueByEntityId` (a creature of the scene, or the scene entity),
-  `SetTeamServerGlobalValue` and `AddTeamServerGlobalValue` (the named player's team entity); -1
-  for a key without `SGV_`. `GetTeamServerGlobalValue` and `GetTeamAbilityFloatValue` read that
+  `SetTeamServerGlobalValue` and `AddTeamServerGlobalValue` (the named player's team entity). A
+  set of a key without `SGV_` goes through `update.rs` when a mixin takes it from the server, else
+  it is -1, as is an add. `GetTeamServerGlobalValue` and `GetTeamAbilityFloatValue` read that
   team entity's value, `GetGadgetAbilityFloatValue` and `GetMonsterAbilityFloatValue` a gadget or
   monster of a named group (config id 0: the controller call's gadget), 0 on a miss;
   `GetGadgetAbilityUIntValue` and `GetTeamAbilityUIntValue` cast the same float to a uint.

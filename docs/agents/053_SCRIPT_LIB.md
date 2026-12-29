@@ -4561,3 +4561,13 @@ the feature each proves:
   `SLC_ThrowDarts_TargetHit` as `CurGalleryControlGroup`, and the row names no control group. `StartGallery`
   and `SetPlayerStartGallery` now note their group as the gallery's `starter`, which hears such calls; the
   gallery's own events still go to a control group only. Test seen failing first. Not run in the game.
+- [12-27-2026] (06:15:00) On `feat/server-0116`, CMB-119: `SetEntityServerGlobalValueByConfigId`,
+  `ByEntityId` and `SetTeamServerGlobalValue` take a key without `SGV_` that a
+  `ServerUpdateGlobalValueMixin` of the pack names, as the client holds that value for the server to
+  update. It goes out as `ServerUpdateGlobalValueNotify` and is not kept, since the client reports it
+  back. An add of such a key is `AddEntityGlobalFloatValueByConfigId`.
+- No function of the library gives a player an item, and none is added. A script calls
+  `AddQuestProgress` and the quest step's `gainItems` gives it; a step whose finish rolls its
+  predecessor back gives one each time (7407102, player-quest
+  `every_gear_a_script_reports_taken_gives_one_and_opens_the_step_for_the_next`). Taking items is
+  `ActiveGadgetItemGiving`, whose take back returns them.

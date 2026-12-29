@@ -8,6 +8,7 @@ use open_shen_world_group::member;
 use open_shen_world_scene::authority::Authority;
 use open_shen_world_scene::peer::uid_of_peer;
 use open_shen_world_scene::scene::players_in_scene;
+use open_shen_world_scene::team::entities::TeamEntity;
 use tracing::debug;
 
 use crate::values::{scene_creature, team_entity};
@@ -98,6 +99,32 @@ fn to_teams(
     Ok(0)
 }
 
+/// Sets a value the configs take from the server, false for any other name.
+///
+/// Only a client keeps it: the team's own player, or whoever holds the creature.
+pub(crate) fn set_updated_value(
+    cx: &mut ScriptCx,
+    creature: Entity,
+    key: &str,
+    value: f32,
+) -> bool {
+    let key = key_hash(key);
+    let data = cx.world.resource::<GameData>().0.clone();
+    if !data.ability().updated_value_keys.contains(&key) {
+        return false;
+    }
+
+    let update = GlobalValueUpdate::Set(value);
+    match cx.world.get::<TeamEntity>(creature).map(|team| team.owner) {
+        Some(uid) => {
+            send_global_value_update(cx.world, creature, Recipient::Player(uid), key, update);
+        }
+        None => to_authority(cx, creature, key, update),
+    }
+
+    true
+}
+
 /// The creature's authority player.
 ///
 /// None is skipped with a log.
@@ -136,13 +163,14 @@ mod tests {
     use open_shen_proto::game::ServerUpdateGlobalValueNotify;
     use open_shen_proto::game::server_update_global_value_notify::UpdateType;
     use open_shen_types::PeerId;
-    use open_shen_world_ability::key_hash;
+    use open_shen_world_ability::{dynamic_value, key_hash};
     use open_shen_world_group::group::MemberKind;
     use open_shen_world_scene::authority::Authority;
     use open_shen_world_scene::ids::InScene;
     use open_shen_world_scene::peer::assign_peer;
+    use open_shen_world_scene::team::entities::TeamEntity;
 
-    use crate::testing::{Harness, OWNER};
+    use crate::testing::{Harness, OWNER, UPDATED_VALUE};
 
     type Sent = (Recipient, u32, u32, UpdateType, f32, f32);
 
@@ -268,6 +296,31 @@ mod tests {
                 (to, team, skiff, UpdateType::SET, 0.0, 4.0),
             ]
         );
+    }
+
+    #[test]
+    fn a_server_value_call_sets_a_name_the_configs_take_from_the_server() {
+        let mut harness = Harness::new(&format!(
+            "Record(context, ScriptLib.SetEntityServerGlobalValueByConfigId(context, 1, '{UPDATED_VALUE}', 1))\n\
+             Record(context, ScriptLib.SetTeamServerGlobalValue(context, 1, '{UPDATED_VALUE}', 2))\n\
+             Record(context, ScriptLib.SetEntityServerGlobalValueByConfigId(context, 1, 'GV_A', 1))"
+        ));
+        let monster = owner_holds_the_monster(&mut harness);
+        let mut teams = harness.world.query::<(Entity, &TeamEntity)>();
+        let team = teams.single(&harness.world).unwrap().0;
+
+        assert_eq!(harness.call(), ["0", "0", "-1"]);
+        let (monster_id, team_id) = (id(&harness, monster), id(&harness, team));
+        let to = Recipient::Player(OWNER);
+        let key = key_hash(UPDATED_VALUE);
+        assert_eq!(
+            sent(&mut harness),
+            [
+                (to.clone(), monster_id, key.0.0, UpdateType::SET, 0.0, 1.0),
+                (to, team_id, key.0.0, UpdateType::SET, 0.0, 2.0),
+            ]
+        );
+        assert_eq!(dynamic_value(&harness.world, monster, key), None);
     }
 
     #[test]
