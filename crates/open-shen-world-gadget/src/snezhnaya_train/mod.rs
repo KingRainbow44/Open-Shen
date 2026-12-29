@@ -254,6 +254,7 @@ pub(crate) fn on_train_called(world: &mut World, event: &PlayerTrainCalled) {
     };
 
     let trains = &world.resource::<GameData>().0.gadget().snezhnaya_trains;
+    let called = station::at_stop(trains, presence.scene_id, &called).unwrap_or(called);
     let parked = station::on_siding(trains, presence.scene_id, &called);
     let state = parked.unwrap_or_else(|| called.clone());
 

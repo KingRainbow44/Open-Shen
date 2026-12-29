@@ -2,8 +2,8 @@
 
 use open_shen_ecs::prelude::*;
 use open_shen_proto::game::{
-    SnezhnayaTrainSetDestinationReq, SnezhnayaTrainState, SnezhnayaTrainTravelNotify,
-    SnezhnayaTrainTravelState,
+    SnezhnayaTrainRouteLine, SnezhnayaTrainSetDestinationReq, SnezhnayaTrainState,
+    SnezhnayaTrainTravelNotify, SnezhnayaTrainTravelState,
 };
 use open_shen_resources::{SnezhnayaTrainStationRow, SnezhnayaTrainTables};
 use open_shen_types::{SceneId, Uid, Vec3};
@@ -13,7 +13,7 @@ use open_shen_world_scene::events::SceneInitFinished;
 use open_shen_world_scene::ids::InScene;
 
 use super::ride::running_place;
-use super::{SnezhnayaTrain, callers_train, scene_id_of};
+use super::{SnezhnayaTrain, callers_train, place_on, scene_id_of};
 
 /// A train this close to the end of a station's curve has reached the station.
 const AT_STATION_M: f32 = 30.0;
@@ -21,6 +21,36 @@ const AT_STATION_M: f32 = 30.0;
 /// The last word the caller's client got, which it forgets with the scene.
 #[derive(Component, Clone, Debug, PartialEq)]
 pub(super) struct TrainTravel(SnezhnayaTrainTravelNotify);
+
+/// The state of a train called just past a station, at rest at the station's stop.
+///
+/// The client asks for the next curve once that one is the nearest, and the train would run on.
+pub(super) fn at_stop(
+    trains: &SnezhnayaTrainTables,
+    scene_id: SceneId,
+    called: &SnezhnayaTrainState,
+) -> Option<SnezhnayaTrainState> {
+    let arrival = curve_before(called)?;
+    trains.station_on(scene_id, arrival)?;
+
+    let points = trains.path_in(scene_id, called.route_id)?;
+    let place = place_on(points, called.point_index, called.route_progress)?;
+    let stop = *trains.path_in(scene_id, arrival)?.last()?;
+    if stop.distance(place) > AT_STATION_M {
+        return None;
+    }
+
+    let resting = at_end_of(trains, scene_id, arrival, called)?;
+
+    Some(SnezhnayaTrainState {
+        speed: called.speed,
+        route_line_list: vec![SnezhnayaTrainRouteLine {
+            route_id_list: vec![arrival],
+            ..SnezhnayaTrainRouteLine::default()
+        }],
+        ..resting
+    })
+}
 
 /// The state of a train called to a station with a siding, at rest at its end.
 ///
@@ -31,12 +61,21 @@ pub(super) fn on_siding(
     called: &SnezhnayaTrainState,
 ) -> Option<SnezhnayaTrainState> {
     let station = trains.station_on(scene_id, last_curve(called))?;
-    let points = trains.path_in(scene_id, station.siding)?;
-    let last_stretch = points.len().checked_sub(2)?;
+
+    at_end_of(trains, scene_id, station.siding, called)
+}
+
+fn at_end_of(
+    trains: &SnezhnayaTrainTables,
+    scene_id: SceneId,
+    curve: u32,
+    called: &SnezhnayaTrainState,
+) -> Option<SnezhnayaTrainState> {
+    let last_stretch = trains.path_in(scene_id, curve)?.len().checked_sub(2)?;
 
     Some(SnezhnayaTrainState {
         start_time: called.start_time,
-        route_id: station.siding,
+        route_id: curve,
         point_index: u32::try_from(last_stretch).ok()?,
         route_progress: 1.0,
         is_started: true,
@@ -227,6 +266,16 @@ fn send_travel(world: &mut World, caller: Uid, notify: SnezhnayaTrainTravelNotif
     send(world, Recipient::Player(caller), notify);
 }
 
+/// The curve that leads onto the one the call names.
+fn curve_before(called: &SnezhnayaTrainState) -> Option<u32> {
+    called.route_line_list.iter().find_map(|line| {
+        let curves = &line.route_id_list;
+        let at = curves.iter().position(|curve| *curve == called.route_id)?;
+
+        curves.get(at.checked_sub(1)?).copied()
+    })
+}
+
 fn last_curve(called: &SnezhnayaTrainState) -> u32 {
     let last = called.route_line_list.last();
 
@@ -237,7 +286,10 @@ fn last_curve(called: &SnezhnayaTrainState) -> u32 {
 
 #[cfg(test)]
 mod tests {
-    use open_shen_proto::game::{Retcode, SnezhnayaTrainRouteLine};
+    use std::collections::BTreeSet;
+
+    use open_shen_proto::game::Retcode;
+    use open_shen_resources::Area;
     use open_shen_world_ability::PlayerTrainCalled;
 
     use super::*;
@@ -246,6 +298,7 @@ mod tests {
     use crate::testing::{
         BIG_WORLD, FAR_STATION, GUEST, Harness, MID_STATION, NEAR_STATION, OWNER, SIDING,
         SIDING_ARRIVAL, SIDING_STATION, TRAIN_PATH, TRAIN_PATH_FAR, TRAIN_PATH_NEAR, TRAIN_PATH_ON,
+        test_pack,
     };
 
     const AT: Vec3 = Vec3::new(150.0, 0.0, 150.0);
@@ -262,13 +315,19 @@ mod tests {
 
     /// The owner's train, called to the station `curve` ends at.
     fn called_on(curve: u32) -> (Harness, Entity) {
+        called_to(curve, 0.0, &[curve])
+    }
+
+    /// The owner's train, called `progress` along the first stretch of `curve`.
+    fn called_to(curve: u32, progress: f32, curves: &[u32]) -> (Harness, Entity) {
         let mut harness = Harness::new(&[]);
         let scene = harness.big_world();
         harness.enter(OWNER, scene, AT);
         let state = SnezhnayaTrainState {
             route_id: curve,
+            route_progress: progress,
             speed: 4.0,
-            route_line_list: vec![line(&[curve])],
+            route_line_list: vec![line(curves)],
             ..SnezhnayaTrainState::default()
         };
         let called = PlayerTrainCalled { uid: OWNER, state: Some(state) };
@@ -342,6 +401,78 @@ mod tests {
         assert_eq!(at, SIDING_END);
         assert_eq!(told(&mut harness).1, SIDING_STATION);
         assert_eq!(shown_state(&harness.world, train), Some(state));
+    }
+
+    #[test]
+    fn a_call_just_past_a_station_brings_the_train_to_its_stop() {
+        let (mut harness, train) = called_to(TRAIN_PATH_ON, 0.5, &[TRAIN_PATH, TRAIN_PATH_ON]);
+
+        let state = harness.world.get::<SnezhnayaTrain>(train).unwrap();
+        let state = state.state.clone();
+        assert_eq!((state.route_id, state.point_index), (TRAIN_PATH, 1));
+        assert_eq!((state.route_progress, state.is_started), (1.0, true));
+        assert_eq!(state.route_line_list, [line(&[TRAIN_PATH])]);
+        let at = harness.world.get::<Transform>(train).unwrap().pos;
+        assert_eq!(at, MID_STOP);
+        let stopped = (SnezhnayaTrainTravelState::STOPPED, MID_STATION, vec![]);
+        assert_eq!(told(&mut harness), stopped);
+    }
+
+    #[test]
+    fn a_call_far_past_a_station_keeps_its_place() {
+        let (harness, train) = called_to(TRAIN_PATH_FAR, 0.5, &[TRAIN_PATH, TRAIN_PATH_FAR]);
+
+        let state = &harness.world.get::<SnezhnayaTrain>(train).unwrap().state;
+        assert_eq!(state.route_id, TRAIN_PATH_FAR);
+        let at = harness.world.get::<Transform>(train).unwrap().pos;
+        assert_eq!(at, Vec3::new(240.0, 0.0, 170.0));
+    }
+
+    #[test]
+    fn the_map_hears_the_called_curve_where_two_of_them_meet() {
+        let (mut harness, _) = called_to(TRAIN_PATH_FAR, 0.0, &[TRAIN_PATH_ON, TRAIN_PATH_FAR]);
+
+        let sent = harness.sent::<SnezhnayaTrainTravelNotify>();
+        assert_eq!(sent[0].1.curve_id, TRAIN_PATH_FAR);
+    }
+
+    /// Skipped unless `OPEN_SHEN_TEST_PACK` names a pack.
+    #[test]
+    fn a_call_on_a_leg_out_of_any_station_of_the_pack_stands_at_its_stop() {
+        let Some(data) = test_pack(&[Area::Gadget]) else {
+            return;
+        };
+
+        let trains = &data.gadget().snezhnaya_trains;
+        let mut stopped = BTreeSet::new();
+        for station in trains.stations.iter() {
+            let Some(&arrival) = station.arrival_curves.first() else {
+                continue;
+            };
+
+            let stop = *trains.path_in(BIG_WORLD, arrival).unwrap().last().unwrap();
+            for leg in trains.curves.iter() {
+                let departure = leg.route_ids[0];
+                let start = trains.path_in(BIG_WORLD, departure).unwrap()[0];
+                if start.distance(stop) > AT_STATION_M {
+                    continue;
+                }
+
+                let called = SnezhnayaTrainState {
+                    route_id: departure,
+                    route_line_list: vec![line(&[arrival, departure])],
+                    ..SnezhnayaTrainState::default()
+                };
+                let resting = at_stop(trains, BIG_WORLD, &called).expect("a call at a station");
+                let points = trains.path_in(BIG_WORLD, resting.route_id).unwrap();
+                let place = place_on(points, resting.point_index, resting.route_progress);
+                assert_eq!(place, Some(stop), "station {}", station.id);
+                stopped.insert(station.id);
+            }
+        }
+
+        eprintln!("a call past the platform stops at stations {stopped:?}");
+        assert!(!stopped.is_empty());
     }
 
     #[test]

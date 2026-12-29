@@ -1,5 +1,7 @@
 //! A quest's train: its place on the rails, its send-off and where it shows while it runs.
 
+use std::iter;
+
 use open_shen_ecs::prelude::*;
 use open_shen_lua::GadgetScript;
 use open_shen_proto::game::{SnezhnayaTrainRouteLine, SnezhnayaTrainState};
@@ -201,11 +203,10 @@ pub(super) fn running_place(
     let scene_id = scene_id_of(world, world.get::<InScene>(train)?.scene)?;
     let pos = world.get::<Transform>(train)?.pos;
     let gadgets = world.resource::<GameData>().0.gadget();
-    let route_ids: Vec<u32> = state
-        .route_line_list
-        .iter()
-        .flat_map(|line| line.route_id_list.iter().copied())
-        .collect();
+    let curves = state.route_line_list.iter();
+    let curves = curves.flat_map(|line| line.route_id_list.iter().copied());
+    // Two curves share the point they meet in, and the train is on the one its state names.
+    let route_ids: Vec<u32> = iter::once(state.route_id).chain(curves).collect();
 
     let on_rails = nearest_place(&gadgets.snezhnaya_trains, scene_id, &route_ids, pos);
 
