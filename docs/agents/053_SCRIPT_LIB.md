@@ -734,7 +734,9 @@ The three current-play types run each group of their set, in group id order, thr
 
 - `CurGalleryControlGroup`: the control group of each of the scene's galleries at `Init` or
   running (official `SceneGalleryComp::fillControlGroupSet`: `INIT` or `isStart`), with
-  `context.uid` the source's `owner_uid` (`getAncestryOwnerPlayer`) instead of the sender.
+  `context.uid` the source's `owner_uid` (`getAncestryOwnerPlayer`) instead of the sender. A row
+  without a control group reaches no group in official 3.4; here the group whose script started the
+  gallery (`Gallery::starter`) hears it, unless the source belongs to another group.
 - `CurChallengeGroup`: the group of each challenge of the scene whose `viewers` hold the world
   owner (official `Scene::getOwnPlayer`, then `PlayerSceneComp::foreachChallenge` over its
   `challenge_wtr_set_`); world-group's `challenge::groups_seen_by`.
@@ -744,8 +746,8 @@ The three current-play types run each group of their set, in group id order, thr
   `MpPlayGroupRow::server_lua_call_group_list` reads the column (every 7.2 row carries it).
 
 Galleries and battles live in world-play, which neither world-group nor the core can see:
-world-group's `CurPlayGroups` resource holds `gallery_control` and `scene_play`, each
-`fn(&World, scene) -> BTreeSet<GroupId>`, which `open-shen-script-world-play` installs from
+world-group's `CurPlayGroups` resource holds `scene_play`, `fn(&World, scene) -> BTreeSet<GroupId>`,
+and `gallery_control`, which takes the source's group too, which `open-shen-script-world-play` installs from
 world-play's `gallery::control_groups` and `scene_play::server_lua_call_groups`; without them
 those types run nothing. World-group's `cur_play_groups` resolves the three sets, and both the
 lua call here and the `ServerLuaTriggerEvent` executor use it, as official
@@ -4555,3 +4557,7 @@ the feature each proves:
   group 133315089 waits for `ANY_GADGET_DIE` of a door without HP it kills itself. A `KillGroupEntity`
   list, `RemoveEntityByConfigId`, `RemoveExtraGroupSuite`, `GoToGroupSuite`, a refresh and a group's
   end are unchanged. Tests seen failing first. In-game checks not run.
+- [12-27-2026] (00:40:00) On `feat/server-0114` (CMB-112): the darts of gallery 91401 call
+  `SLC_ThrowDarts_TargetHit` as `CurGalleryControlGroup`, and the row names no control group. `StartGallery`
+  and `SetPlayerStartGallery` now note their group as the gallery's `starter`, which hears such calls; the
+  gallery's own events still go to a control group only. Test seen failing first. Not run in the game.

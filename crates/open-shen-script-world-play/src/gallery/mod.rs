@@ -8,7 +8,7 @@ use open_shen_lua::mlua::{self, Lua, Table, Value};
 use open_shen_script::{OrZero, ScriptCx, ScriptError, bind};
 use open_shen_types::{ConfigId, GroupId, Retcode, Uid};
 use open_shen_world_play::gallery::{self, GalleryId, StopReason};
-use open_shen_world_play::{Gallery, ScoreType, ScoreUpdate};
+use open_shen_world_play::{Gallery, PlayError, ScoreType, ScoreUpdate};
 
 /// Most uids `SetPlayerStartGallery` takes.
 const MAX_START_UIDS: usize = 4;
@@ -36,9 +36,22 @@ pub(crate) fn install(lua: &Lua, lib: &Table) -> mlua::Result<()> {
 }
 
 fn start_gallery(cx: &mut ScriptCx, gallery_id: u32) -> Result<i64, ScriptError> {
-    gallery::start(cx.world, cx.frame.scene, GalleryId(gallery_id)).map_err(|error| {
-        ScriptError::BadArgument { name: "gallery_id", message: error.to_string() }
+    let started = gallery::start(cx.world, cx.frame.scene, GalleryId(gallery_id));
+
+    name_starter(cx, started)
+}
+
+/// A row without a control group has the script's own group for one.
+fn name_starter(cx: &mut ScriptCx, started: Result<Entity, PlayError>) -> Result<i64, ScriptError> {
+    let gallery = started.map_err(|error| ScriptError::BadArgument {
+        name: "gallery_id",
+        message: error.to_string(),
     })?;
+
+    if let Some(mut held) = cx.world.get_mut::<Gallery>(gallery) {
+        held.starter = Some(cx.frame.group_id);
+    }
+
     Ok(0)
 }
 
@@ -57,11 +70,9 @@ fn set_player_start_gallery(
 
     let players = uids.into_iter().map(Uid).collect();
     let id = GalleryId(gallery_id);
-    gallery::start_for(cx.world, cx.frame.scene, id, players).map_err(|error| {
-        ScriptError::BadArgument { name: "gallery_id", message: error.to_string() }
-    })?;
+    let started = gallery::start_for(cx.world, cx.frame.scene, id, players);
 
-    Ok(0)
+    name_starter(cx, started)
 }
 
 fn stop_gallery(cx: &mut ScriptCx, (gallery_id, is_fail): (u32, bool)) -> Result<i64, ScriptError> {
@@ -285,10 +296,10 @@ mod tests {
     use open_shen_types::{ConfigId, GroupId};
     use open_shen_world_play::gallery::kinds::char_amusement::CharAmusementScore;
     use open_shen_world_play::gallery::kinds::luminance::LuminanceStone;
-    use open_shen_world_play::gallery::{self, GalleryId};
+    use open_shen_world_play::gallery::{self, GalleryId, control_groups};
     use open_shen_world_play::{Gallery, ScoreType};
 
-    use crate::testing::{FOOTBALL, GENERAL, Harness, LUMINANCE};
+    use crate::testing::{CONTROL_GROUP, FOOTBALL, GENERAL, Harness, LUMINANCE};
 
     fn running(harness: &Harness, id: u32) -> Option<Gallery> {
         let gallery = gallery::find(&harness.world, harness.scene(), GalleryId(id))?;
@@ -307,6 +318,32 @@ mod tests {
 
         assert_eq!(harness.call(), ["0", "-1", "-1", "-1", "true"]);
         assert!(running(&harness, GENERAL).is_some());
+    }
+
+    #[test]
+    fn a_gallery_without_a_control_group_answers_to_the_group_that_started_it() {
+        for start in [
+            "ScriptLib.StartGallery(context, 1002)",
+            "ScriptLib.SetPlayerStartGallery(context, 1002, {1})",
+        ] {
+            let mut harness = Harness::new(start);
+            harness.call();
+
+            let heard = |src| control_groups(&harness.world, harness.scene(), src);
+            assert_eq!(heard(None), [CONTROL_GROUP].into(), "{start}");
+            assert_eq!(heard(Some(CONTROL_GROUP)), [CONTROL_GROUP].into());
+            assert!(heard(Some(GroupId(8))).is_empty());
+        }
+    }
+
+    #[test]
+    fn a_row_with_a_control_group_hears_a_call_from_any_group() {
+        let mut harness = Harness::new("ScriptLib.StartGallery(context, 1001)");
+        harness.call();
+
+        let heard = control_groups(&harness.world, harness.scene(), Some(GroupId(8)));
+
+        assert_eq!(heard, [CONTROL_GROUP].into());
     }
 
     #[test]

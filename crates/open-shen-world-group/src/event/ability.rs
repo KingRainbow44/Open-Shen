@@ -19,38 +19,45 @@ use crate::consts::EventType;
 use crate::event::{GroupEvent, GroupTarget, raise_now};
 use crate::group::{FromGroup, Group, GroupLife};
 
+/// A scene's gallery control groups, for a call from an entity of the named group.
+type GalleryGroups = fn(&World, Entity, Option<GroupId>) -> BTreeSet<GroupId>;
+
 /// The current-play group sets world-play holds.
 ///
 /// Script-world-play installs both.
 #[derive(Resource, Clone, Copy, Debug, Default)]
 pub struct CurPlayGroups {
-    pub gallery_control: Option<fn(&World, Entity) -> BTreeSet<GroupId>>,
+    pub gallery_control: Option<GalleryGroups>,
     pub scene_play: Option<fn(&World, Entity) -> BTreeSet<GroupId>>,
 }
 
 /// The groups the three current-play call types name, none otherwise.
+///
+/// `src` is the group of the entity the call comes from.
 pub fn cur_play_groups(
     world: &mut World,
     scene: Entity,
     call_type: LuaCallType,
+    src: Option<GroupId>,
 ) -> Vec<(GroupId, Entity)> {
     let hooks = world
         .get_resource::<CurPlayGroups>()
         .copied()
         .unwrap_or_default();
-    let hook = match call_type {
+    let ids = match call_type {
         LuaCallType::CurChallengeGroup => {
             let owner = world.resource::<WorldOwner>().uid;
             return groups_seen_by(world, scene, owner);
         }
-        LuaCallType::CurGalleryControlGroup => hooks.gallery_control,
-        LuaCallType::CurScenePlay => hooks.scene_play,
+        LuaCallType::CurGalleryControlGroup => hooks
+            .gallery_control
+            .map(|groups| groups(world, scene, src)),
+        LuaCallType::CurScenePlay => hooks.scene_play.map(|groups| groups(world, scene)),
         _ => None,
     };
 
-    let ids = hook.map(|groups| groups(world, scene)).unwrap_or_default();
-
-    ids.into_iter()
+    ids.unwrap_or_default()
+        .into_iter()
         .filter_map(|group_id| Some((group_id, find_or_load_group(world, scene, group_id)?)))
         .collect()
 }
@@ -188,7 +195,10 @@ fn target_groups(world: &mut World, config: &LuaCallParams, ctx: &ExecCtx) -> Ve
             else {
                 return Vec::new();
             };
-            let groups = cur_play_groups(world, scene, config.lua_call_type);
+            let src = src
+                .and_then(|src| world.get::<FromGroup>(src))
+                .map(|from| from.group_id);
+            let groups = cur_play_groups(world, scene, config.lua_call_type, src);
 
             groups.into_iter().map(|(_, group)| group).collect()
         }
@@ -499,7 +509,7 @@ end
     fn the_gallery_and_scene_play_trigger_events_notify_the_installed_groups() {
         let (mut harness, one, two) = stage();
         harness.world.insert_resource(CurPlayGroups {
-            gallery_control: Some(|_, _| [GroupId(8)].into()),
+            gallery_control: Some(|_, _, _| [GroupId(8)].into()),
             scene_play: Some(|_, _| [GroupId(7), GroupId(99)].into()),
         });
 

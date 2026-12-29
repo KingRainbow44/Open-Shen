@@ -4218,3 +4218,17 @@ seen failing first: resources `kill_self_reads_its_delay_type_and_drop_bans`,
   in 059). `RecordGlobalValue` needs nothing: the 7.3 client's `StarSuperconductorAddHurtDeltaMixin`
   takes the stack count itself as it starts, and nothing reads the recorded names. In-game checks
   not run.
+- [12-27-2026] (00:40:00) Curve rides (WLD-463) on `feat/server-0114`. A fire balloon that had landed took
+  off again from its first dock for whoever saw it anew, and one in flight started over too.
+  - `start_time` was right (scene time). The client doesn't advance a ride by it alone: it starts at
+    `route_id`, `point_index` and `route_progress`, which stay at the first point unless the server knows
+    the curve. The trains' curves are in the pack, the balloons' were not.
+  - `Server/GadgetCurves.json`, optional, has them: `sceneId`, `curveId`, `points` (`x`, `y`, `z`) and
+    `speeds`, metres a second at each point, which may be left out. Rows go by scene and curve id, since
+    scenes use the same numbers. A file of its own leaves the trains of an older server alone.
+  - `CurveRide` marks a script's ride. While nobody sees the gadget the server moves it along the curve
+    (straight between points, so up to a seventh slower than the client, and at least 0.5 m/s, as a curve
+    may start or wait at speed 0); seen, its client's moves count. Within 2 m of the last point it stands there (`is_started` false) and the group hears
+    `EVENT_PLATFORM_REACH_POINT`. A curve that ends where it starts goes round for good.
+  - The player's train, the quest trains and the maglev don't ride by `send_along_curve` and are unchanged.
+  Tests seen failing first. Not run in the game.

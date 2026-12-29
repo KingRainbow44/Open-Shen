@@ -48,6 +48,8 @@ pub(crate) const CONTROL_GROUP: GroupId = GroupId(9);
 pub(crate) const SEAL: ConfigId = ConfigId(91);
 /// Scene 3, a general gallery with group 9 as its control group and every ability group list.
 pub(crate) const GENERAL: u32 = 1001;
+/// A row without a control group, as the darts of 91401.
+pub(crate) const UNCONTROLLED: u32 = 1002;
 /// `GENERAL`'s `abilityGroupList`.
 pub(crate) const START_GROUP: &str = "AbilityGroup_Test_Start";
 /// `GENERAL`'s `teamAbilityGroupList`.
@@ -204,6 +206,10 @@ fn galleries() -> Vec<GalleryRow> {
     vec![
         general,
         row(ELSEWHERE, "GALLERY_TYPE_GENERAL", SceneId(5)),
+        GalleryRow {
+            control_group_id: GroupId(0),
+            ..row(UNCONTROLLED, "GALLERY_TYPE_GENERAL", BIG_WORLD)
+        },
         luminance,
         row(HANDBALL, "GALLERY_TYPE_HANDBALL", BIG_WORLD),
         row(COIN_COLLECT, "GALLERY_TYPE_COIN_COLLECT", BIG_WORLD),

@@ -62,6 +62,8 @@ pub struct Gallery {
     pub stage: GalleryStage,
     /// A home kind's `init` puts its furniture group here.
     pub control_group: GroupId,
+    /// The group whose script started it, and hears its lua calls if the row names no control group.
+    pub starter: Option<GroupId>,
     pub can_interrupt: bool,
     pub progress: BTreeMap<String, GalleryProgress>,
     pub revive_point: Option<(GroupId, ConfigId)>,
@@ -481,6 +483,7 @@ fn spawn(
         player_count,
         stage: GalleryStage::Init,
         control_group: row.control_group_id,
+        starter: None,
         can_interrupt: row.can_interrupt_by_client,
         progress: BTreeMap::new(),
         revive_point: revive_point_of(row.revive_point_group_id, row.revive_point_config_id),
@@ -592,8 +595,10 @@ pub fn stop(world: &mut World, gallery: Entity, reason: StopReason, interrupt: b
     revive::refresh(world, scene);
 }
 
-/// Galleries prepared or running.
-pub fn control_groups(world: &World, scene: Entity) -> BTreeSet<GroupId> {
+/// The groups that hear a gallery's lua calls, of the galleries prepared or running.
+///
+/// A group that only started its gallery hears no call from another group's entity, `src`.
+pub fn control_groups(world: &World, scene: Entity, src: Option<GroupId>) -> BTreeSet<GroupId> {
     let Some(galleries) = world.get::<SceneGalleries>(scene) else {
         return BTreeSet::new();
     };
@@ -603,8 +608,12 @@ pub fn control_groups(world: &World, scene: Entity) -> BTreeSet<GroupId> {
         .values()
         .filter_map(|gallery| world.get::<Gallery>(*gallery))
         .filter(|held| held.stage == GalleryStage::Init || held.stage.is_running())
-        .map(|held| held.control_group)
-        .filter(|group| group.0 != 0)
+        .filter_map(|held| match held.control_group {
+            GroupId(0) => held
+                .starter
+                .filter(|starter| src.is_none_or(|src| src == *starter)),
+            group => Some(group),
+        })
         .collect()
 }
 
@@ -1381,18 +1390,18 @@ mod tests {
     fn the_control_groups_are_those_of_galleries_at_init_or_running() {
         let mut harness = Harness::new();
         let scene = harness.scene();
-        assert!(control_groups(&harness.world, scene).is_empty());
+        assert!(control_groups(&harness.world, scene, None).is_empty());
 
         let prepared = prepare_for(&mut harness.world, scene, TIMED, vec![OWNER]).unwrap();
         assert_eq!(
-            control_groups(&harness.world, scene),
+            control_groups(&harness.world, scene, None),
             [CONTROL_GROUP].into()
         );
         discard_prepared(&mut harness.world, prepared);
 
         let gallery = started(&mut harness, TIMED);
         assert_eq!(
-            control_groups(&harness.world, scene),
+            control_groups(&harness.world, scene, None),
             [CONTROL_GROUP].into()
         );
 
@@ -1403,7 +1412,7 @@ mod tests {
             true,
         );
         harness.settle();
-        assert!(control_groups(&harness.world, scene).is_empty());
+        assert!(control_groups(&harness.world, scene, None).is_empty());
     }
 
     #[test]

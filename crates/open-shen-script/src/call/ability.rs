@@ -109,12 +109,13 @@ fn scripts(world: &mut World, call: &AbilityLuaCall) -> Vec<Script> {
             let Some(src) = &call.src else {
                 return Vec::new();
             };
-            let groups = cur_play_groups(world, call.scene, call.call_type);
+            let own = src.config.map(|config| config.group);
+            let groups = cur_play_groups(world, call.scene, call.call_type, own);
 
             group_scripts(groups, src.owner_uid)
         }
         LuaCallType::CurScenePlay | LuaCallType::CurChallengeGroup => {
-            let groups = cur_play_groups(world, call.scene, call.call_type);
+            let groups = cur_play_groups(world, call.scene, call.call_type, None);
             group_scripts(groups, call.uid)
         }
         LuaCallType::LevelBankZoneContainsGroup => {
@@ -414,7 +415,7 @@ end
     fn a_cur_gallery_control_group_call_runs_each_control_group_as_the_source_owner() {
         let (mut harness, gadget) = harness();
         harness.world.insert_resource(CurPlayGroups {
-            gallery_control: Some(|_, _| [GroupId(8), GroupId(7)].into()),
+            gallery_control: Some(|_, _, _| [GroupId(8), GroupId(7)].into()),
             scene_play: None,
         });
 
@@ -450,7 +451,7 @@ end
     fn a_call_without_a_src_runs_only_the_types_that_never_read_it() {
         let (mut harness, gadget) = harness();
         harness.world.insert_resource(CurPlayGroups {
-            gallery_control: Some(|_, _| [GroupId(8)].into()),
+            gallery_control: Some(|_, _, _| [GroupId(8)].into()),
             scene_play: Some(|_, _| [GroupId(8)].into()),
         });
 
