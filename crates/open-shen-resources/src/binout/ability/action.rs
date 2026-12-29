@@ -1387,6 +1387,7 @@ pub enum MixinKind {
     MonsterDefend,
     MoveState,
     OperateEntity,
+    PartMove,
     PluginMoveAbsorberGadget,
     ResistClimate,
     ResistSnezhnayaFrigid,
@@ -1394,6 +1395,7 @@ pub enum MixinKind {
     ScenePropSync,
     ServerCreateGadgetOnKill,
     ServerFinishWatcher,
+    ServerUpdateGlobalValue,
     ShieldBar,
     SingleMagnet,
     SnezhnayaFrigid,
@@ -1406,7 +1408,7 @@ pub enum MixinKind {
 impl MixinKind {
     pub const COUNT: usize = Self::Other as usize + 1;
 
-    pub const SERVER: [Self; 41] = [
+    pub const SERVER: [Self; 43] = [
         Self::AbsorbThrow,
         Self::AbsorbThrowGadget,
         Self::AreaLevelOverride,
@@ -1435,6 +1437,7 @@ impl MixinKind {
         Self::MonsterDefend,
         Self::MoveState,
         Self::OperateEntity,
+        Self::PartMove,
         Self::PluginMoveAbsorberGadget,
         Self::ResistClimate,
         Self::ResistSnezhnayaFrigid,
@@ -1442,6 +1445,7 @@ impl MixinKind {
         Self::ScenePropSync,
         Self::ServerCreateGadgetOnKill,
         Self::ServerFinishWatcher,
+        Self::ServerUpdateGlobalValue,
         Self::ShieldBar,
         Self::SingleMagnet,
         Self::SnezhnayaFrigid,
@@ -1487,6 +1491,7 @@ impl MixinKind {
             Self::MonsterDefend => "MonsterDefendMixin",
             Self::MoveState => "MoveStateMixin",
             Self::OperateEntity => "OperateEntityMixin",
+            Self::PartMove => "PartMoveMixin",
             Self::PluginMoveAbsorberGadget => "PluginMoveAbsorberGadgetMixin",
             Self::ResistClimate => "ResistClimateMixin",
             Self::ResistSnezhnayaFrigid => "ResistSnezhnayaFrigidMixin",
@@ -1494,6 +1499,7 @@ impl MixinKind {
             Self::ScenePropSync => "ScenePropSyncMixin",
             Self::ServerCreateGadgetOnKill => "ServerCreateGadgetOnKillMixin",
             Self::ServerFinishWatcher => "ServerFinishWatcherMixin",
+            Self::ServerUpdateGlobalValue => "ServerUpdateGlobalValueMixin",
             Self::ShieldBar => "ShieldBarMixin",
             Self::SingleMagnet => "SingleMagnetMixin",
             Self::SnezhnayaFrigid => "SnezhnayaFrigidMixin",
@@ -1541,6 +1547,7 @@ pub enum MixinParams {
     Carry(CarryParams),
     /// `SingleMagnetMixin` and `PluginMoveAbsorberGadgetMixin`.
     HoldSlot(HoldSlotParams),
+    UpdatedValue(UpdatedValueParams),
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Deserialize)]
@@ -1790,6 +1797,14 @@ pub struct HoldSlotParams {
     pub id: u32,
 }
 
+/// `ServerUpdateGlobalValueMixin`: the value its holder takes from a server update.
+///
+/// No default, so a renamed key fails the parse.
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+pub struct UpdatedValueParams {
+    pub key: String,
+}
+
 /// -1 drained, 0 plain, 1 lit.
 #[derive(Clone, Debug, Default, PartialEq, Deserialize)]
 #[serde(default)]
@@ -1878,6 +1893,7 @@ impl MixinParams {
             MixinKind::ClampDamageReceived => typed(object).map(Self::ClampDamage),
             MixinKind::ServerCreateGadgetOnKill => typed(object).map(Self::CreateGadgetOnKill),
             MixinKind::ServerFinishWatcher => typed(object).map(Self::FinishWatcher),
+            MixinKind::ServerUpdateGlobalValue => typed(object).map(Self::UpdatedValue),
             MixinKind::ResistClimate => typed(object).map(Self::ResistClimate),
             MixinKind::ChangeSnezhnayaFrigidVar => typed(object).map(Self::ChangeFrigid),
             MixinKind::ChangePhlogiston => typed(object).map(Self::ChangePhlogiston),
@@ -1906,6 +1922,7 @@ impl MixinParams {
             | MixinKind::MonsterDefend
             | MixinKind::MoveState
             | MixinKind::OperateEntity
+            | MixinKind::PartMove
             | MixinKind::ScenePropSync
             | MixinKind::ShieldBar
             | MixinKind::SnezhnayaFrigid
@@ -3244,11 +3261,20 @@ mod tests {
             ("ScenePropSyncMixin", MixinKind::ScenePropSync),
             ("MoveStateMixin", MixinKind::MoveState),
             ("OperateEntityMixin", MixinKind::OperateEntity),
+            ("PartMoveMixin", MixinKind::PartMove),
             ("WindSeedSpawnerMixin", MixinKind::WindSeedSpawner),
         ] {
             let parsed = parse(&format!(r#"{{ "$type": "{name}", "tileName": "X" }}"#));
             assert_eq!(parsed, (kind, MixinParams::None));
         }
+
+        let updated = parse(
+            r#"{ "$type": "ServerUpdateGlobalValueMixin", "key": "_CHECK_FIRE_BULLET",
+                 "maxValue": 2.0, "minValue": 0.0, "useLimitRange": true }"#,
+        );
+        let expected = UpdatedValueParams { key: "_CHECK_FIRE_BULLET".to_owned() };
+        let kind = MixinKind::ServerUpdateGlobalValue;
+        assert_eq!(updated, (kind, MixinParams::UpdatedValue(expected)));
 
         let ball = parse(
             r#"{ "$type": "HumanDragonCollabPickPhlogistonBallMixin", "PHPBJNLNFGJ": 70331081,

@@ -18,11 +18,12 @@ use serde::{Deserialize, Deserializer};
 use serde_json::{Map, Value};
 use tracing::debug;
 
+use crate::binout::ability::action::MixinParams;
 use crate::binout::ability::dynamic::DynamicFloat;
 use crate::binout::ability::global_combat::{
     DefaultAbilities, ElementReactions, EliteShieldTable, GLOBAL_COMBAT, GlobalCombatFile,
 };
-use crate::binout::ability::site::{ExtraLists, Numbered, Sites, TypeNames, number_sites};
+use crate::binout::ability::site::{ExtraLists, Numbered, Site, Sites, TypeNames, number_sites};
 use crate::binout::entity::ConfigEntity;
 use crate::binout::entity::level::{LEVEL_ENTITY_DIR, LevelEntity};
 use crate::error::PackError;
@@ -74,6 +75,8 @@ pub struct AbilityTables {
     pub special_overrides: SpecialOverrides,
     /// The hashes of the `SGV_` names in the configs, a client's key carrying no name.
     pub server_value_keys: HashSet<AbilityKey>,
+    /// The other names a server may write: the ones a `ServerUpdateGlobalValueMixin` takes.
+    pub updated_value_keys: HashSet<AbilityKey>,
     /// The optional `Server/LevelBank.json`.
     pub level_banks: Table<LevelBankRow>,
 }
@@ -139,6 +142,7 @@ impl AbilityTables {
             HashSet::new()
         });
 
+        let updated_value_keys = updated_value_keys(&configs);
         let level_banks = read_rows(pack, LEVEL_BANK_OVERLAY, Presence::Optional)
             .and_then(|rows| Table::from_rows(LEVEL_BANK_OVERLAY, rows))
             .unwrap_or_else(|error| {
@@ -166,6 +170,7 @@ impl AbilityTables {
             state_resistances,
             special_overrides,
             server_value_keys,
+            updated_value_keys,
             level_banks,
         })
     }
@@ -173,6 +178,20 @@ impl AbilityTables {
     pub(crate) fn row_counts(&self) -> Vec<usize> {
         vec![self.configs.len(), self.entities.len(), self.gadgets.len()]
     }
+}
+
+fn updated_value_keys(configs: &AbilityConfigs) -> HashSet<AbilityKey> {
+    let sites = configs.iter().flat_map(|config| config.sites.iter());
+
+    sites
+        .filter_map(|(_, site)| match site {
+            Site::Mixin(mixin) => match &mixin.params {
+                MixinParams::UpdatedValue(updated) => Some(key_hash(&updated.key)),
+                _ => None,
+            },
+            _ => None,
+        })
+        .collect()
 }
 
 /// Reads the avatar and monster entity configs, keyed by pack path.

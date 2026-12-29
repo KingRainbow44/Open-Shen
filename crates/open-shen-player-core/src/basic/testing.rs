@@ -571,6 +571,7 @@ pub(crate) fn test_pack_with(const_values: ConstValues) -> ResourcePack {
         reliquary_lock_options: Table::default(),
         reliquary_offer_rules: Some(reliquary_offer_rules()),
         reliquary_dust_rules: Some(reliquary_dust_rules()),
+        wisp_cage_rules: None,
     });
 
     pack

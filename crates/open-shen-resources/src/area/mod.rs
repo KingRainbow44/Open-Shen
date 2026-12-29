@@ -100,6 +100,7 @@ use crate::excel::item::reliquary_dust::ReliquaryDustRules;
 use crate::excel::item::reliquary_lock::ReliquaryLockOptionRow;
 use crate::excel::item::reliquary_offer::{ReliquaryOfferPurchaseRow, ReliquaryOfferRules};
 use crate::excel::item::weapon::{WeaponCurveRow, WeaponLevelRow, WeaponPromoteRow, WeaponRow};
+use crate::excel::item::wisp_cage::WispCageRules;
 use crate::excel::item::{
     BuffRow, ConstValues, EquipAffixRow, FurnitureRow, MaterialRow, ReliquaryAffixRow,
     ReliquaryLevelRow, ReliquaryMainPropRow, ReliquaryPowerupRow, ReliquaryRow, ReliquarySetRow,
@@ -543,6 +544,9 @@ const RELIQUARY_LOCK_OPTION_EXCEL: &str =
     "ExcelBinOutput/ReliquaryLockGeneralOptionExcelConfigData.json";
 const RELIQUARY_OFFER_EXCEL: &str = "ExcelBinOutput/ReliquaryOfferPurchaseExcelConfigData.json";
 const MIRACLE_RING_EXCEL: &str = "ExcelBinOutput/MiracleRingExcelConfigData.json";
+const WISP_CAGE_EXCEL: &str = "ExcelBinOutput/WispCageExcelConfigData.json";
+const WISP_CAGE_DROP_EXCEL: &str = "ExcelBinOutput/WispCageDropExcelConfigData.json";
+const REWARD_PREVIEW_EXCEL: &str = "ExcelBinOutput/RewardPreviewExcelConfigData.json";
 const MIRACLE_RING_DROP_EXCEL: &str = "ExcelBinOutput/MiracleRingDropExcelConfigData.json";
 const ITEM_LIMIT_OVERLAY: &str = "Server/ItemLimit.json";
 const OUTPUT_CONTROL_LIMIT_OVERLAY: &str = "Server/OutputControlLimit.json";
@@ -661,6 +665,8 @@ pub struct ItemTables {
     pub reliquary_offer_rules: Option<ReliquaryOfferRules>,
     /// `None` on a pack older than Dust of Enlightenment.
     pub reliquary_dust_rules: Option<ReliquaryDustRules>,
+    /// `None` on a pack without the Crystalfly Trap.
+    pub wisp_cage_rules: Option<WispCageRules>,
 }
 
 #[derive(Debug, Default)]
@@ -1439,6 +1445,13 @@ impl ItemTables {
             ItemLimits::default()
         });
 
+        let wisp_cage_rules = WispCageRules::from_rows(
+            &const_values,
+            load.optional_rows(WISP_CAGE_EXCEL),
+            &load.optional_rows(WISP_CAGE_DROP_EXCEL),
+            &load.optional_rows(REWARD_PREVIEW_EXCEL),
+        );
+
         let tables = Self {
             reliquary_offers: load.mode("the Artifact Transmuter", |load| {
                 load.optional_table(RELIQUARY_OFFER_EXCEL)
@@ -1448,6 +1461,7 @@ impl ItemTables {
             }),
             reliquary_offer_rules: ReliquaryOfferRules::from_const_values(&const_values),
             reliquary_dust_rules: ReliquaryDustRules::from_const_values(&const_values),
+            wisp_cage_rules,
             const_values,
             materials: load.table(MATERIAL_EXCEL, materials),
             reliquaries: load.table(RELIQUARY_EXCEL, reliquaries),

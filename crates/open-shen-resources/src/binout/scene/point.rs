@@ -12,6 +12,8 @@ pub struct ScenePoints {
     pub points: BTreeMap<PointId, ScenePoint>,
 }
 
+const MAX_ENTRANCE_SHIFT_M: f32 = 500.0;
+const MAX_EXIT_SHIFT_M: f32 = 30.0;
 const FISHPOND_POINT_TYPE: &str = "ConfigFishpondScenePoint";
 
 /// A whole scene point file: its points and the local entities beside them.
@@ -96,6 +98,31 @@ pub struct ScenePoint {
     pub is_forbid_avatar_auto_use_spring: bool,
     /// On a dungeon way or slip revive point: the groups a revive there refreshes.
     pub group_ids: Vec<GroupId>,
+    /// On a `SceneVehicleSummonPoint`: the one vehicle its client asks for.
+    pub vehicle_gadget_id: GadgetId,
+}
+
+impl ScenePoint {
+    /// Where an arrival at the point stands and faces.
+    pub fn arrival(&self) -> (Vec3, Vec3) {
+        // Scene 3's entrance 1536 holds a spot of the room behind it, out here that's the void.
+        let max_shift_m = match self.kind {
+            ScenePointKind::DungeonEntry => MAX_ENTRANCE_SHIFT_M,
+            ScenePointKind::DungeonExit => MAX_EXIT_SHIFT_M,
+            _ => f32::INFINITY,
+        };
+        let too_far = self.pos != Vec3::ZERO && self.pos.distance(self.tran_pos) > max_shift_m;
+
+        if self.tran_pos == Vec3::ZERO || too_far {
+            (self.pos, self.rot)
+        } else {
+            (self.tran_pos, self.tran_rot)
+        }
+    }
+
+    pub fn summons(&self, vehicle: GadgetId) -> bool {
+        self.kind == ScenePointKind::SceneVehicleSummonPoint && self.vehicle_gadget_id == vehicle
+    }
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
@@ -141,6 +168,18 @@ impl ScenePoints {
     pub fn get(&self, point: PointId) -> Option<&ScenePoint> {
         self.points.get(&point)
     }
+
+    /// Where a run entered at the point comes out: at the exit beside a dungeon's entrance.
+    pub fn way_out(&self, id: PointId) -> Option<(Vec3, Vec3)> {
+        let point = self.get(id)?;
+        let exit = self
+            .points
+            .values()
+            .find(|exit| exit.kind == ScenePointKind::DungeonExit && exit.entry_point_id == id)
+            .filter(|_| point.kind == ScenePointKind::DungeonEntry);
+
+        Some(exit.unwrap_or(point).arrival())
+    }
 }
 
 /// Each dungeon's entry point, found through the dungeon exits whose entry lists it.
@@ -174,6 +213,23 @@ pub fn dungeon_entrances(scenes: &HashMap<SceneId, ScenePoints>) -> BTreeMap<Dun
 mod tests {
     use super::*;
 
+    /// 1 has the exit 2, 3 holds a spot of its room, 4 one beside it, 5 none, 7 is no entrance.
+    const DOORS: &str = r#"{
+        "points": {
+            "1": {"$type": "DungeonEntry", "pos": {"x": 1895.0, "y": 253.0, "z": 9220.0},
+                  "tranPos": {"x": 1261.0, "y": 245.0, "z": 9228.0}},
+            "2": {"$type": "DungeonExit", "entryPointId": 1, "rot": {"y": 90.0},
+                  "pos": {"x": 1893.0, "y": 253.0, "z": 9217.0}},
+            "3": {"$type": "DungeonEntry", "pos": {"x": 3449.0, "y": 455.0, "z": 4636.0},
+                  "tranPos": {"z": 22.0}},
+            "4": {"$type": "DungeonEntry", "pos": {"x": 1.0}, "tranPos": {"x": 5.0}},
+            "5": {"$type": "DungeonEntry", "pos": {"x": 7.0}},
+            "7": {"$type": "SceneTransPoint", "pos": {"x": 1.0}, "tranPos": {"x": 9000.0}},
+            "8": {"$type": "DungeonExit", "entryPointId": 7, "pos": {"x": 3.0}},
+            "9": {"$type": "DungeonExit", "pos": {"x": 1.0}, "tranPos": {"x": 200.0}},
+            "10": {"$type": "DungeonExit", "pos": {"x": 1.0}, "tranPos": {"x": 12.0}}
+        }
+    }"#;
     const POINTS: &str = r#"{
         "points": {
             "1": {"$type": "PersonalSceneJumpPoint", "gadgetId": 70010002,
@@ -194,7 +250,8 @@ mod tests {
             "12": {"$type": "DungeonEntry", "dungeonIds": [], "dungeonRosterList": [1]},
             "13": {"$type": "DungeonExit", "entryPointId": 5},
             "14": {"$type": "DungeonExit", "entryPointId": 1},
-            "15": {"$type": "DungeonExit", "entryPointId": 99}
+            "15": {"$type": "DungeonExit", "entryPointId": 99},
+            "16": {"$type": "SceneVehicleSummonPoint", "vehicleGadgetId": 45001001}
         },
         "IFNMLHIOCPN": {}
     }"#;
@@ -223,6 +280,47 @@ mod tests {
         assert_eq!(slip.kind, ScenePointKind::DungeonSlipRevivePoint);
         assert_eq!(slip.group_ids, [GroupId(201_024_003), GroupId(201_024_017)]);
         assert!(way.group_ids.is_empty());
+    }
+
+    #[test]
+    fn a_summon_point_calls_its_own_vehicle_and_no_other_point_calls_any() {
+        let points: ScenePoints = serde_json::from_str(POINTS).unwrap();
+        let summons = |point, vehicle| {
+            let point = points.get(PointId(point)).unwrap();
+            point.summons(GadgetId(vehicle))
+        };
+
+        assert!(summons(16, 45001001));
+        assert!(!summons(16, 45002001));
+        assert!(!summons(3, 45001001));
+        assert!(!summons(3, 0));
+    }
+
+    #[test]
+    fn a_run_comes_out_at_the_exit_of_its_entrance() {
+        let points: ScenePoints = serde_json::from_str(DOORS).unwrap();
+        let way_out = |id| points.way_out(PointId(id)).unwrap();
+
+        assert_eq!(
+            way_out(1),
+            (Vec3::new(1893.0, 253.0, 9217.0), Vec3::new(0.0, 90.0, 0.0))
+        );
+        assert_eq!(way_out(3).0, Vec3::new(3449.0, 455.0, 4636.0));
+        assert_eq!(way_out(4).0, Vec3::new(5.0, 0.0, 0.0));
+        assert_eq!(way_out(5).0, Vec3::new(7.0, 0.0, 0.0));
+        assert_eq!(points.way_out(PointId(99)), None);
+    }
+
+    #[test]
+    fn an_arrival_at_a_door_stays_near_it() {
+        let points: ScenePoints = serde_json::from_str(DOORS).unwrap();
+        let arrival = |id| points.get(PointId(id)).unwrap().arrival().0;
+
+        assert_eq!(arrival(3), Vec3::new(3449.0, 455.0, 4636.0));
+        assert_eq!(arrival(4), Vec3::new(5.0, 0.0, 0.0));
+        assert_eq!(arrival(7), Vec3::new(9000.0, 0.0, 0.0));
+        assert_eq!(arrival(9), Vec3::new(1.0, 0.0, 0.0));
+        assert_eq!(arrival(10), Vec3::new(12.0, 0.0, 0.0));
     }
 
     #[test]

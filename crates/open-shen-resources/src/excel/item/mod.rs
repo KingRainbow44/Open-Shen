@@ -3,6 +3,7 @@ pub(crate) mod reliquary_dust;
 pub(crate) mod reliquary_lock;
 pub(crate) mod reliquary_offer;
 pub(crate) mod weapon;
+pub(crate) mod wisp_cage;
 
 use std::collections::BTreeMap;
 

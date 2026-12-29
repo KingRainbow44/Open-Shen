@@ -52,7 +52,8 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   `ModifySkillCdParams`, `ModifySkillCdByModifierCountParams`, the Snezhnaya frigid
   `ChangeFrigidParams` with `FrigidCostType` and `FrigidPriority`, `ResistFrigidParams`,
   `ChangePhlogistonParams` with `PhlogistonTarget`, `PickPhlogistonBallParams` (the ball gadget),
-  Nod-Krai's `HoldSlotParams`, `CarryParams`, `MagnetPowerParams` and `LunarisLevelParams`,
+  `UpdatedValueParams` (the key `ServerUpdateGlobalValueMixin` takes from the server, all of them in
+  `AbilityTables::updated_value_keys`), Nod-Krai's `HoldSlotParams`, `CarryParams`, `MagnetPowerParams` and `LunarisLevelParams`,
   `ChangeTagParams`, `LuaCallParams` with `LuaCallType`, `CreateGadgetParams` with
   `CampTargetType`, `SummonParams`, `KillServerGadgetParams`, `DropEquipPartsParams`,
   `GadgetStateParams` with `StateListMode`,
@@ -137,7 +138,7 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   present.
 - `binout/scene/point.rs`: `ScenePoints`, `ScenePoint` (area, `exploreRatio`, gadget, `unlocked`,
   `forbidSimpleUnlock`, a statue's `maxSpringVolume`, `isForbidAvatarRevive` and
-  `isForbidAvatarAutoUseSpring`, an entrance's `dungeonIds`, `dungeonRandomList` and `dungeonRosterList`, an exit's `entryPointId`, a dungeon way or slip revive point's `groupIds`), `dungeon_entrances` (each dungeon of the entry an exit names, at that entry), `ScenePointKind` (`$type` with dungeon way and slip revive points,
+  `isForbidAvatarAutoUseSpring`, an entrance's `dungeonIds`, `dungeonRandomList` and `dungeonRosterList`, an exit's `entryPointId`, a dungeon way or slip revive point's `groupIds`, the vehicle a summon point `summons`), `dungeon_entrances` (each dungeon of the entry an exit names, at that entry), `ScenePointKind` (`$type` with dungeon way and slip revive points,
   `Other` for the rest, `is_trans_point` for the official `SceneTransPoint` classes) and `TransPointType` (`type`) from
   `BinOutput/Scene/Point/scene<N>_point.json`, whose `ConfigFishpondScenePoint` local entities
   (`entities`) split off as `FishpondPoint`s into `SceneTables::fishpond_points`.
@@ -395,6 +396,8 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   `isUseRealTime` under its 7.2 key).
 - `excel/item/weapon.rs`: Weapon (with its weapon type, `enhanceRule`, `DestroyRule` and `globalItemLimit`), weapon
   curve, weapon promote (cost, cap, player level) and weapon level rows.
+- `excel/item/wisp_cage.rs`: `WispCageRules`, the Crystalfly Trap: the energy of each ore, what it
+  needs, how long it collects and the fixed counts of its reward preview.
 - `excel/mail.rs`: `MailRow` (`MailExcelConfigData`: a template's `rewardId`, `expireDays` and `isStar`),
   `BirthdayMailRow` (`BirthdayMailExcelConfigData`, optional) and `effective_birthday_mail`.
 - `excel/mod.rs`: `warn_unknown`, one warning per file and enum field holding `Unknown` values;

@@ -51,7 +51,7 @@ pub use binout::ability::action::{
     ShieldParams, SkillStartParams, StateListMode, StateResistanceParams, SteerParams,
     SubfieldParams, SummonParams, SwitchHealParams, SystemValueParams, SystemValueType,
     TargetDistanceParams, TeamFightPropertyParams, TeamMaxEnergyParams, TeamPropPick, TeamType,
-    TrialElementParams, UseItemParams,
+    TrialElementParams, UpdatedValueParams, UseItemParams,
 };
 pub use binout::ability::attack::{
     AttackInfo, AttackProperty, BulletWane, ClampDamageParams, DamageClampType, DamageWane,
@@ -388,6 +388,7 @@ pub use excel::item::reliquary_offer::{ReliquaryOfferPurchaseRow, ReliquaryOffer
 pub use excel::item::weapon::{
     WeaponCurveRow, WeaponLevelRow, WeaponPromoteRow, WeaponProp, WeaponRow,
 };
+pub use excel::item::wisp_cage::WispCageRules;
 pub use excel::item::{
     BuffRow, BuffStackType, ConstValueRow, ConstValues, CoolDown, DestroyRule, EquipAffixRow,
     FurnitureRow, ItemUse, ItemUseOp, ItemUseTarget, MaterialRow, MaterialType, ReliquaryAffixRow,
