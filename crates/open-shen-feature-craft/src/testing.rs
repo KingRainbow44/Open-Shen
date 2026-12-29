@@ -22,7 +22,7 @@ use open_shen_resources::{
 };
 use open_shen_types::{AvatarId, DropId, ItemCount, ItemId, ItemType, QuestId, Uid, UnixMillis};
 
-use crate::cook::{COOK_DROP_PARAM, Cooking, FoodCooked, RecipeUnlocked};
+use crate::cook::{COOK_DROP_PARAM, Cooking, ESCOFFIER, FoodCooked, RecipeUnlocked};
 
 pub(crate) const UID: Uid = Uid(10001);
 /// 2026-11-18 12:00 UTC.
@@ -96,6 +96,7 @@ pub(crate) const QUEST_START: QuestId = QuestId(101210);
 pub(crate) const QUEST_END: QuestId = QuestId(101215);
 
 pub(crate) const DISH_DROP: DropId = DropId(9901);
+const MISSING_DROP: DropId = DropId(9902);
 
 pub(crate) fn line(item: ItemId, count: u32) -> ItemCount {
     ItemCount { item, count }
@@ -174,7 +175,7 @@ fn avatar_tables() -> AvatarTables {
     AvatarTables {
         avatars: Table::from_rows(
             "avatars",
-            vec![avatar(COOK), avatar(NO_COOK), avatar(DOUBLER)],
+            [COOK, NO_COOK, DOUBLER, ESCOFFIER].map(avatar).into(),
         )
         .unwrap(),
         proud_skills: Table::from_rows("proud skills", proud_skills).unwrap(),
@@ -224,20 +225,13 @@ fn item_tables() -> ItemTables {
     }
 }
 
-/// Every share on `DISH_DROP`, so the cook's pick always lands on `DROPPED_DISH`.
+/// `DISH_DROP` twice and a tree the pack lacks, so every cook gives `DROPPED_DISH`.
 fn escoffier_cook_drops() -> ConstValueRow {
-    let dish = DISH_DROP.0.to_string();
-    ConstValueRow {
-        name: COOK_DROP_PARAM.to_owned(),
-        value: vec![
-            "60".into(),
-            "30".into(),
-            "10".into(),
-            dish.clone(),
-            dish.clone(),
-            dish,
-        ],
-    }
+    let trees = [MISSING_DROP, DISH_DROP, DISH_DROP].map(|tree| tree.0.to_string());
+    let mut value: Vec<String> = ["60", "30", "10"].map(str::to_owned).into();
+    value.extend(trees);
+
+    ConstValueRow { name: COOK_DROP_PARAM.to_owned(), value }
 }
 
 fn recipe(id: u32, is_default_unlocked: bool) -> CookRecipeRow {
@@ -502,7 +496,21 @@ impl Harness {
         harness
     }
 
-    fn obtain(&mut self, avatar_id: AvatarId, skill: Option<u32>) {
+    /// `new` with `avatar_id` on the field.
+    pub fn fielding(avatar_id: AvatarId) -> Self {
+        let mut harness = Self::new();
+        harness.field(avatar_id);
+
+        harness
+    }
+
+    pub fn field(&mut self, avatar_id: AvatarId) {
+        let current = avatar::by_id(&self.world, self.player, avatar_id).unwrap();
+        let team = ActiveTeam { avatars: vec![current], current };
+        self.world.entity_mut(self.player).insert(team);
+    }
+
+    pub fn obtain(&mut self, avatar_id: AvatarId, skill: Option<u32>) {
         let reason = ActionReasonType::GM;
         avatar::obtain(
             &mut self.world,

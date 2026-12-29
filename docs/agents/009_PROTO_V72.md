@@ -2120,7 +2120,8 @@ PRO-24 (the enter-scene sequence), PRO-25 (`PlayerEnterSceneNotify`), PRO-35
     like `PlayProduct` (2 and 12) and five other product kinds; `play_product` stays unmapped.
     `GetParentQuestVideoKeyRsp`'s string 3 is the AES video key of encryption type 1 videos (059).
     The two Escoffier cook counts pair up as the reply's 11 with the notify's 5 and the reply's 8
-    with the notify's 8; which is `last_refresh_time` is still open (068).
+    with the notify's 8; settled 12-26-2026: 11 is `finished_weekly_cook_num`, 8
+    `last_refresh_time` (068).
   - Not recovered: `CharAmusementSettleNotify`'s cmd id (062).
   - Regenerating also reorders fields of `cmd_dungeon`, `cmd_fight` and `cmd_item` with no number
     change; left out of the commits. Gap summary: 1313 of 1779 base commands have a 7.2 cmd id;

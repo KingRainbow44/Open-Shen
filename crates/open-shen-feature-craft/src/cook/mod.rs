@@ -7,13 +7,13 @@ use std::sync::atomic::{AtomicU32, Ordering};
 
 use open_shen_ecs::prelude::*;
 use open_shen_player_core::avatar;
-use open_shen_player_core::basic::daily::DailyRules;
+use open_shen_player_core::basic::daily::{DailyRules, local_week};
 use open_shen_player_core::basic::{self, open_state::OpenStateId};
 use open_shen_player_core::item::{self, ActionReason, Cost};
 use open_shen_proto::game::{
-    ActionReasonType, AvatarEscoffierSkillCookReq, AvatarEscoffierSkillCookRsp, CookDataNotify,
-    CookRecipeData, ItemParam, PlayerCookArgsReq, PlayerCookArgsRsp, PlayerCookReq, PlayerCookRsp,
-    Retcode,
+    ActionReasonType, AvatarEscoffierSkillCookDataNotify, AvatarEscoffierSkillCookReq,
+    AvatarEscoffierSkillCookRsp, CookDataNotify, CookRecipeData, ItemParam, PlayerCookArgsReq,
+    PlayerCookArgsRsp, PlayerCookReq, PlayerCookRsp, Retcode,
 };
 use open_shen_resources::{ConstValues, CookBonusRow, CookBonusType, CookRecipeRow, Table};
 use open_shen_types::{AvatarId, ConfigId, DropId, GroupId, ItemCount, ItemId, Uid, UnixMillis};
@@ -31,22 +31,33 @@ const AUTO_COOK_LIMIT: u32 = 1000;
 /// `FLT_EPSILON` is added before truncating an extra dish count.
 const EXTRA_EPSILON: f32 = 1.192_092_9e-7;
 /// The 7.2 cook request names no avatar: Escoffier's held skill is its only sender.
-const ESCOFFIER: AvatarId = AvatarId(10000112);
+pub(crate) const ESCOFFIER: AvatarId = AvatarId(10000112);
 /// `60, 30, 10, 21600016, 21600017, 21600018` in 7.2: three weights, then their drop trees.
 pub(crate) const COOK_DROP_PARAM: &str = "CONST_VALUE_AVATAR_ESCOFFIER_SKILL_COOK_DROP_PARAM";
-const HOUR_MS: i64 = 3_600_000;
 
-/// `[game.craft]`, where a 0 cap refuses every Escoffier cook until the real weekly cap is known.
-#[derive(Resource, Clone, Copy, Debug, Default, PartialEq, Eq)]
+/// `[game.craft]`, where a 0 cap refuses every Escoffier cook.
+#[derive(Resource, Clone, Copy, Debug, PartialEq, Eq)]
 pub struct CookRules {
     pub escoffier_weekly_cap: u32,
 }
 
-/// Escoffier's ability cooks counted in the week of `last_cook`.
+impl Default for CookRules {
+    fn default() -> Self {
+        Self { escoffier_weekly_cap: 10 }
+    }
+}
+
+/// Escoffier's ability cooks since the week's count last started again.
 #[derive(Component, Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(crate) struct EscoffierCooks {
-    pub(crate) last_cook: UnixMillis,
+    pub(crate) last_refresh: UnixMillis,
     pub(crate) cooks: u32,
+}
+
+impl EscoffierCooks {
+    fn last_refresh_secs(self) -> u32 {
+        u32::try_from(self.last_refresh.as_secs()).unwrap_or(u32::MAX)
+    }
 }
 
 /// Recipes unlocked or cooked, with proficiency, where a default recipe needs no entry.
@@ -632,7 +643,7 @@ pub(crate) fn notify_all(world: &mut World, player: Entity) {
     send(world, Recipient::Player(uid), notify);
 }
 
-/// Rolls one const row tree for an owned avatar under the weekly cap.
+/// Rolls one const row tree for the player's own avatar in the team, under the weekly cap.
 ///
 /// A gap in the data fails with `FAIL`.
 pub fn ability_cook(
@@ -640,18 +651,27 @@ pub fn ability_cook(
     player: Entity,
     avatar: AvatarId,
 ) -> Result<Vec<ItemCount>, Retcode> {
-    if avatar::by_id(world, player, avatar).is_none() {
-        return Err(Retcode::CAN_NOT_FIND_AVATAR);
+    // A trial Escoffier asks too, and mustn't use up a cook of the player's own.
+    let in_team = avatar::by_id(world, player, avatar).is_some_and(|own| {
+        world
+            .get::<ActiveTeam>(player)
+            .is_some_and(|team| team.avatars.contains(&own))
+    });
+    if !in_team {
+        return Err(Retcode::AVATAR_NOT_ON_SCENE);
     }
 
+    refresh_week(world, player);
     let cap = world.resource::<CookRules>().escoffier_weekly_cap;
-    if cooks_this_week(world, player) >= cap {
+    if week_cooks(world, player).cooks >= cap {
         return Err(Retcode::ESCOFFIER_SKILL_COOK_OVER_LIMIT);
     }
 
     let data = world.resource::<GameData>().0.clone();
-    let drops = cook_drops(&data.item().const_values);
-    let drop = drops.and_then(|drops| {
+    let drop = cook_drops(&data.item().const_values).and_then(|mut drops| {
+        // Older packs lack the rarest tree, so the others take its share.
+        drops.retain(|&(_, tree)| data.drops().drops.contains(tree));
+
         let mut rng = world.resource_mut::<WorldRng>();
         pick_drop(&drops, &mut |bound| rng.below(bound))
     });
@@ -661,47 +681,66 @@ pub fn ability_cook(
     };
 
     let level = basic::level(world, player);
-    let reason = ActionReason::new(ActionReasonType::COOK);
+    let reason = ActionReason::new(ActionReasonType::AVATAR_ESCOFFIER_SKILL_COOK);
     let items = item::roll_drop(world, player, drop, 1, level, reason.item_limit)
         .map_err(|error| cook_refused(avatar, &error.to_string()))?;
     item::check_grant(world, player, &items, reason)?;
     item::grant(world, player, &items, reason);
-    count_cook(world, player);
+    let mut entity = world.entity_mut(player);
+    let mut counted = entity.entry::<EscoffierCooks>().or_default().into_mut();
+    counted.cooks += 1;
 
     Ok(items)
 }
 
-/// A count from an earlier week is none.
-///
-/// One stamped at a later clock holds through its week.
-fn cooks_this_week(world: &World, player: Entity) -> u32 {
-    let Some(cooks) = world.get::<EscoffierCooks>(player).copied() else {
-        return 0;
-    };
-    let now = world.resource::<WallClock>().now();
+fn week_cooks(world: &World, player: Entity) -> EscoffierCooks {
+    world
+        .get::<EscoffierCooks>(player)
+        .copied()
+        .unwrap_or_default()
+}
 
-    if week_of(world, cooks.last_cook) >= week_of(world, now) {
-        cooks.cooks
-    } else {
-        0
+/// Starts the count again in any other week, an earlier one too after a clock set back.
+fn refresh_week(world: &mut World, player: Entity) -> bool {
+    let now = world.resource::<WallClock>().now();
+    let rules = *world.resource::<DailyRules>();
+    let counted = week_cooks(world, player);
+    if local_week(counted.last_refresh, rules) == local_week(now, rules) {
+        return false;
+    }
+
+    world
+        .entity_mut(player)
+        .insert(EscoffierCooks { last_refresh: now, cooks: 0 });
+
+    true
+}
+
+/// Sends the week's cooks to a player online as the week turns.
+pub(crate) fn on_daily_refresh(world: &mut World, player: Entity) {
+    if refresh_week(world, player) {
+        send_week_cooks(world, player);
     }
 }
 
-fn count_cook(world: &mut World, player: Entity) {
-    let cooks = cooks_this_week(world, player) + 1;
-    let now = world.resource::<WallClock>().now();
-    let mut entity = world.entity_mut(player);
-    let mut counted = entity.entry::<EscoffierCooks>().or_default().into_mut();
-
-    *counted = EscoffierCooks { last_cook: counted.last_cook.max(now), cooks };
+pub(crate) fn notify_week_cooks(world: &mut World, player: Entity) {
+    refresh_week(world, player);
+    send_week_cooks(world, player);
 }
 
-/// The local day of the Monday whose daily reset opens `at`'s week.
-fn week_of(world: &World, at: UnixMillis) -> i64 {
-    let rules = *world.resource::<DailyRules>();
-    let reset_ms = i64::from(rules.reset_hour) * HOUR_MS;
+fn send_week_cooks(world: &mut World, player: Entity) {
+    let Some(uid) = world.get::<PlayerUid>(player).map(|uid| uid.0) else {
+        return;
+    };
 
-    rules.timezone.monday(at, reset_ms)
+    let week = week_cooks(world, player);
+    let notify = AvatarEscoffierSkillCookDataNotify {
+        last_refresh_time: week.last_refresh_secs(),
+        finished_weekly_cook_num: week.cooks,
+        ..AvatarEscoffierSkillCookDataNotify::default()
+    };
+
+    send(world, Recipient::Player(uid), notify);
 }
 
 fn cook_refused(avatar: AvatarId, why: &str) -> Retcode {
@@ -720,11 +759,11 @@ fn cook_refused(avatar: AvatarId, why: &str) -> Retcode {
 /// The const row's (weight, tree) pairs.
 ///
 /// `None` unless all six slots parse.
-fn cook_drops(constants: &ConstValues) -> Option<[(u32, DropId); 3]> {
+fn cook_drops(constants: &ConstValues) -> Option<Vec<(u32, DropId)>> {
     let slot = |at| constants.u32_at(COOK_DROP_PARAM, at);
     let pair = |at| Some((slot(at)?, DropId(slot(at + 3)?)));
 
-    Some([pair(0)?, pair(1)?, pair(2)?])
+    Some(vec![pair(0)?, pair(1)?, pair(2)?])
 }
 
 /// `below(total)` lands in one pair's share.
@@ -749,28 +788,34 @@ fn pick_drop(drops: &[(u32, DropId)], below: &mut dyn FnMut(u32) -> u32) -> Opti
     None
 }
 
-/// The 7.x answer is the dish in `item_list`, or only a retcode when none is granted.
+/// The dish or a refusal, with the week's count either way.
 pub(crate) fn on_escoffier_cook(
     world: &mut World,
     ctx: &HandlerCtx,
     _: AvatarEscoffierSkillCookReq,
 ) -> AvatarEscoffierSkillCookRsp {
-    match ability_cook(world, ctx.player, ESCOFFIER) {
-        Ok(items) => AvatarEscoffierSkillCookRsp {
-            item_list: item_params(&items),
-            ..AvatarEscoffierSkillCookRsp::default()
-        },
-        Err(retcode) => AvatarEscoffierSkillCookRsp {
-            retcode: retcode.0,
-            ..AvatarEscoffierSkillCookRsp::default()
-        },
+    let (items, retcode) = match ability_cook(world, ctx.player, ESCOFFIER) {
+        Ok(items) => (items, Retcode::SUCC),
+        Err(retcode) => (Vec::new(), retcode),
+    };
+
+    let week = week_cooks(world, ctx.player);
+
+    AvatarEscoffierSkillCookRsp {
+        item_list: item_params(&items),
+        last_refresh_time: week.last_refresh_secs(),
+        finished_weekly_cook_num: week.cooks,
+        retcode: retcode.0,
+        ..AvatarEscoffierSkillCookRsp::default()
     }
 }
 
 #[cfg(test)]
 mod tests {
     use open_shen_player_core::basic::open_state;
+    use open_shen_proto::game::ItemAddHintNotify;
     use open_shen_resources::{ConstValueRow, WatcherTriggerType};
+    use open_shen_types::ClientSeq;
 
     use super::*;
     use crate::testing::*;
@@ -1122,7 +1167,7 @@ mod tests {
         let drops = read(&["60", "30", "10", "21600016", "21600017", "21600018"]);
         let short = read(&["60", "30", "10", "21600016", "21600017"]);
 
-        let expected = [
+        let expected = vec![
             (60, DropId(21600016)),
             (30, DropId(21600017)),
             (10, DropId(21600018)),
@@ -1153,27 +1198,76 @@ mod tests {
 
     #[test]
     fn an_ability_cook_grants_the_picked_trees_dish() {
-        let mut harness = Harness::new();
-        cap_cooks(&mut harness, 1);
+        let mut harness = Harness::fielding(COOK);
 
         let result = ability_cook(&mut harness.world, harness.player, COOK);
 
         assert_eq!(result, Ok(vec![line(DROPPED_DISH, 1)]));
         assert_eq!(harness.count(DROPPED_DISH), 1);
+        harness.settle();
+        let hints = harness.sent_of::<ItemAddHintNotify>();
+        let reason = ActionReasonType::AVATAR_ESCOFFIER_SKILL_COOK.0 as u32;
+        assert!(hints.iter().any(|hint| hint.reason == reason), "{hints:?}");
     }
 
     #[test]
     fn an_ability_cook_for_an_avatar_the_player_lacks_is_refused() {
-        let mut harness = Harness::new();
+        let mut harness = Harness::fielding(COOK);
 
         let result = ability_cook(&mut harness.world, harness.player, ESCOFFIER);
 
-        assert_eq!(result, Err(Retcode::CAN_NOT_FIND_AVATAR));
+        assert_eq!(result, Err(Retcode::AVATAR_NOT_ON_SCENE));
     }
 
     #[test]
-    fn an_ability_cook_is_refused_over_limit_while_the_weekly_cap_is_unset() {
-        let mut harness = Harness::new();
+    fn an_ability_cook_works_while_another_character_is_on_the_field() {
+        let mut harness = Harness::fielding(NO_COOK);
+        let cook = avatar::by_id(&harness.world, harness.player, COOK).unwrap();
+        let mut team = harness.world.get_mut::<ActiveTeam>(harness.player).unwrap();
+        team.avatars.push(cook);
+
+        let result = ability_cook(&mut harness.world, harness.player, COOK);
+
+        assert_eq!(result, Ok(vec![line(DROPPED_DISH, 1)]));
+        assert_eq!(week_cooks(&harness.world, harness.player).cooks, 1);
+    }
+
+    #[test]
+    fn an_ability_cook_outside_the_team_or_as_a_trial_takes_no_cook() {
+        let mut harness = Harness::fielding(NO_COOK);
+        let outside_the_team = ability_cook(&mut harness.world, harness.player, COOK);
+
+        let trial = harness.world.spawn(Avatar { avatar_id: COOK }).id();
+        let team = ActiveTeam { avatars: vec![trial], current: trial };
+        harness.world.entity_mut(harness.player).insert(team);
+        let as_a_trial = ability_cook(&mut harness.world, harness.player, COOK);
+
+        assert_eq!(outside_the_team, Err(Retcode::AVATAR_NOT_ON_SCENE));
+        assert_eq!(as_a_trial, Err(Retcode::AVATAR_NOT_ON_SCENE));
+        assert_eq!(week_cooks(&harness.world, harness.player).cooks, 0);
+        assert_eq!(harness.count(DROPPED_DISH), 0);
+    }
+
+    #[test]
+    fn a_clock_set_back_to_an_earlier_week_starts_the_cooks_again() {
+        let mut harness = Harness::fielding(COOK);
+        cap_cooks(&mut harness, 1);
+        let ahead = UnixMillis(NOW.0 + 4 * WEEK_SECS * 1000);
+
+        harness.set_now(ahead);
+        ability_cook(&mut harness.world, harness.player, COOK).unwrap();
+        harness.world.insert_resource(WallClock::new(NOW));
+        let back = ability_cook(&mut harness.world, harness.player, COOK);
+
+        assert_eq!(back, Ok(vec![line(DROPPED_DISH, 1)]));
+        let week = week_cooks(&harness.world, harness.player);
+        assert_eq!(week, EscoffierCooks { last_refresh: NOW, cooks: 1 });
+    }
+
+    #[test]
+    fn a_weekly_cap_of_zero_refuses_every_ability_cook() {
+        let mut harness = Harness::fielding(COOK);
+        cap_cooks(&mut harness, 0);
 
         let result = ability_cook(&mut harness.world, harness.player, COOK);
 
@@ -1182,8 +1276,103 @@ mod tests {
     }
 
     #[test]
-    fn the_weekly_cook_cap_refuses_until_the_next_week() {
+    fn ten_ability_cooks_fit_in_a_week_by_default() {
+        let mut harness = Harness::fielding(COOK);
+
+        for _ in 0..10 {
+            let cooked = ability_cook(&mut harness.world, harness.player, COOK);
+            assert_eq!(cooked, Ok(vec![line(DROPPED_DISH, 1)]));
+        }
+
+        let eleventh = ability_cook(&mut harness.world, harness.player, COOK);
+        assert_eq!(eleventh, Err(Retcode::ESCOFFIER_SKILL_COOK_OVER_LIMIT));
+        assert_eq!(harness.count(DROPPED_DISH), 10);
+    }
+
+    #[test]
+    fn an_ability_cook_rolls_among_the_trees_the_pack_has() {
+        let mut harness = Harness::fielding(COOK);
+        cap_cooks(&mut harness, 50);
+
+        for _ in 0..50 {
+            let cooked = ability_cook(&mut harness.world, harness.player, COOK);
+            assert_eq!(cooked, Ok(vec![line(DROPPED_DISH, 1)]));
+        }
+    }
+
+    fn escoffier_cook(harness: &mut Harness) -> AvatarEscoffierSkillCookRsp {
+        let ctx = HandlerCtx {
+            uid: UID,
+            player: harness.player,
+            client_seq: ClientSeq(1),
+            sent_ms: None,
+        };
+        let req = AvatarEscoffierSkillCookReq::default();
+
+        on_escoffier_cook(&mut harness.world, &ctx, req)
+    }
+
+    #[test]
+    fn the_cook_reply_counts_the_weeks_cooks_beside_their_refresh_time() {
         let mut harness = Harness::new();
+        harness.obtain(ESCOFFIER, None);
+        harness.field(ESCOFFIER);
+        cap_cooks(&mut harness, 1);
+        harness.advance_secs(WEEK_SECS);
+        let refreshed_at = NOW.as_secs() + WEEK_SECS;
+
+        let cooked = escoffier_cook(&mut harness);
+        harness.advance_secs(1);
+        let refused = escoffier_cook(&mut harness);
+
+        assert_eq!(cooked.item_list.len(), 1);
+        assert_eq!((cooked.retcode, cooked.finished_weekly_cook_num), (0, 1));
+        assert_eq!(u64::from(cooked.last_refresh_time), refreshed_at);
+
+        let over_limit = Retcode::ESCOFFIER_SKILL_COOK_OVER_LIMIT.0;
+        assert_eq!(refused.retcode, over_limit);
+        assert_eq!(refused.finished_weekly_cook_num, 1);
+        assert_eq!(u64::from(refused.last_refresh_time), refreshed_at);
+    }
+
+    #[test]
+    fn a_login_sends_the_weeks_cooks() {
+        let mut harness = Harness::fielding(COOK);
+        ability_cook(&mut harness.world, harness.player, COOK).unwrap();
+        harness.sent();
+
+        notify_week_cooks(&mut harness.world, harness.player);
+
+        let sent = harness.sent_of::<AvatarEscoffierSkillCookDataNotify>();
+        assert_eq!(sent.len(), 1);
+        assert_eq!(sent[0].finished_weekly_cook_num, 1);
+        assert_eq!(u64::from(sent[0].last_refresh_time), NOW.as_secs());
+    }
+
+    #[test]
+    fn a_new_week_resends_an_empty_cook_count_once() {
+        let mut harness = Harness::fielding(COOK);
+        ability_cook(&mut harness.world, harness.player, COOK).unwrap();
+        harness.sent();
+
+        on_daily_refresh(&mut harness.world, harness.player);
+        let same_week = harness.sent_of::<AvatarEscoffierSkillCookDataNotify>();
+        let now = harness.world.resource::<WallClock>().now();
+        harness.set_now(UnixMillis(now.0 + WEEK_SECS * 1000));
+        on_daily_refresh(&mut harness.world, harness.player);
+        on_daily_refresh(&mut harness.world, harness.player);
+        let next_week = harness.sent_of::<AvatarEscoffierSkillCookDataNotify>();
+
+        assert!(same_week.is_empty());
+        assert_eq!(next_week.len(), 1);
+        assert_eq!(next_week[0].finished_weekly_cook_num, 0);
+        let refreshed_at = u64::from(next_week[0].last_refresh_time);
+        assert_eq!(refreshed_at, NOW.as_secs() + WEEK_SECS);
+    }
+
+    #[test]
+    fn the_weekly_cook_cap_refuses_until_the_next_week() {
+        let mut harness = Harness::fielding(COOK);
         cap_cooks(&mut harness, 1);
 
         let first = ability_cook(&mut harness.world, harness.player, COOK);

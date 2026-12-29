@@ -72,7 +72,7 @@ pub(crate) fn local_date(at: UnixMillis, rules: DailyRules) -> (i64, u32, u32) {
 }
 
 /// The local day of the Monday whose reset opens `at`'s week.
-pub(crate) fn local_week(at: UnixMillis, rules: DailyRules) -> i64 {
+pub fn local_week(at: UnixMillis, rules: DailyRules) -> i64 {
     rules.timezone.monday(at, reset_ms(rules))
 }
 

@@ -482,7 +482,7 @@ its official slot and the burst keeps the official order. `PlayerDataNotify` com
 | 600 | Scene | `GadgetChainLevelUpdateNotify` (`AllMarkPointNotify` goes at scene init instead, on every entry as official `playerEnterScene` does; no team notify: 7.2's custom teams are the backup teams, which ride in `AvatarDataNotify`) | 057 |
 | 700 | Quest | `FinishedParentQuestNotify`, `QuestListNotify`, `QuestGlobalVarNotify` | 058 |
 | 1200 | Mp | `PlayerPropNotify` of `IS_MP_MODE_AVAILABLE` | 033 |
-| 1300 | Cook | `CookDataNotify` | 068 |
+| 1300 | Cook | `CookDataNotify`, `CompoundDataNotify`, `AvatarEscoffierSkillCookDataNotify` | 068 |
 | 1700 | DailyTask | `DailyTaskDataNotify` | 060 |
 | 2100 | Forge | `ForgeDataNotify` | 068 |
 | 2200 | Investigation | `PlayerInvestigationAllInfoNotify` | 069 |

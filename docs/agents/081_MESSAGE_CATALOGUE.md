@@ -1707,7 +1707,7 @@ Folder `crates/open-shen-feature-craft`. Combine, compound, cooking, forging and
 | Message | Dir | 7.2 cmd | Fields used | 7.2 state | Recovery / blocker | Where |
 |---|---|---|---|---|---|---|
 | `AvatarEscoffierSkillCookReq` | C->S | 2787 | none | mapped | id: sender match against an older client | `src/cook/mod.rs` `on_escoffier_cook` |
-| `AvatarEscoffierSkillCookRsp` | S->C | 2713 | item_list, retcode | mapped | id: AstaPS, field shape; fields: AstaPS (item_list); AstaPS, field shape (retcode) | `src/cook/mod.rs` `on_escoffier_cook`, `ability_cook` (always answers a failure retcode, the 7.2 dish rule is not recovered) |
+| `AvatarEscoffierSkillCookRsp` | S->C | 2713 | item_list, last_refresh_time, finished_weekly_cook_num, retcode | mapped | id: AstaPS, field shape; fields: AstaPS (item_list); AstaPS, field shape (retcode); the two counts by their values | `src/cook/mod.rs` `on_escoffier_cook`, `ability_cook` |
 | `CombineDataNotify` | S->C | 24832 | combine_id_list | mapped | id and fields: dump name | `src/combine.rs` `notify_all` (login burst) |
 | `CombineFormulaDataNotify` | S->C | 263 | combine_id, is_locked | mapped | id and fields: dump name | `src/unlock.rs` `unlock_combine` |
 | `CombineReq` | C->S | 3580 | avatar_guid, combine_count, combine_id | mapped | id and fields: dump name | `src/combine.rs` `on_combine`, `combine` |
@@ -2165,7 +2165,7 @@ Missing or partial messages across every component, the ones a player hits in no
 44. `GetCityReputationMapInfoRsp`, `GetCityReputationInfoRsp` (feature-exploration): the map reply's reward entries are mapped (PRO-97), but its two new flags have no 7.2 reader; the info reply's accepted request count and quest lists have no 7.2 number, so they arrive empty.
 45. Fishing (game): recovered in the sixth client batch: `StartFishingReq` (28310), `ExitFishingReq` (27833), the `FishCastRodReq` bait, rod and rod entity (3, 6, 4) and the `FishBattleEndRsp` drop and talent lists (6, 2). The 7.2 client never fills `StartFishingReq.rod_entity_id`.
 46. `CombineRsp` (feature-craft): `total_return_item_list` and `total_extra_item_list` are unmapped: returned and extra materials are granted but not shown.
-47. `AvatarEscoffierSkillCookRsp` (feature-craft): mapped, but `ability_cook` always fails: the dish drop trees are missing (079 "Escoffier cook drops").
+47. `AvatarEscoffierSkillCookRsp` (feature-craft): mapped; the rarest dish drop tree is missing (079 "Escoffier cook drops").
 48. `ViewCodexRsp` (feature-achievement): the read and rewarded tip lists are unmapped. `QueryCodexMonsterBeKilledNumRsp`'s kill and capture counts were recovered at 3 and 10.
 49. `MarkTargetInvestigationMonsterNotify` (feature-exploration): low impact: the base-only fields are unmapped, the tracked enemy still arrives through `selected_*`.
 

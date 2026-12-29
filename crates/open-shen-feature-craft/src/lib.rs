@@ -55,15 +55,19 @@ fn build(r: &mut Registrar) {
     r.login_notify(RANK_COMBINE, combine::notify_all);
 }
 
-/// Cook data, then compound data.
+/// Cook data, compound data, then Escoffier's week.
 fn notify_cook(world: &mut World, player: Entity) {
     cook::notify_all(world, player);
     cook::compound::notify_all(world, player);
+    cook::notify_week_cooks(world, player);
 }
 
 fn on_player_event(world: &mut World, event: &PlayerEvent) {
     match event.kind {
-        PlayerEventKind::DailyRefresh { .. } => forge::try_refresh_points(world, event.player),
+        PlayerEventKind::DailyRefresh { .. } => {
+            forge::try_refresh_points(world, event.player);
+            cook::on_daily_refresh(world, event.player);
+        }
         PlayerEventKind::OpenStateChanged { id, .. } if id == forge::OPEN_STATE => {
             forge::try_refresh_points(world, event.player);
         }

@@ -262,51 +262,61 @@ runs `RequestEscoffierFood`, and `EscoffierFoodListenMixin` then waits for the d
 items 108558, 108606, 108822, 108823, 108824 and 108825 (7.2
 `ConfigAbility_Avatar_Escoffier.json`). No official source covers it (post-3.4), so the message
 the client sends, how the dish is chosen and whether ingredients are paid are to be recovered from
-the 7.2 client and marked as recovered. An avatar the player does not own is refused
-`CAN_NOT_FIND_AVATAR` first (AstaPS's ownership check, agent retcode).
+the 7.2 client and marked as recovered.
 
-Built on the assumed answer to Open question 3 (the const reading, 11-30-2026): the 7.2
-`CONST_VALUE_AVATAR_ESCOFFIER_SKILL_COOK_DROP_PARAM` row is three weights (60, 30, 10) then their
-drop trees (21600016 to 21600018). One tree is picked by weight, rolled once through
-player-core's `roll_drop` at the player's level under `ActionReason::COOK`'s limit, checked and
-granted as a menu cook's dish. A row missing a slot, a zero total, a tree the pack lacks or a
-refused roll answers `FAIL`, logged with the power-of-two gate. The pack has none of the three
-trees (`079#escoffier-cook-drops`), so on the live pack every cook still answers `FAIL`.
+The `CONST_VALUE_AVATAR_ESCOFFIER_SKILL_COOK_DROP_PARAM` row is three weights (60, 30, 10) then
+their drop trees (21600016 to 21600018). One of the trees the pack has is picked by weight, rolled
+once through player-core's `roll_drop` at the player's level, checked and granted under
+`ACTION_REASON_TYPE_AVATAR_ESCOFFIER_SKILL_COOK` (1201). Older packs lack 21600018 (`079#escoffier-cook-drops`), so
+there the other two take its share. A row missing a slot, a zero total, a pack without any of the
+trees or a refused roll answers `FAIL`, logged with the power-of-two gate.
 
-The weekly cap (coordinator, 11-30-2026: no unlimited items): after the ownership check, a cook is
-refused `ESCOFFIER_SKILL_COOK_OVER_LIMIT` (14241) once the week's count reaches
-`CookRules::escoffier_weekly_cap`, `[game.craft] escoffier_weekly_cook_cap` through the game preset.
-Its default 0 refuses every cook until the real cap is known; the cap and its reset are server data
-(`079#escoffier-cook-drops`). A granted dish counts one in `EscoffierCooks`, saved in the
-`feature-craft/cook` part (`CookCompBin` 5 and 6). The week is player-core's: Monday at the
-`DailyRules` reset; a count stamped at a later clock holds through its own week, as player-core's
-weekly boss discount.
+Only the player's own Escoffier in the team cooks (`ActiveTeam`), on the field or not, since her
+machine stands while others fight and their hits fill it: a trial one, one outside the team or none
+is refused `AVATAR_NOT_ON_SCENE` (103) and uses up no cook.
+
+The weekly cap is 10: after that check, a cook is refused
+`ESCOFFIER_SKILL_COOK_OVER_LIMIT` (14241) once the week's count reaches
+`CookRules::escoffier_weekly_cap`, `[game.craft] escoffier_weekly_cook_cap` through the game preset (0
+refuses every cook). A granted dish counts one in `EscoffierCooks`, saved in the `feature-craft/cook`
+part (`CookCompBin` 5 and 6) beside the time the count last started again. The week is player-core's:
+Monday at the `DailyRules` reset. The first login, cook or daily refresh of a new week sets the count
+to 0 and the time to now, as does any other week, so a clock set back starts it again too (player-core's
+weekly item limits do the same). The reply carries both values, refused or not, and
+`AvatarEscoffierSkillCookDataNotify` (7.2 9613, 7.3 24915) sends them at login and to a player online
+as the week turns.
 
 ```rust
-pub struct CookRules { pub escoffier_weekly_cap: u32 }
-pub(crate) struct EscoffierCooks { pub(crate) last_cook: UnixMillis, pub(crate) cooks: u32 }
+pub struct CookRules { pub escoffier_weekly_cap: u32 } // 10
+pub(crate) struct EscoffierCooks { pub(crate) last_refresh: UnixMillis, pub(crate) cooks: u32 }
 /// The const row's (weight, tree) pairs; `None` unless all six slots parse.
-fn cook_drops(constants: &ConstValues) -> Option<[(u32, DropId); 3]>;
+fn cook_drops(constants: &ConstValues) -> Option<Vec<(u32, DropId)>>;
 /// `below(total)` lands in one pair's share; `None` for a zero or overflowing total.
 fn pick_drop(drops: &[(u32, DropId)], below: &mut dyn FnMut(u32) -> u32) -> Option<DropId>;
+/// Starts the count again in any other week.
+fn refresh_week(world: &mut World, player: Entity) -> bool;
 ```
 
 Tests: `escoffier_cook_drops_read_three_weights_then_their_trees`,
 `the_cook_tree_is_picked_by_its_weight`, `an_ability_cook_grants_the_picked_trees_dish`,
+`an_ability_cook_rolls_among_the_trees_the_pack_has`,
 `an_ability_cook_for_an_avatar_the_player_lacks_is_refused`,
-`an_ability_cook_is_refused_over_limit_while_the_weekly_cap_is_unset`,
-`the_weekly_cook_cap_refuses_until_the_next_week`, `cook_and_compound_state_round_trip`; game
-`the_escoffier_weekly_cook_cap_defaults_to_zero`. The dish in the client is an in-game check
+`an_ability_cook_off_the_field_or_as_a_trial_takes_no_cook`,
+`a_clock_set_back_to_an_earlier_week_starts_the_cooks_again`,
+`a_weekly_cap_of_zero_refuses_every_ability_cook`, `ten_ability_cooks_fit_in_a_week_by_default`,
+`the_weekly_cook_cap_refuses_until_the_next_week`,
+`the_cook_reply_counts_the_weeks_cooks_beside_their_refresh_time`, `a_login_sends_the_weeks_cooks`,
+`a_new_week_resends_an_empty_cook_count_once`, `cook_and_compound_state_round_trip`; game
+`the_escoffier_weekly_cook_cap_defaults_to_ten`. The dish in the client is an in-game check
 (FEA-106).
 
 The client asks with `AvatarEscoffierSkillCookReq` (base 1781, 7.2 2787, no field), recovered from
 the 7.2 client. `on_escoffier_cook` answers it with `AvatarEscoffierSkillCookRsp` (base 1777, 7.2
-2713): the dish in `item_list`, or only `retcode` when nothing is granted. Taken from AstaPS's 7.x
+2713): the dish in `item_list`, or `retcode` when nothing is granted. Taken from AstaPS's 7.x
 handling (`HandlerAvatarEscoffierSkillCookReq`): the request alone triggers the cook, the request
 stands for Escoffier (avatar 10000112), and the reply shape. Not taken from AstaPS: its dish
-weights (Open question 3), its weekly limit of 1000 and its `AvatarEscoffierSkillCookDataNotify`
-(Open question 3), its 2.5 second grant cooldown (it only follows a grant, which nothing makes
-yet) and pot session tracking, and its error retcode 1 (this answers `ability_cook`'s refusal).
+weights and its weekly limit of 1000 (Open question 3), its 2.5 second cooldown after a grant, its
+pot session tracking, and its error retcode 1 (this answers `ability_cook`'s refusal).
 The request is the only caller: the seam does not route 045's `AbilityCookRequested`, so one
 hold cannot cook twice (Open question 4).
 
@@ -714,7 +724,8 @@ response.
 | `TakeAllForgeOutputReq` | `TakeAllForgeOutputRsp` | not in 3.4; `ForgeQueueDataNotify` before the Rsp |
 | `AvatarEscoffierSkillCookReq` | `AvatarEscoffierSkillCookRsp` | Escoffier's dish, `ability_cook`; 7.2 2787 and 2713 |
 
-Sent on login (031 data burst): `CookDataNotify`, then `CompoundDataNotify` at rank 1300,
+Sent on login (031 data burst): `CookDataNotify`, then `CompoundDataNotify` and
+`AvatarEscoffierSkillCookDataNotify` at rank 1300,
 `ForgeDataNotify` at rank 2100, `CombineDataNotify` at rank 4300, each registered with
 `Registrar::login_notify`. Unlock notifies are listed above. Forge point changes go out as 054's
 `PlayerPropNotify` for `ForgePoint`, after the item notifies and before the response.
@@ -917,9 +928,8 @@ proves:
 - [x] `ability_cook`: the const row's tree picked by weight and rolled, built on the assumed
   answer to Open question 3 (FEA-106).
   - [x] The weekly cap: `ESCOFFIER_SKILL_COOK_OVER_LIMIT` at `[game.craft]
-    escoffier_weekly_cook_cap`, 0 by default, over a saved weekly count.
-  - [ ] The real cap and reset, the data notify and the three trees: server data
-    (`079#escoffier-cook-drops`) and Open question 3.
+    escoffier_weekly_cook_cap`, 10 by default, over a saved weekly count, and the data notify.
+  - [ ] Tree 21600018: server data (`079#escoffier-cook-drops`), with the next pack.
 - [x] Handle `AvatarEscoffierSkillCookReq` with `on_escoffier_cook`, answering
   `AvatarEscoffierSkillCookRsp` from `ability_cook` (AstaPS's reply shape).
 - [x] Read the target rule of `LifeEffectCookAddBonusProb` in `modifyBonusPercentProudSkill` and
@@ -967,6 +977,8 @@ proves:
    picked. Agent recommendation: the const reading, a weighted pick of one drop id rolled through
    `drop::roll`, once server-only data fills the three trees; the limit waits on the data notify's
    fields.
+   Settled (12-26-2026): the const reading, with 10 cooks a week, which is likely the 10 that
+   `CONST_VALUE_AVATAR_ESCOFFIER_SKILL_COOK_PARAM` starts with.
 4. The client sends `AvatarEscoffierSkillCookReq` and 045's ability runtime raises
    `AbilityCookRequested` from `RequestEscoffierFood`; both called `ability_cook`, so a recovered
    rule would grant twice if both fire for one cook. Which one stays? Agent recommendation: the
@@ -1211,3 +1223,14 @@ proves:
   quest 1012 (obtain item 100490, combine 16003) could not finish. A parent quest's end locks them
   too (`lockCombineByParentQuest`). Tests seen failing on `todo!()` stubs first. In-game check
   under FEA-405, not run.
+- [12-26-2026] (17:40:00) On `feat/server-0114` (FEA-105, FEA-106): the weekly cap defaults to 10, the
+  reply and the data notify carry the week's count and the time it last started again (named in 7.2
+  and 7.3), sent at login and as the week turns, and a cook rolls among the trees the pack has.
+  `CookCompBin` 5 now holds that time (it was the last cook's), so an old save keeps its count.
+  Open question 3 is settled. Tests seen failing first. In-game checks not run.
+- [12-26-2026] (18:20:00) On `feat/server-0114`, review: a cook needs the player's own Escoffier on the
+  field (103 else), any other week starts the count again, and the dish is granted under reason 1201.
+  Tests seen failing first. In-game checks not run.
+- [12-26-2026] (22:40:00) On `feat/server-0114`: a cook takes the player's own Escoffier anywhere in the
+  team, since her machine now stays as the character changes (048, same date). Test seen failing
+  first. In-game checks not run.

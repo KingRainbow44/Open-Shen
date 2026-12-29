@@ -1478,7 +1478,7 @@ dropped and kicks only its receivers instead of losing the tunnel, counted in
   run's memory rules allow no ignored load tests; the warm rejoin already gives the in-memory
   cost. Still waits on the swap decision of the 11-27 entry. In-game check under ACC-42, not run.
 - [11-30-2026] (05:54:52) From 068's `feat/features-misc-gaps`: `GameSections` gains `[game.craft]`
-  (`CraftSection`, `escoffier_weekly_cook_cap`, default 0), which the preset hands feature-craft as
+  (`CraftSection`, `escoffier_weekly_cook_cap`, default 10 since 12-26-2026), which the preset hands feature-craft as
   `CookRules` behind `feature-craft`; the `GameSections` listing above is the owner's to update.
 - [12-03-2026] (12:07:54) `[game.groups] mp_play_head_groups` (071 open question 2, built on its
   assumed answer, default false) reaches every world as the seam's `MpPlayHeadGroups`.

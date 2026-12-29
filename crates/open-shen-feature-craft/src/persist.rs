@@ -125,7 +125,7 @@ fn cook_to_bin(
         recipe_proficiency: cooking.recipes.iter().map(|(&id, &p)| (id, p)).collect(),
         unlocked_compounds: compounds.unlocked.iter().copied().collect(),
         compound_queues,
-        escoffier_last_cook_ms: escoffier.last_cook.0,
+        escoffier_last_refresh_ms: escoffier.last_refresh.0,
         escoffier_week_cooks: escoffier.cooks,
         ..CookCompBin::default()
     }
@@ -148,7 +148,7 @@ fn cook_from_bin(bin: CookCompBin) -> (Cooking, CompoundQueues, EscoffierCooks) 
     };
 
     let escoffier = EscoffierCooks {
-        last_cook: UnixMillis(bin.escoffier_last_cook_ms),
+        last_refresh: UnixMillis(bin.escoffier_last_refresh_ms),
         cooks: bin.escoffier_week_cooks,
     };
 
@@ -226,7 +226,10 @@ mod tests {
             queues: BTreeMap::from([(1, VecDeque::from([100, 160]))]),
         };
 
-        let escoffier = EscoffierCooks { last_cook: UnixMillis(1_795_003_200_000), cooks: 3 };
+        let escoffier = EscoffierCooks {
+            last_refresh: UnixMillis(1_795_003_200_000),
+            cooks: 3,
+        };
 
         let mut bytes = Vec::new();
         cook_to_bin(&cooking, &compounds, escoffier).encode(&mut bytes);
