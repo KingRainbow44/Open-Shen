@@ -26,8 +26,8 @@ and its speed check, areas, weather, scene and level tags, game time and the two
   `Placement`, `candidates`, `LOBBY_ROOM` (official `lobby_room_id`: room 0 is room 1),
   `SceneSight::room` (official `getRoomId`), `SpawnRoom` (the room a spawning entity is placed in).
 - `src/aoi/system.rs`: `update_sight` (10 Hz), `viewers_of`, `activate_view`, `reset_view` (one
-  `VISION_MISS` disappear of the whole view, then the exit hooks), `set_visibility`, `move_room`,
-  `room_of`, spawn placement (taking the entity's `SpawnRoom`; an unheld entity claims its
+  `VISION_MISS` disappear of the whole view, then the exit hooks), `set_visibility`, `show_again` (for
+  one player), `move_room`, `room_of`, spawn placement (taking the entity's `SpawnRoom`; an unheld entity claims its
   authority before its first appear) and despawn, `AoiStats`, the `EntityMoveRoomNotify` handler
   (room 0 ignored).
 - `src/aoi/view.rs`: `PlayerView`, `ViewState`, `diff_views`, `Viewer`, `can_see` (a member's
@@ -196,7 +196,6 @@ and its speed check, areas, weather, scene and level tags, game time and the two
   avatar takes its vehicle's applied move, speed checked, with the player location, so the sight
   centre follows the vehicle), `landing_pos` (official `Entity::setMotionInfo`: an avatar's
   `FALL_ON_GROUND` at x and z below `f32::EPSILON` keeps its x and z),
-  `Parkable` (on every vehicle: with no driver or operator, only a holder nearby moves it),
   `set_last_valid` (the script `UpdatePlayerValidPos` checks), `AvatarOutOfBounds` for an own
   avatar's move out of the layout or to `die_y` and below (official `Avatar::checkPosition`, the
   team killed in world-combat; none during a transfer), `MonsterOutOfBounds` for a monster's
@@ -205,6 +204,10 @@ and its speed check, areas, weather, scene and level tags, game time and the two
   enforcement on, an in-place transfer to the last drag's server position), the official speed check (`MoveType`,
   `speed_step`, `SpeedSamples`, `over_limit`), `valid_pos` and `valid_rot` (official
   `isPosValid` and `isValidRot`).
+- `src/movement/parked.rs`: `Parkable`, on every vehicle: with no driver or operator, only a holder
+  within `REACH_M` moves it, and no force sync does. What a client farther off says of it is refused
+  until that client has it in its place again (`stays_parked`, `is_misplaced`), and the client is
+  shown it anew as its player comes back (`show_misplaced`), at most once a second.
 - `src/movement/route.rs`: `PointArrayMove`, `move_avatar_by_point_array` (official
   `internalMoveAvatarByPointArray`: a lead point facing each array point, the script speed over
   each point's velocity, `AvatarFollowRouteNotify` to the avatar's viewers at the scene time plus

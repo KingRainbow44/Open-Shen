@@ -40,8 +40,9 @@ use open_shen_world_scene::entity::{
 use open_shen_world_scene::events::LeftScene;
 use open_shen_world_scene::ids::{InScene, entity_by_id};
 use open_shen_world_scene::invoke::{InvokeCtx, InvokeVerdict};
+use open_shen_world_scene::movement::landing_pos;
 use open_shen_world_scene::movement::location::PlayerLocation;
-use open_shen_world_scene::movement::{Parkable, landing_pos};
+use open_shen_world_scene::movement::parked::Parkable;
 use open_shen_world_scene::scene::scene_entity;
 use open_shen_world_scene::team::current_avatar;
 use tracing::debug;

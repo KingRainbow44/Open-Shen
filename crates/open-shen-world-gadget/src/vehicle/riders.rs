@@ -50,7 +50,7 @@ pub(crate) fn carry_riders(
 #[cfg(test)]
 mod tests {
     use open_shen_proto::game::{
-        CombatInvocationsNotify, EntityMoveInfo, ForwardType, MotionInfo,
+        CombatInvocationsNotify, EntityMoveInfo, ForwardType, MotionInfo, SceneEntityAppearNotify,
         SceneEntityDisappearNotify, VehicleInteractReq, VehicleInteractRsp, VehicleInteractType,
     };
     use open_shen_types::Vec3;
@@ -126,6 +126,39 @@ mod tests {
         assert_eq!(harness.sent::<SceneEntityDisappearNotify>(), []);
         assert_eq!(harness.world.get::<Transform>(skiff).unwrap().pos, far);
         assert_eq!(harness.world.get::<Transform>(avatar).unwrap().pos, far);
+    }
+
+    #[test]
+    fn a_parked_vehicle_a_far_player_destroys_stands_there_as_it_comes_back() {
+        let mut harness = Harness::new(&[]);
+        let scene = harness.big_world();
+        let avatar = harness.enter(OWNER, scene, BOARDED_AT);
+        let spawn = VehicleSpawn {
+            scene,
+            owner: OWNER,
+            gadget_id: SKIFF,
+            pos: BOARDED_AT,
+            rot: Vec3::ZERO,
+        };
+        let skiff = create_player_vehicle(&mut harness.world, spawn).unwrap();
+        harness.give_hp(skiff, 1_000.0);
+        harness.world.get_mut::<Transform>(avatar).unwrap().pos.x += 100.0;
+        let team = ActiveTeam { avatars: vec![avatar], current: avatar };
+        let player = harness.player(OWNER);
+        harness.world.entity_mut(player).insert(team);
+        harness.sent_kinds();
+
+        let destroyed = sail_as(&harness, skiff, BOARDED_AT, MotionState::DESTROY_VEHICLE);
+        harness.notify(OWNER, destroyed);
+        assert!(harness.world.get::<InScene>(skiff).is_some());
+        let back = sail_as(&harness, avatar, BOARDED_AT, MotionState::RUN);
+        harness.notify(OWNER, back);
+
+        let id = harness.entity_id(skiff).raw();
+        let gone = harness.sent::<SceneEntityDisappearNotify>();
+        let shown = harness.sent::<SceneEntityAppearNotify>();
+        assert_eq!(gone[0].1.entity_list, [id]);
+        assert_eq!(shown[0].1.entity_list[0].entity_id, id);
     }
 
     #[test]

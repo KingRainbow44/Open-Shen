@@ -1,4 +1,5 @@
 pub mod location;
+pub mod parked;
 pub mod route;
 
 use std::sync::atomic::{AtomicU32, Ordering};
@@ -8,22 +9,21 @@ use open_shen_proto::game::combat_invoke_entry::CombatData;
 use open_shen_proto::game::{
     CombatInvokeEntry, EntityForceSyncReq, EntityForceSyncRsp, EntityMoveInfo,
     ForceDragAvatarNotify, ForceDragBackTransferNotify, MotionInfo, MotionState, Retcode,
-    VisionType,
 };
 use open_shen_resources::SpeedLimits;
 use open_shen_types::{EntityCategory, EntityId, Uid, Vec3};
 use tracing::{debug, trace, warn};
 
-use crate::aoi::{SightMode, Visibility, move_room, set_visibility};
-use crate::authority::AuthorityLocked;
+use crate::aoi::{SightMode, move_room};
 use crate::config::{SpeedCheckConfig, WorldSceneConfig};
 use crate::enter::{ScenePresence, TransferDest, TransferReason, begin_transfer, is_entering};
-use crate::entity::{EntityKind, Motion, Transform, VisionContext};
+use crate::entity::{EntityKind, Motion, Transform};
 use crate::events::{AvatarOutOfBounds, MonsterOutOfBounds, SpeedKick};
 use crate::ids::{InScene, entity_by_id};
 use crate::info::InfoHooks;
 use crate::invoke::{InvokeCtx, InvokeVerdict, controls};
 use crate::movement::location::{LastValidTimer, PlayerLocation, check_quest_ranges};
+use crate::movement::parked::{is_parked, show_misplaced, stays_parked};
 use crate::peer::Peer;
 use crate::scene::{SceneLayout, SceneLayouts, SceneRoot};
 
@@ -218,21 +218,6 @@ pub fn set_last_valid(
     true
 }
 
-/// Out of here the client drops the floor under a parked vehicle, and it falls.
-const PARKED_REACH_M: f32 = 60.0;
-const SAME_PLACE_M: f32 = 1.0;
-
-/// Only a driver, an operator or a holder nearby moves the entity.
-#[derive(Component, Clone, Copy, Debug, Default)]
-pub struct Parkable;
-
-/// Its holder's client moved it from afar, so it may show it elsewhere.
-#[derive(Component, Clone, Copy, Debug)]
-struct MovedUnseen;
-
-const MEET: VisionContext = VisionContext { kind: VisionType::MEET, param: 0 };
-const MISS: VisionContext = VisionContext { kind: VisionType::MISS, param: 0 };
-
 pub(crate) fn on_entity_move(
     world: &mut World,
     ctx: &InvokeCtx,
@@ -266,7 +251,14 @@ pub(crate) fn on_entity_move(
         return InvokeVerdict::Withhold;
     }
 
-    let Some(pos) = motion.pos.as_ref().map(from_vector) else {
+    let pos = motion.pos.as_ref().map(from_vector);
+    // Wherever the client destroys it, it no longer has it in its place.
+    let stands_at = pos.filter(|_| motion.state != MotionState::DESTROY_VEHICLE);
+    if stays_parked(world, ctx.player, entity, stands_at) {
+        return InvokeVerdict::Drop;
+    }
+
+    let Some(pos) = pos else {
         return InvokeVerdict::Drop;
     };
 
@@ -284,10 +276,6 @@ pub(crate) fn on_entity_move(
         return InvokeVerdict::Drop;
     }
 
-    if world.get::<Parkable>(entity).is_some() && stays_parked(world, ctx.player, entity, pos) {
-        return InvokeVerdict::Drop;
-    }
-
     apply_move(world, entity, info, &motion, pos, rot);
     if current {
         follow_current_avatar(world, ctx, motion.state, pos, rot);
@@ -298,43 +286,6 @@ pub(crate) fn on_entity_move(
         MotionState::NOTIFY => InvokeVerdict::Withhold,
         _ => InvokeVerdict::Forward { about: Some(entity) },
     }
-}
-
-/// Whether the entity keeps its place against its holder's move to `to`.
-fn stays_parked(world: &mut World, player: Entity, entity: Entity, to: Vec3) -> bool {
-    if world.get::<AuthorityLocked>(entity).is_some() {
-        return false;
-    }
-
-    let avatar = crate::team::current_avatar(world, player);
-    let place = |entity| world.get::<Transform>(entity).map(|at| at.pos);
-    let (Some(avatar), Some(parked)) = (avatar.and_then(place), place(entity)) else {
-        return false;
-    };
-
-    if avatar.xz().distance(parked.xz()) > PARKED_REACH_M {
-        world.entity_mut(entity).insert(MovedUnseen);
-        return true;
-    }
-
-    let moved_unseen = world.entity_mut(entity).take::<MovedUnseen>().is_some();
-    if !moved_unseen || parked.distance(to) < SAME_PLACE_M {
-        return false;
-    }
-
-    show_again(world, entity);
-
-    true
-}
-
-/// Takes the entity from its viewers and shows it where we hold it.
-fn show_again(world: &mut World, entity: Entity) {
-    let Some(visibility) = world.get::<Visibility>(entity).copied() else {
-        return;
-    };
-
-    set_visibility(world, entity, Visibility::Hidden, MISS);
-    set_visibility(world, entity, visibility, MEET);
 }
 
 fn is_dead(world: &World, avatar: Entity) -> bool {
@@ -519,6 +470,10 @@ pub(crate) fn on_sync_transform(
         return InvokeVerdict::Drop;
     };
 
+    if stays_parked(world, ctx.player, entity, Some(pos)) {
+        return InvokeVerdict::Drop;
+    }
+
     // A bad rotation is still forwarded, it just keeps the old transform.
     if rot.is_some_and(|rot| !valid_rot(rot)) {
         return InvokeVerdict::Forward { about: Some(entity) };
@@ -653,6 +608,10 @@ fn force_sync_target(
     let hooks = &world.resource::<InfoHooks>().movable;
     if !hooks.iter().all(|movable| movable(world, entity)) {
         return Err("an entity that never moves");
+    }
+
+    if is_parked(world, entity) {
+        return Err("a parked vehicle");
     }
 
     if world.resource::<WorldSceneConfig>().strict_force_sync
@@ -979,6 +938,8 @@ fn follow_current_avatar(
     if let Some(scene_id) = scene_id {
         check_quest_ranges(world, ctx.player, scene_id, pos);
     }
+
+    show_misplaced(world, ctx.player);
 }
 
 const LAST_VALID_DELAY_MS: u64 = 500;
@@ -1006,7 +967,7 @@ fn is_ground_state(state: MotionState) -> bool {
 mod tests {
     use open_shen_proto::game::{
         CombatInvocationsNotify, CombatTypeArgument, EnterType, EvtCombatForceSetPosInfo,
-        EvtSyncTransform, ForwardType, SceneEntityAppearNotify, SceneEntityDisappearNotify,
+        EvtSyncTransform, ForwardType, SceneEntityDisappearNotify, VisionType,
     };
     use open_shen_types::{QuestId, SceneId, UnixMillis, Vec2};
 
@@ -1610,54 +1571,6 @@ mod tests {
             reliable_seq: 7,
             ..EntityMoveInfo::default()
         }
-    }
-
-    fn parked_vehicle(harness: &mut Harness, scene: Entity) -> Entity {
-        let vehicle = harness.spawn_in(scene, EntityCategory::Gadget, Vec3::ZERO);
-        harness.world.entity_mut(vehicle).insert(Parkable);
-
-        vehicle
-    }
-
-    /// Where the vehicle stands after its holder's client let it fall to `y`.
-    fn fall_to(harness: &mut Harness, vehicle: Entity, y: f32) -> f32 {
-        let to = Vec3::new(0.0, y, 0.0);
-        harness.walk(harness.owner, vehicle, to, MotionState::VEHICLE_DROP);
-
-        harness.world.get::<Transform>(vehicle).unwrap().pos.y
-    }
-
-    #[test]
-    fn a_parked_vehicle_falls_for_a_player_beside_it_but_not_for_one_far_away() {
-        let mut harness = testing::harness();
-        let scene = harness.big_world();
-        let avatar = harness.field_avatar(harness.owner, scene, Vec3::ZERO);
-        let vehicle = parked_vehicle(&mut harness, scene);
-
-        assert_eq!(fall_to(&mut harness, vehicle, -5.0), -5.0);
-        harness.world.get_mut::<Transform>(avatar).unwrap().pos.x = 100.0;
-        assert_eq!(fall_to(&mut harness, vehicle, -20.0), -5.0);
-
-        harness.world.entity_mut(vehicle).insert(AuthorityLocked);
-        assert_eq!(fall_to(&mut harness, vehicle, -20.0), -20.0);
-    }
-
-    #[test]
-    fn a_parked_vehicle_that_fell_unseen_is_shown_again_as_its_player_comes_back() {
-        let mut harness = testing::harness();
-        let scene = harness.big_world();
-        let avatar = harness.field_avatar(harness.owner, scene, Vec3::ZERO);
-        let vehicle = parked_vehicle(&mut harness, scene);
-
-        harness.world.get_mut::<Transform>(avatar).unwrap().pos.x = 100.0;
-        fall_to(&mut harness, vehicle, -20.0);
-        harness.world.get_mut::<Transform>(avatar).unwrap().pos.x = 0.0;
-        harness.clear_sent();
-
-        assert_eq!(fall_to(&mut harness, vehicle, -21.0), 0.0);
-        assert_eq!(harness.sent::<SceneEntityDisappearNotify>().len(), 1);
-        assert_eq!(harness.sent::<SceneEntityAppearNotify>().len(), 1);
-        assert_eq!(fall_to(&mut harness, vehicle, -2.0), -2.0);
     }
 
     #[test]

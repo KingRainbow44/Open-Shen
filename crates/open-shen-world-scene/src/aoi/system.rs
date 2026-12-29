@@ -373,6 +373,26 @@ pub fn set_visibility(
     refresh_entities(world, in_scene.scene, &[entity], vision, vision, None);
 }
 
+/// Takes an entity one player sees away and shows it anew, so its client builds it where we hold it.
+pub(crate) fn show_again(world: &mut World, player: Entity, entity: Entity) {
+    let Some(uid) = world.get::<PlayerUid>(player).map(|uid| uid.0) else {
+        return;
+    };
+
+    let Some(id) = world
+        .get::<PlayerView>(player)
+        .and_then(|view| view.visible.get(&entity).copied())
+    else {
+        return;
+    };
+
+    let diff = ViewDiff {
+        appear: vec![entity],
+        disappear: vec![(entity, id)],
+    };
+    apply_diff(world, player, uid, diff, MEET, MISS);
+}
+
 /// Places freshly spawned entities and shows them to whoever sees them.
 pub(crate) fn place_spawned(
     world: &mut World,
