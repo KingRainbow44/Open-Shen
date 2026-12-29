@@ -518,8 +518,9 @@ diffing is not worth the code).
 
 As official 3.4 (`SceneHomeBlockGroupComp`, `HomeSceneArrangementData::updateSceneGroups`,
 `HomeSceneComp::updateHomeGroupData`, `SceneBlockGroupComp::overrideGroupParam`), a home scene
-loads none of its block scripts' groups around its players: it loads exactly the groups its
-arrangement's group pieces name, each with its members posed by the placed pieces.
+loads none of its block scripts' groups around its players: it loads the groups its arrangement's
+group pieces name, each with its members posed by the placed pieces. The layout's own groups,
+numbered above 10 in their scene, 046 loads by itself ("Home scene groups").
 
 ```rust
 /// The groups `arrangement` loads, each with its member poses (046's `GroupOverride`).
@@ -2626,3 +2627,6 @@ None.
   tail (`HomeLevel`, `onHomeLevelChange`, `HomeBasicInfoNotify`, `HomeLevelChanged`). Tests
   `a_gm_level_keeps_the_exp_and_moves_everything_a_level_up_does`,
   `a_gm_level_without_a_row_changes_nothing`, seen failing on `todo!()` first.
+- [12-26-2026] (21:30:00) On `feat/server-0114` (HOM-112): the real pack test
+  `every_group_a_piece_names_has_a_number_kept_for_pieces` guards the number rule by which 046
+  tells a piece's group from the layout's own.

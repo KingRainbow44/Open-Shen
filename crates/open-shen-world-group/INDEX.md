@@ -70,11 +70,12 @@ and the save parts.
   range. A home world registers no group of a big world scene and its login cleanup keeps their
   saves: those belong to the owner's big world task (official `getPersonalScene`).
 - `src/group/home.rs`: Home scene groups (official `SceneHomeBlockGroupComp`): `GroupOverride`,
-  `HomeGroups` on the scene (its whole group set), `reload_home_groups` (official
-  `reloadGroups`: every loaded group unloads, the set loads), `overridden` (official
+  `HomeGroups` on the scene (the groups its arrangement names), `is_piece_group` (numbers 1 to 10
+  of a scene; the higher ones are the layout's own and load with the scene), `reload_home_groups`
+  (official `reloadGroups`: all but the layout's own unload, the set loads), `overridden` (official
   `overrideGroupParam`: listed members posed, the rest moved by the centre, then each
   `pos_follow` member put on its leader's override position). A home scene's
-  reload reads its set, never the load mesh.
+  reload reads its set and the layout's groups, never the load mesh.
 - `src/group/mod.rs`: `Group`, `GroupKey`, `GroupOrigin` (`Pattern` for pattern groups),
   `GroupIndex` and `PatternGroupIndex` (pattern groups and each scene's last id) kept by hooks,
   `FromGroup`, `GroupMembers`,

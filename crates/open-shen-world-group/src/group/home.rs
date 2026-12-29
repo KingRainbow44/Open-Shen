@@ -1,4 +1,4 @@
-//! Home scene groups: only the set the arrangement names, posed by its pieces.
+//! Home scene groups: the layout's own, and those the arrangement names, posed by its pieces.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -10,7 +10,13 @@ use open_shen_world_scene::scene::SceneRoot;
 use tracing::debug;
 
 use crate::group::{GroupIndex, GroupOrigin};
-use crate::load::{GroupReload, UnloadReason, load_group, reload_scene, unload_group};
+use crate::load::{
+    GroupReload, UnloadReason, load_group, reload_scene, scene_groups, unload_group,
+};
+
+/// Group `420075000` is number 5000 of scene 2007.
+const GROUPS_PER_SCENE: u32 = 10_000;
+const LAST_PIECE_GROUP: u32 = 10;
 
 /// The override of a group from a home arrangement.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -23,18 +29,41 @@ pub struct GroupOverride {
     pub members: BTreeMap<ConfigId, (Vec3, Vec3)>,
 }
 
-/// On a home scene: also the scene's whole group set.
+/// On a home scene: the groups its arrangement names.
 #[derive(Component, Clone, Debug, Default, PartialEq)]
 pub struct HomeGroups(pub BTreeMap<GroupId, GroupOverride>);
 
-/// Groups load from `HomeGroups`, never around players.
+/// Groups load from `HomeGroups` and the layout, never around players.
 pub(crate) fn is_home_scene(world: &World, scene: Entity) -> bool {
     world
         .get::<SceneRoot>(scene)
         .is_some_and(|root| matches!(root.kind, SceneKind::HomeWorld | SceneKind::HomeRoom))
 }
 
-/// Reloads the home groups: every loaded group of the scene goes, then `set` loads.
+/// The groups of the layout itself, which stand whatever the owner places.
+///
+/// A dynamic one waits for whoever registers it.
+fn layout_groups(world: &World, scene: Entity) -> BTreeSet<GroupId> {
+    let Some(groups) = scene_groups(world, scene) else {
+        return BTreeSet::new();
+    };
+
+    groups
+        .entries
+        .values()
+        .filter(|(_, entry)| !entry.dynamic_load && !is_piece_group(entry.id))
+        .map(|(_, entry)| entry.id)
+        .collect()
+}
+
+/// Is the number one kept for a furniture piece, placed or not?
+pub fn is_piece_group(id: GroupId) -> bool {
+    id.0 % GROUPS_PER_SCENE <= LAST_PIECE_GROUP
+}
+
+/// Reloads the arrangement's groups: the loaded ones go, then `set` loads.
+///
+/// The layout's own stay, since a player may ride one of their gadgets.
 pub fn reload_home_groups(world: &mut World, scene: Entity, set: BTreeMap<GroupId, GroupOverride>) {
     let Ok(mut entity) = world.get_entity_mut(scene) else {
         return;
@@ -42,22 +71,24 @@ pub fn reload_home_groups(world: &mut World, scene: Entity, set: BTreeMap<GroupI
 
     entity.insert(HomeGroups(set));
 
+    let layout = layout_groups(world, scene);
     let loaded = world.resource::<GroupIndex>().of_scene(scene);
-    for (_, group) in loaded {
+    for (_, group) in loaded.into_iter().filter(|(id, _)| !layout.contains(id)) {
         unload_group(world, group, UnloadReason::Reloaded);
     }
 
     reload_scene(world, scene);
 }
 
-/// A home scene's reload: the set is what it wants.
+/// A home scene's reload: it wants the set and the layout's own groups.
 ///
 /// A copy still unloading reloads when done.
 pub(crate) fn reload_home(world: &mut World, scene: Entity) {
-    let wanted: BTreeSet<GroupId> = world
-        .get::<HomeGroups>(scene)
-        .map(|groups| groups.0.keys().copied().collect())
-        .unwrap_or_default();
+    let mut wanted = layout_groups(world, scene);
+    if let Some(placed) = world.get::<HomeGroups>(scene) {
+        wanted.extend(placed.0.keys());
+    }
+
     let loaded: BTreeSet<GroupId> = world
         .resource::<GroupIndex>()
         .of_scene(scene)
@@ -187,6 +218,22 @@ regions = { { config_id = 5, shape = RegionShape.SPHERE, radius = 5,
 init_config = { suite = 1 }
 suites = { { gadgets = { 3, 4 }, rand_weight = 100 } }
 "#;
+
+    /// Number 5000 of its scene, as the fire balloon's.
+    const LAYOUT: u32 = 5000;
+
+    /// `GALLERY` as a piece's group 7, then as the layout's own.
+    fn home_with_layout() -> (Harness, Entity) {
+        let setup = Setup {
+            groups: &[(7, ENTRY, GALLERY), (LAYOUT, ENTRY, GALLERY)],
+            world: WorldKind::Home,
+            ..Setup::default()
+        };
+        let mut harness = Harness::new(setup);
+        let home = harness.home();
+
+        (harness, home)
+    }
 
     fn home() -> (Harness, Entity) {
         let setup = Setup {
@@ -330,6 +377,40 @@ suites = { { gadgets = { 3, 4 }, rand_weight = 100 } }
         assert_eq!(loaded(&harness, home), [7]);
         assert_eq!(gadget_pos(&harness, home, 3), board);
         assert_eq!(gadget_pos(&harness, home, 4), Vec3::new(490.0, 22.0, 500.0));
+    }
+
+    #[test]
+    fn a_home_scene_loads_its_layouts_groups_without_an_arrangement() {
+        let (mut harness, home) = home_with_layout();
+
+        harness.enter(OWNER, home, NEAR);
+        harness.tick();
+
+        assert_eq!(loaded(&harness, home), [LAYOUT]);
+        let group = harness.group(home, LAYOUT).unwrap();
+        let gadget = harness.member(group, MemberKind::Gadget, 3).unwrap();
+        let pos = harness.world.get::<Transform>(gadget).unwrap().pos;
+        assert_eq!(pos, Vec3::new(110.0, 10.0, 120.0));
+    }
+
+    #[test]
+    fn a_new_arrangement_leaves_the_layouts_groups_standing() {
+        let (mut harness, home) = home_with_layout();
+        harness.enter(OWNER, home, NEAR);
+        harness.tick();
+        let standing = harness.group(home, LAYOUT);
+
+        let set = BTreeMap::from([(GroupId(7), GroupOverride::default())]);
+        reload_home_groups(&mut harness.world, home, set);
+        harness.tick();
+        let with_piece = loaded(&harness, home);
+        reload_home_groups(&mut harness.world, home, BTreeMap::new());
+        harness.tick();
+
+        assert_eq!(with_piece, [7, LAYOUT]);
+        assert_eq!(loaded(&harness, home), [LAYOUT]);
+        assert!(standing.is_some());
+        assert_eq!(harness.group(home, LAYOUT), standing);
     }
 
     #[test]

@@ -864,11 +864,11 @@ the suites; `cleanBin` forgets the list. A change to `GroupMembers` dirties the 
 monster created or removed after a periodic save is saved again. A monster's `dropped_hp_percent` is not saved (049).
 
 Extra suites: `add_extra_suite` creates the suite's members and triggers without removing
-anything; `remove_extra_suite` removes members and triggers that no other active suite holds,
+anything, and the main suite added again forgets its `GroupRecords::dead` first, so a script brings
+back what it killed (one-offs stay away); `remove_extra_suite` removes members and triggers that no other active suite holds,
 silently; `kill_extra_suite` does the same with `RemoveMode::KillIfAlive` (die events raised, no
-drops), as official `Group::killExtraGroupSuite` kills only a `LIFE_ALIVE` creature, so an HP-less
-gadget stays in its group. Regions and NPCs leave silently in both, as official gives them a bare
-vision die. `go_to_suite` is the official rand-suite variant: when `n` is
+drops), which kills monsters and gadgets, those without HP too. Regions and NPCs leave silently in
+both, as official gives them a bare vision die. `go_to_suite` is the official rand-suite variant: when `n` is
 the current suite it drops and re-adds that suite's triggers and recreates its missing members;
 otherwise it is `set_suite(n, Keep)` without `GROUP_WILL_REFRESH`.
 
@@ -899,8 +899,8 @@ pub struct MemberBuilders {
     pub spawn: fn(&mut World, &SpawnSpec) -> Result<Entity, SpawnError>,
     pub revert: fn(&mut World, Entity, &GadgetScript) -> bool,
     pub remove: fn(&mut World, Entity, RemoveMode),
-    /// Whether `KillIfAlive` kills it; official kills only a `LIFE_ALIVE` creature with HP.
-    pub alive: fn(&World, Entity) -> bool,
+    /// Does `KillIfAlive` kill it? It does a gadget without HP, but never an NPC.
+    pub killable: fn(&World, Entity) -> bool,
     pub state: fn(&World, Entity) -> Option<u32>,
     pub set_state: fn(&mut World, Entity, u32),
     /// A monster route's point array and point id at a reach event index (049's route).
@@ -931,10 +931,10 @@ monster's or gadget's placeholder as 040's `GroupVisionType` before the builder 
 players whose vision type set holds it ever see the member (official `Group::createMonster`,
 `createGadget` and `createGatherGadget` pass the group's `vision_type` as the create param's
 `group_vision_type`; `createNpc` and `createRegion` do not). `RemoveMode::KillIfAlive` (`kill_extra_suite`, 053's
-`KillGroupEntity` policy path and monster list, `KillEntityByConfigId`, official's `LIFE_ALIVE`
-checks) is `Kill` for a member the builders' `alive` accepts and does nothing to any other, which
+`KillGroupEntity` policy path and monster list, `KillEntityByConfigId`) is a death for a member the
+builders' `killable` accepts, a gadget without HP included, and does nothing to any other, which
 stays in `GroupMembers`; a region never lives. `Kill` (053's `KillGroupEntity` gadget list) kills
-a member `alive` accepts; any other leaves with the builder's vision and no death, so no die
+a monster or a gadget with HP; any other leaves with the builder's vision and no death, so no die
 event and no dead or one-off record, as official lambda 6 gives a `LIFE_NONE` gadget only
 `VISION_DIE`. Official `Group::delEntity` also adds an init-suite monster or gadget to
 `deleted_entity_record_map_` on any removal; here 048's `gadget::record_left` records the
@@ -1299,7 +1299,7 @@ pub fn unregister_dynamic_group(world: &mut World, uid: Uid, scene: SceneId, gro
 Official `SceneHomeBlockGroupComp`: a home exterior or room loads no block group around its
 players (`onPlayerEyePosChange` and `getLoadGroupsWithinSight` do nothing), registers no dynamic
 group (`registerGroups` refused) and finds only loaded groups (`findGroup`). It loads the set
-052 hands it, each group with official `overrideGroupParam` poses:
+052 hands it, each group with official `overrideGroupParam` poses, and the layout's own groups:
 
 ```rust
 /// Official `GroupOverrideParam` from a home arrangement.
@@ -1309,16 +1309,25 @@ pub struct GroupOverride {
     /// Member config id to its pose (position, rotation).
     pub members: BTreeMap<ConfigId, (Vec3, Vec3)>,
 }
-/// On the scene entity: official `group_override_param_map_`, also the scene's group set.
+/// On the scene entity: official `group_override_param_map_`, the groups the arrangement names.
 #[derive(Component)]
 pub struct HomeGroups(pub BTreeMap<GroupId, GroupOverride>);
-/// Official `reloadGroups`: stores the set, unloads every loaded group, loads the set.
+/// Official `reloadGroups`: stores the set, unloads all but the layout's own, loads the set.
 pub fn reload_home_groups(world: &mut World, scene: Entity, set: BTreeMap<GroupId, GroupOverride>);
 /// The script a home group loads from: listed members posed, the rest moved by the centre.
 pub(crate) fn overridden(script: &GroupScript, entry_pos: Vec3, over: &GroupOverride) -> GroupScript;
+/// Is the number one kept for a furniture piece, placed or not?
+pub fn is_piece_group(id: GroupId) -> bool;
 ```
 
-A home scene's reload takes `HomeGroups`' keys as its wanted groups instead of the load mesh
+The layout's own groups are those of the scene's blocks whose number in the scene (`id % 10,000`)
+is above 10 and which are not `dynamic_load`. Numbers 1 to 10 belong to furniture pieces: every
+group a `sceneGroupMap` names has one of 1 to 8, and official 3.4's layouts hold no other. The
+layouts newer than 3.4 number theirs from 5000: 420075000 to 420075002 in scene 2007, 420085000 in
+2008. They load with the scene, with no arrangement needed (a layout never opened has none), and
+stay loaded as an arrangement changes, since a player may stand on or ride one of their gadgets.
+
+A home scene's reload takes these and `HomeGroups`' keys as its wanted groups instead of the load mesh
 (official home `isGroupValid` passes every group, and nothing replaces one); a group loading
 there with an entry in `HomeGroups` loads from `overridden`. A listed member takes both pose
 parts; an unlisted monster, NPC, gadget or region keeps its rotation. Points, garbage gadgets and
@@ -1820,7 +1829,7 @@ Unit tests, in the file they cover (hand-written chunks and structs in the real 
   `set_flow_suite_only_sets_the_suite_the_next_load_enters`,
   `add_extra_flow_suite_complete_spawns_disk_states_and_default_script_states`,
   `remove_extra_flow_suite_complete_spares_a_gadget_whose_state_moved_on`,
-  `kill_extra_flow_suite_kills_its_monsters_and_drops_its_triggers`,
+  `kill_extra_flow_suite_kills_its_members_and_drops_its_triggers`,
   `a_refresh_of_a_flow_group_enters_its_disk_and_raises_group_refresh`,
   `a_flow_group_refreshed_to_next_goes_back_to_its_init_suite`,
   `go_back_suite_returns_to_the_init_suite_and_refuses_random_or_endless_groups`.
@@ -2789,7 +2798,7 @@ In-game checks live in `docs/CATALOGUE.md` under the feature each proves:
 - [12-02-2026] On `fix/world-group-small-followups` (WLD-317): `KillGroupEntity`'s `kill_policy`
   path now removes each member through `remove_by_config` too, so a current-suite member that
   leaves without dying (a living gadget whose kill does not take) stays dead until a refresh.
-  Test `a_policy_kill_keeps_a_suite_gadget_leaving_without_a_death_dead` (script-world-gadget).
+  Test `a_policy_kill_keeps_a_suites_gadgets_dead_with_or_without_hp` (script-world-gadget).
   The leaving hook order stays open.
 - [12-02-2026] (22:22:09) Leaving hook order checked (`fix/world-group-leaving-hook-order`,
   WLD-317): no other `InfoHooks::leaving` hook (`vehicle::exit_all`, `fish_pool::on_leaving`,
@@ -2900,3 +2909,15 @@ In-game checks live in `docs/CATALOGUE.md` under the feature each proves:
   1009's torch groups 201052009 to 201052012, refreshed from another group, wait on such timers.
   `a_group_out_of_range_stays_loaded_until_its_timer_fired` seen failing first; the time axis and
   world mode tests passed before too and guard the limits. In-game: WLD-435, not run.
+- [12-26-2026] (17:40:00) On `feat/server-0114` (WLD-126, WLD-211): `RemoveMode::KillIfAlive` kills a
+  gadget without HP too, since the builders' `alive` hook, now `killable`, accepts it (053, same date).
+- [12-26-2026] (18:20:00) On `feat/server-0114`, review (WLD-126): `add_extra_suite` of the main suite
+  brings back its dead monsters and gadgets. Group 220147009's projectors need it: a wrong order kills
+  them and adds suite 1 again for the first one, 9001. Groups 220131003 and 250050001 add their main
+  suite right after killing it or once it is dead; 133003917, 133003918, 133007903, 133108126,
+  133213135, 240017004, 240511006 and 250016027 to 250016031 add theirs while its members stand or as
+  a quest starts. Official 3.4 forgets the deaths of any suite it adds; here an extra suite sharing a
+  dead member with the main one still leaves it away. Tests seen failing first. Not run in the game.
+- [12-26-2026] (21:30:00) On `feat/server-0114` (HOM-112): a home scene loads its layout's own groups
+  beside the arrangement's ("Home scene groups"), so the fire balloons of scene 2007 and the magnet
+  bridge of 2008 stand. Both new tests seen failing first. Not run in the game.

@@ -1,5 +1,6 @@
 use open_shen_resources::{Area, ResourcePack, ResourcesConfig};
 use open_shen_types::{GroupId, ItemId, SceneId, Vec3};
+use open_shen_world_group::is_piece_group;
 use open_shen_world_home::ArrangementFacts;
 use open_shen_world_home::arrangement::SceneArrangement;
 use open_shen_world_home::arrangement::validate::{furniture_needed, validate};
@@ -150,4 +151,17 @@ fn by_client<T>(data: &ResourcePack, v72: T, v73: T) -> T {
         "v73" => v73,
         other => panic!("no expected rows for the {other} client"),
     }
+}
+
+#[test]
+fn every_group_a_piece_names_has_a_number_kept_for_pieces() {
+    let Some(data) = real_pack() else {
+        return;
+    };
+
+    let pieces = data.home().furniture_groups.values();
+    let mut named = pieces.flat_map(|piece| piece.scene_groups.values());
+
+    assert!(named.all(|group| is_piece_group(*group)));
+    assert!(!is_piece_group(GroupId(420_075_000)));
 }

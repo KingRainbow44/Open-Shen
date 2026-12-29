@@ -43,7 +43,7 @@ pub use group::dynamic::{
     register_dynamic_group, remove_pattern_group, unregister_daily_task_groups,
     unregister_dynamic_group,
 };
-pub use group::home::{GroupOverride, HomeGroups, reload_home_groups};
+pub use group::home::{GroupOverride, HomeGroups, is_piece_group, reload_home_groups};
 pub use group::variable::{
     change_temp_value, change_variable, create_variable, is_logic_state, set_temp_value,
     set_variable, temp_value, variable,
