@@ -12,6 +12,7 @@ use open_shen_types::{ItemId, Retcode, Uid};
 
 use crate::config::{SlotTag, WidgetConfig};
 use crate::kind::WidgetKind;
+use crate::state::WidgetState;
 use crate::use_plan::WidgetEffect;
 use crate::widgets::{attach_group, light_stone, weather_wizard};
 use crate::{ApplyWidgetEffect, LightStoneSlotChanged, WidgetSlotsChanged, send_to};
@@ -192,6 +193,30 @@ pub(crate) fn on_spawned(world: &mut World, player: Entity) {
             request(world, ApplyWidgetEffect { uid, effect });
         }
     }
+
+    for effect in background_effects(world, player, &data) {
+        request(world, ApplyWidgetEffect { uid, effect });
+    }
+}
+
+/// The groups of the background widgets left on.
+fn background_effects(world: &World, player: Entity, data: &ResourcePack) -> Vec<WidgetEffect> {
+    let Some(state) = world.get::<WidgetState>(player) else {
+        return Vec::new();
+    };
+    let configs = state
+        .backgrounds
+        .iter()
+        .filter_map(|&material| WidgetConfig::find(data, material));
+
+    configs
+        .filter_map(|config| {
+            Some(WidgetEffect::AttachAbility {
+                group: config.ability_group?,
+                scope: config.ability_scope,
+            })
+        })
+        .collect()
 }
 
 /// The light stone going on or off the action panel, for the seam to finish.
@@ -590,6 +615,24 @@ mod tests {
         };
 
         assert_eq!(harness.effects(), [feather, seelie]);
+    }
+
+    #[test]
+    fn a_background_widget_left_on_gets_its_group_back_when_the_player_spawns() {
+        let mut harness = Harness::new();
+        let state = WidgetState {
+            backgrounds: [BACKGROUND].into(),
+            ..WidgetState::default()
+        };
+        harness.world.entity_mut(harness.player).insert(state);
+
+        harness.spawned();
+
+        let attach = WidgetEffect::AttachAbility {
+            group: BACKGROUND_ABILITY.to_owned(),
+            scope: AbilityScope::NoneFilter,
+        };
+        assert_eq!(harness.effects(), [attach]);
     }
 
     #[test]

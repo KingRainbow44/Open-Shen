@@ -2495,9 +2495,13 @@ public static class Packets
     public static readonly Packet WinterCampSetWishListRsp = new("winter_camp_set_wish_list_rsp", 1642);
     public static readonly Packet WinterCampStageInfoChangeNotify = new("winter_camp_stage_info_change_notify", 1643);
     public static readonly Packet WinterCampTriathlonSettleNotify = new("winter_camp_triathlon_settle_notify", 1644);
+    public static readonly Packet WispCageClosePageReq = new("wisp_cage_close_page_req", 2532);
+    public static readonly Packet WispCageClosePageRsp = new("wisp_cage_close_page_rsp", 2533);
     public static readonly Packet WispCageDataNotify = new("wisp_cage_data_notify", 2344);
     public static readonly Packet WispCageDeliverItemReq = new("wisp_cage_deliver_item_req", 2345);
     public static readonly Packet WispCageDeliverItemRsp = new("wisp_cage_deliver_item_rsp", 2346);
+    public static readonly Packet WispCageDiscardReq = new("wisp_cage_discard_req", 2530);
+    public static readonly Packet WispCageDiscardRsp = new("wisp_cage_discard_rsp", 2531);
     public static readonly Packet WispCageTakeRewardReq = new("wisp_cage_take_reward_req", 2347);
     public static readonly Packet WispCageTakeRewardRsp = new("wisp_cage_take_reward_rsp", 2348);
     public static readonly Packet WitchNicoleRoomInfoNotify = new("witch_nicole_room_info_notify", 2349);

@@ -11,10 +11,13 @@ mod place;
 mod seeker;
 mod sorush;
 mod tea_table;
+#[cfg(test)]
+mod testing;
 #[cfg(feature = "feature-exploration")]
 mod toy_crystal;
 #[cfg(feature = "feature-activity")]
 mod treasure_detector;
+mod wisp_cage;
 
 pub(crate) use capture::avatar::settle as settle_avatar_catch;
 pub(crate) use capture::capture_by_console;
@@ -79,6 +82,7 @@ pub(super) fn register(r: &mut Registrar) {
     r.on_request(hit_tree::on_quick_hit_tree);
     miracle_ring::register(r);
     sorush::register(r);
+    wisp_cage::register(r);
     r.on_intent(apply_widget_effect);
     r.on_event(left_scene);
     r.on_event(detect::gathered);
@@ -314,7 +318,11 @@ fn do_bag(world: &mut World, ctx: &HandlerCtx, req: &WidgetDoBagReq) -> Result<(
     let cx = context(world, ctx.player, ctx.uid, &permissions);
     let plan = check_bag_use(world, ctx.player, req, &cx)?;
     let material_id = plan.material;
-    use_widget(world, ctx.player, ctx.uid, plan)?;
+    if plan.kind == WidgetKind::WispCage {
+        wisp_cage::place(world, ctx, cx.in_own_world, plan)?;
+    } else {
+        use_widget(world, ctx.player, ctx.uid, plan)?;
+    }
 
     super::quest::raise(world, ctx.player, QuestTrigger::UseWidget { material_id });
 

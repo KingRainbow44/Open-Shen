@@ -1,22 +1,23 @@
-//! The `feature-widget/widget`, `feature-widget/fireworks` and `feature-widget/miracle-ring` parts.
+//! The four `feature-widget/` save parts.
 
 use open_shen_ecs::prelude::*;
 use open_shen_protobuf::Message;
 use open_shen_resources::MiracleTag;
-use open_shen_types::{ItemId, SceneId, UnixMillis, Vec3};
+use open_shen_types::{ItemCount, ItemId, SceneId, UnixMillis, Vec3};
 
 use crate::config::CdGroupId;
 use crate::cooldown::{CooldownEntry, Cooldowns, UseOutcome};
 use crate::proto::{
     AnchorPointBin, CooldownBin, DetectorHintBin, FireworksCompBin, FireworksLaunchSchemeBin,
     FireworksParamBin, FireworksReformBin, MiracleRingCompBin, MiracleRingDropBin, VectorBin,
-    WidgetCompBin,
+    WidgetCompBin, WispCageCompBin,
 };
 use crate::slot::WidgetSlots;
 use crate::state::{AnchorPoint, DetectorHint, WidgetState};
 use crate::widgets::capture::avatar_net::AvatarNets;
 use crate::widgets::fireworks::{Fireworks, FireworksParam, LaunchScheme};
 use crate::widgets::miracle_ring::MiracleRing;
+use crate::widgets::wisp_cage::{PlacedCage, WispCage};
 
 pub const WIDGET: PersistEntry = PersistEntry {
     tag: "feature-widget/widget",
@@ -51,6 +52,17 @@ pub const MIRACLE_RING: PersistEntry = PersistEntry {
     changed: |cx| changed_on_root::<MiracleRing>(cx),
     save: save_miracle_ring,
     load: load_miracle_ring,
+};
+
+/// Its own part, as an older server drops the fields it doesn't know of the widget part.
+pub const WISP_CAGE: PersistEntry = PersistEntry {
+    tag: "feature-widget/wisp-cage",
+    scope: PersistScope::Player,
+    schema: SchemaVersion(1),
+    steps: &[],
+    changed: |cx| changed_on_root::<WispCage>(cx),
+    save: save_wisp_cage,
+    load: load_wisp_cage,
 };
 
 fn save_widget(cx: &SaveCx, out: &mut Vec<u8>) -> Result<(), PartError> {
@@ -96,6 +108,21 @@ fn save_miracle_ring(cx: &SaveCx, out: &mut Vec<u8>) -> Result<(), PartError> {
 fn load_miracle_ring(cx: &mut LoadCx, bytes: &[u8]) -> Result<(), PartError> {
     let root = cx.root();
     let loaded = miracle_ring_from_bin(MiracleRingCompBin::decode(bytes)?);
+    cx.world().entity_mut(root).insert(loaded);
+
+    Ok(())
+}
+
+fn save_wisp_cage(cx: &SaveCx, out: &mut Vec<u8>) -> Result<(), PartError> {
+    let cage = cx.root().get::<WispCage>().cloned().unwrap_or_default();
+    wisp_cage_to_bin(&cage).encode(out);
+
+    Ok(())
+}
+
+fn load_wisp_cage(cx: &mut LoadCx, bytes: &[u8]) -> Result<(), PartError> {
+    let root = cx.root();
+    let loaded = wisp_cage_from_bin(WispCageCompBin::decode(bytes)?);
     cx.world().entity_mut(root).insert(loaded);
 
     Ok(())
@@ -160,6 +187,46 @@ fn hint_from_bin(bin: DetectorHintBin) -> (ItemId, DetectorHint) {
         config: bin.config_id,
     };
     (ItemId(bin.material_id), hint)
+}
+
+/// An unfed trap is left out: it goes with its owner.
+fn wisp_cage_to_bin(cage: &WispCage) -> WispCageCompBin {
+    let last_ores = cage.last_ores.iter().map(|ore| (ore.item.0, ore.count));
+    let bin = WispCageCompBin {
+        last_ores: last_ores.collect(),
+        ..WispCageCompBin::default()
+    };
+    let Some((placed, full_at)) = cage
+        .placed
+        .and_then(|placed| Some((placed, placed.full_at?)))
+    else {
+        return bin;
+    };
+
+    WispCageCompBin {
+        scene_id: placed.scene.0,
+        pos: Some(vector_to_bin(placed.pos)),
+        rot: Some(vector_to_bin(placed.rot)),
+        full_at_ms: full_at.0,
+        ..bin
+    }
+}
+
+fn wisp_cage_from_bin(bin: WispCageCompBin) -> WispCage {
+    let last_ores = bin.last_ores.into_iter();
+    let placed = PlacedCage {
+        scene: SceneId(bin.scene_id),
+        pos: vector_from_bin(bin.pos),
+        rot: vector_from_bin(bin.rot),
+        full_at: Some(UnixMillis(bin.full_at_ms)),
+    };
+
+    WispCage {
+        placed: (bin.full_at_ms != 0).then_some(placed),
+        last_ores: last_ores
+            .map(|(item, count)| ItemCount { item: ItemId(item), count })
+            .collect(),
+    }
 }
 
 fn millis(at: Option<UnixMillis>) -> u64 {
@@ -415,6 +482,43 @@ mod tests {
         let loaded = widget_from_bin(WidgetCompBin::decode(&bytes[..]).unwrap());
 
         assert_eq!(loaded, (slots, cd, state));
+    }
+
+    #[test]
+    fn a_running_trap_round_trips_under_its_own_tag() {
+        let running = PlacedCage {
+            scene: SceneId(3),
+            pos: Vec3::new(4.0, 5.0, 6.0),
+            rot: Vec3::new(0.0, 90.0, 0.0),
+            full_at: Some(UnixMillis(8_000)),
+        };
+        let cage = WispCage {
+            placed: Some(running),
+            last_ores: vec![ItemCount { item: ItemId(101001), count: 30 }],
+        };
+
+        let mut bytes = Vec::new();
+        wisp_cage_to_bin(&cage).encode(&mut bytes);
+        let loaded = wisp_cage_from_bin(WispCageCompBin::decode(&bytes[..]).unwrap());
+
+        assert_eq!(loaded, cage);
+        assert_ne!(WISP_CAGE.tag, WIDGET.tag);
+    }
+
+    #[test]
+    fn a_trap_without_ore_is_not_saved_but_the_ore_it_last_took_is() {
+        let unfed = PlacedCage {
+            scene: SceneId(3),
+            pos: Vec3::ZERO,
+            rot: Vec3::ZERO,
+            full_at: None,
+        };
+        let last_ores = vec![ItemCount { item: ItemId(101001), count: 30 }];
+        let cage = WispCage { placed: Some(unfed), last_ores: last_ores.clone() };
+
+        let loaded = wisp_cage_from_bin(wisp_cage_to_bin(&cage));
+
+        assert_eq!(loaded, WispCage { placed: None, last_ores });
     }
 
     #[test]

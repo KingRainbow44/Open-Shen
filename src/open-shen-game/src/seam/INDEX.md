@@ -690,7 +690,8 @@ and info hooks, and the moderation callout.
   player-core's `LoggedIn`, world-gadget's `reset_env_animal_zones` (official
   `SceneEnvAnimalComp::fromBin`'s day check). With world-gadget, `CreateVehicleReq` (official
   `onCreateVehicleReq`: the point unlocked on the world
-  owner's record, else `VEHICLE_POINT_NOT_UNLOCK`, then the point's config and world-gadget's
+  owner's record, else `VEHICLE_POINT_NOT_UNLOCK`, then the point's config, whose `vehicleGadgetId`
+  is the one vehicle it calls, and world-gadget's
   `check_create`, `create_player_vehicle` and `start_create_cooldown`).
 - `scene/pathfinding.rs`: The `PathfindingEnterSceneReq` and `ToTheMoonEnterSceneReq` handlers, both
   answering `SUCC` with no nav data loaded, and `QueryPathReq` and `ToTheMoonQueryPathReq`,
@@ -886,6 +887,7 @@ and info hooks, and the moderation callout.
   `get_off` needs neither slot nor area, and `end_where_forbidden` ends the flight once her widget is
   put away or found inactive.
 - `widget/tea_table.rs`: Sandrone's tea table, ended a second after a party's seating step finishes.
+- `widget/testing.rs`: Test-only: `field_avatar` puts the host's current avatar in their scene.
 - `widget/toy_crystal.rs`: With feature-exploration, the crystal toy's quick use (official
   `WidgetToyCrystal::onQuickUse`): feature-widget's `check_energy` on its meter's value, the
   energy left set through feature-exploration's `set_var` (a refusal is
@@ -896,3 +898,10 @@ and info hooks, and the moderation callout.
   `gadgetDuration` wall timer; `kill` (official `killTreasureDetectorEntity`) deletes it and
   cancels the timer, run by the next use, the timer, the detector leaving the quick-use slot
   (`WidgetSlotsChanged`) and the player leaving the world.
+- `widget/wisp_cage.rs`: The Crystalfly Trap: `place` (own world, one trap, replacing one without ore),
+  `WispCageDeliverItemReq` (the ore paid, state 201 and the time it is full), both `FEATURE_CLOSED`
+  for a 7.2 client, whose protocol lacks `WispCageTakeRewardReq` (the cores granted, once they fit,
+  and the trap back at state 0 for more ore), `WispCageDiscardReq`, `WispCageClosePageReq` (plain
+  success) and `WispCageDataNotify` on each change and at login. A trap without ore goes with its
+  scene or past `distanceDestroyDistance`; a running one stands again on `TransferFinished` in the
+  own world.

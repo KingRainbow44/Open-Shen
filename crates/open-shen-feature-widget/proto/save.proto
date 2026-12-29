@@ -86,3 +86,13 @@ message MiracleRingDropBin {
   uint32 tag = 1;
   uint32 count = 2;
 }
+
+// The `feature-widget/wisp-cage` part: a trap with ore in it, `full_at_ms` being 0 without one,
+// and the ore it last took.
+message WispCageCompBin {
+  uint32 scene_id = 1;
+  VectorBin pos = 2;
+  VectorBin rot = 3;
+  uint64 full_at_ms = 4;
+  map<uint32, uint32> last_ores = 5;
+}

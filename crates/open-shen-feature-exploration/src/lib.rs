@@ -19,7 +19,6 @@ mod reward;
 #[cfg(test)]
 mod testing;
 mod watchers;
-mod wisp_cage;
 
 use open_shen_ecs::prelude::*;
 use open_shen_player_core::event::PlayerEvent;
@@ -161,7 +160,6 @@ fn build(registrar: &mut Registrar) {
     registrar.on_request(investigation::on_take_reward);
     registrar.on_request(investigation::on_take_target_reward);
     registrar.on_request(open_world::region_search::on_take_reward);
-    registrar.on_request(wisp_cage::on_deliver_item);
     registrar.on_request(intelligence_scan::on_scan);
     registrar.on_notify(open_world::blossom::on_open_guide);
     registrar.on_notify(investigation::on_mark_target_monster);

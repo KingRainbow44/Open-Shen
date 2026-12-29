@@ -176,7 +176,7 @@ mod tests {
     use open_shen_proto::Packet;
     use open_shen_proto::game::{
         ActionReasonType, QuickUseWidgetReq, QuickUseWidgetRsp, SetWidgetSlotReq, Vector,
-        VehicleInteractRsp, VehicleInteractType, VisionType, WidgetSlotOp, WidgetSorushInfo,
+        VehicleInteractRsp, VehicleInteractType, WidgetSlotOp, WidgetSorushInfo,
         quick_use_widget_req,
     };
     use open_shen_resources::{
@@ -184,20 +184,14 @@ mod tests {
         VehicleConfig, VehicleStamina, WidgetBusinessType, WidgetOccupyTag, WidgetRow,
         WidgetTables,
     };
-    use open_shen_types::{
-        AvatarId, DungeonId, EntityCategory, EntityId, Guid, ItemCount, ItemId, ItemType, SceneId,
-        Vec3,
-    };
+    use open_shen_types::{DungeonId, ItemCount, ItemId, ItemType, SceneId, Vec3};
     use open_shen_world_dungeon::def::DungeonKind;
     use open_shen_world_gadget::Vehicle;
-    use open_shen_world_scene::aoi::Visibility;
     use open_shen_world_scene::area::CurrentArea;
-    use open_shen_world_scene::authority::AuthorityRule;
-    use open_shen_world_scene::entity::{SpawnId, SpawnSpec, VisionContext, spawn_entities};
     use open_shen_world_scene::ids::AreaId;
     use open_shen_world_scene::kind::SceneKind;
-    use open_shen_world_scene::team::{CurrentAvatar, OnField};
 
+    use super::super::testing::field_avatar;
     use super::*;
     use crate::coop::testing::{self, HOST, NOW};
     use crate::runtime::testing::{fixture_pack, scene_three_preset};
@@ -301,7 +295,11 @@ mod tests {
                 .new_world(&init, &|world| preset.insert(world))
                 .world;
             let player = testing::player(&mut world, &registry, HOST, SceneKind::BigWorld);
-            field_avatar(&mut world, player);
+            field_avatar(
+                &mut world,
+                player,
+                Transform { pos: STANDS_AT, rot: FACING },
+            );
             world.insert_resource(WidgetPlaceRead(place));
             world.insert_resource(InHerArea(true));
 
@@ -388,28 +386,6 @@ mod tests {
             })
             .collect()
         }
-    }
-
-    fn field_avatar(world: &mut World, player: Entity) {
-        let scene = world.get::<ScenePresence>(player).unwrap().scene;
-        let avatar = spawn_object(world, player, Guid::new(HOST, 1)).unwrap();
-        world
-            .entity_mut(avatar)
-            .insert(Avatar { avatar_id: AvatarId(10_000_007) });
-        let spec = SpawnSpec {
-            scene,
-            category: EntityCategory::Avatar,
-            transform: Transform { pos: STANDS_AT, rot: FACING },
-            visibility: Visibility::Always,
-            authority: AuthorityRule::Owner(HOST),
-            id: SpawnId::Allocate,
-        };
-        let meet = VisionContext { kind: VisionType::MEET, param: 0 };
-        spawn_entities(world, vec![(Some(avatar), spec)], meet).unwrap();
-        let weapon_id = EntityId::new(EntityCategory::Weapon, 1).unwrap();
-        world
-            .entity_mut(avatar)
-            .insert((OnField { slot: 0, weapon_id }, CurrentAvatar));
     }
 
     fn vector(at: Vec3) -> Vector {

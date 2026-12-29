@@ -10,3 +10,4 @@ pub mod seeker;
 pub mod sorush;
 pub mod toy_crystal;
 pub mod weather_wizard;
+pub mod wisp_cage;

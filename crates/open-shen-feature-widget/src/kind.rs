@@ -34,6 +34,8 @@ pub enum WidgetKind {
     Background,
     FireworksLauncher,
     Sorush,
+    /// The Crystalfly Trap, placed from the bag alone.
+    WispCage,
     /// Activity-only kinds such as the miracle ring and water sprite: answered, never built.
     Activity,
 }
@@ -87,8 +89,11 @@ const RECOVERED_TYPES: &[(&str, &str)] = &[
     ("MGNMPOBMBOD", "ConfigWidgetSorush"),
     ("MIHPFGFBMEC", "ConfigWidgetToyTakePhoto"),
     ("MJDPJJBINAD", "ConfigWidgetToyAnchorPoint"),
+    ("NBCLJEHMLFN", "ConfigWidgetToyWispCage"),
+    ("NOAMDEHLMDJ", "ConfigWidgetToyWindFieldItem"),
     ("OGGDFHPOGDO", "ConfigWidgetFireworksLauncher"),
     ("OPDOKGCHLGG", "ConfigWidgetToyLunchBox"),
+    ("PIFIPONNLFD", "ConfigWidgetToyZoomLens"),
     ("PJONBJIKAPC", "ConfigWidgetLightStone"),
     ("PMAMJFPOLLE", "ConfigWidgetToyOpenPage"),
 ];
@@ -121,13 +126,15 @@ pub fn kind_of_type(name: &str) -> Option<WidgetKind> {
         // 3.4 has no attach avatar class: the generator took its rows.
         "AbilityGroupGenerator" | "AttachAvatar" => WidgetKind::AbilityGroupGenerator,
         "UseAttachAbilityGroup" | "UseAttachAbilityGroupToy" => WidgetKind::AttachAbilityGroup,
-        "UseAttachAbilityTrigger" => WidgetKind::UseAttachAbilityTrigger,
+        // The wind generator only adds a check of its own on the client, that you glide.
+        "UseAttachAbilityTrigger" | "WindFieldItem" => WidgetKind::UseAttachAbilityTrigger,
         "Feather" => WidgetKind::ThunderBirdFeather,
         "WeatherWizard" => WidgetKind::WeatherWizard,
-        // Fishing is a background widget with its own type index only.
-        "Background" | "Fishing" => WidgetKind::Background,
+        // Fishing and the zoom lens are background widgets with fields of their own only.
+        "Background" | "Fishing" | "ZoomLens" => WidgetKind::Background,
         "FireworksLauncher" => WidgetKind::FireworksLauncher,
         "Sorush" => WidgetKind::Sorush,
+        "WispCage" => WidgetKind::WispCage,
         "ActivityGacha" | "AranaraController" | "CoinCollect" | "DigScanner"
         | "RockBoardDetector" | "MiracleRing" | "WaterSprite" | "WaterSpriteToy" => {
             WidgetKind::Activity
@@ -330,6 +337,18 @@ mod tests {
     }
 
     #[test]
+    fn the_three_gadgets_of_fontaine_take_the_kind_their_client_class_extends() {
+        let trap = row(220088, "NBCLJEHMLFN", None);
+        let wind_generator = row(220089, "NOAMDEHLMDJ", None);
+        let zoom_lens = row(220093, "PIFIPONNLFD", None);
+
+        let trigger = Some(WidgetKind::UseAttachAbilityTrigger);
+        assert_eq!(kind_of(&trap), Some(WidgetKind::WispCage));
+        assert_eq!(kind_of(&wind_generator), trigger);
+        assert_eq!(kind_of(&zoom_lens), Some(WidgetKind::Background));
+    }
+
+    #[test]
     fn a_class_that_builds_no_widget_has_no_kind() {
         let blessing = row(220019, "JPOOPJPKPOC", None);
 
@@ -367,7 +386,7 @@ mod tests {
 
     #[test]
     fn a_material_with_no_known_kind_has_no_kind() {
-        let obfuscated = row(220093, "PIFIPONNLFD", None);
+        let obfuscated = row(220085, "DCFACFHKPJE", None);
         let unknown_class = row(220019, "JPOOPJPKPOC", Some("ConfigWidgetBlessingCamera"));
         let tables: WidgetTables = [obfuscated.clone(), unknown_class.clone()]
             .into_iter()
@@ -380,6 +399,6 @@ mod tests {
 
         assert_eq!(kind_of(&obfuscated), None);
         assert_eq!(kind_of(&unknown_class), None);
-        assert_eq!(unresolved(&tables), [ItemId(220019), ItemId(220093)]);
+        assert_eq!(unresolved(&tables), [ItemId(220019), ItemId(220085)]);
     }
 }

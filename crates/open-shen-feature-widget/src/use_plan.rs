@@ -89,6 +89,12 @@ pub enum WidgetEffect {
         pos: Vec3,
         rot: Vec3,
     },
+    /// The Crystalfly Trap, which the seam puts in place of an unfed one.
+    PlaceWispCage {
+        gadget: GadgetId,
+        pos: Vec3,
+        rot: Vec3,
+    },
     /// The client's entity id, which the seam checks names the player's own widget gadget.
     RetractGadget {
         entity_id: u32,
@@ -268,6 +274,7 @@ pub fn check_bag_use(
             | WidgetKind::Bonfire
             | WidgetKind::AddBuffToy
             | WidgetKind::GadgetCreator
+            | WidgetKind::WispCage
     );
     if !used_from_the_bag {
         return Err(Retcode::FAIL);
@@ -465,6 +472,13 @@ pub fn effect_of(
         (WidgetKind::GadgetCreator, UseParam::Creator { op, entity_id, pos, rot }) => {
             creator_effect(config, op, entity_id, pos, rot)?
         }
+        (WidgetKind::WispCage, UseParam::Creator { op: CreatorOp::Create, pos, rot, .. }) => {
+            WidgetEffect::PlaceWispCage {
+                gadget: config.gadget.ok_or(Retcode::NOT_FOUND_CONFIG)?,
+                pos,
+                rot,
+            }
+        }
         (WidgetKind::Sorush, UseParam::Sorush(SorushAsk::Board { pos, rot })) => {
             WidgetEffect::BoardVehicle {
                 gadget: config.gadget.ok_or(Retcode::NOT_FOUND_CONFIG)?,
@@ -490,7 +504,8 @@ pub fn effect_of(
             | WidgetKind::ScanCamera
             | WidgetKind::WeatherWizard
             | WidgetKind::Background
-            | WidgetKind::FireworksLauncher,
+            | WidgetKind::FireworksLauncher
+            | WidgetKind::WispCage,
             _,
         ) => return Err(Retcode::FAIL),
     };
@@ -1077,6 +1092,29 @@ mod tests {
 
         let again = check_bag(&harness, &req);
         assert_eq!(again.err(), Some(Retcode::ITEM_IN_COOLDOWN));
+    }
+
+    #[test]
+    fn the_crystalfly_trap_is_placed_from_the_bag_and_only_ever_created() {
+        let mut harness = Harness::new();
+        harness.give(TRAP, 1);
+        let place = bag_creator(WidgetCreatorOpType::NONE, 0, AVATAR_POS);
+        let retract = bag_creator(WidgetCreatorOpType::RETRACT, 9, AVATAR_POS);
+        let of_trap = |req| WidgetDoBagReq { material_id: TRAP.0, ..req };
+
+        let plan = check_bag(&harness, &of_trap(place)).unwrap();
+        let retracted = check_bag(&harness, &of_trap(retract));
+
+        assert_eq!(
+            plan.effect,
+            WidgetEffect::PlaceWispCage {
+                gadget: TRAP_GADGET,
+                pos: AVATAR_POS,
+                rot: AVATAR_ROT,
+            }
+        );
+        assert_eq!(plan.group, CdGroupId(TRAP_GROUP));
+        assert_eq!(retracted.err(), Some(Retcode::FAIL));
     }
 
     #[test]

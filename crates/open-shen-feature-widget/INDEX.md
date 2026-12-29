@@ -14,7 +14,7 @@ and fireworks.
 - `build.rs`: `InternalBuild` over `proto/` into package `open_shen.feature_widget`.
 - `proto/save.proto`: Save messages `WidgetCompBin` (with the armed capture skills and the
   avatar net's week),
-  `MiracleRingCompBin` and `MiracleRingDropBin`,
+  `MiracleRingCompBin` and `MiracleRingDropBin`, `WispCageCompBin`,
   `CooldownBin`, `AnchorPointBin`, `DetectorHintBin` (with its scene), `VectorBin`,
   `FireworksCompBin` and its reform, scheme and param messages; pinned by `proto/schema.lock`.
 - `src/config.rs`: `WidgetConfig` from a `WidgetRow`, `CdGroupId`, `ConsumeMode`, `SlotTag`,
@@ -32,7 +32,7 @@ and fireworks.
   `ChangeWidgetBackgroundActiveStateReq` (`change_background`), `SetWidgetSettingReq`
   (`FEATURE_CLOSED`, no settings kept), the login burst's `AllWidgetDataNotify`.
 - `src/kind.rs`: `WidgetKind`, `miracle_ring` (its row by class), `is_water_sprite` (by class,
-  for 069's region search ability check), `kind_of_type` (the 25 recovered
+  for 069's region search ability check), `kind_of_type` (the recovered
   7.2 `$type`s in `RECOVERED_TYPES`, 3.4 `ConfigWidgetToy*` and legacy `ConfigWidget*` class names;
   legacy `AttachAvatar` is `AbilityGroupGenerator`, `AdeptiAbode` and 7.2's teapot `$type`
   `DIKGGOAFEFN` are `GadgetCreator`), `kind_of` (recovered `$type` first, then the legacy name; a
@@ -41,8 +41,8 @@ and fireworks.
 - `src/lib.rs`: `PLUGIN` (`feature-widget`), the burst ranks `RANK_WIDGET` and `RANK_FIREWORKS`,
   the `WidgetSlotsChanged`, `LightStoneSlotChanged` and `AnchorPointsExpired` events, the
   `ApplyWidgetEffect` intent.
-- `src/persist.rs`: The `feature-widget/widget`, `feature-widget/fireworks` and
-  `feature-widget/miracle-ring` save parts.
+- `src/persist.rs`: The `feature-widget/widget`, `feature-widget/fireworks`,
+  `feature-widget/miracle-ring` and `feature-widget/wisp-cage` save parts.
 - `src/proto.rs`: The generated save messages and the schema lock test.
 - `src/report.rs`: `report` (official `onClientReport`, by the material's own kind: collector
   points for the slotted, owned collector, a detector's or light stone's hint clear, the weather
@@ -65,14 +65,14 @@ and fireworks.
   ability trigger's or quick hit tree's the quick-use slot, through `ApplyWidgetEffect`; a toggled attach group comes
   off with its widget; the light stone entering or leaving quick use emits
   `LightStoneSlotChanged`), `on_spawned` (official `onLogin`: each slot's group again in each
-  world, a slotted light stone's included),
+  world, a slotted light stone's and each background widget left on included),
   `slot_list` (each slot's `is_active` from `slot::active::shown_active`).
 - `src/state.rs`: `WidgetState` (with the quick hit tree's unsaved armed flag), `AnchorPoint`,
   `DetectorHint`.
 - `src/testing.rs`: Test-only widget rows, two capture rows and `Harness` over a hand-built pack,
   with spawn hooks, a clock that fires timers, and the recorded effects and expired anchors.
-- `src/use_plan.rs`: `check_quick_use`, `check_bag_use` (anchor point, bonfire, buff toy and
-  gadget creator only), `effect_of`, `apply_use` (toggles an attach group; a feather or trigger
+- `src/use_plan.rs`: `check_quick_use`, `check_bag_use` (anchor point, bonfire, buff toy,
+  gadget creator and Crystalfly Trap only), `effect_of`, `apply_use` (toggles an attach group; a feather or trigger
   only starts its group, a quick hit tree also arms its tree request), `on_detect_failed`, `WidgetUsePlan`, `WidgetEffect`, `Retract`, `CreatorOp`, `UseParam`, `UseContext` (scene, current avatar position
   and rotation, own world, permissions); an anchor point needs the own world, goes at the
   avatar without the group cooldown, and its id rides on the `SpawnGadget` effect; a gadget
@@ -144,8 +144,11 @@ and fireworks.
 - `src/widgets/weather_wizard.rs`: The slotted weather wizard sets its gadget chain level as the
   team entity's `levelSGVKey` (`WidgetEffect::SetTeamGlobalValue`) when slotted, on its chain's
   level change and through `refresh` after a scene entry, which also sends its shield.
+- `src/widgets/wisp_cage.rs`: The Crystalfly Trap: `WispCage` (the placed trap, saved once ore runs
+  it, and the ore it last took), its state at a time, `check_ores` (no more than it needs) and the
+  client's `WispCageData`.
 - `tests/pack.rs`: Skipped unless `OPEN_SHEN_TEST_PACK` names a pack: the 7.2 widget and
-  cooldown group counts, the 118 kinds the names resolve, the 18 fireworks
+  cooldown group counts, the 121 kinds the names resolve, the 18 fireworks
   and four launch rows, 220029's second group, the gadget builder's config, the Sumeru detector and capture nets left without a kind, the glasses 220133 in quick use with no kind, the teapot 220026's
   kind, row and gadget config, the quick hit tree's reach and tree limit, the miracle ring's rules
-  and its 349 value and 6 drop rows.
+  and its 349 value and 6 drop rows, the Crystalfly Trap's ores, time and cores.

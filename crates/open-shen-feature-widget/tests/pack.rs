@@ -6,7 +6,7 @@ use open_shen_feature_widget::kind::{self, WidgetKind};
 use open_shen_feature_widget::widgets::capture;
 use open_shen_feature_widget::widgets::miracle_ring::RingRules;
 use open_shen_resources::{Area, FireworksLaunchParam, MiracleTag, ResourcePack, ResourcesConfig};
-use open_shen_types::{DropId, GadgetId, ItemId, MonsterId};
+use open_shen_types::{DropId, GadgetId, ItemCount, ItemId, MonsterId};
 
 fn real_pack() -> Option<ResourcePack> {
     let Some(pack) = std::env::var_os("OPEN_SHEN_TEST_PACK") else {
@@ -16,7 +16,7 @@ fn real_pack() -> Option<ResourcePack> {
 
     let config = ResourcesConfig { path: pack.into() };
 
-    Some(ResourcePack::load(&config, &[Area::Widget]).unwrap())
+    Some(ResourcePack::load(&config, &[Area::Widget, Area::Item]).unwrap())
 }
 
 #[test]
@@ -41,7 +41,7 @@ fn the_7_2_widgets_load_with_every_cooldown_group() {
 }
 
 #[test]
-fn the_recovered_and_legacy_names_resolve_118_of_the_132_widgets() {
+fn the_recovered_and_legacy_names_resolve_121_of_the_132_widgets() {
     let Some(data) = real_pack() else {
         return;
     };
@@ -50,7 +50,7 @@ fn the_recovered_and_legacy_names_resolve_118_of_the_132_widgets() {
 
     let unresolved = kind::unresolved(tables);
 
-    assert_eq!(unresolved.len(), 132 - 118);
+    assert_eq!(unresolved.len(), 132 - 121);
     assert!(
         unresolved.contains(&ItemId(220019)),
         "the blessing camera has no kind"
@@ -198,13 +198,9 @@ fn the_7_2_quick_hit_tree_reads_its_reach_and_tree_limit() {
 
 #[test]
 fn the_7_2_miracle_ring_reads_its_row_values_and_drops() {
-    let Some(pack) = std::env::var_os("OPEN_SHEN_TEST_PACK") else {
-        eprintln!("skipped: OPEN_SHEN_TEST_PACK is unset");
+    let Some(data) = real_pack() else {
         return;
     };
-
-    let config = ResourcesConfig { path: pack.into() };
-    let data = ResourcePack::load(&config, &[Area::Widget, Area::Item]).unwrap();
 
     let rules = RingRules::of(&data).unwrap();
 
@@ -227,4 +223,20 @@ fn the_7_2_miracle_ring_reads_its_row_values_and_drops() {
 
     let scoin = item.miracle_ring_drops.get(MiracleTag::Scoin).unwrap();
     assert_eq!(scoin.drop_id(), Some(DropId(21200100)));
+}
+
+#[test]
+fn the_crystalfly_trap_takes_30_of_8_ores_for_a_week_and_gives_15_cores() {
+    let Some(data) = real_pack() else {
+        return;
+    };
+
+    let rules = data.item().wisp_cage_rules.as_ref().unwrap();
+
+    assert_eq!(rules.energy_by_ore.len(), 8);
+    let thirty_run_it = |&each: &u32| each * 30 == rules.needed_energy;
+    assert!(rules.energy_by_ore.values().all(thirty_run_it));
+    assert_eq!(rules.collect_time.as_secs(), 604_800);
+    let cores = ItemCount { item: ItemId(100085), count: 15 };
+    assert_eq!(rules.rewards, [cores]);
 }

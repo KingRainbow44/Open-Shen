@@ -58,3 +58,9 @@ message WidgetCompBin
   field 16 capture_skill uint32 repeated
   field 17 avatar_nets_used uint32 implicit
   field 18 avatar_net_last_use_ms uint64 implicit
+message WispCageCompBin
+  field 1 scene_id uint32 implicit
+  field 2 pos VectorBin implicit
+  field 3 rot VectorBin implicit
+  field 4 full_at_ms uint64 implicit
+  field 5 last_ores map<uint32,uint32> repeated

@@ -96,6 +96,9 @@ pub(crate) const ABODE: ItemId = ItemId(220040);
 pub(crate) const ABODE_GADGET: GadgetId = GadgetId(70500025);
 pub(crate) const ABODE_GROUP: u32 = 15;
 pub(crate) const BACKGROUND: ItemId = ItemId(220050);
+pub(crate) const TRAP: ItemId = ItemId(220088);
+pub(crate) const TRAP_GADGET: GadgetId = GadgetId(70500055);
+pub(crate) const TRAP_GROUP: u32 = 41;
 pub(crate) const WEATHER_WIZARD: ItemId = ItemId(220072);
 pub(crate) const WEATHER_WIZARD_ABILITY: &str = "DynamicAbility_Toys_WeatherWizard";
 pub(crate) const WEATHER_CHAIN: u32 = 100005;
@@ -335,6 +338,13 @@ fn widget_tables() -> WidgetTables {
         ..row(ABODE, "", ABODE_GROUP, &[])
     };
 
+    let trap = WidgetRow {
+        type_name: "NBCLJEHMLFN".to_owned(),
+        legacy_type: None,
+        gadget_id: TRAP_GADGET,
+        ..row(TRAP, "", TRAP_GROUP, &[])
+    };
+
     let background = WidgetRow {
         ability_group_name: BACKGROUND_ABILITY.to_owned(),
         ..row(BACKGROUND, "ConfigWidgetBackground", 21, &[])
@@ -381,6 +391,7 @@ fn widget_tables() -> WidgetTables {
         buff_toy,
         unknown_buff_toy,
         abode,
+        trap,
         background,
         weather_wizard,
         lunch_box,
@@ -429,6 +440,7 @@ fn widget_tables() -> WidgetTables {
         (TRIGGER_GROUP, group(2.0, 0.0)),
         (HIT_TREE_GROUP, group(5.0, 0.0)),
         (SORUSH_GROUP, group(3.0, 3.0)),
+        (TRAP_GROUP, group(5.0, 0.0)),
     ]);
     tables.fireworks.insert(FIREWORKS, fireworks_row());
     tables.fireworks_launch = fireworks_launch_rows();

@@ -2070,3 +2070,26 @@ In-game checks live in `docs/CATALOGUE.md` (10, the FEA features) under the feat
     her held skill gets off that way and sends its waves on. She goes with the next call, with her
     owner's scene or once the owner loses sight of her, which is past `destroyDistance`.
   - Ending the flight outside her area and with the widget put away is our choice.
+- [12-27-2026] (06:15:00) On `feat/server-0116`, FEA-416, FEA-182, FEA-201: three gadgets of Fontaine do
+  something. Static read of the 7.3 client:
+  - Wind generator 220089 (`NOAMDEHLMDJ`): a plain quick use, sent only while gliding, whose success
+    triggers `Activity_WindFieldItem` on the client. It is an attach ability trigger.
+  - Zoom lens 220093 (`PIFIPONNLFD`): both its buttons send `ChangeWidgetBackgroundActiveStateReq`. It is
+    a background widget. A background widget left on now gets its group back when the player spawns.
+  - Crystalfly Trap 220088 (`NBCLJEHMLFN`): the bag sends `WidgetDoBagReq` with the creator param and
+    `CREATE`. Corrects 12-24. The client opens the trap's page from the state
+    `WispCageDataNotify` gives: 1 takes ore, 2 says it is not finished, 3 asks for the reward.
+    The gadget shows 201 while it runs, 202 when full and 0 again once its cores are taken; it stays
+    and takes ore again. The page checks 30 ores (`WispCageExcelConfigData`, 10 energy each, 300
+    needed), ore past that is not taken, the time is `CONST_VALUE_WISP_CAGE_COLLECT_TIME`, and the
+    reward is its drop row's preview, as the pack has no drop 21210000 and the preview's count is
+    fixed.
+  - The 7.2 protocol has no known `WispCageTakeRewardReq` or `WispCageDiscardReq`, so placing and
+    feeding are `FEATURE_CLOSED` for that client. A trap filled on 7.3 waits for the next 7.3 login.
+  - The trap has its own save part, `feature-widget/wisp-cage`: an older server keeps a part it
+    doesn't know, but drops the unknown fields of one it does.
+  - The use of `CONST_VALUE_WISP_CAGE_USE_CD` and what `WispCageClosePageReq` is for are unknown.
+  - The glasses 220133 open their page alone and need nothing. No use on the server, all of past
+    events: the Xiao Lanterns 200005 and 200006, the camera 220019, the compass 220080, the
+    Joyspars 220082 and 220083, the letters 220099 and 220100, the mirrors 220085 and 220113 and the
+    imaging device 220114.

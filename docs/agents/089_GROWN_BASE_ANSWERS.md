@@ -41,7 +41,7 @@ plan's slice:
 | `SceneChangeTagReq` | 2295 | 9987 | none | world-scene | real |
 | `EntityChangeAnimHashReq` | 2196 | 7280 | 28149 | player-core | real |
 | `GetStreamingVideoUrlReq` | 2228 | 27510 | 1249 | player-core | `FEATURE_CLOSED` |
-| `WispCageDeliverItemReq` | 2345 | 4260 | 4182 | feature-exploration | `FEATURE_CLOSED` |
+| `WispCageDeliverItemReq` | 2345 | 4260 | 4182 | game (`seam/widget/wisp_cage.rs`) | real, `FEATURE_CLOSED` for 7.2 |
 | `UgcVoteReq` | 2331 | 4341 | 26007 | feature-ugc | `UGC_NOT_OPEN` |
 | `LanV6CardCreateReq` | 2239 | 28956 | no base reply | | left: needs a proto change |
 | `LanV6CardLikeReq` | 2241 | 2043 | no base reply | | left: needs a proto change |
@@ -69,8 +69,7 @@ drops those replies for a 7.2 client until the protocol names them.
   entity id takes the hash; an unknown id is refused.
 - Refusals, no logic: stranger chat in feature-social (`chat/stranger.rs`), the four activity
   pairs in `handlers/stubs.rs` (its coverage test learns the pairs from other files),
-  `UgcVoteReq` in feature-ugc (`music.rs`, ids echoed), `WispCageDeliverItemReq` in
-  feature-exploration (`src/wisp_cage.rs`), `GetStreamingVideoUrlReq` in player-core
+  `UgcVoteReq` in feature-ugc (`music.rs`, ids echoed), `GetStreamingVideoUrlReq` in player-core
   (`basic/video.rs`, the id echoed). Only the stubs and `UgcVoteReq` get a test, in the suites
   those crates already keep for their answers.
 - In-game: every one is a gate trace check, unticked.
