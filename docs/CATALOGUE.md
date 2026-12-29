@@ -746,6 +746,7 @@ Crates: player-core (`item/use_item/mod.rs`, `item/use_item/cooldown.rs`), game 
     `a_vehicle_holding_no_phlogiston_takes_no_change`,
     `only_a_vehicle_or_auto_target_phlogiston_site_marks_its_vehicle`,
     `a_spend_past_the_vehicles_own_phlogiston_takes_the_rest_from_its_driver`,
+    `a_vehicle_without_its_own_phlogiston_leaves_the_whole_spend_to_its_driver`,
     `a_player_vehicle_with_a_vehicle_phlogiston_site_starts_at_the_limit_and_others_hold_none`,
     `a_group_drillhead_appears_with_its_phlogiston_at_the_limit`,
     `a_vehicle_phlogiston_change_moves_only_a_holding_vehicles_value`,
@@ -774,7 +775,7 @@ Crates: player-core (`item/use_item/mod.rs`, `item/use_item/cooldown.rs`), game 
     value.
   - [x] **In-game:** burrow and climb as a Tepetlisaurus with prop 10054 at 100;
     `VehiclePhlogistonNotify` takes its own bar from 50 to 0, then prop 10054 and the bar go down.
-  - [ ] **In-game:** keep spending until the bar is empty; prop 10054 stops at 0, the bar stays
+  - [x] **In-game:** keep spending until the bar is empty; prop 10054 stops at 0, the bar stays
     empty and the skill's spend ends as the bar runs out, with no value below 0 sent.
   - [ ] **In-game:** sprint on Mavuika's Flamestrider, then with Iansan and Xilonen in their
     Nightsoul's Blessing; each bar drains as with Kachina. Their speeds multiply global values the
@@ -864,10 +865,11 @@ Crates: player-core (`item/use_item/mod.rs`, `item/use_item/cooldown.rs`), game 
     beside it, then the host walks out of its sight and back; the saurian's authority stays on
     the guest's peer (no `EntityAuthorityChangeNotify` moves it away while the guest operates),
     and the guest keeps steering it throughout.
-  - [ ] **In-game:** with 7500213 finished, go to the saurian at -1543 -70 8024 and press T; you move
+  - [x] **In-game:** with 7500213 finished, go to the saurian at -1543 -70 8024 and press T; you move
     the saurian, burrowing lowers its own bar by 0.15 a tick, and T brings you back. The key needs
     the team ability `TeamAbility_Natsaurus_Human_Dragon_Collaboration`.
-    - waiting: build (the pack's groups of main 75002 lending that ability)
+  - [x] **In-game:** at the same place `kill @s config 80000000`; another saurian stands at -1543 -70
+    8024 at once and T still works. As 7500214 ends, the saurian and the key both go.
 - [x] **ACC-308** Selector chests (official `internalUseItem`): `UseItemReq.option_idx` picks one
   entry of param 0's comma list, 1-based (0 takes the first); the 7.2 client leaves it unset and
   sends its pick as the first entry of `option_idx_list`, which `UseItemRsp` echoes.
@@ -2660,8 +2662,8 @@ Crates: world-scene (`movement/mod.rs`), game seam (`routes.rs`). Plans: 039. Mi
     skill that forces its position (Venti's or Sucrose's pull); the guest sees the monster land at
     the same spot, and the gate trace shows `FORCE_SET_POS_INFO` forwarded to the guest.
 - [x] **WLD-50** `EntityForceSyncReq` moves the current avatar, or a movable entity the sender
-  controls, and its room in a room scene; out of the layout fails, and
-  `[game.world] strict_force_sync` refuses uncontrolled entities.
+  controls, and its room in a room scene; out of the layout or for a vehicle nobody drives (WLD-468)
+  it fails, and `[game.world] strict_force_sync` refuses uncontrolled entities.
   - unit-tested: world-scene `a_force_sync_moves_the_current_avatar_into_the_clients_room`,
     `a_force_sync_without_a_room_in_a_room_scene_fails`,
     `a_force_sync_moves_a_controlled_monster_into_the_clients_room`,
@@ -5260,9 +5262,11 @@ Crates: world-gadget (`gadget/mod.rs`, `gadget/state.rs`, `gear.rs`, `interact/`
   - [ ] **In-game:** a group script sets a gear to `GadgetState.GearStart`; the gear starts moving.
   - [ ] **In-game:** solve a gear puzzle whose script sets `GearAction1` or `GearAction2`; the gear
     animates as in the official game (the recovered state values).
-- [x] **WLD-213** An ability's `ChangeGadgetState` switches a gadget's state for every player.
+- [x] **WLD-213** An ability's `ChangeGadgetState` switches a gadget's state for every player, only from
+  the states its config lists in `fromStates` (on a black list, only from the others; a list without a
+  mode doesn't count).
   - unit-tested: world-gadget `the_ability_action_sets_a_gadget_target_and_skips_anything_else`,
-    on the pack (`OPEN_SHEN_TEST_PACK`)
+    `the_ability_action_changes_only_the_states_its_config_starts_from`, on the pack (`OPEN_SHEN_TEST_PACK`)
     `the_phlogiston_unit_widget_invoke_turns_it_to_201_and_raises_the_group_event_on_the_pack`,
     `the_fairy_lamp_hook_widget_invoke_turns_it_to_201_and_raises_the_group_event_on_the_pack`
   - [ ] **In-game:** in co-op, trigger an ability whose config has `ChangeGadgetState` on a gadget;
@@ -6153,21 +6157,27 @@ Crates: world-gadget (`client.rs`, `ability/mod.rs`, `ability/kill_self.rs`, `ab
   - [ ] **In-game:** in co-op, the guest fights the Zharptitsa while the host stands next to it, so
     the host's client raises the ice pillars; on the guest's screen the guest's hits wear a pillar
     down and the pillars' blasts hurt the guest, which needs the pillar's camp in its appear.
-- [x] **WLD-262** A by-owner gadget's owner leaving the scene tells the scene once
-  (`EvtLocalGadgetOwnerLeaveSceneNotify`).
+- [x] **WLD-262** A by-owner gadget's owner leaving the scene or the team, on the field or off it,
+  or dying takes the gadget along and tells the scene once (`EvtLocalGadgetOwnerLeaveSceneNotify`).
   - unit-tested: world-gadget `an_avatar_owner_leaving_the_scene_tells_the_scene_once`,
     `a_by_owner_gadgets_owner_leaving_the_scene_tells_the_scene_once`,
+    `an_owner_leaving_the_team_from_off_the_field_takes_its_summons`,
+    `an_owner_dying_off_the_field_takes_its_summons`,
     `an_owner_of_only_until_destroyed_gadgets_leaves_silently`,
     `a_by_owner_gadget_with_a_missing_owner_notifies_owner_left_scene`
   - [x] **In-game:** in co-op, the guest casts a skill that leaves a lingering field, then leaves
     the world; the field vanishes on the host's screen.
+  - [x] **In-game:** cast Furina's skill, switch to another character and take Furina out of the team
+    while her Salon Members stand; they vanish within two seconds. Do the same with Fischl's Oz, who
+    isn't by-owner: he goes at the latest when his time is up, and none stays behind.
 - [x] **WLD-263** The rest of official client gadget handling: a `sight_group_with_owner` gadget
   joins its owner's sight group and a by-owner one marks its owner (the 7.2 create carries both at
   8 and 1817, the bool set for a `V2` or `V3` `life_by_owner_type`, which official 3.4 does not
-  read); the owner-left notify's `life_by_owners` stays empty as official 3.4 sends it; the owner
-  lookup finds no hidden avatar; the dungeon revise level is WLD-302's; an avatar owner switched
-  out, or hidden by a same-scene re-entry, tells the scene each time and a hidden one leaving says
-  nothing more; a same-scene re-entry destroys no client gadget (official 3.4 destroys them only
+  read); the owner-left notify's `life_by_owners` stays empty as official 3.4 sends it; a
+  change of character tells nobody, since the 7.3 client kills all it keeps for an owner it hears of
+  (official 3.4 tells the scene), so off-field summons stay and go on creating gadgets under their
+  switched-out owner; the dungeon revise level is WLD-302's; a same-scene teleport tells the scene
+  of each owner in the team and destroys no client gadget itself (official 3.4 destroys them only
   on a scene change); a client gadget of a monster or gadget owner is held by the owner's holder
   unless the 7.2 create sets `is_peer_id_from_player` (914), which the appear echoes; an
   `EvtDestroyServerGadgetNotify` (7.2 29377) kills a gadget whose config sets `canRemoveByClient`
@@ -6175,22 +6185,29 @@ Crates: world-gadget (`client.rs`, `ability/mod.rs`, `ability/kill_self.rs`, `ab
   - unit-tested: resources `a_gadget_config_reads_can_remove_by_client`; world-gadget
     `a_client_gadget_is_held_by_its_monster_owners_holder_unless_the_sender_claims_it`,
     `a_client_gadget_appears_to_every_viewer_but_its_creator`,
-    `a_switched_out_avatar_is_neither_owner_nor_prop_owner_of_a_new_gadget`,
+    `a_change_of_character_tells_nobody_and_keeps_its_summons`,
+    `a_switched_out_avatar_owns_what_its_summons_create`,
+    `a_same_scene_teleport_tells_the_scene_of_each_owner_in_the_team`,
     `a_sight_group_gadget_is_seen_exactly_with_its_owner`,
     `a_sight_group_gadget_owned_by_a_member_joins_the_members_group`,
     `a_sight_group_gadget_without_an_owner_is_seen_by_range`,
-    `a_switched_out_avatar_owner_tells_the_scene_each_time_it_leaves_view`,
-    `a_switched_out_avatar_owner_leaving_the_scene_stays_silent`,
     `a_removable_gadget_the_client_destroys_dies_then_leaves`,
     `a_removable_gadget_without_hp_leaves_with_die`,
     `a_gadget_the_config_keeps_or_a_monster_is_not_destroyed_by_the_client`; world-scene
     `switching_runs_the_avatar_hidden_hooks_on_the_old_avatar`,
     `a_same_scene_transfer_runs_the_avatar_hidden_hooks_on_the_current_avatar`,
     `a_same_scene_transfer_emits_neither_left_nor_entered_scene`
-  - [x] **In-game:** in co-op, the host casts a skill whose client gadget lives by its owner, then
-    switches to another avatar; the guest's gate trace shows `EvtLocalGadgetOwnerLeaveSceneNotify`
-    naming the old avatar right after its `REPLACE` disappear, and the gadget vanishes on the
-    guest's screen too.
+  - [x] **In-game:** cast Furina's skill, then Emilie's, and switch to a third character; the Salon
+    Members and the Lumidouce Case stay and go on attacking until their own time is up, the gate
+    trace shows no `EvtLocalGadgetOwnerLeaveSceneNotify` at the switch, and after that time no
+    summon is left. Cast Emilie's skill twice: only one case stands.
+  - [ ] **In-game:** in co-op, the guest casts Furina's skill and switches to another character, then
+    the host does the same; each time the Salon Members stay on both screens and go on attacking,
+    and they leave both screens when their time is up. A third player who joins meanwhile sees the
+    host's; the first guest to join ends them, since the host enters anew.
+  - [x] **In-game:** with Furina's Salon Members out and another character on the field, teleport to a
+    waypoint in the same scene, and again by relogging; no Salon Member stands at the old place or
+    follows, on a co-op guest's screen either.
   - [ ] **In-game:** in co-op, the host casts a skill whose `EvtCreateGadgetNotify` the gate trace
     shows with `sight_group_with_owner` set, then walks the avatar out of the guest's view and
     back; the gadget leaves and reappears on the guest's screen together with the avatar.
@@ -7038,8 +7055,9 @@ Crates: world-gadget (`vehicle/mod.rs`), game seam (`scene/mod.rs`). Plans: 048,
     `a_refused_transfer_enters_the_scene_again_to_show_the_avatar`,
     `a_repeated_transfer_leaves_the_rider_seated`,
     `a_player_named_from_afar_or_by_no_mount_stays_undisturbed`,
+    `a_saurian_seats_a_caller_from_as_far_as_the_client_asks_but_no_farther`,
     `getting_off_a_saurian_keeps_the_place_it_ran_to`,
-    `a_rider_still_climbing_in_from_afar_stays_seated`,
+    `a_rider_climbing_in_from_afar_stays_seated_for_four_whole_seconds`,
     `every_species_vehicle_carries_its_species_tag_in_the_real_pack`; world-ability
     `a_saurian_gets_its_config_abilities_without_the_non_humanoid_list`,
     `an_auto_tick_on_a_vehicle_moves_the_vehicle_before_its_driver`,
@@ -7050,8 +7068,9 @@ Crates: world-gadget (`vehicle/mod.rs`), game seam (`scene/mod.rs`). Plans: 048,
   - The key: the client offers it (T, activity skill 20092) while a saurian, a Spiritsconce or a
     totem with the scan mixin is within 15 m and its icon near the middle of the screen, under the
     area's team ability `TeamAbility_Natsaurus_Transfer_Vehicle_Skill` (WLD-409). A small saurian has
-    no scan mixin, so it gives none. Getting on takes 3 s, in which the avatar's old place no longer
-    counts as riding too far from the vehicle.
+    no scan mixin, so it gives none. The server seats a caller from up to 19.5 m, as play has them
+    get on from 19 m. Getting on takes up to 3 s; for 4 s the avatar's old place doesn't count as
+    riding too far from the vehicle.
   - partial: one vehicle per species stays behind where its rider got off / the wiki's four
     Spiritsconces of any species, and the ejection at another tribe's settlement: the client runs it
     with the abilities `TeamAbility_Natsaurus_Tribe_*`, granted in areas no client file names
@@ -7083,18 +7102,32 @@ Crates: world-gadget (`vehicle/mod.rs`), game seam (`scene/mod.rs`). Plans: 048,
     rides it to 3396 364 9844.
 - [x] **WLD-468** A vehicle nobody drives or operates keeps its place while its holder's avatar is more
   than 60 m away: the client takes the ground away out there, lets it fall and reports the fall, which
-  is refused. If the client still has it elsewhere as the avatar comes back, it is shown again where it
-  stands. The collaboration saurian (45003012) needs this most, as it is seen from 1000 m.
-  - crates: world-scene (`movement/mod.rs`), world-gadget (`vehicle/mod.rs`)
+  is refused, as are the drowning and the `DESTROY_VEHICLE` that can follow. As the avatar comes back
+  within 60 m, that player alone is shown the vehicle again where it stands, and its reports count
+  once it has the vehicle there. The collaboration saurian (45003012) needs this most, as it is seen
+  from 1000 m.
+  - crates: world-scene (`movement/parked.rs`), world-gadget (`vehicle/mod.rs`,
+    `ability/kill_self.rs`)
   - unit-tested: world-scene
     `a_parked_vehicle_falls_for_a_player_beside_it_but_not_for_one_far_away`,
-    `a_parked_vehicle_that_fell_unseen_is_shown_again_as_its_player_comes_back`
-  - see also: WLD-437
-  - [ ] **In-game:** with 7500213 finished, `tp @s -1544 -69 8026 3`, then to `-1250 140 8500` for ten
+    `a_vehicle_that_fell_unseen_is_shown_as_its_player_comes_back`,
+    `a_vehicle_that_rests_in_its_place_from_afar_never_blinks`,
+    `late_moves_count_only_once_the_client_has_the_vehicle_in_its_place`,
+    `a_vehicle_that_keeps_falling_is_shown_at_most_once_a_second`,
+    `a_vehicle_that_fell_out_of_the_world_is_shown_again_too`,
+    `a_ride_ends_the_doubt_about_where_the_vehicle_stands`,
+    `a_guest_beside_the_vehicle_never_sees_it_blink`,
+    `no_other_kind_of_move_shifts_a_parked_vehicle_from_afar`; world-gadget
+    `a_parked_vehicle_drowns_for_a_player_beside_it_but_not_for_one_far_away`,
+    `a_vehicle_left_behind_still_goes_when_its_time_is_up`,
+    `a_parked_vehicle_a_far_player_destroys_stands_there_as_it_comes_back`
+  - see also: WLD-437, WLD-50
+  - [x] **In-game:** with 7500231 finished, `tp @s -1553 -66 8060 3`, then to `-1250 140 8500` for ten
     seconds and back; the quest's saurian stands where it stood.
   - [ ] **In-game:** with a saurian of the quest about 150 m away, fallen a floor lower in the client,
     walk or fly to it; it stands in its place as you come near.
-
+  - [x] **In-game:** in co-op, a guest stays beside that saurian while the host goes 150 m off and
+    comes back; it never moves or blinks for the guest.
 - [x] **WLD-460** Natlan's totems: the six saurian totems (70801015 to 70801020) and the Paint Seelie's
   (73021067, 73021091), 633 placed in 433 groups, ask like a living saurian does and turn the player
   into the vehicle whose ability each preloads. The totem leaves and stands there again after 15 s;
@@ -7111,6 +7144,45 @@ Crates: world-gadget (`vehicle/mod.rs`), game seam (`scene/mod.rs`). Plans: 048,
     you become the saurian of vehicle 45003021, and 15 s later the totem stands there again.
   - [x] **In-game:** `tp @s 707 204 14066 3`, the same on the Paint Seelie totem; you become the Paint
     Seelie and fly off.
+- [x] **WLD-469** Painted objects of Natlan's holiday region: an object that wants a color turns to
+  its finished state (201) once its board shows a shot of it, and whoever sees it next while its
+  group stays loaded sees the paint. The client measures how much it covers; the server only checks
+  that a shot has the color, which a made-up board passes too. Anyone who has the object in view may
+  save or load its board, and a guest's blank board never takes the paint off. Only an object whose
+  script line says `persistent` keeps its state and paint past that, as the pack's single puzzles
+  do; a challenge, a seed, a wheel or a fish loses both when the group unloads and at a relog. A
+  group that starts over builds the object anew, which would lose the state in a flow group too,
+  where no painted object stands yet. A 7.2 client that asks for a board gets none, nor an answer to
+  a save: the ids of that request and that answer are unknown.
+  - crates: world-ability (`exec/mixins/paint.rs`), world-gadget (`gadget/paint.rs`); plan: 045
+  - partial: the server, the 7.3 client and the color and share 459 placed objects of the pack want /
+    the objects of the scored matches and their `SLC_InformDrawScoreUpdate`
+    - waiting: server data (079 "Start values of placed gadgets")
+  - see also: WLD-460, WLD-213, WLD-451
+  - unit-tested: world-ability `a_painted_object_recovers_the_last_board_its_client_synced`,
+    `a_board_whose_counts_miss_the_shots_or_pass_the_limit_is_refused`,
+    `a_board_with_a_word_past_the_bits_of_a_shot_is_refused`,
+    `a_guest_wipes_no_paint_with_a_blank_board_but_its_host_does`; world-gadget
+    `a_painted_statue_is_built_anew_when_its_group_starts_over`,
+    `a_persistent_object_comes_back_with_its_paint_and_any_other_without`, on the pack
+    (`OPEN_SHEN_TEST_PACK`) `a_statue_is_finished_only_with_a_shot_of_the_color_it_wants`,
+    `a_painted_statue_finishes_itself_but_not_the_one_beside_it`,
+    `a_load_gives_the_synced_board_and_the_saved_one_while_that_is_blank`,
+    `only_a_player_who_sees_the_statue_saves_or_loads_its_board`
+  - [x] **In-game:** quest step 7525001, as the Paint Seelie (totem at 695 240 13864, scene 3) throw
+    paint at the four alpaca statues round 640 244 13915; each turns at the first hit and the step
+    ends about eleven seconds after the last. After a relog in the middle it starts over.
+  - [x] **In-game:** by the totem at 270 238 13715 (group 133520422) throw paint at the magic seed
+    265 239 13720; it colors the three round it, and is itself blank again after five seconds.
+  - [x] **In-game:** by the totem at 404 247 14033 (group 133520266) one throw finishes each of the
+    two paint wheels.
+  - [x] **In-game:** by the totem at 866 200 14176 (group 133520351) paint the three umbrellas round
+    it; one shot finishes each.
+  - [x] **In-game:** by the totem at 193 202 13754 (group 133520061) paint the three walls; one
+    shot finishes each, and the third unlocks the chest at 198 202 13760.
+  - [x] **In-game:** paint an object, `tp` 230 m off and back; it still wears its color.
+  - [x] **In-game:** in co-op, a guest who comes later sees what the host has painted, and the host
+    still sees it afterwards.
 - [x] **WLD-438** Dornman Port's moth rings: the skill's `SLC_TryOnMothSpirit` call, which no script
   defines either, seats the caller in the moth spirit (45003201) where they stand. From there the
   client flies, hooks from ring to ring and gets off by itself.

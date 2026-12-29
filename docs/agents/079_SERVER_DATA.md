@@ -6934,9 +6934,9 @@ another agent's entry except to add a dated line under it. Keep it to what such 
 - **Missing:** `server_global_value_config` on the gadget lines of the regions newer than official 4.0. About
   14,900 placed gadgets in 3,923 groups have abilities that read an `SGV_` value no line names. Fontaine's
   water wheels don't know how far they turn or which door they drive, and the nodes a player carries to nine
-  of them are never handed out; the maglev points far from every known line don't know theirs; ice creatures,
-  Nod-Krai's robots and the paint puzzles run on their defaults. No line of a paint puzzle's object says
-  `persistent` either, so a finished one starts over once its group unloads.
+  of them are never handed out; the maglev points far from every known line don't know theirs; ice creatures
+  and Nod-Krai's robots run on their defaults. The pack holds inferred values for 459 paint objects and says
+  `persistent` for the 144 that stay painted; those of the scored matches are still missing.
 - **Why server-side:** the values are a group script's, set as the server spawns the member.
 - **Packets:** `SceneEntityAppearNotify` (down, 7.2 4469): each group member's ability sync state, its server
   global value map.
