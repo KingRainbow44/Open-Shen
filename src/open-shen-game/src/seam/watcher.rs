@@ -1276,7 +1276,8 @@ mod tests {
         MonsterDescribeRow, MonsterRow, MonsterTables, ResourcePack, Table,
     };
     use open_shen_types::{
-        ConfigId, GadgetId, GroupId, ItemLimitType, MonsterId, SceneId, SkillDepotId, Vec3,
+        ConfigId, GadgetId, GroupId, ItemLimitType, MonsterId, SceneId, SkillDepotId, UnixMillis,
+        Vec3,
     };
     use open_shen_world_gadget::vehicle::Rider;
     use open_shen_world_gadget::{Gadget, GadgetType};
@@ -1536,7 +1537,7 @@ mod tests {
     }
 
     fn vehicle_of(world: &mut World, owner: Uid, rider: Option<Uid>) {
-        let seated = rider.map(|uid| (0, Rider { uid, entered_s: 0 }));
+        let seated = rider.map(|uid| (0, Rider { uid, entered_at: UnixMillis(0) }));
         let vehicle = Vehicle {
             owner: Some(owner),
             seats: seated.into_iter().collect(),

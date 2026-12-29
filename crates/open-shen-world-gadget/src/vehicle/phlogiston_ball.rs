@@ -119,7 +119,7 @@ mod tests {
         VehiclePhlogistonNotify,
     };
     use open_shen_resources::{ConfigTypeName, MixinKind, MixinParams, PickPhlogistonBallParams};
-    use open_shen_types::{GadgetId, ItemCount, ItemId, ItemLimitType, Vec3};
+    use open_shen_types::{GadgetId, ItemCount, ItemId, ItemLimitType, UnixMillis, Vec3};
     use open_shen_world_ability::{InstancedAbilityId, MixinSource};
 
     use super::*;
@@ -166,7 +166,7 @@ mod tests {
                 rot: Vec3::ZERO,
             };
             let vehicle = create_player_vehicle(&mut self.harness.world, spawn).unwrap();
-            let rider = Rider { uid: driver, entered_s: 0 };
+            let rider = Rider { uid: driver, entered_at: UnixMillis(0) };
             self.vehicle_mut(vehicle).seats.insert(DRIVER_SEAT, rider);
 
             vehicle

@@ -22,7 +22,9 @@ use open_shen_resources::{
     ActionParams, ConfigAction, ConfigMixin, ConstValues, MixinParams, PhlogistonTarget,
     ResourcePack, Site, VehicleConfig, VehicleStamina, VehicleType,
 };
-use open_shen_types::{EntityCategory, EntityId, GadgetId, LifeState, SceneId, Uid, Vec3};
+use open_shen_types::{
+    EntityCategory, EntityId, GadgetId, LifeState, SceneId, Uid, UnixMillis, Vec3,
+};
 use open_shen_world_ability::{
     PhlogistonChange, PhlogistonChanged, PhlogistonOverflow, VehiclePhlogistonChanged,
     init_gadget_abilities,
@@ -64,8 +66,8 @@ pub const DRIVER_SEAT: u32 = 0;
 /// One recovery step is capped at this many points.
 const MAX_RECOVER_STEP: f32 = 100_000.0;
 
-/// The client's own getting-on modifier lasts this long.
-const CLIMB_IN_S: u32 = 3;
+/// The client's own getting-on modifier lasts up to 3 s, and its last moves arrive late.
+const CLIMB_IN: Duration = Duration::from_secs(4);
 
 /// The top owner search gives up past this many owners.
 const MAX_OWNER_HOPS: usize = 10;
@@ -103,8 +105,8 @@ pub struct QuestVehicle;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Rider {
     pub uid: Uid,
-    /// Wall-clock unix seconds, not scene time.
-    pub entered_s: u32,
+    /// On the wall clock, not in scene time.
+    pub entered_at: UnixMillis,
 }
 
 /// The rider's last valid place on boarding.
@@ -555,7 +557,8 @@ pub fn enter(world: &mut World, vehicle: Entity, player: Entity, slot: u32) -> R
         debug!("{uid} stays seated in {previous} while boarding {vehicle}: {retcode:?}");
     }
 
-    let rider = Rider { uid, entered_s: now_s(world) };
+    let entered_at = world.resource::<WallClock>().now();
+    let rider = Rider { uid, entered_at };
     if let Some(mut held) = world.get_mut::<Vehicle>(vehicle) {
         held.seats.insert(slot, rider);
     }
@@ -989,12 +992,12 @@ pub(crate) fn check_ride_distance(
 
 /// Until then the client still sends the avatar from where the player pressed the key.
 fn is_climbing_in(world: &World, vehicle: Entity, uid: Uid) -> bool {
-    let now = now_s(world);
+    let now = world.resource::<WallClock>().now();
 
     world.get::<Vehicle>(vehicle).is_some_and(|held| {
         held.seats
             .values()
-            .any(|rider| rider.uid == uid && now.saturating_sub(rider.entered_s) < CLIMB_IN_S)
+            .any(|rider| rider.uid == uid && now.saturating_since(rider.entered_at) < CLIMB_IN)
     })
 }
 
@@ -1172,11 +1175,13 @@ fn exit_for(
     send(world, to, rsp);
 
     if let Some((gadget_id, config)) = vehicle_config(world, vehicle) {
+        let now = world.resource::<WallClock>().now();
+        let seated = now.saturating_since(rider.entered_at);
         let exited = VehicleExited {
             uid,
             gadget_id,
             vehicle_type: config.vehicle_type,
-            seated_s: now_s(world).saturating_sub(rider.entered_s),
+            seated_s: u32::try_from(seated.as_secs()).unwrap_or(u32::MAX),
         };
         let hooks = world.resource::<VehicleExitHooks>().0.clone();
         for hook in hooks {
@@ -1533,7 +1538,7 @@ mod tests {
     }
 
     fn rider(uid: Uid) -> Rider {
-        Rider { uid, entered_s: 0 }
+        Rider { uid, entered_at: UnixMillis(0) }
     }
 
     const TICK: Duration = Duration::from_millis(200);
@@ -2360,16 +2365,22 @@ mod tests {
             .world
             .resource::<WallClock>()
             .now()
-            .saturating_add(Duration::from_secs(CLIMB_IN_S.into()));
+            .saturating_add(CLIMB_IN);
         harness.world.resource_mut::<WallClock>().set(climbed_in);
     }
 
     #[test]
-    fn a_rider_still_climbing_in_from_afar_stays_seated() {
+    fn a_rider_climbing_in_from_afar_stays_seated_for_four_whole_seconds() {
         let mut harness = Harness::new(&[]);
         let scene = harness.big_world();
         let avatar = harness.enter(OWNER, scene, AT);
         let skiff = spawn(&mut harness, scene, OWNER, SKIFF).unwrap();
+        let now_s = harness.world.resource::<WallClock>().now().as_secs();
+        let late_in_a_second = UnixMillis(now_s * 1000 + 900);
+        harness
+            .world
+            .resource_mut::<WallClock>()
+            .set(late_in_a_second);
         board(&mut harness, OWNER, skiff);
         let ctx = InvokeCtx {
             uid: OWNER,
@@ -2378,10 +2389,17 @@ mod tests {
             peer: PeerId(1),
         };
 
-        let mut from_afar = rider_move(&harness, avatar, Vec3::new(AT.x + 14.0, 0.0, AT.z));
-        check_ride_distance(&mut harness.world, &ctx, &mut from_afar);
+        let mut seats_after = |waited_ms| {
+            let now = late_in_a_second.saturating_add(Duration::from_millis(waited_ms));
+            harness.world.resource_mut::<WallClock>().set(now);
+            let mut from_afar = rider_move(&harness, avatar, Vec3::new(AT.x + 14.0, 0.0, AT.z));
+            check_ride_distance(&mut harness.world, &ctx, &mut from_afar);
 
-        assert_eq!(seats(&harness, skiff), [(0, OWNER)]);
+            seats(&harness, skiff)
+        };
+
+        assert_eq!(seats_after(3_999), [(0, OWNER)]);
+        assert_eq!(seats_after(4_000), []);
     }
 
     #[test]
