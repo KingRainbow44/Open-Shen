@@ -47,7 +47,8 @@ and the save parts.
   s per member, answered with `ExecuteGroupTriggerRsp`'s retcode) and the
   `ClientScriptEventNotify` handler (`CLIENT_EXECUTE`, `AVATAR_NEAR_PLATFORM`, and
   `PLATFORM_ARRIVAL` for a monster route point `MemberBuilders::arrival_point` accepts). `on_client_group_event` raises a dialogue
-  step's or client page's event on the group it names.
+  step's or client page's event on the group it names, `on_death_zone_observe` a lens's
+  `DEATH_ZONE_OBSERVE` on its own.
 - `src/event/trigger.rs`: `TriggerTable`, `matches_source`, two-phase `evaluate`,
   `add_default_trigger`.
 - `src/group/dynamic.rs`: `DynamicGroups`, `register_dynamic_group` (`dynamic_load` groups only; a

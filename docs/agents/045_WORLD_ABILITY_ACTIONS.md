@@ -874,6 +874,30 @@ since the client drops it with the scene. A call to a station with a siding (1, 
 train at the siding's end, without lines. Official puts it on the second point and lets it roll in,
 but the client reports no place while it rolls there, so it would roll in again after each load.
 
+Where a called train stops. Static read of the 7.3 client, whose request names the place itself:
+
+- It takes the curve nearest to the player and the place 30 m back from them on it, never past that
+  curve's start, and sends one line of the curve before it and this one. The train runs to the end of
+  the last curve of its line.
+- So at the rear of a platform it asks for the arrival curve and the train stops at its end, the
+  platform. Past the platform's front the curve that leaves the station is the nearer one, and the train
+  stands at its start only to run on to its end, 25 to 275 m further (155 m seen at Snezhnograd).
+- `station::at_stop` puts such a call back on the arrival curve, at rest at its end: when the curve
+  before the called one is a station's arrival curve and the place lies within 30 m of its end. This
+  holds for the 17 stations a leg starts at (1, 2, 3, 5, 6, 7, 9 to 16, 26, 27, 28). 19's arrival curve is the
+  first of its own leg, so a call past its stop is on that leg's second curve and stops there too. The
+  leg out of 18 starts 56 m from its stop. The other nine have no platform.
+- Where two curves meet, the notify names the curve of the train's state. It named the one before,
+  so the map searched from the leg behind the train and its first line missed the train
+  (`NotOnFirstLine`).
+- A refused call or ride is not silent: any retcode shows "Cannot call train here" or "The train cannot
+  travel to the target station for now", and `ban_quest_id` the quest from
+  `SnezhnayaTrainBanTipsExcelConfigData`. The only retcode of its own is
+  `SNEZHNAYA_TRAIN_TRACK_OCCUPIED` (14995).
+- Not built: a call further from a station than that. Official stops the train near the player,
+  about 30 m on; ours runs to the end of its curve. `SGV_SnezhnayaTrain_PlayerCallingStop` belongs to it:
+  1 brakes the train outside a station, 2 parks it, 0 lets it run. When official sets 1 is unknown.
+
 - Tests: the departure and its reply, a turn while under way, each refusal, a guest without a train.
 - Not built: going on after a stop between (when official raises `SGV_MoveToNextGraph` is unknown),
   so a train with several stops picked waits at the first; the quest ban, which the client checks

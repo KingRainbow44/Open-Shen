@@ -194,7 +194,8 @@ through 032 intents executed by `api.rs`):
   `GROUP_REFRESH` 32, `VARIABLE_CHANGE` 3, `TIMER_EVENT` 15, `TIME_AXIS_PASS` 72,
   `MONSTER_TIDE_OVER` 35, `MONSTER_TIDE_CREATE` 36, `MONSTER_TIDE_DIE` 37, `POOL_MONSTER_TIDE_OVER`
   66, `POOL_MONSTER_TIDE_CREATE` 67, `POOL_MONSTER_TIDE_DIE` 68, `ENTER_REGION` 4, `LEAVE_REGION` 5,
-  `CLIENT_EXECUTE` 10, `LUA_NOTIFY` 106.
+  `CLIENT_EXECUTE` 10, `LUA_NOTIFY` 106, `DEATH_ZONE_OBSERVE` 118 (`DeathZoneObserveNotify`: param1 the
+  lens's config id, param2 that of the member it saw, param3 their group's id).
 - world-group, 047: `CHALLENGE_SUCCESS` 16, `CHALLENGE_FAIL` 17, `CHALLENGE_PAUSE` 95.
 - world-gadget, 048: `ANY_GADGET_DIE` 2, `GADGET_CREATE` 6, `GADGET_STATE_CHANGE` 7, `SELECT_OPTION`
   9, `GATHER` 20, `AVATAR_NEAR_PLATFORM` 25, `PLATFORM_REACH_POINT` 26, `SPECIFIC_GADGET_HP_CHANGE`
@@ -206,7 +207,7 @@ through 032 intents executed by `api.rs`):
   `MONSTER_BATTLE` 22, `MONSTER_DIE_BEFORE_LEAVE_SCENE` 55, `ANY_MONSTER_CAPTURE` 93,
   `ANY_MONSTER_CAPTURE_AND_DISAPPEAR` 103.
 - world-scene, 039 to 041: `CUTSCENE_END` 24, `UNLOCK_TRANS_POINT` 27, `SET_GAME_TIME` 75,
-  `LEVEL_TAG_CHANGE` 96, `OBSERVATION_POINT_NOTIFY` 114, `DEATH_ZONE_OBSERVE` 118,
+  `LEVEL_TAG_CHANGE` 96, `OBSERVATION_POINT_NOTIFY` 114,
   `DEATH_ZONE_STATUS_CHANGE` 119.
 - world-combat, 043: `AVATAR_DIE` 77.
 - world-dungeon, 050: `DUNGEON_SETTLE` 8, `DUNGEON_BROADCAST_ONTIMER` 14, `DUNGEON_REWARD_GET` 33,
@@ -2921,3 +2922,8 @@ In-game checks live in `docs/CATALOGUE.md` under the feature each proves:
 - [12-26-2026] (21:30:00) On `feat/server-0114` (HOM-112): a home scene loads its layout's own groups
   beside the arrangement's ("Home scene groups"), so the fire balloons of scene 2007 and the magnet
   bridge of 2008 stand. Both new tests seen failing first. Not run in the game.
+- [12-27-2026] (00:32:00) On `feat/server-0114` (WLD-470): `DeathZoneObserveNotify` raises
+  `DEATH_ZONE_OBSERVE`. The client sends it when a lens has seen a smoke or a hidden Aranara; both have
+  to be members of one group. Param3 is the group's id, which the
+  pack's `V3_0/DeathZoneObservation` prints. Tests seen passing on the first run, there was no handler to
+  see fail. Not run in the game.

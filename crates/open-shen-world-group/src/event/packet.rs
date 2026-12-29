@@ -1,8 +1,8 @@
 use open_shen_ecs::prelude::*;
 use open_shen_lua::ScriptEvent;
 use open_shen_proto::game::{
-    ClientGroupEventNotify, ClientScriptEventNotify, ExecuteGroupTriggerReq,
-    ExecuteGroupTriggerRsp, Retcode,
+    ClientGroupEventNotify, ClientScriptEventNotify, DeathZoneObserveNotify,
+    ExecuteGroupTriggerReq, ExecuteGroupTriggerRsp, Retcode,
 };
 use open_shen_types::{EntityId, GroupId};
 use open_shen_world_scene::enter::ScenePresence;
@@ -209,6 +209,55 @@ pub(crate) fn on_client_group_event(
     );
 }
 
+/// A lens looked at a smoke or an Aranara of its own group, which that group's script counts.
+pub(crate) fn on_death_zone_observe(
+    world: &mut World,
+    ctx: &HandlerCtx,
+    notify: DeathZoneObserveNotify,
+) {
+    let source = EntityId::from_raw(notify.source_entity_id);
+    let target = EntityId::from_raw(notify.target_entity_id);
+    let member = |id: EntityId| {
+        let presence = world.get::<ScenePresence>(ctx.player)?;
+        let entity = entity_by_id(world, presence.scene, id)?;
+
+        world.get::<FromGroup>(entity).copied()
+    };
+    let (Some(lens), Some(seen)) = (member(source), member(target)) else {
+        debug!(
+            "{}: {source:?} observed {target:?}, not both group members",
+            ctx.uid
+        );
+        return;
+    };
+
+    if lens.group != seen.group {
+        debug!(
+            "{}: a lens of group {} observed a member of {}",
+            ctx.uid, lens.group_id, seen.group_id
+        );
+        return;
+    }
+
+    let evt = ScriptEvent {
+        param1: lens.config_id.0.into(),
+        param2: seen.config_id.0.into(),
+        param3: lens.group_id.0.into(),
+        source_eid: Some(source),
+        uid: Some(ctx.uid),
+        ..ScriptEvent::default()
+    };
+
+    raise(
+        world,
+        GroupEvent::new(
+            EventType::DeathZoneObserve,
+            GroupTarget::Group(lens.group),
+            evt,
+        ),
+    );
+}
+
 /// The monster's route is held by world-gadget above this crate.
 fn arrival_point(world: &World, member: Entity, index: i64) -> Option<(u32, u32)> {
     let builders = *world.get_resource::<MemberBuilders>()?;
@@ -229,8 +278,12 @@ mod tests {
     const AT: Vec3 = Vec3::new(500.0, 0.0, 500.0);
 
     const GROUP: &str = r#"
-gadgets = { { config_id = 3, gadget_id = 7, pos = { x = 500, y = 0, z = 500 }, level = 1 } }
+gadgets = {
+    { config_id = 3, gadget_id = 7, pos = { x = 500, y = 0, z = 500 }, level = 1 },
+    { config_id = 4, gadget_id = 7, pos = { x = 505, y = 0, z = 500 }, level = 1 },
+}
 triggers = {
+    { config_id = 16, name = "observe", event = EventType.EVENT_DEATH_ZONE_OBSERVE, source = "", action = "action_observe", trigger_count = 0 },
     { config_id = 11, name = "near", event = EventType.EVENT_AVATAR_NEAR_PLATFORM, source = "", action = "action_near", trigger_count = 0 },
     { config_id = 12, name = "client", event = EventType.EVENT_CLIENT_EXECUTE, source = "", action = "action_client", trigger_count = 0 },
     { config_id = 13, name = "arrival", event = EventType.EVENT_PLATFORM_ARRIVAL, source = "", action = "action_arrival", trigger_count = 0 },
@@ -238,16 +291,20 @@ triggers = {
     { config_id = 14, name = "create", event = EventType.EVENT_GADGET_CREATE, source = "", action = "action_create", trigger_count = 0 },
 }
 init_config = { suite = 1 }
-suites = { { gadgets = { 3 }, triggers = { "near", "client", "arrival", "notify", "create" }, rand_weight = 100 } }
+suites = { { gadgets = { 3, 4 }, triggers = { "near", "client", "arrival", "notify", "create", "observe" }, rand_weight = 100 } }
 function action_near(context, evt) Record(context, "near " .. evt.param1 .. " " .. evt.param2 .. " " .. evt.param3 .. " " .. evt.source_name .. " " .. evt.uid) end
 function action_client(context, evt) Record(context, "client " .. evt.param1 .. " " .. evt.param2 .. " " .. evt.param3 .. " " .. evt.target_eid) end
 function action_arrival(context, evt) Record(context, "arrival " .. evt.param1 .. " " .. evt.param2 .. " " .. evt.param3) end
 function action_notify(context, evt) Record(context, "notify " .. evt.param1 .. " " .. evt.source_name .. " " .. evt.uid) end
+function action_observe(context, evt) Record(context, "observe " .. evt.param1 .. " " .. evt.param2 .. " " .. evt.param3 .. " " .. evt.uid) end
 function action_create(context, evt) Record(context, "create " .. evt.param1) end
 "#;
 
     fn harness() -> (Harness, EntityId) {
-        let setup = Setup { groups: &[(7, AT, GROUP)], ..Setup::default() };
+        let setup = Setup {
+            groups: &[(7, AT, GROUP), (8, AT, GROUP)],
+            ..Setup::default()
+        };
         let mut harness = Harness::new(setup);
         let scene = harness.big_world();
         harness.enter(OWNER, scene, AT);
@@ -392,6 +449,53 @@ function action_create(context, evt) Record(context, "create " .. evt.param1) en
         let (mut harness, _) = harness();
         notify_group(&mut harness, 7, EventType::GadgetCreate.code());
         notify_group(&mut harness, 8, EventType::GroupNotify.code());
+        assert!(harness.log().is_empty());
+    }
+
+    fn observe(harness: &mut Harness, lens: EntityId, seen: EntityId) {
+        let ctx = HandlerCtx {
+            uid: OWNER,
+            player: harness.player(OWNER),
+            client_seq: Default::default(),
+            sent_ms: None,
+        };
+        let notify = DeathZoneObserveNotify {
+            source_entity_id: lens.raw(),
+            target_entity_id: seen.raw(),
+            ..DeathZoneObserveNotify::default()
+        };
+        on_death_zone_observe(&mut harness.world, &ctx, notify);
+        harness.settle();
+    }
+
+    fn gadget_of(harness: &mut Harness, group: u32, config_id: u32) -> EntityId {
+        let scene = harness.big_world();
+        let group = harness.load(scene, group);
+        let gadget = harness.member(group, MemberKind::Gadget, config_id);
+
+        harness.world.get::<InScene>(gadget.unwrap()).unwrap().id
+    }
+
+    #[test]
+    fn a_lens_tells_its_script_which_member_it_saw() {
+        let (mut harness, lens) = harness();
+        let seen = gadget_of(&mut harness, 7, 4);
+        harness.log();
+
+        observe(&mut harness, lens, seen);
+
+        assert_eq!(harness.log(), [format!("7 observe 3 4 7 {}", OWNER.0)]);
+    }
+
+    #[test]
+    fn a_lens_that_saw_no_member_of_its_group_is_dropped() {
+        let (mut harness, lens) = harness();
+        let stranger = gadget_of(&mut harness, 8, 3);
+        harness.log();
+
+        observe(&mut harness, lens, stranger);
+        observe(&mut harness, lens, EntityId::from_raw(lens.raw() + 1000));
+
         assert!(harness.log().is_empty());
     }
 
