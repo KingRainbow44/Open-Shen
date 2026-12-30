@@ -3807,7 +3807,7 @@ fn the_real_pack_scene_rows_match_the_7_2_data() {
         (2007, Some(250.0))
     );
     assert_eq!(scene.weathers.get(2207).unwrap().max_height, None);
-    assert_eq!(scene.point_arrays.len(), by_client(&resources, 1550, 2588));
+    assert_eq!(scene.point_arrays.len(), by_client(&resources, 1550, 2592));
 
     let seelie = scene.point_arrays.get(SceneId(3), 300200001).unwrap();
     assert!(!seelie.platform_point_list.is_empty());
@@ -4860,7 +4860,7 @@ fn the_real_pack_item_rows_match_the_7_2_data() {
         .materials
         .iter()
         .filter(|row| row.auto_enter_bag == Some(true));
-    assert_eq!(auto_enter_bag.count(), 1949);
+    assert_eq!(auto_enter_bag.count(), by_client(&resources, 1949, 2053));
     // The seeded column: a 3.4 food `autoPick` lacks enters the bag, a post-3.4 material does not.
     for (id, auto_enter_bag) in [
         (305, true),
@@ -5049,12 +5049,12 @@ fn the_real_pack_drop_overlays_match_the_seed() {
     let drops = resources.drops();
     // Then strongbox recipes, post-3.4 chests, 29 enemy families by level, gate keys, Snezhnaya ice.
     let seeded = 13823 + 1885 + 1252 + 16 + 92 + 29 * 25 + 70 + 2;
-    // Then chests of 39 bosses, 68 enemy families at world level 9, a domain, 8 animals, a dish.
-    assert_eq!(drops.drops.len(), seeded + 8052 + 68 + 58 + 8 + 1);
+    // Then 39 bosses, 68 enemy families at world level 9, a domain, 8 animals, a dish, 118 finds.
+    assert_eq!(drops.drops.len(), seeded + 8052 + 68 + 58 + 8 + 1 + 118);
     assert!(drops.drops.get(DropId(1000100)).unwrap().entries.is_empty());
 
     let empty = drops.drops.iter().filter(|row| row.entries.is_empty());
-    assert_eq!(empty.count(), 1464 + 39 * 8);
+    assert_eq!(empty.count(), 1464 + 39 * 8 + 1);
 
     // A row the seed leaves empty, filled from a later drop snapshot.
     let filled = drops.drops.get(DropId(382000000)).unwrap();
