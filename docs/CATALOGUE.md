@@ -939,6 +939,29 @@ Crates: player-core (`item/weapon/mod.rs`, `item/weapon/awaken.rs`, `item/equipm
   - [x] **In-game:** refine a weapon with a duplicate of itself; the result screen shows rank 2, the duplicate leaves the bag, the Mora shown is spent, and the weapon's passive text shows its rank 2 values.
   - [x] **In-game:** refine a weapon with two duplicates at once; it reaches rank 3 and both duplicates and both steps' Mora are spent.
   - [x] **In-game:** refine a weapon whose refinement takes a material (such as one with `awakenMaterial` 200103) with one of that material; it reaches rank 2 and the material count drops by one.
+- [x] **ACC-410** The Exaiphanes Blade (11521) is enhanced at seven statues of Snezhnaya
+  (`WeaponQuestSnezhnayaEnhanceReq`, 29418, answered on 22327): each statue once, in any order, their count picking
+  the blade's level, ascension and rank (`WeaponQuestSnezhnayaEnhanceExcelConfigData`). A form's ascension needs its
+  promote row's player level, as the client checks before it asks (`PLAYER_LEVEL_LESS_THAN`). The blade keeps the statues,
+  and the client reads them in the item (`Weapon` field 6) to offer the rest. The statue's scene waits for the reply,
+  so without it talk 701317 of main 7013 never ends.
+  - crates: player-core (`item/weapon/enhance.rs`), resources (`excel/item/weapon.rs`)
+  - partial: neither the distance to the statue nor its unlock is checked; that a statue counts as an upgrade, an
+    ascension and a refinement for the achievements and the archive is an assumption
+  - unit-tested: player-core `each_statue_brings_the_blade_to_its_next_form`,
+    `the_enhanced_blade_lists_its_statues_in_the_store_and_after_a_login`,
+    `another_weapon_another_point_or_a_missing_guid_is_refused_with_an_answer`,
+    `an_enhancement_needs_the_player_level_of_its_form_s_ascension`,
+    `an_enhancement_emits_the_level_each_ascension_and_the_rank_it_brings`,
+    `an_enhancement_never_lowers_a_better_blade`, `a_blade_raised_to_its_cap_keeps_no_exp`,
+    `enhancing_a_worn_blade_refreshes_its_wearer`; resources
+    `an_enhance_row_reads_the_7_2_and_the_7_3_keys`; proto `v73_enhance_requests_name_the_blade_and_the_statue`,
+    `an_enhance_reply_and_the_enhanced_blade_reach_both_clients`; pack
+    `the_exaiphanes_blade_has_a_form_for_each_statue_that_enhances_it`
+  - [x] **In-game:** quest step 701318, F at the statue of 9481 381 6755, "Enhance Exaiphanes Blade": the page of the
+    blade opens, closing it goes on to the talk, 701318 ends and 701319 begins; the blade in the bag is level 20.
+  - [x] **In-game:** after a relog the blade is still level 20 and that statue no longer offers the enhancement.
+  - [ ] **In-game:** from Adventure Rank 15, enhance the blade at a second statue; it is level 40 and rank 2.
 - [x] **ACC-120** Locking and unlocking a weapon or artifact (`SetEquipLockStateReq`); a weapon whose row says so starts locked, a lock-state-2 weapon only while the player prop `IsAutoUnlockSpecificEquip` (10044) is off.
   - unit-tested: player-core `locking_a_weapon_sends_it_locked_and_locking_it_again_sends_nothing`, `a_weapon_whose_row_says_so_starts_locked`, `a_lock_state_two_weapon_starts_locked_unless_the_player_auto_unlocks`
   - [x] **In-game:** lock a weapon in the bag, then unlock it; the gate trace shows `ReliquaryPendingDataNotify` on 229 in the login burst and a `SetEquipLockStateReq` with `is_locked` false on the unlock click, the lock icon shows and clears on the tile and the detail pane, and after a relog the weapon keeps the last state.
@@ -1124,6 +1147,37 @@ Crates: player-core (`equip/mod.rs`), game (seam `avatar/equip.rs`). Plans: 056,
   - [x] **In-game:** equip a weapon from the bag on an avatar; the weapon shows on the field and in the character screen, and the attributes page adds its base ATK and sub stat.
   - [x] **In-game:** equip a weapon held by another avatar; the two avatars swap weapons and both attribute pages change.
   - [x] **In-game:** equip a weapon and an artifact from the character screen; both show as worn, the weapon appears in the avatar's hand on the field, and the response carries retcode 0.
+- [x] **ACC-409** The shooter's weapon page. `WearTpsWeaponReq` names the whole new list: at most two guns and one
+  grenade, at least one gun (`CONST_VALUE_TPS_SLOT_WEAR_NUM_LIMIT`), each owned and named once, else
+  `TPS_WEAPON_WEAR_EMPTY`, `TPS_WEAPON_REPEATED` or `TPS_WEAPON_SLOT_LIMIT_INVALID` and nothing changes.
+  `UnlockTpsWeaponAccessoryReq` takes the accessory's one material and unlocks it for good, on that gun only; an
+  unlocked accessory is always on. `AvatarTpsWeaponChangeNotify` then tells the client the guns in hand, a kept gun
+  under its old entity id. Guns and grenades from chests, quests and `give` go to the bag, one of each at most, and
+  to the hands where the pack's row says so and the slot has room. All of it is saved.
+  - crates: player-core (`item/weapon/tps.rs`, `avatar/shooter.rs`), game (seam `avatar/guns.rs`), world-scene
+  - plan: 104
+  - partial: wearing, unlocking, gaining / the pages' feature switches (`TPS_WEAPON_FEATURE_CLOSED`), the achievements
+    for unlocked accessories, the rounds of a box or a grenade
+  - unit-tested: player-core `a_gained_gun_goes_to_the_hands_only_where_its_row_and_the_slot_allow_it`,
+    `a_full_slot_leaves_a_gained_gun_in_the_bag`, `a_second_gun_of_a_kind_is_lost`,
+    `a_gun_is_granted_once_as_a_piece_of_its_own`, `a_reward_with_a_gun_already_held_still_fits_the_bag`,
+    `a_player_with_another_gun_still_gets_the_first_one`,
+    `a_gun_found_before_the_shooter_stays_in_the_bag_while_it_carries_the_first`,
+    `a_wear_request_puts_exactly_its_list_in_the_hands_and_saves_it`, `a_wear_request_past_a_limit_changes_nothing`,
+    `the_gun_of_a_save_without_places_is_in_the_hands`,
+    `an_accessory_costs_its_material_once_and_works_from_then_on`,
+    `an_unlocked_accessory_is_named_by_its_gun_in_the_bag`, `an_accessory_of_another_gun_is_refused`; world-scene
+    `a_change_of_guns_keeps_the_id_of_the_gun_that_stays`; game
+    `the_shooter_takes_the_field_gun_in_hand_and_leaves_it_to_the_usual_team`
+  - see also: QST-336
+  - [ ] **In-game:** in step `701245` take the blueprint of the four grenades, in `701244` that of the grenade launcher;
+    each is in the bag, one grenade and the launcher go to the hands at once, and both can be thrown and fired.
+  - [ ] **In-game:** as the shooter open the weapon page, swap a gun for another and take the grenade off; the page and
+    the character show the new guns, the new gun fires and reloads, and the kept one keeps its rounds.
+  - [ ] **In-game:** try to take the last gun off; the page refuses or shows an error and the gun stays.
+  - [ ] **In-game:** `give @s 223112`, open the Ice Gun's accessories and unlock the magazine; the item is gone, the part
+    shows on the gun as unlocked, and the magazine holds more rounds.
+  - [ ] **In-game:** change the guns, unlock an accessory and relog; the same guns are in hand and the part is unlocked.
 - [x] **ACC-140** Taking off an artifact (`TakeoffEquipReq`) empties its slot and its props; a weapon cannot be taken off.
   - unit-tested: player-core `taking_off_an_artifact_empties_its_slot_and_its_props`, `a_weapon_cannot_be_taken_off_and_an_empty_slot_fails`
   - [x] **In-game:** equip an artifact, then take it off; its main and sub stats show on the attributes page while worn and leave with it.
@@ -1287,8 +1341,9 @@ Crates: player-core (`avatar/expedition.rs`). Plans: 056. Milestones: M4, M8.
   - unit-tested: player-core `the_shorten_ratio_is_the_best_one_for_the_expedition_s_city`, `the_duration_takes_the_ratio_off_and_lasts_at_least_a_second`, `a_city_shorten_proud_skill_brings_the_avatar_back_early`
   - [x] **In-game:** send Fischl or Bennett on a four hour Mondstadt expedition; the page shows three hours left, and the avatar is done after three hours, also across a relog. Another avatar sent at the same time still takes four.
 - [x] **ACC-165** Collecting a reward (`AvatarExpeditionGetRewardReq`) rolls the hours' drop once, frees the avatar and lists the items per avatar (the 7.2 `item_data_list` with its guid).
-  - unit-tested: player-core `taking_the_reward_rolls_its_drop_and_frees_the_avatar`, `the_reward_answer_lists_the_items_in_both_the_3_4_and_the_7_2_list`
+  - unit-tested: player-core `taking_the_reward_rolls_its_drop_and_frees_the_avatar`, `the_reward_answer_lists_the_items_in_both_the_3_4_and_the_7_2_list`; resources `the_real_pack_expeditions_pay_what_their_preview_shows`
   - [x] **In-game:** collect a finished expedition's reward; the reward screen lists the items granted on a row that shows the avatar, not `?`.
+  - [ ] **In-game:** on a pack whose `Server/DropTable.json` holds rows 205170100 to 205360700, with `prop @s player_level 36` and `unlockmap @s`, send one avatar each on a 4 hour expedition to 501 (Fontaine), 604 (Natlan), 702 (Nod-Krai) and 801 (Snezhnaya), then type `time shift +4h` on stdin and collect all; none is refused, and the rewards are one Pluie Lotus and one Raw Meat, one Embercore Flower and one Radish, 4 to 5 Iron Chunks and 2 to 3 White Iron Chunks, and one Snowball Flower and one Bird Egg. After 20 hours the plants and foods come 8 to 12 each, and 702 pays 7 to 8 Iron Chunks, 3 to 4 White Iron Chunks and 7 to 8 Rainbowdrop Crystals.
 - [x] **ACC-267** Claim-all takes every finished expedition in guid order in one answer, past a refused one.
   - unit-tested: player-core `claim_all_picks_every_waiting_avatar_in_guid_order`, `claim_all_takes_every_finished_expedition_in_one_answer`, `claim_all_takes_the_rest_past_a_refused_expedition`
   - [x] **In-game:** with two expeditions finished, press the expedition page's claim-all button; both avatars come back free and the reward screen lists both rewards.
@@ -1461,12 +1516,13 @@ Crates: player-core (`team/resonance.rs`, `team/counters.rs`, `team/talents.rs`)
   - [ ] **In-game:** with Klee (her map passive) in the team and another avatar on the field, open the map near Mondstadt; the Mondstadt local specialties show on the minimap, and with Klee out of the team they do not.
   - [ ] **In-game:** in co-op, the host holds Xiao and the guest climbs with their own avatar; the guest's stamina drains at the normal rate.
   - [ ] **In-game:** with Childe (any ascension: his party passive opens with his skill depot) and another avatar in the team, open the other avatar's talents page; its normal attack shows one level above its own with the bonus marked, and with Childe out of the team it does not.
-- [x] **ACC-191** The team counters for the moon phase and Hexenzirkel avatars reach the client, each player's own on the field. The moon phase, at most 2, also stands on the team entity as `SGV_MoonPhaseType` and `SGV_MoonPhaseLevel`, which the abilities read.
+- [x] **ACC-191** The team counters for the moon phase and Hexenzirkel avatars reach the client, each player's own on the field. A Hexenzirkel avatar counts only once its own quest opened its Hexenzirkel passive; that a trial one never counts and a fallen one still does is inferred. Both levels, at most 2, also stand on the team entity as `SGV_MoonPhaseType`, `SGV_MoonPhaseLevel` and `SGV_HexenzirkelLevel`, which the abilities read, told again when such a quest finishes.
   - crates: player-core (`team/counters.rs`), resources (`load.rs`), game seam `avatar/moon_phase.rs`
-  - unit-tested: player-core `counter_levels_count_only_listed_team_avatars`, `the_counter_lists_come_from_the_feature_tags_and_topics`, `the_moon_phase_notify_counts_the_field_s_moon_phase_avatars`, `the_hexenzirkel_notify_counts_the_field_s_hexenzirkel_avatars`, `a_world_lists_the_pack_s_moon_phase_and_hexenzirkel_avatars`, `a_phase_is_full_at_two_moonsign_avatars_or_under_the_blessing`; game `a_scene_entry_puts_the_party_s_own_phase_on_its_team_entity`, `a_team_cut_for_co_op_counts_only_the_avatars_left_on_the_field`
+  - unit-tested: player-core `counter_levels_count_only_listed_team_avatars`, `the_counter_lists_come_from_the_feature_tags_and_topics`, `the_moon_phase_notify_counts_the_field_s_moon_phase_avatars`, `the_hexenzirkel_notify_counts_a_field_avatar_once_it_holds_the_passive`, `a_hexenzirkel_avatar_without_its_passive_is_not_counted`, `the_hexenzirkel_level_stops_at_two`, `a_world_lists_the_pack_s_moon_phase_and_hexenzirkel_avatars`, `a_phase_is_full_at_two_moonsign_avatars_or_under_the_blessing`, `a_finished_quest_opens_the_special_proud_skill_that_waited_on_it`, `every_hexenzirkel_avatar_waits_on_a_quest_for_the_passive_that_counts_it`; proto `the_hexenzirkel_level_reaches_the_v72_and_the_v73_client`; game `a_scene_entry_puts_the_party_s_own_counters_on_its_team_entity`, `a_team_cut_for_co_op_counts_only_the_avatars_left_on_the_field`
   - [x] **In-game:** with two moon phase avatars in the team, enter a scene; the gate trace shows `TeamMoonPhaseChangeNotify` on 29960 with type 10000 and a non-zero level, never not-in-version, and the party's moonsign shows.
   - [ ] **In-game:** with Flins and one other Moonsign character in the team, enter a scene; the team entity's `SGV_MoonPhaseLevel` reads 2 on the client, and a Lunar reaction of a third character without a moonsign hits harder than with only one Moonsign character in the team.
-  - [ ] **In-game:** with Venti and Klee (two Hexenzirkel topic avatars) in the team, enter a scene; the gate trace shows `TeamHexenzirkelChangeNotify` on 25838 with `hexenzirkel_level` 2 in its info, never not-in-version, and the party's Hexenzirkel indicator shows. Swap Klee out; the next notify carries 1.
+  - [ ] **In-game:** on an account that finished neither 1000707 (Venti) nor 1001008 (Klee), put both in the team and enter a scene; the team entity's `SGV_HexenzirkelLevel` reads 0 on the client. Then `quest accept @s 1000707 force` and `quest finish @s 1000707`, the same for 1001008, without leaving the scene; it reads 1 after the first and 2 after the second, `TeamHexenzirkelChangeNotify` (3454 on 7.3) carries the same level, and the party's Hexenzirkel indicator shows. Swap Klee out; it reads 1. Back in, relog; it reads 2.
+  - [x] **In-game:** with that level at 2, cast Venti's Elemental Burst and shoot his Normal Attacks at an enemy; the arrows deal Anemo damage. With Klee out of the team they deal Physical damage.
   - [ ] **In-game:** in co-op, the host and guest each hold two moon phase avatars (and two Hexenzirkel avatars); the gate trace shows each player's notify and the party indicators show whether the real client counts only the player's own team or the other player's avatars too; the server counts the own avatars on the field only.
   - [ ] **In-game:** as the host of a co-op world with one guest, lead with a character without a moonsign and keep two Moonsign characters last in the preset; both leave the field, the party's moonsign goes and the team entity's `SGV_MoonPhaseLevel` reads 0 on the client. Once the guest leaves, both are back and it reads 2.
 
@@ -3122,6 +3178,17 @@ Crates: world-scene (`area/mod.rs`), game seam (`facts.rs`). Plans: 039, 041, 05
   - [ ] **In-game:** walk from Fontaine into Snezhnaya (areas 55 to 61); the team gets `SceneObj_Area_Zd_SnezhnayaFrigid_TeamAbility_Basic` and the other `DynamicAbility_IceCreature_V7_0_Team` abilities; walking from 55 into 56 does not remove and re-add them; entering a domain from Snezhnaya shows no frigid UI there.
   - [ ] **In-game:** in Nod-Krai (areas 70 to 77), use the maglev and the magnet skills; they work, and in 73 to 75 the Pohjola abilities come and go with the areas.
   - [ ] **In-game:** enter scene 11 (area 600) and scene 101 (area 800); each holds its area's groups (`TeamAbility_Scene_4_6_MusicAbility_Scene11`; `DynamicAbility_BigWorld_V5_0` with `DynamicAbility_Team_V5_5`), dropped on leaving.
+- [x] **WLD-473** Scene ability groups: a scene without world areas (a dungeon, a room) lends the team entity and the avatars the ability groups its rows in the optional pack file `Server/SceneAbilityGroup.json` name, in the whole scene or inside a row's outline. So Natlan's dungeons have phlogiston, the arc light and the saurian transfer, Fontaine's the dive, Nod-Krai's the moon phase. The groups come on entering, stay over team changes and leave with the scene, unless a challenge, a gallery or a script takes the same group back; a scene entered again (a dungeon retry) gives them again. An ability the scene's level config names too is held once. An area of another scene, reported from a mirrored big world, lends nothing.
+  - crates: resources (`server/world/scene_ability_group.rs`), world-ability (`grant/area.rs`, `grant/team.rs`); plan: 045
+  - see also: WLD-409, WLD-417
+  - unit-tested: resources `a_row_without_an_outline_holds_in_its_whole_scene_only`, `an_outline_holds_a_point_inside_it_between_its_bottom_and_top`, `a_row_that_could_hold_nothing_fails_the_load`, `a_misspelt_field_is_refused`; world-ability `a_dungeon_with_a_scene_row_gives_its_team_and_avatar_groups_without_an_area`, `an_outlined_scene_row_holds_only_while_the_player_stands_in_it`, `a_scene_row_leaves_with_its_scene`, `a_dungeon_entered_again_gives_its_scene_row_groups_again`, `an_area_of_another_scene_gives_a_dungeon_nothing`, `an_ability_a_level_config_and_a_held_group_both_name_is_given_once`; on the pack `every_saurian_scene_lends_the_team_the_transfer_skill`, `a_scene_crossing_regions_lends_the_transfer_skill_only_in_its_natlan_part`, `every_scene_group_of_the_pack_gives_abilities_the_pack_defines`, `a_frigid_scene_is_cold_and_warm_where_the_player_must_not_freeze`, `the_space_dungeons_level_config_leaves_the_sorush_alone`
+  - partial: the rows of the pack / dungeons whose lists nobody knows yet (079 "World area ability groups")
+  - [ ] **In-game:** in main 6006's dungeon 1253 (scene 20274), walk to the soul before the rocks (group 220274005, 5013 to 5015 at 890 853 437); it gives its prompt, F turns the player into a Tatankasaurus with the phlogiston bar on screen, and the saurian breaks the rocks.
+  - [ ] **In-game:** in the same dungeon, swap the team's avatar, change the team, let an avatar fall and be revived, then leave and enter again; the soul gives its prompt each time, and back in Mondstadt no phlogiston bar shows.
+  - [ ] **In-game:** enter dungeon 1223 (scene 20239) and a Natlan artifact domain; neither gives the team entity a `TeamAbility_Natsaurus_*` ability.
+  - [ ] **In-game:** enter dungeon 1186 (scene 20197) and dive; the dive abilities work, and they are gone after leaving to Mondstadt.
+  - [ ] **In-game:** in dungeon 158 (scene 20235, the Lord of Eroded Primal Fire's story fight), the team entity holds `TeamAbility_Natsaurus_Transfer_Vehicle_Skill` and the player can ride a saurian.
+  - [x] **In-game:** enter scene 51327 and room 1164 and stand still for two minutes in each; the frigid bar never fills and nobody loses HP.
 - [x] **WLD-417** Team ability zones: while the player stands inside a zone of the optional pack file `Server/TeamAbilityZone.json` (an outline on x and z, between its `bottom` and `top`), its team entity holds the zone's ability; a move inside keeps the instance, walking out removes it, and a name the team entity already holds (an area group's) is never added twice nor taken away. Inside a level 1 area of the zone's scene whose team groups give none of that scene's zone abilities (a row the pack lacks included) no zone holds, so the pack's outlines reaching into Mondstadt or Liyue give nothing there. A scene change drops the zones before the new scene's team entity builds. The file loads strictly: a blank name, a `bottom` above its `top` or an unknown field fails the load; an outline under three points holds nothing.
   - crates: resources (`server/world/team_ability_zone.rs`), world-ability (`grant/zone.rs`); plan: 045
   - see also: CMB-116, WLD-409
@@ -3132,7 +3199,7 @@ Crates: world-scene (`area/mod.rs`), game seam (`facts.rs`). Plans: 039, 041, 05
   - [ ] **In-game:** with the frigid bar partly full, walk into a Snezhnaya warm area; the team entity gets `SceneObj_Area_Zd_SnezhnayaFrigid_TeamAbility_WarmArea` and the bar falls; walking out, it rises again.
     - waiting: server data (079 "Snezhnaya frigid": the official zone shapes)
   - [x] **In-game:** log in or `tp @<uid> 1857 199 -1262 3` in Liyue, then teleport to Mondstadt city; no frigid (heat) bar shows at either, and server.log shows no `AbilityChangeNotify` giving the team entity a `SceneObj_Area_Zd_SnezhnayaFrigid_*` ability; teleport into Snezhnaya (area 55) and the bar shows again.
-  - [x] **In-game:** walk around Snezhnaya's area 55 (where `DynamicAbility_IceCreature_V7_0_Team` already gives the basic frigid) and through one of its frigid zones; the team entity holds `SceneObj_Area_Zd_SnezhnayaFrigid_TeamAbility_Basic` once all along (server.log shows no second add or a remove).
+  - [ ] **In-game:** walk around Snezhnaya's area 55 (where `DynamicAbility_IceCreature_V7_0_Team` already gives the basic frigid) and through one of its frigid zones; the team entity holds `SceneObj_Area_Zd_SnezhnayaFrigid_TeamAbility_Basic` once all along (server.log shows no second add or a remove).
 - [x] **WLD-75** `[game.world] area_polygon_check` (off by default) refuses an area entry from
   outside its polygon or scene.
   - unit-tested: world-scene `an_area_of_another_scene_is_refused_only_with_the_check_on`,
@@ -3876,8 +3943,9 @@ Crates: world-group (`load.rs`, `scripts/mod.rs`, `group/dynamic.rs`, `api.rs`).
   - unit-tested: world-group `a_despawned_scene_drops_its_groups_without_touching_a_live_copy`,
     `a_despawned_scene_drops_its_groups_at_once`,
     `the_unload_pass_drops_groups_of_a_scene_root_despawned_directly`
-  - [x] **In-game:** fail a domain and retry it at once; in the retry its monsters spawn and its
+  - [ ] **In-game:** fail a domain and retry it at once; in the retry its monsters spawn and its
     gadgets react to the player as on the first try.
+    - Unticked 2026-12-29: a retry or a restart now arrives as an entry from outside (DUN-125).
 - [x] **WLD-120** Script lookups (`find_or_load_group`) load a registered group once, run
   `GROUP_LOAD` before returning outside a Lua call, and swap a copy still unloading for a fresh one;
   inside a Lua call the chunk loads in that call.
@@ -4292,6 +4360,31 @@ Crates: world-group (`region.rs`). Plans: 046. Milestones: M2, M5.
     the station as before.
   - [ ] **In-game:** quest step 7600525 at 1664 204 11130 in scene 3; the kuuhenki flies up to
     1632 225 11089 in a curve in about five seconds, and on into the mirror once the player is there.
+- [x] **WLD-475** `ScriptLib.PlacePlayerTrain` stands a player's own train at the start of a train curve, called or
+  not, with a line of curves ahead of it, and `ScriptLib.SetPlayerTrainState` sets its gadget state, by which quests
+  hold and free it. On the last curve of its line it stands braked (`SGV_SnezhnayaTrain_PlayerCallingStop` 2) until it
+  is placed on a longer one, called or sent off. For a player still loading in, the train comes as they join. A
+  script may start `MoveGadgetOnCurve` at a later point of the curve.
+  - crates: world-gadget (`snezhnaya_train/mod.rs`, `snezhnaya_train/curve.rs`), script-world-gadget (`gadget/platform.rs`)
+  - partial: both names are ours, official's are not known
+  - unit-tested: world-gadget `a_placed_train_stands_at_the_start_of_its_curve_with_the_line_ahead`,
+    `a_train_placed_past_a_station_is_on_the_map_as_stopped_there`,
+    `placing_the_called_train_moves_it_and_tells_its_viewers`, `no_train_is_placed_off_the_curves_of_the_scene`,
+    `a_player_train_takes_a_state_only_where_its_player_has_one`,
+    `a_placed_train_is_parked_until_its_line_goes_on`, `a_call_releases_a_parked_train`,
+    `a_parked_train_is_released_as_it_leaves`,
+    `a_curve_gadget_can_start_on_its_way_along_the_curve`; script-world-gadget
+    `a_script_places_the_train_of_a_player_in_its_scene_and_sets_its_state`,
+    `a_train_placed_during_the_login_stands_there_once_its_player_joins`,
+    `a_train_placed_during_the_login_is_dropped_if_its_player_joins_another_scene`
+  - [x] **In-game:** quest steps 701329 to 701302 on foot: the train stands at 8552 210 7796 in scene 3, the driver
+    in its cab talks, the train then carries the player to 9322 280 6869, where it stands still.
+  - [ ] **In-game:** jump off during that ride; the train stays on the line and can be called. Go back to
+    8545 212 7803; it stands there again with the driver.
+  - [ ] **In-game:** log out and in on the platform during 701301, then again during 701302; the train stands there and
+    the driver talks.
+  - [x] **In-game:** quest steps 701608 to 701610: the story's train stands alone at the platform of 8731 293 6489 and
+    sets off with everyone in it.
 - [x] **WLD-451** A monster or gadget is born with the `SGV_` values its script line names in
   `server_global_value_config`, before its first appear: thermometers, grass seals, light puzzles,
   tower defence layers and the maglev's boarding points read theirs.
@@ -5654,6 +5747,24 @@ Crates: world-gadget (`chest/mod.rs`, `loot/trifle.rs`), game seam (`interact.rs
     visible) and can be opened.
   - [ ] **In-game:** kill a camp's guards in combat; the camp's locked chest unlocks once the last
     one dies.
+- [x] **WLD-472** A chest whose drop is a gun of the shooter (an `ITEM_TPS_WEAPON`) hands it to the
+  bag as the piece it is, never on the ground. A player holds one of each, so a second is lost and
+  the chest still opens. Which guns the shooter carries is ACC-409.
+  - crates: player-core (`item/grant.rs`), resources (`formula/drop.rs`), world-gadget (`loot/trifle.rs`),
+    game (seam `interact.rs`)
+  - partial: the server / the drops of the three blueprint tables in the pack (group 133705006 config
+    6041, group 251327008 config 8001, group 251327015 config 15002), whose rows may carry no history
+    limit: a retried dungeon closes its tables again, and a row past its limit refuses the chest; a
+    player who opened the first one while it was empty never gets its gun
+  - see also: ACC-409, QST-336
+  - unit-tested: player-core `a_gun_is_granted_once_as_a_piece_of_its_own`,
+    `a_reward_with_a_gun_already_held_still_fits_the_bag`; world-gadget
+    `a_gun_lands_in_the_bag_where_a_sword_lies_on_the_ground`; game
+    `a_chest_with_a_gun_puts_it_in_the_bag_and_opens_again_for_a_player_who_holds_one`; resources
+    `a_gun_drop_of_the_real_pack_has_no_count_limit` (with a pack)
+  - [ ] **In-game:** on a pack with those drops, with main 77654 at step 7765402, open the blueprint
+    table at 7899 166 8045 (scene 3); the bag shows the Electro assault rifle (224002) once, and it is
+    still there after a relog.
 - [x] **WLD-228** An auto-pick chest (`autopick = true`) puts its whole roll in the bag with nothing
   on the ground, falling back to the ground when the bag cannot take it.
   - unit-tested: world-gadget `a_chest_carries_its_scripts_autopick`; game
@@ -6606,11 +6717,13 @@ Crates: world-gadget (`platform/mod.rs`, `platform/route.rs`, `platform/rotation
     `starting_a_platform_sends_its_info_to_the_viewers_at_the_scene_time`,
     `a_platform_appears_with_its_platform_info`,
     `leaving_a_view_brings_a_running_platform_up_to_date`,
+    `a_platform_without_a_reach_event_is_followed_on_its_way`,
     `a_platform_leaving_the_scene_is_not_updated_on_its_way_out`
   - [ ] **In-game:** watch a moving platform from start to end; it follows its route and other
     players entering view see it at the same point.
   - [ ] **In-game:** start a long platform route, walk out of its view mid-route and come back; it
     is where its route has it by then, not where it was left.
+  - [x] **In-game:** main 6017, step 601717: sit down on the moon ship (scene 20324); it stays under the player for its whole way, and 601719 ends behind their talk.
 - [x] **WLD-272** Reaching route points raises `PLATFORM_REACH_POINT` and `PLATFORM_ARRIVAL` to the
   group before the stop notify; `reachStop` points stop the walk.
   - unit-tested: world-gadget `a_seelie_stops_at_each_stop_and_raises_its_reach_at_the_end`,
@@ -7251,7 +7364,9 @@ Crates: world-gadget (`vehicle/mod.rs`), game seam (`scene/mod.rs`). Plans: 048,
   its finished state (201) once its board shows a shot of it, and whoever sees it next while its
   group stays loaded sees the paint. The client measures how much it covers; the server only checks
   that a shot has the color, which a made-up board passes too. Anyone who has the object in view may
-  save or load its board, and a guest's blank board never takes the paint off. Only an object whose
+  save or load its board, and a guest's blank board never takes the paint off. What a guest throws
+  colors nothing: the hit mixin of these objects is `authorityOnly`, so the guest's own client drops
+  the hit, where the event objects say `false`. Only an object whose
   script line says `persistent` keeps its state and paint past that, as the pack's single puzzles
   do; a challenge, a seed, a wheel or a fish loses both when the group unloads and at a relog. A
   group that starts over builds the object anew, which would lose the state in a flow group too,
@@ -10121,11 +10236,14 @@ Crates: world-dungeon (`enter/mod.rs`, `handlers.rs`, `enter/restart_invite.rs`)
 - [x] **DUN-27** A won single-player run whose row has `passJumpDungeon` moves straight on to that dungeon (official `quitToOtherScene`); a failed run, a multi-player row or a refused jump returns to the entrance.
   - unit-tested: world-dungeon `a_won_run_with_a_pass_jump_moves_on_to_the_jump_dungeon`, `a_failed_run_with_a_pass_jump_returns_to_the_entrance`, `a_client_quit_after_a_win_moves_on_to_the_jump_dungeon`, `a_multi_player_row_with_a_pass_jump_returns_to_the_entrance`, `a_jump_without_an_entry_point_keeps_the_first_return_point`, `a_refused_jump_keeps_the_player_on_the_old_instance`
   - [x] **In-game:** Quest 394: `quest accept @<uid> 39401 force`, enter dungeon 2001 at `tp @<uid> 2658 301 123 3`, `killall @<uid> all`; the client loads straight into dungeon 2002 (39404 finishes) without returning to Teyvat.
-- [x] **DUN-28** Restart in place (`DungeonRestartReq`, 7.2 cmd 7857): the instance resets (groups started over, forces locked again, way points held back until an arrival) keeping its scene entity; a lone restart needs no invite.
-  - unit-tested: world-dungeon `restart_resets_in_place_and_keeps_the_scene_entity`, `restart_starts_the_groups_over`, `restart_locks_the_unlocked_forces`, `a_lone_restart_needs_no_invite`
-  - [x] **In-game:** clear a daily domain (talent books or weapon materials) and press challenge again on the result screen; a fresh run starts with the objective reset.
-  - [x] **In-game:** clear a daily domain alone, claim the reward tree and press Continue challenge; the gate decodes `DungeonRestartReq` (7857), a fresh run starts with the objective reset, and no invite dialog shows.
-  - [x] **In-game:** `dungeon @<uid> 8` (scene 20006, a row without `forbiddenRestart`) with `godmode @<uid> off`; pick option 2 on worktop gadget 84 of group 220006007 (at 214 46 178), whose `UnlockForce` 1 opens the wind currents with reminder 1030001, then let the whole team die and pick the die prompt's replay (`DungeonDieOptionReq` `OPT_REPLAY`); the currents are gone after the restart, and option 2 brings them back.
+- [x] **DUN-28** Restart (`DungeonRestartReq`, 7.2 cmd 7857): the instance resets on its scene entity (groups started over, forces locked again, way points held back until an arrival); how the players arrive again is DUN-125; a lone restart needs no invite.
+  - unit-tested: world-dungeon `a_cleared_domain_restarts_on_its_scene_and_everyone_arrives_as_from_outside`, `restart_starts_the_groups_over`, `restart_locks_the_unlocked_forces`, `a_lone_restart_needs_no_invite`
+  - [ ] **In-game:** clear a daily domain (talent books or weapon materials) and press challenge again on the result screen; a fresh run starts with the objective reset.
+    - Unticked 2026-12-29: a retry or a restart now arrives as an entry from outside (DUN-125).
+  - [ ] **In-game:** clear a daily domain alone, claim the reward tree and press Continue challenge; the gate decodes `DungeonRestartReq` (7857), a fresh run starts with the objective reset, and no invite dialog shows.
+    - Unticked 2026-12-29: a retry or a restart now arrives as an entry from outside (DUN-125).
+  - [ ] **In-game:** `dungeon @<uid> 8` (scene 20006, a row without `forbiddenRestart`) with `godmode @<uid> off`; pick option 2 on worktop gadget 84 of group 220006007 (at 214 46 178), whose `UnlockForce` 1 opens the wind currents with reminder 1030001, then let the whole team die and pick the die prompt's replay (`DungeonDieOptionReq` `OPT_REPLAY`); the currents are gone after the restart, and option 2 brings them back.
+    - Unticked 2026-12-29: a retry or a restart now arrives as an entry from outside (DUN-125).
     - 2026-12-04 A-31: domain 1001 sets `forbiddenRestart`, and its 7.2 die prompt offers only Abandon Challenge, Lower Difficulty and Retry from the Door of Resurrection (`OPT_REVIVE`), so the check moved to dungeon 8.
 - [x] **DUN-87** A restart is refused for a daily run before its success, while a member is in transfer, or under `[game.dungeon] forbid_restart` (off by default).
   - unit-tested: world-dungeon `a_daily_restart_before_success_is_refused`, `a_restart_with_a_member_in_transfer_changes_nothing`, `forbidden_restart_is_refused_only_with_the_switch`
@@ -10134,10 +10252,12 @@ Crates: world-dungeon (`enter/mod.rs`, `handlers.rs`, `enter/restart_invite.rs`)
   - unit-tested: world-dungeon `replay_is_refused_while_a_co_op_run_has_revives_left`
 - [x] **DUN-29** A co-op restart asks every player (official `startRestartInviteFlow`, the owner agreed), tells each answer to the others, ends on a no or a player leaving, and restarts once all agreed.
   - unit-tested: world-dungeon `a_co_op_restart_asks_everyone_and_waits_with_the_owner_agreed`, `the_run_restarts_once_every_player_agreed`, `a_no_ends_the_invite_without_a_restart`, `a_player_leaving_ends_the_invite`, `a_late_or_the_owners_own_reply_is_refused`
-  - [x] **In-game:** with two 7.2 clients, clear a daily domain in co-op, both claim, the host presses Continue challenge; the guest sees the invite with a countdown, accepts, and both load into a fresh run.
+  - [ ] **In-game:** with two 7.2 clients, clear a daily domain in co-op, both claim, the host presses Continue challenge; the guest sees the invite with a countdown, accepts, and both load into a fresh run.
+    - Unticked 2026-12-29: a retry or a restart now arrives as an entry from outside (DUN-125).
   - [x] **In-game:** as above, the guest declines; both see the restart refused and stay on the result screen, and the quit countdown still takes them out.
   - [x] **In-game:** as above, the guest's client disconnects while the invite is open (7.2's invite panel is modal, so a guest cannot leave through the UI); the host sees the restart refused and no run starts.
-  - [x] **In-game:** in co-op, after the claim, challenging again unlocks after the client's delay; every player is asked, the domain restarts only once all accept, and one decline or one player leaving cancels it.
+  - [ ] **In-game:** in co-op, after the claim, challenging again unlocks after the client's delay; every player is asked, the domain restarts only once all accept, and one decline or one player leaving cancels it.
+    - Unticked 2026-12-29: a retry or a restart now arrives as an entry from outside (DUN-125).
 
 ### 8.8 Dungeon instances, levels and pass rules
 Crates: world-dungeon (`instance/mod.rs`, `instance/pass.rs`, `def.rs`), script-world-dungeon. Plans: 050, 053. Milestones: M7.
@@ -10158,7 +10278,8 @@ Crates: world-dungeon (`instance/mod.rs`, `instance/pass.rs`, `def.rs`), script-
   - crates: world-dungeon (`instance/data.rs`, `tower.rs`), resources (`excel/tower.rs`), game seam (`dungeon/tower.rs`)
   - unit-tested: world-dungeon `an_arrival_gets_the_dungeon_data_before_its_enter_scene_done`, `a_timed_first_arrival_gets_the_end_time_the_way_points_then_the_data_at_its_init`, `a_restart_s_arrival_gets_the_end_time_from_the_reset`, `the_entry_starts_the_instance_before_any_arrival`, `a_later_arrival_gets_the_end_time_at_its_init`, `a_run_without_a_time_limit_sends_no_end_time`, `a_foggy_maze_kill_tells_the_scene_its_count`, `a_kill_outside_a_foggy_maze_sends_no_count`, `a_tower_level_s_arrival_gets_its_level_config_ids`; resources `a_schedule_row_drops_its_padding_and_reads_both_times`, `floor_level_and_reward_rows_read_their_7_2_keys`; game `the_level_plan_takes_the_schedule_s_and_the_floor_s_level_config_ids`
   - [x] **In-game:** `dungeon @<uid> 4012` (scene 40013, a 480 s `DUNGEON_COND_IN_TIME`); before `EnterSceneDoneRsp` the gate trace shows `DungeonDataNotify` with key 1 about 480 past the scene second of the `SceneTimeNotify` beside it, then `DungeonWayPointNotify` and a data notify without key 1, and no `DungeonChallengeBeginNotify`. No countdown is drawn: the 7.2 client draws one only from a running challenge, and neither official 3.4 nor 4012's groups start one (050, 11-26 23:58 entry).
-  - [x] **In-game:** in `dungeon @<uid> 4012`, let the whole team fall and choose to retry; after the reload the gate trace shows a new `DungeonDataNotify` whose key 1 is about 480 past the restart's scene second.
+  - [ ] **In-game:** in `dungeon @<uid> 4012`, let the whole team fall and choose to retry; after the reload the gate trace shows a new `DungeonDataNotify` whose key 1 is about 480 past the restart's scene second.
+    - Unticked 2026-12-29: a retry or a restart now arrives as an entry from outside (DUN-125).
   - [ ] **In-game:** `dungeon @<uid> 3001` (scene 30001, the foggy maze: 100 kills in 240 s); the gate trace shows `DungeonDataNotify` key 1 about 240 past the scene second before `EnterSceneDoneRsp`, and each monster defeated sends a data notify whose key 2 rises by one (no countdown is drawn, as for 4012).
     - blocked: prerequisite (a foggy maze the 7.2 client draws; 3001 is the only one, L13-3)
     - FAIL 2026-11-26 L13-3: only fog and the HUD; the team fell from the born point (-4.706, 0.016, 4.189) into the abyss until all four were down, then the open-world "Down" prompt.
@@ -10196,6 +10317,16 @@ Crates: world-dungeon (`revive/mod.rs`, `revive/points.rs`, `handlers.rs`), scri
 - [x] **DUN-34** A whole-party death in a dungeon shows the die prompt (`DungeonPlayerDieNotify` with the revives used and the const wait, `EVENT_DUNGEON_ALL_AVATAR_DIE`); revive brings the party back at the newest way point with the hurt revive percent (a trial avatar dungeon at full HP).
   - unit-tested: world-dungeon `the_die_notify_and_option_count_the_revives_used_and_wait_the_const_time`, `a_repeated_all_dead_report_is_ignored`, `everyone_dead_without_revives_leaves_the_dungeon_running`, `revive_restores_the_hurt_revive_percent_at_the_newest_way_point`, `a_trial_avatar_dungeon_revives_at_full_hp`
   - [x] **In-game:** let monsters defeat the whole party in a domain; the revive prompt shows the remaining revives, and choosing revive brings the party back at the last activated way point with about a third of their HP. Needs a domain whose row allows revives: 5008 and 4200 allow none, and their 7.2 prompt shows only the abandon countdown and Retry. Unticked: the die notify now also carries the strengthen advice (DUN-41).
+- [x] **DUN-125** A retry after a defeat, and a cleared domain's restart, arrive as an entry from outside: the client loads the dungeon again, the player's team entity and avatar entities are new ones with none of the lost run's ability values or modifiers, and the level entity is a new one too. The level's groups wait for the first arrival, so what they set on a team as they load reaches the new one. The scene is entered by its default tags, not by those of the lost run's last phase. A member who logs out or relogs elsewhere while the dungeon loads is off the run. This holds for fight, daily, boss, quest and Dreamland dungeons; the other kinds still start over in place, as does a quest or card game that enters the dungeon the player stands in.
+  - crates: world-dungeon (`enter/mod.rs`, `enter/fresh.rs`, `instance/mod.rs`, `def.rs`), world-group (`load.rs`), world-scene (`enter/transfer/mod.rs`, `enter/membership.rs`)
+  - see also: DUN-44
+  - unit-tested: world-dungeon `a_replay_leaves_no_entity_of_the_lost_run_s_team`, `a_replay_arrives_at_a_level_without_the_lost_run_s_values_and_modifiers`, `a_replay_s_groups_load_once_its_new_team_is_there`, `a_replay_enters_the_scene_by_its_first_look`, `a_replay_of_an_activity_s_dungeon_stays_in_its_scene_with_its_team`, `replay_restarts_once_the_whole_team_is_down`, `a_cleared_domain_restarts_on_its_scene_and_everyone_arrives_as_from_outside`, `a_guest_who_logs_out_while_a_restart_loads_is_off_the_run`, `a_relogin_elsewhere_while_a_restart_loads_is_off_the_run`, `a_guest_who_logs_out_on_the_first_way_in_is_off_the_run`; world-scene `a_transfer_anew_into_its_own_scene_arrives_with_new_entities_as_from_outside`
+  - [x] **In-game:** in a domain that has an all-dead prompt (5008), let the whole team fall and pick Retry; the domain loads, the team stands alive at its entrance, the enemies are back and the challenge starts as on the first try.
+  - [ ] **In-game:** clear a domain of a talent book and pick Continue Challenge; the domain loads, the run starts over and its reward tree can be claimed again.
+  - [ ] **In-game:** fall in a quest domain with lent characters (main 6036, dungeon 1316) and pick Retry; the lent team is there again, alive, and the quest step is still the same.
+  - [x] **In-game:** fall in the falling fight of dungeon 1356 (scene 20385) and pick Retry; the fight starts over with the fall, the camera and the beats of the first try.
+  - [x] **In-game:** in a domain with a ley line disorder, fall and pick Retry; the disorder works as on the first try, once.
+  - [ ] **In-game:** with two clients, clear a daily domain, restart it and close the guest's client while it loads; the owner arrives alone, and after a defeat Retry works.
 - [x] **DUN-93** A dungeon revive is refused inside the interval, when none are left, or once the team lives again (an avatar in any life state but alive counts as dead); a refused transfer spends no revive.
   - unit-tested: world-dungeon `revive_is_refused_inside_the_interval`, `revive_is_refused_when_none_are_left`, `revive_is_refused_once_the_team_lives_again`, `revive_counts_a_field_avatar_neither_alive_nor_dead_as_dead`, `a_refused_transfer_spends_no_revive`
 - [x] **DUN-94** A row with `isBanDieOptionReviveAfterSettle` refuses the die prompt's revive after the settle with `RETCODE_CUR_DUNGEON_SETTLED`, before any other check (official `handlePlayerReviveInDungeon`).
@@ -10213,7 +10344,8 @@ Crates: world-dungeon (`revive/mod.rs`, `revive/points.rs`, `handlers.rs`), scri
   - [x] **In-game:** quest 381 step 38102, enter dungeon 10 (scene 1006), walk past the first slip revive point and jump off the edge of the platform; the fall stops with the team's death, then the team comes back at that slip revive point with no revive prompt, a tenth of max HP down.
 - [x] **DUN-37** Way points and slip revive points activate by client request or the script's `ActivateDungeonCheckPoint` (a repeat made newest); a new way point is announced to the instance, and each arrival gets the whole list.
   - unit-tested: world-dungeon `an_arrival_gets_the_whole_way_point_list`, `a_new_way_point_is_announced_to_the_instance`, `a_point_of_another_kind_is_refused`, `a_script_activation_announces_a_new_way_point_once`, `a_script_activation_of_a_known_point_makes_it_the_newest`, `a_script_activation_takes_a_slip_point_and_refuses_any_other_point`, `a_script_way_point_after_a_reset_waits_for_an_arrival`, `a_client_way_point_after_a_reset_waits_for_an_arrival`, `a_script_activation_off_an_instance_is_not_in_a_dungeon`, `a_slip_revive_point_is_kept_apart`; script-world-dungeon `activate_dungeon_check_point_answers_0_off_a_dungeon_and_minus_1_for_a_bad_point`, `activate_dungeon_check_point_activates_a_way_point_once_and_a_slip_point`
-  - [x] **In-game:** at AR 35 enter dungeon 103 from scene 3 point 218 (`tp @<uid> -904 250 255 3`); once the first phase ends and group 220034001 moves the party down to the lower arena, it activates way point 3: the gate trace has `DungeonWayPointNotify` with `active_way_point_list` `[3]` and `is_add` true. Let the whole party fall: 103's row has no `reviveMaxCount`, so the 7.2 prompt offers only "Abandon Challenge" and "Retry" (a way point revive is DUN-118's check, in dungeon 8). "Retry" sends `DungeonDieOptionReq` `OPT_REPLAY` and the party restarts at the dungeon start (around `2.0 -18.3 16.4`) in phase 1.
+  - [ ] **In-game:** at AR 35 enter dungeon 103 from scene 3 point 218 (`tp @<uid> -904 250 255 3`); once the first phase ends and group 220034001 moves the party down to the lower arena, it activates way point 3: the gate trace has `DungeonWayPointNotify` with `active_way_point_list` `[3]` and `is_add` true. Let the whole party fall: 103's row has no `reviveMaxCount`, so the 7.2 prompt offers only "Abandon Challenge" and "Retry" (a way point revive is DUN-118's check, in dungeon 8). "Retry" sends `DungeonDieOptionReq` `OPT_REPLAY` and the party restarts at the dungeon start (around `2.0 -18.3 16.4`) in phase 1.
+    - Unticked 2026-12-29: a retry or a restart now arrives as an entry from outside (DUN-125).
     - 2026-12-04 B-45: the move timer dropped the party to the lower arena and way point 3 was announced; the wipe prompt had no revive, as the row allows none.
 - [x] **DUN-118** A revive at a dungeon way or slip point first refreshes each group the point lists (`groupIds`) that is loaded and still holds a monster, at its current suite with its chest records kept (official `getAndProcDungeonRevivePoint`); a multi-player run refreshes none.
   - unit-tested: world-dungeon `a_slip_revive_refreshes_the_points_groups_before_the_slip_event`, `a_way_point_revive_refreshes_the_points_groups`, `a_group_with_no_monster_left_is_not_refreshed`, `a_multi_player_run_refreshes_no_group`; resources `dungeon_way_and_slip_revive_points_read_their_own_kinds`
@@ -10288,7 +10420,8 @@ Crates: world-dungeon (`settle/statue.rs`), world-gadget (statue claims), game s
   - [x] **In-game:** clear a domain and claim the reward tree with original resin; the reward list shows, resin drops by the cost, and claiming again is refused.
   - [x] **In-game:** clear a domain with at least 40 Original Resin and pick "Use 40 Original Resin to claim 2 times" at the reward tree; the resin drops by 40 and the reward list shows twice the panel's amounts.
   - [x] **In-game:** clear a domain alone and claim the reward tree; the reward panel opens with Exit and Continue challenge, and exiting gives no "You have not claimed the rewards" warning.
-  - [x] **In-game:** after claiming the reward tree, the reward menu lists what was obtained and offers leaving (back to the domain door) and challenging again (the domain restarts).
+  - [ ] **In-game:** after claiming the reward tree, the reward menu lists what was obtained and offers leaving (back to the domain door) and challenging again (the domain restarts).
+    - Unticked 2026-12-29: a retry or a restart now arrives as an entry from outside (DUN-125).
   - [x] **In-game:** clear a domain and claim its reward tree; the reward panel lists what reached the bag, with Exit and Continue challenge, and leaving warns of no unclaimed rewards.
   - [x] **In-game:** as above in co-op with two 7.2 clients; each player's own claim opens their reward panel.
   - [x] **In-game:** clear a post-3.4 artifact domain (dungeon 5063) and claim its reward tree with original resin; the reward list shows artifacts of the sets its entry panel previews, with Mora and EXP items.
@@ -10306,8 +10439,10 @@ Crates: world-dungeon (`settle/statue.rs`), world-gadget (statue claims), game s
   - waiting: server data (079 "Boss and blossom chests": the drop rows of the weekly bosses newer than 3.4)
   - [ ] **In-game:** fight The Knave by hand (dungeon 152, scene 20214) down to a tenth of her HP: the cutscene plays, her first form is gone, the second stands there alone, and the arena's wall is still up. Fall there and try again: the first form stands in its own scenery, the sky no longer red.
     - FAIL 2026-12-29 tester-DD: the first form is back, but the sky stays red. The tag was changed back while the client loaded, and an entry into the same scene never sent the tags again.
-    - FAIL 2026-12-29 tester-DD: still red with the tags sent again. The client loads the scene by `PlayerEnterSceneNotify`, which still carried tag 1435. Fixed (WLD-96), not rerun.
-  - [x] **In-game:** fight Dr. Data by hand (dungeon 173, scene 20342): at 1% of his HP the cutscene starts by itself and his second form takes the first one's place. Fall there and try again: the first form stands in its own scenery.
+    - FAIL 2026-12-29 tester-DD: still red with the tags sent again. The client loads the scene by `PlayerEnterSceneNotify`, which still carried tag 1435. Fixed (WLD-96).
+    - FAIL 2026-12-29 tester-DD: still red with the right tag. The boss changes the weather through a value on the team, which outlived the retry with the team's entity. Fixed (DUN-125), not rerun.
+  - [ ] **In-game:** fight Dr. Data by hand (dungeon 173, scene 20342): at 1% of his HP the cutscene starts by itself and his second form takes the first one's place. Fall there and try again: the first form stands in its own scenery.
+    - Unticked 2026-12-29: a retry or a restart now arrives as an entry from outside (DUN-125).
   - [ ] **In-game:** with at least 60 Original Resin, defeat The Knave in her weekly boss domain (scene 20214) and touch the reward chest; the claim takes the resin its dialog shows (60 Original Resin, or 30 under the weekly discount) and grants the weekly boss fallback; after clearing the domain again that week the chest refuses with the weekly limit message, charging nothing.
   - [ ] **In-game:** with at least 60 Original Resin, defeat Childe in his weekly boss domain (scene 20034) and touch the reward chest; its dialog shows the weekly discount, the claim takes 30 Original Resin (a week's first three discounted claims, 60 after) and grants Childe's drop, and after clearing the domain again that week the chest refuses with the weekly limit message, charging nothing.
 - [x] **DUN-96** Reward tree claims under a Reunion privilege or an op activity bonus (`REUNION_PRIVILEGE`, `OP_ACTIVITY`); Stellar Reunion itself is FUT-13.
@@ -10689,6 +10824,7 @@ Crates: player-quest (`lifecycle/mod.rs`, `ops.rs`, `api.rs`, `state.rs`, `persi
   - [x] **In-game:** with 603508 running, leave the mirror dungeon 1314 and go back in from its entrance's page; the player stands near (-2283, 473, 5476) in scene 20343, not at the start near (-293, 242, 2873).
   - [x] **In-game:** in 35101, let the whole team die and press revive on the death screen; the team stands up at 35100's rewind point `Q351PlayerRewind1` in scene 3, not at the nearest waypoint, and 35101 runs again.
   - [x] **In-game:** in main 375 with 37503 as its current step and no lower-numbered main on a live rewind step (finish 351 with `quest accept @<uid> 35102 force` and `quest finish @<uid> 35102` if the revive check above left it live; `quest clear @<uid> 351` re-accepts 35104 and the login rolls it back to 35100), stand in Mondstadt, log out and log back in; the player loads into room 1005 at its rewind point `PlayerPos`. Then `quest finish @<uid> 37503`, walk out of the room, enter a domain, log out inside it and log back in; the login lands in Mondstadt by the domain's entrance, not in room 1005.
+  - [x] **In-game:** in main 6015 end talk 601526 in dungeon 1292 (scene 20323); the client asks for dungeon 1291 by the point of step 601511, and the player stands in scene 20321 a few seconds later with 601511 running.
 
 - [x] **QST-335** Steps that start or end in the same moment keep official's order: a step's end is told first, then its post quests are accepted by id, each started before the next, then the steps watching it finish or fail; a step whose contents hold as it starts ends before the next sibling is accepted; a rollback removes every later step before it offers any again, so branches forget how the last round ended. A main that rolls back to one step more than 64 times in one drain stays where it is, with one warning; the step that failed leaves the book and is offered again once it wouldn't fail at once.
   - plan: 058
@@ -11198,7 +11334,8 @@ Crates: player-quest (`content/mod.rs`, `content/`, `trigger.rs`), game (seam `q
   - [x] **In-game:** `quest accept @<uid> 7411101 force` and buy every goods of shop 1103 to its limit (603001, 603002 and 603007 show once 7415801 and 7406901 are finished); the step (`SHOP_SELL_OUT` 1103 1) finishes on the last buy, and main 74111 with it.
   - [x] **In-game:** run main 74193 to 7419304 and buy every goods of shop 1108 to its limit; 7419304 (`SHOP_SELL_OUT` 1108 1) finishes on the last buy.
   - [x] **In-game:** run main 76145: buy out shop 1143 at 7614502, shop 1144 at 7614504 and shop 1145 at 7614507; each step finishes on its shop's last buy. Then on a second account buy out shop 1143 before `quest accept @<uid> 7614502 force`; it finishes at its start (the login and accept refresh).
-  - [x] **In-game:** on a fresh account, `quest accept @<uid> 7618903` and `quest accept @<uid> 701326` (no `force`): the gate refuses 7618903 for missing accept data (`NoAcceptData` 7618901; its widget catch producer is built) and 701326 for its unbuilt producer (`unbuilt-train-call-gadget`); the same with `force` starts each.
+  - [x] **In-game:** on a fresh account, `quest accept @<uid> 7618903` (no `force`): the gate refuses it for missing accept data (`NoAcceptData` 7618901; its widget catch producer is built); with `force` it starts.
+  - [ ] **In-game:** main 7016 at 701608 and main 7013 at 701326, both started without `force`: stand at the marked point and call the train from its menu; each step finishes on the call.
   - [x] **In-game:** on an account where achievement 81230 is not achieved, `quest accept @<uid> 80402 force`; 80402 (`ACHIEVEMENT_STATE_EQUAL` 81233 1, the wire `UNFINISHED` under the assumed reading) finishes at its start, and main 804 goes on to 80403.
   - [x] **In-game:** `quest accept @<uid> 701608 force`, then `train call @<uid>` standing farther than 35 m from (8731.4, 292.8, 6488.9) in scene 3, then again within 35 m of it; the step (`CALL_PLAYER_TRAIN_IN_RANGE` 3 35) stays open after the first call and finishes on the second.
     - waiting: server data (079 "Post-3.4 quest, talk and watcher server types": `CALL_PLAYER_TRAIN_IN_RANGE` is read as a call made from inside the range)
@@ -11349,8 +11486,9 @@ Crates: player-quest (`exec/mod.rs`, `exec/`, `intent.rs`), game (seam `quest/ex
   - crates: player-core (`avatar/shooter.rs`, `item/weapon/tps.rs`), player-quest (`exec/trial/mirror.rs`),
     world-scene, world-gadget, world-ability
   - plan: 104
-  - partial: main 7012 / the other quests and places of the mode, choosing guns and accessories, keeping the
-    count of rounds, the Mercenaries
+  - partial: main 7012, and the mains of QST-337 / places of the mode outside a quest, keeping the count of
+    rounds, the Mercenaries
+  - see also: ACC-409, QST-337
   - unit-tested: player-core `the_shooter_and_its_gun_are_given_once_and_only_once`,
     `the_gun_reaches_the_bag_before_the_shooter_that_carries_it`,
     `the_shooter_carries_its_gun_and_the_gun_s_abilities`, `the_shooter_and_its_gun_come_back_with_the_save`,
@@ -11371,9 +11509,9 @@ Crates: player-quest (`exec/mod.rs`, `exec/`, `intent.rs`), game (seam `quest/ex
     `a_shooter_s_gun_has_an_entity_with_its_gadget_s_abilities_beside_the_weapon`; game
     `the_shooter_takes_the_field_gun_in_hand_and_leaves_it_to_the_usual_team`,
     `an_apple_heals_a_lent_character_and_the_shooter`
-  - [x] **In-game:** in dungeon 2222 finish the talk of `701215`; the Traveler stands there with the gun, alone on the
+  - [ ] **In-game:** in dungeon 2222 finish the talk of `701215`; the Traveler stands there with the gun, alone on the
     team, and the gun is in the bag.
-  - [x] **In-game:** aim and fire with that character; the shots leave the gun and hit, the magazine counts down from 45,
+  - [ ] **In-game:** aim and fire with that character; the shots leave the gun and hit, the magazine counts down from 45,
     and a reload fills it again.
   - [x] **In-game:** look at hook 2002 of group 251327002 and use it; the character is pulled there.
   - [x] **In-game:** ride the ziplines to `701226` and `701247`, and stand on the jump board on the way to `701236`; the
@@ -11388,17 +11526,56 @@ Crates: player-quest (`exec/mod.rs`, `exec/`, `intent.rs`), game (seam `quest/ex
     and leaves with the character.
   - [x] **In-game:** eat a healing dish as the shooter; it gains HP.
   - [x] **In-game:** win the fights of `701237`, `701239` and `701228`; the enemies lose HP to the gun.
-  - [x] **In-game:** finish `701217`; the usual team is back at once, and the shooter is in no list of the party setup
+  - [ ] **In-game:** finish `701217`; the usual team is back at once, and the shooter is in no list of the party setup
     screen.
   - [ ] **In-game:** between `701229` and `701217`, once each: relog, leave the dungeon by the pause menu, and
     teleport out on the map. The usual team is back outside; enter dungeon 2222 again and the character with the gun
     stands there, alone.
-  - [x] **In-game:** die in one of the fights and revive, then fall off the train; each time the gun shows its rounds,
+  - [ ] **In-game:** die in one of the fights and revive, then fall off the train; each time the gun shows its rounds,
     fires and reloads, and a zipline carries the character.
   - [ ] **In-game:** die, leave the dungeon and enter it again: the character is alive.
   - [ ] **In-game:** with an account that stands in `701229` or later from an older pack, enter dungeon 2222; the gun and
     the character are there.
   - [ ] **In-game:** in dungeon 2222 with `701213` running, leave and enter again; the two lent characters are back.
+- [x] **QST-337** The shooter in the open world: a running step whose pack row starts with
+  `LOCK_MIRROR_AVATAR_TEAM` `["shooter", "1", "1", "<scene>", "x,y,z,radius"]` fields the shooter alone while the
+  player is within that place, given first to a player who lacks it. Outside it, 20 m past its edge, in another
+  scene or in co-op the usual team is back, led by whoever led it before if alive, and going in again brings the
+  shooter back, a teleport and a relog included. Where the places of two running steps meet, of any main, the shooter
+  stays until neither holds the player. A team that another running main lent or locked is left alone, the shooter
+  takes the field once it ends.
+  - crates: player-quest (`exec/trial/shooter_place.rs`), world-scene (`movement/location.rs`), game (seam `quest/mod.rs`)
+  - plan: 104
+  - partial: the rows of mains 77101 to 77103, 77110 to 77112, 77114, 77130, 77134, 77135, 77140, 77141, 77143, 77155,
+    77160, 77192 and 77226, whose places are inferred / the guns a step puts in hand itself
+  - unit-tested: player-quest `a_step_fields_the_shooter_only_in_its_place`,
+    `a_player_already_in_the_place_is_the_shooter_as_the_step_starts`,
+    `a_teleport_out_and_back_swaps_the_team_without_an_edge`, `a_relog_in_the_place_fields_the_shooter_again`,
+    `where_two_steps_places_overlap_the_shooter_stays_until_the_last_ends`,
+    `leaving_one_place_for_the_next_keeps_the_shooter`, `a_guest_sends_the_shooter_home`,
+    `a_quest_update_while_a_teleport_loads_leaves_the_shooter`,
+    `another_running_quests_team_stays_in_the_place_and_the_shooter_comes_after_it`,
+    `an_unlock_of_another_quest_leaves_the_shooter`, `a_team_locked_over_the_shooter_outlasts_the_way_out`,
+    `leaving_the_scene_ends_the_loan_before_the_next_scene_sets_its_team`, `a_lock_without_a_place_is_refused`,
+    `every_step_with_a_shooter_place_fields_the_shooter_there_and_nowhere_else`; player-core
+    `a_way_out_of_the_lock_leads_with_the_former_lead_or_the_first_living_avatar`; world-scene
+    `a_shooter_place_tells_of_the_way_in_and_of_the_way_out`; game
+    `a_teleport_within_its_place_keeps_the_shooter_and_one_out_of_it_does_not`,
+    `a_guest_entering_sends_the_host_s_shooter_home`, `the_shooter_stays_behind_as_the_player_leaves_the_scene`,
+    `out_of_a_shooter_place_the_avatar_that_was_in_front_leads_again`
+  - see also: QST-76, QST-336
+  - [ ] **In-game:** in main 77143 finish the talk of `7714314` near (8645, 160, 8210); the Traveler with the gun stands
+    there alone, and after `7714318` the usual team is back.
+  - [ ] **In-game:** with `7714315` running, walk some 200 m away, then teleport to another region, and come back on foot;
+    the usual team is there outside, the shooter inside, and the team doesn't flip back and forth at the edge.
+  - [ ] **In-game:** relog inside the place of `7714315`; the shooter is on the field again and its gun fires.
+  - [ ] **In-game:** in main 77134 go from `7713428` to `7713436` in the Kristall City; the shooter is fielded to the end
+    of `7713436` and the usual team after it.
+  - [ ] **In-game:** go on from main 77135 through 77155, 77140 and 77141 to 77114; the shooter stays while one main
+    follows another, and the lifts and teleports of `7711408` to `7711421` never bring the usual team.
+  - [ ] **In-game:** let the first avatar of the team die, switch to a living one, then walk into the place of `7714315`
+    and out again; the living one stands there and can be switched.
+  - [ ] **In-game:** as the shooter in the place of `7714315` let a guest enter; the host has the usual team.
 - [x] **QST-328** Quest fights that switch the avatar or its element (ability actions `ChangeAvatarByQuest` and `SwitchTrialPlayerElement`, which the 7.3 client only passes on): while one of the action's quests runs, the player's avatar at the action's position (from 1) in the team comes to the front, with no switch cooldown. Used by Dottore's fight in main 6016, the Metatron's in main 7037 and Nicole's in 76202, all on a lent team led by the Traveler. The position is inferred from those teams, 76202's among them, and the abilities' own names. Only the sender's own team moves; a dead avatar, a missing place or a scene entry leaves it as it is. In the last phase of 7037's fight the lent Traveler takes the skill depot each Gnosis names, its energy emptied first as at a statue; the player's own Traveler never changes.
   - unit-tested: game `a_running_fight_puts_the_avatar_at_its_position_in_front`, `a_quest_that_does_not_run_switches_nobody`, `a_position_outside_the_team_or_of_a_dead_avatar_switches_nobody`; player-core `only_a_lent_traveler_changes_to_a_depot_a_quest_fight_names`; resources `a_quest_avatar_change_reads_its_position_and_quests_in_both_clients_names`, `a_lent_travelers_element_switch_reads_its_depot`
   - see also: QST-76
@@ -11626,7 +11803,7 @@ Crates: player-quest (`gate/mod.rs`, `gate/report.rs`, `gate/handler.rs`), game 
   - [ ] **In-game:** play main 2009 to its end; the hidden 200926 finishes on talk 200935, 200905 is offered next, and the quest completes with its banner and leaves the log.
 - [x] **QST-89** The quest accept shape check: `TalkRow` begin conds, `analysis/shape/mod.rs` (080's detectors D1 to D5 and D7 to D10 as 14 finding kinds, with anchors and blocking; D9 `FailPastRowless` and D10 `FailOnCoAccepted` catch the fail contents of B6's 74014 and 74246), `quest-report --shape [--main <id>] [--json]`, the `quest_accept_shape` example and its wiki page `docs/data/quest-accept-shape.md`.
   - plan: 080 (task T1)
-  - unit-tested: resources `talk_begin_conds_drop_blank_padding`; player-quest `finished_before_closes_over_and_rows`, `finished_before_intersects_or_rows`, `finished_before_survives_a_cycle`, `finished_before_is_none_without_a_row`, `a_counter_accepted_after_its_producer_is_late`, `a_counter_accepted_with_its_producer_is_not`, `a_co_accepted_row_clears_its_finding`, `a_talk_needing_a_finished_step_live_gates`, `a_never_finishing_side_step_off_the_finish_parent_path_is_not_blocking`, `an_or_talk_group_the_rows_serialize_is_parallel`, `a_watcher_its_anchor_waits_on_deadlocks`, `a_finish_on_a_step_finished_before_accept_never_holds`, `a_fail_on_a_step_finished_before_accept_fails_at_accept`, `a_fail_on_a_sibling_s_finishing_talk_is_a_branch`, `a_chained_second_finish_parent_is_unreachable`, `a_finish_that_holds_at_accept_is_a_late_watcher`, `a_fail_on_a_step_accepted_after_it_is_lost`, `a_sub_id_set_the_rows_serialize_is_flagged`, `a_hidden_world_step_on_a_chain_row_is_flagged`, `each_kind_s_co_accepted_fixture_is_quiet`, `a_fail_on_the_entrance_past_a_rowless_step_fails_at_accept`, `a_fail_on_a_step_the_rules_co_accept_fails_at_once`, `a_fail_on_a_step_the_rows_co_accept_fails_at_once`, `a_fail_on_a_live_step_nothing_co_accepts_is_not_flagged`, `only_the_five_hint_kinds_are_hints`, `the_text_render_counts_the_findings_and_names_each_anchor`, `the_json_render_writes_a_missing_anchor_as_null`; game `shape_findings_are_kept_to_the_main_asked_for`; player-quest `the_b6_fail_content_mains_report_the_fail_kinds` (real pack)
+  - unit-tested: resources `talk_begin_conds_drop_blank_padding`; player-quest `finished_before_closes_over_and_rows`, `finished_before_intersects_or_rows`, `finished_before_survives_a_cycle`, `finished_before_is_none_without_a_row`, `a_counter_accepted_after_its_producer_is_late`, `a_counter_accepted_with_its_producer_is_not`, `a_co_accepted_row_clears_its_finding`, `a_talk_needing_a_finished_step_live_gates`, `a_step_parked_behind_one_nobody_finishes_has_no_finding`, `a_never_finishing_side_step_off_the_finish_parent_path_is_not_blocking`, `an_or_talk_group_the_rows_serialize_is_parallel`, `a_watcher_its_anchor_waits_on_deadlocks`, `a_finish_on_a_step_finished_before_accept_never_holds`, `a_fail_on_a_step_finished_before_accept_fails_at_accept`, `a_fail_on_a_sibling_s_finishing_talk_is_a_branch`, `a_chained_second_finish_parent_is_unreachable`, `a_finish_that_holds_at_accept_is_a_late_watcher`, `a_fail_on_a_step_accepted_after_it_is_lost`, `a_sub_id_set_the_rows_serialize_is_flagged`, `a_hidden_world_step_on_a_chain_row_is_flagged`, `each_kind_s_co_accepted_fixture_is_quiet`, `a_fail_on_the_entrance_past_a_rowless_step_fails_at_accept`, `a_fail_on_a_step_the_rules_co_accept_fails_at_once`, `a_fail_on_a_step_the_rows_co_accept_fails_at_once`, `a_fail_on_a_live_step_nothing_co_accepts_is_not_flagged`, `only_the_five_hint_kinds_are_hints`, `the_text_render_counts_the_findings_and_names_each_anchor`, `the_json_render_writes_a_missing_anchor_as_null`; game `shape_findings_are_kept_to_the_main_asked_for`; player-quest `the_b6_fail_content_mains_report_no_fail_kind` (real pack)
 - [x] **QST-279** The static quest chain check: `analysis/chain.rs` walks each main from its first step through the server's own accept, content, talk and exec code on a level 60 player, each cond and content classed Server, External (another main's) or Client, every client event (talks while their begin conds hold, plots, Lua keys, world events, client quest var writes) fired once and recorded as a touchpoint of its step, time vars waited out; it reports per main whether the parent finishes or where and why it stalls, its touchpoints, external assumptions and broken execs (rollbacks to rowless quests, group execs naming a group with no script), split by era (`Official` rows or not). A hangout's walk first enters its coop at the main's earliest point and starts it as `StartCoopPointReq` does, since official `canAcceptCoopPointNormalQuest` refuses a point's quest outside one. The `quest_chain_check` example writes `docs/data/quest-chain-check.md` and the per-step JSON.
   - plan: 080 (Design, "Static chain check")
   - unit-tested: player-quest `a_chain_of_plots_reaches_its_end`, `a_step_waiting_on_a_global_var_no_exec_sets_stalls_there`, `a_quest_var_no_exec_writes_is_the_client_s_touchpoint`, `a_talk_s_exec_sets_the_var_the_next_step_waits_on_and_is_a_touchpoint`, `an_and_over_two_talks_whose_begin_conds_clash_stalls`, `a_rollback_to_a_rowless_quest_and_a_scriptless_group_are_broken_execs`, `a_hangout_chain_from_its_start_point_reaches_its_end`, `a_hangout_chain_from_a_middle_point_s_quest_reaches_its_end`, `a_hangout_chain_whose_first_step_sits_at_a_later_point_enters_at_the_earliest`; `the_chain_check_walks_every_main_and_some_3_4_main_reaches_its_end` (real pack)
@@ -18284,11 +18461,12 @@ Crates: gcg-engine (`ai/`), multi (`gcg/room.rs`). Plans: 076, 037. Milestone: M
     - FAIL 2026-11-30 L33-2: in a rule 2 tavern duel (Marjorie, game 1021) the redraw waited 6.3 s, but every round whose first action was an attack waited 6.2 to 9.1 s for it, and three later actions took 4.2, 4.2 and 8.0 s. Fixed for rerun on `fix/multi-gcg-ai-think-time`: the 6.2 to 9.1 s spans held an elemental tuning before the attack and the 8.0 s one your own character choice; the 0.2 s overshoot is gone.
   - [ ] **In-game:** in NPC duel game 8 (deck 9, `ai_easy_3`, which holds Send Off, 332013), get two of your own summons out, the newer one holding fewer usages; when the opponent plays Send Off it takes its usages off the summon holding the most, and between two summons holding the same usages off the newer one.
 - [x] **GCG-68** Skill preview, reconnect history and PvE intentions (engine stage 5 extras).
-  - partial: reconnect history (every pack sent since the start and the cards shown then, on the snapshot of a seat past its init); skill preview of each active skill, each switch and each hand card `Server/Gcg/CardPreview.json` flags on each own character its choose rules take (HP, reactions, tokens, cards added and removed, effect switches) in the base notify (hand cards in `play_card_list`), each skill's also in the per-target list the 7.2 client draws from (target 0); PvE intentions of every `PVE` game's AI seat, planned each round as official `PVEIntentionMgr` does (076 "PvE intentions": info each round, a character living since the roll planned with the dice left when its side's turn opens, removal on use, on defeat and on a forbidden-attack status, the snapshot's list); the monster seat following them (no dice on its attacks and switches, the first intended skill it has energy for, else a switch to a character with one, else pass) / the pack lacks `Server/Gcg/PveRule.json` and `CharacterAi.json`, so every deck plans by the commonest rule
+  - partial: reconnect history (every pack sent since the start and the cards shown then, on the snapshot of a seat past its init); skill preview of each active skill, each switch and each hand card `Server/Gcg/CardPreview.json` flags on each own character its choose rules take (HP, reactions, tokens, cards added and removed, effect switches) in the base notify (hand cards in `play_card_list`), each skill's also in the per-target list the 7.2 client draws from (target 0); PvE intentions of every `PVE` game's AI seat, planned each round as official `PVEIntentionMgr` does (076 "PvE intentions": info each round, a character living since the roll planned with the dice left when its side's turn opens, removal on use, on defeat, on a forbidden-attack status and on a change of card, which plans again with the dice that gives back, the snapshot's list); the monster seat following them (no dice on its attacks and switches, the first intended skill it has energy for, else a switch to a character with one, else pass) / decks and characters newer than the rows of `Server/Gcg/PveRule.json` and `CharacterAi.json` (La Signora among them) plan by the commonest rule, up to 2 skills a character
   - unit-tested: multi `an_ask_after_a_reconnect_carries_every_pack_and_the_cards_shown_at_the_start`, `the_ask_that_starts_the_duel_carries_no_history`, `a_replayed_snapshot_reaches_the_same_state_and_server_seq`, `the_side_whose_turn_opens_gets_a_skill_preview_after_its_packs`, `a_skill_preview_fills_every_option_of_the_notify`, `each_skill_preview_also_goes_out_keyed_by_no_target`
   - see also: PRO-298
   - unit-tested: gcg-engine `a_monster_side_announces_its_plan_after_both_rolls`, `a_monster_side_plans_every_round_anew_with_that_rounds_dice`, `a_side_without_a_rule_announces_nothing`, `virtual_dice_grow_each_round_up_to_their_cap`, `the_first_character_plans_its_skill_and_the_next_what_is_left_pays`, `a_second_character_prefers_a_skill_of_another_tag`, `two_characters_with_full_energy_both_plan_their_bursts`, `energy_is_planned_once`, `a_rule_that_marks_energy_down_plans_no_burst_over_a_skill`, `a_character_plans_no_more_skills_than_its_row_allows`, `a_row_of_no_skills_sets_no_limit`, `the_plan_starts_with_the_character_on_stage`, `a_defeated_character_plans_nothing_and_the_last_one_plans_twice`, `a_character_that_cannot_attack_leaves_its_dice_to_the_others`, `a_skill_whose_blocking_card_is_in_play_is_not_planned`, `every_pve_opponent_attacks_in_each_of_the_first_eight_rounds` (with a pack), `using_an_intended_skill_takes_it_off_before_the_skill_runs`, `a_skill_outside_the_intention_changes_nothing`, `a_defeated_character_loses_what_it_had_left`, `a_monster_seat_s_rule_round_trips_through_the_setup_bin`; multi `only_the_ai_seat_of_a_pve_game_carries_a_rule_its_decks_own_or_the_default`, `an_intention_info_keys_each_intention_by_its_card`, `an_intention_change_removes_the_listed_skills`, `the_snapshot_lists_the_current_intentions_of_a_pve_side`; resources `a_pve_rule_row_keys_its_dice_curves_by_deck_id`
   - unit-tested: gcg-engine `a_character_revived_after_the_roll_plans_with_the_dice_the_others_left`, `a_newcomer_plans_nothing_once_the_dice_are_used_up`, `a_turn_opening_with_no_newcomer_announces_nothing`, `a_forbidden_attack_status_drops_the_holders_rest_even_through_immune_control`, `a_status_without_the_tag_leaves_the_intention`, `a_blocked_character_gets_no_new_intention_until_the_next_roll`, `a_monster_attacks_without_dice_and_still_pays_energy`, `a_monster_switches_without_dice`, `a_seat_without_a_rule_still_pays_dice_to_attack`, `a_monster_uses_its_first_intended_skill_it_has_energy_for`, `a_monster_switches_to_the_next_character_after_its_active_one`, `a_monster_with_nothing_usable_on_stage_switches_to_a_standby_character_that_has_some`, `a_monster_with_no_usable_intention_passes`, `a_monster_whose_active_falls_picks_the_character_with_a_usable_intention`
+  - unit-tested: gcg-engine `a_changed_character_loses_its_old_plan_just_before_its_card_changes`, `a_character_changed_in_the_other_sides_turn_plans_its_new_skills_as_its_own_turn_opens`, `a_character_changed_as_the_round_starts_attacks_in_that_round`, `a_character_changed_by_its_own_skill_spends_only_the_dice_of_the_skills_it_had_left`, `a_duel_resumed_right_after_a_change_plans_the_new_card_as_the_saved_one_does`, `a_character_changed_in_the_end_phase_plans_once_with_the_new_rounds_dice`, `a_character_changed_while_it_cannot_attack_plans_nothing_until_the_next_roll`, `a_changed_character_plans_only_the_skills_its_round_had_left`, `refunded_costs_restore_the_rounds_dice_whichever_dice_paid_them`; with a pack `signora_attacks_as_the_witch_in_the_round_that_opens_with_her_change`, `signora_brought_down_early_in_a_round_fights_on_as_the_witch_in_it`, `signora_uses_what_her_burst_left_of_the_round_as_the_witch`, `signora_uses_two_skills_in_the_round_she_changes_however_many_dice_it_has`
   - unit-tested: gcg-engine `a_skill_preview_predicts_the_damage_and_aura_the_attack_then_deals`, `a_skill_preview_predicts_the_reaction_the_attack_then_sets_off`, `a_skill_preview_predicts_the_status_the_skill_creates`, `a_switch_preview_predicts_the_damage_its_trigger_deals`, `previewing_leaves_the_live_duel_as_it_was`, `only_the_acting_side_with_an_able_active_character_gets_a_preview`, `a_flagged_hand_card_is_previewed_on_each_character_its_choose_rule_takes`, `a_flagged_card_that_picks_no_target_is_listed_once_per_character`, `a_hand_card_without_the_flag_is_not_previewed`, `previewing_a_card_leaves_it_in_hand_and_the_dice_unspent`, `a_card_preview_counts_the_play_on_the_copy_only`, `a_card_preview_fires_no_after_play_trigger_the_real_play_does`, `a_flagged_card_the_engine_refuses_to_play_is_not_listed`, `the_preview_target_check_takes_any_listed_tag_on_its_own_camp_only`; multi `a_card_preview_names_its_hand_card_and_target`; resources `card_previews_key_by_card_id`, `a_card_preview_with_an_unknown_key_is_refused`
   - [ ] **In-game:** in a world NPC duel play two turns, relog and accept the prompt to go back; the duel table loads as it was, nothing on the board replays, and the duel log lists the earlier turns.
   - [ ] **In-game:** at world level 70, talk 6417004 to NPC 4170 to start PvE game 14201 (a world-level duel with no tutorial script) against its NPC deck; after the round 1 dice the first opposing character shows skill 34032 as its intention and the second 37011, and when a character uses its skill the intention clears.
@@ -18296,6 +18474,9 @@ Crates: gcg-engine (`ai/`), multi (`gcg/room.rs`). Plans: 076, 037. Milestone: M
   - [ ] **In-game:** in the same duel, Freeze an opposing character that shows an intention; its intention clears at once and stays gone until the next round's dice.
   - [x] **In-game:** with a valid deck, type `gcg duel @<uid> world 11003` and play at least six rounds, long enough that the opponent keeps a living character; after each round's dice one or two opposing characters show an intention (round 1: one of them 33022, the other 33021), and on its turns the opponent uses exactly those skills, each clearing as it is used, and passes only once none is left.
   - [x] **In-game:** with boss 1's level unlocked, type `gcg duel @<uid> boss 220101`; the Oceanid shows an intention after every round's dice and uses the skills it shows, and none of its hand cards.
+  - [ ] **In-game:** with a valid deck, type `gcg level @<uid> 9` and `gcg duel @<uid> boss 210201`; on your first turn of a round, with La Signora not Frozen and before she has used a skill in it, type `gcg hp @<uid> char 4103 1` and hit her; she stays at 1 HP as the Crimson Witch of Embers and her intention clears, and as her next turn opens she shows the Witch's skills and uses them in the same round instead of ending it.
+  - [ ] **In-game:** in the same duel (boss 210201), during a round type `gcg hp @<uid> char 4103 15` and end the round; La Signora opens the next round as the Crimson Witch of Embers with no intention, shows the Witch's skills as her first turn opens and uses two of them that round.
+  - [ ] **In-game:** in the same duel (boss 210201), relog right after La Signora has turned into the Crimson Witch of Embers and accept the prompt to go back; the table shows the Witch and none of La Signora's intentions, and she attacks on her next turn.
   - [ ] **In-game:** in a world NPC duel, on your turn hover your active character's Elemental Skill; the opposing active character shows the predicted damage number on its HP and the element it would apply, and hovering a standby character's switch shows what the switch would set off; nothing on the board changes until you confirm.
   - [ ] **In-game:** `give` Ganyu and Undivided Heart (211011), build a deck with both and duel an NPC guest; on your turn with Ganyu active, hover the talent card: the opposing characters show the damage Frostflake Arrow would deal, a standby character shows no preview, and nothing on the board changes until you play it.
 
@@ -18370,6 +18551,7 @@ Crates: gcg-engine (`catalog/mod.rs`, `script/mod.rs`, `script/effect.rs`, `scri
   - [x] **In-game:** type `gcg week @<uid> 222` (alone, it unlocks at once), challenge weekly guest Klee (222, game 2221); her Sparks 'n' Splash appears on your side and deals 2 Pyro to your active character after each of your skills, twice.
 - [x] **GCG-78** NPC guest decks play their monsters' mechanics (wards, shields, revives, absorbed elements, stuns).
   - unit-tested: gcg-engine `starter_deck_duels_against_each_scripted_deck_run_a_few_rounds`, `fiery_rebirth_alone_heals_the_lector_to_four_and_adds_one_pyro_but_no_aegis`, `embers_rekindled_gives_the_revived_lector_aegis_of_abyssal_flame` (`pack_cards`)
+  - unit-tested: gcg-engine `a_rifthounds_corrosion_stacks_to_three_and_spares_a_weak_standby_character`, `a_rifthound_takes_two_more_from_its_own_element_after_two_such_hits`, `a_vanguards_equipment_adds_one_cuts_one_and_only_a_reaction_wears_it_down`, `a_vanguard_whose_equipment_broke_is_stunned_until_the_round_ends`, `a_broken_guard_stuns_its_holder_and_not_the_equal_character_beside_it`, `a_geochanters_two_wards_cut_one_each_and_a_geo_hit_costs_two_usages`, `a_wooden_shield_cuts_two_until_two_reactions_break_it_without_a_stun`, `shields_and_equipment_let_their_own_element_through_less_their_cut`, `a_wooden_shield_applies_its_element_again_after_each_reaction`, `equipment_taken_up_under_another_element_reacts_and_leaves_its_own`, `a_cryo_slime_is_immune_to_cryo_and_is_never_frozen`, `a_hydro_phantasm_is_never_frozen_but_a_hydro_slime_is`, `slimes_phantasms_and_warded_mages_take_nothing_from_their_own_element`, `slimes_take_damage_from_another_element_and_keep_their_own`, `a_hydro_phantasm_changes_its_skills_at_five_hp`, `a_hydro_slimes_bubble_holds_its_target_until_the_round_ends`, `a_grounded_shroom_takes_full_damage_and_is_scorched_by_pyro`, `an_activated_shroom_gains_one_energy_each_round`, `a_winged_shroom_cuts_one_until_pyro_scorches_it`, `an_abyss_mage_wards_itself_again_the_round_after_its_ward_broke`, `a_cryo_mage_freezes_only_once_its_ward_is_gone`, `an_abyss_lector_rises_behind_a_ward_and_falls_a_round_after_it_breaks`, `a_risen_lectors_ward_keeps_both_usages_through_the_reaction_that_raised_it`, `a_risen_lectors_ward_holds_against_a_status_on_the_lector_and_leaves_no_cover_behind`, `a_twin_lector_keeps_its_rebirth_when_the_other_rises`, `a_mek_is_stunned_by_the_opposite_arkhe_until_the_round_ends`, `a_mek_is_not_stunned_by_a_character_without_an_arkhe`, `an_assault_mek_shields_itself_then_answers_with_shield_slice`, `a_suppression_meks_burst_prepares_two_more_shots_that_spend_its_next_turns`, `an_ousia_enhancer_adds_one_to_its_side_and_one_more_while_boosted`, `a_pneuma_enhancer_heals_its_side_and_is_stunned_by_ousia`, `an_annihilation_mek_answers_every_third_card_we_play_until_it_is_stunned`, `a_samachurls_staff_strikes_as_we_end_our_round_and_not_as_the_opponent_does`, `an_eremite_daythunder_awakens_below_its_mark_with_one_more_energy_and_damage`, `a_ring_dancer_and_a_hydro_rogue_gain_their_statuses_from_their_bursts`, `a_hypostasis_grows_its_core_back_the_next_round_a_set_number_of_times`, `an_emperor_of_fire_and_iron_hardens_and_blasts_on_its_next_turn`, `a_qucusaur_draws_a_card_each_round_and_keeps_its_goldflame`, `a_seahorses_pearl_adds_one_and_gains_one_usage_a_round_from_its_skill`, `a_seahorses_pearl_cuts_one_per_usage_and_its_burst_restores_it`, `signora_turns_into_the_witch_at_her_own_mark_as_a_round_starts`, `signora_turns_into_the_witch_by_her_burst_and_at_one_hp_by_a_last_hit` (`pack_opponents`); `every_pve_game_starts_but_those_whose_skills_the_pack_leaves_unscripted`, `every_pve_duel_played_by_both_sides_own_choices_ends` (`pack_monsters`)
   - [ ] **In-game:** challenge NPC guest Patton (game 1013); the Cryo Abyss Mage starts with Cryo Ward and Cryo applied, and the Anemoboxer's Stormwind Barrier shields 2 while it prepares Avenging Squall.
   - [x] **In-game:** against Patton (game 1013), hit the Cryo Abyss Mage twice with reactions on its Cryo; Cryo Ward takes all damage until then, breaks on the second, and the Mage is Stunned.
   - [ ] **In-game:** challenge NPC guest Maruf (game 1165); bring the Abyss Lector to 0 HP, it heals to 4 and loses Fiery Rebirth, with Aegis of Abyssal Flame added only when Embers Rekindled is equipped on it, and Electro Crystal Core saves the Electro Hypostasis.

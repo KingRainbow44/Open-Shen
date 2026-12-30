@@ -507,15 +507,6 @@ another agent's entry except to add a dated line under it. Keep it to what such 
   groups that start Pitch Pot galleries 61001 to 61005 (scene 3, in the 7.2 gallery table): no pack
   Lua starts one (CMB-83). Packets: `SceneEntityAppearNotify` (down, 4469) by a Pitch Pot and the
   `GalleryStartNotify` (down) that follows its start.
-- [12-01-2026] The Snezhnaya player train (045, QST-59): the source of the call trigger gadget
-  73154028, whose button runs `CallPlayerSnezhnayaTrain`, is unknown. No group the pack carries
-  places it, and step 701608's guide hint opens bag item 220133, the Snezhnaya glasses widget (the
-  7011 blocker), so it may come from that widget instead. No group places a player train either
-  (73094085, 73144001, 73144055, 73144056, 73144059, 74053009), so a train call reaches the
-  server only through the GM `train call`. Step 701326 of main 7013 also waits on `LUA_NOTIFY`
-  `Q70132601`, which no pack Lua sends. Packets: `SceneEntityAppearNotify` (down, 4469) carrying
-  the trigger gadget and a player train, with their group and config ids or owner, and the
-  `AbilityInvocationsNotify` (up, 4433) entry with argument 78 that the press sends.
 - [12-02-2026] The live pack places all but 441 of the group scripts no block listed in a block
   of their scene, at their members' centre. Among them are main 4004's 133405030 and 133405031
   (block 3405) and 133401651 (3401), so 400427 to 400431's group execs find them, and scene
@@ -835,6 +826,11 @@ another agent's entry except to add a dated line under it. Keep it to what such 
   drop their wood (101318 to 101334). 1,464 rows are empty; the 381, 384 and 385 tag rows are
   empty in official 4.0 too. Boss tag rows naming no drop row fall from 625 to 599. Still
   missing: the trees newer than official 4.0 data.
+- [12-29-2026] ACC-165: the 20 expedition rewards newer than official 4.0 (drops 205170100 to
+  205360700, four lengths each) had no row, so collecting one was refused with `FAIL`. They are
+  inferred from the client's reward preview of the same length, which 61 of the 64 older rows
+  equal in items and counts. The other three, the 8 to 20 hour ore rewards (205010300, 205010500,
+  205010700), lacked the Iron Chunks the page shows; they pay them now, as 702's ore does.
 
 ### Chest drop tags
 
@@ -6294,6 +6290,19 @@ another agent's entry except to add a dated line under it. Keep it to what such 
   `DynamicAbility_IceCreature_V7_2_Team`, a team group of
   `V7_2_DynamicAbility_IceCreature_SkillDisable_Team`, so areas 60 and 61 hold every group their
   rows name (WLD-409, `docs/wave77-unblocks`).
+- [12-30-2026] WLD-473: which groups a dungeon or a room lends is server data too, the
+  `team_ability_group_list` and `ability_group_list` of its groups' regions. The pack's
+  `Server/SceneAbilityGroup.json` carries them by scene. Still missing: the scenes without a row
+  that should have one, and what a place alone does not settle:
+  - groups a scene lends only from some step on: 20366's magnet and ice parts, 20373's train,
+    51061's arc light, the train of 51350;
+  - groups a scene takes back at a step, which its row keeps: 20278's four, 20366's Natlan part,
+    20401's cold and warmth;
+  - scenes that lend their group on some visits only: 1099 (phlogiston) and 20197 (the dive), whose
+    rows always do;
+  - 20175's `TMHY_SorushForbid_Controller`, which comes after entering and is in no ability group.
+
+  Same packets and derivation, read after entering.
 
 ### Gacha activity targets
 
